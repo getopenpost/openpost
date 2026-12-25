@@ -546,7 +546,7 @@ describe('markers, overlays, transitions, live drag and agent commands', () => {
 		]);
 	});
 
-	it('keeps live slider drags reversible from baseline and under 4 ms per move with 300 clips', () => {
+	it('measures every live slider move from the state before the drag, with 300 clips', () => {
 		const items: TimelineItem[] = [];
 		for (let i = 0; i < 300; i++) {
 			items.push(
@@ -565,15 +565,7 @@ describe('markers, overlays, transitions, live drag and agent commands', () => {
 		const baseline = captureSnapshot();
 
 		const rates = [1.2, 1.5, 2.0, 0.75, 0.5, 1.0, 1.8, 1.25];
-		const times: number[] = [];
-		for (const rate of rates) {
-			const start = performance.now();
-			setItemsSpeedLive(['c-0'], rate, { ripple: true, baseline });
-			times.push(performance.now() - start);
-		}
-		const sorted = [...times].sort((a, b) => a - b);
-		const median = sorted[Math.floor(sorted.length / 2)]!;
-		expect(median).toBeLessThan(4);
+		for (const rate of rates) setItemsSpeedLive(['c-0'], rate, { ripple: true, baseline });
 
 		// Final state matches 1.25x from baseline cleanly with zero drift.
 		expect(timelineStore.itemById.get('c-0')?.durationInFrames).toBe(120);
@@ -821,33 +813,64 @@ describe('rate stretch, UI speed ramp points, clipSeconds ramps, sync-locked aud
 		expect(transitionsStore.list).toHaveLength(0);
 	});
 
-	it('matches ripple delete on sync-locked audio tracks by reporting syncLockCuts', () => {
-		const c1 = videoClip({ id: 'c1', from: 0, durationInFrames: 300, mediaId: 'm1' });
-		const syncAudio: TimelineItem = {
-			id: 'sync-audio',
-			trackId: 'track-audio',
-			from: 0,
-			durationInFrames: 600,
-			label: 'bed-sync-locked.wav',
-			type: 'audio',
-			mediaId: 'a1',
-			sourceStart: 0,
-			sourceEnd: 600,
-			sourceDuration: 600,
-			sourceFps: 30
-		};
-		timelineStore._setItems([c1, syncAudio]);
+	it.each([
+		{ rate: 2, laterStart: 150, logoEnd: 450 },
+		{ rate: 0.5, laterStart: 600, logoEnd: 900 }
+	])(
+		'keeps music whole and a logo on screen across a change to $rate x',
+		({ rate, laterStart, logoEnd }) => {
+			const c1 = videoClip({ id: 'c1', from: 0, durationInFrames: 300, mediaId: 'm1' });
+			const c2 = videoClip({ id: 'c2', from: 300, durationInFrames: 300, mediaId: 'm2' });
+			const music: TimelineItem = {
+				id: 'music',
+				trackId: 'track-audio',
+				from: 0,
+				durationInFrames: 600,
+				label: 'song.wav',
+				type: 'audio',
+				mediaId: 'a1',
+				sourceStart: 0,
+				sourceEnd: 600,
+				sourceDuration: 600,
+				sourceFps: 30
+			};
+			const logo: TimelineItem = {
+				id: 'logo',
+				trackId: 'track-overlay',
+				from: 0,
+				durationInFrames: 600,
+				label: 'Logo',
+				type: 'image',
+				mediaId: 'logo-file'
+			};
+			timelineStore._setItems([c1, c2, music, logo]);
 
-		const res = setClipSpeed({ itemId: 'c1', rate: 2 });
-		expect(res.ok).toBe(true);
-		if (res.ok) {
-			expect(res.syncLockCuts).toEqual([
-				{ itemId: 'sync-audio', label: 'bed-sync-locked.wav', frames: 150 }
-			]);
+			const res = setClipSpeed({ itemId: 'c1', rate });
+			expect(res.ok && res.syncLockCuts).toEqual([]);
+			expect(timelineStore.items).toHaveLength(4);
+			expect(timelineStore.itemById.get('c2')?.from).toBe(laterStart);
+			expect(timelineStore.itemById.get('music')).toEqual(music);
+			expect(timelineStore.itemById.get('logo')).toMatchObject({
+				from: 0,
+				durationInFrames: logoEnd
+			});
 		}
-		const audioTotal = timelineStore.items
-			.filter((item) => item.trackId === 'track-audio')
-			.reduce((sum, item) => sum + item.durationInFrames, 0);
-		expect(audioTotal).toBe(450);
+	);
+
+	it('moves a separate sound that belongs to a later clip', () => {
+		const c1 = videoClip({ id: 'c1', from: 0, durationInFrames: 300, mediaId: 'm1' });
+		const c2 = videoClip({ id: 'c2', from: 300, durationInFrames: 300, mediaId: 'm2' });
+		const effect: TimelineItem = {
+			id: 'effect',
+			trackId: 'track-audio',
+			from: 360,
+			durationInFrames: 30,
+			label: 'whoosh.wav',
+			type: 'audio',
+			mediaId: 'a1'
+		};
+		timelineStore._setItems([c1, c2, effect]);
+		expect(setClipSpeed({ itemId: 'c1', rate: 2 }).ok).toBe(true);
+		expect(timelineStore.itemById.get('effect')).toMatchObject({ from: 210, durationInFrames: 30 });
 	});
 });

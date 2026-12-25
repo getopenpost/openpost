@@ -99,6 +99,14 @@ export interface SpeedRampEditResult {
 	syncLockCuts?: SyncLockCut[];
 }
 
+/** Items without a clock of their own, so they can be any length. */
+const STILL_ITEM_TYPES: ReadonlySet<TimelineItem['type']> = new Set([
+	'text',
+	'image',
+	'shape',
+	'adjustment'
+]);
+
 interface TargetEditSpec {
 	item: TimelineItem;
 	patch: Partial<TimelineItem>;
@@ -450,6 +458,23 @@ function applySpeedSpecsFromBaseline(params: {
 		}
 	}
 
+	const events = ripple ? deduplicateTimelineEvents(changedClips) : [];
+
+	// Music and narration that play on across an edit point keep their track as it is:
+	// following the picture would cut a piece out of a song or put silence in it.
+	const editPoints = ripple
+		? changedClips
+				.filter(({ before, after }) => before.durationInFrames !== after.durationInFrames)
+				.map(({ before }) => before.from + before.durationInFrames)
+		: [];
+	const unfollowedTrackIds = new Set(editedTrackIds);
+	for (const item of baselineItems) {
+		if (item.type !== 'audio' || item.linkedGroupId || targetIds.has(item.id)) continue;
+		const itemEnd = item.from + item.durationInFrames;
+		if (editPoints.some((point) => item.from < point && itemEnd > point))
+			unfollowedTrackIds.add(item.trackId);
+	}
+
 	// Identify overlays/titles fully inside a changed clip and subtitles overlapping one,
 	// so sync-lock ripple never cuts them and overlays keep their relative position.
 	const ignoredForSyncLock = new Set<string>();
@@ -500,7 +525,21 @@ function applySpeedSpecsFromBaseline(params: {
 				item.type !== 'audio';
 			return isAboveVisual || isLinkedExtra;
 		});
-		if (!containingChange) continue;
+		if (!containingChange) {
+			// A logo or title that stays on screen across an edit point keeps covering the
+			// same picture instead of being split around it.
+			if (
+				STILL_ITEM_TYPES.has(item.type) &&
+				isTrackSyncLockEnabled(itemTrack) &&
+				events.some((event) => item.from < event.oldEnd && itemEnd > event.oldEnd)
+			) {
+				ignoredForSyncLock.add(item.id);
+				const from = mapMarkerFrame(item.from, events);
+				const end = mapMarkerFrame(itemEnd, events);
+				overlayPatches.set(item.id, { from, ...retimedAnimation(item, Math.max(1, end - from)) });
+			}
+			continue;
+		}
 
 		ignoredForSyncLock.add(item.id);
 		const oldDur = containingChange.before.durationInFrames;
@@ -562,7 +601,7 @@ function applySpeedSpecsFromBaseline(params: {
 						continue;
 					const track = trackById.get(companion.trackId);
 					if (track?.locked) continue;
-					if (!editedTrackIds.has(companion.trackId) && isTrackSyncLockEnabled(track)) continue;
+					if (!unfollowedTrackIds.has(companion.trackId) && isTrackSyncLockEnabled(track)) continue;
 					directShiftById.set(companion.id, shift);
 				}
 			}
@@ -585,13 +624,12 @@ function applySpeedSpecsFromBaseline(params: {
 		transitionsStore.setAll(baseline.transitions);
 	}
 
-	const events = ripple ? deduplicateTimelineEvents(changedClips) : [];
 	let syncLockCuts: SyncLockCut[] = [];
 
 	if (ripple && events.length > 0) {
 		const hasSyncLockedCandidates = tracks.some(
 			(track) =>
-				!editedTrackIds.has(track.id) &&
+				!unfollowedTrackIds.has(track.id) &&
 				isTrackSyncLockEnabled(track) &&
 				(timelineStore.itemsByTrackId.get(track.id)?.length ?? 0) > 0
 		);
@@ -603,7 +641,7 @@ function applySpeedSpecsFromBaseline(params: {
 				syncLockCuts = syncLockCutsForRemovedIntervals({
 					items: baselineItems,
 					tracks: baseline.tracks,
-					editedTrackIds,
+					editedTrackIds: unfollowedTrackIds,
 					intervals: removedIntervals,
 					ignoredItemIds: ignoredForSyncLock
 				});
@@ -612,7 +650,7 @@ function applySpeedSpecsFromBaseline(params: {
 			const allShrink = events.every((event) => event.delta < 0);
 			if (allShrink) {
 				propagateRemovedIntervalsToSyncLockedTracks({
-					editedTrackIds,
+					editedTrackIds: unfollowedTrackIds,
 					intervals: removedIntervals,
 					captionMode: 'source',
 					ignoredItemIds: ignoredForSyncLock
@@ -622,7 +660,7 @@ function applySpeedSpecsFromBaseline(params: {
 				for (const event of events) {
 					if (event.delta < 0) {
 						propagateRemovedIntervalsToSyncLockedTracks({
-							editedTrackIds,
+							editedTrackIds: unfollowedTrackIds,
 							intervals: [
 								{
 									start: event.oldEnd + event.delta + runningShift,
@@ -634,7 +672,7 @@ function applySpeedSpecsFromBaseline(params: {
 						});
 					} else if (event.delta > 0) {
 						propagateInsertedGapToSyncLockedTracks({
-							editedTrackIds,
+							editedTrackIds: unfollowedTrackIds,
 							cutFrame: event.oldEnd + runningShift,
 							amount: event.delta,
 							captionMode: 'source',

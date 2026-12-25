@@ -717,7 +717,7 @@ class GroupSplice {
 		const gray = pictures[0]?.grayscale ?? false;
 		const input = this.joiner.inputs[this.input];
 		let tracker: ReferencePictures<number> | null = null;
-		let pocMsb = 0;
+		let prevPocMsb = 0;
 		let prevPocLsb = 0;
 		let poc2Count = 0;
 		for (const [index, { packet, grayscale }] of pictures.entries()) {
@@ -737,6 +737,7 @@ class GroupSplice {
 			let pps!: PictureParameters;
 			let sps!: SequenceParameters;
 			let poc = 0;
+			let curPocMsb = prevPocMsb;
 			for (const nal of packetNals(packet, input.lengthSize)) {
 				const type = nalType(nal);
 				if (type >= 2 && type <= 4) throw new StreamJoinError('The stream uses data partitions.');
@@ -777,15 +778,17 @@ class GroupSplice {
 					tracker!.start(header);
 					if (sps.pocType === 0) {
 						if (header.nalType === 5) {
-							pocMsb = 0;
+							curPocMsb = 0;
+							prevPocMsb = 0;
 							prevPocLsb = header.pocLsb;
 							poc = header.pocLsb;
 						} else {
 							const maxPoc = 1 << sps.log2MaxPocLsb;
 							const diff = header.pocLsb - prevPocLsb;
-							if (diff <= -maxPoc / 2) pocMsb += maxPoc;
-							else if (diff > maxPoc / 2) pocMsb -= maxPoc;
-							poc = pocMsb + header.pocLsb;
+							if (diff <= -maxPoc / 2) curPocMsb = prevPocMsb + maxPoc;
+							else if (diff > maxPoc / 2) curPocMsb = prevPocMsb - maxPoc;
+							else curPocMsb = prevPocMsb;
+							poc = curPocMsb + header.pocLsb;
 						}
 					} else if (sps.pocType === 2) {
 						poc = poc2Count * 2;
@@ -819,10 +822,12 @@ class GroupSplice {
 			if (slices.length > 255) throw new StreamJoinError('A picture has too many slices.');
 			const firstHeader = slices[0]!.header;
 			if (firstHeader.nalRefIdc !== 0 && sps.pocType === 0) {
-				prevPocLsb = firstHeader.pocLsb;
 				if (firstHeader.marking?.some(([op]) => op === 5)) {
-					pocMsb = 0;
+					prevPocMsb = 0;
 					prevPocLsb = 0;
+				} else {
+					prevPocMsb = curPocMsb;
+					prevPocLsb = firstHeader.pocLsb;
 				}
 			}
 			tracker!.finish(firstHeader, index, poc);

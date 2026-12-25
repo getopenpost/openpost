@@ -278,6 +278,37 @@ describe('smart-head', () => {
 		}
 	}, 30_000);
 
+	it('tracks POC MSB across non-reference B-frames wrapping maxPicOrderCntLsb', () => {
+		// 46 frames with poc += 2 per frame reaches POC 90, wrapping log2_max_pic_order_cnt_lsb_minus4 = 2 (maxPoc = 64).
+		const { description, packets } = encodeStream({ bframes: 2, refs: 1, frames: 46 });
+		const joiner = new StreamJoiner([description]);
+		const cutFrame = 6;
+		const synthetic = rewriteSmartHeadGroup(joiner, 0, packets, cutFrame / 30);
+		expect(synthetic).toHaveLength(46 - cutFrame);
+
+		const splicer = new GopSplicer(joiner, 0);
+		try {
+			const out = splicer.splice(
+				synthetic.map((p) => ({ packet: p.data, grayscale: false, patches: [] })),
+				createJoinState()
+			);
+			const srcFrames = ffmpegDecode(
+				description,
+				packets.map((p) => p.data)
+			);
+			const outFrames = ffmpegDecode(joiner.description, out);
+			expect(outFrames).toHaveLength(46 - cutFrame);
+			for (let i = 0; i < outFrames.length; i++) {
+				const ref = srcFrames[cutFrame + i]!;
+				expect(psnr(outFrames[i]!.y, ref.y), `POC-wrap Y f${i}`).toBeGreaterThan(36);
+				expect(psnr(outFrames[i]!.u, ref.u), `POC-wrap U f${i}`).toBeGreaterThan(38);
+				expect(psnr(outFrames[i]!.v, ref.v), `POC-wrap V f${i}`).toBeGreaterThan(38);
+			}
+		} finally {
+			splicer.release();
+		}
+	}, 30_000);
+
 	it('throws StreamJoinError when a multi-reference tail references frames dropped before the cut', () => {
 		const { description, packets } = encodeStream({ bframes: 0, refs: 4, frames: 20 });
 		const joiner = new StreamJoiner([description]);

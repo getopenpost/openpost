@@ -7,6 +7,7 @@ import {
 	type CompositionControlSchema,
 	type TimelineItem
 } from '../project/types';
+import { mediaPool } from '../media/pool.svelte';
 import type { JsonValue } from '@openpost/editor-shared/project-bundle';
 import { z } from 'zod';
 
@@ -56,6 +57,8 @@ function readControlValue(
 				: null;
 		case 'shape.strokeColor':
 			return item.type === 'shape' && item.strokeEnabled ? (item.strokeColor ?? '#ffffff') : null;
+		case 'image.mediaId':
+			return item.type === 'image' ? (item.mediaId ?? null) : null;
 	}
 }
 
@@ -97,7 +100,9 @@ export function getCompositionControlCandidates(
 							['shape.fillColor', 'color'],
 							['shape.strokeColor', 'color']
 						]
-					: [];
+					: item.type === 'image'
+						? [['image.mediaId', 'image']]
+						: [];
 		return targets.flatMap(([property, kind, spanIndex]) => {
 			const defaultValue = readControlValue(item, property, spanIndex);
 			return defaultValue === null
@@ -122,6 +127,28 @@ export function compositionControlUnavailableReason(
 ): 'layer-type' | 'gradient' | null {
 	if (getCompositionControlCandidates([item]).length > 0) return null;
 	return item.type === 'shape' ? 'gradient' : 'layer-type';
+}
+
+/** Another picture in the same place, fitted inside the box of the first. */
+function withPicture(item: TimelineItem, mediaId: string): TimelineItem {
+	const media = item.type === 'image' && item.mediaId !== mediaId && mediaPool.get(mediaId);
+	if (!media || !media.width || !media.height) return item;
+	const { transform = {} } = item;
+	const fit =
+		transform.width && transform.height
+			? Math.min(transform.width / media.width, transform.height / media.height)
+			: 1;
+	return {
+		...item,
+		mediaId,
+		sourceWidth: media.width,
+		sourceHeight: media.height,
+		transform: {
+			...transform,
+			width: media.width * fit,
+			height: media.height * fit
+		}
+	};
 }
 
 function applyControlValue(
@@ -168,6 +195,8 @@ function applyControlValue(
 			return item.type === 'shape' && item.strokeColor !== value
 				? { ...item, strokeColor: value }
 				: item;
+		case 'image.mediaId':
+			return withPicture(item, value);
 	}
 }
 
@@ -208,8 +237,14 @@ const compositionControlInputSchema = z.object({
 				id: z.string().trim().min(1).max(100),
 				name: z.string().trim().min(1).max(120),
 				targetItemId: z.string().trim().min(1).max(100),
-				property: z.enum(['text.text', 'text.color', 'shape.fillColor', 'shape.strokeColor']),
-				kind: z.enum(['text', 'color']),
+				property: z.enum([
+					'text.text',
+					'text.color',
+					'shape.fillColor',
+					'shape.strokeColor',
+					'image.mediaId'
+				]),
+				kind: z.enum(['text', 'color', 'image']),
 				defaultValue: z.string().max(100_000).optional(),
 				spanIndex: z.number().int().min(0).max(31).optional()
 			})
@@ -232,8 +267,17 @@ export function sanitizeCompositionControlSchema(
 		const target = itemById.get(targetItemId);
 		if (!target) continue;
 		const sourceValue = readControlValue(target, entry.property, spanIndex);
-		const kind: CompositionControlKind = entry.property === 'text.text' ? 'text' : 'color';
-		const targetKey = compositionControlKey({ targetItemId, property: entry.property, spanIndex });
+		const kind: CompositionControlKind =
+			entry.property === 'text.text'
+				? 'text'
+				: entry.property === 'image.mediaId'
+					? 'image'
+					: 'color';
+		const targetKey = compositionControlKey({
+			targetItemId,
+			property: entry.property,
+			spanIndex
+		});
 		if (
 			sourceValue === null ||
 			entry.kind !== kind ||

@@ -60,7 +60,9 @@ import type { TimelineItem } from '../project/types';
 import {
 	addCrossfadeAfter,
 	applyTransitionAtClip,
-	setTransitionPresentation
+	applyTransitionAtClips,
+	setTransitionPresentation,
+	setTransitionProperties
 } from '../timeline/actions/transition-edits';
 import { copyColorGradeFromItem, pasteColorGradeToItems } from '../effects/color-grade-clipboard';
 import { conformReversePreview } from '../media/reverse-conform-service';
@@ -691,13 +693,28 @@ const applyTransitionCommand = defineEditorCommand({
 	id: 'transition.apply',
 	label: m.video_editor_transition,
 	scope: 'timeline',
+	description:
+		'Put a transition at the next cut of a clip, at the cuts after many clips with itemIds, or restyle one with transitionId. presentation is a built-in transition id or the reference of one made with transition.define; properties sets its controls. Clips it cannot be placed on come back in skipped.',
 	args: z.object({
 		presentation: z.string().min(1),
 		direction: z.enum(['from-left', 'from-right', 'from-top', 'from-bottom']).optional(),
 		itemId: z.string().min(1).optional(),
-		transitionId: z.string().min(1).optional()
+		itemIds: z.array(z.string().min(1)).min(1).max(200).optional(),
+		transitionId: z.string().min(1).optional(),
+		properties: z
+			.record(
+				z.string(),
+				z.union([z.number(), z.string(), z.tuple([z.number(), z.number(), z.number()])])
+			)
+			.optional()
 	}),
 	run: (ctx, args) => {
+		if (args.itemIds) {
+			const result = applyTransitionAtClips({ ...args, itemIds: args.itemIds });
+			return result.transitionIds.length > 0
+				? { ok: true, changed: true, ...result }
+				: commandFailure('no-neighbor', m.video_editor_no_neighbor(), { tone: 'info' });
+		}
 		const transitionId = args.transitionId ?? (args.itemId ? null : editorSelection.transitionId);
 		let result;
 		if (transitionId) {
@@ -742,6 +759,7 @@ const applyTransitionCommand = defineEditorCommand({
 		const { presentation } = normalizeTransitionPresentation(args.presentation);
 		videoLibrary.recordChoice(`${videoLibrary.scope}:transition:${presentation}`, presentation);
 		const created = result.transitionId;
+		if (args.properties) setTransitionProperties(created, args.properties);
 		if (!transitionId) updateSelection(ctx, () => editorSelection.selectTransition(created));
 		return { ...result, changed: true };
 	}

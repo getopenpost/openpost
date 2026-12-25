@@ -24,6 +24,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/identity"
+	"github.com/openpost/backend/internal/services/mcpoauth"
 	"github.com/uptrace/bun"
 )
 
@@ -395,8 +396,10 @@ func (s *Service) tokenTarget(installation models.ExternalAppInstallation, apiRe
 		scope = apitokens.ScopeMCPRead
 	}
 	if scope != "" {
-		if requested != "" && requested != mcpResource {
-			return "", "", ErrInvalidTarget
+		if requested != "" {
+			if _, err := mcpoauth.NormalizeMCPResource(requested, mcpResource); err != nil {
+				return "", "", ErrInvalidTarget
+			}
 		}
 		return mcpResource, scope, nil
 	}

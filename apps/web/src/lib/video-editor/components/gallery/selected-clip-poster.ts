@@ -39,7 +39,10 @@ export function selectedClipPosterUrl(): Promise<string | null> {
 /** The selected visual clip's poster as a bitmap, or null. */
 export function selectedClipPosterBitmap(): Promise<ImageBitmap | null> {
 	const mediaId = selectedVisualMediaId();
-	if (!mediaId) return Promise.resolve(null);
+	return mediaId ? mediaPosterBitmap(mediaId) : Promise.resolve(null);
+}
+
+export function mediaPosterBitmap(mediaId: string): Promise<ImageBitmap | null> {
 	let pending = decoded.get(mediaId);
 	if (!pending) {
 		pending = posterUrl(mediaId).then(async (url) => {

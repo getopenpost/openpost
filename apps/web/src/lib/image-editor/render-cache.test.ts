@@ -53,10 +53,14 @@ describe('ImageEditorRasterCache', () => {
 		expect(a2).toBe(a);
 		expect(created).toBe(1);
 
-		cache.getOrCreate('b', make(10, 10)); // 200 px total
+		const b = cache.getOrCreate('b', make(10, 10)); // 200 px total
 		// Refresh 'a' so 'b' becomes LRU
 		cache.getOrCreate('a', make(10, 10));
 		cache.getOrCreate('c', make(10, 10)); // evicts 'b'
+
+		// Eviction drops only the cache reference so live objects holding 'b' keep drawing it.
+		expect(b.width).toBe(10);
+		expect(b.height).toBe(10);
 
 		expect(cache.stats()).toMatchObject({
 			hits: 2,

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ImageEditorMediaCache, imageEditorMediaCache } from './media-cache';
 import { registerLocalImageEditorMedia, releaseLocalImageEditorMedia } from './local-media-url';
+import { clearImageEditorSessionCaches } from './session-caches';
+import {
+	cachedImageEditorPreview,
+	clearImageEditorPreviewCache,
+	createImageEditorPreviewQueue
+} from './preview-queue';
+import { blankImageEditorDocument } from './document';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 describe('ImageEditorMediaCache', () => {
@@ -155,5 +162,102 @@ describe('ImageEditorMediaCache', () => {
 		await expect(isolated.load('/media/secret?token=top_secret_token')).rejects.not.toThrow(
 			/top_secret_token/
 		);
+	});
+
+	it('drops in-flight downloads from older generations on clear and aborts fetch when waiters cancel', async () => {
+		let urlCounter = 0;
+		const revoked: string[] = [];
+		URL.createObjectURL = () => `blob:gen-${++urlCounter}`;
+		URL.revokeObjectURL = (url: string) => {
+			revoked.push(url);
+		};
+		installFakeImages({
+			'blob:gen-1': { w: 200, h: 200 },
+			'blob:gen-2': { w: 200, h: 200 }
+		});
+
+		const observedSignals: AbortSignal[] = [];
+		let resolveFirstFetch!: () => void;
+		let fetchCalls = 0;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				fetchCalls += 1;
+				if (init?.signal) observedSignals.push(init.signal);
+				if (fetchCalls === 1) {
+					await new Promise<void>((resolve) => {
+						resolveFirstFetch = resolve;
+					});
+				}
+				return {
+					ok: true,
+					blob: async () => new Blob([`account-${fetchCalls}`])
+				};
+			})
+		);
+
+		const cache = new ImageEditorMediaCache(10_000_000, 16);
+		const firstLoad = cache.load('/media/shared-id').catch(() => null);
+		// Session/workspace change clears cache while account A's download is in flight.
+		cache.clear();
+		expect(observedSignals[0]?.aborted).toBe(true);
+		resolveFirstFetch();
+		await firstLoad;
+		// Old download must never repopulate the cache after clear().
+		expect(cache.stats().entries).toBe(0);
+
+		// Subsequent load in new session fetches fresh media.
+		await cache.load('/media/shared-id');
+		expect(fetchCalls).toBe(2);
+		expect(cache.stats().entries).toBe(1);
+
+		// Aborting the sole waiter aborts the underlying fetch signal.
+		let hungSignal: AbortSignal | undefined;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				(_url: string, init?: RequestInit) =>
+					new Promise((_resolve, reject) => {
+						hungSignal = init?.signal ?? undefined;
+						init?.signal?.addEventListener(
+							'abort',
+							() => reject(new DOMException('Aborted', 'AbortError')),
+							{ once: true }
+						);
+					})
+			)
+		);
+		const caller = new AbortController();
+		const abortedLoad = cache.load('/media/abortable', caller.signal);
+		caller.abort();
+		await expect(abortedLoad).rejects.toThrow(/aborted/i);
+		expect(hungSignal?.aborted).toBe(true);
+	});
+
+	it('does not cache stale preview queue results after session clear', async () => {
+		clearImageEditorPreviewCache();
+		const doc = blankImageEditorDocument({
+			key: 'custom',
+			name: 'Preview gen',
+			default_format: 'png',
+			profiles: [],
+			width_px: 400,
+			height_px: 400
+		});
+		const page = doc.pages[0];
+		let resolveRender!: (blob: Blob) => void;
+		const queue = createImageEditorPreviewQueue(
+			() =>
+				new Promise<Blob>((resolve) => {
+					resolveRender = resolve;
+				})
+		);
+		const controller = new AbortController();
+		const pending = queue(doc, page, controller.signal, Symbol('preview'));
+		// Clear session caches while preview render is in flight.
+		clearImageEditorSessionCaches();
+		resolveRender(new Blob(['stale'], { type: 'image/webp' }));
+		await pending;
+		expect(cachedImageEditorPreview(doc, page)).toBeUndefined();
 	});
 });

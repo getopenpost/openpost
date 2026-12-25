@@ -348,4 +348,110 @@ describe('OpenPostFabricAdapter raster cache parity and lifecycle', () => {
 		expect(adapter.getRasterCacheStats().entries).toBe(0);
 		expect(adapter.getRasterCacheStats().totalPixels).toBe(0);
 	});
+
+	it('keeps drawing both alpha strokes even when a small cache limit evicts the first bitmap', async () => {
+		const firstStroke: ImageEditorLayer = {
+			id: 'stroke-text-1',
+			type: 'text',
+			name: 'First',
+			visible: true,
+			locked: false,
+			opacity: 1,
+			transform: defaultTransform(140, 60, 20, 40),
+			text: {
+				text: 'AAA',
+				font_family: 'sans-serif',
+				font_weight: 700,
+				font_style: 'normal',
+				font_size: 36,
+				color: '#111111',
+				align: 'left',
+				line_height: 1.2,
+				letter_spacing: 0,
+				stroke_color: '#00000000',
+				stroke_width: 0,
+				highlight_color: '#00000000',
+				shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 }
+			},
+			effects: {
+				blend_mode: 'normal',
+				stroke: { color: '#ff0000', opacity: 1, width: 8, position: 'outside' }
+			}
+		};
+		const secondStroke: ImageEditorLayer = {
+			id: 'stroke-text-2',
+			type: 'text',
+			name: 'Second',
+			visible: true,
+			locked: false,
+			opacity: 1,
+			transform: defaultTransform(140, 60, 200, 40),
+			text: {
+				text: 'BBB',
+				font_family: 'sans-serif',
+				font_weight: 700,
+				font_style: 'normal',
+				font_size: 36,
+				color: '#111111',
+				align: 'left',
+				line_height: 1.2,
+				letter_spacing: 0,
+				stroke_color: '#00000000',
+				stroke_width: 0,
+				highlight_color: '#00000000',
+				shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 }
+			},
+			effects: {
+				blend_mode: 'normal',
+				stroke: { color: '#0000ff', opacity: 1, width: 8, position: 'outside' }
+			}
+		};
+		const page: ImageEditorPage = {
+			id: 'page-evict',
+			name: 'Evict',
+			background_color: '#ffffff',
+			background: { type: 'solid', color: '#ffffff', opacity: 1 },
+			layers: [firstStroke, secondStroke]
+		};
+		const document: ImageEditorDocument = {
+			schema_version: 1,
+			title: 'Eviction Safety',
+			preset_key: 'custom',
+			width_px: 380,
+			height_px: 140,
+			brand_kit_revision: 0,
+			export_defaults: { format: 'png', quality: 0.92, matte_color: '#ffffff' },
+			pages: [page]
+		};
+
+		const canvas = window.document.createElement('canvas');
+		window.document.body.append(canvas);
+		const adapter = new OpenPostFabricAdapter({
+			canvas,
+			document,
+			page,
+			readOnly: true,
+			staticCanvas: true,
+			rasterCacheMaxEntries: 1
+		});
+		try {
+			await adapter.mount();
+			expect(adapter.getRasterCacheStats().evictions).toBeGreaterThanOrEqual(1);
+			const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+			let redStrokePixels = 0;
+			let blueStrokePixels = 0;
+			for (let i = 0; i < pixels.length; i += 4) {
+				const r = pixels[i];
+				const g = pixels[i + 1];
+				const b = pixels[i + 2];
+				if (r > 200 && g < 60 && b < 60) redStrokePixels += 1;
+				if (b > 200 && r < 60 && g < 60) blueStrokePixels += 1;
+			}
+			expect(redStrokePixels).toBeGreaterThan(20);
+			expect(blueStrokePixels).toBeGreaterThan(20);
+		} finally {
+			adapter.dispose();
+			canvas.remove();
+		}
+	});
 });

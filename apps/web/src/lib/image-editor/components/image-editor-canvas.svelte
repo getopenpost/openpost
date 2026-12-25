@@ -646,8 +646,8 @@
 		if (nextTool !== previousInteractionTool) {
 			previousInteractionTool = nextTool;
 			if (editor.colorPreviewActive) {
-				editor.cancelImageAdjustmentGesture();
-				editor.cancelPageColorGradeGesture();
+				editor.commitImageAdjustmentGesture();
+				editor.commitPageColorGradeGesture();
 			}
 		}
 		adapter?.setInteractionTool(nextTool);

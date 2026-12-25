@@ -23,9 +23,7 @@ import {
 import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
-import { imageEditorMediaCache } from '#lib/image-editor/media-cache.ts';
-import { clearImageEditorPreviewCache } from '#lib/image-editor/preview-queue.ts';
-import { disposeImageEditorPreviewPool } from '#lib/image-editor/static-renderer.ts';
+import { clearImageEditorSessionCaches } from '#lib/image-editor/session-caches.ts';
 
 export type WorkspaceContextErrorCode =
 	| 'load-workspaces'
@@ -211,9 +209,7 @@ export class WorkspaceContext {
 	}
 
 	private clearWorkspaceState() {
-		imageEditorMediaCache.clear();
-		clearImageEditorPreviewCache();
-		disposeImageEditorPreviewPool();
+		clearImageEditorSessionCaches();
 		this.settingsRequestSequence += 1;
 		this.currentWorkspace = null;
 		this.settings = defaultWorkspaceSettings();
@@ -441,9 +437,7 @@ export class WorkspaceContext {
 		if (requestSequence !== this.workspaceSwitchRequestSequence || !selectionIsCurrent())
 			return false;
 		if (current && current.id !== workspace.id) {
-			imageEditorMediaCache.clear();
-			clearImageEditorPreviewCache();
-			disposeImageEditorPreviewPool();
+			clearImageEditorSessionCaches();
 		}
 		this.currentWorkspace = workspace;
 		if (this.browser) {

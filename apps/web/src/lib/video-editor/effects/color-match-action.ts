@@ -16,6 +16,9 @@ import { mediaPool } from '../media/pool.svelte';
 import { frameToSourceSeconds } from '../media/render-plan';
 import { ResilientVideoFrameDecoder } from '../media/render-video-decoder';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
+import { findAngle } from '../multicam/angles';
+import { cameraPieceAt, groupOf, piecesAreLocked } from '../multicam/multicam-actions';
+import { editorSelection } from '../editor-selection.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -543,70 +546,84 @@ export async function autoBalanceClipsColor(options: {
 }
 
 /**
- * Match every angle of a multicam set to one reference angle in a single undoable step.
- *
- * Works on angles placed in the active timeline or inside a nested SubComposition
- * (pass `compositionId`), so multicam clips can call this directly once the multicam
- * clip type lands.
+ * Match every other camera angle of a multicam group (and all timeline pieces
+ * already cut from them) to the active camera (or chosen reference angle) in
+ * one undoable step.
  */
-export async function matchMulticamAngles(options: {
-	referenceAngleItemId: string;
-	angleItemIds: readonly string[];
-	compositionId?: string;
-	referenceFrame?: number;
-	strength?: number;
-	sampleFrames?: ClipFrameSampler;
-}): Promise<ColorMatchActionResult> {
-	if (!options.compositionId) {
-		return matchClipsColor({
-			itemIds: options.angleItemIds.filter((id) => id !== options.referenceAngleItemId),
-			referenceItemId: options.referenceAngleItemId,
-			referenceFrame: options.referenceFrame,
-			strength: options.strength,
-			sampleFrames: options.sampleFrames
-		});
-	}
-
-	const composition = sequenceStore.compositionById.get(options.compositionId);
-	if (!composition) {
-		return { ok: false, code: 'missing', message: 'Multicam sequence does not exist.' };
-	}
+export async function matchCameraGroupColors(
+	options: {
+		itemId?: string;
+		referenceAngle?: string | number;
+		strength?: number;
+		sampleFrames?: ClipFrameSampler;
+	} = {}
+): Promise<ColorMatchActionResult> {
 	const strength = Math.max(0, Math.min(1, options.strength ?? 1));
-	const byId = new Map(composition.items.map((item) => [item.id, item]));
-	const reference = byId.get(options.referenceAngleItemId);
-	if (!reference || reference.type === 'audio') {
-		return { ok: false, code: 'missing', message: 'Reference angle clip is missing.' };
+	const anchor =
+		(options.itemId ? timelineStore.itemById.get(options.itemId) : undefined) ??
+		(editorSelection.itemId ? timelineStore.itemById.get(editorSelection.itemId) : undefined) ??
+		cameraPieceAt(timelineStore.currentFrame);
+	const group = groupOf(anchor);
+	const composition = group ? sequenceStore.compositionById.get(group.id) : undefined;
+	if (!anchor || !group || !composition) {
+		return { ok: false, code: 'missing', message: 'No camera group at the playhead.' };
 	}
 
-	const targets: TimelineItem[] = [];
-	for (const id of new Set(options.angleItemIds)) {
-		if (id === reference.id) continue;
-		const item = byId.get(id);
-		if (!item || item.type === 'audio') continue;
-		if (!isColorGradeTargetEditable(item, composition.tracks)) {
-			return { ok: false, code: 'locked', message: `Angle ${id} is on a locked track.` };
-		}
-		targets.push(item);
+	const pictureAngles = group.angles.filter((angle) => angle.picture && angle.windows.length > 0);
+	const referenceAngle =
+		options.referenceAngle !== undefined
+			? findAngle(group, options.referenceAngle)
+			: (pictureAngles.find((angle) => angle.id === anchor.multicam?.angleId) ?? pictureAngles[0]);
+	if (!referenceAngle || !referenceAngle.picture || referenceAngle.windows.length === 0) {
+		return { ok: false, code: 'missing', message: 'Reference camera angle has no picture.' };
 	}
-	if (targets.length === 0) {
-		return { ok: false, code: 'no-targets', message: 'No other angles to match.' };
+
+	const otherAngles = pictureAngles.filter((angle) => angle.id !== referenceAngle.id);
+	if (otherAngles.length === 0) {
+		return { ok: false, code: 'no-targets', message: 'Add another camera angle to match.' };
+	}
+
+	const cutPieces = timelineStore.items.filter(
+		(item) =>
+			item.type === 'video' &&
+			item.multicam?.groupId === group.id &&
+			item.multicam.angleId !== referenceAngle.id
+	);
+	if (piecesAreLocked(cutPieces)) {
+		return { ok: false, code: 'locked', message: 'Camera group track is locked.' };
+	}
+	const otherAngleItems = otherAngles.flatMap((angle) =>
+		angle.windows.map((window) => ({ angleId: angle.id, item: window.item }))
+	);
+	for (const { item } of otherAngleItems) {
+		if (!isColorGradeTargetEditable(item, composition.tracks)) {
+			return { ok: false, code: 'locked', message: `Angle ${item.label} is locked.` };
+		}
 	}
 
 	const sampler = options.sampleFrames ?? defaultSampleClipFrames;
+	// Prefer the active timeline piece when it shows the reference angle and already carries a grade.
+	const refItems =
+		anchor.type === 'video' &&
+		anchor.multicam?.angleId === referenceAngle.id &&
+		hasEnabledColorGrade(anchor.effects)
+			? [anchor]
+			: referenceAngle.windows.map((window) => window.item);
 	const refFrames = await sampler({
-		items: [reference],
+		items: refItems,
 		fps: composition.fps,
-		exactFrame: options.referenceFrame,
 		includeColorGrade: true
 	});
 	const refStats = analyzeFramesLinear(refFrames);
 	if (refStats.unclippedPixels === 0) {
-		return { ok: false, code: 'no-frames', message: 'Could not sample the reference angle.' };
+		return { ok: false, code: 'no-frames', message: 'Could not sample the reference camera.' };
 	}
 
-	const grouped = groupClipsBySource(targets);
+	const grouped = groupClipsBySource(otherAngleItems.map((entry) => entry.item));
 	const summaries: SourceMatchSummary[] = [];
-	const updatedEffects = new Map<string, ItemEffect[]>();
+	const adjustmentBySource = new Map<string, ColorWheelsAdjustment>();
+	const adjustmentByAngle = new Map<string, ColorWheelsAdjustment>();
+	const angleByItemId = new Map(otherAngleItems.map((entry) => [entry.item.id, entry.angleId]));
 
 	for (const [sourceKey, groupItems] of grouped) {
 		const frames = await sampler({
@@ -617,6 +634,11 @@ export async function matchMulticamAngles(options: {
 		const srcStats = analyzeFramesLinear(frames);
 		if (srcStats.unclippedPixels === 0) continue;
 		const adjustment = computeColorMatch(srcStats, refStats, { strength });
+		adjustmentBySource.set(sourceKey, adjustment);
+		for (const item of groupItems) {
+			const angleId = angleByItemId.get(item.id);
+			if (angleId && !adjustmentByAngle.has(angleId)) adjustmentByAngle.set(angleId, adjustment);
+		}
 		summaries.push({
 			sourceKey,
 			mediaId: groupItems[0]?.mediaId ?? null,
@@ -624,37 +646,64 @@ export async function matchMulticamAngles(options: {
 			framesSampled: frames.length,
 			adjustment
 		});
-		for (const item of groupItems) {
-			updatedEffects.set(item.id, applyWheelsAdjustmentToEffects(item.effects, adjustment));
-		}
 	}
 
-	if (updatedEffects.size === 0) {
-		return { ok: false, code: 'no-frames', message: 'Could not sample any angle clips.' };
+	if (summaries.length === 0) {
+		return { ok: false, code: 'no-frames', message: 'Could not sample the other cameras.' };
+	}
+
+	const sourceKeyOf = (item: TimelineItem): string =>
+		item.mediaId ? `media:${item.mediaId}:v${item.videoStreamIndex ?? 0}` : `item:${item.id}`;
+
+	const compEffectsById = new Map<string, ItemEffect[]>();
+	for (const { angleId, item } of otherAngleItems) {
+		const adjustment = adjustmentBySource.get(sourceKeyOf(item)) ?? adjustmentByAngle.get(angleId);
+		if (!adjustment) continue;
+		compEffectsById.set(item.id, applyWheelsAdjustmentToEffects(item.effects, adjustment));
+	}
+
+	const pieceUpdates: Array<{ id: string; patch: { effects: ItemEffect[] } }> = [];
+	for (const piece of cutPieces) {
+		const live = timelineStore.itemById.get(piece.id) ?? piece;
+		const adjustment =
+			adjustmentBySource.get(sourceKeyOf(live)) ??
+			(live.multicam?.angleId ? adjustmentByAngle.get(live.multicam.angleId) : undefined);
+		if (!adjustment) continue;
+		pieceUpdates.push({
+			id: live.id,
+			patch: { effects: applyWheelsAdjustmentToEffects(live.effects, adjustment) }
+		});
 	}
 
 	execute(
-		'MATCH_MULTICAM_ANGLES',
+		'MATCH_CAMERA_COLORS',
 		() => {
-			const current = sequenceStore.compositionById.get(options.compositionId!);
+			const current = sequenceStore.compositionById.get(group.id);
 			if (!current) return false;
 			sequenceStore.updateComposition(current.id, {
 				items: current.items.map((item) => {
-					const effects = updatedEffects.get(item.id);
+					const effects = compEffectsById.get(item.id);
 					return effects ? { ...item, effects } : item;
 				})
 			});
+			if (pieceUpdates.length > 0) {
+				timelineStore._updateItems(pieceUpdates);
+			}
 			return true;
 		},
-		{ compositionId: options.compositionId, referenceAngleItemId: reference.id }
+		{
+			groupId: group.id,
+			referenceAngleId: referenceAngle.id,
+			anglesMatched: otherAngles.length,
+			piecesUpdated: pieceUpdates.length
+		}
 	);
 
 	return {
 		ok: true,
-		referenceItemId: reference.id,
-		referenceFrame: options.referenceFrame,
+		referenceItemId: refItems[0]!.id,
 		strength,
-		itemIds: [...updatedEffects.keys()],
+		itemIds: [...compEffectsById.keys(), ...pieceUpdates.map((entry) => entry.id)],
 		groups: summaries
 	};
 }

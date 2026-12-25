@@ -17,6 +17,7 @@ import (
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -154,23 +155,43 @@ func (h *TodayHandler) get(ctx context.Context, input *GetTodayInput) (*GetToday
 	now := h.now().In(loc)
 	body := Today{Timezone: loc.String()}
 
-	dayRows, dayShells, err := h.dayRows(ctx, workspace, now, canEdit)
-	if err != nil {
-		return nil, err
-	}
-	failedRows, failedTotal, err := h.failedRows(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	if body.Week, err = h.week(ctx, workspaceID, now); err != nil {
-		return nil, err
-	}
-
-	var draftRows, repeatRows []models.Publication
+	// The sections do not depend on each other, so the page waits for the
+	// slowest one instead of all of them in turn.
+	var (
+		dayRows                           [2][]models.Publication
+		dayShells                         []TodayDay
+		failedRows, draftRows, repeatRows []models.Publication
+		failedTotal                       int
+	)
+	reads, readCtx := errgroup.WithContext(ctx)
+	reads.Go(func() (err error) {
+		dayRows, dayShells, err = h.dayRows(readCtx, workspace, now, canEdit)
+		return err
+	})
+	reads.Go(func() (err error) {
+		failedRows, failedTotal, err = h.failedRows(readCtx, workspaceID)
+		return err
+	})
+	reads.Go(func() (err error) {
+		body.Week, err = h.week(readCtx, workspaceID, now)
+		return err
+	})
 	if canEdit {
-		if draftRows, repeatRows, err = h.workRows(ctx, workspaceID, userID, now, &body); err != nil {
-			return nil, err
-		}
+		reads.Go(func() (err error) {
+			body.Waiting, err = h.waiting(readCtx, workspaceID, userID)
+			return err
+		})
+		reads.Go(func() (err error) {
+			body.Chats, err = h.chats(readCtx, workspaceID, userID)
+			return err
+		})
+		reads.Go(func() (err error) {
+			draftRows, repeatRows, body.Notes, err = h.workRows(readCtx, workspaceID, now)
+			return err
+		})
+	}
+	if err := reads.Wait(); err != nil {
+		return nil, err
 	}
 
 	byID, err := h.hydratePosts(ctx, workspaceID, dayRows[0], dayRows[1], failedRows, draftRows, repeatRows)
@@ -215,24 +236,32 @@ func pickPosts(byID map[string]PublicationResponse, rows []models.Publication) [
 	return out
 }
 
-// workRows loads the non-post sections and publication rows that only people
-// who can edit see: who waits for an answer, and the drafts, repeats and notes
-// to continue.
-func (h *TodayHandler) workRows(ctx context.Context, workspaceID, userID string, now time.Time, body *Today) (drafts, repeats []models.Publication, err error) {
-	if h.engagement != nil {
-		items, total, err := h.engagement.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
-		if err != nil {
-			return nil, nil, huma.Error500InternalServerError("failed to load waiting replies")
-		}
-		body.Waiting = &TodayWaiting{Items: items, Total: total}
+// waiting lists who wrote a comment and has no answer yet.
+func (h *TodayHandler) waiting(ctx context.Context, workspaceID, userID string) (*TodayWaiting, error) {
+	if h.engagement == nil {
+		return nil, nil
 	}
-	if h.messaging != nil {
-		items, total, err := h.messaging.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
-		if err != nil {
-			return nil, nil, huma.Error500InternalServerError("failed to load waiting messages")
-		}
-		body.Chats = &TodayChats{Items: items, Total: total}
+	items, total, err := h.engagement.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to load waiting replies")
 	}
+	return &TodayWaiting{Items: items, Total: total}, nil
+}
+
+// chats lists who sent a message and has no answer yet.
+func (h *TodayHandler) chats(ctx context.Context, workspaceID, userID string) (*TodayChats, error) {
+	if h.messaging == nil {
+		return nil, nil
+	}
+	items, total, err := h.messaging.ListWaiting(ctx, workspaceActor(ctx, userID), workspaceID, todayWaitingLimit)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to load waiting messages")
+	}
+	return &TodayChats{Items: items, Total: total}, nil
+}
+
+// workRows loads the drafts, repeats and notes to continue.
+func (h *TodayHandler) workRows(ctx context.Context, workspaceID string, now time.Time) (drafts, repeats []models.Publication, notes *[]TodayNote, err error) {
 	if err := publicationActivityBucketQuery(
 		h.db.NewSelect().Model(&drafts).ModelTableExpr("publications AS publication").
 			Where("publication.workspace_id = ?", workspaceID),
@@ -241,18 +270,17 @@ func (h *TodayHandler) workRows(ctx context.Context, workspaceID, userID string,
 		Order("publication.updated_at DESC", "publication.id DESC").
 		Limit(todayDraftLimit).
 		Scan(ctx); err != nil {
-		return nil, nil, huma.Error500InternalServerError("failed to load posts")
+		return nil, nil, nil, huma.Error500InternalServerError("failed to load posts")
 	}
 	repeats, err = h.repeatRows(ctx, workspaceID, now)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	notes, err := h.notes(ctx, workspaceID, now)
+	loaded, err := h.notes(ctx, workspaceID, now)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	body.Notes = &notes
-	return drafts, repeats, nil
+	return drafts, repeats, &loaded, nil
 }
 
 // hydratePosts loads every publication needed by the page in one batched pass,

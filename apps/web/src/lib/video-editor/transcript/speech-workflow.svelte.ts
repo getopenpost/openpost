@@ -665,7 +665,24 @@ export function styleSpeechCaptions(
 
 // Text out -----------------------------------------------------------------------------------
 
-/** The words as plain text, one paragraph per recording change or pause of a second or more. */
+/**
+ * A new paragraph starts at another recording, after a second of silence, or after a finished
+ * sentence and half a second: where a question ends and the answer begins.
+ */
+export function startsParagraph(
+	previous: TranscriptSourceWord,
+	word: TranscriptSourceWord,
+	fps: number
+): boolean {
+	const pause = word.timelineStartFrame - previous.timelineEndFrame;
+	return (
+		previous.mediaId !== word.mediaId ||
+		pause >= fps ||
+		(pause >= fps / 2 && /[.!?]$/.test(previous.text))
+	);
+}
+
+/** The words as plain text, in the same paragraphs the Speech panel shows. */
 export function speechPlainText(
 	words: readonly TranscriptSourceWord[],
 	fps = timelineStore.fps
@@ -673,12 +690,7 @@ export function speechPlainText(
 	let text = '';
 	words.forEach((word, index) => {
 		const previous = words[index - 1];
-		if (previous)
-			text +=
-				previous.mediaId !== word.mediaId ||
-				word.timelineStartFrame - previous.timelineEndFrame >= fps
-					? '\n\n'
-					: ' ';
+		if (previous) text += startsParagraph(previous, word, fps) ? '\n\n' : ' ';
 		text += word.text;
 	});
 	return text;

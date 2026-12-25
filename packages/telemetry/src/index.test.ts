@@ -875,6 +875,11 @@ describe("installGlobalErrorCapture", () => {
     dispatch("ResizeObserver loop completed with undelivered notifications.", null);
     dispatch("ResizeObserver loop limit exceeded", null);
     dispatch("Script error.", null);
+    runtime.dispatchEvent(
+      Object.assign(new Event("unhandledrejection"), {
+        reason: new DOMException("PostHog request timed out after 3000ms", "AbortError"),
+      }),
+    );
     expect(globalSDK.captureException).not.toHaveBeenCalled();
 
     dispatch("Script error.");

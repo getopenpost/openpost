@@ -104,9 +104,15 @@ function isResizeObserverWarning(value: unknown): boolean {
   return typeof message === "string" && resizeObserverDeliveryWarnings.has(message.trim());
 }
 
+// PostHog gives up on its own slow requests. That says nothing about our app.
+function isAnalyticsTimeout(value: unknown): boolean {
+  return isErrorObject(value) && value.message.startsWith("PostHog request timed out");
+}
+
 function isBenignBrowserWarning(value: unknown): boolean {
   return (
     isResizeObserverWarning(value) ||
+    isAnalyticsTimeout(value) ||
     (typeof value === "string" && contentlessScriptErrors.has(value.trim().toLowerCase()))
   );
 }

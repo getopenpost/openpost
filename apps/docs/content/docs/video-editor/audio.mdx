@@ -36,6 +36,19 @@ When you place a music track under a talk, you do not have to keyframe music vol
 
 If you imported a multi-track recording (such as a screen capture with microphone audio on track 1 and system audio on track 2), select the clip and pick which stream it plays with **Source track** in the inspector's **Audio** section. Waveforms, playback, transcription, and export all follow your choice.
 
+## Line up cameras and recorders by sound
+
+When several cameras, phones or recorders captured the same moment, let the editor line them up:
+
+1. In the **Media** panel, select two or more files and choose **Sync by sound**. The ones that match land at the playhead, each on its own track.
+2. Or select clips already on the timeline, right-click and choose **Sync by sound**. One clip stays where it is and the others move, along with anything linked to them. Clips on locked tracks never move.
+
+The files do not all have to overlap. If a phone overlaps both cameras, all three line up. Progress shows at the top of the editor, where you can cancel. Your browser does the listening, and comparing the same files again is instant.
+
+The message at the end says how many clips lined up and how many were left alone. A clip stays **unsure** when its sound repeats, such as a music loop, or is too faint to be certain. Place that one by hand.
+
+Picture moves in whole frames. For finer timing, select an audio clip and use **Shift sound (ms)** in the inspector's **Audio** section.
+
 ## Balance tracks in the mixer
 
 Click **Mixer** in the timeline toolbar to open the track mixer below the preview. Every audio track and every video track that carries audio gets its own strip with a volume fader, pan, mute, solo, and a **Master** bus strip. Use **Solo** (`S`) on a track header or mixer strip to isolate one track while hunting for hum or clipping.

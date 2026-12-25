@@ -56,8 +56,10 @@
 	import { exportSpeedFactor } from '../../export/export-speed';
 	import {
 		exportOutcomes,
+		exportResolutions,
 		matchOutcome,
 		outcomeSettings,
+		resolutionLabel,
 		type ExportOutcomeContext,
 		type ExportOutcomeId,
 		type ExportPresetSelection
@@ -456,19 +458,11 @@
 
 	// The sequence size comes first; a preset of the same size would only repeat it.
 	const resolutionOptions = $derived.by(() => {
-		const sequenceSize = `${canvas.width}x${canvas.height}`;
-		const presets = (
-			canvas.height > canvas.width
-				? ['1080x1920', '720x1280']
-				: ['1920x1080', '1280x720', '854x480']
-		).filter((value) => value !== sequenceSize || resolution === value);
+		const sizes = exportResolutions(canvas.width, canvas.height);
+		if (resolution !== 'source' && !sizes.includes(resolution)) sizes.push(resolution);
 		return [
-			{ value: 'source', label: `${canvas.width} × ${canvas.height}` },
-			...presets.map((value) => ({ value, label: value.replace('x', ' × ') })),
-			...(resolution !== 'source' &&
-			!['1080x1920', '720x1280', '1920x1080', '1280x720', '854x480'].includes(resolution)
-				? [{ value: resolution, label: resolution.replace('x', ' × ') }]
-				: [])
+			{ value: 'source', label: resolutionLabel(`${canvas.width}x${canvas.height}`) },
+			...sizes.map((value) => ({ value, label: resolutionLabel(value) }))
 		];
 	});
 

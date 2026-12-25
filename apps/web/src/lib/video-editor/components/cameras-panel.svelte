@@ -94,6 +94,16 @@
 		);
 	}
 
+	let matchingColors = $state(false);
+	async function matchCameraColors(): Promise<void> {
+		if (!piece || pictures.length < 2 || matchingColors) return;
+		matchingColors = true;
+		try {
+			await editorCommands.invoke('multicam.matchColors', { itemId: piece.id });
+		} finally {
+			matchingColors = false;
+		}
+	}
 	function pick(number: number, whole: boolean): void {
 		void editorCommands.invoke('multicam.switch', { angle: number, cut: !whole });
 	}
@@ -126,6 +136,17 @@
 						void editorCommands.invoke('multicam.setSound', { itemId: piece?.id, sound });
 				}}
 			/>
+			<Button
+				size="xs"
+				variant="ghost"
+				class="[@media(pointer:coarse)]:min-h-11"
+				disabled={pictures.length < 2 || matchingColors}
+				onclick={() => void matchCameraColors()}
+				data-cameras-match-colors
+			>
+				<ThemeIcon role="sparkles" class="size-3 opacity-80" />
+				{matchingColors ? m.video_editor_color_match_matching() : m.video_editor_color_match()}
+			</Button>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}

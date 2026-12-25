@@ -8,10 +8,23 @@
  * Ported from FreeCut (MIT) media-processor.worker.ts and adapted to OpenPost.
  */
 
-import { ALL_FORMATS, BlobSource, CanvasSink, EncodedPacketSink, Input } from 'mediabunny';
+import {
+	ALL_FORMATS,
+	BlobSource,
+	CanvasSink,
+	EncodedPacketSink,
+	Input,
+	VideoSampleSink
+} from 'mediabunny';
 import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
 import { isAudioCodecSupported } from './audio-codec-support';
-import type { VideoFrameRateMetrics } from '@openpost/editor-shared/media';
+import type { MediaColorInfo, VideoFrameRateMetrics } from '@openpost/editor-shared/media';
+import {
+	classifyMediaColorInfo,
+	isHdrColorSpace,
+	isUnsupportedDolbyVisionCodec
+} from './hdr-color-info';
+import { toneMapHdrVideoFrameToCanvas } from './hdr-tone-map';
 import { probeVideoFrameRate } from './video-frame-rate';
 import { probeImageHeaderWithExif, type ImageHeaderProbe } from './image-header';
 import { readRecordedAt } from './recorded-at';
@@ -27,6 +40,7 @@ export interface MediaProbeResult {
 	frameRateMetrics?: VideoFrameRateMetrics;
 	videoCodec?: string;
 	videoCodecSupported: boolean;
+	color?: MediaColorInfo;
 	audioCodec?: string;
 	audioCodecSupported: boolean;
 	bitrate?: number;
@@ -75,16 +89,38 @@ async function extractKeyframes(input: Input): Promise<number[] | undefined> {
 async function generateThumbnail(
 	input: Input,
 	atSecond: number,
-	strict = false
+	strict = false,
+	colorSpace?: VideoColorSpaceInit | null,
+	codecString?: string | null
 ): Promise<Blob | undefined> {
 	try {
 		const track = await input.getPrimaryVideoTrack();
 		if (!track) return undefined;
 		const height = Math.min(320, track.displayHeight);
 		const scale = track.displayHeight > 0 ? height / track.displayHeight : 1;
+		const outWidth = Math.max(1, Math.round(track.displayWidth * scale));
+		const outHeight = Math.max(1, Math.round(track.displayHeight * scale));
+		if (isHdrColorSpace(colorSpace, codecString ?? track.codec)) {
+			const sink = new VideoSampleSink(track);
+			const sample = await sink.getSample(Math.max(0, atSecond));
+			if (!sample) return undefined;
+			const vf = sample.toVideoFrame();
+			try {
+				const canvas = await toneMapHdrVideoFrameToCanvas(vf, {
+					colorSpace,
+					width: outWidth,
+					height: outHeight,
+					rotation: track.rotation
+				});
+				return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+			} finally {
+				vf.close();
+				sample.close();
+			}
+		}
 		const sink = new CanvasSink(track, {
-			width: Math.round(track.displayWidth * scale),
-			height: Math.round(track.displayHeight * scale),
+			width: outWidth,
+			height: outHeight,
 			fit: 'fill'
 		});
 		const wrapped = await sink.getCanvas(Math.max(0, atSecond));
@@ -274,17 +310,25 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 		let width = 0;
 		let height = 0;
 		let videoCodec: string | undefined;
+		let videoCodecString: string | undefined;
+		let videoColorSpace: VideoColorSpaceInit | null = null;
+		let color: MediaColorInfo | undefined;
 		let keyframeTimestamps: number[] | undefined;
 		if (videoTrack) {
 			({ fps, metrics: frameRateMetrics } = await probeVideoFrameRate(videoTrack));
 			width = videoTrack.displayWidth;
 			height = videoTrack.displayHeight;
 			videoCodec = videoTrack.codec ?? undefined;
+			const decoderConfig = await videoTrack.getDecoderConfig().catch(() => null);
+			videoCodecString = decoderConfig?.codec ?? videoCodec;
+			videoColorSpace = await videoTrack.getColorSpace().catch(() => null);
+			color = classifyMediaColorInfo(videoColorSpace, videoCodecString);
 			await ensureProResDecoderForCodec(videoCodec);
 			keyframeTimestamps = await extractKeyframes(input);
 		}
+		const unsupportedDolbyVision = isUnsupportedDolbyVisionCodec(videoCodecString);
 		const videoCodecSupported = videoTrack
-			? isProResCodec(videoCodec)
+			? isProResCodec(videoCodec) || unsupportedDolbyVision
 				? false
 				: await videoTrack.canDecode().catch(() => true)
 			: true;
@@ -297,9 +341,16 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 			gopInterval = span / (keyframeTimestamps.length - 1);
 		}
 
-		const thumbnailBlob = videoTrack
-			? await generateThumbnail(input, keyframeTimestamps?.[0] ?? 0, isProResCodec(videoCodec))
-			: undefined;
+		const thumbnailBlob =
+			videoTrack && !unsupportedDolbyVision
+				? await generateThumbnail(
+						input,
+						keyframeTimestamps?.[0] ?? 0,
+						isProResCodec(videoCodec),
+						videoColorSpace,
+						videoCodecString
+					)
+				: undefined;
 
 		const recordedAt = await input
 			.getMetadataTags()
@@ -318,6 +369,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 			frameRateMetrics,
 			videoCodec: videoCodec ?? undefined,
 			videoCodecSupported,
+			color,
 			audioCodec: audioTrack?.codec ?? undefined,
 			audioCodecSupported: isAudioCodecSupported(audioTrack?.codec),
 			keyframeTimestamps,

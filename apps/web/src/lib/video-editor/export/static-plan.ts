@@ -4,6 +4,7 @@
  * whether static skipping, partial-frame encoding, runtime probing, or regular encoding is cheapest.
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { demoFrame, frameOf, type DemoFrame } from '../demo/demo-frame';
 import {
 	collectAdjustmentLayers,
 	effectsForItemAtFrame,
@@ -25,11 +26,18 @@ import {
 	selectCuesAtFrame,
 	transitionBlendsAtFrame
 } from '../media/render-plan';
+import {
+	evaluateMotionFrame,
+	hasMotionProcessing,
+	motionFrameOf,
+	type EvaluatedMotionFrame
+} from '../motion/frame-state';
 import type { Project, TimelineItem } from '../project/types';
 import {
 	resolveAnimatedItemAt,
 	type AnimatedItemMotionContext
 } from '../timeline/animated-properties';
+import { hasVariableSpeed } from '../timeline/source-time-map';
 import { isTextMotionActive } from '../timeline/text-motion-eval';
 import { timerValue } from '../timers/timer';
 import { captionTimelineOffset } from '../transcript/caption-source-mapping';
@@ -85,6 +93,10 @@ interface PreparedItem {
 	media: MediaMetadata | undefined;
 	/** True when transform, crop, and item effects cannot vary except via fadeIn/fadeOut. */
 	constantAppearance: boolean;
+	/** True when stabilization or hide areas must be evaluated per frame. */
+	hasMotion: boolean;
+	/** True when demo focus zoom, cursor, or callout geometry must be evaluated per frame. */
+	hasDemo: boolean;
 	/** True when any enabled effect on the item moves with time on its own. */
 	hasMovingEffect: boolean;
 	/** True when item has fadeIn or fadeOut. */
@@ -197,8 +209,69 @@ function sameResolvedItem(a: TimelineItem, b: TimelineItem): boolean {
 		a.letterSpacing === b.letterSpacing &&
 		a.lineHeight === b.lineHeight &&
 		JSON.stringify(a.background) === JSON.stringify(b.background) &&
-		JSON.stringify(a.pathVertices) === JSON.stringify(b.pathVertices)
+		JSON.stringify(a.pathVertices) === JSON.stringify(b.pathVertices) &&
+		JSON.stringify(a.callout) === JSON.stringify(b.callout)
 	);
+}
+
+function sameMotionFrame(
+	a: EvaluatedMotionFrame | undefined,
+	b: EvaluatedMotionFrame | undefined
+): boolean {
+	if (a === b) return true;
+	if (!a && !b) return true;
+	if (!a || !b) return false;
+	const sa = a.stabilization;
+	const sb = b.stabilization;
+	if (Boolean(sa) !== Boolean(sb)) return false;
+	if (
+		sa &&
+		sb &&
+		(Math.abs(sa.tx - sb.tx) > 1e-6 ||
+			Math.abs(sa.ty - sb.ty) > 1e-6 ||
+			Math.abs(sa.rotationDeg - sb.rotationDeg) > 1e-5 ||
+			Math.abs(sa.scale - sb.scale) > 1e-6)
+	) {
+		return false;
+	}
+	if (a.hideAreas.length !== b.hideAreas.length) return false;
+	for (let i = 0; i < a.hideAreas.length; i++) {
+		const ha = a.hideAreas[i]!;
+		const hb = b.hideAreas[i]!;
+		if (
+			ha.id !== hb.id ||
+			ha.mode !== hb.mode ||
+			ha.shape !== hb.shape ||
+			ha.strength !== hb.strength ||
+			ha.color !== hb.color ||
+			ha.lost !== hb.lost ||
+			Math.abs(ha.box.x - hb.box.x) > 1e-6 ||
+			Math.abs(ha.box.y - hb.box.y) > 1e-6 ||
+			Math.abs(ha.box.width - hb.box.width) > 1e-6 ||
+			Math.abs(ha.box.height - hb.box.height) > 1e-6
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function sameDemoFrame(a: DemoFrame | undefined, b: DemoFrame | undefined): boolean {
+	if (a === b) return true;
+	if (!a && !b) return true;
+	if (!a || !b) return false;
+	const wa = a.view.window;
+	const wb = b.view.window;
+	if (
+		Math.abs(wa.x - wb.x) > 1e-6 ||
+		Math.abs(wa.y - wb.y) > 1e-6 ||
+		Math.abs(wa.width - wb.width) > 1e-6 ||
+		Math.abs(wa.height - wb.height) > 1e-6 ||
+		Math.abs(a.activity - b.activity) > 1e-6
+	) {
+		return false;
+	}
+	return JSON.stringify(a.pointer ?? null) === JSON.stringify(b.pointer ?? null);
 }
 
 function itemContentStaticBetween(
@@ -341,27 +414,86 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 		itemById: new Map(items.map((item) => [item.id, item]))
 	};
 
+	const pointerTracks = project.timeline?.pointerTracks;
+	const evaluateAppearance = (p: PreparedItem, fA: number, fB: number): boolean => {
+		if (p.constantAppearance) {
+			if (!p.hasFades) return true;
+			return (
+				visualClipFadeOpacityAtFrame(p.item, fA, fps) ===
+				visualClipFadeOpacityAtFrame(p.item, fB, fps)
+			);
+		}
+		if (
+			p.hasFades &&
+			visualClipFadeOpacityAtFrame(p.item, fA, fps) !==
+				visualClipFadeOpacityAtFrame(p.item, fB, fps)
+		) {
+			return false;
+		}
+		let a = resolveAnimatedItemAt(p.item, fA, motionContext);
+		let b = resolveAnimatedItemAt(p.item, fB, motionContext);
+		if (p.hasDemo) {
+			const ctxA = {
+				width: projectWidth,
+				height: projectHeight,
+				fps,
+				frame: fA,
+				tracks: pointerTracks,
+				items,
+				resolve: (it: TimelineItem) => resolveAnimatedItemAt(it, fA, motionContext)
+			};
+			const ctxB = {
+				width: projectWidth,
+				height: projectHeight,
+				fps,
+				frame: fB,
+				tracks: pointerTracks,
+				items,
+				resolve: (it: TimelineItem) => resolveAnimatedItemAt(it, fB, motionContext)
+			};
+			a = demoFrame(a, ctxA);
+			b = demoFrame(b, ctxB);
+			if (!sameDemoFrame(frameOf(a), frameOf(b))) return false;
+		}
+		if (!sameResolvedItem(a, b)) return false;
+		if (p.hasMotion) {
+			const mA = evaluateMotionFrame(a, fA, fps);
+			const mB = evaluateMotionFrame(b, fB, fps);
+			if (!sameMotionFrame(motionFrameOf(mA), motionFrameOf(mB))) return false;
+		}
+		return true;
+	};
+
 	const prepared: PreparedItem[] = visualItems.map((item) => {
 		const m = item.mediaId ? media.get(item.mediaId) : undefined;
 		const moving = hasEnabledMovingEffect(item.effects);
+		const hasMotion = hasMotionProcessing(item);
+		const hasDemo = Boolean(item.demo || item.callout);
 		const constantAppearance =
 			!moving &&
 			!hasKeyframes(item) &&
 			!item.motionLayers?.length &&
 			!item.transformParent &&
-			!item.demo &&
-			!item.callout;
+			!hasDemo &&
+			!hasMotion;
 		const area = itemAreaFraction(item, m, width, height, projectWidth, projectHeight);
 		const srcFps =
 			item.sourceFps && item.sourceFps > 0 ? item.sourceFps : m?.fps && m.fps > 0 ? m.fps : fps;
 		const effectiveFps = srcFps * Math.max(0.01, Math.abs(item.speed ?? 1));
 		const isSubFpsVideo =
-			item.type === 'video' && !item.demo && !item.isReversed && effectiveFps < fps * 0.85;
+			item.type === 'video' &&
+			!hasDemo &&
+			!hasMotion &&
+			!item.isReversed &&
+			!hasVariableSpeed(item) &&
+			effectiveFps < fps * 0.85;
 		return {
 			item,
 			trackOrder: trackOrderById.get(item.trackId) ?? 0,
 			media: m,
 			constantAppearance,
+			hasMotion,
+			hasDemo,
 			hasMovingEffect: moving,
 			hasFades: Boolean(item.fadeIn || item.fadeOut),
 			staticAreaFraction: area,
@@ -438,7 +570,7 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 				if (p.staticAreaFraction > LARGE_VIDEO_AREA_THRESHOLD && p.item.type === 'video') {
 					// On the first frame of a segment (i === 0), evaluate ongoing motion instead of treating entry as a cut.
 					if (i === 0) {
-						if (!p.constantAppearance || p.hasMovingEffect) {
+						if (p.hasMovingEffect || !evaluateAppearance(p, f, f + 1)) {
 							isFullMotion = true;
 							break;
 						}
@@ -461,17 +593,7 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 						break;
 					}
 					const nextVis = isVisibleAtFrame(p.item, f + 1);
-					let appearanceSame = p.constantAppearance;
-					if (appearanceSame && p.hasFades) {
-						appearanceSame =
-							visualClipFadeOpacityAtFrame(p.item, f, fps) ===
-							visualClipFadeOpacityAtFrame(p.item, f + 1, fps);
-					}
-					if (!appearanceSame && nextVis) {
-						const r0 = resolveAnimatedItemAt(p.item, f, motionContext);
-						const r1 = resolveAnimatedItemAt(p.item, f + 1, motionContext);
-						appearanceSame = sameResolvedItem(r0, r1);
-					}
+					const appearanceSame = nextVis ? evaluateAppearance(p, f, f + 1) : p.constantAppearance;
 					if (!appearanceSame) {
 						if (p.staticAreaFraction > MAX_PARTIAL_DYNAMIC_AREA) {
 							isFullMotion = true;
@@ -518,20 +640,7 @@ export function analyzeTimelineStatics(input: StaticPlanInput): StaticTimelineAn
 				continue;
 			}
 
-			let appearanceStatic = p.constantAppearance;
-			if (appearanceStatic && p.hasFades) {
-				appearanceStatic =
-					visualClipFadeOpacityAtFrame(p.item, fPrev, fps) ===
-					visualClipFadeOpacityAtFrame(p.item, f, fps);
-			}
-			if (!appearanceStatic) {
-				const rPrev = resolveAnimatedItemAt(p.item, fPrev, motionContext);
-				const rCur = resolveAnimatedItemAt(p.item, f, motionContext);
-				appearanceStatic =
-					sameResolvedItem(rPrev, rCur) &&
-					visualClipFadeOpacityAtFrame(p.item, fPrev, fps) ===
-						visualClipFadeOpacityAtFrame(p.item, f, fps);
-			}
+			const appearanceStatic = evaluateAppearance(p, fPrev, f);
 
 			if (!appearanceStatic) {
 				allStatic = false;

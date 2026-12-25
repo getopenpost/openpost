@@ -1,7 +1,7 @@
 /*
  * Read-only command `timeline.check`: inspects the active sequence for common
- * editing faults and returns findings with times, item ids, plain sentences
- * and safe fix commands.
+ * editing faults and returns findings with times, item ids, plain sentences,
+ * skipped checks and safe fix commands.
  */
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
@@ -21,6 +21,7 @@ import {
 	loadTimelineTranscripts,
 	transcriptWordsByMedia
 } from '../transcript/timeline-transcript.svelte';
+import { createCanvasTextMeasurer, type TextMeasurer } from '../typography/text-measurer';
 import { defineEditorCommand } from './types';
 
 const checkIdSchema = z.enum(TIMELINE_CHECK_IDS);
@@ -51,9 +52,36 @@ const checkArgs = z.strictObject({
 		)
 });
 
+let cachedCanvasMeasurer: TextMeasurer | null | undefined;
+
+function getLiveTextMeasurer(): TextMeasurer | undefined {
+	if (cachedCanvasMeasurer !== undefined) return cachedCanvasMeasurer ?? undefined;
+	try {
+		if (typeof OffscreenCanvas === 'function') {
+			const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+			if (ctx) {
+				cachedCanvasMeasurer = createCanvasTextMeasurer(ctx);
+				return cachedCanvasMeasurer;
+			}
+		}
+		if (typeof document !== 'undefined') {
+			const ctx = document.createElement('canvas').getContext('2d');
+			if (ctx) {
+				cachedCanvasMeasurer = createCanvasTextMeasurer(ctx);
+				return cachedCanvasMeasurer;
+			}
+		}
+	} catch {
+		// Headless environments without 2D canvas fall back to the deterministic measurer.
+	}
+	cachedCanvasMeasurer = null;
+	return undefined;
+}
+
 export function runLiveTimelineCheck(options?: {
 	checks?: readonly TimelineCheckId[];
 	limits?: TimelineCheckLimits;
+	textMeasurer?: TextMeasurer;
 }): TimelineCheckReport {
 	const mediaEntries = new Map(
 		mediaPool.order.flatMap((id) => {
@@ -75,6 +103,7 @@ export function runLiveTimelineCheck(options?: {
 		transcriptWordsByMedia: words,
 		checks: options?.checks,
 		limits: options?.limits,
+		textMeasurer: options?.textMeasurer ?? getLiveTextMeasurer(),
 		canCloseGap: canCloseGapAtPosition
 	});
 }
@@ -84,7 +113,7 @@ export const checkTimelineCommand = defineEditorCommand({
 	label: m.video_editor_check_video,
 	scope: 'timeline',
 	description:
-		'Read-only quality check of the active sequence. Finds gaps on the main video track, short clips, overlapping text or covered text, text outside the safe area, unreadable text (characters per second), mid-word cuts (when transcribed), overlapping speech, silent stretches, volume jumps between neighbours, out-of-sync captions, clips past source end, missing or offline media, upscaled media above 150%, and black frames at the start or end. Each finding gives frame, time_seconds, timecode, item_ids, a plain sentence and, when safe, the exact fix command and args to run. Example: {"checks":["gaps","short_clips","volume_jumps"],"limits":{"min_clip_frames":6,"max_volume_jump_db":6}}',
+		'Read-only quality check of the active sequence. Finds gaps on the main video track, short clips, overlapping or covered text, text outside the safe area, unreadable text (characters per second), mid-word cuts (when transcribed), overlapping speech (when both clips have transcripts), silent stretches, volume jumps between neighbours, out-of-sync captions, clips past source end, missing or offline media, upscaled media above 150%, and black frames at the start or end. Each finding gives frame, time_seconds, timecode, item_ids, a plain sentence and, when safe, the exact fix command and args to run. Also returns skipped checks and reasons. Example: {"checks":["gaps","short_clips","volume_jumps"],"limits":{"min_clip_frames":6,"max_volume_jump_db":6}}',
 	args: checkArgs,
 	prepare: async () => {
 		await loadTimelineTranscripts();
@@ -99,7 +128,8 @@ export const checkTimelineCommand = defineEditorCommand({
 			changed: false,
 			checked: report.checked,
 			count: report.count,
-			findings: report.findings
+			findings: report.findings.map(({ details: _details, ...rest }) => rest),
+			skipped: report.skipped.map(({ check, reason }) => ({ check, reason }))
 		};
 	}
 });

@@ -35,12 +35,7 @@ function prepare(
 	setParameters(pps);
 	const { slices, identities, identitiesL1, sliceTypes } = kernelTables();
 	// Equal pictures get equal numbers, whichever slice, list and index they have.
-	const seen: unknown[] = [];
-	const idOf = (ref: unknown): number => {
-		let id = seen.indexOf(ref);
-		if (id < 0) id = seen.push(ref) - 1;
-		return id;
-	};
+	const seen = new Map<ReferenceLists[number][number], number>();
 	for (let slice = 0; slice < headers.length; slice++) {
 		const header = headers[slice]!;
 		slices[slice * 4] = header.disableDeblocking;
@@ -49,12 +44,24 @@ function prepare(
 		sliceTypes[slice] = header.type;
 		const list = lists[slice] ?? [];
 		for (let i = 0; i < list.length; i++) {
-			identities[slice * SLICE_REFS + i] = idOf(list[i]);
+			const ref = list[i];
+			let id = seen.get(ref);
+			if (id === undefined) {
+				id = seen.size;
+				seen.set(ref, id);
+			}
+			identities[slice * SLICE_REFS + i] = id;
 		}
 		const list1 = listsL1?.[slice];
 		if (list1) {
 			for (let i = 0; i < list1.length; i++) {
-				identitiesL1[slice * SLICE_REFS + i] = idOf(list1[i]);
+				const ref = list1[i];
+				let id = seen.get(ref);
+				if (id === undefined) {
+					id = seen.size;
+					seen.set(ref, id);
+				}
+				identitiesL1[slice * SLICE_REFS + i] = id;
 			}
 		}
 	}

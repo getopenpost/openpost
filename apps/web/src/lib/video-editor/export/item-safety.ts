@@ -13,7 +13,7 @@ const UNSPECIFIED_COLOUR = 2;
  * Exhaustive allowlist of known `TimelineItem` fields. Any own property outside this map with a
  * defined value forces a render so future visual features can never silently bypass rendering.
  */
-const KNOWN_ITEM_KEYS: Record<keyof TimelineItem, true> = {
+const KNOWN_ITEM_KEYS = {
 	// Identity and placement
 	id: true,
 	trackId: true,
@@ -215,9 +215,9 @@ const KNOWN_ITEM_KEYS: Record<keyof TimelineItem, true> = {
 	effects: true,
 	background: true,
 	blendMode: true
-};
+} satisfies Record<keyof TimelineItem, true>;
 
-const KNOWN_TRANSFORM_KEYS: Record<keyof ItemTransform, true> = {
+const KNOWN_TRANSFORM_KEYS = {
 	x: true,
 	y: true,
 	width: true,
@@ -232,22 +232,24 @@ const KNOWN_TRANSFORM_KEYS: Record<keyof ItemTransform, true> = {
 	opacity: true,
 	cornerRadius: true,
 	aspectRatioLocked: true
-};
+} satisfies Record<keyof ItemTransform, true>;
 
-const KNOWN_CROP_KEYS: Record<keyof CropSettings, true> = {
+const KNOWN_CROP_KEYS = {
 	top: true,
 	right: true,
 	bottom: true,
 	left: true,
 	softness: true,
 	refit: true
-};
+} satisfies Record<keyof CropSettings, true>;
 
 const KNOWN_ITEM_KEY_SET = new Set<string>(Object.keys(KNOWN_ITEM_KEYS));
 const KNOWN_TRANSFORM_KEY_SET = new Set<string>(Object.keys(KNOWN_TRANSFORM_KEYS));
 const KNOWN_CROP_KEY_SET = new Set<string>(Object.keys(KNOWN_CROP_KEYS));
 
-function hasUnknownKeys(obj: object, allowed: ReadonlySet<string>): boolean {
+type CheckedItemObject = TimelineItem | ItemTransform | CropSettings;
+
+function hasUnknownKeys(obj: CheckedItemObject, allowed: ReadonlySet<string>): boolean {
 	for (const [key, value] of Object.entries(obj)) {
 		if (value !== undefined && !allowed.has(key)) return true;
 	}

@@ -87,11 +87,11 @@
 			: m.video_editor_quality_full()
 	);
 	let fullscreen = $state(false);
-	// Below 520px (900px with touch-sized buttons) the bar hides its step, stop
+	// Below 680px (900px with touch-sized buttons) the bar hides its step, stop
 	// and preview zoom buttons; the options menu then lists the transport ones.
 	const touch = new MediaQuery('pointer: coarse');
 	let barWidth = $state(0);
-	const compact = $derived(barWidth > 0 && barWidth < (touch.current ? 900 : 520));
+	const compact = $derived(barWidth > 0 && barWidth < (touch.current ? 900 : 680));
 
 	function shortcut(id: EditorShortcutId): string {
 		const binding = keyboardShortcuts.bindings[id];
@@ -247,7 +247,7 @@
 >
 	<div class="flex shrink-0 items-center gap-0.5">
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -257,7 +257,7 @@
 			<ProtectedIcon icon="editor-skip-back" />
 		</Button>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -283,7 +283,7 @@
 			{#if playing}<ProtectedIcon icon="pause" />{:else}<ProtectedIcon icon="play" />{/if}
 		</Button>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -293,7 +293,7 @@
 			<ProtectedIcon icon="editor-stop" />
 		</Button>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -584,7 +584,7 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			aria-label={m.video_editor_preview_zoom_out()}
@@ -625,7 +625,7 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<Button
-			class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+			class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 			size="icon-xs"
 			variant="ghost"
 			aria-label={m.video_editor_preview_zoom_in()}
@@ -671,7 +671,7 @@
 					{...props}
 					size="icon-xs"
 					variant={theaterActive ? 'secondary' : 'ghost'}
-					class="hidden @min-[520px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
+					class="hidden @min-[680px]/program:inline-flex [@media(pointer:coarse)]:@max-[899px]/program:hidden"
 					aria-label={theaterActive
 						? m.video_editor_exit_theater_mode()
 						: m.video_editor_enter_theater_mode()}
@@ -687,7 +687,7 @@
 </div>
 
 <style>
-	@container program (max-width: 519px) {
+	@container program (max-width: 679px) {
 		[data-video-transport][data-voiceover-active='true'] .voiceover-secondary {
 			display: none;
 		}

@@ -3,6 +3,7 @@
 	import { editorCommands } from '../../commands/registry.ts';
 	import { timelineStore } from '../../timeline/stores/timeline-store.svelte.ts';
 	import { demoSession } from '../../demo/session.svelte.ts';
+	import { editorSelection } from '../../editor-selection.svelte.ts';
 	import {
 		geometry,
 		mapCanvas,
@@ -157,7 +158,7 @@
 				target: finalAim,
 				...(hadDrag ? { zoom: finalZoom } : undefined)
 			});
-			demoSession.selectedFocusId = target.focusId;
+			editorSelection.partId = target.focusId;
 			return;
 		}
 		const range = findOpenSourceRange();
@@ -174,7 +175,7 @@
 				updated?.demo?.role === 'screen'
 					? updated.demo.focus?.find((z) => Math.abs(z.start - range.start) < 1e-6)
 					: undefined;
-			if (added) demoSession.selectedFocusId = added.id;
+			if (added) editorSelection.partId = added.id;
 		}
 	}
 	function key(e: KeyboardEvent) {

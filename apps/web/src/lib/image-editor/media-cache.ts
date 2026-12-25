@@ -1,4 +1,5 @@
 import { abortable } from '#lib/abortable.ts';
+import { onLocalImageEditorMediaRevoked } from './local-media-url';
 import { onImageEditorSessionChange } from './session-caches';
 
 export interface MediaImageCacheStats {
@@ -40,6 +41,11 @@ export class ImageEditorMediaCache {
 		private readonly maxPixels = DEFAULT_MAX_PIXELS,
 		private readonly maxEntries = DEFAULT_MAX_ENTRIES
 	) {}
+
+	/** An image that is already decoded. */
+	peek(url: string): HTMLImageElement | undefined {
+		return this.entries.get(url)?.image;
+	}
 
 	async load(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
 		signal?.throwIfAborted();
@@ -234,3 +240,4 @@ async function decodeImageURL(src: string): Promise<HTMLImageElement> {
 
 export const imageEditorMediaCache = new ImageEditorMediaCache();
 onImageEditorSessionChange(() => imageEditorMediaCache.clear());
+onLocalImageEditorMediaRevoked((url) => imageEditorMediaCache.evict(url));

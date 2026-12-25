@@ -10,7 +10,7 @@
 	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
 	import type { LibraryEntry } from '#lib/video-editor/library/types.ts';
 	import {
-		addTextItemAtFrame,
+		addTitleAtFrame,
 		addTextTemplateItem
 	} from '#lib/video-editor/timeline/actions/items.ts';
 	import { applyTextStylePreset } from '#lib/video-editor/timeline/actions/text-layout.ts';
@@ -148,7 +148,7 @@
 
 	async function activate(item: TextItem): Promise<void> {
 		if (item.kind === 'add') {
-			oninserted(addTextItemAtFrame(m.video_editor_text_default_label()));
+			oninserted(addTitleAtFrame(m.video_editor_text_default_label()));
 			return;
 		}
 		if (item.entry) {

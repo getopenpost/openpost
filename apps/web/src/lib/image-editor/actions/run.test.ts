@@ -291,6 +291,23 @@ describe('design.fill', () => {
 	});
 });
 
+describe('page.style', () => {
+	it('gives the other pages the look of one page and keeps their words', async () => {
+		const [first] = editor.document!.pages;
+		await run([
+			{ kind: 'page.duplicate', args: { page_ids: [first!.id] } },
+			{ kind: 'page.background', args: { page_ids: [first!.id], background: '#102030' } }
+		]);
+		const outcome = await run([{ kind: 'page.style', args: { from_page_id: first!.id } }]);
+		expect(outcome.problems).toEqual([]);
+		const [, second] = editor.document!.pages;
+		expect(second!.background).toMatchObject({ color: '#102030' });
+		expect(second!.layers.map((layer) => layer.text?.text)).toEqual(
+			first!.layers.map((layer) => layer.text?.text)
+		);
+	});
+});
+
 describe('the image commands', () => {
 	it('carry examples that their own arguments accept', () => {
 		let examples = 0;

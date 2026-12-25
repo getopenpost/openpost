@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { editorCommands } from '../../commands/registry.ts';
-	import { demoSession } from '../../demo/session.svelte.ts';
+	import { editorSelection } from '../../editor-selection.svelte.ts';
 	import { timelineStore } from '../../timeline/stores/timeline-store.svelte.ts';
 	import { setCurrentFrame } from '../../timeline/actions/items.ts';
 	import { focusInterval, sourceBoundary } from '../../demo/focus-timeline.ts';
@@ -15,7 +15,7 @@
 	const timing = $derived(focusInterval(item, z, fps));
 	const start = $derived(Math.round(timing.start * fps)),
 		end = $derived(Math.round(timing.end * fps));
-	const selected = $derived(demoSession.selectedFocusId === z.id);
+	const selected = $derived(editorSelection.partId === z.id);
 	const bounds = $derived.by(() => {
 		let minStart = 0;
 		let maxEnd = item.durationInFrames;
@@ -56,7 +56,7 @@
 	}
 	function commit({ a, b }: { a: number; b: number }) {
 		draft = null;
-		demoSession.selectedFocusId = z.id;
+		editorSelection.partId = z.id;
 		if (a === start && b === end) {
 			setCurrentFrame(item.from + start);
 			return;

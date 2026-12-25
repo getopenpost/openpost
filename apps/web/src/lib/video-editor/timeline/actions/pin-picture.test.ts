@@ -106,6 +106,14 @@ it('stays small and in its corner in a vertical copy of the main sequence', () =
 		}
 	]);
 	pinPictures({ itemIds: ['logo'], corner: 'bottom-right' });
+	const margins = (frame: { width: number; height: number }, box: TimelineItem['transform']) => [
+		frame.width / 2 - (box!.x! + box!.width! / 2),
+		frame.height / 2 - (box!.y! + box!.height! / 2)
+	];
+	const wide = margins(
+		{ width: 1920, height: 1080 },
+		timelineStore.itemById.get('logo')!.transform
+	);
 	const copy = duplicateSequence(null, 'Vertical')!;
 	expect(switchSequence(copy)).toBe(true);
 	expect(updateSequenceCanvas(copy, { width: 1080, height: 1920 })).toBe(true);
@@ -115,11 +123,59 @@ it('stays small and in its corner in a vertical copy of the main sequence', () =
 	expect(find('talk').transform!.height).toBe(1920);
 	const pinned = find('logo').transform!;
 	expect(pinned.width!).toBeLessThan(270);
-	expect(pinned.x! + pinned.width! / 2).toBeLessThan(540);
-	expect(pinned.x!).toBeGreaterThan(270);
-	expect(pinned.y! + pinned.height! / 2).toBeLessThan(960);
+	expect(margins({ width: 1080, height: 1920 }, pinned)).toEqual(wide);
 
 	switchSequence(null);
 	expect(timelineStore.itemById.get('video')?.transform).toBeUndefined();
 	expect([sequenceStore.activeWidth, sequenceStore.activeHeight]).toEqual([1920, 1080]);
+});
+
+it('leaves a picture that moves on its own where its keys put it in a new frame', () => {
+	pinPictures({ itemIds: ['logo'], corner: 'bottom-right' });
+	const still = timelineStore.itemById.get('logo')!.transform!;
+	timelineStore._updateItems([
+		{ id: 'logo', patch: { keyframes: { x: { frames: [0, 60], values: [0, still.x!] } } } }
+	]);
+	const copy = duplicateSequence(null, 'Vertical')!;
+	expect(switchSequence(copy)).toBe(true);
+	expect(updateSequenceCanvas(copy, { width: 1080, height: 1920 })).toBe(true);
+
+	const moved = timelineStore.items.find((entry) => entry.mediaId === 'logo')!;
+	expect(moved.transform).toMatchObject({ x: still.x, y: still.y });
+});
+
+it('keeps a camera recording over another clip in a corner, with its times, track and crossfade', async () => {
+	const base = createDefaultTracks().find((track) => track.id === 'track-video-main')!;
+	timelineStore._setTracks([{ ...base, id: 'over', order: -1 }, ...createDefaultTracks()]);
+	const camera = (id: string, from: number) =>
+		item({ id, trackId: 'over', from, durationInFrames: 90, sourceWidth: 720, sourceHeight: 1280 });
+	timelineStore._setItems([
+		item({}),
+		camera('camera', 30),
+		camera('next', 120),
+		camera('late', 900)
+	]);
+	const fade = {
+		id: 't',
+		type: 'crossfade' as const,
+		fromItemId: 'camera',
+		toItemId: 'next',
+		durationInFrames: 10
+	};
+	transitionsStore.setAll([fade]);
+
+	const reply = await editorCommands.invoke('item.pinToCorner', {
+		itemIds: ['camera', 'late', 'video'],
+		corner: 'bottom-left'
+	});
+
+	// "late" plays after the clip below has ended, and "video" has nothing under it.
+	expect(reply).toMatchObject({ ok: true, itemIds: ['camera'] });
+	const pinned = timelineStore.itemById.get('camera')!;
+	expect(pinned).toMatchObject({ trackId: 'over', from: 30, durationInFrames: 90 });
+	// Upright like its source, 432 of 1080 px high, 54 px from the left and the bottom.
+	expect(pinned.transform).toMatchObject({ width: 243, height: 432, x: -785, y: 270 });
+	expect(transitionsStore.list).toEqual([fade]);
+	commandHistory.undo();
+	expect(timelineStore.itemById.get('camera')!.transform).toBeUndefined();
 });

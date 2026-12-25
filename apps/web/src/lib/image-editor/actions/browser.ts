@@ -1,7 +1,7 @@
 /* What the actions need from the browser: measured text, loaded fonts and rendered pixels. */
 import { openPostDesignFonts } from '#lib/design-fonts.ts';
 import { hasRegisteredImageEditorTextFont, imageEditorTextFontFamily } from '../fonts';
-import { measureImageEditorText } from '../fabric-adapter';
+import { measureImageEditorText } from '../text-layout';
 import { withImageEditorScaledPageCanvas } from '../static-renderer';
 import type { ImageEditorDocument, ImageEditorPage, ImageEditorTextValue } from '../types';
 import { checkImageDesign, type Backdrop, type DesignCheck } from './check';

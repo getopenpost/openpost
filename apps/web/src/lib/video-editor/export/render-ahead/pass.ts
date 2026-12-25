@@ -18,12 +18,14 @@ import {
 import {
 	encodeSegmentsInWorkers,
 	segmentWorkerLimits,
+	type EncodedVideoSegment,
 	type OpenSegmentWorker,
 	type SegmentWorkerLimits,
 	type VideoSegment,
 	type VideoSegmentJob,
 	type VideoSegmentSettings
 } from '../../media/render-segments';
+import { scheduleWarmExportRelease } from '../../media/export-warmup';
 import { prepareSplices } from '../../media/splice-job';
 import { projectOutputDurationFrames } from '../../media/render-plan';
 import { defaultAudioCodecFor, isVideoContainer, type VideoContainer } from '../container-formats';
@@ -35,6 +37,12 @@ import { sourceOutcome } from '../source-export';
 import { prepareExportPiecePlan } from './cached-export';
 import { backgroundWorkerCount } from './environment-guard';
 import { fingerprintAudioJob } from './fingerprint';
+import {
+	renderAheadTargetKey,
+	type ActiveRenderAheadHandoff,
+	type ClaimedInFlightPieces,
+	type RenderAheadProgressSnapshot
+} from './handoff-types';
 import { readLastExportSettings, resolveRememberedResolution } from './last-export-settings';
 import { renderAheadStore, type RenderAheadPieceStore } from './piece-store';
 import { renderAheadScopeForWorkspace } from './version';
@@ -66,6 +74,12 @@ export interface RenderAheadPassOptions {
 		signal: AbortSignal
 	) => AsyncGenerator<import('../../media/export-audio').EncodedAudioPart>;
 	onPieceSaved?: () => void;
+	/** Called with live readiness counts after planning and after every saved piece (avoids re-planning). */
+	onProgress?: (snapshot: RenderAheadProgressSnapshot) => void;
+	/** Register an in-flight handoff controller so a matching Export takes over running pieces. */
+	registerHandoff?: (handoff: ActiveRenderAheadHandoff | null) => void;
+	/** Abort callback provided by the controller so Export can stop draining workers on cancel. */
+	abortPass?: () => void;
 }
 
 export interface RenderAheadPassResult {
@@ -183,220 +197,352 @@ export async function runRenderAheadPass(
 	}
 
 	const fps = project.metadata.fps;
+	const targetKey = renderAheadTargetKey({
+		projectId: project.id,
+		workspaceId: target.workspaceId,
+		format: target.format,
+		codec: target.codec,
+		quality: target.quality,
+		width: target.width,
+		height: target.height,
+		range,
+		subtitleMode: target.subtitleMode
+	});
+	const runId = crypto.randomUUID();
 	let renderedVideoPieces = 0;
 	let skippedVideoPieces = 0;
 	let renderedAudio = false;
 	let skippedAudio = false;
+	let handedOff = false;
 
 	const execMod =
 		!options.openVideoWorker || !options.encodeAudio
 			? await import('../../media/render-execution')
 			: null;
 
-	if (plan.kind === 'render') {
-		const bitrate = renderVideoBitrate({
-			quality: target.quality,
-			width: target.width,
-			height: target.height,
-			startFrame: range.startFrame,
-			endFrame: range.endFrame,
-			items: project.timeline?.items ?? [],
-			media
-		});
-		const requestedCodec = target.codec ?? (target.format === 'webm' ? 'vp9' : 'avc');
-		const supported = supportedExportVideoCodecs(target.format);
-		const resolved = await resolveSegmentEncoder(requestedCodec, supported, {
-			width: target.width,
-			height: target.height,
-			bitrate,
-			fps
-		}).catch(() => null);
-		if (!resolved) {
-			return {
-				renderedVideoPieces: 0,
-				skippedVideoPieces: 0,
-				renderedAudio: false,
-				skippedAudio: true
-			};
-		}
-		throwIfAborted(signal, 'Render-ahead cancelled');
-
-		const subtitleMode =
-			target.subtitleMode === 'embedded' && target.format !== 'webm' && target.format !== 'mkv'
-				? 'burn'
-				: target.subtitleMode;
-		const settings: VideoSegmentSettings = {
-			format: target.format,
-			codec: resolved.codec,
-			bitrate,
-			width: target.width,
-			height: target.height,
-			startFrame: range.startFrame,
-			burnSubtitles: subtitleMode === 'burn',
-			encoderConfig: resolved.encoderConfig ?? undefined,
-			hardwareEncode: resolved.hardware
-		};
-
-		const splices = await prepareSplices({
-			project,
-			media,
-			settings,
-			quality: target.quality,
-			totalFrames,
-			describeEncoder: () => describeEncoder(settings, fps),
-			signal
-		}).catch(() => null);
-		throwIfAborted(signal, 'Render-ahead cancelled');
-
-		const piecePlan = await prepareExportPiecePlan({
-			project,
-			media,
-			settings: { ...settings, join: splices?.join },
-			quality: target.quality,
-			totalFrames,
-			pieces: splices?.pieces
-		});
-		throwIfAborted(signal, 'Render-ahead cancelled');
-
-		const readyFlags = await Promise.all(
-			piecePlan.segments.map((segment, idx) =>
-				store.hasVideoSegment(
-					scope,
-					project.id,
-					piecePlan.hashes[idx]!,
-					segment.splice ? undefined : piecePlan.encoderConfigKey
-				)
-			)
-		);
-		throwIfAborted(signal, 'Render-ahead cancelled');
-
-		const missingOrigIndices: number[] = [];
-		const missingSegments: VideoSegment[] = [];
-		const missingCosts: number[] = [];
-		for (let i = 0; i < piecePlan.segments.length; i++) {
-			if (readyFlags[i]) {
-				skippedVideoPieces += 1;
-			} else {
-				missingOrigIndices.push(i);
-				missingSegments.push({ ...piecePlan.segments[i]!, index: missingSegments.length });
-				missingCosts.push(piecePlan.workCosts[i]!);
-			}
-		}
-
-		if (missingSegments.length > 0) {
-			const openWorker = options.openVideoWorker
-				? await options.openVideoWorker(project.id)
-				: await execMod!.createRenderAheadSegmentWorkerOpener(project.id, media);
-			if (openWorker) {
-				const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-				// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and only cores count.
-				const { deviceMemory } = (globalThis.navigator ?? {}) as Navigator & {
-					deviceMemory?: number;
-				};
-				const hasSplices = missingSegments.some((s) => s.splice !== undefined);
-				const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
-				const fullLimits = segmentWorkerLimits(cores, deviceMemory, hasSplices, {
-					width: target.width,
-					height: target.height,
-					hardware: piecePlan.hardware,
-					sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height))
-				});
-				let limits: SegmentWorkerLimits;
-				if (mode === 'dialog') {
-					limits = fullLimits;
-				} else {
-					const bg = backgroundWorkerCount(cores, fullLimits.encoding);
-					limits = { total: bg, encoding: bg };
-				}
-
-				const workerJob: VideoSegmentJob = {
-					project,
-					settings: { ...settings, join: splices?.join, deferJoin: true },
-					totalFrames,
-					pieces: splices?.pieces,
-					planned: { segments: missingSegments, workCosts: missingCosts },
-					media,
-					signal,
-					onProgress: () => undefined
-				};
-
-				for await (const encoded of encodeSegmentsInWorkers(workerJob, limits, openWorker)) {
-					throwIfAborted(signal, 'Render-ahead cancelled');
-					const origIndex = missingOrigIndices[encoded.index]!;
-					const segment = piecePlan.segments[origIndex]!;
-					const isRaw = !segment.splice || encoded.encodedFrames > 0;
-					const saved = await store
-						.writeVideoSegment({
-							scope,
-							projectId: project.id,
-							hash: piecePlan.hashes[origIndex]!,
-							segment: { ...encoded, index: origIndex },
-							firstFrame: segment.firstFrame,
-							frameCount: segment.frameCount,
-							fps,
-							raw: isRaw,
-							kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
-							joinedIndex: isRaw ? undefined : origIndex,
-							encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined
-						})
-						.catch(() => false);
-					if (saved) {
-						renderedVideoPieces += 1;
-						options.onPieceSaved?.();
-					}
-				}
-			}
-		}
-	}
-
-	throwIfAborted(signal, 'Render-ahead cancelled');
 	const mixEntries = timelineMixEntries(project, range.startFrame, range.endFrame);
-	if (mixEntries.length > 0 && isVideoContainer(target.format)) {
-		const audioCodec = defaultAudioCodecFor(target.format);
-		const audioJob = {
-			entries: mixEntries,
-			durationSeconds: mixDurationSeconds(mixEntries),
-			codec: audioCodec,
-			bitrate: 192_000
-		};
-		const audioHash = await fingerprintAudioJob({ job: audioJob, media });
-		if (await store.hasAudio(scope, project.id, audioHash)) {
-			skippedAudio = true;
-		} else {
-			const audioGen = options.encodeAudio
-				? options.encodeAudio(project, project.id, audioJob, signal)
-				: await execMod!.createRenderAheadAudioStream(project, media, audioJob, signal);
-			if (audioGen) {
-				const parts: Array<{
-					decoderConfig?: AudioDecoderConfig;
-					packets: Array<{ data: Uint8Array<ArrayBuffer>; timestamp: number; duration: number }>;
-				}> = [];
-				for await (const part of audioGen) {
-					throwIfAborted(signal, 'Render-ahead cancelled');
-					parts.push({
-						decoderConfig: part.decoderConfig,
-						packets: part.packets.map((pkt) => ({
-							data: pkt.data.slice(),
-							timestamp: pkt.timestamp,
-							duration: pkt.duration
-						}))
-					});
+	const hasAudioMix = mixEntries.length > 0 && isVideoContainer(target.format);
+	const audioJob = hasAudioMix
+		? {
+				entries: mixEntries,
+				durationSeconds: mixDurationSeconds(mixEntries),
+				codec: defaultAudioCodecFor(target.format),
+				bitrate: 192_000
+			}
+		: null;
+	const audioHash = audioJob ? await fingerprintAudioJob({ job: audioJob, media }) : null;
+	let audioReady = !audioJob || (await store.hasAudio(scope, project.id, audioHash!));
+	throwIfAborted(signal, 'Render-ahead cancelled');
+
+	let totalPieces = 0;
+	let readyPieces = 0;
+	let readyFrames = 0;
+	const emitProgress = (): void => {
+		options.onProgress?.({
+			targetKey,
+			totalPieces,
+			readyPieces,
+			totalFrames,
+			readyFrames,
+			audioReady
+		});
+	};
+
+	try {
+		if (plan.kind === 'render') {
+			const bitrate = renderVideoBitrate({
+				quality: target.quality,
+				width: target.width,
+				height: target.height,
+				startFrame: range.startFrame,
+				endFrame: range.endFrame,
+				items: project.timeline?.items ?? [],
+				media
+			});
+			const requestedCodec = target.codec ?? (target.format === 'webm' ? 'vp9' : 'avc');
+			const supported = supportedExportVideoCodecs(target.format);
+			const resolved = await resolveSegmentEncoder(requestedCodec, supported, {
+				width: target.width,
+				height: target.height,
+				bitrate,
+				fps
+			}).catch(() => null);
+			if (!resolved) {
+				return {
+					renderedVideoPieces: 0,
+					skippedVideoPieces: 0,
+					renderedAudio: false,
+					skippedAudio: true
+				};
+			}
+			throwIfAborted(signal, 'Render-ahead cancelled');
+
+			const subtitleMode =
+				target.subtitleMode === 'embedded' && target.format !== 'webm' && target.format !== 'mkv'
+					? 'burn'
+					: target.subtitleMode;
+			const settings: VideoSegmentSettings = {
+				format: target.format,
+				codec: resolved.codec,
+				bitrate,
+				width: target.width,
+				height: target.height,
+				startFrame: range.startFrame,
+				burnSubtitles: subtitleMode === 'burn',
+				encoderConfig: resolved.encoderConfig ?? undefined,
+				hardwareEncode: resolved.hardware
+			};
+
+			const splices = await prepareSplices({
+				project,
+				media,
+				settings,
+				quality: target.quality,
+				totalFrames,
+				describeEncoder: () => describeEncoder(settings, fps),
+				signal
+			}).catch(() => null);
+			throwIfAborted(signal, 'Render-ahead cancelled');
+
+			const piecePlan = await prepareExportPiecePlan({
+				project,
+				media,
+				settings: { ...settings, join: splices?.join },
+				quality: target.quality,
+				totalFrames,
+				pieces: splices?.pieces
+			});
+			throwIfAborted(signal, 'Render-ahead cancelled');
+
+			const readyFlags = await Promise.all(
+				piecePlan.segments.map((segment, idx) =>
+					store.hasVideoSegment(
+						scope,
+						project.id,
+						piecePlan.hashes[idx]!,
+						segment.splice ? undefined : piecePlan.encoderConfigKey
+					)
+				)
+			);
+			throwIfAborted(signal, 'Render-ahead cancelled');
+
+			totalPieces = piecePlan.segments.length;
+			const missingOrigIndices: number[] = [];
+			const missingSegments: VideoSegment[] = [];
+			const missingCosts: number[] = [];
+			for (let i = 0; i < piecePlan.segments.length; i++) {
+				if (readyFlags[i]) {
+					skippedVideoPieces += 1;
+					readyPieces += 1;
+					readyFrames += piecePlan.segments[i]!.frameCount;
+				} else {
+					missingOrigIndices.push(i);
+					missingSegments.push({ ...piecePlan.segments[i]!, index: missingSegments.length });
+					missingCosts.push(piecePlan.workCosts[i]!);
 				}
-				if (!signal.aborted && parts.length > 0) {
-					const saved = await store
-						.writeAudio(scope, project.id, audioHash, parts)
-						.catch(() => false);
-					if (saved) {
-						renderedAudio = true;
-						options.onPieceSaved?.();
+			}
+			emitProgress();
+
+			if (missingSegments.length === 0) {
+				// Nothing left to render: release any idle warm workers immediately.
+				if (mode === 'dialog') scheduleWarmExportRelease(0);
+			} else {
+				const openWorker = options.openVideoWorker
+					? await options.openVideoWorker(project.id)
+					: await execMod!.createRenderAheadSegmentWorkerOpener(project.id, media);
+				if (openWorker) {
+					const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
+					// SAFETY: Chromium reports deviceMemory; elsewhere it is absent and only cores count.
+					const { deviceMemory } = (globalThis.navigator ?? {}) as Navigator & {
+						deviceMemory?: number;
+					};
+					const hasSplices = missingSegments.some((s) => s.splice !== undefined);
+					const videos = media.filter((entry) => entry.mimeType.startsWith('video/'));
+					const fullLimits = segmentWorkerLimits(cores, deviceMemory, hasSplices, {
+						width: target.width,
+						height: target.height,
+						hardware: piecePlan.hardware,
+						sourcePixels: Math.max(0, ...videos.map((entry) => entry.width * entry.height))
+					});
+					let limits: SegmentWorkerLimits;
+					if (mode === 'dialog') {
+						limits = fullLimits;
+					} else {
+						const bg = backgroundWorkerCount(cores, fullLimits.encoding);
+						limits = { total: bg, encoding: bg };
+					}
+
+					const stopDispatch = new AbortController();
+					const inFlightByOrigIndex = new Map<
+						number,
+						{
+							hash: string;
+							deferred: ReturnType<typeof Promise.withResolvers<EncodedVideoSegment | null>>;
+						}
+					>();
+					const abortPass = () => {
+						options.abortPass?.();
+					};
+
+					const handoff: ActiveRenderAheadHandoff = {
+						scope,
+						projectId: project.id,
+						claimInFlight: (wanted): ClaimedInFlightPieces | null => {
+							if (wanted.scope !== scope || wanted.projectId !== project.id) return null;
+							if (
+								wanted.encoderConfigKey &&
+								piecePlan.encoderConfigKey &&
+								wanted.encoderConfigKey !== piecePlan.encoderConfigKey
+							) {
+								return null;
+							}
+							const claimed = new Map<string, Promise<EncodedVideoSegment | null>>();
+							for (const entry of inFlightByOrigIndex.values()) {
+								if (wanted.hashes.has(entry.hash)) {
+									claimed.set(entry.hash, entry.deferred.promise);
+								}
+							}
+							if (claimed.size === 0) return null;
+							handedOff = true;
+							stopDispatch.abort();
+							return {
+								pieces: claimed,
+								drainingWorkers: inFlightByOrigIndex.size,
+								abortDraining: abortPass
+							};
+						},
+						abort: abortPass
+					};
+					options.registerHandoff?.(handoff);
+
+					const workerJob: VideoSegmentJob = {
+						project,
+						settings: { ...settings, join: splices?.join, deferJoin: true },
+						totalFrames,
+						pieces: splices?.pieces,
+						planned: { segments: missingSegments, workCosts: missingCosts },
+						media,
+						signal,
+						stopDispatchSignal: stopDispatch.signal,
+						onSegmentDispatched: (seg) => {
+							const origIndex = missingOrigIndices[seg.index]!;
+							const hash = piecePlan.hashes[origIndex]!;
+							inFlightByOrigIndex.set(origIndex, {
+								hash,
+								deferred: Promise.withResolvers<EncodedVideoSegment | null>()
+							});
+						},
+						onSegmentFinished: (encoded) => {
+							const origIndex = missingOrigIndices[encoded.index]!;
+							const entry = inFlightByOrigIndex.get(origIndex);
+							if (entry) {
+								inFlightByOrigIndex.delete(origIndex);
+								entry.deferred.resolve({ ...encoded, index: origIndex });
+							}
+						},
+						onProgress: () => undefined
+					};
+
+					try {
+						for await (const encoded of encodeSegmentsInWorkers(workerJob, limits, openWorker)) {
+							throwIfAborted(signal, 'Render-ahead cancelled');
+							const origIndex = missingOrigIndices[encoded.index]!;
+							const segment = piecePlan.segments[origIndex]!;
+							const isRaw = !segment.splice || encoded.encodedFrames > 0;
+							if (handedOff) {
+								// Export owns persisting handed-off pieces; just let draining finish.
+								continue;
+							}
+							const saved = await store
+								.writeVideoSegment({
+									scope,
+									projectId: project.id,
+									hash: piecePlan.hashes[origIndex]!,
+									segment: { ...encoded, index: origIndex },
+									firstFrame: segment.firstFrame,
+									frameCount: segment.frameCount,
+									fps,
+									raw: isRaw,
+									kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
+									joinedIndex: isRaw ? undefined : origIndex,
+									encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
+									runId
+								})
+								.catch(() => false);
+							if (saved) {
+								renderedVideoPieces += 1;
+								readyPieces += 1;
+								readyFrames += segment.frameCount;
+								emitProgress();
+								options.onPieceSaved?.();
+							} else {
+								// Budget exhausted or write queue saturated for this run: stop rendering more pieces.
+								stopDispatch.abort();
+								break;
+							}
+						}
+					} finally {
+						options.registerHandoff?.(null);
+						for (const entry of inFlightByOrigIndex.values()) {
+							entry.deferred.resolve(null);
+						}
+						inFlightByOrigIndex.clear();
 					}
 				}
 			}
+		} else {
+			readyFrames = totalFrames;
+			emitProgress();
 		}
-	} else {
-		skippedAudio = true;
-	}
 
-	await store.flush();
-	return { renderedVideoPieces, skippedVideoPieces, renderedAudio, skippedAudio };
+		if (handedOff) {
+			return { renderedVideoPieces, skippedVideoPieces, renderedAudio, skippedAudio };
+		}
+
+		throwIfAborted(signal, 'Render-ahead cancelled');
+		if (audioJob && audioHash) {
+			if (audioReady) {
+				skippedAudio = true;
+			} else {
+				const audioGen = options.encodeAudio
+					? options.encodeAudio(project, project.id, audioJob, signal)
+					: await execMod!.createRenderAheadAudioStream(project, media, audioJob, signal);
+				if (audioGen) {
+					const parts: Array<{
+						decoderConfig?: AudioDecoderConfig;
+						packets: Array<{ data: Uint8Array<ArrayBuffer>; timestamp: number; duration: number }>;
+					}> = [];
+					for await (const part of audioGen) {
+						throwIfAborted(signal, 'Render-ahead cancelled');
+						parts.push({
+							decoderConfig: part.decoderConfig,
+							packets: part.packets.map((pkt) => ({
+								data: pkt.data.slice(),
+								timestamp: pkt.timestamp,
+								duration: pkt.duration
+							}))
+						});
+					}
+					if (!signal.aborted && parts.length > 0) {
+						const saved = await store
+							.writeAudio(scope, project.id, audioHash, parts, runId)
+							.catch(() => false);
+						if (saved) {
+							renderedAudio = true;
+							audioReady = true;
+							emitProgress();
+							options.onPieceSaved?.();
+						}
+					}
+				}
+			}
+		} else {
+			skippedAudio = true;
+		}
+
+		await store.flush();
+		return { renderedVideoPieces, skippedVideoPieces, renderedAudio, skippedAudio };
+	} finally {
+		store.endWriteRun(runId);
+	}
 }

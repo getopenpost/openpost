@@ -40,6 +40,7 @@ import {
 	probeHardwareCapabilitiesForExport,
 	probeSummaryFromCapabilities,
 	recordFirstSegmentHardwareMeasurement,
+	resolveSupportedEncoderConfig,
 	type ExportExecutionPlan,
 	type HardwareCapabilities
 } from './hardware-export-probe';
@@ -328,6 +329,8 @@ interface WorkerSegmentRunContext {
 	stats: SegmentTimingStats;
 	startedAt: number;
 	finalizeMs: number;
+	/** Called when the first real provisional hardware segment proves slower than software. */
+	onSlowHardwareDetected?: () => void;
 }
 
 function createWorkerSegmentRunContext(): WorkerSegmentRunContext {
@@ -425,6 +428,18 @@ async function resolveExportWorkerPlan(
 	runContext.stats = emptySegmentTimingStats();
 
 	const useHw = plan.hwWorkers > 0;
+	const resolvedSwConfig =
+		plan.swConfig ??
+		(useHw
+			? null
+			: await resolveSupportedEncoderConfig({
+					codec,
+					width,
+					height,
+					bitrate,
+					fps,
+					hardwareAcceleration: 'prefer-software'
+				}));
 	const baseSettings: VideoSegmentSettings = {
 		...job.settings,
 		hardwareEncode: useHw,
@@ -433,7 +448,7 @@ async function resolveExportWorkerPlan(
 		decoderHardwareAcceleration:
 			useHw && plan.composition === 'gpu' ? 'prefer-hardware' : 'no-preference',
 		maxInFlight: useHw ? plan.hwMaxInFlight : plan.swMaxInFlight,
-		encoderConfig: (useHw ? plan.hwConfig : plan.swConfig) ?? job.settings.encoderConfig
+		encoderConfig: (useHw ? plan.hwConfig : resolvedSwConfig) ?? job.settings.encoderConfig
 	};
 	const workerSettings = (index: number): VideoSegmentSettings => {
 		if (index < plan.hwWorkers) {
@@ -456,7 +471,7 @@ async function resolveExportWorkerPlan(
 				composition: plan.composition,
 				decoderHardwareAcceleration: 'no-preference',
 				maxInFlight: plan.swMaxInFlight,
-				encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
+				encoderConfig: resolvedSwConfig ?? baseSettings.encoderConfig
 			};
 		}
 		// Copy-only worker for spliced stretches: never opens an extra hardware session.
@@ -467,7 +482,7 @@ async function resolveExportWorkerPlan(
 			composition: 'memory',
 			decoderHardwareAcceleration: 'no-preference',
 			maxInFlight: 4,
-			encoderConfig: plan.swConfig ?? baseSettings.encoderConfig
+			encoderConfig: resolvedSwConfig ?? baseSettings.encoderConfig
 		};
 	};
 
@@ -475,13 +490,24 @@ async function resolveExportWorkerPlan(
 	const onTiming = (stats: SegmentTimingStats, totalSegments: number): void => {
 		runContext.segments = totalSegments;
 		mergeSegmentTimingStats(runContext.stats, stats);
-		if (!measuredFirstHwSegment && capabilities.provisional && stats.hwEncodedFrames > 0) {
+		if (!measuredFirstHwSegment && capabilities.provisional && stats.hwEncodedFrames >= 30) {
 			measuredFirstHwSegment = true;
-			recordFirstSegmentHardwareMeasurement({ codec, width, height, fps, bitrate }, capabilities, {
-				encodedFrames: stats.hwEncodedFrames,
-				encodeMs: stats.encodeSubmitMs + stats.encodeWaitMs,
-				flushMs: stats.flushMs
-			});
+			const verdict = recordFirstSegmentHardwareMeasurement(
+				{ codec, width, height, fps, bitrate },
+				capabilities,
+				{
+					encodedFrames: stats.hwEncodedFrames,
+					encodeMs: stats.encodeSubmitMs + stats.encodeWaitMs,
+					flushMs: stats.flushMs
+				}
+			);
+			if (
+				verdict === 'fallback' &&
+				runContext.totalFrames > 0 &&
+				runContext.stats.hwEncodedFrames < runContext.totalFrames * 0.5
+			) {
+				runContext.onSlowHardwareDetected?.();
+			}
 		}
 	};
 
@@ -588,13 +614,25 @@ export async function renderVideoExport(
 	if (plan.kind !== 'render') renderAheadSession.abortRemaining();
 	const finishProfile = startProfileSpan('Export', 'video');
 	const runContext = createWorkerSegmentRunContext();
+	const slowHwAbort = new AbortController();
+	let slowHwTriggered = false;
+	runContext.onSlowHardwareDetected = () => {
+		if (slowHwTriggered) return;
+		slowHwTriggered = true;
+		slowHwAbort.abort();
+	};
+	const firstAttemptSignal = signal
+		? AbortSignal.any([signal, slowHwAbort.signal])
+		: slowHwAbort.signal;
 	try {
 		const { renderMultiTrackVideoArtifact } = await import('./render-export');
 		const render = (
-			encoders: Pick<RenderExportOptions, 'encodeSegments' | 'encodeAudio' | 'copyPictures'>
+			encoders: Pick<RenderExportOptions, 'encodeSegments' | 'encodeAudio' | 'copyPictures'>,
+			attemptSignal: AbortSignal | undefined = signal
 		): Promise<RenderedExportArtifact> =>
 			renderMultiTrackVideoArtifact(project, {
 				...options,
+				signal: attemptSignal,
 				plan,
 				projectId: project.id,
 				onFinalizeTiming: (finalizeMs) => {
@@ -670,11 +708,22 @@ export async function renderVideoExport(
 						encodeSegments: workerSegmentEncoder(root, defaultDependencies, runContext),
 						encodeAudio: rawAudioEncoder
 					};
-			artifact = await render(encoders).catch(async (error: Error) => {
+			artifact = await render(encoders, firstAttemptSignal).catch(async (error: Error) => {
+				if (slowHwTriggered && !signal?.aborted) {
+					slowHwTriggered = false;
+					if (usePieceStore) {
+						await renderAheadStore
+							.clearHardwareVideoPieces(renderAheadScopeForWorkspace(workspaceId), project.id)
+							.catch(() => undefined);
+					}
+					cachedFrames = 0;
+					renderAheadSession.abortRemaining();
+					return await render({ ...encoders, copyPictures: options.copyPictures }, signal);
+				}
 				if (error.message?.startsWith(SPLICE_FAILED)) {
 					cachedFrames = 0;
 					renderAheadSession.abortRemaining();
-					return await render({ ...encoders, copyPictures: false });
+					return await render({ ...encoders, copyPictures: false }, signal);
 				}
 				// If a hardware encoder failed mid-export, mark this browser+settings bucket as
 				// software-only, discard pieces that encoder produced, and retry cleanly.
@@ -700,7 +749,7 @@ export async function renderVideoExport(
 					}
 					cachedFrames = 0;
 					renderAheadSession.abortRemaining();
-					return await render({ ...encoders, copyPictures: options.copyPictures });
+					return await render({ ...encoders, copyPictures: options.copyPictures }, signal);
 				}
 				throw error;
 			});

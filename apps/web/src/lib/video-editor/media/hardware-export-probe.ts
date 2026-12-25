@@ -21,8 +21,8 @@ import { segmentWorkerCount, segmentWorkerLimits } from './render-segments';
 
 const HD_PIXELS = 1920 * 1080;
 const PROBE_TIMEOUT_MS = 1500;
-const QUICK_PROBE_TIMEOUT_MS = 220;
-const QUICK_PROBE_FRAMES = 2;
+const QUICK_PROBE_TIMEOUT_MS = 200;
+const QUICK_PROBE_FRAMES = 1;
 const SINGLE_PROBE_FRAMES = 6;
 const CONCURRENT_PROBE_FRAMES = 5;
 const SOFTWARE_PROBE_FRAMES = 3;
@@ -33,7 +33,6 @@ const PROBE_STORAGE_VERSION = 2;
 const PROBE_STORAGE_PREFIX = 'openpost:hw-export-probe:v2:';
 const PROBE_STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
 const RUNTIME_FALLBACK_TTL_MS = 6 * 60 * 60 * 1000;
-const QUICK_TIMEOUT_FALLBACK_TTL_MS = 10 * 60 * 1000;
 const MAX_STORED_PROBE_ENTRIES = 16;
 
 export interface HardwareProbeInput {
@@ -862,6 +861,75 @@ function sanitizeSoftwareConfig(
 	return config;
 }
 
+function makeQuickProbeFrame(width: number, height: number): Uint8Array<ArrayBuffer> {
+	return new Uint8Array(planarByteLength(width, height)).fill(128);
+}
+
+function buildProvisionalHardwareCapabilities(
+	input: HardwareProbeInput,
+	hwConfig: VideoEncoderConfig,
+	options: {
+		description: Uint8Array | null;
+		steadyFps?: number;
+		openMs?: number;
+		flushMs?: number;
+		probeMs: number;
+		knownSwConfig: VideoEncoderConfig | null;
+	}
+): HardwareCapabilities {
+	const pixelScale = Math.max(1, (input.width * input.height) / HD_PIXELS);
+	const provisionalSingleFps = Math.max(options.steadyFps ?? 0, Math.round(180 / pixelScale));
+	const safeCores = Math.max(1, Math.floor(Number.isFinite(input.cores) ? input.cores : 1));
+	const memCap = Math.max(
+		1,
+		segmentWorkerCount(Math.max(safeCores, 12), input.memoryGb, {
+			width: input.width,
+			height: input.height,
+			hardware: false
+		})
+	);
+	const provisionalSessions = Math.min(2, memCap);
+	return {
+		hwSupported: true,
+		hwSingleFps: provisionalSingleFps,
+		hwAggregateFps: provisionalSingleFps * provisionalSessions,
+		hwSessions: provisionalSessions,
+		hwOpenMs: options.openMs ?? 45,
+		hwFlushMs: options.flushMs ?? 60,
+		hwGpuCanvasMs: 0,
+		hwConfig,
+		hwDescription: options.description ? options.description.slice() : null,
+		swSingleFps: 0,
+		swConfig: options.knownSwConfig,
+		fallbackReason: null,
+		probeMs: options.probeMs,
+		provisional: true
+	};
+}
+
+/**
+ * Seed a provisional hardware cache entry from an already-completed encoder description
+ * probe (e.g. `describeEncoder` on spliced exports) so the export does not open a second
+ * hardware session just to re-check startup.
+ */
+export function seedProvisionalHardwareFromDescribe(
+	input: HardwareProbeInput,
+	hwConfig: VideoEncoderConfig,
+	description: Uint8Array | null,
+	elapsedMs: number
+): HardwareCapabilities {
+	const key = probeCacheKey(input);
+	const caps = buildProvisionalHardwareCapabilities(input, hwConfig, {
+		description,
+		openMs: Math.min(80, elapsedMs * 0.4),
+		flushMs: Math.min(80, Math.max(30, elapsedMs * 0.4)),
+		probeMs: elapsedMs,
+		knownSwConfig: sanitizeSoftwareConfig(input.knownSoftwareConfig)
+	});
+	probeCache.set(key, Promise.resolve(caps));
+	return caps;
+}
+
 /**
  * Export-time hardware capability lookup bounded to ~200 ms on cold start.
  * Uses any cached or nearly-finished background probe immediately; otherwise runs one
@@ -929,10 +997,10 @@ export async function probeHardwareCapabilitiesForExport(
 	}
 
 	const remainingMs = Math.max(80, quickBudgetMs - (performance.now() - tStart));
-	const quickFrames = makeProbeFrames(input.width, input.height, 1);
+	const quickFrames = [makeQuickProbeFrame(input.width, input.height)];
 	const quickAbort = new AbortController();
-	// Submit all quick-check frames and flush once (useTotalSpan = true) so lookahead
-	// hardware encoders do not pay a 150 ms per-frame wait and double flush inside 220 ms.
+	// Submit a single keyframe and flush once (useTotalSpan = true) so lookahead hardware
+	// encoders do not stall on per-frame waiting inside the ~200 ms cold startup budget.
 	const quickResult = await withTimeout(
 		runEncoderSessionProbe(
 			hwConfig,
@@ -947,25 +1015,16 @@ export async function probeHardwareCapabilitiesForExport(
 	);
 
 	if (quickResult === 'timeout') {
+		// Cold driver initialization exceeded ~200 ms without throwing an error: stop waiting,
+		// start provisionally with hardware, and let the first real segment measure throughput.
 		quickAbort.abort();
-		const swConfig =
-			knownSwConfig ??
-			(await resolveSupportedEncoderConfig({
-				codec: input.codec,
-				width: input.width,
-				height: input.height,
-				bitrate: input.bitrate,
-				fps: input.fps,
-				hardwareAcceleration: 'prefer-software'
-			}));
-		const fallback = softwareOnlyCapabilities(
-			swConfig,
-			'slower-than-software',
-			performance.now() - tStart
-		);
-		probeCache.set(key, Promise.resolve(fallback));
-		writeStoredProbe(key, fallback, QUICK_TIMEOUT_FALLBACK_TTL_MS);
-		return fallback;
+		const caps = buildProvisionalHardwareCapabilities(input, hwConfig, {
+			description: null,
+			probeMs: performance.now() - tStart,
+			knownSwConfig
+		});
+		probeCache.set(key, Promise.resolve(caps));
+		return caps;
 	}
 
 	if (!quickResult.ok) {
@@ -985,43 +1044,22 @@ export async function probeHardwareCapabilitiesForExport(
 		return fallback;
 	}
 
-	// A 2-frame flush is dominated by one-time open/flush latency rather than steady-state
-	// throughput; use a provisional estimate and let the first real segment measure the rest.
-	const pixelScale = Math.max(1, (input.width * input.height) / HD_PIXELS);
-	const provisionalSingleFps = Math.max(quickResult.steadyFps, Math.round(180 / pixelScale));
-	const safeCores = Math.max(1, Math.floor(Number.isFinite(input.cores) ? input.cores : 1));
-	const memCap = Math.max(
-		1,
-		segmentWorkerCount(Math.max(safeCores, 12), input.memoryGb, {
-			width: input.width,
-			height: input.height,
-			hardware: false
-		})
-	);
-	const provisionalSessions = Math.min(2, memCap);
-	const caps: HardwareCapabilities = {
-		hwSupported: true,
-		hwSingleFps: provisionalSingleFps,
-		hwAggregateFps: provisionalSingleFps * provisionalSessions,
-		hwSessions: provisionalSessions,
-		hwOpenMs: Math.min(quickResult.openMs, quickResult.totalMs * 0.5),
-		hwFlushMs: Math.max(quickResult.flushMs, Math.min(80, quickResult.totalMs * 0.5)),
-		hwGpuCanvasMs: 0,
-		hwConfig,
-		hwDescription: quickResult.description,
-		swSingleFps: 0,
-		swConfig: knownSwConfig,
-		fallbackReason: null,
+	const caps = buildProvisionalHardwareCapabilities(input, hwConfig, {
+		description: quickResult.description,
+		steadyFps: quickResult.steadyFps,
+		openMs: Math.min(quickResult.openMs, quickResult.totalMs * 0.5),
+		flushMs: Math.max(quickResult.flushMs, Math.min(80, quickResult.totalMs * 0.5)),
 		probeMs: performance.now() - tStart,
-		provisional: true
-	};
+		knownSwConfig
+	});
 	probeCache.set(key, Promise.resolve(caps));
 	return caps;
 }
 
 /**
  * Refine a provisional quick-check entry using the first real hardware-encoded segment's
- * throughput so slow drivers fall back to software on subsequent exports.
+ * throughput. Returns 'fallback' when hardware is too slow so the caller can switch to
+ * software immediately and avoid wasting the rest of a long export.
  */
 export function recordFirstSegmentHardwareMeasurement(
 	input: {
@@ -1033,14 +1071,14 @@ export function recordFirstSegmentHardwareMeasurement(
 	},
 	capabilities: HardwareCapabilities,
 	segment: { encodedFrames: number; encodeMs: number; flushMs: number }
-): void {
-	if (!capabilities.provisional || !capabilities.hwSupported) return;
-	if (segment.encodedFrames < 30) return;
+): 'ok' | 'fallback' {
+	if (!capabilities.provisional || !capabilities.hwSupported) return 'ok';
+	if (segment.encodedFrames < 30) return 'ok';
 	const encodeSeconds = Math.max(0.001, (segment.encodeMs + segment.flushMs) / 1000);
 	const measuredFps = segment.encodedFrames / encodeSeconds;
 	const pixelScale = Math.max(1, (input.width * input.height) / HD_PIXELS);
 	const minUsefulHwFps = 60 / pixelScale;
-	if (measuredFps < minUsefulHwFps * 0.5) {
+	if (measuredFps < minUsefulHwFps * 0.7) {
 		markHardwareEncoderFailed(
 			input.codec,
 			input.width,
@@ -1050,7 +1088,7 @@ export function recordFirstSegmentHardwareMeasurement(
 			input.bitrate,
 			'slower-than-software'
 		);
-		return;
+		return 'fallback';
 	}
 	const key = probeCacheKey(input);
 	const refined: HardwareCapabilities = {
@@ -1062,6 +1100,7 @@ export function recordFirstSegmentHardwareMeasurement(
 	};
 	probeCache.set(key, Promise.resolve(refined));
 	writeStoredProbe(key, refined, PROBE_STORAGE_TTL_MS);
+	return 'ok';
 }
 
 async function runHardwareProbe(input: {

@@ -962,8 +962,9 @@ func main() {
 			AccountPreflight: accountPreflightService, ExternalWebhooks: externalWebhookService,
 			Telemetry: telemetryRecorder, Diagnostics: diagnosticsReporter,
 		}
-		// Each lane claims its registered job kinds one at a time, so scheduled
-		// posts and inbox replies never wait behind builds, probes or sweeps.
+		// Each lane worker claims its registered job kinds one at a time, so
+		// scheduled posts and inbox replies never wait behind builds, probes or
+		// sweeps.
 		newLaneWorker := func(lane jobregistry.Lane) *queue.BackgroundWorker {
 			services := workerServices
 			if lane == jobregistry.LaneInboxCollection || lane == jobregistry.LaneInboxSend {
@@ -975,12 +976,16 @@ func main() {
 		}
 		worker = newLaneWorker(jobregistry.LaneGeneral)
 		laneWorkers = inboxWorkers{
-			newLaneWorker(jobregistry.LanePublish),
 			newLaneWorker(jobregistry.LaneInboxCollection),
 			newLaneWorker(jobregistry.LaneInboxSend),
 			newLaneWorker(jobregistry.LanePlanning),
 			newLaneWorker(jobregistry.LaneMediaVerify),
 			newLaneWorker(jobregistry.LaneCommentTriage),
+		}
+		// Posts due at the same minute go out side by side: one long video
+		// upload must not hold back everyone else's schedule.
+		for range publishWorkers {
+			laneWorkers = append(laneWorkers, newLaneWorker(jobregistry.LanePublish))
 		}
 		for _, laneWorker := range append(inboxWorkers{worker}, laneWorkers...) {
 			if err := laneWorker.ValidateExecutors(); err != nil {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
@@ -112,7 +113,13 @@ func applySocialSetRenditionDefaults(input *CreatePublicationBody, accounts []So
 		}
 		for segmentIndex := range rendition.Segments {
 			segment := &rendition.Segments[segmentIndex]
-			segment.Settings = mergePublicationSettings(account.DefaultSegmentSettings, segment.Settings)
+			defaults := account.DefaultSegmentSettings
+			if segmentIndex > 0 {
+				// One comment per destination, under its first post.
+				defaults = maps.Clone(defaults)
+				delete(defaults, platform.FirstCommentSettingKey)
+			}
+			segment.Settings = mergePublicationSettings(defaults, segment.Settings)
 		}
 	}
 }
@@ -253,7 +260,7 @@ func publicationModelFromCreate(input CreatePublicationBody, userID, creationSou
 		ID:                    uuid.NewString(),
 		WorkspaceID:           input.WorkspaceID,
 		CreatedByID:           userID,
-		Title:                 publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText), "Untitled post"),
+		Title:                 publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText)),
 		Intent:                input.Intent,
 		CreationPreset:        input.CreationPreset,
 		CreationSource:        creationSource,

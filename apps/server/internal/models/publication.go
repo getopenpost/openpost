@@ -251,6 +251,22 @@ type RenditionSegment struct {
 	UpdatedAt            time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
+// RenditionFirstComment is what happened to the comment added under a
+// published output. What it says is the output's own setting.
+type RenditionFirstComment struct {
+	bun.BaseModel `bun:"table:rendition_first_comments"`
+
+	RenditionSegmentID string    `bun:"rendition_segment_id,pk"`
+	Status             string    `bun:"status,notnull"`
+	ExternalID         string    `bun:"external_id,notnull,default:''"`
+	ErrorMessage       string    `bun:"error_message,notnull,default:''"`
+	ErrorKind          string    `bun:"error_kind,notnull,default:''"`
+	ErrorCode          string    `bun:"error_code,notnull,default:''"`
+	ErrorHTTPStatus    int       `bun:"error_http_status,notnull,default:0"`
+	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp"`
+	UpdatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp"`
+}
+
 type RenditionSegmentMedia struct {
 	bun.BaseModel `bun:"table:rendition_segment_media"`
 

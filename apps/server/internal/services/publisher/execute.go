@@ -70,6 +70,7 @@ func (s *Service) executePlan(ctx context.Context, plan *deliveryPlan) error {
 			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
 		}
 		externalID := result.ExternalID
+		segment.externalID = externalID
 		externalURL := textutil.FirstNonEmptyRaw(result.ExternalURL, publisherExternalURL(externalID))
 		if !plan.legacy {
 			if err := s.completeSegments(ctx, rendition.ID, []string{segment.id}, externalID, externalURL, rootExternalID == ""); err != nil {
@@ -136,7 +137,8 @@ func (s *Service) executeThreadPlan(ctx context.Context, plan *deliveryPlan, pro
 		return err
 	}
 	s.recordPublishedPost(ctx, publication.WorkspaceID, scope.operationID)
-	for _, segment := range plan.segments {
+	for i, segment := range plan.segments {
+		plan.segments[i].externalID = externalID
 		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventPublished, lifecycle.StatusSucceeded, "rendition segment published", map[string]any{
 			"platform":     rendition.Platform,
 			"segment_id":   segment.id,
@@ -163,7 +165,7 @@ func (s *Service) finishRendition(ctx context.Context, plan *deliveryPlan, rootE
 	}
 	s.captureRenditionEvent(ctx, telemetry.EventRenditionPublished, publication, rendition, properties, rendition.ID, publishedAt)
 	s.scheduleReposts(ctx, rendition.ID)
-	s.publishFirstCommentBestEffort(ctx, plan, rootExternalID)
+	s.publishFirstComments(ctx, plan)
 	return nil
 }
 

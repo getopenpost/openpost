@@ -54,8 +54,7 @@ func (t *deliveryTarget) writeScope(subject, operation string) providerWriteScop
 // plan, so a thread never stops half-published on a predictable failure.
 type deliveryPlan struct {
 	*deliveryTarget
-	segments     []preparedSegment
-	firstComment *models.RenditionSegment
+	segments []preparedSegment
 	// destinationMedia is every attachment of the rendition, including those
 	// of segments already published, so a retried thread keeps the shape its
 	// settings were validated against.
@@ -78,6 +77,9 @@ type preparedSegment struct {
 	cover         *models.MediaAttachment
 	altTexts      []string
 	mediaSettings []map[string]any
+	// externalID is the post's own identity, known once it is published.
+	externalID   string
+	firstComment string
 }
 
 func (p *preparedSegment) published() bool {
@@ -263,9 +265,6 @@ func (s *Service) buildDeliveryPlan(
 	}); err != nil {
 		return nil, err
 	}
-	if _, ok := target.provider.(platform.FirstCommentPoster); ok {
-		rows, plan.firstComment = platform.SplitFirstComment(rendition.Platform, rows)
-	}
 	if err := s.prepareSegments(ctx, plan, rows); err != nil {
 		return nil, err
 	}
@@ -296,7 +295,9 @@ type canonicalSource struct {
 
 func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows []models.RenditionSegment) error {
 	if plan.legacy {
+		comment := plan.takeFirstComment(0, nil)
 		plan.segments = []preparedSegment{{
+			firstComment:  comment,
 			id:            plan.rendition.ID,
 			body:          plan.rendition.Body,
 			title:         capabilities.DestinationTitle(plan.rendition.Platform, plan.publication.Title, plan.rendition.Title),
@@ -328,24 +329,42 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 	joinedSingle := len(rows) == 1 && len(canonical) > 1
 	plan.segments = make([]preparedSegment, len(rows))
 	for i := range rows {
-		plan.segments[i] = preparedSegment{id: rows[i].ID, row: &rows[i]}
+		plan.segments[i] = preparedSegment{id: rows[i].ID, row: &rows[i], externalID: rows[i].ExternalID}
 	}
 	if err := s.loadPlanMedia(ctx, plan); err != nil {
 		return err
 	}
 	for i := range plan.segments {
 		segment := &plan.segments[i]
+		settings, err := settingx.DecodePersisted[any](segment.row.SettingsJSON, "rendition segment settings")
+		if err != nil {
+			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
+		}
+		segment.firstComment = plan.takeFirstComment(i, settings)
 		if segment.published() {
 			if segment.row.ExternalID == "" {
 				return fmt.Errorf("published rendition segment %s is missing its external id", segment.id)
 			}
 			continue
 		}
-		if err := s.resolveSegmentText(plan, segment, canonical, sources, sourceSettings, hasPoll, joinedSingle); err != nil {
+		if err := s.resolveSegmentText(plan, segment, settings, canonical, sources, sourceSettings, hasPoll, joinedSingle); err != nil {
 			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
 		}
 	}
 	return nil
+}
+
+// takeFirstComment removes the comment from what is sent with the post. A
+// provider that cannot add one keeps the setting, so its checks refuse it
+// instead of leaving the comment out without a word.
+func (plan *deliveryPlan) takeFirstComment(position int, output map[string]any) string {
+	if _, ok := plan.provider.(platform.FirstCommentPoster); !ok {
+		return ""
+	}
+	comment := platform.FirstComment(plan.rendition.Platform, position, plan.baseSettings, output)
+	delete(output, platform.FirstCommentSettingKey)
+	delete(plan.baseSettings, platform.FirstCommentSettingKey)
+	return comment
 }
 
 // resolveSegmentText resolves a segment's poll, link, mention and caption
@@ -353,16 +372,13 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 func (s *Service) resolveSegmentText(
 	plan *deliveryPlan,
 	segment *preparedSegment,
+	settings map[string]any,
 	canonical []models.PublicationSegment,
 	sources map[string]canonicalSource,
 	sourceSettings []map[string]any,
 	hasPoll, joinedSingle bool,
 ) error {
 	row, account, rendition := segment.row, plan.account, plan.rendition
-	settings, err := settingx.DecodePersisted[any](row.SettingsJSON, "rendition segment settings")
-	if err != nil {
-		return err
-	}
 	source, hasSource := sources[row.PublicationSegmentID]
 	body, settings, err := resolveSegmentPoll(plan, row, canonical, source, hasSource, sourceSettings, hasPoll && joinedSingle, settings)
 	if err != nil {

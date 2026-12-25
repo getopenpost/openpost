@@ -177,7 +177,7 @@
 		type LocalBlocker,
 		composerIssues,
 		isAccountSpecificIssue,
-		issueMatchesProvider,
+		issueConcernsAccount,
 		uniqueIssueMessages,
 		type ComposerIssue,
 		type TargetedComposerIssue
@@ -2074,7 +2074,7 @@
 							(issue) =>
 								issue.severity === 'error' &&
 								(includeShared || isAccountSpecificIssue(issue)) &&
-								issueMatchesProvider(issue, provider)
+								issueConcernsAccount(issue, { accountId: account.id, provider })
 						)
 						.map((issue) => issue.message)
 				: []),
@@ -2194,7 +2194,9 @@
 			...accountReadinessMessages(account),
 			...[
 				...(resolved?.issues ?? []),
-				...validationIssues.filter((issue) => issueMatchesProvider(issue, provider))
+				...validationIssues.filter((issue) =>
+					issueConcernsAccount(issue, { accountId: account.id, provider })
+				)
 			]
 				.filter(
 					(issue) =>

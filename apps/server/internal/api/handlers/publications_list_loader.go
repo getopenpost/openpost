@@ -3,12 +3,15 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
 	renditionservice "github.com/openpost/backend/internal/services/renditions"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
@@ -131,7 +134,7 @@ func (h *PublicationHandler) loadPublicationResponsesWithDB(
 		}
 		body = append(body, response)
 	}
-	return body, nil
+	return body, attachFirstComments(ctx, db, body)
 }
 
 // loadRenditionAccounts resolves destination account identity for publication
@@ -365,6 +368,37 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 		return nil, nil, err
 	}
 	return segmentsByRendition, mediaBySegment, nil
+}
+
+// attachFirstComments adds what happened to the comments under posts that are
+// live. Only those can have one.
+func attachFirstComments(ctx context.Context, db bun.IDB, publications []PublicationResponse) error {
+	live := map[string]*publicationservice.RenditionSegmentResponse{}
+	for _, publication := range publications {
+		for _, rendition := range publication.Renditions {
+			for i := range rendition.Segments {
+				if segment := &rendition.Segments[i]; segment.ExternalID != "" {
+					live[segment.ID] = segment
+				}
+			}
+		}
+	}
+	if len(live) == 0 {
+		return nil
+	}
+	var rows []models.RenditionFirstComment
+	if err := db.NewSelect().Model(&rows).
+		Where("rendition_segment_id IN (?)", bun.List(slices.Collect(maps.Keys(live)))).
+		Scan(ctx); err != nil {
+		return huma.Error500InternalServerError("failed to load first comments")
+	}
+	for _, row := range rows {
+		live[row.RenditionSegmentID].FirstComment = &publicationservice.FirstCommentResponse{
+			Status: row.Status, ExternalID: row.ExternalID, ErrorMessage: row.ErrorMessage,
+			ErrorKind: row.ErrorKind, ErrorCode: row.ErrorCode, ErrorHTTPStatus: row.ErrorHTTPStatus,
+		}
+	}
+	return nil
 }
 
 func publicationSegmentResponses(

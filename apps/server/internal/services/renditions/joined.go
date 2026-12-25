@@ -137,12 +137,14 @@ func (a *Authoring) joinOutputs(outputs []OutputInput) (OutputInput, error) {
 	joined := outputs[0]
 	joined.PublicationSegmentID = a.Sources[0].ID
 	joined.Body, joined.BodyOverride, joined.Media, joined.MediaInherited = "", nil, nil, nil
-	joined.SourceOverrides = nil
+	joined.SourceOverrides, joined.Settings = nil, joinComments(outputs)
+	_, shared := splitComment(joined.Settings)
 	for position, output := range outputs {
 		if len(output.SourceOverrides) > 0 {
 			return joined, invalid("A joined text card accepts one source_overrides list")
 		}
-		if encodeSettings(output.Settings) != encodeSettings(outputs[0].Settings) {
+		_, own := splitComment(output.Settings)
+		if encodeSettings(own) != encodeSettings(shared) {
 			return joined, invalid("Joined text cards require the same destination segment settings")
 		}
 		index, found := a.sourceFor(position, output.PublicationSegmentID)
@@ -150,11 +152,10 @@ func (a *Authoring) joinOutputs(outputs []OutputInput) (OutputInput, error) {
 			return joined, invalid("Text card source does not match the publication")
 		}
 		source := a.Sources[index]
-		shared := sourceMedia(source)
 		body, _ := TextOverride(output.BodyOverride, output.Body, source.Body)
 		joined.SourceOverrides = append(joined.SourceOverrides, SourceOverride{
 			PublicationSegmentID: source.ID, BodyOverride: body,
-			MediaInherited: inheritsMedia(output, shared), Media: output.Media,
+			MediaInherited: inheritsMedia(output, sourceMedia(source)), Media: output.Media,
 		})
 	}
 	return joined, nil

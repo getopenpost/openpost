@@ -124,6 +124,7 @@ func (a *Authoring) derive(account models.SocialAccount, targetKey string, input
 	if len(a.Sources) == 0 {
 		return Variant{}, invalid("rendition segment does not match a canonical publication segment")
 	}
+	input.Segments = foldComments(account.Platform, input.Segments)
 	resolved := a.resolveFormat(account, input)
 	formatLocked := strings.TrimSpace(input.OutputProfile) != ""
 	if input.FormatLocked != nil {

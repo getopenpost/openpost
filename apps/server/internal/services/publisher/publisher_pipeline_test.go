@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/settingx"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -27,7 +28,7 @@ func TestImageStoryDeliveryDoesNotCopyTheInternalPostName(t *testing.T) {
 	source := models.PublicationSegment{ID: "source"}
 	segment := preparedSegment{row: &models.RenditionSegment{PublicationSegmentID: source.ID}}
 	resolve := func() error {
-		return service.resolveSegmentText(plan, &segment, []models.PublicationSegment{source},
+		return service.resolveSegmentText(plan, &segment, nil, []models.PublicationSegment{source},
 			map[string]canonicalSource{source.ID: {PublicationSegment: source}}, nil, false, false)
 	}
 	require.NoError(t, resolve())
@@ -187,7 +188,9 @@ func TestSegmentCaptionDoesNotLeakIntoLaterSegments(t *testing.T) {
 	prepared := make([]preparedSegment, len(rows))
 	for i := range rows {
 		prepared[i] = preparedSegment{id: rows[i].ID, row: &rows[i]}
-		require.NoError(t, service.resolveSegmentText(plan, &prepared[i], canonical, sources, nil, false, false))
+		settings, err := settingx.DecodePersisted[any](rows[i].SettingsJSON, "settings")
+		require.NoError(t, err)
+		require.NoError(t, service.resolveSegmentText(plan, &prepared[i], settings, canonical, sources, nil, false, false))
 	}
 
 	require.Equal(t, "First caption", prepared[0].description)
@@ -432,6 +435,6 @@ func TestZernioEmptyMentionProjection(t *testing.T) {
 	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{publication: &models.Publication{ID: "pub"}, rendition: &models.Rendition{ID: "output", Platform: "instagram"}, account: &models.SocialAccount{ID: "account", Platform: "instagram", PublishingConnectionID: "connection"}, baseSettings: map[string]any{}}}
 	segment := &preparedSegment{id: "out", row: &models.RenditionSegment{ID: "out", PublicationSegmentID: "source", Body: "Field", SettingsJSON: "{}", SourceOverridesJSON: "[]"}}
 	service := &Service{}
-	require.NoError(t, service.resolveSegmentText(plan, segment, canonical, sources, nil, false, false))
+	require.NoError(t, service.resolveSegmentText(plan, segment, map[string]any{}, canonical, sources, nil, false, false))
 	require.NotContains(t, segment.settings, "authored_mentions")
 }

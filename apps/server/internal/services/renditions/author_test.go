@@ -69,3 +69,44 @@ func TestNativeCaptionLegacyClearAndProjectionEcho(t *testing.T) {
 		require.Equal(t, "Hi @alice", input.Settings["description"])
 	}
 }
+
+func TestFirstCommentsBelongToAPost(t *testing.T) {
+	t.Parallel()
+	own := "Own words"
+	comments := func(outputs []OutputInput) []any {
+		values := make([]any, len(outputs))
+		for i, output := range outputs {
+			values[i] = output.Settings["first_comment"]
+		}
+		return values
+	}
+	for _, tc := range []struct {
+		name, provider string
+		outputs        []OutputInput
+		want           []any
+	}{
+		{"older clients send one more output", "linkedin", []OutputInput{{PublicationSegmentID: "a", Settings: map[string]any{"first_comment": "Default"}}, {PublicationSegmentID: "a", BodyOverride: &own}}, []any{own}},
+		{"an empty one asks for nothing", "linkedin", []OutputInput{{PublicationSegmentID: "a"}, {PublicationSegmentID: "a", Body: " "}}, []any{nil}},
+		{"two posts with a comment each", "instagram", []OutputInput{{PublicationSegmentID: "a"}, {PublicationSegmentID: "b"}, {PublicationSegmentID: "a", Body: "One"}, {PublicationSegmentID: "b", Body: "Two"}}, []any{"One", "Two"}},
+		{"files make it a post", "instagram", []OutputInput{{PublicationSegmentID: "a"}, {PublicationSegmentID: "a", Media: []MediaInput{{MediaID: "photo"}}}}, []any{nil, nil}},
+		{"X has no first comments", "x", []OutputInput{{PublicationSegmentID: "a"}, {PublicationSegmentID: "a", Body: "More"}}, []any{nil, nil}},
+	} {
+		require.Equal(t, tc.want, comments(foldComments(tc.provider, tc.outputs)), tc.name)
+	}
+
+	// A thread that becomes one post keeps one comment, and splitting it again
+	// does not repeat the comment under every part.
+	before := authoringFor("linkedin", source("a", "One"), source("b", "Two"))
+	stored, err := before.Variant(VariantInput{SocialAccountID: "account", Segments: []OutputInput{{
+		PublicationSegmentID: "a", Settings: map[string]any{"first_comment": "Source"},
+		SourceOverrides: []SourceOverride{{PublicationSegmentID: "b", BodyOverride: &own, MediaInherited: true}},
+	}}})
+	require.NoError(t, err)
+	require.Equal(t, "One\n\nOwn words", stored.Outputs[0].Body)
+	after := authoringFor("linkedin", source("b", "Two"))
+	followed, err := after.Follow(before, stored)
+	require.NoError(t, err)
+	require.Len(t, followed.Outputs, 1)
+	require.Equal(t, "Source", decodeSettings(followed.Outputs[0].SettingsJSON)["first_comment"])
+	require.Equal(t, own, followed.Outputs[0].Body)
+}

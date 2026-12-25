@@ -74,5 +74,12 @@ export function joinedTimelineItem(items: TimelineItem[]): TimelineItem | null {
 			out: last.audioFadeOffsets?.out ?? 0
 		};
 	}
+	const mergedHide = new Map<string, NonNullable<TimelineItem['hideAreas']>[number]>();
+	for (const piece of sorted) {
+		for (const area of piece.hideAreas ?? []) {
+			if (!mergedHide.has(area.id)) mergedHide.set(area.id, area);
+		}
+	}
+	if (mergedHide.size > 0) joined.hideAreas = [...mergedHide.values()];
 	return joined;
 }

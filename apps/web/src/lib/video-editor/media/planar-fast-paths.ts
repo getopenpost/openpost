@@ -91,7 +91,8 @@ export function opaqueFullWidthBand(
 ): VerticalBand | null {
 	if (!layer.source?.opaque) return null;
 	const placement = planarPlacement(layer, width, height);
-	if (!placement || placement.alpha < 1) return null;
+	// A steadied picture turns inside its place, so its edges are not the edges computed here.
+	if (!placement || placement.alpha < 1 || placement.stabilization) return null;
 	const { media, clip, box, radius } = placement;
 	const left = Math.max(0, clip.x, box.x, Math.min(media.x, media.x + media.width));
 	const right = Math.min(

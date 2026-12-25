@@ -31,6 +31,9 @@ type FieldRule = readonly (keyof TimelineItem)[] | RegExp;
 const SECTION_FIELDS = {
 	focus: [],
 	cursor: [],
+	stabilize: ['stabilization'],
+	follow: ['vectorKeyframes'],
+	hide: ['hideAreas'],
 	text: ['text', 'textSpans', 'fontFamily', 'fontSize', 'fontWeight', 'color', 'textAlign'],
 	captions: [
 		'captionSource',
@@ -107,6 +110,9 @@ const SECTION_COMMANDS = new Map<InspectorSectionId, readonly string[]>([
 		]
 	],
 	['shape', ['callout.add', 'callout.set']],
+	['stabilize', ['clip.stabilize']],
+	['follow', ['motion.follow']],
+	['hide', ['clip.hide']],
 	['text', ['text.set', 'text.style']],
 	['captions', ['captions.style']],
 	['composition', ['template.setFields']],

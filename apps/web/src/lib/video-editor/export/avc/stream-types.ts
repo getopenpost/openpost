@@ -44,8 +44,6 @@ export interface PictureParameters {
 	constrainedIntraPred: boolean;
 	redundantPicCnt: boolean;
 	transform8x8Mode: boolean;
-	/** Flat scaling list weights (1..255, default 16) for Y, Cb and Cr, when present. */
-	scalingWeights?: { y: number; u: number; v: number };
 }
 
 export interface PredWeightEntry {

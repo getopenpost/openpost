@@ -1220,7 +1220,7 @@ export class TimelineSegmentRenderer {
 			...settings,
 			opaque: true
 		});
-		this.joiner = settings.join ? new StreamJoiner(settings.join, settings.scaledPps) : null;
+		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
 		// Copied pictures are limited range, and only pictures made in memory are sure to match.
 		this.fromMemory = this.joiner
 			? Promise.resolve(true)
@@ -1554,7 +1554,7 @@ export async function renderMultiTrackVideoArtifact(
 	const videoTrack = createVideoTrack(
 		{
 			project,
-			settings: { ...settings, join: splices?.join, scaledPps: splices?.scaledPps },
+			settings: { ...settings, join: splices?.join },
 			pieces: splices?.pieces,
 			totalFrames,
 			signal: options.signal,

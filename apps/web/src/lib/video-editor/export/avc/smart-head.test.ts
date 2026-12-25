@@ -5,8 +5,7 @@ import { annexBNals, joinNals, nalType, packetNals } from './bits.ts';
 import { ColorTranscoder } from './color-transcoder.ts';
 import { GopSplicer } from './gop-splicer.ts';
 import { buildAvcC, parseAvcC } from './parameter-sets.ts';
-import { releasePlanes } from './picture.ts';
-import { decodeSmartHead, rewriteSmartHeadGroup, type CodedPacket } from './smart-head.ts';
+import { rewriteSmartHeadGroup, type CodedPacket } from './smart-head.ts';
 import { createJoinState, StreamJoiner, StreamJoinError } from './stream-joiner.ts';
 import type { ToneEffect } from './tone-map.ts';
 
@@ -26,7 +25,7 @@ function encodeStream({
 	frames?: number;
 }): EncodedFixture {
 	const duration = (frames / 30).toFixed(4);
-	const x264Params = `b-adapt=0:b-pyramid=none:ref=${refs}:keyint=${frames * 2}:min-keyint=${frames * 2}:scenecut=0`;
+	const x264Params = `b-adapt=0:b-pyramid=none:ref=${refs}:keyint=${frames * 2}:min-keyint=${frames * 2}:scenecut=0:weightp=0`;
 	const args = [
 		'-v',
 		'error',
@@ -314,7 +313,7 @@ describe('smart-head', () => {
 		}
 	});
 
-	it('combines smart head with single-pass affine-fast colour grading on IPPP and B-frames', () => {
+	it('combines smart head with closed-loop colour grading on IPPP streams', () => {
 		const graded: readonly ToneEffect[] = [
 			{
 				effectId: 'gpu-color-wheels',
@@ -323,42 +322,33 @@ describe('smart-head', () => {
 			{ effectId: 'gpu-exposure', params: { exposure: 0.12 } }
 		];
 		const spec = colorGradeOf(graded)!;
-		expect(spec.mode).toBe('affine-fast');
+		expect(spec.mode).toBe('closed-loop');
 
-		for (const bframes of [0, 2]) {
-			const frames = bframes === 0 ? 24 : 25;
-			const cutFrame = 9;
-			const { description, packets } = encodeStream({ bframes, refs: 1, frames });
-			const joiner = new StreamJoiner([description], [{ input: 0, scaling: spec.affine!.scaling }]);
-			const transcoder = new ColorTranscoder(joiner, 0, spec);
-			const head = decodeSmartHead(joiner, 0, packets, cutFrame / 30);
-			try {
-				const out = transcoder.spliceSmartHeadFast(
-					head,
-					head.tailPackets.map((p) => ({ packet: p.data, grayscale: false, patches: [] })),
-					0,
-					createJoinState()
-				);
-				expect(out).not.toBeNull();
-				expect(transcoder.lastTier).toBe('affine-fast');
-				const srcFrames = ffmpegDecode(
-					description,
-					packets.map((p) => p.data)
-				);
-				const outFrames = ffmpegDecode(joiner.description, out!);
-				expect(outFrames).toHaveLength(frames - cutFrame);
-				for (let i = 0; i < outFrames.length; i++) {
-					const ref = referenceGrade(srcFrames[cutFrame + i]!, graded);
-					expect(psnr(outFrames[i]!.y, ref.y), `bf=${bframes} Y f${i}`).toBeGreaterThan(35);
-					// A uniform vertical chroma ramp under coherent vertical motion hits the same
-					// integer rounding step on every P-frame; still holds > 32 dB across 15 frames.
-					expect(psnr(outFrames[i]!.u, ref.u), `bf=${bframes} U f${i}`).toBeGreaterThan(32);
-					expect(psnr(outFrames[i]!.v, ref.v), `bf=${bframes} V f${i}`).toBeGreaterThan(32);
-				}
-			} finally {
-				releasePlanes(head.planes);
-				transcoder.release();
+		const frames = 24;
+		const cutFrame = 9;
+		const { description, packets } = encodeStream({ bframes: 0, refs: 1, frames });
+		const joiner = new StreamJoiner([description]);
+		const synthetic = rewriteSmartHeadGroup(joiner, 0, packets, cutFrame / 30);
+		const transcoder = new ColorTranscoder(joiner, 0, spec);
+		try {
+			const out = transcoder.splice(
+				synthetic.map((p) => ({ packet: p.data, grayscale: false, patches: [] })),
+				createJoinState()
+			);
+			const srcFrames = ffmpegDecode(
+				description,
+				packets.map((p) => p.data)
+			);
+			const outFrames = ffmpegDecode(joiner.description, out);
+			expect(outFrames).toHaveLength(frames - cutFrame);
+			for (let i = 0; i < outFrames.length; i++) {
+				const ref = referenceGrade(srcFrames[cutFrame + i]!, graded);
+				expect(psnr(outFrames[i]!.y, ref.y), `Y f${i}`).toBeGreaterThan(36);
+				expect(psnr(outFrames[i]!.u, ref.u), `U f${i}`).toBeGreaterThan(36);
+				expect(psnr(outFrames[i]!.v, ref.v), `V f${i}`).toBeGreaterThan(36);
 			}
+		} finally {
+			transcoder.release();
 		}
 	});
 

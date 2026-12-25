@@ -1,7 +1,7 @@
 /** Complete local scene caption and semantic-index pipeline. */
 
 import { getSceneThumbnail, saveSceneAnalysis } from '../../../workspace-fs/scene-analysis';
-import { extractDominantColors } from '../dominant-colors';
+import { extractDominantColors, paletteToColorPhrase } from '../dominant-colors';
 import type { SceneAnalysis, SceneAnalysisProgress } from '../types';
 import { sceneCaptionProvider, SCENE_CAPTION_MODEL_ID } from './caption-provider';
 import { clipProvider, CLIP_MODEL_ID } from './clip-provider';
@@ -71,7 +71,17 @@ export async function analyzeSceneContent(
 	options: SceneContentAnalysisOptions = {}
 ): Promise<SceneAnalysis> {
 	const thumbnails = await loadThumbnails(analysis);
-	const colors = await Promise.all(thumbnails.map((thumbnail) => extractDominantColors(thumbnail)));
+	const colors = await Promise.all(
+		analysis.scenes.map(async (scene, index) => {
+			if (scene.palette && scene.palette.length > 0) {
+				return {
+					palette: scene.palette,
+					phrase: paletteToColorPhrase(scene.palette)
+				};
+			}
+			return extractDominantColors(thumbnails[index]!);
+		})
+	);
 
 	let captions;
 	try {

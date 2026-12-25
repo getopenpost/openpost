@@ -28,8 +28,14 @@ const editorExportMaxWaitSeconds = 50
 // editorAnalysisWait leaves room for the last browser reply within that timeout.
 const editorAnalysisWait = 35 * time.Second
 
-// editorJobPollInterval is how often a waiting call asks the browser again.
-var editorJobPollInterval = 5 * time.Second
+// editorJobPollInterval bounds the backoff when a browser replies "running"
+// without holding the call open (for example, legacy tabs or instant mocks).
+var editorJobPollInterval = 500 * time.Millisecond
+
+// editorJobLongPollSlice caps each browser-side status wait slice to 2s so
+// legacy single-flight tabs stay responsive and concurrent tabs still wake
+// immediately when an export settles.
+const editorJobLongPollSlice = 2 * time.Second
 
 func editorAgentSchema(fields map[string]any, required ...string) map[string]any {
 	properties := map[string]any{
@@ -80,10 +86,17 @@ func mcpEditorContextTool() mcpOperationDefinition {
 func mcpTimelineInspectTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["offset"] = map[string]any{"type": "integer", "minimum": 0}
-	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
+	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 500}
 	fields["item_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["from_frame"] = map[string]any{"type": "integer", "minimum": 0}
+	fields["to_frame"] = map[string]any{"type": "integer", "minimum": 1}
+	fields["from_seconds"] = map[string]any{"type": "number", "minimum": 0}
+	fields["to_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
+	fields["track"] = map[string]any{"type": "string", "minLength": 1, "description": "Track badge (V1, A1), id or name."}
+	fields["type"] = map[string]any{"type": "string", "enum": []string{"video", "audio", "image", "lottie", "text", "subtitle", "shape", "adjustment", "controller", "composition", "background"}}
+	fields["compact"] = map[string]any{"type": "boolean", "default": false, "description": "One short line per clip (up to 500/page)."}
 	return editorAgentTool("timeline_inspect", "Inspect video timeline",
-		"Read a bounded page of the active sequence's stable item and track IDs, source and sequence ranges, locks and links. Tracks are listed top to bottom with their stacking position and NLE label (V1 is the bottom video track, A1 the first audio track). Pass item_id for one full authored item, or use item_inspect for its inspector sections. Use exact IDs when editing.",
+		"Read active sequence item/track IDs, ranges, locks and links. Filter by from_frame/to_frame or from_seconds/to_seconds, track or type. Use compact: true on long edits (up to 500 one-line clips). Tracks run top to bottom (V1 bottom video, A1 first audio). Pass item_id for one full item. Example: {\"compact\":true,\"track\":\"V1\",\"from_seconds\":60,\"to_seconds\":180}.",
 		mcpOperationQuery, fields)
 }
 
@@ -599,17 +612,39 @@ func handleEditorWorkRequest(ctx context.Context, relay *editoragent.Relay, work
 }
 
 // waitForEditorJob repeats a call while the browser's job behind it runs, for at most the given time.
+// When the browser itself holds the call open (long-poll), the next slice starts immediately with
+// no multi-second dead sleep between rounds.
 func waitForEditorJob(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any, wait time.Duration) (any, *mcpError) {
 	deadline := time.Now().Add(wait)
 	for {
-		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
-		if rpcErr != nil || !editorJobRunning(reply) || time.Now().Add(editorJobPollInterval).After(deadline) {
+		remaining := time.Until(deadline)
+		callArgs := args
+		if operation == "export_status" && remaining > 0 {
+			slice := min(remaining, editorJobLongPollSlice)
+			callArgs = make(map[string]any, len(args)+1)
+			for key, value := range args {
+				callArgs[key] = value
+			}
+			callArgs["wait_ms"] = int(slice / time.Millisecond)
+		}
+		started := time.Now()
+		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, callArgs)
+		if rpcErr != nil || !editorJobRunning(reply) {
 			return reply, rpcErr
+		}
+		remaining = time.Until(deadline)
+		if remaining <= 0 {
+			return reply, rpcErr
+		}
+		// If the browser already long-polled, avoid sleeping seconds before the next check.
+		pause := min(remaining, editorJobPollInterval)
+		if time.Since(started) >= editorJobPollInterval {
+			pause = min(remaining, 25*time.Millisecond)
 		}
 		select {
 		case <-ctx.Done():
 			return reply, nil
-		case <-time.After(editorJobPollInterval):
+		case <-time.After(pause):
 		}
 	}
 }

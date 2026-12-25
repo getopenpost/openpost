@@ -33,12 +33,6 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import { stockAvailability } from '#lib/video-editor/media/stock-availability.svelte.ts';
 
-	let {
-		agentSessionId
-	}: {
-		agentSessionId: string | null;
-	} = $props();
-
 	type RailOption<T extends string> = { value: T; label: string } & (
 		| { iconKind: 'protected'; icon: ProtectedIconRole }
 		| { iconKind: 'theme'; icon: ThemeIconRole }
@@ -88,14 +82,9 @@
 			icon: 'editor-shapes'
 		}
 	]);
-	// The Assistant opens from the header, as in the Image Editor.
-	const allOptions = $derived(railOptions);
 	const activeGroup = $derived(leftGroupForPanel(layout.leftPanel));
 	const heading = $derived(
-		activeGroup === 'ai'
-			? m.video_editor_agent_assistant()
-			: (railOptions.find((option) => option.value === activeGroup)?.label ??
-					m.video_editor_assets())
+		railOptions.find((option) => option.value === activeGroup)?.label ?? m.video_editor_assets()
 	);
 	const groupTabs = $derived.by((): GroupTab[] => {
 		switch (activeGroup) {
@@ -147,7 +136,7 @@
 		value: LeftRailGroup,
 		orientation: 'horizontal' | 'vertical'
 	): void {
-		const options = allOptions;
+		const options = railOptions;
 		const currentIndex = options.findIndex((option) => option.value === value);
 		const forward = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight';
 		const backward = orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft';
@@ -320,7 +309,7 @@
 				aria-orientation="horizontal"
 				role="tablist"
 			>
-				{#each allOptions as option (option.value)}
+				{#each railOptions as option (option.value)}
 					<button
 						type="button"
 						class:active={activeGroup === option.value}
@@ -331,7 +320,7 @@
 						tabindex={activeGroup === option.value ? 0 : -1}
 						aria-controls="video-editor-left-tool-panel"
 						aria-selected={activeGroup === option.value}
-						onclick={() => layout.activateLeftOption(option.value)}
+						onclick={() => layout.toggleLeftGroup(option.value)}
 						onkeydown={(event) => moveFocus(event, option.value, 'horizontal')}
 					>
 						{@render railIcon(option, 'size-3.5')}
@@ -393,19 +382,6 @@
 									textVoiceRequest={shell.textVoiceRequest}
 									importProjectAsset={importAsset}
 								/>
-							{/snippet}
-						</LazyPanel>
-					</div>
-				{/if}
-				{#if layout.assistantPanelMounted}
-					<div
-						class="contents"
-						hidden={layout.leftPanel !== 'ai'}
-						inert={layout.leftPanel !== 'ai'}
-					>
-						<LazyPanel load={() => import('../editor-assistant-panel.svelte')}>
-							{#snippet children({ default: EditorAssistantPanel })}
-								<EditorAssistantPanel {projectId} sessionId={agentSessionId} />
 							{/snippet}
 						</LazyPanel>
 					</div>

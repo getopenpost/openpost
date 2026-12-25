@@ -3769,6 +3769,23 @@
 				"required": ["in_app", "email_frequency"],
 				"type": "object"
 			},
+			"ChatToolCall": {
+				"additionalProperties": false,
+				"properties": {
+					"arguments": {
+						"type": "string"
+					},
+					"extra": {},
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "name", "arguments"],
+				"type": "object"
+			},
 			"CheckContentFreshnessInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -7966,6 +7983,20 @@
 				"required": ["epoch", "result", "error"],
 				"type": "object"
 			},
+			"EditorAssistantCall": {
+				"additionalProperties": false,
+				"properties": {
+					"arguments": {},
+					"id": {
+						"type": "string"
+					},
+					"operation": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "operation", "arguments"],
+				"type": "object"
+			},
 			"EditorAssistantInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -7976,28 +8007,34 @@
 						"readOnly": true,
 						"type": "string"
 					},
-					"context": {
-						"maxLength": 100,
+					"commands": {
+						"description": "The commands that most often fit this editor, one per line",
+						"maxLength": 60000,
 						"type": "string"
 					},
-					"history": {
+					"context": {
+						"description": "The open project when the request was made",
+						"maxLength": 60000,
+						"type": "string"
+					},
+					"editor_kind": {
+						"enum": ["video", "image"],
+						"type": "string"
+					},
+					"messages": {
 						"items": {
 							"$ref": "#/components/schemas/EditorAssistantMessage"
 						},
-						"maxItems": 10,
+						"maxItems": 80,
+						"minItems": 1,
 						"type": ["array", "null"]
 					},
 					"project_id": {
 						"minLength": 1,
 						"type": "string"
 					},
-					"prompt": {
-						"maxLength": 4000,
-						"minLength": 1,
-						"type": "string"
-					},
 					"session_id": {
-						"minLength": 1,
+						"description": "Connected editor session, used to look up commands",
 						"type": "string"
 					},
 					"style_id": {
@@ -8008,24 +8045,53 @@
 						"minimum": 0,
 						"type": "integer"
 					},
+					"turn_id": {
+						"description": "Identifies one request and all its model answers",
+						"format": "uuid",
+						"type": "string"
+					},
 					"workspace_id": {
 						"minLength": 1,
 						"type": "string"
 					}
 				},
-				"required": ["workspace_id", "session_id", "project_id", "prompt"],
+				"required": ["workspace_id", "project_id", "editor_kind", "turn_id", "messages"],
 				"type": "object"
 			},
 			"EditorAssistantMessage": {
 				"additionalProperties": false,
 				"properties": {
 					"content": {
-						"maxLength": 4000,
+						"maxLength": 120000,
 						"type": "string"
 					},
+					"images": {
+						"description": "JPEG, PNG or WebP pictures the model should see",
+						"items": {
+							"contentEncoding": "base64",
+							"type": "string"
+						},
+						"maxItems": 4,
+						"type": ["array", "null"]
+					},
+					"reasoning": {
+						"description": "Provider reasoning of an assistant message, returned unchanged"
+					},
 					"role": {
-						"enum": ["user", "assistant"],
+						"enum": ["user", "assistant", "tool"],
 						"type": "string"
+					},
+					"tool_call_id": {
+						"description": "The call a tool message answers",
+						"type": "string"
+					},
+					"tool_calls": {
+						"description": "Calls of an assistant message, returned unchanged",
+						"items": {
+							"$ref": "#/components/schemas/ChatToolCall"
+						},
+						"maxItems": 16,
+						"type": ["array", "null"]
 					}
 				},
 				"required": ["role", "content"],
@@ -8049,17 +8115,6 @@
 					}
 				},
 				"required": ["available"],
-				"type": "object"
-			},
-			"EditorAssistantStep": {
-				"additionalProperties": false,
-				"properties": {
-					"operation": {
-						"type": "string"
-					},
-					"result": {}
-				},
-				"required": ["operation", "result"],
 				"type": "object"
 			},
 			"EditorCall": {
@@ -46551,7 +46606,7 @@
 		},
 		"/editor-agent/assistant": {
 			"post": {
-				"description": "Streams newline-delimited JSON events while the turn runs. Checks such as session, availability and history fail as ordinary HTTP errors before streaming starts. Once streaming starts the status is 200 and failures arrive as a terminal error event.",
+				"description": "Runs one model answer over the conversation and streams it as newline-delimited JSON events. When the answer calls operations, the open editor runs them and sends the conversation again with their results. Access and input checks fail as ordinary HTTP errors before streaming starts. Once streaming starts the status is 200 and a failure arrives as a terminal error event.",
 				"operationId": "run-editor-agent-assistant",
 				"requestBody": {
 					"content": {
@@ -46570,30 +46625,54 @@
 								"schema": {
 									"additionalProperties": false,
 									"properties": {
+										"call_id": {
+											"description": "The call this answers, on result events",
+											"type": "string"
+										},
+										"calls": {
+											"description": "Operations for the open editor to run, on message events",
+											"items": {
+												"$ref": "#/components/schemas/EditorAssistantCall"
+											},
+											"type": ["array", "null"]
+										},
 										"detail": {
 											"description": "Error detail, on error events",
 											"type": "string"
 										},
+										"failed": {
+											"description": "The call did not run, on result events",
+											"type": "boolean"
+										},
 										"input_tokens": {
-											"description": "Total input tokens, on done events",
+											"description": "Input tokens, on done events",
 											"format": "int64",
 											"type": "integer"
+										},
+										"message": {
+											"$ref": "#/components/schemas/EditorAssistantMessage",
+											"description": "The finished assistant message to send back with tool results, on message events"
 										},
 										"model": {
 											"description": "Model used, on done events",
 											"type": "string"
 										},
+										"next": {
+											"description": "Whether the request is answered or waits for tool results, on done events",
+											"enum": ["answer", "tools"],
+											"type": "string"
+										},
+										"operation": {
+											"description": "The operation the server ran, on result events",
+											"type": "string"
+										},
 										"output_tokens": {
-											"description": "Total output tokens, on done events",
+											"description": "Output tokens, on done events",
 											"format": "int64",
 											"type": "integer"
 										},
-										"pending_request_id": {
-											"description": "Editor request still pending, on done events",
-											"type": "string"
-										},
-										"reply": {
-											"description": "Final assistant reply, on done events",
+										"result": {
+											"description": "What the call returned, on result events",
 											"type": "string"
 										},
 										"status": {
@@ -46601,20 +46680,21 @@
 											"format": "int64",
 											"type": "integer"
 										},
-										"step": {
-											"$ref": "#/components/schemas/EditorAssistantStep",
-											"description": "Completed tool step, on step events"
-										},
-										"steps": {
-											"description": "All completed tool steps, on done events",
-											"items": {
-												"$ref": "#/components/schemas/EditorAssistantStep"
-											},
-											"type": ["array", "null"]
+										"text": {
+											"description": "The next words of the reply, on text events",
+											"type": "string"
 										},
 										"type": {
 											"description": "Event kind",
-											"enum": ["started", "heartbeat", "step", "done", "error"],
+											"enum": [
+												"started",
+												"heartbeat",
+												"text",
+												"message",
+												"result",
+												"done",
+												"error"
+											],
 											"type": "string"
 										}
 									},
@@ -46706,7 +46786,7 @@
 						"description": "Service Unavailable"
 					}
 				},
-				"summary": "Run a bounded editing assistant turn",
+				"summary": "Get the editing assistant's next answer",
 				"tags": ["Editor Agent"]
 			}
 		},

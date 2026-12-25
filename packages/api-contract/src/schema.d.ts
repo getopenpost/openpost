@@ -2684,8 +2684,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Run a bounded editing assistant turn
-         * @description Streams newline-delimited JSON events while the turn runs. Checks such as session, availability and history fail as ordinary HTTP errors before streaming starts. Once streaming starts the status is 200 and failures arrive as a terminal error event.
+         * Get the editing assistant's next answer
+         * @description Runs one model answer over the conversation and streams it as newline-delimited JSON events. When the answer calls operations, the open editor runs them and sends the conversation again with their results. Access and input checks fail as ordinary HTTP errors before streaming starts. Once streaming starts the status is 200 and a failure arrives as a terminal error event.
          */
         post: operations["run-editor-agent-assistant"];
         delete?: never;
@@ -9575,6 +9575,12 @@ export interface components {
             email_frequency: "off" | "immediate" | "daily";
             in_app: boolean;
         };
+        ChatToolCall: {
+            arguments: string;
+            extra?: unknown;
+            id: string;
+            name: string;
+        };
         CheckContentFreshnessInputBody: {
             /**
              * Format: uri
@@ -11458,6 +11464,11 @@ export interface components {
             result: unknown;
             state?: components["schemas"]["StateStruct"];
         };
+        EditorAssistantCall: {
+            arguments: unknown;
+            id: string;
+            operation: string;
+        };
         EditorAssistantInputBody: {
             /**
              * Format: uri
@@ -11465,20 +11476,38 @@ export interface components {
              * @example https://example.com/api/v1/schemas/EditorAssistantInputBody.json
              */
             readonly $schema?: string;
+            /** @description The commands that most often fit this editor, one per line */
+            commands?: string;
+            /** @description The open project when the request was made */
             context?: string;
-            history?: components["schemas"]["EditorAssistantMessage"][] | null;
+            /** @enum {string} */
+            editor_kind: "video" | "image";
+            messages: components["schemas"]["EditorAssistantMessage"][] | null;
             project_id: string;
-            prompt: string;
-            session_id: string;
+            /** @description Connected editor session, used to look up commands */
+            session_id?: string;
             style_id?: string;
             /** Format: int64 */
             style_version?: number;
+            /**
+             * Format: uuid
+             * @description Identifies one request and all its model answers
+             */
+            turn_id: string;
             workspace_id: string;
         };
         EditorAssistantMessage: {
             content: string;
+            /** @description JPEG, PNG or WebP pictures the model should see */
+            images?: string[] | null;
+            /** @description Provider reasoning of an assistant message, returned unchanged */
+            reasoning?: unknown;
             /** @enum {string} */
-            role: "user" | "assistant";
+            role: "user" | "assistant" | "tool";
+            /** @description The call a tool message answers */
+            tool_call_id?: string;
+            /** @description Calls of an assistant message, returned unchanged */
+            tool_calls?: components["schemas"]["ChatToolCall"][] | null;
         };
         EditorAssistantStatusOutputBody: {
             /**
@@ -11489,10 +11518,6 @@ export interface components {
             readonly $schema?: string;
             available: boolean;
             reason?: string;
-        };
-        EditorAssistantStep: {
-            operation: string;
-            result: unknown;
         };
         EditorCall: {
             /** Format: int64 */
@@ -32246,38 +32271,49 @@ export interface operations {
                 };
                 content: {
                     "application/x-ndjson": {
+                        /** @description The call this answers, on result events */
+                        call_id?: string;
+                        /** @description Operations for the open editor to run, on message events */
+                        calls?: components["schemas"]["EditorAssistantCall"][] | null;
                         /** @description Error detail, on error events */
                         detail?: string;
+                        /** @description The call did not run, on result events */
+                        failed?: boolean;
                         /**
                          * Format: int64
-                         * @description Total input tokens, on done events
+                         * @description Input tokens, on done events
                          */
                         input_tokens?: number;
+                        /** @description The finished assistant message to send back with tool results, on message events */
+                        message?: components["schemas"]["EditorAssistantMessage"];
                         /** @description Model used, on done events */
                         model?: string;
                         /**
+                         * @description Whether the request is answered or waits for tool results, on done events
+                         * @enum {string}
+                         */
+                        next?: "answer" | "tools";
+                        /** @description The operation the server ran, on result events */
+                        operation?: string;
+                        /**
                          * Format: int64
-                         * @description Total output tokens, on done events
+                         * @description Output tokens, on done events
                          */
                         output_tokens?: number;
-                        /** @description Editor request still pending, on done events */
-                        pending_request_id?: string;
-                        /** @description Final assistant reply, on done events */
-                        reply?: string;
+                        /** @description What the call returned, on result events */
+                        result?: string;
                         /**
                          * Format: int64
                          * @description HTTP-equivalent status, on error events
                          */
                         status?: number;
-                        /** @description Completed tool step, on step events */
-                        step?: components["schemas"]["EditorAssistantStep"];
-                        /** @description All completed tool steps, on done events */
-                        steps?: components["schemas"]["EditorAssistantStep"][] | null;
+                        /** @description The next words of the reply, on text events */
+                        text?: string;
                         /**
                          * @description Event kind
                          * @enum {string}
                          */
-                        type: "started" | "heartbeat" | "step" | "done" | "error";
+                        type: "started" | "heartbeat" | "text" | "message" | "result" | "done" | "error";
                     };
                 };
             };

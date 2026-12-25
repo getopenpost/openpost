@@ -8,6 +8,14 @@
       "svelte": "./src/index.ts",
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./model": {
+      "types": "./src/model.ts",
+      "default": "./src/model.ts"
+    },
+    "./rich-text": {
+      "types": "./src/rich-text.ts",
+      "default": "./src/rich-text.ts"
     }
   },
   "scripts": {

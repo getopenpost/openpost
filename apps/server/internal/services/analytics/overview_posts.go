@@ -39,9 +39,8 @@ type PeriodTotals struct {
 	Followers *PeriodTotal `json:"followers,omitempty" doc:"Net follower change. Omitted when no account has two readings to compare."`
 }
 
-// TimelinePost is a post published in the range, or an older one whose
-// measurements changed in it. The list is complete, independent of Content's
-// pagination.
+// TimelinePost is what a chart shows of a post. The overview lists every post
+// published in the range once, independent of Content's pagination.
 type TimelinePost struct {
 	PublicationID string    `json:"publication_id"`
 	Title         string    `json:"title"`
@@ -56,14 +55,6 @@ type TimelinePost struct {
 type UsualResult struct {
 	Value int64 `json:"value"`
 	Posts int   `json:"posts"`
-}
-
-func trendTotal(points []DailyBreakdownPoint) int64 {
-	var total int64
-	for _, point := range points {
-		total += point.Value
-	}
-	return total
 }
 
 // loadPreviousTotals adds up the trends of the period just before the range.
@@ -112,32 +103,15 @@ func (s *Service) measuredBefore(ctx context.Context, workspaceID string, at tim
 	return covered, nil
 }
 
-// loadTimelinePosts lists every post behind the range's results, oldest first.
+// loadTimelinePosts describes posts, oldest first.
 func (s *Service) loadTimelinePosts(
 	ctx context.Context,
 	workspaceID string,
-	content []ContentOverview,
-	trends TrendSeries,
+	ids []string,
 ) ([]TimelinePost, error) {
-	seen := map[string]struct{}{}
-	for _, item := range content {
-		seen[item.PublicationID] = struct{}{}
-	}
-	for _, series := range [][]DailyBreakdownPoint{trends.Visibility, trends.Engagement} {
-		for _, point := range series {
-			for _, item := range point.Items {
-				seen[item.PublicationID] = struct{}{}
-			}
-		}
-	}
-	delete(seen, "")
 	posts := []TimelinePost{}
-	if len(seen) == 0 {
+	if len(ids) == 0 {
 		return posts, nil
-	}
-	ids := make([]string, 0, len(seen))
-	for id := range seen {
-		ids = append(ids, id)
 	}
 	var rows []struct {
 		ID          string    `bun:"id"`

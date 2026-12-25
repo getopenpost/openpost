@@ -232,8 +232,8 @@ func (s *Service) addWeekResults(ctx context.Context, workspaceID string, window
 	if len(visibility) > 0 {
 		seen := DayCount{Value: trendTotal(visibility), Daily: make([]int64, daysPerWeek)}
 		for _, point := range visibility {
-			if day := localDayIndex(window.start, point.Date); day >= 0 {
-				seen.Daily[day] += point.Value
+			if day := localDayIndex(window.start, point.date); day >= 0 {
+				seen.Daily[day] += point.value
 			}
 		}
 		week.Seen = &seen
@@ -245,7 +245,7 @@ func (s *Service) addWeekResults(ctx context.Context, workspaceID string, window
 	if best == nil {
 		return nil
 	}
-	posts, err := s.loadTimelinePosts(ctx, workspaceID, []ContentOverview{{PublicationID: best.PublicationID}}, TrendSeries{})
+	posts, err := s.loadTimelinePosts(ctx, workspaceID, []string{best.PublicationID})
 	if err != nil || len(posts) == 0 {
 		return err
 	}
@@ -276,19 +276,19 @@ type weekOutput struct {
 
 // bestOfWeek ranks posts by what all their outputs gained, and names the
 // output that gained most.
-func bestOfWeek(kind string, points []DailyBreakdownPoint) *WeekBest {
+func bestOfWeek(kind string, days []dayGains) *WeekBest {
 	outputs := map[string]*weekOutput{}
 	posts := map[string]int64{}
-	for _, point := range points {
-		for _, item := range point.Items {
-			if outputs[item.Key] == nil {
-				outputs[item.Key] = &weekOutput{publicationID: item.PublicationID, platform: item.Platform}
+	for _, day := range days {
+		for _, gain := range day.gains {
+			if outputs[gain.renditionID] == nil {
+				outputs[gain.renditionID] = &weekOutput{publicationID: gain.publicationID, platform: gain.platform}
 			}
-			outputs[item.Key].gained += item.Value
-			posts[item.PublicationID] += item.Value
+			outputs[gain.renditionID].gained += gain.value
+			posts[gain.publicationID] += gain.value
 		}
 	}
-	best := WeekBest{Kind: kind, Total: trendTotal(points)}
+	best := WeekBest{Kind: kind, Total: trendTotal(days)}
 	for id, gained := range posts {
 		if id != "" && (gained > best.Gained || (gained == best.Gained && gained > 0 && id < best.PublicationID)) {
 			best.PublicationID, best.Gained = id, gained

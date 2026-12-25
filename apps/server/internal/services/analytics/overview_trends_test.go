@@ -2,7 +2,6 @@ package analytics
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -11,69 +10,114 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Every day of a chart repeats a post's label, so it is the post's first line
-// cut to a title, never its whole text.
-func TestOverviewTrendsNamePostsByTheirFirstLine(t *testing.T) {
+const countedViewsAndLikes = `{"views":{"unit":"count","aggregation":"lifetime_total","source":"provider"},"likes":{"unit":"count","aggregation":"lifetime_total","source":"provider"}}`
+
+// The page draws accounts per day. Naming every post in every day made its
+// response megabytes long, so the posts behind a day are a read of their own.
+func TestTrendsAddUpAccountsAndTopPostsNamesWhatMovedThem(t *testing.T) {
 	t.Parallel()
 	db := newAnalyticsTestDB(t)
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
-	account := &models.SocialAccount{
-		ID: "account", WorkspaceID: "workspace-1", Platform: "test", AccountID: "remote",
-		AccountUsername: strings.Repeat("name_", 40), AccessTokenEnc: []byte("token"), IsActive: true,
-	}
-	_, err := db.NewInsert().Model(account).Exec(t.Context())
-	require.NoError(t, err)
-
-	labels := map[string]string{
-		"long":  strings.Repeat("é", 159) + "…",
-		"lines": "First line",
-		"blank": account.AccountUsername,
-	}
-	for id, text := range map[string]string{
-		"long":  strings.Repeat("é", 400),
-		"lines": "\n  First line \nThe rest of the post.",
-		"blank": "",
-	} {
-		_, err := db.NewInsert().Model(&models.Publication{
-			ID: id, WorkspaceID: account.WorkspaceID, CreatedByID: "user-1",
-			Status: models.PublicationStatusPublished, SourceText: text, ActualRunAt: now.Add(-24 * time.Hour),
+	for _, id := range []string{"a", "b"} {
+		_, err := db.NewInsert().Model(&models.SocialAccount{
+			ID: id, WorkspaceID: "workspace-1", Platform: "test-" + id, AccountID: "remote-" + id,
+			AccountUsername: "name-" + id, AccessTokenEnc: []byte("token"), IsActive: true,
 		}).Exec(t.Context())
 		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.Rendition{
-			ID: id, PublicationID: id, SocialAccountID: account.ID, Platform: account.Platform,
+	}
+	for _, id := range []string{"launch", "tip", "note", "quiet"} {
+		_, err := db.NewInsert().Model(&models.Publication{
+			ID: id, WorkspaceID: "workspace-1", CreatedByID: "user-1", Status: models.PublicationStatusPublished,
+			Title: "The " + id, ActualRunAt: time.Date(2026, 9, 25, 8, 0, 0, 0, time.UTC),
+		}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	// Running totals of views per output on the 26th, 27th and 29th. Nobody read the 28th.
+	for _, output := range []struct {
+		post, account string
+		views         [3]int
+	}{
+		{"launch", "a", [3]int{40, 41, 43}},
+		{"launch", "b", [3]int{15, 15, 15}},
+		{"tip", "a", [3]int{5, 25, 26}},
+		{"note", "b", [3]int{30, 36, 34}},
+		{"quiet", "b", [3]int{0, 0, 0}},
+	} {
+		id := output.post + "-" + output.account
+		_, err := db.NewInsert().Model(&models.Rendition{
+			ID: id, PublicationID: output.post, SocialAccountID: output.account, Platform: "test-" + output.account,
 			Status: models.RenditionStatusPublished,
 		}).Exec(t.Context())
 		require.NoError(t, err)
-		_, err = db.NewInsert().Model(&models.AnalyticsRenditionSnapshot{
-			ID: id, WorkspaceID: account.WorkspaceID, PublicationID: id, RenditionID: id,
-			SocialAccountID: account.ID, Platform: account.Platform, MetricsJSON: `{"views":10,"likes":5}`,
-			MetricMetadataJSON: `{"views":{"unit":"count","aggregation":"lifetime_total","source":"provider"},"likes":{"unit":"count","aggregation":"lifetime_total","source":"provider"}}`,
-			CapturedAt:         now.Add(-2 * time.Hour),
-		}).Exec(t.Context())
-		require.NoError(t, err)
-	}
-	for day, followers := range []int{100, 110} {
-		_, err := db.NewInsert().Model(&models.AnalyticsAccountSnapshot{
-			ID: fmt.Sprintf("followers-%d", day), WorkspaceID: account.WorkspaceID, SocialAccountID: account.ID,
-			Platform: account.Platform, MetricsJSON: fmt.Sprintf(`{"followers":%d}`, followers),
-			CapturedAt: now.AddDate(0, 0, day-2),
-		}).Exec(t.Context())
-		require.NoError(t, err)
-	}
-
-	service := NewService(db, nil)
-	service.now = func() time.Time { return now }
-	service.SetProvider("test", &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
-	overview, err := service.OverviewWithOptions(t.Context(), account.WorkspaceID, 7, OverviewOptions{})
-	require.NoError(t, err)
-
-	for _, series := range [][]DailyBreakdownPoint{overview.Trends.Engagement, overview.Trends.Views} {
-		require.Len(t, series, 1)
-		require.Len(t, series[0].Items, len(labels))
-		for _, item := range series[0].Items {
-			require.Equal(t, labels[item.Key], item.Label, item.Key)
+		for index, day := range []int{26, 27, 29} {
+			_, err := db.NewInsert().Model(&models.AnalyticsRenditionSnapshot{
+				ID: fmt.Sprintf("%s-%d", id, day), WorkspaceID: "workspace-1", PublicationID: output.post, RenditionID: id,
+				SocialAccountID: output.account, Platform: "test-" + output.account,
+				MetricsJSON:        fmt.Sprintf(`{"views":%d,"likes":%d}`, output.views[index], index),
+				MetricMetadataJSON: countedViewsAndLikes, CapturedAt: time.Date(2026, 9, day, 10, 0, 0, 0, time.UTC),
+			}).Exec(t.Context())
+			require.NoError(t, err)
 		}
 	}
-	require.Len(t, overview.Trends.Followers, 1)
-	require.Equal(t, account.AccountUsername, overview.Trends.Followers[0].Items[0].Label, "an account keeps its whole name")
+	service := NewService(db, nil)
+	service.now = func() time.Time { return now }
+	for _, name := range []string{"test-a", "test-b"} {
+		service.SetProvider(name, &fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true, Content: true}})
+	}
+
+	overview, err := service.OverviewWithOptions(t.Context(), "workspace-1", 7, OverviewOptions{})
+	require.NoError(t, err)
+	account := func(id string, value int64) DailyBreakdownItem {
+		return DailyBreakdownItem{AccountID: id, Key: id, Label: "name-" + id, Platform: "test-" + id, Value: value}
+	}
+	require.Equal(t, []DailyBreakdownPoint{
+		{Date: "2026-09-26", Value: 90, Items: []DailyBreakdownItem{account("a", 45), account("b", 45)}},
+		{Date: "2026-09-27", Value: 27, Items: []DailyBreakdownItem{account("a", 21), account("b", 6)}},
+		{Date: "2026-09-29", Value: 1, Items: []DailyBreakdownItem{account("a", 3), account("b", -2)}},
+	}, overview.Trends.Views)
+	require.Len(t, overview.Posts, 4, "each post of the range once")
+
+	top := func(options TopPostsOptions) TopPosts {
+		t.Helper()
+		options.Days = 7
+		result, err := service.TopPosts(t.Context(), "workspace-1", options)
+		require.NoError(t, err)
+		return result
+	}
+	bestDay := &TopPostsSpan{From: "2026-09-26", To: "2026-09-26", Gained: 90, Posts: []PostGain{
+		{PublicationID: "launch", Platforms: []string{"test-a", "test-b"}, Value: 55},
+		{PublicationID: "note", Platforms: []string{"test-b"}, Value: 30},
+	}}
+	daily := top(TopPostsOptions{Measure: TopPostsByVisibility, Step: 1})
+	require.Equal(t, bestDay, daily.BestDay)
+	require.Equal(t, []TopPostsSpan{
+		*bestDay,
+		{From: "2026-09-27", To: "2026-09-27", Gained: 27, Posts: []PostGain{
+			{PublicationID: "tip", Platforms: []string{"test-a"}, Value: 20},
+			{PublicationID: "note", Platforms: []string{"test-b"}, Value: 6},
+		}},
+		{From: "2026-09-29", To: "2026-09-29", Gained: 3, Posts: []PostGain{
+			{PublicationID: "launch", Platforms: []string{"test-a", "test-b"}, Value: 2},
+			{PublicationID: "tip", Platforms: []string{"test-a"}, Value: 1},
+		}},
+	}, daily.Spans)
+	titles := make([]string, 0, len(daily.Posts))
+	for _, post := range daily.Posts {
+		titles = append(titles, post.Title)
+	}
+	require.ElementsMatch(t, []string{"The launch", "The tip", "The note"}, titles)
+
+	runs := top(TopPostsOptions{Measure: TopPostsByVisibility, Step: 3})
+	require.Equal(t, bestDay, runs.BestDay)
+	require.Equal(t, TopPostsSpan{From: "2026-09-26", To: "2026-09-28", Gained: 117, Posts: []PostGain{
+		{PublicationID: "launch", Platforms: []string{"test-a", "test-b"}, Value: 56},
+		{PublicationID: "note", Platforms: []string{"test-b"}, Value: 36},
+	}}, runs.Spans[0], "a run ranks what its days add up to, not its days' winners")
+	require.Equal(t, "2026-09-29", runs.Spans[1].To, "the last run ends with the last measured day")
+
+	require.Equal(t, int64(45), top(TopPostsOptions{Measure: TopPostsByVisibility, Step: 1, AccountIDs: []string{"a"}}).BestDay.Gained)
+	require.Equal(t, "2026-09-27", top(TopPostsOptions{Measure: TopPostsByEngagement, Step: 1}).BestDay.From)
+	empty, err := service.TopPosts(t.Context(), "workspace-2", TopPostsOptions{Days: 7, Step: 1})
+	require.NoError(t, err)
+	require.Equal(t, TopPosts{Spans: []TopPostsSpan{}, Posts: []TimelinePost{}}, empty)
 }

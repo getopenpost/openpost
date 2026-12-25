@@ -85,7 +85,7 @@
 						<span class="min-w-0 flex-1 break-words" dir="auto">
 							{step.label}
 							{#if step.state === 'failed'}
-								<span class="sr-only">{m.editor_chat_step_failed()}</span>
+								<span class="block text-destructive">{m.editor_chat_step_failed()}</span>
 							{/if}
 						</span>
 					</button>

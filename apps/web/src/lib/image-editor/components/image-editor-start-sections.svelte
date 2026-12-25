@@ -24,7 +24,6 @@
 		workspaceTemplatesPending = false,
 		workspaceTemplatesFailed = false,
 		creating,
-		formatsSection = $bindable(null),
 		onPreset,
 		onCustom,
 		onTemplate,
@@ -39,7 +38,6 @@
 		workspaceTemplatesFailed?: boolean;
 		/** The preset key or template ID being created, or empty. */
 		creating: string;
-		formatsSection?: HTMLElement | null;
 		onPreset: (preset: ImageEditorPreset) => void;
 		onCustom: (width: number, height: number) => void;
 		onTemplate: (template: ImageEditorTemplate) => void;
@@ -85,7 +83,7 @@
 	}
 </script>
 
-<section aria-labelledby="formats-heading" bind:this={formatsSection}>
+<section aria-labelledby="formats-heading">
 	<SectionHeading level={2} size="section" id="formats-heading" class="mb-3">
 		{m.common_choose_a_format()}
 	</SectionHeading>

@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveEditorShortcuts } from '@openpost/editor-shared/settings';
-import { EditorCommandRegistry } from './registry';
+import { EditorCommandRegistry, invokeEditorCommand } from './registry';
+import { timelineCommands } from './timeline-commands';
 import { defineEditorCommand, type EditorCommand } from './types';
+import { editorSelection } from '../editor-selection.svelte';
+import { inspectorView } from '../inspector/inspector-view.svelte';
+import { createDefaultTracks } from '../project/defaults';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 
 const bindings = resolveEditorShortcuts({});
 const cleanups: Array<() => void> = [];
@@ -170,6 +176,84 @@ describe('editor keyboard dispatcher', () => {
 		transitionSelected = true;
 		press(document.body, 'Backspace');
 		expect([removeTransition.calls(), deleteClips.calls()]).toEqual([1, 1]);
+	});
+
+	it.each(['Delete', 'Backspace'])('%s takes a zoom or hidden area before its clip', (key) => {
+		sequenceStore.load(
+			{
+				tracks: createDefaultTracks(),
+				items: [
+					{
+						id: 'v',
+						trackId: 'track-video-main',
+						type: 'video',
+						from: 0,
+						durationInFrames: 120,
+						sourceStart: 0,
+						sourceEnd: 120,
+						sourceFps: 30,
+						label: 'Screen',
+						hideAreas: [
+							{
+								id: 'mail',
+								mode: 'blur',
+								box: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 }
+							}
+						],
+						demo: {
+							role: 'screen',
+							focus: [
+								{ id: 'z', start: 1, end: 2, target: { x: 0.5, y: 0.5 }, zoom: 2, motion: 'smooth' }
+							]
+						}
+					}
+				]
+			},
+			{ width: 1920, height: 1080, fps: 30 }
+		);
+		cleanups.push(() => {
+			editorSelection.clear();
+			sequenceStore.reset();
+			timelineStore.__resetForTesting();
+		});
+		const commands = registry();
+		cleanups.push(commands.register(timelineCommands));
+		editorSelection.selectItem('v');
+		editorSelection.partId = 'z';
+		press(document.body, key);
+		expect(timelineStore.itemById.get('v')?.demo).toMatchObject({ focus: [] });
+		expect(timelineStore.itemById.get('v')?.hideAreas).toHaveLength(1);
+		editorSelection.partId = 'mail';
+		press(document.body, key);
+		expect(timelineStore.itemById.get('v')?.hideAreas ?? []).toEqual([]);
+		press(document.body, key);
+		expect(timelineStore.items).toHaveLength(0);
+	});
+
+	it('makes added titles readable and ready to type, but leaves an agent its own style and focus', async () => {
+		sequenceStore.load(
+			{ tracks: createDefaultTracks(), items: [] },
+			{ width: 1920, height: 1080, fps: 30 }
+		);
+		cleanups.push(() => {
+			inspectorView.typeOver = null;
+			editorSelection.clear();
+			sequenceStore.reset();
+			timelineStore.__resetForTesting();
+		});
+		const commands = registry();
+		cleanups.push(commands.register(timelineCommands));
+		const add = commands.agentCommand('text.add')!;
+		const added = async (source: 'agent' | 'menu') => {
+			const known = new Set(timelineStore.items);
+			expect(await invokeEditorCommand(add, {}, { source })).toMatchObject({ ok: true });
+			return timelineStore.items.find((item) => !known.has(item))!;
+		};
+		expect((await added('agent')).strokeWidth).toBeUndefined();
+		expect([inspectorView.typeOver, editorSelection.itemId]).toEqual([null, null]);
+		const title = await added('menu');
+		expect(title.strokeWidth).toBeGreaterThan(0);
+		expect([inspectorView.typeOver, editorSelection.itemId]).toEqual([title.id, title.id]);
 	});
 
 	it('leaves the event to the browser when no command is enabled', () => {

@@ -158,7 +158,7 @@
 		if (!next && !saved) onclosed(draft);
 	}}
 >
-	<Dialog.Content class="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
+	<Dialog.Content class="max-h-[92dvh] overflow-y-auto pb-0 sm:max-w-3xl">
 		<Dialog.Header>
 			<Dialog.Title>
 				{editing
@@ -168,7 +168,7 @@
 						: m.video_editor_definition_create_transition()}
 			</Dialog.Title>
 		</Dialog.Header>
-		<form class="grid min-w-0 gap-4 md:grid-cols-2" onsubmit={save}>
+		<form class="grid min-w-0 gap-4 bg-inherit md:grid-cols-2" onsubmit={save}>
 			<div class="flex min-w-0 flex-col gap-3 md:sticky md:top-0 md:self-start">
 				<DefinitionPreview {reference} {revision} isEffect={kind === 'effect'} />
 				{#if problems.length > 0}
@@ -268,7 +268,7 @@
 					</div>
 				{/if}
 			</div>
-			<Dialog.Footer class="md:col-span-2">
+			<Dialog.Footer class="sticky bottom-0 z-10 bg-inherit py-4 md:col-span-2">
 				<Button type="button" variant="outline" onclick={() => (open = false)}>
 					{m.common_cancel()}
 				</Button>

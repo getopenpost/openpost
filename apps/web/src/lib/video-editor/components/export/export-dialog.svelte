@@ -65,8 +65,10 @@
 	import { recordLastExportSettings } from '../../export/render-ahead/last-export-settings';
 	import {
 		exportOutcomes,
+		exportResolutions,
 		matchOutcome,
 		outcomeSettings,
+		resolutionLabel,
 		type ExportOutcomeContext,
 		type ExportOutcomeId,
 		type ExportPresetSelection
@@ -146,15 +148,21 @@
 		width: exportProject?.metadata.width ?? 1920,
 		height: exportProject?.metadata.height ?? 1080
 	});
-	const hasInOut = $derived(timeline?.inPoint !== undefined && timeline?.outPoint !== undefined);
+	const inOut = $derived.by(() => {
+		if (timeline?.inPoint === undefined && timeline?.outPoint === undefined) return null;
+		// One mark is enough: the other side is then the start or the end of the video.
+		const startFrame = timeline.inPoint ?? 0;
+		const duration = selectedSequence?.durationInFrames ?? 0;
+		const endFrame = Math.min(timeline.outPoint ?? duration, duration);
+		return endFrame > startFrame ? { startFrame, endFrame } : null;
+	});
 	const selectedItems = $derived(
 		isActiveSequence
 			? (timeline?.items ?? []).filter((item) => editorSelection.ids.includes(item.id))
 			: []
 	);
 	const range = $derived.by(() => {
-		if (rangeMode === 'inout' && hasInOut)
-			return { startFrame: timeline!.inPoint!, endFrame: timeline!.outPoint! };
+		if (rangeMode === 'inout' && inOut) return inOut;
 		if (rangeMode === 'selection' && selectedItems.length > 0)
 			return {
 				startFrame: Math.min(...selectedItems.map((item) => item.from)),
@@ -585,19 +593,11 @@
 
 	// The sequence size comes first; a preset of the same size would only repeat it.
 	const resolutionOptions = $derived.by(() => {
-		const sequenceSize = `${canvas.width}x${canvas.height}`;
-		const presets = (
-			canvas.height > canvas.width
-				? ['1080x1920', '720x1280']
-				: ['1920x1080', '1280x720', '854x480']
-		).filter((value) => value !== sequenceSize || resolution === value);
+		const sizes = exportResolutions(canvas.width, canvas.height);
+		if (resolution !== 'source' && !sizes.includes(resolution)) sizes.push(resolution);
 		return [
-			{ value: 'source', label: `${canvas.width} × ${canvas.height}` },
-			...presets.map((value) => ({ value, label: value.replace('x', ' × ') })),
-			...(resolution !== 'source' &&
-			!['1080x1920', '720x1280', '1920x1080', '1280x720', '854x480'].includes(resolution)
-				? [{ value: resolution, label: resolution.replace('x', ' × ') }]
-				: [])
+			{ value: 'source', label: resolutionLabel(`${canvas.width}x${canvas.height}`) },
+			...sizes.map((value) => ({ value, label: resolutionLabel(value) }))
 		];
 	});
 
@@ -617,7 +617,7 @@
 		selectedSequenceId = sequenceStore.activeSequenceId;
 		const sequence = exportableSequences.find(({ id }) => id === selectedSequenceId);
 		fileName = sequence?.name ?? project.name;
-		rangeMode = 'all';
+		rangeMode = inOut ? 'inout' : 'all';
 		submitError = '';
 		busyFix = null;
 		preferredOutcome = null;
@@ -632,7 +632,7 @@
 	function selectSequence(value: string): void {
 		selectedSequenceId = value === '__main__' ? null : value;
 		fileName = selectedSequence?.name ?? fileName;
-		rangeMode = 'all';
+		rangeMode = inOut ? 'inout' : 'all';
 		instantSources = null;
 		preferredOutcome = null;
 	}
@@ -897,7 +897,7 @@
 					</section>
 					<ExportRangeCard
 						mode={rangeMode}
-						{hasInOut}
+						hasInOut={inOut !== null}
 						hasSelection={selectedItems.length > 0}
 						{range}
 						{fps}

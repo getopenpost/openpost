@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { editorCommands } from '../../commands/registry.ts';
+	import { editorSelection } from '../../editor-selection.svelte.ts';
 	import { mediaDrawGeometry } from '../../media/render-geometry.ts';
 	import { frameToSourceSeconds } from '../../media/render-plan.ts';
 	import { motionSession } from '../../motion/motion-session.svelte.ts';
@@ -108,17 +109,19 @@
 			return;
 		}
 
-		// Hide mode: add or update the hide area immediately via the registered command.
+		// Leaving the mode takes this overlay's clip away, so keep what the command needs first.
+		const itemId = item.id;
 		const existing = activeMode.hideAreaId
 			? item.hideAreas?.find((a) => a.id === activeMode.hideAreaId)
 			: undefined;
+		const areaId = existing?.id ?? crypto.randomUUID();
 		const anchorTime = frameToSourceSeconds(item, frame, timelineStore.fps);
 		motionSession.boxMode = null;
-		await editorCommands.invoke('clip.hide', {
-			itemId: item.id,
+		const result = await editorCommands.invoke('clip.hide', {
+			itemId,
 			areas: [
 				{
-					id: existing?.id,
+					id: areaId,
 					label: existing?.label,
 					mode: existing?.mode ?? activeMode.mode ?? 'blur',
 					shape: existing?.shape ?? activeMode.shape ?? 'rectangle',
@@ -133,6 +136,8 @@
 				}
 			]
 		});
+		// The area just drawn is what Delete should take, not the clip under it.
+		if (result.ok && editorSelection.itemId === itemId) editorSelection.partId = areaId;
 	}
 
 	function onkeydown(event: KeyboardEvent): void {

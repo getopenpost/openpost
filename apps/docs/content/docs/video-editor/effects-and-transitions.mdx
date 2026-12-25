@@ -43,7 +43,7 @@ For a quick audio or video crossfade at the selected cut, open **Clip > Add cros
 
 **Create** at the top of either tab opens a small editor with a live preview on the selected cut, or on sample pictures.
 
-- **Shape** moves an outline across the cut and shows the next clip inside it or behind it. Paste SVG path data, or choose an SVG, an image or a video. A video plays as the mask over the length of the transition. Set the position, size and rotation at each keyframe, and turn on **Show shape** to draw it on top.
+- **Shape** moves an outline across the cut and shows the next clip inside it or behind it. Pick a circle, star, heart or diamond, or choose an SVG, an image or a video. You can also write the outline yourself under **SVG path**. A video plays as the mask over the length of the transition. Set the position, size and rotation at each keyframe, and turn on **Show shape** to draw it on top.
 - **Code** takes a GLSL function. Transitions use the open gl-transitions form, `vec4 transition(vec2 uv)` with `getFromColor(uv)`, `getToColor(uv)`, `progress` and `ratio`. Effects use `vec4 effect(vec2 uv)` with `getColor(uv)`, `time`, `progress` and `resolution`. Each `uniform` line becomes a control, for example `uniform float size; // = 0.5`.
 
 Start from **Circle logo**, **Bullet** or **Film burn**, change it, give it a name and save. It appears under **Yours**, where the **…** menu edits, duplicates, exports or deletes it, or saves it to your library for other projects.
@@ -55,7 +55,7 @@ Saving an edit makes a new version. Clips keep the version they have until you c
 ## If something goes wrong
 
 - **If a transition says the clips are not touching,** drag the clips together with **Snapping** (<Kbd>S</Kbd>) enabled, or accept the one-click close-gap prompt when applying the transition.
-- **If a transition cannot be made longer,** one of the two clips has run out of extra footage past the cut point (handles). Trim a little off the touching edges first so both clips have spare frames to overlap.
+- **If a transition cannot be made longer,** it already reaches across the shorter of the two clips. Make that clip longer first. A clip with no footage left past the cut holds its first or last picture during the transition, so trim a little off the touching edges if you want the movement to continue.
 - **If adding an effect turns off instant export,** visual effects require rendering the affected frames. Remove or disable the effect if you want lossless packet-copy export; see [Export and publish](/video-editor/export-and-publish).
 
 <WhatsNext>

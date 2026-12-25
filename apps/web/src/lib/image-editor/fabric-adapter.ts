@@ -493,6 +493,11 @@ export class OpenPostFabricAdapter extends PageScene {
 		this.pixelPage = null;
 	}
 
+	/** How tall a layer came out on the page. Text can be taller than its saved box. */
+	drawnHeight(id: string): number | null {
+		return this.objects.get(id)?.getScaledHeight() ?? null;
+	}
+
 	/** Roughly what the screen shows around a page point, at no cost. */
 	sampleView(point: SelectionPoint, radius: number): ImageEditorPixelGrid | null {
 		if (!this.canvas) return null;

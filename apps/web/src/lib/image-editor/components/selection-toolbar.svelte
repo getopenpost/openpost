@@ -18,7 +18,14 @@
 	import LayerMenuItems from './layer-context-menu-items.svelte';
 
 	/** The few things people change most, beside the layer they selected. */
-	let { area }: { area: { width: number; height: number } } = $props();
+	let {
+		area,
+		drawnHeight
+	}: {
+		area: { width: number; height: number };
+		/** The height a layer has on the page now. Text grows past its saved box. */
+		drawnHeight: (layerID: string) => number | null;
+	} = $props();
 
 	const editor = useImageEditor();
 	const commands = useImageEditorCommands();
@@ -41,7 +48,8 @@
 		if (docked) return { left: 0, top: 0 };
 		const transform = editor.selectedTransform;
 		if (!transform || !editor.document || !editor.activePage) return null;
-		const box = selectionScreenBox([transform], {
+		const height = (text && single && drawnHeight(single.id)) || transform.height;
+		const box = selectionScreenBox([{ ...transform, height }], {
 			page: imageEditorPageDimensions(editor.document, editor.activePage),
 			viewport: area,
 			zoom: editor.zoom,

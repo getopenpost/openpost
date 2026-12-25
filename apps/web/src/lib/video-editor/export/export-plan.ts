@@ -19,7 +19,8 @@ import {
 	type InstantPlanSettings,
 	type InstantSourceInfo
 } from './instant-plan';
-import { probeInstantSources } from './instant-sources';
+import { probeInstantSources, type ProbedSourceInfo } from './instant-sources';
+import { diagnoseSplices, type SpliceDiagnosis } from './splice-reasons';
 import {
 	audioContainerCodec,
 	defaultAudioCodecFor,
@@ -149,6 +150,8 @@ export interface PreflightExportOptions {
 
 export interface PreflightExportResult extends ExportPreflightResult {
 	plan: InstantPlan;
+	/** Coded-picture retention diagnosis for rendered video exports. */
+	splice?: SpliceDiagnosis;
 }
 
 /** One call for agents and tools: the same plan and checks the export dialog shows. */
@@ -157,9 +160,15 @@ export async function preflightExport(
 	settings: ExportPreflightSettings,
 	options: PreflightExportOptions
 ): Promise<PreflightExportResult> {
-	const plan = await planExport(
+	const sources: Map<string, ProbedSourceInfo> = await probeInstantSources(
+		referencedMedia(project, options.media),
+		options.signal
+	);
+	const plan = planInstantExport({
 		project,
-		{
+		media: options.media,
+		sources,
+		settings: {
 			format: settings.format,
 			codec: settings.codec,
 			width: settings.width,
@@ -167,11 +176,27 @@ export async function preflightExport(
 			range: settings.range,
 			subtitleMode: settings.subtitleMode,
 			cuts: settings.cuts
-		},
-		options.media,
-		options.signal
-	);
+		}
+	});
 	const codec = settings.codec ?? (settings.format === 'webm' ? 'vp9' : 'avc');
+	const splice =
+		isVideoContainer(settings.format) && plan.kind === 'render'
+			? diagnoseSplices({
+					project,
+					media: options.media,
+					sources,
+					settings: {
+						format: settings.format,
+						codec,
+						quality: settings.quality,
+						width: settings.width,
+						height: settings.height,
+						burnSubtitles: settings.subtitleMode === 'burn',
+						startFrame: plan.startFrame,
+						totalFrames: Math.max(0, plan.endFrame - plan.startFrame)
+					}
+				})
+			: undefined;
 	const [codecSupported, audioEncoderSupported] = await Promise.all([
 		isVideoContainer(settings.format) && plan.kind === 'render'
 			? (options.probeVideoCodec ?? probeVideoEncoder)(codec, {
@@ -200,6 +225,7 @@ export async function preflightExport(
 			streamingOutputAvailable: Boolean(globalThis.navigator?.storage?.getDirectory),
 			plan
 		}),
-		plan
+		plan,
+		splice
 	};
 }

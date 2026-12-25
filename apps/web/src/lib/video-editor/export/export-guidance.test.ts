@@ -1,6 +1,13 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { InstantBlocker, InstantPlan } from './instant-plan';
-import { exportFixesReachInstant, exportReasons, keyframeCutsDeltaSeconds } from './export-fixes';
+import {
+	estimateExportSeconds,
+	exportFixesReachInstant,
+	exportReasons,
+	exportReasonsWithSplices,
+	keyframeCutsDeltaSeconds
+} from './export-fixes';
+import type { SpliceDiagnosis } from './splice-reasons';
 import { exportSpeedFactor, recordExportSpeed } from './export-speed';
 
 function plan(blockers: InstantBlocker[]): InstantPlan {
@@ -149,5 +156,86 @@ describe('export speed', () => {
 		recordExportSpeed('instant', 0.4, 5.6);
 		expect(exportSpeedFactor('instant')).toBeCloseTo(14);
 		expect(exportSpeedFactor('render')).toBe(1);
+	});
+});
+
+describe('exportReasonsWithSplices', () => {
+	it('surfaces actionable splice setting fixes ahead of non-fixable instant blockers', () => {
+		const overlay: InstantBlocker = {
+			code: 'overlay',
+			itemIds: ['title'],
+			fix: { kind: 'show-on-timeline', itemIds: ['title'] }
+		};
+		const splice: SpliceDiagnosis = {
+			totalFrames: 300,
+			keptFrames: 0,
+			keptShare: 0,
+			refusals: [
+				{ code: 'draft-quality', itemIds: [], fix: { kind: 'use-standard-quality' } },
+				{ code: 'source-hdr', itemIds: ['c1'], detail: 'pq' }
+			]
+		};
+		const merged = exportReasonsWithSplices(plan([overlay]), splice);
+		expect(merged[0]).toMatchObject({
+			kind: 'splice',
+			refusal: { code: 'draft-quality', fix: { kind: 'use-standard-quality' } }
+		});
+		expect(merged[1]).toMatchObject({ kind: 'blocker', blocker: { code: 'overlay' } });
+		expect(merged[2]).toMatchObject({ kind: 'splice', refusal: { code: 'source-hdr' } });
+	});
+
+	it('promotes an actionable splice output-size fix over an unclickable instant blocker', () => {
+		const overlay: InstantBlocker = {
+			code: 'overlay',
+			itemIds: ['title'],
+			fix: { kind: 'show-on-timeline', itemIds: ['title'] }
+		};
+		const sizeBlocker: InstantBlocker = {
+			code: 'output-size',
+			itemIds: [],
+			fix: { kind: 'use-source-size', width: 1920, height: 1080 }
+		};
+		const splice: SpliceDiagnosis = {
+			totalFrames: 300,
+			keptFrames: 0,
+			keptShare: 0,
+			refusals: [
+				{
+					code: 'output-size',
+					itemIds: [],
+					detail: '1280x720',
+					fix: { kind: 'use-source-size', width: 1920, height: 1080 }
+				}
+			]
+		};
+		const merged = exportReasonsWithSplices(plan([overlay, sizeBlocker]), splice);
+		expect(merged).toHaveLength(2);
+		expect(merged[0]).toMatchObject({
+			kind: 'splice',
+			refusal: { code: 'output-size', fix: { kind: 'use-source-size' } }
+		});
+		expect(merged[1]).toMatchObject({ kind: 'blocker', blocker: { code: 'overlay' } });
+	});
+
+	it('scales estimated export time down when source pictures are kept', () => {
+		const full = estimateExportSeconds({
+			kind: 'render',
+			estimatedBytes: 12_000_000,
+			durationSeconds: 30,
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			keptShare: 0
+		});
+		const kept = estimateExportSeconds({
+			kind: 'render',
+			estimatedBytes: 12_000_000,
+			durationSeconds: 30,
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			keptShare: 1
+		});
+		expect(kept).toBeLessThan(full * 0.4);
 	});
 });

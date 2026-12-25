@@ -33,8 +33,6 @@ export interface SpliceSource {
 	input: number;
 	/** Whether its pictures can be changed. Otherwise they can only be copied as they are. */
 	editable: boolean;
-	/** Whether affine PPS-scaling transcoding can run on this source (CABAC, even with B-frames). */
-	affineEditable?: boolean;
 	/** Presentation time of every picture, in decoding order. */
 	times: readonly number[];
 	/** Presentation times of the key frames, ascending. */
@@ -44,6 +42,11 @@ export interface SpliceSource {
 	 * Every picture shown before a cut is decoded before every picture shown at or after it.
 	 */
 	closedCuts?: readonly number[] | null;
+	/**
+	 * Optional decode-order flags (1 = `nal_ref_idc == 0`, disposable non-reference picture) for
+	 * dropping excess frames on 60->30fps or VFR sources when `pocType == 0`.
+	 */
+	nonRef?: Uint8Array | null;
 }
 
 /** One closed group of pictures, from a key frame (or smart-head cut) to the next one or clean cut. */
@@ -55,6 +58,16 @@ export interface SpliceGroup {
 	 * key frame decoded to reconstruct the cut picture at `start` into a fresh IDR.
 	 */
 	smartHead?: { keyStart: number };
+	/**
+	 * Present for 1..4 boundary B-frames (leading before a P-anchor or trailing after the last
+	 * closed cut) decoded from `keyStart` and emitted as standalone CABAC IDRs.
+	 */
+	smartBoundary?: { keyStart: number; targetTimes: number[] };
+	/**
+	 * Source timestamps of disposable non-reference (`nal_ref_idc == 0`) packets to skip before
+	 * splicing (e.g. 60fps or VFR bursts on a 30fps timeline).
+	 */
+	dropTimes?: number[];
 	/**
 	 * For each output frame in display order, whether the next picture appears. Otherwise the last
 	 * shown one stays.
@@ -89,7 +102,7 @@ export interface SpliceStretch {
 	input: number;
 	/** The clip's effects as black and white with a tone curve, when that is all they are. */
 	tone?: ToneMap;
-	/** Static per-pixel color grade (affine fast path or closed-loop full-color transcode). */
+	/** Static per-pixel color grade transcoded closed-loop reusing source motion. */
 	color?: ColorGradeSpec;
 	groups: SpliceGroup[];
 	/** Present when this piece is a WASM-spliced fade or crossfade (`groups` is empty). */
@@ -112,8 +125,6 @@ export interface SplicePlanInput {
 	startFrame: number;
 	totalFrames: number;
 	burnSubtitles: boolean;
-	/** Whether closed-loop full-color transcoding (curves, LUTs, non-affine) should be used. Defaults to true. */
-	allowClosedLoopColor?: boolean;
 }
 
 /**
@@ -126,6 +137,8 @@ const MAX_WAITING_PICTURES = 2;
 const MIN_SPLICE_FRAMES = 30;
 /** Max source pictures from the preceding IDR to decode for a smart head. */
 const MAX_SMART_HEAD_DISTANCE = 180;
+/** Max boundary B-frames (leading before a P-anchor or trailing after last closed cut) to decode in WASM. */
+const MAX_SMART_B_BOUNDARY = 4;
 /** Max frames of a linear fade or crossfade window handled directly in WASM. */
 const MAX_SPLICE_FADE_FRAMES = 90;
 
@@ -156,8 +169,7 @@ function baseClipFinder({
 	project,
 	media,
 	sources,
-	burnSubtitles,
-	allowClosedLoopColor = true
+	burnSubtitles
 }: SplicePlanInput): (frame: number) => BaseClip | null {
 	const { width, height, fps } = project.metadata;
 	const items = project.timeline?.items ?? [];
@@ -204,20 +216,16 @@ function baseClipFinder({
 				const grade = gradeFor(effects);
 				if (!grade) return null;
 				if (grade.mode === 'monochrome') {
-					return source.editable ? { item, tone: grade.tone!, color: null } : null;
-				}
-				if (grade.mode === 'affine-fast') {
-					if (!covered && (source.affineEditable ?? source.editable)) {
-						return { item, tone: null, color: grade };
-					}
-					return source.editable && allowClosedLoopColor
-						? { item, tone: null, color: grade }
+					return source.editable && source.closedCuts == null
+						? { item, tone: grade.tone!, color: null }
 						: null;
 				}
-				return source.editable && allowClosedLoopColor ? { item, tone: null, color: grade } : null;
+				return source.editable && source.closedCuts == null
+					? { item, tone: null, color: grade }
+					: null;
 			}
 			if (!isPlainItem({ ...item, effects })) return null;
-			if (!isSmallCover(item)) return null;
+			if (!isSmallCover(item, width, height)) return null;
 			covered = true;
 		}
 		return null;
@@ -270,6 +278,8 @@ interface SourceOrder {
 	 * prefix maximum (an I/P anchor that can open a smart-head group). Null when not reordered.
 	 */
 	anchorStarts: Uint8Array | null;
+	/** Display-order disposable non-ref flags (`1` = `nal_ref_idc === 0`), or null. */
+	displayNonRef: Uint8Array | null;
 }
 
 function hasNear(sorted: readonly number[], value: number): boolean {
@@ -303,7 +313,13 @@ function sourceOrder(source: SpliceSource): SourceOrder {
 			while (index < count && times[index]! < time - CUT_TOLERANCE) index++;
 			if (index < count) closedKeys.push({ time, index });
 		}
-		return { displayTimes: times, closedCut: null, closedKeys, anchorStarts: null };
+		return {
+			displayTimes: times,
+			closedCut: null,
+			closedKeys,
+			anchorStarts: null,
+			displayNonRef: source.nonRef ?? null
+		};
 	}
 
 	const suffixMin = new Float64Array(count + 1);
@@ -326,7 +342,19 @@ function sourceOrder(source: SpliceSource): SourceOrder {
 			if (!closedCuts || hasNear(closedCuts, suffixMin[i + 1]!)) closedCut[i + 1] = 1;
 		}
 	}
-	const displayTimes = reordered ? [...times].sort((left, right) => left - right) : times;
+	const orderIdx = reordered
+		? Array.from({ length: count }, (_, idx) => idx).sort((a, b) => times[a]! - times[b]! || a - b)
+		: null;
+	const displayTimes = orderIdx ? orderIdx.map((idx) => times[idx]!) : times;
+	let displayNonRef: Uint8Array | null = null;
+	if (source.nonRef) {
+		if (orderIdx) {
+			displayNonRef = new Uint8Array(count);
+			for (let i = 0; i < count; i++) displayNonRef[i] = source.nonRef[orderIdx[i]!]!;
+		} else {
+			displayNonRef = source.nonRef;
+		}
+	}
 	const anchorStarts = new Uint8Array(count);
 	let anchorIdx = 0;
 	for (let i = 0; i < count; i++) {
@@ -350,13 +378,13 @@ function sourceOrder(source: SpliceSource): SourceOrder {
 			closedKeys.push({ time: times[i]!, index: i });
 		}
 	}
-	return { displayTimes, closedCut, closedKeys, anchorStarts };
+	return { displayTimes, closedCut, closedKeys, anchorStarts, displayNonRef };
 }
 
 /**
  * The groups a clip shows between two timeline frames. When a stretch begins mid-GOP on a
  * CABAC-editable source, opens a smart-head group from the cut picture (or earliest P-anchor for
- * B-frame sources) instead of rendering up to the next key frame.
+ * B-frame sources, with 1..4 boundary B-frames handled via `smartBoundary`).
  */
 function placeGroups(
 	item: TimelineItem,
@@ -365,12 +393,15 @@ function placeGroups(
 	to: number,
 	fps: number
 ): PlacedGroup[] {
-	const { displayTimes, closedCut, closedKeys, anchorStarts } = sourceOrder(source);
-	const canSmartHead = source.affineEditable ?? source.editable;
+	const { displayTimes, closedCut, closedKeys, anchorStarts, displayNonRef } = sourceOrder(source);
+	const canSmartHead = source.editable;
+	const canSmartBoundary = source.editable;
 	const groups: PlacedGroup[] = [];
 	let group: PlacedGroup | null = null;
+	let groupKeyIndex = -1;
 	let fits = true;
 	let lastClosedLength = 0;
+	let lastClosedNext = 0;
 	let picture = -1; // the display-order picture this frame should show
 	let key = -1;
 	let next = 0; // the next display-order picture of the group to show
@@ -378,7 +409,30 @@ function placeGroups(
 		if (!group || !fits) return;
 		if (closedCut) {
 			if (lastClosedLength === 0) return;
+			const trailing = group.advances.slice(lastClosedLength);
 			group.advances.length = lastClosedLength;
+			groups.push(group);
+			if (
+				trailing.length > 0 &&
+				trailing.length <= MAX_SMART_B_BOUNDARY &&
+				trailing.every(Boolean) &&
+				canSmartBoundary &&
+				groupKeyIndex >= 0
+			) {
+				const keyStart = group.smartHead?.keyStart ?? group.start;
+				const endPic = lastClosedNext + trailing.length;
+				if (endPic <= displayTimes.length && endPic - groupKeyIndex <= MAX_SMART_HEAD_DISTANCE) {
+					const targetTimes: number[] = [];
+					for (let i = lastClosedNext; i < endPic; i++) targetTimes.push(displayTimes[i]!);
+					groups.push({
+						firstFrame: group.firstFrame + lastClosedLength,
+						start: targetTimes[0]!,
+						smartBoundary: { keyStart, targetTimes },
+						advances: trailing
+					});
+				}
+			}
+			return;
 		}
 		groups.push(group);
 	};
@@ -397,8 +451,10 @@ function placeGroups(
 				while (next > 0 && displayTimes[next]! > chosen.time) next--;
 			}
 			group = { firstFrame: frame, start: chosen.time, advances: [] };
+			groupKeyIndex = chosen.index;
 			fits = true;
 			lastClosedLength = 0;
+			lastClosedNext = next;
 		} else if (
 			!group &&
 			canSmartHead &&
@@ -415,16 +471,77 @@ function placeGroups(
 				smartHead: { keyStart: prevKey.time },
 				advances: []
 			};
+			groupKeyIndex = prevKey.index;
 			fits = true;
 			lastClosedLength = 0;
+			lastClosedNext = next;
+		} else if (
+			!group &&
+			canSmartBoundary &&
+			anchorStarts &&
+			key >= 0 &&
+			picture > closedKeys[key]!.index &&
+			picture - closedKeys[key]!.index <= MAX_SMART_HEAD_DISTANCE &&
+			anchorStarts[picture] === 0
+		) {
+			// Check if 1..4 leading B-frames sit right before an anchor that can open a smart head.
+			let anchor = picture + 1;
+			while (
+				anchor < displayTimes.length &&
+				anchor - picture <= MAX_SMART_B_BOUNDARY &&
+				anchorStarts[anchor] === 0
+			) {
+				anchor++;
+			}
+			const lead = anchor - picture;
+			if (
+				anchor < displayTimes.length &&
+				lead <= MAX_SMART_B_BOUNDARY &&
+				anchorStarts[anchor] === 1 &&
+				frame + lead < to &&
+				anchor - closedKeys[key]!.index <= MAX_SMART_HEAD_DISTANCE
+			) {
+				const targetTimes: number[] = [];
+				let ok = true;
+				for (let step = 0; step < lead; step++) {
+					const t = frameToSourceSeconds(item, frame + step, fps) + SAME_TIME;
+					let p = picture;
+					while (p + 1 < displayTimes.length && displayTimes[p + 1]! <= t) p++;
+					if (p !== picture + step) {
+						ok = false;
+						break;
+					}
+					targetTimes.push(displayTimes[p]!);
+				}
+				if (ok) {
+					groups.push({
+						firstFrame: frame,
+						start: targetTimes[0]!,
+						smartBoundary: { keyStart: closedKeys[key]!.time, targetTimes },
+						advances: Array.from({ length: lead }, () => true)
+					});
+					picture = anchor - 1;
+					frame += lead - 1;
+					continue;
+				}
+			}
 		}
 		if (!group) continue;
+		// When excess source frames fall before `picture` (e.g. 60fps on 30fps or VFR bursts),
+		// drop disposable non-reference (`nal_ref_idc == 0`) pictures between `next` and `picture`.
+		if (displayNonRef) {
+			while (next < picture && displayNonRef[next] === 1) {
+				(group.dropTimes ??= []).push(displayTimes[next]!);
+				next++;
+			}
+		}
 		const advance = next <= picture;
 		if (advance) next++;
 		group.advances.push(advance);
 		if (picture - next + 1 > MAX_WAITING_PICTURES) fits = false;
 		if (fits && (!closedCut || closedCut[next] === 1)) {
 			lastClosedLength = group.advances.length;
+			lastClosedNext = next;
 		}
 	}
 	finish();
@@ -455,8 +572,7 @@ function fadeWindowBuilder({
 	project,
 	media,
 	sources,
-	burnSubtitles,
-	allowClosedLoopColor = true
+	burnSubtitles
 }: SplicePlanInput): (from: number, to: number) => { itemId: string; fade: SpliceFade } | null {
 	const { width, height, fps, backgroundColor } = project.metadata;
 	const blackBg = !backgroundColor || backgroundColor.toLowerCase() === '#000000';
@@ -520,10 +636,7 @@ function fadeWindowBuilder({
 			const grade = gradeFor(firstEffects);
 			if (!grade) return null;
 			if (grade.mode === 'monochrome') tone = grade.tone;
-			else {
-				if (grade.mode === 'closed-loop' && !allowClosedLoopColor) return null;
-				color = grade;
-			}
+			else color = grade;
 		}
 		const sourceTimes: number[] = [];
 		for (let f = from; f < to; f++) {
@@ -671,9 +784,11 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		const source = sources.get(mediaId)!;
 		for (const run of consecutiveRuns(placeGroups(item, source, from, to, fps))) {
 			const firstFrame = run[0]!.firstFrame - startFrame;
-			const groups = run.map(({ start, smartHead, advances }) => ({
+			const groups = run.map(({ start, smartHead, smartBoundary, dropTimes, advances }) => ({
 				start,
 				...(smartHead ? { smartHead } : {}),
+				...(smartBoundary ? { smartBoundary } : {}),
+				...(dropTimes ? { dropTimes } : {}),
 				advances
 			}));
 			planned.push({

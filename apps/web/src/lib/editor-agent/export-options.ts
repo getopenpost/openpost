@@ -8,6 +8,7 @@ import type { ExportPreflightSettings } from '#lib/video-editor/media/export-pre
 import type { PreflightExportResult } from '#lib/video-editor/export/export-plan.ts';
 import type { InstantBlocker, InstantFix } from '#lib/video-editor/export/instant-plan.ts';
 import { exportReasons } from '#lib/video-editor/export/export-fixes.ts';
+import type { SpliceFix, SpliceRefusal } from '#lib/video-editor/export/splice-reasons.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
 
 export interface AgentExportOptions {
@@ -96,33 +97,78 @@ function fixRecord(fix: InstantFix | undefined) {
 	}
 }
 
+function spliceFixRecord(fix: SpliceFix | undefined) {
+	switch (fix?.kind) {
+		case 'use-standard-quality':
+			return { kind: 'use_standard_quality', export_options: { quality: 'standard' } };
+		case 'use-high-quality':
+			return { kind: 'use_high_quality', export_options: { quality: 'high' } };
+		case 'use-source-codec':
+			return { kind: 'use_source_codec', export_options: { codec: fix.codec } };
+		case 'use-container':
+			return { kind: 'use_container', export_options: { format: fix.format } };
+		case 'use-source-size':
+			return {
+				kind: 'use_source_size',
+				export_options: { width: fix.width, height: fix.height }
+			};
+		case 'show-on-timeline':
+			return { kind: 'inspect_items', item_ids: fix.itemIds };
+		default:
+			return null;
+	}
+}
+
+function spliceRefusalRecord(refusal: SpliceRefusal) {
+	return {
+		code: refusal.code,
+		item_ids: refusal.itemIds,
+		frame: refusal.frame ?? null,
+		detail: refusal.detail ?? null,
+		fix: spliceFixRecord(refusal.fix)
+	};
+}
+
 /** The `export_preflight` result: the path, why it is not instant, and how to make it so. */
 export function agentPreflightRecord(result: PreflightExportResult) {
-	const { plan } = result;
+	const { plan, splice } = result;
+	const baseFixes = exportReasons(plan, Number.POSITIVE_INFINITY)
+		.map((reason) =>
+			reason.kind === 'cuts'
+				? {
+						kind: 'snap_cuts',
+						command: 'cuts.snapToKeyframes',
+						arguments: { cuts: reason.cuts },
+						delta_seconds: reason.deltaSeconds,
+						item_ids: reason.itemIds
+					}
+				: reason.kind === 'blocker'
+					? fixRecord(reason.blocker.fix)
+					: spliceFixRecord(reason.refusal.fix)
+		)
+		.filter((fix) => fix !== null);
+	const seenFixKinds = new Set(baseFixes.map((fix) => fix.kind));
+	const spliceFixes = (splice?.refusals ?? [])
+		.map((refusal) => spliceFixRecord(refusal.fix))
+		.filter((fix): fix is NonNullable<typeof fix> => {
+			if (fix === null || seenFixKinds.has(fix.kind)) return false;
+			seenFixKinds.add(fix.kind);
+			return true;
+		});
 	return {
 		render_path: plan.kind,
 		can_export: result.canExport,
 		duration_seconds: plan.durationSeconds,
 		estimated_bytes: result.estimatedFileSizeBytes,
 		reencoded_seconds: plan.reencodedSeconds,
+		kept_pictures_share: splice ? splice.keptShare : plan.kind === 'render' ? 0 : 1,
 		blockers: plan.blockers.map((blocker) => ({
 			...blockerRecord(blocker),
 			fix: fixRecord(blocker.fix)
 		})),
+		splice_refusals: (splice?.refusals ?? []).map(spliceRefusalRecord),
 		audio_reencoded_because: plan.audioPlan.reasons.map(blockerRecord),
-		fixes: exportReasons(plan, Number.POSITIVE_INFINITY)
-			.map((reason) =>
-				reason.kind === 'cuts'
-					? {
-							kind: 'snap_cuts',
-							command: 'cuts.snapToKeyframes',
-							arguments: { cuts: reason.cuts },
-							delta_seconds: reason.deltaSeconds,
-							item_ids: reason.itemIds
-						}
-					: fixRecord(reason.blocker.fix)
-			)
-			.filter((fix) => fix !== null),
+		fixes: [...baseFixes, ...spliceFixes],
 		checks: result.checks
 			.filter((check) => check.severity !== 'ok')
 			.map((check) => ({ id: check.id, severity: check.severity }))

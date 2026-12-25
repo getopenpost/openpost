@@ -86,8 +86,7 @@ function plan(
 		timeline,
 		startFrame = 0,
 		totalFrames = 300,
-		burnSubtitles = true,
-		allowClosedLoopColor
+		burnSubtitles = true
 	}: Partial<SplicePlanInput> & { timeline?: Partial<ProjectTimeline> } = {}
 ): ExportPiece[] {
 	const project: Project = {
@@ -106,8 +105,7 @@ function plan(
 		sources,
 		startFrame,
 		totalFrames,
-		burnSubtitles,
-		allowClosedLoopColor
+		burnSubtitles
 	});
 	let next = 0;
 	for (const piece of pieces) {
@@ -309,7 +307,7 @@ describe('planSplices', () => {
 		expect(summary(plan(items, { timeline }))).toBe(RENDERED);
 	});
 
-	it('splices colour-graded clips via affine-fast or closed-loop paths', () => {
+	it('splices colour-graded IPPP clips via closed-loop transcoding', () => {
 		const graded: TimelineItem['effects'] = [
 			{
 				id: 'g1',
@@ -324,19 +322,17 @@ describe('planSplices', () => {
 			{ id: 's1', type: 'gpu', effectId: 'gpu-sepia', params: { amount: 1 }, enabled: true }
 		];
 
-		// Affine-fast works even on B-frame sources when uncovered and affineEditable is true.
-		const bframeSrc = new Map([['cam', source({ editable: false, affineEditable: true })]]);
-		const affinePieces = plan([clip({ effects: graded })], { sources: bframeSrc });
-		expect(summary(affinePieces)).toBe('splice 0-299');
-		expect(affinePieces[0]!.splice!.color?.mode).toBe('affine-fast');
+		const gradedPieces = plan([clip({ effects: graded })]);
+		expect(summary(gradedPieces)).toBe('splice 0-299');
+		expect(gradedPieces[0]!.splice!.color?.mode).toBe('closed-loop');
 
-		// Non-affine sepia uses closed-loop when allowed, and renders when closed-loop is disabled.
 		const sepiaPieces = plan([clip({ effects: sepia })]);
 		expect(summary(sepiaPieces)).toBe('splice 0-299');
 		expect(sepiaPieces[0]!.splice!.color?.mode).toBe('closed-loop');
 
-		const noClosedLoop = plan([clip({ effects: sepia })], { allowClosedLoopColor: false });
-		expect(summary(noClosedLoop)).toBe(RENDERED);
+		// B-frame sources (non-null closedCuts) still render when colour-graded.
+		const bframeSrc = new Map([['cam', source({ closedCuts: [0, 1, 2] })]]);
+		expect(summary(plan([clip({ effects: graded })], { sources: bframeSrc }))).toBe(RENDERED);
 	});
 
 	it('repeats the last picture while a slower source has no new one', () => {
@@ -493,5 +489,75 @@ describe('planSplices', () => {
 		const first = pieces[0]!.splice!.groups[0]!;
 		expect(first.advances).toHaveLength(30);
 		expect(first.advances.filter(Boolean)).toHaveLength(25);
+	});
+
+	it('splices covers, smart head, and trailing B-frame boundaries when a B-frame source is editable', () => {
+		// 30-frame GOPs with 3-frame mini-GOPs (I at 0, then P(k+3), B(k+1), B(k+2)).
+		const times: number[] = [];
+		const keyframes: number[] = [];
+		const closedCuts: number[] = [];
+		for (let gop = 0; gop < 3; gop++) {
+			const base = gop * 30;
+			if (gop > 0) closedCuts.push(base / FPS);
+			keyframes.push(base / FPS);
+			times.push(base / FPS);
+			closedCuts.push((base + 1) / FPS);
+			for (let mini = 1; mini < 30; mini += 3) {
+				const end = Math.min(30, mini + 3);
+				if (end - mini === 3) {
+					times.push((base + mini + 2) / FPS, (base + mini) / FPS, (base + mini + 1) / FPS);
+				} else {
+					for (let k = mini; k < end; k++) times.push((base + k) / FPS);
+				}
+				if (end < 30) closedCuts.push((base + end) / FPS);
+			}
+		}
+		const bEditable: SpliceSource = {
+			input: 1,
+			editable: true,
+			times,
+			keyframes,
+			closedCuts
+		};
+		const title = text({
+			id: 'title',
+			durationInFrames: 77,
+			label: 'Title',
+			text: 'Morning',
+			transform: { x: 0, y: 0, width: 320, height: 80, rotation: 0, opacity: 1 }
+		});
+		// Start at frame 4 (2 leading B-frames 4,5 before P-anchor at 6) and end at frame 80 (2 trailing B-frames 79,80 after closed cut 79).
+		const pieces = plan([clip({ sourceStart: 4, durationInFrames: 77 }), title], {
+			sources: new Map([['cam', bEditable]]),
+			totalFrames: 77
+		});
+		expect(summary(pieces)).toBe('splice 0-76');
+		const groups = pieces[0]!.splice!.groups;
+		expect(groups[0]!.smartBoundary?.targetTimes).toHaveLength(2);
+		expect(groups.at(-1)!.smartBoundary?.targetTimes).toHaveLength(2);
+	});
+
+	it('drops disposable non-reference packets for a 60 fps source on a 30 fps timeline', () => {
+		const rate = 60;
+		const total = 180;
+		const times = Array.from({ length: total }, (_, i) => i / rate);
+		const keyframes = [0, 1, 2];
+		const nonRef = Uint8Array.from({ length: total }, (_, i) => (i % 2 === 1 ? 1 : 0));
+		const sixtyDisposable: SpliceSource = {
+			input: 1,
+			editable: true,
+			times,
+			keyframes,
+			closedCuts: null,
+			nonRef
+		};
+		const pieces = plan([clip({ durationInFrames: 90, sourceEnd: 180, sourceFps: 60 })], {
+			sources: new Map([['cam', sixtyDisposable]]),
+			totalFrames: 90
+		});
+		expect(summary(pieces)).toBe('splice 0-89');
+		const first = pieces[0]!.splice!.groups[0]!;
+		expect(first.dropTimes?.length).toBe(29);
+		expect(first.advances.filter(Boolean)).toHaveLength(30);
 	});
 });

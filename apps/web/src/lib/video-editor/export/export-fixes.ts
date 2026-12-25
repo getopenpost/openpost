@@ -5,6 +5,7 @@
  */
 
 import type { InstantBlocker, InstantFix, InstantPlan, SnapOption } from './instant-plan';
+import type { SpliceDiagnosis, SpliceRefusal } from './splice-reasons';
 
 /** One clip edge moved to a clean cut: a keyframe for an in-point, a decode-order cut for an out-point. */
 export interface KeyframeCut {
@@ -27,7 +28,8 @@ export type ExportReason =
 			deltaSeconds: number;
 			frame?: number;
 	  }
-	| { kind: 'blocker'; blocker: InstantBlocker };
+	| { kind: 'blocker'; blocker: InstantBlocker }
+	| { kind: 'splice'; refusal: SpliceRefusal };
 
 const CUT_CODES = new Set<InstantBlocker['code']>(['keyframe', 'out-point']);
 
@@ -134,6 +136,77 @@ export function exportReasons(plan: InstantPlan, limit = 3): ExportReason[] {
 }
 
 /**
+ * Merge instant-export reasons with named splice refusals so the dialog surfaces setting fixes
+ * (such as Draft quality or high source bitrate) and source limits even when pure instant export
+ * is unavailable.
+ */
+export function exportReasonsWithSplices(
+	plan: InstantPlan,
+	splice: SpliceDiagnosis | undefined,
+	limit = 3
+): ExportReason[] {
+	const base = exportReasons(plan, limit);
+	if (plan.kind !== 'render' || !splice || splice.refusals.length === 0) return base;
+	const instantReachable = exportFixesReachInstant(plan);
+	const coveredFixes = new Set<string>();
+	const coveredCodes = new Set<string>();
+	for (const reason of base) {
+		if (reason.kind === 'blocker') {
+			coveredCodes.add(reason.blocker.code);
+			if (reason.blocker.fix && instantReachable) coveredFixes.add(reason.blocker.fix.kind);
+		}
+	}
+	const replacedBlockers = new Set<InstantBlocker['code']>();
+	const spliceReasons: ExportReason[] = [];
+	const matchingBlocker = (code: SpliceRefusal['code']): InstantBlocker['code'] | null => {
+		switch (code) {
+			case 'output-size':
+				return 'output-size';
+			case 'output-codec':
+				return 'video-codec';
+			case 'output-container':
+				return 'container';
+			case 'frame-rate':
+				return 'frame-rate';
+			case 'transition':
+				return 'transition';
+			case 'clip-edited':
+				return 'edited-video';
+			default:
+				return null;
+		}
+	};
+	for (const refusal of splice.refusals) {
+		const matched = matchingBlocker(refusal.code);
+		if (matched && coveredCodes.has(matched)) {
+			const actionableFix =
+				refusal.fix &&
+				refusal.fix.kind !== 'show-on-timeline' &&
+				!coveredFixes.has(refusal.fix.kind);
+			if (!actionableFix) continue;
+			// Replace the unclickable instant blocker with the actionable splice setting fix.
+			replacedBlockers.add(matched);
+		}
+		spliceReasons.push({ kind: 'splice', refusal });
+	}
+	if (spliceReasons.length === 0) return base;
+	const filteredBase =
+		replacedBlockers.size > 0
+			? base.filter(
+					(reason) => reason.kind !== 'blocker' || !replacedBlockers.has(reason.blocker.code)
+				)
+			: base;
+	const actionableSplice = spliceReasons.filter(
+		(reason) =>
+			reason.kind === 'splice' &&
+			reason.refusal.fix !== undefined &&
+			reason.refusal.fix.kind !== 'show-on-timeline'
+	);
+	const infoSplice = spliceReasons.filter((reason) => !actionableSplice.includes(reason));
+	return [...actionableSplice, ...filteredBase, ...infoSplice].slice(0, limit);
+}
+
+/**
  * Whether the offered fixes together make the export instant. When something
  * without a fix (a title, a transition, a frame rate) forces a render anyway,
  * fixes that change the edit or the settings gain nothing and are not offered.
@@ -141,7 +214,8 @@ export function exportReasons(plan: InstantPlan, limit = 3): ExportReason[] {
 export function exportFixesReachInstant(plan: InstantPlan): boolean {
 	if (plan.kind !== 'render') return false;
 	return exportReasons(plan, Number.POSITIVE_INFINITY).every(
-		(reason) => reason.kind === 'cuts' || fixReachesInstant(reason.blocker.fix)
+		(reason) =>
+			reason.kind === 'cuts' || (reason.kind === 'blocker' && fixReachesInstant(reason.blocker.fix))
 	);
 }
 
@@ -174,14 +248,27 @@ export function estimateExportSeconds(input: {
 	width: number;
 	height: number;
 	fps: number;
+	/** Share of exported frames that keep their source coded pictures (0..1). */
+	keptShare?: number;
 }): number {
 	if (input.kind === 'instant') return 0.2 + input.estimatedBytes / 150_000_000;
 	// Audio encodes faster than real time by a wide margin.
 	const audioSeconds = input.durationSeconds / 40;
 	if (input.kind === 'instant-video')
 		return 0.3 + input.estimatedBytes / 150_000_000 + audioSeconds;
+	const kept = Math.max(0, Math.min(1, input.keptShare ?? 0));
 	const megapixels = Math.max(0.1, (input.width * input.height) / 1_000_000);
 	// About 120 frames per second at 1080p with hardware encoding, scaling with pixel count.
 	const framesPerSecond = 250 / megapixels;
-	return 1 + (input.durationSeconds * Math.max(1, input.fps)) / framesPerSecond + audioSeconds;
+	const renderedSeconds = input.durationSeconds * (1 - kept);
+	const splicedSeconds =
+		kept > 0
+			? (input.estimatedBytes * kept) / 80_000_000 + (input.durationSeconds * kept) / 100
+			: 0;
+	return (
+		(renderedSeconds > 0 ? 1 : 0.4) +
+		(renderedSeconds * Math.max(1, input.fps)) / framesPerSecond +
+		splicedSeconds +
+		audioSeconds
+	);
 }

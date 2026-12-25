@@ -4,7 +4,12 @@ import { nalType, packetNals } from '../export/avc/bits';
 import { ColorTranscoder } from '../export/avc/color-transcoder';
 import { GopSplicer, type SplicePicture } from '../export/avc/gop-splicer';
 import { releasePlanes } from '../export/avc/picture';
-import { decodeSmartHead, encodeSourceIdr, type CodedPacket } from '../export/avc/smart-head';
+import {
+	decodeSmartHead,
+	encodeSmartBoundaryFrames,
+	encodeSourceIdr,
+	type CodedPacket
+} from '../export/avc/smart-head';
 import {
 	createJoinState,
 	StreamJoinError,
@@ -88,57 +93,45 @@ export class SegmentSplicer {
 		let frame = segment.firstFrame;
 		for await (const { group, coded } of this.readGroups(stretch)) {
 			let spliced: Uint8Array[];
-			let pictures: SplicePicture[];
+			let pictures: SplicePicture[] = [];
 			let outputFrames: number[];
-			if (group.smartHead) {
+			let allKey = false;
+			if (group.smartBoundary) {
 				const patchesByFrame = await this.collectPatches(group, stretch, frame);
-				const hasPatches = patchesByFrame.some((list) => list.length > 0);
+				spliced = encodeSmartBoundaryFrames(
+					joiner,
+					stretch.input,
+					coded,
+					group.smartBoundary.targetTimes,
+					patchesByFrame,
+					state
+				);
+				outputFrames = group.smartBoundary.targetTimes.map((_, i) => i);
+				pictures = patchesByFrame.map((patches) => ({
+					packet: null,
+					grayscale: false,
+					patches
+				}));
+				allKey = true;
+			} else if (group.smartHead) {
+				const patchesByFrame = await this.collectPatches(group, stretch, frame);
 				const head = decodeSmartHead(joiner, stretch.input, coded, group.start);
 				try {
-					let fast: Uint8Array[] | null = null;
-					let fastArranged: ArrangedGroupPictures | null = null;
-					if (
-						splicer instanceof ColorTranscoder &&
-						stretch.color?.mode === 'affine-fast' &&
-						!hasPatches
-					) {
-						const placeholderIdr: CodedPacket = {
-							data: new Uint8Array(0),
-							timestamp: head.timestamp
-						};
-						fastArranged = arrangeGroupPictures(
-							group.advances,
-							[placeholderIdr, ...head.tailPackets],
-							patchesByFrame
-						);
-						fast = splicer.spliceSmartHeadFast(
-							head,
-							fastArranged.pictures.slice(1),
-							fastArranged.pictures[0]!.displayOrder,
-							state
-						);
-					}
-					if (fast && fastArranged) {
-						spliced = fast;
-						pictures = fastArranged.pictures;
-						outputFrames = fastArranged.outputFrames;
-					} else {
-						const idr = encodeSourceIdr(
-							head.planes,
-							head.sps,
-							head.pps,
-							head.header,
-							joiner.inputs[stretch.input]!.lengthSize
-						);
-						const arrangedSynth = arrangeGroupPictures(
-							group.advances,
-							[{ data: idr, timestamp: head.timestamp }, ...head.tailPackets],
-							patchesByFrame
-						);
-						pictures = arrangedSynth.pictures;
-						outputFrames = arrangedSynth.outputFrames;
-						spliced = splicer.splice(pictures, state);
-					}
+					const idr = encodeSourceIdr(
+						head.planes,
+						head.sps,
+						head.pps,
+						head.header,
+						joiner.inputs[stretch.input]!.lengthSize
+					);
+					const arrangedSynth = arrangeGroupPictures(
+						group.advances,
+						[{ data: idr, timestamp: head.timestamp }, ...head.tailPackets],
+						patchesByFrame
+					);
+					pictures = arrangedSynth.pictures;
+					outputFrames = arrangedSynth.outputFrames;
+					spliced = splicer.splice(pictures, state);
 				} finally {
 					releasePlanes(head.planes);
 				}
@@ -152,7 +145,7 @@ export class SegmentSplicer {
 				packets.push({
 					// Packets move to the page whole, so each needs its own buffer.
 					data: new Uint8Array(spliced[index]!),
-					type: index === 0 ? 'key' : 'delta',
+					type: allKey || index === 0 ? 'key' : 'delta',
 					timestamp: (frame + outputFrames[index]!) / fps,
 					duration: 1 / fps
 				});
@@ -199,39 +192,62 @@ export class SegmentSplicer {
 		const track = await this.reader.videoTrack(mediaId);
 		if (!track) throw new StreamJoinError('The source has no video.');
 		const sink = new EncodedPacketSink(track);
-		const firstKeyTime = groups[0]!.smartHead?.keyStart ?? groups[0]!.start;
-		const first = await sink.getKeyPacket(firstKeyTime + TIME_TOLERANCE);
-		if (!first) throw new StreamJoinError('The source has no key frame here.');
 		const { lengthSize } = this.joiner.inputs[input]!;
+		const keyOf = (g: SpliceGroup): number =>
+			g.smartBoundary?.keyStart ?? g.smartHead?.keyStart ?? g.start;
 		let index = 0;
-		let coded: CodedPacket[] = [];
-		let keptCount = 0;
-		for await (const packet of sink.packets(first)) {
-			const group = groups[index]!;
-			const keyTime = group.smartHead?.keyStart ?? group.start;
-			const wanted = group.advances.filter(Boolean).length;
-			if (coded.length === 0) {
-				if (packet.timestamp < keyTime - TIME_TOLERANCE) continue;
-				const starts = Math.abs(packet.timestamp - keyTime) <= TIME_TOLERANCE;
-				if (!starts || !isIdr(packet, lengthSize))
-					throw new StreamJoinError('A group does not start with an IDR picture.');
-			} else if (group.smartHead && isIdr(packet, lengthSize)) {
-				throw new StreamJoinError(
-					'Smart head group hit the next IDR before collecting all frames.'
-				);
+		while (index < groups.length) {
+			const startKey = keyOf(groups[index]!);
+			const first = await sink.getKeyPacket(startKey + TIME_TOLERANCE);
+			if (!first) throw new StreamJoinError('The source has no key frame here.');
+			let coded: CodedPacket[] = [];
+			let keptCount = 0;
+			let reseek = false;
+			for await (const packet of sink.packets(first)) {
+				const group = groups[index]!;
+				const keyTime = keyOf(group);
+				if (coded.length === 0) {
+					if (packet.timestamp < keyTime - TIME_TOLERANCE) continue;
+					const starts = Math.abs(packet.timestamp - keyTime) <= TIME_TOLERANCE;
+					if (!starts || !isIdr(packet, lengthSize))
+						throw new StreamJoinError('A group does not start with an IDR picture.');
+				} else if ((group.smartHead || group.smartBoundary) && isIdr(packet, lengthSize)) {
+					throw new StreamJoinError(
+						'Smart head group hit the next IDR before collecting all frames.'
+					);
+				}
+				if (
+					group.dropTimes &&
+					group.dropTimes.some((t) => Math.abs(t - packet.timestamp) <= TIME_TOLERANCE)
+				) {
+					if (!isNonRef(packet, lengthSize)) {
+						throw new StreamJoinError('Cannot drop a reference picture.');
+					}
+					continue;
+				}
+				coded.push(packet);
+				if (group.smartBoundary) {
+					const targets = group.smartBoundary.targetTimes;
+					if (targets.some((t) => Math.abs(t - packet.timestamp) <= TIME_TOLERANCE)) keptCount++;
+					if (keptCount < targets.length) continue;
+				} else {
+					const wanted = group.advances.filter(Boolean).length;
+					if (!group.smartHead || packet.timestamp >= group.start - TIME_TOLERANCE) keptCount++;
+					if (keptCount < wanted) continue;
+				}
+				yield { group, coded };
+				coded = [];
+				keptCount = 0;
+				index++;
+				if (index === groups.length) return;
+				const nextKey = keyOf(groups[index]!);
+				if (nextKey <= packet.timestamp + TIME_TOLERANCE) {
+					reseek = true;
+					break;
+				}
 			}
-			coded.push(packet);
-			if (!group.smartHead || packet.timestamp >= group.start - TIME_TOLERANCE) {
-				keptCount++;
-			}
-			if (keptCount < wanted) continue;
-			yield { group, coded };
-			coded = [];
-			keptCount = 0;
-			index++;
-			if (index === groups.length) return;
+			if (!reseek) throw new StreamJoinError('The source ends too early.');
 		}
-		throw new StreamJoinError('The source ends too early.');
 	}
 
 	private async collectPatches(
@@ -347,6 +363,14 @@ function isIdr({ data }: EncodedPacket, lengthSize: number): boolean {
 	for (const nal of packetNals(data, lengthSize)) {
 		const type = nalType(nal);
 		if (type >= 1 && type <= NAL_IDR) return type === NAL_IDR;
+	}
+	return false;
+}
+
+function isNonRef({ data }: EncodedPacket, lengthSize: number): boolean {
+	for (const nal of packetNals(data, lengthSize)) {
+		const type = nalType(nal);
+		if (type >= 1 && type <= NAL_IDR) return ((nal[0]! >> 5) & 3) === 0;
 	}
 	return false;
 }

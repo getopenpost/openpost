@@ -421,9 +421,39 @@
 		magicScan.dispose();
 	});
 
+	let pendingSyncFrame: number | undefined;
+	let pendingSyncArgs: {
+		adapter: OpenPostFabricAdapter;
+		document: NonNullable<typeof editor.document>;
+		page: NonNullable<typeof editor.activePage>;
+		animation: {
+			timeMs: number;
+			frameOverrides: Readonly<Record<string, number>>;
+		};
+		interactivePreview: boolean;
+	} | null = null;
+
+	function runCanvasSync(args: NonNullable<typeof pendingSyncArgs>): void {
+		void args.adapter
+			.sync(args.document, args.page, args.animation, {
+				interactivePreview: args.interactivePreview
+			})
+			.catch((cause) => {
+				if (!(cause instanceof DOMException && cause.name === 'AbortError'))
+					canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
+			});
+	}
+
+	onDestroy(() => {
+		if (pendingSyncFrame !== undefined) cancelAnimationFrame(pendingSyncFrame);
+		pendingSyncFrame = undefined;
+		pendingSyncArgs = null;
+	});
+
 	$effect(() => {
 		const document = editor.document;
 		const page = editor.activePage;
+		const interactivePreview = editor.colorPreviewActive;
 		const animation = {
 			timeMs: editor.animationTimeMs,
 			frameOverrides: editor.animationFrameOverrides
@@ -434,10 +464,27 @@
 			adapter.accept(document, page);
 			return;
 		}
-		void adapter.sync(document, page, animation).catch((cause) => {
-			if (!(cause instanceof DOMException && cause.name === 'AbortError'))
-				canvasError = imageEditorErrorMessage(cause) ?? m.image_editor_canvas_failed();
-		});
+		const args = { adapter, document, page, animation, interactivePreview };
+		// Coalesce rapid slider/preview mutations to one canvas sync per animation frame;
+		// flush immediately when leaving interactive preview so exact full-res pixels settle at once.
+		if (interactivePreview) {
+			pendingSyncArgs = args;
+			if (pendingSyncFrame === undefined) {
+				pendingSyncFrame = requestAnimationFrame(() => {
+					pendingSyncFrame = undefined;
+					const latest = pendingSyncArgs;
+					pendingSyncArgs = null;
+					if (latest) runCanvasSync(latest);
+				});
+			}
+			return;
+		}
+		if (pendingSyncFrame !== undefined) {
+			cancelAnimationFrame(pendingSyncFrame);
+			pendingSyncFrame = undefined;
+			pendingSyncArgs = null;
+		}
+		runCanvasSync(args);
 	});
 
 	$effect(() => {

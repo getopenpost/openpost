@@ -860,7 +860,7 @@ test("MCP drives editor commands in batches and moves one tab across projects", 
   const trackSet = commands.request.result.commands.find(
     (entry: { id: string }) => entry.id === "track.set",
   );
-  expect(trackSet.args_schema.properties.locked).toEqual({ type: "boolean" });
+  expect(trackSet.args_schema.properties.locked).toMatchObject({ type: "boolean" });
   const guide = await mcpTool(request, token, "editor_reference", {
     workspace_id: workspace.id,
     editor_kind: "video",

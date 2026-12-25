@@ -344,6 +344,17 @@ export function cloneProjectDocument(project: Project, options: CloneProjectOpti
 		schemaVersion: CURRENT_SCHEMA_VERSION,
 		thumbnailId: undefined,
 		animationPresets: cloned.animationPresets?.map((preset) => remapPreset(preset, createId, now)),
+		definitions: cloned.definitions?.map((definition) =>
+			definition.sound
+				? {
+						...definition,
+						sound: {
+							...definition.sound,
+							mediaId: mediaIdMap.get(definition.sound.mediaId) ?? definition.sound.mediaId
+						}
+					}
+				: definition
+		),
 		fontAssets: cloned.fontAssets?.map((asset) => ({
 			...asset,
 			id: mediaIdMap.get(asset.id) ?? asset.id

@@ -36,10 +36,11 @@
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
 	import { inspectorCommands } from '#lib/video-editor/commands/inspector-commands.ts';
 	import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
+	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
 	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
 	import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
-	import { createShellCommands } from '#lib/video-editor/commands/shell-commands.ts';
 	import { createTemplateCommand } from '#lib/video-editor/commands/template-create-command.ts';
+	import { createShellCommands } from '#lib/video-editor/commands/shell-commands.ts';
 	import { EditorShell, setEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import { provideEditorBrandKit } from '#lib/video-editor/shell/editor-brand-kit.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
@@ -198,8 +199,9 @@
 				...keyframeCommands,
 				...projectCommands,
 				...lookCommands,
-				...quickTrimCommands
+				...definitionCommands,
 				createTemplateCommand,
+				...quickTrimCommands
 			])
 		);
 		return () => {

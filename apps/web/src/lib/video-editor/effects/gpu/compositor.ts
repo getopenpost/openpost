@@ -19,6 +19,7 @@ import type {
 import { BLEND_MODE_INDEX, type BlendMode } from './blend-modes';
 import { BLEND_MODES_GLSL, EFFECT_COMMON_GLSL, FULLSCREEN_VERTEX_GLSL } from './shader-source';
 import { getGpuEffect } from './registry';
+import { isDefinitionReference } from '../../definitions/types';
 import type { GpuDataTextureKey, GpuParamValues, GpuProgramDefinition } from './types';
 import { PaperShaderRenderer } from '../paper/renderer';
 import { gpuResourcePool } from './gpu-resource-pool';
@@ -34,6 +35,8 @@ export interface GpuRenderOptions {
 	referenceSize?: { width: number; height: number };
 	/** Seconds on the session clock; drives time-based effects (grain, glitch…). */
 	time?: number;
+	/** Share of the clip that has played, for effects that change along it. */
+	progress?: number;
 	/** Final composite mode against the backdrop (default 'normal'). */
 	blendMode?: BlendMode;
 	/** Second source texture for the blend pass; opaque black when absent. */
@@ -97,7 +100,7 @@ uniform sampler2D uInputTex;
 ${definition.premultipliedInput ? 'uniform bool uPremultipliedInput;' : ''}
 in vec2 vUv;
 out vec4 fragColor;
-${EFFECT_COMMON_GLSL}
+${definition.standalone ? '' : EFFECT_COMMON_GLSL}
 ${definition.fragmentSource}
 void main() {
   fragColor = ${definition.entryPoint}(vUv);
@@ -263,6 +266,7 @@ export class GpuCompositor implements EditorColorCompositor {
 	private readonly canvas: HTMLCanvasElement | OffscreenCanvas;
 	private readonly vertexShader: WebGLShader;
 	private readonly programs = new Map<string, ProgramBundle>();
+	private readonly brokenPrograms = new Set<string>();
 	private blendProgram: ProgramBundle | null = null;
 	private bokehTransitionProgram: ProgramBundle | null = null;
 	private premultiplyProgram: ProgramBundle | null = null;
@@ -332,8 +336,29 @@ export class GpuCompositor implements EditorColorCompositor {
 		return texture;
 	}
 
+	/** A project's own effect that cannot run is left out, so it never stops an export. */
+	private runnableEffects(effects: readonly GpuRenderEffect[]): readonly GpuRenderEffect[] {
+		if (!effects.some(({ effectId }) => isDefinitionReference(effectId))) return effects;
+		return effects.filter(({ effectId }) => {
+			if (!isDefinitionReference(effectId)) return true;
+			const definition = getGpuEffect(effectId);
+			if (!definition || definition.paperShader !== undefined) return false;
+			if (this.brokenPrograms.has(definition.fragmentSource)) return false;
+			try {
+				this.getProgram(definition);
+				return true;
+			} catch (error) {
+				this.brokenPrograms.add(definition.fragmentSource);
+				definition.onFailure?.(error instanceof Error ? error.message : String(error));
+				return false;
+			}
+		});
+	}
+
 	private getProgram(definition: GpuProgramDefinition): ProgramBundle {
-		const cached = this.programs.get(definition.id);
+		// Two projects may hold different code under one reference.
+		const key = definition.standalone ? definition.fragmentSource : definition.id;
+		const cached = this.programs.get(key);
 		if (cached) return cached;
 		const gl = this.gl;
 		const scatter = definition.scatterVertexSource !== undefined;
@@ -364,7 +389,7 @@ export class GpuCompositor implements EditorColorCompositor {
 				bundle.samplerUnits.set(name, name === 'uInputTex' ? 0 : nextSamplerUnit++);
 			}
 		}
-		this.programs.set(definition.id, bundle);
+		this.programs.set(key, bundle);
 		return bundle;
 	}
 
@@ -635,11 +660,12 @@ export class GpuCompositor implements EditorColorCompositor {
 		source: TexImageSource,
 		width: number,
 		height: number,
-		effects: readonly GpuRenderEffect[],
+		requested: readonly GpuRenderEffect[],
 		options: GpuRenderOptions = {}
 	): boolean {
 		if (this.disposed || width <= 0 || height <= 0) return false;
 		this.lastFailure = null;
+		const effects = this.runnableEffects(requested);
 		const gl = this.gl;
 		if (this.canvas.width !== width || this.canvas.height !== height) {
 			this.canvas.width = width;
@@ -840,7 +866,8 @@ export class GpuCompositor implements EditorColorCompositor {
 					entry.params,
 					referenceSize?.width ?? width,
 					referenceSize?.height ?? height,
-					options.time ?? 0
+					options.time ?? 0,
+					options.progress
 				);
 				for (const [name, value] of Object.entries(values)) {
 					const loc = this.location(bundle, name);

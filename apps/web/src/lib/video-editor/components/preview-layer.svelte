@@ -7,6 +7,8 @@
 		ItemTransform,
 		TimelineItem
 	} from '#lib/video-editor/project/types.ts';
+	import { definitionStatus } from '#lib/video-editor/definitions/status.svelte.ts';
+	import { clipProgress } from '#lib/video-editor/media/canvas-stack-compositor.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
@@ -323,8 +325,9 @@
 	});
 	const transform = $derived(overrideTransform ?? resolved.transform ?? {});
 	const renderEffects = $derived(effectiveEffects ?? resolved.effects ?? []);
-	const gpuEffects = $derived.by<GpuRenderEffect[]>(() =>
-		renderEffects.flatMap((effect) =>
+	const gpuEffects = $derived.by<GpuRenderEffect[]>(() => {
+		void definitionStatus.revision;
+		return renderEffects.flatMap((effect) =>
 			effect.enabled
 				? [
 						{
@@ -336,8 +339,8 @@
 						}
 					]
 				: []
-		)
-	);
+		);
+	});
 	const needsGpu = $derived(
 		active &&
 			['video', 'image', 'lottie', 'text', 'subtitle', 'shape'].includes(item.type) &&
@@ -1627,6 +1630,7 @@
 			}
 			const rendered = gpu.compositor.render(source, renderWidth, renderHeight, effects, {
 				time: frame / editorSession.fps,
+				progress: clipProgress(item, frame),
 				blendMode,
 				referenceSize: sourceReferenceSize(width, height)
 			});

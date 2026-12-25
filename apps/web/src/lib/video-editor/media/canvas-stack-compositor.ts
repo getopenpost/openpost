@@ -4,6 +4,7 @@ import { shaderTime } from '../backgrounds/shaders';
 
 import type { TimelineItem, TimelineTransition } from '../project/types';
 import type { GpuRenderEffect } from '../effects/gpu/compositor';
+import { isDefinitionReference } from '../definitions/types';
 import { getGpuEffectDefaultParams, gpuEffectsArePerPixel } from '../effects/gpu/registry';
 import { isNonNormalBlend } from '../effects/gpu/blend-modes';
 import { blendImageData } from '../effects/gpu/cpu-blend';
@@ -59,6 +60,16 @@ export interface CanvasStackDiagnostics {
 export interface CanvasStackCompositorOptions {
 	backgroundAdapter?: BackgroundGpuAdapter | null;
 	referenceSize?: { width: number; height: number };
+	/** Frames per second of the sequence, for effects that follow the length of a clip. */
+	fps?: number;
+}
+
+/** Share of a clip that has played at a frame, 0 on its first and 1 on its last. */
+export function clipProgress(
+	item: Pick<TimelineItem, 'from' | 'durationInFrames'>,
+	frame: number
+): number {
+	return Math.min(1, Math.max(0, (frame - item.from) / Math.max(1, item.durationInFrames - 1)));
 }
 
 function createRawCanvas(width: number, height: number): StackCanvas {
@@ -596,7 +607,8 @@ export class CanvasStackCompositor {
 			return { image: source.source, width: source.width, height: source.height };
 		}
 		if (!this.sharedGpu) {
-			this.recordExactRenderFailure('WebGL2 is unavailable for enabled GPU effects');
+			if (!effects.every(({ effectId }) => isDefinitionReference(effectId)))
+				this.recordExactRenderFailure('WebGL2 is unavailable for enabled GPU effects');
 			return { image: source.source, width: source.width, height: source.height };
 		}
 		const transform = item.transform ?? {};
@@ -626,6 +638,7 @@ export class CanvasStackCompositor {
 			effects,
 			{
 				time,
+				progress: clipProgress(item, time * (this.options?.fps ?? 30)),
 				referenceSize:
 					source.referenceSize ??
 					(item.type === 'background' && this.options?.referenceSize
@@ -1023,7 +1036,8 @@ export class CanvasStackCompositor {
 						progress,
 						transition.direction,
 						{ width: this.width, height: this.height },
-						transition.properties
+						transition.properties,
+						this.options?.referenceSize
 					);
 				}
 				this.context.globalAlpha = 1;

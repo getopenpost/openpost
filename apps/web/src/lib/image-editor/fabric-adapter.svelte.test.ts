@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { IText } from 'fabric';
 import { renderImageEditorPage } from './static-renderer';
 import { OpenPostFabricAdapter } from './fabric-adapter';
+import { PageScene } from './page-scene';
 import { ImageEditorController } from './editor.svelte';
 import { editTextWithRuns, type ImageEditorTextEdit } from './text-runs';
 import type {
@@ -78,8 +79,6 @@ async function mountAdapter(
 	document: ImageEditorDocument,
 	page: ImageEditorPage,
 	options: {
-		staticCanvas?: boolean;
-		renderScale?: number;
 		onTextChange?: (
 			id: string,
 			text: string,
@@ -94,13 +93,18 @@ async function mountAdapter(
 		canvas,
 		document,
 		page,
-		readOnly: Boolean(options.staticCanvas),
-		staticCanvas: options.staticCanvas,
-		renderScale: options.renderScale,
+		readOnly: false,
 		onSelection: () => undefined,
 		onTransform: options.onTransform ?? (() => undefined),
 		onTextChange: options.onTextChange ?? (() => undefined)
 	});
+	await adapter.mount();
+	return { adapter, canvas };
+}
+
+async function mountScene(document: ImageEditorDocument, page: ImageEditorPage) {
+	const canvas = window.document.createElement('canvas');
+	const adapter = new PageScene({ canvas, document, page });
 	await adapter.mount();
 	return { adapter, canvas };
 }
@@ -230,9 +234,7 @@ it.each([true, false])(
 				page = { ...page, layers: [paint, { ...root, ...state }] };
 				await live.adapter.sync(documentFixture(page, 64, 64), page);
 				await settleCanvas();
-				const fresh = await mountAdapter(documentFixture(page, 64, 64), page, {
-					staticCanvas: true
-				});
+				const fresh = await mountScene(documentFixture(page, 64, 64), page);
 				try {
 					expect(pixelDigest(live.canvas)).toBe(pixelDigest(fresh.canvas));
 					const context = live.canvas.getContext('2d')!;
@@ -314,10 +316,10 @@ it('renders saved grapheme emphasis in the live canvas and static export', async
 	const page = pageFixture([layer]);
 	const document = documentFixture(page);
 	const live = await mountAdapter(document, page);
-	const exported = await mountAdapter(document, page, { staticCanvas: true });
+	const exported = await mountScene(document, page);
 	try {
-		const objects = adapterInternals<{ objectByLayerID: Map<string, IText> }>(live.adapter);
-		const glyph = objects.objectByLayerID.get('headline');
+		const { objects } = adapterInternals<{ objects: Map<string, IText> }>(live.adapter);
+		const glyph = objects.get('headline');
 		expect(glyph?.styles[0]?.[2]).toMatchObject({
 			fontWeight: 700,
 			fill: '#ff0000'
@@ -372,7 +374,7 @@ it('renders saved grapheme emphasis in the live canvas and static export', async
 		};
 		const changedPage = pageFixture([changedLayer]);
 		await live.adapter.sync(documentFixture(changedPage), changedPage);
-		expect(objects.objectByLayerID.get('headline')?.styles[1]?.[1]).toMatchObject({
+		expect(objects.get('headline')?.styles[1]?.[1]).toMatchObject({
 			fontWeight: 700,
 			fill: '#ff0000'
 		});
@@ -418,10 +420,8 @@ it('uses the Fabric textarea edit position for repeated text', async () => {
 		}
 	});
 	try {
-		const { objectByLayerID } = adapterInternals<{
-			objectByLayerID: Map<string, IText>;
-		}>(mounted.adapter);
-		const target = objectByLayerID.get(layer.id)!;
+		const { objects } = adapterInternals<{ objects: Map<string, IText> }>(mounted.adapter);
+		const target = objects.get(layer.id)!;
 		target.enterEditing();
 		const textarea = target.hiddenTextarea!;
 		textarea.setSelectionRange(0, 0);
@@ -508,11 +508,9 @@ it('opens new text with its placeholder selected and focused so typing replaces 
 	const page = pageFixture([layer]);
 	const mounted = await mountAdapter(documentFixture(page), page);
 	try {
-		const { objectByLayerID } = adapterInternals<{
-			objectByLayerID: Map<string, IText>;
-		}>(mounted.adapter);
+		const { objects } = adapterInternals<{ objects: Map<string, IText> }>(mounted.adapter);
 		mounted.adapter.enterTextEditing(layer.id);
-		const target = objectByLayerID.get(layer.id)!;
+		const target = objects.get(layer.id)!;
 		expect(target.isEditing).toBe(true);
 		expect([target.selectionStart, target.selectionEnd]).toEqual([0, 'New text'.length]);
 		// Keystrokes land in Fabric's textarea, which the shell treats as a text field, so
@@ -639,9 +637,7 @@ describe('OpenPost Image Editor text layer outlines', () => {
 			layer.effects!.stroke!.position = position;
 			const page = pageFixture([layer]);
 			const document = documentFixture(page);
-			const mounted = await mountAdapter(document, page, {
-				staticCanvas: true
-			});
+			const mounted = await mountScene(document, page);
 			try {
 				await settleCanvas();
 				const pixels = mounted.canvas.getContext('2d')!.getImageData(0, 0, 360, 240).data;
@@ -730,9 +726,7 @@ it('scales nested mixed selection glyphs with geometry, history and export', asy
 	const expectedRectangle = renderLayer('rectangle', 110, 80, 30, 30);
 	const expectedOutside = renderLayer('outside', 20, 115, 15, 10);
 	const expectedPage = pageFixture([expectedHeadline, expectedRectangle, expectedOutside]);
-	const expected = await mountAdapter(documentFixture(expectedPage), expectedPage, {
-		staticCanvas: true
-	});
+	const expected = await mountScene(documentFixture(expectedPage), expectedPage);
 	const live = await mountAdapter(scaled, scaled.pages[0]);
 	try {
 		await settleCanvas();
@@ -769,8 +763,15 @@ it('scales nested mixed selection glyphs with geometry, history and export', asy
 
 describe('OpenPost Image Editor canvas pointer selection', () => {
 	interface PointerAdapterInternals {
-		canvas: { upperCanvasEl: HTMLCanvasElement };
-		selectedIDs(): string[];
+		canvas: {
+			upperCanvasEl: HTMLCanvasElement;
+			getActiveObjects(): Array<{ __imageEditorLayerID?: string }>;
+		};
+	}
+
+	function selectedIDs(adapter: OpenPostFabricAdapter) {
+		const { canvas } = adapterInternals<PointerAdapterInternals>(adapter);
+		return canvas.getActiveObjects().map((object) => object.__imageEditorLayerID);
 	}
 
 	function click(adapter: OpenPostFabricAdapter, x: number, y: number, shiftKey = false): void {
@@ -807,7 +808,7 @@ describe('OpenPost Image Editor canvas pointer selection', () => {
 		};
 		const page = pageFixture([photo, logo]);
 		const { adapter } = await mountAdapter(documentFixture(page), page);
-		const selected = () => adapterInternals<PointerAdapterInternals>(adapter).selectedIDs();
+		const selected = () => selectedIDs(adapter);
 		try {
 			adapter.setSelection(['logo']);
 			await settleCanvas();
@@ -826,7 +827,7 @@ describe('OpenPost Image Editor canvas pointer selection', () => {
 	it('adds and removes layers with shift-click', async () => {
 		const page = pageFixture([renderLayer('a', 0, 0, 50, 50), renderLayer('b', 100, 100, 50, 50)]);
 		const { adapter } = await mountAdapter(documentFixture(page), page);
-		const selected = () => adapterInternals<PointerAdapterInternals>(adapter).selectedIDs().sort();
+		const selected = () => selectedIDs(adapter).sort();
 		try {
 			click(adapter, 25, 25);
 			await settleCanvas();

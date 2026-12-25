@@ -1,12 +1,6 @@
 /**
- * Hardware-aware segment coalescing built on top of segment-plan.ts.
- *
- * Software segment planning splits timelines into many 4 to 10 s pieces for
- * 6 to 10 CPU workers. On a hardware encoder, every segment boundary stalls
- * the async pipeline for a 45 to 70 ms flush and adds warm-up frames. Merging
- * adjacent non-splice segments keeps the exact clip-cut and source-keyframe
- * boundaries already chosen by segment-plan.ts while reducing flush stalls to
- * roughly one contiguous wave per hardware session.
+ * Merges adjacent non-splice segments for hardware encoders so each session pays fewer
+ * flush stalls and warm-up frames while keeping splice boundaries intact.
  */
 import type { VideoSegment } from './render-segments';
 
@@ -19,7 +13,6 @@ export interface HardwareCoalesceOptions {
 	fps: number;
 	bitrate: number;
 	hwWorkers: number;
-	swWorkers: number;
 	flushCostFrames: number;
 }
 
@@ -45,7 +38,7 @@ export function coalesceHardwareSegments(
 	workCosts: readonly number[],
 	options: HardwareCoalesceOptions
 ): CoalescedSegments {
-	const { fps, bitrate, hwWorkers, swWorkers, flushCostFrames } = options;
+	const { fps, bitrate, hwWorkers, flushCostFrames } = options;
 	if (hwWorkers <= 0 || flushCostFrames <= 0 || segments.length <= 1) {
 		return { segments: [...segments], workCosts: [...workCosts] };
 	}
@@ -61,22 +54,18 @@ export function coalesceHardwareSegments(
 	const totalEncodedSeconds = totalEncodedFrames / Math.max(1, fps);
 	const maxRunFrames = maxRunFramesFor(fps, bitrate);
 
-	// Pure hardware: 1 contiguous wave per session on typical exports (up to 30s/session).
-	// Hybrid HW+SW: smaller pieces so fast hardware workers take heavy runs and software
-	// workers do not become a long-pole straggler at the end.
+	// Aim for one contiguous wave per hardware session on typical exports (up to 30s/session).
 	const targetPieces =
-		swWorkers > 0
-			? Math.max(hwWorkers + swWorkers, hwWorkers * 2 + swWorkers)
-			: totalEncodedSeconds <= hwWorkers * ONE_WAVE_SECONDS_PER_HW_WORKER
-				? hwWorkers
-				: Math.ceil(totalEncodedSeconds / Math.min(MAX_HARDWARE_RUN_SECONDS, 22));
+		totalEncodedSeconds <= hwWorkers * ONE_WAVE_SECONDS_PER_HW_WORKER
+			? hwWorkers
+			: Math.ceil(totalEncodedSeconds / Math.min(MAX_HARDWARE_RUN_SECONDS, 22));
 
 	const targetFrames = Math.min(
 		maxRunFrames,
 		Math.max(Math.round(fps * 4), Math.ceil(totalEncodedFrames / Math.max(1, targetPieces)))
 	);
 
-	const minEncodedSegments = Math.max(1, hwWorkers + swWorkers);
+	const minEncodedSegments = Math.max(1, hwWorkers);
 	const cappedFlushFrames = Math.min(Math.max(1, flushCostFrames), Math.round(fps * 2));
 
 	// Precompute how many non-splice segments exist strictly after each index so

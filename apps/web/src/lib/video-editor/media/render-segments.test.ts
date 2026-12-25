@@ -952,7 +952,6 @@ describe('video segments', () => {
 			fps: 30,
 			bitrate: 10_000_000,
 			hwWorkers: 2,
-			swWorkers: 0,
 			flushCostFrames: 24
 		});
 		expect(segments.length).toBeLessThan(raw.length);

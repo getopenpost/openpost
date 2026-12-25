@@ -29,32 +29,41 @@ function prepare(
 	picture: PictureSyntax,
 	headers: readonly SliceHeader[],
 	pps: PictureParameters,
-	lists: ReferenceLists
+	lists: ReferenceLists,
+	listsL1?: ReferenceLists
 ): number {
 	setParameters(pps);
-	const { slices, identities } = kernelTables();
-	// Equal pictures get equal numbers, whichever slice and index they have.
+	const { slices, identities, identitiesL1, sliceTypes } = kernelTables();
+	// Equal pictures get equal numbers, whichever slice, list and index they have.
 	const seen: unknown[] = [];
+	const idOf = (ref: unknown): number => {
+		let id = seen.indexOf(ref);
+		if (id < 0) id = seen.push(ref) - 1;
+		return id;
+	};
 	for (let slice = 0; slice < headers.length; slice++) {
-		const header = headers[slice];
+		const header = headers[slice]!;
 		slices[slice * 4] = header.disableDeblocking;
 		slices[slice * 4 + 1] = header.alphaOffset;
 		slices[slice * 4 + 2] = header.betaOffset;
+		sliceTypes[slice] = header.type;
 		const list = lists[slice] ?? [];
 		for (let i = 0; i < list.length; i++) {
-			let id = seen.indexOf(list[i]);
-			if (id < 0) id = seen.push(list[i]) - 1;
-			identities[slice * SLICE_REFS + i] = id;
+			identities[slice * SLICE_REFS + i] = idOf(list[i]);
+		}
+		const list1 = listsL1?.[slice];
+		if (list1) {
+			for (let i = 0; i < list1.length; i++) {
+				identitiesL1[slice * SLICE_REFS + i] = idOf(list1[i]);
+			}
 		}
 	}
 	return scratchBlock('coded blocks', picture.mbCount * 2);
 }
 
 /**
- * Filter a picture in place. `lists` holds the reference pictures of each slice. With `area` or
- * `only` (one byte per macroblock) just those macroblocks' own edges are filtered; the samples around
- * them must then be in the state the filter expects, so take a margin of two macroblocks or ask
- * `requiredMacroblocks`.
+ * Filter a picture in place. `lists` holds the L0 reference pictures of each slice, optional
+ * `listsL1` holds L1 references for B slices.
  */
 export function deblockPicture(
 	picture: PictureSyntax,
@@ -63,9 +72,10 @@ export function deblockPicture(
 	lists: ReferenceLists,
 	planes: Planes,
 	area?: MacroblockArea,
-	only?: Uint8Array
+	only?: Uint8Array,
+	listsL1?: ReferenceLists
 ): void {
-	const scratch = prepare(picture, headers, pps, lists);
+	const scratch = prepare(picture, headers, pps, lists, listsL1);
 	const { mbWidth, mbHeight, mbCount } = picture;
 	let mask = 0;
 	if (only) {

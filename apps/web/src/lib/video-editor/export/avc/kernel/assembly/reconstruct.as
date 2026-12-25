@@ -1,5 +1,5 @@
 /** Prediction plus residual, before the deblocking filter. */
-import { predictInter, predictInter16x16 } from './inter';
+import { blendPlane, predictInter, predictInter16x16 } from './inter';
 import {
 	AVAILABLE_LEFT,
 	AVAILABLE_TOP,
@@ -22,16 +22,23 @@ import {
 	P_16X16,
 	P_16X8,
 	P_8X16,
+	P_8X8,
+	PRED_BI,
+	PRED_L0,
+	PRED_L1,
 	Picture,
 	Planes,
 	SLICE_REFS,
 	SUB_4X4,
 	SUB_4X8,
 	SUB_8X4,
+	bipredWeights,
 	blkToRas,
 	chromaQp,
 	parameters,
-	references
+	references,
+	referencesL1,
+	sliceTypes
 } from './layout';
 import {
 	SCALE_C02,
@@ -133,6 +140,78 @@ function vector(at: usize): i32 {
 	return load<i16>(at);
 }
 
+/** One-macroblock scratch Planes for L1 biprediction blending. */
+const bipredBuf: usize = memory.data(256 + 64 + 64, 16);
+const bipredPlanes: Planes = changetype<Planes>(memory.data(20, 16));
+let bipredReady: bool = false;
+
+// @ts-ignore: decorator
+@inline
+function getBipredTmp(): Planes {
+	if (!bipredReady) {
+		bipredPlanes.width = 16;
+		bipredPlanes.height = 16;
+		bipredPlanes.y = bipredBuf;
+		bipredPlanes.u = bipredBuf + 256;
+		bipredPlanes.v = bipredBuf + 320;
+		bipredReady = true;
+	}
+	return bipredPlanes;
+}
+
+function predictBlockB(
+	slice: i32,
+	pf: i32,
+	ref0: i32,
+	ref1: i32,
+	mv0x: i32,
+	mv0y: i32,
+	mv1x: i32,
+	mv1y: i32,
+	lists0: usize,
+	lists1: usize,
+	x: i32,
+	y: i32,
+	w: i32,
+	h: i32,
+	out: Planes,
+	outX: i32,
+	outY: i32
+): void {
+	if (pf == PRED_L0) {
+		const from0 = changetype<Planes>(load<usize>(lists0 + (<usize>ref0 << 2)));
+		if (w == 16 && h == 16) predictInter16x16(from0, x, y, mv0x, mv0y, out, outX, outY);
+		else predictInter(from0, x, y, w, h, mv0x, mv0y, out, outX, outY);
+		return;
+	}
+	if (pf == PRED_L1) {
+		const from1 = changetype<Planes>(load<usize>(lists1 + (<usize>ref1 << 2)));
+		if (w == 16 && h == 16) predictInter16x16(from1, x, y, mv1x, mv1y, out, outX, outY);
+		else predictInter(from1, x, y, w, h, mv1x, mv1y, out, outX, outY);
+		return;
+	}
+	const from0 = changetype<Planes>(load<usize>(lists0 + (<usize>ref0 << 2)));
+	const from1 = changetype<Planes>(load<usize>(lists1 + (<usize>ref1 << 2)));
+	const tmp = getBipredTmp();
+	if (w == 16 && h == 16) {
+		predictInter16x16(from0, x, y, mv0x, mv0y, out, outX, outY);
+		predictInter16x16(from1, x, y, mv1x, mv1y, tmp, 0, 0);
+	} else {
+		predictInter(from0, x, y, w, h, mv0x, mv0y, out, outX, outY);
+		predictInter(from1, x, y, w, h, mv1x, mv1y, tmp, 0, 0);
+	}
+	const w0 =
+		ref0 < 16 && ref1 < 16
+			? <i32>load<i16>(bipredWeights + (((slice * 16 + ref0) * 16 + ref1) << 1))
+			: 32;
+	const outStride = <usize>out.width;
+	const outCs = outStride >> 1;
+	blendPlane(out.y + <usize>outY * outStride + <usize>outX, outStride, tmp.y, 16, w, h, w0);
+	const cOff = <usize>(outY >> 1) * outCs + <usize>(outX >> 1);
+	blendPlane(out.u + cOff, outCs, tmp.u, 8, w >> 1, h >> 1, w0);
+	blendPlane(out.v + cOff, outCs, tmp.v, 8, w >> 1, h >> 1, w0);
+}
+
 function predictInterMacroblockAt(
 	p: Picture,
 	mb: i32,
@@ -143,9 +222,153 @@ function predictInterMacroblockAt(
 	outX: i32,
 	outY: i32
 ): void {
+	const slice = <i32>load<u8>(p.slice + mb);
 	const kind = <i32>load<u8>(p.kind + mb);
 	const v = p.mv + (mb << 6);
 	const r = p.ref + (mb << 2);
+	if (load<u8>(sliceTypes + slice) == 1) {
+		const lists1 = referencesL1 + ((slice * SLICE_REFS) << 2);
+		const v1 = p.mv1 + (mb << 6);
+		const r1 = p.ref1 + (mb << 2);
+		const pfBase = p.predFlag + (mb << 2);
+		if (kind == P_16X16) {
+			predictBlockB(
+				slice,
+				load<u8>(pfBase),
+				load<i8>(r),
+				load<i8>(r1),
+				vector(v),
+				vector(v + 2),
+				vector(v1),
+				vector(v1 + 2),
+				lists,
+				lists1,
+				x,
+				y,
+				16,
+				16,
+				out,
+				outX,
+				outY
+			);
+		} else if (kind == P_16X8) {
+			predictBlockB(
+				slice,
+				load<u8>(pfBase),
+				load<i8>(r),
+				load<i8>(r1),
+				vector(v),
+				vector(v + 2),
+				vector(v1),
+				vector(v1 + 2),
+				lists,
+				lists1,
+				x,
+				y,
+				16,
+				8,
+				out,
+				outX,
+				outY
+			);
+			predictBlockB(
+				slice,
+				load<u8>(pfBase + 2),
+				load<i8>(r + 2),
+				load<i8>(r1 + 2),
+				vector(v + 32),
+				vector(v + 34),
+				vector(v1 + 32),
+				vector(v1 + 34),
+				lists,
+				lists1,
+				x,
+				y + 8,
+				16,
+				8,
+				out,
+				outX,
+				outY + 8
+			);
+		} else if (kind == P_8X16) {
+			predictBlockB(
+				slice,
+				load<u8>(pfBase),
+				load<i8>(r),
+				load<i8>(r1),
+				vector(v),
+				vector(v + 2),
+				vector(v1),
+				vector(v1 + 2),
+				lists,
+				lists1,
+				x,
+				y,
+				8,
+				16,
+				out,
+				outX,
+				outY
+			);
+			predictBlockB(
+				slice,
+				load<u8>(pfBase + 1),
+				load<i8>(r + 1),
+				load<i8>(r1 + 1),
+				vector(v + 8),
+				vector(v + 10),
+				vector(v1 + 8),
+				vector(v1 + 10),
+				lists,
+				lists1,
+				x + 8,
+				y,
+				8,
+				16,
+				out,
+				outX + 8,
+				outY
+			);
+		} else {
+			// B_Skip, B_Direct_16x16, or B_8x8
+			const isSub = kind == P_8X8;
+			for (let b8 = 0; b8 < 4; b8++) {
+				const pf = <i32>load<u8>(pfBase + b8);
+				const ref0 = <i32>load<i8>(r + b8);
+				const ref1 = <i32>load<i8>(r1 + b8);
+				const sub = isSub ? <i32>load<u8>(p.sub + (mb << 2) + b8) : 0;
+				const w = sub == SUB_4X8 || sub == SUB_4X4 ? 4 : 8;
+				const h = sub == SUB_8X4 || sub == SUB_4X4 ? 4 : 8;
+				const bx = (b8 & 1) * 8;
+				const by = (b8 >> 1) * 8;
+				for (let py = by; py < by + 8; py += h) {
+					for (let px = bx; px < bx + 8; px += w) {
+						const off = (py + (px >> 2)) << 2;
+						predictBlockB(
+							slice,
+							pf,
+							ref0,
+							ref1,
+							vector(v + off),
+							vector(v + off + 2),
+							vector(v1 + off),
+							vector(v1 + off + 2),
+							lists,
+							lists1,
+							x + px,
+							y + py,
+							w,
+							h,
+							out,
+							outX + px,
+							outY + py
+						);
+					}
+				}
+			}
+		}
+		return;
+	}
 	if (kind <= P_16X16) {
 		predictInter16x16(reference(r, lists), x, y, vector(v), vector(v + 2), out, outX, outY);
 	} else if (kind == P_16X8) {
@@ -719,7 +942,7 @@ function reconstructMacroblockAt(
 	if (kind < I_4X4) {
 		const x = mbX * 16;
 		const y = mbY * 16;
-		if (kind <= P_16X16) {
+		if (kind <= P_16X16 && load<u8>(sliceTypes + <i32>load<u8>(p.slice + mb)) != 1) {
 			const v = p.mv + (mb << 6);
 			predictInter16x16(
 				reference(p.ref + (mb << 2), lists),
@@ -774,7 +997,11 @@ export function reconstructMacroblock(p: Picture, mb: i32, lists: usize, out: Pl
 // @ts-ignore: decorator
 @inline
 function isStill(p: Picture, mb: i32): bool {
-	return <i32>load<u8>(p.kind + mb) <= P_16X16 && load<i32>(p.mv + (mb << 6)) == 0;
+	return (
+		load<u8>(sliceTypes + <i32>load<u8>(p.slice + mb)) != 1 &&
+		<i32>load<u8>(p.kind + mb) <= P_16X16 &&
+		load<i32>(p.mv + (mb << 6)) == 0
+	);
 }
 
 // @ts-ignore: decorator

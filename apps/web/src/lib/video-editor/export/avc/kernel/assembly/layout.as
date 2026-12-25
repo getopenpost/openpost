@@ -25,6 +25,10 @@ export class Picture {
 	/** In levels, not bytes. */
 	coefCapacity: i32;
 	coefEnd: i32;
+	ref1: usize;
+	mv1: usize;
+	predFlag: usize;
+	directFlag: usize;
 }
 
 @unmanaged
@@ -89,6 +93,18 @@ export const slices: usize = memory.data(SLICES * 16, 16);
 export const references: usize = memory.data(SLICES * SLICE_REFS * 4, 16);
 /** As `references`, but a number that is the same for the same picture. */
 export const identities: usize = memory.data(SLICES * SLICE_REFS, 16);
+/** By slice * SLICE_REFS + reference index: the `Planes` of each L1 reference picture. */
+export const referencesL1: usize = memory.data(SLICES * SLICE_REFS * 4, 16);
+/** As `referencesL1`, picture identity per L1 reference entry. */
+export const identitiesL1: usize = memory.data(SLICES * SLICE_REFS, 16);
+/** Slice type per slice index: 0 = P, 1 = B, 2 = I. */
+export const sliceTypes: usize = memory.data(SLICES, 16);
+/** Implicit bipred L0 weight `w0` (`i16`, default 32, `w1 = 64 - w0`) by `(slice * 16 + r0) * 16 + r1`. */
+export const bipredWeights: usize = memory.data(SLICES * 16 * 16 * 2, 16);
+
+export const PRED_L0 = 1;
+export const PRED_L1 = 2;
+export const PRED_BI = 3;
 
 export const P_SKIP = 0;
 export const P_16X16 = 1;
@@ -131,4 +147,43 @@ const CHROMA_QP: usize = memory.data<u8>([
 
 export function chromaQp(lumaQp: i32, offset: i32): i32 {
 	return load<u8>(CHROMA_QP + min(max(lumaQp + offset, 0), 51));
+}
+
+/**
+ * Compute per-MB 4-bit `colZeroFlag` masks (H.264 8.4.1.2.2 with `direct_8x8_inference_flag = 1`)
+ * from a decoded reference picture. Bit `b8` (0..3) is 1 when its colocated outer corner has
+ * `refIdx == 0` and `|mvx| <= 1 && |mvy| <= 1`.
+ */
+export function computeColZero(p: Picture, out: usize): void {
+	const n = p.mbCount;
+	for (let mb = 0; mb < n; mb++) {
+		const kind = <i32>load<u8>(p.kind + mb);
+		if (kind >= I_4X4) {
+			store<u8>(out + mb, 0);
+			continue;
+		}
+		let mask = 0;
+		const r0Base = p.ref + (mb << 2);
+		const r1Base = p.ref1 + (mb << 2);
+		const mv0Base = p.mv + (mb << 6);
+		const mv1Base = p.mv1 + (mb << 6);
+		for (let b8 = 0; b8 < 4; b8++) {
+			const ras = (b8 & 1) * 3 + (b8 >> 1) * 12;
+			const r0 = <i32>load<i8>(r0Base + b8);
+			if (r0 >= 0) {
+				if (r0 == 0) {
+					const at = mv0Base + (ras << 2);
+					const x = <i32>load<i16>(at);
+					const y = <i32>load<i16>(at, 2);
+					if (x >= -1 && x <= 1 && y >= -1 && y <= 1) mask |= 1 << b8;
+				}
+			} else if (<i32>load<i8>(r1Base + b8) == 0) {
+				const at = mv1Base + (ras << 2);
+				const x = <i32>load<i16>(at);
+				const y = <i32>load<i16>(at, 2);
+				if (x >= -1 && x <= 1 && y >= -1 && y <= 1) mask |= 1 << b8;
+			}
+		}
+		store<u8>(out + mb, mask);
+	}
 }

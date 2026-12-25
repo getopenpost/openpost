@@ -98,6 +98,7 @@ export class Redraw {
 	readonly filter: Uint8Array;
 	private readonly job: Int32Array;
 	private readonly frames: Int32Array;
+	private readonly framesL1: Int32Array;
 	private readonly slices: Int32Array;
 	private readonly scratchAt: number;
 	private readonly address: number;
@@ -105,7 +106,7 @@ export class Redraw {
 
 	constructor(mbCount: number) {
 		const table = SLICES * SLICE_REFS * 4;
-		this.bytes = JOB_WORDS * 4 + table * 2 + SLICES * 8 + mbCount * 7;
+		this.bytes = JOB_WORDS * 4 + table * 4 + SLICES * 8 + mbCount * 7;
 		this.address = allocate(this.bytes);
 		let at = this.address + JOB_WORDS * 4;
 		const take = (bytes: number): number => {
@@ -114,12 +115,15 @@ export class Redraw {
 		};
 		const frames = take(table);
 		const marks = take(table);
+		const framesL1 = take(table);
+		const marksL1 = take(table);
 		const slices = take(SLICES * 8);
 		const [cover, state, own, near, used, filter, scratch] = Array.from({ length: 7 }, () =>
 			take(mbCount)
 		);
 		this.job = wordsAt(this.address, JOB_WORDS);
 		this.frames = wordsAt(frames, table / 4);
+		this.framesL1 = wordsAt(framesL1, table / 4);
 		this.slices = wordsAt(slices, SLICES * 2);
 		this.cover = bytesAt(cover, mbCount);
 		this.own = bytesAt(own, mbCount);
@@ -127,24 +131,32 @@ export class Redraw {
 		this.scratchAt = scratch;
 		// prettier-ignore
 		this.job.set([
-			cover, state, own, 0, 0, 0, frames, marks, slices, 0, MIN_QP, MAX_QP, 0, 0, near, used, filter
+			cover, state, own, 0, 0, 0, frames, marks, slices, 0, MIN_QP, MAX_QP, 0, 0, near, used, filter,
+			0, 0, 0, 0, 0, framesL1, marksL1
 		]);
 	}
 
-	/** Encode what changes. `references` has the frames of each slice's list, none for I slices. */
+	/** Encode what changes. `references` has each slice's L0 frames, optional `referencesL1` its L1 frames. */
 	draw(
 		picture: PictureSyntax,
 		pps: PictureParameters,
 		frame: Frame,
 		references: ReadonlyArray<readonly Frame[]>,
 		newest: readonly number[],
-		patches: KernelPatches
+		patches: KernelPatches,
+		referencesL1?: ReadonlyArray<readonly Frame[]>
 	): void {
-		const { job, frames, slices } = this;
+		const { job, frames, framesL1, slices } = this;
 		frames.fill(0, 0, references.length * SLICE_REFS);
+		framesL1.fill(0, 0, references.length * SLICE_REFS);
 		for (const [slice, list] of references.entries()) {
 			for (const [index, other] of list.entries())
 				frames[slice * SLICE_REFS + index] = other.address;
+			const list1 = referencesL1?.[slice];
+			if (list1) {
+				for (const [index, other] of list1.entries())
+					framesL1[slice * SLICE_REFS + index] = other.address;
+			}
 			slices[slice * 2] = list.length > 0 ? 1 : 0;
 			slices[slice * 2 + 1] = newest[slice];
 		}

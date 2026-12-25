@@ -117,11 +117,17 @@ const addTrackCommand = defineEditorCommand({
 	id: 'track.add',
 	label: m.video_editor_track_add,
 	scope: 'timeline',
+	description:
+		'Add a new video or audio track with optional name (defaults to next V/A number) and optional position (above or below trackId; otherwise video stacks on top and audio at bottom). Returns trackId.',
+	keywords: ['new', 'layer', 'channel', 'video track', 'audio track'],
 	args: z.object({
 		kind: z.enum(['video', 'audio']),
-		name: z.string().optional(),
-		trackId: trackId.optional(),
-		where: z.enum(['above', 'below']).optional()
+		name: z.string().optional().describe('Track label; defaults to next numbered name'),
+		trackId: trackId.optional().describe('Anchor track id to insert next to'),
+		where: z
+			.enum(['above', 'below'])
+			.optional()
+			.describe('Placement relative to trackId; default above')
 	}),
 	run: (_ctx, args) => {
 		const id = addTrack(
@@ -137,6 +143,9 @@ const removeTrackCommand = defineEditorCommand({
 	id: 'track.remove',
 	label: m.video_editor_track_delete,
 	scope: 'timeline',
+	description:
+		'Delete a track and all clips on it by trackId (or ungroup if trackId is a track group). At least one media track must remain; clips on other tracks do not move.',
+	keywords: ['delete', 'layer', 'ungroup'],
 	args: z.object({ trackId }),
 	enabled: () => mediaTracks(timelineStore.tracks).length > 1 || m.video_editor_track_keep_one(),
 	run: (_ctx, args) => {
@@ -153,6 +162,8 @@ const renameTrackCommand = defineEditorCommand({
 	id: 'track.rename',
 	label: m.video_editor_track_rename,
 	scope: 'timeline',
+	description: 'Rename a timeline track by trackId to a non-empty name. Does not move clips.',
+	keywords: ['label', 'title', 'layer'],
 	args: z.object({ trackId, name: z.string().min(1) }),
 	run: (_ctx, args) => {
 		if (!findTrack(args.trackId)) return missingTrack();
@@ -167,13 +178,16 @@ const setTrackCommand = defineEditorCommand({
 	id: 'track.set',
 	label: m.video_editor_track_more_actions,
 	scope: 'timeline',
+	description:
+		'Set switches on a track by trackId: visible, muted, solo, locked or syncLock. Omitted switches stay unchanged; does not move clips.',
+	keywords: ['mute', 'unmute', 'solo', 'lock', 'unlock', 'hide', 'show', 'sync lock'],
 	args: z.object({
 		trackId,
-		visible: z.boolean().optional(),
-		muted: z.boolean().optional(),
-		solo: z.boolean().optional(),
-		locked: z.boolean().optional(),
-		syncLock: z.boolean().optional()
+		visible: z.boolean().optional().describe('Show or hide video track'),
+		muted: z.boolean().optional().describe('Mute or unmute track audio'),
+		solo: z.boolean().optional().describe('Solo track audio'),
+		locked: z.boolean().optional().describe('Lock or unlock edits on this track'),
+		syncLock: z.boolean().optional().describe('Follow ripple edits on other tracks')
 	}),
 	run: (_ctx, args) => {
 		const track = findTrack(args.trackId);
@@ -222,7 +236,8 @@ const targetTrackCommand = defineEditorCommand({
 	label: m.video_editor_track_target_action,
 	scope: 'timeline',
 	description:
-		'Toggle a track as the target for placing, pasting and source edits of its kind (video or audio).',
+		'Toggle trackId as the default placement target for placing, pasting and source edits of its kind (video or audio). Does not move clips.',
+	keywords: ['default', 'active', 'destination', 'placement'],
 	args: z.object({ trackId }),
 	run: (_ctx, args) => {
 		const track = findTrack(args.trackId);
@@ -236,6 +251,9 @@ const groupTracksCommand = defineEditorCommand({
 	id: 'track.group',
 	label: m.video_editor_track_group_selected,
 	scope: 'timeline',
+	description:
+		'Put one or more media tracks (trackIds) into a new collapsible track group. Returns the new group trackId; clips do not move.',
+	keywords: ['folder', 'organize', 'bundle', 'nest tracks'],
 	args: z.object({ trackIds: z.array(trackId).min(1) }),
 	run: (_ctx, args) => {
 		const number = timelineStore.tracks.filter(isTrackGroup).length + 1;

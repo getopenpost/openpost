@@ -134,7 +134,7 @@ function isImageEditorBackgroundLayer(
 	layer: ImageEditorLayer,
 	size: { width: number; height: number }
 ): boolean {
-	if (layer.type !== 'image' && layer.type !== 'shape') return false;
+	if (layer.type !== 'image' && layer.type !== 'shape' && layer.type !== 'paint') return false;
 	if (Math.abs(layer.transform.rotation % 180) > 0.5) return false;
 	const { x, y, width, height } = layer.transform;
 	const coveredWidth = Math.min(x + width, size.width) - Math.max(x, 0);
@@ -184,6 +184,8 @@ function smartResizePage(
 				...stretchGeometry,
 				styleScale: scale
 			});
+			// A painted overlay has no shape to keep, and cropping would move its dark side off the page.
+			if (layer.type === 'paint') return resized;
 			// Grow by the axis that needs it most, keeping the shape, and map the old page
 			// center to the new one: the framed subject stays centered and cutouts stay aligned.
 			const { x, y, width, height } = layer.transform;

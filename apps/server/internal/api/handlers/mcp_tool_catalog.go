@@ -49,7 +49,7 @@ func mcpOperationsForSelection(scope string, selection mcpToolsSelection) []map[
 		case selection.All:
 			include = true
 		case selection.Explicit:
-			include = operation.Core || selection.Groups[operation.Group]
+			include = selection.lists(operation)
 		default:
 			include = operation.Core
 		}

@@ -21,6 +21,8 @@ export interface BundleMediaEntry extends BundleFileEntry {
 		| 'duration'
 		| 'width'
 		| 'height'
+		| 'rotation'
+		| 'recordedAt'
 		| 'fps'
 		| 'codec'
 		| 'bitrate'

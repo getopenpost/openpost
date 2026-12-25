@@ -8,6 +8,9 @@ import type {
 	TimelineItem
 } from '../project/types';
 import type { TimelineSnapshot } from '../timeline/commands/types';
+import { definitionReference } from '../definitions/types';
+import { definitionStatus } from '../definitions/status.svelte';
+import { definitionsInUse } from '../definitions/usage';
 
 export interface ExportableSequence {
 	id: string | null;
@@ -110,6 +113,14 @@ export function createExportableSequences(
 			? liveTimeline(snapshot)
 			: copy(snapshot.sequenceRegistry.rootTimeline);
 	const rootResolution = copy(snapshot.sequenceRegistry.rootResolution);
+	if (project.definitions?.length)
+		project = {
+			...project,
+			// What the preview refused stays out, so the export shows the same plain cut.
+			definitions: definitionsInUse(project.definitions, {
+				timeline: { ...rootTimeline, compositions }
+			})?.filter((definition) => !definitionStatus.problemsOf(definitionReference(definition)))
+		};
 	const rootProject = projectForTimeline(
 		project,
 		project.name,

@@ -66,22 +66,32 @@ export function cropWithPropertyPixels(
 	pixels: number,
 	dimensions: CropSourceDimensions
 ): CropSettings {
+	return cropWithPropertiesPixels(crop, { [property]: pixels }, dimensions);
+}
+
+/**
+ * Apply several crop pixel edits at once before clamping opposite edges.
+ * Updating edges together lets pan animations and focus drags shift the crop
+ * window without transient clamping against the previous opposite edge.
+ */
+export function cropWithPropertiesPixels(
+	crop: CropSettings | undefined,
+	values: Partial<Record<CropKeyframeProperty, number>>,
+	dimensions: CropSourceDimensions
+): CropSettings {
 	const current = normalizeCrop(crop);
-	switch (property) {
-		case 'cropLeft':
-			return normalizeCrop({ ...current, left: clamp01(pixels / dimensions.width) });
-		case 'cropRight':
-			return normalizeCrop({ ...current, right: clamp01(pixels / dimensions.width) });
-		case 'cropTop':
-			return normalizeCrop({ ...current, top: clamp01(pixels / dimensions.height) });
-		case 'cropBottom':
-			return normalizeCrop({ ...current, bottom: clamp01(pixels / dimensions.height) });
-		case 'cropSoftness':
-			return normalizeCrop({
-				...current,
-				softness: clampSigned01(pixels / cropSoftnessReferenceDimension(dimensions))
-			});
-	}
+	return normalizeCrop({
+		...current,
+		...(values.cropLeft !== undefined && { left: clamp01(values.cropLeft / dimensions.width) }),
+		...(values.cropRight !== undefined && { right: clamp01(values.cropRight / dimensions.width) }),
+		...(values.cropTop !== undefined && { top: clamp01(values.cropTop / dimensions.height) }),
+		...(values.cropBottom !== undefined && {
+			bottom: clamp01(values.cropBottom / dimensions.height)
+		}),
+		...(values.cropSoftness !== undefined && {
+			softness: clampSigned01(values.cropSoftness / cropSoftnessReferenceDimension(dimensions))
+		})
+	});
 }
 
 function normalizeCrop(crop: CropSettings | undefined): CropSettings {
@@ -92,7 +102,8 @@ function normalizeCrop(crop: CropSettings | undefined): CropSettings {
 		right,
 		top,
 		bottom,
-		...(crop?.softness !== undefined && { softness: clampSigned01(crop.softness) })
+		...(crop?.softness !== undefined && { softness: clampSigned01(crop.softness) }),
+		...(crop?.refit === true && { refit: true })
 	};
 }
 

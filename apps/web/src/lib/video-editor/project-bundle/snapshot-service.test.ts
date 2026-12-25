@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { BULLET } from '../definitions/examples';
 import { createBlankProject } from '../project/defaults';
 import type { Project } from '../project/types';
 import { computeSnapshotChecksum } from './snapshot-utils';
@@ -109,6 +110,38 @@ describe('project snapshot service', () => {
 		expect(result.matchedMedia).toBe(1);
 		expect(result.unmatchedMedia).toEqual([]);
 		expect(testRuntime.associations).toEqual(['current-media']);
+	});
+
+	it('keeps the transitions made in the project, with their sound on the matched media', async () => {
+		const testRuntime = runtime({ available: [media('current-media')] });
+		testRuntime.source.definitions = [
+			{
+				...BULLET,
+				id: 'bullet',
+				version: 2,
+				createdAt: 1,
+				name: 'Bullet',
+				sound: {
+					mediaId: 'source-media',
+					name: 'shot.wav',
+					durationSeconds: 1,
+					volume: 1,
+					leadSeconds: 0
+				}
+			}
+		];
+		const snapshot = await testRuntime.service.exportProjectSnapshot(testRuntime.source.id);
+		const { project } = await testRuntime.service.importProjectSnapshot(
+			JSON.parse(JSON.stringify(snapshot))
+		);
+
+		expect(project.definitions).toHaveLength(1);
+		expect(project.definitions![0]).toMatchObject({
+			id: 'bullet',
+			version: 2,
+			keyframes: BULLET.keyframes,
+			sound: { mediaId: 'current-media' }
+		});
 	});
 
 	it('rejects projects written by a newer editor without creating anything', async () => {

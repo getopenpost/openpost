@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveEditorShortcuts } from '@openpost/editor-shared/settings';
-import type { SyncMediaInput, SyncMediaResult } from '../audio/sync/types.ts';
+import type { SyncMediaResult } from '../audio/sync/types.ts';
 import { mediaPool } from '../media/pool.svelte.ts';
 import { planMediaDeletion } from '../media/media-deletion.ts';
 import { removePlannedMediaReferences } from '../media/media-deletion-action.ts';
@@ -16,7 +16,7 @@ import { timelineStore as store } from '../timeline/stores/timeline-store.svelte
 import { createMulticamCommands } from './multicam-commands.ts';
 import { EditorCommandRegistry } from './registry.ts';
 
-const sync = vi.fn<(input: SyncMediaInput) => Promise<SyncMediaResult>>();
+const sync = vi.fn<(mediaIds: string[]) => Promise<SyncMediaResult>>();
 
 const registry = new EditorCommandRegistry(() => resolveEditorShortcuts({}));
 registry.register(createMulticamCommands(sync));
@@ -382,7 +382,7 @@ it('replaces timeline clips and uses only the trimmed parts', async () => {
 	]);
 	const reply = await run('multicam.create', { itemIds: ['one', 'two'] });
 	expect(reply).toMatchObject({ ok: true, unsure: ['close.mp4'], sound: 'Camera 1' });
-	expect(sync).toHaveBeenCalledWith(expect.objectContaining({ mediaIds: ['wide', 'close'] }));
+	expect(sync).toHaveBeenCalledWith(['wide', 'close']);
 	// Both parts show seconds 10 to 20 of the event.
 	expect(store.items.map((item) => [item.type, item.from, item.durationInFrames])).toEqual([
 		['video', 90, 300],

@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import AppSelect from '#lib/components/app-select.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -44,6 +45,20 @@
 	const transportRate = $derived(editorSession.clock.playbackRate);
 
 	let behind = $state.raw<ReadonlySet<string>>(new Set());
+	let wideAngleId = $state('');
+	let sharedMicNotice = $state(false);
+	let lastGroupId = '';
+	const groupId = $derived(group?.id ?? '');
+	$effect(() => {
+		if (groupId !== lastGroupId) {
+			lastGroupId = groupId;
+			wideAngleId = '';
+			sharedMicNotice = false;
+		} else if (wideAngleId && !pictures.some((angle) => angle.id === wideAngleId)) {
+			wideAngleId = '';
+		}
+	});
+	const wideAngle = $derived(pictures.find((angle) => angle.id === wideAngleId) ?? pictures[0]);
 	const live = $derived(
 		liveAngles(
 			pictures.map((angle) => {
@@ -106,10 +121,28 @@
 		}
 	}
 	function pick(number: number, whole: boolean): void {
+		sharedMicNotice = false;
 		void editorCommands.invoke('multicam.switch', { angle: number, cut: !whole });
 	}
-	const autoCut = (mode: 'speaker' | 'interval' | 'beats') =>
-		void editorCommands.invoke('multicam.autoSwitch', { itemId: piece?.id, mode });
+	async function autoCut(mode: 'speaker' | 'interval' | 'beats'): Promise<void> {
+		sharedMicNotice = false;
+		const result = await editorCommands.invoke('multicam.autoSwitch', {
+			itemId: piece?.id,
+			mode,
+			...(wideAngleId ? { wideAngle: wideAngleId } : undefined)
+		});
+		if (!result.ok && result.code === 'sound-too-similar') {
+			sharedMicNotice = true;
+		}
+	}
+	function useWideShot(): void {
+		if (!piece || !wideAngle) return;
+		sharedMicNotice = false;
+		void editorCommands.invoke('multicam.setAngles', {
+			itemId: piece.id,
+			cuts: [{ at: 0, angle: wideAngle.id }]
+		});
+	}
 </script>
 
 <section
@@ -118,7 +151,7 @@
 	data-cameras-panel
 >
 	<header
-		class="flex min-h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] ps-3 pe-1 text-xs"
+		class="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b border-[var(--video-editor-border)] py-1 ps-3 pe-1 text-xs"
 	>
 		<h2 id="video-editor-cameras-title" class="min-w-0 flex-1 truncate font-medium">
 			{m.video_editor_multicam_cameras()}
@@ -157,6 +190,19 @@
 		</Button>
 	</header>
 	{#if group}
+		{#if sharedMicNotice}
+			<div class="border-b border-[var(--video-editor-border)] px-2 py-1.5">
+				<InlineNotice tone="info" size="compact" message={m.video_editor_multicam_similar()}>
+					{#snippet actions()}
+						{#if wideAngle}
+							<Button size="xs" variant="outline" onclick={useWideShot}>
+								{m.video_editor_multicam_use_wide()}
+							</Button>
+						{/if}
+					{/snippet}
+				</InlineNotice>
+			</div>
+		{/if}
 		<div
 			class="grid min-h-0 flex-1 auto-rows-min content-start gap-1.5 overflow-y-auto p-1.5 {pictures.length >
 			4
@@ -185,7 +231,7 @@
 			{/each}
 		</div>
 		<div
-			class="flex shrink-0 flex-wrap items-center gap-1 border-t border-[var(--video-editor-border)] px-1.5 py-1"
+			class="flex shrink-0 flex-wrap items-center gap-1 border-t border-[var(--video-editor-border)] px-1.5 py-1 text-xs"
 		>
 			<AppSelect
 				class="h-[var(--editor-22,22px)] w-auto max-w-56 min-w-24 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
@@ -200,6 +246,28 @@
 						void editorCommands.invoke('multicam.setSound', { itemId: piece?.id, sound });
 				}}
 			/>
+			{#if pictures.length >= 3}
+				<div class="flex max-w-full min-w-0 items-center gap-1">
+					<span id="video-editor-cameras-wide-label" class="shrink-0 text-muted-foreground">
+						{m.video_editor_multicam_wide_shot()}
+					</span>
+					<AppSelect
+						class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+						ariaLabel={m.video_editor_multicam_wide_shot()}
+						value={wideAngleId}
+						options={[
+							{ value: '', label: m.common_none() },
+							...pictures.map((angle) => ({
+								value: angle.id,
+								label: angle.name
+							}))
+						]}
+						onValueChange={(value) => {
+							wideAngleId = value;
+						}}
+					/>
+				</div>
+			{/if}
 			<Button
 				size="xs"
 				variant="ghost"

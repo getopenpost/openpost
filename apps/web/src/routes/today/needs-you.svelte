@@ -210,8 +210,8 @@
 		returned.delete(person.id);
 		if (jobId) sending.set(person.id, { person, jobId, text });
 		settle(need, m.engagement_replied());
-		// Reconcile Today in place so answering one comment does not refetch the whole day.
-		queryClient.setQueryData<Today>(todayQueryKeys.today(workspaceId), (current) => {
+		// The day is only read again when more people wait than it lists.
+		const day = queryClient.setQueryData<Today>(todayQueryKeys.today(workspaceId), (current) => {
 			if (!current?.waiting?.items) return current;
 			const items = current.waiting.items.filter((item) => item.id !== person.id);
 			if (items.length === current.waiting.items.length) return current;
@@ -224,6 +224,7 @@
 				}
 			};
 		});
+		const othersWait = (day?.waiting?.total ?? 0) > (day?.waiting?.items?.length ?? 0);
 		// The answer went out; marking the message read only tidies the Inbox.
 		void client
 			.POST('/engagement/state', {
@@ -237,7 +238,7 @@
 				void queryClient.invalidateQueries({ queryKey: inboxQueryKeys.summary(workspaceId) });
 				void queryClient.invalidateQueries({
 					queryKey: todayQueryKeys.today(workspaceId),
-					refetchType: 'none'
+					refetchType: othersWait ? 'active' : 'none'
 				});
 			});
 	}

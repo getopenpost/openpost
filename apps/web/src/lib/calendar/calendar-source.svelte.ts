@@ -128,15 +128,7 @@ export class CalendarSource {
 
 			const [posts, accounts] = await Promise.all([
 				Promise.all(
-					options.map(async (option) => {
-						if (force)
-							await queryClient.invalidateQueries({
-								queryKey: option.queryKey,
-								exact: true,
-								refetchType: 'none'
-							});
-						return queryClient.query(option);
-					})
+					options.map((option) => (force ? readAgain(option) : queryClient.query(option)))
 				),
 				Promise.all(
 					workspaceIds.map(async (id) => [id, await loadWorkspaceAccounts(id, force)] as const)
@@ -339,20 +331,16 @@ export class CalendarSource {
 	}
 
 	async #reloadPublications(staleWorkspaces: string[]): Promise<void> {
+		// Without a finished load there is nothing to patch, and accounts are still to come.
+		if (this.loading || this.error || !this.ready) return this.load(true);
 		const request = ++this.#request;
 		const key = this.#options.key();
 		const range = this.#options.range();
 		try {
 			const reloaded = await Promise.all(
-				staleWorkspaces.map(async (id) => {
-					const option = this.#calendarQueryOptions(id, range);
-					await queryClient.invalidateQueries({
-						queryKey: option.queryKey,
-						exact: true,
-						refetchType: 'none'
-					});
-					return [id, await queryClient.query(option)] as const;
-				})
+				staleWorkspaces.map(
+					async (id) => [id, await readAgain(this.#calendarQueryOptions(id, range))] as const
+				)
 			);
 			if (request !== this.#request || key !== this.#options.key()) return;
 			const byWorkspace = new Map(reloaded);
@@ -404,6 +392,14 @@ export class CalendarSource {
 		else next.delete(id);
 		this.saving = next;
 	}
+}
+
+/** Reads a list after a change. A read that started before the change would miss it. */
+async function readAgain(option: ReturnType<typeof schedulingPublicationsQueryOptions>) {
+	const filter = { queryKey: option.queryKey, exact: true };
+	await queryClient.cancelQueries(filter);
+	await queryClient.invalidateQueries({ ...filter, refetchType: 'none' });
+	return queryClient.query(option);
 }
 
 const sameInstant = (a: string | undefined, b: string) => Date.parse(a ?? '') === Date.parse(b);

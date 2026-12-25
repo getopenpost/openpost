@@ -4,9 +4,19 @@
  * preview vs export parity on WebGL2 + real WebCodecs.
  */
 import { describe, expect, it } from 'vitest';
-import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
+import {
+	ALL_FORMATS,
+	BlobSource,
+	BufferTarget,
+	EncodedPacket,
+	EncodedVideoPacketSource,
+	Input,
+	Mp4OutputFormat,
+	Output
+} from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project, TimelineItem } from '../project/types';
+import { copyPackets } from '../export/packet-copy';
 import { CanvasStackCompositor } from './canvas-stack-compositor';
 import { toneMapHdrVideoFrameToCanvas, toneMapHdrVideoFrameToSdr } from './hdr-tone-map';
 import { VIDEO_COLOR_SPACE } from './planar-picture';
@@ -375,5 +385,157 @@ describe('HDR tone-mapping browser pipeline parity', () => {
 			mediaPool.remove(media.id);
 			if (media.remoteUrl) URL.revokeObjectURL(media.remoteUrl);
 		}
+	});
+
+	it('preserves HDR BT.2020 HLG colour tags across instant packet copy and rejects mixed HDR+SDR copy', async () => {
+		const width = 64;
+		const height = 64;
+		const makeTaggedMp4 = async (colorSpace: {
+			primaries: string;
+			transfer: string;
+			matrix: string;
+			fullRange: boolean;
+		}): Promise<Blob> => {
+			// Encode a real H.264 stream first to obtain valid SPS/PPS + keyframe packet,
+			// then mux it with the requested `colr` box signalling.
+			const chunks: Array<{ data: Uint8Array; type: 'key' | 'delta'; ts: number; dur: number }> =
+				[];
+			let description: Uint8Array | undefined;
+			const encoder = new VideoEncoder({
+				output: (chunk, meta) => {
+					const bytes = new Uint8Array(chunk.byteLength);
+					chunk.copyTo(bytes);
+					if (meta?.decoderConfig?.description && !description) {
+						const desc = meta.decoderConfig.description;
+						description = ArrayBuffer.isView(desc)
+							? new Uint8Array(desc.buffer, desc.byteOffset, desc.byteLength).slice()
+							: new Uint8Array(desc).slice();
+					}
+					chunks.push({
+						data: bytes,
+						type: chunk.type,
+						ts: chunk.timestamp / 1e6,
+						dur: (chunk.duration ?? 33_333) / 1e6
+					});
+				},
+				error: (error) => {
+					throw error;
+				}
+			});
+			encoder.configure({
+				codec: 'avc1.42001f',
+				width,
+				height,
+				bitrate: 200_000,
+				framerate: 30
+			});
+			const frame = new VideoFrame(new Uint8Array((width * height * 3) / 2).fill(128), {
+				format: 'I420',
+				codedWidth: width,
+				codedHeight: height,
+				timestamp: 0,
+				duration: 33_333,
+				colorSpace: VIDEO_COLOR_SPACE
+			});
+			encoder.encode(frame, { keyFrame: true });
+			frame.close();
+			await encoder.flush();
+			encoder.close();
+
+			const target = new BufferTarget();
+			const output = new Output({ format: new Mp4OutputFormat(), target });
+			const videoSource = new EncodedVideoPacketSource('avc');
+			output.addVideoTrack(videoSource, { frameRate: 30 });
+			await output.start();
+			const cs = makeHdrBufferInit(
+				width,
+				height,
+				'I420',
+				colorSpace.primaries,
+				colorSpace.transfer,
+				colorSpace.matrix
+			).colorSpace;
+			for (let i = 0; i < chunks.length; i++) {
+				const c = chunks[i]!;
+				await videoSource.add(
+					new EncodedPacket(c.data, c.type, c.ts, c.dur),
+					i === 0
+						? {
+								decoderConfig: {
+									codec: 'avc1.42001f',
+									codedWidth: width,
+									codedHeight: height,
+									description,
+									colorSpace: cs
+								}
+							}
+						: undefined
+				);
+			}
+			videoSource.close();
+			await output.finalize();
+			return new Blob([target.buffer!], { type: 'video/mp4' });
+		};
+
+		const hdrBlob = await makeTaggedMp4({
+			primaries: 'bt2020',
+			transfer: 'hlg',
+			matrix: 'bt2020-ncl',
+			fullRange: false
+		});
+		const sdrBlob = await makeTaggedMp4({
+			primaries: 'bt709',
+			transfer: 'bt709',
+			matrix: 'bt709',
+			fullRange: false
+		});
+
+		// 1. Homogeneous HDR packet copy preserves BT.2020 HLG tags intact.
+		const copyTarget = new BufferTarget();
+		await copyPackets({
+			format: 'mp4',
+			target: copyTarget,
+			sources: new Map([
+				['hdr', { open: async () => new BlobSource(hdrBlob), videoTrack: 0, audioTracks: [] }]
+			]),
+			parts: [{ sourceId: 'hdr', sourceStart: 0, sourceEnd: 0.04, outputStart: 0 }],
+			video: true,
+			audio: { mode: 'none' },
+			frameRate: 30
+		});
+		const copiedInput = new Input({
+			formats: ALL_FORMATS,
+			source: new BlobSource(new Blob([copyTarget.buffer!], { type: 'video/mp4' }))
+		});
+		try {
+			const track = await copiedInput.getPrimaryVideoTrack();
+			expect(track).not.toBeNull();
+			const space = await track!.getColorSpace();
+			expect(space.primaries).toBe('bt2020');
+			expect(space.transfer).toBe('hlg');
+			expect(space.matrix).toBe('bt2020-ncl');
+			expect(space.fullRange).toBe(false);
+		} finally {
+			copiedInput.dispose();
+		}
+
+		// 2. Mixed HDR + SDR packet copy is rejected with color mismatch.
+		await expect(
+			copyPackets({
+				format: 'mp4',
+				target: new BufferTarget(),
+				sources: new Map([
+					['hdr', { open: async () => new BlobSource(hdrBlob), videoTrack: 0, audioTracks: [] }],
+					['sdr', { open: async () => new BlobSource(sdrBlob), videoTrack: 0, audioTracks: [] }]
+				]),
+				parts: [
+					{ sourceId: 'hdr', sourceStart: 0, sourceEnd: 0.04, outputStart: 0 },
+					{ sourceId: 'sdr', sourceStart: 0, sourceEnd: 0.04, outputStart: 0.04 }
+				],
+				video: true,
+				audio: { mode: 'none' },
+				frameRate: 30
+			})
+		).rejects.toThrow(/different color spaces/i);
 	});
 });

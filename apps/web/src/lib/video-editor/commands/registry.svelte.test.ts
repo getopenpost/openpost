@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveEditorShortcuts } from '@openpost/editor-shared/settings';
-import { EditorCommandRegistry } from './registry';
+import { EditorCommandRegistry, invokeEditorCommand } from './registry';
 import { timelineCommands } from './timeline-commands';
 import { defineEditorCommand, type EditorCommand } from './types';
 import { editorSelection } from '../editor-selection.svelte';
+import { inspectorView } from '../inspector/inspector-view.svelte';
 import { createDefaultTracks } from '../project/defaults';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -227,6 +228,29 @@ describe('editor keyboard dispatcher', () => {
 		expect(timelineStore.itemById.get('v')?.hideAreas ?? []).toEqual([]);
 		press(document.body, key);
 		expect(timelineStore.items).toHaveLength(0);
+	});
+
+	it('makes added titles readable and ready to type, but leaves an agent its own style and focus', async () => {
+		sequenceStore.load(
+			{ tracks: createDefaultTracks(), items: [] },
+			{ width: 1920, height: 1080, fps: 30 }
+		);
+		cleanups.push(() => {
+			inspectorView.typeOver = null;
+			editorSelection.clear();
+			sequenceStore.reset();
+			timelineStore.__resetForTesting();
+		});
+		const add = timelineCommands.find((entry) => entry.id === 'text.add')!;
+		const added = async (source: 'agent' | 'menu') => {
+			const result = await invokeEditorCommand(add, {}, { source });
+			return timelineStore.itemById.get(String((result as { itemId?: string }).itemId))!;
+		};
+		expect((await added('agent')).strokeWidth).toBeUndefined();
+		expect([inspectorView.typeOver, editorSelection.itemId]).toEqual([null, null]);
+		const title = await added('menu');
+		expect(title.strokeWidth).toBeGreaterThan(0);
+		expect([inspectorView.typeOver, editorSelection.itemId]).toEqual([title.id, title.id]);
 	});
 
 	it('leaves the event to the browser when no command is enabled', () => {

@@ -15,7 +15,7 @@
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
-	import { addTextItemAtFrame, setCurrentFrame } from '../../timeline/actions/items';
+	import { addTitleAtFrame, setCurrentFrame } from '../../timeline/actions/items';
 	import { editorCommands } from '../../commands/registry';
 	import { defineEditorCommand } from '../../commands/types';
 	import { shortcutCommandLabels } from '../../commands/shortcut-labels';
@@ -543,7 +543,7 @@
 		if (!canAddText) return;
 		const text = selected.map((word) => word.text).join(' ');
 		const frame = Math.min(...selected.map((word) => word.timelineStartFrame));
-		const id = addTextItemAtFrame(text, frame);
+		const id = addTitleAtFrame(text, frame);
 		ontextinserted?.(id);
 		setCurrentFrame(frame);
 		onedit();

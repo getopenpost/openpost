@@ -24,6 +24,7 @@ import {
 	addAdjustmentLayer,
 	addTransformController,
 	addTextItemAtFrame,
+	addTitleAtFrame,
 	removeMarker,
 	setCurrentFrame,
 	setInPoint,
@@ -917,7 +918,8 @@ const addTextCommand = defineEditorCommand({
 		trackId: z.string().min(1).optional().describe('Preferred visual track id')
 	}),
 	run: (ctx, args) => {
-		const id = addTextItemAtFrame(args.text ?? m.video_editor_text_default_label(), args.frame, args.trackId);
+		const add = ctx.source === 'agent' ? addTextItemAtFrame : addTitleAtFrame;
+		const id = add(args.text ?? m.video_editor_text_default_label(), args.frame, args.trackId);
 		updateSelection(ctx, () => {
 			editorSelection.selectItem(id);
 			inspectorView.typeOver = id;

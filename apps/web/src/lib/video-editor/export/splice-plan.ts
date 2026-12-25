@@ -33,6 +33,12 @@ export interface SpliceSource {
 	input: number;
 	/** Whether its pictures can be changed. Otherwise they can only be copied as they are. */
 	editable: boolean;
+	/**
+	 * Whether mid-GOP cuts can open a smart head (decode I/P ancestors into a fresh IDR and copy
+	 * the rest of the GOP). Defaults to `editable`; also true for plain CABAC B-frame sources
+	 * when copying uncovered stretches.
+	 */
+	canSmartHead?: boolean;
 	/** Presentation time of every picture, in decoding order. */
 	times: readonly number[];
 	/** Presentation times of the key frames, ascending. */
@@ -58,11 +64,6 @@ export interface SpliceGroup {
 	 * key frame decoded to reconstruct the cut picture at `start` into a fresh IDR.
 	 */
 	smartHead?: { keyStart: number };
-	/**
-	 * Present for 1..4 boundary B-frames (leading before a P-anchor or trailing after the last
-	 * closed cut) decoded from `keyStart` and emitted as standalone CABAC IDRs.
-	 */
-	smartBoundary?: { keyStart: number; targetTimes: number[] };
 	/**
 	 * Source timestamps of disposable non-reference (`nal_ref_idc == 0`) packets to skip before
 	 * splicing (e.g. 60fps or VFR bursts on a 30fps timeline).
@@ -134,8 +135,6 @@ const MAX_WAITING_PICTURES = 2;
 const MIN_SPLICE_FRAMES = 30;
 /** Max source pictures from the preceding IDR to decode for a smart head. */
 const MAX_SMART_HEAD_DISTANCE = 180;
-/** Max boundary B-frames (leading before a P-anchor or trailing after last closed cut) to decode in WASM. */
-const MAX_SMART_B_BOUNDARY = 4;
 /** Max frames of a linear fade or crossfade window handled directly in WASM. */
 const MAX_SPLICE_FADE_FRAMES = 90;
 
@@ -378,8 +377,8 @@ function sourceOrder(source: SpliceSource): SourceOrder {
 
 /**
  * The groups a clip shows between two timeline frames. When a stretch begins mid-GOP on a
- * CABAC-editable source, opens a smart-head group from the cut picture (or earliest P-anchor for
- * B-frame sources, with 1..4 boundary B-frames handled via `smartBoundary`).
+ * CABAC source that supports smart heads, opens a smart-head group from the cut picture (or
+ * P-anchor on B-frame sources).
  */
 function placeGroups(
 	item: TimelineItem,
@@ -390,14 +389,11 @@ function placeGroups(
 	fps: number
 ): PlacedGroup[] {
 	const { displayTimes, closedCut, closedKeys, anchorStarts, displayNonRef } = order;
-	const canSmartHead = source.editable;
-	const canSmartBoundary = source.editable;
+	const canSmartHead = source.canSmartHead ?? source.editable;
 	const groups: PlacedGroup[] = [];
 	let group: PlacedGroup | null = null;
-	let groupKeyIndex = -1;
 	let fits = true;
 	let lastClosedLength = 0;
-	let lastClosedNext = 0;
 	let picture = -1; // the display-order picture this frame should show
 	let key = -1;
 	let next = 0; // the next display-order picture of the group to show
@@ -405,29 +401,8 @@ function placeGroups(
 		if (!group || !fits) return;
 		if (closedCut) {
 			if (lastClosedLength === 0) return;
-			const trailing = group.advances.slice(lastClosedLength);
 			group.advances.length = lastClosedLength;
 			groups.push(group);
-			if (
-				trailing.length > 0 &&
-				trailing.length <= MAX_SMART_B_BOUNDARY &&
-				trailing.every(Boolean) &&
-				canSmartBoundary &&
-				groupKeyIndex >= 0
-			) {
-				const keyStart = group.smartHead?.keyStart ?? group.start;
-				const endPic = lastClosedNext + trailing.length;
-				if (endPic <= displayTimes.length && endPic - groupKeyIndex <= MAX_SMART_HEAD_DISTANCE) {
-					const targetTimes: number[] = [];
-					for (let i = lastClosedNext; i < endPic; i++) targetTimes.push(displayTimes[i]!);
-					groups.push({
-						firstFrame: group.firstFrame + lastClosedLength,
-						start: targetTimes[0]!,
-						smartBoundary: { keyStart, targetTimes },
-						advances: trailing
-					});
-				}
-			}
 			return;
 		}
 		groups.push(group);
@@ -447,10 +422,8 @@ function placeGroups(
 				while (next > 0 && displayTimes[next]! > chosen.time) next--;
 			}
 			group = { firstFrame: frame, start: chosen.time, advances: [] };
-			groupKeyIndex = chosen.index;
 			fits = true;
 			lastClosedLength = 0;
-			lastClosedNext = next;
 		} else if (
 			!group &&
 			canSmartHead &&
@@ -467,60 +440,8 @@ function placeGroups(
 				smartHead: { keyStart: prevKey.time },
 				advances: []
 			};
-			groupKeyIndex = prevKey.index;
 			fits = true;
 			lastClosedLength = 0;
-			lastClosedNext = next;
-		} else if (
-			!group &&
-			canSmartBoundary &&
-			anchorStarts &&
-			key >= 0 &&
-			picture > closedKeys[key]!.index &&
-			picture - closedKeys[key]!.index <= MAX_SMART_HEAD_DISTANCE &&
-			anchorStarts[picture] === 0
-		) {
-			// Check if 1..4 leading B-frames sit right before an anchor that can open a smart head.
-			let anchor = picture + 1;
-			while (
-				anchor < displayTimes.length &&
-				anchor - picture <= MAX_SMART_B_BOUNDARY &&
-				anchorStarts[anchor] === 0
-			) {
-				anchor++;
-			}
-			const lead = anchor - picture;
-			if (
-				anchor < displayTimes.length &&
-				lead <= MAX_SMART_B_BOUNDARY &&
-				anchorStarts[anchor] === 1 &&
-				frame + lead < to &&
-				anchor - closedKeys[key]!.index <= MAX_SMART_HEAD_DISTANCE
-			) {
-				const targetTimes: number[] = [];
-				let ok = true;
-				for (let step = 0; step < lead; step++) {
-					const t = frameToSourceSeconds(item, frame + step, fps) + SAME_TIME;
-					let p = picture;
-					while (p + 1 < displayTimes.length && displayTimes[p + 1]! <= t) p++;
-					if (p !== picture + step) {
-						ok = false;
-						break;
-					}
-					targetTimes.push(displayTimes[p]!);
-				}
-				if (ok) {
-					groups.push({
-						firstFrame: frame,
-						start: targetTimes[0]!,
-						smartBoundary: { keyStart: closedKeys[key]!.time, targetTimes },
-						advances: Array.from({ length: lead }, () => true)
-					});
-					picture = anchor - 1;
-					frame += lead - 1;
-					continue;
-				}
-			}
 		}
 		if (!group) continue;
 		// When excess source frames fall before `picture` (e.g. 60fps on 30fps or VFR bursts),
@@ -537,7 +458,6 @@ function placeGroups(
 		if (picture - next + 1 > MAX_WAITING_PICTURES) fits = false;
 		if (fits && (!closedCut || closedCut[next] === 1)) {
 			lastClosedLength = group.advances.length;
-			lastClosedNext = next;
 		}
 	}
 	finish();

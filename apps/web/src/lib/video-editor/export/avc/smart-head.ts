@@ -8,11 +8,6 @@
  * new IDR. Zero CABAC parsing or writing is performed on the kept tail packets.
  */
 
-import {
-	blendPicturePatch,
-	type PicturePatch,
-	type PlanarPicture
-} from '../../media/planar-picture';
 import { BitWriter, escapeNal, nalType, packetNals, unescapeNal } from './bits.ts';
 import { deblockPicture } from './deblock.ts';
 import { kernel, setGrowth } from './kernel/kernel.ts';
@@ -27,7 +22,7 @@ import {
 	releasePlanes,
 	type Planes
 } from './picture.ts';
-import { reconstructSamples, setSliceBipredContext } from './reconstruct.ts';
+import { reconstructSamples } from './reconstruct.ts';
 import { ReferencePictures } from './reference-pictures.ts';
 import {
 	hasActivePredWeights,
@@ -35,9 +30,9 @@ import {
 	slicePpsId,
 	writeSliceHeader
 } from './slice-header.ts';
-import { computeColZero, parseSliceData } from './slice-parser.ts';
+import { parseSliceData } from './slice-parser.ts';
 import { writeSliceData } from './slice-writer.ts';
-import { StreamJoinError, type JoinState, type StreamJoiner } from './stream-joiner.ts';
+import { StreamJoinError, type StreamJoiner } from './stream-joiner.ts';
 import type { PictureParameters, SequenceParameters, SliceHeader } from './stream-types.ts';
 
 const TIME_TOLERANCE = 1e-6;
@@ -68,11 +63,6 @@ interface ParsedGopSlice {
 	header: SliceHeader;
 	l0: number[];
 	l1: number[];
-	refPocsL0: number[];
-	refPocsL1: number[];
-	refLtL0: boolean[];
-	refLtL1: boolean[];
-	colPicIndex: number;
 }
 
 interface ParsedGopPacket {
@@ -318,21 +308,11 @@ export function decodeSmartHead(
 				}
 			}
 			const [l0, l1] = tracker!.lists(header, poc);
-			const refPocsL0 = l0.map((ref) => tracker!.find(ref)?.poc ?? 0);
-			const refPocsL1 = l1.map((ref) => tracker!.find(ref)?.poc ?? 0);
-			const refLtL0 = l0.map((ref) => (tracker!.find(ref)?.longTerm ?? -1) >= 0);
-			const refLtL1 = l1.map((ref) => (tracker!.find(ref)?.longTerm ?? -1) >= 0);
-			const colPicIndex = header.type === 1 && l1.length > 0 && !refLtL1[0] ? l1[0]! : -1;
 			slices.push({
 				nal,
 				header,
 				l0,
-				l1,
-				refPocsL0,
-				refPocsL1,
-				refLtL0,
-				refLtL1,
-				colPicIndex
+				l1
 			});
 		}
 		if (slices.length === 0) throw new StreamJoinError('A packet has no picture.');
@@ -673,15 +653,6 @@ export function rewriteSmartHeadGroup(
 	gopPackets: readonly CodedPacket[],
 	cutTime: number
 ): CodedPacket[] {
-	return rewriteSmartHeadGroupResult(joiner, input, gopPackets, cutTime);
-}
-
-function rewriteSmartHeadGroupResult(
-	joiner: StreamJoiner,
-	input: number,
-	gopPackets: readonly CodedPacket[],
-	cutTime: number
-): CodedPacket[] {
 	const head = decodeSmartHead(joiner, input, gopPackets, cutTime);
 	try {
 		const lengthSize = joiner.inputs[input]!.lengthSize;
@@ -689,273 +660,5 @@ function rewriteSmartHeadGroupResult(
 		return [{ data: idr, timestamp: head.timestamp }, ...head.tailPackets];
 	} finally {
 		releasePlanes(head.planes);
-	}
-}
-
-function blendPatchesOntoPlanes(planes: Planes, patches: readonly PicturePatch[]): void {
-	if (patches.length === 0) return;
-	const { width, height, y, u, v } = planes;
-	const lumaLen = width * height;
-	const chromaLen = lumaLen >> 2;
-	const buf = new Uint8Array(lumaLen + chromaLen * 2);
-	buf.set(y, 0);
-	buf.set(u, lumaLen);
-	buf.set(v, lumaLen + chromaLen);
-	const picture: PlanarPicture = { format: 'I420', width, height, data: buf };
-	for (const patch of patches) blendPicturePatch(picture, patch);
-	y.set(buf.subarray(0, lumaLen));
-	u.set(buf.subarray(lumaLen, lumaLen + chromaLen));
-	v.set(buf.subarray(lumaLen + chromaLen));
-}
-
-/**
- * Decode 1..4 boundary B-frames (leading before a P-anchor or trailing after the last closed cut)
- * from `gopPackets` using the minimal ancestor chain and emit each as a standalone CABAC IDR
- * rewritten into the joined stream.
- */
-export function encodeSmartBoundaryFrames(
-	joiner: StreamJoiner,
-	input: number,
-	gopPackets: readonly CodedPacket[],
-	targetTimes: readonly number[],
-	patchesByFrame: readonly (readonly PicturePatch[])[],
-	state: JoinState
-): Uint8Array[] {
-	if (gopPackets.length === 0 || targetTimes.length === 0) {
-		throw new StreamJoinError('Smart boundary has no packets.');
-	}
-	const joinInput = joiner.inputs[input]!;
-	const parsed: ParsedGopPacket[] = [];
-	let tracker: ReferencePictures<number> | null = null;
-	let prevPocMsb = 0;
-	let prevPocLsb = 0;
-	let poc2Count = 0;
-	let gopSps!: SequenceParameters;
-
-	for (let idx = 0; idx < gopPackets.length; idx++) {
-		const pkt = gopPackets[idx]!;
-		const slices: ParsedGopSlice[] = [];
-		let ppsId = -1;
-		let sps!: SequenceParameters;
-		let pps!: PictureParameters;
-		let poc = 0;
-		let curPocMsb = prevPocMsb;
-		for (const nal of packetNals(pkt.data, joinInput.lengthSize)) {
-			const type = nalType(nal);
-			if (type >= 2 && type <= 4) throw new StreamJoinError('The stream uses data partitions.');
-			if (type !== 1 && type !== 5) continue;
-			const head = unescapeNal(nal, 1024);
-			const id = slicePpsId(head);
-			if (ppsId >= 0 && id !== ppsId) {
-				throw new StreamJoinError('The slices of a picture have different settings.');
-			}
-			if (ppsId < 0) {
-				const found = joinInput.pps.get(id);
-				if (!found) throw new StreamJoinError('A slice uses unknown settings.');
-				if (
-					!found.source.cabac ||
-					found.source.constrainedIntraPred ||
-					found.source.weightedBipredIdc === 1
-				) {
-					throw new StreamJoinError('Smart boundary requires plain CABAC slices.');
-				}
-				ppsId = id;
-				sps = found.sourceSps;
-				pps = found.source;
-				gopSps ??= sps;
-				tracker ??= new ReferencePictures<number>(sps);
-			}
-			const header = parseSliceHeader(head, sps, pps);
-			if (!header) throw new StreamJoinError('The stream has unsupported slice types.');
-			if (header.type === 1) {
-				if (!sps.direct8x8Inference || header.directSpatialMvPred === false) {
-					throw new StreamJoinError('Smart boundary requires spatial direct B slices.');
-				}
-			}
-			if (hasActivePredWeights(header.predWeightTable)) {
-				throw new StreamJoinError('Smart boundary does not support explicit weighted prediction.');
-			}
-			if (slices.length === 0) {
-				if (header.firstMb !== 0) throw new StreamJoinError('A picture is incomplete.');
-				if ((header.nalType === 5) !== (idx === 0)) {
-					throw new StreamJoinError('Smart boundary GOP must start with an IDR.');
-				}
-				tracker!.start(header);
-				if (sps.pocType === 0) {
-					if (header.nalType === 5) {
-						curPocMsb = 0;
-						prevPocMsb = 0;
-						prevPocLsb = header.pocLsb;
-						poc = header.pocLsb;
-					} else {
-						const maxPoc = 1 << sps.log2MaxPocLsb;
-						const diff = header.pocLsb - prevPocLsb;
-						if (diff <= -maxPoc / 2) curPocMsb = prevPocMsb + maxPoc;
-						else if (diff > maxPoc / 2) curPocMsb = prevPocMsb - maxPoc;
-						else curPocMsb = prevPocMsb;
-						poc = curPocMsb + header.pocLsb;
-					}
-				} else if (sps.pocType === 2) {
-					poc = poc2Count * 2;
-					poc2Count++;
-				} else {
-					throw new StreamJoinError('Smart boundary does not support picture order type 1.');
-				}
-			}
-			const [l0, l1] = tracker!.lists(header, poc);
-			const refPocsL0 = l0.map((ref) => tracker!.find(ref)?.poc ?? 0);
-			const refPocsL1 = l1.map((ref) => tracker!.find(ref)?.poc ?? 0);
-			const refLtL0 = l0.map((ref) => (tracker!.find(ref)?.longTerm ?? -1) >= 0);
-			const refLtL1 = l1.map((ref) => (tracker!.find(ref)?.longTerm ?? -1) >= 0);
-			const colPicIndex = header.type === 1 && l1.length > 0 && !refLtL1[0] ? l1[0]! : -1;
-			slices.push({
-				nal,
-				header,
-				l0,
-				l1,
-				refPocsL0,
-				refPocsL1,
-				refLtL0,
-				refLtL1,
-				colPicIndex
-			});
-		}
-		if (slices.length === 0) throw new StreamJoinError('A packet has no picture.');
-		const firstHeader = slices[0]!.header;
-		if (firstHeader.nalRefIdc !== 0 && sps.pocType === 0) {
-			if (firstHeader.marking?.some(([op]) => op === 5)) {
-				prevPocMsb = 0;
-				prevPocLsb = 0;
-			} else {
-				prevPocMsb = curPocMsb;
-				prevPocLsb = firstHeader.pocLsb;
-			}
-		}
-		tracker!.finish(firstHeader, idx, poc);
-		parsed.push({ index: idx, timestamp: pkt.timestamp, slices, sps, pps, poc });
-	}
-
-	const targetIndices = targetTimes.map((time) => {
-		const found = parsed.findIndex((p) => Math.abs(p.timestamp - time) <= TIME_TOLERANCE);
-		if (found < 0) throw new StreamJoinError('Smart boundary frame not found in GOP.');
-		return found;
-	});
-	const needed = new Set<number>(targetIndices);
-	const stack = [...targetIndices];
-	while (stack.length > 0) {
-		const cur = stack.pop()!;
-		for (const slice of parsed[cur]!.slices) {
-			for (const refId of slice.l0) {
-				if (!needed.has(refId)) {
-					needed.add(refId);
-					stack.push(refId);
-				}
-			}
-			for (const refId of slice.l1) {
-				if (!needed.has(refId)) {
-					needed.add(refId);
-					stack.push(refId);
-				}
-			}
-		}
-	}
-	const ancestors = [...needed].sort((a, b) => a - b);
-	const targetSet = new Set(targetIndices);
-	const lastConsumer = new Map<number, number>();
-	for (let pos = 0; pos < ancestors.length; pos++) {
-		const p = parsed[ancestors[pos]!]!;
-		for (const slice of p.slices) {
-			for (const refId of slice.l0) lastConsumer.set(refId, pos);
-			for (const refId of slice.l1) lastConsumer.set(refId, pos);
-		}
-	}
-
-	const { mbWidth, mbHeight } = gopSps;
-	const mbCount = mbWidth * mbHeight;
-	const syntax = new PictureSyntax(mbWidth, mbHeight, 0);
-	const pool: Planes[] = [];
-	const decoded = new Map<number, Planes>();
-	const colZeros = new Map<number, Uint8Array>();
-	const acquire = (): Planes => {
-		const inUse = new Set(decoded.values());
-		let free = pool.find((p) => !inUse.has(p));
-		if (!free) {
-			free = createPlanes(mbWidth, mbHeight);
-			pool.push(free);
-		}
-		return free;
-	};
-	try {
-		for (let pos = 0; pos < ancestors.length; pos++) {
-			const id = ancestors[pos]!;
-			const p = parsed[id]!;
-			syntax.reset();
-			let estBytes = 0;
-			for (const s of p.slices) estBytes += s.nal.length;
-			syntax.reserveCoefLevels(Math.min(mbCount * COEFS_PER_MB, estBytes * 16 + 16384));
-			const headers: SliceHeader[] = [];
-			const refLists0: Planes[][] = [];
-			const refLists1: Planes[][] = [];
-			for (const [sIdx, s] of p.slices.entries()) {
-				const rbsp = unescapeNal(s.nal);
-				const cz = s.colPicIndex >= 0 ? colZeros.get(s.colPicIndex) : undefined;
-				const end = parseSliceData(
-					rbsp,
-					s.header,
-					p.sps,
-					p.pps,
-					syntax,
-					sIdx,
-					undefined,
-					undefined,
-					undefined,
-					cz
-				);
-				const expectedEnd = p.slices[sIdx + 1]?.header.firstMb ?? mbCount;
-				if (end !== expectedEnd) throw new StreamJoinError('A picture is incomplete.');
-				headers.push(s.header);
-				refLists0.push(s.l0.map((refId) => decoded.get(refId)!));
-				refLists1.push(s.l1.map((refId) => decoded.get(refId)!));
-			}
-			if (p.slices[0]!.header.nalRefIdc !== 0) {
-				colZeros.set(id, computeColZero(syntax));
-			}
-			setSliceBipredContext(
-				headers,
-				p.pps,
-				p.poc,
-				p.slices.map((s) => s.refPocsL0),
-				p.slices.map((s) => s.refPocsL1),
-				p.slices.map((s) => s.refLtL0),
-				p.slices.map((s) => s.refLtL1)
-			);
-			const out = acquire();
-			reconstructSamples(syntax, p.pps, refLists0, out, undefined, refLists1, headers);
-			syntax.releaseCoefs();
-			deblockPicture(syntax, headers, p.pps, refLists0, out, undefined, undefined, refLists1);
-			decoded.set(id, out);
-			for (const [refId] of decoded) {
-				if (!targetSet.has(refId) && (lastConsumer.get(refId) ?? -1) <= pos) {
-					decoded.delete(refId);
-				}
-			}
-		}
-
-		const outPackets: Uint8Array[] = [];
-		const lengthSize = joinInput.lengthSize;
-		for (let i = 0; i < targetIndices.length; i++) {
-			const id = targetIndices[i]!;
-			const p = parsed[id]!;
-			const planes = decoded.get(id)!;
-			const patches = patchesByFrame[i] ?? [];
-			if (patches.length > 0) blendPatchesOntoPlanes(planes, patches);
-			const idr = encodeSourceIdr(planes, p.sps, p.pps, p.slices[0]!.header, lengthSize, -4);
-			outPackets.push(joiner.rewritePacket(idr, input, state));
-		}
-		return outPackets;
-	} finally {
-		syntax.release();
-		for (const planes of pool) releasePlanes(planes);
-		releaseScratchIfIdle();
 	}
 }

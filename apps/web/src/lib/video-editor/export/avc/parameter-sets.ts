@@ -121,23 +121,8 @@ export function parseSps(nal: Uint8Array): ParsedSps {
 		if (reader.flag()) unsupported ??= 'lossless transform bypass';
 		if (reader.flag()) {
 			unsupported ??= 'scaling matrices';
-			return {
-				id,
-				profileIdc,
-				constraintFlags,
-				levelIdc,
-				log2MaxFrameNum: 4,
-				pocType: 0,
-				log2MaxPocLsb: 4,
-				deltaPicOrderAlwaysZero: false,
-				maxRefFrames: 0,
-				gapsInFrameNumAllowed: false,
-				mbWidth: 0,
-				mbHeight: 0,
-				direct8x8Inference: false,
-				crop: { left: 0, right: 0, top: 0, bottom: 0 },
-				unsupported
-			};
+			const lists = chromaFormat === 3 ? 12 : 8;
+			for (let i = 0; i < lists; i++) if (reader.flag()) skipScalingList(reader, i < 6 ? 16 : 64);
 		}
 	} else if (profileIdc !== 66 && profileIdc !== 77) {
 		unsupported ??= `profile ${profileIdc}`;
@@ -191,6 +176,15 @@ export function parseSps(nal: Uint8Array): ParsedSps {
 	if (reader.flag()) parseVui(reader, sps);
 	if (unsupported) sps.unsupported = unsupported;
 	return sps;
+}
+
+function skipScalingList(reader: BitReader, size: number): void {
+	let last = 8;
+	for (let i = 0; i < size; i++) {
+		const next = (last + reader.se() + 256) % 256;
+		if (next === 0) return;
+		last = next;
+	}
 }
 
 function parseVui(reader: BitReader, sps: ParsedSps): void {
@@ -461,9 +455,7 @@ export function unsupportedStream(sps: ParsedSps, pps: ParsedPps): string | null
 export function unsupportedEdit(sps: ParsedSps, pps: ParsedPps): string | null {
 	const refusal = unsupportedStream(sps, pps);
 	if (refusal) return refusal;
-	if (sps.pocType === 1) return 'picture order type 1';
-	if (sps.maxReorderFrames && !sps.direct8x8Inference) return 'reordered frames';
-	if (pps.weightedBipredIdc === 1) return 'explicit weighted biprediction';
+	if (sps.maxReorderFrames) return 'reordered frames';
 	if (!pps.cabac) return 'CAVLC entropy coding';
 	// Turning an inter macroblock into an intra one would change how its neighbours predict.
 	if (pps.constrainedIntraPred) return 'constrained intra prediction';

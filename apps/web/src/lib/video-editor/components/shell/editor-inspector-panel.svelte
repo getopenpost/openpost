@@ -34,11 +34,31 @@
 			: undefined
 	);
 	const isText = $derived(item?.type === 'text');
-	// Warm the Animate tab while the user looks at Edit, so switching tabs is instant.
+	let warmedMotionPresets = false;
+	let warmedTextMotion = false;
+	// Warm the Animate tab during idle time after selection, so clip clicks never
+	// compete with module download/parse while tab switches still stay fast.
 	$effect(() => {
 		if (!itemId) return;
-		void import('../motion-presets-panel.svelte');
-		if (isText) void import('../text-motion-panel.svelte');
+		const needMotion = !warmedMotionPresets;
+		const needText = isText && !warmedTextMotion;
+		if (!needMotion && !needText) return;
+		const warm = () => {
+			if (needMotion) {
+				warmedMotionPresets = true;
+				void import('../motion-presets-panel.svelte');
+			}
+			if (needText) {
+				warmedTextMotion = true;
+				void import('../text-motion-panel.svelte');
+			}
+		};
+		if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+			const handle = window.requestIdleCallback(warm, { timeout: 1000 });
+			return () => window.cancelIdleCallback(handle);
+		}
+		const timer = setTimeout(warm, 300);
+		return () => clearTimeout(timer);
 	});
 	const headingText = $derived.by(() => {
 		if (editorSelection.transitionId) return m.video_editor_transition();

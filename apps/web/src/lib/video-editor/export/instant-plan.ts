@@ -21,6 +21,7 @@ import { getAudioPitchShiftSemitones, isAudioPitchShiftActive } from '../audio/a
 import { getAudioEffects, hasActiveAudioEffects } from '../audio/audio-effects';
 import type { AudioEqSettings } from '../audio/types';
 import { projectOutputDurationFrames } from '../media/render-plan';
+import { hasUnknownItemFields } from './item-safety';
 import {
 	audioContainerCodec,
 	containerSupportsAudioCodec,
@@ -302,6 +303,7 @@ function untimed(item: TimelineItem): boolean {
 /** The clip shows its source as recorded: nothing moves, times, fades or colours it. */
 export function unmodifiedVideo(item: TimelineItem, media: MediaMetadata): boolean {
 	return (
+		!hasUnknownItemFields(item) &&
 		untimed(item) &&
 		item.videoStreamIndex === undefined &&
 		neutralTransform(item, media) &&

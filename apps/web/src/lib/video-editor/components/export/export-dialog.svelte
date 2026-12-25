@@ -37,8 +37,9 @@
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
-	import { planInstantExport, type InstantSourceInfo } from '../../export/instant-plan';
-	import { probeInstantSources } from '../../export/instant-sources';
+	import { planInstantExport } from '../../export/instant-plan';
+	import { probeInstantSources, type ProbedSourceInfo } from '../../export/instant-sources';
+	import { diagnoseSplices } from '../../export/splice-reasons';
 	import {
 		audioCodecToEncode,
 		probeAudioEncoder,
@@ -50,7 +51,7 @@
 	import {
 		estimateExportSeconds,
 		exportFixesReachInstant,
-		exportReasons,
+		exportReasonsWithSplices,
 		type ExportReason
 	} from '../../export/export-fixes';
 	import { exportSpeedFactor } from '../../export/export-speed';
@@ -116,7 +117,7 @@
 	let codecSupport = $state<Partial<Record<VideoCodec, boolean>>>({});
 	let audioEncoderSupport = $state<Record<string, boolean>>({});
 	let webpSupported = $state<boolean | undefined>(undefined);
-	let instantSources = $state.raw<ReadonlyMap<string, InstantSourceInfo> | null>(null);
+	let instantSources = $state.raw<ReadonlyMap<string, ProbedSourceInfo> | null>(null);
 	let busyFix = $state<number | null>(null);
 	let submitError = $state('');
 	let destroyed = false;
@@ -363,7 +364,26 @@
 			streamingOutputAvailable: Boolean(globalThis.navigator?.storage?.getDirectory)
 		})
 	);
-	const reasons = $derived(plan ? exportReasons(plan) : []);
+	const spliceDiagnosis = $derived.by(() => {
+		if (!exportProject || !instantSources || kind !== 'video' || plan?.kind !== 'render')
+			return undefined;
+		return diagnoseSplices({
+			project: exportProject,
+			media: mediaPool.mediaList,
+			sources: instantSources,
+			settings: {
+				format: videoFormat,
+				codec,
+				quality,
+				width: output.width,
+				height: output.height,
+				burnSubtitles: effectiveSubtitles === 'burn',
+				startFrame: plan.startFrame,
+				totalFrames: Math.max(0, plan.endFrame - plan.startFrame)
+			}
+		});
+	});
+	const reasons = $derived(plan ? exportReasonsWithSplices(plan, spliceDiagnosis) : []);
 	const fixesReachInstant = $derived(plan ? exportFixesReachInstant(plan) : false);
 	// The model, scaled by how fast exports of this kind really ran on this device.
 	const estimateSeconds = $derived(
@@ -374,7 +394,8 @@
 				durationSeconds: preflight.range.frameCount / Math.max(1, fps),
 				width: output.width,
 				height: output.height,
-				fps
+				fps,
+				keptShare: spliceDiagnosis?.keptShare
 			})
 	);
 	const reasonContext = $derived<ReasonContext>({
@@ -524,6 +545,34 @@
 				refresh();
 			} finally {
 				busyFix = null;
+			}
+			return;
+		}
+		if (reason.kind === 'splice') {
+			const detail = reason.refusal.fix;
+			switch (detail?.kind) {
+				case 'use-standard-quality':
+					setQuality('standard');
+					return;
+				case 'use-high-quality':
+					setQuality('high');
+					return;
+				case 'use-source-size':
+					setResolution('source');
+					return;
+				case 'use-source-codec':
+					setCodec(detail.codec);
+					return;
+				case 'use-container':
+					setVideoFormat(detail.format);
+					return;
+				case 'show-on-timeline': {
+					if (!isActiveSequence) return;
+					editorSelection.selectItems(detail.itemIds);
+					if (reason.refusal.frame !== undefined) setCurrentFrame(reason.refusal.frame);
+					open = false;
+					return;
+				}
 			}
 			return;
 		}

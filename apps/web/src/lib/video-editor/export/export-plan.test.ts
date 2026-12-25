@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project, TimelineTrack } from '../project/types';
-import { planExportForRender } from './export-plan';
+import { planExportForRender, preflightExport } from './export-plan';
 import * as instantSources from './instant-sources';
 
 const V1: TimelineTrack = {
@@ -122,5 +122,35 @@ describe('planExportForRender', () => {
 			[makeMedia(1920, 1080)]
 		);
 		expect(probeSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it('includes splice refusals and one-click fixes in preflightExport for rendered video exports', async () => {
+		vi.spyOn(instantSources, 'probeInstantSources').mockResolvedValue(new Map());
+		const result = await preflightExport(
+			makeProject(true),
+			{
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'draft',
+				width: 1920,
+				height: 1080,
+				subtitleMode: 'none',
+				range: { startFrame: 0, endFrame: 180 }
+			},
+			{
+				media: [makeMedia(1920, 1080)],
+				mediaStatuses: { m1: 'ready' },
+				probeVideoCodec: async () => true,
+				probeAudio: async () => true
+			}
+		);
+		expect(result.plan.kind).toBe('render');
+		expect(result.splice?.keptShare).toBe(0);
+		expect(result.splice?.refusals).toContainEqual(
+			expect.objectContaining({
+				code: 'draft-quality',
+				fix: { kind: 'use-standard-quality' }
+			})
+		);
 	});
 });

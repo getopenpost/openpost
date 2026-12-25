@@ -123,7 +123,7 @@ import type { DamageSegmentEncoder, FrameStepKey } from './damage-segment';
 import { ENCODER_INPUT, joinedDecoderConfig, prepareSplices } from './splice-job';
 import type { SegmentSplicer } from './splice-segment';
 import type { SpliceStretch } from '../export/splice-plan';
-import type { DamageMode } from '../export/static-plan';
+import { deepEqualValues, sameResolvedItem, type DamageMode } from '../export/static-plan';
 import {
 	KEY_FRAME_SECONDS,
 	SPLICE_FAILED,
@@ -242,29 +242,32 @@ function frameStepKey(
 	for (const step of steps) {
 		if ('transition' in step) return null;
 		const { item, source, alpha, masks } = step;
-		if (item.type === 'composition') return null;
-		if (item.type === 'background' && item.background?.kind === 'shader') return null;
+		if (item.type === 'composition' || item.type === 'lottie') return null;
+		if (
+			item.type === 'background' &&
+			item.background?.kind !== 'mesh-gradient' &&
+			item.background?.kind !== 'pattern'
+		) {
+			return null;
+		}
 		layers.push({
 			id: item.id,
 			source: source?.source ?? null,
 			revision: source?.revision,
 			alpha,
-			propsKey: JSON.stringify([
-				item.transform,
-				item.crop,
-				item.effects,
-				item.background,
-				item.clipShadow,
-				frameOf(item),
-				motionFrameOf(item),
-				source?.turns,
-				masks
-			])
+			item,
+			demoFrame: frameOf(item),
+			motionFrame: motionFrameOf(item),
+			turns: source?.turns,
+			solidColor: source?.solidColor,
+			width: source?.width,
+			height: source?.height,
+			masks
 		});
 	}
 	return {
 		background,
-		outputEffectsKey: outputEffects?.length ? JSON.stringify(outputEffects) : '',
+		outputEffects: outputEffects?.length ? outputEffects : undefined,
 		layers
 	};
 }
@@ -272,8 +275,8 @@ function frameStepKey(
 function sameFrameStepKey(a: FrameStepKey, b: FrameStepKey): boolean {
 	if (
 		a.background !== b.background ||
-		a.outputEffectsKey !== b.outputEffectsKey ||
-		a.layers.length !== b.layers.length
+		a.layers.length !== b.layers.length ||
+		!deepEqualValues(a.outputEffects, b.outputEffects)
 	) {
 		return false;
 	}
@@ -285,7 +288,14 @@ function sameFrameStepKey(a: FrameStepKey, b: FrameStepKey): boolean {
 			la.source !== lb.source ||
 			la.revision !== lb.revision ||
 			la.alpha !== lb.alpha ||
-			la.propsKey !== lb.propsKey
+			la.turns !== lb.turns ||
+			la.width !== lb.width ||
+			la.height !== lb.height ||
+			!deepEqualValues(la.solidColor, lb.solidColor) ||
+			!sameResolvedItem(la.item as TimelineItem, lb.item as TimelineItem) ||
+			!deepEqualValues(la.demoFrame, lb.demoFrame) ||
+			!deepEqualValues(la.motionFrame, lb.motionFrame) ||
+			!deepEqualValues(la.masks, lb.masks)
 		) {
 			return false;
 		}

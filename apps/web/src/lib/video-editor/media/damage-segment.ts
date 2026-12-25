@@ -141,13 +141,20 @@ export interface DamageFrameSource {
 /** Opaque frame-equality snapshot returned by `TimelineFrameRenderer.renderIfChanged`. */
 export interface FrameStepKey {
 	background: string | null;
-	outputEffectsKey: string;
+	outputEffects: unknown;
 	layers: Array<{
 		id: string;
 		source: CanvasImageSource | null;
 		revision: number | undefined;
 		alpha: number;
-		propsKey: string;
+		item: unknown;
+		demoFrame: unknown;
+		motionFrame: unknown;
+		turns: number | undefined;
+		solidColor: readonly [number, number, number, number] | undefined;
+		width: number | undefined;
+		height: number | undefined;
+		masks: unknown;
 	}>;
 }
 

@@ -71,7 +71,7 @@ OpenPost also publishes its experimental MCP Server Card at
 the real Streamable HTTP endpoint and supported protocol versions. OAuth details
 remain in the RFC 9728 metadata instead of a card-specific auth object.
 
-The default `/mcp` endpoint advertises 18 everyday core operations directly
+The default `/mcp` endpoint advertises the everyday core operations directly
 plus `search_operations`, `query_operation`, `execute_operation`, and the Apps
 widget renderers, keeping the initial tool listing under 12,000 tokens. Every
 canonical operation declares one group (`core`, `publishing`, `ideas`, `inbox`,

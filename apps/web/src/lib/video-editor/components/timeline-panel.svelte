@@ -119,6 +119,7 @@
 		planSlideGesture,
 		planTrimGesture
 	} from '#lib/video-editor/timeline/edit-gesture.ts';
+	import { applyRateStretchFromBaseline } from '#lib/video-editor/timeline/actions/speed-change.ts';
 	import {
 		buildBaselineMap,
 		editPreviewStore
@@ -2198,14 +2199,15 @@
 			);
 			if (!plan) return;
 			activeSnapTarget = plan.snapTarget;
-			previewUpdateItems([
-				{ id: drag.id, patch: plan.patch },
-				...(plan.linkedPatches ?? []),
-				...plan.moves.map((move) => ({
-					id: move.id,
-					patch: { from: move.from }
-				}))
-			]);
+			applyRateStretchFromBaseline({
+				baseline: drag.beforeSnapshot,
+				anchorId: drag.id,
+				handle: drag.stretchHandle,
+				anchorPatch: plan.patch,
+				linkedPatches: plan.linkedPatches,
+				moves: plan.moves,
+				ripple: !editorSettings.speedKeepOtherClipsInPlace
+			});
 			return;
 		}
 		if (drag.ripple) {
@@ -2391,6 +2393,7 @@
 		if (cancelled) {
 			if (
 				timelineStore.items !== completed.beforeSnapshot.items ||
+				timelineStore.markers !== completed.beforeSnapshot.markers ||
 				transitionsStore.list !== completed.beforeSnapshot.transitions
 			) {
 				restoreSnapshot(completed.beforeSnapshot);
@@ -2682,9 +2685,10 @@
 				...(plan.linkedPatches ?? [])
 			]);
 		} else if (isRateStretchKind(kind)) {
+			const handle = rateStretchHandle(kind);
 			const plan = planRateStretchGesture(
 				item,
-				rateStretchHandle(kind),
+				handle,
 				delta,
 				editItems,
 				fps,
@@ -2693,14 +2697,15 @@
 				before.transitions
 			);
 			if (plan) {
-				timelineStore._updateItems([
-					{ id: item.id, patch: plan.patch },
-					...(plan.linkedPatches ?? []),
-					...plan.moves.map((move) => ({
-						id: move.id,
-						patch: { from: move.from }
-					}))
-				]);
+				applyRateStretchFromBaseline({
+					baseline: before,
+					anchorId: item.id,
+					handle,
+					anchorPatch: plan.patch,
+					linkedPatches: plan.linkedPatches,
+					moves: plan.moves,
+					ripple: !editorSettings.speedKeepOtherClipsInPlace
+				});
 			}
 		} else if (event.altKey) {
 			const neighbor = findRollingNeighbor(item, kind);

@@ -2,17 +2,29 @@
  * Tests for registered commands (`clip.stabilize`, `motion.follow`, `clip.hide`),
  * multi-item agent invocation, undo/redo, and inspector/agent exposure.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { EditorCommandRegistry } from './registry';
 import { motionCommands } from './motion-commands';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { seedCameraMotionCache } from '../media/source-motion/camera-motion-client';
+import * as objectTrackerClient from '../media/source-motion/object-tracker-client';
 import { applyFollowKeyframes } from '../timeline/actions/motion-stabilize';
 import { inspectorSections } from '../inspector/inspector-sections';
 import { inspectVideoItem } from '#lib/editor-agent/video-inspect.svelte.ts';
+import { isStabilizationOutOfMeasuredRange } from '../motion/stabilize-math';
+import { resolveHideAreasAtTime } from '../motion/hide-render';
+import { createCompoundClip, dissolveCompoundClip } from '../sequences/sequence-actions';
+import { buildCameraGroup, cameraGroupPieces, switchCamera } from '../multicam/multicam-actions';
+import { cameraGroup } from '../multicam/angles';
+import { copyTimelineItems, planTimelineClipboardPaste } from '../timeline/item-clipboard';
+import { duplicateItems } from '../timeline/actions/items';
+import { replaceClipWithEnhancedMedia } from '../timeline/actions/replace-clip-media';
+import { setKeptRanges } from '../timeline/actions/quick-trim';
+import { joinedTimelineItem } from '../timeline/join-items';
 import type { CameraMotionTrack } from '../motion/types';
 
 function makeMedia(id: string): MediaMetadata {
@@ -233,5 +245,296 @@ describe('motionCommands (Steady, Follow, Hide)', () => {
 		commandHistory.undo();
 		expect(timelineStore.itemById.get('title-1')!.vectorKeyframes).toBeUndefined();
 		expect(timelineStore.itemById.get('clip-1')!.vectorKeyframes).toBeUndefined();
+	});
+
+	it('never shrinks hideAreas on trim/extend and shares the reference across splits', async () => {
+		const longMedia = { ...makeMedia('m-long'), duration: 6 };
+		mediaPool.upsert(longMedia, 'ready');
+		timelineStore._setItems([
+			{
+				id: 'long-1',
+				trackId: 'v1',
+				from: 0,
+				durationInFrames: 180,
+				label: 'Long',
+				type: 'video',
+				mediaId: 'm-long',
+				sourceStart: 0,
+				sourceEnd: 180,
+				sourceDuration: 180,
+				sourceFps: 30,
+				sourceWidth: 1920,
+				sourceHeight: 1080
+			}
+		]);
+		const add = await registry.invoke('clip.hide', {
+			itemId: 'long-1',
+			areas: [{ id: 'plate', mode: 'cover', box: { x: 0.2, y: 0.2, width: 0.2, height: 0.2 } }]
+		});
+		expect(add.ok).toBe(true);
+		const originalAreas = timelineStore.itemById.get('long-1')!.hideAreas!;
+		expect(originalAreas[0]!.start).toBeUndefined();
+		expect(originalAreas[0]!.end).toBeUndefined();
+
+		// Trim down to [2s..4s], then drag edges back out to [0s..6s].
+		timelineStore._updateItems([
+			{ id: 'long-1', patch: { from: 60, durationInFrames: 60, sourceStart: 60, sourceEnd: 120 } }
+		]);
+		timelineStore._updateItems([
+			{ id: 'long-1', patch: { from: 0, durationInFrames: 180, sourceStart: 0, sourceEnd: 180 } }
+		]);
+		const restored = timelineStore.itemById.get('long-1')!;
+		expect(restored.hideAreas).toBe(originalAreas);
+		expect(resolveHideAreasAtTime(restored.hideAreas, 0.5)).toHaveLength(1);
+		expect(resolveHideAreasAtTime(restored.hideAreas, 5.5)).toHaveLength(1);
+
+		// Split shares the exact hideAreas array reference between both halves.
+		const split = timelineStore._splitItem('long-1', 90);
+		expect(split).not.toBeNull();
+		expect(split!.leftItem.hideAreas).toBe(originalAreas);
+		expect(split!.rightItem.hideAreas).toBe(originalAreas);
+	});
+
+	it('reports whole range lost and widens box when object tracker returns no result for an area', async () => {
+		const spy = vi.spyOn(objectTrackerClient, 'trackObjectsInSource').mockResolvedValueOnce({
+			results: {}
+		});
+		try {
+			const res = await registry.invoke('clip.hide', {
+				itemId: 'clip-1',
+				areas: [
+					{
+						id: 'missing-track',
+						mode: 'blur',
+						box: { x: 0.3, y: 0.3, width: 0.15, height: 0.15 },
+						follow: true
+					}
+				]
+			});
+			expect(res.ok).toBe(true);
+			if (!res.ok) return;
+			const area = timelineStore.itemById.get('clip-1')!.hideAreas![0]!;
+			expect(area.lostRanges).toHaveLength(1);
+			expect(area.path?.length).toBeGreaterThanOrEqual(2);
+			expect(area.path![0]!.lost).toBe(true);
+			expect(area.path![0]!.width).toBeGreaterThan(0.15 * 1.2);
+			expect('warnings' in res && Array.isArray(res.warnings) ? res.warnings : []).toHaveLength(1);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it('carries hiding across multicam switches, compounds, paste, duplicate, replace media, quick trim, and join', async () => {
+		const camA = { ...makeMedia('cam-a'), duration: 4 };
+		const camB = { ...makeMedia('cam-b'), duration: 4 };
+		mediaPool.upsert(camA, 'ready');
+		mediaPool.upsert(camB, 'ready');
+
+		const groupComp = buildCameraGroup(
+			[
+				{ media: camA, name: 'Cam A', offsetSeconds: 0, driftPpm: 0 },
+				{ media: camB, name: 'Cam B', offsetSeconds: 0, driftPpm: 0 }
+			],
+			{ name: 'Interview', fps: 30, width: 1920, height: 1080 }
+		);
+		sequenceStore.addComposition(groupComp, false);
+		const placed = cameraGroupPieces(groupComp, {
+			from: 0,
+			videoTrackId: 'v1',
+			fps: 30
+		});
+		timelineStore._setItems(placed.items);
+		const pieceId = placed.items[0]!.id;
+		const parsedGroup = cameraGroup(groupComp)!;
+		const angleA = parsedGroup.angles[0]!;
+		const angleB = parsedGroup.angles[1]!;
+
+		// Hide an area on Cam A.
+		const hideRes = await registry.invoke('clip.hide', {
+			itemId: pieceId,
+			areas: [{ id: 'face-a', mode: 'cover', box: { x: 0.4, y: 0.2, width: 0.2, height: 0.2 } }]
+		});
+		expect(hideRes.ok).toBe(true);
+
+		// Switch second half to Cam B -> Cam B must NOT inherit Cam A's hiding.
+		const switchedB = switchCamera(pieceId, angleB, 60);
+		expect(switchedB).not.toBeNull();
+		const pieceB = timelineStore.itemById.get(switchedB!.itemId)!;
+		expect(pieceB.hideAreas).toBeUndefined();
+
+		// Switch that piece back to Cam A -> Cam A's hiding returns.
+		const switchedBack = switchCamera(pieceB.id, angleA);
+		expect(switchedBack).not.toBeNull();
+		const pieceARestored = timelineStore.itemById.get(switchedBack!.itemId)!;
+		expect(pieceARestored.hideAreas?.some((a) => a.id === 'face-a')).toBe(true);
+
+		// Even if ALL Cam A pieces are switched away to Cam B and then back to Cam A, hiding survives.
+		const allB = switchCamera(pieceARestored.id, angleB);
+		expect(timelineStore.itemById.get(allB!.itemId)!.hideAreas).toBeUndefined();
+		const backA = switchCamera(allB!.itemId, angleA);
+		expect(
+			timelineStore.itemById.get(backA!.itemId)!.hideAreas?.some((a) => a.id === 'face-a')
+		).toBe(true);
+
+		// Compound clip create + dissolve keeps hiding.
+		const compId = createCompoundClip([backA!.itemId], 'Compound');
+		expect(compId).not.toBeNull();
+		const nested = sequenceStore.compositionById.get(compId!)!;
+		expect(nested.items[0]!.hideAreas?.some((a) => a.id === 'face-a')).toBe(true);
+		const wrapper = timelineStore.items.find((i) => i.compositionId === compId)!;
+		const restoredIds = dissolveCompoundClip(wrapper.id);
+		const dissolved = timelineStore.itemById.get(restoredIds[0]!)!;
+		expect(dissolved.hideAreas?.some((a) => a.id === 'face-a')).toBe(true);
+
+		// Paste & Duplicate preserve hiding.
+		const copied = copyTimelineItems([dissolved]);
+		const pasted = planTimelineClipboardPaste({
+			clipboard: copied,
+			currentFrame: 200,
+			existingItems: timelineStore.items,
+			tracks: timelineStore.tracks,
+			activeTrackId: 'v1'
+		});
+		expect(pasted[0]!.hideAreas?.some((a) => a.id === 'face-a')).toBe(true);
+		const dupIds = duplicateItems([dissolved.id]);
+		expect(timelineStore.itemById.get(dupIds[0]!)!.hideAreas?.some((a) => a.id === 'face-a')).toBe(
+			true
+		);
+
+		// Replace media keeps hiding.
+		const enhanced = { ...camA, id: 'cam-a-upscaled', width: 3840, height: 2160 };
+		mediaPool.upsert(enhanced, 'ready');
+		expect(replaceClipWithEnhancedMedia(dissolved.id, enhanced)).toBe(true);
+		expect(
+			timelineStore.itemById.get(dissolved.id)!.hideAreas?.some((a) => a.id === 'face-a')
+		).toBe(true);
+
+		// Quick trim preserves hiding onto newly created kept-range clips.
+		expect(
+			setKeptRanges(enhanced, [
+				{ start: 0.5, end: 1.5 },
+				{ start: 2.0, end: 3.0 }
+			])
+		).toBe(true);
+		const trimmedClips = timelineStore.items.filter((i) => i.mediaId === enhanced.id);
+		expect(trimmedClips).toHaveLength(2);
+		expect(trimmedClips.every((c) => c.hideAreas?.some((a) => a.id === 'face-a'))).toBe(true);
+
+		// Joining clips merges hide areas added on the right half.
+		const leftHalf = {
+			...trimmedClips[0]!,
+			from: 0,
+			durationInFrames: 30,
+			sourceStart: 0,
+			sourceEnd: 30,
+			originId: 'orig-join'
+		};
+		const rightHalf = {
+			...trimmedClips[0]!,
+			id: 'right-half',
+			from: 30,
+			durationInFrames: 30,
+			sourceStart: 30,
+			sourceEnd: 60,
+			originId: 'orig-join',
+			hideAreas: [
+				...(leftHalf.hideAreas ?? []),
+				{
+					id: 'right-only',
+					mode: 'blur' as const,
+					box: { x: 0.1, y: 0.1, width: 0.1, height: 0.1 }
+				}
+			]
+		};
+		const joined = joinedTimelineItem([leftHalf, rightHalf]);
+		expect(joined?.hideAreas?.map((a) => a.id)).toContain('right-only');
+	});
+
+	it('pads steady slices by 2 s, preserves them on trim, and flags out-of-range extensions until measured again', async () => {
+		const longMedia = { ...makeMedia('m-6s'), duration: 6 };
+		const samples = Array.from({ length: 180 }, (_, i) => ({
+			time: i / 30,
+			dx: i === 0 ? 0 : (Math.sin(i * 1.1) - Math.sin((i - 1) * 1.1)) * 0.02,
+			dy: 0,
+			dTheta: 0,
+			dLogScale: 0,
+			inliers: 40,
+			cut: false
+		}));
+		mediaPool.upsert(longMedia, 'ready');
+		seedCameraMotionCache(longMedia, {
+			version: 1,
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			duration: 6,
+			samples
+		});
+		timelineStore._setItems([
+			{
+				id: 'mid-clip',
+				trackId: 'v1',
+				from: 0,
+				durationInFrames: 30,
+				label: 'Mid',
+				type: 'video',
+				mediaId: 'm-6s',
+				sourceStart: 75, // 2.5s
+				sourceEnd: 105, // 3.5s
+				sourceDuration: 180,
+				sourceFps: 30
+			}
+		]);
+
+		const res = await registry.invoke('clip.stabilize', { itemId: 'mid-clip', strength: 0.8 });
+		expect(res.ok).toBe(true);
+		const measured = timelineStore.itemById.get('mid-clip')!;
+		const slice = measured.stabilization!.track!;
+		// 2 s padding on each side of [2.5s, 3.5s] => covers ~[0.5s, 5.5s].
+		expect(slice.samples[0]!.time).toBeLessThanOrEqual(0.6);
+		expect(slice.samples.at(-1)!.time).toBeGreaterThanOrEqual(5.4);
+		expect(isStabilizationOutOfMeasuredRange(measured, 30)).toBe(false);
+
+		// Trimming shorter must NOT discard the padded slice.
+		timelineStore._updateItems([
+			{ id: 'mid-clip', patch: { durationInFrames: 12, sourceStart: 84, sourceEnd: 96 } }
+		]);
+		expect(timelineStore.itemById.get('mid-clip')!.stabilization!.track!.samples.length).toBe(
+			slice.samples.length
+		);
+
+		// Extending all the way to [0s, 6s] leaves the padded [0.5s, 5.5s] slice.
+		timelineStore._updateItems([
+			{ id: 'mid-clip', patch: { durationInFrames: 180, sourceStart: 0, sourceEnd: 180 } }
+		]);
+		const extended = timelineStore.itemById.get('mid-clip')!;
+		expect(isStabilizationOutOfMeasuredRange(extended, 30)).toBe(true);
+
+		// "Measure again" re-slices from the cached full track instantly.
+		const refresh = await registry.invoke('clip.stabilize', { itemId: 'mid-clip', strength: 0.8 });
+		expect(refresh.ok).toBe(true);
+		expect(isStabilizationOutOfMeasuredRange(timelineStore.itemById.get('mid-clip')!, 30)).toBe(
+			false
+		);
+	});
+
+	it('returns specific messages for locked tracks, non-video items, and missing targets', async () => {
+		const nonVideo = await registry.invoke('clip.stabilize', { itemId: 'title-1' });
+		expect(nonVideo.ok).toBe(false);
+		if (!nonVideo.ok) expect(nonVideo.message).toMatch(/video clip/i);
+
+		const missing = await registry.invoke('clip.hide', { itemId: 'does-not-exist' });
+		expect(missing.ok).toBe(false);
+		if (!missing.ok) expect(missing.message).toMatch(/select a video clip/i);
+
+		timelineStore._setTracks(
+			timelineStore.tracks.map((t) => (t.id === 'v1' ? { ...t, locked: true } : t))
+		);
+		const locked = await registry.invoke('clip.hide', {
+			itemId: 'clip-1',
+			areas: [{ mode: 'cover', box: { x: 0.1, y: 0.1, width: 0.2, height: 0.2 } }]
+		});
+		expect(locked.ok).toBe(false);
+		if (!locked.ok) expect(locked.message).toMatch(/unlock/i);
 	});
 });

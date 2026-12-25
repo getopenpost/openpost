@@ -24,6 +24,7 @@ import { buildSafeHidePath } from '../media/source-motion/object-tracker';
 import {
 	DEFAULT_STABILIZATION_MAX_CROP,
 	DEFAULT_STABILIZATION_STRENGTH,
+	STABILIZATION_SLICE_PADDING_SECONDS,
 	sliceCameraMotionTrack,
 	solveStabilizationPlan
 } from '../motion/stabilize-math';
@@ -67,6 +68,27 @@ function sourceKey(mediaId: string, videoStreamIndex?: number): string {
 	return `${mediaId}:${videoStreamIndex ?? 0}`;
 }
 
+function actionFailureMessage(code: 'missing' | 'locked' | 'invalid'): string {
+	switch (code) {
+		case 'locked':
+			return m.motion_error_locked();
+		case 'missing':
+			return m.motion_error_no_clip();
+		default:
+			return m.motion_error_not_video();
+	}
+}
+
+function validateVideoClip(itemId: string): string | null {
+	const item = timelineStore.itemById.get(itemId);
+	if (!item) return m.motion_error_no_clip();
+	if (item.type !== 'video') return m.motion_error_not_video();
+	if (isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)) {
+		return m.motion_error_locked();
+	}
+	return null;
+}
+
 export const stabilizeClipCommand = defineEditorCommand({
 	id: 'clip.stabilize',
 	label: m.motion_steady,
@@ -84,26 +106,28 @@ export const stabilizeClipCommand = defineEditorCommand({
 	}),
 	enabled: (_ctx, args) => {
 		const ids = args.itemIds ?? (args.itemId ? [args.itemId] : []);
-		if (ids.length === 0) return m.demo_invalid();
+		if (ids.length === 0) return m.motion_error_no_clip();
 		for (const itemId of ids) {
-			const item = timelineStore.itemById.get(itemId);
-			if (
-				!item ||
-				item.type !== 'video' ||
-				isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
-			) {
-				return m.demo_invalid();
-			}
+			const problem = validateVideoClip(itemId);
+			if (problem) return problem;
 		}
 		return true;
 	},
 	run: async (_ctx, args) => {
 		const ids = [...new Set(args.itemIds ?? (args.itemId ? [args.itemId] : []))];
-		if (ids.length === 0) return commandFailure('invalid_target', m.demo_invalid());
+		if (ids.length === 0) return commandFailure('invalid_target', m.motion_error_no_clip());
 
 		const clips = ids.map((itemId) => timelineStore.itemById.get(itemId));
-		if (clips.some((clip) => !clip || clip.type !== 'video')) {
-			return commandFailure('invalid_target', m.demo_invalid());
+		for (const itemId of ids) {
+			const problem = validateVideoClip(itemId);
+			if (problem) {
+				const item = timelineStore.itemById.get(itemId);
+				const code =
+					item && isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
+						? 'locked'
+						: 'invalid_target';
+				return commandFailure(code, problem);
+			}
 		}
 
 		if (!args.enabled) {
@@ -116,7 +140,7 @@ export const stabilizeClipCommand = defineEditorCommand({
 					};
 				})
 			);
-			if (!result.ok) return commandFailure(result.code, m.demo_invalid());
+			if (!result.ok) return commandFailure(result.code, actionFailureMessage(result.code));
 			return {
 				ok: true,
 				changed: true,
@@ -131,7 +155,7 @@ export const stabilizeClipCommand = defineEditorCommand({
 			if (!clip) continue;
 			if (!clip.mediaId) {
 				if (clip.stabilization?.track) continue;
-				return commandFailure('missing_media', m.motion_steady_unable());
+				return commandFailure('missing_media', m.motion_error_missing_media());
 			}
 			const key = sourceKey(clip.mediaId, clip.videoStreamIndex);
 			if (tracksBySource.has(key)) continue;
@@ -141,7 +165,7 @@ export const stabilizeClipCommand = defineEditorCommand({
 					tracksBySource.set(key, clip.stabilization.track);
 					continue;
 				}
-				return commandFailure('missing_media', m.motion_steady_unable());
+				return commandFailure('missing_media', m.motion_error_missing_media());
 			}
 			const existing = cachedCameraMotion(media, clip.videoStreamIndex);
 			if (existing) {
@@ -156,9 +180,9 @@ export const stabilizeClipCommand = defineEditorCommand({
 				tracksBySource.set(key, measured);
 			} catch (error) {
 				if (isAbortError(error)) {
-					return commandFailure('cancelled', m.common_cancel(), { silent: true });
+					return commandFailure('cancelled', m.motion_error_cancelled(), { silent: true });
 				}
-				return commandFailure('analysis_failed', m.demo_failed());
+				return commandFailure('analysis_failed', m.motion_steady_unable());
 			} finally {
 				if (motionSession.busyItemId === clip.id) motionSession.busyItemId = null;
 			}
@@ -181,11 +205,19 @@ export const stabilizeClipCommand = defineEditorCommand({
 					: undefined) ?? clip.stabilization?.track;
 			if (!fullTrack) continue;
 			const span = getItemSourceSpanSeconds(clip, timelineStore.fps);
-			const sliced = span ? sliceCameraMotionTrack(fullTrack, span.start, span.end) : fullTrack;
+			const sliced = span
+				? sliceCameraMotionTrack(
+						fullTrack,
+						Math.max(0, span.start - STABILIZATION_SLICE_PADDING_SECONDS),
+						span.end + STABILIZATION_SLICE_PADDING_SECONDS
+					)
+				: fullTrack;
 			const plan = solveStabilizationPlan(sliced, {
 				strength: args.strength,
 				lock: args.lock,
-				maxCrop: args.maxCrop
+				maxCrop: args.maxCrop,
+				startSeconds: span?.start,
+				endSeconds: span?.end
 			});
 			updates.push({
 				itemId: clip.id,
@@ -207,7 +239,7 @@ export const stabilizeClipCommand = defineEditorCommand({
 		}
 
 		const applied = applyClipStabilization(updates);
-		if (!applied.ok) return commandFailure(applied.code, m.demo_invalid());
+		if (!applied.ok) return commandFailure(applied.code, actionFailureMessage(applied.code));
 		const unableOnly = report.every((entry) => entry.status === 'unable');
 		return {
 			ok: true,
@@ -240,7 +272,8 @@ export const followObjectCommand = defineEditorCommand({
 	}),
 	enabled: (_ctx, args) => {
 		const source = timelineStore.itemById.get(args.sourceItemId);
-		if (!source || source.type !== 'video') return m.demo_invalid();
+		if (!source) return m.motion_error_no_clip();
+		if (source.type !== 'video') return m.motion_error_not_video();
 		if (!args.createZoom && !(args.targetItemIds && args.targetItemIds.length > 0)) {
 			return m.motion_follow_pick_target();
 		}
@@ -248,11 +281,12 @@ export const followObjectCommand = defineEditorCommand({
 	},
 	run: async (_ctx, args) => {
 		const source = timelineStore.itemById.get(args.sourceItemId);
-		if (!source || source.type !== 'video' || !source.mediaId) {
-			return commandFailure('invalid_target', m.demo_invalid());
-		}
+		if (!source) return commandFailure('invalid_target', m.motion_error_no_clip());
+		if (source.type !== 'video')
+			return commandFailure('invalid_target', m.motion_error_not_video());
+		if (!source.mediaId) return commandFailure('missing_media', m.motion_error_missing_media());
 		const media = mediaPool.get(source.mediaId);
-		if (!media) return commandFailure('missing_media', m.demo_failed());
+		if (!media) return commandFailure('missing_media', m.motion_error_missing_media());
 
 		const clipStart = source.from;
 		const clipEnd = source.from + source.durationInFrames - 1;
@@ -280,7 +314,7 @@ export const followObjectCommand = defineEditorCommand({
 			});
 			const result = tracked.results.follow;
 			if (!result || result.samples.length === 0) {
-				return commandFailure('tracking_failed', m.demo_failed());
+				return commandFailure('tracking_failed', m.motion_error_nothing_found());
 			}
 			const applied = applyFollowKeyframes({
 				sourceItemId: source.id,
@@ -295,7 +329,7 @@ export const followObjectCommand = defineEditorCommand({
 				canvasWidth: sequenceStore.activeWidth,
 				canvasHeight: sequenceStore.activeHeight
 			});
-			if (!applied.ok) return commandFailure(applied.code, m.demo_invalid());
+			if (!applied.ok) return commandFailure(applied.code, actionFailureMessage(applied.code));
 
 			motionSession.lastFollow = {
 				sourceItemId: source.id,
@@ -322,9 +356,9 @@ export const followObjectCommand = defineEditorCommand({
 			};
 		} catch (error) {
 			if (isAbortError(error)) {
-				return commandFailure('cancelled', m.common_cancel(), { silent: true });
+				return commandFailure('cancelled', m.motion_error_cancelled(), { silent: true });
 			}
-			return commandFailure('tracking_failed', m.demo_failed());
+			return commandFailure('tracking_failed', m.motion_error_nothing_found());
 		} finally {
 			if (motionSession.busyItemId === source.id) motionSession.busyItemId = null;
 		}
@@ -355,29 +389,23 @@ export const hideClipAreasCommand = defineEditorCommand({
 	scope: 'timeline',
 	exclusive: true,
 	description:
-		'Add, update, or remove one or many hidden areas (blur, pixelate, or solid cover) on a video clip over a time range, still or following a moving subject. When tracking loses the subject, the last box is held and widened so no frame is ever left unhidden.',
+		'Add, update, or remove one or many hidden areas (blur, pixelate, or solid cover) on a video clip over an optional time range (omit start/end to cover the whole clip), still or following a moving subject. When tracking loses the subject or fails, the box is held and widened so no frame is ever left unhidden.',
 	args: z.object({
 		itemId: id,
 		areas: z.array(hideAreaInputSchema).optional(),
 		removeIds: z.array(id).optional(),
 		clear: z.boolean().default(false)
 	}),
-	enabled: (_ctx, args) => {
-		const item = timelineStore.itemById.get(args.itemId);
-		return (
-			(Boolean(item) &&
-				item!.type === 'video' &&
-				!isTrackEffectivelyLocked(item!.trackId, timelineStore.tracks)) ||
-			m.demo_invalid()
-		);
-	},
+	enabled: (_ctx, args) => validateVideoClip(args.itemId) ?? true,
 	run: async (_ctx, args) => {
+		const problem = validateVideoClip(args.itemId);
 		const item = timelineStore.itemById.get(args.itemId);
-		if (!item || item.type !== 'video') {
-			return commandFailure('invalid_target', m.demo_invalid());
-		}
-		if (isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)) {
-			return commandFailure('locked', m.demo_invalid());
+		if (problem || !item) {
+			const code =
+				item && isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
+					? 'locked'
+					: 'invalid_target';
+			return commandFailure(code, problem ?? m.motion_error_no_clip());
 		}
 
 		const span = getItemSourceSpanSeconds(item, timelineStore.fps) ?? {
@@ -387,8 +415,11 @@ export const hideClipAreasCommand = defineEditorCommand({
 
 		const requestedAreas = args.areas ?? [];
 		const prepared: HideArea[] = requestedAreas.map((entry) => {
-			const start = Math.max(span.start, Math.min(span.end, entry.start ?? span.start));
-			const end = Math.max(start, Math.min(span.end, entry.end ?? span.end));
+			const hasBoth = entry.start !== undefined && entry.end !== undefined;
+			const start = hasBoth ? Math.min(entry.start!, entry.end!) : entry.start;
+			const end = hasBoth ? Math.max(entry.start!, entry.end!) : entry.end;
+			const effStart = start ?? span.start;
+			const effEnd = end ?? span.end;
 			const existing = entry.id ? item.hideAreas?.find((a) => a.id === entry.id) : undefined;
 			return {
 				id: entry.id ?? crypto.randomUUID(),
@@ -398,10 +429,10 @@ export const hideClipAreasCommand = defineEditorCommand({
 				strength: entry.strength,
 				color: entry.color,
 				box: entry.box,
-				start,
-				end,
+				...(start !== undefined ? { start } : undefined),
+				...(end !== undefined ? { end } : undefined),
 				follow: entry.follow,
-				anchorTime: Math.max(start, Math.min(end, entry.anchorTime ?? start)),
+				anchorTime: Math.max(effStart, Math.min(effEnd, entry.anchorTime ?? effStart)),
 				enabled: entry.enabled,
 				path: entry.follow ? existing?.path : undefined,
 				lostRanges: entry.follow ? existing?.lostRanges : undefined
@@ -414,28 +445,39 @@ export const hideClipAreasCommand = defineEditorCommand({
 
 		if (toTrack.length > 0) {
 			const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
-			if (!media) return commandFailure('missing_media', m.demo_failed());
-			const trackStart = Math.min(...toTrack.map((a) => a.start));
-			const trackEnd = Math.max(...toTrack.map((a) => a.end));
+			if (!media) return commandFailure('missing_media', m.motion_error_missing_media());
+			const rangeOf = (area: HideArea) => {
+				const s = area.start ?? span.start;
+				const e = area.end ?? span.end;
+				return { start: Math.min(s, e), end: Math.max(s, e) };
+			};
+			const trackStart = Math.min(...toTrack.map((a) => rangeOf(a).start));
+			const trackEnd = Math.max(...toTrack.map((a) => rangeOf(a).end));
 			motionSession.busyItemId = item.id;
 			try {
 				const tracked = await trackObjectsInSource(media, {
 					videoStreamIndex: item.videoStreamIndex,
 					startSeconds: trackStart,
 					endSeconds: trackEnd,
-					targets: toTrack.map((area) => ({
-						id: area.id,
-						box: area.box,
-						anchorTime: area.anchorTime ?? area.start
-					}))
+					targets: toTrack.map((area) => {
+						const r = rangeOf(area);
+						return {
+							id: area.id,
+							box: area.box,
+							anchorTime: area.anchorTime ?? r.start
+						};
+					})
 				});
 				for (const area of toTrack) {
+					const r = rangeOf(area);
 					const raw = tracked.results[area.id];
-					if (!raw) continue;
-					const inRange = raw.samples.filter(
-						(sample) => sample.time >= area.start - 0.05 && sample.time <= area.end + 0.05
-					);
-					const safe = buildSafeHidePath(inRange.length ? inRange : raw.samples, area.box);
+					const inRange = raw
+						? raw.samples.filter(
+								(sample) => sample.time >= r.start - 0.05 && sample.time <= r.end + 0.05
+							)
+						: [];
+					const sourceSamples = inRange.length > 0 ? inRange : (raw?.samples ?? []);
+					const safe = buildSafeHidePath(sourceSamples, area.box, r);
 					area.path = safe.path;
 					area.lostRanges = safe.lostRanges;
 					if (safe.lostRanges.length > 0) {
@@ -449,9 +491,9 @@ export const hideClipAreasCommand = defineEditorCommand({
 				}
 			} catch (error) {
 				if (isAbortError(error)) {
-					return commandFailure('cancelled', m.common_cancel(), { silent: true });
+					return commandFailure('cancelled', m.motion_error_cancelled(), { silent: true });
 				}
-				return commandFailure('tracking_failed', m.demo_failed());
+				return commandFailure('tracking_failed', m.motion_error_nothing_found());
 			} finally {
 				if (motionSession.busyItemId === item.id) motionSession.busyItemId = null;
 			}
@@ -462,7 +504,7 @@ export const hideClipAreasCommand = defineEditorCommand({
 			removeIds: args.removeIds,
 			clear: args.clear
 		});
-		if (!applied.ok) return commandFailure(applied.code, m.demo_invalid());
+		if (!applied.ok) return commandFailure(applied.code, actionFailureMessage(applied.code));
 		return {
 			ok: true,
 			changed: true,

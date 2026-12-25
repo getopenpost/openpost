@@ -6,6 +6,7 @@ import type { ClipStabilization, HideArea } from '../../motion/types';
 import type { TimelineItem } from '../../project/types';
 import type { TrackedFrameBox } from '../../media/source-motion/object-tracker';
 import { execute } from '../commands/command-store.svelte';
+import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 import {
@@ -78,13 +79,40 @@ export function applyClipHideAreas(
 		}
 	}
 
+	const nextHide = next.length > 0 ? next : undefined;
 	return execute('EDIT_HIDE_AREAS', () => {
-		timelineStore._updateItems([
-			{
-				id: item.id,
-				patch: { hideAreas: next.length > 0 ? next : undefined }
+		const patches: Array<{ id: string; patch: Partial<TimelineItem> }> = [
+			{ id: item.id, patch: { hideAreas: nextHide } }
+		];
+		if (item.multicam && item.mediaId) {
+			const { groupId, angleId } = item.multicam;
+			for (const sibling of timelineStore.items) {
+				if (
+					sibling.id !== item.id &&
+					sibling.type === 'video' &&
+					sibling.multicam?.groupId === groupId &&
+					sibling.multicam.angleId === angleId &&
+					sibling.mediaId === item.mediaId &&
+					!isTrackEffectivelyLocked(sibling.trackId, timelineStore.tracks)
+				) {
+					patches.push({ id: sibling.id, patch: { hideAreas: nextHide } });
+				}
 			}
-		]);
+			const composition = sequenceStore.compositionById.get(groupId);
+			const angle = composition?.multicam?.angles.find((entry) => entry.id === angleId);
+			if (composition && angle) {
+				sequenceStore.updateComposition(composition.id, {
+					items: composition.items.map((entry) =>
+						entry.type === 'video' &&
+						entry.trackId === angle.trackId &&
+						entry.mediaId === item.mediaId
+							? { ...entry, hideAreas: nextHide }
+							: entry
+					)
+				});
+			}
+		}
+		timelineStore._updateItems(patches);
 		return { ok: true as const, changed: true, hideIds: touchedIds };
 	});
 }

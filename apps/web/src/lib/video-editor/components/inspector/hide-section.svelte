@@ -12,6 +12,7 @@
 	import { editorCommands } from '../../commands/registry.ts';
 	import { targetsLocked } from '../../inspector/inspector-gestures.ts';
 	import { motionSession } from '../../motion/motion-session.svelte.ts';
+	import { effectiveHideLostRanges } from '../../motion/hide-render.ts';
 	import type { HideArea, HideAreaMode, HideAreaShape } from '../../motion/types.ts';
 	import type { TimelineItem } from '../../project/types.ts';
 	import { frameToSourceSeconds } from '../../media/render-plan.ts';
@@ -120,6 +121,23 @@
 		}
 	}
 
+	function displayStart(area: HideArea): number {
+		return area.start ?? span.start;
+	}
+
+	function displayEnd(area: HideArea): number {
+		return area.end ?? span.end;
+	}
+
+	function formatRange(area: HideArea): string {
+		if (area.start === undefined && area.end === undefined)
+			return m.video_editor_text_motion_whole_clip();
+		return `${displayStart(area).toFixed(1)}-${displayEnd(area).toFixed(1)}s`;
+	}
+
+	const activeLostRanges = $derived(
+		activeArea ? effectiveHideLostRanges(activeArea, span.start, span.end) : []
+	);
 	const currentSourceSeconds = $derived(
 		Math.max(
 			span.start,
@@ -160,7 +178,7 @@
 							>{area.label || m.motion_hide_area_label({ number: index + 1 })}</span
 						>
 						<span class="text-[var(--video-editor-muted)]">
-							{area.start.toFixed(1)}-{area.end.toFixed(1)}s
+							{formatRange(area)}
 						</span>
 					</Button>
 				{/each}
@@ -223,9 +241,9 @@
 			/>
 			<NumberControl
 				label={m.common_start()}
-				value={area.start}
+				value={displayStart(area)}
 				min={span.start}
-				max={Math.max(span.start, area.end - 0.05)}
+				max={Math.max(span.start, displayEnd(area) - 0.05)}
 				step={0.1}
 				unit="s"
 				slider={false}
@@ -234,8 +252,8 @@
 			/>
 			<NumberControl
 				label={m.common_end()}
-				value={area.end}
-				min={Math.min(span.end, area.start + 0.05)}
+				value={displayEnd(area)}
+				min={Math.min(span.end, displayStart(area) + 0.05)}
 				max={span.end}
 				step={0.1}
 				unit="s"
@@ -257,7 +275,9 @@
 					variant="ghost"
 					disabled={locked || busy}
 					onclick={() =>
-						void updateArea(area, { start: Math.min(currentSourceSeconds, area.end - 0.05) })}
+						void updateArea(area, {
+							start: Math.min(currentSourceSeconds, displayEnd(area) - 0.05)
+						})}
 				>
 					{m.common_start()} = {currentSourceSeconds.toFixed(1)}s
 				</Button>
@@ -266,10 +286,22 @@
 					variant="ghost"
 					disabled={locked || busy}
 					onclick={() =>
-						void updateArea(area, { end: Math.max(currentSourceSeconds, area.start + 0.05) })}
+						void updateArea(area, {
+							end: Math.max(currentSourceSeconds, displayStart(area) + 0.05)
+						})}
 				>
 					{m.common_end()} = {currentSourceSeconds.toFixed(1)}s
 				</Button>
+				{#if area.start !== undefined || area.end !== undefined}
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={locked || busy}
+						onclick={() => void updateArea(area, { start: undefined, end: undefined })}
+					>
+						{m.video_editor_text_motion_whole_clip()}
+					</Button>
+				{/if}
 				<Button
 					size="sm"
 					variant="ghost"
@@ -279,9 +311,9 @@
 					{m.common_remove()}
 				</Button>
 			</div>
-			{#if area.lostRanges?.length}
+			{#if activeLostRanges.length > 0}
 				<div class="flex flex-col gap-1 border-t border-[var(--video-editor-border)] pt-1.5">
-					{#each area.lostRanges as range, idx (range.start + '-' + idx)}
+					{#each activeLostRanges as range, idx (range.start + '-' + idx)}
 						<div class="flex flex-col gap-1 text-xs">
 							<p class="text-warning" role="alert">
 								{m.motion_hide_lost_warning({ time: range.start.toFixed(1) })}

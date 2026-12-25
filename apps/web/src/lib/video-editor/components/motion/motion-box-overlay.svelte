@@ -125,10 +125,10 @@
 					strength: existing?.strength ?? 0.65,
 					color: existing?.color ?? '#000000',
 					box,
-					start: activeMode.resumeFromTime ?? existing?.start,
+					start: existing?.start,
 					end: existing?.end,
 					follow: existing?.follow ?? activeMode.follow ?? false,
-					anchorTime,
+					anchorTime: activeMode.resumeFromTime ?? anchorTime,
 					enabled: true
 				}
 			]

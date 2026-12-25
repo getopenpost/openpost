@@ -534,10 +534,41 @@ export interface SafeHidePathResult {
  */
 export function buildSafeHidePath(
 	samples: readonly TrackedFrameBox[],
-	fallbackBox: NormalizedBox
+	fallbackBox: NormalizedBox,
+	fallbackRange?: { start: number; end: number }
 ): SafeHidePathResult {
 	if (samples.length === 0) {
-		return { path: [], lostRanges: [] };
+		const base = clampBox(fallbackBox);
+		const cx = base.x + base.width * 0.5;
+		const cy = base.y + base.height * 0.5;
+		const nextW = Math.min(1, base.width * (1 + HIDE_LOST_GROW_MAX));
+		const nextH = Math.min(1, base.height * (1 + HIDE_LOST_GROW_MAX));
+		const grown = clampBox({
+			x: cx - nextW * 0.5,
+			y: cy - nextH * 0.5,
+			width: nextW,
+			height: nextH
+		});
+		const start = fallbackRange ? Math.min(fallbackRange.start, fallbackRange.end) : 0;
+		const end = fallbackRange ? Math.max(fallbackRange.start, fallbackRange.end) : start;
+		const entry = {
+			x: round5(grown.x),
+			y: round5(grown.y),
+			width: round5(grown.width),
+			height: round5(grown.height),
+			lost: true
+		};
+		const path: HideAreaSample[] =
+			end > start + 1e-4
+				? [
+						{ time: start, ...entry },
+						{ time: end, ...entry }
+					]
+				: [{ time: start, ...entry }];
+		return {
+			path,
+			lostRanges: [{ start, end }]
+		};
 	}
 	let lastGood: NormalizedBox = clampBox(fallbackBox);
 	// Seed lastGood from the first confident sample if available.

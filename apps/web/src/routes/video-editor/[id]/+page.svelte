@@ -231,10 +231,17 @@
 		};
 	});
 
+	let handledHideToolKey = '';
 	$effect(() => {
-		if (!projectOpen || page.url.searchParams.get('tool') !== 'hide') return;
+		if (!projectOpen || page.url.searchParams.get('tool') !== 'hide') {
+			handledHideToolKey = '';
+			return;
+		}
+		const key = `${displayedProject?.id ?? ''}:hide`;
+		if (handledHideToolKey === key) return;
 		const firstVideo = timelineStore.items.find((item) => item.type === 'video');
 		if (!firstVideo) return;
+		handledHideToolKey = key;
 		untrack(() => {
 			editorSelection.selectItem(firstVideo.id);
 			inspectorView.revealSection('hide');

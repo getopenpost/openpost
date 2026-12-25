@@ -16,13 +16,6 @@ export interface PickedColor {
 	b: number;
 }
 
-export interface AutoBalanceCurrent {
-	lift: number;
-	gain: number;
-	temperature: number;
-	tint: number;
-}
-
 export interface WhiteBalanceCorrection {
 	temperature: number;
 	tint: number;
@@ -32,7 +25,6 @@ const LIFT_MIN = -2;
 const LIFT_MAX = 2;
 const GAIN_MIN = 0;
 const GAIN_MAX = 16;
-const WHITE_BALANCE_LIMIT = 100;
 
 function isColorGradeEffect(effect: ItemEffect): effect is GpuEffect {
 	return effect.type === 'gpu' && getGpuEffect(effect.effectId)?.category === 'color';
@@ -155,46 +147,6 @@ export function autoExposureAndWhiteBalanceFromFrame(
 		exposure: adjustment.exposure ?? 0,
 		temperature: adjustment.temperature ?? 0,
 		tint: adjustment.tint ?? 0
-	};
-}
-
-/** Stretch the 1st and 99th luma percentiles and neutralize the average frame color. */
-export function autoBalanceFromFrame(
-	imageData: Pick<ImageData, 'data' | 'width' | 'height'>,
-	current: AutoBalanceCurrent
-): AutoBalanceCurrent {
-	const { data } = imageData;
-	const lumas: number[] = [];
-	let sumR = 0;
-	let sumG = 0;
-	let sumB = 0;
-	for (let offset = 0; offset < data.length; offset += 4) {
-		if ((data[offset + 3] ?? 0) === 0) continue;
-		const r = (data[offset] ?? 0) / 255;
-		const g = (data[offset + 1] ?? 0) / 255;
-		const b = (data[offset + 2] ?? 0) / 255;
-		lumas.push(0.299 * r + 0.587 * g + 0.114 * b);
-		sumR += r;
-		sumG += g;
-		sumB += b;
-	}
-	if (lumas.length === 0) return { ...current };
-	lumas.sort((left, right) => left - right);
-	const percentile = (amount: number) =>
-		lumas[clamp(Math.round(amount * (lumas.length - 1)), 0, lumas.length - 1)] ?? 0;
-	const black = percentile(0.01);
-	const white = percentile(0.99);
-	const count = lumas.length;
-	const balance = whiteBalanceFromPick(
-		{ r: sumR / count, g: sumG / count, b: sumB / count },
-		current.temperature,
-		current.tint
-	);
-	return {
-		lift: clamp(round4(current.lift - black), LIFT_MIN, LIFT_MAX),
-		gain: clamp(round4(current.gain / Math.max(white - black, 0.05)), GAIN_MIN, GAIN_MAX),
-		temperature: balance.temperature,
-		tint: balance.tint
 	};
 }
 

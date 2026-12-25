@@ -11,6 +11,7 @@ import {
 	matchClipsColor
 } from '../effects/color-match-action';
 import { isColorGradeTargetEditable } from '../effects/color-targets';
+import { cameraPieceAt, groupOf } from '../multicam/multicam-actions';
 import type { TimelineItem } from '../project/types';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandFailure, defineEditorCommand } from './types';
@@ -25,6 +26,19 @@ const referenceSchema = z.union([
 		frame: frameSchema.optional()
 	})
 ]);
+
+function failure({ code, message }: { code: string; message: string }) {
+	switch (code) {
+		case 'locked':
+			return commandFailure(code, m.video_editor_inspector_locked());
+		case 'no-targets':
+			return commandFailure(code, m.video_editor_color_match_need_reference());
+		case 'no-frames':
+			return commandFailure(code, m.video_editor_color_sample_unavailable());
+		default:
+			return commandFailure(code, message);
+	}
+}
 
 interface ResolvedReference {
 	itemId: string;
@@ -90,9 +104,7 @@ export const matchColorCommand = defineEditorCommand({
 			referenceFrame: ref.frame,
 			strength: args.strength
 		});
-		if (!result.ok) {
-			return commandFailure(result.code, result.message);
-		}
+		if (!result.ok) return failure(result);
 		return {
 			ok: true as const,
 			changed: true,
@@ -138,9 +150,7 @@ export const autoColorCommand = defineEditorCommand({
 			whiteBalance: args.whiteBalance,
 			strength: args.strength
 		});
-		if (!result.ok) {
-			return commandFailure(result.code, result.message);
-		}
+		if (!result.ok) return failure(result);
 		return {
 			ok: true as const,
 			changed: true,
@@ -161,6 +171,10 @@ export const matchCameraGroupCommand = defineEditorCommand({
 	description:
 		'Match exposure, white balance, contrast and saturation of every other angle in a multicam group and all pieces already cut from them to the active camera or referenceAngle in one undo step.',
 	keywords: ['multicam', 'camera', 'angles', 'color', 'colour', 'match', 'grade', 'balance'],
+	enabled: (_ctx, { itemId }) =>
+		groupOf(itemId ? timelineStore.itemById.get(itemId) : cameraPieceAt(timelineStore.currentFrame))
+			? true
+			: m.video_editor_command_reason_select_clip(),
 	args: z.object({
 		itemId: z.string().min(1).optional(),
 		referenceAngle: z
@@ -174,9 +188,7 @@ export const matchCameraGroupCommand = defineEditorCommand({
 			referenceAngle: args.referenceAngle,
 			strength: args.strength
 		});
-		if (!result.ok) {
-			return commandFailure(result.code, result.message);
-		}
+		if (!result.ok) return failure(result);
 		return {
 			ok: true as const,
 			changed: true,

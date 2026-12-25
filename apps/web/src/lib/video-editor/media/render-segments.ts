@@ -36,8 +36,8 @@ const LOW_MEMORY_GB = 4;
 const USUAL_MEMORY_GB = 8;
 /** Measured RSS per 1080p render worker (V8 isolate, decoder/encoder buffers, planar frames). */
 const HD_WORKER_MEMORY_MB = 250;
-/** Measured for each 1080p of a larger recording: up to 40 decoded pictures wait in every worker. */
-const DECODED_HD_MEMORY_MB = 180;
+/** Measured for each 1080p of a larger recording with the bounded packet decoder. */
+const DECODED_HD_MEMORY_MB = 120;
 /** Reached at 24 GB and more. */
 const MAX_WORKER_MEMORY_MB = 8000;
 /** Copying pictures keeps one core busy, so more of these workers fit. Every fourth core stays free. */
@@ -46,8 +46,10 @@ const MAX_SPLICING_WORKERS = 12;
 /** Each keeps the decoded and parsed pictures of a group: 250 MB with its code, 2 GB together. */
 const MAX_SPLICING_WORKERS_LESS_MEMORY = 8;
 const SPLICE_SEGMENT_SECONDS = 4;
-/** Finished segments beyond the one each worker has open. Bounds what waits in memory. */
-const EXTRA_LOOKAHEAD = 4;
+/** Cap splice segment frame count so 60 fps exports stay balanced across workers. */
+const MAX_SPLICE_SEGMENT_FRAMES = 120;
+/** Extra lookahead ceiling for wide worker pools; MAX_FINISHED_BYTES still bounds memory. */
+const MAX_EXTRA_LOOKAHEAD = 24;
 /** Hard byte ceiling on compressed packets waiting in memory for earlier segments. */
 const MAX_FINISHED_BYTES = 192 * 1024 * 1024;
 /** A shorter rest joins the segment before it. */
@@ -82,6 +84,10 @@ export interface VideoSegmentSettings {
 	 * segment comes back as part of the one stream they join into.
 	 */
 	join?: readonly Uint8Array[];
+	/** Pre-validated WebCodecs encoder config so workers skip redundant `isConfigSupported` probes. */
+	encoderConfig?: VideoEncoderConfig;
+	/** Pre-probed hardware-encoder availability from the main thread. */
+	hardwareEncode?: boolean;
 }
 
 export interface EncodedVideoSegment {
@@ -219,11 +225,16 @@ function cutSplice(
 	{ firstFrame, splice }: ExportPiece & { splice: SpliceStretch },
 	fps: number
 ): Array<Omit<VideoSegment, 'index'>> {
-	const cuts: Array<{ firstFrame: number; frameCount: number; groups: SpliceGroup[] }> = [];
+	const cuts: Array<{
+		firstFrame: number;
+		frameCount: number;
+		groups: SpliceGroup[];
+	}> = [];
 	let frame = firstFrame;
+	const maxFrames = Math.min(SPLICE_SEGMENT_SECONDS * fps, MAX_SPLICE_SEGMENT_FRAMES);
 	for (const group of splice.groups) {
 		let current = cuts.at(-1);
-		if (!current || current.frameCount >= SPLICE_SEGMENT_SECONDS * fps) {
+		if (!current || current.frameCount >= maxFrames) {
 			current = { firstFrame: frame, frameCount: 0, groups: [] };
 			cuts.push(current);
 		}
@@ -231,7 +242,10 @@ function cutSplice(
 		current.frameCount += group.advances.length;
 		frame += group.advances.length;
 	}
-	return cuts.map(({ groups, ...frames }) => ({ ...frames, splice: { ...splice, groups } }));
+	return cuts.map(({ groups, ...frames }) => ({
+		...frames,
+		splice: { ...splice, groups }
+	}));
 }
 
 interface PlannedVideoSegments {
@@ -357,8 +371,12 @@ export async function* encodeSegmentsInWorkers(
 	const finished = new Map<number, EncodedVideoSegment>();
 	const workers = new Map<SegmentWorker, { segment: VideoSegment | null; frames: number }>();
 	const ready = new Set<SegmentWorker>();
-	// Finished segments wait in memory for the ones before them.
-	const lookahead = workerCount + Math.min(workerCount, EXTRA_LOOKAHEAD);
+	// Finished segments wait in memory for the ones before them. Larger pools get proportionally
+	// more lookahead cushion so one slow head-of-line segment does not stall all other workers,
+	// while MAX_FINISHED_BYTES keeps compressed packet memory strictly bounded.
+	const extraLookahead =
+		workerCount <= 2 ? workerCount : Math.min(workerCount * 2, MAX_EXTRA_LOOKAHEAD);
+	const lookahead = workerCount + extraLookahead;
 	let written = 0;
 	let finishedBytes = 0;
 	let framesDone = 0;

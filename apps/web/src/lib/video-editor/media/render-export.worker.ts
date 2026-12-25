@@ -9,6 +9,7 @@ import type {
 	WorkerSequenceBatchFrame,
 	WorkerVideoSegmentsStart
 } from './render-export-worker.types';
+import type { TextFontFace } from '../typography/text-fonts.svelte';
 import type { VideoSegment } from './render-segments';
 
 type WorkerGlobalWithWindow = typeof globalThis & { window?: typeof globalThis };
@@ -24,6 +25,47 @@ if (workerGlobal.window === undefined) {
 const activeRequests = new Map<string, AbortController>();
 const batchAcks = new Map<string, () => void>();
 const segmentEncoders = new Map<string, (segment: VideoSegment) => void>();
+let warmupPromise: Promise<void> | null = null;
+let registeredFontSignature: string | null = null;
+
+function fontSignature(faces: readonly TextFontFace[]): string {
+	let sig = `${faces.length}:`;
+	for (const face of faces) {
+		const src = face.source instanceof Blob ? `blob:${face.source.size}` : face.source;
+		sig += `${face.family}|${face.descriptors.weight ?? ''}|${face.descriptors.style ?? ''}|${src};`;
+	}
+	return sig;
+}
+
+function registerFontsOnce(
+	faces: readonly TextFontFace[],
+	registerFontFaces: (list: readonly TextFontFace[]) => void
+): void {
+	if (faces.length === 0) return;
+	const sig = fontSignature(faces);
+	if (sig === registeredFontSignature) return;
+	registeredFontSignature = sig;
+	registerFontFaces(faces);
+}
+
+async function warmWorker(fonts: readonly TextFontFace[]): Promise<void> {
+	try {
+		const [{ warmPlanarKernel }, { registerFontFaces }] = await Promise.all([
+			import('./planar-kernel/kernel'),
+			import('../typography/text-fonts.svelte'),
+			import('./render-export')
+		]);
+		warmPlanarKernel();
+		registerFontsOnce(fonts, registerFontFaces);
+		try {
+			new OffscreenCanvas(16, 16).getContext('2d')?.measureText('Hg');
+		} catch {
+			// Ignore environments where OffscreenCanvas 2D is unavailable.
+		}
+	} catch {
+		// Warmup errors are non-fatal; any real fault surfaces when `start` runs.
+	}
+}
 
 function batchKey(requestId: string, batchId: number): string {
 	return `${requestId}:${batchId}`;
@@ -78,13 +120,14 @@ async function openMedia(message: WorkerRenderStartBase): Promise<void> {
 }
 
 async function openProject(message: WorkerRenderStartBase): Promise<void> {
+	if (warmupPromise) await warmupPromise;
 	await openMedia(message);
 	if (message.project.definitions?.length) {
 		const { prepareDefinitions } = await import('../definitions/runtime');
 		await prepareDefinitions(message.project.definitions);
 	}
 	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
-	registerFontFaces(message.fonts);
+	registerFontsOnce(message.fonts, registerFontFaces);
 	await loadTextFonts(message.project);
 }
 
@@ -174,6 +217,10 @@ async function closeProject(requestId: string): Promise<void> {
 
 self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	const message = event.data;
+	if (message && message.type === 'warmup') {
+		warmupPromise = warmWorker(message.fonts);
+		return;
+	}
 	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- Worker messages cross a structured-clone boundary.
 	if (!message || typeof message.requestId !== 'string') return;
 	if (message.type === 'batch-ack') {

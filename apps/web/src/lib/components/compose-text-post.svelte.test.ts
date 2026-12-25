@@ -100,6 +100,7 @@ function savedDraft(): Publication {
 		renditions: [
 			{
 				id: 'ren-1',
+				publication_id: 'pub-clean-1',
 				social_account_id: blueskyAccount.id,
 				platform: 'bluesky',
 				target_key: 'default',
@@ -107,6 +108,7 @@ function savedDraft(): Publication {
 				output_profile: 'bluesky.post',
 				format_locked: false,
 				status: 'draft',
+				error_retryable: false,
 				body: 'Ready to ship',
 				title: '',
 				description: '',
@@ -117,6 +119,8 @@ function savedDraft(): Publication {
 						id: 'rseg-1',
 						publication_segment_id: 'seg-1',
 						position: 0,
+						status: 'draft',
+						error_retryable: false,
 						body: 'Ready to ship',
 						title: '',
 						description: '',
@@ -127,7 +131,7 @@ function savedDraft(): Publication {
 				]
 			}
 		]
-	} as Publication;
+	};
 }
 
 function healthyReadiness() {
@@ -152,7 +156,7 @@ function healthyReadiness() {
 	};
 }
 
-function callsFor(spy: ReturnType<typeof vi.spyOn>, path: string) {
+function callsFor(spy: { mock: { calls: readonly unknown[][] } }, path: string) {
 	return spy.mock.calls.filter((call) => call[0] === path);
 }
 

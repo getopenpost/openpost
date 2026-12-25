@@ -402,8 +402,7 @@ func (h *PublicationHandler) listPublications(api huma.API) {
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *ListPublicationsInput) (*PublicationListOutput, error) {
-		userID := middleware.GetUserID(ctx)
-		page, err := h.publicationApplication().List(ctx, userID, *input)
+		page, err := h.publicationApplication().List(ctx, middleware.GetUserID(ctx), *input)
 		if err != nil {
 			return nil, err
 		}
@@ -415,19 +414,7 @@ func (h *PublicationHandler) listPublications(api huma.API) {
 			NextOffset: page.NextOffset, NextCursor: page.NextCursor, HasMore: page.HasMore,
 			Body: page.Publications,
 		}
-		if input.ActivityBucket != "" && strings.TrimSpace(input.Cursor) == "" && input.Offset == 0 {
-			reviewOnly, err := requireReviewScope(ctx, h.db, input.WorkspaceID, userID)
-			if err != nil {
-				return nil, err
-			}
-			reviewerID := ""
-			if reviewOnly {
-				reviewerID = userID
-			}
-			counts, err := h.countActivityBuckets(ctx, input.WorkspaceID, reviewerID)
-			if err != nil {
-				return nil, err
-			}
+		if counts := page.Counts; counts != nil {
 			output.ScheduledCount = strconv.Itoa(counts.Scheduled)
 			output.PublishedCount = strconv.Itoa(counts.Published)
 			output.FailedCount = strconv.Itoa(counts.Failed)

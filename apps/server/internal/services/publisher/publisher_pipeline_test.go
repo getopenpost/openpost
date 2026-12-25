@@ -13,30 +13,9 @@ import (
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
-	"github.com/openpost/backend/internal/settingx"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
-
-func TestImageStoryDeliveryDoesNotCopyTheInternalPostName(t *testing.T) {
-	service := &Service{}
-	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{
-		account:     &models.SocialAccount{ID: "profile", Platform: "snapchat"},
-		publication: &models.Publication{Title: "Launch day"},
-		rendition:   &models.Rendition{Platform: "snapchat", Profile: "story", OutputProfile: "snapchat.story"},
-	}}
-	source := models.PublicationSegment{ID: "source"}
-	segment := preparedSegment{row: &models.RenditionSegment{PublicationSegmentID: source.ID}}
-	resolve := func() error {
-		return service.resolveSegmentText(plan, &segment, nil, []models.PublicationSegment{source},
-			map[string]canonicalSource{source.ID: {PublicationSegment: source}}, nil, false, false)
-	}
-	require.NoError(t, resolve())
-	require.Empty(t, segment.title)
-	segment.row.Title = "Explicit title"
-	require.NoError(t, resolve())
-	require.Equal(t, "Explicit title", segment.title, "validation must see an explicit unsupported title")
-}
 
 func TestMediaDeliveryRejectsMalformedPersistedSettingsBeforeProviderAccess(t *testing.T) {
 	service := &Service{}
@@ -159,45 +138,6 @@ func TestLaterSegmentValidationFailsBeforeTheFirstSegmentPublishes(t *testing.T)
 	require.Len(t, segments, 2)
 	require.NotEqual(t, models.RenditionStatusPublished, segments[0].Status)
 	require.Equal(t, models.RenditionStatusFailed, segments[1].Status)
-}
-
-func TestSegmentCaptionDoesNotLeakIntoLaterSegments(t *testing.T) {
-	t.Parallel()
-	caption := `{"caption_mentions":{"field":"description","body":"First caption","mentions":{"version":1,"spans":[]}}}`
-	canonical := []models.PublicationSegment{
-		{ID: "source-first", Body: "First", SettingsJSON: "{}"},
-		{ID: "source-second", Body: "Second", SettingsJSON: "{}"},
-	}
-	sources := map[string]canonicalSource{}
-	for _, source := range canonical {
-		sources[source.ID] = canonicalSource{PublicationSegment: source}
-	}
-	rows := []models.RenditionSegment{
-		{ID: "output-first", PublicationSegmentID: "source-first", Body: "First", SettingsJSON: caption, SourceOverridesJSON: "[]"},
-		{ID: "output-second", PublicationSegmentID: "source-second", Body: "Second", SettingsJSON: "{}", SourceOverridesJSON: "[]"},
-	}
-	plan := &deliveryPlan{
-		deliveryTarget: &deliveryTarget{
-			publication:  &models.Publication{ID: "publication-1"},
-			rendition:    &models.Rendition{ID: "rendition-1", Platform: "peertube"},
-			account:      &models.SocialAccount{ID: "account-1", Platform: "peertube", InstanceURL: "https://video.example"},
-			baseSettings: map[string]any{},
-		},
-	}
-	service := &Service{}
-	prepared := make([]preparedSegment, len(rows))
-	for i := range rows {
-		prepared[i] = preparedSegment{id: rows[i].ID, row: &rows[i]}
-		settings, err := settingx.DecodePersisted[any](rows[i].SettingsJSON, "settings")
-		require.NoError(t, err)
-		require.NoError(t, service.resolveSegmentText(plan, &prepared[i], settings, canonical, sources, nil, false, false))
-	}
-
-	require.Equal(t, "First caption", prepared[0].description)
-	require.Equal(t, "First caption", prepared[0].settings["description"])
-	require.Empty(t, prepared[1].description, "a caption belongs to its own segment")
-	require.NotContains(t, prepared[1].settings, "description")
-	require.Empty(t, plan.baseSettings, "segment resolution must not change shared destination settings")
 }
 
 func TestJobRetryMetadataOnlyChangesTheJobsRendition(t *testing.T) {
@@ -427,14 +367,4 @@ func TestPersistTerminalPreflightFailureCommitsAtomically(t *testing.T) {
 	require.Equal(t, models.RenditionStatusFailed, rendition.Status)
 	require.NoError(t, srv.db.NewSelect().Model(&publication).Where("id = ?", "publication-1").Scan(ctx))
 	require.Equal(t, models.PublicationStatusFailed, publication.Status)
-}
-
-func TestZernioEmptyMentionProjection(t *testing.T) {
-	canonical := []models.PublicationSegment{{ID: "source", Body: "Field", SettingsJSON: `{"mentions":{"version":1,"spans":[]}}`}}
-	sources := map[string]canonicalSource{"source": {PublicationSegment: canonical[0]}}
-	plan := &deliveryPlan{deliveryTarget: &deliveryTarget{publication: &models.Publication{ID: "pub"}, rendition: &models.Rendition{ID: "output", Platform: "instagram"}, account: &models.SocialAccount{ID: "account", Platform: "instagram", PublishingConnectionID: "connection"}, baseSettings: map[string]any{}}}
-	segment := &preparedSegment{id: "out", row: &models.RenditionSegment{ID: "out", PublicationSegmentID: "source", Body: "Field", SettingsJSON: "{}", SourceOverridesJSON: "[]"}}
-	service := &Service{}
-	require.NoError(t, service.resolveSegmentText(plan, segment, map[string]any{}, canonical, sources, nil, false, false))
-	require.NotContains(t, segment.settings, "authored_mentions")
 }

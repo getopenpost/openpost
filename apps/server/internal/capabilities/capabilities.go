@@ -1050,6 +1050,16 @@ func ProviderDisplayName(provider string) string {
 	return provider
 }
 
+// TakesOnePost reports whether a network has no way to continue a post, so a
+// second one would be refused after the first is already public.
+func TakesOnePost(provider string) bool {
+	switch provider {
+	case ProviderGoogleBusiness, ProviderSlack, ProviderSnapchat, ProviderYouTube:
+		return true
+	}
+	return false
+}
+
 func selectDestinationCapability(catalog []Capability, provider string, input ResolveInput, shape, preset string) *Capability {
 	requested := strings.TrimSpace(input.RequestedOutputProfile)
 	if requested != "" {

@@ -89,6 +89,91 @@ func TestRefusedPublishNamesWhatStopsThePost(t *testing.T) {
 	require.Equal(t, []string{"account-1 dynamic_text_limit"}, stops)
 }
 
+func TestCheckMeasuresTheTextThatGoesOut(t *testing.T) {
+	srv := newMCPTestServer(t)
+	h := srv.handler.publicationHandler()
+	check := func(t *testing.T, handle string) []string {
+		t.Helper()
+		filler := strings.Repeat("a", 270)
+		mentions := map[string]any{"version": 1, "spans": []map[string]any{{
+			"start": 271, "end": 277, "text": "@guest",
+			"target": map[string]any{"provider": "workspace", "kind": "profile", "id": "guest", "profiles": []map[string]any{{"provider": "x", "text": handle}}},
+		}}}
+		post, err := h.publicationApplication().Create(t.Context(), "user-1", CreatePublicationBody{
+			WorkspaceID: "ws-1", SourceText: filler + " @guest", SocialAccountIDs: []string{"account-1"},
+			Segments: []PublicationSegmentInput{{Body: filler + " @guest", Settings: map[string]any{"mentions": mentions}}},
+		})
+		require.NoError(t, err)
+		issues, err := h.publicationApplication().Validate(t.Context(), "user-1", post.ID)
+		require.NoError(t, err)
+		var stops []string
+		for _, issue := range issues {
+			if issue.Severity == "error" {
+				stops = append(stops, issue.Code)
+			}
+		}
+		return stops
+	}
+	require.Empty(t, check(t, "@guest_x"))
+	require.Equal(t, []string{"dynamic_text_limit"}, check(t, "@guest_with_a_long_handle"), "277 characters are written, 296 go out")
+}
+
+func TestCheckRefusesWhatDeliveryWouldRefuse(t *testing.T) {
+	srv := newMCPTestServer(t)
+	h := srv.handler.publicationHandler()
+	accounts := []models.SocialAccount{
+		{ID: "slack-1", WorkspaceID: "ws-1", Platform: "slack", AccountID: "C1", Slug: "slack", AccessTokenEnc: []byte("token"), IsActive: true},
+		{ID: "pinterest-1", WorkspaceID: "ws-1", Platform: "pinterest", AccountID: "P1", Slug: "pinterest", AccessTokenEnc: []byte("token"), IsActive: true},
+	}
+	_, err := srv.db.NewInsert().Model(&accounts).Exec(t.Context())
+	require.NoError(t, err)
+	files := []models.MediaAttachment{
+		{ID: "kept", WorkspaceID: "ws-1", MimeType: "image/png", FileHash: "a"},
+		{ID: "trashed", WorkspaceID: "ws-1", MimeType: "image/png", FileHash: "b"},
+		{ID: "unfinished", WorkspaceID: "ws-1", MimeType: "video/mp4", FileHash: "pending:unfinished"},
+	}
+	_, err = srv.db.NewInsert().Model(&files).Exec(t.Context())
+	require.NoError(t, err)
+	stops := func(t *testing.T, input CreatePublicationBody) []string {
+		t.Helper()
+		input.WorkspaceID = "ws-1"
+		post, err := h.publicationApplication().Create(t.Context(), "user-1", input)
+		require.NoError(t, err)
+		_, err = srv.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("trashed_at = now()").Where("id = 'trashed'").Exec(t.Context())
+		require.NoError(t, err)
+		defer func() {
+			_, err := srv.db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("trashed_at = NULL").Where("id = 'trashed'").Exec(t.Context())
+			require.NoError(t, err)
+		}()
+		issues, err := h.publicationApplication().Validate(t.Context(), "user-1", post.ID)
+		require.NoError(t, err)
+		var found []string
+		for _, issue := range issues {
+			if issue.Severity == "error" && (issue.Code == "media_unavailable" || issue.Code == "thread_unsupported") {
+				found = append(found, issue.Field+": "+issue.Message)
+			}
+		}
+		return found
+	}
+	withFile := func(id string) CreatePublicationBody {
+		return CreatePublicationBody{SourceText: "Look", SocialAccountIDs: []string{"account-1"}, Media: []PublicationMediaInput{{MediaID: id}}}
+	}
+	require.Empty(t, stops(t, withFile("kept")))
+	require.Equal(t, []string{"media: The image for this post is in Trash. Restore it in the Media Library before publishing."}, stops(t, withFile("trashed")))
+	require.Equal(t, []string{"media: The video for this post has not finished uploading. Wait for it or upload it again."}, stops(t, withFile("unfinished")))
+
+	covered := withFile("kept")
+	covered.SocialAccountIDs = nil
+	covered.Renditions = []RenditionInput{{SocialAccountID: "pinterest-1", Settings: map[string]any{"cover_media_id": "trashed"}}}
+	require.Equal(t, []string{"cover_media_id: The image for this post is in Trash. Restore it in the Media Library before publishing."}, stops(t, covered))
+
+	thread := CreatePublicationBody{SourceText: "One", Segments: []PublicationSegmentInput{{Body: "One"}, {Body: "Two"}}, SocialAccountIDs: []string{"slack-1"}}
+	require.Empty(t, stops(t, thread), "a thread is joined into one message unless the author split it")
+	thread.SocialAccountIDs = nil
+	thread.Renditions = []RenditionInput{{SocialAccountID: "slack-1", Segments: []RenditionSegmentInput{{Body: "One"}, {Body: "Two"}}}}
+	require.Equal(t, []string{"segments: This network takes one post at a time. Join the thread into one post or remove the others."}, stops(t, thread))
+}
+
 func TestWorkspaceClientReviewRequirementBlocksUnsubmittedPosts(t *testing.T) {
 	t.Setenv("OPENPOST_CLIENT_REVIEWS_ENABLED", "true")
 	srv := newMCPTestServer(t)

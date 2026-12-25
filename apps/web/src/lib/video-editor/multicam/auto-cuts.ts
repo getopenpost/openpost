@@ -7,12 +7,25 @@ import { resolveMediaBlob } from '../media/resolve-media-blob';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { fileTimeAt, groupTimeAt, windowAt, type GroupAngle } from './angles';
 import { LEVEL_STEP_SECONDS, type MicrophoneLevels } from './auto-switch';
-import type { MicrophoneLevelsRequest } from './microphone-levels.worker';
+import type { MicrophoneLevelsRequest, MicrophoneLevelsResult } from './microphone-levels.worker';
 import { angleHasSound, pieceTiming, type CameraRun } from './multicam-actions';
 
 export interface AutoCutOptions {
 	signal: AbortSignal;
 	onProgress: (progress: number) => void;
+}
+
+export interface SpeakerSourceMapping {
+	angleId: string;
+	sourceAngleId: string;
+	channel?: number;
+}
+
+export interface MicrophonesConfig {
+	/** Wide-shot angle id: excluded from speaker-mic competition unless mapped explicitly. */
+	wideId?: string;
+	/** Optional explicit mapping of camera angles to audio tracks / channels. */
+	speakers?: readonly SpeakerSourceMapping[];
 }
 
 /** Group time at a second of the run. Pieces can come from different moments after a trim. */
@@ -35,12 +48,20 @@ export function runSeconds(run: CameraRun): number {
 	return (run.to - run.from) / timelineStore.fps;
 }
 
-async function anglesLevels(
+function runSampleTimes(run: CameraRun): Array<number | null> {
+	const timeAt = runTimes(run);
+	return Array.from({ length: Math.floor(runSeconds(run) / LEVEL_STEP_SECONDS) }, (_, step) =>
+		timeAt((step + 0.5) * LEVEL_STEP_SECONDS)
+	);
+}
+
+async function angleChannelLevels(
 	angle: GroupAngle,
 	times: ReadonlyArray<number | null>,
+	channel: number | 'all',
 	options: AutoCutOptions
-): Promise<Array<number | null>> {
-	const levels: Array<number | null> = times.map(() => null);
+): Promise<Array<Array<number | null>>> {
+	const resultChannels: Array<Array<number | null>> = [];
 	for (const window of angle.windows) {
 		const steps = times.flatMap((time, step) =>
 			time !== null && windowAt({ windows: [window] }, time)
@@ -52,40 +73,113 @@ async function anglesLevels(
 		const startSeconds = steps.reduce((least, { file }) => Math.min(least, file), Infinity);
 		const endSeconds =
 			steps.reduce((most, { file }) => Math.max(most, file), 0) + LEVEL_STEP_SECONDS;
-		const measured = await runAnalysisWorker<MicrophoneLevelsRequest, number[]>(
+		const measured = await runAnalysisWorker<MicrophoneLevelsRequest, MicrophoneLevelsResult>(
 			() =>
 				new Worker(new URL('./microphone-levels.worker.ts', import.meta.url), { type: 'module' }),
-			{ blob: await resolveMediaBlob(media), startSeconds, endSeconds },
+			{ blob: await resolveMediaBlob(media), startSeconds, endSeconds, channel },
 			'Sound comparison',
 			options
 		);
-		for (const { step, file } of steps)
-			levels[step] = measured[Math.floor((file - startSeconds) / LEVEL_STEP_SECONDS)] ?? null;
+		const channelArrays = measured;
+		if (resultChannels.length < channelArrays.length) {
+			while (resultChannels.length < channelArrays.length) {
+				resultChannels.push(times.map(() => null));
+			}
+		}
+		for (let ch = 0; ch < channelArrays.length; ch++) {
+			const dest = resultChannels[ch]!;
+			const src = channelArrays[ch]!;
+			for (const { step, file } of steps) {
+				dest[step] = src[Math.floor((file - startSeconds) / LEVEL_STEP_SECONDS)] ?? null;
+			}
+		}
 	}
-	return levels;
+	return resultChannels.length > 0 ? resultChannels : [times.map(() => null)];
 }
 
-/** What each camera's own microphone heard, on the clock of the run. */
+/**
+ * Measures what each speaker's microphone or audio track heard on the clock of the run.
+ * Excludes the wide angle from speaker competition, and pairs separate audio-only mic
+ * tracks to speaker cameras when cameras themselves do not have separate microphones.
+ */
 export async function microphonesOf(
 	run: CameraRun,
-	options: AutoCutOptions
+	options: AutoCutOptions,
+	config: MicrophonesConfig = {}
 ): Promise<MicrophoneLevels[]> {
-	const timeAt = runTimes(run);
-	const times = Array.from(
-		{ length: Math.floor(runSeconds(run) / LEVEL_STEP_SECONDS) },
-		(_, step) => timeAt((step + 0.5) * LEVEL_STEP_SECONDS)
-	);
-	const angles = run.group.angles.filter((angle) => angle.picture && angleHasSound(angle));
+	const times = runSampleTimes(run);
+	const byId = new Map(run.group.angles.map((angle) => [angle.id, angle]));
+
+	let mappings: SpeakerSourceMapping[];
+	if (config.speakers && config.speakers.length > 0) {
+		mappings = [...config.speakers];
+	} else {
+		const speakerPictures = run.group.angles.filter(
+			(angle) => angle.picture && angle.id !== config.wideId
+		);
+		const audiblePictures = speakerPictures.filter(angleHasSound);
+		const audioOnly = run.group.angles.filter((angle) => !angle.picture && angleHasSound(angle));
+		if (audiblePictures.length >= 2) {
+			mappings = audiblePictures.map((angle) => ({
+				angleId: angle.id,
+				sourceAngleId: angle.id,
+				channel: 0
+			}));
+		} else if (audioOnly.length >= 2 && speakerPictures.length >= 2) {
+			const count = Math.min(speakerPictures.length, audioOnly.length);
+			mappings = Array.from({ length: count }, (_, index) => ({
+				angleId: speakerPictures[index]!.id,
+				sourceAngleId: audioOnly[index]!.id,
+				channel: 0
+			}));
+		} else {
+			mappings = [];
+		}
+	}
+
 	const microphones: MicrophoneLevels[] = [];
-	for (const [index, angle] of angles.entries())
-		microphones.push({
-			angleId: angle.id,
-			levels: await anglesLevels(angle, times, {
-				signal: options.signal,
-				onProgress: (progress) => options.onProgress((index + progress) / angles.length)
-			})
+	for (const [index, mapping] of mappings.entries()) {
+		const sourceAngle = byId.get(mapping.sourceAngleId);
+		if (!sourceAngle || !angleHasSound(sourceAngle)) continue;
+		const [levels] = await angleChannelLevels(sourceAngle, times, mapping.channel ?? 0, {
+			signal: options.signal,
+			onProgress: (progress) => options.onProgress((index + progress) / mappings.length)
 		});
+		microphones.push({ angleId: mapping.angleId, levels: levels ?? times.map(() => null) });
+	}
 	return microphones;
+}
+
+/**
+ * Fallback for stereo or multi-channel split recordings (for example Speaker 1 on Left,
+ * Speaker 2 on Right of one shared audio track): measures loudness per channel and pairs
+ * each channel with a speaker camera angle.
+ */
+export async function channelMicrophonesOf(
+	run: CameraRun,
+	options: AutoCutOptions,
+	config: Pick<MicrophonesConfig, 'wideId'> = {}
+): Promise<MicrophoneLevels[]> {
+	const speakerPictures = run.group.angles.filter(
+		(angle) => angle.picture && angle.id !== config.wideId
+	);
+	if (speakerPictures.length < 2) return [];
+
+	const soundAngle =
+		run.group.angles.find((angle) => angle.id === run.group.soundId && angleHasSound(angle)) ??
+		run.group.angles.find((angle) => !angle.picture && angleHasSound(angle)) ??
+		run.group.angles.find(angleHasSound);
+	if (!soundAngle) return [];
+
+	const times = runSampleTimes(run);
+	const channels = await angleChannelLevels(soundAngle, times, 'all', options);
+	if (channels.length < 2) return [];
+
+	const count = Math.min(speakerPictures.length, channels.length);
+	return Array.from({ length: count }, (_, index) => ({
+		angleId: speakerPictures[index]!.id,
+		levels: channels[index]!
+	}));
 }
 
 /** Seconds of the run on which the beats of the chosen sound fall. */

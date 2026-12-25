@@ -114,7 +114,7 @@ describe('EXIF metadata parser', () => {
 		const leParsed = parseImageExif(leBytes);
 		expect(leParsed.orientation).toBe(6);
 		expect(exifOrientationSwapsAxes(leParsed.orientation)).toBe(true);
-		expect(leParsed.dateTaken).toBe(Date.parse('2026-07-14T15:30:45+02:00'));
+		expect(leParsed.recordedAt).toBe('2026-07-14T13:30:45.000Z');
 
 		const beBytes = buildSyntheticExifJpeg({
 			littleEndian: false,
@@ -124,12 +124,14 @@ describe('EXIF metadata parser', () => {
 		const beParsed = parseImageExif(beBytes);
 		expect(beParsed.orientation).toBe(3);
 		expect(exifOrientationSwapsAxes(beParsed.orientation)).toBe(false);
-		expect(beParsed.dateTaken).toBe(Date.parse('2025-12-01T08:00:00Z'));
+		// Without an offset the camera clock is local time.
+		expect(beParsed.recordedAt).toBe(new Date(2025, 11, 1, 8, 0, 0).toISOString());
 	});
 
 	it('handles invalid or missing EXIF safely', () => {
 		expect(parseImageExif(new Uint8Array([0, 1, 2]))).toEqual({});
 		expect(parseExifDateString('not-a-date')).toBeUndefined();
+		expect(parseExifDateString('1970:01:01 00:00:00')).toBeUndefined();
 		expect(exifOrientationSwapsAxes(1)).toBe(false);
 		expect(exifOrientationSwapsAxes(8)).toBe(true);
 	});

@@ -20,6 +20,7 @@ export interface MediaProbeResult {
 	durationSeconds: number;
 	width: number;
 	height: number;
+	recordedAt?: string;
 	fps: number;
 	frameRateMetrics?: VideoFrameRateMetrics;
 	videoCodec?: string;
@@ -33,8 +34,6 @@ export interface MediaProbeResult {
 	hasAudio: boolean;
 	/** Composited frame count for animated GIF/WebP images; absent when static. */
 	animationFrameCount?: number;
-	/** Capture timestamp in epoch ms from EXIF metadata when present. */
-	dateTaken?: number;
 	kind: 'video' | 'audio' | 'image';
 }
 
@@ -210,7 +209,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				thumbnailBlob,
 				hasAudio: false,
 				animationFrameCount: animation?.frameCount,
-				dateTaken: exif.dateTaken
+				recordedAt: exif.recordedAt
 			};
 			self.postMessage({ id, ok: true, result });
 			return;

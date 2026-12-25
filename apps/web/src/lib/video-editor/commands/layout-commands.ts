@@ -11,6 +11,7 @@ import { BENTO_LAYOUT_PRESETS, type BentoLayoutPreset } from '../timeline/bento-
 import { applyLayoutAction, isVisualMedia } from '../timeline/actions/bento-layout';
 import { addPhotoSlideshowAction } from '../timeline/actions/photo-slideshow';
 import { SLIDESHOW_MOVEMENTS, SLIDESHOW_ORDERS } from '../timeline/photo-slideshow';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { transitionCatalog } from '../transitions/catalog';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
 
@@ -131,7 +132,7 @@ const photosSlideshowArgs = z.strictObject({
 		.boolean()
 		.default(false)
 		.describe(
-			'Match total slideshow length to existing timeline music or the supplied music track'
+			'Match total slideshow length to existing timeline music or the supplied music track; fittedToMusic in the result is false when there was none'
 		),
 	music: mediaRef.optional().describe('Optional audio media file to place under the slideshow'),
 	startFrame: z
@@ -223,6 +224,25 @@ const layoutApplyCommand = defineEditorCommand({
 			sideMedia = found.media;
 		}
 
+		let soundFrom = args.soundFrom;
+		if (soundFrom !== undefined && soundFrom !== 'none' && soundFrom !== 'keep') {
+			const isIndex = Number.isInteger(soundFrom);
+			const named = isIndex ? undefined : resolveMediaRef(String(soundFrom));
+			if (named?.ok) soundFrom = named.media.id;
+			const entries: Array<readonly (string | undefined)[]> =
+				resolvedMedia?.map((media) => [media.id]) ??
+				(args.itemIds ?? []).map((id) => [id, timelineStore.itemById.get(id)?.mediaId]);
+			const known = isIndex
+				? Number(soundFrom) < entries.length
+				: entries.some((ids) => ids.includes(String(soundFrom)));
+			if (!known) {
+				return commandFailure(
+					'invalid_arguments',
+					`soundFrom ${JSON.stringify(args.soundFrom)} is not one of these clips; pass an index from 0 to ${entries.length - 1}, a clip id, "none" or "keep"`
+				);
+			}
+		}
+
 		const count = (resolvedMedia?.length ?? args.itemIds?.length ?? 0) + (sideMedia ? 1 : 0);
 		const preset = args.layout ?? defaultPresetForCount(count);
 		const result = applyLayoutAction({
@@ -243,7 +263,7 @@ const layoutApplyCommand = defineEditorCommand({
 			orderedChains: args.orderedChains,
 			seconds: args.seconds,
 			startFrame: args.startFrame,
-			soundFrom: args.soundFrom,
+			soundFrom,
 			backgroundColor: args.backgroundColor,
 			sideMedia
 		});

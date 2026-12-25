@@ -1,16 +1,16 @@
 /**
  * Pure EXIF reader for JPEG and WebP images.
  *
- * Extracts `orientation` (IFD0 tag 0x0112, 1..8) and `dateTaken` (epoch ms from
- * ExifIFD DateTimeOriginal 0x9003, DateTimeDigitized 0x9004, or IFD0 DateTime
- * 0x0132, with OffsetTimeOriginal 0x9011 when present).
+ * Extracts `orientation` (IFD0 tag 0x0112, 1..8) and `recordedAt` (from ExifIFD
+ * DateTimeOriginal 0x9003, DateTimeDigitized 0x9004, or IFD0 DateTime 0x0132,
+ * with OffsetTimeOriginal 0x9011 when present).
  */
 
 export interface ImageExifMetadata {
 	/** EXIF orientation 1..8 when present. 5..8 transpose width and height. */
 	orientation?: number;
-	/** Capture timestamp in epoch milliseconds when present and valid. */
-	dateTaken?: number;
+	/** ISO time the photo was taken, when present and valid. */
+	recordedAt?: string;
 }
 
 const MAX_EXIF_READ_BYTES = 256 * 1024;
@@ -149,7 +149,7 @@ function parseTiffExif(tiff: Uint8Array): ImageExifMetadata {
 		exifIfd?.strings.get(TAG_OFFSET_TIME);
 	if (rawDate) {
 		const parsed = parseExifDateString(rawDate, rawOffset);
-		if (parsed !== undefined) result.dateTaken = parsed;
+		if (parsed !== undefined) result.recordedAt = parsed;
 	}
 	return result;
 }
@@ -197,13 +197,18 @@ function readIfd(
 	return { shorts, longs, strings };
 }
 
-/** Parse "YYYY:MM:DD HH:MM:SS" with an optional "+HH:MM" / "-HH:MM" / "Z" offset. */
-export function parseExifDateString(raw: string, offset?: string): number | undefined {
+/**
+ * ISO time from "YYYY:MM:DD HH:MM:SS" with an optional "+HH:MM" / "-HH:MM" / "Z"
+ * offset. Cameras without an offset write their own clock, so that time is read
+ * in the viewer's time zone and shows as the camera did.
+ */
+export function parseExifDateString(raw: string, offset?: string): string | undefined {
 	const match = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(raw.trim());
 	if (!match) return undefined;
 	const [, year, month, day, hour, minute, second] = match;
-	const tz = offset && /^([+-]\d{2}:\d{2}|Z)$/i.test(offset.trim()) ? offset.trim() : 'Z';
+	const tz = offset && /^([+-]\d{2}:\d{2}|Z)$/i.test(offset.trim()) ? offset.trim() : '';
 	const iso = `${year}-${month}-${day}T${hour}:${minute}:${second}${tz}`;
 	const ms = Date.parse(iso);
-	return Number.isFinite(ms) ? ms : undefined;
+	// Clocks that were never set say 1970 or earlier.
+	return Number.isFinite(ms) && Number(year) > 1971 ? new Date(ms).toISOString() : undefined;
 }

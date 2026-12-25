@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	renditionservice "github.com/openpost/backend/internal/services/renditions"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
 )
@@ -433,7 +434,7 @@ func renditionSegmentResponses(
 		out = append(out, RenditionSegmentResponse{
 			ID:                   segment.ID,
 			PublicationSegmentID: segment.PublicationSegmentID,
-			SourceOverrides:      readRenditionSourceOverrides(segment.SourceOverridesJSON),
+			SourceOverrides:      renditionservice.ReadSourceOverrides(segment.SourceOverridesJSON),
 			Position:             segment.Position,
 			Body:                 segment.Body,
 			Title:                segment.Title,

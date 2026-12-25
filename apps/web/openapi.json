@@ -64609,7 +64609,7 @@
 						"description": "Error"
 					}
 				},
-				"summary": "Replace or upsert publication renditions",
+				"summary": "Add or update publication renditions",
 				"tags": ["Publications"],
 				"x-openpost-automation": {
 					"access": "write",

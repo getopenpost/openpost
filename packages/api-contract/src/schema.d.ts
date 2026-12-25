@@ -5878,7 +5878,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace or upsert publication renditions */
+        /** Add or update publication renditions */
         put: operations["upsert-publication-renditions"];
         post?: never;
         delete?: never;

@@ -1588,7 +1588,7 @@ export const selectedContract = {
       result: {
         id_path: "id",
       },
-      summary: "Replace or upsert publication renditions",
+      summary: "Add or update publication renditions",
       synthetic: false,
     },
     {
@@ -2923,7 +2923,7 @@ export const selectedContract = {
       synthetic: false,
     },
   ],
-  checksum: "9992af3e34c35d16bd7cbe0ddbfeb511256be20c416c9e465ffbe368f49eaae1",
+  checksum: "5aa7c7a0e8bc0c7d581de06d630049fac1a295331dbbad281c60c60d08cc0e4a",
   findings: [
     {
       code: "selector-metadata-missing",

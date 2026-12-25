@@ -321,6 +321,28 @@ func (h *PublicationHandler) loadRenditionActionOutcomes(
 	return outcomes, nil
 }
 
+// settleJobTx makes the queued job of a saved post match it. A job is
+// authorized for exactly one revision, so a post that is still scheduled gets a
+// new one, and a post that no longer is loses the one it had.
+func (h *PublicationHandler) settleJobTx(ctx context.Context, tx bun.Tx, stored, publication *models.Publication, now time.Time) error {
+	if publication.Status != models.PublicationStatusScheduled {
+		if stored.Status != models.PublicationStatusScheduled {
+			return nil
+		}
+		return h.deletePendingPrimaryPublicationJobsTx(ctx, tx, publication.ID)
+	}
+	runAt, delay, err := h.resolveScheduledPublicationRunAtTx(ctx, tx, publication, now)
+	if err != nil {
+		return err
+	}
+	publication.ActualRunAt, publication.RandomDelayMinutes = runAt, delay
+	if _, err := tx.NewUpdate().Model(publication).Column("actual_run_at", "random_delay_minutes").WherePK().Exec(ctx); err != nil {
+		return err
+	}
+	_, err = h.replacePublicationJobTx(ctx, tx, publication.ID, runAt)
+	return err
+}
+
 func (h *PublicationHandler) replacePublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string, runAt time.Time) (string, error) {
 	return h.replacePublicationJobWithIntentTx(ctx, tx, publicationID, runAt, providerreadiness.ExecutionIntentProduction)
 }
@@ -746,35 +768,6 @@ func rejectUnpublishedProtectedAttemptsTx(ctx context.Context, tx bun.Tx, attemp
 		if !acceptedPublicationAttemptSubjectPublished(attempt, renditionStatus, segmentsByRendition) {
 			return errPublicationAlreadyProcessing
 		}
-	}
-	return nil
-}
-
-func (h *PublicationHandler) clearPublicationScheduleTx(ctx context.Context, tx bun.Tx, publicationID string, updatedAt time.Time) error {
-	if err := lockPublicationMutationTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.lockActivePrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.rejectProtectedPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.deletePendingPrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if _, err := tx.NewUpdate().
-		Model((*models.Rendition)(nil)).
-		Set("status = ?", models.RenditionStatusDraft).
-		Set("schedule_override = NULL").
-		Set("updated_at = ?", updatedAt).
-		Where("publication_id = ?", publicationID).
-		Where("status = ?", models.RenditionStatusScheduled).
-		Exec(ctx); err != nil {
-		return err
 	}
 	return nil
 }

@@ -384,7 +384,6 @@ type Application interface {
 	List(context.Context, string, ListQuery) (ListPage, error)
 	Update(context.Context, string, string, UpdateCommand) error
 	Delete(context.Context, string, string, int) error
-	ReplaceRenditions(context.Context, string, string, int, []Rendition) error
 	Validate(context.Context, string, string) ([]capabilities.ValidationIssue, error)
 	Schedule(context.Context, string, string, int, providerreadiness.ExecutionIntent) (EnqueueResult, error)
 	PublishNow(context.Context, string, string, int, providerreadiness.ExecutionIntent) (EnqueueResult, error)

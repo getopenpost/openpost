@@ -242,13 +242,6 @@ func uniqueNonEmpty(values []string) []string {
 	return out
 }
 
-func publicationMediaSettingsJSON(settings map[string]interface{}) string {
-	if settings == nil {
-		return "{}"
-	}
-	return mustJSON(settings)
-}
-
 func mustJSON(value interface{}) string {
 	if value == nil {
 		return "{}"

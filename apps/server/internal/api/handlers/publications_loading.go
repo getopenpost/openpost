@@ -53,76 +53,6 @@ func loadCanonicalSegmentsWithDB(ctx context.Context, db bun.IDB, publicationID 
 	return segments, nil
 }
 
-func (h *PublicationHandler) loadCanonicalSegmentInputsWithDB(
-	ctx context.Context,
-	db bun.IDB,
-	publicationID string,
-) ([]models.PublicationSegment, []PublicationSegmentInput, error) {
-	segments, err := loadCanonicalSegmentsWithDB(ctx, db, publicationID)
-	if err != nil {
-		return nil, nil, err
-	}
-	inputs := make([]PublicationSegmentInput, 0, len(segments))
-	for _, segment := range segments {
-		settings := map[string]interface{}{}
-		_ = json.Unmarshal([]byte(segment.SettingsJSON), &settings)
-		inputs = append(inputs, PublicationSegmentInput{
-			ID:          segment.ID,
-			Body:        segment.Body,
-			Title:       segment.Title,
-			Description: segment.Description,
-			URL:         segment.URL,
-			Settings:    settings,
-		})
-	}
-	if len(segments) == 0 {
-		return segments, inputs, nil
-	}
-	var mediaRows []models.PublicationSegmentMedia
-	segmentIDs := make([]string, 0, len(segments))
-	for _, segment := range segments {
-		segmentIDs = append(segmentIDs, segment.ID)
-	}
-	if err := db.NewSelect().
-		Model(&mediaRows).
-		Where("segment_id IN (?)", bun.List(segmentIDs)).
-		Order("segment_id ASC", "display_order ASC").
-		Scan(ctx); err != nil {
-		return nil, nil, huma.Error500InternalServerError("failed to load publication segment media")
-	}
-	positionByID := make(map[string]int, len(segments))
-	for position, segment := range segments {
-		positionByID[segment.ID] = position
-	}
-	for _, row := range mediaRows {
-		settings := map[string]interface{}{}
-		_ = json.Unmarshal([]byte(row.SettingsJSON), &settings)
-		position := positionByID[row.SegmentID]
-		inputs[position].Media = append(inputs[position].Media, PublicationMediaInput{
-			MediaID:              row.MediaID,
-			Role:                 row.Role,
-			AltText:              row.AltText,
-			ThumbnailTimestampMS: row.ThumbnailTimestampMS,
-			Settings:             settings,
-		})
-	}
-	return segments, inputs, nil
-}
-
-func (h *PublicationHandler) loadRenditionSegmentMediaWithDB(
-	ctx context.Context,
-	db bun.IDB,
-	segmentIDs []string,
-) (map[string][]MediaSummary, error) {
-	if len(segmentIDs) == 0 {
-		return map[string][]MediaSummary{}, nil
-	}
-	query := db.NewSelect().
-		TableExpr("rendition_segment_media AS rsm").
-		Where("rsm.rendition_segment_id IN (?)", bun.List(segmentIDs))
-	return scanRenditionSegmentMedia(ctx, query)
-}
-
 func scanRenditionSegmentMedia(ctx context.Context, query *bun.SelectQuery) (map[string][]MediaSummary, error) {
 	var rows []renditionSegmentMediaListRow
 	if err := query.
@@ -151,12 +81,16 @@ func scanRenditionSegmentMedia(ctx context.Context, query *bun.SelectQuery) (map
 }
 
 func (h *PublicationHandler) loadPublication(ctx context.Context, publicationID, userID string) (*models.Publication, error) {
+	return h.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelRead)
+}
+
+func (h *PublicationHandler) loadPublicationAtLevel(ctx context.Context, publicationID, userID string, level workspaceaccess.Level) (*models.Publication, error) {
 	publicationID = publicationPathID(publicationID)
 	var publication models.Publication
 	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
 		return nil, huma.Error404NotFound("publication not found")
 	}
-	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, level); err != nil {
 		return nil, err
 	}
 	return &publication, nil
@@ -189,11 +123,8 @@ func (h *PublicationHandler) loadPublicationInReviewScope(ctx context.Context, p
 }
 
 func (h *PublicationHandler) loadPublicationForEdit(ctx context.Context, publicationID, userID string) (*models.Publication, error) {
-	publication, err := h.loadPublication(ctx, publicationID, userID)
+	publication, err := h.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return nil, err
-	}
-	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	if !isPublicationEditable(publication.Status) {

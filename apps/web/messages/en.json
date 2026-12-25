@@ -9276,5 +9276,6 @@
 	"changed_part_reposts": "reposts",
 	"changed_part_draft": "draft",
 	"theme_font_display": "While the font loads",
-	"common_added": "Added"
+	"common_added": "Added",
+	"video_editor_command_template_create": "Create template"
 }

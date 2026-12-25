@@ -465,8 +465,9 @@ export type CompositionControlProperty =
 	| 'text.text'
 	| 'text.color'
 	| 'shape.fillColor'
-	| 'shape.strokeColor';
-export type CompositionControlKind = 'text' | 'color';
+	| 'shape.strokeColor'
+	| 'image.mediaId';
+export type CompositionControlKind = 'text' | 'color' | 'image';
 export interface CompositionControlDefinition {
 	id: string;
 	name: string;

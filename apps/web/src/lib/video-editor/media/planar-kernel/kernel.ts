@@ -82,6 +82,29 @@ export type PlanarKernel = {
 		width: number,
 		height: number
 	): void;
+	/** `coverPlane` with an explicit source row stride for clipped dirty-region compositing. */
+	coverPlaneStrided(
+		values: number,
+		alphas: number,
+		sourceStride: number,
+		target: number,
+		targetStride: number,
+		width: number,
+		height: number
+	): void;
+	/** Compare `cur` and `ref` 4:2:0 planes in 16x16 tiles, updating `ref` on dirty tiles. */
+	diffPlanes(
+		curY: number,
+		curU: number,
+		curV: number,
+		refY: number,
+		refU: number,
+		refV: number,
+		width: number,
+		height: number,
+		threshold: number,
+		dirty: number
+	): number;
 	/**
 	 * Changes colours in place. `shares` is the address of eight 16-bit values: of luma its own
 	 * share, U's, V's and an offset of 64ths; of U its own share and V's; of V its own and U's.

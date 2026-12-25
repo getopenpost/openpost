@@ -20,7 +20,18 @@ import { drawCursor } from '../demo/cursor-render';
 import { mediaDrawGeometry } from './render-geometry';
 import { PlanarCanvasReader } from './planar-canvas-reader';
 import { canReadFrame } from './planar-frame-reader';
-import { PlanarCompositor, type PlanarPlacement, type RunEffects } from './planar-compositor';
+import {
+	PlanarCompositor,
+	type PlanarPlacement,
+	type Region,
+	type RunEffects
+} from './planar-compositor';
+import {
+	dirtyRegions,
+	dirtyToUnchanged,
+	markPixelRectDirty,
+	markRegionDirty
+} from './damage-rects';
 import { planarEffects } from './planar-effects';
 import { blurHalvings } from './planar-kernel/resample-filters';
 import { hidesPicture, planarPlacement, showsWholeSource } from './planar-placement';
@@ -90,6 +101,57 @@ interface CoverPicture {
 	pixels?: Uint8ClampedArray;
 	patch: PicturePatch | null;
 }
+
+/** Output of incremental damage-tracked planar compositing. */
+export interface IncrementalPicture {
+	/** Tight width x height I420 planes inside the compositor's memory (valid until the next compose call). */
+	planes: Uint8Array<ArrayBuffer>;
+	/** One byte per macroblock: 1 = unchanged since previous frame, 0 = changed. */
+	unchanged: Uint8Array;
+	/** Number of changed macroblocks (0 means identical frame). */
+	changedCount: number;
+	/** Total macroblocks in the picture. */
+	mbCount: number;
+	/** True when the entire picture was redrawn (first frame, global change, or >55% damage). */
+	fullRedraw: boolean;
+}
+
+export interface IncrementalComposeOptions {
+	/** Max per-sample delta ignored when diffing large constant-placement video layers. Defaults to 2. */
+	diffThreshold?: number;
+}
+
+interface IncrementalLayerState {
+	id: string;
+	kind: 'background' | 'video' | 'image' | 'cover';
+	bounds: Region | null;
+	source: CanvasImageSource | null;
+	placementKey: string;
+	coverPatch: PicturePatch | null;
+	shadowPatch: PicturePatch | null;
+	pointerPatch: PicturePatch | null;
+	pointerKey: string;
+	diffTracked: boolean;
+}
+
+interface IncrementalFrameState {
+	background: string | null;
+	gradeKey: string;
+	layers: IncrementalLayerState[];
+}
+
+interface PreparedIncrementalLayer extends IncrementalLayerState {
+	placement: PlanarPlacement | null;
+	videoFrame: VideoFrame | null;
+	turns: number;
+}
+
+/** Above this share of the picture, a constant-placement video uses SIMD tile diffing. */
+const LARGE_DIFF_VIDEO_SHARE = 0.35;
+/** Above this dirty-region area share, a full redraw is simpler and faster than clipped rectangles. */
+const MAX_PARTIAL_RECTS_SHARE = 0.55;
+/** Default SIMD tile diff threshold (suppresses VP9 +-1..2 convergence flicker with <2 LSB bound). */
+const DEFAULT_DIFF_THRESHOLD = 2;
 
 /** Above this share of the picture, a cover that keeps changing is cheaper to draw. */
 const MAX_CHANGING_COVER = 0.25;
@@ -271,6 +333,11 @@ export class VideoPictureComposer {
 	private readonly memory = new PatchMemory();
 	/** Patches of the last composed picture. */
 	private composed: readonly PicturePatch[] = [];
+	/** Previous frame state for incremental damage-tracked compositing. */
+	private incremental: IncrementalFrameState | null = null;
+	private lastIncrementalFrame = -Infinity;
+	private dirtyMbs: Uint8Array | null = null;
+	private unchangedMbs: Uint8Array | null = null;
 
 	/** `painter` is only asked for when a picture needs it. */
 	constructor(
@@ -283,6 +350,12 @@ export class VideoPictureComposer {
 		return (this.planes ??= new Uint8Array(PlanarCanvasReader.byteLength(this.width, this.height)));
 	}
 
+	/** Clear incremental damage state so the next `composeIncremental` draws a full reference frame. */
+	resetIncremental(): void {
+		this.incremental = null;
+		this.lastIncrementalFrame = -Infinity;
+	}
+
 	/**
 	 * The finished picture of these steps, bottom first, with `effects` over all of it, or null when
 	 * they need the canvas. The caller owns the returned frame.
@@ -293,6 +366,7 @@ export class VideoPictureComposer {
 		background: string | null,
 		effects?: TimelineItem['effects']
 	): Promise<VideoFrame | null> {
+		this.resetIncremental();
 		this.forgetPatches(frame);
 		const grade = planarEffects(effects);
 		if (!grade || grade.blur) return null;
@@ -334,6 +408,457 @@ export class VideoPictureComposer {
 		this.recycle(this.composed);
 		this.composed = patches;
 		return this.frameFromPlanes(compositor.finish());
+	}
+
+	/**
+	 * Compose incrementally into the compositor's persistent I420 buffer, redrawing only regions
+	 * affected by changed layers or changed video macroblocks. Returns null when the canvas is needed.
+	 */
+	async composeIncremental(
+		steps: readonly PictureStep[],
+		frame: number,
+		background: string | null,
+		effects?: TimelineItem['effects'],
+		options: IncrementalComposeOptions = {}
+	): Promise<IncrementalPicture | null> {
+		this.forgetPatches(frame);
+		const grade = planarEffects(effects);
+		if (!grade || grade.blur) {
+			this.resetIncremental();
+			return null;
+		}
+		if (steps.some((step) => this.needsCanvas(step))) {
+			this.resetIncremental();
+			return null;
+		}
+		this.compositor ??= new PlanarCompositor(this.width, this.height, (fx, pixels) =>
+			this.painter().runEffects(fx, pixels)
+		);
+		const { compositor } = this;
+		const mbWidth = Math.ceil(this.width / 16);
+		const mbHeight = Math.ceil(this.height / 16);
+		const mbCount = mbWidth * mbHeight;
+		const dirtyMbs = (this.dirtyMbs ??= new Uint8Array(mbCount));
+		const unchangedMbs = (this.unchangedMbs ??= new Uint8Array(mbCount));
+
+		// Transitions dissolve two full copies: draw full frame in memory and reset incremental state.
+		if (steps.some((step) => 'transition' in step)) {
+			this.resetIncremental();
+			const patches: PicturePatch[] = [];
+			const draw = (layer: PictureLayer): Promise<boolean> => this.drawLayer(layer, frame, patches);
+			const [first] = steps;
+			const filled =
+				first && !('transition' in first) && hidesPicture(first, this.width, this.height);
+			if (!filled && !compositor.begin(background)) return null;
+			for (const step of steps) {
+				if (!('transition' in step)) {
+					if (!(await draw(step))) return null;
+					continue;
+				}
+				const progress = Math.max(0, Math.min(1, step.progress));
+				compositor.split();
+				if (!(await draw(step.outgoing))) return null;
+				compositor.swap();
+				if (!(await draw(step.incoming))) return null;
+				compositor.dissolve(
+					fadeScale(progress, false),
+					fadeScale(progress, true),
+					fadeWeight(progress, true)
+				);
+			}
+			if (grade.look && !compositor.grade(grade.look)) return null;
+			this.recycleUnused(patches);
+			unchangedMbs.fill(0);
+			return {
+				planes: compositor.finish(),
+				unchanged: unchangedMbs,
+				changedCount: mbCount,
+				mbCount,
+				fullRedraw: true
+			};
+		}
+
+		const prev =
+			this.incremental && this.lastIncrementalFrame === frame - 1 ? this.incremental : null;
+		const gradeKey = grade.look?.key ?? '';
+		const globalChanged = !prev || prev.background !== background || prev.gradeKey !== gradeKey;
+		const prevById = new Map<string, { layer: IncrementalLayerState; index: number }>();
+		if (prev) {
+			for (let i = 0; i < prev.layers.length; i++) {
+				prevById.set(prev.layers[i]!.id, { layer: prev.layers[i]!, index: i });
+			}
+		}
+
+		dirtyMbs.fill(0);
+		let forceFullRedraw = globalChanged;
+		const diffThreshold = options.diffThreshold ?? DEFAULT_DIFF_THRESHOLD;
+		const totalPixels = this.width * this.height;
+		const prepared: PreparedIncrementalLayer[] = [];
+		const activePatches: PicturePatch[] = [];
+		const layers: PictureLayer[] = [];
+		for (const step of steps) {
+			if (!('transition' in step)) layers.push(step);
+		}
+
+		for (const layer of layers) {
+			const { item, source } = layer;
+			const prevEntry = prevById.get(item.id)?.layer;
+
+			if (item.type === 'background') {
+				const placement = this.prepareBackground(layer);
+				if (!placement) {
+					this.resetIncremental();
+					return null;
+				}
+				const bounds = compositor.shownRegion(placement);
+				prepared.push({
+					id: item.id,
+					kind: 'background',
+					bounds,
+					source: null,
+					placementKey: JSON.stringify([item.background, placement]),
+					coverPatch: null,
+					shadowPatch: null,
+					pointerPatch: null,
+					pointerKey: '',
+					diffTracked: false,
+					placement,
+					videoFrame: null,
+					turns: 0
+				});
+				continue;
+			}
+
+			const picture = source?.source ?? null;
+			const placement =
+				picture instanceof VideoFrame || picture instanceof ImageBitmap
+					? planarPlacement(layer, this.width, this.height)
+					: null;
+
+			if (placement && picture instanceof VideoFrame) {
+				let shadowPatch: PicturePatch | null = null;
+				if (item.clipShadow) {
+					const sp = this.shadowPatch(item, placement, frame);
+					if (sp === undefined) {
+						this.resetIncremental();
+						return null;
+					}
+					shadowPatch = sp;
+					if (shadowPatch) activePatches.push(shadowPatch);
+				}
+
+				const pointer = frameOf(item)?.pointer;
+				const pointerKey = pointer
+					? JSON.stringify([pointer, item.transform, layer.alpha, placement.box, placement.clip])
+					: '';
+				let pointerPatch: PicturePatch | null = null;
+				if (pointer) {
+					if (prevEntry && prevEntry.pointerKey === pointerKey && prevEntry.pointerPatch) {
+						pointerPatch = prevEntry.pointerPatch;
+					} else {
+						pointerPatch = this.pointerPatch(layer, placement);
+					}
+					if (pointerPatch) activePatches.push(pointerPatch);
+				}
+
+				const turns = source!.turns ?? 0;
+				const bounds = compositor.shownRegion(placement);
+				const placementKey = JSON.stringify([placement, turns]);
+				const area = bounds ? (bounds.right - bounds.left) * (bounds.bottom - bounds.top) : 0;
+				const diffTracked = area > totalPixels * LARGE_DIFF_VIDEO_SHARE && !placement.first;
+
+				if (diffTracked) {
+					const sameSlot =
+						!globalChanged &&
+						prevEntry?.kind === 'video' &&
+						prevEntry.diffTracked &&
+						prevEntry.placementKey === placementKey;
+					if (!sameSlot) {
+						if (!(await compositor.primeDiffSource(item.id, picture, turns, placement))) {
+							this.resetIncremental();
+							return null;
+						}
+						forceFullRedraw = true;
+					} else if (picture === prevEntry.source) {
+						compositor.keep(item.id);
+					} else {
+						const diff = await compositor.diffVideoFrame(
+							item.id,
+							picture,
+							turns,
+							placement,
+							diffThreshold,
+							dirtyMbs
+						);
+						if (!diff) {
+							this.resetIncremental();
+							return null;
+						}
+						if (diff.fullRedraw) forceFullRedraw = true;
+					}
+				}
+
+				prepared.push({
+					id: item.id,
+					kind: 'video',
+					bounds,
+					source: picture,
+					placementKey,
+					coverPatch: null,
+					shadowPatch,
+					pointerPatch,
+					pointerKey,
+					diffTracked,
+					placement,
+					videoFrame: picture,
+					turns
+				});
+				continue;
+			}
+
+			if (placement && picture instanceof ImageBitmap) {
+				if (this.prepareImage(item.id, picture, source!.width, placement)) {
+					let shadowPatch: PicturePatch | null = null;
+					if (item.clipShadow) {
+						const sp = this.shadowPatch(item, placement, frame);
+						if (sp === undefined) {
+							this.resetIncremental();
+							return null;
+						}
+						shadowPatch = sp;
+						if (shadowPatch) activePatches.push(shadowPatch);
+					}
+					const bounds = compositor.shownRegion(placement);
+					prepared.push({
+						id: item.id,
+						kind: 'image',
+						bounds,
+						source: picture,
+						placementKey: JSON.stringify(placement),
+						coverPatch: null,
+						shadowPatch,
+						pointerPatch: null,
+						pointerKey: '',
+						diffTracked: false,
+						placement,
+						videoFrame: null,
+						turns: 0
+					});
+					continue;
+				}
+				// Transparent image falls through to cover patch (when no clipShadow).
+				if (item.clipShadow) {
+					this.resetIncremental();
+					return null;
+				}
+			}
+
+			const coverPatch = this.coverPatch(layer, frame);
+			if (coverPatch === undefined) {
+				this.resetIncremental();
+				return null;
+			}
+			if (coverPatch) activePatches.push(coverPatch);
+			const bounds = coverPatch
+				? {
+						left: coverPatch.x,
+						top: coverPatch.y,
+						right: coverPatch.x + coverPatch.width,
+						bottom: coverPatch.y + coverPatch.height
+					}
+				: null;
+			prepared.push({
+				id: item.id,
+				kind: 'cover',
+				bounds,
+				source: null,
+				placementKey: '',
+				coverPatch,
+				shadowPatch: null,
+				pointerPatch: null,
+				pointerKey: '',
+				diffTracked: false,
+				placement: null,
+				videoFrame: null,
+				turns: 0
+			});
+		}
+
+		// Accumulate layer-level damage when comparing incrementally against the previous frame.
+		const markBounds = (r: Region | null): void => {
+			if (r) markRegionDirty(dirtyMbs, mbWidth, mbHeight, r.left, r.top, r.right, r.bottom);
+		};
+		const markPatch = (p: PicturePatch | null): void => {
+			if (p) markPixelRectDirty(dirtyMbs, mbWidth, mbHeight, p);
+		};
+
+		if (!forceFullRedraw && prev) {
+			const curIds = new Set(prepared.map((p) => p.id));
+			for (const old of prev.layers) {
+				if (curIds.has(old.id)) continue;
+				markBounds(old.bounds);
+				markPatch(old.coverPatch);
+				markPatch(old.shadowPatch);
+				markPatch(old.pointerPatch);
+			}
+			let lastPrevIdx = -1;
+			for (const cur of prepared) {
+				const found = prevById.get(cur.id);
+				if (!found || found.layer.kind !== cur.kind) {
+					markBounds(cur.bounds);
+					markPatch(cur.coverPatch);
+					markPatch(cur.shadowPatch);
+					markPatch(cur.pointerPatch);
+					continue;
+				}
+				if (found.index < lastPrevIdx) {
+					forceFullRedraw = true;
+					break;
+				}
+				lastPrevIdx = found.index;
+				const old = found.layer;
+				if (cur.shadowPatch !== old.shadowPatch) {
+					markPatch(old.shadowPatch);
+					markPatch(cur.shadowPatch);
+				}
+				if (cur.pointerPatch !== old.pointerPatch) {
+					markPatch(old.pointerPatch);
+					markPatch(cur.pointerPatch);
+				}
+				if (cur.kind === 'background') {
+					if (cur.placementKey !== old.placementKey) {
+						markBounds(old.bounds);
+						markBounds(cur.bounds);
+					}
+				} else if (cur.kind === 'image') {
+					if (cur.source !== old.source || cur.placementKey !== old.placementKey) {
+						markBounds(old.bounds);
+						markBounds(cur.bounds);
+					}
+				} else if (cur.kind === 'cover') {
+					if (cur.coverPatch !== old.coverPatch) {
+						markPatch(old.coverPatch);
+						markPatch(cur.coverPatch);
+					}
+				} else if (cur.kind === 'video' && !cur.diffTracked) {
+					if (cur.source !== old.source || cur.placementKey !== old.placementKey) {
+						markBounds(old.bounds);
+						markBounds(cur.bounds);
+					}
+				}
+			}
+		}
+
+		const nextState: IncrementalFrameState = {
+			background,
+			gradeKey,
+			layers: prepared.map((p) => ({
+				id: p.id,
+				kind: p.kind,
+				bounds: p.bounds,
+				source: p.source,
+				placementKey: p.placementKey,
+				coverPatch: p.coverPatch,
+				shadowPatch: p.shadowPatch,
+				pointerPatch: p.pointerPatch,
+				pointerKey: p.pointerKey,
+				diffTracked: p.diffTracked
+			}))
+		};
+
+		let changedCount = mbCount;
+		if (!forceFullRedraw) {
+			changedCount = dirtyToUnchanged(dirtyMbs, unchangedMbs);
+			if (changedCount === 0) {
+				this.recycleUnused(activePatches);
+				this.incremental = nextState;
+				this.lastIncrementalFrame = frame;
+				return {
+					planes: compositor.targetBytes(),
+					unchanged: unchangedMbs,
+					changedCount: 0,
+					mbCount,
+					fullRedraw: false
+				};
+			}
+		} else {
+			unchangedMbs.fill(0);
+		}
+
+		const whole: Region = { left: 0, top: 0, right: this.width, bottom: this.height };
+		let regions: Region[];
+		let fullDraw = forceFullRedraw;
+		if (fullDraw) {
+			regions = [whole];
+		} else {
+			regions = dirtyRegions(dirtyMbs, mbWidth, mbHeight, this.width, this.height);
+			let rectsPixels = 0;
+			for (const r of regions) rectsPixels += (r.right - r.left) * (r.bottom - r.top);
+			if (regions.length === 0 || rectsPixels > totalPixels * MAX_PARTIAL_RECTS_SHARE) {
+				fullDraw = true;
+				regions = [whole];
+			}
+		}
+
+		const firstLayer = layers[0];
+		const filled = firstLayer !== undefined && hidesPicture(firstLayer, this.width, this.height);
+
+		for (const clip of regions) {
+			if (!filled && !compositor.begin(background, clip)) {
+				this.resetIncremental();
+				return null;
+			}
+			for (const cur of prepared) {
+				if (cur.shadowPatch) compositor.cover(cur.shadowPatch, clip);
+				if (cur.kind === 'background' || cur.kind === 'image') {
+					if (!compositor.drawPixels(cur.id, cur.placement!, clip)) {
+						this.resetIncremental();
+						return null;
+					}
+				} else if (cur.kind === 'video' && cur.videoFrame) {
+					if (
+						!(await compositor.drawFrame(cur.id, cur.videoFrame, cur.turns, cur.placement!, clip))
+					) {
+						this.resetIncremental();
+						return null;
+					}
+				} else if (cur.coverPatch) {
+					compositor.cover(cur.coverPatch, clip);
+				}
+				if (cur.pointerPatch) compositor.cover(cur.pointerPatch, clip);
+			}
+			if (grade.look && !compositor.grade(grade.look, clip)) {
+				this.resetIncremental();
+				return null;
+			}
+		}
+
+		// Keep active layers' cached planes, masks, and patches alive even if untouched by `regions`.
+		for (const cur of prepared) {
+			compositor.keep(cur.kind !== 'cover' ? cur.id : null, cur.coverPatch);
+			if (cur.shadowPatch) compositor.keep(null, cur.shadowPatch);
+			if (cur.pointerPatch) compositor.keep(null, cur.pointerPatch);
+		}
+
+		this.recycleUnused(activePatches);
+		this.incremental = nextState;
+		this.lastIncrementalFrame = frame;
+		return {
+			planes: compositor.finish(),
+			unchanged: unchangedMbs,
+			changedCount,
+			mbCount,
+			fullRedraw: forceFullRedraw
+		};
+	}
+
+	private recycleUnused(active: readonly PicturePatch[]): void {
+		const keep = new Set(active);
+		const shown = new Set([...this.patches.values()].map(({ picture }) => picture?.patch));
+		for (const patch of this.composed) {
+			if (!keep.has(patch) && !shown.has(patch)) this.memory.give(patch);
+		}
+		this.composed = active;
 	}
 
 	/** Whether that shows before anything is drawn. */
@@ -387,23 +912,29 @@ export class VideoPictureComposer {
 		return cover(this.pointerPatch(layer, placement));
 	}
 
-	/** False for those that move. */
-	private drawBackground(layer: PictureLayer): boolean {
+	/** Prepare a procedural/solid background in the compositor and return its placement. */
+	private prepareBackground(layer: PictureLayer): PlanarPlacement | null {
 		const { item } = layer;
 		const { background, transform = {} } = item;
-		if (!background || background.kind === 'shader') return false;
+		if (!background || background.kind === 'shader') return null;
 		const width = Math.ceil(Math.max(1, transform.width ?? this.width) / 2) * 2;
 		const height = Math.ceil(Math.max(1, transform.height ?? this.height) / 2) * 2;
 		const source = { width, height };
 		const placement = planarPlacement({ ...layer, source }, this.width, this.height);
-		if (!placement || width < MIN_IMAGE_SIZE || height < MIN_IMAGE_SIZE) return false;
+		if (!placement || width < MIN_IMAGE_SIZE || height < MIN_IMAGE_SIZE) return null;
 		const key = JSON.stringify([background, width, height]);
 		this.compositor!.loadPixels(item.id, key, width, height, 1, () => {
 			const context = this.scratch(width, height);
 			context.drawImage(this.painter().paintBackground(item, 0)!.source, 0, 0, width, height);
 			return context.getImageData(0, 0, width, height).data;
 		});
-		return this.compositor!.drawPixels(item.id, placement);
+		return placement;
+	}
+
+	/** False for those that move. */
+	private drawBackground(layer: PictureLayer): boolean {
+		const placement = this.prepareBackground(layer);
+		return placement !== null && this.compositor!.drawPixels(layer.item.id, placement);
 	}
 
 	/** What a layer throws on those below it, kept while it is the same. Undefined to use the canvas. */
@@ -507,8 +1038,8 @@ export class VideoPictureComposer {
 		};
 	}
 
-	/** False for images with see-through parts. `ownWidth` is that of the image before it was read. */
-	private drawImage(
+	/** Load an opaque image into the compositor; false for transparent or too-small images. */
+	private prepareImage(
 		slot: string,
 		image: ImageBitmap,
 		ownWidth: number,
@@ -545,7 +1076,20 @@ export class VideoPictureComposer {
 		}
 		this.images.set(slot, key);
 		this.compositor!.loadPixels(slot, key, width, height, ownWidth / width, () => pixels ?? read());
-		return this.compositor!.drawPixels(slot, placement);
+		return true;
+	}
+
+	/** False for images with see-through parts. `ownWidth` is that of the image before it was read. */
+	private drawImage(
+		slot: string,
+		image: ImageBitmap,
+		ownWidth: number,
+		placement: PlanarPlacement
+	): boolean {
+		return (
+			this.prepareImage(slot, image, ownWidth, placement) &&
+			this.compositor!.drawPixels(slot, placement)
+		);
 	}
 
 	private forgetPatches(frame: number): void {
@@ -574,8 +1118,8 @@ export class VideoPictureComposer {
 		for (const patch of patches) if (!shown.has(patch)) this.memory.give(patch);
 	}
 
-	/** A drawn canvas as a picture. The caller owns the returned frame. */
-	fromCanvas(canvas: OffscreenCanvas): VideoFrame {
+	/** Tight I420 bytes of a drawn canvas, valid until the next `fromCanvas*` call. */
+	fromCanvasPlanes(canvas: OffscreenCanvas): Uint8Array<ArrayBuffer> {
 		if (this.reader === undefined) this.reader = PlanarCanvasReader.create(this.width, this.height);
 		if (!this.reader?.read(canvas, this.pictureBytes())) {
 			const area = { x: 0, y: 0, width: this.width, height: this.height };
@@ -587,7 +1131,12 @@ export class VideoPictureComposer {
 				.fill(128, area.width * area.height);
 			if (patch) blendPicturePatch({ format: 'I420', ...area, data: this.pictureBytes() }, patch);
 		}
-		return this.frameFromPlanes(this.pictureBytes());
+		return this.pictureBytes();
+	}
+
+	/** A drawn canvas as a picture. The caller owns the returned frame. */
+	fromCanvas(canvas: OffscreenCanvas): VideoFrame {
+		return this.frameFromPlanes(this.fromCanvasPlanes(canvas));
 	}
 
 	/** Copies the planes, so the next picture can reuse them at once. */

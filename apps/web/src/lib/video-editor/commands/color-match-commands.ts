@@ -5,7 +5,11 @@
 
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
-import { autoBalanceClipsColor, matchClipsColor } from '../effects/color-match-action';
+import {
+	autoBalanceClipsColor,
+	matchCameraGroupColors,
+	matchClipsColor
+} from '../effects/color-match-action';
 import { isColorGradeTargetEditable } from '../effects/color-targets';
 import type { TimelineItem } from '../project/types';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -130,4 +134,40 @@ export const autoColorCommand = defineEditorCommand({
 	exclusive: true
 });
 
-export const colorMatchCommands = [matchColorCommand, autoColorCommand];
+export const matchCameraGroupCommand = defineEditorCommand({
+	id: 'multicam.matchColors',
+	label: m.video_editor_color_match,
+	scope: 'timeline',
+	description:
+		'Match the exposure, white balance, contrast and saturation of every other camera angle in a camera group (and all timeline pieces already cut from them) to the active camera or a chosen referenceAngle, in one undo step.',
+	args: z.object({
+		itemId: z.string().min(1).optional(),
+		referenceAngle: z
+			.union([z.number().int().min(1).max(99), z.string().min(1).max(200)])
+			.optional(),
+		strength: z.number().min(0).max(1).optional()
+	}),
+	run: async (_ctx, args) => {
+		const result = await matchCameraGroupColors({
+			itemId: args.itemId,
+			referenceAngle: args.referenceAngle,
+			strength: args.strength
+		});
+		if (!result.ok) {
+			return commandFailure(result.code, result.message);
+		}
+		return {
+			ok: true as const,
+			changed: true,
+			undoable: true,
+			notice: m.video_editor_color_match_applied(),
+			referenceItemId: result.referenceItemId,
+			strength: result.strength,
+			itemIds: result.itemIds,
+			groups: result.groups
+		};
+	},
+	exclusive: true
+});
+
+export const colorMatchCommands = [matchColorCommand, autoColorCommand, matchCameraGroupCommand];

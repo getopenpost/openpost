@@ -13,8 +13,8 @@ import {
 import {
 	autoBalanceClipsColor,
 	groupClipsBySource,
-	matchClipsColor,
-	matchMulticamAngles
+	matchCameraGroupColors,
+	matchClipsColor
 } from './color-match-action';
 import { colorMatchCommands } from '../commands/color-match-commands';
 import { editorCommands } from '../commands/registry';
@@ -275,7 +275,7 @@ describe('linear colour matching math', () => {
 	});
 });
 
-describe('color.match, color.auto and matchMulticamAngles timeline actions', () => {
+describe('color.match, color.auto and multicam.matchColors timeline actions', () => {
 	const track: TimelineTrack = {
 		id: 'v1',
 		name: 'V1',
@@ -363,21 +363,58 @@ describe('color.match, color.auto and matchMulticamAngles timeline actions', () 
 		}
 	});
 
-	it('matches all angles of a multicam SubComposition to one angle in one undo step', async () => {
-		const angle1 = clip('angle-1', 'cam-a', 0);
-		const angle2 = clip('angle-2', 'cam-b', 0);
-		const angle3 = clip('angle-3', 'cam-c', 0);
+	it('matches all angles of a multicam group and already-cut timeline pieces to the active camera in one undo step', async () => {
+		const trackA: TimelineTrack = { ...track, id: 'mc-t1', name: 'Camera 1', order: 0 };
+		const trackB: TimelineTrack = { ...track, id: 'mc-t2', name: 'Camera 2', order: 1 };
+		const trackC: TimelineTrack = { ...track, id: 'mc-t3', name: 'Camera 3', order: 2 };
+		const angle1: TimelineItem = {
+			...clip('angle-1', 'cam-a', 0),
+			trackId: trackA.id,
+			label: 'Camera 1'
+		};
+		const angle2: TimelineItem = {
+			...clip('angle-2', 'cam-b', 0),
+			trackId: trackB.id,
+			label: 'Camera 2'
+		};
+		const angle3: TimelineItem = {
+			...clip('angle-3', 'cam-c', 0),
+			trackId: trackC.id,
+			label: 'Camera 3'
+		};
 		sequenceStore.addComposition({
 			id: 'mc-1',
 			name: 'Multicam',
+			multicam: {
+				angles: [
+					{ id: 'ang-1', name: 'Camera 1', trackId: trackA.id },
+					{ id: 'ang-2', name: 'Camera 2', trackId: trackB.id },
+					{ id: 'ang-3', name: 'Camera 3', trackId: trackC.id }
+				],
+				soundId: 'ang-1'
+			},
 			width: 1920,
 			height: 1080,
 			fps: 30,
 			durationInFrames: 90,
-			tracks: [track],
+			tracks: [trackA, trackB, trackC],
 			items: [angle1, angle2, angle3],
 			transitions: []
 		});
+
+		const cut1: TimelineItem = {
+			...clip('cut-1', 'cam-a', 0),
+			multicam: { groupId: 'mc-1', angleId: 'ang-1' }
+		};
+		const cut2: TimelineItem = {
+			...clip('cut-2', 'cam-b', 30),
+			multicam: { groupId: 'mc-1', angleId: 'ang-2' }
+		};
+		const cut3: TimelineItem = {
+			...clip('cut-3', 'cam-c', 60),
+			multicam: { groupId: 'mc-1', angleId: 'ang-3' }
+		};
+		timelineStore._setItems([cut1, cut2, cut3]);
 
 		const framesByMedia = new Map<string, FramePixels>([
 			['cam-a', renderChartFrame({})],
@@ -385,16 +422,14 @@ describe('color.match, color.auto and matchMulticamAngles timeline actions', () 
 			['cam-c', renderChartFrame({ exposureEv: 0.4, wbGains: [0.9, 1.1, 1.05] })]
 		]);
 
-		const result = await matchMulticamAngles({
-			compositionId: 'mc-1',
-			referenceAngleItemId: 'angle-1',
-			angleItemIds: ['angle-1', 'angle-2', 'angle-3'],
+		// Active camera is cut-1 (ang-1): Camera 2 & 3 angles and cuts should match Camera 1.
+		const result = await matchCameraGroupColors({
+			itemId: 'cut-1',
 			sampleFrames: async ({ items }) => [framesByMedia.get(items[0]!.mediaId!)!]
 		});
 
 		expect(result.ok).toBe(true);
 		if (!result.ok) throw new Error('expected ok');
-		expect(result.itemIds.sort()).toEqual(['angle-2', 'angle-3']);
 		expect(commandHistory.undoStack).toHaveLength(1);
 
 		const updated = sequenceStore.compositionById.get('mc-1')!;
@@ -410,13 +445,25 @@ describe('color.match, color.auto and matchMulticamAngles timeline actions', () 
 				?.effects?.some((e) => e.effectId === 'gpu-color-wheels')
 		).toBe(true);
 
+		// Already-cut timeline pieces for Cameras 2 & 3 got the same Primaries corrections.
+		expect(timelineStore.itemById.get('cut-1')?.effects).toBeUndefined();
+		expect(
+			timelineStore.itemById.get('cut-2')?.effects?.some((e) => e.effectId === 'gpu-color-wheels')
+		).toBe(true);
+		expect(
+			timelineStore.itemById.get('cut-3')?.effects?.some((e) => e.effectId === 'gpu-color-wheels')
+		).toBe(true);
+
+		// One undo reverts both the group's angles and all already-cut timeline pieces.
 		commandHistory.undo();
 		const reverted = sequenceStore.compositionById.get('mc-1')!;
 		expect(reverted.items.find((i) => i.id === 'angle-2')?.effects).toBeUndefined();
 		expect(reverted.items.find((i) => i.id === 'angle-3')?.effects).toBeUndefined();
+		expect(timelineStore.itemById.get('cut-2')?.effects).toBeUndefined();
+		expect(timelineStore.itemById.get('cut-3')?.effects).toBeUndefined();
 	});
 
-	it('auto-balances clips in one undo step and exposes color.match and color.auto to agents', async () => {
+	it('auto-balances clips in one undo step and exposes color.match, color.auto and multicam.matchColors to agents', async () => {
 		const a = clip('clip-a', 'cam-a', 0);
 		const b = clip('clip-b', 'cam-b', 30);
 		timelineStore._setItems([a, b]);
@@ -438,6 +485,7 @@ describe('color.match, color.auto and matchMulticamAngles timeline actions', () 
 			const ids = editorCommands.agentCommands().map((c) => c.id);
 			expect(ids).toContain('color.match');
 			expect(ids).toContain('color.auto');
+			expect(ids).toContain('multicam.matchColors');
 		} finally {
 			unregister();
 		}

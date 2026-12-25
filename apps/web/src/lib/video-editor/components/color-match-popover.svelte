@@ -3,10 +3,12 @@
 	 * Match color popover on the Color page dock: pick a reference clip (whole
 	 * clip or current playhead frame) and blend strength, then invoke `color.match`.
 	 */
+	import { Button } from '@openpost/ui/components/button';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { Slider } from '@openpost/ui/components/slider';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
@@ -40,6 +42,12 @@
 	const targetSet = $derived(new Set(targetItemIds));
 	const candidateReferences = $derived(
 		visualItems.filter((item) => !(targetSet.size === 1 && targetSet.has(item.id)))
+	);
+	const referenceOptions = $derived(
+		candidateReferences.map((clip, index) => ({
+			value: clip.id,
+			label: clipOptionLabel(clip, index)
+		}))
 	);
 	const disabledReason = $derived(
 		targetItemIds.length === 0
@@ -147,20 +155,18 @@
 		data-color-match-popover
 	>
 		<div class="flex flex-col gap-3">
-			<label class="flex flex-col gap-1 text-xs">
+			<div class="flex flex-col gap-1 text-xs">
 				<span class="text-[var(--video-editor-muted)]"
 					>{m.video_editor_color_match_reference()}</span
 				>
-				<select
+				<AppSelect
 					bind:value={referenceItemId}
-					class="h-8 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-xs text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-					data-color-match-reference
-				>
-					{#each candidateReferences as clip, index (clip.id)}
-						<option value={clip.id}>{clipOptionLabel(clip, index)}</option>
-					{/each}
-				</select>
-			</label>
+					options={referenceOptions}
+					ariaLabel={m.video_editor_color_match_reference()}
+					class="h-8 w-full text-xs [@media(pointer:coarse)]:min-h-11"
+					contentClass="video-editor-theme"
+				/>
+			</div>
 
 			<div class="flex flex-col gap-1 text-xs">
 				<span class="text-[var(--video-editor-muted)]">{m.image_editor_sample_from()}</span>
@@ -193,44 +199,16 @@
 			{/if}
 
 			<div class="flex justify-end">
-				<button
-					type="button"
-					class="match-apply"
+				<Button
+					size="xs"
+					class="[@media(pointer:coarse)]:min-h-11"
 					disabled={!selectedReference || matching}
 					onclick={() => void applyMatch()}
 					data-color-match-apply
 				>
 					{matching ? m.video_editor_color_match_matching() : m.media_apply()}
-				</button>
+				</Button>
 			</div>
 		</div>
 	</Popover.Content>
 </Popover.Root>
-
-<style>
-	.match-apply {
-		display: inline-flex;
-		height: 1.875rem;
-		align-items: center;
-		justify-content: center;
-		border-radius: 0.25rem;
-		background: var(--video-editor-selection);
-		padding-inline: 0.75rem;
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--video-editor-selection-text);
-	}
-	.match-apply:disabled {
-		opacity: 0.5;
-	}
-	.match-apply:focus-visible {
-		outline: 2px solid var(--video-editor-focus);
-		outline-offset: 1px;
-	}
-	@media (pointer: coarse) {
-		.match-apply,
-		select {
-			min-height: 2.75rem;
-		}
-	}
-</style>

@@ -239,6 +239,11 @@ function switchedFile(
 	angle: GroupAngle,
 	{ item: target }: AngleWindow
 ): TimelineItem {
+	const previous = angleWindow(group, piece)?.item;
+	// Carry angle-level colour adjustments (such as matched cameras) when switching angles.
+	const inheritAngleEffects =
+		piece.type === 'video' &&
+		(Boolean(target.effects?.length) || Boolean(previous?.effects?.length));
 	return {
 		...piece,
 		mediaId: target.mediaId,
@@ -248,7 +253,10 @@ function switchedFile(
 		audioStreamIndex: target.audioStreamIndex,
 		videoStreamIndex: target.videoStreamIndex,
 		multicam: { groupId: group.id, angleId: angle.id },
-		...(piece.type === 'video' && framingFor(piece, angleWindow(group, piece)?.item, target))
+		...(inheritAngleEffects && {
+			effects: target.effects?.length ? structuredClone(target.effects) : undefined
+		}),
+		...(piece.type === 'video' && framingFor(piece, previous, target))
 	};
 }
 

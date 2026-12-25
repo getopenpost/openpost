@@ -1017,7 +1017,13 @@ describe('allow-everything piece fingerprinting', () => {
 					...makeBaseItem(),
 					from,
 					effects: [
-						{ id: 'fx', effectId: definitionReference(definition), enabled: true, params: {} }
+						{
+							id: 'fx',
+							type: 'gpu',
+							effectId: definitionReference(definition),
+							enabled: true,
+							params: {}
+						}
 					]
 				}
 			]);

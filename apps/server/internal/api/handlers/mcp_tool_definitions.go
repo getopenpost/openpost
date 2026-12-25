@@ -327,7 +327,7 @@ func mcpSchedulePublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolSchedulePub,
 		"title":       "Schedule post",
-		"description": "Validate and enqueue a post after its future scheduled_at value is set. Returns the scheduled post state and durable publishing job ID.",
+		"description": "Validate and enqueue a post after its future scheduled_at value is set. Returns the scheduled post state and its first delivery job ID. Each destination has its own job; read get_post for every outcome.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -379,7 +379,7 @@ func mcpPublishPublicationNowTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolPublishPubNow,
 		"title":       "Publish post now",
-		"description": "Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed.",
+		"description": "Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and its first delivery job ID. Each destination has its own job; read get_post for every outcome. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -434,7 +434,7 @@ func mcpRetryFailedVariantsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolRetryFailed,
 		"title":       "Retry failed variants",
-		"description": "Queue one retry batch for the remaining safely retryable failed destination variants. Returns the post state and durable retry job ID.",
+		"description": "Queue a retry for each failed destination variant that can safely be sent again. Returns the post state and the first retry job ID; each destination has its own job.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

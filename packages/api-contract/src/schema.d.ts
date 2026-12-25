@@ -5955,7 +5955,7 @@ export interface paths {
         put?: never;
         /**
          * Retry every retryable failed publication destination
-         * @description Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.
+         * @description Queues one delivery job for each failed destination that can be sent again. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.
          */
         post: operations["retry-failed-publication-renditions"];
         delete?: never;
@@ -8626,6 +8626,7 @@ export interface components {
              */
             readonly $schema?: string;
             activation_publication_id?: string;
+            /** @description First delivery job this action queued. Every destination has its own job, so read the publication for the outcome of all of them */
             job_id?: string;
             message: string;
             publication_id?: string;
@@ -13729,8 +13730,12 @@ export interface components {
             max_attempts: number;
             /** @description Job payload */
             payload?: string;
+            /** @description Network of that destination */
+            platform?: string;
             /** @description Publication associated with this job, when available */
             publication_id?: string;
+            /** @description Destination this job sends. Every destination of a publication has its own delivery job */
+            rendition_id?: string;
             /** @description Scheduled run time */
             run_at: string;
             /** @description Job status */

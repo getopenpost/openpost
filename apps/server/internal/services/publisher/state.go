@@ -2,10 +2,13 @@ package publisher
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,14 +19,37 @@ import (
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/publishrecovery"
 	"github.com/uptrace/bun"
 )
 
 // fencedTx runs a delivery state write under the worker's current lease. A
 // worker that lost its lease cannot overwrite state owned by the new holder.
 // Callers without a job execution keep their unfenced behavior.
+//
+// The job may have been cancelled at its deadline or at a shutdown. What
+// already happened to a delivery is stored even then.
 func (s *Service) fencedTx(ctx context.Context, write func(context.Context, bun.Tx) error) error {
+	ctx, cancel := providerwrite.DurableContext(ctx)
+	defer cancel()
 	return s.db.RunInTx(ctx, nil, func(txCtx context.Context, tx bun.Tx) error {
+		if err := providerwrite.RequireCurrentJobExecution(txCtx, tx, ""); err != nil {
+			return err
+		}
+		return write(txCtx, tx)
+	})
+}
+
+// publicationTx is fencedTx for writes that change the post itself. It locks
+// the Organization and the post before the job, the order request handlers use.
+func (s *Service) publicationTx(ctx context.Context, publicationID string, write func(context.Context, bun.Tx) error) error {
+	ctx, cancel := providerwrite.DurableContext(ctx)
+	defer cancel()
+	return s.db.RunInTx(ctx, nil, func(txCtx context.Context, tx bun.Tx) error {
+		if err := publishrecovery.LockPublication(txCtx, tx, publicationID); err != nil {
+			return err
+		}
 		if err := providerwrite.RequireCurrentJobExecution(txCtx, tx, ""); err != nil {
 			return err
 		}
@@ -64,16 +90,18 @@ func setDeliveryFailure(query *bun.UpdateQuery, failure Failure, now time.Time) 
 }
 
 func renditionOutcomeStatus(failure Failure) string {
-	if failure.Code == "provider_submission_pending" || failure.Code == "tiktok_inbox_delivered" {
+	if failure.AwaitsProvider() {
 		return models.RenditionStatusPublishing
 	}
 	return models.RenditionStatusFailed
 }
 
-func (s *Service) markPublicationPublishing(ctx context.Context, publication *models.Publication) error {
+// markPublishing shows a post and the destination being sent as publishing in
+// one commit. The first destination of a run sets when the post went out.
+func (s *Service) markPublishing(ctx context.Context, publicationID, renditionID string) error {
 	now := time.Now().UTC()
-	return s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		_, err := tx.NewUpdate().Model((*models.Publication)(nil)).
+	return s.publicationTx(ctx, publicationID, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
 			Set("status = ?", models.PublicationStatusPublishing).
 			Set("actual_run_at = CASE WHEN status IN (?) AND actual_run_at IS NOT NULL THEN actual_run_at ELSE ? END", bun.List([]string{
 				models.PublicationStatusPublishing,
@@ -81,26 +109,28 @@ func (s *Service) markPublicationPublishing(ctx context.Context, publication *mo
 				models.PublicationStatusFailed,
 			}), now).
 			Set("updated_at = ?", now).
-			Where("id = ?", publication.ID).
-			Exec(ctx)
-		if err != nil {
-			return fmt.Errorf("marking publication %s publishing: %w", publication.ID, err)
+			Where("id = ?", publicationID).
+			Exec(ctx); err != nil {
+			return fmt.Errorf("marking publication %s publishing: %w", publicationID, err)
 		}
-		return nil
+		return markDeliveryPublishingTx(ctx, tx, (*models.Rendition)(nil), renditionID)
 	})
 }
 
 func (s *Service) markDeliveryPublishing(ctx context.Context, model any, id string) error {
 	return s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-		_, err := clearDeliveryError(tx.NewUpdate().Model(model).Set("status = ?", models.RenditionStatusPublishing)).
-			Set("updated_at = ?", time.Now().UTC()).
-			Where("id = ?", id).
-			Exec(ctx)
-		if err != nil {
-			return fmt.Errorf("marking %s publishing: %w", id, err)
-		}
-		return nil
+		return markDeliveryPublishingTx(ctx, tx, model, id)
 	})
+}
+
+func markDeliveryPublishingTx(ctx context.Context, tx bun.Tx, model any, id string) error {
+	if _, err := clearDeliveryError(tx.NewUpdate().Model(model).Set("status = ?", models.RenditionStatusPublishing)).
+		Set("updated_at = ?", time.Now().UTC()).
+		Where("id = ?", id).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("marking %s publishing: %w", id, err)
+	}
+	return nil
 }
 
 // persistDeliveryFailure records a failure without ever replacing a published
@@ -182,14 +212,13 @@ func (s *Service) completeSegments(ctx context.Context, renditionID string, segm
 	return nil
 }
 
-// finalizePublication derives the publication status from its renditions in
-// the same transaction that writes it. Touching the publication row first
-// serializes concurrent destination jobs: PostgreSQL holds the row lock until
-// commit, so a slower job cannot write a status derived from an older snapshot
-// of the renditions.
+// finalizePublication derives the publication status from its destinations in
+// the same transaction that writes it. The publication row lock serializes
+// concurrent destination jobs, so a slower one cannot store a status derived
+// from an older snapshot.
 func (s *Service) finalizePublication(ctx context.Context, publication *models.Publication) error {
 	var status string
-	err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+	err := s.publicationTx(ctx, publication.ID, func(ctx context.Context, tx bun.Tx) error {
 		var txErr error
 		status, txErr = s.finalizePublicationTx(ctx, tx, publication)
 		return txErr
@@ -201,29 +230,24 @@ func (s *Service) finalizePublication(ctx context.Context, publication *models.P
 	return nil
 }
 
-func (s *Service) finalizePublicationTx(ctx context.Context, tx bun.Tx, publication *models.Publication) (string, error) {
-	now := time.Now().UTC()
+// finalizePublicationTx requires the publication row lock.
+func (s *Service) finalizePublicationTx(ctx context.Context, tx bun.IDB, publication *models.Publication) (string, error) {
+	execution, _ := providerwrite.JobExecutionFromContext(ctx)
+	state, err := lifecycle.LoadPublicationState(ctx, tx, publication.ID, execution.ID)
+	if err != nil {
+		return "", err
+	}
 	if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-		Set("updated_at = ?", now).
+		Set("status = ?", state.Status).
+		Set("updated_at = ?", time.Now().UTC()).
 		Where("id = ?", publication.ID).
 		Exec(ctx); err != nil {
 		return "", err
 	}
-	var renditions []models.Rendition
-	if err := tx.NewSelect().Model(&renditions).Where("publication_id = ?", publication.ID).Scan(ctx); err != nil {
-		return "", fmt.Errorf("load renditions for publication %s: %w", publication.ID, err)
-	}
-	status := publicationStatusFor(renditions)
-	if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-		Set("status = ?", status).
-		Where("id = ?", publication.ID).
-		Exec(ctx); err != nil {
+	if err := s.createPublicationResultNotifications(ctx, tx, publication, state); err != nil {
 		return "", err
 	}
-	if err := s.createPublicationResultNotifications(ctx, tx, publication, status, renditions); err != nil {
-		return "", err
-	}
-	return status, nil
+	return state.Status, nil
 }
 
 func (s *Service) cleanupPublishedTemporaryMedia(ctx context.Context, publicationID, status string) {
@@ -234,45 +258,27 @@ func (s *Service) cleanupPublishedTemporaryMedia(ctx context.Context, publicatio
 	}
 }
 
-func publicationStatusFor(renditions []models.Rendition) string {
-	hasFailed, hasPublishing, allPublished := false, false, len(renditions) > 0
-	for _, rendition := range renditions {
-		switch rendition.Status {
-		case models.RenditionStatusFailed:
-			hasFailed = true
-		case models.RenditionStatusPublishing:
-			hasPublishing = true
-		}
-		if rendition.Status != models.RenditionStatusPublished {
-			allPublished = false
-		}
-	}
-	switch {
-	case allPublished:
-		return models.PublicationStatusPublished
-	case hasPublishing:
-		return models.PublicationStatusPublishing
-	case hasFailed:
-		return models.PublicationStatusFailed
-	default:
-		return models.PublicationStatusScheduled
-	}
-}
-
+// createPublicationResultNotifications tells the author how the post went:
+// once when every destination is published, and once per set of failed
+// destinations when nothing else is on its way.
 func (s *Service) createPublicationResultNotifications(
 	ctx context.Context,
 	db bun.IDB,
 	publication *models.Publication,
-	status string,
-	renditions []models.Rendition,
+	state lifecycle.PublicationState,
 ) error {
 	if s.notifications == nil || publication.CreatedByID == "" {
 		return nil
 	}
-	if status != models.PublicationStatusPublished && status != models.PublicationStatusFailed {
+	published := state.Status == models.PublicationStatusPublished
+	if !published && state.Unsettled {
 		return nil
 	}
-	result, err := collectPublicationNotificationResult(ctx, db, renditions)
+	result, err := collectPublicationNotificationResult(ctx, db, state.Renditions)
+	if err != nil || (!published && len(result.failed) == 0) {
+		return err
+	}
+	batches, err := publicationauth.CurrentBatches(ctx, db, publication.ID)
 	if err != nil {
 		return err
 	}
@@ -280,7 +286,7 @@ func (s *Service) createPublicationResultNotifications(
 		RecipientUserID:        publication.CreatedByID,
 		WorkspaceID:            publication.WorkspaceID,
 		PublicationID:          publication.ID,
-		DeliveryID:             publicationNotificationCohort(ctx, publication),
+		DeliveryID:             publicationResultID(batches, state.Renditions),
 		SuccessfulDestinations: result.successful,
 		FailedDestinations:     result.failed,
 		Retryable:              result.retryable,
@@ -292,7 +298,7 @@ func (s *Service) createPublicationResultNotifications(
 	if err := s.notifications.RecordWithDB(ctx, db, outcome); err != nil {
 		return err
 	}
-	if status == models.PublicationStatusPublished {
+	if published {
 		if err := s.notifications.RecordQueueEmptiedAfterPublication(ctx, db, publication.WorkspaceID, publication.ID); err != nil {
 			return err
 		}
@@ -300,7 +306,26 @@ func (s *Service) createPublicationResultNotifications(
 	if !result.reconnect {
 		return nil
 	}
-	return s.createReconnectNotifications(ctx, db, publication, result, renditions)
+	return s.createReconnectNotifications(ctx, db, publication, result, state.Renditions)
+}
+
+// publicationResultID names one result by the destinations it is about and the
+// confirmed send each of them last belonged to. Several destination jobs can
+// see the same result and only the first announces it, while a retry that
+// fails again is a new one.
+func publicationResultID(batches map[string]string, renditions []models.Rendition) string {
+	about := func(status string) []models.Rendition {
+		return slices.DeleteFunc(slices.Clone(renditions), func(rendition models.Rendition) bool { return rendition.Status != status })
+	}
+	outcome, destinations := "failed", about(models.RenditionStatusFailed)
+	if len(destinations) == 0 {
+		outcome, destinations = "published", about(models.RenditionStatusPublished)
+	}
+	hash := sha256.New()
+	for _, rendition := range destinations {
+		hash.Write([]byte(rendition.ID + ":" + batches[rendition.ID] + "\n"))
+	}
+	return outcome + ":" + hex.EncodeToString(hash.Sum(nil)[:8])
 }
 
 type publicationNotificationResult struct {
@@ -352,13 +377,6 @@ func collectPublicationNotificationResult(
 		}
 	}
 	return result, nil
-}
-
-func publicationNotificationCohort(ctx context.Context, publication *models.Publication) string {
-	if execution, ok := providerwrite.JobExecutionFromContext(ctx); ok {
-		return "job:" + execution.ID
-	}
-	return fmt.Sprintf("revision:%d", publication.Revision)
 }
 
 func (s *Service) createReconnectNotifications(

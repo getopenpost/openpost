@@ -15,6 +15,8 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/uptrace/bun"
@@ -96,8 +98,7 @@ func recoverStaleJobTx(ctx context.Context, tx bun.Tx, jobID string, cutoff time
 		}
 		return err
 	}
-	// Match request lock order: the publication row, then the exact job.
-	if err := LockPublicationRow(ctx, tx, candidate.ScopeID); err != nil {
+	if err := LockPublication(ctx, tx, candidate.ScopeID); err != nil {
 		return err
 	}
 	job, err := lockStaleJob(ctx, tx, jobID, cutoff)
@@ -111,9 +112,28 @@ func recoverStaleJobTx(ctx context.Context, tx bun.Tx, jobID string, cutoff time
 	if !errors.Is(err, errTargetsMissing) {
 		return err
 	}
+	if superseded, err := completeSupersededJob(ctx, tx, job.ID); err != nil || superseded {
+		return err
+	}
 	// A stale job without authorization targets has nothing it may safely
 	// resume, so it is quarantined rather than left to fail recovery forever.
 	return quarantineJob(ctx, tx, job.ID, "OpenPost did not resume this interrupted job because it has no authorized destinations. Review the post before publishing again.")
+}
+
+// completeSupersededJob ends a job whose destinations all moved to newer jobs.
+// Those jobs decide what happens to the post.
+func completeSupersededJob(ctx context.Context, tx bun.Tx, jobID string) (bool, error) {
+	result, err := tx.NewUpdate().Model((*models.Job)(nil)).
+		Set("status = ?", jobregistry.StatusCompleted).
+		Where("id = ? AND status = ?", jobID, jobregistry.StatusPending).
+		Where("EXISTS (?)", tx.NewSelect().Model((*models.PublicationAuthorization)(nil)).ColumnExpr("1").
+			Where("publication_authorization.job_id = job.id AND publication_authorization.action = ?", publicationauth.ActionPublish)).
+		Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
 }
 
 // QuarantineUnscopedStaleJob fails a stale job whose payload names no
@@ -294,16 +314,16 @@ func resetInterruptedTargets(ctx context.Context, db bun.IDB, jobID string) erro
 	if strings.EqualFold(strings.TrimSpace(stringPayloadField(payload, "action")), publicationauth.ActionReply) {
 		return nil
 	}
-	batchID, _ := payload["authorization_batch_id"].(string)
-	batchID = strings.TrimSpace(batchID)
-	var renditionIDs []string
-	if err := db.NewSelect().Model((*models.PublicationAuthorization)(nil)).Column("rendition_id").
-		Where("batch_id = ? AND job_id = ?", batchID, jobID).
-		Scan(ctx, &renditionIDs); err != nil {
+	receipts, err := publicationauth.JobTargets(ctx, db, job.ScopeID, []string{jobID})
+	if err != nil {
 		return err
 	}
-	if len(renditionIDs) == 0 {
+	if len(receipts) == 0 {
 		return errTargetsMissing
+	}
+	renditionIDs := make([]string, 0, len(receipts))
+	for _, receipt := range receipts {
+		renditionIDs = append(renditionIDs, receipt.RenditionID)
 	}
 	now := time.Now().UTC()
 	if _, err := db.NewUpdate().Model((*models.Rendition)(nil)).
@@ -322,14 +342,23 @@ func resetInterruptedTargets(ctx context.Context, db bun.IDB, jobID string) erro
 		Exec(ctx); err != nil {
 		return err
 	}
-	if _, err := db.NewUpdate().Model((*models.Publication)(nil)).
-		Set("status = ?", models.PublicationStatusScheduled).
-		Set("updated_at = ?", now).
-		Where("id = ? AND status = ?", job.ScopeID, models.PublicationStatusPublishing).
-		Exec(ctx); err != nil {
+	return refreshPublicationStatus(ctx, db, job.ScopeID)
+}
+
+// refreshPublicationStatus stores what a post's destinations say after one of
+// its jobs was recovered. The other destinations keep their own jobs, so one
+// interrupted delivery never decides the state of the whole post.
+func refreshPublicationStatus(ctx context.Context, db bun.IDB, publicationID string) error {
+	state, err := lifecycle.LoadPublicationState(ctx, db, publicationID, "")
+	if err != nil {
 		return err
 	}
-	return nil
+	_, err = db.NewUpdate().Model((*models.Publication)(nil)).
+		Set("status = ?", state.Status).
+		Set("updated_at = ?", time.Now().UTC()).
+		Where("id = ? AND status IN (?)", publicationID, bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing})).
+		Exec(ctx)
+	return err
 }
 
 func failQuarantinedPublication(ctx context.Context, db bun.IDB, jobID, message string) error {
@@ -357,24 +386,21 @@ func interruptedQuarantinedRenditionIDs(
 	payload map[string]any,
 ) ([]string, error) {
 	targetSet := map[string]struct{}{}
-	batchID := strings.TrimSpace(stringPayloadField(payload, "authorization_batch_id"))
-	if batchID != "" {
-		var receiptTargets []string
-		if err := db.NewSelect().Model((*models.PublicationAuthorization)(nil)).Column("rendition_id").
-			Where("batch_id = ? AND job_id = ?", batchID, job.ID).
-			Scan(ctx, &receiptTargets); err != nil {
-			return nil, err
-		}
-		for _, renditionID := range receiptTargets {
-			if renditionID = strings.TrimSpace(renditionID); renditionID != "" {
-				targetSet[renditionID] = struct{}{}
-			}
-		}
+	receipts, err := publicationauth.JobTargets(ctx, db, job.ScopeID, []string{job.ID})
+	if err != nil {
+		return nil, err
 	}
+	for _, receipt := range receipts {
+		targetSet[receipt.RenditionID] = struct{}{}
+	}
+	// Only a provider write that may have gone out ties an extra destination to
+	// this job; a refused one may already belong to a newer job.
 	var attemptTargets []string
-	if err := db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).Column("rendition_id").
-		Where("job_id = ?", job.ID).
-		Scan(ctx, &attemptTargets); err != nil {
+	attempts := db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).Column("rendition_id").Where("job_id = ?", job.ID)
+	if len(receipts) > 0 {
+		attempts = attempts.Where("status IN (?)", bun.List([]string{providerwrite.StatusSending, providerwrite.StatusAmbiguous, providerwrite.StatusAccepted}))
+	}
+	if err := attempts.Scan(ctx, &attemptTargets); err != nil {
 		return nil, err
 	}
 	for _, renditionID := range attemptTargets {
@@ -383,6 +409,13 @@ func interruptedQuarantinedRenditionIDs(
 		}
 	}
 	if payloadTarget := strings.TrimSpace(stringPayloadField(payload, "rendition_id")); payloadTarget != "" {
+		owned, err := activeOwner(db, job.ID, "?", payloadTarget).Exists(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if owned {
+			return nil, nil
+		}
 		targetSet[payloadTarget] = struct{}{}
 	}
 	renditionIDs := make([]string, 0, len(targetSet))
@@ -392,6 +425,7 @@ func interruptedQuarantinedRenditionIDs(
 	if len(renditionIDs) == 0 {
 		if err := db.NewSelect().Model((*models.Rendition)(nil)).Column("id").
 			Where("publication_id = ? AND status IN (?)", job.ScopeID, bun.List([]string{models.RenditionStatusScheduled, models.RenditionStatusPublishing})).
+			Where("NOT EXISTS (?)", activeOwner(db, job.ID, "rendition.id")).
 			Scan(ctx, &renditionIDs); err != nil {
 			return nil, err
 		}
@@ -400,6 +434,16 @@ func interruptedQuarantinedRenditionIDs(
 		}
 	}
 	return renditionIDs, nil
+}
+
+// activeOwner selects the other waiting or running jobs that were authorized
+// for a destination. Failing one job must not fail what they still deliver.
+func activeOwner(db bun.IDB, jobID, destination string, args ...any) *bun.SelectQuery {
+	return db.NewSelect().TableExpr("publication_authorizations AS owner").ColumnExpr("1").
+		Join("JOIN jobs AS owner_job ON owner_job.id = owner.job_id").
+		Where("owner.rendition_id = "+destination, args...).
+		Where("owner.action = ? AND owner.job_id <> ?", publicationauth.ActionPublish, jobID).
+		Where("owner_job.status IN (?)", bun.List([]string{jobregistry.StatusPending, jobregistry.StatusProcessing}))
 }
 
 func failQuarantinedRenditions(
@@ -427,16 +471,12 @@ func failQuarantinedRenditions(
 			Set("updated_at = ?", now).
 			Where("rendition_id IN (?)", bun.List(renditionIDs)).
 			Where("status IN (?)", bun.List([]string{models.RenditionStatusScheduled, models.RenditionStatusPublishing})),
-		db.NewUpdate().Model((*models.Publication)(nil)).
-			Set("status = ?", models.PublicationStatusFailed).
-			Set("updated_at = ?", now).
-			Where("id = ? AND status IN (?)", publicationID, bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing})),
 	} {
 		if _, err := query.Exec(ctx); err != nil {
 			return err
 		}
 	}
-	return nil
+	return refreshPublicationStatus(ctx, db, publicationID)
 }
 
 func stringPayloadField(payload map[string]any, key string) string {
@@ -596,12 +636,18 @@ func verifyUnboundAuthorization(ctx context.Context, db bun.IDB, job models.Job)
 	return errAuthorizationMissing
 }
 
-func LockPublicationRow(ctx context.Context, tx bun.Tx, publicationID string) error {
+// LockPublication takes the locks of a write that changes a post, in the order
+// request handlers use: the Organization, then the post. Job, rendition and
+// account rows come after it.
+func LockPublication(ctx context.Context, db bun.IDB, publicationID string) error {
 	if strings.TrimSpace(publicationID) == "" {
 		return nil
 	}
+	if err := organizationguard.LockPublication(ctx, db, publicationID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	var lockedPublicationID string
-	return tx.NewSelect().Model((*models.Publication)(nil)).Column("id").
+	return db.NewSelect().Model((*models.Publication)(nil)).Column("id").
 		Where("id = ?", publicationID).For("NO KEY UPDATE").Scan(ctx, &lockedPublicationID)
 }
 

@@ -18,9 +18,9 @@ func TestCorrectionNeverPostsAgainWhereThePostIsLive(t *testing.T) {
 	ctx := t.Context()
 	app := srv.handler.publicationHandler().publicationApplication()
 	seedPipelinePublication(t, srv.db, models.PublicationStatusFailed)
-	seedPipelineRendition(t, srv.db, "live", "x:live", models.RenditionStatusPublished, 0, time.Time{})
-	seedPipelineRendition(t, srv.db, "refused", "x:refused", models.RenditionStatusFailed, 1, time.Time{})
-	seedPipelineRendition(t, srv.db, "unconfirmed", "x:unconfirmed", models.RenditionStatusFailed, 2, time.Time{})
+	seedPipelineRendition(t, srv.db, "live", "x:live", models.RenditionStatusPublished, 0)
+	seedPipelineRendition(t, srv.db, "refused", "x:refused", models.RenditionStatusFailed, 1)
+	seedPipelineRendition(t, srv.db, "unconfirmed", "x:unconfirmed", models.RenditionStatusFailed, 2)
 	deliveries := []models.ProviderDelivery{
 		{ID: "d-refused", RenditionID: "refused", TargetKey: "x:refused", State: providerwrite.DeliveryRejected, CurrentAttemptID: "a-refused", RetrySafety: string(platform.PublishRetrySafe)},
 		{ID: "d-unconfirmed", RenditionID: "unconfirmed", TargetKey: "x:unconfirmed", State: providerwrite.DeliveryAmbiguous, CurrentAttemptID: "a-unconfirmed", RetrySafety: string(platform.PublishRetryNever)},

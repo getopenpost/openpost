@@ -65,22 +65,29 @@ func (f savingTest) post(t *testing.T, id string) PublicationResponse {
 	return post
 }
 
-// requireRunnableJob runs the check the publisher makes before it sends.
-func (f savingTest) requireRunnableJob(t *testing.T, publicationID string, destinations int) {
+// requireRunnableJobs runs the check the publisher makes before it sends each
+// destination, which must have a job of its own.
+func (f savingTest) requireRunnableJobs(t *testing.T, publicationID string, destinations int) {
 	t.Helper()
 	var jobs []models.Job
 	require.NoError(t, f.db.NewSelect().Model(&jobs).Where("type = ? AND scope_id = ? AND status = ?", jobTypePublishPublication, publicationID, jobStatusPending).Scan(t.Context()))
-	require.Len(t, jobs, 1)
-	var payload struct {
-		BatchID string `json:"authorization_batch_id"`
+	require.Len(t, jobs, destinations)
+	sent := map[string]bool{}
+	for _, job := range jobs {
+		var payload struct {
+			BatchID     string `json:"authorization_batch_id"`
+			RenditionID string `json:"rendition_id"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(job.Payload), &payload))
+		receipts, err := publicationauth.ValidateBatch(t.Context(), f.db, publicationauth.ValidateInput{
+			BatchID: payload.BatchID, PublicationID: publicationID, RenditionID: payload.RenditionID, JobID: job.ID, Action: publicationauth.ActionPublish,
+			ExecutionIntent: string(providerreadiness.ExecutionIntentProduction), ScheduledAt: job.RunAt,
+		})
+		require.NoError(t, err, "the queued job must still be allowed to publish the edited post")
+		require.Len(t, receipts, 1)
+		sent[receipts[0].RenditionID] = true
 	}
-	require.NoError(t, json.Unmarshal([]byte(jobs[0].Payload), &payload))
-	receipts, err := publicationauth.ValidateBatch(t.Context(), f.db, publicationauth.ValidateInput{
-		BatchID: payload.BatchID, PublicationID: publicationID, JobID: jobs[0].ID, Action: publicationauth.ActionPublish,
-		ExecutionIntent: string(providerreadiness.ExecutionIntentProduction), ScheduledAt: jobs[0].RunAt,
-	})
-	require.NoError(t, err, "the queued job must still be allowed to publish the edited post")
-	require.Len(t, receipts, destinations)
+	require.Len(t, sent, destinations)
 }
 
 type versionIDs struct {
@@ -173,7 +180,7 @@ func TestEveryWayOfSavingKeepsVersionsAndTheirJob(t *testing.T) {
 			kept, err := f.db.NewSelect().Model((*models.EngagementItem)(nil)).Where("id = ? AND rendition_id = ?", "comment", before["account-1"].variant).Exists(ctx)
 			require.NoError(t, err)
 			require.True(t, kept, "what belongs to a version must survive a save")
-			f.requireRunnableJob(t, post.ID, 2)
+			f.requireRunnableJobs(t, post.ID, 2)
 		})
 	}
 }
@@ -203,7 +210,7 @@ func TestRemovingAnAccountFromAScheduledPost(t *testing.T) {
 
 	_, err := f.app.RemoveVariant(ctx, "user-1", post.ID, post.Revision, "account-1", "")
 	require.NoError(t, err)
-	f.requireRunnableJob(t, post.ID, 1)
+	f.requireRunnableJobs(t, post.ID, 1)
 
 	_, err = f.app.RemoveVariant(ctx, "user-1", post.ID, post.Revision+1, "account-2", "")
 	require.ErrorContains(t, err, "cancel the schedule")

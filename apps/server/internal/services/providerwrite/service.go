@@ -81,7 +81,7 @@ func (c *Control) BeginGuarded(result platform.PublishResult, guard func(context
 	if result.IdempotencyTTL > 0 {
 		query = query.Set("idempotency_expires_at = ?", now.Add(result.IdempotencyTTL))
 	}
-	durableCtx, cancel := durableContext(c.ctx)
+	durableCtx, cancel := DurableContext(c.ctx)
 	defer cancel()
 	err := c.service.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if guard != nil {
@@ -490,7 +490,7 @@ func (s *Service) persistResult(
 	if result.ReconcileAfter > 0 {
 		reconcileAt = now.Add(result.ReconcileAfter)
 	}
-	durableCtx, cancel := durableContext(ctx)
+	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	err := s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		query := tx.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
@@ -540,7 +540,7 @@ func (s *Service) persistDefiniteFailure(
 	failure error,
 ) error {
 	now := s.now()
-	durableCtx, cancel := durableContext(ctx)
+	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	return s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		result, err := tx.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
@@ -566,7 +566,7 @@ func (s *Service) persistDefiniteFailure(
 func (s *Service) persistAmbiguous(ctx context.Context, attempt *models.ProviderWriteAttempt, result platform.PublishResult, failure error) error {
 	now := s.now()
 	retrySafety := firstRetrySafety(result.RetrySafety, platform.PublishRetryNever)
-	durableCtx, cancel := durableContext(ctx)
+	durableCtx, cancel := DurableContext(ctx)
 	defer cancel()
 	return s.db.RunInTx(durableCtx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		updated, err := tx.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).
@@ -1200,7 +1200,9 @@ func validRetrySafety(value platform.PublishRetrySafety) bool {
 	}
 }
 
-func durableContext(ctx context.Context) (context.Context, context.CancelFunc) {
+// DurableContext keeps a write that records what already happened alive after
+// the job that did it was cancelled.
+func DurableContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()
 	}

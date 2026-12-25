@@ -38,12 +38,12 @@ func seedPipelinePublication(t *testing.T, db *bun.DB, status string) {
 	require.NoError(t, err)
 }
 
-func seedPipelineRendition(t *testing.T, db *bun.DB, id, targetKey, status string, position int, scheduleOverride time.Time) {
+func seedPipelineRendition(t *testing.T, db *bun.DB, id, targetKey, status string, position int) {
 	t.Helper()
 	_, err := db.NewInsert().Model(&models.Rendition{
 		ID: id, PublicationID: pipelinePublicationID, SocialAccountID: "account-1", TargetKey: targetKey,
 		Platform: "x", Profile: models.ContentProfileShortText, Body: "Destination " + id, SettingsJSON: "{}",
-		Status: status, Position: position, ScheduleOverride: scheduleOverride,
+		Status: status, Position: position,
 	}).Exec(t.Context())
 	require.NoError(t, err)
 }
@@ -82,34 +82,65 @@ func pipelineJobExists(t *testing.T, db *bun.DB, id string) bool {
 	return exists
 }
 
-func TestRetryFailedRenditionsKeepsSiblingDestinationJobs(t *testing.T) {
+// A failed destination can be sent again whatever the others are doing, and
+// the others keep their jobs (#643).
+func TestRetryLeavesSiblingDestinationsAlone(t *testing.T) {
 	t.Parallel()
-	srv := newMCPTestServer(t)
-	ctx := t.Context()
-	seedPipelinePublication(t, srv.db, models.PublicationStatusFailed)
-	later := time.Now().UTC().Add(2 * time.Hour)
-	seedPipelineRendition(t, srv.db, "rendition-failed", "x:failed", models.RenditionStatusFailed, 0, time.Time{})
-	seedPipelineRendition(t, srv.db, "rendition-later", "x:later", models.RenditionStatusScheduled, 1, later)
-	seedPipelineAttempt(t, srv.db, "rejected-attempt", "", "rendition-failed", providerwrite.StatusDefiniteFailure)
-	_, err := srv.db.NewInsert().Model(&models.ProviderDelivery{
-		ID: "delivery-failed", WorkspaceID: "ws-1", PublicationID: pipelinePublicationID, RenditionID: "rendition-failed",
-		SocialAccountID: "account-1", TargetKey: "x:failed", Provider: "x", State: providerwrite.DeliveryRejected,
-		CurrentAttemptID: "rejected-attempt", CurrentAttemptNumber: 1, CurrentAttemptCreatedAt: time.Now().UTC(),
-		RetrySafety: string(platform.PublishRetrySafe),
-	}).Exec(ctx)
-	require.NoError(t, err)
-	seedPipelineJob(t, srv.db, "job-later", "rendition-later", jobStatusPending, later)
-	seedPipelineJob(t, srv.db, "job-stale-retry", "rendition-failed", jobStatusPending, time.Now().UTC().Add(time.Hour))
+	retryAll := func(ctx context.Context, app publicationApplication) (string, error) {
+		return app.RetryFailedRenditions(ctx, "user-1", pipelinePublicationID)
+	}
+	retryOne := func(ctx context.Context, app publicationApplication) (string, error) {
+		return app.RetryRendition(ctx, "user-1", pipelinePublicationID, "account-1", "x:failed")
+	}
+	for _, tc := range []struct {
+		name          string
+		retry         func(context.Context, publicationApplication) (string, error)
+		sibling       string
+		post, wantNow string
+	}{
+		{"all, sibling scheduled for later", retryAll, models.RenditionStatusScheduled, models.PublicationStatusFailed, models.PublicationStatusScheduled},
+		{"one, sibling scheduled for later", retryOne, models.RenditionStatusScheduled, models.PublicationStatusFailed, models.PublicationStatusScheduled},
+		{"all, sibling still processing", retryAll, models.RenditionStatusPublishing, models.PublicationStatusPublishing, models.PublicationStatusPublishing},
+		{"one, sibling still processing", retryOne, models.RenditionStatusPublishing, models.PublicationStatusPublishing, models.PublicationStatusPublishing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := newMCPTestServer(t)
+			ctx := t.Context()
+			seedPipelinePublication(t, srv.db, tc.post)
+			later := time.Now().UTC().Add(2 * time.Hour)
+			seedPipelineRendition(t, srv.db, "rendition-failed", "x:failed", models.RenditionStatusFailed, 0)
+			seedPipelineRendition(t, srv.db, "rendition-later", "x:later", tc.sibling, 1)
+			seedPipelineAttempt(t, srv.db, "rejected-attempt", "", "rendition-failed", providerwrite.StatusDefiniteFailure)
+			_, err := srv.db.NewInsert().Model(&models.ProviderDelivery{
+				ID: "delivery-failed", WorkspaceID: "ws-1", PublicationID: pipelinePublicationID, RenditionID: "rendition-failed",
+				SocialAccountID: "account-1", TargetKey: "x:failed", Provider: "x", State: providerwrite.DeliveryRejected,
+				CurrentAttemptID: "rejected-attempt", CurrentAttemptNumber: 1, CurrentAttemptCreatedAt: time.Now().UTC(),
+				RetrySafety: string(platform.PublishRetrySafe),
+			}).Exec(ctx)
+			require.NoError(t, err)
+			seedPipelineJob(t, srv.db, "job-later", "rendition-later", jobStatusPending, later)
+			if tc.sibling == models.RenditionStatusPublishing {
+				seedPipelineAttempt(t, srv.db, "processing-attempt", "job-later", "rendition-later", providerwrite.StatusSending)
+			}
+			seedPipelineJob(t, srv.db, "job-stale-retry", "rendition-failed", jobStatusPending, time.Now().UTC().Add(time.Hour))
 
-	jobID, err := srv.handler.publicationHandler().publicationApplication().RetryFailedRenditions(ctx, "user-1", pipelinePublicationID)
-	require.NoError(t, err)
+			jobID, err := tc.retry(ctx, srv.handler.publicationHandler().publicationApplication())
+			require.NoError(t, err)
 
-	require.True(t, pipelineJobExists(t, srv.db, "job-later"), "a sibling destination keeps its own scheduled job")
-	require.False(t, pipelineJobExists(t, srv.db, "job-stale-retry"), "the retry replaces the job for the retried destination")
-	require.True(t, pipelineJobExists(t, srv.db, jobID))
-	var retried models.Rendition
-	require.NoError(t, srv.db.NewSelect().Model(&retried).Where("id = ?", "rendition-failed").Scan(ctx))
-	require.Equal(t, models.RenditionStatusScheduled, retried.Status)
+			require.True(t, pipelineJobExists(t, srv.db, "job-later"), "a sibling destination keeps its own job")
+			require.False(t, pipelineJobExists(t, srv.db, "job-stale-retry"), "the retry replaces the automatic one")
+			var job models.Job
+			require.NoError(t, srv.db.NewSelect().Model(&job).Where("id = ?", jobID).Scan(ctx))
+			require.Equal(t, "rendition-failed", jobRenditionID(job))
+			var retried models.Rendition
+			require.NoError(t, srv.db.NewSelect().Model(&retried).Where("id = ?", "rendition-failed").Scan(ctx))
+			require.Equal(t, models.RenditionStatusScheduled, retried.Status)
+			var post models.Publication
+			require.NoError(t, srv.db.NewSelect().Model(&post).Where("id = ?", pipelinePublicationID).Scan(ctx))
+			require.Equal(t, tc.wantNow, post.Status)
+		})
+	}
 }
 
 func TestDeletePartiallyPublishedFailedPublication(t *testing.T) {
@@ -128,8 +159,8 @@ func TestDeletePartiallyPublishedFailedPublication(t *testing.T) {
 			srv := newMCPTestServer(t)
 			ctx := t.Context()
 			seedPipelinePublication(t, srv.db, models.PublicationStatusFailed)
-			seedPipelineRendition(t, srv.db, "rendition-published", "x:published", models.RenditionStatusPublished, 0, time.Time{})
-			seedPipelineRendition(t, srv.db, "rendition-failed", "x:failed", models.RenditionStatusFailed, 1, time.Time{})
+			seedPipelineRendition(t, srv.db, "rendition-published", "x:published", models.RenditionStatusPublished, 0)
+			seedPipelineRendition(t, srv.db, "rendition-failed", "x:failed", models.RenditionStatusFailed, 1)
 			seedPipelineJob(t, srv.db, "job-failed", "", "failed", time.Now().UTC())
 			seedPipelineAttempt(t, srv.db, "accepted", "job-failed", tc.acceptedSubject, providerwrite.StatusAccepted)
 
@@ -311,7 +342,7 @@ func TestReplyRejectsDroppedMediaAndMissingParent(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
 	seedPipelinePublication(t, srv.db, models.PublicationStatusPublished)
-	seedPipelineRendition(t, srv.db, "rendition-unpublished", "x", models.RenditionStatusDraft, 0, time.Time{})
+	seedPipelineRendition(t, srv.db, "rendition-unpublished", "x", models.RenditionStatusDraft, 0)
 	handler := srv.handler.publicationHandler()
 	handler.auth = testAuthenticator{}
 	server := echo.New()
@@ -335,8 +366,8 @@ func TestAcceptedPublishedAttemptBlocksEditButAllowsDelete(t *testing.T) {
 	srv := newMCPTestServer(t)
 	ctx := t.Context()
 	seedPipelinePublication(t, srv.db, models.PublicationStatusScheduled)
-	seedPipelineRendition(t, srv.db, "rendition-published", "x", models.RenditionStatusPublished, 0, time.Time{})
-	seedPipelineRendition(t, srv.db, "rendition-pending", "x:pending", models.RenditionStatusScheduled, 1, time.Time{})
+	seedPipelineRendition(t, srv.db, "rendition-published", "x", models.RenditionStatusPublished, 0)
+	seedPipelineRendition(t, srv.db, "rendition-pending", "x:pending", models.RenditionStatusScheduled, 1)
 	_, err := srv.db.NewInsert().Model(&models.Job{
 		ID: "job-partial", Type: jobTypePublishPublication, ScopeID: pipelinePublicationID,
 		Payload: `{"publication_id":"` + pipelinePublicationID + `"}`, Status: jobStatusPending, RunAt: time.Now().UTC().Add(time.Hour),

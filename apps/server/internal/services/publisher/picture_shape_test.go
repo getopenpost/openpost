@@ -44,7 +44,7 @@ func TestInstagramRejectionNamesThePictureToCrop(t *testing.T) {
 			}
 			publication := &models.Publication{ID: "publication-1", WorkspaceID: "ws-1"}
 			rendition := &models.Rendition{ID: "rendition-1", Platform: "instagram", OutputProfile: tc.outputProfile}
-			srv.service.recordRenditionFailure(ctx, publication, rendition, false, tc.err, &publishOutcome{})
+			_ = srv.service.recordRenditionFailure(ctx, publication, rendition, false, tc.err)
 
 			var message string
 			require.NoError(t, srv.db.NewSelect().Table("renditions").Column("error_message").Where("id = ?", "rendition-1").Scan(ctx, &message))

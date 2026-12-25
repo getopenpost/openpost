@@ -28,6 +28,15 @@ Add a new kind to `internal/jobregistry/definitions.go`, with a lane and deadlin
 
 Each lane worker claims its registered kinds one at a time. Publishing has its own lane with three workers, so posts due at the same minute go out side by side, and one post sends to up to four accounts at once (versions of the same account keep their order). Inbox collection and sending have their own lanes, so a scheduled post never waits behind AI builds, image generation, media probes or sweeps. AI planning runs (`planning_run`: post directions and idea discovery, which a person waits on) have the `planning` lane, so they never queue behind a publication build. Large upload verification (`media_upload_verify`, which hashes up to 16 GiB from object storage) has the `media_verify` lane, so it never holds up general work. Everything else runs in the general lane.
 
+## One delivery job per destination
+
+Scheduling, publishing now and retrying create one `publish_publication` job for each destination, with its own run time, attempts, deadline and lease. A network that asks for a check in a minute gets it in a minute, whatever the post's other networks need. Never give two destinations one job.
+
+- The newest publish authorization of a destination names the job that owns it (`publicationauth.JobTargets`).
+- The post's status is derived from its destinations and their jobs in one place, `lifecycle.LoadPublicationState`, while the caller holds the publication row. The result notice waits until no destination is under way.
+- Anything that writes both locks the publication row first, then the job. The full order is organizations, publications, jobs, renditions, social accounts.
+- Jobs queued by releases up to 9.35 name no destination. `publisher/shared_job.go` splits them into destination jobs when they run.
+
 An HTTP request must not wait on AI work that can approach 100 seconds, because Hosted's proxy closes a response that sends no byte for that long. Admit such work as a job the client polls (`services/planningruns` for short planning results, `services/mediauploadverify` for reading a large uploaded object, polled by repeating media upload completion). Interactive work bound to an open browser editor streams progress instead (the editor assistant).
 
 Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes by default). The heartbeat renews the lease only until that deadline. A job that ignores cancellation is abandoned after a short grace period: its lane moves on, and its lease expires for recovery. A heartbeat that finds the lease taken by another worker, or that has not confirmed a renewal for most of the stale window, cancels the running attempt. Failure side effects, such as a destination's shown retry time, commit only with the lease-fenced job update.

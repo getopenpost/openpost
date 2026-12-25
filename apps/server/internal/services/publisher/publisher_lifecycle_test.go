@@ -262,23 +262,31 @@ func (s *publisherLifecycleTestServer) authorizedPublicationJob(t *testing.T) (c
 			Actor:  publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: "user-1"},
 			Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyScheduled,
 			ExecutionIntent: string(providerreadiness.ExecutionIntentProduction),
-			Targets:         []publicationauth.JobTarget{{JobID: s.jobID, RunAt: s.runAt}},
+			Targets:         []publicationauth.JobTarget{{JobID: s.jobID, RenditionID: "rendition-1", RunAt: s.runAt}},
 		})
 		require.NoError(t, err)
 	}
 	payload, err := json.Marshal(map[string]string{
-		"publication_id": "publication-1", "authorization_batch_id": s.batchID,
+		"publication_id": "publication-1", "rendition_id": "rendition-1", "authorization_batch_id": s.batchID,
 		"authorization_scheduled_at": s.runAt.Format(time.RFC3339Nano),
 		"readiness_intent":           string(providerreadiness.ExecutionIntentProduction),
 	})
 	require.NoError(t, err)
-	job := models.Job{ID: s.jobID, Type: "publish_publication", Payload: string(payload), RunAt: s.runAt, Status: "pending"}
+	job := models.Job{ID: s.jobID, Type: "publish_publication", ScopeID: "publication-1", Payload: string(payload), RunAt: s.runAt, Status: "pending"}
 	_, err = s.db.NewInsert().Model(&job).On("CONFLICT (id) DO NOTHING").Exec(ctx)
 	require.NoError(t, err)
-	_, err = s.db.NewUpdate().Model(&job).Set("status='processing'").Set("locked_at=?", time.Now().UTC()).Set("lease_generation=lease_generation+1").WherePK().Exec(ctx)
+	return s.claimJob(t, s.jobID)
+}
+
+// claimJob takes a job the way a worker does.
+func (s *publisherLifecycleTestServer) claimJob(t *testing.T, jobID string) (context.Context, string) {
+	t.Helper()
+	ctx := t.Context()
+	job := models.Job{ID: jobID}
+	_, err := s.db.NewUpdate().Model(&job).Set("status='processing'").Set("locked_at=?", time.Now().UTC()).Set("lease_generation=lease_generation+1").WherePK().Exec(ctx)
 	require.NoError(t, err)
 	require.NoError(t, s.db.NewSelect().Model(&job).WherePK().Scan(ctx))
-	return WithJobExecution(ctx, s.jobID, job.Attempts, job.LockedAt, job.LeaseGeneration), string(payload)
+	return WithJobExecution(ctx, job.ID, job.Attempts, job.LockedAt, job.LeaseGeneration), job.Payload
 }
 
 func (s *publisherLifecycleTestServer) lifecycleEvents(t *testing.T) []models.PublicationLifecycleEvent {

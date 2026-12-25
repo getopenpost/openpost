@@ -50,7 +50,7 @@ func TestDeletePublicationRemovesItsChildRecords(t *testing.T) {
 	srv := newMCPTestServer(t)
 	ctx := t.Context()
 	seedPipelinePublication(t, srv.db, models.PublicationStatusDraft)
-	seedPipelineRendition(t, srv.db, "rendition-draft", "x:draft", models.RenditionStatusDraft, 0, time.Time{})
+	seedPipelineRendition(t, srv.db, "rendition-draft", "x:draft", models.RenditionStatusDraft, 0)
 	now := time.Now().UTC()
 	for _, model := range []any{
 		&models.MediaAttachment{ID: "media-child", WorkspaceID: "ws-1", FilePath: "/uploads/child.jpg", MimeType: "image/jpeg", CreatedAt: now},

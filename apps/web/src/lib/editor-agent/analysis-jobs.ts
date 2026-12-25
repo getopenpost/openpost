@@ -28,6 +28,10 @@ export const MAX_OPFS_ANALYSIS_FILES_PER_MEDIA = 8;
 
 const mediaCleanupHooks = new Set<(mediaId: string) => void>();
 
+export function registerAgentAnalysisCleanup(hook: (mediaId: string) => void): void {
+	mediaCleanupHooks.add(hook);
+}
+
 export async function clearAgentAnalysisCache(mediaId: string): Promise<void> {
 	for (const cleanup of mediaCleanupHooks) cleanup(mediaId);
 	await removeOpfsEntry(OPFS_ANALYSIS_KIND, mediaId);
@@ -62,7 +66,10 @@ interface AnalysisTool<Analysis> {
 }
 
 /** The stored bytes and the range, so a replaced file is measured again. */
-function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): string {
+export function analysisJobKey(
+	media: MediaMetadata,
+	range: { start?: number; end?: number } = {}
+): string {
 	return JSON.stringify([
 		media.id,
 		media.fileSize,
@@ -70,6 +77,10 @@ function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): 
 		range.start ?? null,
 		range.end ?? null
 	]);
+}
+
+function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): string {
+	return analysisJobKey(media, range);
 }
 
 async function persistedKeyFileName(toolName: string, key: string): Promise<string> {
@@ -123,7 +134,7 @@ async function prunePersistedAnalysisForMedia(
 	}
 }
 
-async function loadPersistedAnalysis<Analysis>(
+export async function loadPersistedAnalysis<Analysis>(
 	toolName: string,
 	mediaId: string,
 	key: string
@@ -153,7 +164,7 @@ async function loadPersistedAnalysis<Analysis>(
 	}
 }
 
-async function savePersistedAnalysis<Analysis>(
+export async function savePersistedAnalysis<Analysis>(
 	toolName: string,
 	mediaId: string,
 	key: string,

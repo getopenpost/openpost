@@ -5,9 +5,9 @@ export const PREVIEW_QUALITY = 0.78;
 /** Contact sheets carry many small frames, so they give up quality before size. */
 const SHEET_QUALITIES = [0.8, 0.68, 0.55, 0.4];
 const PREVIEW_MAX_BYTES = 768 * 1024;
-const AUDIO_PREVIEW_MAX_BYTES = 1024 * 1024;
+export const AUDIO_PREVIEW_MAX_BYTES = 1024 * 1024;
 
-function encodeBase64(bytes: Uint8Array): string {
+export function encodeBase64(bytes: Uint8Array): string {
 	let binary = '';
 	for (let start = 0; start < bytes.length; start += 8192) {
 		binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
@@ -92,17 +92,42 @@ export async function encodeEditorPreview(blob: Blob): Promise<EncodedPreview> {
 export async function encodeEditorAudioPreview(
 	blob: Blob
 ): Promise<{ mime_type: string; audio_base64: string; byte_count: number }> {
-	if (blob.size < 44 || blob.size > AUDIO_PREVIEW_MAX_BYTES)
+	const bytes = new Uint8Array(await blob.arrayBuffer());
+	return encodeEditorAudioBytes(bytes, blob.type || 'audio/wav');
+}
+
+export function encodeEditorAudioBytes(
+	bytes: Uint8Array,
+	mimeType: string
+): { mime_type: string; audio_base64: string; byte_count: number } {
+	if (bytes.length > AUDIO_PREVIEW_MAX_BYTES)
 		throw new EditorAgentOperationError(
 			'preview_too_large',
 			'Audio preview exceeds the response limit'
 		);
-	const bytes = new Uint8Array(await blob.arrayBuffer());
-	const header = new TextDecoder('ascii').decode(bytes.subarray(0, 12));
-	if (!header.startsWith('RIFF') || header.slice(8, 12) !== 'WAVE')
+	if (mimeType === 'audio/wav') {
+		if (bytes.length < 44)
+			throw new EditorAgentOperationError(
+				'render_unavailable',
+				'Audio renderer did not produce WAV data'
+			);
+		const header = new TextDecoder('ascii').decode(bytes.subarray(0, 12));
+		if (!header.startsWith('RIFF') || header.slice(8, 12) !== 'WAVE')
+			throw new EditorAgentOperationError(
+				'render_unavailable',
+				'Audio renderer did not produce WAV data'
+			);
+	} else if (mimeType === 'audio/aac') {
+		if (bytes.length < 7 || bytes[0] !== 0xff || (bytes[1]! & 0xf0) !== 0xf0)
+			throw new EditorAgentOperationError(
+				'render_unavailable',
+				'Audio renderer did not produce AAC ADTS data'
+			);
+	} else {
 		throw new EditorAgentOperationError(
-			'render_unavailable',
-			'Audio renderer did not produce WAV data'
+			'unsupported',
+			`Unsupported preview audio type ${mimeType}`
 		);
-	return { mime_type: 'audio/wav', audio_base64: encodeBase64(bytes), byte_count: bytes.length };
+	}
+	return { mime_type: mimeType, audio_base64: encodeBase64(bytes), byte_count: bytes.length };
 }

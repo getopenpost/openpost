@@ -1,12 +1,20 @@
 /** What `audio_analyze` answers to the connected agent. */
+import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { SourceAudioAnalysis } from '#lib/video-editor/audio/source-analysis/source-audio.ts';
 import { analyzeSourceAudio } from '#lib/video-editor/audio/source-analysis/source-audio-client.ts';
-import { MAX_RANGES, createAnalysisTool, rangePairs, round } from './analysis-jobs';
+import {
+	MAX_RANGES,
+	analysisJobKey,
+	createAnalysisTool,
+	loadPersistedAnalysis,
+	rangePairs,
+	round
+} from './analysis-jobs';
 
 const MAX_BEEPS = 300;
 
 function audioAnalysisRecord(analysis: SourceAudioAnalysis) {
-	const { tempo, range, levels, beeps, silences, sounds } = analysis;
+	const { tempo, range, levels, beeps, silences, sounds, events } = analysis;
 	return {
 		range_seconds: [round(range.start, 1), round(range.end, 1)],
 		bpm: tempo?.bpm ?? null,
@@ -37,7 +45,25 @@ function audioAnalysisRecord(analysis: SourceAudioAnalysis) {
 		silences: rangePairs(silences),
 		...(silences.length > MAX_RANGES && { silences_total: silences.length }),
 		sounds: rangePairs(sounds),
-		...(sounds.length > MAX_RANGES && { sounds_total: sounds.length })
+		...(sounds.length > MAX_RANGES && { sounds_total: sounds.length }),
+		...(events && {
+			music: rangePairs(events.music),
+			applause: rangePairs(events.applause),
+			laughter: rangePairs(events.laughter)
+		}),
+		measured: [
+			'loudness_lufs',
+			'silences',
+			'sounds',
+			'tempo',
+			'beeps',
+			...(events ? ['music', 'applause', 'laughter'] : [])
+		],
+		unmeasured: [
+			'true_peak_dbtp',
+			'transcript',
+			...(events ? [] : ['music', 'applause', 'laughter'])
+		]
 	};
 }
 
@@ -47,3 +73,15 @@ export const analyzeAudioForAgent = createAnalysisTool({
 	run: analyzeSourceAudio,
 	record: audioAnalysisRecord
 });
+
+/** Read a previously persisted full-file `audio_analyze` result without decoding again. */
+export function readCachedAudioAnalysis(
+	media: MediaMetadata,
+	range: { start?: number; end?: number } = {}
+): Promise<SourceAudioAnalysis | null> {
+	return loadPersistedAnalysis<SourceAudioAnalysis>(
+		'audio_analyze',
+		media.id,
+		analysisJobKey(media, range)
+	);
+}

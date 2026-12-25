@@ -16,6 +16,7 @@ import { mediaPool } from './pool.svelte';
 import { probeMediaFile } from './probe-client';
 import { clearProxyCache } from './proxy-client';
 import type { MediaMetadata, VideoFrameRateMetrics } from '@openpost/editor-shared/media';
+import { clearAgentAnalysisCache } from '../../editor-agent/analysis-jobs';
 import { clearWaveformCache } from './waveform-client';
 
 interface ReplacementProbe {
@@ -106,7 +107,8 @@ async function invalidateDerivedMedia(mediaId: string): Promise<void> {
 	await Promise.allSettled([
 		clearWaveformCache(mediaId),
 		filmstripCache.clearMedia(mediaId),
-		animatedImageCache.clearMedia(mediaId)
+		animatedImageCache.clearMedia(mediaId),
+		clearAgentAnalysisCache(mediaId)
 	]);
 }
 

@@ -129,11 +129,6 @@ func (h *MCPHandler) fillEditorAgentTarget(ctx context.Context, relay *editorage
 	return nil
 }
 
-// openEditorsFor lists the caller's open editors that can run an operation.
-func (h *MCPHandler) openEditorsFor(ctx context.Context, relay *editoragent.Relay, userID, operation, workspaceID, sessionID string) ([]editoragent.Session, error) {
-	return h.openEditorsForFiltered(ctx, relay, userID, operation, workspaceID, sessionID, "", "")
-}
-
 func (h *MCPHandler) openEditorsForFiltered(ctx context.Context, relay *editoragent.Relay, userID, operation, workspaceID, sessionID, projectID, inferredKind string) ([]editoragent.Session, error) {
 	sessions, err := relay.ListForUser(ctx, userID)
 	if err != nil {

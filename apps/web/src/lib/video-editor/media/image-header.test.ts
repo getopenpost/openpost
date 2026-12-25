@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { IMAGE_HEADER_BYTES, parseImageHeaderBytes, probeImageHeader } from './image-header';
+import {
+	IMAGE_HEADER_BYTES,
+	parseImageHeaderBytes,
+	probeImageHeader,
+	probeImageHeaderWithExif
+} from './image-header';
 
 function buildJpeg(width: number, height: number, orientation?: number): Uint8Array {
 	const parts: number[] = [0xff, 0xd8];
@@ -289,6 +294,71 @@ describe('image-header parser', () => {
 			height: 1080,
 			maybeAnimated: true
 		});
+	});
+
+	it('reads dimensions, EXIF orientation, and capture date from a single 256 KB slice', async () => {
+		const dateStr = '2026:07:14 15:30:45';
+		const offsetStr = '+02:00';
+		// Build a JPEG with APP1 EXIF containing Orientation=6 + ExifIFD DateTimeOriginal + OffsetTimeOriginal.
+		const tiff = new Uint8Array(220);
+		const tv = new DataView(tiff.buffer);
+		tiff[0] = 0x49;
+		tiff[1] = 0x49;
+		tv.setUint16(2, 0x002a, true);
+		tv.setUint32(4, 8, true);
+		tv.setUint16(8, 2, true); // 2 IFD0 entries
+		// Entry 0: Orientation = 6
+		tv.setUint16(10, 0x0112, true);
+		tv.setUint16(12, 3, true);
+		tv.setUint32(14, 1, true);
+		tv.setUint16(18, 6, true);
+		// Entry 1: ExifIFD pointer = 40
+		const exifIfd = 40;
+		tv.setUint16(22, 0x8769, true);
+		tv.setUint16(24, 4, true);
+		tv.setUint32(26, 1, true);
+		tv.setUint32(30, exifIfd, true);
+		// ExifIFD: 2 entries
+		tv.setUint16(exifIfd, 2, true);
+		const dateOffset = 100;
+		for (let i = 0; i < dateStr.length; i++) tiff[dateOffset + i] = dateStr.charCodeAt(i);
+		tv.setUint16(exifIfd + 2, 0x9003, true);
+		tv.setUint16(exifIfd + 4, 2, true);
+		tv.setUint32(exifIfd + 6, dateStr.length + 1, true);
+		tv.setUint32(exifIfd + 10, dateOffset, true);
+		const tzOffset = 140;
+		for (let i = 0; i < offsetStr.length; i++) tiff[tzOffset + i] = offsetStr.charCodeAt(i);
+		tv.setUint16(exifIfd + 14, 0x9011, true);
+		tv.setUint16(exifIfd + 16, 2, true);
+		tv.setUint32(exifIfd + 18, offsetStr.length + 1, true);
+		tv.setUint32(exifIfd + 22, tzOffset, true);
+
+		const app1Len = 2 + 6 + tiff.length;
+		const head = new Uint8Array(2 + 2 + app1Len + 13 + 2);
+		let o = 0;
+		head[o++] = 0xff;
+		head[o++] = 0xd8;
+		head[o++] = 0xff;
+		head[o++] = 0xe1;
+		head[o++] = (app1Len >> 8) & 0xff;
+		head[o++] = app1Len & 0xff;
+		head.set([0x45, 0x78, 0x69, 0x66, 0x00, 0x00], o);
+		o += 6;
+		head.set(tiff, o);
+		o += tiff.length;
+		head.set(
+			[0xff, 0xc0, 0x00, 0x0b, 0x08, 0x0b, 0xb8, 0x0f, 0xa0, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9],
+			o
+		);
+
+		const blob = new Blob([head, new Uint8Array(512 * 1024)], { type: 'image/jpeg' });
+		const sliceSpy = vi.spyOn(blob, 'slice');
+		const probed = await probeImageHeaderWithExif(blob);
+		expect(probed.header).toEqual({ width: 3000, height: 4000, maybeAnimated: false });
+		expect(probed.exif.orientation).toBe(6);
+		expect(probed.exif.recordedAt).toBe('2026-07-14T13:30:45.000Z');
+		expect(sliceSpy).toHaveBeenCalledTimes(1);
+		expect(sliceSpy).toHaveBeenCalledWith(0, IMAGE_HEADER_BYTES);
 	});
 
 	it('reads only the bounded 256 KB header slice instead of the whole multi-megabyte photo', async () => {

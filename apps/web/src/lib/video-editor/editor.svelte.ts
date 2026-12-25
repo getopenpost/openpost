@@ -12,6 +12,7 @@ import { createLogger } from '@openpost/editor-shared/workspace';
 import { getMediaForProject } from './workspace-fs/project-media';
 import { getProject, ProjectNotFoundError, updateProject } from './workspace-fs/projects';
 import type { AnimationPreset, Project, ProjectFontAsset } from './project/types';
+import type { CustomDefinition } from './definitions/types';
 import { cloneAnimationPreset, normalizeAnimationPresets } from './project/animation-presets';
 import { timelineStore } from './timeline/stores/timeline-store.svelte';
 import { commandHistory } from './timeline/commands/command-store.svelte';
@@ -209,6 +210,10 @@ class EditorSession {
 			}
 			const migration = cloudProject ? migrateProjectDocument(project) : null;
 			if (migration) project = migration.project;
+			if (project.definitions?.length) {
+				const { openDefinitions } = await import('./definitions/open');
+				project = { ...project, definitions: openDefinitions(project) };
+			}
 			this.project = {
 				...project,
 				animationPresets: normalizeAnimationPresets(project.animationPresets)
@@ -366,6 +371,13 @@ class EditorSession {
 		this.scheduleAutosave();
 	}
 
+	setDefinitions(definitions: CustomDefinition[]): void {
+		if (!this.projectState) return;
+		this.projectState = { ...this.projectState, definitions };
+		this.projectDirty = true;
+		this.scheduleAutosave();
+	}
+
 	registerProjectFontAsset(asset: ProjectFontAsset): void {
 		if (!this.projectState) return;
 		const current = this.projectState.fontAssets ?? [];
@@ -470,6 +482,7 @@ class EditorSession {
 					timeline,
 					metadata: project.metadata,
 					animationPresets: project.animationPresets,
+					definitions: project.definitions,
 					fontAssets: project.fontAssets,
 					snapCutsToKeyframes: project.snapCutsToKeyframes,
 					quickTrim: project.quickTrim

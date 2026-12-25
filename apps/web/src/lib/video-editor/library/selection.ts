@@ -1,3 +1,4 @@
+import { definitionsInUse, projectWithReferences } from '../definitions/usage';
 import { imageFieldMediaIds } from '../sequences/image-fields';
 import { reusableBlockHold } from '../sequences/reusable-block';
 import { trackRangeIsOpen } from '../timeline/track-occupancy';
@@ -20,6 +21,7 @@ import { importCollectedFont, importCopiedFile, resolveMediaBlob } from '../medi
 import { execute } from '../timeline/commands/command-store.svelte';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
 import { nestSequence } from '../sequences/sequence-actions';
+import { UserFacingError } from '#lib/errors.ts';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import type { LibraryRecipe } from './types';
 
@@ -70,6 +72,7 @@ export async function captureLibrarySelection(
 		...timeline.items,
 		...(timeline.compositions ?? []).flatMap((entry) => entry.items)
 	];
+	project.definitions = definitionsInUse(project.definitions, project);
 	const mediaIds = new Set([
 		...imageFieldMediaIds(timeline),
 		...allItems.flatMap((item) =>
@@ -126,7 +129,13 @@ async function prepareLibrarySelection(
 		if (editorSession.project?.id !== projectId || sequenceStore.activeSequenceId !== activeId)
 			return null;
 	}
-	const project = cloneProjectDocument(recipe.project, { mediaIdMap, name });
+	let project = cloneProjectDocument(recipe.project, { mediaIdMap, name });
+	if (project.definitions?.length) {
+		const { mergeDefinitions } = await import('../definitions/store.svelte');
+		const merged = await mergeDefinitions(project.definitions);
+		if (!merged.ok) throw new UserFacingError(merged.problems[0]!.message);
+		project = projectWithReferences(project, merged.references);
+	}
 	for (const font of project.fontAssets ?? []) editorSession.registerProjectFontAsset(font);
 	const failedFonts = await loadProjectFontAssets(project, mediaPool.mediaList);
 	if (failedFonts.length) throw new Error('A saved font could not be loaded.');

@@ -9,6 +9,7 @@
  * large parts once per change instead of once per check.
  */
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { definitionReference } from '#lib/video-editor/definitions/types.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
@@ -65,6 +66,11 @@ function documentFields() {
 					description: project.description,
 					metadata: $state.snapshot(project.metadata),
 					animation_presets: $state.snapshot(project.animationPresets ?? []),
+					// Versions never change, so their references say everything.
+					definitions: (project.definitions ?? []).map((entry) => [
+						definitionReference(entry),
+						entry.removed === true
+					]),
 					font_assets: $state.snapshot(project.fontAssets ?? [])
 				}
 			: null,

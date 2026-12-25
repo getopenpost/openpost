@@ -5,7 +5,8 @@
 		ColorRow,
 		NumberControl,
 		SegmentedRow,
-		SelectRow
+		SelectRow,
+		SwitchRow
 	} from '#lib/components/editor-density/index.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type {
@@ -22,6 +23,14 @@
 	} from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { getMaxTransitionDuration } from '#lib/video-editor/timeline/transition-planner.ts';
+	import { yourDefinitions } from '#lib/video-editor/definitions/project.ts';
+	import { definitionStatus } from '#lib/video-editor/definitions/status.svelte.ts';
+	import {
+		definitionReference,
+		isDefinitionReference,
+		isTransitionDefinition
+	} from '#lib/video-editor/definitions/types.ts';
+	import DefinitionNotice from './definitions/definition-notice.svelte';
 	import { transitionRegistry } from '#lib/video-editor/transitions/index.ts';
 	import { defaultTransitionProperties } from '#lib/video-editor/transitions/default-properties.ts';
 	import {
@@ -53,11 +62,20 @@
 	const transition = $derived(
 		transitionsStore.list.find((candidate) => candidate.id === transitionId)
 	);
-	const definition = $derived(
-		transitionRegistry.getDefinition(transition?.presentation ?? 'fade') ??
+	const definition = $derived.by(() => {
+		// A project's own transitions become available once they are compiled.
+		void definitionStatus.revision;
+		return (
+			transitionRegistry.getDefinition(transition?.presentation ?? 'fade') ??
 			transitionRegistry.getDefinition('fade')
-	);
-	const definitions = transitionRegistry.getDefinitions();
+		);
+	});
+	const definitions = $derived([
+		...yourDefinitions()
+			.filter(isTransitionDefinition)
+			.flatMap((custom) => transitionRegistry.getDefinition(definitionReference(custom)) ?? []),
+		...transitionRegistry.getDefinitions()
+	]);
 	const categories = [
 		'basic',
 		'dissolve',
@@ -255,6 +273,9 @@
 				if (next) choosePresentation(next);
 			}}
 		/>
+		{#if isDefinitionReference(transition.presentation ?? '')}
+			<DefinitionNotice reference={transition.presentation!} {onedit} />
+		{/if}
 		<NumberControl
 			label={m.video_editor_transition_duration()}
 			value={transition.durationInFrames}
@@ -340,6 +361,12 @@
 							value={rgbToHex(propertyValue(parameter))}
 							defaultValue={rgbToHex(parameter.defaultValue)}
 							oncommit={(value) => setProperty(parameter, hexToRgb(value))}
+						/>
+					{:else if parameter.type === 'switch'}
+						<SwitchRow
+							label={parameterLabel(parameter)}
+							checked={Number(propertyValue(parameter)) > 0}
+							onchange={(value) => setProperty(parameter, value ? 1 : 0)}
 						/>
 					{:else}
 						<NumberControl

@@ -95,8 +95,11 @@ for (const definition of GPU_EFFECT_CATALOG) {
 	GPU_EFFECTS_BY_CATEGORY.set(definition.category, list);
 }
 
+/** Effects defined in projects, by the id clips store. Kept apart from the built-in catalogue. */
+export const customGpuEffects = new Map<string, GpuShaderDefinition>();
+
 export function getGpuEffect(id: string): GpuShaderDefinition | undefined {
-	return GPU_EFFECT_REGISTRY.get(id);
+	return GPU_EFFECT_REGISTRY.get(id) ?? customGpuEffects.get(id);
 }
 
 const GPU_EFFECT_DEFAULT_PARAMS = new Map<string, GpuParamValues>();
@@ -104,6 +107,8 @@ const GPU_EFFECT_DEFAULT_PARAMS = new Map<string, GpuParamValues>();
 export function getGpuEffectDefaultParams(id: string): GpuParamValues {
 	const cached = GPU_EFFECT_DEFAULT_PARAMS.get(id);
 	if (cached) return cached;
+	const custom = customGpuEffects.get(id);
+	if (custom) return defaultGpuParams(custom.schema);
 	const definition = GPU_EFFECT_REGISTRY.get(id);
 	if (!definition) return {};
 	const defaults = defaultGpuParams(definition.schema);
@@ -113,14 +118,14 @@ export function getGpuEffectDefaultParams(id: string): GpuParamValues {
 
 /** Whether these effects look the same when the picture is made smaller before them. */
 export function gpuEffectsArePerPixel(effects: readonly { effectId: string }[]): boolean {
-	return effects.every(({ effectId }) => GPU_EFFECT_REGISTRY.get(effectId)?.perPixel === true);
+	return effects.every(({ effectId }) => getGpuEffect(effectId)?.perPixel === true);
 }
 
 /** Whether the effect moves on its own, so an unchanged picture still needs a new render. */
 export function gpuEffectMoves(id: string, params: GpuParamValues): boolean {
-	const definition = GPU_EFFECT_REGISTRY.get(id);
+	const definition = getGpuEffect(id);
 	if (!definition) return false;
-	if (definition.paperShader !== undefined) return true;
+	if (definition.paperShader !== undefined || definition.moves) return true;
 	// The hue only turns with a flow.
 	if (id === 'gpu-hue-shift' && Number(params.flow ?? 0) === 0) return false;
 	const valuesAt = (seconds: number) =>

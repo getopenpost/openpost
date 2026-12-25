@@ -70,14 +70,15 @@ async function writeLinks(
 }
 
 function collectProjectTimelineMediaIds(
-	project: Pick<Project, 'fontAssets' | 'timeline'> | null | undefined
+	project: Pick<Project, 'definitions' | 'fontAssets' | 'timeline'> | null | undefined
 ): string[] {
 	if (!project) return [];
 	const mediaIds = new Set<string>();
 	for (const asset of project.fontAssets ?? []) mediaIds.add(asset.id);
+	for (const { sound } of project.definitions ?? []) if (sound) mediaIds.add(sound.mediaId);
 	if (!project.timeline) return [...mediaIds];
-	for (const item of project.timeline.items) {
 	for (const id of imageFieldMediaIds(project.timeline)) mediaIds.add(id);
+	for (const item of project.timeline.items) {
 		if (item.mediaId && PROJECT_MEDIA_ITEM_TYPES.has(item.type)) {
 			mediaIds.add(item.mediaId);
 		}

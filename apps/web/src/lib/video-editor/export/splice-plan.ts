@@ -25,6 +25,7 @@ import {
 } from '../media/render-plan';
 import { toneMapOf, type ToneMap } from './avc/tone-map';
 import { unmodifiedVideo } from './instant-plan';
+import type { DamageMode } from './static-plan';
 
 export interface SpliceSource {
 	/** The stream's place among the joiner's inputs. */
@@ -68,6 +69,8 @@ export interface ExportPiece {
 	frameCount: number;
 	/** Copied from this clip's source. Rendered when absent. */
 	splice?: SpliceStretch;
+	/** Damage-tracking strategy for non-spliced pieces. Regular WebCodecs encode when absent. */
+	damage?: DamageMode;
 }
 
 export interface SplicePlanInput {

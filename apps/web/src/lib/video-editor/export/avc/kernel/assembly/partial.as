@@ -503,7 +503,10 @@ function chooseBlockMode(
 	const all = left && top && (avail & AVAILABLE_TOP_LEFT) != 0;
 	const penalty = costOf(3, qp);
 	let best = FAR;
-	for (let mode = 0; mode < 9; mode++) {
+	// Evaluate the 5 primary directional/DC modes plus the predicted mode for fast intra search.
+	const limit = likely > 4 ? 6 : 5;
+	for (let idx = 0; idx < limit; idx++) {
+		const mode = idx < 5 ? idx : likely;
 		if (mode == 0 || mode == 3 || mode == 7) {
 			if (!top) continue;
 		} else if (mode == 1 || mode == 8) {
@@ -675,11 +678,13 @@ function encodeIntraMb(
 		bestMode = mode;
 	}
 	let blocks = false;
-	if (best >= 512) {
+	if (best >= 1024) {
 		copy16(mbTarget.y, 16, luma, stride);
 		let small = costOf(24, qp);
-		for (let blk = 0; blk < 16; blk++)
+		for (let blk = 0; blk < 16; blk++) {
 			small += chooseBlockMode(p, mb, flags, neighbours, qp, luma, stride, blkToRas(blk));
+			if (small >= best) break;
+		}
 		if (small < best) {
 			blocks = true;
 			best = small;
@@ -882,7 +887,14 @@ export function encodeDeltaSlice(
 		const flags = sliceFlags(mb, mbX, 0, mbWidth);
 		if (load<u8>(changedMask + mb) == 0) {
 			// Guaranteed unchanged: P_SKIP unless neighbour MVs make skipVector non-zero.
-			if (skipVector(p, mb, flags) != 0) store<u8>(p.kind + mb, P_16X16);
+			if (
+				(flags & (LEFT | TOP)) == (LEFT | TOP) &&
+				(load<i32>(p.mv + ((mb - 1) << 6)) != 0 || load<i8>(p.ref + ((mb - 1) << 2)) != 0) &&
+				(load<i32>(p.mv + ((mb - mbWidth) << 6)) != 0 ||
+					load<i8>(p.ref + ((mb - mbWidth) << 2)) != 0)
+			) {
+				if (skipVector(p, mb, flags) != 0) store<u8>(p.kind + mb, P_16X16);
+			}
 			continue;
 		}
 		// Reset candidate mark; will be set back to 1 only if we actually code this macroblock.
@@ -927,7 +939,7 @@ export function encodeDeltaSlice(
 		let cx = bestMeX >> 2;
 		let cy = bestMeY >> 2;
 		for (let step = 2; step >= 1; step--) {
-			for (let iter = 0; iter < 4; iter++) {
+			for (let iter = 0; iter < 2; iter++) {
 				let moved = false;
 				const ox = cx;
 				const oy = cy;
@@ -956,7 +968,7 @@ export function encodeDeltaSlice(
 		}
 
 		// Optional half-pel refinement when integer residual is meaningful.
-		if (bestMeCost > 256) {
+		if (bestMeCost > 1024) {
 			const bx = bestMeX;
 			const by = bestMeY;
 			tryFracMv(ref, mbX, mbY, bx - 2, by, predX, predY, svX, svY, qp);
@@ -969,7 +981,7 @@ export function encodeDeltaSlice(
 		}
 
 		// Try intra when inter prediction error is large (new captions, scene cuts, uncovered areas).
-		if (bestMeCost > 900 && encodeIntraMb(p, mb, mbX, mbY, flags, qp, out, bestMeCost)) {
+		if (bestMeCost > 1600 && encodeIntraMb(p, mb, mbX, mbY, flags, qp, out, bestMeCost)) {
 			store<u8>(changedMask + mb, 1);
 			codedCount++;
 			continue;

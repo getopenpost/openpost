@@ -37,11 +37,17 @@ export const PARTIAL_KEYFRAME_INTERVAL = 300;
 /** Maximum POC delta before forcing a cached IDR reset (well under 2^15). */
 const MAX_POC_DELTA = 30_000;
 
-const QUALITY_QP: Record<RenderQuality, { base: number; min: number; max: number }> = {
+const QUALITY_QP = {
 	high: { base: 20, min: 17, max: 28 },
 	standard: { base: 24, min: 20, max: 32 },
 	draft: { base: 28, min: 24, max: 36 }
-};
+} as const satisfies Record<RenderQuality, { base: number; min: number; max: number }>;
+
+export interface PartialEncoderParams {
+	sps: ParsedSps;
+	pps: ParsedPps;
+	description: Uint8Array;
+}
 
 export interface PartialEncoderOptions {
 	bitrate: number;
@@ -58,10 +64,7 @@ export interface PartialEncodeResult {
 }
 
 /** Build the Main Profile CABAC SPS and PPS for `PartialAvcEncoder`. */
-export function partialEncoderParams(
-	width: number,
-	height: number
-): { sps: ParsedSps; pps: ParsedPps; description: Uint8Array } {
+export function partialEncoderParams(width: number, height: number): PartialEncoderParams {
 	const mbWidth = Math.ceil(width / 16);
 	const mbHeight = Math.ceil(height / 16);
 	const mbCount = mbWidth * mbHeight;
@@ -343,6 +346,11 @@ export class PartialAvcEncoder {
 	/** Frames encoded since the last IDR picture. */
 	get gopPosition(): number {
 		return this.framesSinceKey;
+	}
+
+	/** Whether a cached IDR slice is available for zero-cost keyframe repeats during static holds. */
+	get hasCachedKey(): boolean {
+		return this.cachedKeySlice !== null;
 	}
 
 	/** Encode an IDR key frame from tight I420 planes. */

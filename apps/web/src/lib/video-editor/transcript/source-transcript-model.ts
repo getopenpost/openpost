@@ -39,6 +39,66 @@ export type SourceWordsByMedia = ReadonlyMap<string, readonly TranscriptWord[]>;
 
 const MERGE_EPSILON_SECONDS = 1e-6;
 
+interface WordSpanIndex {
+	sorted: boolean;
+	/** Running maximum of `endSeconds` up to each index, for exact binary search with overlaps. */
+	prefixMaxEnd: Float64Array;
+}
+
+const wordSpanIndexCache = new WeakMap<readonly TranscriptWord[], WordSpanIndex>();
+
+function getWordSpanIndex(words: readonly TranscriptWord[]): WordSpanIndex {
+	let cached = wordSpanIndexCache.get(words);
+	if (cached) return cached;
+	let sorted = true;
+	const prefixMaxEnd = new Float64Array(words.length);
+	let maxEnd = Number.NEGATIVE_INFINITY;
+	for (let i = 0; i < words.length; i += 1) {
+		const word = words[i]!;
+		if (i > 0 && word.startSeconds < words[i - 1]!.startSeconds) sorted = false;
+		if (word.endSeconds > maxEnd) maxEnd = word.endSeconds;
+		prefixMaxEnd[i] = maxEnd;
+	}
+	cached = { sorted, prefixMaxEnd };
+	wordSpanIndexCache.set(words, cached);
+	return cached;
+}
+
+/**
+ * Call `visit` for every word overlapping `(start, end)` in O(log W + k) when sorted by
+ * `startSeconds`, falling back to a linear pass for unsorted inputs.
+ */
+export function forEachWordInSourceSpan(
+	words: readonly TranscriptWord[],
+	start: number,
+	end: number,
+	visit: (word: TranscriptWord) => void
+): void {
+	if (words.length === 0 || !(end > start)) return;
+	const index = getWordSpanIndex(words);
+	if (!index.sorted) {
+		for (let i = 0; i < words.length; i += 1) {
+			const word = words[i]!;
+			if (word.endSeconds > start && word.startSeconds < end) visit(word);
+		}
+		return;
+	}
+	// First index whose prefix max end exceeds `start`; no earlier word can reach `start`.
+	const maxEnd = index.prefixMaxEnd;
+	let low = 0;
+	let high = words.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		if (maxEnd[mid]! <= start) low = mid + 1;
+		else high = mid;
+	}
+	for (let i = low; i < words.length; i += 1) {
+		const word = words[i]!;
+		if (word.startSeconds >= end) break;
+		if (word.endSeconds > start) visit(word);
+	}
+}
+
 /** Whisper emits words with a leading space. Stored text is trimmed and never empty. */
 export function normalizeTranscriptWords(words: readonly TranscriptWord[]): TranscriptWord[] {
 	return words
@@ -163,13 +223,14 @@ export function timelineTranscriptWords(
 		const mediaWords = wordsByMedia.get(item.mediaId!);
 		const span = getItemSourceSpanSeconds(item, timelineFps);
 		if (!mediaWords?.length || !span) continue;
-		for (const word of mediaWords) {
+		const minClippedSpan = Math.abs(item.speed ?? 1) / timelineFps;
+		forEachWordInSourceSpan(mediaWords, span.start, span.end, (word) => {
 			const start = Math.max(span.start, word.startSeconds);
 			const end = Math.min(span.end, word.endSeconds);
-			if (end <= start) continue;
+			if (end <= start) return;
 			// A word a cut clipped to under a frame no longer plays; `deleted-words` shows it.
 			const clipped = start > word.startSeconds || end < word.endSeconds;
-			if (clipped && end - start < Math.abs(item.speed ?? 1) / timelineFps) continue;
+			if (clipped && end - start < minClippedSpan) return;
 			const first = sourceSecondsToTimelineFrame(item, start, timelineFps);
 			const second = sourceSecondsToTimelineFrame(item, end, timelineFps);
 			const timelineStartFrame = Math.max(item.from, Math.min(first, second));
@@ -177,9 +238,9 @@ export function timelineTranscriptWords(
 				item.from + item.durationInFrames,
 				Math.max(timelineStartFrame + 1, Math.max(first, second))
 			);
-			if (timelineEndFrame <= timelineStartFrame) continue;
+			if (timelineEndFrame <= timelineStartFrame) return;
 			const key = `${item.mediaId}:${timelineStartFrame}:${timelineEndFrame}:${word.text}`;
-			if (seen.has(key)) continue;
+			if (seen.has(key)) return;
 			seen.add(key);
 			words.push({
 				id: `${item.id}:${Math.round(word.startSeconds * 1000)}`,
@@ -191,7 +252,7 @@ export function timelineTranscriptWords(
 				timelineStartFrame,
 				timelineEndFrame
 			});
-		}
+		});
 	}
 	return words.toSorted(
 		(left, right) =>
@@ -225,12 +286,20 @@ export function captionDerivedSourceWords(
 	timelineFps: number
 ): Map<string, TranscriptWord[]> {
 	const byMedia = new Map<string, TranscriptWord[]>();
-	const byId = new Map(items.map((item) => [item.id, item]));
+	let byId: Map<string, TimelineItem> | null = null;
+	let byOriginId: Map<string, TimelineItem> | null = null;
 	for (const caption of items) {
 		const source = caption.captionSource;
 		if (caption.type !== 'subtitle' || source?.type !== 'transcript' || !source.mediaId) continue;
-		const clip =
-			byId.get(source.clipId) ?? items.find((item) => item.originId === source.clipId) ?? null;
+		if (!byId) {
+			byId = new Map();
+			byOriginId = new Map();
+			for (const item of items) {
+				byId.set(item.id, item);
+				if (item.originId && !byOriginId.has(item.originId)) byOriginId.set(item.originId, item);
+			}
+		}
+		const clip = byId.get(source.clipId) ?? byOriginId?.get(source.clipId) ?? null;
 		const timing = resolveTranscriptCaptionTiming(source, clip, timelineFps);
 		const words = byMedia.get(source.mediaId) ?? [];
 		for (const cue of caption.cues ?? []) {
@@ -295,12 +364,11 @@ export function wordsInSourceWindow(
 	sourceStartSeconds: number,
 	sourceEndSeconds: number
 ): TranscriptWord[] {
-	return words
-		.filter((word) => word.endSeconds > sourceStartSeconds && word.startSeconds < sourceEndSeconds)
-		.map((word) => ({
-			...word,
-			startSeconds: Math.max(0, word.startSeconds - sourceStartSeconds),
-			endSeconds: Math.min(sourceEndSeconds, word.endSeconds) - sourceStartSeconds
-		}))
-		.filter((word) => word.endSeconds > word.startSeconds);
+	const result: TranscriptWord[] = [];
+	forEachWordInSourceSpan(words, sourceStartSeconds, sourceEndSeconds, (word) => {
+		const startSeconds = Math.max(0, word.startSeconds - sourceStartSeconds);
+		const endSeconds = Math.min(sourceEndSeconds, word.endSeconds) - sourceStartSeconds;
+		if (endSeconds > startSeconds) result.push({ ...word, startSeconds, endSeconds });
+	});
+	return result;
 }

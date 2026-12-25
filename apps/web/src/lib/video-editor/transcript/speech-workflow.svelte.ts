@@ -304,20 +304,100 @@ function audioView(items: readonly TimelineItem[]): TimelineItem[] {
 	);
 }
 
+function sameAudioCleanupItems(
+	left: readonly TimelineItem[],
+	right: readonly TimelineItem[]
+): boolean {
+	if (left === right) return true;
+	if (left.length !== right.length) return false;
+	for (let i = 0; i < left.length; i += 1) {
+		const a = left[i]!;
+		const b = right[i]!;
+		if (a === b) continue;
+		if (
+			a.id !== b.id ||
+			a.type !== b.type ||
+			a.mediaId !== b.mediaId ||
+			a.trackId !== b.trackId ||
+			a.from !== b.from ||
+			a.durationInFrames !== b.durationInFrames ||
+			a.sourceStart !== b.sourceStart ||
+			a.sourceEnd !== b.sourceEnd ||
+			a.sourceFps !== b.sourceFps ||
+			a.speed !== b.speed ||
+			a.speedRamp !== b.speedRamp ||
+			a.isReversed !== b.isReversed ||
+			a.linkedGroupId !== b.linkedGroupId ||
+			a.audioDetached !== b.audioDetached ||
+			a.disabled !== b.disabled
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+let speechCleanupCache: {
+	items: readonly TimelineItem[];
+	tracks: readonly import('../project/types').TimelineTrack[];
+	fps: number;
+	words: readonly TranscriptSourceWord[];
+	sensitivity: CleanupSensitivity;
+	method: CleanupPauseMethod;
+	quietSnapshot: ReadonlyArray<readonly [string, readonly SourceRange[] | undefined]>;
+	result: SpeechCleanupCandidates;
+} | null = null;
+
 /** Cleanup suggestions for timeline words. Reactive over the timeline and quiet audio. */
 export function speechCleanup(
 	words: readonly TranscriptSourceWord[],
 	sensitivity: CleanupSensitivity,
 	method: CleanupPauseMethod
 ): SpeechCleanupCandidates {
-	return speechCleanupCandidates({
-		items: audioView(timelineStore.items),
-		tracks: timelineStore.tracks,
-		fps: timelineStore.fps,
+	const items = timelineStore.items;
+	const tracks = timelineStore.tracks;
+	const fps = timelineStore.fps;
+	const mediaIds = new Set<string>();
+	for (let i = 0; i < words.length; i += 1) mediaIds.add(words[i]!.mediaId);
+	const quietSnapshot = [...mediaIds].map(
+		(mediaId) => [mediaId, quietRangesFor(mediaId, method)] as const
+	);
+	const itemsView = audioView(items);
+	if (
+		speechCleanupCache &&
+		speechCleanupCache.words === words &&
+		speechCleanupCache.tracks === tracks &&
+		speechCleanupCache.fps === fps &&
+		speechCleanupCache.sensitivity === sensitivity &&
+		speechCleanupCache.method === method &&
+		speechCleanupCache.quietSnapshot.length === quietSnapshot.length &&
+		speechCleanupCache.quietSnapshot.every(
+			([id, ranges], index) =>
+				id === quietSnapshot[index]![0] && ranges === quietSnapshot[index]![1]
+		) &&
+		sameAudioCleanupItems(speechCleanupCache.items, itemsView)
+	) {
+		return speechCleanupCache.result;
+	}
+	const result = speechCleanupCandidates({
+		items: itemsView,
+		tracks,
+		fps,
 		words,
 		quietRanges: (mediaId) => quietRangesFor(mediaId, method),
 		sensitivity
 	});
+	speechCleanupCache = {
+		items: itemsView,
+		tracks,
+		fps,
+		words,
+		sensitivity,
+		method,
+		quietSnapshot,
+		result
+	};
+	return result;
 }
 
 export interface SpeechCutResult {

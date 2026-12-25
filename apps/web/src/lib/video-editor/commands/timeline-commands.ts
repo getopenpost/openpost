@@ -767,7 +767,7 @@ const applyTransitionCommand = defineEditorCommand({
 	label: m.video_editor_transition,
 	scope: 'timeline',
 	description:
-		'Apply transition presentation (built-in id or transition.define reference) at the cut of itemId, batch itemIds, or restyle transitionId, with optional direction and properties. Later clips do not move: where a clip has no footage beyond the cut, its edge frame is held. Returns transitionId(s) and skipped.',
+		'Apply transition presentation (built-in id or transition.define reference) at the cut of itemId, batch itemIds, or restyle transitionId, with optional direction and properties. Later clips do not move; a clip with no footage beyond the cut holds its edge frame. Returns transitionId(s) and skipped.',
 	keywords: [
 		'crossfade',
 		'dissolve',

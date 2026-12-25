@@ -1,0 +1,194 @@
+/**
+ * Lightweight header-only image dimension, EXIF, and animation inspection.
+ *
+ * Reads at most the first 256 KB of an image Blob once to extract display
+ * dimensions, EXIF orientation and capture time (via `./exif`), and whether
+ * the container can be animated, avoiding full-resolution bitmap decodes and
+ * whole-file reads for static 12 MP photos.
+ */
+
+import { exifOrientationSwapsAxes, parseImageExif, type ImageExifMetadata } from './exif';
+
+export const IMAGE_HEADER_BYTES = 262_144;
+
+export interface ImageHeaderInfo {
+	width: number;
+	height: number;
+	/** True when the container may contain multiple frames and needs ImageDecoder. */
+	maybeAnimated: boolean;
+}
+
+export interface ImageHeaderProbe {
+	header: ImageHeaderInfo | null;
+	exif: ImageExifMetadata;
+}
+
+function readUint16(bytes: Uint8Array, offset: number, littleEndian: boolean): number {
+	return littleEndian
+		? bytes[offset]! | (bytes[offset + 1]! << 8)
+		: (bytes[offset]! << 8) | bytes[offset + 1]!;
+}
+
+function readUint32(bytes: Uint8Array, offset: number, littleEndian: boolean): number {
+	return littleEndian
+		? (bytes[offset]! |
+				(bytes[offset + 1]! << 8) |
+				(bytes[offset + 2]! << 16) |
+				(bytes[offset + 3]! << 24)) >>>
+				0
+		: ((bytes[offset]! << 24) |
+				(bytes[offset + 1]! << 16) |
+				(bytes[offset + 2]! << 8) |
+				bytes[offset + 3]!) >>>
+				0;
+}
+
+function parseJpeg(bytes: Uint8Array, exif: ImageExifMetadata): ImageHeaderInfo | null {
+	if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+	let offset = 2;
+	const swapped = exifOrientationSwapsAxes(exif.orientation);
+	while (offset + 4 <= bytes.length) {
+		if (bytes[offset] !== 0xff) break;
+		while (offset < bytes.length && bytes[offset] === 0xff) offset++;
+		if (offset >= bytes.length) break;
+		const marker = bytes[offset++]!;
+		if (marker === 0xd9 || marker === 0xda) break; // EOI or SOS
+		if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+		if (offset + 2 > bytes.length) break;
+		const length = readUint16(bytes, offset, false);
+		if (length < 2 || offset + length > bytes.length) break;
+		if (
+			(marker >= 0xc0 && marker <= 0xc3) ||
+			(marker >= 0xc5 && marker <= 0xc7) ||
+			(marker >= 0xc9 && marker <= 0xcb) ||
+			(marker >= 0xcd && marker <= 0xcf)
+		) {
+			if (offset + 7 > bytes.length) break;
+			const rawHeight = readUint16(bytes, offset + 3, false);
+			const rawWidth = readUint16(bytes, offset + 5, false);
+			if (rawWidth > 0 && rawHeight > 0) {
+				return {
+					width: swapped ? rawHeight : rawWidth,
+					height: swapped ? rawWidth : rawHeight,
+					maybeAnimated: false
+				};
+			}
+			return null;
+		}
+		offset += length;
+	}
+	return null;
+}
+
+function parsePng(bytes: Uint8Array): ImageHeaderInfo | null {
+	if (
+		bytes.length < 24 ||
+		bytes[0] !== 0x89 ||
+		bytes[1] !== 0x50 ||
+		bytes[2] !== 0x4e ||
+		bytes[3] !== 0x47 ||
+		bytes[4] !== 0x0d ||
+		bytes[5] !== 0x0a ||
+		bytes[6] !== 0x1a ||
+		bytes[7] !== 0x0a
+	) {
+		return null;
+	}
+	const width = readUint32(bytes, 16, false);
+	const height = readUint32(bytes, 20, false);
+	if (!(width > 0) || !(height > 0)) return null;
+	// APNG must declare an acTL chunk before the first IDAT chunk.
+	// If the bounded header slice ends before reaching IDAT without finding acTL,
+	// we cannot rule out an acTL chunk after a large metadata block (e.g. iCCP),
+	// so report maybeAnimated: true and let ImageDecoder decide.
+	let offset = 8;
+	let maybeAnimated = false;
+	let sawIdat = false;
+	while (offset + 8 <= bytes.length) {
+		const chunkLength = readUint32(bytes, offset, false);
+		const type = String.fromCharCode(
+			bytes[offset + 4]!,
+			bytes[offset + 5]!,
+			bytes[offset + 6]!,
+			bytes[offset + 7]!
+		);
+		if (type === 'acTL') {
+			maybeAnimated = true;
+			break;
+		}
+		if (type === 'IDAT') {
+			sawIdat = true;
+			break;
+		}
+		const next = offset + 12 + chunkLength;
+		if (next <= offset) break;
+		offset = next;
+	}
+	if (!maybeAnimated && !sawIdat) {
+		maybeAnimated = true;
+	}
+	return { width, height, maybeAnimated };
+}
+
+function parseWebp(bytes: Uint8Array, exif: ImageExifMetadata): ImageHeaderInfo | null {
+	if (
+		bytes.length < 30 ||
+		bytes[0] !== 0x52 ||
+		bytes[1] !== 0x49 ||
+		bytes[2] !== 0x46 ||
+		bytes[3] !== 0x46 ||
+		bytes[8] !== 0x57 ||
+		bytes[9] !== 0x45 ||
+		bytes[10] !== 0x42 ||
+		bytes[11] !== 0x50
+	) {
+		return null;
+	}
+	const swapped = exifOrientationSwapsAxes(exif.orientation);
+	const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
+	let rawWidth = 0;
+	let rawHeight = 0;
+	let maybeAnimated = false;
+	if (chunk === 'VP8X') {
+		const flags = bytes[20]!;
+		rawWidth = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
+		rawHeight = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
+		maybeAnimated = (flags & 0x02) !== 0;
+	} else if (chunk === 'VP8 ' && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+		rawWidth = readUint16(bytes, 26, true) & 0x3fff;
+		rawHeight = readUint16(bytes, 28, true) & 0x3fff;
+	} else if (chunk === 'VP8L' && bytes[20] === 0x2f) {
+		const bits = readUint32(bytes, 21, true);
+		rawWidth = (bits & 0x3fff) + 1;
+		rawHeight = ((bits >>> 14) & 0x3fff) + 1;
+	} else {
+		return null;
+	}
+	if (!(rawWidth > 0) || !(rawHeight > 0)) return null;
+	return {
+		width: swapped ? rawHeight : rawWidth,
+		height: swapped ? rawWidth : rawHeight,
+		maybeAnimated
+	};
+}
+
+export function parseImageHeaderAndExifBytes(bytes: Uint8Array): ImageHeaderProbe {
+	const exif = parseImageExif(bytes);
+	const header = parseJpeg(bytes, exif) ?? parsePng(bytes) ?? parseWebp(bytes, exif);
+	return { header, exif };
+}
+
+export function parseImageHeaderBytes(bytes: Uint8Array): ImageHeaderInfo | null {
+	return parseImageHeaderAndExifBytes(bytes).header;
+}
+
+export async function probeImageHeaderWithExif(blob: Blob): Promise<ImageHeaderProbe> {
+	const bytes = new Uint8Array(
+		await blob.slice(0, Math.min(blob.size, IMAGE_HEADER_BYTES)).arrayBuffer()
+	);
+	return parseImageHeaderAndExifBytes(bytes);
+}
+
+export async function probeImageHeader(blob: Blob): Promise<ImageHeaderInfo | null> {
+	return (await probeImageHeaderWithExif(blob)).header;
+}

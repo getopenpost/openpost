@@ -12,6 +12,7 @@ import {
 import { StreamingAudioEq } from './audio-eq';
 import { getAudioEffectTailSeconds, StreamingAudioEffectChain } from './audio-effects';
 import { isNoiseReductionActive, StreamingNoiseReduction } from './audio-noise-reduction';
+import { isMicroSpeed, MicroSpeed, needsTimeStretch } from './micro-speed';
 import { StreamingTimeStretch } from './process-audio';
 import { LoudnessMeter, LoudnessNormalizer, loudnessNormalizationGainDb } from './loudness';
 import { AbsolutePhaseResampler, downmixToOutputChannels } from './sample-rate-converter';
@@ -371,6 +372,7 @@ async function* processEntrySource(
 	let sampleRate = 0;
 	let channelCount = 0;
 	let timeStretch: StreamingTimeStretch | null = null;
+	let microSpeeds: MicroSpeed[] | null = null;
 	let eq: StreamingAudioEq | null = null;
 	let effectChain: StreamingAudioEffectChain | null = null;
 	let noiseReduction: StreamingNoiseReduction | null = null;
@@ -416,13 +418,18 @@ async function* processEntrySource(
 			channelCount = decoded.channels.length;
 			const needsStretch =
 				hasVariableSpeed ||
-				Math.abs(entry.playbackRate - 1) > ACTIVE_EPSILON ||
+				needsTimeStretch(entry.playbackRate) ||
 				Math.abs(entry.pitchShiftSemitones) > ACTIVE_EPSILON;
 			if (needsStretch) {
 				timeStretch = await StreamingTimeStretch.create(
 					channelCount,
 					entry.playbackRate,
 					Math.pow(2, entry.pitchShiftSemitones / 12)
+				);
+			} else if (isMicroSpeed(entry.playbackRate)) {
+				microSpeeds = Array.from(
+					{ length: channelCount },
+					() => new MicroSpeed(entry.playbackRate)
 				);
 			}
 			eq = new StreamingAudioEq(channelCount, sampleRate, entry.audioEqStages);
@@ -447,6 +454,10 @@ async function* processEntrySource(
 		let channels = entry.reversed ? reverseChannels(decoded.channels) : decoded.channels;
 		if (noiseReduction) channels = noiseReduction.process(channels, sourceFinished, signal);
 		if (channels[0]?.length === 0) continue;
+		if (microSpeeds)
+			channels = channels.map((channel, index) =>
+				microSpeeds![index]!.process(channel, sourceFinished)
+			);
 		if (timeStretch) {
 			timeStretch.setTempo(currentRate);
 			channels = timeStretch.process(

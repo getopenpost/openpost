@@ -75,6 +75,7 @@ import {
 	inspectVideoTranscript,
 	videoSequenceSummaries
 } from './video-inspect.svelte';
+import { buildTimelineInspectResult } from './timeline-inspect';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import {
 	captureSourceTranscriptStorage,
@@ -96,7 +97,14 @@ import {
 	renderTimelineAudioArtifact,
 	renderTimelineFrame
 } from '#lib/video-editor/media/render-export.ts';
-import { encodeEditorAudioPreview, encodeEditorPreview } from './preview';
+import {
+	PREVIEW_MAX_EDGE,
+	PREVIEW_QUALITY,
+	encodeEditorAudioPreview,
+	encodeEditorJpegPreview,
+	encodeEditorPreview,
+	encodeEditorPreviewCanvas
+} from './preview';
 import { renderComposedStoryboard, renderSourceStoryboard } from './storyboard-render';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
 import { mediaPartsForAgent } from './media-parts';
@@ -126,7 +134,12 @@ import {
 } from '#lib/video-editor/effects/legacy-css-effects.ts';
 import { renderVideoExport } from '#lib/video-editor/media/render-execution.ts';
 import { sendToOpenPost } from '#lib/video-editor/send-to-openpost.ts';
-import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
+import {
+	cancelEditorExport,
+	editorExportStatus,
+	startEditorExport,
+	waitForEditorExportStatus
+} from './export-jobs';
 import {
 	agentPreflightRecord,
 	parseAgentExportOptions,
@@ -466,7 +479,9 @@ async function inspectSource(
 			duration_seconds: media.duration,
 			file_size: media.fileSize,
 			storage_type: media.storageType,
-			has_audio: media.hasAudio
+			has_audio: media.hasAudio,
+			recorded_at: media.recordedAt,
+			rotation_degrees: media.rotation
 		},
 		transcript: validTranscript
 			? {
@@ -493,10 +508,10 @@ async function renderSourceFrame(
 	if (media.duration && seconds > media.duration)
 		invalid('time_seconds is outside source duration');
 	const blob = await resolveMediaBlob(media);
-	let frame: Blob;
 	let decodedSeconds = 0;
+	let encodedPreview: Awaited<ReturnType<typeof encodeEditorPreview>>;
 	if (media.mimeType.startsWith('image/')) {
-		frame = blob;
+		encodedPreview = await encodeEditorPreview(blob);
 	} else {
 		const input = new Input({
 			source: new BlobSource(blob),
@@ -507,7 +522,13 @@ async function renderSourceFrame(
 			if (!track)
 				throw new EditorAgentOperationError('unsupported', `Media ${mediaID} has no video frames`);
 			await ensureProResDecoderForCodec(track.codec);
-			const sink = new CanvasSink(track, { poolSize: 1 });
+			const scale = Math.min(
+				1,
+				PREVIEW_MAX_EDGE / Math.max(1, track.displayWidth, track.displayHeight)
+			);
+			const width = Math.max(1, Math.round(track.displayWidth * scale));
+			const height = Math.max(1, Math.round(track.displayHeight * scale));
+			const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
 			try {
 				const decoded = await sink.getCanvas(seconds);
 				if (!decoded)
@@ -515,16 +536,20 @@ async function renderSourceFrame(
 						'render_unavailable',
 						`Could not decode source frame at ${seconds}s`
 					);
-				const canvas = new OffscreenCanvas(decoded.canvas.width, decoded.canvas.height);
-				const context = canvas.getContext('2d');
-				if (!context)
-					throw new EditorAgentOperationError(
-						'render_unavailable',
-						'Source frame canvas is unavailable'
-					);
-				context.drawImage(decoded.canvas, 0, 0);
-				frame = await canvas.convertToBlob({ type: 'image/png' });
 				decodedSeconds = decoded.timestamp;
+				if (decoded.canvas instanceof OffscreenCanvas) {
+					encodedPreview = await encodeEditorPreviewCanvas(decoded.canvas);
+				} else {
+					const canvas = new OffscreenCanvas(width, height);
+					const context = canvas.getContext('2d');
+					if (!context)
+						throw new EditorAgentOperationError(
+							'render_unavailable',
+							'Source frame canvas is unavailable'
+						);
+					context.drawImage(decoded.canvas, 0, 0, width, height);
+					encodedPreview = await encodeEditorPreviewCanvas(canvas);
+				}
 			} finally {
 				(sink as CanvasSink & { dispose?: () => void }).dispose?.();
 			}
@@ -538,7 +563,7 @@ async function renderSourceFrame(
 		source_time_seconds: decodedSeconds,
 		revision,
 		provenance: 'decoded source media frame, before timeline composition',
-		...(await encodeEditorPreview(frame))
+		...encodedPreview
 	};
 }
 
@@ -1032,7 +1057,7 @@ function applyAction(action: AgentAction): string[] {
  * badge (V1 is the bottom video track, A1 the top audio track) and whether
  * they are the target for placing and pasting.
  */
-function stackedTracks(): Record<string, unknown>[] {
+function stackedTracks() {
 	const tracks = timelineStore.tracks;
 	const badges = trackBadges(tracks);
 	const targets = new Set([
@@ -1531,7 +1556,9 @@ export async function handleVideoAgentRequest(
 			const blob = await renderTimelineFrame(exportable.project, frame, {
 				width,
 				height,
-				burnSubtitles: true
+				burnSubtitles: true,
+				mimeType: 'image/jpeg',
+				quality: PREVIEW_QUALITY
 			});
 			if (await changedSinceStart())
 				throw new EditorAgentOperationError(
@@ -1547,7 +1574,7 @@ export async function handleVideoAgentRequest(
 					request.operation === 'style_preview'
 						? 'proposed style on a copy; live project unchanged'
 						: 'composited export renderer at preview resolution',
-				...(await encodeEditorPreview(blob))
+				...(await encodeEditorJpegPreview(blob, width, height))
 			};
 		}
 		case 'preview_storyboard': {
@@ -1707,6 +1734,8 @@ export async function handleVideoAgentRequest(
 						height: settings.height,
 						subtitleMode: settings.subtitleMode,
 						range: settings.range,
+						sequenceId: activeID ?? 'root',
+						revision,
 						signal,
 						onProgress: (value) => progress(value.progress, value.phase)
 					});
@@ -1754,10 +1783,14 @@ export async function handleVideoAgentRequest(
 					'Export project differs from the connected editor'
 				);
 			const exportID = exactString(args.export_id, 'export_id');
+			const waitMs =
+				typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms) ? args.wait_ms : 0;
 			const job =
 				request.operation === 'export_cancel'
 					? cancelEditorExport(editorSession.project.id, exportID)
-					: editorExportStatus(editorSession.project.id, exportID);
+					: waitMs > 0
+						? await waitForEditorExportStatus(editorSession.project.id, exportID, waitMs)
+						: editorExportStatus(editorSession.project.id, exportID);
 			if (!job)
 				throw new EditorAgentOperationError(
 					'missing_job',
@@ -1798,64 +1831,21 @@ export async function handleVideoAgentRequest(
 				persistence_state: 'pending'
 			};
 		}
-		case 'timeline_inspect': {
-			const offset =
-				request.arguments.offset === undefined
-					? 0
-					: exactInteger(request.arguments.offset, 'offset');
-			const limit =
-				request.arguments.limit === undefined
-					? 100
-					: exactInteger(request.arguments.limit, 'limit');
-			if (limit < 1 || limit > 100) invalid('limit must be from 1 to 100');
-			const itemID = request.arguments.item_id;
-			if (itemID !== undefined && (typeof itemID !== 'string' || !itemID))
-				invalid('item_id must be a stable item ID');
-			const selected = itemID
-				? timelineStore.items.filter((entry) => entry.id === itemID)
-				: timelineStore.items;
-			if (itemID && selected.length === 0)
-				throw new EditorAgentOperationError(
-					'missing_target',
-					`Timeline item ${itemID} does not exist`
-				);
-			return {
-				project_id: editorSession.project.id,
-				revision,
-				sequence_id: sequenceStore.activeSequenceId ?? 'root',
-				fps: timelineStore.fps,
-				stacking:
-					'tracks are listed top to bottom: an item on a video track draws over items on every video track below it; V1 is the bottom video track and A1 the first audio track; targeted tracks receive media.insert and paste without a track_id',
-				tracks: stackedTracks(),
-				items: selected.slice(offset, offset + limit).map((entry) =>
-					itemID
-						? $state.snapshot(entry)
-						: {
-								id: entry.id,
-								type: entry.type,
-								label: entry.label,
-								text: entry.text,
-								track_id: entry.trackId,
-								from_frame: entry.from,
-								duration_frames: entry.durationInFrames,
-								media_id: entry.mediaId,
-								source_start_frame: entry.sourceStart,
-								source_end_frame: entry.sourceEnd,
-								source_fps: entry.sourceFps,
-								speed: entry.speed,
-								linked_group_id: entry.linkedGroupId,
-								locked: isTrackEffectivelyLocked(entry.trackId, timelineStore.tracks)
-							}
-				),
-				item_count: selected.length,
-				offset,
-				has_more: offset + limit < selected.length,
-				transitions: $state.snapshot(transitionsStore.list.slice(0, 100)),
-				transition_count: transitionsStore.list.length,
-				markers: $state.snapshot(timelineStore.markers.slice(0, 100)),
-				marker_count: timelineStore.markers.length
-			};
-		}
+		case 'timeline_inspect':
+			return $state.snapshot(
+				buildTimelineInspectResult({
+					projectId: editorSession.project.id,
+					revision,
+					sequenceId: sequenceStore.activeSequenceId ?? 'root',
+					fps: timelineStore.fps,
+					tracks: timelineStore.tracks,
+					stackedTrackSummaries: stackedTracks(),
+					items: timelineStore.items,
+					transitions: transitionsStore.list,
+					markers: timelineStore.markers,
+					args: request.arguments
+				})
+			);
 		case 'item_inspect': {
 			const itemID = exactString(request.arguments.item_id, 'item_id');
 			const frame =
@@ -2230,6 +2220,7 @@ export async function handleVideoAgentRequest(
 						fps: media.fps,
 						codec: media.codec,
 						has_audio: media.hasAudio,
+						recorded_at: media.recordedAt,
 						storage_type: media.storageType,
 						preparation_status: entry.status,
 						used_on_active_sequence: timelineStore.items.filter((item) => item.mediaId === id)

@@ -132,12 +132,36 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 			// A source that cannot be probed is left to the renderer, which reports what is wrong.
 		}
 	}
-	const encoder = copyable.length > 0 && (await canSplice()) ? await input.describeEncoder() : null;
+	if (copyable.length === 0) return null;
+	// Check whether any stretch qualifies before loading WASM and probing the video encoder.
+	const provisional = new Map<string, SpliceSource>();
+	for (const [index, { mediaId, video, description }] of copyable.entries()) {
+		provisional.set(mediaId, {
+			input: index + 1,
+			editable: isEditable(video, description),
+			times: video.packetTimes,
+			keyframes: video.keyframes,
+			closedCuts: video.closedCuts
+		});
+	}
+	const provisionalPieces = planSplices({
+		project,
+		media,
+		sources: provisional,
+		startFrame,
+		totalFrames,
+		burnSubtitles
+	});
+	if (!provisionalPieces.some((piece) => piece.splice)) return null;
+	const usedMedia = new Set(
+		provisionalPieces.flatMap((piece) => (piece.splice ? [piece.splice.mediaId] : []))
+	);
+	const encoder = (await canSplice()) ? await input.describeEncoder() : null;
 	if (!encoder) return null;
 	const join = [encoder];
 	const sources = new Map<string, SpliceSource>();
 	for (const { mediaId, video, description } of copyable) {
-		if (!joins([...join, description])) continue;
+		if (!usedMedia.has(mediaId) || !joins([...join, description])) continue;
 		sources.set(mediaId, {
 			input: join.length,
 			editable: isEditable(video, description),

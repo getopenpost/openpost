@@ -10,6 +10,7 @@
 
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { normalizeRecordingCaptureMetadata } from '../media/recording-capture-schema';
+import { removeOpfsEntry } from '../media/opfs-cache';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { deleteHandle, getHandle, saveHandle } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
@@ -61,6 +62,11 @@ function normalizeSerializedCapture(serialized: SerializedMedia): SerializedMedi
 
 async function restoreFileHandle(serialized: SerializedMedia): Promise<MediaMetadata> {
 	const normalized = normalizeSerializedCapture(serialized);
+	if (normalized.storageType === 'workspace' || normalized.storageType === 'cloud') {
+		// SAFETY: workspace-copied and cloud media have no stashed FileSystemFileHandle,
+		// so the normalized serialized record already satisfies MediaMetadata.
+		return normalized as MediaMetadata;
+	}
 	const record = await getHandle('media', normalized.id);
 	if (record) {
 		return {
@@ -246,9 +252,12 @@ export async function deleteMedia(id: string): Promise<void> {
 	const root = requireWorkspaceRoot();
 	try {
 		await removeEntry(root, mediaDir(id), { recursive: true });
-		await deleteHandle('media', id).catch((error) => {
-			logger.warn(`Failed to clean media handle for ${id}`, error);
-		});
+		await Promise.allSettled([
+			deleteHandle('media', id).catch((error) => {
+				logger.warn(`Failed to clean media handle for ${id}`, error);
+			}),
+			removeOpfsEntry('agent-analysis', id)
+		]);
 	} catch (error) {
 		logger.error(`deleteMedia(${id}) failed`, error);
 		throw new Error(`Failed to delete media: ${id}`);

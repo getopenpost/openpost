@@ -1,16 +1,22 @@
-/** Scene detection and thumbnail extraction worker. Ported from FreeCut (MIT). */
+/**
+ * Scene detection and thumbnail extraction worker. Ported from FreeCut (MIT).
+ *
+ * Uses metadata packet indexing, batched WebCodecs keyframe scanning, and
+ * full-frame adaptive confirmation on flagged GOPs, and extracts dominant
+ * colors directly from decoded canvases without a JPEG decode round-trip.
+ */
 
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
-import { ensureProResDecoderForCodec } from '../prores-decoder';
-import {
-	classifyAdaptiveSceneCuts,
-	compareFrameFeatures,
-	extractFrameFeatures,
-	type AdaptiveFrameScore,
-	type FrameFeatures
-} from './adaptive-scene-detector';
+import { ALL_FORMATS, BlobSource, CanvasSink, Input, type EncodedPacket } from 'mediabunny';
+import { ensureProResDecoderForCodec, isProResCodec } from '../prores-decoder';
+import { drawRotatedFrame } from '../rotated-frame';
 import type { SceneCut } from './scene-types';
-import { extractDominantColors, type PaletteEntry } from './dominant-colors';
+import { extractDominantColorsFromImageSource, type PaletteEntry } from './dominant-colors';
+import {
+	decodeKeyframesBatched,
+	detectSceneCutsFast,
+	detectSceneCutsReference,
+	SCENE_FEATURE_WIDTH
+} from './scene-cut-detection';
 
 const THUMBNAIL_MAX_EDGE = 384;
 const THUMBNAIL_QUALITY = 0.8;
@@ -119,41 +125,53 @@ async function run(
 			return;
 		}
 
-		const adaptiveSink = new CanvasSink(track, { width: 96, poolSize: 1 });
-		const scores: AdaptiveFrameScore[] = [];
-		let previous: FrameFeatures | null = null;
-		let twoFramesBack: FrameFeatures | null = null;
-		let decoded = 0;
-		for await (const wrapped of adaptiveSink.canvases()) {
-			if (state.aborted) return;
-			const context = wrapped.canvas.getContext('2d', { willReadFrequently: true });
-			if (!context) throw new Error('Unable to read scene-analysis frames');
-			const pixels = context.getImageData(0, 0, wrapped.canvas.width, wrapped.canvas.height).data;
-			const current = extractFrameFeatures(pixels, wrapped.canvas.width, wrapped.canvas.height);
-			if (previous) {
-				if (twoFramesBack && scores.length > 0) {
-					scores[scores.length - 1]!.returnScore = compareFrameFeatures(
-						twoFramesBack,
-						current
-					).contentScore;
-				}
-				scores.push({
-					frameIndex: decoded,
-					time: wrapped.timestamp,
-					...compareFrameFeatures(previous, current)
-				});
-			}
-			twoFramesBack = previous;
-			previous = current;
-			decoded += 1;
-			const percent = Math.min(99, Math.floor((wrapped.timestamp / durationSec) * 100));
-			if (decoded <= 3 || decoded % 12 === 0) {
-				postProgress(request.requestId, 'detecting', percent, 100);
-			}
-		}
-		postProgress(request.requestId, 'detecting', 100, 100);
+		const [squareWidth, squareHeight, rotation] = await Promise.all([
+			track.getSquarePixelWidth(),
+			track.getSquarePixelHeight(),
+			track.getRotation()
+		]);
+		const rotated = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+		const displayWidth = rotated ? squareHeight : squareWidth;
+		const displayHeight = rotated ? squareWidth : squareHeight;
+		const featureHeight = Math.max(
+			2,
+			Math.round((SCENE_FEATURE_WIDTH * displayHeight) / Math.max(1, displayWidth))
+		);
 
-		const cuts = classifyAdaptiveSceneCuts(scores);
+		const config = !isProResCodec(track.codec ?? undefined) ? await track.getDecoderConfig() : null;
+		const nativeDecoder =
+			Boolean(config) &&
+			'VideoDecoder' in globalThis &&
+			(await VideoDecoder.isConfigSupported(config!).catch(() => ({ supported: false })))
+				.supported === true;
+
+		const reportDetectProgress = (percent: number) =>
+			postProgress(request.requestId, 'detecting', percent, 100);
+
+		let cuts: SceneCut[];
+		let keyframes: EncodedPacket[] = [];
+		if (nativeDecoder && config) {
+			const fast = await detectSceneCutsFast(
+				track,
+				config,
+				durationSec,
+				SCENE_FEATURE_WIDTH,
+				featureHeight,
+				rotation,
+				state,
+				reportDetectProgress
+			).catch(() => null);
+			if (fast) {
+				cuts = fast.cuts;
+				keyframes = fast.keyframes;
+			} else {
+				cuts = await detectSceneCutsReference(track, durationSec, state, reportDetectProgress);
+			}
+		} else {
+			cuts = await detectSceneCutsReference(track, durationSec, state, reportDetectProgress);
+		}
+
+		if (state.aborted) return;
 		if (request.includeThumbnails === false) {
 			self.postMessage({
 				type: 'complete',
@@ -170,51 +188,95 @@ async function run(
 			.toSorted((left, right) => left - right);
 		if (boundaries.at(-1)! < durationSec) boundaries.push(durationSec);
 
-		const [squareWidth, squareHeight, rotation] = await Promise.all([
-			track.getSquarePixelWidth(),
-			track.getSquarePixelHeight(),
-			track.getRotation()
-		]);
-		const rotated = Math.abs(Math.round(rotation / 90)) % 2 === 1;
-		const displayWidth = rotated ? squareHeight : squareWidth;
-		const displayHeight = rotated ? squareWidth : squareHeight;
 		const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(displayWidth, displayHeight));
-		const thumbSink = new CanvasSink(track, {
-			width: Math.max(2, Math.round(displayWidth * scale)),
-			height: Math.max(2, Math.round(displayHeight * scale)),
-			fit: 'fill',
-			poolSize: 3
-		});
-		const sceneTimes = boundaries.slice(0, -1).map((startSec, index) => {
+		const thumbWidth = Math.max(2, Math.round(displayWidth * scale));
+		const thumbHeight = Math.max(2, Math.round(displayHeight * scale));
+		const thumbCanvas = new OffscreenCanvas(thumbWidth, thumbHeight);
+		const thumbContext = thumbCanvas.getContext('2d', { alpha: false });
+		if (!thumbContext) throw new Error('Scene thumbnail canvas context unavailable');
+
+		const scenePlans = boundaries.slice(0, -1).map((startSec, index) => {
 			const endSec = boundaries[index + 1] ?? durationSec;
-			return Math.min(
+			const targetTime = Math.min(
 				endSec - 0.01,
 				startSec + Math.min(0.2, Math.max(0.01, (endSec - startSec) / 4))
 			);
+			// Prefer a keyframe inside the opening 0.25s of the scene so thumbnail decode skips inter-frames.
+			const sceneKey = keyframes.find(
+				(packet) =>
+					packet.timestamp >= startSec - 0.02 &&
+					packet.timestamp <= Math.min(endSec - 0.01, startSec + 0.25)
+			);
+			return { index, startSec, endSec, targetTime, keyTimestamp: sceneKey?.timestamp };
 		});
-		const scenes: ExtractedSceneFrame[] = [];
-		let sceneIndex = 0;
-		for await (const wrapped of thumbSink.canvasesAtTimestamps(sceneTimes)) {
-			if (state.aborted) return;
-			const index = sceneIndex++;
-			if (!wrapped) continue;
-			const thumbnail = await canvasToJpeg(wrapped.canvas);
-			const colors = await extractDominantColors(thumbnail);
-			const startSec = boundaries[index]!;
-			const endSec = boundaries[index + 1] ?? durationSec;
-			scenes.push({
-				index,
-				startSec,
-				endSec,
-				timeSec: wrapped.timestamp,
-				cutScore: index > 0 ? cuts[index - 1]?.score : undefined,
-				thumbnail,
-				palette: colors.palette,
-				colorPhrase: colors.phrase
-			});
-			postProgress(request.requestId, 'thumbnails', sceneIndex, sceneTimes.length);
+
+		const sceneResults = new Map<number, ExtractedSceneFrame>();
+		let finishedThumbs = 0;
+
+		const keyPlans =
+			nativeDecoder && config ? scenePlans.filter((p) => p.keyTimestamp !== undefined) : [];
+		const exactPlans =
+			nativeDecoder && config ? scenePlans.filter((p) => p.keyTimestamp === undefined) : scenePlans;
+
+		if (keyPlans.length > 0 && config && !state.aborted) {
+			await decodeKeyframesBatched(
+				track,
+				config,
+				keyPlans.map((p) => p.keyTimestamp!),
+				state,
+				async (timestamp, frame, batchIndex) => {
+					const plan = keyPlans[batchIndex]!;
+					drawRotatedFrame(thumbContext, frame, thumbWidth, thumbHeight, rotation);
+					const colors = extractDominantColorsFromImageSource(thumbCanvas);
+					const thumbnail = await canvasToJpeg(thumbCanvas);
+					sceneResults.set(plan.index, {
+						index: plan.index,
+						startSec: plan.startSec,
+						endSec: plan.endSec,
+						timeSec: timestamp,
+						cutScore: plan.index > 0 ? cuts[plan.index - 1]?.score : undefined,
+						thumbnail,
+						palette: colors.palette,
+						colorPhrase: colors.phrase
+					});
+					finishedThumbs += 1;
+					postProgress(request.requestId, 'thumbnails', finishedThumbs, scenePlans.length);
+				}
+			);
 		}
 
+		if (exactPlans.length > 0 && !state.aborted) {
+			const thumbSink = new CanvasSink(track, {
+				width: thumbWidth,
+				height: thumbHeight,
+				fit: 'fill',
+				poolSize: 2
+			});
+			let exactIndex = 0;
+			for await (const wrapped of thumbSink.canvasesAtTimestamps(
+				exactPlans.map((p) => p.targetTime)
+			)) {
+				if (state.aborted) return;
+				const plan = exactPlans[exactIndex++]!;
+				if (!wrapped) continue;
+				const colors = extractDominantColorsFromImageSource(wrapped.canvas);
+				const thumbnail = await canvasToJpeg(wrapped.canvas);
+				sceneResults.set(plan.index, {
+					index: plan.index,
+					startSec: plan.startSec,
+					endSec: plan.endSec,
+					timeSec: wrapped.timestamp,
+					cutScore: plan.index > 0 ? cuts[plan.index - 1]?.score : undefined,
+					thumbnail,
+					palette: colors.palette,
+					colorPhrase: colors.phrase
+				});
+				finishedThumbs += 1;
+				postProgress(request.requestId, 'thumbnails', finishedThumbs, scenePlans.length);
+			}
+		}
+
+		const scenes = [...sceneResults.values()].sort((a, b) => a.index - b.index);
 		if (!state.aborted) {
 			self.postMessage({
 				type: 'complete',

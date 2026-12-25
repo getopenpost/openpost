@@ -98,6 +98,8 @@ export interface MediaMetadata {
 	duration: number;
 	width: number;
 	height: number;
+	/** Turn the file asks for, already applied to `width` and `height`. Absent when upright. */
+	rotation?: 90 | 180 | 270;
 	/** ISO time the recording started, from the container. Absent when the file does not say. */
 	recordedAt?: string;
 	fps: number;

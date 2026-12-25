@@ -217,7 +217,7 @@ export function computeMinFittingRate(
 	return slowestRequired;
 }
 
-function buildConstantSpeedSpecs(
+export function buildConstantSpeedSpecs(
 	targets: readonly TimelineItem[],
 	speed: number,
 	timelineFps: number

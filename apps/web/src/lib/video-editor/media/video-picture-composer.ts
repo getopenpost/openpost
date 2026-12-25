@@ -350,6 +350,7 @@ export class VideoPictureComposer {
 	private lastIncrementalFrame = -Infinity;
 	private dirtyMbs: Uint8Array | null = null;
 	private unchangedMbs: Uint8Array | null = null;
+	private lastComposePath: 'none' | 'planar' | 'untouched' | 'canvas' = 'none';
 
 	/** `painter` is only asked for when a picture needs it. */
 	constructor(
@@ -369,6 +370,16 @@ export class VideoPictureComposer {
 	}
 
 	/**
+	 * Lightweight 1 KB luma fingerprint of the last `compose()` result, `'untouched'` when a
+	 * single video frame bypassed compositing, or `null` when the canvas fallback was used.
+	 */
+	probeFingerprint(): Uint8Array | 'untouched' | null {
+		if (this.lastComposePath === 'planar') return this.compositor?.sampleLumaGrid() ?? null;
+		if (this.lastComposePath === 'untouched') return 'untouched';
+		return null;
+	}
+
+	/**
 	 * The finished picture of these steps, bottom first, with `effects` over all of it, or null when
 	 * they need the canvas. The caller owns the returned frame.
 	 */
@@ -379,13 +390,17 @@ export class VideoPictureComposer {
 		effects?: TimelineItem['effects']
 	): Promise<VideoFrame | null> {
 		this.resetIncremental();
+		this.lastComposePath = 'none';
 		this.forgetPatches(frame);
 		const grade = planarEffects(effects);
 		if (!grade || grade.blur) return null;
 		const [first, ...others] = steps;
 		if (first && !('transition' in first) && others.length === 0 && !grade.look) {
 			const frame = untouchedVideoFrame(first, this.width, this.height);
-			if (frame) return frame.clone();
+			if (frame) {
+				this.lastComposePath = 'untouched';
+				return frame.clone();
+			}
 		}
 		if (steps.some((step) => this.needsCanvas(step))) return null;
 
@@ -434,6 +449,7 @@ export class VideoPictureComposer {
 		if (grade.look && !compositor.grade(grade.look)) return null;
 		this.recycle(this.composed);
 		this.composed = patches;
+		this.lastComposePath = 'planar';
 		return this.frameFromPlanes(compositor.finish());
 	}
 
@@ -1214,6 +1230,7 @@ export class VideoPictureComposer {
 
 	/** A drawn canvas as a picture. The caller owns the returned frame. */
 	fromCanvas(canvas: OffscreenCanvas): VideoFrame {
+		this.lastComposePath = 'canvas';
 		return this.frameFromPlanes(this.fromCanvasPlanes(canvas));
 	}
 

@@ -827,6 +827,11 @@ export class TimelineFrameRenderer {
 		this.pictureComposer?.resetIncremental();
 	}
 
+	/** 1 KB luma grid fingerprint of the last `renderPicture()` frame for fast probe bailout. */
+	probeFingerprint(): Uint8Array | 'untouched' | null {
+		return this.pictureComposer?.probeFingerprint() ?? null;
+	}
+
 	/**
 	 * Compose one frame incrementally into planar memory, returning changed macroblock hints or
 	 * null when this frame requires the canvas.

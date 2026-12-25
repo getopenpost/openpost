@@ -78,8 +78,7 @@ func TestListMediaFilterUsedUnusedUntaggedAndRecentlyUsedSort(t *testing.T) {
 			// reads the stored column instead of recomputing from 6 correlated subqueries.
 			lastUsedAt = now.Add(48 * time.Hour)
 		}
-		var m models.MediaAttachment
-		m = models.MediaAttachment{
+		m := models.MediaAttachment{
 			ID: id, WorkspaceID: "ws-1", FilePath: id + ".png", FileHash: "hash-" + id,
 			MimeType: "image/png", ProcessingStatus: "ready", Size: 100,
 			OriginalFilename: id + ".png", Source: "upload", AssetKind: "library",
@@ -247,16 +246,15 @@ func TestBatchDeleteMediaRunsInOneTransactionPerWorkspace(t *testing.T) {
 		{ID: "blocked-project", WorkspaceID: "ws-1", FilePath: "p.mp4", FileHash: "hp", AssetKind: "library"},
 		{ID: "unauthorized-ws2", WorkspaceID: "ws-2", FilePath: "u.png", FileHash: "hu", AssetKind: "library"},
 	}
+	_, err = db.NewInsert().Model(&mediaRows).Exec(ctx)
+	require.NoError(t, err)
 	freeIDs := make([]string, 15)
 	for i := range freeIDs {
 		id := fmt.Sprintf("free-%02d", i)
 		freeIDs[i] = id
-		mediaRows = append(mediaRows, models.MediaAttachment{
-			ID: id, WorkspaceID: "ws-1", FilePath: id + ".png", FileHash: "h-" + id, AssetKind: "library",
-		})
+		_, err = db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: "ws-1", FilePath: id + ".png", FileHash: "h-" + id, AssetKind: "library"}).Exec(ctx)
+		require.NoError(t, err)
 	}
-	_, err = db.NewInsert().Model(&mediaRows).Exec(ctx)
-	require.NoError(t, err)
 
 	_, err = db.ExecContext(ctx, `INSERT INTO publications (id, workspace_id, created_by, title, source_text, source_content, status) VALUES ('pub-draft', 'ws-1', 'user-1', 'D', 'B', 'B', 'draft')`)
 	require.NoError(t, err)

@@ -134,55 +134,60 @@ func (h *MediaHandler) boundLegacyUploadBody(c echo.Context, userID string, batc
 	}
 	// Bound metadata and multipart framing too, independently of the media limit.
 	const envelopeBytes = 512 * 1024
-	floorAllowance := min(maximum, MaxBufferedMediaUploadBytes)
 	contentLength := c.Request().ContentLength
-	// Requests that fit inside the buffered-media floor or already exceed the
-	// route ceiling only need to prove the caller can edit at least one workspace;
-	// the target workspace's real quota is enforced after parsing.
-	needQuotaBound := contentLength < 0 || (contentLength > floorAllowance+envelopeBytes && contentLength <= maximum+envelopeBytes)
-	targetAllowance := maximum
-	if contentLength > floorAllowance+envelopeBytes && contentLength <= maximum+envelopeBytes {
-		targetAllowance = contentLength - envelopeBytes
+	needed := contentLength - envelopeBytes
+	if contentLength < 0 {
+		needed = maximum
 	}
-
-	allowance := floorAllowance
-	hasAllowedWorkspace := false
-	now := time.Now().UTC()
-	for _, workspaceID := range workspaceIDs {
-		allowed, err := h.userCanEditWorkspace(ctx, workspaceID, userID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			continue
-		}
-		hasAllowedWorkspace = true
-		if !needQuotaBound {
-			break
-		}
-		remaining, err := h.workspaceUploadAllowance(ctx, workspaceID, maximum, allowance, now)
-		if err != nil {
-			return err
-		}
-		allowance = max(allowance, remaining)
-		if allowance >= targetAllowance {
-			break
-		}
-	}
-	if !hasAllowedWorkspace {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
+	allowance, err := h.uploadAllowance(ctx, userID, workspaceIDs, maximum, needed)
+	if err != nil {
+		return err
 	}
 	capBytes := min(maximum, allowance) + envelopeBytes
 	if contentLength > capBytes {
 		return huma.NewError(http.StatusRequestEntityTooLarge, "upload exceeds available media capacity")
 	}
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, capBytes)
-	err := c.Request().ParseMultipartForm(envelopeBytes)
+	err = c.Request().ParseMultipartForm(envelopeBytes)
 	var sizeErr *http.MaxBytesError
 	if errors.As(err, &sizeErr) {
 		return huma.NewError(http.StatusRequestEntityTooLarge, "upload exceeds available media capacity")
 	}
 	return err
+}
+
+// uploadAllowance returns how much one request may upload into the caller's
+// roomiest Workspace. Every upload may be as large as a buffered file, because
+// the quota of the Workspace it names is checked after parsing. It stops
+// counting stored files as soon as the needed size is covered.
+func (h *MediaHandler) uploadAllowance(ctx context.Context, userID string, workspaceIDs []string, maximum, needed int64) (int64, error) {
+	allowance := min(maximum, MaxBufferedMediaUploadBytes)
+	// Nothing makes room for a request above the ceiling.
+	counts := needed > allowance && needed <= maximum
+	editable := false
+	now := time.Now().UTC()
+	for _, workspaceID := range workspaceIDs {
+		allowed, err := h.userCanEditWorkspace(ctx, workspaceID, userID)
+		if err != nil {
+			return 0, err
+		}
+		if !allowed {
+			continue
+		}
+		editable = true
+		if !counts || allowance >= needed {
+			break
+		}
+		remaining, err := h.workspaceUploadAllowance(ctx, workspaceID, maximum, allowance, now)
+		if err != nil {
+			return 0, err
+		}
+		allowance = max(allowance, remaining)
+	}
+	if !editable {
+		return 0, huma.Error403Forbidden(errWorkspaceAccessDenied)
+	}
+	return allowance, nil
 }
 
 func (h *MediaHandler) workspaceUploadAllowance(ctx context.Context, workspaceID string, maximum, currentBest int64, now time.Time) (int64, error) {

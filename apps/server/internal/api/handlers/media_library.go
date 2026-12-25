@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -453,97 +455,75 @@ func (h *MediaHandler) batchDeleteMedia(ctx context.Context, input *BatchDeleteM
 		return nil, huma.Error400BadRequest("You can change at most 100 media items at once. Select fewer items and try again.")
 	}
 
-	userID := middleware.GetUserID(ctx)
-	uniqueReqIDs := make([]string, 0, len(input.Body.MediaIDs))
-	seenReq := make(map[string]struct{}, len(input.Body.MediaIDs))
-	for _, id := range input.Body.MediaIDs {
-		if _, ok := seenReq[id]; ok {
-			continue
-		}
-		seenReq[id] = struct{}{}
-		uniqueReqIDs = append(uniqueReqIDs, id)
-	}
-
-	var loaded []models.MediaAttachment
-	if err := h.db.NewSelect().Model(&loaded).Where("id IN (?)", bun.List(uniqueReqIDs)).Scan(ctx); err != nil {
-		out := &BatchDeleteMediaOutput{}
-		out.Body.FailedIDs = append([]string{}, input.Body.MediaIDs...)
-		return out, nil
-	}
-
-	byWorkspace := make(map[string][]models.MediaAttachment)
-	workspaceOrder := make([]string, 0)
-	for _, item := range loaded {
-		if _, exists := byWorkspace[item.WorkspaceID]; !exists {
-			workspaceOrder = append(workspaceOrder, item.WorkspaceID)
-		}
-		byWorkspace[item.WorkspaceID] = append(byWorkspace[item.WorkspaceID], item)
-	}
-
-	succeeded := make(map[string]struct{}, len(loaded))
-	for _, workspaceID := range workspaceOrder {
-		if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
-			continue
-		}
-		items := byWorkspace[workspaceID]
-		untrashedIDs := make([]string, 0, len(items))
-		for _, item := range items {
-			// Replaying a batch after a lost response succeeds for items already in Trash.
-			if !item.TrashedAt.IsZero() {
-				succeeded[item.ID] = struct{}{}
-				continue
-			}
-			untrashedIDs = append(untrashedIDs, item.ID)
-		}
-		if len(untrashedIDs) == 0 {
-			continue
-		}
-		var workspaceSucceeded []string
-		err := medialifecycle.RunSerializable(ctx, h.db, func(txCtx context.Context, tx bun.Tx) error {
-			workspaceSucceeded = nil
-			summaries, err := mediaUsageSummariesWithDB(txCtx, tx, workspaceID, untrashedIDs)
-			if err != nil {
-				return err
-			}
-			eligibleIDs := make([]string, 0, len(untrashedIDs))
-			for _, id := range untrashedIDs {
-				if summaries[id].Blocking == 0 {
-					eligibleIDs = append(eligibleIDs, id)
-				}
-			}
-			if len(eligibleIDs) == 0 {
-				return nil
-			}
-			result, err := medialifecycle.TrashManualBatchInTx(txCtx, tx, workspaceID, eligibleIDs)
-			if err != nil {
-				return err
-			}
-			for id := range result.Trashed {
-				workspaceSucceeded = append(workspaceSucceeded, id)
-			}
-			for id := range result.AlreadyTrashed {
-				workspaceSucceeded = append(workspaceSucceeded, id)
-			}
-			return nil
-		})
-		if err != nil {
-			continue
-		}
-		for _, id := range workspaceSucceeded {
-			succeeded[id] = struct{}{}
-		}
-	}
-
+	deleted := h.trashLibraryMedia(ctx, input.Body.MediaIDs)
 	out := &BatchDeleteMediaOutput{}
 	out.Body.FailedIDs = []string{}
 	for _, mediaID := range input.Body.MediaIDs {
-		if _, ok := succeeded[mediaID]; ok {
+		if deleted[mediaID] {
 			out.Body.Deleted++
 			continue
 		}
 		out.Body.FailedIDs = append(out.Body.FailedIDs, mediaID)
 	}
 	return out, nil
+}
+
+// trashLibraryMedia moves the files nothing uses to Trash, one transaction per
+// Workspace, and returns the ones that are there now. A file that is missing,
+// in use or out of reach for the caller is simply not among them.
+func (h *MediaHandler) trashLibraryMedia(ctx context.Context, mediaIDs []string) map[string]bool {
+	done := map[string]bool{}
+	var loaded []models.MediaAttachment
+	if err := h.db.NewSelect().Model(&loaded).Column("id", "workspace_id", "trashed_at").Where("id IN (?)", bun.List(mediaIDs)).Scan(ctx); err != nil {
+		return done
+	}
+	byWorkspace := map[string][]models.MediaAttachment{}
+	for _, item := range loaded {
+		byWorkspace[item.WorkspaceID] = append(byWorkspace[item.WorkspaceID], item)
+	}
+	for workspaceID, items := range byWorkspace {
+		if requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit) != nil {
+			continue
+		}
+		var active []string
+		for _, item := range items {
+			// Replaying a batch after a lost response succeeds for items already in Trash.
+			if item.TrashedAt.IsZero() {
+				active = append(active, item.ID)
+			} else {
+				done[item.ID] = true
+			}
+		}
+		trashed, err := h.trashUnusedMedia(ctx, workspaceID, active)
+		if err != nil {
+			continue
+		}
+		for _, id := range trashed {
+			done[id] = true
+		}
+	}
+	return done
+}
+
+func (h *MediaHandler) trashUnusedMedia(ctx context.Context, workspaceID string, mediaIDs []string) ([]string, error) {
+	if len(mediaIDs) == 0 {
+		return nil, nil
+	}
+	var trashed []string
+	err := medialifecycle.RunSerializable(ctx, h.db, func(txCtx context.Context, tx bun.Tx) error {
+		summaries, err := mediaUsageSummariesWithDB(txCtx, tx, workspaceID, mediaIDs)
+		if err != nil {
+			return err
+		}
+		unused := slices.DeleteFunc(slices.Clone(mediaIDs), func(id string) bool { return summaries[id].Blocking > 0 })
+		result, err := medialifecycle.TrashManualBatchInTx(txCtx, tx, workspaceID, unused)
+		if err != nil {
+			return err
+		}
+		trashed = slices.Concat(slices.Collect(maps.Keys(result.Trashed)), slices.Collect(maps.Keys(result.AlreadyTrashed)))
+		return nil
+	})
+	return trashed, err
 }
 
 func (h *MediaHandler) updateMediaFavorite(ctx context.Context, input *UpdateMediaFavoriteInput) (*UpdateMediaFavoriteOutput, error) {

@@ -31,6 +31,7 @@ import { decoderConfigKey } from './instant-sources';
 export type PacketCopyErrorCode =
 	| 'track-missing'
 	| 'codec'
+	| 'color'
 	| 'decoder-config'
 	| 'keyframe'
 	| 'out-point'
@@ -313,11 +314,28 @@ export async function copyPackets(request: PacketCopyRequest): Promise<PacketCop
 		if (request.video && first.video) {
 			const codec: VideoCodec | null = await first.video.getCodec();
 			if (!codec) throw new PacketCopyError('codec', 'The video codec is unknown.');
+			const firstColor = await first.video.getColorSpace().catch(() => null);
+			const colorKey = JSON.stringify({
+				primaries: firstColor?.primaries ?? null,
+				transfer: firstColor?.transfer ?? null,
+				matrix: firstColor?.matrix ?? null,
+				fullRange: firstColor?.fullRange ?? null
+			});
 			const config = await first.video.getDecoderConfig();
 			const key = decoderConfigKey(config);
 			for (const source of opened.values()) {
 				if ((await source.video!.getCodec()) !== codec) {
 					throw new PacketCopyError('codec', 'Sources use different video codecs.');
+				}
+				const otherColor = await source.video!.getColorSpace().catch(() => null);
+				const otherColorKey = JSON.stringify({
+					primaries: otherColor?.primaries ?? null,
+					transfer: otherColor?.transfer ?? null,
+					matrix: otherColor?.matrix ?? null,
+					fullRange: otherColor?.fullRange ?? null
+				});
+				if (otherColorKey !== colorKey) {
+					throw new PacketCopyError('color', 'Sources use different color spaces.');
 				}
 				if (decoderConfigKey(await source.video!.getDecoderConfig()) !== key) {
 					throw new PacketCopyError('decoder-config', 'Sources use different encoder settings.');
@@ -333,7 +351,22 @@ export async function copyPackets(request: PacketCopyRequest): Promise<PacketCop
 				frameRate: request.frameRate ? canonicalFrameRate(request.frameRate) : undefined,
 				rotation
 			});
-			videoMeta = { decoderConfig: config ?? undefined };
+			const preservedColorSpace =
+				config?.colorSpace ??
+				(firstColor &&
+				firstColor.primaries &&
+				firstColor.transfer &&
+				firstColor.matrix &&
+				firstColor.fullRange !== undefined
+					? firstColor
+					: undefined);
+			videoMeta = config
+				? {
+						decoderConfig: preservedColorSpace
+							? { ...config, colorSpace: preservedColorSpace }
+							: config
+					}
+				: undefined;
 		}
 
 		const audioCopies: Array<{

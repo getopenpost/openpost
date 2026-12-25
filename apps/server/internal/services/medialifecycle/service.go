@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -143,31 +142,81 @@ func (s *Service) TrashManual(ctx context.Context, mediaID, workspaceID string) 
 	return trashed, err
 }
 
+// TrashManualBatchResult reports per-ID outcomes for TrashManualBatchInTx.
+type TrashManualBatchResult struct {
+	Trashed        map[string]struct{}
+	AlreadyTrashed map[string]struct{}
+	Protected      map[string]struct{}
+}
+
+// TrashManualBatchInTx marks every untrashed, unreferenced media ID in
+// mediaIDs trashed inside an existing transaction using one lock query, one
+// protection snapshot, and one update.
+func TrashManualBatchInTx(ctx context.Context, tx bun.Tx, workspaceID string, mediaIDs []string) (TrashManualBatchResult, error) {
+	result := TrashManualBatchResult{
+		Trashed:        make(map[string]struct{}),
+		AlreadyTrashed: make(map[string]struct{}),
+		Protected:      make(map[string]struct{}),
+	}
+	workspaceID = strings.TrimSpace(workspaceID)
+	mediaIDs = uniqueIDs(mediaIDs)
+	if workspaceID == "" || len(mediaIDs) == 0 {
+		return result, nil
+	}
+	media, err := loadMediaForUpdate(ctx, tx, workspaceID, mediaIDs)
+	if err != nil {
+		return result, err
+	}
+	activeIDs := make([]string, 0, len(media))
+	for _, item := range media {
+		if !item.TrashedAt.IsZero() {
+			result.AlreadyTrashed[item.ID] = struct{}{}
+			continue
+		}
+		activeIDs = append(activeIDs, item.ID)
+	}
+	if len(activeIDs) == 0 {
+		return result, nil
+	}
+	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, activeIDs)
+	if err != nil {
+		return result, err
+	}
+	toTrash := make([]string, 0, len(activeIDs))
+	for _, id := range activeIDs {
+		// A copy fitted for a network is its own file, so it never holds its original
+		// in the library. The original stays in Trash, restorable, until its copies go.
+		if snapshot.isUsed(id) {
+			result.Protected[id] = struct{}{}
+			continue
+		}
+		toTrash = append(toTrash, id)
+	}
+	if len(toTrash) == 0 {
+		return result, nil
+	}
+	if _, err := markTrashed(ctx, tx, toTrash, TrashReasonManual, time.Now().UTC()); err != nil {
+		return result, err
+	}
+	for _, id := range toTrash {
+		result.Trashed[id] = struct{}{}
+	}
+	return result, nil
+}
+
 // TrashManualInTx marks mediaID trashed inside an existing transaction when it
 // is not already trashed and has no blocking references.
 func TrashManualInTx(ctx context.Context, tx bun.Tx, mediaID, workspaceID string) (bool, error) {
 	mediaID = strings.TrimSpace(mediaID)
-	workspaceID = strings.TrimSpace(workspaceID)
-	if mediaID == "" || workspaceID == "" {
+	if mediaID == "" {
 		return false, nil
 	}
-	media, err := loadMediaForUpdate(ctx, tx, workspaceID, []string{mediaID})
+	result, err := TrashManualBatchInTx(ctx, tx, workspaceID, []string{mediaID})
 	if err != nil {
 		return false, err
 	}
-	if len(media) != 1 || !media[0].TrashedAt.IsZero() {
-		return false, nil
-	}
-	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, []string{mediaID})
-	if err != nil {
-		return false, err
-	}
-	// A copy fitted for a network is its own file, so it never holds its original
-	// in the library. The original stays in Trash, restorable, until its copies go.
-	if snapshot.isUsed(mediaID) {
-		return false, nil
-	}
-	return markTrashed(ctx, tx, []string{mediaID}, TrashReasonManual, time.Now().UTC())
+	_, trashed := result.Trashed[mediaID]
+	return trashed, nil
 }
 
 func (s *Service) Restore(ctx context.Context, mediaID, workspaceID string) (bool, error) {
@@ -242,11 +291,7 @@ func publicationSettingMedia(tx bun.Tx, publicationID string) *bun.SelectQuery {
 		JOIN renditions r ON r.id = rs.rendition_id WHERE r.publication_id = ?
 	) AS settings`, publicationID, publicationID).
 		ColumnExpr("reference.media_id").
-		Join(`CROSS JOIN LATERAL (
-			SELECT jsonb_extract_path_text(settings_json, key) AS media_id FROM unnest(?::text[]) AS key
-			UNION ALL
-			SELECT btrim(track->>'media_id') FROM jsonb_path_query(settings_json, '$.caption_tracks[*]') AS track
-		) AS reference`, pgdialect.Array(slices.Collect(maps.Keys(settingMediaKeys))))
+		Join(`CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(settings_json)) AS reference(media_id)`)
 }
 
 // KeepPublicationMedia restores temporary files cleaned up after an earlier
@@ -842,8 +887,8 @@ func (snapshot *protectionSnapshot) loadJSON(
 	workspaceID string,
 	candidateIDs []string,
 ) error {
-	// Ship only settings that mention a candidate as a string; the Go walker
-	// still decides which keys count as media references.
+	// Ship only settings whose indexed media references overlap a candidate;
+	// the Go walker still validates and filters the exact reference keys.
 	candidates := pgdialect.Array(candidateIDs)
 	var rows []jsonReferenceRow
 	err := tx.NewRaw(`WITH `+mediaOwnersSQL+`
@@ -851,25 +896,29 @@ func (snapshot *protectionSnapshot) loadJSON(
 		       publication.protected AS protected, rendition.settings_json AS payload
 		FROM renditions rendition
 		JOIN media_owners publication ON publication.id = rendition.publication_id
-		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(rendition.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
+		WHERE publication.workspace_id = ? AND rendition.settings_json <> '{}'::jsonb
+		  AND public.openpost_settings_media_refs(rendition.settings_json) && ?
 		UNION ALL
 		SELECT 'publication_segment_settings', segment.id, publication.protected, segment.settings_json
 		FROM publication_segments segment
 		JOIN media_owners publication ON publication.id = segment.publication_id
-		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
+		WHERE publication.workspace_id = ? AND segment.settings_json <> '{}'::jsonb
+		  AND public.openpost_settings_media_refs(segment.settings_json) && ?
 		UNION ALL
 		SELECT 'rendition_segment_settings', segment.id, publication.protected, segment.settings_json
 		FROM rendition_segments segment
 		JOIN renditions rendition ON rendition.id = segment.rendition_id
 		JOIN media_owners publication ON publication.id = rendition.publication_id
-		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
+		WHERE publication.workspace_id = ? AND segment.settings_json <> '{}'::jsonb
+		  AND public.openpost_settings_media_refs(segment.settings_json) && ?
 		UNION ALL
 		SELECT 'publication_segment_media_settings', segment_media.segment_id || ':' || segment_media.media_id,
 		       publication.protected, segment_media.settings_json
 		FROM publication_segment_media segment_media
 		JOIN publication_segments segment ON segment.id = segment_media.segment_id
 		JOIN media_owners publication ON publication.id = segment.publication_id
-		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment_media.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
+		WHERE publication.workspace_id = ? AND segment_media.settings_json <> '{}'::jsonb
+		  AND public.openpost_settings_media_refs(segment_media.settings_json) && ?
 		UNION ALL
 		SELECT 'rendition_segment_media_settings', segment_media.rendition_segment_id || ':' || segment_media.media_id,
 		       publication.protected, segment_media.settings_json
@@ -877,7 +926,8 @@ func (snapshot *protectionSnapshot) loadJSON(
 		JOIN rendition_segments segment ON segment.id = segment_media.rendition_segment_id
 		JOIN renditions rendition ON rendition.id = segment.rendition_id
 		JOIN media_owners publication ON publication.id = rendition.publication_id
-		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment_media.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
+		WHERE publication.workspace_id = ? AND segment_media.settings_json <> '{}'::jsonb
+		  AND public.openpost_settings_media_refs(segment_media.settings_json) && ?
 	`, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates).Scan(ctx, &rows)
 	if err != nil {
 		return fmt.Errorf("load JSON media reference set: %w", err)

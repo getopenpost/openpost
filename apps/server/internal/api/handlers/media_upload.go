@@ -132,8 +132,22 @@ func (h *MediaHandler) boundLegacyUploadBody(c echo.Context, userID string, batc
 	if batch {
 		maximum = MaxBufferedMediaUploadBytes * 10
 	}
-	allowance := int64(0)
+	// Bound metadata and multipart framing too, independently of the media limit.
+	const envelopeBytes = 512 * 1024
+	floorAllowance := min(maximum, MaxBufferedMediaUploadBytes)
+	contentLength := c.Request().ContentLength
+	// Requests that fit inside the buffered-media floor or already exceed the
+	// route ceiling only need to prove the caller can edit at least one workspace;
+	// the target workspace's real quota is enforced after parsing.
+	needQuotaBound := contentLength < 0 || (contentLength > floorAllowance+envelopeBytes && contentLength <= maximum+envelopeBytes)
+	targetAllowance := maximum
+	if contentLength > floorAllowance+envelopeBytes && contentLength <= maximum+envelopeBytes {
+		targetAllowance = contentLength - envelopeBytes
+	}
+
+	allowance := floorAllowance
 	hasAllowedWorkspace := false
+	now := time.Now().UTC()
 	for _, workspaceID := range workspaceIDs {
 		allowed, err := h.userCanEditWorkspace(ctx, workspaceID, userID)
 		if err != nil {
@@ -143,35 +157,23 @@ func (h *MediaHandler) boundLegacyUploadBody(c echo.Context, userID string, batc
 			continue
 		}
 		hasAllowedWorkspace = true
-		remaining := maximum
-		for _, metric := range []entitlements.LimitKey{entitlements.LimitMediaBytesStored, entitlements.LimitMediaBytesUploadedMonthly} {
-			var current int64
-			if metric == entitlements.LimitMediaBytesStored {
-				current, err = medialifecycle.StoredBytes(ctx, h.db, workspaceID, "")
-			} else {
-				current, err = h.usage.CurrentMonthly(ctx, workspaceID, metric, time.Now().UTC())
-			}
-			if err != nil {
-				return err
-			}
-			decision, err := h.quota.Check(ctx, entitlements.Request{WorkspaceID: workspaceID, Limit: metric, Current: current, Amount: 1})
-			if err != nil {
-				return err
-			}
-			if !decision.Unlimited {
-				remaining = min(remaining, max(int64(0), decision.Limit-current))
-			}
+		if !needQuotaBound {
+			break
+		}
+		remaining, err := h.workspaceUploadAllowance(ctx, workspaceID, maximum, allowance, now)
+		if err != nil {
+			return err
 		}
 		allowance = max(allowance, remaining)
+		if allowance >= targetAllowance {
+			break
+		}
 	}
 	if !hasAllowedWorkspace {
 		return huma.Error403Forbidden(errWorkspaceAccessDenied)
 	}
-	allowance = max(allowance, MaxBufferedMediaUploadBytes)
-	// Bound metadata and multipart framing too, independently of the media limit.
-	const envelopeBytes = 512 * 1024
 	capBytes := min(maximum, allowance) + envelopeBytes
-	if c.Request().ContentLength > capBytes {
+	if contentLength > capBytes {
 		return huma.NewError(http.StatusRequestEntityTooLarge, "upload exceeds available media capacity")
 	}
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, capBytes)
@@ -181,6 +183,36 @@ func (h *MediaHandler) boundLegacyUploadBody(c echo.Context, userID string, batc
 		return huma.NewError(http.StatusRequestEntityTooLarge, "upload exceeds available media capacity")
 	}
 	return err
+}
+
+func (h *MediaHandler) workspaceUploadAllowance(ctx context.Context, workspaceID string, maximum, currentBest int64, now time.Time) (int64, error) {
+	remaining := maximum
+	for _, metric := range []entitlements.LimitKey{entitlements.LimitMediaBytesStored, entitlements.LimitMediaBytesUploadedMonthly} {
+		decision, err := h.quota.Check(ctx, entitlements.Request{WorkspaceID: workspaceID, Limit: metric, Current: 0, Amount: 1})
+		if err != nil {
+			return 0, err
+		}
+		if decision.Unlimited {
+			continue
+		}
+		if decision.Limit <= currentBest {
+			return 0, nil
+		}
+		var current int64
+		if metric == entitlements.LimitMediaBytesStored {
+			current, err = medialifecycle.StoredBytes(ctx, h.db, workspaceID, "")
+		} else {
+			current, err = h.usage.CurrentMonthly(ctx, workspaceID, metric, now)
+		}
+		if err != nil {
+			return 0, err
+		}
+		remaining = min(remaining, max(int64(0), decision.Limit-current))
+		if remaining <= currentBest {
+			return remaining, nil
+		}
+	}
+	return remaining, nil
 }
 
 func (h *MediaHandler) uploadMedia(c echo.Context) error {

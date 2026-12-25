@@ -315,8 +315,10 @@
 		size="xs"
 		class="h-6 px-2 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-11"
 		disabled={!editor.canEdit || layerLocked}
-		{onclick}>{label}</Button
+		{onclick}
 	>
+		{label}
+	</Button>
 {/snippet}
 
 <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
@@ -353,10 +355,10 @@
 					data-testid="image-editor-align-row"
 				>
 					{#each IMAGE_EDITOR_ALIGN_ACTIONS as action (action.id)}
-						{#if action.separatorBefore}<span
-								class="mx-1 h-4 w-px bg-border [@media(pointer:coarse)]:mx-0"
-								aria-hidden="true"
-							></span>{/if}
+						{#if action.separatorBefore}
+							<span class="mx-1 h-4 w-px bg-border [@media(pointer:coarse)]:mx-0" aria-hidden="true"
+							></span>
+						{/if}
 						<IconTooltip
 							label={action.label()}
 							hint={imageEditorAlignActionDisabledReason(editor, action)}
@@ -549,8 +551,9 @@
 							/>
 						</div>
 						<label class="grid gap-1 text-xs">
-							<span class="font-medium text-muted-foreground">{m.image_editor_text_wrapping()}</span
-							>
+							<span class="font-medium text-muted-foreground">
+								{m.image_editor_text_wrapping()}
+							</span>
 							<AppSelect
 								value={layer.text.wrap ?? 'word'}
 								ariaLabel={m.image_editor_text_wrapping()}
@@ -776,9 +779,8 @@
 											<ProtectedIcon icon="editor-crop" class="size-3.5" />
 											<span class="min-w-0 flex-1">{m.image_editor_crop()}</span>
 											<span class="shrink-0 font-normal text-muted-foreground tabular-nums">
-												{Math.round(cropValue('width') * 100)}% × {Math.round(
-													cropValue('height') * 100
-												)}%
+												{Math.round(cropValue('width') * 100)}% ×
+												{Math.round(cropValue('height') * 100)}%
 											</span>
 											<ThemeIcon
 												role="chevron-down"
@@ -913,12 +915,16 @@
 							</Collapsible.Content>
 						</Collapsible.Root>
 					</section>
-					{#if onAIEdit && !layer.image.animation}<Button
+					{#if onAIEdit && !layer.image.animation}
+						<Button
 							variant="outline"
 							class="w-full [@media(pointer:coarse)]:min-h-11"
 							disabled={!editor.canEdit || layerLocked || editor.selectedLayers.length !== 1}
-							onclick={onAIEdit}><ThemeIcon role="image-add" />{m.image_ai_edit()}</Button
-						>{/if}
+							onclick={onAIEdit}
+						>
+							<ThemeIcon role="image-add" />{m.image_ai_edit()}
+						</Button>
+					{/if}
 				{/if}
 				<Collapsible.Root bind:open={transformOpen} class="border-t pt-2.5">
 					<Collapsible.Trigger>
@@ -1048,9 +1054,9 @@
 						{/snippet}
 					</Collapsible.Trigger>
 					<Collapsible.Content class="space-y-2.5 pt-2.5">
-						<label for="layer-name" class="block text-xs font-medium text-muted-foreground"
-							>{m.image_editor_layer_name()}</label
-						>
+						<label for="layer-name" class="block text-xs font-medium text-muted-foreground">
+							{m.image_editor_layer_name()}
+						</label>
 						<Input
 							id="layer-name"
 							value={layer.name}
@@ -1075,34 +1081,40 @@
 								size="icon-sm"
 								onclick={() => editor.reorderLayer(layer.id, 'front')}
 								aria-label={m.image_editor_bring_front()}
-								><ProtectedIcon icon="editor-arrange-front" /></Button
 							>
+								<ProtectedIcon icon="editor-arrange-front" />
+							</Button>
 							<Button
 								variant="outline"
 								size="icon-sm"
 								onclick={() => editor.reorderLayer(layer.id, 'back')}
 								aria-label={m.image_editor_send_back()}
-								><ProtectedIcon icon="editor-arrange-back" /></Button
 							>
+								<ProtectedIcon icon="editor-arrange-back" />
+							</Button>
 							<Button
 								variant="outline"
 								size="icon-sm"
 								onclick={() => editor.duplicateSelected()}
-								aria-label={m.common_duplicate()}><ThemeIcon role="copy" /></Button
+								aria-label={m.common_duplicate()}
 							>
+								<ThemeIcon role="copy" />
+							</Button>
 							<Button
 								variant="destructive"
 								size="icon-sm"
 								disabled={selectionLocked}
 								onclick={() => editor.deleteSelected()}
-								aria-label={m.image_editor_delete_layer()}><ThemeIcon role="delete" /></Button
+								aria-label={m.image_editor_delete_layer()}
 							>
+								<ThemeIcon role="delete" />
+							</Button>
 						</div>
 					</Collapsible.Content>
 				</Collapsible.Root>
 
 				{#if layer.type !== 'group'}
-					{#key layer.id}<LayerEffectsPanel {layer} />{/key}
+					<LayerEffectsPanel {layer} />
 				{/if}
 				{#if singleType && layer.image}
 					<LensEffectProperties {layer} />

@@ -154,6 +154,22 @@ export function isVerticalOnWideCanvas(
 	return cw > ch && sw / sh < PORTRAIT_ASPECT_THRESHOLD;
 }
 
+/** Whether a source leaves visible letterbox or pillarbox bars on the canvas. */
+export function hasCanvasAspectMismatch(
+	sourceWidth: number,
+	sourceHeight: number,
+	canvasWidth: number,
+	canvasHeight: number
+): boolean {
+	const sw = finitePositive(sourceWidth, 1);
+	const sh = finitePositive(sourceHeight, 1);
+	const cw = finitePositive(canvasWidth, 1920);
+	const ch = finitePositive(canvasHeight, 1080);
+	const sourceAspect = sw / sh;
+	const canvasAspect = cw / ch;
+	return Math.abs(sourceAspect - canvasAspect) / Math.max(sourceAspect, canvasAspect) >= 0.15;
+}
+
 export function computeGridDimensions(count: number): BentoGridDimensions {
 	if (count <= 0) return { cols: 0, rows: 0 };
 	const cols = Math.ceil(Math.sqrt(count));

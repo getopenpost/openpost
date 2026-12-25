@@ -89,20 +89,27 @@ export function outcomeSettings(
 	}
 }
 
-/** The outcome whose settings equal `selection`, preferring "Same as source". */
+function matchesSelection(
+	preset: ExportPresetSelection,
+	selection: ExportPresetSelection
+): boolean {
+	return (
+		preset.format === selection.format &&
+		preset.codec === selection.codec &&
+		preset.quality === selection.quality &&
+		preset.resolution === selection.resolution
+	);
+}
+
+/** The outcome whose settings equal `selection`, keeping `preferred` while its settings still match. */
 export function matchOutcome(
 	selection: ExportPresetSelection,
-	context: ExportOutcomeContext
+	context: ExportOutcomeContext,
+	preferred?: ExportOutcomeId | null
 ): ExportOutcomeId | null {
-	return (
-		exportOutcomes(context).find((id) => {
-			const preset = outcomeSettings(id, context);
-			return (
-				preset.format === selection.format &&
-				preset.codec === selection.codec &&
-				preset.quality === selection.quality &&
-				preset.resolution === selection.resolution
-			);
-		}) ?? null
-	);
+	const available = exportOutcomes(context);
+	if (preferred && available.includes(preferred)) {
+		if (matchesSelection(outcomeSettings(preferred, context), selection)) return preferred;
+	}
+	return available.find((id) => matchesSelection(outcomeSettings(id, context), selection)) ?? null;
 }

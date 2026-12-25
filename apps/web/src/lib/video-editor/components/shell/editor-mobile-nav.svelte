@@ -17,10 +17,11 @@
 	const groups: { group: LeftRailGroup; icon: ProtectedIconRole; label: () => string }[] = [
 		{ group: 'media', icon: 'editor-media', label: m.common_media },
 		{ group: 'text', icon: 'editor-text', label: m.video_editor_tool_text },
+		{ group: 'speech', icon: 'editor-speech', label: m.video_editor_tool_speech },
 		{ group: 'effects', icon: 'editor-effects', label: m.common_effects }
 	];
 	const buttonClass =
-		'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded px-1 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
+		'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded px-0.5 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
 </script>
 
 <nav
@@ -43,7 +44,7 @@
 			}}
 		>
 			<ProtectedIcon icon={entry.icon} class="size-4" />
-			{entry.label()}
+			<span class="max-w-full truncate">{entry.label()}</span>
 		</button>
 	{/each}
 	<button
@@ -55,7 +56,7 @@
 		onclick={() => (layout.mobileEditPane = 'tools')}
 	>
 		<ThemeIcon role="settings" class="size-4" />
-		{m.common_properties()}
+		<span class="max-w-full truncate">{m.common_properties()}</span>
 	</button>
 	<button
 		type="button"
@@ -65,6 +66,6 @@
 		onclick={() => (layout.mobileEditPane = 'program')}
 	>
 		<ProtectedIcon icon="editor-transitions" class="size-4" />
-		{m.video_editor_timeline()}
+		<span class="max-w-full truncate">{m.video_editor_timeline()}</span>
 	</button>
 </nav>

@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Button } from '@openpost/ui/components/button';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
@@ -74,6 +75,7 @@
 	import CaptionStyleControls from './caption-style-controls.svelte';
 
 	const shell = getEditorShell();
+	const wide = new MediaQuery('(min-width: 1024px)');
 	const onedit = shell.scheduleAutosave;
 
 	let highlight = $state<SpeechCleanupKind | null>(null);
@@ -557,7 +559,7 @@
 				id="speech.captions"
 				label={m.video_editor_speech_captions()}
 				summary={captionsOn ? undefined : m.video_editor_export_captions_off()}
-				defaultOpen
+				defaultOpen={wide.current}
 			>
 				{#snippet actions()}
 					<EditorSwitch

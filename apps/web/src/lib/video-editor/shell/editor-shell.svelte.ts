@@ -300,9 +300,11 @@ export class EditorShell {
 	}
 
 	/** Duplicates a sequence (default: the open one), opens the copy and returns its id. */
-	duplicateSequence(sourceId = sequenceStore.activeSequence?.id, name?: string): string | null {
-		if (!sourceId) return null;
-		const duplicateId = duplicateSequence(sourceId, name);
+	duplicateSequence(sourceId?: string, name?: string): string | null {
+		const duplicateId = duplicateSequence(
+			sourceId ?? sequenceStore.activeSequence?.id ?? null,
+			name
+		);
 		if (duplicateId && this.showSequence(duplicateId)) editorSession.scheduleAutosave();
 		return duplicateId;
 	}

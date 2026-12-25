@@ -14,6 +14,7 @@
 		writeMediaDragData
 	} from '#lib/video-editor/media/media-drag.ts';
 	import {
+		insertAllMediaInOrder,
 		insertMediaAtPlayhead,
 		insertMediaAtSequenceEnd,
 		insertMediaInOrder
@@ -65,7 +66,7 @@
 	import BentoLayoutDialog from './bento-layout-dialog.svelte';
 	import PhotoSlideshowDialog from './photo-slideshow-dialog.svelte';
 	import { isVisualMedia } from '#lib/video-editor/timeline/actions/bento-layout.ts';
-	import { isVerticalOnWideCanvas } from '#lib/video-editor/timeline/bento-layout.ts';
+	import { hasCanvasAspectMismatch } from '#lib/video-editor/timeline/bento-layout.ts';
 	import ProgressBar from './progress-bar.svelte';
 	import MediaWaveformThumbnail from './media-waveform-thumbnail.svelte';
 	import RenameDialog from './gallery/rename-dialog.svelte';
@@ -124,6 +125,7 @@
 		onextractsubtitles = () => undefined,
 		onfindclips,
 		onimport,
+		onimportfolder,
 		onrecord = undefined,
 		onstock = undefined,
 		onUnsupportedAudio,
@@ -142,6 +144,7 @@
 		/** Opens "Find clips…" for a video or audio item. */
 		onfindclips?: (media: MediaMetadata) => void;
 		onimport?: () => void;
+		onimportfolder?: () => void;
 		onrecord?: () => void;
 		onstock?: () => void;
 		onUnsupportedAudio?: (request: UnsupportedAudioImportRequest) => Promise<'import' | 'cancel'>;
@@ -219,6 +222,11 @@
 	);
 	const makeMulticam = () =>
 		void editorCommands.invoke('multicam.create', { mediaIds: multicamMedia.map(({ id }) => id) });
+	const selectedReadyMedia = $derived(
+		selectedMedia.filter(
+			(media) => mediaPool.entry(media.id)?.status === 'ready' && !sourceIssue(media.id)
+		)
+	);
 	const selectedVisualMedia = $derived(selectedMedia.filter(isVisualMedia));
 	const selectedPhotoMedia = $derived(
 		selectedMedia.filter(
@@ -228,7 +236,7 @@
 	const canSplitScreenSelection = $derived(
 		selectedVisualMedia.length >= 2 ||
 			(selectedVisualMedia.length === 1 &&
-				isVerticalOnWideCanvas(
+				hasCanvasAspectMismatch(
 					selectedVisualMedia[0]!.width,
 					selectedVisualMedia[0]!.height,
 					sequenceStore.activeWidth,
@@ -513,6 +521,14 @@
 		else addMedia(media, 'next');
 	}
 
+	function addSelectedMedia(): void {
+		if (selectedReadyMedia.length === 0) return;
+		mediaPlacement.cancel();
+		editorSession.pausePlayback();
+		handleBatchPlaced(insertAllMediaInOrder(selectedReadyMedia));
+		clearAssetSelection();
+	}
+
 	let infoMediaId = $state<string | null>(null);
 	let infoOpen = $state(false);
 	let infoAnchor = $state<HTMLElement | null>(null);
@@ -585,7 +601,7 @@
 			visualTargets.length >= 2 ||
 			(visualTargets.length === 1 &&
 				isVisualMedia(visualTargets[0]!) &&
-				isVerticalOnWideCanvas(
+				hasCanvasAspectMismatch(
 					visualTargets[0]!.width,
 					visualTargets[0]!.height,
 					sequenceStore.activeWidth,
@@ -1402,6 +1418,12 @@
 								<ThemeIcon role="upload" class="size-4" />
 								{m.video_editor_media_add_files()}
 							</DropdownMenu.Item>
+							{#if onimportfolder}
+								<DropdownMenu.Item onclick={onimportfolder}>
+									<ThemeIcon role="folder" class="size-4" />
+									{m.video_editor_saved_exports_folder()}
+								</DropdownMenu.Item>
+							{/if}
 							<DropdownMenu.Item onclick={() => (urlImportOpen = true)}>
 								<ThemeIcon role="link" class="size-4" />
 								{m.video_editor_media_import_url()}
@@ -1591,6 +1613,24 @@
 				<span class="min-w-16 flex-1 truncate text-xs font-medium tabular-nums">
 					{m.common_selected({ count: selectedAssetCount })}
 				</span>
+				{#if selectedReadyMedia.length > 0}
+					<Tip label={m.video_editor_media_place()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_media_place()}
+								data-media-place-selected
+								onclick={addSelectedMedia}
+							>
+								<ThemeIcon role="add" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
 				{#if canSplitScreenSelection}
 					<Tip label={m.video_editor_layout_add_split_screen()}>
 						{#snippet trigger(props)}
@@ -2109,9 +2149,27 @@
 		</section>
 	{/each}
 	{#if mediaPool.order.length === 0}
-		<div class="px-2 py-6 text-center text-xs text-muted-foreground">
-			<ThemeIcon role="image-add" class="mx-auto mb-2 size-5" />
-			{m.video_editor_media_empty()}
+		<div
+			class="flex flex-col items-center gap-2.5 px-2 py-6 text-center text-xs text-muted-foreground"
+		>
+			<ThemeIcon role="image-add" class="size-5" />
+			<p>{m.video_editor_media_empty()}</p>
+			{#if onimport || onimportfolder}
+				<div class="flex flex-wrap items-center justify-center gap-1.5">
+					{#if onimport}
+						<Button type="button" variant="outline" size="sm" onclick={onimport}>
+							<ThemeIcon role="upload" class="size-3.5" />
+							{m.video_editor_media_add_files()}
+						</Button>
+					{/if}
+					{#if onimportfolder}
+						<Button type="button" variant="outline" size="sm" onclick={onimportfolder}>
+							<ThemeIcon role="folder" class="size-3.5" />
+							{m.video_editor_saved_exports_folder()}
+						</Button>
+					{/if}
+				</div>
+			{/if}
 		</div>
 	{:else if visibleMedia.length === 0}
 		<p class="px-2 py-6 text-center text-xs text-muted-foreground">

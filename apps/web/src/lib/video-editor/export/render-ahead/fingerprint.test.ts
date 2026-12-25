@@ -224,9 +224,27 @@ describe('allow-everything piece fingerprinting', () => {
 			}
 		},
 		{
-			name: 'track.order',
+			name: 'track.order (relative z-order between overlapping tracks)',
 			mutate: ({ project }) => {
-				project.timeline!.tracks[0]!.order = 5;
+				project.timeline!.tracks.unshift({
+					id: 'v2',
+					name: 'Overlay',
+					kind: 'video',
+					order: 0,
+					height: 60,
+					locked: false,
+					visible: true,
+					muted: false,
+					solo: false
+				});
+				project.timeline!.tracks[1]!.order = 1;
+				project.timeline!.items.push({
+					...makeBaseItem(),
+					id: 'ov-1',
+					trackId: 'v2',
+					type: 'text',
+					text: 'Top'
+				});
 			}
 		},
 		{
@@ -607,6 +625,60 @@ describe('allow-everything piece fingerprinting', () => {
 			}
 		];
 		expect(await keyOf({ project, media })).toBe(baseline);
+	});
+
+	it('preserves untouched piece keys when adding an empty overlay track above V1, but invalidates when overlapping tracks swap z-order', async () => {
+		const base = makeBaseProject();
+		const baseKey = await keyOf({ project: base });
+
+		// Adding a caption track at order 0 (shifting V1 from 0 -> 1) whose only item sits outside
+		// this piece [0, 150) must NOT invalidate [0, 150).
+		const withCapTrack = makeBaseProject();
+		withCapTrack.timeline!.tracks = [
+			{
+				id: 'cap-track',
+				name: 'Captions',
+				kind: 'video',
+				order: 0,
+				height: 60,
+				locked: false,
+				visible: true,
+				muted: false,
+				solo: false
+			},
+			{ ...withCapTrack.timeline!.tracks[0]!, order: 1 }
+		];
+		withCapTrack.timeline!.items.push({
+			...makeBaseItem(),
+			id: 'later-cap',
+			trackId: 'cap-track',
+			type: 'text',
+			text: 'Later',
+			from: 300,
+			durationInFrames: 60
+		});
+		expect(await keyOf({ project: withCapTrack })).toBe(baseKey);
+
+		// When two tracks BOTH overlap [0, 150), swapping their z-order MUST change the key.
+		const overlapA = makeBaseProject();
+		overlapA.timeline!.tracks = [
+			{ ...overlapA.timeline!.tracks[0]!, id: 'top-track', order: 0 },
+			{ ...overlapA.timeline!.tracks[0]!, id: 'bot-track', order: 1 }
+		];
+		overlapA.timeline!.items = [
+			{ ...makeBaseItem(), id: 'top', trackId: 'top-track', type: 'text', text: 'Top' },
+			{ ...makeBaseItem(), id: 'bot', trackId: 'bot-track', type: 'video' }
+		];
+		const overlapB = makeBaseProject();
+		overlapB.timeline!.tracks = [
+			{ ...overlapB.timeline!.tracks[0]!, id: 'top-track', order: 1 },
+			{ ...overlapB.timeline!.tracks[0]!, id: 'bot-track', order: 0 }
+		];
+		overlapB.timeline!.items = [
+			{ ...makeBaseItem(), id: 'top', trackId: 'top-track', type: 'text', text: 'Top' },
+			{ ...makeBaseItem(), id: 'bot', trackId: 'bot-track', type: 'video' }
+		];
+		expect(await keyOf({ project: overlapA })).not.toBe(await keyOf({ project: overlapB }));
 	});
 
 	it('is shift-invariant when inserting clips before a piece, but respects absolute-time items', async () => {

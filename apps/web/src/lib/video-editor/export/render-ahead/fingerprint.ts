@@ -674,10 +674,6 @@ function normalizeTimelineGraph(input: {
 
 	const trackById = new Map(tracks.map((t) => [t.id, t]));
 	const sortedTracks = [...tracks].sort((a, b) => a.order - b.order);
-	const trackKeyById = new Map<string, string>();
-	for (let i = 0; i < sortedTracks.length; i++) {
-		trackKeyById.set(sortedTracks[i]!.id, `t${i}`);
-	}
 
 	const itemsById = new Map(items.map((item) => [item.id, item]));
 	const preparedTransitions = prepareTransitionBlends(
@@ -752,14 +748,26 @@ function normalizeTimelineGraph(input: {
 		}
 	}
 
-	const normalizedTracks = sortedTracks
-		.filter((t) => usedTrackIds.has(t.id))
-		.map((t) =>
-			copyAllExcept(t as unknown as Record<string, unknown>, IGNORED_VIDEO_TRACK_FIELDS, {
-				key: trackKeyById.get(t.id),
-				parentTrackKey: t.parentTrackId ? (trackKeyById.get(t.parentTrackId) ?? null) : undefined
-			})
-		);
+	// Normalize track keys and z-order densely across only the tracks active in this piece so
+	// inserting an empty overlay or caption track above V1 never invalidates untouched pieces.
+	const usedTracks = sortedTracks.filter((t) => usedTrackIds.has(t.id));
+	const trackKeyById = new Map<string, string>();
+	const usedTrackOrderRank = new Map<string, number>();
+	let denseOrder = 0;
+	for (let i = 0; i < usedTracks.length; i++) {
+		const track = usedTracks[i]!;
+		if (i > 0 && track.order > usedTracks[i - 1]!.order) denseOrder += 1;
+		trackKeyById.set(track.id, `t${i}`);
+		usedTrackOrderRank.set(track.id, denseOrder);
+	}
+
+	const normalizedTracks = usedTracks.map((t) =>
+		copyAllExcept(t as unknown as Record<string, unknown>, IGNORED_VIDEO_TRACK_FIELDS, {
+			order: usedTrackOrderRank.get(t.id) ?? 0,
+			key: trackKeyById.get(t.id),
+			parentTrackKey: t.parentTrackId ? (trackKeyById.get(t.parentTrackId) ?? null) : undefined
+		})
+	);
 
 	// Pointer tracks referenced by selected demo items.
 	const pointerTrackById = new Map((pointerTracks ?? []).map((p) => [p.id, p]));
@@ -784,7 +792,7 @@ function normalizeTimelineGraph(input: {
 	// Build a pass-1 sort key for each item without IDs so canonical item indices are independent
 	// of random UUIDs.
 	const sortEntries = selectedItems.map((item) => {
-		const trackRank = trackById.get(item.trackId)?.order ?? 0;
+		const trackRank = usedTrackOrderRank.get(item.trackId) ?? 0;
 		const pre = copyAllExcept(
 			item as unknown as Record<string, unknown>,
 			IGNORED_VIDEO_ITEM_FIELDS,

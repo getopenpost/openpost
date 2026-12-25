@@ -1114,7 +1114,7 @@
 				</Collapsible.Root>
 
 				{#if layer.type !== 'group'}
-					<LayerEffectsPanel {layer} />
+					{#key layer.id}<LayerEffectsPanel {layer} />{/key}
 				{/if}
 				{#if singleType && layer.image}
 					<LensEffectProperties {layer} />

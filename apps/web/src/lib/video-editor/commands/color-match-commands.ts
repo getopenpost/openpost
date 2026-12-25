@@ -59,7 +59,17 @@ export const matchColorCommand = defineEditorCommand({
 	label: m.video_editor_color_match,
 	scope: 'timeline',
 	description:
-		'Match the exposure, white balance, contrast and saturation of one or many clips to a reference clip (or a chosen timeline frame of it). Pass itemIds, reference (an item id or { itemId, frame }), optional frame, and optional strength (0 to 1, default 1). Clips sharing the same source media are grouped so one camera gets one correction, written as ordinary Primaries adjustments on the Color page in one undo step.',
+		'Match exposure, white balance, contrast and saturation of clips to a reference clip or frame in linear space. Groups clips by source media and writes editable Primaries in one undo step.',
+	keywords: [
+		'color',
+		'colour',
+		'match',
+		'camera',
+		'grade',
+		'exposure',
+		'white balance',
+		'shot match'
+	],
 	args: z.object({
 		itemIds,
 		reference: referenceSchema,
@@ -103,7 +113,17 @@ export const autoColorCommand = defineEditorCommand({
 	label: m.video_editor_color_tool_auto_balance,
 	scope: 'timeline',
 	description:
-		'Auto-balance exposure and white balance on one or many clips in linear working space, ignoring clipped pixels and preferring neutral and skin areas when clear. Writes ordinary Primaries adjustments (exposure, temperature, tint) on the Color page in one undo step. Optional flags: exposure (default true), whiteBalance (default true), strength (0 to 1, default 1).',
+		'Auto-balance exposure and white balance on one or many clips in linear working space, ignoring clipped pixels and preferring neutral or skin tones. Writes editable Primaries in one undo step.',
+	keywords: [
+		'color',
+		'colour',
+		'auto',
+		'balance',
+		'exposure',
+		'white balance',
+		'temperature',
+		'tint'
+	],
 	args: z.object({
 		itemIds,
 		exposure: z.boolean().optional(),
@@ -139,7 +159,8 @@ export const matchCameraGroupCommand = defineEditorCommand({
 	label: m.video_editor_color_match,
 	scope: 'timeline',
 	description:
-		'Match the exposure, white balance, contrast and saturation of every other camera angle in a camera group (and all timeline pieces already cut from them) to the active camera or a chosen referenceAngle, in one undo step.',
+		'Match exposure, white balance, contrast and saturation of every other angle in a multicam group and all pieces already cut from them to the active camera or referenceAngle in one undo step.',
+	keywords: ['multicam', 'camera', 'angles', 'color', 'colour', 'match', 'grade', 'balance'],
 	args: z.object({
 		itemId: z.string().min(1).optional(),
 		referenceAngle: z

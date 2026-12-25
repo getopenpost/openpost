@@ -1,16 +1,6 @@
 /**
- * Configurable VideoEncoder and VideoDecoder stand-in for testing hardware-accelerated
- * export behaviour on machines without a browser hardware encoder.
- *
- * Models shared media-engine limits across sessions:
- * - Aggregate and per-session frame rates scaled by pixel count
- * - Concurrent session caps (hard rejection or throttle contention)
- * - In-flight pipeline depth and asynchronous chunk delivery
- * - Session open and flush drain latencies
- * - GPU-resident decoded VideoFrames with realistic copyTo() readback cost
- *
- * Includes three desktop/laptop profiles (Intel laptop, Apple M series, NVIDIA desktop)
- * plus slow and failing hardware drivers for fallback verification.
+ * In-process VideoEncoder/VideoDecoder stand-in for Vitest hardware-export tests,
+ * modeling session limits, shared media-engine throughput, open/flush latency, and readback.
  */
 
 export interface SimulatedHardwareMachine {

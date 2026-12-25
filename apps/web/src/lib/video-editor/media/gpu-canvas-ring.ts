@@ -1,11 +1,6 @@
 /**
- * Multi-buffered OffscreenCanvas ring for GPU export rendering.
- *
- * When an async hardware VideoEncoder holds 4 to 8 VideoFrames in flight,
- * redrawing a single GPU-backed OffscreenCanvas forces copy-on-write backing
- * texture allocations on every frame (measured ~3x slower on Vulkan/ANGLE).
- * Rotating across a small bounded ring lets the encoder finish consuming slot K
- * before slot K is drawn again.
+ * Rotates across a small pool of GPU OffscreenCanvases so an async hardware VideoEncoder
+ * finishes reading each slot before it is redrawn, avoiding per-frame copy-on-write stalls.
  */
 
 const BYTES_PER_PIXEL = 4;

@@ -9,7 +9,6 @@ import type { TimelineItem, FocusZoom } from '../project/types.ts';
 interface DemoSession {
 	target: null | { itemId: string; kind: 'focus' | 'pointer'; focusId?: string };
 	editing: string | null;
-	selectedFocusId: string | null;
 	review: boolean;
 	preview: { itemId: string; focus: FocusZoom } | null;
 	analysis: null | {
@@ -23,7 +22,6 @@ interface DemoSession {
 export const demoSession = $state<DemoSession>({
 	target: null,
 	editing: null,
-	selectedFocusId: null,
 	review: false,
 	analysis: null,
 	preview: null

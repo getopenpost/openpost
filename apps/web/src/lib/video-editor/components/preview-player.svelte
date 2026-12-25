@@ -68,6 +68,7 @@
 	import { demoFrame } from '../demo/demo-frame.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { camerasView } from '#lib/video-editor/multicam/cameras-view.svelte.ts';
 	import {
 		getMediaObjectUrl,
 		releaseStaleMediaObjectUrl,
@@ -559,8 +560,12 @@
 			spatialEffectEditorStore.editingItemId === selectedItem?.id
 	);
 	const timelineMediaIds = $derived(
-		new Set(timelineStore.items.flatMap((item) => (item.mediaId ? [item.mediaId] : [])))
+		new Set([
+			...timelineStore.items.flatMap((item) => (item.mediaId ? [item.mediaId] : [])),
+			...camerasView.mediaIds
+		])
 	);
+	$effect(() => camerasView.publishUrls(urls, proxyUrls));
 	const diagnosticSnapshot = $derived(previewDiagnostics.snapshot);
 	const diagnosticClip = $derived(selectedItem?.type === 'video' ? selectedItem : undefined);
 

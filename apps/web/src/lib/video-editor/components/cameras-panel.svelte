@@ -140,7 +140,7 @@
 	data-cameras-panel
 >
 	<header
-		class="flex min-h-8 shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] ps-3 pe-1 text-xs"
+		class="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b border-[var(--video-editor-border)] py-1 ps-3 pe-1 text-xs"
 	>
 		<h2 id="video-editor-cameras-title" class="min-w-0 flex-1 truncate font-medium">
 			{m.video_editor_multicam_cameras()}
@@ -160,21 +160,26 @@
 				}}
 			/>
 			{#if pictures.length >= 3}
-				<AppSelect
-					class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
-					ariaLabel={m.video_editor_multicam_wide_shot()}
-					value={wideAngleId}
-					options={[
-						{ value: '', label: m.video_editor_multicam_no_wide() },
-						...pictures.map((angle) => ({
-							value: angle.id,
-							label: `${m.video_editor_multicam_wide_shot()}: ${angle.name}`
-						}))
-					]}
-					onValueChange={(value) => {
-						wideAngleId = value;
-					}}
-				/>
+				<div class="flex max-w-full min-w-0 items-center gap-1">
+					<span id="video-editor-cameras-wide-label" class="shrink-0 text-muted-foreground">
+						{m.video_editor_multicam_wide_shot()}
+					</span>
+					<AppSelect
+						class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+						ariaLabel={m.video_editor_multicam_wide_shot()}
+						value={wideAngleId}
+						options={[
+							{ value: '', label: m.video_editor_multicam_no_wide() },
+							...pictures.map((angle) => ({
+								value: angle.id,
+								label: angle.name
+							}))
+						]}
+						onValueChange={(value) => {
+							wideAngleId = value;
+						}}
+					/>
+				</div>
 			{/if}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>

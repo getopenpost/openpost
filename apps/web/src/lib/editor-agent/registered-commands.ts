@@ -313,8 +313,9 @@ export function buildMcpVideoCommandCatalog(
 		.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/** One command per line, so a changed command is a one-line diff and branches merge. */
 export function serializeMcpVideoCommandCatalog(
 	entries: readonly McpVideoCommandCatalogEntry[]
 ): string {
-	return `${JSON.stringify(entries)}\n`;
+	return `[\n${entries.map((entry) => JSON.stringify(entry)).join(',\n')}\n]\n`;
 }

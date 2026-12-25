@@ -495,6 +495,19 @@ export function coverPlane(
 	width: i32,
 	height: i32
 ): void {
+	coverPlaneStrided(values, alphas, width, target, targetStride, width, height);
+}
+
+/** `coverPlane` with an explicit source row stride for clipped dirty-region compositing. */
+export function coverPlaneStrided(
+	values: usize,
+	alphas: usize,
+	sourceStride: i32,
+	target: usize,
+	targetStride: i32,
+	width: i32,
+	height: i32
+): void {
 	const opaque = i16x8.splat(255);
 	const half = i32x4.splat(128);
 	for (let y = 0; y < height; y++) {
@@ -527,10 +540,135 @@ export function coverPlane(
 				128;
 			store<u8>(target + x, (sum + (sum >> 8)) >> 8);
 		}
-		values += width << 1;
-		alphas += width;
+		values += sourceStride << 1;
+		alphas += sourceStride;
 		target += targetStride;
 	}
+}
+
+/**
+ * Compare `cur` and `ref` 4:2:0 planes in 16x16 macroblock tiles (8x8 chroma).
+ * Sets `dirty[mb] = 1` when any sample differs by more than `threshold` and copies only dirty
+ * tiles into `ref` so `ref` tracks the last-drawn samples without drift.
+ */
+export function diffPlanes(
+	curY: usize,
+	curU: usize,
+	curV: usize,
+	refY: usize,
+	refU: usize,
+	refV: usize,
+	width: i32,
+	height: i32,
+	threshold: i32,
+	dirty: usize
+): i32 {
+	const mbW = (width + 15) >> 4;
+	const mbH = (height + 15) >> 4;
+	const cw = width >> 1;
+	const ch = height >> 1;
+	const thresh = i8x16.splat(threshold as i8);
+	let dirtyCount = 0;
+
+	for (let mbY = 0; mbY < mbH; mbY++) {
+		const y0 = mbY << 4;
+		const rows = min(16, height - y0);
+		const cy0 = mbY << 3;
+		const cRows = min(8, ch - cy0);
+		const rowOffset = mbY * mbW;
+
+		for (let mbX = 0; mbX < mbW; mbX++) {
+			const x0 = mbX << 4;
+			const cols = min(16, width - x0);
+			const cx0 = mbX << 3;
+			const cCols = min(8, cw - cx0);
+			let changed = false;
+
+			if (cols == 16) {
+				let any = i8x16.splat(0);
+				let a = curY + y0 * width + x0;
+				let b = refY + y0 * width + x0;
+				for (let r = 0; r < rows; r++, a += width, b += width) {
+					const va = v128.load(a);
+					const vb = v128.load(b);
+					const diff = v128.or(i8x16.sub_sat_u(va, vb), i8x16.sub_sat_u(vb, va));
+					any = v128.or(any, i8x16.sub_sat_u(diff, thresh));
+				}
+				if (v128.any_true(any)) {
+					changed = true;
+				} else {
+					let cAny = i8x16.splat(0);
+					let au = curU + cy0 * cw + cx0;
+					let bu = refU + cy0 * cw + cx0;
+					let av = curV + cy0 * cw + cx0;
+					let bv = refV + cy0 * cw + cx0;
+					for (let r = 0; r < cRows; r++, au += cw, bu += cw, av += cw, bv += cw) {
+						const vau = v128.load64_zero(au);
+						const vbu = v128.load64_zero(bu);
+						const du = v128.or(i8x16.sub_sat_u(vau, vbu), i8x16.sub_sat_u(vbu, vau));
+						const vav = v128.load64_zero(av);
+						const vbv = v128.load64_zero(bv);
+						const dv = v128.or(i8x16.sub_sat_u(vav, vbv), i8x16.sub_sat_u(vbv, vav));
+						cAny = v128.or(cAny, i8x16.sub_sat_u(i8x16.max_u(du, dv), thresh));
+					}
+					changed = v128.any_true(cAny);
+				}
+			} else {
+				for (let r = 0; r < rows && !changed; r++) {
+					const a = curY + (y0 + r) * width + x0;
+					const b = refY + (y0 + r) * width + x0;
+					for (let c = 0; c < cols; c++) {
+						const d = abs((load<u8>(a + c) as i32) - (load<u8>(b + c) as i32));
+						if (d > threshold) {
+							changed = true;
+							break;
+						}
+					}
+				}
+				for (let r = 0; r < cRows && !changed; r++) {
+					const off = (cy0 + r) * cw + cx0;
+					for (let c = 0; c < cCols; c++) {
+						const du = abs((load<u8>(curU + off + c) as i32) - (load<u8>(refU + off + c) as i32));
+						const dv = abs((load<u8>(curV + off + c) as i32) - (load<u8>(refV + off + c) as i32));
+						if (du > threshold || dv > threshold) {
+							changed = true;
+							break;
+						}
+					}
+				}
+			}
+
+			if (changed) {
+				store<u8>(dirty + rowOffset + mbX, 1);
+				dirtyCount++;
+				if (cols == 16) {
+					let a = curY + y0 * width + x0;
+					let b = refY + y0 * width + x0;
+					for (let r = 0; r < rows; r++, a += width, b += width) v128.store(b, v128.load(a));
+					let au = curU + cy0 * cw + cx0;
+					let bu = refU + cy0 * cw + cx0;
+					let av = curV + cy0 * cw + cx0;
+					let bv = refV + cy0 * cw + cx0;
+					for (let r = 0; r < cRows; r++, au += cw, bu += cw, av += cw, bv += cw) {
+						store<u64>(bu, load<u64>(au));
+						store<u64>(bv, load<u64>(av));
+					}
+				} else {
+					for (let r = 0; r < rows; r++) {
+						memory.copy(refY + (y0 + r) * width + x0, curY + (y0 + r) * width + x0, cols);
+					}
+					for (let r = 0; r < cRows; r++) {
+						const off = (cy0 + r) * cw + cx0;
+						memory.copy(refU + off, curU + off, cCols);
+						memory.copy(refV + off, curV + off, cCols);
+					}
+				}
+			} else {
+				store<u8>(dirty + rowOffset + mbX, 0);
+			}
+		}
+	}
+	return dirtyCount;
 }
 
 /** One row of RGBA as limited range BT.709 luma. */

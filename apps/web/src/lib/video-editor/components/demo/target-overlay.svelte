@@ -158,7 +158,7 @@
 				target: finalAim,
 				...(hadDrag ? { zoom: finalZoom } : undefined)
 			});
-			editorSelection.focusId = target.focusId;
+			editorSelection.partId = target.focusId;
 			return;
 		}
 		const range = findOpenSourceRange();
@@ -175,7 +175,7 @@
 				updated?.demo?.role === 'screen'
 					? updated.demo.focus?.find((z) => Math.abs(z.start - range.start) < 1e-6)
 					: undefined;
-			if (added) editorSelection.focusId = added.id;
+			if (added) editorSelection.partId = added.id;
 		}
 	}
 	function key(e: KeyboardEvent) {

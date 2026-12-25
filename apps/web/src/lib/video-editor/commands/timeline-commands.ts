@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { ANY_DELETE_KEY, removeSelectedZoomCommand } from './demo-commands';
+import { ANY_DELETE_KEY, removeSelectedPartCommand } from './demo-commands';
 import { previewDiagnostics } from '../preview/diagnostics.svelte';
 import { shuttleScrubResume } from '../preview/shuttle-scrub-resume.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
@@ -523,7 +523,7 @@ const removeSelectedTransitionCommand = defineEditorCommand({
 	}
 });
 
-/** Both delete keys take the selected marker when no transition or zoom is selected. */
+/** Both delete keys take the selected marker when no transition or clip part is selected. */
 const deleteSelectedMarkerCommand = defineEditorCommand({
 	...removeMarkerCommand,
 	id: 'marker.removeSelected',
@@ -1448,7 +1448,7 @@ export const timelineCommands = [
 	splitCommand,
 	clearSelectionCommand,
 	removeSelectedTransitionCommand,
-	removeSelectedZoomCommand,
+	removeSelectedPartCommand,
 	deleteSelectedMarkerCommand,
 	rippleDeleteClipsCommand,
 	deleteClipsCommand,

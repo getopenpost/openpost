@@ -101,17 +101,34 @@ function collectProjectTimelineMediaIds(
 /* ────────────────────────────── Public API ───────────────────────────── */
 
 export async function associateMediaWithProject(projectId: string, mediaId: string): Promise<void> {
+	return associateMediaBatchWithProject(projectId, [mediaId]);
+}
+
+export async function associateMediaBatchWithProject(
+	projectId: string,
+	mediaIds: readonly string[]
+): Promise<void> {
+	const uniqueIds = [...new Set(mediaIds.filter(Boolean))];
+	if (uniqueIds.length === 0) return;
 	const root = requireWorkspaceRoot();
 	try {
 		await withKeyLock(linksLockKey(projectId), async () => {
 			const links = await readLinks(root, projectId);
-			if (!links.mediaIds.some((entry) => entry.id === mediaId)) {
-				links.mediaIds.push({ id: mediaId, addedAt: Date.now() });
+			const existing = new Set(links.mediaIds.map((entry) => entry.id));
+			let changed = false;
+			const now = Date.now();
+			for (const mediaId of uniqueIds) {
+				if (existing.has(mediaId)) continue;
+				links.mediaIds.push({ id: mediaId, addedAt: now });
+				existing.add(mediaId);
+				changed = true;
+			}
+			if (changed) {
 				await writeLinks(root, projectId, links);
 			}
 		});
 	} catch (error) {
-		logger.error(`associateMediaWithProject(${projectId}, ${mediaId}) failed`, error);
+		logger.error(`associateMediaBatchWithProject(${projectId}) failed`, error);
 		throw error;
 	}
 }

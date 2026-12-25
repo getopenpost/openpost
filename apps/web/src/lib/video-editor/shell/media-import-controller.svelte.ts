@@ -15,6 +15,7 @@ import { editorCommands } from '../commands/registry';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { importCopiedFile } from '../media/import.svelte';
+import { associateMediaBatchWithProject } from '../workspace-fs/project-media';
 import { pickMediaFiles } from '../media/pick-files';
 import { mediaPool } from '../media/pool.svelte';
 import type { ProjectMediaDeleteResult } from '../media/project-media-delete';
@@ -142,18 +143,44 @@ export class MediaImportController {
 				}))
 			);
 		} else {
-			for (const file of media) {
-				try {
-					const id = await importCopiedFile(file, {
-						projectId,
-						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
-					});
-					imported.push(id);
-					const added = mediaPool.get(id);
-					if (added) onImported(added);
-				} catch {
-					// The file's own card says what went wrong; the others continue.
+			const LOCAL_IMPORT_CONCURRENCY = 4;
+			const results: Array<{ done: boolean; id?: string; media?: MediaMetadata }> = Array.from(
+				{ length: media.length },
+				() => ({ done: false })
+			);
+			let nextToPlace = 0;
+			const flushOrderedPlacements = () => {
+				while (nextToPlace < results.length && results[nextToPlace]!.done) {
+					const finished = results[nextToPlace]!;
+					nextToPlace += 1;
+					if (finished.id) imported.push(finished.id);
+					if (finished.media) onImported(finished.media);
 				}
+			};
+			let cursor = 0;
+			const workerCount = Math.min(LOCAL_IMPORT_CONCURRENCY, media.length);
+			await Promise.all(
+				Array.from({ length: workerCount }, async () => {
+					while (cursor < media.length) {
+						const index = cursor++;
+						const file = media[index]!;
+						try {
+							const id = await importCopiedFile(file, {
+								projectId,
+								deferProjectAssociation: true,
+								onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+							});
+							results[index] = { done: true, id, media: mediaPool.get(id) };
+						} catch {
+							// The file's own card says what went wrong; the others continue.
+							results[index] = { done: true };
+						}
+						flushOrderedPlacements();
+					}
+				})
+			);
+			if (imported.length > 0) {
+				await associateMediaBatchWithProject(projectId, imported);
 			}
 		}
 		if (isCurrent()) {

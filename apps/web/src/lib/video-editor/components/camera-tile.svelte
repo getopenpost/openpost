@@ -45,7 +45,6 @@
 	const LOST_SECONDS = 1;
 	const STILL_EVERY_MS = 1000;
 
-	let host = $state<HTMLSpanElement>();
 	let pooled = $state.raw<PooledVideoElement | null>(null);
 	let handedOver = $state(false);
 	let lastStillAt = 0;
@@ -53,8 +52,9 @@
 
 	let giveUp: (() => void) | null = null;
 
-	$effect(() => {
-		if (!host || !url || handedOver) return;
+	/** Runs again for another file and after a cut. */
+	function showVideo(host: HTMLElement): (() => void) | undefined {
+		if (!url || handedOver) return;
 		const entry = acquirePooledVideo(
 			url,
 			untrack(() => fileTime ?? 0)
@@ -76,7 +76,7 @@
 			if (giveUp === release) giveUp = null;
 			if (pooled === entry) pooled = null;
 		};
-	});
+	}
 
 	/** Frees the running video for the program and opens another one after the cut is shown. */
 	export async function handOver(): Promise<void> {
@@ -142,7 +142,7 @@
 	onclick={(event) => onpick(event.shiftKey)}
 >
 	<span
-		bind:this={host}
+		{@attach showVideo}
 		class="absolute inset-0 [&>video]:!object-contain"
 		class:invisible={fileTime === null}
 		aria-hidden="true"

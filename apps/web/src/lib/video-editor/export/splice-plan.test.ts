@@ -113,8 +113,12 @@ function plan(
 	for (const piece of pieces) {
 		expect(piece.firstFrame).toBe(next);
 		next += piece.frameCount;
-		const spliced = piece.splice?.groups.flatMap((group) => group.advances).length;
-		if (piece.splice) expect(spliced).toBe(piece.frameCount);
+		if (piece.splice) {
+			const spliced = piece.splice.fade
+				? piece.splice.fade.values.length
+				: piece.splice.groups.flatMap((group) => group.advances).length;
+			expect(spliced).toBe(piece.frameCount);
+		}
 	}
 	expect(next).toBe(totalFrames);
 	return pieces;
@@ -167,33 +171,42 @@ describe('planSplices', () => {
 		expect(pieces[0]!.splice!.groups[1]!.start).toBe(4);
 	});
 
-	it('renders only fades and transitions, using smart head right after them', () => {
-		const pieces = plan(
-			[
-				clip({ durationInFrames: 150, fadeIn: 0.5 }),
-				clip({ id: 'next', from: 150, durationInFrames: 150, sourceStart: 300, fadeOut: 1 })
-			],
-			{
-				timeline: {
-					transitions: [
-						{
-							id: 't',
-							type: 'crossfade',
-							durationInFrames: 14,
-							alignment: 0.5,
-							fromItemId: 'clip',
-							toItemId: 'next'
-						}
-					]
+	it('splices linear fades and crossfades on editable IPPP sources, and renders them on non-editable sources', () => {
+		const items = [
+			clip({ durationInFrames: 150, fadeIn: 0.5 }),
+			clip({ id: 'next', from: 150, durationInFrames: 150, sourceStart: 300, fadeOut: 1 })
+		];
+		const timeline = {
+			transitions: [
+				{
+					id: 't',
+					type: 'crossfade' as const,
+					durationInFrames: 14,
+					alignment: 0.5,
+					fromItemId: 'clip',
+					toItemId: 'next'
 				}
-			}
-		);
-		// The fades end at 15 and start after 270, the transition runs from 143 to 157.
+			]
+		};
+		const pieces = plan(items, { timeline });
+		// Editable IPPP sources splice all fades and the crossfade directly in WASM, using smart head right after.
 		expect(summary(pieces)).toBe(
-			'render 0-14, splice 15-142, render 143-156, splice 157-270, render 271-299'
+			'splice 0-14, splice 15-142, splice 143-156, splice 157-270, splice 271-299'
 		);
+		expect(pieces[0]!.splice!.fade?.kind).toBe('clip-fade');
 		expect(pieces[1]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
+		expect(pieces[2]!.splice!.fade?.kind).toBe('crossfade');
 		expect(pieces[3]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 10 });
+		expect(pieces[4]!.splice!.fade?.kind).toBe('clip-fade');
+
+		// Non-editable sources still render fades and transitions and copy from the next keyframe.
+		const copyOnly = plan(items, {
+			timeline,
+			sources: new Map([['cam', source({ editable: false })]])
+		});
+		expect(summary(copyOnly)).toBe(
+			'render 0-29, splice 30-142, render 143-179, splice 180-270, render 271-299'
+		);
 	});
 
 	it('keeps copying while text and captions come and go', () => {

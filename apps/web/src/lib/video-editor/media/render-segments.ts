@@ -219,9 +219,10 @@ function encodedSegmentSeconds(seconds: number, workers: number): number {
 
 /** Copied segments can only start where a group of pictures does. */
 function cutSplice(
-	{ firstFrame, splice }: ExportPiece & { splice: SpliceStretch },
+	{ firstFrame, frameCount, splice }: ExportPiece & { splice: SpliceStretch },
 	fps: number
 ): Array<Omit<VideoSegment, 'index'>> {
+	if (splice.fade) return [{ firstFrame, frameCount, splice }];
 	const cuts: Array<{ firstFrame: number; frameCount: number; groups: SpliceGroup[] }> = [];
 	let frame = firstFrame;
 	for (const group of splice.groups) {

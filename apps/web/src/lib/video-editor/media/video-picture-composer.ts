@@ -25,7 +25,7 @@ import { planarEffects } from './planar-effects';
 import { blurHalvings } from './planar-kernel/resample-filters';
 import { hidesPicture, planarPlacement, showsWholeSource } from './planar-placement';
 import { fadeScale, fadeWeight } from '../transitions/renderers/basic';
-import type { TimelineItem, TimelineTransition } from '../project/types';
+import type { Project, TimelineItem, TimelineTransition } from '../project/types';
 import {
 	blendPicturePatch,
 	createPicturePatch,
@@ -168,7 +168,7 @@ export function untouchedVideoFrame(
 	const frame = source.source;
 	if (
 		!(frame instanceof VideoFrame) ||
-		(frame.format !== 'I420' && frame.format !== 'NV12') ||
+		(frame.format !== 'I420' && frame.format !== 'NV12' && frame.format !== null) ||
 		frame.visibleRect?.width !== width ||
 		frame.visibleRect.height !== height ||
 		frame.displayWidth !== width ||
@@ -178,6 +178,111 @@ export function untouchedVideoFrame(
 		return null;
 	const placement = planarPlacement(layer, width, height);
 	return placement && showsWholeSource(placement, width, height) ? frame : null;
+}
+
+function hasCropInsets(crop: TimelineItem['crop']): boolean {
+	if (!crop) return false;
+	return (
+		(crop.left ?? 0) !== 0 ||
+		(crop.right ?? 0) !== 0 ||
+		(crop.top ?? 0) !== 0 ||
+		(crop.bottom ?? 0) !== 0
+	);
+}
+
+/**
+ * True when every frame in `[startFrame, endFrame)` is a plain, unscaled full-frame video clip
+ * with no overlays, effects, transitions, or gaps, so hardware exports can hand decoded frames
+ * straight to `VideoEncoder` in `VIDEO_COLOR_SPACE` without touching a drawing canvas or mixing
+ * limited-range and full-range stream headers across segments.
+ */
+export function projectCanBypassCanvas(
+	project: Project,
+	options: {
+		width: number;
+		height: number;
+		startFrame: number;
+		endFrame: number;
+		burnSubtitles: boolean;
+	}
+): boolean {
+	const { width, height, startFrame, endFrame, burnSubtitles } = options;
+	if (endFrame <= startFrame) return false;
+	if (width % 2 !== 0 || height % 2 !== 0) return false;
+	if (project.metadata.width !== width || project.metadata.height !== height) return false;
+
+	const timeline = project.timeline;
+	const items = timeline?.items ?? [];
+	if (items.length === 0) return false;
+
+	const itemById = new Map(items.map((item) => [item.id, item]));
+	for (const transition of timeline?.transitions ?? []) {
+		if (transition.durationInFrames <= 0) continue;
+		const fromItem = itemById.get(transition.fromItemId);
+		const toItem = itemById.get(transition.toItemId);
+		const overlapStart = fromItem
+			? Math.min(fromItem.from + fromItem.durationInFrames, toItem?.from ?? Infinity) -
+				transition.durationInFrames
+			: 0;
+		const overlapEnd = toItem
+			? Math.max(fromItem ? fromItem.from + fromItem.durationInFrames : 0, toItem.from) +
+				transition.durationInFrames
+			: Infinity;
+		if (overlapEnd > startFrame && overlapStart < endFrame) return false;
+	}
+
+	const videoSpans: Array<{ from: number; end: number }> = [];
+	for (const item of items) {
+		if (item.disabled) continue;
+		const itemEnd = item.from + item.durationInFrames;
+		if (itemEnd <= startFrame || item.from >= endFrame) continue;
+		if (item.type === 'audio') continue;
+		if (item.type === 'subtitle' && !burnSubtitles) continue;
+		if (item.type === 'adjustment') {
+			if (item.effects?.some((effect) => effect.enabled)) return false;
+			continue;
+		}
+		if (item.type !== 'video') return false;
+		if (item.isReversed || item.demo || item.callout) return false;
+		if ((item.fadeIn ?? 0) > 0 || (item.fadeOut ?? 0) > 0) return false;
+		if (item.keyframes && Object.keys(item.keyframes).length > 0) return false;
+		if (!isPlainItem(item) || hasCropInsets(item.crop)) return false;
+		const t = item.transform;
+		if (t) {
+			if (
+				(t.opacity ?? 1) !== 1 ||
+				(t.x ?? 0) !== 0 ||
+				(t.y ?? 0) !== 0 ||
+				(t.rotation ?? 0) % 360 !== 0 ||
+				(t.scaleX ?? 1) !== 1 ||
+				(t.scaleY ?? 1) !== 1 ||
+				t.flipHorizontal === true ||
+				t.flipVertical === true ||
+				(t.cornerRadius ?? 0) !== 0
+			) {
+				return false;
+			}
+			if (t.width !== undefined && Math.abs(t.width - width) > 0.5) return false;
+			if (t.height !== undefined && Math.abs(t.height - height) > 0.5) return false;
+		}
+		if (
+			item.sourceWidth &&
+			item.sourceHeight &&
+			(item.sourceWidth !== width || item.sourceHeight !== height)
+		) {
+			return false;
+		}
+		videoSpans.push({ from: item.from, end: itemEnd });
+	}
+	if (videoSpans.length === 0) return false;
+	videoSpans.sort((left, right) => left.from - right.from);
+	let covered = startFrame;
+	for (const span of videoSpans) {
+		if (span.from > covered) return false;
+		if (span.end > covered) covered = span.end;
+		if (covered >= endFrame) return true;
+	}
+	return covered >= endFrame;
 }
 
 /** The corner of a layer whose own pixels land on whole ones of the picture, unscaled. */
@@ -283,6 +388,11 @@ export class VideoPictureComposer {
 	private readonly memory = new PatchMemory();
 	/** Patches of the last composed picture. */
 	private composed: readonly PicturePatch[] = [];
+	private lastPassthrough = false;
+
+	get lastComposeWasPassthrough(): boolean {
+		return this.lastPassthrough;
+	}
 
 	/** `painter` is only asked for when a picture needs it. */
 	constructor(
@@ -305,13 +415,17 @@ export class VideoPictureComposer {
 		background: string | null,
 		effects?: TimelineItem['effects']
 	): Promise<VideoFrame | null> {
+		this.lastPassthrough = false;
 		this.forgetPatches(frame);
 		const grade = planarEffects(effects);
 		if (!grade || grade.blur) return null;
 		const [first, ...others] = steps;
 		if (first && !('transition' in first) && others.length === 0 && !grade.look) {
-			const frame = untouchedVideoFrame(first, this.width, this.height);
-			if (frame) return frame.clone();
+			const untouched = untouchedVideoFrame(first, this.width, this.height);
+			if (untouched) {
+				this.lastPassthrough = true;
+				return untouched.clone();
+			}
 		}
 		if (steps.some((step) => this.needsCanvas(step))) return null;
 

@@ -22,7 +22,6 @@
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
-	import { renderTimelineFrame } from '#lib/video-editor/media/render-export.ts';
 	import { importGeneratedImage } from '#lib/video-editor/media/import.svelte.ts';
 	import {
 		buildFrameFileName,
@@ -168,6 +167,7 @@
 			});
 			const fileName = buildFrameFileName(frame, fps, totalFrames);
 			if (destination === 'image-editor') editorSession.pausePlayback();
+			const { renderTimelineFrame } = await import('#lib/video-editor/media/render-export.ts');
 			const blob = await renderTimelineFrame(project, frame);
 			if (destination === 'image-editor') {
 				await editorSession.saveNow();

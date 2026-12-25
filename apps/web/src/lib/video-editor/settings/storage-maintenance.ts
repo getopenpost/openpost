@@ -1,4 +1,3 @@
-import { renderLottieThumbnail } from '../lottie/frame-provider';
 import { filmstripCache } from '../media/filmstrip-client';
 import { animatedImageCache } from '../media/animated-image-client';
 import { resolveMediaBlob } from '../media/import.svelte';
@@ -79,6 +78,7 @@ function isVisualMedia(media: MediaMetadata): boolean {
 async function makeThumbnail(media: MediaMetadata): Promise<Blob> {
 	const source = await resolveMediaBlob(media);
 	if (media.tags.includes('lottie')) {
+		const { renderLottieThumbnail } = await import('../lottie/frame-provider');
 		const thumbnail = await renderLottieThumbnail(
 			source,
 			Math.max(1, media.width),

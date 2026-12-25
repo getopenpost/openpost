@@ -9,7 +9,6 @@
  */
 import { planMixdown } from '../media/render-plan';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { measureMixEntryLoudness } from './bounded-audio-mixer';
 import { itemLoudnessKey } from './loudness-key';
 import { isAbortError } from '#lib/errors.ts';
 
@@ -44,6 +43,7 @@ async function measure(itemId: string, key: string, signal: AbortSignal): Promis
 		timelineStore.busAudioEq
 	);
 	if (!entry || entry.loudness?.key !== key) return null;
+	const { measureMixEntryLoudness } = await import('./bounded-audio-mixer');
 	return measureMixEntryLoudness(entry, signal);
 }
 

@@ -1,4 +1,3 @@
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import type { TimelineItem } from '../project/types';
 import { frameToSourceSeconds } from './render-plan';
@@ -35,6 +34,7 @@ async function extractFreezeFrameFromBlob(
 	}
 
 	const sourceSeconds = frameToSourceSeconds(item, playheadFrame, timelineFps);
+	const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await import('mediabunny');
 	const input = new Input({
 		source: new BlobSource(blob),
 		formats: ALL_FORMATS

@@ -168,6 +168,14 @@ Ask: "Make a transition where our logo opens onto the next clip, and use it on e
 
 `template.create` builds a reusable animated block in one call: text, shape and image layers with keyframes, the fields each copy can change, and where to place copies.
 
+## Steady, follow, and hide
+
+Ask: "Steady the handheld clips, attach the callout label to the cyclist, and blur the number plate for the first four seconds."
+
+- `clip.stabilize` measures camera movement once per source, smooths shake (or locks the frame with `lock: true`), and crops just enough across one or many `itemIds`.
+- `motion.follow` tracks a normalized `box` on a video clip and writes position keyframes to `targetItemIds` (titles, stickers, shapes) and optional zoom keyframes (`createZoom: true`), returning any `lostRanges`.
+- `clip.hide` adds, updates, or removes one or many blur, pixelate, or solid cover areas over `[start, end]` seconds, still or following (`follow: true`), holding and widening the box whenever tracking is lost so no frame is ever unhidden.
+
 ## Preview and export to a post
 
 Ask: "Show me the frame at 10 seconds, then export the video and attach it to a draft for Instagram."

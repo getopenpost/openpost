@@ -99,7 +99,7 @@ func editorReferenceGuides(kind string) []map[string]any {
 		}},
 		{"name": "workflow", "steps": []string{
 			"editor_context for the project, sequences and canvas. With one editor open no call needs ids; with several, take session_id from editor_sessions and pass it every time",
-			"timeline_inspect for stable ids and track stacking",
+			"timeline_inspect for stable ids and track stacking (pass compact: true, track, type or from_seconds/to_seconds on long edits)",
 			"Inspect source evidence and coverage when content matters (transcript_inspect, media_inspect, scene_search)",
 			"Submit one coherent batch. Pass expected_revision to reject it when someone edited since you looked, and a stable request_id to retry safely after a lost reply",
 			"Read the receipt and render the result (preview_render) before continuing",
@@ -173,6 +173,19 @@ func editorReferenceRecipes(kind string) []map[string]any {
 			"media.organizeFolder {moves: [{from: \"IMG_1.mp4\", to: \"day-1/squats.mp4\"}, {from: \"IMG_2.mp4\", to: \"day-1/\"}]} moves and renames. Nothing is overwritten or deleted. If completed is false, read failed, then send remaining again",
 			"media.importFolder {path: \"day-1\"} adds everything in that folder (up to 100 new files a call; if truncated is true, send the same call again) and returns media_id and duration_seconds; {path: \"\"} adds the whole folder",
 			"timeline.assemble {segments: [{media: \"day-1/squats.mp4\", in: 0, seconds: 5}]} puts clips on the timeline by folder path, file name or media_id",
+		}},
+		map[string]any{"name": "Build a multi-track edit with exact cuts and check it", "steps": []string{
+			"Import files from the connected folder (media.importFolder) or Workspace Media (media.importWorkspace)",
+			"Place up to 400 clips in one undo step with timeline.place: {entries: [{ref: \"intro\", media: \"take.mp4\", in: 5, out: 12, at: 0, track: \"V1\", fill: \"fill\"}, {media: \"broll.mp4\", in: 2, seconds: 4, at: {after: \"intro\", gap_seconds: -1}, track: \"V2\", sound: false, fade_in: 0.25}], overlap: \"above\"}",
+			"Inspect long edits with timeline_inspect {compact: true} (up to 500 one-line clips) or narrow by track, type, from_seconds and to_seconds",
+			"Run timeline.check {} (read-only) to find gaps, short clips, overlapping or unreadable text, safe-area violations, mid-word cuts, overlapping speech, silent stretches, volume jumps, caption drift, clips past source end, missing media, upscaling above 150% and black start/end frames",
+			"Apply safe fixes directly from each finding's fix {command, args}, check again, then preview_storyboard and export_start",
+		}},
+		map[string]any{"name": "Follow review notes from an older export", "steps": []string{
+			"Call export.mapTime {} with no time to list saved export receipts (file_name, revision, duration_seconds)",
+			"Translate review timestamps or ranges in one call: export.mapTime {ranges: [{start: \"26:30\", end: \"26:45\", note: \"cut this\"}], times: [\"04:12\", \"18:05\"]}",
+			"Each mapped result gives the current item_id and frame (or status \"removed\" if that material was already cut)",
+			"Edit by those current frames (for example range.extract or clip.trim) and verify with preview_render",
 		}},
 		map[string]any{"name": "Build a whole edit from long recordings", "steps": []string{
 			"media.listFolder and media.importFolder add files or whole subfolders of the connected folder (recipe Organise the connected folder); media.importWorkspace adds Workspace Media",

@@ -30,6 +30,7 @@
 	import { demoCommands } from '#lib/video-editor/commands/demo-commands.ts';
 	import { cancelActivity, demoSession } from '#lib/video-editor/demo/session.svelte.ts';
 	import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
+	import { contentCommands } from '#lib/video-editor/commands/content-commands.ts';
 	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
 	import { multicamCommands } from '#lib/video-editor/commands/multicam-commands.ts';
 	import { assemblyCommands } from '#lib/video-editor/commands/assembly-commands.ts';
@@ -202,6 +203,7 @@
 			editorCommands.register([
 				...createShellCommands(shell),
 				...timelineCommands,
+				...contentCommands,
 				...demoCommands,
 				...cutCommands,
 				...assemblyCommands,

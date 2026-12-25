@@ -29,15 +29,18 @@
 		const { document } = editor;
 		const ids = pageIDs;
 		if (!document) return;
-		let current = true;
+		const abortController = new AbortController();
 		// The preview draws first; people wait for that and not for this.
 		const timer = setTimeout(async () => {
+			if (abortController.signal.aborted) return;
 			// A design that cannot be drawn is reported by the preview.
-			const found = await checkOpenImageDesign(document, ids).catch(() => []);
-			if (current) checks = found;
+			const found = await checkOpenImageDesign(document, ids, abortController.signal).catch(
+				() => []
+			);
+			if (!abortController.signal.aborted) checks = found;
 		}, CHECK_DELAY_MS);
 		return () => {
-			current = false;
+			abortController.abort();
 			clearTimeout(timer);
 		};
 	});

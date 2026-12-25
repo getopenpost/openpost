@@ -8,6 +8,7 @@ import {
 	inspectorSections,
 	type InspectorSectionId
 } from '#lib/video-editor/inspector/inspector-sections.ts';
+import { formatHdrColorSummary } from '#lib/video-editor/media/hdr-color-info.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { describeCameras } from '#lib/video-editor/multicam/describe.ts';
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
@@ -114,7 +115,16 @@ const SECTION_COMMANDS = new Map<InspectorSectionId, readonly string[]>([
 	['audio', ['audio.gain', 'audio.fade', 'audio.enhanceVoice']],
 	[
 		'effects',
-		['effect.add', 'effect.set', 'effect.remove', 'color.adjust', 'color.look', 'color.lut']
+		[
+			'effect.add',
+			'effect.set',
+			'effect.remove',
+			'color.adjust',
+			'color.auto',
+			'color.match',
+			'color.look',
+			'color.lut'
+		]
 	],
 	['crop', ['item.crop']],
 	['speed', ['clip.speed', 'clip.speedRamp', 'clip.reverse']],
@@ -153,6 +163,8 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 	const composition = item.compositionId
 		? sequenceStore.compositionById.get(item.compositionId)
 		: undefined;
+	const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
+	const hdrSummary = formatHdrColorSummary(media?.color);
 	return {
 		item_id: item.id,
 		type: item.type,
@@ -161,6 +173,8 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 		from_frame: item.from,
 		duration_frames: item.durationInFrames,
 		media_id: item.mediaId ?? null,
+		hdr: hdrSummary ? (media?.color?.hdr ?? null) : null,
+		color_summary: hdrSummary,
 		...(item.multicam && { multicam: describeCameras(item.id) }),
 		locked: isTrackEffectivelyLocked(item.trackId, timelineStore.tracks),
 		values_at_frame: at,

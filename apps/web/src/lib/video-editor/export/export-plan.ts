@@ -13,7 +13,12 @@ import {
 	type ExportPreflightResult,
 	type ExportPreflightSettings
 } from '../media/export-preflight';
-import { planInstantExport, type InstantPlan, type InstantPlanSettings } from './instant-plan';
+import {
+	planInstantExport,
+	type InstantPlan,
+	type InstantPlanSettings,
+	type InstantSourceInfo
+} from './instant-plan';
 import { probeInstantSources } from './instant-sources';
 import {
 	audioContainerCodec,
@@ -44,6 +49,47 @@ export async function planExport(
 ): Promise<InstantPlan> {
 	const sources = await probeInstantSources(referencedMedia(project, media), signal);
 	return planInstantExport({ project, media, sources, settings });
+}
+
+/**
+ * Plan an export for execution: check structural rules first and skip packet-index probing when
+ * the timeline or output size already requires rendering regardless of source stream details.
+ */
+export async function planExportForRender(
+	project: Project,
+	settings: InstantPlanSettings,
+	media: readonly MediaMetadata[],
+	signal?: AbortSignal
+): Promise<InstantPlan> {
+	const structural = planInstantExport({
+		project,
+		media,
+		sources: new Map<string, InstantSourceInfo>(),
+		settings
+	});
+	if (structural.blockers.some((blocker) => blocker.code !== 'source-unread')) {
+		return structural;
+	}
+	if (isVideoContainer(settings.format)) {
+		const canvas = project.metadata;
+		if (
+			(settings.width !== undefined && settings.width !== canvas.width) ||
+			(settings.height !== undefined && settings.height !== canvas.height)
+		) {
+			return structural;
+		}
+		const firstId = structural.parts[0]?.mediaId;
+		const firstMedia = firstId ? media.find((entry) => entry.id === firstId) : undefined;
+		if (
+			firstMedia &&
+			firstMedia.width > 0 &&
+			firstMedia.height > 0 &&
+			(canvas.width !== firstMedia.width || canvas.height !== firstMedia.height)
+		) {
+			return structural;
+		}
+	}
+	return planExport(project, settings, media, signal);
 }
 
 /** The audio codec an export must encode, or `null` when it copies or writes no audio. */

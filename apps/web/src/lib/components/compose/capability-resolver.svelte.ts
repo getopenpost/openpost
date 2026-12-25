@@ -286,8 +286,11 @@ export class ComposerCapabilityResolver {
 					}
 				};
 			}
-			this.host.validationIssues = resolvedAccounts.flatMap(
-				(capability) => capability.issues ?? []
+			this.host.validationIssues = resolvedAccounts.flatMap((capability) =>
+				(capability.issues ?? []).map((issue) => ({
+					...issue,
+					social_account_id: capability.account_id
+				}))
 			);
 			this.lastResolvedCapabilityInputSnapshot = inputSnapshot;
 			this.lastResolvedCapabilityStructureSnapshot = this.capabilityStructureSnapshot;

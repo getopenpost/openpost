@@ -83,7 +83,7 @@ func (h *PublicationHandler) refreshPublicationPublicMedia(ctx context.Context, 
 func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.Context, snapshot publicationValidationSnapshot) []capabilities.ValidationIssue {
 	var issues []capabilities.ValidationIssue
 	for i := range snapshot.destinations {
-		destination := &snapshot.destinations[i]
+		destination, start := &snapshot.destinations[i], len(issues)
 		if destination.account.ID == "" || (destination.account.PublishingConnectionID != "" && destination.account.Platform != capabilities.ProviderTikTok) {
 			continue
 		}
@@ -91,16 +91,24 @@ func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.
 		if problem != nil {
 			issues = append(issues, *problem)
 		}
-		if result == nil {
-			continue
+		if result != nil {
+			for position, segment := range destination.segments {
+				settings := mergePublicationSettings(destination.settings, segment.Settings)
+				issues = append(issues, dynamicSettingIssues(destination.rendition, segment.ID, settings, *result)...)
+				issues = append(issues, validateDynamicConstraints(destination.rendition, segment, position, settings, result.Constraints)...)
+			}
 		}
-		for position, segment := range destination.segments {
-			settings := mergePublicationSettings(destination.settings, segment.Settings)
-			issues = append(issues, dynamicSettingIssues(destination.rendition, segment.ID, settings, *result)...)
-			issues = append(issues, validateDynamicConstraints(destination.rendition, segment, position, settings, result.Constraints)...)
-		}
+		nameIssueAccount(issues[start:], destination.rendition)
 	}
 	return issues
+}
+
+// nameIssueAccount says whose version has these problems. Two accounts of one
+// network can differ, so the network alone does not tell.
+func nameIssueAccount(issues []capabilities.ValidationIssue, rendition models.Rendition) {
+	for i := range issues {
+		issues[i].SocialAccountID = rendition.SocialAccountID
+	}
 }
 
 func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context, destination *validationDestination) (*platform.AccountCapabilityResult, *capabilities.ValidationIssue) {
@@ -356,7 +364,7 @@ func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capab
 	canonicalSegments := snapshot.canonicalSegments
 	issues := []capabilities.ValidationIssue{}
 	for i := range snapshot.destinations {
-		destination := &snapshot.destinations[i]
+		destination, start := &snapshot.destinations[i], len(issues)
 		rendition, account, segments := destination.rendition, destination.account, destination.segments
 		segmentMedia, destinationMedia := renditionSegmentMedia(segments, destination.media)
 		if len(destinationMedia) == 0 && !slices.ContainsFunc(segments, func(segment RenditionSegmentResponse) bool {
@@ -408,6 +416,7 @@ func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capab
 				issues = append(issues, trackedLinkIssue(rendition, "", problem.Err))
 			}
 		}
+		nameIssueAccount(issues[start:], rendition)
 	}
 	return issues
 }

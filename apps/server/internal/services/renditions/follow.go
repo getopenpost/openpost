@@ -181,8 +181,9 @@ func (a *Authoring) carryJoined(before *Authoring, account models.SocialAccount,
 	}
 	// The post no longer joins anything, so each source takes its own part.
 	outputs := make([]OutputInput, 0, len(joined.SourceOverrides))
+	comment, settings := splitComment(joined.Settings)
 	for _, override := range joined.SourceOverrides {
-		output := OutputInput{PublicationSegmentID: override.PublicationSegmentID, BodyOverride: override.BodyOverride, Settings: withMentions(joined.Settings, override.Mentions)}
+		output := OutputInput{PublicationSegmentID: override.PublicationSegmentID, BodyOverride: override.BodyOverride, Settings: withMentions(settings, override.Mentions)}
 		if override.PublicationSegmentID == joined.PublicationSegmentID {
 			output.TitleOverride, output.DescriptionOverride, output.URLOverride = joined.TitleOverride, joined.DescriptionOverride, joined.URLOverride
 		}
@@ -191,14 +192,18 @@ func (a *Authoring) carryJoined(before *Authoring, account models.SocialAccount,
 		}
 		outputs = append(outputs, output)
 	}
-	return a.mirror(outputs)
+	outputs = a.mirror(outputs)
+	if comment != "" {
+		outputs[0].Settings = withComment(outputs[0].Settings, comment)
+	}
+	return outputs
 }
 
 // joinDecisions turns one output per source into one that joins them.
 func (a *Authoring) joinDecisions(outputs []OutputInput) OutputInput {
 	joined := outputs[0]
 	joined.Body, joined.BodyOverride, joined.Media, joined.MediaInherited = "", nil, nil, nil
-	joined.Settings = withMentions(joined.Settings, nil)
+	joined.Settings = withMentions(joinComments(outputs), nil)
 	joined.SourceOverrides = nil
 	for _, output := range outputs {
 		inherited := output.MediaInherited == nil || *output.MediaInherited
@@ -233,6 +238,7 @@ func withMentions(settings map[string]any, mentions *posttext.Mentions) map[stri
 func (a *Authoring) KeepMentions(before *Authoring, input *VariantInput, stored Variant) error {
 	account := a.Accounts[stored.SocialAccountID]
 	joined := joins(len(stored.Outputs), len(before.Sources))
+	input.Segments = foldComments(account.Platform, input.Segments)
 	for index, old := range stored.Outputs {
 		if len(input.Segments) == 0 {
 			if index == 0 {

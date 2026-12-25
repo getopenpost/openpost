@@ -452,7 +452,8 @@ func (diff *changes) saveVariants(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.NewRaw(`WITH altered AS (SELECT unnest(ARRAY[?]::text[]) AS id),
 			deliveries AS (DELETE FROM provider_deliveries WHERE rendition_id IN (SELECT id FROM altered)),
 			media AS (DELETE FROM rendition_media_deliveries WHERE rendition_id IN (SELECT id FROM altered)),
-			receipts AS (DELETE FROM telegram_publish_receipts WHERE rendition_id IN (SELECT id FROM altered))
+			receipts AS (DELETE FROM telegram_publish_receipts WHERE rendition_id IN (SELECT id FROM altered)),
+			comments AS (DELETE FROM former_first_comments WHERE rendition_segment_id IN (SELECT id FROM rendition_segments WHERE rendition_id IN (SELECT id FROM altered)))
 			DELETE FROM provider_write_attempts WHERE rendition_id IN (SELECT id FROM altered)`, bun.List(diff.altered)).Exec(ctx); err != nil {
 			return err
 		}

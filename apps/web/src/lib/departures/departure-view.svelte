@@ -22,7 +22,11 @@
 	import { networkColor } from '#lib/network-colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationPreviewText } from '#lib/publication-preview.ts';
-	import { destinationUrl, type Destination } from '#lib/publications/destination-state.ts';
+	import {
+		destinationUrl,
+		firstCommentProblem,
+		type Destination
+	} from '#lib/publications/destination-state.ts';
 	import { failureFix, failureRetryAt } from '#lib/publications/failure-fix.ts';
 	import { duplicatePublicationAsDraft } from '#lib/publications/post-actions.ts';
 	import { retryDestinations } from '#lib/publications/post-retry.ts';
@@ -305,6 +309,7 @@
 				{@const url = destinationUrl(destination)}
 				{@const media = laneMedia(destination)[0]}
 				{@const retryAt = failureRetryAt(destination, now)}
+				{@const commentProblem = firstCommentProblem(destination)}
 				<li data-stage={stage} style:--order={index}>
 					<span class="lane" aria-hidden="true">
 						<span class="fill sent" style={texture(destination, 0.3)}></span>
@@ -340,6 +345,11 @@
 							<span class="text-muted-foreground">{getPlatformName(destination.platform)} ·</span>
 							{stageLabel(stage, destination)}
 						</p>
+						{#if commentProblem}
+							<p class="text-sm [overflow-wrap:anywhere]">
+								{m.publishing_setting_first_comment()}: {commentProblem}
+							</p>
+						{/if}
 						{#if stage === 'failed' || stage === 'retrying'}
 							{@const recovery = deliveryRecoveryAction(destination.delivery, destination.status)}
 							<div class="mt-1.5 space-y-2.5" in:fly={arrive()}>

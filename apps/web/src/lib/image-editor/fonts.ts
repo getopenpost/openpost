@@ -13,7 +13,9 @@ export {
 // Notify inspectors when asynchronous registration changes the browser's FontFaceSet.
 const registrations = new SvelteMap<string, number>();
 
-export function imageEditorTextFontFamily(text: ImageEditorTextValue): string {
+export function imageEditorTextFontFamily(
+	text: Pick<ImageEditorTextValue, 'font_family' | 'font_asset_id'>
+): string {
 	return text.font_asset_id
 		? editorFontAssetFamily(text.font_family, text.font_asset_id)
 		: text.font_family;

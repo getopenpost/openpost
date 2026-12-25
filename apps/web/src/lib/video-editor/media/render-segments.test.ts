@@ -20,6 +20,8 @@ import {
 	WARM_UP_FRAMES_AFTER_COPY,
 	WARM_UP_FRAMES_AFTER_CUT
 } from './segment-plan';
+import { coalesceHardwareSegments } from './hardware-segment-plan';
+import { emptySegmentTimingStats } from './export-timing-report';
 
 class FakeWorker {
 	asked: VideoSegment[] = [];
@@ -928,5 +930,140 @@ describe('video segments', () => {
 		await expect(done).rejects.toMatchObject({ name: 'AbortError' });
 		expect(workers).toHaveLength(3);
 		expect(workers.every((worker) => worker.terminated)).toBe(true);
+	});
+
+	it('coalesces adjacent encoded segments for few hardware encoders while preserving splices', () => {
+		const raw: VideoSegment[] = [
+			{ index: 0, firstFrame: 0, frameCount: 150, warmUpFrames: 0 },
+			{ index: 1, firstFrame: 150, frameCount: 150, warmUpFrames: 3 },
+			{ index: 2, firstFrame: 300, frameCount: 150, warmUpFrames: 3 },
+			{ index: 3, firstFrame: 450, frameCount: 150, warmUpFrames: 3 },
+			{
+				index: 4,
+				firstFrame: 600,
+				frameCount: 150,
+				splice: { itemId: 's', mediaId: 'm', input: 1, groups: [] }
+			},
+			{ index: 5, firstFrame: 750, frameCount: 150, warmUpFrames: 4 },
+			{ index: 6, firstFrame: 900, frameCount: 150, warmUpFrames: 3 }
+		];
+		const costs = raw.map((s) => s.frameCount + (s.warmUpFrames ?? 0));
+		const { segments } = coalesceHardwareSegments(raw, costs, {
+			fps: 30,
+			bitrate: 10_000_000,
+			hwWorkers: 2,
+			swWorkers: 0,
+			flushCostFrames: 24
+		});
+		expect(segments.length).toBeLessThan(raw.length);
+		expect(segments.filter((s) => s.splice)).toHaveLength(1);
+		let cursor = 0;
+		for (const segment of segments) {
+			expect(segment.firstFrame).toBe(cursor);
+			cursor += segment.frameCount;
+		}
+		expect(cursor).toBe(1050);
+	});
+
+	it('isolates copy-only workers from hardware encoded segments and aggregates timing', async () => {
+		const workerAssignments: Array<{ index: number; segments: VideoSegment[] }> = [];
+		const open: OpenSegmentWorker = (_job, onEvent, workerIndex = 0) => {
+			const record = { index: workerIndex, segments: [] as VideoSegment[] };
+			workerAssignments.push(record);
+			queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+			return {
+				encode: (segment) => {
+					record.segments.push(segment);
+					const timing = emptySegmentTimingStats();
+					if (segment.splice) timing.copiedFrames = segment.frameCount;
+					else timing.hwEncodedFrames = segment.frameCount;
+					queueMicrotask(() =>
+						onEvent({
+							type: 'segment-encoded',
+							segment: {
+								index: segment.index,
+								encodedFrames: segment.splice ? 0 : segment.frameCount,
+								decoderConfig: { codec: 'avc1.640028' },
+								packets: [],
+								timing
+							}
+						})
+					);
+				},
+				terminate: () => {}
+			};
+		};
+
+		let totalHwFrames = 0;
+		let totalCopiedFrames = 0;
+		const pieces = [
+			{ firstFrame: 0, frameCount: 180 },
+			{
+				firstFrame: 180,
+				frameCount: 120,
+				splice: {
+					itemId: 'copy-1',
+					mediaId: 'm1',
+					input: 1,
+					groups: [{ start: 0, advances: Array(120).fill(true) }]
+				}
+			},
+			{ firstFrame: 300, frameCount: 180 },
+			{
+				firstFrame: 480,
+				frameCount: 120,
+				splice: {
+					itemId: 'copy-2',
+					mediaId: 'm1',
+					input: 1,
+					groups: [{ start: 4, advances: Array(120).fill(true) }]
+				}
+			}
+		];
+		const job: VideoSegmentJob = {
+			project: makeProject({ fps: 30, duration: 20, items: [] }),
+			settings: {
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 10_000_000,
+				width: 1920,
+				height: 1080,
+				startFrame: 0,
+				burnSubtitles: true
+			},
+			totalFrames: 600,
+			pieces,
+			hardwareFlushCostFrames: 20,
+			workerSettings: (index) => ({
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 10_000_000,
+				width: 1920,
+				height: 1080,
+				startFrame: 0,
+				burnSubtitles: true,
+				acceleration: index < 2 ? 'prefer-hardware' : 'prefer-software'
+			}),
+			onTiming: (stats) => {
+				totalHwFrames += stats.hwEncodedFrames;
+				totalCopiedFrames += stats.copiedFrames;
+			},
+			onProgress: () => {}
+		};
+
+		const output: number[] = [];
+		for await (const seg of encodeSegmentsInWorkers(
+			job,
+			{ total: 4, encoding: 2, hwEncoding: 2 },
+			open
+		)) {
+			output.push(seg.index);
+		}
+		expect(output.length).toBeGreaterThanOrEqual(4);
+		expect(totalHwFrames).toBe(360);
+		expect(totalCopiedFrames).toBe(240);
+		for (const worker of workerAssignments.filter((w) => w.index >= 2)) {
+			expect(worker.segments.every((s) => s.splice !== undefined)).toBe(true);
+		}
 	});
 });

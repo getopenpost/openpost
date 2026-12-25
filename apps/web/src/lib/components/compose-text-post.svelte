@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { formatWallClockTime, formatDateTime } from '#lib/relative-time.ts';
-	import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 	import {
 		accountMentionMinimumQueryLength,
 		joinPostText,
@@ -112,6 +111,12 @@
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import {
+		SIDE_PREVIEW_WIDTH,
+		rememberSidePreview,
+		sidePreviewWanted
+	} from '#lib/composer/side-preview.ts';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import SocialSetControl from './social-set-control.svelte';
 	import ComposerRequiredFields from './composer-required-fields.svelte';
 	import ComposerPublishActions from './composer-publish-actions.svelte';
@@ -145,7 +150,7 @@
 	import WorkspaceSetupGuide from './workspace-setup-guide.svelte';
 	import { formatSocialAccountName, getPlatformKey } from '#lib/utils.ts';
 	import { CalendarDate } from '@internationalized/date';
-	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { ui, type PendingPrompt } from '#lib/stores/ui.svelte.ts';
 	import ReorderList from '#lib/components/reorder-list.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -622,10 +627,8 @@
 		() => (composerSettingsOpen = false)
 	);
 	let pollEditorPostKey = $state<string | null>(null);
-	const sidePreviewStorageKey = 'openpost-composer-side-preview';
-	// The side preview is remembered per device; wide containers show it by default.
-	let sidePreviewVisible = $state(readLocalStorage(sidePreviewStorageKey) !== 'off');
-	const wideLayout = new MediaQuery('min-width: 1280px');
+	let sidePreviewVisible = $state(sidePreviewWanted());
+	const wideLayout = new MediaQuery(SIDE_PREVIEW_WIDTH);
 
 	// Below the side preview's width the preview opens in a sheet instead of a separate window.
 	let compactPreviewOpen = $state(false);
@@ -642,7 +645,7 @@
 
 	function toggleSidePreview() {
 		sidePreviewVisible = !sidePreviewVisible;
-		writeLocalStorage(sidePreviewStorageKey, sidePreviewVisible ? 'on' : 'off');
+		rememberSidePreview(sidePreviewVisible);
 	}
 
 	let workspaces = $state.raw<Workspace[]>([]);
@@ -785,7 +788,10 @@
 	let previewPollEditingKeys = new SvelteSet<string>();
 	const randomDelayOptions = [0, 5, 10, 15, 30, 45, 60];
 	const phoneLayout = new IsMobile();
-	const accountControlLoading = $derived(loadingWorkspaces || loadingAccounts);
+	const accountControlLoading = $derived(
+		loadingAccounts || (loadingWorkspaces && !accountsWorkspaceId)
+	);
+	const pollsUnknown = $derived(accountControlLoading || capabilities.length === 0);
 	const canConnectAccounts = $derived(
 		workspaceCtx.currentWorkspace?.id === selectedWorkspaceId &&
 			(workspaceCtx.currentWorkspace?.can_connect ?? false)
@@ -1468,6 +1474,17 @@
 			selectedWorkspaceId
 		});
 	}
+	/** Until the account's own answer is here, what its network can do anywhere decides. */
+	function mayHavePoll(account: SocialAccount): boolean {
+		if (capabilityResolver.resolvedCapabilities[account.id])
+			return supportsNativePoll(visibleSettings(account));
+		const provider = getPlatformKey(account.platform);
+		return capabilities.some(
+			(capability) =>
+				capability.provider === provider && supportsNativePoll(capability.settings ?? [])
+		);
+	}
+
 	function settingsForAccount(account: SocialAccount): ComposerSettings {
 		if (account.publishing_backend === 'zernio') {
 			// Keep authored choices through the initial resolve, excluding the legacy
@@ -2889,14 +2906,15 @@
 			}
 			if (requestSequence !== workspaceRequestSequence) return;
 			workspaces = [...workspaceCtx.workspaces];
-			const [capabilityData] = await Promise.all([
-				loadCapabilityCatalog(),
+			await Promise.all([
+				loadCapabilityCatalog().then((catalog) => {
+					capabilities = catalog.capabilities ?? [];
+					pruneMediaOnlyDestinations();
+				}),
 				initialPublication
 					? initializeFromPublication(initialPublication, false)
 					: initializeNewComposer(false)
 			]);
-			capabilities = capabilityData.capabilities ?? [];
-			pruneMediaOnlyDestinations();
 			await capabilityResolver.resolveCapabilities();
 		} catch (e) {
 			if (composerDestroyed || requestSequence !== workspaceRequestSequence) return;
@@ -2968,6 +2986,7 @@
 			if (document.visibilityState === 'hidden') void flushPendingTextDraft();
 		};
 		const handlePageHide = () => {
+			rememberStart();
 			composerDestroyed = true;
 			invalidatePendingComposerRequests();
 		};
@@ -2989,9 +3008,7 @@
 				const pending = ui.takePendingComposerWorkspaceNotice(selectedWorkspaceId);
 				if (pending) workspaceChangeNotice = pending;
 			}
-			const first = document.getElementById('post-textarea-0');
-			if (first && !initialPublication && page.url.pathname === resolve('/'))
-				rememberStartPlace(first, m.compose_ai_idea_placeholder());
+			rememberStart();
 			await editorHandoff.restoreImageEditorReturn();
 			const dropped = initialPublication ? [] : ui.takePendingComposerFiles();
 			if (dropped.length) composerMedia.addFiles(dropped, 0);
@@ -3008,6 +3025,14 @@
 			unregisterWorkspaceSwitchGuard();
 		};
 	});
+
+	// A reload draws its first frame from what an empty new post looked like last.
+	function rememberStart() {
+		if (initialPublication || page.url.pathname !== resolve('/')) return;
+		if (hasContent || activeVariantAccountId || accountControlLoading) return;
+		const first = document.getElementById('post-textarea-0');
+		if (first) rememberStartPlace(first, m.compose_ai_idea_placeholder());
+	}
 
 	function invalidatePendingComposerRequests() {
 		linkTracking.reset();
@@ -3245,7 +3270,13 @@
 		}
 
 		try {
-			const data = await loadWorkspaceAccounts(workspaceId, force);
+			// A new post opens with its default Social Set, never with every account first.
+			const [data, defaultSet] = await Promise.all([
+				loadWorkspaceAccounts(workspaceId, force),
+				selectionToPreserve || initialPublication || publicationId
+					? undefined
+					: loadDefaultSocialSet(workspaceId)
+			]);
 			if (requestSequence !== accountRequestSequence || selectedWorkspaceId !== workspaceId) {
 				return;
 			}
@@ -3265,6 +3296,7 @@
 				selectedAccountIds = accounts.map((account) => account.id);
 			}
 			sanitizeSelectedAccounts(accounts);
+			if (defaultSet) applySocialSet(defaultSet, { automatic: true });
 		} catch (e) {
 			if (
 				composerDestroyed ||
@@ -3433,16 +3465,18 @@
 		if (keep.length > 0 && keep.length < selectedAccountIds.length) selectedAccountIds = keep;
 	}
 
-	// A saved post without destinations starts from the default Social Set, as a new post does.
-	async function applyDefaultSocialSet(workspaceId: string) {
-		let sets: SocialSet[];
+	async function loadDefaultSocialSet(workspaceId: string): Promise<SocialSet | undefined> {
 		try {
-			sets = await loadWorkspaceSocialSets(workspaceId);
+			return (await loadWorkspaceSocialSets(workspaceId)).find((set) => set.is_default);
 		} catch {
 			// The destination control reports the failure and keeps the account fallback.
-			return;
+			return undefined;
 		}
-		const defaultSet = sets.find((set) => set.is_default);
+	}
+
+	// A saved post without destinations starts from the default Social Set, as a new post does.
+	async function applyDefaultSocialSet(workspaceId: string) {
+		const defaultSet = await loadDefaultSocialSet(workspaceId);
 		if (defaultSet && selectedWorkspaceId === workspaceId) {
 			applySocialSet(defaultSet, { automatic: true });
 		}
@@ -5850,6 +5884,11 @@
 			onSelectAll={selectAllAccounts}
 			onClearAll={clearAllAccounts}
 		/>
+	{:else if accountControlLoading}
+		<div role="status" data-testid="composer-account-loading">
+			<span class="sr-only">{m.compose_accounts_loading()}</span>
+			<Skeleton class="h-11 w-44 max-w-full md:h-9" />
+		</div>
 	{/if}
 {/snippet}
 
@@ -5978,25 +6017,13 @@
 			deliveryPublicationID && 'hidden'
 		]}
 		data-testid={!phoneLayout.current ? 'desktop-composer-controls' : 'mobile-composer-controls'}
+		data-start-frame="line"
 		data-keyboard-collapse={!phoneLayout.current ? undefined : ''}
 	>
 		<div class="flex min-w-0 items-center gap-1 md:flex-wrap md:gap-2 max-md:flex-1">
 			<div class="min-w-0 max-md:flex-1">
 				{@render socialSetControl()}
 			</div>
-			{#if accountControlLoading}
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					class="shrink-0 gap-1.5 text-xs max-md:size-11"
-					disabled
-					data-testid="composer-account-loading"
-				>
-					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					<span class="max-md:sr-only">{m.compose_accounts_loading()}</span>
-				</Button>
-			{/if}
 			{@render saveIndicator()}
 		</div>
 
@@ -6262,9 +6289,10 @@
 						</section>
 					{/if}
 				{/each}
-				{#if selectedAccounts.length > 0}
+				<!-- The row is there while accounts load, so the words below it never move. -->
+				{#if selectedAccounts.length > 0 || accountControlLoading}
 					<section class="mb-3" aria-label={m.common_destinations()}>
-						<div class="flex items-center border-b">
+						<div class="flex items-center border-b" data-start-frame="line">
 							<ComposerDestinationTabs
 								accounts={selectedAccounts}
 								activeAccountId={activeVariantAccountId}
@@ -6411,8 +6439,8 @@
 											variant="ghost"
 											size="icon"
 											aria-label={m.compose_add_poll()}
-											disabled={accountControlLoading}
-											aria-busy={accountControlLoading}
+											disabled={pollsUnknown}
+											aria-busy={pollsUnknown}
 											onclick={() => {
 												pollCreationAccountID = activeVariantAccount!.id;
 												pollEditorPostKey = post.key;
@@ -6681,14 +6709,10 @@
 												</Tip>
 												{#if !post.poll}
 													{@const anyDestinationSupportsPolls =
-														selectedAccounts.length === 0 ||
-														selectedAccounts.some((account) =>
-															supportsNativePoll(visibleSettings(account))
-														)}
-													{@const pollDisabled =
-														accountControlLoading || !anyDestinationSupportsPolls}
+														selectedAccounts.length === 0 || selectedAccounts.some(mayHavePoll)}
+													{@const pollDisabled = pollsUnknown || !anyDestinationSupportsPolls}
 													<Tip
-														label={!accountControlLoading && !anyDestinationSupportsPolls
+														label={!pollsUnknown && !anyDestinationSupportsPolls
 															? m.compose_poll_unavailable()
 															: m.compose_add_poll()}
 													>
@@ -6703,7 +6727,7 @@
 																	type="button"
 																	class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
 																	disabled={pollDisabled}
-																	aria-busy={accountControlLoading}
+																	aria-busy={pollsUnknown}
 																	onclick={() => {
 																		pollCreationAccountID = undefined;
 																		pollEditorPostKey = post.key;
@@ -6928,9 +6952,11 @@
 				class="flex w-[22rem] shrink-0 flex-col border-s bg-muted/20"
 				aria-label={m.compose_preview()}
 				data-testid="composer-side-preview"
+				data-start-frame="preview"
 			>
 				<div
 					class="flex shrink-0 items-center justify-between gap-2 border-b bg-background/60 px-4 py-3"
+					data-start-frame="line"
 				>
 					{@render previewHeading(sidePreviewAccount)}
 					<Button
@@ -6954,7 +6980,10 @@
 		{:else if wideLayout.current && sidePreviewVisible && (sidePreviewAccount || accountControlLoading)}
 			<!-- An account tab is its own preview, and accounts can still be loading. Holding the
 			     column keeps the editor in place. -->
-			<div class="w-[22rem] shrink-0" aria-hidden="true"></div>
+			<div
+				class={['w-[22rem] shrink-0', accountControlLoading && 'border-s bg-muted/20']}
+				aria-hidden="true"
+			></div>
 		{/if}
 	</div>
 	{#if phoneLayout.current && !deliveryPublicationID}

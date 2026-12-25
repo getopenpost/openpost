@@ -226,7 +226,8 @@ const defineTransitionCommand = defineEditorCommand({
 	label: m.video_editor_definition_create_transition,
 	scope: 'global',
 	description:
-		'Make a transition of your own and save it in the project. Shape: SVG paths, an image or a video matte that moves over keyframes (at 0 to 1, x and y as shares of the frame, scale 1 fits the frame) and shows the next clip inside it or behind it; object draws it on top, sound plays at the cut. Code: source with vec4 transition(vec2 uv) in the gl-transitions form, where getFromColor(uv), getToColor(uv), progress and ratio are available and uniform lines or parameters become controls. Returns the reference to pass to transition.apply as presentation.',
+		'Create and save a custom shape (SVG paths or image/video matte with 0..1 keyframes) or GLSL shader transition (gl-transitions vec4 transition(vec2 uv)). Returns definitionId and reference to pass to transition.apply as presentation.',
+	keywords: ['custom transition', 'shader', 'glsl', 'svg', 'matte', 'wipe'],
 	args: transitionArgs,
 	run: async (_ctx, args) => {
 		const draft = await transitionDraft(args);
@@ -241,7 +242,8 @@ const defineEffectCommand = defineEditorCommand({
 	label: m.video_editor_definition_create_effect,
 	scope: 'global',
 	description:
-		'Make an effect of your own and save it in the project. source is GLSL ES 3.00 with vec4 effect(vec2 uv); getColor(uv), time in seconds, progress along the clip and resolution are available, uv 0,0 is the bottom left, and uniform lines or parameters become controls that can be keyframed. Set perPixel only when it reads nothing but getColor(uv). Returns the reference to use as the kind of effect.add.',
+		'Create and save a custom GLSL ES 3.00 shader effect with vec4 effect(vec2 uv) using getColor(uv), time, progress and resolution. Set perPixel true only if it samples uv alone. Returns definitionId and reference for effect.add kind.',
+	keywords: ['custom effect', 'shader', 'glsl', 'filter', 'code'],
 	args: effectArgs,
 	run: async (_ctx, { parameters = [], ...args }) => {
 		const { saveDefinition } = await loadStore();
@@ -259,7 +261,8 @@ const listDefinitionsCommand = defineEditorCommand({
 	label: m.video_editor_definition_yours,
 	scope: 'global',
 	description:
-		'List the transitions and effects made in this project, with the reference each is applied by.',
+		'List custom transitions and effects saved in this project, with each definitionId, kind, version, reference and inUse flag. Read only.',
+	keywords: ['custom', 'shaders', 'transitions', 'effects', 'saved'],
 	args: z.object({}),
 	run: async () => {
 		const { referencesInProject } = await loadStore();
@@ -272,8 +275,8 @@ const listDefinitionsCommand = defineEditorCommand({
 });
 
 const target = {
-	definitionId: z.string().min(1),
-	version: z.number().int().min(1).optional()
+	definitionId: z.string().min(1).describe('Custom definition id from definition.list'),
+	version: z.number().int().min(1).optional().describe('Saved version number; defaults to latest')
 };
 
 function findDefinition(args: { definitionId: string; version?: number }) {
@@ -289,7 +292,8 @@ const getDefinitionCommand = defineEditorCommand({
 	label: m.video_editor_definition_yours,
 	scope: 'global',
 	description:
-		'Read one transition or effect made in this project: its code and settings, or its shape and keyframes. Pictures are listed by size only.',
+		'Read one custom transition or effect by definitionId (and optional version, default latest): its code and parameters or shape and keyframes. Read only.',
+	keywords: ['custom', 'inspect', 'shader', 'code', 'definition'],
 	args: z.object(target),
 	run: async (_ctx, args) => {
 		const definition = findDefinition(args);
@@ -309,7 +313,8 @@ const updateDefinitionCommand = defineEditorCommand({
 	label: m.common_edit,
 	scope: 'global',
 	description:
-		'Save a new version of a transition or effect with the given fields changed. Clips keep the version they use; pass updateClips to move the clips of the open sequence to the new one.',
+		'Save a new version of an existing custom transition or effect with the given fields updated. Existing clips keep their old version unless updateClips is true (open sequence only).',
+	keywords: ['edit', 'custom', 'shader', 'version', 'modify'],
 	args: z.object({
 		definitionId: z.string().min(1),
 		name: nameFields.name.optional(),
@@ -317,7 +322,10 @@ const updateDefinitionCommand = defineEditorCommand({
 		...transitionFields,
 		...shaderFields,
 		perPixel: z.boolean().optional(),
-		updateClips: z.boolean().optional()
+		updateClips: z
+			.boolean()
+			.optional()
+			.describe('Update clips in the active sequence to the new version; default false')
 	}),
 	run: async (_ctx, { definitionId, updateClips, perPixel, ...args }) => {
 		const store = await loadStore();
@@ -349,7 +357,8 @@ const removeDefinitionCommand = defineEditorCommand({
 	label: m.common_delete,
 	scope: 'global',
 	description:
-		'Take a transition or effect out of the gallery. Clips that use it keep it and still export.',
+		'Remove a custom transition or effect from the project gallery by definitionId. Clips already using it keep working and still export.',
+	keywords: ['delete', 'custom', 'shader', 'gallery'],
 	args: z.object({ definitionId: z.string().min(1) }),
 	run: async (_ctx, { definitionId }) =>
 		(await loadStore()).removeDefinition(definitionId)
@@ -364,7 +373,8 @@ const testDefinitionCommand = defineEditorCommand({
 	label: m.video_editor_definition_test,
 	scope: 'global',
 	description:
-		'Try a transition or effect without saving or changing clips: pass definitionId, or transition or effect with the same fields as transition.define and effect.define. Returns valid, problems with line numbers, and a picture of the result at 0, 25, 50, 75 and 100 percent.',
+		'Validate and preview a custom transition or effect without saving or editing clips; pass definitionId, transition or effect. Read only; returns valid, problems with line numbers and a 5-frame progress strip (0% to 100%).',
+	keywords: ['preview', 'validate', 'compile', 'shader', 'custom'],
 	args: z.object({
 		definitionId: target.definitionId.optional(),
 		version: target.version,

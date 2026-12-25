@@ -20,7 +20,7 @@ The default model is `google/gemini-3.8-flash`. Its [OpenRouter contract](https:
 - Video timing uses integer sequence frames. Source evidence uses source seconds and analysis versions. A repeated source can have several timeline occurrences; inspect their IDs and source windows before choosing one.
 - `workspace_id`, `session_id`, `project_id`, `expected_revision` and `request_id` are optional everywhere they only name the open editor (`mcp_editor_agent_target.go`). The server fills the Workspace, session and project from the caller's only open editor of a matching kind, within the token's Workspace scope, and lists the sessions when several match. The browser reads a missing `expected_revision` as the current one. `project_open` still needs the project to open.
 - A caller that names these fields gets the exact checks: a different project or a stale revision fails. Repeating a `request_id` with identical arguments returns the original receipt, and different arguments with the same key fail.
-- `video_edit` batches (up to 50 actions) and short `image_edit` batches are atomic and create one history entry. The underlying timeline actions and Image Editor controller own locks, links, collision admission, transition repair and persistence.
+- `video_edit` and `image_edit` batches (up to 50 actions) are atomic and create one history entry. The underlying timeline actions and Image Editor controller own locks, links, collision admission, transition repair and persistence.
 - Missing, stale, locked, ambiguous or unsupported targets fail explicitly. Nothing silently falls back to selection or all media.
 - A change receipt reports the committed revision and affected IDs. A composed preview or completed export establishes rendered output separately. Autosave remains owned by the editor.
 - Stop cancels queued work and leaves completed edits intact. A lost response after execution may be indeterminate; inspect the document and receipt before retrying with a new key.
@@ -37,7 +37,7 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 | `editor_sessions`, `editor_context`, `editor_reference`                                            | Find an open authorized project, its revision, sequences and available operations.  |
 | `timeline_inspect`, `item_inspect`, `image_inspect`                                                | Inspect authored structure, stacking, inspector sections, locks and dependencies.   |
 | `transcript_inspect`                                                                               | Read the timeline transcript with word ids, source seconds and sequence frames.     |
-| `project_list`, `project_create`, `project_open`                                                   | List, create and open video projects in the connected tab.                          |
+| `project_list`, `project_create`, `project_open`                                                   | List, create and open projects or designs in the connected tab.                     |
 | `media_library`, `media_inspect`, `media_search`                                                   | Inspect project sources, transcript evidence, source windows and analysis coverage. |
 | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`                                  | Run and inspect local source transcription.                                         |
 | `media_frame`, `media_storyboard`                                                                  | Decode source frames or a contact sheet of up to 48 labelled samples.               |
@@ -45,7 +45,7 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 | `media_parts`                                                                                      | Split one long recording into numbered parts, with a row of frames for each.        |
 | `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`, `scene_search`, `scene_inspect` | Inspect locally detected and captioned source scenes with coverage and provenance.  |
 | `video_edit`, `image_edit`                                                                         | Apply an atomic batch of editor commands or typed actions.                          |
-| `preview_render`, `preview_storyboard`, `preview_audio`                                            | Inspect composed frames, a sheet of the edit, or up to four seconds of its mix.     |
+| `preview_render`, `preview_storyboard`, `preview_audio`                                            | Inspect composed frames or pages, a sheet of them, or up to four seconds of a mix.  |
 | `editor_reveal`                                                                                    | Explicitly seek or select in the user's view.                                       |
 | `library_search`, `library_inspect`, `library_apply`, `library_save`                               | Find, inspect, apply and explicitly save existing recipes.                          |
 | `style_capture`, `style_preview`, `style_list`, `style_inspect`, `style_save`, `style_archive`     | Capture authored values, preview a copy and manage versioned styles.                |
@@ -140,11 +140,23 @@ A session records the project name, storage, revision and last activity, reporte
 
 A tab registers with an id that lives for its page load. `project_open` and `project_create` answer, stop polling and then navigate; the next project registers with the same tab id and keeps the session id, so the agent's queued requests stay queued and run once the project has loaded. Each project-scoped request still names its `project_id`, so a request meant for the previous project fails with `wrong_project`. Requests the old project had leased become indeterminate instead of running against the new one. A visible editor tab is required: there is no headless rendering yet.
 
-### Frequent image actions
+### Image commands
 
-The typed batch supports workspace image insertion, text and shapes, text and shape styling, layer rename/visibility/duplicate/delete/group/ungroup/alignment/order/transform/opacity, crop/reset, layer or page grading, and page creation/duplicate/delete/reorder/resize/background. Existing workspace templates, brand text styles and effect presets use library apply.
+Image Editor commands live in `apps/web/src/lib/image-editor/actions/`. Each has an id, a description that must be enough on its own, a zod argument schema and a synchronous `run` over the Image Editor controller. `editor_reference` with `editor_kind: "image"` and `kind: "command"` returns them from the open editor. `image-editor/commands.ts` keeps the names, icons and menu places people see; menus, shortcuts and agent commands meet in the controller, which owns locks, history and persistence.
 
-Raster brush editing, arbitrary remote assets, animation and print color workflows remain outside this tool catalog. Image preview and export use the existing static renderer. Template insertion selects the new page so the result is visible.
+`actions/run.ts` runs a list:
+
+- Media, formats, templates and fonts named in the arguments load first. A media reference is an id or a file name.
+- One pass runs every action inside one atomic edit. A failing action is reported and the rest still run, so all problems return together; any problem undoes the pass. `dry_run` always undoes it.
+- `context.slow` marks work such as background removal and generation. It starts only after a pass without problems, one job at a time, and the list then runs again with the results. The design must not change meanwhile.
+- `context.after` runs once the edits are kept: saving templates, versions, brand entries and new designs. A failure there is reported in that action's result as `error`, because the edits already exist.
+- `$1.id` and `$ref.id` read earlier results.
+
+`design.compose` places stacked text and pictures inside margins, picks readable text colors and shrinks text to its box with the same text layout the canvas uses. A picture background is a layer named Background, so it can be cropped and refilled by name. `design.fill` matches layers by name; its first row fills the pages that exist.
+
+`design.check` (`actions/check.ts`) serves agents and the export dialog. Its rules read the document; contrast on pictures and gradients reads a small render of the page without its text. A `fix` is an ordinary action, offered only when it cannot cause another finding.
+
+The first `{kind, target_id, value}` actions are rewritten as commands in `editor-agent/image-legacy-actions.ts`. Pages no longer need to be on screen to be edited. `preview_render` and `export_start` accept `page_ids` and `all_pages`, and both use the static renderer.
 
 ## Evidence and disclosure
 

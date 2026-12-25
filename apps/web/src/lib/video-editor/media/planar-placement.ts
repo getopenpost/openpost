@@ -1,6 +1,7 @@
 /** Where the pixels of a layer go, for drawing it in memory. */
 import type { TimelineItem } from '../project/types';
 import { hasCropFeather } from './crop-layout';
+import { motionFrameOf } from '../motion/frame-state';
 import { isPlainlyPlaced } from './picture-layers';
 import type { PlanarPlacement } from './planar-compositor';
 import { planarEffects } from './planar-effects';
@@ -50,13 +51,34 @@ export function planarPlacement(
 	const top = Math.max(mediaRect.y, viewportRect.y);
 	const unitX = mediaRect.width / geometry.sourceWidth;
 	const unitY = mediaRect.height / geometry.sourceHeight;
+	const motion = motionFrameOf(item);
+	const stab = motion?.stabilization ?? null;
+	const hideAreas = motion?.hideAreas?.length ? motion.hideAreas : undefined;
+	const baseMedia = {
+		x: mediaRect.x - geometry.sourceX * unitX,
+		y: mediaRect.y - geometry.sourceY * unitY,
+		width: source.width * unitX,
+		height: source.height * unitY
+	};
+	const rotatedStab = stab && Math.abs(stab.rotationDeg) >= 1e-5 ? stab : undefined;
+	// Pure translation + scale stabilization folds directly into the placed media rect.
+	const effectiveMedia =
+		stab && !rotatedStab
+			? (() => {
+					const cx = mediaRect.x + mediaRect.width * 0.5;
+					const cy = mediaRect.y + mediaRect.height * 0.5;
+					const sx = cx + stab.scale * (baseMedia.x - cx + stab.tx * mediaRect.width);
+					const sy = cy + stab.scale * (baseMedia.y - cy + stab.ty * mediaRect.height);
+					return {
+						x: sx,
+						y: sy,
+						width: baseMedia.width * stab.scale,
+						height: baseMedia.height * stab.scale
+					};
+				})()
+			: baseMedia;
 	return {
-		media: placed({
-			x: mediaRect.x - geometry.sourceX * unitX,
-			y: mediaRect.y - geometry.sourceY * unitY,
-			width: source.width * unitX,
-			height: source.height * unitY
-		}),
+		media: placed(effectiveMedia),
 		clip: upright(
 			placed({
 				x: left,
@@ -68,6 +90,8 @@ export function planarPlacement(
 		box: upright(placed({ x: 0, y: 0, width: geometry.drawWidth, height: geometry.drawHeight })),
 		radius: radius * Math.abs(scaleX),
 		alpha,
+		stabilization: rotatedStab,
+		hideAreas,
 		...effects
 	};
 }
@@ -107,6 +131,8 @@ export function showsWholeSource(
 	return (
 		!placement.blur &&
 		!placement.look &&
+		!placement.stabilization &&
+		!placement.hideAreas?.length &&
 		fillsPicture(placement, width, height) &&
 		Math.abs(media.x) < EDGE_TOLERANCE &&
 		Math.abs(media.y) < EDGE_TOLERANCE &&

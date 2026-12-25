@@ -5,6 +5,8 @@
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import EditorStart from '#lib/components/editor-start.svelte';
+	import EditorChatStart from '#lib/editor-agent/chat/editor-chat-start.svelte';
+	import { KeptChats } from '#lib/editor-agent/chat/kept.ts';
 	import EditorFormatButton from '#lib/components/editor-format-button.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -348,12 +350,19 @@
 	 * name where new videos usually go. New video stays for naming or storage
 	 * choices, and opens instead when a local folder still needs connecting.
 	 */
-	async function createWithFormat(format: (typeof PROJECT_PRESETS)[number]): Promise<void> {
+	async function createWithFormat(
+		format: ProjectCreationSettings & { id: string },
+		request = ''
+	): Promise<void> {
 		const workspaceId = workspaceCtx.currentWorkspace?.id ?? '';
-		const storage = workspaceId ? rememberedNewVideoStorage() : 'local';
+		let storage = workspaceId ? rememberedNewVideoStorage() : 'local';
 		if (storage === 'local' && gate.state !== 'ready') {
-			openNewVideo(format);
-			return;
+			if (!request) {
+				openNewVideo(format);
+				return;
+			}
+			// A described video starts at once; the Assistant already needs the Workspace.
+			storage = 'cloud';
 		}
 		const failed =
 			storage === 'cloud' ? m.video_editor_cloud_create_failed() : m.video_editor_create_failed();
@@ -366,6 +375,7 @@
 				storage,
 				workspaceId
 			});
+			if (request) new KeptChats(workspaceId).start('video', projectId, request);
 			await goto(
 				resolveAppPath(
 					storage === 'cloud'
@@ -644,6 +654,14 @@
 				{m.common_new_video()}
 			</Button>
 		{/snippet}
+
+		<EditorChatStart
+			workspaceID={workspaceId}
+			kind="video"
+			busy={operation !== null}
+			onstart={(request, size) =>
+				void createWithFormat({ id: 'described', ...size, fps: 30 }, request)}
+		/>
 
 		<section aria-label={m.video_editor_format()} class="mb-8">
 			<div

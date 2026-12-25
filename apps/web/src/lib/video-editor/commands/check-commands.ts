@@ -16,6 +16,10 @@ import {
 	type TimelineCheckLimits,
 	type TimelineCheckReport
 } from '../timeline/check-timeline';
+import {
+	resolveLoadedTimelineCheckMeasurements,
+	type TimelineCheckMeasurements
+} from '../timeline/check-measurements-state';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import {
 	loadTimelineTranscripts,
@@ -23,6 +27,25 @@ import {
 } from '../transcript/timeline-transcript.svelte';
 import { createCanvasTextMeasurer, type TextMeasurer } from '../typography/text-measurer';
 import { defineEditorCommand } from './types';
+
+/** Measures sound and black edges only when the sequence holds clips to measure. */
+export async function loadTimelineCheckMeasurements(): Promise<TimelineCheckMeasurements> {
+	const hasCheckableMedia = timelineStore.items.some(
+		(item) =>
+			(item.type === 'video' || item.type === 'audio') &&
+			Boolean(item.mediaId) &&
+			mediaPool.get(item.mediaId!) !== undefined
+	);
+	if (!hasCheckableMedia) {
+		return {
+			sourceSilencesByMedia: new Map(),
+			sourceLoudnessByMedia: new Map(),
+			clipBlackEdgesByItem: new Map()
+		};
+	}
+	const mod = await import('../timeline/check-measurements');
+	return mod.loadTimelineCheckMeasurements();
+}
 
 const checkIdSchema = z.enum(TIMELINE_CHECK_IDS);
 
@@ -82,6 +105,7 @@ export function runLiveTimelineCheck(options?: {
 	checks?: readonly TimelineCheckId[];
 	limits?: TimelineCheckLimits;
 	textMeasurer?: TextMeasurer;
+	measurements?: TimelineCheckMeasurements;
 }): TimelineCheckReport {
 	const mediaEntries = new Map(
 		mediaPool.order.flatMap((id) => {
@@ -91,6 +115,9 @@ export function runLiveTimelineCheck(options?: {
 	);
 	const offlineMediaIds = new Set(mediaRecovery.sourceIssues.map((issue) => issue.mediaId));
 	const words = transcriptWordsByMedia(timelineStore.items, timelineStore.fps);
+	const measurements =
+		options?.measurements ??
+		resolveLoadedTimelineCheckMeasurements(timelineStore.items, mediaEntries, timelineStore.fps);
 
 	return checkTimeline({
 		items: timelineStore.items,
@@ -101,6 +128,9 @@ export function runLiveTimelineCheck(options?: {
 		mediaEntries,
 		offlineMediaIds,
 		transcriptWordsByMedia: words,
+		sourceSilencesByMedia: measurements.sourceSilencesByMedia,
+		sourceLoudnessByMedia: measurements.sourceLoudnessByMedia,
+		clipBlackEdgesByItem: measurements.clipBlackEdgesByItem,
 		checks: options?.checks,
 		limits: options?.limits,
 		textMeasurer: options?.textMeasurer ?? getLiveTextMeasurer(),
@@ -117,7 +147,7 @@ export const checkTimelineCommand = defineEditorCommand({
 	keywords: ['audit', 'lint', 'verify', 'inspect', 'errors', 'quality', 'problems'],
 	args: checkArgs,
 	prepare: async () => {
-		await loadTimelineTranscripts();
+		await Promise.all([loadTimelineTranscripts(), loadTimelineCheckMeasurements()]);
 	},
 	run: (_ctx, args) => {
 		const report = runLiveTimelineCheck({

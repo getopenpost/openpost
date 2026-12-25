@@ -67,6 +67,7 @@ const audioTrack: TimelineTrack = {
 function makeMedia(id: string, extra: Partial<MediaMetadata> = {}): MediaMetadata {
 	return {
 		id,
+		storageType: 'handle',
 		fileName: `${id}.mp4`,
 		fileSize: 1024,
 		mimeType: 'video/mp4',
@@ -77,7 +78,6 @@ function makeMedia(id: string, extra: Partial<MediaMetadata> = {}): MediaMetadat
 		codec: 'avc1',
 		bitrate: 1_000_000,
 		tags: [],
-		createdAt: 1,
 		...extra
 	};
 }

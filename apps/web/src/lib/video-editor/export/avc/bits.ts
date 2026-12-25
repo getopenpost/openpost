@@ -301,17 +301,17 @@ function trimZeros(stream: Uint8Array, start: number, end: number): Uint8Array {
 	return stream.subarray(start, end);
 }
 
-/** Join NAL units into one packet with 4 byte lengths. */
-export function joinNals(nals: readonly Uint8Array[]): Uint8Array {
+/** Join NAL units into one packet whose lengths take `lengthSize` bytes (1 to 4). */
+export function joinNals(nals: readonly Uint8Array[], lengthSize = 4): Uint8Array {
 	let size = 0;
-	for (const nal of nals) size += 4 + nal.length;
+	for (const nal of nals) size += lengthSize + nal.length;
 	const packet = new Uint8Array(size);
-	const view = new DataView(packet.buffer);
 	let at = 0;
 	for (const nal of nals) {
-		view.setUint32(at, nal.length);
-		packet.set(nal, at + 4);
-		at += 4 + nal.length;
+		for (let left = nal.length, byte = lengthSize - 1; byte >= 0; byte--, left >>>= 8)
+			packet[at + byte] = left & 0xff;
+		packet.set(nal, at + lengthSize);
+		at += lengthSize + nal.length;
 	}
 	return packet;
 }

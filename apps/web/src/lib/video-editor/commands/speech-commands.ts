@@ -378,11 +378,11 @@ export const speechCommands = [
 			const text = speechPlainText(scopeWords(args));
 			if (ctx.source === 'agent') return { ok: true, text };
 			return writeClipboardText(text).then(
-				() => ({
-					ok: true as const,
+				(): EditorCommandResult<{ text: string }> => ({
+					ok: true,
 					text,
 					notice: m.video_editor_speech_text_copied(),
-					tone: 'success' as const
+					tone: 'success'
 				}),
 				() => commandFailure('failed', m.interaction_copy_failed())
 			);

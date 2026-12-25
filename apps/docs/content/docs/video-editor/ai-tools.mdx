@@ -8,16 +8,25 @@ Most models run on your device, show their download size up front, and can be ca
 
 ## Edit with the built-in Assistant
 
-Select **Assistant** in the top right of the editor header to open a chat sidebar that can inspect your timeline and make edits directly on your project.
+On the Video Editor's start page, write what you want under **Describe what you want to make**. A new project opens in a fitting size and the Assistant starts on it.
 
-Ask it to do concrete jobs, such as:
+In an open project, select **Assistant** in the top right of the header. The chat opens beside the preview, and the editor stays usable. Ask for concrete jobs, such as:
 
 - "Cut the silences and add bold vertical captions."
 - "Apply a warm look to the three talking clips and duck the music under my voice."
 - "Add a lower third at 0:04 with my name and title, sliding in with Overshoot."
 - "Reframe this talk for 9:16 Shorts with a blurred background."
 
-Every Assistant edit uses the same undoable command layer as the UI, so press <Kbd>⌘</Kbd>+<Kbd>Z</Kbd> if you want to undo a step. When an external MCP agent is connected to your open project, the header status chip shows that the agent is attached. See [Video editing with MCP](/mcp/mcp-guide/video-editing).
+- **Say "this" or "here".** The Assistant knows what is selected and where the playhead is. The selection shows as a chip above the box. Remove the chip to talk about the whole project.
+- **Add files.** Attach, paste or drop pictures, video or sound. They are added to the project's media.
+- **Type /** for ideas that fit the selection. <Kbd>↑</Kbd> in an empty box brings back your last request.
+- **Check each step.** Changes appear under your request as they happen. Select one to go to its place in the editor.
+- **Undo** takes back everything one request changed. If you edited after it, undo your own edit first. <Kbd>⌘</Kbd>+<Kbd>Z</Kbd> works too.
+- **Stop** ends a request at once and keeps the finished steps.
+
+The Assistant asks before it removes more than half of the video. Its conversation stays in this browser tab, also after a reload. To start over, open **More options** and choose **New conversation**. Your saved rules and styles are there under **Preferences**.
+
+When an external MCP agent is connected to your open project, the header status chip shows that the agent is attached. See [Video editing with MCP](/mcp/mcp-guide/video-editing).
 
 ## Generate voiceovers and music
 
@@ -51,7 +60,7 @@ Open **Help > Editor settings** (<Kbd>⌘</Kbd>+<Kbd>,</Kbd>) and select **Model
 ## If something goes wrong
 
 - **If a download is running in the background,** click the save status chip in the header to check progress or cancel it.
-- **If Assistant is unavailable,** check that your OpenPost server or workspace has an AI provider configured. Local tools (speech, voice, music, scenes, and clip enhancements) still work on your device without server AI.
+- **If Assistant is unavailable,** its panel says why: your plan, your access, or a server without an AI provider. You can also [connect your own AI app](/mcp/mcp-guide/video-editing). Local tools (speech, voice, music, scenes, and clip enhancements) still work on your device without server AI.
 - **If a local model runs slowly,** close other heavy tabs or pick a smaller model in **Model and language** (for speech) or **Editor settings > Models**.
 
 <WhatsNext>

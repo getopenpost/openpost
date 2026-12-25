@@ -70,7 +70,7 @@ Commands act on the IDs passed, never on your selection. Timeline times are whol
 | Connect and read  | `editor_sessions`, `editor_context`, `editor_reference`, `timeline_inspect`, `item_inspect`                                                                                     |
 | Find footage      | `media_library`, `media_overview` (up to 200 files in one call, optional contact sheet), `media_inspect`, `media_search`, `transcript_inspect`, `scene_search`, `scene_inspect` |
 | Look at sources   | `media_frame`, `media_storyboard` (up to 48 frames in one sheet)                                                                                                                |
-| Measure sound     | `audio_analyze` (tempo, loudness, timer beeps, intervals, silences, music, applause, laughter)                                                                                  |
+| Measure sound     | `audio_analyze` (tempo, loudness, timer beeps, intervals, silences, possible music and applause)                                                                                |
 | Find the takes    | `media_parts` (splits a long fixed-camera recording into numbered parts, with frames of each), `media.goodMoments` (ranked ranges with reasons)                                 |
 | Analyze on device | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`, `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`                                            |
 | Edit              | `video_edit`, `library_search`, `library_inspect`, `library_apply`, `library_save`                                                                                              |
@@ -222,10 +222,11 @@ Ask: "Show me the frame at 10 seconds, then export the video and attach it to a 
 
 <Steps>
   <Step title="Render the frame.">
-    `preview_render` takes the `frame`. `preview_audio` renders up to 60 seconds per call of either
+    `preview_render` takes the `frame`. `preview_audio` inspects up to 60 seconds per call of either
     the timeline mix (`start_frame` and `end_frame`) or a raw source (`media_id`, `start_seconds`,
-    `end_seconds`) as compact mono audio, auto-paging longer ranges, and always returns transcript
-    words, loudness per second, silences, and cached music, applause and laughter.
+    `end_seconds`), auto-paging longer ranges, and returns transcript words, loudness per second,
+    silences, and cached possible music and applause by default; pass `include_audio: true` if your
+    client can play audio.
   </Step>
   <Step title="Plan the export.">
     `export_preflight` takes the same options as `export_start` and exports nothing. Read its result

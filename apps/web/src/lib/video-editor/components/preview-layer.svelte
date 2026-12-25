@@ -39,6 +39,7 @@
 		shouldQueueReversePlaybackWindow
 	} from '#lib/video-editor/preview/reverse-window.ts';
 	import { previewDiagnostics } from '#lib/video-editor/preview/diagnostics.svelte.ts';
+	import { calculateMediaCropLayout } from '#lib/video-editor/media/crop-layout.ts';
 	import { frameToSourceSeconds } from '#lib/video-editor/media/render-plan.ts';
 	import {
 		audioClipFadeGainAtFrame,
@@ -354,6 +355,34 @@
 	const hasAudioFades = $derived(
 		(item.audioFadeIn ?? 0) > 0 || (item.audioFadeOut ?? 0) > 0 || Boolean(item.audioFadeOffsets)
 	);
+	const resolvedCropLayout = $derived.by(() => {
+		const width = Math.max(1, transform.width ?? canvasWidth);
+		const height = Math.max(1, transform.height ?? canvasHeight);
+		const crop = resolved.crop;
+		if (!crop?.refit) return null;
+		const media = resolved.mediaId ? mediaPool.get(resolved.mediaId) : undefined;
+		const sourceWidth = Math.max(
+			1,
+			resolved.sourceWidth ??
+				media?.width ??
+				(decodedImageElement?.naturalWidth || undefined) ??
+				(mediaElement?.videoWidth || undefined) ??
+				width
+		);
+		const sourceHeight = Math.max(
+			1,
+			resolved.sourceHeight ??
+				media?.height ??
+				(decodedImageElement?.naturalHeight || undefined) ??
+				(mediaElement?.videoHeight || undefined) ??
+				height
+		);
+		return {
+			width,
+			height,
+			layout: calculateMediaCropLayout(sourceWidth, sourceHeight, width, height, crop, 'fill')
+		};
+	});
 	const layerStyle = $derived.by(() => {
 		const width = transform.width ?? canvasWidth;
 		const height = transform.height ?? canvasHeight;
@@ -363,6 +392,22 @@
 		const fadeOpacity = hasVisualFades
 			? visualClipFadeOpacityAtFrame(resolved, visualFrame, timelineStore.fps)
 			: 1;
+		const radiusCss = `${(Math.max(0, transform.cornerRadius ?? 0) / canvasWidth) * 100}cqw`;
+		let clipCss = '';
+		if (resolvedCropLayout) {
+			const { viewportRect } = resolvedCropLayout.layout;
+			const top = Math.max(0, viewportRect.y / resolvedCropLayout.height) * 100;
+			const left = Math.max(0, viewportRect.x / resolvedCropLayout.width) * 100;
+			const right =
+				Math.max(0, 1 - (viewportRect.x + viewportRect.width) / resolvedCropLayout.width) * 100;
+			const bottom =
+				Math.max(0, 1 - (viewportRect.y + viewportRect.height) / resolvedCropLayout.height) * 100;
+			if (top > 0.05 || right > 0.05 || bottom > 0.05 || left > 0.05) {
+				clipCss = `clip-path:inset(${top}% ${right}% ${bottom}% ${left}% round ${radiusCss})`;
+			}
+		} else if (crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0) {
+			clipCss = `clip-path:inset(${Math.max(0, crop.top) * 100}% ${Math.max(0, crop.right) * 100}% ${Math.max(0, crop.bottom) * 100}% ${Math.max(0, crop.left) * 100}%)`;
+		}
 		return [
 			`left:${50 + ((transform.x ?? 0) / canvasWidth) * 100}%`,
 			`top:${50 + ((transform.y ?? 0) / canvasHeight) * 100}%`,
@@ -375,11 +420,17 @@
 					? 0
 					: Math.max(0, Math.min(1, (transform.opacity ?? 1) * opacityMultiplier * fadeOpacity))
 			}`,
-			`border-radius:${(Math.max(0, transform.cornerRadius ?? 0) / canvasWidth) * 100}cqw`,
-			`clip-path:inset(${Math.max(0, crop.top) * 100}% ${Math.max(0, crop.right) * 100}% ${Math.max(0, crop.bottom) * 100}% ${Math.max(0, crop.left) * 100}%)`
-		].join(';');
+			`border-radius:${radiusCss}`,
+			clipCss
+		]
+			.filter(Boolean)
+			.join(';');
 	});
-	const mediaCropStyle = 'left:0;top:0;width:100%;height:100%';
+	const mediaCropStyle = $derived.by(() => {
+		if (!resolvedCropLayout) return 'left:0;top:0;width:100%;height:100%';
+		const { mediaRect } = resolvedCropLayout.layout;
+		return `left:${(mediaRect.x / resolvedCropLayout.width) * 100}%;top:${(mediaRect.y / resolvedCropLayout.height) * 100}%;width:${(mediaRect.width / resolvedCropLayout.width) * 100}%;height:${(mediaRect.height / resolvedCropLayout.height) * 100}%`;
+	});
 	const activeSubtitle = $derived(
 		resolved.type === 'subtitle'
 			? selectCuesAtFrame(resolved.cues ?? [], visualFrame - captionTimelineOffset(resolved))[0]
@@ -1716,7 +1767,7 @@
 >
 	{#if resolved.type === 'video' && previewMediaUrl}
 		<!-- Pooled <video> element mounts here to keep decoders warm across cuts and scrubs. -->
-		<div bind:this={videoHost} class="absolute inset-0"></div>
+		<div bind:this={videoHost} class="absolute" style={mediaCropStyle}></div>
 		{#if usesSeparateProxyAudio && audioUrl}
 			<!-- svelte-ignore a11y_media_has_caption -- proxy visuals keep source audio hidden -->
 			<audio bind:this={proxyAudioElement} src={audioUrl}></audio>
@@ -1727,7 +1778,7 @@
 			src={url}
 			alt=""
 			class="absolute object-fill"
-			style={mediaCropStyle}
+			style={`${mediaCropStyle};image-orientation:from-image`}
 			hidden={animatedRevision > 0}
 		/>
 		{#if isAnimatedImageItem}

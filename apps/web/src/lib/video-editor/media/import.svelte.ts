@@ -209,6 +209,7 @@ export async function importFile(
 				storageType: effectiveStorageMode === 'copy' ? 'workspace' : 'handle',
 				fileHandle: storedHandle,
 				fileLastModified,
+				...(probe.dateTaken !== undefined && { dateTaken: probe.dateTaken }),
 				...sourceIdentity,
 				fileName: file.name,
 				fileSize: file.size,

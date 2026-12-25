@@ -131,6 +131,61 @@ export type PlanarKernel = {
 		width: number,
 		height: number
 	): void;
+	/** Half the size each way for 16-bit (10/12-bit) YUV planes. `width` and `height` are the target's. */
+	halvePlane16(
+		source: number,
+		sourceStrideBytes: number,
+		target: number,
+		targetStrideBytes: number,
+		width: number,
+		height: number
+	): void;
+	/** Bake a 65x65x65 HDR 3D YUV->YUV table from precomputed 1D EOTF/OOTF/OETF tables. */
+	bakeHdrLattice(tables: number, scratch: number, lutOut: number): void;
+	/** Apply a baked 65x65x65 HDR 3D table to 10/12-bit 4:2:0 planes, writing BT.709 limited-range I420. */
+	applyHdrLook10(
+		lut: number,
+		srcY: number,
+		srcU: number,
+		srcV: number,
+		srcYStride: number,
+		srcUvStride: number,
+		dstY: number,
+		dstU: number,
+		dstV: number,
+		dstYStride: number,
+		dstUvStride: number,
+		width: number,
+		height: number,
+		shiftDown: number
+	): void;
+	/** Apply a baked 65x65x65 HDR 3D table to 8-bit 4:2:0 planes, writing BT.709 limited-range I420. */
+	applyHdrLook8(
+		lut: number,
+		srcY: number,
+		srcU: number,
+		srcV: number,
+		srcYStride: number,
+		srcUvStride: number,
+		dstY: number,
+		dstU: number,
+		dstV: number,
+		dstYStride: number,
+		dstUvStride: number,
+		width: number,
+		height: number
+	): void;
+	/** Convert limited-range BT.709 I420 planes to opaque sRGB RGBA bytes. */
+	bt709I420ToRgba(
+		srcY: number,
+		srcU: number,
+		srcV: number,
+		srcYStride: number,
+		srcUvStride: number,
+		dstRgba: number,
+		width: number,
+		height: number
+	): void;
 	/** Opaque RGBA of even size into tight planes. */
 	convertPixels(
 		source: number,
@@ -150,6 +205,11 @@ function binary(): Uint8Array<ArrayBuffer> {
 	const bytes = new Uint8Array(text.length);
 	for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
 	return bytes;
+}
+
+/** Pre-compiles the WebAssembly module once per thread without allocating plane memory. */
+export function warmPlanarKernel(): void {
+	compiled ??= new WebAssembly.Module(binary());
 }
 
 /** Small enough to compile at once, also on a page. Throws where SIMD is missing. */

@@ -495,6 +495,12 @@ describe('Preview / Export / Memory compositor parity for Steady & Hide', () => 
 		const evaluated = evaluateMotionFrame(hiddenClip, 2, 30);
 
 		const originalGetContext = OffscreenCanvas.prototype.getContext;
+		// SAFETY: Narrow to the 2D overload because Function.prototype.call resolves only the last overload (webgpu).
+		const callOriginal2d = originalGetContext as (
+			this: OffscreenCanvas,
+			contextId: '2d',
+			options?: CanvasRenderingContext2DSettings
+		) => OffscreenCanvasRenderingContext2D | null;
 		const stubOffscreen2d = (
 			shouldFail: (canvas: OffscreenCanvas, options?: CanvasRenderingContext2DSettings) => boolean
 		): (() => void) => {
@@ -504,7 +510,7 @@ describe('Preview / Export / Memory compositor parity for Steady & Hide', () => 
 				options?: CanvasRenderingContext2DSettings
 			): OffscreenCanvasRenderingContext2D | null {
 				if (contextId === '2d' && shouldFail(this, options)) return null;
-				return originalGetContext.call(this, contextId, options);
+				return callOriginal2d.call(this, contextId, options);
 			}
 			// SAFETY: test overrides OffscreenCanvas.prototype.getContext for 2D context creation only.
 			OffscreenCanvas.prototype.getContext = wrapped as typeof OffscreenCanvas.prototype.getContext;

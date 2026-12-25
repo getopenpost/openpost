@@ -1279,6 +1279,14 @@ async function runVideoBatch(
 	return { changedIDs, results };
 }
 
+/** MCP delivers a picture only from the top of a result, so a command's picture moves there. */
+function sheetOf(results: Record<string, unknown>[]): Record<string, unknown> {
+	const [{ image_base64, mime_type, width_px, height_px, ...first } = {}, ...rest] = results;
+	return image_base64 === undefined
+		? { results }
+		: { results: [first, ...rest], image_base64, mime_type, width_px, height_px };
+}
+
 export interface VideoAgentContext {
 	revealItem?: (id: string) => void;
 	importAsset?: ProjectAssetImporter;
@@ -2150,7 +2158,7 @@ export async function handleVideoAgentRequest(
 				before_revision: revision,
 				after_revision: nextRevision,
 				changed_ids: receipt.changedIDs,
-				results: receipt.results,
+				...sheetOf(receipt.results),
 				preview_state: 'pending',
 				persistence_state: 'pending',
 				undo_available: agentHistoryState(currentAgentChange()).canUndo

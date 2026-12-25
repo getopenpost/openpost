@@ -1,11 +1,13 @@
 /**
- * Lightweight header-only image dimension and animation inspection.
+ * Lightweight header-only image dimension, EXIF, and animation inspection.
  *
- * Reads at most the first 256 KB of an image Blob to extract display dimensions
- * (including JPEG EXIF orientation even after large 64 KB APP1 + ICC blocks)
- * and determine whether the container can be animated, avoiding full-resolution
- * bitmap decodes and whole-file reads for static 12 MP photos.
+ * Reads at most the first 256 KB of an image Blob once to extract display
+ * dimensions, EXIF orientation and capture time (via `./exif`), and whether
+ * the container can be animated, avoiding full-resolution bitmap decodes and
+ * whole-file reads for static 12 MP photos.
  */
+
+import { exifOrientationSwapsAxes, parseImageExif, type ImageExifMetadata } from './exif';
 
 export const IMAGE_HEADER_BYTES = 262_144;
 
@@ -14,6 +16,11 @@ export interface ImageHeaderInfo {
 	height: number;
 	/** True when the container may contain multiple frames and needs ImageDecoder. */
 	maybeAnimated: boolean;
+}
+
+export interface ImageHeaderProbe {
+	header: ImageHeaderInfo | null;
+	exif: ImageExifMetadata;
 }
 
 function readUint16(bytes: Uint8Array, offset: number, littleEndian: boolean): number {
@@ -36,43 +43,10 @@ function readUint32(bytes: Uint8Array, offset: number, littleEndian: boolean): n
 				0;
 }
 
-function parseExifOrientation(bytes: Uint8Array, start: number, end: number): number {
-	// Expect "Exif\0\0" followed by TIFF header ("II" or "MM").
-	if (end - start < 14) return 1;
-	if (
-		bytes[start] !== 0x45 ||
-		bytes[start + 1] !== 0x78 ||
-		bytes[start + 2] !== 0x69 ||
-		bytes[start + 3] !== 0x66 ||
-		bytes[start + 4] !== 0x00 ||
-		bytes[start + 5] !== 0x00
-	) {
-		return 1;
-	}
-	const tiff = start + 6;
-	const littleEndian = bytes[tiff] === 0x49 && bytes[tiff + 1] === 0x49;
-	const bigEndian = bytes[tiff] === 0x4d && bytes[tiff + 1] === 0x4d;
-	if (!littleEndian && !bigEndian) return 1;
-	if (readUint16(bytes, tiff + 2, littleEndian) !== 42) return 1;
-	const ifdOffset = readUint32(bytes, tiff + 4, littleEndian);
-	const ifd = tiff + ifdOffset;
-	if (ifd + 2 > end) return 1;
-	const count = readUint16(bytes, ifd, littleEndian);
-	for (let i = 0; i < count; i++) {
-		const entry = ifd + 2 + i * 12;
-		if (entry + 12 > end) break;
-		const tag = readUint16(bytes, entry, littleEndian);
-		if (tag === 0x0112) {
-			return readUint16(bytes, entry + 8, littleEndian);
-		}
-	}
-	return 1;
-}
-
-function parseJpeg(bytes: Uint8Array): ImageHeaderInfo | null {
+function parseJpeg(bytes: Uint8Array, exif: ImageExifMetadata): ImageHeaderInfo | null {
 	if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
 	let offset = 2;
-	let orientation = 1;
+	const swapped = exifOrientationSwapsAxes(exif.orientation);
 	while (offset + 4 <= bytes.length) {
 		if (bytes[offset] !== 0xff) break;
 		while (offset < bytes.length && bytes[offset] === 0xff) offset++;
@@ -83,9 +57,7 @@ function parseJpeg(bytes: Uint8Array): ImageHeaderInfo | null {
 		if (offset + 2 > bytes.length) break;
 		const length = readUint16(bytes, offset, false);
 		if (length < 2 || offset + length > bytes.length) break;
-		if (marker === 0xe1 && orientation === 1) {
-			orientation = parseExifOrientation(bytes, offset + 2, offset + length);
-		} else if (
+		if (
 			(marker >= 0xc0 && marker <= 0xc3) ||
 			(marker >= 0xc5 && marker <= 0xc7) ||
 			(marker >= 0xc9 && marker <= 0xcb) ||
@@ -95,7 +67,6 @@ function parseJpeg(bytes: Uint8Array): ImageHeaderInfo | null {
 			const rawHeight = readUint16(bytes, offset + 3, false);
 			const rawWidth = readUint16(bytes, offset + 5, false);
 			if (rawWidth > 0 && rawHeight > 0) {
-				const swapped = orientation >= 5 && orientation <= 8;
 				return {
 					width: swapped ? rawHeight : rawWidth,
 					height: swapped ? rawWidth : rawHeight,
@@ -159,7 +130,7 @@ function parsePng(bytes: Uint8Array): ImageHeaderInfo | null {
 	return { width, height, maybeAnimated };
 }
 
-function parseWebp(bytes: Uint8Array): ImageHeaderInfo | null {
+function parseWebp(bytes: Uint8Array, exif: ImageExifMetadata): ImageHeaderInfo | null {
 	if (
 		bytes.length < 30 ||
 		bytes[0] !== 0x52 ||
@@ -173,34 +144,51 @@ function parseWebp(bytes: Uint8Array): ImageHeaderInfo | null {
 	) {
 		return null;
 	}
+	const swapped = exifOrientationSwapsAxes(exif.orientation);
 	const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
+	let rawWidth = 0;
+	let rawHeight = 0;
+	let maybeAnimated = false;
 	if (chunk === 'VP8X') {
 		const flags = bytes[20]!;
-		const width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
-		const height = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
-		return width > 0 && height > 0 ? { width, height, maybeAnimated: (flags & 0x02) !== 0 } : null;
-	}
-	if (chunk === 'VP8 ' && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
-		const width = readUint16(bytes, 26, true) & 0x3fff;
-		const height = readUint16(bytes, 28, true) & 0x3fff;
-		return width > 0 && height > 0 ? { width, height, maybeAnimated: false } : null;
-	}
-	if (chunk === 'VP8L' && bytes[20] === 0x2f) {
+		rawWidth = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
+		rawHeight = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
+		maybeAnimated = (flags & 0x02) !== 0;
+	} else if (chunk === 'VP8 ' && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+		rawWidth = readUint16(bytes, 26, true) & 0x3fff;
+		rawHeight = readUint16(bytes, 28, true) & 0x3fff;
+	} else if (chunk === 'VP8L' && bytes[20] === 0x2f) {
 		const bits = readUint32(bytes, 21, true);
-		const width = (bits & 0x3fff) + 1;
-		const height = ((bits >>> 14) & 0x3fff) + 1;
-		return width > 0 && height > 0 ? { width, height, maybeAnimated: false } : null;
+		rawWidth = (bits & 0x3fff) + 1;
+		rawHeight = ((bits >>> 14) & 0x3fff) + 1;
+	} else {
+		return null;
 	}
-	return null;
+	if (!(rawWidth > 0) || !(rawHeight > 0)) return null;
+	return {
+		width: swapped ? rawHeight : rawWidth,
+		height: swapped ? rawWidth : rawHeight,
+		maybeAnimated
+	};
+}
+
+export function parseImageHeaderAndExifBytes(bytes: Uint8Array): ImageHeaderProbe {
+	const exif = parseImageExif(bytes);
+	const header = parseJpeg(bytes, exif) ?? parsePng(bytes) ?? parseWebp(bytes, exif);
+	return { header, exif };
 }
 
 export function parseImageHeaderBytes(bytes: Uint8Array): ImageHeaderInfo | null {
-	return parseJpeg(bytes) ?? parsePng(bytes) ?? parseWebp(bytes);
+	return parseImageHeaderAndExifBytes(bytes).header;
 }
 
-export async function probeImageHeader(blob: Blob): Promise<ImageHeaderInfo | null> {
+export async function probeImageHeaderWithExif(blob: Blob): Promise<ImageHeaderProbe> {
 	const bytes = new Uint8Array(
 		await blob.slice(0, Math.min(blob.size, IMAGE_HEADER_BYTES)).arrayBuffer()
 	);
-	return parseImageHeaderBytes(bytes);
+	return parseImageHeaderAndExifBytes(bytes);
+}
+
+export async function probeImageHeader(blob: Blob): Promise<ImageHeaderInfo | null> {
+	return (await probeImageHeaderWithExif(blob)).header;
 }

@@ -7,6 +7,8 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 	import type { TransitionDirection } from '#lib/video-editor/project/types.ts';
@@ -21,6 +23,16 @@
 		type TransitionDragData
 	} from '#lib/video-editor/timeline/transition-drop.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import DefinitionMenuItems from './definitions/definition-menu-items.svelte';
+	import DefinitionTools from './definitions/definition-tools.svelte';
+	import { definitionIsReady } from '#lib/video-editor/definitions/runtime.ts';
+	import { yourDefinitions } from '#lib/video-editor/definitions/project.ts';
+	import {
+		definitionReference,
+		isTransitionDefinition,
+		type CustomDefinition
+	} from '#lib/video-editor/definitions/types.ts';
+	import { bringDefinitions, showDefinitions } from '#lib/video-editor/library/definitions.ts';
 	import TransitionThumbnail from './transition-thumbnail.svelte';
 	import Gallery from './gallery/gallery.svelte';
 	import { applyToHint } from './gallery/gallery-hints';
@@ -39,7 +51,10 @@
 		presentation: string;
 		direction?: TransitionDirection;
 		entry?: LibraryEntry;
+		custom?: CustomDefinition;
 	}
+
+	let tools = $state<DefinitionTools>();
 
 	let query = $state('');
 	let showAll = $state(false);
@@ -72,6 +87,17 @@
 		};
 	}
 
+	const yours = $derived<GallerySection<TransitionItem>>({
+		id: 'yours',
+		label: m.video_editor_definition_yours(),
+		items: yourDefinitions()
+			.filter(isTransitionDefinition)
+			.map((custom) => {
+				const reference = definitionReference(custom);
+				return { id: reference, label: custom.name, presentation: reference, custom };
+			})
+	});
+
 	const sections = $derived.by((): GallerySection<TransitionItem>[] => {
 		const saved: GallerySection<TransitionItem> = {
 			id: 'saved',
@@ -92,16 +118,18 @@
 		};
 		if (!showAll && query.trim() === '')
 			return [
+				yours,
 				saved,
 				{
 					id: 'curated',
 					label: m.video_editor_transitions(),
 					items: catalog.curated.map(toItem),
-					hideHeading: saved.items.length === 0,
+					hideHeading: saved.items.length + yours.items.length === 0,
 					footer: catalog.all.length > catalog.curated.length
 				}
 			];
 		return [
+			yours,
 			saved,
 			...CATEGORIES.map((category) => ({
 				id: category.id,
@@ -119,8 +147,16 @@
 		return m.video_editor_gallery_transition_hint();
 	}
 
-	function apply(item: TransitionItem): void {
-		onapply(item.presentation, item.direction);
+	async function apply(item: TransitionItem): Promise<void> {
+		const { entry } = item;
+		if (entry?.recipe.kind === 'transition' && entry.recipe.definitions) {
+			try {
+				onapply((await bringDefinitions(entry.recipe)).presentation, item.direction);
+			} catch (cause) {
+				showToast(toUserMessage(cause, m.video_editor_library_failed()), 'error');
+				return;
+			}
+		} else onapply(item.presentation, item.direction);
 		if (item.entry) void videoLibrary.update(item.entry, { lastUsed: Date.now() });
 	}
 
@@ -145,16 +181,30 @@
 		renameOpen = true;
 	}
 
+	$effect(() => void showDefinitions(savedEntries('transition').map(({ recipe }) => recipe)));
+
 	onDestroy(clearTransitionDragData);
 </script>
 
 {#snippet thumb(item: TransitionItem, active: boolean)}
-	<TransitionThumbnail presentationId={item.presentation} direction={item.direction} {active} />
+	{#if definitionIsReady(item.presentation)}
+		<TransitionThumbnail presentationId={item.presentation} direction={item.direction} {active} />
+	{/if}
 {/snippet}
 
 {#snippet savedMenu(item: TransitionItem)}
-	{#if item.entry}<SavedMenuItems entry={item.entry} onrename={startRename} />{/if}
+	{#if item.entry}
+		<SavedMenuItems entry={item.entry} onrename={startRename} />
+	{:else if item.custom}
+		<DefinitionMenuItems
+			definition={item.custom}
+			onedit={(custom) => tools?.edit(custom)}
+			onduplicate={(custom) => tools?.duplicate(custom)}
+		/>
+	{/if}
 {/snippet}
+
+{#snippet before()}<DefinitionTools bind:this={tools} kind="transition" />{/snippet}
 
 {#snippet showAllFooter(_section: string)}
 	<Button size="sm" variant="ghost" class="h-7 w-full text-xs" onclick={() => (showAll = true)}>
@@ -172,11 +222,12 @@
 	searchPlaceholder={m.video_editor_transition_search()}
 	{thumb}
 	{hint}
-	onactivate={apply}
+	onactivate={(item) => void apply(item)}
 	ondragstart={startDrag}
 	ondragend={clearTransitionDragData}
 	menu={savedMenu}
-	hasMenu={(item) => Boolean(item.entry)}
+	hasMenu={(item) => Boolean(item.entry || item.custom)}
+	{before}
 	sectionFooter={showAllFooter}
 />
 {#if renaming}

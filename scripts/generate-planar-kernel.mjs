@@ -9,7 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const kernel = resolve(root, "apps/web/src/lib/video-editor/media/planar-kernel");
 const target = join(kernel, "kernel-binary.ts");
 const sources = new Map();
-for (const name of ["index", "look"])
+for (const name of ["index", "look", "hdr"])
   sources.set(`${name}.ts`, await readFile(join(kernel, `assembly/${name}.as`), "utf8"));
 
 let wasm;

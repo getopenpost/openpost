@@ -1,5 +1,7 @@
 import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { VideoSample, VideoSampleSink, VideoSinkDecoderOptions } from 'mediabunny';
+import { isHdrColorSpace, type HdrColorSpaceInit } from './hdr-color-info';
+import { toneMapHdrVideoFrameToSdr } from './hdr-tone-map';
 import { SAME_TIME } from './render-plan';
 
 type HardwareAcceleration = NonNullable<VideoSinkDecoderOptions['hardwareAcceleration']>;
@@ -41,6 +43,10 @@ interface DecoderOptions {
 	hardwareAcceleration?: HardwareAcceleration;
 	/** Return native full-size VideoFrames directly so the GPU compositor scales in one pass. */
 	directGpuFrame?: boolean;
+	/** Probed track colorSpace, used when decoded frames omit HDR transfer tags. */
+	sourceColorSpace?: HdrColorSpaceInit | null;
+	/** Probed codec string (for Dolby Vision detection). */
+	sourceCodec?: string | null;
 }
 
 function isWebCodecsDecodingError(error: unknown): boolean {
@@ -153,15 +159,56 @@ export class ResilientVideoFrameDecoder {
 			await this.advance(timestamp, upcoming);
 		if (!this.current) return null;
 		if (asDecoded) {
-			this.decoded ??= {
-				...this.drawnSize(this.current),
-				source: this.current.toVideoFrame(),
-				turns: this.current.rotation / 90
-			};
+			if (!this.decoded) {
+				if (this.isHdrSample(this.current)) {
+					const raw = this.current.toVideoFrame();
+					const size = this.drawnSize(this.current);
+					const quarterTurns = Math.abs(Math.round(this.current.rotation / 90)) % 2;
+					try {
+						const mapped = await toneMapHdrVideoFrameToSdr(raw, {
+							colorSpace: this.effectiveColorSpace(raw),
+							targetWidth: quarterTurns === 1 ? size.height : size.width,
+							targetHeight: quarterTurns === 1 ? size.width : size.height,
+							halveOnly: true
+						});
+						this.decoded = {
+							...size,
+							source: mapped,
+							turns: this.current.rotation / 90
+						};
+					} finally {
+						raw.close();
+					}
+				} else {
+					this.decoded = {
+						...this.drawnSize(this.current),
+						source: this.current.toVideoFrame(),
+						turns: this.current.rotation / 90
+					};
+				}
+			}
 			return this.decoded;
 		}
 		this.rendered ??= await this.renderSample(this.current);
 		return this.rendered;
+	}
+
+	private effectiveColorSpace(frame: VideoFrame): HdrColorSpaceInit {
+		const frameSpace: HdrColorSpaceInit = frame.colorSpace;
+		const track = this.options.sourceColorSpace;
+		return {
+			primaries: frameSpace.primaries ?? track?.primaries ?? undefined,
+			transfer: frameSpace.transfer ?? track?.transfer ?? undefined,
+			matrix: frameSpace.matrix ?? track?.matrix ?? undefined,
+			fullRange: frameSpace.fullRange ?? track?.fullRange ?? undefined
+		};
+	}
+
+	private isHdrSample(sample: VideoSample): boolean {
+		return (
+			isHdrColorSpace(sample.colorSpace, this.options.sourceCodec) ||
+			isHdrColorSpace(this.options.sourceColorSpace, this.options.sourceCodec)
+		);
 	}
 
 	private async advance(timestamp: number, upcoming: UpcomingTimes): Promise<void> {
@@ -261,6 +308,24 @@ export class ResilientVideoFrameDecoder {
 	}
 
 	private async renderSample(sample: VideoSample): Promise<RenderedVideoFrame> {
+		const size = this.drawnSize(sample);
+		const { width, height } = size;
+		if (this.isHdrSample(sample)) {
+			const raw = sample.toVideoFrame();
+			try {
+				return {
+					...size,
+					source: await toneMapHdrVideoFrameToSdr(raw, {
+						colorSpace: this.effectiveColorSpace(raw),
+						targetWidth: width,
+						targetHeight: height,
+						rotation: sample.rotation
+					})
+				};
+			} finally {
+				raw.close();
+			}
+		}
 		if (this.options.directGpuFrame && this.reverseCapacity === 0 && sample.rotation === 0) {
 			return {
 				width: sample.displayWidth,
@@ -271,8 +336,6 @@ export class ResilientVideoFrameDecoder {
 				source: sample.toVideoFrame()
 			};
 		}
-		const size = this.drawnSize(sample);
-		const { width, height } = size;
 		return {
 			...size,
 			source:

@@ -228,7 +228,18 @@
 			).size > 1 &&
 			items.some((item) => item.type === 'video')
 	);
-	const hasColorMenu = $derived(Boolean(gradeSourceItem) || canPasteGrade);
+	const editableVisualTargetIds = $derived(
+		items
+			.filter(
+				(item) =>
+					item.type !== 'audio' && !isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
+			)
+			.map((item) => item.id)
+	);
+	const canMatchSelectedClips = $derived(editableVisualTargetIds.length >= 2);
+	const hasColorMenu = $derived(
+		Boolean(gradeSourceItem) || canPasteGrade || editableVisualTargetIds.length > 0
+	);
 	const hasEnhanceMenu = $derived(primaryItem !== undefined && enhance !== null && canEnhance);
 	const hasSubmenus = $derived(
 		hasAudioMenu || hasCaptionsMenu || hasColorMenu || hasEnhanceMenu || !multiple
@@ -548,6 +559,22 @@
 		{#if canPasteGrade}
 			<ContextMenu.Item onclick={() => run('grade.paste', { itemIds: gradeTargetItemIds })}>
 				{m.video_editor_color_paste_grade()}
+			</ContextMenu.Item>
+		{/if}
+		{#if editableVisualTargetIds.length > 0}
+			<ContextMenu.Item onclick={() => run('color.auto', { itemIds: editableVisualTargetIds })}>
+				{m.video_editor_color_tool_auto_balance()}
+			</ContextMenu.Item>
+		{/if}
+		{#if canMatchSelectedClips}
+			<ContextMenu.Item
+				onclick={() =>
+					run('color.match', {
+						reference: editableVisualTargetIds[0]!,
+						itemIds: editableVisualTargetIds.slice(1)
+					})}
+			>
+				{m.video_editor_color_match_to_first()}
 			</ContextMenu.Item>
 		{/if}
 	{/snippet}

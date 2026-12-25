@@ -13,6 +13,7 @@ import {
 	snapImageEditorResize,
 	type ImageEditorPointSnap
 } from './snapping';
+import { equalSpacing, type SpacingBox, type SpacingGap } from './equal-spacing';
 import type { SelectionPoint } from './selection';
 
 interface SnapPage {
@@ -35,7 +36,16 @@ interface Guides {
 interface Candidates {
 	x: number[];
 	y: number[];
+	/** The other layers, for equal gaps. */
+	boxes: LayerBox[];
 	threshold: number;
+}
+
+interface LayerBox {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
 }
 
 /** Pulls moved, resized and drawn points to the page, guides, grid and other layers. */
@@ -45,6 +55,7 @@ export class SnapGuides {
 	private gridSize = 0;
 	private gesture: { target: FabricObject; candidates: Candidates } | null = null;
 	private lines: GuideLines = { x: null, y: null };
+	private spacing: { object: FabricObject; path: string } | null = null;
 
 	constructor(private readonly page: () => SnapPage) {}
 
@@ -67,6 +78,7 @@ export class SnapGuides {
 	reset(): void {
 		this.gesture = null;
 		this.lines = { x: null, y: null };
+		this.spacing = null;
 	}
 
 	endGesture(): void {
@@ -108,12 +120,19 @@ export class SnapGuides {
 
 	snapMove(target: FabricObject, bypass: boolean): void {
 		if (!this.enabled || bypass) return this.hide();
-		const { x, y, threshold } = this.gestureCandidates(target);
-		const horizontal = nearestEdge(target.left ?? 0, target.getScaledWidth(), x, threshold);
-		const vertical = nearestEdge(target.top ?? 0, target.getScaledHeight(), y, threshold);
-		if (horizontal) target.left = horizontal.start;
-		if (vertical) target.top = vertical.start;
+		const { x, y, boxes, threshold } = this.gestureCandidates(target);
+		const layer = layerBox(target);
+		const horizontal = nearestEdge(layer.left, layer.width, x, threshold);
+		const vertical = nearestEdge(layer.top, layer.height, y, threshold);
+		// An edge or centre line wins; equal gaps fill in where there is none.
+		const across = horizontal
+			? null
+			: equalSpacing(columnSpan(layer), boxes.map(columnSpan), threshold);
+		const down = vertical ? null : equalSpacing(rowSpan(layer), boxes.map(rowSpan), threshold);
+		target.left = horizontal?.start ?? across?.start ?? layer.left;
+		target.top = vertical?.start ?? down?.start ?? layer.top;
 		this.show(horizontal?.guide ?? null, vertical?.guide ?? null);
+		this.showSpacing(across?.gaps ?? [], down?.gaps ?? []);
 	}
 
 	snapResize(target: FabricObject, corner: string, bypass: boolean): void {
@@ -151,20 +170,19 @@ export class SnapGuides {
 		const { canvas, width, height } = this.page();
 		const x = [0, width / 2, width, ...this.guides.vertical];
 		const y = [0, height / 2, height, ...this.guides.horizontal];
+		const boxes: LayerBox[] = [];
 		if (this.gridSize > 0) {
 			for (let line = this.gridSize; line < width; line += this.gridSize) x.push(line);
 			for (let line = this.gridSize; line < height; line += this.gridSize) y.push(line);
 		}
 		for (const object of imageEditorFabricObjects(canvas?.getObjects() ?? [])) {
 			if (!object.__imageEditorLayerID || !includes(object)) continue;
-			const left = object.left ?? 0;
-			const top = object.top ?? 0;
-			const objectWidth = object.getScaledWidth();
-			const objectHeight = object.getScaledHeight();
-			x.push(left, left + objectWidth / 2, left + objectWidth);
-			y.push(top, top + objectHeight / 2, top + objectHeight);
+			const box = layerBox(object);
+			boxes.push(box);
+			x.push(box.left, box.left + box.width / 2, box.left + box.width);
+			y.push(box.top, box.top + box.height / 2, box.top + box.height);
 		}
-		return { x, y, threshold: SNAP_SCREEN_PX / this.screenZoom() };
+		return { x, y, boxes, threshold: SNAP_SCREEN_PX / this.screenZoom() };
 	}
 
 	private screenZoom(): number {
@@ -177,6 +195,38 @@ export class SnapGuides {
 	private show(guideX: number | null, guideY: number | null): void {
 		this.showLine('x', guideX);
 		this.showLine('y', guideY);
+		this.showSpacing([], []);
+	}
+
+	/** Draws a line with end ticks across every equal gap. */
+	private showSpacing(across: readonly SpacingGap[], down: readonly SpacingGap[]): void {
+		const { canvas, fabric } = this.page();
+		const pixel = 1 / this.screenZoom();
+		const tick = 5 * pixel;
+		const path = [
+			...across.map(
+				({ from, to, cross }) =>
+					`M ${from} ${cross - tick} V ${cross + tick} M ${from} ${cross} H ${to} M ${to} ${cross - tick} V ${cross + tick}`
+			),
+			...down.map(
+				({ from, to, cross }) =>
+					`M ${cross - tick} ${from} H ${cross + tick} M ${cross} ${from} V ${to} M ${cross - tick} ${to} H ${cross + tick}`
+			)
+		].join(' ');
+		if (path === (this.spacing?.path ?? '')) return;
+		if (this.spacing) canvas?.remove(this.spacing.object);
+		this.spacing = null;
+		if (!path || !canvas || !fabric) return;
+		const object: FabricObject = new fabric.Path(path, {
+			fill: '',
+			stroke: '#f97316',
+			strokeWidth: 1.5 * pixel,
+			selectable: false,
+			evented: false,
+			excludeFromExport: true
+		});
+		this.spacing = { object, path };
+		canvas.add(object);
 	}
 
 	private showLine(axis: 'x' | 'y', at: number | null): void {
@@ -206,6 +256,33 @@ export class SnapGuides {
 		this.lines[axis] = created;
 		canvas.add(created);
 	}
+}
+
+function layerBox(object: FabricObject): LayerBox {
+	return {
+		left: object.left ?? 0,
+		top: object.top ?? 0,
+		width: object.getScaledWidth(),
+		height: object.getScaledHeight()
+	};
+}
+
+function columnSpan(box: LayerBox): SpacingBox {
+	return {
+		start: box.left,
+		end: box.left + box.width,
+		crossStart: box.top,
+		crossEnd: box.top + box.height
+	};
+}
+
+function rowSpan(box: LayerBox): SpacingBox {
+	return {
+		start: box.top,
+		end: box.top + box.height,
+		crossStart: box.left,
+		crossEnd: box.left + box.width
+	};
 }
 
 /** Where the start, middle or end of a span would land on the closest candidate. */

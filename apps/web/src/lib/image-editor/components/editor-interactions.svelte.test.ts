@@ -114,7 +114,11 @@ it.each(['layer', 'page'])(
 			await screen.getByRole('treeitem', { name: /Other/ }).click();
 			await userEvent.keyboard('{F2}');
 		} else {
-			await screen.getByRole('button', { name: 'Rename page' }).click();
+			await screen
+				.getByTestId('image-editor-page-strip')
+				.getByRole('button', { name: 'More actions' })
+				.click();
+			await screen.getByRole('menuitem', { name: 'Rename page' }).click();
 		}
 		await screen
 			.getByRole('textbox', {

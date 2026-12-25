@@ -5,7 +5,10 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+	ALL_FORMATS,
+	BlobSource,
 	BufferTarget,
+	Input,
 	Output,
 	VideoSample,
 	VideoSampleSource,
@@ -14,8 +17,12 @@ import {
 } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { TimelineItem } from '../project/types.ts';
-import { CanvasStackCompositor } from '../media/canvas-stack-compositor.ts';
+import { CanvasStackCompositor, drawTransformedLayer } from '../media/canvas-stack-compositor.ts';
 import { extractFreezeFrame } from '../media/freeze-frame.ts';
+import {
+	analyzeVideoTrackRange,
+	mergeCameraMotionSamples
+} from '../media/source-motion/camera-motion-range.ts';
 import { VIDEO_COLOR_SPACE } from '../media/planar-picture.ts';
 import { VideoPictureComposer, type PictureLayer } from '../media/video-picture-composer.ts';
 import { evaluateMotionFrame } from './frame-state.ts';
@@ -386,6 +393,204 @@ describe('Preview / Export / Memory compositor parity for Steady & Hide', () => 
 			expect(pixels[cornerAt]!).toBeGreaterThan(200);
 		} finally {
 			bitmap.close();
+		}
+	});
+
+	it('decodes only the requested clip range on a long file and joins keyframe splits cleanly', async () => {
+		const fw = 160;
+		const fh = 90;
+		const fps = 10;
+		const totalSeconds = 15;
+		const totalFrames = fps * totalSeconds; // 150 frames, keyframes every 10 frames (1 s)
+		const codec = await getFirstEncodableVideoCodec(['vp8', 'vp9'], {
+			width: fw,
+			height: fh,
+			bitrate: 300_000
+		});
+		expect(codec).not.toBeNull();
+		const target = new BufferTarget();
+		const output = new Output({ format: new WebMOutputFormat(), target });
+		const source = new VideoSampleSource({
+			codec: codec!,
+			bitrate: 300_000,
+			keyFrameInterval: 1
+		});
+		output.addVideoTrack(source, { frameRate: fps });
+		await output.start();
+		const drawCanvas = new OffscreenCanvas(fw, fh);
+		const ctx = drawCanvas.getContext('2d')!;
+		for (let i = 0; i < totalFrames; i++) {
+			ctx.fillStyle = '#202020';
+			ctx.fillRect(0, 0, fw, fh);
+			// Textured panning grid so every frame pair has measurable camera motion.
+			const shift = (i * 1.5) % 24;
+			ctx.fillStyle = '#e0e0e0';
+			for (let gx = -24; gx < fw + 24; gx += 18) {
+				for (let gy = -24; gy < fh + 24; gy += 18) {
+					ctx.fillRect(gx + shift, gy + ((i * 0.5) % 18), 7, 7);
+				}
+			}
+			const sample = new VideoSample(drawCanvas, { timestamp: i / fps, duration: 1 / fps });
+			await source.add(sample, { keyFrame: i % fps === 0 });
+			sample.close();
+		}
+		await output.finalize();
+
+		const blob = new Blob([target.buffer!], { type: 'video/webm' });
+		const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+		try {
+			const track = await input.getPrimaryVideoTrack();
+			expect(track).not.toBeNull();
+
+			// Measuring a 5 s clip [5s..10s] out of a 15 s file must decode only its range (<< 150 frames).
+			const rangeRes = await analyzeVideoTrackRange(track!, {
+				startSeconds: 5,
+				endSeconds: 10
+			});
+			expect(rangeRes.decodedFrames).toBeGreaterThanOrEqual(45);
+			expect(rangeRes.decodedFrames).toBeLessThan(90);
+			expect(rangeRes.track.samples[0]!.time).toBeLessThanOrEqual(5.2);
+			expect(rangeRes.track.samples.at(-1)!.time).toBeGreaterThanOrEqual(9.8);
+
+			// Splitting [4s..10s] across a keyframe at 7s and joining must match a single-pass decode at the seam.
+			const fullSlice = await analyzeVideoTrackRange(track!, { startSeconds: 4, endSeconds: 10 });
+			const leftChunk = await analyzeVideoTrackRange(track!, { startSeconds: 4, endSeconds: 7.12 });
+			const rightChunk = await analyzeVideoTrackRange(track!, { startSeconds: 7, endSeconds: 10 });
+			const merged = mergeCameraMotionSamples(leftChunk.track.samples, rightChunk.track.samples);
+			const fullAtSeam = fullSlice.track.samples.find((s) => Math.abs(s.time - 7) < 0.06);
+			const mergedAtSeam = merged.find((s) => Math.abs(s.time - 7) < 0.06);
+			expect(fullAtSeam).toBeDefined();
+			expect(mergedAtSeam).toBeDefined();
+			expect(Math.abs(mergedAtSeam!.dx - fullAtSeam!.dx)).toBeLessThan(1e-3);
+		} finally {
+			input.dispose?.();
+		}
+	});
+
+	it('fails closed instead of drawing or returning unredacted pixels when 2D context cannot be created', async () => {
+		const targetCanvas = new OffscreenCanvas(WIDTH, HEIGHT);
+		const targetCtx = targetCanvas.getContext('2d')!;
+		targetCtx.clearRect(0, 0, WIDTH, HEIGHT);
+
+		const frame = makeFrame();
+		const hiddenClip: TimelineItem = {
+			id: 'fail-closed-clip',
+			trackId: 'v1',
+			from: 0,
+			durationInFrames: 15,
+			label: 'Hidden',
+			type: 'video',
+			sourceWidth: WIDTH,
+			sourceHeight: HEIGHT,
+			hideAreas: [
+				{
+					id: 'secret-box',
+					mode: 'cover',
+					color: '#000000',
+					box: { x: 0.2, y: 0.2, width: 0.5, height: 0.5 },
+					enabled: true
+				}
+			]
+		};
+		const evaluated = evaluateMotionFrame(hiddenClip, 2, 30);
+
+		const originalGetContext = OffscreenCanvas.prototype.getContext;
+		const stubOffscreen2d = (
+			shouldFail: (canvas: OffscreenCanvas, options?: CanvasRenderingContext2DSettings) => boolean
+		): (() => void) => {
+			function wrapped(
+				this: OffscreenCanvas,
+				contextId: '2d',
+				options?: CanvasRenderingContext2DSettings
+			): OffscreenCanvasRenderingContext2D | null {
+				if (contextId === '2d' && shouldFail(this, options)) return null;
+				return originalGetContext.call(this, contextId, options);
+			}
+			// SAFETY: test overrides OffscreenCanvas.prototype.getContext for 2D context creation only.
+			OffscreenCanvas.prototype.getContext = wrapped as typeof OffscreenCanvas.prototype.getContext;
+			return () => {
+				OffscreenCanvas.prototype.getContext = originalGetContext;
+			};
+		};
+		let restoreGetContext = stubOffscreen2d((canvas) => canvas !== targetCanvas);
+
+		try {
+			expect(() =>
+				drawTransformedLayer(targetCtx, frame, WIDTH, HEIGHT, evaluated, WIDTH, HEIGHT, 1)
+			).toThrow(/Could not apply hidden areas/);
+
+			// Target canvas must remain completely blank (no unredacted pixels painted).
+			const alphaSum = targetCtx
+				.getImageData(0, 0, WIDTH, HEIGHT)
+				.data.reduce((sum, value, idx) => (idx % 4 === 3 ? sum + value : sum), 0);
+			expect(alphaSum).toBe(0);
+
+			// Freeze frame must also fail closed when 2D redaction context is unavailable.
+			const fw = 120;
+			const fh = 90;
+			const codec = await getFirstEncodableVideoCodec(['vp8', 'vp9'], {
+				width: fw,
+				height: fh,
+				bitrate: 250_000
+			});
+			expect(codec).not.toBeNull();
+			restoreGetContext();
+
+			const bufTarget = new BufferTarget();
+			const out = new Output({ format: new WebMOutputFormat(), target: bufTarget });
+			const src = new VideoSampleSource({ codec: codec!, bitrate: 250_000 });
+			out.addVideoTrack(src, { frameRate: 10 });
+			await out.start();
+			const drawC = new OffscreenCanvas(fw, fh);
+			const drawCtx = drawC.getContext('2d')!;
+			drawCtx.fillStyle = '#ffffff';
+			drawCtx.fillRect(0, 0, fw, fh);
+			for (let i = 0; i < 4; i++) {
+				const s = new VideoSample(drawC, { timestamp: i * 0.1, duration: 0.1 });
+				await src.add(s);
+				s.close();
+			}
+			await out.finalize();
+			const videoFile = new File([bufTarget.buffer!], 'secret.webm', { type: 'video/webm' });
+			const media: MediaMetadata = {
+				id: 'freeze-fail-closed',
+				storageType: 'handle',
+				// SAFETY: resolveMediaBlob only calls fileHandle.getFile().
+				fileHandle: { getFile: async () => videoFile } as FileSystemFileHandle,
+				fileName: 'secret.webm',
+				fileSize: videoFile.size,
+				mimeType: 'video/webm',
+				duration: 0.4,
+				width: fw,
+				height: fh,
+				fps: 10,
+				codec: 'vp8',
+				bitrate: 250_000,
+				hasAudio: false,
+				tags: ['video']
+			};
+			const freezeClip: TimelineItem = {
+				...hiddenClip,
+				id: 'freeze-fail-clip',
+				mediaId: media.id,
+				sourceStart: 0,
+				sourceEnd: 4,
+				sourceDuration: 4,
+				sourceFps: 10,
+				sourceWidth: fw,
+				sourceHeight: fh
+			};
+
+			// Stub 2D context to return null specifically for the redaction canvas (willReadFrequently: true).
+			restoreGetContext = stubOffscreen2d(
+				(_canvas, options) => options?.willReadFrequently === true
+			);
+
+			await expect(extractFreezeFrame(media, freezeClip, 3, 30)).rejects.toThrow(
+				/Could not apply hidden areas to freeze frame/
+			);
+		} finally {
+			restoreGetContext();
 		}
 	});
 });

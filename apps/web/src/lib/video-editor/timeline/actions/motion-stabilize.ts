@@ -55,7 +55,7 @@ export function applyClipHideAreas(
 		removeIds?: readonly string[];
 		clear?: boolean;
 	}
-): (MotionActionSuccess & { hideIds: string[] }) | MotionActionFailure {
+): (MotionActionSuccess & { hideIds: string[]; skippedLockedIds: string[] }) | MotionActionFailure {
 	const item = timelineStore.itemById.get(itemId);
 	if (!item) return { ok: false, code: 'missing', itemId };
 	if (item.type !== 'video') return { ok: false, code: 'invalid', itemId };
@@ -84,6 +84,7 @@ export function applyClipHideAreas(
 		const patches: Array<{ id: string; patch: Partial<TimelineItem> }> = [
 			{ id: item.id, patch: { hideAreas: nextHide } }
 		];
+		const skippedLockedIds: string[] = [];
 		if (item.multicam && item.mediaId) {
 			const { groupId, angleId } = item.multicam;
 			for (const sibling of timelineStore.items) {
@@ -92,10 +93,13 @@ export function applyClipHideAreas(
 					sibling.type === 'video' &&
 					sibling.multicam?.groupId === groupId &&
 					sibling.multicam.angleId === angleId &&
-					sibling.mediaId === item.mediaId &&
-					!isTrackEffectivelyLocked(sibling.trackId, timelineStore.tracks)
+					sibling.mediaId === item.mediaId
 				) {
-					patches.push({ id: sibling.id, patch: { hideAreas: nextHide } });
+					if (isTrackEffectivelyLocked(sibling.trackId, timelineStore.tracks)) {
+						skippedLockedIds.push(sibling.id);
+					} else {
+						patches.push({ id: sibling.id, patch: { hideAreas: nextHide } });
+					}
 				}
 			}
 			const composition = sequenceStore.compositionById.get(groupId);
@@ -113,7 +117,7 @@ export function applyClipHideAreas(
 			}
 		}
 		timelineStore._updateItems(patches);
-		return { ok: true as const, changed: true, hideIds: touchedIds };
+		return { ok: true as const, changed: true, hideIds: touchedIds, skippedLockedIds };
 	});
 }
 

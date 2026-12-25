@@ -12,10 +12,11 @@
 import type {
 	CameraMotionSample,
 	CameraMotionTrack,
-	ClipStabilization,
 	StabilizationPose,
-	StabilizationStatus
+	StabilizationStatus,
+	StoredCameraMotionTrack
 } from './types';
+import { decodeCameraMotionTrack } from './compact-track';
 import type { TimelineItem } from '../project/types';
 import { frameToSourceSeconds } from '../media/render-plan';
 import { median } from '../media/source-motion/motion-statistics';
@@ -206,10 +207,11 @@ function isShotAlreadySteady(
 
 /** Extract the slice of a source's camera motion track covering `[startSeconds, endSeconds]`. */
 export function sliceCameraMotionTrack(
-	track: CameraMotionTrack,
+	stored: StoredCameraMotionTrack,
 	startSeconds: number,
 	endSeconds: number
 ): CameraMotionTrack {
+	const track = decodeCameraMotionTrack(stored);
 	const pad = 1 / Math.max(1, track.fps);
 	const samples = track.samples.filter(
 		(sample) => sample.time >= startSeconds - pad && sample.time <= endSeconds + pad
@@ -229,7 +231,7 @@ export function sliceCameraMotionTrack(
  * motion track and user settings. Pure and fast (< 1 ms for typical clips).
  */
 export function solveStabilizationPlan(
-	track: CameraMotionTrack,
+	storedTrack: StoredCameraMotionTrack,
 	options: {
 		strength: number;
 		lock: boolean;
@@ -238,6 +240,7 @@ export function solveStabilizationPlan(
 		endSeconds?: number;
 	}
 ): StabilizationPlan {
+	const track = decodeCameraMotionTrack(storedTrack);
 	const strength = clamp(options.strength, 0, 1);
 	const maxCrop = clamp(options.maxCrop ?? DEFAULT_STABILIZATION_MAX_CROP, 0.05, 0.5);
 	const maxZoom = 1 / (1 - maxCrop);
@@ -389,7 +392,7 @@ export function solveStabilizationPlan(
 
 // WeakMap memoization keyed by the track object so dragging the strength slider
 // or scrubbing preview frames never recomputes unnecessarily.
-const planCache = new WeakMap<CameraMotionTrack, { key: string; plan: StabilizationPlan }>();
+const planCache = new WeakMap<StoredCameraMotionTrack, { key: string; plan: StabilizationPlan }>();
 
 /** Cached stabilization plan for a clip and its current settings. */
 export function stabilizationPlanForClip(
@@ -398,7 +401,9 @@ export function stabilizationPlanForClip(
 	override?: { strength: number; lock: boolean }
 ): StabilizationPlan | null {
 	const stab = item.stabilization;
-	if (!stab?.enabled || !stab.track || stab.track.samples.length === 0) return null;
+	if (!stab?.enabled || !stab.track) return null;
+	const decoded = decodeCameraMotionTrack(stab.track);
+	if (decoded.samples.length === 0) return null;
 	const strength = override?.strength ?? stab.strength;
 	const lock = override?.lock ?? stab.lock;
 	const maxCrop = stab.maxCrop ?? DEFAULT_STABILIZATION_MAX_CROP;
@@ -413,7 +418,7 @@ export function stabilizationPlanForClip(
 	const key = `${strength.toFixed(4)}:${lock}:${maxCrop.toFixed(3)}:${spanStart.toFixed(3)}:${spanEnd.toFixed(3)}`;
 	const cached = planCache.get(stab.track);
 	if (cached?.key === key) return cached.plan;
-	const plan = solveStabilizationPlan(stab.track, {
+	const plan = solveStabilizationPlan(decoded, {
 		strength,
 		lock,
 		maxCrop,
@@ -542,8 +547,10 @@ export const STABILIZATION_SLICE_PADDING_SECONDS = 2;
  * camera-motion samples stored on the clip (for example after dragging its edge out).
  */
 export function isStabilizationOutOfMeasuredRange(item: TimelineItem, fps: number): boolean {
-	const track = item.stabilization?.enabled ? item.stabilization.track : undefined;
-	if (!track || track.samples.length === 0) return false;
+	const rawTrack = item.stabilization?.enabled ? item.stabilization.track : undefined;
+	if (!rawTrack) return false;
+	const track = decodeCameraMotionTrack(rawTrack);
+	if (track.samples.length === 0) return false;
 	const startA = frameToSourceSeconds(item, item.from, fps);
 	const startB = frameToSourceSeconds(
 		item,

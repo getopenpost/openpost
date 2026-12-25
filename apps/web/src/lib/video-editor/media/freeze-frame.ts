@@ -67,11 +67,14 @@ async function extractFreezeFrameFromBlob(
 						? new OffscreenCanvas(width, height)
 						: Object.assign(document.createElement('canvas'), { width, height });
 				const ctx = copy.getContext('2d', { willReadFrequently: true });
-				if (ctx) {
-					ctx.drawImage(wrapped.canvas, 0, 0, width, height);
-					applyHideAreasToCanvas(ctx, width, height, activeHide);
-					outputCanvas = copy;
+				if (!ctx) {
+					throw new Error(
+						'Could not apply hidden areas to freeze frame: 2D canvas context is unavailable.'
+					);
 				}
+				ctx.drawImage(wrapped.canvas, 0, 0, width, height);
+				applyHideAreasToCanvas(ctx, width, height, activeHide);
+				outputCanvas = copy;
 			}
 			return {
 				blob: await canvasToPng(outputCanvas),

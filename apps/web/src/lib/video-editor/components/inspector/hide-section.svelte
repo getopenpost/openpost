@@ -105,7 +105,10 @@
 			]
 		});
 		if (!result.ok && !result.silent) feedback = result.message;
-		else if (result.ok) onedit();
+		else if (result.ok) {
+			if (result.notice) feedback = result.notice;
+			onedit();
+		}
 	}
 
 	async function removeArea(areaId: string): Promise<void> {
@@ -116,6 +119,7 @@
 		});
 		if (!result.ok && !result.silent) feedback = result.message;
 		else if (result.ok) {
+			if (result.notice) feedback = result.notice;
 			if (selectedId === areaId) selectedId = null;
 			onedit();
 		}

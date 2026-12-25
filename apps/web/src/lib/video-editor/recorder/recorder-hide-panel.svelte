@@ -489,6 +489,7 @@
 			aria-hidden="true"
 		></canvas>
 		{#if drawing}
+			<!-- Native button for the full-stage drag overlay: shared Button sets fixed height and active scale(0.97), which shifts pointer coordinates during box drawing. -->
 			<button
 				type="button"
 				class="absolute inset-0 z-20 size-full cursor-crosshair touch-none focus-visible:outline-2 focus-visible:outline-ring"

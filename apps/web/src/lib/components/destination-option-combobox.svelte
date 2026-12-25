@@ -29,6 +29,7 @@
 		disabled = false,
 		class: className,
 		onValueChange,
+		onOpenChange,
 		onSearch,
 		searchesElsewhere = false,
 		hasMore = false,
@@ -50,6 +51,7 @@
 		disabled?: boolean;
 		class?: string;
 		onValueChange: (value: string) => void;
+		onOpenChange?: (open: boolean) => void;
 		onSearch?: (search: string) => void;
 		/** The caller already filters `options`, by more than their labels. */
 		searchesElsewhere?: boolean;
@@ -68,6 +70,7 @@
 
 	function setOpen(next: boolean): void {
 		open = next;
+		onOpenChange?.(next);
 		if (!next && search) {
 			search = '';
 			onSearch?.('');

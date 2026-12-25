@@ -92,10 +92,10 @@
 	];
 
 	const PIP_PRESETS: BuiltInPreset[] = [
-		{ id: 'pip-tl', preset: 'pip-tl', label: m.video_editor_layout_pip_tl },
-		{ id: 'pip-tr', preset: 'pip-tr', label: m.video_editor_layout_pip_tr },
-		{ id: 'pip-bl', preset: 'pip-bl', label: m.video_editor_layout_pip_bl },
-		{ id: 'pip-br', preset: 'pip-br', label: m.video_editor_layout_pip_br }
+		{ id: 'pip-tl', preset: 'pip-tl', label: m.video_editor_corner_pin_top_left },
+		{ id: 'pip-tr', preset: 'pip-tr', label: m.video_editor_corner_pin_top_right },
+		{ id: 'pip-bl', preset: 'pip-bl', label: m.video_editor_corner_pin_bottom_left },
+		{ id: 'pip-br', preset: 'pip-br', label: m.video_editor_corner_pin_bottom_right }
 	];
 
 	const SIDE_FILL_PRESETS: BuiltInPreset[] = [
@@ -743,7 +743,7 @@
 									cellOptions = {};
 								}}
 							>
-								{m.video_editor_layout_fill()}
+								{m.video_editor_frame_fill()}
 							</button>
 							<button
 								type="button"
@@ -755,7 +755,7 @@
 									cellOptions = {};
 								}}
 							>
-								{m.video_editor_layout_fit()}
+								{m.video_editor_frame_fit()}
 							</button>
 						</div>
 					</div>
@@ -933,8 +933,8 @@
 											onclick={() => toggleSlotFit(slot.id)}
 										>
 											{slotFit === 'fill'
-												? m.video_editor_layout_fill()
-												: m.video_editor_layout_fit()}
+												? m.video_editor_frame_fill()
+												: m.video_editor_frame_fit()}
 										</button>
 										<button
 											type="button"
@@ -991,7 +991,7 @@
 							</div>
 							{#if durationMode === 'custom'}
 								<label class="space-y-1 text-xs">
-									<span class="text-muted-foreground">{m.video_editor_layout_seconds()}</span>
+									<span class="text-muted-foreground">{m.video_editor_timer_seconds()}</span>
 									<Input
 										type="number"
 										min="0.5"

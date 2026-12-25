@@ -21,6 +21,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MediaAcquisitionPanel from './media-acquisition-panel.svelte';
 	import MediaThumbnail from './media-thumbnail.svelte';
+	import { mediaThumbSizeForCSS, mediaThumbTierURL } from '#lib/media-thumbnail.ts';
 	import { formatVideoDuration } from '#lib/media-presentation.ts';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	import type { MediaPickerVideoSelection } from '#lib/media-picker.ts';
@@ -905,7 +906,7 @@
 									{item}
 									fallbackAlt={item.original_filename}
 									still={item.mime_type.startsWith('image/')
-										? `/media/${item.id}/thumb/md`
+										? mediaThumbTierURL(item.id, mediaThumbSizeForCSS(140))
 										: undefined}
 									class="size-full object-cover"
 								>

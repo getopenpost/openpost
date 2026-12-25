@@ -14,6 +14,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { mediaThumbSizeForCSS } from '#lib/media-thumbnail.ts';
 	import PublicationReviewPreview from '#lib/components/publication-review-preview.svelte';
 	import PostPicture from '#lib/components/post-picture.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
@@ -383,7 +384,12 @@
 									class="picture size-11 overflow-hidden rounded-md bg-muted/60"
 									aria-hidden="true"
 								>
-									<MediaPreviewImage mediaId={media.id} alt="" class="size-full object-cover" />
+									<MediaPreviewImage
+										mediaId={media.id}
+										alt=""
+										thumbnailSize={mediaThumbSizeForCSS(44)}
+										class="size-full object-cover"
+									/>
 								</span>
 							{/if}
 							{#if url}

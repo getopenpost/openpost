@@ -77,7 +77,8 @@ export const createTemplateCommand = defineEditorCommand({
 	label: m.video_editor_command_template_create,
 	scope: 'global',
 	description:
-		'Make a reusable animated block from text, shape and image layers with keyframes, publish fields that every placed copy can fill, and place copies, all in one undo step. Layers go from back to front; x, y, width and height are shares of the block, times are seconds. Place more copies later with template.place and change them with template.setFields.',
+		'Create a reusable animated template sequence from text, shape and image layers (back to front, normalized positions, seconds) with published fields and optional placed copies in one undo step. Returns compositionId, fields and itemIds; place more copies with template.place.',
+	keywords: ['motion graphic', 'lower third', 'title card', 'composition', 'reusable', 'block'],
 	args: z.object({
 		name: z.string().trim().min(1).max(120),
 		durationSeconds: z.number().min(0.1).max(600),

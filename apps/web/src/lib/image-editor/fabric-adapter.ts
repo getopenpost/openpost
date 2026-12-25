@@ -1,6 +1,28 @@
 import { ImageEditorAnimationError } from './animation-error';
 import { abortable } from '#lib/abortable.ts';
 import { renderCurvedText } from './curved-text';
+import { imageEditorMediaCache } from './media-cache';
+import {
+	ImageEditorRasterCache,
+	animationEqual,
+	buildAlphaStrokeCacheKey,
+	buildEraseMaskCacheKey,
+	buildGradientBackgroundCacheKey,
+	buildInnerShadowCacheKey,
+	buildPaintCacheKey,
+	buildVectorStrokeCacheKey,
+	cropEqual,
+	imageAdjustmentsEqual,
+	layerAlphaHitChanged,
+	layerDecorationNeedsRebuild,
+	layersRenderEqual,
+	lensEffectEqual,
+	pageBackgroundEqual,
+	paintEqual,
+	textCurveEqual,
+	type RasterCacheStats,
+	type RasterTransformKeyInput
+} from './render-cache';
 import { imageEditorTextFontFamily, loadImageEditorTextFont } from './fonts';
 import { renderImageEditorLensEffect } from './lens-effects';
 import { readImageEditorGif } from './gif-client';
@@ -83,6 +105,7 @@ function selectionAwareCanvas(fabric: FabricModule) {
 }
 type FabricObject = InstanceType<FabricModule['FabricObject']> & {
 	__imageEditorLayerID?: string;
+	__imageEditorDecorationKind?: 'stroke' | 'inner_shadow';
 	__imageEditorObjectURL?: string;
 	__imageEditorSourceWidth?: number;
 	__imageEditorSourceHeight?: number;
@@ -194,6 +217,9 @@ interface FabricAdapterOptions extends FabricCallbacks {
 	readOnly: boolean;
 	staticCanvas?: boolean;
 	renderScale?: number;
+	disableRasterCache?: boolean;
+	rasterCacheMaxPixels?: number;
+	rasterCacheMaxEntries?: number;
 	selectionColor?: string;
 	handleColor?: string;
 }
@@ -216,6 +242,17 @@ interface FabricCallbacks {
 const SNAP_SCREEN_PX = 10;
 const ROTATION_SNAP_ANGLE = 15;
 const MAX_INTERACTIVE_DIAMOND_BITMAP_DIMENSION = 1024;
+const MAX_INTERACTIVE_GRADE_DIMENSION = 1024;
+const MAX_CACHED_DECORATION_PIXELS = 4_194_304;
+const MAX_CACHED_PAINT_PIXELS = 16_777_216;
+
+export interface FabricAdapterPerformanceCounters {
+	renders: number;
+	objectRebuilds: number;
+	objectUpdates: number;
+	decorationRebuilds: number;
+	orderSyncs: number;
+}
 
 export interface ImageEditorSnapBounds {
 	left: number;
@@ -418,17 +455,6 @@ function layerIsLockedIn(
 	return false;
 }
 
-function alphaHitFingerprint(layer: ImageEditorLayer): string {
-	return JSON.stringify({
-		type: layer.type,
-		image: layer.image,
-		paint: layer.paint,
-		eraseMask: layer.erase_mask,
-		mask: layer.mask,
-		effects: layer.effects
-	});
-}
-
 export class OpenPostFabricAdapter {
 	private fabric: FabricModule | null = null;
 	private canvas: FabricStaticCanvas | null = null;
@@ -444,8 +470,24 @@ export class OpenPostFabricAdapter {
 	private desiredSelectionIDs: string[] = [];
 	private pendingTextEditingID = '';
 	private guideObjects: FabricObject[] = [];
+	private guideLineX: FabricObject | null = null;
+	private guideLineY: FabricObject | null = null;
+	private snapSession: {
+		target: FabricObject;
+		screenZoom: number;
+		candidatesX: number[];
+		candidatesY: number[];
+	} | null = null;
 	private backgroundObject: FabricObject | null = null;
-	private backgroundSnapshot = '';
+	private backgroundSnapshot: ReturnType<typeof imageEditorPageBackground> | null = null;
+	private readonly rasterCache: ImageEditorRasterCache;
+	private perfCounters: FabricAdapterPerformanceCounters = {
+		renders: 0,
+		objectRebuilds: 0,
+		objectUpdates: 0,
+		decorationRebuilds: 0,
+		orderSyncs: 0
+	};
 	private syncing = false;
 	private renderSequence = 0;
 	private disposed = false;
@@ -453,6 +495,8 @@ export class OpenPostFabricAdapter {
 	private signal?: AbortSignal;
 	private colorGradeComparisonPage = false;
 	private colorGradeComparisonLayerIDs = new Set<string>();
+	private interactivePreview = false;
+	private readonly readyFontFaces = new Set<string>();
 	private gradeRenderer: ImageGradeRenderer | null = null;
 	private gradeInputCanvas: HTMLCanvasElement | null = null;
 	private applyingPageGrade = false;
@@ -467,12 +511,14 @@ export class OpenPostFabricAdapter {
 	private snapGridSize = 0;
 	private readonly staticMode: boolean;
 	private readonly renderScale: number;
+	private readonly disableRasterCache: boolean;
 	private readonly curvedTextVersions = new WeakMap<FabricObject, number>();
 	private readonly curvedTextNeedsRefresh = new WeakSet<FabricObject>();
 	private readonly selectionColor: string;
 	private readonly handleColor: string;
 	private readonly callbacks: FabricCallbacks;
 	private publishRenderedFrame = (): void => {
+		this.perfCounters.renders += 1;
 		this.callbacks.onRender?.(this.element, this.page.id);
 	};
 	private altDuplicatePending = false;
@@ -504,10 +550,15 @@ export class OpenPostFabricAdapter {
 		this.document = document;
 		this.page = page;
 		this.indexPageLayers();
-		this.backgroundSnapshot = JSON.stringify(imageEditorPageBackground(page));
+		this.backgroundSnapshot = imageEditorPageBackground(page);
 		this.readOnly = options.readOnly;
 		this.staticMode = Boolean(options.staticCanvas);
 		this.renderScale = Math.max(0.01, options.renderScale ?? 1);
+		this.disableRasterCache = Boolean(options.disableRasterCache);
+		this.rasterCache = new ImageEditorRasterCache(
+			options.rasterCacheMaxPixels,
+			options.rasterCacheMaxEntries
+		);
 		this.selectionColor = options.selectionColor || '#f97316';
 		this.handleColor = options.handleColor || '#ffffff';
 	}
@@ -552,6 +603,28 @@ export class OpenPostFabricAdapter {
 		await this.render(this.document, this.page);
 	}
 
+	getPerformanceCounters(): FabricAdapterPerformanceCounters {
+		return { ...this.perfCounters };
+	}
+
+	resetPerformanceCounters(): void {
+		this.perfCounters = {
+			renders: 0,
+			objectRebuilds: 0,
+			objectUpdates: 0,
+			decorationRebuilds: 0,
+			orderSyncs: 0
+		};
+	}
+
+	getRasterCacheStats(): RasterCacheStats {
+		return this.rasterCache.stats();
+	}
+
+	setSignal(signal?: AbortSignal): void {
+		this.signal = signal;
+	}
+
 	private resetCanvas(canvas: FabricStaticCanvas): void {
 		this.interactiveCanvas()?.discardActiveObject();
 		for (const object of this.objectByLayerID.values()) this.releaseObjectURL(object);
@@ -564,6 +637,10 @@ export class OpenPostFabricAdapter {
 		this.layerSnapshots.clear();
 		this.alphaHitMasks.clear();
 		this.guideObjects = [];
+		this.guideLineX = null;
+		this.guideLineY = null;
+		this.snapSession = null;
+		this.rasterCache.clear();
 		this.backgroundObject = null;
 		const { width, height } = this.pageDimensions;
 		canvas.setDimensions({
@@ -583,12 +660,18 @@ export class OpenPostFabricAdapter {
 		animation?: {
 			timeMs: number;
 			frameOverrides?: Readonly<Record<string, number>>;
+		},
+		options?: {
+			interactivePreview?: boolean;
 		}
 	): Promise<void> {
 		if (animation) {
 			this.animationTimeMs = animation.timeMs;
 			this.animationFrameOverrides = animation.frameOverrides ?? {};
 		}
+		const nextInteractivePreview = !this.staticMode && Boolean(options?.interactivePreview);
+		const previewChanged = nextInteractivePreview !== this.interactivePreview;
+		this.interactivePreview = nextInteractivePreview;
 		if (!this.canvas || !this.fabric) return;
 		const dimensions = imageEditorPageDimensions(document, page);
 		const previous = this.pageDimensions;
@@ -600,13 +683,14 @@ export class OpenPostFabricAdapter {
 			page.layers.flatMap((layer) => (layer.image?.animation ? [layer.image.media_id] : []))
 		);
 		for (const id of this.gifSources.keys()) if (!retainedGIFs.has(id)) this.gifSources.delete(id);
-		await this.renderPage(document, page, reset);
+		await this.renderPage(document, page, reset, previewChanged);
 	}
 
 	private async renderPage(
 		document: ImageEditorDocument,
 		page: ImageEditorPage,
-		reset: boolean
+		reset: boolean,
+		previewChanged = false
 	): Promise<void> {
 		if (!this.canvas || !this.fabric) return;
 		const sequence = ++this.renderSequence;
@@ -634,8 +718,14 @@ export class OpenPostFabricAdapter {
 					[...previousLayers.values()].some(
 						(layer) => layer.type === 'group' && this.layerByID.get(layer.id) !== layer
 					));
-			const background = JSON.stringify(imageEditorPageBackground(page));
-			if (reset || background !== this.backgroundSnapshot) {
+			const backgroundValue = imageEditorPageBackground(page);
+			const backgroundChanged =
+				reset || !pageBackgroundEqual(backgroundValue, this.backgroundSnapshot);
+			const orderedLayers = imageEditorLayerRenderOrder(page.layers);
+			this.snapSession = null;
+			await this.preloadPageAssets(orderedLayers, backgroundValue, backgroundChanged);
+			if (sequence !== this.renderSequence) return;
+			if (backgroundChanged) {
 				if (this.backgroundObject) {
 					this.canvas.remove(this.backgroundObject);
 					this.releaseObjectURL(this.backgroundObject);
@@ -651,7 +741,7 @@ export class OpenPostFabricAdapter {
 					this.backgroundObject = backgroundObject;
 					this.canvas.add(backgroundObject);
 				}
-				this.backgroundSnapshot = background;
+				this.backgroundSnapshot = backgroundValue;
 			}
 			for (const [id, object] of this.objectByLayerID) {
 				if (this.layerByID.has(id)) continue;
@@ -660,7 +750,6 @@ export class OpenPostFabricAdapter {
 				this.layerSnapshots.delete(id);
 				this.alphaHitMasks.delete(id);
 			}
-			const orderedLayers = imageEditorLayerRenderOrder(page.layers);
 			for (const layer of orderedLayers) {
 				const previous = this.layerSnapshots.get(layer.id);
 				let object = this.objectByLayerID.get(layer.id);
@@ -668,10 +757,20 @@ export class OpenPostFabricAdapter {
 					layer.image?.animation &&
 					object?.__imageEditorAnimationSourceIndex !== this.animationSourceIndex(layer)
 				);
+				const needsPreviewRefresh =
+					previewChanged &&
+					layer.type === 'image' &&
+					Boolean(
+						layer.image &&
+						!layer.image.lens_effect &&
+						(layer.image.color_grade_version === IMAGE_COLOR_GRADE_VERSION ||
+							layer.image.adjustments.blur > 0)
+					);
 				if (
 					previous === layer &&
 					object &&
 					!animationChanged &&
+					!needsPreviewRefresh &&
 					!this.curvedTextNeedsRefresh.has(object)
 				) {
 					// Ancestor edits change inherited flags without changing the child artwork.
@@ -684,10 +783,7 @@ export class OpenPostFabricAdapter {
 					}
 					continue;
 				}
-				if (
-					animationChanged ||
-					(previous && alphaHitFingerprint(previous) !== alphaHitFingerprint(layer))
-				) {
+				if (animationChanged || (previous && layerAlphaHitChanged(previous, layer))) {
 					this.alphaHitMasks.delete(layer.id);
 				}
 				if (
@@ -709,19 +805,30 @@ export class OpenPostFabricAdapter {
 						continue;
 					}
 					object = replacement;
+					this.perfCounters.objectRebuilds += 1;
 					this.objectByLayerID.set(layer.id, object);
 					this.canvas.add(object);
 					this.refreshDecorations(layer, object);
 				} else if (
+					needsPreviewRefresh ||
 					this.curvedTextNeedsRefresh.has(object) ||
-					JSON.stringify(previous) !== JSON.stringify(layer) ||
+					!layersRenderEqual(previous, layer) ||
 					layerIsVisibleIn(previous, previousLayers) !== this.layerIsVisible(layer) ||
 					layerIsLockedIn(previous, previousLayers) !== this.layerIsLocked(layer)
 				) {
+					this.perfCounters.objectUpdates += 1;
 					this.updateObject(object, layer);
-					await this.refreshCurvedText(object, layer);
+					const curvedRefreshed = await this.refreshCurvedText(object, layer);
 					if (sequence !== this.renderSequence) return;
-					this.refreshDecorations(layer, object);
+					if (
+						curvedRefreshed ||
+						needsPreviewRefresh ||
+						layerDecorationNeedsRebuild(previous, layer)
+					) {
+						this.refreshDecorations(layer, object);
+					} else {
+						this.syncDecorationState(layer, object);
+					}
 				}
 				this.layerSnapshots.set(layer.id, layer);
 			}
@@ -736,6 +843,53 @@ export class OpenPostFabricAdapter {
 				this.callbacks.onImageLoading?.(null);
 			}
 		}
+	}
+
+	private async preloadPageAssets(
+		orderedLayers: readonly ImageEditorLayer[],
+		background: ReturnType<typeof imageEditorPageBackground>,
+		backgroundChanged: boolean
+	): Promise<void> {
+		const signal = this.renderSignal;
+		const mediaURLs = new Set<string>();
+		const textLayersToWarm: NonNullable<ImageEditorLayer['text']>[] = [];
+		const seenFontKeys = new Set<string>();
+		if (backgroundChanged && background.type === 'image' && background.image?.media_id) {
+			mediaURLs.add(getAuthenticatedMediaURL(`/media/${background.image.media_id}`));
+		}
+		for (const layer of orderedLayers) {
+			const previous = this.layerSnapshots.get(layer.id);
+			const object = this.objectByLayerID.get(layer.id);
+			const needsCreate = !previous || !object || this.requiresObjectRebuild(previous, layer);
+			if (!needsCreate) continue;
+			if (layer.type === 'image' && layer.image && !layer.image.animation) {
+				mediaURLs.add(getAuthenticatedMediaURL(`/media/${layer.image.media_id}`));
+			} else if (layer.type === 'text' && layer.text) {
+				const fontKey = `${layer.text.font_asset_id ?? ''}:${layer.text.font_family}:${layer.text.font_weight}:${layer.text.font_style ?? 'normal'}`;
+				if (!seenFontKeys.has(fontKey)) {
+					seenFontKeys.add(fontKey);
+					textLayersToWarm.push(layer.text);
+				}
+			}
+		}
+		if (mediaURLs.size === 0 && textLayersToWarm.length === 0) return;
+		const tasks: Promise<unknown>[] = [];
+		for (const url of mediaURLs) {
+			tasks.push(imageEditorMediaCache.load(url, signal).catch(() => undefined));
+		}
+		for (const text of textLayersToWarm) {
+			tasks.push(
+				(async () => {
+					try {
+						await loadImageEditorTextFont(text, undefined, signal);
+					} catch {
+						// Layer creation handles missing font reporting individually.
+					}
+					if (!signal.aborted) await this.ensureTextFontReady(text);
+				})()
+			);
+		}
+		await Promise.all(tasks);
 	}
 
 	async setColorGradeComparisonBefore(options: {
@@ -764,7 +918,7 @@ export class OpenPostFabricAdapter {
 		this.page = page;
 		this.indexPageLayers();
 		this.layerSnapshots = new Map(page.layers.map((layer) => [layer.id, layer] as const));
-		this.backgroundSnapshot = JSON.stringify(imageEditorPageBackground(page));
+		this.backgroundSnapshot = imageEditorPageBackground(page);
 	}
 
 	setReadOnly(readOnly: boolean): void {
@@ -790,6 +944,7 @@ export class OpenPostFabricAdapter {
 		this.snapGuideX = [...(guides?.vertical ?? [])];
 		this.snapGuideY = [...(guides?.horizontal ?? [])];
 		this.snapGridSize = Number.isFinite(gridSize) ? Math.max(0, gridSize) : 0;
+		this.snapSession = null;
 	}
 
 	snapDocumentPoint(
@@ -836,12 +991,7 @@ export class OpenPostFabricAdapter {
 				: candidatesY.filter((candidate) => Math.abs(candidate - options.excludeY!) > 0.001);
 		const threshold = SNAP_SCREEN_PX / this.screenZoom();
 		const snapped = snapImageEditorPoint(point, filteredX, filteredY, threshold, options.axes);
-		if (snapped.guideX !== null) {
-			this.addGuide([snapped.guideX, 0, snapped.guideX, this.pageDimensions.height]);
-		}
-		if (snapped.guideY !== null) {
-			this.addGuide([0, snapped.guideY, this.pageDimensions.width, snapped.guideY]);
-		}
+		this.updateGuides(snapped.guideX, snapped.guideY);
 		return snapped;
 	}
 
@@ -946,8 +1096,23 @@ export class OpenPostFabricAdapter {
 		return [...new Set(matches)];
 	}
 
+	private ensureFullResolutionPreview(): void {
+		if (!this.interactivePreview || !this.canvas) return;
+		this.interactivePreview = false;
+		let updated = false;
+		for (const layer of this.page.layers) {
+			if (layer.type !== 'image' || !layer.image || layer.image.lens_effect) continue;
+			const object = this.objectByLayerID.get(layer.id);
+			if (!object) continue;
+			this.updateObject(object, layer);
+			updated = true;
+		}
+		if (updated) this.canvas.renderAll();
+	}
+
 	rasterizeLayerIDs(ids: string[]): ImageData | null {
 		if (!this.canvas || this.staticMode || ids.length === 0) return null;
+		this.ensureFullResolutionPreview();
 		const expanded = new Set(ids);
 		let changed = true;
 		while (changed) {
@@ -985,6 +1150,7 @@ export class OpenPostFabricAdapter {
 
 	samplePagePixelGrid(point: SelectionPoint, radius = 4): ImageEditorPixelGrid | null {
 		if (!this.canvas || this.staticMode) return null;
+		this.ensureFullResolutionPreview();
 		const centerX = Math.floor(point.x);
 		const centerY = Math.floor(point.y);
 		if (
@@ -1010,6 +1176,7 @@ export class OpenPostFabricAdapter {
 	}
 
 	sampleLayerPixelGrid(id: string, point: SelectionPoint, radius = 4): ImageEditorPixelGrid | null {
+		this.ensureFullResolutionPreview();
 		const object = this.objectByLayerID.get(id);
 		if (!object || !globalThis.document) return null;
 		const { width: pageWidth, height: pageHeight } = imageEditorPageDimensions(
@@ -1106,6 +1273,7 @@ export class OpenPostFabricAdapter {
 		id: string,
 		point: SelectionPoint
 	): { image: ImageData; point: SelectionPoint } | null {
+		this.ensureFullResolutionPreview();
 		const object = this.objectByLayerID.get(id);
 		const geometry = this.layerLocalGeometry(id, point);
 		if (!object || !geometry) return null;
@@ -1262,7 +1430,11 @@ export class OpenPostFabricAdapter {
 		this.layerSnapshots.clear();
 		this.layerByID.clear();
 		this.backgroundObject = null;
-		this.backgroundSnapshot = '';
+		this.backgroundSnapshot = null;
+		this.guideLineX = null;
+		this.guideLineY = null;
+		this.snapSession = null;
+		this.rasterCache.clear();
 		this.clearAltOriginGhost();
 		this.canvas?.off('after:render', this.applyPageColorGrade);
 		this.canvas?.off('after:render', this.publishRenderedFrame);
@@ -1306,6 +1478,7 @@ export class OpenPostFabricAdapter {
 			this.createAltOriginGhost(target);
 		});
 		canvas.on('mouse:up', () => {
+			this.snapSession = null;
 			const activeObject = canvas.getActiveObject();
 			if (activeObject) applyImageEditorRotationConstraint(activeObject, false);
 			queueMicrotask(() => {
@@ -1336,6 +1509,7 @@ export class OpenPostFabricAdapter {
 			this.syncDecorationTransform(target);
 		});
 		canvas.on('object:modified', (event) => {
+			this.snapSession = null;
 			this.clearGuides();
 			const target = event.target;
 			const pointer = pointerModifiers(event.e);
@@ -1593,7 +1767,7 @@ export class OpenPostFabricAdapter {
 		if (this.activeTextInput) this.activeTextInput.edit = undefined;
 		const value = this.callbacks.onTextChange?.(layerID, target.text, edit);
 		if (value) {
-			this.applyTextRuns(target, value);
+			applyTextRuns(target, value);
 			const layer = this.layerByID.get(layerID);
 			if (layer?.text?.curve) {
 				void this.refreshCurvedText(target, { ...layer, text: value })
@@ -1629,32 +1803,49 @@ export class OpenPostFabricAdapter {
 		}
 	}
 
-	private applyTextRuns(target: EditableFabricText, value: ImageEditorTextValue): void {
-		// Refresh Fabric's unwrapped lines before translating grapheme offsets to style positions.
-		if (value.runs?.length) target.initDimensions();
-		const styles: EditableFabricText['styles'] = {};
-		const graphemes = textGraphemes(value.text);
-		for (const run of value.runs ?? []) {
-			for (let index = run.start; index < run.end && index < graphemes.length; index++) {
-				if (graphemes[index] === '\n' || graphemes[index] === '\r\n') continue;
-				const { lineIndex, charIndex } = target.get2DCursorLocation(index, true);
-				const style = (styles[lineIndex] ??= {});
-				const characterStyle: EditableFabricText['styles'][number][number] = {};
-				if (run.font_weight !== undefined) characterStyle.fontWeight = run.font_weight;
-				if (run.font_style !== undefined) characterStyle.fontStyle = run.font_style;
-				if (run.underline !== undefined) characterStyle.underline = run.underline;
-				if (run.color !== undefined) characterStyle.fill = run.color;
-				style[charIndex] = characterStyle;
-			}
-		}
-		target.styles = styles;
-		target.initDimensions();
-	}
-
 	private snapBypassed(event: Event | undefined): boolean {
 		if (!event) return false;
 		const pointer = pointerModifiers(event);
 		return pointer.ctrlKey || pointer.metaKey;
+	}
+
+	private getSnapSession(target: FabricObject): {
+		target: FabricObject;
+		screenZoom: number;
+		candidatesX: number[];
+		candidatesY: number[];
+	} {
+		if (this.snapSession && this.snapSession.target === target) return this.snapSession;
+		const selectionMembers = new Set(
+			!target.__imageEditorLayerID && isFabricObjectCollection(target) ? target.getObjects() : []
+		);
+		const candidatesX = [0, this.pageDimensions.width / 2, this.pageDimensions.width];
+		const candidatesY = [0, this.pageDimensions.height / 2, this.pageDimensions.height];
+		this.appendPrecisionCandidates(candidatesX, candidatesY);
+		if (this.canvas) {
+			for (const object of imageEditorFabricObjects(this.canvas.getObjects())) {
+				if (
+					object === target ||
+					selectionMembers.has(object) ||
+					!object.__imageEditorLayerID ||
+					this.guideObjects.includes(object)
+				)
+					continue;
+				const left = object.left ?? 0;
+				const top = object.top ?? 0;
+				const objectWidth = object.getScaledWidth();
+				const objectHeight = object.getScaledHeight();
+				candidatesX.push(left, left + objectWidth / 2, left + objectWidth);
+				candidatesY.push(top, top + objectHeight / 2, top + objectHeight);
+			}
+		}
+		this.snapSession = {
+			target,
+			screenZoom: this.screenZoom(),
+			candidatesX,
+			candidatesY
+		};
+		return this.snapSession;
 	}
 
 	private snapObject(target?: FabricObject, bypass = false): void {
@@ -1662,32 +1853,10 @@ export class OpenPostFabricAdapter {
 			this.clearGuides();
 			return;
 		}
-		this.clearGuides();
-		const selectionMembers = new Set(
-			!target.__imageEditorLayerID && isFabricObjectCollection(target) ? target.getObjects() : []
-		);
-		const zoom = this.screenZoom();
-		const threshold = SNAP_SCREEN_PX / zoom;
+		const session = this.getSnapSession(target);
+		const threshold = SNAP_SCREEN_PX / session.screenZoom;
 		const width = target.getScaledWidth();
 		const height = target.getScaledHeight();
-		const candidatesX = [0, this.pageDimensions.width / 2, this.pageDimensions.width];
-		const candidatesY = [0, this.pageDimensions.height / 2, this.pageDimensions.height];
-		this.appendPrecisionCandidates(candidatesX, candidatesY);
-		for (const object of imageEditorFabricObjects(this.canvas.getObjects())) {
-			if (
-				object === target ||
-				selectionMembers.has(object) ||
-				!object.__imageEditorLayerID ||
-				this.guideObjects.includes(object)
-			)
-				continue;
-			const left = object.left ?? 0;
-			const top = object.top ?? 0;
-			const objectWidth = object.getScaledWidth();
-			const objectHeight = object.getScaledHeight();
-			candidatesX.push(left, left + objectWidth / 2, left + objectWidth);
-			candidatesY.push(top, top + objectHeight / 2, top + objectHeight);
-		}
 		const objectX = [target.left ?? 0, (target.left ?? 0) + width / 2, (target.left ?? 0) + width];
 		const objectY = [target.top ?? 0, (target.top ?? 0) + height / 2, (target.top ?? 0) + height];
 		let guideX: number | null = null;
@@ -1695,25 +1864,20 @@ export class OpenPostFabricAdapter {
 		let deltaX = threshold + Number.EPSILON;
 		let deltaY = threshold + Number.EPSILON;
 		for (const [index, edge] of objectX.entries()) {
-			const candidate = nearestSnap(edge, candidatesX, threshold);
+			const candidate = nearestSnap(edge, session.candidatesX, threshold);
 			if (candidate === null || Math.abs(candidate - edge) >= Math.abs(deltaX)) continue;
 			deltaX = candidate - edge;
 			guideX = candidate;
 			target.left = candidate - [0, width / 2, width][index];
 		}
 		for (const [index, edge] of objectY.entries()) {
-			const candidate = nearestSnap(edge, candidatesY, threshold);
+			const candidate = nearestSnap(edge, session.candidatesY, threshold);
 			if (candidate === null || Math.abs(candidate - edge) >= Math.abs(deltaY)) continue;
 			deltaY = candidate - edge;
 			guideY = candidate;
 			target.top = candidate - [0, height / 2, height][index];
 		}
-		if (guideX !== null) {
-			this.addGuide([guideX, 0, guideX, this.pageDimensions.height]);
-		}
-		if (guideY !== null) {
-			this.addGuide([0, guideY, this.pageDimensions.width, guideY]);
-		}
+		this.updateGuides(guideX, guideY);
 	}
 
 	private snapScaledObject(target?: FabricObject, corner = '', bypass = false): void {
@@ -1729,59 +1893,100 @@ export class OpenPostFabricAdapter {
 			this.clearGuides();
 			return;
 		}
-		this.clearGuides();
-		const zoom = this.screenZoom();
-		const threshold = SNAP_SCREEN_PX / zoom;
-		const candidatesX = [0, this.pageDimensions.width / 2, this.pageDimensions.width];
-		const candidatesY = [0, this.pageDimensions.height / 2, this.pageDimensions.height];
-		this.appendPrecisionCandidates(candidatesX, candidatesY);
-		for (const object of imageEditorFabricObjects(this.canvas.getObjects())) {
-			if (object === target || !object.__imageEditorLayerID || this.guideObjects.includes(object))
-				continue;
-			const left = object.left ?? 0;
-			const top = object.top ?? 0;
-			candidatesX.push(left, left + object.getScaledWidth() / 2, left + object.getScaledWidth());
-			candidatesY.push(top, top + object.getScaledHeight() / 2, top + object.getScaledHeight());
-		}
+		const session = this.getSnapSession(target);
+		const threshold = SNAP_SCREEN_PX / session.screenZoom;
 		const current = {
 			left: target.left ?? 0,
 			top: target.top ?? 0,
 			width: Math.max(1, target.getScaledWidth()),
 			height: Math.max(1, target.getScaledHeight())
 		};
-		const snapped = snapImageEditorResize(current, corner, candidatesX, candidatesY, threshold);
-		if (snapped.guideX === null && snapped.guideY === null) return;
+		const snapped = snapImageEditorResize(
+			current,
+			corner,
+			session.candidatesX,
+			session.candidatesY,
+			threshold
+		);
+		if (snapped.guideX === null && snapped.guideY === null) {
+			this.clearGuides();
+			return;
+		}
 		target.left = snapped.bounds.left;
 		target.top = snapped.bounds.top;
 		target.scaleX = (target.scaleX ?? 1) * (snapped.bounds.width / current.width);
 		target.scaleY = (target.scaleY ?? 1) * (snapped.bounds.height / current.height);
 		target.setCoords();
-		if (snapped.guideX !== null) {
-			this.addGuide([snapped.guideX, 0, snapped.guideX, this.pageDimensions.height]);
-		}
-		if (snapped.guideY !== null) {
-			this.addGuide([0, snapped.guideY, this.pageDimensions.width, snapped.guideY]);
-		}
+		this.updateGuides(snapped.guideX, snapped.guideY);
 	}
 
-	private addGuide(points: [number, number, number, number]): void {
+	private updateGuides(guideX: number | null, guideY: number | null): void {
+		this.syncGuideLine('x', guideX);
+		this.syncGuideLine('y', guideY);
+	}
+
+	private syncGuideLine(axis: 'x' | 'y', coord: number | null): void {
 		if (!this.canvas || !this.fabric) return;
-		const guide: FabricObject = new this.fabric.Line(points, {
-			stroke: '#f97316',
-			strokeWidth: 1,
-			strokeDashArray: [6, 5],
-			selectable: false,
-			evented: false,
-			excludeFromExport: true
+		const existing = axis === 'x' ? this.guideLineX : this.guideLineY;
+		if (coord === null) {
+			if (existing) {
+				existing.visible = false;
+				existing.dirty = true;
+			}
+			return;
+		}
+		const points: [number, number, number, number] =
+			axis === 'x'
+				? [coord, 0, coord, this.pageDimensions.height]
+				: [0, coord, this.pageDimensions.width, coord];
+		if (!existing) {
+			const guide: FabricObject = new this.fabric.Line(points, {
+				stroke: '#f97316',
+				strokeWidth: 1,
+				strokeDashArray: [6, 5],
+				selectable: false,
+				evented: false,
+				excludeFromExport: true
+			});
+			this.guideObjects.push(guide);
+			if (axis === 'x') this.guideLineX = guide;
+			else this.guideLineY = guide;
+			this.canvas.add(guide);
+			return;
+		}
+		existing.set({
+			x1: points[0],
+			y1: points[1],
+			x2: points[2],
+			y2: points[3],
+			visible: true
 		});
-		this.guideObjects.push(guide);
-		this.canvas.add(guide);
+		existing.setCoords();
+		this.canvas.bringObjectToFront(existing);
 	}
 
 	private clearGuides(): void {
-		if (!this.canvas || this.guideObjects.length === 0) return;
-		for (const guide of this.guideObjects) this.canvas.remove(guide);
-		this.guideObjects = [];
+		if (this.guideLineX) {
+			this.guideLineX.visible = false;
+			this.guideLineX.dirty = true;
+		}
+		if (this.guideLineY) {
+			this.guideLineY.visible = false;
+			this.guideLineY.dirty = true;
+		}
+	}
+
+	private isTextFontReady(text: NonNullable<ImageEditorLayer['text']>): boolean {
+		const family = imageEditorTextFontFamily(text);
+		const face = `${text.font_style ?? 'normal'} ${text.font_weight} 16px "${family}"`;
+		if (this.readyFontFaces.has(face)) return true;
+		const fonts = globalThis.document?.fonts;
+		if (!fonts) return false;
+		try {
+			return fonts.check(face);
+		} catch {
+			return false;
+		}
 	}
 
 	/**
@@ -1794,12 +1999,17 @@ export class OpenPostFabricAdapter {
 		if (!fonts || !this.fabric) return;
 		const family = imageEditorTextFontFamily(text);
 		const face = `${text.font_style ?? 'normal'} ${text.font_weight} 16px "${family}"`;
+		if (this.readyFontFaces.has(face)) return;
 		try {
-			if (fonts.check(face)) return;
+			if (fonts.check(face)) {
+				this.readyFontFaces.add(face);
+				return;
+			}
 			await fonts.load(face);
 		} catch {
 			return;
 		}
+		this.readyFontFaces.add(face);
 		this.fabric.cache.clearFontCache(family);
 	}
 
@@ -1816,24 +2026,14 @@ export class OpenPostFabricAdapter {
 		const fabric = this.fabric;
 		if (!fabric || this.disposed) return null;
 		const signal = this.renderSignal;
-		let objectURL: string | undefined;
 		try {
 			signal.throwIfAborted();
-			const response = await fetch(getAuthenticatedMediaURL(`/media/${mediaID}`), {
-				credentials: 'include',
-				signal
-			});
-			if (!response.ok) throw new Error(`Missing media ${mediaID}`);
-			const blob = await response.blob();
+			const url = getAuthenticatedMediaURL(`/media/${mediaID}`);
+			const element = await imageEditorMediaCache.load(url, signal);
 			signal.throwIfAborted();
-			objectURL = URL.createObjectURL(blob);
-			this.objectURLs.add(objectURL);
-			const image: FabricImageObject = await fabric.FabricImage.fromURL(objectURL, { signal });
-			signal.throwIfAborted();
-			image.__imageEditorObjectURL = objectURL;
+			const image: FabricImageObject = new fabric.FabricImage(element);
 			return image;
 		} catch {
-			if (objectURL) this.revokeObjectURL(objectURL);
 			if (!signal.aborted) this.callbacks.onMissingMedia?.(mediaID, layerID);
 			return null;
 		}
@@ -1966,33 +2166,38 @@ export class OpenPostFabricAdapter {
 		const bitmapScale = this.staticMode
 			? this.renderScale
 			: Math.min(1, MAX_INTERACTIVE_DIAMOND_BITMAP_DIMENSION / Math.max(width, height));
-		const bitmapWidth = Math.max(1, Math.round(width * bitmapScale));
-		const bitmapHeight = Math.max(1, Math.round(height * bitmapScale));
-		const canvas = this.element.ownerDocument?.createElement('canvas');
-		if (!canvas) return null;
-		canvas.width = bitmapWidth;
-		canvas.height = bitmapHeight;
-		const context = canvas.getContext('2d');
-		if (!context) return null;
-		const scaleX = bitmapWidth / Math.max(1, width);
-		const scaleY = bitmapHeight / Math.max(1, height);
-		paintImageEditorCanvasGradient(
-			context,
-			{
-				...gradient,
-				start: {
-					x: gradient.start.x * scaleX,
-					y: gradient.start.y * scaleY
+		const build = (): HTMLCanvasElement => {
+			const bitmapWidth = Math.max(1, Math.round(width * bitmapScale));
+			const bitmapHeight = Math.max(1, Math.round(height * bitmapScale));
+			const canvas = this.element.ownerDocument.createElement('canvas');
+			canvas.width = bitmapWidth;
+			canvas.height = bitmapHeight;
+			const context = canvas.getContext('2d');
+			if (!context) return canvas;
+			const scaleX = bitmapWidth / Math.max(1, width);
+			const scaleY = bitmapHeight / Math.max(1, height);
+			paintImageEditorCanvasGradient(
+				context,
+				{
+					...gradient,
+					start: {
+						x: gradient.start.x * scaleX,
+						y: gradient.start.y * scaleY
+					},
+					end: {
+						x: gradient.end.x * scaleX,
+						y: gradient.end.y * scaleY
+					}
 				},
-				end: {
-					x: gradient.end.x * scaleX,
-					y: gradient.end.y * scaleY
-				}
-			},
-			bitmapWidth,
-			bitmapHeight
-		);
-		return canvas;
+				bitmapWidth,
+				bitmapHeight
+			);
+			return canvas;
+		};
+		if (!this.element.ownerDocument) return null;
+		if (this.disableRasterCache) return build();
+		const key = buildGradientBackgroundCacheKey({ width, height, bitmapScale, gradient });
+		return this.rasterCache.getOrCreate(key, build);
 	}
 
 	private async createObject(layer: ImageEditorLayer): Promise<FabricObject | null> {
@@ -2046,7 +2251,7 @@ export class OpenPostFabricAdapter {
 				object = new this.fabric.Textbox(layer.text.text, textOptions);
 			}
 			if (isEditableFabricText(object)) {
-				this.applyTextRuns(object, layer.text);
+				applyTextRuns(object, layer.text);
 				this.reportGrownTextBox(layer, object);
 			}
 			await this.refreshCurvedText(object, layer);
@@ -2083,6 +2288,7 @@ export class OpenPostFabricAdapter {
 			const height = Math.max(1, layer.transform.height);
 			const gradientBitmap =
 				paint.kind === 'gradient' && paint.gradient ? createGradientBitmap(paint) : null;
+			const blendMode = layer.effects?.blend_mode ?? 'normal';
 			object = new this.fabric.FabricObject({
 				...options,
 				width,
@@ -2092,43 +2298,56 @@ export class OpenPostFabricAdapter {
 			});
 			const paintObject = object;
 			setFabricRenderer(paintObject, (context: CanvasRenderingContext2D) => {
-				const width = Math.max(1, paintObject.width);
-				const height = Math.max(1, paintObject.height);
-				context.save();
-				context.translate(-width / 2, -height / 2);
-				context.scale(
-					width / Math.max(1, paint.source_width),
-					height / Math.max(1, paint.source_height)
-				);
+				const currentWidth = Math.max(1, paintObject.width);
+				const currentHeight = Math.max(1, paintObject.height);
 				if (gradientBitmap) {
+					context.save();
+					context.translate(-currentWidth / 2, -currentHeight / 2);
+					context.scale(
+						currentWidth / Math.max(1, paint.source_width),
+						currentHeight / Math.max(1, paint.source_height)
+					);
 					context.globalAlpha = paint.opacity;
 					context.drawImage(gradientBitmap, 0, 0);
 					context.restore();
 					return;
 				}
-				context.fillStyle = paint.color;
-				context.strokeStyle = paint.color;
+				const drawDirect = (target: CanvasRenderingContext2D): void => {
+					target.save();
+					target.translate(-currentWidth / 2, -currentHeight / 2);
+					target.scale(
+						currentWidth / Math.max(1, paint.source_width),
+						currentHeight / Math.max(1, paint.source_height)
+					);
+					drawPaintArtwork(target, paint);
+					target.restore();
+				};
+				context.save();
 				context.globalAlpha = paint.opacity;
-				if (paint.kind === 'fill') {
-					context.beginPath();
-					for (const span of paint.spans) {
-						context.rect(span.x, span.y, span.width, 1);
-					}
-					context.fill();
-				} else if (paint.points.length === 1) {
-					const point = paint.points[0];
-					context.beginPath();
-					context.arc(point.x, point.y, paint.size / 2, 0, Math.PI * 2);
-					context.fill();
-				} else if (paint.points.length > 1) {
-					context.lineWidth = paint.size;
-					context.lineCap = 'round';
-					context.lineJoin = 'round';
-					context.beginPath();
-					context.moveTo(paint.points[0].x, paint.points[0].y);
-					for (const point of paint.points.slice(1)) context.lineTo(point.x, point.y);
-					context.stroke();
-				}
+				const strokeExpand =
+					paint.kind === 'stroke'
+						? (paint.size / 2) *
+							Math.max(
+								currentWidth / Math.max(1, paint.source_width),
+								currentHeight / Math.max(1, paint.source_height)
+							)
+						: 0;
+				this.renderWithCanvasAlignedCache(
+					context,
+					currentWidth,
+					currentHeight,
+					strokeExpand,
+					MAX_CACHED_PAINT_PIXELS,
+					(transform) =>
+						buildPaintCacheKey({
+							width: currentWidth,
+							height: currentHeight,
+							transform,
+							paint,
+							blendMode
+						}),
+					drawDirect
+				);
 				context.restore();
 			});
 		}
@@ -2225,10 +2444,10 @@ export class OpenPostFabricAdapter {
 	private requiresObjectRebuild(previous: ImageEditorLayer, next: ImageEditorLayer): boolean {
 		if (previous.type !== next.type) return true;
 		if (next.type === 'shape') return previous.shape?.kind !== next.shape?.kind;
-		if (next.type === 'paint') return JSON.stringify(previous.paint) !== JSON.stringify(next.paint);
+		if (next.type === 'paint') return !paintEqual(previous.paint, next.paint);
 		if (next.type === 'text') {
 			return (
-				JSON.stringify(previous.text?.curve) !== JSON.stringify(next.text?.curve) ||
+				!textCurveEqual(previous.text?.curve, next.text?.curve) ||
 				Boolean(
 					next.text?.curve &&
 					next.text.curve.type !== 'none' &&
@@ -2247,12 +2466,12 @@ export class OpenPostFabricAdapter {
 		if (next.type !== 'image') return false;
 		return (
 			previous.image?.media_id !== next.image?.media_id ||
-			JSON.stringify(previous.image?.lens_effect) !== JSON.stringify(next.image?.lens_effect) ||
-			JSON.stringify(previous.image?.animation) !== JSON.stringify(next.image?.animation) ||
+			!lensEffectEqual(previous.image?.lens_effect, next.image?.lens_effect) ||
+			!animationEqual(previous.image?.animation, next.image?.animation) ||
 			(Boolean(next.image?.lens_effect) &&
-				JSON.stringify(previous.image?.adjustments) !== JSON.stringify(next.image?.adjustments)) ||
+				!imageAdjustmentsEqual(previous.image?.adjustments, next.image?.adjustments)) ||
 			previous.image?.fit !== next.image?.fit ||
-			JSON.stringify(previous.image?.crop) !== JSON.stringify(next.image?.crop) ||
+			!cropEqual(previous.image?.crop, next.image?.crop) ||
 			previous.image?.color_grade_version !== next.image?.color_grade_version
 		);
 	}
@@ -2325,7 +2544,7 @@ export class OpenPostFabricAdapter {
 					text,
 					...textStyle(layer.text)
 				});
-				this.applyTextRuns(object, layer.text);
+				applyTextRuns(object, layer.text);
 				this.reportGrownTextBox(layer, object);
 				if (textChanged && object.isEditing && object.hiddenTextarea) {
 					// Fabric's model setter does not update the input that owns the next canvas edit.
@@ -2437,38 +2656,22 @@ export class OpenPostFabricAdapter {
 				objectCaching: false
 			});
 			setFabricRenderer(clip, (context: CanvasRenderingContext2D) => {
-				context.save();
-				context.fillStyle = '#000000';
-				context.beginPath();
-				appendMaskPath(context, objectWidth, objectHeight, renderMask);
-				context.fill();
-				context.globalCompositeOperation = 'destination-out';
-				context.fillStyle = '#000000';
-				context.strokeStyle = '#000000';
-				context.translate(-objectWidth / 2, -objectHeight / 2);
-				context.scale(
-					objectWidth / Math.max(1, eraseMask.source_width),
-					objectHeight / Math.max(1, eraseMask.source_height)
+				this.renderWithCanvasAlignedCache(
+					context,
+					objectWidth,
+					objectHeight,
+					0,
+					MAX_CACHED_DECORATION_PIXELS,
+					(transform) =>
+						buildEraseMaskCacheKey({
+							width: objectWidth,
+							height: objectHeight,
+							transform,
+							mask: renderMask,
+							eraseMask
+						}),
+					(target) => drawEraseMaskClip(target, objectWidth, objectHeight, renderMask, eraseMask)
 				);
-				for (const span of eraseMask.spans) {
-					context.fillRect(span.x, span.y, span.width, 1);
-				}
-				context.lineCap = 'round';
-				context.lineJoin = 'round';
-				for (const stroke of eraseMask.strokes) {
-					if (stroke.points.length === 0) continue;
-					context.lineWidth = stroke.size;
-					context.beginPath();
-					if (stroke.points.length === 1) {
-						context.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2);
-						context.fill();
-						continue;
-					}
-					context.moveTo(stroke.points[0].x, stroke.points[0].y);
-					for (const point of stroke.points.slice(1)) context.lineTo(point.x, point.y);
-					context.stroke();
-				}
-				context.restore();
 			});
 			return clip;
 		}
@@ -2521,8 +2724,28 @@ export class OpenPostFabricAdapter {
 				: null
 		].filter((decoration): decoration is FabricObject => Boolean(decoration));
 		if (decorations.length === 0) return;
+		this.perfCounters.decorationRebuilds += 1;
 		this.decorationsByLayerID.set(layer.id, decorations);
 		for (const decoration of decorations) this.canvas.add(decoration);
+	}
+
+	private syncDecorationState(layer: ImageEditorLayer, object: FabricObject): void {
+		const decorations = this.decorationsByLayerID.get(layer.id);
+		if (!decorations || decorations.length === 0) return;
+		const visible = this.layerIsVisible(layer);
+		const transform = decorationTransform(object);
+		for (const decoration of decorations) {
+			const effectOpacity =
+				decoration.__imageEditorDecorationKind === 'stroke'
+					? (layer.effects?.stroke?.opacity ?? 1)
+					: 1;
+			decoration.set({
+				...transform,
+				opacity: layer.opacity * effectOpacity,
+				visible
+			});
+			decoration.setCoords();
+		}
 	}
 
 	private decorationOptions(layer: ImageEditorLayer, object: FabricObject, opacity = 1) {
@@ -2538,6 +2761,56 @@ export class OpenPostFabricAdapter {
 		};
 	}
 
+	private renderWithCanvasAlignedCache(
+		context: CanvasRenderingContext2D,
+		localWidth: number,
+		localHeight: number,
+		localExpand: number,
+		maxPixels: number,
+		buildKey: (transform: RasterTransformKeyInput) => string,
+		draw: (target: CanvasRenderingContext2D) => void
+	): void {
+		if (this.disableRasterCache || !globalThis.document || !context.getTransform) {
+			draw(context);
+			return;
+		}
+		const matrix = context.getTransform();
+		const { a, b, c, d, e, f } = matrix;
+		if (![a, b, c, d, e, f].every(Number.isFinite)) {
+			draw(context);
+			return;
+		}
+		const halfLocalW = localWidth / 2 + localExpand;
+		const halfLocalH = localHeight / 2 + localExpand;
+		const halfPixelW = Math.ceil(Math.abs(a) * halfLocalW + Math.abs(c) * halfLocalH) + 2;
+		const halfPixelH = Math.ceil(Math.abs(b) * halfLocalW + Math.abs(d) * halfLocalH) + 2;
+		const pixelW = halfPixelW * 2;
+		const pixelH = halfPixelH * 2;
+		if (pixelW <= 0 || pixelH <= 0 || pixelW * pixelH > maxPixels) {
+			draw(context);
+			return;
+		}
+		const originX = Math.floor(e);
+		const originY = Math.floor(f);
+		const subX = e - originX;
+		const subY = f - originY;
+		const key = buildKey({ a, b, c, d, subX, subY });
+		const bitmap = this.rasterCache.getOrCreate(key, () => {
+			const canvas = globalThis.document.createElement('canvas');
+			canvas.width = pixelW;
+			canvas.height = pixelH;
+			const bitmapContext = canvas.getContext('2d');
+			if (!bitmapContext) return canvas;
+			bitmapContext.setTransform(a, b, c, d, halfPixelW + subX, halfPixelH + subY);
+			draw(bitmapContext);
+			return canvas;
+		});
+		context.save();
+		context.setTransform(1, 0, 0, 1, 0, 0);
+		context.drawImage(bitmap, originX - halfPixelW, originY - halfPixelH);
+		context.restore();
+	}
+
 	private createStrokeDecoration(
 		layer: ImageEditorLayer,
 		object: FabricObject,
@@ -2550,26 +2823,28 @@ export class OpenPostFabricAdapter {
 		const options = this.decorationOptions(layer, object, effect.opacity);
 		const { width, height } = options;
 		const decoration: FabricObject = new this.fabric.FabricObject(options);
+		decoration.__imageEditorDecorationKind = 'stroke';
 		const mask = effectiveMask(layer, object);
+		const blendMode = layer.effects?.blend_mode ?? 'normal';
+		const localExpand = effect.position === 'inside' ? 0 : effect.width;
 		setFabricRenderer(decoration, (context: CanvasRenderingContext2D) => {
-			context.save();
-			if (effect.position === 'inside') {
-				context.beginPath();
-				appendMaskPath(context, width, height, mask);
-				context.clip();
-			} else if (effect.position === 'outside') {
-				context.beginPath();
-				context.rect(-width * 2, -height * 2, width * 4, height * 4);
-				appendMaskPath(context, width, height, mask);
-				context.clip('evenodd');
-			}
-			context.strokeStyle = effect.color;
-			context.lineWidth = effect.position === 'center' ? effect.width : effect.width * 2;
-			context.lineJoin = 'round';
-			context.beginPath();
-			appendMaskPath(context, width, height, mask);
-			context.stroke();
-			context.restore();
+			this.renderWithCanvasAlignedCache(
+				context,
+				width,
+				height,
+				localExpand,
+				MAX_CACHED_DECORATION_PIXELS,
+				(transform) =>
+					buildVectorStrokeCacheKey({
+						width,
+						height,
+						transform,
+						mask,
+						stroke: effect,
+						blendMode
+					}),
+				(target) => drawVectorStroke(target, width, height, mask, effect)
+			);
 		});
 		return decoration;
 	}
@@ -2586,30 +2861,58 @@ export class OpenPostFabricAdapter {
 		const scale = Math.sqrt(
 			Math.max(0.0001, Math.abs((object.scaleX ?? 1) * (object.scaleY ?? 1)))
 		);
-		let source: HTMLCanvasElement;
-		const opacity = object.opacity;
-		const visible = object.visible;
+		const buildBitmap = (): HTMLCanvasElement => {
+			let source: HTMLCanvasElement;
+			const opacity = object.opacity;
+			const visible = object.visible;
+			try {
+				// Visibility and opacity belong to the decoration, not its retained alpha geometry.
+				object.set({ opacity: 1, visible: true });
+				source = object.toCanvasElement({
+					multiplier,
+					withoutTransform: true,
+					withoutShadow: true,
+					enableRetinaScaling: false
+				});
+			} finally {
+				object.set({ opacity, visible });
+			}
+			return createAlphaStrokeBitmap(
+				source,
+				Math.max(1, (effect.width / scale) * multiplier),
+				effect.position,
+				effect.color
+			);
+		};
+		let bitmap: HTMLCanvasElement;
 		try {
-			// Visibility and opacity belong to the decoration, not its retained alpha geometry.
-			object.set({ opacity: 1, visible: true });
-			source = object.toCanvasElement({
-				multiplier,
-				withoutTransform: true,
-				withoutShadow: true,
-				enableRetinaScaling: false
-			});
+			if (this.disableRasterCache) {
+				bitmap = buildBitmap();
+			} else {
+				const key = buildAlphaStrokeCacheKey({
+					layer,
+					width,
+					height,
+					scale,
+					multiplier,
+					zoom: this.canvas?.getZoom() ?? this.renderScale,
+					stroke: effect,
+					fontLoaded:
+						layer.type === 'text' && layer.text ? this.isTextFontReady(layer.text) : undefined,
+					animationSourceIndex:
+						layer.type === 'image' && layer.image?.animation
+							? this.animationSourceIndex(layer)
+							: undefined,
+					gradeBefore: layer.type === 'image' ? this.layerGradeBefore(layer.id) : undefined,
+					interactivePreview: layer.type === 'image' ? this.interactivePreview : undefined
+				});
+				bitmap = this.rasterCache.getOrCreate(key, buildBitmap);
+			}
 		} catch {
 			return null;
-		} finally {
-			object.set({ opacity, visible });
 		}
-		const bitmap = createAlphaStrokeBitmap(
-			source,
-			Math.max(1, (effect.width / scale) * multiplier),
-			effect.position,
-			effect.color
-		);
 		const decoration: FabricObject = new this.fabric.FabricObject(options);
+		decoration.__imageEditorDecorationKind = 'stroke';
 		setFabricRenderer(decoration, (context: CanvasRenderingContext2D) => {
 			const renderedWidth = bitmap.width / multiplier;
 			const renderedHeight = bitmap.height / multiplier;
@@ -2633,24 +2936,29 @@ export class OpenPostFabricAdapter {
 		const options = this.decorationOptions(layer, object);
 		const { width, height } = options;
 		const decoration: FabricObject = new this.fabric.FabricObject(options);
+		decoration.__imageEditorDecorationKind = 'inner_shadow';
 		const mask = effectiveMask(layer, object);
 		const offset = shadowOffset(effect);
 		const color = shadowColor(effect);
+		const blendMode = layer.effects?.blend_mode ?? 'normal';
 		setFabricRenderer(decoration, (context: CanvasRenderingContext2D) => {
-			context.save();
-			context.beginPath();
-			appendMaskPath(context, width, height, mask);
-			context.clip();
-			context.shadowColor = color;
-			context.shadowBlur = effect.blur;
-			context.shadowOffsetX = offset.x;
-			context.shadowOffsetY = offset.y;
-			context.fillStyle = color;
-			context.beginPath();
-			context.rect(-width * 2, -height * 2, width * 4, height * 4);
-			appendMaskPath(context, width, height, mask);
-			context.fill('evenodd');
-			context.restore();
+			this.renderWithCanvasAlignedCache(
+				context,
+				width,
+				height,
+				0,
+				MAX_CACHED_DECORATION_PIXELS,
+				(transform) =>
+					buildInnerShadowCacheKey({
+						width,
+						height,
+						transform,
+						mask,
+						innerShadow: effect,
+						blendMode
+					}),
+				(target) => drawInnerShadow(target, width, height, mask, color, effect.blur, offset)
+			);
 		});
 		return decoration;
 	}
@@ -2665,13 +2973,35 @@ export class OpenPostFabricAdapter {
 
 	private syncObjectOrder(orderedLayers = imageEditorLayerRenderOrder(this.page.layers)): void {
 		if (!this.canvas) return;
-		if (this.backgroundObject) this.canvas.sendObjectToBack(this.backgroundObject);
-		let index = this.backgroundObject ? 1 : 0;
+		const desired: FabricObject[] = [];
+		if (this.backgroundObject) desired.push(this.backgroundObject);
 		for (const layer of orderedLayers) {
 			const object = this.objectByLayerID.get(layer.id);
-			if (object) this.canvas.moveObjectTo(object, index++);
+			if (object) desired.push(object);
 			for (const decoration of this.decorationsByLayerID.get(layer.id) ?? []) {
-				this.canvas.moveObjectTo(decoration, index++);
+				desired.push(decoration);
+			}
+		}
+		const current = this.canvas.getObjects();
+		let alreadyOrdered = current.length >= desired.length;
+		if (alreadyOrdered) {
+			for (let index = 0; index < desired.length; index++) {
+				if (current[index] !== desired[index]) {
+					alreadyOrdered = false;
+					break;
+				}
+			}
+		}
+		if (!alreadyOrdered) {
+			this.perfCounters.orderSyncs += 1;
+			if (this.backgroundObject) this.canvas.sendObjectToBack(this.backgroundObject);
+			let index = this.backgroundObject ? 1 : 0;
+			for (const layer of orderedLayers) {
+				const object = this.objectByLayerID.get(layer.id);
+				if (object) this.canvas.moveObjectTo(object, index++);
+				for (const decoration of this.decorationsByLayerID.get(layer.id) ?? []) {
+					this.canvas.moveObjectTo(decoration, index++);
+				}
 			}
 		}
 		if (this.altOriginGhost && this.canvas.getObjects().includes(this.altOriginGhost)) {
@@ -2768,6 +3098,7 @@ export class OpenPostFabricAdapter {
 	}
 
 	private alphaHitMask(id: string): ImageEditorAlphaHitMask | null {
+		this.ensureFullResolutionPreview();
 		const cached = this.alphaHitMasks.get(id);
 		if (cached) return cached;
 		const object = this.objectByLayerID.get(id);
@@ -2835,8 +3166,10 @@ export class OpenPostFabricAdapter {
 		]);
 		if (image.__imageEditorFilterKey === filterKey) return;
 		if (this.layerGradeBefore(layer.id)) {
-			image.filters = [];
-			image.applyFilters();
+			if ((image.filters?.length ?? 0) > 0) {
+				image.filters = [];
+				image.applyFilters();
+			}
 			image.__imageEditorFilterKey = filterKey;
 			return;
 		}
@@ -2920,6 +3253,10 @@ export class OpenPostFabricAdapter {
 		if (adjustment.blur) {
 			filters.push(new this.fabric.filters.Blur({ blur: clamp(adjustment.blur, 0, 1) }));
 		}
+		if (filters.length === 0 && (image.filters?.length ?? 0) === 0) {
+			image.__imageEditorFilterKey = filterKey;
+			return;
+		}
 		image.filters = filters;
 		image.applyFilters();
 		image.__imageEditorFilterKey = filterKey;
@@ -2955,14 +3292,31 @@ export class OpenPostFabricAdapter {
 		sourceWidth: number,
 		sourceHeight: number
 	): ImageGradeRenderPlan {
-		// Interactive pixels feed selection/erase tools; exports retain full source detail.
-		if (!this.staticMode || this.renderScale >= 1 || layer.image?.lens_effect)
+		// Interactive pixels feed selection/erase tools when settled; exports retain full source detail.
+		// Thumbnails (staticMode && renderScale < 1) and active Color slider drags (interactivePreview,
+		// when selection/erase tools are inactive) downsample to display bounds and restore exact full
+		// resolution immediately on release.
+		const downsampleForThumbnail = this.staticMode && this.renderScale < 1;
+		const downsampleForColorDrag = !this.staticMode && this.interactivePreview;
+		if ((!downsampleForThumbnail && !downsampleForColorDrag) || layer.image?.lens_effect)
 			return { width: sourceWidth, height: sourceHeight };
 		const geometry = computeImageGeometry(layer, sourceWidth, sourceHeight);
-		const scale = Math.min(
-			1,
-			Math.max(Math.abs(geometry.scaleX), Math.abs(geometry.scaleY)) * this.renderScale
-		);
+		let scale: number;
+		if (downsampleForThumbnail) {
+			scale = Math.min(
+				1,
+				Math.max(Math.abs(geometry.scaleX), Math.abs(geometry.scaleY)) * this.renderScale
+			);
+		} else {
+			const maxSource = Math.max(sourceWidth, sourceHeight);
+			const maxGeometry = Math.max(geometry.width, geometry.height);
+			const baseDimension = layer.image?.adjustments.blur ? maxSource : maxGeometry;
+			if (baseDimension <= MAX_INTERACTIVE_GRADE_DIMENSION) {
+				return { width: sourceWidth, height: sourceHeight };
+			}
+			scale = MAX_INTERACTIVE_GRADE_DIMENSION / baseDimension;
+		}
+		if (scale >= 1) return { width: sourceWidth, height: sourceHeight };
 		// Blur uses neighboring source pixels and a radius relative to the whole image.
 		if (layer.image?.adjustments.blur) {
 			return {
@@ -3002,15 +3356,51 @@ export class OpenPostFabricAdapter {
 		const adjustments = this.layerGradeBefore(layer.id)
 			? defaultImageAdjustments()
 			: layer.image.adjustments;
-		const key = JSON.stringify([size.width, size.height, size.sourceBounds, adjustments]);
+		const hasGrade = hasEditorColorGrade(adjustments);
+		const source = image.__imageEditorGradeSource;
+		const sourceWidth =
+			'naturalWidth' in source
+				? source.naturalWidth
+				: 'videoWidth' in source
+					? source.videoWidth
+					: source.width;
+		const sourceHeight =
+			'naturalHeight' in source
+				? source.naturalHeight
+				: 'videoHeight' in source
+					? source.videoHeight
+					: source.height;
+		const key = JSON.stringify([
+			size.width,
+			size.height,
+			size.sourceBounds,
+			hasGrade ? adjustments : null
+		]);
 		image.__imageEditorGradeGeometry = size.geometry;
 		if (image.__imageEditorGradeKey === key) return;
-		const graded = this.renderLayerGrade(
-			image.__imageEditorGradeSource,
-			size,
-			adjustments,
-			image.__imageEditorGradeCanvas
-		);
+		// Skip GPU upload, CPU readback, and 24MP offscreen canvas allocation when no color grade is active.
+		if (
+			!hasGrade &&
+			!size.sourceBounds &&
+			size.width === sourceWidth &&
+			size.height === sourceHeight
+		) {
+			if (image.getElement() !== source) {
+				image.filters = [];
+				image.__imageEditorFilterKey = undefined;
+				image.setElement(source);
+			}
+			if (image.__imageEditorGradeCanvas) {
+				image.__imageEditorGradeCanvas.width = image.__imageEditorGradeCanvas.height = 0;
+				image.__imageEditorGradeCanvas = undefined;
+			}
+			image.__imageEditorGradeBackend = undefined;
+			image.__imageEditorRenderWidth = sourceWidth;
+			image.__imageEditorRenderHeight = sourceHeight;
+			image.__imageEditorGradeKey = key;
+			return;
+		}
+		const graded = this.renderLayerGrade(source, size, adjustments, image.__imageEditorGradeCanvas);
 		if (!graded) {
 			this.callbacks.onRenderError?.(layer.id);
 			if (this.staticMode) throw new Error(`Color grading failed for layer ${layer.id}.`);
@@ -3269,6 +3659,131 @@ function appendMaskPath(
 	context.closePath();
 }
 
+function drawPaintArtwork(
+	context: CanvasRenderingContext2D,
+	paint: NonNullable<ImageEditorLayer['paint']>
+): void {
+	context.fillStyle = paint.color;
+	context.strokeStyle = paint.color;
+	if (paint.kind === 'fill') {
+		context.beginPath();
+		for (const span of paint.spans) {
+			context.rect(span.x, span.y, span.width, 1);
+		}
+		context.fill();
+	} else if (paint.points.length === 1) {
+		const point = paint.points[0];
+		context.beginPath();
+		context.arc(point.x, point.y, paint.size / 2, 0, Math.PI * 2);
+		context.fill();
+	} else if (paint.points.length > 1) {
+		context.lineWidth = paint.size;
+		context.lineCap = 'round';
+		context.lineJoin = 'round';
+		context.beginPath();
+		context.moveTo(paint.points[0].x, paint.points[0].y);
+		for (let index = 1; index < paint.points.length; index++) {
+			context.lineTo(paint.points[index].x, paint.points[index].y);
+		}
+		context.stroke();
+	}
+}
+
+function drawEraseMaskClip(
+	context: CanvasRenderingContext2D,
+	objectWidth: number,
+	objectHeight: number,
+	renderMask: ImageEditorRenderMask,
+	eraseMask: NonNullable<ImageEditorLayer['erase_mask']>
+): void {
+	context.save();
+	context.fillStyle = '#000000';
+	context.beginPath();
+	appendMaskPath(context, objectWidth, objectHeight, renderMask);
+	context.fill();
+	context.globalCompositeOperation = 'destination-out';
+	context.fillStyle = '#000000';
+	context.strokeStyle = '#000000';
+	context.translate(-objectWidth / 2, -objectHeight / 2);
+	context.scale(
+		objectWidth / Math.max(1, eraseMask.source_width),
+		objectHeight / Math.max(1, eraseMask.source_height)
+	);
+	for (const span of eraseMask.spans) {
+		context.fillRect(span.x, span.y, span.width, 1);
+	}
+	context.lineCap = 'round';
+	context.lineJoin = 'round';
+	for (const stroke of eraseMask.strokes) {
+		if (stroke.points.length === 0) continue;
+		context.lineWidth = stroke.size;
+		context.beginPath();
+		if (stroke.points.length === 1) {
+			context.arc(stroke.points[0].x, stroke.points[0].y, stroke.size / 2, 0, Math.PI * 2);
+			context.fill();
+			continue;
+		}
+		context.moveTo(stroke.points[0].x, stroke.points[0].y);
+		for (let index = 1; index < stroke.points.length; index++) {
+			context.lineTo(stroke.points[index].x, stroke.points[index].y);
+		}
+		context.stroke();
+	}
+	context.restore();
+}
+
+function drawVectorStroke(
+	context: CanvasRenderingContext2D,
+	width: number,
+	height: number,
+	mask: ImageEditorRenderMask,
+	effect: NonNullable<NonNullable<ImageEditorLayer['effects']>['stroke']>
+): void {
+	context.save();
+	if (effect.position === 'inside') {
+		context.beginPath();
+		appendMaskPath(context, width, height, mask);
+		context.clip();
+	} else if (effect.position === 'outside') {
+		context.beginPath();
+		context.rect(-width * 2, -height * 2, width * 4, height * 4);
+		appendMaskPath(context, width, height, mask);
+		context.clip('evenodd');
+	}
+	context.strokeStyle = effect.color;
+	context.lineWidth = effect.position === 'center' ? effect.width : effect.width * 2;
+	context.lineJoin = 'round';
+	context.beginPath();
+	appendMaskPath(context, width, height, mask);
+	context.stroke();
+	context.restore();
+}
+
+function drawInnerShadow(
+	context: CanvasRenderingContext2D,
+	width: number,
+	height: number,
+	mask: ImageEditorRenderMask,
+	color: string,
+	blur: number,
+	offset: { x: number; y: number }
+): void {
+	context.save();
+	context.beginPath();
+	appendMaskPath(context, width, height, mask);
+	context.clip();
+	context.shadowColor = color;
+	context.shadowBlur = blur;
+	context.shadowOffsetX = offset.x;
+	context.shadowOffsetY = offset.y;
+	context.fillStyle = color;
+	context.beginPath();
+	context.rect(-width * 2, -height * 2, width * 4, height * 4);
+	appendMaskPath(context, width, height, mask);
+	context.fill('evenodd');
+	context.restore();
+}
+
 function createAlphaStrokeBitmap(
 	source: HTMLCanvasElement,
 	width: number,
@@ -3283,10 +3798,10 @@ function createAlphaStrokeBitmap(
 	const context = canvas.getContext('2d');
 	if (!context) return canvas;
 
+	const samples = Math.max(16, Math.min(64, Math.ceil(radius * 2)));
 	const drawDilated = (target: CanvasRenderingContext2D): void => {
 		target.globalCompositeOperation = 'source-over';
 		target.drawImage(source, padding, padding);
-		const samples = Math.max(16, Math.min(64, Math.ceil(radius * 2)));
 		for (let index = 0; index < samples; index++) {
 			const angle = (index / samples) * Math.PI * 2;
 			target.drawImage(
@@ -3296,34 +3811,38 @@ function createAlphaStrokeBitmap(
 			);
 		}
 	};
-	const eroded = globalThis.document.createElement('canvas');
-	eroded.width = canvas.width;
-	eroded.height = canvas.height;
-	const erodedContext = eroded.getContext('2d');
-	if (erodedContext) {
-		erodedContext.drawImage(source, padding, padding);
-		const samples = Math.max(16, Math.min(64, Math.ceil(radius * 2)));
-		for (let index = 0; index < samples; index++) {
-			const angle = (index / samples) * Math.PI * 2;
-			erodedContext.globalCompositeOperation = 'destination-in';
-			erodedContext.drawImage(
-				source,
-				padding + Math.cos(angle) * radius,
-				padding + Math.sin(angle) * radius
-			);
+
+	let eroded: HTMLCanvasElement | null = null;
+	if (position !== 'outside') {
+		eroded = globalThis.document.createElement('canvas');
+		eroded.width = canvas.width;
+		eroded.height = canvas.height;
+		const erodedContext = eroded.getContext('2d');
+		if (erodedContext) {
+			erodedContext.drawImage(source, padding, padding);
+			for (let index = 0; index < samples; index++) {
+				const angle = (index / samples) * Math.PI * 2;
+				erodedContext.globalCompositeOperation = 'destination-in';
+				erodedContext.drawImage(
+					source,
+					padding + Math.cos(angle) * radius,
+					padding + Math.sin(angle) * radius
+				);
+			}
 		}
 	}
 
 	if (position === 'inside') {
 		context.drawImage(source, padding, padding);
 		context.globalCompositeOperation = 'destination-out';
-		context.drawImage(eroded, 0, 0);
+		if (eroded) context.drawImage(eroded, 0, 0);
 	} else {
 		drawDilated(context);
 		context.globalCompositeOperation = 'destination-out';
 		if (position === 'outside') context.drawImage(source, padding, padding);
-		else context.drawImage(eroded, 0, 0);
+		else if (eroded) context.drawImage(eroded, 0, 0);
 	}
+	if (eroded) eroded.width = eroded.height = 0;
 	context.globalCompositeOperation = 'source-in';
 	context.fillStyle = color;
 	context.fillRect(0, 0, canvas.width, canvas.height);
@@ -3391,6 +3910,40 @@ function textStyle(text: ImageEditorTextValue) {
 		strokeWidth: text.stroke_width,
 		backgroundColor: text.highlight_color
 	};
+}
+
+function applyTextRuns(target: EditableFabricText, value: ImageEditorTextValue): void {
+	// Refresh Fabric's unwrapped lines before translating grapheme offsets to style positions.
+	if (value.runs?.length) target.initDimensions();
+	const styles: EditableFabricText['styles'] = {};
+	const graphemes = textGraphemes(value.text);
+	for (const run of value.runs ?? []) {
+		for (let index = run.start; index < run.end && index < graphemes.length; index++) {
+			if (graphemes[index] === '\n' || graphemes[index] === '\r\n') continue;
+			const { lineIndex, charIndex } = target.get2DCursorLocation(index, true);
+			const style = (styles[lineIndex] ??= {});
+			const characterStyle: EditableFabricText['styles'][number][number] = {};
+			if (run.font_weight !== undefined) characterStyle.fontWeight = run.font_weight;
+			if (run.font_style !== undefined) characterStyle.fontStyle = run.font_style;
+			if (run.underline !== undefined) characterStyle.underline = run.underline;
+			if (run.color !== undefined) characterStyle.fill = run.color;
+			style[charIndex] = characterStyle;
+		}
+	}
+	target.styles = styles;
+	target.initDimensions();
+}
+
+/** Lays text out as the canvas does. `width` grows when one word is wider than the box. */
+export function measureImageEditorText(
+	fabric: Pick<FabricModule, 'Textbox'>,
+	text: ImageEditorTextValue,
+	width: number
+) {
+	const box = new fabric.Textbox(text.text, { width, ...textStyle(text) });
+	if (isEditableFabricText(box)) applyTextRuns(box, text);
+	const lines = box.textLines.map((_, index) => box.getLineWidth(index));
+	return { width: box.width, height: box.calcTextHeight(), ink: Math.max(0, ...lines) };
 }
 
 function curvedTextContent(text: string): string {

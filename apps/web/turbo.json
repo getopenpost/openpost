@@ -3,7 +3,13 @@
 	"extends": ["//"],
 	"tasks": {
 		"check": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/posthog-source-maps.ts"]
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
+				"$TURBO_ROOT$/scripts/generate-mcp-video-commands.mjs",
+				"$TURBO_ROOT$/apps/server/internal/api/handlers/mcp_video_commands.json",
+				"$TURBO_ROOT$/apps/server/internal/api/handlers/mcp_image_commands.json"
+			]
 		},
 		"test": {
 			"inputs": [

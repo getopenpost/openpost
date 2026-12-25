@@ -165,9 +165,8 @@ export function defaultImageEditorPageGradient(
 export function imageEditorPageBackground(
 	page: Pick<ImageEditorPage, 'background' | 'background_color'>
 ): ImageEditorPageBackground {
-	if (!page.background) return defaultImageEditorPageBackground(page.background_color || '#ffffff');
-	// SAFETY: A typed, persisted background contains only JSON values; serialization unwraps proxies.
-	const background = JSON.parse(JSON.stringify(page.background)) as ImageEditorPageBackground;
+	const background = page.background;
+	if (!background) return defaultImageEditorPageBackground(page.background_color || '#ffffff');
 	if (background.type === 'transparent') {
 		return { type: 'transparent', opacity: 0 };
 	}
@@ -179,16 +178,27 @@ export function imageEditorPageBackground(
 		};
 	}
 	if (background.type === 'gradient') {
+		const gradient = background.gradient;
+		const copiedGradient: ImageEditorGradientValue | undefined = gradient
+			? {
+					type: gradient.type,
+					start: { x: gradient.start.x, y: gradient.start.y },
+					end: { x: gradient.end.x, y: gradient.end.y },
+					stops: gradient.stops.map((stop) => ({ offset: stop.offset, color: stop.color })),
+					reverse: gradient.reverse
+				}
+			: undefined;
 		return {
 			type: 'gradient',
 			opacity: clamp(background.opacity, 0, 1),
-			gradient: background.gradient
+			gradient: copiedGradient
 		};
 	}
+	const image = background.image;
 	return {
 		type: 'image',
 		opacity: clamp(background.opacity, 0, 1),
-		image: background.image
+		image: image ? { media_id: image.media_id, fit: image.fit } : undefined
 	};
 }
 
@@ -530,6 +540,10 @@ export function validateImageEditorDocument(document: ImageEditorDocument): stri
 				}
 			}
 		}
+		const layerByID = new Map<string, ImageEditorLayer>();
+		for (const layer of page.layers) {
+			if (!layerByID.has(layer.id)) layerByID.set(layer.id, layer);
+		}
 		for (const layer of page.layers) {
 			const visited = new Set<string>();
 			let current: ImageEditorLayer | undefined = layer;
@@ -539,17 +553,42 @@ export function validateImageEditorDocument(document: ImageEditorDocument): stri
 					break;
 				}
 				visited.add(current.parent_id);
-				current = page.layers.find((candidate) => candidate.id === current?.parent_id);
+				current = layerByID.get(current.parent_id);
 			}
 		}
 	}
+	const roughBytes = estimateImageEditorDocumentBytes(document);
 	if (
+		roughBytes > IMAGE_EDITOR_LIMITS.maxDocumentBytes * 0.5 &&
 		new TextEncoder().encode(JSON.stringify(document)).byteLength >
-		IMAGE_EDITOR_LIMITS.maxDocumentBytes
+			IMAGE_EDITOR_LIMITS.maxDocumentBytes
 	) {
 		errors.push('The design is larger than the 10 MiB document limit.');
 	}
 	return [...new Set(errors)];
+}
+
+export function estimateImageEditorDocumentBytes(document: ImageEditorDocument): number {
+	let total = 256 + document.title.length * 3;
+	for (const page of document.pages) {
+		total += 256 + page.name.length * 3;
+		for (const layer of page.layers) {
+			total += 512 + layer.name.length * 3;
+			if (layer.text) {
+				total += layer.text.text.length * 3 + (layer.text.runs?.length ?? 0) * 96;
+			}
+			if (layer.paint) {
+				total += layer.paint.points.length * 48 + layer.paint.spans.length * 40;
+			}
+			if (layer.erase_mask) {
+				total += layer.erase_mask.spans.length * 40;
+				for (const stroke of layer.erase_mask.strokes) {
+					total += 32 + stroke.points.length * 36;
+				}
+			}
+		}
+	}
+	return total;
 }
 
 export interface ImageEditorDocumentMigration {

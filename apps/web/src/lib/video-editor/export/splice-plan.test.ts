@@ -140,10 +140,18 @@ describe('planSplices', () => {
 		expect(groups.at(-1)!.advances).toEqual(Array(20).fill(true));
 	});
 
-	it('renders a clip that starts between key frames up to the next one', () => {
-		const pieces = plan([clip({ sourceStart: 75 })]);
-		expect(summary(pieces)).toBe('render 0-14, splice 15-299');
-		expect(pieces[1]!.splice!.groups[0]!.start).toBe(3);
+	it('starts mid-GOP clips via smart head on editable sources, and renders head on non-editable sources', () => {
+		const smart = plan([clip({ sourceStart: 75 })]);
+		expect(summary(smart)).toBe('splice 0-299');
+		expect(smart[0]!.splice!.groups[0]!.start).toBe(2.5);
+		expect(smart[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 2 });
+		expect(smart[0]!.splice!.groups[1]!.start).toBe(3);
+
+		const copyOnly = plan([clip({ sourceStart: 75 })], {
+			sources: new Map([['cam', source({ editable: false })]])
+		});
+		expect(summary(copyOnly)).toBe('render 0-14, splice 15-299');
+		expect(copyOnly[1]!.splice!.groups[0]!.start).toBe(3);
 	});
 
 	it('shows a picture that is due within rounding, like the decoder of a rendered clip', () => {
@@ -154,11 +162,12 @@ describe('planSplices', () => {
 
 	it('counts from the start of an exported range', () => {
 		const pieces = plan([clip()], { startFrame: 100, totalFrames: 100 });
-		expect(summary(pieces)).toBe('render 0-19, splice 20-99');
-		expect(pieces[1]!.splice!.groups[0]!.start).toBe(4);
+		expect(summary(pieces)).toBe('splice 0-99');
+		expect(pieces[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 3 });
+		expect(pieces[0]!.splice!.groups[1]!.start).toBe(4);
 	});
 
-	it('renders fades and transitions, and copies what is between them', () => {
+	it('renders only fades and transitions, using smart head right after them', () => {
 		const pieces = plan(
 			[
 				clip({ durationInFrames: 150, fadeIn: 0.5 }),
@@ -181,8 +190,10 @@ describe('planSplices', () => {
 		);
 		// The fades end at 15 and start after 270, the transition runs from 143 to 157.
 		expect(summary(pieces)).toBe(
-			'render 0-29, splice 30-142, render 143-179, splice 180-270, render 271-299'
+			'render 0-14, splice 15-142, render 143-156, splice 157-270, render 271-299'
 		);
+		expect(pieces[1]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
+		expect(pieces[3]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 10 });
 	});
 
 	it('keeps copying while text and captions come and go', () => {
@@ -222,7 +233,16 @@ describe('planSplices', () => {
 	});
 
 	it('does not copy stretches that are too short to be worth it', () => {
-		expect(summary(plan([clip()], { startFrame: 5, totalFrames: 50 }))).toBe('render 0-49');
+		expect(summary(plan([clip()], { startFrame: 5, totalFrames: 25 }))).toBe('render 0-24');
+		expect(
+			summary(
+				plan([clip()], {
+					sources: new Map([['cam', source({ editable: false })]]),
+					startFrame: 5,
+					totalFrames: 50
+				})
+			)
+		).toBe('render 0-49');
 	});
 
 	it.each<[string, TimelineItem[], Partial<ProjectTimeline>?]>([

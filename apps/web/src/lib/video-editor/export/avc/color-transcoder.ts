@@ -68,6 +68,7 @@ import { ReferencePictures } from './reference-pictures.ts';
 import { hasActivePredWeights, parseSliceHeader, slicePpsId } from './slice-header.ts';
 import { parseSliceData, ReplayLog } from './slice-parser.ts';
 import { writeSliceData } from './slice-writer.ts';
+import type { DecodedSmartHead } from './smart-head.ts';
 import { StreamJoinError, type JoinState, type StreamJoiner } from './stream-joiner.ts';
 import type {
 	PictureParameters,
@@ -111,8 +112,9 @@ export function transformPredWeightTable(
 	const lumaUnit = 1 << table.lumaLog2WeightDenom;
 	const chromaUnit = 1 << table.chromaLog2WeightDenom;
 	const cY = affine.bY - 128 * affine.aY;
-	const cU = affine.bU - 128 * affine.aU;
-	const cV = affine.bV - 128 * affine.aV;
+	// H.264 Eq. (8-225) centers chroma weighted prediction at 128: predC = (w/D)*(p-128) + o + 128.
+	const dU = affine.bU - 128;
+	const dV = affine.bV - 128;
 
 	const mapList = (entries: readonly PredWeightEntry[]): PredWeightEntry[] | null => {
 		const out: PredWeightEntry[] = [];
@@ -126,8 +128,8 @@ export function transformPredWeightTable(
 			}
 			if (entry.chroma) {
 				const [wu, ou, wv, ov] = entry.chroma;
-				const ouNew = Math.round(affine.aU * ou + cU * (1 - wu / chromaUnit));
-				const ovNew = Math.round(affine.aV * ov + cV * (1 - wv / chromaUnit));
+				const ouNew = Math.round(affine.aU * ou + dU * (1 - wu / chromaUnit));
+				const ovNew = Math.round(affine.aV * ov + dV * (1 - wv / chromaUnit));
 				if (ouNew < -128 || ouNew > 127 || ovNew < -128 || ovNew > 127) return null;
 				next.chroma = [wu, ouNew, wv, ovNew];
 			}
@@ -335,6 +337,10 @@ export function encodeIdrPicture(
 		nalRefIdc: isIdr ? Math.max(1, baseHeader.nalRefIdc) : baseHeader.nalRefIdc,
 		firstMb: 0,
 		type: 2,
+		frameNum: isIdr ? 0 : baseHeader.frameNum,
+		idrPicId: isIdr ? 0 : baseHeader.idrPicId,
+		pocLsb: isIdr ? 0 : baseHeader.pocLsb,
+		deltaPocBottom: isIdr ? 0 : baseHeader.deltaPocBottom,
 		numRefIdx: 0,
 		numRefIdxL1: undefined,
 		refListModifications: [],
@@ -502,6 +508,104 @@ export class ColorTranscoder {
 	}
 
 	/**
+	 * Single-pass affine-fast transcode of a pre-decoded Smart Head GOP: grades `head.planes`
+	 * once, encodes ONE graded IDR, and copies the rewritten tail packets without CABAC work.
+	 * Returns null if the GOP falls back to closed-loop (caller keeps ownership of `head.planes`).
+	 */
+	spliceSmartHeadFast(
+		head: DecodedSmartHead,
+		tailEntries: readonly SplicePicture[],
+		firstDisplayOrder: number | undefined,
+		state: JoinState
+	): Uint8Array[] | null {
+		if (this.spec.mode !== 'affine-fast' || !this.spec.affine) return null;
+		const affine = this.spec.affine;
+		const ws = this.ensureWorkspace();
+		const before = { ...state };
+		this.lastMb0Shifts = 0;
+		try {
+			const joinInput = this.joiner.inputs[this.input]!;
+			const found = joinInput.pps.get(head.header.ppsId);
+			if (!found || !this.joiner.scaledOutputPps(this.input, head.header.ppsId, affine.scaling)) {
+				throw new StreamJoinError('Scaled picture parameter set was not registered.');
+			}
+			const outPlanes =
+				ws.outPool[0] ?? createPlanes(this.joiner.sps.mbWidth, this.joiner.sps.mbHeight);
+			if (ws.outPool.length === 0) ws.outPool.push(outPlanes);
+
+			const wasm = kernel();
+			wasm.applyColorLut(
+				planesAddress(head.planes),
+				planesAddress(ws.target),
+				ws.lutYAddr,
+				ws.lutUVAddr
+			);
+			const bad = wasm.measureAffineMismatch(
+				planesAddress(head.planes),
+				planesAddress(ws.target),
+				Math.round(affine.aY * 256),
+				Math.round(affine.bY * 256),
+				Math.round(affine.aU * 256),
+				Math.round(affine.bU * 256),
+				Math.round(affine.aV * 256),
+				Math.round(affine.bV * 256),
+				MISMATCH_THRESHOLD
+			);
+			const totalWeighted = head.planes.width * head.planes.height * 2;
+			if (bad / totalWeighted > MAX_IDR_MISMATCH_FRACTION) {
+				Object.assign(state, before);
+				return null;
+			}
+
+			const firstPoc = firstDisplayOrder !== undefined ? firstDisplayOrder * 2 : undefined;
+			const idrOut = encodeIdrPicture(
+				this.joiner,
+				this.input,
+				state,
+				ws.target,
+				ws.outPic,
+				outPlanes,
+				head.sps,
+				head.pps,
+				head.header,
+				null,
+				-2,
+				0,
+				firstPoc,
+				true
+			);
+			const srcPlanes =
+				ws.srcPool[0] ?? createPlanes(this.joiner.sps.mbWidth, this.joiner.sps.mbHeight);
+			if (ws.srcPool.length === 0) ws.srcPool.push(srcPlanes);
+
+			const rest = this.copyAffineTail(
+				tailEntries,
+				head.header.ppsId,
+				state,
+				ws,
+				affine,
+				srcPlanes,
+				outPlanes
+			);
+			if (!rest) {
+				Object.assign(state, before);
+				return null;
+			}
+			this.lastTier = 'affine-fast';
+			return [idrOut, ...rest];
+		} catch (error) {
+			Object.assign(state, before);
+			if (error instanceof StreamJoinError) throw error;
+			const reason = error instanceof Error ? error.message : String(error);
+			throw new StreamJoinError(`Smart head colour transcoding failed. ${reason}`);
+		} finally {
+			ws.srcPic.releaseCoefs();
+			ws.outPic.releaseCoefs();
+			ws.replay?.releaseEntries();
+		}
+	}
+
+	/**
 	 * Tier 1: Re-encode only the IDR picture in WASM SIMD, verify actual IDR clipping, and copy
 	 * all P and B slices bit for bit with the scaled High-profile PPS. Returns null when the GOP
 	 * should drop down to closed-loop transcoding (heavy IDR clipping or overflowed pred weights).
@@ -620,7 +724,6 @@ export class ColorTranscoder {
 		// 3. Encode the graded IDR picture with the unscaled output PPS.
 		const firstPoc =
 			pictures[0]!.displayOrder !== undefined ? pictures[0]!.displayOrder * 2 : undefined;
-		const outPackets: Uint8Array[] = [];
 		const idrOut = encodeIdrPicture(
 			this.joiner,
 			this.input,
@@ -636,16 +739,38 @@ export class ColorTranscoder {
 			0,
 			firstPoc
 		);
-		outPackets.push(idrOut);
+		const rest = this.copyAffineTail(
+			pictures.slice(1),
+			ppsId,
+			state,
+			ws,
+			affine,
+			srcPlanes,
+			outPlanes
+		);
+		return rest ? [idrOut, ...rest] : null;
+	}
 
-		// Track output frame numbers of written pictures for repeated-frame P_SKIP emission.
+	/** Copy P/B slices (and re-encode any mid-GOP I-frames) after the IDR in affine-fast mode. */
+	private copyAffineTail(
+		tail: readonly SplicePicture[],
+		idrPpsId: number,
+		state: JoinState,
+		ws: Workspace,
+		affine: DiagonalAffine,
+		srcPlanes: Planes,
+		outPlanes: Planes
+	): Uint8Array[] | null {
+		const joinInput = this.joiner.inputs[this.input]!;
+		const wasm = kernel();
+		const outPackets: Uint8Array[] = [];
 		const outFrameNums: number[] = [0];
 		const outPocs: number[] = [state.lastOutputPoc];
 		const outRange = 2 ** this.joiner.sps.log2MaxFrameNum;
 
-		// 4. Copy every subsequent P and B slice bit-for-bit with the scaled PPS.
-		for (let idx = 1; idx < pictures.length; idx++) {
-			const entry = pictures[idx]!;
+		for (let i = 0; i < tail.length; i++) {
+			const idx = i + 1;
+			const entry = tail[i]!;
 			const poc = entry.displayOrder !== undefined ? entry.displayOrder * 2 : undefined;
 			if (entry.packet === null) {
 				const targetIdx = entry.repeatOf ?? idx - 1;
@@ -655,7 +780,7 @@ export class ColorTranscoder {
 				const refMod: Array<[number, number]> = diff === 1 ? [] : [[0, diff - 1]];
 				const repeatPoc = poc ?? outPocs[targetIdx]! + 2;
 				outPackets.push(
-					this.joiner.writeSkipPicture(this.input, state, ppsId, repeatPoc, refMod, 0)
+					this.joiner.writeSkipPicture(this.input, state, idrPpsId, repeatPoc, refMod, 0)
 				);
 				outFrameNums.push(nextFn);
 				outPocs.push(state.lastOutputPoc);

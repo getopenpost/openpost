@@ -39,9 +39,15 @@
 	let {
 		guestMode = false,
 		mode = 'dock',
-		onclose
+		onclose,
+		onfiles,
+		ondone
 	}: {
 		guestMode?: boolean;
+		/** Pictures chosen from this device, with the tag the library is filtered by. */
+		onfiles: (files: File[], tagID?: string) => void;
+		/** Something landed on the page, so the panel can get out of the way. */
+		ondone?: () => void;
 	} & (
 		| { mode?: 'dock'; onclose?: () => void }
 		| { mode: 'overlay'; onclose: () => void }
@@ -60,14 +66,15 @@
 	let error = $state('');
 	let search = $state('');
 	let pickerOpen = $state(false);
-	let pickerInitialMode = $state<'library' | 'upload' | 'camera' | 'stock'>('upload');
+	/** Choosing one picture for a place that exists, so text and shapes make no sense here. */
+	const choosing = $derived(Boolean(editor.replacing) || editor.backgroundImagePickerActive);
+	let pickerInitialMode = $state<'camera' | 'stock'>('stock');
 	let guestSource = $state<'library' | 'stock' | 'camera'>('library');
 	let stockMediaTarget: ReturnType<typeof captureMediaTarget> | undefined;
-	let replaceMode = $state(false);
 	let addedMessage = $state('');
 	let loadedWorkspaceID = '';
 	let dragPreview: HTMLElement | null = null;
-	let guestFileInput = $state<HTMLInputElement | null>(null);
+	let fileInput = $state<HTMLInputElement | null>(null);
 	let searchInput = $state<HTMLInputElement | null>(null);
 	let overlayFocused = false;
 	let tags = $state<MediaTag[]>([]);
@@ -171,7 +178,7 @@
 		return undefined;
 	}
 
-	function captureMediaTarget(replace = replaceMode) {
+	function captureMediaTarget(replace = Boolean(editor.replacing)) {
 		return {
 			session: captureQueryMutationSession(),
 			workspaceID: editor.workspaceID,
@@ -198,12 +205,12 @@
 	function setBackgroundMedia(id: string, name: string): void {
 		editor.setPageBackgroundImage(id);
 		editor.backgroundImagePickerActive = false;
-		addedMessage = m.image_editor_media_added({ name });
+		finish(m.image_editor_media_added({ name }));
 	}
 
 	async function addMedia(
 		item: Pick<ImageEditorMediaItem, 'id' | 'mime_type' | 'original_filename' | 'width' | 'height'>,
-		replace = replaceMode,
+		replace = Boolean(editor.replacing),
 		target = captureMediaTarget(replace)
 	): Promise<void> {
 		if (!mediaTargetIsCurrent(target)) return;
@@ -230,18 +237,14 @@
 		const selected = editor.activePage?.layers.find((layer) => layer.id === target.selectedID);
 		if (target.replace && selected?.image?.media_id !== target.selectedMediaID) return;
 		if (target.replace && selected?.image) {
-			editor.updateLayer(selected.id, {
-				name: item.original_filename || selected.name,
-				image: {
-					...selected.image,
-					media_id: item.id,
-					animation,
-					source_width: item.width || selected.image.source_width,
-					source_height: item.height || selected.image.source_height
-				}
+			editor.replaceImage(selected.id, {
+				id: item.id,
+				name: item.original_filename,
+				width: item.width,
+				height: item.height,
+				animation
 			});
-			replaceMode = false;
-			addedMessage = m.image_editor_media_added({ name: item.original_filename });
+			finish(m.image_editor_image_replaced());
 			return;
 		}
 		editor.addImage({
@@ -251,7 +254,18 @@
 			height: item.height,
 			name: item.original_filename
 		});
-		addedMessage = m.image_editor_media_added({ name: item.original_filename });
+		finish(m.image_editor_media_added({ name: item.original_filename }));
+	}
+
+	function finish(message: string): void {
+		addedMessage = message;
+		ondone?.();
+	}
+
+	/** The new layer takes over: a sheet left open would sit on it and hold the keyboard. */
+	function add(insert: () => void): void {
+		ondone?.();
+		insert();
 	}
 
 	function openPicker(mode: typeof pickerInitialMode): void {
@@ -287,29 +301,10 @@
 		dragPreview = null;
 	}
 
-	async function uploadGuestMedia(event: Event): Promise<void> {
-		const input = event.currentTarget;
-		if (!(input instanceof HTMLInputElement)) return;
-		const files = Array.from(input.files ?? []);
-		if (files.length === 0) return;
-		const target = captureMediaTarget();
-		loading = true;
-		error = '';
-		try {
-			for (const file of files) {
-				const item = await storeGuestImageEditorMedia(target.designID, file, {
-					signal: ingestionAbort.signal
-				});
-				if (!mediaTargetIsCurrent(target)) return;
-				media = [item, ...media];
-			}
-			if (files.length === 1) await addMedia(media[0], target.replace, target);
-		} catch (cause) {
-			error = imageEditorErrorMessage(cause) ?? m.image_editor_search_failed();
-		} finally {
-			loading = false;
-			input.value = '';
-		}
+	function chooseFiles(event: Event & { currentTarget: HTMLInputElement }): void {
+		const files = Array.from(event.currentTarget.files ?? []);
+		event.currentTarget.value = '';
+		if (files.length > 0) onfiles(files, uploadTagID());
 	}
 
 	async function captureGuestPhoto(file: File): Promise<void> {
@@ -406,12 +401,16 @@
 		: 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden'}
 	role={mode === 'overlay' ? 'dialog' : undefined}
 	aria-modal={mode === 'overlay' ? true : undefined}
-	aria-label={mode === 'overlay' ? m.common_add() : undefined}
+	aria-label={mode === 'overlay'
+		? editor.replacing
+			? m.compose_image_replace()
+			: m.common_add()
+		: undefined}
 	onkeydown={handleOverlayKeydown}
 >
 	<div class="flex min-h-9 items-center border-b px-3 [@media(pointer:coarse)]:min-h-11">
 		<h2 class="min-w-0 flex-1 text-sm font-semibold text-foreground">
-			{m.common_add()}
+			{editor.replacing ? m.compose_image_replace() : m.common_add()}
 		</h2>
 		<!-- The dock presentation lives in a sheet that owns its own close control. -->
 		{#if mode === 'overlay'}
@@ -431,59 +430,61 @@
 		</div>
 	{/if}
 	<div class="min-h-0 flex-1 overflow-y-auto p-3">
-		<section class="mb-3">
-			<div class="grid grid-cols-5 gap-1.5" role="toolbar" aria-label={m.common_add()}>
-				<Button
-					variant="outline"
-					size="icon-sm"
-					class="w-full"
-					aria-label={m.video_editor_tool_text()}
-					onclick={() => editor.addText(undefined, { edit: true })}
-				>
-					<ProtectedIcon icon="editor-text" />
-				</Button>
-				<Button
-					variant="outline"
-					size="icon-sm"
-					class="w-full"
-					aria-label={m.common_rectangle()}
-					onclick={() => editor.addShape('rectangle')}
-				>
-					<ProtectedIcon icon="editor-shape-rectangle" />
-				</Button>
-				<Button
-					variant="outline"
-					size="icon-sm"
-					class="w-full"
-					aria-label={m.image_editor_rounded_rectangle()}
-					onclick={() => editor.addShape('rounded_rectangle')}
-				>
-					<ProtectedIcon icon="editor-shape-rounded-rectangle" />
-				</Button>
-				<Button
-					variant="outline"
-					size="icon-sm"
-					class="w-full"
-					aria-label={m.common_ellipse()}
-					onclick={() => editor.addShape('ellipse')}
-				>
-					<ProtectedIcon icon="editor-shape-ellipse" />
-				</Button>
-				<Button
-					variant="outline"
-					size="icon-sm"
-					class="w-full"
-					aria-label={m.image_editor_line()}
-					onclick={() => editor.addShape('line')}
-				>
-					<ThemeIcon role="remove" />
-				</Button>
-			</div>
-		</section>
-		{#if !guestMode}
-			<BrandAssetsSection />
+		{#if !choosing}
+			<section class="mb-3">
+				<div class="grid grid-cols-5 gap-1.5" role="toolbar" aria-label={m.common_add()}>
+					<Button
+						variant="outline"
+						size="icon-sm"
+						class="w-full"
+						aria-label={m.video_editor_tool_text()}
+						onclick={() => add(() => editor.addText(undefined, { edit: true }))}
+					>
+						<ProtectedIcon icon="editor-text" />
+					</Button>
+					<Button
+						variant="outline"
+						size="icon-sm"
+						class="w-full"
+						aria-label={m.common_rectangle()}
+						onclick={() => add(() => editor.addShape('rectangle'))}
+					>
+						<ProtectedIcon icon="editor-shape-rectangle" />
+					</Button>
+					<Button
+						variant="outline"
+						size="icon-sm"
+						class="w-full"
+						aria-label={m.image_editor_rounded_rectangle()}
+						onclick={() => add(() => editor.addShape('rounded_rectangle'))}
+					>
+						<ProtectedIcon icon="editor-shape-rounded-rectangle" />
+					</Button>
+					<Button
+						variant="outline"
+						size="icon-sm"
+						class="w-full"
+						aria-label={m.common_ellipse()}
+						onclick={() => add(() => editor.addShape('ellipse'))}
+					>
+						<ProtectedIcon icon="editor-shape-ellipse" />
+					</Button>
+					<Button
+						variant="outline"
+						size="icon-sm"
+						class="w-full"
+						aria-label={m.image_editor_line()}
+						onclick={() => add(() => editor.addShape('line'))}
+					>
+						<ThemeIcon role="remove" />
+					</Button>
+				</div>
+			</section>
+			{#if !guestMode}
+				<BrandAssetsSection />
+			{/if}
 		{/if}
-		<section class="mb-3 space-y-2 border-t pt-3">
+		<section class={choosing ? 'mb-3' : 'mb-3 border-t pt-3'}>
 			<div class="grid grid-cols-3 gap-1.5" role="group" aria-label={m.media_source()}>
 				<Button
 					variant={guestMode && guestSource === 'library' ? 'secondary' : 'outline'}
@@ -491,10 +492,8 @@
 					class="min-w-0 px-1"
 					aria-pressed={guestMode ? guestSource === 'library' : undefined}
 					onclick={() => {
-						if (guestMode) {
-							guestSource = 'library';
-							guestFileInput?.click();
-						} else openPicker('upload');
+						guestSource = 'library';
+						fileInput?.click();
 					}}
 				>
 					<ThemeIcon role="upload" />
@@ -532,18 +531,16 @@
 				<span class="min-w-0 flex-1 truncate">{addedMessage}</span>
 			</div>
 		{/if}
-		<!-- Device-only storage: a cloud design uploads through the MediaPicker so layers get workspace media IDs. -->
-		{#if guestMode}
-			<Input
-				bind:ref={guestFileInput}
-				type="file"
-				accept="image/png,image/jpeg,image/webp,image/gif"
-				multiple
-				class="sr-only !size-px !p-0"
-				tabindex={-1}
-				onchange={uploadGuestMedia}
-			/>
-		{/if}
+		<Input
+			bind:ref={fileInput}
+			type="file"
+			accept="image/*"
+			multiple={!choosing}
+			class="sr-only !size-px !p-0"
+			tabindex={-1}
+			aria-hidden="true"
+			onchange={chooseFiles}
+		/>
 		{#if !guestMode || guestSource === 'library'}
 			<form
 				class="mb-3 flex items-center gap-1.5"
@@ -626,21 +623,6 @@
 				</Button>
 			</div>
 		{/if}
-		{#if editor.selectedLayers[0]?.image}
-			<div class="mb-3 space-y-1">
-				<Button
-					variant={replaceMode ? 'secondary' : 'outline'}
-					size="xs"
-					class="w-full justify-start"
-					aria-pressed={replaceMode}
-					onclick={() => (replaceMode = !replaceMode)}
-				>
-					<ThemeIcon role={replaceMode ? 'check' : 'refresh'} />
-					<span class="truncate">{m.image_editor_replace_image()}</span>
-				</Button>
-			</div>
-		{/if}
-
 		{#if (!guestMode || guestSource === 'library') && loading && media.length === 0}
 			<div
 				class="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-2 pt-6"
@@ -703,7 +685,7 @@
 											onclick={() => addMedia(item, true)}
 										>
 											<ThemeIcon role="refresh" class="size-4" />
-											{m.image_editor_replace_image()}
+											{m.compose_image_replace()}
 										</ContextMenu.Item>
 										<ContextMenu.Item onclick={() => editor.setPageBackgroundImage(item.id)}>
 											<ProtectedIcon icon="editor-backgrounds" class="size-4" />

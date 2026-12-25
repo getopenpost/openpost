@@ -63252,6 +63252,26 @@
 						}
 					},
 					{
+						"description": "Optional connected account filter. Lists posts with a version for that account",
+						"explode": false,
+						"in": "query",
+						"name": "social_account_id",
+						"schema": {
+							"description": "Optional connected account filter. Lists posts with a version for that account",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Optional version filter. Lists only the post that holds this version",
+						"explode": false,
+						"in": "query",
+						"name": "rendition_id",
+						"schema": {
+							"description": "Optional version filter. Lists only the post that holds this version",
+							"type": "string"
+						}
+					},
+					{
 						"description": "Case-insensitive title or source-text search",
 						"explode": false,
 						"in": "query",

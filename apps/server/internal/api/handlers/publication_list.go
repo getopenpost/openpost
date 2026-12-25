@@ -253,6 +253,12 @@ func publicationListQuery(
 	if platform := strings.TrimSpace(input.Platform); platform != "" {
 		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ?)", platform)
 	}
+	if input.AccountID != "" {
+		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.social_account_id = ?)", input.AccountID)
+	}
+	if input.RenditionID != "" {
+		query = query.Where("publication.id = (SELECT rendition.publication_id FROM renditions AS rendition WHERE rendition.id = ?)", input.RenditionID)
+	}
 	if search := strings.TrimSpace(input.Search); search != "" {
 		query = query.Where(textsearch.Posts("publication.id"), input.WorkspaceID, search, search, search)
 	}

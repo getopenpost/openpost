@@ -6920,8 +6920,6 @@
 	"workflows_comment_priority": "回复优先级",
 	"workflows_comment_scope": "帖子范围",
 	"workflows_comment_selected_posts": "特定的帖子或 Reel",
-	"workflows_comment_previous_posts": "较新的已导入帖子",
-	"workflows_comment_next_posts": "较早的已导入帖子",
 	"workflows_comment_review_preview": "回复预览",
 	"workflows_comment_one_per_person": "私信活动对每人每篇帖子最多发送一次。收到 STOP 和退订请求后，此账号将不再发送自动回复。",
 	"workflows_comment_private_length": "私信回复最多支持 1,000 个 UTF-8 字节。保存前请缩短回复。",

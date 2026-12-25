@@ -6920,8 +6920,6 @@
 	"workflows_comment_priority": "Priorité de réponse",
 	"workflows_comment_scope": "Portée de la publication",
 	"workflows_comment_selected_posts": "Une publication ou un Reel précis",
-	"workflows_comment_previous_posts": "Publications importées précédentes",
-	"workflows_comment_next_posts": "Publications importées plus anciennes",
 	"workflows_comment_review_preview": "Aperçu de la réponse",
 	"workflows_comment_one_per_person": "Les campagnes privées sont envoyées au maximum une fois par personne et par publication. Les demandes STOP et de désabonnement suppriment les futures réponses automatiques sur ce compte.",
 	"workflows_comment_private_length": "Les réponses privées acceptent jusqu'à 1 000 octets UTF-8. Raccourcissez la réponse avant d'enregistrer.",

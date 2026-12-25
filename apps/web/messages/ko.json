@@ -6920,8 +6920,6 @@
 	"workflows_comment_priority": "답글 우선순위",
 	"workflows_comment_scope": "게시물 범위",
 	"workflows_comment_selected_posts": "특정 게시물 또는 릴스",
-	"workflows_comment_previous_posts": "최신 가져온 게시물",
-	"workflows_comment_next_posts": "이전에 가져온 게시물",
 	"workflows_comment_review_preview": "답글 미리 보기",
 	"workflows_comment_one_per_person": "비공개 캠페인은 게시물당 한 사람에게 최대 한 번만 전송됩니다. STOP 및 수신 거부 요청이 있으면 이 계정의 이후 자동 답글이 차단됩니다.",
 	"workflows_comment_private_length": "비공개 답장은 UTF-8 기준 최대 1,000바이트까지 지원합니다. 저장하기 전에 답변을 줄이세요.",

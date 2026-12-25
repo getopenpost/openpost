@@ -6920,8 +6920,6 @@
 	"workflows_comment_priority": "Yanıt önceliği",
 	"workflows_comment_scope": "Gönderi kapsamı",
 	"workflows_comment_selected_posts": "Belirli bir gönderi veya Reel",
-	"workflows_comment_previous_posts": "Önceki içe aktarılan gönderiler",
-	"workflows_comment_next_posts": "Daha eski içe aktarılan gönderiler",
 	"workflows_comment_review_preview": "Yanıt önizlemesi",
 	"workflows_comment_one_per_person": "Özel kampanyalar, kişi başına gönderi başına en fazla bir kez gönderilir. STOP ve abonelikten çıkma talepleri, bu hesapta sonraki otomatik yanıtları engeller.",
 	"workflows_comment_private_length": "Özel yanıtlar en fazla 1.000 UTF-8 bayt destekler. Kaydetmeden önce yanıtı kısaltın.",

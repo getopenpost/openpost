@@ -44679,6 +44679,10 @@ export interface operations {
                 content_profile?: string;
                 /** @description Optional destination platform filter */
                 platform?: string;
+                /** @description Optional connected account filter. Lists posts with a version for that account */
+                social_account_id?: string;
+                /** @description Optional version filter. Lists only the post that holds this version */
+                rendition_id?: string;
                 /** @description Case-insensitive title or source-text search */
                 search?: string;
                 /** @description Opaque cursor for stable pagination in the order of the list */

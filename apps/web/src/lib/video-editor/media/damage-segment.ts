@@ -32,14 +32,14 @@ import type { IncrementalComposeOptions, IncrementalPicture } from './video-pict
 const NAL_IDR = 5;
 const DEFAULT_PARTIAL_KEYFRAME_INTERVAL = 300;
 /** Above this fraction of changed 8x8 luma strips, bail out before allocating diff buffers. */
-const PROBE_FAST_CHANGED_RATIO = 0.18;
+const PROBE_FAST_CHANGED_RATIO = 0.24;
 /** Above this fraction of dirty MBs on the probe frame, WebCodecs full-frame encoding is cheaper. */
-const PROBE_MAX_CHANGED_RATIO = 0.25;
+const PROBE_MAX_CHANGED_RATIO = 0.3;
 /** Above this fraction on a single frame (e.g. page scroll), force a fresh IDR to keep motion sharp. */
 const SCROLL_KEY_RATIO = 0.75;
 /** If a probed segment stays heavily active for this many consecutive frames, fall back to WebCodecs. */
-const PROBE_HEAVY_BAIL_STREAK = 6;
-const PROBE_HEAVY_RATIO = 0.3;
+const PROBE_HEAVY_BAIL_STREAK = 8;
+const PROBE_HEAVY_RATIO = 0.4;
 const PROBE_GRID_STRIPS = 64;
 const PROBE_STRIP_BYTES = 16;
 
@@ -58,14 +58,16 @@ function changedFingerprintStrips(a: Uint8Array, b: Uint8Array, threshold = 2): 
 }
 
 /**
- * Mark each 16x16 macroblock whose Y, U, and V samples match bit-for-bit between `a` and `b`.
- * Used on frame 1 of a passing fingerprint probe so unchanged macroblocks still skip immediately.
+ * Mark each 16x16 macroblock whose Y, U, and V samples stay within `threshold` between `a` and `b`.
+ * Matches `diffPlanes`'s default threshold (2) so VP9 +-1..2 codec flicker does not trigger a false
+ * probe bailout on screen recordings.
  */
-function exactUnchangedMask(
+function unchangedMask(
 	a: Uint8Array,
 	b: Uint8Array,
 	width: number,
-	height: number
+	height: number,
+	threshold = 2
 ): { unchanged: Uint8Array; changedCount: number } {
 	const mbWidth = Math.ceil(width / 16);
 	const mbHeight = Math.ceil(height / 16);
@@ -89,7 +91,7 @@ function exactUnchangedMask(
 			for (let y = y0; y < y1 && same; y++) {
 				const off = y * width + x0;
 				for (let x = 0; x < x1 - x0; x++) {
-					if (a[off + x] !== b[off + x]) {
+					if (Math.abs(a[off + x]! - b[off + x]!) > threshold) {
 						same = false;
 						break;
 					}
@@ -102,7 +104,10 @@ function exactUnchangedMask(
 					const offU = uOff + y * cw + cx0;
 					const offV = vOff + y * cw + cx0;
 					for (let x = 0; x < cx1 - cx0; x++) {
-						if (a[offU + x] !== b[offU + x] || a[offV + x] !== b[offV + x]) {
+						if (
+							Math.abs(a[offU + x]! - b[offU + x]!) > threshold ||
+							Math.abs(a[offV + x]! - b[offV + x]!) > threshold
+						) {
 							same = false;
 							break;
 						}
@@ -376,7 +381,7 @@ export class DamageSegmentEncoder {
 							onFrame
 						);
 					}
-					const { unchanged, changedCount } = exactUnchangedMask(
+					const { unchanged, changedCount } = unchangedMask(
 						frame0Bytes,
 						inc1.planes,
 						this.settings.width,

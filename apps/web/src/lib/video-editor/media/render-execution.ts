@@ -14,7 +14,8 @@ import type {
 } from './render-export';
 import { saveRenderedExportArtifact } from './persist-rendered-export';
 import { recordExportReceipt } from '../export/export-time-map';
-import { planExport } from '../export/export-plan';
+import { planExportForRender } from '../export/export-plan';
+import { acquireWarmRenderWorker } from './export-warmup';
 import { pageFontFaces } from '../typography/text-fonts.svelte';
 import {
 	encodeSegmentsInWorkers,
@@ -122,6 +123,10 @@ function startMessage(
 
 function createRenderWorker(dependencies: RenderExecutionDependencies): RenderWorkerPort {
 	try {
+		if (dependencies.createWorker === defaultDependencies.createWorker) {
+			const warm = acquireWarmRenderWorker();
+			if (warm) return warm;
+		}
 		return dependencies.createWorker();
 	} catch (error) {
 		throw new Error(`WORKER_UNAVAILABLE:create:${String(error)}`);
@@ -323,7 +328,7 @@ export async function renderVideoExport(
 	const { signal } = options;
 	const plan =
 		options.plan ??
-		(await planExport(
+		(await planExportForRender(
 			project,
 			{
 				format: options.format ?? 'webm',
@@ -391,7 +396,7 @@ export async function renderAudioExport(
 ): Promise<RenderExportResult> {
 	const plan =
 		options.plan ??
-		(await planExport(
+		(await planExportForRender(
 			project,
 			{ format: options.format, range: options.range },
 			mediaPool.mediaList,

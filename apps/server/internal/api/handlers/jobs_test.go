@@ -143,6 +143,58 @@ func TestListJobsCursorFeedWalksNewestFirstWithoutRepeats(t *testing.T) {
 	require.Equal(t, []string{"job-4", "job-3", "job-2", "job-1"}, ids)
 }
 
+// A post to several accounts has a delivery job for each, so a job says which
+// account's network it serves.
+func TestDeliveryJobsNameTheirDestination(t *testing.T) {
+	t.Parallel()
+
+	srv := newJobsTestServer(t)
+	srv.seedJobs(t)
+	seedJobDestination(t, srv, "rendition-tiktok", "tiktok")
+	seedJobDestination(t, srv, "rendition-instagram", "instagram")
+
+	list := srv.getJSON(t, "/api/v1/jobs?workspace_id=ws-1&status=failed")
+	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+	var jobs []JobResponse
+	require.NoError(t, json.Unmarshal(list.Body.Bytes(), &jobs))
+	networks := map[string]string{}
+	for _, job := range jobs {
+		if job.RenditionID != "" {
+			networks[job.RenditionID] = job.Platform
+		}
+	}
+	require.Equal(t, map[string]string{"rendition-tiktok": "tiktok", "rendition-instagram": "instagram"}, networks)
+
+	one := srv.getJSON(t, "/api/v1/jobs/job-rendition-tiktok")
+	require.Equal(t, http.StatusOK, one.Code, one.Body.String())
+	var job JobResponse
+	require.NoError(t, json.Unmarshal(one.Body.Bytes(), &job))
+	require.Equal(t, "tiktok", job.Platform)
+}
+
+func seedJobDestination(t *testing.T, srv *jobsTestServer, renditionID, network string) {
+	t.Helper()
+	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	for _, row := range []any{
+		&models.SocialAccount{
+			ID: "account-" + network, WorkspaceID: "ws-1", Slug: network, Platform: network,
+			AccountID: "provider-" + network, AccessTokenEnc: []byte("token"), IsActive: true, CreatedAt: now,
+		},
+		&models.Rendition{
+			ID: renditionID, PublicationID: "publication-1", SocialAccountID: "account-" + network,
+			TargetKey: network, Platform: network, Status: models.RenditionStatusFailed, CreatedAt: now, UpdatedAt: now,
+		},
+		&models.Job{
+			ID: "job-" + renditionID, Type: jobTypePublishPublication, ScopeID: "publication-1",
+			Payload: `{"publication_id":"publication-1","rendition_id":"` + renditionID + `"}`,
+			Status:  "failed", RunAt: now, MaxAttempts: 3,
+		},
+	} {
+		_, err := srv.db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+}
+
 func TestGetJobAllowsWorkspaceBoundAPIReadAndWriteTokens(t *testing.T) {
 	t.Parallel()
 

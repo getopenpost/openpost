@@ -10,9 +10,11 @@ import (
 
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -158,29 +160,46 @@ func TestJobRetryMetadataOnlyChangesTheJobsRendition(t *testing.T) {
 	}
 }
 
-func TestTerminalPublishFailureStopsAdvertisingRetries(t *testing.T) {
+func TestEndedJobStopsAdvertisingRetries(t *testing.T) {
 	t.Parallel()
 	srv := newPublisherLifecycleTestServer(t, &fakePublisherAdapter{})
 	ctx := t.Context()
 	seedFailedRetryableRenditions(t, srv)
+	srv.authorize(t, "job-1", "rendition-1")
 	for _, model := range []any{(*models.Rendition)(nil), (*models.RenditionSegment)(nil)} {
-		_, err := srv.db.NewUpdate().Model(model).Set("error_retry_at = ?", time.Now().UTC()).Where("1 = 1").Exec(ctx)
+		_, err := srv.db.NewUpdate().Model(model).
+			Set("error_retry_at = ?", time.Now().UTC()).Set("error_kind = ?", FailureNetwork).Set("error_message = 'OpenPost will try again.'").
+			Where("1 = 1").Exec(ctx)
 		require.NoError(t, err)
 	}
 
-	require.NoError(t, srv.service.MarkTerminalPublishFailure(ctx, srv.db, "job-1", "publish_publication", `{"publication_id":"publication-1","rendition_id":"rendition-1"}`))
+	require.NoError(t, srv.service.SettleEndedJob(ctx, srv.db, "job-1", "publish_publication", `{"publication_id":"publication-1"}`, context.DeadlineExceeded))
 
 	var renditions []models.Rendition
 	require.NoError(t, srv.db.NewSelect().Model(&renditions).Order("id ASC").Scan(ctx))
 	require.Len(t, renditions, 2)
 	require.False(t, renditions[0].ErrorRetryable)
 	require.True(t, renditions[0].ErrorRetryAt.IsZero())
+	require.NotContains(t, renditions[0].ErrorMessage, "try again", "no further attempt follows")
 	require.True(t, renditions[1].ErrorRetryable, "another job's rendition keeps its retry")
 	require.False(t, renditions[1].ErrorRetryAt.IsZero())
 	for _, segment := range loadSegments(t, srv) {
 		require.Equal(t, segment.RenditionID != "rendition-1", segment.ErrorRetryable, segment.ID)
 		require.Equal(t, segment.RenditionID == "rendition-1", segment.ErrorRetryAt.IsZero(), segment.ID)
 	}
+}
+
+// authorize stores the publish receipt that binds a destination to a job.
+func (s *publisherLifecycleTestServer) authorize(t *testing.T, jobID, renditionID string) {
+	t.Helper()
+	now := time.Now().UTC()
+	_, err := s.db.NewInsert().Model(&models.PublicationAuthorization{
+		ID: "receipt-" + jobID, BatchID: "batch-" + jobID, WorkspaceID: "ws-1", PublicationID: "publication-1", RenditionID: renditionID,
+		SocialAccountID: "account-1", TargetKey: "x:account-1", JobID: jobID, Action: "publish", PolicyMode: "immediate",
+		ActorOrigin: "worker", ActorUserID: "user-1", PublicationRevision: 1,
+		ContentHash: "sha256:content", MediaHash: "sha256:media", SettingsHash: "sha256:settings", ScheduledAt: now, ConfirmedAt: now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
 }
 
 func seedFailedRetryableRenditions(t *testing.T, srv *publisherLifecycleTestServer) {
@@ -267,69 +286,39 @@ func TestRedactResumableMediaErrorPreservesDeadlineRetryability(t *testing.T) {
 	require.True(t, classified.Retryable)
 }
 
-func TestBulkRetryTerminalFailureScopesToAuthorizedBatch(t *testing.T) {
+// A post whose status cannot be stored must run its job again, at the time the
+// provider asked for, and must never look finished because of an unclear send.
+func TestJobRunsAgainWhenThePostStatusCannotBeStored(t *testing.T) {
 	t.Parallel()
-	srv := newPublisherLifecycleTestServer(t, &fakePublisherAdapter{})
-	ctx := t.Context()
-	seedFailedRetryableRenditions(t, srv)
-	// Authorize only rendition-1 in batch-1; rendition-2 belongs to another job.
-	_, err := srv.db.NewInsert().Model(&models.PublicationAuthorization{
-		ID: "auth-batch-1", BatchID: "batch-1", WorkspaceID: "ws-1",
-		PublicationID: "publication-1", RenditionID: "rendition-1",
-		SocialAccountID: "account-1", TargetKey: "x:account-1",
-		JobID: "job-batch-1", Action: "publish", PolicyMode: "immediate",
-		ActorOrigin: "worker", ActorUserID: "user-1", PublicationRevision: 1,
-		ContentHash: "sha256:content", MediaHash: "sha256:media", SettingsHash: "sha256:settings",
-		ScheduledAt: time.Now().UTC(), ConfirmedAt: time.Now().UTC(),
-	}).Exec(ctx)
-	require.NoError(t, err)
-
-	payload := `{"publication_id":"publication-1","authorization_batch_id":"batch-1"}`
-	require.NoError(t, srv.service.MarkTerminalPublishFailure(ctx, srv.db, "job-batch-1", "publish_publication", payload))
-
-	var renditions []models.Rendition
-	require.NoError(t, srv.db.NewSelect().Model(&renditions).Order("id ASC").Scan(ctx))
-	require.False(t, renditions[0].ErrorRetryable, "batch-owned rendition stops advertising retries")
-	require.True(t, renditions[1].ErrorRetryable, "sibling rendition outside the batch keeps its retry state")
-}
-
-func TestFinalizationErrPreservesTypedRetryDelay(t *testing.T) {
-	t.Parallel()
-	outcome := publishOutcome{
-		retry: &RetryableError{
-			Provider:    "x",
-			RenditionID: "rendition-1",
-			Failure: Failure{
-				Kind:       FailureRateLimited,
-				Retryable:  true,
-				RetryAfter: 20 * time.Minute,
-				Message:    "rate limited",
-			},
-		},
+	for _, tc := range []struct {
+		name       string
+		adapter    *fakePublisherAdapter
+		retryAfter time.Duration
+	}{
+		{"rate limited", &fakePublisherAdapter{publishErr: &platform.HTTPError{StatusCode: 429, RetryAfter: 20 * time.Minute}}, 20 * time.Minute},
+		{"unclear send", &fakePublisherAdapter{publishErr: errors.New("connection reset")}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := newPublisherLifecycleTestServer(t, tc.adapter)
+			failPublicationStatus(t, srv.db)
+			err := srv.publishPublication(t)
+			require.ErrorContains(t, err, "finalize unavailable")
+			require.False(t, providerwrite.IsAmbiguous(err), "an unclear send must not end a job whose result is not stored")
+			var retry *RetryableError
+			require.Equal(t, tc.retryAfter > 0, errors.As(err, &retry))
+			if retry != nil {
+				require.Equal(t, tc.retryAfter, retry.Failure.RetryAfter)
+			}
+		})
 	}
-	err := outcome.finalizationErr(errors.New("finalize db error"))
-	var retryErr *RetryableError
-	require.ErrorAs(t, err, &retryErr)
-	require.Equal(t, 20*time.Minute, retryErr.Failure.RetryAfter)
 }
 
-func TestPersistTerminalPreflightFailureCommitsAtomically(t *testing.T) {
-	t.Parallel()
-	srv := newPublisherLifecycleTestServer(t, &fakePublisherAdapter{})
-	ctx, _ := srv.authorizedPublicationJob(t)
-
-	_, err := srv.db.NewUpdate().Model((*models.Publication)(nil)).
-		Set("status = ?", models.PublicationStatusScheduled).
-		Set("created_by = ?", "creator-1").
-		Where("id = ?", "publication-1").Exec(ctx)
-	require.NoError(t, err)
-	_, err = srv.db.NewUpdate().Model((*models.Rendition)(nil)).
-		Set("status = ?", models.RenditionStatusScheduled).
-		Where("id = ?", "rendition-1").Exec(ctx)
-	require.NoError(t, err)
-
-	// Fail finalization after the rendition update runs to prove both roll back together.
-	_, err = srv.db.ExecContext(ctx, `
+// failPublicationStatus refuses to store a failed post, as a database would
+// that became unavailable after the destination's own outcome was saved.
+func failPublicationStatus(t *testing.T, db *bun.DB) {
+	t.Helper()
+	_, err := db.ExecContext(t.Context(), `
 		CREATE FUNCTION fail_publication_finalize() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'finalize unavailable'; END $$;
 		CREATE TRIGGER fail_publication_finalize
@@ -340,31 +329,36 @@ func TestPersistTerminalPreflightFailureCommitsAtomically(t *testing.T) {
 		ALTER TABLE publications ENABLE ALWAYS TRIGGER fail_publication_finalize;
 	`)
 	require.NoError(t, err)
+}
 
-	preflightErr := errors.New("authorization expired")
-	err = srv.service.handlePreflightError(ctx, "publication-1", "rendition-1", preflightErr)
-	require.ErrorIs(t, err, preflightErr)
-	var retryErr *RetryableError
-	require.ErrorAs(t, err, &retryErr, "failed persistence stays retryable so the post is not stranded")
+func TestDestinationFailsTogetherWithThePostWhenItsJobEnds(t *testing.T) {
+	t.Parallel()
+	srv := newPublisherLifecycleTestServer(t, &fakePublisherAdapter{})
+	ctx, payload := srv.authorizedPublicationJob(t)
+	for _, model := range []any{(*models.Publication)(nil), (*models.Rendition)(nil)} {
+		_, err := srv.db.NewUpdate().Model(model).Set("status = 'scheduled'").Where("1 = 1").Exec(ctx)
+		require.NoError(t, err)
+	}
+	failPublicationStatus(t, srv.db)
+	settle := func() error {
+		return srv.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			return srv.service.SettleEndedJob(ctx, tx, srv.jobID, "publish_publication", payload, publicationauth.ErrReceiptMismatch)
+		})
+	}
+	requireStatus := func(want string) {
+		t.Helper()
+		var rendition models.Rendition
+		require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(ctx))
+		require.Equal(t, want, rendition.Status)
+		srv.requirePostStatus(t, want)
+	}
 
-	// The rollback must leave both the rendition and publication scheduled so
-	// the retry can finalize both together.
-	var rendition models.Rendition
-	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(ctx))
-	require.Equal(t, models.RenditionStatusScheduled, rendition.Status)
-	var publication models.Publication
-	require.NoError(t, srv.db.NewSelect().Model(&publication).Where("id = ?", "publication-1").Scan(ctx))
-	require.Equal(t, models.PublicationStatusScheduled, publication.Status)
+	// The worker rolls its own job back too, so the job runs again.
+	require.ErrorContains(t, settle(), "finalize unavailable")
+	requireStatus(models.RenditionStatusScheduled)
 
-	// Once finalization succeeds, both rendition and publication commit as failed.
-	_, err = srv.db.ExecContext(ctx, `DROP TRIGGER fail_publication_finalize ON publications`)
+	_, err := srv.db.ExecContext(ctx, `DROP TRIGGER fail_publication_finalize ON publications`)
 	require.NoError(t, err)
-	err = srv.service.handlePreflightError(ctx, "publication-1", "rendition-1", preflightErr)
-	require.ErrorIs(t, err, preflightErr)
-	require.False(t, errors.As(err, &retryErr))
-
-	require.NoError(t, srv.db.NewSelect().Model(&rendition).Where("id = ?", "rendition-1").Scan(ctx))
-	require.Equal(t, models.RenditionStatusFailed, rendition.Status)
-	require.NoError(t, srv.db.NewSelect().Model(&publication).Where("id = ?", "publication-1").Scan(ctx))
-	require.Equal(t, models.PublicationStatusFailed, publication.Status)
+	require.NoError(t, settle())
+	requireStatus(models.RenditionStatusFailed)
 }

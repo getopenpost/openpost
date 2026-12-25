@@ -1,3 +1,6 @@
+/** Finds where each file sits on one shared clock by listening to its sound. */
+export { syncMediaBySound } from './sync-media';
+
 export type SyncStatus = 'matched' | 'unsure' | 'unmatched';
 
 export interface SyncedSource {
@@ -25,5 +28,3 @@ export interface SyncMediaResult {
 	referenceMediaId: string;
 	sources: SyncedSource[];
 }
-
-export type SyncMediaBySound = (input: SyncMediaInput) => Promise<SyncMediaResult>;

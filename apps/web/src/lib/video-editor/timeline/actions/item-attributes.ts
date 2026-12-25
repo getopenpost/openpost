@@ -12,6 +12,7 @@ import { AUDIO_EQ_FIELD_KEYS } from '../../audio/audio-eq-ui';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
+import { expandSelectionWithLinkedItems } from '../utils/linked-items';
 
 export type ItemAttributesResult =
 	| { status: 'changed'; itemIds: string[] }
@@ -231,8 +232,15 @@ export function resetItemAttributes(ids: readonly string[]): ItemAttributesResul
 }
 
 /** Disabled clips keep their place but are neither seen nor heard. */
-export function setItemsEnabled(ids: readonly string[], enabled: boolean): ItemAttributesResult {
-	const items = editableItems(ids);
+export function setItemsEnabled(
+	ids: readonly string[],
+	enabled: boolean,
+	includeLinked = true
+): ItemAttributesResult {
+	const resolved = includeLinked
+		? expandSelectionWithLinkedItems(timelineStore.items, [...ids])
+		: ids;
+	const items = editableItems(resolved);
 	if (items === 'locked') return { status: 'locked', itemIds: [] };
 	return writeAll(
 		enabled ? 'ENABLE_ITEMS' : 'DISABLE_ITEMS',

@@ -79,7 +79,10 @@ const resetAttributesCommand = defineEditorCommand({
 	id: 'clip.resetAttributes',
 	label: m.common_reset_all,
 	scope: 'timeline',
-	args: z.object({ itemIds }),
+	description:
+		'Reset visual, audio and keyframe attributes of itemIds back to defaults (crop, corner pin, blend mode, fades, audio chain, position/rotation/opacity/scale). Keeps media, duration, effects and size; later clips do not move.',
+	keywords: ['clear', 'default', 'restore', 'reset'],
+	args: z.object({ itemIds: itemIds.describe('Timeline item ids to reset') }),
 	enabled: (_ctx, args) => needsSelection(args.itemIds),
 	run: (_ctx, args) => attributesResult(resetItemAttributes(targets(args.itemIds)))
 });
@@ -88,9 +91,20 @@ const setEnabledCommand = defineEditorCommand({
 	id: 'clip.setEnabled',
 	label: m.video_editor_inspector_enable,
 	scope: 'timeline',
-	args: z.object({ itemIds, enabled: z.boolean() }),
+	description:
+		'Enable or disable itemIds and their linked companions (set includeLinked false to skip linked clips). Disabled clips keep their timeline slot without playing or exporting; later clips do not move.',
+	keywords: ['mute', 'hide', 'disable', 'bypass', 'skip', 'deactivate', 'toggle', 'turn off'],
+	args: z.object({
+		itemIds: itemIds.describe('Clip ids to enable or disable'),
+		enabled: z.boolean().describe('true to enable, false to disable'),
+		includeLinked: z
+			.boolean()
+			.optional()
+			.describe('Also enable or disable linked companions; default true')
+	}),
 	enabled: (_ctx, args) => needsSelection(args.itemIds),
-	run: (_ctx, args) => attributesResult(setItemsEnabled(targets(args.itemIds), args.enabled))
+	run: (_ctx, args) =>
+		attributesResult(setItemsEnabled(targets(args.itemIds), args.enabled, args.includeLinked))
 });
 
 /** Enhance voice on the audio of the given clips (pass the audio targets the inspector shows). */
@@ -98,10 +112,28 @@ const enhanceVoiceCommand = defineEditorCommand({
 	id: 'audio.enhanceVoice',
 	label: m.video_editor_enhance_voice,
 	scope: 'timeline',
+	description:
+		'Turn Enhance voice on or off for audio or video itemIds with optional strength (0 to 1, default current or 0.6). Pass linked audio clip ids when audio is separate; later clips do not move.',
+	keywords: [
+		'speech',
+		'vocal',
+		'clarity',
+		'clean voice',
+		'enhance voice',
+		'podcast',
+		'dialogue',
+		'sound',
+		'audio'
+	],
 	args: z.object({
-		itemIds,
+		itemIds: itemIds.describe('Audio or video clip ids to enhance'),
 		enabled: z.boolean(),
-		strength: z.number().min(0).max(1).optional()
+		strength: z
+			.number()
+			.min(0)
+			.max(1)
+			.optional()
+			.describe('Voice clarity strength 0 to 1; default 0.6')
 	}),
 	enabled: (_ctx, args) => needsSelection(args.itemIds),
 	run: (_ctx, args) => {

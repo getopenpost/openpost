@@ -5,14 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/openpost/backend/internal/platform"
-	"github.com/openpost/backend/internal/textutil"
-	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 type decodedAnalyticsSnapshot struct {
@@ -24,22 +22,31 @@ type decodedAnalyticsSnapshot struct {
 // the last measurement before the range (the baseline) or the last
 // measurement of one Workspace-local day inside it.
 type renditionTrendRow struct {
-	RenditionID        string `bun:"rendition_id"`
-	PublicationID      string `bun:"publication_id"`
-	SocialAccountID    string `bun:"social_account_id"`
-	Platform           string `bun:"platform"`
-	MetricsJSON        string `bun:"metrics_json"`
-	MetricMetadataJSON string `bun:"metric_metadata_json"`
-	Baseline           bool   `bun:"baseline"`
-	Day                string `bun:"day"`
-	Username           string `bun:"account_username"`
+	RenditionID        string    `bun:"rendition_id"`
+	PublicationID      string    `bun:"publication_id"`
+	SocialAccountID    string    `bun:"social_account_id"`
+	Platform           string    `bun:"platform"`
+	MetricsJSON        string    `bun:"metrics_json"`
+	MetricMetadataJSON string    `bun:"metric_metadata_json"`
+	Baseline           bool      `bun:"baseline"`
+	Day                string    `bun:"day"`
+	Username           string    `bun:"account_username"`
+	PublishedAt        time.Time `bun:"published_at"`
 }
 
-// trendPost is what a chart needs to know about a post. It is read once per
-// post, because a post has a row for every destination and day.
-type trendPost struct {
-	label       string
-	publishedAt time.Time
+// renditionGain is what one output added to a measure on one day.
+type renditionGain struct {
+	renditionID, publicationID    string
+	accountID, username, platform string
+	value                         int64
+}
+
+// dayGains is one Workspace-local day of a measure, output by output. It
+// stays inside the server, because a year of it lists every post every day.
+type dayGains struct {
+	date  string
+	value int64
+	gains []renditionGain
 }
 
 // renditionTrendQuery keeps the last snapshot per rendition and local day
@@ -77,8 +84,10 @@ WITH daily AS (
 )
 SELECT m.rendition_id, m.publication_id, m.social_account_id, m.platform,
 	m.metrics_json::text AS metrics_json, m.metric_metadata_json::text AS metric_metadata_json, m.baseline, m.day,
+	COALESCE(p.actual_run_at, p.updated_at) AS published_at,
 	COALESCE(a.account_username, '') AS account_username
 FROM measured AS m
+LEFT JOIN publications AS p ON p.id = m.publication_id
 LEFT JOIN social_accounts AS a ON a.id = m.social_account_id
 ORDER BY m.rendition_id COLLATE "C", m.captured_at`
 
@@ -88,56 +97,23 @@ func (s *Service) loadDailyContentTrends(
 	start, end time.Time,
 	accountIDs []string,
 	location *time.Location,
-) ([]DailyBreakdownPoint, []DailyBreakdownPoint, []DailyBreakdownPoint, error) {
+) (engagement, views, visibility []dayGains, err error) {
 	var rows []renditionTrendRow
 	if err := s.db.NewRaw(renditionTrendQuery, newTrendQueryArgs(workspaceID, start, end, accountIDs, location)).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil, fmt.Errorf("list rendition analytics trend: %w", err)
 	}
-	posts, err := s.loadTrendPosts(ctx, workspaceID, rows)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	engagementByDate := map[string][]DailyBreakdownItem{}
-	viewsByDate := map[string][]DailyBreakdownItem{}
-	visibilityByDate := map[string][]DailyBreakdownItem{}
+	engagementByDate := map[string][]renditionGain{}
+	viewsByDate := map[string][]renditionGain{}
+	visibilityByDate := map[string][]renditionGain{}
 	for first := 0; first < len(rows); {
 		last := first + 1
 		for last < len(rows) && rows[last].RenditionID == rows[first].RenditionID {
 			last++
 		}
-		appendRenditionTrend(rows[first:last], posts[rows[first].PublicationID], start, engagementByDate, viewsByDate, visibilityByDate)
+		appendRenditionTrend(rows[first:last], start, engagementByDate, viewsByDate, visibilityByDate)
 		first = last
 	}
-	return orderedDailyBreakdown(engagementByDate), orderedDailyBreakdown(viewsByDate), orderedDailyBreakdown(visibilityByDate), nil
-}
-
-func (s *Service) loadTrendPosts(ctx context.Context, workspaceID string, rows []renditionTrendRow) (map[string]trendPost, error) {
-	ids := make([]string, 0, len(rows))
-	for _, row := range rows {
-		ids = append(ids, row.PublicationID)
-	}
-	slices.Sort(ids)
-	var publications []struct {
-		ID            string    `bun:"id"`
-		Title         string    `bun:"title"`
-		SourceText    string    `bun:"source_text"`
-		SourceContent string    `bun:"source_content"`
-		PublishedAt   time.Time `bun:"published_at"`
-	}
-	err := s.db.NewRaw(`
-SELECT p.id, p.title, p.source_text, p.source_content, COALESCE(p.actual_run_at, p.updated_at) AS published_at
-FROM unnest(?::text[]) AS wanted (id)
-JOIN publications AS p ON p.id = wanted.id
-WHERE p.workspace_id = ?`, pgdialect.Array(slices.Compact(ids)), workspaceID).Scan(ctx, &publications)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("list analytics trend posts: %w", err)
-	}
-	posts := make(map[string]trendPost, len(publications))
-	for _, publication := range publications {
-		firstLine, _, _ := strings.Cut(textutil.FirstNonEmpty(publication.Title, publication.SourceText, publication.SourceContent), "\n")
-		posts[publication.ID] = trendPost{label: shortTitle(firstLine), publishedAt: publication.PublishedAt}
-	}
-	return posts, nil
+	return orderedDays(engagementByDate), orderedDays(viewsByDate), orderedDays(visibilityByDate), nil
 }
 
 // trendQueryArgs are the named arguments of the trend and follower queries.
@@ -161,13 +137,11 @@ func newTrendQueryArgs(workspaceID string, start, end time.Time, accountIDs []st
 // metric metadata (units, aggregation, visibility basis) owned by platform.
 func appendRenditionTrend(
 	history []renditionTrendRow,
-	post trendPost,
 	start time.Time,
-	engagementByDate map[string][]DailyBreakdownItem,
-	viewsByDate map[string][]DailyBreakdownItem,
-	visibilityByDate map[string][]DailyBreakdownItem,
+	engagementByDate map[string][]renditionGain,
+	viewsByDate map[string][]renditionGain,
+	visibilityByDate map[string][]renditionGain,
 ) {
-	head := history[0]
 	var previous *decodedAnalyticsSnapshot
 	for _, snapshot := range history {
 		values, metadata := decodeAnalyticsMetrics(
@@ -181,13 +155,15 @@ func appendRenditionTrend(
 			previous = current
 			continue
 		}
-		if previous == nil && post.publishedAt.Before(start) {
+		if previous == nil && snapshot.PublishedAt.Before(start) {
 			previous = current
 			continue
 		}
-		item := DailyBreakdownItem{
-			AccountID: snapshot.SocialAccountID, Key: snapshot.RenditionID, Label: post.label, Platform: snapshot.Platform,
-			PublicationID: snapshot.PublicationID,
+		gained := func(value int64) renditionGain {
+			return renditionGain{
+				renditionID: snapshot.RenditionID, publicationID: snapshot.PublicationID,
+				accountID: snapshot.SocialAccountID, username: snapshot.Username, platform: snapshot.Platform, value: value,
+			}
 		}
 		var engagementDelta int64
 		engagementMeasured := false
@@ -198,13 +174,13 @@ func appendRenditionTrend(
 			}
 		}
 		if engagementMeasured {
-			engagementByDate[snapshot.Day] = append(engagementByDate[snapshot.Day], withTrendValue(item, engagementDelta, head.Username))
+			engagementByDate[snapshot.Day] = append(engagementByDate[snapshot.Day], gained(engagementDelta))
 		}
 		if viewsDelta, measured := comparableContentMetricDelta(current.values, current.metadata, previous, platform.MetricViews); measured {
-			viewsByDate[snapshot.Day] = append(viewsByDate[snapshot.Day], withTrendValue(item, viewsDelta, head.Username))
+			viewsByDate[snapshot.Day] = append(viewsByDate[snapshot.Day], gained(viewsDelta))
 		}
 		if delta, measured := visibilitySnapshotDelta(snapshot.Platform, current, previous); measured {
-			visibilityByDate[snapshot.Day] = append(visibilityByDate[snapshot.Day], withTrendValue(item, delta, head.Username))
+			visibilityByDate[snapshot.Day] = append(visibilityByDate[snapshot.Day], gained(delta))
 		}
 		previous = current
 	}
@@ -240,12 +216,46 @@ func comparableContentMetricDelta(
 	return currentValue - previousValue, true
 }
 
-func withTrendValue(item DailyBreakdownItem, value int64, username string) DailyBreakdownItem {
-	item.Value = value
-	if item.Label == "" {
-		item.Label = username
+func orderedDays(byDate map[string][]renditionGain) []dayGains {
+	days := make([]dayGains, 0, len(byDate))
+	for _, date := range slices.Sorted(maps.Keys(byDate)) {
+		day := dayGains{date: date, gains: byDate[date]}
+		for _, gain := range day.gains {
+			day.value += gain.value
+		}
+		days = append(days, day)
 	}
-	return item
+	return days
+}
+
+func trendTotal(days []dayGains) int64 {
+	var total int64
+	for _, day := range days {
+		total += day.value
+	}
+	return total
+}
+
+// accountTrend adds up each day by account, which is all a chart draws.
+func accountTrend(days []dayGains) []DailyBreakdownPoint {
+	byDate := make(map[string][]DailyBreakdownItem, len(days))
+	for _, day := range days {
+		var items []DailyBreakdownItem
+		indexes := map[string]int{}
+		for _, gain := range day.gains {
+			index, known := indexes[gain.accountID]
+			if !known {
+				index = len(items)
+				indexes[gain.accountID] = index
+				items = append(items, DailyBreakdownItem{
+					AccountID: gain.accountID, Key: gain.accountID, Label: gain.username, Platform: gain.platform,
+				})
+			}
+			items[index].Value += gain.value
+		}
+		byDate[day.date] = items
+	}
+	return orderedDailyBreakdown(byDate)
 }
 
 func orderedDailyBreakdown(byDate map[string][]DailyBreakdownItem) []DailyBreakdownPoint {

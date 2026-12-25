@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/editoragent"
@@ -365,33 +364,84 @@ func TestMCPSearchOperationsGroupsSynonymsAndVideoCommands(t *testing.T) {
 	}
 }
 
-func TestMCPSearchFindsLiveOpenVideoEditorCommands(t *testing.T) {
+func TestMCPSearchUsesEmbeddedVideoCommandsWithoutRelay(t *testing.T) {
 	t.Parallel()
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
 	session := openEditor(t, relay, "user", "film", "video")
-	done := make(chan error, 1)
-	go func() {
-		req, err := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
-		if err != nil || req == nil {
-			done <- fmt.Errorf("lease: %v %v", req, err)
-			return
-		}
-		done <- relay.Respond(t.Context(), session.ID, "user", session.Epoch, req.ID,
-			json.RawMessage(`{"commands":[{"id":"custom.sparkle","label":"Sparkle effect","description":"Add a custom sparkle pass","exclusive":false,"args_schema":{"type":"object","properties":{"intensity":{"type":"number"}},"required":["intensity"]}}]}`),
-			json.RawMessage(`{}`), nil)
-	}()
 
-	res, rpcErr := (&MCPHandler{db: db}).searchMCPOperations(t.Context(), "user", map[string]any{"query": "custom.sparkle"})
+	// Even with an open editor session and no browser polling the relay,
+	// search_operations answers immediately from the embedded catalog with exact
+	// JSON Schemas and enqueues no relay request.
+	res, rpcErr := (&MCPHandler{db: db}).searchMCPOperations(t.Context(), "user", map[string]any{"query": "color.lut"})
 	require.Nil(t, rpcErr)
-	require.NoError(t, <-done)
 	ops := res.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
 	require.NotEmpty(t, ops)
-	require.Equal(t, "custom.sparkle", ops[0]["name"])
+	require.Equal(t, "color.lut", ops[0]["name"])
 	require.Equal(t, "video_edit", ops[0]["via_tool"])
 	require.Equal(t, true, ops[0]["requires_open_editor"])
 	argsSchema := ops[0]["argsSchema"].(map[string]any)
-	require.Contains(t, argsSchema["properties"].(map[string]any), "intensity")
+	props := argsSchema["properties"].(map[string]any)
+	require.Contains(t, props, "cube")
+	require.Contains(t, props, "intensity")
+
+	// Verify no relay request was queued for this session.
+	queued, err := db.NewSelect().Model((*editoragent.Request)(nil)).Where("session_id = ?", session.ID).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, queued, "search_operations must not enqueue editor relay requests")
+}
+
+func TestMCPSearchFindsEveryEmbeddedVideoCommandFirstByExactID(t *testing.T) {
+	t.Parallel()
+	commands, actions := mcpEmbeddedVideoCatalog()
+	require.Greater(t, len(commands), 100)
+
+	for _, cmd := range commands {
+		require.NotEmpty(t, cmd.ID)
+		require.NotEmpty(t, cmd.Description, "embedded command %q must have a description", cmd.ID)
+		require.Less(t, len(cmd.Description), 300, "embedded command %q description exceeds 299 chars", cmd.ID)
+
+		res, rpcErr := searchMCPOperations(map[string]any{"query": cmd.ID, "limit": 5})
+		require.Nil(t, rpcErr, cmd.ID)
+		structured := res.(map[string]any)["structuredContent"].(map[string]any)
+		raw, err := json.Marshal(structured)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(raw), 10000, "search result for %q exceeded budget (%d bytes)", cmd.ID, len(raw))
+
+		ops := structured["operations"].([]map[string]any)
+		require.NotEmpty(t, ops, "exact search for %q returned no results", cmd.ID)
+		require.Equal(t, cmd.ID, ops[0]["name"], "exact search for %q did not rank first (got %v)", cmd.ID, ops[0]["name"])
+		require.Equal(t, "video_command", ops[0]["kind"], cmd.ID)
+		require.Contains(t, ops[0], "argsSchema", cmd.ID)
+	}
+
+	// Legacy actions without a command equivalent appear with target_id/value form (never args).
+	require.NotEmpty(t, actions)
+	actionKinds := map[string]bool{}
+	for _, action := range actions {
+		actionKinds[action.Kind] = true
+		res, rpcErr := searchMCPOperations(map[string]any{"query": action.Kind, "limit": 5})
+		require.Nil(t, rpcErr, action.Kind)
+		ops := res.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
+		require.NotEmpty(t, ops, "exact search for legacy action %q returned no results", action.Kind)
+		require.Equal(t, action.Kind, ops[0]["name"], action.Kind)
+		require.Equal(t, "video_action", ops[0]["kind"], action.Kind)
+		desc := ops[0]["description"].(string)
+		require.Contains(t, desc, `"value"`)
+		require.NotContains(t, desc, `"args"`)
+		if action.RequiresTarget {
+			require.Contains(t, desc, `"target_id"`)
+		}
+	}
+
+	// Superseded legacy actions do not duplicate their command equivalents in search.
+	for _, superseded := range []string{
+		"clip.remove", "clip.ripple_remove", "clip.trim_start", "clip.trim_end",
+		"audio.fade", "visual.fade", "marker.add", "transition.add",
+		"clip.split", "clip.move", "clip.speed", "audio.gain", "item.transform",
+	} {
+		require.False(t, actionKinds[superseded], "superseded legacy action %q should not be in search actions", superseded)
+	}
 }
 
 func TestMCPJoinedToolsAndUnlistedAliasesKeepBehaviorAndSafety(t *testing.T) {

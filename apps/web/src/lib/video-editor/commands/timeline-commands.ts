@@ -62,6 +62,7 @@ import {
 	applyTransitionAtClip,
 	applyTransitionAtClips,
 	setTransitionPresentation,
+	clipBeforeNearestCut,
 	setTransitionProperties
 } from '../timeline/actions/transition-edits';
 import { copyColorGradeFromItem, pasteColorGradeToItems } from '../effects/color-grade-clipboard';
@@ -745,7 +746,7 @@ const applyTransitionCommand = defineEditorCommand({
 	label: m.video_editor_transition,
 	scope: 'timeline',
 	description:
-		'Apply transition presentation (built-in id or transition.define reference) at the cut of itemId, batch itemIds, or restyle transitionId, with optional direction and properties. Later clips do not move; returns transitionId(s) and skipped.',
+		'Apply transition presentation (built-in id or transition.define reference) at the cut of itemId, batch itemIds, or restyle transitionId, with optional direction and properties. Later clips do not move: where a clip has no footage beyond the cut, its edge frame is held. Returns transitionId(s) and skipped.',
 	keywords: [
 		'crossfade',
 		'dissolve',
@@ -802,9 +803,10 @@ const applyTransitionCommand = defineEditorCommand({
 				return commandFailure('select-one', m.video_editor_transition_select_one_clip(), {
 					tone: 'info'
 				});
-			const itemId = args.itemId ?? editorSelection.itemId;
+			const itemId =
+				args.itemId ?? editorSelection.itemId ?? clipBeforeNearestCut(timelineStore.currentFrame);
 			if (!itemId)
-				return commandFailure('select-one', m.video_editor_transition_select_one_clip(), {
+				return commandFailure('no-neighbor', m.video_editor_transition_needs_touching_clips(), {
 					tone: 'info'
 				});
 			result = applyTransitionAtClip({
@@ -819,11 +821,11 @@ const applyTransitionCommand = defineEditorCommand({
 					tone: 'error'
 				});
 			if (result.code === 'no-neighbor')
-				return commandFailure('no-neighbor', m.video_editor_no_neighbor(), {
+				return commandFailure('no-neighbor', m.video_editor_transition_needs_touching_clips(), {
 					tone: 'info'
 				});
-			if (result.code === 'no-handles')
-				return commandFailure('no-handles', m.video_editor_transition_needs_handles(), {
+			if (result.code === 'too-short')
+				return commandFailure('too-short', m.video_editor_transition_clips_too_short(), {
 					tone: 'info'
 				});
 			return commandFailure(result.code, m.video_editor_transition_add_failed(), {

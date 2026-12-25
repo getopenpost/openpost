@@ -70,10 +70,11 @@ function parseActivityBucketCounts(response: Response): ActivityBucketCounts | u
 export function queryPageResult<T>(items: T[], response: Response): QueryPageResult<T> {
 	const total = Number(response.headers.get('X-Total-Count') ?? 0);
 	const bucketCounts = parseActivityBucketCounts(response);
-	return {
+	const result: QueryPageResult<T> = {
 		items,
 		total: Number.isFinite(total) ? total : 0,
-		nextCursor: response.headers.get('X-Next-Cursor') ?? '',
-		...(bucketCounts ? { bucketCounts } : {})
+		nextCursor: response.headers.get('X-Next-Cursor') ?? ''
 	};
+	if (bucketCounts) result.bucketCounts = bucketCounts;
+	return result;
 }

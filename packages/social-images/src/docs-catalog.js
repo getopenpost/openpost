@@ -83,6 +83,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "automate/cli/editor.mdx",
+    "title": "Edit from the terminal",
+    "description": "Control open Video and Image Editors from your terminal, run batches, check timelines, export with progress, and keep custom GLSL looks in git.",
+    "route": "/automate/cli/editor",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "automate"
+    }
+  },
+  {
     "page": "automate/cli/index.mdx",
     "title": "Command-line interface",
     "description": "Install the openpost CLI, sign in to your instance, and choose a workspace so you can script posting.",
@@ -1196,7 +1212,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/mcp-guide/tool-reference.mdx",
     "title": "MCP tool reference",
-    "description": "Every OpenPost MCP tool, what it does, and the access it needs.",
+    "description": "Every OpenPost MCP tool, its group, what it does, and the access it needs.",
     "route": "/mcp/mcp-guide/tool-reference",
     "agentRepresentation": {
       "membership": "ordinary"

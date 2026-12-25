@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { OpenPostFabricAdapter } from '../fabric-adapter';
+	import { PageScene } from '../page-scene';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import {
 		cachedImageEditorPreview,
@@ -41,7 +41,7 @@
 			: { width: document.width_px, height: document.height_px }
 	);
 	let dimensionKey = $derived(explicitDimensionKey ?? `${pageSize.width}:${pageSize.height}`);
-	let adapter = $state.raw<OpenPostFabricAdapter | null>(null);
+	let adapter = $state.raw<PageScene | null>(null);
 	let renderError = $state(false);
 	function retainedURL(): string {
 		if (!cached || !retainKey) return '';
@@ -79,13 +79,11 @@
 		const currentPage = page;
 		if (!currentPage) return () => undefined;
 		const renderScale = Math.min(1, 512 / Math.max(pageSize.width, pageSize.height));
-		const next = new OpenPostFabricAdapter({
+		const next = new PageScene({
 			canvas,
 			document,
 			page: currentPage,
-			readOnly: true,
-			staticCanvas: true,
-			renderScale
+			scale: renderScale
 		});
 		adapter = next;
 		renderError = false;

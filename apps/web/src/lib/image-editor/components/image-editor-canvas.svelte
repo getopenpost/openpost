@@ -128,7 +128,7 @@
 		scopeTimer = null;
 		const pending = pendingScope;
 		pendingScope = null;
-		if (!pending) return;
+		if (!pending || !editor.colorScopesActive) return;
 		const { width, height } = SCOPE_SAMPLE_SIZE_PAUSED;
 		const sample = captureScopeSample(pending.source, width, height);
 		if (!sample) return;
@@ -141,11 +141,18 @@
 	}
 	function scheduleScope(source: HTMLCanvasElement, itemId: string) {
 		pendingScope = { source, itemId };
+		if (!editor.colorScopesActive) return;
 		if (scopeTimer !== null) return;
 		const delay = Math.max(0, SCOPE_CAPTURE_INTERVAL_PAUSED_MS - (performance.now() - lastScopeAt));
 		if (delay === 0) publishScope();
 		else scopeTimer = setTimeout(publishScope, delay);
 	}
+	$effect(() => {
+		if (!editor.colorScopesActive) return;
+		if (canvasElement && editor.activePage) {
+			scheduleScope(canvasElement, editor.activePage.id);
+		}
+	});
 	onDestroy(() => {
 		if (scopeTimer !== null) clearTimeout(scopeTimer);
 		pendingScope = null;
@@ -2399,9 +2406,8 @@
 						aria-hidden="true"
 					></span>
 					<span class="font-mono text-xs">
-						{eyedropperPreview.color.toUpperCase()} · {Math.round(
-							(eyedropperPreview.alpha / 255) * 100
-						)}%
+						{eyedropperPreview.color.toUpperCase()} ·
+						{Math.round((eyedropperPreview.alpha / 255) * 100)}%
 					</span>
 				{/if}
 			</div>
@@ -2735,11 +2741,11 @@
 				{/if}
 				{#if editor.activeTool === 'pencil' || editor.activeTool === 'eraser'}
 					<label class="flex min-w-28 items-center gap-2 px-1 text-xs">
-						<span class="whitespace-nowrap"
-							>{m.image_editor_brush_size({
+						<span class="whitespace-nowrap">
+							{m.image_editor_brush_size({
 								value: editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize
-							})}</span
-						>
+							})}
+						</span>
 						<Slider
 							value={editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize}
 							min={1}
@@ -2935,9 +2941,9 @@
 										style:left={`${tick.value * editor.zoom}px`}
 									>
 										{#if tick.major}
-											<span class="absolute start-0.5 bottom-2 text-[8px] leading-none"
-												>{tick.value}</span
-											>
+											<span class="absolute start-0.5 bottom-2 text-[8px] leading-none">
+												{tick.value}
+											</span>
 										{/if}
 									</span>
 								{/each}
@@ -3348,8 +3354,10 @@
 				onclick={() => {
 					canvasError = '';
 					canvasAttempt += 1;
-				}}>{m.common_retry()}</Button
+				}}
 			>
+				{m.common_retry()}
+			</Button>
 		</div>
 	{:else if !ready && !loadingImage}
 		<div

@@ -1,10 +1,11 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening -- Agent preview requests arrive as untrusted MCP JSON and return JSON evidence records. */
 /**
- * Compact audio listening for agents, up to 60 seconds per call, for either the
- * composed timeline mix or a raw source file. Always pairs the audio with facts
- * an AI without hearing can act on: transcript words, loudness per second,
- * silences, and detected music, applause or laughter when `audio_analyze` has
- * already measured the source.
+ * Compact audio inspection and listening for agents, up to 60 seconds per call,
+ * for either the composed timeline mix or a raw source file. Defaults to
+ * structured sound facts without audio bytes (set include_audio true to receive
+ * compact mono audio): transcript words, loudness per second, silences, and
+ * cached possible_music and possible_applause when `audio_analyze` has already
+ * measured the source.
  */
 import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import { ensureAc3DecoderForCodec, type MediaMetadata } from '@openpost/editor-shared/media';
@@ -279,20 +280,19 @@ async function gatherSourceNonHearingEvidence(
 	const cachedAudio = await readCachedAudioAnalysis(media);
 	let eventsRecord: Record<string, unknown>;
 	if (cachedAudio?.events) {
-		measured.push('audio_events');
+		measured.push('possible_music', 'possible_applause');
 		eventsRecord = {
 			status: 'available',
-			music: rangePairs(clipRangesToWindow(cachedAudio.events.music, startSeconds, endSeconds)),
-			applause: rangePairs(
-				clipRangesToWindow(cachedAudio.events.applause, startSeconds, endSeconds)
+			possible_music: rangePairs(
+				clipRangesToWindow(cachedAudio.events.possibleMusic ?? [], startSeconds, endSeconds)
 			),
-			laughter: rangePairs(
-				clipRangesToWindow(cachedAudio.events.laughter, startSeconds, endSeconds)
+			possible_applause: rangePairs(
+				clipRangesToWindow(cachedAudio.events.possibleApplause ?? [], startSeconds, endSeconds)
 			)
 		};
 	} else {
-		unmeasured.push('audio_events (run audio_analyze first for music, applause and laughter)');
-		eventsRecord = { status: 'unavailable', music: [], applause: [], laughter: [] };
+		unmeasured.push('audio_events (run audio_analyze first for possible music and applause)');
+		eventsRecord = { status: 'unavailable', possible_music: [], possible_applause: [] };
 	}
 
 	return { transcriptRecord, eventsRecord, measured, unmeasured };
@@ -330,9 +330,8 @@ async function gatherTimelineNonHearingEvidence(
 		end_seconds: number;
 		item_id: string;
 	}> = [];
-	const music: Array<{ start: number; end: number }> = [];
-	const applause: Array<{ start: number; end: number }> = [];
-	const laughter: Array<{ start: number; end: number }> = [];
+	const possibleMusic: Array<{ start: number; end: number }> = [];
+	const possibleApplause: Array<{ start: number; end: number }> = [];
 
 	let transcriptHits = 0;
 	let transcriptMisses = 0;
@@ -403,9 +402,8 @@ async function gatherTimelineNonHearingEvidence(
 					if (tEnd > tStart + 0.05) target.push({ start: tStart, end: tEnd });
 				}
 			};
-			mapEventRanges(cachedAudio.events.music, music);
-			mapEventRanges(cachedAudio.events.applause, applause);
-			mapEventRanges(cachedAudio.events.laughter, laughter);
+			mapEventRanges(cachedAudio.events.possibleMusic ?? [], possibleMusic);
+			mapEventRanges(cachedAudio.events.possibleApplause ?? [], possibleApplause);
 		} else {
 			eventMisses++;
 		}
@@ -421,12 +419,12 @@ async function gatherTimelineNonHearingEvidence(
 				: 'transcript (run media_analyze or speech.transcribe first)'
 		);
 	}
-	if (eventHits > 0) measured.push('audio_events');
+	if (eventHits > 0) measured.push('possible_music', 'possible_applause');
 	if (eventMisses > 0) {
 		unmeasured.push(
 			eventHits > 0
 				? `audio_events (${eventMisses} overlapping clip(s) not measured by audio_analyze yet)`
-				: 'audio_events (run audio_analyze first for music, applause and laughter)'
+				: 'audio_events (run audio_analyze first for possible music and applause)'
 		);
 	}
 
@@ -447,9 +445,8 @@ async function gatherTimelineNonHearingEvidence(
 		},
 		eventsRecord: {
 			status: eventsStatus,
-			music: rangePairs(music),
-			applause: rangePairs(applause),
-			laughter: rangePairs(laughter)
+			possible_music: rangePairs(possibleMusic),
+			possible_applause: rangePairs(possibleApplause)
 		},
 		measured,
 		unmeasured
@@ -490,7 +487,7 @@ export async function renderSourceAudioPreview(
 	if (media.hasAudio === false || media.audioCodecSupported === false)
 		throw new EditorAgentOperationError('no_audio', `Media ${media.id} has no decodable audio`);
 	const format = parseFormat(args.format);
-	const includeAudio = args.include_audio !== false;
+	const includeAudio = args.include_audio === true;
 	const startSeconds = args.start_seconds === undefined ? 0 : Number(args.start_seconds);
 	if (!Number.isFinite(startSeconds) || startSeconds < 0)
 		throw new EditorAgentOperationError('invalid_operation', 'start_seconds must be nonnegative');
@@ -542,7 +539,10 @@ export async function renderSourceAudioPreview(
 		);
 		const audioPayload = includeAudio
 			? encodePreviewPayload(mono, targetRate, format)
-			: { audio_omitted: true };
+			: {
+					audio_omitted: true,
+					audio_note: 'Set include_audio true if you can play audio.'
+				};
 
 		return {
 			media_id: media.id,
@@ -596,7 +596,7 @@ export async function renderTimelineAudioPreview(
 		);
 	}
 	const format = parseFormat(args.format);
-	const includeAudio = args.include_audio !== false;
+	const includeAudio = args.include_audio === true;
 	const maxFrames = Math.max(1, Math.floor(MAX_AUDIO_PREVIEW_SECONDS * fps));
 	const deliveredEndFrame = Math.min(requestedEndFrame, startFrame + maxFrames);
 	const truncated = deliveredEndFrame < requestedEndFrame;
@@ -646,7 +646,10 @@ export async function renderTimelineAudioPreview(
 	);
 	const audioPayload = includeAudio
 		? encodePreviewPayload(mono, targetRate, format)
-		: { audio_omitted: true };
+		: {
+				audio_omitted: true,
+				audio_note: 'Set include_audio true if you can play audio.'
+			};
 
 	return {
 		project_id: project.id,

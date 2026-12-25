@@ -1,14 +1,13 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof -- MCP arguments arrive as untrusted JSON; this module validates fields and returns structured records. */
 /**
- * `media_overview` for up to 200 files in one call: one compact summary line per
- * file (length, size, frame rate, date filmed, speech & first words, loudness,
- * camera shake, darkness) plus an optional paged labelled contact sheet. Runs in
- * the background with bounded concurrency (several files at once) and bounded
- * memory, reusing per-file OPFS caches.
+ * `media_overview` for up to 200 files per call (paged via `offset` when more
+ * exist): one compact summary line per file by default (or `detail: "full"` for
+ * structured per-file records, never both), plus an optional paged labelled
+ * contact sheet decoded with bounded concurrency.
  */
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { isAbortError } from '#lib/errors.ts';
+import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import {
@@ -46,13 +45,15 @@ export interface MediaOverviewItem {
 	height_px: number | null;
 	recorded_at: string | null;
 	has_speech: boolean | null;
-	speech_source: 'transcript' | 'audio_estimate' | 'unmeasured';
+	speech_source: 'transcript' | 'voice_features' | 'unmeasured';
 	first_words: string | null;
 	loudness_lufs: number | null;
 	camera_shake: 'low' | 'medium' | 'high' | null;
 	darkness: number | null;
 	dark: boolean | null;
 	sharpness: number | null;
+	unreadable?: boolean;
+	error?: string;
 	measured: string[];
 	unmeasured: string[];
 }
@@ -100,6 +101,10 @@ export function formatOverviewLine(item: MediaOverviewItem): string {
 	];
 	if (item.fps) parts.push(`${round(item.fps, 1)}fps`);
 	if (item.recorded_at) parts.push(item.recorded_at.slice(0, 16));
+	if (item.unreadable) {
+		parts.push(`unreadable:${item.error ?? 'read failed'}`);
+		return parts.join(' | ');
+	}
 	if (item.first_words) {
 		parts.push(`speech:"${item.first_words}"`);
 	} else if (item.has_speech === true) {
@@ -119,7 +124,13 @@ export function formatOverviewLine(item: MediaOverviewItem): string {
 	return parts.join(' | ');
 }
 
-function selectTargetMedia(args: Record<string, unknown>): MediaMetadata[] {
+interface TargetSelection {
+	targets: MediaMetadata[];
+	totalFiles: number;
+	offset: number;
+}
+
+function selectTargetMedia(args: Record<string, unknown>, offset: number): TargetSelection {
 	if (args.media_ids !== undefined) {
 		if (!Array.isArray(args.media_ids) || args.media_ids.length === 0) {
 			throw new EditorAgentOperationError(
@@ -130,7 +141,7 @@ function selectTargetMedia(args: Record<string, unknown>): MediaMetadata[] {
 		if (args.media_ids.length > MAX_OVERVIEW_FILES) {
 			throw new EditorAgentOperationError(
 				'invalid_operation',
-				`media_overview accepts at most ${MAX_OVERVIEW_FILES} files per call`
+				`media_overview accepts at most ${MAX_OVERVIEW_FILES} media_ids per call`
 			);
 		}
 		const unique = [...new Set(args.media_ids.map(String))];
@@ -141,7 +152,11 @@ function selectTargetMedia(args: Record<string, unknown>): MediaMetadata[] {
 				throw new EditorAgentOperationError('missing_source', `Media ${id} is unavailable`);
 			found.push(media);
 		}
-		return found;
+		return {
+			targets: found.slice(offset, offset + MAX_OVERVIEW_FILES),
+			totalFiles: found.length,
+			offset
+		};
 	}
 
 	const folder =
@@ -160,7 +175,11 @@ function selectTargetMedia(args: Record<string, unknown>): MediaMetadata[] {
 			})
 		: all;
 
-	return filtered.slice(0, MAX_OVERVIEW_FILES);
+	return {
+		targets: filtered.slice(offset, offset + MAX_OVERVIEW_FILES),
+		totalFiles: filtered.length,
+		offset
+	};
 }
 
 async function inspectOneFile(
@@ -177,10 +196,16 @@ async function inspectOneFile(
 		transcript && sourceTranscriptMatchesMedia(transcript, media) ? transcript : null;
 
 	let probe: MediaQuickProbe | null = null;
+	let readError: string | null = null;
 	if (measureMode === 'cached') {
 		probe = await readCachedMediaQuickProbe(media);
 	} else {
-		probe = await probeMediaQuick(media, { signal }).catch(() => null);
+		try {
+			probe = await probeMediaQuick(media, { signal });
+		} catch (error) {
+			if (isAbortError(error) || signal.aborted) throw error;
+			readError = toUserMessage(error, 'Could not read media file');
+		}
 	}
 
 	const measured = new Set<string>(['metadata']);
@@ -188,6 +213,8 @@ async function inspectOneFile(
 	if (probe) {
 		for (const m of probe.measured) measured.add(m);
 		for (const u of probe.unmeasured) unmeasured.add(u);
+	} else if (readError) {
+		unmeasured.add(`unreadable (${readError})`);
 	} else if (measureMode === 'cached') {
 		unmeasured.add('loudness_lufs (not measured yet; use measure: "quick")');
 		if (kind === 'video') unmeasured.add('camera_shake (not measured yet)');
@@ -209,10 +236,10 @@ async function inspectOneFile(
 		}
 	} else if (probe && probe.speechLikely !== null) {
 		hasSpeech = probe.speechLikely;
-		speechSource = 'audio_estimate';
+		speechSource = 'voice_features';
 		unmeasured.add('transcript (run media_analyze for exact spoken words)');
-	} else if (kind !== 'image' && media.hasAudio !== false) {
-		unmeasured.add('transcript (run media_analyze for exact spoken words)');
+	} else if (!readError && kind !== 'image' && media.hasAudio !== false) {
+		unmeasured.add('speech (not measured; run media_analyze for transcript)');
 	}
 
 	return {
@@ -235,6 +262,7 @@ async function inspectOneFile(
 		darkness: probe?.darkness ?? null,
 		dark: probe?.dark ?? null,
 		sharpness: probe?.sharpness ?? null,
+		...(readError && { unreadable: true, error: readError }),
 		measured: [...measured],
 		unmeasured: [...unmeasured]
 	};
@@ -277,103 +305,139 @@ async function renderOverviewContactSheet(
 		clampedPage * filesPerPage
 	);
 
-	const totalCells = pageEntries.reduce(
-		(sum, { media }) => sum + (media.mimeType.startsWith('image/') ? 1 : framesPerFile),
-		0
-	);
+	// Precompute exact cell offsets so bounded concurrent workers draw into deterministic slots.
+	const entrySlots: Array<{
+		media: MediaMetadata;
+		index: number;
+		cellStart: number;
+		slotCount: number;
+	}> = [];
+	let totalCells = 0;
+	for (const { media, index } of pageEntries) {
+		const slotCount = media.mimeType.startsWith('image/') ? 1 : framesPerFile;
+		entrySlots.push({ media, index, cellStart: totalCells, slotCount });
+		totalCells += slotCount;
+	}
+
 	const layout = sheetLayout(totalCells, 16 / 9);
 	const sheet = new StoryboardSheet(layout);
 	const maxEdge = Math.max(layout.cellWidth, layout.cellHeight);
+	const shownMediaIds = entrySlots.map((entry) => entry.media.id);
+	const unreadableMediaIds: string[] = [];
 
-	let cellIndex = 0;
-	const shownMediaIds: string[] = [];
-
-	for (const { media, index } of pageEntries) {
-		signal.throwIfAborted();
-		shownMediaIds.push(media.id);
-		try {
-			const blob = await resolveMediaBlob(media, { signal });
-			if (media.mimeType.startsWith('image/')) {
-				const bitmap = await createImageBitmap(blob);
-				try {
-					const scale = Math.min(1, maxEdge / Math.max(1, bitmap.width, bitmap.height));
-					const imgCanvas = new OffscreenCanvas(
-						Math.max(4, Math.round(bitmap.width * scale)),
-						Math.max(4, Math.round(bitmap.height * scale))
-					);
-					const imgCtx = imgCanvas.getContext('2d', { alpha: false });
-					imgCtx?.drawImage(bitmap, 0, 0, imgCanvas.width, imgCanvas.height);
-					sheet.draw(cellIndex++, imgCanvas, shortLabel(media.fileName, index, null));
-				} finally {
-					bitmap.close();
-				}
-				continue;
-			}
-			const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+	let nextEntry = 0;
+	const worker = async () => {
+		while (nextEntry < entrySlots.length) {
+			signal.throwIfAborted();
+			const { media, index, cellStart, slotCount } = entrySlots[nextEntry++]!;
 			try {
-				const track = await input.getPrimaryVideoTrack();
-				if (!track) {
-					for (let k = 0; k < framesPerFile; k++) {
-						sheet.draw(cellIndex++, null, shortLabel(media.fileName, index, 0));
+				const blob = await resolveMediaBlob(media, { signal });
+				if (media.mimeType.startsWith('image/')) {
+					const bitmap = await createImageBitmap(blob, { resizeWidth: maxEdge }).catch(() =>
+						createImageBitmap(blob)
+					);
+					try {
+						const scale = Math.min(1, maxEdge / Math.max(1, bitmap.width, bitmap.height));
+						const imgCanvas = new OffscreenCanvas(
+							Math.max(4, Math.round(bitmap.width * scale)),
+							Math.max(4, Math.round(bitmap.height * scale))
+						);
+						const imgCtx = imgCanvas.getContext('2d', { alpha: false });
+						imgCtx?.drawImage(bitmap, 0, 0, imgCanvas.width, imgCanvas.height);
+						sheet.draw(cellStart, imgCanvas, shortLabel(media.fileName, index, null));
+					} finally {
+						bitmap.close();
 					}
 					continue;
 				}
-				await ensureProResDecoderForCodec(track.codec);
-				const duration = media.duration > 0 ? media.duration : await track.computeDuration();
-				const times =
-					framesPerFile === 1
-						? [Math.min(duration * 0.25, Math.max(0, duration - 0.1))]
-						: Array.from(
-								{ length: framesPerFile },
-								(_, slot) => ((slot + 0.5) / framesPerFile) * Math.max(0.1, duration)
-							);
-				const scale = Math.min(1, maxEdge / Math.max(1, track.displayWidth, track.displayHeight));
-				const width = Math.max(4, Math.round(track.displayWidth * scale));
-				const height = Math.max(4, Math.round(track.displayHeight * scale));
-				const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
+				const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
 				try {
-					for (const time of times) {
-						signal.throwIfAborted();
-						const decoded = await sink.getCanvas(time);
-						sheet.draw(
-							cellIndex++,
-							decoded?.canvas ?? null,
-							shortLabel(media.fileName, index, decoded?.timestamp ?? time)
-						);
+					const track = await input.getPrimaryVideoTrack();
+					if (!track) {
+						unreadableMediaIds.push(media.id);
+						for (let k = 0; k < slotCount; k++) {
+							sheet.draw(cellStart + k, null, shortLabel(media.fileName, index, 0));
+						}
+						continue;
+					}
+					await ensureProResDecoderForCodec(track.codec);
+					const duration = media.duration > 0 ? media.duration : await track.computeDuration();
+					const times =
+						slotCount === 1
+							? [Math.min(duration * 0.25, Math.max(0, duration - 0.1))]
+							: Array.from(
+									{ length: slotCount },
+									(_, slot) => ((slot + 0.5) / slotCount) * Math.max(0.1, duration)
+								);
+					const scale = Math.min(1, maxEdge / Math.max(1, track.displayWidth, track.displayHeight));
+					const width = Math.max(4, Math.round(track.displayWidth * scale));
+					const height = Math.max(4, Math.round(track.displayHeight * scale));
+					const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
+					try {
+						for (let k = 0; k < times.length; k++) {
+							signal.throwIfAborted();
+							const time = times[k]!;
+							const decoded = await sink.getCanvas(time);
+							sheet.draw(
+								cellStart + k,
+								decoded?.canvas ?? null,
+								shortLabel(media.fileName, index, decoded?.timestamp ?? time)
+							);
+						}
+					} finally {
+						// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
+						(sink as CanvasSink & { dispose?: () => void }).dispose?.();
 					}
 				} finally {
-					// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
-					(sink as CanvasSink & { dispose?: () => void }).dispose?.();
+					input.dispose?.();
 				}
-			} finally {
-				input.dispose?.();
-			}
-		} catch {
-			const slots = media.mimeType.startsWith('image/') ? 1 : framesPerFile;
-			for (let k = 0; k < slots; k++) {
-				sheet.draw(cellIndex++, null, shortLabel(media.fileName, index, null));
+			} catch (error) {
+				if (isAbortError(error) || signal.aborted) throw error;
+				unreadableMediaIds.push(media.id);
+				for (let k = 0; k < slotCount; k++) {
+					sheet.draw(cellStart + k, null, shortLabel(media.fileName, index, null));
+				}
 			}
 		}
-	}
+	};
+
+	await Promise.all(
+		Array.from({ length: Math.min(CONCURRENCY, entrySlots.length) }, () => worker())
+	);
 
 	return {
 		contact_sheet_page: clampedPage,
 		contact_sheet_pages: totalPages,
 		contact_sheet_media_ids: shownMediaIds,
+		...(unreadableMediaIds.length > 0 && { contact_sheet_unreadable_ids: unreadableMediaIds }),
 		columns: layout.columns,
 		...(clampedPage < totalPages && {
-			next: `Call media_overview with page ${clampedPage + 1} for the next contact sheet page`
+			next_contact_sheet_page: clampedPage + 1
 		}),
 		...(await encodeEditorSheet(sheet.canvas))
 	};
 }
 
-/** Run `media_overview` for up to 200 files, with background progress and bounded concurrency. */
+/** Run `media_overview` for up to 200 files per call, with background progress and bounded concurrency. */
 export async function mediaOverviewForAgent(
 	args: Record<string, unknown>,
 	storage: SourceTranscriptStorage
 ): Promise<Record<string, unknown>> {
 	const measureMode = args.measure === 'cached' ? 'cached' : 'quick';
+	const detailRaw = args.detail === undefined ? 'lines' : args.detail;
+	if (detailRaw !== 'lines' && detailRaw !== 'full') {
+		throw new EditorAgentOperationError('invalid_operation', 'detail must be "lines" or "full"');
+	}
+	const detail: 'lines' | 'full' = detailRaw;
+
+	const offset = args.offset === undefined ? 0 : Number(args.offset);
+	if (!Number.isSafeInteger(offset) || offset < 0) {
+		throw new EditorAgentOperationError(
+			'invalid_operation',
+			'offset must be a nonnegative integer'
+		);
+	}
+
 	const contactSheet = args.contact_sheet === true;
 	const framesPerFile = args.frames_per_file === undefined ? 1 : Number(args.frames_per_file);
 	if (!Number.isSafeInteger(framesPerFile) || framesPerFile < 1 || framesPerFile > 4) {
@@ -384,20 +448,27 @@ export async function mediaOverviewForAgent(
 		throw new EditorAgentOperationError('invalid_operation', 'page must be a positive integer');
 	}
 
-	const targets = selectTargetMedia(args);
+	const { targets, totalFiles } = selectTargetMedia(args, offset);
 	if (targets.length === 0) {
 		return {
 			status: 'completed',
 			file_count: 0,
-			lines: [],
-			files: [],
+			total_files: totalFiles,
+			offset,
+			truncated: false,
+			detail,
+			...(detail === 'full' ? { files: [] } : { lines: [] }),
 			measured: [],
-			unmeasured: ['no matching media files in project']
+			unmeasured:
+				totalFiles === 0
+					? ['no matching media files in project']
+					: [`offset ${offset} is at or past total_files (${totalFiles})`]
 		};
 	}
 
 	const jobKey = JSON.stringify([
 		measureMode,
+		offset,
 		targets.map((m) => [m.id, m.fileSize, m.contentHash ?? m.fileLastModified ?? null])
 	]);
 
@@ -429,7 +500,7 @@ export async function mediaOverviewForAgent(
 						const current = nextIndex++;
 						results[current] = await inspectOneFile(
 							targets[current]!,
-							current + 1,
+							offset + current + 1,
 							measureMode,
 							storage,
 							controller.signal
@@ -479,29 +550,49 @@ export async function mediaOverviewForAgent(
 			status: 'running',
 			progress: round(job.completed / Math.max(1, job.total), 2),
 			completed_files: job.completed,
-			total_files: job.total,
+			batch_files: job.total,
+			total_files: totalFiles,
+			offset,
 			next: 'Call media_overview again with the same arguments for the result'
 		};
 	}
 
 	const items = job.items;
-	const lines = items.map(formatOverviewLine);
+	const truncated = offset + items.length < totalFiles;
+	const nextOffset = offset + items.length;
+	const unreadableFiles = items.filter((item) => item.unreadable);
 	const transcriptCount = items.filter((item) => item.speech_source === 'transcript').length;
+	const voiceFeatureCount = items.filter((item) => item.speech_source === 'voice_features').length;
 	const loudnessCount = items.filter((item) => item.loudness_lufs !== null).length;
+	const shakeCount = items.filter((item) => item.camera_shake !== null).length;
 	const visualCount = items.filter((item) => item.kind !== 'audio').length;
+	const videoCount = items.filter((item) => item.kind === 'video').length;
+
 	const measured = ['metadata'];
 	const unmeasured: string[] = [];
 	if (loudnessCount > 0) measured.push(`loudness_lufs (${loudnessCount}/${items.length})`);
 	if (transcriptCount > 0) measured.push(`transcript (${transcriptCount}/${items.length})`);
+	if (voiceFeatureCount > 0) measured.push(`voiced_speech (${voiceFeatureCount}/${items.length})`);
 	if (transcriptCount < items.length) {
 		unmeasured.push(
 			`transcript (${items.length - transcriptCount} file(s) not transcribed; run media_analyze for exact words)`
 		);
 	}
 	if (visualCount > 0 && measureMode === 'quick') {
-		measured.push('darkness', 'sharpness', 'camera_shake');
+		measured.push('darkness', 'sharpness');
+		if (shakeCount > 0) measured.push(`camera_shake (${shakeCount}/${videoCount})`);
+		else if (videoCount > 0)
+			unmeasured.push('camera_shake (could not read consecutive frame bursts)');
 	} else if (visualCount > 0) {
 		unmeasured.push('visual metrics on uncached files (use measure: "quick")');
+	}
+	if (unreadableFiles.length > 0) {
+		unmeasured.push(
+			`unreadable (${unreadableFiles.length} file(s) failed to read: ${unreadableFiles
+				.slice(0, 5)
+				.map((f) => f.media_id)
+				.join(', ')})`
+		);
 	}
 
 	const sheetRecord = contactSheet
@@ -510,18 +601,36 @@ export async function mediaOverviewForAgent(
 				items.map((item) => item.index),
 				framesPerFile,
 				page,
-				new AbortController().signal
+				job.controller.signal
 			)
 		: {};
+
+	const nextHints: string[] = [];
+	if (truncated) {
+		nextHints.push(
+			`Call media_overview with offset ${nextOffset} to read the remaining ${totalFiles - nextOffset} file(s)`
+		);
+	}
+	if (typeof sheetRecord.next_contact_sheet_page === 'number') {
+		nextHints.push(
+			`Call media_overview with page ${sheetRecord.next_contact_sheet_page} for the next contact sheet page`
+		);
+	}
 
 	return {
 		status: 'completed',
 		file_count: items.length,
+		total_files: totalFiles,
+		offset,
+		truncated,
+		...(truncated && { next_offset: nextOffset }),
 		measure_mode: measureMode,
-		lines,
-		files: items,
+		detail,
+		...(detail === 'full' ? { files: items } : { lines: items.map(formatOverviewLine) }),
+		...(unreadableFiles.length > 0 && { unreadable_count: unreadableFiles.length }),
 		measured,
 		unmeasured,
-		...sheetRecord
+		...sheetRecord,
+		...(nextHints.length > 0 && { next: nextHints.join('; ') })
 	};
 }

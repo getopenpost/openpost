@@ -3,11 +3,12 @@
  * change (project fields, media, sequences, the active timeline), never the
  * playhead, selection or view. Agents pass it back as `expected_revision`.
  *
- * Timeline items, tracks, markers and transitions are raw collections that
- * every mutation replaces wholesale, so their digests are cached by array
- * identity. A request that checks the revision several times serializes the
- * large parts once per change instead of once per check.
+ * Timeline items, tracks, markers, transitions and media are raw collections that
+ * every mutation replaces wholesale, so their digests are cached by identity. A
+ * request that checks the revision several times serializes the large parts once
+ * per change instead of once per check.
  */
+import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 import { definitionReference } from '#lib/video-editor/definitions/types.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
@@ -17,6 +18,7 @@ import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.
 import { editorCanonicalJSON } from './browser-relay';
 
 const partDigests = new WeakMap<object, Promise<string>>();
+const mediaEntryDigests = new WeakMap<MediaMetadata, Promise<string>>();
 
 async function sha256(text: string): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -28,6 +30,28 @@ function partDigest(part: readonly object[]): Promise<string> {
 	if (!digest) {
 		digest = sha256(editorCanonicalJSON(part));
 		partDigests.set(part, digest);
+	}
+	return digest;
+}
+
+function mediaEntryDigest(media: MediaMetadata): Promise<string> {
+	let digest = mediaEntryDigests.get(media);
+	if (!digest) {
+		const { fileHandle: _handle, ...authored } = media;
+		digest = sha256(editorCanonicalJSON(authored));
+		mediaEntryDigests.set(media, digest);
+	}
+	return digest;
+}
+
+function mediaListDigest(): Promise<string> {
+	const list = mediaPool.mediaList;
+	let digest = partDigests.get(list);
+	if (!digest) {
+		digest = Promise.all(list.map(mediaEntryDigest)).then((digests) =>
+			sha256(JSON.stringify(digests))
+		);
+		partDigests.set(list, digest);
 	}
 	return digest;
 }
@@ -55,7 +79,7 @@ function authoredCompositions() {
 	});
 }
 
-/** Authored state other than the active timeline's raw collections. */
+/** Authored state other than the active timeline's raw collections and media pool. */
 function documentFields() {
 	const project = editorSession.project;
 	return {
@@ -74,13 +98,11 @@ function documentFields() {
 					font_assets: $state.snapshot(project.fontAssets ?? [])
 				}
 			: null,
-		media: $state.snapshot(mediaPool.mediaList.map(({ fileHandle: _handle, ...media }) => media)),
 		compositions: authoredCompositions(),
 		sequence_id: sequenceStore.activeSequenceId ?? 'root',
 		fps: timelineStore.fps,
 		in_point: timelineStore.inPoint,
 		out_point: timelineStore.outPoint,
-		pointer_tracks: $state.snapshot(timelineStore.pointerTracks),
 		master_volume_db: timelineStore.masterVolumeDb,
 		master_muted: timelineStore.masterMuted,
 		bus_audio_eq: $state.snapshot(timelineStore.busAudioEq)
@@ -88,13 +110,23 @@ function documentFields() {
 }
 
 export async function videoAgentRevision(): Promise<string> {
-	const [items, tracks, markers, transitions] = await Promise.all([
+	const [media, items, tracks, markers, transitions, pointerTracks] = await Promise.all([
+		mediaListDigest(),
 		partDigest(timelineStore.items),
 		partDigest(timelineStore.tracks),
 		partDigest(timelineStore.markers),
-		partDigest(transitionsStore.list)
+		partDigest(transitionsStore.list),
+		partDigest(timelineStore.pointerTracks)
 	]);
 	return sha256(
-		editorCanonicalJSON({ document: documentFields(), items, tracks, markers, transitions })
+		editorCanonicalJSON({
+			document: documentFields(),
+			media,
+			items,
+			tracks,
+			markers,
+			transitions,
+			pointer_tracks: pointerTracks
+		})
 	);
 }

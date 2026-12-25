@@ -382,6 +382,8 @@ export class CanvasStackCompositor {
 	private readonly transitionLeftStack: CanvasStackCompositor | null;
 	private readonly transitionRightStack: CanvasStackCompositor | null;
 	private transitionPipeline: TransitionPipeline | null = null;
+	private effectReadCanvas: OffscreenCanvas | null = null;
+	private effectReadContext: OffscreenCanvasRenderingContext2D | null = null;
 	private disposed = false;
 	private width = 1;
 	private height = 1;
@@ -665,11 +667,18 @@ export class CanvasStackCompositor {
 		const { width, height } = pixels;
 		if (!this.sharedGpu?.compositor.render(pixels, width, height, effects, { time: 0 }))
 			return null;
-		const context = new OffscreenCanvas(width, height).getContext('2d', {
-			willReadFrequently: true
-		})!;
-		context.drawImage(this.sharedGpu.canvas, 0, 0);
-		return context.getImageData(0, 0, width, height).data;
+		if (!this.effectReadCanvas || !this.effectReadContext) {
+			this.effectReadCanvas = new OffscreenCanvas(width, height);
+			this.effectReadContext = this.effectReadCanvas.getContext('2d', {
+				willReadFrequently: true
+			});
+		}
+		if (!this.effectReadContext) return null;
+		if (this.effectReadCanvas.width !== width) this.effectReadCanvas.width = width;
+		if (this.effectReadCanvas.height !== height) this.effectReadCanvas.height = height;
+		this.effectReadContext.clearRect(0, 0, width, height);
+		this.effectReadContext.drawImage(this.sharedGpu.canvas, 0, 0);
+		return this.effectReadContext.getImageData(0, 0, width, height).data;
 	}
 
 	/** Apply sequence-owned effects to the fully composited frame. */
@@ -1098,5 +1107,11 @@ export class CanvasStackCompositor {
 		if (this.transitionLeftCanvas) releaseCanvas(this.transitionLeftCanvas);
 		if (this.transitionRightCanvas) releaseCanvas(this.transitionRightCanvas);
 		if (this.transitionOutputCanvas) releaseCanvas(this.transitionOutputCanvas);
+		if (this.effectReadCanvas) {
+			this.effectReadCanvas.width = 0;
+			this.effectReadCanvas.height = 0;
+			this.effectReadCanvas = null;
+			this.effectReadContext = null;
+		}
 	}
 }

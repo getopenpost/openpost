@@ -20,8 +20,12 @@ import {
 	defaultCaptionStylePresetFor,
 	resolveCaptionStylePatch
 } from '../typography/caption-style-presets';
+import {
+	buildTranscriptCaptionCues,
+	carryCueFormatting,
+	type CaptionCueLayout
+} from './clip-caption-cues';
 import { type TranscriptWord } from './cues';
-import { buildTranscriptCaptionCues, carryCueFormatting } from './retime-captions';
 import { wordsInSourceWindow } from './source-transcript-model';
 import { BrowserTranscriber } from './engine/transcriber';
 import type { TranscribeOptions } from '@openpost/editor-shared/transcript';
@@ -119,14 +123,6 @@ export async function transcribeSource(
 			endSeconds: word.end
 		}))
 	);
-}
-
-/** How many words a caption line and cue hold; unset values use the cue builder defaults. */
-interface CaptionCueLayout {
-	wordsPerLine?: number;
-	maxLines?: number;
-	/** From the caption box and font size; see `captionMaxCharsPerLine`. */
-	maxCharsPerLine?: number;
 }
 
 /**

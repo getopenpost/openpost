@@ -13,6 +13,7 @@ import type {
 	RenderExportResult
 } from './render-export';
 import { saveRenderedExportArtifact } from './persist-rendered-export';
+import { recordExportReceipt } from '../export/export-time-map';
 import { planExport } from '../export/export-plan';
 import { pageFontFaces } from '../typography/text-fonts.svelte';
 import {
@@ -235,7 +236,7 @@ async function collect<T>(items: AsyncIterable<T>): Promise<T[]> {
 	return collected;
 }
 
-/** Long sound is made by two workers, so the finished picture does not have to wait for it. */
+/** Long sound is split across workers so finished video does not have to wait for it. */
 function workerAudioEncoder(
 	project: Project,
 	workspaceRoot: FileSystemDirectoryHandle,
@@ -243,10 +244,11 @@ function workerAudioEncoder(
 ): AudioEncoder {
 	const encode = oneWorkerAudioEncoder(project, workspaceRoot, dependencies);
 	return async function* (job, signal) {
+		const cores = navigator.hardwareConcurrency;
 		const splits =
-			navigator.hardwareConcurrency >= MIN_CORES_FOR_TWO_SOUND_WORKERS &&
-			(await ensureAudioEncoder(job.codec));
-		const ranges = splits ? audioPacketRanges(job.entries, job.durationSeconds, 2) : [];
+			cores >= MIN_CORES_FOR_TWO_SOUND_WORKERS && (await ensureAudioEncoder(job.codec));
+		const workerCount = job.durationSeconds >= 240 && cores >= 12 ? 4 : 2;
+		const ranges = splits ? audioPacketRanges(job.entries, job.durationSeconds, workerCount) : [];
 		if (ranges.length < 2) {
 			yield* encode(job, signal);
 			return;
@@ -360,6 +362,15 @@ export async function renderVideoExport(
 			artifact = await render({});
 		}
 		const saved = await saveRenderedExportArtifact(project.id, artifact);
+		await recordExportReceipt(project.id, {
+			project,
+			sequenceId: options.sequenceId,
+			revision: options.revision,
+			fileName: saved.fileName,
+			savedPath: saved.relPath,
+			range: options.range,
+			mediaList: mediaPool.mediaList
+		});
 		return { ...saved, threadFallbackReason };
 	} finally {
 		finishProfile?.();
@@ -401,7 +412,17 @@ export async function renderAudioExport(
 			threadFallbackReason = reason;
 			artifact = await render();
 		}
-		return { ...(await saveRenderedExportArtifact(project.id, artifact)), threadFallbackReason };
+		const saved = await saveRenderedExportArtifact(project.id, artifact);
+		await recordExportReceipt(project.id, {
+			project,
+			sequenceId: options.sequenceId,
+			revision: options.revision,
+			fileName: saved.fileName,
+			savedPath: saved.relPath,
+			range: options.range,
+			mediaList: mediaPool.mediaList
+		});
+		return { ...saved, threadFallbackReason };
 	} finally {
 		finishProfile?.();
 	}

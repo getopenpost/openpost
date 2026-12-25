@@ -196,6 +196,14 @@
 	const selectedMedia = $derived(
 		mediaPool.mediaList.filter((media) => selectedMediaIds.has(media.id))
 	);
+	/** Selected recordings that can become angles of one moment. */
+	const multicamMedia = $derived(
+		selectedMedia.filter(
+			(media) =>
+				!sourceIssue(media.id) &&
+				(media.tags.includes('audio') || media.mimeType.startsWith('video/'))
+		)
+	);
 	const selectedProxyMedia = $derived(
 		selectedMedia.filter(
 			(media) =>
@@ -507,6 +515,20 @@
 				disabled: Boolean(issue),
 				run: () => onsourceopen(id)
 			},
+			...(selectedMediaIds.has(id) && multicamMedia.length > 1
+				? [
+						{
+							kind: 'item' as const,
+							id: 'multicam',
+							label: m.video_editor_multicam_make(),
+							icon: { kind: 'protected' as const, role: 'media-video' as const },
+							run: () =>
+								void editorCommands.invoke('multicam.create', {
+									mediaIds: multicamMedia.map((entry) => entry.id)
+								})
+						}
+					]
+				: []),
 			{ kind: 'separator', id: 'sep-file' },
 			{
 				kind: 'item',

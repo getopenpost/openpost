@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import type { TranscriptWord } from './cues';
 import { deletedWordGaps } from './deleted-words';
@@ -6,6 +6,8 @@ import { protectRecordingRanges, recordingAnalysisItemIds } from './recording-re
 import { speechCleanupCandidates } from './speech-cleanup-candidates';
 import { timelineTranscriptWords } from './source-transcript-model';
 import { timelineDeletedWordGaps, timelineTranscript } from './timeline-transcript.svelte';
+import { quietRangesFor, speechCleanup } from './speech-workflow.svelte';
+import { mediaPool } from '../media/pool.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { transcriptionService } from './transcription-service.svelte';
 
@@ -242,5 +244,72 @@ describe('transcript performance invariants', () => {
 		const trimmedWords = timelineTranscript(['c1']);
 		expect(trimmedWords).not.toBe(firstWords);
 		expect(trimmedWords.map((w) => w.text)).toEqual(['hello']);
+	});
+
+	it('memoizes signal quietRangesFor and reuses speechCleanup across visual-only edits', () => {
+		const tracks = [makeTrack('v1', 'video', 0)];
+		const clip: TimelineItem = {
+			id: 'c-sig',
+			type: 'video',
+			trackId: 'v1',
+			from: 0,
+			durationInFrames: 300,
+			label: 'Clip',
+			mediaId: 'm-sig',
+			sourceStart: 0,
+			sourceEnd: 300,
+			sourceDuration: 300,
+			sourceFps: 30,
+			speed: 1
+		};
+		mediaPool.loadAll([
+			{
+				id: 'm-sig',
+				storageType: 'workspace',
+				fileName: 'sig.mp4',
+				fileSize: 1024,
+				mimeType: 'video/mp4',
+				duration: 10,
+				width: 1920,
+				height: 1080,
+				fps: 30,
+				codec: 'avc1',
+				bitrate: 1000,
+				tags: ['video'],
+				createdAt: 1,
+				updatedAt: 1
+			}
+		]);
+		const stored = {
+			mediaId: 'm-sig',
+			model: 'whisper-base' as const,
+			language: 'en',
+			words: makeWords(20, 0.4),
+			speechRanges: [
+				{ start: 0, end: 3 },
+				{ start: 5, end: 9 }
+			],
+			createdAt: 1
+		};
+		const spy = vi.spyOn(transcriptionService, 'storedTranscript').mockReturnValue(stored);
+		try {
+			timelineStore.setAll({ tracks, items: [clip], fps: 30 });
+			const firstQuiet = quietRangesFor('m-sig', 'signal');
+			const secondQuiet = quietRangesFor('m-sig', 'signal');
+			expect(firstQuiet).toBeDefined();
+			expect(secondQuiet).toBe(firstQuiet);
+
+			const words = timelineTranscript(['c-sig']);
+			const firstCleanup = speechCleanup(words, 'balanced', 'signal');
+
+			// Visual-only edit must reuse the exact cached cleanup result
+			timelineStore._updateItems([{ id: 'c-sig', patch: { transform: { x: 24 } } }]);
+			const nextWords = timelineTranscript(['c-sig']);
+			expect(nextWords).toBe(words);
+			expect(speechCleanup(nextWords, 'balanced', 'signal')).toBe(firstCleanup);
+		} finally {
+			spy.mockRestore();
+			mediaPool.clear();
+		}
 	});
 });

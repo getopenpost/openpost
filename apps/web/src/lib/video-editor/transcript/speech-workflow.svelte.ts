@@ -217,8 +217,9 @@ export async function transcribeSpeech(options: {
 // Pauses -------------------------------------------------------------------------------------
 
 /** Quiet audio per media file and pause method, from a decode the panel or a command asked for. */
-let analyzedQuiet = $state<Record<string, SourceRange[] | 'failed'>>({});
+let analyzedQuiet = $state.raw<Record<string, SourceRange[] | 'failed'>>({});
 const quietAnalyses = new Map<string, Promise<void>>();
+const signalQuietCache = new WeakMap<object, { duration: number; ranges: SourceRange[] }>();
 
 const quietKey = (mediaId: string, method: CleanupPauseMethod) => `${method}:${mediaId}`;
 
@@ -234,10 +235,13 @@ export function quietRangesFor(
 		const stored = transcriptionService.storedTranscript(mediaId);
 		if (stored?.speechRanges) {
 			const media = mediaPool.get(mediaId);
-			const covered = stored.coveredRanges ?? [
-				{ start: 0, end: Math.max(0, media?.duration ?? 0) }
-			];
-			return subtractSourceRanges(covered, stored.speechRanges);
+			const duration = Math.max(0, media?.duration ?? 0);
+			const cached = signalQuietCache.get(stored);
+			if (cached && cached.duration === duration) return cached.ranges;
+			const covered = stored.coveredRanges ?? [{ start: 0, end: duration }];
+			const ranges = subtractSourceRanges(covered, stored.speechRanges);
+			signalQuietCache.set(stored, { duration, ranges });
+			return ranges;
 		}
 	}
 	const analyzed = analyzedQuiet[quietKey(mediaId, method)];

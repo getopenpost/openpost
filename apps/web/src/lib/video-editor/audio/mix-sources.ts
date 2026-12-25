@@ -3,11 +3,11 @@ import { isAbortError, throwIfAborted } from '@openpost/editor-shared/abort';
 import {
 	ALL_FORMATS,
 	AudioSampleSink,
-	BlobSource,
 	Input,
 	type AudioSample,
 	type InputAudioTrack
 } from 'mediabunny';
+import { blockSource } from '../media/block-source';
 import { mediaPool } from '../media/pool.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
 
@@ -73,7 +73,7 @@ async function openInput(mediaId: string): Promise<Input> {
 	if (!media) throw new Error("A timeline clip's media is unavailable.");
 	try {
 		return new Input({
-			source: new BlobSource(await resolveMediaBlob(media)),
+			source: blockSource(await resolveMediaBlob(media)),
 			formats: ALL_FORMATS
 		});
 	} catch (error) {
@@ -88,19 +88,26 @@ export class MixSourceReader {
 	/** Decoded audio that reaches past the last range. */
 	private pending: AudioSample | null = null;
 	private position = 0;
+	private samplesLimit = Number.POSITIVE_INFINITY;
 
 	constructor(
 		private readonly track: InputAudioTrack,
 		private readonly signal?: AbortSignal
 	) {}
 
-	async read(startSeconds: number, endSeconds: number): Promise<DecodedAudioChunk> {
+	async read(
+		startSeconds: number,
+		endSeconds: number,
+		maxEndSeconds?: number
+	): Promise<DecodedAudioChunk> {
 		throwIfAborted(this.signal, 'Export cancelled.');
 		const start = Math.max(0, startSeconds);
 		const end = Math.max(start, endSeconds);
-		if (!this.samples || start !== this.position) {
+		if (!this.samples || start !== this.position || end > this.samplesLimit) {
 			await this.close();
-			this.samples = new AudioSampleSink(this.track).samples(start - SEEK_PREROLL_SECONDS);
+			const limit = maxEndSeconds !== undefined ? Math.max(end, maxEndSeconds) + 0.05 : undefined;
+			this.samplesLimit = limit ?? Number.POSITIVE_INFINITY;
+			this.samples = new AudioSampleSink(this.track).samples(start - SEEK_PREROLL_SECONDS, limit);
 		}
 		this.position = end;
 		let sampleRate = this.track.sampleRate || DEFAULT_SAMPLE_RATE;
@@ -174,6 +181,7 @@ export class MixSourceReader {
 	async close(): Promise<void> {
 		this.pending?.close();
 		this.pending = null;
+		this.samplesLimit = Number.POSITIVE_INFINITY;
 		const { samples } = this;
 		this.samples = null;
 		await samples?.return();

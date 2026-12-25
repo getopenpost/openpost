@@ -57,6 +57,22 @@ function filterRow(
 			weights += 64;
 			target += 8;
 		}
+	} else if (taps == 16) {
+		for (; x + 4 <= width; x += 4) {
+			const first = pairs(
+				sixteen(source, starts, weights, 0),
+				sixteen(source, starts, weights, 1)
+			);
+			const second = pairs(
+				sixteen(source, starts, weights, 2),
+				sixteen(source, starts, weights, 3)
+			);
+			const sums = i32x4.shr_s(i32x4.add(pairs(first, second), rounding), shift);
+			v128.store64_lane(target, i16x8.narrow_i32x4_s(sums, sums), 0);
+			starts += 16;
+			weights += 128;
+			target += 8;
+		}
 	}
 	for (; x < width; x++) {
 		const from = source + load<i32>(starts);
@@ -93,6 +109,18 @@ function eight(source: usize, starts: usize, weights: usize, output: i32): v128 
 	return i32x4.dot_i16x8_s(
 		v128.load8x8_u(source + load<i32>(starts + (output << 2))),
 		v128.load(weights + (output << 4))
+	);
+}
+
+/** Partial sums of one of the next outputs with sixteen taps. */
+// @ts-ignore: decorator
+@inline
+function sixteen(source: usize, starts: usize, weights: usize, output: i32): v128 {
+	const from = source + load<i32>(starts + (output << 2));
+	const w = weights + (output << 5);
+	return i32x4.add(
+		i32x4.dot_i16x8_s(v128.load8x8_u(from), v128.load(w)),
+		i32x4.dot_i16x8_s(v128.load8x8_u(from + 8), v128.load(w, 16))
 	);
 }
 

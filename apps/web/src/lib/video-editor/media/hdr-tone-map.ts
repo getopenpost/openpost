@@ -604,224 +604,6 @@ export function hdrHalvingsForSize(
 	return halvings;
 }
 
-export interface FastHdrYuvResult {
-	planes: Uint8Array<ArrayBuffer>;
-	width: number;
-	height: number;
-	halvings: number;
-}
-
-/**
- * Convert 10/12-bit (`I420P10`, `I420P12`) or 8-bit (`I420`, `NV12`) HDR YUV planes
- * directly into limited-range BT.709 8-bit `I420` in WebAssembly SIMD, halving first
- * when `targetWidth`/`targetHeight` are smaller than the source.
- */
-export function toneMapHdrYuvPlanesToI420Fast(options: {
-	yPlane: Uint8Array | Uint16Array;
-	yStrideBytes: number;
-	uPlane: Uint8Array | Uint16Array;
-	uStrideBytes: number;
-	vPlane?: Uint8Array | Uint16Array;
-	vStrideBytes?: number;
-	width: number;
-	height: number;
-	format: 'I420P10' | 'I420P12' | 'I420' | 'NV12';
-	colorSpace: HdrColorSpaceInit;
-	transfer: MediaHdrTransfer;
-	targetWidth?: number;
-	targetHeight?: number;
-	turns?: number;
-}): FastHdrYuvResult | null {
-	const engine = getHdrWasmEngine();
-	if (!engine) return null;
-	const { width, height, format, colorSpace, transfer } = options;
-	const fullRange = colorSpace.fullRange === true;
-	const matrix = matrixFamilyOf(colorSpace, 'bt2020');
-	const primaries = primariesFamilyOf(colorSpace, 'bt2020');
-	const lut = engine.getLut(transfer, matrix, primaries, fullRange);
-
-	const turns = (((options.turns ?? 0) % 4) + 4) % 4;
-	const targetW = options.targetWidth ?? (turns % 2 === 0 ? width : height);
-	const targetH = options.targetHeight ?? (turns % 2 === 0 ? height : width);
-	const unrotatedTargetW = turns % 2 === 0 ? targetW : targetH;
-	const unrotatedTargetH = turns % 2 === 0 ? targetH : targetW;
-	const halvings = hdrHalvingsForSize(width, height, unrotatedTargetW, unrotatedTargetH);
-
-	const unit = 2 << halvings;
-	const workW = Math.max(2, (width - (width % unit)) >> halvings);
-	const workH = Math.max(2, (height - (height % unit)) >> halvings);
-	const srcUsedW = workW << halvings;
-	const srcUsedH = workH << halvings;
-
-	const is16 = format === 'I420P10' || format === 'I420P12';
-	const bps = is16 ? 2 : 1;
-	const srcYBytes = srcUsedW * srcUsedH * bps;
-	const srcCBytes = (srcUsedW >> 1) * (srcUsedH >> 1) * bps;
-
-	const { memory, kernel } = engine;
-	const srcBuf = memory.take(srcYBytes + srcCBytes * 2);
-	const splitBuf = format === 'NV12' ? memory.take(srcCBytes * 2) : 0;
-	const dstI420 = memory.take(planarByteLength(workW, workH));
-	const turnedI420 = turns !== 0 ? memory.take(planarByteLength(workW, workH)) : 0;
-
-	try {
-		// Copy source planes into contiguous WASM memory.
-		const syAddr = srcBuf;
-		const suAddr = syAddr + srcYBytes;
-		const svAddr = suAddr + srcCBytes;
-		copyPlaneBytes(
-			memory.bytes,
-			syAddr,
-			options.yPlane,
-			options.yStrideBytes,
-			srcUsedW * bps,
-			srcUsedH
-		);
-		if (format === 'NV12') {
-			copyPlaneBytes(
-				memory.bytes,
-				splitBuf,
-				options.uPlane,
-				options.uStrideBytes,
-				srcUsedW,
-				srcUsedH >> 1
-			);
-			kernel.splitPlane(
-				splitBuf,
-				srcUsedW,
-				suAddr,
-				svAddr,
-				srcUsedW >> 1,
-				srcUsedW >> 1,
-				srcUsedH >> 1
-			);
-		} else {
-			const cRowBytes = (srcUsedW >> 1) * bps;
-			copyPlaneBytes(
-				memory.bytes,
-				suAddr,
-				options.uPlane,
-				options.uStrideBytes,
-				cRowBytes,
-				srcUsedH >> 1
-			);
-			copyPlaneBytes(
-				memory.bytes,
-				svAddr,
-				options.vPlane!,
-				options.vStrideBytes ?? options.uStrideBytes,
-				cRowBytes,
-				srcUsedH >> 1
-			);
-		}
-
-		// Shrink planes in-place via 2x2 halving before 3D LUT colour conversion.
-		const curY = syAddr;
-		const curU = suAddr;
-		const curV = svAddr;
-		let curW = srcUsedW;
-		let curH = srcUsedH;
-		for (let h = 0; h < halvings; h++) {
-			const nextW = curW >> 1;
-			const nextH = curH >> 1;
-			if (is16) {
-				kernel.halvePlane16(curY, curW * 2, curY, nextW * 2, nextW, nextH);
-				kernel.halvePlane16(curU, curW, curU, nextW, nextW >> 1, nextH >> 1);
-				kernel.halvePlane16(curV, curW, curV, nextW, nextW >> 1, nextH >> 1);
-			} else {
-				kernel.halvePlane(curY, curW, curY, nextW, nextW, nextH);
-				kernel.halvePlane(curU, curW >> 1, curU, nextW >> 1, nextW >> 1, nextH >> 1);
-				kernel.halvePlane(curV, curW >> 1, curV, nextW >> 1, nextW >> 1, nextH >> 1);
-			}
-			curW = nextW;
-			curH = nextH;
-		}
-
-		// Apply 65x65x65 3D LUT directly from HDR YUV to limited-range BT.709 I420.
-		const dy = dstI420;
-		const du = dy + workW * workH;
-		const dv = du + (workW >> 1) * (workH >> 1);
-		if (is16) {
-			kernel.applyHdrLook10(
-				lut,
-				curY,
-				curU,
-				curV,
-				workW * 2,
-				workW,
-				dy,
-				du,
-				dv,
-				workW,
-				workW >> 1,
-				workW,
-				workH,
-				format === 'I420P12' ? 2 : 0
-			);
-		} else {
-			kernel.applyHdrLook8(
-				lut,
-				curY,
-				curU,
-				curV,
-				workW,
-				workW >> 1,
-				dy,
-				du,
-				dv,
-				workW,
-				workW >> 1,
-				workW,
-				workH
-			);
-		}
-
-		let outAddr = dstI420;
-		let outW = workW;
-		let outH = workH;
-		if (turns !== 0) {
-			outW = turns % 2 === 0 ? workW : workH;
-			outH = turns % 2 === 0 ? workH : workW;
-			const ty = turnedI420;
-			const tu = ty + outW * outH;
-			const tv = tu + (outW >> 1) * (outH >> 1);
-			kernel.turnPlane(dy, workW, workW, workH, ty, outW, turns);
-			kernel.turnPlane(du, workW >> 1, workW >> 1, workH >> 1, tu, outW >> 1, turns);
-			kernel.turnPlane(dv, workW >> 1, workW >> 1, workH >> 1, tv, outW >> 1, turns);
-			outAddr = turnedI420;
-		}
-
-		const total = planarByteLength(outW, outH);
-		const planes = new Uint8Array(total);
-		planes.set(memory.bytes.subarray(outAddr, outAddr + total));
-		return { planes, width: outW, height: outH, halvings };
-	} finally {
-		if (turnedI420) memory.give(turnedI420);
-		memory.give(dstI420);
-		if (splitBuf) memory.give(splitBuf);
-		memory.give(srcBuf);
-	}
-}
-
-function copyPlaneBytes(
-	dst: Uint8Array,
-	dstOffset: number,
-	src: Uint8Array | Uint16Array,
-	srcStrideBytes: number,
-	rowBytes: number,
-	rows: number
-): void {
-	const srcBytes = new Uint8Array(src.buffer, src.byteOffset, src.byteLength);
-	if (srcStrideBytes === rowBytes) {
-		dst.set(srcBytes.subarray(0, rowBytes * rows), dstOffset);
-		return;
-	}
-	for (let y = 0; y < rows; y++) {
-		const s = y * srcStrideBytes;
-		dst.set(srcBytes.subarray(s, s + rowBytes), dstOffset + y * rowBytes);
-	}
-}
-
 type FastHdrPixelFormat = 'I420P10' | 'I420P12' | 'I420' | 'NV12';
 
 function fastHdrFormatOf(format: string | null): FastHdrPixelFormat | null {
@@ -831,197 +613,211 @@ function fastHdrFormatOf(format: string | null): FastHdrPixelFormat | null {
 	return null;
 }
 
-/**
- * Direct fast VideoFrame -> BT.709 I420 conversion in WASM SIMD without intermediate
- * JS pixel loops or extra plane copies. Copies directly from WebCodecs into WASM memory
- * and invokes `consume` with a view over the WASM I420 output before freeing scratch buffers.
- */
-async function withToneMappedHdrVideoFrameI420<T>(
-	frame: VideoFrame,
-	space: HdrColorSpaceInit,
-	transfer: MediaHdrTransfer,
-	targetWidth: number | undefined,
-	targetHeight: number | undefined,
-	rotation: number,
-	consume: (result: {
-		engine: HdrWasmEngine;
-		outAddr: number;
-		planesView: Uint8Array;
-		width: number;
-		height: number;
-		halvings: number;
-	}) => T
+export interface HdrPlanesSource {
+	format: FastHdrPixelFormat;
+	width: number;
+	height: number;
+	colorSpace: HdrColorSpaceInit;
+	transfer: MediaHdrTransfer;
+	/** The upright size the picture is needed at; larger pictures are halved toward it first. */
+	targetWidth?: number;
+	targetHeight?: number;
+	/** Clockwise degrees that turn the picture upright. */
+	rotation?: number;
+	/** Writes the top left `width` x `height` of the picture into `target`, laid out as told. */
+	copyPlanes(
+		target: Uint8Array<ArrayBuffer>,
+		layout: PlaneLayout[],
+		width: number,
+		height: number
+	): Promise<unknown>;
+}
+
+interface ToneMappedPlanes {
+	engine: HdrWasmEngine;
+	outAddr: number;
+	/** Tight BT.709 I420 planes. Only valid until `consume` returns. */
+	planesView: Uint8Array<ArrayBuffer>;
+	width: number;
+	height: number;
+	halvings: number;
+}
+
+/** Halves, converts and turns HDR planes in WebAssembly. Null when WebAssembly is unavailable. */
+export async function toneMapHdrPlanes<T>(
+	source: HdrPlanesSource,
+	consume: (result: ToneMappedPlanes) => T
 ): Promise<T | null> {
-	const format = fastHdrFormatOf(frame.format);
-	if (!format) {
-		return null;
-	}
 	const engine = getHdrWasmEngine();
 	if (!engine) return null;
-
 	return engine.runExclusive(async () => {
-		const rect = frame.visibleRect ?? {
-			x: 0,
-			y: 0,
-			width: frame.codedWidth,
-			height: frame.codedHeight
-		};
-		const width = Math.max(2, Math.floor(rect.width) & ~1);
-		const height = Math.max(2, Math.floor(rect.height) & ~1);
-		const copyRect = { x: rect.x & ~1, y: rect.y & ~1, width, height };
-		const turns = ((Math.round(rotation / 90) % 4) + 4) % 4;
-		const uprightW = turns % 2 === 0 ? width : height;
-		const uprightH = turns % 2 === 0 ? height : width;
-		const wantW = targetWidth ?? uprightW;
-		const wantH = targetHeight ?? uprightH;
-		const unrotatedWantW = turns % 2 === 0 ? wantW : wantH;
-		const unrotatedWantH = turns % 2 === 0 ? wantH : wantW;
-		const halvings = hdrHalvingsForSize(width, height, unrotatedWantW, unrotatedWantH);
+		const { format, width, height, colorSpace, transfer } = source;
+		const turns = ((Math.round((source.rotation ?? 0) / 90) % 4) + 4) % 4;
+		const sideways = turns % 2 === 1;
+		const wantW = source.targetWidth ?? (sideways ? height : width);
+		const wantH = source.targetHeight ?? (sideways ? width : height);
+		const halvings = hdrHalvingsForSize(
+			width,
+			height,
+			sideways ? wantH : wantW,
+			sideways ? wantW : wantH
+		);
 
 		const unit = 2 << halvings;
 		const workW = Math.max(2, (width - (width % unit)) >> halvings);
 		const workH = Math.max(2, (height - (height % unit)) >> halvings);
-		const srcUsedW = workW << halvings;
-		const srcUsedH = workH << halvings;
-		const cropRect = { x: copyRect.x, y: copyRect.y, width: srcUsedW, height: srcUsedH };
+		const usedW = workW << halvings;
+		const usedH = workH << halvings;
 
 		const is16 = format === 'I420P10' || format === 'I420P12';
-		const bps = is16 ? 2 : 1;
-		const fullRange = space.fullRange === true;
-		const matrix = matrixFamilyOf(space, 'bt2020');
-		const primaries = primariesFamilyOf(space, 'bt2020');
-		const lut = engine.getLut(transfer, matrix, primaries, fullRange);
+		const sampleBytes = is16 ? 2 : 1;
+		const lut = engine.getLut(
+			transfer,
+			matrixFamilyOf(colorSpace, 'bt2020'),
+			primariesFamilyOf(colorSpace, 'bt2020'),
+			colorSpace.fullRange === true
+		);
 
 		const { memory, kernel } = engine;
-		const srcYBytes = srcUsedW * srcUsedH * bps;
-		const srcCBytes = (srcUsedW >> 1) * (srcUsedH >> 1) * bps;
-		const allocSize = frame.allocationSize({ rect: cropRect });
-		const rawBuf = memory.take(Math.max(allocSize, srcYBytes + srcCBytes * 2));
-		const splitBuf = format === 'NV12' ? memory.take(srcCBytes * 2) : 0;
-		const dstI420 = memory.take(planarByteLength(workW, workH));
-		const turnedI420 = turns !== 0 ? memory.take(planarByteLength(workW, workH)) : 0;
+		const yBytes = usedW * usedH * sampleBytes;
+		const chromaBytes = (usedW >> 1) * (usedH >> 1) * sampleBytes;
+		const sourceBytes = yBytes + chromaBytes * 2;
+		const raw = memory.take(sourceBytes);
+		const split = format === 'NV12' ? memory.take(chromaBytes * 2) : 0;
+		const mapped = memory.take(planarByteLength(workW, workH));
+		const turned = turns !== 0 ? memory.take(planarByteLength(workW, workH)) : 0;
 
 		try {
-			const yRowBytes = srcUsedW * bps;
-			const cRowBytes = (srcUsedW >> 1) * bps;
-			const layout: PlaneLayout[] =
+			const yRow = usedW * sampleBytes;
+			const chromaRow = (usedW >> 1) * sampleBytes;
+			await source.copyPlanes(
+				memory.bytes.subarray(raw, raw + sourceBytes),
 				format === 'NV12'
 					? [
-							{ offset: 0, stride: yRowBytes },
-							{ offset: srcYBytes, stride: yRowBytes }
+							{ offset: 0, stride: yRow },
+							{ offset: yBytes, stride: yRow }
 						]
 					: [
-							{ offset: 0, stride: yRowBytes },
-							{ offset: srcYBytes, stride: cRowBytes },
-							{ offset: srcYBytes + srcCBytes, stride: cRowBytes }
-						];
-			const copyView = memory.bytes.subarray(rawBuf, rawBuf + srcYBytes + srcCBytes * 2);
-			await frame.copyTo(copyView, { rect: cropRect, layout });
+							{ offset: 0, stride: yRow },
+							{ offset: yBytes, stride: chromaRow },
+							{ offset: yBytes + chromaBytes, stride: chromaRow }
+						],
+				usedW,
+				usedH
+			);
 
-			const syAddr = rawBuf;
-			let suAddr = rawBuf + srcYBytes;
-			let svAddr = suAddr + srcCBytes;
+			let u = raw + yBytes;
+			let v = u + chromaBytes;
 			if (format === 'NV12') {
-				suAddr = splitBuf;
-				svAddr = splitBuf + srcCBytes;
-				kernel.splitPlane(
-					rawBuf + srcYBytes,
-					srcUsedW,
-					suAddr,
-					svAddr,
-					srcUsedW >> 1,
-					srcUsedW >> 1,
-					srcUsedH >> 1
-				);
+				u = split;
+				v = split + chromaBytes;
+				kernel.splitPlane(raw + yBytes, usedW, u, v, usedW >> 1, usedW >> 1, usedH >> 1);
 			}
 
-			let curW = srcUsedW;
-			let curH = srcUsedH;
-			for (let h = 0; h < halvings; h++) {
+			const halve = is16 ? kernel.halvePlane16 : kernel.halvePlane;
+			let curW = usedW;
+			let curH = usedH;
+			for (let step = 0; step < halvings; step++) {
 				const nextW = curW >> 1;
 				const nextH = curH >> 1;
-				if (is16) {
-					kernel.halvePlane16(syAddr, curW * 2, syAddr, nextW * 2, nextW, nextH);
-					kernel.halvePlane16(suAddr, curW, suAddr, nextW, nextW >> 1, nextH >> 1);
-					kernel.halvePlane16(svAddr, curW, svAddr, nextW, nextW >> 1, nextH >> 1);
-				} else {
-					kernel.halvePlane(syAddr, curW, syAddr, nextW, nextW, nextH);
-					kernel.halvePlane(suAddr, curW >> 1, suAddr, nextW >> 1, nextW >> 1, nextH >> 1);
-					kernel.halvePlane(svAddr, curW >> 1, svAddr, nextW >> 1, nextW >> 1, nextH >> 1);
-				}
+				const rowBytes = nextW * sampleBytes;
+				halve(raw, curW * sampleBytes, raw, rowBytes, nextW, nextH);
+				for (const plane of [u, v])
+					halve(plane, rowBytes, plane, rowBytes >> 1, nextW >> 1, nextH >> 1);
 				curW = nextW;
 				curH = nextH;
 			}
 
-			const dy = dstI420;
-			const du = dy + workW * workH;
-			const dv = du + (workW >> 1) * (workH >> 1);
-			if (is16) {
-				kernel.applyHdrLook10(
-					lut,
-					syAddr,
-					suAddr,
-					svAddr,
-					workW * 2,
-					workW,
-					dy,
-					du,
-					dv,
-					workW,
-					workW >> 1,
-					workW,
-					workH,
-					format === 'I420P12' ? 2 : 0
-				);
-			} else {
-				kernel.applyHdrLook8(
-					lut,
-					syAddr,
-					suAddr,
-					svAddr,
-					workW,
-					workW >> 1,
-					dy,
-					du,
-					dv,
-					workW,
-					workW >> 1,
-					workW,
-					workH
-				);
-			}
+			const mappedU = mapped + workW * workH;
+			const mappedV = mappedU + (workW >> 1) * (workH >> 1);
+			const apply: PlanarKernel['applyHdrLook10'] = is16
+				? kernel.applyHdrLook10
+				: kernel.applyHdrLook8;
+			apply(
+				lut,
+				raw,
+				u,
+				v,
+				workW * sampleBytes,
+				(workW >> 1) * sampleBytes,
+				mapped,
+				mappedU,
+				mappedV,
+				workW,
+				workW >> 1,
+				workW,
+				workH,
+				format === 'I420P12' ? 2 : 0
+			);
 
-			let outAddr = dstI420;
-			let outW = workW;
-			let outH = workH;
+			let outAddr = mapped;
+			const outW = sideways ? workH : workW;
+			const outH = sideways ? workW : workH;
 			if (turns !== 0) {
-				outW = turns % 2 === 0 ? workW : workH;
-				outH = turns % 2 === 0 ? workH : workW;
-				const ty = turnedI420;
-				const tu = ty + outW * outH;
-				const tv = tu + (outW >> 1) * (outH >> 1);
-				kernel.turnPlane(dy, workW, workW, workH, ty, outW, turns);
-				kernel.turnPlane(du, workW >> 1, workW >> 1, workH >> 1, tu, outW >> 1, turns);
-				kernel.turnPlane(dv, workW >> 1, workW >> 1, workH >> 1, tv, outW >> 1, turns);
-				outAddr = turnedI420;
+				const turnedU = turned + outW * outH;
+				const turnedV = turnedU + (outW >> 1) * (outH >> 1);
+				kernel.turnPlane(mapped, workW, workW, workH, turned, outW, turns);
+				for (const [from, to] of [
+					[mappedU, turnedU],
+					[mappedV, turnedV]
+				] as const)
+					kernel.turnPlane(from, workW >> 1, workW >> 1, workH >> 1, to, outW >> 1, turns);
+				outAddr = turned;
 			}
 
-			const total = planarByteLength(outW, outH);
 			return consume({
 				engine,
 				outAddr,
-				planesView: memory.bytes.subarray(outAddr, outAddr + total),
+				planesView: memory.bytes.subarray(outAddr, outAddr + planarByteLength(outW, outH)),
 				width: outW,
 				height: outH,
 				halvings
 			});
 		} finally {
-			if (turnedI420) memory.give(turnedI420);
-			memory.give(dstI420);
-			if (splitBuf) memory.give(splitBuf);
-			memory.give(rawBuf);
+			if (turned) memory.give(turned);
+			memory.give(mapped);
+			if (split) memory.give(split);
+			memory.give(raw);
 		}
 	});
+}
+
+/** The planes of a decoded frame, or null for a pixel format only the slow path reads. */
+function hdrPlanesOf(
+	frame: VideoFrame,
+	{ space, transfer }: EffectiveHdrSpace,
+	target: { width?: number; height?: number; rotation?: number }
+): HdrPlanesSource | null {
+	const format = fastHdrFormatOf(frame.format);
+	if (!format) return null;
+	const rect = frame.visibleRect ?? {
+		x: 0,
+		y: 0,
+		width: frame.codedWidth,
+		height: frame.codedHeight
+	};
+	return {
+		format,
+		width: Math.max(2, Math.floor(rect.width) & ~1),
+		height: Math.max(2, Math.floor(rect.height) & ~1),
+		colorSpace: space,
+		transfer,
+		targetWidth: target.width,
+		targetHeight: target.height,
+		rotation: target.rotation,
+		copyPlanes: (planes, layout, width, height) =>
+			frame.copyTo(planes, { rect: { x: rect.x & ~1, y: rect.y & ~1, width, height }, layout })
+	};
+}
+
+async function withToneMappedFrame<T>(
+	frame: VideoFrame,
+	effective: EffectiveHdrSpace,
+	target: { width?: number; height?: number; rotation?: number },
+	consume: (result: ToneMappedPlanes) => T
+): Promise<T | null> {
+	const planes = hdrPlanesOf(frame, effective, target);
+	return planes ? toneMapHdrPlanes(planes, consume) : null;
 }
 
 function wasmI420AddrToImageData(
@@ -1209,14 +1005,12 @@ export async function toneMapHdrVideoFrameToImageData(
 	targetHeight?: number,
 	rotation = 0
 ): Promise<ImageData> {
-	const { space, transfer } = resolveEffectiveHdrSpace(frame, overrideSpace);
-	const fast = await withToneMappedHdrVideoFrameI420(
+	const effective = resolveEffectiveHdrSpace(frame, overrideSpace);
+	const { space, transfer } = effective;
+	const fast = await withToneMappedFrame(
 		frame,
-		space,
-		transfer,
-		targetWidth,
-		targetHeight,
-		rotation,
+		effective,
+		{ width: targetWidth, height: targetHeight, rotation },
 		({ engine, outAddr, width, height }) => wasmI420AddrToImageData(engine, outAddr, width, height)
 	);
 	if (fast) return fast;
@@ -1328,14 +1122,10 @@ export async function toneMapHdrVideoFrameToSdr(
 		halveOnly?: boolean;
 	} = {}
 ): Promise<VideoFrame> {
-	const { space, transfer } = resolveEffectiveHdrSpace(frame, options.colorSpace);
-	const fastFrame = await withToneMappedHdrVideoFrameI420(
+	const fastFrame = await withToneMappedFrame(
 		frame,
-		space,
-		transfer,
-		options.targetWidth,
-		options.targetHeight,
-		options.rotation ?? 0,
+		resolveEffectiveHdrSpace(frame, options.colorSpace),
+		{ width: options.targetWidth, height: options.targetHeight, rotation: options.rotation },
 		({ planesView, width, height }) => {
 			const outW = options.targetWidth ? Math.max(2, options.targetWidth & ~1) : width;
 			const outH = options.targetHeight ? Math.max(2, options.targetHeight & ~1) : height;
@@ -1429,14 +1219,10 @@ export async function toneMapHdrVideoFrameToCanvas(
 		rotation?: number;
 	} = {}
 ): Promise<OffscreenCanvas> {
-	const { space, transfer } = resolveEffectiveHdrSpace(frame, options.colorSpace);
-	const fastCanvas = await withToneMappedHdrVideoFrameI420(
+	const fastCanvas = await withToneMappedFrame(
 		frame,
-		space,
-		transfer,
-		options.width,
-		options.height,
-		options.rotation ?? 0,
+		resolveEffectiveHdrSpace(frame, options.colorSpace),
+		{ width: options.width, height: options.height, rotation: options.rotation },
 		({ engine, outAddr, width, height }) => {
 			const outW = Math.max(1, Math.round(options.width ?? width));
 			const outH = Math.max(1, Math.round(options.height ?? height));

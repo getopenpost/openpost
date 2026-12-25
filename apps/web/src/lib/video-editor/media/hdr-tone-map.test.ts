@@ -15,11 +15,29 @@ import {
 	isHdrColorSpace,
 	isUnsupportedDolbyVisionCodec,
 	pqToSdrRelativeLinear,
+	toneMapHdrPlanes,
 	toneMapHdrSignalToLinearBt709,
 	toneMapHdrSignalToSrgbBytes,
-	toneMapHdrYuvPlanesToI420Fast,
 	toneMapHdrYuvPlanesToRgba
 } from './hdr-tone-map';
+
+type PlanesSource = Parameters<typeof toneMapHdrPlanes>[0];
+
+const convert = (source: PlanesSource) =>
+	toneMapHdrPlanes(source, ({ planesView, width, height, halvings }) => ({
+		planes: planesView.slice(),
+		width,
+		height,
+		halvings
+	}));
+
+/** Stands in for `VideoFrame.copyTo` with planes whose rows are already tight. */
+function copyPlanes(...planes: Uint16Array[]): PlanesSource['copyPlanes'] {
+	return async (target, layout) => {
+		for (const [index, plane] of planes.entries())
+			target.set(new Uint8Array(plane.buffer), layout[index]!.offset);
+	};
+}
 
 describe('HDR classification, Dolby Vision profiles and formatting', () => {
 	it('identifies HLG, PQ and Dolby Vision profile 8 while rejecting profile 5', () => {
@@ -143,7 +161,7 @@ describe('shared HDR-to-SDR tone-mapping curve and WASM SIMD 3D-LUT accuracy', (
 		expect(peakHlg).toBeGreaterThan(whiteHlg + 0.08);
 	});
 
-	it('matches the exact JS curve within mean < 0.5/255 and max < 3/255 in WASM SIMD 65^3 YUV->YUV', () => {
+	it('matches the exact JS curve within mean < 0.5/255 and max < 3/255 in WASM SIMD 65^3 YUV->YUV', async () => {
 		// 28 linear BT.709 scene patches: 6 neutrals, 2 skin tones, 16 Macbeth chromatic patches, 4 HDR highlights (1..4x ref white).
 		const patches: ReadonlyArray<readonly [number, number, number]> = [
 			[0.03, 0.03, 0.03],
@@ -229,13 +247,8 @@ describe('shared HDR-to-SDR tone-mapping curve and WASM SIMD 3D-LUT accuracy', (
 				matrix: 'bt2020-ncl',
 				fullRange: false
 			};
-			const fast = toneMapHdrYuvPlanesToI420Fast({
-				yPlane,
-				yStrideBytes: width * 2,
-				uPlane,
-				uStrideBytes: width,
-				vPlane,
-				vStrideBytes: width,
+			const fast = await convert({
+				copyPlanes: copyPlanes(yPlane, uPlane, vPlane),
 				width,
 				height,
 				format: 'I420P10',
@@ -285,7 +298,7 @@ describe('shared HDR-to-SDR tone-mapping curve and WASM SIMD 3D-LUT accuracy', (
 		}
 	});
 
-	it('shrinks oversized 10-bit planes first via power-of-two halving', () => {
+	it('shrinks oversized 10-bit planes first via power-of-two halving', async () => {
 		expect(hdrHalvingsForSize(3840, 2160, 1920, 1080)).toBe(1);
 		expect(hdrHalvingsForSize(3840, 2160, 320, 180)).toBe(3);
 		expect(hdrHalvingsForSize(1920, 1080, 1920, 1080)).toBe(0);
@@ -295,13 +308,8 @@ describe('shared HDR-to-SDR tone-mapping curve and WASM SIMD 3D-LUT accuracy', (
 		const yPlane = new Uint16Array(width * height).fill(721); // 75% HLG
 		const uPlane = new Uint16Array((width >> 1) * (height >> 1)).fill(512);
 		const vPlane = new Uint16Array((width >> 1) * (height >> 1)).fill(512);
-		const fast = toneMapHdrYuvPlanesToI420Fast({
-			yPlane,
-			yStrideBytes: width * 2,
-			uPlane,
-			uStrideBytes: width,
-			vPlane,
-			vStrideBytes: width,
+		const fast = await convert({
+			copyPlanes: copyPlanes(yPlane, uPlane, vPlane),
 			width,
 			height,
 			format: 'I420P10',

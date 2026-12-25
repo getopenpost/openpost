@@ -1,9 +1,12 @@
 ### Added
 
-- Match color on the Color page, Cameras panel and clip menu (plus `color.match` and `multicam.matchColors` for agents) matches exposure, white balance, contrast and saturation across clips or camera group angles in linear working space, grouping clips by source camera and writing editable Primaries controls in one undo step.
-- Linear-space auto exposure and white balance (`color.auto`) shared between the Color page Auto balance tool, clip menu and agents.
-- HDR clip detection in Media info (HLG, PQ and Dolby Vision Profile 8, marking Profile 5 unsupported) with a WebAssembly SIMD 3D-LUT HDR-to-SDR converter shared across thumbnails, filmstrips, paused preview, stills, proxies and rendered BT.709 exports, while keeping fast instant copy with intact colour tags for homogeneous HDR cuts.
+- Match the colors of clips or cameras: on the Color page, in the Cameras panel or from the clip menu, pick the clip that looks right and the others get its brightness, white balance, contrast and color strength. The result is ordinary color settings you can keep changing.
+- HDR phone video now keeps natural colors in thumbnails, the paused preview and the exported video, and Media info shows when a clip is HDR.
+
+### Changed
+
+- Auto balance looks at several moments of a clip instead of one frame, ignores burnt-out areas, and works on many clips at once.
 
 ### Fixed
 
-- Mixed HDR+SDR and rendered HDR exports no longer copy raw HDR packets into SDR streams or render with mismatched curves between preview and export.
+- Exports that mix HDR and normal clips no longer show the HDR parts with wrong colors.

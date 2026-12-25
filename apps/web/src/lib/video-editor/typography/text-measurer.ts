@@ -23,6 +23,7 @@ export function applyCanvasLetterSpacing(context: CanvasContext, letterSpacing: 
 
 export function createCanvasTextMeasurer(context: CanvasContext): TextMeasurer {
 	if ('fontKerning' in context) context.fontKerning = 'normal';
+	const metricsCache = new Map<string, FontMetrics>();
 	return {
 		measure(text, cssFont, letterSpacing) {
 			if (context.font !== cssFont) context.font = cssFont;
@@ -30,13 +31,17 @@ export function createCanvasTextMeasurer(context: CanvasContext): TextMeasurer {
 			return context.measureText(text).width;
 		},
 		fontMetrics(cssFont) {
+			const cached = metricsCache.get(cssFont);
+			if (cached) return cached;
 			if (context.font !== cssFont) context.font = cssFont;
 			const fontSize = parseFontSizePx(cssFont);
 			const metrics = context.measureText('Hg');
-			return {
+			const resolved = {
 				ascent: metrics.fontBoundingBoxAscent || fontSize * 0.8,
 				descent: metrics.fontBoundingBoxDescent || fontSize * 0.2
 			};
+			metricsCache.set(cssFont, resolved);
+			return resolved;
 		}
 	};
 }

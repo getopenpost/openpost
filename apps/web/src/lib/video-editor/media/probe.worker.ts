@@ -102,7 +102,7 @@ async function generateThumbnail(
 		const outHeight = Math.max(1, Math.round(track.displayHeight * scale));
 		if (isHdrColorSpace(colorSpace, codecString ?? track.codec)) {
 			const sink = new VideoSampleSink(track);
-			const sample = await sink.getSample(Math.min(atSecond, 0.1));
+			const sample = await sink.getSample(Math.max(0, atSecond));
 			if (!sample) return undefined;
 			const vf = sample.toVideoFrame();
 			try {

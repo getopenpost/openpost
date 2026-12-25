@@ -233,6 +233,21 @@ function angleWindow(group: CameraGroup, piece: TimelineItem): AngleWindow | und
 		?.windows.find(({ item }) => item.mediaId === piece.mediaId);
 }
 
+/** A camera's own effects, such as its colour match, change with it; the piece keeps the others. */
+function effectsFor(
+	piece: TimelineItem,
+	previous: TimelineItem | undefined,
+	target: TimelineItem
+): TimelineItem['effects'] {
+	if (!previous?.effects?.length && !target.effects?.length) return piece.effects;
+	const fromCamera = new Set(
+		[...(previous?.effects ?? []), ...(target.effects ?? [])].map(({ effectId }) => effectId)
+	);
+	const kept = (piece.effects ?? []).filter(({ effectId }) => !fromCamera.has(effectId));
+	const effects = [...structuredClone(target.effects ?? []), ...kept];
+	return effects.length > 0 ? effects : undefined;
+}
+
 function switchedFile(
 	piece: TimelineItem,
 	group: CameraGroup,
@@ -240,10 +255,6 @@ function switchedFile(
 	{ item: target }: AngleWindow
 ): TimelineItem {
 	const previous = angleWindow(group, piece)?.item;
-	// Carry angle-level colour adjustments (such as matched cameras) when switching angles.
-	const inheritAngleEffects =
-		piece.type === 'video' &&
-		(Boolean(target.effects?.length) || Boolean(previous?.effects?.length));
 	return {
 		...piece,
 		mediaId: target.mediaId,
@@ -253,10 +264,10 @@ function switchedFile(
 		audioStreamIndex: target.audioStreamIndex,
 		videoStreamIndex: target.videoStreamIndex,
 		multicam: { groupId: group.id, angleId: angle.id },
-		...(inheritAngleEffects && {
-			effects: target.effects?.length ? structuredClone(target.effects) : undefined
-		}),
-		...(piece.type === 'video' && framingFor(piece, previous, target))
+		...(piece.type === 'video' && {
+			effects: effectsFor(piece, previous, target),
+			...framingFor(piece, previous, target)
+		})
 	};
 }
 

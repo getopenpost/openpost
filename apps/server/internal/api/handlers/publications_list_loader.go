@@ -22,7 +22,8 @@ import (
 const publicationMediaSummaryColumns = `m.id, m.mime_type, m.size, m.original_filename,
  m.width, m.height, m.duration_ms, m.frame_rate, m.aspect_ratio, m.dominant_type,
  m.thumbnail_object_key, m.analysis_status, m.analysis_error, m.public_url_ready,
- m.public_url_checked_at, m.public_url_status, m.public_url_error, m.alt_text`
+ m.public_url_checked_at, m.public_url_status, m.public_url_error, m.alt_text,
+ m.file_hash, m.trashed_at`
 
 type publicationSegmentMediaRow struct {
 	SegmentID            string `bun:"segment_id"`

@@ -149,12 +149,6 @@ func singleMentionProjection(value posttext.Value) (string, *posttext.Projection
 	return value.Body, &posttext.Projection{Mentions: *value.Mentions}, nil
 }
 
-// DeliveryMentions is the shared validation and provider-write projection.
-func DeliveryMentions(canonical []models.PublicationSegment, sourceID, overridesJSON string, wholeOverride *string, settings map[string]any, joined bool, delivered, provider, authority, accountID string) (*posttext.Projection, error) {
-	_, projection, err := DeliveryText(canonical, sourceID, overridesJSON, wholeOverride, settings, joined, delivered, provider, authority, accountID)
-	return projection, err
-}
-
 // DeliveryText keeps stored authorship intact while projecting reusable mention
 // snapshots and tracked URLs for reads, validation, text cards and the
 // provider-write plan.

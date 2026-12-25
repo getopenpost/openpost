@@ -79,6 +79,10 @@ async function openMedia(message: WorkerRenderStartBase): Promise<void> {
 
 async function openProject(message: WorkerRenderStartBase): Promise<void> {
 	await openMedia(message);
+	if (message.project.definitions?.length) {
+		const { prepareDefinitions } = await import('../definitions/runtime');
+		await prepareDefinitions(message.project.definitions);
+	}
 	const { loadTextFonts, registerFontFaces } = await import('../typography/text-fonts.svelte');
 	registerFontFaces(message.fonts);
 	await loadTextFonts(message.project);

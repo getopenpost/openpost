@@ -1,4 +1,5 @@
 import { UserFacingError } from '#lib/errors.ts';
+import { bringDefinitions } from './definitions';
 import type { LibraryEntry } from './types';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { applyLibraryTextStyle, insertLibrarySelection } from './selection';
@@ -33,7 +34,7 @@ export async function applyLibraryEntry(
 	return ids;
 }
 async function applyRecipe(entry: LibraryEntry, options: LibraryApplyOptions): Promise<string[]> {
-	const recipe = entry.recipe;
+	const recipe = await bringDefinitions(entry.recipe);
 	if (recipe.kind === 'text-style') {
 		await applyLibraryTextStyle(
 			recipe.selection,

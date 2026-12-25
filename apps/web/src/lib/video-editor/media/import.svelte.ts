@@ -216,6 +216,7 @@ export async function importFile(
 				duration: probe.durationSeconds,
 				width: probe.width,
 				height: probe.height,
+				recordedAt: probe.recordedAt,
 				fps: probe.fps,
 				frameRateMetrics: probe.frameRateMetrics,
 				codec: probe.videoCodec ?? '',

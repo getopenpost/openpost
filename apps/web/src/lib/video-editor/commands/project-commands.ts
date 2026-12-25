@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
+import { mediaPool } from '../media/pool.svelte';
 import { updateProjectCanvas } from '../project/canvas-settings';
 import {
 	MAX_PROJECT_HEIGHT,
@@ -145,7 +146,7 @@ const deleteMarkersCommand = defineEditorCommand({
 });
 
 /** Resolves template field values keyed by control id or name; null when a key is unknown. */
-function controlOverrides(
+export function controlOverrides(
 	compositionId: string,
 	fields: Record<string, string>,
 	current: CompositionControlOverrides | undefined
@@ -160,7 +161,13 @@ function controlOverrides(
 				error: `unknown template field ${key}; fields are ${controls.map((entry) => entry.name).join(', ') || 'none'}`
 			};
 		if (control.kind === 'color' && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value))
-			return { error: `template field ${control.name} expects a #rrggbb color` };
+			return {
+				error: `template field ${control.name} expects a #rrggbb color`
+			};
+		if (control.kind === 'image' && !mediaPool.get(value)?.tags.includes('image'))
+			return {
+				error: `template field ${control.name} expects the id of an image in this project`
+			};
 		overrides[control.id] = value;
 	}
 	return { overrides };
@@ -243,7 +250,13 @@ const setTemplateFieldsCommand = defineEditorCommand({
 const fieldTarget = {
 	/** A text or shape layer inside the open nested sequence. */
 	itemId: z.string().min(1),
-	property: z.enum(['text.text', 'text.color', 'shape.fillColor', 'shape.strokeColor']),
+	property: z.enum([
+		'text.text',
+		'text.color',
+		'shape.fillColor',
+		'shape.strokeColor',
+		'image.mediaId'
+	]),
 	/** The line of a multi-line text template, from 0. Omit for plain text and shapes. */
 	spanIndex: z.number().int().min(0).max(31).optional()
 };

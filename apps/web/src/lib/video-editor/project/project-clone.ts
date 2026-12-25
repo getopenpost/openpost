@@ -142,7 +142,13 @@ function remapItem(
 		linkedGroupId: mapped(item.linkedGroupId, maps.linkedGroup),
 		compositionId: mapped(item.compositionId, maps.composition),
 		compositionControlOverrides: item.compositionControlOverrides
-			? { ...item.compositionControlOverrides }
+			? Object.fromEntries(
+					Object.entries(item.compositionControlOverrides).map(([id, value]) => [
+						id,
+						// Image fields hold a media id; other values never match one.
+						mediaIdMap.get(value) ?? value
+					])
+				)
 			: undefined,
 		...(item.transformParent && {
 			transformParent: {
@@ -232,7 +238,8 @@ function remapComposition(
 					...composition.compositionControls,
 					controls: composition.compositionControls.controls.map((control) => ({
 						...control,
-						targetItemId: mapped(control.targetItemId, maps.item) ?? control.targetItemId
+						targetItemId: mapped(control.targetItemId, maps.item) ?? control.targetItemId,
+						defaultValue: mediaIdMap.get(control.defaultValue) ?? control.defaultValue
 					}))
 				}
 			: undefined,
@@ -337,6 +344,17 @@ export function cloneProjectDocument(project: Project, options: CloneProjectOpti
 		schemaVersion: CURRENT_SCHEMA_VERSION,
 		thumbnailId: undefined,
 		animationPresets: cloned.animationPresets?.map((preset) => remapPreset(preset, createId, now)),
+		definitions: cloned.definitions?.map((definition) =>
+			definition.sound
+				? {
+						...definition,
+						sound: {
+							...definition.sound,
+							mediaId: mediaIdMap.get(definition.sound.mediaId) ?? definition.sound.mediaId
+						}
+					}
+				: definition
+		),
 		fontAssets: cloned.fontAssets?.map((asset) => ({
 			...asset,
 			id: mediaIdMap.get(asset.id) ?? asset.id

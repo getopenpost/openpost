@@ -97,7 +97,8 @@ test("marketing discovery build publishes a verifiable complete CLI skill", asyn
     $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
     name: "getopenpost/openpost",
     version: "4.16.0",
-    description: "Create, schedule, publish, and inspect social content through OpenPost.",
+    description:
+      "Create, schedule, publish, and inspect social posts, media, inbox, tracked links, and connected Image and Video Editors through OpenPost.",
     title: "OpenPost MCP server",
     websiteUrl: "https://openpo.st",
     repository: {

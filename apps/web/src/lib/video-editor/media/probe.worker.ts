@@ -12,6 +12,7 @@ import { ALL_FORMATS, BlobSource, CanvasSink, EncodedPacketSink, Input } from 'm
 import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
 import { isAudioCodecSupported } from './audio-codec-support';
 import type { VideoFrameRateMetrics } from '@openpost/editor-shared/media';
+import { readImageExif, type ImageExifMetadata } from './exif';
 import { probeVideoFrameRate } from './video-frame-rate';
 
 export interface MediaProbeResult {
@@ -19,6 +20,7 @@ export interface MediaProbeResult {
 	durationSeconds: number;
 	width: number;
 	height: number;
+	recordedAt?: string;
 	fps: number;
 	frameRateMetrics?: VideoFrameRateMetrics;
 	videoCodec?: string;
@@ -173,7 +175,10 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				: 'video';
 
 		if (kind === 'image') {
-			const bitmap = await createImageBitmap(file);
+			const [exif, bitmap] = await Promise.all([
+				readImageExif(file).catch((): ImageExifMetadata => ({})),
+				createImageBitmap(file, { imageOrientation: 'from-image' })
+			]);
 			const width = bitmap.width;
 			const height = bitmap.height;
 			const animation = await probeAnimatedImage(file);
@@ -203,7 +208,8 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				audioCodecSupported: true,
 				thumbnailBlob,
 				hasAudio: false,
-				animationFrameCount: animation?.frameCount
+				animationFrameCount: animation?.frameCount,
+				recordedAt: exif.recordedAt
 			};
 			self.postMessage({ id, ok: true, result });
 			return;

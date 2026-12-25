@@ -85,6 +85,8 @@ export interface MediaMetadata {
 	duration: number;
 	width: number;
 	height: number;
+	/** ISO time the recording started, from the container. Absent when the file does not say. */
+	recordedAt?: string;
 	fps: number;
 	/** Timestamp-derived source frame-rate truth. Absent on media imported before MediaBunny 1.54. */
 	frameRateMetrics?: VideoFrameRateMetrics;

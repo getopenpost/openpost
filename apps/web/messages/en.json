@@ -1099,6 +1099,7 @@
 	"media_renamed": "Media renamed",
 	"media_rename_failed": "The media could not be renamed.",
 	"media_usage_post": "post",
+	"media_usage_review": "open review",
 	"media_usage_design": "design",
 	"media_usage_design_preview": "design preview",
 	"media_usage_design_page_export": "design page export",

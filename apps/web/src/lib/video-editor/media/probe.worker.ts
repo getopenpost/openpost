@@ -13,6 +13,7 @@ import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
 import { isAudioCodecSupported } from './audio-codec-support';
 import type { VideoFrameRateMetrics } from '@openpost/editor-shared/media';
 import { probeVideoFrameRate } from './video-frame-rate';
+import { probeImageHeader } from './image-header';
 
 export interface MediaProbeResult {
 	mimeType?: string;
@@ -83,7 +84,7 @@ async function generateThumbnail(
 			height: Math.round(track.displayHeight * scale),
 			fit: 'fill'
 		});
-		const wrapped = await sink.getCanvas(Math.min(atSecond, 0.1));
+		const wrapped = await sink.getCanvas(Math.max(0, atSecond));
 		if (!wrapped) return undefined;
 		const blob =
 			wrapped.canvas instanceof OffscreenCanvas
@@ -173,26 +174,55 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 				: 'video';
 
 		if (kind === 'image') {
-			const bitmap = await createImageBitmap(file);
-			const width = bitmap.width;
-			const height = bitmap.height;
-			const animation = await probeAnimatedImage(file);
-			const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(width, height));
-			const thumbnailWidth = Math.max(1, Math.round(width * scale));
-			const thumbnailHeight = Math.max(1, Math.round(height * scale));
+			const header = await probeImageHeader(file).catch(() => null);
+			let width = header?.width ?? 0;
+			let height = header?.height ?? 0;
+			let bitmap: ImageBitmap | null = null;
 			let thumbnailBlob: Blob | undefined;
 			try {
-				const canvas = new OffscreenCanvas(thumbnailWidth, thumbnailHeight);
-				const context = canvas.getContext('2d');
-				if (context) {
-					context.drawImage(bitmap, 0, 0, thumbnailWidth, thumbnailHeight);
-					thumbnailBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+				if (header && width > 0 && height > 0) {
+					const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(width, height));
+					const thumbnailWidth = Math.max(1, Math.round(width * scale));
+					const thumbnailHeight = Math.max(1, Math.round(height * scale));
+					// Ask the decoder to downscale during decode (e.g. libjpeg IDCT) instead of
+					// materializing a full 12 MP RGBA surface just for a 320 px thumbnail.
+					bitmap = await createImageBitmap(file, {
+						resizeWidth: thumbnailWidth,
+						resizeHeight: thumbnailHeight,
+						resizeQuality: 'medium'
+					});
+					const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+					const context = canvas.getContext('2d');
+					if (context) {
+						context.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height);
+						thumbnailBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+					}
+				} else {
+					bitmap = await createImageBitmap(file);
+					width = bitmap.width;
+					height = bitmap.height;
+					const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(width, height));
+					const thumbnailWidth = Math.max(1, Math.round(width * scale));
+					const thumbnailHeight = Math.max(1, Math.round(height * scale));
+					const canvas = new OffscreenCanvas(thumbnailWidth, thumbnailHeight);
+					const context = canvas.getContext('2d');
+					if (context) {
+						context.drawImage(bitmap, 0, 0, thumbnailWidth, thumbnailHeight);
+						thumbnailBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+					}
 				}
 			} catch {
-				// A thumbnail is optional. Keep the decoded source usable when JPEG encoding fails.
+				// If header-guided resize failed, fall back to a plain decode to recover dimensions.
+				if (!(width > 0) || !(height > 0)) {
+					bitmap?.close();
+					bitmap = await createImageBitmap(file);
+					width = bitmap.width;
+					height = bitmap.height;
+				}
 			} finally {
-				bitmap.close();
+				bitmap?.close();
 			}
+			const animation = header?.maybeAnimated === false ? null : await probeAnimatedImage(file);
 			const result: MediaProbeResult = {
 				kind,
 				durationSeconds: animation?.durationSeconds ?? 0,
@@ -252,7 +282,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 		}
 
 		const thumbnailBlob = videoTrack
-			? await generateThumbnail(input, duration > 2 ? 1 : duration / 2, isProResCodec(videoCodec))
+			? await generateThumbnail(input, keyframeTimestamps?.[0] ?? 0, isProResCodec(videoCodec))
 			: undefined;
 
 		const result: MediaProbeResult = {

@@ -47,6 +47,8 @@
 		audioClipFadeGainAtFrame,
 		visualClipFadeOpacityAtFrame
 	} from '#lib/video-editor/media/clip-fades.ts';
+	import { isHdrMedia } from '#lib/video-editor/media/hdr-tone-map.ts';
+	import { HdrPreviewFrameProvider } from '#lib/video-editor/media/hdr-preview-decoder.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import {
 		conformReversePreview,
@@ -205,6 +207,9 @@
 	let detachShuttle: (() => void) | null = null;
 	let syncVideoFrame = $state<(() => void) | null>(null);
 	let videoRevision = $state(0);
+	let hdrCanvas = $state<HTMLCanvasElement | null>(null);
+	let hdrRevision = $state(0);
+	let hdrProvider: HdrPreviewFrameProvider | null = null;
 	let proxyFallbackCanvas = $state<HTMLCanvasElement | null>(null);
 	let proxyFallbackVisible = $state(false);
 	let proxyFallbackKind = $state<'initial' | 'seek' | null>(null);
@@ -481,6 +486,11 @@
 		item.type === 'video' &&
 			!item.isReversed &&
 			Boolean(previewMediaUrl && audioUrl && previewMediaUrl !== audioUrl)
+	);
+	const isHdrVideoItem = $derived(
+		item.type === 'video' &&
+			!usesSeparateProxyAudio &&
+			isHdrMedia(mediaPool.get(item.mediaId ?? ''))
 	);
 	const usesProcessedAudio = $derived(
 		item.type === 'video' &&
@@ -1442,6 +1452,46 @@
 		};
 	});
 
+	// HDR video preview: decode and tone-map with the same shared curve as export,
+	// keeping <video> hidden behind the canvas for audio playback.
+	$effect(() => {
+		const hdrActive = isHdrVideoItem && active;
+		const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
+		const streamIndex = item.videoStreamIndex;
+		if (!hdrActive || !media) {
+			hdrProvider?.dispose();
+			hdrProvider = null;
+			hdrRevision = 0;
+			return;
+		}
+		const provider = new HdrPreviewFrameProvider(media, streamIndex);
+		hdrProvider = provider;
+		return () => {
+			provider.dispose();
+			if (hdrProvider === provider) hdrProvider = null;
+		};
+	});
+
+	$effect(() => {
+		const canvas = hdrCanvas;
+		const provider = hdrProvider;
+		const frame = visualFrame;
+		const shouldPublishScopeSample = scopeSampleRequested && selected && !needsGpu && !deferEffects;
+		if (!isHdrVideoItem || !active || !canvas || !provider) return;
+		const sourceSeconds = frameToSourceSeconds(item, frame, editorSession.fps);
+		const maxEdge = Math.max(previewPixelWidth ?? canvasWidth, previewPixelHeight ?? canvasHeight);
+		provider.requestFrame(
+			sourceSeconds,
+			canvas,
+			() => {
+				hdrRevision = untrack(() => hdrRevision) + 1;
+				onsourcechange?.();
+				if (shouldPublishScopeSample) publishScopeSample(canvas);
+			},
+			maxEdge
+		);
+	});
+
 	function sourceReferenceSize(width: number, height: number) {
 		if (item.type !== 'video') return { width, height };
 		const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
@@ -1457,6 +1507,14 @@
 				source: animatedCanvas,
 				width: animatedCanvas.width,
 				height: animatedCanvas.height
+			};
+		}
+		if (resolved.type === 'video' && isHdrVideoItem && hdrCanvas?.width && hdrCanvas.height) {
+			return {
+				source: hdrCanvas,
+				width: hdrCanvas.width,
+				height: hdrCanvas.height,
+				referenceSize: sourceReferenceSize(hdrCanvas.width, hdrCanvas.height)
 			};
 		}
 		if (
@@ -1548,6 +1606,9 @@
 		const animationRevision = lottieRevision;
 		const fallbackRevision = proxyFallbackRevision;
 		const settledVideoRevision = videoRevision;
+		const settledHdrRevision = hdrRevision;
+		const hdrMode = isHdrVideoItem;
+		const hdrSource = hdrCanvas;
 		const effects = gpuEffects;
 		const itemType = item.type;
 		const blendMode = item.blendMode ?? 'normal';
@@ -1558,6 +1619,7 @@
 		const share = { x: layerShareX, y: layerShareY };
 		const perPixel = gpuEffectsArePerPixel(effects);
 		void settledVideoRevision;
+		void settledHdrRevision;
 		if (!canvas || !heldGpu || !needsGpu) return;
 		let gpu = heldGpu;
 		if (['text', 'subtitle', 'shape'].includes(itemType) && revision === 0) return;
@@ -1583,9 +1645,11 @@
 			gpu = liveSharedGpuCompositor(gpu);
 			const source =
 				itemType === 'video'
-					? proxyFallbackVisible && fallbackRevision > 0
-						? fallback
-						: video
+					? hdrMode && hdrSource?.width && hdrSource.height
+						? hdrSource
+						: proxyFallbackVisible && fallbackRevision > 0
+							? fallback
+							: video
 					: itemType === 'image'
 						? animatedRevision > 0 && animatedCanvas
 							? animatedCanvas
@@ -1771,7 +1835,22 @@
 >
 	{#if resolved.type === 'video' && previewMediaUrl}
 		<!-- Pooled <video> element mounts here to keep decoders warm across cuts and scrubs. -->
-		<div bind:this={videoHost} class="absolute" style={mediaCropStyle}></div>
+		<div
+			bind:this={videoHost}
+			class="absolute"
+			style={mediaCropStyle}
+			style:visibility={isHdrVideoItem && hdrRevision > 0 ? 'hidden' : undefined}
+		></div>
+		{#if isHdrVideoItem}
+			<canvas
+				bind:this={hdrCanvas}
+				class="absolute object-fill"
+				style={mediaCropStyle}
+				hidden={hdrRevision === 0 || needsGpu || deferEffects}
+				aria-hidden="true"
+				data-hdr-preview-canvas={item.id}
+			></canvas>
+		{/if}
 		{#if usesSeparateProxyAudio && audioUrl}
 			<!-- svelte-ignore a11y_media_has_caption -- proxy visuals keep source audio hidden -->
 			<audio bind:this={proxyAudioElement} src={audioUrl}></audio>

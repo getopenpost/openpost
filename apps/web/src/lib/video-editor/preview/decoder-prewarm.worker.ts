@@ -1,5 +1,6 @@
 /** Decode exact upcoming preview frames away from the UI thread. */
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, CanvasSink, Input, VideoSampleSink } from 'mediabunny';
+import { isHdrColorSpace, toneMapHdrVideoFrameToCanvas } from '../media/hdr-tone-map';
 
 export interface DecoderPrewarmDecodeRequest {
 	type: 'decode';
@@ -30,7 +31,12 @@ let source:
 	| {
 			key: string;
 			input: Input;
-			sink: CanvasSink;
+			sink: CanvasSink | null;
+			sampleSink: VideoSampleSink | null;
+			colorSpace: VideoColorSpaceInit | null;
+			rotation: number;
+			width: number;
+			height: number;
 	  }
 	| undefined;
 
@@ -39,32 +45,50 @@ function disposeSource(): void {
 	source = undefined;
 }
 
-async function decoderFor(request: DecoderPrewarmDecodeRequest): Promise<CanvasSink> {
-	if (source?.key === request.sourceKey) return source.sink;
+async function decoderFor(
+	request: DecoderPrewarmDecodeRequest
+): Promise<NonNullable<typeof source>> {
+	if (source?.key === request.sourceKey) return source;
 	disposeSource();
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(request.blob) });
 	try {
 		const track = await input.getPrimaryVideoTrack();
 		if (!track) throw new Error('No video track found.');
 		if (!(await track.canDecode())) throw new Error('The browser cannot decode this video track.');
-		const [squareWidth, squareHeight, rotation] = await Promise.all([
+		const [squareWidth, squareHeight, rotation, colorSpace] = await Promise.all([
 			track.getSquarePixelWidth(),
 			track.getSquarePixelHeight(),
-			track.getRotation()
+			track.getRotation(),
+			track.getColorSpace().catch(() => null)
 		]);
 		const rotated = Math.abs(Math.round(rotation / 90)) % 2 === 1;
 		const displayWidth = rotated ? squareHeight : squareWidth;
 		const displayHeight = rotated ? squareWidth : squareHeight;
 		const scale = Math.min(1, request.maxHeight / Math.max(1, displayHeight));
-		const sink = new CanvasSink(track, {
-			width: Math.max(2, Math.round(displayWidth * scale)),
-			height: Math.max(2, Math.round(displayHeight * scale)),
-			fit: 'fill',
-			alpha: await track.canBeTransparent(),
-			poolSize: 2
-		});
-		source = { key: request.sourceKey, input, sink };
-		return sink;
+		const width = Math.max(2, Math.round(displayWidth * scale));
+		const height = Math.max(2, Math.round(displayHeight * scale));
+		const hdr = isHdrColorSpace(colorSpace, track.codec);
+		const sink = hdr
+			? null
+			: new CanvasSink(track, {
+					width,
+					height,
+					fit: 'fill',
+					alpha: await track.canBeTransparent(),
+					poolSize: 2
+				});
+		const sampleSink = hdr ? new VideoSampleSink(track) : null;
+		source = {
+			key: request.sourceKey,
+			input,
+			sink,
+			sampleSink,
+			colorSpace,
+			rotation,
+			width,
+			height
+		};
+		return source;
 	} catch (error) {
 		input.dispose();
 		throw error;
@@ -72,7 +96,7 @@ async function decoderFor(request: DecoderPrewarmDecodeRequest): Promise<CanvasS
 }
 
 async function decode(request: DecoderPrewarmDecodeRequest): Promise<void> {
-	const sink = await decoderFor(request);
+	const opened = await decoderFor(request);
 	const timestamps = [...new Set(request.timestamps)]
 		.filter((timestamp) => Number.isFinite(timestamp) && timestamp >= 0)
 		.sort((a, b) => a - b);
@@ -81,10 +105,33 @@ async function decode(request: DecoderPrewarmDecodeRequest): Promise<void> {
 	}
 	const entries: Array<{ timestamp: number; bitmap: ImageBitmap }> = [];
 	let index = 0;
-	for await (const wrapped of sink.canvasesAtTimestamps(requestedTimestamps())) {
-		const timestamp = timestamps[index++];
-		if (timestamp === undefined || !wrapped) continue;
-		entries.push({ timestamp, bitmap: await createImageBitmap(wrapped.canvas) });
+	if (opened.sampleSink) {
+		for await (const sample of opened.sampleSink.samplesAtTimestamps(requestedTimestamps())) {
+			const timestamp = timestamps[index++];
+			if (timestamp === undefined || !sample) {
+				sample?.close();
+				continue;
+			}
+			const vf = sample.toVideoFrame();
+			try {
+				const mapped = await toneMapHdrVideoFrameToCanvas(vf, {
+					colorSpace: opened.colorSpace,
+					width: opened.width,
+					height: opened.height,
+					rotation: opened.rotation
+				});
+				entries.push({ timestamp, bitmap: await createImageBitmap(mapped) });
+			} finally {
+				vf.close();
+				sample.close();
+			}
+		}
+	} else {
+		for await (const wrapped of opened.sink!.canvasesAtTimestamps(requestedTimestamps())) {
+			const timestamp = timestamps[index++];
+			if (timestamp === undefined || !wrapped) continue;
+			entries.push({ timestamp, bitmap: await createImageBitmap(wrapped.canvas) });
+		}
 	}
 	self.postMessage(
 		{

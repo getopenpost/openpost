@@ -301,13 +301,7 @@ func (h *JobHandler) listJobsQuery(
 	runFrom time.Time,
 	runBefore time.Time,
 ) *bun.SelectQuery {
-	publicationScopeExpr := "COALESCE(NULLIF(TRIM(job.scope_id), ''), job.payload ->> 'publication_id')"
-	query := h.db.NewSelect().
-		Model(model).
-		ModelTableExpr("jobs AS job").
-		Join("LEFT JOIN publications AS publication ON job.type IN (?, ?) AND publication.id = "+publicationScopeExpr, jobTypePublishPublication, jobTypePublishPost).
-		Join("LEFT JOIN social_accounts AS sa ON sa.id = job.payload ->> 'account_id'").
-		Join("LEFT JOIN workspaces AS inbox_workspace ON job.type IN (?, ?, ?, ?, ?) AND inbox_workspace.id = NULLIF(TRIM(job.scope_id), '')", jobregistry.TypeMessagesSync, jobregistry.TypeMessageSend, jobregistry.TypeEngagementSync, jobregistry.TypeEngagementAction, jobregistry.TypeEngagementReviewAction)
+	query := h.db.NewSelect().Model(model).ModelTableExpr("jobs AS job")
 
 	if input.Status != "" {
 		query = query.Where("job.status = ?", input.Status)
@@ -322,7 +316,7 @@ func (h *JobHandler) listJobsQuery(
 		query = query.Where("job.run_at < ?", runBefore)
 	}
 	if input.WorkspaceID != "" {
-		return query.Where("COALESCE(inbox_workspace.id, publication.workspace_id, sa.workspace_id) = ?", input.WorkspaceID)
+		return query.Where("job.workspace_id = ?", input.WorkspaceID)
 	}
 	if isAdmin {
 		return query
@@ -332,7 +326,7 @@ func (h *JobHandler) listJobsQuery(
 	for workspaceID := range allowedWorkspaces {
 		workspaceIDs = append(workspaceIDs, workspaceID)
 	}
-	return query.Where("COALESCE(inbox_workspace.id, publication.workspace_id, sa.workspace_id) IN (?)", bun.List(workspaceIDs))
+	return query.Where("job.workspace_id IN (?)", bun.List(workspaceIDs))
 }
 
 func listJobsOutput(body []JobResponse, total, limit, offset int) *ListJobsOutput {

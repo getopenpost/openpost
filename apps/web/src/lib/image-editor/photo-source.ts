@@ -1,4 +1,5 @@
 import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+import { onLocalImageEditorMediaRevoked } from './local-media-url';
 import { imageEditorMediaCache } from './media-cache';
 import { PhotoLevels } from './photo-levels';
 import { onImageEditorSessionChange } from './session-caches';
@@ -15,6 +16,7 @@ const LARGE_PHOTO_PIXELS = 4_000_000;
 
 export const photoLevels = new PhotoLevels();
 onImageEditorSessionChange(() => photoLevels.clear());
+onLocalImageEditorMediaRevoked((url) => photoLevels.evict(url));
 
 /** How many times a photo can be halved and still have a pixel for every one shown at `scale`. */
 export function photoLevel(size: { width: number; height: number }, scale: number): number {
@@ -53,11 +55,6 @@ export async function loadPhoto(
 /** Whether `photo` has the pixels a level asks for. */
 export function photoHasLevel(photo: PhotoSource, level: number): boolean {
 	return photo.image.width * 2 ** level >= photo.width - 2 ** level;
-}
-
-export function evictPhoto(url: string): void {
-	imageEditorMediaCache.evict(url);
-	photoLevels.evict(url);
 }
 
 function fullPhoto(image: HTMLImageElement): PhotoSource {

@@ -126,7 +126,7 @@ function drawRotatedFrame(
 	height: number,
 	rotation: number
 ): void {
-	const turns = (((Math.round(rotation / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
+	const turns = ((Math.round(rotation / 90) % 4) + 4) % 4;
 	if (turns === 0) {
 		context.drawImage(source, 0, 0, width, height);
 		return;
@@ -327,7 +327,14 @@ async function detectCutsFast(
 	const medianGop = medianValue(gaps);
 
 	const cuts: SceneCut[] = [];
-	const intervalsToRefine: Array<{ start: number; end: number; fallbackScore: number }> = [];
+	const intervalsToRefine: Array<{
+		start: number;
+		end: number;
+		fallbackScore: number;
+		hueDelta: number;
+		saturationDelta: number;
+		lumaDelta: number;
+	}> = [];
 
 	for (let i = 1; i < samples.length; i++) {
 		const prev = samples[i - 1]!;
@@ -339,7 +346,10 @@ async function detectCutsFast(
 				intervalsToRefine.push({
 					start: prev.timestamp,
 					end: curr.timestamp,
-					fallbackScore: 0
+					fallbackScore: 0,
+					hueDelta: comparison.hueDelta,
+					saturationDelta: comparison.saturationDelta,
+					lumaDelta: comparison.lumaDelta
 				});
 			}
 			continue;
@@ -375,7 +385,10 @@ async function detectCutsFast(
 			intervalsToRefine.push({
 				start: prev.timestamp,
 				end: curr.timestamp,
-				fallbackScore: comparison.contentScore
+				fallbackScore: comparison.contentScore,
+				hueDelta: comparison.hueDelta,
+				saturationDelta: comparison.saturationDelta,
+				lumaDelta: comparison.lumaDelta
 			});
 		}
 	}
@@ -397,7 +410,15 @@ async function detectCutsFast(
 				time: interval.end,
 				score: interval.fallbackScore,
 				confidence: 0.75,
-				type: 'cut'
+				type: 'cut',
+				metrics: {
+					kind: 'adaptive',
+					contentScore: interval.fallbackScore,
+					adaptiveRatio: 2,
+					hueDelta: interval.hueDelta,
+					saturationDelta: interval.saturationDelta,
+					lumaDelta: interval.lumaDelta
+				}
 			});
 		}
 		postProgress(
@@ -504,7 +525,7 @@ async function run(
 		const config = !isProResCodec(track.codec ?? undefined) ? await track.getDecoderConfig() : null;
 		const nativeDecoder =
 			Boolean(config) &&
-			typeof VideoDecoder !== 'undefined' &&
+			'VideoDecoder' in globalThis &&
 			(await VideoDecoder.isConfigSupported(config!).catch(() => ({ supported: false })))
 				.supported === true;
 

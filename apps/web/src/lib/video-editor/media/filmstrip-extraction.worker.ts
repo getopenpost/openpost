@@ -97,7 +97,7 @@ function drawRotatedFrame(
 	height: number,
 	rotation: number
 ): void {
-	const turns = (((Math.round(rotation / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
+	const turns = ((Math.round(rotation / 90) % 4) + 4) % 4;
 	if (turns === 0) {
 		context.drawImage(source, 0, 0, width, height);
 		return;
@@ -309,7 +309,7 @@ async function extractAndSave(
 			: null;
 		const nativeDecoder =
 			Boolean(config) &&
-			typeof VideoDecoder !== 'undefined' &&
+			'VideoDecoder' in globalThis &&
 			(await VideoDecoder.isConfigSupported(config!).catch(() => ({ supported: false })))
 				.supported === true;
 

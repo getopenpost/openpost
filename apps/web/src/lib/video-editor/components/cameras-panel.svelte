@@ -39,6 +39,7 @@
 	const clock = $derived(piece && group ? pieceTiming(piece, group) : null);
 	const time = $derived(clock ? groupTimeAt(clock, playhead.frame, timelineStore.fps) : null);
 	const pictures = $derived(group?.angles.filter((angle) => angle.picture) ?? []);
+	const shownAngle = $derived(pictures.find((angle) => angle.id === piece?.multicam?.angleId));
 	const sounds = $derived(group?.angles.filter(angleHasSound) ?? []);
 	const playing = $derived(editorSession.clock.isPlaying);
 	const transportRate = $derived(editorSession.clock.playbackRate);
@@ -156,52 +157,6 @@
 			{m.video_editor_multicam_cameras()}
 		</h2>
 		{#if group}
-			<AppSelect
-				class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
-				ariaLabel={m.video_editor_layout_sound_from()}
-				value={group.soundId}
-				options={sounds.map((angle) => ({
-					value: angle.id,
-					label: m.video_editor_multicam_sound_of({ name: angle.name })
-				}))}
-				onValueChange={(sound) => {
-					if (sound !== group.soundId)
-						void editorCommands.invoke('multicam.setSound', { itemId: piece?.id, sound });
-				}}
-			/>
-			{#if pictures.length >= 3}
-				<div class="flex max-w-full min-w-0 items-center gap-1">
-					<span id="video-editor-cameras-wide-label" class="shrink-0 text-muted-foreground">
-						{m.video_editor_multicam_wide_shot()}
-					</span>
-					<AppSelect
-						class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
-						ariaLabel={m.video_editor_multicam_wide_shot()}
-						value={wideAngleId}
-						options={[
-							{ value: '', label: m.common_none() },
-							...pictures.map((angle) => ({
-								value: angle.id,
-								label: angle.name
-							}))
-						]}
-						onValueChange={(value) => {
-							wideAngleId = value;
-						}}
-					/>
-				</div>
-			{/if}
-			<Button
-				size="xs"
-				variant="ghost"
-				class="[@media(pointer:coarse)]:min-h-11"
-				disabled={pictures.length < 2 || matchingColors}
-				onclick={() => void matchCameraColors()}
-				data-cameras-match-colors
-			>
-				<ThemeIcon role="sparkles" class="size-3 opacity-80" />
-				{matchingColors ? m.video_editor_color_match_matching() : m.video_editor_color_match()}
-			</Button>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
@@ -274,6 +229,60 @@
 					onbehind={() => (behind = new Set([...behind, angle.id]))}
 				/>
 			{/each}
+		</div>
+		<div
+			class="flex shrink-0 flex-wrap items-center gap-1 border-t border-[var(--video-editor-border)] px-1.5 py-1 text-xs"
+		>
+			<AppSelect
+				class="h-[var(--editor-22,22px)] w-auto max-w-56 min-w-24 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+				ariaLabel={m.video_editor_layout_sound_from()}
+				value={group.soundId}
+				options={sounds.map((angle) => ({
+					value: angle.id,
+					label: m.video_editor_multicam_sound_of({ name: angle.name })
+				}))}
+				onValueChange={(sound) => {
+					if (sound !== group.soundId)
+						void editorCommands.invoke('multicam.setSound', { itemId: piece?.id, sound });
+				}}
+			/>
+			{#if pictures.length >= 3}
+				<div class="flex max-w-full min-w-0 items-center gap-1">
+					<span id="video-editor-cameras-wide-label" class="shrink-0 text-muted-foreground">
+						{m.video_editor_multicam_wide_shot()}
+					</span>
+					<AppSelect
+						class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+						ariaLabel={m.video_editor_multicam_wide_shot()}
+						value={wideAngleId}
+						options={[
+							{ value: '', label: m.common_none() },
+							...pictures.map((angle) => ({
+								value: angle.id,
+								label: angle.name
+							}))
+						]}
+						onValueChange={(value) => {
+							wideAngleId = value;
+						}}
+					/>
+				</div>
+			{/if}
+			<Button
+				size="xs"
+				variant="ghost"
+				class="ms-auto min-w-0 [@media(pointer:coarse)]:min-h-11"
+				disabled={pictures.length < 2 || matchingColors}
+				onclick={() => void matchCameraColors()}
+				data-cameras-match-colors
+			>
+				<ThemeIcon role="sparkles" class="size-3 opacity-80" />
+				<span class="truncate"
+					>{matchingColors
+						? m.video_editor_color_match_matching()
+						: m.video_editor_multicam_match_to({ name: shownAngle?.name ?? '' })}</span
+				>
+			</Button>
 		</div>
 	{:else}
 		<p class="m-auto px-4 text-center text-xs text-[var(--video-editor-muted)]">

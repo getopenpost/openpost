@@ -179,6 +179,17 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 			let height = header?.height ?? 0;
 			let bitmap: ImageBitmap | null = null;
 			let thumbnailBlob: Blob | undefined;
+			const encodeThumb = async (
+				source: ImageBitmap,
+				targetWidth: number,
+				targetHeight: number
+			): Promise<Blob | undefined> => {
+				const canvas = new OffscreenCanvas(targetWidth, targetHeight);
+				const context = canvas.getContext('2d');
+				if (!context) return undefined;
+				context.drawImage(source, 0, 0, targetWidth, targetHeight);
+				return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+			};
 			try {
 				if (header && width > 0 && height > 0) {
 					const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(width, height));
@@ -186,38 +197,35 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 					const thumbnailHeight = Math.max(1, Math.round(height * scale));
 					// Ask the decoder to downscale during decode (e.g. libjpeg IDCT) instead of
 					// materializing a full 12 MP RGBA surface just for a 320 px thumbnail.
-					bitmap = await createImageBitmap(file, {
-						resizeWidth: thumbnailWidth,
-						resizeHeight: thumbnailHeight,
-						resizeQuality: 'medium'
-					});
-					const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-					const context = canvas.getContext('2d');
-					if (context) {
-						context.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height);
-						thumbnailBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+					try {
+						bitmap = await createImageBitmap(file, {
+							resizeWidth: thumbnailWidth,
+							resizeHeight: thumbnailHeight,
+							resizeQuality: 'medium'
+						});
+					} catch {
+						// If resized decode fails (unsupported option or corrupt payload), run a plain
+						// decode so valid edge-case images still work and damaged photos reject import.
+						bitmap = await createImageBitmap(file);
+						width = bitmap.width;
+						height = bitmap.height;
 					}
+					const outScale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(width, height));
+					thumbnailBlob = await encodeThumb(
+						bitmap,
+						Math.max(1, Math.round(width * outScale)),
+						Math.max(1, Math.round(height * outScale))
+					);
 				} else {
 					bitmap = await createImageBitmap(file);
 					width = bitmap.width;
 					height = bitmap.height;
 					const scale = Math.min(1, THUMBNAIL_MAX_EDGE / Math.max(width, height));
-					const thumbnailWidth = Math.max(1, Math.round(width * scale));
-					const thumbnailHeight = Math.max(1, Math.round(height * scale));
-					const canvas = new OffscreenCanvas(thumbnailWidth, thumbnailHeight);
-					const context = canvas.getContext('2d');
-					if (context) {
-						context.drawImage(bitmap, 0, 0, thumbnailWidth, thumbnailHeight);
-						thumbnailBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
-					}
-				}
-			} catch {
-				// If header-guided resize failed, fall back to a plain decode to recover dimensions.
-				if (!(width > 0) || !(height > 0)) {
-					bitmap?.close();
-					bitmap = await createImageBitmap(file);
-					width = bitmap.width;
-					height = bitmap.height;
+					thumbnailBlob = await encodeThumb(
+						bitmap,
+						Math.max(1, Math.round(width * scale)),
+						Math.max(1, Math.round(height * scale))
+					);
 				}
 			} finally {
 				bitmap?.close();

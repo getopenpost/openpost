@@ -58,8 +58,9 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 	}
 
 	placeRecipes := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "recipe", "query": "timeline.place"})
-	placeNames := make([]string, 0)
-	for _, entry := range placeRecipes["entries"].([]map[string]any) {
+	placeEntries := placeRecipes["entries"].([]map[string]any)
+	placeNames := make([]string, 0, len(placeEntries))
+	for _, entry := range placeEntries {
 		placeNames = append(placeNames, entry["name"].(string))
 	}
 	if !slices.Contains(placeNames, "Build a multi-track edit with exact cuts and check it") {
@@ -67,8 +68,9 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 	}
 
 	mapRecipes := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "recipe", "query": "export.mapTime"})
-	mapNames := make([]string, 0)
-	for _, entry := range mapRecipes["entries"].([]map[string]any) {
+	mapEntries := mapRecipes["entries"].([]map[string]any)
+	mapNames := make([]string, 0, len(mapEntries))
+	for _, entry := range mapEntries {
 		mapNames = append(mapNames, entry["name"].(string))
 	}
 	if !slices.Contains(mapNames, "Follow review notes from an older export") {

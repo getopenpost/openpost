@@ -113,7 +113,13 @@ export async function saveRecorderArtifactsToCloud(
 			startOffsetSeconds: artifact.startOffsetMs / 1000,
 			width: metadata.width,
 			height: metadata.height,
-			preparation: preparation(artifact.kind)
+			preparation: preparation(artifact.kind),
+			...(artifact.kind === 'screen' && artifact.pointerTrack
+				? {
+						pointerTrack: artifact.pointerTrack,
+						cursorHidden: artifact.capture?.cursorActual === 'never'
+					}
+				: undefined)
 		}))
 	});
 	await repository.createWithId(projectId, name, document);

@@ -45,10 +45,15 @@ export interface SpliceSource {
 	closedCuts?: readonly number[] | null;
 }
 
-/** One closed group of pictures, from a key frame to where the next one or a clean cut takes over. */
+/** One closed group of pictures, from a key frame (or smart-head cut) to the next one or clean cut. */
 export interface SpliceGroup {
-	/** Source time of its key frame. */
+	/** Source time of its first shown picture (key frame, or cut picture when `smartHead` is set). */
 	start: number;
+	/**
+	 * Present when the group starts between two key frames: `keyStart` is the preceding closed IDR
+	 * key frame decoded to reconstruct the cut picture at `start` into a fresh IDR.
+	 */
+	smartHead?: { keyStart: number };
 	/**
 	 * For each output frame in display order, whether the next picture appears. Otherwise the last
 	 * shown one stays.
@@ -95,6 +100,8 @@ export interface SplicePlanInput {
 const MAX_WAITING_PICTURES = 2;
 /** Shorter stretches save less than a separate encoder run around them costs. */
 const MIN_SPLICE_FRAMES = 30;
+/** Max source pictures from the preceding IDR to decode for a smart head. */
+const MAX_SMART_HEAD_DISTANCE = 180;
 
 /** A clip that shows its whole source at output size, as recorded, apart from its fades. */
 export function isFullFrameClip(
@@ -232,6 +239,11 @@ interface SourceOrder {
 	/** 1 where splitting before display index `i` (0..length) is a closed cut, or null when all are. */
 	closedCut: Uint8Array | null;
 	closedKeys: ClosedKey[];
+	/**
+	 * For reordered streams, 1 at display index `i` when that picture is a strict decode-order
+	 * prefix maximum (an I/P anchor that can open a smart-head group). Null when not reordered.
+	 */
+	anchorStarts: Uint8Array | null;
 }
 
 function hasNear(sorted: readonly number[], value: number): boolean {
@@ -265,7 +277,7 @@ function sourceOrder(source: SpliceSource): SourceOrder {
 			while (index < count && times[index]! < time - CUT_TOLERANCE) index++;
 			if (index < count) closedKeys.push({ time, index });
 		}
-		return { displayTimes: times, closedCut: null, closedKeys };
+		return { displayTimes: times, closedCut: null, closedKeys, anchorStarts: null };
 	}
 
 	const suffixMin = new Float64Array(count + 1);
@@ -276,14 +288,35 @@ function sourceOrder(source: SpliceSource): SourceOrder {
 	const closedCut = new Uint8Array(count + 1);
 	closedCut[0] = 1;
 	closedCut[count] = 1;
+	const prefixMaxTimes: number[] = [];
 	let prefixMax = Number.NEGATIVE_INFINITY;
-	for (let i = 0; i < count - 1; i++) {
-		prefixMax = Math.max(prefixMax, times[i]!);
-		if (prefixMax < suffixMin[i + 1]!) {
+	for (let i = 0; i < count; i++) {
+		const t = times[i]!;
+		if (t > prefixMax) {
+			prefixMaxTimes.push(t);
+			prefixMax = t;
+		}
+		if (i < count - 1 && prefixMax < suffixMin[i + 1]!) {
 			if (!closedCuts || hasNear(closedCuts, suffixMin[i + 1]!)) closedCut[i + 1] = 1;
 		}
 	}
 	const displayTimes = reordered ? [...times].sort((left, right) => left - right) : times;
+	const anchorStarts = new Uint8Array(count);
+	let anchorIdx = 0;
+	for (let i = 0; i < count; i++) {
+		while (
+			anchorIdx < prefixMaxTimes.length &&
+			prefixMaxTimes[anchorIdx]! < displayTimes[i]! - CUT_TOLERANCE
+		) {
+			anchorIdx++;
+		}
+		if (
+			anchorIdx < prefixMaxTimes.length &&
+			Math.abs(prefixMaxTimes[anchorIdx]! - displayTimes[i]!) <= CUT_TOLERANCE
+		) {
+			anchorStarts[i] = 1;
+		}
+	}
 	const closedKeys: ClosedKey[] = [];
 	for (let i = 0; i < count; i++) {
 		// Open-GOP keyframes have leading frames with smaller timestamps decoded after them.
@@ -291,13 +324,13 @@ function sourceOrder(source: SpliceSource): SourceOrder {
 			closedKeys.push({ time: times[i]!, index: i });
 		}
 	}
-	return { displayTimes, closedCut, closedKeys };
+	return { displayTimes, closedCut, closedKeys, anchorStarts };
 }
 
 /**
- * The groups a clip shows between two timeline frames. Frames before the first closed key frame,
- * trailing frames past the last closed cut, and groups whose pictures do not fit the output frames
- * are left out.
+ * The groups a clip shows between two timeline frames. When a stretch begins mid-GOP on a
+ * CABAC-editable source, opens a smart-head group from the cut picture (or earliest P-anchor for
+ * B-frame sources) instead of rendering up to the next key frame.
  */
 function placeGroups(
 	item: TimelineItem,
@@ -306,7 +339,8 @@ function placeGroups(
 	to: number,
 	fps: number
 ): PlacedGroup[] {
-	const { displayTimes, closedCut, closedKeys } = sourceOrder(source);
+	const { displayTimes, closedCut, closedKeys, anchorStarts } = sourceOrder(source);
+	const canSmartHead = source.affineEditable ?? source.editable;
 	const groups: PlacedGroup[] = [];
 	let group: PlacedGroup | null = null;
 	let fits = true;
@@ -337,6 +371,24 @@ function placeGroups(
 				while (next > 0 && displayTimes[next]! > chosen.time) next--;
 			}
 			group = { firstFrame: frame, start: chosen.time, advances: [] };
+			fits = true;
+			lastClosedLength = 0;
+		} else if (
+			!group &&
+			canSmartHead &&
+			key >= 0 &&
+			picture > closedKeys[key]!.index &&
+			picture - closedKeys[key]!.index <= MAX_SMART_HEAD_DISTANCE &&
+			(!anchorStarts || anchorStarts[picture] === 1)
+		) {
+			const prevKey = closedKeys[key]!;
+			next = picture;
+			group = {
+				firstFrame: frame,
+				start: displayTimes[picture]!,
+				smartHead: { keyStart: prevKey.time },
+				advances: []
+			};
 			fits = true;
 			lastClosedLength = 0;
 		}
@@ -405,7 +457,11 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		for (const run of consecutiveRuns(placeGroups(item, source, from, to, fps))) {
 			const firstFrame = run[0]!.firstFrame - startFrame;
 			renderUntil(firstFrame);
-			const groups = run.map(({ start, advances }) => ({ start, advances }));
+			const groups = run.map(({ start, smartHead, advances }) => ({
+				start,
+				...(smartHead ? { smartHead } : {}),
+				advances
+			}));
 			covered = firstFrame + frameCount(groups);
 			pieces.push({
 				firstFrame,

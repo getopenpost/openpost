@@ -18,6 +18,7 @@ func main() {
 		profile      string
 		instance     string
 		token        string
+		tools        string
 		showVersion  bool
 		showEndpoint bool
 	)
@@ -26,6 +27,7 @@ func main() {
 	flags.StringVar(&profile, "profile", "", "OpenPost CLI profile to use")
 	flags.StringVar(&instance, "instance", "", "OpenPost instance URL override")
 	flags.StringVar(&token, "token", "", "API token override")
+	flags.StringVar(&tools, "tools", "", "MCP tool groups to request (for example all or video,publishing)")
 	flags.BoolVar(&showVersion, "version", false, "print version and exit")
 	flags.BoolVar(&showEndpoint, "print-endpoint", false, "print resolved remote MCP endpoint to stderr before serving")
 	if err := flags.Parse(os.Args[1:]); err != nil {
@@ -55,7 +57,7 @@ func main() {
 		}
 	}
 
-	proxy := mcpstdio.NewProxyWithVersion(cfg.Instance, resolvedToken, version)
+	proxy := mcpstdio.NewProxyWithTools(cfg.Instance, resolvedToken, version, tools)
 	if showEndpoint {
 		fmt.Fprintln(os.Stderr, proxy.Endpoint)
 	}

@@ -110,9 +110,9 @@ func (h *MCPHandler) executeMCPTool(ctx context.Context, userID, scope, canonica
 	switch canonicalName {
 	case mcpToolSearch:
 		if mcpScopeIsReadOnly(scope) {
-			result, rpcErr = searchMCPOperations(arguments, mcpOperationQuery)
+			result, rpcErr = h.searchMCPOperations(ctx, userID, arguments, mcpOperationQuery)
 		} else {
-			result, rpcErr = searchMCPOperations(arguments)
+			result, rpcErr = h.searchMCPOperations(ctx, userID, arguments)
 		}
 	case mcpToolQuery, mcpToolExecute:
 		var input mcpDelegatedOperationInput
@@ -262,6 +262,12 @@ func mcpOperationByName(name string) (mcpOperationDefinition, bool) {
 			return operation, true
 		}
 	}
+	for _, operation := range mcpUnlistedAliasCatalog() {
+		operationName, _ := operation.Descriptor["name"].(string)
+		if operationName == name {
+			return operation, true
+		}
+	}
 	return mcpOperationDefinition{}, false
 }
 
@@ -294,6 +300,11 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 	case mcpToolWorkspaces, mcpToolProviders, mcpToolSearchDocs:
 		return h.callReadOnlyGlobalTool(ctx, userID, operation, args)
 	case mcpToolResolveCapabilities, mcpToolSearchOptions, mcpToolListJobs, mcpToolLookupMentions, mcpToolAccounts, mcpToolListMedia, mcpToolReadiness, mcpToolPostMetrics, mcpToolDashboardLink:
+		var rpcErr *mcpError
+		ctx, args, rpcErr = h.checkOptionalWorkspaceID(ctx, userID, operation, args)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
 		return h.callReadOnlyWorkspaceTool(ctx, userID, operation, args)
 	case mcpToolRenderWidget:
 		return h.renderSchedulerWidget(args)
@@ -301,13 +312,18 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 		return h.renderLocalMediaUpload(ctx, userID, args)
 	case mcpToolCreateTicket:
 		return h.createLocalMediaUploadTicket(ctx, userID, args)
-	case "editor_sessions", "editor_reference", "editor_context", "editor_reveal", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "image_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_render", "preview_storyboard", "preview_audio", "video_edit", "image_edit", "export_preflight", "export_start", "export_status", "export_cancel", "editor_work_status", "editor_work_cancel", "editor_history_inspect", "editor_history_undo", "editor_history_redo", "library_search", "library_inspect", "library_apply", "library_save", "style_capture", "style_preview", "style_list", "style_inspect", "style_save", "preferences_get", "preferences_set", "preferences_remove", "style_archive":
+	case "editor_sessions", "editor_reference", "editor_context", "editor_reveal", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "image_inspect", "media_library", "media_analysis", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_parts", "scene_analysis", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_render", "preview_storyboard", "preview_audio", "video_edit", "image_edit", "export_preflight", "export_start", "export_status", "export_cancel", "editor_job_status", "editor_job_cancel", "editor_work_status", "editor_work_cancel", "editor_history_inspect", "editor_history", "editor_history_undo", "editor_history_redo", "library_read", "library_manage", "library_search", "library_inspect", "library_apply", "library_save", "style_read", "style_manage", "style_capture", "style_preview", "style_list", "style_inspect", "style_save", "preferences_get", "preferences_manage", "preferences_set", "preferences_remove", "style_archive":
 		return h.callEditorAgentTool(ctx, userID, operation, args)
 	case mcpToolPreviewTextCard, mcpToolCreatePub, mcpToolListPubs, mcpToolGetPub, mcpToolUpdatePub, mcpToolPubRenditions, mcpToolReplyRendition,
 		mcpToolValidatePub, mcpToolSchedulePub, mcpToolCancelPub, mcpToolPublishPubNow, mcpToolDeletePub,
 		mcpToolRetryFailed, mcpToolRetryOne, mcpToolPubEvents, mcpToolComments,
 		mcpToolReplyComment, mcpToolHideComment, mcpToolDeleteComment, mcpToolSuggestSlot, mcpToolUploadURL, mcpToolUploadBase64,
 		mcpToolGetMedia, mcpToolUpdateMedia, mcpToolDeleteMedia, mcpToolPrepareImage:
+		var rpcErr *mcpError
+		ctx, args, rpcErr = h.checkOptionalWorkspaceID(ctx, userID, operation, args)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
 		return h.callWorkspaceActionTool(ctx, userID, operation, args)
 	default:
 		return nil, &mcpError{Code: -32602, Message: fmt.Sprintf("unknown operation %q; call %s to discover supported operations", operation, mcpToolSearch)}

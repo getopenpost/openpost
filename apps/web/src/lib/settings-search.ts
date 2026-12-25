@@ -104,6 +104,12 @@ const definitions: readonly SettingsSearchDefinition[] = [
 	},
 	{
 		tab: 'developer',
+		target: 'mcp-connect',
+		label: m.settings_mcp_connect_heading,
+		words: 'ai assistant mcp claude chatgpt codex tools'
+	},
+	{
+		tab: 'developer',
 		target: 'api-tokens',
 		label: m.settings_tokens_heading,
 		words: 'key secret mcp n8n sdk'

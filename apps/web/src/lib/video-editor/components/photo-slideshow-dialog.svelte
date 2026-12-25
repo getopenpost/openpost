@@ -115,7 +115,7 @@
 	const orderLabels = {
 		listed: m.video_editor_slideshow_order_listed,
 		'date-taken': m.video_editor_slideshow_order_date,
-		name: m.video_editor_slideshow_order_name
+		name: m.video_editor_export_file_name
 	} satisfies Record<SlideshowOrder, () => string>;
 
 	const movementLabels = {
@@ -127,9 +127,9 @@
 	} satisfies Record<SlideshowMovement, () => string>;
 
 	const transitionLabels = {
-		fade: m.video_editor_slideshow_transition_crossfade,
-		dipToColorDissolve: m.video_editor_slideshow_transition_dip,
-		slide: m.video_editor_slideshow_transition_slide,
+		fade: m.theme_value_crossfade,
+		dipToColorDissolve: m.video_editor_transition_dip_black,
+		slide: m.video_editor_transition_preset_slide,
 		none: m.common_none
 	} satisfies Record<typeof transition, () => string>;
 
@@ -209,7 +209,7 @@
 						<Select.Content class="video-editor-theme">
 							<Select.Item value="listed">{m.video_editor_slideshow_order_listed()}</Select.Item>
 							<Select.Item value="date-taken">{m.video_editor_slideshow_order_date()}</Select.Item>
-							<Select.Item value="name">{m.video_editor_slideshow_order_name()}</Select.Item>
+							<Select.Item value="name">{m.video_editor_export_file_name()}</Select.Item>
 						</Select.Content>
 					</Select.Root>
 				</div>
@@ -254,7 +254,7 @@
 				</div>
 
 				<div class="space-y-1 text-xs">
-					<span class="block text-muted-foreground">{m.video_editor_slideshow_transition()}</span>
+					<span class="block text-muted-foreground">{m.video_editor_transition()}</span>
 					<Select.Root
 						type="single"
 						value={transition}
@@ -270,19 +270,17 @@
 						}}
 					>
 						<Select.Trigger
-							aria-label={m.video_editor_slideshow_transition()}
+							aria-label={m.video_editor_transition()}
 							class="h-8! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
 						>
 							{transitionLabels[transition]()}
 						</Select.Trigger>
 						<Select.Content class="video-editor-theme">
-							<Select.Item value="fade"
-								>{m.video_editor_slideshow_transition_crossfade()}</Select.Item
-							>
+							<Select.Item value="fade">{m.theme_value_crossfade()}</Select.Item>
 							<Select.Item value="dipToColorDissolve"
-								>{m.video_editor_slideshow_transition_dip()}</Select.Item
+								>{m.video_editor_transition_dip_black()}</Select.Item
 							>
-							<Select.Item value="slide">{m.video_editor_slideshow_transition_slide()}</Select.Item>
+							<Select.Item value="slide">{m.video_editor_transition_preset_slide()}</Select.Item>
 							<Select.Item value="none">{m.common_none()}</Select.Item>
 						</Select.Content>
 					</Select.Root>
@@ -304,9 +302,7 @@
 					</label>
 					{#if fitToMusic && audioChoices.length > 0}
 						<div class="space-y-1 text-xs">
-							<span class="block text-muted-foreground"
-								>{m.video_editor_slideshow_music_track()}</span
-							>
+							<span class="block text-muted-foreground">{m.video_editor_local_music()}</span>
 							<Select.Root
 								type="single"
 								value={selectedMusicId}
@@ -315,7 +311,7 @@
 								}}
 							>
 								<Select.Trigger
-									aria-label={m.video_editor_slideshow_music_track()}
+									aria-label={m.video_editor_local_music()}
 									class="h-8! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
 								>
 									{selectedMusicId === '__timeline__'

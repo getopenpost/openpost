@@ -26,11 +26,11 @@ import {
 /** Target piece length for encoded video segments (~5 s balances parallelism and edit locality). */
 export const STABLE_TARGET_SECONDS = 5;
 /** Pieces shorter than this are never split further, and trailing slivers under this merge in. */
-const MIN_STABLE_PIECE_SECONDS = 2;
+const MIN_STABLE_PIECE_SECONDS = 2.5;
 /** Any continuous span longer than this is split at content boundaries or span-local intervals. */
 const MAX_STABLE_PIECE_SECONDS = 7.5;
 /** Source-time bucket size for grouping copied GOPs into stable splice segments. */
-const SPLICE_BUCKET_SECONDS = 4;
+const SPLICE_BUCKET_SECONDS = 6;
 /** Hard upper duration cap for a single copied segment when timestamps do not advance cleanly. */
 const MAX_SPLICE_SEGMENT_SECONDS = 8;
 /** Cap encoded segment payload so waiting segments stay bounded in memory on high-bitrate 4K. */
@@ -255,6 +255,11 @@ function cutStableSplice(
 	fps: number
 ): Array<Omit<VideoSegment, 'index'>> {
 	const maxFrames = Math.max(1, Math.round(MAX_SPLICE_SEGMENT_SECONDS * fps));
+	let totalFrames = 0;
+	for (const group of splice.groups) totalFrames += group.advances.length;
+	if (totalFrames <= maxFrames) {
+		return [{ firstFrame, frameCount: totalFrames, splice }];
+	}
 	const cuts: Array<{
 		firstFrame: number;
 		frameCount: number;
@@ -353,6 +358,7 @@ function subdivideScene(
 			if (kf < minSrc - 1e-6) continue;
 			const bucket = Math.floor((kf + 1e-6) / bucketSec);
 			if (bucket <= lastBucket) continue;
+			lastBucket = bucket;
 			const tK = keyframeTimelineFrame(clip, kf, fps);
 			if (tK <= clip.from || tK < 0) continue;
 			const cutFrame = tK + midWarmUp;
@@ -365,7 +371,6 @@ function subdivideScene(
 				continue;
 			}
 			rawCuts.add(cutFrame);
-			lastBucket = bucket;
 		}
 	}
 
@@ -464,7 +469,12 @@ export function planStableVideoSegments(
 					cut === 1 ? WARM_UP_FRAMES_AFTER_COPY : WARM_UP_FRAMES
 				);
 				const frameCount = next - firstFrame;
-				segments.push({ index: segments.length, firstFrame, frameCount, warmUpFrames: warmUp });
+				segments.push({
+					index: segments.length,
+					firstFrame,
+					frameCount,
+					warmUpFrames: warmUp
+				});
 				workCosts.push(frameCount + warmUp);
 				firstFrame = next;
 			}
@@ -474,6 +484,7 @@ export function planStableVideoSegments(
 
 	const analysis = analyzeForStablePieces(context);
 	const maxPieceSeconds = maxSpanSecondsFor(context.bitrate);
+	const sortedPrimaryEdges = [...analysis.primaryEdges].sort((a, b) => a - b);
 
 	for (const piece of pieces) {
 		if (piece.frameCount <= 0) continue;
@@ -490,9 +501,9 @@ export function planStableVideoSegments(
 
 		// Split at every hard scene cut strictly inside the piece.
 		const sceneBoundaries = [tPieceStart];
-		const edges = [...analysis.primaryEdges].sort((a, b) => a - b);
-		for (const edge of edges) {
-			if (edge <= tPieceStart || edge >= tPieceEnd) continue;
+		for (const edge of sortedPrimaryEdges) {
+			if (edge <= tPieceStart) continue;
+			if (edge >= tPieceEnd) break;
 			if (isSceneCutAt(analysis, edge)) sceneBoundaries.push(edge);
 		}
 		sceneBoundaries.push(tPieceEnd);

@@ -223,9 +223,12 @@ describe('stable pieces', () => {
 		});
 
 		const afterIntro = plan2.segments.filter((s) => s.firstFrame >= shift);
-		expect(afterIntro.map((s) => ({ first: s.firstFrame - shift, count: s.frameCount }))).toEqual(
-			plan1.segments.map((s) => ({ first: s.firstFrame, count: s.frameCount }))
-		);
+		expect(
+			afterIntro.map((s) => ({
+				first: s.firstFrame - shift,
+				count: s.frameCount
+			}))
+		).toEqual(plan1.segments.map((s) => ({ first: s.firstFrame, count: s.frameCount })));
 	});
 
 	it('keeps later splice GOP buckets intact when front GOPs are trimmed off', () => {
@@ -244,7 +247,12 @@ describe('stable pieces', () => {
 			{
 				firstFrame: 0,
 				frameCount: 300,
-				splice: { itemId: 'a', mediaId: 'm1', input: 1, groups: groups.slice(1) }
+				splice: {
+					itemId: 'a',
+					mediaId: 'm1',
+					input: 1,
+					groups: groups.slice(1)
+				}
 			}
 		];
 		const sFull = planStableVideoSegments(full, 30).segments;
@@ -345,7 +353,13 @@ describe('piece store binary codec, corruption recovery, budget eviction, and sc
 					numberOfChannels: 2,
 					description: new Uint8Array([0x11, 0x90])
 				},
-				packets: [{ data: new Uint8Array([1, 2, 3, 4]), timestamp: 0, duration: 1024 / 48_000 }]
+				packets: [
+					{
+						data: new Uint8Array([1, 2, 3, 4]),
+						timestamp: 0,
+						duration: 1024 / 48_000
+					}
+				]
 			}
 		]);
 		const decoded = decodeAudioPartsBinary(bytes);
@@ -640,7 +654,10 @@ describe('environment guards and idle/dialog controller', () => {
 			if (lockCalls === 1) await firstWriteBlocked;
 			return fn();
 		};
-		const capped = makeMemoryStore({ maxPendingWriteBytes: 4_000, withLock: slowLock });
+		const capped = makeMemoryStore({
+			maxPendingWriteBytes: 4_000,
+			withLock: slowLock
+		});
 		const firstSave = capped.store.writeVideoSegment({
 			scope: 'local',
 			projectId: 'p-cap',
@@ -735,8 +752,18 @@ describe('environment guards and idle/dialog controller', () => {
 		};
 
 		// Budget = 10% of 80_000 = 8_000 bytes.
-		const tabA = makeMemoryStore({ root, quota: 80_000, usage: 0, withLock: sharedLock });
-		const tabB = makeMemoryStore({ root, quota: 80_000, usage: 0, withLock: sharedLock });
+		const tabA = makeMemoryStore({
+			root,
+			quota: 80_000,
+			usage: 0,
+			withLock: sharedLock
+		});
+		const tabB = makeMemoryStore({
+			root,
+			quota: 80_000,
+			usage: 0,
+			withLock: sharedLock
+		});
 
 		await Promise.all([
 			tabA.store.writeVideoSegment({
@@ -774,13 +801,20 @@ describe('environment guards and idle/dialog controller', () => {
 		const orphanDir = await (
 			await root.getDirectoryHandle('local', { create: true })
 		).getDirectoryHandle('proj-orphan', { create: true });
-		const orphanFile = await orphanDir.getFileHandle('v-orphan.seg', { create: true });
+		const orphanFile = await orphanDir.getFileHandle('v-orphan.seg', {
+			create: true
+		});
 		const w = await orphanFile.createWritable();
 		await w.write(new Uint8Array(2_000));
 		await w.close();
 
 		// Opening a fresh tab reconciles disk folders on open and counts the orphan file in totalBytes!
-		const tabC = makeMemoryStore({ root, quota: 80_000, usage: 0, withLock: sharedLock });
+		const tabC = makeMemoryStore({
+			root,
+			quota: 80_000,
+			usage: 0,
+			withLock: sharedLock
+		});
 		const statsC = await tabC.store.stats();
 		expect(statsC.projects.map((p) => p.projectId).sort()).toEqual([
 			'proj-a',
@@ -853,7 +887,9 @@ describe('environment guards and idle/dialog controller', () => {
 						abort: () => opts.abortPass?.()
 					});
 					await new Promise<void>((resolve) => {
-						opts.signal.addEventListener('abort', () => resolve(), { once: true });
+						opts.signal.addEventListener('abort', () => resolve(), {
+							once: true
+						});
 						void deferredPiece.promise.then(() => resolve());
 					});
 					return {
@@ -906,7 +942,10 @@ describe('environment guards and idle/dialog controller', () => {
 			releaseDialog();
 			expect(dialogSignal!.aborted).toBe(false);
 
-			const session = controller.beginExport({ projectId: project.id, workspaceId: undefined });
+			const session = controller.beginExport({
+				projectId: project.id,
+				workspaceId: undefined
+			});
 			expect(dialogSignal!.aborted).toBe(false);
 			const claimed = session.claimInFlight({
 				scope: 'local',
@@ -956,5 +995,58 @@ describe('environment guards and idle/dialog controller', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it('defers OPFS writes during active export batches while serving immediate RAM reads', async () => {
+		const { store, root } = makeMemoryStore();
+		store.beginExportWriteBatch();
+		const seg0 = makeEncodedSegment(0, 0, 90, 30, 512);
+		const seg1 = makeEncodedSegment(1, 90, 90, 30, 512);
+		const p0 = store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'batch-0',
+			segment: seg0,
+			firstFrame: 0,
+			frameCount: 90,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			runId: 'run-batch'
+		});
+		const p1 = store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'batch-1',
+			segment: seg1,
+			firstFrame: 90,
+			frameCount: 90,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			runId: 'run-batch'
+		});
+		// Nothing has touched OPFS yet while the export batch is open.
+		expect(root.children.size).toBe(0);
+		// Immediate back-to-back read-through still hits in RAM.
+		expect(await store.hasVideoSegment('local', 'proj-batch', 'batch-0')).toBe(true);
+		const readRam = await store.readVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'batch-0',
+			targetIndex: 0,
+			targetFirstFrame: 0,
+			fps: 30,
+			frameCount: 90
+		});
+		expect(readRam?.segment.packets.length).toBe(seg0.packets.length);
+
+		store.endExportWriteBatch(0);
+		expect(await Promise.all([p0, p1])).toEqual([true, true]);
+		await store.flush();
+		expect(store.queuedWriteBytes).toBe(0);
+		const stats = await store.stats();
+		expect(stats.projects).toHaveLength(1);
+		expect(stats.projects[0]?.count).toBe(2);
 	});
 });

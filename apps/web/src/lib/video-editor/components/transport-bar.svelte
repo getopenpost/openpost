@@ -35,10 +35,17 @@
 		timelinePreviewScrub
 	} from '#lib/video-editor/preview/timeline-preview-scrub.ts';
 	import { adaptivePreviewQuality } from '#lib/video-editor/preview/adaptive-preview-quality.svelte.ts';
+	import { camerasView } from '#lib/video-editor/multicam/cameras-view.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import TimelineVoiceoverControl from './timeline-voiceover-control.svelte';
+	import OlderExportTimePopover from './older-export-time-popover.svelte';
+	import {
+		getCachedExportReceipts,
+		listExportReceipts,
+		type ExportReceiptMap
+	} from '../export/export-time-map';
 	import { voiceoverRecorder } from '#lib/video-editor/recorder/voiceover-recorder.svelte.ts';
 	import {
 		setCurrentFrame,
@@ -103,15 +110,35 @@
 	let timeDraft = $state<string | null>(null);
 	let timeInvalid = $state(false);
 	let timeInput = $state<HTMLInputElement | null>(null);
+	let olderExports = $state.raw<readonly ExportReceiptMap[]>([]);
+	let olderExportMode = $state(false);
+	let receiptsLoadSeq = 0;
 
 	function startTimeEdit(): void {
 		editorSession.pausePlayback();
 		timeInvalid = false;
+		olderExportMode = false;
 		timeDraft = timecode;
+		const id = projectId;
+		olderExports = id ? getCachedExportReceipts(id) : [];
+		if (id) {
+			const seq = ++receiptsLoadSeq;
+			void listExportReceipts(id).then((list) => {
+				if (seq === receiptsLoadSeq && timeDraft !== null && projectId === id) {
+					olderExports = list;
+				}
+			});
+		}
 		requestAnimationFrame(() => {
 			timeInput?.focus();
 			timeInput?.select();
 		});
+	}
+
+	function closeTimeEdit(): void {
+		receiptsLoadSeq += 1;
+		timeDraft = null;
+		olderExportMode = false;
 	}
 
 	function timeKeydown(event: KeyboardEvent): void {
@@ -334,33 +361,73 @@
 		{#if $timelinePreviewScrub.frame !== null}<span class="me-1 text-muted-foreground"
 				>{m.video_editor_skim_time()}</span
 			>{/if}
-		{#if timeDraft !== null}
-			<Input
-				bind:ref={timeInput}
-				class="h-6 w-[13ch] rounded px-1 font-mono text-xs tabular-nums"
-				aria-label={m.video_editor_go_to_time()}
-				aria-invalid={timeInvalid}
-				spellcheck="false"
-				autocomplete="off"
-				bind:value={timeDraft}
-				oninput={() => (timeInvalid = false)}
-				onkeydown={timeKeydown}
-				onblur={() => (timeDraft = null)}
-			/>
-		{:else}
-			<Tip label={goToTimeLabel}>
-				{#snippet trigger(props)}
+		<Popover.Root
+			open={timeDraft !== null}
+			onOpenChange={(open) => {
+				if (open) startTimeEdit();
+				else closeTimeEdit();
+			}}
+		>
+			<Popover.Trigger>
+				{#snippet child({ props })}
 					<button
 						{...props}
 						type="button"
 						class="rounded px-1 font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+						title={goToTimeLabel}
 						aria-label={`${goToTimeLabel}, ${timecode} / ${durationTimecode}`}
 						data-transport-timecode
-						onclick={startTimeEdit}>{timecode}</button
 					>
+						{timecode}
+					</button>
 				{/snippet}
-			</Tip>
-		{/if}
+			</Popover.Trigger>
+			<Popover.Content
+				side="top"
+				align="start"
+				class="video-editor-theme w-[min(17rem,calc(100vw-1.5rem))] space-y-2 border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2.5 text-[var(--video-editor-text)]"
+				data-density="editor"
+			>
+				{#if olderExportMode && olderExports.length > 0}
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-xs font-medium">{m.video_editor_go_to_older_export_time()}</span>
+						<button
+							type="button"
+							class="text-xs text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)]"
+							onclick={() => {
+								olderExportMode = false;
+								requestAnimationFrame(() => timeInput?.focus());
+							}}
+						>
+							{m.common_back()}
+						</button>
+					</div>
+					<OlderExportTimePopover receipts={olderExports} onclose={closeTimeEdit} />
+				{:else}
+					<Input
+						bind:ref={timeInput}
+						class="h-7 w-full rounded px-2 font-mono text-xs tabular-nums"
+						aria-label={m.video_editor_go_to_time()}
+						aria-invalid={timeInvalid}
+						spellcheck="false"
+						autocomplete="off"
+						bind:value={timeDraft}
+						oninput={() => (timeInvalid = false)}
+						onkeydown={timeKeydown}
+					/>
+					{#if olderExports.length > 0}
+						<button
+							type="button"
+							class="w-full rounded px-1.5 py-1 text-start text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+							data-go-to-older-export-trigger
+							onclick={() => (olderExportMode = true)}
+						>
+							{m.video_editor_go_to_older_export_time()}
+						</button>
+					{/if}
+				{/if}
+			</Popover.Content>
+		</Popover.Root>
 		<span
 			class="text-[var(--video-editor-muted)] max-[479px]:hidden [@media(pointer:coarse)]:@max-[639px]/program:hidden"
 			><span class="mx-0.5 opacity-50" aria-hidden="true">/</span>{durationTimecode}</span
@@ -567,6 +634,22 @@
 		>
 			<ProtectedIcon icon="editor-zoom-in" />
 		</Button>
+		{#if timelineStore.items.some((item) => item.multicam)}
+			<Tip label={m.video_editor_multicam_cameras()}>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						size="icon-xs"
+						variant={camerasView.open ? 'secondary' : 'ghost'}
+						aria-label={m.video_editor_multicam_cameras()}
+						aria-pressed={camerasView.open}
+						onclick={() => (camerasView.open = !camerasView.open)}
+					>
+						<ProtectedIcon icon="media-video" />
+					</Button>
+				{/snippet}
+			</Tip>
+		{/if}
 		<Button
 			size="icon-xs"
 			variant="ghost"

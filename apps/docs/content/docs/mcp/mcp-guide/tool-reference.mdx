@@ -957,7 +957,7 @@ Connected Video Editor projects, timelines, footage analysis, editing, and expor
 | [`editor_sessions`](#editor_sessions)               | Core      | Read   | List your connected browser Image and Video Editors in this Workspace.                                                                                                                                                                                                                                                                                                                                                                                  |
 | [`editor_reference`](#editor_reference)             | Core      | Read   | Search and page the editor reference instead of reading it whole.                                                                                                                                                                                                                                                                                                                                                                                       |
 | [`editor_context`](#editor_context)                 | Core      | Read   | Read the connected project's authored revision, active sequence or page, selected IDs, playhead and save state without moving the view.                                                                                                                                                                                                                                                                                                                 |
-| [`timeline_inspect`](#timeline_inspect)             | Core      | Read   | Read a bounded page of the active sequence's stable item and track IDs, source and sequence ranges, locks and links.                                                                                                                                                                                                                                                                                                                                    |
+| [`timeline_inspect`](#timeline_inspect)             | Core      | Read   | Read active sequence item/track IDs, ranges, locks and links.                                                                                                                                                                                                                                                                                                                                                                                           |
 | [`item_inspect`](#item_inspect)                     | On demand | Read   | Read one timeline item as the inspector shows it: ordered sections (tier essential, more or advanced) with their current values at a frame, the commands that edit each section, template fields, animatable properties and keyframes.                                                                                                                                                                                                                  |
 | [`transcript_inspect`](#transcript_inspect)         | On demand | Read   | Read a page of transcript words of the clips on the active sequence, mapped through trims: stable word ids for speech.removeWords, source seconds and sequence frames.                                                                                                                                                                                                                                                                                  |
 | [`project_list`](#project_list)                     | On demand | Read   | List the Video Editor projects the connected tab can open (cloud projects of the Workspace, or projects on this device), most recent first, with ids for project_open.                                                                                                                                                                                                                                                                                  |
@@ -1031,18 +1031,25 @@ Access: Read.
 
 ### timeline_inspect
 
-**Inspect video timeline.** Read a bounded page of the active sequence's stable item and track IDs, source and sequence ranges, locks and links. Tracks are listed top to bottom with their stacking position and NLE label (V1 is the bottom video track, A1 the first audio track). Pass item_id for one full authored item, or use item_inspect for its inspector sections. Use exact IDs when editing. Returns structured operation data in the structured result.
+**Inspect video timeline.** Read active sequence item/track IDs, ranges, locks and links. Filter by from_frame/to_frame or from_seconds/to_seconds, track or type. Use compact: true on long edits (up to 500 one-line clips). Tracks run top to bottom (V1 bottom video, A1 first audio). Pass item_id for one full item. Example: \{"compact":true,"track":"V1","from_seconds":60,"to_seconds":180\}. Returns structured operation data in the structured result.
 
 Access: Read.
 
-| Argument       | Type    | Description                    |
-| -------------- | ------- | ------------------------------ |
-| `item_id`      | string  |                                |
-| `limit`        | integer |                                |
-| `offset`       | integer |                                |
-| `project_id`   | string  | Optional with one open editor. |
-| `session_id`   | string  | Optional with one open editor. |
-| `workspace_id` | string  | Optional with one open editor. |
+| Argument       | Type    | Description                                                                                                                       |
+| -------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `compact`      | boolean | One short line per clip (up to 500/page).                                                                                         |
+| `from_frame`   | integer |                                                                                                                                   |
+| `from_seconds` | number  |                                                                                                                                   |
+| `item_id`      | string  |                                                                                                                                   |
+| `limit`        | integer |                                                                                                                                   |
+| `offset`       | integer |                                                                                                                                   |
+| `project_id`   | string  | Optional with one open editor.                                                                                                    |
+| `session_id`   | string  | Optional with one open editor.                                                                                                    |
+| `to_frame`     | integer |                                                                                                                                   |
+| `to_seconds`   | number  |                                                                                                                                   |
+| `track`        | string  | Track badge (V1, A1), id or name.                                                                                                 |
+| `type`         | string  | One of `video`, `audio`, `image`, `lottie`, `text`, `subtitle`, `shape`, `adjustment`, `controller`, `composition`, `background`. |
+| `workspace_id` | string  | Optional with one open editor.                                                                                                    |
 
 ### item_inspect
 

@@ -44,6 +44,7 @@ type Profile struct {
 	Instance      string `toml:"instance"`
 	WorkspaceID   string `toml:"workspace_id"`
 	WorkspaceName string `toml:"workspace_name"`
+	EditorSession string `toml:"editor_session,omitempty"`
 	DefaultSet    string `toml:"default_set"`
 	Timezone      string `toml:"timezone"`
 	Output        string `toml:"output"`      // "table" or "json"
@@ -62,6 +63,7 @@ type Runtime struct {
 	Profile        Profile
 	Instance       string
 	Workspace      string // resolved name or id; subcommands can pass through to API
+	EditorSession  string // saved or env editor session ID; --session overrides per call
 	Token          string // flag or environment only
 	AsJSON         bool
 	Quiet          bool
@@ -113,6 +115,7 @@ func Load(overrides FlagOverrides) (*Runtime, error) {
 		Profile:        prof,
 		Instance:       cmp.Or(overrides.Instance, os.Getenv("OPENPOST_INSTANCE"), prof.Instance),
 		Workspace:      cmp.Or(overrides.Workspace, os.Getenv("OPENPOST_WORKSPACE"), prof.WorkspaceName, prof.WorkspaceID),
+		EditorSession:  cmp.Or(os.Getenv("OPENPOST_EDITOR_SESSION"), prof.EditorSession),
 		Token:          cmp.Or(overrides.Token, os.Getenv("OPENPOST_TOKEN")),
 		AsJSON:         overrides.AsJSON || envBool("OPENPOST_OUTPUT_JSON") || prof.Output == "json",
 		Quiet:          overrides.Quiet || envBool("OPENPOST_QUIET"),

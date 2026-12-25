@@ -86,10 +86,17 @@ func mcpEditorContextTool() mcpOperationDefinition {
 func mcpTimelineInspectTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["offset"] = map[string]any{"type": "integer", "minimum": 0}
-	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
+	fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 500}
 	fields["item_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["from_frame"] = map[string]any{"type": "integer", "minimum": 0}
+	fields["to_frame"] = map[string]any{"type": "integer", "minimum": 1}
+	fields["from_seconds"] = map[string]any{"type": "number", "minimum": 0}
+	fields["to_seconds"] = map[string]any{"type": "number", "exclusiveMinimum": 0}
+	fields["track"] = map[string]any{"type": "string", "minLength": 1, "description": "Track badge (V1, A1), id or name."}
+	fields["type"] = map[string]any{"type": "string", "enum": []string{"video", "audio", "image", "lottie", "text", "subtitle", "shape", "adjustment", "controller", "composition", "background"}}
+	fields["compact"] = map[string]any{"type": "boolean", "default": false, "description": "One short line per clip (up to 500/page)."}
 	return editorAgentTool("timeline_inspect", "Inspect video timeline",
-		"Read a bounded page of the active sequence's stable item and track IDs, source and sequence ranges, locks and links. Tracks are listed top to bottom with their stacking position and NLE label (V1 is the bottom video track, A1 the first audio track). Pass item_id for one full authored item, or use item_inspect for its inspector sections. Use exact IDs when editing.",
+		"Read active sequence item/track IDs, ranges, locks and links. Filter by from_frame/to_frame or from_seconds/to_seconds, track or type. Use compact: true on long edits (up to 500 one-line clips). Tracks run top to bottom (V1 bottom video, A1 first audio). Pass item_id for one full item. Example: {\"compact\":true,\"track\":\"V1\",\"from_seconds\":60,\"to_seconds\":180}.",
 		mcpOperationQuery, fields)
 }
 

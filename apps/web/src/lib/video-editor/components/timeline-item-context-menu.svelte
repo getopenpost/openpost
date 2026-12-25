@@ -10,6 +10,7 @@
 	import type { Snippet } from 'svelte';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
@@ -28,6 +29,7 @@
 	import { reframeTargets } from '../timeline/actions/reframe';
 	import { syncableClipCount } from '../timeline/actions/sync-clips';
 	import type { CaptionConsolidationOptions } from '#lib/video-editor/timeline/actions/captions.ts';
+	import { groupOf } from '#lib/video-editor/multicam/multicam-actions.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';
@@ -214,6 +216,18 @@
 	const hasCaptionsMenu = $derived(
 		primaryItem !== undefined && (canManageCaptions || captionConsolidationTarget !== null)
 	);
+	const cameraAngles = $derived(
+		multiple ? [] : (groupOf(primaryItem)?.angles.filter((angle) => angle.picture) ?? [])
+	);
+	const canMakeMulticam = $derived(
+		multiple &&
+			new Set(
+				items
+					.filter((item) => item.type === 'video' || item.type === 'audio')
+					.map((item) => item.mediaId)
+			).size > 1 &&
+			items.some((item) => item.type === 'video')
+	);
 	const hasColorMenu = $derived(Boolean(gradeSourceItem) || canPasteGrade);
 	const hasEnhanceMenu = $derived(primaryItem !== undefined && enhance !== null && canEnhance);
 	const hasSubmenus = $derived(
@@ -318,6 +332,14 @@
 			</ContextMenu.Item>
 		{/if}
 		{@render compoundItems()}
+		{#if canMakeMulticam}
+			<ContextMenu.Item
+				disabled={!itemsAllEditable}
+				onclick={() => run('multicam.create', { itemIds: items.map((item) => item.id) })}
+			>
+				{m.video_editor_multicam_make()}
+			</ContextMenu.Item>
+		{/if}
 		{#if canReframe}
 			{@render reframeItems()}
 		{/if}
@@ -425,6 +447,31 @@
 
 {#if hasSubmenus && !inlineSubmenus}
 	<ContextMenu.Separator />
+{/if}
+{#if cameraAngles.length > 0 && primaryItem}
+	{#snippet cameraItems()}
+		{#if primaryItem.type === 'video'}
+			{#each cameraAngles as angle (angle.id)}
+				{@const shown = primaryItem.multicam?.angleId === angle.id}
+				<ContextMenu.Item
+					disabled={!itemsAllEditable}
+					aria-current={shown || undefined}
+					onclick={() => run('multicam.switch', { itemId: primaryId, angle: angle.number })}
+				>
+					<span dir="auto">{angle.name}</span>
+					{#if shown}<ThemeIcon role="check" class="ms-auto" />{/if}
+				</ContextMenu.Item>
+			{/each}
+			<ContextMenu.Separator />
+		{/if}
+		<ContextMenu.Item
+			disabled={!itemsAllEditable}
+			onclick={() => run('multicam.flatten', { itemId: primaryId })}
+		>
+			{m.video_editor_multicam_flatten()}
+		</ContextMenu.Item>
+	{/snippet}
+	{@render submenu(m.video_editor_multicam_cameras(), cameraItems)}
 {/if}
 {#if hasAudioMenu}
 	{#snippet audioItems()}

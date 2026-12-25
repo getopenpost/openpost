@@ -39,6 +39,8 @@ function mediaTaskKindLabel(task: MediaTask): string {
 			return m.video_editor_task_interpolation();
 		case 'project-export':
 			return m.video_editor_task_project_export();
+		case 'multicam':
+			return m.video_editor_multicam_listening();
 		case 'send-to-openpost':
 			return m.video_editor_task_sending();
 	}

@@ -1,3 +1,7 @@
+### Added
+
+- Video Editor: select every shot of one camera with one click on the Color page, and change the camera of a selected shot in the inspector.
+
 ### Changed
 
 - Video Editor: the Cameras view shows which sound plays and says which camera the others are matched to. Color matching no longer oversaturates skin.

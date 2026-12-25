@@ -1608,7 +1608,7 @@
 			if (source instanceof HTMLVideoElement) {
 				if (source.seeking || source.readyState < 2) return undefined;
 				if (!editorSession.isPlaying) {
-					return `vid:${source.currentSrc}:${settledVideoRevision}:${source.currentTime}`;
+					return `vid:${source.currentSrc}:${settledVideoRevision}:${vfcPresentedFrames}:${source.currentTime}`;
 				}
 				if (vfcPresentedFrames >= 0) {
 					return `vid:${source.currentSrc}:${settledVideoRevision}:vfc:${vfcPresentedFrames}`;

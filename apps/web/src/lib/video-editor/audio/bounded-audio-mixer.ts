@@ -96,6 +96,7 @@ export interface AudioMixDiagnostics {
 	onOutputWindow?: (frames: number) => void;
 	onSourceWindow?: (frames: number) => void;
 	onAutomationPrepared?: (gainPoints: number, transitionSpans: number) => void;
+	onClip?: (sampleOffset: number, channel: number, peakValue: number) => void;
 }
 
 interface AudioChunk {
@@ -666,9 +667,14 @@ export async function* mixAudioWindows(
 					overlap.startSample
 				);
 			});
-			for (const channel of mix) {
+			for (let channelIndex = 0; channelIndex < mix.length; channelIndex++) {
+				const channel = mix[channelIndex]!;
 				for (let sample = 0; sample < channel.length; sample++) {
-					if (Math.abs(channel[sample]!) > 1) channel[sample] = Math.tanh(channel[sample]!);
+					const raw = channel[sample]!;
+					if (Math.abs(raw) > 1) {
+						diagnostics?.onClip?.(windowStart + sample, channelIndex, Math.abs(raw));
+						channel[sample] = Math.tanh(raw);
+					}
 				}
 			}
 			yield {

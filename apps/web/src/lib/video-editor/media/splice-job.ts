@@ -17,6 +17,7 @@ import {
 import { isAbortError } from '@openpost/editor-shared/abort';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
+import { isHdrColorKey } from './hdr-color-info';
 import type { VideoSegmentSettings } from './render-segments';
 
 /** The encoder's place among the joiner's inputs; the sources follow it. */
@@ -107,6 +108,7 @@ export function copyableDescription(
 		!video.description ||
 		video.rotation !== 0 ||
 		video.duration <= 0 ||
+		isHdrColorKey(video.colorKey, video.codec) ||
 		ceiling <= 0 ||
 		(video.byteLength * 8) / video.duration > ceiling ||
 		!joins([video.description])

@@ -170,6 +170,8 @@ func (schemas sweepSchemas) example(name string, schema map[string]any, depth in
 			return "https://example.com/"
 		case "email":
 			return "someone@example.test"
+		case "uuid":
+			return "5cd9b01c-8e95-41d9-b633-6aef9ab3e956"
 		}
 		length := 1
 		if minimum, ok := schema["minLength"].(float64); ok && minimum > 1 {

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- Agent results are JSON records validated against the MCP contract. */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-runtime-typeof -- Agent results are untrusted JSON records validated against the MCP contract in browser tests. */
 import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -7,6 +7,8 @@ import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { createBlankProject } from '#lib/video-editor/project/defaults.ts';
 import { checkSequenceMix } from '#lib/video-editor/audio/mix-check.ts';
 import { findGoodMoments } from '#lib/video-editor/media/good-moments.ts';
+import { loadTimelineCheckMeasurements } from '#lib/video-editor/timeline/check-measurements.ts';
+import { checkTimeline } from '#lib/video-editor/timeline/check-timeline.ts';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
 import { renderSourceAudioPreview, renderTimelineAudioPreview } from './audio-preview';
 import { mediaOverviewForAgent } from './media-overview';
@@ -77,6 +79,7 @@ function toneWithSilence(durationSeconds: number, rate = 16_000): Float32Array {
 }
 
 const createdIds: string[] = [];
+const testTranscriptStorage = { kind: 'local' as const, root: null };
 
 afterEach(async () => {
 	mediaPool.clear();
@@ -109,7 +112,7 @@ describe('agent-ears browser workflows', () => {
 			media,
 			{ start_seconds: 0, end_seconds: 65 },
 			'rev1',
-			{}
+			testTranscriptStorage
 		);
 		expect(page1.truncated).toBe(true);
 		expect(page1.end_seconds).toBe(60);
@@ -127,7 +130,7 @@ describe('agent-ears browser workflows', () => {
 			media,
 			{ start_seconds: 60, end_seconds: 65, format: 'aac' },
 			'rev1',
-			{}
+			testTranscriptStorage
 		);
 		expect(page2.truncated).toBe(false);
 		expect(page2.mime_type).toBe('audio/aac');
@@ -232,7 +235,7 @@ describe('agent-ears browser workflows', () => {
 			'root',
 			{ start_frame: 0, end_frame: 120, include_audio: false },
 			'rev2',
-			{}
+			testTranscriptStorage
 		);
 		expect(tlPreview.audio_omitted).toBe(true);
 		expect(tlPreview.integrated_lufs).toBeCloseTo(report.integrated_lufs!, 0);
@@ -246,7 +249,7 @@ describe('agent-ears browser workflows', () => {
 			'video/mp4',
 			{
 				fileName: 'bright.mp4',
-				relativePath: 'trip/bright.mp4',
+				sourcePath: 'trip/bright.mp4',
 				recordedAt: '2026-10-01T10:00:00Z'
 			}
 		);
@@ -255,14 +258,14 @@ describe('agent-ears browser workflows', () => {
 			await syntheticVideo(4, '#020202', false),
 			4,
 			'video/mp4',
-			{ fileName: 'dark.mp4', relativePath: 'trip/dark.mp4', recordedAt: '2026-10-01T10:05:00Z' }
+			{ fileName: 'dark.mp4', sourcePath: 'trip/dark.mp4', recordedAt: '2026-10-01T10:05:00Z' }
 		);
 		createdIds.push(brightVid.id, darkVid.id);
 		mediaPool.loadAll([brightVid, darkVid]);
 
 		const overview = await mediaOverviewForAgent(
 			{ folder: 'trip', contact_sheet: true, frames_per_file: 1 },
-			{}
+			testTranscriptStorage
 		);
 		expect(overview.status).toBe('completed');
 		expect(overview.file_count).toBe(2);
@@ -278,5 +281,112 @@ describe('agent-ears browser workflows', () => {
 		expect(ranked.moments.length).toBeGreaterThanOrEqual(2);
 		expect(ranked.moments[0]!.media_id).toBe(brightVid.id);
 		expect(ranked.unmeasured.some((u) => u.includes('faces'))).toBe(true);
+	});
+
+	it('feeds cached silences, loudness and cheap black start/end frames into timeline.check', async () => {
+		const blackStartVideo = await syntheticVideo(3, '#000000', false);
+		const blackMedia = makeMedia('ears-black-edge', blackStartVideo, 3, 'video/mp4', {
+			fileName: 'black-edge.mp4'
+		});
+		const rate = 16_000;
+		const audioWithSilence = toneWithSilence(8, rate);
+		const audioMedia = makeMedia(
+			'ears-silent-check',
+			createFloat32WavBlob([audioWithSilence], rate),
+			8,
+			'audio/wav',
+			{ fileName: 'with-silence.wav' }
+		);
+		createdIds.push(blackMedia.id, audioMedia.id);
+		mediaPool.loadAll([blackMedia, audioMedia]);
+
+		// Measure audioMedia so silences and loudness are cached in OPFS.
+		const analyzed = await analyzeAudioForAgent(audioMedia, {});
+		expect(analyzed.status).toBe('completed');
+
+		const tracks = [
+			{
+				id: 'v1',
+				name: 'V1',
+				kind: 'video' as const,
+				height: 60,
+				order: 0,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false,
+				volume: 1
+			},
+			{
+				id: 'a1',
+				name: 'A1',
+				kind: 'audio' as const,
+				height: 60,
+				order: 1,
+				visible: true,
+				locked: false,
+				muted: false,
+				solo: false,
+				volume: 1
+			}
+		];
+		const items = [
+			{
+				id: 'clip-black',
+				type: 'video' as const,
+				trackId: 'v1',
+				mediaId: blackMedia.id,
+				label: 'Black clip',
+				from: 0,
+				durationInFrames: 90,
+				sourceStart: 0,
+				sourceEnd: 90,
+				sourceDuration: 90,
+				sourceFps: 30,
+				sourceWidth: 160,
+				sourceHeight: 90
+			},
+			{
+				id: 'clip-audio',
+				type: 'audio' as const,
+				trackId: 'a1',
+				mediaId: audioMedia.id,
+				label: 'Audio clip',
+				from: 0,
+				durationInFrames: 240,
+				sourceStart: 0,
+				sourceEnd: 240,
+				sourceDuration: 240,
+				sourceFps: 30,
+				volume: 1
+			}
+		];
+
+		const measurements = await loadTimelineCheckMeasurements({ items, tracks, fps: 30 });
+		expect(measurements.sourceSilencesByMedia.has(audioMedia.id)).toBe(true);
+		expect(measurements.sourceLoudnessByMedia.has(audioMedia.id)).toBe(true);
+		expect(measurements.clipBlackEdgesByItem.get('clip-black')).toEqual({
+			start: true,
+			end: true
+		});
+
+		const report = checkTimeline({
+			items,
+			tracks,
+			fps: 30,
+			canvasWidth: 160,
+			canvasHeight: 90,
+			mediaEntries: new Map(mediaPool.order.map((id) => [id, mediaPool.entry(id)!] as const)),
+			sourceSilencesByMedia: measurements.sourceSilencesByMedia,
+			sourceLoudnessByMedia: measurements.sourceLoudnessByMedia,
+			clipBlackEdgesByItem: measurements.clipBlackEdgesByItem,
+			checks: ['silent_stretches', 'black_frames']
+		});
+		expect(report.findings.some((f) => f.check === 'silent_stretches')).toBe(true);
+		expect(
+			report.findings.some(
+				(f) => f.check === 'black_frames' && f.details.kind === 'black_frames_clip_start'
+			)
+		).toBe(true);
 	});
 });

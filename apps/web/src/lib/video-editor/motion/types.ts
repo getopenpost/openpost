@@ -40,7 +40,7 @@ export interface CameraMotionTrack {
 }
 
 /**
- * Compact column-packed camera motion track (10 bytes/frame binary -> ~13.33 bytes/frame base64).
+ * Compact column-packed camera motion track (11 bytes per frame before base64).
  * Decoded lazily and cached by object identity.
  */
 export interface CompactCameraMotionTrack {
@@ -52,10 +52,10 @@ export interface CompactCameraMotionTrack {
 	count: number;
 	/** First sample timestamp in source seconds. */
 	t0: number;
-	/** Mean seconds between consecutive samples. */
-	step: number;
-	/** Per-column quantization scales: [dx, dy, dTheta, dLogScale, timeJitter]. */
-	scales: [number, number, number, number, number];
+	/** Gaps between samples too long for a column entry: [sample index, gap in 0.1 ms ticks]. */
+	jumps?: Array<[number, number]>;
+	/** Per-column quantization scales: [dx, dy, dTheta, dLogScale]. */
+	scales: [number, number, number, number];
 	/** Base64-encoded columnar payload. */
 	data: string;
 }

@@ -21,9 +21,7 @@ function makeLottieMedia(id: string): MediaMetadata {
 		fps: 30,
 		codec: 'lottie',
 		bitrate: 0,
-		tags: ['lottie'],
-		createdAt: 1,
-		updatedAt: 1
+		tags: ['lottie']
 	};
 }
 
@@ -148,9 +146,7 @@ describe('lazy-loaded video editor features: first use and failed download recov
 
 	it('background mediaRecovery.scan works on first use and records errors without sticking busy', async () => {
 		const scanSpy = vi.spyOn(mediaSourceRecovery, 'scanMediaSourceIssues');
-		scanSpy.mockResolvedValueOnce([
-			{ mediaId: 'm1', fileName: 'clip.mp4', kind: 'missing', storageType: 'workspace' }
-		]);
+		scanSpy.mockResolvedValueOnce([{ mediaId: 'm1', fileName: 'clip.mp4', kind: 'missing' }]);
 		await mediaRecovery.scan([], []);
 		expect(mediaRecovery.scanning).toBe(false);
 		expect(mediaRecovery.sourceIssues).toHaveLength(1);
@@ -164,24 +160,55 @@ describe('lazy-loaded video editor features: first use and failed download recov
 	});
 
 	it('background sweepWorkspaceStrandedTmpFiles catches filesystem errors and respects root changes', async () => {
-		const throwingRoot = {
-			kind: 'directory',
-			name: 'broken',
-			getDirectoryHandle: async () => {
-				throw new DOMException('Permission denied', 'NotAllowedError');
+		class StubDirectoryHandle implements FileSystemDirectoryHandle {
+			readonly kind = 'directory' as const;
+			constructor(
+				readonly name: string,
+				private readonly onGetDirectory: (name: string) => Promise<FileSystemDirectoryHandle>
+			) {}
+			async isSameEntry(other: FileSystemHandle): Promise<boolean> {
+				return other === this;
 			}
-		} as unknown as FileSystemDirectoryHandle;
+			async queryPermission(): Promise<PermissionState> {
+				return 'granted';
+			}
+			async requestPermission(): Promise<PermissionState> {
+				return 'granted';
+			}
+			getDirectoryHandle(childName: string): Promise<FileSystemDirectoryHandle> {
+				return this.onGetDirectory(childName);
+			}
+			async getFileHandle(): Promise<FileSystemFileHandle> {
+				throw new DOMException('Not found', 'NotFoundError');
+			}
+			async removeEntry(): Promise<void> {}
+			async resolve(): Promise<string[] | null> {
+				return null;
+			}
+			async *entries(): FileSystemDirectoryHandleAsyncIterator<
+				[string, FileSystemDirectoryHandle | FileSystemFileHandle]
+			> {}
+			async *keys(): FileSystemDirectoryHandleAsyncIterator<string> {}
+			async *values(): FileSystemDirectoryHandleAsyncIterator<
+				FileSystemDirectoryHandle | FileSystemFileHandle
+			> {}
+			[Symbol.asyncIterator](): FileSystemDirectoryHandleAsyncIterator<
+				[string, FileSystemDirectoryHandle | FileSystemFileHandle]
+			> {
+				return this.entries();
+			}
+		}
+
+		const throwingRoot = new StubDirectoryHandle('broken', async () => {
+			throw new DOMException('Permission denied', 'NotAllowedError');
+		});
 		setWorkspaceRoot(throwingRoot);
 		const removed = await sweepWorkspaceStrandedTmpFiles(throwingRoot);
 		expect(removed).toBe(0);
 
 		// Switching workspace root aborts sweep immediately before touching stale handle
-		const spy = vi.fn();
-		const staleRoot = {
-			kind: 'directory',
-			name: 'stale',
-			getDirectoryHandle: spy
-		} as unknown as FileSystemDirectoryHandle;
+		const spy = vi.fn(async () => throwingRoot);
+		const staleRoot = new StubDirectoryHandle('stale', spy);
 		setWorkspaceRoot(throwingRoot);
 		expect(await sweepWorkspaceStrandedTmpFiles(staleRoot)).toBe(0);
 		expect(spy).not.toHaveBeenCalled();
@@ -189,12 +216,12 @@ describe('lazy-loaded video editor features: first use and failed download recov
 
 	it('dynamic imports for render-export and lottie frame-provider resolve on first use', async () => {
 		const renderExport = await import('../media/render-export');
-		expect(typeof renderExport.TimelineFrameRenderer).toBe('function');
-		expect(typeof renderExport.renderTimelineFrame).toBe('function');
+		expect(renderExport.TimelineFrameRenderer).toBeTypeOf('function');
+		expect(renderExport.renderTimelineFrame).toBeTypeOf('function');
 
 		const lottieProvider = await import('../lottie/frame-provider');
-		expect(typeof lottieProvider.LottieFrameProvider).toBe('function');
-		expect(typeof lottieProvider.LottieRenderer).toBe('function');
-		expect(typeof lottieProvider.renderLottieThumbnail).toBe('function');
+		expect(lottieProvider.LottieFrameProvider).toBeTypeOf('function');
+		expect(lottieProvider.LottieRenderer).toBeTypeOf('function');
+		expect(lottieProvider.renderLottieThumbnail).toBeTypeOf('function');
 	}, 30_000);
 });

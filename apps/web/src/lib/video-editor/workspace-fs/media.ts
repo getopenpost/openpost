@@ -62,7 +62,8 @@ function normalizeSerializedCapture(serialized: SerializedMedia): SerializedMedi
 async function restoreFileHandle(serialized: SerializedMedia): Promise<MediaMetadata> {
 	const normalized = normalizeSerializedCapture(serialized);
 	if (normalized.storageType === 'workspace' || normalized.storageType === 'cloud') {
-		// Workspace-copied and cloud media never stash a FileSystemFileHandle in IDB.
+		// SAFETY: workspace-copied and cloud media have no stashed FileSystemFileHandle,
+		// so the normalized serialized record already satisfies MediaMetadata.
 		return normalized as MediaMetadata;
 	}
 	const record = await getHandle('media', normalized.id);

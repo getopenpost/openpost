@@ -1719,7 +1719,7 @@
 			if (!videoWithVfc) return;
 			vfcHandle = videoWithVfc.requestVideoFrameCallback((_now, metadata) => {
 				vfcHandle = null;
-				if (typeof metadata?.presentedFrames === 'number') {
+				if (metadata?.presentedFrames !== undefined) {
 					vfcPresentedFrames = metadata.presentedFrames;
 				}
 				draw(true);

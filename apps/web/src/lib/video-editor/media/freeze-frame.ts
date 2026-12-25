@@ -21,6 +21,10 @@ async function canvasToPng(canvas: OffscreenCanvas | HTMLCanvasElement): Promise
 	});
 }
 
+interface DisposableCanvasSink {
+	dispose?: () => void;
+}
+
 /** Decode the exact source frame shown by a clip, at the source's display resolution. */
 async function extractFreezeFrameFromBlob(
 	blob: Blob,
@@ -61,8 +65,8 @@ async function extractFreezeFrameFromBlob(
 				sourceSeconds
 			};
 		} finally {
-			// SAFETY: Mediabunny may expose an optional CanvasSink disposer at runtime.
-			(sink as CanvasSink & { dispose?: () => void }).dispose?.();
+			// SAFETY: Mediabunny CanvasSink may expose an optional dispose method at runtime.
+			(sink as DisposableCanvasSink).dispose?.();
 		}
 	} finally {
 		input.dispose?.();

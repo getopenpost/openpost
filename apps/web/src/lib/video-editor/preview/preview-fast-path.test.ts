@@ -263,12 +263,17 @@ describe('render-plan mixdown and subtitle fast paths', () => {
 			text: `Line ${i}`
 		}));
 		let reads = 0;
-		const cues = new Proxy(rawCues, {
-			get(target, prop, receiver) {
-				if (typeof prop === 'string' && /^\d+$/u.test(prop)) reads += 1;
-				return Reflect.get(target, prop, receiver);
-			}
-		});
+		const cues: SubtitleCue[] = new Array<SubtitleCue>(rawCues.length);
+		for (let i = 0; i < rawCues.length; i += 1) {
+			const cue = rawCues[i]!;
+			Object.defineProperty(cues, i, {
+				enumerable: true,
+				get() {
+					reads += 1;
+					return cue;
+				}
+			});
+		}
 		// First call indexes the cues once; subsequent playback frames only do binary search.
 		expect(selectCuesAtFrame(cues, 0)[0]?.id).toBe('cue-0');
 		reads = 0;

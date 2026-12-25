@@ -194,6 +194,7 @@ func editorReferenceRecipes(kind string) []map[string]any {
 			"preview_render, export_start, then project_open the next project",
 		}},
 		map[string]any{"name": "Assemble imported media", "steps": []string{"List media_library for stable media IDs and preparation status", "Inspect tracks with timeline_inspect", "Decode representative media_frame samples", "Insert with media.insert; omit track_id to let the placement rule choose the track", "Check the resulting sequence with preview_render"}},
+		map[string]any{"name": "Line up several cameras or recorders", "steps": []string{"List media_library; recorded_at hints which files belong together", "media.syncBySound {mediaIds} to see offsets, confidence and files that match nothing", "media.addSynced {mediaIds} to place them lined up, or clips.syncBySound {itemIds} for clips already on the timeline", "Check unsure files by ear with preview_audio before moving them with clip.move"}},
 		map[string]any{"name": "Find and cut a spoken passage", "steps": []string{"media_search for the exact phrase", "transcript_inspect the clip for word ids", "speech.removeWords {wordIds}", "Render frames around the cut"}},
 		map[string]any{"name": "Find a visual shot", "steps": []string{"scene_analysis_status and scene_analyze where needed", "scene_search for candidates and scene_inspect for exact source ranges", "media_storyboard or media_frame inside long scenes", "Edit by stable item ID, then verify preview_render"}},
 	)

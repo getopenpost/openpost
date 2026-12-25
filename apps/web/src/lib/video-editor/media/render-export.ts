@@ -133,8 +133,10 @@ import {
 import {
 	describeDirectEncoder,
 	DirectPacketEncoder,
-	resolveSegmentEncoder
+	resolveSegmentEncoder,
+	type DirectFrameKind
 } from './direct-video-encoder';
+import { emptySegmentTimingStats } from './export-timing-report';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -1397,6 +1399,7 @@ export class TimelineSegmentRenderer {
 	private readonly directPassthrough: boolean;
 	private readonly joiner: StreamJoiner | null;
 	private splicer: SegmentSplicer | null = null;
+	private persistentEncoder: DirectPacketEncoder | null = null;
 
 	constructor(
 		project: Project,
@@ -1458,7 +1461,26 @@ export class TimelineSegmentRenderer {
 			const { startFrame } = this.settings;
 			this.splicer = new SegmentSplicer(joiner, this.renderer, this.fps, startFrame);
 		}
-		return this.splicer.splice(segment, stretch, onFrame);
+		const copied = await this.splicer.splice(segment, stretch, onFrame);
+		const timing = emptySegmentTimingStats();
+		timing.copiedFrames = segment.frameCount;
+		return { ...copied, timing };
+	}
+
+	private acquirePersistentEncoder(): DirectPacketEncoder {
+		if (this.persistentEncoder?.isUsable) return this.persistentEncoder;
+		this.persistentEncoder?.close();
+		const config = this.settings.encoderConfig!;
+		const isHardware =
+			this.settings.hardwareEncode === true || config.hardwareAcceleration === 'prefer-hardware';
+		const maxInFlight = this.settings.maxInFlight ?? (isHardware ? 6 : 4);
+		this.persistentEncoder = new DirectPacketEncoder(config, {
+			fps: this.fps,
+			keyFrameSeconds: KEY_FRAME_SECONDS,
+			maxInFlight,
+			isHardware
+		});
+		return this.persistentEncoder;
 	}
 
 	private async render(segment: VideoSegment, onFrame: () => void): Promise<EncodedVideoSegment> {
@@ -1469,43 +1491,52 @@ export class TimelineSegmentRenderer {
 		// The encoder puts key frames at whole intervals, so the segment itself starts at one.
 		const start = KEY_FRAME_SECONDS;
 		if (this.settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
-			const encoder = new DirectPacketEncoder(this.settings.encoderConfig, {
-				fps,
-				keyFrameSeconds: KEY_FRAME_SECONDS,
-				startSeconds: start,
-				firstFrame
-			});
+			const encoder = this.acquirePersistentEncoder();
 			try {
 				const fromMemory = await this.fromMemory;
 				this.renderer.expectUntil(this.settings.startFrame + firstFrame + frameCount - 1);
-				for (let frame = -(segment.warmUpFrames ?? 0); frame < frameCount; frame++) {
+				encoder.beginSegment(firstFrame);
+				let decodeAndComposeMs = 0;
+				const warmUp = segment.warmUpFrames ?? 0;
+				for (let frame = -warmUp; frame < frameCount; frame++) {
 					const timelineFrame = this.settings.startFrame + firstFrame + frame;
-					const picture = fromMemory
-						? await this.renderer.renderPicture(timelineFrame)
-						: this.directPassthrough
-							? (await this.renderer.renderDirectVideoFrame(timelineFrame)).frame
-							: await this.renderer.renderGpuFrame(timelineFrame);
-					const finishEncode = startProfileSpan('Video encode', 'Submit frame');
+					const tCompose = performance.now();
+					let picture: VideoFrame | OffscreenCanvas;
+					let kind: DirectFrameKind;
+					if (fromMemory) {
+						const rendered = await this.renderer.renderPictureWithKind(timelineFrame);
+						picture = rendered.frame;
+						kind = rendered.kind;
+					} else if (this.directPassthrough) {
+						const rendered = await this.renderer.renderDirectVideoFrame(timelineFrame);
+						picture = rendered.frame;
+						kind = rendered.kind;
+					} else {
+						picture = await this.renderer.renderGpuFrame(timelineFrame);
+						kind = 'gpu';
+					}
+					decodeAndComposeMs += performance.now() - tCompose;
 					try {
-						await encoder.add(picture, start + frame / fps);
+						await encoder.addSegmentFrame(picture, frame, frame === -warmUp, kind);
 					} finally {
 						if (picture instanceof VideoFrame) picture.close();
-						finishEncode?.();
 					}
 					if (frame >= 0) onFrame();
 				}
-				const { decoderConfig, packets } = await encoder.finish();
-				const encoded = {
+				const { decoderConfig, packets, stats } = await encoder.flushSegment(decodeAndComposeMs);
+				const encoded: EncodedVideoSegment = {
 					index: segment.index,
 					encodedFrames: frameCount,
 					decoderConfig,
-					packets
+					packets,
+					timing: stats
 				};
 				return this.joiner
 					? joinEncodedSegment(encoded, this.joiner, this.settings.join!)
 					: encoded;
 			} catch (error) {
 				encoder.close();
+				if (this.persistentEncoder === encoder) this.persistentEncoder = null;
 				throw error;
 			}
 		}
@@ -1552,6 +1583,8 @@ export class TimelineSegmentRenderer {
 	}
 
 	dispose(): void {
+		this.persistentEncoder?.close();
+		this.persistentEncoder = null;
 		this.splicer?.release();
 		this.renderer.dispose();
 	}

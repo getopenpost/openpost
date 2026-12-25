@@ -16,6 +16,7 @@ import {
 	WARM_UP_FRAMES_AFTER_COPY,
 	type SegmentPlanContext
 } from './segment-plan';
+import type { SegmentTimingStats } from './export-timing-report';
 
 /** Seconds between key frames. Segments start on one, so joining them keeps the cadence. */
 export const KEY_FRAME_SECONDS = 2;
@@ -88,6 +89,8 @@ export interface VideoSegmentSettings {
 	encoderConfig?: VideoEncoderConfig;
 	/** Pre-probed hardware-encoder availability from the main thread. */
 	hardwareEncode?: boolean;
+	/** In-flight frame queue depth for pipelined direct WebCodecs encoding. */
+	maxInFlight?: number;
 }
 
 export interface EncodedVideoSegment {
@@ -102,6 +105,8 @@ export interface EncodedVideoSegment {
 		timestamp: number;
 		duration: number;
 	}>;
+	/** Optional numeric per-segment timing counters for diagnostics. */
+	timing?: SegmentTimingStats;
 }
 
 export interface VideoSegmentJob {

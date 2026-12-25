@@ -325,6 +325,14 @@ class EditorSession {
 		);
 	}
 
+	/** Plays a chosen animation once. Leaves a video that is already playing, and reduced motion, alone. */
+	previewRange(range: { start: number; end: number }): void {
+		if (this.clock.isPlaying) return;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		this.clock.seek(range.start);
+		this.startPlayback(range);
+	}
+
 	shuttlePlayback(
 		direction: ShuttleDirection,
 		range: { start: number; end: number; loop?: boolean }

@@ -23,6 +23,14 @@ test('Prepare exports while I edit switch defaults on, toggles cleanly, and fits
 	await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
 	expect(editorSettings.prepareExportsWhileEditing).toBe(false);
 
+	// Keyboard toggle via Space restores `true`, then another Space turns it back off before Reset.
+	await userEvent.keyboard(' ');
+	await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
+	expect(editorSettings.prepareExportsWhileEditing).toBe(true);
+	await userEvent.keyboard(' ');
+	await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
+	expect(editorSettings.prepareExportsWhileEditing).toBe(false);
+
 	// Check dark theme + desktop width and Reset section restores default `true`.
 	document.documentElement.classList.add('dark');
 	await page.viewport(1280, 800);

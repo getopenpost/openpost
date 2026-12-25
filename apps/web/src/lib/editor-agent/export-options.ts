@@ -7,7 +7,7 @@ import { EditorAgentOperationError, type EditorAgentRequest } from './browser-re
 import type { ExportPreflightSettings } from '#lib/video-editor/media/export-preflight.ts';
 import type { PreflightExportResult } from '#lib/video-editor/export/export-plan.ts';
 import type { InstantBlocker, InstantFix } from '#lib/video-editor/export/instant-plan.ts';
-import { exportReasons } from '#lib/video-editor/export/export-fixes.ts';
+import { exportReasons, type ExportReason } from '#lib/video-editor/export/export-fixes.ts';
 import type { RenderAheadReadiness } from '#lib/video-editor/export/render-ahead/cached-export.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
 
@@ -118,7 +118,7 @@ interface AgentPreflightRecord {
 		| {
 				kind: 'snap_cuts';
 				command: 'cuts.snapToKeyframes';
-				arguments: { cuts: Array<{ itemId: string; frame: number; toFrame: number }> };
+				arguments: { cuts: Extract<ExportReason, { kind: 'cuts' }>['cuts'] };
 				delta_seconds: number;
 				item_ids: string[];
 		  }

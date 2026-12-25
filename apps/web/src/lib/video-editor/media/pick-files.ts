@@ -46,11 +46,13 @@ export async function collectDirectoryMediaFiles(
 			const relPath = prefix ? `${prefix}/${name}` : name;
 			if (entry.kind === 'directory') {
 				if (depth < maxDepth) {
+					// SAFETY: `kind` is 'directory' only on directory handles.
 					await walk(entry as FileSystemDirectoryHandle, relPath, depth + 1);
 				}
 				continue;
 			}
 			if (!isSupportedMediaFileName(name)) continue;
+			// SAFETY: every handle that is not a directory is a file handle.
 			collected.push({ path: relPath, file: await (entry as FileSystemFileHandle).getFile() });
 		}
 	}

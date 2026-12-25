@@ -2,24 +2,28 @@ import { describe, expect, test } from 'vitest';
 import { collectDirectoryMediaFiles, isSupportedMediaFileName } from './pick-files';
 
 function fakeFileHandle(name: string): FileSystemFileHandle {
-	return {
+	const handle: Partial<FileSystemFileHandle> = {
 		kind: 'file',
 		name,
 		getFile: async () => new File(['x'], name)
-	} as unknown as FileSystemFileHandle;
+	};
+	// SAFETY: the folder reader only uses kind, name and getFile().
+	return handle as FileSystemFileHandle;
 }
 
 function fakeDirectoryHandle(
 	name: string,
 	entries: Array<[string, FileSystemHandle]>
 ): FileSystemDirectoryHandle {
-	return {
+	const handle: Partial<FileSystemDirectoryHandle> = {
 		kind: 'directory',
 		name,
 		entries: async function* () {
 			for (const entry of entries) yield entry;
 		}
-	} as unknown as FileSystemDirectoryHandle;
+	};
+	// SAFETY: the folder reader only uses kind, name and entries().
+	return handle as FileSystemDirectoryHandle;
 }
 
 describe('pick-files folder helpers', () => {

@@ -152,6 +152,11 @@ function binary(): Uint8Array<ArrayBuffer> {
 	return bytes;
 }
 
+/** Pre-compiles the WebAssembly module once per thread without allocating plane memory. */
+export function warmPlanarKernel(): void {
+	compiled ??= new WebAssembly.Module(binary());
+}
+
 /** Small enough to compile at once, also on a page. Throws where SIMD is missing. */
 export function planarKernel(memory: WebAssembly.Memory): PlanarKernel {
 	compiled ??= new WebAssembly.Module(binary());

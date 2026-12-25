@@ -37,8 +37,9 @@ func poolConfigForRole(role string) poolConfig {
 	case "web":
 		config.MaxOpenConnections = 16
 	case "worker":
-		// Nine lane workers, and up to four accounts of each post being published.
-		config.MaxOpenConnections = 12
+		// About two workers per connection (jobregistry.Lanes): most of a job's
+		// time goes to a network, a model or storage, not to the database.
+		config.MaxOpenConnections = 16
 	case "migrate", "maintenance":
 		config.MaxOpenConnections = 2
 	}

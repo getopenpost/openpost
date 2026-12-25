@@ -16,9 +16,6 @@ import (
 	"github.com/openpost/backend/internal/services/providerinbox"
 )
 
-// publishWorkers is how many posts one process publishes at the same time.
-const publishWorkers = 3
-
 type inboxWorkers []*queue.BackgroundWorker
 
 func (w inboxWorkers) Quiesce() {

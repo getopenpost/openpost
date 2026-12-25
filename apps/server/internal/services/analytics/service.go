@@ -212,16 +212,13 @@ func (s *Service) enqueueWorkspace(ctx context.Context, workspaceID string, forc
 		accountByID[account.ID] = account
 	}
 
-	queued, err := s.enqueueAccountJobs(ctx, accounts, force, now)
-	if err != nil {
-		return queued, err
-	}
+	queued, accountErr := s.enqueueAccountJobs(ctx, accounts, force, now)
 	renditions, err := s.listAnalyticsRenditions(ctx, workspaceID, force, now)
 	if err != nil {
-		return queued, err
+		return queued, errors.Join(accountErr, err)
 	}
-	renditionJobs, err := s.enqueueRenditionJobs(ctx, renditions, accountByID, force, now)
-	return queued + renditionJobs, err
+	renditionJobs, renditionErr := s.enqueueRenditionJobs(ctx, renditions, accountByID, force, now)
+	return queued + renditionJobs, errors.Join(accountErr, renditionErr)
 }
 
 func (s *Service) listAnalyticsAccounts(ctx context.Context, workspaceID string) ([]models.SocialAccount, error) {
@@ -237,16 +234,18 @@ func (s *Service) listAnalyticsAccounts(ctx context.Context, workspaceID string)
 
 func (s *Service) enqueueAccountJobs(ctx context.Context, accounts []models.SocialAccount, force bool, now time.Time) (int, error) {
 	queued := 0
+	var combined error
 	for _, account := range accounts {
 		inserted, err := s.enqueueAccountJob(ctx, account, force, now)
 		if err != nil {
-			return queued, err
+			combined = errors.Join(combined, err)
+			continue
 		}
 		if inserted {
 			queued++
 		}
 	}
-	return queued, nil
+	return queued, combined
 }
 
 func (s *Service) enqueueAccountJob(ctx context.Context, account models.SocialAccount, force bool, now time.Time) (bool, error) {
@@ -267,7 +266,7 @@ func (s *Service) enqueueAccountJob(ctx context.Context, account models.SocialAc
 	if missing := platform.MissingAnalyticsScopes(account.GrantedScopes, support.AccountRequiredScopes); len(missing) > 0 {
 		return false, s.recordUnavailable(ctx, subjectAccount, account.ID, account, platform.AnalyticsStatusPermissionRequired, "missing_scope", missingScopeMessage(missing))
 	}
-	due, err := s.subjectDue(ctx, subjectAccount, account.ID, now)
+	due, err := s.subjectDue(ctx, subjectAccount, account.ID, account, now)
 	if err != nil {
 		return false, err
 	}
@@ -310,13 +309,15 @@ func (s *Service) enqueueRenditionJobs(
 	now time.Time,
 ) (int, error) {
 	queued := 0
+	var combined error
 	for _, rendition := range renditions {
 		account, ok := accountByID[rendition.SocialAccountID]
 		if !ok {
 			var err error
 			account, err = s.resolveRenditionAnalyticsAccount(ctx, rendition.SocialAccountID)
 			if err != nil {
-				return queued, err
+				combined = errors.Join(combined, err)
+				continue
 			}
 			if account.ID == "" {
 				continue
@@ -324,13 +325,14 @@ func (s *Service) enqueueRenditionJobs(
 		}
 		inserted, err := s.enqueueRenditionJob(ctx, rendition, account, force, now)
 		if err != nil {
-			return queued, err
+			combined = errors.Join(combined, err)
+			continue
 		}
 		if inserted {
 			queued++
 		}
 	}
-	return queued, nil
+	return queued, combined
 }
 
 func (s *Service) enqueueRenditionJob(
@@ -358,7 +360,7 @@ func (s *Service) enqueueRenditionJob(
 		return false, s.recordUnavailable(ctx, subjectRendition, rendition.ID, account, platform.AnalyticsStatusPermissionRequired, "missing_scope", missingScopeMessage(missing))
 	}
 	if !force {
-		due, err := s.subjectDue(ctx, subjectRendition, rendition.ID, now)
+		due, err := s.subjectDue(ctx, subjectRendition, rendition.ID, account, now)
 		if err != nil {
 			return false, err
 		}
@@ -397,7 +399,7 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 		return s.recordUnavailable(ctx, subjectAccount, account.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
 	}
 	if account.Platform == "x" && account.PublishingConnectionID == "" {
-		due, dueErr := s.subjectDue(ctx, subjectAccount, account.ID, s.now())
+		due, dueErr := s.subjectDue(ctx, subjectAccount, account.ID, account, s.now())
 		if dueErr != nil {
 			return dueErr
 		}
@@ -463,7 +465,7 @@ func (s *Service) syncRendition(ctx context.Context, renditionID string) error {
 		return s.recordUnavailable(ctx, subjectRendition, rendition.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
 	}
 	if account.Platform == "x" && account.PublishingConnectionID == "" {
-		due, dueErr := s.subjectDue(ctx, subjectRendition, rendition.ID, s.now())
+		due, dueErr := s.subjectDue(ctx, subjectRendition, rendition.ID, account, s.now())
 		if dueErr != nil {
 			return dueErr
 		}
@@ -814,7 +816,7 @@ func upsertState(ctx context.Context, db bun.IDB, state *models.AnalyticsSyncSta
 	return nil
 }
 
-func (s *Service) subjectDue(ctx context.Context, subjectType, subjectID string, now time.Time) (bool, error) {
+func (s *Service) subjectDue(ctx context.Context, subjectType, subjectID string, account models.SocialAccount, now time.Time) (bool, error) {
 	state, err := s.loadState(ctx, subjectType, subjectID)
 	if err != nil {
 		return false, fmt.Errorf("load analytics due state: %w", err)
@@ -822,14 +824,67 @@ func (s *Service) subjectDue(ctx context.Context, subjectType, subjectID string,
 	if state == nil {
 		return true, nil
 	}
+	if localAnalyticsGateCleared(state) {
+		return true, nil
+	}
 	if state.Status == string(platform.AnalyticsStatusPermissionRequired) ||
 		state.Status == string(platform.AnalyticsStatusUnsupported) {
-		return true, nil
+		reconnected, err := s.reconnectedSince(ctx, account, state.LastAttemptedAt)
+		if err != nil {
+			return false, err
+		}
+		if reconnected {
+			return true, nil
+		}
+		// A provider that reported no support gives no time to come back, and
+		// may add it later: ask again at the account's ordinary pace.
+		if state.NextSyncAt.IsZero() {
+			return !state.LastAttemptedAt.Add(accountCadence).After(now), nil
+		}
 	}
 	if state.NextSyncAt.IsZero() {
 		return false, nil
 	}
 	return !state.NextSyncAt.After(now), nil
+}
+
+// Local gates run before subjectDue. Reaching subjectDue while one of these
+// codes is stored means the gate now passes, so the subject should sync now
+// rather than wait for the previous backoff.
+func localAnalyticsGateCleared(state *models.AnalyticsSyncState) bool {
+	switch state.Status {
+	case string(platform.AnalyticsStatusPermissionRequired):
+		return state.ErrorCode == "feature_disabled" ||
+			state.ErrorCode == "provider_readiness_blocked" ||
+			state.ErrorCode == "missing_scope"
+	case string(platform.AnalyticsStatusUnsupported):
+		return state.ErrorCode == "analytics_not_supported" ||
+			state.ErrorCode == "account_analytics_not_supported" ||
+			state.ErrorCode == "content_analytics_not_supported"
+	default:
+		return false
+	}
+}
+
+func (s *Service) reconnectedSince(ctx context.Context, account models.SocialAccount, since time.Time) (bool, error) {
+	if account.OAuthGrantID == "" || since.IsZero() {
+		return false, nil
+	}
+	var grant models.OAuthGrant
+	err := s.db.NewSelect().Model(&grant).
+		Column("consented_at", "revoked_at").
+		Where("id = ? AND workspace_id = ?", account.OAuthGrantID, account.WorkspaceID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("load analytics oauth grant: %w", err)
+	}
+	if !grant.RevokedAt.IsZero() {
+		return false, nil
+	}
+	return grant.ConsentedAt.After(since), nil
 }
 
 func (s *Service) loadState(ctx context.Context, subjectType, subjectID string) (*models.AnalyticsSyncState, error) {

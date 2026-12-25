@@ -46,7 +46,12 @@ import type { InstantPlan } from '../instant-plan';
 import { decoderConfigKey } from '../instant-sources';
 import { renderVideoBitrate, type RenderQuality } from '../render-bitrate';
 import type { ExportPiece } from '../splice-plan';
-import { fingerprintAudioJob, fingerprintVideoSegment } from './fingerprint';
+import {
+	createVideoFingerprintContext,
+	fingerprintAudioJob,
+	fingerprintVideoSegment,
+	stableFontsDescriptor
+} from './fingerprint';
 import {
 	renderAheadStore,
 	type DecodedCachedVideoSegment,
@@ -56,6 +61,12 @@ import { planStableVideoSegments } from './stable-pieces';
 import { renderAheadScopeForWorkspace } from './version';
 
 const MIX_AUDIO_BITRATE = 192_000;
+const HASH_CHUNK_SIZE = 8;
+const MAX_COLLECTED_AUDIO_BYTES = 32 * 1024 * 1024; // 32 MiB
+
+function yieldToMainThread(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 export interface PreparedExportPieces {
 	segments: VideoSegment[];
@@ -130,17 +141,31 @@ export async function prepareExportPiecePlan(
 		joinDescription: joiner?.description ?? null
 	};
 
-	const hashes = await Promise.all(
-		segments.map((segment) =>
-			fingerprintVideoSegment({
-				project,
-				media,
-				settings,
-				segment,
-				environment
-			})
-		)
-	);
+	const fpContext = createVideoFingerprintContext(project, media, settings.burnSubtitles);
+	const fontsDescriptor = stableFontsDescriptor(fonts);
+	const hashes: string[] = new Array(segments.length);
+	for (let offset = 0; offset < segments.length; offset += HASH_CHUNK_SIZE) {
+		if (offset > 0) await yieldToMainThread();
+		const end = Math.min(segments.length, offset + HASH_CHUNK_SIZE);
+		const batch: Promise<string>[] = [];
+		for (let i = offset; i < end; i++) {
+			batch.push(
+				fingerprintVideoSegment({
+					project,
+					media,
+					settings,
+					segment: segments[i]!,
+					environment,
+					context: fpContext,
+					fontsDescriptor
+				})
+			);
+		}
+		const resolved = await Promise.all(batch);
+		for (let i = 0; i < resolved.length; i++) {
+			hashes[offset + i] = resolved[i]!;
+		}
+	}
 
 	return {
 		segments,
@@ -258,31 +283,31 @@ export function createCachedSegmentEncoder(
 			}
 		};
 
-		const pendingWrites: Promise<boolean>[] = [];
+		const runId = crypto.randomUUID();
 		const saveRendered = (
 			origIndex: number,
 			segment: VideoSegment,
 			encoded: EncodedVideoSegment
 		): void => {
 			const isRaw = !segment.splice || encoded.encodedFrames > 0;
-			// `writeVideoSegment` synchronously copies and encodes packet bytes before queuing OPFS I/O.
-			pendingWrites.push(
-				store
-					.writeVideoSegment({
-						scope,
-						projectId,
-						hash: hashes[origIndex]!,
-						segment: encoded,
-						firstFrame: segment.firstFrame,
-						frameCount: segment.frameCount,
-						fps,
-						raw: isRaw,
-						kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
-						joinedIndex: isRaw ? undefined : origIndex,
-						encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined
-					})
-					.catch(() => false)
-			);
+			// Non-blocking save: bounded to 64 MiB pending in RAM inside the piece store and never
+			// stalls export completion waiting on OPFS disk flushes.
+			void store
+				.writeVideoSegment({
+					scope,
+					projectId,
+					hash: hashes[origIndex]!,
+					segment: encoded,
+					firstFrame: segment.firstFrame,
+					frameCount: segment.frameCount,
+					fps,
+					raw: isRaw,
+					kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
+					joinedIndex: isRaw ? undefined : origIndex,
+					encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
+					runId
+				})
+				.catch(() => false);
 		};
 
 		const encodeOneFallback = async (
@@ -448,10 +473,6 @@ export function createCachedSegmentEncoder(
 				await missingGen.return(undefined).catch(() => undefined);
 			}
 		}
-		if (pendingWrites.length > 0) {
-			await Promise.allSettled(pendingWrites);
-			await store.flush();
-		}
 	};
 }
 
@@ -481,19 +502,31 @@ export function createCachedAudioEncoder(options: {
 			decoderConfig?: AudioDecoderConfig;
 			packets: Array<{ data: Uint8Array<ArrayBuffer>; timestamp: number; duration: number }>;
 		}> = [];
+		let collectedBytes = 0;
+		let overflowed = false;
 		for await (const part of options.inner(job, signal)) {
-			collected.push({
-				decoderConfig: part.decoderConfig,
-				packets: part.packets.map((packet) => ({
-					data: packet.data.slice(),
-					timestamp: packet.timestamp,
-					duration: packet.duration
-				}))
-			});
+			if (!overflowed) {
+				let partBytes = 0;
+				for (const packet of part.packets) partBytes += packet.data.byteLength;
+				if (collectedBytes + partBytes <= MAX_COLLECTED_AUDIO_BYTES) {
+					collectedBytes += partBytes;
+					collected.push({
+						decoderConfig: part.decoderConfig,
+						packets: part.packets.map((packet) => ({
+							data: packet.data.slice(),
+							timestamp: packet.timestamp,
+							duration: packet.duration
+						}))
+					});
+				} else {
+					overflowed = true;
+					collected.length = 0;
+				}
+			}
 			yield part;
 		}
-		if (!signal?.aborted && collected.length > 0) {
-			await store.writeAudio(scope, options.projectId, hash, collected).catch(() => false);
+		if (!signal?.aborted && !overflowed && collected.length > 0) {
+			void store.writeAudio(scope, options.projectId, hash, collected).catch(() => false);
 		}
 	};
 }

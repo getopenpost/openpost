@@ -5,11 +5,13 @@ import type { Project, TimelineItem, TimelineTrack, TimelineTransition } from '.
 import type { VideoSegment, VideoSegmentSettings } from '../../media/render-segments';
 import type { AudioEncodeJob } from '../../media/export-audio';
 import {
+	createVideoFingerprintContext,
 	fingerprintAudioJob,
 	fingerprintVideoSegment,
 	IGNORED_PROJECT_FIELDS,
 	IGNORED_VIDEO_ITEM_FIELDS,
 	IGNORED_VIDEO_TRACK_FIELDS,
+	stableFontsDescriptor,
 	type PieceFingerprintEnvironment
 } from './fingerprint';
 
@@ -914,6 +916,12 @@ describe('allow-everything piece fingerprinting', () => {
 				}),
 			() =>
 				fingerprintAudioJob({
+					job: baseJob,
+					media: [musicMedia],
+					appVersion: 'build-next-999'
+				}),
+			() =>
+				fingerprintAudioJob({
 					job: {
 						...baseJob,
 						entries: [
@@ -930,5 +938,76 @@ describe('allow-everything piece fingerprinting', () => {
 		for (const run of mutations) {
 			expect(await run()).not.toBe(baseKey);
 		}
+	});
+
+	it('includes SvelteKit app build version in every video fingerprint', async () => {
+		const k1 = await keyOf({
+			environment: { ...baseEnv, appVersion: 'build-1' }
+		});
+		const k2 = await keyOf({
+			environment: { ...baseEnv, appVersion: 'build-2' }
+		});
+		expect(k2).not.toBe(k1);
+	});
+
+	it('ignores unrelated document.fonts loads but changes key when a worker font face changes', async () => {
+		const originalFonts = Object.getOwnPropertyDescriptor(globalThis, 'fonts');
+		try {
+			const fakeFonts = new Set([
+				{ family: 'DialogUIFont', style: 'normal', weight: '400', status: 'unloaded' }
+			]);
+			Object.defineProperty(globalThis, 'fonts', {
+				configurable: true,
+				value: fakeFonts
+			});
+			const before = await keyOf();
+
+			// Opening a dialog or font picker loads an extra UI subset in document.fonts: must not invalidate.
+			fakeFonts.add({ family: 'DialogUIFont', style: 'normal', weight: '700', status: 'loaded' });
+			fakeFonts.add({ family: 'PickerSubset', style: 'italic', weight: '500', status: 'loaded' });
+			const afterUiLoad = await keyOf();
+			expect(afterUiLoad).toBe(before);
+
+			// Changing an actual worker face from pageFontFaces() must change the key.
+			const afterWorkerFaceChange = await keyOf({
+				environment: {
+					...baseEnv,
+					fonts: [
+						{
+							family: 'Inter',
+							source: 'url(/fonts/inter-800.woff2)',
+							descriptors: { weight: '800', style: 'normal' }
+						}
+					]
+				}
+			});
+			expect(afterWorkerFaceChange).not.toBe(before);
+		} finally {
+			if (originalFonts) Object.defineProperty(globalThis, 'fonts', originalFonts);
+			else delete (globalThis as { fonts?: unknown }).fonts;
+		}
+	});
+
+	it('produces identical hashes with a precomputed VideoFingerprintContext', async () => {
+		const project = makeBaseProject();
+		const media = [makeMedia()];
+		const direct = await fingerprintVideoSegment({
+			project,
+			media,
+			settings: baseSettings,
+			segment: baseSegment,
+			environment: baseEnv
+		});
+		const ctx = createVideoFingerprintContext(project, media, baseSettings.burnSubtitles);
+		const withCtx = await fingerprintVideoSegment({
+			project,
+			media,
+			settings: baseSettings,
+			segment: baseSegment,
+			environment: baseEnv,
+			context: ctx,
+			fontsDescriptor: stableFontsDescriptor(baseEnv.fonts)
+		});
+		expect(withCtx).toBe(direct);
 	});
 });

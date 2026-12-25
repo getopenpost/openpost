@@ -17,7 +17,9 @@ import type { EncodedAudioPart } from '../../media/export-audio';
 import type { EncodedVideoSegment } from '../../media/render-segments';
 import {
 	LOCAL_RENDER_AHEAD_SCOPE,
+	RENDER_AHEAD_APP_VERSION,
 	RENDER_AHEAD_MAX_BYTES,
+	RENDER_AHEAD_MAX_PENDING_WRITE_BYTES,
 	RENDER_AHEAD_OPFS_ROOT,
 	RENDER_AHEAD_QUOTA_SHARE,
 	RENDER_AHEAD_VERSION,
@@ -41,12 +43,15 @@ function decoderConfigKey(
 
 const VIDEO_MAGIC = 0x52415653; // 'RAVS'
 const AUDIO_MAGIC = 0x52414155; // 'RAAU'
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 const HEADER_PREFIX_BYTES = 16; // magic(4) + formatVersion(4) + headerLen(4) + crc32(4)
 const MANIFEST_FILE = 'manifest.json';
+const STORE_LOCK_NAME = 'openpost-render-ahead-manifest-v1';
+const MAX_TRACKED_RUNS = 16;
 
 export interface StoredVideoSegmentHeader {
 	rendererVersion: number;
+	appVersion: string;
 	kind: 'encode' | 'splice';
 	/** True when packets are pre-StreamJoiner raw encoder output. */
 	raw: boolean;
@@ -78,6 +83,7 @@ export interface StoredVideoSegmentHeader {
 
 export interface StoredAudioHeader {
 	rendererVersion: number;
+	appVersion: string;
 	parts: Array<{
 		decoderConfig?: {
 			codec: string;
@@ -107,6 +113,7 @@ interface ManifestEntry {
 	kind: 'video' | 'audio';
 	encoderConfigKey?: string;
 	rendererVersion: number;
+	appVersion: string;
 }
 
 interface ManifestProject {
@@ -119,12 +126,14 @@ interface ManifestProject {
 
 interface StoreManifest {
 	version: number;
+	appVersion: string;
 	projects: Record<string, ManifestProject>;
 }
 
 export interface PieceStoreFileHandle {
 	getFile(): Promise<{
 		size: number;
+		lastModified?: number;
 		text(): Promise<string>;
 		arrayBuffer(): Promise<ArrayBuffer>;
 	}>;
@@ -148,6 +157,15 @@ export interface PieceStoreStorageAdapter {
 	getRoot(): Promise<PieceStoreDirectoryHandle | null>;
 	estimateQuota(): Promise<{ usage: number; quota: number } | null>;
 	now(): number;
+	/** Optional cross-tab exclusive lock around manifest reads and writes. */
+	withLock?<T>(name: string, fn: () => Promise<T>): Promise<T>;
+}
+
+export interface RenderAheadStoreOptions {
+	/** Override SvelteKit build version (for tests simulating an app upgrade). */
+	appVersion?: string;
+	/** Maximum encoded bytes allowed to wait in RAM for OPFS disk writes. */
+	maxPendingWriteBytes?: number;
 }
 
 const defaultAdapter: PieceStoreStorageAdapter = {
@@ -178,7 +196,14 @@ const defaultAdapter: PieceStoreStorageAdapter = {
 			return null;
 		}
 	},
-	now: () => Date.now()
+	now: () => Date.now(),
+	async withLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
+		const locks = globalThis.navigator?.locks;
+		if (locks?.request) {
+			return locks.request(name, async () => fn());
+		}
+		return fn();
+	}
 };
 
 // Standard IEEE 802.3 CRC32 table for corruption detection.
@@ -255,6 +280,7 @@ export function encodeVideoSegmentBinary(input: {
 	joinedIndex?: number;
 	encoderConfigKey?: string;
 	rendererVersion?: number;
+	appVersion?: string;
 }): Uint8Array<ArrayBuffer> {
 	const { segment, firstFrame, frameCount, fps, raw, kind, joinedIndex } = input;
 	const startSeconds = firstFrame / fps;
@@ -271,6 +297,7 @@ export function encodeVideoSegmentBinary(input: {
 	});
 	const header: StoredVideoSegmentHeader = {
 		rendererVersion: input.rendererVersion ?? RENDER_AHEAD_VERSION,
+		appVersion: input.appVersion ?? RENDER_AHEAD_APP_VERSION,
 		kind,
 		raw,
 		frameCount,
@@ -317,7 +344,8 @@ export function decodeVideoSegmentBinary(
 	targetFirstFrame: number,
 	expectedFps: number,
 	expectedFrameCount: number,
-	expectedRendererVersion = RENDER_AHEAD_VERSION
+	expectedRendererVersion = RENDER_AHEAD_VERSION,
+	expectedAppVersion = RENDER_AHEAD_APP_VERSION
 ): DecodedCachedVideoSegment | null {
 	if (bytes.byteLength < HEADER_PREFIX_BYTES) return null;
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -340,6 +368,7 @@ export function decodeVideoSegmentBinary(
 	if (
 		!header ||
 		header.rendererVersion !== expectedRendererVersion ||
+		header.appVersion !== expectedAppVersion ||
 		header.frameCount !== expectedFrameCount ||
 		Math.abs(header.fps - expectedFps) > 1e-6 ||
 		!header.decoderConfig ||
@@ -429,7 +458,8 @@ export function decodeVideoSegmentBinary(
 /** Serialize encoded audio parts with CRC32 integrity tag. */
 export function encodeAudioPartsBinary(
 	parts: readonly EncodedAudioPart[],
-	rendererVersion = RENDER_AHEAD_VERSION
+	rendererVersion = RENDER_AHEAD_VERSION,
+	appVersion = RENDER_AHEAD_APP_VERSION
 ): Uint8Array<ArrayBuffer> {
 	let payloadBytes = 0;
 	const headerParts: StoredAudioHeader['parts'] = parts.map((part) => ({
@@ -450,7 +480,7 @@ export function encodeAudioPartsBinary(
 			};
 		})
 	}));
-	const header: StoredAudioHeader = { rendererVersion, parts: headerParts };
+	const header: StoredAudioHeader = { rendererVersion, appVersion, parts: headerParts };
 	const headerBytes = textEncoder.encode(JSON.stringify(header));
 	const totalBytes = HEADER_PREFIX_BYTES + headerBytes.byteLength + payloadBytes;
 	const buffer = new ArrayBuffer(totalBytes);
@@ -475,7 +505,8 @@ export function encodeAudioPartsBinary(
 /** Deserialize and validate stored audio parts. */
 export function decodeAudioPartsBinary(
 	bytes: Uint8Array,
-	expectedRendererVersion = RENDER_AHEAD_VERSION
+	expectedRendererVersion = RENDER_AHEAD_VERSION,
+	expectedAppVersion = RENDER_AHEAD_APP_VERSION
 ): EncodedAudioPart[] | null {
 	if (bytes.byteLength < HEADER_PREFIX_BYTES) return null;
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -498,6 +529,7 @@ export function decodeAudioPartsBinary(
 	if (
 		!header ||
 		header.rendererVersion !== expectedRendererVersion ||
+		header.appVersion !== expectedAppVersion ||
 		!Array.isArray(header.parts)
 	) {
 		return null;
@@ -545,48 +577,279 @@ export function decodeAudioPartsBinary(
 	return parts;
 }
 
+function isDirectoryHandle(value: unknown): value is PieceStoreDirectoryHandle {
+	return (
+		Boolean(value) &&
+		typeof value === 'object' &&
+		typeof (value as PieceStoreDirectoryHandle).getDirectoryHandle === 'function' &&
+		typeof (value as PieceStoreDirectoryHandle).getFileHandle === 'function'
+	);
+}
+
+function isFileHandle(value: unknown): value is PieceStoreFileHandle {
+	return (
+		Boolean(value) &&
+		typeof value === 'object' &&
+		typeof (value as PieceStoreFileHandle).getFile === 'function'
+	);
+}
+
+interface InFlightWrite {
+	bytes: Uint8Array<ArrayBuffer>;
+	kind: 'video' | 'audio';
+	encoderConfigKey?: string;
+}
+
 export class RenderAheadPieceStore {
 	private manifest: StoreManifest | null = null;
-	private manifestLoad: Promise<StoreManifest> | null = null;
+	private initPromise: Promise<StoreManifest> | null = null;
 	private writeChain: Promise<void> = Promise.resolve();
+	private pendingWriteBytes = 0;
+	private readonly inFlightWrites = new Map<string, InFlightWrite>();
+	private readonly runFiles = new Map<string, Set<string>>();
+	private readonly exhaustedRuns = new Set<string>();
+	private readonly appVersion: string;
+	private readonly maxPendingWriteBytes: number;
 
-	constructor(private readonly adapter: PieceStoreStorageAdapter = defaultAdapter) {}
+	constructor(
+		private readonly adapter: PieceStoreStorageAdapter = defaultAdapter,
+		options?: RenderAheadStoreOptions
+	) {
+		this.appVersion = options?.appVersion ?? RENDER_AHEAD_APP_VERSION;
+		this.maxPendingWriteBytes =
+			options?.maxPendingWriteBytes ?? RENDER_AHEAD_MAX_PENDING_WRITE_BYTES;
+	}
+
+	/** Current encoded bytes waiting in RAM for OPFS disk writes (exported for tests). */
+	get queuedWriteBytes(): number {
+		return this.pendingWriteBytes;
+	}
+
+	private emptyManifest(): StoreManifest {
+		return { version: FORMAT_VERSION, appVersion: this.appVersion, projects: {} };
+	}
+
+	private withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
+		if (this.adapter.withLock) return this.adapter.withLock(STORE_LOCK_NAME, fn);
+		return fn();
+	}
+
+	private inFlightKey(scope: string, projectId: string, fileName: string): string {
+		return `${projectManifestKey(scope, projectId)}/${fileName}`;
+	}
+
+	private trackRunFile(runId: string, fileName: string): void {
+		let files = this.runFiles.get(runId);
+		if (!files) {
+			if (this.runFiles.size >= MAX_TRACKED_RUNS) {
+				const oldest = this.runFiles.keys().next().value;
+				if (oldest !== undefined) {
+					this.runFiles.delete(oldest);
+					this.exhaustedRuns.delete(oldest);
+				}
+			}
+			files = new Set();
+			this.runFiles.set(runId, files);
+		}
+		files.add(fileName);
+	}
+
+	/** Release per-run tracking state after an export or render-ahead pass finishes. */
+	endWriteRun(runId: string): void {
+		this.runFiles.delete(runId);
+		this.exhaustedRuns.delete(runId);
+	}
 
 	private async loadManifest(): Promise<StoreManifest> {
 		if (this.manifest) return this.manifest;
-		if (!this.manifestLoad) {
-			this.manifestLoad = this.readManifestFromDisk().then((loaded) => {
+		if (!this.initPromise) {
+			this.initPromise = this.withStoreLock(() => this.openAndReconcileLocked()).then((loaded) => {
 				this.manifest = loaded;
 				return loaded;
 			});
 		}
-		return this.manifestLoad;
+		return this.initPromise;
 	}
 
-	private async readManifestFromDisk(): Promise<StoreManifest> {
-		const root = await this.adapter.getRoot();
-		if (!root) return { version: FORMAT_VERSION, projects: {} };
+	private async readManifestFromDisk(
+		root: PieceStoreDirectoryHandle
+	): Promise<{ manifest: StoreManifest; versionMatched: boolean; existed: boolean }> {
 		try {
 			const handle = await root.getFileHandle(MANIFEST_FILE);
 			const file = await handle.getFile();
-			// SAFETY: Manifest version and projects object are checked before returning.
+			// SAFETY: Manifest version, appVersion, and projects object are validated before returning.
 			const parsed = JSON.parse(await file.text()) as StoreManifest;
 			if (
 				parsed &&
 				parsed.version === FORMAT_VERSION &&
+				parsed.appVersion === this.appVersion &&
 				parsed.projects &&
 				typeof parsed.projects === 'object'
 			) {
-				return parsed;
+				return { manifest: parsed, versionMatched: true, existed: true };
 			}
+			return { manifest: this.emptyManifest(), versionMatched: false, existed: true };
 		} catch {
-			// Fresh or corrupt manifest: rebuild empty index.
+			return { manifest: this.emptyManifest(), versionMatched: false, existed: false };
 		}
-		return { version: FORMAT_VERSION, projects: {} };
 	}
 
-	private async saveManifest(manifest: StoreManifest): Promise<void> {
+	private async purgeRootEntries(root: PieceStoreDirectoryHandle): Promise<boolean> {
+		let removed = false;
+		try {
+			const iter = root.entries?.();
+			if (iter) {
+				for await (const [name] of iter) {
+					await root.removeEntry(name, { recursive: true }).catch(() => undefined);
+					removed = true;
+				}
+			}
+		} catch {
+			// Ignore cleanup errors on unavailable/partial directories.
+		}
+		return removed;
+	}
+
+	/**
+	 * Open the store once under the cross-tab lock:
+	 * - On a new app build (`appVersion` mismatch or legacy format), purge all old pieces.
+	 * - Otherwise, scan the real OPFS folders (names and sizes only) so files written by other
+	 *   tabs are always tracked and counted against the storage budget.
+	 */
+	private async openAndReconcileLocked(): Promise<StoreManifest> {
 		const root = await this.adapter.getRoot();
+		if (!root) return this.emptyManifest();
+		const { manifest, versionMatched, existed } = await this.readManifestFromDisk(root);
+		if (!versionMatched) {
+			const hadEntries = await this.purgeRootEntries(root);
+			if (existed || hadEntries) {
+				await this.saveManifest(root, manifest);
+			}
+			return manifest;
+		}
+		const changed = await this.reconcileWithDiskLocked(root, manifest);
+		if (changed) {
+			await this.saveManifest(root, manifest);
+		}
+		return manifest;
+	}
+
+	private async reconcileWithDiskLocked(
+		root: PieceStoreDirectoryHandle,
+		manifest: StoreManifest
+	): Promise<boolean> {
+		const rootIter = root.entries?.();
+		if (!rootIter) return false;
+		const now = this.adapter.now();
+		let changed = false;
+
+		const seenProjects = new Set<string>();
+		try {
+			for await (const [scopeDirName, scopeHandle] of rootIter) {
+				if (scopeDirName === MANIFEST_FILE || !isDirectoryHandle(scopeHandle)) continue;
+				const scopeIter = scopeHandle.entries?.();
+				if (!scopeIter) continue;
+				for await (const [projectDirName, projectHandle] of scopeIter) {
+					if (!isDirectoryHandle(projectHandle)) continue;
+					const projKey = `${scopeDirName}/${projectDirName}`;
+					seenProjects.add(projKey);
+					const projectIter = projectHandle.entries?.();
+					if (!projectIter) continue;
+
+					let project = manifest.projects[projKey];
+					const seenFiles = new Set<string>();
+					let projectBytes = 0;
+
+					for await (const [fileName, fileHandle] of projectIter) {
+						if (!isFileHandle(fileHandle)) continue;
+						let size = 0;
+						let modified = now;
+						try {
+							const file = await fileHandle.getFile();
+							size = file.size;
+							if (typeof file.lastModified === 'number' && file.lastModified > 0) {
+								modified = file.lastModified;
+							}
+						} catch {
+							continue;
+						}
+						seenFiles.add(fileName);
+						projectBytes += size;
+						if (!project) {
+							project = manifest.projects[projKey] = {
+								scope: scopeDirName,
+								projectId: projectDirName,
+								lastUsedAt: modified,
+								bytes: 0,
+								entries: {}
+							};
+							changed = true;
+						}
+						const existing = project.entries[fileName];
+						if (!existing || existing.bytes !== size) {
+							project.entries[fileName] = {
+								bytes: size,
+								lastUsedAt: existing?.lastUsedAt ?? modified,
+								kind: fileName.startsWith('a-') ? 'audio' : 'video',
+								encoderConfigKey: existing?.encoderConfigKey,
+								rendererVersion: existing?.rendererVersion ?? RENDER_AHEAD_VERSION,
+								appVersion: existing?.appVersion ?? this.appVersion
+							};
+							changed = true;
+						}
+					}
+
+					if (project) {
+						for (const fileName of Object.keys(project.entries)) {
+							if (!seenFiles.has(fileName)) {
+								delete project.entries[fileName];
+								changed = true;
+							}
+						}
+						if (seenFiles.size === 0) {
+							delete manifest.projects[projKey];
+							changed = true;
+						} else if (project.bytes !== projectBytes) {
+							project.bytes = projectBytes;
+							changed = true;
+						}
+					}
+				}
+			}
+		} catch {
+			return changed;
+		}
+
+		for (const key of Object.keys(manifest.projects)) {
+			if (!seenProjects.has(key)) {
+				delete manifest.projects[key];
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	/** Inside a cross-tab lock, ensure init has run and load the freshest manifest from disk. */
+	private async freshManifestLocked(root: PieceStoreDirectoryHandle): Promise<StoreManifest> {
+		if (!this.manifest) {
+			const opened = await this.openAndReconcileLocked();
+			this.manifest = opened;
+			return opened;
+		}
+		const { manifest, versionMatched } = await this.readManifestFromDisk(root);
+		if (versionMatched) {
+			this.manifest = manifest;
+			return manifest;
+		}
+		await this.purgeRootEntries(root);
+		this.manifest = manifest;
+		return manifest;
+	}
+
+	private async saveManifest(
+		root: PieceStoreDirectoryHandle | null,
+		manifest: StoreManifest
+	): Promise<void> {
 		if (!root) return;
 		try {
 			const handle = await root.getFileHandle(MANIFEST_FILE, { create: true });
@@ -601,9 +864,10 @@ export class RenderAheadPieceStore {
 	private async projectDir(
 		scope: string,
 		projectId: string,
-		create: boolean
+		create: boolean,
+		existingRoot?: PieceStoreDirectoryHandle | null
 	): Promise<PieceStoreDirectoryHandle | null> {
-		const root = await this.adapter.getRoot();
+		const root = existingRoot !== undefined ? existingRoot : await this.adapter.getRoot();
 		if (!root) return null;
 		try {
 			const scopeDir = await root.getDirectoryHandle(safeName(scope), { create });
@@ -619,29 +883,46 @@ export class RenderAheadPieceStore {
 		return total;
 	}
 
-	/** Compute the storage budget: smaller of 4 GiB and 10% of available quota. */
-	async budgetBytes(): Promise<number> {
+	private async budgetBytesForManifest(manifest: StoreManifest): Promise<number> {
 		const estimate = await this.adapter.estimateQuota();
 		if (!estimate) return RENDER_AHEAD_MAX_BYTES;
-		const manifest = await this.loadManifest();
 		const tracked = this.totalTrackedBytes(manifest);
 		const freeBeforeCache = Math.max(0, estimate.quota - estimate.usage) + tracked;
 		return Math.min(RENDER_AHEAD_MAX_BYTES, Math.floor(freeBeforeCache * RENDER_AHEAD_QUOTA_SHARE));
 	}
 
-	/** Check whether a video piece exists and matches the expected renderer/encoder setup without reading its packets. */
+	/** Compute the storage budget: smaller of 4 GiB and 10% of available quota. */
+	async budgetBytes(): Promise<number> {
+		const manifest = await this.loadManifest();
+		return this.budgetBytesForManifest(manifest);
+	}
+
+	/** Check whether a video piece exists and matches the expected renderer/app/encoder setup without reading its packets. */
 	async hasVideoSegment(
 		scope: string,
 		projectId: string,
 		hash: string,
 		expectedEncoderConfigKey?: string
 	): Promise<boolean> {
+		const fileName = videoFileName(hash);
+		const inFlight = this.inFlightWrites.get(this.inFlightKey(scope, projectId, fileName));
+		if (inFlight && inFlight.kind === 'video') {
+			if (
+				expectedEncoderConfigKey &&
+				inFlight.encoderConfigKey &&
+				inFlight.encoderConfigKey !== expectedEncoderConfigKey
+			) {
+				return false;
+			}
+			return true;
+		}
 		const manifest = await this.loadManifest();
 		const projKey = projectManifestKey(scope, projectId);
-		const fileName = videoFileName(hash);
 		const entry = manifest.projects[projKey]?.entries[fileName];
 		if (entry) {
-			if (entry.rendererVersion !== RENDER_AHEAD_VERSION) return false;
+			if (entry.rendererVersion !== RENDER_AHEAD_VERSION || entry.appVersion !== this.appVersion) {
+				return false;
+			}
 			if (
 				expectedEncoderConfigKey &&
 				entry.encoderConfigKey &&
@@ -672,10 +953,13 @@ export class RenderAheadPieceStore {
 
 	/** Check whether a cached audio mix exists without reading its packets. */
 	async hasAudio(scope: string, projectId: string, hash: string): Promise<boolean> {
+		const fileName = audioFileName(hash);
+		if (this.inFlightWrites.has(this.inFlightKey(scope, projectId, fileName))) return true;
+		await this.loadManifest();
 		const dir = await this.projectDir(scope, projectId, false);
 		if (!dir) return false;
 		try {
-			const file = await (await dir.getFileHandle(audioFileName(hash))).getFile();
+			const file = await (await dir.getFileHandle(fileName)).getFile();
 			return file.size > HEADER_PREFIX_BYTES;
 		} catch {
 			return false;
@@ -694,9 +978,29 @@ export class RenderAheadPieceStore {
 		expectedEncoderConfigKey?: string;
 	}): Promise<DecodedCachedVideoSegment | null> {
 		const { scope, projectId, hash, targetIndex, targetFirstFrame, fps, frameCount } = input;
+		const fileName = videoFileName(hash);
+		const inFlight = this.inFlightWrites.get(this.inFlightKey(scope, projectId, fileName));
+		if (inFlight && inFlight.kind === 'video') {
+			const decoded = decodeVideoSegmentBinary(
+				inFlight.bytes,
+				targetIndex,
+				targetFirstFrame,
+				fps,
+				frameCount,
+				RENDER_AHEAD_VERSION,
+				this.appVersion
+			);
+			if (
+				decoded &&
+				(!input.expectedEncoderConfigKey ||
+					decoded.encoderConfigKey === input.expectedEncoderConfigKey)
+			) {
+				return decoded;
+			}
+		}
+		await this.loadManifest();
 		const dir = await this.projectDir(scope, projectId, false);
 		if (!dir) return null;
-		const fileName = videoFileName(hash);
 		let bytes: Uint8Array;
 		try {
 			const handle = await dir.getFileHandle(fileName);
@@ -711,7 +1015,8 @@ export class RenderAheadPieceStore {
 			targetFirstFrame,
 			fps,
 			frameCount,
-			RENDER_AHEAD_VERSION
+			RENDER_AHEAD_VERSION,
+			this.appVersion
 		);
 		if (
 			!decoded ||
@@ -725,8 +1030,8 @@ export class RenderAheadPieceStore {
 		return decoded;
 	}
 
-	/** Persist an encoded or spliced video segment, enforcing the storage budget (oldest projects first). */
-	async writeVideoSegment(input: {
+	/** Persist an encoded or spliced video segment, enforcing the storage budget and RAM write cap. */
+	writeVideoSegment(input: {
 		scope: string;
 		projectId: string;
 		hash: string;
@@ -738,7 +1043,17 @@ export class RenderAheadPieceStore {
 		kind: 'encode' | 'splice';
 		joinedIndex?: number;
 		encoderConfigKey?: string;
+		runId?: string;
 	}): Promise<boolean> {
+		if (input.runId && this.exhaustedRuns.has(input.runId)) {
+			return Promise.resolve(false);
+		}
+		// Estimate serialized size before copying packet payloads so over-cap saves cost zero RAM.
+		let approxBytes = HEADER_PREFIX_BYTES + 1024;
+		for (const pkt of input.segment.packets) approxBytes += pkt.data.byteLength + 48;
+		if (this.pendingWriteBytes + approxBytes > this.maxPendingWriteBytes) {
+			return Promise.resolve(false);
+		}
 		const bytes = encodeVideoSegmentBinary({
 			segment: input.segment,
 			firstFrame: input.firstFrame,
@@ -747,11 +1062,20 @@ export class RenderAheadPieceStore {
 			raw: input.raw,
 			kind: input.kind,
 			joinedIndex: input.joinedIndex,
-			encoderConfigKey: input.encoderConfigKey
+			encoderConfigKey: input.encoderConfigKey,
+			appVersion: this.appVersion
 		});
 		const fileName = videoFileName(input.hash);
 		const encoderKey = input.encoderConfigKey ?? decoderConfigKey(input.segment.decoderConfig);
-		return this.writeBytes(input.scope, input.projectId, fileName, bytes, 'video', encoderKey);
+		return this.writeBytes(
+			input.scope,
+			input.projectId,
+			fileName,
+			bytes,
+			'video',
+			encoderKey,
+			input.runId
+		);
 	}
 
 	/** Read and validate a cached encoded audio mix, returning null (and purging) if missing or corrupt. */
@@ -760,9 +1084,15 @@ export class RenderAheadPieceStore {
 		projectId: string,
 		hash: string
 	): Promise<EncodedAudioPart[] | null> {
+		const fileName = audioFileName(hash);
+		const inFlight = this.inFlightWrites.get(this.inFlightKey(scope, projectId, fileName));
+		if (inFlight && inFlight.kind === 'audio') {
+			const decoded = decodeAudioPartsBinary(inFlight.bytes, RENDER_AHEAD_VERSION, this.appVersion);
+			if (decoded) return decoded;
+		}
+		await this.loadManifest();
 		const dir = await this.projectDir(scope, projectId, false);
 		if (!dir) return null;
-		const fileName = audioFileName(hash);
 		let bytes: Uint8Array;
 		try {
 			const handle = await dir.getFileHandle(fileName);
@@ -771,7 +1101,7 @@ export class RenderAheadPieceStore {
 		} catch {
 			return null;
 		}
-		const decoded = decodeAudioPartsBinary(bytes, RENDER_AHEAD_VERSION);
+		const decoded = decodeAudioPartsBinary(bytes, RENDER_AHEAD_VERSION, this.appVersion);
 		if (!decoded) {
 			await this.removeEntry(scope, projectId, fileName);
 			return null;
@@ -780,15 +1110,26 @@ export class RenderAheadPieceStore {
 		return decoded;
 	}
 
-	/** Persist encoded audio parts, enforcing the storage budget. */
-	async writeAudio(
+	/** Persist encoded audio parts, enforcing the storage budget and RAM write cap. */
+	writeAudio(
 		scope: string,
 		projectId: string,
 		hash: string,
-		parts: readonly EncodedAudioPart[]
+		parts: readonly EncodedAudioPart[],
+		runId?: string
 	): Promise<boolean> {
-		const bytes = encodeAudioPartsBinary(parts, RENDER_AHEAD_VERSION);
-		return this.writeBytes(scope, projectId, audioFileName(hash), bytes, 'audio');
+		if (runId && this.exhaustedRuns.has(runId)) {
+			return Promise.resolve(false);
+		}
+		let approxBytes = HEADER_PREFIX_BYTES + 1024;
+		for (const part of parts) {
+			for (const pkt of part.packets) approxBytes += pkt.data.byteLength + 32;
+		}
+		if (this.pendingWriteBytes + approxBytes > this.maxPendingWriteBytes) {
+			return Promise.resolve(false);
+		}
+		const bytes = encodeAudioPartsBinary(parts, RENDER_AHEAD_VERSION, this.appVersion);
+		return this.writeBytes(scope, projectId, audioFileName(hash), bytes, 'audio', undefined, runId);
 	}
 
 	private writeBytes(
@@ -797,89 +1138,141 @@ export class RenderAheadPieceStore {
 		fileName: string,
 		bytes: Uint8Array<ArrayBuffer>,
 		kind: 'video' | 'audio',
-		encoderConfigKey?: string
+		encoderConfigKey?: string,
+		runId?: string
 	): Promise<boolean> {
+		if (runId && this.exhaustedRuns.has(runId)) return Promise.resolve(false);
+		if (this.pendingWriteBytes + bytes.byteLength > this.maxPendingWriteBytes) {
+			return Promise.resolve(false);
+		}
+		const cacheKey = this.inFlightKey(scope, projectId, fileName);
+		const entry: InFlightWrite = { bytes, kind, encoderConfigKey };
+		this.pendingWriteBytes += bytes.byteLength;
+		this.inFlightWrites.set(cacheKey, entry);
+
 		let written = false;
 		const next = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
-				const budget = await this.budgetBytes();
-				if (bytes.byteLength > budget || budget <= 0) return;
-				const manifest = await this.loadManifest();
-				const projKey = projectManifestKey(scope, projectId);
-				await this.enforceBudgetLocked(manifest, projKey, bytes.byteLength, budget);
-				const dir = await this.projectDir(scope, projectId, true);
-				if (!dir) return;
 				try {
-					const handle = await dir.getFileHandle(fileName, { create: true });
-					const writable = await handle.createWritable();
-					await writable.write(bytes);
-					await writable.close();
-				} catch {
-					return;
+					if (runId && this.exhaustedRuns.has(runId)) return;
+					await this.withStoreLock(async () => {
+						const root = await this.adapter.getRoot();
+						if (!root) return;
+						const manifest = await this.freshManifestLocked(root);
+						const budget = await this.budgetBytesForManifest(manifest);
+						if (bytes.byteLength > budget || budget <= 0) {
+							if (runId) this.exhaustedRuns.add(runId);
+							return;
+						}
+						const projKey = projectManifestKey(scope, projectId);
+						const protectedFiles = runId ? this.runFiles.get(runId) : undefined;
+						const { fits, evicted } = await this.enforceBudgetLocked(
+							root,
+							manifest,
+							projKey,
+							fileName,
+							bytes.byteLength,
+							budget,
+							protectedFiles
+						);
+						if (!fits) {
+							if (runId) this.exhaustedRuns.add(runId);
+							if (evicted) await this.saveManifest(root, manifest);
+							return;
+						}
+						const dir = await this.projectDir(scope, projectId, true, root);
+						if (!dir) return;
+						try {
+							const handle = await dir.getFileHandle(fileName, { create: true });
+							const writable = await handle.createWritable();
+							await writable.write(bytes);
+							await writable.close();
+						} catch {
+							return;
+						}
+						const now = this.adapter.now();
+						const project = (manifest.projects[projKey] ??= {
+							scope,
+							projectId,
+							lastUsedAt: now,
+							bytes: 0,
+							entries: {}
+						});
+						const prev = project.entries[fileName];
+						if (prev) project.bytes = Math.max(0, project.bytes - prev.bytes);
+						project.entries[fileName] = {
+							bytes: bytes.byteLength,
+							lastUsedAt: now,
+							kind,
+							encoderConfigKey,
+							rendererVersion: RENDER_AHEAD_VERSION,
+							appVersion: this.appVersion
+						};
+						project.bytes += bytes.byteLength;
+						project.lastUsedAt = now;
+						if (runId) this.trackRunFile(runId, fileName);
+						await this.saveManifest(root, manifest);
+						written = true;
+					});
+				} finally {
+					this.pendingWriteBytes = Math.max(0, this.pendingWriteBytes - bytes.byteLength);
+					if (this.inFlightWrites.get(cacheKey) === entry) {
+						this.inFlightWrites.delete(cacheKey);
+					}
 				}
-				const now = this.adapter.now();
-				const project = (manifest.projects[projKey] ??= {
-					scope,
-					projectId,
-					lastUsedAt: now,
-					bytes: 0,
-					entries: {}
-				});
-				const prev = project.entries[fileName];
-				if (prev) project.bytes = Math.max(0, project.bytes - prev.bytes);
-				project.entries[fileName] = {
-					bytes: bytes.byteLength,
-					lastUsedAt: now,
-					kind,
-					encoderConfigKey,
-					rendererVersion: RENDER_AHEAD_VERSION
-				};
-				project.bytes += bytes.byteLength;
-				project.lastUsedAt = now;
-				await this.saveManifest(manifest);
-				written = true;
 			});
 		this.writeChain = next.then(() => undefined);
 		return next.then(() => written);
 	}
 
-	/** Evict oldest other projects first, then oldest entries in the current project, until under budget. */
+	/**
+	 * Evict oldest other projects first, then stale entries in the current project that were not
+	 * written by the current run. Never evicts pieces from the same run; stops saving when full.
+	 */
 	private async enforceBudgetLocked(
+		root: PieceStoreDirectoryHandle,
 		manifest: StoreManifest,
 		activeProjectKey: string,
+		incomingFileName: string,
 		incomingBytes: number,
-		budget: number
-	): Promise<void> {
-		let total = this.totalTrackedBytes(manifest);
-		if (total + incomingBytes <= budget) return;
+		budget: number,
+		protectedFiles?: ReadonlySet<string>
+	): Promise<{ fits: boolean; evicted: boolean }> {
+		const existingSameFile =
+			manifest.projects[activeProjectKey]?.entries[incomingFileName]?.bytes ?? 0;
+		let total = Math.max(0, this.totalTrackedBytes(manifest) - existingSameFile);
+		if (total + incomingBytes <= budget) return { fits: true, evicted: false };
 
-		const root = await this.adapter.getRoot();
+		let evicted = false;
 		const others = Object.entries(manifest.projects)
 			.filter(([key]) => key !== activeProjectKey)
 			.sort((a, b) => a[1].lastUsedAt - b[1].lastUsedAt);
 
 		for (const [key, project] of others) {
 			if (total + incomingBytes <= budget) break;
-			if (root) {
-				try {
-					const scopeDir = await root.getDirectoryHandle(safeName(project.scope));
-					await scopeDir.removeEntry(safeName(project.projectId), { recursive: true });
-				} catch {
-					// Already gone.
-				}
+			const slash = key.indexOf('/');
+			const scopeDirName = slash > 0 ? key.slice(0, slash) : safeName(project.scope);
+			const projectDirName = slash > 0 ? key.slice(slash + 1) : safeName(project.projectId);
+			try {
+				const scopeDir = await root.getDirectoryHandle(scopeDirName);
+				await scopeDir.removeEntry(projectDirName, { recursive: true });
+			} catch {
+				// Already gone.
 			}
 			total = Math.max(0, total - project.bytes);
 			delete manifest.projects[key];
+			evicted = true;
 		}
 
-		if (total + incomingBytes <= budget) return;
+		if (total + incomingBytes <= budget) return { fits: true, evicted };
 		const active = manifest.projects[activeProjectKey];
-		if (!active) return;
-		const dir = await this.projectDir(active.scope, active.projectId, false);
-		const entries = Object.entries(active.entries).sort(
-			(a, b) => a[1].lastUsedAt - b[1].lastUsedAt
-		);
+		if (!active) return { fits: total + incomingBytes <= budget, evicted };
+
+		const dir = await this.projectDir(active.scope, active.projectId, false, root);
+		const entries = Object.entries(active.entries)
+			.filter(([fileName]) => fileName !== incomingFileName && !protectedFiles?.has(fileName))
+			.sort((a, b) => a[1].lastUsedAt - b[1].lastUsedAt);
 		for (const [fileName, entry] of entries) {
 			if (total + incomingBytes <= budget) break;
 			if (dir) {
@@ -892,7 +1285,9 @@ export class RenderAheadPieceStore {
 			active.bytes = Math.max(0, active.bytes - entry.bytes);
 			total = Math.max(0, total - entry.bytes);
 			delete active.entries[fileName];
+			evicted = true;
 		}
+		return { fits: total + incomingBytes <= budget, evicted };
 	}
 
 	private touch(
@@ -906,31 +1301,36 @@ export class RenderAheadPieceStore {
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
-				const manifest = await this.loadManifest();
-				const projKey = projectManifestKey(scope, projectId);
-				const now = this.adapter.now();
-				const project = (manifest.projects[projKey] ??= {
-					scope,
-					projectId,
-					lastUsedAt: now,
-					bytes: 0,
-					entries: {}
-				});
-				const prev = project.entries[fileName];
-				if (!prev) {
-					project.entries[fileName] = {
-						bytes,
+				await this.withStoreLock(async () => {
+					const root = await this.adapter.getRoot();
+					if (!root) return;
+					const manifest = await this.freshManifestLocked(root);
+					const projKey = projectManifestKey(scope, projectId);
+					const now = this.adapter.now();
+					const project = (manifest.projects[projKey] ??= {
+						scope,
+						projectId,
 						lastUsedAt: now,
-						kind,
-						encoderConfigKey,
-						rendererVersion: RENDER_AHEAD_VERSION
-					};
-					project.bytes += bytes;
-				} else {
-					prev.lastUsedAt = now;
-				}
-				project.lastUsedAt = now;
-				await this.saveManifest(manifest);
+						bytes: 0,
+						entries: {}
+					});
+					const prev = project.entries[fileName];
+					if (!prev) {
+						project.entries[fileName] = {
+							bytes,
+							lastUsedAt: now,
+							kind,
+							encoderConfigKey,
+							rendererVersion: RENDER_AHEAD_VERSION,
+							appVersion: this.appVersion
+						};
+						project.bytes += bytes;
+					} else {
+						prev.lastUsedAt = now;
+					}
+					project.lastUsedAt = now;
+					await this.saveManifest(root, manifest);
+				});
 			});
 	}
 
@@ -938,100 +1338,114 @@ export class RenderAheadPieceStore {
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
-				const dir = await this.projectDir(scope, projectId, false);
-				if (dir) {
-					try {
-						await dir.removeEntry(fileName);
-					} catch {
-						// Missing entry is already removed.
+				await this.withStoreLock(async () => {
+					const root = await this.adapter.getRoot();
+					if (!root) return;
+					const dir = await this.projectDir(scope, projectId, false, root);
+					if (dir) {
+						try {
+							await dir.removeEntry(fileName);
+						} catch {
+							// Missing entry is already removed.
+						}
 					}
-				}
-				const manifest = await this.loadManifest();
-				const projKey = projectManifestKey(scope, projectId);
-				const project = manifest.projects[projKey];
-				const existing = project?.entries[fileName];
-				if (project && existing) {
-					project.bytes = Math.max(0, project.bytes - existing.bytes);
-					delete project.entries[fileName];
-					await this.saveManifest(manifest);
-				}
+					const manifest = await this.freshManifestLocked(root);
+					const projKey = projectManifestKey(scope, projectId);
+					const project = manifest.projects[projKey];
+					const existing = project?.entries[fileName];
+					if (project && existing) {
+						project.bytes = Math.max(0, project.bytes - existing.bytes);
+						delete project.entries[fileName];
+						await this.saveManifest(root, manifest);
+					}
+				});
 			});
 		await this.writeChain;
 	}
 
 	/** Remove all stored pieces for one project in a scope. */
 	async clearProject(scope: string, projectId: string): Promise<void> {
+		const prefix = `${projectManifestKey(scope, projectId)}/`;
+		for (const key of this.inFlightWrites.keys()) {
+			if (key.startsWith(prefix)) this.inFlightWrites.delete(key);
+		}
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
-				const root = await this.adapter.getRoot();
-				if (root) {
+				await this.withStoreLock(async () => {
+					const root = await this.adapter.getRoot();
+					if (!root) return;
 					try {
 						const scopeDir = await root.getDirectoryHandle(safeName(scope));
 						await scopeDir.removeEntry(safeName(projectId), { recursive: true });
 					} catch {
 						// Already removed.
 					}
-				}
-				const manifest = await this.loadManifest();
-				const projKey = projectManifestKey(scope, projectId);
-				if (manifest.projects[projKey]) {
-					delete manifest.projects[projKey];
-					await this.saveManifest(manifest);
-				}
+					const manifest = await this.freshManifestLocked(root);
+					const projKey = projectManifestKey(scope, projectId);
+					if (manifest.projects[projKey]) {
+						delete manifest.projects[projKey];
+						await this.saveManifest(root, manifest);
+					}
+				});
 			});
 		await this.writeChain;
 	}
 
 	/** Remove all stored pieces for one scope (e.g. one cloud workspace). */
 	async clearScope(scope: string): Promise<void> {
+		const prefix = `${safeName(scope)}/`;
+		for (const key of this.inFlightWrites.keys()) {
+			if (key.startsWith(prefix)) this.inFlightWrites.delete(key);
+		}
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
-				const root = await this.adapter.getRoot();
-				if (root) {
+				await this.withStoreLock(async () => {
+					const root = await this.adapter.getRoot();
+					if (!root) return;
 					try {
 						await root.removeEntry(safeName(scope), { recursive: true });
 					} catch {
 						// Already removed.
 					}
-				}
-				const manifest = await this.loadManifest();
-				let changed = false;
-				for (const [key, project] of Object.entries(manifest.projects)) {
-					if (project.scope === scope) {
-						delete manifest.projects[key];
-						changed = true;
+					const manifest = await this.freshManifestLocked(root);
+					let changed = false;
+					for (const [key, project] of Object.entries(manifest.projects)) {
+						if (project.scope === scope || key.startsWith(prefix)) {
+							delete manifest.projects[key];
+							changed = true;
+						}
 					}
-				}
-				if (changed) await this.saveManifest(manifest);
+					if (changed) await this.saveManifest(root, manifest);
+				});
 			});
 		await this.writeChain;
 	}
 
 	/** Remove all cloud workspace caches (used on sign-out), preserving local folder projects. */
 	async purgeCloudScopes(): Promise<void> {
+		const localPrefix = `${safeName(LOCAL_RENDER_AHEAD_SCOPE)}/`;
+		for (const key of this.inFlightWrites.keys()) {
+			if (!key.startsWith(localPrefix)) this.inFlightWrites.delete(key);
+		}
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
-				const root = await this.adapter.getRoot();
-				const manifest = await this.loadManifest();
-				const cloudScopes = new Set<string>();
-				for (const [key, project] of Object.entries(manifest.projects)) {
-					if (project.scope !== LOCAL_RENDER_AHEAD_SCOPE) {
-						cloudScopes.add(project.scope);
-						delete manifest.projects[key];
+				await this.withStoreLock(async () => {
+					const root = await this.adapter.getRoot();
+					if (!root) return;
+					const manifest = await this.freshManifestLocked(root);
+					const cloudScopes = new Set<string>();
+					for (const [key, project] of Object.entries(manifest.projects)) {
+						if (project.scope !== LOCAL_RENDER_AHEAD_SCOPE && !key.startsWith(localPrefix)) {
+							cloudScopes.add(key.slice(0, key.indexOf('/')));
+							delete manifest.projects[key];
+						}
 					}
-				}
-				if (root) {
 					// Also remove any cloud_* scope directory even if absent from manifest.
 					try {
-						// SAFETY: Chromium OPFS directory handles implement async iterable `entries()`.
-						const iter = (
-							root as FileSystemDirectoryHandle & {
-								entries?: () => AsyncIterableIterator<[string, FileSystemHandle]>;
-							}
-						).entries?.();
+						const iter = root.entries?.();
 						if (iter) {
 							for await (const [name] of iter) {
 								if (name !== safeName(LOCAL_RENDER_AHEAD_SCOPE) && name !== MANIFEST_FILE) {
@@ -1042,44 +1456,35 @@ export class RenderAheadPieceStore {
 					} catch {
 						// Fall back to manifest scopes.
 					}
-					for (const scope of cloudScopes) {
+					for (const scopeDirName of cloudScopes) {
 						try {
-							await root.removeEntry(safeName(scope), { recursive: true });
+							await root.removeEntry(scopeDirName, { recursive: true });
 						} catch {
 							// Already removed.
 						}
 					}
-				}
-				await this.saveManifest(manifest);
+					await this.saveManifest(root, manifest);
+				});
 			});
 		await this.writeChain;
 	}
 
 	/** Remove everything under the render-ahead OPFS root (useful for tests and maintenance). */
 	async clearAll(): Promise<void> {
+		this.inFlightWrites.clear();
+		this.runFiles.clear();
+		this.exhaustedRuns.clear();
 		this.writeChain = this.writeChain
 			.catch(() => undefined)
 			.then(async () => {
-				const root = await this.adapter.getRoot();
-				if (root) {
-					try {
-						// SAFETY: Chromium OPFS directory handles implement async iterable `entries()`.
-						const iter = (
-							root as FileSystemDirectoryHandle & {
-								entries?: () => AsyncIterableIterator<[string, FileSystemHandle]>;
-							}
-						).entries?.();
-						if (iter) {
-							for await (const [name] of iter) {
-								await root.removeEntry(name, { recursive: true }).catch(() => undefined);
-							}
-						}
-					} catch {
-						// Ignore cleanup errors.
+				await this.withStoreLock(async () => {
+					const root = await this.adapter.getRoot();
+					if (root) {
+						await this.purgeRootEntries(root);
 					}
-				}
-				this.manifest = { version: FORMAT_VERSION, projects: {} };
-				this.manifestLoad = null;
+					this.manifest = this.emptyManifest();
+					this.initPromise = null;
+				});
 			});
 		await this.writeChain;
 	}
@@ -1096,7 +1501,10 @@ export class RenderAheadPieceStore {
 		}>;
 	}> {
 		await this.writeChain.catch(() => undefined);
-		const manifest = await this.loadManifest();
+		const manifest = await this.withStoreLock(async () => {
+			const root = await this.adapter.getRoot();
+			return root ? this.freshManifestLocked(root) : this.loadManifest();
+		});
 		const projects = Object.values(manifest.projects).map((p) => ({
 			scope: p.scope,
 			projectId: p.projectId,

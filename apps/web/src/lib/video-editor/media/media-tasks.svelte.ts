@@ -6,6 +6,7 @@ export type MediaTaskKind =
 	| 'waveform'
 	| 'scene-analysis'
 	| 'beat-detection'
+	| 'sound-sync'
 	| 'transcription'
 	| 'voice-generation'
 	| 'music-generation'
@@ -15,6 +16,7 @@ export type MediaTaskKind =
 	| 'stabilize'
 	| 'object-track'
 	| 'project-export'
+	| 'multicam'
 	| 'send-to-openpost';
 
 export type MediaTaskStatus = 'queued' | 'running' | 'cancelling';

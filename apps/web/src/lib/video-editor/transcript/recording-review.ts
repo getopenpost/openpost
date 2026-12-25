@@ -16,11 +16,28 @@ export interface RecordingReviewRange {
 
 type Interval = { start: number; end: number };
 
-function sameAudioSource(a: TimelineItem, b: TimelineItem, items: TimelineItem[]): boolean {
+const NO_GROUP_ITEMS: TimelineItem[] = [];
+
+function groupByLinkedId(items: readonly TimelineItem[]): Map<string, TimelineItem[]> {
+	const byGroup = new Map<string, TimelineItem[]>();
+	for (const item of items) {
+		if (!item.linkedGroupId) continue;
+		const list = byGroup.get(item.linkedGroupId);
+		if (list) list.push(item);
+		else byGroup.set(item.linkedGroupId, [item]);
+	}
+	return byGroup;
+}
+
+function sameAudioSourceInGroup(
+	a: TimelineItem,
+	b: TimelineItem,
+	groupItems: TimelineItem[]
+): boolean {
 	return (
 		a.id === b.id ||
-		findLinkedAudioCompanion(a, items)?.id === b.id ||
-		findLinkedAudioCompanion(b, items)?.id === a.id
+		findLinkedAudioCompanion(a, groupItems)?.id === b.id ||
+		findLinkedAudioCompanion(b, groupItems)?.id === a.id
 	);
 }
 
@@ -30,25 +47,41 @@ export function recordingAnalysisItemIds(
 	itemIds: readonly string[]
 ): string[] {
 	const selected = new Set(itemIds);
-	const groups = new Set(
-		items
-			.filter((item) => selected.has(item.id))
-			.flatMap((item) => (item.linkedGroupId ? [item.linkedGroupId] : []))
-	);
-	const allItems = [...items];
-	const result: TimelineItem[] = [];
-	const candidates = [
-		...items.filter((item) => selected.has(item.id)),
-		...items.filter(
-			(item) => !selected.has(item.id) && item.linkedGroupId && groups.has(item.linkedGroupId)
-		)
-	];
-	for (const item of candidates) {
-		if ((item.type !== 'audio' && item.type !== 'video') || !item.mediaId) continue;
-		if (result.some((candidate) => sameAudioSource(candidate, item, allItems))) continue;
-		result.push(item);
+	const byGroup = groupByLinkedId(items);
+	const groups = new Set<string>();
+	const selectedCandidates: TimelineItem[] = [];
+	for (const item of items) {
+		if (!selected.has(item.id)) continue;
+		selectedCandidates.push(item);
+		if (item.linkedGroupId) groups.add(item.linkedGroupId);
 	}
-	return result.map((item) => item.id);
+	const linkedCandidates: TimelineItem[] = [];
+	for (const groupId of groups) {
+		for (const item of byGroup.get(groupId) ?? NO_GROUP_ITEMS) {
+			if (!selected.has(item.id)) linkedCandidates.push(item);
+		}
+	}
+	const resultIds: string[] = [];
+	const acceptedByGroup = new Map<string, TimelineItem[]>();
+	const acceptedUngrouped = new Set<string>();
+	for (const item of [...selectedCandidates, ...linkedCandidates]) {
+		if ((item.type !== 'audio' && item.type !== 'video') || !item.mediaId) continue;
+		if (!item.linkedGroupId) {
+			if (acceptedUngrouped.has(item.id)) continue;
+			acceptedUngrouped.add(item.id);
+			resultIds.push(item.id);
+			continue;
+		}
+		const groupItems = byGroup.get(item.linkedGroupId) ?? NO_GROUP_ITEMS;
+		const accepted = acceptedByGroup.get(item.linkedGroupId);
+		if (accepted?.some((candidate) => sameAudioSourceInGroup(candidate, item, groupItems))) {
+			continue;
+		}
+		if (accepted) accepted.push(item);
+		else acceptedByGroup.set(item.linkedGroupId, [item]);
+		resultIds.push(item.id);
+	}
+	return resultIds;
 }
 
 function timelineRange(item: TimelineItem, range: Interval, fps: number): Interval | null {
@@ -73,15 +106,19 @@ function merge(intervals: Interval[]): Interval[] {
 }
 
 function intersect(left: Interval[], right: Interval[]): Interval[] {
-	return merge(
-		left.flatMap((a) =>
-			right.flatMap((b) => {
-				const start = Math.max(a.start, b.start);
-				const end = Math.min(a.end, b.end);
-				return end > start ? [{ start, end }] : [];
-			})
-		)
-	);
+	const a = merge(left);
+	const b = merge(right);
+	const result: Interval[] = [];
+	let i = 0;
+	let j = 0;
+	while (i < a.length && j < b.length) {
+		const start = Math.max(a[i]!.start, b[j]!.start);
+		const end = Math.min(a[i]!.end, b[j]!.end);
+		if (end > start) result.push({ start, end });
+		if (a[i]!.end < b[j]!.end) i += 1;
+		else j += 1;
+	}
+	return result;
 }
 
 function sourceBoundary(item: TimelineItem, frame: number, fps: number): number {
@@ -153,60 +190,82 @@ export function protectRecordingRanges<T extends RecordingReviewRange>(
 	if (!Number.isFinite(fps) || fps <= 0) return [];
 	const selected = new Set(itemIds);
 	const byId = new Map(items.map((item) => [item.id, item]));
+	const byGroup = groupByLinkedId(items);
 	const effectiveTracks = new Map(effectiveMediaTracks(tracks).map((track) => [track.id, track]));
 	const anySolo = [...effectiveTracks.values()].some((track) => track.solo);
-	const allItems = [...items];
 	const silence = new Map<string, Interval[]>();
 	for (const range of ranges) {
 		const item = byId.get(range.sourceItemId);
 		if (!item || range.kind !== 'pause') continue;
 		const mapped = timelineRange(item, range, fps);
-		if (mapped) silence.set(item.id, [...(silence.get(item.id) ?? []), mapped]);
+		if (!mapped) continue;
+		const list = silence.get(item.id);
+		if (list) list.push(mapped);
+		else silence.set(item.id, [mapped]);
 	}
-	const result: T[] = [];
-	for (const range of ranges) {
-		const item = byId.get(range.sourceItemId);
-		if (!item || !selected.has(item.id) || (item.type !== 'video' && item.type !== 'audio'))
-			continue;
-		const group = item.linkedGroupId
-			? items.filter((candidate) => candidate.linkedGroupId === item.linkedGroupId)
-			: [item];
-		// The cut owner skips locked members, which would leave a recording out of sync.
+	const ownerAllowedCache = new Map<string, Interval[]>();
+	const groupOwnersCache = new Map<string, TimelineItem[] | null>();
+	const resolveGroupOwners = (
+		item: TimelineItem
+	): { group: TimelineItem[]; owners: TimelineItem[] } | null => {
+		const groupKey = item.linkedGroupId ? `g:${item.linkedGroupId}` : `i:${item.id}`;
+		const group = item.linkedGroupId ? (byGroup.get(item.linkedGroupId) ?? [item]) : [item];
+		if (groupOwnersCache.has(groupKey)) {
+			const cached = groupOwnersCache.get(groupKey);
+			return cached ? { group, owners: cached } : null;
+		}
 		if (
 			group.some(
 				(candidate) =>
 					!effectiveTracks.has(candidate.trackId) || effectiveTracks.get(candidate.trackId)?.locked
 			)
-		)
-			continue;
+		) {
+			groupOwnersCache.set(groupKey, null);
+			return null;
+		}
 		const owners = group.filter((candidate) => {
 			const track = effectiveTracks.get(candidate.trackId);
 			return (
 				(candidate.type === 'audio' || candidate.type === 'video') &&
 				!candidate.audioDetached &&
-				!hasLinkedAudioCompanion(candidate, allItems) &&
+				!hasLinkedAudioCompanion(candidate, group) &&
 				track &&
 				!track.muted &&
 				track.visible !== false &&
 				(!anySolo || track.solo)
 			);
 		});
+		groupOwnersCache.set(groupKey, owners);
+		return { group, owners };
+	};
+	const result: T[] = [];
+	for (const range of ranges) {
+		const item = byId.get(range.sourceItemId);
+		if (!item || !selected.has(item.id) || (item.type !== 'video' && item.type !== 'audio'))
+			continue;
+		const resolved = resolveGroupOwners(item);
+		if (!resolved) continue;
+		const { group, owners } = resolved;
 		if (!owners.length || (range.kind !== 'pause' && owners.length > 1)) continue;
 		const mapped = timelineRange(item, range, fps);
 		if (!mapped) continue;
 		let safe = [mapped];
 		if (range.kind === 'pause') {
 			for (const owner of owners) {
-				// Outside this owner's active span it cannot contribute speech. Missing analysis
-				// inside that span is not silence, including a failed decoder or absent transcript.
-				const ownerSilence = group
-					.filter((candidate) => sameAudioSource(owner, candidate, allItems))
-					.flatMap((candidate) => silence.get(candidate.id) ?? []);
-				const allowed = [
-					{ start: Number.NEGATIVE_INFINITY, end: owner.from },
-					...ownerSilence,
-					{ start: owner.from + owner.durationInFrames, end: Number.POSITIVE_INFINITY }
-				];
+				let allowed = ownerAllowedCache.get(owner.id);
+				if (!allowed) {
+					// Outside this owner's active span it cannot contribute speech. Missing analysis
+					// inside that span is not silence, including a failed decoder or absent transcript.
+					const ownerSilence = group
+						.filter((candidate) => sameAudioSourceInGroup(owner, candidate, group))
+						.flatMap((candidate) => silence.get(candidate.id) ?? []);
+					allowed = merge([
+						{ start: Number.NEGATIVE_INFINITY, end: owner.from },
+						...ownerSilence,
+						{ start: owner.from + owner.durationInFrames, end: Number.POSITIVE_INFINITY }
+					]);
+					ownerAllowedCache.set(owner.id, allowed);
+				}
 				safe = intersect(safe, allowed);
 				if (!safe.length) break;
 			}

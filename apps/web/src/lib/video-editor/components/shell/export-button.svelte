@@ -22,6 +22,7 @@
 	import RenderQueueController from '../render-queue-controller.svelte';
 	import RenderProgress from '../render-progress.svelte';
 	import SavedExportsPanel from '../saved-exports-panel.svelte';
+	import CheckVideoSection from '../export/check-video-section.svelte';
 	import ExportDoneToast from '../export/export-done-toast.svelte';
 	import { downloadSavedExport, openSavedExport, postSavedExport } from '../export/export-actions';
 	import { jobPathText, jobSettingsText, jobStatusText } from '../export/export-job-text';
@@ -133,16 +134,8 @@
 		);
 	}
 
-	// Fetch the dialog module while the editor is idle so Export opens at once.
-	onMount(() => {
-		const prefetch = () => void loadExportDialog();
-		if (!globalThis.requestIdleCallback) {
-			const id = setTimeout(prefetch, 2000);
-			return () => clearTimeout(id);
-		}
-		const id = globalThis.requestIdleCallback(prefetch, { timeout: 5000 });
-		return () => globalThis.cancelIdleCallback(id);
-	});
+	// Export dialog loads on pointerenter/focus of the Export button or on first click,
+	// avoiding ~1 MB of export/mediabunny downloads during cold editor startup.
 
 	onMount(() => {
 		const statuses = new Map(get(renderQueueStore).jobs.map((job) => [job.id, job.status]));
@@ -274,6 +267,9 @@
 					{/if}
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto">
+					{#if popoverOpen && project}
+						<CheckVideoSection />
+					{/if}
 					{#if queueRows.length > 0}
 						<ul
 							class="divide-y divide-[var(--video-editor-border)] border-b border-[var(--video-editor-border)]"

@@ -1,6 +1,5 @@
 import { createBlankProject } from '../project/defaults';
 import type { ProjectTimeline, SubComposition } from '../project/types';
-import { TimelineFrameRenderer } from '../media/render-export';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { sequenceStore } from './sequence-store.svelte';
 
@@ -145,6 +144,7 @@ class CompoundThumbnailService {
 
 	private async render(composition: SubComposition, timeline: ProjectTimeline): Promise<string> {
 		const size = compoundThumbnailSize(composition.width, composition.height);
+		const { TimelineFrameRenderer } = await import('../media/render-export');
 		const renderer = new TimelineFrameRenderer(thumbnailProject(composition, timeline), size);
 		try {
 			const frame = compoundThumbnailFrame(composition.durationInFrames);

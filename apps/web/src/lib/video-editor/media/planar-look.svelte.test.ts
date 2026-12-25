@@ -14,7 +14,7 @@ import { planarEffects } from './planar-effects.ts';
 import { takePlanes } from './planar-frame-reader.ts';
 import { KernelMemory } from './planar-kernel/kernel-memory.ts';
 import { planarKernel } from './planar-kernel/kernel.ts';
-import { applyLook, bakeLook, type ConvertColours } from './planar-look.ts';
+import { applyLook, bakeDirectLut, bakeLook, type ConvertColours } from './planar-look.ts';
 
 const WIDTH = 256;
 const HEIGHT = 192; // 3 bands of 64 rows: gradients, saturated colours, noise.
@@ -594,6 +594,25 @@ describe('colour looks', () => {
 			const stats = measureCase(testCase);
 			// Every one of these genuinely violates the accuracy bar.
 			expect(stats.mean >= MEAN_LIMIT || stats.withinThreeRatio < WITHIN_THREE_MIN).toBe(true);
+		}
+	});
+
+	it('bakes standalone 3D LUTs directly without WebGL2 within the same accuracy bar', () => {
+		const { planes, rgba } = bt709Fixture;
+		for (const intensity of [1, 0.65]) {
+			const effects = [effect('gpu-lut', { ...buildSmoothCubeLut(17), intensity })];
+			const look = bakeDirectLut(kernel, memory, PICTURE_COLOURS, effects);
+			expect(look).not.toBeNull();
+			memory.bytes.set(planes, target.address);
+			applyLook(kernel, look!, target, all);
+			memory.give(look!);
+
+			expect(compositor.render(rgba, WIDTH, HEIGHT, effects, { time: 0 })).toBe(true);
+			expect(reader.read(gpuCanvas, refBuffer)).toBe(true);
+			const drawn = memory.bytes.subarray(target.address, target.address + planes.length);
+			const stats = comparePlanes(drawn, refBuffer);
+			expect(stats.mean).toBeLessThan(MEAN_LIMIT);
+			expect(stats.withinThreeRatio).toBeGreaterThanOrEqual(WITHIN_THREE_MIN);
 		}
 	});
 

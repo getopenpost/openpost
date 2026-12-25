@@ -754,6 +754,11 @@ export interface TimelineItem
 	sequenceColorGrade?: boolean;
 	mediaId?: string;
 	originId?: string;
+	/**
+	 * A piece of a camera group: which angle it shows, or whose sound it plays. `standIn` marks a
+	 * piece nobody chose, shown because the chosen camera was not recording.
+	 */
+	multicam?: { groupId: string; angleId: string; standIn?: boolean };
 	linkedGroupId?: string;
 	/** Reusable nested timeline referenced by composition and companion audio items. */
 	compositionId?: string;
@@ -992,7 +997,16 @@ export interface ProjectTimeline {
 	busAudioEq?: AudioEqSettings;
 }
 
+/** One recording of a camera group. Its clips sit on its own track, which holds its timing. */
+export interface MulticamAngle {
+	id: string;
+	name: string;
+	trackId: string;
+}
+
 export interface SubComposition {
+	/** Set on a camera group: synced recordings of one moment. Files without a picture come last. */
+	multicam?: { angles: MulticamAngle[]; soundId?: string };
 	pointerTracks?: PointerTrack[];
 	/** Editable hold between fixed entrance and exit events in a saved block. */
 	reusableHold?: { start: number; end: number };

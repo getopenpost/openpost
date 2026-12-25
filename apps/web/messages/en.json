@@ -9403,6 +9403,8 @@
 	"video_editor_definition_example_burn": "Film burn",
 	"video_editor_color_match": "Match color",
 	"video_editor_color_all_shots": "All shots of {name}",
+	"video_editor_pin_picture": "Keep in a corner",
+	"video_editor_pin_picture_images_only": "Choose an image on an unlocked track.",
 	"video_editor_color_match_reference": "Reference clip",
 	"video_editor_color_match_current_frame": "Playhead frame",
 	"video_editor_color_match_applied": "Color matched.",

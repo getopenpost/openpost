@@ -1,5 +1,6 @@
 ### Added
 
+- Video Editor: keep a logo in a corner for the whole video. Right-click the image and choose **Keep in a corner**. Agents can do the same for many images with one `item.pinToCorner` call.
 - Video Editor: select every shot of one camera with one click on the Color page, and change the camera of a selected shot in the inspector.
 - Video Editor: duplicate the main sequence, for example to make a vertical version. A logo keeps its size and corner when you fill the new frame.
 

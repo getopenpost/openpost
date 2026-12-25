@@ -33,8 +33,7 @@ export type LeftPanel =
 	| 'effects'
 	| 'transitions'
 	| 'elements'
-	| 'speech'
-	| 'ai';
+	| 'speech';
 export type LeftRailGroup = 'media' | 'text' | 'speech' | 'effects' | 'elements';
 export type MobileEditPane = 'assets' | 'program' | 'tools';
 export type PersistedPanelSize = 'sourceMonitorWidth' | 'scopesPanelWidth' | 'colorDockHeight';
@@ -47,8 +46,7 @@ export const ALL_LEFT_PANELS: readonly LeftPanel[] = [
 	'effects',
 	'transitions',
 	'elements',
-	'speech',
-	'ai'
+	'speech'
 ];
 
 /**
@@ -56,6 +54,8 @@ export const ALL_LEFT_PANELS: readonly LeftPanel[] = [
  * and Speech replaced Captions.
  */
 const RETIRED_LEFT_PANELS = new Map<string, LeftPanel>([
+	// The Assistant moved to its own panel.
+	['ai', 'media'],
 	['transcript', 'speech'],
 	['shapes', 'elements'],
 	['backgrounds', 'elements'],
@@ -73,15 +73,13 @@ const DEFAULT_LEFT_GROUP_PANELS = {
 	elements: 'elements'
 } satisfies Record<LeftRailGroup, LeftPanel>;
 
-export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup | 'ai' {
+export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup {
 	switch (panel) {
 		case 'stock':
 		case 'generate':
 			return 'media';
 		case 'transitions':
 			return 'effects';
-		case 'ai':
-			return 'ai';
 		default:
 			return panel;
 	}
@@ -121,7 +119,7 @@ export class EditorLayout {
 	/** Heavy panels stay mounted (hidden) once opened, keeping their state. */
 	stockPanelMounted = $state(false);
 	generatePanelMounted = $state(false);
-	assistantPanelMounted = $state(false);
+	assistantOpen = $state(false);
 
 	get leftPanel(): LeftPanel {
 		return this.#leftPanel;
@@ -131,7 +129,6 @@ export class EditorLayout {
 		this.#leftPanel = panel;
 		if (panel === 'stock') this.stockPanelMounted = true;
 		if (panel === 'generate') this.generatePanelMounted = true;
-		if (panel === 'ai') this.assistantPanelMounted = true;
 	}
 
 	/** Stored fractions plus any in-progress drag, per width bucket. */
@@ -164,8 +161,11 @@ export class EditorLayout {
 	readonly leftSidebarRail = $derived(
 		this.dockActive && !this.quickTrim && (this.leftSidebarCollapsed || this.theaterActive)
 	);
+	/** The Assistant takes the inspector's place beside the preview; phones show it as a sheet. */
+	readonly assistantDocked = $derived(this.assistantOpen && this.viewportWidth >= 1024);
 	readonly rightSidebarRail = $derived(
-		this.dockActive && (this.rightSidebarCollapsed || this.theaterActive || this.quickTrim)
+		this.dockActive &&
+			(this.rightSidebarCollapsed || this.theaterActive || this.quickTrim || this.assistantDocked)
 	);
 	readonly leftFullColumn = $derived(this.leftSidebarFullColumn && !this.theaterActive);
 	readonly rightFullColumn = $derived(this.rightSidebarFullColumn && !this.theaterActive);
@@ -350,6 +350,10 @@ export class EditorLayout {
 	}
 
 	toggleRightSidebar(): void {
+		if (this.assistantDocked) {
+			this.expandRightSidebar();
+			return;
+		}
 		const next = !this.rightSidebarCollapsed;
 		this.rightSidebarCollapsed = next;
 		editorSettings.set('rightSidebarCollapsed', next);
@@ -366,6 +370,7 @@ export class EditorLayout {
 
 	expandRightSidebar(): void {
 		if (this.theaterActive) this.setTheaterMode(false);
+		this.assistantOpen = false;
 		if (this.rightSidebarCollapsed) this.toggleRightSidebar();
 	}
 
@@ -390,7 +395,7 @@ export class EditorLayout {
 
 	openLeftPanel(panel: LeftPanel): void {
 		const group = leftGroupForPanel(panel);
-		if (group !== 'ai') this.leftGroupPanel = { ...this.leftGroupPanel, [group]: panel };
+		this.leftGroupPanel = { ...this.leftGroupPanel, [group]: panel };
 		this.leftPanel = panel;
 		this.expandLeftSidebar();
 	}
@@ -415,11 +420,6 @@ export class EditorLayout {
 		this.openLeftGroup(group);
 	}
 
-	activateLeftOption(value: LeftRailGroup | 'ai'): void {
-		if (value === 'ai') this.toggleLeftPanel('ai');
-		else this.toggleLeftGroup(value);
-	}
-
 	/** Restores the remembered rail panel for a freshly opened project. */
 	restoreLeftPanel(panel: string | null | undefined): void {
 		const restored =
@@ -431,7 +431,7 @@ export class EditorLayout {
 		}
 		const group = leftGroupForPanel(restored);
 		this.leftPanel = restored;
-		if (group !== 'ai') this.leftGroupPanel = { ...this.leftGroupPanel, [group]: restored };
+		this.leftGroupPanel = { ...this.leftGroupPanel, [group]: restored };
 	}
 
 	/** Opens a rail panel and shows the assets sheet on phones. */

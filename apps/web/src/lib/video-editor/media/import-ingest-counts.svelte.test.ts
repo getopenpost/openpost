@@ -4,6 +4,7 @@ import { createBlankProject } from '../project/defaults';
 import { createProject } from '../workspace-fs/projects';
 import { importFolderFiles, listFolderMedia } from './folder-media';
 import { mediaPool } from './pool.svelte';
+import { probeMediaFile } from './probe-client';
 
 const ONE_PIXEL_PNG_BASE64 =
 	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
@@ -68,4 +69,14 @@ describe('folder import and listing operation counts', () => {
 		expect(listing.files.every((file) => Boolean(file.media_id))).toBe(true);
 		expect(isSameEntrySpy.mock.calls.length).toBeLessThanOrEqual(fileCount);
 	}, 30_000);
+
+	it('rejects a truncated JPEG whose header is readable instead of accepting it without a thumbnail', async () => {
+		// Valid SOI + SOF0 (640x480) header, followed by a truncated SOS payload that fails decode.
+		const truncatedJpeg = new Uint8Array([
+			0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x01, 0xe0, 0x02, 0x80, 0x01, 0x01, 0x11, 0x00,
+			0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x12
+		]);
+		const file = new File([truncatedJpeg], 'damaged.jpg', { type: 'image/jpeg' });
+		await expect(probeMediaFile(file)).rejects.toThrow();
+	}, 15_000);
 });

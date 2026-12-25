@@ -2,6 +2,10 @@
  * Feeds `timeline.check` with cached per-file audio measurements (silences and
  * integrated loudness from OPFS `agent-analysis`) and cheap black start/end
  * frame checks using the existing Mediabunny CanvasSink frame reader.
+ *
+ * Results are stored keyed by media identity (id, size, content hash / mtime)
+ * and clip source range so a trim, slip, replace or project switch never reuses
+ * stale black-edge readings.
  */
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
@@ -17,39 +21,30 @@ import { timelineStore } from './stores/timeline-store.svelte';
 import type { SourceRange } from './source-range';
 import { getItemSourceSpanSeconds } from './utils/media-item-frames';
 import { effectiveMediaTracks } from './utils/track-groups';
+import {
+	clearLoadedTimelineCheckMeasurements,
+	clipBlackEdgeCacheKey,
+	mediaMeasurementFingerprint,
+	resolveLoadedTimelineCheckMeasurements,
+	setStoredTimelineCheckMeasurements,
+	type ClipBlackEdges,
+	type TimelineCheckMeasurements
+} from './check-measurements-state';
 
-export interface ClipBlackEdges {
-	start: boolean;
-	end: boolean;
-}
-
-export interface TimelineCheckMeasurements {
-	sourceSilencesByMedia: Map<string, SourceRange[]>;
-	sourceLoudnessByMedia: Map<string, number>;
-	clipBlackEdgesByItem: Map<string, ClipBlackEdges>;
-}
+export {
+	clearLoadedTimelineCheckMeasurements,
+	clipBlackEdgeCacheKey,
+	mediaMeasurementFingerprint,
+	resolveLoadedTimelineCheckMeasurements,
+	type ClipBlackEdges,
+	type TimelineCheckMeasurements
+};
 
 /** Keep black-frame inspection cheap inside `timeline.check`. */
 const MAX_CHEAP_BLACK_EDGE_CLIPS = 12;
 const MAX_CHEAP_FILE_BYTES = 250 * 1024 * 1024;
 const EDGE_FRAME_MAX_EDGE = 48;
 const SOURCE_EDGE_TOLERANCE_SECONDS = 0.15;
-
-let loadedMeasurements: TimelineCheckMeasurements | null = null;
-
-export function getLoadedTimelineCheckMeasurements(): TimelineCheckMeasurements {
-	return (
-		loadedMeasurements ?? {
-			sourceSilencesByMedia: new Map(),
-			sourceLoudnessByMedia: new Map(),
-			clipBlackEdgesByItem: new Map()
-		}
-	);
-}
-
-export function clearLoadedTimelineCheckMeasurements(): void {
-	loadedMeasurements = null;
-}
 
 /** Cheaply inspect the first and last frame of one video clip using the existing frame reader. */
 async function readClipEdgeBlackness(
@@ -107,7 +102,8 @@ async function readClipEdgeBlackness(
 
 /**
  * Load cached audio measurements (silences and loudness) and cheap clip-edge
- * black-frame checks for the current timeline, storing them for `runLiveTimelineCheck`.
+ * black-frame checks for the current timeline, storing them keyed by media
+ * identity and source range for `runLiveTimelineCheck`.
  */
 export async function loadTimelineCheckMeasurements(options?: {
 	items?: readonly TimelineItem[];
@@ -130,9 +126,9 @@ export async function loadTimelineCheckMeasurements(options?: {
 	const offlineMediaIds =
 		options?.offlineMediaIds ?? new Set(mediaRecovery.sourceIssues.map((issue) => issue.mediaId));
 
-	const sourceSilencesByMedia = new Map<string, SourceRange[]>();
-	const sourceLoudnessByMedia = new Map<string, number>();
-	const clipBlackEdgesByItem = new Map<string, ClipBlackEdges>();
+	const sourceSilencesByFingerprint = new Map<string, SourceRange[]>();
+	const sourceLoudnessByFingerprint = new Map<string, number>();
+	const clipBlackEdgesByKey = new Map<string, ClipBlackEdges>();
 
 	// 1. Gather cached silences and loudness for every referenced media asset (zero audio decoding).
 	const mediaIds = new Set<string>();
@@ -146,27 +142,28 @@ export async function loadTimelineCheckMeasurements(options?: {
 		[...mediaIds].map(async (mediaId) => {
 			const media = mediaEntries.get(mediaId)?.media;
 			if (!media) return;
+			const fp = mediaMeasurementFingerprint(media);
 			const [cachedAudio, cachedProbe] = await Promise.all([
 				readCachedAudioAnalysis(media).catch(() => null),
 				readCachedMediaQuickProbe(media).catch(() => null)
 			]);
 			probeByMedia.set(mediaId, cachedProbe);
 			if (cachedAudio) {
-				sourceSilencesByMedia.set(mediaId, cachedAudio.silences);
+				sourceSilencesByFingerprint.set(fp, cachedAudio.silences);
 				if (cachedAudio.integratedLufs !== null) {
-					sourceLoudnessByMedia.set(mediaId, cachedAudio.integratedLufs);
+					sourceLoudnessByFingerprint.set(fp, cachedAudio.integratedLufs);
 				}
 			}
 			if (cachedProbe) {
-				if (!sourceSilencesByMedia.has(mediaId) && cachedProbe.silencesFullCoverage) {
-					sourceSilencesByMedia.set(mediaId, cachedProbe.silences);
+				if (!sourceSilencesByFingerprint.has(fp) && cachedProbe.silencesFullCoverage) {
+					sourceSilencesByFingerprint.set(fp, cachedProbe.silences);
 				}
 				if (
-					!sourceLoudnessByMedia.has(mediaId) &&
+					!sourceLoudnessByFingerprint.has(fp) &&
 					cachedProbe.loudnessMeasured &&
 					cachedProbe.loudnessLufs !== null
 				) {
-					sourceLoudnessByMedia.set(mediaId, cachedProbe.loudnessLufs);
+					sourceLoudnessByFingerprint.set(fp, cachedProbe.loudnessLufs);
 				}
 			}
 		})
@@ -188,16 +185,18 @@ export async function loadTimelineCheckMeasurements(options?: {
 		if (!media || entry?.status === 'failed' || offlineMediaIds.has(media.id)) continue;
 
 		const span = getItemSourceSpanSeconds(item, fps);
-		if (!span) continue;
+		const edgeKey = clipBlackEdgeCacheKey(item, media, fps);
+		if (!span || !edgeKey) continue;
+		if (clipBlackEdgesByKey.has(edgeKey)) continue;
 
 		const probe = probeByMedia.get(media.id);
 		const coversStart = span.start <= SOURCE_EDGE_TOLERANCE_SECONDS;
 		const coversEnd =
 			media.duration > 0 && media.duration - span.end <= SOURCE_EDGE_TOLERANCE_SECONDS;
 		if (probe && probe.blackStart !== null && probe.blackEnd !== null && coversStart && coversEnd) {
-			clipBlackEdgesByItem.set(item.id, {
-				start: probe.blackStart,
-				end: probe.blackEnd
+			clipBlackEdgesByKey.set(edgeKey, {
+				start: item.isReversed ? probe.blackEnd : probe.blackStart,
+				end: item.isReversed ? probe.blackStart : probe.blackEnd
 			});
 			continue;
 		}
@@ -206,21 +205,19 @@ export async function loadTimelineCheckMeasurements(options?: {
 		if (decodedCount >= MAX_CHEAP_BLACK_EDGE_CLIPS) continue;
 		if (media.fileSize > MAX_CHEAP_FILE_BYTES) continue;
 		decodedCount++;
-		const edgeResult = await readClipEdgeBlackness(
-			media,
-			span.start,
-			Math.max(span.start, span.end - 1 / fps)
-		);
+		const firstTime = item.isReversed ? Math.max(span.start, span.end - 1 / fps) : span.start;
+		const lastTime = item.isReversed ? span.start : Math.max(span.start, span.end - 1 / fps);
+		const edgeResult = await readClipEdgeBlackness(media, firstTime, lastTime);
 		if (edgeResult) {
-			clipBlackEdgesByItem.set(item.id, edgeResult);
+			clipBlackEdgesByKey.set(edgeKey, edgeResult);
 		}
 	}
 
-	const measurements: TimelineCheckMeasurements = {
-		sourceSilencesByMedia,
-		sourceLoudnessByMedia,
-		clipBlackEdgesByItem
-	};
-	loadedMeasurements = measurements;
-	return measurements;
+	setStoredTimelineCheckMeasurements({
+		sourceSilencesByFingerprint,
+		sourceLoudnessByFingerprint,
+		clipBlackEdgesByKey
+	});
+
+	return resolveLoadedTimelineCheckMeasurements(items, mediaEntries, fps);
 }

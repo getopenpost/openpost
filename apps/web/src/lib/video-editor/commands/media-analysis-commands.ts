@@ -1,14 +1,15 @@
 /**
  * Editor command for ranking good moments across a source or folder using
- * locally available signals (speech, laughter, applause, movement, sharpness,
- * camera stability, and faces when a local detector exists).
+ * locally available signals (speech, possible applause, movement, sharpness,
+ * audio level, and burst-measured camera stability). Heavy analysis code is
+ * dynamically imported inside `run` so editor first load stays lean.
  */
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { editorSession } from '../editor.svelte';
-import { findGoodMoments } from '../media/good-moments';
+import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { captureSourceTranscriptStorage } from '../workspace-fs/source-transcripts';
 import { commandFailure, defineEditorCommand } from './types';
@@ -49,7 +50,7 @@ export const goodMomentsCommand = defineEditorCommand({
 	label: m.video_editor_good_moments,
 	scope: 'global',
 	description:
-		'Rank the best usable ranges across one mediaId, up to 200 mediaIds, or a folder using existing local signals (transcript speech, detected laughter and applause, movement, sharpness, audio level, camera stability, and browser faces if available) with a plain-word reason for each moment. No new models, no uploads. Read-only.',
+		'Rank the best usable ranges across one mediaId, up to 200 mediaIds, or a folder using existing local signals (transcript speech, possible applause, movement, sharpness, audio level, and burst-measured camera stability) with a plain-word reason for each moment. No new models, no uploads. Read-only and cancellable.',
 	exclusive: true,
 	args: z.strictObject({
 		mediaId: z.string().min(1).optional(),
@@ -66,13 +67,29 @@ export const goodMomentsCommand = defineEditorCommand({
 		if (targets.length === 0) {
 			return commandFailure('missing_source', 'No matching video or audio media found');
 		}
+		const controller = new AbortController();
+		const scopeKey = args.mediaId ?? args.folder ?? `batch-${targets.length}`;
+		const taskId = mediaTaskId('scene-analysis', `good-moments:${scopeKey}`);
+		const revision = mediaTasks.start({
+			id: taskId,
+			kind: 'scene-analysis',
+			mediaId: targets.length === 1 ? targets[0]!.id : undefined,
+			label:
+				targets.length === 1
+					? targets[0]!.fileName
+					: `${m.video_editor_good_moments()} (${targets.length})`,
+			progress: null,
+			onCancel: () => controller.abort()
+		});
 		try {
+			const { findGoodMoments } = await import('../media/good-moments');
 			const result = await findGoodMoments(targets, {
 				limit: args.limit,
 				minSeconds: args.minSeconds,
 				maxSeconds: args.maxSeconds,
 				targetSeconds: args.targetSeconds,
-				storage: captureSourceTranscriptStorage(editorSession.storageWorkspaceId)
+				storage: captureSourceTranscriptStorage(editorSession.storageWorkspaceId),
+				signal: controller.signal
 			});
 			return {
 				ok: true as const,
@@ -82,6 +99,8 @@ export const goodMomentsCommand = defineEditorCommand({
 		} catch (error) {
 			if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
 			return commandFailure('failed', toUserMessage(error, 'Could not rank moments'));
+		} finally {
+			mediaTasks.finish(taskId, revision);
 		}
 	}
 });

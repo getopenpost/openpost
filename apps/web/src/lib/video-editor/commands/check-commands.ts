@@ -17,11 +17,14 @@ import {
 	type TimelineCheckReport
 } from '../timeline/check-timeline';
 import {
-	getLoadedTimelineCheckMeasurements,
-	loadTimelineCheckMeasurements,
+	resolveLoadedTimelineCheckMeasurements,
 	type TimelineCheckMeasurements
-} from '../timeline/check-measurements';
-export { loadTimelineCheckMeasurements };
+} from '../timeline/check-measurements-state';
+
+export async function loadTimelineCheckMeasurements(): Promise<TimelineCheckMeasurements> {
+	const mod = await import('../timeline/check-measurements');
+	return mod.loadTimelineCheckMeasurements();
+}
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import {
 	loadTimelineTranscripts,
@@ -98,7 +101,9 @@ export function runLiveTimelineCheck(options?: {
 	);
 	const offlineMediaIds = new Set(mediaRecovery.sourceIssues.map((issue) => issue.mediaId));
 	const words = transcriptWordsByMedia(timelineStore.items, timelineStore.fps);
-	const measurements = options?.measurements ?? getLoadedTimelineCheckMeasurements();
+	const measurements =
+		options?.measurements ??
+		resolveLoadedTimelineCheckMeasurements(timelineStore.items, mediaEntries, timelineStore.fps);
 
 	return checkTimeline({
 		items: timelineStore.items,

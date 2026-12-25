@@ -8,7 +8,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { addGeneratedSubtitleItem } from './transcribe-action';
 import { timelineTranscript } from './timeline-transcript.svelte';
 import { deletedWordGaps } from './deleted-words';
-import { speechScopeClipIds } from './speech-workflow.svelte';
+import { speechPlainText, speechScopeClipIds } from './speech-workflow.svelte';
 import {
 	removeTranscriptItemRanges,
 	restoreRemovedSourceRange
@@ -381,4 +381,15 @@ it('reads a talk filmed by two cameras once, from the microphone', () => {
 	});
 	expect(speechScopeClipIds('timeline')).toEqual(['microphone']);
 	expect(speechScopeClipIds('clip', ['shot-2'])).toEqual(['microphone']);
+});
+
+it('puts an answer in a paragraph of its own, but not a breath inside a sentence', () => {
+	talk([
+		['How', 0, 0.4],
+		['many?', 0.4, 1],
+		['About', 1.6, 2],
+		['fifty', 2.6, 3],
+		['loaves.', 3, 3.5]
+	]);
+	expect(speechPlainText(timelineTranscript(), FPS)).toBe('How many?\n\nAbout fifty loaves.');
 });

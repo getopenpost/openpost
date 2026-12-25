@@ -42,6 +42,7 @@
 	import {
 		formatSpeechSeconds,
 		formatSpeechTime,
+		startsParagraph,
 		wordsDurationSeconds
 	} from '../../transcript/speech-workflow.svelte';
 
@@ -212,8 +213,7 @@
 			const group = groups.at(-1);
 			if (
 				!previous ||
-				previous.mediaId !== word.mediaId ||
-				word.timelineStartFrame - previous.timelineEndFrame >= fps ||
+				startsParagraph(previous, word, fps) ||
 				(group && group.length >= 40 && /[.!?]$/.test(previous.text)) ||
 				// Unpunctuated speech still breaks into paragraphs so long
 				// transcripts can render only the paragraphs near the view.

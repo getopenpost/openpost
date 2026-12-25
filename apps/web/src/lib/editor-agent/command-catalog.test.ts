@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { EditorCommandRegistry } from '#lib/video-editor/commands/registry.ts';
 import { agentCommandEntriesFor } from './command-catalog';
 import { loadRegisteredEditorCommands } from './registered-commands';
@@ -30,8 +30,13 @@ async function loadAllRegisteredCommands() {
 }
 
 describe('Video Editor agent command catalog', () => {
-	it('gives every agent-exposed command a unique, concise description under 300 characters', async () => {
-		const commands = await loadAllRegisteredCommands();
+	let commands: Awaited<ReturnType<typeof loadAllRegisteredCommands>>;
+	// Loading every command module can take longer than one test on a busy computer.
+	beforeAll(async () => {
+		commands = await loadAllRegisteredCommands();
+	}, 60_000);
+
+	it('gives every agent-exposed command a unique, concise description under 300 characters', () => {
 		const registry = new EditorCommandRegistry();
 		registry.register(commands);
 		const entries = agentCommandEntriesFor(registry);
@@ -75,8 +80,7 @@ describe('Video Editor agent command catalog', () => {
 		expect(duplicateDescriptions).toEqual([]);
 	});
 
-	it('matches commands by search keywords through agentCommandEntries', async () => {
-		const commands = await loadAllRegisteredCommands();
+	it('matches commands by search keywords through agentCommandEntries', () => {
 		const registry = new EditorCommandRegistry();
 		registry.register(commands);
 

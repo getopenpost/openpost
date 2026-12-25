@@ -131,9 +131,7 @@ function resolveTarget(args: { itemId?: string; mediaId?: string }): ResolvedBea
 			return {
 				item: null,
 				media: null,
-				error:
-					m.video_editor_beat_unsupported_clip?.() ??
-					'Beat detection works on audio and video clips.'
+				error: m.video_editor_beat_unsupported_clip()
 			};
 		}
 		const media = item.mediaId ? (mediaPool.get(item.mediaId) ?? null) : null;
@@ -141,7 +139,7 @@ function resolveTarget(args: { itemId?: string; mediaId?: string }): ResolvedBea
 			return {
 				item: null,
 				media: null,
-				error: m.video_editor_beat_missing_media?.() ?? 'Source media not found.'
+				error: m.video_editor_beat_missing_media()
 			};
 		}
 		return { item, media };
@@ -183,10 +181,7 @@ export const detectBeatsCommand = defineEditorCommand({
 			return commandFailure('missing', target.error ?? m.video_editor_command_reason_select_clip());
 		}
 		if (target.media.hasAudio === false || target.media.audioCodecSupported === false) {
-			return commandFailure(
-				'unsupported',
-				m.video_editor_beat_unsupported_audio?.() ?? 'This media has no decodable audio.'
-			);
+			return commandFailure('unsupported', m.video_editor_beat_unsupported_audio());
 		}
 		const controller = new AbortController();
 		const taskId = mediaTaskId('beat-detection', target.item?.id ?? target.media.id);

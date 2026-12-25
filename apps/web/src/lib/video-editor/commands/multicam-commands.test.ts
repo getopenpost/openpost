@@ -422,9 +422,7 @@ it('drops the tracks it empties in the same undo step, never one that was empty 
 		clip('sound', 'a2', 'audio')
 	]);
 
-	await create({
-		mediaIds: undefined,
-		names: undefined,
+	await run('multicam.create', {
 		itemIds: ['clip-wide', 'clip-close', 'clip-sound'],
 		offsets: OFFSETS.filter(({ media_id }) => media_id !== 'phone')
 	});

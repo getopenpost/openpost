@@ -3,10 +3,16 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/entitlements"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -192,7 +198,9 @@ func TestPublicationListFindsPostsByAccountAndVersion(t *testing.T) {
 func TestPublicationActivityBucketCountsMatchBucketsAndReviewScope(t *testing.T) {
 	t.Parallel()
 	db := testdb.New(t)
-	seedFKWorkspace(t, db, "studio", "", "author")
+	seedFKWorkspace(t, db, "studio", "", "author", "user-1")
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "studio", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
+	require.NoError(t, err)
 	seedFKWorkspace(t, db, "other", "", "author")
 	day := time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)
 	dismissed := day.Add(10 * time.Minute)
@@ -208,7 +216,7 @@ func TestPublicationActivityBucketCountsMatchBucketsAndReviewScope(t *testing.T)
 		{ID: "failed-dismissed", WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusFailed, FailureDismissedAt: dismissed, ScheduledAt: day, CreatedAt: day, UpdatedAt: day},
 		{ID: "other-ws", WorkspaceID: "other", CreatedByID: "author", ContentProfile: models.ContentProfileShortText, Status: models.PublicationStatusScheduled, ScheduledAt: day, CreatedAt: day, UpdatedAt: day},
 	}
-	_, err := db.NewInsert().Model(&rows).Exec(t.Context())
+	_, err = db.NewInsert().Model(&rows).Exec(t.Context())
 	require.NoError(t, err)
 
 	h := &PublicationHandler{db: db}
@@ -231,6 +239,25 @@ func TestPublicationActivityBucketCountsMatchBucketsAndReviewScope(t *testing.T)
 		require.NoError(t, err)
 		require.Equal(t, want, page.TotalCount, "bucket %s count should match list query", bucket)
 	}
+
+	// Posts reads every tab count from the headers of its first page.
+	server := echo.New()
+	NewPublicationHandler(db, testAuthenticator{}, entitlements.NewSelfHostedService()).
+		RegisterRoutes(humaecho.NewV4WithGroup(server, server.Group("/api/v1"), huma.DefaultConfig("Test", "1")))
+	list := func(query string) http.Header {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/publications?workspace_id=studio"+query, nil)
+		request.Header.Set("Authorization", "Bearer web-token")
+		response := httptest.NewRecorder()
+		server.ServeHTTP(response, request)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		return response.Header()
+	}
+	first := list("&activity_bucket=failed")
+	require.Equal(t, []string{"3"}, first.Values("X-Activity-Count-Scheduled"))
+	require.Equal(t, []string{"1"}, first.Values("X-Activity-Count-Published"))
+	require.Equal(t, []string{"1"}, first.Values("X-Activity-Count-Failed"))
+	require.Equal(t, []string{"3"}, first.Values("X-Activity-Count-Draft"))
+	require.Empty(t, list("").Values("X-Activity-Count-Scheduled"), "a read outside Posts carries no tab counts")
 
 	reviewerID := "reviewer-without-assignments"
 	reviewerCounts, err := h.countActivityBuckets(t.Context(), "studio", reviewerID)

@@ -48,6 +48,7 @@ import {
 	saveDefinition,
 	type DefinitionDraft
 } from './store.svelte';
+import { svgOutlines } from './svg-shape';
 import { definitionReference } from './types';
 
 const WIDTH = 160;
@@ -323,6 +324,21 @@ describe('transitions and effects made by hand', () => {
 		near(pixel(late, 40, 45), RED, 12);
 		near(pixel(late, 120, 45), BLUE, 12);
 	}, 60_000);
+
+	it('keeps the outlines of a filled drawing and refuses one drawn as lines', () => {
+		const drawing = (attributes: string, inner = '') =>
+			svgOutlines(
+				`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" ${attributes}>${inner}<path d="M4 4H20V20Z"/></svg>`
+			);
+		expect(drawing('fill="#123456"')).toEqual({
+			type: 'path',
+			viewBox: [0, 0, 24, 24],
+			paths: ['M4 4H20V20Z']
+		});
+		expect(drawing('fill="none" stroke="currentColor" stroke-width="2"')).toBeNull();
+		expect(drawing('style="fill: none; stroke: #000"')).toBeNull();
+		expect(drawing('', '<style>path{fill:none;stroke:#000}</style>')).toBeNull();
+	});
 
 	it('shows an effect draft after a transition draft used the same preview', async () => {
 		const drafts: DefinitionDraft[] = [

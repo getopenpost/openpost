@@ -33,6 +33,9 @@ function outline(element: Element): string | null {
 	}
 }
 
+/** Moved, cut or drawn as lines: filling the bare path would show another shape. */
+const NOT_AN_OUTLINE = '[transform],[clip-path],[mask],[fill="none"],[stroke]:not([stroke="none"])';
+const LINE_STYLE = /fill:\s*none|stroke:\s*(?!none)[^\s;]/;
 const DRAWS = 'path,rect,circle,ellipse,polygon,polyline,line,text,image,use,foreignObject';
 
 export function svgOutlines(text: string): Extract<ShapeSource, { type: 'path' }> | null {
@@ -50,10 +53,15 @@ export function svgOutlines(text: string): Extract<ShapeSource, { type: 'path' }
 	const drawn = [...root.querySelectorAll(DRAWS)].filter(
 		(element) => !element.closest('defs,clipPath,mask,symbol')
 	);
-	const moved = root.querySelector('[transform],[clip-path],[mask]');
+	const beyondOutlines =
+		root.matches(NOT_AN_OUTLINE) ||
+		root.querySelector(NOT_AN_OUTLINE) ||
+		[...root.querySelectorAll('[style],style'), root].some((element) =>
+			LINE_STYLE.test(element.getAttribute('style') ?? element.textContent)
+		);
 	const paths = drawn.map(outline).filter((path) => path !== null);
 	const whole = drawn.length > 0 && paths.length === drawn.length;
-	return !whole || moved || viewBox[2] <= 0 || viewBox[3] <= 0
+	return !whole || beyondOutlines || viewBox[2] <= 0 || viewBox[3] <= 0
 		? null
 		: { type: 'path', viewBox, paths };
 }

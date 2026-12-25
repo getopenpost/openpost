@@ -1,10 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
 import { ImageEditorController } from '../editor.svelte';
 import { blankImageEditorDocument } from '../document';
-import { isLocalImageEditorMediaID } from '../local-media-url';
-import { listGuestImageEditorMedia } from '../local-persistence';
+import { storeGuestImageEditorMedia } from '../local-persistence';
 import Fixture from './asset-panel.fixture.svelte';
 import '../../../routes/layout.css';
 
@@ -46,17 +45,40 @@ function imageMediaIDs(editor: ImageEditorController): string[] {
 	);
 }
 
-it('adds a guest design upload as device media on the canvas', async () => {
-	const designID = `local_${crypto.randomUUID()}`;
-	const editor = editorFor(designID, 'local');
-	const screen = render(Fixture, { editor, guestMode: true });
+it('hands files chosen on this device to the editor', async () => {
+	const editor = editorFor(`local_${crypto.randomUUID()}`, 'local');
+	const onfiles = vi.fn();
+	const screen = render(Fixture, { editor, guestMode: true, onfiles });
 	const input = screen.container.querySelector<HTMLInputElement>('input[type=file]')!;
 
 	await userEvent.upload(input, await pngFile('guest.png'));
 
-	await expect.poll(() => imageMediaIDs(editor)).toHaveLength(1);
-	expect(isLocalImageEditorMediaID(imageMediaIDs(editor)[0])).toBe(true);
-	expect((await listGuestImageEditorMedia(designID)).map((item) => item.id)).toEqual(
-		imageMediaIDs(editor)
-	);
+	await expect.poll(() => onfiles.mock.calls.length).toBe(1);
+	expect(onfiles.mock.calls[0][0].map((file: File) => file.name)).toEqual(['guest.png']);
+});
+
+it('puts a chosen picture in the place of the one being replaced', async () => {
+	const designID = `local_${crypto.randomUUID()}`;
+	const editor = editorFor(designID, 'local');
+	const old = await storeGuestImageEditorMedia(designID, await pngFile('old.png'));
+	const next = await storeGuestImageEditorMedia(designID, await pngFile('next.png'));
+	editor.addImage({ id: old.id, name: 'old.png', width: 8, height: 8 });
+	const layerID = editor.selectedLayers[0].id;
+	const place = { ...editor.selectedLayers[0].transform };
+	editor.startReplacing(layerID);
+	const ondone = vi.fn();
+	const screen = render(Fixture, { editor, guestMode: true, ondone });
+
+	await expect.element(screen.getByRole('heading', { name: 'Replace image' })).toBeVisible();
+	await expect
+		.element(screen.getByRole('button', { name: 'Rectangle', exact: true }))
+		.not.toBeInTheDocument();
+	await screen.getByRole('button', { name: /next\.png/ }).click();
+
+	await expect.poll(() => imageMediaIDs(editor)).toEqual([next.id]);
+	expect(editor.activePage!.layers[0].id).toBe(layerID);
+	expect(editor.activePage!.layers[0].transform).toEqual(place);
+	expect(ondone).toHaveBeenCalledOnce();
+	editor.undo();
+	expect(imageMediaIDs(editor)).toEqual([old.id]);
 });

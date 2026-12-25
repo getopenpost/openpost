@@ -41,7 +41,7 @@
 		(config.data?.presets ?? []).filter((preset) => preset.key !== 'custom')
 	);
 	let selected = $state.raw<string[]>([]);
-	let mode = $state<ImageEditorResizeMode>('fit');
+	let mode = $state<ImageEditorResizeMode>('smart');
 	let busy = $state(false);
 	let progress = $state('');
 	let error = $state('');
@@ -145,6 +145,7 @@
 					disabled={busy}
 					onValueChange={(value) => (mode = value as ImageEditorResizeMode)}
 					options={[
+						{ value: 'smart', label: m.image_editor_resize_smart() },
 						{ value: 'fit', label: m.video_editor_frame_fit() },
 						{ value: 'fill', label: m.video_editor_frame_fill() }
 					]}

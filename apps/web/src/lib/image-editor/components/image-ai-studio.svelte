@@ -117,7 +117,7 @@
 		operation = next;
 		open = true;
 	}
-	function openStudio() {
+	export function openStudio() {
 		openFor(hasSelection ? 'fill' : canEditImage ? 'edit' : 'generate');
 	}
 	function stateLabel(run: ImageGenerationRun) {
@@ -221,7 +221,7 @@
 <IconTooltip label={unavailable ? m.image_ai_unconfigured() : m.image_ai_title()}>
 	{#snippet trigger(props)}
 		{#if unavailable}
-			<span {...props} class="inline-flex">
+			<span {...props} class="hidden sm:inline-flex">
 				<Button
 					variant="ghost"
 					size="sm"
@@ -237,7 +237,7 @@
 				{...props}
 				variant={open ? 'secondary' : 'ghost'}
 				size="sm"
-				class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+				class="hidden h-8 shrink-0 px-2 sm:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 				onclick={openStudio}
 				aria-label={m.image_ai_title()}
 			>

@@ -60,24 +60,52 @@ func (r *Repository) AuthorizationForAccount(
 	if account.Platform == capabilities.ProviderTelegram {
 		return r.telegramAuthorization(ctx, account, now)
 	}
-	if strings.TrimSpace(account.OAuthGrantID) == "" {
-		return AuthorizationForAccount(account, nil, now), nil
+	authorizations, err := r.OAuthAuthorizations(ctx, []models.SocialAccount{account}, now)
+	return authorizations[account.ID], err
+}
+
+// OAuthAuthorizations reads the grants of many accounts at once. It leaves out
+// accounts that are authorized by a bot installation or a publishing
+// connection instead.
+func (r *Repository) OAuthAuthorizations(
+	ctx context.Context,
+	accounts []models.SocialAccount,
+	now time.Time,
+) (map[string]AuthorizationEvidence, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("provider readiness repository is unavailable")
 	}
-	var grant models.OAuthGrant
-	err := r.db.NewSelect().Model(&grant).
-		Where("id = ?", account.OAuthGrantID).
-		Where("workspace_id = ?", account.WorkspaceID).
-		Where("provider = ?", account.Platform).
-		Where("instance_url = ?", account.InstanceURL).
-		Limit(1).
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return AuthorizationForAccount(account, nil, now), nil
+	grantIDs := []string{}
+	oauthAccounts := make([]models.SocialAccount, 0, len(accounts))
+	for _, account := range accounts {
+		if account.PublishingConnectionID != "" || account.Platform == capabilities.ProviderTelegram {
+			continue
+		}
+		oauthAccounts = append(oauthAccounts, account)
+		if strings.TrimSpace(account.OAuthGrantID) != "" {
+			grantIDs = append(grantIDs, account.OAuthGrantID)
+		}
 	}
-	if err != nil {
-		return AuthorizationEvidence{}, fmt.Errorf("load provider authorization: %w", err)
+	grants := map[string]*models.OAuthGrant{}
+	if len(grantIDs) > 0 {
+		var rows []models.OAuthGrant
+		if err := r.db.NewSelect().Model(&rows).Where("id IN (?)", bun.List(grantIDs)).Scan(ctx); err != nil {
+			return nil, fmt.Errorf("load provider authorizations: %w", err)
+		}
+		for i := range rows {
+			grants[rows[i].ID] = &rows[i]
+		}
 	}
-	return AuthorizationForAccount(account, &grant, now), nil
+	authorizations := make(map[string]AuthorizationEvidence, len(oauthAccounts))
+	for _, account := range oauthAccounts {
+		// A grant counts only for the workspace, provider and server it was given for.
+		grant := grants[account.OAuthGrantID]
+		if grant != nil && (grant.WorkspaceID != account.WorkspaceID || grant.Provider != account.Platform || grant.InstanceURL != account.InstanceURL) {
+			grant = nil
+		}
+		authorizations[account.ID] = AuthorizationForAccount(account, grant, now)
+	}
+	return authorizations, nil
 }
 
 // Telegram grants posting access to the installed bot, without a user OAuth grant.
@@ -217,7 +245,13 @@ func (r *Repository) EffectiveRuntimeControl(ctx context.Context, subject Subjec
 	if len(rows) == 0 {
 		return RuntimeControl{}, ErrLedgerFactNotFound
 	}
+	return reduceRuntimeControlEvents(rows)
+}
 
+func reduceRuntimeControlEvents(rows []models.ProviderRuntimeControlEvent) (RuntimeControl, error) {
+	if len(rows) == 0 {
+		return RuntimeControl{}, ErrLedgerFactNotFound
+	}
 	seenScopes := make(map[string]struct{}, len(rows))
 	effective := RuntimeControl{State: RuntimeControlStateEnabled}
 	found := false
@@ -241,6 +275,124 @@ func (r *Repository) EffectiveRuntimeControl(ctx context.Context, subject Subjec
 		return RuntimeControl{}, ErrLedgerFactNotFound
 	}
 	return effective, nil
+}
+
+func runtimeControlMatchesSubject(row models.ProviderRuntimeControlEvent, subject Subject) bool {
+	covers := func(scope, value string) bool { return scope == "" || scope == value }
+	return row.Provider == subject.Provider &&
+		covers(row.AppFingerprint, subject.AppFingerprint) &&
+		covers(row.DeploymentEnvironment, string(subject.DeploymentEnvironment)) &&
+		covers(row.ProviderEnvironment, string(subject.ProviderEnvironment)) &&
+		covers(row.InstanceFingerprint, subject.InstanceFingerprint) &&
+		covers(row.AccountKind, subject.AccountKind) &&
+		covers(row.OutputProfile, subject.OutputProfile) &&
+		covers(row.Operation, string(subject.Operation)) &&
+		covers(row.PolicyMode, subject.PolicyMode)
+}
+
+type batchLedger interface {
+	allLatestApprovalReviews(ctx context.Context) (map[string]*ApprovalReview, error)
+	allActiveRuntimeControls(ctx context.Context, now time.Time) (map[string][]models.ProviderRuntimeControlEvent, error)
+	allLatestCertifications(ctx context.Context) (map[string]certificationBatchEntry, error)
+}
+
+type certificationBatchEntry struct {
+	value *CertificationEvidence
+	err   error
+}
+
+type batchAuthorizationSource interface {
+	OAuthAuthorizations(ctx context.Context, accounts []models.SocialAccount, now time.Time) (map[string]AuthorizationEvidence, error)
+}
+
+func (r *Repository) allLatestApprovalReviews(ctx context.Context) (map[string]*ApprovalReview, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("provider readiness repository is unavailable")
+	}
+	var rows []models.ProviderApprovalReview
+	err := r.db.NewSelect().Model(&rows).
+		DistinctOn("provider, app_fingerprint, provider_environment, instance_fingerprint").
+		OrderExpr("provider, app_fingerprint, provider_environment, instance_fingerprint, reviewed_at DESC, created_at DESC, id DESC").
+		Scan(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load provider approval reviews: %w", err)
+	}
+	out := make(map[string]*ApprovalReview, len(rows))
+	for _, row := range rows {
+		review := approvalReviewFromModel(row)
+		key := approvalCacheKey(Subject{
+			Provider:            row.Provider,
+			AppFingerprint:      row.AppFingerprint,
+			ProviderEnvironment: ProviderEnvironment(row.ProviderEnvironment),
+			InstanceFingerprint: row.InstanceFingerprint,
+		})
+		out[key] = review
+	}
+	return out, nil
+}
+
+func (r *Repository) allActiveRuntimeControls(ctx context.Context, now time.Time) (map[string][]models.ProviderRuntimeControlEvent, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("provider readiness repository is unavailable")
+	}
+	var rows []models.ProviderRuntimeControlEvent
+	err := r.db.NewSelect().Model(&rows).
+		Where("starts_at <= ?", now).
+		Where("expires_at IS NULL OR expires_at > ?", now).
+		OrderExpr("created_at DESC, id DESC").
+		Scan(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load provider runtime controls: %w", err)
+	}
+	byProvider := make(map[string][]models.ProviderRuntimeControlEvent)
+	for _, row := range rows {
+		byProvider[row.Provider] = append(byProvider[row.Provider], row)
+	}
+	return byProvider, nil
+}
+
+func (r *Repository) allLatestCertifications(ctx context.Context) (map[string]certificationBatchEntry, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("provider readiness repository is unavailable")
+	}
+	var rows []models.ProviderCertificationRun
+	err := r.db.NewSelect().Model(&rows).
+		DistinctOn("provider, app_fingerprint, deployment_environment, provider_environment, instance_fingerprint, account_kind, output_profile, operation, policy_mode, evidence_kind, CASE WHEN evidence_kind = 'live' THEN account_reference_hash ELSE '' END").
+		OrderExpr("provider, app_fingerprint, deployment_environment, provider_environment, instance_fingerprint, account_kind, output_profile, operation, policy_mode, evidence_kind, CASE WHEN evidence_kind = 'live' THEN account_reference_hash ELSE '' END, tested_at DESC, created_at DESC, id DESC").
+		Scan(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load provider certifications: %w", err)
+	}
+	out := make(map[string]certificationBatchEntry, len(rows))
+	if len(rows) == 0 {
+		return out, nil
+	}
+	runIDs := make([]string, len(rows))
+	for i, row := range rows {
+		runIDs[i] = row.ID
+	}
+	var checks []models.ProviderCertificationCheck
+	if err := r.db.NewSelect().Model(&checks).
+		Where("certification_run_id IN (?)", bun.List(runIDs)).
+		OrderExpr("kind ASC, id ASC").
+		Scan(ctx); err != nil {
+		return nil, fmt.Errorf("load provider certification checks: %w", err)
+	}
+	checksByRun := make(map[string][]models.ProviderCertificationCheck, len(rows))
+	for _, check := range checks {
+		checksByRun[check.CertificationRunID] = append(checksByRun[check.CertificationRunID], check)
+	}
+	for _, row := range rows {
+		subject := certificationSubject(row)
+		accountRef := ""
+		if EvidenceKind(row.EvidenceKind) == EvidenceKindLive {
+			accountRef = row.AccountReferenceHash
+		}
+		key := subjectCacheKey(row.EvidenceKind, subject) + "\x1f" + accountRef
+		evidence, convErr := certificationFromModels(row, checksByRun[row.ID])
+		out[key] = certificationBatchEntry{value: evidence, err: convErr}
+	}
+	return out, nil
 }
 
 func (r *Repository) AppendApprovalReview(ctx context.Context, review ApprovalReview) error {

@@ -91,6 +91,7 @@
 		audioCrossfadeGainAtFrame,
 		hasLinkedAudioCompanion
 	} from '#lib/video-editor/audio/transition-crossfade.ts';
+	import { getLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
 	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 	import { requiresProcessedPreviewAudioForTimeline } from '#lib/video-editor/audio/preview-processing.ts';
 	import {
@@ -450,7 +451,9 @@
 			resolved,
 			timelineStore.tracks,
 			previewPlaybackSettings.volume,
-			previewPlaybackSettings.muted || hasLinkedAudioCompanion(resolved, timelineStore.items)
+			previewPlaybackSettings.muted ||
+				(resolved.linkedGroupId !== undefined &&
+					hasLinkedAudioCompanion(resolved, getLinkedItems(timelineStore.items, resolved.id)))
 		)
 	);
 	const crossfadeGain = $derived(

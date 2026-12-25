@@ -13,7 +13,16 @@ import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
 import { addMarker } from '../timeline/actions/items.ts';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte.ts';
 import { insertRecordingArtifacts } from '../recorder/insert-recording.ts';
-import { startPointerCapture } from '../recorder/pointer-capture.ts';
+import {
+	configurePageCaptureHandle,
+	detectPointerCaptureCapability,
+	startPointerCapture,
+	type CaptureHandleStream,
+	type KeyEventLike,
+	type PointerCaptureWindow,
+	type PointerEventLike
+} from '../recorder/pointer-capture.ts';
+import { cursorAt } from './cursor-timeline.ts';
 import { cutsBySpeaker, LEVEL_STEP_SECONDS } from '../multicam/auto-switch.ts';
 import { buildAutoClusters, generateClickAutoZooms, generateScreenAutoZooms } from './auto-zoom.ts';
 import { findDeadTimeIntervals, formatSpeedSign } from './dead-time.ts';
@@ -415,30 +424,190 @@ describe('synthetic screen recording visual click, typing and pointer-safety pro
 });
 
 describe('Recorder pointer capture -> insert & cloud project -> focus.zoomOnClicks', () => {
-	it('captures pointer & clicks, persists them on timeline and cloud project, and zooms on clicks in one undo', async () => {
-		const session = startPointerCapture({
-			screenStream: null,
-			getStartTimeMs: () => 1000,
-			captureTabEvents: false,
-			listenExtensionBridge: false,
-			pointerSource: (emit) => {
-				emit({ kind: 'move', x: 0.15, y: 0.2, timeSeconds: 0.5 });
-				emit({ kind: 'down', x: 0.2, y: 0.25, timeSeconds: 1.0, button: 0 });
-				emit({ kind: 'up', x: 0.2, y: 0.25, timeSeconds: 1.05, button: 0 });
-				emit({ kind: 'down', x: 0.25, y: 0.28, timeSeconds: 1.8, button: 0 });
-				emit({ kind: 'up', x: 0.25, y: 0.28, timeSeconds: 1.85, button: 0 });
-				// Click into input + typing (text glyph).
-				emit({ kind: 'down', x: 0.6, y: 0.5, timeSeconds: 6.0, button: 0, glyph: 'text' });
-				emit({ kind: 'move', x: 0.61, y: 0.5, timeSeconds: 7.0, glyph: 'text' });
-				emit({ kind: 'move', x: 0.62, y: 0.5, timeSeconds: 8.5, glyph: 'text' });
+	function makeFakeWindow(origin = 'https://app.openpo.st') {
+		const pointerListeners = new Map<string, Set<(event: PointerEventLike) => void>>();
+		const keyListeners = new Set<(event: KeyEventLike) => void>();
+		function addEventListener(
+			type: 'pointermove' | 'pointerdown' | 'pointerup',
+			fn: (event: PointerEventLike) => void
+		): void;
+		function addEventListener(type: 'keydown', fn: (event: KeyEventLike) => void): void;
+		function addEventListener(
+			type: 'pointermove' | 'pointerdown' | 'pointerup' | 'keydown',
+			fn: ((event: PointerEventLike) => void) | ((event: KeyEventLike) => void)
+		): void {
+			if (type === 'keydown') {
+				// SAFETY: overloads pair 'keydown' exclusively with KeyEventLike listeners.
+				keyListeners.add(fn as (event: KeyEventLike) => void);
+				return;
 			}
+			let set = pointerListeners.get(type);
+			if (!set) {
+				set = new Set();
+				pointerListeners.set(type, set);
+			}
+			// SAFETY: overloads pair pointer event types exclusively with PointerEventLike listeners.
+			set.add(fn as (event: PointerEventLike) => void);
+		}
+		function removeEventListener(
+			type: 'pointermove' | 'pointerdown' | 'pointerup',
+			fn: (event: PointerEventLike) => void
+		): void;
+		function removeEventListener(type: 'keydown', fn: (event: KeyEventLike) => void): void;
+		function removeEventListener(
+			type: 'pointermove' | 'pointerdown' | 'pointerup' | 'keydown',
+			fn: ((event: PointerEventLike) => void) | ((event: KeyEventLike) => void)
+		): void {
+			if (type === 'keydown') {
+				// SAFETY: overloads pair 'keydown' exclusively with KeyEventLike listeners.
+				keyListeners.delete(fn as (event: KeyEventLike) => void);
+				return;
+			}
+			// SAFETY: overloads pair pointer event types exclusively with PointerEventLike listeners.
+			pointerListeners.get(type)?.delete(fn as (event: PointerEventLike) => void);
+		}
+		const win: PointerCaptureWindow & {
+			dispatchPointer: (
+				type: 'pointermove' | 'pointerdown' | 'pointerup',
+				event: PointerEventLike
+			) => void;
+			dispatchKey: (event: KeyEventLike) => void;
+		} = {
+			location: { origin },
+			innerWidth: 1000,
+			innerHeight: 500,
+			addEventListener,
+			removeEventListener,
+			dispatchPointer(type, event) {
+				for (const fn of pointerListeners.get(type) ?? []) fn(event);
+			},
+			dispatchKey(event) {
+				for (const fn of keyListeners) fn(event);
+			}
+		};
+		return win;
+	}
+
+	function makeFakeStream(
+		captureHandle: { handle?: string; origin?: string } | null
+	): CaptureHandleStream {
+		return {
+			getVideoTracks: () => [{ getCaptureHandle: () => captureHandle }]
+		};
+	}
+
+	it('refuses pointer capture when Capture Handle does not prove this very page (another tab, missing handle, or wrong origin)', () => {
+		let configuredHandle = '';
+		const handle = configurePageCaptureHandle(
+			{
+				setCaptureHandleConfig: (cfg) => {
+					configuredHandle = cfg.handle;
+				}
+			},
+			'https://app.openpo.st'
+		);
+		expect(handle).toBeTruthy();
+		expect(handle).toBe(configuredHandle);
+
+		const win = makeFakeWindow('https://app.openpo.st');
+		// Another browser tab (displaySurface === 'browser', but different or absent handle).
+		const otherTabStream = makeFakeStream({
+			handle: 'other-tab-handle',
+			origin: 'https://other.example'
 		});
+		expect(detectPointerCaptureCapability(otherTabStream, handle, 'https://app.openpo.st')).toBe(
+			'none'
+		);
+		expect(
+			detectPointerCaptureCapability(makeFakeStream(null), handle, 'https://app.openpo.st')
+		).toBe('none');
+		expect(
+			detectPointerCaptureCapability(
+				makeFakeStream({ handle: handle!, origin: 'https://evil.example' }),
+				handle,
+				'https://app.openpo.st'
+			)
+		).toBe('none');
 
-		const track = session.stop();
+		const session = startPointerCapture({
+			screenStream: otherTabStream,
+			expectedHandle: handle,
+			getStartTimeMs: () => 0,
+			targetWindow: win
+		});
+		expect(session.source).toBe('none');
+		win.dispatchPointer('pointerdown', { clientX: 200, clientY: 125, button: 0, target: null });
+		expect(session.stop(5000)).toBeUndefined();
+	});
+
+	it('captures self-tab clicks proven by Capture Handle, drops Stop click, leaves cursor hidden on clip, and zooms on clicks in one undo', async () => {
+		const handle = configurePageCaptureHandle(
+			{ setCaptureHandleConfig: () => {} },
+			'https://app.openpo.st'
+		);
+		const win = makeFakeWindow('https://app.openpo.st');
+		const selfStream = makeFakeStream({ handle: handle!, origin: 'https://app.openpo.st' });
+		expect(detectPointerCaptureCapability(selfStream, handle, 'https://app.openpo.st')).toBe(
+			'self-tab'
+		);
+
+		let nowMs = 1000;
+		const origNow = performance.now.bind(performance);
+		performance.now = () => nowMs;
+		let track: PointerTrack | undefined;
+		try {
+			const session = startPointerCapture({
+				screenStream: selfStream,
+				expectedHandle: handle,
+				getStartTimeMs: () => 1000,
+				targetWindow: win
+			});
+			expect(session.source).toBe('self-tab');
+
+			nowMs = 1500;
+			win.dispatchPointer('pointermove', { clientX: 150, clientY: 100, button: 0, target: null });
+			nowMs = 2000;
+			win.dispatchPointer('pointerdown', { clientX: 200, clientY: 125, button: 0, target: null });
+			nowMs = 2050;
+			win.dispatchPointer('pointerup', { clientX: 200, clientY: 125, button: 0, target: null });
+			nowMs = 2800;
+			win.dispatchPointer('pointerdown', { clientX: 250, clientY: 140, button: 0, target: null });
+			nowMs = 2850;
+			win.dispatchPointer('pointerup', { clientX: 250, clientY: 140, button: 0, target: null });
+			// Clicking a recorder control button mid-recording must be ignored.
+			nowMs = 4500;
+			win.dispatchPointer('pointerdown', {
+				clientX: 400,
+				clientY: 400,
+				button: 0,
+				target: { closest: (sel: string) => (sel === '[data-recorder-control]' ? {} : null) }
+			});
+			// Click into input + typing.
+			nowMs = 7000;
+			win.dispatchPointer('pointerdown', { clientX: 600, clientY: 250, button: 0, target: null });
+			nowMs = 7200;
+			win.dispatchKey({ key: 'a', metaKey: false, ctrlKey: false, altKey: false });
+			nowMs = 8000;
+			win.dispatchKey({ key: 'b', metaKey: false, ctrlKey: false, altKey: false });
+			nowMs = 9500;
+			win.dispatchKey({ key: 'c', metaKey: false, ctrlKey: false, altKey: false });
+			// Stop button click right before stop() at t = 9.92s must be dropped!
+			nowMs = 10920;
+			win.dispatchPointer('pointerdown', { clientX: 500, clientY: 450, button: 0, target: null });
+			nowMs = 10960;
+			win.dispatchPointer('pointerup', { clientX: 500, clientY: 450, button: 0, target: null });
+			nowMs = 11000;
+			track = session.stop(nowMs);
+		} finally {
+			performance.now = origNow;
+		}
+
 		expect(track).toBeDefined();
+		// 3 real clicks kept; the Stop button click at t = 9.92 s is dropped!
 		expect(track!.buttons.filter((b) => b.down)).toHaveLength(3);
+		expect(track!.buttons.some((b) => b.time > 9.5)).toBe(false);
 
-		// Cloud document preserves pointerTrack & screen cursor reference.
+		// Cloud document preserves pointerTrack with cursor look OFF (mode: 'hidden', clickRing: false).
 		const cloudDoc = createCapturedVideoProjectDocumentFromAssets({
 			id: 'proj-1',
 			name: 'Tab Recording',
@@ -458,10 +627,13 @@ describe('Recorder pointer capture -> insert & cloud project -> focus.zoomOnClic
 		});
 		expect(cloudDoc.timeline.pointerTracks).toHaveLength(1);
 		expect(cloudDoc.timeline.items[0]).toMatchObject({
-			demo: { role: 'screen', cursor: { trackId: track!.id } }
+			demo: {
+				role: 'screen',
+				cursor: { trackId: track!.id, mode: 'hidden', clickRing: false, halo: false }
+			}
 		});
 
-		// In-editor insertRecordingArtifacts saves pointerTrack and attaches cursor in one undo.
+		// In-editor insertRecordingArtifacts saves pointerTrack with cursor look OFF.
 		const inserted = await insertRecordingArtifacts(
 			'proj-1',
 			[
@@ -512,9 +684,38 @@ describe('Recorder pointer capture -> insert & cloud project -> focus.zoomOnClic
 
 		expect(timelineStore.pointerTracks).toHaveLength(1);
 		const screenItemId = inserted.itemIds[0]!;
+		const insertedItem = timelineStore.itemById.get(screenItemId)!;
+		expect(
+			insertedItem.demo?.role === 'screen' ? insertedItem.demo.cursor : undefined
+		).toMatchObject({
+			mode: 'hidden',
+			clickRing: false,
+			halo: false,
+			trackId: track!.id
+		});
+		// Cursor look is off, so nothing is drawn over the picture unasked.
+		expect(
+			cursorAt(
+				insertedItem.demo?.role === 'screen'
+					? insertedItem.demo.cursor!
+					: {
+							mode: 'hidden',
+							size: 1.5,
+							smoothing: 'smooth',
+							halo: false,
+							clickRing: false,
+							color: '#ffffff'
+						},
+				track,
+				1.0,
+				viewport(geometry(1920, 1080, 1920, 1080, insertedItem), 1, { x: 0.5, y: 0.5 }),
+				1080
+			)
+		).toBeUndefined();
+
 		const undoDepthBefore = commandHistory.undoStack.length;
 
-		// One agent command zooms on all recorded clicks in one undo step.
+		// One agent command zooms on all recorded clicks in one undo step even while cursor mode is hidden.
 		const reply = await registry.invoke('focus.zoomOnClicks', { itemId: screenItemId });
 		expect(reply).toMatchObject({ ok: true, source: 'cursor', count: 2 });
 		expect(commandHistory.undoStack.length).toBe(undoDepthBefore + 1);

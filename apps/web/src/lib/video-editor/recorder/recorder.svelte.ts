@@ -41,9 +41,11 @@ import { createRecordingStreams, type RecorderKind } from './recording-streams';
 export type { RecorderKind };
 import type { PointerTrack } from '../project/types';
 import {
+	configurePageCaptureHandle,
+	expectedCaptureHandleForStream,
+	rememberScreenStreamHandle,
 	startPointerCapture,
-	type PointerCaptureSession,
-	type PointerEventEmitter
+	type PointerCaptureSession
 } from './pointer-capture';
 import {
 	deriveSystemAudioStatus,
@@ -96,10 +98,6 @@ export interface RecorderStartOptions {
 	autoGainControl?: boolean;
 	/** Live streams from a preview. The recorder takes them over and stops them when it ends. */
 	streams?: RecorderPreviewStreams;
-	/** Optional external pointer/click event producer (browser extension or test bridge). */
-	pointerSource?: (emit: PointerEventEmitter) => (() => void) | void;
-	/** Capture DOM pointer events when recording a browser tab (defaults to auto-detect). */
-	captureTabPointer?: boolean;
 }
 
 export type RecorderPreviewStreams = Partial<Record<RecorderKind, MediaStream | null>>;
@@ -135,7 +133,7 @@ export interface CaptureArtifact {
 	scratchId: string;
 	recoverySessionId?: string;
 	capture?: ScreenCaptureTruth;
-	/** Captured pointer movement and click telemetry when observable (tab or extension). */
+	/** Captured pointer movement and click telemetry when Capture Handle proves this tab is recorded. */
 	pointerTrack?: PointerTrack;
 }
 
@@ -278,17 +276,20 @@ export function preferredVideoConstraints(
 }
 
 /** Opens the browser's picker for a screen, window or tab. Needs a click. */
-export function requestScreenStream(
+export async function requestScreenStream(
 	options: RecorderStartOptions,
 	capabilities: RecordingCapabilities = detectRecordingCapabilities()
 ): Promise<MediaStream> {
 	const video: DisplayCaptureConstraints = { ...preferredVideoConstraints(options) };
 	const cursor = resolveCursorConstraint(options.cursorMode ?? 'always', capabilities);
 	if (cursor) video.cursor = cursor;
-	return navigator.mediaDevices.getDisplayMedia({
+	const captureHandle = configurePageCaptureHandle();
+	const stream = await navigator.mediaDevices.getDisplayMedia({
 		video,
 		audio: options.includeSystemAudio !== false
 	});
+	rememberScreenStreamHandle(stream, captureHandle);
+	return stream;
 }
 
 export function requestCameraStream(
@@ -797,9 +798,8 @@ export class ScreenCaptureRecorder {
 			this.pointerCapture?.stop();
 			this.pointerCapture = startPointerCapture({
 				screenStream,
-				getStartTimeMs: () => screenEntry?.startTimeMs ?? this.startMonotonic,
-				captureTabEvents: options.captureTabPointer,
-				pointerSource: options.pointerSource
+				expectedHandle: expectedCaptureHandleForStream(screenStream),
+				getStartTimeMs: () => screenEntry?.startTimeMs ?? this.startMonotonic
 			});
 		}
 		try {

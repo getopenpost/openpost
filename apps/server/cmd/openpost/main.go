@@ -146,14 +146,15 @@ func main() {
 		return
 	}
 
-	runtimeLogger := operationallogging.New(os.Stdout, "openpost", runningBuildRevision())
+	runtimeLogger := operationallogging.New(operationallogging.NewWriter(os.Stdout), "openpost", runningBuildRevision())
+	defer runtimeLogger.Flush()
 	slog.SetDefault(runtimeLogger.Slog())
 	log.SetFlags(0)
 	log.SetOutput(runtimeLogger.LegacyWriter())
 
 	command, commandErr := parseProcessCommand(os.Args[1:])
 	if commandErr != nil {
-		log.Fatal(commandErr)
+		log.Fatal(commandErr) //nolint:gocritic // The log package's writer flushes every line itself.
 	}
 	if command.showHelp {
 		fmt.Println(processUsage)

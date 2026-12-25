@@ -7,6 +7,11 @@ import type { CommandPaletteItem, CommandProvider } from './palette-store.svelte
 // oxlint-disable-next-line typescript/no-explicit-any -- the registry stores heterogeneous commands
 type AnyEditorCommand = EditorCommand<any, EditorCommandResult>;
 
+/** What a command found in the menu acts on. */
+interface PaletteTarget {
+	itemId?: string;
+}
+
 type EditorCommandSource = Pick<EditorCommandRegistry, 'ambientCommands' | 'invoke'>;
 
 /**
@@ -31,12 +36,12 @@ export function editorCommandPaletteItem(
 	options: {
 		bindings: EditorShortcutBindingMap;
 		selectedItemId: string | null;
-		invoke: (id: string, args: { itemId?: string }) => void;
+		invoke: (id: string, args: PaletteTarget) => void;
 	}
 ): CommandPaletteItem | null {
 	if (command.repeat || command.palette === false) return null;
 	let enabled: true | string = true;
-	let args: { itemId?: string } = {};
+	let args: PaletteTarget = {};
 	if (command.args) {
 		let parsed = command.args.safeParse(args);
 		if (!parsed.success) {

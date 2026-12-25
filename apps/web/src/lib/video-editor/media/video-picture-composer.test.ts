@@ -21,7 +21,19 @@ function makeProject(
 		duration: 10,
 		metadata: { width, height, fps: 30 },
 		timeline: {
-			tracks: [{ id: 'v1', name: 'Video', kind: 'video', order: 0 }],
+			tracks: [
+				{
+					id: 'v1',
+					name: 'Video',
+					kind: 'video',
+					order: 0,
+					height: 64,
+					locked: false,
+					visible: true,
+					muted: false,
+					solo: false
+				}
+			],
 			items,
 			transitions: overrides.transitions ?? []
 		}
@@ -142,7 +154,7 @@ describe('projectCanBypassCanvas', () => {
 						transitions: [
 							{
 								id: 'tr1',
-								type: 'fade',
+								type: 'crossfade',
 								fromItemId: 'c1',
 								toItemId: 'c2',
 								durationInFrames: 15

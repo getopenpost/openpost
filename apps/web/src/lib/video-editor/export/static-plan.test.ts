@@ -683,4 +683,57 @@ describe('static-plan', () => {
 		for (let i = 61; i < 180; i++) if (analysis.repeats[i] === 1) heldRepeats++;
 		expect(heldRepeats).toBe(119);
 	});
+
+	it('does not split a 1-frame cut sliver at the start of a rendered clip after a spliced clip', () => {
+		const media = new Map([['cam', makeMedia('cam')]]);
+		const items: TimelineItem[] = [
+			{
+				id: 'clip-0',
+				type: 'video',
+				trackId: 'v0',
+				mediaId: 'cam',
+				from: 0,
+				durationInFrames: 150,
+				label: 'Spliced clip',
+				sourceStart: 0,
+				sourceEnd: 150,
+				sourceDuration: 600,
+				sourceFps: 30,
+				transform: { x: 0, y: 0, width: 1920, height: 1080 }
+			},
+			{
+				id: 'clip-1',
+				type: 'video',
+				trackId: 'v0',
+				mediaId: 'cam',
+				from: 150,
+				durationInFrames: 150,
+				label: 'Zoomed clip',
+				sourceStart: 200,
+				sourceEnd: 350,
+				sourceDuration: 600,
+				sourceFps: 30,
+				transform: { x: 0, y: 40, width: 1920 * 1.15, height: 1080 * 1.15 }
+			}
+		];
+		const analysis = analyzeTimelineStatics({
+			project: makeProject(items),
+			media,
+			startFrame: 0,
+			totalFrames: 300,
+			width: 1920,
+			height: 1080,
+			burnSubtitles: true
+		});
+		const splicedPiece = {
+			firstFrame: 0,
+			frameCount: 150,
+			splice: { input: 1, mediaId: 'cam', clipId: 'clip-0', groups: [] }
+		};
+		const planned = planDamagePieces(
+			[splicedPiece, { firstFrame: 150, frameCount: 150 }],
+			analysis
+		);
+		expect(planned).toEqual([splicedPiece, { firstFrame: 150, frameCount: 150, damage: 'probe' }]);
+	});
 });

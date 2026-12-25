@@ -725,10 +725,27 @@ export function planDamagePieces(
 			} else if (dynamicArea[f]! <= MAX_PARTIAL_DYNAMIC_AREA) {
 				tags[i] = 2;
 			} else {
-				// Isolated 1-frame cut into a static hold (e.g. next title card / photo cut) joins the hold.
-				const nextIsRepeat = f + 1 < pieceEnd && repeats[f + 1] !== 0;
-				const prevIsStatic = i > 0 && tags[i - 1] === 1;
-				tags[i] = nextIsRepeat || (prevIsStatic && f + 1 === pieceEnd) ? 1 : 0;
+				// Isolated 1-frame cut at a clip boundary joins the run it opens (or closes) rather
+				// than splitting off a 1-frame full-motion encoder piece.
+				const nextF = f + 1;
+				if (nextF < pieceEnd && fullMotion[nextF] === 0) {
+					if (repeats[nextF] !== 0) tags[i] = 1;
+					else if (subFpsVideos[nextF] !== 0) tags[i] = 4;
+					else if (
+						largeStaticVideos[nextF] !== 0 &&
+						dynamicArea[nextF]! <= MAX_PARTIAL_DYNAMIC_AREA
+					) {
+						tags[i] = 3;
+					} else if (dynamicArea[nextF]! <= MAX_PARTIAL_DYNAMIC_AREA) {
+						tags[i] = 2;
+					} else {
+						tags[i] = 0;
+					}
+				} else if (i > 0 && tags[i - 1] !== 0 && nextF === pieceEnd) {
+					tags[i] = tags[i - 1]!;
+				} else {
+					tags[i] = 0;
+				}
 			}
 		}
 

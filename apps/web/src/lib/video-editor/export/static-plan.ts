@@ -72,8 +72,10 @@ const LARGE_VIDEO_AREA_THRESHOLD = 0.35;
 const MAX_PARTIAL_DYNAMIC_AREA = 0.4;
 /** Minimum length of a standalone static-hold piece. */
 const MIN_STATIC_RUN_FRAMES = 8;
-/** Minimum length of a partial-damage or probed piece. */
+/** Minimum length of a known partial-damage or sub-fps repeat piece. */
 const MIN_PARTIAL_PIECE_FRAMES = 24;
+/** Minimum length of a runtime-probed large-video piece (avoids probing short splice tails). */
+const MIN_PROBE_PIECE_FRAMES = 90;
 /** Maximum short full-motion gap (e.g. a fade transition) bridged inside a probed run. */
 const MAX_PROBE_BRIDGE_FRAMES = 60;
 
@@ -647,8 +649,12 @@ export function planDamagePieces(
 				if (run.count < MIN_STATIC_RUN_FRAMES || reps < Math.max(4, run.count * 0.4)) {
 					run.tag = 0;
 				}
-			} else if (run.tag === 2 || run.tag === 3 || run.tag === 4) {
+			} else if (run.tag === 2 || run.tag === 4) {
 				if (run.count < MIN_PARTIAL_PIECE_FRAMES) {
+					run.tag = 0;
+				}
+			} else if (run.tag === 3) {
+				if (run.count < MIN_PROBE_PIECE_FRAMES) {
 					run.tag = 0;
 				}
 			}

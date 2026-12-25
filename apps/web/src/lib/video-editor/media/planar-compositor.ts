@@ -260,6 +260,29 @@ export class PlanarCompositor {
 	}
 
 	/**
+	 * Sample an 8x8 grid of 16-byte luma strips (1,024 bytes) from the current target picture for
+	 * fast full-motion probe bailout without allocating diff buffers or copying full frames.
+	 */
+	sampleLumaGrid(): Uint8Array | null {
+		const { width, height } = this;
+		if (width < 16 || height < 8) return null;
+		const { bytes } = this.memory;
+		const base = this.target.address;
+		const out = new Uint8Array(64 * 16);
+		let dst = 0;
+		for (let r = 0; r < 8; r++) {
+			const y = Math.min(height - 1, Math.floor(((r + 0.5) * height) / 8));
+			const row = base + y * width;
+			for (let c = 0; c < 8; c++) {
+				const x = Math.min(width - 16, Math.floor(((c + 0.5) * width) / 8) & ~15);
+				out.set(bytes.subarray(row + x, row + x + 16), dst);
+				dst += 16;
+			}
+		}
+		return out;
+	}
+
+	/**
 	 * Load a video frame into its persistent source buffer so subsequent frames can diff against it
 	 * without bypassing `this.sources` via the 1:1 full-frame fast path.
 	 */

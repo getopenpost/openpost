@@ -43,11 +43,16 @@ export const MIN_UNTAGGED_HEIGHT = 720;
 /** Probe disposable non-reference pictures when source frame rate exceeds timeline rate by this factor. */
 const NON_REF_FPS_RATIO = 1.15;
 
+/** Target output geometry, rate and bitrate used to scale copied-source bitrate ceilings. */
+export interface SpliceBitrateTarget {
+	width: number;
+	height: number;
+	fps: number;
+	bitrate: number;
+}
+
 /** Maximum source bitrate (bits/s) that keeps coded pictures for these export settings. */
-export function maxSpliceBitrate(
-	settings: Pick<VideoSegmentSettings, 'width' | 'height' | 'fps' | 'bitrate'>,
-	quality: RenderQuality
-): number {
+export function maxSpliceBitrate(settings: SpliceBitrateTarget, quality: RenderQuality): number {
 	if (quality === 'draft') return 0;
 	const pixelRate = Math.max(1, settings.width * settings.height * Math.max(1, settings.fps));
 	const rateFactor = Math.max(1, Math.sqrt(pixelRate / REFERENCE_PIXEL_RATE));
@@ -98,7 +103,7 @@ function joins(descriptions: readonly Uint8Array[]): boolean {
 /** The source's decoder description, when its pictures can be copied into this export. */
 export function copyableDescription(
 	video: ProbedVideoStream | null,
-	settings: Pick<VideoSegmentSettings, 'width' | 'height' | 'fps' | 'bitrate'>,
+	settings: SpliceBitrateTarget,
 	quality: RenderQuality = 'standard'
 ): Uint8Array | null {
 	const ceiling = maxSpliceBitrate(settings, quality);
@@ -163,7 +168,11 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 		try {
 			const entry = media.get(mediaId)!;
 			const { video } = await probeInstantSource(entry, input.signal);
-			const description = copyableDescription(video, settings, input.quality);
+			const description = copyableDescription(
+				video,
+				{ width, height, fps: project.metadata.fps, bitrate: settings.bitrate },
+				input.quality
+			);
 			if (video && description) {
 				let nonRef: Uint8Array | null = null;
 				if (video.fps > project.metadata.fps * NON_REF_FPS_RATIO) {

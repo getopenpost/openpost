@@ -7,7 +7,7 @@ import { createJoinState, StreamJoiner } from './stream-joiner.ts';
 import { toneMapOf } from './tone-map.ts';
 import { spliceFadeTransition } from './transition-splicer.ts';
 
-function encodeMp4(expr: string, frames = 30): Uint8Array {
+function encodeMp4(expr: string, frames = 30): Uint8Array<ArrayBuffer> {
 	const duration = (frames / 30).toFixed(4);
 	const res = spawnSync(
 		'ffmpeg',
@@ -45,7 +45,9 @@ function encodeMp4(expr: string, frames = 30): Uint8Array {
 	if (res.error || res.status !== 0) {
 		throw new Error(`ffmpeg mp4 encode failed: ${res.stderr?.toString('utf8') ?? res.error}`);
 	}
-	return new Uint8Array(res.stdout);
+	const bytes = new Uint8Array(res.stdout.byteLength);
+	bytes.set(res.stdout);
+	return bytes;
 }
 
 function toAnnexB(description: Uint8Array, packets: readonly Uint8Array[]): Uint8Array {

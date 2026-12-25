@@ -22,12 +22,73 @@ export interface ImageEditorRenderedPage {
 	blob: Blob;
 }
 
+export interface ImageEditorExportCanvasCacheEntry {
+	page: ImageEditorPage;
+	scale: 1 | 2;
+	canvas: HTMLCanvasElement;
+}
+
+export interface RenderImageEditorPagesOptions {
+	formatOverride?: 'png' | 'jpeg' | 'webp';
+	canvasCache?: Map<string, ImageEditorExportCanvasCacheEntry>;
+	maxCachePixels?: number;
+}
+
+const DEFAULT_EXPORT_CANVAS_CACHE_MAX_PIXELS = 32_000_000;
+
+export function clearImageEditorExportCanvasCache(
+	cache: Map<string, ImageEditorExportCanvasCacheEntry>
+): void {
+	for (const entry of cache.values()) {
+		entry.canvas.width = 0;
+		entry.canvas.height = 0;
+	}
+	cache.clear();
+}
+
+function resolveStillExportFormat(
+	document: ImageEditorDocument,
+	override?: 'png' | 'jpeg' | 'webp'
+): 'image/png' | 'image/jpeg' | 'image/webp' {
+	const selected = override ?? document.export_defaults.format;
+	if (selected === 'jpeg') return 'image/jpeg';
+	if (selected === 'webp') return 'image/webp';
+	return 'image/png';
+}
+
+function scaleCanvas(source: HTMLCanvasElement, scale: 1 | 2): HTMLCanvasElement {
+	if (scale <= 1) return source;
+	const scaled = globalThis.document.createElement('canvas');
+	scaled.width = Math.max(1, Math.round(source.width * scale));
+	scaled.height = Math.max(1, Math.round(source.height * scale));
+	const ctx = scaled.getContext('2d');
+	if (!ctx) return source;
+	ctx.imageSmoothingEnabled = true;
+	ctx.imageSmoothingQuality = 'high';
+	ctx.drawImage(source, 0, 0, scaled.width, scaled.height);
+	return scaled;
+}
+
+function copyCanvasForCache(source: HTMLCanvasElement): HTMLCanvasElement | null {
+	const copy = globalThis.document.createElement('canvas');
+	copy.width = source.width;
+	copy.height = source.height;
+	const ctx = copy.getContext('2d');
+	if (!ctx) {
+		copy.width = copy.height = 0;
+		return null;
+	}
+	ctx.drawImage(source, 0, 0);
+	return copy;
+}
+
 export async function renderImageEditorPages(
 	imageEditorDocument: ImageEditorDocument,
 	pageIDs: string[] = imageEditorDocument.pages.map((page) => page.id),
 	onProgress?: (completed: number, total: number) => void,
 	signal?: AbortSignal,
-	scale: 1 | 2 = 1
+	scale: 1 | 2 = 1,
+	options?: RenderImageEditorPagesOptions
 ): Promise<ImageEditorRenderedPage[]> {
 	const pages = imageEditorDocument.pages.filter((page) => pageIDs.includes(page.id));
 	const results: ImageEditorRenderedPage[] = [];
@@ -35,31 +96,137 @@ export async function renderImageEditorPages(
 		const { width, height } = imageEditorPageDimensions(imageEditorDocument, page);
 		return Math.max(largest, width * scale * height * scale);
 	}, 0);
+	const isGif = !options?.formatOverride && imageEditorDocument.export_defaults.format === 'gif';
+	const format = resolveStillExportFormat(imageEditorDocument, options?.formatOverride);
+	const quality = imageEditorDocument.export_defaults.quality;
+	const matteColor = imageEditorDocument.export_defaults.matte_color || '#ffffff';
+	const canvasCache = options?.canvasCache;
+	const maxCachePixels = options?.maxCachePixels ?? DEFAULT_EXPORT_CANVAS_CACHE_MAX_PIXELS;
+
 	let retainedBytes = 0;
-	for (let index = 0; index < pages.length; index++) {
-		signal?.throwIfAborted();
-		const page = pages[index];
-		results.push(
-			await renderImageEditorPage(
-				imageEditorDocument,
-				page,
-				imageEditorDocument.pages.indexOf(page),
-				signal,
-				scale
-			)
-		);
-		retainedBytes += results.at(-1)!.blob.size;
-		if (
-			maxPixels * 9 + retainedBytes * (pages.length > 1 ? 3 : 1) >
-			IMAGE_EDITOR_EXPORT_WORKING_MEMORY_LIMIT
-		) {
-			throw new Error('The rendered pages exceed the browser export memory limit.');
+	let sharedCanvas: HTMLCanvasElement | null = null;
+	let sharedAdapter: OpenPostFabricAdapter | null = null;
+	let cachedPixels = 0;
+	if (canvasCache) {
+		for (const entry of canvasCache.values()) {
+			cachedPixels += entry.canvas.width * entry.canvas.height;
 		}
-		onProgress?.(index + 1, pages.length);
-		signal?.throwIfAborted();
-		if (index + 1 < pages.length) await yieldExport(signal);
 	}
-	return results;
+
+	if (!isGif && pages.length > 0) {
+		signal?.throwIfAborted();
+		await waitForDocumentFonts(signal);
+		signal?.throwIfAborted();
+	}
+
+	try {
+		for (let index = 0; index < pages.length; index++) {
+			signal?.throwIfAborted();
+			const page = pages[index];
+			const pageIndex = imageEditorDocument.pages.indexOf(page);
+			let renderedPage: ImageEditorRenderedPage;
+			if (isGif) {
+				renderedPage = await renderImageEditorPage(
+					imageEditorDocument,
+					page,
+					pageIndex,
+					signal,
+					scale
+				);
+			} else {
+				const cachedEntry = canvasCache?.get(page.id);
+				const cacheHit =
+					cachedEntry && cachedEntry.page === page && cachedEntry.scale === scale
+						? cachedEntry.canvas
+						: null;
+				let outputCanvas: HTMLCanvasElement;
+				let ownedOutputCanvas = false;
+				if (cacheHit) {
+					outputCanvas = cacheHit;
+				} else {
+					const finishProfile = startProfileSpan('Image Editor', 'Render page');
+					try {
+						if (!sharedAdapter || !sharedCanvas) {
+							sharedCanvas = globalThis.document.createElement('canvas');
+							sharedAdapter = new OpenPostFabricAdapter({
+								signal,
+								canvas: sharedCanvas,
+								document: imageEditorDocument,
+								page,
+								readOnly: true,
+								staticCanvas: true,
+								onMissingMedia() {
+									throw new Error(m.image_editor_export_missing_media());
+								}
+							});
+							await sharedAdapter.mount();
+						} else {
+							await sharedAdapter.sync(imageEditorDocument, page);
+						}
+						signal?.throwIfAborted();
+						outputCanvas = scaleCanvas(sharedCanvas, scale);
+						ownedOutputCanvas = outputCanvas !== sharedCanvas;
+						if (canvasCache) {
+							const prev = canvasCache.get(page.id);
+							if (prev) {
+								cachedPixels = Math.max(0, cachedPixels - prev.canvas.width * prev.canvas.height);
+								prev.canvas.width = prev.canvas.height = 0;
+								canvasCache.delete(page.id);
+							}
+							const needed = outputCanvas.width * outputCanvas.height;
+							if (cachedPixels + needed <= maxCachePixels) {
+								const stored = ownedOutputCanvas ? outputCanvas : copyCanvasForCache(outputCanvas);
+								if (stored) {
+									canvasCache.set(page.id, { page, scale, canvas: stored });
+									cachedPixels += needed;
+									if (stored === outputCanvas) ownedOutputCanvas = false;
+								}
+							}
+						}
+					} finally {
+						finishProfile?.();
+					}
+				}
+				try {
+					const blob = await encodeImageCanvas(outputCanvas, format, quality, matteColor);
+					signal?.throwIfAborted();
+					renderedPage = {
+						page,
+						filename: imageEditorPageFilename(
+							imageEditorDocument.title,
+							page.name,
+							pageIndex,
+							extensionForFormat(format)
+						),
+						blob
+					};
+				} finally {
+					if (ownedOutputCanvas) {
+						outputCanvas.width = 0;
+						outputCanvas.height = 0;
+					}
+				}
+			}
+			results.push(renderedPage);
+			retainedBytes += renderedPage.blob.size;
+			if (
+				maxPixels * 9 + retainedBytes * (pages.length > 1 ? 3 : 1) >
+				IMAGE_EDITOR_EXPORT_WORKING_MEMORY_LIMIT
+			) {
+				throw new Error('The rendered pages exceed the browser export memory limit.');
+			}
+			onProgress?.(index + 1, pages.length);
+			signal?.throwIfAborted();
+			if (index + 1 < pages.length) await yieldExport(signal);
+		}
+		return results;
+	} finally {
+		sharedAdapter?.dispose();
+		if (sharedCanvas) {
+			sharedCanvas.width = 0;
+			sharedCanvas.height = 0;
+		}
+	}
 }
 
 export async function renderImageEditorPage(

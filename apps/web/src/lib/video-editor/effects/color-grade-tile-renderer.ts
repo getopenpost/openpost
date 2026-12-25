@@ -76,3 +76,28 @@ export async function renderColorGradeTile(
 		}
 	});
 }
+
+/** Draws one graded frame of a paused video into a small canvas; false leaves the canvas alone. */
+export async function drawGradedFrame(
+	target: HTMLCanvasElement,
+	video: HTMLVideoElement,
+	effects: readonly GpuRenderEffect[],
+	maxDimension = 384
+): Promise<boolean> {
+	const renderer = getPipeline();
+	if (!renderer || video.videoWidth < 2 || video.videoHeight < 2) return false;
+	const scale = Math.min(1, maxDimension / Math.max(video.videoWidth, video.videoHeight));
+	const width = Math.max(2, Math.round(video.videoWidth * scale));
+	const height = Math.max(2, Math.round(video.videoHeight * scale));
+	return enqueue(async () => {
+		try {
+			if (!renderer.compositor.render(video, width, height, effects)) return false;
+			target.width = width;
+			target.height = height;
+			target.getContext('2d')?.drawImage(renderer.canvas, 0, 0);
+			return true;
+		} catch {
+			return false;
+		}
+	});
+}

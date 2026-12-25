@@ -13,6 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cameraKeyCommands } from '#lib/video-editor/commands/multicam-commands.ts';
 	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { colorGradeTileEffects } from '#lib/video-editor/effects/color-grade-thumbnail.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { PROXY_MAX_HEIGHT } from '#lib/video-editor/media/proxy-protocol.ts';
@@ -27,6 +28,7 @@
 	import {
 		angleHasSound,
 		cameraPieceAt,
+		effectsOnAngle,
 		groupOf,
 		pieceTiming
 	} from '#lib/video-editor/multicam/multicam-actions.ts';
@@ -41,8 +43,8 @@
 	const pictures = $derived(group?.angles.filter((angle) => angle.picture) ?? []);
 	const shownAngle = $derived(pictures.find((angle) => angle.id === piece?.multicam?.angleId));
 	const sounds = $derived(group?.angles.filter(angleHasSound) ?? []);
-	const playing = $derived(editorSession.clock.isPlaying);
-	const transportRate = $derived(editorSession.clock.playbackRate);
+	const playing = $derived(editorSession.isPlaying);
+	const transportRate = $derived(editorSession.playbackRate);
 
 	let behind = $state.raw<ReadonlySet<string>>(new Set());
 	let wideAngleId = $state('');
@@ -222,6 +224,9 @@
 						: null}
 					rate={(clock?.rate ?? 1) * (window?.rate ?? 1)}
 					{transportRate}
+					grade={piece && window
+						? colorGradeTileEffects(effectsOnAngle(piece, group, angle, window))
+						: []}
 					{playing}
 					live={live.has(angle.id)}
 					active={piece?.multicam?.angleId === angle.id}

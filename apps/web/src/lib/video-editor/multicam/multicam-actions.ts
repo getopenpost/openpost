@@ -299,6 +299,17 @@ function effectsFor(
 	return effects.length > 0 ? effects : undefined;
 }
 
+/** The effects a piece would have on another camera, for showing that camera before a cut. */
+export function effectsOnAngle(
+	piece: TimelineItem,
+	group: CameraGroup,
+	angle: GroupAngle,
+	target: AngleWindow
+): TimelineItem['effects'] {
+	if (piece.multicam?.angleId === angle.id) return piece.effects;
+	return effectsFor(piece, angleWindow(group, piece)?.item, target.item);
+}
+
 function switchedFile(
 	piece: TimelineItem,
 	group: CameraGroup,

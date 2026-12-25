@@ -29,6 +29,7 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { completeImageEditorReturnToken } from '../api';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { imageEditorPageAnimations } from '../animation';
 	import { imageEditorPageHasTransparency } from '../document';
 	import { useImageEditor } from '../editor.svelte';
@@ -94,6 +95,10 @@
 	} = $props();
 
 	const editor = useImageEditor();
+	const designCheck = new OnDemand(
+		() => import('./image-editor-design-check.svelte'),
+		() => open
+	);
 
 	let exportMode = $state<'download' | 'media' | 'post' | 'attach'>('download');
 	let exportAllPages = $state(true);
@@ -1001,6 +1006,10 @@
 							/>
 						</div>
 					</InlineNotice>
+				{/if}
+
+				{#if open && designCheck.component}
+					<designCheck.component pageIDs={exportPages.map((page) => page.id)} />
 				{/if}
 
 				{#if exportError}

@@ -960,9 +960,9 @@ Connected Video Editor projects, timelines, footage analysis, editing, and expor
 | [`timeline_inspect`](#timeline_inspect)             | Core      | Read   | Read active sequence item/track IDs, ranges, locks and links.                                                                                                                                                                                                                                                                                                                                                                                           |
 | [`item_inspect`](#item_inspect)                     | On demand | Read   | Read one timeline item as the inspector shows it: ordered sections (tier essential, more or advanced) with their current values at a frame, the commands that edit each section, template fields, animatable properties and keyframes.                                                                                                                                                                                                                  |
 | [`transcript_inspect`](#transcript_inspect)         | On demand | Read   | Read a page of transcript words of the clips on the active sequence, mapped through trims: stable word ids for speech.removeWords, source seconds and sequence frames.                                                                                                                                                                                                                                                                                  |
-| [`project_list`](#project_list)                     | On demand | Read   | List the Video Editor projects the connected tab can open (cloud projects of the Workspace, or projects on this device), most recent first, with ids for project_open.                                                                                                                                                                                                                                                                                  |
-| [`project_create`](#project_create)                 | On demand | Full   | Create an empty Video Editor project with a canvas size and frame rate, as the New video dialog does, and by default open it in the connected tab.                                                                                                                                                                                                                                                                                                      |
-| [`project_open`](#project_open)                     | On demand | Full   | Open a project in the connected editor tab, so one tab processes many projects one after another.                                                                                                                                                                                                                                                                                                                                                       |
+| [`project_list`](#project_list)                     | On demand | Read   | List what the connected tab can open, most recent first, with ids for project_open: Video Editor projects (cloud projects of the Workspace, or projects on this device), or the designs of the Workspace when the tab is an Image Editor.                                                                                                                                                                                                               |
+| [`project_create`](#project_create)                 | On demand | Full   | In a Video Editor tab, create an empty project with a canvas size and frame rate.                                                                                                                                                                                                                                                                                                                                                                       |
+| [`project_open`](#project_open)                     | On demand | Full   | Open a project or design in the connected editor tab, so one tab processes many projects one after another.                                                                                                                                                                                                                                                                                                                                             |
 | [`media_search`](#media_search)                     | On demand | Read   | Search available transcripts across all project media, including sources not on the timeline.                                                                                                                                                                                                                                                                                                                                                           |
 | [`media_inspect`](#media_inspect)                   | On demand | Read   | Read one source's metadata and a bounded page of available source transcript words.                                                                                                                                                                                                                                                                                                                                                                     |
 | [`media_library`](#media_library)                   | Core      | Read   | List all imported source media in the connected Video Project, including assets not yet on the timeline.                                                                                                                                                                                                                                                                                                                                                |
@@ -977,7 +977,7 @@ Connected Video Editor projects, timelines, footage analysis, editing, and expor
 | [`scene_analysis_status`](#scene_analysis_status)   | On demand | Read   | Read source-scene analysis progress, version, scene count, caption coverage, and errors for one project source.                                                                                                                                                                                                                                                                                                                                         |
 | [`scene_search`](#scene_search)                     | On demand | Read   | Rank cached source-scene captions by keyword and fuzzy text.                                                                                                                                                                                                                                                                                                                                                                                            |
 | [`scene_inspect`](#scene_inspect)                   | On demand | Read   | Read a bounded page of detected source scenes with exact source ranges, representative sample times, captions where available, and analysis coverage.                                                                                                                                                                                                                                                                                                   |
-| [`preview_render`](#preview_render)                 | Core      | Read   | Render one composed video frame or image page with the existing export renderer.                                                                                                                                                                                                                                                                                                                                                                        |
+| [`preview_render`](#preview_render)                 | Core      | Read   | Render one composed video frame, one image page, or several image pages as a contact sheet, with the existing export renderer.                                                                                                                                                                                                                                                                                                                          |
 | [`preview_storyboard`](#preview_storyboard)         | On demand | Read   | Render up to 48 frames of the composed active sequence, with effects, text, timers, captions and transitions, into one contact sheet labelled with timeline time.                                                                                                                                                                                                                                                                                       |
 | [`preview_audio`](#preview_audio)                   | On demand | Read   | Render up to 60 seconds per call of either the composed timeline mix (start_frame, end_frame) or a raw source file (media_id, optional start_seconds, end_seconds) as compact mono audio bounded to the relay limit (auto-paging longer ranges with next).                                                                                                                                                                                              |
 | [`export_preflight`](#export_preflight)             | On demand | Read   | Plan a Video Editor export with the same options export_start takes, without exporting.                                                                                                                                                                                                                                                                                                                                                                 |
@@ -1001,7 +1001,7 @@ Access: Read.
 
 ### editor_reference
 
-**Editor operation reference.** Search and page the editor reference instead of reading it whole. kind narrows to guide (units, batches, queue rules), operation (MCP tools), action (the original video_edit and image_edit action kinds), command (Video Editor commands with JSON Schema arguments, read live from the connected editor) or recipe (worked workflows). query matches names and descriptions. Start with kind guide, then command with a query such as "caption" or "track". Returns structured operation data in the structured result.
+**Editor operation reference.** Search and page the editor reference instead of reading it whole. kind narrows to guide (units, batches, queue rules), operation (MCP tools), action (the original video_edit and image_edit action kinds), command (editor commands with JSON Schema arguments for video_edit or image_edit, read live from the connected editor) or recipe (worked workflows). query matches names and descriptions. Start with kind guide, then command with a query such as "caption" or, with editor_kind image, "design.compose". Returns structured operation data in the structured result.
 
 Access: Read.
 
@@ -1082,51 +1082,54 @@ Access: Read.
 
 ### project_list
 
-**List video projects.** List the Video Editor projects the connected tab can open (cloud projects of the Workspace, or projects on this device), most recent first, with ids for project_open. Returns structured operation data in the structured result.
+**List projects or designs.** List what the connected tab can open, most recent first, with ids for project_open: Video Editor projects (cloud projects of the Workspace, or projects on this device), or the designs of the Workspace when the tab is an Image Editor. Returns structured operation data in the structured result.
 
 Access: Read.
 
-| Argument       | Type    | Description                                                           |
-| -------------- | ------- | --------------------------------------------------------------------- |
-| `limit`        | integer |                                                                       |
-| `offset`       | integer |                                                                       |
-| `project_id`   | string  | Optional with one open editor.                                        |
-| `session_id`   | string  | Optional with one open editor.                                        |
-| `storage`      | string  | Defaults to the storage of the open project. One of `cloud`, `local`. |
-| `workspace_id` | string  | Optional with one open editor.                                        |
+| Argument       | Type    | Description                                                                              |
+| -------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `limit`        | integer |                                                                                          |
+| `offset`       | integer |                                                                                          |
+| `project_id`   | string  | Optional with one open editor.                                                           |
+| `query`        | string  | Image Editor only: words of the design title.                                            |
+| `session_id`   | string  | Optional with one open editor.                                                           |
+| `storage`      | string  | Video Editor only. Defaults to the storage of the open project. One of `cloud`, `local`. |
+| `workspace_id` | string  | Optional with one open editor.                                                           |
 
 ### project_create
 
-**Create a video project.** Create an empty Video Editor project with a canvas size and frame rate, as the New video dialog does, and by default open it in the connected tab. The session_id stays the same; poll editor_context until project_id matches before editing. Returns structured operation data in the structured result.
+**Create a project or design.** In a Video Editor tab, create an empty project with a canvas size and frame rate. In an Image Editor tab, create a design by network format, size or template. It opens in the connected tab by default. The session_id stays the same; poll editor_context until project_id matches before editing. Returns structured operation data in the structured result.
 
 Access: Full.
 
-| Argument          | Type    | Description                                                           |
-| ----------------- | ------- | --------------------------------------------------------------------- |
-| `name` (required) | string  |                                                                       |
-| `fps`             | integer |                                                                       |
-| `height`          | integer | Use 1080x1920 for vertical video.                                     |
-| `open`            | boolean | Open the new project in the connected tab after creating it.          |
-| `project_id`      | string  | Optional with one open editor.                                        |
-| `request_id`      | string  | Optional with one open editor.                                        |
-| `session_id`      | string  | Optional with one open editor.                                        |
-| `storage`         | string  | Defaults to the storage of the open project. One of `cloud`, `local`. |
-| `width`           | integer |                                                                       |
-| `workspace_id`    | string  | Optional with one open editor.                                        |
+| Argument          | Type    | Description                                                                                                                                                                                                                            |
+| ----------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name` (required) | string  |                                                                                                                                                                                                                                        |
+| `format`          | string  | Image only: a network format, instead of width and height. Default instagram-square. One of `instagram-square`, `instagram-portrait`, `story-reel-slide`, `linkedin-square`, `linkedin-landscape`, `x-landscape`, `youtube-thumbnail`. |
+| `fps`             | integer | Video only. Default 30.                                                                                                                                                                                                                |
+| `height`          | integer | Video: 240 to 4320, default 1080; use 1080x1920 for vertical video. Image: 64 to 4096.                                                                                                                                                 |
+| `open`            | boolean | Open the new project in the connected tab after creating it.                                                                                                                                                                           |
+| `project_id`      | string  | Optional with one open editor.                                                                                                                                                                                                         |
+| `request_id`      | string  | Optional with one open editor.                                                                                                                                                                                                         |
+| `session_id`      | string  | Optional with one open editor.                                                                                                                                                                                                         |
+| `storage`         | string  | Video only. Defaults to the storage of the open project. One of `cloud`, `local`.                                                                                                                                                      |
+| `template`        | string  | Image only: start from a template, by id or name from library_search.                                                                                                                                                                  |
+| `width`           | integer | Video: 320 to 7680, default 1920. Image: 64 to 4096.                                                                                                                                                                                   |
+| `workspace_id`    | string  | Optional with one open editor.                                                                                                                                                                                                         |
 
 ### project_open
 
-**Open another video project.** Open a project in the connected editor tab, so one tab processes many projects one after another. The reply arrives before the tab navigates; the session_id is kept, and requests sent while the next project loads wait in the queue and run once it has loaded (each still checks its project_id). Poll editor_context until project_id matches. Returns structured operation data in the structured result.
+**Open another project or design.** Open a project or design in the connected editor tab, so one tab processes many projects one after another. The reply arrives before the tab navigates; the session_id is kept, and requests sent while the next project loads wait in the queue and run once it has loaded (each still checks its project_id). Poll editor_context until project_id matches. Returns structured operation data in the structured result.
 
 Access: Full.
 
-| Argument                | Type   | Description                                                           |
-| ----------------------- | ------ | --------------------------------------------------------------------- |
-| `project_id` (required) | string |                                                                       |
-| `request_id`            | string | Optional with one open editor.                                        |
-| `session_id`            | string | Optional with one open editor.                                        |
-| `storage`               | string | Defaults to the storage of the open project. One of `cloud`, `local`. |
-| `workspace_id`          | string | Optional with one open editor.                                        |
+| Argument                | Type   | Description                                                                       |
+| ----------------------- | ------ | --------------------------------------------------------------------------------- |
+| `project_id` (required) | string |                                                                                   |
+| `request_id`            | string | Optional with one open editor.                                                    |
+| `session_id`            | string | Optional with one open editor.                                                    |
+| `storage`               | string | Video only. Defaults to the storage of the open project. One of `cloud`, `local`. |
+| `workspace_id`          | string | Optional with one open editor.                                                    |
 
 ### media_search
 
@@ -1345,18 +1348,20 @@ Access: Read.
 
 ### preview_render
 
-**Render actual editor output.** Render one composed video frame or image page with the existing export renderer. Returns a bounded JPEG image content block with exact authored revision and source identity. It does not move the playhead or selection.
+**Render actual editor output.** Render one composed video frame, one image page, or several image pages as a contact sheet, with the existing export renderer. Returns a bounded JPEG image content block with exact authored revision and source identity. It does not move the playhead or selection.
 
 Access: Read.
 
-| Argument            | Type    | Description                                           |
-| ------------------- | ------- | ----------------------------------------------------- |
-| `expected_revision` | string  | Optional with one open editor.                        |
-| `frame`             | integer | Required for Video Editor, in active-sequence frames. |
-| `page_id`           | string  | Required for Image Editor.                            |
-| `project_id`        | string  | Optional with one open editor.                        |
-| `session_id`        | string  | Optional with one open editor.                        |
-| `workspace_id`      | string  | Optional with one open editor.                        |
+| Argument            | Type     | Description                                                        |
+| ------------------- | -------- | ------------------------------------------------------------------ |
+| `all_pages`         | boolean  | Image Editor: every page in one labelled contact sheet.            |
+| `expected_revision` | string   | Optional with one open editor.                                     |
+| `frame`             | integer  | Required for Video Editor, in active-sequence frames.              |
+| `page_id`           | string   | Image Editor page. Defaults to the page on screen.                 |
+| `page_ids`          | string[] | Image Editor pages to show together in one labelled contact sheet. |
+| `project_id`        | string   | Optional with one open editor.                                     |
+| `session_id`        | string   | Optional with one open editor.                                     |
+| `workspace_id`      | string   | Optional with one open editor.                                     |
 
 ### preview_storyboard
 
@@ -1422,23 +1427,25 @@ Access: Read.
 
 Access: Full.
 
-| Argument            | Type    | Description                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format` (required) | string  | Use mp4 for video unless asked otherwise. One of `mp4`, `mov`, `webm`, `mkv`, `png`, `jpeg`, `webp`.                                                                                                                                                                                                                                                        |
-| `captions`          | string  | Video only. Burned-in captions rule out an instant export; sidecar writes an SRT file next to the video. One of `burn`, `sidecar`, `embedded`, `none`.                                                                                                                                                                                                      |
-| `codec`             | string  | Video only. avc is H.264. Defaults to the container's usual codec; the source codec keeps an instant export possible. One of `avc`, `hevc`, `vp9`, `av1`.                                                                                                                                                                                                   |
-| `destination`       | string  | Video only. project saves the file in the project's export storage, which for a project on this device is its exports folder. workspace_media also uploads it to Workspace Media and returns media_id for attaching to a Post. Defaults to project for projects on this device and workspace_media for cloud projects. One of `workspace_media`, `project`. |
-| `end_frame`         | integer | Video only. Exclusive end frame. Defaults to the end of the sequence.                                                                                                                                                                                                                                                                                       |
-| `expected_revision` | string  | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
-| `height`            | integer | Video only. Output height; send with width.                                                                                                                                                                                                                                                                                                                 |
-| `page_id`           | string  | Required for image exports. Video exports use the active sequence.                                                                                                                                                                                                                                                                                          |
-| `project_id`        | string  | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
-| `quality`           | string  | Video only. Bitrate target for rendered video; ignored when packets are copied. One of `draft`, `standard`, `high`.                                                                                                                                                                                                                                         |
-| `request_id`        | string  | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
-| `session_id`        | string  | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
-| `start_frame`       | integer | Video only. First active-sequence frame to export. Defaults to 0.                                                                                                                                                                                                                                                                                           |
-| `width`             | integer | Video only. Output width; send with height. Defaults to the sequence size.                                                                                                                                                                                                                                                                                  |
-| `workspace_id`      | string  | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
+| Argument            | Type     | Description                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format` (required) | string   | Use mp4 for video and png for images unless asked otherwise. gif keeps the motion of animated pictures. One of `mp4`, `mov`, `webm`, `mkv`, `png`, `jpeg`, `webp`, `gif`.                                                                                                                                                                                   |
+| `all_pages`         | boolean  | Image Editor: export every page, one file each. The result lists files with page_id and media_id in page order.                                                                                                                                                                                                                                             |
+| `captions`          | string   | Video only. Burned-in captions rule out an instant export; sidecar writes an SRT file next to the video. One of `burn`, `sidecar`, `embedded`, `none`.                                                                                                                                                                                                      |
+| `codec`             | string   | Video only. avc is H.264. Defaults to the container's usual codec; the source codec keeps an instant export possible. One of `avc`, `hevc`, `vp9`, `av1`.                                                                                                                                                                                                   |
+| `destination`       | string   | Video only. project saves the file in the project's export storage, which for a project on this device is its exports folder. workspace_media also uploads it to Workspace Media and returns media_id for attaching to a Post. Defaults to project for projects on this device and workspace_media for cloud projects. One of `workspace_media`, `project`. |
+| `end_frame`         | integer  | Video only. Exclusive end frame. Defaults to the end of the sequence.                                                                                                                                                                                                                                                                                       |
+| `expected_revision` | string   | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
+| `height`            | integer  | Video only. Output height; send with width.                                                                                                                                                                                                                                                                                                                 |
+| `page_id`           | string   | Image Editor page. Defaults to the page on screen. Video exports use the active sequence.                                                                                                                                                                                                                                                                   |
+| `page_ids`          | string[] | Image Editor pages to export, one file each.                                                                                                                                                                                                                                                                                                                |
+| `project_id`        | string   | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
+| `quality`           | string   | Video only. Bitrate target for rendered video; ignored when packets are copied. One of `draft`, `standard`, `high`.                                                                                                                                                                                                                                         |
+| `request_id`        | string   | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
+| `session_id`        | string   | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
+| `start_frame`       | integer  | Video only. First active-sequence frame to export. Defaults to 0.                                                                                                                                                                                                                                                                                           |
+| `width`             | integer  | Video only. Output width; send with height. Defaults to the sequence size.                                                                                                                                                                                                                                                                                  |
+| `workspace_id`      | string   | Optional with one open editor.                                                                                                                                                                                                                                                                                                                              |
 
 ### editor_job_status
 
@@ -1530,43 +1537,45 @@ Access: Full.
 
 ## Image
 
-Connected Image Editor inspection and editing. See [Edit images with an agent](/mcp/mcp-guide/image-editing).
+Connected Image Editor designs, inspection, editing, and export. See [Edit images with an agent](/mcp/mcp-guide/image-editing).
 
-| Tool                              | Default   | Access | What it does                                                                        |
-| --------------------------------- | --------- | ------ | ----------------------------------------------------------------------------------- |
-| [`image_inspect`](#image_inspect) | On demand | Read   | Read a bounded page of layers on a named or active page, plus all page summaries.   |
-| [`image_edit`](#image_edit)       | On demand | Full   | Apply up to ten short, typed edits to the open Image Editor through its controller. |
+| Tool                              | Default   | Access | What it does                                                    |
+| --------------------------------- | --------- | ------ | --------------------------------------------------------------- |
+| [`image_inspect`](#image_inspect) | On demand | Read   | Read the open Image Editor design.                              |
+| [`image_edit`](#image_edit)       | On demand | Full   | Apply up to 50 edits to the open Image Editor as one undo step. |
 
 ### image_inspect
 
-**Inspect image document.** Read a bounded page of layers on a named or active page, plus all page summaries. Pass layer_id for one full authored layer. Reports effective locks. Use exact IDs when editing. Returns structured operation data in the structured result.
+**Inspect image document.** Read the open Image Editor design. Start with view compact: the whole design, one line per layer. Without it, returns a bounded page of layers of the named or active page plus page summaries; layer_id returns one full layer. Positions are page pixels from the top left. Layers are listed back to front.
 
 Access: Read.
 
-| Argument       | Type    | Description                    |
-| -------------- | ------- | ------------------------------ |
-| `layer_id`     | string  |                                |
-| `limit`        | integer |                                |
-| `offset`       | integer |                                |
-| `page_id`      | string  |                                |
-| `project_id`   | string  | Optional with one open editor. |
-| `session_id`   | string  | Optional with one open editor. |
-| `workspace_id` | string  | Optional with one open editor. |
+| Argument       | Type    | Description                                                                                                                                                        |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `layer_id`     | string  |                                                                                                                                                                    |
+| `limit`        | integer |                                                                                                                                                                    |
+| `offset`       | integer |                                                                                                                                                                    |
+| `page_id`      | string  |                                                                                                                                                                    |
+| `project_id`   | string  | Optional with one open editor.                                                                                                                                     |
+| `session_id`   | string  | Optional with one open editor.                                                                                                                                     |
+| `view`         | string  | compact: every page, one line per layer with id, name, position, size, text, font, colors and which layers it covers. Best first look. One of `compact`, `layers`. |
+| `workspace_id` | string  | Optional with one open editor.                                                                                                                                     |
 
 ### image_edit
 
-**Edit image in the open browser.** Apply up to ten short, typed edits to the open Image Editor through its controller. Inspect pages and layers first. Use exact stable IDs. Returns structured operation data in the structured result.
+**Edit image in the open browser.** Apply up to 50 edits to the open Image Editor as one undo step. Each action is \{kind, args\}. Nothing changes unless every action is valid; the error lists all problems at once. Main commands: design.compose builds whole pages in one call, \{"kind":"design.compose","args":\{"format":"instagram-portrait","pages":[\{"background":\{"image":"beach.jpg"\},"stack":"bottom","layers":[\{"text":"Three slow mornings","role":"title","name":"Title"\}]\}]\}\}; design.fill replaces texts and pictures by layer name, one card per row; design.copies makes other network sizes; design.check finds problems and returns fixes; background.remove cuts out a subject. Others: text.\*, image.\*, shape.\*, gradient.add, layer.\*, page.\*, grade.set, paint.\*, template.\*, brand.\*, effects.\*, design.checkpoint and design.versions. Read the argument schemas with editor_reference \{editor_kind: "image", kind: "command", query: "design.compose"\}. Layers are named by id or by name, pictures by media id or file name, and "$1.id" is the result of action 1. Look at the outcome with preview_render \{all_pages: true\}.
 
 Access: Full.
 
-| Argument             | Type                    | Description                                                                         |
-| -------------------- | ----------------------- | ----------------------------------------------------------------------------------- |
-| `actions` (required) | one of several shapes[] |                                                                                     |
-| `expected_revision`  | string                  | Optional with one open editor.                                                      |
-| `project_id`         | string                  | Optional with one open editor.                                                      |
-| `request_id`         | string                  | Stable idempotency key. Retry the exact same call with this key after a lost reply. |
-| `session_id`         | string                  | Optional with one open editor.                                                      |
-| `workspace_id`       | string                  | Optional with one open editor.                                                      |
+| Argument             | Type     | Description                                                                             |
+| -------------------- | -------- | --------------------------------------------------------------------------------------- |
+| `actions` (required) | object[] |                                                                                         |
+| `dry_run`            | boolean  | Check the whole list and return what each action would do, without changing the design. |
+| `expected_revision`  | string   | Optional with one open editor.                                                          |
+| `project_id`         | string   | Optional with one open editor.                                                          |
+| `request_id`         | string   | Stable idempotency key. Retry the exact same call with this key after a lost reply.     |
+| `session_id`         | string   | Optional with one open editor.                                                          |
+| `workspace_id`       | string   | Optional with one open editor.                                                          |
 
 ## Styles
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
@@ -57,10 +58,7 @@ func (s *Service) CreateSession(ctx context.Context, input CreateInput) (*models
 
 func (s *Service) ValidateSession(ctx context.Context, userID, sessionID string) (*models.UserSession, error) {
 	session := new(models.UserSession)
-	if err := s.db.NewSelect().
-		Model(session).
-		Where("id = ? AND user_id = ?", sessionID, userID).
-		Scan(ctx); err != nil {
+	if err := database.SelectPrepared(ctx, s.db, session, "id = $1 AND user_id = $2", sessionID, userID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrInvalidSession
 		}

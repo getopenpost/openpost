@@ -92,6 +92,7 @@ func Open(dsn, role string) (*bun.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	configureQueryModes(connConfig)
 	pool := poolConfigForRole(role)
 	log.Printf(
 		"PostgreSQL connection pool configured: role=%s max_open=%d max_idle=%d max_lifetime=%s max_idle_time=%s",

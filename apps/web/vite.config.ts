@@ -105,6 +105,8 @@ const svelteKitPlugins = (
 							handler: 'CacheFirst',
 							options: {
 								cacheName: 'openpost-app-assets-1',
+								// Files with a content hash are the same for everybody, however they are asked for.
+								matchOptions: { ignoreVary: true },
 								expiration: {
 									// Several builds' worth. A page that needs more files than this evicts
 									// ones it is still reading, and the browser reports them as failed.

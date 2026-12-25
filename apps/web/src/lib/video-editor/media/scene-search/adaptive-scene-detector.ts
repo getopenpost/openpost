@@ -44,32 +44,6 @@ function clamp01(value: number): number {
 	return Math.min(1, Math.max(0, value));
 }
 
-function rgbToFeatures(r: number, g: number, b: number): [number, number, number] {
-	const red = r / BYTE_SCALE;
-	const green = g / BYTE_SCALE;
-	const blue = b / BYTE_SCALE;
-	const max = Math.max(red, green, blue);
-	const min = Math.min(red, green, blue);
-	const delta = max - min;
-
-	let hue = 0;
-	if (delta > 0) {
-		if (max === red) {
-			hue = ((green - blue) / delta) % 6;
-		} else if (max === green) {
-			hue = (blue - red) / delta + 2;
-		} else {
-			hue = (red - green) / delta + 4;
-		}
-		hue /= 6;
-		if (hue < 0) hue += 1;
-	}
-
-	const saturation = max === 0 ? 0 : delta / max;
-	const luma = 0.299 * red + 0.587 * green + 0.114 * blue;
-	return [hue * BYTE_SCALE, saturation * BYTE_SCALE, luma * BYTE_SCALE];
-}
-
 export function extractFrameFeatures(
 	pixels: Uint8ClampedArray,
 	width: number,
@@ -84,17 +58,27 @@ export function extractFrameFeatures(
 	}
 
 	const values = new Float32Array(pixelCount * FEATURE_STRIDE);
+	const inv255 = 1 / BYTE_SCALE;
 	for (let pixelIndex = 0; pixelIndex < pixelCount; pixelIndex++) {
 		const pixelOffset = pixelIndex * 4;
 		const featureOffset = pixelIndex * FEATURE_STRIDE;
-		const [hue, saturation, luma] = rgbToFeatures(
-			pixels[pixelOffset]!,
-			pixels[pixelOffset + 1]!,
-			pixels[pixelOffset + 2]!
-		);
-		values[featureOffset + HUE] = hue;
-		values[featureOffset + SATURATION] = saturation;
-		values[featureOffset + LUMA] = luma;
+		const red = pixels[pixelOffset]! * inv255;
+		const green = pixels[pixelOffset + 1]! * inv255;
+		const blue = pixels[pixelOffset + 2]! * inv255;
+		const max = red > green ? (red > blue ? red : blue) : green > blue ? green : blue;
+		const min = red < green ? (red < blue ? red : blue) : green < blue ? green : blue;
+		const delta = max - min;
+		let hue = 0;
+		if (delta > 0) {
+			if (max === red) hue = ((green - blue) / delta) % 6;
+			else if (max === green) hue = (blue - red) / delta + 2;
+			else hue = (red - green) / delta + 4;
+			hue /= 6;
+			if (hue < 0) hue += 1;
+		}
+		values[featureOffset + HUE] = hue * BYTE_SCALE;
+		values[featureOffset + SATURATION] = (max === 0 ? 0 : delta / max) * BYTE_SCALE;
+		values[featureOffset + LUMA] = (0.299 * red + 0.587 * green + 0.114 * blue) * BYTE_SCALE;
 	}
 
 	return { width, height, values };

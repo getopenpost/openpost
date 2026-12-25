@@ -22,7 +22,6 @@ import {
 	captionDerivedSourceWords,
 	correctSourceWords,
 	mergeSourceRanges,
-	subtractSourceRanges,
 	timelineTranscriptWords,
 	wordsInSourceWindow,
 	type TranscriptSourceWord
@@ -65,6 +64,111 @@ function captionWindows(
 	);
 }
 
+function wordsUncoveredByRanges(
+	words: readonly TranscriptWord[],
+	covered: readonly SourceRange[]
+): TranscriptWord[] {
+	if (words.length === 0) return [];
+	if (covered.length === 0) return [...words];
+	const merged = mergeSourceRanges(covered);
+	if (merged.length === 0) return [...words];
+	// Both `words` (from captionDerivedSourceWords) and `merged` are sorted by start.
+	const outside: TranscriptWord[] = [];
+	let rangeIndex = 0;
+	for (let i = 0; i < words.length; i += 1) {
+		const word = words[i]!;
+		while (rangeIndex < merged.length && merged[rangeIndex]!.end <= word.startSeconds) {
+			rangeIndex += 1;
+		}
+		const covering = merged[rangeIndex];
+		if (!covering || covering.start > word.startSeconds || covering.end < word.endSeconds) {
+			outside.push(word);
+		}
+	}
+	return outside;
+}
+
+function sameSpeedRamp(left: TimelineItem['speedRamp'], right: TimelineItem['speedRamp']): boolean {
+	if (left === right) return true;
+	if (!left || !right || left.length !== right.length) return false;
+	for (let i = 0; i < left.length; i += 1) {
+		const a = left[i]!;
+		const b = right[i]!;
+		if (a.sourceFrame !== b.sourceFrame || a.speed !== b.speed || a.easing !== b.easing)
+			return false;
+	}
+	return true;
+}
+
+/** True when two item arrays agree on every clip/caption field that affects transcripts. */
+function sameTranscriptTimingItems(
+	left: readonly TimelineItem[],
+	right: readonly TimelineItem[]
+): boolean {
+	if (left === right) return true;
+	if (left.length !== right.length) return false;
+	for (let i = 0; i < left.length; i += 1) {
+		const a = left[i]!;
+		const b = right[i]!;
+		if (a === b) continue;
+		if (
+			a.id !== b.id ||
+			a.type !== b.type ||
+			a.mediaId !== b.mediaId ||
+			a.trackId !== b.trackId ||
+			a.from !== b.from ||
+			a.durationInFrames !== b.durationInFrames ||
+			a.sourceStart !== b.sourceStart ||
+			a.sourceEnd !== b.sourceEnd ||
+			a.sourceDuration !== b.sourceDuration ||
+			a.sourceFps !== b.sourceFps ||
+			a.speed !== b.speed ||
+			a.isReversed !== b.isReversed ||
+			a.originId !== b.originId ||
+			a.cues !== b.cues ||
+			a.captionSource !== b.captionSource ||
+			!sameSpeedRamp(a.speedRamp, b.speedRamp)
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function sameScope(
+	left: readonly string[] | undefined,
+	right: readonly string[] | undefined
+): boolean {
+	if (left === right) return true;
+	if (!left || !right || left.length !== right.length) return false;
+	for (let i = 0; i < left.length; i += 1) {
+		if (left[i] !== right[i]) return false;
+	}
+	return true;
+}
+
+interface WordsByMediaCache {
+	items: readonly TimelineItem[];
+	fps: number;
+	storedEntries: ReadonlyArray<readonly [string, unknown]>;
+	result: Map<string, TranscriptWord[]>;
+}
+
+let wordsByMediaCache: WordsByMediaCache | null = null;
+let timelineTranscriptCache: {
+	items: readonly TimelineItem[];
+	fps: number;
+	wordsByMedia: Map<string, TranscriptWord[]>;
+	scope: readonly string[] | undefined;
+	result: TranscriptSourceWord[];
+} | null = null;
+let deletedWordGapsCache: {
+	items: readonly TimelineItem[];
+	fps: number;
+	wordsByMedia: Map<string, TranscriptWord[]>;
+	result: DeletedWordGap[];
+} | null = null;
+
 /**
  * Words of every media file on the timeline, in source seconds. Stored transcripts win; caption
  * words fill the windows a stored transcript does not cover. Reactive.
@@ -73,30 +177,51 @@ export function transcriptWordsByMedia(
 	items: readonly TimelineItem[] = timelineStore.items,
 	timelineFps: number = timelineStore.fps
 ): Map<string, TranscriptWord[]> {
-	const derived = captionDerivedSourceWords(items, timelineFps);
+	const mediaIds = [...clipMediaIds(items)];
+	const storedEntries: Array<
+		readonly [string, ReturnType<typeof transcriptionService.storedTranscript>]
+	> = mediaIds.map((mediaId) => [mediaId, transcriptionService.storedTranscript(mediaId)] as const);
+
+	if (
+		wordsByMediaCache &&
+		wordsByMediaCache.fps === timelineFps &&
+		wordsByMediaCache.storedEntries.length === storedEntries.length &&
+		wordsByMediaCache.storedEntries.every(
+			([id, transcript], index) =>
+				id === storedEntries[index]![0] && transcript === storedEntries[index]![1]
+		) &&
+		sameTranscriptTimingItems(wordsByMediaCache.items, items)
+	) {
+		return wordsByMediaCache.result;
+	}
+
+	const needsCaptionFallback = storedEntries.some(
+		([, stored]) => !stored || stored.coveredRanges !== undefined
+	);
+	const derived = needsCaptionFallback ? captionDerivedSourceWords(items, timelineFps) : null;
 	const result = new Map<string, TranscriptWord[]>();
-	for (const mediaId of clipMediaIds(items)) {
-		const stored = transcriptionService.storedTranscript(mediaId);
-		const fallback = derived.get(mediaId) ?? [];
+	for (const [mediaId, stored] of storedEntries) {
+		const fallback = derived?.get(mediaId) ?? [];
 		if (!stored) {
 			if (fallback.length) result.set(mediaId, fallback);
 			continue;
 		}
-		const covered = stored.coveredRanges;
-		const outside = covered
-			? fallback.filter(
-					(word) =>
-						subtractSourceRanges([{ start: word.startSeconds, end: word.endSeconds }], covered)
-							.length > 0
+		const outside =
+			stored.coveredRanges && fallback.length > 0
+				? wordsUncoveredByRanges(fallback, stored.coveredRanges)
+				: [];
+		if (outside.length === 0) {
+			result.set(mediaId, stored.words);
+		} else {
+			result.set(
+				mediaId,
+				[...stored.words, ...outside].toSorted(
+					(left, right) => left.startSeconds - right.startSeconds
 				)
-			: [];
-		result.set(
-			mediaId,
-			[...stored.words, ...outside].toSorted(
-				(left, right) => left.startSeconds - right.startSeconds
-			)
-		);
+			);
+		}
 	}
+	wordsByMediaCache = { items, fps: timelineFps, storedEntries, result };
 	return result;
 }
 
@@ -107,7 +232,25 @@ export function transcriptWordsByMedia(
 export function timelineTranscript(scope?: readonly string[]): TranscriptSourceWord[] {
 	const items = timelineStore.items;
 	const fps = timelineStore.fps;
-	return timelineTranscriptWords(items, transcriptWordsByMedia(items, fps), fps, scope);
+	const wordsByMedia = transcriptWordsByMedia(items, fps);
+	if (
+		timelineTranscriptCache &&
+		timelineTranscriptCache.fps === fps &&
+		timelineTranscriptCache.wordsByMedia === wordsByMedia &&
+		sameScope(timelineTranscriptCache.scope, scope) &&
+		sameTranscriptTimingItems(timelineTranscriptCache.items, items)
+	) {
+		return timelineTranscriptCache.result;
+	}
+	const result = timelineTranscriptWords(items, wordsByMedia, fps, scope);
+	timelineTranscriptCache = {
+		items,
+		fps,
+		wordsByMedia,
+		scope: scope ? [...scope] : undefined,
+		result
+	};
+	return result;
 }
 
 /** Load the stored transcripts of every media file used on the timeline. */
@@ -183,7 +326,18 @@ export function removeTranscriptWords(words: readonly TranscriptSourceWord[]): R
 export function timelineDeletedWordGaps(): DeletedWordGap[] {
 	const items = timelineStore.items;
 	const fps = timelineStore.fps;
-	return deletedWordGaps(items, transcriptWordsByMedia(items, fps), fps);
+	const wordsByMedia = transcriptWordsByMedia(items, fps);
+	if (
+		deletedWordGapsCache &&
+		deletedWordGapsCache.fps === fps &&
+		deletedWordGapsCache.wordsByMedia === wordsByMedia &&
+		sameTranscriptTimingItems(deletedWordGapsCache.items, items)
+	) {
+		return deletedWordGapsCache.result;
+	}
+	const result = deletedWordGaps(items, wordsByMedia, fps);
+	deletedWordGapsCache = { items, fps, wordsByMedia, result };
+	return result;
 }
 
 /**

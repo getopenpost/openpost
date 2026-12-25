@@ -134,16 +134,8 @@
 		);
 	}
 
-	// Fetch the dialog module while the editor is idle so Export opens at once.
-	onMount(() => {
-		const prefetch = () => void loadExportDialog();
-		if (!globalThis.requestIdleCallback) {
-			const id = setTimeout(prefetch, 2000);
-			return () => clearTimeout(id);
-		}
-		const id = globalThis.requestIdleCallback(prefetch, { timeout: 5000 });
-		return () => globalThis.cancelIdleCallback(id);
-	});
+	// Export dialog loads on pointerenter/focus of the Export button or on first click,
+	// avoiding ~1 MB of export/mediabunny downloads during cold editor startup.
 
 	onMount(() => {
 		const statuses = new Map(get(renderQueueStore).jobs.map((job) => [job.id, job.status]));

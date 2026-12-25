@@ -184,6 +184,13 @@ function planSequenceMixdown(
 	const trackById = new Map(resolvedTracks.map((track) => [track.id, track]));
 	const itemsById = new Map(items.map((item) => [item.id, item]));
 	const anySolo = resolvedTracks.some((track) => track.solo);
+	const linkedAudioByGroup = new Map<string, TimelineItem[]>();
+	for (const candidate of items) {
+		if (candidate.type !== 'audio' || !candidate.linkedGroupId) continue;
+		const group = linkedAudioByGroup.get(candidate.linkedGroupId);
+		if (group) group.push(candidate);
+		else linkedAudioByGroup.set(candidate.linkedGroupId, [candidate]);
+	}
 	const entries: MixEntry[] = [];
 	for (const item of items) {
 		if (item.disabled) continue;
@@ -192,7 +199,8 @@ function planSequenceMixdown(
 			if (track && isAudible(track, anySolo)) entries.push(...timerAudioEntries(item, track, fps));
 		}
 		if (!AUDIO_BEARING_TYPES.has(item.type) || !item.mediaId || item.audioDetached) continue;
-		if (hasLinkedAudioCompanion(item, items)) continue;
+		const linkedGroup = item.linkedGroupId ? linkedAudioByGroup.get(item.linkedGroupId) : undefined;
+		if (linkedGroup && hasLinkedAudioCompanion(item, linkedGroup)) continue;
 		const track = trackById.get(item.trackId);
 		if (!track || !isAudible(track, anySolo)) continue;
 		const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : fps;
@@ -828,24 +836,58 @@ function volumeGainPoints(
 ): GainPoint[] {
 	const baseGain = (item.volume ?? 1) * trackVolume;
 	const track = item.keyframes?.volume;
+	const hasKeyframes = Boolean(track && track.frames.length > 0);
 	const hasClipFade = (item.audioFadeIn ?? 0) > 0 || (item.audioFadeOut ?? 0) > 0;
-	if ((!track || track.frames.length === 0) && !hasClipFade) {
+	if (!hasKeyframes && !hasClipFade) {
 		return [{ whenSeconds: startFrame / fps, value: baseGain }];
 	}
 	const points: GainPoint[] = [];
-	const seen = new Set<number>();
-	for (let frame = startFrame; frame <= endFrame; frame++) {
-		const animated = track && track.frames.length > 0 ? activeValueAt(item, 'volume', frame) : null;
+	let lastFrame = Number.NEGATIVE_INFINITY;
+	const emitFrame = (frame: number) => {
+		if (frame < startFrame || frame > endFrame || frame <= lastFrame) return;
+		lastFrame = frame;
+		const animated = hasKeyframes ? activeValueAt(item, 'volume', frame) : null;
 		const clipFade = audioClipFadeGainAtFrame(item, frame, fps, {
 			includeEnd: true
 		});
-		const whenSeconds = frame / fps;
-		if (seen.has(whenSeconds)) continue;
-		seen.add(whenSeconds);
 		points.push({
-			whenSeconds,
+			whenSeconds: frame / fps,
 			value: (animated ?? item.volume ?? 1) * trackVolume * clipFade
 		});
+	};
+	if (!hasKeyframes) {
+		// Outside the fade edges, audioClipFadeGainAtFrame is identically 1.
+		// Emit only boundary and active fade frames so a long clip with short
+		// fades does not allocate one object per frame across the flat middle.
+		const itemEnd = item.from + item.durationInFrames;
+		const remainingInSeconds = Math.max(
+			0,
+			(item.audioFadeIn ?? 0) - (item.audioFadeOffsets?.in ?? 0)
+		);
+		const remainingOutSeconds = Math.max(
+			0,
+			(item.audioFadeOut ?? 0) - (item.audioFadeOffsets?.out ?? 0)
+		);
+		const fadeInEnd = Math.min(itemEnd, item.from + Math.ceil(remainingInSeconds * fps));
+		const fadeOutStart = Math.max(item.from, itemEnd - Math.ceil(remainingOutSeconds * fps));
+		if (startFrame < item.from) {
+			emitFrame(startFrame);
+			if (item.from - 1 > startFrame) emitFrame(item.from - 1);
+		}
+		const fadeInStart = Math.max(startFrame, item.from);
+		const fadeInLimit = Math.min(endFrame, fadeInEnd);
+		for (let frame = fadeInStart; frame <= fadeInLimit; frame++) emitFrame(frame);
+		const fadeOutBegin = Math.max(startFrame, fadeOutStart);
+		const fadeOutLimit = Math.min(endFrame, itemEnd);
+		for (let frame = fadeOutBegin; frame <= fadeOutLimit; frame++) emitFrame(frame);
+		if (endFrame > itemEnd) {
+			if (itemEnd + 1 < endFrame) emitFrame(itemEnd + 1);
+			emitFrame(endFrame);
+		}
+		return points.length > 0 ? points : [{ whenSeconds: startFrame / fps, value: baseGain }];
+	}
+	for (let frame = startFrame; frame <= endFrame; frame++) {
+		emitFrame(frame);
 	}
 	return points.length > 0 ? points : [{ whenSeconds: startFrame / fps, value: baseGain }];
 }
@@ -920,7 +962,53 @@ export function paintOrder(
 		);
 }
 
+interface CueFrameIndex {
+	sorted: boolean;
+	prefixMaxEnd: Float64Array;
+}
+
+const cueFrameIndexCache = new WeakMap<readonly SubtitleCue[], CueFrameIndex>();
+
+function getCueFrameIndex(cues: readonly SubtitleCue[]): CueFrameIndex {
+	let cached = cueFrameIndexCache.get(cues);
+	if (cached) return cached;
+	let sorted = true;
+	const prefixMaxEnd = new Float64Array(cues.length);
+	let maxEnd = Number.NEGATIVE_INFINITY;
+	for (let i = 0; i < cues.length; i += 1) {
+		const cue = cues[i]!;
+		if (i > 0 && cue.startFrame < cues[i - 1]!.startFrame) sorted = false;
+		if (cue.endFrame > maxEnd) maxEnd = cue.endFrame;
+		prefixMaxEnd[i] = maxEnd;
+	}
+	cached = { sorted, prefixMaxEnd };
+	cueFrameIndexCache.set(cues, cached);
+	return cached;
+}
+
 /** The cue(s) showing at an absolute timeline frame (normally zero or one). */
 export function selectCuesAtFrame(cues: SubtitleCue[], frame: number): SubtitleCue[] {
-	return cues.filter((cue) => cue.startFrame <= frame && frame < cue.endFrame);
+	if (cues.length === 0) return [];
+	if (cues.length <= 16) {
+		return cues.filter((cue) => cue.startFrame <= frame && frame < cue.endFrame);
+	}
+	const index = getCueFrameIndex(cues);
+	if (!index.sorted) {
+		return cues.filter((cue) => cue.startFrame <= frame && frame < cue.endFrame);
+	}
+	const maxEnd = index.prefixMaxEnd;
+	let low = 0;
+	let high = cues.length;
+	while (low < high) {
+		const mid = (low + high) >>> 1;
+		if (maxEnd[mid]! <= frame) low = mid + 1;
+		else high = mid;
+	}
+	const result: SubtitleCue[] = [];
+	for (let i = low; i < cues.length; i += 1) {
+		const cue = cues[i]!;
+		if (cue.startFrame > frame) break;
+		if (frame < cue.endFrame) result.push(cue);
+	}
+	return result;
 }

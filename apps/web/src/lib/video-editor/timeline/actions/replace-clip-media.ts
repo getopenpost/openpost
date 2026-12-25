@@ -5,9 +5,11 @@
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { CropSettings, TimelineItem } from '../../project/types';
+import type { HideArea } from '../../motion/types';
 import { mediaItemType } from './insert-media';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
+import { getItemSourceSpanSeconds } from '../utils/media-item-frames';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 
 const CROP_KEYFRAME_PROPERTIES = ['cropTop', 'cropRight', 'cropBottom', 'cropLeft'] as const;
@@ -100,13 +102,41 @@ export function replaceClipMedia(itemId: string, media: MediaMetadata): string[]
 	});
 }
 
+/**
+ * Hidden areas keep their place in the clip, so nothing private shows in the new file. One that
+ * reached a side of the clip still does, and one that followed something goes back to its box.
+ */
+function movedHideAreas(item: TimelineItem, next: TimelineItem): HideArea[] | undefined {
+	const old = getItemSourceSpanSeconds(item, timelineStore.fps);
+	const now = getItemSourceSpanSeconds(next, timelineStore.fps);
+	if (!old || !now) return item.hideAreas;
+	const shift = item.isReversed ? now.end - old.end : now.start - old.start;
+	const margin = 1 / timelineStore.fps;
+	return item.hideAreas?.map((area) => {
+		const { start = old.start, end = old.end } = area;
+		const [from, to] = start <= end ? [start, end] : [end, start];
+		// A speed curve is gone, so moments inside the clip have no place any more.
+		const isWhole = item.speedRamp !== undefined;
+		return {
+			...area,
+			start: isWhole || from <= old.start + margin ? undefined : from + shift,
+			end: isWhole || to >= old.end - margin ? undefined : to + shift,
+			follow: undefined,
+			path: undefined,
+			lostRanges: undefined,
+			anchorTime: undefined
+		};
+	});
+}
+
 function otherMediaPatch(item: TimelineItem, media: MediaMetadata): Partial<TimelineItem> {
 	const fps = timelineStore.fps;
 	const patch: Partial<TimelineItem> = {
 		...enhancedClipPatch(item, media, fps),
 		label: media.fileName,
 		speedRamp: undefined,
-		// Zooms and the pointer path belong to the old recording; hidden areas stay, so nothing private shows.
+		// Measured in the old file, as are the zooms and the pointer path below.
+		stabilization: undefined,
 		...(item.demo?.role === 'screen' && {
 			demo: {
 				...item.demo,
@@ -130,6 +160,7 @@ function otherMediaPatch(item: TimelineItem, media: MediaMetadata): Partial<Time
 			patch.sourceDuration!,
 			Math.max(1, Math.round((length / fps) * speed * sourceFps))
 		);
+		if (item.hideAreas) patch.hideAreas = movedHideAreas(item, { ...item, ...patch });
 	}
 	const box = item.transform;
 	if (box?.width && box.height && media.width && media.height) {

@@ -437,6 +437,19 @@ it('export_start names the blocker instead of starting an export that cannot fin
 	).rejects.toThrow(/no-renderable-content/);
 });
 
+it('export_preflight reports how much of the sequence is already prepared', async () => {
+	load([textItem({ durationInFrames: 90 })]);
+	const preflight = await request('export_preflight', { format: 'mp4', end_frame: 90 });
+	expect(preflight.prepared).toMatchObject({
+		ready_pieces: 0,
+		total_pieces: expect.any(Number),
+		ready_frames: 0,
+		total_frames: 90,
+		ready_fraction: 0
+	});
+	expect(preflight.estimated_seconds).toEqual(expect.any(Number));
+});
+
 it('timeline_inspect lists tracks top to bottom with V1 at the bottom and the default targets', async () => {
 	timelineStore.setAll({
 		tracks: [

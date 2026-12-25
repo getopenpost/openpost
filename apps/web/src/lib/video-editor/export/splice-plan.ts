@@ -24,8 +24,7 @@ import {
 	prepareTransitionBlends,
 	transitionBlendsAtFrame
 } from '../media/render-plan';
-import { colorGradeOf, type ColorGradeSpec } from './avc/affine-grade';
-import type { ToneMap } from './avc/tone-map';
+import { toneMapOf, type ToneMap } from './avc/tone-map';
 import { unmodifiedVideo } from './instant-plan';
 
 export interface SpliceSource {
@@ -84,7 +83,6 @@ export interface SpliceFadeParticipant {
 	/** Requested source seconds for each frame in the fade window. */
 	sourceTimes: number[];
 	tone?: ToneMap;
-	color?: ColorGradeSpec;
 }
 
 /** A fade-in/out or linear crossfade spliced directly in WASM without WebCodecs rendering. */
@@ -102,8 +100,6 @@ export interface SpliceStretch {
 	input: number;
 	/** The clip's effects as black and white with a tone curve, when that is all they are. */
 	tone?: ToneMap;
-	/** Static per-pixel color grade transcoded closed-loop reusing source motion. */
-	color?: ColorGradeSpec;
 	groups: SpliceGroup[];
 	/** Present when this piece is a WASM-spliced fade or crossfade (`groups` is empty). */
 	fade?: SpliceFade;
@@ -161,10 +157,9 @@ export function isFullFrameClip(
 interface BaseClip {
 	item: TimelineItem;
 	tone: ToneMap | null;
-	color: ColorGradeSpec | null;
 }
 
-/** Finds the clip that a frame shows untouched, or with a supported color grade, under nothing but covers. */
+/** Finds the clip that a frame shows untouched, or monochrome with a tone curve, under nothing but covers. */
 function baseClipFinder({
 	project,
 	media,
@@ -187,15 +182,15 @@ function baseClipFinder({
 		topFirst.filter((item) => isFullFrameClip(item, media.get(item.mediaId ?? ''), width, height))
 	);
 	// Equal effects give the same object, so stretches can be compared.
-	const grades = new Map<string, ColorGradeSpec | null>();
-	const gradeFor = (effects: ItemEffect[]): ColorGradeSpec | null => {
+	const tones = new Map<string, ToneMap | null>();
+	const toneFor = (effects: ItemEffect[]): ToneMap | null => {
 		const key = JSON.stringify(effects.map(({ id: _id, ...effect }) => effect));
-		let grade = grades.get(key);
-		if (grade === undefined) {
-			grade = colorGradeOf(effects);
-			grades.set(key, grade);
+		let tone = tones.get(key);
+		if (tone === undefined) {
+			tone = toneMapOf(effects);
+			tones.set(key, tone);
 		}
-		return grade;
+		return tone;
 	};
 	return (frame) => {
 		if (transitionBlendsAtFrame(transitions, frame).size > 0) return null;
@@ -211,18 +206,10 @@ function baseClipFinder({
 				if (!source) return null;
 				if (visualClipFadeOpacityAtFrame(item, frame, fps) < 1) return null;
 				if (effects.length === 0) {
-					return source.editable || !covered ? { item, tone: null, color: null } : null;
+					return source.editable || !covered ? { item, tone: null } : null;
 				}
-				const grade = gradeFor(effects);
-				if (!grade) return null;
-				if (grade.mode === 'monochrome') {
-					return source.editable && source.closedCuts == null
-						? { item, tone: grade.tone!, color: null }
-						: null;
-				}
-				return source.editable && source.closedCuts == null
-					? { item, tone: null, color: grade }
-					: null;
+				const tone = toneFor(effects);
+				return tone && source.editable && source.closedCuts == null ? { item, tone } : null;
 			}
 			if (!isPlainItem({ ...item, effects })) return null;
 			if (!isSmallCover(item, width, height)) return null;
@@ -590,15 +577,15 @@ function fadeWindowBuilder({
 	const fullFrame = new Set(
 		topFirst.filter((item) => isFullFrameClip(item, media.get(item.mediaId ?? ''), width, height))
 	);
-	const grades = new Map<string, ColorGradeSpec | null>();
-	const gradeFor = (effects: ItemEffect[]): ColorGradeSpec | null => {
+	const tones = new Map<string, ToneMap | null>();
+	const toneFor = (effects: ItemEffect[]): ToneMap | null => {
 		const key = JSON.stringify(effects.map(({ id: _id, ...effect }) => effect));
-		let grade = grades.get(key);
-		if (grade === undefined) {
-			grade = colorGradeOf(effects);
-			grades.set(key, grade);
+		let tone = tones.get(key);
+		if (tone === undefined) {
+			tone = toneMapOf(effects);
+			tones.set(key, tone);
 		}
-		return grade;
+		return tone;
 	};
 
 	const findKeyStart = (source: SpliceSource, firstTime: number): number | null => {
@@ -631,12 +618,10 @@ function fadeWindowBuilder({
 		const lastEffects = effectsForItemAtFrame(item, order, adjustments, to - 1);
 		if (firstEffects.length !== lastEffects.length) return null;
 		let tone: ToneMap | undefined;
-		let color: ColorGradeSpec | undefined;
 		if (firstEffects.length > 0) {
-			const grade = gradeFor(firstEffects);
-			if (!grade) return null;
-			if (grade.mode === 'monochrome') tone = grade.tone;
-			else color = grade;
+			const mapped = toneFor(firstEffects);
+			if (!mapped) return null;
+			tone = mapped;
 		}
 		const sourceTimes: number[] = [];
 		for (let f = from; f < to; f++) {
@@ -649,8 +634,7 @@ function fadeWindowBuilder({
 			input: source.input,
 			keyStart,
 			sourceTimes,
-			...(tone ? { tone } : {}),
-			...(color ? { color } : {})
+			...(tone ? { tone } : {})
 		};
 	};
 
@@ -739,7 +723,7 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		const to = changes[index + 1]!;
 		const base = baseAt(from);
 		const end = baseAt(to - 1);
-		if (!base || end?.item !== base.item || end.tone !== base.tone || end.color !== base.color) {
+		if (!base || end?.item !== base.item || end.tone !== base.tone) {
 			const builtFade = fadeFor(from, to);
 			if (builtFade) {
 				const lastFade = fades.at(-1);
@@ -750,10 +734,8 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 					lastFade.fade.kind === builtFade.fade.kind &&
 					lastFade.fade.outgoing.mediaId === builtFade.fade.outgoing.mediaId &&
 					lastFade.fade.outgoing.tone === builtFade.fade.outgoing.tone &&
-					lastFade.fade.outgoing.color === builtFade.fade.outgoing.color &&
 					lastFade.fade.incoming?.mediaId === builtFade.fade.incoming?.mediaId &&
 					lastFade.fade.incoming?.tone === builtFade.fade.incoming?.tone &&
-					lastFade.fade.incoming?.color === builtFade.fade.incoming?.color &&
 					lastFade.fade.values.length + builtFade.fade.values.length <= MAX_SPLICE_FADE_FRAMES
 				) {
 					lastFade.to = to;
@@ -769,17 +751,11 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 			continue;
 		}
 		const last = stretches.at(-1);
-		if (
-			last?.item === base.item &&
-			last.tone === base.tone &&
-			last.color === base.color &&
-			last.to === from
-		)
-			last.to = to;
+		if (last?.item === base.item && last.tone === base.tone && last.to === from) last.to = to;
 		else stretches.push({ ...base, from, to });
 	}
 	const planned: Array<ExportPiece & { splice: SpliceStretch }> = [];
-	for (const { item, tone, color, from, to } of stretches) {
+	for (const { item, tone, from, to } of stretches) {
 		const mediaId = item.mediaId!;
 		const source = sources.get(mediaId)!;
 		for (const run of consecutiveRuns(placeGroups(item, source, from, to, fps))) {
@@ -799,7 +775,6 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 					mediaId,
 					input: source.input,
 					tone: tone ?? undefined,
-					color: color ?? undefined,
 					groups
 				}
 			});

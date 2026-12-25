@@ -307,7 +307,7 @@ describe('planSplices', () => {
 		expect(summary(plan(items, { timeline }))).toBe(RENDERED);
 	});
 
-	it('splices colour-graded IPPP clips via closed-loop transcoding', () => {
+	it('renders colour-graded clips instead of transcoding them in WASM', () => {
 		const graded: TimelineItem['effects'] = [
 			{
 				id: 'g1',
@@ -322,17 +322,8 @@ describe('planSplices', () => {
 			{ id: 's1', type: 'gpu', effectId: 'gpu-sepia', params: { amount: 1 }, enabled: true }
 		];
 
-		const gradedPieces = plan([clip({ effects: graded })]);
-		expect(summary(gradedPieces)).toBe('splice 0-299');
-		expect(gradedPieces[0]!.splice!.color?.mode).toBe('closed-loop');
-
-		const sepiaPieces = plan([clip({ effects: sepia })]);
-		expect(summary(sepiaPieces)).toBe('splice 0-299');
-		expect(sepiaPieces[0]!.splice!.color?.mode).toBe('closed-loop');
-
-		// B-frame sources (non-null closedCuts) still render when colour-graded.
-		const bframeSrc = new Map([['cam', source({ closedCuts: [0, 1, 2] })]]);
-		expect(summary(plan([clip({ effects: graded })], { sources: bframeSrc }))).toBe(RENDERED);
+		expect(summary(plan([clip({ effects: graded })]))).toBe(RENDERED);
+		expect(summary(plan([clip({ effects: sepia })]))).toBe(RENDERED);
 	});
 
 	it('repeats the last picture while a slower source has no new one', () => {

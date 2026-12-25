@@ -1,21 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import { describe, expect, it } from 'vitest';
-import {
-	buildColorLut65,
-	buildYuvToRgbMatrixParams,
-	COLOR_LUT_UV_BYTES,
-	COLOR_LUT_Y_BYTES,
-	colorGradeOf
-} from './affine-grade.ts';
 import { packetNals } from './bits.ts';
-import { kernel } from './kernel/kernel.ts';
-import { allocate, heap, release, wordsAt } from './kernel/memory.ts';
 import { parseAvcC } from './parameter-sets.ts';
-import { createPlanes, planesAddress, releasePlanes } from './picture.ts';
 import { createJoinState, StreamJoiner } from './stream-joiner.ts';
+import { toneMapOf } from './tone-map.ts';
 import { spliceFadeTransition } from './transition-splicer.ts';
-import type { ToneEffect } from './tone-map.ts';
 
 function encodeMp4(expr: string, frames = 30): Uint8Array {
 	const duration = (frames / 30).toFixed(4);
@@ -43,7 +33,7 @@ function encodeMp4(expr: string, frames = 30): Uint8Array {
 			'-bf',
 			'0',
 			'-x264-params',
-			`ref=1:keyint=${frames * 2}:min-keyint=${frames * 2}:scenecut=0`,
+			`ref=1:keyint=${frames * 2}:min-keyint=${frames * 2}:scenecut=0:weightp=0`,
 			'-f',
 			'mp4',
 			'-movflags',
@@ -135,71 +125,8 @@ function decodeH264(
 	return frames;
 }
 
-describe('transition-splicer and SIMD RGB matrix grading', () => {
-	it('matches applyRgbMatrix within 1 level of applyColorLut across a graded frame', () => {
-		const graded: readonly ToneEffect[] = [
-			{
-				effectId: 'gpu-color-wheels',
-				params: { contrast: 1.12, saturation: 14, temperature: 6 }
-			},
-			{ effectId: 'gpu-exposure', params: { exposure: 0.12 } }
-		];
-		const spec = colorGradeOf(graded)!;
-		expect(spec.rgbMatrix).toBeDefined();
-		const params = buildYuvToRgbMatrixParams(spec.rgbMatrix!)!;
-		expect(params).not.toBeNull();
-
-		const src = createPlanes(10, 8);
-		const dstMat = createPlanes(10, 8);
-		const dstLut = createPlanes(10, 8);
-		const lut = buildColorLut65(spec.effects!);
-		const matAddr = allocate(48);
-		const lutYAddr = allocate(COLOR_LUT_Y_BYTES);
-		const lutUVAddr = allocate(COLOR_LUT_UV_BYTES);
-		try {
-			for (let y = 0; y < src.height; y++) {
-				for (let x = 0; x < src.width; x++) {
-					src.y[y * src.width + x] = 32 + Math.round(((x + y) / (src.width + src.height)) * 180);
-				}
-			}
-			for (let cy = 0; cy < src.height >> 1; cy++) {
-				for (let cx = 0; cx < src.width >> 1; cx++) {
-					const i = cy * (src.width >> 1) + cx;
-					src.u[i] = 80 + Math.round((cx / (src.width >> 1)) * 96);
-					src.v[i] = 80 + Math.round((cy / (src.height >> 1)) * 96);
-				}
-			}
-			wordsAt(matAddr, 12).set(params);
-			heap.set(lut.y, lutYAddr);
-			heap.set(lut.uv, lutUVAddr);
-			const wasm = kernel();
-			wasm.applyRgbMatrix(planesAddress(src), planesAddress(dstMat), matAddr);
-			wasm.applyColorLut(planesAddress(src), planesAddress(dstLut), lutYAddr, lutUVAddr);
-			let maxY = 0;
-			let maxC = 0;
-			for (let i = 0; i < src.y.length; i++) {
-				maxY = Math.max(maxY, Math.abs(dstMat.y[i]! - dstLut.y[i]!));
-			}
-			for (let i = 0; i < src.u.length; i++) {
-				maxC = Math.max(
-					maxC,
-					Math.abs(dstMat.u[i]! - dstLut.u[i]!),
-					Math.abs(dstMat.v[i]! - dstLut.v[i]!)
-				);
-			}
-			expect(maxY).toBeLessThanOrEqual(2);
-			expect(maxC).toBeLessThanOrEqual(2);
-		} finally {
-			release(matAddr, 48);
-			release(lutYAddr, COLOR_LUT_Y_BYTES);
-			release(lutUVAddr, COLOR_LUT_UV_BYTES);
-			releasePlanes(src);
-			releasePlanes(dstMat);
-			releasePlanes(dstLut);
-		}
-	});
-
-	it('splices a graded crossfade and clip fade-out cleanly with zero ffmpeg warnings', async () => {
+describe('transition-splicer', () => {
+	it('splices a crossfade (with monochrome tone) and clip fade-out cleanly with zero ffmpeg warnings', async () => {
 		const mp4A = encodeMp4("geq=lum='60+40*X/W':cb='104':cr='144'", 24);
 		const mp4B = encodeMp4("geq=lum='160+30*Y/H':cb='152':cr='108'", 24);
 		const inputA = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([mp4A])) });
@@ -210,13 +137,7 @@ describe('transition-splicer and SIMD RGB matrix grading', () => {
 			const descA = new Uint8Array((await trackA.getDecoderConfig())!.description as ArrayBuffer);
 			const descB = new Uint8Array((await trackB.getDecoderConfig())!.description as ArrayBuffer);
 			const joiner = new StreamJoiner([descA, descB]);
-			const graded = colorGradeOf([
-				{
-					effectId: 'gpu-color-wheels',
-					params: { contrast: 1.12, saturation: 14, temperature: 6 }
-				},
-				{ effectId: 'gpu-exposure', params: { exposure: 0.12 } }
-			])!;
+			const mono = toneMapOf([{ effectId: 'gpu-grayscale', params: { amount: 1 } }])!;
 			const tracks = new Map([
 				['a', trackA],
 				['b', trackB]
@@ -231,8 +152,8 @@ describe('transition-splicer and SIMD RGB matrix grading', () => {
 				async (id) => tracks.get(id) ?? null,
 				{
 					kind: 'crossfade',
-					outgoing: { mediaId: 'a', input: 0, keyStart: 0, sourceTimes: times, color: graded },
-					incoming: { mediaId: 'b', input: 1, keyStart: 0, sourceTimes: times, color: graded },
+					outgoing: { mediaId: 'a', input: 0, keyStart: 0, sourceTimes: times, tone: mono },
+					incoming: { mediaId: 'b', input: 1, keyStart: 0, sourceTimes: times },
 					values: progress
 				},
 				0,
@@ -254,7 +175,6 @@ describe('transition-splicer and SIMD RGB matrix grading', () => {
 			);
 			expect(decodedCross).toHaveLength(count);
 			const meanY = (y: Uint8Array) => y.reduce((s, v) => s + v, 0) / y.length;
-			// Outgoing is dark (~80), incoming is bright (~175): mean luma rises monotonically across dissolve.
 			expect(meanY(decodedCross[0]!.y)).toBeLessThan(meanY(decodedCross[count >> 1]!.y));
 			expect(meanY(decodedCross[count >> 1]!.y)).toBeLessThan(meanY(decodedCross[count - 1]!.y));
 
@@ -280,11 +200,10 @@ describe('transition-splicer and SIMD RGB matrix grading', () => {
 			);
 			expect(decodedFade).toHaveLength(count);
 			expect(meanY(decodedFade[0]!.y)).toBeGreaterThan(150);
-			// Final frame (opacity = 0) lands on limited-range black (Y = 16).
 			expect(meanY(decodedFade[count - 1]!.y)).toBeLessThan(20);
 		} finally {
 			inputA.dispose();
 			inputB.dispose();
 		}
-	});
+	}, 30_000);
 });

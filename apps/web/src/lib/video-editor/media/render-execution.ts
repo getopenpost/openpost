@@ -235,7 +235,7 @@ async function collect<T>(items: AsyncIterable<T>): Promise<T[]> {
 	return collected;
 }
 
-/** Long sound is made by two workers, so the finished picture does not have to wait for it. */
+/** Long sound is split across workers so finished video does not have to wait for it. */
 function workerAudioEncoder(
 	project: Project,
 	workspaceRoot: FileSystemDirectoryHandle,
@@ -243,10 +243,11 @@ function workerAudioEncoder(
 ): AudioEncoder {
 	const encode = oneWorkerAudioEncoder(project, workspaceRoot, dependencies);
 	return async function* (job, signal) {
+		const cores = navigator.hardwareConcurrency;
 		const splits =
-			navigator.hardwareConcurrency >= MIN_CORES_FOR_TWO_SOUND_WORKERS &&
-			(await ensureAudioEncoder(job.codec));
-		const ranges = splits ? audioPacketRanges(job.entries, job.durationSeconds, 2) : [];
+			cores >= MIN_CORES_FOR_TWO_SOUND_WORKERS && (await ensureAudioEncoder(job.codec));
+		const workerCount = job.durationSeconds >= 240 && cores >= 12 ? 4 : 2;
+		const ranges = splits ? audioPacketRanges(job.entries, job.durationSeconds, workerCount) : [];
 		if (ranges.length < 2) {
 			yield* encode(job, signal);
 			return;

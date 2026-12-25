@@ -42,7 +42,7 @@ const item: TimelineItem = {
 };
 afterEach(() => {
 	demoSession.target = null;
-	editorSelection.focusId = null;
+	editorSelection.partId = null;
 	cancelActivity();
 	document.documentElement.classList.remove('dark');
 });
@@ -283,7 +283,7 @@ it('supports canvas target drag-to-region, Escape cancel, retargeting and activi
 				: undefined;
 		expect(created).toBeDefined();
 		expect(created!.zoom).toBeGreaterThan(2.1);
-		expect(editorSelection.focusId).toBe(created!.id);
+		expect(editorSelection.partId).toBe(created!.id);
 
 		// Retargeting updates the existing zoom rather than adding a duplicate.
 		demoSession.target = { itemId: 'demo-screen', kind: 'focus', focusId: created!.id };

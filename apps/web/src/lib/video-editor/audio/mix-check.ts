@@ -14,7 +14,7 @@ import {
 	sliceMixEntries,
 	type MixEntry
 } from '../media/render-plan';
-import type { Project, TimelineItem, Track } from '../project/types';
+import type { Project, TimelineItem, TimelineTrack } from '../project/types';
 import {
 	getSourceTranscript,
 	sourceTranscriptMatchesMedia,
@@ -26,13 +26,10 @@ import { MIXER_MAX_DB, MIXER_MIN_DB, mixerGainToDb } from './mixer-utils';
 
 export type MixTargetPreset = 'social' | 'broadcast';
 
-export const MIX_TARGETS: Record<
-	MixTargetPreset,
-	{ targetLufs: number; maxTruePeakDb: number; label: string }
-> = {
+export const MIX_TARGETS = {
 	social: { targetLufs: -14, maxTruePeakDb: -1, label: 'Social (-14 LUFS)' },
 	broadcast: { targetLufs: -23, maxTruePeakDb: -1, label: 'Broadcast (-23 LUFS)' }
-};
+} as const;
 
 export interface MixClippingEvent {
 	time_seconds: number;
@@ -55,11 +52,19 @@ export interface SpeechVsMusicMeasure {
 	recommended_margin_db: number;
 }
 
-export interface MixFixCommand {
-	kind: string;
-	args: Record<string, unknown>;
-	reason: string;
-}
+export type MixFixCommand =
+	| { kind: 'audio.masterVolume'; args: { volumeDb: number }; reason: string }
+	| { kind: 'audio.trackVolume'; args: { trackId: string; volumeDb: number }; reason: string }
+	| {
+			kind: 'audio.ducking';
+			args: { itemIds: string[]; enabled: boolean; duckDb: number; targetTrackIds: string[] };
+			reason: string;
+	  }
+	| {
+			kind: 'audio.enhanceVoice';
+			args: { itemIds: string[]; enabled: boolean };
+			reason: string;
+	  };
 
 export interface MixCheckResult {
 	target: MixTargetPreset | 'custom';
@@ -174,7 +179,7 @@ interface ClassifiedEntries {
 async function classifySpeechAndMusic(
 	entries: readonly MixEntry[],
 	items: readonly TimelineItem[],
-	tracks: readonly Track[],
+	tracks: readonly TimelineTrack[],
 	storage?: SourceTranscriptStorage
 ): Promise<ClassifiedEntries> {
 	const itemById = new Map(items.map((item) => [item.id, item]));
@@ -197,7 +202,7 @@ async function classifySpeechAndMusic(
 			roles.set(entry, 'music');
 			continue;
 		}
-		if (item?.voiceEnhance?.enabled || SPEECH_NAME_RE.test(combinedName)) {
+		if ((item?.audioEnhanceVoice?.strength ?? 0) > 0 || SPEECH_NAME_RE.test(combinedName)) {
 			roles.set(entry, 'speech');
 			continue;
 		}
@@ -297,12 +302,7 @@ export function findSuddenLoudnessJumps(
 	return jumps;
 }
 
-/** Pure measurement of already-rendered stereo PCM windows (useful for unit tests and streaming). */
-export function analyzeMixBuffer(
-	channels: readonly Float32Array[],
-	sampleRate: number,
-	startSeconds = 0
-): {
+export interface MixBufferAnalysis {
 	integratedLufs: number | null;
 	truePeakDb: number | null;
 	clippingEvents: MixClippingEvent[];
@@ -310,7 +310,14 @@ export function analyzeMixBuffer(
 	maxOverDb: number | null;
 	suddenJumps: MixLoudnessJump[];
 	silentChannels: Array<'left' | 'right'>;
-} {
+}
+
+/** Pure measurement of already-rendered stereo PCM windows (useful for unit tests and streaming). */
+export function analyzeMixBuffer(
+	channels: readonly Float32Array[],
+	sampleRate: number,
+	startSeconds = 0
+): MixBufferAnalysis {
 	const channelCount = Math.max(1, channels.length);
 	const meter = new LoudnessMeter(sampleRate, channelCount, { truePeak: true });
 	meter.push(channels);
@@ -688,7 +695,7 @@ export async function checkSequenceMix(
 			if (desiredDeltaDb > maxSafeBoostDb + 1.5) {
 				const unenhanced = [...new Set(entries.map((entry) => entry.itemId))].filter((id) => {
 					const item = items.find((candidate) => candidate.id === id);
-					return item && !item.voiceEnhance?.enabled;
+					return item && (item.audioEnhanceVoice?.strength ?? 0) <= 0;
 				});
 				if (unenhanced.length > 0) {
 					commands.push({

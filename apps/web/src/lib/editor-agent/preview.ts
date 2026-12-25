@@ -89,17 +89,18 @@ export async function encodeEditorPreview(blob: Blob): Promise<EncodedPreview> {
 	}
 }
 
-export async function encodeEditorAudioPreview(
-	blob: Blob
-): Promise<{ mime_type: string; audio_base64: string; byte_count: number }> {
+export interface EncodedAudioPreview {
+	mime_type: string;
+	audio_base64: string;
+	byte_count: number;
+}
+
+export async function encodeEditorAudioPreview(blob: Blob): Promise<EncodedAudioPreview> {
 	const bytes = new Uint8Array(await blob.arrayBuffer());
 	return encodeEditorAudioBytes(bytes, blob.type || 'audio/wav');
 }
 
-export function encodeEditorAudioBytes(
-	bytes: Uint8Array,
-	mimeType: string
-): { mime_type: string; audio_base64: string; byte_count: number } {
+export function encodeEditorAudioBytes(bytes: Uint8Array, mimeType: string): EncodedAudioPreview {
 	if (bytes.length > AUDIO_PREVIEW_MAX_BYTES)
 		throw new EditorAgentOperationError(
 			'preview_too_large',

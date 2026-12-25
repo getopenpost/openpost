@@ -377,7 +377,7 @@ export class BeatAnalyzer {
 		bpm: number,
 		firstBeat: number,
 		duration: number,
-		onsets: number[]
+		onsets: readonly number[]
 	): Beat[] {
 		const interval = 60 / bpm;
 		const beats: Beat[] = [];
@@ -389,7 +389,11 @@ export class BeatAnalyzer {
 		}
 	}
 
-	private findNearestOnset(time: number, onsets: number[], tolerance: number): number | null {
+	private findNearestOnset(
+		time: number,
+		onsets: readonly number[],
+		tolerance: number
+	): number | null {
 		let nearest: number | null = null;
 		let minDist = tolerance;
 		for (const o of onsets) {

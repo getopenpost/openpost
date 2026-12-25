@@ -155,7 +155,7 @@ function selectTargetMedia(args: Record<string, unknown>): MediaMetadata[] {
 
 	const filtered = folder
 		? all.filter((media) => {
-				const rel = (media.relativePath ?? media.fileName).replace(/^\/+/, '');
+				const rel = (media.sourcePath ?? media.fileName).replace(/^\/+/, '');
 				return rel === folder || rel.startsWith(`${folder}/`);
 			})
 		: all;
@@ -219,7 +219,7 @@ async function inspectOneFile(
 		index,
 		media_id: media.id,
 		file_name: media.fileName,
-		path: media.relativePath ?? null,
+		path: media.sourcePath ?? null,
 		kind,
 		duration_seconds: round(media.duration ?? 0, 2),
 		file_size_bytes: media.fileSize,
@@ -296,7 +296,14 @@ async function renderOverviewContactSheet(
 			if (media.mimeType.startsWith('image/')) {
 				const bitmap = await createImageBitmap(blob);
 				try {
-					sheet.draw(cellIndex++, bitmap, shortLabel(media.fileName, index, null));
+					const scale = Math.min(1, maxEdge / Math.max(1, bitmap.width, bitmap.height));
+					const imgCanvas = new OffscreenCanvas(
+						Math.max(4, Math.round(bitmap.width * scale)),
+						Math.max(4, Math.round(bitmap.height * scale))
+					);
+					const imgCtx = imgCanvas.getContext('2d', { alpha: false });
+					imgCtx?.drawImage(bitmap, 0, 0, imgCanvas.width, imgCanvas.height);
+					sheet.draw(cellIndex++, imgCanvas, shortLabel(media.fileName, index, null));
 				} finally {
 					bitmap.close();
 				}
@@ -335,6 +342,7 @@ async function renderOverviewContactSheet(
 						);
 					}
 				} finally {
+					// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
 					(sink as CanvasSink & { dispose?: () => void }).dispose?.();
 				}
 			} finally {

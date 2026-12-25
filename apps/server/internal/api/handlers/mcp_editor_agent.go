@@ -783,6 +783,22 @@ func editorAgentReplyField(value json.RawMessage) json.RawMessage {
 	return value
 }
 
+func validEditorPreviewAudio(mimeType string, bytes []byte) bool {
+	if len(bytes) > 1024*1024 {
+		return false
+	}
+	switch mimeType {
+	case "audio/wav":
+		return len(bytes) >= 44 && string(bytes[:4]) == "RIFF" && string(bytes[8:12]) == "WAVE"
+	case "audio/aac":
+		return len(bytes) >= 7 && bytes[0] == 0xff && (bytes[1]&0xf0) == 0xf0
+	case "audio/mpeg":
+		return len(bytes) >= 4 && ((bytes[0] == 0xff && (bytes[1]&0xe0) == 0xe0) || string(bytes[:3]) == "ID3")
+	default:
+		return false
+	}
+}
+
 // editorAgentRequestResult wraps a relay request for an MCP client and moves
 // its image or audio evidence into content blocks.
 func editorAgentRequestResult(request *editoragent.Request) map[string]any {
@@ -814,18 +830,7 @@ func editorAgentRequestResult(request *editoragent.Request) map[string]any {
 				mimeType = "audio/wav"
 			}
 			bytes, err := base64.StdEncoding.DecodeString(encoded)
-			validAudio := false
-			if err == nil && len(bytes) <= 1024*1024 {
-				switch mimeType {
-				case "audio/wav":
-					validAudio = len(bytes) >= 44 && string(bytes[:4]) == "RIFF" && string(bytes[8:12]) == "WAVE"
-				case "audio/aac":
-					validAudio = len(bytes) >= 7 && bytes[0] == 0xff && (bytes[1]&0xf0) == 0xf0
-				case "audio/mpeg":
-					validAudio = len(bytes) >= 4 && ((bytes[0] == 0xff && (bytes[1]&0xe0) == 0xe0) || string(bytes[:3]) == "ID3")
-				}
-			}
-			if validAudio {
+			if err == nil && validEditorPreviewAudio(mimeType, bytes) {
 				content = append(content, mcpContent{Type: "audio", Data: encoded, MimeType: mimeType})
 			} else {
 				result["audio_error"] = "preview audio could not be validated"

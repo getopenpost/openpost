@@ -36,8 +36,8 @@ const LOW_MEMORY_GB = 4;
 const USUAL_MEMORY_GB = 8;
 /** Measured RSS per 1080p render worker (V8 isolate, decoder/encoder buffers, planar frames). */
 const HD_WORKER_MEMORY_MB = 250;
-/** Measured for each 1080p of a larger recording: up to 40 decoded pictures wait in every worker. */
-const DECODED_HD_MEMORY_MB = 180;
+/** Measured for each 1080p of a larger recording with the bounded packet decoder (~4-6 live frames). */
+const DECODED_HD_MEMORY_MB = 60;
 /** Reached at 24 GB and more. */
 const MAX_WORKER_MEMORY_MB = 8000;
 /** Copying pictures keeps one core busy, so more of these workers fit. Every fourth core stays free. */

@@ -32,6 +32,7 @@
 	import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
 	import { assemblyCommands } from '#lib/video-editor/commands/assembly-commands.ts';
+	import { layoutCommands } from '#lib/video-editor/commands/layout-commands.ts';
 	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
 	import { inspectorCommands } from '#lib/video-editor/commands/inspector-commands.ts';
 	import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
@@ -190,6 +191,7 @@
 				...demoCommands,
 				...cutCommands,
 				...assemblyCommands,
+				...layoutCommands,
 				...speechCommands,
 				...inspectorCommands,
 				...keyframeCommands,

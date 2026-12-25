@@ -129,3 +129,17 @@ it('stays small and in its corner in a vertical copy of the main sequence', () =
 	expect(timelineStore.itemById.get('video')?.transform).toBeUndefined();
 	expect([sequenceStore.activeWidth, sequenceStore.activeHeight]).toEqual([1920, 1080]);
 });
+
+it('leaves a picture that moves on its own where its keys put it in a new frame', () => {
+	pinPictures({ itemIds: ['logo'], corner: 'bottom-right' });
+	const still = timelineStore.itemById.get('logo')!.transform!;
+	timelineStore._updateItems([
+		{ id: 'logo', patch: { keyframes: { x: { frames: [0, 60], values: [0, still.x!] } } } }
+	]);
+	const copy = duplicateSequence(null, 'Vertical')!;
+	expect(switchSequence(copy)).toBe(true);
+	expect(updateSequenceCanvas(copy, { width: 1080, height: 1920 })).toBe(true);
+
+	const moved = timelineStore.items.find((entry) => entry.mediaId === 'logo')!;
+	expect(moved.transform).toMatchObject({ x: still.x, y: still.y });
+});

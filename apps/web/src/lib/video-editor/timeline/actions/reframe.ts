@@ -143,7 +143,7 @@ export function keepPicturesInCorners(before: ReframeSize, after: ReframeSize): 
 	const near = Math.min(before.width, before.height) * CORNER_REACH;
 	const updates = reframeTargets().flatMap((item) => {
 		const box = overlayBox(item, before);
-		const isAnimated = item.keyframes?.x?.length || item.keyframes?.y?.length;
+		const isAnimated = item.keyframes?.x?.frames.length || item.keyframes?.y?.frames.length;
 		if (!box || isAnimated || item.transformParent) return [];
 		const gapX = (before.width - box.width) / 2 - Math.abs(box.x);
 		const gapY = (before.height - box.height) / 2 - Math.abs(box.y);

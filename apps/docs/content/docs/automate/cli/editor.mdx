@@ -1,0 +1,167 @@
+---
+title: Edit from the terminal
+description: Control open Video and Image Editors from your terminal, run batches, check timelines, export with progress, and keep custom GLSL looks in git.
+icon: Clapperboard
+---
+
+<BeforeYouStart>
+
+- The `openpost` CLI signed in, as in [Command-line interface](/automate/cli)
+- Your project open in the OpenPost Video or Image Editor in a visible browser tab
+
+</BeforeYouStart>
+
+`openpost editor` talks to the open browser editor over the same authenticated `/mcp` contract used by AI assistants. Every edit goes through the editor's command registry and creates one undoable step.
+
+## Connect to an open editor
+
+When one editor tab is open, commands target it automatically. When several tabs are open, list them and save one to your active profile:
+
+```sh
+openpost editor list
+openpost editor use sess_video_001
+openpost editor status
+```
+
+Override the saved session for one command with `--session <id>`, or return to automatic selection with `openpost editor use --clear`. Pass `--revision <rev>` to reject edits if someone changed the project since you last checked, and `--project <id>` to guard against tab navigation.
+
+## Discover and run any editor command
+
+Read the live command catalog from the connected editor, including required arguments (`*`) and descriptions:
+
+```sh
+openpost editor commands
+openpost editor commands clip speed
+openpost editor commands caption --full
+```
+
+Run a single command with `--arg value` flags, or run one or many commands from a JSON file or stdin (`-`):
+
+```sh
+openpost editor run clip.speed --itemId clip_1 --rate 1.5 --ripple=false
+openpost editor run timeline.assemble --json plan.json
+openpost editor run --json batch.json
+cat batch.json | openpost editor run --json -
+```
+
+Add `--dry-run` to validate commands that support a non-mutating check mode (such as custom shader definitions or commands exposing a `dryRun` field). Commands without a check mode refuse to mutate when `--dry-run` is set.
+
+## Full editing workflow example
+
+This script imports clips from the connected folder, builds a sequence from a JSON plan, syncs cameras by sound, speeds up an intro clip, styles captions, checks the timeline, saves a verification frame, and exports the finished video:
+
+```sh
+set -euo pipefail
+
+# 1. Confirm the open editor and import footage from the connected folder
+openpost editor status
+openpost editor import day-1
+
+# 2. Build the sequence from a plan file (or use --place for timeline.place)
+openpost editor build ./plan.json --mode replace
+
+# 3. Sync multi-cam clips by sound (clips.syncBySound) or import synced media (--add)
+openpost editor sync clip_cam_a clip_cam_b
+
+# 4. Adjust speed and add styled captions
+openpost editor speed clip_intro --rate 1.25
+openpost editor captions enable
+openpost editor captions style --preset tiktok --highlight karaoke
+
+# 5. Check the timeline, render a verification frame, and export
+openpost editor check
+openpost editor frame 00:05.5 -o ./check.png
+openpost editor export -o ./launch.mp4 --quality high
+```
+
+If an edit looks wrong in `check.png`, revert the latest CLI or agent edit in one step:
+
+```sh
+openpost editor undo
+```
+
+Short-form commands pass their command ID and arguments straight through to the connected editor without duplicating schemas:
+
+- `editor import <files-or-folder>...` calls `media.importFolder` (add `--workspace-media` for Workspace Media IDs, `--upload` to upload local files first, or `--synced` for `media.addSynced`).
+- `editor build <plan.json|->` calls `timeline.assemble` (pass `--place` or `--command timeline.place` for `timeline.place`).
+- `editor sync` calls `clips.syncBySound` (or `media.addSynced` with `--add`).
+- `editor speed` calls `clip.speed` (or `clip.speedRamp` with `--ramp <file|->`).
+- `editor captions` calls `captions.enable`, `captions.style`, `captions.export`, `speech.transcribe`, or `captions.import_srt`.
+- `editor check` calls `timeline.check` (or `export_preflight` with `--export`).
+- `editor frame <time> -o <file>` calls `preview_render` (or `media_frame` with `--media <id>`). `<time>` accepts seconds (`12.5`), timecodes (`01:30`), or exact frames (`150f`). Writing to `.png` converts the preview automatically.
+- `editor export -o <file>` calls `export_start`, follows progress through `editor_job_status`, and downloads the finished file. Pass `--dry-run` to run `export_preflight`.
+- `editor undo` and `editor redo` call `editor_history`.
+
+## Keep custom transitions and effects in git
+
+Store your GLSL shader source and parameter JSON files in a repository, test them before saving, and update versions in place:
+
+```sh
+# Test a transition shader without saving it
+openpost editor define transition ./shaders/diagonal-wipe.glsl \
+  --name "Diagonal Wipe" \
+  --params ./shaders/diagonal-wipe.params.json \
+  --dry-run
+
+# Save the transition and an effect to the open project
+openpost editor define transition ./shaders/diagonal-wipe.glsl \
+  --name "Diagonal Wipe" \
+  --params ./shaders/diagonal-wipe.params.json
+
+openpost editor define effect ./shaders/film-grain.glsl \
+  --name "Film Grain" \
+  --params '[{"type":"number","name":"amount","default":0.2,"min":0,"max":1}]' \
+  --per-pixel
+
+# Inspect, export back to git, or remove definitions
+openpost editor definitions list
+openpost editor definitions get diag-wipe \
+  --source-out ./shaders/diagonal-wipe.glsl \
+  --params-out ./shaders/diagonal-wipe.params.json
+openpost editor definitions remove diag-wipe --yes
+```
+
+Pass `--update <definition-id>` (and optionally `--update-clips`) on `editor define` to publish a new version of an existing shader.
+
+## JSON output and exit codes
+
+Add `--json` before `editor` (or at the end of a command) for stable JSON output on stdout and structured JSON errors (`code`, `message`, `hint`, `exit_code`) on stderr:
+
+```sh
+openpost --json editor status | jq -r '.revision'
+openpost --json editor list | jq -r '.[0].id'
+```
+
+| Exit code | Meaning                                   | What to do                                                               |
+| --------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| `0`       | Success                                   | Continue.                                                                |
+| `1`       | General or runtime error                  | Read the error and hint on stderr.                                       |
+| `2`       | Invalid arguments, flags, or input JSON   | Fix the flags or run `openpost editor commands <name>`.                  |
+| `3`       | Authentication or permission error        | Run `openpost auth login <instance>` or use a token with write access.   |
+| `4`       | No open editor or ambiguous session       | Open the editor in your browser, or run `openpost editor use <session>`. |
+| `5`       | Conflict, blocked export, or failed check | Re-read `openpost editor status` or fix the reported check issues.       |
+
+## Shell completion
+
+Shell completion scripts generated by `openpost completion bash|zsh|fish|powershell` include every `editor` subcommand and flag, plus live tab completion for session IDs (`editor use`), command IDs (`editor run`), and custom definition IDs (`editor definitions get|remove`).
+
+<WhatsNext>
+  <Card
+    href="/automate/cli/reference"
+    icon="ListTree"
+    title="Command reference"
+    description="Every openpost editor command and flag."
+  />
+  <Card
+    href="/automate/cli/scripts-and-ci"
+    icon="ScrollText"
+    title="Scripts and CI"
+    description="Unattended profiles and JSON scripting."
+  />
+  <Card
+    href="/automate/cli/publishing"
+    icon="Send"
+    title="Publish from the terminal"
+    description="Attach exported media to posts and schedules."
+  />
+</WhatsNext>

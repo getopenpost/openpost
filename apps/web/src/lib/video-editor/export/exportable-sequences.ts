@@ -8,6 +8,9 @@ import type {
 	TimelineItem
 } from '../project/types';
 import type { TimelineSnapshot } from '../timeline/commands/types';
+import { definitionReference } from '../definitions/types';
+import { definitionStatus } from '../definitions/status.svelte';
+import { definitionsInUse } from '../definitions/usage';
 
 export interface ExportableSequence {
 	id: string | null;
@@ -17,28 +20,47 @@ export interface ExportableSequence {
 	project: Project;
 }
 
-function copy<T>(value: T): T {
-	return structuredClone(value);
+/**
+ * Timeline collections and sequence registry fields are immutable `$state.raw`
+ * values, so read-only export snapshots only need shallow container copies
+ * rather than deep `structuredClone` passes over every clip and caption word.
+ */
+function shallowTimeline(timeline: ProjectTimeline): ProjectTimeline {
+	return {
+		...timeline,
+		tracks: [...timeline.tracks],
+		items: [...timeline.items],
+		transitions: timeline.transitions ? [...timeline.transitions] : undefined,
+		markers: timeline.markers ? [...timeline.markers] : undefined,
+		pointerTracks: timeline.pointerTracks ? [...timeline.pointerTracks] : undefined,
+		busAudioEq: timeline.busAudioEq ? { ...timeline.busAudioEq } : undefined
+	};
 }
 
 function durationInFrames(items: readonly TimelineItem[]): number {
-	return items.reduce((maximum, item) => Math.max(maximum, item.from + item.durationInFrames), 0);
+	let maximum = 0;
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
+		const end = item.from + item.durationInFrames;
+		if (end > maximum) maximum = end;
+	}
+	return maximum;
 }
 
 function liveTimeline(snapshot: TimelineSnapshot): ProjectTimeline {
 	return {
-		tracks: copy(snapshot.tracks),
-		items: copy(snapshot.items),
-		transitions: copy(snapshot.transitions),
-		markers: copy(snapshot.markers),
+		tracks: [...snapshot.tracks],
+		items: [...snapshot.items],
+		transitions: [...snapshot.transitions],
+		markers: [...snapshot.markers],
 		inPoint: snapshot.inPoint ?? undefined,
 		outPoint: snapshot.outPoint ?? undefined,
 		currentFrame: snapshot.currentFrame,
 		scrollPosition: snapshot.scrollPosition,
-		pointerTracks: copy(snapshot.pointerTracks ?? []),
+		pointerTracks: snapshot.pointerTracks ? [...snapshot.pointerTracks] : [],
 		masterVolumeDb: snapshot.masterVolumeDb,
 		masterMuted: snapshot.masterMuted,
-		busAudioEq: copy(snapshot.busAudioEq)
+		busAudioEq: snapshot.busAudioEq ? { ...snapshot.busAudioEq } : undefined
 	};
 }
 
@@ -55,11 +77,11 @@ function effectiveCompositions(
 	activeSequenceId: string | null
 ): SubComposition[] {
 	return snapshot.sequenceRegistry.compositions.map((composition) => {
-		if (composition.id !== activeSequenceId) return copy(composition);
+		if (composition.id !== activeSequenceId) return { ...composition };
 		const timeline = liveTimeline(snapshot);
 		const itemDuration = durationInFrames(timeline.items);
 		return {
-			...copy(composition),
+			...composition,
 			items: timeline.items,
 			tracks: timeline.tracks,
 			transitions: timeline.transitions ?? [],
@@ -86,13 +108,13 @@ function projectForTimeline(
 ): Project {
 	const frames = explicitDurationInFrames ?? durationInFrames(timeline.items);
 	return {
-		...copy(project),
+		...project,
 		name,
 		duration: resolution.fps > 0 ? frames / resolution.fps : 0,
-		metadata: copy(resolution),
+		metadata: { ...resolution },
 		timeline: {
-			...copy(timeline),
-			compositions: copy(compositions),
+			...timeline,
+			compositions,
 			topLevelSequenceIds: [...topLevelSequenceIds]
 		}
 	};
@@ -108,8 +130,16 @@ export function createExportableSequences(
 	const rootTimeline =
 		activeSequenceId === null
 			? liveTimeline(snapshot)
-			: copy(snapshot.sequenceRegistry.rootTimeline);
-	const rootResolution = copy(snapshot.sequenceRegistry.rootResolution);
+			: shallowTimeline(snapshot.sequenceRegistry.rootTimeline);
+	const rootResolution = { ...snapshot.sequenceRegistry.rootResolution };
+	if (project.definitions?.length)
+		project = {
+			...project,
+			// What the preview refused stays out, so the export shows the same plain cut.
+			definitions: definitionsInUse(project.definitions, {
+				timeline: { ...rootTimeline, compositions }
+			})?.filter((definition) => !definitionStatus.problemsOf(definitionReference(definition)))
+		};
 	const rootProject = projectForTimeline(
 		project,
 		project.name,
@@ -142,16 +172,16 @@ export function createExportableSequences(
 				backgroundColor: composition.backgroundColor
 			};
 			const timeline: ProjectTimeline = {
-				tracks: copy(composition.tracks),
-				items: copy(composition.items),
-				transitions: copy(composition.transitions),
-				markers: copy(composition.markers ?? []),
+				tracks: [...composition.tracks],
+				items: [...composition.items],
+				transitions: [...composition.transitions],
+				markers: composition.markers ? [...composition.markers] : [],
 				inPoint: composition.inPoint ?? undefined,
 				outPoint: composition.outPoint ?? undefined,
-				pointerTracks: copy(composition.pointerTracks ?? []),
+				pointerTracks: composition.pointerTracks ? [...composition.pointerTracks] : [],
 				masterVolumeDb: composition.masterVolumeDb,
 				masterMuted: composition.masterMuted,
-				busAudioEq: copy(composition.busAudioEq)
+				busAudioEq: composition.busAudioEq ? { ...composition.busAudioEq } : undefined
 			};
 			return [
 				{

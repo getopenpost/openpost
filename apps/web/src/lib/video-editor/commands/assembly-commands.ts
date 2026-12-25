@@ -4,22 +4,15 @@
  */
 import { z } from 'zod';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { getWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import { m } from '#lib/paraglide/messages.js';
-import { toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
-import {
-	findFolderMediaMatches,
-	folderErrorMessage,
-	importFolderFiles,
-	listFolderMedia
-} from '../media/folder-media';
+import { folderErrorMessage, importFolderFiles, listFolderMedia } from '../media/folder-media';
 import {
 	MAX_ORGANIZE_MOVES,
 	formatOrganizeProblems,
 	organizeFolderFiles
 } from '../media/folder-organize';
-import { mediaPool } from '../media/pool.svelte';
+import { findMissingFolderMediaMatches, resolveProjectMediaRef } from '../media/resolve-media-ref';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import {
 	ASSEMBLY_POSITIONS,
@@ -179,35 +172,15 @@ function collectMediaReferences(args: AssembleArgs): string[] {
 	return [...references];
 }
 
-/** Project media by id, by path in the connected folder, or by file name, which can be shared. */
-function projectMedia(reference: string): MediaMetadata[] {
-	const direct = mediaPool.get(reference);
-	if (direct) return [direct];
-	const wanted = reference.normalize('NFC');
-	const all = mediaPool.order.flatMap((id) => mediaPool.get(id) ?? []);
-	const atPath = all.filter((media) => media.sourcePath?.normalize('NFC') === wanted);
-	return atPath.length ? atPath : all.filter((media) => media.fileName.normalize('NFC') === wanted);
-}
-
 function resolveMedia(
 	reference: string,
 	where: string,
 	problems: PlanProblems,
 	folderMatches?: Map<string, string[]>
 ): MediaMetadata | null {
-	const named = projectMedia(reference);
-	if (named.length === 1 && named[0]) return named[0];
-	const matchedPaths = folderMatches?.get(reference);
-	problems.add(
-		where,
-		named.length > 1
-			? `several files are named "${reference}"; use the media_id or folder path`
-			: matchedPaths && matchedPaths.length === 1
-				? `"${reference}" is not in the project, but "${matchedPaths[0]}" is in the connected folder; call media.importFolder first`
-				: matchedPaths && matchedPaths.length > 1
-					? `"${reference}" is not in the project, but matching files exist in the connected folder (${matchedPaths.join(', ')}); call media.importFolder first`
-					: `"${reference}" is not in the project; media_library lists it, media.importFolder adds files`
-	);
+	const resolved = resolveProjectMediaRef(reference, folderMatches);
+	if (resolved.media) return resolved.media;
+	problems.add(where, resolved.problem);
 	return null;
 }
 
@@ -433,10 +406,7 @@ const assembleCommand = defineEditorCommand({
 		timelineStore.items.length === 0 ||
 		m.video_editor_command_reason_assemble_mode(),
 	prepare: async (args) => {
-		if (!getWorkspaceRoot()) return;
-		const missing = collectMediaReferences(args).filter((ref) => projectMedia(ref).length === 0);
-		if (missing.length === 0) return;
-		const matches = await findFolderMediaMatches(missing);
+		const matches = await findMissingFolderMediaMatches(collectMediaReferences(args));
 		if (matches.size > 0) preparedFolderMatches.set(args, matches);
 	},
 	run: (_ctx, args) => {

@@ -1,3 +1,4 @@
+import type { CustomDefinition } from '../definitions/types';
 import type { TransitionDirection, Project } from '../project/types';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { TimerSettings } from '../timers/timer';
@@ -14,6 +15,8 @@ export type LibraryRecipe =
 			kind: 'transition';
 			presentation: string;
 			direction?: TransitionDirection;
+			/** What a transition made by hand needs in another project. */
+			definitions?: CustomDefinition[];
 	  }
 	| {
 			kind: 'text-style';
@@ -21,7 +24,11 @@ export type LibraryRecipe =
 	  }
 	| { kind: 'timer'; timer: TimerSettings }
 	| { kind: 'text'; presetId: TextStylePresetId }
-	| { kind: 'effects'; effects: EffectTemplate[] }
+	| {
+			kind: 'effects';
+			effects: EffectTemplate[];
+			definitions?: CustomDefinition[];
+	  }
 	| { kind: 'animation'; preset: AnimationPreset };
 
 export interface LibraryTextSlot {

@@ -11,6 +11,7 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { WaveformData } from '@openpost/editor-shared/media';
 import type { WaveformWorkerResponse } from './waveform-worker';
 import { SizedAccessedMemoryCache } from '@openpost/editor-shared/media';
+import { createManagedWorkerPool } from './managed-worker-pool';
 import { loadWaveform, saveWaveform } from './waveform-persistence';
 import { parseWaveformKey, waveformKey } from './waveform-key';
 import { removeOpfsEntry } from './opfs-cache';
@@ -34,6 +35,54 @@ const pendingPersistence = new Map<string, Promise<void>>();
 const subscribers = new Map<string, Set<(data: WaveformData) => void>>();
 
 const SAMPLES_PER_SECOND = 500;
+const MAX_CONCURRENT_WAVEFORMS = 2;
+const MAX_IDLE_WAVEFORM_WORKERS = 2;
+
+const waveformWorkerPool = createManagedWorkerPool({
+	createWorker: () =>
+		new Worker(new URL('./waveform-worker.ts', import.meta.url), { type: 'module' }),
+	resetWorker: (worker) => {
+		worker.onmessage = null;
+		worker.onerror = null;
+	}
+});
+
+let activeWaveformDecodes = 0;
+const waveformWaitQueue: Array<{ grant: () => void; cancelled: boolean }> = [];
+
+function acquireWaveformSlot(onCancelReady?: (cancelWait: () => void) => void): Promise<void> {
+	if (activeWaveformDecodes < MAX_CONCURRENT_WAVEFORMS) {
+		activeWaveformDecodes += 1;
+		return Promise.resolve();
+	}
+	return new Promise<void>((resolve, reject) => {
+		const entry = {
+			cancelled: false,
+			grant: () => {
+				activeWaveformDecodes += 1;
+				resolve();
+			}
+		};
+		waveformWaitQueue.push(entry);
+		onCancelReady?.(() => {
+			if (entry.cancelled) return;
+			entry.cancelled = true;
+			const idx = waveformWaitQueue.indexOf(entry);
+			if (idx >= 0) waveformWaitQueue.splice(idx, 1);
+			reject(new DOMException('Waveform decoding cancelled', 'AbortError'));
+		});
+	});
+}
+
+function releaseWaveformSlot(): void {
+	activeWaveformDecodes = Math.max(0, activeWaveformDecodes - 1);
+	while (activeWaveformDecodes < MAX_CONCURRENT_WAVEFORMS && waveformWaitQueue.length > 0) {
+		const next = waveformWaitQueue.shift()!;
+		if (next.cancelled) continue;
+		next.grant();
+		return;
+	}
+}
 
 function publish(mediaId: string, data: WaveformData): void {
 	cache.add(mediaId, {
@@ -131,16 +180,20 @@ function queueWaveformPersistence(
 
 async function decode(media: MediaMetadata, key: string, version: number): Promise<WaveformData> {
 	const taskId = mediaTaskId('waveform', media.id);
-	const worker = new Worker(new URL('./waveform-worker.ts', import.meta.url), {
-		type: 'module'
-	});
 	const requestId = `waveform-${media.id}-${crypto.randomUUID()}`;
+	let worker: Worker | null = null;
 	let cancelled = false;
+	let slotAcquired = false;
+	let cancelQueueWait: (() => void) | null = null;
 	let rejectDecode: ((error: DOMException) => void) | null = null;
 	const cancel = () => {
 		cancelled = true;
-		worker.postMessage({ type: 'abort', requestId });
-		worker.terminate();
+		cancelQueueWait?.();
+		if (worker) {
+			worker.postMessage({ type: 'abort', requestId });
+			waveformWorkerPool.terminateWorker(worker);
+			worker = null;
+		}
 		rejectDecode?.(new DOMException('Waveform decoding cancelled', 'AbortError'));
 	};
 	const taskRevision = mediaTasks.start({
@@ -148,14 +201,25 @@ async function decode(media: MediaMetadata, key: string, version: number): Promi
 		kind: 'waveform',
 		mediaId: media.id,
 		label: media.fileName,
-		stage: 'decoding',
+		stage: 'queued',
+		status: 'queued',
 		progress: 0,
 		onCancel: cancel
 	});
+	let workerErrored = false;
 	try {
-		const { resolveMediaBlob } = await import('./import.svelte');
+		await acquireWaveformSlot((cancelWait) => {
+			cancelQueueWait = cancelWait;
+		});
+		cancelQueueWait = null;
+		slotAcquired = true;
+		if (cancelled) throw new DOMException('Waveform decoding cancelled', 'AbortError');
+		mediaTasks.update(taskId, { stage: 'decoding', status: 'running' }, taskRevision);
+		const { resolveMediaBlob } = await import('./resolve-media-blob');
 		const file = await resolveMediaBlob(media);
 		if (cancelled) throw new DOMException('Waveform decoding cancelled', 'AbortError');
+		const activeWorker = waveformWorkerPool.acquireWorker();
+		worker = activeWorker;
 		return await new Promise<WaveformData>((resolve, reject) => {
 			rejectDecode = reject;
 			let data: WaveformData | null = null;
@@ -163,7 +227,7 @@ async function decode(media: MediaMetadata, key: string, version: number): Promi
 				reject(new DOMException('Waveform decoding cancelled', 'AbortError'));
 				return;
 			}
-			worker.onmessage = (event: MessageEvent<WaveformWorkerResponse>) => {
+			activeWorker.onmessage = (event: MessageEvent<WaveformWorkerResponse>) => {
 				const message = event.data;
 				if (message.requestId !== requestId) return;
 				if (message.type === 'progress') {
@@ -217,8 +281,11 @@ async function decode(media: MediaMetadata, key: string, version: number): Promi
 				}
 				reject(new Error(message.message || 'Waveform decoding failed'));
 			};
-			worker.onerror = (event) => reject(new Error(event.message));
-			worker.postMessage({
+			activeWorker.onerror = (event) => {
+				workerErrored = true;
+				reject(new Error(event.message));
+			};
+			activeWorker.postMessage({
 				type: 'generate',
 				requestId,
 				file,
@@ -239,8 +306,14 @@ async function decode(media: MediaMetadata, key: string, version: number): Promi
 		throw error;
 	} finally {
 		rejectDecode = null;
+		cancelQueueWait = null;
 		mediaTasks.finish(taskId, taskRevision);
-		worker.terminate();
+		if (worker) {
+			if (cancelled || workerErrored) waveformWorkerPool.terminateWorker(worker);
+			else waveformWorkerPool.releaseWorker(worker, { maxIdleWorkers: MAX_IDLE_WAVEFORM_WORKERS });
+			worker = null;
+		}
+		if (slotAcquired) releaseWaveformSlot();
 	}
 }
 

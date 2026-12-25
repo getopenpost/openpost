@@ -37,7 +37,7 @@ export async function importLocalProjectToCloud(
 	repository: CloudVideoProjectRepository<Project>
 ): Promise<CloudVideoProject<Project>> {
 	const cloudId = importId(repository.workspaceId, project.id);
-	const media = await getMediaForProject(project.id);
+	const media = await getMediaForProject(project.id, project);
 	const preparedMedia = await Promise.all(
 		media.map(async (item) => {
 			const blob = await resolveMediaBlob(item);

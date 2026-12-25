@@ -257,6 +257,37 @@ describe('page resizing', () => {
 				}
 			}
 
+			it('keeps a painted overlay over the whole page in a wider and a taller size', () => {
+				const post = launchPost();
+				post.pages[0].layers.push({
+					id: 'overlay',
+					type: 'paint',
+					name: 'Overlay',
+					visible: true,
+					locked: false,
+					opacity: 1,
+					transform: { ...layer(post, 'photo').transform, x: 0, y: 0, width: 1080, height: 1350 },
+					paint: {
+						kind: 'gradient',
+						color: '#000000',
+						size: 1,
+						opacity: 1,
+						source_width: 1080,
+						source_height: 1350,
+						points: [],
+						spans: []
+					}
+				});
+				for (const [width, height] of [
+					[1600, 900],
+					[1080, 1920]
+				])
+					expect(
+						layer(resizeImageEditorDocument(post, { width, height, mode: 'smart' }), 'overlay')
+							.transform
+					).toMatchObject({ x: 0, y: 0, width, height });
+			});
+
 			it('turns a 4:5 post into a story without bands', () => {
 				const resized = resizeImageEditorDocument(launchPost(), {
 					width: 1080,

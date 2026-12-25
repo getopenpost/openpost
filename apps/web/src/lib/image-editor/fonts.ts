@@ -15,7 +15,9 @@ export {
 const registrations = new SvelteMap<string, number>();
 const inFlightFontLoads = new Map<string, Promise<void>>();
 
-export function imageEditorTextFontFamily(text: ImageEditorTextValue): string {
+export function imageEditorTextFontFamily(
+	text: Pick<ImageEditorTextValue, 'font_family' | 'font_asset_id'>
+): string {
 	return text.font_asset_id
 		? editorFontAssetFamily(text.font_family, text.font_asset_id)
 		: text.font_family;

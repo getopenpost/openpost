@@ -7,6 +7,8 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { effectCatalog } from '#lib/video-editor/effects/catalog.ts';
@@ -25,6 +27,15 @@
 	} from '#lib/video-editor/timeline/effect-drop.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+	import DefinitionMenuItems from './definitions/definition-menu-items.svelte';
+	import DefinitionTools from './definitions/definition-tools.svelte';
+	import { definitionIsReady } from '#lib/video-editor/definitions/runtime.ts';
+	import { yourDefinitions } from '#lib/video-editor/definitions/project.ts';
+	import {
+		definitionReference,
+		type CustomDefinition
+	} from '#lib/video-editor/definitions/types.ts';
+	import { bringDefinitions, showDefinitions } from '#lib/video-editor/library/definitions.ts';
 	import EffectThumbnail from './effect-thumbnail.svelte';
 	import Gallery from './gallery/gallery.svelte';
 	import { addAtPlayheadHint, applyOrAddHint } from './gallery/gallery-hints';
@@ -47,7 +58,10 @@
 		effects: EffectTemplate[];
 		effectId?: string;
 		entry?: LibraryEntry;
+		custom?: CustomDefinition;
 	}
+
+	let tools = $state<DefinitionTools>();
 
 	let query = $state('');
 	let showAll = $state(false);
@@ -84,7 +98,20 @@
 				}))
 		}));
 		const last = groups.findLastIndex((group) => group.items.length > 0);
+		const yours = yourDefinitions()
+			.filter(({ kind }) => kind === 'shader-effect')
+			.map((custom): EffectItem => {
+				const effectId = definitionReference(custom);
+				return {
+					id: effectId,
+					label: custom.name,
+					effects: [{ kind: 'gpu', effectId }],
+					effectId,
+					custom
+				};
+			});
 		return [
+			{ id: 'yours', label: m.video_editor_definition_yours(), items: yours },
 			{ id: 'saved', label: m.video_editor_library_saved(), items: saved },
 			...groups.map((group, index) => ({
 				...group,
@@ -115,10 +142,19 @@
 		onedit();
 	}
 
-	function apply(item: EffectItem): void {
+	async function apply(item: EffectItem): Promise<void> {
+		let { effects } = item;
+		if (item.entry?.recipe.kind === 'effects' && item.entry.recipe.definitions) {
+			try {
+				({ effects } = await bringDefinitions(item.entry.recipe));
+			} catch (cause) {
+				showToast(toUserMessage(cause, m.video_editor_library_failed()), 'error');
+				return;
+			}
+		}
 		const targets = compatibleSelection();
-		if (targets.length > 0 && addEffectTemplates(targets, cloneEffects(item.effects))) onedit();
-		else createAdjustment(item.label, item.effects);
+		if (targets.length > 0 && addEffectTemplates(targets, cloneEffects(effects))) onedit();
+		else createAdjustment(item.label, effects);
 		if (item.entry) void videoLibrary.update(item.entry, { lastUsed: Date.now() });
 		else videoLibrary.recordChoice(`${videoLibrary.scope}:effects:${item.id}`, item.label);
 	}
@@ -144,23 +180,36 @@
 		renameOpen = true;
 	}
 
+	$effect(() => void showDefinitions(savedEntries('effects').map(({ recipe }) => recipe)));
+
 	onDestroy(clearEffectDragData);
 </script>
 
 {#snippet thumb(item: EffectItem, active: boolean)}
-	<EffectThumbnail
-		effectId={item.effectId}
-		effects={item.effectId ? undefined : item.effects}
-		{active}
-		class="size-full object-cover"
-	/>
+	{#if item.effects.every(({ effectId }) => definitionIsReady(effectId))}
+		<EffectThumbnail
+			effectId={item.effectId}
+			effects={item.effectId ? undefined : item.effects}
+			{active}
+			class="size-full object-cover"
+		/>
+	{/if}
 {/snippet}
 
 {#snippet savedMenu(item: EffectItem)}
-	{#if item.entry}<SavedMenuItems entry={item.entry} onrename={startRename} />{/if}
+	{#if item.entry}
+		<SavedMenuItems entry={item.entry} onrename={startRename} />
+	{:else if item.custom}
+		<DefinitionMenuItems
+			definition={item.custom}
+			onedit={(custom) => tools?.edit(custom)}
+			onduplicate={(custom) => tools?.duplicate(custom)}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet before()}
+	<DefinitionTools bind:this={tools} kind="effect" />
 	<button
 		type="button"
 		class="mb-1 flex h-8 w-full items-center gap-2 rounded-md border border-dashed border-[var(--video-editor-border)] px-2 text-start text-xs text-[var(--video-editor-muted)] hover:border-[var(--video-editor-focus-border)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
@@ -185,11 +234,11 @@
 	searchPlaceholder={m.video_editor_effects_search()}
 	{thumb}
 	hint={() => applyOrAddHint(compatibleSelection())}
-	onactivate={apply}
+	onactivate={(item) => void apply(item)}
 	ondragstart={startDrag}
 	ondragend={clearEffectDragData}
 	menu={savedMenu}
-	hasMenu={(item) => Boolean(item.entry)}
+	hasMenu={(item) => Boolean(item.entry || item.custom)}
 	{before}
 	sectionFooter={showAllFooter}
 />

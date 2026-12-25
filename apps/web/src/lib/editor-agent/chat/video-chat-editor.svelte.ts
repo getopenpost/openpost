@@ -14,7 +14,7 @@ import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { actionsOf, touchedIDs } from './call-targets';
 import { commandsForSelection, listedCommands, type ChatCommand } from './listed-commands';
-import type { ChatEditor, ChatPlace, ChatSelection } from './types';
+import type { ChatEdit, ChatEditor, ChatPlace, ChatSelection } from './types';
 import type { ChatSelectionKind } from './listed-commands';
 
 const PICTURE_WIDTH = 640;

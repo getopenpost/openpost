@@ -70,7 +70,7 @@
 	id="inspector.focus"
 	label={m.common_zoom()}
 	{defaultOpen}
-	summary={list.length ? m.demo_count({ count: list.length }) : undefined}
+	summary={list.length ? String(list.length) : undefined}
 >
 	<div class="grid min-w-0 gap-1 px-2.5 pb-2" use:editing={item.id}>
 		<div class="flex flex-wrap gap-1">

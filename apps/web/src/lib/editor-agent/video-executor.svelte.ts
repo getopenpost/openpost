@@ -133,7 +133,12 @@ import {
 } from '#lib/video-editor/effects/legacy-css-effects.ts';
 import { renderVideoExport } from '#lib/video-editor/media/render-execution.ts';
 import { sendToOpenPost } from '#lib/video-editor/send-to-openpost.ts';
-import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
+import {
+	cancelEditorExport,
+	editorExportStatus,
+	startEditorExport,
+	waitForEditorExportStatus
+} from './export-jobs';
 import {
 	agentPreflightRecord,
 	parseAgentExportOptions,
@@ -1765,10 +1770,14 @@ export async function handleVideoAgentRequest(
 					'Export project differs from the connected editor'
 				);
 			const exportID = exactString(args.export_id, 'export_id');
+			const waitMs =
+				typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms) ? args.wait_ms : 0;
 			const job =
 				request.operation === 'export_cancel'
 					? cancelEditorExport(editorSession.project.id, exportID)
-					: editorExportStatus(editorSession.project.id, exportID);
+					: waitMs > 0
+						? await waitForEditorExportStatus(editorSession.project.id, exportID, waitMs)
+						: editorExportStatus(editorSession.project.id, exportID);
 			if (!job)
 				throw new EditorAgentOperationError(
 					'missing_job',

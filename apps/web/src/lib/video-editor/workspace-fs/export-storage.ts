@@ -7,6 +7,10 @@ export function registerCloudExportProject(projectId: string, workspaceId: strin
 	cloudWorkspaces.set(projectId, workspaceId);
 }
 
+export function exportWorkspaceId(projectId: string): string | undefined {
+	return cloudWorkspaces.get(projectId);
+}
+
 export async function exportStorageRoot(projectId?: string): Promise<FileSystemDirectoryHandle> {
 	const workspaceId = projectId ? cloudWorkspaces.get(projectId) : undefined;
 	if (!workspaceId) return requireWorkspaceRoot();

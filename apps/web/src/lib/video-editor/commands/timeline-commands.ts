@@ -7,10 +7,11 @@ import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { ANY_DELETE_KEY, removeSelectedZoomCommand } from './demo-commands';
+import { ANY_DELETE_KEY, removeSelectedPartCommand } from './demo-commands';
 import { previewDiagnostics } from '../preview/diagnostics.svelte';
 import { shuttleScrubResume } from '../preview/shuttle-scrub-resume.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
+import { inspectorView } from '../inspector/inspector-view.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { sourceHoverStore } from '../source-monitor/source-hover.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
@@ -23,6 +24,7 @@ import {
 	addAdjustmentLayer,
 	addTransformController,
 	addTextItemAtFrame,
+	addTitleAtFrame,
 	removeMarker,
 	setCurrentFrame,
 	setInPoint,
@@ -523,7 +525,7 @@ const removeSelectedTransitionCommand = defineEditorCommand({
 	}
 });
 
-/** Both delete keys take the selected marker when no transition or zoom is selected. */
+/** Both delete keys take the selected marker when no transition or clip part is selected. */
 const deleteSelectedMarkerCommand = defineEditorCommand({
 	...removeMarkerCommand,
 	id: 'marker.removeSelected',
@@ -916,12 +918,12 @@ const addTextCommand = defineEditorCommand({
 		trackId: z.string().min(1).optional().describe('Preferred visual track id')
 	}),
 	run: (ctx, args) => {
-		const id = addTextItemAtFrame(
-			args.text ?? m.video_editor_text_default_label(),
-			args.frame,
-			args.trackId
-		);
-		updateSelection(ctx, () => editorSelection.selectItem(id));
+		const add = ctx.source === 'agent' ? addTextItemAtFrame : addTitleAtFrame;
+		const id = add(args.text ?? m.video_editor_text_default_label(), args.frame, args.trackId);
+		updateSelection(ctx, () => {
+			editorSelection.selectItem(id);
+			inspectorView.typeOver = id;
+		});
 		return { ok: true, changed: true, itemId: id };
 	}
 });
@@ -1448,7 +1450,7 @@ export const timelineCommands = [
 	splitCommand,
 	clearSelectionCommand,
 	removeSelectedTransitionCommand,
-	removeSelectedZoomCommand,
+	removeSelectedPartCommand,
 	deleteSelectedMarkerCommand,
 	rippleDeleteClipsCommand,
 	deleteClipsCommand,

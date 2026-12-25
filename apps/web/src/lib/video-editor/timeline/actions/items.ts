@@ -32,6 +32,7 @@ import { transitionsStore } from './transitions-store.svelte';
 import { snapshotTimelineState } from '../utils/state-snapshot.svelte';
 import { canJoinMultipleItems, joinedTimelineItem } from '../join-items';
 import { cloneTransformParent } from '../clone-transform-parent';
+import { TEXT_OUTLINE } from '../../typography/text-style';
 import { hasPathVertexKeyframes } from '../path-vertex-keyframes';
 import {
 	effectiveMediaTracks,
@@ -103,13 +104,19 @@ function placeVisualItem(
 export function addTextItemAtFrame(
 	label: string,
 	frame = timelineStore.currentFrame,
-	preferredTrackId?: string
+	preferredTrackId?: string,
+	style: Pick<TimelineItem, 'strokeWidth' | 'strokeColor'> = {}
 ): string {
 	return execute('ADD_TEXT_ITEM', () => {
 		const placement = placeVisualItem('text', { frame, preferredTrackId });
-		timelineStore._addItem({ ...placement, label, text: label, type: 'text' });
+		timelineStore._addItem({ ...style, ...placement, label, text: label, type: 'text' });
 		return placement.id;
 	});
+}
+
+/** A title someone adds by hand reads on any footage. Agents bring a style of their own. */
+export function addTitleAtFrame(label: string, frame?: number, preferredTrackId?: string): string {
+	return addTextItemAtFrame(label, frame, preferredTrackId, TEXT_OUTLINE);
 }
 
 export function addTextTemplateItem(

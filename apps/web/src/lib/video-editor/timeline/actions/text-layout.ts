@@ -21,6 +21,7 @@ import {
 	type TextCanvasSize,
 	type TextStylePresetCopy
 } from '../../typography/text-style-presets';
+import { TEXT_OUTLINE } from '../../typography/text-style';
 import { buildTextItemLabelFromText, textContentPatch } from '../../typography/text-item-spans';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
@@ -46,8 +47,7 @@ function textEffectPatch(presetId: TextEffectPresetId, color: string): Partial<T
 		case 'outline':
 			return {
 				textShadow: undefined,
-				strokeWidth: 3,
-				strokeColor: '#111827'
+				...TEXT_OUTLINE
 			};
 		case 'glow':
 			return {

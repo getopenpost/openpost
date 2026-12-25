@@ -1,6 +1,10 @@
 import { applyColorEffectsToPixels, renderColorEffectsWithCanvas2D } from './cpu-renderer';
 import type { EditorColorGrade } from './model';
-import type { EditorColorCompositor, EditorColorRenderEffect } from './rendering';
+import type {
+	EditorColorCompositor,
+	EditorColorRenderEffect,
+	EditorColorRenderOptions
+} from './rendering';
 
 export { IMAGE_COLOR_GRADE_VERSION } from './model';
 export type { EditorColorGradeAdjustments } from './model';
@@ -97,13 +101,14 @@ export class ImageGradeRenderer {
 		source: TexImageSource,
 		width: number,
 		height: number,
-		adjustments: EditorColorGrade
+		adjustments: EditorColorGrade,
+		options?: EditorColorRenderOptions
 	): HTMLCanvasElement | OffscreenCanvas | null {
 		const effects = editorColorGradeAdjustmentsToEffects(adjustments);
 		if (effects.length > 0) {
 			const gpu = this.gpu();
 			try {
-				if (gpu?.compositor.render(source, width, height, effects)) return gpu.canvas;
+				if (gpu?.compositor.render(source, width, height, effects, options)) return gpu.canvas;
 			} catch {
 				// The Canvas2D path below draws the same grade.
 			}

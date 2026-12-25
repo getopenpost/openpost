@@ -4,6 +4,7 @@ import {
 	ImageGradeRenderer,
 	type ImageGradeGpu
 } from '#lib/editor-color-grade/image-grade.ts';
+import type { EditorColorRenderOptions } from '#lib/editor-color-grade/rendering.ts';
 import {
 	acquireSharedGpuCompositor,
 	liveSharedGpuCompositor,
@@ -54,6 +55,18 @@ function photoRegion(source: PhotoSource, crop: PhotoCrop): ImagePixels {
 		width: Math.min(crop.width, source.width - crop.cropX) * scaleX,
 		height: Math.min(crop.height, source.height - crop.cropY) * scaleY
 	};
+}
+
+/** How far Fabric's blur reaches from a pixel, in pixels, when its shortest side is one long. */
+const BLUR_REACH = 0.12;
+/** A blur that reaches this far leaves nothing a smaller copy would lose. */
+const ENOUGH_REACH = 8;
+
+/** How much smaller a blurred photo can be made without a visible difference. */
+function blurDetail(source: PhotoSource, value: ImageValue, scale: number): number {
+	const blur = value.adjustments.blur * BLUR_REACH;
+	const reach = blur * Math.min(source.width, source.height) * Math.min(1, scale);
+	return reach > ENOUGH_REACH ? ENOUGH_REACH / reach : 1;
 }
 
 function newCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -117,9 +130,11 @@ export class ImagePixelRenderer {
 		const region = adjustments?.blur
 			? { cropX: 0, cropY: 0, width: source.width, height: source.height }
 			: geometry;
-		const base = this.resized(source, region, scale, cache);
+		const base = this.resized(source, region, scale * blurDetail(source, value, scale), cache);
 		let image = base.image;
-		if (graded) image = this.grade(image, base.width, base.height, adjustments);
+		if (graded)
+			// Nothing draws on a resized picture again, so its token never changes.
+			image = this.grade(image, base.width, base.height, adjustments, { sourceToken: 'resized' });
 		if (filters.length > 0) image = this.filter(image, base.width, base.height, filters);
 		if (region === geometry) return { ...base, image };
 		const scaleX = base.width / source.width;
@@ -204,9 +219,10 @@ export class ImagePixelRenderer {
 		source: Pixels,
 		width: number,
 		height: number,
-		adjustments: EditorColorGrade
+		adjustments: EditorColorGrade,
+		options?: EditorColorRenderOptions
 	): HTMLCanvasElement {
-		const rendered = this.grader.render(source, width, height, adjustments);
+		const rendered = this.grader.render(source, width, height, adjustments, options);
 		if (!rendered) throw new Error('Color grading failed.');
 		const [canvas, context] = newCanvas(width, height);
 		context.drawImage(rendered, 0, 0, width, height);
@@ -225,6 +241,9 @@ export class ImagePixelRenderer {
 			backend = initFilterBackend();
 			setFilterBackend(backend);
 		}
+		// Its own 4096 x 4096 canvas is slow to copy back, and too small for the widest photos.
+		if ('gl' in backend && (backend.canvas.width !== width || backend.canvas.height !== height))
+			Object.assign(backend.canvas, { width, height });
 		const [canvas] = newCanvas(width, height);
 		backend.applyFilters(filters, source, width, height, canvas);
 		return canvas;

@@ -61,20 +61,23 @@ function fakeMedia(id: string, blob: Blob, duration: number, fps: number): Media
 	};
 }
 
+let createdWorkerCount = 0;
+const NativeWorker = globalThis.Worker;
+
+class CountingWorker extends NativeWorker {
+	constructor(scriptURL: string | URL, options?: WorkerOptions) {
+		super(scriptURL, options);
+		createdWorkerCount += 1;
+	}
+}
+
 describe('scene analysis fast path and worker pooling', () => {
 	it('detects scene cuts accurately and reuses one pooled worker across clips', async () => {
 		const blob = await createMultiSceneVideo(12, 30, 1);
 		const mediaA = fakeMedia(`scene-a-${crypto.randomUUID().slice(0, 8)}`, blob, 12, 30);
 		const mediaB = fakeMedia(`scene-b-${crypto.randomUUID().slice(0, 8)}`, blob, 12, 30);
 
-		const NativeWorker = globalThis.Worker;
-		let workerCreations = 0;
-		class CountingWorker extends NativeWorker {
-			constructor(scriptURL: string | URL, options?: WorkerOptions) {
-				super(scriptURL, options);
-				workerCreations += 1;
-			}
-		}
+		createdWorkerCount = 0;
 		vi.stubGlobal('Worker', CountingWorker);
 		try {
 			const analysisA = await analyzeMediaScenes(mediaA, { force: true });
@@ -91,7 +94,7 @@ describe('scene analysis fast path and worker pooling', () => {
 				expect(paletteToColorPhrase(scene.palette!)).not.toBe('');
 			}
 			// One pooled worker serves both sequential analyses.
-			expect(workerCreations).toBeLessThanOrEqual(1);
+			expect(createdWorkerCount).toBeLessThanOrEqual(1);
 		} finally {
 			vi.unstubAllGlobals();
 		}

@@ -7,11 +7,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/editoragent"
 )
 
 func TestWaitForEditorJobForwardsWaitMSAndAvoidsMultiSecondPauseAfterLongPoll(t *testing.T) {
-	db := workflowHandlerDB(t)
+	db := pgnotifytest.New(t)
+	for _, statement := range []string{
+		"INSERT INTO users (id, email) VALUES ('user', 'user@example.test')",
+		"INSERT INTO workspaces (id, name) VALUES ('ws', 'Workspace')",
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
 	relay := editoragent.NewRelay(db)
 	session, err := relay.Register(t.Context(), "ws", "user", editoragent.RegisterInput{
 		ProjectID:  "project",

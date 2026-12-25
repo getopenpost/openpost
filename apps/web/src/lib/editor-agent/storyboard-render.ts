@@ -68,7 +68,7 @@ function drawRotatedVideoFrame(
 	height: number,
 	rotation: number
 ): void {
-	const turns = (((Math.round(rotation / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
+	const turns = ((Math.round(rotation / 90) % 4) + 4) % 4;
 	if (turns === 0) {
 		context.drawImage(frame, 0, 0, width, height);
 		return;
@@ -101,7 +101,7 @@ async function decodeKeyframeTimesBatched(
 	height: number,
 	onDecoded: (index: number, canvas: OffscreenCanvas | null, seconds: number) => void
 ): Promise<boolean> {
-	if (isProResCodec(track.codec ?? undefined) || typeof VideoDecoder === 'undefined') return false;
+	if (isProResCodec(track.codec ?? undefined) || !('VideoDecoder' in globalThis)) return false;
 	const config = await track.getDecoderConfig();
 	if (!config) return false;
 	const supported = await VideoDecoder.isConfigSupported(config).catch(() => ({
@@ -200,8 +200,15 @@ async function holdFrames(
 				held[index] = { picture: canvas, seconds };
 			}
 		);
-		if (usedFastPath && held.every((entry) => entry !== undefined)) {
-			return held as HeldFrame[];
+		if (usedFastPath) {
+			const complete: HeldFrame[] = [];
+			for (const entry of held) {
+				if (!entry) break;
+				complete.push(entry);
+			}
+			if (complete.length === times.length) {
+				return complete;
+			}
 		}
 	}
 

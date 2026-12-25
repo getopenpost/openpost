@@ -182,7 +182,7 @@ describe('image-header parser', () => {
 	});
 
 	it('reads only the bounded header slice instead of the whole multi-megabyte photo', async () => {
-		const header = buildJpeg(4000, 3000);
+		const header = new Uint8Array(buildJpeg(4000, 3000));
 		const body = new Uint8Array(512 * 1024);
 		const blob = new Blob([header, body], { type: 'image/jpeg' });
 		const sliceSpy = vi.spyOn(blob, 'slice');

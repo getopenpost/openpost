@@ -414,7 +414,7 @@ class FilmstripCacheService {
 	// ── internals ───────────────────────────────────────────────────────────
 
 	private missingTargetIndices(
-		entry: FilmstripCacheEntry | undefined,
+		entry: FilmstripCacheEntry | null | undefined,
 		persistedStore: PersistedFilmstripStore | null | undefined,
 		targetIndices: readonly number[]
 	): number[] {

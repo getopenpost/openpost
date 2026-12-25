@@ -12,7 +12,7 @@ import {
 import { isAbortError } from '@openpost/editor-shared/abort';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
-import { isHdrAvcSpsColour, isHdrColorKey } from './hdr-tone-map';
+import { isHdrAvcSpsColour, isHdrColorKey } from './hdr-color-info';
 import type { VideoSegmentSettings } from './render-segments';
 
 /** The encoder's place among the joiner's inputs; the sources follow it. */

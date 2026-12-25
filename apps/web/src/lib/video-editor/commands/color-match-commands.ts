@@ -5,11 +5,6 @@
 
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
-import {
-	autoBalanceClipsColor,
-	matchCameraGroupColors,
-	matchClipsColor
-} from '../effects/color-match-action';
 import { isColorGradeTargetEditable } from '../effects/color-targets';
 import { cameraPieceAt, groupOf } from '../multicam/multicam-actions';
 import type { TimelineItem } from '../project/types';
@@ -26,6 +21,9 @@ const referenceSchema = z.union([
 		frame: frameSchema.optional()
 	})
 ]);
+
+/** Loaded on first use: it decodes video. */
+const actions = () => import('../effects/color-match-action');
 
 function failure({ code, message }: { code: string; message: string }) {
 	switch (code) {
@@ -98,6 +96,7 @@ export const matchColorCommand = defineEditorCommand({
 	},
 	run: async (_ctx, args) => {
 		const ref = resolveReference(args.reference, args.frame);
+		const { matchClipsColor } = await actions();
 		const result = await matchClipsColor({
 			itemIds: args.itemIds,
 			referenceItemId: ref.itemId,
@@ -144,6 +143,7 @@ export const autoColorCommand = defineEditorCommand({
 	}),
 	enabled: (_ctx, args) => editableVisualItems(args.itemIds),
 	run: async (_ctx, args) => {
+		const { autoBalanceClipsColor } = await actions();
 		const result = await autoBalanceClipsColor({
 			itemIds: args.itemIds,
 			exposure: args.exposure,
@@ -183,6 +183,7 @@ export const matchCameraGroupCommand = defineEditorCommand({
 		strength: z.number().min(0).max(1).optional()
 	}),
 	run: async (_ctx, args) => {
+		const { matchCameraGroupColors } = await actions();
 		const result = await matchCameraGroupColors({
 			itemId: args.itemId,
 			referenceAngle: args.referenceAngle,

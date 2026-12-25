@@ -8,11 +8,8 @@
 import { ALL_FORMATS, Input, VideoSampleSink } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { blockSource } from './block-source';
-import {
-	isHdrColorSpace,
-	toneMapHdrVideoFrameToCanvas,
-	type HdrColorSpaceInit
-} from './hdr-tone-map';
+import { isHdrColorSpace, type HdrColorSpaceInit } from './hdr-color-info';
+import { toneMapHdrVideoFrameToCanvas } from './hdr-tone-map';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { resolveMediaBlob } from './resolve-media-blob';
 
@@ -84,6 +81,8 @@ export class HdrPreviewFrameProvider {
 	cancel(): void {
 		this.generation += 1;
 		this.pendingRequest = null;
+		// The canvas is hidden until the next request paints it, even at the same time.
+		this.lastRenderedSeconds = Number.NaN;
 	}
 
 	/** Request a tone-mapped frame at `seconds`, coalescing rapid scrubs to the latest request. */

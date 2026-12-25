@@ -22,9 +22,9 @@ import type { MediaColorInfo, VideoFrameRateMetrics } from '@openpost/editor-sha
 import {
 	classifyMediaColorInfo,
 	isHdrColorSpace,
-	isUnsupportedDolbyVisionCodec,
-	toneMapHdrVideoFrameToCanvas
-} from './hdr-tone-map';
+	isUnsupportedDolbyVisionCodec
+} from './hdr-color-info';
+import { toneMapHdrVideoFrameToCanvas } from './hdr-tone-map';
 import { probeVideoFrameRate } from './video-frame-rate';
 import { probeImageHeaderWithExif, type ImageHeaderProbe } from './image-header';
 import { readRecordedAt } from './recorded-at';

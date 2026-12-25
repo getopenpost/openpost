@@ -9,7 +9,7 @@
 	} from '#lib/video-editor/media/library-view.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 
-	import { formatHdrColorSummary } from '#lib/video-editor/media/hdr-tone-map.ts';
+	import { formatHdrColorSummary } from '#lib/video-editor/media/hdr-color-info.ts';
 	import { mediaStreams } from '#lib/video-editor/media/stream-catalog.ts';
 	import { streamLabel } from '#lib/video-editor/media/stream-label.ts';
 

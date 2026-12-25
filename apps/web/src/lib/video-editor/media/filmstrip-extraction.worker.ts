@@ -20,7 +20,8 @@ import {
 import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
 import { drawRotatedFrame } from './rotated-frame';
 import { FILMSTRIP_EXTRACT_HEIGHT, FILMSTRIP_FRAME_RATE } from './filmstrip-plan';
-import { isHdrColorSpace, toneMapHdrVideoFrameToCanvas } from './hdr-tone-map';
+import { isHdrColorSpace } from './hdr-color-info';
+import { toneMapHdrVideoFrameToCanvas } from './hdr-tone-map';
 
 const IMAGE_FORMAT = 'image/jpeg';
 const IMAGE_QUALITY = 0.7;

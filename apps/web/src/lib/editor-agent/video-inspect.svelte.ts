@@ -8,7 +8,7 @@ import {
 	inspectorSections,
 	type InspectorSectionId
 } from '#lib/video-editor/inspector/inspector-sections.ts';
-import { formatHdrColorSummary } from '#lib/video-editor/media/hdr-tone-map.ts';
+import { formatHdrColorSummary } from '#lib/video-editor/media/hdr-color-info.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { describeCameras } from '#lib/video-editor/multicam/describe.ts';
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';

@@ -20,7 +20,7 @@ import {
 import { getAudioPitchShiftSemitones, isAudioPitchShiftActive } from '../audio/audio-pitch';
 import { getAudioEffects, hasActiveAudioEffects } from '../audio/audio-effects';
 import type { AudioEqSettings } from '../audio/types';
-import { isHdrColorKey } from '../media/hdr-tone-map';
+import { isHdrColorKey } from '../media/hdr-color-info';
 import { projectOutputDurationFrames } from '../media/render-plan';
 import {
 	audioContainerCodec,

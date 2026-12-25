@@ -679,3 +679,367 @@ export function recolourPlanes(
 		v += stride;
 	}
 }
+
+/**
+ * Bilinear inverse-affine resample of one 8-bit plane for rotated stabilization.
+ * Coordinates `uOrigin, vOrigin, duDx, dvDx, duDy, dvDy` are 16.16 signed fixed-point
+ * source pixel positions.
+ */
+export function resampleAffine(
+	source: usize,
+	sourceStride: i32,
+	sourceWidth: i32,
+	sourceHeight: i32,
+	target: usize,
+	targetStride: i32,
+	width: i32,
+	height: i32,
+	uOrigin: i32,
+	vOrigin: i32,
+	duDx: i32,
+	dvDx: i32,
+	duDy: i32,
+	dvDy: i32
+): void {
+	if (width <= 0 || height <= 0 || sourceWidth <= 0 || sourceHeight <= 0) return;
+	const maxU = (sourceWidth - 1) << 16;
+	const maxV = (sourceHeight - 1) << 16;
+	const maxRow = sourceHeight - 1;
+	const strideU = sourceStride as usize;
+	const zero = i32x4.splat(0);
+	const uMaxVec = i32x4.splat(maxU);
+	const vMaxVec = i32x4.splat(maxV);
+	const maxRowVec = i32x4.splat(maxRow);
+	const oneVec = i32x4.splat(1);
+	const strideVec = i32x4.splat(sourceStride);
+	const mask255 = i32x4.splat(255);
+	const half = i32x4.splat(32768);
+	const duStep4 = i32x4.splat(duDx << 2);
+	const dvStep4 = i32x4.splat(dvDx << 2);
+	const duOffsets = i32x4(0, duDx, duDx * 2, duDx * 3);
+	const dvOffsets = i32x4(0, dvDx, dvDx * 2, dvDx * 3);
+	const spanX = width - 1;
+
+	for (let y = 0; y < height; y++) {
+		const uRow = uOrigin + y * duDy;
+		const vRow = vOrigin + y * dvDy;
+		const uEnd = uRow + spanX * duDx;
+		const vEnd = vRow + spanX * dvDx;
+		const interior =
+			uRow >= 0 &&
+			uEnd >= 0 &&
+			uRow < maxU &&
+			uEnd < maxU &&
+			vRow >= 0 &&
+			vEnd >= 0 &&
+			vRow < maxV &&
+			vEnd < maxV;
+
+		let uVec = i32x4.add(i32x4.splat(uRow), duOffsets);
+		let vVec = i32x4.add(i32x4.splat(vRow), dvOffsets);
+		let x = 0;
+
+		if (interior) {
+			for (; x + 4 <= width; x += 4) {
+				const x0 = i32x4.shr_u(uVec, 16);
+				const y0 = i32x4.shr_u(vVec, 16);
+				const off = i32x4.add(i32x4.mul(y0, strideVec), x0);
+				const fx = v128.and(i32x4.shr_u(uVec, 8), mask255);
+				const fy = v128.and(i32x4.shr_u(vVec, 8), mask255);
+
+				const a0 = source + (i32x4.extract_lane(off, 0) as usize);
+				const a1 = source + (i32x4.extract_lane(off, 1) as usize);
+				const a2 = source + (i32x4.extract_lane(off, 2) as usize);
+				const a3 = source + (i32x4.extract_lane(off, 3) as usize);
+
+				let topPair = v128.load16_lane(a0, zero, 0);
+				topPair = v128.load16_lane(a1, topPair, 1);
+				topPair = v128.load16_lane(a2, topPair, 2);
+				topPair = v128.load16_lane(a3, topPair, 3);
+
+				let botPair = v128.load16_lane(a0 + strideU, zero, 0);
+				botPair = v128.load16_lane(a1 + strideU, botPair, 1);
+				botPair = v128.load16_lane(a2 + strideU, botPair, 2);
+				botPair = v128.load16_lane(a3 + strideU, botPair, 3);
+
+				const top32 = i32x4.extend_low_i16x8_u(topPair);
+				const bot32 = i32x4.extend_low_i16x8_u(botPair);
+				const p00 = v128.and(top32, mask255);
+				const p01 = i32x4.shr_u(top32, 8);
+				const p10 = v128.and(bot32, mask255);
+				const p11 = i32x4.shr_u(bot32, 8);
+
+				const top = i32x4.add(i32x4.shl(p00, 8), i32x4.mul(i32x4.sub(p01, p00), fx));
+				const bot = i32x4.add(i32x4.shl(p10, 8), i32x4.mul(i32x4.sub(p11, p10), fx));
+				const val = i32x4.shr_u(
+					i32x4.add(i32x4.add(i32x4.shl(top, 8), i32x4.mul(i32x4.sub(bot, top), fy)), half),
+					16
+				);
+				const words = i16x8.narrow_i32x4_u(val, val);
+				v128.store32_lane(target + x, i8x16.narrow_i16x8_u(words, words), 0);
+
+				uVec = i32x4.add(uVec, duStep4);
+				vVec = i32x4.add(vVec, dvStep4);
+			}
+		} else {
+			for (; x + 4 <= width; x += 4) {
+				const uc = i32x4.min_s(i32x4.max_s(uVec, zero), uMaxVec);
+				const vc = i32x4.min_s(i32x4.max_s(vVec, zero), vMaxVec);
+				const x0 = i32x4.shr_u(uc, 16);
+				const y0 = i32x4.shr_u(vc, 16);
+				const y1 = i32x4.min_s(i32x4.add(y0, oneVec), maxRowVec);
+				const off0 = i32x4.add(i32x4.mul(y0, strideVec), x0);
+				const off1 = i32x4.add(i32x4.mul(y1, strideVec), x0);
+				const fx = v128.and(i32x4.shr_u(uc, 8), mask255);
+				const fy = v128.and(i32x4.shr_u(vc, 8), mask255);
+
+				let topPair = v128.load16_lane(source + (i32x4.extract_lane(off0, 0) as usize), zero, 0);
+				topPair = v128.load16_lane(source + (i32x4.extract_lane(off0, 1) as usize), topPair, 1);
+				topPair = v128.load16_lane(source + (i32x4.extract_lane(off0, 2) as usize), topPair, 2);
+				topPair = v128.load16_lane(source + (i32x4.extract_lane(off0, 3) as usize), topPair, 3);
+
+				let botPair = v128.load16_lane(source + (i32x4.extract_lane(off1, 0) as usize), zero, 0);
+				botPair = v128.load16_lane(source + (i32x4.extract_lane(off1, 1) as usize), botPair, 1);
+				botPair = v128.load16_lane(source + (i32x4.extract_lane(off1, 2) as usize), botPair, 2);
+				botPair = v128.load16_lane(source + (i32x4.extract_lane(off1, 3) as usize), botPair, 3);
+
+				const top32 = i32x4.extend_low_i16x8_u(topPair);
+				const bot32 = i32x4.extend_low_i16x8_u(botPair);
+				const p00 = v128.and(top32, mask255);
+				const p01 = i32x4.shr_u(top32, 8);
+				const p10 = v128.and(bot32, mask255);
+				const p11 = i32x4.shr_u(bot32, 8);
+
+				const top = i32x4.add(i32x4.shl(p00, 8), i32x4.mul(i32x4.sub(p01, p00), fx));
+				const bot = i32x4.add(i32x4.shl(p10, 8), i32x4.mul(i32x4.sub(p11, p10), fx));
+				const val = i32x4.shr_u(
+					i32x4.add(i32x4.add(i32x4.shl(top, 8), i32x4.mul(i32x4.sub(bot, top), fy)), half),
+					16
+				);
+				const words = i16x8.narrow_i32x4_u(val, val);
+				v128.store32_lane(target + x, i8x16.narrow_i16x8_u(words, words), 0);
+
+				uVec = i32x4.add(uVec, duStep4);
+				vVec = i32x4.add(vVec, dvStep4);
+			}
+		}
+
+		for (; x < width; x++) {
+			let u = uRow + x * duDx;
+			let v = vRow + x * dvDx;
+			if (u < 0) u = 0;
+			else if (u > maxU) u = maxU;
+			if (v < 0) v = 0;
+			else if (v > maxV) v = maxV;
+			const x0 = u >> 16;
+			const y0 = v >> 16;
+			const x1 = x0 < sourceWidth - 1 ? x0 + 1 : x0;
+			const y1 = y0 < maxRow ? y0 + 1 : y0;
+			const fx = (u >> 8) & 255;
+			const fy = (v >> 8) & 255;
+			const r0 = source + (y0 * sourceStride as usize);
+			const r1 = source + (y1 * sourceStride as usize);
+			const p00 = load<u8>(r0 + (x0 as usize)) as i32;
+			const p01 = load<u8>(r0 + (x1 as usize)) as i32;
+			const p10 = load<u8>(r1 + (x0 as usize)) as i32;
+			const p11 = load<u8>(r1 + (x1 as usize)) as i32;
+			const top = (p00 << 8) + (p01 - p00) * fx;
+			const bot = (p10 << 8) + (p11 - p10) * fx;
+			store<u8>(target + x, (((top << 8) + (bot - top) * fy + 32768) >> 16) as u8);
+		}
+		target += targetStride;
+	}
+}
+
+/**
+ * 3-pass separable box blur over a rectangular region of an 8-bit plane.
+ * `scratch` holds `2 * width * height + width * 4 + 32` bytes.
+ * When `ellipse != 0`, only pixels inside the inscribed ellipse are written back.
+ */
+export function boxBlurRegion(
+	plane: usize,
+	stride: i32,
+	x0: i32,
+	y0: i32,
+	width: i32,
+	height: i32,
+	radius: i32,
+	ellipse: i32,
+	scratch: usize
+): void {
+	if (width <= 1 || height <= 1 || radius <= 0) return;
+	const size = width * height;
+	const bufA = scratch;
+	const bufB = scratch + (((size + 15) & ~15) as usize);
+	const colSums = bufB + (((size + 15) & ~15) as usize);
+
+	// Copy region tightly into bufA.
+	for (let y = 0; y < height; y++) {
+		memory.copy(bufA + ((y * width) as usize), plane + (((y0 + y) * stride + x0) as usize), width);
+	}
+
+	const rx = radius < width - 1 ? radius : width - 1;
+	const ry = radius < height - 1 ? radius : height - 1;
+	const invX: f32 = (1.0 as f32) / (((rx << 1) + 1) as f32);
+	const invY: f32 = (1.0 as f32) / (((ry << 1) + 1) as f32);
+	const invYVec = f32x4.splat(invY);
+	const rx1 = rx + 1;
+	const ry1 = ry + 1;
+	const lastX = width - 1;
+	const lastY = height - 1;
+
+	for (let pass = 0; pass < 3; pass++) {
+		// Horizontal pass: bufA -> bufB.
+		for (let y = 0; y < height; y++) {
+			const srcRow = bufA + ((y * width) as usize);
+			const dstRow = bufB + ((y * width) as usize);
+			let sum: i32 = (load<u8>(srcRow) as i32) * rx1;
+			for (let k = 1; k <= rx; k++) {
+				sum += load<u8>(srcRow + ((k < lastX ? k : lastX) as usize)) as i32;
+			}
+			for (let x = 0; x < width; x++) {
+				store<u8>(dstRow + (x as usize), Mathf.round((sum as f32) * invX) as u8);
+				const rem = x - rx;
+				const add = x + rx1;
+				const addIdx: i32 = add < lastX ? add : lastX;
+				const remIdx: i32 = rem > 0 ? rem : 0;
+				sum += (load<u8>(srcRow + (addIdx as usize)) as i32) - (load<u8>(srcRow + (remIdx as usize)) as i32);
+			}
+		}
+
+		// Vertical pass: bufB -> bufA, row-major with SIMD column-sum accumulators.
+		const firstRow = bufB;
+		for (let x = 0; x < width; x++) {
+			store<i32>(colSums + ((x << 2) as usize), (load<u8>(firstRow + (x as usize)) as i32) * ry1);
+		}
+		for (let k = 1; k <= ry; k++) {
+			const addRow = bufB + (((k < lastY ? k : lastY) * width) as usize);
+			let x = 0;
+			for (; x + 4 <= width; x += 4) {
+				const s = v128.load(colSums + ((x << 2) as usize));
+				const px = i32x4.extend_low_i16x8_u(v128.load8x8_u(addRow + (x as usize)));
+				v128.store(colSums + ((x << 2) as usize), i32x4.add(s, px));
+			}
+			for (; x < width; x++) {
+				store<i32>(
+					colSums + ((x << 2) as usize),
+					load<i32>(colSums + ((x << 2) as usize)) + (load<u8>(addRow + (x as usize)) as i32)
+				);
+			}
+		}
+
+		for (let y = 0; y < height; y++) {
+			const dstRow = bufA + ((y * width) as usize);
+			const remY = y - ry;
+			const addY = y + ry1;
+			const remYIdx: i32 = remY > 0 ? remY : 0;
+			const addYIdx: i32 = addY < lastY ? addY : lastY;
+			const remRow = bufB + ((remYIdx * width) as usize);
+			const addRow = bufB + ((addYIdx * width) as usize);
+			let x = 0;
+			for (; x + 4 <= width; x += 4) {
+				const sumAddr = colSums + ((x << 2) as usize);
+				const s = v128.load(sumAddr);
+				const out = i32x4.trunc_sat_f32x4_u(f32x4.nearest(f32x4.mul(f32x4.convert_i32x4_s(s), invYVec)));
+				const words = i16x8.narrow_i32x4_u(out, out);
+				v128.store32_lane(dstRow + (x as usize), i8x16.narrow_i16x8_u(words, words), 0);
+
+				const addPx = i32x4.extend_low_i16x8_u(v128.load8x8_u(addRow + (x as usize)));
+				const remPx = i32x4.extend_low_i16x8_u(v128.load8x8_u(remRow + (x as usize)));
+				v128.store(sumAddr, i32x4.sub(i32x4.add(s, addPx), remPx));
+			}
+			for (; x < width; x++) {
+				const sumAddr = colSums + ((x << 2) as usize);
+				const s = load<i32>(sumAddr);
+				store<u8>(dstRow + (x as usize), Mathf.round((s as f32) * invY) as u8);
+				store<i32>(
+					sumAddr,
+					s + (load<u8>(addRow + (x as usize)) as i32) - (load<u8>(remRow + (x as usize)) as i32)
+				);
+			}
+		}
+	}
+
+	// Write blurred region back to plane (masked by ellipse when requested).
+	if (ellipse == 0) {
+		for (let y = 0; y < height; y++) {
+			memory.copy(plane + (((y0 + y) * stride + x0) as usize), bufA + ((y * width) as usize), width);
+		}
+		return;
+	}
+	const rxF: f32 = (width as f32) * 0.5;
+	const ryF: f32 = (height as f32) * 0.5;
+	const invRx: f32 = 1.0 / (rxF > 0.5 ? rxF : 0.5);
+	const invRy: f32 = 1.0 / (ryF > 0.5 ? ryF : 0.5);
+	for (let y = 0; y < height; y++) {
+		const dy = ((y as f32) + 0.5 - ryF) * invRy;
+		const dy2 = dy * dy;
+		if (dy2 > 1.0) continue;
+		const dstRow = plane + (((y0 + y) * stride + x0) as usize);
+		const srcRow = bufA + ((y * width) as usize);
+		for (let x = 0; x < width; x++) {
+			const dx = ((x as f32) + 0.5 - rxF) * invRx;
+			if (dx * dx + dy2 <= 1.0) store<u8>(dstRow + (x as usize), load<u8>(srcRow + (x as usize)));
+		}
+	}
+}
+
+/** Block-mean mosaic redaction over a rectangular or elliptical region of an 8-bit plane. */
+export function pixelateRegion(
+	plane: usize,
+	stride: i32,
+	x0: i32,
+	y0: i32,
+	width: i32,
+	height: i32,
+	block: i32,
+	ellipse: i32
+): void {
+	if (width <= 0 || height <= 0 || block <= 1) return;
+	const rxF: f32 = (width as f32) * 0.5;
+	const ryF: f32 = (height as f32) * 0.5;
+	const invRx: f32 = 1.0 / (rxF > 0.5 ? rxF : 0.5);
+	const invRy: f32 = 1.0 / (ryF > 0.5 ? ryF : 0.5);
+
+	for (let by = 0; by < height; by += block) {
+		const maxY = by + block < height ? by + block : height;
+		for (let bx = 0; bx < width; bx += block) {
+			const maxX = bx + block < width ? bx + block : width;
+			let sum: i32 = 0;
+			const bw = maxX - bx;
+			const bh = maxY - by;
+			for (let y = by; y < maxY; y++) {
+				const row = plane + (((y0 + y) * stride + x0 + bx) as usize);
+				let x = 0;
+				for (; x + 16 <= bw; x += 16) {
+					const v = i16x8.extadd_pairwise_i8x16_u(v128.load(row + (x as usize)));
+					const w = i32x4.extadd_pairwise_i16x8_u(v);
+					sum +=
+						i32x4.extract_lane(w, 0) +
+						i32x4.extract_lane(w, 1) +
+						i32x4.extract_lane(w, 2) +
+						i32x4.extract_lane(w, 3);
+				}
+				for (; x < bw; x++) sum += load<u8>(row + (x as usize)) as i32;
+			}
+			const count = bw * bh;
+			const mean = ((sum + (count >> 1)) / count) as u8;
+			if (ellipse == 0) {
+				for (let y = by; y < maxY; y++) {
+					memory.fill(plane + (((y0 + y) * stride + x0 + bx) as usize), mean, bw);
+				}
+			} else {
+				for (let y = by; y < maxY; y++) {
+					const dy = ((y as f32) + 0.5 - ryF) * invRy;
+					const dy2 = dy * dy;
+					if (dy2 > 1.0) continue;
+					const row = plane + (((y0 + y) * stride + x0) as usize);
+					for (let x = bx; x < maxX; x++) {
+						const dx = ((x as f32) + 0.5 - rxF) * invRx;
+						if (dx * dx + dy2 <= 1.0) store<u8>(row + (x as usize), mean);
+					}
+				}
+			}
+		}
+	}
+}

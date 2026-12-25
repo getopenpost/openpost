@@ -5,9 +5,22 @@
  * Fail-safe privacy invariant: every frame within an enabled area's inclusive
  * [start, end] range resolves to a non-empty box and is redacted cleanly.
  */
-import type { HideArea, HideAreaSample, NormalizedBox, ResolvedHideArea } from './types';
+import type {
+	HideArea,
+	HideAreaSample,
+	LostTimeRange,
+	NormalizedBox,
+	ResolvedHideArea
+} from './types';
 import { SAME_TIME } from '../media/render-plan';
 import { planesOf, type Planes } from '../media/planar-frame-reader';
+import type { PlanarKernel } from '../media/planar-kernel/kernel';
+import type { KernelMemory } from '../media/planar-kernel/kernel-memory';
+
+export interface PlanarHideAcceleration {
+	kernel: PlanarKernel;
+	memory: KernelMemory;
+}
 
 type RenderContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -31,18 +44,44 @@ interface EvaluatedHideBox {
 	lost: boolean;
 }
 
+function expandBox(box: NormalizedBox, grow: number): NormalizedBox {
+	const cx = box.x + box.width * 0.5;
+	const cy = box.y + box.height * 0.5;
+	const nextW = Math.min(1, box.width * (1 + grow));
+	const nextH = Math.min(1, box.height * (1 + grow));
+	return clampBox({
+		x: cx - nextW * 0.5,
+		y: cy - nextH * 0.5,
+		width: nextW,
+		height: nextH
+	});
+}
+
 /** Interpolate a following HideArea's box at `sourceSeconds`, never returning null. */
 function boxOnPath(
 	path: readonly HideAreaSample[] | undefined,
 	fallback: NormalizedBox,
 	sourceSeconds: number
 ): EvaluatedHideBox {
-	if (!path || path.length === 0) return { box: clampBox(fallback), lost: false };
-	if (sourceSeconds <= path[0]!.time) {
-		const first = path[0]!;
+	if (!path || path.length === 0) {
+		return { box: expandBox(clampBox(fallback), 0.24), lost: true };
+	}
+	const tolerance = Math.max(SAME_TIME, 1e-4);
+	const first = path[0]!;
+	if (sourceSeconds < first.time - tolerance) {
+		const gap = first.time - sourceSeconds;
+		const grow = first.lost ? 0.08 : Math.min(0.36, 0.16 + gap * 0.3);
+		return { box: expandBox(clampBox(first), grow), lost: true };
+	}
+	if (sourceSeconds <= first.time) {
 		return { box: clampBox(first), lost: Boolean(first.lost) };
 	}
 	const last = path.at(-1)!;
+	if (sourceSeconds > last.time + tolerance) {
+		const gap = sourceSeconds - last.time;
+		const grow = last.lost ? 0.08 : Math.min(0.36, 0.16 + gap * 0.3);
+		return { box: expandBox(clampBox(last), grow), lost: true };
+	}
 	if (sourceSeconds >= last.time) {
 		return { box: clampBox(last), lost: Boolean(last.lost) };
 	}
@@ -81,6 +120,7 @@ function boxOnPath(
 
 /**
  * Resolve every active HideArea at `sourceSeconds` (inclusive bounds with tolerance).
+ * Missing `start` or `end` means the area stays active as long as the clip is.
  * Never omits an area inside its active range.
  */
 export function resolveHideAreasAtTime(
@@ -92,8 +132,9 @@ export function resolveHideAreasAtTime(
 	const resolved: ResolvedHideArea[] = [];
 	for (const area of areas) {
 		if (area.enabled === false) continue;
-		const start = Math.min(area.start, area.end);
-		const end = Math.max(area.start, area.end);
+		const hasBoth = area.start !== undefined && area.end !== undefined;
+		const start = hasBoth ? Math.min(area.start!, area.end!) : (area.start ?? -Infinity);
+		const end = hasBoth ? Math.max(area.start!, area.end!) : (area.end ?? Infinity);
 		if (sourceSeconds < start - tolerance || sourceSeconds > end + tolerance) continue;
 		const { box, lost } = area.follow
 			? boxOnPath(area.path, area.box, sourceSeconds)
@@ -111,36 +152,56 @@ export function resolveHideAreasAtTime(
 	return resolved;
 }
 
-/** Trim/clip hide areas to a new source time span `[start, end]` after clip split/trim. */
-export function trimHideAreas(
-	areas: readonly HideArea[] | undefined,
-	start: number,
-	end: number
-): HideArea[] | undefined {
-	if (!areas || areas.length === 0) return undefined;
-	const kept: HideArea[] = [];
-	for (const area of areas) {
-		const nextStart = Math.max(start, area.start);
-		const nextEnd = Math.min(end, area.end);
-		if (nextEnd <= nextStart + 1e-5) continue;
-		const path = area.path?.filter(
-			(sample) => sample.time >= nextStart - 0.1 && sample.time <= nextEnd + 0.1
-		);
-		const lostRanges = area.lostRanges
-			?.map((range) => ({
-				start: Math.max(nextStart, range.start),
-				end: Math.min(nextEnd, range.end)
-			}))
-			.filter((range) => range.end >= range.start);
-		kept.push({
-			...area,
-			start: nextStart,
-			end: nextEnd,
-			path: path?.length ? path : area.path,
-			lostRanges
-		});
+/**
+ * Return every lost or untracked range for `area` within a clip's current span,
+ * including overhangs when a clip with a followed area is extended past its tracked path.
+ */
+export function effectiveHideLostRanges(
+	area: HideArea,
+	spanStart: number,
+	spanEnd: number
+): LostTimeRange[] {
+	if (area.enabled === false) return [];
+	const hasBoth = area.start !== undefined && area.end !== undefined;
+	const rawStart = hasBoth ? Math.min(area.start!, area.end!) : (area.start ?? spanStart);
+	const rawEnd = hasBoth ? Math.max(area.start!, area.end!) : (area.end ?? spanEnd);
+	const lo = Math.max(spanStart, rawStart);
+	const hi = Math.min(spanEnd, rawEnd);
+	if (hi <= lo + 1e-4) return [];
+
+	const ranges: LostTimeRange[] = [];
+	for (const range of area.lostRanges ?? []) {
+		const start = Math.max(lo, range.start);
+		const end = Math.min(hi, range.end);
+		if (end >= start - 1e-4) ranges.push({ start, end: Math.max(start, end) });
 	}
-	return kept.length > 0 ? kept : undefined;
+	if (area.follow) {
+		const path = area.path;
+		if (!path || path.length === 0) {
+			return [{ start: lo, end: hi }];
+		}
+		const firstTime = path[0]!.time;
+		const lastTime = path.at(-1)!.time;
+		if (firstTime > lo + 0.05) {
+			ranges.push({ start: lo, end: Math.min(hi, firstTime) });
+		}
+		if (lastTime < hi - 0.05) {
+			ranges.push({ start: Math.max(lo, lastTime), end: hi });
+		}
+	}
+	if (ranges.length <= 1) return ranges;
+	ranges.sort((a, b) => a.start - b.start);
+	const merged: LostTimeRange[] = [ranges[0]!];
+	for (let i = 1; i < ranges.length; i++) {
+		const next = ranges[i]!;
+		const prev = merged.at(-1)!;
+		if (next.start <= prev.end + 0.05) {
+			prev.end = Math.max(prev.end, next.end);
+		} else {
+			merged.push({ ...next });
+		}
+	}
+	return merged;
 }
 
 /** Compute pixel-aligned box bounds guaranteed to cover the full normalized area. */
@@ -152,15 +213,42 @@ function pixelBounds(box: NormalizedBox, width: number, height: number) {
 	return { x0, y0, x1, y1, bw: Math.max(1, x1 - x0), bh: Math.max(1, y1 - y0) };
 }
 
-/** Shared even pixelate block size so Canvas2D and PlanarCompositor match. */
-export function hidePixelateBlockSize(width: number, height: number, strength: number): number {
-	const raw = Math.min(width, height) * (0.014 + strength * 0.042);
-	return Math.max(4, Math.round(raw / 2) * 2);
+/**
+ * Shared even pixelate block size so Canvas2D and PlanarCompositor match.
+ * Scales with both frame size and the hidden area's short side (at most ~10
+ * blocks across the area at default strength 0.65, 6 at full strength 1.0).
+ */
+export function hidePixelateBlockSize(
+	width: number,
+	height: number,
+	strength: number,
+	areaWidth = 0,
+	areaHeight = 0
+): number {
+	const t = clamp((strength - 0.2) / 0.8, 0, 1);
+	const blocksAcross = 15 - 9 * t;
+	const frameBlock = Math.min(width, height) * (0.014 + strength * 0.042);
+	const areaShort = Math.min(areaWidth, areaHeight);
+	const areaBlock = areaShort > 0 ? areaShort / blocksAcross : 0;
+	return Math.max(4, Math.ceil(Math.max(frameBlock, areaBlock) / 2) * 2);
 }
 
-/** Shared blur half-width (in pixels) for 3-pass separable box blur. */
-export function hideBlurRadius(width: number, height: number, strength: number): number {
-	return Math.max(3, Math.round(Math.min(width, height) * (0.01 + strength * 0.028)));
+/**
+ * Shared blur half-width (in pixels) for 3-pass separable box blur.
+ * Scales with both frame size and the hidden area's short side (at least ~1/8
+ * of the area's short side at default strength 0.65).
+ */
+export function hideBlurRadius(
+	width: number,
+	height: number,
+	strength: number,
+	areaWidth = 0,
+	areaHeight = 0
+): number {
+	const frameRadius = Math.min(width, height) * (0.01 + strength * 0.028);
+	const areaShort = Math.min(areaWidth, areaHeight);
+	const areaRadius = areaShort > 0 ? areaShort * (0.05 + 0.13 * strength) : 0;
+	return Math.max(3, Math.round(Math.max(frameRadius, areaRadius)));
 }
 
 function insideShape(
@@ -278,7 +366,7 @@ export function applyHideAreasToCanvas(
 		const data = imageData.data;
 
 		if (area.mode === 'pixelate') {
-			const block = hidePixelateBlockSize(width, height, area.strength);
+			const block = hidePixelateBlockSize(width, height, area.strength, bw, bh);
 			for (let by = 0; by < bh; by += block) {
 				const maxY = Math.min(bh, by + block);
 				for (let bx = 0; bx < bw; bx += block) {
@@ -317,7 +405,7 @@ export function applyHideAreasToCanvas(
 		}
 
 		// Blur mode: 3-pass separable box blur per RGB channel on the box region.
-		const radius = hideBlurRadius(width, height, area.strength);
+		const radius = hideBlurRadius(width, height, area.strength, bw, bh);
 		const count = bw * bh;
 		const rCh = new Float32Array(count);
 		const gCh = new Float32Array(count);
@@ -348,11 +436,13 @@ export function applyHideAreasToCanvas(
 /**
  * Apply resolved HideAreas directly onto I420 planes inside `PlanarCompositor`
  * memory. Matches `applyHideAreasToCanvas` for cover, pixelate, and blur.
+ * When `accel` is provided, blur and mosaic run in the WASM SIMD planar kernel.
  */
 export function applyHideAreasToPlanes(
 	bytes: Uint8Array,
 	planes: Planes,
-	areas: readonly ResolvedHideArea[]
+	areas: readonly ResolvedHideArea[],
+	accel?: PlanarHideAcceleration
 ): void {
 	if (areas.length === 0) return;
 	const { width, height } = planes;
@@ -361,6 +451,7 @@ export function applyHideAreasToPlanes(
 	for (const area of areas) {
 		const { x0, y0, x1, y1, bw, bh } = pixelBounds(area.box, width, height);
 		if (bw <= 0 || bh <= 0) continue;
+		const isEllipse = area.shape === 'ellipse';
 
 		if (area.mode === 'cover') {
 			const [r, g, b] = parseHexRgb(area.color);
@@ -373,11 +464,22 @@ export function applyHideAreasToPlanes(
 				const py0 = Math.floor(y0 / shrink);
 				const px1 = Math.min(pW, Math.ceil(x1 / shrink));
 				const py1 = Math.min(pH, Math.ceil(y1 / shrink));
+				if (accel && !isEllipse) {
+					accel.kernel.fillPlane(
+						address + py0 * pW + px0,
+						pW,
+						Math.max(0, px1 - px0),
+						Math.max(0, py1 - py0),
+						val
+					);
+					continue;
+				}
+				const target = accel ? accel.memory.bytes : bytes;
 				for (let y = py0; y < py1; y++) {
 					const row = address + y * pW;
 					for (let x = px0; x < px1; x++) {
 						if (!insideShape(area.shape, x * shrink, y * shrink, x0, y0, bw, bh)) continue;
-						bytes[row + x] = val;
+						target[row + x] = val;
 					}
 				}
 			}
@@ -385,15 +487,22 @@ export function applyHideAreasToPlanes(
 		}
 
 		if (area.mode === 'pixelate') {
-			const block = hidePixelateBlockSize(width, height, area.strength);
+			const block = hidePixelateBlockSize(width, height, area.strength, bw, bh);
 			for (let p = 0; p < 3; p++) {
 				const shrink = p === 0 ? 1 : 2;
 				const [address, pW, pH] = allPlanes[p]!;
-				const pBlock = Math.max(2, block / shrink);
+				const pBlock = Math.max(2, Math.round(block / shrink));
 				const px0 = Math.floor(x0 / shrink);
 				const py0 = Math.floor(y0 / shrink);
 				const px1 = Math.min(pW, Math.ceil(x1 / shrink));
 				const py1 = Math.min(pH, Math.ceil(y1 / shrink));
+				const rw = px1 - px0;
+				const rh = py1 - py0;
+				if (rw <= 0 || rh <= 0) continue;
+				if (accel) {
+					accel.kernel.pixelateRegion(address, pW, px0, py0, rw, rh, pBlock, isEllipse ? 1 : 0);
+					continue;
+				}
 				for (let by = py0; by < py1; by += pBlock) {
 					const maxY = Math.min(py1, by + pBlock);
 					for (let bx = px0; bx < px1; bx += pBlock) {
@@ -422,7 +531,7 @@ export function applyHideAreasToPlanes(
 		}
 
 		// Blur mode: 3-pass separable box blur per Y, U, V plane on the region.
-		const lumaRadius = hideBlurRadius(width, height, area.strength);
+		const lumaRadius = hideBlurRadius(width, height, area.strength, bw, bh);
 		for (let p = 0; p < 3; p++) {
 			const shrink = p === 0 ? 1 : 2;
 			const [address, pW, pH] = allPlanes[p]!;
@@ -433,13 +542,34 @@ export function applyHideAreasToPlanes(
 			const rw = px1 - px0;
 			const rh = py1 - py0;
 			if (rw <= 0 || rh <= 0) continue;
+			const radius = Math.max(1, Math.round(lumaRadius / shrink));
+			if (accel) {
+				const aligned = (rw * rh + 15) & ~15;
+				const scratch = accel.memory.take(aligned * 2 + rw * 4 + 64);
+				try {
+					accel.kernel.boxBlurRegion(
+						address,
+						pW,
+						px0,
+						py0,
+						rw,
+						rh,
+						radius,
+						isEllipse ? 1 : 0,
+						scratch
+					);
+				} finally {
+					accel.memory.give(scratch);
+				}
+				continue;
+			}
 			const buf = new Float32Array(rw * rh);
 			for (let y = 0; y < rh; y++) {
 				const row = address + (py0 + y) * pW + px0;
 				const dst = y * rw;
 				for (let x = 0; x < rw; x++) buf[dst + x] = bytes[row + x]!;
 			}
-			separableBoxBlur2D(buf, rw, rh, Math.max(1, Math.round(lumaRadius / shrink)));
+			separableBoxBlur2D(buf, rw, rh, radius);
 			for (let y = 0; y < rh; y++) {
 				const row = address + (py0 + y) * pW + px0;
 				const src = y * rw;

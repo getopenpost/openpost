@@ -1,0 +1,5 @@
+### Added
+
+- Video Editor split-screen layouts now fill each cell by default with per-cell Fill or Fit controls, focus-point dragging and arrow-key framing in the preview, visual layout thumbnails (side by side, stacked, three in a row, one big with two small, grid of four, four corner picture-in-picture positions, vertical beside wide, two and three vertical columns), and Fill the sides options (blurred copy, plain colour, or a second clip) for a single vertical clip on a wide canvas.
+- Media panel selections now offer **Add as split screen** (placing clips at the playhead on as many tracks as needed with equal length and one chosen audio source) and **Add as slideshow** (batch photo placement with ordering by list, EXIF date taken, or name, varied gentle keyframe movement, transitions, automatic portrait pairing or blurred backgrounds on wide canvases, EXIF rotation support, and music-length fitting).
+- Added `layout.apply` and `photos.slideshow` editor commands for AI agents so bulk layouts and 60+ photo slideshows run in one call with a single undo step.

@@ -15,7 +15,12 @@
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { getGpuEffect, getGpuEffectDefaultParams } from '../../effects/gpu/registry';
-import { isDefinitionReference, type CustomDefinition } from '../../definitions/types';
+import {
+	definitionHasCode,
+	definitionReference,
+	isDefinitionReference,
+	type CustomDefinition
+} from '../../definitions/types';
 import type {
 	Project,
 	SubComposition,
@@ -218,13 +223,15 @@ export interface PieceFingerprintEnvironment {
 export interface VideoFingerprintContext {
 	project: Project;
 	burnSubtitles: boolean;
-	definitionsById: ReadonlyMap<string, CustomDefinition>;
+	definitionsByReference: ReadonlyMap<string, CustomDefinition>;
 	compositionsById: ReadonlyMap<string, SubComposition>;
 	compositionKeyById: ReadonlyMap<string, string>;
 	mediaById: ReadonlyMap<string, MediaMetadata>;
 	trackById: ReadonlyMap<string, TimelineTrack>;
 	sortedTracks: readonly TimelineTrack[];
 	itemsById: ReadonlyMap<string, TimelineItem>;
+	/** Place in the document, which decides who is on top among items of one track. */
+	positionById: ReadonlyMap<string, number>;
 	timedVisualItems: readonly TimelineItem[];
 	timedVisualPrefixMaxEnd: readonly number[];
 	sequenceColorGradeItems: readonly TimelineItem[];
@@ -439,25 +446,24 @@ function copyAllExcept(
 
 const effectTimeDependenceCache = new Map<string, boolean>();
 
+/** Whether a custom shader mentions `time`. A definition that is missing counts as if it does. */
+function definitionReadsTime(definition: CustomDefinition | undefined): boolean {
+	if (!definition) return true;
+	return definitionHasCode(definition) && /\btime\b/.test(definition.source);
+}
+
 /**
  * Determine whether an effect reads absolute sequence time (`time = frame / fps`). Unknown effects
  * and custom definitions referencing `time` are conservatively treated as time-dependent.
  */
 function effectUsesAbsoluteTime(
 	effect: { effectId: string; enabled?: boolean; params?: Record<string, unknown> },
-	definitionsById: ReadonlyMap<string, CustomDefinition>
+	definitionsByReference: ReadonlyMap<string, CustomDefinition>
 ): boolean {
 	if (effect.enabled === false) return false;
 	const { effectId } = effect;
 	if (isDefinitionReference(effectId)) {
-		// Custom definition references look like `def:<id>` or `def:<id>@<version>`.
-		const raw = effectId.slice(4);
-		const at = raw.indexOf('@');
-		const id = at >= 0 ? raw.slice(0, at) : raw;
-		const def = definitionsById.get(id);
-		if (!def) return true;
-		const code = 'code' in def && typeof def.code === 'string' ? def.code : '';
-		return /\btime\b/.test(code);
+		return definitionReadsTime(definitionsByReference.get(effectId));
 	}
 	const def = getGpuEffect(effectId);
 	if (!def) return true; // Unknown future effect: allow-everything default assumes time-dependent.
@@ -493,17 +499,11 @@ function effectUsesAbsoluteTime(
 
 function transitionUsesAbsoluteTime(
 	transition: TimelineTransition,
-	definitionsById: ReadonlyMap<string, CustomDefinition>
+	definitionsByReference: ReadonlyMap<string, CustomDefinition>
 ): boolean {
 	const pres = transition.presentation;
 	if (!pres || !isDefinitionReference(pres)) return false;
-	const raw = pres.slice(4);
-	const at = raw.indexOf('@');
-	const id = at >= 0 ? raw.slice(0, at) : raw;
-	const def = definitionsById.get(id);
-	if (!def) return true;
-	const code = 'code' in def && typeof def.code === 'string' ? def.code : '';
-	return /\btime\b/.test(code);
+	return definitionReadsTime(definitionsByReference.get(pres));
 }
 
 /**
@@ -648,6 +648,8 @@ interface PrecomputedGraphIndex {
 	trackById: ReadonlyMap<string, TimelineTrack>;
 	sortedTracks: readonly TimelineTrack[];
 	itemsById: ReadonlyMap<string, TimelineItem>;
+	/** Place in the document, which decides who is on top among items of one track. */
+	positionById: ReadonlyMap<string, number>;
 	timedVisualItems: readonly TimelineItem[];
 	timedVisualPrefixMaxEnd: readonly number[];
 	sequenceColorGradeItems: readonly TimelineItem[];
@@ -667,6 +669,7 @@ function buildGraphIndex(
 	const trackById = new Map(tracks.map((t) => [t.id, t]));
 	const sortedTracks = [...tracks].sort((a, b) => a.order - b.order);
 	const itemsById = new Map<string, TimelineItem>();
+	const positionById = new Map(items.map((item, position) => [item.id, position]));
 	const timedVisualItems: TimelineItem[] = [];
 	const sequenceColorGradeItems: TimelineItem[] = [];
 	const itemsByOriginGroup = new Map<string, TimelineItem[]>();
@@ -716,6 +719,7 @@ function buildGraphIndex(
 		trackById,
 		sortedTracks,
 		itemsById,
+		positionById,
 		timedVisualItems,
 		timedVisualPrefixMaxEnd,
 		sequenceColorGradeItems,
@@ -751,10 +755,9 @@ export function createVideoFingerprintContext(
 	media: readonly MediaMetadata[],
 	burnSubtitles: boolean
 ): VideoFingerprintContext {
-	const definitionsById = new Map<string, CustomDefinition>();
-	for (const def of project.definitions ?? []) {
-		definitionsById.set(def.id, def);
-	}
+	const definitionsByReference = new Map(
+		(project.definitions ?? []).map((def) => [definitionReference(def), def])
+	);
 	const compositionsById = new Map<string, SubComposition>();
 	for (const comp of project.timeline?.compositions ?? []) {
 		compositionsById.set(comp.id, comp);
@@ -785,7 +788,7 @@ export function createVideoFingerprintContext(
 	return {
 		project,
 		burnSubtitles,
-		definitionsById,
+		definitionsByReference,
 		compositionsById,
 		compositionKeyById,
 		mediaById,
@@ -800,7 +803,7 @@ function normalizeTimelineGraph(input: {
 	origin: number;
 	windowStart: number;
 	windowEnd: number;
-	definitionsById: ReadonlyMap<string, CustomDefinition>;
+	definitionsByReference: ReadonlyMap<string, CustomDefinition>;
 	compositionKeyById: ReadonlyMap<string, string>;
 	referencedMediaIds: Set<string>;
 	referencedCompIds: Set<string>;
@@ -810,7 +813,7 @@ function normalizeTimelineGraph(input: {
 		origin,
 		windowStart,
 		windowEnd,
-		definitionsById,
+		definitionsByReference,
 		compositionKeyById,
 		referencedMediaIds,
 		referencedCompIds
@@ -820,6 +823,7 @@ function normalizeTimelineGraph(input: {
 		trackById,
 		sortedTracks,
 		itemsById,
+		positionById,
 		timedVisualItems,
 		timedVisualPrefixMaxEnd,
 		sequenceColorGradeItems,
@@ -977,6 +981,25 @@ function normalizeTimelineGraph(input: {
 	const remapPointerTrackId = (id: string): string =>
 		pointerTrackKeyById.get(id) ?? `missing:${id}`;
 
+	// Overlapping items at the same track height are painted in document order.
+	const itemsBelow = (item: TimelineItem): number | undefined => {
+		const rank = usedTrackOrderRank.get(item.trackId);
+		const position = positionById.get(item.id)!;
+		const end = item.from + item.durationInFrames;
+		let below = 0;
+		for (const other of selectedItems) {
+			if (
+				positionById.get(other.id)! < position &&
+				usedTrackOrderRank.get(other.trackId) === rank &&
+				other.from < end &&
+				other.from + other.durationInFrames > item.from
+			) {
+				below += 1;
+			}
+		}
+		return below || undefined;
+	};
+
 	const normalizedItems = sortEntries.map(({ item }) => {
 		if (item.mediaId) referencedMediaIds.add(item.mediaId);
 		if (item.fontAssetId) referencedMediaIds.add(item.fontAssetId);
@@ -997,7 +1020,7 @@ function normalizeTimelineGraph(input: {
 			? item.effects.map((fx, idx) => {
 					const fxKey = `e${idx}`;
 					if (fx.id) effectKeyById.set(fx.id, fxKey);
-					if (effectUsesAbsoluteTime(fx, definitionsById)) usesAbsoluteTime = true;
+					if (effectUsesAbsoluteTime(fx, definitionsByReference)) usesAbsoluteTime = true;
 					return copyAllExcept(fx as unknown as Record<string, unknown>, new Set(['id']), {
 						effectKey: fxKey
 					});
@@ -1031,6 +1054,7 @@ function normalizeTimelineGraph(input: {
 		const overrides: Record<string, unknown> = {
 			trackId: trackKeyById.get(item.trackId) ?? '',
 			from: item.from - origin,
+			itemsBelow: itemsBelow(item),
 			effects: normalizedEffects,
 			keyframes: normalizedKeyframes,
 			vectorKeyframes: item.vectorKeyframes
@@ -1070,7 +1094,7 @@ function normalizeTimelineGraph(input: {
 
 	const normalizedTransitions = overlappingTransitions
 		.map((tr) => {
-			if (transitionUsesAbsoluteTime(tr, definitionsById)) usesAbsoluteTime = true;
+			if (transitionUsesAbsoluteTime(tr, definitionsByReference)) usesAbsoluteTime = true;
 			return copyAllExcept(tr as unknown as Record<string, unknown>, IGNORED_TRANSITION_FIELDS, {
 				fromItemId: remapItemId(tr.fromItemId),
 				toItemId: remapItemId(tr.toItemId)
@@ -1091,7 +1115,7 @@ function normalizeTimelineGraph(input: {
 
 function normalizeComposition(
 	comp: SubComposition,
-	definitionsById: ReadonlyMap<string, CustomDefinition>,
+	definitionsByReference: ReadonlyMap<string, CustomDefinition>,
 	compositionKeyById: ReadonlyMap<string, string>,
 	referencedMediaIds: Set<string>,
 	referencedCompIds: Set<string>
@@ -1108,7 +1132,7 @@ function normalizeComposition(
 		origin: 0,
 		windowStart: -Infinity,
 		windowEnd: Infinity,
-		definitionsById,
+		definitionsByReference,
 		compositionKeyById,
 		referencedMediaIds,
 		referencedCompIds
@@ -1157,7 +1181,7 @@ export function buildVideoPieceFingerprintPayload(
 		origin,
 		windowStart,
 		windowEnd,
-		definitionsById: ctx.definitionsById,
+		definitionsByReference: ctx.definitionsByReference,
 		compositionKeyById: ctx.compositionKeyById,
 		referencedMediaIds,
 		referencedCompIds
@@ -1176,7 +1200,7 @@ export function buildVideoPieceFingerprintPayload(
 		const nestedRefs = new Set<string>();
 		normalizedComps[ctx.compositionKeyById.get(compId) ?? compId] = normalizeComposition(
 			comp,
-			ctx.definitionsById,
+			ctx.definitionsByReference,
 			ctx.compositionKeyById,
 			referencedMediaIds,
 			nestedRefs

@@ -64,11 +64,11 @@ function drawnText(item: TimelineItem): string {
 
 /**
  * Load every font the project draws with, inside nested sequences too. A font that fails to load
- * falls back, as in preview.
+ * falls back, as in preview. Returns false when one did.
  */
-export async function loadTextFonts(project: Pick<Project, 'timeline'>): Promise<void> {
+export async function loadTextFonts(project: Pick<Project, 'timeline'>): Promise<boolean> {
 	const fonts = fontSet();
-	if (!fonts) return;
+	if (!fonts) return true;
 	const items = [
 		...(project.timeline?.items ?? []),
 		...(project.timeline?.compositions ?? []).flatMap((composition) => composition.items)
@@ -88,9 +88,10 @@ export async function loadTextFonts(project: Pick<Project, 'timeline'>): Promise
 			for (const ch of text) chars.add(ch);
 		}
 	}
-	await Promise.all(
-		[...charsBySpec].map(([spec, chars]) => fonts.load(spec, [...chars].join('')).catch(() => []))
+	const loaded = await Promise.allSettled(
+		[...charsBySpec].map(([spec, chars]) => fonts.load(spec, [...chars].join('')))
 	);
+	return loaded.every(({ status }) => status === 'fulfilled');
 }
 
 /** A font face a worker can register for itself. */

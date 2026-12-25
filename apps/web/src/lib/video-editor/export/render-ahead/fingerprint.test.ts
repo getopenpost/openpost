@@ -4,6 +4,7 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project, TimelineItem, TimelineTrack, TimelineTransition } from '../../project/types';
 import type { VideoSegment, VideoSegmentSettings } from '../../media/render-segments';
 import type { AudioEncodeJob } from '../../media/export-audio';
+import { definitionReference, type CustomDefinition } from '../../definitions/types';
 import {
 	createVideoFingerprintContext,
 	fingerprintAudioJob,
@@ -986,6 +987,47 @@ describe('allow-everything piece fingerprinting', () => {
 			if (originalFonts) Object.defineProperty(globalThis, 'fonts', originalFonts);
 			else delete (globalThis as { fonts?: unknown }).fonts;
 		}
+	});
+
+	it('changes the key when two overlapping items of one track swap who is on top', async () => {
+		const below: TimelineItem = { ...makeBaseItem(), id: 'a', type: 'text', text: 'Below' };
+		const above: TimelineItem = { ...makeBaseItem(), id: 'b', type: 'text', text: 'Above' };
+		const key = (items: TimelineItem[]) => keyOf({ project: makeBaseProject(items) });
+		expect(await key([below, above])).not.toBe(await key([above, below]));
+
+		// Items that never overlap look the same in any document order.
+		const later = { ...above, from: 75, durationInFrames: 75 };
+		const earlier = { ...below, durationInFrames: 75 };
+		expect(await key([earlier, later])).toBe(await key([later, earlier]));
+	});
+
+	it('keeps the key of a moved clip with a custom effect only when its code does not read time', async () => {
+		const keyAt = (source: string, from: number) => {
+			const definition: CustomDefinition = {
+				id: 'glow',
+				version: 2,
+				kind: 'shader-effect',
+				name: 'Glow',
+				createdAt: 1,
+				parameters: [],
+				source
+			};
+			const project = makeBaseProject([
+				{
+					...makeBaseItem(),
+					from,
+					effects: [
+						{ id: 'fx', effectId: definitionReference(definition), enabled: true, params: {} }
+					]
+				}
+			]);
+			project.definitions = [definition];
+			return keyOf({ project, segment: { ...baseSegment, firstFrame: from } });
+		};
+		const still = 'vec4 effect(vec2 uv) { return getColor(uv); }';
+		const moving = 'vec4 effect(vec2 uv) { return getColor(uv + sin(time)); }';
+		expect(await keyAt(still, 300)).toBe(await keyAt(still, 0));
+		expect(await keyAt(moving, 300)).not.toBe(await keyAt(moving, 0));
 	});
 
 	it('produces identical hashes with a precomputed VideoFingerprintContext', async () => {

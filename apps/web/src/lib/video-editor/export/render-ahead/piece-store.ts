@@ -1101,6 +1101,7 @@ export class RenderAheadPieceStore {
 		encoderConfigKey?: string;
 		runId?: string;
 	}): Promise<boolean> {
+		if (input.segment.fallbackFonts) return Promise.resolve(false);
 		if (input.runId && this.exhaustedRuns.has(input.runId)) {
 			return Promise.resolve(false);
 		}

@@ -314,6 +314,24 @@ describe('piece store binary codec, corruption recovery, budget eviction, and sc
 		expect(await store.hasVideoSegment('local', 'proj-a', 'hash-1')).toBe(false);
 	});
 
+	it('never keeps a segment whose text was drawn without its font', async () => {
+		const { store } = makeMemoryStore();
+		const segment = { ...makeEncodedSegment(0, 0, 60, 30, 64), fallbackFonts: true };
+		const saved = await store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-a',
+			hash: 'hash-font',
+			segment,
+			firstFrame: 0,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		expect(saved).toBe(false);
+		expect(await store.hasVideoSegment('local', 'proj-a', 'hash-font')).toBe(false);
+	});
+
 	it('rejects segments from a different encoder configuration', async () => {
 		const { store } = makeMemoryStore();
 		const seg = makeEncodedSegment(0, 0, 60, 30, 64);

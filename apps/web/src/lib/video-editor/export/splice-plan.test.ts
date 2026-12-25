@@ -86,7 +86,8 @@ function plan(
 		timeline,
 		startFrame = 0,
 		totalFrames = 300,
-		burnSubtitles = true
+		burnSubtitles = true,
+		allowClosedLoopColor
 	}: Partial<SplicePlanInput> & { timeline?: Partial<ProjectTimeline> } = {}
 ): ExportPiece[] {
 	const project: Project = {
@@ -105,7 +106,8 @@ function plan(
 		sources,
 		startFrame,
 		totalFrames,
-		burnSubtitles
+		burnSubtitles,
+		allowClosedLoopColor
 	});
 	let next = 0;
 	for (const piece of pieces) {
@@ -229,15 +231,15 @@ describe('planSplices', () => {
 		['a sped up clip', [clip({ speed: 1.5 })]],
 		['a reversed clip', [clip({ isReversed: true })]],
 		[
-			'a clip with an effect',
+			'a clip with a spatial effect',
 			[
 				clip({
 					effects: [
 						{
 							id: 'e',
 							type: 'gpu',
-							effectId: 'gpu-sepia',
-							params: { amount: 1 },
+							effectId: 'gpu-gaussian-blur',
+							params: { radius: 12 },
 							enabled: true
 						}
 					]
@@ -252,13 +254,19 @@ describe('planSplices', () => {
 		['text with a shadow of the clip', [clip(), text({ blendMode: 'screen' })]],
 		['a mask', [clip(), text({ type: 'shape', isMask: true })]],
 		[
-			'an adjustment layer',
+			'an adjustment layer with a spatial effect',
 			[
 				clip(),
 				text({
 					type: 'adjustment',
 					effects: [
-						{ id: 'e', type: 'gpu', effectId: 'gpu-sepia', params: { amount: 1 }, enabled: true }
+						{
+							id: 'e',
+							type: 'gpu',
+							effectId: 'gpu-gaussian-blur',
+							params: { radius: 8 },
+							enabled: true
+						}
 					]
 				})
 			]
@@ -266,6 +274,36 @@ describe('planSplices', () => {
 		['an unknown source', [clip({ mediaId: 'other' })]]
 	])('renders %s', (_name, items, timeline) => {
 		expect(summary(plan(items, { timeline }))).toBe(RENDERED);
+	});
+
+	it('splices colour-graded clips via affine-fast or closed-loop paths', () => {
+		const graded: TimelineItem['effects'] = [
+			{
+				id: 'g1',
+				type: 'gpu',
+				effectId: 'gpu-color-wheels',
+				params: { contrast: 1.12, saturation: 14, temperature: 6 },
+				enabled: true
+			},
+			{ id: 'g2', type: 'gpu', effectId: 'gpu-exposure', params: { exposure: 0.12 }, enabled: true }
+		];
+		const sepia: TimelineItem['effects'] = [
+			{ id: 's1', type: 'gpu', effectId: 'gpu-sepia', params: { amount: 1 }, enabled: true }
+		];
+
+		// Affine-fast works even on B-frame sources when uncovered and affineEditable is true.
+		const bframeSrc = new Map([['cam', source({ editable: false, affineEditable: true })]]);
+		const affinePieces = plan([clip({ effects: graded })], { sources: bframeSrc });
+		expect(summary(affinePieces)).toBe('splice 0-299');
+		expect(affinePieces[0]!.splice!.color?.mode).toBe('affine-fast');
+
+		// Non-affine sepia uses closed-loop when allowed, and renders when closed-loop is disabled.
+		const sepiaPieces = plan([clip({ effects: sepia })]);
+		expect(summary(sepiaPieces)).toBe('splice 0-299');
+		expect(sepiaPieces[0]!.splice!.color?.mode).toBe('closed-loop');
+
+		const noClosedLoop = plan([clip({ effects: sepia })], { allowClosedLoopColor: false });
+		expect(summary(noClosedLoop)).toBe(RENDERED);
 	});
 
 	it('repeats the last picture while a slower source has no new one', () => {

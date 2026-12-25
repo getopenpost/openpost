@@ -21,7 +21,7 @@ export interface UnchangedStart {
 	rbsp: Uint8Array;
 	/** `dataBit` of that NAL unit's header. */
 	dataBit: number;
-	checkpoints: SliceCheckpoints;
+	checkpoints?: SliceCheckpoints;
 	/**
 	 * First macroblock that differs from the source slice. Everything before it must be as parsed,
 	 * and the slice must keep its first macroblock, type, QP and cabac_init_idc.
@@ -76,16 +76,18 @@ export function writeSliceData(
 	let changedAt = 0;
 	if (unchanged) {
 		const saved = unchanged.checkpoints;
-		entry = saved.find(Math.min(unchanged.firstChanged, endMb - 1), sliceIndex);
-		if (entry >= 0 && saved.mb[entry]! <= firstMb) entry = -1;
-		if (entry >= 0) {
-			// The bytes the decoder had read at the checkpoint are all that is needed.
-			const length = (saved.position[entry]! + 7) >> 3;
-			source = scratchBlock('slice', length + 8);
-			heap.set(unchanged.rbsp.subarray(0, length), source);
-			start = (unchanged.dataBit + 7) >> 3;
-			checkpoints = saved.address;
-			outputSize = Math.max(outputSize, length * 2);
+		if (saved) {
+			entry = saved.find(Math.min(unchanged.firstChanged, endMb - 1), sliceIndex);
+			if (entry >= 0 && saved.mb[entry]! <= firstMb) entry = -1;
+			if (entry >= 0) {
+				// The bytes the decoder had read at the checkpoint are all that is needed.
+				const length = (saved.position[entry]! + 7) >> 3;
+				source = scratchBlock('slice', length + 8);
+				heap.set(unchanged.rbsp.subarray(0, length), source);
+				start = (unchanged.dataBit + 7) >> 3;
+				checkpoints = saved.address;
+				outputSize = Math.max(outputSize, length * 2);
+			}
 		}
 		if (unchanged.replay) {
 			replayAt = unchanged.replay.address;

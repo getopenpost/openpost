@@ -116,6 +116,38 @@ function record(c: Checkpoints, entry: i32, mb: i32, slice: i32): void {
 }
 
 /**
+ * Peek only the first macroblock of a P (`sliceType == 0`) or B (`sliceType == 1`) CABAC slice
+ * to check whether it is coded as Intra (where `avail == 0` predicts constant 128).
+ */
+export function peekFirstMbIntra(
+	rbsp: usize,
+	length: i32,
+	start: i32,
+	sliceType: i32,
+	cabacInitIdc: i32,
+	sliceQp: i32
+): i32 {
+	startDecoder(rbsp, length, start, cabacInitIdc, sliceQp);
+	startReplay(0);
+	if (sliceType == 0) {
+		// P slice: mb_skip_flag (ctx 11 when avail == 0), then mb_type prefix bin 0 (ctx 14: 1 = Intra).
+		if (decodeBin(11) == 1) return 0;
+		return decodeBin(CTX_MB_TYPE_P);
+	}
+	if (sliceType == 1) {
+		// B slice: mb_skip_flag (ctx 24), then Table 9-37 mb_type: Intra prefix is 1,1,1,1,0,1.
+		if (decodeBin(24) == 1) return 0;
+		if (decodeBin(27) == 0) return 0;
+		if (decodeBin(30) == 0) return 0;
+		if (decodeBin(31) == 0) return 0;
+		if (decodeBin(32) == 0) return 0;
+		if (decodeBin(32) == 1) return 0;
+		return decodeBin(32);
+	}
+	return 1;
+}
+
+/**
  * Parse one slice from byte `start` of `rbsp` on and return the macroblock after its last one, or
  * minus a failure code. `rbsp` is followed by zeros. `checkpoints`, `replay` and `keepLevels` may
  * be 0; `named` is a macroblock to record besides the row starts, or -1.

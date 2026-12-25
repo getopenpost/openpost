@@ -101,6 +101,8 @@ import { mixDurationSeconds } from '../audio/bounded-audio-mixer';
 import { RenderDisposalGate } from './render-disposal';
 import {
 	encodesFromMemory,
+	projectCanBypassCanvas,
+	untouchedVideoFrame,
 	VideoPictureComposer,
 	type PictureLayer,
 	type PictureLayerSource,
@@ -749,9 +751,89 @@ export class TimelineFrameRenderer {
 	 * Ask for one at a time, and close it.
 	 */
 	async renderPicture(frame: number): Promise<VideoFrame> {
+		return (await this.renderPictureWithKind(frame)).frame;
+	}
+
+	/** Like `renderPicture`, also reporting whether the frame bypassed composition untouched. */
+	async renderPictureWithKind(
+		frame: number
+	): Promise<{ frame: VideoFrame; kind: 'passthrough' | 'memory' }> {
 		const composer = this.composer();
 		const picture = await this.renderActiveFrame(frame, composer);
-		return picture ?? composer.fromCanvas(this.canvas);
+		if (picture) {
+			return {
+				frame: picture,
+				kind: composer.lastComposeWasPassthrough ? 'passthrough' : 'memory'
+			};
+		}
+		return { frame: composer.fromCanvas(this.canvas), kind: 'memory' };
+	}
+
+	/**
+	 * Direct decoded-frame passthrough for pure full-frame video exports on hardware encoders.
+	 * Passes matching decoded `VideoFrame`s straight through without drawing to the canvas, and
+	 * falls back to `VIDEO_COLOR_SPACE` if an individual frame cannot pass through directly so
+	 * every segment keeps identical stream headers.
+	 */
+	async renderDirectVideoFrame(
+		frame: number
+	): Promise<{ frame: VideoFrame; kind: 'passthrough' | 'memory' }> {
+		const direct = await this.withFrameSources('Frame', async (animatedFrames) => {
+			this.activeDecoders.clear();
+			this.activeNestedRenderers.clear();
+			const outputEffects =
+				this.adjustmentLayers.length > 0
+					? sequenceColorGradeEffectsAtFrame(this.adjustmentLayers, frame)
+					: [];
+			const steps = await this.resolveSteps(frame, animatedFrames, true);
+			if (
+				this.compositionCanvas === this.canvas &&
+				outputEffects.length === 0 &&
+				steps.length === 1 &&
+				!('transition' in steps[0]!)
+			) {
+				const untouched = untouchedVideoFrame(steps[0]!, this.width, this.height);
+				if (untouched) {
+					this.itemRasterizer.release();
+					this.releaseInactiveSources();
+					return untouched.clone();
+				}
+			}
+			const stack = this.stack();
+			stack.beginFrame(this.width, this.height, this.backgroundColor);
+			const time = frame / this.fps;
+			for (const step of steps) {
+				if ('transition' in step) {
+					const { transition, progress } = step;
+					const outgoing = await drawable(step.outgoing);
+					const incoming = await drawable(step.incoming);
+					stack.compositeTransition(outgoing, incoming, transition, progress, time);
+					continue;
+				}
+				const { source, item, alpha, masks } = await drawable(step);
+				stack.compositeLayer(source, item, alpha, time, masks);
+			}
+			this.itemRasterizer.release();
+			stack.applyOutputEffects(outputEffects, time);
+			stack.assertExactRender();
+			if (this.compositionCanvas !== this.canvas) {
+				const context = this.canvas.getContext('2d')!;
+				context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+				if (this.backgroundColor !== null) {
+					context.fillStyle = this.backgroundColor;
+					context.fillRect(0, 0, this.canvas.width, this.canvas.height);
+				}
+				context.drawImage(
+					this.compositionCanvas,
+					(this.canvas.width - this.width) / 2,
+					(this.canvas.height - this.height) / 2
+				);
+			}
+			this.releaseInactiveSources();
+			return null;
+		});
+		if (direct) return { frame: direct, kind: 'passthrough' };
+		return { frame: this.composer().fromCanvas(this.canvas), kind: 'memory' };
 	}
 
 	/** Made for the first frame that is drawn: it takes a GPU context, which others never need. */
@@ -1208,6 +1290,7 @@ export class TimelineSegmentRenderer {
 	private readonly renderer: TimelineFrameRenderer;
 	private readonly fps: number;
 	private readonly fromMemory: Promise<boolean>;
+	private readonly directPassthrough: boolean;
 	private readonly joiner: StreamJoiner | null;
 	private splicer: SegmentSplicer | null = null;
 
@@ -1221,6 +1304,13 @@ export class TimelineSegmentRenderer {
 			opaque: true
 		});
 		this.joiner = settings.join ? new StreamJoiner(settings.join) : null;
+		this.directPassthrough = projectCanBypassCanvas(project, {
+			width: settings.width,
+			height: settings.height,
+			startFrame: settings.startFrame,
+			endFrame: projectOutputDurationFrames(project),
+			burnSubtitles: settings.burnSubtitles
+		});
 		// Copied pictures are limited range, and only pictures made in memory are sure to match.
 		this.fromMemory = this.joiner
 			? Promise.resolve(true)
@@ -1286,7 +1376,9 @@ export class TimelineSegmentRenderer {
 					const timelineFrame = this.settings.startFrame + firstFrame + frame;
 					const picture = fromMemory
 						? await this.renderer.renderPicture(timelineFrame)
-						: await this.renderer.render(timelineFrame);
+						: this.directPassthrough
+							? (await this.renderer.renderDirectVideoFrame(timelineFrame)).frame
+							: await this.renderer.render(timelineFrame);
 					const finishEncode = startProfileSpan('Video encode', 'Submit frame');
 					try {
 						await encoder.add(picture, start + frame / fps);

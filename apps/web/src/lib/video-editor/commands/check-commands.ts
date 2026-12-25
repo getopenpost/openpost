@@ -20,7 +20,15 @@ import {
 	resolveLoadedTimelineCheckMeasurements,
 	type TimelineCheckMeasurements
 } from '../timeline/check-measurements-state';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import {
+	loadTimelineTranscripts,
+	transcriptWordsByMedia
+} from '../transcript/timeline-transcript.svelte';
+import { createCanvasTextMeasurer, type TextMeasurer } from '../typography/text-measurer';
+import { defineEditorCommand } from './types';
 
+/** Measures sound and black edges only when the sequence holds clips to measure. */
 export async function loadTimelineCheckMeasurements(): Promise<TimelineCheckMeasurements> {
 	const hasCheckableMedia = timelineStore.items.some(
 		(item) =>
@@ -38,13 +46,6 @@ export async function loadTimelineCheckMeasurements(): Promise<TimelineCheckMeas
 	const mod = await import('../timeline/check-measurements');
 	return mod.loadTimelineCheckMeasurements();
 }
-import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import {
-	loadTimelineTranscripts,
-	transcriptWordsByMedia
-} from '../transcript/timeline-transcript.svelte';
-import { createCanvasTextMeasurer, type TextMeasurer } from '../typography/text-measurer';
-import { defineEditorCommand } from './types';
 
 const checkIdSchema = z.enum(TIMELINE_CHECK_IDS);
 

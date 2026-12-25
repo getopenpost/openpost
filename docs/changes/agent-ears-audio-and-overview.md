@@ -1,6 +1,5 @@
 ### Added
 
-- Check the overall audio mix in the Video Editor mixer against social or broadcast loudness targets and apply fixes in one undoable step.
-- Detect tempo, tempo changes, beats and quiet or loud sections in music, and align cuts to the beat or plan cut points across a set of clips.
-- Summarize large folders of clips at once with an optional labelled contact sheet and rank the strongest moments using local signals.
-- Let connected assistants inspect longer stretches of timeline or source audio, and flag silence, clipping or black edges before exporting.
+- **Check mix** in the Video Editor mixer measures how loud your video is, finds music that covers speech and sudden jumps, and fixes them in one step you can undo.
+- Find the beats and the quiet and loud parts of a song, then move your cuts onto the beat.
+- Connected AI assistants can look through a whole folder of clips at once, suggest the best moments, listen to up to a minute of sound, and spot silence or black frames before you export.

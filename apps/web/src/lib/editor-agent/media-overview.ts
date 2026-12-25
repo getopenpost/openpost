@@ -30,6 +30,7 @@ export const MAX_OVERVIEW_FILES = 200;
 const CONCURRENCY = 3;
 const WAIT_MS = 8000;
 const MAX_SHEET_CELLS = 48;
+const MAX_KEPT_JOBS = 6;
 const MAX_FIRST_WORDS = 12;
 
 export interface MediaOverviewItem {
@@ -522,11 +523,9 @@ export async function mediaOverviewForAgent(
 		})();
 		job = created;
 		activeJobs.set(jobKey, job);
-		while (activeJobs.size > 6) {
-			const oldest = activeJobs.keys().next().value;
-			if (!oldest || oldest === jobKey) break;
-			if (activeJobs.get(oldest)?.items) activeJobs.delete(oldest);
-			else break;
+		for (const [key, other] of activeJobs) {
+			if (activeJobs.size <= MAX_KEPT_JOBS) break;
+			if (other.items) activeJobs.delete(key);
 		}
 	}
 
@@ -558,6 +557,8 @@ export async function mediaOverviewForAgent(
 	}
 
 	const items = job.items;
+	// Measurements persist per file, so the next call rebuilds the lines and shows new transcripts.
+	if (activeJobs.get(jobKey) === job) activeJobs.delete(jobKey);
 	const truncated = offset + items.length < totalFiles;
 	const nextOffset = offset + items.length;
 	const unreadableFiles = items.filter((item) => item.unreadable);

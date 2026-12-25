@@ -15,6 +15,7 @@ import { findGoodMoments } from '#lib/video-editor/media/good-moments.ts';
 import { loadTimelineCheckMeasurements } from '#lib/video-editor/timeline/check-measurements.ts';
 import { checkTimeline } from '#lib/video-editor/timeline/check-timeline.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
+import { saveSourceTranscript } from '#lib/video-editor/workspace-fs/source-transcripts.ts';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
 import { renderSourceAudioPreview, renderTimelineAudioPreview } from './audio-preview';
 import { mediaOverviewForAgent } from './media-overview';
@@ -494,6 +495,38 @@ describe('agent-ears browser workflows', () => {
 		expect(ranked.moments.length).toBeGreaterThanOrEqual(2);
 		expect(ranked.moments[0]!.media_id).toBe(brightVid.id);
 		expect('faces' in ranked.moments[0]!.signals).toBe(false);
+	});
+
+	it('shows spoken words in the overview as soon as a file is transcribed', async () => {
+		const voice = makeMedia(
+			'ears-transcribed',
+			createFloat32WavBlob([toneWithSilence(4)], 16_000),
+			4,
+			'audio/wav'
+		);
+		createdIds.push(voice.id);
+		mediaPool.loadAll([voice]);
+		const directory = await navigator.storage.getDirectory();
+		const root = await directory.getDirectoryHandle('ears-transcripts', { create: true });
+		const storage = { kind: 'local' as const, root };
+		const line = async () =>
+			String(((await mediaOverviewForAgent({}, storage)).lines as string[])[0]);
+		try {
+			expect(await line()).not.toContain('good morning');
+			await saveSourceTranscript({
+				media: voice,
+				storage,
+				selection: { model: 'whisper-base', quantization: 'q8' },
+				resolvedModel: 'whisper-base',
+				words: [
+					{ text: 'good', startSeconds: 0, endSeconds: 0.4 },
+					{ text: 'morning', startSeconds: 0.4, endSeconds: 1 }
+				]
+			});
+			expect(await line()).toContain('speech:"good morning"');
+		} finally {
+			await directory.removeEntry('ears-transcripts', { recursive: true });
+		}
 	});
 
 	it('feeds cached silences, loudness and cheap black start/end frames into timeline.check', async () => {

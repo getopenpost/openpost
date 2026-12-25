@@ -4,7 +4,7 @@ import { AudioEventDetector } from './source-analysis/audio-events';
 import { masterVolumeCommand, trackVolumeCommand } from '../commands/mix-check-commands';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
-import type { Track } from '../project/types';
+import type { TimelineTrack } from '../project/types';
 
 const RATE = 48_000;
 
@@ -138,7 +138,7 @@ describe('mixer volume commands', () => {
 	});
 
 	it('sets master volume and track volume with undo support and respects locked tracks', () => {
-		const tracks: Track[] = [
+		const tracks: TimelineTrack[] = [
 			{
 				id: 'a1',
 				name: 'Music',

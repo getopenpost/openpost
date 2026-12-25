@@ -122,13 +122,18 @@ export function measureGreyFrameMetrics(
 	};
 }
 
+export interface FramePairMotion {
+	motion: number;
+	backgroundShake: number;
+}
+
 /** Compare two small greyscale frames for background camera shake and subject movement. */
 export function measureFramePairMotion(
 	previous: Uint8Array,
 	current: Uint8Array,
 	width: number,
 	height: number
-): { motion: number; backgroundShake: number } {
+): FramePairMotion {
 	const tilesX = 4;
 	const tilesY = 3;
 	const tileCount = tilesX * tilesY;
@@ -194,6 +199,7 @@ async function detectFacesIfBrowserSupports(
 	source: OffscreenCanvas | ImageBitmap
 ): Promise<number | null> {
 	// Only use the browser's built-in Shape Detection API when present; never load a new model.
+	// SAFETY: FaceDetector is an optional experimental browser API; its runtime type is checked immediately below.
 	const ctor = (
 		globalThis as typeof globalThis & {
 			FaceDetector?: new (opts?: { fastMode?: boolean; maxDetectedFaces?: number }) => {
@@ -430,6 +436,7 @@ export async function probeMediaQuick(
 							}
 						}
 					} finally {
+						// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
 						(sink as CanvasSink & { dispose?: () => void }).dispose?.();
 					}
 

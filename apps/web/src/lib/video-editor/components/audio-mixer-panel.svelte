@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppSelect from '#lib/components/app-select.svelte';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
@@ -472,17 +473,19 @@
 		class="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
 		data-mixer-check-bar
 	>
-		<select
-			class="h-6 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1.5 text-[11px] text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
-			aria-label={m.video_editor_mixer_target_label()}
-			bind:value={mixTarget}
-			onchange={() => {
+		<AppSelect
+			class="h-6 w-auto shrink-0 rounded px-1.5 text-[11px] md:data-[size=default]:h-6 [@media(pointer:coarse)]:h-11"
+			value={mixTarget}
+			options={[
+				{ value: 'social', label: m.video_editor_mixer_target_social() },
+				{ value: 'broadcast', label: m.video_editor_mixer_target_broadcast() }
+			]}
+			ariaLabel={m.video_editor_mixer_target_label()}
+			onValueChange={(next) => {
+				mixTarget = next === 'broadcast' ? 'broadcast' : 'social';
 				mixCheckResult = null;
 			}}
-		>
-			<option value="social">{m.video_editor_mixer_target_social()}</option>
-			<option value="broadcast">{m.video_editor_mixer_target_broadcast()}</option>
-		</select>
+		/>
 		<button
 			type="button"
 			class="h-6 shrink-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-[11px] font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
@@ -521,8 +524,10 @@
 			{#each SCALE_MARKS as mark}
 				<span
 					class="absolute end-0 -translate-y-1/2 font-mono text-[8px] text-[var(--video-editor-muted)] tabular-nums"
-					style:bottom={`${mixerDbToFaderPercent(mark)}%`}>{mark}</span
+					style:bottom={`${mixerDbToFaderPercent(mark)}%`}
 				>
+					{mark}
+				</span>
 			{/each}
 		</div>
 
@@ -553,8 +558,10 @@
 							? m.video_editor_mixer_track_unsolo({ name: track.name })
 							: m.video_editor_mixer_track_solo({ name: track.name })}
 						disabled={locked}
-						onclick={() => updateTrackFlag(track.id, 'solo')}>S</button
+						onclick={() => updateTrackFlag(track.id, 'solo')}
 					>
+						S
+					</button>
 					<button
 						type="button"
 						class="channel-button"
@@ -564,8 +571,10 @@
 							? m.video_editor_mixer_track_unmute({ name: track.name })
 							: m.video_editor_mixer_track_mute({ name: track.name })}
 						disabled={locked}
-						onclick={() => updateTrackFlag(track.id, 'muted')}>M</button
+						onclick={() => updateTrackFlag(track.id, 'muted')}
 					>
+						M
+					</button>
 					<button
 						type="button"
 						class="channel-button px-1"
@@ -573,8 +582,10 @@
 						aria-pressed={eqOpen({ kind: 'track', trackId: track.id })}
 						aria-label={`${m.video_editor_audio_eq_title()}: ${track.name}`}
 						disabled={locked}
-						onclick={() => toggleEq({ kind: 'track', trackId: track.id })}>EQ</button
+						onclick={() => toggleEq({ kind: 'track', trackId: track.id })}
 					>
+						EQ
+					</button>
 				</div>
 				<div class="flex min-h-0 flex-1 justify-center gap-2">
 					<div class="flex w-3 gap-px" aria-hidden="true">
@@ -638,16 +649,20 @@
 					aria-label={timelineStore.masterMuted
 						? m.video_editor_mixer_master_unmute()
 						: m.video_editor_mixer_master_mute()}
-					onclick={toggleMasterMute}>M</button
+					onclick={toggleMasterMute}
 				>
+					M
+				</button>
 				<button
 					type="button"
 					class="channel-button px-1"
 					data-active={eqIsActive(timelineStore.busAudioEq)}
 					aria-pressed={eqOpen({ kind: 'master' })}
 					aria-label={`${m.video_editor_audio_eq_title()}: ${m.video_editor_mixer_master()}`}
-					onclick={() => toggleEq({ kind: 'master' })}>EQ</button
+					onclick={() => toggleEq({ kind: 'master' })}
 				>
+					EQ
+				</button>
 			</div>
 			<div class="flex min-h-0 flex-1 justify-center gap-2">
 				<div class="flex w-3 gap-px" aria-hidden="true">
@@ -686,9 +701,9 @@
 				</div>
 			</div>
 			<div class="flex items-center justify-center gap-1">
-				<span class="db-readout" data-fader-readout="master"
-					>{formatMixerDb(timelineStore.masterVolumeDb)}</span
-				>
+				<span class="db-readout" data-fader-readout="master">
+					{formatMixerDb(timelineStore.masterVolumeDb)}
+				</span>
 				<Tip label={m.video_editor_mixer_clipping()}>
 					{#snippet trigger(props)}
 						<span {...props} class="clip-light" data-meter-clip="master" data-active="false"></span>

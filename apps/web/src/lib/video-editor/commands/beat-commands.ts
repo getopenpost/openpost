@@ -125,11 +125,13 @@ function mapBeatAnalysisOutput(result: BeatAnalysisResult, fps: number, item: Ti
 	};
 }
 
-function resolveTarget(args: { itemId?: string; mediaId?: string }): {
+interface ResolvedBeatTarget {
 	item: TimelineItem | null;
 	media: MediaMetadata | null;
 	error?: string;
-} {
+}
+
+function resolveTarget(args: { itemId?: string; mediaId?: string }): ResolvedBeatTarget {
 	if (args.itemId) {
 		const item = timelineStore.itemById.get(args.itemId);
 		if (!item) return { item: null, media: null, error: `Timeline item ${args.itemId} not found` };

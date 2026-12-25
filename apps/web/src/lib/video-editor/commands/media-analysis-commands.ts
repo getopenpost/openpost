@@ -37,7 +37,7 @@ function resolveMediaTargets(args: {
 		);
 	const filtered = folder
 		? all.filter((media) => {
-				const rel = (media.relativePath ?? media.fileName).replace(/^\/+/, '');
+				const rel = (media.sourcePath ?? media.fileName).replace(/^\/+/, '');
 				return rel === folder || rel.startsWith(`${folder}/`);
 			})
 		: all;

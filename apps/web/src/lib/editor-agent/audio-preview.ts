@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof -- Agent preview requests arrive as untrusted MCP JSON and return JSON evidence records. */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening -- Agent preview requests arrive as untrusted MCP JSON and return JSON evidence records. */
 /**
  * Compact audio listening for agents, up to 60 seconds per call, for either the
  * composed timeline mix or a raw source file. Always pairs the audio with facts
@@ -248,7 +248,7 @@ async function gatherSourceNonHearingEvidence(
 	];
 	const unmeasured: string[] = [];
 
-	const transcript = await getSourceTranscript(media.id, storage);
+	const transcript = await getSourceTranscript(media.id, storage).catch(() => null);
 	const validTranscript =
 		transcript && sourceTranscriptMatchesMedia(transcript, media) ? transcript : null;
 	let transcriptRecord: Record<string, unknown>;
@@ -347,7 +347,10 @@ async function gatherTimelineNonHearingEvidence(
 		if (!media || media.hasAudio === false) continue;
 
 		if (!seenMediaTranscript.has(media.id)) {
-			seenMediaTranscript.set(media.id, await getSourceTranscript(media.id, storage));
+			seenMediaTranscript.set(
+				media.id,
+				await getSourceTranscript(media.id, storage).catch(() => null)
+			);
 		}
 		const transcript = seenMediaTranscript.get(media.id);
 		const validTranscript =

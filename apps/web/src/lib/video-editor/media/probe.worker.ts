@@ -14,12 +14,14 @@ import { isAudioCodecSupported } from './audio-codec-support';
 import type { VideoFrameRateMetrics } from '@openpost/editor-shared/media';
 import { readImageExif, type ImageExifMetadata } from './exif';
 import { probeVideoFrameRate } from './video-frame-rate';
+import { readRecordedAt } from './recorded-at';
 
 export interface MediaProbeResult {
 	mimeType?: string;
 	durationSeconds: number;
 	width: number;
 	height: number;
+	rotation?: 90 | 180 | 270;
 	recordedAt?: string;
 	fps: number;
 	frameRateMetrics?: VideoFrameRateMetrics;
@@ -261,12 +263,19 @@ self.onmessage = async (event: MessageEvent<{ id: number; file: File }>) => {
 			? await generateThumbnail(input, duration > 2 ? 1 : duration / 2, isProResCodec(videoCodec))
 			: undefined;
 
+		const recordedAt = await input
+			.getMetadataTags()
+			.then((tags) => readRecordedAt(file, tags.date))
+			.catch(() => undefined);
+
 		const result: MediaProbeResult = {
 			kind: mediaKind,
 			mimeType,
 			durationSeconds: duration || 0,
 			width,
 			height,
+			rotation: videoTrack?.rotation || undefined,
+			recordedAt,
 			fps: mediaKind === 'audio' ? 0 : fps,
 			frameRateMetrics,
 			videoCodec: videoCodec ?? undefined,

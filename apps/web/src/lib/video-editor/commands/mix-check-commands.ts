@@ -1,13 +1,15 @@
 /**
  * Audio mix check and mixer volume commands, shared by the Audio Mixer panel
- * and AI agents via `video_edit`.
+ * and AI agents via `video_edit`. Heavy mix-analysis code loads dynamically
+ * inside `run` so editor first load stays lean.
  */
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { setMixerMaster, setMixerTrackPreviewGain } from '../audio/audio-mixer';
-import { checkSequenceMix } from '../audio/mix-check';
+import type { MixFixCommand } from '../audio/mix-check';
 import { MIXER_MAX_DB, MIXER_MIN_DB, mixerDbToGain } from '../audio/mixer-utils';
+import { editorCommands } from './registry';
 import { editorSession } from '../editor.svelte';
 import { createExportableSequences } from '../export/exportable-sequences';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
@@ -98,13 +100,15 @@ export const checkMixCommand = defineEditorCommand({
 	label: m.video_editor_mixer_check_mix,
 	scope: 'timeline',
 	description:
-		'Measure the finished audio mix of the active sequence or a frame range without changing the project. Reports integrated loudness (LUFS), true peak (dBTP), clipping, sudden loudness jumps, silent channels, and speech against music level where both play. Choose target social (-14 LUFS, default) or broadcast (-23 LUFS), or pass targetLufs, and apply the returned commands in video_edit to reach the target.',
+		'Measure the finished audio mix of the active sequence or a frame range without changing the project. Reports integrated loudness (LUFS), true peak (dBTP), clipping, sudden loudness jumps, silent channels, and speech against music level where both play. Choose target social (-14 LUFS, default) or broadcast (-23 LUFS), or pass targetLufs, speechItemIds and musicItemIds, then apply the returned commands in video_edit to reach the target.',
 	exclusive: true,
 	args: z.strictObject({
 		target: z.enum(['social', 'broadcast']).optional(),
 		targetLufs: z.number().finite().min(-36).max(-6).optional(),
 		startFrame: z.number().int().min(0).optional(),
-		endFrame: z.number().int().min(1).optional()
+		endFrame: z.number().int().min(1).optional(),
+		speechItemIds: z.array(z.string().min(1)).optional(),
+		musicItemIds: z.array(z.string().min(1)).optional()
 	}),
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
 	run: async (_ctx, args) => {
@@ -118,11 +122,14 @@ export const checkMixCommand = defineEditorCommand({
 			return commandFailure('invalid', 'endFrame must be greater than startFrame');
 		}
 		try {
+			const { checkSequenceMix } = await import('../audio/mix-check');
 			const report = await checkSequenceMix(project, {
 				target: args.target,
 				targetLufs: args.targetLufs,
 				startFrame: args.startFrame,
 				endFrame: args.endFrame,
+				speechItemIds: args.speechItemIds,
+				musicItemIds: args.musicItemIds,
 				transcriptStorage: captureSourceTranscriptStorage(editorSession.storageWorkspaceId)
 			});
 			return {
@@ -138,3 +145,69 @@ export const checkMixCommand = defineEditorCommand({
 });
 
 export const mixCheckCommands = [masterVolumeCommand, trackVolumeCommand, checkMixCommand];
+
+export interface ApplyMixFixesResult {
+	ok: boolean;
+	changed: boolean;
+	error?: string;
+}
+
+/**
+ * Apply all mix fix commands as one atomic undo entry, rolling back every
+ * change if any step is unavailable or fails.
+ */
+export async function applyMixFixCommandsAtomic(
+	commands: readonly MixFixCommand[]
+): Promise<ApplyMixFixesResult> {
+	if (commands.length === 0) return { ok: true, changed: false };
+	const before = captureSnapshot();
+	const { restoreSnapshot } = await import('../timeline/commands/snapshot.svelte');
+	let failedReason: string | null = null;
+
+	// Run inside one outer execute() so nested sync commands share a single undo step,
+	// and fall back to manual snapshot rollback if any command returns a Promise.
+	const runAll = async (): Promise<boolean> => {
+		for (const step of commands) {
+			const cmd = editorCommands.agentCommand(step.kind);
+			if (!cmd) {
+				failedReason = step.kind;
+				return false;
+			}
+			const result = await cmd.run({ source: 'menu' }, step.args);
+			if (!result.ok) {
+				failedReason = result.message || step.kind;
+				return false;
+			}
+		}
+		return true;
+	};
+
+	const previousUndoLen = commandHistory.undoStack.length;
+	const ok = await runAll();
+	if (!ok) {
+		restoreSnapshot(before, captureSnapshot().sequenceRegistry, { preserveView: true });
+		// Remove any inner undo entries pushed by individual steps before rolling back.
+		if (commandHistory.undoStack.length > previousUndoLen) {
+			commandHistory.undoStack = commandHistory.undoStack.slice(0, previousUndoLen);
+		}
+		setMixerMaster(timelineStore.masterVolumeDb, timelineStore.masterMuted);
+		for (const track of timelineStore.tracks) {
+			setMixerTrackPreviewGain(track.id, track.volume ?? 1);
+		}
+		return {
+			ok: false,
+			changed: false,
+			error: failedReason ?? m.video_editor_command_reason_unavailable()
+		};
+	}
+
+	// Collapse any per-step undo entries into a single undo entry from `before`.
+	if (commandHistory.undoStack.length > previousUndoLen) {
+		commandHistory.undoStack = commandHistory.undoStack.slice(0, previousUndoLen);
+	}
+	const changed = commandHistory.addUndoEntry(
+		{ type: 'FIX_AUDIO_MIX', payload: { count: commands.length } },
+		before
+	);
+	return { ok: true, changed };
+}

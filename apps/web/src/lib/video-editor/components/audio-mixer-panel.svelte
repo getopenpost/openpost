@@ -41,11 +41,12 @@
 		appendResolvedAudioEqSources,
 		isAudioEqStageActive
 	} from '#lib/video-editor/audio/audio-eq.ts';
-	import {
-		checkSequenceMix,
-		type MixCheckResult,
-		type MixTargetPreset
+	import type {
+		MixCheckResult,
+		MixIssue,
+		MixTargetPreset
 	} from '#lib/video-editor/audio/mix-check.ts';
+	import { applyMixFixCommandsAtomic } from '#lib/video-editor/commands/mix-check-commands.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { createExportableSequences } from '#lib/video-editor/export/exportable-sequences.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
@@ -78,13 +79,47 @@
 	let mixChecking = $state(false);
 	let mixCheckController: AbortController | null = null;
 
+	function formatMixIssue(issue: MixIssue): string {
+		switch (issue.kind) {
+			case 'clipping':
+				return m.video_editor_mixer_issue_clipping({ peak: issue.maxOverDb.toFixed(1) });
+			case 'true_peak':
+				return m.video_editor_mixer_issue_true_peak({
+					peak: issue.truePeakDb.toFixed(1),
+					ceiling: issue.ceilingDb.toFixed(1)
+				});
+			case 'loudness_below':
+				return m.video_editor_mixer_issue_loudness_below({
+					delta: issue.deltaLu.toFixed(1),
+					target: issue.targetLufs.toFixed(0)
+				});
+			case 'loudness_above':
+				return m.video_editor_mixer_issue_loudness_above({
+					delta: issue.deltaLu.toFixed(1),
+					target: issue.targetLufs.toFixed(0)
+				});
+			case 'silent_channel':
+				return issue.channel === 'left'
+					? m.video_editor_mixer_issue_silent_left()
+					: m.video_editor_mixer_issue_silent_right();
+			case 'both_silent':
+				return m.video_editor_mixer_issue_both_silent();
+			case 'sudden_jumps':
+				return m.video_editor_mixer_issue_sudden_jumps({ count: String(issue.count) });
+			case 'music_too_loud':
+				return m.video_editor_mixer_issue_music_too_loud({
+					diff: issue.differenceDb.toFixed(1),
+					margin: String(issue.recommendedMarginDb)
+				});
+		}
+	}
+
 	function mixSummaryLine(result: MixCheckResult): string {
 		if (result.integrated_lufs === null) return m.video_editor_mixer_no_audio();
 		const parts = [`${result.integrated_lufs.toFixed(1)} LUFS`];
 		if (result.true_peak_dbtp !== null) parts.push(`${result.true_peak_dbtp.toFixed(1)} dBTP`);
-		if (result.clipping.detected) parts.push(m.video_editor_mixer_clipping());
-		else if (result.within_target) parts.push(m.video_editor_mixer_mix_ok());
-		else if (result.issues[0]) parts.push(result.issues[0]);
+		if (result.within_target) parts.push(m.video_editor_mixer_mix_ok());
+		else if (result.issue_details[0]) parts.push(formatMixIssue(result.issue_details[0]));
 		return parts.join(' · ');
 	}
 
@@ -107,6 +142,7 @@
 		mixChecking = true;
 		mixCheckError = null;
 		try {
+			const { checkSequenceMix } = await import('#lib/video-editor/audio/mix-check.ts');
 			mixCheckResult = await checkSequenceMix(exportable.project, {
 				target: mixTarget,
 				transcriptStorage: captureSourceTranscriptStorage(editorSession.storageWorkspaceId),
@@ -127,10 +163,13 @@
 	async function applyMixFixes(): Promise<void> {
 		const commands = mixCheckResult?.commands ?? [];
 		if (commands.length === 0) return;
-		for (const step of commands) {
-			const cmd = editorCommands.agentCommand(step.kind);
-			if (!cmd) continue;
-			await cmd.run({ source: 'menu' }, step.args);
+		mixCheckError = null;
+		const applied = await applyMixFixCommandsAtomic(commands);
+		if (!applied.ok) {
+			mixCheckError = m.video_editor_mixer_fix_failed({
+				reason: applied.error ?? m.video_editor_command_reason_unavailable()
+			});
+			return;
 		}
 		await runMixCheck();
 	}
@@ -470,11 +509,11 @@
 	data-audio-mixer
 >
 	<div
-		class="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
+		class="editor-density flex min-h-[var(--editor-25,25px)] shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
 		data-mixer-check-bar
 	>
 		<AppSelect
-			class="h-6 w-auto shrink-0 rounded px-1.5 text-[11px] md:data-[size=default]:h-6 [@media(pointer:coarse)]:h-11"
+			class="h-[var(--editor-22,22px)] w-auto shrink-0 rounded-[var(--editor-radius,5px)] px-1.5 text-[11px] md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
 			value={mixTarget}
 			options={[
 				{ value: 'social', label: m.video_editor_mixer_target_social() },
@@ -488,13 +527,13 @@
 		/>
 		<button
 			type="button"
-			class="h-6 shrink-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-[11px] font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
+			class="editor-tool shrink-0 bg-[var(--video-editor-control)] font-medium text-[var(--video-editor-text)]"
 			onclick={runMixCheck}
 		>
 			{mixChecking ? m.common_cancel() : m.video_editor_mixer_check_mix()}
 		</button>
 		<span
-			class="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--video-editor-muted)] tabular-nums"
+			class="editor-density-nums min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--video-editor-muted)]"
 			role="status"
 			aria-live="polite"
 			data-mixer-check-readout
@@ -505,14 +544,12 @@
 				{mixCheckError}
 			{:else if mixCheckResult}
 				{mixSummaryLine(mixCheckResult)}
-			{:else}
-				-
 			{/if}
 		</span>
 		{#if !mixChecking && mixCheckResult && mixCheckResult.commands.length > 0}
 			<button
 				type="button"
-				class="h-6 shrink-0 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] px-2 text-[11px] font-medium text-[var(--video-editor-selection-text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
+				class="editor-tool shrink-0 border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] font-medium text-[var(--video-editor-selection-text)]"
 				onclick={applyMixFixes}
 			>
 				{m.video_editor_mixer_fix_mix()}
@@ -524,10 +561,8 @@
 			{#each SCALE_MARKS as mark}
 				<span
 					class="absolute end-0 -translate-y-1/2 font-mono text-[8px] text-[var(--video-editor-muted)] tabular-nums"
-					style:bottom={`${mixerDbToFaderPercent(mark)}%`}
+					style:bottom={`${mixerDbToFaderPercent(mark)}%`}>{mark}</span
 				>
-					{mark}
-				</span>
 			{/each}
 		</div>
 
@@ -558,10 +593,8 @@
 							? m.video_editor_mixer_track_unsolo({ name: track.name })
 							: m.video_editor_mixer_track_solo({ name: track.name })}
 						disabled={locked}
-						onclick={() => updateTrackFlag(track.id, 'solo')}
+						onclick={() => updateTrackFlag(track.id, 'solo')}>S</button
 					>
-						S
-					</button>
 					<button
 						type="button"
 						class="channel-button"
@@ -571,10 +604,8 @@
 							? m.video_editor_mixer_track_unmute({ name: track.name })
 							: m.video_editor_mixer_track_mute({ name: track.name })}
 						disabled={locked}
-						onclick={() => updateTrackFlag(track.id, 'muted')}
+						onclick={() => updateTrackFlag(track.id, 'muted')}>M</button
 					>
-						M
-					</button>
 					<button
 						type="button"
 						class="channel-button px-1"
@@ -582,10 +613,8 @@
 						aria-pressed={eqOpen({ kind: 'track', trackId: track.id })}
 						aria-label={`${m.video_editor_audio_eq_title()}: ${track.name}`}
 						disabled={locked}
-						onclick={() => toggleEq({ kind: 'track', trackId: track.id })}
+						onclick={() => toggleEq({ kind: 'track', trackId: track.id })}>EQ</button
 					>
-						EQ
-					</button>
 				</div>
 				<div class="flex min-h-0 flex-1 justify-center gap-2">
 					<div class="flex w-3 gap-px" aria-hidden="true">
@@ -649,20 +678,16 @@
 					aria-label={timelineStore.masterMuted
 						? m.video_editor_mixer_master_unmute()
 						: m.video_editor_mixer_master_mute()}
-					onclick={toggleMasterMute}
+					onclick={toggleMasterMute}>M</button
 				>
-					M
-				</button>
 				<button
 					type="button"
 					class="channel-button px-1"
 					data-active={eqIsActive(timelineStore.busAudioEq)}
 					aria-pressed={eqOpen({ kind: 'master' })}
 					aria-label={`${m.video_editor_audio_eq_title()}: ${m.video_editor_mixer_master()}`}
-					onclick={() => toggleEq({ kind: 'master' })}
+					onclick={() => toggleEq({ kind: 'master' })}>EQ</button
 				>
-					EQ
-				</button>
 			</div>
 			<div class="flex min-h-0 flex-1 justify-center gap-2">
 				<div class="flex w-3 gap-px" aria-hidden="true">
@@ -701,9 +726,9 @@
 				</div>
 			</div>
 			<div class="flex items-center justify-center gap-1">
-				<span class="db-readout" data-fader-readout="master">
-					{formatMixerDb(timelineStore.masterVolumeDb)}
-				</span>
+				<span class="db-readout" data-fader-readout="master"
+					>{formatMixerDb(timelineStore.masterVolumeDb)}</span
+				>
 				<Tip label={m.video_editor_mixer_clipping()}>
 					{#snippet trigger(props)}
 						<span {...props} class="clip-light" data-meter-clip="master" data-active="false"></span>

@@ -441,7 +441,7 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.common_duplicate,
 			scope: 'timeline',
 			description:
-				'Duplicate sequenceId (defaults to the open sequence) with optional name and open the copy. Returns the new sequenceId; later batches edit it.',
+				'Duplicate sequenceId (defaults to the open sequence, the main timeline included) with optional name and open the copy, for example to make a vertical version. Returns the new sequenceId; later batches edit it.',
 			keywords: ['copy', 'clone', 'version', 'backup', 'timeline'],
 			exclusive: true,
 			args: z.object({
@@ -458,9 +458,6 @@ export function createShellCommands(shell: EditorShell) {
 					.optional()
 					.describe('Name for the duplicated sequence')
 			}),
-			enabled: (_ctx, args) =>
-				(args.sequenceId ?? sequenceStore.activeSequence?.id) !== undefined ||
-				m.video_editor_command_reason_unavailable(),
 			run: (_ctx, args) => {
 				const sequenceId = shell.duplicateSequence(args.sequenceId, args.name);
 				return sequenceId
@@ -668,13 +665,6 @@ export function createShellCommands(shell: EditorShell) {
 		),
 		...(
 			[
-				[
-					'music.detectBeats',
-					'detect',
-					m.video_editor_beats_detect,
-					'Analyze audio/music clip itemId and add beat and downbeat markers on the timeline. Does not cut or move clips.',
-					['bpm', 'tempo', 'rhythm', 'audio markers', 'beats']
-				],
 				[
 					'music.cutOnBeats',
 					'cut',

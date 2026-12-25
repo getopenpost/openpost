@@ -13,6 +13,8 @@ export type MediaTaskKind =
 	| 'reverse-conform'
 	| 'upscale'
 	| 'frame-interpolation'
+	| 'stabilize'
+	| 'object-track'
 	| 'project-export'
 	| 'multicam'
 	| 'send-to-openpost';

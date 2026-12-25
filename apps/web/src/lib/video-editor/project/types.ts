@@ -744,6 +744,10 @@ export interface TimelineItem
 	demo?: DemoScreen | DemoCamera;
 	clipShadow?: DemoShadow;
 	callout?: DemoCallout;
+	/** Per-clip stabilization settings and measured camera-motion slice. */
+	stabilization?: import('../motion/types').ClipStabilization;
+	/** Redacted areas (blur, pixelate, or cover) in source coordinates. */
+	hideAreas?: import('../motion/types').HideArea[];
 	/** Disabled clips (Shift+E) keep their place but are neither seen nor heard in export. */
 	disabled?: boolean;
 	/** Dedicated sequence-wide adjustment layer used by the Color workspace. */

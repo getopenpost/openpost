@@ -30,6 +30,7 @@ import {
 import { wouldCreateCompositionCycle } from './composition-graph';
 import { sequenceStore } from './sequence-store.svelte';
 import { applyCompositionControlOverrides } from './composition-controls';
+import { cameraGroupPieces } from '../multicam/multicam-actions';
 
 /** Nested sequences show the tracks below them wherever they have no content. */
 export const TRANSPARENT_SEQUENCE_BACKGROUND = '#00000000';
@@ -72,6 +73,14 @@ function nestedSequenceWrappers(
 	visualTrack: TimelineTrack | undefined,
 	audioTrack: TimelineTrack | undefined
 ): TimelineItem[] {
+	// A camera group lands as clips of its first angle, never as a nested picture.
+	if (composition.multicam)
+		return cameraGroupPieces(composition, {
+			from,
+			videoTrackId: visualTrack?.id,
+			audioTrackId: audioTrack?.id,
+			fps: timelineStore.fps
+		}).items;
 	const linkedGroupId =
 		hasVisual(composition.items) && hasAudio(composition.items) ? crypto.randomUUID() : undefined;
 	const wrappers: TimelineItem[] = [];

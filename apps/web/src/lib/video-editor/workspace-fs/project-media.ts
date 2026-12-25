@@ -12,6 +12,7 @@
  */
 
 import type { Project } from '../project/types';
+import { imageFieldMediaIds } from '../sequences/image-fields';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { createLogger } from '@openpost/editor-shared/workspace';
 
@@ -69,12 +70,14 @@ async function writeLinks(
 }
 
 function collectProjectTimelineMediaIds(
-	project: Pick<Project, 'fontAssets' | 'timeline'> | null | undefined
+	project: Pick<Project, 'definitions' | 'fontAssets' | 'timeline'> | null | undefined
 ): string[] {
 	if (!project) return [];
 	const mediaIds = new Set<string>();
 	for (const asset of project.fontAssets ?? []) mediaIds.add(asset.id);
+	for (const { sound } of project.definitions ?? []) if (sound) mediaIds.add(sound.mediaId);
 	if (!project.timeline) return [...mediaIds];
+	for (const id of imageFieldMediaIds(project.timeline)) mediaIds.add(id);
 	for (const item of project.timeline.items) {
 		if (item.mediaId && PROJECT_MEDIA_ITEM_TYPES.has(item.type)) {
 			mediaIds.add(item.mediaId);
@@ -101,17 +104,34 @@ function collectProjectTimelineMediaIds(
 /* ────────────────────────────── Public API ───────────────────────────── */
 
 export async function associateMediaWithProject(projectId: string, mediaId: string): Promise<void> {
+	return associateMediaBatchWithProject(projectId, [mediaId]);
+}
+
+export async function associateMediaBatchWithProject(
+	projectId: string,
+	mediaIds: readonly string[]
+): Promise<void> {
+	const uniqueIds = [...new Set(mediaIds.filter(Boolean))];
+	if (uniqueIds.length === 0) return;
 	const root = requireWorkspaceRoot();
 	try {
 		await withKeyLock(linksLockKey(projectId), async () => {
 			const links = await readLinks(root, projectId);
-			if (!links.mediaIds.some((entry) => entry.id === mediaId)) {
-				links.mediaIds.push({ id: mediaId, addedAt: Date.now() });
+			const existing = new Set(links.mediaIds.map((entry) => entry.id));
+			let changed = false;
+			const now = Date.now();
+			for (const mediaId of uniqueIds) {
+				if (existing.has(mediaId)) continue;
+				links.mediaIds.push({ id: mediaId, addedAt: now });
+				existing.add(mediaId);
+				changed = true;
+			}
+			if (changed) {
 				await writeLinks(root, projectId, links);
 			}
 		});
 	} catch (error) {
-		logger.error(`associateMediaWithProject(${projectId}, ${mediaId}) failed`, error);
+		logger.error(`associateMediaBatchWithProject(${projectId}) failed`, error);
 		throw error;
 	}
 }
@@ -191,11 +211,16 @@ export async function getProjectsUsingMedia(mediaId: string): Promise<string[]> 
 	}
 }
 
-async function loadMediaForProject(projectId: string): Promise<MediaMetadata[]> {
+async function loadMediaForProject(
+	projectId: string,
+	loadedProject?: Project | null
+): Promise<MediaMetadata[]> {
 	requireWorkspaceRoot();
 	try {
-		const existingIds = await getProjectMediaIds(projectId);
-		const project = await getProject(projectId);
+		const [existingIds, project] =
+			loadedProject !== undefined
+				? [await getProjectMediaIds(projectId), loadedProject]
+				: await Promise.all([getProjectMediaIds(projectId), getProject(projectId)]);
 		const referenced = collectProjectTimelineMediaIds(project);
 
 		const associated = new Set(existingIds);
@@ -269,12 +294,15 @@ async function loadMediaForProject(projectId: string): Promise<MediaMetadata[]> 
 	}
 }
 
-/** Deduplicated concurrent loader — editor startup asks more than once. */
-export function getMediaForProject(projectId: string): Promise<MediaMetadata[]> {
+/** Deduplicated concurrent loader - editor startup asks more than once. */
+export function getMediaForProject(
+	projectId: string,
+	loadedProject?: Project | null
+): Promise<MediaMetadata[]> {
 	const existing = mediaForProjectInFlight.get(projectId);
 	if (existing) return existing;
 
-	const load = loadMediaForProject(projectId);
+	const load = loadMediaForProject(projectId, loadedProject);
 	mediaForProjectInFlight.set(projectId, load);
 	const clear = () => {
 		if (mediaForProjectInFlight.get(projectId) === load) {

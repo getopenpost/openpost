@@ -115,6 +115,108 @@ interface ExtractedColors {
 	palette: PaletteEntry[];
 }
 
+let sampleCanvas: OffscreenCanvas | null = null;
+let sampleContext: OffscreenCanvasRenderingContext2D | null = null;
+
+function getSampleContext(): OffscreenCanvasRenderingContext2D | null {
+	if (!sampleContext) {
+		sampleCanvas = new OffscreenCanvas(SAMPLE_SIZE, SAMPLE_SIZE);
+		sampleContext = sampleCanvas.getContext('2d', { willReadFrequently: true });
+	}
+	return sampleContext;
+}
+
+function labToSrgbByte(linear: number): number {
+	const clamped = Math.min(1, Math.max(0, linear));
+	const gamma = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+	return Math.round(Math.min(255, Math.max(0, gamma * 255)));
+}
+
+function labInvF(t: number): number {
+	const t3 = t * t * t;
+	return t3 > 216 / 24389 ? t3 : (116 * t - 16) / (24389 / 27);
+}
+
+/** Rebuild a human-readable color phrase from a saved Lab palette without re-decoding JPEGs. */
+export function paletteToColorPhrase(palette: readonly PaletteEntry[]): string {
+	const labels: string[] = [];
+	const seen = new Set<string>();
+	for (const entry of palette) {
+		const fy = (entry.l + 16) / 116;
+		const fx = fy + entry.a / 500;
+		const fz = fy - entry.b / 200;
+		const x = 0.95047 * labInvF(fx);
+		const y = 1.0 * labInvF(fy);
+		const z = 1.08883 * labInvF(fz);
+		const r = labToSrgbByte(x * 3.2404542 - y * 1.5371385 - z * 0.4985314);
+		const g = labToSrgbByte(-x * 0.969266 + y * 1.8760108 + z * 0.041556);
+		const b = labToSrgbByte(x * 0.0556434 - y * 0.2040259 + z * 1.0572252);
+		const label = colorLabel(r, g, b);
+		if (!seen.has(label)) {
+			seen.add(label);
+			labels.push(label);
+		}
+	}
+	return labels.join(', ');
+}
+
+/** Extract dominant colors directly from a canvas or bitmap without a JPEG round-trip. */
+export function extractDominantColorsFromImageSource(source: CanvasImageSource): ExtractedColors {
+	const context = getSampleContext();
+	if (!context) return { phrase: '', palette: [] };
+	context.drawImage(source, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+	const { data } = context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+
+	const bins = new Map<number, BinEntry>();
+	const totalPixels = data.length / 4;
+	for (let i = 0; i < data.length; i += 4) {
+		const r = data[i]!;
+		const g = data[i + 1]!;
+		const b = data[i + 2]!;
+		const key = ((r >> 6) << 4) | ((g >> 6) << 2) | (b >> 6);
+		const bin = bins.get(key);
+		if (bin) {
+			bin.count += 1;
+			bin.rSum += r;
+			bin.gSum += g;
+			bin.bSum += b;
+		} else {
+			bins.set(key, { count: 1, rSum: r, gSum: g, bSum: b });
+		}
+	}
+
+	const ranked = [...bins.values()]
+		.filter((bin) => bin.count / totalPixels >= MIN_BIN_FRACTION)
+		.sort((a, b) => b.count - a.count)
+		.slice(0, TOP_COLOR_COUNT);
+
+	const labels: string[] = [];
+	const seenLabels = new Set<string>();
+	const palette: PaletteEntry[] = [];
+
+	for (const bin of ranked) {
+		const r = Math.round(bin.rSum / bin.count);
+		const g = Math.round(bin.gSum / bin.count);
+		const b = Math.round(bin.bSum / bin.count);
+
+		const label = colorLabel(r, g, b);
+		if (!seenLabels.has(label)) {
+			seenLabels.add(label);
+			labels.push(label);
+		}
+
+		const lab = rgbToLab(r, g, b);
+		palette.push({
+			l: Number(lab.l.toFixed(2)),
+			a: Number(lab.a.toFixed(2)),
+			b: Number(lab.b.toFixed(2)),
+			weight: Number((bin.count / totalPixels).toFixed(3))
+		});
+	}
+
+	return { phrase: labels.join(', '), palette };
+}
+
 /**
  * One-pass dominant-color extraction. Returns both the labeled
  * phrase (for the transformer-visible COLORS: line) and the
@@ -128,60 +230,7 @@ export async function extractDominantColors(blob: Blob): Promise<ExtractedColors
 		return { phrase: '', palette: [] };
 	}
 	try {
-		const canvas = new OffscreenCanvas(SAMPLE_SIZE, SAMPLE_SIZE);
-		const context = canvas.getContext('2d');
-		if (!context) return { phrase: '', palette: [] };
-		context.drawImage(bitmap, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-		const { data } = context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-
-		const bins = new Map<number, BinEntry>();
-		const totalPixels = data.length / 4;
-		for (let i = 0; i < data.length; i += 4) {
-			const r = data[i]!;
-			const g = data[i + 1]!;
-			const b = data[i + 2]!;
-			const key = ((r >> 6) << 4) | ((g >> 6) << 2) | (b >> 6);
-			const bin = bins.get(key);
-			if (bin) {
-				bin.count += 1;
-				bin.rSum += r;
-				bin.gSum += g;
-				bin.bSum += b;
-			} else {
-				bins.set(key, { count: 1, rSum: r, gSum: g, bSum: b });
-			}
-		}
-
-		const ranked = [...bins.values()]
-			.filter((bin) => bin.count / totalPixels >= MIN_BIN_FRACTION)
-			.sort((a, b) => b.count - a.count)
-			.slice(0, TOP_COLOR_COUNT);
-
-		const labels: string[] = [];
-		const seenLabels = new Set<string>();
-		const palette: PaletteEntry[] = [];
-
-		for (const bin of ranked) {
-			const r = Math.round(bin.rSum / bin.count);
-			const g = Math.round(bin.gSum / bin.count);
-			const b = Math.round(bin.bSum / bin.count);
-
-			const label = colorLabel(r, g, b);
-			if (!seenLabels.has(label)) {
-				seenLabels.add(label);
-				labels.push(label);
-			}
-
-			const lab = rgbToLab(r, g, b);
-			palette.push({
-				l: Number(lab.l.toFixed(2)),
-				a: Number(lab.a.toFixed(2)),
-				b: Number(lab.b.toFixed(2)),
-				weight: Number((bin.count / totalPixels).toFixed(3))
-			});
-		}
-
-		return { phrase: labels.join(', '), palette };
+		return extractDominantColorsFromImageSource(bitmap);
 	} finally {
 		bitmap.close();
 	}

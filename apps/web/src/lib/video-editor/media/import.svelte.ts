@@ -11,9 +11,8 @@
 
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
-import { writeBlob, writeJsonAtomic } from '@openpost/editor-shared/workspace';
+import { writeBlob } from '@openpost/editor-shared/workspace';
 import {
-	mediaMetadataPath,
 	mediaSourceByFileName,
 	mediaThumbnailPath,
 	sanitizeWorkspaceFileName
@@ -59,6 +58,8 @@ export interface ImportOptions {
 	sourcePath?: string;
 	attribution?: MediaAttribution;
 	tags?: string[];
+	/** Skip per-file media-links.json write when the caller batches associations. */
+	deferProjectAssociation?: boolean;
 	onUnsupportedAudio?: (request: UnsupportedAudioImportRequest) => Promise<'import' | 'cancel'>;
 }
 
@@ -216,6 +217,8 @@ export async function importFile(
 				duration: probe.durationSeconds,
 				width: probe.width,
 				height: probe.height,
+				rotation: probe.rotation,
+				recordedAt: probe.recordedAt,
 				fps: probe.fps,
 				frameRateMetrics: probe.frameRateMetrics,
 				codec: probe.videoCodec ?? '',
@@ -239,15 +242,13 @@ export async function importFile(
 		}
 
 		mediaTasks.update(taskId, { stage: 'saving', progress: 0.82 }, taskRevision);
-		await createMedia(metadata);
-		if (thumbnailBlob) {
-			await writeBlob(root, mediaThumbnailPath(id), thumbnailBlob);
+		await Promise.all([
+			createMedia(metadata),
+			thumbnailBlob ? writeBlob(root, mediaThumbnailPath(id), thumbnailBlob) : Promise.resolve()
+		]);
+		if (!options.deferProjectAssociation) {
+			await associateMediaWithProject(projectId, id);
 		}
-		await writeJsonAtomic(root, mediaMetadataPath(id), {
-			...metadata,
-			fileHandle: undefined
-		});
-		await associateMediaWithProject(projectId, id);
 
 		mediaTasks.update(taskId, { progress: 1 }, taskRevision);
 		mediaPool.upsert({ ...metadata, fileHandle: storedHandle }, 'ready');
@@ -312,7 +313,6 @@ export async function importCollectedFont(
 	try {
 		await writeBlob(root, mediaSourceByFileName(id, fileName), file);
 		await createMedia(metadata);
-		await writeJsonAtomic(root, mediaMetadataPath(id), metadata);
 		await associateMediaWithProject(options.projectId, id);
 		mediaPool.upsert(metadata, 'ready');
 		return metadata;
@@ -426,11 +426,12 @@ export async function importGeneratedImage(
 
 	try {
 		await writeBlob(root, mediaSourceByFileName(id, fileName), resolvedFile);
-		await createMedia(metadata);
-		if (probe.thumbnailBlob) {
-			await writeBlob(root, mediaThumbnailPath(id), probe.thumbnailBlob);
-		}
-		await writeJsonAtomic(root, mediaMetadataPath(id), metadata);
+		await Promise.all([
+			createMedia(metadata),
+			probe.thumbnailBlob
+				? writeBlob(root, mediaThumbnailPath(id), probe.thumbnailBlob)
+				: Promise.resolve()
+		]);
 		await associateMediaWithProject(options.projectId, id);
 		mediaPool.upsert(metadata, 'ready');
 		return metadata;
@@ -483,6 +484,8 @@ export async function importGeneratedVideo(
 		duration,
 		width: probe.width,
 		height: probe.height,
+		rotation: probe.rotation,
+		recordedAt: probe.recordedAt,
 		fps: probe.fps,
 		frameRateMetrics: probe.frameRateMetrics,
 		codec: probe.videoCodec ?? '',
@@ -499,11 +502,12 @@ export async function importGeneratedVideo(
 
 	try {
 		await writeBlob(root, mediaSourceByFileName(id, fileName), file);
-		await createMedia(metadata);
-		if (probe.thumbnailBlob) {
-			await writeBlob(root, mediaThumbnailPath(id), probe.thumbnailBlob);
-		}
-		await writeJsonAtomic(root, mediaMetadataPath(id), metadata);
+		await Promise.all([
+			createMedia(metadata),
+			probe.thumbnailBlob
+				? writeBlob(root, mediaThumbnailPath(id), probe.thumbnailBlob)
+				: Promise.resolve()
+		]);
 		await associateMediaWithProject(options.projectId, id);
 		mediaPool.upsert(metadata, 'ready');
 		return metadata;

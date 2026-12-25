@@ -131,7 +131,8 @@ export interface TransitionDefinition {
 	parameters?: TransitionParameterDefinition[];
 }
 
-export type TransitionParameterType = 'number' | 'color' | 'select';
+/** A `switch` is stored as 0 or 1. */
+export type TransitionParameterType = 'number' | 'color' | 'select' | 'switch';
 
 export interface TransitionParameterOption {
 	value: string;

@@ -13,6 +13,7 @@
 		type ReverseConformStatus
 	} from '#lib/video-editor/media/reverse-conform-service.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import { setItemsReversed, setItemsSpeedLive } from '#lib/video-editor/timeline/actions/items.ts';
 	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
@@ -49,6 +50,9 @@
 		return items.every((item) => synchronized.has(item.id));
 	});
 	let conform = $state<ReverseConformStatus>({ state: 'idle', progress: 0 });
+	let blockedFit = $state.raw<{ idsKey: string; rate: number } | null>(null);
+	const idsKey = $derived(ids.join(','));
+	const keepOtherClipsInPlace = $derived(editorSettings.speedKeepOtherClipsInPlace);
 
 	$effect(() => {
 		const mediaId = primaryVideo?.isReversed ? primaryVideo.mediaId : undefined;
@@ -57,14 +61,29 @@
 		return subscribeReverseConform(mediaId, (status) => (conform = status));
 	});
 
-	const speedGesture = createPropertyGesture({
+	const baseSpeedGesture = createPropertyGesture({
 		enabled: () => !locked && items.length > 0,
 		command: () => ({ type: 'SET_ITEMS_SPEED', payload: { ids } }),
-		write: (value) => {
-			setItemsSpeedLive(ids, value);
+		write: (value, _phase, baseline) => {
+			const result = setItemsSpeedLive(ids, value, {
+				ripple: !editorSettings.speedKeepOtherClipsInPlace,
+				baseline
+			});
+			blockedFit =
+				result.blocked && result.minFittingRate !== undefined
+					? { idsKey, rate: result.minFittingRate }
+					: null;
 		},
 		onedit: () => onedit()
 	});
+
+	const speedGesture = {
+		...baseSpeedGesture,
+		oncancel() {
+			blockedFit = null;
+			baseSpeedGesture.oncancel?.();
+		}
+	};
 
 	function setReversed(next: boolean): void {
 		const changed = setItemsReversed(ids, next);
@@ -101,6 +120,20 @@
 			unit="×"
 			{...speedGesture}
 		/>
+		{#if blockedFit && blockedFit.idsKey === idsKey}
+			<p class="py-1 text-xs text-[var(--video-editor-warning-text)]" role="status">
+				{m.video_editor_clip_speed_blocked_fit({ rate: blockedFit.rate.toFixed(2) })}
+			</p>
+		{/if}
+		<SwitchRow
+			label={m.video_editor_clip_speed_keep_in_place()}
+			checked={keepOtherClipsInPlace}
+			disabled={locked}
+			onchange={(next) => {
+				editorSettings.set('speedKeepOtherClipsInPlace', next);
+				blockedFit = null;
+			}}
+		/>
 		<SwitchRow
 			label={m.video_editor_clip_reverse()}
 			checked={reversed}
@@ -130,6 +163,6 @@
 		{/if}
 	</div>
 	{#if canEditCurve && curveItem}
-		<SpeedRampEditor itemId={curveItem.id} itemIds={ids} {onedit} />
+		<SpeedRampEditor itemId={curveItem.id} itemIds={ids} ripple={!keepOtherClipsInPlace} {onedit} />
 	{/if}
 </Section>

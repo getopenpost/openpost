@@ -4,6 +4,7 @@ import { shaderTime } from '../backgrounds/shaders';
 
 import type { TimelineItem, TimelineTransition } from '../project/types';
 import type { GpuRenderEffect } from '../effects/gpu/compositor';
+import { isDefinitionReference } from '../definitions/types';
 import { getGpuEffectDefaultParams, gpuEffectsArePerPixel } from '../effects/gpu/registry';
 import { isNonNormalBlend } from '../effects/gpu/blend-modes';
 import { blendImageData } from '../effects/gpu/cpu-blend';
@@ -59,6 +60,16 @@ export interface CanvasStackDiagnostics {
 export interface CanvasStackCompositorOptions {
 	backgroundAdapter?: BackgroundGpuAdapter | null;
 	referenceSize?: { width: number; height: number };
+	/** Frames per second of the sequence, for effects that follow the length of a clip. */
+	fps?: number;
+}
+
+/** Share of a clip that has played at a frame, 0 on its first and 1 on its last. */
+export function clipProgress(
+	item: Pick<TimelineItem, 'from' | 'durationInFrames'>,
+	frame: number
+): number {
+	return Math.min(1, Math.max(0, (frame - item.from) / Math.max(1, item.durationInFrames - 1)));
 }
 
 function createRawCanvas(width: number, height: number): StackCanvas {
@@ -371,6 +382,8 @@ export class CanvasStackCompositor {
 	private readonly transitionLeftStack: CanvasStackCompositor | null;
 	private readonly transitionRightStack: CanvasStackCompositor | null;
 	private transitionPipeline: TransitionPipeline | null = null;
+	private effectReadCanvas: OffscreenCanvas | null = null;
+	private effectReadContext: OffscreenCanvasRenderingContext2D | null = null;
 	private disposed = false;
 	private width = 1;
 	private height = 1;
@@ -596,7 +609,8 @@ export class CanvasStackCompositor {
 			return { image: source.source, width: source.width, height: source.height };
 		}
 		if (!this.sharedGpu) {
-			this.recordExactRenderFailure('WebGL2 is unavailable for enabled GPU effects');
+			if (!effects.every(({ effectId }) => isDefinitionReference(effectId)))
+				this.recordExactRenderFailure('WebGL2 is unavailable for enabled GPU effects');
 			return { image: source.source, width: source.width, height: source.height };
 		}
 		const transform = item.transform ?? {};
@@ -626,6 +640,7 @@ export class CanvasStackCompositor {
 			effects,
 			{
 				time,
+				progress: clipProgress(item, time * (this.options?.fps ?? 30)),
 				referenceSize:
 					source.referenceSize ??
 					(item.type === 'background' && this.options?.referenceSize
@@ -652,11 +667,18 @@ export class CanvasStackCompositor {
 		const { width, height } = pixels;
 		if (!this.sharedGpu?.compositor.render(pixels, width, height, effects, { time: 0 }))
 			return null;
-		const context = new OffscreenCanvas(width, height).getContext('2d', {
-			willReadFrequently: true
-		})!;
-		context.drawImage(this.sharedGpu.canvas, 0, 0);
-		return context.getImageData(0, 0, width, height).data;
+		if (!this.effectReadCanvas || !this.effectReadContext) {
+			this.effectReadCanvas = new OffscreenCanvas(width, height);
+			this.effectReadContext = this.effectReadCanvas.getContext('2d', {
+				willReadFrequently: true
+			});
+		}
+		if (!this.effectReadContext) return null;
+		if (this.effectReadCanvas.width !== width) this.effectReadCanvas.width = width;
+		if (this.effectReadCanvas.height !== height) this.effectReadCanvas.height = height;
+		this.effectReadContext.clearRect(0, 0, width, height);
+		this.effectReadContext.drawImage(this.sharedGpu.canvas, 0, 0);
+		return this.effectReadContext.getImageData(0, 0, width, height).data;
 	}
 
 	/** Apply sequence-owned effects to the fully composited frame. */
@@ -1023,7 +1045,8 @@ export class CanvasStackCompositor {
 						progress,
 						transition.direction,
 						{ width: this.width, height: this.height },
-						transition.properties
+						transition.properties,
+						this.options?.referenceSize
 					);
 				}
 				this.context.globalAlpha = 1;
@@ -1084,5 +1107,11 @@ export class CanvasStackCompositor {
 		if (this.transitionLeftCanvas) releaseCanvas(this.transitionLeftCanvas);
 		if (this.transitionRightCanvas) releaseCanvas(this.transitionRightCanvas);
 		if (this.transitionOutputCanvas) releaseCanvas(this.transitionOutputCanvas);
+		if (this.effectReadCanvas) {
+			this.effectReadCanvas.width = 0;
+			this.effectReadCanvas.height = 0;
+			this.effectReadCanvas = null;
+			this.effectReadContext = null;
+		}
 	}
 }

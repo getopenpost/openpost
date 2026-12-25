@@ -4,6 +4,7 @@
  * the open document first, so every problem is known before anything is kept.
  */
 import { z } from 'zod';
+import { readActionReference } from '#lib/editor-agent/action-references.ts';
 import type { ImageEditorController } from '../editor.svelte';
 import { validateImageEditorDocument } from '../document';
 import type { ImageEditorDocument } from '../types';
@@ -32,8 +33,6 @@ interface ImageActionsOutcome {
 	problems: ActionProblem[];
 }
 
-const REFERENCE = /^\$(\d+|[A-Za-z_][\w-]*)((?:\.[A-Za-z_]\w*|\[\d+\])*)$/;
-
 /** An action leaned on one that already failed, which is reported on its own. */
 class DependentActionError extends Error {}
 
@@ -42,26 +41,27 @@ class DiscardPass extends Error {}
 
 function resolveActionReferences(
 	value: unknown,
-	results: ReadonlyMap<string, Record<string, unknown> | null>
+	results: ReadonlyMap<string, Record<string, unknown> | null>,
+	names: ReadonlySet<string>
 ): unknown {
 	if (typeof value === 'string') {
-		const match = REFERENCE.exec(value);
-		if (!match) return value;
-		const source = results.get(match[1]!);
+		const reference = readActionReference(value, names);
+		if (!reference) return value;
+		const source = results.get(reference.source);
 		if (source === null) throw new DependentActionError();
 		if (source === undefined)
 			throw new ImageActionError(
 				'invalid_operation',
-				`${value} refers to no earlier action; use $<position> counted from 1, or $<ref>`
+				`${value} refers to no earlier action; use $<position>.id, counted from 1, or $<ref>.id`
 			);
 		let current: unknown = source;
-		for (const [, key, index] of match[2]!.matchAll(/\.([A-Za-z_]\w*)|\[(\d+)\]/g))
+		for (const key of reference.path)
 			current =
 				current && typeof current === 'object'
 					? // SAFETY: a non-null object may be read by any key; a missing one gives undefined.
-						(current as Record<string, unknown>)[key ?? Number(index)]
+						(current as Record<string, unknown>)[key]
 					: undefined;
-		// "$1" alone means the thing action 1 made.
+		// "$title" alone means the thing that action made.
 		if (current === source) current = source.id;
 		if (current === undefined || current === null)
 			throw new ImageActionError(
@@ -72,10 +72,14 @@ function resolveActionReferences(
 			);
 		return current;
 	}
-	if (Array.isArray(value)) return value.map((entry) => resolveActionReferences(entry, results));
+	if (Array.isArray(value))
+		return value.map((entry) => resolveActionReferences(entry, results, names));
 	if (value && typeof value === 'object')
 		return Object.fromEntries(
-			Object.entries(value).map(([key, entry]) => [key, resolveActionReferences(entry, results)])
+			Object.entries(value).map(([key, entry]) => [
+				key,
+				resolveActionReferences(entry, results, names)
+			])
 		);
 	return value;
 }
@@ -154,6 +158,8 @@ export async function runImageActions({
 	const { resources, measure } = await load(editor, actions);
 	assertCurrent();
 
+	const names = new Set(actions.flatMap(({ ref }) => (ref ? [ref] : [])));
+
 	/** Results of slow work by the order in which the actions ask for it. */
 	const done = new Map<number, unknown>();
 
@@ -206,7 +212,7 @@ export async function runImageActions({
 				show: (pageID) => (shown = pageID)
 			};
 			try {
-				const args = resolveActionReferences(requested.args ?? {}, byKey);
+				const args = resolveActionReferences(requested.args ?? {}, byKey, names);
 				const parsed = action.args.safeParse(args);
 				if (!parsed.success) {
 					const lines = schemaProblems(parsed.error.issues).slice(0, 12);
@@ -232,11 +238,14 @@ export async function runImageActions({
 				if (requested.ref) byKey.set(requested.ref, entry);
 			} catch (error) {
 				editor.document = before;
-				if (!(error instanceof DependentActionError))
+				if (!(error instanceof DependentActionError)) {
+					const message = error instanceof Error ? error.message : 'The action failed';
+					const bare = /(?:Layer|Page) (\$\d+) does not exist/.exec(message)?.[1];
 					report(
 						error instanceof ImageActionError ? error.code : 'invalid_operation',
-						error instanceof Error ? error.message : 'The action failed'
+						bare ? `Write "${bare}.id" for the result of an earlier action` : message
 					);
+				}
 				fail();
 			}
 		}

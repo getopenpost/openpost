@@ -149,7 +149,7 @@ describe('a list of image actions', () => {
 	it('keeps the whole list as one undo step and passes earlier results on', async () => {
 		const outcome = await run([
 			{ kind: 'text.add', args: { text: 'New', name: 'Added' }, ref: 'new' },
-			{ kind: 'layer.set', args: { layer_ids: ['$1'], opacity: 0.5 } },
+			{ kind: 'layer.set', args: { layer_ids: ['$1.id'], opacity: 0.5 } },
 			{ kind: 'layer.group', args: { layer_ids: ['$new.id', 'Title'] } }
 		]);
 		expect(outcome.problems).toEqual([]);
@@ -158,6 +158,26 @@ describe('a list of image actions', () => {
 		expect(added.parent_id).toBe(outcome.results[2]!.id);
 		editor.undo();
 		expect(layers().map((layer) => layer.name)).toEqual(['Title', 'Locked']);
+	});
+
+	it('writes prices and stock names as the words they are', async () => {
+		const outcome = await run([
+			{ kind: 'text.add', args: { text: '$2', name: 'Price' } },
+			{ kind: 'text.add', args: { text: '$TSLA', name: 'Stock' }, ref: 'stock' },
+			{ kind: 'design.fill', args: { rows: [{ Title: '$1' }] } },
+			{ kind: 'layer.set', args: { layer_ids: ['$stock'], opacity: 0.5 } }
+		]);
+		expect(outcome.problems).toEqual([]);
+		expect(textOf(0, 'Price')).toBe('$2');
+		expect(textOf(0, 'Stock')).toBe('$TSLA');
+		expect(textOf(0, 'Title')).toBe('$1');
+		expect(layers().find((layer) => layer.name === 'Stock')!.opacity).toBe(0.5);
+
+		const { problems } = await run([
+			{ kind: 'text.add', args: { text: 'New' } },
+			{ kind: 'layer.set', args: { layer_ids: ['$1'], opacity: 0.5 } }
+		]);
+		expect(problems).toMatchObject([{ index: 1, message: expect.stringContaining('"$1.id"') }]);
 	});
 
 	it('tries a list without keeping it', async () => {

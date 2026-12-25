@@ -2,7 +2,7 @@ import type { Project, TimelineItem, TimelineTrack } from '../project/types';
 import { readBlob, writeBlob } from '@openpost/editor-shared/workspace';
 import { mediaReversePreviewPath } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
-import { renderMultiTrackVideoBlob, type RenderExportProgress } from './render-export';
+import type { RenderExportProgress } from './render-export';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
 
@@ -185,6 +185,7 @@ function startJob(media: MediaMetadata, key: string): ReverseConformJob {
 				progress: 0,
 				onCancel: () => controller.abort()
 			});
+			const { renderMultiTrackVideoBlob } = await import('./render-export');
 			const blob = await renderMultiTrackVideoBlob(project, {
 				format: 'webm',
 				codec: 'vp9',

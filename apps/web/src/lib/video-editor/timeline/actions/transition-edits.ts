@@ -1,10 +1,15 @@
 /* Transition edits shared by editor commands, galleries and the agent. */
-import type { TransitionDirection } from '../../project/types';
+import type { TransitionDirection, TransitionPropertyValue } from '../../project/types';
+import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { resolveTransitionTargetFromSelection, touchingTransitionPair } from '../transition-drop';
 import { effectiveMediaTracks, isTrackEffectivelyLocked } from '../utils/track-groups';
 import type { TimelineActionResult } from './clip-edits';
-import { addTransition, updateTransitionPresentation } from './transitions.svelte';
+import {
+	addTransition,
+	updateTransition,
+	updateTransitionPresentation
+} from './transitions.svelte';
 import { transitionsStore } from './transitions-store.svelte';
 
 type TransitionFailure = 'missing' | 'locked' | 'no-neighbor' | 'no-handles' | 'rejected';
@@ -99,4 +104,39 @@ export function applyTransitionAtClip(input: {
 	} catch {
 		return { ok: false, code: 'rejected' };
 	}
+}
+
+/** Sets controls of a transition; the others keep their values. */
+export function setTransitionProperties(
+	transitionId: string,
+	properties: Record<string, TransitionPropertyValue>
+): boolean {
+	const current = transitionsStore.list.find((entry) => entry.id === transitionId);
+	return (
+		current !== undefined &&
+		updateTransition(transitionId, { properties: { ...current.properties, ...properties } })
+	);
+}
+
+/** One transition for many clips, as one undo step. Clips without a fitting cut are named. */
+export function applyTransitionAtClips(input: {
+	itemIds: readonly string[];
+	presentation: string;
+	direction?: TransitionDirection;
+	properties?: Record<string, TransitionPropertyValue>;
+}): { transitionIds: string[]; skipped: { itemId: string; code: TransitionFailure }[] } {
+	return execute('APPLY_TRANSITIONS', () => {
+		const transitionIds: string[] = [];
+		const skipped: { itemId: string; code: TransitionFailure }[] = [];
+		for (const itemId of new Set(input.itemIds)) {
+			const result = applyTransitionAtClip({ ...input, itemId });
+			if (!result.ok) {
+				skipped.push({ itemId, code: result.code });
+				continue;
+			}
+			if (input.properties) setTransitionProperties(result.transitionId, input.properties);
+			transitionIds.push(result.transitionId);
+		}
+		return { transitionIds, skipped };
+	});
 }

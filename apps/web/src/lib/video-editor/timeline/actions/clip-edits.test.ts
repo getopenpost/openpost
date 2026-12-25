@@ -263,13 +263,14 @@ describe('single-clip edits', () => {
 				durationInFrames: 30
 			}
 		]);
-		expect(setClipSpeed({ itemId: 'title', rate: 2 })).toEqual({
+		expect(setClipSpeed({ itemId: 'title', rate: 2 })).toMatchObject({
 			ok: false,
 			code: 'unsupported'
 		});
-		expect(setClipSpeed({ itemId: 'video', rate: 2 })).toEqual({
+		expect(setClipSpeed({ itemId: 'video', rate: 2 })).toMatchObject({
 			ok: true,
-			changed: ['video']
+			changed: ['video'],
+			clips: [expect.objectContaining({ itemId: 'video', from: 0, durationInFrames: 30, speed: 2 })]
 		});
 		expect(timelineStore.itemById.get('video')?.durationInFrames).toBe(30);
 	});

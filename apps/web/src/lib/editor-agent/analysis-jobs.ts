@@ -3,20 +3,38 @@
  * Runs `audio_analyze` and `media_parts` for the connected agent. A short
  * source answers in the same request. A long one keeps running in its worker:
  * the same call reports progress and later returns the result, so no job id has
- * to be remembered.
+ * to be remembered. Completed results persist in OPFS so reloads reuse them
+ * instead of re-decoding long recordings.
  */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { isAbortError } from '#lib/errors.ts';
 import type { AnalysisRunOptions } from '#lib/video-editor/media/analysis-worker-client.ts';
 import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
+import {
+	getOpfsCacheDirectory,
+	readOpfsBlob,
+	removeOpfsEntry,
+	writeOpfsBlob
+} from '#lib/video-editor/media/opfs-cache.ts';
 import { EditorAgentOperationError } from './browser-relay';
 
 export const MAX_RANGES = 60;
 const MAX_CACHED = 24;
 /** Shorter than the MCP server's own wait, so the agent reads progress instead of a pending request. */
 const WAIT_MS = 8000;
+const OPFS_ANALYSIS_KIND = 'agent-analysis';
+const OPFS_ANALYSIS_VERSION = 1;
+export const MAX_OPFS_ANALYSIS_FILES_PER_MEDIA = 8;
+
+const mediaCleanupHooks = new Set<(mediaId: string) => void>();
+
+export async function clearAgentAnalysisCache(mediaId: string): Promise<void> {
+	for (const cleanup of mediaCleanupHooks) cleanup(mediaId);
+	await removeOpfsEntry(OPFS_ANALYSIS_KIND, mediaId);
+}
 
 interface AnalysisJob<Analysis> {
+	mediaId: string;
 	controller: AbortController;
 	progress: number;
 	settled: Promise<void>;
@@ -43,9 +61,6 @@ interface AnalysisTool<Analysis> {
 	) => Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
-/** Decoding is heavy: jobs of every tool run one after another. */
-let queue: Promise<void> = Promise.resolve();
-
 /** The stored bytes and the range, so a replaced file is measured again. */
 function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): string {
 	return JSON.stringify([
@@ -55,6 +70,106 @@ function jobKey(media: MediaMetadata, range: { start?: number; end?: number }): 
 		range.start ?? null,
 		range.end ?? null
 	]);
+}
+
+async function persistedKeyFileName(toolName: string, key: string): Promise<string> {
+	const safeTool = toolName.replace(/[^a-zA-Z0-9_-]+/g, '_');
+	if (typeof globalThis.crypto?.subtle?.digest === 'function') {
+		const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+		const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'))
+			.join('')
+			.slice(0, 32);
+		return `${safeTool}-v${OPFS_ANALYSIS_VERSION}-${hex}.json`;
+	}
+	return `${safeTool}-v${OPFS_ANALYSIS_VERSION}-${key.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 64)}.json`;
+}
+
+async function prunePersistedAnalysisForMedia(
+	mediaId: string,
+	keepFileName: string
+): Promise<void> {
+	try {
+		const dir = await getOpfsCacheDirectory(OPFS_ANALYSIS_KIND, mediaId, false);
+		if (!dir) return;
+		const entries: Array<{ name: string; lastModified: number }> = [];
+		// SAFETY: Chromium/WHATWG FileSystemDirectoryHandle exposes entries() at runtime; optional-chaining guards environments without it.
+		const iter = (
+			dir as FileSystemDirectoryHandle & {
+				entries?: () => AsyncIterableIterator<[string, FileSystemHandle]>;
+			}
+		).entries?.();
+		if (!iter) return;
+		for await (const [name, handle] of iter) {
+			if (handle.kind !== 'file') continue;
+			try {
+				// SAFETY: handle.kind === 'file' is checked immediately above.
+				const file = await (handle as FileSystemFileHandle).getFile();
+				entries.push({ name, lastModified: file.lastModified });
+			} catch {
+				entries.push({ name, lastModified: 0 });
+			}
+		}
+		if (entries.length <= MAX_OPFS_ANALYSIS_FILES_PER_MEDIA) return;
+		entries.sort((left, right) => left.lastModified - right.lastModified);
+		let remaining = entries.length;
+		for (const entry of entries) {
+			if (remaining <= MAX_OPFS_ANALYSIS_FILES_PER_MEDIA) break;
+			if (entry.name === keepFileName) continue;
+			await dir.removeEntry(entry.name).catch(() => undefined);
+			remaining -= 1;
+		}
+	} catch {
+		// Best-effort OPFS eviction.
+	}
+}
+
+async function loadPersistedAnalysis<Analysis>(
+	toolName: string,
+	mediaId: string,
+	key: string
+): Promise<Analysis | null> {
+	try {
+		const fileName = await persistedKeyFileName(toolName, key);
+		const blob = await readOpfsBlob(OPFS_ANALYSIS_KIND, mediaId, fileName);
+		if (!blob) return null;
+		// SAFETY: This OPFS file is written only by savePersistedAnalysis below; version, tool, and key are verified immediately.
+		const parsed = JSON.parse(await blob.text()) as {
+			version?: number;
+			tool?: string;
+			key?: string;
+			analysis?: Analysis;
+		};
+		if (
+			parsed?.version !== OPFS_ANALYSIS_VERSION ||
+			parsed.tool !== toolName ||
+			parsed.key !== key ||
+			!parsed.analysis
+		) {
+			return null;
+		}
+		return parsed.analysis;
+	} catch {
+		return null;
+	}
+}
+
+async function savePersistedAnalysis<Analysis>(
+	toolName: string,
+	mediaId: string,
+	key: string,
+	analysis: Analysis
+): Promise<void> {
+	try {
+		const fileName = await persistedKeyFileName(toolName, key);
+		const payload = new Blob(
+			[JSON.stringify({ version: OPFS_ANALYSIS_VERSION, tool: toolName, key, analysis })],
+			{ type: 'application/json' }
+		);
+		await writeOpfsBlob(OPFS_ANALYSIS_KIND, mediaId, fileName, payload);
+		await prunePersistedAnalysisForMedia(mediaId, fileName);
+	} catch {
+		// OPFS persistence is best-effort; in-memory caching still serves the open tab.
+	}
 }
 
 export function round(value: number, digits: number): number {
@@ -86,23 +201,45 @@ function optionalSeconds(value: unknown, name: string): number | undefined {
 	return value;
 }
 
-/** Each tool keeps its own results while the tab stays open. */
+/** Each tool keeps its own queue and persisted cache so audio and video analysis run in parallel. */
 export function createAnalysisTool<Analysis>(tool: AnalysisTool<Analysis>) {
 	const jobs = new Map<string, AnalysisJob<Analysis>>();
+	let queue: Promise<void> = Promise.resolve();
+	mediaCleanupHooks.add((mediaId) => {
+		for (const [key, job] of jobs) {
+			if (job.mediaId !== mediaId) continue;
+			job.controller.abort();
+			jobs.delete(key);
+		}
+	});
 
 	function startJob(
 		media: MediaMetadata,
-		range: { start?: number; end?: number }
+		range: { start?: number; end?: number },
+		key: string
 	): AnalysisJob<Analysis> {
 		const controller = new AbortController();
-		const job: AnalysisJob<Analysis> = { controller, progress: 0, settled: Promise.resolve() };
+		const job: AnalysisJob<Analysis> = {
+			mediaId: media.id,
+			controller,
+			progress: 0,
+			settled: Promise.resolve()
+		};
 		job.settled = queue.then(async () => {
 			try {
+				controller.signal.throwIfAborted();
+				const persisted = await loadPersistedAnalysis<Analysis>(tool.name, media.id, key);
+				if (persisted) {
+					job.analysis = persisted;
+					job.progress = 1;
+					return;
+				}
 				controller.signal.throwIfAborted();
 				job.analysis = await tool.run(
 					{ blob: await resolveMediaBlob(media), startSeconds: range.start, endSeconds: range.end },
 					{ signal: controller.signal, onProgress: (progress) => (job.progress = progress) }
 				);
+				void savePersistedAnalysis(tool.name, media.id, key, job.analysis);
 			} catch (error) {
 				job.error = isAbortError(error)
 					? 'cancelled'
@@ -139,7 +276,7 @@ export function createAnalysisTool<Analysis>(tool: AnalysisTool<Analysis>) {
 			return { media_id: media.id, status: 'cancelled' };
 		}
 		if (!job) {
-			job = startJob(media, range);
+			job = startJob(media, range, key);
 			jobs.set(key, job);
 			for (const [oldKey, old] of jobs) {
 				if (jobs.size <= MAX_CACHED) break;

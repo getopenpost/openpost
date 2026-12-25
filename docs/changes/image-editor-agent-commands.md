@@ -9,3 +9,4 @@
 - Aligning or distributing a group now moves what is inside it.
 - Using the Magic eraser in a cropped picture no longer brings back what the eraser removed before.
 - Resizing a design keeps a painted overlay or gradient over the whole page.
+- Assistants can write a price such as $5 on a video. It was read as the result of another step.

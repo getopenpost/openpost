@@ -46,6 +46,7 @@
 	} from '#lib/settings-initial-load.svelte.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ConnectedApplicationsSettings from './ConnectedApplicationsSettings.svelte';
+	import MCPConnectSettings from './MCPConnectSettings.svelte';
 	import { formatRecordTime } from '#lib/relative-time.ts';
 
 	const authState = $derived($auth);
@@ -650,6 +651,8 @@
 		</form>
 	</Panel.Content>
 </Panel.Root>
+
+<MCPConnectSettings />
 
 <section id="api-tokens" class="@container scroll-mt-24 space-y-3">
 	<SectionHeader title={m.settings_tokens_heading()}>

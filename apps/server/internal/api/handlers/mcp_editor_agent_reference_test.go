@@ -56,6 +56,38 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 	if !slices.Contains(recipeNames, "Organise the connected folder") {
 		t.Fatalf("query organizeFolder found recipes %v", recipeNames)
 	}
+
+	placeRecipes := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "recipe", "query": "timeline.place"})
+	placeEntries := placeRecipes["entries"].([]map[string]any)
+	placeNames := make([]string, 0, len(placeEntries))
+	for _, entry := range placeEntries {
+		placeNames = append(placeNames, entry["name"].(string))
+	}
+	if !slices.Contains(placeNames, "Build a multi-track edit with exact cuts and check it") {
+		t.Fatalf("query timeline.place found recipes %v", placeNames)
+	}
+
+	mapRecipes := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "recipe", "query": "export.mapTime"})
+	mapEntries := mapRecipes["entries"].([]map[string]any)
+	mapNames := make([]string, 0, len(mapEntries))
+	for _, entry := range mapEntries {
+		mapNames = append(mapNames, entry["name"].(string))
+	}
+	if !slices.Contains(mapNames, "Follow review notes from an older export") {
+		t.Fatalf("query export.mapTime found recipes %v", mapNames)
+	}
+}
+
+func TestTimelineInspectSupportsScalingFiltersAndCompactMode(t *testing.T) {
+	props := mcpTimelineInspectTool().Descriptor["inputSchema"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"from_frame", "to_frame", "from_seconds", "to_seconds", "track", "type", "compact"} {
+		if props[field] == nil {
+			t.Fatalf("timeline_inspect schema is missing %s", field)
+		}
+	}
+	if props["limit"].(map[string]any)["maximum"] != 500 {
+		t.Fatalf("timeline_inspect limit maximum = %v, want 500", props["limit"].(map[string]any)["maximum"])
+	}
 }
 
 func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {

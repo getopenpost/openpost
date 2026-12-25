@@ -6,6 +6,8 @@ export const editorAssetMetadataSchema = z.object({
 	duration: z.number().finite().nonnegative(),
 	width: z.number().finite().nonnegative(),
 	height: z.number().finite().nonnegative(),
+	rotation: z.union([z.literal(90), z.literal(180), z.literal(270)]).optional(),
+	recordedAt: z.string().optional(),
 	fps: z.number().finite().nonnegative(),
 	codec: z.string(),
 	audioCodec: z.string().optional(),

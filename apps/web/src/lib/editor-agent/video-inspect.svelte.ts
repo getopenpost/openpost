@@ -9,6 +9,7 @@ import {
 	type InspectorSectionId
 } from '#lib/video-editor/inspector/inspector-sections.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+import { describeCameras } from '#lib/video-editor/multicam/describe.ts';
 import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import {
@@ -116,7 +117,7 @@ const SECTION_COMMANDS = new Map<InspectorSectionId, readonly string[]>([
 		['effect.add', 'effect.set', 'effect.remove', 'color.adjust', 'color.look', 'color.lut']
 	],
 	['crop', ['item.crop']],
-	['speed', ['clip.speed', 'clip.reverse']],
+	['speed', ['clip.speed', 'clip.speedRamp', 'clip.reverse']],
 	['eq', ['audio.eq']],
 	['noise-reduction', ['audio.noiseReduction']],
 	['ducking', ['audio.ducking']]
@@ -160,6 +161,7 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 		from_frame: item.from,
 		duration_frames: item.durationInFrames,
 		media_id: item.mediaId ?? null,
+		...(item.multicam && { multicam: describeCameras(item.id) }),
 		locked: isTrackEffectivelyLocked(item.trackId, timelineStore.tracks),
 		values_at_frame: at,
 		sections: inspectorSections(item, {

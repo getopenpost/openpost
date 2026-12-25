@@ -20,7 +20,10 @@ function itemBelongsToMedia(item: TimelineItem, mediaIds: ReadonlySet<string>): 
 	);
 }
 
-function matchingItemIds(items: readonly TimelineItem[], mediaIds: ReadonlySet<string>): string[] {
+export function matchingItemIds(
+	items: readonly TimelineItem[],
+	mediaIds: ReadonlySet<string>
+): string[] {
 	return items.filter((item) => itemBelongsToMedia(item, mediaIds)).map((item) => item.id);
 }
 

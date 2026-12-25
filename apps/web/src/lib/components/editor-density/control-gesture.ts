@@ -15,10 +15,10 @@ import { clampValue } from './scrub-math';
  * Video Editor sections use `timeline/actions/property-gesture.ts`, which
  * implements these callbacks on the timeline history.
  */
-export interface ControlGestureCallbacks {
+export interface ControlGestureCallbacks<Value = number> {
 	onbegin?: () => void;
-	oninput?: (value: number) => void;
-	oncommit: (value: number) => void;
+	oninput?: (value: Value) => void;
+	oncommit: (value: Value) => void;
 	oncancel?: () => void;
 }
 

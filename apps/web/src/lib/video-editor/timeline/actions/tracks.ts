@@ -5,6 +5,7 @@ import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { isTrackSyncLockActive } from '../utils/track-sync-lock';
 import {
+	isAudioTrack,
 	isTrackGroup,
 	mediaTracks,
 	normalizeTrackGroups,
@@ -261,6 +262,38 @@ export function removeEmptyTracks(contextTrackId: string): string[] {
 		);
 		return removingIds;
 	});
+}
+
+/**
+ * Runs an edit that moves clips together and drops the tracks it leaves empty, in the same undo
+ * step. Tracks that were empty before stay, and so does one track of each kind.
+ */
+export function withoutEmptiedTracks<Result>(edit: () => Result): Result {
+	const used = () => new Set(timelineStore.items.map((item) => item.trackId));
+	const usedBefore = used();
+	const emptyBefore = new Set(
+		mediaTracks(timelineStore.tracks).flatMap(({ id }) => (usedBefore.has(id) ? [] : [id]))
+	);
+	const result = edit();
+	const usedNow = used();
+	const media = mediaTracks(timelineStore.tracks).toSorted((a, b) => a.order - b.order);
+	const isKept = ({ id }: TimelineTrack) => usedNow.has(id) || emptyBefore.has(id);
+	const dropped = new Set(
+		media.flatMap((track) => {
+			const sameKind = media.filter((other) => isAudioTrack(other) === isAudioTrack(track));
+			const isLastOfKind = !sameKind.some(isKept) && track === sameKind[0];
+			return isKept(track) || isLastOfKind ? [] : [track.id];
+		})
+	);
+	if (dropped.size > 0) {
+		const remaining = normalizeTrackGroups(
+			timelineStore.tracks.filter((track) => !dropped.has(track.id))
+		);
+		timelineStore._setTracks(
+			renumberTrackOrder(remaining.toSorted((left, right) => left.order - right.order))
+		);
+	}
+	return result;
 }
 
 export function toggleTrackLock(id: string): boolean {

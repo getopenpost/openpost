@@ -148,12 +148,8 @@ export async function imageEditorDemo({
     const add = page.getByRole("button", { name: "Add", exact: true }).first();
     await add.click();
     if (!(await textButton.isVisible({ timeout: 1000 }).catch(() => false))) await add.click();
+    // The panel closes itself once the text is on the page.
     await textButton.click();
-    await page
-      .locator("[role=dialog], [data-slot=popover-content]")
-      .getByRole("button", { name: "Close", exact: true })
-      .first()
-      .click();
     const fields = inspector();
     await fields.locator("textarea").fill(text);
     await fields.locator("textarea").press("Tab");
@@ -165,6 +161,12 @@ export async function imageEditorDemo({
     await page.getByRole("textbox", { name: "Hex color", exact: true }).fill("#FFFFFF");
     await page.getByRole("textbox", { name: "Hex color", exact: true }).press("Enter");
     await page.keyboard.press("Escape");
+    const letterSpacingField = fields.getByRole("spinbutton", {
+      name: "Letter spacing",
+      exact: true,
+    });
+    if (!(await letterSpacingField.isVisible()))
+      await fields.getByRole("button", { name: "More options", exact: true }).click();
     await fields
       .getByRole("spinbutton", { name: "Letter spacing", exact: true })
       .fill(String(letterSpacing));

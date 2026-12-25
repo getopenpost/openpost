@@ -1248,7 +1248,14 @@ export class PlanarCompositor {
 	 */
 	dissolve(scale: number, otherScale: number, otherAlpha: number): void {
 		if (scale === 1 && otherScale === 1) {
-			this.blend(this.spare!, this.whole, null, Math.round(otherAlpha * 256));
+			this.blendStrip(
+				this.spare!,
+				this.target,
+				this.whole,
+				null,
+				this.whole,
+				Math.round(otherAlpha * 256)
+			);
 			return;
 		}
 		const scaled = (planes: Planes, into: Planes, by: number): void => {
@@ -1273,7 +1280,7 @@ export class PlanarCompositor {
 		scaled(this.spare!, first, otherScale);
 		this.target = result;
 		this.result = first;
-		this.blend(first, this.whole, this.whole, null, Math.round(otherAlpha * 256));
+		this.blendStrip(first, this.target, this.whole, null, this.whole, Math.round(otherAlpha * 256));
 	}
 
 	/** The finished picture. Valid until the next call. */

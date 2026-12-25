@@ -306,49 +306,99 @@ describe('PartialAvcEncoder', () => {
 	});
 
 	it('joins normal WebCodecs, copied source, and partial-damage pieces in one stream', () => {
+		// 1. CAVLC normal encoder (like Chrome OpenH264) + CABAC copied source + PartialAvcEncoder.
 		const cavlcUrl = new URL('../fixtures/avc-cavlc.264', import.meta.url);
 		const cavlcNals = [...annexBNals(new Uint8Array(readFileSync(cavlcUrl)))];
 		const cavlcAvcC = buildAvcC(
 			cavlcNals.find((n) => nalType(n) === 7)!,
 			[cavlcNals.find((n) => nalType(n) === 8)!]
 		);
+		const cabacUrl = new URL('../fixtures/avc-cabac.264', import.meta.url);
+		const cabacNals = [...annexBNals(new Uint8Array(readFileSync(cabacUrl)))];
+		const cabacAvcC = buildAvcC(
+			cabacNals.find((n) => nalType(n) === 7)!,
+			[cabacNals.find((n) => nalType(n) === 8)!]
+		);
 
-		const mainUrl = new URL('../fixtures/avc-cabac.264', import.meta.url);
+		const cJoin = new StreamJoiner([cavlcAvcC, cabacAvcC, partialEncoderDescription(64, 48)]);
+		const cavlcIdr = cavlcNals.find((n) => nalType(n) === 5)!;
+		const cabacVcl = cabacNals.filter((n) => nalType(n) === 5 || nalType(n) === 1);
+		const cabacGop = cabacVcl.slice(
+			cabacVcl.findIndex((n) => nalType(n) === 5),
+			cabacVcl.findIndex((n) => nalType(n) === 5) + 3
+		);
+		const mixedPackets: Uint8Array[] = [];
+		mixedPackets.push(cJoin.rewritePacket(joinNals([cavlcIdr]), 0, createJoinState(0)));
+		const cs1 = createJoinState(1);
+		for (const nal of cabacGop) mixedPackets.push(cJoin.rewritePacket(joinNals([nal]), 1, cs1));
+		const cs2 = createJoinState(2);
+		const cEnc = new PartialAvcEncoder(cJoin, 2, 64, 48, {
+			bitrate: 1_500_000,
+			fps: 30,
+			quality: 'high'
+		});
+		try {
+			const bg = makeBackground(64, 48);
+			mixedPackets.push(cEnc.encodeKeyFrame(bg, cs2).packet);
+			mixedPackets.push(cEnc.encodeSkipFrame(cs2).packet);
+		} finally {
+			cEnc.release();
+		}
+		mixedPackets.push(cJoin.rewritePacket(joinNals([cavlcIdr]), 0, createJoinState(3)));
+		// Every packet parses a valid slice header referencing the joined SPS/PPS, and consecutive IDRs alternate idrPicId.
+		const idrIds: number[] = [];
+		for (const pkt of mixedPackets) {
+			const rbsp = unescapeNal([...packetNals(pkt)][0]!);
+			const pps = cJoin.pps[slicePpsId(rbsp)]!;
+			const hdr = parseSliceHeader(rbsp, cJoin.sps, pps);
+			expect(hdr).not.toBeNull();
+			if (hdr!.nalType === 5) idrIds.push(hdr!.idrPicId);
+		}
+		expect(idrIds).toHaveLength(4);
+		for (let i = 1; i < idrIds.length; i++) expect(idrIds[i]).not.toBe(idrIds[i - 1]);
+
+		// 2. Full decode across three CABAC inputs: normal (Main) + copied (High) + PartialAvcEncoder.
+		const mainUrl = new URL('../fixtures/avc-reconstruct-main.264', import.meta.url);
 		const mainNals = [...annexBNals(new Uint8Array(readFileSync(mainUrl)))];
 		const mainAvcC = buildAvcC(
 			mainNals.find((n) => nalType(n) === 7)!,
 			[mainNals.find((n) => nalType(n) === 8)!]
 		);
+		const highUrl = new URL('../fixtures/avc-reconstruct-high.264', import.meta.url);
+		const highNals = [...annexBNals(new Uint8Array(readFileSync(highUrl)))];
+		const highAvcC = buildAvcC(
+			highNals.find((n) => nalType(n) === 7)!,
+			[highNals.find((n) => nalType(n) === 8)!]
+		);
 
-		const baseJoin = new StreamJoiner([cavlcAvcC]);
-		const width = baseJoin.sps.mbWidth * 16 - baseJoin.sps.crop.left - baseJoin.sps.crop.right;
-		const height = baseJoin.sps.mbHeight * 16 - baseJoin.sps.crop.top - baseJoin.sps.crop.bottom;
-
-		// Input 0: normal WebCodecs (CAVLC); input 1: copied source (CABAC); input 2: PartialAvcEncoder.
-		const joiner = new StreamJoiner([
-			cavlcAvcC,
-			mainAvcC,
-			partialEncoderDescription(width, height)
-		]);
-
-		const cavlcIdr = cavlcNals.find((n) => nalType(n) === 5)!;
-		const copiedVcl = mainNals.filter((n) => {
-			const t = nalType(n);
-			return t === 5 || t === 1;
-		});
-		const copiedStart = copiedVcl.findIndex((n) => nalType(n) === 5);
-		const copiedGop = copiedVcl.slice(copiedStart, copiedStart + 4);
+		const width = 128;
+		const height = 96;
+		const joiner = new StreamJoiner([mainAvcC, highAvcC, partialEncoderDescription(width, height)]);
+		const groupPictures = (nals: Uint8Array[], inputIdx: number): Uint8Array[] => {
+			const input = joiner.inputs[inputIdx]!;
+			const pics: Uint8Array[][] = [];
+			for (const nal of nals) {
+				const t = nalType(nal);
+				if (t !== 5 && t !== 1) continue;
+				const rbsp = unescapeNal(nal, 64);
+				const found = input.pps.get(slicePpsId(rbsp))!;
+				const hdr = parseSliceHeader(rbsp, found.sourceSps, found.source)!;
+				if (hdr.firstMb === 0 || pics.length === 0) pics.push([nal]);
+				else pics.at(-1)!.push(nal);
+			}
+			return pics.map((slices) => joinNals(slices));
+		};
+		const mainPics = groupPictures(mainNals, 0);
+		const highPics = groupPictures(highNals, 1);
+		const mainIdrPkt = mainPics.find((pkt) => nalType([...packetNals(pkt)][0]!) === 5)!;
+		const highStart = highPics.findIndex((pkt) => nalType([...packetNals(pkt)][0]!) === 5);
+		const copiedGop = highPics.slice(highStart, highStart + 4);
 
 		const packets: Uint8Array[] = [];
-		// Segment 0: normal encoder piece (input 0).
-		const s0 = createJoinState(0);
-		packets.push(joiner.rewritePacket(joinNals([cavlcIdr]), 0, s0));
-
-		// Segment 1: copied source piece (input 1).
+		packets.push(joiner.rewritePacket(mainIdrPkt, 0, createJoinState(0)));
 		const s1 = createJoinState(1);
-		for (const nal of copiedGop) packets.push(joiner.rewritePacket(joinNals([nal]), 1, s1));
+		for (const pkt of copiedGop) packets.push(joiner.rewritePacket(pkt, 1, s1));
 
-		// Segment 2: PartialAvcEncoder piece (input 2) with IDR + delta + all-P_SKIP.
 		const s2 = createJoinState(2);
 		const bg = makeBackground(width, height);
 		const encoder = new PartialAvcEncoder(joiner, 2, width, height, {
@@ -365,7 +415,7 @@ describe('PartialAvcEncoder', () => {
 				bg,
 				width,
 				height,
-				{ x: 16, y: 16, w: 32, h: 16 },
+				{ x: 16, y: 16, w: 32, h: 32 },
 				1,
 				null
 			);
@@ -379,9 +429,7 @@ describe('PartialAvcEncoder', () => {
 			encoder.release();
 		}
 
-		// Segment 3: back to normal encoder piece (input 0).
-		const s3 = createJoinState(3);
-		packets.push(joiner.rewritePacket(joinNals([cavlcIdr]), 0, s3));
+		packets.push(joiner.rewritePacket(mainIdrPkt, 0, createJoinState(3)));
 
 		const decoded = decodeAll(joiner, packets);
 		try {

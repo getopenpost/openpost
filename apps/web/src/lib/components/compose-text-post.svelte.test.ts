@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { QueryClientProvider } from '@tanstack/svelte-query';
 import { client, type SocialAccount, type User, type Workspace } from '#lib/api/client.ts';
@@ -211,6 +211,10 @@ describe('ComposeTextPost publishing requests', () => {
 	});
 
 	afterEach(() => {
+		Object.defineProperty(document, 'visibilityState', {
+			value: 'visible',
+			configurable: true
+		});
 		restoreBoundary();
 	});
 
@@ -331,5 +335,93 @@ describe('ComposeTextPost publishing requests', () => {
 		expect(callsFor(postMock, '/capabilities/resolve')).toHaveLength(1);
 		expect(callsFor(postMock, '/publications/{id}/validate')).toHaveLength(1);
 		expect(callsFor(postMock, '/publications/{id}/publish-now')).toHaveLength(0);
+	});
+
+	it('does not autosave when the tab is hidden while a publish is in flight', async () => {
+		await page.viewport(1280, 900);
+		let holdResolve = false;
+		let heldResolveStarted = false;
+		let releaseResolve!: () => void;
+		const resolveHeld = new Promise<void>((resolve) => {
+			releaseResolve = resolve;
+		});
+		const healthyResolve = () => ({
+			data: {
+				accounts: [
+					{
+						account_id: blueskyAccount.id,
+						provider: 'bluesky',
+						profile: 'short_text',
+						output_profile: 'bluesky.post',
+						compatible: true,
+						text_limit: 300,
+						issues: [],
+						settings: [],
+						immediate_readiness: healthyReadiness(),
+						scheduled_readiness: healthyReadiness()
+					}
+				]
+			},
+			response: new Response()
+		});
+		postMock.mockImplementation(async (path) => {
+			if (path === '/capabilities/resolve') {
+				if (holdResolve) {
+					heldResolveStarted = true;
+					await resolveHeld;
+				}
+				return healthyResolve();
+			}
+			if (path === '/publications/{id}/validate') {
+				return { data: { issues: [] }, response: new Response() };
+			}
+			if (path === '/publications/{id}/publish-now') {
+				return {
+					data: { publication_id: 'pub-clean-1', revision: 4, renditions: [] },
+					response: new Response()
+				};
+			}
+			return { data: {}, response: new Response() };
+		});
+		putMock.mockResolvedValue({
+			data: { ...savedDraft(), revision: 3, source_text: 'Ready to ship https://example.com' },
+			response: new Response()
+		});
+
+		const screen = await render(
+			ComposeTextPost,
+			{ initialPublication: savedDraft() },
+			{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
+		);
+
+		await vi.waitFor(() => expect(callsFor(postMock, '/capabilities/resolve')).toHaveLength(1));
+
+		// Add a URL atomically so the draft is dirty and publish must await capability resolution.
+		holdResolve = true;
+		const editor = page.getByRole('textbox').first();
+		await userEvent.fill(editor, 'Ready to ship https://example.com');
+
+		await screen.getByTestId('composer-delivery-menu').click();
+		await page.getByRole('menuitem', { name: /Publish now/i }).click();
+
+		await vi.waitFor(() => expect(heldResolveStarted).toBe(true));
+		expect(callsFor(putMock, '/publications/{id}')).toHaveLength(0);
+
+		// Hiding the tab while publish is in flight must not trigger an autosave PUT.
+		Object.defineProperty(document, 'visibilityState', {
+			value: 'hidden',
+			configurable: true
+		});
+		document.dispatchEvent(new Event('visibilitychange'));
+		await new Promise((resolve) => setTimeout(resolve, 50));
+
+		expect(callsFor(putMock, '/publications/{id}')).toHaveLength(0);
+
+		// Releasing the in-flight publish completes cleanly with one save.
+		releaseResolve();
+		await vi.waitFor(() =>
+			expect(callsFor(postMock, '/publications/{id}/publish-now')).toHaveLength(1)
+		);
+		expect(callsFor(putMock, '/publications/{id}')).toHaveLength(1);
 	});
 });

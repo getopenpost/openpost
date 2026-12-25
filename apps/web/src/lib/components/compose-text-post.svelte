@@ -3522,7 +3522,7 @@
 		if (!autoSavesDraft) return;
 		if (autoSaveTimer) clearTimeout(autoSaveTimer);
 		autoSaveTimer = setTimeout(() => {
-			if (!hasContent) return;
+			if (!hasContent || isSubmitting) return;
 			const snapshot = getSaveSnapshot();
 			if (snapshot !== lastSavedSnapshot) {
 				saveDraft({ background: true });
@@ -3758,7 +3758,8 @@
 	}
 
 	function resumePendingSave() {
-		if (composerDestroyed || !autoSavesDraft || !hasContent || draftConflict) return;
+		if (composerDestroyed || isSubmitting || !autoSavesDraft || !hasContent || draftConflict)
+			return;
 		if (getSaveSnapshot() === lastSavedSnapshot) {
 			if (error === saveError && !isSaving) error = '';
 			return;
@@ -3856,6 +3857,7 @@
 	}
 
 	async function flushPendingTextDraft(): Promise<boolean> {
+		if (isSubmitting) return false;
 		clearAutoSaveTimer();
 		let flushed = true;
 		if (composerSession) {
@@ -3866,6 +3868,7 @@
 				error = toUserMessage(cause, m.compose_save_draft_failed());
 			}
 		}
+		if (isSubmitting) return false;
 		if (
 			flushed &&
 			autoSavesDraft &&

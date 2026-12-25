@@ -195,6 +195,7 @@ export const speechCommands = [
 	}),
 	defineEditorCommand({
 		id: 'speech.removeWords',
+		palette: false,
 		label: m.video_editor_speech_delete,
 		scope: 'global',
 		description:

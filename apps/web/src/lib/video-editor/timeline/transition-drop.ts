@@ -6,7 +6,7 @@ import type {
 	TimelineTrack,
 	TransitionDirection
 } from '../project/types';
-import { getMaxTransitionDuration } from './transition-planner';
+import { getMaxTransitionDuration, heldTransitionFrames } from './transition-planner';
 import { normalizeTransitionPresentation, transitionRegistry } from '../transitions';
 
 export const TRANSITION_DRAG_MIME = 'application/x-openpost-transition-v1';
@@ -28,8 +28,8 @@ export interface TransitionDropTarget {
 }
 
 /**
- * Centered first; a clip used to its last (or first) frame has no spare footage
- * on that side, so the transition then sits wholly in the other clip.
+ * Centered first. A clip used to its last (or first) frame has no spare footage on that side, so
+ * the transition sits in the other clip when that leaves fewer frames to hold still.
  */
 const ALIGNMENTS = [0.5, 1, 0] as const;
 
@@ -100,23 +100,26 @@ export function resolveTransitionDropTarget(params: {
 		normalizeTransitionPresentation(presentation).presentation
 	);
 	if (!definition) return null;
-	const fit = ALIGNMENTS.map((alignment) => ({
-		alignment,
-		maximum: getMaxTransitionDuration(pair.from, pair.to, alignment, fps)
-	})).find((candidate) => candidate.maximum >= definition.minDuration);
-	if (!fit) return null;
-	const { alignment, maximum } = fit;
+	const maximum = getMaxTransitionDuration(pair.from, pair.to);
+	if (maximum < definition.minDuration) return null;
+	const suggestedDurationInFrames = Math.min(
+		definition.maxDuration,
+		maximum,
+		Math.max(definition.minDuration, definition.defaultDuration)
+	);
+	const held = (alignment: number) =>
+		heldTransitionFrames(pair.from, pair.to, suggestedDurationInFrames, alignment, fps);
+	const alignment = ALIGNMENTS.reduce<number>(
+		(best, next) => (held(next) < held(best) ? next : best),
+		0.5
+	);
 	return {
 		fromItemId: pair.from.id,
 		toItemId: pair.to.id,
 		edge,
 		existingTransitionId: existing?.id,
 		alignment,
-		suggestedDurationInFrames: Math.min(
-			definition.maxDuration,
-			maximum,
-			Math.max(definition.minDuration, definition.defaultDuration)
-		)
+		suggestedDurationInFrames
 	};
 }
 

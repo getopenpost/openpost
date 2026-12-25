@@ -1,11 +1,16 @@
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
-import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types.ts';
+import {
+	commandFailure,
+	defineEditorCommand,
+	type EditorCommandContext,
+	type EditorCommandResult
+} from './types.ts';
 import { timelineStore as store } from '../timeline/stores/timeline-store.svelte.ts';
 import { sequenceStore } from '../sequences/sequence-store.svelte.ts';
 import { execute } from '../timeline/commands/command-store.svelte.ts';
 import { clearControlledTransformDrivers } from '../timeline/actions/bento-layout.ts';
-import { addShapeItem } from '../timeline/actions/items.ts';
+import { addShapeItem, setCurrentFrame } from '../timeline/actions/items.ts';
 import { updateActiveCanvas } from '../project/active-canvas.ts';
 import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames.ts';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups.ts';
@@ -42,6 +47,8 @@ import {
 	activityKey
 } from '../demo/session.svelte.ts';
 import { mediaPool } from '../media/pool.svelte.ts';
+import { editorSelection } from '../editor-selection.svelte.ts';
+import { focusInterval } from '../demo/focus-timeline.ts';
 import { SHAPE_PRESETS } from '../shapes/shape-presets.ts';
 
 const id = z.string().min(1),
@@ -157,6 +164,7 @@ function command<A extends { itemId: string }>(
 		description: string;
 		keywords?: readonly string[];
 		agent?: false;
+		palette?: true;
 		agentReplacement?: string;
 	}
 ) {
@@ -166,6 +174,7 @@ function command<A extends { itemId: string }>(
 		scope: 'timeline',
 		description: meta.description,
 		keywords: meta.keywords,
+		palette: meta.palette,
 		...(meta.agent === false ? { agent: false as const } : undefined),
 		...(meta.agentReplacement ? { agentReplacement: meta.agentReplacement } : undefined),
 		args,
@@ -207,6 +216,45 @@ function allTracks(item: TimelineItem) {
 		...(timeline.compositions?.flatMap((c) => kept(c.pointerTracks, c.id === activeId)) ?? [])
 	];
 }
+/** Parks the playhead inside a new zoom, so the person who asked for it sees it. */
+function showZoom(ctx: EditorCommandContext, itemId: string, zoom: FocusZoom | undefined): void {
+	const item = store.itemById.get(itemId);
+	if (ctx.source === 'agent' || !item || !zoom) return;
+	const { start, end } = focusInterval(item, zoom, store.fps);
+	setCurrentFrame(item.from + Math.round(((start + end) / 2) * store.fps));
+}
+function selectedZoom(): { item: TimelineItem; id: string } | null {
+	const item = store.itemById.get(editorSelection.itemId ?? '');
+	const zoom = item && screen(item).focus?.find((z) => z.id === editorSelection.focusId);
+	return item && zoom ? { item, id: zoom.id } : null;
+}
+/** Lifting and rippling only differ for clips, so either key deletes anything smaller. */
+export const ANY_DELETE_KEY = [
+	'DELETE_SELECTED',
+	'DELETE_SELECTED_ALT',
+	'RIPPLE_DELETE',
+	'RIPPLE_DELETE_ALT'
+] as const;
+
+/** Takes a selected zoom before the clip it belongs to. */
+export const removeSelectedZoomCommand = defineEditorCommand({
+	id: 'focus.removeSelected',
+	agent: false,
+	palette: false,
+	label: m.demo_remove,
+	scope: 'timeline',
+	shortcuts: ANY_DELETE_KEY,
+	args: z.object({}),
+	enabled: () => selectedZoom() !== null || m.demo_invalid(),
+	run: () => {
+		const target = selectedZoom();
+		if (!target || locked(target.item)) return invalid();
+		return setFocus(
+			target.item,
+			screen(target.item).focus!.filter((z) => z.id !== target.id)
+		);
+	}
+});
 export const demoCommands = [
 	command(
 		'focus.add',
@@ -266,7 +314,8 @@ export const demoCommands = [
 	),
 	command('focus.clear', m.demo_clear, base, (item) => setFocus(item, []), {
 		description: 'Remove all focus zooms from a screen-recording clip (itemId). Clips do not move.',
-		keywords: ['delete all zooms', 'reset zoom', 'screen recording', 'demo']
+		keywords: ['delete all zooms', 'reset zoom', 'screen recording', 'demo'],
+		palette: true
 	}),
 	command(
 		'focus.autoFromCursor',
@@ -307,6 +356,7 @@ export const demoCommands = [
 	),
 	defineEditorCommand({
 		id: 'focus.zoomOnClicks',
+		palette: true,
 		label: m.demo_zoom_on_clicks,
 		scope: 'timeline',
 		exclusive: true,
@@ -333,7 +383,7 @@ export const demoCommands = [
 				(!!i && i.type === 'video' && i.demo?.role !== 'camera' && !locked(i)) || m.demo_invalid()
 			);
 		},
-		run: async (_ctx, a) => {
+		run: async (ctx, a) => {
 			const item = store.itemById.get(a.itemId);
 			if (!item || item.type !== 'video' || item.demo?.role === 'camera' || locked(item))
 				return invalid();
@@ -367,6 +417,7 @@ export const demoCommands = [
 				if (!generated.length) return commandFailure('invalid_target', m.demo_no_clicks());
 				const saved = setFocus(item, [...(a.replace ? [] : existing), ...generated]);
 				if (!saved.ok) return saved;
+				showZoom(ctx, item.id, generated[0]);
 				return {
 					...saved,
 					source: 'cursor' as const,
@@ -421,6 +472,7 @@ export const demoCommands = [
 			const focusList = generated.map((entry) => entry.zoom);
 			const saved = setFocus(current, [...(a.replace ? [] : currentExisting), ...focusList]);
 			if (!saved.ok) return saved;
+			showZoom(ctx, current.id, focusList[0]);
 			return {
 				...saved,
 				source: 'picture' as const,
@@ -443,6 +495,7 @@ export const demoCommands = [
 	}),
 	defineEditorCommand({
 		id: 'demo.trimDeadTime',
+		palette: true,
 		label: m.demo_trim_dead_time,
 		scope: 'timeline',
 		exclusive: true,
@@ -608,6 +661,7 @@ export const demoCommands = [
 	}),
 	defineEditorCommand({
 		id: 'focus.analysisStatus',
+		palette: false,
 		label: m.demo_status,
 		scope: 'timeline',
 		description:
@@ -618,6 +672,7 @@ export const demoCommands = [
 	}),
 	defineEditorCommand({
 		id: 'focus.cancelAnalysis',
+		palette: false,
 		label: m.common_cancel,
 		scope: 'timeline',
 		description: 'Cancel a running focus.analyze activity scan. Does not modify clips.',

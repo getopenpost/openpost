@@ -295,7 +295,11 @@
 		projectOpen
 			? registerCommandProvider(
 					'video-editor',
-					createVideoEditorCommandProvider(editorCommands, () => keyboardShortcuts.bindings),
+					createVideoEditorCommandProvider(
+						editorCommands,
+						() => keyboardShortcuts.bindings,
+						() => editorSelection.itemId
+					),
 					{ order: -10 }
 				)
 			: undefined

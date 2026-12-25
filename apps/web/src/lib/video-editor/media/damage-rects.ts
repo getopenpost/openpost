@@ -70,13 +70,6 @@ export function dirtyToUnchanged(dirty: Uint8Array, unchanged: Uint8Array): numb
 	return count;
 }
 
-/** Count dirty macroblocks in `dirty`. */
-export function countDirtyMbs(dirty: Uint8Array): number {
-	let count = 0;
-	for (let i = 0; i < dirty.length; i++) count += dirty[i]!;
-	return count;
-}
-
 function boxesOverlapOrTouch(a: MbBox, b: MbBox, gap: number): boolean {
 	return a.x0 - gap <= b.x1 && b.x0 - gap <= a.x1 && a.y0 - gap <= b.y1 && b.y0 - gap <= a.y1;
 }

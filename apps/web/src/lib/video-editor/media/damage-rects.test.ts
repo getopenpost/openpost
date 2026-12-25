@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-	countDirtyMbs,
 	dirtyRegions,
 	dirtyToUnchanged,
 	markPixelRectDirty,
@@ -11,7 +10,7 @@ describe('damage-rects', () => {
 	it('returns empty when no macroblocks are dirty', () => {
 		const dirty = new Uint8Array(120 * 68);
 		expect(dirtyRegions(dirty, 120, 68, 1920, 1080)).toEqual([]);
-		expect(countDirtyMbs(dirty)).toBe(0);
+		expect(dirtyToUnchanged(dirty, new Uint8Array(dirty.length))).toBe(0);
 	});
 
 	it('separates distant dirty clusters into disjoint macroblock-aligned regions', () => {

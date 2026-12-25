@@ -120,7 +120,19 @@ export function isVisibleAtFrame(item: TimelineItem, frame: number): boolean {
  */
 export const SAME_TIME = 1e-7;
 
-/** Source-media seconds shown by a timeline item at an absolute timeline frame. */
+/** Constant forward speed, as if the file went on forever in both directions. */
+export function unboundedSourceSeconds(item: TimelineItem, frame: number, fps: number): number {
+	const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : fps;
+	return (
+		((item.sourceStart ?? 0) + ((frame - item.from) / fps) * (item.speed ?? 1) * sourceFps) /
+		sourceFps
+	);
+}
+
+/**
+ * Source-media seconds shown by a timeline item at an absolute timeline frame. A transition can
+ * ask for more than the file has on one side of a clip; the first or last picture then stays.
+ */
 export function frameToSourceSeconds(item: TimelineItem, frame: number, fps: number): number {
 	if (hasVariableSpeed(item)) {
 		const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : fps;
@@ -133,7 +145,13 @@ export function frameToSourceSeconds(item: TimelineItem, frame: number, fps: num
 	const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : fps;
 	const sourceStart = item.sourceStart ?? 0;
 	const sourceDistance = ((frame - item.from) / fps) * speed * sourceFps;
-	if (!item.isReversed) return (sourceStart + sourceDistance) / sourceFps;
+	if (!item.isReversed) {
+		const seconds = unboundedSourceSeconds(item, frame, fps);
+		if (frame < item.from) return Math.max(0, seconds);
+		if (frame < item.from + item.durationInFrames || item.sourceDuration === undefined)
+			return seconds;
+		return Math.min((item.sourceDuration - 1) / sourceFps, seconds);
+	}
 	const sourceEnd =
 		item.sourceEnd ?? sourceStart + (item.durationInFrames / fps) * speed * sourceFps;
 	const upperFrame =

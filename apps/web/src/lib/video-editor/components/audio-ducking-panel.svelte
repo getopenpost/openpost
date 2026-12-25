@@ -1,4 +1,4 @@
-<!-- Duck other audio while these clips play: amount, attack, release and which tracks duck. -->
+<!-- Lower other audio while these clips play: amount, attack, release and which tracks. -->
 <script lang="ts">
 	import {
 		EditorSwitch,
@@ -22,6 +22,11 @@
 	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
 	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import {
+		DEFAULT_DUCKING,
+		duckingWithTracks,
+		lowersTrack
+	} from '#lib/video-editor/timeline/actions/lower-under.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
@@ -30,12 +35,7 @@
 		onedit
 	}: { items: TimelineItem[]; defaultOpen: boolean; onedit: () => void } = $props();
 
-	const DEFAULT_DUCK_DB = -9;
-	const DEFAULTS: AudioDuckingSettings = {
-		duckOthersDb: DEFAULT_DUCK_DB,
-		attackSec: DUCKING_DEFAULT_ATTACK_SEC,
-		releaseSec: DUCKING_DEFAULT_RELEASE_SEC
-	};
+	const DEFAULT_DUCK_DB = DEFAULT_DUCKING.duckOthersDb;
 
 	const locked = $derived(targetsLocked(items));
 	const settingsOf = (item: TimelineItem) => normalizeAudioDucking(item.audioDucking) ?? null;
@@ -65,7 +65,7 @@
 
 	function setEnabled(next: boolean): void {
 		write('UPDATE_CLIP_AUDIO_DUCKING', (item) =>
-			next ? (settingsOf(item) ?? { ...DEFAULTS }) : undefined
+			next ? (settingsOf(item) ?? { ...DEFAULT_DUCKING }) : undefined
 		);
 	}
 
@@ -77,7 +77,7 @@
 			{ items: () => items, onedit: () => onedit() },
 			'UPDATE_CLIP_AUDIO_DUCKING',
 			(value, item) => {
-				const current = settingsOf(item) ?? DEFAULTS;
+				const current = settingsOf(item) ?? DEFAULT_DUCKING;
 				const safe = clamp(value);
 				return current[field] === safe ? null : { audioDucking: { ...current, [field]: safe } };
 			}
@@ -94,23 +94,12 @@
 		Math.min(DUCKING_MAX_RELEASE_SEC, Math.max(0, value))
 	);
 
-	/** No explicit targets means every other track ducks. */
 	function ducksTrack(item: TimelineItem, trackId: string): boolean {
-		const targets = settingsOf(item)?.targetTrackIds;
-		return !targets?.length || targets.includes(trackId);
+		return settingsOf(item) === null || lowersTrack(item, trackId);
 	}
 
 	function setTrack(trackId: string, next: boolean): void {
-		write('UPDATE_CLIP_AUDIO_DUCKING', (item) => {
-			const current = settingsOf(item) ?? DEFAULTS;
-			const selected = new Set(
-				current.targetTrackIds?.length ? current.targetTrackIds : tracks.map((track) => track.id)
-			);
-			if (next) selected.add(trackId);
-			else selected.delete(trackId);
-			const all = tracks.every((track) => selected.has(track.id));
-			return { ...current, targetTrackIds: all ? undefined : [...selected] };
-		});
+		write('UPDATE_CLIP_AUDIO_DUCKING', (item) => duckingWithTracks(item, [trackId], next));
 	}
 </script>
 
@@ -128,7 +117,7 @@
 >
 	{#snippet actions()}
 		<EditorSwitch
-			label={m.video_editor_duck_enable()}
+			label={m.video_editor_duck_title()}
 			checked={enabled}
 			disabled={locked}
 			onchange={setEnabled}

@@ -1,4 +1,5 @@
 import { abortable } from '#lib/abortable.ts';
+import { onLocalImageEditorMediaRevoked } from './local-media-url';
 import { onImageEditorSessionChange } from './session-caches';
 
 export interface MediaImageCacheStats {
@@ -239,3 +240,4 @@ async function decodeImageURL(src: string): Promise<HTMLImageElement> {
 
 export const imageEditorMediaCache = new ImageEditorMediaCache();
 onImageEditorSessionChange(() => imageEditorMediaCache.clear());
+onLocalImageEditorMediaRevoked((url) => imageEditorMediaCache.evict(url));

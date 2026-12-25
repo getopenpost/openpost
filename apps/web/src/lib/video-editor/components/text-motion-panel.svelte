@@ -7,6 +7,7 @@
 	} from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
+		TextMotionEasing,
 		TextMotionEffect,
 		TextMotionOrder,
 		TextMotionPresetId,
@@ -35,6 +36,7 @@
 		getMaxOffsetFrames,
 		getTextMotionTimelineBands
 	} from '#lib/video-editor/timeline/text-motion-timeline.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
@@ -45,6 +47,13 @@
 	const slots: readonly TextMotionSlot[] = ['in', 'out', 'loop'];
 	const units: readonly TextMotionUnit[] = ['character', 'word', 'line', 'whole-clip'];
 	const orders: readonly TextMotionOrder[] = ['forward', 'backward', 'center', 'random'];
+	const easings: readonly TextMotionEasing[] = [
+		'linear',
+		'ease-in',
+		'ease-out',
+		'ease-in-out',
+		'overshoot'
+	];
 	const catalog = {
 		in: TEXT_MOTION_IN_PRESETS,
 		out: TEXT_MOTION_OUT_PRESETS,
@@ -100,6 +109,14 @@
 		random: m.video_editor_text_motion_random()
 	});
 
+	const easingLabels = $derived<Record<TextMotionEasing, string>>({
+		linear: m.video_editor_easing_linear(),
+		'ease-in': m.video_editor_easing_ease_in(),
+		'ease-out': m.video_editor_easing_ease_out(),
+		'ease-in-out': m.video_editor_keyframe_easing_in_out(),
+		overshoot: m.video_editor_easing_overshoot()
+	});
+
 	function activeEffect(slot: TextMotionSlot): TextMotionEffect | undefined {
 		return firstSpec?.[slot];
 	}
@@ -113,10 +130,21 @@
 		const band = appliedBands.find((candidate) => candidate.slot === slot);
 		if (band) setCurrentFrame(band.fromFrame);
 	}
+	/** Shows the chosen motion, with a moment of still text around it. */
+	function playMotion(slot: TextMotionSlot): void {
+		const item = firstTextItem;
+		const band = appliedBands.find((candidate) => candidate.slot === slot);
+		if (!item || !band) return;
+		const pause = Math.round(timelineStore.fps / 3);
+		editorSession.previewRange({
+			start: Math.max(item.from, band.fromFrame - pause),
+			end: Math.min(item.from + item.durationInFrames, band.toFrame + pause)
+		});
+	}
 	function togglePreset(slot: TextMotionSlot, preset: TextMotionPreset): void {
 		if (activeEffect(slot)?.presetId === preset.id)
 			removeTextMotionFromItems(selectedTextIds, slot);
-		else
+		else {
 			applyTextMotionToItems(
 				selectedTextIds.map((id, index) => ({
 					itemId: id,
@@ -124,6 +152,8 @@
 					effect: createTextMotionEffect(preset.id, index)
 				}))
 			);
+			playMotion(slot);
+		}
 		onedit();
 	}
 	function beginEdit(slot: TextMotionSlot): void {
@@ -258,6 +288,21 @@
 								onValueCommit={(value) => commitEdit(slot, { intensity: value })}
 							/>
 							<div class="select-row">
+								<label class="col-span-2"
+									>{m.common_easing()}<AppSelect
+										value={effect.easing}
+										options={easings.map((easing) => ({
+											value: easing,
+											label: easingLabels[easing]
+										}))}
+										ariaLabel={m.common_easing()}
+										onValueChange={(value) => {
+											commitEdit(slot, { easing: value as TextMotionEasing });
+											playMotion(slot);
+										}}
+										class="h-[25px] text-xs"
+									/></label
+								>
 								<label
 									>{m.common_unit()}<AppSelect
 										value={effect.unit ?? getTextMotionPreset(effect.presetId).unit}

@@ -28,9 +28,18 @@ const state = $state<MediaPoolState>({
 	thumbnailRevision: 0
 });
 
+let mutationVersion = 0;
+const rawMediaById = new Map<string, MediaMetadata>();
+
 export const mediaPool = {
 	get order(): string[] {
 		return state.order;
+	},
+	get revision(): number {
+		return mutationVersion;
+	},
+	rawMedia(id: string): MediaMetadata | undefined {
+		return rawMediaById.get(id);
 	},
 	get mediaList(): MediaMetadata[] {
 		return state.order
@@ -49,7 +58,9 @@ export const mediaPool = {
 
 	upsert(media: MediaMetadata, status: MediaPreparationStatus, progress = 1): void {
 		if (!state.entries[media.id]) state.order.push(media.id);
+		rawMediaById.set(media.id, media);
 		state.entries[media.id] = { media, status, progress };
+		mutationVersion += 1;
 	},
 
 	setStatus(id: string, status: MediaPreparationStatus, error?: string): void {
@@ -61,20 +72,28 @@ export const mediaPool = {
 
 	remove(id: string): void {
 		delete state.entries[id];
+		rawMediaById.delete(id);
 		state.order = state.order.filter((existing) => existing !== id);
+		mutationVersion += 1;
 	},
 
 	loadAll(media: MediaMetadata[]): void {
 		state.order = [];
 		state.entries = {};
+		rawMediaById.clear();
 		for (const item of media) {
-			this.upsert(item, 'ready');
+			if (!state.entries[item.id]) state.order.push(item.id);
+			rawMediaById.set(item.id, item);
+			state.entries[item.id] = { media: item, status: 'ready', progress: 1 };
 		}
+		mutationVersion += 1;
 	},
 
 	clear(): void {
 		state.order = [];
 		state.entries = {};
+		rawMediaById.clear();
+		mutationVersion += 1;
 	},
 
 	notifyThumbnailsChanged(): void {

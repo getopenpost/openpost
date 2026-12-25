@@ -57,4 +57,9 @@ describe('direct-video-decoder', () => {
 		const dirty = joinNals([reserved, aud, idr, reserved], 4);
 		expect(sanitizeAvcKeyPacket(dirty, 4)).toEqual(clean);
 	});
+
+	it('keeps the length size of the file when it rewrites a key packet', () => {
+		const dirty = new Uint8Array([0, 2, 0x09, 0x10, 0, 3, 0x65, 0xaa, 0xbb]);
+		expect([...sanitizeAvcKeyPacket(dirty, 2)]).toEqual([0, 3, 0x65, 0xaa, 0xbb]);
+	});
 });

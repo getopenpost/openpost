@@ -1,4 +1,3 @@
-import { renderLottieThumbnail } from '../lottie/frame-provider';
 import { filmstripCache } from '../media/filmstrip-client';
 import { animatedImageCache } from '../media/animated-image-client';
 import { resolveMediaBlob } from '../media/import.svelte';
@@ -12,6 +11,7 @@ import {
 } from '../media/proxy-client';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { clearAgentAnalysisCache } from '../../editor-agent/analysis-jobs';
+import { clearSoundFeatures } from '../audio/sync/feature-cache';
 import { clearWaveformCache } from '../media/waveform-client';
 import { clearPreviewDecoderPrewarm } from '../preview/decoder-prewarm-client';
 import { writeBlob } from '@openpost/editor-shared/workspace';
@@ -80,6 +80,7 @@ function isVisualMedia(media: MediaMetadata): boolean {
 async function makeThumbnail(media: MediaMetadata): Promise<Blob> {
 	const source = await resolveMediaBlob(media);
 	if (media.tags.includes('lottie')) {
+		const { renderLottieThumbnail } = await import('../lottie/frame-provider');
 		const thumbnail = await renderLottieThumbnail(
 			source,
 			Math.max(1, media.width),
@@ -100,7 +101,9 @@ async function makeThumbnail(media: MediaMetadata): Promise<Blob> {
 
 const browserDependencies: StorageMaintenanceDependencies = {
 	clearPreviewFrames: clearPreviewDecoderPrewarm,
-	clearWaveform: clearWaveformCache,
+	clearWaveform: async (mediaId) => {
+		await Promise.all([clearWaveformCache(mediaId), clearSoundFeatures(mediaId)]);
+	},
 	clearFilmstrip: (mediaId) => filmstripCache.clearMedia(mediaId),
 	clearAnimatedImages: (mediaId) => animatedImageCache.clearMedia(mediaId),
 	clearAgentAnalysis: clearAgentAnalysisCache,

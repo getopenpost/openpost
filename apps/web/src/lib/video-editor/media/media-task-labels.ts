@@ -25,6 +25,8 @@ function mediaTaskKindLabel(task: MediaTask): string {
 			return m.video_editor_task_transcription();
 		case 'beat-detection':
 			return m.video_editor_task_beat_detection();
+		case 'sound-sync':
+			return m.video_editor_sync_by_sound();
 		case 'voice-generation':
 			return m.video_editor_task_voice_generation();
 		case 'music-generation':

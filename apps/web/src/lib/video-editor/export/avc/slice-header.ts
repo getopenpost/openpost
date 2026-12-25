@@ -111,6 +111,23 @@ function writePredWeightTable(
 }
 
 /**
+ * True when any active list entry overrides the default identity prediction weights
+ * (`weight == 1 << log2WeightDenom` and `offset == 0`). Streams with PPS `weighted_pred_flag = 1`
+ * (x264's default) still carry identity tables on ordinary slices, which decode identically to
+ * unweighted prediction (H.264 8.4.2.3.2).
+ */
+export function hasActivePredWeights(table: PredWeightTable | undefined): boolean {
+	if (!table) return false;
+	const lumaUnit = 1 << table.lumaLog2WeightDenom;
+	const chromaUnit = 1 << table.chromaLog2WeightDenom;
+	const entryActive = ({ luma, chroma }: PredWeightEntry): boolean =>
+		(luma !== undefined && (luma[0] !== lumaUnit || luma[1] !== 0)) ||
+		(chroma !== undefined &&
+			(chroma[0] !== chromaUnit || chroma[1] !== 0 || chroma[2] !== chromaUnit || chroma[3] !== 0));
+	return table.l0.some(entryActive) || table.l1.some(entryActive);
+}
+
+/**
  * Parse the header of a slice NAL unit. `rbsp` starts with the NAL header byte and may be cut
  * after the header. Null when the slice is not an I, P or B slice (SP, SI, data partitions).
  * Throws on damaged data.

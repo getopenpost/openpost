@@ -34,7 +34,8 @@ const PLAIN_STEP = 1.25;
 /** How much wider than an interpolating filter. Continuous, so nothing jumps while zooming. */
 function filterWidth(step: number): number {
 	if (step <= PLAIN_STEP) return 1;
-	return 1 + (step - PLAIN_STEP) / (2 - PLAIN_STEP);
+	if (step <= 2) return 1 + (step - PLAIN_STEP) / (2 - PLAIN_STEP);
+	return step;
 }
 
 const tent = (distance: number): number => Math.max(0, 1 - Math.abs(distance));
@@ -78,14 +79,23 @@ export function blurFilter(
 
 /**
  * Filters for one axis. Reducing widens the filter, so no source sample is skipped. `soft` keeps
- * to four samples for that, which is enough for colour.
+ * narrower tent filters for colour, expanding to eight taps for anisotropic shrinks above 2x.
  */
 export function axisFilter(mapping: AxisMapping, unit: number, soft: boolean): AxisFilter {
 	const step = Math.abs(mapping.step);
 	const reduces = step > PLAIN_STEP;
 	const shape = reduces && soft ? tent : catmullRom;
 	const width = reduces && soft ? step : filterWidth(step);
-	return sampled(mapping, unit, reduces && !soft ? 8 : 4, (distance) => shape(distance / width));
+	const taps: AxisFilter['taps'] = soft
+		? step > 2.05
+			? 8
+			: 4
+		: step > 2.05
+			? 16
+			: reduces
+				? 8
+				: 4;
+	return sampled(mapping, unit, taps, (distance) => shape(distance / width));
 }
 
 function sampled(

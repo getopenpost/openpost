@@ -117,6 +117,7 @@
 
 	async function runCheck(): Promise<void> {
 		open = true;
+		report = runLiveTimelineCheck();
 		checking = true;
 		try {
 			await Promise.all([loadTimelineTranscripts(), loadTimelineCheckMeasurements()]);

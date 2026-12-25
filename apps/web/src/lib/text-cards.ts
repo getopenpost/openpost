@@ -1,6 +1,6 @@
 import type { components } from '#lib/api/types.js';
 import type { ComposerSettingValue, ComposerSettings } from '#lib/components/compose/modes.ts';
-import type { PreviewModel } from '@openpost/social-preview';
+import type { PreviewModel } from '@openpost/social-preview/model';
 
 // The served request body carries a free-form settings bag, but every text-card
 // settings value the composer produces is a ComposerSettingValue. Narrow the

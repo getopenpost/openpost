@@ -1,4 +1,4 @@
-import { createPreviewModel } from '@openpost/social-preview';
+import { createPreviewModel } from '@openpost/social-preview/model';
 import { expect, it } from 'vitest';
 import {
 	textCardIdentityForAccount,

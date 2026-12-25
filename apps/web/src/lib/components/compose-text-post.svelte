@@ -48,7 +48,7 @@
 		PreviewMedia,
 		PreviewPoll,
 		PreviewSegment
-	} from '@openpost/social-preview';
+	} from '@openpost/social-preview/model';
 	import type { Snippet } from 'svelte';
 	import type { PreparedToolDraft } from '#lib/composer/tool-draft-storage.ts';
 	import SharedPollEditor from './compose/shared-poll-editor.svelte';

@@ -4,6 +4,28 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.35.1] - 2026-12-25
+
+### Fixed
+
+- Every account of a post is now sent, checked and retried at its own time. A TikTok post waiting to be confirmed no longer holds back Instagram, YouTube or any other network. The time shown for the next check is when it really happens.
+- A TikTok post sent to your inbox is checked again after one minute instead of 15. The checks get less frequent the longer it waits.
+- Retrying one failed account works while the other accounts of the post are still publishing or scheduled.
+- You get one notice when a post has finished everywhere, instead of one while some accounts are still going out or OpenPost is about to try again.
+- A post no longer stays on "Publishing" forever when OpenPost restarts or loses its database while it sends. It is sent again if nothing went out, and marked for you to check if it may already be live.
+- After the last automatic try, the error no longer says that OpenPost will try again.
+- Accounts with their own later time are still checked for connection problems before they publish, even when the rest of the post already went out.
+- A single failing account, workspace or file no longer stops analytics, Inbox, reminders, workflows, imports or storage cleanup for the ones after it.
+- An account without permission for analytics is asked again once a day, or as soon as you reconnect it, instead of at every sweep.
+- Refreshing OpenPost no longer shows a blue outline around an empty page. The page keeps its lines and your text stays in the same place from the first moment.
+- The composer opens complete, with your default Social Set and its preview, instead of showing every account first and changing a moment later.
+- It also opens faster, because the app asks for everything it needs at once.
+
+### Changed
+
+- Long AI builds, generated images, video checks, imports, analytics and file cleanup run apart from each other. They no longer delay emails, workflows or replies to reviews.
+- API, SDK, CLI and MCP: a post has one delivery job for each account. `job_id` is the first one, and each delivery job names its `rendition_id` and `platform`. Follow the whole post by its status, with `GET /publications/{id}` or `posts.wait`.
+
 ## [9.35.0] - 2026-12-25
 
 ### Changed

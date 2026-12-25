@@ -51,7 +51,6 @@ it('defers loading publications for the post filter until the combobox opens', a
 	vi.spyOn(queryAPI, 'listAccounts').mockResolvedValue([
 		{
 			id: 'acc-1',
-			workspace_id: workspace.id,
 			platform: 'x',
 			account_id: 'x-1',
 			account_username: 'openpost',

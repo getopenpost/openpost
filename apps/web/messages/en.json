@@ -5129,6 +5129,7 @@
 	"video_editor_enhance_voice_done": "Voice treatment added to {count} clips",
 	"video_editor_enhance_voice_none": "These clips already have this treatment.",
 	"video_editor_enhance_failed": "The clip could not be enhanced.",
+	"video_editor_enhance_batch_done": "{action}: {done} of {total} clips done",
 	"video_editor_beats_detect": "Detect beats",
 	"video_editor_beats_cut": "Cut on beats",
 	"video_editor_beats_sync": "Sync clips to beats",

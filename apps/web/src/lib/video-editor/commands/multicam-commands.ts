@@ -269,7 +269,8 @@ const createCommand = (sync: SoundSync) =>
 		scope: 'timeline',
 		exclusive: true,
 		description:
-			'Make a camera group from 2 to 9 recordings of the same moment, plus separate sound recordings. Pass mediaIds, or itemIds of timeline clips to replace. Files are matched by their sound unless offsets says where each one starts. The first angle goes on the timeline at the playhead with one continuous sound; the reply lists the angles, when each was recording and item_id for multicam.setAngles. Where an angle or the sound was not recording another recording stands in and is listed in fallbacks or sound_fallbacks.',
+			'Group 2 to 9 recordings of one moment (mediaIds, or itemIds to replace) into a multicam group synced by sound unless offsets are given. Places angle 1 at playhead by default (place: true) with one continuous sound. Returns group_id, item_id, angles and fallbacks.',
+		keywords: ['multi camera', 'angles', 'podcast', 'interview', 'concert', 'sync'],
 		args: createArgs,
 		run: async (ctx, args) => {
 			const problems: string[] = [];
@@ -380,11 +381,17 @@ const setAnglesCommand = defineEditorCommand({
 	label: m.video_editor_multicam_set_angles,
 	scope: 'timeline',
 	description:
-		'Set every camera cut of a group in one undo step. cuts lists where each angle starts, in seconds from the start of the group on the timeline, and replaces all earlier choices from the first cut on. The sound never changes. Example: {"itemId":"…","cuts":[{"at":0,"angle":1},{"at":4.2,"angle":3}]}. Where an angle was not recording another one stands in and is listed in fallbacks.',
+		'Set all camera cuts of a multicam group in one undo step without changing its sound. cuts lists {at, angle} in seconds from the group start and replaces choices from the first cut on. Returns updated angles and fallbacks; use multicam.switch for one cut.',
+	keywords: ['camera cuts', 'angles', 'switch', 'edit list', 'multi camera'],
 	args: z.strictObject({
 		itemId,
 		cuts: z
-			.array(z.strictObject({ at: z.number().min(0), angle: angleRef }))
+			.array(
+				z.strictObject({
+					at: z.number().min(0).describe('Seconds from the start of the multicam group'),
+					angle: angleRef
+				})
+			)
 			.min(1)
 			.max(5000)
 	}),
@@ -425,12 +432,16 @@ const switchCommand = defineEditorCommand({
 	label: m.video_editor_multicam_switch,
 	scope: 'timeline',
 	description:
-		'Change to another angle from one moment to the next cut. at is seconds from the start of the group; without it the playhead is used. With itemId and no at, or with cut false, the whole piece changes and no cut is added. Use multicam.setAngles for more than a few changes.',
+		'Switch one multicam shot to another angle from at (seconds from group start, default playhead) to the next cut. Passing itemId without at, or cut: false, changes that whole piece with no new cut. Use multicam.setAngles for many cuts.',
+	keywords: ['camera', 'angle', 'cut', 'change', 'multi camera'],
 	args: z.strictObject({
 		itemId,
 		angle: angleRef,
-		at: z.number().min(0).optional(),
-		cut: z.boolean().optional()
+		at: z.number().min(0).optional().describe('Seconds from group start; defaults to playhead'),
+		cut: z
+			.boolean()
+			.optional()
+			.describe('Insert a new cut at that moment; default false when itemId is given without at')
 	}),
 	run: (_ctx, args) => {
 		const run = targetRun(args.itemId);
@@ -533,7 +544,8 @@ const autoSwitchCommand = defineEditorCommand({
 	scope: 'timeline',
 	exclusive: true,
 	description:
-		'Choose all camera cuts of a group automatically, in one undo step. Replaces earlier choices. speaker uses per-track or per-channel loudness with hold times and minimum shot length, and cuts to wideAngle when several people talk or nobody talks. When everyone shares one microphone it changes nothing and says so plainly, offering the wide shot and manual keys.',
+		'Automatically cut a multicam group in one undo step by speaker (per-track or per-channel mics, wideAngle on overlap/silence), fixed interval, or beats, replacing earlier cuts. Rejects shared-mic setups without changing cuts. Does not move other clips.',
+	keywords: ['auto cut', 'podcast', 'speaker', 'beats', 'interval', 'cameras', 'wide shot'],
 	args: autoSwitchArgs,
 	run: async (_ctx, args) => {
 		const run = targetRun(args.itemId);
@@ -635,7 +647,8 @@ const setSoundCommand = defineEditorCommand({
 	label: m.video_editor_layout_sound_from,
 	scope: 'timeline',
 	description:
-		'Play another recording as the one continuous sound of a camera group. The picture does not change. Where it was not recording another one stands in and is listed in fallbacks.',
+		'Switch the continuous audio of a multicam group to another recording (angle number, name or id) without changing video cuts. Returns updated angles and sound fallbacks.',
+	keywords: ['audio', 'microphone', 'recorder', 'camera sound', 'multi camera'],
 	args: z.strictObject({ itemId, sound: angleRef }),
 	run: (_ctx, args) => {
 		const run = targetRun(args.itemId);
@@ -665,7 +678,8 @@ const flattenCommand = defineEditorCommand({
 	label: m.video_editor_multicam_flatten,
 	scope: 'timeline',
 	description:
-		'Turn a camera group on the timeline into ordinary clips. Cuts, picture and sound stay the same; angles can no longer be switched.',
+		'Convert a multicam group on the timeline into ordinary independent clips. Cuts, picture, timing and sound stay unchanged; returns item_ids.',
+	keywords: ['separate', 'ungroup', 'commit', 'bake', 'ordinary clips'],
 	args: z.strictObject({ itemId }),
 	run: (_ctx, args) => {
 		const run = targetRun(args.itemId);

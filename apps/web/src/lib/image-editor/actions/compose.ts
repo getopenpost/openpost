@@ -420,7 +420,17 @@ export const composeActions = [
 	imageAction({
 		id: 'design.compose',
 		description:
-			'Build one or many finished pages in one step: backgrounds, stacked or placed text, pictures and shapes. Text takes brand fonts and a readable colour, shrinks to fit, and is reported with fits:false when it cannot. Example args: {"format":"instagram-portrait","pages":[{"background":{"image":"beach.jpg"},"stack":"bottom","layers":[{"text":"Three slow mornings","role":"title","name":"Title"},{"text":"Swipe for the route","role":"body"}]}]}.',
+			'Build one or many finished pages in one step: backgrounds, stacked or placed text, pictures and shapes. Text takes brand fonts and a readable colour, shrinks to fit, and reports fits:false when it cannot.',
+		keywords: [
+			'create design',
+			'carousel',
+			'post',
+			'poster',
+			'slide',
+			'layout',
+			'build page',
+			'make graphic'
+		],
 		args: composeSchema,
 		run: runCompose
 	})

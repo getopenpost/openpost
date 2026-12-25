@@ -181,3 +181,27 @@ func TestProxyServeSkipsAcceptedNotificationResponse(t *testing.T) {
 		t.Fatalf("expected no stdio response for notification, got %q", out.String())
 	}
 }
+
+func TestProxyWithToolsForwardsToolsQuery(t *testing.T) {
+	t.Parallel()
+
+	var gotPath, gotTools string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotTools = r.URL.Query().Get("tools")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":"1","result":{"tools":[]}}`))
+	}))
+	defer srv.Close()
+
+	proxy := NewProxyWithTools(srv.URL+"/", "token-1", "v1.2.3", " Video , publishing ")
+	if want := srv.URL + "/mcp?tools=video,publishing"; proxy.Endpoint != want {
+		t.Fatalf("endpoint = %q, want %q", proxy.Endpoint, want)
+	}
+	if _, err := proxy.forward(context.Background(), []byte(`{"jsonrpc":"2.0","id":"1","method":"tools/list"}`)); err != nil {
+		t.Fatalf("forward: %v", err)
+	}
+	if gotPath != "/mcp" || gotTools != "video,publishing" {
+		t.Fatalf("server got path=%q tools=%q", gotPath, gotTools)
+	}
+}

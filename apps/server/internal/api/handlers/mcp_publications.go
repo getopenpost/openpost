@@ -252,6 +252,9 @@ func (h *MCPHandler) visiblePublication(ctx context.Context, userID, publication
 	if err != nil {
 		return PublicationResponse{}, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 	}
+	if rpcErr := h.ensureWorkspaceAccess(ctx, userID, publication.WorkspaceID); rpcErr != nil {
+		return PublicationResponse{}, rpcErr
+	}
 	if err := handler.filterExternalPublicationRenditions(ctx, &publication); err != nil {
 		return PublicationResponse{}, publicationMutationMCPError(err, "failed to check account grants")
 	}

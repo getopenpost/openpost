@@ -101,7 +101,14 @@ func TestVideoEditTakesFiftyCommandOrActionSteps(t *testing.T) {
 			t.Fatalf("video_edit action is missing %s", field)
 		}
 	}
-	for _, name := range []string{"item_inspect", "transcript_inspect", "project_list", "project_create", "project_open"} {
+	for _, name := range []string{"project_list", "project_create", "project_open"} {
+		for _, kind := range []string{"video", "image"} {
+			if !editorAgentKindCompatible(name, kind) || !editorAssistantAllowedOperation(kind, name) {
+				t.Fatalf("%s must work in the %s editor", name, kind)
+			}
+		}
+	}
+	for _, name := range []string{"item_inspect", "transcript_inspect"} {
 		if _, ok := mcpOperationByName(name); !ok {
 			t.Fatalf("%s is not registered", name)
 		}

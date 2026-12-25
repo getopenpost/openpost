@@ -250,6 +250,7 @@ export function resolvedTransformForItem(
 
 /** The item with its keyframes and keyframed effects applied at a timeline frame. */
 export function resolveKeyframedItemAt(item: TimelineItem, absoluteFrame: number): TimelineItem {
+	if (!item.keyframes && !item.vectorKeyframes) return item;
 	let resolved: TimelineItem = {
 		...item,
 		transform: item.transform ? { ...item.transform } : undefined,

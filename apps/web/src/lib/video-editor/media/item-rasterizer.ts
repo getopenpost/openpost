@@ -32,6 +32,14 @@ interface Raster {
 	revision: number;
 	change?: ItemRaster['change'];
 	contentBounds?: PixelRect;
+	/** Fast-path identity inputs to skip JSON.stringify when the same item renders unchanged. */
+	lastItem?: TimelineItem;
+	lastWidth?: number;
+	lastHeight?: number;
+	lastCue?: NonNullable<TimelineItem['cues']>[number];
+	lastWordIndex?: number;
+	lastFontKey?: string;
+	lastMoving?: boolean;
 }
 
 export interface ItemRaster extends StackLayerSource {
@@ -80,24 +88,39 @@ export class ItemRasterizer {
 				item.timer.style === 'numbers'
 					? timerValue(item.timer, frame - item.from, item.durationInFrames, this.fps).text
 					: frame;
+		const wordIndex = karaoke ? activeWordIndexAtFrame(cue?.words, cueFrame) : undefined;
+		const fontKey = item.type === 'shape' ? undefined : textRasterFontKey();
+		let raster = this.rasters.get(item.id);
+		const sameIdentity =
+			raster !== undefined &&
+			raster.revision > 0 &&
+			raster.lastItem === item &&
+			raster.lastWidth === width &&
+			raster.lastHeight === height &&
+			raster.lastCue === cue &&
+			raster.lastWordIndex === wordIndex &&
+			raster.lastFontKey === fontKey &&
+			raster.lastMoving === moving &&
+			raster.shown === shown;
 		// Animation has already resolved these properties. Effects and placement run
 		// after rasterization; exclude large LUTs and the inactive subtitle cue list.
-		const look = JSON.stringify([
-			{
-				...item,
-				effects: undefined,
-				keyframes: undefined,
-				cues: undefined,
-				transform: { aspectRatioLocked: item.transform?.aspectRatioLocked }
-			},
-			width,
-			height,
-			cue,
-			moving,
-			karaoke ? activeWordIndexAtFrame(cue?.words, cueFrame) : undefined,
-			item.type === 'shape' ? undefined : textRasterFontKey()
-		]);
-		let raster = this.rasters.get(item.id);
+		const look = sameIdentity
+			? raster!.look
+			: JSON.stringify([
+					{
+						...item,
+						effects: undefined,
+						keyframes: undefined,
+						cues: undefined,
+						transform: { aspectRatioLocked: item.transform?.aspectRatioLocked }
+					},
+					width,
+					height,
+					cue,
+					moving,
+					wordIndex,
+					fontKey
+				]);
 		if (!raster) {
 			raster = {
 				canvas: new OffscreenCanvas(width, height),
@@ -118,7 +141,7 @@ export class ItemRasterizer {
 		this.rasters.delete(item.id);
 		this.rasters.set(item.id, raster);
 		this.bytes += width * height * BYTES_PER_PIXEL;
-		if (raster.look !== look || raster.shown !== shown) {
+		if (!sameIdentity && (raster.look !== look || raster.shown !== shown)) {
 			const known = raster.look === look && raster.revision > 0;
 			if (raster.canvas.width !== width) raster.canvas.width = width;
 			if (raster.canvas.height !== height) raster.canvas.height = height;
@@ -150,6 +173,13 @@ export class ItemRasterizer {
 			raster.contentBounds = contentBounds;
 			raster.revision = ++this.revisions;
 		}
+		raster.lastItem = item;
+		raster.lastWidth = width;
+		raster.lastHeight = height;
+		raster.lastCue = cue;
+		raster.lastWordIndex = wordIndex;
+		raster.lastFontKey = fontKey;
+		raster.lastMoving = moving;
 		const { canvas: source, revision, change, contentBounds } = raster;
 		return { source, width, height, revision, change, contentBounds };
 	}

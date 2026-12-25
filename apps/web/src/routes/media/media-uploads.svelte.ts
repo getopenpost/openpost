@@ -87,6 +87,7 @@ class MediaUploads {
 	previews = $state.raw<ReadonlyMap<string, string>>(new Map());
 	#controllers = new Map<string, AbortController>();
 	#listeners = new Set<(mediaIDs: string[]) => void>();
+	#settled: Array<{ item: WallUpload; session: QueryMutationSession }> = [];
 	#finished: string[] = [];
 
 	/** True while any file is still on its way. */
@@ -176,11 +177,14 @@ class MediaUploads {
 			if (!next) break;
 			void this.#upload(next);
 		}
-		if (this.#controllers.size > 0 || this.#finished.length === 0) return;
+		if (this.#controllers.size > 0 || (this.#settled.length === 0 && this.#finished.length === 0)) {
+			return;
+		}
+		const settled = this.#settled;
 		const finished = this.#finished;
+		this.#settled = [];
 		this.#finished = [];
-		captureTelemetryEvent('media uploaded', { count: finished.length, source: 'upload' });
-		for (const listener of this.#listeners) listener(finished);
+		void this.#flushSettled(settled, finished);
 	}
 
 	async #upload(item: WallUpload): Promise<void> {
@@ -201,7 +205,7 @@ class MediaUploads {
 						progress: indeterminate ? null : Math.max(0, Math.min(1, fraction))
 					})
 			});
-			await this.#settle(item, result.id, session);
+			this.#markSettled(item, result.id, session);
 			this.#finished.push(result.id);
 		} catch (cause) {
 			if (controller.signal.aborted || !queryMutationSessionIsCurrent(session)) {
@@ -226,17 +230,43 @@ class MediaUploads {
 		}
 	}
 
-	/** Swaps the local tile for the stored item without a blank frame between them. */
-	async #settle(item: WallUpload, mediaID: string, session: QueryMutationSession): Promise<void> {
+	/** Keeps the local tile visible until the batch finishes and the list refreshes once. */
+	#markSettled(item: WallUpload, mediaID: string, session: QueryMutationSession): void {
 		if (item.kind === 'image' && item.previewURL) {
 			this.previews = new Map(this.previews).set(mediaID, item.previewURL);
 		}
 		this.#patch(item.id, { status: 'done', progress: 1, mediaID });
-		await reconcileQueryMutation(queryClient, session, {
-			invalidate: [{ queryKey: mediaQueryKeys.lists(item.workspaceID) }]
-		});
-		if (item.kind !== 'image' && item.previewURL) URL.revokeObjectURL(item.previewURL);
-		this.items = this.items.filter((entry) => entry.id !== item.id);
+		this.#settled.push({ item, session });
+	}
+
+	/** Swaps the settled batch for the stored items with one list refresh per Workspace. */
+	async #flushSettled(
+		settled: Array<{ item: WallUpload; session: QueryMutationSession }>,
+		finished: string[]
+	): Promise<void> {
+		const workspaces = new Map<string, QueryMutationSession>();
+		for (const entry of settled) {
+			workspaces.set(entry.item.workspaceID, entry.session);
+		}
+		try {
+			await Promise.all(
+				[...workspaces.entries()].map(([workspaceID, session]) =>
+					reconcileQueryMutation(queryClient, session, {
+						invalidate: [{ queryKey: mediaQueryKeys.lists(workspaceID) }]
+					})
+				)
+			);
+		} finally {
+			const settledIDs = new Set<string>();
+			for (const { item } of settled) {
+				settledIDs.add(item.id);
+				if (item.kind !== 'image' && item.previewURL) URL.revokeObjectURL(item.previewURL);
+			}
+			this.items = this.items.filter((entry) => !settledIDs.has(entry.id));
+		}
+		if (finished.length === 0) return;
+		captureTelemetryEvent('media uploaded', { count: finished.length, source: 'upload' });
+		for (const listener of this.#listeners) listener(finished);
 	}
 }
 

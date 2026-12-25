@@ -6,16 +6,20 @@ import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { replaceClipMedia } from './replace-clip-media';
 
-const recording = {
+const recording: MediaMetadata = {
 	id: 'next',
+	storageType: 'workspace',
 	fileName: 'next.mp4',
+	fileSize: 1,
+	codec: 'avc1',
+	bitrate: 1,
 	mimeType: 'video/mp4',
 	duration: 60,
 	width: 1440,
 	height: 1080,
 	fps: 60,
 	tags: ['video']
-} as unknown as MediaMetadata;
+};
 
 const clip: TimelineItem = {
 	id: 'screen',

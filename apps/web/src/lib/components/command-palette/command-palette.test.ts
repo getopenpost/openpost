@@ -222,7 +222,7 @@ describe('editor commands', () => {
 				keywords: ['punch in'],
 				args: z.object({ itemId: z.string().min(1) })
 			});
-			const invoke = (id: string, args: object) => void invoked.push([id, args]);
+			const invoke = (...call: [id: string, args: { itemId?: string }]) => void invoked.push(call);
 			const item = editorCommandPaletteItem(clipCommand, {
 				bindings,
 				selectedItemId: 'clip-1',

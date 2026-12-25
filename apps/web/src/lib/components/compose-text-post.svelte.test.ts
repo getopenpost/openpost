@@ -191,6 +191,7 @@ describe('ComposeTextPost publishing requests', () => {
 								profile: 'short_text',
 								output_profile: 'bluesky.post',
 								text_limit: 300,
+								media: { min_count: 0, max_count: 4 },
 								settings: []
 							}
 						]

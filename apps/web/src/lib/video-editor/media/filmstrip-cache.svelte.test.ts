@@ -98,4 +98,34 @@ describe('filmstrip OPFS reload cache and incremental extraction', () => {
 		expect(reloaded.frames.some((frame) => frame.index === 6)).toBe(true);
 		expect(workerCtor).toHaveBeenCalledTimes(0);
 	}, 30_000);
+
+	it('keeps every thumbnail at its own second when keyframes are far apart', async () => {
+		const id = `fs-sparse-${crypto.randomUUID().slice(0, 8)}`;
+		createdIds.push(id);
+		// Each second has its own color, and only 0, 8 and 16 are keyframes.
+		const media = fakeMedia(id, await createTestVideo(24, 8), 24);
+		const filmstrip = await filmstripCache.getFilmstrip(media, {
+			targetFrameIndices: [4, 12, 20]
+		});
+		const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+		const hueAt = (index: number): number => {
+			const frame = filmstrip.frames.find((candidate) => candidate.index === index)!;
+			context.drawImage(frame.bitmap!, 0, 0, 1, 1);
+			const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => value / 255);
+			const max = Math.max(r!, g!, b!);
+			const spread = max - Math.min(r!, g!, b!);
+			const sector =
+				max === r
+					? ((g! - b!) / spread) % 6
+					: max === g
+						? (b! - r!) / spread + 2
+						: (r! - g!) / spread + 4;
+			return (sector * 60 + 360) % 360;
+		};
+		for (const index of [4, 12, 20]) {
+			const expected = (index * 2 * 17) % 360;
+			const distance = Math.abs(((hueAt(index) - expected + 540) % 360) - 180);
+			expect(distance, `thumbnail of second ${index}`).toBeLessThan(12);
+		}
+	}, 30_000);
 });

@@ -8,13 +8,13 @@
 
 import { ALL_FORMATS, BlobSource, CanvasSink, Input, type EncodedPacket } from 'mediabunny';
 import { ensureProResDecoderForCodec, isProResCodec } from '../prores-decoder';
+import { drawRotatedFrame } from '../rotated-frame';
 import type { SceneCut } from './scene-types';
 import { extractDominantColorsFromImageSource, type PaletteEntry } from './dominant-colors';
 import {
 	decodeKeyframesBatched,
 	detectSceneCutsFast,
 	detectSceneCutsReference,
-	drawRotatedFrame,
 	SCENE_FEATURE_WIDTH
 } from './scene-cut-detection';
 

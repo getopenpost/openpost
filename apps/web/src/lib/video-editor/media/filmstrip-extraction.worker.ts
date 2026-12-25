@@ -1,10 +1,10 @@
 /**
  * Ported from FreeCut (MIT) - timeline/workers/filmstrip-extraction-worker.ts.
  *
- * Extracts filmstrip frames at 1 source frame per second. Keyframe-aligned or
- * widely spaced targets decode directly through a batched WebCodecs
- * VideoDecoder (no inter-frame work and fewer flushes). Exact inter-frame
- * targets are grouped by GOP so each GOP decodes at most once.
+ * Extracts filmstrip frames at 1 source frame per second. Targets next to a
+ * keyframe decode directly through a batched WebCodecs VideoDecoder (no
+ * inter-frame work and fewer flushes). The others are grouped by GOP so each
+ * GOP decodes at most once.
  */
 
 import {
@@ -17,13 +17,17 @@ import {
 	type InputVideoTrack
 } from 'mediabunny';
 import { ensureProResDecoderForCodec, isProResCodec } from './prores-decoder';
+import { drawRotatedFrame } from './rotated-frame';
 import { FILMSTRIP_EXTRACT_HEIGHT, FILMSTRIP_FRAME_RATE } from './filmstrip-plan';
 
 const IMAGE_FORMAT = 'image/jpeg';
 const IMAGE_QUALITY = 0.7;
 const KEYFRAME_BATCH = 16;
+/**
+ * A thumbnail stays in the cache under its second, so a keyframe may only stand
+ * in when it lies inside that second. Zooming in would otherwise show it at the wrong time.
+ */
 const NEAR_KEYFRAME_TOLERANCE_SECONDS = 0.45;
-const SPARSE_KEYFRAME_SPACING_SECONDS = 3;
 
 export interface FilmstripExtractRequest {
 	type: 'extract';
@@ -90,48 +94,6 @@ interface KeyframeJob {
 
 const activeRequests = new Map<string, { aborted: boolean }>();
 
-function drawRotatedFrame(
-	context: OffscreenCanvasRenderingContext2D,
-	source: CanvasImageSource,
-	width: number,
-	height: number,
-	rotation: number
-): void {
-	const turns = ((Math.round(rotation / 90) % 4) + 4) % 4;
-	if (turns === 0) {
-		context.drawImage(source, 0, 0, width, height);
-		return;
-	}
-	context.save();
-	if (turns === 1) {
-		context.translate(width, 0);
-		context.rotate(Math.PI / 2);
-		context.drawImage(source, 0, 0, height, width);
-	} else if (turns === 2) {
-		context.translate(width, height);
-		context.rotate(Math.PI);
-		context.drawImage(source, 0, 0, width, height);
-	} else {
-		context.translate(0, height);
-		context.rotate(-Math.PI / 2);
-		context.drawImage(source, 0, 0, height, width);
-	}
-	context.restore();
-}
-
-function medianPositiveSpacing(targets: readonly TargetFrame[]): number {
-	if (targets.length < 2) return Number.POSITIVE_INFINITY;
-	const sorted = targets.map((frame) => frame.timestamp).sort((a, b) => a - b);
-	const gaps: number[] = [];
-	for (let i = 1; i < sorted.length; i++) {
-		const gap = sorted[i]! - sorted[i - 1]!;
-		if (gap > 0) gaps.push(gap);
-	}
-	if (gaps.length === 0) return Number.POSITIVE_INFINITY;
-	gaps.sort((a, b) => a - b);
-	return gaps[Math.floor(gaps.length / 2)]!;
-}
-
 async function planExtraction(
 	track: InputVideoTrack,
 	targets: readonly TargetFrame[],
@@ -146,9 +108,6 @@ async function planExtraction(
 
 	const packetSink = new EncodedPacketSink(track);
 	const metaOptions = { metadataOnly: true };
-	const spacing = medianPositiveSpacing(targets);
-	const sparse = spacing >= SPARSE_KEYFRAME_SPACING_SECONDS;
-	const snapTolerance = sparse ? spacing / 2 : NEAR_KEYFRAME_TOLERANCE_SECONDS;
 
 	const keyframeBySeq = new Map<number, KeyframeJob>();
 	const exactGroups = new Map<number, { priority: number; frames: TargetFrame[] }>();
@@ -168,7 +127,7 @@ async function planExtraction(
 			}
 		}
 
-		if (nearest && nearestDistance <= snapTolerance) {
+		if (nearest && nearestDistance <= NEAR_KEYFRAME_TOLERANCE_SECONDS) {
 			const existing = keyframeBySeq.get(nearest.sequenceNumber);
 			if (existing) existing.indices.push(frame.index);
 			else keyframeBySeq.set(nearest.sequenceNumber, { packet: nearest, indices: [frame.index] });

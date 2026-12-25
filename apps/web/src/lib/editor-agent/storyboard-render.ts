@@ -15,6 +15,7 @@ import {
 	ensureProResDecoderForCodec,
 	isProResCodec
 } from '#lib/video-editor/media/prores-decoder.ts';
+import { drawRotatedFrame } from '#lib/video-editor/media/rotated-frame.ts';
 import { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
 import { loadTextFonts } from '#lib/video-editor/typography/text-fonts.svelte.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
@@ -59,35 +60,6 @@ interface HeldFrame {
 	picture: SheetPicture | null;
 	/** Source seconds shown, or asked for when the frame could not be decoded. */
 	seconds: number;
-}
-
-function drawRotatedVideoFrame(
-	context: OffscreenCanvasRenderingContext2D,
-	frame: VideoFrame,
-	width: number,
-	height: number,
-	rotation: number
-): void {
-	const turns = ((Math.round(rotation / 90) % 4) + 4) % 4;
-	if (turns === 0) {
-		context.drawImage(frame, 0, 0, width, height);
-		return;
-	}
-	context.save();
-	if (turns === 1) {
-		context.translate(width, 0);
-		context.rotate(Math.PI / 2);
-		context.drawImage(frame, 0, 0, height, width);
-	} else if (turns === 2) {
-		context.translate(width, height);
-		context.rotate(Math.PI);
-		context.drawImage(frame, 0, 0, width, height);
-	} else {
-		context.translate(0, height);
-		context.rotate(-Math.PI / 2);
-		context.drawImage(frame, 0, 0, height, width);
-	}
-	context.restore();
 }
 
 /**
@@ -159,7 +131,7 @@ async function decodeKeyframeTimesBatched(
 				const context = canvas.getContext('2d', { alpha: false });
 				try {
 					if (context) {
-						drawRotatedVideoFrame(context, item.frame, width, height, rotation);
+						drawRotatedFrame(context, item.frame, width, height, rotation);
 						onDecoded(item.index, canvas, item.seconds);
 					} else {
 						onDecoded(item.index, null, item.seconds);

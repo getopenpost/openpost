@@ -64,7 +64,9 @@
 		data-testid="composer-voice-chip"
 	>
 		<ThemeIcon role="user" class="size-4 shrink-0" />
-		<span class="truncate max-sm:hidden" dir="auto">{shownName}</span>
+		{#if !profiles.isPending}
+			<span class="truncate max-sm:hidden" dir="auto">{shownName}</span>
+		{/if}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="start" class="w-64">
 		<DropdownMenu.Group>

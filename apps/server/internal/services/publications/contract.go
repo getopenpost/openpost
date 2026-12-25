@@ -375,6 +375,16 @@ type ListPage struct {
 	Publications []PublicationResponse
 }
 
+	// Counts covers every status tab, on the first page of a tab only.
+	Counts *ListCounts
+}
+
+// ListCounts is how many posts each status tab holds.
+type ListCounts struct {
+	Scheduled int
+	Published int
+	Failed    int
+	Draft     int
 // EnqueueResult identifies the exact durable work and destination state accepted by a delivery command.
 type EnqueueResult struct {
 	JobID                   string

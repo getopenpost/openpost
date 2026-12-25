@@ -3,11 +3,13 @@ import { OpenPostFabricAdapter } from './fabric-adapter';
 import { defaultTransform } from './document';
 import type { ImageEditorDocument, ImageEditorLayer, ImageEditorPage } from './types';
 
-function mixedDocument(): {
+interface MixedDocumentFixture {
 	document: ImageEditorDocument;
 	page1: ImageEditorPage;
 	page2: ImageEditorPage;
-} {
+}
+
+function mixedDocument(): MixedDocumentFixture {
 	const axisAlignedCard: ImageEditorLayer = {
 		id: 'card-1',
 		type: 'shape',
@@ -30,7 +32,7 @@ function mixedDocument(): {
 		}
 	};
 
-	const rotatedScaledShape: ImageEditorLayer = {
+	const rotatedScaledBadge: ImageEditorLayer = {
 		id: 'rotated-shape',
 		type: 'shape',
 		name: 'Rotated Badge',
@@ -60,7 +62,7 @@ function mixedDocument(): {
 		}
 	};
 
-	const maskedErasedShape: ImageEditorLayer = {
+	const maskedErasedCard: ImageEditorLayer = {
 		id: 'erased-shape',
 		type: 'shape',
 		name: 'Erased Shape',
@@ -178,7 +180,7 @@ function mixedDocument(): {
 				]
 			}
 		},
-		layers: [axisAlignedCard, rotatedScaledShape, maskedErasedShape, paintBrushLayer, headline]
+		layers: [axisAlignedCard, rotatedScaledBadge, maskedErasedCard, paintBrushLayer, headline]
 	};
 
 	const page2: ImageEditorPage = {
@@ -203,10 +205,14 @@ function mixedDocument(): {
 	return { document, page1, page2 };
 }
 
-function maxChannelDiff(
-	a: HTMLCanvasElement,
-	b: HTMLCanvasElement
-): { maxDiff: number; meanDiff: number; diffPixels: number; totalPixels: number } {
+interface ChannelDiffSummary {
+	maxDiff: number;
+	meanDiff: number;
+	diffPixels: number;
+	totalPixels: number;
+}
+
+function maxChannelDiff(a: HTMLCanvasElement, b: HTMLCanvasElement): ChannelDiffSummary {
 	expect(a.width).toBe(b.width);
 	expect(a.height).toBe(b.height);
 	const left = a.getContext('2d')!.getImageData(0, 0, a.width, a.height).data;

@@ -34,6 +34,9 @@
 	import { registerCommandProvider } from '#lib/components/command-palette/palette-store.svelte.ts';
 	import { createVideoEditorCommandProvider } from '#lib/components/command-palette/video-editor-commands.ts';
 	import { demoCommands } from '#lib/video-editor/commands/demo-commands.ts';
+	import { motionCommands } from '#lib/video-editor/commands/motion-commands.ts';
+	import { motionSession } from '#lib/video-editor/motion/motion-session.svelte.ts';
+	import { inspectorView } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 	import { cancelActivity, demoSession } from '#lib/video-editor/demo/session.svelte.ts';
 	import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 	import { contentCommands } from '#lib/video-editor/commands/content-commands.ts';
@@ -234,6 +237,7 @@
 				...timelineCommands,
 				...contentCommands,
 				...demoCommands,
+				...motionCommands,
 				...cutCommands,
 				...assemblyCommands,
 				...multicamCommands,
@@ -259,9 +263,27 @@
 		return () => {
 			cancelActivity();
 			demoSession.target = null;
+			motionSession.reset();
 			unregister();
 			editorCommands.setPresenter(null);
 		};
+	});
+
+	let handledHideToolKey = '';
+	$effect(() => {
+		if (!projectOpen || page.url.searchParams.get('tool') !== 'hide') {
+			handledHideToolKey = '';
+			return;
+		}
+		const key = `${displayedProject?.id ?? ''}:hide`;
+		if (handledHideToolKey === key) return;
+		const firstVideo = timelineStore.items.find((item) => item.type === 'video');
+		if (!firstVideo) return;
+		handledHideToolKey = key;
+		untrack(() => {
+			editorSelection.selectItem(firstVideo.id);
+			inspectorView.revealSection('hide');
+		});
 	});
 
 	// The command palette lists the open project's commands first.

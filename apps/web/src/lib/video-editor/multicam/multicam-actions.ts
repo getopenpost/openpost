@@ -233,6 +233,56 @@ function angleWindow(group: CameraGroup, piece: TimelineItem): AngleWindow | und
 		?.windows.find(({ item }) => item.mediaId === piece.mediaId);
 }
 
+/** Collect hiding that `angle` already has on any piece in the group or on its angle item. */
+function cameraHideAreas(
+	group: CameraGroup,
+	angle: GroupAngle,
+	target: TimelineItem,
+	excludeId?: string
+): TimelineItem['hideAreas'] {
+	const seen = new Map<string, NonNullable<TimelineItem['hideAreas']>[number]>();
+	for (const item of timelineStore.items) {
+		if (item.id === excludeId) continue;
+		if (
+			item.type === 'video' &&
+			item.multicam?.groupId === group.id &&
+			item.multicam.angleId === angle.id &&
+			item.mediaId === target.mediaId
+		) {
+			for (const area of item.hideAreas ?? []) {
+				if (!seen.has(area.id)) seen.set(area.id, area);
+			}
+		}
+	}
+	for (const area of target.hideAreas ?? []) {
+		if (!seen.has(area.id)) seen.set(area.id, area);
+	}
+	return seen.size > 0 ? [...seen.values()] : undefined;
+}
+
+/** Remember a piece's hiding on its angle inside the group before switching it to another camera. */
+function persistCameraHideAreas(piece: TimelineItem): void {
+	if (piece.type !== 'video' || !piece.multicam || !piece.hideAreas?.length) return;
+	const composition = sequenceStore.compositionById.get(piece.multicam.groupId);
+	if (!composition?.multicam) return;
+	const angle = composition.multicam.angles.find((entry) => entry.id === piece.multicam?.angleId);
+	if (!angle) return;
+	let changed = false;
+	const items = composition.items.map((entry) => {
+		if (
+			entry.type !== 'video' ||
+			entry.trackId !== angle.trackId ||
+			entry.mediaId !== piece.mediaId
+		) {
+			return entry;
+		}
+		if (entry.hideAreas === piece.hideAreas) return entry;
+		changed = true;
+		return { ...entry, hideAreas: piece.hideAreas };
+	});
+	if (changed) sequenceStore.updateComposition(composition.id, { items });
+}
+
 /** A camera's own effects, such as its colour match, change with it; the piece keeps the others. */
 function effectsFor(
 	piece: TimelineItem,
@@ -255,6 +305,21 @@ function switchedFile(
 	{ item: target }: AngleWindow
 ): TimelineItem {
 	const previous = angleWindow(group, piece)?.item;
+	const sameCamera =
+		piece.multicam?.groupId === group.id &&
+		piece.multicam.angleId === angle.id &&
+		piece.mediaId === target.mediaId;
+	let videoMotionPatch: Partial<TimelineItem> | undefined;
+	if (piece.type === 'video') {
+		if (!sameCamera) persistCameraHideAreas(piece);
+		const inheritedHide = sameCamera
+			? (piece.hideAreas ?? cameraHideAreas(group, angle, target, piece.id))
+			: cameraHideAreas(group, angle, target, piece.id);
+		videoMotionPatch = {
+			hideAreas: inheritedHide,
+			stabilization: sameCamera ? piece.stabilization : undefined
+		};
+	}
 	return {
 		...piece,
 		mediaId: target.mediaId,
@@ -267,7 +332,8 @@ function switchedFile(
 		...(piece.type === 'video' && {
 			effects: effectsFor(piece, previous, target),
 			...framingFor(piece, previous, target)
-		})
+		}),
+		...videoMotionPatch
 	};
 }
 

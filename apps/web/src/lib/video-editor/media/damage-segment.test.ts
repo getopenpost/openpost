@@ -409,8 +409,8 @@ describe('DamageSegmentEncoder', () => {
 		);
 		encoder.release();
 
-		// Bails out right after 15 consecutive heavy frames (frames 5..19 = 20 total calls), not 60.
+		// Bails out right after 8 consecutive heavy frames (frames 5..12 = 13 total calls), not 60.
 		expect(seg).toBeNull();
-		expect(calls).toBe(20);
+		expect(calls).toBe(13);
 	});
 });

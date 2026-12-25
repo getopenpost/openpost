@@ -23,7 +23,7 @@ import { analyzeTimelineStatics, type DamageMode } from '../export/static-plan';
 import type { Project } from '../project/types';
 import { mediaPool } from './pool.svelte';
 import { DirectPacketEncoder } from './direct-video-encoder';
-import { VIDEO_COLOR_SPACE } from './planar-picture';
+import { planarByteLength, VIDEO_COLOR_SPACE } from './planar-picture';
 import {
 	KEY_FRAME_SECONDS,
 	SPLICE_FAILED,
@@ -36,17 +36,93 @@ import type { IncrementalComposeOptions, IncrementalPicture } from './video-pict
 
 const NAL_IDR = 5;
 /** Above this fraction of dirty MBs on the probe frame, WebCodecs full-frame encoding is cheaper. */
-const PROBE_MAX_CHANGED_RATIO = 0.45;
+const PROBE_MAX_CHANGED_RATIO = 0.25;
 /** Above this fraction on a single frame (e.g. page scroll), force a fresh IDR to keep motion sharp. */
 const SCROLL_KEY_RATIO = 0.75;
 /** If a probed segment stays heavily active for this many consecutive frames, fall back to WebCodecs. */
-const PROBE_HEAVY_BAIL_STREAK = 15;
-const PROBE_HEAVY_RATIO = 0.55;
+const PROBE_HEAVY_BAIL_STREAK = 8;
+const PROBE_HEAVY_RATIO = 0.35;
+const PROBE_GRID_STRIPS = 64;
+const PROBE_STRIP_BYTES = 16;
+
+function changedFingerprintStrips(a: Uint8Array, b: Uint8Array, threshold = 2): number {
+	let changed = 0;
+	for (let s = 0; s < PROBE_GRID_STRIPS; s++) {
+		const base = s * PROBE_STRIP_BYTES;
+		for (let i = 0; i < PROBE_STRIP_BYTES; i++) {
+			if (Math.abs(a[base + i]! - b[base + i]!) > threshold) {
+				changed++;
+				break;
+			}
+		}
+	}
+	return changed;
+}
+
+/**
+ * Mark each 16x16 macroblock whose Y, U, and V samples match bit-for-bit between `a` and `b`.
+ * Used on frame 1 of a passing fingerprint probe so unchanged macroblocks still skip immediately.
+ */
+function exactUnchangedMask(
+	a: Uint8Array,
+	b: Uint8Array,
+	width: number,
+	height: number
+): { unchanged: Uint8Array; changedCount: number } {
+	const mbWidth = Math.ceil(width / 16);
+	const mbHeight = Math.ceil(height / 16);
+	const unchanged = new Uint8Array(mbWidth * mbHeight);
+	const cw = width >> 1;
+	const ch = height >> 1;
+	const uOff = width * height;
+	const vOff = uOff + cw * ch;
+	let changedCount = 0;
+
+	for (let mbY = 0; mbY < mbHeight; mbY++) {
+		const y0 = mbY * 16;
+		const y1 = Math.min(height, y0 + 16);
+		const cy0 = mbY * 8;
+		const cy1 = Math.min(ch, cy0 + 8);
+		const rowBase = mbY * mbWidth;
+		for (let mbX = 0; mbX < mbWidth; mbX++) {
+			const x0 = mbX * 16;
+			const x1 = Math.min(width, x0 + 16);
+			let same = true;
+			for (let y = y0; y < y1 && same; y++) {
+				const off = y * width + x0;
+				for (let x = 0; x < x1 - x0; x++) {
+					if (a[off + x] !== b[off + x]) {
+						same = false;
+						break;
+					}
+				}
+			}
+			if (same) {
+				const cx0 = mbX * 8;
+				const cx1 = Math.min(cw, cx0 + 8);
+				for (let y = cy0; y < cy1 && same; y++) {
+					const offU = uOff + y * cw + cx0;
+					const offV = vOff + y * cw + cx0;
+					for (let x = 0; x < cx1 - cx0; x++) {
+						if (a[offU + x] !== b[offU + x] || a[offV + x] !== b[offV + x]) {
+							same = false;
+							break;
+						}
+					}
+				}
+			}
+			if (same) unchanged[rowBase + mbX] = 1;
+			else changedCount++;
+		}
+	}
+	return { unchanged, changedCount };
+}
 
 /** Minimal interface implemented by `TimelineFrameRenderer` for damage-tracked segment encoding. */
 export interface DamageFrameSource {
 	expectUntil(frame: number): void;
 	resetIncremental(): void;
+	probeFingerprint?(): Uint8Array | 'untouched' | null;
 	render(frame: number): Promise<OffscreenCanvas>;
 	renderPicture(frame: number): Promise<VideoFrame>;
 	renderIncremental(
@@ -228,82 +304,199 @@ export class DamageSegmentEncoder {
 		let encoder: PartialAvcEncoder;
 
 		if (mode === 'probe') {
-			const inc0 = await this.renderer.renderIncremental(startFrame + firstFrame);
-			if (!inc0) return null;
-			if (frameCount === 1) {
+			let fastProbed = false;
+			if (fromMemory && canHandOff && frameCount >= 2 && this.renderer.probeFingerprint) {
+				const vf0 = await this.renderer.renderPicture(startFrame + firstFrame);
+				const fp0 = this.renderer.probeFingerprint();
+				if (fp0 === null) {
+					return this.finishWithWebCodecs(
+						segment,
+						packets,
+						0,
+						state,
+						0,
+						[vf0],
+						fromMemory,
+						onFrame
+					);
+				}
+				if (fp0 === 'untouched') {
+					vf0.close();
+				} else {
+					const vf1 = await this.renderer.renderPicture(startFrame + firstFrame + 1);
+					const fp1 = this.renderer.probeFingerprint();
+					if (
+						!(fp1 instanceof Uint8Array) ||
+						changedFingerprintStrips(fp0, fp1) > PROBE_GRID_STRIPS * PROBE_MAX_CHANGED_RATIO
+					) {
+						return this.finishWithWebCodecs(
+							segment,
+							packets,
+							0,
+							state,
+							0,
+							[vf0, vf1],
+							fromMemory,
+							onFrame
+						);
+					}
+					const expectedBytes = planarByteLength(this.settings.width, this.settings.height);
+					if (vf0.format !== 'I420' || vf0.allocationSize() !== expectedBytes) {
+						return this.finishWithWebCodecs(
+							segment,
+							packets,
+							0,
+							state,
+							0,
+							[vf0, vf1],
+							fromMemory,
+							onFrame
+						);
+					}
+					const frame0Bytes = new Uint8Array(expectedBytes);
+					try {
+						await vf0.copyTo(frame0Bytes);
+					} finally {
+						vf0.close();
+						vf1.close();
+					}
+					const inc1 = await this.renderer.renderIncremental(startFrame + firstFrame + 1);
+					if (!inc1) {
+						return this.finishWithWebCodecs(
+							segment,
+							packets,
+							0,
+							state,
+							0,
+							[frame0Bytes],
+							fromMemory,
+							onFrame
+						);
+					}
+					const { unchanged, changedCount } = exactUnchangedMask(
+						frame0Bytes,
+						inc1.planes,
+						this.settings.width,
+						this.settings.height
+					);
+					if (changedCount > inc1.mbCount * PROBE_MAX_CHANGED_RATIO) {
+						return this.finishWithWebCodecs(
+							segment,
+							packets,
+							0,
+							state,
+							0,
+							[frame0Bytes, inc1.planes],
+							fromMemory,
+							onFrame
+						);
+					}
+					encoder = await this.ensurePartialEncoder(keyInterval);
+					const res0 = encoder.encodeKeyFrame(frame0Bytes, state);
+					packets.push({
+						data: new Uint8Array(res0.packet),
+						type: res0.type,
+						timestamp: firstFrame / this.fps,
+						duration: 1 / this.fps
+					});
+					codedFrames++;
+					onFrame();
+
+					const res1 =
+						changedCount === 0
+							? encoder.encodeSkipFrame(state)
+							: encoder.encodeDeltaFrame(inc1.planes, { unchanged }, state);
+					if (res1.codedMacroblocks > 0) codedFrames++;
+					packets.push({
+						data: new Uint8Array(res1.packet),
+						type: res1.type,
+						timestamp: (firstFrame + 1) / this.fps,
+						duration: 1 / this.fps
+					});
+					onFrame();
+					startOffset = 2;
+					fastProbed = true;
+				}
+			}
+
+			if (!fastProbed) {
+				const inc0 = await this.renderer.renderIncremental(startFrame + firstFrame);
+				if (!inc0) return null;
+				if (frameCount === 1) {
+					encoder = await this.ensurePartialEncoder(keyInterval);
+					const res0 = encoder.encodeKeyFrame(inc0.planes, state);
+					packets.push({
+						data: new Uint8Array(res0.packet),
+						type: res0.type,
+						timestamp: firstFrame / this.fps,
+						duration: 1 / this.fps
+					});
+					onFrame();
+					return {
+						index: segment.index,
+						encodedFrames: 1,
+						decoderConfig: joinedDecoderConfig(this.joiner),
+						packets
+					};
+				}
+				// Hold frame 0 bytes while probing frame 1 so passing probes avoid re-composing frame 0.
+				const frame0Copy = inc0.planes.slice();
+				const inc1 = await this.renderer.renderIncremental(startFrame + firstFrame + 1);
+				if (!inc1) {
+					if (canHandOff) {
+						return this.finishWithWebCodecs(
+							segment,
+							packets,
+							0,
+							state,
+							0,
+							[frame0Copy],
+							fromMemory,
+							onFrame
+						);
+					}
+					return null;
+				}
+				if (inc1.changedCount > inc1.mbCount * PROBE_MAX_CHANGED_RATIO) {
+					if (canHandOff) {
+						return this.finishWithWebCodecs(
+							segment,
+							packets,
+							0,
+							state,
+							0,
+							[frame0Copy, inc1.planes],
+							fromMemory,
+							onFrame
+						);
+					}
+					return null;
+				}
 				encoder = await this.ensurePartialEncoder(keyInterval);
-				const res0 = encoder.encodeKeyFrame(inc0.planes, state);
+				const res0 = encoder.encodeKeyFrame(frame0Copy, state);
 				packets.push({
 					data: new Uint8Array(res0.packet),
 					type: res0.type,
 					timestamp: firstFrame / this.fps,
 					duration: 1 / this.fps
 				});
+				codedFrames++;
 				onFrame();
-				return {
-					index: segment.index,
-					encodedFrames: 1,
-					decoderConfig: joinedDecoderConfig(this.joiner),
-					packets
-				};
-			}
-			// Hold frame 0 bytes while probing frame 1 so passing probes avoid re-composing frame 0.
-			const frame0Copy = inc0.planes.slice();
-			const inc1 = await this.renderer.renderIncremental(startFrame + firstFrame + 1);
-			if (!inc1) {
-				if (canHandOff) {
-					return this.finishWithWebCodecs(
-						segment,
-						packets,
-						0,
-						state,
-						0,
-						[frame0Copy],
-						fromMemory,
-						onFrame
-					);
-				}
-				return null;
-			}
-			if (inc1.changedCount > inc1.mbCount * PROBE_MAX_CHANGED_RATIO) {
-				if (canHandOff) {
-					return this.finishWithWebCodecs(
-						segment,
-						packets,
-						0,
-						state,
-						0,
-						[frame0Copy, inc1.planes.slice()],
-						fromMemory,
-						onFrame
-					);
-				}
-				return null;
-			}
-			encoder = await this.ensurePartialEncoder(keyInterval);
-			const res0 = encoder.encodeKeyFrame(frame0Copy, state);
-			packets.push({
-				data: new Uint8Array(res0.packet),
-				type: res0.type,
-				timestamp: firstFrame / this.fps,
-				duration: 1 / this.fps
-			});
-			codedFrames++;
-			onFrame();
 
-			const res1 =
-				inc1.changedCount === 0
-					? encoder.encodeSkipFrame(state)
-					: encoder.encodeDeltaFrame(inc1.planes, { unchanged: inc1.unchanged }, state);
-			if (res1.codedMacroblocks > 0) codedFrames++;
-			packets.push({
-				data: new Uint8Array(res1.packet),
-				type: res1.type,
-				timestamp: (firstFrame + 1) / this.fps,
-				duration: 1 / this.fps
-			});
-			onFrame();
-			startOffset = 2;
+				const res1 =
+					inc1.changedCount === 0
+						? encoder.encodeSkipFrame(state)
+						: encoder.encodeDeltaFrame(inc1.planes, { unchanged: inc1.unchanged }, state);
+				if (res1.codedMacroblocks > 0) codedFrames++;
+				packets.push({
+					data: new Uint8Array(res1.packet),
+					type: res1.type,
+					timestamp: (firstFrame + 1) / this.fps,
+					duration: 1 / this.fps
+				});
+				onFrame();
+				startOffset = 2;
+			}
 		} else {
 			encoder = await this.ensurePartialEncoder(keyInterval);
 		}
@@ -351,7 +544,7 @@ export class DamageSegmentEncoder {
 								codedFrames,
 								state,
 								offset,
-								[inc.planes.slice()],
+								[inc.planes],
 								fromMemory,
 								onFrame
 							);
@@ -393,7 +586,7 @@ export class DamageSegmentEncoder {
 		prefixCodedFrames: number,
 		state: JoinState,
 		resumeOffset: number,
-		prefetchedPlanes: readonly Uint8Array<ArrayBuffer>[],
+		prefetched: readonly (VideoFrame | Uint8Array<ArrayBuffer>)[],
 		fromMemory: boolean,
 		onFrame: () => void
 	): Promise<EncodedVideoSegment | null> {
@@ -405,6 +598,14 @@ export class DamageSegmentEncoder {
 		const start = KEY_FRAME_SECONDS;
 		let webPackets: EncodedVideoSegment['packets'] = [];
 		let decoderConfig: VideoDecoderConfig | undefined;
+		let consumedPrefetched = 0;
+
+		const closeRemainingPrefetched = (): void => {
+			for (let i = consumedPrefetched; i < prefetched.length; i++) {
+				const item = prefetched[i]!;
+				if (item instanceof VideoFrame) item.close();
+			}
+		};
 
 		if (settings.encoderConfig && typeof VideoEncoder !== 'undefined') {
 			const encoder = new DirectPacketEncoder(settings.encoderConfig, {
@@ -415,14 +616,19 @@ export class DamageSegmentEncoder {
 			});
 			try {
 				this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
-				for (let i = 0; i < prefetchedPlanes.length; i++) {
-					const frame = new VideoFrame(prefetchedPlanes[i]!, {
-						format: 'I420',
-						codedWidth: width,
-						codedHeight: height,
-						timestamp: 0,
-						colorSpace: VIDEO_COLOR_SPACE
-					});
+				for (let i = 0; i < prefetched.length; i++) {
+					const item = prefetched[i]!;
+					const frame =
+						item instanceof VideoFrame
+							? item
+							: new VideoFrame(item, {
+									format: 'I420',
+									codedWidth: width,
+									codedHeight: height,
+									timestamp: 0,
+									colorSpace: VIDEO_COLOR_SPACE
+								});
+					consumedPrefetched = i + 1;
 					try {
 						await encoder.add(frame, start + i / fps);
 					} finally {
@@ -430,7 +636,7 @@ export class DamageSegmentEncoder {
 					}
 					onFrame();
 				}
-				for (let offset = resumeOffset + prefetchedPlanes.length; offset < frameCount; offset++) {
+				for (let offset = resumeOffset + prefetched.length; offset < frameCount; offset++) {
 					const picture = fromMemory
 						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
 						: await this.renderer.render(startFrame + firstFrame + offset);
@@ -445,6 +651,7 @@ export class DamageSegmentEncoder {
 				decoderConfig = finished.decoderConfig;
 				webPackets = finished.packets;
 			} catch (error) {
+				closeRemainingPrefetched();
 				encoder.close();
 				throw error;
 			}
@@ -475,14 +682,19 @@ export class DamageSegmentEncoder {
 
 			try {
 				this.renderer.expectUntil(startFrame + firstFrame + frameCount - 1);
-				for (let i = 0; i < prefetchedPlanes.length; i++) {
-					const frame = new VideoFrame(prefetchedPlanes[i]!, {
-						format: 'I420',
-						codedWidth: width,
-						codedHeight: height,
-						timestamp: 0,
-						colorSpace: VIDEO_COLOR_SPACE
-					});
+				for (let i = 0; i < prefetched.length; i++) {
+					const item = prefetched[i]!;
+					const frame =
+						item instanceof VideoFrame
+							? item
+							: new VideoFrame(item, {
+									format: 'I420',
+									codedWidth: width,
+									codedHeight: height,
+									timestamp: 0,
+									colorSpace: VIDEO_COLOR_SPACE
+								});
+					consumedPrefetched = i + 1;
 					const sample = new VideoSample(frame, {
 						timestamp: start + i / fps,
 						duration: 1 / fps
@@ -494,7 +706,7 @@ export class DamageSegmentEncoder {
 					}
 					onFrame();
 				}
-				for (let offset = resumeOffset + prefetchedPlanes.length; offset < frameCount; offset++) {
+				for (let offset = resumeOffset + prefetched.length; offset < frameCount; offset++) {
 					const picture = fromMemory
 						? await this.renderer.renderPicture(startFrame + firstFrame + offset)
 						: await this.renderer.render(startFrame + firstFrame + offset);
@@ -511,6 +723,7 @@ export class DamageSegmentEncoder {
 				}
 				await output.finalize();
 			} catch (error) {
+				closeRemainingPrefetched();
 				await output.cancel().catch(() => undefined);
 				throw error;
 			}

@@ -1,7 +1,7 @@
 import { EditorAgentOperationError } from './browser-relay';
 
-const PREVIEW_MAX_EDGE = 640;
-const PREVIEW_QUALITY = 0.78;
+export const PREVIEW_MAX_EDGE = 640;
+export const PREVIEW_QUALITY = 0.78;
 /** Contact sheets carry many small frames, so they give up quality before size. */
 const SHEET_QUALITIES = [0.8, 0.68, 0.55, 0.4];
 const PREVIEW_MAX_BYTES = 768 * 1024;
@@ -45,6 +45,31 @@ async function encodeEditorCanvas(
 
 export function encodeEditorSheet(canvas: OffscreenCanvas): Promise<EncodedPreview> {
 	return encodeEditorCanvas(canvas, SHEET_QUALITIES);
+}
+
+/** Encode an already-bounded preview canvas directly as JPEG without a PNG round-trip. */
+export function encodeEditorPreviewCanvas(canvas: OffscreenCanvas): Promise<EncodedPreview> {
+	return encodeEditorCanvas(canvas, [PREVIEW_QUALITY]);
+}
+
+/** Wrap an already-encoded bounded JPEG blob directly for the relay without re-decoding it. */
+export async function encodeEditorJpegPreview(
+	blob: Blob,
+	width: number,
+	height: number
+): Promise<EncodedPreview> {
+	if (blob.size > PREVIEW_MAX_BYTES) {
+		throw new EditorAgentOperationError(
+			'preview_too_large',
+			'Preview exceeds the safe response limit'
+		);
+	}
+	return {
+		mime_type: 'image/jpeg',
+		width_px: width,
+		height_px: height,
+		image_base64: encodeBase64(new Uint8Array(await blob.arrayBuffer()))
+	};
 }
 
 export async function encodeEditorPreview(blob: Blob): Promise<EncodedPreview> {

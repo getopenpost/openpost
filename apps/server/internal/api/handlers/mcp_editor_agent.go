@@ -28,8 +28,14 @@ const editorExportMaxWaitSeconds = 50
 // editorAnalysisWait leaves room for the last browser reply within that timeout.
 const editorAnalysisWait = 35 * time.Second
 
-// editorJobPollInterval is how often a waiting call asks the browser again.
-var editorJobPollInterval = 5 * time.Second
+// editorJobPollInterval bounds the backoff when a browser replies "running"
+// without holding the call open (for example, legacy tabs or instant mocks).
+var editorJobPollInterval = 500 * time.Millisecond
+
+// editorJobLongPollSlice caps each browser-side status wait slice to 2s so
+// legacy single-flight tabs stay responsive and concurrent tabs still wake
+// immediately when an export settles.
+const editorJobLongPollSlice = 2 * time.Second
 
 func editorAgentSchema(fields map[string]any, required ...string) map[string]any {
 	properties := map[string]any{
@@ -606,17 +612,39 @@ func handleEditorWorkRequest(ctx context.Context, relay *editoragent.Relay, work
 }
 
 // waitForEditorJob repeats a call while the browser's job behind it runs, for at most the given time.
+// When the browser itself holds the call open (long-poll), the next slice starts immediately with
+// no multi-second dead sleep between rounds.
 func waitForEditorJob(ctx context.Context, relay *editoragent.Relay, workspaceID, userID, operation string, args map[string]any, wait time.Duration) (any, *mcpError) {
 	deadline := time.Now().Add(wait)
 	for {
-		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
-		if rpcErr != nil || !editorJobRunning(reply) || time.Now().Add(editorJobPollInterval).After(deadline) {
+		remaining := time.Until(deadline)
+		callArgs := args
+		if operation == "export_status" && remaining > 0 {
+			slice := min(remaining, editorJobLongPollSlice)
+			callArgs = make(map[string]any, len(args)+1)
+			for key, value := range args {
+				callArgs[key] = value
+			}
+			callArgs["wait_ms"] = int(slice / time.Millisecond)
+		}
+		started := time.Now()
+		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, callArgs)
+		if rpcErr != nil || !editorJobRunning(reply) {
 			return reply, rpcErr
+		}
+		remaining = time.Until(deadline)
+		if remaining <= 0 {
+			return reply, rpcErr
+		}
+		// If the browser already long-polled, avoid sleeping seconds before the next check.
+		pause := min(remaining, editorJobPollInterval)
+		if time.Since(started) >= editorJobPollInterval {
+			pause = min(remaining, 25*time.Millisecond)
 		}
 		select {
 		case <-ctx.Done():
 			return reply, nil
-		case <-time.After(editorJobPollInterval):
+		case <-time.After(pause):
 		}
 	}
 }

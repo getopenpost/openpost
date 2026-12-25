@@ -10,7 +10,7 @@ export interface PropertyGestureOptions {
 	 * Writes `value` to the timeline without history: `phase` is 'input' while
 	 * previewing (may be throttled) and 'commit' for the final value.
 	 */
-	write: (value: number, phase: 'input' | 'commit') => void;
+	write: (value: number, phase: 'input' | 'commit', baseline?: TimelineSnapshot) => void;
 	/** False while the target is locked or missing; the gesture then does nothing. */
 	enabled?: () => boolean;
 	/** Schedules autosave after a commit that changed the project. */
@@ -42,7 +42,7 @@ export function createPropertyGesture(options: PropertyGestureOptions): ControlG
 		if (pending === null || !before) return;
 		const value = pending;
 		pending = null;
-		options.write(value, 'input');
+		options.write(value, 'input', before);
 	}
 
 	return {
@@ -64,7 +64,7 @@ export function createPropertyGesture(options: PropertyGestureOptions): ControlG
 			}
 			const start = before ?? captureSnapshot();
 			before = null;
-			options.write(value, 'commit');
+			options.write(value, 'commit', start);
 			if (commandHistory.addUndoEntry(options.command(), start)) options.onedit?.();
 		},
 		oncancel() {

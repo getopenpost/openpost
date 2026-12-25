@@ -640,7 +640,9 @@ export class TimelineFrameRenderer {
 			const media = mediaPool.get(resolvedItem.mediaId);
 			if (!media) return null;
 			// Transition branches can request the same image concurrently.
-			pendingBitmap = resolveMediaBlob(media).then((blob) => createImageBitmap(blob));
+			pendingBitmap = resolveMediaBlob(media).then((blob) =>
+				createImageBitmap(blob, { imageOrientation: 'from-image' })
+			);
 			this.imageCache.set(resolvedItem.mediaId, pendingBitmap);
 		}
 		const bitmap = await pendingBitmap;
@@ -686,7 +688,8 @@ export class TimelineFrameRenderer {
 			referenceSize: {
 				width: this.project.metadata.width,
 				height: this.project.metadata.height
-			}
+			},
+			fps: this.fps
 		});
 		return this.stackCompositor;
 	}

@@ -46,6 +46,7 @@ import {
 	setClipFades,
 	setClipGain,
 	setClipSpeed,
+	setClipSpeedRamp,
 	splitClips,
 	transformItem,
 	trimClip
@@ -59,7 +60,9 @@ import type { TimelineItem } from '../project/types';
 import {
 	addCrossfadeAfter,
 	applyTransitionAtClip,
-	setTransitionPresentation
+	applyTransitionAtClips,
+	setTransitionPresentation,
+	setTransitionProperties
 } from '../timeline/actions/transition-edits';
 import { copyColorGradeFromItem, pasteColorGradeToItems } from '../effects/color-grade-clipboard';
 import { conformReversePreview } from '../media/reverse-conform-service';
@@ -690,13 +693,28 @@ const applyTransitionCommand = defineEditorCommand({
 	id: 'transition.apply',
 	label: m.video_editor_transition,
 	scope: 'timeline',
+	description:
+		'Put a transition at the next cut of a clip, at the cuts after many clips with itemIds, or restyle one with transitionId. presentation is a built-in transition id or the reference of one made with transition.define; properties sets its controls. Clips it cannot be placed on come back in skipped.',
 	args: z.object({
 		presentation: z.string().min(1),
 		direction: z.enum(['from-left', 'from-right', 'from-top', 'from-bottom']).optional(),
 		itemId: z.string().min(1).optional(),
-		transitionId: z.string().min(1).optional()
+		itemIds: z.array(z.string().min(1)).min(1).max(200).optional(),
+		transitionId: z.string().min(1).optional(),
+		properties: z
+			.record(
+				z.string(),
+				z.union([z.number(), z.string(), z.tuple([z.number(), z.number(), z.number()])])
+			)
+			.optional()
 	}),
 	run: (ctx, args) => {
+		if (args.itemIds) {
+			const result = applyTransitionAtClips({ ...args, itemIds: args.itemIds });
+			return result.transitionIds.length > 0
+				? { ok: true, changed: true, ...result }
+				: commandFailure('no-neighbor', m.video_editor_no_neighbor(), { tone: 'info' });
+		}
 		const transitionId = args.transitionId ?? (args.itemId ? null : editorSelection.transitionId);
 		let result;
 		if (transitionId) {
@@ -741,6 +759,7 @@ const applyTransitionCommand = defineEditorCommand({
 		const { presentation } = normalizeTransitionPresentation(args.presentation);
 		videoLibrary.recordChoice(`${videoLibrary.scope}:transition:${presentation}`, presentation);
 		const created = result.transitionId;
+		if (args.properties) setTransitionProperties(created, args.properties);
 		if (!transitionId) updateSelection(ctx, () => editorSelection.selectTransition(created));
 		return { ...result, changed: true };
 	}
@@ -1037,17 +1056,99 @@ export const duplicateClipsCommand = defineEditorCommand({
 	}
 });
 
+const namedEasingArg = z.enum([
+	'linear',
+	'hold',
+	'smooth',
+	'ease-in',
+	'ease-out',
+	'snappy',
+	'anticipate',
+	'overshoot',
+	'gentle-spring',
+	'bouncy-spring',
+	'snappy-spring',
+	'wobbly-spring'
+]);
+
+const speedRampPointArg = z.object({
+	sourceSeconds: z.number().finite().nonnegative().optional(),
+	clipSeconds: z.number().finite().nonnegative().optional(),
+	rate: z.number().positive().max(16),
+	easing: namedEasingArg.optional()
+});
+
 export const setClipSpeedCommand = defineEditorCommand({
 	id: 'clip.speed',
 	label: m.video_editor_clip_speed,
 	scope: 'timeline',
+	description:
+		'Change the constant playback rate (0.1 to 16) of one clip (itemId) or many clips (itemIds) in one undo step. By default ripple is true, so later clips, sync-locked tracks, markers, captions and contained overlays follow without gaps or overlap rejections. Set ripple false to keep other clips in place; returns each changed clip with its new start and duration.',
 	args: z.object({
-		itemId: z.string().min(1),
-		rate: z.number().positive().max(16)
+		itemId: z.string().min(1).optional(),
+		itemIds: ids.min(1).optional(),
+		rate: z.number().positive().max(16),
+		ripple: z.boolean().optional()
 	}),
 	run: (_ctx, args) => {
 		const result = setClipSpeed(args);
-		return result.ok ? { ...result, changed: true } : targetFailure(result);
+		if (!result.ok) {
+			if (result.code === 'occupied' && result.minFittingRate !== undefined) {
+				return {
+					...commandFailure(
+						'occupied',
+						m.video_editor_clip_speed_blocked_fit({ rate: result.minFittingRate.toFixed(2) }),
+						{ silent: true }
+					),
+					minFittingRate: result.minFittingRate
+				};
+			}
+			return targetFailure(result);
+		}
+		const notice = syncLockCutNotice(result.syncLockCuts);
+		return {
+			ok: true,
+			changed: true,
+			itemIds: result.changed,
+			clips: result.clips,
+			shifted: result.shifted,
+			syncLockCuts: result.syncLockCuts,
+			...(notice && { notice, tone: 'info' as const, undoable: true })
+		};
+	}
+});
+
+export const setClipSpeedRampCommand = defineEditorCommand({
+	id: 'clip.speedRamp',
+	label: m.video_editor_command_speed_ramp,
+	scope: 'timeline',
+	description:
+		'Set a variable-speed curve on one clip (itemId) or many clips (itemIds) in one undo step, or pass an empty points array to clear the ramp. Each point gives either sourceSeconds (media seconds) or clipSeconds (seconds from clip start) with a rate (0.1 to 16) and optional outgoing easing curve. By default ripple is true, rebuilding transcript captions and moving later clips and markers.',
+	args: z.object({
+		itemId: z.string().min(1).optional(),
+		itemIds: ids.min(1).optional(),
+		points: z.array(speedRampPointArg),
+		easing: namedEasingArg.optional(),
+		ripple: z.boolean().optional()
+	}),
+	run: (_ctx, args) => {
+		const result = setClipSpeedRamp(args);
+		if (!result.ok) {
+			return {
+				...commandFailure(result.code, result.message ?? result.code, { silent: true }),
+				itemId: result.itemId
+			};
+		}
+		const notice = syncLockCutNotice(result.syncLockCuts);
+		return {
+			ok: true,
+			changed: true,
+			itemIds: result.changed,
+			clips: result.clips,
+			shifted: result.shifted,
+			syncLockCuts: result.syncLockCuts,
+			...(notice && { notice, tone: 'info' as const, undoable: true })
+		};
 	}
 });
 
@@ -1141,6 +1242,7 @@ export const timelineCommands = [
 	unlinkClipsCommand,
 	detachAudioCommand,
 	setClipSpeedCommand,
+	setClipSpeedRampCommand,
 	transformItemCommand,
 	setClipGainCommand,
 	setClipFadesCommand,

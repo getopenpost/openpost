@@ -3,9 +3,18 @@
  *
  * Bump `RENDER_AHEAD_VERSION` whenever compositing, text rasterization, colour handling,
  * splicing, audio mixing, or packet encoding changes in a way that alters output pixels or bytes.
+ * SvelteKit's build `version` is also included in every key and manifest so app updates purge
+ * older builds' pieces automatically even if the manual constant is not bumped.
  */
+import { version as svelteKitBuildVersion } from '$app/env';
 
 export const RENDER_AHEAD_VERSION = 1;
+
+/** Current app build version from SvelteKit (`$app/env`), invalidating pieces across deploys. */
+export const RENDER_AHEAD_APP_VERSION: string = svelteKitBuildVersion || 'dev';
+
+/** Maximum encoded piece bytes allowed to wait in RAM for OPFS disk writes before skipping saves. */
+export const RENDER_AHEAD_MAX_PENDING_WRITE_BYTES = 64 * 1024 * 1024; // 64 MiB
 
 /** Idle time after the last edit, scrub, play, or interaction before render-ahead begins. */
 export const RENDER_AHEAD_QUIET_MS = 2_000;

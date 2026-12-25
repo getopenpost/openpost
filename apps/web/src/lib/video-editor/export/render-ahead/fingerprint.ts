@@ -33,7 +33,7 @@ import {
 } from '../../media/render-segments';
 import type { RenderQuality } from '../render-bitrate';
 import type { TextFontFace } from '../../typography/text-fonts.svelte';
-import { RENDER_AHEAD_VERSION } from './version';
+import { RENDER_AHEAD_APP_VERSION, RENDER_AHEAD_VERSION } from './version';
 
 /** Top-level Project fields that cannot change rendered pixels or bytes. */
 export const IGNORED_PROJECT_FIELDS: ReadonlySet<string> = new Set([
@@ -205,12 +205,35 @@ export interface PieceFingerprintEnvironment {
 	hardware: boolean;
 	/** Live encoder stream configuration key (from describeEncoder) when known. */
 	encoderConfigKey?: string;
-	/** Page font faces passed to workers (defaults to live document fonts when omitted). */
+	/** Page font faces passed to workers (`pageFontFaces()`). */
 	fonts?: readonly TextFontFace[];
 	/** Joined stream description bytes when splicing is active for this export. */
 	joinDescription?: Uint8Array | null;
 	/** Optional renderer version override for tests. */
 	rendererVersion?: number;
+	/** Optional SvelteKit app build version override for tests. */
+	appVersion?: string;
+}
+
+export interface VideoFingerprintContext {
+	project: Project;
+	burnSubtitles: boolean;
+	definitionsById: ReadonlyMap<string, CustomDefinition>;
+	compositionsById: ReadonlyMap<string, SubComposition>;
+	compositionKeyById: ReadonlyMap<string, string>;
+	mediaById: ReadonlyMap<string, MediaMetadata>;
+	trackById: ReadonlyMap<string, TimelineTrack>;
+	sortedTracks: readonly TimelineTrack[];
+	itemsById: ReadonlyMap<string, TimelineItem>;
+	timedVisualItems: readonly TimelineItem[];
+	timedVisualPrefixMaxEnd: readonly number[];
+	sequenceColorGradeItems: readonly TimelineItem[];
+	itemsByOriginGroup: ReadonlyMap<string, readonly TimelineItem[]>;
+	preparedTransitions: ReturnType<typeof prepareTransitionBlends>;
+	transitionPrefixMaxEnd: readonly number[];
+	pointerTrackById: ReadonlyMap<string, { id: string; samples: unknown[]; buttons: unknown[] }>;
+	timelineExtras: Record<string, unknown>;
+	projectRest: Record<string, unknown>;
 }
 
 export interface VideoPieceFingerprintInput {
@@ -219,12 +242,17 @@ export interface VideoPieceFingerprintInput {
 	settings: VideoSegmentSettings;
 	segment: VideoSegment;
 	environment: PieceFingerprintEnvironment;
+	/** Optional precomputed pass context (reuses transition windows and sorted item index across segments). */
+	context?: VideoFingerprintContext;
+	/** Optional precomputed font descriptor (avoids re-sorting per segment). */
+	fontsDescriptor?: readonly unknown[];
 }
 
 export interface AudioFingerprintInput {
 	job: AudioEncodeJob;
 	media: readonly MediaMetadata[];
 	rendererVersion?: number;
+	appVersion?: string;
 }
 
 function toHex(bytes: Uint8Array): string {
@@ -478,41 +506,14 @@ function transitionUsesAbsoluteTime(
 	return /\btime\b/.test(code);
 }
 
-/** Deterministic font snapshot without ephemeral per-session WeakMap IDs. */
-export function stableFontsDescriptor(explicitFonts?: readonly TextFontFace[]): unknown[] {
-	const out: unknown[] = [];
-	if (explicitFonts && explicitFonts.length > 0) {
-		const sorted = [...explicitFonts].map((face) => canonicalJson(face)).sort();
-		out.push(['page', sorted]);
-	}
-	const fonts = globalThis.document?.fonts ?? (globalThis as { fonts?: FontFaceSet }).fonts;
-	if (fonts) {
-		const entries: string[] = [];
-		for (const face of fonts) {
-			entries.push(
-				canonicalJson({
-					status: face.status,
-					family: face.family,
-					style: face.style,
-					weight: face.weight,
-					stretch: face.stretch,
-					unicodeRange: face.unicodeRange,
-					featureSettings: face.featureSettings,
-					display: face.display,
-					variationSettings:
-						'variationSettings' in face ? String(face.variationSettings) : undefined,
-					variant: 'variant' in face ? String(face.variant) : undefined,
-					sizeAdjust: 'sizeAdjust' in face ? String(face.sizeAdjust) : undefined,
-					ascentOverride: face.ascentOverride,
-					descentOverride: face.descentOverride,
-					lineGapOverride: face.lineGapOverride
-				})
-			);
-		}
-		entries.sort();
-		out.push(['loaded', entries]);
-	}
-	return out;
+/**
+ * Deterministic font snapshot of the exact faces passed to render workers (`pageFontFaces()`).
+ * Unrelated UI fonts loaded in `document.fonts` are intentionally ignored so opening dialogs or
+ * font pickers never invalidates prepared pieces.
+ */
+export function stableFontsDescriptor(explicitFonts?: readonly TextFontFace[]): string[] {
+	if (!explicitFonts || explicitFonts.length === 0) return [];
+	return [...explicitFonts].map((face) => canonicalJson(face)).sort();
 }
 
 function normalizeKeyframeTrack(track: unknown): unknown {
@@ -643,59 +644,216 @@ function normalizeMediaEntry(media: MediaMetadata): Record<string, unknown> {
 	return copyAllExcept(media as unknown as Record<string, unknown>, IGNORED_MEDIA_FIELDS);
 }
 
+interface PrecomputedGraphIndex {
+	trackById: ReadonlyMap<string, TimelineTrack>;
+	sortedTracks: readonly TimelineTrack[];
+	itemsById: ReadonlyMap<string, TimelineItem>;
+	timedVisualItems: readonly TimelineItem[];
+	timedVisualPrefixMaxEnd: readonly number[];
+	sequenceColorGradeItems: readonly TimelineItem[];
+	itemsByOriginGroup: ReadonlyMap<string, readonly TimelineItem[]>;
+	preparedTransitions: ReturnType<typeof prepareTransitionBlends>;
+	transitionPrefixMaxEnd: readonly number[];
+	pointerTrackById: ReadonlyMap<string, { id: string; samples: unknown[]; buttons: unknown[] }>;
+}
+
+function buildGraphIndex(
+	tracks: readonly TimelineTrack[],
+	items: readonly TimelineItem[],
+	transitions: readonly TimelineTransition[],
+	pointerTracks: readonly { id: string; samples: unknown[]; buttons: unknown[] }[] | undefined,
+	burnSubtitles: boolean
+): PrecomputedGraphIndex {
+	const trackById = new Map(tracks.map((t) => [t.id, t]));
+	const sortedTracks = [...tracks].sort((a, b) => a.order - b.order);
+	const itemsById = new Map<string, TimelineItem>();
+	const timedVisualItems: TimelineItem[] = [];
+	const sequenceColorGradeItems: TimelineItem[] = [];
+	const itemsByOriginGroup = new Map<string, TimelineItem[]>();
+
+	for (const item of items) {
+		itemsById.set(item.id, item);
+		const originGroup = item.originId ?? item.id;
+		let group = itemsByOriginGroup.get(originGroup);
+		if (!group) {
+			group = [];
+			itemsByOriginGroup.set(originGroup, group);
+		}
+		group.push(item);
+		if (item.disabled || item.type === 'audio') continue;
+		if (!burnSubtitles && item.type === 'subtitle') continue;
+		if (item.sequenceColorGrade) {
+			sequenceColorGradeItems.push(item);
+		} else {
+			timedVisualItems.push(item);
+		}
+	}
+
+	timedVisualItems.sort((a, b) => a.from - b.from);
+	const timedVisualPrefixMaxEnd: number[] = new Array(timedVisualItems.length);
+	let maxEnd = -Infinity;
+	for (let i = 0; i < timedVisualItems.length; i++) {
+		const item = timedVisualItems[i]!;
+		const end = item.from + item.durationInFrames;
+		if (end > maxEnd) maxEnd = end;
+		timedVisualPrefixMaxEnd[i] = maxEnd;
+	}
+
+	const preparedTransitions = prepareTransitionBlends([...transitions], itemsById).sort(
+		(a, b) => a.window.startFrame - b.window.startFrame
+	);
+	const transitionPrefixMaxEnd: number[] = new Array(preparedTransitions.length);
+	let maxTrEnd = -Infinity;
+	for (let i = 0; i < preparedTransitions.length; i++) {
+		const end = preparedTransitions[i]!.window.endFrame;
+		if (end > maxTrEnd) maxTrEnd = end;
+		transitionPrefixMaxEnd[i] = maxTrEnd;
+	}
+
+	const pointerTrackById = new Map((pointerTracks ?? []).map((p) => [p.id, p]));
+
+	return {
+		trackById,
+		sortedTracks,
+		itemsById,
+		timedVisualItems,
+		timedVisualPrefixMaxEnd,
+		sequenceColorGradeItems,
+		itemsByOriginGroup,
+		preparedTransitions,
+		transitionPrefixMaxEnd,
+		pointerTrackById
+	};
+}
+
+/** Upper bound: count of elements with `getStart(arr[i]) < target`. */
+function upperBoundStart<T>(
+	arr: readonly T[],
+	target: number,
+	getStart: (entry: T) => number
+): number {
+	let lo = 0;
+	let hi = arr.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (getStart(arr[mid]!) < target) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+
+/**
+ * Precompute project, track, item, transition, and media lookups once for an entire pass so
+ * fingerprinting hundreds of segments (e.g. a 30-minute timeline) stays O(log N + K) per segment.
+ */
+export function createVideoFingerprintContext(
+	project: Project,
+	media: readonly MediaMetadata[],
+	burnSubtitles: boolean
+): VideoFingerprintContext {
+	const definitionsById = new Map<string, CustomDefinition>();
+	for (const def of project.definitions ?? []) {
+		definitionsById.set(def.id, def);
+	}
+	const compositionsById = new Map<string, SubComposition>();
+	for (const comp of project.timeline?.compositions ?? []) {
+		compositionsById.set(comp.id, comp);
+	}
+	const sortedCompIds = [...compositionsById.keys()].sort();
+	const compositionKeyById = new Map(sortedCompIds.map((id, idx) => [id, `c${idx}`]));
+	const mediaById = new Map(media.map((entry) => [entry.id, entry]));
+
+	const index = buildGraphIndex(
+		project.timeline?.tracks ?? [],
+		project.timeline?.items ?? [],
+		project.timeline?.transitions ?? [],
+		project.timeline?.pointerTracks,
+		burnSubtitles
+	);
+
+	const timelineExtras = project.timeline
+		? copyAllExcept(
+				project.timeline as unknown as Record<string, unknown>,
+				IGNORED_VIDEO_TIMELINE_FIELDS
+			)
+		: {};
+	const projectRest = copyAllExcept(
+		project as unknown as Record<string, unknown>,
+		IGNORED_PROJECT_FIELDS
+	);
+
+	return {
+		project,
+		burnSubtitles,
+		definitionsById,
+		compositionsById,
+		compositionKeyById,
+		mediaById,
+		...index,
+		timelineExtras,
+		projectRest
+	};
+}
+
 function normalizeTimelineGraph(input: {
-	tracks: readonly TimelineTrack[];
-	items: readonly TimelineItem[];
-	transitions: readonly TimelineTransition[];
-	pointerTracks: readonly { id: string; samples: unknown[]; buttons: unknown[] }[] | undefined;
+	index: PrecomputedGraphIndex;
 	origin: number;
 	windowStart: number;
 	windowEnd: number;
-	burnSubtitles: boolean;
 	definitionsById: ReadonlyMap<string, CustomDefinition>;
 	compositionKeyById: ReadonlyMap<string, string>;
 	referencedMediaIds: Set<string>;
 	referencedCompIds: Set<string>;
 }): { graph: Record<string, unknown>; usesAbsoluteTime: boolean } {
 	const {
-		tracks,
-		items,
-		transitions,
-		pointerTracks,
+		index,
 		origin,
 		windowStart,
 		windowEnd,
-		burnSubtitles,
 		definitionsById,
 		compositionKeyById,
 		referencedMediaIds,
 		referencedCompIds
 	} = input;
 
-	const trackById = new Map(tracks.map((t) => [t.id, t]));
-	const sortedTracks = [...tracks].sort((a, b) => a.order - b.order);
+	const {
+		trackById,
+		sortedTracks,
+		itemsById,
+		timedVisualItems,
+		timedVisualPrefixMaxEnd,
+		sequenceColorGradeItems,
+		itemsByOriginGroup,
+		preparedTransitions,
+		transitionPrefixMaxEnd,
+		pointerTrackById
+	} = index;
 
-	const itemsById = new Map(items.map((item) => [item.id, item]));
-	const preparedTransitions = prepareTransitionBlends(
-		[...transitions],
-		itemsById as Map<string, TimelineItem>
-	);
-
-	// Select items that can affect any frame in [windowStart, windowEnd).
+	// Select items that can affect any frame in [windowStart, windowEnd) in O(log N + K).
 	const selectedIds = new Set<string>();
 	const overlappingTransitions: TimelineTransition[] = [];
 
-	for (const item of items) {
-		if (item.disabled || item.type === 'audio') continue;
-		if (!burnSubtitles && item.type === 'subtitle') continue;
-		const end = item.from + item.durationInFrames;
-		if (item.sequenceColorGrade || (item.from < windowEnd && end > windowStart)) {
+	for (const item of sequenceColorGradeItems) {
+		selectedIds.add(item.id);
+	}
+	const itemStop = upperBoundStart(timedVisualItems, windowEnd, (item) => item.from);
+	for (let i = itemStop - 1; i >= 0; i--) {
+		if (timedVisualPrefixMaxEnd[i]! <= windowStart) break;
+		const item = timedVisualItems[i]!;
+		if (item.from + item.durationInFrames > windowStart) {
 			selectedIds.add(item.id);
 		}
 	}
 
-	for (const { transition, window } of preparedTransitions) {
-		if (window.startFrame < windowEnd && window.endFrame > windowStart) {
+	const trStop = upperBoundStart(
+		preparedTransitions,
+		windowEnd,
+		(entry) => entry.window.startFrame
+	);
+	for (let i = trStop - 1; i >= 0; i--) {
+		if (transitionPrefixMaxEnd[i]! <= windowStart) break;
+		const { transition, window } = preparedTransitions[i]!;
+		if (window.endFrame > windowStart) {
 			overlappingTransitions.push(transition);
 			if (itemsById.has(transition.fromItemId)) selectedIds.add(transition.fromItemId);
 			if (itemsById.has(transition.toItemId)) selectedIds.add(transition.toItemId);
@@ -722,7 +880,7 @@ function normalizeTimelineGraph(input: {
 			addRef(screenId);
 			const original = itemsById.get(screenId);
 			const originGroup = original?.originId ?? screenId;
-			for (const candidate of items) {
+			for (const candidate of itemsByOriginGroup.get(originGroup) ?? []) {
 				if (
 					candidate.originId === originGroup &&
 					candidate.mediaId === original?.mediaId &&
@@ -770,7 +928,6 @@ function normalizeTimelineGraph(input: {
 	);
 
 	// Pointer tracks referenced by selected demo items.
-	const pointerTrackById = new Map((pointerTracks ?? []).map((p) => [p.id, p]));
 	const usedPointerTracks: Array<{ id: string; canonical: Record<string, unknown> }> = [];
 	const pointerTrackKeyById = new Map<string, string>();
 	for (const item of selectedItems) {
@@ -939,15 +1096,18 @@ function normalizeComposition(
 	referencedMediaIds: Set<string>,
 	referencedCompIds: Set<string>
 ): Record<string, unknown> {
+	const index = buildGraphIndex(
+		comp.tracks,
+		comp.items,
+		comp.transitions,
+		comp.pointerTracks,
+		true
+	);
 	const { graph } = normalizeTimelineGraph({
-		tracks: comp.tracks,
-		items: comp.items,
-		transitions: comp.transitions,
-		pointerTracks: comp.pointerTracks,
+		index,
 		origin: 0,
 		windowStart: -Infinity,
 		windowEnd: Infinity,
-		burnSubtitles: true,
 		definitionsById,
 		compositionKeyById,
 		referencedMediaIds,
@@ -977,38 +1137,28 @@ export function buildVideoPieceFingerprintPayload(
 	input: VideoPieceFingerprintInput
 ): Record<string, unknown> {
 	const { project, media, settings, segment, environment } = input;
+	const ctx =
+		input.context &&
+		input.context.project === project &&
+		input.context.burnSubtitles === settings.burnSubtitles
+			? input.context
+			: createVideoFingerprintContext(project, media, settings.burnSubtitles);
 	const origin = settings.startFrame + segment.firstFrame;
 	const warmUpFrames = segment.splice ? 0 : (segment.warmUpFrames ?? 0);
 	const windowStart = origin - warmUpFrames;
 	const windowEnd = origin + segment.frameCount;
-
-	const definitionsById = new Map<string, CustomDefinition>();
-	for (const def of project.definitions ?? []) {
-		definitionsById.set(def.id, def);
-	}
-
-	const compositionsById = new Map<string, SubComposition>();
-	for (const comp of project.timeline?.compositions ?? []) {
-		compositionsById.set(comp.id, comp);
-	}
-	const sortedCompIds = [...compositionsById.keys()].sort();
-	const compositionKeyById = new Map(sortedCompIds.map((id, idx) => [id, `c${idx}`]));
 
 	const referencedMediaIds = new Set<string>();
 	const referencedCompIds = new Set<string>();
 	if (segment.splice?.mediaId) referencedMediaIds.add(segment.splice.mediaId);
 
 	const { graph, usesAbsoluteTime } = normalizeTimelineGraph({
-		tracks: project.timeline?.tracks ?? [],
-		items: project.timeline?.items ?? [],
-		transitions: project.timeline?.transitions ?? [],
-		pointerTracks: project.timeline?.pointerTracks,
+		index: ctx,
 		origin,
 		windowStart,
 		windowEnd,
-		burnSubtitles: settings.burnSubtitles,
-		definitionsById,
-		compositionKeyById,
+		definitionsById: ctx.definitionsById,
+		compositionKeyById: ctx.compositionKeyById,
 		referencedMediaIds,
 		referencedCompIds
 	});
@@ -1021,13 +1171,13 @@ export function buildVideoPieceFingerprintPayload(
 		const compId = compQueue.pop()!;
 		if (processedComps.has(compId)) continue;
 		processedComps.add(compId);
-		const comp = compositionsById.get(compId);
+		const comp = ctx.compositionsById.get(compId);
 		if (!comp) continue;
 		const nestedRefs = new Set<string>();
-		normalizedComps[compositionKeyById.get(compId) ?? compId] = normalizeComposition(
+		normalizedComps[ctx.compositionKeyById.get(compId) ?? compId] = normalizeComposition(
 			comp,
-			definitionsById,
-			compositionKeyById,
+			ctx.definitionsById,
+			ctx.compositionKeyById,
 			referencedMediaIds,
 			nestedRefs
 		);
@@ -1037,33 +1187,18 @@ export function buildVideoPieceFingerprintPayload(
 	}
 
 	// Media identities referenced by this piece.
-	const mediaById = new Map(media.map((entry) => [entry.id, entry]));
 	const normalizedMedia: Record<string, unknown> = {};
 	for (const id of [...referencedMediaIds].sort()) {
-		const entry = mediaById.get(id);
+		const entry = ctx.mediaById.get(id);
 		normalizedMedia[id] = entry ? normalizeMediaEntry(entry) : null;
 	}
 
-	// Extra timeline fields beyond the explicit ignore list (allow-everything!).
-	const timelineExtras = project.timeline
-		? copyAllExcept(
-				project.timeline as unknown as Record<string, unknown>,
-				IGNORED_VIDEO_TIMELINE_FIELDS
-			)
-		: {};
-
-	// Top-level project fields beyond the explicit ignore list (includes metadata, definitions,
-	// fontAssets, schemaVersion, schemaFamily, and any unknown new field!).
-	const projectRest = copyAllExcept(
-		project as unknown as Record<string, unknown>,
-		IGNORED_PROJECT_FIELDS
-	);
-
 	// Output/encoder settings (omit startFrame because pieces are relative to their own start, and
-	// omit raw `join` / `deferJoin` because raw encoded pieces are join-independent!).
+	// omit raw `join` / `deferJoin` because raw encoded pieces are join-independent; omit redundant
+	// pre-probed worker hints already captured by `hardware` and `encoderConfigKey`).
 	const settingsRest = copyAllExcept(
 		settings as unknown as Record<string, unknown>,
-		new Set(['startFrame', 'join', 'deferJoin'])
+		new Set(['startFrame', 'join', 'deferJoin', 'encoderConfig', 'hardwareEncode'])
 	);
 
 	const splicePayload = segment.splice
@@ -1078,6 +1213,7 @@ export function buildVideoPieceFingerprintPayload(
 
 	return {
 		rendererVersion: environment.rendererVersion ?? RENDER_AHEAD_VERSION,
+		appVersion: environment.appVersion ?? RENDER_AHEAD_APP_VERSION,
 		pieceKind: segment.splice ? 'splice' : 'encode',
 		frameCount: segment.frameCount,
 		warmUpFrames,
@@ -1090,12 +1226,12 @@ export function buildVideoPieceFingerprintPayload(
 		absoluteOriginFrame: usesAbsoluteTime ? origin : null,
 		settings: settingsRest,
 		splice: splicePayload,
-		project: projectRest,
-		timelineExtras,
+		project: ctx.projectRest,
+		timelineExtras: ctx.timelineExtras,
 		timeline: graph,
 		compositions: normalizedComps,
 		media: normalizedMedia,
-		fonts: stableFontsDescriptor(environment.fonts)
+		fonts: input.fontsDescriptor ?? stableFontsDescriptor(environment.fonts)
 	};
 }
 
@@ -1108,7 +1244,7 @@ export async function fingerprintVideoSegment(input: VideoPieceFingerprintInput)
 export function buildAudioFingerprintPayload(
 	input: AudioFingerprintInput
 ): Record<string, unknown> {
-	const { job, media, rendererVersion } = input;
+	const { job, media, rendererVersion, appVersion } = input;
 	const mediaById = new Map(media.map((entry) => [entry.id, entry]));
 	const usedMediaIds = new Set<string>();
 	const normalizedEntries = job.entries.map((entry) => {
@@ -1125,6 +1261,7 @@ export function buildAudioFingerprintPayload(
 	}
 	return {
 		rendererVersion: rendererVersion ?? RENDER_AHEAD_VERSION,
+		appVersion: appVersion ?? RENDER_AHEAD_APP_VERSION,
 		kind: 'audio',
 		job: copyAllExcept(job as unknown as Record<string, unknown>, new Set(['entries']), {
 			entries: normalizedEntries

@@ -74,8 +74,17 @@ class MemoryDirHandle {
 	}
 }
 
-function makeMemoryStore(options: { quota?: number; usage?: number } = {}) {
-	const root = new MemoryDirHandle('openpost-render-ahead-v1');
+function makeMemoryStore(
+	options: {
+		quota?: number;
+		usage?: number;
+		appVersion?: string;
+		maxPendingWriteBytes?: number;
+		root?: MemoryDirHandle;
+		withLock?: PieceStoreStorageAdapter['withLock'];
+	} = {}
+) {
+	const root = options.root ?? new MemoryDirHandle('openpost-render-ahead-v1');
 	let clock = 1_000;
 	const adapter: PieceStoreStorageAdapter = {
 		getRoot: async () => root,
@@ -83,11 +92,15 @@ function makeMemoryStore(options: { quota?: number; usage?: number } = {}) {
 			quota: options.quota ?? 10 * 1024 * 1024 * 1024,
 			usage: options.usage ?? 0
 		}),
-		now: () => ++clock
+		now: () => ++clock,
+		withLock: options.withLock
 	};
 	return {
 		root,
-		store: new RenderAheadPieceStore(adapter),
+		store: new RenderAheadPieceStore(adapter, {
+			appVersion: options.appVersion,
+			maxPendingWriteBytes: options.maxPendingWriteBytes
+		}),
 		advanceClock: (ms: number) => (clock += ms)
 	};
 }
@@ -590,5 +603,190 @@ describe('environment guards and idle/dialog controller', () => {
 		expect(halfReady).toBeLessThan(noneReady);
 		expect(allReady).toBeLessThan(halfReady);
 		expect(allReady).toBeLessThan(1);
+	});
+
+	it('purges all old pieces on first open when the SvelteKit app build version changes', async () => {
+		const root = new MemoryDirHandle('openpost-render-ahead-v1');
+		const oldBuild = makeMemoryStore({ root, appVersion: 'build-v1' });
+		await oldBuild.store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-old',
+			hash: 'old-piece',
+			segment: makeEncodedSegment(0, 0, 30, 30, 256),
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		expect((await oldBuild.store.stats()).projects).toHaveLength(1);
+
+		const newBuild = makeMemoryStore({ root, appVersion: 'build-v2' });
+		expect(await newBuild.store.hasVideoSegment('local', 'proj-old', 'old-piece')).toBe(false);
+		expect((await newBuild.store.stats()).projects).toHaveLength(0);
+		// Verify the old folder was actually deleted on disk, not just hidden in memory.
+		expect(root.children.has('local')).toBe(false);
+	});
+
+	it('caps queued disk writes in RAM and stops saving when one run exceeds the storage budget', async () => {
+		// 1. Pending RAM write cap: once queued bytes hit the cap, subsequent saves skip immediately.
+		let releaseFirstWrite: (() => void) | null = null;
+		const firstWriteBlocked = new Promise<void>((resolve) => {
+			releaseFirstWrite = resolve;
+		});
+		let lockCalls = 0;
+		const slowLock: PieceStoreStorageAdapter['withLock'] = async (_name, fn) => {
+			lockCalls += 1;
+			if (lockCalls === 1) await firstWriteBlocked;
+			return fn();
+		};
+		const capped = makeMemoryStore({ maxPendingWriteBytes: 4_000, withLock: slowLock });
+		const firstSave = capped.store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'p-cap',
+			hash: 'seg-a',
+			segment: makeEncodedSegment(0, 0, 30, 30, 500),
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		const secondSave = capped.store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'p-cap',
+			hash: 'seg-b',
+			segment: makeEncodedSegment(1, 30, 30, 30, 500),
+			firstFrame: 30,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode'
+		});
+		expect(await secondSave).toBe(false);
+		releaseFirstWrite!();
+		expect(await firstSave).toBe(true);
+		expect(capped.store.queuedWriteBytes).toBe(0);
+
+		// 2. Single-run project larger than budget: keeps early pieces and stops saving instead of self-evicting.
+		// Budget = 10% of 55_000 = 5_500 bytes. Each piece (~2.5 KB) fits at most 2 pieces.
+		const tight = makeMemoryStore({ quota: 55_000, usage: 0 });
+		const runId = 'run-large';
+		const w1 = await tight.store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'huge',
+			hash: 'p1',
+			segment: makeEncodedSegment(0, 0, 30, 30, 500),
+			firstFrame: 0,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			runId
+		});
+		const w2 = await tight.store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'huge',
+			hash: 'p2',
+			segment: makeEncodedSegment(1, 30, 30, 30, 500),
+			firstFrame: 30,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			runId
+		});
+		const w3 = await tight.store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'huge',
+			hash: 'p3',
+			segment: makeEncodedSegment(2, 60, 30, 30, 500),
+			firstFrame: 60,
+			frameCount: 30,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			runId
+		});
+		expect(w1).toBe(true);
+		expect(w2).toBe(true);
+		expect(w3).toBe(false);
+		// Early pieces from the same run were NOT evicted!
+		expect(await tight.store.hasVideoSegment('local', 'huge', 'p1')).toBe(true);
+		expect(await tight.store.hasVideoSegment('local', 'huge', 'p2')).toBe(true);
+		expect(await tight.store.hasVideoSegment('local', 'huge', 'p3')).toBe(false);
+	});
+
+	it('keeps manifest and budget accurate across two tabs and reconciles existing disk files on open', async () => {
+		const root = new MemoryDirHandle('openpost-render-ahead-v1');
+		// Shared cross-tab mutex simulating navigator.locks.
+		let tail = Promise.resolve();
+		const sharedLock: PieceStoreStorageAdapter['withLock'] = async <T>(
+			_name: string,
+			fn: () => Promise<T>
+		): Promise<T> => {
+			let result!: T;
+			const next = tail.then(async () => {
+				result = await fn();
+			});
+			tail = next.catch(() => undefined);
+			await next;
+			return result;
+		};
+
+		// Budget = 10% of 80_000 = 8_000 bytes.
+		const tabA = makeMemoryStore({ root, quota: 80_000, usage: 0, withLock: sharedLock });
+		const tabB = makeMemoryStore({ root, quota: 80_000, usage: 0, withLock: sharedLock });
+
+		await Promise.all([
+			tabA.store.writeVideoSegment({
+				scope: 'local',
+				projectId: 'proj-a',
+				hash: 'ha1',
+				segment: makeEncodedSegment(0, 0, 30, 30, 600),
+				firstFrame: 0,
+				frameCount: 30,
+				fps: 30,
+				raw: true,
+				kind: 'encode'
+			}),
+			tabB.store.writeVideoSegment({
+				scope: 'local',
+				projectId: 'proj-b',
+				hash: 'hb1',
+				segment: makeEncodedSegment(0, 0, 30, 30, 600),
+				firstFrame: 0,
+				frameCount: 30,
+				fps: 30,
+				raw: true,
+				kind: 'encode'
+			})
+		]);
+
+		// Both tabs see BOTH projects in the shared manifest (neither clobbered the other!).
+		const statsA = await tabA.store.stats();
+		const statsB = await tabB.store.stats();
+		expect(statsA.projects.map((p) => p.projectId).sort()).toEqual(['proj-a', 'proj-b']);
+		expect(statsB.projects.map((p) => p.projectId).sort()).toEqual(['proj-a', 'proj-b']);
+		expect(statsA.totalBytes).toBe(statsB.totalBytes);
+
+		// Simulate an untracked file written directly on disk (e.g. a tab crashed before saving manifest).
+		const orphanDir = await (
+			await root.getDirectoryHandle('local', { create: true })
+		).getDirectoryHandle('proj-orphan', { create: true });
+		const orphanFile = await orphanDir.getFileHandle('v-orphan.seg', { create: true });
+		const w = await orphanFile.createWritable();
+		await w.write(new Uint8Array(2_000));
+		await w.close();
+
+		// Opening a fresh tab reconciles disk folders on open and counts the orphan file in totalBytes!
+		const tabC = makeMemoryStore({ root, quota: 80_000, usage: 0, withLock: sharedLock });
+		const statsC = await tabC.store.stats();
+		expect(statsC.projects.map((p) => p.projectId).sort()).toEqual([
+			'proj-a',
+			'proj-b',
+			'proj-orphan'
+		]);
+		expect(statsC.totalBytes).toBe(statsA.totalBytes + 2_000);
 	});
 });

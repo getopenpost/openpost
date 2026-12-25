@@ -35,7 +35,7 @@ func TestPoolBudgetsFollowProcessRole(t *testing.T) {
 	expected := map[string]int{
 		"all":         20,
 		"web":         16,
-		"worker":      8,
+		"worker":      12,
 		"migrate":     2,
 		"maintenance": 2,
 	}

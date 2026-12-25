@@ -37,7 +37,8 @@ func poolConfigForRole(role string) poolConfig {
 	case "web":
 		config.MaxOpenConnections = 16
 	case "worker":
-		config.MaxOpenConnections = 8
+		// Nine lane workers, and up to four accounts of each post being published.
+		config.MaxOpenConnections = 12
 	case "migrate", "maintenance":
 		config.MaxOpenConnections = 2
 	}

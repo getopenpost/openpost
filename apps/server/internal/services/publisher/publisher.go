@@ -32,6 +32,7 @@ import (
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 )
 
 type Service struct {
@@ -240,29 +241,87 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 		return err
 	}
 
-	// Every destination runs and the publication is always finalized; failures
-	// are collected so one destination cannot strand another.
-	var outcome publishOutcome
-	for i := range renditions {
-		rendition := &renditions[i]
-		wasRetry := rendition.Status == models.RenditionStatusFailed
-		if wasRetry {
-			s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventRetried, lifecycle.StatusStarted, "retrying failed rendition", map[string]any{
-				"platform": rendition.Platform,
-			})
-		}
-		err := s.markDeliveryPublishing(ctx, (*models.Rendition)(nil), rendition.ID)
-		if err == nil {
-			err = s.publishRendition(ctx, publication, rendition, receiptByRendition[rendition.ID], readinessIntent)
-		}
-		if err != nil {
-			s.recordRenditionFailure(ctx, publication, rendition, wasRetry, err, &outcome)
-		}
-	}
+	outcome := s.publishRenditions(ctx, publication, renditions, receiptByRendition, readinessIntent)
 	if err := s.finalizePublication(ctx, publication); err != nil {
 		return outcome.finalizationErr(err)
 	}
 	return outcome.err()
+}
+
+// accountConcurrency bounds how many accounts of one post upload at the same time.
+const accountConcurrency = 4
+
+// publishRenditions sends every destination and collects the failures, so one
+// destination cannot strand another. Accounts go out together, because a long
+// upload to one network must not hold back the rest. The versions of one
+// account go out in authored order.
+func (s *Service) publishRenditions(
+	ctx context.Context,
+	publication *models.Publication,
+	renditions []models.Rendition,
+	receipts map[string]*models.PublicationAuthorization,
+	intent providerreadiness.ExecutionIntent,
+) *publishOutcome {
+	var accounts []string
+	versions := map[string][]*models.Rendition{}
+	for i := range renditions {
+		account := renditions[i].SocialAccountID
+		if versions[account] == nil {
+			accounts = append(accounts, account)
+		}
+		versions[account] = append(versions[account], &renditions[i])
+	}
+	var (
+		mu      sync.Mutex
+		outcome publishOutcome
+		group   errgroup.Group
+	)
+	fail := func(rendition *models.Rendition, wasRetry bool, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		s.recordRenditionFailure(ctx, publication, rendition, wasRetry, err, &outcome)
+	}
+	group.SetLimit(accountConcurrency)
+	for _, account := range accounts {
+		group.Go(func() (err error) {
+			// The worker recovers its own goroutine only.
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					err = &diagnostics.PanicError{Recovered: recovered, Frames: diagnostics.CaptureFrames(2)}
+				}
+			}()
+			for _, rendition := range versions[account] {
+				wasRetry := rendition.Status == models.RenditionStatusFailed
+				if err := s.startRendition(ctx, publication, rendition, receipts[rendition.ID], intent, wasRetry); err != nil {
+					fail(rendition, wasRetry, err)
+				}
+			}
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		outcome.panics = errors.Join(outcome.panics, err)
+	}
+	return &outcome
+}
+
+func (s *Service) startRendition(
+	ctx context.Context,
+	publication *models.Publication,
+	rendition *models.Rendition,
+	receipt *models.PublicationAuthorization,
+	intent providerreadiness.ExecutionIntent,
+	wasRetry bool,
+) error {
+	if wasRetry {
+		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventRetried, lifecycle.StatusStarted, "retrying failed rendition", map[string]any{
+			"platform": rendition.Platform,
+		})
+	}
+	if err := s.markDeliveryPublishing(ctx, (*models.Rendition)(nil), rendition.ID); err != nil {
+		return err
+	}
+	return s.publishRendition(ctx, publication, rendition, receipt, intent)
 }
 
 // loadAuthorizedRenditions returns the publication's deliverable renditions

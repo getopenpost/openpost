@@ -6,6 +6,7 @@
 	import Disclosure from '#lib/components/disclosure.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
+	import { getPlatformName } from '#lib/utils.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	/** The raw job records behind failures, for reports. They read after everything else. */
@@ -44,7 +45,10 @@
 				{@const id = postId(job)}
 				<li class="flex items-start justify-between gap-4 py-3 text-sm">
 					<div class="min-w-0">
-						<p class="font-medium">{job.type.replaceAll('_', ' ')}</p>
+						<p class="font-medium">
+							{job.type.replaceAll('_', ' ')}{#if job.platform}
+								· {getPlatformName(job.platform)}{/if}
+						</p>
 						<p class="mt-1 text-xs [overflow-wrap:anywhere] text-destructive">
 							{job.last_error || m.activity_delivery_failed()}
 						</p>

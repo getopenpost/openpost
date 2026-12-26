@@ -477,12 +477,7 @@ func applyImageEditorRevisionRestore(
 	if affected != 1 {
 		return errImageEditorRevisionConflict
 	}
-	if _, err := tx.NewDelete().Model((*models.DesignPage)(nil)).
-		Where("design_document_id = ?", current.ID).
-		Exec(ctx); err != nil {
-		return err
-	}
-	if err := insertImageEditorPages(ctx, tx, current.ID, target.Document.Pages, now); err != nil {
+	if err := syncImageEditorPages(ctx, tx, current.ID, target.Document.Pages, now); err != nil {
 		return err
 	}
 	return replaceImageEditorMediaReferences(ctx, tx, current, target.Document.Pages)

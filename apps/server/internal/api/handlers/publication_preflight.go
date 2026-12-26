@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/publicationpreflight"
 	"github.com/openpost/backend/internal/services/publicationsource"
+	renditionservice "github.com/openpost/backend/internal/services/renditions"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
@@ -70,16 +71,19 @@ func (h *PublicationHandler) checkDraft(ctx context.Context, input *PreflightPub
 	if err != nil && !errors.Is(err, voiceprofiles.ErrDefaultRequired) && !errors.Is(err, voiceprofiles.ErrNotFound) {
 		return nil, huma.Error500InternalServerError("failed to resolve voice profiles")
 	}
-	canonical := make([]models.PublicationSegment, len(draft.Segments))
+	sources := make([]renditionservice.Source, len(draft.Segments))
 	seen := map[string]bool{}
 	for i, source := range draft.Segments {
 		if strings.TrimSpace(source.ID) == "" || seen[source.ID] {
 			return nil, huma.Error400BadRequest("each draft segment needs a unique id")
 		}
 		seen[source.ID] = true
-		canonical[i] = models.PublicationSegment{ID: source.ID, Body: source.Body, SettingsJSON: mustJSON(source.Settings)}
+		sources[i].PublicationSegment = models.PublicationSegment{ID: source.ID, Position: i, Body: source.Body, Title: source.Title, Description: source.Description, URL: source.URL, SettingsJSON: mustJSON(source.Settings)}
+		for _, item := range source.Media {
+			sources[i].Media = append(sources[i].Media, models.PublicationSegmentMedia{MediaID: item.MediaID, Role: item.Role, AltText: item.AltText, ThumbnailTimestampMS: item.ThumbnailTimestampMS, SettingsJSON: mustJSON(item.Settings)})
+		}
 	}
-	variants, err := h.preflightDestinations(ctx, draft, accounts, canonical, saved, voices)
+	variants, err := h.preflightDestinations(ctx, draft, accounts, sources, saved, voices)
 	if err != nil {
 		return nil, err
 	}
@@ -119,15 +123,23 @@ func (h *PublicationHandler) savedPreflightContext(ctx context.Context, input *P
 	return voiceID, saved, nil
 }
 
-func (h *PublicationHandler) preflightDestinations(ctx context.Context, draft CreatePublicationBody, accounts map[string]models.SocialAccount, canonical []models.PublicationSegment, saved []models.Rendition, voices []voiceprofiles.EffectiveProfile) ([]publicationpreflight.Variant, error) {
+func (h *PublicationHandler) preflightDestinations(ctx context.Context, draft CreatePublicationBody, accounts map[string]models.SocialAccount, sources []renditionservice.Source, saved []models.Rendition, voices []voiceprofiles.EffectiveProfile) ([]publicationpreflight.Variant, error) {
+	post := &models.Publication{WorkspaceID: draft.WorkspaceID, Title: draft.Title, Intent: draft.Intent, CreationPreset: draft.CreationPreset, ContentProfile: draft.ContentProfile, SourceURL: draft.SourceURL}
+	authoring, err := h.authoring(ctx, h.db, post, sources, accounts, allPublicationMediaIDs(draft.Media, draft.Segments, draft.Renditions))
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to read the draft")
+	}
 	variants := make([]publicationpreflight.Variant, 0, len(draft.Renditions))
 	for _, r := range draft.Renditions {
 		account, ok := accounts[r.SocialAccountID]
 		if !ok {
 			return nil, huma.Error400BadRequest("invalid destination")
 		}
-		cap := h.resolveRenditionCapability(ctx, h.db, &models.Publication{WorkspaceID: draft.WorkspaceID, Intent: draft.Intent, CreationPreset: draft.CreationPreset}, account, r, draft.Segments)
-		v, err := preflightVariant(account, r, cap, canonical, draft.Segments)
+		written, err := authoring.Variant(r)
+		if err != nil {
+			return nil, publicationMutationHTTPError(err, "failed to check the draft")
+		}
+		v, err := preflightVariant(account, written, sources)
 		if err != nil {
 			return nil, err
 		}
@@ -156,83 +168,49 @@ func (h *PublicationHandler) preflightDestinations(ctx context.Context, draft Cr
 	return variants, nil
 }
 
-func preflightSegments(r RenditionInput, cap capabilities.ResolvedCapability, canonical []models.PublicationSegment, sources []PublicationSegmentInput) []RenditionSegmentInput {
-	segments := r.Segments
-	if len(segments) == 0 {
-		segments = make([]RenditionSegmentInput, len(sources))
-		segments[0] = RenditionSegmentInput{Body: r.Body, Media: r.Media}
-		if cap.SegmentStrategy == "join" && len(sources) > 1 {
-			segments = []RenditionSegmentInput{joinedRenditionSegmentInput(canonical, sources, r)}
-		}
-	}
-	return segments
-}
-
-func preflightVariant(account models.SocialAccount, r RenditionInput, cap capabilities.ResolvedCapability, canonical []models.PublicationSegment, sources []PublicationSegmentInput) (publicationpreflight.Variant, error) {
+func preflightVariant(account models.SocialAccount, written renditionservice.Variant, sources []renditionservice.Source) (publicationpreflight.Variant, error) {
+	capability := renditionCapability(account, written.Rendition)
 	v := publicationpreflight.Variant{
-		AccountID: account.ID, OutputProfile: cap.OutputProfile,
-		SupportsComment: platform.SupportsFirstComment(account.Platform) && slices.ContainsFunc(cap.Settings, func(s capabilities.SettingDefinition) bool {
+		AccountID: account.ID, OutputProfile: written.OutputProfile,
+		SupportsComment: platform.SupportsFirstComment(account.Platform) && slices.ContainsFunc(capability.Settings, func(s capabilities.SettingDefinition) bool {
 			return s.Key == platform.FirstCommentSettingKey
 		}),
 	}
-	segments := preflightSegments(r, cap, canonical, sources)
 	if v.SupportsComment {
-		v.FirstComment = platform.FirstCommentMessage(account.Platform, mergePublicationSettings(r.Settings, segments[0].Settings))
+		v.FirstComment = platform.FirstComment(account.Platform, 0, decodeStoredSettings(written.SettingsJSON), decodeStoredSettings(written.Outputs[0].SettingsJSON))
 	}
-	root := canonicalPublicationSegment(0, segments[0].PublicationSegmentID, canonical, sources)
-	for i, seg := range segments {
-		source := canonicalPublicationSegment(i, seg.PublicationSegmentID, canonical, sources)
-		if source.ID == "" {
-			return v, huma.Error400BadRequest("unknown source segment")
-		}
-		// Composer follow-ups share their root's source reference.
-		if i > 0 && source.ID == root.ID && v.SupportsComment {
-			_, v.FirstComment = renditionTextOverride(seg.BodyOverride, seg.Body, v.FirstComment)
-			continue
-		}
-		joined := len(sources) > 1 && (len(segments) == 1 || len(seg.SourceOverrides) > 0)
-		if len(seg.SourceOverrides) > 0 {
-			var err error
-			seg, err = normalizeJoinedSourceOverrides(seg, canonical, sources)
-			if err != nil {
-				return v, err
-			}
-		}
-		if len(effectiveRenditionMedia(seg, source.ID, sources, joined)) > 0 {
-			v.HasMedia = true
-		}
-		text, err := preflightCopy(account, r, seg, source, canonical, joined)
+	for _, output := range written.Outputs {
+		v.HasMedia = v.HasMedia || len(output.Media) > 0
+		text, err := preflightCopy(account, written, output, sources)
 		if err != nil {
 			return v, huma.Error400BadRequest("invalid destination text")
 		}
-		v.Segments = append(v.Segments, publicationpreflight.Segment{ID: source.ID, Text: text})
+		v.Segments = append(v.Segments, publicationpreflight.Segment{ID: output.PublicationSegmentID, Text: text})
 	}
 	return v, nil
 }
 
-func preflightCopy(account models.SocialAccount, r RenditionInput, seg RenditionSegmentInput, source models.PublicationSegment, canonical []models.PublicationSegment, joined bool) (string, error) {
-	field, caption, err := publicationsource.DeliveryCaption(seg.Settings, account.Platform, account.InstanceURL)
+func preflightCopy(account models.SocialAccount, written renditionservice.Variant, output renditionservice.Output, sources []renditionservice.Source) (string, error) {
+	settings := decodeStoredSettings(output.SettingsJSON)
+	field, caption, err := publicationsource.DeliveryCaption(settings, account.Platform, account.InstanceURL)
 	if err != nil || field != "" {
 		return caption, err
 	}
 	switch account.Platform {
 	case capabilities.ProviderYouTube, capabilities.ProviderPeerTube:
-		_, description := renditionTextOverride(seg.DescriptionOverride, seg.Description, r.Description)
-		if description != "" || seg.DescriptionOverride != nil {
-			return description, nil
+		if output.DescriptionOverride != nil {
+			return *output.DescriptionOverride, nil
+		}
+		if written.Description != "" {
+			return written.Description, nil
 		}
 	case capabilities.ProviderFacebook:
-		if description, _ := r.Settings["video_description"].(string); description != "" && (strings.Contains(r.OutputProfile, "video") || strings.Contains(r.OutputProfile, "reel")) {
+		description, _ := decodeStoredSettings(written.SettingsJSON)["video_description"].(string)
+		if description != "" && (strings.Contains(written.OutputProfile, "video") || strings.Contains(written.OutputProfile, "reel")) {
 			return description, nil
 		}
 	}
-	base := source.Body
-	if joined {
-		base = joinedPublicationBody(canonical)
-	}
-	override, _ := renditionTextOverride(seg.BodyOverride, seg.Body, base)
-	overrides := mustJSON(seg.SourceOverrides)
-	authored := publicationsource.AuthoredBody(source, canonical, overrides, override, joined)
-	delivered, _, err := publicationsource.DeliveryText(canonical, source.ID, overrides, override, seg.Settings, joined, authored, account.Platform, account.InstanceURL, account.ID)
+	canonical, joined := renditionservice.SourceRows(sources), len(written.Outputs) == 1 && len(sources) > 1
+	delivered, _, err := publicationsource.DeliveryText(canonical, output.PublicationSegmentID, output.SourceOverridesJSON, output.BodyOverride, settings, joined, output.Body, account.Platform, account.InstanceURL, account.ID)
 	return delivered, err
 }

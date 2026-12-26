@@ -321,6 +321,28 @@ func (h *PublicationHandler) loadRenditionActionOutcomes(
 	return outcomes, nil
 }
 
+// settleJobTx makes the queued job of a saved post match it. A job is
+// authorized for exactly one revision, so a post that is still scheduled gets a
+// new one, and a post that no longer is loses the one it had.
+func (h *PublicationHandler) settleJobTx(ctx context.Context, tx bun.Tx, stored, publication *models.Publication, now time.Time) error {
+	if publication.Status != models.PublicationStatusScheduled {
+		if stored.Status != models.PublicationStatusScheduled {
+			return nil
+		}
+		return h.deletePendingPrimaryPublicationJobsTx(ctx, tx, publication.ID)
+	}
+	runAt, delay, err := h.resolveScheduledPublicationRunAtTx(ctx, tx, publication, now)
+	if err != nil {
+		return err
+	}
+	publication.ActualRunAt, publication.RandomDelayMinutes = runAt, delay
+	if _, err := tx.NewUpdate().Model(publication).Column("actual_run_at", "random_delay_minutes").WherePK().Exec(ctx); err != nil {
+		return err
+	}
+	_, err = h.replacePublicationJobTx(ctx, tx, publication.ID, runAt)
+	return err
+}
+
 func (h *PublicationHandler) replacePublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string, runAt time.Time) (string, error) {
 	return h.replacePublicationJobWithIntentTx(ctx, tx, publicationID, runAt, providerreadiness.ExecutionIntentProduction)
 }
@@ -345,7 +367,9 @@ func (h *PublicationHandler) replaceImmediatePublicationJobWithIntentTx(
 	return h.replacePublicationJobsTx(ctx, tx, publicationID, runAt, false, publicationauth.PolicyImmediate, intent)
 }
 
-//nolint:gocyclo // Queue replacement, overrides, jobs, receipts, and publication state must commit atomically.
+// replacePublicationJobsTx queues every destination that is not published yet
+// as its own job, so an upload, a check or a retry of one account never holds
+// back another. It returns the job of the first destination.
 func (h *PublicationHandler) replacePublicationJobsTx(
 	ctx context.Context,
 	tx bun.Tx,
@@ -355,22 +379,7 @@ func (h *PublicationHandler) replacePublicationJobsTx(
 	policyMode string,
 	intent providerreadiness.ExecutionIntent,
 ) (string, error) {
-	if err := lockOrganizationForPublicationMutationTx(ctx, tx, publicationID); err != nil {
-		return "", err
-	}
-	if err := lockPublicationMutationTx(ctx, tx, publicationID); err != nil {
-		return "", err
-	}
-	if err := h.lockActivePrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
-		return "", err
-	}
-	if err := h.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-		return "", err
-	}
-	if err := h.rejectProtectedPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-		return "", err
-	}
-	if err := h.deletePendingPrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
+	if err := h.releasePublicationJobsTx(ctx, tx, publicationID); err != nil {
 		return "", err
 	}
 	var publication models.Publication
@@ -385,117 +394,94 @@ func (h *PublicationHandler) replacePublicationJobsTx(
 	if err := medialifecycle.KeepPublicationMedia(ctx, tx, &publication); err != nil {
 		return "", err
 	}
-	actor := publicationAuthorizationActor(ctx, publication.CreatedByID)
-	batchID := uuid.NewString()
-	targets := make([]publicationauth.JobTarget, 0, 1)
-	if useScheduleOverrides {
-		var renditions []models.Rendition
-		if err := tx.NewSelect().Model(&renditions).
-			Where("publication_id = ?", publicationID).
-			Order("position ASC", "id ASC").Scan(ctx); err != nil {
+	// Published destinations are complete. Their past overrides neither block
+	// rescheduling nor receive another write.
+	var renditions []models.Rendition
+	if err := tx.NewSelect().Model(&renditions).
+		Where("publication_id = ? AND status <> ?", publicationID, models.RenditionStatusPublished).
+		Order("position ASC", "id ASC").Scan(ctx); err != nil {
+		return "", err
+	}
+	now := time.Now().UTC()
+	targets := make([]publicationauth.JobTarget, 0, len(renditions))
+	for _, rendition := range renditions {
+		target := publicationauth.JobTarget{RenditionID: rendition.ID, RunAt: runAt}
+		if useScheduleOverrides && !rendition.ScheduleOverride.IsZero() {
+			target.RunAt = rendition.ScheduleOverride
+			if !target.RunAt.After(now) {
+				return "", errPublicationScheduleFuture
+			}
+		}
+		targets = append(targets, target)
+	}
+	return queueDestinationsTx(ctx, tx, publicationauth.BatchInput{
+		BatchID: uuid.NewString(), PublicationID: publicationID,
+		Actor:  publicationAuthorizationActor(ctx, publication.CreatedByID),
+		Action: publicationauth.ActionPublish, PolicyMode: policyMode,
+		ExecutionIntent: string(intent), ConfirmedAt: now, Targets: targets,
+	})
+}
+
+// releasePublicationJobsTx locks a post's delivery jobs and removes the ones
+// that have not started, unless a destination is or may already be sent.
+func (h *PublicationHandler) releasePublicationJobsTx(ctx context.Context, tx bun.Tx, publicationID string) error {
+	if err := lockOrganizationForPublicationMutationTx(ctx, tx, publicationID); err != nil {
+		return err
+	}
+	if err := lockPublicationMutationTx(ctx, tx, publicationID); err != nil {
+		return err
+	}
+	if err := h.lockActivePrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
+		return err
+	}
+	if err := h.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
+		return err
+	}
+	if err := h.rejectProtectedPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
+		return err
+	}
+	return h.deletePendingPrimaryPublicationJobsTx(ctx, tx, publicationID)
+}
+
+// queueDestinationsTx queues one delivery job per target and authorizes them
+// as one batch. A target may bring its job ID. It returns the first job ID.
+func queueDestinationsTx(ctx context.Context, tx bun.Tx, batch publicationauth.BatchInput) (string, error) {
+	// Callers hold the Organization, Publication and primary job locks.
+	if len(batch.Targets) == 0 {
+		return "", errors.New("the publication has no destination left to publish")
+	}
+	for index := range batch.Targets {
+		target := &batch.Targets[index]
+		job, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{
+			Type: jobTypePublishPublication, ID: target.JobID, RunAt: target.RunAt,
+			Payload: mustJSON(map[string]string{
+				"publication_id":             batch.PublicationID,
+				"rendition_id":               target.RenditionID,
+				"authorization_batch_id":     batch.BatchID,
+				"authorization_scheduled_at": target.RunAt.UTC().Format(time.RFC3339Nano),
+				"readiness_intent":           string(normalizedReadinessIntent([]providerreadiness.ExecutionIntent{providerreadiness.ExecutionIntent(batch.ExecutionIntent)})),
+			}),
+		})
+		if err != nil {
 			return "", err
 		}
-		// Published destinations are complete. Their past overrides neither
-		// block rescheduling nor receive another write.
-		pending := renditions[:0]
-		hasOverride := false
-		for _, rendition := range renditions {
-			if rendition.Status == models.RenditionStatusPublished {
-				continue
-			}
-			pending = append(pending, rendition)
-			hasOverride = hasOverride || !rendition.ScheduleOverride.IsZero()
-		}
-		if hasOverride {
-			firstJobID := ""
-			for _, rendition := range pending {
-				renditionRunAt := runAt
-				if !rendition.ScheduleOverride.IsZero() {
-					renditionRunAt = rendition.ScheduleOverride
-				}
-				if !renditionRunAt.After(time.Now().UTC()) {
-					return "", errPublicationScheduleFuture
-				}
-				jobID, err := insertPublicationJobTx(ctx, tx, publicationID, rendition.ID, batchID, renditionRunAt, intent)
-				if err != nil {
-					return "", err
-				}
-				targets = append(targets, publicationauth.JobTarget{JobID: jobID, RenditionID: rendition.ID, RunAt: renditionRunAt})
-				if firstJobID == "" {
-					firstJobID = jobID
-				}
-			}
-			if _, _, err := publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
-				BatchID: batchID, PublicationID: publicationID, Actor: actor,
-				Action: publicationauth.ActionPublish, PolicyMode: policyMode,
-				ExecutionIntent: string(intent), ConfirmedAt: time.Now().UTC(), Targets: targets,
-			}); err != nil {
-				return "", err
-			}
-			return firstJobID, nil
-		}
+		target.JobID = job.ID
 	}
-	jobID, err := insertPublicationJobTx(ctx, tx, publicationID, "", batchID, runAt, intent)
-	if err != nil {
+	if _, _, err := publicationauth.CreateBatch(ctx, tx, batch); err != nil {
 		return "", err
 	}
-	if _, _, err := publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
-		BatchID: batchID, PublicationID: publicationID, Actor: actor,
-		Action: publicationauth.ActionPublish, PolicyMode: policyMode,
-		ExecutionIntent: string(intent), ConfirmedAt: time.Now().UTC(),
-		Targets: []publicationauth.JobTarget{{JobID: jobID, RunAt: runAt}},
-	}); err != nil {
-		return "", err
-	}
-	return jobID, nil
+	return batch.Targets[0].JobID, nil
 }
 
 // lockOrganizationForPublicationMutationTx is the first lock of every
 // Publication mutation. Lock order is organizations -> publications -> jobs ->
 // renditions -> social_accounts, matching organizationguard job producers.
 func lockOrganizationForPublicationMutationTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	var organizationID string
-	if err := tx.NewSelect().TableExpr("publications AS publication").ColumnExpr("workspace.organization_id").Join("JOIN workspaces AS workspace ON workspace.id = publication.workspace_id").Where("publication.id = ?", publicationID).Scan(ctx, &organizationID); err != nil {
-		// A missing Publication is reported by the Publication lock that follows.
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	}
-	if strings.TrimSpace(organizationID) == "" {
-		return nil
-	}
-	if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("organization changed while scheduling the Publication")
-		}
+	// A missing Publication is reported by the Publication lock that follows.
+	if err := organizationguard.LockPublication(ctx, tx, publicationID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	return nil
-}
-
-func insertPublicationJobTx(
-	ctx context.Context,
-	tx bun.Tx,
-	publicationID, renditionID, authorizationBatchID string,
-	runAt time.Time,
-	intent providerreadiness.ExecutionIntent,
-) (string, error) {
-	// Callers hold the Organization, Publication and primary job locks.
-	payload := map[string]string{
-		"publication_id":             publicationID,
-		"authorization_batch_id":     authorizationBatchID,
-		"authorization_scheduled_at": runAt.UTC().Format(time.RFC3339Nano),
-		"readiness_intent":           string(normalizedReadinessIntent([]providerreadiness.ExecutionIntent{intent})),
-	}
-	if renditionID != "" {
-		payload["rendition_id"] = renditionID
-	}
-	job, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: mustJSON(payload), RunAt: runAt})
-	if err != nil {
-		return "", err
-	}
-	return job.ID, nil
 }
 
 // lockPrimaryPublicationQueueTx serializes Publication mutations on the
@@ -537,21 +523,6 @@ func (h *PublicationHandler) rejectProcessingPrimaryPublicationJobTx(ctx context
 		Model((*models.Job)(nil)).
 		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status = ?", jobStatusProcessing).
-		Count(ctx)
-	if err != nil {
-		return err
-	}
-	if count > 0 {
-		return errPublicationAlreadyProcessing
-	}
-	return nil
-}
-
-func (h *PublicationHandler) rejectPendingPrimaryPublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	count, err := tx.NewSelect().
-		Model((*models.Job)(nil)).
-		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
-		Where("status = ?", jobStatusPending).
 		Count(ctx)
 	if err != nil {
 		return err
@@ -746,35 +717,6 @@ func rejectUnpublishedProtectedAttemptsTx(ctx context.Context, tx bun.Tx, attemp
 		if !acceptedPublicationAttemptSubjectPublished(attempt, renditionStatus, segmentsByRendition) {
 			return errPublicationAlreadyProcessing
 		}
-	}
-	return nil
-}
-
-func (h *PublicationHandler) clearPublicationScheduleTx(ctx context.Context, tx bun.Tx, publicationID string, updatedAt time.Time) error {
-	if err := lockPublicationMutationTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.lockActivePrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.rejectProtectedPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if err := h.deletePendingPrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
-		return err
-	}
-	if _, err := tx.NewUpdate().
-		Model((*models.Rendition)(nil)).
-		Set("status = ?", models.RenditionStatusDraft).
-		Set("schedule_override = NULL").
-		Set("updated_at = ?", updatedAt).
-		Where("publication_id = ?", publicationID).
-		Where("status = ?", models.RenditionStatusScheduled).
-		Exec(ctx); err != nil {
-		return err
 	}
 	return nil
 }

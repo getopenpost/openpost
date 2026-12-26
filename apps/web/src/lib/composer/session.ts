@@ -34,7 +34,6 @@ export interface ComposerPublicationClient {
 		expectedRevision: number,
 		draft: PublicationDraft
 	): Promise<ComposerPublication>;
-	validate(publicationId: string): Promise<{ issues: ValidationIssue[] }>;
 	schedule(publicationId: string, expectedRevision: number): Promise<PublicationAction>;
 	publishNow(publicationId: string, expectedRevision: number): Promise<PublicationAction>;
 	retry(publicationId: string, accountId: string, targetKey?: string): Promise<PublicationAction>;
@@ -55,7 +54,6 @@ export type ComposerClientErrorCategory =
 	| 'not_found'
 	| 'conflict'
 	| 'invalid_state'
-	| 'not_ready'
 	| 'unavailable';
 
 const composerErrorCodes = [
@@ -93,6 +91,8 @@ export class ComposerClientError extends Error {
 	/** HTTP status and problem detail of the API response, read by `toUserMessage`. */
 	status?: number;
 	detail?: string;
+	/** What stops the post, when it was refused on the way out. */
+	issues: ValidationIssue[] = [];
 
 	constructor(
 		readonly category: ComposerClientErrorCategory,
@@ -109,7 +109,6 @@ export type ComposerSessionPhase =
 	| 'idle'
 	| 'loading'
 	| 'saving'
-	| 'validating'
 	| 'scheduling'
 	| 'publishing'
 	| 'retrying'
@@ -442,38 +441,10 @@ export class ComposerSession {
 		return this.save();
 	}
 
-	async validate(): Promise<ValidationIssue[]> {
-		this.#requireActive();
-		const generation = this.#generation;
-		let publication = await this.#ensureSaved();
-		this.#requireGeneration(generation);
-		this.#patch({ phase: 'validating', error: null });
-		try {
-			while (true) {
-				const draftVersion = this.#draftVersion;
-				const result = await this.#client.validate(publication.id);
-				if (generation !== this.#generation) return result.issues;
-				if (draftVersion !== this.#draftVersion) {
-					publication = await this.#ensureSaved();
-					this.#requireGeneration(generation);
-					continue;
-				}
-				this.#patch({ validationIssues: result.issues });
-				return result.issues;
-			}
-		} catch (cause) {
-			if (generation === this.#generation) this.#patch({ error: errorMessage(cause) });
-			throw cause;
-		} finally {
-			if (generation === this.#generation) this.#patch({ phase: 'idle' });
-		}
-	}
-
 	async schedule(): Promise<PublicationAction> {
 		this.#requireActive();
 		const generation = this.#generation;
 		const publication = await this.#ensureSaved();
-		await this.#validateForDelivery();
 		this.#requireGeneration(generation);
 		this.#patch({ phase: 'scheduling', error: null });
 		try {
@@ -492,7 +463,6 @@ export class ComposerSession {
 		this.#requireActive();
 		const generation = this.#generation;
 		const publication = await this.#ensureSaved();
-		await this.#validateForDelivery();
 		this.#requireGeneration(generation);
 		this.#patch({ phase: 'publishing', error: null });
 		try {
@@ -702,19 +672,6 @@ export class ComposerSession {
 		};
 	}
 
-	async #validateForDelivery(): Promise<void> {
-		const issues = await this.validate();
-		this.#requireActive();
-		const blocker = issues.find((issue) => issue.severity === 'error');
-		if (!blocker) return;
-		const failure = new ComposerClientError(
-			'not_ready',
-			blocker.message || blocker.fallback_message
-		);
-		this.#patch({ error: failure.message });
-		throw failure;
-	}
-
 	#requiredRevision(): number {
 		if (this.#snapshot.revision === null) {
 			throw new ComposerSessionError('publication_revision_missing');
@@ -728,6 +685,7 @@ export class ComposerSession {
 			status,
 			revision: action.revision ?? this.#snapshot.revision,
 			delivery: action.renditions ?? [],
+			validationIssues: [],
 			error: null,
 			conflict: null
 		});
@@ -738,6 +696,9 @@ export class ComposerSession {
 			...extra,
 			error: errorMessage(cause)
 		};
+		if (cause instanceof ComposerClientError && cause.issues.length > 0) {
+			patch.validationIssues = cause.issues;
+		}
 		if (
 			cause instanceof ComposerClientError &&
 			cause.category === 'conflict' &&

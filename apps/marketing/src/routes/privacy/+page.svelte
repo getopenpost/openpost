@@ -473,15 +473,14 @@
 			playback data.
 		</p>
 		<p>
-			If you accept analytics cookies, OpenPost also records how you use the pricing page and the
-			Hosted service's sign-up and checkout pages: what the page shows, where you move, click, and
-			scroll. This helps us find out why people get stuck or leave. Before a recording leaves your
-			browser, everything you type is hidden. On the sign-up and checkout pages, email addresses,
-			names, pictures, and any text that is not OpenPost's own are hidden too. Paddle's payment form
-			is never recorded. No other page is recorded. PostHog keeps recordings for 30 days. If you
-			accepted before the cookie notice mentioned recordings, nothing is recorded unless you accept
-			again. You can decline at any time under Cookie preferences on this site or Usage data sharing
-			in the app's settings.
+			If you accept analytics cookies, OpenPost also records how you use the Hosted service's
+			sign-up and checkout pages: what the page shows, where you move, click, and scroll. This helps
+			us find out why people get stuck or leave. Before a recording leaves your browser, everything
+			you type, email addresses, names, pictures, and any text that is not OpenPost's own are
+			hidden. Paddle's payment form is never recorded. No other page is recorded. PostHog keeps
+			recordings for 30 days. If you accepted before the cookie notice mentioned recordings, nothing
+			is recorded unless you accept again. You can decline at any time under Cookie preferences on
+			this site or Usage data sharing in the app's settings.
 		</p>
 		<p>
 			The native app sends screen visits, selected actions, device and app version facts, and

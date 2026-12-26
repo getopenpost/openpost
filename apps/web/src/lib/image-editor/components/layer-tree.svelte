@@ -7,7 +7,7 @@
 	import { ContextMenu } from 'bits-ui';
 	import * as UiContextMenu from '@openpost/ui/components/context-menu';
 	import LayerContextMenuItems from './layer-context-menu-items.svelte';
-	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { useImageEditor } from '../editor.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -20,10 +20,22 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { treeKeyboardAction } from '../tree-keyboard';
 
+	type LayerGlyph =
+		| { kind: 'theme'; role: ThemeIconRole }
+		| { kind: 'protected'; role: ProtectedIconRole };
+
 	interface LayerTreeItem {
-		layer: ImageEditorLayer;
+		id: string;
+		name: string;
+		type: ImageEditorLayer['type'];
+		visible: boolean;
+		locked: boolean;
+		effectivelyLocked: boolean;
+		parentID: string;
+		glyph: LayerGlyph;
 		depth: number;
 		hasChildren: boolean;
+		layer: Pick<ImageEditorLayer, 'id' | 'type'>;
 	}
 
 	let { reserveEndSpace = false }: { reserveEndSpace?: boolean } = $props();
@@ -47,9 +59,9 @@
 		}
 	}
 
-	function layerAccessibleState(layer: ImageEditorLayer): string {
+	function layerAccessibleState(item: Pick<LayerTreeItem, 'locked' | 'visible'>): string {
 		// Each state message carries its own leading separator (", locked").
-		return `${layer.locked ? m.image_editor_locked_state() : ''}${layer.visible ? '' : m.image_editor_hidden_state()}`;
+		return `${item.locked ? m.image_editor_locked_state() : ''}${item.visible ? '' : m.image_editor_hidden_state()}`;
 	}
 	let draggingID = $state('');
 	let pointerDraggingID = $state('');
@@ -69,6 +81,9 @@
 	let touchIdentifier = -1;
 	let contextRenameTimer: ReturnType<typeof setTimeout> | undefined;
 	const collapsedGroups = new SvelteSet<string>();
+	let previousItemMap = new Map<string, LayerTreeItem>();
+	let previousItems: LayerTreeItem[] = [];
+	let selectedIDs = $derived(new Set(editor.selectedLayerIDs));
 	let items = $derived(flattenLayers(editor.activePage, collapsedGroups));
 	let dropIndicator = $derived(
 		imageEditorLayerDropIndicator(items, pointerTargetID, pointerTargetPosition, pointerDraggingID)
@@ -78,18 +93,19 @@
 		const selectedID = editor.selectedLayerIDs.at(-1);
 		const container = scrollContainer;
 		if (!selectedID || !container) return;
-		queueMicrotask(() => {
-			const row = [...container.querySelectorAll<HTMLElement>('[data-image-editor-layer-id]')].find(
-				(candidate) => candidate.dataset.imageEditorLayerId === selectedID
+		const frame = requestAnimationFrame(() => {
+			if (container.scrollHeight <= container.clientHeight) return;
+			const row = container.querySelector<HTMLElement>(
+				`[data-image-editor-layer-id="${CSS.escape(selectedID)}"]`
 			);
 			if (!row || row.contains(document.activeElement)) return;
+			const cRect = container.getBoundingClientRect();
+			const rRect = row.getBoundingClientRect();
+			if (rRect.top >= cRect.top && rRect.bottom <= cRect.bottom) return;
 			row.scrollIntoView({ block: 'nearest' });
 		});
+		return () => cancelAnimationFrame(frame);
 	});
-
-	type LayerGlyph =
-		| { kind: 'theme'; role: ThemeIconRole }
-		| { kind: 'protected'; role: ProtectedIconRole };
 
 	function layerIcon(layer: ImageEditorLayer): LayerGlyph {
 		if (layer.type === 'text') return { kind: 'protected', role: 'editor-text' };
@@ -135,39 +151,39 @@
 		});
 	}
 
-	function handleTreeKeydown(event: KeyboardEvent, layer: ImageEditorLayer, index: number): void {
-		if (renamingID === layer.id || event.target !== event.currentTarget) return;
+	function handleTreeKeydown(event: KeyboardEvent, item: LayerTreeItem, index: number): void {
+		if (renamingID === item.id || event.target !== event.currentTarget) return;
 		if (event.key === ' ') {
 			event.preventDefault();
 			editor.selectLayer(
-				layer.id,
+				item.id,
 				event.shiftKey ? 'range' : event.ctrlKey || event.metaKey ? 'toggle' : 'replace'
 			);
 			return;
 		}
 		if (event.key === 'Enter' || event.key === 'F2') {
 			event.preventDefault();
-			startRename(layer);
+			startRename(item);
 			return;
 		}
 		if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
 			event.preventDefault();
-			moveWithKeyboard(layer.id, event.key === 'ArrowUp' ? 1 : -1);
+			moveWithKeyboard(item.id, event.key === 'ArrowUp' ? 1 : -1);
 			return;
 		}
-		if (event.altKey && event.key === 'ArrowLeft' && layer.parent_id) {
+		if (event.altKey && event.key === 'ArrowLeft' && item.parentID) {
 			event.preventDefault();
-			editor.moveLayerOutOfGroup(layer.id);
+			editor.moveLayerOutOfGroup(item.id);
 			return;
 		}
 		if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
 		const action = treeKeyboardAction(
 			event,
-			items.map((item) => ({
-				id: item.layer.id,
-				parentId: item.layer.parent_id,
-				hasChildren: item.hasChildren,
-				expanded: !collapsedGroups.has(item.layer.id)
+			items.map((entry) => ({
+				id: entry.id,
+				parentId: entry.parentID || undefined,
+				hasChildren: entry.hasChildren,
+				expanded: !collapsedGroups.has(entry.id)
 			})),
 			index
 		);
@@ -348,25 +364,25 @@
 		clearTimeout(contextRenameTimer);
 	});
 
-	function startRename(layer: ImageEditorLayer): void {
+	function startRename(item: Pick<LayerTreeItem, 'id' | 'name'>): void {
 		if (!editor.canEdit) return;
-		editor.selectLayer(layer.id);
-		renamingID = layer.id;
-		renameDraft = layer.name;
+		editor.selectLayer(item.id);
+		renamingID = item.id;
+		renameDraft = item.name;
 	}
 
-	function commitRename(layer: ImageEditorLayer): void {
-		if (renamingID !== layer.id) return;
+	function commitRename(item: Pick<LayerTreeItem, 'id' | 'name'>): void {
+		if (renamingID !== item.id) return;
 		const name = renameDraft.trim();
 		renamingID = '';
-		if (name && name !== layer.name) editor.updateLayer(layer.id, { name });
+		if (name && name !== item.name) editor.updateLayer(item.id, { name });
 	}
 
-	function startContextRename(layer: ImageEditorLayer): void {
+	function startContextRename(item: Pick<LayerTreeItem, 'id' | 'name'>): void {
 		clearTimeout(contextRenameTimer);
 		contextRenameTimer = setTimeout(() => {
 			contextRenameTimer = undefined;
-			startRename(layer);
+			startRename(item);
 		}, 0);
 	}
 
@@ -375,8 +391,8 @@
 		node.select();
 	}
 
-	function ensureContextSelection(layer: ImageEditorLayer): void {
-		if (!editor.selectedLayerIDs.includes(layer.id)) editor.selectLayer(layer.id);
+	function ensureContextSelection(id: string): void {
+		if (!selectedIDs.has(id)) editor.selectLayer(id);
 	}
 
 	function toggleGroup(id: string): void {
@@ -385,51 +401,97 @@
 	}
 
 	$effect(() => {
-		if (items.some((item) => item.layer.id === focusedLayerID)) return;
-		const visible = new Set(items.map((item) => item.layer.id));
+		if (items.some((item) => item.id === focusedLayerID)) return;
+		const visible = new Set(items.map((item) => item.id));
 		let ancestor = editor.activePage?.layers.find(
 			(layer) => layer.id === focusedLayerID
 		)?.parent_id;
 		while (ancestor && !visible.has(ancestor))
 			ancestor = editor.activePage?.layers.find((layer) => layer.id === ancestor)?.parent_id;
 		const selected = editor.selectedLayerIDs.find((id) => visible.has(id));
-		const next =
-			ancestor ?? selected ?? items[Math.min(focusedIndex, items.length - 1)]?.layer.id ?? '';
+		const next = ancestor ?? selected ?? items[Math.min(focusedIndex, items.length - 1)]?.id ?? '';
 		focusedLayerID = next;
 		if (treeHasFocus && next) focusLayer(next);
 	});
 
 	function flattenLayers(page: ImageEditorPage | null, collapsed: Set<string>): LayerTreeItem[] {
-		if (!page) return [];
-		const byParent = new SvelteMap<string, ImageEditorLayer[]>();
+		if (!page) {
+			previousItemMap.clear();
+			previousItems = [];
+			return previousItems;
+		}
+		const byParent = new Map<string, ImageEditorLayer[]>();
 		for (const layer of page.layers) {
 			const parentID = layer.parent_id ?? '';
-			const children = byParent.get(parentID) ?? [];
-			children.push(layer);
-			byParent.set(parentID, children);
+			const children = byParent.get(parentID);
+			if (children) children.push(layer);
+			else byParent.set(parentID, [layer]);
 		}
 		const flattened: LayerTreeItem[] = [];
-		const append = (parentID: string, depth: number): void => {
-			for (const layer of [...(byParent.get(parentID) ?? [])].reverse()) {
-				const children = byParent.get(layer.id) ?? [];
-				flattened.push({ layer, depth, hasChildren: children.length > 0 });
-				if (children.length > 0 && !collapsed.has(layer.id)) append(layer.id, depth + 1);
+		const nextMap = new Map<string, LayerTreeItem>();
+		const append = (parentID: string, depth: number, ancestorLocked: boolean): void => {
+			const list = byParent.get(parentID);
+			if (!list) return;
+			for (let i = list.length - 1; i >= 0; i--) {
+				const layer = list[i];
+				const children = byParent.get(layer.id);
+				const hasChildren = Boolean(children && children.length > 0);
+				const effectivelyLocked = ancestorLocked || layer.locked;
+				const glyph = layerIcon(layer);
+				const prev = previousItemMap.get(layer.id);
+				const item =
+					prev &&
+					prev.name === layer.name &&
+					prev.type === layer.type &&
+					prev.visible === layer.visible &&
+					prev.locked === layer.locked &&
+					prev.effectivelyLocked === effectivelyLocked &&
+					prev.parentID === parentID &&
+					prev.depth === depth &&
+					prev.hasChildren === hasChildren &&
+					prev.glyph.kind === glyph.kind &&
+					prev.glyph.role === glyph.role
+						? prev
+						: {
+								id: layer.id,
+								name: layer.name,
+								type: layer.type,
+								visible: layer.visible,
+								locked: layer.locked,
+								effectivelyLocked,
+								parentID,
+								glyph,
+								depth,
+								hasChildren,
+								layer: { id: layer.id, type: layer.type }
+							};
+				flattened.push(item);
+				nextMap.set(item.id, item);
+				if (hasChildren && !collapsed.has(layer.id)) append(layer.id, depth + 1, effectivelyLocked);
 			}
 		};
-		append('', 0);
+		append('', 0, false);
+		previousItemMap = nextMap;
+		if (
+			flattened.length === previousItems.length &&
+			flattened.every((item, index) => item === previousItems[index])
+		) {
+			return previousItems;
+		}
+		previousItems = flattened;
 		return flattened;
 	}
 
-	function visibilityLabel(layer: ImageEditorLayer): string {
-		return layer.visible
-			? m.image_editor_hide_layer({ name: layer.name })
-			: m.image_editor_show_layer({ name: layer.name });
+	function visibilityLabel(item: Pick<LayerTreeItem, 'visible' | 'name'>): string {
+		return item.visible
+			? m.image_editor_hide_layer({ name: item.name })
+			: m.image_editor_show_layer({ name: item.name });
 	}
 
-	function lockLabel(layer: ImageEditorLayer): string {
-		return layer.locked
-			? m.image_editor_unlock_layer({ name: layer.name })
-			: m.image_editor_lock_layer({ name: layer.name });
+	function lockLabel(item: Pick<LayerTreeItem, 'locked' | 'name'>): string {
+		return item.locked
+			? m.image_editor_unlock_layer({ name: item.name })
+			: m.image_editor_lock_layer({ name: item.name });
 	}
 </script>
 
@@ -480,17 +542,17 @@
 		}}
 	>
 		{#if items.length}
-			{#each items as item (item.layer.id)}
-				{@const layer = item.layer}
-				{@const layerGlyphRef = layerIcon(layer)}
-				{@const effectivelyLocked = editor.isLayerLocked(layer.id)}
+			{#each items as item (item.id)}
+				{@const layerGlyphRef = item.glyph}
+				{@const effectivelyLocked = item.effectivelyLocked}
+				{@const isSelected = selectedIDs.has(item.id)}
 				<div
 					animate:flip={{ duration: prefersReducedMotion.current ? 0 : 160 }}
 					transition:slide={{ duration: prefersReducedMotion.current ? 0 : 160 }}
 				>
 					<UiContextMenu.Root
 						onOpenChange={(open) => {
-							if (open) ensureContextSelection(layer);
+							if (open) ensureContextSelection(item.id);
 						}}
 					>
 						<ContextMenu.Trigger disabled={!editor.canEdit}>
@@ -499,50 +561,48 @@
 									{...props}
 									role="treeitem"
 									aria-level={item.depth + 1}
-									aria-expanded={item.hasChildren ? !collapsedGroups.has(layer.id) : undefined}
-									aria-selected={editor.selectedLayerIDs.includes(layer.id)}
-									data-image-editor-layer-id={layer.id}
-									data-drop-position={dropIndicator?.id === layer.id
+									aria-expanded={item.hasChildren ? !collapsedGroups.has(item.id) : undefined}
+									aria-selected={isSelected}
+									data-image-editor-layer-id={item.id}
+									data-drop-position={dropIndicator?.id === item.id
 										? dropIndicator.position
 										: undefined}
 									aria-label={m.image_editor_layer_accessible({
-										name: layer.name,
-										type: layerTypeLabel(layer.type),
-										state: layerAccessibleState(layer)
+										name: item.name,
+										type: layerTypeLabel(item.type),
+										state: layerAccessibleState(item)
 									})}
-									tabindex={focusedLayerID === layer.id && renamingID !== layer.id ? 0 : -1}
-									draggable={editor.canEdit && !effectivelyLocked && renamingID !== layer.id}
-									class="image-editor-layer-row group flex min-h-8 items-center gap-1 rounded-md pe-1 text-sm lg:text-xs [@media(pointer:coarse)]:text-sm {editor.selectedLayerIDs.includes(
-										layer.id
-									)
+									tabindex={focusedLayerID === item.id && renamingID !== item.id ? 0 : -1}
+									draggable={editor.canEdit && !effectivelyLocked && renamingID !== item.id}
+									class="image-editor-layer-row group flex min-h-8 items-center gap-1 rounded-md pe-1 text-sm lg:text-xs [@media(pointer:coarse)]:text-sm {isSelected
 										? 'bg-primary/10 font-medium text-foreground'
-										: 'hover:bg-muted'} {!layer.visible ? 'opacity-60' : ''} {pointerDraggingID ===
-										layer.id && pointerDragActive
+										: 'hover:bg-muted'} {!item.visible ? 'opacity-60' : ''} {pointerDraggingID ===
+										item.id && pointerDragActive
 										? 'opacity-60'
 										: ''}"
-									class:layer-row-focused={focusedLayerID === layer.id}
+									class:layer-row-focused={focusedLayerID === item.id}
 									style:padding-inline-start={`${item.depth * 14 + 4}px`}
 									onfocus={() => {
-										focusedLayerID = layer.id;
+										focusedLayerID = item.id;
 										focusedIndex = items.indexOf(item);
 									}}
 									onclick={(event) =>
 										editor.selectLayer(
-											layer.id,
+											item.id,
 											event.shiftKey
 												? 'range'
 												: event.metaKey || event.ctrlKey
 													? 'toggle'
 													: 'replace'
 										)}
-									ondblclick={() => startRename(layer)}
-									ondragstart={() => (draggingID = layer.id)}
+									ondblclick={() => startRename(item)}
+									ondragstart={() => (draggingID = item.id)}
 									ondragover={(event) => {
 										event.preventDefault();
 										const target = draggingID
 											? layerAtPoint(event.clientX, event.clientY, draggingID)
 											: null;
-										if (target?.id === layer.id) {
+										if (target?.id === item.id) {
 											pointerTargetID = target.id;
 											pointerTargetPosition = target.position;
 										}
@@ -550,13 +610,13 @@
 									ondrop={(event) => {
 										if (draggingID) {
 											const target = layerAtPoint(event.clientX, event.clientY, draggingID);
-											if (target?.id === layer.id) reorder(draggingID, target.id, target.position);
+											if (target?.id === item.id) reorder(draggingID, target.id, target.position);
 										}
 										draggingID = '';
 										pointerTargetID = '';
 									}}
 									onkeydown={(event) => {
-										handleTreeKeydown(event, layer, items.indexOf(item));
+										handleTreeKeydown(event, item, items.indexOf(item));
 										if (!event.defaultPrevented && props.onkeydown instanceof Function) {
 											props.onkeydown(event);
 										}
@@ -570,15 +630,15 @@
 											class="size-6 shrink-0 [@media(pointer:coarse)]:size-11"
 											onclick={(event) => {
 												event.stopPropagation();
-												toggleGroup(layer.id);
+												toggleGroup(item.id);
 											}}
-											aria-label={collapsedGroups.has(layer.id)
-												? m.image_editor_expand_group({ name: layer.name })
-												: m.image_editor_collapse_group({ name: layer.name })}
+											aria-label={collapsedGroups.has(item.id)
+												? m.image_editor_expand_group({ name: item.name })
+												: m.image_editor_collapse_group({ name: item.name })}
 										>
 											<ThemeIcon
 												role="chevron-right"
-												class="size-3.5 transition-transform {collapsedGroups.has(layer.id)
+												class="size-3.5 transition-transform {collapsedGroups.has(item.id)
 													? ''
 													: 'rotate-90'}"
 											/>
@@ -588,16 +648,16 @@
 										type="button"
 										tabindex={-1}
 										class="image-editor-layer-grip flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-										aria-label={m.image_editor_reorder_layer({ name: layer.name })}
-										disabled={!editor.canEdit || effectivelyLocked || renamingID === layer.id}
+										aria-label={m.image_editor_reorder_layer({ name: item.name })}
+										disabled={!editor.canEdit || effectivelyLocked || renamingID === item.id}
 										data-testid="image-editor-layer-drag-handle"
 										onclick={(event) => event.stopPropagation()}
 										oncontextmenu={(event) => event.preventDefault()}
 										ondragstart={(event) => event.preventDefault()}
-										onpointerdown={(event) => startPointerReorder(event, layer.id)}
+										onpointerdown={(event) => startPointerReorder(event, item.id)}
 										onpointerup={finishPointerReorder}
 										onpointercancel={(event) => finishPointerReorder(event, true)}
-										ontouchstart={(event) => startTouchReorder(event, layer.id)}
+										ontouchstart={(event) => startTouchReorder(event, item.id)}
 									>
 										<ThemeIcon role="drag" class="size-3.5" />
 									</button>
@@ -606,67 +666,67 @@
 									{:else}
 										<ProtectedIcon icon={layerGlyphRef.role} class="size-3.5 shrink-0" />
 									{/if}
-									{#if renamingID === layer.id}
+									{#if renamingID === item.id}
 										<Input
 											{@attach focusInput}
 											class="h-7 min-w-0 flex-1 bg-background px-1.5 text-sm md:text-xs lg:text-xs [@media(pointer:coarse)]:text-sm"
 											bind:value={renameDraft}
 											maxlength={120}
 											onclick={(event) => event.stopPropagation()}
-											onblur={() => commitRename(layer)}
+											onblur={() => commitRename(item)}
 											onkeydown={(event) => {
 												event.stopPropagation();
 												if (event.key === 'Enter') {
 													event.preventDefault();
-													commitRename(layer);
-													focusLayer(layer.id);
+													commitRename(item);
+													focusLayer(item.id);
 												}
 												if (event.key === 'Escape') {
 													event.preventDefault();
 													renamingID = '';
-													focusLayer(layer.id);
+													focusLayer(item.id);
 												}
 											}}
 											aria-label={m.image_editor_layer_name()}
 										/>
 									{:else}
-										<TruncatedName text={layer.name} class="flex-1" />
+										<TruncatedName text={item.name} class="flex-1" />
 									{/if}
 									<Button
 										tabindex={-1}
 										variant="ghost"
 										size="icon-xs"
 										class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
-										data-state-active={!layer.visible || undefined}
-										aria-label={visibilityLabel(layer)}
+										data-state-active={!item.visible || undefined}
+										aria-label={visibilityLabel(item)}
 										onclick={(event) => {
 											event.stopPropagation();
-											editor.updateLayer(layer.id, { visible: !layer.visible });
+											editor.updateLayer(item.id, { visible: !item.visible });
 										}}
 										disabled={!editor.canEdit}
 									>
-										<ThemeIcon role={layer.visible ? 'eye' : 'eye-off'} />
+										<ThemeIcon role={item.visible ? 'eye' : 'eye-off'} />
 									</Button>
 									<Button
 										tabindex={-1}
 										variant="ghost"
 										size="icon-xs"
 										class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
-										data-state-active={layer.locked || undefined}
-										aria-label={lockLabel(layer)}
+										data-state-active={item.locked || undefined}
+										aria-label={lockLabel(item)}
 										onclick={(event) => {
 											event.stopPropagation();
-											editor.updateLayer(layer.id, { locked: !layer.locked });
+											editor.updateLayer(item.id, { locked: !item.locked });
 										}}
 										disabled={!editor.canEdit}
 									>
-										<ThemeIcon role={layer.locked ? 'lock' : 'lock-open'} />
+										<ThemeIcon role={item.locked ? 'lock' : 'lock-open'} />
 									</Button>
 								</div>
 							{/snippet}
 						</ContextMenu.Trigger>
 						<UiContextMenu.Content class="max-w-72 min-w-52">
-							<LayerContextMenuItems onRename={() => startContextRename(layer)} />
+							<LayerContextMenuItems onRename={() => startContextRename(item)} />
 						</UiContextMenu.Content>
 					</UiContextMenu.Root>
 				</div>

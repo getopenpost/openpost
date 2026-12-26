@@ -226,6 +226,29 @@ func TestOldSubscriptionEventsCannotReplaceNewCheckout(t *testing.T) {
 	}
 }
 
+func TestCanceledDuplicateOfACheckoutLeavesItsSubscriptionAlone(t *testing.T) {
+	t.Parallel()
+	db := newBillingTestDB(t)
+	now := time.Now().UTC()
+	service := NewService(db, "", PaddleConfig{Plans: testCatalog()})
+	service.api = &fakePaddleAPI{customer: &paddle.Customer{ID: "ctm_1", Email: "owner@example.com"}}
+	_, err := db.NewInsert().Model(&models.BillingCheckoutAttempt{CheckoutAttemptID: "chkat_recovery", OrganizationID: "org-1", WorkspaceID: "ws-1", UserID: "user-1", Provider: ProviderPaddle, ProviderPriceID: "pri_founder_month", PlanID: "founder", BillingPeriod: "monthly", Status: "created", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, service.reconcileSubscription(t.Context(), recoverySubscription(now), nil))
+
+	duplicate := recoverySubscription(now.Add(time.Hour))
+	duplicate.ID = "sub_duplicate"
+	require.Error(t, service.reconcileSubscription(t.Context(), duplicate, nil), "an active duplicate may be charging someone twice")
+
+	duplicate.Status = paddle.SubscriptionStatusCanceled
+	require.NoError(t, service.reconcileSubscription(t.Context(), duplicate, nil))
+	var stored []models.BillingSubscription
+	require.NoError(t, db.NewSelect().Model(&stored).Where("organization_id = ?", "org-1").Scan(t.Context()))
+	require.Len(t, stored, 1)
+	require.Equal(t, "sub_1", stored[0].ProviderSubscriptionID)
+	require.Equal(t, "active", stored[0].Status)
+}
+
 func TestSubscriptionReconciliationRejectsCheckoutPriceSubstitution(t *testing.T) {
 	t.Parallel()
 	for _, priceID := range []string{"pri_founder_month", "pri_agency_year", "pri_unknown", ""} {

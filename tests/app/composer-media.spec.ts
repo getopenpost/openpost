@@ -378,11 +378,26 @@ test.describe("account media", () => {
     await expect
       .poll(async () => (await read()).segments[0].media[0].alt_text)
       .toBe("Updated shared photo");
+    // Removing the green photo here decided nothing about the orange one, so it follows.
     await tab(1).click();
-    await expect(orange().locator("img")).toHaveAttribute("alt", "Shared orange photo");
+    await expect(orange().locator("img")).toHaveAttribute("alt", "Updated shared photo");
+    await expect(green).toHaveCount(0);
+    // This account wrote its own alt text, even though it is empty.
     await tab(0).click();
     await expect(orange().locator("img")).toHaveAttribute("alt", "");
     const detail = await read();
+    const sent = accounts.map((account) =>
+      detail.renditions
+        .find((r: { social_account_id: string }) => r.social_account_id === account.id)
+        .segments[0].output_media.map((m: { id: string; alt_text?: string }) => ({
+          id: m.id,
+          alt: m.alt_text ?? "",
+        })),
+    );
+    expect(sent).toEqual([
+      [{ id: media[0].id, alt: "" }],
+      [{ id: media[0].id, alt: "Updated shared photo" }],
+    ]);
     expect(
       detail.segments.map((s: { media: { id: string; alt_text: string }[] }) =>
         s.media.map((m) => ({ id: m.id, alt: m.alt_text })),

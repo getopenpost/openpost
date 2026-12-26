@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import { client } from '#lib/api/client.ts';
+	import { hashKey } from '@tanstack/svelte-query';
 	import {
 		openPostQueryKeys,
 		schedulingPublicationsQueryOptions,
@@ -160,11 +161,36 @@
 		draftMenuOpenId = draft.id;
 	}
 
+	function sidebarDraftsQueryOptions(currentWorkspaceId: string) {
+		return schedulingPublicationsQueryOptions(schedulingQueryAPI, currentWorkspaceId, {
+			status: 'draft',
+			limit: 50,
+			allPages: true
+		});
+	}
+
 	$effect(() => {
 		const currentWorkspaceId = workspaceId;
 		draftDrag.current = null;
 		planDialogOpen = false;
 		untrack(() => void loadDrafts(currentWorkspaceId));
+		if (!currentWorkspaceId) return;
+		const queryKey = sidebarDraftsQueryOptions(currentWorkspaceId).queryKey;
+		const keyHash = hashKey(queryKey);
+		return queryClient.getQueryCache().subscribe((event) => {
+			if (
+				event.type !== 'updated' ||
+				event.query.queryHash !== keyHash ||
+				workspaceId !== currentWorkspaceId
+			) {
+				return;
+			}
+			const updated = queryClient.getQueryData<Publication[]>(queryKey);
+			if (updated) {
+				drafts = plannerDrafts(updated);
+				draftsError = '';
+			}
+		});
 	});
 
 	$effect(() => {
@@ -176,7 +202,17 @@
 			if (!currentWorkspaceId) return;
 			const invalidation = publicationInvalidationForWorkspace(batch, currentWorkspaceId);
 			if (!invalidation) return;
-			if (invalidation.scopes.includes('drafts')) void loadDrafts(currentWorkspaceId, true);
+			if (!invalidation.scopes.includes('drafts')) return;
+			if (invalidation.draftsReconciled && !draftsError) {
+				const state = queryClient.getQueryState<Publication[]>(
+					sidebarDraftsQueryOptions(currentWorkspaceId).queryKey
+				);
+				if (Array.isArray(state?.data) && !state.isInvalidated) {
+					drafts = plannerDrafts(state.data);
+					return;
+				}
+			}
+			void loadDrafts(currentWorkspaceId, true);
 		});
 	});
 
@@ -201,11 +237,7 @@
 		draftsError = '';
 
 		try {
-			const options = schedulingPublicationsQueryOptions(schedulingQueryAPI, currentWorkspaceId, {
-				status: 'draft',
-				limit: 50,
-				allPages: true
-			});
+			const options = sidebarDraftsQueryOptions(currentWorkspaceId);
 			const cached = queryClient.getQueryData<Publication[]>(options.queryKey);
 			if (cached !== undefined && request === draftsRequest) {
 				drafts = plannerDrafts(cached);

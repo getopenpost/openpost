@@ -225,6 +225,9 @@ export function splitLongParts(
 /** A blip this short, such as a change of light, does not end an empty stretch. */
 const BLIP_SECONDS = 3.5;
 
+/** Shorter stops are a breath or a change of weights, not a gap in the recording. */
+export const MIN_STILL_SECONDS = 8;
+
 /** Stretches of at least `minSeconds` where nobody moves. */
 export function stillStretches(parts: readonly SourcePart[], minSeconds: number): TimeRange[] {
 	const stretches: TimeRange[] = [];

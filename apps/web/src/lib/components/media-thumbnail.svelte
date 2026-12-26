@@ -14,6 +14,7 @@
 		fallbackAlt = '',
 		class: className = '',
 		loading = 'lazy',
+		decoding = 'async',
 		still,
 		onMissing,
 		noStill
@@ -22,6 +23,7 @@
 		fallbackAlt?: string;
 		class?: string;
 		loading?: 'lazy' | 'eager';
+		decoding?: 'async' | 'sync' | 'auto';
 		/**
 		 * Override the still image. Use a larger tier or the original where the
 		 * tile is bigger than the item's default thumbnail tier.
@@ -91,7 +93,7 @@
 {/snippet}
 
 {#if !missing && shownURL}
-	<img src={shownURL} {alt} class={className} {loading} onerror={handleError} />
+	<img src={shownURL} {alt} class={className} {loading} {decoding} onerror={handleError} />
 {:else if !missing && noStill && settled}
 	{@render noStill()}
 {:else}

@@ -41,6 +41,8 @@
 		<img
 			src={picture}
 			alt=""
+			loading="lazy"
+			decoding="async"
 			class="size-16 shrink-0 rounded-md bg-muted object-cover"
 			onerror={() => (failedPicture = picture ?? '')}
 		/>

@@ -261,3 +261,73 @@ func TestNormalizedProviderCodesConfirmUserAction(t *testing.T) {
 	_, confirmed := confirmedUserActionFailure(&platform.HTTPError{StatusCode: 404, Code: "devnull:commit_rejected"})
 	require.False(t, confirmed)
 }
+
+// Each destination has its own time. One that already went out, or failed, must
+// not stop the check of a later one on the same post.
+func TestLaterDestinationIsCheckedWhileItsPostIsUnderWay(t *testing.T) {
+	for _, status := range []string{models.PublicationStatusPublishing, models.PublicationStatusFailed} {
+		t.Run(status, func(t *testing.T) {
+			db := preflightTestDB(t)
+			now := time.Now().UTC().Truncate(time.Second)
+			seedPreflightCandidate(t, db, now.Add(time.Hour))
+			_, err := db.NewUpdate().Model((*models.Publication)(nil)).
+				Set("status = ?", status).Where("id = ?", "publication-1").Exec(t.Context())
+			require.NoError(t, err)
+			adapter := &preflightAdapter{}
+			service := NewService(db, preflightTokens{}, nil)
+			service.now = func() time.Time { return now }
+			service.SetProvider("x", adapter)
+
+			require.NoError(t, service.HandleJob(t.Context(), JobType))
+			require.Equal(t, 1, adapter.calls)
+		})
+	}
+}
+
+// meetingAdapter answers a check only once another account's check started too.
+type meetingAdapter struct {
+	platform.Adapter
+	arrived chan struct{}
+	both    chan struct{}
+}
+
+func (adapter *meetingAdapter) GetProfile(ctx context.Context, _ string) (*platform.UserProfile, error) {
+	select {
+	case adapter.arrived <- struct{}{}:
+	default:
+		close(adapter.both)
+	}
+	select {
+	case <-adapter.both:
+		return &platform.UserProfile{ID: "provider-account"}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestASlowNetworkDoesNotDelayTheOtherAccounts(t *testing.T) {
+	db := preflightTestDB(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	seedPreflightCandidate(t, db, now.Add(time.Hour))
+	_, err := db.NewInsert().Model(&models.SocialAccount{
+		ID: "account-2", WorkspaceID: "workspace-1", Slug: "second", Platform: "x",
+		AccountID: "provider-account-2", AccountUsername: "Second", CapabilityState: "{}",
+		AccessTokenEnc: []byte("test-token"), IsActive: true, CreatedAt: now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Rendition{
+		ID: "rendition-2", PublicationID: "publication-1", SocialAccountID: "account-2",
+		TargetKey: "x", Platform: "x", Profile: "post", Status: models.RenditionStatusScheduled,
+		SettingsJSON: "{}", CreatedAt: now, UpdatedAt: now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	service := NewService(db, preflightTokens{}, nil)
+	service.now = func() time.Time { return now }
+	service.SetProvider("x", &meetingAdapter{arrived: make(chan struct{}, 1), both: make(chan struct{})})
+
+	require.NoError(t, service.HandleJob(t.Context(), JobType))
+	healthy, err := db.NewSelect().Model((*models.SocialAccount)(nil)).
+		Where("preflight_success_at = ?", now).Count(t.Context())
+	require.NoError(t, err)
+	require.EqualValues(t, 2, healthy, "both checks must run side by side")
+}

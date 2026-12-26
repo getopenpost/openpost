@@ -1,6 +1,7 @@
 package providerreadiness
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -129,11 +130,21 @@ func testCertificationRoundTrip(t *testing.T, provider, profile string, operatio
 	if err := service.AppendCertification(t.Context(), review.ID, evidence); err != nil {
 		t.Fatal(err)
 	}
+	// A request-scoped copy reads the whole ledger at once and must decide the same.
 	decide := func() Decision {
-		if operation.IsPublish() {
-			return service.DecideAccountPublication(t.Context(), account, capability, operation, ExecutionIntentProduction, resolved.Subject.PolicyMode)
+		t.Helper()
+		var decisions [2]Decision
+		for i, reader := range []*Service{service, service.RequestScoped()} {
+			if operation.IsPublish() {
+				decisions[i] = reader.DecideAccountPublication(t.Context(), account, capability, operation, ExecutionIntentProduction, resolved.Subject.PolicyMode)
+			} else {
+				decisions[i] = reader.DecideAccountOperation(t.Context(), account, operation, ExecutionIntentProduction)
+			}
 		}
-		return service.DecideAccountOperation(t.Context(), account, operation, ExecutionIntentProduction)
+		if decisions[0].Executable != decisions[1].Executable || !reflect.DeepEqual(decisions[0].Blockers, decisions[1].Blockers) {
+			t.Fatalf("request-scoped decision = %#v, want %#v", decisions[1], decisions[0])
+		}
+		return decisions[1]
 	}
 	decision := decide()
 	if decision.Executable {

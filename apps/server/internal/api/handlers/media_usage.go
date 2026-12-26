@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 type mediaUsageSummary struct {
@@ -24,9 +27,9 @@ func (h *MediaHandler) mediaUsageSummary(ctx context.Context, workspaceID, media
 }
 
 type mediaPublicationUsageRow struct {
-	MediaID string `bun:"media_id"`
-	Status  string `bun:"status"`
-	Count   int    `bun:"usage_count"`
+	MediaID   string `bun:"media_id"`
+	Protected bool   `bun:"protected"`
+	Count     int    `bun:"usage_count"`
 }
 
 type mediaOrganizationRow struct {
@@ -57,7 +60,9 @@ func (h *MediaHandler) mediaTagsByMedia(ctx context.Context, mediaIDs []string) 
 	return tags, nil
 }
 
-// A post counts once per media item even when several segments or destinations use it.
+// A post counts once per media item even when several segments, destinations or
+// settings use it. ?0 is the media ID list for IN (?0); ?1 is the same IDs as a
+// text[] for openpost_settings_media_refs GIN index lookups.
 const mediaPublicationReferences = `
 	SELECT media_id, publication_id FROM publication_assets WHERE media_id IN (?0)
 	UNION
@@ -73,7 +78,46 @@ const mediaPublicationReferences = `
 	FROM rendition_segment_media m
 	JOIN rendition_segments s ON s.id = m.rendition_segment_id
 	JOIN renditions r ON r.id = s.rendition_id
-	WHERE m.media_id IN (?0)`
+	WHERE m.media_id IN (?0)
+	UNION
+	SELECT ref.media_id, r.publication_id
+	FROM renditions r
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(r.settings_json)) AS ref(media_id)
+	WHERE r.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(r.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, s.publication_id
+	FROM publication_segments s
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(s.settings_json)) AS ref(media_id)
+	WHERE s.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(s.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, r.publication_id
+	FROM rendition_segments s
+	JOIN renditions r ON r.id = s.rendition_id
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(s.settings_json)) AS ref(media_id)
+	WHERE s.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(s.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, s.publication_id
+	FROM publication_segment_media m
+	JOIN publication_segments s ON s.id = m.segment_id
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(m.settings_json)) AS ref(media_id)
+	WHERE m.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(m.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)
+	UNION
+	SELECT ref.media_id, r.publication_id
+	FROM rendition_segment_media m
+	JOIN rendition_segments s ON s.id = m.rendition_segment_id
+	JOIN renditions r ON r.id = s.rendition_id
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(m.settings_json)) AS ref(media_id)
+	WHERE m.settings_json <> '{}'::jsonb
+	  AND public.openpost_settings_media_refs(m.settings_json) && ?1
+	  AND ref.media_id = ANY(?1)`
 
 func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID string, mediaIDs []string) (map[string]mediaUsageSummary, error) {
 	summaries := make(map[string]mediaUsageSummary, len(mediaIDs))
@@ -83,21 +127,20 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 	if len(mediaIDs) == 0 {
 		return summaries, nil
 	}
-	// Group by stored status so Go still handles Unicode case and whitespace.
 	var publicationRows []mediaPublicationUsageRow
 	if err := db.NewRaw(`
-		SELECT reference.media_id, publication.status, COUNT(*) AS usage_count
+		SELECT reference.media_id, `+medialifecycle.PublicationProtectedSQL+` AS protected, COUNT(*) AS usage_count
 		FROM (`+mediaPublicationReferences+`) AS reference
-		JOIN publications publication ON publication.id = reference.publication_id
-		WHERE publication.workspace_id = ?1
-		GROUP BY reference.media_id, publication.status`, bun.List(mediaIDs), workspaceID,
+		JOIN publications p ON p.id = reference.publication_id
+		WHERE p.workspace_id = ?2
+		GROUP BY reference.media_id, `+medialifecycle.PublicationProtectedSQL, bun.List(mediaIDs), pgdialect.Array(mediaIDs), workspaceID,
 	).Scan(ctx, &publicationRows); err != nil {
 		return nil, err
 	}
 	for _, row := range publicationRows {
 		summary := summaries[row.MediaID]
 		summary.Total += row.Count
-		if mediaUsageStatusBlocks(row.Status) {
+		if row.Protected {
 			summary.Blocking += row.Count
 		}
 		summaries[row.MediaID] = summary
@@ -139,12 +182,17 @@ func mediaUsageSummariesWithDB(ctx context.Context, db bun.IDB, workspaceID stri
 		summary.Blocking += row.Count
 		summaries[row.MediaID] = summary
 	}
+	reviewRefs, err := medialifecycle.OpenReviewMediaReferences(ctx, db, workspaceID, mediaIDs, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	for mediaID, refs := range reviewRefs {
+		summary := summaries[mediaID]
+		summary.Total += len(refs)
+		summary.Blocking += len(refs)
+		summaries[mediaID] = summary
+	}
 	return summaries, nil
-}
-
-func mediaUsageStatusBlocks(status string) bool {
-	status = strings.ToLower(strings.TrimSpace(status))
-	return status != models.PublicationStatusPublished && status != models.PublicationStatusFailed
 }
 
 func (h *MediaHandler) publicationsUsingMedia(ctx context.Context, workspaceID, mediaID string) ([]models.Publication, error) {
@@ -152,7 +200,7 @@ func (h *MediaHandler) publicationsUsingMedia(ctx context.Context, workspaceID, 
 	err := h.db.NewSelect().
 		Model(&publications).
 		ModelTableExpr("publications AS publication").
-		Join("JOIN ("+mediaPublicationReferences+") AS reference ON reference.publication_id = publication.id", mediaID).
+		Join("JOIN ("+mediaPublicationReferences+") AS reference ON reference.publication_id = publication.id", mediaID, pgdialect.Array([]string{mediaID})).
 		Where("publication.workspace_id = ?", workspaceID).
 		Order("publication.updated_at DESC", "publication.id ASC").
 		Scan(ctx)
@@ -199,7 +247,22 @@ func (h *MediaHandler) nonPublicationMediaUsage(ctx context.Context, workspaceID
 			FROM brand_fonts f JOIN brand_kits k ON k.id = f.brand_kit_id
 			WHERE f.media_id = ?0 AND k.workspace_id = ?1
 		) AS usage ORDER BY position`, mediaID, workspaceID).Scan(ctx, &usage)
-	return usage, err
+	if err != nil {
+		return nil, err
+	}
+	reviewRefs, err := medialifecycle.OpenReviewMediaReferences(ctx, h.db, workspaceID, []string{mediaID}, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range reviewRefs[mediaID] {
+		usage = append(usage, MediaUsageItem{
+			Kind:          "review",
+			ID:            ref.ReviewID,
+			Label:         ref.Label,
+			PublicationID: ref.PublicationID,
+		})
+	}
+	return usage, nil
 }
 
 func (h *MediaHandler) mediaMetadata(c echo.Context) error {

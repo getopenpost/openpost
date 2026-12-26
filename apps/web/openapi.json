@@ -1391,6 +1391,7 @@
 						"type": "string"
 					},
 					"job_id": {
+						"description": "First delivery job this action queued. Every destination has its own job, so read the publication for the outcome of all of them",
 						"type": "string"
 					},
 					"message": {
@@ -6541,9 +6542,6 @@
 					"platform": {
 						"type": "string"
 					},
-					"publication_id": {
-						"type": "string"
-					},
 					"since": {
 						"description": "Date of the reading this change starts from, when days without a reading lie between",
 						"type": "string"
@@ -8935,6 +8933,13 @@
 						"format": "uri",
 						"type": "string"
 					},
+					"issues": {
+						"description": "What stops a post from going out, for each account and field, when a request to publish or schedule it is refused.",
+						"items": {
+							"$ref": "#/components/schemas/ValidationIssue"
+						},
+						"type": ["array", "null"]
+					},
 					"status": {
 						"description": "HTTP status code",
 						"examples": [400],
@@ -9835,6 +9840,34 @@
 					}
 				},
 				"required": ["challenge_id", "name", "credential"],
+				"type": "object"
+			},
+			"FirstCommentResponse": {
+				"additionalProperties": false,
+				"properties": {
+					"error_code": {
+						"type": "string"
+					},
+					"error_http_status": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"error_kind": {
+						"type": "string"
+					},
+					"error_message": {
+						"type": "string"
+					},
+					"external_id": {
+						"type": "string"
+					},
+					"status": {
+						"description": "publishing means the network has not confirmed the comment. OpenPost never sends it twice.",
+						"enum": ["publishing", "published", "failed"],
+						"type": "string"
+					}
+				},
+				"required": ["status"],
 				"type": "object"
 			},
 			"FollowGrowthInputBody": {
@@ -13477,8 +13510,16 @@
 						"description": "Job payload",
 						"type": "string"
 					},
+					"platform": {
+						"description": "Network of that destination",
+						"type": "string"
+					},
 					"publication_id": {
 						"description": "Publication associated with this job, when available",
+						"type": "string"
+					},
+					"rendition_id": {
+						"description": "Destination this job sends. Every destination of a publication has its own delivery job",
 						"type": "string"
 					},
 					"run_at": {
@@ -15040,7 +15081,7 @@
 						"type": "string"
 					},
 					"kind": {
-						"description": "Usage kind: publication, design, template, brand_asset, or brand_font",
+						"description": "Usage kind: publication, review, design, template, brand_asset, or brand_font",
 						"type": "string"
 					},
 					"label": {
@@ -17733,6 +17774,27 @@
 					}
 				},
 				"required": ["rewrite"],
+				"type": "object"
+			},
+			"PostGain": {
+				"additionalProperties": false,
+				"properties": {
+					"platforms": {
+						"description": "Networks measured in the run, largest gain first",
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"publication_id": {
+						"type": "string"
+					},
+					"value": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["publication_id", "platforms", "value"],
 				"type": "object"
 			},
 			"PostImportOverviewResponse": {
@@ -22145,6 +22207,10 @@
 					},
 					"external_url": {
 						"type": "string"
+					},
+					"first_comment": {
+						"$ref": "#/components/schemas/FirstCommentResponse",
+						"description": "Delivery of the first comment, once its post is live."
 					},
 					"id": {
 						"type": "string"
@@ -29260,6 +29326,65 @@
 				"required": ["is_favorite"],
 				"type": "object"
 			},
+			"TopPosts": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/TopPosts.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"best_day": {
+						"$ref": "#/components/schemas/TopPostsSpan",
+						"description": "The day the measure gained most. Omitted when no day gained anything."
+					},
+					"posts": {
+						"description": "Each post named above, once",
+						"items": {
+							"$ref": "#/components/schemas/TimelinePost"
+						},
+						"type": "array"
+					},
+					"spans": {
+						"description": "Runs of step days from the first measured day. Runs in which no post gained anything are left out.",
+						"items": {
+							"$ref": "#/components/schemas/TopPostsSpan"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["spans", "posts"],
+				"type": "object"
+			},
+			"TopPostsSpan": {
+				"additionalProperties": false,
+				"properties": {
+					"from": {
+						"description": "First day (YYYY-MM-DD) in the Workspace timezone",
+						"type": "string"
+					},
+					"gained": {
+						"description": "What every post that gained added together, including posts not listed",
+						"format": "int64",
+						"type": "integer"
+					},
+					"posts": {
+						"description": "The posts that gained most, largest first",
+						"items": {
+							"$ref": "#/components/schemas/PostGain"
+						},
+						"type": "array"
+					},
+					"to": {
+						"description": "Last day (YYYY-MM-DD) in the Workspace timezone",
+						"type": "string"
+					}
+				},
+				"required": ["from", "to", "gained", "posts"],
+				"type": "object"
+			},
 			"TopicDefinition": {
 				"additionalProperties": false,
 				"properties": {
@@ -31071,6 +31196,10 @@
 						"type": "string"
 					},
 					"severity": {
+						"type": "string"
+					},
+					"social_account_id": {
+						"description": "The account whose version of the post has this problem",
 						"type": "string"
 					}
 				},
@@ -39752,6 +39881,154 @@
 				},
 				"summary": "Check published wording before repurposing",
 				"tags": ["Analytics"]
+			}
+		},
+		"/analytics/top-posts": {
+			"get": {
+				"description": "Names the two posts that gained most on each day, or in each run of days, of a reporting window. Never contacts a provider.",
+				"operationId": "get-analytics-top-posts",
+				"parameters": [
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Reporting window: 7, 30, 90, 365 days, or 0 for all time. Custom dates override days.",
+						"explode": false,
+						"in": "query",
+						"name": "days",
+						"schema": {
+							"default": 30,
+							"description": "Reporting window: 7, 30, 90, 365 days, or 0 for all time. Custom dates override days.",
+							"format": "int64",
+							"type": "integer"
+						}
+					},
+					{
+						"description": "Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to",
+						"explode": false,
+						"in": "query",
+						"name": "from",
+						"schema": {
+							"description": "Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from",
+						"explode": false,
+						"in": "query",
+						"name": "to",
+						"schema": {
+							"description": "Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Optional comma-separated social account IDs",
+						"explode": false,
+						"in": "query",
+						"name": "account_ids",
+						"schema": {
+							"description": "Optional comma-separated social account IDs",
+							"type": "string"
+						}
+					},
+					{
+						"description": "What to rank posts by",
+						"explode": false,
+						"in": "query",
+						"name": "measure",
+						"schema": {
+							"default": "visibility",
+							"description": "What to rank posts by",
+							"enum": ["visibility", "engagement"],
+							"type": "string"
+						}
+					},
+					{
+						"description": "Days in each run",
+						"explode": false,
+						"in": "query",
+						"name": "step",
+						"schema": {
+							"default": 1,
+							"description": "Days in each run",
+							"format": "int64",
+							"maximum": 366,
+							"minimum": 1,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TopPosts"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Get the posts behind each day",
+				"tags": ["Analytics"],
+				"x-openpost-automation": {
+					"access": "read",
+					"effect": "query",
+					"exposure": "disabled",
+					"idempotency": "none",
+					"retry": "transient"
+				}
 			}
 		},
 		"/analytics/week": {
@@ -63296,6 +63573,26 @@
 						}
 					},
 					{
+						"description": "Optional connected account filter. Lists posts with a version for that account",
+						"explode": false,
+						"in": "query",
+						"name": "social_account_id",
+						"schema": {
+							"description": "Optional connected account filter. Lists posts with a version for that account",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Optional version filter. Lists only the post that holds this version",
+						"explode": false,
+						"in": "query",
+						"name": "rendition_id",
+						"schema": {
+							"description": "Optional version filter. Lists only the post that holds this version",
+							"type": "string"
+						}
+					},
+					{
 						"description": "Case-insensitive title or source-text search",
 						"explode": false,
 						"in": "query",
@@ -63402,6 +63699,30 @@
 						},
 						"description": "OK",
 						"headers": {
+							"X-Activity-Count-Draft": {
+								"schema": {
+									"description": "Workspace unscheduled draft post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
+							"X-Activity-Count-Failed": {
+								"schema": {
+									"description": "Workspace active failed post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
+							"X-Activity-Count-Published": {
+								"schema": {
+									"description": "Workspace published post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
+							"X-Activity-Count-Scheduled": {
+								"schema": {
+									"description": "Workspace scheduled and publishing post count on the first page of an activity_bucket read",
+									"type": "string"
+								}
+							},
 							"X-Has-More": {
 								"schema": {
 									"type": "boolean"
@@ -64689,7 +65010,7 @@
 						"description": "Error"
 					}
 				},
-				"summary": "Replace or upsert publication renditions",
+				"summary": "Add or update publication renditions",
 				"tags": ["Publications"],
 				"x-openpost-automation": {
 					"access": "write",
@@ -64968,7 +65289,7 @@
 		},
 		"/publications/{id}/retry-failed": {
 			"post": {
-				"description": "Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
+				"description": "Queues one delivery job for each failed destination that can be sent again. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
 				"operationId": "retry-failed-publication-renditions",
 				"parameters": [
 					{

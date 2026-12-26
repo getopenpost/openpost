@@ -323,7 +323,7 @@
 													compact
 													cached
 													retainKey={page.id}
-													deferUpdates={editor.colorPreviewActive}
+													deferUpdates={editor.colorPreviewActive || editor.effectPreviewActive}
 													dimensionKey={`${pageSize.width}:${pageSize.height}`}
 													label={pageTitle}
 												/>

@@ -123,8 +123,14 @@ func TestPostsMatchByThreadPartsAndByEachNetworksOwnText(t *testing.T) {
 	require.Equal(t, "linkedin", results[1].Version)
 	require.Equal(t, []string{"x", "linkedin"}, results[1].Platforms)
 
+	f.exec(`UPDATE rendition_segments SET settings_json = '{"first_comment":"Glaze recipe below"}' WHERE id = 'versions-li-0'`)
+	results = f.search(Query{Text: "recipe"}).Groups[0].Results
+	require.Len(t, results, 1)
+	require.Equal(t, PlaceVersion, results[0].Place, "the first comment belongs to the version it goes under")
+
 	// An application granted only the X account does not learn what LinkedIn got.
 	f.access.Accounts = map[string]struct{}{"ws-x": {}}
+	require.Empty(t, f.ids(Query{Text: "recipe"}))
 	require.Equal(t, []string{"thread"}, f.ids(Query{Text: "celadon"}))
 	found := f.search(Query{Text: "cups"}).Groups[0].Results[0]
 	require.Equal(t, []string{"x"}, found.Platforms)

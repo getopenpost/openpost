@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { analysisJobKey, savePersistedAnalysis } from '#lib/editor-agent/analysis-jobs.ts';
 import { resolveEditorShortcuts } from '@openpost/editor-shared/settings';
 import { mediaPool } from '../media/pool.svelte.ts';
 import { createDefaultTracks } from '../project/defaults.ts';
@@ -8,7 +9,7 @@ import { sequenceStore } from '../sequences/sequence-store.svelte.ts';
 import { transitionsStore } from '../timeline/actions/transitions-store.svelte.ts';
 import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
 import { timelineStore as store } from '../timeline/stores/timeline-store.svelte.ts';
-import { assemblyCommands } from './assembly-commands.ts';
+import { assembleCommand, assemblyCommands } from './assembly-commands.ts';
 import { EditorCommandRegistry } from './registry.ts';
 
 const registry = new EditorCommandRegistry(() => resolveEditorShortcuts({}));
@@ -158,6 +159,55 @@ it('repeats the countdown over one uncut take', async () => {
 	]);
 	// Trimming the long clip must leave the countdowns alone.
 	expect(timers().every((timer) => timer.linkedGroupId === undefined)).toBe(true);
+});
+
+it('points out stretches of a studied recording where nobody moves', async () => {
+	const take = mediaPool.get('take');
+	if (!take) throw new Error('the recording is missing');
+	const part = (kind: 'steady' | 'still', start: number, end: number) => ({
+		kind,
+		start,
+		end,
+		settled: { start, end },
+		pauses: [],
+		drift: []
+	});
+	await savePersistedAnalysis('media_parts', 'take', analysisJobKey(take), {
+		range: { start: 0, end: 600 },
+		sampleSeconds: 1,
+		parts: [
+			part('steady', 0, 200),
+			part('still', 200, 220),
+			part('steady', 220, 400),
+			part('still', 400, 404),
+			part('steady', 404, 600)
+		]
+	});
+
+	/** Agents prepare a command before they run it; that is when the study is read. */
+	const warningsFor = async (raw: Parameters<typeof assemble>[0]) => {
+		const args = assembleCommand.args?.parse(raw);
+		if (!args) throw new Error('the command takes no arguments');
+		await assembleCommand.prepare?.(args);
+		return assembleCommand.run({ source: 'agent' }, args);
+	};
+	expect(
+		await warningsFor({
+			segments: [{ name: 'Work', media: 'take.mp4', in: 60, seconds: 500, timer: { every: 45 } }]
+		})
+	).toMatchObject({
+		ok: true,
+		warnings: [expect.stringContaining('"Work" uses 200.0 to 220.0 s of "take.mp4"')]
+	});
+	expect(
+		await warningsFor({
+			mode: 'replace',
+			segments: [
+				{ name: 'Before', media: 'take.mp4', in: 60, out: 200 },
+				{ name: 'After', media: 'take.mp4', in: 220, out: 560 }
+			]
+		})
+	).toMatchObject({ ok: true, warnings: [] });
 });
 
 it('fills the music range from the chosen point of a mix and repeats it', async () => {

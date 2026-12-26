@@ -830,10 +830,11 @@ export function probeHardwareCapabilitiesInBackground(
 	input: HardwareProbeInput,
 	options: {
 		signal?: AbortSignal;
-		createWorker?: () => ProbeWorkerPort;
+		/** Opens a render worker. The caller passes it, because that worker imports this module. */
+		createWorker: () => ProbeWorkerPort;
 		cooldownMs?: number;
 		now?: () => number;
-	} = {}
+	}
 ): Promise<HardwareCapabilities | null> {
 	if (options.signal?.aborted) return Promise.resolve(null);
 	const now = (options.now ?? Date.now)();
@@ -848,19 +849,9 @@ export function probeHardwareCapabilitiesInBackground(
 			? activeBackgroundProbe.promise
 			: Promise.resolve(null);
 	}
-	const makeWorker =
-		options.createWorker ??
-		(typeof Worker !== 'undefined'
-			? () =>
-					new Worker(new URL('./render-export.worker.ts', import.meta.url), {
-						type: 'module'
-					})
-			: null);
-	if (!makeWorker) return Promise.resolve(null);
-
 	let worker: ProbeWorkerPort;
 	try {
-		worker = makeWorker();
+		worker = options.createWorker();
 	} catch {
 		return Promise.resolve(null);
 	}

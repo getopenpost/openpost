@@ -38,6 +38,7 @@ export interface EditableFabricText extends FabricObject {
 	getSelectionStartFromPointer(event: Event): number;
 	selectAll?(): void;
 	isEditing?: boolean;
+	ctrlKeysMapUp: InstanceType<FabricModule['IText']>['ctrlKeysMapUp'];
 }
 
 export function isFabricObjectCollection(object: FabricObject): object is FabricObjectCollection {

@@ -129,26 +129,29 @@
 		min-width: 0;
 	}
 
-	/* One row once every tab fits beside the tools, which give way first. The tabs'
-	   hairline carries on under them. */
-	@container (min-width: 60rem) {
-		.page-bar-tabs {
-			flex-direction: row;
-			align-items: stretch;
-			gap: 0;
-		}
-		.page-bar-tabs .page-navigation {
-			flex: 1 0 auto;
-			max-width: 100%;
-		}
-		.page-bar-tabs .page-tools {
-			flex: 0 1 auto;
-			justify-content: flex-end;
-			padding-inline-start: 1rem;
-		}
-		:global([data-theme-tabs='underline']) .page-bar-tabs .page-tools {
-			box-shadow: inset 0 -1px 0 var(--border);
-			padding-block-end: 0.375rem;
-		}
+	/* Tools sit beside the tabs when they fit, and take their own row when they do not. */
+	.page-bar-tabs {
+		flex-flow: row wrap;
+		align-items: stretch;
+		column-gap: 1rem;
+	}
+	.page-bar-tabs .page-navigation {
+		position: relative;
+		flex: 1000 0 auto;
+		max-width: 100%;
+	}
+	.page-bar-tabs .page-tools {
+		flex: 1 1 auto;
+		justify-content: flex-end;
+	}
+	/* The tabs' hairline carries on under tools in the same row. */
+	:global([data-theme-tabs='underline']) .page-bar-tabs .page-navigation::after {
+		content: '';
+		position: absolute;
+		inset-block-end: 0;
+		inset-inline-start: 100%;
+		inline-size: calc(100cqw - 100%);
+		block-size: 1px;
+		background: var(--border);
 	}
 </style>

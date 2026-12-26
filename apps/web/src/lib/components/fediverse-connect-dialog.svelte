@@ -116,7 +116,6 @@
 						type="text"
 						id="fediverse-instance"
 						bind:value={instance}
-						class="max-sm:min-h-11"
 						placeholder={`https://${provider}.example`}
 						inputmode="url"
 						autocorrect="off"
@@ -132,7 +131,6 @@
 						<Input
 							type="text"
 							id="fediverse-username"
-							class="max-sm:min-h-11"
 							autocorrect="off"
 							bind:value={username}
 							autocomplete="username"

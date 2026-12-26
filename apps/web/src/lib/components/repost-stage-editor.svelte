@@ -120,7 +120,7 @@
 					{disabled}
 					onValueChange={(value) => updateStage(index, { delay_seconds: Number(value) })}
 				>
-					<Select.Trigger id={`${idPrefix}-stage-${index}`} class="mt-2 min-h-11 w-full">
+					<Select.Trigger id={`${idPrefix}-stage-${index}`} class="mt-2 w-full">
 						{delayLabel(stage.delay_seconds)}
 					</Select.Trigger>
 					<Select.Content>

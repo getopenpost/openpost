@@ -88,7 +88,7 @@
 			autocapitalize="off"
 			spellcheck="false"
 			bind:value
-			class={['h-11 ps-9', value.trim() && 'pe-32']}
+			class={['ps-9', value.trim() && 'pe-32']}
 			placeholder={m.links_quick()}
 			aria-label={m.links_quick()}
 			aria-invalid={Boolean(error)}
@@ -101,7 +101,7 @@
 				<AsyncActionButton
 					type="submit"
 					variant="outline"
-					size="sm"
+					size="xs"
 					class="[@media(pointer:coarse)]:h-9"
 					label={m.links_create()}
 					state={saving ? 'pending' : 'idle'}

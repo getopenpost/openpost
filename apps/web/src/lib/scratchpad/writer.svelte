@@ -326,7 +326,7 @@
 			<Textarea
 				aria-label={m.scratchpad_note()}
 				dir="auto"
-				class="md:text-base/relaxed"
+				class="text-base/relaxed"
 				placeholder={m.scratchpad_note()}
 				maxlength={50000}
 				rows={4}

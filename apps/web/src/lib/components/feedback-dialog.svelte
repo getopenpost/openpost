@@ -366,7 +366,7 @@
 						</RadioGroup.Root>
 
 						<Textarea
-							class="min-h-28 text-base sm:text-sm"
+							class="min-h-28"
 							bind:value={message}
 							maxlength={config.max_message_characters}
 							placeholder={category === 'idea'

@@ -105,7 +105,6 @@
 					<Input
 						id={'translated-title-' + language}
 						dir="auto"
-						class="h-11"
 						value={text.title}
 						aria-invalid={!text.title.trim() ||
 							Array.from(text.title).length > 100 ||
@@ -147,7 +146,7 @@
 			<div class="flex min-w-0 items-center gap-2">
 				<span class="text-sm font-medium break-all" dir="ltr">{track.language_code}</span>
 				<Input
-					class="h-11 min-w-0 flex-1"
+					class="min-w-0 flex-1"
 					aria-label={m.settings_display_name() + ' (' + track.language_code + ')'}
 					placeholder={m.settings_display_name()}
 					value={track.name ?? ''}
@@ -180,7 +179,6 @@
 			{m.compose_translation_code()}
 			<Input
 				id={'destination-setting-' + field}
-				class="h-11"
 				dir="ltr"
 				placeholder="pt-BR"
 				disabled={uploading}
@@ -199,13 +197,13 @@
 		{:else}
 			<label class="grid min-w-0 gap-1 text-xs">
 				{m.settings_display_name()}
-				<Input class="h-11" disabled={uploading} bind:value={name} />
+				<Input disabled={uploading} bind:value={name} />
 			</label>
 			<label class="grid min-w-0 gap-1 text-xs sm:col-span-2">
 				{m.compose_captions_upload()}
 				<Input
 					type="file"
-					class="h-11 min-w-0 file:me-3"
+					class="min-w-0 file:me-3"
 					accept=".vtt,.srt"
 					disabled={!code.trim() || uploading || !onCaptionUpload}
 					onchange={(event) => {

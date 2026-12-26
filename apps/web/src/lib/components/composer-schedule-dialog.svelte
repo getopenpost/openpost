@@ -495,7 +495,6 @@
 					value={text}
 					oninput={(event) => type(event.currentTarget.value)}
 					placeholder={m.compose_schedule_input_placeholder()}
-					class="h-11 text-base sm:h-9 sm:text-sm pointer-coarse:h-11 pointer-coarse:text-base"
 					aria-label={m.compose_schedule_time()}
 					aria-describedby="schedule-readback"
 					autocomplete="off"
@@ -582,7 +581,7 @@
 							value={choice.time ?? ''}
 							onchange={(event) => pickTime(event.currentTarget.value)}
 							aria-label={m.compose_schedule_publish_time()}
-							class="h-9 w-auto tabular-nums pointer-coarse:h-11 pointer-coarse:text-base"
+							class="w-auto tabular-nums"
 						/>
 						<Popover.Root bind:open={pickerOpen}>
 							<Popover.Trigger>
@@ -686,7 +685,7 @@
 						<span>{m.compose_randomize_time()}</span>
 						<Select.Root type="single" bind:value={delayOverride}>
 							<Select.Trigger
-								class="-me-2 h-9 w-auto border-transparent bg-transparent px-2 text-muted-foreground shadow-none hover:text-foreground pointer-coarse:h-11"
+								class="-me-2 w-auto border-transparent bg-transparent px-2 text-muted-foreground hover:text-foreground"
 								aria-label={m.compose_randomize_time()}
 							>
 								{formatRandomDelay(delayMinutes)}

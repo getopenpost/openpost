@@ -434,7 +434,7 @@
 						onValueChange={(id) => void assign(account.id, id)}
 						ariaLabel={label}
 						disabled={!canEdit || busy}
-						class="min-h-11 w-full"
+						class="w-full"
 					/>
 				</div>
 			{/each}

@@ -139,7 +139,7 @@
 						data-feedback-redact
 						value={created.password}
 						readonly
-						class="font-mono text-sm"
+						class="font-mono"
 					/>
 				</div>
 				{#if error}
@@ -187,7 +187,7 @@
 							id="create-account-password"
 							autocomplete="new-password"
 							maxlength={1024}
-							class="font-mono text-sm"
+							class="font-mono"
 							bind:value={password}
 						/>
 						<Button type="button" variant="outline" onclick={generatePassword}>

@@ -1889,7 +1889,7 @@
 											value={totpManualEntryKey}
 											readonly
 											aria-describedby="totp-manual-entry-key-help totp-manual-entry-key-status"
-											class="font-mono text-xs tracking-wide"
+											class="font-mono tracking-wide"
 											data-testid="totp-manual-entry-key"
 											onfocus={(event) => event.currentTarget.select()}
 										/>

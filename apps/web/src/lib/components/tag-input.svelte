@@ -124,7 +124,7 @@
 </script>
 
 <div
-	class="mt-1 flex min-h-11 flex-wrap items-center gap-1.5 rounded-xl border border-input bg-background px-2 py-1.5 transition-[border-color,box-shadow] duration-100 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
+	class="mt-1 flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-field-border bg-field px-1.5 py-0.5 transition-[border-color,box-shadow] duration-100 focus-within:border-ring focus-within:bg-field-focus focus-within:ring-2 focus-within:ring-ring/30 hover:bg-field-hover [@media(pointer:coarse)]:min-h-11"
 >
 	{#each tags as tag, index (tag)}
 		<span
@@ -150,7 +150,7 @@
 	<Input
 		bind:ref={inputRef}
 		{id}
-		class="h-11 min-w-28 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:ring-0 sm:h-7"
+		class="h-7 min-w-28 flex-1 border-0 bg-transparent px-1.5 hover:bg-transparent focus-visible:bg-transparent focus-visible:ring-0"
 		bind:value={draft}
 		{placeholder}
 		oncompositionstart={() => (isComposing = true)}

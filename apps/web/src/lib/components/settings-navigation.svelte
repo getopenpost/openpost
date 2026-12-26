@@ -130,7 +130,7 @@
 				/>
 				<Input
 					type="search"
-					class={['ps-8.5', layout === 'index' && 'min-h-11']}
+					class="ps-8.5"
 					bind:value={query}
 					onkeydown={searchKeydown}
 					aria-label={m.settings_search()}

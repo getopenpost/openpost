@@ -445,7 +445,7 @@
 					{#if availableFilters.has('orientation')}
 						<label class="grid gap-1 text-xs text-muted-foreground">
 							<span>{m.common_orientation()}</span>
-							<AppSelect bind:value={orientation} options={orientationOptions} class="h-10" />
+							<AppSelect bind:value={orientation} options={orientationOptions} class="w-full" />
 						</label>
 					{/if}
 					{#if availableFilters.has('size')}
@@ -459,14 +459,14 @@
 									{ value: 'medium', label: m.stock_filter_medium() },
 									{ value: 'large', label: m.templates_large() }
 								]}
-								class="h-10"
+								class="w-full"
 							/>
 						</label>
 					{/if}
 					{#if availableFilters.has('color')}
 						<label class="grid gap-1 text-xs text-muted-foreground">
 							<span>{m.video_editor_marker_color()}</span>
-							<AppSelect bind:value={color} options={colorOptions()} class="h-10 capitalize" />
+							<AppSelect bind:value={color} options={colorOptions()} class="w-full capitalize" />
 						</label>
 					{/if}
 					{#if availableFilters.has('order')}
@@ -481,7 +481,7 @@
 										: [{ value: 'popular', label: m.stock_filter_popular() }]),
 									{ value: 'latest', label: m.common_newest() }
 								]}
-								class="h-10"
+								class="w-full"
 							/>
 						</label>
 					{/if}
@@ -499,7 +499,7 @@
 									},
 									{ value: 'vector', label: m.stock_filter_vectors() }
 								]}
-								class="h-10"
+								class="w-full"
 							/>
 						</label>
 					{/if}
@@ -529,7 +529,7 @@
 										'travel'
 									].map((value) => ({ value, label: value }))
 								]}
-								class="h-10 capitalize"
+								class="w-full capitalize"
 							/>
 						</label>
 					{/if}
@@ -561,7 +561,7 @@
 										label: 'Deutsch'
 									}
 								]}
-								class="h-10"
+								class="w-full"
 							/>
 						</label>
 					{/if}
@@ -574,7 +574,7 @@
 									{ value: '', label: m.stock_filter_standard() },
 									{ value: 'high', label: m.stock_filter_strict() }
 								]}
-								class="h-10"
+								class="w-full"
 							/>
 						</label>
 					{/if}
@@ -584,7 +584,6 @@
 							<Input
 								bind:value={collections}
 								placeholder={m.stock_filter_collection_placeholder()}
-								class="h-10"
 							/>
 						</label>
 					{/if}
@@ -592,25 +591,11 @@
 						<div class="grid grid-cols-2 gap-2">
 							<label class="grid gap-1 text-xs text-muted-foreground">
 								<span>{m.stock_filter_min_width()}</span>
-								<Input
-									type="number"
-									min="0"
-									max="20000"
-									step="100"
-									bind:value={minWidth}
-									class="h-10"
-								/>
+								<Input type="number" min="0" max="20000" step="100" bind:value={minWidth} />
 							</label>
 							<label class="grid gap-1 text-xs text-muted-foreground">
 								<span>{m.stock_filter_min_height()}</span>
-								<Input
-									type="number"
-									min="0"
-									max="20000"
-									step="100"
-									bind:value={minHeight}
-									class="h-10"
-								/>
+								<Input type="number" min="0" max="20000" step="100" bind:value={minHeight} />
 							</label>
 						</div>
 					{/if}

@@ -2600,12 +2600,7 @@
 					{@render publishingIssue(editingAccount, true)}
 					<div class="space-y-2">
 						<Label for="account-alias">{m.accounts_internal_label()}</Label>
-						<Input
-							id="account-alias"
-							class="min-h-11"
-							maxlength={100}
-							bind:value={editAccountAlias}
-						/>
+						<Input id="account-alias" maxlength={100} bind:value={editAccountAlias} />
 					</div>
 					{#if accountMetadataRefreshError}
 						<InlineNotice

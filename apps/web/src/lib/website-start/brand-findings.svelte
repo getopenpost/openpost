@@ -210,7 +210,7 @@
 				maxlength={VOICE_LIMIT}
 				rows={1}
 				dir="auto"
-				class="min-h-0 text-base/6 md:text-sm/6"
+				class="min-h-0"
 			/>
 			{#if found.examples.length}
 				<ul class="mt-3 grid gap-2">

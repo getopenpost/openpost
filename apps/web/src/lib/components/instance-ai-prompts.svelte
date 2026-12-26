@@ -315,7 +315,7 @@
 						bind:value={selectedKey}
 						options={promptOptions}
 						ariaLabel={m.settings_ai_prompts()}
-						class="min-h-11 w-full bg-background"
+						class="w-full bg-background"
 					/>
 				</div>
 				<div class="segments hidden space-y-1 lg:block" {@attach segments}>
@@ -420,7 +420,7 @@
 										bind:value={previewPlatform}
 										options={previewPlatformOptions}
 										ariaLabel={m.settings_ai_prompts_preview_platform()}
-										class="min-h-11 w-full bg-background"
+										class="w-full bg-background"
 									/>
 								</div>
 							</div>

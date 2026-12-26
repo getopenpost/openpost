@@ -592,18 +592,13 @@ export function encodeSourceIdr(
 		outPic.reserveCoefLevels(mbCount * 64 + 16384);
 		setParameters(pps);
 		setGrowth(outPic);
-		kernel().encodeColorSlice(
-			0,
+		kernel().encodeIntraSlice(
 			outPic.address,
 			planesAddress(target),
 			planesAddress(outPlanes),
 			0,
 			mbCount,
-			idrQp,
-			0,
-			0,
-			1,
-			0
+			idrQp
 		);
 		const header: SliceHeader = {
 			...baseHeader,

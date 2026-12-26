@@ -12,7 +12,6 @@ import {
 	type StreamJoiner
 } from '../export/avc/stream-joiner';
 import { ToneTranscoder } from '../export/avc/tone-transcoder';
-import { spliceFadeTransition } from '../export/avc/transition-splicer';
 import type { SpliceGroup, SpliceStretch } from '../export/splice-plan';
 import type { PicturePatch } from './planar-picture';
 import { joinedDecoderConfig } from './splice-job';
@@ -67,24 +66,6 @@ export class SegmentSplicer {
 	): Promise<EncodedVideoSegment> {
 		const { joiner, fps } = this;
 		const state = createJoinState(segment.index);
-		if (stretch.fade) {
-			throwIfAborted(signal, 'Render cancelled');
-			const packets = await spliceFadeTransition(
-				joiner,
-				(mediaId) => this.reader.videoTrack(mediaId),
-				stretch.fade,
-				segment.firstFrame,
-				fps,
-				state,
-				onFrame
-			);
-			return {
-				index: segment.index,
-				encodedFrames: 0,
-				decoderConfig: joinedDecoderConfig(joiner),
-				packets
-			};
-		}
 		const splicer = this.splicerFor(stretch);
 		const packets: EncodedVideoSegment['packets'] = [];
 		let frame = segment.firstFrame;

@@ -251,12 +251,9 @@ function estimateSegmentWork(
  * splice segment boundaries intact.
  */
 function cutStableSplice(
-	{ firstFrame, frameCount, splice }: ExportPiece & { splice: SpliceStretch },
+	{ firstFrame, splice }: ExportPiece & { splice: SpliceStretch },
 	fps: number
 ): Array<Omit<VideoSegment, 'index'>> {
-	if (splice.fade) {
-		return [{ firstFrame, frameCount, splice }];
-	}
 	const maxFrames = Math.max(1, Math.round(MAX_SPLICE_SEGMENT_SECONDS * fps));
 	let totalFrames = 0;
 	for (const group of splice.groups) totalFrames += group.advances.length;

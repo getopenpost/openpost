@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+// The source component, so the editor contract is tested without a package build.
+import PostEditor from '../../../../packages/ui/src/lib/components/post-editor.svelte';
 import { createAppBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
 import { createSettlingApiClient } from '#lib/api/client.ts';
 import { dropStartWriting, handOverStartWriting, type StartWriting } from './start-writing.ts';
@@ -31,6 +34,26 @@ it('hands the words over once, with the caret where it was', async () => {
 		focused: true
 	});
 	expect(field.isConnected).toBe(false);
+});
+
+it('puts the very next key after the words, not in front of them', async () => {
+	let body = '';
+	const { component: editor } = await render(PostEditor, {
+		id: 'post',
+		label: 'Post text',
+		value: { body: '' },
+		onchange: (next) => (body = next.body)
+	});
+	const field = startWith('We shipped it');
+	field.setSelectionRange(13, 13);
+	await handOverStartWriting(({ text, caret }) => {
+		editor.insertText(text);
+		editor.focusAt(caret);
+		return true;
+	});
+	// No frame has passed since the text box went away.
+	document.execCommand('insertText', false, '!');
+	await vi.waitFor(() => expect(body).toBe('We shipped it!'));
 });
 
 it('keeps the words until an editor is there to take them', async () => {

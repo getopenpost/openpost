@@ -1,8 +1,10 @@
 import { m } from '#lib/paraglide/messages.js';
+import { queryOptions } from '@tanstack/svelte-query';
 import {
 	availableThemeQueryOptions,
 	availableThemesQueryOptions,
 	builtInThemesQueryOptions,
+	openPostWorkspaceKey,
 	organizationThemeQueryOptions,
 	organizationThemesQueryOptions,
 	organizationThemesInfiniteQueryOptions,
@@ -12,7 +14,7 @@ import {
 	type ThemeQueryAPI
 } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
-import { queryGET } from './transport';
+import { queryGET, queryTransportRequest } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;
 
@@ -177,6 +179,37 @@ export function themeAvailableThemeOptions(workspaceID: string, themeID: string,
 export function themeResolvedOptions(workspaceID: string, scheme: ResolvedThemeScheme) {
 	return resolvedThemeQueryOptions(themeQueryAPI, workspaceID, scheme);
 }
+/**
+ * The fonts and pictures an organization already holds, by id, to show a theme before it is saved.
+ * One that cannot be read is left out: a preview without its font is still a preview.
+ */
+export function themeResourceFilesOptions(
+	workspaceID: string,
+	organizationID: string,
+	ids: string[]
+) {
+	return queryOptions({
+		queryKey: openPostWorkspaceKey(workspaceID, 'themes', 'files', { organizationID, ids }),
+		queryFn: async ({ signal }) => {
+			const files = await Promise.all(
+				ids.map(async (id) => {
+					const { data } = await queryTransportRequest(signal, (requestSignal) =>
+						client.GET('/theme-assets/{id}/content', {
+							params: { path: { id }, query: { organization_id: organizationID } },
+							parseAs: 'blob',
+							signal: requestSignal
+						})
+					);
+					return data ? ([[id, data]] as const) : [];
+				})
+			);
+			return new Map(files.flat());
+		},
+		// A file never changes under its id.
+		staleTime: Infinity
+	});
+}
+
 export function themeSettingsOptions(workspaceID: string) {
 	return themeSettingsQueryOptions(themeQueryAPI, workspaceID);
 }

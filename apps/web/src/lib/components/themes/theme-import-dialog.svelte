@@ -21,7 +21,7 @@
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { themeOrganizationThemeOptions } from '#lib/query/themes.ts';
+	import { themeOrganizationThemeOptions, themeResourceFilesOptions } from '#lib/query/themes.ts';
 	import { themeTryOn } from '#lib/themes/try-on.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { organizationThemes } from './organization-theme-list.svelte.ts';
@@ -29,7 +29,6 @@
 		assignWorkspaceTheme,
 		importTheme,
 		themeResourceIDs,
-		themeResourceURL,
 		type ThemeScope
 	} from './theme-actions';
 	import { themeUsage } from './theme-library-model';
@@ -118,31 +117,21 @@
 		setTimeout(() => urls.forEach((url) => URL.revokeObjectURL(url)), 60_000);
 	}
 	// The ones the organization already holds are read once, then shown the same way.
-	let heldURLs = $state.raw(new Map<string, string>());
+	const wanted = $derived(
+		[...(incoming?.file.theme.fonts ?? []), ...(incoming?.file.theme.assets ?? [])]
+			.map(({ id }) => id)
+			.filter((id) => known.has(id))
+	);
+	const held = createQuery(() => ({
+		...themeResourceFilesOptions(scope.workspaceID, scope.organizationID, wanted),
+		enabled: open && wanted.length > 0
+	}));
+	const heldURLs = $derived(
+		new Map([...(held.data ?? [])].map(([id, file]) => [id, URL.createObjectURL(file)] as const))
+	);
 	$effect(() => {
-		const { organizationID } = scope;
-		const theme = incoming?.file.theme;
-		const wanted = [...(theme?.fonts ?? []), ...(theme?.assets ?? [])].filter(({ id }) =>
-			known.has(id)
-		);
-		if (wanted.length === 0) return;
-		let current = true;
-		const urls = new Map<string, string>();
-		void Promise.all(
-			wanted.map(async ({ id }) => {
-				const response = await fetch(themeResourceURL(organizationID, id));
-				if (response.ok) urls.set(id, URL.createObjectURL(await response.blob()));
-			})
-		)
-			// A preview without its font is still a preview. The saved theme keeps the font.
-			.catch(() => undefined)
-			.then(() => {
-				if (current) heldURLs = urls;
-			});
-		return () => {
-			current = false;
-			release(urls);
-		};
+		const urls = heldURLs;
+		return () => release(urls);
 	});
 	const address = (id: string) => (known.has(id) ? heldURLs.get(id) : fontURLs.get(id));
 
@@ -395,13 +384,13 @@
 					>
 				</Dialog.Description>
 			</Dialog.Header>
-			<input
-				bind:this={input}
+			<Input
+				bind:ref={input}
 				type="file"
 				accept=".json,application/json"
 				hidden
 				aria-hidden="true"
-				tabindex="-1"
+				tabindex={-1}
 				data-testid="theme-import-file"
 				onchange={(event) => takeFile(event.currentTarget.files?.[0])}
 			/>

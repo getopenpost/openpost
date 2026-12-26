@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Navigation menu',
-	group: 'Navigation',
+	group: 'Components',
 	summary: 'Links at the top of a public site, with room for a line about each.',
 	source: '@openpost/ui/components/navigation-menu',
 	recipes: ['link'],

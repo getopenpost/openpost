@@ -1,11 +1,11 @@
 <script lang="ts">
-	import ThemeThumbnail from '@openpost/web/lib/components/themes/theme-thumbnail.svelte';
+	import { ditherSurface } from '@openpost/dither';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { parseHexColor } from '@openpost/ui/color';
 	import {
-		THEME_BACKGROUNDS,
 		THEME_BACKGROUND_IDS,
 		applyThemeBackground,
 		applyThemeBrandColor,
@@ -28,15 +28,16 @@
 	import { BUILT_IN_STYLES } from '@openpost/ui/themes/builtins/styles';
 	import type { ThemeDensity, ThemeIconPackId } from '@openpost/ui/themes/contracts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { cssFontFamily } from '@openpost/ui/themes/index';
 	import { draft } from '#lib/theme/draft.svelte.ts';
 	import { worn } from '#lib/theme/worn.svelte.ts';
-	import Choices from './choices.svelte';
 	import { fontOptions } from './fonts.ts';
 	import OwnFont from './own-font.svelte';
 	import Pick from './pick.svelte';
 	import Row from './row.svelte';
 	import { shuffled } from './shuffle.ts';
 	import Swatch from './swatch.svelte';
+	import Tiles from './tiles.svelte';
 
 	const theme = $derived(draft.theme);
 	const brand = $derived(themeBrandColor(theme));
@@ -53,28 +54,32 @@
 		name,
 		color: themeColorHex(schemes.light.actionFocal)!
 	}));
+	// These fit the light and the dark one of each.
 	const backgroundNames = {
-		white: 'White',
-		'soft-white': 'Soft white',
+		white: 'Plain',
+		'soft-white': 'Soft',
 		grey: 'Gray',
 		warm: 'Warm',
 		cream: 'Cream',
 		cool: 'Cool'
 	} satisfies Record<ThemeBackgroundId, string>;
-	const backgrounds = THEME_BACKGROUND_IDS.map((id) => {
-		const { canvas, chroma, hue } = THEME_BACKGROUNDS[id];
-		return { id, name: backgroundNames[id], color: `oklch(${canvas} ${chroma} ${hue})` };
-	});
+	const backgrounds = $derived(
+		THEME_BACKGROUND_IDS.map((id) => ({
+			id,
+			name: backgroundNames[id],
+			colors: applyThemeBackground(theme, id).schemes[worn.scheme]!.colors
+		}))
+	);
 	const corners: { id: ThemeCornerId; name: string; radius: number }[] = [
 		{ id: 'square', name: 'Square', radius: 0 },
 		{ id: 'subtle', name: 'Slight', radius: 4 },
 		{ id: 'rounded', name: 'Rounded', radius: 8 },
 		{ id: 'round', name: 'Round', radius: 14 }
 	];
-	const densities: { id: ThemeDensity; name: string }[] = [
-		{ id: 'compact', name: 'Compact' },
-		{ id: 'comfortable', name: 'Regular' },
-		{ id: 'spacious', name: 'Roomy' }
+	const densities: { value: ThemeDensity; label: string }[] = [
+		{ value: 'compact', label: 'Compact' },
+		{ value: 'comfortable', label: 'Regular' },
+		{ value: 'spacious', label: 'Roomy' }
 	];
 	const packs: { id: ThemeIconPackId; name: string }[] = [
 		{ id: 'lucide', name: 'Lucide' },
@@ -84,9 +89,9 @@
 		{ id: 'heroicons-solid', name: 'Heroicons solid' }
 	];
 	const modes = [
-		{ id: 'both', name: 'Both' },
-		{ id: 'light', name: 'Light' },
-		{ id: 'dark', name: 'Dark' }
+		{ value: 'both', label: 'Both' },
+		{ value: 'light', label: 'Light' },
+		{ value: 'dark', label: 'Dark' }
 	] as const;
 	const mode = $derived(theme.supportedSchemes.length > 1 ? 'both' : theme.supportedSchemes[0]);
 
@@ -113,20 +118,44 @@
 
 <div class="flex flex-col gap-6 p-4">
 	<section class="flex flex-col gap-2.5">
-		{@render heading('Style')}
+		<div>
+			{@render heading('Preset')}
+			<p class="text-xs text-muted-foreground">
+				Sets fonts, corners, spacing and buttons together. Your color stays.
+			</p>
+		</div>
 		<div class="grid grid-cols-3 gap-2">
-			<Choices
-				label="Style"
+			<Tiles
+				label="Preset"
 				value={themeStyle(theme)}
 				options={styles}
 				class="contents"
 				onchoose={(id) => draft.change(applyThemeStyle(theme, id))}
 			>
 				{#snippet tile({ id, name })}
-					<ThemeThumbnail preview={looks.get(id)!} />
+					{@const { colors, typography, shape, components } = looks.get(id)!}
+					<span
+						class="flex h-14 items-center justify-between px-2.5"
+						style:background={colors.canvas}
+						style:color={colors.ink}
+					>
+						<span
+							class="text-2xl/none"
+							style:font-family={cssFontFamily(typography.title.family, typography.title.fallbacks)}
+							style:font-weight={typography.title.weight}
+							style:letter-spacing={typography.title.tracking}>Aa</span
+						>
+						<span
+							class="h-5 w-8"
+							style:border-radius={components.button === 'pill' ? '999px' : shape.radiusMd}
+							style:background={colors.actionFocal}
+							data-dither-button={components.button === 'dither' ? 'always' : undefined}
+							use:ditherSurface={{ kind: 'button', enabled: components.button === 'dither' }}
+						></span>
+					</span>
 					<span class="block border-t border-border bg-card px-2 py-1.5 text-start">{name}</span>
 				{/snippet}
-			</Choices>
+			</Tiles>
 			<button
 				type="button"
 				class="flex flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-border text-xs text-muted-foreground outline-none hover:border-foreground/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -177,8 +206,8 @@
 	</section>
 
 	<section class="flex flex-col gap-2.5">
-		{@render heading('Background', background ? backgroundNames[background] : 'Your own')}
-		<Choices
+		{@render heading('Background', background && backgroundNames[background])}
+		<Tiles
 			label="Background"
 			value={background}
 			options={backgrounds}
@@ -186,12 +215,17 @@
 			onchoose={(id) => draft.change(applyThemeBackground(theme, id))}
 		>
 			{#snippet tile({ id })}
-				<span
-					class="block h-9"
-					style:background={backgrounds.find((option) => option.id === id)?.color}
-				></span>
+				{@const colors = backgrounds.find((option) => option.id === id)?.colors}
+				<!-- A card on the page: dark backgrounds are hard to tell apart on their own. -->
+				<span class="flex h-9 items-center justify-center" style:background={colors?.canvas}>
+					<span
+						class="h-5 w-6 rounded-sm border"
+						style:background={colors?.surfaceRaised}
+						style:border-color={colors?.border}
+					></span>
+				</span>
 			{/snippet}
-		</Choices>
+		</Tiles>
 	</section>
 
 	<section class="flex flex-col gap-1">
@@ -231,7 +265,7 @@
 
 	<section class="flex flex-col gap-2.5">
 		{@render heading('Corners', corners.find(({ id }) => id === themeCorners(theme))?.name)}
-		<Choices
+		<Tiles
 			label="Corners"
 			value={themeCorners(theme)}
 			options={corners}
@@ -246,22 +280,23 @@
 					></span>
 				</span>
 			{/snippet}
-		</Choices>
+		</Tiles>
 	</section>
 
 	<section class="flex flex-col gap-2.5">
 		{@render heading('Spacing')}
-		<Choices
+		<SegmentedControl
+			fill
 			label="Spacing"
-			value={themeDensity(theme)}
+			value={themeDensity(theme) ?? ''}
 			options={densities}
-			onchoose={(id) => draft.change(applyThemeDensity(theme, id))}
+			onchange={(id) => draft.change(applyThemeDensity(theme, id))}
 		/>
 	</section>
 
 	<section class="flex flex-col gap-2.5">
 		{@render heading('Icons', packs.find(({ id }) => id === theme.iconPack)?.name)}
-		<Choices
+		<Tiles
 			label="Icons"
 			value={theme.iconPack}
 			options={packs}
@@ -275,16 +310,17 @@
 					{/each}
 				</span>
 			{/snippet}
-		</Choices>
+		</Tiles>
 	</section>
 
 	<section class="flex flex-col gap-2.5">
 		{@render heading('Light and dark')}
-		<Choices
+		<SegmentedControl
+			fill
 			label="Light and dark"
-			value={mode}
+			value={mode ?? ''}
 			options={modes}
-			onchoose={(id) =>
+			onchange={(id) =>
 				draft.change(applyThemeSchemes(theme, id === 'both' ? ['light', 'dark'] : [id]))}
 		/>
 	</section>

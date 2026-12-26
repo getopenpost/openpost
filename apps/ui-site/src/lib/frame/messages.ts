@@ -1,13 +1,18 @@
 import type { ThemeManifest, ThemeScheme } from '@openpost/ui/themes/contracts';
 
 /** What the site tells an example, and what an example tells the site. Both are this origin. */
-export type ToFrame = { type: 'openpost-ui:wear'; theme: ThemeManifest; scheme: ThemeScheme };
+export type ToFrame =
+	| { type: 'openpost-ui:wear'; theme: ThemeManifest; scheme: ThemeScheme }
+	| { type: 'openpost-ui:open'; path: string };
 export type FromFrame =
 	| { type: 'openpost-ui:ready' }
 	| { type: 'openpost-ui:scheme'; scheme: ThemeScheme }
-	| { type: 'openpost-ui:path'; path: string };
+	/** Someone followed a link to a page of the app that is not an example. */
+	| { type: 'openpost-ui:elsewhere' };
 
-const types = new Set(['wear', 'ready', 'scheme', 'path'].map((name) => `openpost-ui:${name}`));
+const types = new Set(
+	['wear', 'open', 'ready', 'scheme', 'elsewhere'].map((name) => `openpost-ui:${name}`)
+);
 
 export function readMessage<Message extends ToFrame | FromFrame>(
 	event: MessageEvent,

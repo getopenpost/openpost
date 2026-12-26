@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount, type Component, type Snippet } from 'svelte';
 	import { mode, setMode } from 'mode-watcher';
-	import { page } from '$app/state';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { themeTryOn } from '@openpost/web/lib/themes/try-on.svelte.ts';
 	import { overwriteGetLocale } from '@openpost/web/lib/paraglide/runtime.js';
 	import '@openpost/web/routes/layout.css';
 	import { readMessage, type FromFrame, type ToFrame } from '#lib/frame/messages.ts';
+	import { isExample } from '#lib/frame/pages.ts';
 	import { workspaceID } from '#lib/samples/world.ts';
 
 	let { children }: { children: Snippet } = $props();
@@ -21,6 +22,7 @@
 
 	function receive(event: MessageEvent) {
 		const message = readMessage<ToFrame>(event, window.parent);
+		if (message?.type === 'openpost-ui:open') void goto(message.path, { replace: true });
 		if (message?.type !== 'openpost-ui:wear') return;
 		themeTryOn.show(workspaceID, message.theme);
 		if (mode.current !== message.scheme) setMode(message.scheme);
@@ -28,10 +30,7 @@
 	}
 
 	onMount(() => {
-		// Opened on its own, without the site around it, the app shows its default theme.
-		if (window.parent === window) dressed = true;
-		else tell({ type: 'openpost-ui:ready' });
-		// The app's route types name the app's routes. A glob keeps them out of this project.
+		tell({ type: 'openpost-ui:ready' });
 		const [load] = Object.values(
 			import.meta.glob<{ default: Component<{ children: Snippet }> }>(
 				'../../../../web/src/routes/+layout.svelte'
@@ -42,11 +41,15 @@
 		});
 	});
 
+	// The app links to more pages than there are samples for. Those stay closed.
+	beforeNavigate(({ to, willUnload, cancel }) => {
+		if (willUnload || !to || isExample(to.url.pathname)) return;
+		cancel();
+		tell({ type: 'openpost-ui:elsewhere' });
+	});
+
 	$effect(() => {
 		if (dressed && mode.current) tell({ type: 'openpost-ui:scheme', scheme: mode.current });
-	});
-	$effect(() => {
-		if (AppLayout) tell({ type: 'openpost-ui:path', path: page.url.pathname });
 	});
 </script>
 

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Textarea',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'Text that may run over one line.',
 	source: '@openpost/ui/components/textarea',
 	recipes: ['input'],

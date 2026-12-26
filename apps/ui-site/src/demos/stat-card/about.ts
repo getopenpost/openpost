@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Stat card',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'One measure, how it changed and its recent trend.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

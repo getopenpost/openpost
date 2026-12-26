@@ -1,17 +1,8 @@
 import type { ThemeColorToken, ThemeComponentRecipe } from '@openpost/ui/themes/contracts';
 import type { Component } from 'svelte';
 
-const GROUPS = [
-	'Actions',
-	'Forms',
-	'Layout',
-	'Overlays',
-	'Navigation',
-	'Feedback',
-	'Data',
-	'Publishing',
-	'Editors'
-] as const;
+/** OpenPost holds the parts that only make sense beside social posts and editors. */
+const GROUPS = ['Components', 'Charts', 'OpenPost'] as const;
 
 /** A component's page. It lives beside its demos, in `src/demos/<slug>/about.ts`. */
 export interface About {

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Dropdown menu',
-	group: 'Overlays',
+	group: 'Components',
 	summary: 'Actions for one thing, behind its button.',
 	source: '@openpost/ui/components/dropdown-menu',
 	colors: ['surfaceRaised', 'ink', 'border', 'selection', 'selectionInk', 'danger'],

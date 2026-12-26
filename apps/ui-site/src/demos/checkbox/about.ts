@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Checkbox',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'Picks items from a list or agrees to something. Use a switch for a setting.',
 	source: '@openpost/ui/components/checkbox',
 	recipes: ['checkbox'],

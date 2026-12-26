@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Empty state',
-	group: 'Feedback',
+	group: 'Components',
 	summary: 'Says what will be here and offers the first step.',
 	source: '@openpost/web/lib/components/empty-state.svelte',
 	recipes: ['emptyState', 'button', 'decoration'],

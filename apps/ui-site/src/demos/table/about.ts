@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Table',
-	group: 'Data',
+	group: 'Components',
 	summary: 'Numbers people compare across rows. Use a list for things people open.',
 	source: '@openpost/ui/components/table',
 	recipes: ['table'],

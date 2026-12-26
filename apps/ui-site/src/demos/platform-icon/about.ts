@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Platform icon',
-	group: 'Publishing',
+	group: 'OpenPost',
 	summary: 'Each network’s own mark. One-color marks take the color of the text around them.',
 	source: '@openpost/web/lib/components/platform-icon.svelte',
 	colors: ['ink', 'mutedInk'],

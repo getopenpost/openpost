@@ -8,13 +8,14 @@
 	import '#lib/site/site.css';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Panel from '@openpost/ui/components/panel';
-	import * as Sheet from '@openpost/ui/components/sheet';
+	import * as Sidebar from '@openpost/ui/components/sidebar';
 	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import { Toaster } from '@openpost/ui/components/sonner';
 	import { WebThemeRuntime } from '@openpost/ui/themes/runtime';
-	import Menu from '@lucide/svelte/icons/menu';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Palette from '@lucide/svelte/icons/palette';
+	import PanelLeft from '@lucide/svelte/icons/panel-left';
+	import PanelRight from '@lucide/svelte/icons/panel-right';
 	import Sun from '@lucide/svelte/icons/sun';
 	import Logo from '#lib/site/logo.svelte';
 	import Navigation from '#lib/site/navigation.svelte';
@@ -27,8 +28,9 @@
 	import { worn } from '#lib/theme/worn.svelte.ts';
 
 	let { children }: { children: Snippet } = $props();
-	let menuOpen = $state(false);
 	let restored = $state(false);
+	// The sidebar writes this cookie itself and leaves reading it to the page.
+	let sidebarOpen = $state(!document.cookie.includes('sidebar:state=false'));
 	/** The panel stands beside the page when there is room, and in a drawer when there is not. */
 	const beside = new MediaQuery('(width >= 72rem)', true);
 	const runtime = new WebThemeRuntime();
@@ -88,20 +90,15 @@
 <Toaster position="bottom-center" />
 
 <Tooltip.Provider>
-	<div class="flex h-dvh bg-background text-foreground">
-		<aside class="hidden w-60 shrink-0 flex-col border-e border-border bg-sidebar lg:flex">
+	<Sidebar.Provider bind:open={sidebarOpen} class="bg-background text-foreground">
+		<Sidebar.Root>
 			<div class="flex h-14 shrink-0 items-center px-4"><Logo /></div>
 			<Navigation />
-		</aside>
+		</Sidebar.Root>
 
 		<div class="flex min-w-0 flex-1 flex-col">
-			<header class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3 sm:px-4">
-				<div class="flex min-w-0 items-center gap-1 lg:hidden">
-					<Button variant="ghost" size="icon" aria-label="Menu" onclick={() => (menuOpen = true)}
-						><Menu /></Button
-					>
-					<Logo />
-				</div>
+			<header class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
+				<Sidebar.Trigger size="icon"><PanelLeft /></Sidebar.Trigger>
 				{@render toolbar.controls?.()}
 				<div class="ms-auto flex shrink-0 items-center gap-1">
 					<Button
@@ -114,12 +111,14 @@
 						{#if worn.scheme === 'dark'}<Sun />{:else}<Moon />{/if}
 					</Button>
 					<Button
-						variant="outline"
+						variant={beside.current ? 'ghost' : 'outline'}
+						size={beside.current ? 'icon' : 'default'}
+						aria-label={beside.current ? 'Toggle theme panel' : undefined}
 						aria-expanded={panel.open}
 						aria-controls="theme-panel"
 						onclick={() => (panel.open = !panel.open)}
 					>
-						<Palette />Theme
+						{#if beside.current}<PanelRight />{:else}<Palette />Theme{/if}
 					</Button>
 				</div>
 			</header>
@@ -140,7 +139,7 @@
 				<ThemePanel />
 			</aside>
 		{/if}
-	</div>
+	</Sidebar.Provider>
 
 	{#if !beside.current}
 		<Panel.Root bind:open={panel.open}>
@@ -149,14 +148,4 @@
 			</Panel.Content>
 		</Panel.Root>
 	{/if}
-
-	<Sheet.Root bind:open={menuOpen}>
-		<Sheet.Content side="left" class="flex w-72 flex-col gap-0 p-0">
-			<Sheet.Header class="flex h-14 shrink-0 flex-row items-center px-4 py-0">
-				<Sheet.Title class="sr-only">Components and pages</Sheet.Title>
-				<Logo />
-			</Sheet.Header>
-			<Navigation onnavigate={() => (menuOpen = false)} />
-		</Sheet.Content>
-	</Sheet.Root>
 </Tooltip.Provider>

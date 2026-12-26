@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Donut chart',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'Parts of a whole, when there are only a few.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Inline notice',
-	group: 'Feedback',
+	group: 'Components',
 	summary: 'News that belongs to one place on the page, with the way out beside it.',
 	source: '@openpost/web/lib/components/inline-notice.svelte',
 	recipes: ['button'],

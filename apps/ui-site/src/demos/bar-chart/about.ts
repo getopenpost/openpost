@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Bar chart',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'Compares a handful of amounts.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

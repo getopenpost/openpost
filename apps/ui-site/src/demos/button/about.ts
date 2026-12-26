@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Button',
-	group: 'Actions',
+	group: 'Components',
 	summary: 'Starts something. A screen has one filled button; the rest are outline or quiet.',
 	source: '@openpost/ui/components/button',
 	recipes: ['button', 'decoration'],

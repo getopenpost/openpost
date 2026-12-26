@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Area chart',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'How a total moves over time.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

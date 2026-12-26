@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Sparkline',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'A trend beside its number, small enough for a row.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Input group',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'A field with something fixed beside it: an icon, a unit or its own button.',
 	source: '@openpost/ui/components/input-group',
 	recipes: ['input'],

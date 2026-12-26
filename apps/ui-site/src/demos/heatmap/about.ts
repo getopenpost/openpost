@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Heatmap',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'Finds the busy spots in a grid of days or hours.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

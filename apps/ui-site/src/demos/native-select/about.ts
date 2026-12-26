@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Native select',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'A select drawn by the browser, for plain lists and phones.',
 	source: '@openpost/ui/components/native-select',
 	recipes: ['select'],

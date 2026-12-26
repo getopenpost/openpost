@@ -88,6 +88,10 @@ export const mediaSamples: Samples = {
 		})
 	},
 	'/media/tags': { get: { can_edit: true, tags } },
+	'/stock-media/providers': { get: { enabled: false, providers: [] } },
+	'/video-project-summaries': { get: [] },
+	'/screenshot-templates/designs': { get: { can_edit: true, designs: [], total: 0 } },
+	'/image-editor/public-templates': { get: { templates: [] } },
 	'/media/storage': {
 		get: {
 			asset_count: allPictures.length,

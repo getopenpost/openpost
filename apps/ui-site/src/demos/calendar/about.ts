@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Calendar',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'Picks a day.',
 	source: '@openpost/ui/components/calendar',
 	recipes: ['button'],

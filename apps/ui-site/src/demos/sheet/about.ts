@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Sheet',
-	group: 'Overlays',
+	group: 'Components',
 	summary:
 		'A pane that is part of the screen, such as filters or editor tools. Not for forms with a save button.',
 	source: '@openpost/ui/components/sheet',

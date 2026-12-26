@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Radio group',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'One choice out of a few that are worth seeing together.',
 	source: '@openpost/ui/components/radio-group',
 	recipes: ['radio'],

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Editor controls',
-	group: 'Editors',
+	group: 'OpenPost',
 	summary: 'Small fields for panels beside a canvas. Drag a label or a number to change it.',
 	source: '@openpost/web/lib/components/editor-density/index.ts',
 	recipes: ['editorChrome', 'input', 'select', 'switch'],

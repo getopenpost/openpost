@@ -70,16 +70,20 @@ function compile(samples: Samples[]): Route[] {
 		.sort((a, b) => a.names.length - b.names.length);
 }
 
-function problem(status: number, detail: string): Response {
-	return new Response(JSON.stringify({ status, title: 'Sample page', detail }), {
-		status,
-		headers: { 'content-type': 'application/problem+json' }
-	});
-}
+/** The app shows this sentence after its own, such as "Could not start connecting this account." */
+const refusal = () =>
+	new Response(
+		JSON.stringify({
+			status: 409,
+			title: 'Sample page',
+			detail: 'This is a sample page, so it stops here.'
+		}),
+		{ status: 409, headers: { 'content-type': 'application/problem+json' } }
+	);
 
 /**
  * Answers the app's requests in this window from sample data. Nothing leaves the browser, and
- * a change that has no sample answer is refused, because there is nowhere to save it.
+ * a request that has no sample answer is refused.
  */
 export function installSampleApi(samples: Samples[]): void {
 	const routes = compile(samples);
@@ -102,8 +106,6 @@ export function installSampleApi(samples: Samples[]): void {
 			return answer({ params, query: url.searchParams, json: () => request.json() });
 		}
 		if (import.meta.env.DEV) console.warn(`No sample for ${request.method} ${path}${url.search}`);
-		return request.method === 'GET'
-			? problem(404, 'There is no sample for this.')
-			: problem(409, 'This is a sample page, so nothing is saved.');
+		return refusal();
 	};
 }

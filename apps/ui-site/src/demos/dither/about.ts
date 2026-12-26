@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Dither surfaces',
-	group: 'Layout',
+	group: 'Components',
 	summary: 'Texture for large quiet areas. It never sits behind text people need to read.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

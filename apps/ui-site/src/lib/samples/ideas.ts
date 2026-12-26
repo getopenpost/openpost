@@ -1,5 +1,5 @@
 import type { Samples } from './api.ts';
-import { at, dayKey, iso, minutesAgo, workspaceID, type Schemas } from './world.ts';
+import { at, dayKey, iso, minutesAgo, now, workspaceID, type Schemas } from './world.ts';
 
 type Note = Schemas['ScratchpadItem'];
 
@@ -56,6 +56,33 @@ let items: Note[] = [
 
 export const notes = () => items;
 
+const opportunities = (
+	[
+		[
+			'Why the glaze changes in the kiln',
+			'It goes in gray and comes out green.',
+			'People asked about the moss glaze twice this week.'
+		],
+		[
+			'The cup that cracked',
+			'Forty cups went in. Thirty-nine came out.',
+			'The last firing is still fresh.'
+		],
+		[
+			'What a Saturday class looks like',
+			'Nobody makes a straight bowl the first time.',
+			'Places for the next class are open.'
+		]
+	] as const
+).map(([title, hook, why_now], index) => ({
+	id: `sample-opportunity-${index}`,
+	title,
+	hook,
+	why_now,
+	why_it_fits: 'It shows the work behind something you sell.',
+	signal_date: iso(now).slice(0, 10)
+}));
+
 export const ideaSamples: Samples = {
 	'/scratchpad': {
 		get: ({ query }) => {
@@ -86,6 +113,15 @@ export const ideaSamples: Samples = {
 			return added;
 		}
 	},
+	'/scratchpad/drafts/{id}': {
+		post: async ({ params, json }) => {
+			const { item_id } = await json<Schemas['LinkScratchpadDraftInputBody']>();
+			items = items.map((item) =>
+				item.id === item_id ? { ...item, publication_id: params.id } : item
+			);
+			return items.find(({ id }) => id === item_id) ?? note(params.id, '', 0);
+		}
+	},
 	'/scratchpad/{id}': {
 		get: ({ params }) => items.find(({ id }) => id === params.id)!,
 		put: async ({ params, json }) => {
@@ -105,6 +141,17 @@ export const ideaSamples: Samples = {
 			items = items.filter(({ id }) => id !== params.id);
 			return null;
 		}
+	},
+	'/publication-opportunities/discover': {
+		post: () => ({
+			id: 'sample-discovery',
+			workspace_id: workspaceID,
+			state: 'ready',
+			revision: 1,
+			created_at: iso(new Date()),
+			updated_at: iso(new Date()),
+			result: { generated_at: iso(new Date()), model: 'sample', opportunities }
+		})
 	},
 	'/prompts': { get: [] },
 	'/prompts/categories': { get: { categories: [] } }

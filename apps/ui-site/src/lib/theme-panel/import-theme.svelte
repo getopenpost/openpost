@@ -32,7 +32,7 @@
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>Import a theme</Dialog.Title>
-			<Dialog.Description>Undo brings back the theme you have now.</Dialog.Description>
+			<Dialog.Description>Your other themes stay as they are.</Dialog.Description>
 		</Dialog.Header>
 		<input
 			bind:this={input}

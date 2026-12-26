@@ -4,8 +4,7 @@ import {
 	type ThemeElevationTokens,
 	type ThemeManifest,
 	type ThemeMotionTokens,
-	type ThemeSchemeManifest,
-	type ThemeTypographyRole
+	type ThemeSchemeManifest
 } from '@openpost/ui/themes/contracts';
 
 /** Light and dark share every setting except their colors. */
@@ -23,27 +22,10 @@ export function inEveryScheme(
 
 export const rem = (pixels: number) => `${pixels / 16}rem`;
 
-/** The largest a length gets, in pixels. Titles are written as `clamp(least, screen, most)`. */
+/** A length in pixels. */
 export function pixels(length: string): number {
-	const [, amount, unit] = /([\d.]+)(px|rem)\)?$/.exec(length) ?? [];
+	const [, amount, unit] = /([\d.]+)(px|rem)$/.exec(length) ?? [];
 	return Math.round(Number(amount ?? 0) * (unit === 'rem' ? 16 : 1));
-}
-
-export const TEXT_SIZES: Record<ThemeTypographyRole, { label: string; min: number; max: number }> =
-	{
-		display: { label: 'Large titles', min: 28, max: 72 },
-		title: { label: 'Titles', min: 20, max: 48 },
-		body: { label: 'Text', min: 14, max: 18 },
-		label: { label: 'Buttons and labels', min: 12, max: 16 },
-		metadata: { label: 'Small print', min: 11, max: 14 },
-		code: { label: 'Code', min: 12, max: 16 }
-	};
-
-/** Titles shrink on a phone, down to the least the theme contract allows. */
-export function textSize(role: ThemeTypographyRole, size: number): string {
-	if (role !== 'display' && role !== 'title') return rem(size);
-	const least = Math.max(role === 'display' ? 24 : 18, Math.round(size * 0.75));
-	return `clamp(${rem(least)}, 2.5vw, ${rem(size)})`;
 }
 
 const shadow = (card: string, popover: string, dialog: string): Partial<ThemeElevationTokens> => ({

@@ -1,5 +1,8 @@
-export const PARAKEET_MODEL_BASE =
-	'https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-optimized-onnx/resolve/9d104194420cfe48c3374385bb42b42a788b9225';
+import { MODEL_IDS } from '@openpost/editor-shared/transcript';
+
+// Moondream's Parakeet Ultra fine-tune of NVIDIA Parakeet TDT 0.6B v3, exported by Olicorne.
+// https://huggingface.co/moondream/parakeet-ultra (CC BY 4.0)
+export const PARAKEET_MODEL_BASE = `https://huggingface.co/${MODEL_IDS['parakeet-tdt-v3']}/resolve/1024c48eabd5238be40858ec784ddd2c67ab0a5a`;
 export const PARAKEET_FILES = {
 	encoderFp16: 'fp16/encoder-model.fp16.onnx',
 	encoderInt8: 'int8/encoder-model.int8.onnx',
@@ -8,8 +11,8 @@ export const PARAKEET_FILES = {
 	vocabulary: 'vocab.txt'
 } as const;
 export const PARAKEET_FILE_BYTES = {
-	[PARAKEET_FILES.encoderFp16]: 1218263142,
-	[PARAKEET_FILES.encoderInt8]: 649524002,
+	[PARAKEET_FILES.encoderFp16]: 1218170745,
+	[PARAKEET_FILES.encoderInt8]: 649431593,
 	[PARAKEET_FILES.decoder]: 18203490,
 	[PARAKEET_FILES.preprocessor]: 139764,
 	[PARAKEET_FILES.vocabulary]: 93939

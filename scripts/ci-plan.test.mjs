@@ -26,8 +26,14 @@ test("changed files route to their CI paths", () => {
     {
       name: "shared product assets rebuild their consumers",
       files: ["assets/brand/icon.svg"],
-      on: ["application", "frontend", "marketing", "documentation", "image"],
+      on: ["application", "frontend", "marketing", "documentation", "ui_site", "image"],
       off: ["backend", "android"],
+    },
+    {
+      name: "UI site changes route only to ui_site",
+      files: ["apps/ui-site/src/routes/(site)/+page.svelte"],
+      on: ["ui_site"],
+      off: ["application", "backend", "frontend", "marketing", "documentation", "image", "android"],
     },
     {
       name: "documentation-only changes",
@@ -50,7 +56,7 @@ test("changed files route to their CI paths", () => {
     {
       name: "frontend changes",
       files: ["apps/web/src/routes/+page.svelte"],
-      on: ["application", "frontend", "image"],
+      on: ["application", "frontend", "ui_site", "image"],
       off: ["android", "backend"],
     },
     {
@@ -203,6 +209,7 @@ test("delivery changes run core gates without rebuilding unchanged Android", () 
     frontend: true,
     marketing: true,
     documentation: true,
+    ui_site: true,
     cli: true,
     n8n: true,
     npm: true,
@@ -248,6 +255,7 @@ test("release tags prove the full core candidate while distributions follow the 
     frontend: true,
     marketing: false,
     documentation: false,
+    ui_site: false,
     cli: false,
     n8n: false,
     npm: false,
@@ -284,6 +292,7 @@ test("package selection follows consumers rather than every package selecting th
   assert.equal(shared.android, true);
   assert.equal(shared.marketing, true);
   assert.equal(shared.documentation, true);
+  assert.equal(shared.ui_site, true);
   const native = planCI(["packages/telemetry/src/index.ts"], manifest);
   assert.equal(native.android, true);
 });
@@ -307,7 +316,8 @@ test("package selection follows transitive consumers and fails closed when metad
       dependencies: { "@openpost/core": "workspace:*" },
     });
     writePackage("apps/web", { name: "web", dependencies: { "@openpost/ui": "workspace:*" } });
-    for (const app of ["mobile", "marketing", "docs"]) writePackage(`apps/${app}`, { name: app });
+    for (const app of ["mobile", "marketing", "docs", "ui-site"])
+      writePackage(`apps/${app}`, { name: app });
     const files = ["packages/core/src/index.ts"];
     const selected = planCI(files, manifest, { repositoryRoot: directory });
     assert.equal(selected.frontend, true);

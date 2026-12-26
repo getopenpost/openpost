@@ -1,0 +1,164 @@
+name: UI site delivery
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      delivery:
+        type: choice
+        options: [preview, production]
+        default: preview
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ui-site-delivery
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.head_branch == 'main' || (startsWith(github.event.workflow_run.head_branch, 'v') && !contains(github.event.workflow_run.head_branch, '-')))) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      source: ${{ steps.identity.outputs.source }}
+      available: ${{ steps.prepare.outputs.available }}
+    steps:
+      # Only trusted main code ever executes with delivery credentials.
+      - name: Check out verification scripts
+        if: github.event_name == 'workflow_run'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: |
+            /package.json
+            /scripts/ci-artifacts.mjs
+          sparse-checkout-cone-mode: false
+      - name: Check out full repository for manual build
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/apps/web/static/image-editor-models/
+          sparse-checkout-cone-mode: false
+      - name: Require a main-line candidate before executing repository code
+        env:
+          CANDIDATE: ${{ github.event.workflow_run.head_sha || github.sha }}
+          PRODUCER_BRANCH: ${{ github.event.workflow_run.head_branch || 'main' }}
+        run: |
+          [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          [[ "$PRODUCER_BRANCH" = main || "$PRODUCER_BRANCH" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
+          timeout 60 git merge-base --is-ancestor "$CANDIDATE" origin/main || { echo 'Candidate source is not on main'; exit 1; }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24.19.0"
+      - id: identity
+        env:
+          SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
+      - name: Resolve CI UI site artifact
+        if: github.event_name == 'workflow_run'
+        id: canonical
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER_RUN: ${{ github.event.workflow_run.id }}
+          SOURCE: ${{ steps.identity.outputs.source }}
+        run: |
+          count=$(timeout 120 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRODUCER_RUN/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("ui-site-static-")))] | length')
+          if [ "$count" = 0 ]; then
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          artifact=$(timeout 120 bun scripts/ci-artifacts.mjs resolve --repository "$GITHUB_REPOSITORY" --run-id "$PRODUCER_RUN" --prefix "ui-site-static-$SOURCE-")
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+          echo 'available=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: github.event_name == 'workflow_run' && steps.canonical.outputs.available == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: ${{ steps.canonical.outputs.artifact }}
+          path: dist
+      - name: Build UI site on manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          timeout 600 bun install --frozen-lockfile
+          timeout 600 bun run build -- ui-site
+          mv apps/ui-site/dist dist
+      - name: Verify artifact and 25 MB Cloudflare Pages limit
+        id: prepare
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CANONICAL_AVAILABLE: ${{ steps.canonical.outputs.available }}
+        run: |
+          if [ "$EVENT_NAME" = workflow_run ] && [ "$CANONICAL_AVAILABLE" != true ]; then
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          test -f dist/index.html || { echo 'Missing dist/index.html in UI site artifact' >&2; exit 1; }
+          oversized="$(find dist -type f -size +26214400c)"
+          if [ -n "$oversized" ]; then
+            echo 'Files exceeding Cloudflare Pages 25 MiB limit:' >&2
+            printf '%s\n' "$oversized" >&2
+            exit 1
+          fi
+          echo 'available=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.prepare.outputs.available == 'true'
+        with:
+          name: ui-site-qualified
+          path: dist
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+  deploy:
+    needs: qualify
+    # Enable automatic main deploys once the openpost-ui Pages project exists.
+    if: needs.qualify.outputs.available == 'true' && (github.event_name == 'workflow_dispatch' || vars.OPENPOST_UI_SITE_DELIVERY_ENABLED == 'true')
+    environment: ${{ (github.event_name != 'workflow_dispatch' || inputs.delivery == 'production') && 'public-site-production' || 'public-site-preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.qualify.outputs.source }}
+          persist-credentials: false
+          sparse-checkout: |
+            /bunfig.toml
+            /package.json
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-site-qualified
+          path: dist
+      - name: Deploy UI site to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SOURCE: ${{ needs.qualify.outputs.source }}
+          DELIVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.delivery || 'production' }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Configuration error: provision least-privilege CLOUDFLARE_API_TOKEN repository secret'; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo 'Configuration error: CLOUDFLARE_ACCOUNT_ID is required'; exit 1; }
+          branch="artifact-preview-$GITHUB_RUN_ID"
+          if [ "$DELIVERY" = production ]; then branch=main; fi
+          timeout 600 bunx wrangler@4.129.1 pages deploy dist --project-name openpost-ui --branch "$branch" --commit-hash "$SOURCE" --commit-dirty=false > /tmp/pages-deploy.log 2>&1 || { tail -50 /tmp/pages-deploy.log; exit 1; }
+          tail -20 /tmp/pages-deploy.log

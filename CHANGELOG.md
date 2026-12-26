@@ -4,6 +4,155 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.36.0] - 2026-12-26
+
+### Added
+
+- **Check mix** in the Video Editor mixer measures how loud your video is, finds music that covers speech and sudden jumps, and fixes them in one step you can undo.
+- Find the beats and the quiet and loud parts of a song, then move your cuts onto the beat.
+- Connected AI assistants can look through a whole folder of clips at once, suggest the best moments, listen to up to a minute of sound, and spot silence or black frames before you export.
+- **Check video**, next to Export in the Video Editor, looks for gaps, text that overlaps or disappears too fast, words cut in half, missing files, black frames and more. Click a problem to go to it, or press **Fix** when there is a safe fix.
+- **Go to a time from an older export** in the time field finds where a moment from an earlier export is now, so feedback such as "cut 26:30" still works after more edits.
+- Connected AI apps can place up to 400 clips at exact times in one step (`timeline.place`), run the same checks (`timeline.check`), translate times from an older export (`export.mapTime`) and read long timelines in short lines (`timeline_inspect` with `compact`).
+- When an assistant builds an edit from a recording it studied with `media_parts`, the reply now warns about clips that contain a stretch where almost nothing moves, with its seconds. This catches moments when the person stopped or left the room in the middle of a long take. It also lists parts in between that the edit leaves out, so an exercise or a step is not forgotten.
+- Control open Video and Image Editors from the terminal with `openpost editor` over the shared `/mcp` contract: list and select sessions (`list`, `use`, `status`), browse live commands (`commands`), run single or batch commands (`run` with `--arg value`, `--json`, and `--dry-run`), use short forms (`import`, `build`, `sync`, `speed`, `captions`, `check`, `frame`, `export`, `undo`, `redo`), and manage git-tracked custom GLSL transitions and effects (`define`, `definitions`).
+- Make your own transitions and effects in the video editor. Move a shape, logo or video mask across a cut, or write shader code in the open gl-transitions form. Your settings appear in the inspector, and what you make can be saved to your library, shared as a file and used in other projects.
+- Assistants connected through MCP can define, test and apply transitions and effects, and build animated blocks with text, shapes and images in one call.
+- Template fields can hold images, so each copy of a template can show its own picture.
+- Edit by talking in the Video Editor and the Image Editor. Each change shows up as it happens, with a small before and after picture, and every request has its own Undo.
+- Describe what you want to make on either editor's start page. A new project opens in a fitting size and the Assistant makes the first version.
+- Say "this" or "here": the Assistant knows what you selected and where the playhead is. Add pictures and files to a request, or type / for ideas that fit the selection.
+- Assistants can make a whole carousel in the open Image Editor with one call, fill a design or template from a list of rows, and make copies for other networks.
+- Assistants can use nearly everything in the Image Editor: text styles, effects, color grading, background removal, brushes, brand kit, templates and versions. They see all pages in one preview and export them together.
+- The export dialog lists what is worth a look before you post, such as text that is too small or hard to read, with a Fix button where one is safe.
+- In the Image Editor, a small toolbar beside the selected text, picture or shape holds the changes people make most: font, size and color, replace, remove background, crop and fill.
+- Double-click a picture in the Image Editor to replace it, or drop an image file on it to swap it in place.
+- **Style all pages like this one** gives every page of a design the same background, fonts, text sizes and colors. Agents can do it with the `page.style` action.
+- Layers show and snap to equal gaps between their neighbors while you drag.
+- Screen recordings can zoom in on every click with one button. OpenPost finds clicks and typing in the picture, so it also works on recordings from other apps. The zooms stay editable.
+- **Speed up quiet parts** plays the parts of a screen recording where nothing moves and nobody talks at four times the speed, with a small sign on the picture.
+- **Follow the speaker** works with separate audio files and with two people on the left and right of one recording. Choose a wide shot for the moments when several people talk or nobody does.
+- Line up recordings of the same moment by their sound in the Video Editor. Select clips on the timeline, or files in the Media panel, and choose **Sync by sound**. Files that repeat or match nothing are left alone and reported.
+- Shift the sound of an audio clip by milliseconds in the inspector.
+- Sort media by when it was recorded.
+- Connected assistants can compare recordings, line up clips and see when each file was recorded.
+- Match the colors of clips or cameras: on the Color page, in the Cameras panel or from the clip menu, pick the clip that looks right and the others get its brightness, white balance, contrast and color strength. The result is ordinary color settings you can keep changing.
+- HDR phone video now keeps natural colors in thumbnails, the paused preview and the exported video, and Media info shows when a clip is HDR.
+- Split screens in the Video Editor fill every cell, with no black bars. Choose Fill or Fit for each clip and drag its picture to frame the subject. New layouts: three in a row, one big with two small, four corner positions for a small picture, a vertical clip beside a wide one, and two or three vertical clips.
+- **Fill the sides** puts a blurred copy, a plain colour or a second clip beside a vertical clip in a wide video.
+- Select clips in the Media panel and choose **Add as split screen**. They start together, last as long as the shortest one, and one clip keeps its sound.
+- Select photos and choose **Add as slideshow**. Order them by list, date taken or name, add slow movement and transitions, pair vertical photos, and end with the music.
+- Assistants connected through MCP can do both in one step with `layout.apply` and `photos.slideshow`.
+- Video Editor: keep a logo in a corner for the whole video. Right-click the image and choose **Keep in a corner**. Agents can do the same for many images with one `item.pinToCorner` call.
+- Video Editor: select every shot of one camera with one click on the Color page, and change the camera of a selected shot in the inspector.
+- Video Editor: duplicate the main sequence, for example to make a vertical version. A logo keeps its size and corner when you fill the new frame.
+- The Video Editor prepares your export while you pause editing, so pressing Export often finishes in about a second. After a small change, only the parts you changed are rendered again. To turn this off, open Editor settings > General and switch off **Prepare exports while I edit**.
+- `clip.speed` changes many clips in one call and one undo step, and returns where each clip now starts.
+- `clip.speedRamp` lets connected AI apps set or clear a speed curve on one or many clips.
+- **Steady:** Smooth handheld camera shake in the Video Editor, or lock the shot still, with a live Strength slider and automatic crop.
+- **Follow object:** Track a moving subject in a video clip so titles, stickers, shapes, or zoom move with it.
+- **Hide an area:** Blur, pixelate, or cover faces, plates, or screen details in the Video Editor and after recording.
+- Video Editor: **Keep in a corner** works for a video over another clip, such as a camera over a screen recording.
+- Video Editor: pick a circle, star, heart or diamond when you create a transition.
+- Video Editor: when a trim or delete leaves black on the main video track, a notice offers **Close gap**.
+- Video Editor: after lining up two or more videos by sound, a notice offers **Cut between cameras**.
+- Video Editor: lower music under speech from the music clip too. It lists the clips that lower it.
+- Video Editor: import a whole folder, with its subfolders, from the Media panel.
+- Video Editor: select several files in Media and place them on the timeline one after another with one click.
+- Export a 1080p video project at 4K. Text and shapes are drawn at the new size, and zooms into a 4K recording keep its detail.
+- Replace the media in a video clip and keep its place, look, titles and transitions. Duplicate a finished project, replace the recording, and the next video already has your style.
+- Choose the easing of a text animation: linear, ease in, ease out, ease in/out or overshoot.
+- Video Editor: cut between two to nine recordings of the same moment. Choose **Cut between cameras**, then press 1 to 9 while playing, or let **Auto cut** follow the speaker, a steady interval or the beat. One sound plays under every cut, and agents can set all the cuts at once.
+
+### Changed
+
+- The Assistant asks before it removes more than half of a video or deletes pages.
+- When the Assistant is not available, its button opens a panel that says why and what you can do, including using your own AI app.
+- The Assistant's conversation stays when you reload the page.
+- Adding many clips or photos to the Video Editor at once is faster, because several are read at the same time.
+- Finding scenes in a video is about 4 to 20 times faster and finds the same cuts.
+- Clip thumbnails and AI listening results stay saved, so reopening a project shows them at once.
+- Connected AI apps get previews and export results sooner.
+- Video exports use the hardware encoder of your computer or phone when it is faster. The editor first checks that it works, and goes back to the normal encoder by itself if it is slow or fails, so the export still finishes.
+- **Upload** in the Image Editor opens your files directly, and the Add panel closes once something lands on the page.
+- Export opens on the destination and scale you used last. Copies in other sizes start from the smart layout instead of shrinking the design to fit.
+- Undo is in the Image Editor header on phones. Add page and Duplicate page stay visible under the design; other page actions are in one menu.
+- The Image Editor uses plainer names: **Turn into an image**, **Merge with layer below**, **Merge selected layers** and **Merge all layers**.
+- The Image Editor start page shows a picture of every design, also of ones you never exported. With no saved designs, templates follow the formats directly.
+- The Image Editor keeps up with the pointer on large photos and busy designs. The canvas draws only the pixels your screen shows, moving a layer reuses its picture instead of drawing it again, and large photos open from smaller copies prepared in the background. The color picker, selections, erasing and exports still read the design at full size.
+- Color, blur and shadow sliders follow the pointer more closely on large photos, and a layer starts moving as soon as you press it.
+- Opening a design or switching pages shows its last preview until the page itself is ready.
+- Page thumbnails and exports reuse their renderers, and image encoding and background-removal preparation run off the main thread.
+- AI tools can now find every Video Editor command by describing it in everyday words, such as "slow motion" or "louder", even before the editor is open. Each command explains what it does and what it needs.
+- AI assistants connected through MCP now start with a short list of everyday tools instead of all 116, about 10,000 tokens instead of 72,000. They find every other tool, and every Video Editor command, with a search.
+- Pick what an assistant sees under **Settings > You > Developer access**: everyday tools, some groups such as Video or Inbox, or everything. The address and the bridge command update as you choose. The same choice works with `?tools=video,publishing` or `?tools=all` on the address and `--tools` on `openpost-mcp`.
+- Tool search understands everyday words, can list the tool groups, and keeps its answers short.
+- Some editor tools that belong together are now one tool, such as undo and redo. The old names keep working.
+- Auto balance looks at several moments of a clip instead of one frame, ignores burnt-out areas, and works on many clips at once.
+- Editing a long video stays smooth. Changing a clip's settings while the Speech panel is open no longer stutters, and dragging clips, scrolling the timeline, Undo and Redo respond sooner.
+- Videos export faster when they use split screens, blurred backgrounds, sharpen, vignette, karaoke captions or color lookup files.
+- The Video Editor downloads about 1 MB less before you can start editing.
+- Exports take less memory and a little less time, most of all with photos, vertical videos from 4K phone recordings and color changes. A computer with little memory can use more of its processor for 4K recordings.
+- Exporting a long recording right after adding it is much faster. The small preview copy the editor makes in the background now waits until the export is done.
+- More video exports copy your original pictures instead of making them again, which is faster and keeps their quality. This now works for cuts in the middle of a clip, for clips with a higher bitrate or frame rate, and under captions or titles that move.
+- **Details** in the export dialog, and `export_preflight` for agents, say which clip or setting makes an export slower, and offer a one-click fix such as **Use Standard** when there is one.
+- Video Editor: the Cameras view shows which sound plays and says which camera the others are matched to. Color matching no longer oversaturates skin.
+- Video Editor: captions start a new line after a long pause, so an answer does not appear under the question.
+- Video Editor: the transcript puts a question and its answer in separate paragraphs, so a whole answer is easy to select.
+- Video Editor: on phones, Speech has its own button in the bottom bar and more room for the transcript. Double-tap a word, then tap another, to select everything between them.
+- Video Editor: new text is ready to type over as soon as you add it. Press Escape to go back to the timeline.
+- Video Editor: new text has a thin dark outline, so it reads on light and dark pictures. Text already in your projects stays the same.
+- Video Editor: **Zoom on clicks** is the one button for automatic zooms. **Find activity** is gone.
+- Video Editor: a title with text motion says when a motion preset plays on top of it.
+- Video Editor: text shows in the preview while you type it.
+- Video Editor: export starts on **In/Out** when In or Out is set.
+- Video Editor: the bar on the left has a word under each icon.
+- Video Editor: paused cameras in the **Cameras** view show the color they have in your video.
+- The command menu finds Video Editor actions by what they do: type "zoom", "speed", "blur" or "hide" to zoom on clicks, speed up quiet parts or hide an area on the selected clip. Entries that only worked for agents are gone.
+- Picking a text animation or its easing plays it once.
+- Transitions go between any two touching clips, including clips you never trimmed. A clip with no footage left past the cut holds its first or last picture.
+- Clicking a transition with nothing selected adds it at the cut nearest the playhead.
+- **Zoom on clicks** stays on what was clicked when the click opens something elsewhere, joins changes that happen together, and moves the playhead to the first zoom so you see it. The inspector section is now called **Zoom**, and each zoom has its own delete button.
+- Video Editor exports finish much faster when whole frames or parts of the picture stay still, such as screen tutorials, slideshows, title cards, freeze frames, paused recordings, podcasts with a still background and 30 fps clips in a 60 fps project.
+- AI assistants can now make a video clip longer again, and move the clips after it, when trimming.
+- AI assistants can now upscale or smooth several video clips at once.
+- AI assistants can now find Image Editor commands with a search, the same way as Video Editor commands.
+
+### Fixed
+
+- Adding several files with sound the browser cannot read now asks about each one. Before, only the last question counted and the other files were skipped.
+- Aligning or distributing a group now moves what is inside it.
+- Using the Magic eraser in a cropped picture no longer brings back what the eraser removed before.
+- Resizing a design keeps a painted overlay or gradient over the whole page.
+- Assistants can write a price such as $5 on a video. It was read as the result of another step.
+- Blurred photos wider or taller than 4,096 pixels no longer lose part of the picture in the Image Editor and its exports.
+- Exports that mix HDR and normal clips no longer show the HDR parts with wrong colors.
+- The Video Editor preview shows cropped clips that fill their frame the same way the exported video does.
+- Video Editor: **Check mix** no longer closes the editor with an error.
+- Video Editor: a talk filmed with several cameras is transcribed once, from the sound that plays, instead of once per camera shot.
+- Video Editor: the text of **This clip** stays after words or pauses are cut from it.
+- Video Editor: a text style is added at the playhead when the selected text is not on screen there, instead of silently changing it.
+- Video Editor: the next name opens on its first line, so typing it no longer replaces the subtitle.
+- Video Editor: clip pictures on the Color page show for every shot, and the preview controls fit at narrower widths.
+- The Video Editor preview no longer stays black when a clip is placed right after it was imported.
+- Changing the speed of a video clip now moves the clips after it, so no black gap appears, and captions, titles, markers and transitions stay with the picture. Background music plays on without a cut.
+- You can slow down a clip that has another clip after it. Turn on **Keep other clips in place** in the Speed section to leave the rest where it is.
+- Video Editor: Delete and Backspace remove the selected hidden area instead of its clip.
+- Video Editor and Image Editor: on phones, notices no longer cover the bar at the bottom.
+- Video Editor: closing one gap no longer deletes a title or picture over it.
+- Video Editor: a logo in a corner stays in that corner when you change the format.
+- Video Editor: making a camera group no longer leaves empty tracks behind.
+- Notices no longer stay on screen when the pointer rests on them.
+- Video Editor: the full screen button no longer falls off the preview bar on a laptop screen.
+- Video Editor: wide and square clips and photos can have a blurred background in a vertical video.
+- Video Editor: **Vertical 1080 × 1920** stays selected in the Export window, and every preset says what it is for.
+- A change the Assistant could not make says "Did not work" instead of looking done.
+- When you ask the Assistant to undo something, the request it took back shows as undone.
+- Hiding part of a video works again. Drawing an area over a clip did nothing and gave no message.
+- On phones, the favorite and menu buttons no longer cover half of each effect and transition preview.
+- Delete and Backspace remove the selected zoom instead of the whole recording, and Delete also removes a selected transition or marker.
+- Esc clears the timeline selection.
+
 ## [9.35.1] - 2026-12-25
 
 ### Fixed

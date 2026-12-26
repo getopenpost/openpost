@@ -176,6 +176,32 @@ export function readThemeManifest(value: unknown): ThemeManifest {
   };
 }
 
+/**
+ * The theme with only the fonts `has` accepts. Text that used another one is set in the default
+ * font, because a theme that names a font it does not have is refused as a whole.
+ */
+export function withThemeFonts(
+  theme: ThemeManifest,
+  has: (font: ThemeFontFace) => boolean,
+): ThemeManifest {
+  const fonts = theme.fonts.filter(has);
+  if (fonts.length === theme.fonts.length) return theme;
+  const schemes = structuredClone(theme.schemes);
+  for (const scheme of Object.values(schemes))
+    for (const role of THEME_TYPOGRAPHY_ROLE_KEYS) {
+      const text = scheme.typography[role];
+      if (bundledWeights.has(text.family)) continue;
+      const kept = fonts.some(
+        (font) =>
+          font.family === text.family && font.weight === text.weight && font.style === "normal",
+      );
+      if (kept) continue;
+      const { family, fallbacks } = BUNDLED_THEME_FONTS.geist;
+      scheme.typography[role] = { ...text, family, fallbacks: [...fallbacks] };
+    }
+  return { ...theme, fonts, schemes };
+}
+
 function readFontFiles(value: unknown, theme: ThemeManifest): ThemeFileFont[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > MAX_FONTS) throw incomplete("font file");
@@ -268,4 +294,12 @@ async function unpack(packed: Blob): Promise<string> {
     }
     text += decoder.decode(value, { stream: true });
   }
+}
+
+/** A theme however someone has it: a link, the code out of one, or the text of a file. */
+export async function readThemeText(text: string): Promise<ThemeFile> {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{")) return readThemeFile(trimmed);
+  const code = /[#&?]theme=([A-Za-z0-9_-]+)/.exec(trimmed)?.[1] ?? trimmed;
+  return readThemeCode(code);
 }

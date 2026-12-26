@@ -7,18 +7,21 @@
 	},
 	"scripts": {
 		"assets:sync": "bun ../../scripts/sync-assets.mjs --surface ui",
-		"dev": "bun run assets:sync && vite dev --host 0.0.0.0 --port 4323",
+		"dev": "bun run --cwd ../web generate:i18n && bun run assets:sync && vite dev --host 0.0.0.0 --port 4323",
 		"build": "bun run --cwd ../web sync && bun run assets:sync && vite build",
 		"preview": "vite preview --host 0.0.0.0 --port 4323",
-		"test": "bun test src",
+		"test": "bun test tests",
 		"check": "if [ \"${OPENPOST_CHECK_PREPARED:-0}\" != 1 ]; then bun run --cwd ../web generate:i18n; fi && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
+		"@internationalized/date": "^3.12.4",
 		"@lucide/svelte": "^0.577.0",
 		"@openpost/api-contract": "workspace:*",
 		"@openpost/dither": "workspace:*",
+		"@openpost/platform-text": "workspace:*",
 		"@openpost/ui": "workspace:*",
 		"@openpost/web": "workspace:*",
+		"@tanstack/table-core": "^8.21.3",
 		"mode-watcher": "^1.1.0",
 		"svelte-sonner": "^1.2.3"
 	},

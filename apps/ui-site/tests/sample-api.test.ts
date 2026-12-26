@@ -1,6 +1,5 @@
-// @ts-expect-error Bun's types are not installed in this repository.
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { installSampleApi } from './api.ts';
+import { installSampleApi } from '../src/lib/samples/api.ts';
 
 const origin = 'https://ui.example';
 const reached: string[] = [];

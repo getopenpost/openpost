@@ -1,9 +1,4 @@
-import {
-	readThemeCode,
-	readThemeFile,
-	writeThemeCode,
-	type ThemeFile
-} from '@openpost/ui/themes/transfer';
+import { readThemeCode, writeThemeCode, type ThemeFile } from '@openpost/ui/themes/transfer';
 import type { ThemeManifest } from '@openpost/ui/themes/contracts';
 import type { ThemeHome } from './draft.svelte.ts';
 
@@ -52,7 +47,7 @@ export async function openPostLink(
 ): Promise<string> {
 	const sent = new URLSearchParams({ theme: await writeThemeCode(theme) });
 	if (themeID) sent.set('id', themeID);
-	return `${origin}/settings?tab=theme#${sent}`;
+	return `${origin}/settings?tab=appearance#${sent}`;
 }
 
 export async function shareLink(theme: ThemeManifest): Promise<string> {
@@ -70,12 +65,4 @@ export async function readHash(
 	const origin = webOrigin(sent.get('from') ?? '');
 	const themeID = sent.get('id') ?? '';
 	return { file, home: origin && themeName.test(themeID) ? { origin, themeID } : undefined };
-}
-
-/** A theme however someone has it: a link, the code out of one, or the text of a file. */
-export async function readAnything(text: string): Promise<ThemeFile> {
-	const trimmed = text.trim();
-	if (trimmed.startsWith('{')) return readThemeFile(trimmed);
-	const code = /[#&?]theme=([A-Za-z0-9_-]+)/.exec(trimmed)?.[1] ?? trimmed;
-	return readThemeCode(code);
 }

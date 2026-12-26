@@ -85,12 +85,14 @@
 
 <div
 	class={cn(
-		'flex h-[var(--editor-22,22px)] items-center gap-1.5 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-11',
+		'flex min-h-7 items-center gap-1.5 text-xs [@media(pointer:coarse)]:min-h-11',
 		className
 	)}
 	data-editor-slider-row
 >
-	{#if showLabel}<span class="min-w-0 flex-1 truncate text-[11px]">{label}</span>{/if}
+	{#if showLabel}<span class="min-w-0 flex-1 truncate text-[var(--video-editor-muted)]"
+			>{label}</span
+		>{/if}
 	<Slider
 		{label}
 		value={sliderValue}
@@ -128,7 +130,7 @@
 			type="button"
 			variant="ghost"
 			size="icon-xs"
-			class="shrink-0 [@media(pointer:coarse)]:size-11"
+			class="shrink-0 md:size-6 [@media(pointer:coarse)]:size-11"
 			disabled={disabled || value === resetValue}
 			aria-label={`${resetLabel}: ${label}`}
 			onclick={reset}

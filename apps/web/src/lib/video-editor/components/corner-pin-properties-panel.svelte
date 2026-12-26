@@ -72,7 +72,7 @@
 			<ControlRow
 				label={corner.label}
 				disabled={locked}
-				fieldsMinWidth="8.5rem"
+				fieldsMinWidth="9.5rem"
 				modified={pin[corner.key][0] !== 0 || pin[corner.key][1] !== 0}
 				onreset={() =>
 					commit(withCornerPinReferenceSize({ ...pin, [corner.key]: [0, 0] }, width, height))}

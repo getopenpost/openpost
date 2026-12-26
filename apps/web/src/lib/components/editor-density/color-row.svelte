@@ -77,8 +77,9 @@
 		{brandColors}
 		{disabled}
 		variant="field"
+		size="xs"
 		live={oninput !== undefined}
-		triggerClass="h-[var(--editor-22,22px)] min-w-0 flex-1 text-xs [@media(pointer:coarse)]:h-11"
+		triggerClass="flex-1"
 		onChange={(next) => {
 			if (!oninput) return;
 			begin();

@@ -68,7 +68,8 @@
 {#if renaming}
 	<Input
 		{@attach startRename}
-		class={cn('h-8 w-56 min-w-0 px-2 text-sm font-medium md:text-sm', className)}
+		size="sm"
+		class={cn('w-56 min-w-0 px-2 font-medium', className)}
 		aria-label={nameLabel}
 		dir="auto"
 		onkeydown={(event) => {

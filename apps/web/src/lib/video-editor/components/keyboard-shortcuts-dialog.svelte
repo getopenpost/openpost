@@ -295,7 +295,7 @@
 				<kbd
 					class={[
 						'inline-flex items-center justify-center rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] font-sans font-medium text-[var(--video-editor-text)]',
-						size === 'sm' ? 'h-5 min-w-5 px-1 text-[11px]' : 'h-6 min-w-6 px-1.5 text-xs'
+						size === 'sm' ? 'h-5 min-w-5 px-1 text-xs' : 'h-6 min-w-6 px-1.5 text-xs'
 					]}>{keyLabel(token)}</kbd
 				>
 			{/each}
@@ -360,9 +360,7 @@
 								>
 							{/each}
 						</div>
-						<ul
-							class="flex flex-wrap items-center gap-3 text-[11px] text-[var(--video-editor-muted)]"
-						>
+						<ul class="flex flex-wrap items-center gap-3 text-xs text-[var(--video-editor-muted)]">
 							{#each SECTION_ORDER as section (section)}
 								<li class="inline-flex items-center gap-1.5">
 									<span
@@ -561,9 +559,10 @@
 						class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-[var(--video-editor-muted)]"
 					/>
 					<Input
+						size="xs"
 						bind:value={search}
 						type="search"
-						class="h-7 ps-7 text-xs"
+						class="ps-7"
 						placeholder={m.video_editor_shortcuts_search()}
 						aria-label={m.video_editor_shortcuts_search()}
 					/>

@@ -831,8 +831,9 @@
 									}}
 								>
 									<Select.Trigger
+										size="xs"
 										aria-label={m.video_editor_layout_side_clip()}
-										class="h-7! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
+										class="w-full"
 									>
 										{mediaPool.get(sideMediaId)?.fileName ?? m.common_none()}
 									</Select.Trigger>
@@ -938,7 +939,7 @@
 										</button>
 										<button
 											type="button"
-											class="flex size-[22px] items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
+											class="flex size-6 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
 											disabled={index === 0}
 											aria-label={m.video_editor_bento_move_earlier({ name: slot.label })}
 											onclick={() => moveSlot(index, index - 1)}
@@ -947,7 +948,7 @@
 										</button>
 										<button
 											type="button"
-											class="flex size-[22px] items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
+											class="flex size-6 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 [@media(pointer:coarse)]:size-11"
 											disabled={index === slots.length - 1}
 											aria-label={m.video_editor_bento_move_later({ name: slot.label })}
 											onclick={() => moveSlot(index, index + 1)}
@@ -971,10 +972,7 @@
 										if (value === 'shortest' || value === 'custom') durationMode = value;
 									}}
 								>
-									<Select.Trigger
-										aria-label={m.common_duration()}
-										class="h-7! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
-									>
+									<Select.Trigger size="xs" aria-label={m.common_duration()} class="w-full">
 										{durationMode === 'shortest'
 											? `${m.video_editor_layout_duration_shortest()} (${shortestSeconds}s)`
 											: m.video_editor_layout_duration_custom()}
@@ -993,12 +991,13 @@
 								<label class="space-y-1 text-xs">
 									<span class="text-muted-foreground">{m.video_editor_timer_seconds()}</span>
 									<Input
+										size="xs"
 										type="number"
 										min="0.5"
 										max="3600"
 										step="0.5"
 										bind:value={customSeconds}
-										class="h-7 tabular-nums"
+										class="tabular-nums"
 									/>
 								</label>
 							{/if}
@@ -1016,8 +1015,9 @@
 								}}
 							>
 								<Select.Trigger
+									size="xs"
 									aria-label={m.video_editor_layout_sound_from()}
-									class="h-7! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
+									class="w-full"
 								>
 									{soundFrom === 'keep'
 										? m.video_editor_layout_sound_keep()
@@ -1043,26 +1043,35 @@
 					<div class="grid grid-cols-3 gap-2">
 						<label class="space-y-1 text-xs">
 							<span class="text-muted-foreground">{m.video_editor_bento_gap()}</span>
-							<Input type="number" min="0" max="500" bind:value={gap} class="h-7 tabular-nums" />
+							<Input
+								size="xs"
+								type="number"
+								min="0"
+								max="500"
+								bind:value={gap}
+								class="tabular-nums"
+							/>
 						</label>
 						<label class="space-y-1 text-xs">
 							<span class="text-muted-foreground">{m.video_editor_bento_padding()}</span>
 							<Input
+								size="xs"
 								type="number"
 								min="0"
 								max="500"
 								bind:value={padding}
-								class="h-7 tabular-nums"
+								class="tabular-nums"
 							/>
 						</label>
 						<label class="space-y-1 text-xs">
 							<span class="text-muted-foreground">{m.common_corner_radius()}</span>
 							<Input
+								size="xs"
 								type="number"
 								min="0"
 								max="500"
 								bind:value={cornerRadius}
-								class="h-7 tabular-nums"
+								class="tabular-nums"
 							/>
 						</label>
 					</div>

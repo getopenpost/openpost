@@ -95,7 +95,7 @@
 					<button
 						{...props}
 						type="button"
-						class={`grid size-[22px] shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 ${keyframe.hasTrack ? 'text-[var(--video-editor-primary)]' : 'text-[var(--video-editor-muted)]'}`}
+						class={`grid size-6 shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 ${keyframe.hasTrack ? 'text-[var(--video-editor-primary)]' : 'text-[var(--video-editor-muted)]'}`}
 						disabled={!keyframe.canKeyframe}
 						aria-label={keyframe.atCurrentFrame
 							? m.video_editor_effects_keyframe_remove({ parameter: keyframeLabel })
@@ -158,7 +158,8 @@
 {:else if param.type === 'text'}
 	<ControlRow label={localizedParamLabel} affordances={false}>
 		<Input
-			class="h-[var(--editor-22,22px)] min-w-0 flex-1 text-xs [@media(pointer:coarse)]:h-11"
+			size="xs"
+			class="min-w-0 flex-1"
 			value={draftText ?? stringValue}
 			maxlength={param.maxLength}
 			aria-label={keyframeLabel}

@@ -848,7 +848,8 @@
 			<Dialog.Title class="text-base font-semibold">{m.common_export()}</Dialog.Title>
 			{#if exportableSequences.length > 1}
 				<AppSelect
-					class="h-7 w-auto max-w-56 text-xs"
+					size="xs"
+					class="w-auto max-w-56"
 					value={selectedSequenceId ?? '__main__'}
 					ariaLabel={m.video_editor_sequences()}
 					options={exportableSequences.map((sequence) => ({
@@ -912,7 +913,8 @@
 						</span>
 						<span class="mt-2 flex items-center gap-1.5">
 							<Input
-								class="h-8 min-w-0 flex-1 text-sm"
+								size="sm"
+								class="min-w-0 flex-1"
 								bind:value={fileName}
 								maxlength={120}
 								data-export-file-name

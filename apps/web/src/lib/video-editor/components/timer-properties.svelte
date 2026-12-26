@@ -116,7 +116,8 @@
 			/>
 			<ControlRow label={m.video_editor_timer_finish()} affordances={false}>
 				<Input
-					class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)]"
+					size="xs"
+					class="w-full min-w-0"
 					aria-label={m.video_editor_timer_finish()}
 					value={timer.finishText ?? ''}
 					maxlength={40}

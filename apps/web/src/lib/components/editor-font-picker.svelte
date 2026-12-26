@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fieldClass } from '@openpost/ui/components/field-styles';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { Input } from '@openpost/ui/components/input';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -90,7 +91,7 @@
 			<button
 				{...props}
 				type="button"
-				class="flex h-9 w-full min-w-0 items-center rounded-md border border-input bg-background px-2 text-start text-xs hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
+				class="{fieldClass('xs')} flex w-full min-w-0 items-center text-start disabled:opacity-50"
 				disabled={disabled || pending}
 				aria-busy={pending}
 				aria-label={m.common_font_family()}
@@ -109,8 +110,9 @@
 					class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
 				/>
 				<Input
+					size="xs"
 					bind:value={search}
-					class="h-8 ps-7 text-xs [@media(pointer:coarse)]:h-11"
+					class="ps-7"
 					placeholder={m.image_editor_search_fonts()}
 					aria-label={m.image_editor_search_fonts()}
 				/>

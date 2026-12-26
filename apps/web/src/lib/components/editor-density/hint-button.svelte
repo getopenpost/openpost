@@ -27,7 +27,7 @@
 				variant="ghost"
 				size="icon-xs"
 				class={cn(
-					'size-[22px] text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:size-11',
+					'size-6 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:size-11',
 					className
 				)}
 				aria-label={label}

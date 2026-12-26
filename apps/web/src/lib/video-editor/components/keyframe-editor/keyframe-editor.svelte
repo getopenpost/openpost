@@ -722,6 +722,7 @@
 			{/snippet}
 		</Tip>
 		<Input
+			size="xs"
 			type="search"
 			class="search"
 			bind:value={store.search}

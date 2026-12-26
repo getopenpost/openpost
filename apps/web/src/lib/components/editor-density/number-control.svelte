@@ -45,7 +45,7 @@
 		format,
 		parse,
 		slider = min !== undefined && max !== undefined,
-		fieldWidth = '4rem',
+		fieldWidth,
 		disabled = false,
 		describedBy,
 		resetLabel,
@@ -77,6 +77,7 @@
 		parse?: (text: string) => number | null;
 		/** Show the slider; defaults to true when both bounds are set. */
 		slider?: boolean;
+		/** Width of the field; by default it fits the longest value, so fields line up. */
 		fieldWidth?: string;
 		disabled?: boolean;
 		describedBy?: string;
@@ -114,6 +115,14 @@
 	function display(next: number): string {
 		return format ? format(next) : formatNumber(next * displayScale, digits, locale);
 	}
+
+	/** Room for the longest value the field can show, so scrubbing never resizes it. */
+	const autoWidth = $derived.by(() => {
+		const longest = Math.max(
+			...[min, max, shown].map((next) => (typeof next === 'number' ? display(next).length : 0))
+		);
+		return `max(4rem, calc(${longest + unit.length}ch + 1.375rem))`;
+	});
 
 	function read(text: string): number | null {
 		if (parse) return parse(text);
@@ -171,8 +180,8 @@
 		/>
 	{/if}
 	<div
-		class={slider ? 'flex shrink-0' : 'flex min-w-0 flex-1'}
-		style:width={slider ? fieldWidth : undefined}
+		class="flex max-w-full shrink-0 text-[0.75rem]/4 tabular-nums [@media(pointer:coarse)]:text-base"
+		style:width={fieldWidth ?? autoWidth}
 	>
 		<ScrubField
 			boxed

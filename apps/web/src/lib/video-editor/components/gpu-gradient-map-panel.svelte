@@ -101,7 +101,8 @@
 			class="w-20 shrink-0 text-[var(--video-editor-muted)]"
 		/>
 		<AppSelect
-			class="h-[25px] min-w-0 flex-1 text-[11px]"
+			size="xs"
+			class="min-w-0 flex-1"
 			value={preset}
 			options={presetOptions}
 			ariaLabel={`${effectLabel}: ${gpuParamLabel(presetParam)}`}

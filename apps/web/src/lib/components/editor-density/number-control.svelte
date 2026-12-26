@@ -119,7 +119,9 @@
 	/** Room for the longest value the field can show, so scrubbing never resizes it. */
 	const autoWidth = $derived.by(() => {
 		const longest = Math.max(
-			...[min, max, shown].map((next) => (typeof next === 'number' ? display(next).length : 0))
+			...[min, max, shown].map((next) =>
+				next === undefined || next === null ? 0 : display(next).length
+			)
 		);
 		return `max(4rem, calc(${longest + unit.length}ch + 1.375rem))`;
 	});

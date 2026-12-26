@@ -45,7 +45,10 @@
 		// Moving to a neighbouring menu already placed focus; leave it there.
 		const active = owningTrigger.ownerDocument.activeElement;
 		const focusLeftMenu =
-			active && active !== owningTrigger.ownerDocument.body && !ref?.contains(active);
+			active &&
+			active !== owningTrigger.ownerDocument.body &&
+			!ref?.contains(active) &&
+			!active.closest('[data-slot="menubar-sub-content"]');
 		if (focusLeftMenu) return;
 		event.preventDefault();
 		owningTrigger.focus();

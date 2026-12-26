@@ -1,0 +1,16 @@
+diff --git a/dist/bits/menu/menu.svelte.js b/dist/bits/menu/menu.svelte.js
+index 89f5cf1d85c784a1f610a84a5b8a7da377158b8b..c27b9f7294a817dbe1c337a7d72f4893429026ce 100644
+--- a/dist/bits/menu/menu.svelte.js
++++ b/dist/bits/menu/menu.svelte.js
+@@ -385,8 +385,10 @@ class MenuSubmenuIntent {
+     #reset() {
+         this.#detachDocMove();
+         this.#clearFallback();
++        // A pending disengage was about to clear the flag. Dropping it leaves every submenu shut.
++        const inTransit = this.#active || this.#disengageTimer !== null;
+         this.#clearDisengageTimer();
+-        if (this.#active)
++        if (inTransit)
+             this.#opts.setIsPointerInTransit(false);
+         this.#active = false;
+         this.#target = null;

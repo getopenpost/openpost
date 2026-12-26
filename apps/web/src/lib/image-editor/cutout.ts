@@ -1,7 +1,11 @@
 import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { BackgroundRemovalProgress, ImageEditorBackgroundRemoval } from './background-removal';
+import {
+	BackgroundRemovalError,
+	type BackgroundRemovalProgress,
+	type ImageEditorBackgroundRemoval
+} from './background-removal';
 import { storeGuestImageEditorMedia } from './local-persistence';
 
 /** The photo is too large to cut out as it is; the caller may retry with `shrinkLarge`. */
@@ -47,9 +51,20 @@ export async function cutOutImageSubject(options: ImageEditorCutoutOptions): Pro
 	} else {
 		options.onStage?.('optimizing');
 	}
-	const result = await options.removal.remove(source, options.modelBaseURL, options.onProgress, {
-		optimizeLarge: options.shrinkLarge
-	});
+	const result = await options.removal
+		.remove(source, options.modelBaseURL, options.onProgress, {
+			optimizeLarge: options.shrinkLarge
+		})
+		.catch((cause) => {
+			const code = cause instanceof BackgroundRemovalError ? cause.code : undefined;
+			if (code === 'preparation_failed') {
+				throw new Error(m.image_editor_background_preparation_failed(), { cause });
+			}
+			if (code === 'prepare_failed') {
+				throw new Error(m.image_editor_background_prepare_failed(), { cause });
+			}
+			throw cause;
+		});
 	options.onStage?.('saving');
 	const file = new File([result], `${options.name || 'image'}-no-background.png`, {
 		type: 'image/png'

@@ -1,7 +1,7 @@
 import type { ThemeColorToken, ThemeComponentRecipe } from '@openpost/ui/themes/contracts';
 import type { Component } from 'svelte';
 
-export const GROUPS = [
+const GROUPS = [
 	'Actions',
 	'Forms',
 	'Layout',

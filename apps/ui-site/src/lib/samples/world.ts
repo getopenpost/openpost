@@ -283,7 +283,6 @@ export interface PostSpec {
 }
 
 export const postID = (name: string) => `sample-post-${name}`;
-export const draftInProgressID = postID('moss-restock');
 
 const { cup, hands, portrait, shelf, clay, evening, morning, linocut, tram } = pictures;
 const published = 'published' as const;

@@ -34,6 +34,13 @@
     "apps/marketing/functions/**/*.{js,jsx,ts,tsx}",
     // The launch film is loaded by its HTML page and run by its renderer.
     "apps/marketing/launch-film/*.{js,mjs}",
+    // UI library and theme maker site routes, hooks, glob-loaded demos, Vite plugins and tests.
+    "apps/ui-site/src/routes/**/+*.{js,ts,svelte}",
+    "apps/ui-site/src/hooks.ts",
+    "apps/ui-site/src/demos/**/*.{ts,svelte}",
+    "apps/ui-site/demo-code.ts",
+    "apps/ui-site/vite.config.ts",
+    "apps/ui-site/tests/**/*.{js,ts}",
     // Fumadocs content roots (MDX pages are entries, not dead files).
     "apps/docs/content/docs/**/*.mdx",
     "apps/docs/next.config.mjs",
@@ -118,11 +125,12 @@
   // PostgreSQL client and server tools and Go tooling come from the Devenv profile, not npm.
   "ignoreBinaries": ["initdb", "pg_ctl", "pg_isready", "createdb", "psql", "gofmt"],
 
-  // Consumed through config files or scripts/aot-tool.mjs (module path strings), never direct imports.
+  // Consumed through config files, Vite plugins, or scripts/aot-tool.mjs, never direct imports.
   "ignoreDependencies": [
     "@inlang/plugin-message-format",
     "@inlang/plugin-m-function-matcher",
     "openapi-typescript",
+    "tailwindcss",
   ],
 
   // Shipped to external consumers; their API surface is used outside this graph.

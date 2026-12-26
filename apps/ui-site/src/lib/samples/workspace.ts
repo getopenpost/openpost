@@ -17,7 +17,7 @@ import {
 	type Schemas
 } from './world.ts';
 
-export const settings = {
+const settings = {
 	allow_review_links: true,
 	approver_review_only: false,
 	avatar_url: logo,

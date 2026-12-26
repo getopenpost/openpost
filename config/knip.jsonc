@@ -53,6 +53,24 @@
       // Vite plugin is not needed for file-level reachability.
       "vite": false,
     },
+    "apps/ui-site": {
+      "entry": [
+        "src/routes/**/+*.{js,ts,svelte}!",
+        "src/hooks.ts!",
+        "src/demos/**/*.{ts,svelte}!",
+        "demo-code.ts!",
+        "vite.config.ts!",
+      ],
+      "project": [
+        "src/**/*.{js,ts,svelte}!",
+        "demo-code.ts!",
+        "vite.config.ts!",
+        "!src/**/*.{test,spec}.{js,ts,svelte}!",
+      ],
+      // See the frontend workspace note: route roots are explicit and the
+      // Vite plugin is not needed for file-level reachability.
+      "vite": false,
+    },
     "apps/mobile": {
       "entry": ["src/app/**/*.{ts,tsx}!"],
       "project": ["src/**/*.{ts,tsx}!", "!src/**/*.{test,spec}.{ts,tsx}!"],

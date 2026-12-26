@@ -20,20 +20,29 @@ function requireIncludes(value, expected, label) {
   );
 }
 
-const [rootPackage, frontendPackage, docsPackage, marketingPackage, rootTurbo, tasksSource] =
-  await Promise.all([
-    readJSON("package.json"),
-    readJSON("apps/web/package.json"),
-    readJSON("apps/docs/package.json"),
-    readJSON("apps/marketing/package.json"),
-    readJSON("turbo.json"),
-    readFile(path.join(root, "scripts/tasks.mjs"), "utf8"),
-  ]);
+const [
+  rootPackage,
+  frontendPackage,
+  docsPackage,
+  marketingPackage,
+  uiSitePackage,
+  rootTurbo,
+  tasksSource,
+] = await Promise.all([
+  readJSON("package.json"),
+  readJSON("apps/web/package.json"),
+  readJSON("apps/docs/package.json"),
+  readJSON("apps/marketing/package.json"),
+  readJSON("apps/ui-site/package.json"),
+  readJSON("turbo.json"),
+  readFile(path.join(root, "scripts/tasks.mjs"), "utf8"),
+]);
 
 for (const [label, packageJSON] of [
   ["apps/web", frontendPackage],
   ["docs", docsPackage],
   ["marketing", marketingPackage],
+  ["ui-site", uiSitePackage],
 ]) {
   requireCondition(
     typeof packageJSON.scripts?.build === "string",
@@ -65,6 +74,7 @@ const packageTurboPaths = [
   ["apps/web/turbo.json", ["build/**", "!build/image-editor-models/**"]],
   ["apps/docs/turbo.json", ["out/**"]],
   ["apps/marketing/turbo.json", ["dist/**"]],
+  ["apps/ui-site/turbo.json", ["dist/**"]],
 ];
 for (const [relativePath, expectedOutputs] of packageTurboPaths) {
   const config = await readJSON(relativePath);
@@ -168,6 +178,37 @@ for (const checkInput of [
   );
 }
 
+const uiSiteTurbo = await readJSON("apps/ui-site/turbo.json");
+for (const input of [
+  "$TURBO_ROOT$/assets/**",
+  "$TURBO_ROOT$/CHANGELOG.md",
+  "$TURBO_ROOT$/apps/web/messages/**",
+  "$TURBO_ROOT$/apps/web/project.inlang/**",
+  "$TURBO_ROOT$/apps/web/src/lib/**",
+  "$TURBO_ROOT$/apps/web/src/routes/**",
+  "$TURBO_ROOT$/scripts/asset-surfaces.mjs",
+  "$TURBO_ROOT$/scripts/asset-surfaces.ts",
+  "$TURBO_ROOT$/scripts/sync-assets.mjs",
+  "$TURBO_ROOT$/scripts/release-highlights.ts",
+]) {
+  requireCondition(
+    uiSiteTurbo.tasks.build.inputs.includes(input),
+    `ui-site build hash is missing ${input}`,
+  );
+}
+for (const checkInput of [
+  "$TURBO_ROOT$/CHANGELOG.md",
+  "$TURBO_ROOT$/apps/web/messages/**",
+  "$TURBO_ROOT$/apps/web/project.inlang/**",
+  "$TURBO_ROOT$/apps/web/src/lib/**",
+  "$TURBO_ROOT$/apps/web/src/routes/**",
+]) {
+  requireCondition(
+    uiSiteTurbo.tasks.check.inputs.includes(checkInput),
+    `ui-site check hash is missing ${checkInput}`,
+  );
+}
+
 const [adapterConfig, assetSync, dockerfile, devenv, frontendDevenv, ci, appPlaywright] =
   await Promise.all(
     [
@@ -237,7 +278,12 @@ if (dryRun.status !== 0) {
 }
 const graph = JSON.parse(dryRun.stdout);
 const tasks = new Map(graph.tasks.map((task) => [task.taskId, task]));
-for (const taskID of ["@openpost/web#build", "@openpost/docs#build", "@openpost/site#build"]) {
+for (const taskID of [
+  "@openpost/web#build",
+  "@openpost/docs#build",
+  "@openpost/site#build",
+  "@openpost/ui-site#build",
+]) {
   const task = tasks.get(taskID);
   requireCondition(task?.command, `${taskID} is missing from the root build contract`);
   requireCondition(

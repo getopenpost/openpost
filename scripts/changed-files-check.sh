@@ -36,7 +36,7 @@ fi
 declare -a seen=()
 declare -a files=() ranges=()
 declare -a go_files=() shell_files=() nix_files=()
-declare -a root_format=() frontend_format=() marketing_format=()
+declare -a root_format=() frontend_format=() marketing_format=() ui_site_format=()
 
 add_file() {
   local file="$1"
@@ -183,6 +183,13 @@ for file in "${files[@]}"; do
           ;;
       esac
       ;;
+    apps/ui-site/*)
+      case "$file" in
+        *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx | *.svelte | *.json | *.css | *.md | *.yml | *.yaml)
+          ui_site_format+=("$file")
+          ;;
+      esac
+      ;;
     *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx | *.svelte | *.json | *.jsonc | *.css | *.md | *.yml | *.yaml)
       root_format+=("$file")
       ;;
@@ -212,6 +219,10 @@ if [ "${#frontend_format[@]}" -gt 0 ]; then
 fi
 if [ "${#marketing_format[@]}" -gt 0 ]; then
   (cd apps/marketing && bun fmt --no-script --check "${marketing_format[@]#apps/marketing/}") &
+  jobs+=("$!")
+fi
+if [ "${#ui_site_format[@]}" -gt 0 ]; then
+  (cd apps/ui-site && bun fmt --no-script --check "${ui_site_format[@]#apps/ui-site/}") &
   jobs+=("$!")
 fi
 

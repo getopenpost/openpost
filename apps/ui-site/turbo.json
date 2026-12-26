@@ -1,0 +1,62 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"check": {
+			"dependsOn": [
+				"@openpost/api-contract#check",
+				"@openpost/dither#check",
+				"@openpost/platform-text#check",
+				"@openpost/ui#check"
+			],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/CHANGELOG.md",
+				"$TURBO_ROOT$/docs/changes/*.md",
+				"$TURBO_ROOT$/apps/web/messages/**",
+				"$TURBO_ROOT$/apps/web/project.inlang/**",
+				"$TURBO_ROOT$/apps/web/src/app.d.ts",
+				"$TURBO_ROOT$/apps/web/src/lib/**",
+				"!$TURBO_ROOT$/apps/web/src/lib/paraglide/**",
+				"$TURBO_ROOT$/apps/web/src/routes/**",
+				"$TURBO_ROOT$/packages/changelog/src/**",
+				"$TURBO_ROOT$/packages/social-preview/pdf-assets.ts",
+				"$TURBO_ROOT$/scripts/changelog-fragments.mjs",
+				"$TURBO_ROOT$/scripts/release-highlights.ts"
+			]
+		},
+		"build": {
+			"dependsOn": ["@openpost/ui#build"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/assets/**",
+				"!$TURBO_ROOT$/assets/social/**",
+				"$TURBO_ROOT$/CHANGELOG.md",
+				"$TURBO_ROOT$/docs/changes/*.md",
+				"$TURBO_ROOT$/apps/web/messages/**",
+				"$TURBO_ROOT$/apps/web/project.inlang/**",
+				"$TURBO_ROOT$/apps/web/src/app.d.ts",
+				"$TURBO_ROOT$/apps/web/src/lib/**",
+				"!$TURBO_ROOT$/apps/web/src/lib/paraglide/**",
+				"!../web/src/lib/**/*.test.*",
+				"!../web/src/lib/**/*{test-utils,test-fixtures}.ts",
+				"!../web/src/lib/**/test-fixtures/**",
+				"$TURBO_ROOT$/apps/web/src/routes/**",
+				"!../web/src/routes/**/*.test.*",
+				"$TURBO_ROOT$/apps/web/package.json",
+				"$TURBO_ROOT$/apps/web/vite.config.ts",
+				"$TURBO_ROOT$/apps/web/tsconfig.json",
+				"$TURBO_ROOT$/packages/changelog/src/**",
+				"$TURBO_ROOT$/packages/social-preview/pdf-assets.ts",
+				"$TURBO_ROOT$/scripts/asset-surfaces.mjs",
+				"$TURBO_ROOT$/scripts/asset-surfaces.ts",
+				"$TURBO_ROOT$/scripts/changelog-fragments.mjs",
+				"$TURBO_ROOT$/scripts/cli-option.mjs",
+				"$TURBO_ROOT$/scripts/release-highlights.ts",
+				"$TURBO_ROOT$/scripts/report-problems.mjs",
+				"$TURBO_ROOT$/scripts/sync-assets.mjs"
+			],
+			"outputs": ["dist/**"]
+		}
+	}
+}

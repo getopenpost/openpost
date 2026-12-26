@@ -61,10 +61,11 @@ func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, a
 		}
 		out = append(out, commentResponse(rendition.ID, ref, comment))
 	}
-	text := fmt.Sprintf("Found %d comments for %s.", len(out), publication.Title)
+	title := publicationFirstNonEmpty(publication.Title, "this post")
+	text := fmt.Sprintf("Found %d comments for %s.", len(out), title)
 	if len(out) > limit {
 		out = out[:limit]
-		text = fmt.Sprintf("Found %d comments for %s; showing the first %d (limit %d).", len(comments), publication.Title, limit, limit)
+		text = fmt.Sprintf("Found %d comments for %s; showing the first %d (limit %d).", len(comments), title, limit, limit)
 	}
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: text}},

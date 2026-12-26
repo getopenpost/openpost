@@ -36,6 +36,8 @@
 	} = $props();
 
 	let open = $state(false);
+	/** Built on first use, then kept so the tooltip can fade out. */
+	let used = $state(false);
 
 	// Omitted, not set to undefined: a spread undefined would still erase the control's own
 	// data-slot, which theme recipes select on, and its own data-disabled. The tooltip's
@@ -52,17 +54,28 @@
 
 <!-- The control stays mounted whatever `label` and `disabled` do, so a reason that comes and
      goes or a menu that opens on press never re-creates it mid-press or drops its focus. -->
-<Root {disabled} bind:open={() => open && !!label, (value) => (open = value && !!label)}>
+<Root
+	{disabled}
+	bind:open={
+		() => open && !!label,
+		(value) => {
+			open = value && !!label;
+			used ||= open;
+		}
+	}
+>
 	<Trigger>
 		{#snippet child({ props })}
 			{@render trigger(controlProps(props))}
 		{/snippet}
 	</Trigger>
-	<Content {side} class={hint ? 'max-w-64 flex-col items-start gap-0.5' : undefined}>
-		<span class="flex items-center gap-1.5">
-			<span>{label}</span>
-			{#if shortcut}<span class="text-background/70 tabular-nums">{shortcut}</span>{/if}
-		</span>
-		{#if hint}<span class="text-background/75">{hint}</span>{/if}
-	</Content>
+	{#if used}
+		<Content {side} class={hint ? 'max-w-64 flex-col items-start gap-0.5' : undefined}>
+			<span class="flex items-center gap-1.5">
+				<span>{label}</span>
+				{#if shortcut}<span class="text-background/70 tabular-nums">{shortcut}</span>{/if}
+			</span>
+			{#if hint}<span class="text-background/75">{hint}</span>{/if}
+		</Content>
+	{/if}
 </Root>

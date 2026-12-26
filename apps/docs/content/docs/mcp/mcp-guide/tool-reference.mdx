@@ -126,7 +126,7 @@ Posts, destination variants, validation, scheduling, publishing, and retries.
 | [`cancel_post`](#cancel_post)                                             | On demand | Full, reaches a network | Cancel a scheduled post and its pending durable delivery work.                                                                          |
 | [`publish_post_now`](#publish_post_now)                                   | Core      | Full, reaches a network | Validate and queue a post when it should publish as soon as a worker is available.                                                      |
 | [`delete_post`](#delete_post)                                             | On demand | Full                    | Permanently delete an editable post, its destination variants, and any linked draft.                                                    |
-| [`retry_failed_variants`](#retry_failed_variants)                         | On demand | Full, reaches a network | Queue one retry batch for the remaining safely retryable failed destination variants.                                                   |
+| [`retry_failed_variants`](#retry_failed_variants)                         | On demand | Full, reaches a network | Queue a retry for each failed destination variant that can safely be sent again.                                                        |
 | [`retry_variant`](#retry_variant)                                         | On demand | Full, reaches a network | Queue a retry for one failed destination variant with a confirmed safe delivery outcome.                                                |
 | [`suggest_next_slot`](#suggest_next_slot)                                 | On demand | Read                    | Find a free configured time before scheduling when the user has not chosen an exact timestamp.                                          |
 
@@ -325,7 +325,7 @@ Access: Read.
 
 ### schedule_post
 
-**Schedule post.** Validate and enqueue a post after its future scheduled_at value is set. Returns the scheduled post state and durable publishing job ID.
+**Schedule post.** Validate and enqueue a post after its future scheduled_at value is set. Returns the scheduled post state and its first delivery job ID. Each destination has its own job; read get_post for every outcome.
 
 Access: Full, reaches a network.
 
@@ -355,7 +355,7 @@ Access: Full, reaches a network.
 
 ### publish_post_now
 
-**Publish post now.** Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and durable publishing job ID. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed. For a post that failed, run retry_failed_variants instead.
+**Publish post now.** Validate and queue a post when it should publish as soon as a worker is available. Returns the queued post state and its first delivery job ID. Each destination has its own job; read get_post for every outcome. This action is irreversible once a worker picks it up; repeat the call with confirm=true to proceed. For a post that failed, run retry_failed_variants instead.
 
 Access: Full, reaches a network.
 
@@ -386,7 +386,7 @@ Access: Full.
 
 ### retry_failed_variants
 
-**Retry failed variants.** Queue one retry batch for the remaining safely retryable failed destination variants. Returns the post state and durable retry job ID.
+**Retry failed variants.** Queue a retry for each failed destination variant that can safely be sent again. Returns the post state and the first retry job ID; each destination has its own job.
 
 Access: Full, reaches a network.
 

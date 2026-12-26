@@ -33,6 +33,17 @@ const (
 	KindUnknown            = "unknown"
 )
 
+// Codes of deliveries the provider has accepted but not finished. Both are
+// checked again on their own and are never sent twice.
+const (
+	CodeProviderPending = "provider_submission_pending"
+	// CodeTikTokInbox waits for the author, who finishes the post in TikTok.
+	CodeTikTokInbox = "tiktok_inbox_delivered"
+)
+
+// CodeInterrupted is a delivery OpenPost stopped before anything was sent.
+const CodeInterrupted = "interrupted"
+
 const unexplainedRejection = " rejected this post and gave no clear reason. Check the text and media, then publish again."
 
 const (
@@ -104,6 +115,11 @@ func Classify(err error) Failure {
 	if errors.As(err, &statusErr) && statusErr.GetStatus() == http.StatusPaymentRequired {
 		return failureForKind(KindBillingRequired, "", http.StatusPaymentRequired, 0)
 	}
+	if errors.Is(err, context.Canceled) {
+		// OpenPost stopped this run itself, at a shutdown or after losing its
+		// database. A write that may be out is ambiguous and ended above.
+		return Failure{Kind: KindUnknown, Code: CodeInterrupted, Retryable: true, Action: ActionRetry, Message: "OpenPost stopped before it sent this. It will try again by itself."}
+	}
 	if isNetworkFailure(err) {
 		return failureForKind(KindNetwork, "", 0, 0)
 	}
@@ -168,6 +184,12 @@ func classifyAmbiguousWrite(err error) Failure {
 		failure.Message = "The connection to the provider dropped. OpenPost will try again without posting twice."
 		return failure
 	}
+	return Unconfirmed()
+}
+
+// Unconfirmed is the failure of a delivery that may have reached its provider.
+// Only a person may send it again.
+func Unconfirmed() Failure {
 	failure := failureForKind(KindUnknown, "ambiguous_provider_write", 0, 0)
 	failure.Message = "This may already be live. OpenPost did not send it again. Check the provider before you publish again."
 	failure.Action = ActionProvider
@@ -474,12 +496,39 @@ func RetryDelay(attempt int, retryAfter time.Duration, jitterFraction float64) t
 	return time.Duration(float64(base) * (1 + jitterFraction))
 }
 
+// GaveUp is this failure once no automatic attempt follows. A retryable
+// failure says that OpenPost will try again, which is no longer true.
+func (f Failure) GaveUp() Failure {
+	if !f.Retryable {
+		return f
+	}
+	f.Retryable, f.RetryAfter = false, 0
+	switch f.Kind {
+	case KindRateLimited:
+		f.Message = "The provider kept limiting how often this account can post. Publish it again later."
+	case KindNetwork:
+		f.Message = "OpenPost tried several times and could not reach the provider. Publish it again."
+	case KindProviderServer:
+		f.Message = "The provider kept having problems. Publish it again later."
+	case KindProviderProcessing:
+		f.Message = "The provider did not finish processing the media, even after several tries. Publish it again."
+	default:
+		f.Message = "OpenPost tried several times without success. Publish it again."
+	}
+	return f
+}
+
+// AwaitsProvider reports a delivery that is out and only needs checking.
+func (f Failure) AwaitsProvider() bool {
+	return f.Code == CodeProviderPending || f.Code == CodeTikTokInbox
+}
+
 func pendingProviderFailure(err error, retryAfter time.Duration) Failure {
-	failure := failureForKind(KindProviderProcessing, "provider_submission_pending", 0, retryAfter)
+	failure := failureForKind(KindProviderProcessing, CodeProviderPending, 0, retryAfter)
 	failure.Message = "The provider is still processing this post. OpenPost is checking and will not send it twice."
 	var outcome *providerwrite.OutcomeError
 	if errors.As(err, &outcome) && outcome.ProviderState == "inbox_delivered" {
-		failure.Code = "tiktok_inbox_delivered"
+		failure.Code = CodeTikTokInbox
 		failure.Action = ActionProvider
 		failure.Message = "Delivered to your TikTok inbox. Open TikTok to finish publishing. OpenPost will check for the published post."
 	}

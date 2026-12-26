@@ -1,5 +1,10 @@
 import { computeImageGeometry, type ImageEditorImageGeometry } from './image-geometry';
-import type { ImagePixelCache, ImagePixelRenderer, ImagePixels } from './image-pixels';
+import {
+	releaseImagePixelCache,
+	type ImagePixelCache,
+	type ImagePixelRenderer,
+	type ImagePixels
+} from './image-pixels';
 import type { PhotoSource } from './photo-source';
 import type { ImageEditorLayer } from './types';
 
@@ -38,8 +43,14 @@ export class LayerPhoto {
 
 	/** Drops the prepared pixels, which the next draw makes again. */
 	forget(): void {
-		this.cache = {};
+		releaseImagePixelCache(this.cache);
 		this.drawn = null;
+	}
+
+	/** True when this photo's live output canvas is already prepared at screen size. */
+	isScreenCached(zoom: number): boolean {
+		if (this.exact || !this.source) return false;
+		return Boolean(this.pixels(this.source, zoom).exactScreen);
 	}
 
 	/** Fills the layer's box, centred on the origin. `zoom` is how large a page pixel is drawn. */
@@ -47,7 +58,10 @@ export class LayerPhoto {
 		const pixels = this.source && this.pixels(this.source, zoom);
 		if (!pixels) return;
 		const { width, height } = this.geometry;
-		if (!this.exact) context.imageSmoothingQuality = 'medium';
+		if (!this.exact) {
+			const downscale = pixels.width > width * zoom * 1.5 || pixels.height > height * zoom * 1.5;
+			context.imageSmoothingQuality = downscale ? 'medium' : 'low';
+		}
 		context.drawImage(
 			pixels.image,
 			pixels.x,

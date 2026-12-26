@@ -220,7 +220,11 @@ function ReviewSnapshot({ publication }: { publication: Publication }) {
                 {Object.entries(settings)
                   .filter(
                     ([key, value]) =>
-                      value != null && value !== "" && (key !== "first_comment" || index === 0),
+                      value != null &&
+                      value !== "" &&
+                      (key !== "first_comment" ||
+                        index === 0 ||
+                        segment?.settings?.first_comment === value),
                   )
                   .map(([key, value]) => (
                     <BodyText selectable key={key}>

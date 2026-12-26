@@ -16,6 +16,8 @@ import (
 const (
 	PostText    = "title || ' ' || source_text"
 	SegmentText = "title || ' ' || body || ' ' || description"
+	// VersionText is what one account publishes: its post and the comment under it.
+	VersionText = SegmentText + " || ' ' || " + FirstComment
 	CommentText = "body || ' ' || author_name || ' ' || author_handle"
 	MessageText = "body"
 	// ConversationText finds a conversation by its person or its last message.
@@ -25,9 +27,12 @@ const (
 	LinkText         = "title || ' ' || campaign || ' ' || tags::text || ' ' || translate(domain || ' ' || slug || ' ' || destination, '/.:-_=&#%+', '          ')"
 )
 
+// FirstComment is the comment an account adds under its post.
+const FirstComment = "coalesce(settings_json ->> 'first_comment', '')"
+
 // OwnVersion marks the rendition segments whose text differs from the post's.
 // Only those are indexed: the others repeat it.
-const OwnVersion = "(body_override IS NOT NULL OR title_override IS NOT NULL OR description_override IS NOT NULL OR source_overrides_json <> '[]')"
+const OwnVersion = "(body_override IS NOT NULL OR title_override IS NOT NULL OR description_override IS NOT NULL OR source_overrides_json <> '[]' OR settings_json ->> 'first_comment' IS NOT NULL)"
 
 // PostParts matches publications by a later thread part or by the text of one
 // network. id is the publication id expression. Bind the search term twice.
@@ -45,7 +50,7 @@ func postPartIDs() string {
 	return `SELECT publication_id FROM publication_segments WHERE ` + Matches(SegmentText) + `
 		UNION ALL
 		SELECT rendition.publication_id FROM renditions AS rendition WHERE rendition.id IN (
-			SELECT rendition_id FROM rendition_segments WHERE ` + OwnVersion + ` AND ` + Matches(SegmentText) + `)`
+			SELECT rendition_id FROM rendition_segments WHERE ` + OwnVersion + ` AND ` + Matches(VersionText) + `)`
 }
 
 // Library matches files by their description, name or tag, and by letters in

@@ -247,3 +247,100 @@ func TestImageEditorRemoveCheckpointPreservesDesignAndOtherVersions(t *testing.T
 	require.NoError(t, err)
 	require.EqualValues(t, 1, mediaCount)
 }
+
+func TestImageEditorSaveAndRestoreKeepDesignPagesInPlace(t *testing.T) {
+	t.Parallel()
+	handler, ctx := newImageEditorHandlerTest(t)
+
+	create := &CreateImageEditorDesignInput{}
+	create.Body.WorkspaceID = "workspace-1"
+	create.Body.Title = "Multi-page design"
+	create.Body.PresetKey = "instagram-square"
+	created, err := handler.createDesign(ctx, create)
+	require.NoError(t, err)
+	require.Len(t, created.Body.Document.Pages, 1)
+
+	page1 := created.Body.Document.Pages[0]
+	page2 := ImageEditorPagePayload{
+		ID:              "page-2",
+		Name:            "Page 2",
+		BackgroundColor: "#ffffff",
+		Layers:          []ImageEditorLayer{},
+	}
+	doc := created.Body.Document
+	doc.Pages = []ImageEditorPagePayload{page1, page2}
+
+	update := &UpdateImageEditorDesignInput{PathID: created.Body.ID}
+	update.Body.ExpectedRevision = created.Body.Revision
+	update.Body.Document = doc
+	saved, err := handler.updateDesign(ctx, update)
+	require.NoError(t, err)
+
+	// Attach exports pointing at page1 and page2 via the design_page_id FK.
+	exports := []models.MediaAttachment{
+		{ID: "export-page-1", WorkspaceID: "workspace-1", FilePath: "p1.png", MimeType: "image/png", ProcessingStatus: mediaReadyStatus, OriginalFilename: "p1.png", FileHash: "hash-p1", Source: "image_editor_export", AssetKind: "library", DesignDocumentID: created.Body.ID, DesignPageID: page1.ID},
+		{ID: "export-page-2", WorkspaceID: "workspace-1", FilePath: "p2.png", MimeType: "image/png", ProcessingStatus: mediaReadyStatus, OriginalFilename: "p2.png", FileHash: "hash-p2", Source: "image_editor_export", AssetKind: "library", DesignDocumentID: created.Body.ID, DesignPageID: page2.ID},
+	}
+	_, err = handler.db.NewInsert().Model(&exports).Exec(ctx)
+	require.NoError(t, err)
+
+	loadExportPageID := func(mediaID string) string {
+		var media models.MediaAttachment
+		require.NoError(t, handler.db.NewSelect().Model(&media).Column("design_page_id").Where("id = ?", mediaID).Scan(ctx))
+		return media.DesignPageID
+	}
+
+	var originalPage1 models.DesignPage
+	require.NoError(t, handler.db.NewSelect().Model(&originalPage1).Where("id = ?", page1.ID).Scan(ctx))
+
+	// Save a checkpoint with both pages so we can verify revision restore too.
+	checkpointInput := &CreateImageEditorCheckpointInput{PathID: created.Body.ID}
+	checkpointInput.Body.Name = "Two pages"
+	checkpointInput.Body.ExpectedRevision = saved.Body.Revision
+	checkpoint, err := handler.createCheckpoint(ctx, checkpointInput)
+	require.NoError(t, err)
+
+	// Reorder page2 before page1 and append page3.
+	page3 := ImageEditorPagePayload{
+		ID:              "page-3",
+		Name:            "Page 3",
+		BackgroundColor: "#eeeeee",
+		Layers:          []ImageEditorLayer{},
+	}
+	reordered := saved.Body.Document
+	reordered.Pages = []ImageEditorPagePayload{page2, page1, page3}
+	reordered.Pages[1].Name = "Page 1 renamed"
+
+	update = &UpdateImageEditorDesignInput{PathID: created.Body.ID}
+	update.Body.ExpectedRevision = saved.Body.Revision
+	update.Body.Document = reordered
+	saved, err = handler.updateDesign(ctx, update)
+	require.NoError(t, err)
+	require.Equal(t, page1.ID, loadExportPageID("export-page-1"), "saving and reordering must keep kept page's export FK")
+	require.Equal(t, page2.ID, loadExportPageID("export-page-2"), "saving and reordering must keep kept page's export FK")
+
+	var updatedPage1 models.DesignPage
+	require.NoError(t, handler.db.NewSelect().Model(&updatedPage1).Where("id = ?", page1.ID).Scan(ctx))
+	require.True(t, originalPage1.CreatedAt.Equal(updatedPage1.CreatedAt), "updating a page in place must preserve created_at")
+	require.Equal(t, "Page 1 renamed", updatedPage1.Name)
+	require.Equal(t, 1, updatedPage1.DisplayOrder)
+
+	// Remove page2, keeping page1 and page3.
+	trimmed := saved.Body.Document
+	trimmed.Pages = []ImageEditorPagePayload{reordered.Pages[1], page3}
+	update = &UpdateImageEditorDesignInput{PathID: created.Body.ID}
+	update.Body.ExpectedRevision = saved.Body.Revision
+	update.Body.Document = trimmed
+	saved, err = handler.updateDesign(ctx, update)
+	require.NoError(t, err)
+	require.Equal(t, page1.ID, loadExportPageID("export-page-1"), "kept page must keep its export FK")
+	require.Empty(t, loadExportPageID("export-page-2"), "removed page's export FK must be nulled")
+
+	// Restoring the checkpoint must keep page1 in place (not delete & re-insert).
+	restore := &RestoreImageEditorRevisionInput{PathID: created.Body.ID, RevisionID: checkpoint.Body.ID}
+	restore.Body.ExpectedRevision = saved.Body.Revision
+	restored, err := handler.restoreRevision(ctx, restore)
+	require.NoError(t, err)
+	require.Len(t, restored.Body.Document.Pages, 2)
+	require.Equal(t, page1.ID, loadExportPageID("export-page-1"), "restoring a revision must keep kept page's export FK")
+}

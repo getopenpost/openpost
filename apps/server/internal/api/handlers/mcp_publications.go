@@ -323,26 +323,29 @@ func (h *MCPHandler) updatePublication(ctx context.Context, userID string, args 
 		InheritRandomDelay: input.InheritRandomDelay,
 		Metadata:           mcpMetadataValue(input.Metadata),
 	}
-	if strings.TrimSpace(input.IdempotencyKey) != "" {
-		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, "", "update-publication", args)
-		if rpcErr != nil {
-			return nil, rpcErr
-		}
-		if ok {
-			publication, _, err := h.publicationHandler().publicationApplication().UpdateIdempotent(ctx, userID, input.PublicationID, body, request)
-			if err != nil {
-				if errors.Is(err, idempotency.ErrConflict) {
-					return nil, mcpIdempotencyError(err, "failed to update post")
-				}
-				return nil, publicationMutationMCPError(err, "failed to update post")
-			}
-			return h.mcpPostResult(ctx, userID, publication.ID, "Post updated: "+publication.ID, "", args)
-		}
+	return h.savePost(ctx, userID, input.PublicationID, body, "update-publication", args, "Post updated: ", "failed to update post")
+}
+
+// savePost writes an update and reports it, with or without a retry key.
+func (h *MCPHandler) savePost(ctx context.Context, userID, publicationID string, body PublicationUpdateBody, operation string, args map[string]any, done, failed string) (any, *mcpError) {
+	publicationID = strings.TrimSpace(publicationID)
+	request, keyed, rpcErr := mcpBuildIdempotencyRequest(ctx, "", operation, args)
+	if rpcErr != nil {
+		return nil, rpcErr
 	}
-	if err := h.publicationHandler().publicationApplication().Update(ctx, userID, input.PublicationID, body); err != nil {
-		return nil, publicationMutationMCPError(err, "failed to update post")
+	commands, err := h.publicationHandler().publicationApplication(), error(nil)
+	if keyed {
+		_, _, err = commands.UpdateIdempotent(ctx, userID, publicationID, body, request)
+	} else {
+		err = commands.Update(ctx, userID, publicationID, body)
 	}
-	return h.mcpPostResult(ctx, userID, input.PublicationID, "Post updated: "+input.PublicationID, "", args)
+	if errors.Is(err, idempotency.ErrConflict) {
+		return nil, mcpIdempotencyError(err, failed)
+	}
+	if err != nil {
+		return nil, publicationMutationMCPError(err, failed)
+	}
+	return h.mcpPostResult(ctx, userID, publicationID, done+publicationID, "", args)
 }
 
 func mcpMetadataValue(metadata *map[string]interface{}) map[string]interface{} {
@@ -399,9 +402,6 @@ func isDraftRevisionConflict(err error) bool {
 }
 
 func (h *MCPHandler) setPublicationRenditions(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
-	handler := h.publicationHandler()
-	ctx, cleanupTextCards := handler.textCards.Mutation(ctx)
-	defer cleanupTextCards()
 	var input struct {
 		PublicationID    string           `json:"post_id"`
 		ExpectedRevision int              `json:"expected_revision"`
@@ -415,49 +415,8 @@ func (h *MCPHandler) setPublicationRenditions(ctx context.Context, userID string
 		len(input.Renditions) == 0 {
 		return nil, &mcpError{Code: -32602, Message: "invalid set_post_variants arguments"}
 	}
-	if strings.TrimSpace(input.IdempotencyKey) != "" {
-		publication, err := handler.publicationApplication().Get(ctx, userID, strings.TrimSpace(input.PublicationID))
-		if err != nil {
-			return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
-		}
-		accountMap, err := handler.loadAccounts(ctx, publication.WorkspaceID, renditionAccountIDs(input.Renditions))
-		if err != nil {
-			return nil, publicationMutationMCPError(err, "failed to update post variants")
-		}
-		if err := handler.validateMediaBelongsToWorkspace(ctx, publication.WorkspaceID, allPublicationMediaIDs(nil, nil, input.Renditions)); err != nil {
-			return nil, publicationMutationMCPError(err, "failed to update post variants")
-		}
-		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, publication.WorkspaceID, "upsert-publication-renditions", args)
-		if rpcErr != nil {
-			return nil, rpcErr
-		}
-		if ok {
-			request.ResourceID = publication.ID
-			request.RequestHash, err = idempotency.Hash(struct {
-				PublicationID    string           `json:"publication_id"`
-				ExpectedRevision int              `json:"expected_revision"`
-				Renditions       []RenditionInput `json:"renditions"`
-			}{publication.ID, input.ExpectedRevision, input.Renditions})
-			if err != nil {
-				return nil, &mcpError{Code: -32603, Message: "failed to normalize variant update"}
-			}
-			if _, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
-				return handler.upsertRenditionsTx(txCtx, tx, userID, publication.ID, input.ExpectedRevision, input.Renditions, accountMap)
-			}); err != nil {
-				if errors.Is(err, idempotency.ErrConflict) {
-					return nil, mcpIdempotencyError(err, "failed to update post variants")
-				}
-				return nil, publicationMutationMCPError(err, "failed to update post variants")
-			}
-			return h.mcpPostResult(ctx, userID, publication.ID, "Post variants updated: "+publication.ID, "", args)
-		}
-	}
-	if err := handler.publicationApplication().ReplaceRenditions(
-		ctx, userID, input.PublicationID, input.ExpectedRevision, input.Renditions,
-	); err != nil {
-		return nil, publicationMutationMCPError(err, "failed to update post variants")
-	}
-	return h.mcpPostResult(ctx, userID, strings.TrimSpace(input.PublicationID), "Post variants updated: "+strings.TrimSpace(input.PublicationID), "", args)
+	body := PublicationUpdateBody{ExpectedRevision: input.ExpectedRevision, Renditions: input.Renditions}
+	return h.savePost(ctx, userID, input.PublicationID, body, "set-post-variants", args, "Post variants updated: ", "failed to update post variants")
 }
 
 func (h *MCPHandler) replyToRendition(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {

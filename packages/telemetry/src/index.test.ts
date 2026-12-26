@@ -778,7 +778,7 @@ describe("page recordings", () => {
     ["someone who declined", visit.bind(null, "/checkout", { preference: "off" as const })],
     ["a self-hosted server", visit.bind(null, "/checkout", { config: { edition: "community" } })],
     [
-      "the app's pages on another site",
+      "the public site",
       visit.bind(null, "/checkout", { config: { surface: "marketing" as const } }),
     ],
   ])("never records %s", async (_name, open) => {
@@ -875,6 +875,11 @@ describe("installGlobalErrorCapture", () => {
     dispatch("ResizeObserver loop completed with undelivered notifications.", null);
     dispatch("ResizeObserver loop limit exceeded", null);
     dispatch("Script error.", null);
+    runtime.dispatchEvent(
+      Object.assign(new Event("unhandledrejection"), {
+        reason: new DOMException("PostHog request timed out after 3000ms", "AbortError"),
+      }),
+    );
     expect(globalSDK.captureException).not.toHaveBeenCalled();
 
     dispatch("Script error.");

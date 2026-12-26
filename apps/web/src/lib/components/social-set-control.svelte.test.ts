@@ -636,4 +636,25 @@ describe('account picker layout', () => {
 			body.scrollWidth > body.clientWidth && overflowX !== 'hidden' && overflowX !== 'clip';
 		expect(pansSideways).toBe(false);
 	});
+
+	it('defers loading social sets in filter mode until the dropdown opens', async () => {
+		queryClient.clear();
+		getMock.mockReset();
+		getMock.mockImplementation(() => Promise.resolve(response([])));
+		const screen = await render(SocialSetControl, {
+			mode: 'filter',
+			workspaceId: 'workspace-filter',
+			accounts: [socialAccount('acc-1', 'x', 'openpost')],
+			selectedAccountIds: [],
+			onApply: vi.fn(),
+			onToggle: vi.fn(),
+			onClearAll: vi.fn()
+		});
+
+		await expect.element(screen.getByTestId('composer-account-control')).toBeVisible();
+		expect(getMock).not.toHaveBeenCalled();
+
+		await screen.getByTestId('composer-account-control').click();
+		await vi.waitFor(() => expect(getMock).toHaveBeenCalledTimes(1));
+	});
 });

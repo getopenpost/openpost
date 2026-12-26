@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -29,6 +30,8 @@ type JobResponse struct {
 	LockedAt      string `json:"locked_at,omitempty" doc:"When job was locked"`
 	CreatedAt     string `json:"created_at" doc:"Creation time"`
 	PublicationID string `json:"publication_id,omitempty" doc:"Publication associated with this job, when available"`
+	RenditionID   string `json:"rendition_id,omitempty" doc:"Destination this job sends. Every destination of a publication has its own delivery job"`
+	Platform      string `json:"platform,omitempty" doc:"Network of that destination"`
 }
 
 type GetJobInput struct {
@@ -108,7 +111,10 @@ func (h *JobHandler) getJob(ctx context.Context, input *GetJobInput) (*GetJobOut
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load user")
 	}
-	responses := jobResponses([]models.Job{job}, isBrowserSessionInstanceAdmin(ctx, isAdmin))
+	responses, err := h.jobResponses(ctx, []models.Job{job}, isBrowserSessionInstanceAdmin(ctx, isAdmin))
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to fetch job")
+	}
 	out := &GetJobOutput{}
 	out.Body = responses[0]
 	return out, nil
@@ -150,13 +156,16 @@ func (h *JobHandler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJ
 
 	var jobs []models.Job
 	query := h.listJobsQuery(&jobs, input, allowedWorkspaces, browserAdmin, runFrom, runBefore).
-		ColumnExpr("job.*").
 		Order("job.run_at DESC", "job.id DESC")
 	cursorHasMore, err := scanJobsPage(ctx, query, &jobs, pageCursor, input.Offset, limit)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to fetch jobs")
 	}
-	output := listJobsOutput(jobResponses(jobs, browserAdmin), int(total), limit, input.Offset)
+	responses, err := h.jobResponses(ctx, jobs, browserAdmin)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to fetch jobs")
+	}
+	output := listJobsOutput(responses, int(total), limit, input.Offset)
 	if pageCursor != nil {
 		output.HasMore = cursorHasMore
 	}
@@ -174,7 +183,7 @@ func scanJobsPage(ctx context.Context, query *bun.SelectQuery, jobs *[]models.Jo
 		return false, query.Offset(int64(offset)).Limit(int64(limit)).Scan(ctx)
 	}
 	err := query.
-		Where("(job.run_at < ? OR (job.run_at = ? AND job.id < ?))", cursor.Timestamp, cursor.Timestamp, cursor.ID).
+		Where("(job.run_at, job.id) < (?, ?)", cursor.Timestamp, cursor.ID).
 		Limit(int64(limit + 1)).
 		Scan(ctx)
 	if err != nil || len(*jobs) <= limit {
@@ -231,7 +240,11 @@ func hasListJobsWorkspaceScope(input *ListJobsInput, allowedWorkspaces map[strin
 	return input.WorkspaceID != "" || isAdmin || len(allowedWorkspaces) > 0
 }
 
-func jobResponses(jobs []models.Job, includePayload bool) []JobResponse {
+func (h *JobHandler) jobResponses(ctx context.Context, jobs []models.Job, includePayload bool) ([]JobResponse, error) {
+	platforms, err := h.jobPlatforms(ctx, jobs)
+	if err != nil {
+		return nil, err
+	}
 	resp := make([]JobResponse, 0, len(jobs))
 	for _, j := range jobs {
 		item := JobResponse{
@@ -243,7 +256,9 @@ func jobResponses(jobs []models.Job, includePayload bool) []JobResponse {
 			MaxAttempts:   j.MaxAttempts,
 			LastError:     j.LastError,
 			PublicationID: jobPublicationID(j),
+			RenditionID:   jobRenditionID(j),
 		}
+		item.Platform = platforms[item.RenditionID]
 		if !j.LockedAt.IsZero() {
 			item.LockedAt = j.LockedAt.Format(time.RFC3339)
 		}
@@ -255,7 +270,31 @@ func jobResponses(jobs []models.Job, includePayload bool) []JobResponse {
 		}
 		resp = append(resp, item)
 	}
-	return resp
+	return resp, nil
+}
+
+// jobPlatforms names the network of each destination the jobs send, because a
+// post with several accounts has one delivery job for each.
+func (h *JobHandler) jobPlatforms(ctx context.Context, jobs []models.Job) (map[string]string, error) {
+	var renditionIDs []string
+	for _, job := range jobs {
+		if id := jobRenditionID(job); id != "" {
+			renditionIDs = append(renditionIDs, id)
+		}
+	}
+	platforms := make(map[string]string, len(renditionIDs))
+	if len(renditionIDs) == 0 {
+		return platforms, nil
+	}
+	var renditions []models.Rendition
+	if err := h.db.NewSelect().Model(&renditions).Column("id", "platform").
+		Where("id IN (?)", bun.List(renditionIDs)).Scan(ctx); err != nil {
+		return nil, err
+	}
+	for _, rendition := range renditions {
+		platforms[rendition.ID] = rendition.Platform
+	}
+	return platforms, nil
 }
 
 func jobPublicationID(job models.Job) string {
@@ -301,13 +340,7 @@ func (h *JobHandler) listJobsQuery(
 	runFrom time.Time,
 	runBefore time.Time,
 ) *bun.SelectQuery {
-	publicationScopeExpr := "COALESCE(NULLIF(TRIM(job.scope_id), ''), job.payload ->> 'publication_id')"
-	query := h.db.NewSelect().
-		Model(model).
-		ModelTableExpr("jobs AS job").
-		Join("LEFT JOIN publications AS publication ON job.type IN (?, ?) AND publication.id = "+publicationScopeExpr, jobTypePublishPublication, jobTypePublishPost).
-		Join("LEFT JOIN social_accounts AS sa ON sa.id = job.payload ->> 'account_id'").
-		Join("LEFT JOIN workspaces AS inbox_workspace ON job.type IN (?, ?, ?, ?, ?) AND inbox_workspace.id = NULLIF(TRIM(job.scope_id), '')", jobregistry.TypeMessagesSync, jobregistry.TypeMessageSend, jobregistry.TypeEngagementSync, jobregistry.TypeEngagementAction, jobregistry.TypeEngagementReviewAction)
+	query := h.db.NewSelect().Model(model).ModelTableExpr("jobs AS job")
 
 	if input.Status != "" {
 		query = query.Where("job.status = ?", input.Status)
@@ -322,7 +355,7 @@ func (h *JobHandler) listJobsQuery(
 		query = query.Where("job.run_at < ?", runBefore)
 	}
 	if input.WorkspaceID != "" {
-		return query.Where("COALESCE(inbox_workspace.id, publication.workspace_id, sa.workspace_id) = ?", input.WorkspaceID)
+		return query.Where("job.workspace_id = ?", input.WorkspaceID)
 	}
 	if isAdmin {
 		return query
@@ -332,7 +365,7 @@ func (h *JobHandler) listJobsQuery(
 	for workspaceID := range allowedWorkspaces {
 		workspaceIDs = append(workspaceIDs, workspaceID)
 	}
-	return query.Where("COALESCE(inbox_workspace.id, publication.workspace_id, sa.workspace_id) IN (?)", bun.List(workspaceIDs))
+	return query.Where("job.workspace_id IN (?)", bun.List(workspaceIDs))
 }
 
 func listJobsOutput(body []JobResponse, total, limit, offset int) *ListJobsOutput {
@@ -348,14 +381,9 @@ func listJobsOutput(body []JobResponse, total, limit, offset int) *ListJobsOutpu
 }
 
 func (h *JobHandler) isInstanceAdmin(ctx context.Context, userID string) (bool, error) {
-	var user models.User
-	if err := h.db.NewSelect().
-		Model(&user).
-		Where("id = ?", userID).
-		Scan(ctx); err != nil {
-		return false, err
-	}
-	return user.IsAdmin, nil
+	var isAdmin bool
+	err := database.ScanPrepared(ctx, h.db, "SELECT is_admin FROM users WHERE id = $1", []any{userID}, &isAdmin)
+	return isAdmin, err
 }
 
 func isBrowserSessionInstanceAdmin(ctx context.Context, isAdmin bool) bool {

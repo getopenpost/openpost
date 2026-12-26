@@ -270,6 +270,7 @@ type ValidationIssue struct {
 	FallbackMessage string         `json:"fallback_message"`
 	Parameters      map[string]any `json:"parameters,omitempty"`
 	Provider        string         `json:"provider,omitempty"`
+	SocialAccountID string         `json:"social_account_id,omitempty" doc:"The account whose version of the post has this problem"`
 	Profile         string         `json:"profile,omitempty"`
 	OutputProfile   string         `json:"output_profile,omitempty"`
 	SegmentID       string         `json:"segment_id,omitempty"`
@@ -1047,6 +1048,16 @@ func ProviderDisplayName(provider string) string {
 		return name
 	}
 	return provider
+}
+
+// TakesOnePost reports whether a network has no way to continue a post, so a
+// second one would be refused after the first is already public.
+func TakesOnePost(provider string) bool {
+	switch provider {
+	case ProviderGoogleBusiness, ProviderSlack, ProviderSnapchat, ProviderYouTube:
+		return true
+	}
+	return false
 }
 
 func selectDestinationCapability(catalog []Capability, provider string, input ResolveInput, shape, preset string) *Capability {

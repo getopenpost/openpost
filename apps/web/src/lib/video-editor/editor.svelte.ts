@@ -64,6 +64,7 @@ class EditorSession {
 	loadError = $state('');
 	saving = $state(false);
 	saveError = $state('');
+	private saveErrorCause = '';
 	saveConflict = $state(false);
 	projectDirty = $state(false);
 	/** When the project was last stored in this session, for the status chip. */
@@ -102,8 +103,6 @@ class EditorSession {
 		() => timelineStore.isDirty || this.projectDirty,
 		() => this.saveNow(),
 		(error) => {
-			this.saveError = toUserMessage(error, m.video_editor_save_failed_detail());
-			logger.error('periodic save failed', error);
 			if (error instanceof ProjectNotFoundError) return 'stop';
 		}
 	);
@@ -565,9 +564,13 @@ class EditorSession {
 					this.projectDirty = false;
 				}
 			} catch (error) {
-				this.saveError = toUserMessage(error, m.video_editor_save_failed_detail());
+				// Every edit tries again. Writing the message reports the error, so do it once per cause.
+				const cause = String(error);
+				if (!this.saveError || cause !== this.saveErrorCause) {
+					this.saveErrorCause = cause;
+					this.saveError = toUserMessage(error, m.video_editor_save_failed_detail());
+				}
 				this.saveConflict = error instanceof CloudVideoProjectConflictError;
-				logger.error('save failed', error);
 				throw error;
 			} finally {
 				this.saving = false;

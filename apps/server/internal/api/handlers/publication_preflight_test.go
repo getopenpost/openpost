@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/publicationpreflight"
 	"github.com/openpost/backend/internal/services/publicationsource"
+	renditionservice "github.com/openpost/backend/internal/services/renditions"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -87,13 +88,25 @@ func TestPreflightReadOnly(t *testing.T) {
 }
 
 func TestPreflightResolvedVariant(t *testing.T) {
-	sources := []PublicationSegmentInput{{ID: "a", Body: "Original", Media: []PublicationMediaInput{{MediaID: "photo"}}}, {ID: "b", Body: "Reply"}}
-	canonical := []models.PublicationSegment{{ID: "a", Body: "Original", SettingsJSON: "{}"}, {ID: "b", Body: "Reply", SettingsJSON: "{}"}}
+	sources := []renditionservice.Source{
+		{PublicationSegment: models.PublicationSegment{ID: "a", Body: "Original", SettingsJSON: "{}"}, Media: []models.PublicationSegmentMedia{{SegmentID: "a", MediaID: "photo"}}},
+		{PublicationSegment: models.PublicationSegment{ID: "b", Body: "Reply", SettingsJSON: "{}"}},
+	}
 	account := models.SocialAccount{ID: "dest", Platform: "linkedin"}
-	cap := capabilities.ResolvedCapability{SegmentStrategy: "join", Capability: capabilities.Capability{Settings: []capabilities.SettingDefinition{{Key: "first_comment"}}}}
 	segment := RenditionSegmentInput{PublicationSegmentID: "a", SourceOverrides: []publicationsource.RenditionSourceOverride{{PublicationSegmentID: "a", BodyOverride: new("Custom"), MediaInherited: true}}, Settings: map[string]any{"first_comment": "See here"}}
 	resolve := func(seg RenditionSegmentInput) publicationpreflight.Variant {
-		v, err := preflightVariant(account, RenditionInput{Segments: []RenditionSegmentInput{seg}}, cap, canonical, sources)
+		authoring := renditionservice.Authoring{
+			Publication: &models.Publication{ID: "post"}, Sources: sources,
+			Accounts: map[string]models.SocialAccount{account.ID: account},
+			Resolve: func(account models.SocialAccount, input capabilities.ResolveInput) capabilities.ResolvedCapability {
+				resolved := capabilities.Resolve(account.Platform, input)
+				resolved.SegmentStrategy = "join"
+				return resolved
+			},
+		}
+		written, err := authoring.Variant(RenditionInput{SocialAccountID: account.ID, Segments: []RenditionSegmentInput{seg}})
+		require.NoError(t, err)
+		v, err := preflightVariant(account, written, sources)
 		require.NoError(t, err)
 		return v
 	}

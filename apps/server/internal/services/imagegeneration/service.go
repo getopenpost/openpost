@@ -20,7 +20,13 @@ import (
 	"github.com/uptrace/bun"
 )
 
+// DirectImages returns generated pixels as part of the initial paid call.
+type DirectImages interface {
+	GenerateImage(context.Context, ai.ImageRequest) (ai.ImageResponse, error)
+}
+
 type Service struct {
+	direct   DirectImages
 	db       *bun.DB
 	provider ai.ImageProvider
 	storage  mediastore.BlobStorage
@@ -38,6 +44,10 @@ func New(db *bun.DB, provider ai.ImageProvider, storage mediastore.BlobStorage, 
 	return &Service{db: db, provider: provider, storage: storage, importer: importer}
 }
 
+// SetOpenAI routes new requests directly to OpenAI. Existing requests keep
+// their original provider, including fal results still awaiting reconciliation.
+func (s *Service) SetOpenAI(direct DirectImages) { s.direct = direct }
+
 // SetNotifier connects the notice a requester gets when a slow image ends.
 func (s *Service) SetNotifier(notifier AIWorkNotifier) { s.notifier = notifier }
 
@@ -53,7 +63,7 @@ func (s *Service) notifyEnded(ctx context.Context, tx bun.IDB, stored *record) {
 }
 
 func (s *Service) Available() bool {
-	return s != nil && s.provider != nil && s.storage != nil && s.importer != nil
+	return s != nil && (s.provider != nil || s.direct != nil) && s.storage != nil && s.importer != nil
 }
 
 func authorize(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts, workspaceID string, level workspaceaccess.Level) (workspaceaccess.StoredAuthority, error) {
@@ -109,7 +119,11 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 			return err
 		}
 		now := time.Now().UTC()
-		stored = record{ID: uuid.NewString(), WorkspaceID: request.WorkspaceID, UserID: actor.UserID, ProjectID: request.ProjectID, IdempotencyKey: key, Fingerprint: fingerprint, RequestJSON: string(encoded), AuthorityJSON: string(proof), SourceMediaID: request.SourceMediaID, Endpoint: ai.ImageEndpoint(request.Model, request.Operation != "generate"), State: "queued", BillingState: "pending", CreatedAt: now, UpdatedAt: now}
+		endpoint := ai.ImageEndpoint(request.Model, request.Operation != "generate")
+		if s.direct != nil {
+			endpoint = ai.OpenAIImageEndpoint(request.Operation != "generate")
+		}
+		stored = record{ID: uuid.NewString(), WorkspaceID: request.WorkspaceID, UserID: actor.UserID, ProjectID: request.ProjectID, IdempotencyKey: key, Fingerprint: fingerprint, RequestJSON: string(encoded), AuthorityJSON: string(proof), SourceMediaID: request.SourceMediaID, Endpoint: endpoint, State: "queued", BillingState: "pending", CreatedAt: now, UpdatedAt: now}
 		if _, err = tx.NewInsert().Model(&stored).Exec(ctx); err != nil {
 			return err
 		}

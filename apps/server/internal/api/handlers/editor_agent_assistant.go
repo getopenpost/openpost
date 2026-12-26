@@ -297,7 +297,7 @@ func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssi
 func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorAssistantInput, request ai.ChatRequest, userID string, emit func(editorAssistantEvent)) {
 	usage := aiusage.NewService(h.db)
 	step := input.step()
-	identity := aiusage.EditorIdentity{WorkspaceID: input.Body.WorkspaceID, UserID: userID, ProjectID: input.Body.ProjectID, RunID: input.Body.TurnID, Step: step}
+	identity := aiusage.EditorIdentity{Operation: input.Body.EditorKind + "_assistant", WorkspaceID: input.Body.WorkspaceID, UserID: userID, ProjectID: input.Body.ProjectID, RunID: input.Body.TurnID, Step: step}
 	result, err := usage.Chat(ctx, identity, h.chatter, request, func(text string) {
 		emit(editorAssistantEvent{Type: "text", Text: text})
 	})

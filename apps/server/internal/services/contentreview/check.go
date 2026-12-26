@@ -35,7 +35,7 @@ type scopeKey struct{}
 
 // WithScope carries accounting identity outside the model input.
 func WithScope(ctx context.Context, workspaceID, userID, receipt string) context.Context {
-	return context.WithValue(ctx, scopeKey{}, aiusage.DecisionIdentity{WorkspaceID: workspaceID, UserID: userID, ParentReceipt: receipt})
+	return context.WithValue(aiusage.WithActor(ctx, workspaceID, userID), scopeKey{}, aiusage.DecisionIdentity{WorkspaceID: workspaceID, UserID: userID, ParentReceipt: receipt})
 }
 
 type Result struct {

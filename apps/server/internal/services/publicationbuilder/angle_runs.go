@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/planningruns"
 )
 
@@ -44,7 +45,7 @@ func AnglePlanExecutor(application *Application, planner *Service) planningruns.
 		if len(input.Destinations) > 0 {
 			voice = input.Destinations[0].Voice
 		}
-		traced, trace := withGenerationTrace(ctx)
+		traced, trace := withGenerationTrace(aiusage.WithActor(ctx, task.WorkspaceID, task.UserID))
 		angles, err := planner.PlanAngles(traced, AngleInput{
 			Idea: input.Idea, Sources: input.Sources, Destinations: input.Destinations, Voice: voice,
 			Parts: input.Parts, Images: input.Images, Files: input.Files, Audio: input.Audio, Videos: input.Videos,

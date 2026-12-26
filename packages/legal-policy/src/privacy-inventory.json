@@ -336,15 +336,15 @@
     {
       "id": "automatic-image-captions",
       "category": "Automatic image-caption requests",
-      "owner": "Managed OpenPost service, OpenRouter, and the selected model host within their stated roles",
+      "owner": "Managed OpenPost service and OpenAI",
       "purpose": "Generate a draft image description after the user requests or permits the automatic captioning feature.",
-      "includes": "A 400-pixel JPEG thumbnail, up to 1,000 characters of relevant post context, locale, instructions, model, and limited request metadata sent through OpenRouter when requested.",
-      "duration": "OpenPost keeps the generated alternative text with the media item but does not write the request image or prompt to a separate application table. The managed request requires an OpenRouter zero-data-retention endpoint; OpenRouter can retain non-content request metadata under its policy.",
+      "includes": "A 400-pixel JPEG thumbnail, up to 1,000 characters of relevant post context, locale, instructions, model, and limited request metadata sent to OpenAI when requested.",
+      "duration": "OpenPost keeps the generated alternative text with the media item but does not write the request image or prompt to a separate application table. OpenAI may keep abuse monitoring logs for up to 30 days by default, or longer for legal or safety reasons.",
       "deletion_trigger": "OpenPost does not persist the request thumbnail or prompt after the provider request completes. The saved alternative text is replaced manually or removed with its media item.",
       "exceptions": "The original image is not sent for captioning. Provider-side request metadata follows the provider disclosures in the managed-service trust register.",
       "evidence": [
         "apps/server/internal/ai/ai.go",
-        "apps/server/internal/ai/openrouter.go",
+        "apps/server/internal/ai/openai_direct.go",
         "apps/server/internal/api/handlers/media_caption.go"
       ]
     },

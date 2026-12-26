@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-12-22",
+  "reviewed_on": "2026-12-26",
   "next_review_on": "2027-03-22",
   "contact": "rodrigo@openpo.st",
   "change_notice": "OpenPost updates this register before a new service starts receiving managed customer data. When a change materially affects the Privacy Policy, OpenPost also advances the policy version and gives an in-service or email notice when appropriate.",
@@ -145,49 +145,18 @@
       ]
     },
     {
-      "id": "openrouter",
-      "name": "OpenRouter, Inc.",
+      "id": "openai",
+      "name": "OpenAI",
       "role": "subprocessor",
       "use": "feature_triggered",
-      "purpose": "Routes optional AI requests: automatic image captioning, AI post and meme drafting, ideation, editor assistance, workflow AI steps, and structured AI decision evaluations.",
-      "data": "For image captioning: a 400-pixel JPEG thumbnail and up to 1,000 characters of relevant draft context (never the original image). For AI drafting and workflow text: the prompt, idea, and selected context submitted for the request. For AI decisions: bounded structured JSON state and evaluation criteria. Plus model and request metadata.",
-      "location": "OpenRouter infrastructure; image captioning and content generation are restricted to a named EU model-hosting endpoint (azure/eu), while Jev decision models route to TypeSafe.",
-      "transfer": "Managed requests deny provider data collection, disable provider fallbacks, and require a zero-data-retention endpoint. OpenRouter still keeps non-content request metadata, and its zero-retention terms make an exception for content flagged as child sexual abuse material.",
+      "purpose": "Writes and reviews posts, researches ideas, suggests clips, edits projects, creates images, describes media and evaluates workflow, inbox and publishing decisions.",
+      "data": "Prompts, selected sources and media, relevant draft or editor context, transcript excerpts and timing, workflow inputs, comments, evaluation criteria and request metadata. Image editing can include an original image and mask. Alt text uses a 400-pixel thumbnail and up to 1,000 characters of context.",
+      "location": "Global API. Processing may occur outside the EU, including in the United States.",
+      "transfer": "OpenAI may retain content in abuse monitoring logs for up to 30 days by default and longer for legal or safety reasons. Its API does not use customer content for training by default. OpenAI’s data processing addendum describes its international transfer safeguards.",
       "source_urls": [
-        "https://openrouter.ai/docs/guides/privacy/data-collection",
-        "https://openrouter.ai/docs/guides/features/zdr",
-        "https://openrouter.ai/docs/guides/features/decisions",
-        "https://openrouter.ai/privacy/"
-      ]
-    },
-    {
-      "id": "microsoft-azure-ai",
-      "name": "Microsoft Azure",
-      "role": "subprocessor",
-      "use": "feature_triggered",
-      "purpose": "Hosts the managed automatic image-captioning and content-generation models selected through OpenRouter.",
-      "data": "The thumbnail and bounded draft context for image captioning, or the idea, prompt, and selected context for user-initiated AI drafting and workflow text steps.",
-      "location": "European Union endpoint selected as azure/eu.",
-      "transfer": "The managed request disables fallbacks, denies data collection, and requires OpenRouter's zero-data-retention classification for this endpoint.",
-      "source_urls": [
-        "https://openrouter.ai/docs/guides/routing/provider-selection",
-        "https://openrouter.ai/api/v1/endpoints/zdr",
-        "https://privacy.microsoft.com/privacystatement"
-      ]
-    },
-    {
-      "id": "typesafe",
-      "name": "TypeSafe (Jev via OpenRouter Decisions)",
-      "role": "subprocessor",
-      "use": "feature_triggered",
-      "purpose": "Evaluates structured yes/no, choice, and rubric decision questions for Post Builder checks and workflow decision steps without generating prose.",
-      "data": "Bounded structured JSON state (such as Post Builder draft/source context or workflow step input) and evaluation criteria sent through OpenRouter's Decisions API.",
-      "location": "Provider-operated infrastructure accessed through OpenRouter; EU in-region pinning is not currently available for typesafe/jev-1.13.",
-      "transfer": "Managed decision requests pin the configured provider with allow_fallbacks disabled, deny data collection, and require OpenRouter's zero-data-retention flag. Non-EU decision processing and retention terms are reviewed before enabling new data flows such as Inbox triage.",
-      "source_urls": [
-        "https://openrouter.ai/docs/guides/features/decisions",
-        "https://openrouter.ai/docs/guides/features/zdr",
-        "https://openrouter.ai/typesafe/jev-1.13"
+        "https://developers.openai.com/api/docs/guides/your-data",
+        "https://developers.openai.com/api/docs/guides/data-residency",
+        "https://openai.com/policies/data-processing-addendum/"
       ]
     },
     {
@@ -195,7 +164,7 @@
       "name": "Features & Labels Inc. (fal)",
       "role": "subprocessor",
       "use": "feature_triggered",
-      "purpose": "Generates and edits images when the user asks for it in the Image Editor.",
+      "purpose": "Completes requests submitted to fal before the switch to OpenAI and supplies their billing records.",
       "data": "The prompt and settings, plus the source image and mask when the user edits or fills an existing image.",
       "location": "United States and other countries; OpenPost does not pin a region.",
       "transfer": "fal's DPA includes EU Standard Contractual Clauses. fal keeps request data for 90 days by default, and OpenPost has not turned that off.",

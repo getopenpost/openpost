@@ -117,7 +117,7 @@ func (h *MediaHandler) ImportGeneratedImage(ctx context.Context, input imagegene
 	if err = h.db.NewSelect().Model(&media).Where("id = ? AND workspace_id = ?", id, input.WorkspaceID).Scan(ctx); err != nil {
 		return media, err
 	}
-	recipe := models.MediaGenerationRecipe{MediaID: id, WorkspaceID: input.WorkspaceID, Kind: "ai_image", RendererKey: "fal", TemplateID: input.RunID, RecipeJSON: input.Recipe, CreatedAt: time.Now().UTC()}
+	recipe := models.MediaGenerationRecipe{MediaID: id, WorkspaceID: input.WorkspaceID, Kind: "ai_image", RendererKey: input.Provider, TemplateID: input.RunID, RecipeJSON: input.Recipe, CreatedAt: time.Now().UTC()}
 	_, err = h.db.NewInsert().Model(&recipe).On("CONFLICT (media_id) DO NOTHING").Exec(ctx)
 	return media, err
 }

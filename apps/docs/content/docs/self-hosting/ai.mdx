@@ -1,18 +1,31 @@
 ---
 title: AI providers
-description: Connect OpenRouter or your own OpenAI-compatible gateway for post drafts and alt text, and fal for image generation.
+description: Connect OpenAI directly for writing, decisions and images, or configure OpenRouter, a custom gateway and fal.
 icon: Sparkles
 ---
 
-AI is optional. Writing, scheduling and publishing work without it. Add a key to turn on AI post drafts, automatic image captions and workflow decisions, and a fal key to turn on image generation.
+AI is optional. You can write, schedule and publish without a provider. The provider bills your account for each request.
 
-<BeforeYouStart>
+## Use OpenAI directly
 
-- An [OpenRouter](https://openrouter.ai/settings/keys) key, or an OpenAI-compatible gateway you run
-- A [fal](https://fal.ai/dashboard/keys) key, only if you want image generation
-- Billing set up with the provider, because every request is paid by your account
+Create an [OpenAI project key](https://platform.openai.com/api-keys) with billing enabled. Mount the key as a file on the server and each worker, then set the same values on both.
 
-</BeforeYouStart>
+```dotenv
+OPENPOST_DIRECT_OPENAI=true
+OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
+```
+
+You can also set `OPENAI_API_KEY` in the server environment. Keep it out of browser code. Leave `OPENPOST_AI_BASE_URL` empty and clear any saved model, routing or retention overrides under **Settings → Instance → Configuration → Features** before restarting. Keep your fal key until earlier image jobs have finished.
+
+Direct mode uses GPT-6 Luna for writing, alt text, memes, editor chat and [Decisions](https://developers.openai.com/api/docs/guides/decisions). Ideate can search the web through the Responses API. [AI images](/image-editor/ai-images) uses GPT Image 2.5 Flare or Sunburst for new images, edits and fills. You only need the OpenAI key. Set `OPENPOST_DECISION_AI_ENABLED=false` to turn off decisions separately.
+
+Requests go to the global OpenAI API. OpenRouter routing and retention settings do not apply. Review [OpenAI’s data controls](https://developers.openai.com/api/docs/guides/your-data) before sending customer content.
+
+Restart the web and worker processes, then [test the connection](#check-the-setup). In **Settings → Instance → AI spend**, review estimated costs by user, feature, model or day. Select a user to see their breakdown. The report counts requests without a price separately. Your provider’s invoice is the final charge.
+
+## Other providers
+
+Leave `OPENPOST_DIRECT_OPENAI` off to use the following settings. For images, add a separate [fal key](#image-generation-with-fal).
 
 ## Add a text and caption provider
 
@@ -91,11 +104,13 @@ If a request fails, check the container logs and your provider or gateway for au
 
 Post generation sends the idea and the selected context to the configured model. Automatic alt text sends a 400 px JPEG thumbnail and up to 1,000 characters of related post text, not the original image. Background removal, video editing and local transcription run in the browser and need no key.
 
-With the default endpoint, AI decisions use OpenRouter's `POST /api/v1/decisions` API (supporting binary `noul`, categorical `choice`, and rubric `score` questions in a single request), pinned to `OPENPOST_DECISION_AI_PROVIDER` (defaulting to `typesafe` for `typesafe/*` models) and enforcing `OPENPOST_DECISION_AI_REQUIRE_ZDR`. With a custom endpoint they run a single strict structured chat completion using `OPENPOST_DECISION_MODEL` (or the legacy `OPENPOST_WORKFLOW_DECISION_MODEL` alias).
+With OpenRouter, AI decisions use OpenRouter's `POST /api/v1/decisions` API (supporting binary `noul`, categorical `choice`, and rubric `score` questions in a single request), pinned to `OPENPOST_DECISION_AI_PROVIDER` (defaulting to `typesafe` for `typesafe/*` models) and enforcing `OPENPOST_DECISION_AI_REQUIRE_ZDR`. With a custom endpoint they run a single strict structured chat completion using `OPENPOST_DECISION_MODEL` (or the legacy `OPENPOST_WORKFLOW_DECISION_MODEL` alias).
 
 </details>
 
 ## Image generation with fal
+
+Skip this section when using OpenAI directly.
 
 <Steps>
   <Step title="Create a fal key.">

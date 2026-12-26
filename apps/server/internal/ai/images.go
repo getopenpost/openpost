@@ -11,6 +11,7 @@ type ImageProvider interface {
 }
 
 type ImageRequest struct {
+	Model, UserID                               string
 	Endpoint, Prompt, Quality, Size, Background string
 	Source, Mask                                []byte
 }

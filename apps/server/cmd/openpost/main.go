@@ -730,7 +730,18 @@ func main() {
 		ai.Evaluator
 	}
 	var contentGenerator ai.Generator
-	if cfg.AIAPIKey != "" {
+	if cfg.OpenAIAPIKey != "" {
+		direct, initErr := ai.NewOpenAI(cfg.OpenAIAPIKey, contentAIRequestTimeout)
+		if initErr != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize OpenAI: %v", initErr)
+		}
+		imageGenerator, contentGenerator = direct, direct
+		if cfg.DecisionAIEnabled {
+			decisionGenerator = direct
+			engagementService.SetCommentTriage(direct, cfg.EffectiveDecisionModel())
+		}
+		log.Print("Direct OpenAI enabled for writing, editor chat and images")
+	} else if cfg.AIAPIKey != "" {
 		imageConfig, contentConfig := openRouterConfigs(cfg)
 		imageGenerator, err = ai.NewOpenRouter(imageConfig)
 		if err != nil {
@@ -761,34 +772,39 @@ func main() {
 	freshness := contentfreshness.NewService(db, evaluator, cfg.EffectiveDecisionModel())
 	analyticsService.SetFreshness(freshness)
 	repostService.SetFreshness(freshness)
+	usage := aiusage.NewService(db)
 	var imageCaptioner imagecaption.Captioner
 	var postBuilder postgeneration.Builder
 	if imageGenerator != nil {
-		imageCaptioner, err = imagecaption.New(imageGenerator, cfg.ImageCaptionModel)
+		imageCaptioner, err = imagecaption.New(usage.Track(imageGenerator, "alt_text"), cfg.ImageCaptionModel)
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize automatic image captioning: %v", err)
 		}
-		log.Printf(
-			"Automatic image captioning enabled with model %s provider %s zero_data_retention=%t",
-			cfg.ImageCaptionModel,
-			cfg.ImageCaptionProvider,
-			cfg.ImageCaptionRequireZDR,
-		)
+		if cfg.OpenAIAPIKey == "" {
+			log.Printf(
+				"Automatic image captioning enabled with model %s provider %s zero_data_retention=%t",
+				cfg.ImageCaptionModel,
+				cfg.ImageCaptionProvider,
+				cfg.ImageCaptionRequireZDR,
+			)
+		}
 	}
 	if contentGenerator != nil {
-		posts, err := postgeneration.New(contentGenerator, cfg.TextGenerationModel, aiPromptService)
+		posts, err := postgeneration.New(usage.Track(contentGenerator, "post_draft"), cfg.TextGenerationModel, aiPromptService)
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI post builder: %v", err)
 		}
 		posts.SetContentReview(contentChecks)
 		posts.SetUsage(aiusage.NewService(db))
 		postBuilder = posts
-		log.Printf(
-			"AI post builder enabled with model %s provider %s zero_data_retention=%t",
-			cfg.TextGenerationModel,
-			cfg.ContentAIProvider,
-			cfg.ContentAIRequireZDR,
-		)
+		if cfg.OpenAIAPIKey == "" {
+			log.Printf(
+				"AI post builder enabled with model %s provider %s zero_data_retention=%t",
+				cfg.TextGenerationModel,
+				cfg.ContentAIProvider,
+				cfg.ContentAIRequireZDR,
+			)
+		}
 	}
 
 	websiteLoader, err := sourcecontext.New(sourcecontext.Config{})
@@ -803,6 +819,9 @@ func main() {
 		imageProvider = ai.NewFalImages(cfg.FalAPIKey)
 	}
 	imageGeneration := imagegeneration.New(db, imageProvider, storage, mediaHandler)
+	if cfg.OpenAIAPIKey != "" {
+		imageGeneration.SetOpenAI(ai.NewOpenAIImages(cfg.OpenAIAPIKey))
+	}
 	imageGeneration.SetNotifier(notificationService)
 	var publicSourceLoader sourcecontext.Loader
 	var publicationBuilderApplication *publicationbuilder.Application
@@ -813,7 +832,7 @@ func main() {
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize public source loader: %v", err)
 		}
-		publicationBuilderService, err = publicationbuilder.New(contentGenerator, publicationbuilder.Config{Model: cfg.TextGenerationModel, Timeout: publicationBuilderTimeout, Decisions: contentChecks})
+		publicationBuilderService, err = publicationbuilder.New(usage.Track(contentGenerator, "post_builder"), publicationbuilder.Config{Model: cfg.TextGenerationModel, Timeout: publicationBuilderTimeout, Decisions: contentChecks})
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize publication builder: %v", err)
 		}
@@ -831,7 +850,7 @@ func main() {
 		if err != nil {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize durable publication builder: %v", err)
 		}
-		publicationDiscoveryService, err = publicationdiscovery.New(contentGenerator, publicationdiscovery.Config{
+		publicationDiscoveryService, err = publicationdiscovery.New(usage.Track(contentGenerator, "ideate"), publicationdiscovery.Config{
 			Model:        cfg.TextGenerationModel,
 			SourceLoader: publicSourceLoader,
 		})
@@ -857,7 +876,7 @@ func main() {
 			fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize built-in meme catalog: %v", err)
 		}
 		if contentGenerator != nil {
-			memeService, err := memegeneration.New(contentGenerator, cfg.MemeGenerationModel)
+			memeService, err := memegeneration.New(usage.Track(contentGenerator, "meme"), cfg.MemeGenerationModel)
 			if err != nil {
 				fatalfWithDiagnostics(diagnosticsReporter, "failed to initialize AI meme suggestions: %v", err)
 			}

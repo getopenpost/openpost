@@ -8,8 +8,8 @@ const (
 	TermsEffectiveDate = "2026-11-02"
 	TermsURL           = "https://openpo.st/terms"
 
-	PrivacyVersion       = "2026-12-25"
-	PrivacyEffectiveDate = "2026-12-25"
+	PrivacyVersion       = "2026-12-26"
+	PrivacyEffectiveDate = "2026-12-26"
 	PrivacyURL           = "https://openpo.st/privacy"
 
 	RefundsVersion            = "2026-08-05"

@@ -19,8 +19,9 @@ changes live in [Developer Docs](../../development/index.md).
 - [ ] Keep `OPENPOST_EXTRA_CORS_ORIGINS` explicit and do not use `*`.
 - [ ] Configure a reverse proxy with HTTPS before connecting OAuth providers.
 - [ ] Align reverse-proxy and CDN request-body limits with the largest video you accept, and disable request buffering for streamed uploads.
-- [ ] Decide whether to enable automatic image alt text. If enabled, store `OPENPOST_AI_API_KEY` through `OPENPOST_AI_API_KEY_FILE` and review OpenRouter and model provider privacy and retention terms.
-- [ ] Review the built-in meme catalog's source links and template-rights boundary. If AI meme suggestions are enabled, review the configured OpenRouter model and privacy terms; manual rendering stays inside OpenPost.
+- [ ] Before enabling direct OpenAI on Cloud, publish the revised privacy policy and subprocessor list. Verify the public disclosures cover global processing, transfers outside the EU and default abuse monitoring retention. Check that the server requests acceptance of the same policy version.
+- [ ] For direct OpenAI, mount `OPENAI_API_KEY_FILE` on web and workers and enable `OPENPOST_DIRECT_OPENAI`. For OpenRouter, mount `OPENPOST_AI_API_KEY_FILE`. Review the selected provider’s privacy and retention terms.
+- [ ] Review the built-in meme catalog's source links and template-rights boundary. If AI meme suggestions are enabled, review the configured AI model and privacy terms; manual rendering stays inside OpenPost.
 - [ ] Confirm `GET /api/v1/health` returns `{"status":"ok"}`.
 - [ ] Confirm `GET /api/v1/ready` returns `{"status":"ready","database":"ok"}`.
 - [ ] Use `/api/v1/health` for process liveness and `/api/v1/ready` for traffic admission, rollouts, and dependency-aware monitoring.

@@ -71,8 +71,8 @@ type record struct {
 }
 
 type MediaImport struct {
-	WorkspaceID, ParentMediaID, ProjectID, PageID, RunID, Recipe string
-	Content                                                      []byte
+	WorkspaceID, ParentMediaID, ProjectID, PageID, RunID, Recipe, Provider string
+	Content                                                                []byte
 }
 type MediaImporter interface {
 	ImportGeneratedImage(context.Context, MediaImport) (models.MediaAttachment, error)

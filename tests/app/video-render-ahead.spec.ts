@@ -104,7 +104,8 @@ test("Video Editor prepares pieces while idle and reuses untouched pieces after 
     request_id: randomUUID(),
     actions: [
       { kind: "shape.add", value: { kind: "rectangle", frame: 0 } },
-      { kind: "shape.add", value: { kind: "ellipse", frame: 210 } },
+      // Still pictures are prepared in pieces of up to 30 s, so the second scene starts after that.
+      { kind: "shape.add", value: { kind: "ellipse", frame: 1050 } },
       {
         kind: "captions.import_srt",
         value: {
@@ -114,7 +115,7 @@ test("Video Editor prepares pieces while idle and reuses untouched pieces after 
             "Opening section caption",
             "",
             "2",
-            "00:00:07,000 --> 00:00:11,000",
+            "00:00:35,000 --> 00:00:39,000",
             "Second section caption",
             "",
           ].join("\n"),

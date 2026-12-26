@@ -60,7 +60,7 @@ import {
 @external('env', 'growCoefs')
 declare function growCoefs(): void;
 
-export const ROUND_INTER = 15;
+const ROUND_INTER = 15;
 export const ROUND_INTRA = 20;
 const MIN_QP = 18;
 const MIN_PATCH_QP = 16;
@@ -90,7 +90,7 @@ const ZIGZAG_4X4: usize = memory.data<u8>([
 
 /** Precomputed i32x4 quantiser multiplier tables: 6 * 16 * 4 = 384 bytes, 16-byte aligned. */
 const QUANT_ZZ: usize = memory.data(6 * 64, 16);
-export const ZERO_SAD_INTER: usize = memory.data(52 * 2, 16);
+const ZERO_SAD_INTER: usize = memory.data(52 * 2, 16);
 export const ZERO_SAD_INTRA: usize = memory.data(52 * 2, 16);
 
 /** Scratch for Intra16x16 / chroma DC transforms and temporary 4x4 levels. */
@@ -372,7 +372,7 @@ export const toneLevels: usize = memory.data(COEFS_PER_MB * 2, 64);
 
 // @ts-ignore: decorator
 @inline
-export function ensureCoefRoom(p: Picture, need: i32): i32 {
+function ensureCoefRoom(p: Picture, need: i32): i32 {
 	const start = p.coefEnd;
 	if (start + need > p.coefCapacity) growCoefs();
 	return start;
@@ -411,7 +411,7 @@ function absDiffU8(a: v128, b: v128): v128 {
  * Single 16-row SIMD pass over a 16x16 macroblock returning a 16-bit bitmask (bit `ras`) of 4x4
  * blocks whose exact SAD exceeds `zeroSad`. Returns 0 if every pixel is within `mbLimit`.
  */
-export function activeBlocksSadMask(
+function activeBlocksSadMask(
 	src: usize,
 	srcStride: usize,
 	pred: usize,

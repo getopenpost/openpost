@@ -19,7 +19,7 @@ const MAX_RASTER_BYTES = 32 * 1024 * 1024;
 const MAX_RASTERS = 16;
 const BYTES_PER_PIXEL = 4;
 /** Up to this share of the picture an item is drawn in memory, where its pixels are read back. */
-const MAX_MEMORY_SHARE = 0.5;
+const MAX_MEMORY_SHARE = 0.25;
 
 interface Raster {
 	canvas: OffscreenCanvas;

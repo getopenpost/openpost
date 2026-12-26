@@ -240,7 +240,6 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 	for (const piece of provisionalPieces) {
 		if (!piece.splice) continue;
 		usedMedia.add(piece.splice.mediaId);
-		if (piece.splice.fade?.incoming) usedMedia.add(piece.splice.fade.incoming.mediaId);
 	}
 	if (!(await canSplice())) return null;
 	const needsEncoder = provisionalPieces.some((piece) => !piece.splice);

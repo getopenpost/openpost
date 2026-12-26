@@ -112,9 +112,7 @@ function plan(
 		expect(piece.firstFrame).toBe(next);
 		next += piece.frameCount;
 		if (piece.splice) {
-			const spliced = piece.splice.fade
-				? piece.splice.fade.values.length
-				: piece.splice.groups.flatMap((group) => group.advances).length;
+			const spliced = piece.splice.groups.flatMap((group) => group.advances).length;
 			expect(spliced).toBe(piece.frameCount);
 		}
 	}
@@ -169,7 +167,7 @@ describe('planSplices', () => {
 		expect(pieces[0]!.splice!.groups[1]!.start).toBe(4);
 	});
 
-	it('splices linear fades and crossfades on editable IPPP sources, and renders them on non-editable sources', () => {
+	it('renders fades and crossfades, then resumes via smart head on editable sources or next keyframe otherwise', () => {
 		const items = [
 			clip({ durationInFrames: 150, fadeIn: 0.5 }),
 			clip({ id: 'next', from: 150, durationInFrames: 150, sourceStart: 300, fadeOut: 1 })
@@ -187,15 +185,12 @@ describe('planSplices', () => {
 			]
 		};
 		const pieces = plan(items, { timeline });
-		// Editable IPPP sources splice all fades and the crossfade directly in WASM, using smart head right after.
+		// Fades and crossfades render through the encoder; editable sources resume immediately via smart head.
 		expect(summary(pieces)).toBe(
-			'splice 0-14, splice 15-142, splice 143-156, splice 157-270, splice 271-299'
+			'render 0-14, splice 15-142, render 143-156, splice 157-270, render 271-299'
 		);
-		expect(pieces[0]!.splice!.fade?.kind).toBe('clip-fade');
 		expect(pieces[1]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
-		expect(pieces[2]!.splice!.fade?.kind).toBe('crossfade');
 		expect(pieces[3]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 10 });
-		expect(pieces[4]!.splice!.fade?.kind).toBe('clip-fade');
 
 		// Non-editable sources still render fades and transitions and copy from the next keyframe.
 		const copyOnly = plan(items, {

@@ -139,28 +139,13 @@ export type AvcKernel = {
 		coverMask: number,
 		chromaMask: number
 	): number;
-	scaleAndBlendPlanes(
-		outA: number,
-		inB: number,
-		dst: number,
-		scaleAQ16: number,
-		scaleBQ16: number,
-		alphaAQ8: number,
-		visW: number,
-		visH: number
-	): void;
-	encodeColorSlice(
-		src: number,
+	encodeIntraSlice(
 		out: number,
 		target: number,
 		planes: number,
 		firstMb: number,
 		endMb: number,
-		sliceQp: number,
-		rcAdj: number,
-		coverMask: number,
-		forceIntra: number,
-		qpBias: number
+		sliceQp: number
 	): number;
 };
 

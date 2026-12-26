@@ -424,7 +424,7 @@ export function diagnoseSplices(input: SpliceDiagnosisInput): SpliceDiagnosis {
 						explained = true;
 						break;
 					}
-					if (item.type === 'video' && item.mediaId && !isSmallCover(item, width, height)) {
+					if (item.type === 'video' && item.mediaId) {
 						if (hasUnknownItemFields(item)) {
 							pushUnique(refusals, {
 								code: 'clip-unknown-field',
@@ -492,7 +492,7 @@ export function diagnoseSplices(input: SpliceDiagnosisInput): SpliceDiagnosis {
 						explained = true;
 						break;
 					}
-					if (!isSmallCover(item, width, height)) {
+					if (!isSmallCover(item)) {
 						pushUnique(refusals, {
 							code: 'large-cover',
 							itemIds: [item.id],

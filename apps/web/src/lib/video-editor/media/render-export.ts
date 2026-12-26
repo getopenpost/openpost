@@ -317,10 +317,10 @@ function sameFrameStepKey(a: FrameStepKey, b: FrameStepKey): boolean {
 			la.revision !== lb.revision ||
 			la.alpha !== lb.alpha ||
 			la.turns !== lb.turns ||
+			la.solidColor !== lb.solidColor ||
 			la.width !== lb.width ||
 			la.height !== lb.height ||
-			!deepEqualValues(la.solidColor, lb.solidColor) ||
-			!sameResolvedItem(la.item as TimelineItem, lb.item as TimelineItem) ||
+			!sameResolvedItem(la.item, lb.item) ||
 			!deepEqualValues(la.demoFrame, lb.demoFrame) ||
 			!deepEqualValues(la.motionFrame, lb.motionFrame) ||
 			!deepEqualValues(la.masks, lb.masks)

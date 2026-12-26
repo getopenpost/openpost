@@ -19,7 +19,7 @@ After any worker-backed video export finishes, a numeric-only summary is stored 
 
 - Chosen path and sizing: `mode` (`hardware` or `software`), `composition` (`gpu` or `memory`), `width`, `height`, `fps`, `totalFrames`, `segments`, `hwWorkers`, `swWorkers`, `copyWorkers`.
 - Wall timings and throughput: `probeMs`, `totalMs`, `finalizeMs`, `effectiveFps`.
-- Aggregated worker counters: `decodeAndComposeMs`, `encodeSubmitMs`, `encodeWaitMs`, `flushMs`, `encoderOpens`, `encoderFlushes`, `gpuFrames`, `memoryFrames`, `passthroughFrames`, `hwEncodedFrames`, `swEncodedFrames`, `copiedFrames`.
+- Aggregated worker counters: `decodeAndComposeMs`, `encodeSubmitMs`, `encodeWaitMs`, `flushMs`, `encoderOpens`, `encoderFlushes`, `gpuFrames`, `memoryFrames`, `passthroughFrames`, `hwEncodedFrames`, `swEncodedFrames`, `copiedFrames`, `staticFrames`, `partialFrames`, `repeatedFrames`.
 - Cached probe snapshot: `probe` (`hwSupported`, `hwSingleFps`, `hwAggregateFps`, `hwSessions`, `hwOpenMs`, `hwFlushMs`, `hwGpuCanvasMs`, `swSingleFps`, `fallbackReason`).
 
 When `?profile=1` is active, the same summary is also emitted as an `OpenPost/Export/Summary` marker on the DevTools Performance timeline and cleared immediately from the Performance buffer.

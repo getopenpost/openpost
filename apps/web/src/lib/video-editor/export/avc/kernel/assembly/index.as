@@ -3,7 +3,12 @@ import { buildBlockTables } from './cabac-decoder';
 import { buildEntries } from './cabac-encoder';
 import { buildCabacTables } from './cabac-tables';
 import { buildIntraTables } from './intra';
-import { identities, parameters, references, slices } from './layout';
+import {
+	identities,
+	parameters,
+	references,
+	slices
+} from './layout';
 import { buildToneTables } from './tone';
 import { buildTransformTables } from './transform';
 
@@ -32,6 +37,7 @@ export { copyMacroblocks, endFilter, fillFrame, redraw, startFilter } from './ov
 export { encodeDeltaSlice, encodeKeySlice, finishPartialMasks } from './partial';
 export { expectChanges, requireSamples, startPlan } from './regions';
 export { encodeToneSlice, prepareToneOutput, toneMapLuma } from './tone';
+export { encodeIntraSlice } from './intra-slice';
 
 /** Call once. Returns the address of a list of addresses. */
 export function start(): usize {

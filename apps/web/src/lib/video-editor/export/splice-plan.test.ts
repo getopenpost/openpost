@@ -111,8 +111,10 @@ function plan(
 	for (const piece of pieces) {
 		expect(piece.firstFrame).toBe(next);
 		next += piece.frameCount;
-		const spliced = piece.splice?.groups.flatMap((group) => group.advances).length;
-		if (piece.splice) expect(spliced).toBe(piece.frameCount);
+		if (piece.splice) {
+			const spliced = piece.splice.groups.flatMap((group) => group.advances).length;
+			expect(spliced).toBe(piece.frameCount);
+		}
 	}
 	expect(next).toBe(totalFrames);
 	return pieces;
@@ -138,10 +140,18 @@ describe('planSplices', () => {
 		expect(groups.at(-1)!.advances).toEqual(Array(20).fill(true));
 	});
 
-	it('renders a clip that starts between key frames up to the next one', () => {
-		const pieces = plan([clip({ sourceStart: 75 })]);
-		expect(summary(pieces)).toBe('render 0-14, splice 15-299');
-		expect(pieces[1]!.splice!.groups[0]!.start).toBe(3);
+	it('starts mid-GOP clips via smart head on editable sources, and renders head on non-editable sources', () => {
+		const smart = plan([clip({ sourceStart: 75 })]);
+		expect(summary(smart)).toBe('splice 0-299');
+		expect(smart[0]!.splice!.groups[0]!.start).toBe(2.5);
+		expect(smart[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 2 });
+		expect(smart[0]!.splice!.groups[1]!.start).toBe(3);
+
+		const copyOnly = plan([clip({ sourceStart: 75 })], {
+			sources: new Map([['cam', source({ editable: false })]])
+		});
+		expect(summary(copyOnly)).toBe('render 0-14, splice 15-299');
+		expect(copyOnly[1]!.splice!.groups[0]!.start).toBe(3);
 	});
 
 	it('shows a picture that is due within rounding, like the decoder of a rendered clip', () => {
@@ -152,33 +162,42 @@ describe('planSplices', () => {
 
 	it('counts from the start of an exported range', () => {
 		const pieces = plan([clip()], { startFrame: 100, totalFrames: 100 });
-		expect(summary(pieces)).toBe('render 0-19, splice 20-99');
-		expect(pieces[1]!.splice!.groups[0]!.start).toBe(4);
+		expect(summary(pieces)).toBe('splice 0-99');
+		expect(pieces[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 3 });
+		expect(pieces[0]!.splice!.groups[1]!.start).toBe(4);
 	});
 
-	it('renders fades and transitions, and copies what is between them', () => {
-		const pieces = plan(
-			[
-				clip({ durationInFrames: 150, fadeIn: 0.5 }),
-				clip({ id: 'next', from: 150, durationInFrames: 150, sourceStart: 300, fadeOut: 1 })
-			],
-			{
-				timeline: {
-					transitions: [
-						{
-							id: 't',
-							type: 'crossfade',
-							durationInFrames: 14,
-							alignment: 0.5,
-							fromItemId: 'clip',
-							toItemId: 'next'
-						}
-					]
+	it('renders fades and crossfades, then resumes via smart head on editable sources or next keyframe otherwise', () => {
+		const items = [
+			clip({ durationInFrames: 150, fadeIn: 0.5 }),
+			clip({ id: 'next', from: 150, durationInFrames: 150, sourceStart: 300, fadeOut: 1 })
+		];
+		const timeline = {
+			transitions: [
+				{
+					id: 't',
+					type: 'crossfade' as const,
+					durationInFrames: 14,
+					alignment: 0.5,
+					fromItemId: 'clip',
+					toItemId: 'next'
 				}
-			}
-		);
-		// The fades end at 15 and start after 270, the transition runs from 143 to 157.
+			]
+		};
+		const pieces = plan(items, { timeline });
+		// Fades and crossfades render through the encoder; editable sources resume immediately via smart head.
 		expect(summary(pieces)).toBe(
+			'render 0-14, splice 15-142, render 143-156, splice 157-270, render 271-299'
+		);
+		expect(pieces[1]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
+		expect(pieces[3]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 10 });
+
+		// Non-editable sources still render fades and transitions and copy from the next keyframe.
+		const copyOnly = plan(items, {
+			timeline,
+			sources: new Map([['cam', source({ editable: false })]])
+		});
+		expect(summary(copyOnly)).toBe(
 			'render 0-29, splice 30-142, render 143-179, splice 180-270, render 271-299'
 		);
 	});
@@ -220,7 +239,16 @@ describe('planSplices', () => {
 	});
 
 	it('does not copy stretches that are too short to be worth it', () => {
-		expect(summary(plan([clip()], { startFrame: 5, totalFrames: 50 }))).toBe('render 0-49');
+		expect(summary(plan([clip()], { startFrame: 5, totalFrames: 25 }))).toBe('render 0-24');
+		expect(
+			summary(
+				plan([clip()], {
+					sources: new Map([['cam', source({ editable: false })]]),
+					startFrame: 5,
+					totalFrames: 50
+				})
+			)
+		).toBe('render 0-49');
 	});
 
 	it.each<[string, TimelineItem[], Partial<ProjectTimeline>?]>([
@@ -229,15 +257,15 @@ describe('planSplices', () => {
 		['a sped up clip', [clip({ speed: 1.5 })]],
 		['a reversed clip', [clip({ isReversed: true })]],
 		[
-			'a clip with an effect',
+			'a clip with a spatial effect',
 			[
 				clip({
 					effects: [
 						{
 							id: 'e',
 							type: 'gpu',
-							effectId: 'gpu-sepia',
-							params: { amount: 1 },
+							effectId: 'gpu-gaussian-blur',
+							params: { radius: 12 },
 							enabled: true
 						}
 					]
@@ -252,13 +280,19 @@ describe('planSplices', () => {
 		['text with a shadow of the clip', [clip(), text({ blendMode: 'screen' })]],
 		['a mask', [clip(), text({ type: 'shape', isMask: true })]],
 		[
-			'an adjustment layer',
+			'an adjustment layer with a spatial effect',
 			[
 				clip(),
 				text({
 					type: 'adjustment',
 					effects: [
-						{ id: 'e', type: 'gpu', effectId: 'gpu-sepia', params: { amount: 1 }, enabled: true }
+						{
+							id: 'e',
+							type: 'gpu',
+							effectId: 'gpu-gaussian-blur',
+							params: { radius: 8 },
+							enabled: true
+						}
 					]
 				})
 			]
@@ -266,6 +300,25 @@ describe('planSplices', () => {
 		['an unknown source', [clip({ mediaId: 'other' })]]
 	])('renders %s', (_name, items, timeline) => {
 		expect(summary(plan(items, { timeline }))).toBe(RENDERED);
+	});
+
+	it('renders colour-graded clips instead of transcoding them in WASM', () => {
+		const graded: TimelineItem['effects'] = [
+			{
+				id: 'g1',
+				type: 'gpu',
+				effectId: 'gpu-color-wheels',
+				params: { contrast: 1.12, saturation: 14, temperature: 6 },
+				enabled: true
+			},
+			{ id: 'g2', type: 'gpu', effectId: 'gpu-exposure', params: { exposure: 0.12 }, enabled: true }
+		];
+		const sepia: TimelineItem['effects'] = [
+			{ id: 's1', type: 'gpu', effectId: 'gpu-sepia', params: { amount: 1 }, enabled: true }
+		];
+
+		expect(summary(plan([clip({ effects: graded })]))).toBe(RENDERED);
+		expect(summary(plan([clip({ effects: sepia })]))).toBe(RENDERED);
 	});
 
 	it('repeats the last picture while a slower source has no new one', () => {
@@ -422,5 +475,81 @@ describe('planSplices', () => {
 		const first = pieces[0]!.splice!.groups[0]!;
 		expect(first.advances).toHaveLength(30);
 		expect(first.advances.filter(Boolean)).toHaveLength(25);
+	});
+
+	it('renders covers over a B-frame source while opening a smart head on uncovered P-anchor cuts', () => {
+		// 30-frame GOPs with 3-frame mini-GOPs (I at 0, then P(k+3), B(k+1), B(k+2)).
+		const times: number[] = [];
+		const keyframes: number[] = [];
+		const closedCuts: number[] = [];
+		for (let gop = 0; gop < 3; gop++) {
+			const base = gop * 30;
+			if (gop > 0) closedCuts.push(base / FPS);
+			keyframes.push(base / FPS);
+			times.push(base / FPS);
+			closedCuts.push((base + 1) / FPS);
+			for (let mini = 1; mini < 30; mini += 3) {
+				const end = Math.min(30, mini + 3);
+				if (end - mini === 3) {
+					times.push((base + mini + 2) / FPS, (base + mini) / FPS, (base + mini + 1) / FPS);
+				} else {
+					for (let k = mini; k < end; k++) times.push((base + k) / FPS);
+				}
+				if (end < 30) closedCuts.push((base + end) / FPS);
+			}
+		}
+		const bSource: SpliceSource = {
+			input: 1,
+			editable: false,
+			canSmartHead: true,
+			times,
+			keyframes,
+			closedCuts
+		};
+		const title = text({
+			id: 'title',
+			durationInFrames: 75,
+			label: 'Title',
+			text: 'Morning',
+			transform: { x: 0, y: 0, width: 320, height: 80, rotation: 0, opacity: 1 }
+		});
+		// Covered B-frame clips render rather than editing B-slices in place.
+		const covered = plan([clip({ sourceStart: 6, durationInFrames: 75 }), title], {
+			sources: new Map([['cam', bSource]]),
+			totalFrames: 75
+		});
+		expect(summary(covered)).toBe('render 0-74');
+
+		// Uncovered mid-GOP cut starting on P-anchor (frame 6) opens a smart head and trims to last closed cut (frame 79 -> 73 frames).
+		const uncovered = plan([clip({ sourceStart: 6, durationInFrames: 75 })], {
+			sources: new Map([['cam', bSource]]),
+			totalFrames: 75
+		});
+		expect(summary(uncovered)).toBe('splice 0-72, render 73-74');
+		expect(uncovered[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
+	});
+
+	it('drops disposable non-reference packets for a 60 fps source on a 30 fps timeline', () => {
+		const rate = 60;
+		const total = 180;
+		const times = Array.from({ length: total }, (_, i) => i / rate);
+		const keyframes = [0, 1, 2];
+		const nonRef = Uint8Array.from({ length: total }, (_, i) => (i % 2 === 1 ? 1 : 0));
+		const sixtyDisposable: SpliceSource = {
+			input: 1,
+			editable: true,
+			times,
+			keyframes,
+			closedCuts: null,
+			nonRef
+		};
+		const pieces = plan([clip({ durationInFrames: 90, sourceEnd: 180, sourceFps: 60 })], {
+			sources: new Map([['cam', sixtyDisposable]]),
+			totalFrames: 90
+		});
+		expect(summary(pieces)).toBe('splice 0-89');
+		const first = pieces[0]!.splice!.groups[0]!;
+		expect(first.dropTimes?.length).toBe(29);
+		expect(first.advances.filter(Boolean)).toHaveLength(30);
 	});
 });

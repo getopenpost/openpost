@@ -246,6 +246,25 @@ export function repaintPicturePatch(
 	return next;
 }
 
+/** A copy of `patch` moved by even pixel offsets `(dx, dy)`, reusing its converted planes. */
+export function translatePicturePatch(
+	patch: PicturePatch,
+	dx: number,
+	dy: number,
+	memory?: PatchMemory
+): PicturePatch {
+	const next = emptyPatch(
+		{ x: patch.x + dx, y: patch.y + dy, width: patch.width, height: patch.height },
+		memory
+	);
+	next.luma.set(patch.luma);
+	next.lumaAlpha.set(patch.lumaAlpha);
+	next.u.set(patch.u);
+	next.v.set(patch.v);
+	next.chromaAlpha.set(patch.chromaAlpha);
+	return next;
+}
+
 function copyPatch(patch: PicturePatch, memory?: PatchMemory): PicturePatch {
 	const next = emptyPatch(patch, memory);
 	next.luma.set(patch.luma);

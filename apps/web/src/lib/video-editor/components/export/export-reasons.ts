@@ -3,6 +3,7 @@ import type { VideoCodec } from 'mediabunny';
 import { m } from '#lib/paraglide/messages.js';
 import type { TimelineItem } from '../../project/types';
 import type { InstantBlocker } from '../../export/instant-plan';
+import type { SpliceRefusal } from '../../export/splice-reasons';
 import { fixReachesInstant, type ExportReason } from '../../export/export-fixes';
 
 export interface ReasonContext {
@@ -17,6 +18,8 @@ export interface ReasonContext {
 export type ExportFixKind =
 	| 'snap-cuts'
 	| 'close-gap'
+	| 'use-standard-quality'
+	| 'use-high-quality'
 	| 'use-source-size'
 	| 'use-source-codec'
 	| 'use-container'
@@ -157,6 +160,57 @@ function blockerText(blocker: InstantBlocker, context: ReasonContext): string {
 	}
 }
 
+function spliceRefusalText(refusal: SpliceRefusal, context: ReasonContext): string {
+	const name = itemName(refusal.itemIds[0], context);
+	switch (refusal.code) {
+		case 'draft-quality':
+			return m.video_editor_export_reason_draft_quality();
+		case 'output-codec':
+			return m.video_editor_export_reason_video_codec({ codec: 'H.264' });
+		case 'output-container':
+			return m.video_editor_export_reason_container({
+				format: context.format.toUpperCase()
+			});
+		case 'output-size':
+			return m.video_editor_export_reason_output_size({
+				size: `${context.width}×${context.height}`
+			});
+		case 'odd-dimensions':
+			return m.video_editor_export_reason_odd_dimensions();
+		case 'source-codec':
+			return m.video_editor_export_reason_source_codec({
+				name,
+				codec: codecLabel(refusal.detail)
+			});
+		case 'source-bitrate':
+			return m.video_editor_export_reason_source_bitrate({
+				name,
+				bitrate: refusal.detail ?? ''
+			});
+		case 'source-hdr':
+		case 'source-untagged-sd':
+			return m.video_editor_export_reason_source_hdr({ name });
+		case 'source-rotated':
+			return m.video_editor_export_reason_source_rotated({ name });
+		case 'source-cavlc':
+			return m.video_editor_export_reason_source_cavlc({ name });
+		case 'source-h264-profile':
+		case 'source-stream-join':
+			return m.video_editor_export_reason_source_h264_profile({ name });
+		case 'large-cover':
+			return m.video_editor_export_reason_large_cover({ name });
+		case 'transition':
+			return m.video_editor_export_reason_transition({ name });
+		case 'frame-rate':
+			return m.video_editor_export_reason_frame_rate();
+		case 'clip-edited':
+		case 'clip-unknown-field':
+			return m.video_editor_export_reason_edited_video({ name });
+		default:
+			return m.video_editor_export_reason_other();
+	}
+}
+
 /**
  * One sentence for a reason. `audio` phrases it as the clause after
  * "Audio is re-encoded because…".
@@ -171,6 +225,9 @@ export function reasonText(
 		return reason.cuts.length === 1
 			? m.video_editor_export_reason_cuts_one({ name })
 			: m.video_editor_export_reason_cuts({ count: reason.cuts.length });
+	}
+	if (reason.kind === 'splice') {
+		return spliceRefusalText(reason.refusal, context);
 	}
 	const text = blockerText(reason.blocker, context);
 	return mode === 'audio'
@@ -191,6 +248,46 @@ export function reasonFix(
 				delta: `${sign}${seconds(Math.abs(delta))} s`
 			})
 		};
+	}
+	if (reason.kind === 'splice') {
+		switch (reason.refusal.fix?.kind) {
+			case 'use-standard-quality':
+				return {
+					kind: 'use-standard-quality',
+					label: m.video_editor_export_fix_standard_quality()
+				};
+			case 'use-high-quality':
+				return {
+					kind: 'use-high-quality',
+					label: m.video_editor_export_fix_high_quality()
+				};
+			case 'use-source-size':
+				return {
+					kind: 'use-source-size',
+					label: m.video_editor_export_fix_source_size()
+				};
+			case 'use-source-codec':
+				return {
+					kind: 'use-source-codec',
+					label: m.video_editor_export_fix_codec({
+						codec: codecLabel(reason.refusal.fix.codec)
+					})
+				};
+			case 'use-container':
+				return {
+					kind: 'use-container',
+					label: m.video_editor_export_fix_container({
+						format: reason.refusal.fix.format.toUpperCase()
+					})
+				};
+			case 'show-on-timeline':
+				return {
+					kind: 'show-on-timeline',
+					label: m.video_editor_export_fix_show()
+				};
+			default:
+				return null;
+		}
 	}
 	const fix = reason.blocker.fix;
 	// Only fixes that remove their reason get a button, so the list and the planner agree.

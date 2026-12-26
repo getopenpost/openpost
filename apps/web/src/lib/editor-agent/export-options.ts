@@ -9,6 +9,7 @@ import type { PreflightExportResult } from '#lib/video-editor/export/export-plan
 import type { InstantBlocker, InstantFix } from '#lib/video-editor/export/instant-plan.ts';
 import { exportReasons, type ExportReason } from '#lib/video-editor/export/export-fixes.ts';
 import type { RenderAheadReadiness } from '#lib/video-editor/export/render-ahead/cached-export.ts';
+import type { SpliceFix, SpliceRefusal } from '#lib/video-editor/export/splice-reasons.ts';
 import type { Project } from '#lib/video-editor/project/types.ts';
 
 export interface AgentExportOptions {
@@ -97,12 +98,45 @@ function fixRecord(fix: InstantFix | undefined) {
 	}
 }
 
+function spliceFixRecord(fix: SpliceFix | undefined) {
+	switch (fix?.kind) {
+		case 'use-standard-quality':
+			return { kind: 'use_standard_quality' as const, export_options: { quality: 'standard' } };
+		case 'use-high-quality':
+			return { kind: 'use_high_quality' as const, export_options: { quality: 'high' } };
+		case 'use-source-codec':
+			return { kind: 'use_source_codec' as const, export_options: { codec: fix.codec } };
+		case 'use-container':
+			return { kind: 'use_container' as const, export_options: { format: fix.format } };
+		case 'use-source-size':
+			return {
+				kind: 'use_source_size' as const,
+				export_options: { width: fix.width, height: fix.height }
+			};
+		case 'show-on-timeline':
+			return { kind: 'inspect_items' as const, item_ids: fix.itemIds };
+		default:
+			return null;
+	}
+}
+
+function spliceRefusalRecord(refusal: SpliceRefusal) {
+	return {
+		code: refusal.code,
+		item_ids: refusal.itemIds,
+		frame: refusal.frame ?? null,
+		detail: refusal.detail ?? null,
+		fix: spliceFixRecord(refusal.fix)
+	};
+}
+
 interface AgentPreflightRecord {
 	render_path: PreflightExportResult['plan']['kind'];
 	can_export: boolean;
 	duration_seconds: number;
 	estimated_bytes: number;
 	reencoded_seconds: number;
+	kept_pictures_share: number;
 	estimated_seconds?: number;
 	prepared?: {
 		ready_pieces: number;
@@ -113,6 +147,7 @@ interface AgentPreflightRecord {
 		audio_ready: boolean;
 	};
 	blockers: Array<ReturnType<typeof blockerRecord> & { fix: ReturnType<typeof fixRecord> }>;
+	splice_refusals: Array<ReturnType<typeof spliceRefusalRecord>>;
 	audio_reencoded_because: Array<ReturnType<typeof blockerRecord>>;
 	fixes: Array<
 		| {
@@ -123,6 +158,7 @@ interface AgentPreflightRecord {
 				item_ids: string[];
 		  }
 		| NonNullable<ReturnType<typeof fixRecord>>
+		| NonNullable<ReturnType<typeof spliceFixRecord>>
 	>;
 	checks: Array<{ id: string; severity: string }>;
 }
@@ -132,7 +168,30 @@ export function agentPreflightRecord(
 	result: PreflightExportResult,
 	readiness?: RenderAheadReadiness
 ): AgentPreflightRecord {
-	const { plan } = result;
+	const { plan, splice } = result;
+	const baseFixes = exportReasons(plan, Number.POSITIVE_INFINITY)
+		.map((reason) =>
+			reason.kind === 'cuts'
+				? {
+						kind: 'snap_cuts' as const,
+						command: 'cuts.snapToKeyframes' as const,
+						arguments: { cuts: reason.cuts },
+						delta_seconds: reason.deltaSeconds,
+						item_ids: reason.itemIds
+					}
+				: reason.kind === 'blocker'
+					? fixRecord(reason.blocker.fix)
+					: spliceFixRecord(reason.refusal.fix)
+		)
+		.filter((fix) => fix !== null);
+	const seenFixKinds = new Set<string>(baseFixes.map((fix) => fix.kind));
+	const spliceFixes = (splice?.refusals ?? [])
+		.map((refusal) => spliceFixRecord(refusal.fix))
+		.filter((fix): fix is NonNullable<typeof fix> => {
+			if (fix === null || seenFixKinds.has(fix.kind)) return false;
+			seenFixKinds.add(fix.kind);
+			return true;
+		});
 	const prepared = readiness
 		? {
 				ready_pieces: readiness.readyPieces,
@@ -149,24 +208,14 @@ export function agentPreflightRecord(
 		duration_seconds: plan.durationSeconds,
 		estimated_bytes: result.estimatedFileSizeBytes,
 		reencoded_seconds: plan.reencodedSeconds,
+		kept_pictures_share: splice ? splice.keptShare : plan.kind === 'render' ? 0 : 1,
 		blockers: plan.blockers.map((blocker) => ({
 			...blockerRecord(blocker),
 			fix: fixRecord(blocker.fix)
 		})),
+		splice_refusals: (splice?.refusals ?? []).map(spliceRefusalRecord),
 		audio_reencoded_because: plan.audioPlan.reasons.map(blockerRecord),
-		fixes: exportReasons(plan, Number.POSITIVE_INFINITY)
-			.map((reason) =>
-				reason.kind === 'cuts'
-					? {
-							kind: 'snap_cuts' as const,
-							command: 'cuts.snapToKeyframes' as const,
-							arguments: { cuts: reason.cuts },
-							delta_seconds: reason.deltaSeconds,
-							item_ids: reason.itemIds
-						}
-					: fixRecord(reason.blocker.fix)
-			)
-			.filter((fix) => fix !== null),
+		fixes: [...baseFixes, ...spliceFixes],
 		checks: result.checks
 			.filter((check) => check.severity !== 'ok')
 			.map((check) => ({ id: check.id, severity: check.severity }))

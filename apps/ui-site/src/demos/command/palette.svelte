@@ -5,7 +5,7 @@
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 </script>
 
-<Command.Root class="h-auto w-full max-w-sm border border-border">
+<Command.Root disableInitialScroll class="h-auto w-full max-w-sm border border-border">
 	<Command.Input placeholder="Search or jump to" aria-label="Search or jump to" />
 	<Command.List>
 		<Command.Empty>No matches</Command.Empty>

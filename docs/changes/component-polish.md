@@ -1,5 +1,6 @@
 ### Changed
 
+- Slack and WhatsApp use one-color marks like the other networks.
 - Calendar days are larger, with full-size touch targets on phones.
 
 ### Fixed

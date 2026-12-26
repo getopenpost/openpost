@@ -177,3 +177,51 @@ func TestOldUnauthorizedResponseCannotInvalidateFreshProfile(t *testing.T) {
 	require.True(t, got.IsActive)
 	require.True(t, s.now().Equal(got.ProfileFetchedAt))
 }
+
+func TestSweepPurgesAndQueuesRefreshesAfterRetentionError(t *testing.T) {
+	s, db, a := fixture(t)
+	ctx := t.Context()
+	now := s.now()
+
+	for _, row := range []any{
+		&models.Workspace{ID: "ws-broken", OrganizationID: "org", Name: "Broken"},
+		&models.OAuthGrant{ID: "grant-broken", WorkspaceID: "ws-broken", Provider: "youtube", AccessTokenEnc: []byte{}, ValidationStatus: "revoked", RevokedAt: now},
+		&models.SocialAccount{
+			ID: "broken", WorkspaceID: "ws-broken", Platform: "youtube", Slug: "broken",
+			AccountID: "ch-broken", AccountUsername: "Broken", OAuthGrantID: "grant-broken",
+			AccessTokenEnc: []byte{}, IsActive: true, ProfileFetchedAt: now,
+		},
+		&models.AnalyticsAccountSnapshot{
+			ID: "expired-snap", WorkspaceID: a.WorkspaceID, SocialAccountID: a.ID,
+			Platform: "youtube", MetricsJSON: `{"followers":1}`, CapturedAt: now.Add(-23 * 24 * time.Hour),
+		},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+	_, err := db.ExecContext(ctx, `
+		CREATE FUNCTION fail_broken_yt_update() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF OLD.id = 'broken' THEN
+				RAISE EXCEPTION 'forced youtube retention failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER fail_broken_yt_update_trg
+			BEFORE UPDATE ON social_accounts FOR EACH ROW EXECUTE FUNCTION fail_broken_yt_update();
+	`)
+	require.NoError(t, err)
+
+	err = s.HandleJob(ctx, jobregistry.TypeYouTubeProfileSweep, "{}")
+	require.ErrorContains(t, err, "forced youtube retention failure")
+
+	snapCount, err := db.NewSelect().Model((*models.AnalyticsAccountSnapshot)(nil)).Where("id = ?", "expired-snap").Count(ctx)
+	require.NoError(t, err)
+	require.Zero(t, snapCount, "expired YouTube cache must still be purged after a retention error")
+
+	var jobs []models.Job
+	require.NoError(t, db.NewSelect().Model(&jobs).Where("type = ?", jobregistry.TypeYouTubeProfileAccount).Scan(ctx))
+	require.Len(t, jobs, 1, "healthy YouTube profile refresh must still be enqueued")
+	require.Contains(t, jobs[0].Payload, `"account_id": "a"`)
+}

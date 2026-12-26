@@ -57,20 +57,33 @@
 			y: Math.max(bounds.top + 2, y)
 		};
 	}
+	let placeFrame: number | null = null;
+	function schedulePlace() {
+		if (placeFrame !== null) return;
+		placeFrame = requestAnimationFrame(() => {
+			placeFrame = null;
+			place();
+		});
+	}
+
 	$effect(() => {
 		void [rewrite.phase, rewrite.index, rewrite.target, rewrite.message];
 		void tick().then(place);
 	});
 	$effect(() => {
 		if (!bar) return;
-		const resized = new ResizeObserver(place);
+		const resized = new ResizeObserver(schedulePlace);
 		resized.observe(bar);
-		addEventListener('scroll', place, true);
-		addEventListener('resize', place);
+		addEventListener('scroll', schedulePlace, { capture: true, passive: true });
+		addEventListener('resize', schedulePlace);
 		return () => {
+			if (placeFrame !== null) {
+				cancelAnimationFrame(placeFrame);
+				placeFrame = null;
+			}
 			resized.disconnect();
-			removeEventListener('scroll', place, true);
-			removeEventListener('resize', place);
+			removeEventListener('scroll', schedulePlace, true);
+			removeEventListener('resize', schedulePlace);
 		};
 	});
 	// A bar without a place is hidden, and nothing hidden takes the focus.

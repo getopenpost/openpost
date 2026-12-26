@@ -8,6 +8,7 @@ import {
 } from '#lib/query/authorization-boundary.ts';
 import { applyTelemetryRequestHeaders } from '@openpost/telemetry';
 import { isGatewayFailure, serverConnection } from '#lib/server-connection.svelte.ts';
+import { takeStartRead } from '#lib/start-reads.ts';
 
 // Re-export schema types for convenience
 export type User = components['schemas']['UserProfile'];
@@ -25,11 +26,12 @@ export function applyAPIRequestHeaders(headers: Headers): Headers {
 }
 
 function createApiClient(baseUrl = '/api/v1', fetchImpl?: typeof fetch) {
-	const c = createClient<paths>(
-		fetchImpl
-			? { baseUrl, credentials: 'include', fetch: fetchImpl }
-			: { baseUrl, credentials: 'include' }
-	);
+	const c = createClient<paths>({
+		baseUrl,
+		credentials: 'include',
+		// The global is read per request, so what replaces it later still applies.
+		fetch: (request) => takeStartRead(request) ?? (fetchImpl ?? globalThis.fetch)(request)
+	});
 	c.use({
 		async onRequest({ request }) {
 			feedbackDiagnostics.recordRequestStart(request);

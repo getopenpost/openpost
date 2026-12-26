@@ -122,12 +122,12 @@ export class Posts {
   }
 
   /**
-   * Queues the post for its `scheduled_at` time. Set `scheduled_at` with `create` or `update` first. The returned job stays pending until then.
+   * Queues the post for its `scheduled_at` time. Set `scheduled_at` with `create` or `update` first. Delivery starts then.
    * @param expectedRevision The revision you last read.
    * @throws OpenPostError with code `conflict` when the revision is stale.
    * @example
-   * const action = await openpost.posts.schedule(post.id, post.revision);
-   * // Store post.id and action.job_id; do not jobs.wait for a future time.
+   * await openpost.posts.schedule(post.id, post.revision);
+   * // Store post.id and read the post after its time; do not wait for it here.
    * @see {@link https://openpo.st/docs/automate/sdk/posts#validate-and-publish-now}
    */
   async schedule(id: string, expectedRevision: number): Promise<PostAction> {
@@ -139,11 +139,11 @@ export class Posts {
   /**
    * Queues the post for immediate publishing. Queued does not mean delivered; read the outcome with `wait` or `summarizePost`. The SDK never retries this call: if the response is lost, read the post before publishing again.
    * @param expectedRevision The revision you last read.
-   * @returns The action; wait on `job_id` when set.
+   * @returns The action, with the first delivery job. Every account has its own, so use `posts.wait` for the whole post.
    * @throws OpenPostError with code `conflict` when the revision is stale.
    * @example
-   * const action = await openpost.posts.publishNow(post.id, post.revision);
-   * if (action.job_id) await openpost.jobs.wait(action.job_id);
+   * await openpost.posts.publishNow(post.id, post.revision);
+   * const result = await openpost.posts.wait(post.id);
    * @see {@link https://openpo.st/docs/automate/sdk/posts#validate-and-publish-now}
    */
   async publishNow(id: string, expectedRevision: number): Promise<PostAction> {

@@ -1,4 +1,4 @@
-import type { PreviewModel } from '@openpost/social-preview';
+import type { PreviewModel } from '@openpost/social-preview/model';
 
 type PreviewChannelMessage =
 	| { type: 'ready' }

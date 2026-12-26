@@ -4,6 +4,7 @@ import {
 	OpenPostQueryError,
 	openPostQueryKeys,
 	publicationDetailQueryOptions,
+	reconcileSavedPublicationInSchedulingLists,
 	requirePublicationWorkspace,
 	seedPublicationDetail
 } from '@openpost/query-catalog';
@@ -67,14 +68,6 @@ export function createComposerPublicationClient(workspaceId: string): ComposerPu
 			const publication = publicationForWorkspace(data, workspaceId, publicationId);
 			await reconcilePublicationSeed(mutationSession, publication, workspaceId);
 			return publication;
-		},
-
-		async validate(publicationId) {
-			const { data, error, response } = await client.POST('/publications/{id}/validate', {
-				params: { path: { id: publicationId } }
-			});
-			if (error || !data) throw clientError(error, response.status);
-			return { issues: data.issues ?? [] };
 		},
 
 		async schedule(publicationId, expectedRevision) {
@@ -169,10 +162,24 @@ async function reconcilePublicationSeed(
 	workspaceId: string
 ): Promise<boolean> {
 	const keys = publicationMutationQueryPlan(workspaceId, publication.id);
+	let reconciledLists: ReadonlySet<object> = new Set();
 	return reconcileQueryMutation(queryClient, session, {
 		cancel: [{ queryKey: keys.detail, exact: true }, { queryKey: keys.lists }],
-		reconcile: () => seedPublicationDetail(queryClient, publication, workspaceId),
-		invalidate: [{ queryKey: keys.lists, refetchType: 'none' }]
+		reconcile: () => {
+			seedPublicationDetail(queryClient, publication, workspaceId);
+			reconciledLists = reconcileSavedPublicationInSchedulingLists(
+				queryClient,
+				publication,
+				workspaceId
+			);
+		},
+		invalidate: [
+			{
+				queryKey: keys.lists,
+				refetchType: 'none',
+				predicate: (query) => !reconciledLists.has(query)
+			}
+		]
 	});
 }
 
@@ -396,6 +403,7 @@ function clientError(problem: Problem | undefined, status: number): ComposerClie
 		: new ComposerClientError(clientErrorCategory(status), message);
 	if (status > 0) error.status = status;
 	if (message) error.detail = message;
+	error.issues = problem?.issues ?? [];
 	return error;
 }
 

@@ -35,6 +35,30 @@ describe('web query transport', () => {
 		});
 	});
 
+	it('parses workspace activity bucket count headers when present', () => {
+		const response = new Response(null, {
+			headers: {
+				'X-Total-Count': '4',
+				'X-Activity-Count-Scheduled': '4',
+				'X-Activity-Count-Published': '12',
+				'X-Activity-Count-Failed': '0',
+				'X-Activity-Count-Draft': '3'
+			}
+		});
+
+		expect(queryPageResult([{ id: 'pub-1' }], response)).toEqual({
+			items: [{ id: 'pub-1' }],
+			total: 4,
+			nextCursor: '',
+			bucketCounts: {
+				scheduled: 4,
+				published: 12,
+				failed: 0,
+				draft: 3
+			}
+		});
+	});
+
 	it('classifies typed HTTP problems for the shared retry policy', async () => {
 		const request = queryGET({
 			signal: new AbortController().signal,

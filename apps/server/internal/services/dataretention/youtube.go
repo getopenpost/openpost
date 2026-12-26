@@ -186,17 +186,22 @@ func ClearRevokedYouTubeMetadata(ctx context.Context, db bun.IDB, now time.Time,
 	if err := q.Scan(ctx); err != nil {
 		return fmt.Errorf("find stale YouTube profiles: %w", err)
 	}
+	var combined error
 	for _, account := range accounts {
-		if err := organizationguard.WithWorkspace(ctx, db, account.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
+		ran := false
+		err := organizationguard.WithWorkspace(ctx, db, account.WorkspaceID, func(ctx context.Context, tx bun.IDB) error {
+			ran = true
 			if err := retireYouTubeAccount(ctx, tx, now, account.WorkspaceID, account.ID); err != nil {
 				return err
 			}
 			return clearYouTubeProfile(ctx, tx, now, account)
-		}); err != nil {
-			return err
+		})
+		// A workspace deleted before the lock leaves nothing to retain or redact.
+		if err != nil && (!errors.Is(err, sql.ErrNoRows) || ran) {
+			combined = errors.Join(combined, err)
 		}
 	}
-	return clearYouTubeAuthorizationCaches(ctx, db, now, workspaceID)
+	return errors.Join(combined, clearYouTubeAuthorizationCaches(ctx, db, now, workspaceID))
 }
 
 // Abandoned selections and grants can outlive their destination rows. Clear
@@ -213,13 +218,14 @@ func clearYouTubeAuthorizationCaches(ctx context.Context, db bun.IDB, now time.T
 		selections = selections.Where("workspace_id = ?", workspaceID)
 		grants = grants.Where("workspace_id = ?", workspaceID)
 	}
+	var combined error
 	if _, err := selections.Exec(ctx); err != nil {
-		return fmt.Errorf("expire YouTube channel selections: %w", err)
+		combined = errors.Join(combined, fmt.Errorf("expire YouTube channel selections: %w", err))
 	}
 	if _, err := grants.Exec(ctx); err != nil {
-		return fmt.Errorf("redact revoked YouTube grants: %w", err)
+		combined = errors.Join(combined, fmt.Errorf("redact revoked YouTube grants: %w", err))
 	}
-	return nil
+	return combined
 }
 
 func clearYouTubeProfile(ctx context.Context, db bun.IDB, now time.Time, account models.SocialAccount) error {
@@ -246,9 +252,15 @@ func clearYouTubeProfile(ctx context.Context, db bun.IDB, now time.Time, account
 // destination already disconnected. A stale HTTP 401 cannot retire a new grant.
 // Local publication content, operation identities and replay fences survive.
 func RetireYouTubeAccount(ctx context.Context, db bun.IDB, now time.Time, workspaceID, accountID string) error {
-	return organizationguard.WithWorkspace(ctx, db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+	ran := false
+	err := organizationguard.WithWorkspace(ctx, db, workspaceID, func(ctx context.Context, tx bun.IDB) error {
+		ran = true
 		return retireYouTubeAccount(ctx, tx, now, workspaceID, accountID)
 	})
+	if errors.Is(err, sql.ErrNoRows) && !ran {
+		return nil
+	}
+	return err
 }
 
 func retireYouTubeAccount(ctx context.Context, db bun.IDB, now time.Time, workspaceID, accountID string) error {

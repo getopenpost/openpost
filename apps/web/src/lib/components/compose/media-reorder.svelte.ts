@@ -25,6 +25,8 @@ export class MediaReorder {
 	private source: string[] = [];
 	private root: HTMLElement | null = null;
 	private pointer: { id: number; x: number; y: number; grabX: number; grabY: number } | null = null;
+	private pendingPoint: { clientX: number; clientY: number } | null = null;
+	private moveFrame: number | null = null;
 	private candidateId = '';
 	private suppressClick = false;
 
@@ -56,7 +58,16 @@ export class MediaReorder {
 		return this.root?.querySelector<HTMLElement>(`[data-media-tile="${CSS.escape(id)}"]`) ?? null;
 	}
 
+	private cancelMoveFrame() {
+		if (this.moveFrame !== null) {
+			cancelAnimationFrame(this.moveFrame);
+			this.moveFrame = null;
+		}
+		this.pendingPoint = null;
+	}
+
 	private reset() {
+		this.cancelMoveFrame();
 		this.order = null;
 		this.grabbedId = '';
 		this.dragging = false;
@@ -137,19 +148,13 @@ export class MediaReorder {
 		};
 	};
 
-	pointerMove = (event: PointerEvent) => {
-		const { pointer, root } = this;
-		if (!pointer || !root || pointer.id !== event.pointerId) return;
-		if (!this.dragging) {
-			if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < DRAG_THRESHOLD) return;
-			this.grab(this.candidateId);
-			this.dragging = true;
-			this.suppressClick = true;
-			getSelection()?.removeAllRanges();
-		}
+	private applyPointerMove() {
+		const { pointer, root, pendingPoint } = this;
+		this.pendingPoint = null;
+		if (!this.dragging || !pointer || !root || !pendingPoint) return;
 		const origin = root.getBoundingClientRect();
-		const left = event.clientX - pointer.grabX - origin.left;
-		const top = event.clientY - pointer.grabY - origin.top;
+		const left = pendingPoint.clientX - pointer.grabX - origin.left;
+		const top = pendingPoint.clientY - pointer.grabY - origin.top;
 		const tiles = this.displayed.map((id) => this.tile(id));
 		const own = this.tile(this.grabbedId);
 		if (!own) return;
@@ -168,9 +173,33 @@ export class MediaReorder {
 			const tile = this.dragging && this.tile(this.grabbedId);
 			if (tile) this.offset = { x: left - tile.offsetLeft, y: top - tile.offsetTop };
 		});
+	}
+
+	pointerMove = (event: PointerEvent) => {
+		const { pointer, root } = this;
+		if (!pointer || !root || pointer.id !== event.pointerId) return;
+		if (!this.dragging) {
+			if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < DRAG_THRESHOLD) return;
+			this.grab(this.candidateId);
+			this.dragging = true;
+			this.suppressClick = true;
+			getSelection()?.removeAllRanges();
+		}
+		this.pendingPoint = { clientX: event.clientX, clientY: event.clientY };
+		if (this.moveFrame === null) {
+			this.moveFrame = requestAnimationFrame(() => {
+				this.moveFrame = null;
+				this.applyPointerMove();
+			});
+		}
 	};
 
 	pointerUp = () => {
+		if (this.moveFrame !== null) {
+			cancelAnimationFrame(this.moveFrame);
+			this.moveFrame = null;
+			this.applyPointerMove();
+		}
 		if (this.dragging) this.drop();
 		this.pointer = null;
 	};

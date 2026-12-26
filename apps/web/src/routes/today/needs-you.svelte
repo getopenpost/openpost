@@ -190,7 +190,15 @@
 				body: { expected_epoch: epoch, decision: 'approved', feedback: '' }
 			});
 			if (error) throw error;
-			void queryClient.invalidateQueries({ queryKey: publicationReviewKeys.all(workspaceId) });
+			queryClient.setQueryData<{ items: PublicationReview[] }>(
+				publicationReviewKeys.inbox(workspaceId),
+				(current) =>
+					current ? { ...current, items: current.items.filter((item) => item.id !== id) } : current
+			);
+			void queryClient.invalidateQueries({
+				queryKey: publicationReviewKeys.all(workspaceId),
+				refetchType: 'none'
+			});
 			void queryClient.invalidateQueries({ queryKey: todayQueryKeys.today(workspaceId) });
 			return m.engagement_review_approved();
 		});
@@ -202,6 +210,21 @@
 		returned.delete(person.id);
 		if (jobId) sending.set(person.id, { person, jobId, text });
 		settle(need, m.engagement_replied());
+		// The day is only read again when more people wait than it lists.
+		const day = queryClient.setQueryData<Today>(todayQueryKeys.today(workspaceId), (current) => {
+			if (!current?.waiting?.items) return current;
+			const items = current.waiting.items.filter((item) => item.id !== person.id);
+			if (items.length === current.waiting.items.length) return current;
+			return {
+				...current,
+				waiting: {
+					...current.waiting,
+					items,
+					total: Math.max(0, current.waiting.total - 1)
+				}
+			};
+		});
+		const othersWait = (day?.waiting?.total ?? 0) > (day?.waiting?.items?.length ?? 0);
 		// The answer went out; marking the message read only tidies the Inbox.
 		void client
 			.POST('/engagement/state', {
@@ -209,10 +232,14 @@
 			})
 			.finally(() => {
 				void queryClient.invalidateQueries({
-					queryKey: inboxQueryKeys.engagementRoot(workspaceId)
+					queryKey: inboxQueryKeys.engagementRoot(workspaceId),
+					refetchType: 'none'
 				});
 				void queryClient.invalidateQueries({ queryKey: inboxQueryKeys.summary(workspaceId) });
-				void queryClient.invalidateQueries({ queryKey: todayQueryKeys.today(workspaceId) });
+				void queryClient.invalidateQueries({
+					queryKey: todayQueryKeys.today(workspaceId),
+					refetchType: othersWait ? 'active' : 'none'
+				});
 			});
 	}
 

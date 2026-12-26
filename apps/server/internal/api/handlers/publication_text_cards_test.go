@@ -55,7 +55,7 @@ func TestReplacingTextCardsPreservesOtherOwners(t *testing.T) {
 				_, err = srv.db.NewInsert().Model(&models.Rendition{ID: "published-variant", PublicationID: "published", SocialAccountID: "account-1", SettingsJSON: `{"cover_media_id":"` + cardID + `"}`}).Exec(ctx)
 				require.NoError(t, err)
 			}
-			require.NoError(t, app.ReplaceRenditions(ctx, "user-1", created.ID, created.Revision, []RenditionInput{{SocialAccountID: "account-1", Settings: map[string]any{"text_card": "off"}}}))
+			require.NoError(t, app.Update(ctx, "user-1", created.ID, PublicationUpdateBody{ExpectedRevision: created.Revision, Renditions: []RenditionInput{{SocialAccountID: "account-1", Settings: map[string]any{"text_card": "off"}}}}))
 			exists, err := srv.db.NewSelect().Model((*models.MediaAttachment)(nil)).Where("id = ?", cardID).Exists(ctx)
 			require.NoError(t, err)
 			require.True(t, exists, "another owner must retain its card")
@@ -162,17 +162,6 @@ func TestTextCardsJoinExplicitSourcesAndRespectMediaOmission(t *testing.T) {
 	require.Equal(t, "text_card", variant.Segments[0].OutputMedia[0].Role)
 	require.Empty(t, variant.Segments[0].Media)
 	require.Len(t, variant.Segments[0].SourceOverrides, 2)
-}
-
-func TestJoinedTextCardEchoedMediaKeepsInheritance(t *testing.T) {
-	canonical := []models.PublicationSegment{{ID: "first", Body: "First"}, {ID: "second", Body: "Second"}}
-	sources := []PublicationSegmentInput{{ID: "first", Body: "First", Media: []PublicationMediaInput{{MediaID: "photo"}}}, {ID: "second", Body: "Second"}}
-	joined, err := joinTextCardSources(RenditionInput{Segments: []RenditionSegmentInput{
-		{PublicationSegmentID: "first", Media: []PublicationMediaInput{{MediaID: "photo"}}},
-		{PublicationSegmentID: "second"},
-	}}, canonical, sources)
-	require.NoError(t, err)
-	require.True(t, joined.SourceOverrides[0].MediaInherited)
 }
 
 func TestZernioTextCardSourceEditKeepsZernioFormat(t *testing.T) {

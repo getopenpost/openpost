@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import type {
 	AnalyticsQueryAPI,
+	AnalyticsTopPostsQueryAPI,
 	NormalizedAnalyticsFilters,
 	PostResultsQueryAPI
 } from '@openpost/query-catalog';
@@ -11,7 +12,7 @@ type QueryTransport = Pick<typeof client, 'GET'>;
 
 export function createAnalyticsQueryAPI(
 	transport: QueryTransport
-): AnalyticsQueryAPI & PostResultsQueryAPI {
+): AnalyticsQueryAPI & AnalyticsTopPostsQueryAPI & PostResultsQueryAPI {
 	return {
 		async getAnalyticsOverview(workspaceId, filters, cursor, signal) {
 			const { data } = await queryGET({
@@ -20,6 +21,28 @@ export function createAnalyticsQueryAPI(
 				request: (requestSignal) =>
 					transport.GET('/analytics', {
 						params: { query: analyticsQuery(workspaceId, filters, cursor) },
+						signal: requestSignal
+					})
+			});
+			return data;
+		},
+		async getAnalyticsTopPosts(workspaceId, filters, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.load_failed_analytics(),
+				request: (requestSignal) =>
+					transport.GET('/analytics/top-posts', {
+						params: {
+							query: {
+								workspace_id: workspaceId,
+								days: filters.days,
+								from: filters.from || undefined,
+								to: filters.to || undefined,
+								account_ids: filters.accountIds?.join(',') || undefined,
+								measure: filters.measure,
+								step: filters.step
+							}
+						},
 						signal: requestSignal
 					})
 			});

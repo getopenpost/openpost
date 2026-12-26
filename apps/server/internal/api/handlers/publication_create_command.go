@@ -5,15 +5,18 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
+	renditionservice "github.com/openpost/backend/internal/services/renditions"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -59,12 +62,6 @@ func (command publicationApplication) prepareCreate(
 	accountMap, err := command.handler.loadAccounts(ctx, input.WorkspaceID, renditionAccountIDs(input.Renditions))
 	if err != nil {
 		return preparedPublicationCreate{}, err
-	}
-	if command.handler.textCards != nil {
-		for i := range input.Renditions {
-			rendition := &input.Renditions[i]
-			rendition.Settings = newAccountTextCardDefaults(accountMap[rendition.SocialAccountID], rendition.Settings)
-		}
 	}
 	if err := command.handler.validateMediaBelongsToWorkspace(
 		ctx,
@@ -116,7 +113,13 @@ func applySocialSetRenditionDefaults(input *CreatePublicationBody, accounts []So
 		}
 		for segmentIndex := range rendition.Segments {
 			segment := &rendition.Segments[segmentIndex]
-			segment.Settings = mergePublicationSettings(account.DefaultSegmentSettings, segment.Settings)
+			defaults := account.DefaultSegmentSettings
+			if segmentIndex > 0 {
+				// One comment per destination, under its first post.
+				defaults = maps.Clone(defaults)
+				delete(defaults, platform.FirstCommentSettingKey)
+			}
+			segment.Settings = mergePublicationSettings(defaults, segment.Settings)
 		}
 	}
 }
@@ -160,24 +163,15 @@ func (command publicationApplication) persistCreateTx(
 	if _, err := tx.NewInsert().Model(publication).Exec(ctx); err != nil {
 		return PublicationResponse{}, fmt.Errorf("insert publication: %w", err)
 	}
-	segments, err := command.handler.insertPublicationSegments(ctx, tx, publication, prepared.input.Segments)
-	if err != nil {
+	edit := command.handler.newPostEdit(tx, &renditionservice.Post{Publication: *publication}, prepared.now)
+	maps.Copy(edit.accounts, prepared.accounts)
+	if err := edit.writeSources(ctx, prepared.input.Segments); err != nil {
 		return PublicationResponse{}, err
 	}
-	if err := command.handler.insertRenditions(
-		ctx,
-		tx,
-		publication,
-		segments,
-		prepared.input.Segments,
-		prepared.input.Renditions,
-		prepared.input.Media,
-		prepared.accounts,
-		nil,
-	); err != nil {
+	if err := edit.writeVariants(ctx, prepared.input.Renditions, prepared.input.Media); err != nil {
 		return PublicationResponse{}, err
 	}
-	if err := command.handler.refreshPublicationTextCards(ctx, tx, publication.ID, false); err != nil {
+	if _, err := edit.save(ctx); err != nil {
 		return PublicationResponse{}, err
 	}
 	if _, err := lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{
@@ -188,14 +182,7 @@ func (command publicationApplication) persistCreateTx(
 	}); err != nil {
 		return PublicationResponse{}, err
 	}
-	responses, err := command.handler.loadPublicationResponsesWithDB(ctx, tx, []models.Publication{*publication})
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	if len(responses) != 1 {
-		return PublicationResponse{}, errors.New("failed to load created publication")
-	}
-	return responses[0], nil
+	return command.handler.loadPublicationResponseTx(ctx, tx, publication)
 }
 
 func validateReadyPublicationMediaTx(
@@ -273,7 +260,7 @@ func publicationModelFromCreate(input CreatePublicationBody, userID, creationSou
 		ID:                    uuid.NewString(),
 		WorkspaceID:           input.WorkspaceID,
 		CreatedByID:           userID,
-		Title:                 publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText), "Untitled post"),
+		Title:                 publicationFirstNonEmpty(input.Title, firstContentLine(input.SourceText)),
 		Intent:                input.Intent,
 		CreationPreset:        input.CreationPreset,
 		CreationSource:        creationSource,

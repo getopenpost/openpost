@@ -440,6 +440,9 @@ it('uses the Fabric textarea edit position for repeated text', async () => {
 			})
 		);
 		expect(updated?.runs).toEqual([{ start: 2, end: 3, font_weight: 700 }]);
+		// Fabric used to look up a missing method for Ctrl+X and throw.
+		const cut = new KeyboardEvent('keyup', { keyCode: 88, ctrlKey: true });
+		expect(() => target.onKeyUp(cut)).not.toThrow();
 		target.exitEditing();
 	} finally {
 		mounted.adapter.dispose();

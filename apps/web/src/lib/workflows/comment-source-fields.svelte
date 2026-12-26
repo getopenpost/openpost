@@ -1,9 +1,10 @@
 <script lang="ts">
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
 	import {
-		activityPublicationsQueryOptions,
-		postImportPageQueryOptions,
+		activityPublicationsInfiniteQueryOptions,
+		postImportsInfiniteQueryOptions,
+		publicationByVersionQueryOptions,
 		type SocialAccount
 	} from '@openpost/query-catalog';
 	import { queryAPI } from '#lib/query/api.ts';
@@ -11,9 +12,11 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
-	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import DestinationOptionCombobox from '#lib/components/destination-option-combobox.svelte';
+	import { formatDateTime } from '#lib/relative-time.ts';
 	import Choice from './choice.svelte';
+	import { commentPostOption, commentPostOptions } from './comment-posts';
 	import type { Source } from './api';
 	import { m } from '#lib/paraglide/messages.js';
 	import Disclosure from '#lib/components/disclosure.svelte';
@@ -36,52 +39,71 @@
 		)
 	);
 	const selected = $derived(accounts.find((account) => account.id === accountID));
-	let search = $state(''),
-		cursor = $state(''),
-		previous = $state<string[]>([]);
-	const posts = createQuery(() => ({
-		...activityPublicationsQueryOptions(queryAPI, ws, 'published', { limit: 50, search }),
-		enabled: Boolean(ws && accountID && source.post_scope === 'selected')
+	let search = $state('');
+	const choosing = $derived(Boolean(ws && accountID && source.post_scope === 'selected'));
+	const timeZone = $derived(workspaceCtx.settings.timezone);
+	const published = createInfiniteQuery(() => ({
+		...activityPublicationsInfiniteQueryOptions(queryAPI, ws, 'published', {
+			limit: 50,
+			search,
+			accountId: accountID
+		}),
+		enabled: choosing
 	}));
-	const imported = createQuery(() => ({
-		...postImportPageQueryOptions(postImportQueryAPI, ws, accountID, cursor),
-		enabled: Boolean(
-			ws && accountID && source.post_scope === 'selected' && selected?.platform === 'instagram'
-		)
+	const scheduled = createInfiniteQuery(() => ({
+		...activityPublicationsInfiniteQueryOptions(queryAPI, ws, 'scheduled', {
+			limit: 50,
+			search,
+			accountId: accountID
+		}),
+		enabled: choosing
 	}));
-	const scheduled = createQuery(() => ({
-		...activityPublicationsQueryOptions(queryAPI, ws, 'scheduled', { limit: 50, search }),
-		enabled: Boolean(ws && accountID && source.post_scope === 'selected')
+	const imported = createInfiniteQuery(() => ({
+		...postImportsInfiniteQueryOptions(postImportQueryAPI, ws, accountID),
+		enabled: choosing && selected?.platform === 'instagram'
 	}));
-	const nativePosts = $derived(imported.data?.posts ?? []);
-	const options = $derived([
-		{ value: '', label: m.batch_select_post() },
-		...[...(posts.data?.items ?? []), ...(scheduled.data?.items ?? [])].flatMap((post) =>
-			(post.renditions ?? [])
-				.filter(
-					(r) => r.social_account_id === accountID && ['published', 'scheduled'].includes(r.status)
-				)
-				.map((r) => ({
-					value: 'r:' + r.id,
-					label: (post.title || post.source_text || m.workflows_post()).slice(0, 100)
-				}))
-		),
-		...nativePosts.map((post) => ({
-			value: 'p:' + post.external_id,
-			label: (post.title || post.text || post.external_url).slice(0, 100)
-		}))
-	]);
-	const value = $derived(
-		source.rendition_ids?.[0]
-			? 'r:' + source.rendition_ids[0]
-			: source.post_ids?.[0]
-				? 'p:' + source.post_ids[0]
-				: ''
+	const lists = $derived([scheduled, published, imported]);
+	const chosenVersion = $derived(source.rendition_ids?.[0] ?? '');
+	// The chosen post may be older than the pages loaded so far.
+	const chosen = createQuery(() => ({
+		...publicationByVersionQueryOptions(queryAPI, ws, chosenVersion),
+		enabled: choosing && Boolean(chosenVersion)
+	}));
+	const importedOptions = $derived(
+		(imported.data?.pages ?? [])
+			.flatMap((page) => page.posts ?? [])
+			.map((post) => ({
+				value: `p:${post.external_id}`,
+				label: (post.title || post.text || post.external_url).slice(0, 100),
+				detail: formatDateTime(post.published_at, timeZone)
+			}))
+			.filter((option) => option.label.toLowerCase().includes(search.trim().toLowerCase()))
 	);
-	const visibleOptions = $derived(
-		options.some((option) => option.value === value)
-			? options
-			: [...options, { value, label: m.workflows_comment_post() }]
+	const value = $derived(
+		chosenVersion ? `r:${chosenVersion}` : source.post_ids?.[0] ? `p:${source.post_ids[0]}` : ''
+	);
+	const chosenOption = $derived.by(() => {
+		const version = chosen.data?.renditions?.find((item) => item.id === chosenVersion);
+		return chosen.data && version ? commentPostOption(chosen.data, version, timeZone) : undefined;
+	});
+	const missing = $derived(Boolean(chosenVersion) && chosen.isSuccess && !chosenOption);
+	const options = $derived.by(() => {
+		const found = [
+			...commentPostOptions(
+				[scheduled, published].flatMap((list) =>
+					(list.data?.pages ?? []).flatMap((page) => page.items)
+				),
+				accountID,
+				timeZone
+			),
+			...importedOptions
+		];
+		return chosenOption && !search && !found.some((option) => option.value === value)
+			? [chosenOption, ...found]
+			: found;
+	});
+	const placeholder = $derived(
+		missing || !value ? m.batch_select_post() : (chosenOption?.label ?? m.workflows_comment_post())
 	);
 </script>
 
@@ -98,16 +120,13 @@
 				}))
 			]}
 			onchange={(id) => {
-				cursor = '';
-				previous = [];
 				onchange({ ...source, account_ids: id ? [id] : [], rendition_ids: [], post_ids: [] });
 			}}
 		/>
 	</div>
-	{#if !eligible.length}<InlineNotice
-			tone="info"
-			message={m.workflows_comment_empty_accounts()}
-		/>{/if}
+	{#if !eligible.length}
+		<InlineNotice tone="info" message={m.workflows_comment_empty_accounts()} />
+	{/if}
 	<div class="space-y-2">
 		<Label for="comment-scope">{m.workflows_comment_scope()}</Label><Choice
 			id="comment-scope"
@@ -127,49 +146,44 @@
 	</div>
 	{#if source.post_scope === 'selected'}
 		<div class="space-y-2">
-			<Label for="comment-post-search">{m.common_search_posts()}</Label><Input
-				id="comment-post-search"
-				bind:value={search}
-			/>
-		</div>
-		<div class="space-y-2">
-			<Label for="comment-post">{m.workflows_comment_post()}</Label><Choice
+			<Label for="comment-post">{m.workflows_comment_post()}</Label>
+			<DestinationOptionCombobox
 				id="comment-post"
 				{value}
-				options={visibleOptions}
-				onchange={(value) =>
+				label={m.workflows_comment_post()}
+				{placeholder}
+				searchPlaceholder={m.common_search_posts()}
+				emptyLabel={m.workflows_comment_no_posts()}
+				loadingLabel={m.common_loading()}
+				{options}
+				disabled={!accountID}
+				loading={lists.some((list) => list.isLoading)}
+				onSearch={(next) => (search = next)}
+				searchesElsewhere
+				hasMore={lists.some((list) => list.hasNextPage)}
+				loadMoreLabel={m.common_load_more()}
+				onLoadMore={() => {
+					for (const list of lists) if (list.hasNextPage) void list.fetchNextPage();
+				}}
+				error={lists.some((list) => list.isError) ? m.activity_failed_posts() : ''}
+				retryLabel={m.common_retry()}
+				onRetry={() => {
+					for (const list of lists) if (list.isError) void list.refetch();
+				}}
+				onValueChange={(next) =>
 					onchange({
 						...source,
-						rendition_ids: value.startsWith('r:') ? [value.slice(2)] : [],
-						post_ids: value.startsWith('p:') ? [value.slice(2)] : []
+						rendition_ids: next.startsWith('r:') ? [next.slice(2)] : [],
+						post_ids: next.startsWith('p:') ? [next.slice(2)] : []
 					})}
 			/>
-			{#if selected?.platform === 'instagram'}
+			{#if missing}
+				<InlineNotice tone="error" message={m.workflows_comment_post_gone()} />
+			{:else if selected?.platform === 'instagram'}
 				<p class="text-xs text-muted-foreground">{m.workflows_instagram_post_choices()}</p>
 			{/if}
 		</div>
-		{#if imported.data?.next_cursor || previous.length}<div class="flex flex-wrap gap-2">
-				<Button
-					variant="outline"
-					disabled={!previous.length || imported.isFetching}
-					onclick={() => {
-						cursor = previous.at(-1) ?? '';
-						previous = previous.slice(0, -1);
-					}}>{m.workflows_comment_previous_posts()}</Button
-				><Button
-					variant="outline"
-					disabled={!imported.data?.next_cursor || imported.isFetching}
-					onclick={() => {
-						previous = [...previous, cursor];
-						cursor = imported.data?.next_cursor ?? '';
-					}}>{m.workflows_comment_next_posts()}</Button
-				>
-			</div>{/if}
 	{/if}
-	{#if posts.isError || imported.isError}<InlineNotice
-			tone="error"
-			message={m.workflows_load_failed()}
-		/>{/if}
 	<div class="space-y-2">
 		<Label for="comment-keywords">{m.workflows_comment_keywords()}</Label><Input
 			id="comment-keywords"

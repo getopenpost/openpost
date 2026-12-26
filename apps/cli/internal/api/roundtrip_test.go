@@ -289,6 +289,14 @@ const fullPublicationFixture = `{
 							"public_url_error": "none"
 						}
 					],
+					"first_comment": {
+						"status": "failed",
+						"external_id": "comment_1",
+						"error_message": "timeout",
+						"error_kind": "provider",
+						"error_code": "E_TIMEOUT",
+						"error_http_status": 502
+					},
 					"source_overrides": [
 						{
 							"publication_segment_id": "seg_1",
@@ -342,6 +350,8 @@ func TestPublicationJSONProjectionMatchesOpenAPI(t *testing.T) {
 	segment := nestedArrayItem(t, rendition, "segments")
 	assertKeysPresent(t, "RenditionSegmentResponse", segment,
 		"publication.renditions[0].segments[0]")
+	assertKeysPresent(t, "FirstCommentResponse",
+		nestedObject(t, segment, "first_comment"), "publication.renditions[0].segments[0].first_comment")
 	assertKeysPresent(t, "RenditionSourceOverride",
 		nestedArrayItem(t, segment, "source_overrides"),
 		"publication.renditions[0].segments[0].source_overrides[0]")
@@ -418,6 +428,8 @@ func TestJobJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"last_error": "worker timeout",
 		"created_at": "2026-07-04T21:00:00Z",
 		"publication_id": "pub_1",
+		"rendition_id": "rnd_1",
+		"platform": "tiktok",
 		"locked_at": "2026-07-04T21:01:00Z"
 	}`
 	var job Job

@@ -29,11 +29,7 @@ type CapabilityResolverHost = Pick<
 	| 'requestedOutputProfiles'
 	| 'linkUrl'
 	| 'posts'
-	| 'variants'
 	| 'settingsByAccount'
-	| 'captionMentionsByAccount'
-	| 'segmentSettingsByPost'
-	| 'mediaSettingsByAccount'
 	| 'attachmentRequirements'
 	| 'mediaAltTexts'
 	| 'mediaAltTextForAccount'
@@ -47,6 +43,9 @@ type CapabilityResolverHost = Pick<
 	| 'accountNeedsOwnSegmentCopy'
 	| 'refreshSavedTextCardPreviews'
 >;
+
+/** Request fields that hold writing: changing one keeps the previous answer usable. */
+const WRITTEN_REQUEST_FIELDS = new Set(['content', 'alt_text', 'url', 'source_url']);
 
 /**
  * Resolves each selected destination's capabilities, limits, and readiness for the current
@@ -92,29 +91,64 @@ export class ComposerCapabilityResolver {
 
 	private capabilityResolveRequestSequence = 0;
 
-	readonly capabilityInputSnapshot = $derived.by(() =>
-		JSON.stringify({
-			workspace: this.host.selectedWorkspaceId,
-			variants: Array.from(this.host.variants.entries()),
-			mediaAltTexts: Array.from(this.host.mediaAltTexts.entries()),
-			accounts: this.host.selectedAccountIds,
-			mode: this.host.textComposerMode,
-			requestedOutputProfiles: this.host.requestedOutputProfiles,
-			linkUrl: this.host.linkUrl,
-			posts: this.host.posts.map((post) => ({
-				key: post.key,
+	/**
+	 * What the next check sends. Both snapshots below come from it, so an edit is noticed
+	 * exactly when it changes the question, and never because of something the server is not told.
+	 */
+	private readonly capabilityRequest = $derived.by(() => {
+		const { posts, linkUrl, selectedAccounts, selectedAccountIds, requestedOutputProfiles } =
+			this.host;
+		return {
+			account_ids: selectedAccountIds,
+			creation_preset: this.host.textComposerMode,
+			requested_output_profiles: Object.fromEntries(
+				selectedAccountIds
+					.filter((accountId) => Boolean(requestedOutputProfiles[accountId]))
+					.map((accountId) => [accountId, requestedOutputProfiles[accountId]])
+			),
+			source_url: linkUrl,
+			account_settings: Object.fromEntries(
+				selectedAccounts.map((account) => [
+					account.id,
+					this.host.destinationSettingsForAccount(account)
+				])
+			),
+			account_segments: Object.fromEntries(
+				selectedAccounts
+					.filter((account) => this.host.accountNeedsOwnSegmentCopy(account.id))
+					.map((account) => [
+						account.id,
+						posts.map((post, index) => ({
+							id: post.key,
+							content: this.host.pollProjection(post, account).body,
+							url: index === 0 ? linkUrl : '',
+							settings:
+								index === 0 && this.host.attachmentRequirements[account.id]
+									? { attachment_requirement: this.host.attachmentRequirements[account.id] }
+									: undefined,
+							media: (this.host.getVariantMediaIds(account.id, post.key) ?? post.mediaIds).map(
+								(mediaId) => ({
+									media_id: mediaId,
+									alt_text: this.host.mediaAltTextForAccount(mediaId, account.id)
+								})
+							)
+						}))
+					])
+			),
+			segments: posts.map((post, index) => ({
+				id: post.key,
 				content: post.content,
-				mentions: post.mentions,
-				mediaIds: post.mediaIds,
-				poll: post.poll,
-				link: post.link
-			})),
-			settingsByAccount: this.host.settingsByAccount,
-			captionMentionsByAccount: this.host.captionMentionsByAccount,
-			segmentSettingsByPost: this.host.segmentSettingsByPost,
-			mediaSettingsByAccount: this.host.mediaSettingsByAccount,
-			attachmentRequirements: this.host.attachmentRequirements
-		})
+				url: index === 0 ? linkUrl : '',
+				media: post.mediaIds.map((mediaId) => ({
+					media_id: mediaId,
+					alt_text: this.host.mediaAltTexts.get(mediaId) ?? ''
+				}))
+			}))
+		};
+	});
+
+	readonly capabilityInputSnapshot = $derived.by(() =>
+		JSON.stringify([this.host.selectedWorkspaceId, this.capabilityRequest])
 	);
 
 	readonly capabilityReadinessCurrent = $derived.by(
@@ -129,25 +163,9 @@ export class ComposerCapabilityResolver {
 	// Content edits keep the previous answer usable. Structural edits (accounts,
 	// formats, media shape, destination settings) must wait for the next answer.
 	private readonly capabilityStructureSnapshot = $derived.by(() =>
-		JSON.stringify({
-			workspace: this.host.selectedWorkspaceId,
-			accounts: this.host.selectedAccountIds,
-			mode: this.host.textComposerMode,
-			requestedOutputProfiles: this.host.requestedOutputProfiles,
-			posts: this.host.posts.map((post) => ({ mediaIds: post.mediaIds, poll: Boolean(post.poll) })),
-			variants: Array.from(this.host.variants.entries()).map(([accountID, values]) => [
-				accountID,
-				Object.fromEntries(
-					Object.entries(values).map(([key, value]) => [
-						key,
-						{ mediaIds: value.mediaIds, contentInherited: value.contentInherited }
-					])
-				)
-			]),
-			settingsByAccount: this.host.settingsByAccount,
-			segmentSettingsByPost: this.host.segmentSettingsByPost,
-			attachmentRequirements: this.host.attachmentRequirements
-		})
+		JSON.stringify([this.host.selectedWorkspaceId, this.capabilityRequest], (key, value) =>
+			WRITTEN_REQUEST_FIELDS.has(key) ? undefined : value
+		)
 	);
 
 	readonly capabilityReadinessKnown = $derived.by(
@@ -193,7 +211,6 @@ export class ComposerCapabilityResolver {
 		this.capabilityResolveAbortController = abortController;
 		const requestSequence = ++this.capabilityResolveRequestSequence;
 		this.capabilityResolveLoading = true;
-		const region = getLocaleRegion();
 		try {
 			const {
 				data,
@@ -201,55 +218,7 @@ export class ComposerCapabilityResolver {
 				response
 			} = await client.POST('/capabilities/resolve', {
 				signal: abortController.signal,
-				body: {
-					account_ids: this.host.selectedAccountIds,
-					creation_preset: this.host.textComposerMode,
-					requested_output_profiles: Object.fromEntries(
-						this.host.selectedAccountIds
-							.filter((accountId) => Boolean(this.host.requestedOutputProfiles[accountId]))
-							.map((accountId) => [accountId, this.host.requestedOutputProfiles[accountId]])
-					),
-					source_url: this.host.linkUrl,
-					locale: getLocaleTag(),
-					region,
-					account_settings: Object.fromEntries(
-						this.host.selectedAccounts.map((account) => [
-							account.id,
-							this.host.destinationSettingsForAccount(account)
-						])
-					),
-					account_segments: Object.fromEntries(
-						this.host.selectedAccounts
-							.filter((account) => this.host.accountNeedsOwnSegmentCopy(account.id))
-							.map((account) => [
-								account.id,
-								this.host.posts.map((post) => ({
-									id: post.key,
-									content: this.host.pollProjection(post, account).body,
-									url: post === this.host.posts[0] ? this.host.linkUrl : '',
-									settings:
-										post === this.host.posts[0] && this.host.attachmentRequirements[account.id]
-											? { attachment_requirement: this.host.attachmentRequirements[account.id] }
-											: undefined,
-									media: (this.host.getVariantMediaIds(account.id, post.key) ?? post.mediaIds).map(
-										(mediaId) => ({
-											media_id: mediaId,
-											alt_text: this.host.mediaAltTextForAccount(mediaId, account.id)
-										})
-									)
-								}))
-							])
-					),
-					segments: this.host.posts.map((post) => ({
-						id: post.key,
-						content: post.content,
-						url: post === this.host.posts[0] ? this.host.linkUrl : '',
-						media: post.mediaIds.map((mediaID) => ({
-							media_id: mediaID,
-							alt_text: this.host.mediaAltTexts.get(mediaID) ?? ''
-						}))
-					}))
-				}
+				body: { ...this.capabilityRequest, locale: getLocaleTag(), region: getLocaleRegion() }
 			});
 			// A failure can arrive without a body, so a missing answer counts as one.
 			if (resolveError || !data) throw apiProblem({ error: resolveError, response });
@@ -286,8 +255,11 @@ export class ComposerCapabilityResolver {
 					}
 				};
 			}
-			this.host.validationIssues = resolvedAccounts.flatMap(
-				(capability) => capability.issues ?? []
+			this.host.validationIssues = resolvedAccounts.flatMap((capability) =>
+				(capability.issues ?? []).map((issue) => ({
+					...issue,
+					social_account_id: capability.account_id
+				}))
 			);
 			this.lastResolvedCapabilityInputSnapshot = inputSnapshot;
 			this.lastResolvedCapabilityStructureSnapshot = this.capabilityStructureSnapshot;

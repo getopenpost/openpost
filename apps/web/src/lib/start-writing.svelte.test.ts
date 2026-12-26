@@ -15,7 +15,7 @@ function startWith(text: string) {
 
 afterEach(() => {
 	dropStartWriting();
-	window.openPostBootstrap = undefined;
+	window.openPostStartReads = undefined;
 });
 
 it('hands the words over once, with the caret where it was', async () => {
@@ -71,19 +71,32 @@ it('leaves the focus with whoever moved on', async () => {
 	expect(focused).toBe(false);
 });
 
-it('answers the first read with the request the page already made, for that workspace only', async () => {
-	const answer = (name: string) => Response.json({ authenticated: true, user: { id: name } });
+const answer = (name: string) => Response.json({ authenticated: true, user: { id: name } });
+const early = (workspace: string) => ({
+	[`/api/v1/app/bootstrap?preferred_workspace_id=${workspace}`]: Promise.resolve(answer('early'))
+});
+
+it('answers a read with the request the page already made, once and for that address only', async () => {
 	const network = vi.fn(async () => answer('network'));
 	const api = createAppBootstrapQueryAPI(createSettlingApiClient(network));
 	const read = async (workspace: string) =>
 		(await api.getAppBootstrap(workspace, new AbortController().signal)).user?.id;
 
-	window.openPostBootstrap = { workspace: 'a', response: Promise.resolve(answer('early')) };
-	expect(await read('a')).toBe('early');
-	expect(network).not.toHaveBeenCalled();
-	expect(await read('a')).toBe('network');
-
-	window.openPostBootstrap = { workspace: 'a', response: Promise.resolve(answer('early')) };
+	window.openPostStartReads = early('a');
 	expect(await read('b')).toBe('network');
+	expect(await read('a')).toBe('early');
+	expect(await read('a')).toBe('network');
 	expect(network).toHaveBeenCalledTimes(2);
+});
+
+it('drops the early answers once something changed on the server', async () => {
+	const network = vi.fn(async () => answer('network'));
+	const client = createSettlingApiClient(network);
+	window.openPostStartReads = early('a');
+	await client.POST('/auth/logout', {});
+	const read = createAppBootstrapQueryAPI(client).getAppBootstrap(
+		'a',
+		new AbortController().signal
+	);
+	expect((await read).user?.id).toBe('network');
 });

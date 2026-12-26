@@ -359,3 +359,115 @@ test("freshness warnings keep manual repurposing available", async ({ page, requ
   ).toHaveValue(title);
   expect(errors).toEqual([]);
 });
+
+test("the chart shows before the posts behind it, and names them for any day", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `behind-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Posts behind a day");
+  await authenticatePage(page, token);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const account = { id: "behind-account", platform: "bluesky", username: "behind" };
+  const measured = { value: 48, measured: 2 };
+  const none = { value: 0, measured: 0 };
+  await page.route("**/api/v1/account-features?**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/analytics?**", (route) =>
+    route.fulfill({
+      json: {
+        accounts: [
+          {
+            ...account,
+            status: "ok",
+            account_supported: true,
+            content_supported: true,
+            metrics: {},
+            follower_series: [],
+            last_synced_at: "2026-07-23T09:00:00Z",
+          },
+        ],
+        content: [],
+        insights: [],
+        posts: [],
+        period_totals: { visibility: { value: 48 }, engagement: { value: 0 } },
+        trends: {
+          visibility: [12, 36].map((value, index) => ({
+            date: `2026-07-${21 + index}`,
+            value,
+            items: [
+              {
+                key: account.id,
+                account_id: account.id,
+                label: "behind",
+                platform: "bluesky",
+                value,
+              },
+            ],
+          })),
+        },
+        summary: {
+          visibility: measured,
+          followers: none,
+          engagement: none,
+          views: measured,
+          impressions: none,
+          reach: none,
+          published: 2,
+        },
+      },
+    }),
+  );
+  const post = (id: string, title: string) => ({
+    publication_id: id,
+    title,
+    published_at: "2026-07-20T09:00:00Z",
+    platforms: ["bluesky"],
+  });
+  const day = (date: string, id: string, value: number) => ({
+    from: date,
+    to: date,
+    gained: value,
+    posts: [{ publication_id: id, platforms: ["bluesky"], value }],
+  });
+  const asked: URLSearchParams[] = [];
+  let failing = true;
+  await page.route("**/api/v1/analytics/top-posts?**", (route) => {
+    asked.push(new URL(route.request().url()).searchParams);
+    if (failing) return route.fulfill({ status: 500, json: { status: 500 } });
+    return route.fulfill({
+      json: {
+        best_day: day("2026-07-22", "launch", 36),
+        spans: [day("2026-07-21", "tip", 12), day("2026-07-22", "launch", 36)],
+        posts: [post("tip", "A small tip"), post("launch", "Launch day")],
+      },
+    });
+  });
+  await page.goto(`/analytics?workspace=${workspace.id}&from=2026-07-21&to=2026-07-22`);
+  const movers = page.getByTestId("analytics-movers");
+  await expect(page.getByTestId("analytics-performance-chart")).toBeVisible();
+  // A failed read of the posts leaves the chart alone and can be tried again.
+  const retry = movers.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Share chart" })).toBeVisible();
+  failing = false;
+  await retry.click();
+  await expect(movers.getByRole("link")).toContainText("Launch day");
+  expect(Object.fromEntries(asked.at(-1)!)).toMatchObject({
+    workspace_id: workspace.id,
+    from: "2026-07-21",
+    to: "2026-07-22",
+    measure: "visibility",
+    step: "1",
+  });
+
+  const before = asked.length;
+  const chart = page.getByTestId("analytics-performance-chart").locator("[tabindex='0']").first();
+  await chart.focus();
+  await chart.press("Home");
+  await expect(movers.getByRole("link")).toContainText("A small tip");
+  await expect(movers.getByRole("link")).toHaveAttribute("href", /\/publications\/tip$/);
+  await chart.press("End");
+  await expect(movers.getByRole("link")).toContainText("Launch day");
+  expect(asked.length, "moving between days asks the server nothing").toBe(before);
+});

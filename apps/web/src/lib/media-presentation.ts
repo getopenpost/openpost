@@ -115,6 +115,8 @@ export function mediaUsageKindLabel(value: string): string {
 	switch (value) {
 		case 'publication':
 			return m.media_usage_post();
+		case 'review':
+			return m.media_usage_review();
 		case 'design':
 			return m.media_usage_design();
 		case 'design_preview':

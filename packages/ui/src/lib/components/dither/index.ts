@@ -8,6 +8,7 @@ import DitherFade from "./dither-fade.svelte";
 import DitherShader from "./dither-shader.svelte";
 import DitherWave from "./dither-wave.svelte";
 import DonutChart from "./donut-chart.svelte";
+import FillPattern from "./fill-pattern.svelte";
 import Heatmap from "./heatmap.svelte";
 import LineChart from "./line-chart.svelte";
 import RadarChart from "./radar-chart.svelte";
@@ -21,12 +22,14 @@ export {
   DitherShader,
   DitherWave,
   DonutChart,
+  FillPattern,
   Heatmap,
   LineChart,
   RadarChart,
   Sparkline,
   StatCard,
 };
+export type { DitherColor, DitherColorName, FillVariant } from "@openpost/dither/engine";
 export { themeFill } from "./dither-context.svelte.js";
 export type { DonutSlice } from "./donut-chart.svelte";
 export type { HeatmapDatum } from "./heatmap.svelte";

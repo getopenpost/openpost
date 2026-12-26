@@ -12,7 +12,7 @@
 <CalendarPrimitive.HeadCell
 	bind:ref
 	class={cn(
-		'w-(--cell-size) rounded-md text-[0.8rem] font-normal text-muted-foreground',
+		'min-w-0 flex-1 rounded-md text-[0.8rem] font-normal text-muted-foreground',
 		className
 	)}
 	{...restProps}

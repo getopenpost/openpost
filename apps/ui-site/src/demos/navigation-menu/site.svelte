@@ -9,7 +9,7 @@
 </script>
 
 <!-- The menu opens in place, so the page has to leave room under it. -->
-<div class="flex h-52 items-start">
+<div class="flex h-56 items-start">
 	<NavigationMenu.Root viewport={false}>
 		<NavigationMenu.List>
 			<NavigationMenu.Item>

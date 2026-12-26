@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { keepMenuContentId } from '../menu-content-id.svelte.js';
 	import { menuSubContentClass, submenuSide } from '../menu-styles.js';
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
-	import { cn } from '../../utils.js';
+	import { cn, type WithoutChildrenOrChild } from '../../utils.js';
+	import type { ComponentProps } from 'svelte';
+	import DropdownMenuPortal from './dropdown-menu-portal.svelte';
 
 	const uid = $props.id();
 	let {
@@ -12,17 +13,23 @@
 		collisionPadding = 8,
 		sticky = 'always',
 		side = submenuSide(),
+		portalProps,
 		...restProps
-	}: DropdownMenuPrimitive.SubContentProps = $props();
+	}: DropdownMenuPrimitive.SubContentProps & {
+		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DropdownMenuPortal>>;
+	} = $props();
 </script>
 
-<DropdownMenuPrimitive.SubContent
-	bind:ref
-	{id}
-	{collisionPadding}
-	{sticky}
-	{side}
-	data-slot="dropdown-menu-sub-content"
-	class={cn(menuSubContentClass.dropdown, className)}
-	{...restProps}
-/>
+<!-- Outside its parent menu, which scrolls and would cut it off. -->
+<DropdownMenuPortal {...portalProps}>
+	<DropdownMenuPrimitive.SubContent
+		bind:ref
+		{id}
+		{collisionPadding}
+		{sticky}
+		{side}
+		data-slot="dropdown-menu-sub-content"
+		class={cn(menuSubContentClass.dropdown, className)}
+		{...restProps}
+	/>
+</DropdownMenuPortal>

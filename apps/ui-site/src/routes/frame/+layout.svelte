@@ -6,7 +6,7 @@
 	import { overwriteGetLocale } from '@openpost/web/lib/paraglide/runtime.js';
 	import '@openpost/web/routes/layout.css';
 	import { readMessage, type FromFrame, type ToFrame } from '#lib/frame/messages.ts';
-	import { sampleWorkspaceID } from '#lib/samples/workspace.ts';
+	import { workspaceID } from '#lib/samples/world.ts';
 
 	let { children }: { children: Snippet } = $props();
 	let AppLayout = $state.raw<Component<{ children: Snippet }> | null>(null);
@@ -22,7 +22,7 @@
 	function receive(event: MessageEvent) {
 		const message = readMessage<ToFrame>(event, window.parent);
 		if (message?.type !== 'openpost-ui:wear') return;
-		themeTryOn.show(sampleWorkspaceID, message.theme);
+		themeTryOn.show(workspaceID, message.theme);
 		if (mode.current !== message.scheme) setMode(message.scheme);
 		dressed = true;
 	}

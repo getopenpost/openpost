@@ -1,6 +1,6 @@
 /** Pages of the app shown with sample data. `path` is the app's own address for the page. */
 export const examples = [
-	{ slug: 'composer', name: 'Composer', path: '/' },
+	{ slug: 'composer', name: 'Composer', path: '/publications/sample-post-moss-restock' },
 	{ slug: 'today', name: 'Today', path: '/today' },
 	{ slug: 'posts', name: 'Posts', path: '/publications' },
 	{ slug: 'calendar', name: 'Calendar', path: '/calendar' },

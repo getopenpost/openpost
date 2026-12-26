@@ -13,7 +13,12 @@
 
 import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { PROXY_MAX_HEIGHT, type ProxyRequest, type ProxyWorkerResponse } from './proxy-protocol';
+import {
+	PROXY_MAX_HEIGHT,
+	type ProxyPauseMessage,
+	type ProxyRequest,
+	type ProxyWorkerResponse
+} from './proxy-protocol';
 import { SizedAccessedMemoryCache } from '@openpost/editor-shared/media';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
 import { readOpfsBlob, removeOpfsEntry, writeOpfsBlob } from './opfs-cache';
@@ -249,6 +254,26 @@ function waitForProxy(
 	});
 }
 
+const runningWorkers = new Set<Worker>();
+let pauses = 0;
+
+function tellWorkers(paused: boolean): void {
+	for (const worker of runningWorkers) worker.postMessage({ paused } satisfies ProxyPauseMessage);
+}
+
+/** Pauses preview copies while an export needs the decoder and graphics. Returns what resumes them. */
+export function pauseProxies(): () => void {
+	pauses += 1;
+	if (pauses === 1) tellWorkers(true);
+	let resumed = false;
+	return () => {
+		if (resumed) return;
+		resumed = true;
+		pauses -= 1;
+		if (pauses === 0) tellWorkers(false);
+	};
+}
+
 function encodeProxy(
 	media: MediaMetadata,
 	onProgress: (progress: number) => void,
@@ -267,6 +292,7 @@ function encodeProxy(
 				worker.onerror = null;
 				worker.onmessageerror = null;
 				worker.terminate();
+				runningWorkers.delete(worker);
 			}
 			finishProfile?.();
 			callback();
@@ -301,6 +327,8 @@ function encodeProxy(
 			worker.onmessageerror = () =>
 				finish(() => reject(new Error('Proxy worker response could not be read')));
 			worker.postMessage({ file, maxHeight: PROXY_MAX_HEIGHT } satisfies ProxyRequest);
+			runningWorkers.add(worker);
+			if (pauses > 0) worker.postMessage({ paused: true } satisfies ProxyPauseMessage);
 		})().catch((error) => finish(() => reject(error)));
 	});
 }

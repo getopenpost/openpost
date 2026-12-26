@@ -8,10 +8,14 @@ import {
 	createCachedSegmentEncoder,
 	type CachedSegmentExecutionPlan
 } from '../export/render-ahead/cached-export';
-import { renderAheadController } from '../export/render-ahead/controller.svelte';
+import {
+	renderAheadController,
+	type ExportRenderAheadSession
+} from '../export/render-ahead/controller.svelte';
 import { renderAheadStore } from '../export/render-ahead/piece-store';
 import { renderAheadScopeForWorkspace } from '../export/render-ahead/version';
 import { mediaPool } from './pool.svelte';
+import { pauseProxies } from './proxy-client';
 import type {
 	AudioExportOptions,
 	RenderedExportArtifact,
@@ -77,13 +81,28 @@ export async function renderVideoExport(
 	project: Project,
 	options: RenderExportOptions = {}
 ): Promise<RenderExportResult> {
-	const { signal } = options;
 	const workspaceId = options.storageWorkspaceId ?? exportWorkspaceId(project.id);
-	const usePieceStore = options.usePieceStore !== false;
 	const renderAheadSession = renderAheadController.beginExport({
 		projectId: project.id,
 		workspaceId
 	});
+	const resumeProxies = pauseProxies();
+	try {
+		return await runVideoExport(project, options, workspaceId, renderAheadSession);
+	} finally {
+		resumeProxies();
+		renderAheadSession.release();
+	}
+}
+
+async function runVideoExport(
+	project: Project,
+	options: RenderExportOptions,
+	workspaceId: string | undefined,
+	renderAheadSession: ExportRenderAheadSession
+): Promise<RenderExportResult> {
+	const { signal } = options;
+	const usePieceStore = options.usePieceStore !== false;
 	if (!usePieceStore) renderAheadSession.abortRemaining();
 	const plan =
 		options.plan ??
@@ -294,7 +313,6 @@ export async function renderVideoExport(
 		return { ...saved, cachedSeconds, threadFallbackReason };
 	} finally {
 		finishProfile?.();
-		renderAheadSession.release();
 	}
 }
 

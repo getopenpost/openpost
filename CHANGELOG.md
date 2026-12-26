@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.38.1] - 2026-12-26
+
+### Fixed
+
+- The screenshot in Send feedback now looks like your screen at any browser zoom, with the right line breaks and spacing, and without extra scrollbars. It is also ready faster.
+- Shared chart images keep their dates on one line at any browser zoom, and use your theme's font.
+
 ## [9.38.0] - 2026-12-26
 
 ### Changed

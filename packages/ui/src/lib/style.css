@@ -1,6 +1,7 @@
 @import "./tokens.css";
 @import "@openpost/dither/style.css";
 @import "tw-animate-css";
+@import "./looks.css";
 @source './components';
 @custom-variant dark (&:is(.dark *));
 /* Follow the nearest dir attribute so left-to-right editor regions stay unmirrored. */
@@ -13,6 +14,7 @@ svg[data-mirror-rtl]:dir(rtl) {
 }
 
 @theme inline {
+  --default-border-width: var(--theme-border-width);
   --text-xs: var(--app-text-xs);
   --font-sans: var(--theme-font-sans);
   --font-brand: var(--theme-font-brand);
@@ -21,7 +23,7 @@ svg[data-mirror-rtl]:dir(rtl) {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: var(--theme-radius-lg);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -312,11 +314,6 @@ svg[data-mirror-rtl]:dir(rtl) {
     min-height: calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom));
   }
 
-  [data-theme-canvas="plain"] {
-    --theme-canvas-treatment: none;
-    --theme-canvas-size: auto;
-  }
-
   [data-theme-canvas="paper"] {
     --theme-canvas-treatment: linear-gradient(
       180deg,
@@ -345,13 +342,13 @@ svg[data-mirror-rtl]:dir(rtl) {
     --theme-canvas-treatment:
       radial-gradient(
         ellipse at 12% 0%,
-        color-mix(in oklch, var(--success) 22%, transparent),
-        transparent 36%
+        color-mix(in oklch, var(--action-focal) 14%, transparent),
+        transparent 42%
       ),
       radial-gradient(
-        ellipse at 100% 72%,
-        color-mix(in oklch, var(--selection) 22%, transparent),
-        transparent 34%
+        ellipse at 100% 78%,
+        color-mix(in oklch, var(--action-focal) 9%, transparent),
+        transparent 38%
       );
     --theme-canvas-size: 100% 100%;
   }
@@ -404,124 +401,9 @@ svg[data-mirror-rtl]:dir(rtl) {
 
   [data-theme-canvas] body,
   [data-theme-canvas] [data-theme-canvas-surface] {
-    background-image: var(--theme-asset-background-texture), var(--theme-canvas-treatment);
+    background-image: var(--theme-asset-background-texture), var(--theme-canvas-treatment, none);
     background-repeat: repeat;
-    background-size: auto, var(--theme-canvas-size);
-  }
-
-  [data-theme-decoration="none"] {
-    --theme-decoration: none;
-    --theme-decoration-size: auto;
-  }
-
-  [data-theme-decoration="editorial"] {
-    --theme-decoration: linear-gradient(
-      180deg,
-      transparent calc(100% - 0.125rem),
-      color-mix(in oklch, var(--link) 50%, transparent) calc(100% - 0.125rem)
-    );
-    --theme-decoration-size: 100% 100%;
-  }
-
-  [data-theme-decoration="playful"] {
-    --theme-decoration:
-      radial-gradient(
-        circle at 14% 16%,
-        color-mix(in oklch, var(--selection) 52%, transparent) 0 1.5rem,
-        transparent 1.55rem
-      ),
-      radial-gradient(
-        circle at 88% 76%,
-        color-mix(in oklch, var(--warning) 42%, transparent) 0 1rem,
-        transparent 1.05rem
-      );
-    --theme-decoration-size: 100% 100%;
-  }
-
-  [data-theme-decoration="botanical"] {
-    --theme-decoration:
-      radial-gradient(
-        ellipse at 0% 100%,
-        color-mix(in oklch, var(--success) 30%, transparent),
-        transparent 42%
-      ),
-      radial-gradient(
-        ellipse at 100% 0%,
-        color-mix(in oklch, var(--selection) 22%, transparent),
-        transparent 38%
-      );
-    --theme-decoration-size: 100% 100%;
-  }
-
-  [data-theme-decoration="study"] {
-    --theme-decoration: repeating-linear-gradient(
-      180deg,
-      transparent 0 1.45rem,
-      color-mix(in oklch, var(--border) 48%, transparent) 1.45rem 1.5rem
-    );
-    --theme-decoration-size: auto;
-  }
-
-  [data-theme-decoration="tactile"] {
-    --theme-decoration:
-      radial-gradient(
-        circle at 50% 0.75rem,
-        color-mix(in oklch, var(--action-focal) 70%, var(--foreground)) 0 0.18rem,
-        color-mix(in oklch, var(--action-focal) 25%, transparent) 0.2rem,
-        transparent 0.35rem
-      ),
-      linear-gradient(
-        180deg,
-        transparent 0 2.4rem,
-        color-mix(in oklch, var(--border) 52%, transparent) 2.4rem 2.45rem,
-        transparent 2.45rem
-      );
-    --theme-decoration-size: 100% 100%;
-  }
-
-  [data-theme-decoration="precision"] {
-    --theme-decoration:
-      linear-gradient(
-        90deg,
-        color-mix(in oklch, var(--action-focal) 48%, transparent) 0 0.125rem,
-        transparent 0.125rem
-      ),
-      repeating-linear-gradient(
-        180deg,
-        transparent 0 1.95rem,
-        color-mix(in oklch, var(--border) 32%, transparent) 1.95rem 2rem
-      );
-    --theme-decoration-size: 100% 100%;
-  }
-
-  [data-theme-button="solid"] [data-slot="button"][data-action-intent="focal"] {
-    box-shadow: var(--theme-shadow-focal-action);
-  }
-
-  [data-theme-button="tonal"]
-    [data-slot="button"]:is(
-      [data-action-intent="focal"],
-      [data-action-intent="primary"],
-      [data-action-intent="ordinary"]
-    ) {
-    box-shadow: none;
-  }
-
-  [data-theme-button="outlined"]
-    [data-slot="button"]:is(
-      [data-action-intent="focal"],
-      [data-action-intent="primary"],
-      [data-action-intent="ordinary"]
-    ) {
-    border-color: var(--action-ordinary-border);
-    background: transparent;
-    color: var(--action-ordinary-foreground);
-    box-shadow: none;
-  }
-
-  [data-theme-button="precise"] [data-slot="button"] {
-    border-radius: var(--theme-radius-sm) !important;
-    box-shadow: none;
+    background-size: auto, var(--theme-canvas-size, auto);
   }
 
   [data-theme-button="pill"] [data-slot="button"] {
@@ -674,20 +556,6 @@ svg[data-mirror-rtl]:dir(rtl) {
     }
   }
 
-  [data-theme-link="plain"] a[class]:not([data-slot="button"]) {
-    text-decoration: none;
-  }
-
-  [data-theme-link="subtle"] a:not([data-slot="button"]) {
-    text-decoration-color: color-mix(in oklch, currentColor 30%, transparent);
-  }
-
-  [data-theme-link="underlined"]
-    a:not([data-slot="button"], [data-sidebar="menu-button"], [data-theme-navigation-item]) {
-    text-decoration-line: underline;
-    text-underline-offset: 0.18em;
-  }
-
   [data-theme-navigation="quiet"] :is([data-sidebar="menu-button"], [data-theme-navigation-item]) {
     border-color: transparent !important;
     background: transparent !important;
@@ -712,8 +580,8 @@ svg[data-mirror-rtl]:dir(rtl) {
 
   [data-theme-navigation="tonal"]
     :is([data-sidebar="menu-button"], [data-theme-navigation-item])[data-active="true"] {
-    background: var(--navigation-active) !important;
-    color: var(--navigation-active-foreground);
+    background: color-mix(in oklab, var(--action-focal) 16%, var(--sidebar)) !important;
+    color: var(--sidebar-foreground);
   }
 
   [data-theme-navigation="outlined"]
@@ -734,81 +602,6 @@ svg[data-mirror-rtl]:dir(rtl) {
     color: var(--navigation-active-foreground);
   }
 
-  [data-theme-card="flat"] [data-slot="card"] {
-    border-color: transparent;
-    box-shadow: none;
-  }
-
-  [data-theme-card="outlined"] [data-slot="card"] {
-    border: var(--theme-border-width) var(--theme-border-style) var(--border);
-    box-shadow: none;
-  }
-
-  [data-theme-card="lifted"] [data-slot="card"] {
-    border-color: transparent;
-    box-shadow: var(--theme-shadow-card);
-  }
-
-  [data-theme-card="paper"] [data-slot="card"] {
-    background-image: var(--theme-asset-background-texture);
-    background-repeat: repeat;
-  }
-
-  [data-theme-container="outlined"]
-    :is(
-      [data-theme-container-surface],
-      [data-slot="dialog-content"],
-      [data-slot="panel-content"],
-      [data-slot="popover-content"]
-    ) {
-    border: var(--theme-border-width) var(--theme-border-style) var(--border);
-  }
-
-  [data-theme-container="tinted"] [data-theme-container-surface] {
-    background: var(--muted);
-  }
-
-  [data-theme-container="flat"] [data-theme-container-surface] {
-    border-color: transparent;
-    background: var(--background);
-    box-shadow: none;
-  }
-
-  :is([data-theme-input="filled"], [data-theme-select="filled"])
-    :is(
-      [data-slot="input"],
-      [data-slot="textarea"],
-      [data-slot="select-trigger"],
-      [data-slot="input-group"]
-    ) {
-    border-color: transparent;
-  }
-
-  :is([data-theme-input="underlined"], [data-theme-select="underlined"])
-    :is(
-      [data-slot="input"],
-      [data-slot="textarea"],
-      [data-slot="select-trigger"],
-      [data-slot="input-group"]
-    ) {
-    border-top-color: transparent;
-    border-right-color: transparent;
-    border-left-color: transparent;
-    border-radius: 0;
-    background: transparent;
-  }
-
-  :is([data-theme-input="outlined"], [data-theme-select="outlined"])
-    :is(
-      [data-slot="input"],
-      [data-slot="textarea"],
-      [data-slot="select-trigger"],
-      [data-slot="input-group"]
-    ) {
-    border: var(--theme-border-width) var(--theme-border-style) var(--field-border);
-    background: var(--field);
-  }
-
   [data-theme-table="plain"] [data-slot="table-row"] {
     border-color: transparent;
   }
@@ -821,61 +614,6 @@ svg[data-mirror-rtl]:dir(rtl) {
     border-bottom: var(--theme-border-width) var(--theme-border-style) var(--border);
   }
 
-  [data-theme-list="divided"] [data-slot="list"] > :not(:last-child) {
-    border-bottom: var(--theme-border-width) var(--theme-border-style) var(--border);
-  }
-
-  [data-theme-list="spaced"] [data-slot="list"] {
-    display: grid;
-    gap: var(--theme-component-gap);
-  }
-
-  [data-theme-list="plain"] [data-slot="list"] {
-    display: block;
-    gap: 0;
-  }
-
-  [data-theme-list="plain"] [data-slot="list"] > * {
-    border-color: transparent;
-  }
-
-  [data-theme-badge="solid"] [data-slot="badge"],
-  [data-theme-chip="solid"] [data-slot="chip"] {
-    border-color: var(--action-primary);
-    background: var(--action-primary);
-    color: var(--action-primary-foreground);
-  }
-
-  [data-theme-badge="outlined"] [data-slot="badge"],
-  [data-theme-chip="outlined"] [data-slot="chip"] {
-    background: transparent;
-  }
-
-  [data-theme-badge="tonal"] [data-slot="badge"],
-  [data-theme-chip="tonal"] [data-slot="chip"] {
-    border-color: transparent;
-    background: var(--navigation-hover);
-    color: var(--foreground);
-  }
-
-  [data-theme-dialog="flat"] :is([data-slot="dialog-content"], [data-slot="panel-content"]),
-  [data-theme-popover="flat"] [data-slot="popover-content"],
-  [data-theme-toast="flat"] [data-sonner-toast] {
-    border-color: transparent;
-    box-shadow: none;
-  }
-
-  [data-theme-dialog="outlined"] :is([data-slot="dialog-content"], [data-slot="panel-content"]),
-  [data-theme-popover="outlined"] [data-slot="popover-content"],
-  [data-theme-toast="outlined"] [data-sonner-toast] {
-    border: var(--theme-border-width) var(--theme-border-style) var(--border);
-    box-shadow: none;
-  }
-
-  [data-theme-dialog="elevated"] :is([data-slot="dialog-content"], [data-slot="panel-content"]) {
-    box-shadow: var(--theme-shadow-dialog);
-  }
-
   [data-slot="dialog-content"][data-state="open"],
   [data-slot="dialog-content"][data-open] {
     animation-duration: var(--theme-motion-entry-duration);
@@ -886,31 +624,6 @@ svg[data-mirror-rtl]:dir(rtl) {
   [data-slot="dialog-content"][data-closed] {
     animation-duration: var(--theme-motion-exit-duration);
     animation-timing-function: var(--theme-motion-exit-easing);
-  }
-
-  [data-theme-popover="elevated"] [data-slot="popover-content"],
-  [data-theme-toast="elevated"] [data-sonner-toast] {
-    box-shadow: var(--theme-shadow-popover);
-  }
-
-  [data-theme-switch="outlined"] [role="switch"],
-  [data-theme-checkbox="outlined"] [data-slot="checkbox"],
-  [data-theme-radio="outlined"] [data-slot="radio-group-item"] {
-    background: transparent;
-  }
-
-  [data-theme-switch="tonal"] [role="switch"],
-  [data-theme-checkbox="tonal"] [data-slot="checkbox"],
-  [data-theme-radio="tonal"] [data-slot="radio-group-item"] {
-    background: var(--navigation-hover);
-  }
-
-  [data-theme-switch="solid"] [role="switch"][data-state="checked"],
-  [data-theme-checkbox="solid"] [data-slot="checkbox"][data-state="checked"],
-  [data-theme-radio="solid"] [data-slot="radio-group-item"][data-state="checked"] {
-    border-color: var(--action-focal);
-    background: var(--action-focal);
-    color: var(--action-focal-foreground);
   }
 
   [data-theme-toolbar="outlined"] :is([role="toolbar"], [data-slot="toolbar"]) {
@@ -926,32 +639,19 @@ svg[data-mirror-rtl]:dir(rtl) {
     box-shadow: none;
   }
 
-  [data-theme-pagination="pill"] [data-slot="pagination-link"] {
-    border-radius: var(--theme-radius-pill);
-  }
-
-  [data-theme-pagination="outlined"] [data-slot="pagination-link"] {
-    border-color: var(--action-ordinary-border);
-  }
-
-  [data-theme-pagination="quiet"] [data-slot="pagination-link"] {
-    border-color: transparent;
-    background: transparent;
-  }
-
-  [data-theme-empty-state="framed"] :is([data-slot="empty-state"], .theme-empty-state) {
+  [data-theme-empty-state="framed"] [data-slot="empty-state"] {
     border: var(--theme-border-width) var(--theme-border-style) var(--border);
     border-radius: var(--theme-radius-lg);
   }
 
-  [data-theme-empty-state="illustrated"] :is([data-slot="empty-state"], .theme-empty-state) {
+  [data-theme-empty-state="illustrated"] [data-slot="empty-state"] {
     background-image: var(--theme-asset-empty-state-illustration);
     background-position: center bottom;
     background-repeat: no-repeat;
     background-size: min(18rem, 70%);
   }
 
-  [data-theme-empty-state="plain"] :is([data-slot="empty-state"], .theme-empty-state) {
+  [data-theme-empty-state="plain"] [data-slot="empty-state"] {
     border-color: transparent;
     background-image: none;
     box-shadow: none;
@@ -962,22 +662,10 @@ svg[data-mirror-rtl]:dir(rtl) {
       var(--theme-motion-loading-easing) infinite alternate;
   }
 
-  [data-theme-loading-state="spinner"] [data-slot="loading-indicator"] {
-    animation-duration: var(--theme-motion-loading-duration);
-    animation-timing-function: var(--theme-motion-loading-easing);
-  }
-
   [data-theme-loading-state="skeleton"] [data-slot="skeleton"] {
     animation: theme-loading-pulse var(--theme-motion-loading-duration)
       var(--theme-motion-loading-easing) infinite alternate;
     background: var(--muted);
-  }
-
-  [data-theme-loading-art] {
-    background-image: var(--theme-asset-loading-illustration);
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: contain;
   }
 
   [data-theme-editor-chrome="compact"] :is(.video-editor-theme, .image-editor-theme),
@@ -992,28 +680,18 @@ svg[data-mirror-rtl]:dir(rtl) {
   }
 
   [data-slot="sidebar-inner"] {
-    background-image: var(--theme-asset-sidebar-decoration), var(--theme-decoration);
+    background-image: var(--theme-asset-sidebar-decoration);
     background-position: left bottom;
-    background-repeat: no-repeat, repeat;
-    background-size:
-      100% auto,
-      var(--theme-decoration-size);
+    background-repeat: no-repeat;
+    background-size: 100% auto;
   }
 
   :is([data-slot="app-header"], [data-theme-header]) {
     min-height: var(--theme-header-height);
-    background-image: var(--theme-asset-header-decoration), var(--theme-decoration);
+    background-image: var(--theme-asset-header-decoration);
     background-position: right center;
-    background-repeat: no-repeat, repeat;
-    background-size:
-      auto 100%,
-      var(--theme-decoration-size);
-  }
-
-  [data-theme-decoration-zone] {
-    background-image: var(--theme-decoration);
-    background-repeat: repeat;
-    background-size: var(--theme-decoration-size);
+    background-repeat: no-repeat;
+    background-size: auto 100%;
   }
 
   [data-theme-content] {

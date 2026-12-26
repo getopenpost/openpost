@@ -132,13 +132,15 @@
 		margin-inline: -0.75rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: var(--theme-radius-md);
+		background: var(--item-fill, transparent);
+		box-shadow: inset 0 0 0 1px var(--item-border, transparent);
 	}
 
 	:global(.item-row) + .item-row::before {
 		position: absolute;
 		inset: 0 0.75rem auto;
 		height: 1px;
-		background: var(--border);
+		background: var(--item-line, var(--border));
 		content: '';
 	}
 

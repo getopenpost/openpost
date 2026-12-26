@@ -4,7 +4,12 @@
  * reads and removes models only through this module, with entries from `model-manifest.ts`.
  */
 import { aceStepMusicService, inspectMusicGenerationSupport } from './music/ace-step-service';
-import { LOCAL_MODELS, TRANSFORMERS_CACHE_NAME, type LocalModelEntry } from './model-manifest';
+import {
+	LOCAL_MODELS,
+	ONNX_MODEL_CACHE_NAME,
+	TRANSFORMERS_CACHE_NAME,
+	type LocalModelEntry
+} from './model-manifest';
 import { unloadLocalAiRuntime } from './runtime-registry';
 
 export interface LocalModelCacheSummary {
@@ -20,6 +25,10 @@ export interface LocalModelCacheSummary {
 /** Storage of models the editor no longer offers, removed when Models is opened. */
 const RETIRED_OPFS_DIRECTORIES = ['nano-reader-browser-model-store'] as const;
 const RETIRED_CACHE_ENTRIES = [
+	{
+		cacheName: ONNX_MODEL_CACHE_NAME,
+		fragments: ['/parakeet-tdt-0.6b-v3-smoothquant-onnx/', '/parakeet-tdt-0.6b-v3-optimized-onnx/']
+	},
 	{ cacheName: TRANSFORMERS_CACHE_NAME, fragments: ['/onnx-community/whisper-tiny_timestamped/'] },
 	// CLAP scored filler words for the old cleanup dialog; fillers now come from the transcript.
 	{ cacheName: TRANSFORMERS_CACHE_NAME, fragments: ['/xenova/clap-htsat-unfused/'] }

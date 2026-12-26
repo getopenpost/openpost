@@ -96,7 +96,7 @@ export interface ResolvedTranscriptionEngine {
 }
 
 export const MODEL_IDS = {
-	'parakeet-tdt-v3': 'Olicorne/parakeet-tdt-0.6b-v3-optimized-onnx',
+	'parakeet-tdt-v3': 'Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx',
 	'whisper-base': 'onnx-community/whisper-base_timestamped',
 	'whisper-small': 'onnx-community/whisper-small_timestamped',
 	'whisper-large': 'onnx-community/whisper-large-v3-turbo_timestamped'

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { deflateRawSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { defaultTheme } from "../../packages/ui/dist/themes/builtins/default.js";
+import { defaultTheme } from "../../packages/ui/src/lib/themes/builtins/default";
 import { authenticatePage, createWorkspace, registerUser, assignBuiltInTheme } from "./helpers";
 
 // What ui.openpo.st writes.

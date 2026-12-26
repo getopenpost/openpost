@@ -662,6 +662,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/ai-spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get instance AI spending
+         * @description Returns estimated spending and unpriced calls by feature, user, model or UTC day. Requires an instance administrator browser session.
+         */
+        get: operations["get-instance-ai-spend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/audit-events": {
         parameters: {
             query?: never;
@@ -19289,6 +19309,49 @@ export interface components {
             publishable?: boolean;
             text?: string;
         };
+        SpendReport: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SpendReport.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            calls: number;
+            /**
+             * Format: int64
+             * @description Sum of known and estimated charges in millionths of a US dollar
+             */
+            cost_microusd: number;
+            /**
+             * Format: int64
+             * @description Total groups before pagination
+             */
+            groups: number;
+            rows: components["schemas"]["SpendRow"][];
+            /**
+             * Format: int64
+             * @description Calls with no known price, excluded from the cost sum
+             */
+            unpriced: number;
+        };
+        SpendRow: {
+            /** Format: int64 */
+            calls: number;
+            /**
+             * Format: int64
+             * @description Sum of known and estimated charges in millionths of a US dollar
+             */
+            cost_microusd: number;
+            /** @description Feature, user email, model or UTC date, empty for an unattributed call */
+            label: string;
+            /**
+             * Format: int64
+             * @description Calls with no known price, excluded from the cost sum
+             */
+            unpriced: number;
+            user_id?: string;
+        };
         Stage: {
             /**
              * Format: int64
@@ -24884,6 +24947,72 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-instance-ai-spend": {
+        parameters: {
+            query?: {
+                /** @description UTC calendar days including today */
+                days?: "1" | "7" | "30" | "90";
+                /** @description Breakdown dimension */
+                group?: "feature" | "user" | "model" | "day";
+                /** @description Limit the breakdown to this user */
+                user_id?: string;
+                /** @description Page of 20 groups, starting at 1 */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

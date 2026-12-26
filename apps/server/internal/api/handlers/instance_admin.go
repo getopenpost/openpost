@@ -196,6 +196,17 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 	}, h.getOverview)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "get-instance-ai-spend",
+		Method:      http.MethodGet,
+		Path:        "/admin/ai-spend",
+		Summary:     "Get instance AI spending",
+		Description: "Returns estimated spending and unpriced calls by feature, user, model or UTC day. Requires an instance administrator browser session.",
+		Tags:        []string{"Admin"},
+		Middlewares: huma.Middlewares{authMiddleware},
+		Errors:      []int{401, 403},
+	}, h.getAISpend)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "list-instance-users",
 		Method:      http.MethodGet,
 		Path:        "/admin/users",

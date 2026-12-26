@@ -6666,7 +6666,6 @@
 	"image_ai_unknown": "전송 확인 불가",
 	"image_ai_cost_pending": "비용 확인 중",
 	"image_ai_cost_unknown": "비용 확인 불가",
-	"image_ai_disclosure": "설명과 원본 이미지가 fal로 전송됩니다. 비용은 AI 사용량에 기록됩니다. 이 패널을 닫아도 생성은 계속됩니다.",
 	"image_ai_retry_submission": "이 요청 복구",
 	"image_ai_history_failed": "최근 이미지를 불러올 수 없습니다.",
 	"image_ai_result": "생성된 이미지",

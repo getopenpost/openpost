@@ -6666,7 +6666,6 @@
 	"image_ai_unknown": "Envío sin confirmar",
 	"image_ai_cost_pending": "Coste pendiente",
 	"image_ai_cost_unknown": "Coste no disponible",
-	"image_ai_disclosure": "Tu descripción y la imagen original se envían a fal. El coste se registra en tu uso de IA. La generación continúa si cierras este panel.",
 	"image_ai_retry_submission": "Recuperar esta solicitud",
 	"image_ai_history_failed": "No se pudieron cargar tus imágenes recientes.",
 	"image_ai_result": "Imagen generada",

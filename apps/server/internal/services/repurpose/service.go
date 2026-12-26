@@ -367,7 +367,7 @@ func (service *Service) analyze(ctx context.Context, stored record) error {
 	if err := service.sourceAccess(analysisCtx, service.db, &request); err != nil {
 		return service.finish(ctx, stored, nil, ai.GenerateResult{}, "The source is no longer available in this workspace.")
 	}
-	candidates, generated, err := service.plan(analysisCtx, request, aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, RunID: "repurpose:" + stored.ID + ":" + stored.LeaseToken, Step: stored.Generation})
+	candidates, generated, err := service.plan(analysisCtx, request, aiusage.EditorIdentity{Operation: "find_clips", WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, RunID: "repurpose:" + stored.ID + ":" + stored.LeaseToken, Step: stored.Generation})
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

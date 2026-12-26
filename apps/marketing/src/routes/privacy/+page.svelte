@@ -231,21 +231,24 @@
 				and backups under their service terms.
 			</li>
 			<li>
-				<strong>OpenRouter and selected AI model providers</strong>, when you use optional AI
-				features: automatic image captioning sends a 400-pixel JPEG thumbnail and up to 1,000
-				characters of related draft context (never the original image); AI post building, ideation,
-				meme suggestions, and workflow text steps send the idea, prompt, or selected context to
-				OpenRouter-routed zero-retention endpoints (pinned to Microsoft Azure EU where supported);
-				and structured AI decision evaluations (such as workflow decision steps and Post Builder
-				checks) send bounded structured state and criteria through OpenRouter's Decisions API with
-				data collection denied and zero data retention required, routed to the configured decision
-				provider (such as TypeSafe for Jev). Their service and privacy terms apply, and the trust
-				register records provider locations and transfer facts.
+				<strong>OpenAI</strong> receives requests through its global API. Processing may take place outside
+				the EU, including in the United States. Writing and research tools send your prompt and relevant
+				sources. Editor assistants can send project context, selected images and tool results. Find clips
+				sends transcript words and timings. Workflow, inbox and publishing checks send the content to
+				evaluate and the criteria for each decision.
 			</li>
 			<li>
-				<strong>fal (Features &amp; Labels Inc.)</strong>, when you generate or edit an image with
-				AI in the Image Editor. It receives your prompt and settings, and the source image and mask
-				when you edit an existing image. fal keeps this request data for 90 days by default.
+				For alt text, OpenAI receives a 400-pixel JPEG thumbnail and up to 1,000 characters of
+				related draft text. Image generation sends your prompt and settings. Edits can also include
+				the source image and mask. Images submitted to fal before the switch remain subject to its
+				default 90-day retention period.
+			</li>
+			<li>
+				<a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI’s API policy</a>
+				allows it to keep prompts and responses in abuse monitoring logs for up to 30 days by default,
+				or longer for legal or safety reasons. OpenAI does not train on API data by default. OpenPost
+				records the account, feature, model, time, outcome and available usage figures so administrators
+				can review estimated costs. The spend report excludes prompts and results.
 			</li>
 			<li>
 				<strong>Paddle and prior payment providers</strong> for checkout, subscriptions, tax, billing

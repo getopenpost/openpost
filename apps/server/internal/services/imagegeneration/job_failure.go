@@ -34,7 +34,7 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 			stored.State, stored.BillingState = "unknown", "unknown"
 		} else {
 			stored.State = "failed"
-			if stored.ProviderRequestID == "" {
+			if stored.ProviderRequestID == "" && stored.BillingState == "pending" {
 				stored.BillingState = "not_charged"
 			}
 		}

@@ -319,6 +319,9 @@ func (o *OpenRouter) Evaluate(ctx context.Context, request EvaluationRequest) (E
 	if err != nil {
 		return EvaluationResult{}, err
 	}
+	if o.direct {
+		return o.evaluateOpenAI(ctx, normalized)
+	}
 	if o.customEndpoint {
 		return o.evaluateWithStructuredChat(ctx, normalized)
 	}

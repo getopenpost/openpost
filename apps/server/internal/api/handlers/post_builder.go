@@ -351,7 +351,7 @@ func (h *PostBuilderHandler) generate(ctx context.Context, input *GeneratePostIn
 	}
 
 	h.assignVoices(ctx, workspaceID, destinations)
-	result, err := h.builder.Build(ctx, postgeneration.Input{Idea: input.Body.Idea, Destinations: destinations})
+	result, err := h.builder.Build(contentreview.WithScope(ctx, workspaceID, userID, ""), postgeneration.Input{Idea: input.Body.Idea, Destinations: destinations})
 	if err != nil {
 		log.Printf("AI post building failed for workspace %s (%T)", workspaceID, err)
 		return nil, postBuilderError(err)

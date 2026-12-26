@@ -78,6 +78,8 @@ type Config struct {
 	TermsVersion                             string
 	PrivacyVersion                           string
 	SupportEmail                             string
+	OpenAIAPIKey                             string
+	DirectOpenAI                             bool
 	AIAPIKey                                 string
 	AIBaseURL                                string
 	FalAPIKey                                string
@@ -244,6 +246,8 @@ const (
 	MCPModeSearch = "search"
 	MCPModeBoth   = "both"
 )
+
+const LunaModel = "gpt-6-luna"
 
 func Load() *Config {
 	// FrontendURL is computed up front so the platform-specific OAuth
@@ -456,6 +460,16 @@ func Load() *Config {
 		InstanceAPIKey:    strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_INSTANCE_API_KEY", "")),
 		InstancePlatforms: parseStringList(getEnvDefault("OPENPOST_ZERNIO_INSTANCE_PLATFORMS", "")),
 		Hosted:            edition == EditionCloud,
+	}
+	// Ambient developer credentials must not switch an existing deployment.
+	cfg.DirectOpenAI = getEnvBoolWithAliases(false, "OPENPOST_DIRECT_OPENAI")
+	if cfg.DirectOpenAI {
+		cfg.OpenAIAPIKey = strings.TrimSpace(getEnvDefault("OPENAI_API_KEY", ""))
+		cfg.TextGenerationModel, cfg.EditorAgentModel, cfg.ImageCaptionModel, cfg.MemeGenerationModel = LunaModel, LunaModel, LunaModel, LunaModel
+		cfg.DecisionModel, cfg.WorkflowDecisionModel = LunaModel, LunaModel
+		cfg.AIAPIKey = ""
+		cfg.ImageCaptionProvider, cfg.ContentAIProvider, cfg.DecisionAIProvider = "", "", ""
+		cfg.ImageCaptionRequireZDR, cfg.ContentAIRequireZDR, cfg.DecisionAIRequireZDR = false, false, false
 	}
 	cfg.registrationsClosedByDefault = edition != EditionCloud && !envValueSet("OPENPOST_DISABLE_REGISTRATIONS")
 	finalizeLoadedConfig(cfg, encryptionKeyIDErr)
@@ -1057,6 +1071,20 @@ func (c *Config) invalidCloudDecisionAIConfig() []string {
 }
 
 func (c *Config) ValidateManagedSettings() error {
+	if c.DirectOpenAI {
+		if c.OpenAIAPIKey == "" {
+			return errors.New("OPENPOST_DIRECT_OPENAI requires OPENAI_API_KEY or OPENAI_API_KEY_FILE")
+		}
+		if c.AIBaseURL != "" {
+			return errors.New("unset OPENPOST_AI_BASE_URL to use direct OpenAI")
+		}
+		if c.TextGenerationModel != LunaModel || c.EditorAgentModel != LunaModel || c.ImageCaptionModel != LunaModel || c.MemeGenerationModel != LunaModel || c.EffectiveDecisionModel() != LunaModel {
+			return errors.New("remove saved model overrides to use direct OpenAI with gpt-6-luna")
+		}
+		if c.ContentAIProvider != "" || c.DecisionAIProvider != "" || c.EffectiveDecisionRequireZDR() || c.ContentAIRequireZDR {
+			return errors.New("remove saved OpenRouter provider and retention overrides to use direct OpenAI")
+		}
+	}
 	if err := c.Zernio.validate(); err != nil {
 		return err
 	}

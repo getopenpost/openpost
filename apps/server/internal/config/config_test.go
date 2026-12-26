@@ -50,6 +50,8 @@ var configTestEnvKeys = []string{
 	"OPENPOST_PRIVACY_VERSION",
 	"OPENPOST_SUPPORT_EMAIL",
 	"OPENROUTER_API_KEY",
+	"OPENPOST_DIRECT_OPENAI",
+	"OPENAI_API_KEY",
 	"OPENPOST_AI_API_KEY",
 	"OPENPOST_AI_BASE_URL",
 	"OPENPOST_CONTENT_AI_PROVIDER",
@@ -652,4 +654,42 @@ func TestFacebookInsightsDefaultAndOperatorOptOut(t *testing.T) {
 	require.True(t, Load().EnableFacebookInsights)
 	t.Setenv("OPENPOST_ENABLE_FACEBOOK_INSIGHTS", "false")
 	require.False(t, Load().EnableFacebookInsights)
+}
+
+func TestDirectOpenAIPinsLunaAndRequiresExplicitActivation(t *testing.T) {
+	t.Setenv("OPENPOST_DIRECT_OPENAI", "false")
+	t.Setenv("OPENAI_API_KEY", "example")
+	t.Setenv("OPENPOST_AI_API_KEY", "legacy")
+	t.Setenv("OPENPOST_AI_BASE_URL", "")
+	require.Empty(t, Load().OpenAIAPIKey)
+	t.Setenv("OPENPOST_DIRECT_OPENAI", "true")
+	cfg := Load()
+	require.Empty(t, cfg.AIAPIKey)
+	require.Equal(t, "example", cfg.OpenAIAPIKey)
+	for _, model := range []string{cfg.EditorAgentModel, cfg.TextGenerationModel, cfg.MemeGenerationModel, cfg.ImageCaptionModel, cfg.EffectiveDecisionModel()} {
+		require.Equal(t, "gpt-6-luna", model)
+	}
+	require.NoError(t, cfg.ValidateManagedSettings())
+	cfg.AIBaseURL = "https://example.org"
+	require.ErrorContains(t, cfg.ValidateManagedSettings(), "OPENPOST_AI_BASE_URL")
+	cfg.AIBaseURL = ""
+	cfg.OpenAIAPIKey = ""
+	require.ErrorContains(t, cfg.ValidateManagedSettings(), "OPENAI_API_KEY")
+}
+
+func TestDirectOpenAIMountedKeyWithLegacyCloudRouting(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(keyFile, []byte("project-key\n"), 0600))
+	t.Setenv("OPENPOST_DIRECT_OPENAI", "true")
+	t.Setenv("OPENAI_API_KEY_FILE", keyFile)
+	t.Setenv("OPENROUTER_API_KEY", "old-project")
+	t.Setenv("OPENPOST_IMAGE_CAPTION_PROVIDER", "azure/eu")
+	t.Setenv("OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR", "true")
+	cfg := Load()
+	require.NoError(t, cfg.ValidateManagedSettings())
+	require.Equal(t, "project-key", cfg.OpenAIAPIKey)
+	require.Empty(t, cfg.AIAPIKey)
+	require.Empty(t, cfg.ContentAIProvider)
+	require.False(t, cfg.EffectiveDecisionRequireZDR())
+	require.False(t, cfg.ImageCaptionRequireZDR)
 }

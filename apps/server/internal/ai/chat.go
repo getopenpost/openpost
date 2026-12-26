@@ -102,9 +102,15 @@ type openRouterChatDelta struct {
 }
 
 func (o *OpenRouter) Chat(ctx context.Context, request ChatRequest, onText func(string)) (ChatResult, error) {
+	if o.direct {
+		request.ReasoningEffort = ReasoningEffortNone
+	}
 	params, options, err := buildOpenRouterChat(request, o.provider, o.requireZDR, o.customEndpoint)
 	if err != nil {
 		return ChatResult{}, err
+	}
+	if o.direct {
+		options = append(options, option.WithMaxRetries(0), option.WithJSONSet("store", false))
 	}
 	stream := o.client.Chat.Completions.NewStreaming(ctx, params, options...)
 	defer func() { _ = stream.Close() }()
@@ -124,14 +130,14 @@ func (o *OpenRouter) Chat(ctx context.Context, request ChatRequest, onText func(
 			continue
 		}
 		if delta.Usage != nil {
-			result.Usage = openRouterUsage(*delta.Usage)
+			result.Usage = o.completionUsage(request.Model, *delta.Usage)
 		}
 		answer.add(delta)
 	}
 	answer.finish(&result)
 	// Usage read so far still belongs to the caller's accounting record.
 	if err := stream.Err(); err != nil {
-		return result, sanitizeOpenRouterError(err)
+		return result, o.providerError(err)
 	}
 	if err := ctx.Err(); err != nil {
 		return result, err

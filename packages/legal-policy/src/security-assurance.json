@@ -135,7 +135,8 @@
       "customer_or_provider": "Customers choose social, identity, stock-media, and AI-triggering actions. Each selected provider controls its service, API, logs, and provider-side data.",
       "evidence": [
         "apps/server/internal/platform/adapter.go",
-        "apps/server/internal/ai/openrouter.go",
+        "apps/server/internal/ai/openai_direct.go",
+        "apps/server/internal/ai/openai_images.go",
         "packages/legal-policy/src/managed-service.json"
       ]
     }

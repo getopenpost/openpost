@@ -1,8 +1,18 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-12-24",
+  "reviewed_on": "2026-12-26",
   "scope": "This register records material changes to the official hosted-service legal documents. Spelling, formatting, and link corrections that do not change meaning are not separate entries.",
   "entries": [
+    {
+      "document": "privacy",
+      "version": "2026-12-26",
+      "effective_date": "2026-12-26",
+      "url": "https://openpo.st/privacy",
+      "changes": [
+        "OpenPost Cloud sends AI requests directly to OpenAI’s global API. Processing can take place outside the EU. OpenAI may keep request content in abuse monitoring logs for up to 30 days by default, with legal and safety exceptions.",
+        "Explained which inputs each tool sends and how administrators review AI usage and estimated costs."
+      ]
+    },
     {
       "document": "privacy",
       "version": "2026-12-25",

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Color picker',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'Every color people choose themselves, with brand and recent colors first.',
 	source: '@openpost/ui/components/color-picker',
 	recipes: ['input', 'popover'],

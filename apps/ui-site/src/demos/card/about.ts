@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Card',
-	group: 'Layout',
+	group: 'Components',
 	summary: 'Holds one thing that stands on its own. Lists use hairlines, not cards.',
 	source: '@openpost/ui/components/card',
 	recipes: ['card'],

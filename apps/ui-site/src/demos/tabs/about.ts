@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Tabs',
-	group: 'Navigation',
+	group: 'Components',
 	summary: 'Switches between peer views of one page. The theme decides how they look.',
 	source: '@openpost/ui/components/tabs',
 	recipes: ['tabs'],

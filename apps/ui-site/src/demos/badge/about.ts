@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Badge',
-	group: 'Feedback',
+	group: 'Components',
 	summary: 'A word or two of status. Hide zero counts.',
 	source: '@openpost/ui/components/badge',
 	recipes: ['badge'],

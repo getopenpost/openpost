@@ -10,9 +10,9 @@
 		type ThemeTypographyRole,
 		type ThemeTypographyRoleTokens
 	} from '@openpost/ui/themes/contracts';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import { draft } from '#lib/theme/draft.svelte.ts';
 	import { worn } from '#lib/theme/worn.svelte.ts';
-	import Choices from './choices.svelte';
 	import ColorRow from './color-row.svelte';
 	import { COLOR_GROUPS, rowsWith } from './colors.ts';
 	import { fontOptions } from './fonts.ts';
@@ -85,15 +85,16 @@
 
 <Section title="Colors" open={!about}>
 	{#if theme.supportedSchemes.length > 1}
-		<Choices
+		<SegmentedControl
+			fill
 			label="Mode"
 			class="mb-2"
 			value={worn.scheme}
 			options={[
-				{ id: 'light', name: 'Light' },
-				{ id: 'dark', name: 'Dark' }
+				{ value: 'light', label: 'Light' },
+				{ value: 'dark', label: 'Dark' }
 			]}
-			onchoose={setMode}
+			onchange={setMode}
 		/>
 	{/if}
 	{#each COLOR_GROUPS as group (group.title)}
@@ -169,15 +170,16 @@
 		change={(from, value) => withCorners(from, { borderWidth: `${value}px` })}
 	/>
 	<Row label="Lines">
-		<Choices
+		<SegmentedControl
+			fill
 			label="Lines"
 			value={scheme.shape.borderStyle}
 			options={[
-				{ id: 'solid', name: 'Solid' },
-				{ id: 'dashed', name: 'Dashed' }
+				{ value: 'solid', label: 'Solid' },
+				{ value: 'dashed', label: 'Dashed' }
 			]}
 			class="w-44"
-			onchoose={(borderStyle) => draft.change(withCorners(theme, { borderStyle }))}
+			onchange={(borderStyle) => draft.change(withCorners(theme, { borderStyle }))}
 		/>
 	</Row>
 	<Range
@@ -215,30 +217,32 @@
 
 <Section title="Shadows, texture and motion">
 	<Row label="Shadows">
-		<Choices
+		<SegmentedControl
+			fill
 			label="Shadows"
-			value={shadowOf(scheme)}
+			value={shadowOf(scheme) ?? ''}
 			options={[
-				{ id: 'none', name: 'None' },
-				{ id: 'soft', name: 'Soft' },
-				{ id: 'deep', name: 'Deep' }
+				{ value: 'none', label: 'None' },
+				{ value: 'soft', label: 'Soft' },
+				{ value: 'deep', label: 'Deep' }
 			]}
 			class="w-52"
-			onchoose={(id) => draft.change(withShadow(theme, id))}
+			onchange={(id) => draft.change(withShadow(theme, id))}
 		/>
 	</Row>
 	<Row label="Motion">
-		<Choices
+		<SegmentedControl
+			fill
 			label="Motion"
-			value={speedOf(scheme)}
+			value={speedOf(scheme) ?? ''}
 			options={[
-				{ id: 'off', name: 'Off' },
-				{ id: 'quick', name: 'Quick' },
-				{ id: 'normal', name: 'Normal' },
-				{ id: 'slow', name: 'Slow' }
+				{ value: 'off', label: 'Off' },
+				{ value: 'quick', label: 'Quick' },
+				{ value: 'normal', label: 'Normal' },
+				{ value: 'slow', label: 'Slow' }
 			]}
 			class="w-60"
-			onchoose={(id) => draft.change(withSpeed(theme, id))}
+			onchange={(id) => draft.change(withSpeed(theme, id))}
 		/>
 	</Row>
 	<Row label="Page texture">

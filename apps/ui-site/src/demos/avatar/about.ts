@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Avatar',
-	group: 'Data',
+	group: 'Components',
 	summary: 'A person or an account. Initials stand in for a missing picture.',
 	source: '@openpost/ui/components/avatar',
 	colors: ['surfaceSunken', 'mutedInk', 'border', 'actionFocal'],

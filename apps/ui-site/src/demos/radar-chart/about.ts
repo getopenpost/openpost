@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Radar chart',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'The profile of two or three things on the same measures.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

@@ -1,17 +1,9 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import { page } from '$app/state';
-	import { Button } from '@openpost/ui/components/button';
+	import { appPage } from '#lib/frame/pages.ts';
 
-	const routes = '../../../../../web/src/routes';
-	const pages = import.meta.glob<{ default: Component }>([
-		'../../../../../web/src/routes/+page.svelte',
-		'../../../../../web/src/routes/{today,calendar,publications,analytics,ideas,media,settings,workflows,studio,accounts,links}/+page.svelte',
-		'../../../../../web/src/routes/inbox/*/+page.svelte'
-	]);
-	const load = $derived<(typeof pages)[string] | undefined>(
-		pages[`${routes}${page.url.pathname.replace(/\/$/, '')}/+page.svelte`]
-	);
+	const load = $derived(appPage(page.url.pathname));
 	let Page = $state.raw<Component | null>(null);
 
 	$effect(() => {
@@ -23,11 +15,4 @@
 	});
 </script>
 
-{#if load}
-	{#if Page}<Page />{/if}
-{:else}
-	<div class="flex min-h-80 flex-col items-center justify-center gap-4 px-6 text-center">
-		<p class="text-sm text-muted-foreground">This page is not one of the examples.</p>
-		<Button variant="outline" onclick={() => history.back()}>Go back</Button>
-	</div>
-{/if}
+{#if Page}<Page />{/if}

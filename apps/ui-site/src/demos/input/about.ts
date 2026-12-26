@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Input',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'One line of text. Always give it a label.',
 	source: '@openpost/ui/components/input',
 	recipes: ['input'],

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Skeleton',
-	group: 'Feedback',
+	group: 'Components',
 	summary: 'Holds the shape of what is loading, so nothing moves when it arrives.',
 	source: '@openpost/ui/components/skeleton',
 	recipes: ['loadingState', 'decoration'],

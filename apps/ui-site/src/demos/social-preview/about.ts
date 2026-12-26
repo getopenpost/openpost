@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Social post preview',
-	group: 'Publishing',
+	group: 'OpenPost',
 	summary: 'How a post will look on each network. It keeps the network’s look, not your theme’s.',
 	source: '@openpost/social-preview',
 	demos: [

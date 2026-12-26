@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Pagination',
-	group: 'Navigation',
+	group: 'Components',
 	summary: 'Steps through a long list whose length is known.',
 	source: '@openpost/ui/components/pagination',
 	recipes: ['pagination', 'button'],

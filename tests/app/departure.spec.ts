@@ -112,4 +112,13 @@ test("a post goes live network by network and says which one needs help", async 
     "href",
     /account_id=account-two/,
   );
+
+  // Its page still offers the next post, also to someone whose app starts on Today.
+  answer = { status: "publishing", first: { status: "publishing" }, second: waiting };
+  await page.evaluate(() => localStorage.setItem("openpost-landing", "today"));
+  await page.goto(`/publications/departing-post?workspace_id=${workspace.id}`);
+  await expect(page.getByRole("heading", { name: "Going out", exact: true })).toBeVisible();
+  answer = { status: "published", first: live, second: { ...live, delivery: "live" } };
+  await view.getByRole("link", { name: "New post", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Post text", exact: true })).toBeFocused();
 });

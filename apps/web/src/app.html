@@ -39,6 +39,14 @@
 			let startWorkspace;
 			let startsInComposer = false;
 			try {
+				// A new post someone asked for stays through a refresh or Back. Any other page load opens
+				// the start page they chose. /compose asks for one by its address, also in a new tab.
+				const [load] = performance.getEntriesByType('navigation');
+				const fromApp = document.referrer.startsWith(location.origin + '/');
+				if (location.pathname === '/compose')
+					sessionStorage.setItem('openpost-composer-open', 'true');
+				else if (location.pathname !== '/' || (load?.type === 'navigate' && !fromApp))
+					sessionStorage.removeItem('openpost-composer-open');
 				startWorkspace = JSON.parse(localStorage.getItem('openpost_current_workspace'));
 				const landing = localStorage.getItem('openpost-landing');
 				startsInComposer =

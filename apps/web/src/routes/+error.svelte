@@ -30,6 +30,7 @@
 
 	const links = {
 		home: resolve('/'),
+		newPost: resolve('compose'),
 		activity: resolve('publications'),
 		calendar: resolve('calendar'),
 		media: resolve('media')

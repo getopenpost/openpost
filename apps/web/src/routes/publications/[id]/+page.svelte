@@ -36,6 +36,7 @@
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { followNewPostLink, newPostHref } from '#lib/new-post-link.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationStatusLabel } from '#lib/publication-status.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -611,7 +612,10 @@
 					>
 						{#snippet next()}
 							{#if canEdit}
-								<Button class="pointer-coarse:h-11" href={resolve('/')}
+								<Button
+									class="pointer-coarse:h-11"
+									href={newPostHref}
+									onclick={(event: MouseEvent) => followNewPostLink(event)}
 									>{m.common_new_post()}</Button
 								>
 							{/if}

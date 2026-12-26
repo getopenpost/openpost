@@ -15,6 +15,7 @@
 		supportURL?: string;
 		links?: {
 			home: string;
+			newPost: string;
 			activity: string;
 			calendar: string;
 			media: string;
@@ -30,6 +31,7 @@
 		supportURL = 'mailto:rodrigo@openpo.st',
 		links = {
 			home: '/',
+			newPost: '/compose',
 			activity: '/publications',
 			calendar: '/calendar',
 			media: '/media'
@@ -107,7 +109,12 @@
 			{#if recovery.showDestinations}
 				<nav aria-label={m.app_error_destinations()}>
 					<div class="grid gap-2 sm:grid-cols-2">
-						<Button href={links.home} variant="outline" class="min-h-11 w-full justify-start">
+						<Button
+							href={links.newPost}
+							variant="outline"
+							class="min-h-11 w-full justify-start"
+							data-sveltekit-reload
+						>
 							<ThemeIcon role="compose" data-icon="inline-start" />
 							{m.common_new_post()}
 						</Button>

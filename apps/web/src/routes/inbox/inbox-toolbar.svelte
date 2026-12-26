@@ -58,7 +58,7 @@
 		bind:value={() => filters.search, (search) => update({ search })}
 		clearLabel={m.posts_clear_search()}
 		onclear={() => update({ search: '' })}
-		class="min-w-0 flex-1 basis-32 max-sm:basis-full [&_input]:h-11 sm:[&_input]:h-9"
+		class="w-48 min-w-0 flex-1 max-sm:basis-full [&_input]:h-11 sm:[&_input]:h-9"
 	/>
 	<div class="flex min-w-0 items-center gap-2 max-sm:w-full max-sm:justify-between">
 		<InboxReadSwitch

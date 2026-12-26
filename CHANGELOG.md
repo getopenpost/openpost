@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.39.0] - 2026-12-26
+
+### Added
+
+- Right after you connect an account, OpenPost asks what to sync: direct messages, comments and mentions, analytics, and Grow where the network has it. Skip it to keep the defaults, or change it later in the account's details. [Watch the demo](https://openpo.st/changelog-clips/choose-what-to-sync.mp4)
+
+### Changed
+
+- An empty Inbox now says what will arrive there: comments on posts you publish with OpenPost, and mentions and reviews from the last 30 days. Older comments aren't imported.
+
 ## [9.38.1] - 2026-12-26
 
 ### Fixed

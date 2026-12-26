@@ -11,14 +11,14 @@ Export the sequence as a video, audio file or image sequence, or send it to your
 The banner across the top of the export dialog tells you which export path applies before you start:
 
 - **Instant export**: copies the original video and audio packets straight through with no re-encoding. Quality matches the source and export finishes in about a second.
-- **Export**: renders the video whenever you added effects, reframing, color grading, or incompatible sources. Where SDR H.264 footage fills the frame, the export keeps the original coded pictures across mid-GOP cuts and under text, captions, timers, shapes, and images. Recordings with reordered frames (B-frames) keep their pictures on uncovered stretches and render under overlays. Those parts finish several times faster and preserve source quality outside the edited area. The **Small file** preset always encodes everything again.
+- **Export**: renders the video whenever you added text, effects, transitions, color changes, reframing, or clips in different formats. Where an H.264 clip fills the frame as recorded, the export copies its original pictures, also when you cut in the middle of the clip or put text, captions, a timer or an image on top. Those parts finish several times faster and keep their quality. HDR clips and the **Small file** preset are always rendered.
 
 While you pause editing, OpenPost prepares your export in the background with your last export settings. Opening the Export dialog prepares the rest at full speed. After a small change, only the parts you changed are rendered again, and the time estimate counts only what is left. To turn this off, open **Editor settings** > **General** and switch off **Prepare exports while I edit**.
 
 When a cut, setting, or source prevents copying, open **Details** in the banner to see the exact reason and a one-click fix:
 
 - **Make it instant**: snaps blocked cuts to clean keyframe boundaries in one undoable edit (showing the time difference first).
-- **Use Standard** or **Use High**: switches away from **Draft** or raises the quality cap when a high-bitrate clip (such as 4K footage) would otherwise re-encode.
+- **Use Standard** or **Use High**: picks a quality that keeps the original pictures, for example when **Draft** is selected or a 4K clip has a high bitrate.
 - **Use source size** or **Use** the source format or codec: matches the output settings to your footage.
 - **Show on timeline**: jumps straight to the clip or overlay that needs rendering.
 

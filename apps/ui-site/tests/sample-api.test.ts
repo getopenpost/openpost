@@ -55,15 +55,15 @@ describe('the sample API', () => {
 		expect(await response.text()).toBe('');
 	});
 
-	test('refuses a write without a sample', async () => {
+	test('refuses a request without a sample', async () => {
 		const response = await call('/media/tags', 'POST');
 		expect(response.status).toBe(409);
-		expect((await response.json()).detail).toContain('nothing is saved');
+		expect((await response.json()).detail).toContain('sample page');
 	});
 
 	test('keeps every API request in the browser, known or not', async () => {
 		await call('/media/tags');
-		expect((await call('/unknown')).status).toBe(404);
+		expect((await call('/unknown')).status).toBe(409);
 		await call('/unknown', 'DELETE');
 		expect(reached).toEqual([]);
 	});

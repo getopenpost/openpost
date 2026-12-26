@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Select',
-	group: 'Forms',
+	group: 'Components',
 	summary: 'Pick from a short, known list.',
 	source: '@openpost/ui/components/select',
 	recipes: ['select'],

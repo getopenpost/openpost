@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Line chart',
-	group: 'Data',
+	group: 'Charts',
 	summary: 'Compares how several things move over time.',
 	source: '@openpost/ui/components/dither',
 	recipes: ['decoration'],

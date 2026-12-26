@@ -452,6 +452,20 @@ export const analyticsSamples: Samples = {
 	'/analytics/posts/{publication_id}': {
 		get: ({ params }) => ({ items: resultsOf(params.publication_id).map(content) })
 	},
+	'/workspaces/{workspace_id}/links/report': {
+		get: {
+			breakdowns: [],
+			clicks: 0,
+			daily: [],
+			days: 30,
+			has_attributable_links: false,
+			links: [],
+			network: [],
+			partial: false,
+			placements: [],
+			updated_at: iso(now)
+		}
+	},
 	'/analytics/refresh': { post: { message: 'Queued', queued: accounts.length } }
 };
 

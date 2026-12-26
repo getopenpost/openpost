@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Panel',
-	group: 'Overlays',
+	group: 'Components',
 	summary: 'Creates or edits one thing from a list, or holds a form with four or more fields.',
 	source: '@openpost/ui/components/panel',
 	recipes: ['dialog'],

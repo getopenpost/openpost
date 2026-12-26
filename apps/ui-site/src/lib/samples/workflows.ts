@@ -158,7 +158,29 @@ function toggle(id: string, enabled: boolean): Workflow {
 }
 
 export const workflowSamples: Samples = {
-	'/workflows': { get: () => workflows },
+	'/workflows': {
+		get: () => workflows,
+		post: async ({ json }) => {
+			const {
+				$schema: _,
+				expected_revision: __,
+				...input
+			} = await json<Schemas['WorkflowSaveRequest']>();
+			const stamp = iso(new Date());
+			const added: Workflow = {
+				...input,
+				id: crypto.randomUUID(),
+				workspace_id: workspaceID,
+				enabled: false,
+				published_revision: 0,
+				revision: 1,
+				created_at: stamp,
+				updated_at: stamp
+			};
+			workflows = [added, ...workflows];
+			return added;
+		}
+	},
 	'/workflows/{id}': { get: ({ params }) => workflows.find(({ id }) => id === params.id)! },
 	'/workflows/{id}/publish': { post: ({ params }) => toggle(params.id, true) },
 	'/workflows/{id}/pause': { post: ({ params }) => toggle(params.id, false) },

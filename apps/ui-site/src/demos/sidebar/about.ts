@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Sidebar',
-	group: 'Navigation',
+	group: 'Components',
 	summary: 'The app’s main navigation. The most used pages come first.',
 	source: '@openpost/ui/components/sidebar',
 	recipes: ['navigation'],

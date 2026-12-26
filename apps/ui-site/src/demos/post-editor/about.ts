@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Post editor',
-	group: 'Publishing',
+	group: 'OpenPost',
 	summary: 'Where a post is written. It keeps plain text and adds mentions.',
 	source: '@openpost/ui/components/post-editor',
 	colors: ['ink', 'mutedInk', 'caret', 'link', 'selection'],

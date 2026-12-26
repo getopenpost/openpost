@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Account picker',
-	group: 'Publishing',
+	group: 'OpenPost',
 	summary: 'Choose where something goes. A search field appears from eight accounts up.',
 	source: '@openpost/web/lib/components/account-picker/list.svelte',
 	recipes: ['checkbox', 'input'],

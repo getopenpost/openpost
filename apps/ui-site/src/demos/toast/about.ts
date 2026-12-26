@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Toast',
-	group: 'Feedback',
+	group: 'Components',
 	summary: 'Reports what happened when the screen does not show it, or carries the way back.',
 	source: '@openpost/ui/components/sonner',
 	recipes: ['toast'],

@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Command',
-	group: 'Navigation',
+	group: 'Components',
 	summary: 'Finds and runs anything by typing.',
 	source: '@openpost/ui/components/command',
 	recipes: ['dialog'],

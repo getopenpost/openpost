@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Section loading',
-	group: 'Feedback',
+	group: 'Components',
 	summary: 'Holds the place of a small section. A quick load shows nothing at all.',
 	source: '@openpost/web/lib/components/section-loading.svelte',
 	recipes: ['loadingState', 'decoration'],

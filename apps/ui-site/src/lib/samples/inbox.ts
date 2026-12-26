@@ -3,6 +3,7 @@ import { postOf, renditionID } from './posts.ts';
 import {
 	accountByID,
 	accountOf,
+	accounts,
 	iso,
 	logo,
 	minutesAgo,
@@ -292,6 +293,30 @@ export const conversations = [
 	)
 ];
 
+const direct = (
+	{ id, counterpart_handle }: Schemas['Conversation'],
+	body: string,
+	created_at: string,
+	outgoing = false
+): Schemas['DirectMessage'] => ({
+	id: `${id}-${created_at}`,
+	workspace_id: workspaceID,
+	conversation_id: id,
+	remote_message_id: `${id}-${created_at}`,
+	author_remote_id: outgoing ? workspaceID : counterpart_handle,
+	direction: outgoing ? 'outbound' : 'inbound',
+	body,
+	attachments_json: '[]',
+	send_status: outgoing ? 'sent' : '',
+	error_message: '',
+	created_at,
+	updated_at: created_at
+});
+const chatOf = (id: string) => conversations.find((chat) => chat.id === id)!;
+let messages = conversations.map((chat) =>
+	direct(chat, chat.last_message_preview, chat.last_message_at!)
+);
+
 const unread = () => items.filter((item) => !item.read_at && !item.archived_at).length;
 export const waitingComments = () => items.filter((item) => item.triage?.needs_reply);
 
@@ -320,6 +345,7 @@ export const inboxSamples: Samples = {
 			return { items: found, total: found.length, sync_states: [], triage_enabled: true };
 		}
 	},
+	'/engagement/refresh': { post: { queued: accounts.length, status: 'queued' } },
 	'/engagement/triage': { get: { available: true, enabled: true } },
 	'/engagement/{item_id}': {
 		get: ({ params }) => {
@@ -353,6 +379,22 @@ export const inboxSamples: Samples = {
 	'/messages': {
 		get: { items: conversations, total: conversations.length, sync_states: [] }
 	},
+	'/messages/{conversation_id}': {
+		get: ({ params }) => ({
+			conversation: chatOf(params.conversation_id),
+			items: messages.filter((message) => message.conversation_id === params.conversation_id)
+		})
+	},
+	'/messages/{conversation_id}/state': { post: null },
+	'/messages/{conversation_id}/send': {
+		post: async ({ params, json }) => {
+			const { message } = await json<Schemas['SendMessageInputBody']>();
+			const sent = direct(chatOf(params.conversation_id), message, iso(new Date()), true);
+			messages = [...messages, sent];
+			return sent;
+		}
+	},
+	'/messages/refresh': { post: { queued: accounts.length, status: 'queued' } },
 	'/people/regulars': { get: { items: [] } },
 	'/people/person': { get: {} }
 };

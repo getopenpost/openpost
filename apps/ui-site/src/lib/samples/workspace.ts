@@ -139,29 +139,31 @@ let notifications: Schemas['UserNotification'][] = [
 const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
 
+let marta: Schemas['UserProfile'] = {
+	avatar_url: '',
+	composer_experience: 'unified',
+	created_at: '2026-01-12T09:00:00Z',
+	display_name: 'Marta Reis',
+	email: 'marta@example.com',
+	email_verified: true,
+	has_password: true,
+	id: martaID,
+	is_admin: false,
+	is_managed: false,
+	legal_acceptance_required: false,
+	password_usable: true,
+	public_profile_enabled: false,
+	public_profile_visible_fields: [],
+	username: 'marta'
+};
+
 export const workspaceSamples: Samples = {
 	'/app/bootstrap': {
 		get: {
 			authenticated: true,
 			selected_workspace_id: workspaceID,
 			selected_workspace_settings: settings,
-			user: {
-				avatar_url: '',
-				composer_experience: 'unified',
-				created_at: '2026-01-12T09:00:00Z',
-				display_name: 'Marta Reis',
-				email: 'marta@example.com',
-				email_verified: true,
-				has_password: true,
-				id: martaID,
-				is_admin: false,
-				is_managed: false,
-				legal_acceptance_required: false,
-				password_usable: true,
-				public_profile_enabled: false,
-				public_profile_visible_fields: [],
-				username: 'marta'
-			},
+			user: marta,
 			workspaces: [
 				{
 					avatar_url: logo,
@@ -182,6 +184,24 @@ export const workspaceSamples: Samples = {
 					sso_required: false
 				}
 			]
+		}
+	},
+	'/auth/config': {
+		get: {
+			email_verification_required: false,
+			legal_acceptance_required: false,
+			password_reset_enabled: true,
+			public_profiles_enabled: true,
+			purchase_choice_required: false,
+			registration_enabled: true,
+			waitlist_enabled: false,
+			work_account_sign_in: false
+		}
+	},
+	'/auth/profile': {
+		patch: async ({ json }) => {
+			const { $schema: _, ...input } = await json<Schemas['UpdateProfileInputBody']>();
+			return (marta = { ...marta, ...input });
 		}
 	},
 	'/telemetry/config': {

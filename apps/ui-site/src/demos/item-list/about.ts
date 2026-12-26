@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Item list',
-	group: 'Data',
+	group: 'Components',
 	summary: 'Rows of things people open. The “…” button and a right click show the same menu.',
 	source: '@openpost/web/lib/components/item-list.svelte',
 	recipes: ['list', 'popover', 'badge'],

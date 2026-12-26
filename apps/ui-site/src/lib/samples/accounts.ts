@@ -1,5 +1,12 @@
 import type { Samples } from './api.ts';
-import { accounts, logo, minutesAgo, workspaceID, type SampleAccount } from './world.ts';
+import {
+	accountByID,
+	accounts,
+	logo,
+	minutesAgo,
+	workspaceID,
+	type SampleAccount
+} from './world.ts';
 
 const createdAt = '2026-01-14T10:00:00Z';
 
@@ -38,6 +45,16 @@ export const accountSamples: Samples = {
 			messaging_supported: supported(account, 'messaging'),
 			thread_replies_supported: ['threads', 'bluesky', 'mastodon'].includes(account.platform)
 		}))
+	},
+	'/accounts/{account_id}/post-imports': {
+		get: ({ params }) => ({
+			account_id: params.account_id,
+			enabled: false,
+			platform: accountByID(params.account_id)!.platform,
+			posts: [],
+			status: 'off',
+			supported: true
+		})
 	},
 	'/social-sets': {
 		get: [

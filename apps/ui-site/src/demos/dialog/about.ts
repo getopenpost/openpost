@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Dialog',
-	group: 'Overlays',
+	group: 'Components',
 	summary:
 		'One question, or up to about three fields. It never scrolls; a longer form goes in a panel.',
 	source: '@openpost/ui/components/dialog',

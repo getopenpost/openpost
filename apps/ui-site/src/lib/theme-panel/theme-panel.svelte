@@ -1,26 +1,30 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import type { ThemeIconRole } from '@openpost/ui/themes/contracts';
+	import type { ThemeIconRole, ThemeManifest } from '@openpost/ui/themes/contracts';
+	import RenameDialog from '@openpost/web/lib/components/rename-dialog.svelte';
 	import { toast } from 'svelte-sonner';
 	import { draft } from '#lib/theme/draft.svelte.ts';
 	import Basics from './basics.svelte';
-	import Choices from './choices.svelte';
 	import { themeCss } from './css.ts';
 	import Details from './details.svelte';
 	import ImportTheme from './import-theme.svelte';
 	import { panel } from './panel.svelte.ts';
 	import UseTheme from './use-theme.svelte';
+	import { worn } from '#lib/theme/worn.svelte.ts';
 
 	let using = $state(false);
 	let importing = $state(false);
 
-	function rename(event: Event & { currentTarget: HTMLInputElement }) {
-		const name = event.currentTarget.value.trim();
-		if (name) draft.change({ ...draft.theme, name });
-		event.currentTarget.value = draft.theme.name;
+	let renaming = $state(false);
+
+	function remove() {
+		const { name } = draft.theme;
+		const back = draft.remove();
+		toast(`${name} deleted`, { action: { label: 'Undo', onClick: back } });
 	}
 
 	async function copyCss() {
@@ -32,6 +36,14 @@
 		}
 	}
 </script>
+
+{#snippet dot(theme: ThemeManifest)}
+	<span
+		class="size-3 shrink-0 rounded-full border border-foreground/15"
+		style:background={(theme.schemes[worn.scheme] ?? theme.schemes.light ?? theme.schemes.dark)
+			?.colors.actionFocal}
+	></span>
+{/snippet}
 
 {#snippet action(role: ThemeIconRole, label: string, run: () => void, disabled = false)}
 	<Tip {label}>
@@ -45,14 +57,36 @@
 
 <div class="flex shrink-0 flex-col gap-3 border-b border-border px-4 pt-2.5 pb-3">
 	<div class="flex items-center gap-0.5">
-		<input
-			class="-ms-2 h-8 min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent px-2 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-base"
-			value={draft.theme.name}
-			maxlength={80}
-			aria-label="Theme name"
-			onchange={rename}
-			onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-		/>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} variant="ghost" class="-ms-2 min-w-0 shrink justify-start px-2">
+						{@render dot(draft.theme)}
+						<span class="truncate" dir="auto">{draft.theme.name}</span>
+						<ThemeIcon role="chevron-down" class="text-muted-foreground" />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content align="start" class="min-w-56">
+				<DropdownMenu.Label>Your themes</DropdownMenu.Label>
+				<DropdownMenu.RadioGroup value={draft.key} onValueChange={(key) => draft.choose(key)}>
+					{#each draft.all as { key, theme } (key)}
+						<DropdownMenu.RadioItem value={key}>
+							{@render dot(theme)}
+							<span class="truncate" dir="auto">{theme.name}</span>
+						</DropdownMenu.RadioItem>
+					{/each}
+				</DropdownMenu.RadioGroup>
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item onSelect={() => draft.create()}
+					><ThemeIcon role="add" />New theme</DropdownMenu.Item
+				>
+				<DropdownMenu.Item onSelect={() => (importing = true)}
+					><ThemeIcon role="upload" />Import a theme</DropdownMenu.Item
+				>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+		<span class="flex-1"></span>
 		{@render action('undo', 'Undo', () => draft.undo(), !draft.canUndo)}
 		{@render action('redo', 'Redo', () => draft.redo(), !draft.canRedo)}
 		<DropdownMenu.Root>
@@ -64,8 +98,11 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
-				<DropdownMenu.Item onSelect={() => (importing = true)}
-					><ThemeIcon role="upload" />Import a theme</DropdownMenu.Item
+				<DropdownMenu.Item onSelect={() => (renaming = true)}
+					><ThemeIcon role="edit" />Rename</DropdownMenu.Item
+				>
+				<DropdownMenu.Item onSelect={() => draft.duplicate()}
+					><ThemeIcon role="copy" />Duplicate</DropdownMenu.Item
 				>
 				<DropdownMenu.Item onSelect={copyCss}
 					><ThemeIcon role="code" />Copy CSS variables</DropdownMenu.Item
@@ -77,17 +114,24 @@
 					onSelect={() => draft.startOver()}
 					><ThemeIcon role="history" />Start over</DropdownMenu.Item
 				>
+				<DropdownMenu.Item
+					variant="destructive"
+					disabled={draft.all.length < 2}
+					reason="This is your only theme"
+					onSelect={remove}><ThemeIcon role="delete" />Delete</DropdownMenu.Item
+				>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</div>
-	<Choices
+	<SegmentedControl
+		fill
 		label="Settings"
 		value={panel.tab}
 		options={[
-			{ id: 'basics', name: 'Basics' },
-			{ id: 'details', name: 'Details' }
+			{ value: 'basics', label: 'Basics' },
+			{ value: 'details', label: 'Details' }
 		]}
-		onchoose={(tab) => (panel.tab = tab)}
+		onchange={(tab) => (panel.tab = tab)}
 	/>
 </div>
 
@@ -103,3 +147,12 @@
 
 <UseTheme bind:open={using} />
 <ImportTheme bind:open={importing} />
+<RenameDialog
+	bind:open={renaming}
+	title="Rename theme"
+	description="People see this name when they choose a theme."
+	label="Theme name"
+	initialValue={draft.theme.name}
+	maxLength={80}
+	onConfirm={(name) => void draft.change({ ...draft.theme, name })}
+/>

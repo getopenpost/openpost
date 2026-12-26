@@ -2,7 +2,7 @@ import type { About } from '#lib/demos/registry.ts';
 
 export default {
 	name: 'Mention list',
-	group: 'Publishing',
+	group: 'OpenPost',
 	summary: 'The people a mention can name. The post editor opens it.',
 	source: '@openpost/ui/components/mention-list.svelte',
 	colors: ['surfaceRaised', 'ink', 'mutedInk', 'border', 'selection'],

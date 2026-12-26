@@ -1,15 +1,18 @@
-import type { paths } from '@openpost/api-contract';
+import type { components, paths } from '@openpost/api-contract';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
+/** What a call answers with. Null stands for "done, nothing to say", where the contract has that. */
 type JsonBody<Operation> = Operation extends { responses: infer Responses }
-	? {
-			[Status in keyof Responses & (200 | 201 | 202)]: Responses[Status] extends {
-				content: { 'application/json': infer Body };
-			}
-				? Body
-				: never;
-		}[keyof Responses & (200 | 201 | 202)]
+	?
+			| {
+					[Status in keyof Responses & (200 | 201 | 202)]: Responses[Status] extends {
+						content: { 'application/json': infer Body };
+					}
+						? Body
+						: never;
+			  }[keyof Responses & (200 | 201 | 202)]
+			| (204 extends keyof Responses ? null : never)
 	: never;
 
 export interface SampleRequest {
@@ -26,6 +29,11 @@ type Answer<Operation> =
 /** Answers for the app's own API addresses. The contract checks every one of them. */
 export type Samples = {
 	[Path in keyof paths]?: { [Verb in Method & keyof paths[Path]]?: Answer<paths[Path][Verb]> };
+} & {
+	/** The app reads this address too, although the contract does not list it. */
+	'/media/metadata'?: {
+		get?: (request: SampleRequest) => { media: components['schemas']['MediaListItem'][] };
+	};
 };
 
 interface Route {
@@ -82,7 +90,7 @@ export function installSampleApi(samples: Samples[]): void {
 				typeof answer === 'function'
 					? await answer({ params, query: url.searchParams, json: () => request.json() })
 					: answer;
-			return Response.json(body);
+			return body === null ? new Response(null, { status: 204 }) : Response.json(body);
 		}
 		if (import.meta.env.DEV) console.warn(`No sample for ${request.method} ${path}${url.search}`);
 		return request.method === 'GET'

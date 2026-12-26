@@ -1,9 +1,20 @@
 <script lang="ts">
-  import { Toaster as SonnerToaster, type ToasterProps as SonnerProps } from "svelte-sonner";
+  import {
+    Toaster as SonnerToaster,
+    toast,
+    type ToasterProps as SonnerProps,
+  } from "svelte-sonner";
   import { mode } from "mode-watcher";
   import { ProtectedIcon, ThemeIcon } from "../../themes/icons/index.js";
 
   let { ...restProps }: SonnerProps = $props();
+
+  /** A message that never leaves by itself needs a way out, unless its caller says no. */
+  $effect(() => {
+    for (const message of toast.getActiveToasts()) {
+      if ((message.duration ?? restProps.duration) === Infinity) message.closeButton ??= true;
+    }
+  });
 
   /** Long enough to read a message under a still pointer. */
   const REST_MS = 8000;
@@ -130,6 +141,35 @@
   :global([data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button]:hover) {
     background: var(--accent);
     color: var(--accent-foreground);
+  }
+
+  /* On touch the buttons keep the size of their text; the area around them takes the tap. */
+  @media (pointer: coarse) {
+    :global([data-sonner-toast][data-styled="true"] :is([data-button], [data-close-button])) {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    :global([data-sonner-toast][data-styled="true"] [data-button]) {
+      height: 1.75rem;
+      padding-inline: 0.625rem;
+      font-size: 0.8125rem;
+    }
+
+    :global([data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button]) {
+      position: relative;
+      width: 1.75rem;
+      height: 1.75rem;
+    }
+
+    :global(
+      [data-sonner-toast][data-styled="true"] :is([data-button], [data-close-button])::after
+    ) {
+      position: absolute;
+      inset: -0.5rem;
+      content: "";
+    }
   }
 
   @media (max-width: 600px) {

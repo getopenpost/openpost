@@ -1,6 +1,7 @@
 import { cleanup, render } from 'vitest-browser-svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import { toast } from 'svelte-sonner';
 import { Toaster } from '@openpost/ui/components/sonner';
 import AppToast from './app-toast.svelte';
 
@@ -29,4 +30,18 @@ it('dismisses the message once and runs the action it offered', async () => {
 
 	expect(onAction).toHaveBeenCalledOnce();
 	expect(onDismiss).toHaveBeenCalledOnce();
+});
+
+it('gives a message that stays a close button unless its caller says no', async () => {
+	render(Toaster);
+	toast('Leaves by itself');
+	toast('No way out', { duration: Infinity, closeButton: false });
+	toast('Stays', { duration: Infinity });
+	await expect.element(page.getByText('Stays')).toBeInTheDocument();
+
+	const close = page.getByRole('button', { name: 'Close toast' });
+	await expect.element(close).toBeInTheDocument();
+	expect(close.elements()).toHaveLength(1);
+	expect(close.element().closest('li')).toHaveTextContent('Stays');
+	toast.dismiss();
 });

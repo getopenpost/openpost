@@ -9,8 +9,7 @@
 <Button variant="outline" onclick={() => toast.info('Replies are turned off')}>Info</Button>
 <Button
 	variant="outline"
-	onclick={() =>
-		toast.warning('Bluesky needs to be connected again', { duration: Infinity, closeButton: true })}
+	onclick={() => toast.warning('Bluesky needs to be connected again', { duration: Infinity })}
 	>Warning</Button
 >
 <Button
@@ -18,8 +17,7 @@
 	onclick={() =>
 		toast.error('LinkedIn refused the post', {
 			description: 'The video is longer than 10 minutes.',
-			duration: Infinity,
-			closeButton: true
+			duration: Infinity
 		})}>Error</Button
 >
 <Button

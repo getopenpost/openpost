@@ -604,7 +604,7 @@ func (h *OAuthHandler) saveAccountAndRedirect(
 	if firstConnection {
 		return redirectResponse(h.composerConnectionURL(workspaceID, []string{account.ID})), nil
 	}
-	return redirectResponse(h.accountManagementRedirectURL()), nil
+	return redirectResponse(h.accountManagementSetupRedirectURL(workspaceID, []string{account.ID})), nil
 }
 
 func redirectResponse(location string) *huma.StreamResponse {
@@ -623,8 +623,16 @@ func (h *OAuthHandler) composerConnectionURL(workspaceID string, accountIDs []st
 	return h.frontendURL + "/?" + query.Encode()
 }
 
-func (h *OAuthHandler) accountManagementRedirectURL() string {
-	return h.frontendURL + "/settings?tab=accounts"
+func (h *OAuthHandler) accountManagementSetupRedirectURL(workspaceID string, accountIDs []string) string {
+	query := url.Values{}
+	query.Set("tab", "accounts")
+	if workspaceID != "" {
+		query.Set("workspace_id", workspaceID)
+	}
+	if len(accountIDs) > 0 {
+		query.Set("setup_accounts", strings.Join(accountIDs, ","))
+	}
+	return h.frontendURL + "/settings?" + query.Encode()
 }
 
 func (h *OAuthHandler) normalizedAccountConnectionResponse(workspaceID string, accounts []*models.SocialAccount, openFreshComposer bool) AccountConnectionResponse {

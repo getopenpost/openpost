@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import ComposeTextPost from './compose-text-post.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -26,6 +27,17 @@
 		(page.url.searchParams.get('account_ids') ?? '').split(',').filter(Boolean)
 	);
 	const initialMediaIds = $derived(page.url.searchParams.getAll('media_id'));
+	let featureSetupDone = $state(false);
+	const asksWhatToSync = $derived(
+		!featureSetupDone &&
+			initialAccountIds.length > 0 &&
+			Boolean(workspaceCtx.workspaces.find(({ id }) => id === initialWorkspaceId)?.can_edit)
+	);
+	const featureSetupPart = new OnDemand(
+		() => import('./account-feature-setup-dialog.svelte'),
+		() => asksWhatToSync,
+		() => (featureSetupDone = true)
+	);
 	const composerResetCounter = $derived(ui.composerResetCounter);
 	const toolDraftToken = $derived(page.url.searchParams.get('tool_draft') ?? '');
 	const toolDraftActor = $derived($auth.user?.id ?? '');
@@ -134,5 +146,12 @@
 				/>
 			</div>
 		{/key}
+	{/if}
+	{#if asksWhatToSync && initialWorkspaceId && featureSetupPart.component}
+		<featureSetupPart.component
+			workspaceId={initialWorkspaceId}
+			accountIds={initialAccountIds}
+			onDone={() => (featureSetupDone = true)}
+		/>
 	{/if}
 </div>

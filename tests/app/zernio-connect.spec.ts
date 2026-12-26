@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { seedConnectedAccount } from "./connection-link-fixture";
 import { addWorkspaceMember, authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 test.use({ serviceWorkers: "block" });
@@ -108,4 +109,64 @@ test("a member connects Instagram through Zernio and sees only the confirmed acc
     ],
     ["POST", "/api/v1/accounts/zernio/complete", { state }],
   ]);
+});
+
+test("connecting an account asks once what to sync, and only people who can choose", async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const owner = await registerUser(request, `owner-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, owner.token, "Studio");
+  const [first, second] = [seedConnectedAccount(workspace.id), seedConnectedAccount(workspace.id)];
+  await authenticatePage(page, owner.token);
+  const dialog = page.getByRole("dialog", { name: "Choose what to sync" });
+
+  // The first connection returns to the composer. Skipping lasts through a refresh.
+  await page.goto(`/?workspace_id=${workspace.id}&account_ids=${first}`);
+  await expect(dialog.getByRole("switch", { name: /Inbox activity/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Skip" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByTestId("compose-shell")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(dialog).toBeHidden();
+
+  // Later connections return to Accounts.
+  const back = `/settings?tab=accounts&workspace_id=${workspace.id}&setup_accounts=${second}`;
+  await page.goto(back);
+  await dialog.getByRole("switch", { name: /Grow/ }).click();
+  await dialog.getByRole("switch", { name: /Analytics/ }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/accounts$/);
+  const saved = await request.get(
+    `/api/v1/account-features?workspace_id=${workspace.id}&account_ids=${second}`,
+    { headers: { Authorization: `Bearer ${owner.token}` } },
+  );
+  const choices = Object.fromEntries(
+    (await saved.json()).map((state: { feature: string; stored_enabled: boolean }) => [
+      state.feature,
+      state.stored_enabled,
+    ]),
+  );
+  expect(choices).toMatchObject({ analytics: false, engagement: true, grow: true });
+
+  const approver = await addWorkspaceMember(
+    request,
+    owner.token,
+    workspace.id,
+    `approver-${randomUUID()}@example.com`,
+    "approver",
+  );
+  const context = await browser.newContext({ baseURL, serviceWorkers: "block" });
+  const approverPage = await context.newPage();
+  await authenticatePage(approverPage, approver.token);
+  await approverPage.goto(back.replace(second, first));
+  await expect(approverPage.getByTestId(`account-card-${first}`)).toBeVisible();
+  await expect(approverPage).toHaveURL(/\/accounts$/);
+  await approverPage.waitForLoadState("networkidle");
+  await expect(approverPage.getByRole("dialog")).toHaveCount(0);
+  await context.close();
 });

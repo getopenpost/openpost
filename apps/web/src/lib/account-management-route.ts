@@ -37,6 +37,7 @@ export interface AccountManagementURLState {
 	workspaceID: string;
 	cleanHref: string;
 	zernioState?: string;
+	setupAccountIDs?: string[];
 }
 
 export function isZernioCallback(params: Pick<URLSearchParams, 'has'>): boolean {
@@ -101,12 +102,23 @@ export function interpretAccountManagementURL(url: URL): AccountManagementURLSta
 		params.delete('error');
 	}
 
+	const setupAccountIDs = (params.get('setup_accounts') ?? '')
+		.split(',')
+		.map((id) => id.trim())
+		.filter(Boolean);
+	if (setupAccountIDs.length > 0) {
+		params.delete('setup_accounts');
+		params.delete('workspace_id');
+	}
+
 	const search = params.toString();
-	return {
+	const state: AccountManagementURLState = {
 		feedback,
-		workspaceID: feedback ? workspaceID : '',
+		workspaceID: feedback || setupAccountIDs.length > 0 ? workspaceID : '',
 		cleanHref: `${url.pathname}${search ? `?${search}` : ''}${url.hash}`
 	};
+	if (setupAccountIDs.length > 0) state.setupAccountIDs = setupAccountIDs;
+	return state;
 }
 
 export function presentAccountManagementFeedback(
@@ -219,10 +231,18 @@ export function readFediverseCodeContinuation():
 export function accountConnectionHref(
 	connection: components['schemas']['AccountConnectionResponse']
 ): string {
-	if (!connection.open_fresh_composer) return accountManagementReturnHref();
+	const accountIDs = (connection.account_ids ?? []).join(',');
+	if (!connection.open_fresh_composer) {
+		const params = new URLSearchParams({
+			tab: 'accounts',
+			workspace_id: connection.workspace_id,
+			setup_accounts: accountIDs
+		});
+		return `/settings?${params}`;
+	}
 	const params = new URLSearchParams({
 		workspace_id: connection.workspace_id,
-		account_ids: (connection.account_ids ?? []).join(',')
+		account_ids: accountIDs
 	});
 	return `/?${params}`;
 }

@@ -7,7 +7,7 @@ import { workspaceDemo, scheduleDemo } from "./workspace-schedule";
 import { historyDemo, securityDemo } from "./history-security";
 import { mentionDemo, exportDemo } from "./mention-export";
 import { analyticsShare } from "./analytics-share";
-import { openClientLinks } from "../app/connection-link-fixture";
+import { openClientLinks, seedConnectedAccount } from "../app/connection-link-fixture";
 import { openDisabledGrow } from "../app/find-people-fixture";
 import { repeatPostDemo } from "./repeat-post";
 import {
@@ -863,4 +863,30 @@ test("facebook-cover", async ({ page, request }) => {
   });
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(async () => (await saved()).thumbnail_media_id).toBeTruthy();
+});
+
+test("choose-what-to-sync", async ({ page, request }) => {
+  const { token } = await registerUser(request, "rosa@studio.example");
+  const workspace = await createWorkspace(request, token, "Acorn Studio");
+  const account = seedConnectedAccount(workspace.id, "acorn.bsky.social");
+  await authenticatePage(page, token);
+  await page.goto(`/accounts?workspace_id=${workspace.id}&setup_accounts=${account}`);
+  const dialog = page.getByRole("dialog", { name: "Choose what to sync" });
+  await expect(dialog).toBeVisible();
+  await record(page, async () => {
+    await page.waitForTimeout(1500);
+    await dialog.getByRole("switch", { name: /Direct messages/ }).click();
+    await page.waitForTimeout(1100);
+    await dialog.getByRole("switch", { name: /Grow/ }).click();
+    await page.waitForTimeout(1600);
+  });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  const saved = await request.get(
+    `/api/v1/account-features?workspace_id=${workspace.id}&account_ids=${account}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  expect(await saved.json()).toContainEqual(
+    expect.objectContaining({ feature: "grow", stored_enabled: true }),
+  );
 });

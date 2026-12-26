@@ -68,6 +68,7 @@
 	import { networkSetupGuide, openDocs } from '#lib/docs-links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import AccountFeaturePresentation from '#lib/components/account-feature-presentation.svelte';
+	import AccountFeatureSetupDialog from '#lib/components/account-feature-setup-dialog.svelte';
 	import PostImportSettings from '#lib/components/post-import-settings.svelte';
 	import type { components } from '#lib/api/types.js';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
@@ -1171,6 +1172,9 @@
 		fediverseModalOpen = true;
 	}
 
+	/** Accounts just connected here, until someone chooses what they sync. */
+	let featureSetup = $state.raw<{ workspaceId: string; accountIds: string[] } | null>(null);
+
 	async function finishConnection(
 		request: ConnectionRequest,
 		data: components['schemas']['AccountConnectionResponse'] | undefined,
@@ -1181,8 +1185,13 @@
 		if (!current()) return;
 		close();
 		onAccountsChanged();
-		if (onConnected) onConnected(data?.account_ids ?? []);
-		else if (data?.open_fresh_composer) await goto(resolveAppPath(accountConnectionHref(data)));
+		const accountIds = data?.account_ids ?? [];
+		if (data?.open_fresh_composer && !onConnected) {
+			// The composer asks what to sync.
+			await goto(resolveAppPath(accountConnectionHref(data)));
+		} else if (accountIds.length > 0 && canEditWorkspace) {
+			featureSetup = { workspaceId: request.workspaceID, accountIds };
+		} else onConnected?.(accountIds);
 	}
 
 	async function submitFediverseLogin() {
@@ -2732,5 +2741,17 @@
 		sets={socialSets}
 		setId={socialSetId}
 		reload={async () => void (await socialSetsQuery.refetch())}
+	/>
+{/if}
+
+{#if featureSetup}
+	<AccountFeatureSetupDialog
+		{...featureSetup}
+		{accounts}
+		onDone={() => {
+			const connected = featureSetup?.accountIds ?? [];
+			featureSetup = null;
+			onConnected?.(connected);
+		}}
 	/>
 {/if}

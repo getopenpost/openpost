@@ -4,6 +4,28 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.37.0] - 2026-12-26
+
+### Added
+
+- Instance admins can see estimated AI spending by feature, user, model or UTC day in Settings → Instance. Select a user to see what they used. Calls without a price are counted separately.
+
+### Changed
+
+- OpenPost Cloud uses OpenAI’s global API for writing, editor assistance, decisions and images. The updated privacy policy explains what each tool sends and how long OpenAI can keep it.
+- Self-hosted servers can use one OpenAI project key for all remote AI tools. Existing provider settings still work when direct OpenAI is off.
+- Speech cleanup uses Silero VAD 6.3 to find short pauses more accurately on your device. The speech detector download drops from 2.33 MB to 1.25 MB.
+- The Video Editor now uses Parakeet Ultra for the fast transcription option. The first time you pick it after updating, your browser downloads the new model.
+- Refreshing OpenPost is up to three times faster. Your browser keeps the page and your last accounts and Social Sets, shows them at once, and OpenPost corrects them if something changed. Signing out removes what your browser kept.
+- After an update, OpenPost replaces a page your browser kept with the new version, unless you are already using it.
+
+### Fixed
+
+- OpenPost no longer downloads some of its style files twice each time it opens.
+- OpenPost opens on the **Start page** you chose, also in a tab that showed the composer before. A new post you started yourself still stays when you refresh.
+- **New post** opens the composer in a new tab, on a sent post and on error pages, whatever your start page is.
+- Words typed while OpenPost opens stay in order. On a busy computer the cursor could jump to the front of the post for a moment.
+
 ## [9.36.0] - 2026-12-26
 
 ### Added

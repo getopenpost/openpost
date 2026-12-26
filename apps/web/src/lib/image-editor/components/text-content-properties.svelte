@@ -2,6 +2,8 @@
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { ControlRow, NumberControl, SelectRow } from '#lib/components/editor-density/index.ts';
+	import { formatNumber } from '#lib/components/editor-density/scrub-math.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import ImageEditorFontPicker from '#lib/components/editor-font-picker.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -82,6 +84,9 @@
 	let italic = $derived((selectedStyle?.font_style ?? layer?.text?.font_style) === 'italic');
 	let underline = $derived(Boolean(selectedStyle?.underline ?? layer?.text?.underline));
 
+	// 90, but 12.5.
+	const sizeText = (size: number) =>
+		formatNumber(size, Number.isInteger(Math.round(size * 10) / 10) ? 0 : 1, getLocaleTag());
 	let sizeBefore: number | null = null;
 
 	function setFontSize(font_size: number): void {
@@ -260,7 +265,7 @@
 				label={m.video_editor_text_size()}
 				value={layer.text.font_size ?? null}
 				min={1}
-				step={0.1}
+				format={sizeText}
 				describedBy={textRange ? textScopeID : undefined}
 				disabled={!editor.canEdit || layerLocked}
 				onbegin={() => (sizeBefore = layer.text!.font_size)}

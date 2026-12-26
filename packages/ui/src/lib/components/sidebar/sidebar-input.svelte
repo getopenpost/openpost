@@ -16,6 +16,7 @@
 	bind:value
 	data-slot="sidebar-input"
 	data-sidebar="input"
-	class={cn('h-8 w-full border-input bg-muted/20 dark:bg-muted/30', className)}
+	size="sm"
+	class={className}
 	{...restProps}
 />

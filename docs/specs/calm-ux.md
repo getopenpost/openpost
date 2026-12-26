@@ -14,7 +14,7 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 ## Visual system
 
 - Default theme: `dither-orange`, the Dithered style (`packages/ui/src/lib/themes/builtins/styles.ts`) in the Orange color (`colors.ts`). Built-in themes are any style in any color; a color replaces only accent tokens. Styles with a tinted canvas also take a tone (Warm, Gray, Slate). Saved organization and Workspace themes keep precedence.
-- Type: Geist. `text-sm` (14px) for controls and body; `text-xs` is 13px and the minimum outside editors. Editors set `data-density="editor"` and keep 12px. Never use arbitrary sizes under 13px outside editors.
+- Type: Geist. `text-sm` (14px) for controls and body; `text-xs` is 13px and the minimum outside editors. Dialogs, cards, popovers and menus read at 14px. Editors set `data-density="editor"` and keep 12px. Fields take a `size` (36, 32 or 24px) instead of height and text classes. Never use arbitrary sizes under 13px outside editors.
 - Sentence case. No uppercase tracking labels.
 - Separate regions with spacing and one soft border, never nested cards. Cards are for groups that act as one object.
 - Dither is the OpenPost signature: focal and primary buttons, charts, progress, skeletons, empty states, and brand moments. In the app, ordinary buttons rest plain, with a hairline and a faint shadow, and show the texture only while hovered or pressed. A focal or primary ramp stays under its label. Quiet buttons stay plain; disabled ones only fade. Public pages keep the texture on ordinary buttons.

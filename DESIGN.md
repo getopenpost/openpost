@@ -189,7 +189,7 @@ Organization themes are versioned visual documents. They may control semantic co
 
 **Character:** Manrope is friendly and softly rounded, matching the Converge mark. Other families may select an approved local type recipe, while the app-scale hierarchy and readable measure stay fixed. Monospace is a functional accent for identifiers, timestamps, counts, tokens, handles, and queue data; it is not a general "technical" costume.
 
-**Size floor:** `text-sm` (14px) is for controls and body; `text-xs` is 13px and the minimum outside editors. Editors set `data-density="editor"` and keep a 12px `text-xs`. Avoid arbitrary sizes under 13px outside editors. Use sentence case, not uppercase tracked labels.
+**Size floor:** `text-sm` (14px) is for controls and body; `text-xs` is 13px and the minimum outside editors. Dialogs, cards, popovers and menus use 14px body text (`--app-text-ui`). Editors set `data-density="editor"` and keep both at 12px. Avoid arbitrary sizes under 13px outside editors. Use sentence case, not uppercase tracked labels.
 
 ### Hierarchy
 
@@ -311,7 +311,7 @@ Custom Dither button recipes must meet the text and texture contrast ranges in e
 
 ### Inputs / Fields
 
-- **Style:** 36px standard height, medium corners, full input border, and a faint tonal fill.
+- **Style:** One size scale in `field-styles.ts`, where height, text, padding and corners belong together. `default` is 36px with 14px text and 12px padding, `sm` 32px with 14px and 10px, and `xs` 24px with 12px text, 6px padding and 5px corners for editor panels. `default` and `sm` line up with the Button of the same name. Touch screens get 44px and 16px text at every size. Choose with the `size` prop, never with height or text classes. Input, Select, NativeSelect, InputGroup and the colour field share the `--field*` border, fill and states.
 - **Focus:** Semantic border plus a visible 2px ring.
 - **Error / Disabled:** Error uses Failure Red border and ring; disabled controls retain legible text while clearly reducing emphasis.
 - **Implementation:** Use the shared Shadcn-svelte `Input`, `Textarea`, `Select`/`AppSelect`, `Checkbox`, `Switch`, `RadioGroup`, `Slider`, and related primitives in the app, public OpenPost Image Editor, and marketing tools. Native controls belong only inside those shared implementations.

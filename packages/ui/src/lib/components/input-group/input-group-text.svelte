@@ -13,7 +13,7 @@
 <span
 	bind:this={ref}
 	class={cn(
-		"flex items-center gap-2 text-xs/relaxed text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
+		"flex items-center gap-2 text-[length:inherit] text-muted-foreground [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
 		className
 	)}
 	{...restProps}

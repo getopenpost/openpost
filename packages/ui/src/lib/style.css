@@ -113,10 +113,13 @@ svg[data-mirror-rtl]:dir(rtl) {
 @layer base {
   :root {
     --app-text-xs: 0.8125rem;
+    /* Body text of dialogs, cards, popovers and menus. */
+    --app-text-ui: 0.875rem;
   }
   /* Editors are dense workstations; their panels keep the compact scale. */
   [data-density="editor"] {
     --app-text-xs: 0.75rem;
+    --app-text-ui: 0.75rem;
   }
   * {
     @apply border-border outline-ring/50;
@@ -772,12 +775,22 @@ svg[data-mirror-rtl]:dir(rtl) {
   }
 
   :is([data-theme-input="filled"], [data-theme-select="filled"])
-    :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+    :is(
+      [data-slot="input"],
+      [data-slot="textarea"],
+      [data-slot="select-trigger"],
+      [data-slot="input-group"]
+    ) {
     border-color: transparent;
   }
 
   :is([data-theme-input="underlined"], [data-theme-select="underlined"])
-    :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+    :is(
+      [data-slot="input"],
+      [data-slot="textarea"],
+      [data-slot="select-trigger"],
+      [data-slot="input-group"]
+    ) {
     border-top-color: transparent;
     border-right-color: transparent;
     border-left-color: transparent;
@@ -786,7 +799,12 @@ svg[data-mirror-rtl]:dir(rtl) {
   }
 
   :is([data-theme-input="outlined"], [data-theme-select="outlined"])
-    :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+    :is(
+      [data-slot="input"],
+      [data-slot="textarea"],
+      [data-slot="select-trigger"],
+      [data-slot="input-group"]
+    ) {
     border: var(--theme-border-width) var(--theme-border-style) var(--field-border);
     background: var(--field);
   }

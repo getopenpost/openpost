@@ -17,6 +17,7 @@ export const assetTargetDirectories = Object.freeze({
   frontend: path.join(repositoryRoot, "apps/web", "static", "assets"),
   docs: path.join(repositoryRoot, "apps/docs", "public", "assets"),
   marketing: path.join(repositoryRoot, "apps/marketing", "static", "assets"),
+  ui: path.join(repositoryRoot, "apps/ui-site", "static", "assets"),
 });
 
 const surfaceSourceDirectories = Object.freeze({
@@ -27,6 +28,7 @@ const surfaceSourceDirectories = Object.freeze({
     path.join(repositoryRoot, "apps/marketing", "scripts"),
     path.join(repositoryRoot, "apps/marketing", "functions"),
   ],
+  ui: [path.join(repositoryRoot, "apps/ui-site", "src")],
 });
 
 const sourceExtensions = new Set([

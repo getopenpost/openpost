@@ -1,0 +1,24 @@
+<script lang="ts">
+	import Demo from '#lib/demos/demo.svelte';
+	import { panel } from '#lib/theme-panel/panel.svelte.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	const { entry, demos } = $derived(data);
+	$effect(() => panel.about(entry));
+</script>
+
+<svelte:head>
+	<title>{entry.name} · OpenPost UI</title>
+</svelte:head>
+
+<div class="mx-auto max-w-4xl space-y-10 px-4 py-8 sm:px-8 sm:py-12">
+	<header class="space-y-2">
+		<h1 data-app-title>{entry.name}</h1>
+		<p class="max-w-prose text-muted-foreground">{entry.summary}</p>
+		<code class="block pt-1 font-mono text-xs text-muted-foreground">{entry.source}</code>
+	</header>
+	{#each demos as demo (`${entry.slug}/${demo.file}`)}
+		<Demo {...demo} />
+	{/each}
+</div>

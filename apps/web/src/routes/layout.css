@@ -25,6 +25,9 @@
 @import '@fontsource/roboto-slab/latin-500';
 @import '@fontsource/roboto-slab/latin-700';
 
+/* Named so the UI site, which shows these pages from its own project, builds the same classes. */
+@source '../**/*.{svelte,ts}';
+
 :root {
 	/* The app's dithered buttons keep their ramp under the label. Read once per button when it is
 	   measured, so it lives here instead of on the theme scope, which is applied later. */

@@ -1,0 +1,36 @@
+{
+	"name": "@openpost/ui-site",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"assets:sync": "bun ../../scripts/sync-assets.mjs --surface ui",
+		"dev": "bun run assets:sync && vite dev --host 0.0.0.0 --port 4323",
+		"build": "bun run --cwd ../web sync && bun run assets:sync && vite build",
+		"preview": "vite preview --host 0.0.0.0 --port 4323",
+		"test": "bun test src",
+		"check": "if [ \"${OPENPOST_CHECK_PREPARED:-0}\" != 1 ]; then bun run --cwd ../web generate:i18n; fi && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+	},
+	"dependencies": {
+		"@lucide/svelte": "^0.577.0",
+		"@openpost/api-contract": "workspace:*",
+		"@openpost/dither": "workspace:*",
+		"@openpost/ui": "workspace:*",
+		"@openpost/web": "workspace:*",
+		"mode-watcher": "^1.1.0"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.4.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@tailwindcss/vite": "^4.3.4",
+		"shiki": "^4.6.0",
+		"svelte": "^5.57.3",
+		"svelte-check": "4.7.9",
+		"tailwindcss": "^4.3.4",
+		"typescript": "^6.0.3",
+		"vite": "^8.3.7"
+	}
+}

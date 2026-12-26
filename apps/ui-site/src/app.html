@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#faf9f7" />
+		<meta
+			name="description"
+			content="Make a theme for OpenPost and see it on every component and on the app's own pages."
+		/>
+		<script>
+			// Opens in the theme being made. lib/theme/start.ts keeps it. The example frames dress themselves.
+			(() => {
+				const root = document.documentElement;
+				let mode, start;
+				try {
+					mode = localStorage.getItem('mode-watcher-mode');
+					start = JSON.parse(localStorage.getItem('openpost-ui-start'));
+				} catch {}
+				const dark =
+					mode === 'dark' ||
+					(mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+				root.classList.toggle('dark', dark);
+				root.style.colorScheme = dark ? 'dark' : 'light';
+				const worn = start?.[dark ? 'dark' : 'light'];
+				if (!worn || location.pathname.startsWith('/frame')) return;
+				for (const [name, value] of Object.entries(worn.variables))
+					root.style.setProperty(name, value);
+				for (const [name, value] of Object.entries(worn.attributes)) root.setAttribute(name, value);
+			})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body class="bg-background text-foreground">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

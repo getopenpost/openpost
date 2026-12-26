@@ -43,6 +43,7 @@ import {
 	createPicturePatch,
 	PatchMemory,
 	repaintPicturePatch,
+	translatePicturePatch,
 	updatePicturePatch,
 	VIDEO_COLOR_SPACE,
 	type PicturePatch,
@@ -94,6 +95,12 @@ interface CachedPatch {
 	source: CanvasImageSource | null;
 	revision: number | undefined;
 	placement: string;
+	/** Placement without `(x, y)`, for reusing converted planes across pure even-pixel translations. */
+	translationKey?: string;
+	originX?: number;
+	originY?: number;
+	/** True when the cover area stayed strictly inside the canvas bounds (not clipped at an edge). */
+	unclipped?: boolean;
 	frame: number;
 	/** What it looks like, and that as a patch. Missing while it has not been read. */
 	picture?: CoverPicture;
@@ -1413,10 +1420,91 @@ export class VideoPictureComposer {
 		const { item, alpha } = layer;
 		const { source, revision, width, height } = layer.source!;
 		const placement = JSON.stringify([item.transform, item.crop, alpha, width, height]);
-		return this.keptPatch(item.id, { source, revision, placement, frame }, area, (known) => {
-			const last = known && known.placement === placement ? known : undefined;
-			return this.partlyChanged(layer, area, last) ?? this.wholeCover(layer, area, last?.picture);
-		});
+		const originX = item.transform?.x ?? 0;
+		const originY = item.transform?.y ?? 0;
+		const translationKey = JSON.stringify([
+			item.transform ? { ...item.transform, x: 0, y: 0 } : undefined,
+			item.crop,
+			alpha,
+			width,
+			height
+		]);
+		const unclipped =
+			area.x > 0 &&
+			area.y > 0 &&
+			area.x + area.width < this.width &&
+			area.y + area.height < this.height;
+		return this.keptPatch(
+			item.id,
+			{
+				source,
+				revision,
+				placement,
+				translationKey,
+				originX,
+				originY,
+				unclipped,
+				frame
+			},
+			area,
+			(known) => {
+				const translated = this.translatedPatch(
+					known,
+					source,
+					revision,
+					translationKey,
+					originX,
+					originY,
+					unclipped,
+					area
+				);
+				if (translated) return translated;
+				const last = known && known.placement === placement ? known : undefined;
+				return this.partlyChanged(layer, area, last) ?? this.wholeCover(layer, area, last?.picture);
+			}
+		);
+	}
+
+	/** Reuse converted Y/U/V/alpha planes when a static cover only translated by even pixels. */
+	private translatedPatch(
+		known: CachedPatch | undefined,
+		source: CanvasImageSource,
+		revision: number | undefined,
+		translationKey: string | undefined,
+		originX: number,
+		originY: number,
+		unclipped: boolean,
+		area: PixelRect
+	): CoverPicture | null {
+		if (
+			!translationKey ||
+			!unclipped ||
+			!known?.unclipped ||
+			known.source !== source ||
+			known.revision !== revision ||
+			known.translationKey !== translationKey ||
+			!known.picture?.patch
+		)
+			return null;
+		const prevArea = known.picture.area;
+		if (prevArea.width !== area.width || prevArea.height !== area.height) return null;
+		const dx = area.x - prevArea.x;
+		const dy = area.y - prevArea.y;
+		if (!near(originX - (known.originX ?? 0), dx) || !near(originY - (known.originY ?? 0), dy))
+			return null;
+		const patch = known.picture.patch;
+		if (
+			patch.x + dx < 0 ||
+			patch.y + dy < 0 ||
+			patch.x + dx + patch.width > this.width ||
+			patch.y + dy + patch.height > this.height
+		)
+			return null;
+		return {
+			area,
+			pixels: known.picture.pixels,
+			patch: translatePicturePatch(patch, dx, dy, this.memory)
+		};
 	}
 
 	/** Undefined when it is large and keeps changing. `draw` gets the one of the last frame. */
@@ -1428,6 +1516,7 @@ export class VideoPictureComposer {
 	): PicturePatch | null | undefined {
 		const known = this.patches.get(id);
 		const same =
+			wanted.source !== null &&
 			known?.source === wanted.source &&
 			known.revision === wanted.revision &&
 			known.placement === wanted.placement;

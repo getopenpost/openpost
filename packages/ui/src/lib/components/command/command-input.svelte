@@ -14,13 +14,13 @@
 
 <div data-slot="command-input-wrapper" class="p-2 pb-1">
 	<InputGroup.Root
-		class="h-10! rounded-lg [@media(pointer:coarse)]:h-11! bg-background shadow-none focus-within:border-ring focus-within:ring-ring/20"
+		class="h-10"
 	>
 		<CommandPrimitive.Input
 			{value}
 			data-slot="command-input"
 			class={cn(
-				'w-full text-xs/relaxed outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
+				'w-full',
 				className
 			)}
 			{...restProps}

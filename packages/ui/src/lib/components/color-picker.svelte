@@ -4,6 +4,8 @@
 	import { Input } from './input/index.js';
 	import { Button } from './button/index.js';
 	import { Slider } from './slider/index.js';
+	import { fieldClass, fieldPaddingClass, type FieldSize } from './field-styles.js';
+	import { cn } from '../utils.js';
 	import { ProtectedIcon, ThemeIcon } from '../themes/icons/index.js';
 	import { hslToHex, hexToRGB, normalizeHex, parseHexColor, rgbToHSL, rgbToHex } from '../color.js';
 	import type { HSLColor, RGBColor } from '../color.js';
@@ -22,6 +24,7 @@
 		brandColors,
 		recentColors = [],
 		variant = 'field',
+		size = 'default',
 		triggerClass = '',
 		live = true,
 		opacity = 100,
@@ -37,6 +40,8 @@
 		brandColors?: readonly ColorPickerPreset[];
 		recentColors?: readonly string[];
 		variant?: 'field' | 'swatch';
+		/** Size of the `field` variant, on the shared field scale. */
+		size?: FieldSize;
 		triggerClass?: string;
 		live?: boolean;
 		opacity?: number;
@@ -179,18 +184,25 @@
 				{id}
 				type="button"
 				class={variant === 'field'
-					? `flex h-9 w-full min-w-0 items-stretch overflow-hidden rounded-md border border-input bg-background text-start text-xs transition-colors hover:border-foreground/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-11 ${triggerClass}`
+					? cn(
+							fieldClass(size),
+							'flex w-full min-w-0 items-stretch overflow-hidden px-0 text-start disabled:opacity-50',
+							triggerClass
+						)
 					: `relative flex size-8 min-w-8 items-center justify-center overflow-hidden rounded-md border border-input bg-background p-1 transition-colors hover:border-foreground/35 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11 ${triggerClass}`}
 				{disabled}
 				aria-label={label}
 			>
 				{#if variant === 'field'}
 					<span
-						class="w-10 shrink-0 border-e border-input"
+						class={cn('shrink-0 border-e border-field-border', size === 'xs' ? 'w-7' : 'w-10')}
 						style:background-color={swatchColor ?? normalizeHex(value)}
 						style:opacity={opacity / 100}
 					></span>
-					<span class="min-w-0 flex-1 self-center truncate px-2 font-mono uppercase"
+					<span class={cn(
+							'min-w-0 flex-1 self-center truncate font-mono uppercase',
+							fieldPaddingClass[size]
+						)}
 						><bdi dir="ltr">{normalizeHex(value)}</bdi></span
 					>
 				{:else}
@@ -209,7 +221,7 @@
 			class="max-h-[min(34rem,calc(100dvh-1rem))] w-[min(18rem,calc(100vw-1rem))] space-y-4 overflow-y-auto p-3"
 		>
 			<div class="flex items-center justify-between gap-2">
-				<p class="text-sm font-medium">{label}</p>
+				<p class="font-medium">{label}</p>
 				{#if supportsEyeDropper}
 					<Button
 						variant="ghost"
@@ -242,8 +254,9 @@
 			<div class="grid grid-cols-[1fr_auto] gap-2">
 				<Input
 					bind:value={hexInput}
+					size={size === 'xs' ? 'xs' : 'sm'}
 					dir="ltr"
-					class="h-9 font-mono uppercase [@media(pointer:coarse)]:min-h-11"
+					class="font-mono uppercase"
 					aria-label={m.color_picker_hex_color()}
 					aria-invalid={hexInvalid || undefined}
 					aria-describedby={hexInvalid ? hexErrorId : undefined}
@@ -260,10 +273,11 @@
 					{#each ['hsl', 'rgb'] as colorMode (colorMode)}
 						<button
 							type="button"
-							class="h-8 rounded px-2 text-xs font-medium uppercase focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11 {mode ===
-							colorMode
-								? 'bg-background shadow-sm'
-								: 'text-muted-foreground'}"
+							class={cn(
+								'rounded px-2 text-xs font-medium uppercase focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11',
+								size === 'xs' ? 'h-5' : 'h-7',
+								mode === colorMode ? 'bg-background shadow-sm' : 'text-muted-foreground'
+							)}
 							aria-pressed={mode === colorMode}
 							onclick={() => (mode = colorMode as 'hsl' | 'rgb')}
 						>
@@ -302,7 +316,8 @@
 								type="text"
 								inputmode="numeric"
 								value={Math.round(hsl[key as keyof HSLColor])}
-								class="h-8 px-1.5 text-end text-xs [@media(pointer:coarse)]:h-11"
+								size="xs"
+								class="text-end tabular-nums"
 								aria-label={channelLabel as string}
 								onchange={(event) => changeHSL(key as keyof HSLColor, numericValue(event), true)}
 							/>
@@ -328,7 +343,8 @@
 								type="text"
 								inputmode="numeric"
 								value={Math.round(rgb[key as keyof RGBColor])}
-								class="h-8 px-1.5 text-end text-xs [@media(pointer:coarse)]:h-11"
+								size="xs"
+								class="text-end tabular-nums"
 								aria-label={channelLabel}
 								onchange={(event) => changeRGB(key as keyof RGBColor, numericValue(event), true)}
 							/>

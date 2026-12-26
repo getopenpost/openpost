@@ -200,6 +200,7 @@ const NON_VISUAL_ITEM_KEYS = new Set<string>([
 /** Keys ignored in full-motion viewport checks on DemoFrame (pointer motion uses incremental patches). */
 const DEMO_FRAME_POINTER_KEYS = new Set<string>(['pointer']);
 
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters, anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion -- Fail-closed structural equality intentionally traverses arbitrary own enumerable keys so unknown future fields cannot silently freeze as static. */
 function isPlainObject(value: object): boolean {
 	const proto = Object.getPrototypeOf(value);
 	return proto === Object.prototype || proto === null;
@@ -266,6 +267,7 @@ export function deepEqualValues(
 	}
 	return true;
 }
+/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters, anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion */
 
 function sameEffects(
 	a: readonly ItemEffect[] | undefined,

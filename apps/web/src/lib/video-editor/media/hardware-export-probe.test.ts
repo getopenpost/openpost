@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '../project/types';
 import {
+	applyExecutionPlanToSettings,
 	buildExportEncoderConfigs,
 	chooseExportExecutionPlan,
 	clearHardwareExportProbeCache,
@@ -24,6 +25,15 @@ import {
 	resetDirectVideoEncoderCachesForTests,
 	resolveSupportedDirectEncoderConfig
 } from './direct-video-encoder';
+import { prepareDamageJob } from './damage-job';
+import { DamageSegmentEncoder, type DamageFrameSource } from './damage-segment';
+import {
+	encodeSegmentsInWorkers,
+	type EncodedVideoSegment,
+	type OpenSegmentWorker,
+	type VideoSegmentSettings
+} from './render-segments';
+import { joinedDecoderConfig } from './splice-job';
 import { coalesceHardwareSegments } from './hardware-segment-plan';
 import {
 	emptySegmentTimingStats,
@@ -32,10 +42,26 @@ import {
 	mergeSegmentTimingStats,
 	recordExportTimingReport
 } from './export-timing-report';
+import { loadAvcKernel } from '../export/avc/kernel/kernel';
 import { buildAvcC, writePps, writeSps } from '../export/avc/parameter-sets';
+import { StreamJoiner } from '../export/avc/stream-joiner';
 import type { PictureParameters, SequenceParameters } from '../export/avc/stream-types';
+import { decoderConfigKey } from '../export/instant-sources';
+import { createCachedSegmentEncoder } from '../export/render-ahead/cached-export';
+import {
+	RenderAheadPieceStore,
+	type PieceStoreStorageAdapter
+} from '../export/render-ahead/piece-store';
+import { renderAheadScopeForWorkspace } from '../export/render-ahead/version';
 
-function makeValidAvcC(profileIdc = 100, maxRefFrames = 2): Uint8Array {
+function makeValidAvcC(
+	profileIdc = 100,
+	maxRefFrames = 2,
+	width = 1920,
+	height = 1080
+): Uint8Array {
+	const mbWidth = Math.ceil(width / 16);
+	const mbHeight = Math.ceil(height / 16);
 	const sps: SequenceParameters = {
 		id: 0,
 		profileIdc,
@@ -47,10 +73,10 @@ function makeValidAvcC(profileIdc = 100, maxRefFrames = 2): Uint8Array {
 		deltaPicOrderAlwaysZero: false,
 		maxRefFrames,
 		gapsInFrameNumAllowed: false,
-		mbWidth: 120,
-		mbHeight: 68,
+		mbWidth,
+		mbHeight,
 		direct8x8Inference: true,
-		crop: { left: 0, right: 0, top: 0, bottom: 8 },
+		crop: { left: 0, right: 0, top: 0, bottom: mbHeight * 16 - height },
 		colour: { primaries: 1, transfer: 1, matrix: 1, fullRange: false },
 		maxReorderFrames: 0,
 		maxDecFrameBuffering: maxRefFrames
@@ -1014,10 +1040,16 @@ describe('hardware export probe and planner', () => {
 		let hwOpens = 0;
 		let stallMode: 'single' | 'concurrent' | 'none' = 'single';
 		const validAvcC = makeValidAvcC();
+		interface FakeEncodedChunk {
+			type: 'key' | 'delta';
+			timestamp: number;
+			byteLength: number;
+			copyTo: (dst: Uint8Array) => void;
+		}
 		class FakeVideoFrame {
 			readonly timestamp: number;
 			readonly duration: number | null;
-			constructor(_data: unknown, init: { timestamp: number; duration?: number }) {
+			constructor(_data: Uint8Array, init: { timestamp: number; duration?: number }) {
 				this.timestamp = init.timestamp;
 				this.duration = init.duration ?? null;
 			}
@@ -1027,14 +1059,14 @@ describe('hardware export probe and planner', () => {
 			state: 'unconfigured' | 'configured' | 'closed' = 'unconfigured';
 			encodeQueueSize = 0;
 			private readonly outputCb: (
-				chunk: unknown,
+				chunk: FakeEncodedChunk,
 				meta?: { decoderConfig?: VideoDecoderConfig }
 			) => void;
 			private config: VideoEncoderConfig | null = null;
 			private openOrdinal = 0;
 			private queued: Array<{ timestamp: number; key: boolean }> = [];
 			constructor(init: {
-				output: (chunk: unknown, meta?: { decoderConfig?: VideoDecoderConfig }) => void;
+				output: (chunk: FakeEncodedChunk, meta?: { decoderConfig?: VideoDecoderConfig }) => void;
 				error: (err: Error) => void;
 			}) {
 				super();
@@ -1255,5 +1287,775 @@ describe('hardware export probe and planner', () => {
 			expiresAt: number;
 		};
 		expect(unsupRecord.expiresAt - unsupRecord.savedAt).toBe(24 * 60 * 60 * 1000);
+	});
+
+	it('runs a hardware execution plan with static pieces in the timeline and reports honest staticFrames', async () => {
+		await loadAvcKernel();
+		vi.useFakeTimers();
+		const W = 192;
+		const H = 108;
+		const hwDesc = makeValidAvcC(100, 2, W, H);
+		const standin = new HardwareCodecStandin(
+			SIMULATED_HARDWARE_MACHINES['intel-laptop'],
+			1,
+			hwDesc
+		);
+		restoreStandin = standin.install();
+
+		const project: Project = {
+			id: 'hw-static-joined',
+			name: 'hw-static-joined',
+			description: '',
+			createdAt: 0,
+			updatedAt: 0,
+			duration: 11,
+			metadata: { width: W, height: H, fps: 30, backgroundColor: '#102030' },
+			timeline: {
+				tracks: [
+					{
+						id: 'v0',
+						name: 'Video',
+						kind: 'video',
+						order: 0,
+						height: 64,
+						visible: true,
+						muted: false,
+						locked: false,
+						solo: false
+					}
+				],
+				items: [
+					{
+						id: 'title-hold',
+						type: 'background',
+						trackId: 'v0',
+						label: 'Title Hold',
+						from: 0,
+						durationInFrames: 150,
+						background: {
+							kind: 'mesh-gradient',
+							colors: ['#102030', '#203040', '#182838', '#283848'],
+							smoothness: 0.6,
+							rotation: 0,
+							scale: 1,
+							offsetX: 0,
+							offsetY: 0
+						},
+						transform: { x: 0, y: 0, width: W, height: H }
+					},
+					{
+						id: 'moving-card',
+						type: 'background',
+						trackId: 'v0',
+						label: 'Moving Card',
+						from: 150,
+						durationInFrames: 180,
+						background: {
+							kind: 'mesh-gradient',
+							colors: ['#302010', '#403020', '#382818', '#483828'],
+							smoothness: 0.6,
+							rotation: 0,
+							scale: 1,
+							offsetX: 0,
+							offsetY: 0
+						},
+						transform: { x: 0, y: 0, width: W, height: H },
+						keyframes: {
+							width: { frames: [0, 180], values: [W * 1.05, W * 1.25] }
+						}
+					}
+				],
+				transitions: []
+			}
+		};
+
+		const caps = await settleWithFakeTimers(
+			probeHardwareCapabilities({
+				codec: 'avc',
+				width: W,
+				height: H,
+				bitrate: 4_000_000,
+				fps: 30,
+				cores: 12,
+				memoryGb: 8
+			})
+		);
+		expect(caps.hwSupported).toBe(true);
+		const plan = chooseExportExecutionPlan(caps, {
+			codec: 'avc',
+			width: W,
+			height: H,
+			fps: 30,
+			bitrate: 4_000_000,
+			totalFrames: 330,
+			cores: 12,
+			memoryGb: 8,
+			sourcePixels: 0,
+			hasSplices: false,
+			hasPlanarEffects: false,
+			hasCanvasOnlyEffects: false
+		});
+		expect(plan.mode).toBe('hardware');
+		expect(plan.composition).toBe('gpu');
+		expect(plan.hwWorkers).toBe(2);
+
+		const baseSettings = applyExecutionPlanToSettings(
+			{
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 4_000_000,
+				width: W,
+				height: H,
+				startFrame: 0,
+				burnSubtitles: true,
+				quality: 'high'
+			},
+			plan
+		);
+		const damageJob = await prepareDamageJob({
+			project,
+			media: [],
+			settings: baseSettings,
+			quality: 'high',
+			totalFrames: 330,
+			existing: null,
+			describeEncoder: async () => hwDesc
+		});
+		expect(damageJob).not.toBeNull();
+		expect(damageJob!.pieces.some((p) => p.damage === 'static')).toBe(true);
+		expect(damageJob!.pieces.some((p) => p.damage === undefined)).toBe(true);
+		expect(damageJob!.partialInput).toBe(1);
+
+		const joiner = new StreamJoiner(damageJob!.join);
+		const joinedConfig = joinedDecoderConfig(joiner);
+		const planes = new Uint8Array((W * H * 3) / 2).fill(96);
+		const source: DamageFrameSource = {
+			expectUntil() {},
+			resetIncremental() {},
+			async render() {
+				throw new Error('not used');
+			},
+			async renderPicture() {
+				throw new Error('not used');
+			},
+			async renderIncremental() {
+				return null;
+			},
+			async renderStaticPlanes() {
+				return planes;
+			},
+			async renderIfChanged() {
+				throw new Error('not used');
+			}
+		};
+		const settingsWithJoin: VideoSegmentSettings = {
+			...baseSettings,
+			join: damageJob!.join,
+			partialInput: damageJob!.partialInput
+		};
+
+		const timingTotal = emptySegmentTimingStats();
+		const openWorker: OpenSegmentWorker = (workerJob, onEvent) => {
+			queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+			return {
+				encode: (seg) => {
+					void (async () => {
+						if (seg.damage === 'static') {
+							const damager = new DamageSegmentEncoder(
+								project,
+								workerJob.settings,
+								joiner,
+								source,
+								30
+							);
+							const encoded = await damager.encode(seg, 'static', false, () =>
+								onEvent({ type: 'segment-frame' })
+							);
+							damager.release();
+							onEvent({ type: 'segment-encoded', segment: encoded! });
+							return;
+						}
+						const enc = new DirectPacketEncoder(workerJob.settings.encoderConfig!, {
+							fps: 30,
+							keyFrameSeconds: 2,
+							maxInFlight: workerJob.settings.maxInFlight,
+							isHardware: true
+						});
+						enc.beginSegment(seg.firstFrame);
+						for (let f = 0; f < seg.frameCount; f++) {
+							const vf = new VideoFrame(planes, {
+								format: 'I420',
+								codedWidth: W,
+								codedHeight: H,
+								timestamp: 0
+							});
+							try {
+								await enc.addSegmentFrame(vf, f, f === 0, 'gpu');
+							} finally {
+								vf.close();
+							}
+							onEvent({ type: 'segment-frame' });
+						}
+						const flushed = await enc.flushSegment();
+						enc.close();
+						expect(flushed.decoderConfig.description).toBeDefined();
+						onEvent({
+							type: 'segment-encoded',
+							segment: {
+								index: seg.index,
+								encodedFrames: seg.frameCount,
+								joined: true,
+								decoderConfig: joinedConfig,
+								packets: flushed.packets,
+								timing: flushed.stats
+							}
+						});
+					})().catch((err) => onEvent({ type: 'error', error: String(err) }));
+				},
+				terminate: () => {}
+			};
+		};
+
+		const yielded: EncodedVideoSegment[] = [];
+		const run = (async () => {
+			for await (const seg of encodeSegmentsInWorkers(
+				{
+					project,
+					settings: settingsWithJoin,
+					pieces: damageJob!.pieces,
+					totalFrames: 330,
+					hardwareFlushCostFrames: plan.segmentFlushCostFrames,
+					onTiming: (stats) => mergeSegmentTimingStats(timingTotal, stats),
+					onProgress: () => {}
+				},
+				{ total: plan.totalWorkers, encoding: plan.encodingWorkers, hwEncoding: plan.hwWorkers },
+				openWorker
+			)) {
+				yielded.push(seg);
+			}
+		})();
+		await settleWithFakeTimers(run);
+
+		expect(yielded.length).toBeGreaterThanOrEqual(2);
+		const configKeys = new Set(yielded.map((s) => decoderConfigKey(s.decoderConfig)));
+		expect(configKeys.size).toBe(1);
+
+		const report = finalizeExportTimingReport({
+			mode: plan.mode,
+			composition: plan.composition,
+			width: W,
+			height: H,
+			fps: 30,
+			totalFrames: 330,
+			segments: yielded.length,
+			hwWorkers: plan.hwWorkers,
+			swWorkers: plan.swWorkers,
+			copyWorkers: 0,
+			probeMs: caps.probeMs,
+			totalMs: 1000,
+			finalizeMs: 10,
+			stats: timingTotal,
+			probe: null
+		});
+		expect(report.staticFrames).toBe(150);
+		expect(report.hwEncodedFrames).toBe(180);
+		expect(report.copiedFrames).toBe(0);
+		expect(report.swEncodedFrames).toBe(0);
+	});
+
+	it('recovers cleanly on broken hardware after partial pieces already finished without mixing encoder streams', async () => {
+		await loadAvcKernel();
+		vi.useFakeTimers();
+		const W = 192;
+		const H = 108;
+		const MB_W = Math.ceil(W / 16);
+		const MB_H = Math.ceil(H / 16);
+		const MB_COUNT = MB_W * MB_H;
+		const hwDesc = makeValidAvcC(100, 2, W, H);
+		const swDesc = makeValidAvcC(77, 1, W, H);
+
+		const standin = new HardwareCodecStandin(SIMULATED_HARDWARE_MACHINES['broken-hw'], 1, hwDesc);
+		restoreStandin = standin.install();
+
+		class MemFileHandle {
+			readonly kind = 'file' as const;
+			bytes = new Uint8Array(0);
+			constructor(readonly name: string) {}
+			async getFile() {
+				const copy = this.bytes.slice();
+				return {
+					size: copy.byteLength,
+					text: async () => new TextDecoder().decode(copy),
+					arrayBuffer: async () => copy.buffer
+				};
+			}
+			async createWritable() {
+				let next = new Uint8Array(0);
+				return {
+					write: async (data: string | BufferSource) => {
+						if (data instanceof ArrayBuffer) next = new Uint8Array(data).slice();
+						else if (ArrayBuffer.isView(data))
+							next = new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
+						else next = new TextEncoder().encode(data);
+					},
+					close: async () => {
+						this.bytes = next;
+					}
+				};
+			}
+		}
+		class MemDirHandle {
+			readonly kind = 'directory' as const;
+			readonly children = new Map<string, MemDirHandle | MemFileHandle>();
+			constructor(readonly name: string) {}
+			async getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<MemDirHandle> {
+				const existing = this.children.get(name);
+				if (existing instanceof MemDirHandle) return existing;
+				if (!opts?.create) throw new DOMException('Not found', 'NotFoundError');
+				const created = new MemDirHandle(name);
+				this.children.set(name, created);
+				return created;
+			}
+			async getFileHandle(name: string, opts?: { create?: boolean }): Promise<MemFileHandle> {
+				const existing = this.children.get(name);
+				if (existing instanceof MemFileHandle) return existing;
+				if (!opts?.create) throw new DOMException('Not found', 'NotFoundError');
+				const created = new MemFileHandle(name);
+				this.children.set(name, created);
+				return created;
+			}
+			async removeEntry(name: string): Promise<void> {
+				if (!this.children.has(name)) throw new DOMException('Not found', 'NotFoundError');
+				this.children.delete(name);
+			}
+			async *entries(): AsyncIterableIterator<[string, MemDirHandle | MemFileHandle]> {
+				for (const entry of this.children.entries()) yield entry;
+			}
+		}
+		const memRoot = new MemDirHandle('openpost-render-ahead-v1');
+		let storeClock = 1000;
+		const storage: PieceStoreStorageAdapter = {
+			getRoot: async () => memRoot,
+			estimateQuota: async () => ({ quota: 10 * 1024 * 1024 * 1024, usage: 0 }),
+			now: () => ++storeClock
+		};
+		const pieceStore = new RenderAheadPieceStore(storage);
+
+		const project: Project = {
+			id: 'broken-hw-partial',
+			name: 'broken-hw-partial',
+			description: '',
+			createdAt: 0,
+			updatedAt: 0,
+			duration: 6,
+			metadata: { width: W, height: H, fps: 30, backgroundColor: '#102030' },
+			timeline: {
+				tracks: [
+					{
+						id: 'v1',
+						name: 'Top',
+						kind: 'video',
+						order: 0,
+						height: 64,
+						visible: true,
+						muted: false,
+						locked: false,
+						solo: false
+					},
+					{
+						id: 'v0',
+						name: 'Base',
+						kind: 'video',
+						order: 1,
+						height: 64,
+						visible: true,
+						muted: false,
+						locked: false,
+						solo: false
+					}
+				],
+				items: [
+					{
+						id: 'bg-static',
+						type: 'background',
+						trackId: 'v0',
+						label: 'Backdrop',
+						from: 0,
+						durationInFrames: 90,
+						background: {
+							kind: 'mesh-gradient',
+							colors: ['#102030', '#203040', '#182838', '#283848'],
+							smoothness: 0.6,
+							rotation: 0,
+							scale: 1,
+							offsetX: 0,
+							offsetY: 0
+						},
+						transform: { x: 0, y: 0, width: W, height: H },
+						effects: [
+							{
+								id: 'fx-lut',
+								type: 'gpu',
+								effectId: 'gpu-exposure',
+								enabled: true,
+								params: { exposure: 0.1 }
+							}
+						]
+					},
+					{
+						id: 'small-badge',
+						type: 'shape',
+						trackId: 'v1',
+						label: 'Badge',
+						from: 0,
+						durationInFrames: 90,
+						shapeType: 'rectangle',
+						fillColor: '#ff8800',
+						fillEnabled: true,
+						transform: { x: 0, y: 0, width: 48, height: 32 },
+						keyframes: { x: { frames: [0, 90], values: [-20, 20] } }
+					},
+					{
+						id: 'full-motion',
+						type: 'background',
+						trackId: 'v0',
+						label: 'Motion',
+						from: 90,
+						durationInFrames: 90,
+						background: {
+							kind: 'mesh-gradient',
+							colors: ['#281810', '#482818', '#382014', '#583020'],
+							smoothness: 0.6,
+							rotation: 0,
+							scale: 1,
+							offsetX: 0,
+							offsetY: 0
+						},
+						transform: { x: 0, y: 0, width: W, height: H },
+						keyframes: { width: { frames: [0, 90], values: [W * 1.05, W * 1.25] } }
+					}
+				],
+				transitions: []
+			}
+		};
+
+		const hwConfig: VideoEncoderConfig = {
+			codec: 'avc1.640028',
+			width: W,
+			height: H,
+			bitrate: 4_000_000,
+			framerate: 30,
+			hardwareAcceleration: 'prefer-hardware'
+		};
+		const swConfig: VideoEncoderConfig = {
+			codec: 'avc1.4d4028',
+			width: W,
+			height: H,
+			bitrate: 4_000_000,
+			framerate: 30,
+			hardwareAcceleration: 'prefer-software'
+		};
+
+		const probeInput = {
+			codec: 'avc' as const,
+			width: W,
+			height: H,
+			bitrate: 4_000_000,
+			fps: 30,
+			cores: 12,
+			memoryGb: 8,
+			knownSoftwareConfig: swConfig
+		};
+		const provCaps = seedProvisionalHardwareFromDescribe(probeInput, hwConfig, hwDesc, 40);
+		const hwPlan = chooseExportExecutionPlan(provCaps, {
+			codec: 'avc',
+			width: W,
+			height: H,
+			fps: 30,
+			bitrate: 4_000_000,
+			totalFrames: 180,
+			cores: 12,
+			memoryGb: 8,
+			sourcePixels: 0,
+			hasSplices: false,
+			hasPlanarEffects: true,
+			hasCanvasOnlyEffects: false
+		});
+		expect(hwPlan.mode).toBe('hardware');
+		expect(hwPlan.composition).toBe('memory');
+
+		const hwSettingsBase = applyExecutionPlanToSettings(
+			{
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 4_000_000,
+				width: W,
+				height: H,
+				startFrame: 0,
+				burnSubtitles: true,
+				quality: 'high'
+			},
+			hwPlan
+		);
+		const hwDamage = await prepareDamageJob({
+			project,
+			media: [],
+			settings: hwSettingsBase,
+			quality: 'high',
+			totalFrames: 180,
+			existing: null,
+			describeEncoder: async () => hwDesc
+		});
+		expect(hwDamage).not.toBeNull();
+		expect(hwDamage!.pieces[0]?.damage).toBe('partial');
+		expect(hwDamage!.pieces[1]?.damage).toBeUndefined();
+
+		const planes = new Uint8Array((W * H * 3) / 2).fill(88);
+		const partialUnchanged = new Uint8Array(MB_COUNT).fill(1);
+		partialUnchanged[0] = 0;
+		const makeSource = (): DamageFrameSource => ({
+			expectUntil() {},
+			resetIncremental() {},
+			async render() {
+				throw new Error('not used');
+			},
+			async renderPicture() {
+				throw new Error('not used');
+			},
+			async renderIncremental(frame) {
+				return {
+					planes,
+					unchanged: partialUnchanged,
+					changedCount: frame === 0 ? MB_COUNT : 1,
+					mbWidth: MB_W,
+					mbHeight: MB_H,
+					mbCount: MB_COUNT,
+					fullRedraw: frame === 0
+				};
+			},
+			async renderStaticPlanes() {
+				return planes;
+			},
+			async renderIfChanged() {
+				throw new Error('not used');
+			}
+		});
+
+		let attempt1PartialCompleted = false;
+		const attempt1Timing = emptySegmentTimingStats();
+		const makeWorker = (activeJoin: readonly Uint8Array[], isHw: boolean): OpenSegmentWorker => {
+			const activeJoiner = new StreamJoiner(activeJoin);
+			const activeJoinedCfg = joinedDecoderConfig(activeJoiner);
+			return (workerJob, onEvent) => {
+				queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+				return {
+					encode: (seg) => {
+						void (async () => {
+							if (seg.damage === 'partial') {
+								const damager = new DamageSegmentEncoder(
+									project,
+									workerJob.settings,
+									activeJoiner,
+									makeSource(),
+									30
+								);
+								const encoded = await damager.encode(seg, 'partial', true, () =>
+									onEvent({ type: 'segment-frame' })
+								);
+								damager.release();
+								if (isHw) attempt1PartialCompleted = true;
+								onEvent({ type: 'segment-encoded', segment: encoded! });
+								return;
+							}
+							// Let an already-finished earlier partial piece yield and persist before the
+							// subsequent broken hardware segment aborts the export, matching real worker IPC.
+							if (isHw) {
+								await new Promise<void>((resolve) => setTimeout(resolve, 1));
+							}
+							const enc = new DirectPacketEncoder(workerJob.settings.encoderConfig!, {
+								fps: 30,
+								keyFrameSeconds: 2,
+								maxInFlight: workerJob.settings.maxInFlight,
+								isHardware: isHw
+							});
+							try {
+								enc.beginSegment(seg.firstFrame);
+								for (let f = 0; f < seg.frameCount; f++) {
+									const vf = new VideoFrame(planes, {
+										format: 'I420',
+										codedWidth: W,
+										codedHeight: H,
+										timestamp: 0
+									});
+									try {
+										await enc.addSegmentFrame(vf, f, f === 0, 'memory');
+									} finally {
+										vf.close();
+									}
+									onEvent({ type: 'segment-frame' });
+								}
+								const flushed = await enc.flushSegment();
+								expect(flushed.decoderConfig.description).toBeDefined();
+								onEvent({
+									type: 'segment-encoded',
+									segment: {
+										index: seg.index,
+										encodedFrames: seg.frameCount,
+										joined: true,
+										decoderConfig: activeJoinedCfg,
+										packets: flushed.packets,
+										timing: flushed.stats
+									}
+								});
+							} finally {
+								enc.close();
+							}
+						})().catch((err) => onEvent({ type: 'error', error: String(err) }));
+					},
+					terminate: () => {}
+				};
+			};
+		};
+
+		const cachedHwEncoder = createCachedSegmentEncoder({
+			workspaceId: 'ws-test',
+			quality: 'high',
+			limitsFor: () => ({ total: 1, encoding: 1, hwEncoding: 1 }),
+			openWorker: makeWorker(hwDamage!.join, true),
+			media: () => [],
+			store: pieceStore,
+			resolveExecution: async (job) => ({
+				settings: job.settings,
+				limits: () => ({ total: 1, encoding: 1, hwEncoding: 1 }),
+				encoderDescription: hwDesc,
+				onTiming: (s) => mergeSegmentTimingStats(attempt1Timing, s)
+			})
+		});
+
+		const attempt1Yielded: EncodedVideoSegment[] = [];
+		const attempt1Error = await settleWithFakeTimers(
+			(async () => {
+				try {
+					for await (const seg of cachedHwEncoder({
+						project,
+						settings: {
+							...hwSettingsBase,
+							join: hwDamage!.join,
+							partialInput: hwDamage!.partialInput
+						},
+						pieces: hwDamage!.pieces,
+						totalFrames: 180,
+						onProgress: () => {}
+					})) {
+						attempt1Yielded.push(seg);
+					}
+					return null;
+				} catch (err) {
+					return err instanceof Error ? err : new Error(String(err));
+				}
+			})()
+		);
+
+		expect(attempt1PartialCompleted).toBe(true);
+		expect(attempt1Yielded).toHaveLength(1);
+		expect(attempt1Timing.partialFrames).toBe(90);
+		expect(attempt1Error).not.toBeNull();
+		await pieceStore.flush();
+
+		markHardwareEncoderFailed('avc', W, H, 30, swConfig, 4_000_000);
+		const cleared = await pieceStore.clearHardwareVideoPieces(
+			renderAheadScopeForWorkspace('ws-test'),
+			project.id
+		);
+		expect(cleared).toBe(1);
+
+		const swCaps = await probeHardwareCapabilitiesForExport(probeInput);
+		expect(swCaps.hwSupported).toBe(false);
+		const swPlan = chooseExportExecutionPlan(swCaps, {
+			codec: 'avc',
+			width: W,
+			height: H,
+			fps: 30,
+			bitrate: 4_000_000,
+			totalFrames: 180,
+			cores: 12,
+			memoryGb: 8,
+			sourcePixels: 0,
+			hasSplices: false,
+			hasPlanarEffects: true,
+			hasCanvasOnlyEffects: false
+		});
+		expect(swPlan.mode).toBe('software');
+		expect(swPlan.hwWorkers).toBe(0);
+
+		const swSettingsBase = applyExecutionPlanToSettings(
+			{
+				format: 'mp4',
+				codec: 'avc',
+				bitrate: 4_000_000,
+				width: W,
+				height: H,
+				startFrame: 0,
+				burnSubtitles: true,
+				quality: 'high'
+			},
+			swPlan
+		);
+		const swDamage = await prepareDamageJob({
+			project,
+			media: [],
+			settings: swSettingsBase,
+			quality: 'high',
+			totalFrames: 180,
+			existing: null,
+			describeEncoder: async () => swDesc
+		});
+		expect(swDamage).not.toBeNull();
+		expect(swDamage!.pieces[0]?.damage).toBe('partial');
+
+		const attempt2Timing = emptySegmentTimingStats();
+		const cachedSwEncoder = createCachedSegmentEncoder({
+			workspaceId: 'ws-test',
+			quality: 'high',
+			limitsFor: () => ({ total: 1, encoding: 1, hwEncoding: 0 }),
+			openWorker: makeWorker(swDamage!.join, false),
+			media: () => [],
+			store: pieceStore,
+			resolveExecution: async (job) => ({
+				settings: job.settings,
+				limits: () => ({ total: 1, encoding: 1, hwEncoding: 0 }),
+				onTiming: (s) => mergeSegmentTimingStats(attempt2Timing, s)
+			})
+		});
+
+		const attempt2Yielded: EncodedVideoSegment[] = [];
+		await settleWithFakeTimers(
+			(async () => {
+				for await (const seg of cachedSwEncoder({
+					project,
+					settings: {
+						...swSettingsBase,
+						join: swDamage!.join,
+						partialInput: swDamage!.partialInput
+					},
+					pieces: swDamage!.pieces,
+					totalFrames: 180,
+					onProgress: () => {}
+				})) {
+					attempt2Yielded.push(seg);
+				}
+			})()
+		);
+
+		expect(attempt2Yielded).toHaveLength(2);
+		const expectedSwKey = decoderConfigKey(joinedDecoderConfig(new StreamJoiner(swDamage!.join)));
+		const hwJoinedKey = decoderConfigKey(joinedDecoderConfig(new StreamJoiner(hwDamage!.join)));
+		expect(expectedSwKey).not.toBe(hwJoinedKey);
+		expect(attempt2Yielded.every((s) => decoderConfigKey(s.decoderConfig) === expectedSwKey)).toBe(
+			true
+		);
+		expect(attempt2Timing.partialFrames).toBe(90);
+		expect(attempt2Timing.swEncodedFrames).toBe(90);
+		expect(attempt2Timing.hwEncodedFrames).toBe(0);
 	});
 });

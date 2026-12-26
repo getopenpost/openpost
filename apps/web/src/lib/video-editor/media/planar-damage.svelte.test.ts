@@ -4,9 +4,14 @@
  * captions, and SIMD video diffing.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { TimelineItem } from '../project/types.ts';
+import { ALL_FORMATS, BlobSource, Input, VideoSampleSink } from 'mediabunny';
+import type { Project, TimelineItem } from '../project/types.ts';
+import { analyzeTimelineStatics } from '../export/static-plan.ts';
 import { CanvasStackCompositor } from './canvas-stack-compositor.ts';
 import { VIDEO_COLOR_SPACE } from './planar-picture.ts';
+import { mediaPool } from './pool.svelte.ts';
+import { renderMultiTrackVideoArtifact, TimelineSegmentRenderer } from './render-export.ts';
+import { encodeSegmentsInWorkers, type OpenSegmentWorker } from './render-segments.ts';
 import {
 	VideoPictureComposer,
 	type PictureLayer,
@@ -361,4 +366,249 @@ describe('incremental damage-tracked planar compositing', () => {
 		expect(inc2!.fullRedraw).toBe(false);
 		expectBytesEqual(inc2!.planes, await fullComposeBytes(steps0, 2));
 	});
+
+	it('exports a trimPathEnd shape drawing over a still photo matching a full render without freezing', async () => {
+		const W = 320;
+		const H = 180;
+		const FPS = 30;
+		const TOTAL = 60;
+
+		// Generate a rich still photo blob and register it in mediaPool.
+		const photoCanvas = new OffscreenCanvas(W, H);
+		const pctx = photoCanvas.getContext('2d')!;
+		const grad = pctx.createLinearGradient(0, 0, W, H);
+		grad.addColorStop(0, '#1e3550');
+		grad.addColorStop(0.5, '#2b5876');
+		grad.addColorStop(1, '#4e4376');
+		pctx.fillStyle = grad;
+		pctx.fillRect(0, 0, W, H);
+		pctx.fillStyle = '#d4e2f0';
+		for (let i = 0; i < 6; i++) {
+			pctx.fillRect(20 + i * 48, 24 + (i % 2) * 80, 28, 28);
+		}
+		const photoBlob = await photoCanvas.convertToBlob({ type: 'image/png' });
+		const photoUrl = URL.createObjectURL(photoBlob);
+		mediaPool.clear();
+		mediaPool.upsert(
+			{
+				id: 'still-photo',
+				storageType: 'cloud',
+				remoteUrl: photoUrl,
+				fileName: 'still-photo.png',
+				fileSize: photoBlob.size,
+				mimeType: 'image/png',
+				duration: 0,
+				width: W,
+				height: H,
+				fps: 0,
+				bitrate: 0,
+				codec: '',
+				videoCodecSupported: true,
+				audioCodecSupported: true,
+				hasAudio: false,
+				tags: ['image'],
+				fileLastModified: 0
+			},
+			'ready'
+		);
+
+		const project: Project = {
+			id: 'trim-path-export',
+			name: 'trim-path-export',
+			description: '',
+			createdAt: 0,
+			updatedAt: 0,
+			duration: TOTAL / FPS,
+			metadata: { width: W, height: H, fps: FPS, backgroundColor: '#000000' },
+			timeline: {
+				tracks: [
+					{
+						id: 'v-top',
+						name: 'Shape',
+						kind: 'video',
+						order: 0,
+						height: 64,
+						visible: true,
+						muted: false,
+						locked: false,
+						solo: false
+					},
+					{
+						id: 'v-base',
+						name: 'Photo',
+						kind: 'video',
+						order: 1,
+						height: 64,
+						visible: true,
+						muted: false,
+						locked: false,
+						solo: false
+					}
+				],
+				items: [
+					{
+						id: 'photo-bg',
+						type: 'image',
+						trackId: 'v-base',
+						mediaId: 'still-photo',
+						label: 'Photo',
+						from: 0,
+						durationInFrames: TOTAL,
+						sourceWidth: W,
+						sourceHeight: H,
+						transform: { x: 0, y: 0, width: W, height: H, opacity: 1 }
+					},
+					{
+						id: 'draw-line',
+						type: 'shape',
+						trackId: 'v-top',
+						label: 'Self-Drawing Line',
+						from: 0,
+						durationInFrames: TOTAL,
+						shapeType: 'path',
+						pathClosed: false,
+						fillEnabled: false,
+						strokeEnabled: true,
+						strokeColor: '#ff7a18',
+						strokeWidth: 14,
+						trimPathStart: 0,
+						trimPathEnd: 100,
+						trimPathOffset: 0,
+						pathVertices: [
+							{ position: [0.05, 0.25], inHandle: [0, 0], outHandle: [0, 0] },
+							{ position: [0.5, 0.75], inHandle: [0, 0], outHandle: [0, 0] },
+							{ position: [0.95, 0.25], inHandle: [0, 0], outHandle: [0, 0] }
+						],
+						transform: { x: 0, y: 0, width: 240, height: 64, opacity: 1 },
+						keyframes: {
+							trimPathEnd: { frames: [0, TOTAL - 1], values: [0, 100] }
+						}
+					}
+				],
+				transitions: []
+			}
+		};
+
+		try {
+			const analysis = analyzeTimelineStatics({
+				project,
+				media: new Map(mediaPool.mediaList.map((m) => [m.id, m])),
+				startFrame: 0,
+				totalFrames: TOTAL,
+				width: W,
+				height: H,
+				burnSubtitles: true
+			});
+			expect(analysis.repeatCount).toBe(0);
+
+			let sawPartialSegment = false;
+			const openInProcessWorker: OpenSegmentWorker = (job, onEvent) => {
+				const renderer = new TimelineSegmentRenderer(job.project, job.settings);
+				queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+				return {
+					encode: (seg) => {
+						if (seg.damage === 'partial') sawPartialSegment = true;
+						void renderer
+							.encode(seg, () => onEvent({ type: 'segment-frame' }), job.signal)
+							.then(
+								(segment) => onEvent({ type: 'segment-encoded', segment }),
+								(err) => onEvent({ type: 'error', error: String(err) })
+							);
+					},
+					terminate: () => renderer.dispose()
+				};
+			};
+
+			const encodeSegments = (job: Parameters<typeof encodeSegmentsInWorkers>[0]) =>
+				encodeSegmentsInWorkers(job, { total: 1, encoding: 1 }, openInProcessWorker);
+
+			const [damageArtifact, fullArtifact] = await Promise.all([
+				renderMultiTrackVideoArtifact(project, {
+					format: 'mp4',
+					codec: 'avc',
+					quality: 'high',
+					width: W,
+					height: H,
+					copyPictures: true,
+					encodeSegments
+				}),
+				renderMultiTrackVideoArtifact(project, {
+					format: 'mp4',
+					codec: 'avc',
+					quality: 'high',
+					width: W,
+					height: H,
+					copyPictures: false,
+					encodeSegments
+				})
+			]);
+			expect(sawPartialSegment).toBe(true);
+
+			const decodeSampledRgba = async (blob: Blob, indices: readonly number[]) => {
+				const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+				try {
+					const track = await input.getPrimaryVideoTrack();
+					expect(track).not.toBeNull();
+					const sink = new VideoSampleSink(track!);
+					const outCanvas = new OffscreenCanvas(W, H);
+					const ctx = outCanvas.getContext('2d', { willReadFrequently: true })!;
+					const frames = new Map<number, Uint8ClampedArray>();
+					let totalDecoded = 0;
+					for await (const sample of sink.samples()) {
+						try {
+							if (indices.includes(totalDecoded)) {
+								sample.draw(ctx, 0, 0, W, H);
+								frames.set(totalDecoded, ctx.getImageData(0, 0, W, H).data.slice());
+							}
+							totalDecoded++;
+						} finally {
+							sample.close();
+						}
+					}
+					return { totalDecoded, frames };
+				} finally {
+					input.dispose();
+				}
+			};
+
+			const sampleIndices = [0, 15, 30, 45, 59];
+			const [damageDecoded, fullDecoded] = await Promise.all([
+				decodeSampledRgba(damageArtifact.blob, sampleIndices),
+				decodeSampledRgba(fullArtifact.blob, sampleIndices)
+			]);
+
+			expect(damageDecoded.totalDecoded).toBe(TOTAL);
+			expect(fullDecoded.totalDecoded).toBe(TOTAL);
+
+			const psnrRgb = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => {
+				let mse = 0;
+				const pixels = a.length / 4;
+				for (let i = 0; i < a.length; i += 4) {
+					const dr = a[i]! - b[i]!;
+					const dg = a[i + 1]! - b[i + 1]!;
+					const db = a[i + 2]! - b[i + 2]!;
+					mse += dr * dr + dg * dg + db * db;
+				}
+				mse /= pixels * 3;
+				if (mse === 0) return 100;
+				return 10 * Math.log10((255 * 255) / mse);
+			};
+
+			// Must not freeze: frame 0, frame 30, and frame 59 differ substantially as the path draws in.
+			const f0 = damageDecoded.frames.get(0)!;
+			const f30 = damageDecoded.frames.get(30)!;
+			const f59 = damageDecoded.frames.get(59)!;
+			expect(psnrRgb(f0, f30)).toBeLessThan(32);
+			expect(psnrRgb(f30, f59)).toBeLessThan(32);
+
+			// Every sampled frame of the damage-tracked export matches the full render cleanly.
+			for (const idx of sampleIndices) {
+				const psnr = psnrRgb(damageDecoded.frames.get(idx)!, fullDecoded.frames.get(idx)!);
+				expect(psnr).toBeGreaterThanOrEqual(34);
+			}
+		} finally {
+			mediaPool.clear();
+			URL.revokeObjectURL(photoUrl);
+		}
+	}, 60_000);
 });

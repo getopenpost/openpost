@@ -7,6 +7,7 @@ import {
 } from '#lib/video-editor/media/source-motion/source-motion.ts';
 import { analyzeSourceMotion } from '#lib/video-editor/media/source-motion/source-motion-client.ts';
 import {
+	MIN_STILL_SECONDS,
 	clipIn,
 	joinShortParts,
 	splitLongParts,
@@ -23,7 +24,6 @@ const DEFAULT_MIN_SECONDS = 20;
 const MAX_CLIP_SECONDS = 600;
 /** A part this much shorter than the clip is still shown: she may start a little early. */
 const SHORTEST_CLIP = 0.85;
-const MIN_STILL_SECONDS = 8;
 /** More rows would make hands and small objects unreadable. */
 const ROWS_PER_PAGE = 6;
 

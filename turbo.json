@@ -63,6 +63,10 @@
       "dependsOn": ["@openpost/ui#build"],
       "outputs": []
     },
+    "@openpost/ui-site#test": {
+      "dependsOn": ["@openpost/ui#build"],
+      "outputs": []
+    },
     "//#_test:public-build": {
       "dependsOn": ["@openpost/docs#build", "@openpost/site#build"],
       "inputs": [

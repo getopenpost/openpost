@@ -27,6 +27,10 @@
         "assets/social/"
       ]
     },
+    "ui-site": {
+      "description": "Public UI component library and theme maker site",
+      "prefixes": ["apps/ui-site/"]
+    },
     "documentation": {
       "description": "Product, operator, contributor, policy, and generated documentation",
       "prefixes": [

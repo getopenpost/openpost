@@ -46,7 +46,7 @@ function resolvePackageImpact(changedPackageDirs, root) {
     const directories = readdirSync(path.join(root, "packages"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => `packages/${entry.name}`);
-    directories.push("apps/web", "apps/mobile", "apps/marketing", "apps/docs");
+    directories.push("apps/web", "apps/mobile", "apps/marketing", "apps/docs", "apps/ui-site");
 
     const packages = directories
       .filter((dir) => existsSync(path.join(root, dir, "package.json")))
@@ -270,10 +270,17 @@ export function affectedSelection(args, root) {
       if (file.startsWith("apps/web/src/lib/") || file.startsWith("apps/web/messages/")) {
         scopes.add("marketing");
       }
+      if (file.startsWith("apps/web/src/") || file.startsWith("apps/web/messages/")) {
+        scopes.add("ui-site");
+      }
       continue;
     }
     if (file.startsWith("apps/marketing/") || file.startsWith("tests/marketing/")) {
       scopes.add("marketing");
+      continue;
+    }
+    if (file.startsWith("apps/ui-site/")) {
+      scopes.add("ui-site");
       continue;
     }
     if (file.startsWith("apps/mobile/")) {
@@ -391,6 +398,7 @@ export function affectedSelection(args, root) {
       else if (app === "marketing") scopes.add("marketing");
       else if (app === "mobile") scopes.add("mobile");
       else if (app === "docs") scopes.add("docs");
+      else if (app === "ui-site") scopes.add("ui-site");
     }
   }
 

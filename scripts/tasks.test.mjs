@@ -252,3 +252,44 @@ test("startup checks the listener before creating a database and leaves PID reco
   assert.equal(readFileSync(path.join(bin, "start"), "utf8"), "unset unset\n");
   assert.equal(readFileSync(pid, "utf8"), "stale");
 });
+
+test("ui-site scope is wired for dev, format, lint, check, test, and build", () => {
+  const lint = resolvePlan("lint", "ui-site");
+  assert.deepEqual(lint.phases[0][0].steps[0].argv, [
+    "bun",
+    "lint",
+    "--no-script",
+    "--config",
+    "apps/web/.oxlintrc.json",
+    "apps/ui-site",
+  ]);
+
+  const format = resolvePlan("format:check", "ui-site");
+  assert.equal(format.phases[0][0].steps[0].cwd, "apps/ui-site");
+
+  const check = resolvePlan("check", "ui-site");
+  assert.equal(check.phases.length, 2);
+  assert.match(check.phases[0][0].steps[0].argv.join(" "), /generate:i18n/);
+  assert.equal(check.phases[1][0].steps[0].env.OPENPOST_CHECK_PREPARED, "1");
+  assert.ok(check.phases[1][0].steps[0].argv.includes("@openpost/ui-site"));
+
+  const fullCheck = resolvePlan("check");
+  const webTypeStage = fullCheck.phases[1].find((item) => item.label.includes("UI site"));
+  assert.ok(webTypeStage);
+  assert.ok(webTypeStage.steps[0].argv.includes("@openpost/web"));
+  assert.ok(webTypeStage.steps[0].argv.includes("@openpost/site"));
+  assert.ok(webTypeStage.steps[0].argv.includes("@openpost/ui-site"));
+
+  const unitTest = resolvePlan("test", "ui-site");
+  assert.equal(unitTest.phases[0][0].steps[0].cwd, "apps/ui-site");
+
+  const build = resolvePlan("build", "ui-site");
+  assert.ok(build.phases[0][0].steps[0].argv.includes("@openpost/ui-site"));
+
+  const fullBuild = resolvePlan("build");
+  assert.ok(fullBuild.phases[1][0].steps[0].argv.includes("!@openpost/ui-site"));
+  assert.ok(fullBuild.phases[2].some((item) => item.label === "UI site build"));
+
+  const dev = resolvePlan("dev", "ui-site");
+  assert.ok(dev.phases[1][0].steps[0].argv.includes("@openpost/ui-site"));
+});

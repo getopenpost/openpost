@@ -23,8 +23,8 @@ const [command, rawScope, ...flags] = process.argv.slice(2);
 const scope = rawScope?.startsWith("--") ? undefined : rawScope;
 const options = new Set(rawScope?.startsWith("--") ? [rawScope, ...flags] : flags);
 
-const surfaceScopes = ["frontend", "backend", "cli", "marketing", "docs"];
-const webScopes = ["frontend", "marketing", "docs"];
+const surfaceScopes = ["frontend", "backend", "cli", "marketing", "docs", "ui-site"];
+const webScopes = ["frontend", "marketing", "docs", "ui-site"];
 const browserScopes = ["e2e", "e2e-app"];
 
 const installWorkspace = bun("install", "--frozen-lockfile");
@@ -389,24 +389,45 @@ function affectedPlan(selection) {
     // Run targeted scope typechecks without redundantly invoking `contracts`
     // unless contract inputs actually changed (already queued above).
     // Independent scope typechecks (backend, cli, docs) run in parallel with
-    // frontend/marketing typechecks once translations are prepared.
-    const hasFrontend = selection.scopes.includes("frontend");
-    const hasMarketing = selection.scopes.includes("marketing");
+    // frontend/marketing/ui-site typechecks once translations are prepared.
+    const webTargets = [
+      ["frontend", "@openpost/web"],
+      ["marketing", "@openpost/site"],
+      ["ui-site", "@openpost/ui-site"],
+    ].filter(([name]) => selection.scopes.includes(name));
     const parallelScopeChecks = [];
-    if (hasFrontend || hasMarketing) {
-      const webCheck = checkPlan(
-        hasFrontend && hasMarketing ? "frontend-marketing" : hasFrontend ? "frontend" : "marketing",
-        { skipContracts: true },
-      );
-      if (webCheck.phases.length > 1) {
-        append(plan("check", "affected-translations", [webCheck.phases[0]]));
-        parallelScopeChecks.push(...webCheck.phases[1]);
+    if (webTargets.length > 0) {
+      if (webTargets.length === 1) {
+        const webCheck = checkPlan(webTargets[0][0], { skipContracts: true });
+        if (webCheck.phases.length > 1) {
+          append(plan("check", "affected-translations", [webCheck.phases[0]]));
+          parallelScopeChecks.push(...webCheck.phases[1]);
+        } else {
+          parallelScopeChecks.push(...webCheck.phases[0]);
+        }
       } else {
-        parallelScopeChecks.push(...webCheck.phases[0]);
+        append(
+          plan("check", "affected-translations", [
+            [stage("frontend translations", [generateTranslations])],
+          ]),
+        );
+        parallelScopeChecks.push(
+          stage(`${webTargets.map(([name]) => name).join(" and ")} types`, [
+            bunX("turbo", "run", "check", ...webTargets.flatMap(([, pkg]) => ["--filter", pkg]), {
+              env: { OPENPOST_CHECK_PREPARED: "1" },
+            }),
+          ]),
+        );
       }
     }
     for (const owner of selection.scopes) {
-      if (owner === "frontend" || owner === "marketing" || owner === "mobile") continue;
+      if (
+        owner === "frontend" ||
+        owner === "marketing" ||
+        owner === "ui-site" ||
+        owner === "mobile"
+      )
+        continue;
       for (const items of checkPlan(owner, { skipContracts: true }).phases) {
         parallelScopeChecks.push(...items);
       }
@@ -464,6 +485,8 @@ function setupPlan(scope) {
     if (!scope || scope === "frontend") steps.push(bunRun("--filter", "@openpost/web", "sync"));
     if (!scope || scope === "marketing")
       steps.push(bunX("svelte-kit", "sync", { cwd: "apps/marketing" }));
+    if (!scope || scope === "ui-site")
+      steps.push(bunX("svelte-kit", "sync", { cwd: "apps/ui-site" }));
     if (!scope) steps.push(bunRun("browser:install"));
   }
   return plan("setup", scope, [[stage("development dependencies", steps)]]);
@@ -512,6 +535,7 @@ function devPlan(requestedScope) {
     ),
     marketing: server("marketing development server", bunRun("--filter", "@openpost/site", "dev")),
     docs: server("documentation development server", bunRun("--filter", "@openpost/docs", "dev")),
+    "ui-site": server("UI site development server", bunRun("--filter", "@openpost/ui-site", "dev")),
   };
   const prepare = existsSync(path.join(root, "node_modules/.bin/turbo"))
     ? bunRun("postinstall")
@@ -553,6 +577,7 @@ function formatPlan(requestedCommand, requestedScope) {
     cli: gofmt("CLI format", "apps/cli"),
     marketing: bunFmt("marketing format", ".", "apps/marketing"),
     docs: bunFmt("documentation format", "apps/docs"),
+    "ui-site": bunFmt("UI site format", ".", "apps/ui-site"),
   };
   if (requestedScope) return plan(requestedCommand, requestedScope, [[stages[requestedScope]]]);
   return plan(requestedCommand, undefined, [
@@ -624,10 +649,13 @@ function lintPlan(requestedScope) {
   const marketing = stage("marketing lint", [
     bun("lint", "--no-script", "--config", "apps/web/.oxlintrc.json", "apps/marketing"),
   ]);
+  const uiSite = stage("UI site lint", [
+    bun("lint", "--no-script", "--config", "apps/web/.oxlintrc.json", "apps/ui-site"),
+  ]);
   const docs = checks.docs;
-  const byScope = { frontend, backend, cli, marketing, docs };
+  const byScope = { frontend, backend, cli, marketing, docs, "ui-site": uiSite };
   if (requestedScope) return plan("lint", requestedScope, [[byScope[requestedScope]]]);
-  return plan("lint", undefined, [[frontend, backend, marketing], [cli]]);
+  return plan("lint", undefined, [[frontend, backend, marketing, uiSite], [cli]]);
 }
 
 function checkPlan(requestedScope, { skipContracts = false } = {}) {
@@ -651,12 +679,33 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
       env: { OPENPOST_CHECK_PREPARED: "1" },
     }),
   ]);
-  // One dependency graph builds shared UI output before either consumer reads it.
-  // Separate Turbo processes can rebuild dist while the other checker is running.
+  const uiSite = stage("UI site types", [
+    bunX("turbo", "run", "check", "--filter", "@openpost/ui-site", {
+      env: { OPENPOST_CHECK_PREPARED: "1" },
+    }),
+  ]);
+  // One dependency graph builds shared UI output before any consumer reads it.
+  // Separate Turbo processes can rebuild dist while another checker is running.
   const frontendAndMarketing = stage("frontend and marketing types", [
     bunX("turbo", "run", "check", "--filter", "@openpost/web", "--filter", "@openpost/site", {
       env: { OPENPOST_CHECK_PREPARED: "1" },
     }),
+  ]);
+  const frontendMarketingAndUiSite = stage("frontend, marketing, and UI site types", [
+    bunX(
+      "turbo",
+      "run",
+      "check",
+      "--filter",
+      "@openpost/web",
+      "--filter",
+      "@openpost/site",
+      "--filter",
+      "@openpost/ui-site",
+      {
+        env: { OPENPOST_CHECK_PREPARED: "1" },
+      },
+    ),
   ]);
   const backend = stage("backend types", [
     go("test", "-tags", "dev", "-run", "^$", "./...", { cwd: "apps/server" }),
@@ -681,6 +730,8 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
     return plan("check", requestedScope, [...(skipContracts ? [] : [[contracts]]), [cli]]);
   if (requestedScope === "marketing")
     return plan("check", requestedScope, [[translations], [marketing]]);
+  if (requestedScope === "ui-site")
+    return plan("check", requestedScope, [[translations], [uiSite]]);
   if (requestedScope === "docs") return plan("check", requestedScope, [[checks.docs]]);
 
   const phaseZero = policyParallelWithDocs.map((name) => checks[name]);
@@ -693,7 +744,7 @@ function checkPlan(requestedScope, { skipContracts = false } = {}) {
   }
   return plan("check", undefined, [
     [contracts, translations],
-    [frontendAndMarketing, backend, cli],
+    [frontendMarketingAndUiSite, backend, cli],
     [checks.docs, ...phaseZero, checks["go-reachability"]],
     phaseOne,
     // The production-artifact proof rebuilds both public sites, so it runs
@@ -799,6 +850,9 @@ function testPlan(requestedScope, args = []) {
       "scripts/sync-docs-external.test.mjs",
     ),
   ]);
+  const uiSite = stage("UI site tests", [
+    commandStep("bun", "run", "test", { cwd: "apps/ui-site" }),
+  ]);
   const browser = {
     e2e: stage("browser tests", [
       bunX("playwright", "test", "--config", "tests/marketing/playwright.config.ts", ...args),
@@ -812,7 +866,7 @@ function testPlan(requestedScope, args = []) {
   if (browserScopes.includes(requestedScope))
     return plan("test", requestedScope, [[browser[requestedScope]]]);
   if (requestedScope) {
-    const byScope = { frontend, backend, cli, marketing, docs };
+    const byScope = { frontend, backend, cli, marketing, docs, "ui-site": uiSite };
     return plan("test", requestedScope, [[byScope[requestedScope]]]);
   }
   return plan("test", undefined, [[backend, cli, repository], [workspace]]);
@@ -840,10 +894,13 @@ function buildPlan(requestedScope) {
   const docs = stage("documentation build", [
     bunX("turbo", "run", "build", "--filter", "@openpost/docs"),
   ]);
+  const uiSite = stage("UI site build", [
+    bunX("turbo", "run", "build", "--filter", "@openpost/ui-site"),
+  ]);
   const composePublicSite = stage("public site composition", [
     bun("scripts/compose-public-site.mjs"),
   ]);
-  const byScope = { frontend, backend, cli, marketing, docs };
+  const byScope = { frontend, backend, cli, marketing, docs, "ui-site": uiSite };
   if (requestedScope === "docs") return plan("build", requestedScope, [[prepareDocs], [docs]]);
   if (requestedScope === "public-site") {
     return plan("build", requestedScope, [
@@ -859,8 +916,10 @@ function buildPlan(requestedScope) {
   if (requestedScope) return plan("build", requestedScope, [[byScope[requestedScope]]]);
   return plan("build", undefined, [
     [prepareDocs],
-    [stage("workspace builds", [bunX("turbo", "run", "build")])],
-    [stage("embedded frontend", [bunRun("--filter", "@openpost/web", "package")])],
+    [stage("workspace builds", [bunX("turbo", "run", "build", "--filter", "!@openpost/ui-site")])],
+    // UI site build runs after the web app build so neither rewrites
+    // apps/web/src/lib/paraglide while the other is reading it.
+    [uiSite, stage("embedded frontend", [bunRun("--filter", "@openpost/web", "package")])],
     [backend, cli],
   ]);
 }

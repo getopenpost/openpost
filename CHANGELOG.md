@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.37.1] - 2026-12-26
+
+### Fixed
+
+- Codex can connect to OpenPost when it selects a local callback port during MCP sign-in.
+
 ## [9.37.0] - 2026-12-26
 
 ### Added

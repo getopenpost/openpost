@@ -15,7 +15,7 @@
 			data-feedback-redact
 			value={url}
 			dir="ltr"
-			class="min-w-0 flex-1 text-xs"
+			class="min-w-0 flex-1"
 			aria-label={m.review_by_link()}
 			onfocus={(event) => event.currentTarget.select()}
 		/>

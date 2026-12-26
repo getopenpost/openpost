@@ -301,7 +301,7 @@
 					{m.notifications_mute_scope()}
 				</label>
 				<Select.Root type="single" bind:value={muteScope}>
-					<Select.Trigger id="notification-mute-scope" class="w-full min-w-0 text-start text-sm">
+					<Select.Trigger id="notification-mute-scope" class="w-full min-w-0 text-start">
 						<span class="truncate">
 							{muteScope === 'workspace'
 								? m.notifications_mute_workspace({ workspace: workspaceName })

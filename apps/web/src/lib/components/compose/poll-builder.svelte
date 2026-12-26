@@ -59,7 +59,6 @@
 					</label>
 					<Input
 						id="{id}-option-{index}"
-						class="h-11"
 						value={option}
 						maxlength={constraints.max_length}
 						placeholder={m.compose_poll_option({ number: index + 1 })}

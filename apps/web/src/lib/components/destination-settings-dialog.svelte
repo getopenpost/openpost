@@ -733,7 +733,7 @@
 			<AppSelect
 				id="destination-setting-{setting.key}"
 				ariaLabel={settingLabel(setting)}
-				class="h-9 w-full [@media(pointer:coarse)]:h-11"
+				class="w-full"
 				value={valueAsString(setting.key) || 'inherit'}
 				options={[
 					{ value: 'inherit', label: m.common_not_specified() },
@@ -821,7 +821,7 @@
 						]}
 						onValueChange={(value) =>
 							onChange(setting.key, value === '__none__' ? '' : Number(value))}
-						class="h-9 w-full [@media(pointer:coarse)]:h-11"
+						class="w-full"
 					/>
 				{:else}
 					<p class="mt-1 text-xs text-muted-foreground">{m.compose_add_media()}</p>
@@ -907,7 +907,7 @@
 					disabled={Boolean(setting.unavailable_reason)}
 					onValueChange={(value) => onChange(setting.key, value === '__none__' ? '' : value)}
 					options={selectOptionsFor(setting, authoredSelectValue)}
-					class="h-9 w-full [@media(pointer:coarse)]:h-11"
+					class="w-full"
 				/>
 			{:else if control === 'chips' && setting.options?.length}
 				<div
@@ -928,7 +928,6 @@
 			{:else if control === 'language' && (setting.key === 'language' || (setting.type === 'text' && ['default_language', 'caption_language'].includes(setting.key)))}
 				<Input
 					id="destination-setting-{setting.key}"
-					class="h-9 [@media(pointer:coarse)]:h-11"
 					value={valueAsString(setting.key)}
 					placeholder="en"
 					oninput={(event) => onChange(setting.key, event.currentTarget.value)}
@@ -963,7 +962,7 @@
 			{:else if ['media_picker', 'captions_file'].includes(control) && onFileChange}
 				<Input
 					id="destination-setting-{setting.key}"
-					class="mt-1.5 h-9 file:me-3 [@media(pointer:coarse)]:h-11"
+					class="mt-1.5 file:me-3"
 					type="file"
 					accept={acceptsFor(setting)}
 					disabled={Boolean(uploadingSettingKey)}
@@ -1083,7 +1082,7 @@
 			{:else}
 				<Input
 					id="destination-setting-{setting.key}"
-					class={[!row && 'mt-1.5', 'h-9 [@media(pointer:coarse)]:h-11']}
+					class={!row ? 'mt-1.5' : undefined}
 					type={inputType(setting)}
 					value={valueAsString(setting.key)}
 					min={setting.constraints?.minimum}
@@ -1214,7 +1213,7 @@
 														label: optionLabel(setting, option)
 													}))
 												]}
-												class="mt-1 h-11 w-full"
+												class="mt-1 w-full"
 											/>
 										{:else if control === 'media_tags'}
 											<MediaTagEditor
@@ -1245,7 +1244,7 @@
 										{:else}
 											<Input
 												id="destination-media-{item.id}-{setting.key}"
-												class="mt-1 h-11"
+												class="mt-1"
 												type={inputType(setting)}
 												value={valueAsString(setting.key, scopedValues)}
 												min={setting.constraints?.minimum}
@@ -1350,7 +1349,7 @@
 						options={formatOptions}
 						placeholder={m.common_choose_a_format()}
 						ariaLabel={m.compose_destination_format()}
-						class="h-9 [@media(pointer:coarse)]:h-11"
+						class="w-full"
 						onValueChange={(value) => {
 							validationKey = '';
 							validationMessage = '';

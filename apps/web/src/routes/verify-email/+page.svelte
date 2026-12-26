@@ -188,7 +188,7 @@
 					spellcheck={false}
 					dir="ltr"
 					pattern={'[0-9]{6}'}
-					class="ps-[calc(0.75rem+0.25em)] text-center font-mono text-lg tracking-[0.25em]"
+					class="ps-[calc(0.75rem+0.25em)] text-center font-mono text-lg tracking-[0.25em] [@media(pointer:coarse)]:text-lg"
 					disabled={isVerifying || isResending}
 					required
 				/>

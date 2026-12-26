@@ -56,7 +56,7 @@
 			autocapitalize="none"
 			autocorrect="off"
 			spellcheck="false"
-			class="pe-12 max-sm:min-h-11"
+			class="pe-12"
 		/>
 		<Button
 			type="button"

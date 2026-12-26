@@ -837,7 +837,6 @@
 							type="email"
 							required
 							disabled={busyKey === 'invite'}
-							class="max-md:h-11"
 							bind:value={inviteEmail}
 							onblur={() => (inviteEmailTouched = Boolean(inviteEmail.trim()))}
 							placeholder="teammate@example.com"
@@ -923,7 +922,7 @@
 					id="team-search"
 					data-testid="team-search"
 					bind:value={search}
-					class="ps-9 max-md:h-11"
+					class="ps-9"
 					aria-label={m.settings_team_search()}
 					placeholder={m.settings_instance_search_users()}
 				/>

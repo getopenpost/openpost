@@ -86,7 +86,7 @@
 			<Textarea
 				id="{uid}-question"
 				rows={1}
-				class="max-h-32 min-h-11 px-3 py-1.5 md:min-h-9 md:text-sm [@media(pointer:coarse)]:min-h-11"
+				class="max-h-32 min-h-9 py-1.5 [@media(pointer:coarse)]:min-h-11"
 				aria-required="true"
 				maxlength={questionLimit}
 				value={value.question}

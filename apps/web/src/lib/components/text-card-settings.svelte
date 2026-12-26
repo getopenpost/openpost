@@ -56,7 +56,7 @@
 	<AppSelect
 		value={mode}
 		ariaLabel={m.text_card_title()}
-		class="h-11"
+		class="w-full"
 		options={[
 			{ value: 'text_only', label: m.text_card_only_text() },
 			{ value: 'always', label: m.text_card_with_media() },

@@ -3,7 +3,7 @@
 	let previewModule = $state.raw<typeof import('@openpost/social-preview') | null>(null);
 	let previewRequest: Promise<void> | undefined;
 
-	function loadPreview(): Promise<void> {
+	export function loadPreview(): Promise<void> {
 		previewRequest ??= import('@openpost/social-preview').then(
 			(module) => {
 				previewModule = module;

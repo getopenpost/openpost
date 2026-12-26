@@ -145,7 +145,7 @@ type Thumbnails struct {
 }
 
 type MediaUsageItem struct {
-	Kind          string `json:"kind" doc:"Usage kind: publication, design, template, brand_asset, or brand_font"`
+	Kind          string `json:"kind" doc:"Usage kind: publication, review, design, template, brand_asset, or brand_font"`
 	ID            string `json:"id" doc:"Referenced object ID"`
 	Label         string `json:"label" doc:"User-visible usage label"`
 	PublicationID string `json:"publication_id,omitempty" doc:"Publication ID for publication usages"`

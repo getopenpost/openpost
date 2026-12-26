@@ -39,7 +39,6 @@ function sessionWith(overrides: Partial<ComposerPublicationClient> = {}) {
 			load: unavailable,
 			create: unavailable,
 			update: unavailable,
-			validate: unavailable,
 			schedule: unavailable,
 			publishNow: unavailable,
 			retry: unavailable,
@@ -253,7 +252,7 @@ describe('ComposerSession', () => {
 		expect(session.snapshot.workspaceId).toBe('workspace-1');
 	});
 
-	it('ignores load and validation results that complete after Workspace deactivation', async () => {
+	it('ignores a load that completes after Workspace deactivation', async () => {
 		const load = Promise.withResolvers<Awaited<ReturnType<ComposerPublicationClient['load']>>>();
 		const loading = sessionWith({ load: () => load.promise });
 		const pendingLoad = loading.load('publication-1');
@@ -261,36 +260,9 @@ describe('ComposerSession', () => {
 		load.resolve({ publication: publication(4), draft: draft('Late load') });
 		await pendingLoad;
 		expect(loading.snapshot.publicationId).toBeNull();
-
-		type ValidationResult = Awaited<ReturnType<ComposerPublicationClient['validate']>>;
-		const lateIssue = {
-			code: 'text_too_long',
-			fallback_message: 'Late validation must not appear',
-			message: 'Late validation must not appear',
-			severity: 'error'
-		} satisfies ValidationResult['issues'][number];
-		const validationStarted = Promise.withResolvers<void>();
-		const validation = Promise.withResolvers<ValidationResult>();
-		const validating = sessionWith({
-			create: async (workspaceId) => publication(1, workspaceId),
-			validate: () => {
-				validationStarted.resolve();
-				return validation.promise;
-			}
-		});
-		validating.edit(draft('Validate later'));
-		await validating.save();
-		const pendingValidation = validating.validate();
-		await validationStarted.promise;
-		await validating.requestWorkspaceSwitch(cleanSwitch());
-		const inactive = validating.snapshot;
-		validation.resolve({ issues: [lateIssue] });
-		await pendingValidation;
-		expect(validating.snapshot).toEqual(inactive);
-		expect(validating.snapshot.validationIssues).toEqual([]);
 	});
 
-	it('clears an old validation issue when the edited draft removes the URL', async () => {
+	it('keeps what the server refused until the draft changes', async () => {
 		const issue = {
 			code: 'unsupported_setting',
 			fallback_message: 'url is not supported for Threads thread',
@@ -299,13 +271,17 @@ describe('ComposerSession', () => {
 			scope: 'rendition',
 			scope_id: 'account-1'
 		};
+		const refusal = new ComposerClientError('invalid', issue.message);
+		refusal.issues = [issue];
 		const session = sessionWith({
 			create: async (workspaceId) => publication(1, workspaceId),
-			validate: async () => ({ issues: [issue] })
+			schedule: async () => {
+				throw refusal;
+			}
 		});
 
 		session.edit(draft('Read https://example.com'));
-		expect(await session.validate()).toEqual([issue]);
+		await expect(session.schedule()).rejects.toBe(refusal);
 		expect(session.snapshot.validationIssues).toEqual([issue]);
 		session.edit(draft('Corrected post without the URL'));
 
@@ -321,9 +297,7 @@ describe('ComposerSession', () => {
 				started.resolve();
 				return release.promise;
 			}
-			const client: Partial<ComposerPublicationClient> = {
-				validate: async () => ({ issues: [] })
-			};
+			const client: Partial<ComposerPublicationClient> = {};
 			if (operation === 'delete') {
 				client.delete = waitForRelease;
 			} else {

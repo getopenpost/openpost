@@ -1,11 +1,13 @@
 import type { TelemetrySurface } from "./index";
 
-/** Where people decide to buy. Nothing else is ever recorded. */
-const recordedPaths: Record<TelemetrySurface, ReadonlySet<string>> = {
-  marketing: new Set(["/pricing"]),
-  app: new Set(["/register", "/verify-email", "/legal-acceptance", "/onboarding", "/checkout"]),
-  docs: new Set(),
-};
+/** From signing up to paying, in the app. Nothing else is ever recorded. */
+const recordedPaths: ReadonlySet<string> = new Set([
+  "/register",
+  "/verify-email",
+  "/legal-acceptance",
+  "/onboarding",
+  "/checkout",
+]);
 
 /** Inside this attribute the words are OpenPost's own, so a recording may show them. */
 const shownWords = "[data-replay-words]";
@@ -14,7 +16,7 @@ const wordAttributes =
 const addressAttributes = /^(?:href|xlink:href|src|srcset|poster|action|formaction|data|rr_src)$/;
 
 export function isRecordedPath(surface: TelemetrySurface, path: string): boolean {
-  return recordedPaths[surface].has(path.replace(/(?<=.)\/$/, ""));
+  return surface === "app" && recordedPaths.has(path.replace(/(?<=.)\/$/, ""));
 }
 
 function hideWords(text: string): string {
@@ -35,10 +37,10 @@ function plainAddress(value: string, baseURL: string): URL | null {
   }
 }
 
-function recordedPageAddress(value: string, surface: TelemetrySurface): string {
+function recordedPageAddress(value: string): string {
   const url = plainAddress(value, value);
   if (!url) return "";
-  return isRecordedPath(surface, url.pathname) ? url.href : `${url.origin}/`;
+  return isRecordedPath("app", url.pathname) ? url.href : `${url.origin}/`;
 }
 
 /** Only files the page itself was built from. Uploaded pictures stay out. */
@@ -47,8 +49,8 @@ function builtFileAddress(value: string, baseURL: string): string {
   return url && url.pathname.startsWith("/_app/") ? url.href : "";
 }
 
-export function replayOptions(surface: TelemetrySurface): Record<string, unknown> {
-  const options = {
+export function replayOptions(): Record<string, unknown> {
+  return {
     maskAllInputs: true,
     // Paddle's payment form is a frame. Its content is out of reach and its address is not ours.
     blockSelector: "iframe",
@@ -58,13 +60,8 @@ export function replayOptions(surface: TelemetrySurface): Record<string, unknown
     collectFonts: false,
     captureCanvas: { recordCanvas: false },
     maskCapturedNetworkRequestFn: (request: { name?: string }) => ({
-      name: recordedPageAddress(request.name ?? "", surface),
+      name: recordedPageAddress(request.name ?? ""),
     }),
-  };
-  // The pricing page is the same for everyone. The app shows people their own details.
-  if (surface === "marketing") return options;
-  return {
-    ...options,
     maskTextSelector: "*",
     maskTextFn: (text: string, element: Element | null) =>
       element?.closest(shownWords) ? text : hideWords(text),

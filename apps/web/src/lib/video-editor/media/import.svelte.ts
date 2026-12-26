@@ -259,7 +259,8 @@ export async function importFile(
 			mediaPool.remove(id);
 			throw error;
 		}
-		logger.error(`importFile(${handle.name}) failed`, error);
+		// The failure message below reports what is not the file's own fault.
+		logger.warn(`importFile(${handle.name}) failed`, error);
 		mediaPool.setStatus(
 			id,
 			'failed',

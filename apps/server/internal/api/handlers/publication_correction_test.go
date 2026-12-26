@@ -18,9 +18,9 @@ func TestCorrectionNeverPostsAgainWhereThePostIsLive(t *testing.T) {
 	ctx := t.Context()
 	app := srv.handler.publicationHandler().publicationApplication()
 	seedPipelinePublication(t, srv.db, models.PublicationStatusFailed)
-	seedPipelineRendition(t, srv.db, "live", "x:live", models.RenditionStatusPublished, 0, time.Time{})
-	seedPipelineRendition(t, srv.db, "refused", "x:refused", models.RenditionStatusFailed, 1, time.Time{})
-	seedPipelineRendition(t, srv.db, "unconfirmed", "x:unconfirmed", models.RenditionStatusFailed, 2, time.Time{})
+	seedPipelineRendition(t, srv.db, "live", "x:live", models.RenditionStatusPublished, 0)
+	seedPipelineRendition(t, srv.db, "refused", "x:refused", models.RenditionStatusFailed, 1)
+	seedPipelineRendition(t, srv.db, "unconfirmed", "x:unconfirmed", models.RenditionStatusFailed, 2)
 	deliveries := []models.ProviderDelivery{
 		{ID: "d-refused", RenditionID: "refused", TargetKey: "x:refused", State: providerwrite.DeliveryRejected, CurrentAttemptID: "a-refused", RetrySafety: string(platform.PublishRetrySafe)},
 		{ID: "d-unconfirmed", RenditionID: "unconfirmed", TargetKey: "x:unconfirmed", State: providerwrite.DeliveryAmbiguous, CurrentAttemptID: "a-unconfirmed", RetrySafety: string(platform.PublishRetryNever)},
@@ -60,16 +60,16 @@ func TestCorrectionNeverPostsAgainWhereThePostIsLive(t *testing.T) {
 	require.Error(t, err)
 
 	// Someone adds the live destination back in the composer.
-	require.NoError(t, app.ReplaceRenditions(ctx, "user-1", first.ID, first.Revision, []RenditionInput{
+	require.NoError(t, app.Update(ctx, "user-1", first.ID, PublicationUpdateBody{ExpectedRevision: first.Revision, Renditions: []RenditionInput{
 		{SocialAccountID: "account-1", TargetKey: "x:refused", Body: "Corrected"},
 		{SocialAccountID: "account-1", TargetKey: "x:live", Body: "Corrected"},
-	}))
+	}}))
 	_, err = app.PublishNow(ctx, "user-1", first.ID, first.Revision+1, "")
 	require.ErrorContains(t, err, "already on X")
 
-	require.NoError(t, app.ReplaceRenditions(ctx, "user-1", first.ID, first.Revision+1, []RenditionInput{
+	require.NoError(t, app.Update(ctx, "user-1", first.ID, PublicationUpdateBody{ExpectedRevision: first.Revision + 1, Renditions: []RenditionInput{
 		{SocialAccountID: "account-1", TargetKey: "x:refused", Body: "Corrected"},
-	}))
+	}}))
 	_, err = srv.db.NewDelete().Model((*models.Rendition)(nil)).Where("id = ?", "unconfirmed").Exec(ctx)
 	require.NoError(t, err)
 	_, err = app.PublishNow(ctx, "user-1", first.ID, first.Revision+2, "")

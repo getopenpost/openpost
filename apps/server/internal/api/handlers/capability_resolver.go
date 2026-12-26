@@ -30,6 +30,9 @@ import (
 
 type ConnectionCapabilityResolver func(context.Context, models.SocialAccount, platform.AccountCapabilityInput) (platform.AccountCapabilityResult, error)
 
+// accountLookupConcurrency bounds how many networks one request asks at once.
+const accountLookupConcurrency = 4
+
 type CapabilityResolverHandler struct {
 	ConnectionCapabilities ConnectionCapabilityResolver
 
@@ -67,7 +70,7 @@ func NewCapabilityResolverHandler(
 		providers:          cloneProviderAdapters(providers),
 		tokenSource:        tokenSource,
 		cache:              map[string]accountCapabilityCacheEntry{},
-		resolveConcurrency: 4,
+		resolveConcurrency: accountLookupConcurrency,
 	}
 }
 

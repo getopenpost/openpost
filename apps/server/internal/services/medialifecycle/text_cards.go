@@ -3,6 +3,7 @@ package medialifecycle
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
@@ -59,7 +60,7 @@ func RetireTextCards(ctx context.Context, tx bun.Tx, workspaceID string, candida
 }
 
 func textCardProtection(ctx context.Context, tx bun.Tx, workspaceID string, ids []string) (*protectionSnapshot, error) {
-	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, ids)
+	snapshot, err := loadProtectionSnapshot(ctx, tx, workspaceID, ids, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

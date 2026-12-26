@@ -19,7 +19,7 @@ import { destinationMediaRequirement } from './destination-media';
 import {
 	composerIssues,
 	isAccountSpecificIssue,
-	issueMatchesProvider,
+	issueConcernsAccount,
 	type ValidationIssue
 } from './validation';
 
@@ -425,7 +425,9 @@ describe('composer issue summaries', () => {
 				message: 'A title is required.'
 			});
 			expect(isAccountSpecificIssue(providerIssue)).toBe(true);
-			expect(issueMatchesProvider(providerIssue, 'YouTube')).toBe(true);
+			expect(
+				issueConcernsAccount(providerIssue, { accountId: 'youtube-1', provider: 'YouTube' })
+			).toBe(true);
 			expect(
 				composerIssues(
 					[],
@@ -503,21 +505,38 @@ describe('composer issue summaries', () => {
 			]);
 		});
 
-		it('collapses a shared media requirement beside the account control', () => {
-			const youtubeIssue = issue({
+		const youtube = { accountId: 'youtube-1', provider: 'youtube', label: 'Channel · YouTube' };
+		const instagram = { accountId: 'ig-1', provider: 'instagram', label: 'Studio · Instagram' };
+		const second = { accountId: 'ig-2', provider: 'instagram', label: 'Personal · Instagram' };
+		const missingVideo = (account: typeof youtube) =>
+			issue({
 				code: 'media_required',
-				provider: 'youtube',
-				message: 'Add a video.'
-			});
-			const linkedinIssue = issue({
-				code: 'media_required',
-				provider: 'linkedin',
+				provider: account.provider,
+				social_account_id: account.accountId,
+				field: 'media',
 				message: 'Add a video.'
 			});
 
-			expect(isAccountSpecificIssue(youtubeIssue)).toBe(false);
-			expect(composerIssues([], [youtubeIssue, linkedinIssue])).toEqual([
-				expect.objectContaining({ message: 'Add a video.', severity: 'error' })
+		it('asks once for a video that every account needs', () => {
+			const issues = composerIssues(
+				[],
+				[missingVideo(youtube), missingVideo(instagram)],
+				[youtube, instagram]
+			);
+			expect(issues).toEqual([
+				expect.objectContaining({ message: 'Add a video.', severity: 'error', place: 'text' })
+			]);
+			expect(issues[0].accountId).toBeUndefined();
+		});
+
+		it('names the only account that lacks a video, also beside one of the same network', () => {
+			expect(composerIssues([], [missingVideo(instagram)], [youtube, instagram, second])).toEqual([
+				expect.objectContaining({
+					message: 'Add a video.',
+					accountId: 'ig-1',
+					targetLabel: 'Studio · Instagram',
+					field: 'media'
+				})
 			]);
 		});
 

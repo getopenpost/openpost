@@ -93,9 +93,14 @@ func (h *ProviderReadinessHandler) RegisterRoutes(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		allAccounts := make([]models.SocialAccount, 0)
+		for _, list := range accounts {
+			allAccounts = append(allAccounts, list...)
+		}
 		// Reuse grant and ledger reads across profiles and operations in this response only.
 		requestHandler := *h
 		requestHandler.readiness = h.readiness.RequestScoped()
+		requestHandler.readiness.PreloadAccountAuthorizations(ctx, allAccounts)
 		resp := &ProviderReadinessOutput{}
 		for _, provider := range readinessProviders() {
 			resp.Body.Providers = append(resp.Body.Providers, requestHandler.buildProviderReadiness(ctx, provider, accounts[provider]))

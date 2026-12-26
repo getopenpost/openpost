@@ -25,6 +25,11 @@ func LockWorkspace(ctx context.Context, db bun.IDB, workspaceID string) error {
 	return lock(ctx, db, "lock Workspace Organization", "o.id = (SELECT organization_id FROM workspaces WHERE id = ?)", workspaceID)
 }
 
+// LockPublication takes the same fence as LockWorkspace by Publication ID.
+func LockPublication(ctx context.Context, db bun.IDB, publicationID string) error {
+	return lock(ctx, db, "lock Publication Organization", "o.id = (SELECT w.organization_id FROM publications p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?)", publicationID)
+}
+
 // LockOrganization takes the same fence as LockWorkspace by Organization ID.
 func LockOrganization(ctx context.Context, db bun.IDB, organizationID string) error {
 	return lock(ctx, db, "lock Organization", "o.id = ?", organizationID)

@@ -4,7 +4,7 @@ import type { Job, ListJobsQuery, WaitOptions } from "../types.js";
 import { waitForJob } from "../wait.js";
 
 /**
- * Background jobs. Publishing actions return a `job_id`. See {@link https://openpo.st/docs/automate/sdk/reliability}.
+ * Background jobs. Every account of a post has its own delivery job; follow a whole post with `posts.wait`. See {@link https://openpo.st/docs/automate/sdk/reliability}.
  */
 export class Jobs {
   constructor(private readonly http: HttpClient) {}
@@ -30,11 +30,13 @@ export class Jobs {
    * @returns The completed job.
    * @throws OpenPostError with code `operation_failed` when the job fails, `timeout` when it is still running at the deadline, or `validation` for invalid options.
    * @example
-   * const action = await openpost.posts.publishNow(post.id, post.revision);
-   * if (action.job_id) {
-   *   const job = await openpost.jobs.wait(action.job_id);
-   *   console.log(job.status);
-   * }
+   * const receipt = await openpost.inbox.act(itemId, {
+   *   workspace_id: openpost.workspaceId(),
+   *   action: "reply",
+   *   message: "Thanks for your feedback",
+   *   client_operation_id: crypto.randomUUID(),
+   * });
+   * await openpost.jobs.wait(receipt.job_id);
    * @see {@link https://openpo.st/docs/automate/sdk/reliability}
    */
   async wait(id: string, options: WaitOptions = {}): Promise<Job> {

@@ -148,7 +148,11 @@ function createTextObject(
 			pathStartOffset: textCurveStartOffset(width, curve)
 		});
 	} else object = new fabric.Textbox(text.text, textOptions);
-	if (isEditableFabricText(object)) applyTextRuns(object, text);
+	if (isEditableFabricText(object)) {
+		// Fabric maps Ctrl+X to a method it does not have. The browser's own cut does the work.
+		object.ctrlKeysMapUp = { 67: 'copy' };
+		applyTextRuns(object, text);
+	}
 	return object;
 }
 

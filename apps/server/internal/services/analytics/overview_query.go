@@ -44,6 +44,7 @@ func (s *Service) loadOverviewPublicationsByID(
 	}
 	var publications []models.Publication
 	if err := s.db.NewSelect().Model(&publications).
+		Column("id", "title", "source_text", "source_content", "actual_run_at", "updated_at").
 		Where("id IN (?)", bun.List(publicationIDs)).
 		Scan(ctx); err != nil {
 		return nil, fmt.Errorf("load analytics overview publication page: %w", err)

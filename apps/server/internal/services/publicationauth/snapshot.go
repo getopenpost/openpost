@@ -87,18 +87,18 @@ type mediaItemFingerprint struct {
 }
 
 type renditionMediaRow struct {
-	OwnerID              string `bun:"owner_id"`
-	DisplayOrder         int    `bun:"display_order"`
-	Role                 string `bun:"role"`
-	AltText              string `bun:"alt_text"`
-	ThumbnailTimestampMS int    `bun:"thumbnail_timestamp_ms"`
-	SettingsJSON         string `bun:"settings_json"`
-	MediaID              string `bun:"media_id"`
-	FileHash             string `bun:"file_hash"`
-	MimeType             string `bun:"mime_type"`
-	Size                 int64  `bun:"size"`
-	OriginalFilename     string `bun:"original_filename"`
-	DefaultAltText       string `bun:"default_alt_text"`
+	OwnerID              string `bun:"owner_id" json:"-"`
+	DisplayOrder         int    `bun:"display_order" json:"display_order"`
+	Role                 string `bun:"role" json:"role"`
+	AltText              string `bun:"alt_text" json:"alt_text"`
+	ThumbnailTimestampMS int    `bun:"thumbnail_timestamp_ms" json:"thumbnail_timestamp_ms"`
+	SettingsJSON         string `bun:"settings_json" json:"settings_json"`
+	MediaID              string `bun:"media_id" json:"media_id"`
+	FileHash             string `bun:"file_hash" json:"file_hash"`
+	MimeType             string `bun:"mime_type" json:"mime_type"`
+	Size                 int64  `bun:"size" json:"size"`
+	OriginalFilename     string `bun:"original_filename" json:"original_filename"`
+	DefaultAltText       string `bun:"default_alt_text" json:"default_alt_text"`
 }
 
 var settingMediaKeys = []string{"caption_media_id", "cover_media_id", "thumbnail_media_id"}
@@ -110,7 +110,7 @@ type snapshotInputs struct {
 	publication    models.Publication
 	renditions     map[string]models.Rendition
 	accounts       map[string]models.SocialAccount
-	segments       map[string][]models.RenditionSegment
+	segments       map[string][]authoredSegment
 	segmentMedia   map[string][]renditionMediaRow
 	renditionMedia map[string][]renditionMediaRow
 	settingMedia   map[string]models.MediaAttachment
@@ -148,7 +148,7 @@ func loadSnapshotInputs(ctx context.Context, db bun.IDB, publicationID string, r
 	inputs := &snapshotInputs{
 		renditions:   map[string]models.Rendition{},
 		accounts:     map[string]models.SocialAccount{},
-		segments:     map[string][]models.RenditionSegment{},
+		segments:     map[string][]authoredSegment{},
 		settingMedia: map[string]models.MediaAttachment{},
 	}
 	if err := db.NewSelect().Model(&inputs.publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
@@ -189,13 +189,9 @@ func loadSnapshotInputs(ctx context.Context, db bun.IDB, publicationID string, r
 		}
 	}
 
-	var segments []models.RenditionSegment
-	err := db.NewSelect().Model(&segments).
-		Where("rendition_id IN (?)", bun.List(ids)).
-		Order("rendition_id ASC", "position ASC", "id ASC").
-		Scan(ctx)
+	segments, err := loadAuthoredSegments(ctx, db, ids)
 	if err != nil {
-		return nil, fmt.Errorf("load authorization segments: %w", err)
+		return nil, err
 	}
 	segmentIDs := make([]string, 0, len(segments))
 	for _, segment := range segments {
@@ -358,6 +354,10 @@ func (inputs *snapshotInputs) fingerprintParts(
 		}
 		media.Items = append(media.Items, items...)
 	} else {
+		segments, segmentMedia, formerErr := withFormerComments(segments, inputs.segmentMedia)
+		if formerErr != nil {
+			return content, settings, media, formerErr
+		}
 		for _, segment := range segments {
 			content.Segments = append(content.Segments, contentSegmentFingerprint{
 				Position:    segment.Position,
@@ -371,7 +371,7 @@ func (inputs *snapshotInputs) fingerprintParts(
 				return content, settings, media, fmt.Errorf("canonicalize segment settings: %w", settingsErr)
 			}
 			settings.Segments = append(settings.Segments, segmentSettingsHash{Position: segment.Position, Settings: segmentSettings})
-			items, itemErr := mediaItemsFromRows(inputs.segmentMedia[segment.ID], segment.Position)
+			items, itemErr := mediaItemsFromRows(segmentMedia[segment.ID], segment.Position)
 			if itemErr != nil {
 				return content, settings, media, itemErr
 			}

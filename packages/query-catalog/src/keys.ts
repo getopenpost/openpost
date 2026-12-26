@@ -34,13 +34,19 @@ export const openPostQueryKeys = {
       bucket: ActivityPublicationBucket,
       page: QueryPage,
       search = "",
+      accountId = "",
     ) =>
       [
         ...publicationActivityKey(workspaceId, bucket),
-        search.trim()
-          ? { cursor: page.cursor ?? "", limit: page.limit, search: search.trim() }
-          : { cursor: page.cursor ?? "", limit: page.limit },
+        {
+          cursor: page.cursor ?? "",
+          limit: page.limit,
+          ...(search.trim() ? { search: search.trim() } : {}),
+          ...(accountId ? { accountId } : {}),
+        },
       ] as const,
+    version: (workspaceId: string, renditionId: string) =>
+      [...openPostWorkspaceKey(workspaceId), "publications", "version", renditionId] as const,
     detail: (workspaceId: string, publicationId: string) =>
       [...openPostWorkspaceKey(workspaceId), "publications", "detail", publicationId] as const,
   },

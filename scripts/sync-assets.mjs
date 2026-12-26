@@ -27,7 +27,7 @@ export async function syncAssets({ surface = "all" } = {}) {
   }
   if (surface !== "all" && !targets.has(surface)) {
     throw new Error(
-      `Unknown asset surface ${JSON.stringify(surface)}; expected frontend, docs, marketing, or all`,
+      `Unknown asset surface ${JSON.stringify(surface)}; expected frontend, docs, marketing, ui, or all`,
     );
   }
 

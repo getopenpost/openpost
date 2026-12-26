@@ -128,7 +128,7 @@ jobs:
           retention-days: 90
   deploy:
     needs: qualify
-    # Enable automatic main deploys once the openpost-ui Pages project exists.
+    # The repository variable turns automatic main deploys on and off.
     if: needs.qualify.outputs.available == 'true' && (github.event_name == 'workflow_dispatch' || vars.OPENPOST_UI_SITE_DELIVERY_ENABLED == 'true')
     environment: ${{ (github.event_name != 'workflow_dispatch' || inputs.delivery == 'production') && 'public-site-production' || 'public-site-preview' }}
     runs-on: ubuntu-latest

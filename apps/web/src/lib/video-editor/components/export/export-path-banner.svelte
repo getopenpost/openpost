@@ -127,7 +127,10 @@
 			{#each reasons as reason, index (index)}
 				{@const offered = reasonFix(reason, context)}
 				{@const fix =
-					offered && (fixesReachInstant || offered.kind === 'show-on-timeline') ? offered : null}
+					offered &&
+					(reason.kind === 'splice' || fixesReachInstant || offered.kind === 'show-on-timeline')
+						? offered
+						: null}
 				<li class="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
 					<span class="min-w-0 flex-1 text-[var(--video-editor-text)]">
 						{reasonText(reason, context)}

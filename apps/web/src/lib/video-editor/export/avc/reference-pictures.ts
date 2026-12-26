@@ -42,6 +42,11 @@ export class ReferencePictures<T> {
 		return this.references.find((reference) => reference.picture === picture);
 	}
 
+	/** Current DPB entries, for inspecting reference frame numbers and marking targets. */
+	entries(): readonly Readonly<ReferenceEntry<T>>[] {
+		return this.references;
+	}
+
 	/** The picture that P-slice default RefPicList0[0] points to for `frameNum`, if any. */
 	defaultFirstRef(frameNum: number): ReferenceEntry<T> | undefined {
 		const shortTerm = this.references

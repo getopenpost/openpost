@@ -3,6 +3,8 @@ import { throwIfAborted } from '@openpost/editor-shared/abort';
 import { EncodedPacketSink, type EncodedPacket, type InputVideoTrack } from 'mediabunny';
 import { nalType, packetNals } from '../export/avc/bits';
 import { GopSplicer, type SplicePicture } from '../export/avc/gop-splicer';
+import { releasePlanes } from '../export/avc/picture';
+import { decodeSmartHead, encodeSourceIdr, type CodedPacket } from '../export/avc/smart-head';
 import {
 	createJoinState,
 	StreamJoinError,
@@ -69,9 +71,39 @@ export class SegmentSplicer {
 		let frame = segment.firstFrame;
 		for await (const { group, coded } of this.readGroups(stretch)) {
 			throwIfAborted(signal, 'Render cancelled');
-			const { pictures, outputFrames } = await this.pictures(group, coded, stretch, frame, signal);
-			throwIfAborted(signal, 'Render cancelled');
-			const spliced = splicer.splice(pictures, state);
+			let spliced: Uint8Array[];
+			let pictures: SplicePicture[] = [];
+			let outputFrames: number[];
+			if (group.smartHead) {
+				const patchesByFrame = await this.collectPatches(group, stretch, frame, signal);
+				throwIfAborted(signal, 'Render cancelled');
+				const head = decodeSmartHead(joiner, stretch.input, coded, group.start);
+				try {
+					const idr = encodeSourceIdr(
+						head.planes,
+						head.sps,
+						head.pps,
+						head.header,
+						joiner.inputs[stretch.input]!.lengthSize
+					);
+					const arrangedSynth = arrangeGroupPictures(
+						group.advances,
+						[{ data: idr, timestamp: head.timestamp }, ...head.tailPackets],
+						patchesByFrame
+					);
+					pictures = arrangedSynth.pictures;
+					outputFrames = arrangedSynth.outputFrames;
+					spliced = splicer.splice(pictures, state);
+				} finally {
+					releasePlanes(head.planes);
+				}
+			} else {
+				const arranged = await this.pictures(group, coded, stretch, frame, signal);
+				throwIfAborted(signal, 'Render cancelled');
+				pictures = arranged.pictures;
+				outputFrames = arranged.outputFrames;
+				spliced = splicer.splice(pictures, state);
+			}
 			for (let index = 0; index < spliced.length; index++) {
 				packets.push({
 					// Packets move to the page whole, so each needs its own buffer.
@@ -118,41 +150,67 @@ export class SegmentSplicer {
 		mediaId,
 		input,
 		groups
-	}: SpliceStretch): AsyncGenerator<{ group: SpliceGroup; coded: EncodedPacket[] }> {
+	}: SpliceStretch): AsyncGenerator<{ group: SpliceGroup; coded: CodedPacket[] }> {
 		const track = await this.reader.videoTrack(mediaId);
 		if (!track) throw new StreamJoinError('The source has no video.');
 		const sink = new EncodedPacketSink(track);
-		const first = await sink.getKeyPacket(groups[0]!.start + TIME_TOLERANCE);
-		if (!first) throw new StreamJoinError('The source has no key frame here.');
 		const { lengthSize } = this.joiner.inputs[input]!;
+		const keyOf = (g: SpliceGroup): number => g.smartHead?.keyStart ?? g.start;
 		let index = 0;
-		let coded: EncodedPacket[] = [];
-		for await (const packet of sink.packets(first)) {
-			const group = groups[index]!;
-			const wanted = group.advances.filter(Boolean).length;
-			if (coded.length === 0) {
-				if (packet.timestamp < group.start - TIME_TOLERANCE) continue;
-				const starts = Math.abs(packet.timestamp - group.start) <= TIME_TOLERANCE;
-				if (!starts || !isIdr(packet, lengthSize))
-					throw new StreamJoinError('A group does not start with an IDR picture.');
+		while (index < groups.length) {
+			const startKey = keyOf(groups[index]!);
+			const first = await sink.getKeyPacket(startKey + TIME_TOLERANCE);
+			if (!first) throw new StreamJoinError('The source has no key frame here.');
+			let coded: CodedPacket[] = [];
+			let keptCount = 0;
+			let reseek = false;
+			for await (const packet of sink.packets(first)) {
+				const group = groups[index]!;
+				const keyTime = keyOf(group);
+				if (coded.length === 0) {
+					if (packet.timestamp < keyTime - TIME_TOLERANCE) continue;
+					const starts = Math.abs(packet.timestamp - keyTime) <= TIME_TOLERANCE;
+					if (!starts || !isIdr(packet, lengthSize))
+						throw new StreamJoinError('A group does not start with an IDR picture.');
+				} else if (group.smartHead && isIdr(packet, lengthSize)) {
+					throw new StreamJoinError(
+						'Smart head group hit the next IDR before collecting all frames.'
+					);
+				}
+				if (
+					group.dropTimes &&
+					group.dropTimes.some((t) => Math.abs(t - packet.timestamp) <= TIME_TOLERANCE)
+				) {
+					if (!isNonRef(packet, lengthSize)) {
+						throw new StreamJoinError('Cannot drop a reference picture.');
+					}
+					continue;
+				}
+				coded.push(packet);
+				const wanted = group.advances.filter(Boolean).length;
+				if (!group.smartHead || packet.timestamp >= group.start - TIME_TOLERANCE) keptCount++;
+				if (keptCount < wanted) continue;
+				yield { group, coded };
+				coded = [];
+				keptCount = 0;
+				index++;
+				if (index === groups.length) return;
+				const nextKey = keyOf(groups[index]!);
+				if (nextKey <= packet.timestamp + TIME_TOLERANCE) {
+					reseek = true;
+					break;
+				}
 			}
-			coded.push(packet);
-			if (coded.length < wanted) continue;
-			yield { group, coded };
-			coded = [];
-			index++;
-			if (index === groups.length) return;
+			if (!reseek) throw new StreamJoinError('The source ends too early.');
 		}
-		throw new StreamJoinError('The source ends too early.');
 	}
 
-	private async pictures(
+	private async collectPatches(
 		group: SpliceGroup,
-		coded: readonly EncodedPacket[],
 		stretch: SpliceStretch,
 		firstFrame: number,
 		signal?: AbortSignal
-	): Promise<ArrangedGroupPictures> {
+	): Promise<PicturePatch[][]> {
 		const patchesByFrame: PicturePatch[][] = [];
 		const seen = new Set<PicturePatch>();
 		let bytes = 0;
@@ -169,6 +227,17 @@ export class SegmentSplicer {
 			if (bytes > MAX_GROUP_PATCH_BYTES) throw new StreamJoinError('Too much changes on top.');
 			patchesByFrame.push(patches);
 		}
+		return patchesByFrame;
+	}
+
+	private async pictures(
+		group: SpliceGroup,
+		coded: readonly CodedPacket[],
+		stretch: SpliceStretch,
+		firstFrame: number,
+		signal?: AbortSignal
+	): Promise<ArrangedGroupPictures> {
+		const patchesByFrame = await this.collectPatches(group, stretch, firstFrame, signal);
 		return arrangeGroupPictures(group.advances, coded, patchesByFrame);
 	}
 }
@@ -252,6 +321,14 @@ function isIdr({ data }: EncodedPacket, lengthSize: number): boolean {
 	for (const nal of packetNals(data, lengthSize)) {
 		const type = nalType(nal);
 		if (type >= 1 && type <= NAL_IDR) return type === NAL_IDR;
+	}
+	return false;
+}
+
+function isNonRef({ data }: EncodedPacket, lengthSize: number): boolean {
+	for (const nal of packetNals(data, lengthSize)) {
+		const type = nalType(nal);
+		if (type >= 1 && type <= NAL_IDR) return ((nal[0]! >> 5) & 3) === 0;
 	}
 	return false;
 }

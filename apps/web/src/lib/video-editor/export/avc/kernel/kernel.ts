@@ -160,6 +160,14 @@ export type AvcKernel = {
 		mbWidth: number,
 		mbHeight: number
 	): void;
+	encodeIntraSlice(
+		out: number,
+		target: number,
+		planes: number,
+		firstMb: number,
+		endMb: number,
+		sliceQp: number
+	): number;
 };
 
 type PredictIntra = (

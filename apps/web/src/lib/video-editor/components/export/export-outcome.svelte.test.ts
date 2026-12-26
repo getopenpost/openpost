@@ -83,6 +83,30 @@ test('a full render keeps its reasons behind Details and offers the plain fix', 
 	expect(onfix).toHaveBeenCalledWith(cuts, 0);
 });
 
+test('a splice refusal offers its one-click setting fix even when instant export is unavailable', async () => {
+	const onfix = vi.fn();
+	const draftRefusal: ExportReason = {
+		kind: 'splice',
+		refusal: { code: 'draft-quality', itemIds: [], fix: { kind: 'use-standard-quality' } }
+	};
+	const screen = render(ExportPathBanner, {
+		props: {
+			plan: plan('render'),
+			pending: false,
+			seconds: 10,
+			reasons: [draftRefusal],
+			context,
+			fixesReachInstant: false,
+			onfix
+		}
+	});
+	await userEvent.click(screen.getByRole('button', { name: 'Details' }));
+	const fixButton = screen.getByRole('button', { name: 'Use Standard' });
+	await expect.element(fixButton).toBeVisible();
+	await userEvent.click(fixButton);
+	expect(onfix).toHaveBeenCalledWith(draftRefusal, 0);
+});
+
 test('export checks show only problems', async () => {
 	const passing: ExportPreflightCheck[] = [
 		{ id: 'export-range-ready', severity: 'ok', frames: 300, seconds: 10 },

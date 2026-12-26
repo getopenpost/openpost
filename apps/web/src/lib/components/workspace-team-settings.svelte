@@ -858,7 +858,11 @@
 					{/snippet}
 				</FormField>
 				<div class="pt-[21px]">
-					<Button type="submit" class="max-md:min-h-11" disabled={Boolean(busyKey)}>
+					<Button
+						type="submit"
+						class="[@media(pointer:coarse)]:min-h-11"
+						disabled={Boolean(busyKey)}
+					>
 						{#if busyKey === 'invite'}
 							<ProtectedIcon
 								icon="loading"
@@ -1159,7 +1163,7 @@
 											<Button
 												variant="outline"
 												size="sm"
-												class="max-md:min-h-11"
+												class="[@media(pointer:coarse)]:min-h-11"
 												disabled={Boolean(busyKey)}
 												onclick={() => void resendInvitation(invitation)}
 											>
@@ -1174,7 +1178,7 @@
 											<Button
 												variant="ghost"
 												size="sm"
-												class="max-md:min-h-11"
+												class="[@media(pointer:coarse)]:min-h-11"
 												disabled={Boolean(busyKey)}
 												onclick={() => requestDestructiveAction({ kind: 'revoke', invitation })}
 											>

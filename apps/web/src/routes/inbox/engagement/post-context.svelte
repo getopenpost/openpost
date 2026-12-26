@@ -55,7 +55,7 @@
 				<span aria-hidden="true">·</span>
 				<button
 					type="button"
-					class="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-11"
+					class="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
 					onclick={onfilter}>{m.inbox_post_comments()}</button
 				>
 			{/if}
@@ -68,7 +68,7 @@
 			rel="noreferrer"
 			variant="ghost"
 			size="icon-sm"
-			class="shrink-0 text-muted-foreground max-md:size-11"
+			class="shrink-0 text-muted-foreground [@media(pointer:coarse)]:size-11"
 			aria-label={m.engagement_open_provider({ platform: getPlatformName(item.platform) })}
 		>
 			<ThemeIcon role="external-link" class="size-4" />

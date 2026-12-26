@@ -87,7 +87,7 @@
 						<Button
 							type="button"
 							variant="ghost"
-							class="h-11 w-full justify-start gap-3 px-3"
+							class="w-full justify-start gap-3 px-3"
 							onclick={openVersionHistory}
 						>
 							<ThemeIcon role="history" class="size-4 text-muted-foreground" />
@@ -98,7 +98,7 @@
 						<Button
 							type="button"
 							variant="ghost"
-							class="h-11 w-full justify-start gap-3 px-3"
+							class="w-full justify-start gap-3 px-3"
 							onclick={onCopyAsDraft}
 							disabled={copyingDraft}
 						>

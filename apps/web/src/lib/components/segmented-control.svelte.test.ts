@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
-import FilterSwitch from './filter-switch.svelte';
+import SegmentedControl from '@openpost/ui/components/segmented-control';
 import '../../routes/layout.css';
 
 const options = [
@@ -10,7 +10,7 @@ const options = [
 ];
 
 async function show() {
-	const screen = await render(FilterSwitch, {
+	const screen = await render(SegmentedControl, {
 		options,
 		value: 'all',
 		label: 'Show',

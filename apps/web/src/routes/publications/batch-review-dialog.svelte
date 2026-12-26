@@ -253,7 +253,7 @@
 									type="button"
 									variant="ghost"
 									size="icon"
-									class="size-11 shrink-0"
+									class="shrink-0"
 									aria-label={m.media_upload_remove({ name: post.label || post.id })}
 									onclick={() => removePost(post.id)}
 									disabled={busy}><ThemeIcon role="close" class="size-4" /></Button

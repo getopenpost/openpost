@@ -12,7 +12,7 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { ThemeIconRole } from '@openpost/ui/themes/index';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import OverflowMenu from '#lib/components/overflow-menu.svelte';
 	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
 	import { formatShortcut, isApplePlatform } from '#lib/shortcuts.ts';
@@ -182,7 +182,7 @@
 <svelte:window onkeydowncapture={keys} />
 
 {#snippet sideSwitch()}
-	<FilterSwitch
+	<SegmentedControl
 		label={m.workflows_details()}
 		options={[
 			{ value: 'input', label: m.workflows_input() },
@@ -291,7 +291,7 @@
 				>
 					<Button
 						size="sm"
-						class="max-sm:h-11 max-sm:w-full"
+						class="max-sm:w-full [@media(pointer:coarse)]:h-11"
 						disabled={!!run.reason || run.busy}
 						aria-keyshortcuts="Control+Enter Meta+Enter"
 						onclick={run.start}
@@ -394,7 +394,7 @@
 		{@render notice?.()}
 		{#if phone.current}
 			<div class="shrink-0 border-b px-3 py-2">
-				<FilterSwitch
+				<SegmentedControl
 					label={m.workflows_details()}
 					options={[
 						...(input ? [{ value: 'input' as const, label: m.workflows_input() }] : []),

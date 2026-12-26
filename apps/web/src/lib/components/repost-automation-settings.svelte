@@ -434,7 +434,7 @@
 								{...props}
 								variant="ghost"
 								size="icon-sm"
-								class="min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
+								class="min-h-9 min-w-9 text-muted-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 								aria-label={m.repost_native_notice()}
 							>
 								<ThemeIcon role="help" class="size-4" />
@@ -461,7 +461,7 @@
 						{...tipProps}
 						variant="ghost"
 						size="icon-sm"
-						class="min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
+						class="min-h-9 min-w-9 text-muted-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 						aria-label={m.repost_native_notice()}
 					>
 						<ThemeIcon role="help" class="size-4" />

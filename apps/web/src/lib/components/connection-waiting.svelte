@@ -35,7 +35,7 @@
 		<p class="mt-1.5 max-w-[40ch] text-sm/5 text-pretty text-muted-foreground">
 			{offline ? m.app_offline_boot_body() : m.app_unreachable_body()}
 		</p>
-		<Button variant="ghost" class="mt-4 min-h-11" onclick={onRetry}>
+		<Button variant="ghost" class="mt-4" onclick={onRetry}>
 			{m.app_connection_try_now()}
 		</Button>
 	</div>

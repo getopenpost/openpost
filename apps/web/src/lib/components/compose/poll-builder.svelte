@@ -71,7 +71,7 @@
 						type="button"
 						variant="ghost"
 						size="icon"
-						class="size-11 shrink-0 text-muted-foreground hover:text-destructive"
+						class="shrink-0 text-muted-foreground hover:text-destructive"
 						aria-label={m.compose_poll_remove_option({ number: index + 1 })}
 						onclick={() => removeOption(index)}
 					>
@@ -87,7 +87,7 @@
 					type="button"
 					variant="outline"
 					size="sm"
-					class="h-11 gap-2 sm:h-9"
+					class="gap-2 [@media(pointer:coarse)]:h-11"
 					disabled={options.length >= maximum}
 					onclick={addOption}
 				>
@@ -98,7 +98,7 @@
 					type="button"
 					variant="ghost"
 					size="sm"
-					class="h-11 text-muted-foreground hover:text-destructive sm:h-9"
+					class="text-muted-foreground hover:text-destructive [@media(pointer:coarse)]:h-11"
 					onclick={() => onChange('')}
 				>
 					{m.compose_remove_poll()}
@@ -121,7 +121,7 @@
 		type="button"
 		variant="outline"
 		size="sm"
-		class="mt-2 h-11 gap-2 sm:h-9"
+		class="mt-2 gap-2 [@media(pointer:coarse)]:h-11"
 		onclick={() => onChange(Array(minimum).fill('').join('\n'))}
 	>
 		<ThemeIcon role="add" class="size-4" />

@@ -1214,7 +1214,7 @@
 							{...props}
 							variant="ghost"
 							size="icon-sm"
-							class="max-md:size-11"
+							class="[@media(pointer:coarse)]:size-11"
 							aria-label={m.engagement_more_item_actions({
 								author: counterpartLabel(conversation)
 							})}

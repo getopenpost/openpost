@@ -30,20 +30,20 @@
 			},
 			size: {
 				default:
-					"h-11 gap-1.5 px-3 text-sm has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2 md:h-[var(--theme-control-height)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-4",
-				xs: "h-11 gap-1 rounded-sm px-2 text-xs has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 md:h-[var(--theme-compact-control-height)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-3",
-				sm: "h-11 gap-1 px-2.5 text-sm has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 md:h-[var(--theme-compact-control-height)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-3.5",
-				lg: "h-11 gap-1.5 px-4 text-sm has-data-[icon=inline-end]:pe-2.5 has-data-[icon=inline-start]:ps-2.5 md:h-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-4",
-				icon: "size-11 md:size-9 [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-4",
+					"h-[var(--theme-control-height)] gap-1.5 px-3 text-sm has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-4",
+				xs: "h-[var(--theme-compact-control-height)] gap-1 rounded-sm px-2 text-xs has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-3",
+				sm: "h-[var(--theme-compact-control-height)] gap-1 px-2.5 text-sm has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-3.5",
+				lg: "h-10 gap-1.5 px-4 text-sm has-data-[icon=inline-end]:pe-2.5 has-data-[icon=inline-start]:ps-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [&_svg:not([class*='size-'])]:size-4",
+				icon: "size-9 [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-4",
 				'icon-xs':
-					"size-11 rounded-sm md:size-7 [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-3",
+					"size-7 rounded-sm [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-3",
 				'icon-sm':
-					"size-11 md:size-8 [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-3.5",
+					"size-8 [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-3.5",
 				'icon-lg':
-					"size-11 md:size-10 [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-4"
+					"size-10 [@media(pointer:coarse)]:size-11 [&_svg:not([class*='size-'])]:size-4"
 			},
 			multiline: {
-				true: 'h-auto whitespace-normal md:h-auto [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-11'
+				true: 'h-auto whitespace-normal [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-11'
 			}
 		},
 		/* A wrapping button keeps its size's height as the least it can be. */
@@ -51,13 +51,13 @@
 			{
 				multiline: true,
 				size: 'default',
-				class: 'min-h-11 py-1.5 md:min-h-[var(--theme-control-height)]'
+				class: 'min-h-[var(--theme-control-height)] py-1.5 [@media(pointer:coarse)]:min-h-11'
 			},
-			{ multiline: true, size: 'lg', class: 'min-h-11 py-1.5 md:min-h-10' },
+			{ multiline: true, size: 'lg', class: 'min-h-10 py-1.5 [@media(pointer:coarse)]:min-h-11' },
 			{
 				multiline: true,
 				size: ['xs', 'sm'],
-				class: 'min-h-11 py-1 md:min-h-[var(--theme-compact-control-height)]'
+				class: 'min-h-[var(--theme-compact-control-height)] py-1 [@media(pointer:coarse)]:min-h-11'
 			}
 		],
 		defaultVariants: {

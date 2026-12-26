@@ -37,7 +37,7 @@
 	}: Props = $props();
 
 	const buttonClass = $derived([
-		'inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 [@media(pointer:coarse)]:size-11',
+		'inline-flex size-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:size-11',
 		overlay
 			? 'bg-black/75 text-white hover:bg-black/90 focus-visible:ring-white'
 			: 'text-muted-foreground hover:bg-muted hover:text-foreground'

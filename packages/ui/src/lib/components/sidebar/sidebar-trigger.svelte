@@ -11,6 +11,7 @@
 		ref = $bindable(null),
 		class: className,
 		onclick,
+		children,
 		...restProps
 	}: ComponentProps<typeof Button> & {
 		onclick?: (e: MouseEvent) => void;
@@ -33,6 +34,6 @@
 	}}
 	{...restProps}
 >
-	<ThemeIcon role="menu" />
+	{#if children}{@render children()}{:else}<ThemeIcon role="menu" />{/if}
 	<span class="sr-only">{m.common_toggle_sidebar()}</span>
 </Button>

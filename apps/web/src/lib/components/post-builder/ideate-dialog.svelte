@@ -1033,7 +1033,7 @@
 								type="button"
 								variant="outline"
 								size="sm"
-								class="h-11 justify-self-start md:h-9"
+								class="justify-self-start [@media(pointer:coarse)]:h-11"
 								disabled={active || using}
 								onclick={() => void openConnectDialog()}
 								data-testid="ideate-connect-account"
@@ -1126,7 +1126,7 @@
 								{#snippet trigger(props)}
 									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 									<span {...props} tabindex="0" class="inline-flex sm:ms-auto">
-										<Button type="submit" class="min-h-11 w-full sm:min-w-40" disabled
+										<Button type="submit" class="w-full sm:min-w-40" disabled
 											>{active
 												? m.ideate_generating()
 												: seriesMode
@@ -1137,10 +1137,7 @@
 								{/snippet}
 							</Tip>
 						{:else}
-							<Button
-								type="submit"
-								class="min-h-11 sm:ms-auto sm:min-w-40"
-								disabled={generateDisabled}
+							<Button type="submit" class="sm:ms-auto sm:min-w-40" disabled={generateDisabled}
 								>{active
 									? m.ideate_generating()
 									: seriesMode

@@ -22,7 +22,7 @@
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { relativeClock } from '../inbox-shared.svelte.ts';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
 	type ReadFilter = 'all' | 'unread' | 'read';
@@ -245,7 +245,7 @@
 	{:else if inbox.items.length > 0}
 		<section bind:this={notificationList} tabindex="-1" aria-label={m.common_notifications()}>
 			<div class="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-				<FilterSwitch
+				<SegmentedControl
 					options={[
 						{ value: 'all', label: m.common_all() },
 						{

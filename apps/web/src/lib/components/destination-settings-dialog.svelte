@@ -839,7 +839,6 @@
 									type="button"
 									variant="outline"
 									size="sm"
-									class="min-h-11"
 									aria-label={m.compose_remove_tag({ tag: selectedLabel })}
 									onclick={() => removeRemoteChoice(setting, selected)}
 								>
@@ -881,7 +880,7 @@
 					/>
 					{#if setting.options_source && optionNextCursors[setting.options_source]}
 						<Button
-							class="mt-2 min-h-11 w-full"
+							class="mt-2 w-full"
 							variant="outline"
 							disabled={optionsLoading}
 							onclick={() => onOptionLoadMore?.(setting)}
@@ -984,7 +983,6 @@
 				{#if setting.key === 'caption_media_id' && values.caption_media_id}
 					<Button
 						type="button"
-						class="min-h-11"
 						variant="ghost"
 						onclick={() => {
 							onChange('caption_media_id', '');
@@ -1022,7 +1020,6 @@
 							{#if values[setting.key]}
 								<Button
 									type="button"
-									class="min-h-11"
 									variant="ghost"
 									disabled={Boolean(uploadingSettingKey)}
 									onclick={() => chooseCover(setting.key, '')}>{m.common_remove()}</Button

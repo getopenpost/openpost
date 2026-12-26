@@ -105,7 +105,7 @@
 							type="button"
 							variant="ghost"
 							size="icon"
-							class="size-11 text-muted-foreground hover:text-destructive"
+							class="text-muted-foreground hover:text-destructive"
 							{disabled}
 							aria-label={m.repost_remove_stage({ count: index + 1 })}
 							onclick={() => removeStage(index)}
@@ -153,7 +153,6 @@
 		type="button"
 		variant="outline"
 		size="sm"
-		class="min-h-11"
 		disabled={disabled || nextDelay === undefined}
 		onclick={addStage}
 	>

@@ -20,7 +20,7 @@
 	<button
 		type="button"
 		class={[
-			'flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 md:min-h-8 [@media(pointer:coarse)]:min-h-11',
+			'flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50 [@media(pointer:coarse)]:min-h-11',
 			tracked ? 'text-foreground' : 'text-muted-foreground'
 		]}
 		{disabled}

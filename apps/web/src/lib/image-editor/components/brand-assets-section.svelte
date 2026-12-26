@@ -81,7 +81,7 @@
 					<Button
 						variant="outline"
 						size="xs"
-						class="h-auto min-h-8 justify-start truncate px-2 py-1"
+						class="justify-start truncate px-2"
 						disabled={!editor.canEdit}
 						aria-label={m.image_editor_add_text_in_style({ name: style.name })}
 						onclick={() => addStyledText(style.id)}

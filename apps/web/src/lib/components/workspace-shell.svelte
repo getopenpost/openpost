@@ -100,7 +100,6 @@
 					<Button
 						variant="ghost"
 						size="icon"
-						class="size-11"
 						aria-label={m.common_search()}
 						data-testid="mobile-search"
 						onclick={() => commandPalette.open()}

@@ -19,7 +19,8 @@
 	// Asks whether to save, discard, or keep editing before the Workspace changes.
 	let { state, editMode, onStay, onDiscard, onSave }: Props = $props();
 
-	const actionClass = 'min-h-11 max-w-full py-1.5 md:min-h-[var(--theme-control-height)]';
+	const actionClass =
+		'min-h-[var(--theme-control-height)] max-w-full py-1.5 [@media(pointer:coarse)]:min-h-11';
 </script>
 
 <Dialog.Root

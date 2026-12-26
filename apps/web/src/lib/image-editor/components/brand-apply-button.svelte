@@ -50,7 +50,7 @@
 	<Button
 		variant="outline"
 		size="sm"
-		class="h-8 w-full [@media(pointer:coarse)]:h-11"
+		class="w-full [@media(pointer:coarse)]:h-11"
 		disabled={!editor.canEdit}
 		onclick={() => apply()}
 	>

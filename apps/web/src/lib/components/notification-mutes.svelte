@@ -336,7 +336,7 @@
 			</div>
 			<Button
 				variant="outline"
-				class="min-h-fit py-1 whitespace-normal"
+				multiline
 				disabled={loading || muting}
 				onclick={() => void createMute()}
 			>

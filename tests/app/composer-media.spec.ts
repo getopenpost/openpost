@@ -612,26 +612,6 @@ test.describe("cover handoff", () => {
       .getByRole("button");
     await expect(candidates).toHaveCount(5);
     const cdp = await page.context().newCDPSession(page);
-    {
-      await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-      await expect(page.locator("html")).toHaveAttribute("data-theme-scheme", "light");
-      {
-        await page.setViewportSize({ width: 1440, height: 900 });
-        await cdp.send("Emulation.setTouchEmulationEnabled", {
-          enabled: false,
-          maxTouchPoints: 1,
-        });
-        const edit = page.getByRole("button", {
-          name: "Edit this frame",
-          exact: true,
-        });
-        await edit.scrollIntoViewIfNeeded();
-        const box = (await edit.boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(44);
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(1440);
-      }
-    }
     await page.setViewportSize({ width: 1440, height: 900 });
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await candidates.nth(2).focus();

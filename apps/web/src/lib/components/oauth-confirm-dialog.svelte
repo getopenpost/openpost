@@ -85,7 +85,7 @@
 							data-connect
 							multiline
 							variant={direct ? 'default' : 'outline'}
-							class="min-h-11 w-full items-start gap-3 px-3 py-2.5 text-start"
+							class="w-full items-start gap-3 px-3 py-2.5 text-start"
 							disabled={!available}
 							onclick={() =>
 								managed ? onZernio(direct ? undefined : 'facebook_login') : onConfirm(mode)}
@@ -107,12 +107,7 @@
 						</Button>
 					{/each}
 				{:else if native && provider}
-					<Button
-						data-connect
-						multiline
-						class="min-h-11 w-full gap-3 px-3"
-						onclick={() => onConfirm()}
-					>
+					<Button data-connect multiline class="w-full gap-3 px-3" onclick={() => onConfirm()}>
 						<PlatformIcon platform={provider.platform} class="size-4" />
 						{m.accounts_oauth_continue({ platform: title })}
 					</Button>
@@ -123,8 +118,8 @@
 						multiline
 						variant={native ? 'outline' : 'default'}
 						class={instagram
-							? 'min-h-11 w-full items-start gap-3 px-3 py-2.5 text-start'
-							: 'min-h-11 w-full gap-3 px-3'}
+							? 'w-full items-start gap-3 px-3 py-2.5 text-start'
+							: 'w-full gap-3 px-3'}
 						onclick={() => onZernio()}
 					>
 						<span class={instagram ? 'mt-0.5' : ''}><ZernioMark /></span>

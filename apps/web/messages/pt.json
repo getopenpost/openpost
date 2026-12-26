@@ -6668,7 +6668,6 @@
 	"image_ai_unknown": "Envio incerto",
 	"image_ai_cost_pending": "Custo pendente",
 	"image_ai_cost_unknown": "Custo indisponível",
-	"image_ai_disclosure": "A descrição e a imagem de origem são enviadas para a fal. O custo fica registado na utilização de IA. A geração continua se fechares este painel.",
 	"image_ai_retry_submission": "Recuperar este pedido",
 	"image_ai_history_failed": "Não foi possível carregar as imagens recentes.",
 	"image_ai_result": "Imagem gerada",

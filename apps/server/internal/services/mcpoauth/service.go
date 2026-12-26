@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -391,8 +392,32 @@ func (s *Service) fetchClientMetadata(ctx context.Context, clientURL string) (cl
 	return metadata, nil
 }
 
+// RFC 8252 §7.3 lets native apps choose a loopback port at runtime.
+// Only remove a port from the requested authority. Preserve the registered
+// host, path and query byte for byte, including any percent escapes.
+func matchesClientRedirect(registered []string, requested string) bool {
+	if slices.Contains(registered, requested) {
+		return true
+	}
+
+	u, err := validateRedirectURI(requested)
+	if err != nil || u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() {
+		return false
+	}
+	port, err := strconv.ParseUint(u.Port(), 10, 16)
+	if err != nil || port == 0 {
+		return false
+	}
+	suffix, ok := strings.CutPrefix(requested, "http://"+u.Host)
+	if !ok {
+		return false
+	}
+	host := strings.TrimSuffix(u.Host, ":"+u.Port())
+	return slices.Contains(registered, "http://"+host+suffix)
+}
+
 func validateClientMetadata(metadata clientMetadata, redirectURI, scope string) error {
-	if len(metadata.RedirectURIs) == 0 || !slices.Contains(metadata.RedirectURIs, redirectURI) {
+	if !matchesClientRedirect(metadata.RedirectURIs, redirectURI) {
 		return ErrInvalidClient
 	}
 	if metadata.TokenEndpointAuthMethod != "" && metadata.TokenEndpointAuthMethod != "none" {

@@ -203,7 +203,7 @@
 		<Button
 			size="sm"
 			variant="default"
-			class="h-8 rounded-e-none px-2.5 [@media(pointer:coarse)]:h-9"
+			class="rounded-e-none px-2.5 [@media(pointer:coarse)]:h-9"
 			disabled={!project}
 			aria-label={m.common_export()}
 			onpointerenter={() => void loadExportDialog()}
@@ -222,7 +222,7 @@
 								{...props}
 								size="sm"
 								variant="default"
-								class="h-8 rounded-s-none border-s border-s-[color-mix(in_oklab,currentColor_25%,transparent)] px-1.5 [@media(pointer:coarse)]:h-9"
+								class="rounded-s-none border-s border-s-[color-mix(in_oklab,currentColor_25%,transparent)] px-1.5 [@media(pointer:coarse)]:h-9"
 								disabled={!project}
 								aria-label={m.video_editor_exports_title()}
 							>

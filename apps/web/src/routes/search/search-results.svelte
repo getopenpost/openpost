@@ -14,7 +14,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ItemList from '#lib/components/item-list.svelte';
 	import ListSearch from '#lib/components/list-search.svelte';
@@ -221,12 +221,11 @@
 					choose({ text: '' });
 					field()?.focus();
 				}}
-				clearLabel={m.posts_clear_search()}
 				class="[&_input]:h-11 [&_input]:text-base"
 			/>
 			<div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
 				<div class="hidden lg:block">
-					<FilterSwitch
+					<SegmentedControl
 						label={m.media_type()}
 						options={kindOptions}
 						value={choices.kind}

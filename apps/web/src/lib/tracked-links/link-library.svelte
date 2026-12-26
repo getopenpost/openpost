@@ -12,7 +12,7 @@
 	import CopyButton from '#lib/components/copy-button.svelte';
 	import EmptyPicture from '#lib/components/empty-picture.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ItemList from '#lib/components/item-list.svelte';
 	import ItemRow from '#lib/components/item-row.svelte';
@@ -296,7 +296,6 @@
 					search = '';
 					show('', 0);
 				}}
-				clearLabel={m.posts_clear_search()}
 			/>
 		{/if}
 	{/snippet}
@@ -323,7 +322,7 @@
 				</div>
 			{/if}
 			<div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<FilterSwitch
+				<SegmentedControl
 					options={VIEWS.map((option) => ({ value: option.value, label: option.label() }))}
 					value={view}
 					label={m.links_library_view()}

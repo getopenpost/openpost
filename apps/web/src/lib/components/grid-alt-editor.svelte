@@ -100,7 +100,7 @@
 				<span>{m.compose_alt_text_generation_failed()}</span>
 				<button
 					type="button"
-					class="min-h-11 px-1 underline underline-offset-2 hover:text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none md:min-h-7"
+					class="min-h-7 px-1 underline underline-offset-2 hover:text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
 					onclick={onRetryCaption}>{m.common_retry()}</button
 				>
 			</div>
@@ -122,7 +122,7 @@
 				{#if onDone}
 					<button
 						type="button"
-						class="min-h-11 px-3 text-sm text-white/80 hover:text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none md:min-h-7 md:text-xs [@media(pointer:coarse)]:min-h-11"
+						class="min-h-7 px-3 text-sm text-white/80 hover:text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none md:text-xs [@media(pointer:coarse)]:min-h-11"
 						onclick={onDone}>{m.common_done()}</button
 					>
 				{/if}

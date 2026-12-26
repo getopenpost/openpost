@@ -467,7 +467,7 @@
 					purchaseChoiceLoading ||
 					(purchaseChoiceNeeded && !purchaseChoice) ||
 					(Boolean(authConfiguration?.legal_acceptance_required) && !acceptedLegal)}
-				class="min-h-11 w-full gap-2 py-2 md:min-h-[var(--theme-control-height)]"
+				class="min-h-[var(--theme-control-height)] w-full gap-2 py-2 [@media(pointer:coarse)]:min-h-11"
 			>
 				{#if isLoading}
 					<ProtectedIcon icon="loading" class="h-4 w-4 animate-spin motion-reduce:animate-none" />

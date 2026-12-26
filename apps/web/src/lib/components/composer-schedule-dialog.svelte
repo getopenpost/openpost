@@ -430,7 +430,7 @@
 		type="button"
 		variant="ghost"
 		size="sm"
-		class="h-9 shrink-0 border-border px-3 pointer-coarse:h-11"
+		class="shrink-0 border-border px-3 pointer-coarse:h-11"
 		disabled={busy}
 		{onclick}
 	>
@@ -590,7 +590,7 @@
 										{...props}
 										variant="ghost"
 										size="icon"
-										class="size-9 pointer-coarse:size-11"
+										class="pointer-coarse:size-11"
 										aria-label={m.compose_schedule_saved_slots()}
 									>
 										<ThemeIcon role="chevron-down" class="size-3.5" />

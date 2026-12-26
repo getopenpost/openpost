@@ -79,7 +79,7 @@
 			type="button"
 			variant="outline"
 			size="sm"
-			class="h-11 max-w-full min-w-0 shrink gap-1.5 px-3 md:h-8 max-md:grow"
+			class="max-w-full min-w-0 shrink gap-1.5 px-3 max-md:grow [@media(pointer:coarse)]:h-11"
 			disabled={busy || !canOpenSchedule}
 			onclick={onSchedule}
 			aria-label={scheduleLabel
@@ -93,7 +93,7 @@
 		<Button
 			variant="focal"
 			size="sm"
-			class="h-11 shrink-0 gap-1.5 px-3 md:h-8 max-md:grow"
+			class="shrink-0 gap-1.5 px-3 max-md:grow [@media(pointer:coarse)]:h-11"
 			onclick={primary.onSave}
 			disabled={busy || !primary.enabled}
 			data-testid="composer-save-changes"
@@ -113,7 +113,7 @@
 						type="button"
 						variant="outline"
 						size="sm"
-						class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
+						class="min-w-0 flex-1 gap-1.5 px-3 md:flex-none [@media(pointer:coarse)]:h-11"
 						disabled={primary.busy || deleting || !canOpenSchedule}
 						aria-describedby={blockedReasons.length ? blockedDescriptionId : undefined}
 						onclick={onSchedule}
@@ -136,7 +136,7 @@
 						{...props}
 						type="button"
 						size="sm"
-						class="h-11 min-w-0 flex-1 cursor-not-allowed gap-1.5 border-transparent bg-disabled px-3 text-disabled-foreground shadow-none hover:bg-disabled active:transform-none active:bg-disabled md:h-8 md:flex-none"
+						class="min-w-0 flex-1 cursor-not-allowed gap-1.5 border-transparent bg-disabled px-3 text-disabled-foreground shadow-none hover:bg-disabled active:transform-none active:bg-disabled md:flex-none [@media(pointer:coarse)]:h-11"
 						aria-disabled="true"
 						aria-describedby={blockedDescriptionId}
 						onclick={onBlocked}
@@ -164,7 +164,7 @@
 						type="button"
 						variant="focal"
 						size="sm"
-						class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
+						class="h-8 min-w-0 flex-1 gap-1.5 px-3 md:flex-none [@media(pointer:coarse)]:h-11"
 						disabled={!schedule.enabled}
 						state={busy || schedule.busy ? 'pending' : 'idle'}
 						onclick={schedule.onQuickSchedule}
@@ -203,7 +203,7 @@
 					type="button"
 					variant="outline"
 					size="icon"
-					class="size-11 shrink-0 md:size-8"
+					class="size-8 shrink-0 [@media(pointer:coarse)]:size-11"
 					disabled={busy || deleting}
 					aria-label={m.compose_other_ways_to_publish()}
 					data-testid={editing ? 'composer-edit-menu' : 'composer-delivery-menu'}

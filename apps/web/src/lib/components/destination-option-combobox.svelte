@@ -101,7 +101,7 @@
 				aria-expanded={open}
 				aria-controls={`${id}-options`}
 				{disabled}
-				class={cn('h-11 w-full justify-between px-3 font-normal', className)}
+				class={cn('w-full justify-between px-3 font-normal', className)}
 			>
 				<span class={cn('truncate', !selectedLabel && 'text-muted-foreground')}>
 					{selectedLabel || placeholder}

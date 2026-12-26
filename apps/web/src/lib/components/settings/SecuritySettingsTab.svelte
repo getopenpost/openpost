@@ -59,9 +59,10 @@
 		| { kind: 'identity'; identity: OIDCIdentitySummary }
 		| { kind: 'totp' };
 
-	const actionClass = 'min-h-11 max-w-full py-1.5 md:min-h-[var(--theme-control-height)]';
+	const actionClass =
+		'min-h-[var(--theme-control-height)] max-w-full py-1.5 [@media(pointer:coarse)]:min-h-11';
 	const compactActionClass =
-		'min-h-11 max-w-full py-1 md:min-h-[var(--theme-compact-control-height)]';
+		'min-h-[var(--theme-compact-control-height)] max-w-full py-1 [@media(pointer:coarse)]:min-h-11';
 
 	const authState = $derived($auth);
 	const profileEmail = $derived(authState.user?.email ?? '');

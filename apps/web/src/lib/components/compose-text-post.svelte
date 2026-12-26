@@ -5896,7 +5896,7 @@
 			type="button"
 			variant="default"
 			size="sm"
-			class="h-11 shrink-0 gap-1.5 md:h-8"
+			class="shrink-0 gap-1.5 [@media(pointer:coarse)]:h-11"
 			onclick={() => void openConnectDialog()}
 			data-testid="composer-connect-account"
 		>
@@ -5924,7 +5924,7 @@
 	{:else if accountControlLoading}
 		<div role="status" data-testid="composer-account-loading">
 			<span class="sr-only">{m.compose_accounts_loading()}</span>
-			<Skeleton class="h-11 w-44 max-w-full md:h-9" />
+			<Skeleton class="h-9 w-44 max-w-full [@media(pointer:coarse)]:h-11" />
 		</div>
 	{/if}
 {/snippet}
@@ -6072,7 +6072,7 @@
 					type="button"
 					variant="ghost"
 					size="icon"
-					class="size-11 shrink-0 text-muted-foreground"
+					class="shrink-0 text-muted-foreground"
 					onclick={() => showPreview()}
 					aria-label={m.compose_show_preview()}
 					data-testid="composer-phone-preview"
@@ -6084,7 +6084,7 @@
 				type="button"
 				variant="ghost"
 				size="icon"
-				class="shrink-0 text-muted-foreground max-md:size-11"
+				class="shrink-0 text-muted-foreground [@media(pointer:coarse)]:size-11"
 				onclick={() => (composerSettingsOpen = true)}
 				aria-label={m.compose_post_settings()}
 			>
@@ -6608,7 +6608,7 @@
 											<div class="relative flex flex-col items-center pt-3">
 												<button
 													type="button"
-													class="drag-handle -ms-6 flex size-11 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing md:-ms-4 md:size-6 md:opacity-0 md:group-hover/post:opacity-60 [@media(pointer:coarse)]:size-11"
+													class="drag-handle -ms-6 flex size-6 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing md:-ms-4 md:opacity-0 md:group-hover/post:opacity-60 [@media(pointer:coarse)]:size-11"
 													aria-label={`${m.compose_thread_post({ number: i + 1 })}. ${m.common_drag_to_reorder()}`}
 													{...handle}
 												>
@@ -6716,7 +6716,7 @@
 											<!-- What goes into the post at the start, how it is doing at the end. -->
 											<div
 												class={[
-													'-ms-2 flex min-h-11 flex-wrap items-center gap-x-0.5 pb-1 transition-opacity duration-150 md:min-h-9',
+													'-ms-2 flex min-h-9 flex-wrap items-center gap-x-0.5 pb-1 transition-opacity duration-150 [@media(pointer:coarse)]:min-h-11',
 													activePostIndex !== i && 'pointer-events-none opacity-0'
 												]}
 												role="group"
@@ -6733,7 +6733,7 @@
 														>
 															<button
 																type="button"
-																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
+																class="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:size-11"
 																disabled={!!addMediaBlockedReason}
 																aria-busy={pendingMediaUploads.length > 0}
 																onclick={() => openMediaPicker(i)}
@@ -6762,7 +6762,7 @@
 															>
 																<button
 																	type="button"
-																	class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 md:size-8 [@media(pointer:coarse)]:size-11"
+																	class="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] disabled:pointer-events-none disabled:opacity-50 [@media(pointer:coarse)]:size-11"
 																	disabled={pollDisabled}
 																	aria-busy={pollsUnknown}
 																	onclick={() => {
@@ -6787,7 +6787,7 @@
 
 												<button
 													type="button"
-													class="flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] md:min-h-8 [@media(pointer:coarse)]:min-h-11"
+													class="flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-[color,background-color,transform] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:scale-[0.96] [@media(pointer:coarse)]:min-h-11"
 													onclick={addPost}
 													aria-keyshortcuts="Control+Enter Meta+Enter"
 												>
@@ -6838,7 +6838,7 @@
 																type="button"
 																variant="ghost"
 																size="sm"
-																class="min-h-11 md:min-h-8"
+																class="min-h-8 [@media(pointer:coarse)]:min-h-11"
 																onclick={ai.convertGeneratedThreadToPost}
 															>
 																{m.compose_ai_convert_to_post()}
@@ -6849,7 +6849,7 @@
 																type="button"
 																variant="ghost"
 																size="sm"
-																class="min-h-11 gap-1.5 md:min-h-8"
+																class="min-h-8 gap-1.5 [@media(pointer:coarse)]:min-h-11"
 																onclick={ai.undoLatestGenerationApply}
 															>
 																<ThemeIcon role="undo" class="size-3.5" />
@@ -6860,7 +6860,7 @@
 															type="button"
 															variant="ghost"
 															size="sm"
-															class="min-h-11 gap-1.5 md:min-h-8"
+															class="min-h-8 gap-1.5 [@media(pointer:coarse)]:min-h-11"
 															onclick={ai.restoreIdea}
 														>
 															<ThemeIcon role="undo" class="size-3.5" />
@@ -6887,7 +6887,7 @@
 											{#if isThread}
 												<button
 													type="button"
-													class="absolute end-0 top-1 z-20 flex size-11 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-destructive focus-visible:opacity-100 md:top-3 md:size-7 md:opacity-0 md:group-hover/post:opacity-100 [@media(pointer:coarse)]:size-11"
+													class="absolute end-0 top-1 z-20 flex size-7 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-destructive focus-visible:opacity-100 md:top-3 md:opacity-0 md:group-hover/post:opacity-100 [@media(pointer:coarse)]:size-11"
 													onclick={() => removePost(i)}
 													aria-label={m.compose_remove_post()}
 												>

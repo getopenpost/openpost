@@ -182,7 +182,8 @@
 							{#if row.user_id}
 								<Button
 									variant="link"
-									class="h-auto max-w-full justify-start px-0 py-0 text-start whitespace-normal"
+									multiline
+									class="max-w-full justify-start px-0 text-start"
 									onclick={() => selectUser(row.user_id, row.label)}
 									><bdi class="min-w-0 wrap-anywhere">{label(row.label)}</bdi></Button
 								>

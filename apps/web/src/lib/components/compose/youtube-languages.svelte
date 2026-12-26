@@ -90,7 +90,7 @@
 					<span class="text-sm font-medium break-all" dir="ltr">{language}</span>
 					<Button
 						type="button"
-						class="size-11"
+						size="icon"
 						variant="ghost"
 						aria-label={m.compose_translation_remove({ language })}
 						onclick={() => {
@@ -161,7 +161,7 @@
 				<Button
 					type="button"
 					variant="ghost"
-					class="size-11"
+					size="icon"
 					aria-label={m.compose_captions_remove({ language: track.language_code })}
 					onclick={() =>
 						onChange(
@@ -187,12 +187,8 @@
 			/>
 		</label>
 		{#if field === 'localizations'}
-			<Button
-				type="button"
-				class="min-h-11"
-				variant="outline"
-				disabled={!code.trim()}
-				onclick={addTranslation}>{m.compose_translation_add()}</Button
+			<Button type="button" variant="outline" disabled={!code.trim()} onclick={addTranslation}
+				>{m.compose_translation_add()}</Button
 			>
 		{:else}
 			<label class="grid min-w-0 gap-1 text-xs">

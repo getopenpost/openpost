@@ -46,7 +46,7 @@
 				<Button
 					size="sm"
 					variant={action.primary ? 'outline' : 'ghost'}
-					class="h-8 px-2.5 text-xs [@media(pointer:coarse)]:h-11"
+					class="px-2.5 text-xs [@media(pointer:coarse)]:h-11"
 					onclick={() => run(action)}
 				>
 					{action.label}

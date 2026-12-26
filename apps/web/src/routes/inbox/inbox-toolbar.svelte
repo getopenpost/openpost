@@ -56,7 +56,6 @@
 	<ListSearch
 		label={searchLabel}
 		bind:value={() => filters.search, (search) => update({ search })}
-		clearLabel={m.posts_clear_search()}
 		onclear={() => update({ search: '' })}
 		class="w-48 min-w-0 flex-1 max-sm:basis-full [&_input]:h-11 sm:[&_input]:h-9"
 	/>
@@ -72,7 +71,7 @@
 					<Button
 						{...props}
 						variant="outline"
-						class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
+						class="max-sm:px-3 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 						aria-label={activeFilterCount
 							? m.engagement_filter_button_active({ count: activeFilterCount })
 							: m.common_filters()}

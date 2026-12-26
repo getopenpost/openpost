@@ -170,7 +170,7 @@
 					<Button
 						size="sm"
 						variant="ghost"
-						class="min-h-11 min-w-0 justify-start sm:min-h-8"
+						class="min-h-8 min-w-0 justify-start [@media(pointer:coarse)]:min-h-11"
 						onclick={() => choose(item)}
 					>
 						<ThemeIcon role={item.post ? 'edit' : 'calendar'} class="size-4 shrink-0" /><span

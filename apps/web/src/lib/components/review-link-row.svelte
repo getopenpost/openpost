@@ -82,7 +82,7 @@
 		<Button
 			size="sm"
 			variant="outline"
-			class="min-h-11 shrink-0 md:min-h-0"
+			class="shrink-0 [@media(pointer:coarse)]:min-h-11"
 			onclick={() => void stop()}
 			disabled={busy}>{m.video_editor_stop()}</Button
 		>

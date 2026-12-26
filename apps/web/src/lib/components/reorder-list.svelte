@@ -8,15 +8,24 @@
 		onReorder,
 		item,
 		scope,
-		label
+		label,
+		itemName = () => label
 	}: {
 		items: T[];
 		onReorder: (items: T[]) => void;
 		item: Snippet<[T, number, HTMLButtonAttributes]>;
 		scope: string;
 		label: string;
+		/** What a row is called when its new place is read aloud. */
+		itemName?: (item: T) => string;
 	} = $props();
-	type Session = { key: string; mode: 'keyboard' | 'pointer'; source: T[]; scope: string };
+	type Session = {
+		key: string;
+		name: string;
+		mode: 'keyboard' | 'pointer';
+		source: T[];
+		scope: string;
+	};
 	let session = $state.raw<Session | null>(null);
 	let order = $state<string[] | null>(null);
 	let dragOffsetY = $state(0);
@@ -81,11 +90,12 @@
 		});
 	}
 	function begin(key: string, mode: Session['mode']) {
-		session = { key, mode, source: items, scope };
+		const index = items.findIndex((item) => item.key === key);
+		session = { key, name: itemName(items[index]!), mode, source: items, scope };
 		order = items.map((item) => item.key);
 		announcement = m.interaction_reorder_grabbed({
-			name: label,
-			position: items.findIndex((item) => item.key === key) + 1,
+			name: session.name,
+			position: index + 1,
 			total: items.length
 		});
 	}
@@ -98,7 +108,7 @@
 		next.splice(target, 0, session.key);
 		order = next;
 		announcement = m.interaction_reorder_moved({
-			name: label,
+			name: session.name,
 			position: target + 1,
 			total: items.length
 		});
@@ -122,13 +132,13 @@
 	function drop() {
 		if (!session) return;
 		const key = session.key;
-		const mode = session.mode;
+		const { mode, name } = session;
 		const next = displayed;
 		const position = next.findIndex((item) => item.key === key) + 1;
 		const changed = next.some((item, index) => item.key !== items[index]?.key);
 		cancel();
 		if (changed) onReorder(next);
-		announcement = m.interaction_reorder_dropped({ name: label, position });
+		announcement = m.interaction_reorder_dropped({ name, position });
 		focusHandle(key, mode);
 	}
 	function handleKey(event: KeyboardEvent, key: string, index: number) {

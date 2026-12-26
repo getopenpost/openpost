@@ -1,5 +1,5 @@
 <script lang="ts">
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type View = 'unread' | 'all' | 'follow-up';
@@ -24,7 +24,7 @@
 	]);
 </script>
 
-<FilterSwitch
+<SegmentedControl
 	{options}
 	value={view}
 	label={m.grow_view_label()}

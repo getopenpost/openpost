@@ -101,7 +101,7 @@
 		type="button"
 		size="sm"
 		variant="outline"
-		class="h-8 min-w-0 flex-1 text-xs [@media(pointer:coarse)]:min-h-11"
+		class="min-w-0 flex-1 text-xs [@media(pointer:coarse)]:min-h-11"
 		disabled={loading}
 		onclick={() => show({ start: unfinished })}
 	>
@@ -112,7 +112,7 @@
 		type="button"
 		size="sm"
 		variant="ghost"
-		class="h-8 text-xs [@media(pointer:coarse)]:min-h-11"
+		class="text-xs [@media(pointer:coarse)]:min-h-11"
 		onclick={() => picker?.click()}
 	>
 		{m.video_editor_definition_import()}

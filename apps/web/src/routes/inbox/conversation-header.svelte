@@ -68,7 +68,7 @@
 						{...props}
 						variant="outline"
 						size="sm"
-						class="ms-1 max-md:h-11 max-md:px-3.5"
+						class="ms-1 max-md:px-3.5 [@media(pointer:coarse)]:h-11"
 						aria-keyshortcuts="e"
 						{disabled}
 						onclick={ondone}
@@ -81,7 +81,7 @@
 			<Button
 				variant="ghost"
 				size="sm"
-				class="ms-1 text-muted-foreground max-md:h-11"
+				class="ms-1 text-muted-foreground [@media(pointer:coarse)]:h-11"
 				{disabled}
 				onclick={onreopen}
 			>

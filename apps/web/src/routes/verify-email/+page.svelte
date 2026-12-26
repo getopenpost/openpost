@@ -198,7 +198,7 @@
 				type="submit"
 				variant="focal"
 				multiline
-				class="min-h-11 w-full gap-2 py-2 md:min-h-[var(--theme-control-height)]"
+				class="min-h-[var(--theme-control-height)] w-full gap-2 py-2 [@media(pointer:coarse)]:min-h-11"
 				disabled={!canVerify || isVerifying || isResending}
 			>
 				{#if isVerifying}
@@ -214,7 +214,7 @@
 			type="button"
 			variant="link"
 			multiline
-			class="mt-2 min-h-11 w-full gap-2 py-2 disabled:bg-transparent"
+			class="mt-2 w-full gap-2 py-2 disabled:bg-transparent"
 			disabled={isResending || isVerifying || resendSeconds > 0}
 			onclick={() => void resend()}
 		>
@@ -232,7 +232,7 @@
 			variant="ghost"
 			multiline
 			href={resolve('login')}
-			class="min-h-11 w-full py-2 text-muted-foreground"
+			class="w-full py-2 text-muted-foreground"
 		>
 			{m.auth_verify_email_back_to_login()}
 		</Button>

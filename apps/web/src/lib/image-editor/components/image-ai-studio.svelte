@@ -226,7 +226,7 @@
 					variant="ghost"
 					size="sm"
 					disabled
-					class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+					class="shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 					aria-label={`${m.image_ai_title()}: ${m.image_ai_unconfigured()}`}
 				>
 					<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
@@ -237,7 +237,7 @@
 				{...props}
 				variant={open ? 'secondary' : 'ghost'}
 				size="sm"
-				class="hidden h-8 shrink-0 px-2 sm:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+				class="hidden shrink-0 px-2 sm:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 				onclick={openStudio}
 				aria-label={m.image_ai_title()}
 			>

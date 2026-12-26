@@ -937,9 +937,9 @@
 						logoHref="/"
 					>
 						<div class="grid gap-2 sm:grid-cols-2">
-							<Button href={resolve('login')} class="min-h-11 w-full">{m.common_sign_in()}</Button>
+							<Button href={resolve('login')} class="w-full">{m.common_sign_in()}</Button>
 
-							<Button href={resolve('register')} variant="outline" class="min-h-11 w-full"
+							<Button href={resolve('register')} variant="outline" class="w-full"
 								>{m.common_create_account()}</Button
 							>
 						</div>

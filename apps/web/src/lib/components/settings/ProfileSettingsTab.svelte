@@ -385,7 +385,8 @@
 				<Button
 					type="button"
 					variant="outline"
-					class="max-w-full leading-4 whitespace-normal"
+					multiline
+					class="max-w-full leading-4"
 					onclick={openAvatarUploader}
 				>
 					<ThemeIcon role="camera" class="size-4" />

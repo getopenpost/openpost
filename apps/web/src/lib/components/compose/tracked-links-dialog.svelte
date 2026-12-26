@@ -159,7 +159,7 @@
 										<Button
 											variant="ghost"
 											size="sm"
-											class="min-h-11 md:min-h-8"
+											class="min-h-8 [@media(pointer:coarse)]:min-h-11"
 											disabled={disabled || tracking.busy}
 											onclick={() => void useOriginal(group.links)}
 											>{m.compose_links_use_original()}</Button
@@ -181,7 +181,7 @@
 							<Button
 								variant="ghost"
 								size="sm"
-								class="min-h-11 md:min-h-8"
+								class="min-h-8 [@media(pointer:coarse)]:min-h-11"
 								disabled={disabled || tracking.busy}
 								onclick={() => openRows.forEach((row) => chooseRow(row, true))}
 								>{m.common_select_all()}</Button
@@ -192,7 +192,9 @@
 						{#each openRows as row (rowKey(row))}
 							<li class="text-sm">
 								{#if tracking.domains.length}
-									<label class="flex min-h-11 items-start gap-3 py-2 md:min-h-0 md:py-0">
+									<label
+										class="flex items-start gap-3 py-2 md:py-0 [@media(pointer:coarse)]:min-h-11"
+									>
 										<Checkbox
 											class="mt-0.5"
 											checked={rowChecked(row)}
@@ -269,7 +271,9 @@
 					<fieldset class="grid gap-1">
 						<legend class="mb-1 text-sm font-medium">{m.common_accounts()}</legend>
 						{#each accounts as account (account.id)}
-							<label class="flex min-h-11 items-center gap-3 text-sm md:min-h-8">
+							<label
+								class="flex min-h-8 items-center gap-3 text-sm [@media(pointer:coarse)]:min-h-11"
+							>
 								<Checkbox
 									checked={accountChecked(account)}
 									disabled={disabled || tracking.busy}
@@ -289,7 +293,7 @@
 						{/each}
 					</fieldset>
 					{#if chosenAccounts.length > 1}
-						<label class="flex min-h-11 items-start gap-3 text-sm md:min-h-0">
+						<label class="flex items-start gap-3 text-sm [@media(pointer:coarse)]:min-h-11">
 							<Checkbox class="mt-0.5" bind:checked={shared} disabled={disabled || tracking.busy} />
 							<span>
 								{m.compose_links_share_one()}
@@ -320,7 +324,7 @@
 						<Button
 							variant="ghost"
 							size="sm"
-							class="-ms-2 min-h-11 justify-self-start md:min-h-8"
+							class="-ms-2 min-h-8 justify-self-start [@media(pointer:coarse)]:min-h-11"
 							aria-expanded={options}
 							aria-controls="{uid}-options"
 							onclick={() => (options = !options)}

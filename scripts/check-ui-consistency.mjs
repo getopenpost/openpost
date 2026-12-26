@@ -129,6 +129,29 @@ export function findDoubleMirroredIcons(repoRoot, caches) {
   return violations;
 }
 
+// A button's own height wins over `h-auto` on touch screens, so stacked text spills out of it.
+// `multiline` frees the height everywhere. Link buttons sit in a line of text.
+const buttonTagPattern = /<Button\b(?:[^<>{}]|\{(?:[^{}]|\{[^{}]*\})*\})*>/gu;
+
+export function findClippedButtons(repoRoot, caches) {
+  const violations = [];
+  for (const sourceRoot of [...directionRoots, "apps/marketing/src", "apps/ui-site/src"]) {
+    for (const file of svelteFiles(resolve(repoRoot, sourceRoot), caches?.files)) {
+      const source = readCachedSource(file, caches?.sources);
+      for (const match of source.matchAll(buttonTagPattern)) {
+        const [tag] = match;
+        if (!/\b(?:h-auto|whitespace-normal)\b/u.test(tag)) continue;
+        if (/\bmultiline\b|variant="link"/u.test(tag)) continue;
+        violations.push({
+          file: relative(repoRoot, file).replaceAll("\\", "/"),
+          line: lineAt(source, match.index),
+        });
+      }
+    }
+  }
+  return violations;
+}
+
 function main() {
   const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
   const caches = { files: new Map(), sources: new Map() };
@@ -158,9 +181,15 @@ function main() {
       `- ${violation.file}:${violation.line} ${violation.token} does not mirror for right-to-left languages; use the logical utility (ms, me, ps, pe, start, end, text-start, border-s, rounded-s)\n`,
     );
   }
-  if (directionViolations.length > 0) process.exitCode = 1;
+  const clippedButtons = findClippedButtons(repoRoot, caches);
+  for (const violation of clippedButtons) {
+    process.stderr.write(
+      `- ${violation.file}:${violation.line} a Button that wraps needs multiline, not h-auto or whitespace-normal\n`,
+    );
+  }
+  if (directionViolations.length > 0 || clippedButtons.length > 0) process.exitCode = 1;
   if (
-    directionViolations.length > 0 &&
+    directionViolations.length + clippedButtons.length > 0 &&
     violations.length === 0 &&
     nativeTextViolations.length === 0
   )

@@ -154,7 +154,7 @@
 						{...props}
 						type="button"
 						variant="outline"
-						class="min-h-11 w-full justify-between gap-2 text-start font-normal"
+						class="w-full justify-between gap-2 text-start font-normal"
 						aria-labelledby="mcp-tools-label"
 						data-testid="mcp-tools-trigger"
 					>

@@ -542,7 +542,7 @@ the parent's section rhythm because display: contents would drop it. -->
 					onclick={() => (showSuggestSchedule = !showSuggestSchedule)}
 					aria-expanded={showSuggestSchedule}
 					variant="ghost"
-					class="min-h-8 whitespace-normal"
+					multiline
 					size="sm"
 				>
 					<ThemeIcon role="sparkles" class="size-4" />

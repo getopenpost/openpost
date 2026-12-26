@@ -103,7 +103,7 @@
 
 <Popover.Root bind:open>
 	<Popover.Trigger
-		class="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-8 md:min-w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+		class="inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 		aria-label={m.notifications_bell_label({ count: unreadCount })}
 		data-testid="sidebar-notifications"
 	>

@@ -702,6 +702,7 @@
 							onReorder={reorderAccounts}
 							scope={`${workspaceId}:${editorId}`}
 							label={m.common_accounts()}
+							itemName={({ account }) => accountLabel(account)}
 						>
 							{#snippet item({ account }, _index, handle)}
 								{@const needsFormat = needsSettingsFormat(account)}
@@ -713,7 +714,7 @@
 											type="button"
 											data-panel-no-drag
 											{...handle}
-											class="-ms-2 flex size-11 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-60 outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing sm:size-7"
+											class="-ms-2 flex size-7 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground opacity-60 outline-none hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing [@media(pointer:coarse)]:size-11"
 											aria-label={m.video_editor_audio_effects_reorder({
 												name: accountLabel(account)
 											})}
@@ -740,7 +741,7 @@
 											<Button
 												type="button"
 												variant="outline"
-												class="shrink-0 max-sm:min-h-11"
+												class="shrink-0 [@media(pointer:coarse)]:min-h-11"
 												disabled={needsFormat || resolving}
 												aria-describedby={needsFormat ? `${uid}-format-help` : undefined}
 												onclick={() => openSettingsEditor(account)}

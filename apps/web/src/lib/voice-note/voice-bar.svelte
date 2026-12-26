@@ -113,7 +113,7 @@
 
 <div
 	class={[
-		'voice-bar flex min-h-11 w-full min-w-0 items-center gap-2 md:min-h-8 [@media(pointer:coarse)]:min-h-11',
+		'voice-bar flex min-h-8 w-full min-w-0 items-center gap-2 [@media(pointer:coarse)]:min-h-11',
 		voice.live ? 'live' : 'flex-wrap'
 	]}
 	role="group"

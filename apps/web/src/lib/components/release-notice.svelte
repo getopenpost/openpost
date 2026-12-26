@@ -15,7 +15,7 @@
 	>
 		<Button
 			variant="ghost"
-			class="min-w-0 flex-1 gap-2 px-2 md:h-9 {collapsed ? '' : 'justify-start'}"
+			class="min-w-0 flex-1 gap-2 px-2 {collapsed ? '' : 'justify-start'}"
 			aria-label={collapsed ? m.release_whats_new() : undefined}
 			onclick={() => releases.show()}
 		>

@@ -426,7 +426,7 @@
 			<Button
 				variant="focal"
 				multiline
-				class="min-h-11 w-full py-2 md:min-h-[var(--theme-control-height)]"
+				class="min-h-[var(--theme-control-height)] w-full py-2 [@media(pointer:coarse)]:min-h-11"
 				onclick={() => void useAnotherAccount()}
 			>
 				{m.session_expired_other_account()}
@@ -443,7 +443,7 @@
 		<Button
 			variant="focal"
 			multiline
-			class="min-h-11 w-full py-2 md:min-h-[var(--theme-control-height)]"
+			class="min-h-[var(--theme-control-height)] w-full py-2 [@media(pointer:coarse)]:min-h-11"
 			href={authHref('/register')}>{m.common_create_account()}</Button
 		>
 		<div

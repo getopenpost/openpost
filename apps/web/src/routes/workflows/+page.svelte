@@ -2,7 +2,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { afterNavigate, goto } from '$app/navigation';
 	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import { page } from '$app/state';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { isAbortError, toUserMessage } from '#lib/errors.ts';
@@ -445,7 +445,7 @@
 				/>{/if}
 		{:else}
 			{#if runsQuery.data?.length}
-				<FilterSwitch
+				<SegmentedControl
 					label={m.workflows_run_filter()}
 					value={runFilter}
 					options={[

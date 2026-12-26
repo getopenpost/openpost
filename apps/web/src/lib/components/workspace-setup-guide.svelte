@@ -190,8 +190,10 @@
 						</h2>
 						<p class="text-sm/6 text-muted-foreground">{description}</p>
 					</div>
-					<Button href={setup.action_href} variant="outline" class="min-h-11 shrink-0 sm:min-h-9"
-						>{actionLabel}</Button
+					<Button
+						href={setup.action_href}
+						variant="outline"
+						class="min-h-9 shrink-0 [@media(pointer:coarse)]:min-h-11">{actionLabel}</Button
 					>
 				</div>
 				<ol class="mt-4 grid gap-2 text-sm sm:grid-cols-3">

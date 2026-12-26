@@ -82,6 +82,7 @@
 		></div>
 		<div
 			data-slot="sidebar-container"
+			inert={collapsible === 'offcanvas' && sidebar.state === 'collapsed'}
 			class={cn(
 				'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-160 ease-[cubic-bezier(0.16,1,0.3,1)] md:flex',
 				side === 'left'

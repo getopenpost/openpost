@@ -34,7 +34,7 @@
 		href={viewHref('list')}
 		variant="ghost"
 		size="sm"
-		class={`min-h-11 min-w-11 gap-1.5 px-2 sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'list' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
+		class={`min-h-8 min-w-11 gap-1.5 px-2 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'list' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
 		aria-current={view === 'list' ? 'page' : undefined}
 		><ThemeIcon role="publications" class="size-4" /><span class="max-sm:sr-only"
 			>{m.common_list()}</span
@@ -44,7 +44,7 @@
 		href={viewHref('grid')}
 		variant="ghost"
 		size="sm"
-		class={`min-h-11 min-w-11 gap-1.5 px-2 sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'grid' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
+		class={`min-h-8 min-w-11 gap-1.5 px-2 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'grid' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
 		aria-current={view === 'grid' ? 'page' : undefined}
 		><ThemeIcon role="layout" class="size-4" /><span class="max-sm:sr-only"
 			>{m.publication_view_grid()}</span
@@ -54,7 +54,7 @@
 		href={viewHref('calendar')}
 		variant="ghost"
 		size="sm"
-		class={`min-h-11 min-w-11 gap-1.5 px-2 sm:min-h-8 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'calendar' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
+		class={`min-h-8 min-w-11 gap-1.5 px-2 sm:px-3 [@media(pointer:coarse)]:min-h-11 ${view === 'calendar' ? 'text-foreground hover:bg-transparent' : 'text-muted-foreground'}`}
 		aria-current={view === 'calendar' ? 'page' : undefined}
 		><ThemeIcon role="calendar" class="size-4" /><span class="max-sm:sr-only"
 			>{m.common_calendar()}</span

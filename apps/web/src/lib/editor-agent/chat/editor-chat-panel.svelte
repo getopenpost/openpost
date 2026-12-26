@@ -293,9 +293,10 @@
 				<div class="mt-auto flex flex-col items-start gap-1">
 					{#each suggestions as entry (entry)}
 						<Button
+							multiline
 							variant="outline"
 							size="sm"
-							class="h-auto min-h-7 max-w-full py-1 text-start whitespace-normal [@media(pointer:coarse)]:min-h-11"
+							class="max-w-full text-start"
 							onclick={() => choose(entry)}
 						>
 							{entry}
@@ -312,9 +313,10 @@
 					<div class="flex flex-wrap gap-1.5">
 						{#each question.choices as choice (choice)}
 							<Button
+								multiline
 								variant="outline"
 								size="sm"
-								class="h-auto min-h-7 max-w-full py-1 text-start whitespace-normal [@media(pointer:coarse)]:min-h-11"
+								class="max-w-full text-start"
 								onclick={() => question.answer(choice)}
 							>
 								<span dir="auto">{choice}</span>

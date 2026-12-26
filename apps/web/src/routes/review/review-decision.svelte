@@ -112,23 +112,27 @@
 				<Button
 					type="button"
 					variant="ghost"
-					class="min-h-11 md:min-h-9"
+					class="min-h-9 [@media(pointer:coarse)]:min-h-11"
 					onclick={() => void cancel()}
 					{disabled}>{m.common_cancel()}</Button
 				>
-				<Button type="submit" class="min-h-11 md:min-h-9" disabled={disabled || !feedback.trim()}
-					>{m.messages_send()}</Button
+				<Button
+					type="submit"
+					class="min-h-9 [@media(pointer:coarse)]:min-h-11"
+					disabled={disabled || !feedback.trim()}>{m.messages_send()}</Button
 				>
 			</div>
 		</form>
 	{:else}
 		<div class="flex flex-wrap gap-2" role="group" aria-label={review.snapshot.title || undefined}>
-			<Button class="min-h-11 flex-1 md:min-h-9" onclick={() => decide('approved')} {disabled}
-				>{m.cli_authorize_approve()}</Button
+			<Button
+				class="min-h-9 flex-1 [@media(pointer:coarse)]:min-h-11"
+				onclick={() => decide('approved')}
+				{disabled}>{m.cli_authorize_approve()}</Button
 			>
 			<Button
 				bind:ref={askButton}
-				class="min-h-11 flex-1 md:min-h-9"
+				class="min-h-9 flex-1 [@media(pointer:coarse)]:min-h-11"
 				variant="outline"
 				onclick={() => void ask()}
 				{disabled}>{m.review_ask_change()}</Button

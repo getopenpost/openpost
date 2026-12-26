@@ -44,7 +44,7 @@
 							type="button"
 							variant="outline"
 							size="sm"
-							class="h-8 max-w-48 gap-2 border-border bg-card px-2 text-xs text-foreground hover:bg-card-hover [@media(pointer:coarse)]:h-9"
+							class="max-w-48 gap-2 border-border bg-card px-2 text-xs text-foreground hover:bg-card-hover [@media(pointer:coarse)]:h-9"
 							aria-haspopup="dialog"
 							aria-expanded={open}
 						>
@@ -98,7 +98,7 @@
 								type="button"
 								variant="ghost"
 								size="sm"
-								class="h-8 px-2 text-xs"
+								class="px-2 text-xs"
 								disabled={gate.busy}
 								onclick={(event) => {
 									event.stopPropagation();
@@ -111,7 +111,7 @@
 								type="button"
 								variant="destructive"
 								size="sm"
-								class="h-8 px-2 text-xs"
+								class="px-2 text-xs"
 								disabled={gate.busy}
 								onclick={(event) => {
 									event.stopPropagation();
@@ -166,7 +166,7 @@
 				type="button"
 				variant="ghost"
 				size="sm"
-				class="h-8 w-full justify-start gap-2 px-2 text-xs [@media(pointer:coarse)]:h-9"
+				class="w-full justify-start gap-2 px-2 text-xs [@media(pointer:coarse)]:h-9"
 				disabled={gate.busy}
 				onclick={addWorkspace}
 			>

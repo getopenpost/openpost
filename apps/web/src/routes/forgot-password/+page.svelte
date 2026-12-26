@@ -151,7 +151,7 @@
 					type="submit"
 					variant="focal"
 					multiline
-					class="min-h-11 w-full gap-2 py-2 md:min-h-[var(--theme-control-height)]"
+					class="min-h-[var(--theme-control-height)] w-full gap-2 py-2 [@media(pointer:coarse)]:min-h-11"
 					disabled={loading}
 				>
 					{#if loading}<ProtectedIcon

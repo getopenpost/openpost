@@ -59,7 +59,7 @@
 					type="button"
 					variant="ghost"
 					size="sm"
-					class="h-11 min-w-11 gap-1.5 px-2.5 aria-pressed:bg-action-quiet-hover md:h-9 md:min-w-9"
+					class="min-w-9 gap-1.5 px-2.5 aria-pressed:bg-action-quiet-hover [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 					aria-label={m.compose_shared_content()}
 					aria-pressed={contentSynced}
 					aria-describedby={syncDescriptionId}
@@ -79,7 +79,7 @@
 		type="button"
 		variant="ghost"
 		size="sm"
-		class="size-11 shrink-0 p-0 md:size-9"
+		class="size-8 shrink-0 p-0 [@media(pointer:coarse)]:size-11"
 		aria-label={m.compose_full_preview()}
 		onclick={() => onPreview()}
 	>
@@ -90,7 +90,7 @@
 			type="button"
 			variant="ghost"
 			size="icon"
-			class="size-11 md:size-9"
+			class="[@media(pointer:coarse)]:size-11"
 			aria-label={m.compose_platform_settings()}
 			data-testid="composer-destination-settings"
 			onclick={onSettings}
@@ -107,7 +107,7 @@
 						type="button"
 						variant="ghost"
 						size="icon"
-						class="size-11 md:size-9"
+						class="[@media(pointer:coarse)]:size-11"
 						aria-label={m.compose_variant_options()}
 					>
 						<ThemeIcon role="more-horizontal" class="size-4" />

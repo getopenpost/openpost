@@ -7,7 +7,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workspaceAccountsQueryOptions, type ScratchpadItem } from '@openpost/query-catalog';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -527,7 +527,8 @@
 				<div class="grid gap-2 sm:grid-cols-2">
 					{#each opportunities as option (option.id)}
 						<Button
-							class="h-auto items-start justify-start p-3 text-start whitespace-normal"
+							multiline
+							class="items-start justify-start p-3 text-start"
 							variant="outline"
 							disabled={busy}
 							onclick={() =>
@@ -543,7 +544,7 @@
 			</section>
 		{/if}
 		<div class="flex min-w-0 flex-wrap items-center gap-2">
-			<FilterSwitch
+			<SegmentedControl
 				options={tabs.map((tab) => ({ value: tab.key, label: tab.label }))}
 				value={picked}
 				label={m.scratchpad_board_view()}

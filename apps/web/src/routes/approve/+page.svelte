@@ -231,9 +231,7 @@
 	<StandaloneShell title={m.approve_page_title()}>
 		<div class="grid gap-4">
 			<InlineNotice tone="error" message={loadError} />
-			<Button variant="focal" class="min-h-11" onclick={() => void load()}
-				>{m.common_retry()}</Button
-			>
+			<Button variant="focal" onclick={() => void load()}>{m.common_retry()}</Button>
 		</div>
 	</StandaloneShell>
 {:else if !page}
@@ -320,23 +318,18 @@
 						<Button
 							variant="ghost"
 							size="icon"
-							class="size-11"
 							aria-label={m.common_previous()}
 							disabled={index === 0}
 							onclick={() => step(-1)}><ThemeIcon role="chevron-left" class="size-4" /></Button
 						>
 						<Button
 							variant="ghost"
-							class="min-h-11 text-muted-foreground tabular-nums"
+							class="text-muted-foreground tabular-nums"
 							onclick={() => void show('overview')}
 							>{m.approve_position({ current: index + 1, total: items.length })}</Button
 						>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-11"
-							aria-label={m.common_next()}
-							onclick={() => step(1)}><ThemeIcon role="chevron-right" class="size-4" /></Button
+						<Button variant="ghost" size="icon" aria-label={m.common_next()} onclick={() => step(1)}
+							><ThemeIcon role="chevron-right" class="size-4" /></Button
 						>
 					</nav>
 				{/if}

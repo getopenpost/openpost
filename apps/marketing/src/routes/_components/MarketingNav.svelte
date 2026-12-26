@@ -487,7 +487,7 @@
 							type="button"
 							variant="ghost"
 							size="icon"
-							class="ml-auto size-11"
+							class="ml-auto"
 							aria-label={mode.current === 'dark' ? 'Use light theme' : 'Use dark theme'}
 							disabled={!hydrated}
 							onclick={toggleMode}

@@ -60,7 +60,7 @@
 						{...props}
 						variant={open ? 'secondary' : 'ghost'}
 						size="icon-sm"
-						class="relative size-8 shrink-0 [@media(pointer:coarse)]:size-11 {className}"
+						class="relative shrink-0 [@media(pointer:coarse)]:size-11 {className}"
 						aria-label={m.video_editor_agent_assistant()}
 					>
 						<ThemeIcon role="assistant" />

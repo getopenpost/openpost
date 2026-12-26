@@ -84,7 +84,7 @@
 						<Button
 							multiline
 							variant="outline"
-							class="min-h-11 w-full justify-start py-2 text-start wrap-anywhere sm:min-h-9"
+							class="min-h-9 w-full justify-start py-2 text-start wrap-anywhere [@media(pointer:coarse)]:min-h-11"
 							disabled={loading}
 							onclick={() => onChannel(item.id)}
 						>

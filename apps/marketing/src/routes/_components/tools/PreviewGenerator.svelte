@@ -739,7 +739,7 @@
 									<Button
 										variant="ghost"
 										size="icon"
-										class="size-11 shrink-0"
+										class="shrink-0"
 										aria-label={`Move ${media.name} earlier`}
 										disabled={index === 0}
 										onclick={() => moveMedia(index, -1)}><ArrowUp class="size-4" /></Button
@@ -747,7 +747,7 @@
 									<Button
 										variant="ghost"
 										size="icon"
-										class="size-11 shrink-0"
+										class="shrink-0"
 										aria-label={`Move ${media.name} later`}
 										disabled={index === localMedia.length - 1}
 										onclick={() => moveMedia(index, 1)}><ArrowDown class="size-4" /></Button
@@ -902,7 +902,8 @@
 				<Button
 					type="button"
 					variant="outline"
-					class="h-auto min-h-11 w-full justify-between gap-3 px-3 py-2.5 text-left whitespace-normal md:h-auto"
+					multiline
+					class="w-full justify-between gap-3 px-3 py-2.5 text-start"
 					onclick={() => (optionsOpen = true)}
 				>
 					<span class="flex min-w-0 items-center gap-2.5">

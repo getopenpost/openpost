@@ -62,7 +62,7 @@
 			type="button"
 			variant="ghost"
 			size="icon-sm"
-			class="absolute end-0 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground max-sm:size-11"
+			class="absolute end-0 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:size-11"
 			aria-label={visible ? m.auth_password_hide() : m.auth_password_show()}
 			aria-pressed={visible}
 			onclick={() => (visible = !visible)}

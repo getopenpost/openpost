@@ -266,7 +266,6 @@
 		bind:value={searchQuery}
 		label={m.common_search_posts()}
 		onclear={() => (searchQuery = '')}
-		clearLabel={m.posts_clear_search()}
 		class="min-w-0 flex-1 sm:w-56"
 	/>
 {/snippet}

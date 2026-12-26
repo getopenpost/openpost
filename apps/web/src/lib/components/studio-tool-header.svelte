@@ -35,7 +35,7 @@
 	{#snippet identity()}
 		<a
 			href={resolveAppPath('/studio')}
-			class="flex min-h-11 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-9"
+			class="flex min-h-9 shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
 			aria-label={m.nav_studio()}
 		>
 			<Logo class="h-5 w-auto" decorative />

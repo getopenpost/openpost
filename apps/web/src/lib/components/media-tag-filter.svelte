@@ -38,7 +38,10 @@
 >
 	<button
 		type="button"
-		class={['min-h-11 sm:min-h-8', filterChip(selectedIds.length === 0 && !untagged)]}
+		class={[
+			'min-h-8 [@media(pointer:coarse)]:min-h-11',
+			filterChip(selectedIds.length === 0 && !untagged)
+		]}
 		aria-pressed={selectedIds.length === 0 && !untagged}
 		onclick={() => onChange([], false)}
 	>
@@ -46,7 +49,7 @@
 	</button>
 	<button
 		type="button"
-		class={['min-h-11 sm:min-h-8', filterChip(untagged)]}
+		class={['min-h-8 [@media(pointer:coarse)]:min-h-11', filterChip(untagged)]}
 		aria-pressed={untagged}
 		onclick={() => onChange([], true)}
 	>
@@ -55,7 +58,10 @@
 	{#each tags as tag (tag.id)}
 		<button
 			type="button"
-			class={['min-h-11 max-w-48 sm:min-h-8', filterChip(selectedIds.includes(tag.id))]}
+			class={[
+				'min-h-8 max-w-48 [@media(pointer:coarse)]:min-h-11',
+				filterChip(selectedIds.includes(tag.id))
+			]}
 			aria-pressed={selectedIds.includes(tag.id)}
 			onclick={() => toggle(tag.id)}
 		>
@@ -66,7 +72,12 @@
 	{/each}
 	{#if canEdit && onManage}
 		<span class="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true"></span>
-		<Button variant="ghost" size="sm" class="min-h-11 sm:min-h-8" onclick={onManage}>
+		<Button
+			variant="ghost"
+			size="sm"
+			class="min-h-8 [@media(pointer:coarse)]:min-h-11"
+			onclick={onManage}
+		>
 			<ThemeIcon role="settings" />
 			{m.media_manage_tags()}
 		</Button>

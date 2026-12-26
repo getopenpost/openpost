@@ -1926,7 +1926,7 @@
 														() => actionsOpenFor === account.id,
 														(next) => (actionsOpenFor = next ? account.id : '')
 													}
-													class="relative z-10 min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
+													class="relative z-10 min-h-9 min-w-9 text-muted-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 													label={m.accounts_actions_for({
 														account: accountContextLabel(account, providerEntries)
 													})}
@@ -1944,7 +1944,7 @@
 													<Button
 														variant="outline"
 														size="sm"
-														class="mt-2 min-h-11 sm:min-h-9"
+														class="mt-2 min-h-9 [@media(pointer:coarse)]:min-h-11"
 														href="#zernio-settings"
 													>
 														{m.common_reconnect_account()}
@@ -2145,7 +2145,8 @@
 								href="/settings?tab=configuration"
 								variant="outline"
 								size="sm"
-								class="min-h-11 shrink-0 sm:min-h-9">{m.accounts_provider_admin_configure()}</Button
+								class="min-h-9 shrink-0 [@media(pointer:coarse)]:min-h-11"
+								>{m.accounts_provider_admin_configure()}</Button
 							>
 						{/if}
 					</div>
@@ -2264,7 +2265,7 @@
 			<Button
 				variant="outline"
 				size="sm"
-				class="min-h-11 self-start sm:min-h-9"
+				class="min-h-9 self-start [@media(pointer:coarse)]:min-h-11"
 				disabled={!providerActionEnabled(provider)}
 				onclick={() => void reconnectAccount(account, provider)}
 				>{m.common_reconnect_account()}</Button
@@ -2574,7 +2575,7 @@
 						</div>
 						{#if !isConnectorAccount(editingAccount) && editingAccount.publishing_backend !== 'zernio'}
 							<Button
-								class="min-h-11 shrink-0 sm:min-h-9"
+								class="min-h-9 shrink-0 [@media(pointer:coarse)]:min-h-11"
 								variant="outline"
 								size="sm"
 								type="button"

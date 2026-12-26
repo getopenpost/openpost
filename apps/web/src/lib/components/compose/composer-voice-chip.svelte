@@ -59,7 +59,7 @@
 
 <DropdownMenu.Root bind:open>
 	<DropdownMenu.Trigger
-		class="flex min-h-11 max-w-48 min-w-11 items-center justify-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-8 md:min-w-8 [@media(pointer:coarse)]:min-h-11"
+		class="flex min-h-8 max-w-48 min-w-8 items-center justify-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 		aria-label={m.compose_voice_chip_label({ voice: shownName })}
 		data-testid="composer-voice-chip"
 	>

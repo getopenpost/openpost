@@ -11,7 +11,7 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { keepFirstPost } from '#lib/first-post.ts';
@@ -163,7 +163,7 @@
 	<div class="controls">
 		<h2 class="text-2xl font-semibold tracking-tight text-balance">{m.week_card_title()}</h2>
 		<div class="flex flex-wrap gap-2">
-			<FilterSwitch
+			<SegmentedControl
 				label={m.templates_frame()}
 				value={shape}
 				options={[
@@ -173,7 +173,7 @@
 				]}
 				onchange={(next) => (shape = next)}
 			/>
-			<FilterSwitch
+			<SegmentedControl
 				label={m.common_appearance()}
 				value={appearance}
 				options={[

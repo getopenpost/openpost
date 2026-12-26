@@ -1,6 +1,19 @@
 import { randomUUID } from "node:crypto";
+import { deflateRawSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
+import { defaultTheme } from "../../packages/ui/dist/themes/builtins/default.js";
 import { authenticatePage, createWorkspace, registerUser, assignBuiltInTheme } from "./helpers";
+
+// What ui.openpo.st writes.
+function themeFile({ name, canvas }: { name: string; canvas?: string }) {
+  const theme = structuredClone(defaultTheme);
+  if (canvas) theme.schemes.light!.colors.canvas = canvas;
+  return { format: "openpost-theme", version: 1, theme: { ...theme, id: "my-theme", name } };
+}
+
+function themeCode(theme: { name: string; canvas?: string }) {
+  return deflateRawSync(JSON.stringify(themeFile(theme))).toString("base64url");
+}
 
 test.describe("theme management", () => {
   async function openPostsFromSidebar(page: Page) {
@@ -10,86 +23,89 @@ test.describe("theme management", () => {
       .click();
   }
 
-  test("build a theme in Theme Studio, publish, restore, assign it, and return to Appearance", async ({
+  test("a theme made on ui.openpo.st is tried on, saved, replaced and removed", async ({
     page,
     request,
   }) => {
-    const { token } = await registerUser(request, `theme-management-${randomUUID()}@example.com`);
-    await createWorkspace(request, token, "Theme management");
+    const { token } = await registerUser(request, `theme-import-${randomUUID()}@example.com`);
+    await createWorkspace(request, token, "Theme import");
     await authenticatePage(page, token);
-    await page.goto("/settings?tab=branding");
-    await page.getByRole("link", { name: "Open Theme Studio", exact: true }).click();
-    await expect(page).toHaveURL(/\/themes$/);
+    const html = page.locator("html");
+    const dialog = page.getByRole("dialog", { name: "Import theme", exact: true });
+    const card = (name: string) => page.getByRole("radio", { name, exact: true });
 
-    await page.getByRole("button", { name: "New theme", exact: true }).click();
-    await page.getByRole("textbox", { name: "Theme name", exact: true }).fill("Client brand");
-    await page.getByRole("radio", { name: "Flat", exact: true }).check();
-    await page.getByRole("textbox", { name: "Brand color", exact: true }).fill("#2563eb");
-    await page.getByRole("button", { name: "Create and edit", exact: true }).click();
-    await expect(page).toHaveURL(/\/themes\/[0-9a-f-]+$/);
-    // Entered by client navigation, so relative shell stylesheets must still reach the preview.
-    await expect(page.getByTestId("theme-preview")).toHaveAttribute("aria-busy", "false");
-    const themeID = new URL(page.url()).pathname.split("/").pop();
+    // The link the site opens. Its theme is on the page at once, and saved only when asked.
+    await page.goto(`/settings?tab=appearance#theme=${themeCode({ name: "Client brand" })}`);
+    await expect(dialog).toBeVisible();
+    await expect(html).toHaveAttribute("data-theme-id", "import");
+    await expect(page).toHaveURL(/\/settings\?tab=appearance$/);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(html).toHaveAttribute("data-theme-id", "dither-orange");
+    await expect(card("Client brand")).toHaveCount(0);
 
-    // Essentials rewrite every token they own and keep the theme readable. One group is open at a time.
-    await page.getByRole("button", { name: /^Background/ }).click();
-    await expect(page.getByRole("radiogroup", { name: "Style", exact: true })).toHaveCount(0);
-    await page.getByRole("radio", { name: "White", exact: true }).click();
-    await expect(page.getByTestId("theme-editor-status")).toHaveText(/Unsaved changes/);
-    await expect(page.getByText("Text and controls are readable in every scheme.")).toBeVisible();
-    await page.getByRole("button", { name: "Publish", exact: true }).click();
-    await expect(page.getByTestId("theme-editor-status")).toHaveText(/Published · revision 1/);
-    const republish = page.waitForResponse(
-      (response) => response.url().endsWith("/publish") && response.request().method() === "POST",
+    // The same theme, brought in by hand.
+    await page.getByRole("button", { name: "Import theme", exact: true }).click();
+    const link = dialog.getByRole("textbox", { name: "Or paste a link", exact: true });
+    await link.fill("https://ui.openpo.st/#theme=nonsense");
+    await dialog.getByRole("button", { name: "Import", exact: true }).click();
+    await expect(dialog.getByText("This is not an OpenPost theme.")).toBeVisible();
+    await dialog.getByTestId("theme-import-file").setInputFiles({
+      name: "client-brand.openpost-theme.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(themeFile({ name: "Client brand" }))),
+    });
+    await dialog.getByRole("button", { name: "Add theme", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(card("Client brand")).toBeChecked();
+    const themeID = await html.getAttribute("data-theme-id");
+    expect(themeID).toMatch(/^[0-9a-f-]{36}$/);
+
+    // A second theme cannot take the name of the first one.
+    await page.goto(`/settings?tab=appearance#theme=${themeCode({ name: "client brand" })}`);
+    const name = dialog.getByRole("textbox", { name: "Name", exact: true });
+    await expect(name).toHaveValue("client brand 2");
+    await name.fill("CLIENT BRAND");
+    await expect(dialog.getByText("Another theme has this name.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Add theme", exact: true })).toBeDisabled();
+
+    // A changed copy comes back with the id it left with and takes the place of the original.
+    await page.goto(
+      `/settings?tab=appearance#theme=${themeCode({ name: "Client rebrand", canvas: "#fff7ed" })}&id=${themeID}`,
     );
-    await page.getByRole("button", { name: "Publish", exact: true }).click();
-    expect((await republish).ok()).toBe(true);
-
-    await page.getByRole("tab", { name: "Revisions", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Restore", exact: true }).first()).toBeVisible();
-    // Restoring succeeds even when the follow-up theme read fails.
-    const themePath = `/api/v1/themes/${themeID}`;
-    await page.route(
-      (url) => url.pathname === themePath,
-      (route) =>
-        route.fulfill({
-          status: 503,
-          contentType: "application/json",
-          body: JSON.stringify({ detail: "Temporarily unavailable" }),
-        }),
+    await expect(dialog.getByRole("button", { name: "Save as", exact: true })).toHaveText(
+      "Replace Client brand",
     );
-    const restoration = page.waitForResponse(
-      (response) => response.url().endsWith("/rollback") && response.request().method() === "POST",
+    await dialog.getByRole("button", { name: "Replace", exact: true }).click();
+    await expect(card("Client rebrand")).toBeChecked();
+    await page.reload();
+    await expect(card("Client rebrand")).toBeChecked();
+    await expect(html).toHaveAttribute("data-theme-revision", "2");
+    await expect(html).toHaveCSS("--background", "#fff7ed");
+
+    // Old Theme Studio addresses lead to where the organization's themes are kept.
+    await page.goto(`/themes/${themeID}`);
+    await expect(page).toHaveURL(/\/settings\?tab=branding$/);
+    const row = page.locator(`[data-theme-row="${themeID}"]`);
+    const menu = row.getByRole("button", { name: "More actions: Client rebrand", exact: true });
+    await menu.click();
+    await expect(page.getByRole("menuitem", { name: /^Delete/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
     );
-    await page.getByRole("button", { name: "Restore", exact: true }).first().click();
-    await page.getByRole("button", { name: "Restore revision", exact: true }).click();
-    expect((await restoration).ok()).toBe(true);
-    await page.unrouteAll({ behavior: "wait" });
+    await page.keyboard.press("Escape");
+    const download = page.waitForEvent("download");
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Download", exact: true }).click();
+    expect((await download).suggestedFilename()).toBe("client-rebrand.openpost-theme.json");
 
-    // Assign the theme to the workspace from the studio's workspace list.
-    await page.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(page).toHaveURL(/\/themes$/);
-    await page.getByRole("button", { name: "Theme for Theme management", exact: true }).click();
-    await page.getByRole("option", { name: "Client brand", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Theme for Theme management", exact: true }),
-    ).toHaveText("Client brand");
-
-    await page.goto("/settings?tab=appearance");
-    await expect(page.getByRole("radio", { name: "Client brand", exact: true })).toBeChecked();
-    await openPostsFromSidebar(page);
-    await expect(page).toHaveURL(/\/publications(?:\?|$)/);
-    await page.goBack();
-    // A custom theme owns its colours, so the colour choice appears only once a style is chosen.
-    await expect(page.getByRole("radiogroup", { name: "Color" })).toHaveCount(0);
-    await page.getByRole("radio", { name: "Flat", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-orange");
-    await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();
-    // Colour is a separate choice that keeps the style.
-    await page.getByRole("radio", { name: "Green", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-green");
-    await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Green", exact: true })).toBeChecked();
+    await page.getByRole("button", { name: "Theme for Theme import", exact: true }).click();
+    await page.getByRole("option", { name: /^Organization default/ }).click();
+    await expect(row).toContainText("Not used yet");
+    await expect(html).toHaveAttribute("data-theme-id", "dither-orange");
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete theme", exact: true }).click();
+    await expect(row).toHaveCount(0);
   });
 
   test("pointing at a theme shows it on the page and leaves the saved one alone", async ({

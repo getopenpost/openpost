@@ -1,7 +1,6 @@
 import { test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { Film, filmViewport, type FilmOptions } from "./film";
-import { themeStudio } from "./films/theme-studio";
 import { trackedLinks } from "./films/tracked-links";
 
 export type FilmScript = Omit<FilmOptions, "name"> & {
@@ -12,7 +11,7 @@ export type FilmScript = Omit<FilmOptions, "name"> & {
   play: (film: Film) => Promise<void>;
 };
 
-const films = [themeStudio, trackedLinks];
+const films = [trackedLinks];
 
 // Opt-in announcement videos, not tests. Run `bun run capture:film -- <name>`.
 test.skip(process.env.OPENPOST_CAPTURE_FILMS !== "1", "Run bun run capture:film.");

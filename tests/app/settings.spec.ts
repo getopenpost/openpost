@@ -312,7 +312,7 @@ test.describe("app branding", () => {
     await expect(brand).toHaveAccessibleName("Studio Social home");
     // The calm sidebar shows the logo only; the brand name lives in the
     // accessible name and the document title.
-    await expect(page).toHaveTitle("App name and logo · Settings - Studio Social");
+    await expect(page).toHaveTitle("Name, logo and themes · Settings - Studio Social");
     const logo = brand.locator("img");
     await expect(logo).toBeVisible();
     await expect(logo).toHaveAttribute("src", /\/app-branding\//);

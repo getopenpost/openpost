@@ -74,7 +74,7 @@ describe('WebThemeRuntime', () => {
 	});
 
 	it('accepts a file this page is holding, but not one from another origin', () => {
-		const scope = { kind: 'published', themeId: 'theme-id', revision: '2' } as const;
+		const scope = { themeId: 'theme-id', revision: '2' } as const;
 		const accepts = (address: string) =>
 			isOpaqueThemeResourceUrl(address, scope, 'https://openpost.test');
 		expect(accepts('blob:https://openpost.test/2f1c')).toBe(true);
@@ -84,7 +84,6 @@ describe('WebThemeRuntime', () => {
 	it('accepts only the exact immutable workspace revision query shape', () => {
 		const assetPath = '/api/v1/theme-assets/opaque-id/content';
 		const resourceScope = {
-			kind: 'published',
 			themeId: 'theme-id',
 			revision: '2'
 		} as const;
@@ -121,53 +120,6 @@ describe('WebThemeRuntime', () => {
 				unsafeQuery
 			).toBe(false);
 		}
-	});
-
-	it('accepts the organization asset route only for an explicit editor preview scope', () => {
-		const editorUrl = '/api/v1/theme-assets/opaque-id/content?organization_id=organization-id';
-		expect(isOpaqueThemeResourceUrl(editorUrl, { kind: 'editor-preview' })).toBe(true);
-		expect(
-			isOpaqueThemeResourceUrl(editorUrl, {
-				kind: 'published',
-				themeId: 'theme-id',
-				revision: '2'
-			})
-		).toBe(false);
-		expect(
-			isOpaqueThemeResourceUrl(`${editorUrl}&revision=2`, {
-				kind: 'editor-preview'
-			})
-		).toBe(false);
-	});
-
-	it('stages organization-scoped resources only in marked editor previews', async () => {
-		const resource = {
-			id: 'draft-paper',
-			slot: 'background-texture' as const,
-			sourceUrl: '/api/v1/theme-assets/draft-paper/content?organization_id=organization-id',
-			mimeType: 'image/png'
-		} satisfies ThemeAsset;
-		const editorPreview = organizationTheme('soft-green');
-		editorPreview.revision = 'draft-3';
-		editorPreview.webResourceScope = 'editor-preview';
-		editorPreview.assets = [resource];
-		const runtime = new WebThemeRuntime(loaders());
-		const previewScope = fakeScope();
-
-		expect(await runtime.applyScoped(editorPreview, previewScope)).toBe(true);
-		expect(previewScope.getAttribute('data-theme-fallback')).toBeNull();
-
-		const applicationScope = fakeScope();
-		expect(await runtime.apply(editorPreview, applicationScope)).toBe(true);
-		expect(applicationScope.getAttribute('data-theme-fallback')).toBe('unsafe-resource');
-
-		const unmarkedPreview = {
-			...editorPreview,
-			webResourceScope: 'published' as const
-		};
-		const unmarkedScope = fakeScope();
-		expect(await runtime.applyScoped(unmarkedPreview, unmarkedScope)).toBe(true);
-		expect(unmarkedScope.getAttribute('data-theme-fallback')).toBe('unsafe-resource');
 	});
 
 	it('uses a distinct fallback reason for unsafe resource references', async () => {

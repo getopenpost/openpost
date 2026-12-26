@@ -225,10 +225,8 @@
 	];
 
 	const isWorkflowEditor = $derived(/^\/workflows\/[0-9a-f-]+$/.test(currentPath));
-	const isThemeStudio = $derived(currentPath === '/themes' || currentPath.startsWith('/themes/'));
 	let isStandaloneRoute = $derived(
 		isWorkflowEditor ||
-			isThemeStudio ||
 			standaloneRoutes.includes(currentPath) ||
 			isErrorRoute ||
 			isPublicProfileRoute ||
@@ -525,7 +523,7 @@
 			!pendingRedirect &&
 			!isConfinedApprover(workspaceCtx.currentWorkspace) &&
 			!planRequired &&
-			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor || isThemeStudio)
+			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)
 	);
 	const loadingApp = $derived(
 		authState.isLoading ||
@@ -950,7 +948,7 @@
 					{@render children()}
 				{/if}
 			{:else if isStandaloneRoute}
-				{#if !isWorkflowEditor && !isThemeStudio && !isPublicProfileRoute && currentPath !== '/checkout' && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
+				{#if !isWorkflowEditor && !isPublicProfileRoute && currentPath !== '/checkout' && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
 					{@render standaloneLanguageSwitcher()}
 				{/if}
 				{@render children()}

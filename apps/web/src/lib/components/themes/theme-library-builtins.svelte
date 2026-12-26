@@ -2,7 +2,9 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { ThemeManifest, ThemeScheme } from '@openpost/ui/themes/index';
 	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '@openpost/ui/components/button';
 	import ThemeThumbnail from './theme-thumbnail.svelte';
+	import { UI_SITE } from './ui-site';
 	import {
 		moveThemeChoiceFocus,
 		themeChoiceTryOn,
@@ -27,21 +29,13 @@
 		scheme: ThemeScheme;
 		disabled?: boolean;
 		describedBy?: string;
-		/** Where someone who may make themes starts a new one. */
-		createHref?: string;
+		/** Lets someone who may add themes bring one in. */
+		onImport?: () => void;
 		onApply: (choice: ThemeChoice, event: MouseEvent) => void;
 		onTry: (choice: ThemeChoice | null) => void;
 	}
 
-	let {
-		cards,
-		scheme,
-		disabled = false,
-		describedBy,
-		createHref,
-		onApply,
-		onTry
-	}: Props = $props();
+	let { cards, scheme, disabled = false, describedBy, onImport, onApply, onTry }: Props = $props();
 
 	const anySelected = $derived(cards.some((card) => card.chosen));
 
@@ -95,13 +89,14 @@
 			</button>
 		{/each}
 	</div>
-	{#if createHref}
-		<a
-			href={createHref}
-			class="flex min-h-24 flex-col items-center justify-center gap-2 rounded-[var(--theme-radius-lg,var(--radius))] border border-dashed border-border p-3 text-center text-sm font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+	{#if onImport}
+		<div
+			class="flex min-h-24 flex-col items-center justify-center gap-1 rounded-[var(--theme-radius-lg,var(--radius))] border border-dashed border-border p-3"
 		>
-			<ThemeIcon role="add" class="size-5" />
-			{m.theme_library_make_own()}
-		</a>
+			<Button variant="outline" size="sm" href={UI_SITE} target="_blank" rel="noopener">
+				{m.theme_library_make_own()}<ThemeIcon role="external-link" class="size-3.5" />
+			</Button>
+			<Button variant="ghost" size="sm" onclick={onImport}>{m.theme_import_title()}</Button>
+		</div>
 	{/if}
 </div>

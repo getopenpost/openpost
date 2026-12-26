@@ -479,31 +479,6 @@ test("studio-templates", async ({ page, request }) => {
   });
 });
 
-test("workspace-theme", async ({ page, request }) => {
-  await openStudioPage(page, request, "/themes");
-  await page.getByRole("button", { name: "New theme", exact: true }).click();
-  await page.getByRole("textbox", { name: "Theme name" }).fill("Acorn blue");
-  await page.getByRole("radio", { name: "Flat", exact: true }).check();
-  await page.getByRole("textbox", { name: "Brand color" }).fill("#2656bb");
-  await page.getByRole("button", { name: "Create and edit" }).click();
-  await expect(page.getByTestId("theme-preview")).toHaveAttribute("aria-busy", "false");
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByTestId("theme-editor-status")).toContainText("Published");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  const selector = page.getByRole("button", { name: "Theme for Acorn Studio" });
-  await expect(selector).toContainText("Organization default");
-  await selector.scrollIntoViewIfNeeded();
-  await record(page, async () => {
-    await page.waitForTimeout(950);
-    await selector.click();
-    await page.waitForTimeout(1300);
-    await page.getByRole("option", { name: "Acorn blue" }).click();
-    await expect(selector).toHaveText("Acorn blue");
-    await page.mouse.move(790, 710);
-    await page.waitForTimeout(800);
-  });
-});
-
 test("prompt-examples", async ({ page, request }) => {
   await openStudioPage(page, request, "/prompts");
   const search = page.getByRole("searchbox", { name: "Search prompts" });

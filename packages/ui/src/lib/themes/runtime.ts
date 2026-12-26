@@ -112,9 +112,11 @@ export function isSameOriginThemeResourceUrl(
 
 const approvedThemeAssetMimeTypes = new Set<string>(THEME_ASSET_MIME_TYPES);
 
-export type WebThemeResourceScope =
-  | { kind: "published"; themeId: string; revision: string }
-  | { kind: "editor-preview" };
+/** The published revision that owns a font or picture. */
+export interface WebThemeResourceScope {
+  themeId: string;
+  revision: string;
+}
 
 export function isOpaqueThemeResourceUrl(
   sourceUrl: string,
@@ -131,19 +133,11 @@ export function isOpaqueThemeResourceUrl(
     }
     if (parsed.hash) return false;
     const workspaceIds = parsed.searchParams.getAll("workspace_id");
-    const organizationIds = parsed.searchParams.getAll("organization_id");
     const themeIds = parsed.searchParams.getAll("theme_id");
     const revisions = parsed.searchParams.getAll("revision");
     const isOpaqueId = (value: string | undefined) =>
       Boolean(value && /^[A-Za-z0-9_-]+$/.test(value));
 
-    if (resourceScope.kind === "editor-preview") {
-      return (
-        parsed.searchParams.size === 1 &&
-        organizationIds.length === 1 &&
-        isOpaqueId(organizationIds[0])
-      );
-    }
     if (workspaceIds.length !== 1 || !isOpaqueId(workspaceIds[0])) return false;
     return (
       parsed.searchParams.size === 3 &&
@@ -159,15 +153,8 @@ export function isOpaqueThemeResourceUrl(
   }
 }
 
-function hasSafeResources(
-  theme: WebResolvedTheme,
-  runtimeScope: "application" | "preview",
-): boolean {
-  if (theme.webResourceScope === "editor-preview" && runtimeScope !== "preview") return false;
-  const resourceScope: WebThemeResourceScope =
-    theme.webResourceScope === "editor-preview"
-      ? { kind: "editor-preview" }
-      : { kind: "published", themeId: theme.id, revision: theme.revision };
+function hasSafeResources(theme: WebResolvedTheme): boolean {
+  const resourceScope: WebThemeResourceScope = { themeId: theme.id, revision: theme.revision };
   const assetSlots = new Set<ThemeAssetSlot>();
   return (
     theme.fonts.every(
@@ -587,12 +574,9 @@ export class WebThemeRuntime {
     this.#loaders = loaders;
   }
 
-  async prepare(
-    theme: WebResolvedTheme,
-    runtimeScope: "application" | "preview" = "application",
-  ): Promise<PreparedTheme> {
+  async prepare(theme: WebResolvedTheme): Promise<PreparedTheme> {
     let candidate = (await hasSafeManifest(theme))
-      ? hasSafeResources(theme, runtimeScope)
+      ? hasSafeResources(theme)
         ? theme
         : fallbackTheme(theme, "unsafe-resource")
       : fallbackTheme(theme, "invalid-manifest");
@@ -628,14 +612,6 @@ export class WebThemeRuntime {
     }
   }
 
-  async apply(theme: WebResolvedTheme, scope: ThemeScope): Promise<boolean> {
-    return this.#apply(theme, scope, "application");
-  }
-
-  async applyScoped(theme: WebResolvedTheme, scope: ThemeScope): Promise<boolean> {
-    return this.#apply(theme, scope, "preview");
-  }
-
   clear(scope: ThemeScope): void {
     this.#generations.set(scope, (this.#generations.get(scope) ?? 0) + 1);
     this.#fontStages.get(scope)?.release();
@@ -654,7 +630,6 @@ export class WebThemeRuntime {
       "data-theme-scheme",
       "data-theme-source",
       "data-theme-icon-pack",
-      "data-theme-scope",
       "data-theme-fallback",
       "data-theme-density",
       "data-theme-canvas",
@@ -665,14 +640,10 @@ export class WebThemeRuntime {
     }
   }
 
-  async #apply(
-    theme: WebResolvedTheme,
-    scope: ThemeScope,
-    scopeKind: "application" | "preview",
-  ): Promise<boolean> {
+  async apply(theme: WebResolvedTheme, scope: ThemeScope): Promise<boolean> {
     const generation = (this.#generations.get(scope) ?? 0) + 1;
     this.#generations.set(scope, generation);
-    const prepared = await this.prepare(theme, scopeKind);
+    const prepared = await this.prepare(theme);
     if (this.#generations.get(scope) !== generation) {
       prepared.fontStage.release();
       return false;
@@ -699,7 +670,6 @@ export class WebThemeRuntime {
     scope.setAttribute("data-theme-scheme", resolved.scheme);
     scope.setAttribute("data-theme-source", resolved.source);
     scope.setAttribute("data-theme-icon-pack", resolved.iconPack);
-    scope.setAttribute("data-theme-scope", scopeKind);
     scope.setAttribute("data-theme-density", resolved.manifest.spacing.density);
     scope.setAttribute("data-theme-canvas", resolved.manifest.shell.canvasTreatment);
     for (const recipe of THEME_COMPONENT_RECIPE_KEYS) {
@@ -713,13 +683,11 @@ export class WebThemeRuntime {
       scope.removeAttribute("data-theme-fallback");
     }
 
-    if (scopeKind === "application") {
-      this.#restoreBrowserSurface.get(scope)?.();
-      this.#restoreBrowserSurface.set(
-        scope,
-        this.#loaders.setBrowserSurface(resolved.manifest.colors.browserChrome),
-      );
-    }
+    this.#restoreBrowserSurface.get(scope)?.();
+    this.#restoreBrowserSurface.set(
+      scope,
+      this.#loaders.setBrowserSurface(resolved.manifest.colors.browserChrome),
+    );
     if ("CustomEvent" in globalThis) {
       scope.dispatchEvent?.(
         new globalThis.CustomEvent("openpost:themechange", {

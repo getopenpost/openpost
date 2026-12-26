@@ -12,10 +12,6 @@ export type ThemeManifest = components["schemas"]["ThemeManifest"];
 export type ResolvedTheme = components["schemas"]["ResolvedTheme"];
 export type ThemeSettings = components["schemas"]["ThemeSettings"];
 export type OrganizationThemeSettings = components["schemas"]["OrganizationThemeSettings"];
-export type PublishedRevision = components["schemas"]["PublishedRevision"];
-export type PublishedRevisionPage = components["schemas"]["PublishedRevisionPage"];
-export type ThemeAssetRecord = components["schemas"]["ThemeAssetRecord"];
-export type ThemeAssetPage = components["schemas"]["ThemeAssetPage"];
 export type CreateThemeInput = components["schemas"]["CreateThemeInputBody"];
 export type UpdateThemeDraftInput = components["schemas"]["UpdateThemeDraftInputBody"];
 export type PublishThemeInput = components["schemas"]["PublishThemeInputBody"];
@@ -52,26 +48,6 @@ export interface ThemeQueryAPI {
     signal: AbortSignal,
   ): Promise<ResolvedTheme>;
   getThemeSettings(workspaceId: string, signal: AbortSignal): Promise<ThemeSettings>;
-  listThemeRevisions(
-    workspaceId: string,
-    organizationId: string,
-    themeId: string,
-    cursor: string,
-    signal: AbortSignal,
-  ): Promise<PublishedRevisionPage>;
-  getThemeRevision(
-    workspaceId: string,
-    organizationId: string,
-    themeId: string,
-    revision: number,
-    signal: AbortSignal,
-  ): Promise<PublishedRevision>;
-  listThemeAssets(
-    workspaceId: string,
-    organizationId: string,
-    cursor: string,
-    signal: AbortSignal,
-  ): Promise<ThemeAssetPage>;
 }
 
 export const themeQueryKeys = {
@@ -92,12 +68,6 @@ export const themeQueryKeys = {
     openPostWorkspaceKey(workspaceId, "themes", "resolved", { scheme }),
   resolvedScope: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "themes", "resolved"),
   settings: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "themes", "settings"),
-  revisions: (workspaceId: string, themeId: string, cursor = "") =>
-    openPostWorkspaceKey(workspaceId, "themes", "detail", themeId, "revisions", { cursor }),
-  revision: (workspaceId: string, themeId: string, revision: number) =>
-    openPostWorkspaceKey(workspaceId, "themes", "detail", themeId, "revisions", revision),
-  assets: (workspaceId: string, cursor = "") =>
-    openPostWorkspaceKey(workspaceId, "themes", "assets", { cursor }),
 };
 
 export function builtInThemesQueryOptions(api: Pick<ThemeQueryAPI, "listBuiltInThemes">) {
@@ -226,39 +196,6 @@ export function themeSettingsQueryOptions(
   };
 }
 
-export function themeRevisionsQueryOptions(
-  api: Pick<ThemeQueryAPI, "listThemeRevisions">,
-  workspaceId: string,
-  organizationId: string,
-  themeId: string,
-  cursor = "",
-) {
-  const queryKey = themeQueryKeys.revisions(workspaceId, themeId, cursor);
-  return {
-    ...openPostQueryPolicy(queryStaleTime),
-    queryKey,
-    enabled: Boolean(workspaceId) && Boolean(organizationId) && Boolean(themeId),
-    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listThemeRevisions(workspaceId, organizationId, themeId, cursor, signal),
-  };
-}
-
-export function themeAssetsQueryOptions(
-  api: Pick<ThemeQueryAPI, "listThemeAssets">,
-  workspaceId: string,
-  organizationId: string,
-  cursor = "",
-) {
-  const queryKey = themeQueryKeys.assets(workspaceId, cursor);
-  return {
-    ...openPostQueryPolicy(queryStaleTime),
-    queryKey,
-    enabled: Boolean(workspaceId) && Boolean(organizationId),
-    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listThemeAssets(workspaceId, organizationId, cursor, signal),
-  };
-}
-
 /**
  * Every theme write can change the workspace-visible resolution, the library
  * lists, the edited detail, and the assignment settings, so one shared plan
@@ -268,7 +205,8 @@ export function themeMutationCachePlan(workspaceId: string, themeId?: string): Q
   return {
     invalidate: [
       { queryKey: themeQueryKeys.lists(workspaceId) },
-      { queryKey: themeQueryKeys.available(workspaceId) },
+      // A published revision never changes, so only the list of them can be stale.
+      { queryKey: themeQueryKeys.available(workspaceId), exact: true },
       { queryKey: themeQueryKeys.settings(workspaceId) },
       { queryKey: themeQueryKeys.resolvedScope(workspaceId) },
       ...(themeId ? [{ queryKey: themeQueryKeys.detail(workspaceId, themeId) }] : []),

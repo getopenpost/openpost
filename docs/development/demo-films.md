@@ -8,7 +8,7 @@ credentials are involved. The README GIFs have their own pipeline; see
 
 ```sh
 timeout 900 bun run capture:film                       # every film
-timeout 900 bun run capture:film -- -g theme-studio    # one film
+timeout 900 bun run capture:film -- -g tracked-links   # one film
 timeout 600 bun run capture:cli-demo -- -g post-draft  # one terminal demo
 ```
 
@@ -66,7 +66,7 @@ Write numbers and names the way they sound. Check difficult lines with a transcr
 A word Whisper mishears is usually slurred, so rephrase it:
 
 ```sh
-ffmpeg -i tmp/films/theme-studio/theme-studio.mp4 -ac 1 -ar 16000 /tmp/voice.wav
+ffmpeg -i tmp/films/tracked-links/tracked-links.mp4 -ac 1 -ar 16000 /tmp/voice.wav
 uv run --python 3.12 --with faster-whisper --with soundfile python -c "
 import soundfile as sf; from faster_whisper import WhisperModel
 audio, _ = sf.read('/tmp/voice.wav', dtype='float32')

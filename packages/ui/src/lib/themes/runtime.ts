@@ -122,6 +122,8 @@ export function isOpaqueThemeResourceUrl(
   origin = "location" in globalThis ? globalThis.location.origin : undefined,
 ): boolean {
   if (!isSameOriginThemeResourceUrl(sourceUrl, origin)) return false;
+  // Only a script on this page can make one, for a font or picture that has no address yet.
+  if (sourceUrl.startsWith("blob:")) return true;
   try {
     const parsed = new URL(sourceUrl, origin ?? "https://openpost.invalid");
     if (!/^\/api\/v1\/theme-assets\/[A-Za-z0-9_-]+\/content$/.test(parsed.pathname)) {

@@ -139,7 +139,8 @@
 		"zod": "^4.6.7"
 	},
 	"exports": {
-		"./lib/*": "./src/lib/*"
+		"./lib/*": "./src/lib/*",
+		"./routes/*": "./src/routes/*"
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"

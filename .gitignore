@@ -104,6 +104,8 @@ apps/cli/openpost
 
 # Marketing site build output
 apps/marketing/dist/
+apps/ui-site/dist/
+apps/ui-site/static/assets/
 apps/marketing/node_modules/
 apps/marketing/package-lock.json
 apps/marketing/bun.lock
@@ -149,6 +151,8 @@ apps/marketing/static/og/
 /apps/docs/public/assets.previous/
 /apps/marketing/static/.assets.staged-*/
 /apps/marketing/static/assets.previous/
+/apps/ui-site/static/.assets.staged-*/
+/apps/ui-site/static/assets.previous/
 
 # Shared package output
 packages/ui/dist/

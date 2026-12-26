@@ -1,0 +1,9 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"sourceMap": true,
+		"strict": true
+	},
+	"exclude": ["../web/src/lib/**", "../web/src/routes/**"],
+	"include": ["src", "*.ts", "../web/src/app.d.ts"]
+}

@@ -1,0 +1,24 @@
+/* The site scrolls inside its own columns, so the page itself never needs room for a scrollbar. */
+html:not([data-example-frame]) {
+	scrollbar-gutter: auto;
+}
+
+/* Code wears the theme too. The highlighter writes these variables at build time. */
+.demo-code pre {
+	--code-foreground: var(--foreground);
+	--code-background: transparent;
+	--code-token-constant: var(--chart-3);
+	--code-token-string: var(--chart-2);
+	--code-token-string-expression: var(--chart-2);
+	--code-token-comment: var(--muted-foreground);
+	--code-token-keyword: var(--chart-1);
+	--code-token-parameter: var(--foreground);
+	--code-token-function: var(--chart-4);
+	--code-token-punctuation: var(--muted-foreground);
+	--code-token-link: var(--link);
+	padding: 1rem 1.25rem;
+	font-family: var(--font-mono);
+	font-size: 0.8125rem;
+	line-height: 1.6;
+	tab-size: 2;
+}

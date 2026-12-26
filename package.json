@@ -5,6 +5,7 @@
     "apps/web",
     "apps/docs",
     "apps/marketing",
+    "apps/ui-site",
     "packages/*"
   ],
   "type": "module",

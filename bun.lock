@@ -104,6 +104,29 @@
         "vitest-browser-svelte": "^2.2.1",
       },
     },
+    "apps/ui-site": {
+      "name": "@openpost/ui-site",
+      "dependencies": {
+        "@lucide/svelte": "^0.577.0",
+        "@openpost/api-contract": "workspace:*",
+        "@openpost/dither": "workspace:*",
+        "@openpost/ui": "workspace:*",
+        "@openpost/web": "workspace:*",
+        "mode-watcher": "^1.1.0",
+      },
+      "devDependencies": {
+        "@sveltejs/adapter-static": "^4.0.1",
+        "@sveltejs/kit": "^3.4.1",
+        "@sveltejs/vite-plugin-svelte": "^7.3.1",
+        "@tailwindcss/vite": "^4.3.4",
+        "shiki": "^4.6.0",
+        "svelte": "^5.57.3",
+        "svelte-check": "4.7.9",
+        "tailwindcss": "^4.3.4",
+        "typescript": "^6.0.3",
+        "vite": "^8.3.7",
+      },
+    },
     "apps/web": {
       "name": "@openpost/web",
       "dependencies": {
@@ -222,7 +245,7 @@
     },
     "packages/cli": {
       "name": "@getopenpost/cli",
-      "version": "0.2.24",
+      "version": "0.2.29",
       "bin": {
         "openpost": "./bin/openpost.js",
         "openpost-mcp": "./bin/openpost-mcp.js",
@@ -1129,6 +1152,8 @@
     "@openpost/telemetry": ["@openpost/telemetry@workspace:packages/telemetry"],
 
     "@openpost/ui": ["@openpost/ui@workspace:packages/ui"],
+
+    "@openpost/ui-site": ["@openpost/ui-site@workspace:apps/ui-site"],
 
     "@openpost/video-project": ["@openpost/video-project@workspace:packages/video-project"],
 
@@ -3845,6 +3870,8 @@
     "@oclif/core/supports-color": ["supports-color@8.1.1", "", { "dependencies": { "has-flag": "^4.0.0" } }, "sha512-MpUEN2OodtUzxvKQl72cUF7RQ5EiHsGvSsVG0ia9c5RbWGL2CI4C7EpPS8UTBIplnlzZiNuV56w+FuNxy3ty2Q=="],
 
     "@openpost/site/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
+    "@openpost/ui-site/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@openpost/web/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 

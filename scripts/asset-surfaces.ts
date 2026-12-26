@@ -1,4 +1,4 @@
-export type AssetSurface = "frontend" | "docs" | "marketing";
+export type AssetSurface = "frontend" | "docs" | "marketing" | "ui";
 
 // Canonical provider slugs whose public artwork is shipped to docs or marketing.
 // The provider-facts gate keeps this source-owned list aligned with the backend catalogue.
@@ -32,6 +32,7 @@ export const assetSurfaceManifest = {
     "brand/pwa-maskable-512.png",
     "brand/apple-touch-icon.png",
   ],
+  ui: ["brand/icon.svg"],
   docs: [
     "screenshots/connect-instagram-light.webp",
     "screenshots/setup-zernio-light.webp",

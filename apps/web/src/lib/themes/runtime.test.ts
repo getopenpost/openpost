@@ -73,6 +73,14 @@ describe('WebThemeRuntime', () => {
 		).toBe(false);
 	});
 
+	it('accepts a file this page is holding, but not one from another origin', () => {
+		const scope = { kind: 'published', themeId: 'theme-id', revision: '2' } as const;
+		const accepts = (address: string) =>
+			isOpaqueThemeResourceUrl(address, scope, 'https://openpost.test');
+		expect(accepts('blob:https://openpost.test/2f1c')).toBe(true);
+		expect(accepts('blob:https://elsewhere.test/2f1c')).toBe(false);
+	});
+
 	it('accepts only the exact immutable workspace revision query shape', () => {
 		const assetPath = '/api/v1/theme-assets/opaque-id/content';
 		const resourceScope = {

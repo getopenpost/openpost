@@ -1,5 +1,5 @@
 import { render } from 'vitest-browser-svelte';
-import { userEvent } from '@vitest/browser/context';
+import { userEvent } from 'vitest/browser';
 import { expect, it, vi } from 'vitest';
 import ColorPicker from '@openpost/ui/components/color-picker';
 import '../../routes/layout.css';

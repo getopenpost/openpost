@@ -2,6 +2,8 @@
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { ModeWatcher, setMode } from 'mode-watcher';
+	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
 	import '@openpost/web/routes/layout.css';
 	import '#lib/site/site.css';
 	import { Button } from '@openpost/ui/components/button';
@@ -20,6 +22,7 @@
 	import { panel } from '#lib/theme-panel/panel.svelte.ts';
 	import ThemePanel from '#lib/theme-panel/theme-panel.svelte';
 	import { draft } from '#lib/theme/draft.svelte.ts';
+	import { readHash } from '#lib/theme/links.ts';
 	import { rememberStart } from '#lib/theme/start.ts';
 	import { worn } from '#lib/theme/worn.svelte.ts';
 
@@ -33,8 +36,22 @@
 	onMount(() => {
 		draft.restore();
 		restored = true;
+		void openSent();
 		panel.open = beside.current;
 	});
+
+	/** A theme in the address. It leaves the address once read, so a reload keeps later changes. */
+	async function openSent() {
+		if (!location.hash.includes('theme=')) return;
+		const sent = location.hash;
+		void goto(location.pathname, { replace: true, shallow: true });
+		try {
+			const read = await readHash(sent);
+			if (read) draft.open(read.file, read.home);
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : 'This link has no theme in it.');
+		}
+	}
 
 	$effect(() => {
 		if (!restored) return;
@@ -76,14 +93,14 @@
 
 		<div class="flex min-w-0 flex-1 flex-col">
 			<header class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3 sm:px-4">
-				<div class="flex items-center gap-1 lg:hidden">
+				<div class="flex min-w-0 items-center gap-1 lg:hidden">
 					<Button variant="ghost" size="icon" aria-label="Menu" onclick={() => (menuOpen = true)}
 						><Menu /></Button
 					>
 					<Logo />
 				</div>
 				{@render toolbar.controls?.()}
-				<div class="ms-auto flex items-center gap-1">
+				<div class="ms-auto flex shrink-0 items-center gap-1">
 					<Button
 						variant="ghost"
 						size="icon"

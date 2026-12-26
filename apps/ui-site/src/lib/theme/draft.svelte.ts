@@ -9,8 +9,6 @@ import {
 } from '@openpost/ui/themes/transfer';
 
 const KEY = 'openpost-ui-theme';
-/** Changes to one control closer together than this are one step to undo. */
-const ONE_STEP_MS = 900;
 const STEPS = 100;
 
 /** The workspace theme being edited, when OpenPost sent it here. */
@@ -25,11 +23,35 @@ interface Kept {
 	home?: ThemeHome;
 }
 
-export function isReadable(theme: ThemeManifest): boolean {
+const firstTheme: ThemeManifest = {
+	...defaultTheme,
+	id: 'my-theme',
+	revision: '1',
+	name: 'My theme',
+	description: ''
+};
+
+/** What the server asks of every theme. The site asks it of every change. */
+function isReadable(theme: ThemeManifest): boolean {
 	return theme.supportedSchemes.every((scheme) => {
 		const manifest = theme.schemes[scheme];
 		return manifest && themeSchemeIsReadable(manifest);
 	});
+}
+
+/** A slider or picker on the move. Each of its values starts from the theme before it moved. */
+interface Drag {
+	key: string;
+	from: ThemeManifest;
+	made: ThemeManifest;
+}
+
+/** Undo brings back all of it, so a theme from OpenPost is never saved over by the one before it. */
+interface Work {
+	theme: ThemeManifest;
+	/** What Start over returns to. */
+	start: ThemeManifest;
+	home?: ThemeHome;
 }
 
 /**
@@ -37,68 +59,73 @@ export function isReadable(theme: ThemeManifest): boolean {
  * and every reader sees a finished theme.
  */
 class ThemeDraft {
-	theme = $state.raw<ThemeManifest>(defaultTheme);
 	/** Files for the fonts someone added themselves. */
 	fonts = $state.raw<ThemeFileFont[]>([]);
-	/** What Start over returns to. */
-	start = $state.raw<ThemeManifest>(defaultTheme);
-	home = $state.raw<ThemeHome | undefined>();
-	/**
-	 * What the page and the examples wear. A theme whose text cannot be read is not worn, because
-	 * the controls that fix it would be unreadable too.
-	 */
-	worn = $state.raw<ThemeManifest>(defaultTheme);
 
-	#past = $state.raw<ThemeManifest[]>([]);
-	#future = $state.raw<ThemeManifest[]>([]);
-	#step: { key: string; at: number } | undefined;
+	#work = $state.raw<Work>({ theme: firstTheme, start: firstTheme });
+	#past = $state.raw<Work[]>([]);
+	#future = $state.raw<Work[]>([]);
+	#drag: Drag | undefined;
+
+	theme = $derived(this.#work.theme);
+	home = $derived(this.#work.home);
 
 	canUndo = $derived(this.#past.length > 0);
 	canRedo = $derived(this.#future.length > 0);
-	changed = $derived(this.theme !== this.start);
+	changed = $derived(this.#work.theme !== this.#work.start);
 
-	/** `key` names the control, so dragging it is one step to undo. */
-	change(next: ThemeManifest, key?: string): void {
-		const now = performance.now();
-		const sameStep = key && this.#step?.key === key && now - this.#step.at < ONE_STEP_MS;
-		if (!sameStep) this.#past = [...this.#past.slice(1 - STEPS), this.theme];
-		this.#step = key ? { key, at: now } : undefined;
-		this.#future = [];
-		this.#show(next);
+	/** False when the theme could not be read by the people using it. It is then left as it was. */
+	change(next: ThemeManifest | undefined): boolean {
+		if (!next || !isReadable(next)) return false;
+		this.#step({ ...this.#work, theme: next });
+		return true;
+	}
+
+	/** One step to undo for everything a control does until `drop`. */
+	drag(key: string, make: (from: ThemeManifest) => ThemeManifest | undefined): boolean {
+		const going =
+			this.#drag?.key === key && this.#drag.made === this.theme ? this.#drag : undefined;
+		const from = going?.from ?? this.theme;
+		const made = make(from);
+		if (!made || !isReadable(made)) return false;
+		if (going) this.#work = { ...this.#work, theme: made };
+		else this.change(made);
+		this.#drag = { key, from, made };
+		return true;
+	}
+
+	drop(): void {
+		this.#drag = undefined;
 	}
 
 	undo(): void {
 		const previous = this.#past.at(-1);
 		if (!previous) return;
-		this.#future = [...this.#future, this.theme];
+		this.#future = [...this.#future, this.#work];
 		this.#past = this.#past.slice(0, -1);
-		this.#step = undefined;
-		this.#show(previous);
+		this.#work = previous;
 	}
 
 	redo(): void {
 		const next = this.#future.at(-1);
 		if (!next) return;
-		this.#past = [...this.#past, this.theme];
+		this.#past = [...this.#past, this.#work];
 		this.#future = this.#future.slice(0, -1);
-		this.#step = undefined;
-		this.#show(next);
+		this.#work = next;
 	}
 
 	startOver(): void {
-		this.change(this.start);
+		this.change(this.#work.start);
 	}
 
 	/** Replaces the draft with another theme. What was here stays one undo away. */
 	open(file: ThemeFile, home?: ThemeHome): void {
 		this.fonts = [...this.fonts, ...file.fonts];
-		this.start = file.theme;
-		this.home = home;
-		this.change(file.theme);
+		this.#step({ theme: file.theme, start: file.theme, home });
 	}
 
-	addFont(theme: ThemeManifest, font: ThemeFileFont): void {
-		this.fonts = [...this.fonts, font];
+	addFonts(theme: ThemeManifest, fonts: ThemeFileFont[]): void {
+		this.fonts = [...this.fonts, ...fonts];
 		this.change(theme);
 	}
 
@@ -110,7 +137,7 @@ class ThemeDraft {
 	keep(): void {
 		const kept: Kept = {
 			file: writeThemeFile(this.file()),
-			start: writeThemeFile({ theme: this.start, fonts: [] }),
+			start: writeThemeFile({ theme: this.#work.start, fonts: [] }),
 			home: this.home
 		};
 		try {
@@ -125,19 +152,23 @@ class ThemeDraft {
 			const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Kept | null;
 			if (!kept) return;
 			const file = readThemeFile(kept.file);
-			this.start = readThemeFile(kept.start).theme;
 			this.fonts = file.fonts;
-			this.home = kept.home;
-			this.#show(file.theme);
+			this.#work = {
+				theme: file.theme,
+				start: readThemeFile(kept.start).theme,
+				home: kept.home
+			};
 		} catch {
 			// A theme an older version of this site kept, and this one cannot read.
 			localStorage.removeItem(KEY);
 		}
 	}
 
-	#show(theme: ThemeManifest): void {
-		this.theme = theme;
-		if (isReadable(theme)) this.worn = theme;
+	#step(next: Work): void {
+		this.#drag = undefined;
+		this.#past = [...this.#past.slice(1 - STEPS), this.#work];
+		this.#future = [];
+		this.#work = next;
 	}
 }
 

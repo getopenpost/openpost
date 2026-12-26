@@ -9,4 +9,5 @@ export * from "./validation.js";
 export * from "./icons/index.js";
 export * from "./resolve.js";
 export * from "./builder.js";
+export * from "./recolor.js";
 export * from "./transfer.js";

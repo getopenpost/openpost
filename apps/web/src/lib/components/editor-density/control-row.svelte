@@ -1,9 +1,10 @@
 <script lang="ts">
 	/**
 	 * The 28px editor control row around 24px controls: sentence-case label (truncates, full text
-	 * in the tooltip), the control, then two fixed affordance slots so values
-	 * line up down a panel (rows without slots keep the same end edge): the keyframe diamond (only for animatable values)
-	 * and the reset arrow (only while the value differs from its default).
+	 * in the tooltip), a reset arrow beside it while the value differs from its default, the
+	 * control, and the keyframe diamond for animatable values. Controls end on one edge down a
+	 * panel: a panel with any keyframe diamond keeps its place in every row (editor-density.css),
+	 * and one without gives the room to the controls.
 	 *
 	 * Rows are layout only. Use NumberControl, SwitchRow, SelectRow,
 	 * SegmentedRow or ColorRow for a value; use ControlRow directly to place a
@@ -24,7 +25,6 @@
 		modified = false,
 		overridden = false,
 		resetLabel,
-		affordances = true,
 		labelAttachment,
 		fieldsMinWidth,
 		class: className = '',
@@ -46,16 +46,11 @@
 		 */
 		overridden?: boolean;
 		resetLabel?: string;
-		/**
-		 * Show the keyframe and reset slots. Without them the control still ends
-		 * on the shared column edge, unless `fieldsMinWidth` lets it wrap.
-		 */
-		affordances?: boolean;
 		/** Makes the label a scrub handle (NumberControl passes its scrub gesture). */
 		labelAttachment?: Attachment<HTMLElement>;
 		/**
 		 * Smallest width the control needs (paired X/Y or W/H fields). When the
-		 * row is narrower, the control and its affordances move under the label.
+		 * row is narrower, the control moves under the label.
 		 */
 		fieldsMinWidth?: string;
 		class?: string;
@@ -87,57 +82,48 @@
 	)}
 	data-editor-control-row
 >
-	<Tip label={labelTip?.label ?? ''} hint={labelTip?.hint} disabled={!labelTip} side="top">
-		{#snippet trigger(props)}
-			<span
-				{...props}
-				id={labelId}
-				class={cn(
-					'w-[30%] max-w-28 min-w-12 shrink-0 truncate text-[var(--video-editor-muted)]',
-					labelAttachment && !disabled && 'cursor-ew-resize touch-none select-none'
-				)}
-				{@attach measureLabel}
-				{@attach labelAttachment}
-				>{#if overridden}<span
-						class="me-1 inline-block size-1.5 rounded-full bg-[var(--video-editor-accent)] align-middle"
-						aria-hidden="true"
-					></span><span class="sr-only">{m.editor_control_overridden()}</span>{/if}{label}</span
+	<div class="flex w-[32%] max-w-28 min-w-12 shrink-0 items-center">
+		<Tip label={labelTip?.label ?? ''} hint={labelTip?.hint} disabled={!labelTip} side="top">
+			{#snippet trigger(props)}
+				<span
+					{...props}
+					id={labelId}
+					class={cn(
+						'min-w-0 truncate text-[var(--video-editor-muted)]',
+						labelAttachment && !disabled && 'cursor-ew-resize touch-none select-none'
+					)}
+					{@attach measureLabel}
+					{@attach labelAttachment}
+					>{#if overridden}<span
+							class="me-1 inline-block size-1.5 rounded-full bg-[var(--video-editor-accent)] align-middle"
+							aria-hidden="true"
+						></span><span class="sr-only">{m.editor_control_overridden()}</span>{/if}{label}</span
+				>
+			{/snippet}
+		</Tip>
+		{#if modified && onreset}
+			<button
+				type="button"
+				{disabled}
+				class="-me-1.5 grid size-5 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+				aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
+				data-editor-control-reset
+				onclick={onreset}
 			>
-		{/snippet}
-	</Tip>
-	<!-- The control and its affordances wrap under the label together. -->
+				<ThemeIcon role="undo" class="size-3" />
+			</button>
+		{/if}
+	</div>
 	<div
-		class={cn(
-			'flex min-w-0 flex-1 items-center gap-1',
-			!affordances && !fieldsMinWidth && 'pe-13 [@media(pointer:coarse)]:pe-0'
-		)}
-		style:min-width={fieldsMinWidth && affordances
-			? `calc(${fieldsMinWidth} + 3.25rem)`
-			: fieldsMinWidth}
+		class={cn('flex min-w-0 flex-1 items-center gap-1', !keyframe && 'pe-(--editor-row-end,0px)')}
+		style:min-width={fieldsMinWidth && `calc(${fieldsMinWidth} + var(--editor-row-end, 0px))`}
 	>
-		<div class="flex min-w-0 flex-1 items-center gap-1">
-			{@render children()}
-		</div>
-		{#if affordances}
+		{@render children()}
+		{#if keyframe}
 			<span
 				class="flex h-6 min-w-6 shrink-0 items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+				data-editor-keyframe>{@render keyframe()}</span
 			>
-				{#if keyframe}{@render keyframe()}{/if}
-			</span>
-			<span class="-ms-1 grid size-6 shrink-0 place-items-center [@media(pointer:coarse)]:size-11">
-				{#if modified && onreset}
-					<button
-						type="button"
-						{disabled}
-						class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-						aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
-						data-editor-control-reset
-						onclick={onreset}
-					>
-						<ThemeIcon role="undo" class="size-3.5" />
-					</button>
-				{/if}
-			</span>
 		{/if}
 	</div>
 </div>

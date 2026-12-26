@@ -21,7 +21,7 @@
 	} = $props();
 </script>
 
-<ControlRow {label} {tooltip} {disabled} affordances={false} class={className}>
+<ControlRow {label} {tooltip} {disabled} class={className}>
 	<span class="flex-1"></span>
 	<Switch {label} {checked} {disabled} {onchange} />
 </ControlRow>

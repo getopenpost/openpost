@@ -156,7 +156,7 @@
 		keyframe={keyframe ? keyframeControls : undefined}
 	/>
 {:else if param.type === 'text'}
-	<ControlRow label={localizedParamLabel} affordances={false}>
+	<ControlRow label={localizedParamLabel}>
 		<Input
 			size="xs"
 			class="min-w-0 flex-1"

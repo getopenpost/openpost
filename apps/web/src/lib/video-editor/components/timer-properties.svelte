@@ -114,7 +114,7 @@
 				]}
 				onchange={(value) => update({ format: value })}
 			/>
-			<ControlRow label={m.video_editor_timer_finish()} affordances={false}>
+			<ControlRow label={m.video_editor_timer_finish()}>
 				<Input
 					size="xs"
 					class="w-full min-w-0"

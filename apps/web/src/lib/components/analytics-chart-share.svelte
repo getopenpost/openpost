@@ -7,6 +7,7 @@
 	import type { NetworkChart } from '#lib/analytics-chart.ts';
 	import { isAbortError } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { drawElement } from '#lib/page-picture.ts';
 	import AnalyticsPerformanceChart from './analytics-performance-chart.svelte';
 	import InlineNotice from './inline-notice.svelte';
 
@@ -36,21 +37,14 @@
 	let retry = $state(0);
 
 	async function renderPNG(node: HTMLDivElement, name: string) {
-		const { domToBlob } = await import('modern-screenshot');
 		// Dither lays out the plot on its first ResizeObserver notification.
 		await new Promise<void>((resolve) =>
 			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
 		);
 		if (!node.querySelector('[role="img"] svg')) throw new Error('Chart not ready');
-		const blob = await domToBlob(node, {
-			scale: 2,
-			includeStyleProperties: Array.from(getComputedStyle(node)).filter(
-				(key) => !key.startsWith('--')
-			),
-			font: false,
-			fetchFn: async () => 'data:,',
-			filter: (child) => !(child instanceof Element && child.matches('table'))
-		});
+		const canvas = await drawElement(node, 2);
+		const blob = canvas && (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve)));
+		if (!blob) throw new Error('Chart not drawn');
 		return new File([blob], name, { type: 'image/png' });
 	}
 
@@ -148,7 +142,6 @@
 			bind:this={card}
 			bind:offsetHeight={cardHeight}
 			class="w-[600px] bg-card p-6 text-card-foreground"
-			style="font-family: system-ui, sans-serif; --dither-chart-font: system-ui, sans-serif"
 		>
 			<div class="mb-4 grid grid-cols-[1fr_auto] items-baseline gap-4">
 				<div class="min-w-0">

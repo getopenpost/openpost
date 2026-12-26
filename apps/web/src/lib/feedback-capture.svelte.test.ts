@@ -90,3 +90,21 @@ it('draws pictures, and letters for an avatar it may not read', async () => {
 	expect(count(shot, 'blocked', red)).toBe(0);
 	expect(count(shot, 'blocked', dark)).toBeGreaterThan(10);
 });
+
+it('draws a scrolled list where the person left it, with its heading in place', async () => {
+	const row = (id: string, color: string) =>
+		`<div id="${id}" style="height:60px;background:${color}"></div>`;
+	show(`
+		<div id="list" style="height:120px;width:200px;overflow:auto">
+			<div>
+				<div id="heading" style="position:sticky;top:0;height:20px;background:#000"></div>
+				${row('first', '#fff')}${row('second', '#fff')}${row('third', '#f00')}${row('last', '#fff')}
+			</div>
+		</div>`);
+	document.getElementById('list')!.scrollTop = 100;
+	const { width } = document.getElementById('third')!.getBoundingClientRect();
+	const shot = (await captureViewport())!;
+	const scale = (shot.canvas.width / shot.width) ** 2;
+	expect(count(shot, 'heading', dark)).toBeCloseTo(width * 20 * scale, -3);
+	expect(count(shot, 'third', red)).toBeCloseTo(width * 60 * scale, -3);
+});

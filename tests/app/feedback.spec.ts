@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { mkdir, writeFile } from "node:fs/promises";
+import { chromium, expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 test("feedback stays intact while sending and can be edited after a failed attempt", async ({
@@ -143,4 +144,61 @@ test("send feedback marks part of the page before the form opens", async ({ page
   await send.click();
   await expect(form.getByText("Report received")).toBeVisible();
   expect(submitted).toEqual({ category: "bug", message: "A date was missing.", recipient });
+});
+
+test("the screenshot keeps text on one line in a zoomed window", async ({
+  request,
+  baseURL,
+  launchOptions,
+}, testInfo) => {
+  const { token } = await registerUser(request, `feedback-zoom-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Studio");
+  // Browser zoom is a profile setting. Playwright's own scale factor lays text out differently.
+  const profile = testInfo.outputPath("zoomed");
+  await mkdir(`${profile}/Default`, { recursive: true });
+  const level = Math.log(1.1) / Math.log(1.2);
+  await writeFile(
+    `${profile}/Default/Preferences`,
+    JSON.stringify({ partition: { default_zoom_level: { x: level } } }),
+  );
+  const context = await chromium.launchPersistentContext(profile, {
+    ...launchOptions,
+    channel: "chromium",
+    baseURL,
+    viewport: { width: 1905, height: 957 },
+  });
+  try {
+    const page = context.pages()[0]!;
+    await authenticatePage(page, token);
+    await page.goto("/compose");
+    const hint = page.locator('[data-placeholder="Share a launch, lesson or update…"]').first();
+    await expect(hint).toBeVisible();
+    expect(await page.evaluate(() => devicePixelRatio)).toBeCloseTo(1.1);
+    const line = (await hint.boundingBox())!;
+    await page.keyboard.press("ControlOrMeta+Alt+KeyF");
+    const shot = page.getByRole("dialog", { name: "Mark the part you mean" }).locator("img");
+    await expect(shot).toBeVisible();
+    // Writing shows as contrast between neighbouring pixels: some on the line, none under it.
+    const [on, under] = await shot.evaluate((image: HTMLImageElement, line) => {
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [image.naturalWidth, image.naturalHeight];
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      const scale = image.naturalWidth / image.width;
+      return [line.y, line.y + line.height].map((top) => {
+        const [x, y, width, height] = [line.x, top, line.width, line.height].map((side) =>
+          Math.round(side * scale),
+        );
+        const { data } = context.getImageData(x!, y!, width!, height!);
+        let edges = 0;
+        for (let i = 4; i < data.length; i += 4)
+          if (Math.abs(data[i]! - data[i - 4]!) > 40) edges++;
+        return edges;
+      });
+    }, line);
+    expect(on).toBeGreaterThan(200);
+    expect(under).toBe(0);
+  } finally {
+    await context.close();
+  }
 });

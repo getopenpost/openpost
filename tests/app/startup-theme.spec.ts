@@ -1,6 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { assignBuiltInTheme, authenticatePage, createWorkspace, registerUser } from "./helpers";
+
+const everything = "**/*";
+
+/**
+ * Keeps the real document but holds back everything it downloads. The downloads wait instead of
+ * failing, because the page answers a failed one by starting over in the middle of a check.
+ */
+function withholdDownloads(page: Page) {
+  return page.route(everything, async (route) => {
+    if (route.request().resourceType() === "document") await route.continue();
+  });
+}
 
 for (const scenario of [
   { name: "system dark", system: "dark", saved: null, expected: "dark" },
@@ -23,21 +35,24 @@ for (const scenario of [
       }
       if (saved !== null) localStorage.setItem("mode-watcher-mode", saved);
     }, scenario.saved);
-    // Keep the real document but withhold all external startup resources.
-    await page.route("**/*", (route) =>
-      route.request().resourceType() === "document" ? route.continue() : route.abort(),
-    );
-    for (const navigation of [() => page.goto("/login"), () => page.reload()]) {
+    await withholdDownloads(page);
+    const waitUntil = "commit";
+    for (const navigation of [
+      () => page.goto("/login", { waitUntil }),
+      () => page.reload({ waitUntil }),
+    ]) {
       await navigation();
       await expect(page.locator("html")).toHaveCSS("color-scheme", scenario.expected);
-      const background = await page.locator("html").evaluate((root) => {
-        const canvas = document.createElement("canvas");
-        const context = canvas.getContext("2d")!;
-        context.fillStyle = getComputedStyle(root).backgroundColor;
-        context.fillRect(0, 0, 1, 1);
-        return [...context.getImageData(0, 0, 1, 1).data];
-      });
-      expect(background[3]).toBe(255);
+      const paint = () =>
+        page.locator("html").evaluate((root) => {
+          const canvas = document.createElement("canvas");
+          const context = canvas.getContext("2d")!;
+          context.fillStyle = getComputedStyle(root).backgroundColor;
+          context.fillRect(0, 0, 1, 1);
+          return [...context.getImageData(0, 0, 1, 1).data];
+        });
+      await expect.poll(async () => (await paint())[3]).toBe(255);
+      const background = await paint();
       if (scenario.expected === "dark")
         expect(Math.max(...background.slice(0, 3))).toBeLessThan(50);
       else expect(Math.min(...background.slice(0, 3))).toBeGreaterThan(240);
@@ -97,17 +112,14 @@ test("a reload paints the workspace's own theme before the app downloads", async
   const applied = await look();
   expect(applied.tabs).toBe("pill");
 
-  // Withhold everything the page downloads: only the document itself can paint.
-  const documentOnly = "**/*";
-  await page.route(documentOnly, (route) =>
-    route.request().resourceType() === "document" ? route.continue() : route.abort(),
-  );
+  // Only the document itself can paint.
+  await withholdDownloads(page);
   await page.reload({ waitUntil: "commit" });
   await expect(root).toHaveAttribute("data-theme-id", "soft-green");
   expect(await look()).toMatchObject({ tabs: applied.tabs, focal: applied.focal });
 
   // Once the app runs, its own theme takes over.
-  await page.unroute(documentOnly);
+  await page.unroute(everything);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Posts", level: 1 })).toBeVisible();
   await expect(page.locator("style#openpost-start-theme")).toHaveCount(0);

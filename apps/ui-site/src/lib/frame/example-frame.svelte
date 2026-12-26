@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { setMode } from 'mode-watcher';
+	import type { ClassValue } from 'svelte/elements';
 	import { worn } from '#lib/theme/worn.svelte.ts';
 	import { readMessage, type FromFrame, type ToFrame } from './messages.ts';
 
@@ -7,7 +8,7 @@
 		/** The page of the app to open, as the app writes its own addresses. */
 		path: string;
 		title: string;
-		class?: string;
+		class?: ClassValue;
 	}
 
 	let { path, title, class: className }: Props = $props();

@@ -119,10 +119,10 @@ export async function imageEditorDemo({
   };
   const transform = async (values: [string, number][]) => {
     const fields = inspector();
-    if (!(await fields.getByRole("spinbutton", { name: "Y", exact: true }).isVisible()))
+    if (!(await fields.getByRole("textbox", { name: "Y", exact: true }).isVisible()))
       await fields.getByRole("button", { name: /^Transform/ }).click();
     for (const [name, value] of values) {
-      const field = fields.getByRole("spinbutton", { name, exact: true });
+      const field = fields.getByRole("textbox", { name, exact: true });
       await field.fill(String(value));
       await field.press("Tab");
     }
@@ -155,22 +155,22 @@ export async function imageEditorDemo({
     await fields.locator("textarea").press("Tab");
     await fields.getByRole("button", { name: "Font family", exact: true }).click();
     await page.getByRole("button", { name: "Anton", exact: true }).first().click();
-    await fields.getByRole("spinbutton", { name: "Size", exact: true }).fill(String(size));
-    await fields.getByRole("spinbutton", { name: "Size", exact: true }).press("Tab");
+    await fields.getByRole("textbox", { name: "Size", exact: true }).fill(String(size));
+    await fields.getByRole("textbox", { name: "Size", exact: true }).press("Tab");
     await fields.getByRole("button", { name: "Color", exact: true }).click();
     await page.getByRole("textbox", { name: "Hex color", exact: true }).fill("#FFFFFF");
     await page.getByRole("textbox", { name: "Hex color", exact: true }).press("Enter");
     await page.keyboard.press("Escape");
-    const letterSpacingField = fields.getByRole("spinbutton", {
+    const letterSpacingField = fields.getByRole("textbox", {
       name: "Letter spacing",
       exact: true,
     });
     if (!(await letterSpacingField.isVisible()))
       await fields.getByRole("button", { name: "More options", exact: true }).click();
     await fields
-      .getByRole("spinbutton", { name: "Letter spacing", exact: true })
+      .getByRole("textbox", { name: "Letter spacing", exact: true })
       .fill(String(letterSpacing));
-    await fields.getByRole("spinbutton", { name: "Letter spacing", exact: true }).press("Tab");
+    await fields.getByRole("textbox", { name: "Letter spacing", exact: true }).press("Tab");
     await fields.getByRole("button", { name: "Center", exact: true }).click();
     await transform([
       ["W", 1000],

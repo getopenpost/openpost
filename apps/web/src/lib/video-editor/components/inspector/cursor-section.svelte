@@ -1,9 +1,14 @@
 <script lang="ts">
-	import { NumberControl, Section, SelectRow } from '#lib/components/editor-density/index.ts';
+	import {
+		ColorRow,
+		NumberControl,
+		Section,
+		SelectRow,
+		SwitchRow
+	} from '#lib/components/editor-density/index.ts';
 	import { Input } from '@openpost/ui/components/input';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
-	import ColorPicker from '@openpost/ui/components/color-picker';
 	import { m } from '#lib/paraglide/messages.js';
 	import { editorCommands } from '../../commands/registry.ts';
 	import { demoSession } from '../../demo/session.svelte.ts';
@@ -132,27 +137,17 @@
 					]}
 					onchange={(smoothing) => update({ smoothing })}
 				/>
-				<label class="flex min-h-7 items-center gap-2 [@media(pointer:coarse)]:min-h-11"
-					><Checkbox
-						checked={c.halo}
-						onCheckedChange={(halo) => update({ halo })}
-					/>{m.demo_halo()}</label
-				>
-				<label class="flex min-h-7 items-center gap-2 [@media(pointer:coarse)]:min-h-11"
-					><Checkbox
-						checked={c.clickRing}
-						onCheckedChange={(clickRing) => update({ clickRing })}
-					/>{m.demo_ring()}</label
-				>
-				<div class="flex items-center justify-between">
-					{m.theme_editor_panel_color()}<ColorPicker
-						label={m.theme_editor_panel_color()}
-						value={c.color}
-						variant="swatch"
-						live={false}
-						onChange={(color) => update({ color })}
-					/>
-				</div>
+				<SwitchRow label={m.demo_halo()} checked={c.halo} onchange={(halo) => update({ halo })} />
+				<SwitchRow
+					label={m.demo_ring()}
+					checked={c.clickRing}
+					onchange={(clickRing) => update({ clickRing })}
+				/>
+				<ColorRow
+					label={m.theme_editor_panel_color()}
+					value={c.color}
+					oncommit={(color) => update({ color })}
+				/>
 			{/if}
 			{#each visiblePoints as point (point.id)}
 				<div class="flex flex-wrap items-center justify-between gap-1">

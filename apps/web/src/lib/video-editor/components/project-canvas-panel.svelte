@@ -8,7 +8,7 @@
 	 */
 	import { Button } from '@openpost/ui/components/button';
 	import ColorPicker from '@openpost/ui/components/color-picker';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ControlRow } from '#lib/components/editor-density/index.ts';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -113,11 +113,13 @@
 			</div>
 		{/if}
 
-		<div class="grid gap-1 border-t border-[var(--video-editor-border)] pt-3">
-			<label for={`${id}-background`} class="text-xs font-medium">
-				{m.common_background()}
-			</label>
-			<div class="flex items-center gap-2">
+		<div class="border-t border-[var(--video-editor-border)] pt-2">
+			<ControlRow
+				label={m.common_background()}
+				modified={background.toLowerCase() !== defaultBackground.toLowerCase()}
+				resetLabel={m.video_editor_project_canvas_background_reset()}
+				onreset={() => commitBackground(defaultBackground)}
+			>
 				<ColorPicker
 					label={m.common_background_color()}
 					value={background}
@@ -127,7 +129,6 @@
 				/>
 				<Input
 					size="xs"
-					id={`${id}-background`}
 					type="text"
 					class="min-w-0 flex-1 font-mono uppercase"
 					value={background}
@@ -143,17 +144,7 @@
 						}
 					}}
 				/>
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon"
-					class="shrink-0"
-					aria-label={m.video_editor_project_canvas_background_reset()}
-					onclick={() => commitBackground(defaultBackground)}
-				>
-					<ThemeIcon role="undo" class="size-3.5" />
-				</Button>
-			</div>
+			</ControlRow>
 		</div>
 	</section>
 {/if}

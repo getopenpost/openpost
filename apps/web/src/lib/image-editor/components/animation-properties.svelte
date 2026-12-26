@@ -2,8 +2,7 @@
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { Input } from '@openpost/ui/components/input';
-	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { NumberControl, SwitchRow } from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { useImageEditor } from '../editor.svelte';
@@ -236,26 +235,22 @@
 				{/each}
 			</div>
 			<div class="grid gap-2">
-				<label class="grid gap-1 text-xs">
-					<span>{m.image_editor_animation_duration()}</span>
-					<Input
-						type="number"
-						min={20}
-						max={10000}
-						step={10}
-						value={animation.frames[selected]?.duration_ms ?? 100}
-						{disabled}
-						onchange={(event) => {
-							const duration_ms = Number(event.currentTarget.value);
-							update({
-								...animation!,
-								frames: animation!.frames.map((frame, index) =>
-									index === selected ? { ...frame, duration_ms } : frame
-								)
-							});
-						}}
-					/>
-				</label>
+				<NumberControl
+					label={m.image_editor_animation_duration()}
+					value={animation.frames[selected]?.duration_ms ?? 100}
+					min={20}
+					max={10000}
+					step={10}
+					slider={false}
+					{disabled}
+					oncommit={(duration_ms) =>
+						update({
+							...animation!,
+							frames: animation!.frames.map((frame, index) =>
+								index === selected ? { ...frame, duration_ms } : frame
+							)
+						})}
+				/>
 				<div class="grid grid-cols-2 gap-1">
 					<Button
 						variant="outline"
@@ -281,14 +276,12 @@
 					>
 				</div>
 			</div>
-			<label class="flex min-h-11 items-center gap-2 text-xs">
-				<Checkbox
-					checked={animation.repeat >= 0}
-					{disabled}
-					onCheckedChange={(checked) => update({ ...animation!, repeat: checked ? 0 : -1 })}
-				/>
-				{m.image_editor_animation_loop()}
-			</label>
+			<SwitchRow
+				label={m.image_editor_animation_loop()}
+				checked={animation.repeat >= 0}
+				{disabled}
+				onchange={(checked) => update({ ...animation!, repeat: checked ? 0 : -1 })}
+			/>
 		{/if}
 		{#if loading}<p role="status" class="text-xs text-muted-foreground">
 				{m.image_editor_animation_loading()}

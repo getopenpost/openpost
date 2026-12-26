@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import AppSelect, { type AppSelectOption } from '#lib/components/app-select.svelte';
-	import { Input } from '@openpost/ui/components/input';
+	import { ScrubField } from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		EasingType,
@@ -313,44 +313,27 @@
 			{#each points as point, index (point.id)}
 				{@const range = item ? speedPointSourceFrameRange(item, point.id) : null}
 				<div class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.5rem] items-center gap-1">
-					<Input
-						size="xs"
-						type="number"
+					<ScrubField
+						boxed
+						ariaLabel={m.video_editor_speed_point_time({ index: index + 1 })}
+						value={point.sourceFrame}
 						min={range?.min}
 						max={range?.max}
-						step="1"
-						value={point.sourceFrame}
+						precision={0}
 						disabled={!range}
-						aria-label={m.video_editor_speed_point_time({ index: index + 1 })}
-						class="w-full text-end tabular-nums"
-						onchange={(event) => {
-							updatePoint(point.id, { sourceFrame: event.currentTarget.valueAsNumber });
-							event.currentTarget.value = String(
-								timelineStore.itemById
-									.get(itemId)
-									?.speedRamp?.find((candidate) => candidate.id === point.id)?.sourceFrame ??
-									point.sourceFrame
-							);
-						}}
+						onValueCommit={(sourceFrame) => updatePoint(point.id, { sourceFrame })}
 					/>
-					<div class="relative min-w-0">
-						<Input
-							size="xs"
-							type="number"
-							min="0.1"
-							max="16"
-							step="0.05"
-							value={point.speed}
-							aria-label={pointLabel(index)}
-							class="w-full ps-1.5 pe-4 text-end tabular-nums"
-							onchange={(event) =>
-								updatePoint(point.id, { speed: event.currentTarget.valueAsNumber })}
-						/>
-						<span
-							class="pointer-events-none absolute end-1 top-1/2 -translate-y-1/2 text-xs text-[var(--video-editor-muted)]"
-							>×</span
-						>
-					</div>
+					<ScrubField
+						boxed
+						ariaLabel={pointLabel(index)}
+						value={point.speed}
+						min={0.1}
+						max={16}
+						step={0.05}
+						precision={2}
+						suffix="×"
+						onValueCommit={(speed) => updatePoint(point.id, { speed })}
+					/>
 					<AppSelect
 						size="xs"
 						value={point.easing}
@@ -358,7 +341,7 @@
 						ariaLabel={m.video_editor_keyframe_graph_segment_easing({
 							frame: point.sourceFrame
 						})}
-						class="min-w-0"
+						class="w-full min-w-0"
 						onValueChange={(value) => {
 							if (isNamedEasing(value)) updatePoint(point.id, { easing: value });
 						}}

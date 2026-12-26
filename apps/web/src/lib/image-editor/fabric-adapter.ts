@@ -1,3 +1,4 @@
+import { hasEditorColorGrade, IMAGE_COLOR_GRADE_VERSION } from '#lib/editor-color-grade/model.ts';
 import type { TPointerEvent } from 'fabric';
 import { isEmptyImageEditorPaintLayer } from './document';
 import {
@@ -43,6 +44,7 @@ interface FabricAdapterOptions extends Omit<PageSceneOptions, 'scale'> {
 	selectionColor?: string;
 	handleColor?: string;
 	onSelection(ids: string[]): void;
+	onPointerActive?(active: boolean): void;
 	onTransform(id: string, updates: Partial<ImageEditorLayer['transform']>): void;
 	onAltDuplicate?(entries: TransformEntry[]): void;
 	onTextChange(id: string, text: string, edit?: ImageEditorTextEdit): ImageEditorTextValue | void;
@@ -87,7 +89,7 @@ function constrainRotation(target: FabricObject, constrain: boolean): void {
 
 /** The open page: the scene everyone draws, plus selection, handles, text editing and snapping. */
 export class OpenPostFabricAdapter extends PageScene {
-	private readonly pictures = new LayerPictures();
+	private readonly pictures = new LayerPictures(() => this.liveKernel);
 	private readonly hits = new LayerHitTest(() => ({
 		fabric: this.fabric,
 		tree: this.tree,
@@ -180,7 +182,10 @@ export class OpenPostFabricAdapter extends PageScene {
 	/** Shows the page or some layers without their color grade, to compare. */
 	setColorGradeComparisonBefore(options: { page: boolean; layerIDs: readonly string[] }): void {
 		const before = this.comparison;
-		this.comparison = { page: options.page, layerIDs: new Set(options.layerIDs) };
+		this.comparison = {
+			page: options.page,
+			layerIDs: new Set(options.layerIDs)
+		};
 		for (const id of new Set([...before.layerIDs, ...this.comparison.layerIDs])) {
 			if (before.layerIDs.has(id) === this.comparison.layerIDs.has(id)) continue;
 			const object = this.objects.get(id);
@@ -230,6 +235,13 @@ export class OpenPostFabricAdapter extends PageScene {
 		const canvas = createLiveCanvas(fabric, this.element, {
 			pictures: this.pictures,
 			draws: (object) => this.tree.get(object.__imageEditorLayerID ?? '')?.type !== 'group',
+			hasPageGrade: () =>
+				Boolean(
+					this.page.color_grade_version === IMAGE_COLOR_GRADE_VERSION &&
+					this.page.color_grade &&
+					!this.pageUngraded &&
+					hasEditorColorGrade(this.page.color_grade)
+				),
 			onError: (object) => this.failed(object.__imageEditorLayerID ?? '')
 		});
 		this.bindEvents(canvas);
@@ -311,7 +323,8 @@ export class OpenPostFabricAdapter extends PageScene {
 		for (const [id, object] of this.objects) {
 			const layer = this.drawnLayers.get(id);
 			const photo = object.__imageEditorPhoto?.photo;
-			if (layer && photo) queueMicrotask(() => this.reportDimensions(layer, photo));
+			if (layer?.image?.intrinsic_pending && photo)
+				queueMicrotask(() => this.reportDimensions(layer, photo));
 		}
 		this.canvas?.requestRenderAll();
 	}
@@ -581,7 +594,10 @@ export class OpenPostFabricAdapter extends PageScene {
 		if (wanted.length === 1) canvas.setActiveObject(wanted[0]);
 		else if (wanted.length > 1)
 			canvas.setActiveObject(
-				new this.fabric.ActiveSelection(wanted, { canvas, ...this.objectStyle() })
+				new this.fabric.ActiveSelection(wanted, {
+					canvas,
+					...this.objectStyle()
+				})
 			);
 		canvas.requestRenderAll();
 		this.restoringSelection = false;
@@ -600,6 +616,7 @@ export class OpenPostFabricAdapter extends PageScene {
 
 	private bindEvents(canvas: FabricCanvas): void {
 		canvas.on('mouse:down:before', ({ e, target }) => {
+			this.live.onPointerActive?.(true);
 			this.altDuplicatePending = this.startsDuplicate(e) && Boolean(target);
 		});
 		canvas.on('mouse:move:before', ({ e, transform }) => {
@@ -615,6 +632,7 @@ export class OpenPostFabricAdapter extends PageScene {
 			this.createAltGhost(target);
 		});
 		canvas.on('mouse:up', () => {
+			this.live.onPointerActive?.(false);
 			this.snap.endGesture();
 			const active = canvas.getActiveObject();
 			if (active) constrainRotation(active, false);
@@ -712,7 +730,10 @@ export class OpenPostFabricAdapter extends PageScene {
 		if (index === null) return;
 		const { left, top } = target.getBoundingRect();
 		const ghost: FabricObject = new this.fabric.FabricImage(
-			target.toCanvasElement({ multiplier: this.scale, enableRetinaScaling: false }),
+			target.toCanvasElement({
+				multiplier: this.scale,
+				enableRetinaScaling: false
+			}),
 			{
 				left,
 				top,

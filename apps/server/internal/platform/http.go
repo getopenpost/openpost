@@ -148,6 +148,9 @@ func sendProviderRequest(ctx context.Context, client *http.Client, method, url s
 	if err != nil {
 		return nil, nil, fmt.Errorf("creating request: %w", err)
 	}
+	if media, ok := body.(*mediaBody); ok {
+		req.ContentLength, req.GetBody = media.size, media.reopen
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

@@ -40,8 +40,8 @@ func newJobsListCmd() *cobra.Command {
 			if page {
 				return printerFrom(cfg).PrintJSON(jobs)
 			}
-			return printList(cfg, jobs.Items, []string{"ID", "TYPE", "STATUS", "RUN_AT", "ATTEMPTS"}, "", func(job api.Job) []string {
-				return []string{job.ID, job.Type, job.Status, emptyDash(job.RunAt), strconv.Itoa(job.Attempts)}
+			return printList(cfg, jobs.Items, []string{"ID", "TYPE", "STATUS", "RUN_AT", "ATTEMPTS", "PLATFORM"}, "", func(job api.Job) []string {
+				return []string{job.ID, job.Type, job.Status, emptyDash(job.RunAt), strconv.Itoa(job.Attempts), emptyDash(job.Platform)}
 			})
 		},
 	}

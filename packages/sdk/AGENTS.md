@@ -36,12 +36,11 @@ const draft = await openpost.posts.create({
   social_account_ids: ["acc_linkedin"],
 });
 await openpost.posts.validate(draft.id, { throwOnInvalid: true });
-const action = await openpost.posts.publishNow(draft.id, draft.revision);
-if (action.job_id) await openpost.jobs.wait(action.job_id);
+await openpost.posts.publishNow(draft.id, draft.revision);
 const post = await openpost.posts.wait(draft.id);
 ```
 
-- To publish later, set `scheduled_at` on `create` or `update`, then call `posts.schedule(id, revision)`. A scheduled job stays pending until its time, so do not `jobs.wait` for it in a short-lived process.
+- To publish later, set `scheduled_at` on `create` or `update`, then call `posts.schedule(id, revision)`. Delivery starts at that time, so do not wait for it in a short-lived process.
 - Media: `openpost.media.upload({ workspaceId, file, filename, mimeType, altText })`, then pass `media: [{ media_id: asset.id }]` to `create`.
 - Per-account changes: `posts.upsertVariants(id, revision, variants)` replaces the whole destination set, so send every variant to keep. Read `accounts.destinationOptions(accountId)` before writing provider `settings`.
 - `posts.retryFailed(id)` retries only failed variants. Never call `publishNow` again to retry.
@@ -51,11 +50,11 @@ const post = await openpost.posts.wait(draft.id);
 - `publishNow`, `schedule`, `cancel`, and `remove` take the `revision` you last read. A stale value throws `conflict`: re-read the post, reconcile, then retry.
 - The SDK retries one failed `GET` (429 or 5xx). It never retries a write. If a write response is lost, read the post first and write again only if the change is missing.
 - `jobs.wait` throws `operation_failed` if the job fails, and `timeout` if it runs too long. It never reruns the action.
-- A finished job does not mean every network published. Use `summarizePost(post)`: status is `complete`, `partial`, or `pending`. An outcome of `unknown` needs a read of the post or the network before any retry.
+- Every account of a post has its own job, so wait with `posts.wait(id)`, not `jobs.wait`. Then use `summarizePost(post)`: status is `complete`, `partial`, or `pending`. An outcome of `unknown` needs a read of the post or the network before any retry.
 - Catch `OpenPostError` and switch on `error.code` and `error.disposition` (`never`, `after-delay`, `after-reconnect`, `reconcile-first`). Wait `retryAfterMs` on `rate_limited`. `reconcile-first` means the request may have run.
 - Inbox actions: reuse the same `client_operation_id` when resending an interrupted action, or a reply can post twice.
 - Tracked links: `links.create(workspaceId, requestId, links)` returns the first result when you repeat the same `requestId` and links. Creating a link never changes a post, so put `short_url` in the text yourself. `links.update` replaces every editable field.
-- Store the post ID and `job_id` in your job output so a rerun checks instead of creating again.
+- Store the post ID in your job output so a rerun checks instead of creating again.
 
 ## Read more
 

@@ -5,7 +5,7 @@
 	import ReceiptFields from '#lib/screenshot-templates/receipt-fields.svelte';
 	import StatusFields from '#lib/screenshot-templates/status-fields.svelte';
 	import MemeFields from '#lib/screenshot-templates/meme-fields.svelte';
-	import { createPreviewModel, normalizePreviewPlatform } from '@openpost/social-preview';
+	import { createPreviewModel, normalizePreviewPlatform } from '@openpost/social-preview/model';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import type { PublicationPostOption } from '#lib/post-builder/client.ts';
 	import {

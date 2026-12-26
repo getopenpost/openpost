@@ -336,6 +336,39 @@ func TestStorageDeletionAbortsIncompleteMultipartUploads(t *testing.T) {
 	require.ErrorContains(t, err, "invalid multipart upload")
 }
 
+type refusingStorage struct {
+	recordingMultipartStorage
+	refuses string
+}
+
+func (s *refusingStorage) Delete(ctx context.Context, key string) error {
+	if key == s.refuses {
+		return errors.New("object is locked")
+	}
+	return s.recordingMultipartStorage.Delete(ctx, key)
+}
+
+func (s *refusingStorage) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
+	if key == s.refuses {
+		return errors.New("upload is locked")
+	}
+	return s.recordingMultipartStorage.AbortMultipartUpload(ctx, key, uploadID)
+}
+
+// The job repeats the whole batch, so an object the store never releases must
+// not keep the ones after it forever.
+func TestStorageDeletionContinuesPastAnObjectTheStoreRefuses(t *testing.T) {
+	t.Parallel()
+
+	storage := &refusingStorage{refuses: "a.mp4"}
+	worker := NewWorker(nil, "worker-test", time.Second, Services{Storage: storage})
+	err := worker.handleStorageDelete(t.Context(), `{"keys":["a.mp4","b.mp4","c.jpg"],"multipart_uploads":[{"key":"a.mp4","upload_id":"1"},{"key":"b.mp4","upload_id":"2"}]}`)
+	require.ErrorContains(t, err, "object is locked")
+	require.ErrorContains(t, err, "upload is locked")
+	require.Equal(t, []string{"b.mp4#2"}, storage.aborted)
+	require.Equal(t, []string{"b.mp4", "c.jpg"}, storage.deleted)
+}
+
 func TestProviderFailureTelemetryWaitsForTerminalAttempt(t *testing.T) {
 	db := createTestDB(t)
 	defer db.Close()

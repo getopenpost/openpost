@@ -2,12 +2,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { analyticsTopPostsQueryOptions, type AnalyticsFilters } from '@openpost/query-catalog';
+	import { Button } from '@openpost/ui/components/button';
 	import type { ChartContext } from '@openpost/ui/components/dither';
 	import {
+		accountMovers,
 		measureColor,
-		moversOf,
 		networkChart,
 		networkReading,
+		postMovers,
 		postsByDay,
 		type AnalyticsMeasure,
 		type DailyValue,
@@ -17,16 +21,22 @@
 	import type { components } from '#lib/api/types.js';
 	import AnalyticsChartShare from '#lib/components/analytics-chart-share.svelte';
 	import AnalyticsPerformanceChart from '#lib/components/analytics-performance-chart.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
+	import SectionLoading from '#lib/components/section-loading.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { analyticsQueryAPI } from '#lib/query/analytics.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import PostPicture from './post-picture.svelte';
 	import { formatDate } from '#lib/relative-time.ts';
 	import { NO_VALUE, formatRatio } from '#lib/format-number.ts';
 
 	let {
+		workspaceId,
+		period,
 		overview,
 		days,
 		values,
@@ -38,6 +48,9 @@
 		coverage,
 		formatValue
 	}: {
+		workspaceId: string;
+		/** What the chart covers, for the posts behind it. */
+		period: Pick<AnalyticsFilters, 'days' | 'from' | 'to' | 'accountIds'>;
 		overview: components['schemas']['Overview'];
 		days: DailyValue[];
 		/** Each measured account's values on those days. */
@@ -69,9 +82,6 @@
 	const at = (date: string) => new Date(`${date}T00:00:00Z`);
 
 	const published = $derived(postsByDay(overview.posts ?? [], timezone));
-	const postById = $derived(
-		new Map((overview.posts ?? []).map((post) => [post.publication_id, post]))
-	);
 	const platformById = $derived(
 		new Map([
 			...(overview.performance ?? []).map((item) => [item.account_id, item.platform] as const),
@@ -140,10 +150,36 @@
 		)?.date ?? ''
 	);
 	const explained = $derived(spot ?? (bestDate ? { from: bestDate, to: bestDate } : undefined));
-	const movers = $derived(
-		explained ? moversOf(measure, overview.trends, explained.from, explained.to) : []
+	/** Read after the chart is on screen, for every bar at once, so scrubbing never waits. */
+	const topPosts = createQuery(() => {
+		const options = analyticsTopPostsQueryOptions(analyticsQueryAPI, workspaceId, {
+			...period,
+			measure: measure === 'engagement' ? 'engagement' : 'visibility',
+			step
+		});
+		const wanted = measure !== 'followers' && days.length > 1 && width > 0;
+		return { ...options, enabled: options.enabled && wanted };
+	});
+	const postById = $derived(
+		new Map((topPosts.data?.posts ?? []).map((post) => [post.publication_id, post]))
 	);
-	const total = $derived(movers.reduce((sum, mover) => sum + mover.value, 0));
+	const span = $derived(
+		spot
+			? topPosts.data?.spans.find(({ from, to }) => from <= spot.from && spot.from <= to)
+			: topPosts.data?.best_day
+	);
+	const movers = $derived(
+		measure === 'followers'
+			? explained
+				? accountMovers(overview.trends.followers, explained.from, explained.to)
+				: []
+			: postMovers(span, postById)
+	);
+	const total = $derived(
+		measure === 'followers'
+			? movers.reduce((sum, mover) => sum + mover.value, 0)
+			: (span?.gained ?? 0)
+	);
 	const when = (from: string, to: string, format = axisDate) =>
 		from === to ? format.format(at(from)) : axisDate.formatRange(at(from), at(to));
 
@@ -216,7 +252,7 @@
 		<span class="block truncate text-sm font-medium" dir="auto"
 			>{measure === 'followers'
 				? formatSocialAccountName(mover.label, mover.platforms[0] ?? '')
-				: post?.title || mover.label || m.common_untitled_post()}</span
+				: mover.label || m.common_untitled_post()}</span
 		>
 		<span class="block truncate text-xs text-muted-foreground">{moverDetail(mover)}</span>
 	</span>
@@ -298,26 +334,42 @@
 					{m.analytics_behind_best_day({ date: when(explained.from, explained.to) })}
 				{/if}
 			</h2>
-			<ul class="mt-1 grid gap-x-8 sm:grid-cols-2">
-				{#each movers.slice(0, 2) as mover (mover.key)}
-					<li class="min-w-0">
-						{#if mover.publicationId}
-							<a
-								href={resolve('/publications/[id]', { id: mover.publicationId })}
-								class="mover hover:bg-muted/60"
-							>
-								{@render moverBody(mover)}
-							</a>
-						{:else}
-							<div class="mover">{@render moverBody(mover)}</div>
-						{/if}
-					</li>
-				{:else}
-					<li class="flex h-15 items-center text-sm text-muted-foreground">
-						{m.analytics_day_unmeasured()}
-					</li>
-				{/each}
-			</ul>
+			{#if measure !== 'followers' && topPosts.isPending}
+				<SectionLoading class="mt-1 gap-x-8 sm:grid-cols-2" height="h-15" />
+			{:else if measure !== 'followers' && topPosts.isError && !topPosts.data}
+				<InlineNotice
+					class="mt-1"
+					tone="error"
+					message={toUserMessage(topPosts.error, m.day_posts_load_failed())}
+				>
+					{#snippet actions()}
+						<Button variant="outline" size="sm" onclick={() => void topPosts.refetch()}
+							>{m.common_retry()}</Button
+						>
+					{/snippet}
+				</InlineNotice>
+			{:else}
+				<ul class="mt-1 grid gap-x-8 sm:grid-cols-2">
+					{#each movers.slice(0, 2) as mover (mover.key)}
+						<li class="min-w-0">
+							{#if mover.publicationId}
+								<a
+									href={resolve('/publications/[id]', { id: mover.publicationId })}
+									class="mover hover:bg-muted/60"
+								>
+									{@render moverBody(mover)}
+								</a>
+							{:else}
+								<div class="mover">{@render moverBody(mover)}</div>
+							{/if}
+						</li>
+					{:else}
+						<li class="flex h-15 items-center text-sm text-muted-foreground">
+							{m.analytics_day_unmeasured()}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</div>
 	{/if}
 </section>

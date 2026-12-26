@@ -9,6 +9,7 @@ import (
 
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/openpost/backend/internal/services/identity"
@@ -47,7 +48,7 @@ type workspaceSettingsRead struct {
 
 func (r appReadModel) user(ctx context.Context, userID string) (*models.User, error) {
 	user := new(models.User)
-	if err := r.db.NewSelect().Model(user).Where("id = ?", userID).Scan(ctx); err != nil {
+	if err := database.SelectPrepared(ctx, r.db, user, "id = $1", userID); err != nil {
 		return nil, err
 	}
 	return user, nil

@@ -97,7 +97,10 @@ async function drag(
 }
 
 function edited({ document, page }: Scene, edit: LayerEdit): Scene {
-	const next = { ...page, layers: page.layers.map((layer) => ({ ...layer, ...edit(layer) })) };
+	const next = {
+		...page,
+		layers: page.layers.map((layer) => ({ ...layer, ...edit(layer) }))
+	};
 	return { page: next, document: { ...document, pages: [next] } };
 }
 
@@ -184,13 +187,20 @@ describe('the live page', () => {
 		adapter.resetPerformanceCounters();
 		await drag(canvas, [60, 95], [78, 119], async () => {
 			expect(reported).toEqual([]);
-			expect(adapter.getPerformanceCounters()).toMatchObject({ drawn: 0, shadowsDrawn: 0 });
+			expect(adapter.getPerformanceCounters()).toMatchObject({
+				drawn: 0,
+				shadowsDrawn: 0
+			});
 			adapter.setSelection([]);
 			await nextFrames();
 			const moved = edited(scene, ({ id, transform }) =>
 				id === 'inside'
 					? {
-							transform: { ...transform, x: transform.x + 18, y: transform.y + 24 }
+							transform: {
+								...transform,
+								x: transform.x + 18,
+								y: transform.y + 24
+							}
 						}
 					: {}
 			);
@@ -209,7 +219,11 @@ describe('the live page', () => {
 				id === 'outside'
 					? {}
 					: {
-							transform: { ...transform, x: transform.x + 6, y: transform.y + 18 }
+							transform: {
+								...transform,
+								x: transform.x + 6,
+								y: transform.y + 18
+							}
 						}
 			);
 			// Letting go of the selection takes its handles off the canvas.
@@ -232,7 +246,10 @@ describe('the live page', () => {
 		);
 		await adapter.sync(recolored.document, recolored.page);
 		await nextFrames();
-		expect(adapter.getPerformanceCounters()).toMatchObject({ drawn: 1, shadowsDrawn: 1 });
+		expect(adapter.getPerformanceCounters()).toMatchObject({
+			drawn: 1,
+			shadowsDrawn: 1
+		});
 		expectSamePicture(canvas, await drawScene(recolored));
 	});
 
@@ -333,5 +350,136 @@ describe('the live page', () => {
 		expect(adapter.getPerformanceCounters().pixels).toBe(pixels);
 		adapter.dispose();
 		expect(adapter.getPerformanceCounters().pixels).toBe(0);
+	});
+
+	it('updates live color grade across 1D and 3D passes like export does', async () => {
+		const scene = scenes.get('large photo')!;
+		const { adapter, canvas } = await openLive(scene);
+		const initialPixels = adapter.getPerformanceCounters().pixels;
+		const steps = [
+			{ brightness: 0.35, contrast: 0.2, temperature: 0.25 },
+			{ saturation: 0.5, vibrance: 0.4, hue: 0.2 },
+			{ brightness: -0.2, shadows: 0.4, highlights: -0.3, saturation: -0.35 }
+		];
+		for (const patch of steps) {
+			const next = edited(scene, (layer) =>
+				layer.image
+					? {
+							image: {
+								...layer.image,
+								adjustments: { ...defaultImageAdjustments(), ...patch }
+							}
+						}
+					: {}
+			);
+			await adapter.sync(next.document, next.page);
+			await nextFrames();
+			expectSamePicture(canvas, await drawScene(next));
+		}
+		expect(adapter.getPerformanceCounters().pixels).toBe(initialPixels);
+	}, 60_000);
+
+	it('sweeps photo blur across detail levels like export does', async () => {
+		const scene = scenes.get('large photo')!;
+		const { adapter, canvas } = await openLive(scene);
+		for (const blur of [0.05, 0.25, 0.65, 1]) {
+			const next = edited(scene, (layer) =>
+				layer.image
+					? {
+							image: {
+								...layer.image,
+								adjustments: { ...defaultImageAdjustments(), blur }
+							}
+						}
+					: {}
+			);
+			await adapter.sync(next.document, next.page);
+			await nextFrames();
+			expectSamePicture(canvas, await drawScene(next));
+		}
+	}, 60_000);
+
+	it('blurs drop shadows in place across blur levels and moves shadow offset without re-blurring', async () => {
+		const scene = scenes.get('shadow and strokes')!;
+		const { adapter, canvas } = await openLive(scene);
+		for (const blur of [0, 12, 36, 72]) {
+			adapter.resetPerformanceCounters();
+			const next = edited(scene, (layer) =>
+				layer.id === 'inside' && layer.effects?.drop_shadow
+					? {
+							effects: {
+								...layer.effects,
+								drop_shadow: { ...layer.effects.drop_shadow, blur }
+							}
+						}
+					: {}
+			);
+			await adapter.sync(next.document, next.page);
+			await nextFrames();
+			expect(adapter.getPerformanceCounters()).toMatchObject({
+				drawn: 0,
+				shadowsDrawn: 1
+			});
+			expectSamePicture(canvas, await drawScene(next));
+		}
+		const base = edited(scene, (layer) =>
+			layer.id === 'inside' && layer.effects?.drop_shadow
+				? {
+						effects: {
+							...layer.effects,
+							drop_shadow: {
+								...layer.effects.drop_shadow,
+								blur: 36,
+								distance: 12,
+								angle: 45
+							}
+						}
+					}
+				: {}
+		);
+		await adapter.sync(base.document, base.page);
+		await nextFrames();
+		adapter.resetPerformanceCounters();
+		const shifted = edited(base, (layer) =>
+			layer.id === 'inside' && layer.effects?.drop_shadow
+				? {
+						effects: {
+							...layer.effects,
+							drop_shadow: {
+								...layer.effects.drop_shadow,
+								distance: 26,
+								angle: 120
+							}
+						}
+					}
+				: {}
+		);
+		await adapter.sync(shifted.document, shifted.page);
+		await nextFrames();
+		expect(adapter.getPerformanceCounters()).toMatchObject({
+			drawn: 0,
+			shadowsDrawn: 0
+		});
+		expectSamePicture(canvas, await drawScene(shifted));
+	});
+
+	it('hit-tests masked image pixels from cached pictures without redrawing', async () => {
+		const scene = scenes.get('masks')!;
+		const { adapter, canvas } = await openLive(scene);
+		const surface = canvas.parentElement!.querySelector<HTMLCanvasElement>('.upper-canvas')!;
+		const { left, top } = surface.getBoundingClientRect();
+		const pointerAt = (x: number, y: number) =>
+			new PointerEvent('pointerdown', {
+				bubbles: true,
+				cancelable: true,
+				button: 0,
+				clientX: left + x,
+				clientY: top + y
+			});
+		adapter.resetPerformanceCounters();
+		// Circle mask sits at [192, 8, 80, 80]: corner outside the circle is transparent, center is opaque.
+		expect(adapter.hasInteractiveTarget(pointerAt(196, 12))).toBe(false);
+		expect(adapter.hasInteractiveTarget(pointerAt(232, 48))).toBe(true);
+		expect(adapter.getPerformanceCounters().drawn).toBe(0);
 	});
 });

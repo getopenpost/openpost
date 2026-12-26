@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -28,6 +29,9 @@ const (
 	// the soonest scheduled destination are checked first; the rest follow
 	// on later runs.
 	accountsPerRun = 100
+	// checksAtOnce keeps one slow network from delaying the warnings for
+	// every other account of the run.
+	checksAtOnce = 8
 )
 
 type TokenSource interface {
@@ -79,13 +83,18 @@ func (s *Service) HandleJob(ctx context.Context, jobType string) error {
 	if err != nil {
 		return err
 	}
-	var checkErr error
-	for _, group := range groupByAccount(candidates) {
-		if err := s.checkAccount(ctx, group, now); err != nil {
-			checkErr = errors.Join(checkErr, err)
-		}
+	groups := groupByAccount(candidates)
+	checkErrs := make([]error, len(groups))
+	var checks errgroup.Group
+	checks.SetLimit(checksAtOnce)
+	for i, group := range groups {
+		checks.Go(func() error {
+			checkErrs[i] = s.checkAccount(ctx, group, now)
+			return nil
+		})
 	}
-	return checkErr
+	_ = checks.Wait()
+	return errors.Join(checkErrs...)
 }
 
 // groupByAccount collects every upcoming destination of an account, keeping
@@ -126,14 +135,17 @@ type upcomingCandidate struct {
 const upcomingRunAt = "COALESCE(rendition.schedule_override, publication.actual_run_at, publication.scheduled_at)"
 
 // upcomingDestinations selects scheduled destinations in the window whose
-// account is due for a check.
+// account is due for a check. Each destination has its own time, so its post
+// may already be publishing, or have failed, on another network.
 func (s *Service) upcomingDestinations(start, end time.Time) *bun.SelectQuery {
 	return s.db.NewSelect().TableExpr("renditions AS rendition").
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Join("JOIN social_accounts AS account ON account.id = rendition.social_account_id AND account.workspace_id = publication.workspace_id").
 		Where("account.publishing_connection_id IS NULL").
 		Where("rendition.status = ?", models.RenditionStatusScheduled).
-		Where("publication.status = ?", models.PublicationStatusScheduled).
+		Where("publication.status IN (?)", bun.List([]string{
+			models.PublicationStatusScheduled, models.PublicationStatusPublishing, models.PublicationStatusFailed,
+		})).
 		Where(upcomingRunAt+" > ?", start).
 		Where(upcomingRunAt+" <= ?", end).
 		Where("(account.preflight_checked_at IS NULL OR account.preflight_checked_at <= ?)", start.Add(-checkCadence))

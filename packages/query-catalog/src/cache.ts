@@ -130,9 +130,9 @@ function cachedPublicationWins(
   return true;
 }
 
-type PublicationFreshness = "current" | "incoming" | "ambiguous";
+export type PublicationFreshness = "current" | "incoming" | "ambiguous";
 
-function comparePublicationFreshness(
+export function comparePublicationFreshness(
   current: Publication,
   incoming: Publication,
 ): PublicationFreshness {

@@ -78,9 +78,9 @@ export function applyColorEffectsToPixels(
 	let lutG: Uint8Array | null = null;
 	let lutB: Uint8Array | null = null;
 	for (const effect of effects) {
-		const transform = prepareColorTransform(effect);
-		if (!transform) continue;
 		if (CHANNEL_EFFECTS.has(effect.effectId)) {
+			const transform = prepareColorTransform(effect);
+			if (!transform) continue;
 			// Each channel starts as a byte and is quantized after every effect.
 			// Compose those exact byte mappings before touching the full image.
 			const prevR = lutR;
@@ -101,20 +101,12 @@ export function applyColorEffectsToPixels(
 			}
 			continue;
 		}
+		if (!SUPPORTED_EFFECTS.has(effect.effectId)) continue;
 		if (lutR && lutG && lutB) {
 			applyChannelLookup(pixels, lutR, lutG, lutB);
 			lutR = lutG = lutB = null;
 		}
-		for (let index = 0; index < pixels.length; index += 4) {
-			const [red, green, blue] = transform(
-				pixels[index] / 255,
-				pixels[index + 1] / 255,
-				pixels[index + 2] / 255
-			);
-			pixels[index] = quantize(red);
-			pixels[index + 1] = quantize(green);
-			pixels[index + 2] = quantize(blue);
-		}
+		applyCrossChannelEffect(pixels, effect);
 	}
 	if (lutR && lutG && lutB) applyChannelLookup(pixels, lutR, lutG, lutB);
 }
@@ -126,6 +118,11 @@ const CHANNEL_EFFECTS = new Set([
 	'gpu-temperature',
 	'gpu-curves'
 ]);
+
+/** True when every effect in the chain transforms R, G and B independently (1D LUT exact). */
+export function areChannelOnlyColorEffects(effects: readonly EditorColorRenderEffect[]): boolean {
+	return effects.every((effect) => CHANNEL_EFFECTS.has(effect.effectId));
+}
 
 type ColorTransform = (
 	red: number,
@@ -143,6 +140,178 @@ function applyChannelLookup(
 		pixels[index] = lutR[pixels[index]];
 		pixels[index + 1] = lutG[pixels[index + 1]];
 		pixels[index + 2] = lutB[pixels[index + 2]];
+	}
+}
+
+function applyCrossChannelEffect(pixels: Uint8ClampedArray, effect: EditorColorRenderEffect): void {
+	const inv255 = 1 / 255;
+	switch (effect.effectId) {
+		case 'gpu-saturation': {
+			const amount = numberParam(effect, 'amount', 1);
+			for (let index = 0; index < pixels.length; index += 4) {
+				const red = pixels[index] * inv255;
+				const green = pixels[index + 1] * inv255;
+				const blue = pixels[index + 2] * inv255;
+				const gray = red * 0.299 + green * 0.587 + blue * 0.114;
+				pixels[index] = quantize(gray + (red - gray) * amount);
+				pixels[index + 1] = quantize(gray + (green - gray) * amount);
+				pixels[index + 2] = quantize(gray + (blue - gray) * amount);
+			}
+			return;
+		}
+		case 'gpu-vibrance': {
+			const amount = numberParam(effect, 'amount', 0);
+			for (let index = 0; index < pixels.length; index += 4) {
+				const red = pixels[index] * inv255;
+				const green = pixels[index + 1] * inv255;
+				const blue = pixels[index + 2] * inv255;
+				const maximum = red > green ? (red > blue ? red : blue) : green > blue ? green : blue;
+				const minimum = red < green ? (red < blue ? red : blue) : green < blue ? green : blue;
+				const factor = 1 + amount * (1 - (maximum - minimum) / (maximum + 0.001));
+				const gray = red * 0.299 + green * 0.587 + blue * 0.114;
+				pixels[index] = quantize(gray + (red - gray) * factor);
+				pixels[index + 1] = quantize(gray + (green - gray) * factor);
+				pixels[index + 2] = quantize(gray + (blue - gray) * factor);
+			}
+			return;
+		}
+		case 'gpu-hue-shift': {
+			const shift = numberParam(effect, 'shift', 0);
+			for (let index = 0; index < pixels.length; index += 4) {
+				const red = pixels[index] * inv255;
+				const green = pixels[index + 1] * inv255;
+				const blue = pixels[index + 2] * inv255;
+				const maximum = red > green ? (red > blue ? red : blue) : green > blue ? green : blue;
+				const minimum = red < green ? (red < blue ? red : blue) : green < blue ? green : blue;
+				const delta = maximum - minimum;
+				let hue = 0;
+				if (delta > 0) {
+					if (maximum === red) hue = ((green - blue) / delta) % 6;
+					else if (maximum === green) hue = (blue - red) / delta + 2;
+					else hue = (red - green) / delta + 4;
+					hue /= 6;
+				}
+				const saturation = maximum === 0 ? 0 : delta / maximum;
+				const shifted = (((hue + shift) % 1) + 1) % 1;
+				const scaled = shifted * 6;
+				const sector = Math.floor(scaled);
+				const fraction = scaled - sector;
+				const low = maximum * (1 - saturation);
+				const falling = maximum * (1 - fraction * saturation);
+				const rising = maximum * (1 - (1 - fraction) * saturation);
+				let outR: number;
+				let outG: number;
+				let outB: number;
+				switch (sector % 6) {
+					case 0:
+						outR = maximum;
+						outG = rising;
+						outB = low;
+						break;
+					case 1:
+						outR = falling;
+						outG = maximum;
+						outB = low;
+						break;
+					case 2:
+						outR = low;
+						outG = maximum;
+						outB = rising;
+						break;
+					case 3:
+						outR = low;
+						outG = falling;
+						outB = maximum;
+						break;
+					case 4:
+						outR = rising;
+						outG = low;
+						outB = maximum;
+						break;
+					default:
+						outR = maximum;
+						outG = low;
+						outB = falling;
+						break;
+				}
+				pixels[index] = quantize(outR);
+				pixels[index + 1] = quantize(outG);
+				pixels[index + 2] = quantize(outB);
+			}
+			return;
+		}
+		case 'gpu-color-wheels': {
+			applyColorWheelsPixels(pixels, effect);
+			return;
+		}
+		default:
+			return;
+	}
+}
+
+function applyColorWheelsPixels(pixels: Uint8ClampedArray, effect: EditorColorRenderEffect): void {
+	const inv255 = 1 / 255;
+	const bands = (['shadows', 'midtones', 'highlights', 'offset'] as const).flatMap((band) => {
+		const amount = numberParam(effect, `${band}Amount`, 0);
+		if (amount < 0.001) return [];
+		const tint = hsvToRgb(numberParam(effect, `${band}Hue`, 0) / 360, 1, 1);
+		return [
+			{
+				kind: band === 'shadows' ? 0 : band === 'midtones' ? 1 : band === 'highlights' ? 2 : 3,
+				red: (tint[0] - 1) * amount,
+				green: (tint[1] - 1) * amount,
+				blue: (tint[2] - 1) * amount
+			}
+		];
+	});
+	const lift = numberParam(effect, 'lift', 0) + numberParam(effect, 'offset', 0);
+	const gain = numberParam(effect, 'gain', 1);
+	const exponent = 1 / Math.max(0.05, numberParam(effect, 'gamma', 1));
+	const shadows = numberParam(effect, 'shadows', 0) / 100;
+	const highlights = numberParam(effect, 'highlights', 0) / 100;
+	const hasExponent = exponent !== 1;
+	const hasBands = bands.length > 0;
+	for (let index = 0; index < pixels.length; index += 4) {
+		let red = pixels[index] * inv255;
+		let green = pixels[index + 1] * inv255;
+		let blue = pixels[index + 2] * inv255;
+		const luma = red * 0.299 + green * 0.587 + blue * 0.114;
+		const shadowT = luma <= 0 ? 0 : luma >= 0.5 ? 1 : luma * 2;
+		const shadowMask = 1 - shadowT * shadowT * (3 - 2 * shadowT);
+		const highlightT = luma <= 0.5 ? 0 : luma >= 1 ? 1 : (luma - 0.5) * 2;
+		const highlightMask = highlightT * highlightT * (3 - 2 * highlightT);
+		if (hasBands) {
+			const midtoneMask = 1 - shadowMask - highlightMask;
+			for (let b = 0; b < bands.length; b++) {
+				const tint = bands[b];
+				const mask =
+					tint.kind === 0
+						? shadowMask
+						: tint.kind === 1
+							? midtoneMask
+							: tint.kind === 2
+								? highlightMask
+								: 1;
+				red *= 1 + tint.red * mask;
+				green *= 1 + tint.green * mask;
+				blue *= 1 + tint.blue * mask;
+			}
+		}
+		const adjustment = shadows * shadowMask + highlights * highlightMask;
+		red = (red + lift) * gain;
+		green = (green + lift) * gain;
+		blue = (blue + lift) * gain;
+		if (red < 0) red = 0;
+		if (green < 0) green = 0;
+		if (blue < 0) blue = 0;
+		if (hasExponent) {
+			red **= exponent;
+			green **= exponent;
+			blue **= exponent;
+		}
+		pixels[index] = quantize(red + adjustment);
+		pixels[index + 1] = quantize(green + adjustment);
+		pixels[index + 2] = quantize(blue + adjustment);
 	}
 }
 
@@ -170,23 +339,6 @@ function prepareColorTransform(effect: EditorColorRenderEffect): ColorTransform 
 				(blue - 0.5) * amount + 0.5
 			];
 		}
-		case 'gpu-saturation': {
-			const amount = numberParam(effect, 'amount', 1);
-			return (red, green, blue) => mixSaturation(red, green, blue, amount);
-		}
-		case 'gpu-vibrance': {
-			const amount = numberParam(effect, 'amount', 0);
-			return (red, green, blue) => {
-				const maximum = Math.max(red, green, blue);
-				const minimum = Math.min(red, green, blue);
-				const saturation = (maximum - minimum) / (maximum + 0.001);
-				return mixSaturation(red, green, blue, 1 + amount * (1 - saturation));
-			};
-		}
-		case 'gpu-hue-shift': {
-			const shift = numberParam(effect, 'shift', 0);
-			return (red, green, blue) => shiftHue(red, green, blue, shift);
-		}
 		case 'gpu-temperature': {
 			const temperature = numberParam(effect, 'temperature', 0);
 			const tint = numberParam(effect, 'tint', 0);
@@ -204,84 +356,9 @@ function prepareColorTransform(effect: EditorColorRenderEffect): ColorTransform 
 				lookup[quantize(blue) * 4 + 2] / 255
 			];
 		}
-		case 'gpu-color-wheels':
-			return prepareColorWheels(effect);
 		default:
 			return null;
 	}
-}
-
-function prepareColorWheels(effect: EditorColorRenderEffect): ColorTransform {
-	const bands = (['shadows', 'midtones', 'highlights', 'offset'] as const).flatMap((band) => {
-		const amount = numberParam(effect, `${band}Amount`, 0);
-		if (amount < 0.001) return [];
-		const tint = hsvToRgb(numberParam(effect, `${band}Hue`, 0) / 360, 1, 1);
-		return [
-			{
-				band,
-				red: (tint[0] - 1) * amount,
-				green: (tint[1] - 1) * amount,
-				blue: (tint[2] - 1) * amount
-			}
-		];
-	});
-	const lift = numberParam(effect, 'lift', 0) + numberParam(effect, 'offset', 0);
-	const gain = numberParam(effect, 'gain', 1);
-	const exponent = 1 / Math.max(0.05, numberParam(effect, 'gamma', 1));
-	const shadows = numberParam(effect, 'shadows', 0) / 100;
-	const highlights = numberParam(effect, 'highlights', 0) / 100;
-	return (red, green, blue) => {
-		const luma = luma601(red, green, blue);
-		const shadowMask = 1 - smoothstep(0, 0.5, luma);
-		const highlightMask = smoothstep(0.5, 1, luma);
-		for (const tint of bands) {
-			const mask =
-				tint.band === 'shadows'
-					? shadowMask
-					: tint.band === 'midtones'
-						? 1 - shadowMask - highlightMask
-						: tint.band === 'highlights'
-							? highlightMask
-							: 1;
-			red *= 1 + tint.red * mask;
-			green *= 1 + tint.green * mask;
-			blue *= 1 + tint.blue * mask;
-		}
-		const adjustment = shadows * shadowMask + highlights * highlightMask;
-		return [
-			Math.max(0, (red + lift) * gain) ** exponent + adjustment,
-			Math.max(0, (green + lift) * gain) ** exponent + adjustment,
-			Math.max(0, (blue + lift) * gain) ** exponent + adjustment
-		];
-	};
-}
-
-function luma601(red: number, green: number, blue: number): number {
-	return red * 0.299 + green * 0.587 + blue * 0.114;
-}
-
-function mixSaturation(red: number, green: number, blue: number, amount: number) {
-	const gray = luma601(red, green, blue);
-	return [
-		gray + (red - gray) * amount,
-		gray + (green - gray) * amount,
-		gray + (blue - gray) * amount
-	] as const;
-}
-
-function shiftHue(red: number, green: number, blue: number, shift: number) {
-	const maximum = Math.max(red, green, blue);
-	const minimum = Math.min(red, green, blue);
-	const delta = maximum - minimum;
-	let hue = 0;
-	if (delta > 0) {
-		if (maximum === red) hue = ((green - blue) / delta) % 6;
-		else if (maximum === green) hue = (blue - red) / delta + 2;
-		else hue = (red - green) / delta + 4;
-		hue /= 6;
-	}
-	const saturation = maximum === 0 ? 0 : delta / maximum;
-	return hsvToRgb((((hue + shift) % 1) + 1) % 1, saturation, maximum);
 }
 
 function hsvToRgb(hue: number, saturation: number, value: number) {
@@ -304,11 +381,6 @@ function hsvToRgb(hue: number, saturation: number, value: number) {
 		default:
 			return [value, low, falling] as const;
 	}
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-	const position = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
-	return position * position * (3 - 2 * position);
 }
 
 function quantize(value: number): number {

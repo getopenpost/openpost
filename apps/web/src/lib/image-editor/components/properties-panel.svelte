@@ -46,13 +46,22 @@
 	} = $props();
 
 	const editor = useImageEditor();
-	let layer = $derived(editor.selectedLayers[0] ?? null);
+	// Hold inspector swaps until pointer release during canvas drags so pressing down on a layer
+	// never stalls the first drag frame with a full inspector mount.
+	let inspectorLayers = $state.raw<ImageEditorLayer[]>(editor.selectedLayers);
+	let inspectorTransform = $state.raw(editor.selectedTransform);
+	$effect.pre(() => {
+		const nextLayers = editor.selectedLayers;
+		const nextTransform = editor.selectedTransform;
+		if (editor.canvasPointerActive) return;
+		inspectorLayers = nextLayers;
+		inspectorTransform = nextTransform;
+	});
+	let layer = $derived(inspectorLayers[0] ?? null);
 	/** A mixed selection shows only shared properties, never one layer type's controls. */
-	let singleType = $derived(editor.selectedLayers.every((item) => item.type === layer?.type));
+	let singleType = $derived(inspectorLayers.every((item) => item.type === layer?.type));
 	let layerLocked = $derived(layer ? editor.isLayerLocked(layer.id) : false);
-	let selectionLocked = $derived(
-		editor.selectedLayers.every((item) => editor.isLayerLocked(item.id))
-	);
+	let selectionLocked = $derived(inspectorLayers.every((item) => editor.isLayerLocked(item.id)));
 	let cropOpen = $state(false);
 	let layerActionsOpen = $state(false);
 	let transformOpen = $state(false);
@@ -60,10 +69,8 @@
 	let adjustmentsOpen = $state(false);
 	let aspectLocked = $state(true);
 	let brandColors = $derived(editor.brandKit?.colors ?? []);
-	let selectedTransform = $derived(editor.selectedTransform);
-	let mixedOpacity = $derived(
-		imageEditorMixedValue(editor.selectedLayers.map((item) => item.opacity))
-	);
+	let selectedTransform = $derived(inspectorTransform);
+	let mixedOpacity = $derived(imageEditorMixedValue(inspectorLayers.map((item) => item.opacity)));
 	const imageAdjustmentKeys = [
 		'brightness',
 		'contrast',
@@ -81,7 +88,7 @@
 	let previousSelectionCount = 0;
 
 	$effect(() => {
-		const selectionCount = editor.selectedLayers.length;
+		const selectionCount = inspectorLayers.length;
 		if (selectionCount > 1 && previousSelectionCount <= 1) transformOpen = true;
 		previousSelectionCount = selectionCount;
 	});
@@ -273,21 +280,20 @@
 		{ label: m.image_editor_detail(), controls: detailControls }
 	];
 
-	function setAdjustment(
+	function previewAdjustment(
 		key: Exclude<keyof ImageEditorImageAdjustments, 'wheels' | 'curves'>,
 		value: number
 	): void {
 		if (!layer?.image) return;
-		editor.updateLayer(
-			layer.id,
-			{
-				image: {
-					...layer.image,
-					adjustments: { ...layer.image.adjustments, [key]: value }
-				}
-			},
-			`image-${key}:${layer.id}`
-		);
+		editor.previewImageAdjustment([layer.id], key, value);
+	}
+
+	function commitAdjustment(
+		key: Exclude<keyof ImageEditorImageAdjustments, 'wheels' | 'curves'>,
+		value: number
+	): void {
+		previewAdjustment(key, value);
+		editor.commitImageAdjustmentGesture();
 	}
 
 	function applyLook(adjustments: Partial<ImageEditorImageAdjustments>): void {
@@ -393,7 +399,7 @@
 					{#key layer.id}<AnimationProperties {layer} />{/key}
 				{/if}
 				{#if singleType && layer.type === 'text' && layer.text}
-					<TextContentProperties>
+					<TextContentProperties {layer}>
 						<Collapsible.Root bind:open={textDetailsOpen} class="border-t pt-2.5">
 							<Collapsible.Trigger>
 								{#snippet child({ props })}
@@ -411,188 +417,192 @@
 								{/snippet}
 							</Collapsible.Trigger>
 							<Collapsible.Content class="grid gap-3 pt-2.5">
-								<div class="grid grid-cols-2 gap-2">
+								{#if textDetailsOpen}
+									<div class="grid grid-cols-2 gap-2">
+										<label class="grid gap-1 text-xs">
+											<span class="font-medium text-muted-foreground">
+												{m.common_line_height()}
+											</span>
+											<Input
+												type="number"
+												min="0.5"
+												max="4"
+												step="0.05"
+												class="tabular-nums"
+												value={layer.text.line_height}
+												disabled={!editor.canEdit || layerLocked}
+												oninput={(event) =>
+													updateText(
+														{ line_height: numberValue(event, layer.text!.line_height) },
+														'line-height'
+													)}
+											/>
+										</label>
+										<label class="grid gap-1 text-xs">
+											<span class="font-medium text-muted-foreground">
+												{m.common_letter_spacing()}
+											</span>
+											<Input
+												type="number"
+												min="-20"
+												max="100"
+												step="0.1"
+												class="tabular-nums"
+												value={layer.text.letter_spacing}
+												disabled={!editor.canEdit || layerLocked}
+												oninput={(event) =>
+													updateText(
+														{ letter_spacing: numberValue(event, layer.text!.letter_spacing) },
+														'letter-spacing'
+													)}
+											/>
+										</label>
+									</div>
 									<label class="grid gap-1 text-xs">
-										<span class="font-medium text-muted-foreground">{m.common_line_height()}</span>
-										<Input
-											type="number"
-											min="0.5"
-											max="4"
-											step="0.05"
-											class="tabular-nums"
-											value={layer.text.line_height}
+										<span class="font-medium text-muted-foreground">
+											{m.image_editor_text_curve()}
+										</span>
+										<AppSelect
+											value={layer.text.curve?.type ?? 'none'}
+											ariaLabel={m.image_editor_text_curve()}
 											disabled={!editor.canEdit || layerLocked}
-											oninput={(event) =>
-												updateText(
-													{ line_height: numberValue(event, layer.text!.line_height) },
-													'line-height'
-												)}
+											onValueChange={(value) => setTextCurveType(value as ImageEditorTextCurveType)}
+											options={[
+												{ value: 'none', label: m.image_editor_curve_none() },
+												{ value: 'arc_up', label: m.image_editor_curve_arc_up() },
+												{ value: 'arc_down', label: m.image_editor_curve_arc_down() },
+												{ value: 'wave', label: m.image_editor_curve_wave() },
+												{ value: 'circle', label: m.common_circle() },
+												{ value: 'ellipse', label: m.common_ellipse() }
+											]}
+											class="w-full"
 										/>
 									</label>
-									<label class="grid gap-1 text-xs">
-										<span class="font-medium text-muted-foreground"
-											>{m.common_letter_spacing()}</span
-										>
-										<Input
-											type="number"
-											min="-20"
-											max="100"
-											step="0.1"
-											class="tabular-nums"
-											value={layer.text.letter_spacing}
-											disabled={!editor.canEdit || layerLocked}
-											oninput={(event) =>
-												updateText(
-													{ letter_spacing: numberValue(event, layer.text!.letter_spacing) },
-													'letter-spacing'
-												)}
-										/>
-									</label>
-								</div>
-								<label class="grid gap-1 text-xs">
-									<span class="font-medium text-muted-foreground"
-										>{m.image_editor_text_curve()}</span
-									>
-									<AppSelect
-										value={layer.text.curve?.type ?? 'none'}
-										ariaLabel={m.image_editor_text_curve()}
-										disabled={!editor.canEdit || layerLocked}
-										onValueChange={(value) => setTextCurveType(value as ImageEditorTextCurveType)}
-										options={[
-											{ value: 'none', label: m.image_editor_curve_none() },
-											{ value: 'arc_up', label: m.image_editor_curve_arc_up() },
-											{ value: 'arc_down', label: m.image_editor_curve_arc_down() },
-											{ value: 'wave', label: m.image_editor_curve_wave() },
-											{ value: 'circle', label: m.common_circle() },
-											{ value: 'ellipse', label: m.common_ellipse() }
-										]}
-										class="w-full"
-									/>
-								</label>
-								{#if layer.text.curve && layer.text.curve.type !== 'none'}
-									{#if ['arc_up', 'arc_down', 'wave'].includes(layer.text.curve.type)}
+									{#if layer.text.curve && layer.text.curve.type !== 'none'}
+										{#if ['arc_up', 'arc_down', 'wave'].includes(layer.text.curve.type)}
+											<SliderRow
+												label={m.image_editor_curve_strength()}
+												value={layer.text.curve.strength * 100}
+												min={5}
+												max={100}
+												step={1}
+												precision={0}
+												disabled={!editor.canEdit || layerLocked}
+												onValueChange={updateCurveStrength}
+												onValueCommit={updateCurveStrength}
+											/>
+										{/if}
 										<SliderRow
-											label={m.image_editor_curve_strength()}
-											value={layer.text.curve.strength * 100}
-											min={5}
+											label={m.image_editor_curve_offset()}
+											value={layer.text.curve.offset * 100}
+											min={-100}
 											max={100}
 											step={1}
 											precision={0}
 											disabled={!editor.canEdit || layerLocked}
-											onValueChange={updateCurveStrength}
-											onValueCommit={updateCurveStrength}
+											onValueChange={updateCurveOffset}
+											onValueCommit={updateCurveOffset}
 										/>
+										<Button
+											variant={layer.text.curve.reverse ? 'secondary' : 'outline'}
+											size="xs"
+											aria-pressed={Boolean(layer.text.curve.reverse)}
+											disabled={!editor.canEdit || layerLocked}
+											onclick={() =>
+												updateText({
+													curve: { ...layer.text!.curve!, reverse: !layer.text!.curve!.reverse }
+												})}
+										>
+											{m.common_reverse_path()}
+										</Button>
 									{/if}
-									<SliderRow
-										label={m.image_editor_curve_offset()}
-										value={layer.text.curve.offset * 100}
-										min={-100}
-										max={100}
-										step={1}
-										precision={0}
-										disabled={!editor.canEdit || layerLocked}
-										onValueChange={updateCurveOffset}
-										onValueCommit={updateCurveOffset}
-									/>
-									<Button
-										variant={layer.text.curve.reverse ? 'secondary' : 'outline'}
-										size="xs"
-										aria-pressed={Boolean(layer.text.curve.reverse)}
-										disabled={!editor.canEdit || layerLocked}
-										onclick={() =>
-											updateText({
-												curve: { ...layer.text!.curve!, reverse: !layer.text!.curve!.reverse }
-											})}
-									>
-										{m.common_reverse_path()}
-									</Button>
-								{/if}
-								<div class="grid gap-1 text-xs">
-									<div class="flex min-h-6 items-center justify-between gap-2">
-										<span class="font-medium text-muted-foreground">{m.common_stroke()}</span>
-										{#if layer.text.stroke_width > 0}
-											{@render clearButton(m.image_editor_no_stroke(), () =>
-												updateText({ stroke_width: 0, stroke_color: undefined })
-											)}
-										{/if}
+									<div class="grid gap-1 text-xs">
+										<div class="flex min-h-6 items-center justify-between gap-2">
+											<span class="font-medium text-muted-foreground">{m.common_stroke()}</span>
+											{#if layer.text.stroke_width > 0}
+												{@render clearButton(m.image_editor_no_stroke(), () =>
+													updateText({ stroke_width: 0, stroke_color: undefined })
+												)}
+											{/if}
+										</div>
+										<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+											<ColorPicker
+												label={m.common_stroke()}
+												value={layer.text.stroke_color?.slice(0, 7) || '#000000'}
+												disabled={!editor.canEdit || layerLocked}
+												{brandColors}
+												recentColors={editor.recentColors}
+												onChange={(value) =>
+													updateText(
+														{
+															stroke_color: value,
+															// A stroke without width is invisible, so picking a color gives it one.
+															stroke_width: layer.text!.stroke_width || defaultTextStrokeWidth()
+														},
+														'text-stroke'
+													)}
+												onCommit={(value) => editor.rememberColor(value)}
+											/>
+											<Input
+												type="number"
+												min="0"
+												max="32"
+												step="0.5"
+												aria-label={m.common_stroke_width()}
+												class="tabular-nums"
+												value={layer.text.stroke_width}
+												disabled={!editor.canEdit || layerLocked}
+												oninput={(event) => {
+													const stroke_width = Math.max(
+														0,
+														numberValue(event, layer.text!.stroke_width)
+													);
+													updateText(
+														{ stroke_width, stroke_color: layer.text!.stroke_color ?? '#000000' },
+														'text-stroke'
+													);
+												}}
+											/>
+										</div>
 									</div>
-									<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
+									<div class="grid gap-1 text-xs">
+										<div class="flex min-h-6 items-center justify-between gap-2">
+											<span class="font-medium text-muted-foreground">
+												{m.image_editor_highlight()}
+											</span>
+											{#if layer.text.highlight_color}
+												{@render clearButton(m.common_remove(), () =>
+													updateText({ highlight_color: undefined })
+												)}
+											{/if}
+										</div>
 										<ColorPicker
-											label={m.common_stroke()}
-											value={layer.text.stroke_color?.slice(0, 7) || '#000000'}
+											label={m.image_editor_highlight()}
+											value={layer.text.highlight_color?.slice(0, 7) || '#ffffff'}
 											disabled={!editor.canEdit || layerLocked}
 											{brandColors}
 											recentColors={editor.recentColors}
-											onChange={(value) =>
-												updateText(
-													{
-														stroke_color: value,
-														// A stroke without width is invisible, so picking a color gives it one.
-														stroke_width: layer.text!.stroke_width || defaultTextStrokeWidth()
-													},
-													'text-stroke'
-												)}
+											onChange={(value) => updateText({ highlight_color: value }, 'text-highlight')}
 											onCommit={(value) => editor.rememberColor(value)}
 										/>
-										<Input
-											type="number"
-											min="0"
-											max="32"
-											step="0.5"
-											aria-label={m.common_stroke_width()}
-											class="tabular-nums"
-											value={layer.text.stroke_width}
+									</div>
+									<label class="grid gap-1 text-xs">
+										<span class="font-medium text-muted-foreground">
+											{m.image_editor_text_wrapping()}
+										</span>
+										<AppSelect
+											value={layer.text.wrap ?? 'word'}
+											ariaLabel={m.image_editor_text_wrapping()}
 											disabled={!editor.canEdit || layerLocked}
-											oninput={(event) => {
-												const stroke_width = Math.max(
-													0,
-													numberValue(event, layer.text!.stroke_width)
-												);
-												updateText(
-													{ stroke_width, stroke_color: layer.text!.stroke_color ?? '#000000' },
-													'text-stroke'
-												);
-											}}
+											onValueChange={(value) => updateText({ wrap: value as 'word' | 'character' })}
+											options={[
+												{ value: 'word', label: m.image_editor_wrap_words() },
+												{ value: 'character', label: m.image_editor_wrap_characters() }
+											]}
+											class="w-full"
 										/>
-									</div>
-								</div>
-								<div class="grid gap-1 text-xs">
-									<div class="flex min-h-6 items-center justify-between gap-2">
-										<span class="font-medium text-muted-foreground"
-											>{m.image_editor_highlight()}</span
-										>
-										{#if layer.text.highlight_color}
-											{@render clearButton(m.common_remove(), () =>
-												updateText({ highlight_color: undefined })
-											)}
-										{/if}
-									</div>
-									<ColorPicker
-										label={m.image_editor_highlight()}
-										value={layer.text.highlight_color?.slice(0, 7) || '#ffffff'}
-										disabled={!editor.canEdit || layerLocked}
-										{brandColors}
-										recentColors={editor.recentColors}
-										onChange={(value) => updateText({ highlight_color: value }, 'text-highlight')}
-										onCommit={(value) => editor.rememberColor(value)}
-									/>
-								</div>
-								<label class="grid gap-1 text-xs">
-									<span class="font-medium text-muted-foreground">
-										{m.image_editor_text_wrapping()}
-									</span>
-									<AppSelect
-										value={layer.text.wrap ?? 'word'}
-										ariaLabel={m.image_editor_text_wrapping()}
-										disabled={!editor.canEdit || layerLocked}
-										onValueChange={(value) => updateText({ wrap: value as 'word' | 'character' })}
-										options={[
-											{ value: 'word', label: m.image_editor_wrap_words() },
-											{ value: 'character', label: m.image_editor_wrap_characters() }
-										]}
-										class="w-full"
-									/>
-								</label>
+									</label>
+								{/if}
 							</Collapsible.Content>
 						</Collapsible.Root>
 					</TextContentProperties>
@@ -842,27 +852,29 @@
 								</Button>
 							</div>
 							<Collapsible.Content class="border-t p-2">
-								<div class="grid grid-cols-2 gap-2">
-									{#each [['X', 'x'], ['Y', 'y'], ['W', 'width'], ['H', 'height']] as [label, key] (key)}
-										<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1 text-xs">
-											<span class="text-muted-foreground">{label}</span>
-											<Input
-												type="number"
-												min="0"
-												max="100"
-												step="1"
-												value={Math.round(cropValue(key as 'x' | 'y' | 'width' | 'height') * 100)}
-												disabled={!editor.canEdit || layerLocked}
-												oninput={(event) =>
-													updateCrop(
-														key as 'x' | 'y' | 'width' | 'height',
-														event,
-														cropValue(key as 'x' | 'y' | 'width' | 'height')
-													)}
-											/>
-										</label>
-									{/each}
-								</div>
+								{#if cropOpen}
+									<div class="grid grid-cols-2 gap-2">
+										{#each [['X', 'x'], ['Y', 'y'], ['W', 'width'], ['H', 'height']] as [label, key] (key)}
+											<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1 text-xs">
+												<span class="text-muted-foreground">{label}</span>
+												<Input
+													type="number"
+													min="0"
+													max="100"
+													step="1"
+													value={Math.round(cropValue(key as 'x' | 'y' | 'width' | 'height') * 100)}
+													disabled={!editor.canEdit || layerLocked}
+													oninput={(event) =>
+														updateCrop(
+															key as 'x' | 'y' | 'width' | 'height',
+															event,
+															cropValue(key as 'x' | 'y' | 'width' | 'height')
+														)}
+												/>
+											</label>
+										{/each}
+									</div>
+								{/if}
 							</Collapsible.Content>
 						</Collapsible.Root>
 						{#if layer.erase_mask}
@@ -923,24 +935,28 @@
 								</Button>
 							</div>
 							<Collapsible.Content class="space-y-3 border-t p-2">
-								{#each adjustmentGroups as group (group.label)}
-									<div class="space-y-3 not-first:border-t not-first:pt-3">
-										<h4 class="text-xs font-medium">{group.label}</h4>
-										{#each group.controls as [label, key, min, max] (key)}
-											<SliderRow
-												{label}
-												value={layer.image.adjustments[key] * 100}
-												min={min * 100}
-												max={max * 100}
-												step={1}
-												precision={0}
-												disabled={!editor.canEdit || layerLocked}
-												onValueChange={(value) => setAdjustment(key, value / 100)}
-												onValueCommit={(value) => setAdjustment(key, value / 100)}
-											/>
-										{/each}
-									</div>
-								{/each}
+								{#if adjustmentsOpen}
+									{#each adjustmentGroups as group (group.label)}
+										<div class="space-y-3 not-first:border-t not-first:pt-3">
+											<h4 class="text-xs font-medium">{group.label}</h4>
+											{#each group.controls as [label, key, min, max] (key)}
+												<SliderRow
+													{label}
+													value={layer.image.adjustments[key] * 100}
+													min={min * 100}
+													max={max * 100}
+													step={1}
+													precision={0}
+													disabled={!editor.canEdit || layerLocked}
+													onbegin={() => editor.beginImageAdjustmentGesture([layer.id], key)}
+													onValueChange={(value) => previewAdjustment(key, value / 100)}
+													onValueCommit={(value) => commitAdjustment(key, value / 100)}
+													onValueCancel={() => editor.cancelImageAdjustmentGesture()}
+												/>
+											{/each}
+										</div>
+									{/each}
+								{/if}
 							</Collapsible.Content>
 						</Collapsible.Root>
 					</section>
@@ -977,90 +993,92 @@
 						{/snippet}
 					</Collapsible.Trigger>
 					<Collapsible.Content class="space-y-2.5 pt-2.5">
-						<div class="grid grid-cols-2 gap-2">
-							{#each [['X', 'x'], ['Y', 'y'], ['W', 'width'], ['H', 'height']] as [label, key] (key)}
-								<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1">
-									<span class="text-xs font-medium text-muted-foreground">{label}</span>
-									<Input
-										type="number"
-										class="tabular-nums"
-										min={key === 'width' || key === 'height' ? 1 : undefined}
-										value={Math.round(
-											selectedTransform?.[key as 'x' | 'y' | 'width' | 'height'] ?? 0
-										)}
-										disabled={!editor.canEdit || selectionLocked}
-										oninput={(event) =>
-											updateNumericTransform(key as 'x' | 'y' | 'width' | 'height', event)}
-									/>
-								</label>
-							{/each}
-						</div>
-						<Button
-							variant={aspectLocked ? 'secondary' : 'ghost'}
-							size="xs"
-							aria-pressed={aspectLocked}
-							onclick={() => (aspectLocked = !aspectLocked)}
-						>
-							{#if aspectLocked}<ThemeIcon role="link" />{:else}<ThemeIcon role="unlink" />{/if}
-							{m.common_lock_aspect_ratio()}
-						</Button>
-						<div class="flex items-center gap-1">
-							<div class="min-w-0 flex-1">
-								<SliderRow
-									label={m.common_rotation()}
-									value={selectedTransform?.rotation ?? 0}
-									min={-180}
-									max={180}
-									step={1}
-									precision={0}
-									disabled={!editor.canEdit || selectionLocked}
-									onValueChange={(rotation) => updateSelectedTransform('rotation', rotation)}
-									onValueCommit={(rotation) => updateSelectedTransform('rotation', rotation)}
-								/>
+						{#if transformOpen}
+							<div class="grid grid-cols-2 gap-2">
+								{#each [['X', 'x'], ['Y', 'y'], ['W', 'width'], ['H', 'height']] as [label, key] (key)}
+									<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1">
+										<span class="text-xs font-medium text-muted-foreground">{label}</span>
+										<Input
+											type="number"
+											class="tabular-nums"
+											min={key === 'width' || key === 'height' ? 1 : undefined}
+											value={Math.round(
+												selectedTransform?.[key as 'x' | 'y' | 'width' | 'height'] ?? 0
+											)}
+											disabled={!editor.canEdit || selectionLocked}
+											oninput={(event) =>
+												updateNumericTransform(key as 'x' | 'y' | 'width' | 'height', event)}
+										/>
+									</label>
+								{/each}
 							</div>
 							<Button
-								variant="ghost"
-								size="icon-xs"
-								onclick={() => updateSelectedTransform('rotation', 0)}
+								variant={aspectLocked ? 'secondary' : 'ghost'}
+								size="xs"
+								aria-pressed={aspectLocked}
+								onclick={() => (aspectLocked = !aspectLocked)}
+							>
+								{#if aspectLocked}<ThemeIcon role="link" />{:else}<ThemeIcon role="unlink" />{/if}
+								{m.common_lock_aspect_ratio()}
+							</Button>
+							<div class="flex items-center gap-1">
+								<div class="min-w-0 flex-1">
+									<SliderRow
+										label={m.common_rotation()}
+										value={selectedTransform?.rotation ?? 0}
+										min={-180}
+										max={180}
+										step={1}
+										precision={0}
+										disabled={!editor.canEdit || selectionLocked}
+										onValueChange={(rotation) => updateSelectedTransform('rotation', rotation)}
+										onValueCommit={(rotation) => updateSelectedTransform('rotation', rotation)}
+									/>
+								</div>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									onclick={() => updateSelectedTransform('rotation', 0)}
+									disabled={!editor.canEdit || selectionLocked}
+									aria-label={m.common_reset_rotation()}
+								>
+									<ProtectedIcon icon="editor-rotate-left" />
+								</Button>
+							</div>
+							<div class="grid grid-cols-2 gap-2">
+								<Button
+									variant={selectedTransform?.flip_x ? 'secondary' : 'outline'}
+									size="sm"
+									onclick={() =>
+										updateSelectedTransform('flip_x', !(selectedTransform?.flip_x ?? false))}
+								>
+									<ProtectedIcon icon="editor-flip-horizontal" />
+									{m.common_flip_x()}
+								</Button>
+								<Button
+									variant={selectedTransform?.flip_y ? 'secondary' : 'outline'}
+									size="sm"
+									onclick={() =>
+										updateSelectedTransform('flip_y', !(selectedTransform?.flip_y ?? false))}
+								>
+									<ProtectedIcon icon="editor-flip-vertical" />
+									{m.common_flip_y()}
+								</Button>
+							</div>
+							<SliderRow
+								label={mixedOpacity.mixed
+									? m.image_editor_opacity_mixed()
+									: m.image_editor_opacity({ value: Math.round(layer.opacity * 100) })}
+								value={layer.opacity * 100}
+								min={0}
+								max={100}
+								step={1}
+								precision={0}
 								disabled={!editor.canEdit || selectionLocked}
-								aria-label={m.common_reset_rotation()}
-							>
-								<ProtectedIcon icon="editor-rotate-left" />
-							</Button>
-						</div>
-						<div class="grid grid-cols-2 gap-2">
-							<Button
-								variant={selectedTransform?.flip_x ? 'secondary' : 'outline'}
-								size="sm"
-								onclick={() =>
-									updateSelectedTransform('flip_x', !(selectedTransform?.flip_x ?? false))}
-							>
-								<ProtectedIcon icon="editor-flip-horizontal" />
-								{m.common_flip_x()}
-							</Button>
-							<Button
-								variant={selectedTransform?.flip_y ? 'secondary' : 'outline'}
-								size="sm"
-								onclick={() =>
-									updateSelectedTransform('flip_y', !(selectedTransform?.flip_y ?? false))}
-							>
-								<ProtectedIcon icon="editor-flip-vertical" />
-								{m.common_flip_y()}
-							</Button>
-						</div>
-						<SliderRow
-							label={mixedOpacity.mixed
-								? m.image_editor_opacity_mixed()
-								: m.image_editor_opacity({ value: Math.round(layer.opacity * 100) })}
-							value={layer.opacity * 100}
-							min={0}
-							max={100}
-							step={1}
-							precision={0}
-							disabled={!editor.canEdit || selectionLocked}
-							onValueChange={updateSelectedOpacityPercent}
-							onValueCommit={updateSelectedOpacityPercent}
-						/>
+								onValueChange={updateSelectedOpacityPercent}
+								onValueCommit={updateSelectedOpacityPercent}
+							/>
+						{/if}
 					</Collapsible.Content>
 				</Collapsible.Root>
 				<Collapsible.Root bind:open={layerActionsOpen} class="border-t pt-2.5">
@@ -1083,62 +1101,64 @@
 						{/snippet}
 					</Collapsible.Trigger>
 					<Collapsible.Content class="space-y-2.5 pt-2.5">
-						<label for="layer-name" class="block text-xs font-medium text-muted-foreground">
-							{m.image_editor_layer_name()}
-						</label>
-						<Input
-							id="layer-name"
-							value={layer.name}
-							disabled={!editor.canEdit}
-							oninput={(event) => {
-								const name = event.currentTarget.value;
-								if (name.trim()) editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
-							}}
-							onblur={(event) => {
-								const name = event.currentTarget.value.trim();
-								if (!name) event.currentTarget.value = layer.name;
-								else if (name !== layer.name)
-									editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
-							}}
-							onkeydown={(event) => {
-								if (event.key === 'Enter') event.currentTarget.blur();
-							}}
-						/>
-						<div class="grid grid-cols-4 gap-1">
-							<Button
-								variant="outline"
-								size="icon-sm"
-								onclick={() => editor.reorderLayer(layer.id, 'front')}
-								aria-label={m.image_editor_bring_front()}
-							>
-								<ProtectedIcon icon="editor-arrange-front" />
-							</Button>
-							<Button
-								variant="outline"
-								size="icon-sm"
-								onclick={() => editor.reorderLayer(layer.id, 'back')}
-								aria-label={m.image_editor_send_back()}
-							>
-								<ProtectedIcon icon="editor-arrange-back" />
-							</Button>
-							<Button
-								variant="outline"
-								size="icon-sm"
-								onclick={() => editor.duplicateSelected()}
-								aria-label={m.common_duplicate()}
-							>
-								<ThemeIcon role="copy" />
-							</Button>
-							<Button
-								variant="destructive"
-								size="icon-sm"
-								disabled={selectionLocked}
-								onclick={() => editor.deleteSelected()}
-								aria-label={m.image_editor_delete_layer()}
-							>
-								<ThemeIcon role="delete" />
-							</Button>
-						</div>
+						{#if layerActionsOpen}
+							<label for="layer-name" class="block text-xs font-medium text-muted-foreground">
+								{m.image_editor_layer_name()}
+							</label>
+							<Input
+								id="layer-name"
+								value={layer.name}
+								disabled={!editor.canEdit}
+								oninput={(event) => {
+									const name = event.currentTarget.value;
+									if (name.trim()) editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
+								}}
+								onblur={(event) => {
+									const name = event.currentTarget.value.trim();
+									if (!name) event.currentTarget.value = layer.name;
+									else if (name !== layer.name)
+										editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
+								}}
+								onkeydown={(event) => {
+									if (event.key === 'Enter') event.currentTarget.blur();
+								}}
+							/>
+							<div class="grid grid-cols-4 gap-1">
+								<Button
+									variant="outline"
+									size="icon-sm"
+									onclick={() => editor.reorderLayer(layer.id, 'front')}
+									aria-label={m.image_editor_bring_front()}
+								>
+									<ProtectedIcon icon="editor-arrange-front" />
+								</Button>
+								<Button
+									variant="outline"
+									size="icon-sm"
+									onclick={() => editor.reorderLayer(layer.id, 'back')}
+									aria-label={m.image_editor_send_back()}
+								>
+									<ProtectedIcon icon="editor-arrange-back" />
+								</Button>
+								<Button
+									variant="outline"
+									size="icon-sm"
+									onclick={() => editor.duplicateSelected()}
+									aria-label={m.common_duplicate()}
+								>
+									<ThemeIcon role="copy" />
+								</Button>
+								<Button
+									variant="destructive"
+									size="icon-sm"
+									disabled={selectionLocked}
+									onclick={() => editor.deleteSelected()}
+									aria-label={m.image_editor_delete_layer()}
+								>
+									<ThemeIcon role="delete" />
+								</Button>
+							</div>
+						{/if}
 					</Collapsible.Content>
 				</Collapsible.Root>
 

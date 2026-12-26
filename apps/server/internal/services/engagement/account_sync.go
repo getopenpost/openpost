@@ -75,6 +75,7 @@ func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string
 		return 0, err
 	}
 	queued := 0
+	var combined error
 	for _, account := range accounts {
 		adapter := s.activityAdapter(account)
 		if adapter == nil {
@@ -86,7 +87,8 @@ func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string
 				continue
 			}
 			if err != nil {
-				return queued, err
+				combined = errors.Join(combined, err)
+				continue
 			}
 			if state.Status == "permission_required" || (!force && state.NextSyncAt.After(s.now())) {
 				continue
@@ -94,14 +96,15 @@ func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string
 			payload, _ := json.Marshal(accountActivityJob{AccountID: account.ID, Feed: support.Feed, Generation: state.Generation})
 			inserted, err := s.enqueue(ctx, workspaceID, jobregistry.TypeEngagementAccountSync, string(payload), s.now())
 			if err != nil {
-				return queued, err
+				combined = errors.Join(combined, err)
+				continue
 			}
 			if inserted {
 				queued++
 			}
 		}
 	}
-	return queued, nil
+	return queued, combined
 }
 
 func (s *Service) loadActivityAuthority(ctx context.Context, db bun.IDB, accountID string) (activityAuthority, error) {

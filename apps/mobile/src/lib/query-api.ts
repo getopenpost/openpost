@@ -166,6 +166,7 @@ export function createMobileQueryAPI(getTransport: () => QueryTransport): Mobile
               workspace_id: workspaceId,
               activity_bucket: activity,
               search: page.search?.trim() || undefined,
+              social_account_id: page.accountId || undefined,
               limit: page.limit,
               cursor: page.cursor || undefined,
             },

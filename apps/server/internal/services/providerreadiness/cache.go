@@ -2,6 +2,7 @@ package providerreadiness
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,18 @@ type readCache struct {
 	controls       map[string]*controlCacheEntry
 	certifications map[string]*certificationCacheEntry
 	authorizations map[string]*authorizationCacheEntry
+
+	approvalsBulkOnce sync.Once
+	approvalsBulk     map[string]*ApprovalReview
+	approvalsBulkErr  error
+
+	controlsBulkOnce sync.Once
+	controlsBulk     map[string][]models.ProviderRuntimeControlEvent
+	controlsBulkErr  error
+
+	certificationsBulkOnce sync.Once
+	certificationsBulk     map[string]certificationBatchEntry
+	certificationsBulkErr  error
 }
 
 type approvalCacheEntry struct {
@@ -113,6 +126,32 @@ func (s *Service) RequestScoped() *Service {
 	return &clone
 }
 
+// PreloadAccountAuthorizations reads the OAuth grants of these accounts at once
+// for a RequestScoped copy. An account it misses is read when it is needed.
+func (s *Service) PreloadAccountAuthorizations(ctx context.Context, accounts []models.SocialAccount) {
+	if s == nil || s.cache == nil || len(accounts) == 0 {
+		return
+	}
+	batch, ok := s.authorizations.(batchAuthorizationSource)
+	if !ok {
+		return
+	}
+	loaded, err := batch.OAuthAuthorizations(ctx, accounts, s.decisionTime())
+	if err != nil {
+		return
+	}
+	s.cache.mu.Lock()
+	defer s.cache.mu.Unlock()
+	for accountID, evidence := range loaded {
+		if _, exists := s.cache.authorizations[accountID]; exists {
+			continue
+		}
+		entry := &authorizationCacheEntry{value: evidence}
+		entry.once.Do(func() {})
+		s.cache.authorizations[accountID] = entry
+	}
+}
+
 func (s *Service) decisionTime() time.Time {
 	if s == nil {
 		return time.Now()
@@ -127,6 +166,18 @@ func (s *Service) approvalFor(ctx context.Context, subject Subject) (*ApprovalRe
 	if s.cache == nil {
 		return s.ledger.LatestApprovalReview(ctx, subject)
 	}
+	if batch, ok := s.ledger.(batchLedger); ok {
+		s.cache.approvalsBulkOnce.Do(func() {
+			s.cache.approvalsBulk, s.cache.approvalsBulkErr = batch.allLatestApprovalReviews(ctx)
+		})
+		if s.cache.approvalsBulkErr != nil {
+			return nil, s.cache.approvalsBulkErr
+		}
+		if review, found := s.cache.approvalsBulk[approvalCacheKey(subject)]; found {
+			return review, nil
+		}
+		return nil, ErrLedgerFactNotFound
+	}
 	entry := s.cache.approvalEntry(approvalCacheKey(subject))
 	entry.once.Do(func() {
 		entry.value, entry.err = s.ledger.LatestApprovalReview(ctx, subject)
@@ -137,6 +188,25 @@ func (s *Service) approvalFor(ctx context.Context, subject Subject) (*ApprovalRe
 func (s *Service) controlFor(ctx context.Context, subject Subject, now time.Time) (RuntimeControl, error) {
 	if s.cache == nil {
 		return s.ledger.EffectiveRuntimeControl(ctx, subject, now)
+	}
+	if batch, ok := s.ledger.(batchLedger); ok {
+		s.cache.controlsBulkOnce.Do(func() {
+			s.cache.controlsBulk, s.cache.controlsBulkErr = batch.allActiveRuntimeControls(ctx, s.cache.now)
+		})
+		if s.cache.controlsBulkErr != nil {
+			return RuntimeControl{}, s.cache.controlsBulkErr
+		}
+		providerRows := s.cache.controlsBulk[subject.Provider]
+		if len(providerRows) == 0 {
+			return RuntimeControl{}, ErrLedgerFactNotFound
+		}
+		matched := make([]models.ProviderRuntimeControlEvent, 0, len(providerRows))
+		for _, row := range providerRows {
+			if runtimeControlMatchesSubject(row, subject) {
+				matched = append(matched, row)
+			}
+		}
+		return reduceRuntimeControlEvents(matched)
 	}
 	entry := s.cache.controlEntry(subjectCacheKey("control", subject))
 	entry.once.Do(func() {
@@ -153,6 +223,26 @@ func (s *Service) certificationFor(
 ) (*CertificationEvidence, error) {
 	if s.cache == nil {
 		return s.ledger.LatestCertification(ctx, subject, kind, accountReferenceHash)
+	}
+	if batch, ok := s.ledger.(batchLedger); ok {
+		if kind == EvidenceKindLive && !digestPattern.MatchString(accountReferenceHash) {
+			return nil, errors.New("live provider certification account reference is invalid")
+		}
+		s.cache.certificationsBulkOnce.Do(func() {
+			s.cache.certificationsBulk, s.cache.certificationsBulkErr = batch.allLatestCertifications(ctx)
+		})
+		if s.cache.certificationsBulkErr != nil {
+			return nil, s.cache.certificationsBulkErr
+		}
+		accountRef := ""
+		if kind == EvidenceKindLive {
+			accountRef = accountReferenceHash
+		}
+		key := subjectCacheKey(string(kind), subject) + "\x1f" + accountRef
+		if entry, found := s.cache.certificationsBulk[key]; found {
+			return entry.value, entry.err
+		}
+		return nil, ErrLedgerFactNotFound
 	}
 	key := subjectCacheKey(string(kind), subject) + "\x1f" + accountReferenceHash
 	entry := s.cache.certificationEntry(key)

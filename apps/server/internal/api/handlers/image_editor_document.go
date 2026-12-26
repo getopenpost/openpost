@@ -463,12 +463,12 @@ func imageEditorDocumentPayload(
 	return payload, nil
 }
 
-func insertImageEditorPages(ctx context.Context, tx bun.Tx, documentID string, pages []ImageEditorPagePayload, now time.Time) error {
+func buildImageEditorPageRows(documentID string, pages []ImageEditorPagePayload, now time.Time) ([]models.DesignPage, error) {
 	rows := make([]models.DesignPage, 0, len(pages))
 	for index, page := range pages {
 		scene, err := json.Marshal(page.Layers)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		background := normalizeImageEditorPageBackground(page.Background, page.BackgroundColor)
 		backgroundJSON, err := json.Marshal(imageEditorStoredPageState{
@@ -481,7 +481,7 @@ func insertImageEditorPages(ctx context.Context, tx bun.Tx, documentID string, p
 			ColorGrade:        page.ColorGrade,
 		})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		rows = append(rows, models.DesignPage{
 			ID:                  page.ID,
@@ -497,11 +497,112 @@ func insertImageEditorPages(ctx context.Context, tx bun.Tx, documentID string, p
 			UpdatedAt:           now,
 		})
 	}
-	if len(rows) == 0 {
+	return rows, nil
+}
+
+func insertImageEditorPages(ctx context.Context, tx bun.Tx, documentID string, pages []ImageEditorPagePayload, now time.Time) error {
+	rows, err := buildImageEditorPageRows(documentID, pages, now)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	_, err = tx.NewInsert().Model(&rows).Exec(ctx)
+	return err
+}
+
+// syncImageEditorPages updates kept pages in place by ID, inserts new pages,
+// and deletes only removed pages so media_attachments.design_page_id FKs stay
+// attached across saves and revision restores.
+func syncImageEditorPages(ctx context.Context, tx bun.Tx, documentID string, pages []ImageEditorPagePayload, now time.Time) error {
+	rows, err := buildImageEditorPageRows(documentID, pages, now)
+	if err != nil {
+		return err
+	}
+	var existing []models.DesignPage
+	if err := tx.NewSelect().Model(&existing).
+		Where("design_document_id = ?", documentID).
+		OrderExpr("display_order ASC, id ASC").
+		For("UPDATE").
+		Scan(ctx); err != nil {
+		return err
+	}
+	existingByID := make(map[string]models.DesignPage, len(existing))
+	for _, page := range existing {
+		existingByID[page.ID] = page
+	}
+	toUpdate, toInsert, keptIDs := partitionImageEditorPages(rows, existingByID)
+	if err := deleteRemovedImageEditorPages(ctx, tx, documentID, existing, keptIDs); err != nil {
+		return err
+	}
+	if err := updateKeptImageEditorPages(ctx, tx, documentID, toUpdate); err != nil {
+		return err
+	}
+	if len(toInsert) == 0 {
 		return nil
 	}
-	_, err := tx.NewInsert().Model(&rows).Exec(ctx)
+	_, err = tx.NewInsert().Model(&toInsert).Exec(ctx)
 	return err
+}
+
+func partitionImageEditorPages(
+	rows []models.DesignPage,
+	existingByID map[string]models.DesignPage,
+) (toUpdate, toInsert []models.DesignPage, keptIDs map[string]struct{}) {
+	keptIDs = make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		if _, ok := existingByID[row.ID]; ok {
+			keptIDs[row.ID] = struct{}{}
+			toUpdate = append(toUpdate, row)
+			continue
+		}
+		toInsert = append(toInsert, row)
+	}
+	return toUpdate, toInsert, keptIDs
+}
+
+func deleteRemovedImageEditorPages(
+	ctx context.Context,
+	tx bun.Tx,
+	documentID string,
+	existing []models.DesignPage,
+	keptIDs map[string]struct{},
+) error {
+	var removedIDs []string
+	for _, page := range existing {
+		if _, kept := keptIDs[page.ID]; !kept {
+			removedIDs = append(removedIDs, page.ID)
+		}
+	}
+	if len(removedIDs) == 0 {
+		return nil
+	}
+	_, err := tx.NewDelete().Model((*models.DesignPage)(nil)).
+		Where("design_document_id = ? AND id IN (?)", documentID, bun.List(removedIDs)).
+		Exec(ctx)
+	return err
+}
+
+func updateKeptImageEditorPages(ctx context.Context, tx bun.Tx, documentID string, toUpdate []models.DesignPage) error {
+	if len(toUpdate) == 0 {
+		return nil
+	}
+	// Move kept rows into negative order slots first so reordering or inserting
+	// before an existing page never collides with the unique order index.
+	if _, err := tx.NewUpdate().Model((*models.DesignPage)(nil)).
+		Set("display_order = -(display_order + 1)").
+		Where("design_document_id = ?", documentID).
+		Exec(ctx); err != nil {
+		return err
+	}
+	for i := range toUpdate {
+		if _, err := tx.NewUpdate().Model(&toUpdate[i]).
+			Column("name", "display_order", "background_color", "background_json", "scene_json", "preview_media_id", "latest_export_media_id", "updated_at").
+			WherePK().
+			Where("design_document_id = ?", documentID).
+			Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func decodeImageEditorPageState(

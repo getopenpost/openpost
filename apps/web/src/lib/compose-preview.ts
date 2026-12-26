@@ -8,7 +8,6 @@ import { pollDurationLabel } from '#lib/components/compose/polls.ts';
 import {
 	createPreviewModel,
 	normalizePreviewPlatform,
-	richTextTokens,
 	supportsPreviewFormat,
 	type PreviewBusinessPost,
 	type PreviewCard,
@@ -18,7 +17,8 @@ import {
 	type PreviewModel,
 	type PreviewPoll,
 	type PreviewSegment
-} from '@openpost/social-preview';
+} from '@openpost/social-preview/model';
+import { richTextTokens } from '@openpost/social-preview/rich-text';
 import {
 	readMentionMetadata,
 	validTextMentions,

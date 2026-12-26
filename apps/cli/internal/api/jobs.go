@@ -13,6 +13,8 @@ type Job struct {
 	LastError     string `json:"last_error,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	PublicationID string `json:"publication_id,omitempty"`
+	RenditionID   string `json:"rendition_id,omitempty"`
+	Platform      string `json:"platform,omitempty"`
 	LockedAt      string `json:"locked_at,omitempty"`
 }
 

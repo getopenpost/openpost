@@ -139,6 +139,12 @@ interface PageColorGradeGesture {
 	key: keyof EditorColorGrade;
 }
 
+interface LayerEffectsGesture {
+	beforeDocument: ImageEditorDocument;
+	beforeContext: ImageEditorHistoryContext;
+	layerID: string;
+}
+
 function estimateImageEditorPatchesBytes(patches: readonly Patch[]): number {
 	let total = 0;
 	for (const patch of patches) {
@@ -410,6 +416,8 @@ export class ImageEditorController {
 	colorComparisonPage = $state(false);
 	colorComparisonLayerIDs = $state.raw<string[]>([]);
 	colorPreviewActive = $state(false);
+	effectPreviewActive = $state(false);
+	canvasPointerActive = $state(false);
 	colorScopesActive = $state(false);
 	brandKit = $state.raw<ImageEditorBrandKit | null>(null);
 	recentColors = $state.raw<string[]>([]);
@@ -429,6 +437,7 @@ export class ImageEditorController {
 	private viewportHeight = 0;
 	private imageAdjustmentGesture: ImageAdjustmentGesture | null = null;
 	private pageColorGradeGesture: PageColorGradeGesture | null = null;
+	private layerEffectsGesture: LayerEffectsGesture | null = null;
 
 	get activePageDimensions(): { width: number; height: number } {
 		return this.document && this.activePage
@@ -508,6 +517,7 @@ export class ImageEditorController {
 		return (
 			Boolean(this.floatingPixelSelection) ||
 			this.colorPreviewActive ||
+			this.effectPreviewActive ||
 			(this.historyRevision >= 0 && this.history.canUndo)
 		);
 	}
@@ -539,7 +549,10 @@ export class ImageEditorController {
 		this.animationFrameOverrides = {};
 		this.imageAdjustmentGesture = null;
 		this.pageColorGradeGesture = null;
+		this.layerEffectsGesture = null;
 		this.colorPreviewActive = false;
+		this.effectPreviewActive = false;
+		this.canvasPointerActive = false;
 		this.id = response.id;
 		this.workspaceID = response.workspace_id;
 		this.revision = response.revision;
@@ -584,6 +597,7 @@ export class ImageEditorController {
 		if (!this.document || !this.canEdit) return;
 		if (this.imageAdjustmentGesture) this.commitImageAdjustmentGesture();
 		if (this.pageColorGradeGesture) this.commitPageColorGradeGesture();
+		if (this.layerEffectsGesture) this.commitLayerEffectsGesture();
 		if (this.floatingPixelSelection) this.commitFloatingPixelSelection();
 		const context = this.atomicEdits ? undefined : this.historyContext();
 		if (context) this.history.updateCurrentContext(context);
@@ -613,6 +627,7 @@ export class ImageEditorController {
 			this.atomicEdits ||
 			this.imageAdjustmentGesture ||
 			this.pageColorGradeGesture ||
+			this.layerEffectsGesture ||
 			this.floatingPixelSelection
 		)
 			throw new Error('Finish the current image edit before applying an agent batch');
@@ -654,6 +669,7 @@ export class ImageEditorController {
 	): void {
 		if (!this.document || !this.canEdit || this.imageAdjustmentGesture) return;
 		if (this.pageColorGradeGesture) this.commitPageColorGradeGesture();
+		if (this.layerEffectsGesture) this.commitLayerEffectsGesture();
 		this.imageAdjustmentGesture = {
 			beforeDocument: this.document,
 			beforeContext: this.historyContext(),
@@ -748,6 +764,7 @@ export class ImageEditorController {
 	beginPageColorGradeGesture(pageID: string, key: keyof EditorColorGrade): void {
 		if (!this.document || !this.canEdit || this.pageColorGradeGesture) return;
 		if (this.imageAdjustmentGesture) this.commitImageAdjustmentGesture();
+		if (this.layerEffectsGesture) this.commitLayerEffectsGesture();
 		this.pageColorGradeGesture = {
 			beforeDocument: this.document,
 			beforeContext: this.historyContext(),
@@ -818,10 +835,103 @@ export class ImageEditorController {
 		this.historyRevision++;
 	}
 
+	beginLayerEffectsGesture(layerID: string): void {
+		if (!this.document || !this.canEdit || this.isLayerLocked(layerID)) return;
+		if (this.layerEffectsGesture?.layerID === layerID) return;
+		if (this.layerEffectsGesture) this.commitLayerEffectsGesture();
+		if (this.imageAdjustmentGesture) this.commitImageAdjustmentGesture();
+		if (this.pageColorGradeGesture) this.commitPageColorGradeGesture();
+		this.layerEffectsGesture = {
+			beforeDocument: this.document,
+			beforeContext: this.historyContext(),
+			layerID
+		};
+		this.effectPreviewActive = true;
+	}
+
+	previewLayerEffects(
+		layerID: string,
+		updates: Pick<Partial<ImageEditorLayer>, 'effects' | 'mask'>
+	): void {
+		if (!this.document || !this.canEdit || this.isLayerLocked(layerID)) return;
+		if (updates.mask && !Number.isFinite(updates.mask.radius)) return;
+		this.beginLayerEffectsGesture(layerID);
+		const gesture = this.layerEffectsGesture;
+		if (!gesture) return;
+		let changed = false;
+		const pages = this.document.pages.map((page) => {
+			if (page.id !== this.activePageID) return page;
+			let pageChanged = false;
+			const layers = page.layers.map((layer) => {
+				if (layer.id !== gesture.layerID) return layer;
+				pageChanged = true;
+				const next: ImageEditorLayer = { ...layer };
+				if ('effects' in updates) next.effects = updates.effects;
+				if (updates.mask) {
+					next.mask = {
+						...updates.mask,
+						radius: Math.max(
+							0,
+							Math.min(updates.mask.radius, imageEditorMaskRadiusLimit(layer.transform))
+						)
+					};
+				} else if ('mask' in updates) {
+					next.mask = updates.mask;
+				}
+				return next;
+			});
+			if (!pageChanged) return page;
+			changed = true;
+			return { ...page, layers };
+		});
+		if (!changed) return;
+		this.document = { ...this.document, pages };
+		this.historyRevision++;
+	}
+
+	commitLayerEffectsGesture(): void {
+		const gesture = this.layerEffectsGesture;
+		if (!gesture || !this.document) return;
+		this.layerEffectsGesture = null;
+		this.effectPreviewActive = false;
+		if (gesture.beforeDocument === this.document) return;
+		const beforeLayer = gesture.beforeDocument.pages
+			.find((page) => page.id === gesture.beforeContext.activePageID)
+			?.layers.find((layer) => layer.id === gesture.layerID);
+		const afterLayer = this.document.pages
+			.find((page) => page.id === gesture.beforeContext.activePageID)
+			?.layers.find((layer) => layer.id === gesture.layerID);
+		const beforeSerialized = JSON.stringify([beforeLayer?.effects, beforeLayer?.mask]);
+		const afterSerialized = JSON.stringify([afterLayer?.effects, afterLayer?.mask]);
+		if (beforeSerialized === afterSerialized) return;
+		this.history.checkpointShared(
+			'Change layer',
+			gesture.beforeDocument,
+			this.document,
+			(beforeSerialized.length + afterSerialized.length) * 2,
+			undefined,
+			gesture.beforeContext,
+			this.historyContext()
+		);
+		this.historyRevision++;
+		this.emitChange();
+	}
+
+	cancelLayerEffectsGesture(): void {
+		const gesture = this.layerEffectsGesture;
+		if (!gesture) return;
+		this.layerEffectsGesture = null;
+		this.effectPreviewActive = false;
+		this.document = gesture.beforeDocument;
+		this.restoreHistoryContext(gesture.beforeContext);
+		this.historyRevision++;
+	}
+
 	undo(): void {
 		if (!this.canEdit) return;
 		this.commitImageAdjustmentGesture();
 		this.commitPageColorGradeGesture();
+		this.commitLayerEffectsGesture();
 		if (this.floatingPixelSelection) {
 			this.cancelFloatingPixelSelection();
 			return;
@@ -840,6 +950,7 @@ export class ImageEditorController {
 		if (!this.canEdit) return;
 		this.commitImageAdjustmentGesture();
 		this.commitPageColorGradeGesture();
+		this.commitLayerEffectsGesture();
 		if (this.floatingPixelSelection) return;
 		if (!this.document || !this.canRedo || !this.canEdit) return;
 		this.document = this.history.redo(this.document);
@@ -1791,7 +1902,8 @@ export class ImageEditorController {
 			!rasterPlanIsCurrent(plan, this.document) ||
 			this.activePageID !== plan.pageID ||
 			this.floatingPixelSelection ||
-			this.colorPreviewActive
+			this.colorPreviewActive ||
+			this.effectPreviewActive
 		)
 			return false;
 		const result = rasterResultLayer(plan, mediaID, bounds);

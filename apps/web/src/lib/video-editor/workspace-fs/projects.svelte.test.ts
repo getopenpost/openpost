@@ -7,6 +7,7 @@ import {
 } from '@openpost/editor-shared/workspace';
 import { createBlankProject } from '../project/defaults';
 import type { Project } from '../project/types';
+import { editorSession } from '../editor.svelte';
 import { createProject, ProjectNotFoundError, updateProject } from './projects';
 
 const FOLDER = `projects-${crypto.randomUUID()}`;
@@ -59,4 +60,23 @@ it('does not bring back a project another tab deleted', async () => {
 		.getDirectoryHandle('projects')
 		.then((projects) => projects.removeEntry(project.id, { recursive: true }));
 	await expect(save('Second')).rejects.toBeInstanceOf(ProjectNotFoundError);
+});
+
+it('reports a project deleted elsewhere once, not on every edit', async () => {
+	const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+	vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+	await editorSession.load(project.id);
+	await root
+		.getDirectoryHandle('projects')
+		.then((projects) => projects.removeEntry(project.id, { recursive: true }));
+	try {
+		for (let edit = 0; edit < 3; edit++) {
+			await expect(editorSession.saveNow()).rejects.toBeInstanceOf(ProjectNotFoundError);
+		}
+		expect(reported).toHaveBeenCalledOnce();
+		expect(editorSession.saveError).not.toBe('');
+	} finally {
+		editorSession.stopAutosaveTimers();
+		editorSession.project = null;
+	}
 });

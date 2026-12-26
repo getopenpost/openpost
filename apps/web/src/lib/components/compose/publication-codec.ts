@@ -248,7 +248,6 @@ export function hydrateCanonicalPublication(
 	const segmentSettingsByPost: Record<string, Record<string, ComposerSettings>> = {};
 	const mediaSettingsByAccount: Record<string, Record<string, ComposerSettings>> = {};
 	for (const rendition of renditions) {
-		const hydratedSegmentIDs = new Set<string>();
 		const renditionSegments = [...(rendition.segments ?? [])].sort(
 			(left, right) => left.position - right.position
 		);
@@ -259,19 +258,6 @@ export function hydrateCanonicalPublication(
 			);
 			const post = posts[canonicalIndex >= 0 ? canonicalIndex : index];
 			if (!post) continue;
-			if (hydratedSegmentIDs.has(segment.publication_segment_id)) {
-				if (segment.body.trim()) {
-					segmentSettingsByPost[post.key] = {
-						...(segmentSettingsByPost[post.key] ?? {}),
-						[rendition.social_account_id]: {
-							...(segmentSettingsByPost[post.key]?.[rendition.social_account_id] ?? {}),
-							first_comment: segment.body
-						}
-					};
-				}
-				continue;
-			}
-			hydratedSegmentIDs.add(segment.publication_segment_id);
 			segmentSettingsByPost[post.key] = {
 				...(segmentSettingsByPost[post.key] ?? {}),
 				[rendition.social_account_id]: parseComposerSettingsRecord(segment.settings ?? {})
@@ -478,8 +464,7 @@ export function buildComposerPublicationPayload<
 		if (!source) continue;
 		const strategy = resolvedCapabilities[rendition.social_account_id]?.segment_strategy;
 		rendition.segments = rendition.segments.map((segment, index) => {
-			const joinsSegments = index === 0 && posts.length > 1 && strategy === 'join';
-			if (index > 0 && posts.length > 1 && strategy === 'join') return segment;
+			const joinsSegments = posts.length > 1 && strategy === 'join';
 			const sourcePosts = joinsSegments ? posts : posts[index] ? [posts[index]] : [];
 			if (sourcePosts.length === 0) return segment;
 			const sourceVariants = sourcePosts.map((post) => source[post.key]).filter(Boolean);

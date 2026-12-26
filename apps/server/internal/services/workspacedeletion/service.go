@@ -7,8 +7,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -247,31 +250,35 @@ type deletionDB interface {
 }
 
 func (s *Service) blockers(ctx context.Context, db deletionDB, workspace *models.Workspace) ([]Blocker, error) {
-	blockers := []Blocker{}
-	count, err := db.NewSelect().Model((*models.Workspace)(nil)).Where("organization_id = ?", workspace.OrganizationID).Count(ctx)
+	var state struct {
+		WorkspaceCount int64 `bun:"workspace_count"`
+		ActiveBilling  bool  `bun:"active_billing"`
+		PendingWrites  bool  `bun:"pending_writes"`
+	}
+	err := db.NewRaw(`SELECT
+			(SELECT count(*) FROM workspaces WHERE organization_id = ?0) AS workspace_count,
+			EXISTS (SELECT 1 FROM billing_subscriptions WHERE workspace_id = ?1 AND LOWER(status) IN (?2)) AS active_billing,
+			EXISTS (SELECT 1 FROM provider_write_attempts WHERE workspace_id = ?1 AND status IN (?3)) AS pending_writes`,
+		workspace.OrganizationID,
+		workspace.ID,
+		bun.List([]string{"active", "trialing", "past_due"}),
+		bun.List([]string{"prepared", "sending", "ambiguous"}),
+	).Scan(ctx, &state)
 	if err != nil {
 		return nil, err
 	}
-	if count <= 1 {
+	blockers := []Blocker{}
+	if state.WorkspaceCount <= 1 {
 		blockers = append(blockers, Blocker{Code: "final_workspace", Message: "Create another Workspace before deleting the Organization's final Workspace"})
 	}
-	active, err := db.NewSelect().Model((*models.BillingSubscription)(nil)).Where("workspace_id = ? AND LOWER(status) IN (?)", workspace.ID, bun.List([]string{"active", "trialing", "past_due"})).Exists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if active {
+	if state.ActiveBilling {
 		blockers = append(blockers, Blocker{Code: "active_billing", Message: "Move or cancel the active billing subscription before deleting this Workspace"})
-	}
-	writes, err := db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).Where("workspace_id = ? AND status IN (?)", workspace.ID, bun.List([]string{"prepared", "sending", "ambiguous"})).Exists(ctx)
-	if err != nil {
-		return nil, err
 	}
 	jobWrites, cleanup, err := s.jobBlockers(ctx, db, workspace.ID)
 	if err != nil {
 		return nil, err
 	}
-	writes = writes || jobWrites
-	if writes {
+	if state.PendingWrites || jobWrites {
 		blockers = append(blockers, Blocker{Code: "pending_external_writes", Message: "Wait for publishing and provider actions to finish or resolve them before deleting this Workspace"})
 	}
 	if cleanup {
@@ -281,15 +288,7 @@ func (s *Service) blockers(ctx context.Context, db deletionDB, workspace *models
 }
 
 func (s *Service) jobBlockers(ctx context.Context, db deletionDB, workspaceID string) (bool, bool, error) {
-	objectKeys, err := storedObjectKeys(ctx, db, workspaceID)
-	if err != nil {
-		return false, false, err
-	}
-	references, err := loadDeletionReferences(ctx, db, []string{workspaceID}, objectKeys, s.decryptor)
-	if err != nil {
-		return false, false, err
-	}
-	pending, cleanup, err := inspectReferencedJobs(ctx, db, references)
+	pending, cleanup, err := inspectWorkspaceJobs(ctx, db, []string{workspaceID}, nil, s.decryptor)
 	return pending > 0, cleanup > 0, err
 }
 
@@ -300,7 +299,6 @@ func storedObjectKeys(ctx context.Context, db deletionDB, workspaceID string) ([
 // StoredObjectKeys returns the durable blob keys owned by the supplied
 // Workspaces so their database rows and cleanup jobs can be committed together.
 func StoredObjectKeys(ctx context.Context, db deletionDB, workspaceIDs []string) ([]string, error) {
-	keys := map[string]struct{}{}
 	var media []models.MediaAttachment
 	if len(workspaceIDs) == 0 {
 		return []string{}, nil
@@ -308,6 +306,17 @@ func StoredObjectKeys(ctx context.Context, db deletionDB, workspaceIDs []string)
 	if err := db.NewSelect().Model(&media).Column("file_path", "thumbnail_object_key", "thumbnails").Where("workspace_id IN (?)", bun.List(workspaceIDs)).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
+	keys := extractMediaObjectKeys(media)
+	ordered := make([]string, 0, len(keys))
+	for key := range keys {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	return ordered, nil
+}
+
+func extractMediaObjectKeys(media []models.MediaAttachment) map[string]struct{} {
+	keys := make(map[string]struct{}, len(media))
 	for _, item := range media {
 		fileKey := ""
 		if strings.TrimSpace(item.FilePath) != "" {
@@ -327,12 +336,7 @@ func StoredObjectKeys(ctx context.Context, db deletionDB, workspaceIDs []string)
 			}
 		}
 	}
-	ordered := make([]string, 0, len(keys))
-	for key := range keys {
-		ordered = append(ordered, key)
-	}
-	sort.Strings(ordered)
-	return ordered, nil
+	return keys
 }
 
 type PendingWork struct {
@@ -351,16 +355,7 @@ func InspectPendingWorkWithReferences(ctx context.Context, db deletionDB, worksp
 		return result, err
 	}
 	result.ProviderWrites = int(count)
-	keys, err := StoredObjectKeys(ctx, db, workspaceIDs)
-	if err != nil {
-		return result, err
-	}
-	references, err := loadDeletionReferences(ctx, db, workspaceIDs, keys, firstDecryptor(decryptors))
-	if err != nil {
-		return result, err
-	}
-	references = append(references, extraReferences...)
-	result.Jobs, result.CleanupJobs, err = inspectReferencedJobs(ctx, db, references)
+	result.Jobs, result.CleanupJobs, err = inspectWorkspaceJobs(ctx, db, workspaceIDs, extraReferences, firstDecryptor(decryptors))
 	if err != nil {
 		return result, err
 	}
@@ -383,27 +378,133 @@ const jobReferencePredicate = `(id = ANY(?0) OR scope_id = ANY(?0) OR EXISTS (
 	SELECT 1 FROM jsonb_path_query(payload, 'strict $.**') AS value
 	WHERE jsonb_typeof(value) = 'string' AND value #>> '{}' = ANY(?0)))`
 
-// inspectReferencedJobs counts unfinished jobs that reference the deleted
-// records: cleanup jobs that are due or running, and every other job except
-// future media cleanup, which the deletion supersedes.
-func inspectReferencedJobs(ctx context.Context, db deletionDB, references []string) (int, int, error) {
-	references = nonEmptyReferences(references)
-	if len(references) == 0 {
+type unfinishedJob struct {
+	ID      string `bun:"id"`
+	Type    string `bun:"type"`
+	ScopeID string `bun:"scope_id"`
+	Payload string `bun:"payload"`
+}
+
+// inspectWorkspaceJobs counts unfinished jobs that reference the Workspaces'
+// records or extraReferences, by the rule of jobReferencePredicate: cleanup
+// jobs that are due or running, and every other job except future media
+// cleanup, which the deletion supersedes. Few jobs are unfinished while a
+// Workspace can own tens of thousands of records, so it looks up what the jobs
+// name instead of loading every record.
+func inspectWorkspaceJobs(ctx context.Context, db deletionDB, workspaceIDs, extraReferences []string, decryptor AcceptURLDecryptor) (int, int, error) {
+	var jobs []unfinishedJob
+	err := db.NewRaw(`SELECT id, type, scope_id, payload
+		FROM jobs
+		WHERE status IN (?0, ?1)
+		  AND NOT (type = ?2 AND status = ?0 AND run_at > ?3)`,
+		jobregistry.StatusPending, jobregistry.StatusProcessing, jobregistry.TypeMediaCleanup, time.Now().UTC(),
+	).Scan(ctx, &jobs)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, err
+	}
+	if len(jobs) == 0 {
 		return 0, 0, nil
 	}
-	var counts struct {
-		Pending int `bun:"pending"`
-		Cleanup int `bun:"cleanup"`
+	namesByJob := make([][]string, len(jobs))
+	names := []string{}
+	for i, job := range jobs {
+		if namesByJob[i], err = job.names(); err != nil {
+			return 0, 0, err
+		}
+		names = append(names, namesByJob[i]...)
 	}
-	err := db.NewRaw(`SELECT
-			count(*) FILTER (WHERE type NOT IN (?1, ?2)) AS pending,
-			count(*) FILTER (WHERE type = ?1 OR (type = ?2 AND (status = ?3 OR run_at <= ?4))) AS cleanup
-		FROM jobs
-		WHERE status IN (?5, ?3) AND `+jobReferencePredicate,
-		pgdialect.Array(references), jobregistry.TypeStorageDelete, jobregistry.TypeMediaCleanup,
-		jobregistry.StatusProcessing, time.Now().UTC(), jobregistry.StatusPending,
-	).Scan(ctx, &counts)
-	return counts.Pending, counts.Cleanup, err
+	references, err := namedReferences(ctx, db, workspaceIDs, names, decryptor)
+	if err != nil {
+		return 0, 0, err
+	}
+	deleted := make(map[string]bool, len(references)+len(extraReferences))
+	for _, reference := range nonEmptyReferences(append(references, extraReferences...)) {
+		deleted[reference] = true
+	}
+	var pending, cleanup int
+	for i, job := range jobs {
+		if !slices.ContainsFunc(namesByJob[i], func(name string) bool { return deleted[name] }) {
+			continue
+		}
+		if job.Type == jobregistry.TypeStorageDelete || job.Type == jobregistry.TypeMediaCleanup {
+			cleanup++
+		} else {
+			pending++
+		}
+	}
+	return pending, cleanup, nil
+}
+
+// namedReferences returns the deletion references that appear in names. It
+// must find everything loadDeletionReferences would.
+func namedReferences(ctx context.Context, db deletionDB, workspaceIDs, names []string, decryptor AcceptURLDecryptor) ([]string, error) {
+	if len(workspaceIDs) == 0 {
+		return nil, nil
+	}
+	var ids []string
+	if err := db.NewRaw(`SELECT id FROM (`+workspaceReferencesQuery+`) AS reference (id) WHERE id = ANY(?1)`,
+		pgdialect.Array(workspaceIDs), pgdialect.Array(names)).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	objectKeys, err := namedObjectKeys(ctx, db, workspaceIDs, names)
+	if err != nil {
+		return nil, err
+	}
+	legacyJobIDs, err := legacyInvitationDeliveryJobIDsMatching(ctx, db, workspaceIDs, names, decryptor)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(workspaceIDs, ids, objectKeys, legacyJobIDs), nil
+}
+
+// names lists every string that can name a record: the job's id, its scope and
+// each string value anywhere in its payload.
+func (j unfinishedJob) names() ([]string, error) {
+	names := []string{j.ID, j.ScopeID}
+	var payload any
+	decoder := json.NewDecoder(strings.NewReader(j.Payload))
+	decoder.UseNumber() // A number no float can hold is still valid jsonb.
+	if err := decoder.Decode(&payload); err != nil {
+		return nil, fmt.Errorf("read the payload of job %s: %w", j.ID, err)
+	}
+	collectJSONStrings(payload, func(value string) { names = append(names, value) })
+	return names, nil
+}
+
+func collectJSONStrings(node any, add func(string)) {
+	switch value := node.(type) {
+	case string:
+		add(value)
+	case []any:
+		for _, item := range value {
+			collectJSONStrings(item, add)
+		}
+	case map[string]any:
+		for _, item := range value {
+			collectJSONStrings(item, add)
+		}
+	}
+}
+
+// namedObjectKeys returns the stored object keys that appear in names. SQL only
+// narrows the rows and must keep every row extractMediaObjectKeys could match.
+func namedObjectKeys(ctx context.Context, db deletionDB, workspaceIDs, names []string) ([]string, error) {
+	var media []models.MediaAttachment
+	err := db.NewRaw(`SELECT file_path, thumbnail_object_key, thumbnails
+		FROM media_attachments
+		WHERE workspace_id = ANY(?0) AND (
+			thumbnail_object_key = ANY(?1)
+			OR rtrim(file_path, '/') = ''
+			OR substring(rtrim(file_path, '/') FROM '[^/]*$') = ANY(?1)
+			OR (jsonb_typeof(thumbnails) = 'object' AND EXISTS (
+				SELECT 1 FROM jsonb_each_text(thumbnails) AS thumbnail WHERE thumbnail.value = ANY(?1)))
+		)`,
+		pgdialect.Array(workspaceIDs), pgdialect.Array(names),
+	).Scan(ctx, &media)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return slices.Collect(maps.Keys(extractMediaObjectKeys(media))), nil
 }
 
 // OrganizationBillingReferences returns the billing identifiers that jobs of
@@ -457,8 +558,12 @@ func loadDeletionReferences(ctx context.Context, db deletionDB, workspaceIDs, ob
 	return append(append(refs, ids...), legacyJobIDs...), nil
 }
 
-//nolint:gocyclo // Each legacy-field and cryptographic boundary check must fail closed.
 func legacyInvitationDeliveryJobIDs(ctx context.Context, db deletionDB, workspaceIDs []string, decryptor AcceptURLDecryptor) ([]string, error) {
+	return legacyInvitationDeliveryJobIDsMatching(ctx, db, workspaceIDs, nil, decryptor)
+}
+
+//nolint:gocyclo // Each legacy-field and cryptographic boundary check must fail closed.
+func legacyInvitationDeliveryJobIDsMatching(ctx context.Context, db deletionDB, workspaceIDs, candidateJobIDs []string, decryptor AcceptURLDecryptor) ([]string, error) {
 	if decryptor == nil {
 		return []string{}, nil
 	}
@@ -477,11 +582,14 @@ func legacyInvitationDeliveryJobIDs(ctx context.Context, db deletionDB, workspac
 	// Legacy invitation emails name neither the invitation nor the Workspace;
 	// only their encrypted accept URL ties them to one.
 	var jobs []models.Job
-	if err := db.NewSelect().Model(&jobs).Column("id", "payload").
+	query := db.NewSelect().Model(&jobs).Column("id", "payload").
 		Where("type = ?", jobregistry.TypeNotificationEmail).
 		Where("COALESCE(payload->>'invitation_id', '') = '' AND COALESCE(payload->>'workspace_id', '') = ''").
-		Where("COALESCE(payload->>'accept_url_encrypted', '') <> ''").
-		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		Where("COALESCE(payload->>'accept_url_encrypted', '') <> ''")
+	if candidateJobIDs != nil {
+		query = query.Where("id = ANY(?)", pgdialect.Array(candidateJobIDs))
+	}
+	if err := query.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	jobIDs := []string{}

@@ -391,7 +391,7 @@ func (h *PublicationHandler) retryFailedRenditions(api huma.API) {
 		Method:      http.MethodPost,
 		Path:        "/publications/{id}/retry-failed",
 		Summary:     "Retry every retryable failed publication destination",
-		Description: "Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
+		Description: "Queues one delivery job for each failed destination that can be sent again. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 409},

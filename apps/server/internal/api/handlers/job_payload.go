@@ -1,5 +1,22 @@
 package handlers
 
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/openpost/backend/internal/models"
+)
+
+// jobRenditionID names the destination a delivery job sends. It is empty for
+// other jobs and for jobs an older release queued for a whole post.
+func jobRenditionID(job models.Job) string {
+	var payload struct {
+		RenditionID string `json:"rendition_id"`
+	}
+	_ = json.Unmarshal([]byte(job.Payload), &payload)
+	return strings.TrimSpace(payload.RenditionID)
+}
+
 func primaryPublishPublicationJobWhere() string {
 	return "type = ? AND scope_id = ? AND COALESCE(payload ->> 'action', '') = ''"
 }

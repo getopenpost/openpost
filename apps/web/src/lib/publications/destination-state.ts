@@ -12,6 +12,14 @@ export function destinationUrl(destination: Destination): string {
 	return destination.delivery?.external_url || destination.external_url || '';
 }
 
+/** Why the first comment is missing under a post that is live. */
+export function firstCommentProblem(destination: Destination): string {
+	const failed = destination.segments?.find(
+		(segment) => segment.first_comment?.status === 'failed'
+	);
+	return failed?.first_comment?.error_message ?? '';
+}
+
 export function destinationState(destination: Destination): SendState {
 	switch (destination.delivery?.state || destination.status) {
 		case 'live':

@@ -110,7 +110,7 @@ func TestAnalyticsRepurposeRequiresEditorAndKeepsOpaqueReferencesWorkspaceScoped
 
 func TestAnalyticsOverviewAllowsViewerButRefreshRequiresEditor(t *testing.T) {
 	t.Parallel()
-	db := newAnalyticsHandlerTestDB(t, "ws-1")
+	db := newAnalyticsHandlerTestDB(t, "ws-1", "ws-2")
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
@@ -161,6 +161,18 @@ func TestAnalyticsOverviewAllowsViewerButRefreshRequiresEditor(t *testing.T) {
 	require.Equal(t, platform.AnalyticsMetricUnitCount, overview.Accounts[0].MetricMetadata[platform.MetricFollowers].Unit)
 	require.Equal(t, platform.AnalyticsMetricAggregationCurrentSnapshot, overview.Accounts[0].MetricMetadata[platform.MetricFollowers].Aggregation)
 	require.Equal(t, "x", overview.Accounts[0].MetricMetadata[platform.MetricFollowers].Source)
+
+	for path, status := range map[string]int{
+		"workspace_id=ws-1&days=30&step=7&measure=engagement": http.StatusOK,
+		"workspace_id=ws-1&days=12":                           http.StatusBadRequest,
+		"workspace_id=ws-2&days=30":                           http.StatusForbidden,
+	} {
+		request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/analytics/top-posts?"+path, nil)
+		request.Header.Set("Authorization", "Bearer web-token")
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, request)
+		require.Equal(t, status, response.Code, path+": "+response.Body.String())
+	}
 
 	body := bytes.NewBufferString(`{"workspace_id":"ws-1"}`)
 	refreshRequest := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/analytics/refresh", body)

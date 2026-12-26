@@ -47,6 +47,8 @@
 		onActivate(value === 'all' ? null : value);
 	}
 
+	let overflowFrame: number | null = null;
+
 	function measureOverflow() {
 		const tabs = tabsElement;
 		if (!tabs) return;
@@ -57,6 +59,14 @@
 		overflowEnd = scrolled < maximum - 1;
 	}
 
+	function scheduleMeasureOverflow() {
+		if (overflowFrame !== null) return;
+		overflowFrame = requestAnimationFrame(() => {
+			overflowFrame = null;
+			measureOverflow();
+		});
+	}
+
 	function scrollTabs(direction: 'start' | 'end') {
 		const tabs = tabsElement;
 		if (!tabs) return;
@@ -65,9 +75,15 @@
 	}
 
 	function observeTabs(node: HTMLElement) {
-		const observer = new ResizeObserver(measureOverflow);
+		const observer = new ResizeObserver(scheduleMeasureOverflow);
 		observer.observe(node);
-		return () => observer.disconnect();
+		return () => {
+			if (overflowFrame !== null) {
+				cancelAnimationFrame(overflowFrame);
+				overflowFrame = null;
+			}
+			observer.disconnect();
+		};
 	}
 
 	// Names and marks change how far the row reaches without resizing it.
@@ -127,7 +143,7 @@
 			bind:ref={tabsElement}
 			class="destination-tabs-scrollbar w-full min-w-0 justify-start gap-1 overflow-x-auto"
 			style={fadeMask ? `mask-image:${fadeMask};-webkit-mask-image:${fadeMask}` : undefined}
-			onscroll={measureOverflow}
+			onscroll={scheduleMeasureOverflow}
 			aria-label={m.common_destinations()}
 		>
 			<TabsTrigger id="composer-destination-all" value="all" class="max-w-full flex-none px-3">

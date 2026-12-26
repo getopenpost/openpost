@@ -4,6 +4,7 @@ import { imageEditorLayerRenderOrder, imageEditorPageBackground } from './docume
 import type { FabricModule, FabricObject, FabricStaticCanvas } from './fabric-types';
 import { GifFrames } from './gif-frames';
 import { ImagePixelRenderer } from './image-pixels';
+import type { LivePixelKernel } from './live-pixel-kernel';
 import { createLayerDecorations, placeLayerDecorations } from './layer-decorations';
 import { applyLayerCompositing, applyLayerMask } from './layer-effects';
 import {
@@ -115,7 +116,10 @@ export class PageScene {
 	async sync(
 		document: ImageEditorDocument,
 		page: ImageEditorPage,
-		animation?: { timeMs: number; frameOverrides?: Readonly<Record<string, number>> }
+		animation?: {
+			timeMs: number;
+			frameOverrides?: Readonly<Record<string, number>>;
+		}
 	): Promise<void> {
 		if (animation) this.gifs.show(animation.timeMs, animation.frameOverrides);
 		if (!this.canvas) return;
@@ -162,6 +166,10 @@ export class PageScene {
 	/** Whether photos draw from all their pixels. */
 	protected get exact(): boolean {
 		return this.scale === 1;
+	}
+
+	protected get liveKernel(): LivePixelKernel | null {
+		return this.pixels?.liveKernel ?? null;
 	}
 
 	protected createCanvas(fabric: FabricModule): FabricStaticCanvas {
@@ -223,7 +231,11 @@ export class PageScene {
 
 	/** What the pointer can do with a layer's object. */
 	protected interaction(layer: ImageEditorLayer): Partial<FabricObject> {
-		return { visible: this.tree.isVisible(layer), selectable: false, evented: false };
+		return {
+			visible: this.tree.isVisible(layer),
+			selectable: false,
+			evented: false
+		};
 	}
 
 	protected objectStyle(): Partial<FabricObject> {
@@ -372,9 +384,10 @@ export class PageScene {
 		if (this.curvedText.needsRefresh(object)) return this.refreshCurve(layer, object, sequence);
 		// Ancestor edits change inherited flags without changing the child artwork.
 		const interaction = this.interaction(layer);
-		object.set(interaction);
+		if (interactionChanged(object, interaction)) object.set(interaction);
 		for (const decoration of this.decorations.get(layer.id) ?? [])
-			decoration.set({ visible: interaction.visible });
+			if (decoration.visible !== interaction.visible)
+				decoration.set({ visible: interaction.visible });
 	}
 
 	private async replaceLayer(
@@ -525,6 +538,7 @@ export class PageScene {
 	protected removeLayer(id: string): void {
 		const object = this.objects.get(id);
 		if (!object) return;
+		object.__imageEditorPhoto?.forget();
 		this.canvas?.remove(object, ...(this.decorations.get(id) ?? []));
 		object.dispose();
 		this.objects.delete(id);
@@ -533,11 +547,13 @@ export class PageScene {
 	}
 
 	protected forgetObjects(): void {
+		for (const object of this.objects.values()) object.__imageEditorPhoto?.forget();
 		this.objects.clear();
 		this.decorations.clear();
 		this.drawnLayers.clear();
 		this.background = null;
 		this.drawnBackground = null;
+		this.pixels?.releaseLive();
 	}
 
 	private finishFrame = (): void => {
@@ -548,11 +564,26 @@ export class PageScene {
 			grade &&
 			!this.pageUngraded &&
 			hasEditorColorGrade(grade) &&
-			!this.pixels?.gradeCanvas(this.element, grade)
+			!this.pixels?.gradeCanvas(this.element, grade, !this.exact)
 		)
 			this.failed(this.page.id);
 		this.didRenderFrame();
 	};
+}
+
+function interactionChanged(object: FabricObject, next: Partial<FabricObject>): boolean {
+	return (
+		(next.visible !== undefined && object.visible !== next.visible) ||
+		(next.selectable !== undefined && object.selectable !== next.selectable) ||
+		(next.evented !== undefined && object.evented !== next.evented) ||
+		(next.hasControls !== undefined && object.hasControls !== next.hasControls) ||
+		(next.hasBorders !== undefined && object.hasBorders !== next.hasBorders) ||
+		(next.lockMovementX !== undefined && object.lockMovementX !== next.lockMovementX) ||
+		(next.lockMovementY !== undefined && object.lockMovementY !== next.lockMovementY) ||
+		(next.lockRotation !== undefined && object.lockRotation !== next.lockRotation) ||
+		(next.lockScalingX !== undefined && object.lockScalingX !== next.lockScalingX) ||
+		(next.lockScalingY !== undefined && object.lockScalingY !== next.lockScalingY)
+	);
 }
 
 function needsNewObject(previous: ImageEditorLayer, next: ImageEditorLayer): boolean {

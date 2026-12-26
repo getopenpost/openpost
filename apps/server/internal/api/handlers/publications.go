@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -237,13 +238,17 @@ type PublicationOutput struct {
 }
 
 type PublicationListOutput struct {
-	TotalCount int    `header:"X-Total-Count"`
-	Limit      int    `header:"X-Limit"`
-	Offset     int    `header:"X-Offset"`
-	NextOffset int    `header:"X-Next-Offset"`
-	NextCursor string `header:"X-Next-Cursor"`
-	HasMore    bool   `header:"X-Has-More"`
-	Body       []PublicationResponse
+	TotalCount     int    `header:"X-Total-Count"`
+	Limit          int    `header:"X-Limit"`
+	Offset         int    `header:"X-Offset"`
+	NextOffset     int    `header:"X-Next-Offset"`
+	NextCursor     string `header:"X-Next-Cursor"`
+	HasMore        bool   `header:"X-Has-More"`
+	ScheduledCount string `header:"X-Activity-Count-Scheduled" doc:"Workspace scheduled and publishing post count on the first page of an activity_bucket read"`
+	PublishedCount string `header:"X-Activity-Count-Published" doc:"Workspace published post count on the first page of an activity_bucket read"`
+	FailedCount    string `header:"X-Activity-Count-Failed" doc:"Workspace active failed post count on the first page of an activity_bucket read"`
+	DraftCount     string `header:"X-Activity-Count-Draft" doc:"Workspace unscheduled draft post count on the first page of an activity_bucket read"`
+	Body           []PublicationResponse
 }
 
 type PublicationValidationOutput struct {
@@ -262,7 +267,7 @@ type PublicationEventsOutput struct {
 type ActionOutput struct {
 	Body struct {
 		Message                 string                   `json:"message"`
-		JobID                   string                   `json:"job_id,omitempty"`
+		JobID                   string                   `json:"job_id,omitempty" doc:"First delivery job this action queued. Every destination has its own job, so read the publication for the outcome of all of them"`
 		Revision                int                      `json:"revision,omitempty"`
 		PublicationID           string                   `json:"publication_id,omitempty"`
 		Renditions              []RenditionActionOutcome `json:"renditions,omitempty" doc:"Exact destination outcomes after this action"`
@@ -397,19 +402,25 @@ func (h *PublicationHandler) listPublications(api huma.API) {
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *ListPublicationsInput) (*PublicationListOutput, error) {
-		userID := middleware.GetUserID(ctx)
-		page, err := h.publicationApplication().List(ctx, userID, *input)
+		page, err := h.publicationApplication().List(ctx, middleware.GetUserID(ctx), *input)
 		if err != nil {
 			return nil, err
 		}
 		if err := h.filterExternalPublicationPage(ctx, page.Publications); err != nil {
 			return nil, err
 		}
-		return &PublicationListOutput{
+		output := &PublicationListOutput{
 			TotalCount: page.TotalCount, Limit: page.Limit, Offset: page.Offset,
 			NextOffset: page.NextOffset, NextCursor: page.NextCursor, HasMore: page.HasMore,
 			Body: page.Publications,
-		}, nil
+		}
+		if counts := page.Counts; counts != nil {
+			output.ScheduledCount = strconv.Itoa(counts.Scheduled)
+			output.PublishedCount = strconv.Itoa(counts.Published)
+			output.FailedCount = strconv.Itoa(counts.Failed)
+			output.DraftCount = strconv.Itoa(counts.Draft)
+		}
+		return output, nil
 	})
 }
 
@@ -532,48 +543,12 @@ func (h *PublicationHandler) updatePublication(api huma.API) {
 			}
 			return &PublicationOutput{Body: resp}, nil
 		}
-		if err := h.publicationApplication().Update(ctx, userID, input.PathID, input.Body); err != nil {
-			return nil, publicationMutationHTTPError(err, "failed to update publication")
-		}
-		resp, err := h.loadPublicationResponse(ctx, input.PathID, userID)
+		resp, err := h.publicationApplication().updateWithResponse(ctx, userID, input.PathID, input.Body)
 		if err != nil {
-			return nil, err
+			return nil, publicationMutationHTTPError(err, "failed to update publication")
 		}
 		return &PublicationOutput{Body: resp}, nil
 	})
-}
-
-func applyPublicationScheduleUpdate(
-	publication *models.Publication,
-	scheduledAtInput *time.Time,
-	clearSchedule bool,
-	now time.Time,
-) (bool, bool, error) {
-	if scheduledAtInput != nil && clearSchedule {
-		return false, false, errPublicationScheduleConflict
-	}
-	if scheduledAtInput == nil && !clearSchedule {
-		// Any edit increments the publication revision. A queued publication
-		// therefore needs a new job and receipt even when its time is unchanged.
-		return false, publication.Status == models.PublicationStatusScheduled, nil
-	}
-
-	wasScheduled := publication.Status == models.PublicationStatusScheduled
-	if clearSchedule {
-		publication.ScheduledAt = time.Time{}
-		publication.ActualRunAt = time.Time{}
-		publication.RandomDelayMinutes = 0
-		if wasScheduled {
-			publication.Status = models.PublicationStatusDraft
-		}
-		return true, false, nil
-	}
-
-	if err := validateFuturePublicationSchedule(*scheduledAtInput, now); err != nil {
-		return false, false, err
-	}
-	publication.ScheduledAt = *scheduledAtInput
-	return false, wasScheduled, nil
 }
 
 func applyPublicationFieldUpdates(publication *models.Publication, input PublicationUpdateBody) {

@@ -68,6 +68,14 @@ class ThemeDraft {
 	#drag: Drag | undefined;
 
 	theme = $derived(this.#work.theme);
+	/** Fonts a workspace kept to itself. The theme still names them. */
+	missingFonts = $derived([
+		...new Set(
+			this.theme.fonts
+				.filter(({ id }) => !this.fonts.some((file) => file.id === id))
+				.map(({ family }) => family)
+		)
+	]);
 	home = $derived(this.#work.home);
 
 	canUndo = $derived(this.#past.length > 0);

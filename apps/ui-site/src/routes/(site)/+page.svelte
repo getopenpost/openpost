@@ -16,7 +16,9 @@
 				class="px-4 pt-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:underline"
 				>{entry.name}</a
 			>
-			<div class="flex flex-1 flex-wrap items-center justify-center gap-3 overflow-hidden p-6">
+			<div
+				class="flex flex-1 flex-wrap content-center items-center justify-center gap-3 overflow-hidden p-6"
+			>
 				<Demo />
 			</div>
 		</section>

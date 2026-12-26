@@ -33,7 +33,7 @@ function editorWithText() {
 it('keeps the text size while its field is emptied to type a new one', async () => {
 	const { editor, text } = editorWithText();
 	const screen = await render(Fixture, { editor });
-	const size = screen.getByRole('spinbutton', { name: 'Size' });
+	const size = screen.getByRole('textbox', { name: 'Size' });
 	await userEvent.clear(size);
 	expect(text().font_size).toBe(90);
 	await userEvent.type(size, '120');

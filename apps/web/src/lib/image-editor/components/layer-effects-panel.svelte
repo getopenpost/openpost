@@ -5,9 +5,11 @@
 	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import {
+		ControlRow,
 		HintButton,
-		Knob,
-		EditorSlider as Slider
+		NumberControl,
+		SelectRow,
+		SliderRow
 	} from '#lib/components/editor-density/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -257,7 +259,7 @@
 			</IconTooltip>
 		</div>
 		{#if shadow}
-			<div class="space-y-3 border-t p-2">
+			<div class="space-y-1 border-t p-2">
 				{#if kind === 'drop_shadow'}
 					<div class="grid grid-cols-3 gap-1">
 						<Button variant="outline" size="xs" onclick={() => applyDropShadowPreset('soft')}>
@@ -271,80 +273,73 @@
 						</Button>
 					</div>
 				{/if}
-				<label class="grid gap-1 text-xs">
-					<span>{m.common_shadow_color()}</span>
-					<ColorPicker
-						size="xs"
-						label={m.common_shadow_color()}
-						value={shadow.color}
-						disabled={!editor.canEdit || layerLocked}
-						{brandColors}
-						recentColors={editor.recentColors}
-						onChange={(color) => updateShadow(kind, { color }, `${kind}-color:${layer.id}`)}
-						onCommit={(color) => editor.rememberColor(color)}
-					/>
-				</label>
-				<div class="grid gap-1 text-xs">
-					<span>{m.image_editor_shadow_opacity({ value: Math.round(shadow.opacity * 100) })}</span>
-					<Slider
-						label={m.image_editor_shadow_opacity({ value: Math.round(shadow.opacity * 100) })}
-						value={shadow.opacity}
+				<div class="flex flex-col">
+					<ControlRow label={m.image_editor_color()} disabled={!editor.canEdit || layerLocked}
+						><ColorPicker
+							size="xs"
+							triggerClass="flex-1"
+							label={m.common_shadow_color()}
+							value={shadow.color}
+							disabled={!editor.canEdit || layerLocked}
+							{brandColors}
+							recentColors={editor.recentColors}
+							onChange={(color) => updateShadow(kind, { color }, `${kind}-color:${layer.id}`)}
+							onCommit={(color) => editor.rememberColor(color)}
+						/></ControlRow
+					>
+					<ControlRow label={m.common_opacity()} disabled={!editor.canEdit || layerLocked}>
+						<SliderRow
+							showLabel={false}
+							class="min-w-0 flex-1"
+							valueWidth="calc(4rem - 1ch)"
+							label={m.image_editor_shadow_opacity({ value: Math.round(shadow.opacity * 100) })}
+							value={shadow.opacity}
+							max={1}
+							step={0.01}
+							displayScale={100}
+							precision={0}
+							suffix="%"
+							disabled={!editor.canEdit || layerLocked}
+							onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+							onValueChange={(opacity) => previewShadow(kind, { opacity })}
+							onValueCommit={(opacity) => commitShadow(kind, { opacity })}
+							onValueCancel={() => editor.cancelLayerEffectsGesture()}
+						/>
+					</ControlRow>
+					<NumberControl
+						label={m.common_shadow_blur()}
+						value={shadow.blur}
 						min={0}
-						max={1}
-						step={0.01}
+						max={100}
 						disabled={!editor.canEdit || layerLocked}
 						onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
-						oninput={(opacity) => previewShadow(kind, { opacity })}
-						oncommit={(opacity) => commitShadow(kind, { opacity })}
+						oninput={(blur) => previewShadow(kind, { blur })}
+						oncommit={(blur) => commitShadow(kind, { blur })}
 						oncancel={() => editor.cancelLayerEffectsGesture()}
 					/>
-				</div>
-				<div class="grid grid-cols-2 gap-3">
-					<div class="grid gap-1 text-xs">
-						<span>{m.common_shadow_blur()} · {Math.round(shadow.blur)}</span>
-						<Slider
-							label={m.common_shadow_blur()}
-							value={shadow.blur}
-							min={0}
-							max={100}
-							step={1}
-							disabled={!editor.canEdit || layerLocked}
-							onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
-							oninput={(blur) => previewShadow(kind, { blur })}
-							oncommit={(blur) => commitShadow(kind, { blur })}
-							oncancel={() => editor.cancelLayerEffectsGesture()}
-						/>
-					</div>
-					<div class="grid gap-1 text-xs">
-						<span>{m.common_distance()} · {Math.round(shadow.distance)}</span>
-						<Slider
-							label={m.common_distance()}
-							value={shadow.distance}
-							min={0}
-							max={200}
-							step={1}
-							disabled={!editor.canEdit || layerLocked}
-							onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
-							oninput={(distance) => previewShadow(kind, { distance })}
-							oncommit={(distance) => commitShadow(kind, { distance })}
-							oncancel={() => editor.cancelLayerEffectsGesture()}
-						/>
-					</div>
-				</div>
-				<div class="flex items-center gap-2">
-					<Knob
-						ariaLabel={m.image_editor_shadow_angle()}
+					<NumberControl
+						label={m.common_distance()}
+						value={shadow.distance}
+						min={0}
+						max={200}
+						disabled={!editor.canEdit || layerLocked}
+						onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+						oninput={(distance) => previewShadow(kind, { distance })}
+						oncommit={(distance) => commitShadow(kind, { distance })}
+						oncancel={() => editor.cancelLayerEffectsGesture()}
+					/>
+					<NumberControl
+						label={m.image_editor_shadow_angle()}
 						value={shadow.angle}
 						min={-180}
 						max={180}
-						step={1}
-						size={28}
+						unit="°"
 						disabled={!editor.canEdit || layerLocked}
-						onValueChange={(angle) => updateShadow(kind, { angle }, `${kind}-angle:${layer.id}`)}
+						onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+						oninput={(angle) => previewShadow(kind, { angle })}
+						oncommit={(angle) => commitShadow(kind, { angle })}
+						oncancel={() => editor.cancelLayerEffectsGesture()}
 					/>
-					<span class="text-xs tabular-nums"
-						>{m.image_editor_shadow_angle()} · {Math.round(shadow.angle)}°</span
-					>
 				</div>
 			</div>
 		{/if}
@@ -375,22 +370,17 @@
 	<Collapsible.Content class="space-y-3 pt-2.5">
 		{#if effectsOpen}
 			<LayerEffectPresets {layer} {canUseInnerShadow} {canUseStroke} />
-			<label class="grid gap-1 text-xs">
-				<span class="font-medium text-muted-foreground">{m.common_blend_mode()}</span>
-				<AppSelect
-					size="xs"
-					value={currentEffects().blend_mode}
-					ariaLabel={m.common_blend_mode()}
-					disabled={!editor.canEdit || layerLocked}
-					onValueChange={(value) => setBlendMode(value as ImageEditorBlendMode)}
-					options={blendModes.map((mode) => ({
-						value: mode,
-						label: blendLabel(mode),
-						hint: blendHint(mode)
-					}))}
-					class="w-full"
-				/>
-			</label>
+			<SelectRow
+				label={m.common_blend_mode()}
+				value={currentEffects().blend_mode}
+				disabled={!editor.canEdit || layerLocked}
+				onchange={(value) => setBlendMode(value as ImageEditorBlendMode)}
+				options={blendModes.map((mode) => ({
+					value: mode,
+					label: blendLabel(mode),
+					hint: blendHint(mode)
+				}))}
+			/>
 
 			{#if canUseStroke}
 				{@const stroke = currentEffects().stroke}
@@ -408,28 +398,24 @@
 						</Button>
 					</div>
 					{#if stroke}
-						<div class="space-y-3 border-t p-2">
-							<ColorPicker
-								size="xs"
-								label={m.common_border_color()}
-								value={stroke.color}
+						<div class="flex flex-col border-t px-2 py-1">
+							<ControlRow label={m.image_editor_color()} disabled={!editor.canEdit || layerLocked}
+								><ColorPicker
+									size="xs"
+									triggerClass="flex-1"
+									label={m.common_border_color()}
+									value={stroke.color}
+									disabled={!editor.canEdit || layerLocked}
+									{brandColors}
+									recentColors={editor.recentColors}
+									onChange={(color) => updateStroke({ color }, `stroke-color:${layer.id}`)}
+									onCommit={(color) => editor.rememberColor(color)}
+								/></ControlRow
+							>
+							<ControlRow
+								label={m.video_editor_property_position()}
 								disabled={!editor.canEdit || layerLocked}
-								{brandColors}
-								recentColors={editor.recentColors}
-								onChange={(color) => updateStroke({ color }, `stroke-color:${layer.id}`)}
-								onCommit={(color) => editor.rememberColor(color)}
-							/>
-							<label class="grid gap-1 text-xs">
-								<span class="inline-flex items-center gap-1 font-medium text-muted-foreground"
-									>{m.image_editor_border_position()}
-									{#if layer.type === 'image'}
-										<HintButton
-											label={m.image_editor_border_follows_content()}
-											hint={m.image_editor_border_follows_content()}
-										/>
-									{/if}
-								</span>
-								<AppSelect
+								><AppSelect
 									size="xs"
 									value={stroke.position}
 									ariaLabel={m.image_editor_border_position()}
@@ -443,101 +429,90 @@
 										{ value: 'center', label: m.image_editor_border_center() },
 										{ value: 'outside', label: m.image_editor_border_outside() }
 									]}
-									class="w-full"
+									class="min-w-0 flex-1"
 								/>
-							</label>
-							<div class="grid gap-1 text-xs">
-								<span class="font-medium text-muted-foreground tabular-nums"
-									>{m.common_stroke_width()} · {Math.round(stroke.width)}</span
-								>
-								<Slider
-									label={m.common_stroke_width()}
-									value={stroke.width}
-									min={1}
-									max={200}
-									step={1}
-									disabled={!editor.canEdit || layerLocked}
-									onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
-									oninput={(width) => previewEffects(nextStrokeEffects({ width }))}
-									oncommit={(width) => commitEffects(nextStrokeEffects({ width }))}
-									oncancel={() => editor.cancelLayerEffectsGesture()}
-								/>
-							</div>
-							<div class="grid gap-1 text-xs">
-								<span>{m.image_editor_opacity({ value: Math.round(stroke.opacity * 100) })}</span>
-								<Slider
-									label={m.image_editor_opacity({
-										value: Math.round(stroke.opacity * 100)
-									})}
+								{#if layer.type === 'image'}
+									<HintButton
+										label={m.image_editor_border_follows_content()}
+										hint={m.image_editor_border_follows_content()}
+									/>
+								{/if}
+							</ControlRow>
+							<NumberControl
+								label={m.common_stroke_width()}
+								value={stroke.width}
+								min={1}
+								max={200}
+								disabled={!editor.canEdit || layerLocked}
+								onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+								oninput={(width) => previewEffects(nextStrokeEffects({ width }))}
+								oncommit={(width) => commitEffects(nextStrokeEffects({ width }))}
+								oncancel={() => editor.cancelLayerEffectsGesture()}
+							/>
+							<ControlRow label={m.common_opacity()} disabled={!editor.canEdit || layerLocked}>
+								<SliderRow
+									showLabel={false}
+									class="min-w-0 flex-1"
+									valueWidth="calc(4rem - 1ch)"
+									label={m.image_editor_opacity({ value: Math.round(stroke.opacity * 100) })}
 									value={stroke.opacity}
-									min={0}
 									max={1}
 									step={0.01}
+									displayScale={100}
+									precision={0}
+									suffix="%"
 									disabled={!editor.canEdit || layerLocked}
 									onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
-									oninput={(opacity) => previewEffects(nextStrokeEffects({ opacity }))}
-									oncommit={(opacity) => commitEffects(nextStrokeEffects({ opacity }))}
-									oncancel={() => editor.cancelLayerEffectsGesture()}
+									onValueChange={(opacity) => previewEffects(nextStrokeEffects({ opacity }))}
+									onValueCommit={(opacity) => commitEffects(nextStrokeEffects({ opacity }))}
+									onValueCancel={() => editor.cancelLayerEffectsGesture()}
 								/>
-							</div>
+							</ControlRow>
 						</div>
 					{/if}
 				</div>
 			{/if}
 
 			{#if canMask}
-				<div class="space-y-2">
-					<label class="grid gap-1 text-xs">
-						<span class="font-medium text-muted-foreground">{m.image_editor_mask()}</span>
-						<AppSelect
-							size="xs"
-							value={layer.mask?.shape ?? 'none'}
-							ariaLabel={m.image_editor_mask()}
-							disabled={!editor.canEdit || layerLocked}
-							onValueChange={setMask}
-							options={[
-								{ value: 'none', label: m.image_editor_mask_none() },
-								{ value: 'rectangle', label: m.common_rectangle() },
-								{ value: 'rounded_rectangle', label: m.image_editor_mask_rounded() },
-								{ value: 'circle', label: m.common_circle() },
-								{ value: 'ellipse', label: m.common_ellipse() },
-								{ value: 'diamond', label: m.common_diamond() }
-							]}
-							class="w-full"
-						/>
-					</label>
+				<div class="flex flex-col">
+					<SelectRow
+						label={m.image_editor_mask()}
+						value={layer.mask?.shape ?? 'none'}
+						disabled={!editor.canEdit || layerLocked}
+						onchange={setMask}
+						options={[
+							{ value: 'none', label: m.image_editor_mask_none() },
+							{ value: 'rectangle', label: m.common_rectangle() },
+							{ value: 'rounded_rectangle', label: m.image_editor_mask_rounded() },
+							{ value: 'circle', label: m.common_circle() },
+							{ value: 'ellipse', label: m.common_ellipse() },
+							{ value: 'diamond', label: m.common_diamond() }
+						]}
+					/>
 					{#if layer.mask}
-						<div class="grid gap-1 text-xs">
-							<span>{m.image_editor_mask_inset()} · {Math.round(layer.mask.inset)}</span>
-							<Slider
-								label={m.image_editor_mask_inset()}
-								value={layer.mask.inset}
+						<NumberControl
+							label={m.image_editor_mask_inset()}
+							value={layer.mask.inset}
+							min={0}
+							max={Math.max(1, Math.min(layer.transform.width, layer.transform.height) / 2 - 1)}
+							disabled={!editor.canEdit || layerLocked}
+							onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
+							oninput={(inset) => previewMask({ inset })}
+							oncommit={(inset) => commitMask({ inset })}
+							oncancel={() => editor.cancelLayerEffectsGesture()}
+						/>
+						{#if layer.mask.shape === 'rounded_rectangle'}
+							<NumberControl
+								label={m.image_editor_mask_radius()}
+								value={layer.mask.radius}
 								min={0}
-								max={Math.max(1, Math.min(layer.transform.width, layer.transform.height) / 2 - 1)}
-								step={1}
+								max={Math.floor(imageEditorMaskRadiusLimit(layer.transform))}
 								disabled={!editor.canEdit || layerLocked}
 								onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
-								oninput={(inset) => previewMask({ inset })}
-								oncommit={(inset) => commitMask({ inset })}
+								oninput={(radius) => previewMask({ radius })}
+								oncommit={(radius) => commitMask({ radius })}
 								oncancel={() => editor.cancelLayerEffectsGesture()}
 							/>
-						</div>
-						{#if layer.mask.shape === 'rounded_rectangle'}
-							<div class="grid gap-1 text-xs">
-								<span>{m.image_editor_mask_radius()} · {Math.round(layer.mask.radius)}</span>
-								<Slider
-									label={m.image_editor_mask_radius()}
-									value={layer.mask.radius}
-									min={0}
-									max={Math.floor(imageEditorMaskRadiusLimit(layer.transform))}
-									step={1}
-									disabled={!editor.canEdit || layerLocked}
-									onbegin={() => editor.beginLayerEffectsGesture(layer.id)}
-									oninput={(radius) => previewMask({ radius })}
-									oncommit={(radius) => commitMask({ radius })}
-									oncancel={() => editor.cancelLayerEffectsGesture()}
-								/>
-							</div>
 						{/if}
 					{/if}
 				</div>

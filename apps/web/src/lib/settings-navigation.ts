@@ -152,7 +152,7 @@ const settingsDestinationDefinitions = [
 	{
 		id: 'branding',
 		group: 'organization',
-		label: m.settings_branding,
+		label: m.settings_name_logo_themes,
 		loadingVariant: 'form',
 		access: 'organization-admin',
 		aliases: ['app-branding']

@@ -7,8 +7,6 @@ import {
 	organizationThemesQueryOptions,
 	organizationThemesInfiniteQueryOptions,
 	resolvedThemeQueryOptions,
-	themeAssetsQueryOptions,
-	themeRevisionsQueryOptions,
 	themeSettingsQueryOptions,
 	type ResolvedThemeScheme,
 	type ThemeQueryAPI
@@ -147,50 +145,6 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 					})
 			});
 			return data;
-		},
-		async listThemeRevisions(workspaceId, organizationId, themeId, cursor, signal) {
-			const { data } = await queryGET({
-				signal,
-				fallback: m.load_failed_themes(),
-				request: (requestSignal) =>
-					transport.GET('/themes/{id}/revisions', {
-						params: {
-							path: { id: themeId },
-							query: themeLibraryQuery(organizationId, cursor)
-						},
-						signal: requestSignal
-					})
-			});
-			return data ?? { items: [], next_cursor: null };
-		},
-		async getThemeRevision(workspaceId, organizationId, themeId, revision, signal) {
-			const { data } = await queryGET({
-				signal,
-				fallback: m.load_failed_themes(),
-				request: (requestSignal) =>
-					transport.GET('/themes/{id}/revisions/{revision}', {
-						params: {
-							path: { id: themeId, revision },
-							query: { organization_id: organizationId }
-						},
-						signal: requestSignal
-					})
-			});
-			return data;
-		},
-		async listThemeAssets(workspaceId, organizationId, cursor, signal) {
-			const { data } = await queryGET({
-				signal,
-				fallback: m.load_failed_themes(),
-				request: (requestSignal) =>
-					transport.GET('/theme-assets', {
-						params: {
-							query: themeLibraryQuery(organizationId, cursor)
-						},
-						signal: requestSignal
-					})
-			});
-			return data ?? { items: [], next_cursor: null };
 		}
 	};
 }
@@ -225,17 +179,6 @@ export function themeResolvedOptions(workspaceID: string, scheme: ResolvedThemeS
 }
 export function themeSettingsOptions(workspaceID: string) {
 	return themeSettingsQueryOptions(themeQueryAPI, workspaceID);
-}
-export function themeRevisionsOptions(
-	workspaceID: string,
-	organizationID: string,
-	themeID: string,
-	cursor = ''
-) {
-	return themeRevisionsQueryOptions(themeQueryAPI, workspaceID, organizationID, themeID, cursor);
-}
-export function themeAssetsOptions(workspaceID: string, organizationID: string, cursor = '') {
-	return themeAssetsQueryOptions(themeQueryAPI, workspaceID, organizationID, cursor);
 }
 
 export function themeOrganizationThemesInfiniteOptions(

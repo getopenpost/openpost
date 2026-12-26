@@ -4,7 +4,7 @@ App branding lets an organization show its own name and logo instead of OpenPost
 
 ## Configure branding
 
-Organization owners and admins use **Settings → Organization → App name and logo**. There is one profile per organization: a name (it starts as the organization name) and an optional square logo. A checkbox switches it on or off for every workspace in the organization, client workspaces included. Switching it off keeps the name and logo for later. Workspace admins, members and clients do not see or change it; each workspace still has its own avatar.
+Organization owners and admins use **Settings → Organization → Name, logo and themes**. There is one profile per organization: a name (it starts as the organization name) and an optional square logo. A checkbox switches it on or off for every workspace in the organization, client workspaces included. Switching it off keeps the name and logo for later. Workspace admins, members and clients do not see or change it; each workspace still has its own avatar.
 
 Names contain 1 to 60 characters without control characters. Logos are square PNG, JPEG or WebP up to 1 MiB and 2048 pixels per side. The server decodes and normalizes them to PNG, strips embedded metadata, and rejects output larger than 1 MiB.
 

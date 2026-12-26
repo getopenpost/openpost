@@ -3,6 +3,7 @@
 	import { getCurrentLocale, onLocaleChange } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
 	import {
 		BUILT_IN_COLORS,
 		BUILT_IN_STYLES,
@@ -16,7 +17,6 @@
 		type ThemeStyleId,
 		type ThemeToneId
 	} from '@openpost/ui/themes/index';
-	import { parseThemeExternalErrorMessage } from './theme-editor-presenter';
 	import ThemeLibraryBuiltins from './theme-library-builtins.svelte';
 	import ThemeLibrarySwatches from './theme-library-swatches.svelte';
 	import {
@@ -46,7 +46,8 @@
 		workspaceSelectionLocked?: boolean;
 		scheme?: ThemeScheme;
 		canManageWorkspace?: boolean;
-		createHref?: string;
+		/** Opens the way to bring in a theme made elsewhere. */
+		onImport?: () => void;
 		/** Saves the choice for the workspace, or follows the organization when `reference` is null. */
 		onSelect?: (reference: ThemeReference | null, manifest: ThemeManifest) => Promise<void>;
 		/** Shows a theme on the page without saving it, or takes it off again. */
@@ -61,7 +62,7 @@
 		workspaceSelectionLocked = false,
 		scheme = 'light',
 		canManageWorkspace = false,
-		createHref,
+		onImport,
 		onSelect,
 		onTry
 	}: Props = $props();
@@ -101,7 +102,7 @@
 		const id = builtInThemeId(style, color, tone);
 		return builtInThemes.find((candidate) => candidate.manifest.id === id)?.manifest;
 	}
-	// Published organization themes sit beside the styles; drafts stay in Theme Studio.
+	// Published organization themes sit beside the styles; drafts stay in Settings, Branding.
 	const themeCards = $derived([
 		...BUILT_IN_STYLES.flatMap((style) => {
 			const chosen = selectedParts?.style === style.id;
@@ -230,10 +231,7 @@
 			}
 		} catch (error) {
 			next = null;
-			actionError = parseThemeExternalErrorMessage(
-				error,
-				m.theme_library_workspace_change_failed()
-			);
+			actionError = toUserMessage(error, m.theme_library_workspace_change_failed());
 		} finally {
 			choosing = null;
 		}
@@ -273,7 +271,7 @@
 				{scheme}
 				disabled={pickerDisabled}
 				describedBy="theme-library-scope"
-				{createHref}
+				{onImport}
 				onApply={pick}
 				onTry={tryOn}
 			/>

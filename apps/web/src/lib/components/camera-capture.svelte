@@ -255,7 +255,7 @@
 						value: device.deviceId,
 						label: device.label || m.camera_number({ number: index + 1 })
 					}))}
-					class="h-11 w-full"
+					class="w-full"
 				/>
 			</label>
 			<Button
@@ -279,7 +279,7 @@
 					{ value: '3', label: m.camera_seconds({ count: 3 }) },
 					{ value: '10', label: m.camera_seconds({ count: 10 }) }
 				]}
-				class="h-11 w-full"
+				class="w-full"
 			/>
 		</label>
 	{/if}

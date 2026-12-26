@@ -661,7 +661,7 @@
 							data-feedback-redact
 							value={impersonationURL}
 							readonly
-							class="font-mono text-xs"
+							class="font-mono"
 						/>
 						<Button variant="outline" onclick={copyImpersonationLink}>
 							{#if impersonationCopied}

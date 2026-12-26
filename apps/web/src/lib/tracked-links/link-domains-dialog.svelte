@@ -316,7 +316,6 @@
 							<div class="flex gap-2">
 								<Input
 									{id}
-									class="h-11 md:h-[var(--theme-control-height)]"
 									dir="ltr"
 									autocomplete="off"
 									autocapitalize="none"

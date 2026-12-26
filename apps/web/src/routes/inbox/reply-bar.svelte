@@ -92,7 +92,7 @@
 				bind:value
 				readonly={sending}
 				data-inbox-reply
-				class="max-h-[min(40dvh,16rem)] min-h-11 overflow-y-auto px-3 py-2.5 leading-5 md:text-sm md:leading-5"
+				class="max-h-[min(40dvh,16rem)] min-h-11 overflow-y-auto py-2.5"
 				{placeholder}
 				aria-label={placeholder}
 				aria-describedby="{formId}-meta"

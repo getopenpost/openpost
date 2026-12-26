@@ -254,13 +254,13 @@
 <div
 	class="workflow-token-editor {multiline
 		? ''
-		: 'workflow-token-single'} overflow-hidden rounded-md border bg-background transition-shadow focus-within:ring-2 focus-within:ring-ring {offered
+		: 'workflow-token-single'} overflow-hidden rounded-md border bg-field transition-shadow focus-within:ring-2 focus-within:ring-ring {offered
 		? over
 			? 'border-primary ring-2 ring-primary'
 			: 'border-primary/60 ring-2 ring-primary/25'
 		: invalid
 			? 'border-destructive'
-			: 'border-input'}"
+			: 'border-field-border'}"
 	role="presentation"
 	data-takes-variable={offered || undefined}
 	ondragover={(event) => {

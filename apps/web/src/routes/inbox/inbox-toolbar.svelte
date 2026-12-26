@@ -98,10 +98,7 @@
 							>{m.engagement_filter_platform()}</span
 						>
 						<Select.Root value={filters.platform || 'all'} onValueChange={selectPlatform}>
-							<Select.Trigger
-								class="h-11 w-full text-sm sm:h-9"
-								aria-labelledby="inbox-platform-label"
-							>
+							<Select.Trigger class="w-full" aria-labelledby="inbox-platform-label">
 								{filters.platform ? getPlatformName(filters.platform) : m.common_all_networks()}
 							</Select.Trigger>
 							<Select.Content>
@@ -119,7 +116,7 @@
 							onValueChange={(value: string) => update({ accountId: value === 'all' ? '' : value })}
 						>
 							<Select.Trigger
-								class="h-11 w-full text-sm sm:h-9"
+								class="w-full"
 								aria-label={selectedAccount
 									? `${m.analytics_account_filter()}: ${accountName(selectedAccount)}, ${getPlatformName(selectedAccount.platform)}`
 									: m.common_all_accounts()}

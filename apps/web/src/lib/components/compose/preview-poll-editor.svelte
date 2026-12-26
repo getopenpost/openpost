@@ -211,7 +211,8 @@
 			{#if value}<Select.Root value={mode} onValueChange={setMode}
 					><Select.Trigger
 						id={uid}
-						class="h-8 w-auto min-w-36"
+						size="sm"
+						class="w-auto min-w-36"
 						aria-label={m.compose_poll_account_version()}
 						>{mode === 'custom' || mode === 'legacy'
 							? m.compose_poll_custom()

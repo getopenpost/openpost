@@ -33,7 +33,7 @@
 		bind:value
 		{type}
 		class={cn(
-			'h-auto rounded-none border-0 bg-transparent px-0 pt-0 pb-2 text-xl font-semibold hover:bg-transparent focus-visible:bg-transparent focus-visible:ring-0 aria-invalid:ring-0 md:text-xl dark:aria-invalid:ring-0',
+			'h-auto rounded-none border-0 bg-transparent px-0 pt-0 pb-2 text-xl font-semibold hover:bg-transparent focus-visible:bg-transparent focus-visible:ring-0 aria-invalid:ring-0 dark:aria-invalid:ring-0 [@media(pointer:coarse)]:text-xl',
 			className
 		)}
 		{...restProps}

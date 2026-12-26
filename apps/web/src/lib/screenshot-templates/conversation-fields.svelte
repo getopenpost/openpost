@@ -245,7 +245,8 @@
 									value: person.id,
 									label: person.name || m.templates_participant()
 								}))}
-								class="h-8 min-w-0 flex-1"
+								size="sm"
+								class="min-w-0 flex-1"
 								onValueChange={(sender_id) => setSender(message.id, sender_id)}
 							/>
 						{/if}

@@ -105,7 +105,7 @@
 				rows={3}
 				maxlength={50000}
 				readonly={busy}
-				class="max-h-60 min-h-24 md:text-base/relaxed"
+				class="max-h-60 min-h-24 text-base/relaxed"
 				onkeydown={(event) => {
 					if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
 					event.preventDefault();

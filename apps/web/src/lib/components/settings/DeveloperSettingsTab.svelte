@@ -564,11 +564,7 @@
 								if (value && isAPITokenScope(value)) apiTokenScope = value;
 							}}
 						>
-							<Select.Trigger
-								id="api-token-scope"
-								data-testid="api-token-scope"
-								class="w-full text-sm"
-							>
+							<Select.Trigger id="api-token-scope" data-testid="api-token-scope" class="w-full">
 								{apiTokenScopeLabel(apiTokenScope)}
 							</Select.Trigger>
 							{@render accessOptions(apiTokenScopeOptions)}
@@ -580,7 +576,7 @@
 							value={apiTokenWorkspaceScope}
 							onValueChange={(value: string) => value && (apiTokenWorkspaceScope = value)}
 						>
-							<Select.Trigger id="api-token-workspace" class="w-full text-sm">
+							<Select.Trigger id="api-token-workspace" class="w-full">
 								{apiTokenWorkspaceScope === 'current'
 									? m.common_current_workspace()
 									: m.common_all_workspaces()}
@@ -595,7 +591,7 @@
 							onValueChange={(value: string) =>
 								value && (apiTokenExpiryPreset = value as APITokenExpiryPreset)}
 						>
-							<Select.Trigger id="api-token-expiry" class="w-full text-sm">
+							<Select.Trigger id="api-token-expiry" class="w-full">
 								{expiryLabels[apiTokenExpiryPreset]}
 							</Select.Trigger>
 							<Select.Content>
@@ -681,7 +677,7 @@
 			<p role="status" class="font-medium">{m.settings_copy_token_now()}</p>
 			<div class="flex items-center gap-2">
 				<Input
-					class="min-w-0 flex-1 font-mono text-xs"
+					class="min-w-0 flex-1 font-mono"
 					value={createdAPIToken}
 					readonly
 					aria-label={m.settings_token_secret_label()}

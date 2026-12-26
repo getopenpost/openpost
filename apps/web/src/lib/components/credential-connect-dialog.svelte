@@ -146,7 +146,6 @@
 							<Input
 								{id}
 								required
-								class="max-sm:min-h-11"
 								inputmode={field.autocomplete === 'url' ? 'url' : undefined}
 								{...literalInput}
 								type={field.kind === 'secret' ? 'password' : 'text'}

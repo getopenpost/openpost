@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
+import type { ComponentProps } from 'svelte';
 import { render } from 'vitest-browser-svelte';
 import { Textarea } from '@openpost/ui/components/textarea';
 import '../../../../routes/layout.css';
 
-const height = async (props: Record<string, unknown>) => {
+const height = async (props: ComponentProps<typeof Textarea>) => {
 	const { container } = await render(Textarea, props);
 	return container.querySelector('textarea')!.getBoundingClientRect().height;
 };

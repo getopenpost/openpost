@@ -1175,8 +1175,6 @@ export function buildVideoPieceFingerprintPayload(
 	const referencedMediaIds = new Set<string>();
 	const referencedCompIds = new Set<string>();
 	if (segment.splice?.mediaId) referencedMediaIds.add(segment.splice.mediaId);
-	if (segment.splice?.fade?.incoming?.mediaId)
-		referencedMediaIds.add(segment.splice.fade.incoming.mediaId);
 
 	const { graph, usesAbsoluteTime } = normalizeTimelineGraph({
 		index: ctx,

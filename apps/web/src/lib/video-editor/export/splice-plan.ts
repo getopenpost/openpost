@@ -14,12 +14,10 @@ import {
 	sequenceColorGradeEffectsAtFrame
 } from '../effects/adjustment-layers';
 import { visualClipFadeOpacityAtFrame } from '../media/clip-fades';
-import { transitionPresentation } from '../media/canvas-stack-compositor';
 import { ActiveItemsIndex } from '../media/active-items-index';
 import { isPlainItem, isSmallCover } from '../media/picture-layers';
 import {
 	frameToSourceSeconds,
-	isVisibleAtFrame,
 	SAME_TIME,
 	paintOrder,
 	prepareTransitionBlends,
@@ -76,26 +74,6 @@ export interface SpliceGroup {
 	advances: boolean[];
 }
 
-/** One participant in a WASM-spliced linear fade or crossfade window. */
-export interface SpliceFadeParticipant {
-	mediaId: string;
-	input: number;
-	/** Preceding keyframe time to start WASM decoding from. */
-	keyStart: number;
-	/** Requested source seconds for each frame in the fade window. */
-	sourceTimes: number[];
-	tone?: ToneMap;
-}
-
-/** A fade-in/out or linear crossfade spliced directly in WASM without WebCodecs rendering. */
-export interface SpliceFade {
-	kind: 'crossfade' | 'clip-fade';
-	outgoing: SpliceFadeParticipant;
-	incoming?: SpliceFadeParticipant;
-	/** Transition progress (0..1) for `crossfade`, or clip opacity (0..1) for `clip-fade`. */
-	values: number[];
-}
-
 export interface SpliceStretch {
 	itemId: string;
 	mediaId: string;
@@ -103,8 +81,6 @@ export interface SpliceStretch {
 	/** The clip's effects as black and white with a tone curve, when that is all they are. */
 	tone?: ToneMap;
 	groups: SpliceGroup[];
-	/** Present when this piece is a WASM-spliced fade or crossfade (`groups` is empty). */
-	fade?: SpliceFade;
 }
 
 /** Consecutive output frames. Frame 0 is the start of the exported range. */
@@ -135,8 +111,6 @@ const MAX_WAITING_PICTURES = 2;
 const MIN_SPLICE_FRAMES = 30;
 /** Max source pictures from the preceding IDR to decode for a smart head. */
 const MAX_SMART_HEAD_DISTANCE = 180;
-/** Max frames of a linear fade or crossfade window handled directly in WASM. */
-const MAX_SPLICE_FADE_FRAMES = 90;
 
 /** A clip that shows its whole source at output size, as recorded, apart from its fades. */
 export function isFullFrameClip(
@@ -219,7 +193,7 @@ function baseClipFinder({
 				return tone && source.editable && source.closedCuts == null ? { item, tone } : null;
 			}
 			if (!isPlainItem({ ...item, effects })) return null;
-			if (!isSmallCover(item, width, height)) return null;
+			if (!isSmallCover(item)) return null;
 			covered = true;
 		}
 		return null;
@@ -480,206 +454,19 @@ export function frameCount(groups: readonly SpliceGroup[]): number {
 	return groups.reduce((total, group) => total + group.advances.length, 0);
 }
 
-/**
- * Build a `SpliceFade` for an interval `[from, to)` when it is purely a linear `'fade'`
- * crossfade between two editable IPPP clips or a clip fade to/from black, with nothing on top.
- */
-function fadeWindowBuilder({
-	project,
-	media,
-	sources,
-	burnSubtitles
-}: SplicePlanInput): (from: number, to: number) => { itemId: string; fade: SpliceFade } | null {
-	const { width, height, fps, backgroundColor } = project.metadata;
-	const blackBg = !backgroundColor || backgroundColor.toLowerCase() === '#000000';
-	const items = project.timeline?.items ?? [];
-	const tracks = project.timeline?.tracks ?? [];
-	const topFirst = paintOrder(items, tracks)
-		.filter((item) => item.type !== 'audio' && (burnSubtitles || item.type !== 'subtitle'))
-		.reverse();
-	const orderByTrack = new Map(tracks.map((track) => [track.id, track.order]));
-	const adjustments = collectAdjustmentLayers(items, tracks);
-	const transitions = prepareTransitionBlends(
-		project.timeline?.transitions ?? [],
-		new Map(topFirst.map((item) => [item.id, item]))
-	);
-	const fullFrame = new Set(
-		topFirst.filter((item) => isFullFrameClip(item, media.get(item.mediaId ?? ''), width, height))
-	);
-	const tones = new Map<string, ToneMap | null>();
-	const toneFor = (effects: ItemEffect[]): ToneMap | null => {
-		const key = JSON.stringify(effects.map(({ id: _id, ...effect }) => effect));
-		let tone = tones.get(key);
-		if (tone === undefined) {
-			tone = toneMapOf(effects);
-			tones.set(key, tone);
-		}
-		return tone;
-	};
-
-	const findKeyStart = (source: SpliceSource, firstTime: number): number | null => {
-		const order = sourceOrder(source);
-		if (order.closedCut !== null) return null; // Non-reordered IPPP only for WASM transition decode.
-		let pic = 0;
-		const limit = firstTime + SAME_TIME;
-		while (pic + 1 < order.displayTimes.length && order.displayTimes[pic + 1]! <= limit) pic++;
-		let keyIdx = -1;
-		for (let k = 0; k < order.closedKeys.length; k++) {
-			if (order.closedKeys[k]!.time <= limit) keyIdx = k;
-			else break;
-		}
-		if (keyIdx < 0) return null;
-		const key = order.closedKeys[keyIdx]!;
-		if (pic - key.index > MAX_SMART_HEAD_DISTANCE) return null;
-		return key.time;
-	};
-
-	const participantFor = (
-		item: TimelineItem,
-		from: number,
-		to: number
-	): SpliceFadeParticipant | null => {
-		if (!fullFrame.has(item) || !item.mediaId) return null;
-		const source = sources.get(item.mediaId);
-		if (!source || !source.editable || source.closedCuts != null) return null;
-		const order = orderByTrack.get(item.trackId) ?? 0;
-		const firstEffects = effectsForItemAtFrame(item, order, adjustments, from);
-		const lastEffects = effectsForItemAtFrame(item, order, adjustments, to - 1);
-		if (firstEffects.length !== lastEffects.length) return null;
-		let tone: ToneMap | undefined;
-		if (firstEffects.length > 0) {
-			const mapped = toneFor(firstEffects);
-			if (!mapped) return null;
-			tone = mapped;
-		}
-		const sourceTimes: number[] = [];
-		for (let f = from; f < to; f++) {
-			sourceTimes.push(frameToSourceSeconds(item, f, fps));
-		}
-		const keyStart = findKeyStart(source, sourceTimes[0]!);
-		if (keyStart === null) return null;
-		const participant: SpliceFadeParticipant = {
-			mediaId: item.mediaId,
-			input: source.input,
-			keyStart,
-			sourceTimes
-		};
-		if (tone) participant.tone = tone;
-		return participant;
-	};
-
-	return (from, to) => {
-		const count = to - from;
-		if (count <= 0 || count > MAX_SPLICE_FADE_FRAMES) return null;
-		if (sequenceColorGradeEffectsAtFrame(adjustments, from).length > 0) return null;
-		if (sequenceColorGradeEffectsAtFrame(adjustments, to - 1).length > 0) return null;
-
-		const blendsAtStart = transitionBlendsAtFrame(transitions, from);
-		if (blendsAtStart.size > 0) {
-			const unique = new Set(blendsAtStart.values());
-			if (unique.size !== 1) return null;
-			const blend = [...unique][0]!;
-			if (transitionPresentation(blend.transition) !== 'fade') return null;
-			// Confirm the window holds only the two participants and nothing else.
-			const participants = new Set([blend.outgoingId, blend.incomingId]);
-			for (const item of topFirst) {
-				if (item.type === 'adjustment') continue;
-				if (!isVisibleAtFrame(item, from) && !isVisibleAtFrame(item, to - 1)) continue;
-				if (item.isMask || !participants.has(item.id)) return null;
-			}
-			const outItem = topFirst.find((item) => item.id === blend.outgoingId);
-			const inItem = topFirst.find((item) => item.id === blend.incomingId);
-			if (!outItem || !inItem) return null;
-			if (
-				visualClipFadeOpacityAtFrame(outItem, from, fps) < 1 ||
-				visualClipFadeOpacityAtFrame(outItem, to - 1, fps) < 1 ||
-				visualClipFadeOpacityAtFrame(inItem, from, fps) < 1 ||
-				visualClipFadeOpacityAtFrame(inItem, to - 1, fps) < 1
-			) {
-				return null;
-			}
-			const outgoing = participantFor(outItem, from, to);
-			const incoming = participantFor(inItem, from, to);
-			if (!outgoing || !incoming) return null;
-			const values: number[] = [];
-			for (let f = from; f < to; f++) {
-				const b = transitionBlendsAtFrame(transitions, f).get(blend.outgoingId);
-				if (!b || b.transition.id !== blend.transition.id) return null;
-				values.push(b.progress);
-			}
-			return {
-				itemId: outItem.id,
-				fade: { kind: 'crossfade', outgoing, incoming, values }
-			};
-		}
-
-		// Clip fade-in/out against black background with nothing else visible.
-		if (!blackBg) return null;
-		let clip: TimelineItem | null = null;
-		for (const item of topFirst) {
-			if (item.type === 'adjustment') continue;
-			if (!isVisibleAtFrame(item, from) && !isVisibleAtFrame(item, to - 1)) continue;
-			if (item.isMask || clip !== null) return null;
-			clip = item;
-		}
-		if (!clip) return null;
-		const opStart = visualClipFadeOpacityAtFrame(clip, from, fps);
-		const opEnd = visualClipFadeOpacityAtFrame(clip, to - 1, fps);
-		if (opStart >= 1 && opEnd >= 1) return null;
-		const outgoing = participantFor(clip, from, to);
-		if (!outgoing) return null;
-		const values: number[] = [];
-		for (let f = from; f < to; f++) {
-			values.push(visualClipFadeOpacityAtFrame(clip, f, fps));
-		}
-		return {
-			itemId: clip.id,
-			fade: { kind: 'clip-fade', outgoing, values }
-		};
-	};
-}
-
 /** Pieces that together cover the exported range once, in order. */
 export function planSplices(input: SplicePlanInput): ExportPiece[] {
 	const { sources, startFrame, totalFrames } = input;
 	const { fps } = input.project.metadata;
 	const baseAt = baseClipFinder(input);
-	const fadeFor = fadeWindowBuilder(input);
 	const changes = changeFrames(input);
 	const stretches: Array<BaseClip & { from: number; to: number }> = [];
-	const fades: Array<{ from: number; to: number; itemId: string; fade: SpliceFade }> = [];
 	for (let index = 0; index + 1 < changes.length; index++) {
 		const from = changes[index]!;
 		const to = changes[index + 1]!;
 		const base = baseAt(from);
 		const end = baseAt(to - 1);
-		if (!base || end?.item !== base.item || end.tone !== base.tone) {
-			const builtFade = fadeFor(from, to);
-			if (builtFade) {
-				const lastFade = fades.at(-1);
-				if (
-					lastFade &&
-					lastFade.to === from &&
-					lastFade.itemId === builtFade.itemId &&
-					lastFade.fade.kind === builtFade.fade.kind &&
-					lastFade.fade.outgoing.mediaId === builtFade.fade.outgoing.mediaId &&
-					lastFade.fade.outgoing.tone === builtFade.fade.outgoing.tone &&
-					lastFade.fade.incoming?.mediaId === builtFade.fade.incoming?.mediaId &&
-					lastFade.fade.incoming?.tone === builtFade.fade.incoming?.tone &&
-					lastFade.fade.values.length + builtFade.fade.values.length <= MAX_SPLICE_FADE_FRAMES
-				) {
-					lastFade.to = to;
-					lastFade.fade.outgoing.sourceTimes.push(...builtFade.fade.outgoing.sourceTimes);
-					if (lastFade.fade.incoming && builtFade.fade.incoming) {
-						lastFade.fade.incoming.sourceTimes.push(...builtFade.fade.incoming.sourceTimes);
-					}
-					lastFade.fade.values.push(...builtFade.fade.values);
-				} else {
-					fades.push({ from, to, ...builtFade });
-				}
-			}
-			continue;
-		}
+		if (!base || end?.item !== base.item || end.tone !== base.tone) continue;
 		const last = stretches.at(-1);
 		if (last?.item === base.item && last.tone === base.tone && last.to === from) last.to = to;
 		else stretches.push({ ...base, from, to });
@@ -699,10 +486,9 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		const source = sources.get(mediaId)!;
 		for (const run of consecutiveRuns(placeGroups(item, source, orderFor(source), from, to, fps))) {
 			const firstFrame = run[0]!.firstFrame - startFrame;
-			const groups = run.map(({ start, smartHead, smartBoundary, dropTimes, advances }) => {
+			const groups = run.map(({ start, smartHead, dropTimes, advances }) => {
 				const group: SpliceGroup = { start, advances };
 				if (smartHead) group.smartHead = smartHead;
-				if (smartBoundary) group.smartBoundary = smartBoundary;
 				if (dropTimes) group.dropTimes = dropTimes;
 				return group;
 			});
@@ -718,19 +504,6 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 				}
 			});
 		}
-	}
-	for (const { from, to, itemId, fade } of fades) {
-		planned.push({
-			firstFrame: from - startFrame,
-			frameCount: to - from,
-			splice: {
-				itemId,
-				mediaId: fade.outgoing.mediaId,
-				input: fade.outgoing.input,
-				groups: [],
-				fade
-			}
-		});
 	}
 	planned.sort((left, right) => left.firstFrame - right.firstFrame);
 

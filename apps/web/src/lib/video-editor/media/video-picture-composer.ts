@@ -103,7 +103,7 @@ interface CoverPicture {
 }
 
 /** Above this share of the picture, a cover that keeps changing is cheaper to draw. */
-const MAX_CHANGING_COVER = 0.5;
+const MAX_CHANGING_COVER = 0.25;
 const PLACEMENT_TOLERANCE = 1e-3;
 const MIN_IMAGE_SIZE = 16;
 /** How far a shadow shows, in parts of its blur. */
@@ -222,8 +222,7 @@ function pixelForPixel(
 /** The even-sized part of the picture a layer can paint, or null when only the canvas can tell. */
 export function coverArea(layer: PictureLayer, width: number, height: number): PixelRect | null {
 	const { source, item } = layer;
-	if (!source || !isSmallCover(item, width, height) || !isPlainLayer(layer)) return null;
-	if (item.type === 'video' && source.turns) return null;
+	if (!source || !isSmallCover(item) || !isPlainLayer(layer)) return null;
 	const transform = item.transform ?? {};
 	const geometry = mediaDrawGeometry(item, source.width, source.height, width, height);
 	const angle = ((transform.rotation ?? 0) * Math.PI) / 180;
@@ -693,27 +692,22 @@ export class VideoPictureComposer {
 		const placement = JSON.stringify([item.transform, item.crop, alpha, width, height]);
 		const originX = item.transform?.x ?? 0;
 		const originY = item.transform?.y ?? 0;
-		const translationKey =
-			item.type === 'video'
-				? undefined
-				: JSON.stringify([
-						item.transform ? { ...item.transform, x: 0, y: 0 } : undefined,
-						item.crop,
-						alpha,
-						width,
-						height
-					]);
+		const translationKey = JSON.stringify([
+			item.transform ? { ...item.transform, x: 0, y: 0 } : undefined,
+			item.crop,
+			alpha,
+			width,
+			height
+		]);
 		const unclipped =
 			area.x > 0 &&
 			area.y > 0 &&
 			area.x + area.width < this.width &&
 			area.y + area.height < this.height;
-		const isVideoFrame = typeof VideoFrame !== 'undefined' && source instanceof VideoFrame;
-		const cachedSource = isVideoFrame ? null : source;
 		return this.keptPatch(
 			item.id,
 			{
-				source: cachedSource,
+				source,
 				revision,
 				placement,
 				translationKey,

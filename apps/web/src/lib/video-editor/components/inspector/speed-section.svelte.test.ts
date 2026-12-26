@@ -85,7 +85,8 @@ it('toggles Keep other clips in place, remembers it, and shows why with slowest 
 	// Enter 0.5x on the speed input -> blocked by c2 at frame 450; slowest fitting rate is 0.67x.
 	const rateField = screen.getByRole('textbox', { name: m.video_editor_clip_rate() });
 	await userEvent.click(rateField);
-	await userEvent.keyboard('{Control>}a{/Control}0.5{Enter}');
+	await userEvent.fill(rateField, '0.5');
+	await userEvent.keyboard('{Enter}');
 
 	await expect
 		.element(screen.getByText(m.video_editor_clip_speed_blocked_fit({ rate: '0.67' })))
@@ -97,7 +98,8 @@ it('toggles Keep other clips in place, remembers it, and shows why with slowest 
 	await userEvent.click(keepSwitch);
 	expect(editorSettings.speedKeepOtherClipsInPlace).toBe(false);
 	await userEvent.click(rateField);
-	await userEvent.keyboard('{Control>}a{/Control}0.5{Enter}');
+	await userEvent.fill(rateField, '0.5');
+	await userEvent.keyboard('{Enter}');
 
 	expect(timelineStore.itemById.get('c1')?.durationInFrames).toBe(600);
 	// c2 started at 450 (150-frame gap after c1), so growing c1 by +300 moves c2 to 750.

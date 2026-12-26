@@ -77,7 +77,7 @@
 		</button>
 	</div>
 	{#if application.segmentCount > 0}
-		<ControlRow label={m.common_easing()} affordances={false}>
+		<ControlRow label={m.common_easing()}>
 			<button
 				bind:this={easingAnchor}
 				type="button"

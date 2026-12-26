@@ -389,7 +389,7 @@
 				onchange={setTemplateField}
 			/>
 		{/if}
-		<ControlRow label={m.common_font()} disabled={locked} affordances={false}>
+		<ControlRow label={m.common_font()} disabled={locked}>
 			<div class="min-w-0 flex-1">
 				<EditorFontPicker
 					disabled={locked}
@@ -422,7 +422,7 @@
 			slider={false}
 			{...span ? spanSizeGesture : sizeGesture}
 		/>
-		<ControlRow label={m.brand_font_style()} disabled={locked} affordances={false}>
+		<ControlRow label={m.brand_font_style()} disabled={locked}>
 			{#each [{ key: 'italic', on: italic, label: m.common_italic(), toggle: () => commitStyle( { fontStyle: italic ? 'normal' : 'italic' } ) }, { key: 'underline', on: underline, label: m.video_editor_text_underline(), toggle: () => commitStyle( { underline: !underline } ) }] as toggle (toggle.key)}
 				<button
 					type="button"
@@ -458,7 +458,7 @@
 					oncommit={(next) => commitAll({ backgroundColor: next })}
 				/>
 			{/if}
-			<ControlRow label={m.common_alignment()} disabled={locked} affordances={false}>
+			<ControlRow label={m.common_alignment()} disabled={locked}>
 				<SegmentedControl
 					label={m.common_alignment()}
 					value={textAlign}
@@ -485,7 +485,6 @@
 			<ControlRow
 				label={m.video_editor_text_effect_style()}
 				disabled={locked}
-				affordances={false}
 				fieldsMinWidth="15rem"
 				class="pt-1 pb-0.5"
 			>

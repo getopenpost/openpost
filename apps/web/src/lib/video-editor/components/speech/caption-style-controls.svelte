@@ -167,7 +167,7 @@
 		</div>
 
 		{#if variant === 'inspector'}
-			<ControlRow label={m.common_font()} disabled={locked} affordances={false}>
+			<ControlRow label={m.common_font()} disabled={locked}>
 				<div class="min-w-0 flex-1">
 					<EditorFontPicker
 						disabled={locked}
@@ -193,7 +193,7 @@
 				slider={false}
 				{...sizeGesture}
 			/>
-			<ControlRow label={m.brand_font_style()} disabled={locked} affordances={false}>
+			<ControlRow label={m.brand_font_style()} disabled={locked}>
 				{#each [{ key: 'bold', on: (primary.fontWeight ?? 600) >= 700, label: m.common_bold(), toggle: () => commitAll( { fontWeight: (primary.fontWeight ?? 600) >= 700 ? 600 : 700 } ) }, { key: 'italic', on: primary.fontStyle === 'italic', label: m.common_italic(), toggle: () => commitAll( { fontStyle: primary.fontStyle === 'italic' ? 'normal' : 'italic' } ) }, { key: 'underline', on: primary.underline === true, label: m.video_editor_text_underline(), toggle: () => commitAll( { underline: !primary.underline } ) }] as toggle (toggle.key)}
 					<Tip label={toggle.label}>
 						{#snippet trigger(props)}

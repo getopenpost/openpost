@@ -182,7 +182,7 @@
 		/>
 	{/if}
 	<div
-		class="flex max-w-full shrink-0 text-[0.75rem]/4 tabular-nums [@media(pointer:coarse)]:text-base"
+		class="ms-auto flex max-w-full shrink-0 text-[0.75rem]/4 tabular-nums [@media(pointer:coarse)]:text-base"
 		style:width={fieldWidth ?? autoWidth}
 	>
 		<ScrubField

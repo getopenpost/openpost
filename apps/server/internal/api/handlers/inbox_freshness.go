@@ -37,6 +37,9 @@ func (h *EngagementMessagingHandler) registerInboxFreshnessRoutes(api huma.API) 
 	huma.Register(api, huma.Operation{OperationID: "inbox-changes", Method: http.MethodGet, Path: "/inbox/changes", Summary: "Wait for stored inbox changes", Tags: []string{tagMessaging}, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}}, h.inboxChanges)
 	huma.Register(api, huma.Operation{OperationID: "inbox-activity", Method: http.MethodPost, Path: "/inbox/activity", Summary: "Keep an inbox view fresh while it is open", Tags: []string{tagMessaging}, MaxBodyBytes: 4096, Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}}, h.inboxActivity)
 }
+
+const statusClientClosedRequest = 499
+
 func (h *EngagementMessagingHandler) inboxChanges(ctx context.Context, input *InboxChangesInput) (*InboxChangesOutput, error) {
 	if h.messaging == nil {
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
@@ -44,6 +47,9 @@ func (h *EngagementMessagingHandler) inboxChanges(ctx context.Context, input *In
 	page, err := h.messaging.Changes(ctx, messagingActor(ctx), input.WorkspaceID, input.Cursor, time.Duration(input.WaitSeconds)*time.Second)
 	if errors.Is(err, inboxchanges.ErrInvalidCursor) {
 		return nil, huma.Error400BadRequest("invalid inbox cursor")
+	}
+	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+		return nil, huma.NewError(statusClientClosedRequest, "client closed request")
 	}
 	if err != nil {
 		return nil, messagingHTTPError(err, "could not read inbox updates")

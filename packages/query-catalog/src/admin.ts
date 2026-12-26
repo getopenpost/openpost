@@ -2,6 +2,7 @@ import type { components, paths } from "@openpost/api-contract";
 import type { QueryFunctionContext } from "@tanstack/query-core";
 import { openPostQueryPolicy, queryStaleTime, stableQueryStaleTime } from "./policies";
 
+export type AISpendQuery = NonNullable<paths["/admin/ai-spend"]["get"]["parameters"]["query"]>;
 type HealthQuery = NonNullable<paths["/admin/provider-health"]["get"]["parameters"]["query"]>;
 type HealthWindow = NonNullable<HealthQuery["hours"]>;
 export type InstanceOverview = components["schemas"]["InstanceOverviewResponse"];
@@ -21,6 +22,10 @@ export interface InstanceUsersFilters {
 }
 
 export interface AdminQueryAPI {
+  getAISpend(
+    query: AISpendQuery,
+    signal: AbortSignal,
+  ): Promise<components["schemas"]["SpendReport"]>;
   getProviderHealth(
     hours: HealthWindow,
     signal: AbortSignal,
@@ -40,6 +45,8 @@ const adminRoot = ["openpost", "v1", "admin"] as const;
 
 export const adminQueryKeys = {
   all: adminRoot,
+  aiSpend: (userID: string, query: AISpendQuery) =>
+    [...adminRoot, "ai-spend", userID, query] as const,
   providerHealth: (userID: string, hours: HealthWindow) =>
     [...adminRoot, "provider-health", userID, hours] as const,
   overview: () => [...adminRoot, "overview"] as const,
@@ -51,6 +58,20 @@ export const adminQueryKeys = {
   providerApps: () => [...adminRoot, "provider-apps"] as const,
   updateStatus: () => [...adminRoot, "update-status"] as const,
 };
+
+export function aiSpendQueryOptions(
+  api: Pick<AdminQueryAPI, "getAISpend">,
+  userID: string,
+  query: AISpendQuery,
+) {
+  const queryKey = adminQueryKeys.aiSpend(userID, query);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    gcTime: 0,
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) => api.getAISpend(query, signal),
+  };
+}
 
 export function providerHealthQueryOptions(
   api: Pick<AdminQueryAPI, "getProviderHealth">,

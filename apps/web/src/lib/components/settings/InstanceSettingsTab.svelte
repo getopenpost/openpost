@@ -3,6 +3,7 @@
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import AISpend from './AISpend.svelte';
 	import ProviderHealth from './ProviderHealth.svelte';
 	import InstanceAdminOverview from '#lib/components/instance-admin-overview.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -74,6 +75,9 @@
 
 <div class="space-y-6">
 	<InstanceAdminOverview />
+	{#if active && userID}
+		<AISpend {userID} />
+	{/if}
 	{#if hosted && active && userID}
 		<ProviderHealth {userID} />
 	{/if}

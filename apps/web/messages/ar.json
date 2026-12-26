@@ -6730,7 +6730,6 @@
 	"image_ai_unknown": "حالة الإرسال غير مؤكدة",
 	"image_ai_cost_pending": "التكلفة قيد الحساب",
 	"image_ai_cost_unknown": "التكلفة غير متاحة",
-	"image_ai_disclosure": "يتم إرسال الوصف والصورة المصدر إلى fal. تُسجَّل التكلفة ضمن استخدامك للذكاء الاصطناعي. يستمر الإنشاء إذا أغلقت هذه اللوحة.",
 	"image_ai_retry_submission": "استرداد هذا الطلب",
 	"image_ai_history_failed": "تعذّر تحميل صورك الأخيرة.",
 	"image_ai_result": "الصورة المُنشأة",

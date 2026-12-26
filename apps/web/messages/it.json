@@ -6723,7 +6723,6 @@
 	"image_ai_unknown": "Esito dell'invio incerto",
 	"image_ai_cost_pending": "Costo in sospeso",
 	"image_ai_cost_unknown": "Costo non disponibile",
-	"image_ai_disclosure": "Il tuo prompt e l'immagine sorgente vengono inviati a fal. Il costo viene registrato nel tuo utilizzo dell'IA. La generazione continua se chiudi questo pannello.",
 	"image_ai_retry_submission": "Recupera questa richiesta",
 	"image_ai_history_failed": "Impossibile caricare le tue immagini recenti.",
 	"image_ai_result": "Immagine generata",

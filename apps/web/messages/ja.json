@@ -6666,7 +6666,6 @@
 	"image_ai_unknown": "送信を確認できません",
 	"image_ai_cost_pending": "費用を確認中",
 	"image_ai_cost_unknown": "費用を取得できません",
-	"image_ai_disclosure": "説明と元の画像はfalに送信されます。費用はAI使用量に記録されます。このパネルを閉じても生成は続きます。",
 	"image_ai_retry_submission": "このリクエストを復元",
 	"image_ai_history_failed": "最近の画像を読み込めませんでした。",
 	"image_ai_result": "生成された画像",

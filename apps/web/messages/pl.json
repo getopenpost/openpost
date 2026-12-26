@@ -6863,7 +6863,6 @@
 	"image_ai_unknown": "Przesłanie niepotwierdzone",
 	"image_ai_cost_pending": "Koszt w trakcie ustalania",
 	"image_ai_cost_unknown": "Koszt niedostępny",
-	"image_ai_disclosure": "Twój prompt i obraz źródłowy są wysyłane do fal. Koszt jest zapisywany w Twoim zużyciu AI.",
 	"image_ai_retry_submission": "Odzyskaj to żądanie",
 	"image_ai_history_failed": "Nie udało się wczytać ostatnich obrazów.",
 	"image_ai_result": "Wygenerowany obraz",

@@ -6666,7 +6666,6 @@
 	"image_ai_unknown": "提交状态不确定",
 	"image_ai_cost_pending": "费用待确认",
 	"image_ai_cost_unknown": "费用不可用",
-	"image_ai_disclosure": "你的描述和原始图像会发送至 fal。费用会记录在 AI 使用量中。关闭此面板后，生成仍会继续。",
 	"image_ai_retry_submission": "恢复此请求",
 	"image_ai_history_failed": "无法加载最近的图像。",
 	"image_ai_result": "生成的图像",

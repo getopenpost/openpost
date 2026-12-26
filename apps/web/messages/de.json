@@ -6666,7 +6666,6 @@
 	"image_ai_unknown": "Übermittlung unbestätigt",
 	"image_ai_cost_pending": "Kosten ausstehend",
 	"image_ai_cost_unknown": "Kosten nicht verfügbar",
-	"image_ai_disclosure": "Dein Prompt und das Ausgangsbild werden an fal gesendet. Die Kosten werden in deiner KI-Nutzung erfasst. Die Generierung läuft weiter, wenn du dieses Panel schließt.",
 	"image_ai_retry_submission": "Diese Anfrage wiederherstellen",
 	"image_ai_history_failed": "Deine letzten Bilder konnten nicht geladen werden.",
 	"image_ai_result": "Generiertes Bild",

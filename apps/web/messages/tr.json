@@ -6666,7 +6666,6 @@
 	"image_ai_unknown": "Gönderim belirsiz",
 	"image_ai_cost_pending": "Maliyet bekleniyor",
 	"image_ai_cost_unknown": "Maliyet alınamıyor",
-	"image_ai_disclosure": "İsteminizi ve kaynak görselinizi fal hizmetine göndeririz. Maliyet yapay zekâ kullanımınıza kaydedilir. Bu paneli kapatsanız da oluşturma devam eder.",
 	"image_ai_retry_submission": "Bu isteği kurtar",
 	"image_ai_history_failed": "Son görselleriniz yüklenemedi.",
 	"image_ai_result": "Oluşturulan görsel",

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import type { PostTextValue } from '@openpost/platform-text/mentions';
 import { render } from 'vitest-browser-svelte';
 // The source component, so the editor contract is tested without a package build.
 import PostEditor from '../../../../packages/ui/src/lib/components/post-editor.svelte';
@@ -42,7 +43,7 @@ it('puts the very next key after the words, not in front of them', async () => {
 		id: 'post',
 		label: 'Post text',
 		value: { body: '' },
-		onchange: (next) => (body = next.body)
+		onchange: (next: PostTextValue) => (body = next.body)
 	});
 	const field = startWith('We shipped it');
 	field.setSelectionRange(13, 13);

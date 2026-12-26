@@ -75,6 +75,35 @@ function makeValidAvcC(profileIdc = 100, maxRefFrames = 2): Uint8Array {
 	return buildAvcC(writeSps(sps), [writePps(pps)]);
 }
 
+/** Drive Vitest fake timers forward in deterministic steps until `promise` settles. */
+async function settleWithFakeTimers<T>(
+	promise: Promise<T>,
+	stepMs = 25,
+	maxSteps = 2000
+): Promise<T> {
+	let done = false;
+	let result!: T;
+	let error: unknown;
+	let hasError = false;
+	promise.then(
+		(value) => {
+			result = value;
+			done = true;
+		},
+		(err) => {
+			error = err;
+			hasError = true;
+			done = true;
+		}
+	);
+	for (let i = 0; i < maxSteps && !done; i++) {
+		await vi.advanceTimersByTimeAsync(stepMs);
+	}
+	if (!done) throw new Error('Timed out waiting for promise under fake timers');
+	if (hasError) throw error;
+	return result;
+}
+
 let restoreStandin: (() => void) | null = null;
 
 afterEach(() => {
@@ -114,22 +143,25 @@ describe('hardware export probe and planner', () => {
 	});
 
 	it('probes Intel laptop (2 hard sessions) without exceeding its session cap', async () => {
+		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['intel-laptop'],
-			0.25,
+			1,
 			makeValidAvcC()
 		);
 		restoreStandin = standin.install();
 
-		const caps = await probeHardwareCapabilities({
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			bitrate: 10_000_000,
-			fps: 30,
-			cores: 12,
-			memoryGb: 8
-		});
+		const caps = await settleWithFakeTimers(
+			probeHardwareCapabilities({
+				codec: 'avc',
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000,
+				fps: 30,
+				cores: 12,
+				memoryGb: 8
+			})
+		);
 
 		expect(caps.hwSupported).toBe(true);
 		expect(caps.hwSessions).toBe(2);
@@ -139,22 +171,25 @@ describe('hardware export probe and planner', () => {
 	});
 
 	it('probes Apple M series (3 unthrottled sessions) and caps concurrency before throttling', async () => {
+		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['apple-m'],
-			0.25,
+			1,
 			makeValidAvcC()
 		);
 		restoreStandin = standin.install();
 
-		const caps = await probeHardwareCapabilities({
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			bitrate: 10_000_000,
-			fps: 30,
-			cores: 10,
-			memoryGb: 8
-		});
+		const caps = await settleWithFakeTimers(
+			probeHardwareCapabilities({
+				codec: 'avc',
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000,
+				fps: 30,
+				cores: 10,
+				memoryGb: 8
+			})
+		);
 
 		expect(caps.hwSupported).toBe(true);
 		expect(caps.hwSessions).toBeLessThanOrEqual(4);
@@ -163,22 +198,25 @@ describe('hardware export probe and planner', () => {
 	});
 
 	it('probes NVIDIA desktop (5 hard sessions) past the old 4-worker cap', async () => {
+		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['nvidia-desktop'],
-			0.25,
+			1,
 			makeValidAvcC()
 		);
 		restoreStandin = standin.install();
 
-		const caps = await probeHardwareCapabilities({
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			bitrate: 12_000_000,
-			fps: 30,
-			cores: 16,
-			memoryGb: 8
-		});
+		const caps = await settleWithFakeTimers(
+			probeHardwareCapabilities({
+				codec: 'avc',
+				width: 1920,
+				height: 1080,
+				bitrate: 12_000_000,
+				fps: 30,
+				cores: 16,
+				memoryGb: 8
+			})
+		);
 
 		expect(caps.hwSupported).toBe(true);
 		expect(caps.hwSessions).toBe(5);
@@ -186,22 +224,25 @@ describe('hardware export probe and planner', () => {
 	});
 
 	it('automatically falls back to software when hardware fails on encode', async () => {
+		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['broken-hw'],
-			0.02,
+			1,
 			makeValidAvcC()
 		);
 		restoreStandin = standin.install();
 
-		const caps = await probeHardwareCapabilities({
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			bitrate: 10_000_000,
-			fps: 30,
-			cores: 16,
-			memoryGb: 8
-		});
+		const caps = await settleWithFakeTimers(
+			probeHardwareCapabilities({
+				codec: 'avc',
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000,
+				fps: 30,
+				cores: 16,
+				memoryGb: 8
+			})
+		);
 
 		expect(caps.hwSupported).toBe(false);
 		expect(caps.fallbackReason).toBe('probe-failed');
@@ -226,32 +267,36 @@ describe('hardware export probe and planner', () => {
 	});
 
 	it('automatically falls back to software when hardware is slower than software', async () => {
+		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['slow-hw'],
-			0.25,
+			1,
 			makeValidAvcC(),
 			80
 		);
 		restoreStandin = standin.install();
 
-		const caps = await probeHardwareCapabilities({
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			bitrate: 10_000_000,
-			fps: 30,
-			cores: 16,
-			memoryGb: 8
-		});
+		const caps = await settleWithFakeTimers(
+			probeHardwareCapabilities({
+				codec: 'avc',
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000,
+				fps: 30,
+				cores: 16,
+				memoryGb: 8
+			})
+		);
 
 		expect(caps.hwSupported).toBe(false);
 		expect(caps.fallbackReason).toBe('slower-than-software');
 	});
 
 	it('caches probe results for repeated exports of the same codec and size', async () => {
+		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['intel-laptop'],
-			0.02,
+			1,
 			makeValidAvcC()
 		);
 		restoreStandin = standin.install();
@@ -265,9 +310,9 @@ describe('hardware export probe and planner', () => {
 			cores: 12,
 			memoryGb: 8
 		};
-		const first = await probeHardwareCapabilities(params);
+		const first = await settleWithFakeTimers(probeHardwareCapabilities(params));
 		const opensAfterFirst = standin.counters.hwSessionsOpened;
-		const second = await probeHardwareCapabilities(params);
+		const second = await settleWithFakeTimers(probeHardwareCapabilities(params));
 		expect(second).toBe(first);
 		expect(standin.counters.hwSessionsOpened).toBe(opensAfterFirst);
 	});
@@ -376,15 +421,18 @@ describe('hardware export probe and planner', () => {
 
 	it('marks a failed hardware bucket software-only for subsequent calls in the same session', async () => {
 		markHardwareEncoderFailed('avc', 1920, 1080, 30);
-		const caps = await probeHardwareCapabilities({
-			codec: 'avc',
-			width: 1920,
-			height: 1080,
-			bitrate: 10_000_000,
-			fps: 30,
-			cores: 12,
-			memoryGb: 8
-		});
+		const caps = await probeHardwareCapabilities(
+			{
+				codec: 'avc',
+				width: 1920,
+				height: 1080,
+				bitrate: 10_000_000,
+				fps: 30,
+				cores: 12,
+				memoryGb: 8
+			},
+			{ timeoutMs: 30_000 }
+		);
 		expect(caps.hwSupported).toBe(false);
 		expect(caps.fallbackReason).toBe('runtime-fallback');
 	});
@@ -519,9 +567,11 @@ describe('hardware export probe and planner', () => {
 			}
 		});
 
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-06-01T00:00:00Z'));
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['intel-laptop'],
-			0.05,
+			1,
 			makeValidAvcC()
 		);
 		restoreStandin = standin.install();
@@ -535,31 +585,33 @@ describe('hardware export probe and planner', () => {
 			cores: 12,
 			memoryGb: 8
 		};
-		const first = await probeHardwareCapabilities(baseInput);
+		const first = await settleWithFakeTimers(probeHardwareCapabilities(baseInput));
 		expect(first.hwSupported).toBe(true);
 		const opensAfterFirst = standin.counters.hwSessionsOpened;
 		expect(opensAfterFirst).toBeGreaterThan(0);
 
 		// Same browser version + settings hits cache without opening any hardware sessions.
-		const second = await probeHardwareCapabilities(baseInput);
+		const second = await settleWithFakeTimers(probeHardwareCapabilities(baseInput));
 		expect(second.hwSupported).toBe(true);
 		expect(standin.counters.hwSessionsOpened).toBe(opensAfterFirst);
 
 		// Different browser version must re-probe rather than reusing stale browser cache.
 		ua = 'Chrome/141.0.0.0';
-		const afterUpgrade = await probeHardwareCapabilities(baseInput);
+		const afterUpgrade = await settleWithFakeTimers(probeHardwareCapabilities(baseInput));
 		expect(afterUpgrade.hwSupported).toBe(true);
 		expect(standin.counters.hwSessionsOpened).toBeGreaterThan(opensAfterFirst);
 		const opensAfterUpgrade = standin.counters.hwSessionsOpened;
 
 		// Different export settings (4K) must probe independently.
-		const uhd = await probeHardwareCapabilities({ ...baseInput, width: 3840, height: 2160 });
+		const uhd = await settleWithFakeTimers(
+			probeHardwareCapabilities({ ...baseInput, width: 3840, height: 2160 })
+		);
 		expect(uhd.hwSupported).toBe(true);
 		expect(standin.counters.hwSessionsOpened).toBeGreaterThan(opensAfterUpgrade);
 
 		// Runtime failure persists software-only fallback for that browser+settings bucket.
 		markHardwareEncoderFailed('avc', 1920, 1080, 30, null, 10_000_000);
-		const afterFail = await probeHardwareCapabilities(baseInput);
+		const afterFail = await settleWithFakeTimers(probeHardwareCapabilities(baseInput));
 		expect(afterFail.hwSupported).toBe(false);
 		expect(afterFail.fallbackReason).toBe('runtime-fallback');
 
@@ -575,7 +627,7 @@ describe('hardware export probe and planner', () => {
 		clearHardwareExportProbeCache();
 		for (const [k, v] of savedEntries) store.set(k, v);
 		const opensBeforeExpiredReload = standin.counters.hwSessionsOpened;
-		const afterExpiry = await probeHardwareCapabilities(baseInput);
+		const afterExpiry = await settleWithFakeTimers(probeHardwareCapabilities(baseInput));
 		expect(afterExpiry.hwSupported).toBe(true);
 		expect(standin.counters.hwSessionsOpened).toBeGreaterThan(opensBeforeExpiredReload);
 	});
@@ -768,9 +820,10 @@ describe('hardware export probe and planner', () => {
 		clearHardwareExportProbeCache();
 
 		// Cold export on simulated laptop opens only one quick probe session (not a concurrent batch).
+		vi.useFakeTimers();
 		const standin = new HardwareCodecStandin(
 			SIMULATED_HARDWARE_MACHINES['intel-laptop'],
-			0.05,
+			1,
 			makeValidAvcC()
 		);
 		restoreStandin = standin.install();
@@ -784,7 +837,7 @@ describe('hardware export probe and planner', () => {
 			cores: 12,
 			memoryGb: 8
 		};
-		const quick = await probeHardwareCapabilitiesForExport(input);
+		const quick = await settleWithFakeTimers(probeHardwareCapabilitiesForExport(input));
 		expect(quick.hwSupported).toBe(true);
 		expect(quick.provisional).toBe(true);
 		expect(standin.counters.hwSessionsOpened).toBe(1);
@@ -935,5 +988,272 @@ describe('hardware export probe and planner', () => {
 		expect(report.staticFrames).toBe(90);
 		expect(report.partialFrames).toBe(60);
 		expect(report.repeatedFrames).toBe(30);
+	});
+
+	it('treats single-session and concurrent probe timeouts as transient without persisting to storage, then retries after cooldown', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-06-01T00:00:00Z'));
+		const store = new Map<string, string>();
+		const fakeStorage: Storage = {
+			get length() {
+				return store.size;
+			},
+			clear: () => store.clear(),
+			getItem: (key: string) => store.get(key) ?? null,
+			key: (index: number) => [...store.keys()][index] ?? null,
+			removeItem: (key: string) => {
+				store.delete(key);
+			},
+			setItem: (key: string, value: string) => {
+				store.set(key, value);
+			}
+		};
+		vi.stubGlobal('localStorage', fakeStorage);
+
+		// Stub a VideoEncoder whose hardware probe stalls past PROBE_TIMEOUT_MS.
+		let hwOpens = 0;
+		let stallMode: 'single' | 'concurrent' | 'none' = 'single';
+		const validAvcC = makeValidAvcC();
+		class FakeVideoFrame {
+			readonly timestamp: number;
+			readonly duration: number | null;
+			constructor(_data: unknown, init: { timestamp: number; duration?: number }) {
+				this.timestamp = init.timestamp;
+				this.duration = init.duration ?? null;
+			}
+			close(): void {}
+		}
+		class FakeVideoEncoder extends EventTarget {
+			state: 'unconfigured' | 'configured' | 'closed' = 'unconfigured';
+			encodeQueueSize = 0;
+			private readonly outputCb: (
+				chunk: unknown,
+				meta?: { decoderConfig?: VideoDecoderConfig }
+			) => void;
+			private config: VideoEncoderConfig | null = null;
+			private openOrdinal = 0;
+			private queued: Array<{ timestamp: number; key: boolean }> = [];
+			constructor(init: {
+				output: (chunk: unknown, meta?: { decoderConfig?: VideoDecoderConfig }) => void;
+				error: (err: Error) => void;
+			}) {
+				super();
+				this.outputCb = init.output;
+			}
+			static async isConfigSupported(config: VideoEncoderConfig) {
+				return { supported: true, config };
+			}
+			configure(config: VideoEncoderConfig): void {
+				this.config = config;
+				this.state = 'configured';
+				if (config.hardwareAcceleration === 'prefer-hardware') {
+					hwOpens++;
+					this.openOrdinal = hwOpens;
+				}
+			}
+			encode(frame: { timestamp: number }, opts?: { keyFrame?: boolean }): void {
+				this.queued.push({ timestamp: frame.timestamp, key: Boolean(opts?.keyFrame) });
+			}
+			flush(): Promise<void> {
+				const isHw = this.config?.hardwareAcceleration === 'prefer-hardware';
+				if (
+					isHw &&
+					(stallMode === 'single' || (stallMode === 'concurrent' && this.openOrdinal > 1))
+				) {
+					// Never resolves: simulates a busy driver stalling past the probe timeout.
+					return new Promise(() => {});
+				}
+				return new Promise<void>((resolve) => {
+					setTimeout(() => {
+						if (this.state === 'closed') {
+							resolve();
+							return;
+						}
+						for (let i = 0; i < this.queued.length; i++) {
+							const item = this.queued[i]!;
+							this.outputCb(
+								{
+									type: item.key ? 'key' : 'delta',
+									timestamp: item.timestamp,
+									byteLength: 16,
+									copyTo: (dst: Uint8Array) => dst.fill(1)
+								},
+								i === 0
+									? {
+											decoderConfig: {
+												codec: this.config?.codec ?? 'avc1.640028',
+												description: validAvcC
+											}
+										}
+									: undefined
+							);
+						}
+						this.queued = [];
+						resolve();
+					}, 2);
+				});
+			}
+			close(): void {
+				this.state = 'closed';
+			}
+		}
+		vi.stubGlobal('VideoFrame', FakeVideoFrame);
+		vi.stubGlobal('VideoEncoder', FakeVideoEncoder);
+
+		const input = {
+			codec: 'avc' as const,
+			width: 640,
+			height: 360,
+			bitrate: 4_000_000,
+			fps: 30,
+			cores: 12,
+			memoryGb: 8
+		};
+
+		// 1. Single-session timeout returns 'probe-timeout', stores nothing, and honors cooldown.
+		const timedOutPromise = probeHardwareCapabilities(input, {
+			timeoutMs: 1500,
+			cooldownMs: 30_000
+		});
+		await vi.advanceTimersByTimeAsync(2000);
+		const timedOut = await timedOutPromise;
+		expect(timedOut.hwSupported).toBe(false);
+		expect(timedOut.fallbackReason).toBe('probe-timeout');
+		expect(timedOut.transient).toBe(true);
+		expect(store.size).toBe(0);
+
+		const opensAfterTimeout = hwOpens;
+		// Immediate retry stays inside cooldown (no tight loop).
+		const cooled = await probeHardwareCapabilities(input, { timeoutMs: 1500, cooldownMs: 30_000 });
+		expect(cooled.fallbackReason).toBe('probe-timeout');
+		expect(hwOpens).toBe(opensAfterTimeout);
+
+		// 2. Concurrent-batch timeout after cooldown keeps one working HW session without persisting.
+		await vi.advanceTimersByTimeAsync(31_000);
+		hwOpens = 0;
+		stallMode = 'concurrent';
+		const concPromise = probeHardwareCapabilities(input, { timeoutMs: 1500, cooldownMs: 30_000 });
+		await vi.advanceTimersByTimeAsync(2000);
+		const conc = await concPromise;
+		expect(conc.hwSupported).toBe(true);
+		expect(conc.hwSessions).toBe(1);
+		expect(conc.transient).toBe(true);
+		expect(store.size).toBe(0);
+
+		// 3. Once the laptop is no longer busy and cooldown elapses, probe runs again and stores HW.
+		await vi.advanceTimersByTimeAsync(31_000);
+		stallMode = 'none';
+		const okPromise = probeHardwareCapabilities(input, { timeoutMs: 1500, cooldownMs: 30_000 });
+		await vi.advanceTimersByTimeAsync(500);
+		const ok = await okPromise;
+		expect(ok.hwSupported).toBe(true);
+		expect(ok.hwSessions).toBeGreaterThanOrEqual(2);
+		expect(ok.transient).toBeUndefined();
+		expect(store.size).toBe(1);
+
+		// 4. A subsequent transient timeout from a background worker never replaces a stored good result.
+		const savedGoodRaw = [...store.values()][0]!;
+		const fakeBgWorker = (): ProbeWorkerPort => {
+			const target = new EventTarget();
+			return Object.assign(target, {
+				postMessage: (msg: HardwareProbeWorkerRequest) => {
+					queueMicrotask(() => {
+						target.dispatchEvent(
+							new MessageEvent('message', {
+								data: {
+									type: 'hardware-probe-result',
+									requestId: msg.requestId,
+									capabilities: {
+										...timedOut,
+										fallbackReason: 'probe-timeout',
+										transient: true
+									}
+								}
+							})
+						);
+					});
+				},
+				terminate: () => {}
+			});
+		};
+		const bgRes = await probeHardwareCapabilitiesInBackground(input, {
+			createWorker: fakeBgWorker
+		});
+		expect(bgRes?.hwSupported).toBe(true);
+		expect([...store.values()][0]).toBe(savedGoodRaw);
+	});
+
+	it('stores real full-probe encoder failures for 6 hours while unsupported keeps 24 hours', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-06-01T00:00:00Z'));
+		const store = new Map<string, string>();
+		const fakeStorage: Storage = {
+			get length() {
+				return store.size;
+			},
+			clear: () => store.clear(),
+			getItem: (key: string) => store.get(key) ?? null,
+			key: (index: number) => [...store.keys()][index] ?? null,
+			removeItem: (key: string) => {
+				store.delete(key);
+			},
+			setItem: (key: string, value: string) => {
+				store.set(key, value);
+			}
+		};
+		vi.stubGlobal('localStorage', fakeStorage);
+
+		// Real encoder failure from full probe stores for 6 h (RUNTIME_FALLBACK_TTL_MS), not 24 h.
+		const broken = new HardwareCodecStandin(
+			SIMULATED_HARDWARE_MACHINES['broken-hw'],
+			0.02,
+			makeValidAvcC()
+		);
+		restoreStandin = broken.install();
+		const input = {
+			codec: 'avc' as const,
+			width: 640,
+			height: 360,
+			bitrate: 4_000_000,
+			fps: 30,
+			cores: 12,
+			memoryGb: 8
+		};
+		const failPromise = probeHardwareCapabilities(input);
+		await vi.advanceTimersByTimeAsync(500);
+		const failed = await failPromise;
+		expect(failed.hwSupported).toBe(false);
+		expect(failed.fallbackReason).toBe('probe-failed');
+		expect(store.size).toBe(1);
+		// SAFETY: record was serialized by writeStoredProbe inside this test.
+		const failRecord = JSON.parse([...store.values()][0]!) as {
+			savedAt: number;
+			expiresAt: number;
+		};
+		expect(failRecord.expiresAt - failRecord.savedAt).toBe(6 * 60 * 60 * 1000);
+
+		// Unsupported hardware keeps 24 h TTL.
+		restoreStandin();
+		restoreStandin = null;
+		clearHardwareExportProbeCache();
+		resetDirectVideoEncoderCachesForTests();
+
+		class SwOnlyVideoEncoder {
+			static async isConfigSupported(config: VideoEncoderConfig) {
+				return { supported: config.hardwareAcceleration !== 'prefer-hardware', config };
+			}
+		}
+		vi.stubGlobal('VideoEncoder', SwOnlyVideoEncoder);
+		vi.stubGlobal('VideoFrame', class {});
+		const unsup = await probeHardwareCapabilities(input);
+		expect(unsup.hwSupported).toBe(false);
+		expect(unsup.fallbackReason).toBe('unsupported');
+		expect(store.size).toBe(1);
+		// SAFETY: record was serialized by writeStoredProbe inside this test.
+		const unsupRecord = JSON.parse([...store.values()][0]!) as {
+			savedAt: number;
+			expiresAt: number;
+		};
+		expect(unsupRecord.expiresAt - unsupRecord.savedAt).toBe(24 * 60 * 60 * 1000);
 	});
 });

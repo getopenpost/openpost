@@ -37,7 +37,17 @@ const PROBE_STORAGE_VERSION = 2;
 const PROBE_STORAGE_PREFIX = 'openpost:hw-export-probe:v2:';
 const PROBE_STORAGE_TTL_MS = 24 * 60 * 60 * 1000;
 const RUNTIME_FALLBACK_TTL_MS = 6 * 60 * 60 * 1000;
+const TRANSIENT_PROBE_COOLDOWN_MS = 30 * 1000;
 const MAX_STORED_PROBE_ENTRIES = 16;
+
+export interface HardwareProbeRuntimeOptions {
+	/** Override per-session probe timeout (defaults to PROBE_TIMEOUT_MS). */
+	timeoutMs?: number;
+	/** Override in-memory cooldown after a transient timeout (defaults to 30 s). */
+	cooldownMs?: number;
+	/** Optional clock for deterministic tests (defaults to Date.now). */
+	now?: () => number;
+}
 
 export interface HardwareProbeInput {
 	codec: VideoCodec;
@@ -89,6 +99,8 @@ export interface HardwareCapabilities {
 	probeMs: number;
 	/** True when produced by the <=200 ms quick check before a full background probe completed. */
 	provisional?: boolean;
+	/** True when a probe timed out under load and must not be persisted to storage. */
+	transient?: boolean;
 }
 
 export interface ExportWorkloadProfile {
@@ -462,28 +474,37 @@ async function runConcurrentSessionProbe(
 	sessionCount: number,
 	framesPerSession: number,
 	fps: number,
-	frames: readonly Uint8Array<ArrayBuffer>[]
-): Promise<{ succeeded: number; aggregateFps: number; wallMs: number }> {
+	frames: readonly Uint8Array<ArrayBuffer>[],
+	timeoutMs: number
+): Promise<{ succeeded: number; timedOut: number; aggregateFps: number; wallMs: number }> {
 	const t0 = performance.now();
 	const results = await Promise.all(
-		Array.from({ length: sessionCount }, () =>
-			withTimeout(runEncoderSessionProbe(config, framesPerSession, fps, frames), PROBE_TIMEOUT_MS, {
-				ok: false,
-				frames: 0,
-				totalMs: 0,
-				openMs: 0,
-				steadyFps: 0,
-				flushMs: 0,
-				description: null
-			})
-		)
+		Array.from({ length: sessionCount }, async () => {
+			const abort = new AbortController();
+			const result = await withTimeout(
+				runEncoderSessionProbe(config, framesPerSession, fps, frames, false, abort.signal),
+				timeoutMs,
+				'timeout' as const
+			);
+			if (result === 'timeout') {
+				abort.abort();
+				return 'timeout' as const;
+			}
+			return result;
+		})
 	);
 	const wallMs = Math.max(1, performance.now() - t0);
-	const ok = results.filter((result) => result.ok);
-	if (ok.length === 0) return { succeeded: 0, aggregateFps: 0, wallMs };
+	let timedOut = 0;
+	const ok: SessionProbeResult[] = [];
+	for (const result of results) {
+		if (result === 'timeout') timedOut++;
+		else if (result.ok) ok.push(result);
+	}
+	if (ok.length === 0) return { succeeded: 0, timedOut, aggregateFps: 0, wallMs };
 	const aggregateFps = ok.reduce((sum, result) => sum + result.steadyFps, 0);
 	return {
 		succeeded: ok.length,
+		timedOut,
 		aggregateFps,
 		wallMs
 	};
@@ -596,7 +617,8 @@ function makeProbeFrames(width: number, height: number, count = 2): Uint8Array<A
 function softwareOnlyCapabilities(
 	swConfig: VideoEncoderConfig | null,
 	fallbackReason: string,
-	probeMs: number
+	probeMs: number,
+	transient?: boolean
 ): HardwareCapabilities {
 	return {
 		hwSupported: false,
@@ -611,7 +633,8 @@ function softwareOnlyCapabilities(
 		swSingleFps: 0,
 		swConfig,
 		fallbackReason,
-		probeMs
+		probeMs,
+		...(transient ? { transient: true } : {})
 	};
 }
 
@@ -622,7 +645,40 @@ interface ActiveBackgroundProbe {
 }
 
 const probeCache = new Map<string, Promise<HardwareCapabilities>>();
+const transientProbeCooldowns = new Map<string, { caps: HardwareCapabilities; until: number }>();
 let activeBackgroundProbe: ActiveBackgroundProbe | null = null;
+
+function isTransientResult(caps: HardwareCapabilities): boolean {
+	return caps.transient === true || caps.fallbackReason === 'probe-timeout';
+}
+
+function storageTtlForCapabilities(caps: HardwareCapabilities): number | null {
+	if (isTransientResult(caps)) return null;
+	if (!caps.hwSupported) {
+		return caps.fallbackReason === 'unsupported' ? PROBE_STORAGE_TTL_MS : RUNTIME_FALLBACK_TTL_MS;
+	}
+	return PROBE_STORAGE_TTL_MS;
+}
+
+function recordCompletedProbeResult(
+	key: string,
+	caps: HardwareCapabilities,
+	options: HardwareProbeRuntimeOptions = {}
+): void {
+	const ttl = storageTtlForCapabilities(caps);
+	if (ttl === null) {
+		// Never persist timeouts or replace a stored good result; keep a short in-memory cooldown
+		// so this export does not retry in a tight loop while the next export or idle pass retries.
+		const now = (options.now ?? Date.now)();
+		const cooldownMs = Math.max(0, options.cooldownMs ?? TRANSIENT_PROBE_COOLDOWN_MS);
+		if (cooldownMs > 0) {
+			transientProbeCooldowns.set(key, { caps, until: now + cooldownMs });
+		}
+		return;
+	}
+	transientProbeCooldowns.delete(key);
+	writeStoredProbe(key, caps, ttl);
+}
 
 /** Cancel any in-flight off-thread background hardware probe (e.g. when editing or playing). */
 export function cancelBackgroundHardwareProbe(): void {
@@ -635,6 +691,7 @@ export function cancelBackgroundHardwareProbe(): void {
 export function clearHardwareExportProbeCache(): void {
 	cancelBackgroundHardwareProbe();
 	probeCache.clear();
+	transientProbeCooldowns.clear();
 	gpuDrawMsCache.clear();
 	const storage = getProbeStorage();
 	if (!storage) return;
@@ -679,7 +736,10 @@ export function markHardwareEncoderFailed(
 	}
 }
 
-function readCachedCapabilities(input: HardwareProbeInput): Promise<HardwareCapabilities> | null {
+function readCachedCapabilities(
+	input: HardwareProbeInput,
+	now = Date.now()
+): Promise<HardwareCapabilities> | null {
 	const key = probeCacheKey(input);
 	const wildcardKey = probeCacheKey({
 		codec: input.codec,
@@ -703,6 +763,11 @@ function readCachedCapabilities(input: HardwareProbeInput): Promise<HardwareCapa
 		probeCache.set(key, resolved);
 		return resolved;
 	}
+	const transient = transientProbeCooldowns.get(key);
+	if (transient) {
+		if (now < transient.until) return Promise.resolve(transient.caps);
+		transientProbeCooldowns.delete(key);
+	}
 	return null;
 }
 
@@ -721,9 +786,10 @@ export function getCachedHardwareCapabilities(
  * probe worker and direct unit tests).
  */
 export function runHardwareProbeInCurrentThread(
-	input: HardwareProbeInput
+	input: HardwareProbeInput,
+	options: HardwareProbeRuntimeOptions = {}
 ): Promise<HardwareCapabilities> {
-	return runHardwareProbe(input);
+	return runHardwareProbe(input, options);
 }
 
 /**
@@ -731,17 +797,25 @@ export function runHardwareProbeInCurrentThread(
  * tuple, caching in memory and in bounded expiring storage for subsequent exports.
  */
 export function probeHardwareCapabilities(
-	input: HardwareProbeInput
+	input: HardwareProbeInput,
+	options: HardwareProbeRuntimeOptions = {}
 ): Promise<HardwareCapabilities> {
-	const existing = readCachedCapabilities(input);
+	const now = (options.now ?? Date.now)();
+	const existing = readCachedCapabilities(input, now);
 	if (existing) return existing;
 	const key = probeCacheKey(input);
-	const pending = runHardwareProbe(input)
+	const pending = runHardwareProbe(input, options)
 		.then((caps) => {
-			writeStoredProbe(key, caps, PROBE_STORAGE_TTL_MS);
+			if (isTransientResult(caps)) {
+				if (probeCache.get(key) === pending) probeCache.delete(key);
+			}
+			recordCompletedProbeResult(key, caps, options);
 			return caps;
 		})
-		.catch(() => softwareOnlyCapabilities(null, 'probe-error', 0));
+		.catch(() => {
+			if (probeCache.get(key) === pending) probeCache.delete(key);
+			return softwareOnlyCapabilities(null, 'probe-error', 0);
+		});
 	probeCache.set(key, pending);
 	return pending;
 }
@@ -756,10 +830,13 @@ export function probeHardwareCapabilitiesInBackground(
 	options: {
 		signal?: AbortSignal;
 		createWorker?: () => ProbeWorkerPort;
+		cooldownMs?: number;
+		now?: () => number;
 	} = {}
 ): Promise<HardwareCapabilities | null> {
 	if (options.signal?.aborted) return Promise.resolve(null);
-	const existing = readCachedCapabilities(input);
+	const now = (options.now ?? Date.now)();
+	const existing = readCachedCapabilities(input, now);
 	if (existing) {
 		return existing.then((caps) => (caps.provisional ? null : caps));
 	}
@@ -804,8 +881,10 @@ export function probeHardwareCapabilitiesInBackground(
 			// Ignore worker teardown errors.
 		}
 		if (result) {
-			probeCache.set(key, Promise.resolve(result));
-			writeStoredProbe(key, result, PROBE_STORAGE_TTL_MS);
+			if (!isTransientResult(result)) {
+				probeCache.set(key, Promise.resolve(result));
+			}
+			recordCompletedProbeResult(key, result, options);
 		}
 		deferred.resolve(result);
 	};
@@ -1107,16 +1186,20 @@ export function recordFirstSegmentHardwareMeasurement(
 	return 'ok';
 }
 
-async function runHardwareProbe(input: {
-	codec: VideoCodec;
-	width: number;
-	height: number;
-	bitrate: number;
-	fps: number;
-	cores: number;
-	memoryGb: number | undefined;
-}): Promise<HardwareCapabilities> {
+async function runHardwareProbe(
+	input: {
+		codec: VideoCodec;
+		width: number;
+		height: number;
+		bitrate: number;
+		fps: number;
+		cores: number;
+		memoryGb: number | undefined;
+	},
+	options: HardwareProbeRuntimeOptions = {}
+): Promise<HardwareCapabilities> {
 	const tStart = performance.now();
+	const timeoutMs = Math.max(1, options.timeoutMs ?? PROBE_TIMEOUT_MS);
 	const { codec, width, height, bitrate, fps, cores, memoryGb } = input;
 	if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
 		return softwareOnlyCapabilities(null, 'unsupported', performance.now() - tStart);
@@ -1143,19 +1226,31 @@ async function runHardwareProbe(input: {
 	}
 
 	const probeFrames = makeProbeFrames(width, height);
+	const singleAbort = new AbortController();
 	const single = await withTimeout(
-		runEncoderSessionProbe(hwConfig, SINGLE_PROBE_FRAMES, fps, probeFrames),
-		PROBE_TIMEOUT_MS,
-		{
-			ok: false,
-			frames: 0,
-			totalMs: 0,
-			openMs: 0,
-			steadyFps: 0,
-			flushMs: 0,
-			description: null
-		}
+		runEncoderSessionProbe(
+			hwConfig,
+			SINGLE_PROBE_FRAMES,
+			fps,
+			probeFrames,
+			false,
+			singleAbort.signal
+		),
+		timeoutMs,
+		'timeout' as const
 	);
+	if (single === 'timeout') {
+		singleAbort.abort();
+		const swConfig = await resolveSupportedEncoderConfig({
+			codec,
+			width,
+			height,
+			bitrate,
+			fps,
+			hardwareAcceleration: 'prefer-software'
+		});
+		return softwareOnlyCapabilities(swConfig, 'probe-timeout', performance.now() - tStart, true);
+	}
 	if (!single.ok) {
 		const swConfig = await resolveSupportedEncoderConfig({
 			codec,
@@ -1190,6 +1285,7 @@ async function runHardwareProbe(input: {
 
 	let hwSessions = 1;
 	let hwAggregateFps = single.steadyFps;
+	let transient = false;
 
 	if (probeMax >= 2) {
 		const maxBatch = await runConcurrentSessionProbe(
@@ -1197,45 +1293,58 @@ async function runHardwareProbe(input: {
 			probeMax,
 			CONCURRENT_PROBE_FRAMES,
 			fps,
-			probeFrames
+			probeFrames,
+			timeoutMs
 		);
 		if (maxBatch.succeeded === 0) {
-			const swConfig = await resolveSupportedEncoderConfig({
-				codec,
-				width,
-				height,
-				bitrate,
-				fps,
-				hardwareAcceleration: 'prefer-software'
-			});
-			return softwareOnlyCapabilities(swConfig, 'probe-failed', performance.now() - tStart);
-		}
-		if (maxBatch.succeeded < probeMax) {
-			hwSessions = maxBatch.succeeded;
-			hwAggregateFps = Math.max(single.steadyFps, maxBatch.aggregateFps);
-		} else {
-			const midCount = Math.min(3, probeMax - 1);
-			if (midCount >= 2 && probeMax > 3) {
-				const midBatch = await runConcurrentSessionProbe(
-					hwConfig,
-					midCount,
-					CONCURRENT_PROBE_FRAMES,
+			if (maxBatch.timedOut > 0) {
+				// Concurrent batch timed out under load: keep the working single session without
+				// persisting a degraded count to storage.
+				hwSessions = 1;
+				hwAggregateFps = single.steadyFps;
+				transient = true;
+			} else {
+				const swConfig = await resolveSupportedEncoderConfig({
+					codec,
+					width,
+					height,
+					bitrate,
 					fps,
-					probeFrames
-				);
-				if (
-					midBatch.succeeded === midCount &&
-					midBatch.aggregateFps >= maxBatch.aggregateFps * 0.92
-				) {
-					hwSessions = midCount;
-					hwAggregateFps = Math.max(single.steadyFps, midBatch.aggregateFps);
+					hardwareAcceleration: 'prefer-software'
+				});
+				return softwareOnlyCapabilities(swConfig, 'probe-failed', performance.now() - tStart);
+			}
+		} else {
+			if (maxBatch.timedOut > 0) transient = true;
+			if (maxBatch.succeeded < probeMax) {
+				hwSessions = maxBatch.succeeded;
+				hwAggregateFps = Math.max(single.steadyFps, maxBatch.aggregateFps);
+			} else {
+				const midCount = Math.min(3, probeMax - 1);
+				if (midCount >= 2 && probeMax > 3) {
+					const midBatch = await runConcurrentSessionProbe(
+						hwConfig,
+						midCount,
+						CONCURRENT_PROBE_FRAMES,
+						fps,
+						probeFrames,
+						timeoutMs
+					);
+					if (midBatch.timedOut > 0) transient = true;
+					if (
+						midBatch.succeeded === midCount &&
+						midBatch.aggregateFps >= maxBatch.aggregateFps * 0.92
+					) {
+						hwSessions = midCount;
+						hwAggregateFps = Math.max(single.steadyFps, midBatch.aggregateFps);
+					} else {
+						hwSessions = maxBatch.succeeded;
+						hwAggregateFps = Math.max(single.steadyFps, maxBatch.aggregateFps);
+					}
 				} else {
 					hwSessions = maxBatch.succeeded;
 					hwAggregateFps = Math.max(single.steadyFps, maxBatch.aggregateFps);
 				}
-			} else {
-				hwSessions = maxBatch.succeeded;
-				hwAggregateFps = Math.max(single.steadyFps, maxBatch.aggregateFps);
 			}
 		}
 	}
@@ -1251,20 +1360,24 @@ async function runHardwareProbe(input: {
 	});
 	let swSingleFps = 0;
 	if (swConfig) {
+		const swAbort = new AbortController();
 		const swProbe = await withTimeout(
-			runEncoderSessionProbe(swConfig, SOFTWARE_PROBE_FRAMES, fps, probeFrames, true),
-			PROBE_TIMEOUT_MS,
-			{
-				ok: false,
-				frames: 0,
-				totalMs: 0,
-				openMs: 0,
-				steadyFps: 0,
-				flushMs: 0,
-				description: null
-			}
+			runEncoderSessionProbe(
+				swConfig,
+				SOFTWARE_PROBE_FRAMES,
+				fps,
+				probeFrames,
+				true,
+				swAbort.signal
+			),
+			timeoutMs,
+			'timeout' as const
 		);
-		if (swProbe.ok) swSingleFps = swProbe.steadyFps;
+		if (swProbe === 'timeout') {
+			swAbort.abort();
+		} else if (swProbe.ok) {
+			swSingleFps = swProbe.steadyFps;
+		}
 	}
 
 	const swWorkersEstimate = segmentWorkerCount(safeCores, memoryGb, {
@@ -1277,6 +1390,7 @@ async function runHardwareProbe(input: {
 	const minUsefulHwFps = 60 / pixelScale;
 
 	if (
+		!transient &&
 		swSingleFps > 0 &&
 		(hwAggregateFps < minUsefulHwFps || hwAggregateFps < swAggregateEstimate * 0.8)
 	) {
@@ -1310,7 +1424,8 @@ async function runHardwareProbe(input: {
 		swSingleFps,
 		swConfig,
 		fallbackReason: null,
-		probeMs: performance.now() - tStart
+		probeMs: performance.now() - tStart,
+		...(transient ? { transient: true } : {})
 	};
 }
 

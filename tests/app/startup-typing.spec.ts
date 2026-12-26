@@ -54,10 +54,7 @@ test("a start on another page never offers a place to type", async ({ page, requ
   await createWorkspace(request, auth.token, "Day first");
   await openOnce(page, auth.token);
 
-  await page.evaluate(() => {
-    localStorage.setItem("openpost-landing", "today");
-    sessionStorage.clear();
-  });
+  await page.evaluate(() => localStorage.setItem("openpost-landing", "today"));
   await page.goto("/", { waitUntil: "commit" });
   await expect(page).toHaveURL(/\/today$/);
   await expect(startField(page)).toHaveCount(0);

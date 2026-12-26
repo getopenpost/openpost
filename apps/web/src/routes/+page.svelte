@@ -12,7 +12,8 @@
 	import { hasStartReads } from '#lib/start-reads.ts';
 
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
-	if (openComposer) sidebarPreferences.requestComposer();
+	// These addresses lose their parameters once the composer has read them.
+	if (page.url.search !== '') sidebarPreferences.requestComposer();
 
 	onNavigate(({ to, shallow, type }) => {
 		if (shallow && type === 'goto') return;

@@ -717,9 +717,12 @@
       "identifier": "openpost-composer-open",
       "purpose": "Keeps an explicitly opened composer available in the current tab instead of redirecting to the user's default start page. It does not store post content.",
       "scope": "Application origin in the current browser tab.",
-      "duration": "Until the user leaves the composer, clears site data, or the browser ends the tab session.",
+      "duration": "Until the user leaves the composer, opens OpenPost again, clears site data, or the browser ends the tab session.",
       "necessity": "functional",
-      "source_refs": ["apps/web/src/lib/stores/sidebar-preferences.svelte.ts"]
+      "source_refs": [
+        "apps/web/src/app.html",
+        "apps/web/src/lib/stores/sidebar-preferences.svelte.ts"
+      ]
     },
     {
       "id": "local-theme-name",

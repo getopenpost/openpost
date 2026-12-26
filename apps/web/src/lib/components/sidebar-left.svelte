@@ -12,6 +12,7 @@
 	import { workspaceInitials } from '#lib/workspace-initials.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { followNewPostLink, newPostHref } from '#lib/new-post-link.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		isBrowserHandledClick,
@@ -128,8 +129,8 @@
 	}
 
 	function handleNewPostClick(event: MouseEvent) {
-		sidebar.setOpenMobile(false);
-		if (!ui.startNewPost() || currentPath === '/') event.preventDefault();
+		if (!isBrowserHandledClick(event)) sidebar.setOpenMobile(false);
+		followNewPostLink(event, currentPath === '/');
 	}
 
 	const commandPaletteShortcut = formatShortcut('mod+k');
@@ -280,7 +281,7 @@
 				{#snippet trigger(tipProps)}
 					<Button
 						{...tipProps}
-						href={resolve('/')}
+						href={newPostHref}
 						variant={editingPost ? 'outline' : 'focal'}
 						size="sm"
 						class="w-full gap-2 group-data-[collapsible=icon]:px-0"

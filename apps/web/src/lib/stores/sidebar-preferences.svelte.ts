@@ -42,6 +42,11 @@ class SidebarPreferences {
 		this.setLanding('compose');
 	}
 
+	/**
+	 * Someone asked for a new post, so this tab shows it whatever the start page is. Opening on the
+	 * composer because it is the start page asks for nothing. `app.html` ends a request that another
+	 * page load has left behind.
+	 */
 	requestComposer() {
 		this.#composerRequested = true;
 		writeSessionStorage(composerSessionKey, 'true');

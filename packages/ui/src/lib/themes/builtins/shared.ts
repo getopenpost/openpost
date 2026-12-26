@@ -170,7 +170,7 @@ export const standardComponents: ThemeComponentRecipes = {
   chip: "tonal",
   dialog: "elevated",
   popover: "elevated",
-  toast: "outlined",
+  toast: "elevated",
   switch: "solid",
   checkbox: "solid",
   radio: "solid",

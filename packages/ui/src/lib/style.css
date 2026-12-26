@@ -580,8 +580,8 @@ svg[data-mirror-rtl]:dir(rtl) {
 
   [data-theme-navigation="tonal"]
     :is([data-sidebar="menu-button"], [data-theme-navigation-item])[data-active="true"] {
-    background: color-mix(in oklab, var(--action-focal) 16%, var(--sidebar)) !important;
-    color: var(--sidebar-foreground);
+    background: color-mix(in oklab, var(--action-focal) 18%, var(--navigation-active)) !important;
+    color: var(--navigation-active-foreground);
   }
 
   [data-theme-navigation="outlined"]

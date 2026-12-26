@@ -35,7 +35,7 @@ function showable(theme: ThemeManifest): ThemeManifest {
 }
 
 class Worn {
-	theme = $derived(showable(draft.worn));
+	theme = $derived(showable(draft.theme));
 	/** Light or dark, as far as the theme has it. */
 	scheme = $derived.by<ThemeScheme>(() => {
 		const wanted = mode.current ?? 'light';

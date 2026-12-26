@@ -6961,8 +6961,6 @@
 	"workflows_comment_priority": "Reply priority",
 	"workflows_comment_scope": "Post scope",
 	"workflows_comment_selected_posts": "A specific post or Reel",
-	"workflows_comment_previous_posts": "Previous imported posts",
-	"workflows_comment_next_posts": "Older imported posts",
 	"workflows_comment_review_preview": "Reply preview",
 	"workflows_comment_one_per_person": "Private campaigns send at most once per person per post. STOP and unsubscribe requests suppress future automatic replies on this account.",
 	"workflows_comment_private_length": "Private replies support up to 1,000 UTF-8 bytes. Shorten the response before saving.",

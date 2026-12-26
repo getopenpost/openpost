@@ -50,14 +50,26 @@
 						(landing !== 'today' && landing !== 'posts') ||
 						sessionStorage.getItem('openpost-composer-open') === 'true');
 			} catch {}
-			// The app's first read runs beside its downloads instead of after them.
+			// The app's first reads run beside its downloads instead of after them.
+			// lib/start-reads.ts hands each one to the app's own request for that address.
 			if (startWorkspace?.id && location.pathname !== '/preview') {
-				const response = fetch(
-					'/api/v1/app/bootstrap?preferred_workspace_id=' + encodeURIComponent(startWorkspace.id),
-					{ credentials: 'include' }
-				);
-				response.catch(() => {});
-				window.openPostBootstrap = { workspace: startWorkspace.id, response };
+				const id = encodeURIComponent(startWorkspace.id);
+				const paths = ['/app/bootstrap?preferred_workspace_id=' + id];
+				if (startsInComposer && !new URLSearchParams(location.search).has('workspace_id'))
+					paths.push(
+						'/accounts?workspace_id=' + id,
+						'/social-sets?workspace_id=' + id,
+						'/voice-profiles?workspace_id=' + id,
+						'/posting-schedules/next-slot?workspace_id=' + id,
+						'/workspaces/' + id + '/setup',
+						'/capabilities'
+					);
+				window.openPostStartReads = {};
+				for (const path of paths) {
+					const response = fetch('/api/v1' + path, { credentials: 'include' });
+					response.catch(() => {});
+					window.openPostStartReads['/api/v1' + path] = response;
+				}
 			}
 
 			// The client-only app cannot inject ModeWatcher's head script before first paint.
@@ -110,16 +122,38 @@
 				padding: 12px 16px 12px 0;
 				border: 0;
 				outline: 0;
+				/* The app stylesheet rings every focused text box. This one is the page itself. */
+				box-shadow: none;
 				resize: none;
 				field-sizing: content;
 				color: var(--foreground, CanvasText);
+				caret-color: var(--caret, light-dark(oklch(0.5 0.165 45), oklch(0.72 0.155 45)));
 				background: var(--background, light-dark(oklch(0.985 0.002 80), oklch(0.145 0.008 55)));
 				font:
 					16px/28px system-ui,
 					sans-serif;
 			}
-			#openpost-start-writing[hidden] {
+			#openpost-start-writing[hidden],
+			#openpost-start-frame[hidden] {
 				display: none;
+			}
+			/* The lines of the page the composer opens in, where they were last time. */
+			#openpost-start-frame i {
+				position: fixed;
+				z-index: 1;
+				box-sizing: border-box;
+				border: 0 solid var(--border, light-dark(oklch(0.905 0.006 70), oklch(0.28 0.011 70)));
+				pointer-events: none;
+			}
+			#openpost-start-frame [data-part='sidebar'] {
+				background: var(--sidebar, light-dark(oklch(0.975 0.005 70), oklch(0.135 0.007 70)));
+			}
+			#openpost-start-frame [data-part='preview'] {
+				background: color-mix(
+					in oklab,
+					var(--muted, light-dark(oklch(0.955 0.005 70), oklch(0.25 0.009 70))) 20%,
+					transparent
+				);
 			}
 			#openpost-start-writing::placeholder {
 				color: var(--muted-foreground, GrayText);
@@ -146,7 +180,20 @@
 					const place = JSON.parse(localStorage.getItem('openpost-start-editor'));
 					field.placeholder = place.placeholder;
 					field.setAttribute('aria-label', place.placeholder);
-					if (place.window === innerWidth) Object.assign(field.style, place.style);
+					field.dir = place.dir ?? '';
+					if (place.window === innerWidth) {
+						Object.assign(field.style, place.style);
+						const frame = document.createElement('div');
+						frame.id = 'openpost-start-frame';
+						frame.ariaHidden = 'true';
+						for (const { part, style } of place.frame) {
+							const line = document.createElement('i');
+							line.dataset.part = part;
+							Object.assign(line.style, style);
+							frame.append(line);
+						}
+						document.body.append(frame);
+					}
 				} catch {}
 				window.openPostStart = { composing: false, files: [] };
 				field.addEventListener('compositionstart', () => {

@@ -62,38 +62,45 @@ export function dailyValues(
 	return days;
 }
 
-/**
- * What moved a measure between two days, largest first. Posts count only what they added; accounts
- * also show what they lost.
- */
-export function moversOf(
-	measure: AnalyticsMeasure,
-	trends: Trends | undefined,
+/** The accounts whose followers changed between two days, largest change first. */
+export function accountMovers(
+	points: Schemas['DailyBreakdownPoint'][] | null | undefined,
 	from: string,
 	to = from
 ): Mover[] {
 	const movers = new Map<string, Mover>();
-	for (const point of trends?.[measure] ?? []) {
+	for (const point of points ?? []) {
 		if (point.date < from || point.date > to) continue;
 		for (const item of point.items ?? []) {
-			const key = (measure === 'followers' ? item.account_id : item.publication_id) || item.key;
-			const mover = movers.get(key) ?? {
-				key,
+			const mover = movers.get(item.key) ?? {
+				key: item.key,
 				label: item.label,
-				platforms: [],
-				publicationId: measure === 'followers' ? '' : (item.publication_id ?? ''),
+				platforms: [item.platform],
+				publicationId: '',
 				value: 0
 			};
 			mover.value += item.value;
 			mover.since = earliest(mover.since, sinceBefore(item, from));
-			if (!mover.platforms.includes(item.platform)) mover.platforms.push(item.platform);
-			movers.set(key, mover);
+			movers.set(item.key, mover);
 		}
 	}
 	return [...movers.values()]
-		.filter((mover) => (measure === 'followers' ? mover.value !== 0 : mover.value > 0))
+		.filter((mover) => mover.value !== 0)
 		.toSorted((left, right) => Math.abs(right.value) - Math.abs(left.value));
 }
+
+/** The posts that moved a bar. The server adds up their networks and ranks them. */
+export const postMovers = (
+	span: Schemas['TopPostsSpan'] | undefined,
+	posts: Map<string, TimelinePost>
+): Mover[] =>
+	(span?.posts ?? []).map(({ publication_id, platforms, value }) => ({
+		key: publication_id,
+		label: posts.get(publication_id)?.title ?? '',
+		platforms,
+		publicationId: publication_id,
+		value
+	}));
 
 const earliest = (left: string | undefined, right: string | undefined) =>
 	left && right ? (left < right ? left : right) : (left ?? right);

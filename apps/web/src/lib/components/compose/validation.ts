@@ -44,25 +44,37 @@ export interface TargetedComposerIssue {
 	mediaId?: string;
 }
 
-const sharedComposerIssueCodes = new Set(['media_required']);
-
 const textLimitIssueCodes = new Set(['text_too_long', 'dynamic_text_limit']);
 
 export function isTextLimitIssue(issue: Pick<ComposerIssue, 'code'>): boolean {
 	return Boolean(issue.code && textLimitIssueCodes.has(issue.code));
 }
 
-export function isSharedComposerIssue(issue: ValidationIssue): boolean {
-	return sharedComposerIssueCodes.has(issue.code);
+/** Every account can lack the same file, so one missing file may be a question about the post. */
+function asksForMedia(issue: Pick<ComposerIssue, 'code'>): boolean {
+	return issue.code === 'media_required';
 }
 
 export function isAccountSpecificIssue(issue: ValidationIssue): boolean {
-	if (isSharedComposerIssue(issue)) return false;
-	return Boolean(issue.provider?.trim() || issue.profile?.trim() || issue.output_profile?.trim());
+	return !asksForMedia(issue) && concernsAccounts(issue);
 }
 
-export function issueMatchesProvider(issue: ValidationIssue, provider: string): boolean {
-	return issue.provider?.trim().toLowerCase() === provider.trim().toLowerCase();
+function concernsAccounts(issue: ValidationIssue): boolean {
+	return Boolean(
+		issue.social_account_id ||
+		issue.provider?.trim() ||
+		issue.profile?.trim() ||
+		issue.output_profile?.trim()
+	);
+}
+
+/** Two accounts of one network can differ, so the network decides only when no account is named. */
+export function issueConcernsAccount(
+	issue: ValidationIssue,
+	account: Pick<ComposerIssueDestination, 'accountId' | 'provider'>
+): boolean {
+	if (issue.social_account_id) return issue.social_account_id === account.accountId;
+	return issue.provider?.trim().toLowerCase() === account.provider.trim().toLowerCase();
 }
 
 export function uniqueIssueMessages(messages: Array<string | null | undefined>): string[] {
@@ -125,20 +137,13 @@ export function composerIssues(
 	}
 	for (const issue of validationIssues) {
 		if (issue.severity === 'info') continue;
-		const matchingDestinations = isAccountSpecificIssue(issue)
-			? destinations.filter((destination) => issueMatchesProvider(issue, destination.provider))
+		const matching = concernsAccounts(issue)
+			? destinations.filter((destination) => issueConcernsAccount(issue, destination))
 			: [];
-		const targets = isAccountSpecificIssue(issue)
-			? matchingDestinations.length > 0
-				? matchingDestinations
-				: [
-						{
-							accountId: '',
-							provider: issue.provider ?? '',
-							label: issue.provider ?? ''
-						}
-					]
-			: [{ accountId: '', provider: '', label: '' }];
+		const targets =
+			matching.length > 0
+				? matching
+				: [{ accountId: '', provider: issue.provider ?? '', label: issue.provider ?? '' }];
 		for (const target of targets) {
 			issues.push({
 				id: `${issue.code}-${target.accountId}-${issue.segment_id ?? ''}-${issue.scope_id ?? ''}-${issue.field ?? ''}-${issue.media_id ?? ''}-${issue.message}`,
@@ -155,9 +160,9 @@ export function composerIssues(
 			});
 		}
 	}
-	return issues.filter(
-		(issue, index) =>
-			!issues.some(
+	return askOnceForMedia(issues, destinations).filter(
+		(issue, index, all) =>
+			!all.some(
 				(other, otherIndex) =>
 					otherIndex !== index &&
 					other.message === issue.message &&
@@ -166,4 +171,30 @@ export function composerIssues(
 					repeatsIssue(issue, other, otherIndex < index)
 			)
 	);
+}
+
+/**
+ * A file that every account lacks is missing from the post, so it is asked for once. When only
+ * some lack it, each of them keeps its own report.
+ */
+function askOnceForMedia(
+	issues: ComposerIssue[],
+	destinations: ComposerIssueDestination[]
+): ComposerIssue[] {
+	if (destinations.length < 2) return issues;
+	const lacking = new Map<string, Set<string>>();
+	for (const issue of issues.filter(asksForMedia)) {
+		const accounts = lacking.get(issue.message) ?? new Set();
+		if (issue.accountId) accounts.add(issue.accountId);
+		lacking.set(issue.message, accounts);
+	}
+	const asked = new Set<string>();
+	return issues.flatMap((issue) => {
+		if (!asksForMedia(issue) || lacking.get(issue.message)?.size !== destinations.length)
+			return [issue];
+		if (asked.has(issue.message)) return [];
+		asked.add(issue.message);
+		const { id, message, severity, code } = issue;
+		return [{ id, message, severity, code, place: 'text' as const }];
+	});
 }

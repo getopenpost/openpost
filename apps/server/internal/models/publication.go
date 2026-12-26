@@ -234,7 +234,7 @@ type RenditionSegment struct {
 	TitleOverride        *string   `bun:"title_override" json:"title_override,omitempty"`
 	DescriptionOverride  *string   `bun:"description_override" json:"description_override,omitempty"`
 	URLOverride          *string   `bun:"url_override" json:"url_override,omitempty"`
-	MediaInherited       bool      `bun:"media_inherited,notnull,default:true" json:"media_inherited"`
+	MediaInherited       bool      `bun:"media_inherited,notnull" json:"media_inherited"`
 	SourceOverridesJSON  string    `bun:"source_overrides_json,notnull,default:'[]'" json:"source_overrides_json"`
 	SettingsJSON         string    `bun:"settings_json,notnull,default:'{}'" json:"settings_json"`
 	Status               string    `bun:"status,notnull,default:'draft'" json:"status"`
@@ -249,6 +249,22 @@ type RenditionSegment struct {
 	ErrorAction          string    `bun:"error_action,notnull,default:''" json:"error_action"`
 	CreatedAt            time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt            time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+}
+
+// RenditionFirstComment is what happened to the comment added under a
+// published output. What it says is the output's own setting.
+type RenditionFirstComment struct {
+	bun.BaseModel `bun:"table:rendition_first_comments"`
+
+	RenditionSegmentID string    `bun:"rendition_segment_id,pk"`
+	Status             string    `bun:"status,notnull"`
+	ExternalID         string    `bun:"external_id,notnull,default:''"`
+	ErrorMessage       string    `bun:"error_message,notnull,default:''"`
+	ErrorKind          string    `bun:"error_kind,notnull,default:''"`
+	ErrorCode          string    `bun:"error_code,notnull,default:''"`
+	ErrorHTTPStatus    int       `bun:"error_http_status,notnull,default:0"`
+	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp"`
+	UpdatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp"`
 }
 
 type RenditionSegmentMedia struct {

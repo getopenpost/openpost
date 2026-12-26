@@ -741,32 +741,7 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 				return err
 			}
 		}
-		if _, err := tx.NewDelete().Model((*models.BrandFont)(nil)).Where("brand_kit_id = ?", kit.ID).Exec(txCtx); err != nil {
-			return err
-		}
-		for _, item := range input.Body.Fonts {
-			font := &models.BrandFont{
-				ID:                    uuid.NewString(),
-				BrandKitID:            kit.ID,
-				MediaID:               item.MediaID,
-				Family:                strings.TrimSpace(item.Family),
-				Weight:                item.Weight,
-				Style:                 item.Style,
-				LicenseAcknowledgedBy: middleware.GetUserID(ctx),
-				LicenseAcknowledgedAt: now,
-				CreatedAt:             now,
-			}
-			if _, err := tx.NewInsert().Model(font).Exec(txCtx); err != nil {
-				return err
-			}
-			if _, err := tx.NewUpdate().Model((*models.MediaAttachment)(nil)).
-				Set("asset_kind = ?", "brand_font").
-				Where("id = ? AND workspace_id = ?", item.MediaID, input.Body.WorkspaceID).
-				Exec(txCtx); err != nil {
-				return err
-			}
-		}
-		return nil
+		return syncBrandKitFonts(txCtx, tx, kit.ID, input.Body.WorkspaceID, middleware.GetUserID(ctx), input.Body.Fonts, now)
 	})
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to update OpenPost Image Editor brand kit")
@@ -776,6 +751,62 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 		return nil, err
 	}
 	return &UpdateImageEditorBrandKitOutput{Body: response}, nil
+}
+
+// syncBrandKitFonts stores the fonts of a kit. A font that did not change keeps
+// its row, so it still says who acknowledged its license and when.
+func syncBrandKitFonts(ctx context.Context, tx bun.Tx, kitID, workspaceID, actorID string, fonts []ImageEditorBrandFont, now time.Time) error {
+	type face struct {
+		mediaID, family, style string
+		weight                 int
+	}
+	var stored []models.BrandFont
+	if err := tx.NewSelect().Model(&stored).Where("brand_kit_id = ?", kitID).For("UPDATE").Scan(ctx); err != nil {
+		return err
+	}
+	unchanged := make(map[face]bool, len(stored))
+	for _, font := range stored {
+		unchanged[face{font.MediaID, font.Family, font.Style, font.Weight}] = false
+	}
+	var added []models.BrandFont
+	mediaIDs := make([]string, 0, len(fonts))
+	for _, font := range fonts {
+		key := face{font.MediaID, strings.TrimSpace(font.Family), font.Style, font.Weight}
+		mediaIDs = append(mediaIDs, font.MediaID)
+		if _, exists := unchanged[key]; exists {
+			unchanged[key] = true
+			continue
+		}
+		added = append(added, models.BrandFont{
+			ID: uuid.NewString(), BrandKitID: kitID, MediaID: key.mediaID,
+			Family: key.family, Weight: key.weight, Style: key.style,
+			LicenseAcknowledgedBy: actorID, LicenseAcknowledgedAt: now, CreatedAt: now,
+		})
+	}
+	var removed []string
+	for _, font := range stored {
+		if !unchanged[face{font.MediaID, font.Family, font.Style, font.Weight}] {
+			removed = append(removed, font.ID)
+		}
+	}
+	if len(removed) > 0 {
+		if _, err := tx.NewDelete().Model((*models.BrandFont)(nil)).Where("id IN (?)", bun.List(removed)).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	if len(added) > 0 {
+		if _, err := tx.NewInsert().Model(&added).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	if len(mediaIDs) == 0 {
+		return nil
+	}
+	_, err := tx.NewUpdate().Model((*models.MediaAttachment)(nil)).
+		Set("asset_kind = ?", "brand_font").
+		Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(mediaIDs)).
+		Exec(ctx)
+	return err
 }
 
 func (h *ImageEditorHandler) loadBrandKit(ctx context.Context, workspaceID string, canEdit bool) (ImageEditorBrandKitResponse, error) {

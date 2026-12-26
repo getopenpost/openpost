@@ -6961,8 +6961,6 @@
 	"workflows_comment_priority": "أولوية الرد",
 	"workflows_comment_scope": "نطاق المنشورات",
 	"workflows_comment_selected_posts": "منشور أو Reel محدد",
-	"workflows_comment_previous_posts": "المنشورات المستوردة السابقة",
-	"workflows_comment_next_posts": "المنشورات المستوردة الأقدم",
 	"workflows_comment_review_preview": "معاينة الرد",
 	"workflows_comment_one_per_person": "ترسل الحملات الخاصة مرة واحدة كحد أقصى لكل شخص لكل منشور. تمنع طلبات STOP وإلغاء الاشتراك الردود التلقائية المستقبلية على هذا الحساب.",
 	"workflows_comment_private_length": "تدعم الردود الخاصة حتى 1,000 بايت UTF-8. اختصر الرد قبل الحفظ.",

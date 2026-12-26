@@ -19,7 +19,7 @@ OPENPOST_DATABASE_URL=postgres://openpost:secret@db.internal:5432/openpost?sslmo
 - Percent-encode special characters in the password. Set `sslmode` to match the server.
 - Release binaries outside the image always need `OPENPOST_DATABASE_URL`.
 
-Connection pools use explicit per-process limits. The combined single-process role allows 20 open connections, web allows 16, worker allows 8, and migration allows 2. Count these limits across every replica when sizing the PostgreSQL service. OpenPost logs the effective budget at startup. Every process also reports new connection waits or a transition into pool saturation through standard output.
+Connection pools use explicit per-process limits. The combined single-process role allows 20 open connections, web and worker allow 16 each, and migration allows 2. Count these limits across every replica when sizing the PostgreSQL service. OpenPost logs the effective budget at startup. Every process also reports new connection waits or a transition into pool saturation through standard output.
 
 ## Importing v7 SQLite data
 

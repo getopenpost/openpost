@@ -148,22 +148,27 @@ type subjectJob struct {
 }
 
 func (s *Service) handleSweep(ctx context.Context) error {
+	// Schedule the next sweep first so a failing drain or workspace cannot stop collection.
+	if err := s.ScheduleSweep(ctx, s.now().Add(sweepInterval)); err != nil {
+		return err
+	}
+	var sweepErr error
 	if s.receiptDrainer != nil {
 		if err := s.receiptDrainer(ctx); err != nil {
-			return err
+			sweepErr = errors.Join(sweepErr, err)
 		}
 	}
 	var workspaces []string
 	if err := s.db.NewSelect().Model((*models.SocialAccount)(nil)).
 		ColumnExpr("DISTINCT workspace_id").Where("is_active = ?", true).Scan(ctx, &workspaces); err != nil {
-		return err
+		return errors.Join(sweepErr, err)
 	}
 	for _, workspaceID := range workspaces {
 		if _, err := s.refreshWorkspace(ctx, workspaceID, false); err != nil {
-			return err
+			sweepErr = errors.Join(sweepErr, err)
 		}
 	}
-	return s.ScheduleSweep(ctx, s.now().Add(sweepInterval))
+	return sweepErr
 }
 
 func (s *Service) RefreshWorkspace(ctx context.Context, actor Actor, workspaceID string, force bool) (int, error) {
@@ -193,6 +198,7 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 	}
 	now := s.now()
 	queued := 0
+	var refreshErr error
 	for _, account := range accounts {
 		if !s.isMessagingEnabled(ctx, account.ID) {
 			_ = s.states.record(ctx, syncStateUpdate{
@@ -221,13 +227,14 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		payload, _ := json.Marshal(subjectJob{ID: account.ID})
 		inserted, err := s.enqueue(ctx, workspaceID, JobTypeMessagesSync, string(payload), now)
 		if err != nil {
-			return queued, err
+			refreshErr = errors.Join(refreshErr, err)
+			continue
 		}
 		if inserted {
 			queued++
 		}
 	}
-	return queued, nil
+	return queued, refreshErr
 }
 
 func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload string, runAt time.Time) (bool, error) {

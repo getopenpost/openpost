@@ -5,7 +5,9 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { untrack, type Component } from 'svelte';
+	import type { Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { fade } from 'svelte/transition';
+	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import * as Popover from '@openpost/ui/components/popover';
@@ -19,13 +21,19 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MediaAcquisitionPanel from './media-acquisition-panel.svelte';
 	import MediaThumbnail from './media-thumbnail.svelte';
+	import { mediaThumbSizeForCSS, mediaThumbTierURL } from '#lib/media-thumbnail.ts';
 	import { formatVideoDuration } from '#lib/media-presentation.ts';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	import type { MediaPickerVideoSelection } from '#lib/media-picker.ts';
-	import { queryLibraryMedia, type LibraryMediaItem } from '#lib/query/media.ts';
-	import { mediaQueryKeys } from '@openpost/query-catalog';
+	import { mediaQueryAPI, type LibraryMediaItem } from '#lib/query/media.ts';
+	import {
+		mediaListInfiniteQueryOptions,
+		mediaQueryKeys,
+		mediaTagsQueryOptions,
+		type MediaQueryAPI
+	} from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
-	import { listMediaTags, type MediaTag } from '#lib/media-tags.ts';
+	import type { MediaTag } from '#lib/media-tags.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { listMemeTemplates, memeGeneratorAPI } from '#lib/meme-generator/api.ts';
 	import type {
@@ -66,8 +74,8 @@
 		onCreateTemplate,
 		onCreateVideo,
 		services = {
-			listMedia: queryLibraryMedia,
-			listTags: listMediaTags,
+			listMedia: mediaQueryAPI.listMedia,
+			listTags: mediaQueryAPI.listMediaTags,
 			listTemplates: listMemeTemplates,
 			memeAPI: memeGeneratorAPI
 		}
@@ -117,24 +125,26 @@
 		onCreateTemplate?: () => void | Promise<void>;
 		onCreateVideo?: (media?: MediaPickerVideoSelection) => void | Promise<void>;
 		services?: {
-			listMedia: typeof queryLibraryMedia;
-			listTags: typeof listMediaTags;
+			listMedia: MediaQueryAPI['listMedia'];
+			listTags: MediaQueryAPI['listMediaTags'];
 			listTemplates: typeof listMemeTemplates;
 			memeAPI: MemeGeneratorAPI;
 		};
 	} = $props();
 
+	const MEDIA_PICKER_PAGE_SIZE = 40;
+
 	/** The meme editor, loaded on demand so the composer does not bundle it. */
 	let memeEditor: { flush: () => Promise<boolean> } | undefined = $state();
+	let scrollContainer = $state<HTMLElement>();
 	async function changeOpen(next: boolean) {
 		if (!next && !((await memeEditor?.flush()) ?? true)) return;
 		open = next;
 		handleOpenChange(next);
 	}
-	let media = $state<LibraryMediaItem[]>([]);
 	let selectedIDs = $state.raw<string[]>([]);
 	let search = $state('');
-	let loading = $state(true);
+	let appliedSearch = $state('');
 	let actionLoading = $state(false);
 	let error = $state('');
 	let loadedForWorkspace = $state('');
@@ -144,7 +154,6 @@
 		'idle'
 	);
 	let memeAvailabilityController: AbortController | undefined;
-	let tags = $state<MediaTag[]>([]);
 	let selectedTagIDs = $state.raw<string[]>([]);
 	let showUntagged = $state(false);
 	let mediaType = $state<'all' | 'image' | 'video' | 'audio'>('all');
@@ -152,6 +161,82 @@
 		(mediaType === 'all' ? 0 : 1) + selectedTagIDs.length + (showUntagged ? 1 : 0)
 	);
 	let sort = $state<'newest' | 'oldest' | 'name' | 'size' | 'recently_used'>('newest');
+	const requestedType = $derived.by(() => {
+		if (mediaType !== 'all') return mediaType;
+		const allowsImages = mimeTypeAllowed('image');
+		const allowsVideos = mimeTypeAllowed('video');
+		const allowsAudio = mimeTypeAllowed('audio');
+		const allowedTypeCount = [allowsImages, allowsVideos, allowsAudio].filter(Boolean).length;
+		if (allowedTypeCount !== 1) return 'all';
+		if (allowsVideos) return 'video';
+		if (allowsAudio) return 'audio';
+		return 'image';
+	});
+	const libraryFilters = $derived({
+		search: appliedSearch,
+		type: requestedType,
+		assetKind: 'library',
+		sort,
+		tagIds: selectedTagIDs,
+		untagged: showUntagged,
+		limit: MEDIA_PICKER_PAGE_SIZE
+	});
+	const mediaQuery = createInfiniteQuery(() => ({
+		...mediaListInfiniteQueryOptions(
+			{ listMedia: services.listMedia },
+			workspaceId,
+			libraryFilters
+		),
+		enabled: open && Boolean(workspaceId) && pickerMode === 'library'
+	}));
+	const tagsQuery = createQuery(() => ({
+		...mediaTagsQueryOptions({ listMediaTags: services.listTags }, workspaceId),
+		enabled: open && Boolean(workspaceId)
+	}));
+	const tags = $derived<MediaTag[]>(tagsQuery.data?.tags ?? []);
+	const media = $derived.by<LibraryMediaItem[]>(() => {
+		const seen = new Set<string>();
+		const items: LibraryMediaItem[] = [];
+		for (const page of mediaQuery.data?.pages ?? []) {
+			for (const item of page.media ?? []) {
+				if (seen.has(item.id) || !mimeAllowed(item.mime_type)) continue;
+				seen.add(item.id);
+				items.push({ ...item, tags: item.tags ?? [] });
+			}
+		}
+		return items;
+	});
+	const loading = $derived(
+		Boolean(workspaceId) &&
+			pickerMode === 'library' &&
+			(mediaQuery.isPending || (mediaQuery.isFetching && !mediaQuery.isFetchingNextPage))
+	);
+	const loadingMore = $derived(mediaQuery.isFetchingNextPage);
+	const loadError = $derived(
+		mediaQuery.isError && !mediaQuery.isFetchNextPageError
+			? toUserMessage(mediaQuery.error, m.media_picker_load_failed())
+			: tagsQuery.isError && !tagsQuery.data
+				? toUserMessage(tagsQuery.error, m.media_picker_load_failed())
+				: ''
+	);
+	const pageError = $derived(
+		mediaQuery.isFetchNextPageError
+			? toUserMessage(mediaQuery.error, m.media_picker_load_failed())
+			: ''
+	);
+	const visibleError = $derived(error || loadError);
+
+	$effect(() => {
+		if (!tagsQuery.data) return;
+		const validIDs = new Set((tagsQuery.data.tags ?? []).map((tag) => tag.id));
+		untrack(() => {
+			const nextSelected = selectedTagIDs.filter((id) => validIDs.has(id));
+			if (nextSelected.length !== selectedTagIDs.length) {
+				selectedTagIDs = nextSelected;
+			}
+		});
+	});
+
 	const canUseCamera = $derived(mimeTypeAllowed('image'));
 	const canUseStock = $derived(mimeTypeAllowed('image') || mimeTypeAllowed('video'));
 	const canProbeMeme = $derived(Boolean(loadMemeEditor) && mimeTypeAllowed('image'));
@@ -167,9 +252,9 @@
 			{ value: 'audio' as const, label: m.common_audio(), allowed: mimeTypeAllowed('audio') }
 		].filter((item) => item.allowed)
 	);
-	const emptyTitle = $derived(search.trim() ? m.media_picker_no_match() : m.media_empty_title());
+	const emptyTitle = $derived(appliedSearch ? m.media_picker_no_match() : m.media_empty_title());
 	const emptyBody = $derived(
-		search.trim()
+		appliedSearch
 			? m.media_picker_no_match_body()
 			: selectedTagIDs.length > 0 || showUntagged || mediaType !== 'all'
 				? m.media_empty_filtered_body()
@@ -190,6 +275,25 @@
 		return selectedVideos.length === 1 ? selectedVideos[0] : undefined;
 	});
 
+	const observeMore: SvelteAttachment<HTMLElement> = (element) => {
+		if (!('IntersectionObserver' in window)) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (
+					entries.some((entry) => entry.isIntersecting) &&
+					mediaQuery.hasNextPage &&
+					!mediaQuery.isFetchingNextPage &&
+					!mediaQuery.isFetchNextPageError
+				) {
+					void mediaQuery.fetchNextPage();
+				}
+			},
+			{ root: scrollContainer, rootMargin: '200px 0px' }
+		);
+		observer.observe(element);
+		return () => observer.disconnect();
+	};
+
 	function initializePicker(): () => void {
 		untrack(() => {
 			selectedIDs = [...currentSelection];
@@ -199,12 +303,13 @@
 			pendingInitialMeme = requestedMode === 'meme' && !canUseMeme;
 			pickerMode = pendingInitialMeme ? 'library' : requestedMode;
 			if (loadedForWorkspace !== workspaceId) {
-				media = [];
 				selectedTagIDs = [];
 				showUntagged = false;
 				mediaType = 'all';
+				search = '';
+				appliedSearch = '';
+				loadedForWorkspace = workspaceId;
 			}
-			void Promise.all([loadMedia(), loadTags()]);
 			void probeMemeAvailability();
 		});
 		return cancelMemeAvailabilityProbe;
@@ -223,7 +328,6 @@
 		if (!((await memeEditor?.flush()) ?? true)) return;
 		pendingInitialMeme = false;
 		pickerMode = nextMode;
-		if (nextMode === 'library') void loadMedia();
 	}
 
 	async function probeMemeAvailability(): Promise<void> {
@@ -266,65 +370,23 @@
 		memeAvailabilityController = undefined;
 	}
 
-	async function loadTags(): Promise<void> {
-		if (!workspaceId) return;
-		try {
-			const result = await services.listTags(workspaceId);
-			tags = result.tags;
-			const validIDs = new Set(result.tags.map((tag) => tag.id));
-			const nextSelected = selectedTagIDs.filter((id) => validIDs.has(id));
-			if (nextSelected.length !== selectedTagIDs.length) {
-				selectedTagIDs = nextSelected;
-				void loadMedia();
-			}
-		} catch (cause) {
-			error = toUserMessage(cause, m.media_picker_load_failed());
-		}
-	}
-
 	function changeTagFilters(tagIDs: string[], untagged: boolean): void {
 		selectedTagIDs = tagIDs;
 		showUntagged = untagged;
-		void loadMedia();
+	}
+
+	function submitSearch(): void {
+		const next = search.trim();
+		if (next === appliedSearch) {
+			void mediaQuery.refetch();
+			return;
+		}
+		appliedSearch = next;
 	}
 
 	function uploadTagID(): string | undefined {
 		if (!showUntagged && selectedTagIDs.length === 1) return selectedTagIDs[0];
 		return undefined;
-	}
-
-	async function loadMedia(): Promise<void> {
-		if (!workspaceId) return;
-		loading = true;
-		error = '';
-		try {
-			const allowsImages = accept.some((mime) => mime === 'image/*' || mime.startsWith('image/'));
-			const allowsVideos = accept.some((mime) => mime === 'video/*' || mime.startsWith('video/'));
-			const allowsAudio = accept.some((mime) => mime === 'audio/*' || mime.startsWith('audio/'));
-			const allowedTypeCount = [allowsImages, allowsVideos, allowsAudio].filter(Boolean).length;
-			const requestedType =
-				mediaType !== 'all'
-					? mediaType
-					: allowedTypeCount !== 1
-						? 'all'
-						: allowsVideos
-							? 'video'
-							: allowsAudio
-								? 'audio'
-								: 'image';
-			media = (
-				await services.listMedia(workspaceId, search, requestedType, {
-					tagIds: selectedTagIDs,
-					untagged: showUntagged,
-					sort
-				})
-			).filter((item) => mimeAllowed(item.mime_type));
-			loadedForWorkspace = workspaceId;
-		} catch (cause) {
-			error = toUserMessage(cause, m.media_picker_load_failed());
-		} finally {
-			loading = false;
-		}
 	}
 
 	function mimeAllowed(mime: string): boolean {
@@ -388,19 +450,35 @@
 	}
 
 	async function handleUploaded(results: MediaUploadResult[]): Promise<void> {
-		await queryClient.invalidateQueries({ queryKey: mediaQueryKeys.lists(workspaceId) });
-		await Promise.all([loadMedia(), loadTags()]);
 		const uploadedIDs = results.map((item) => item.id).filter(Boolean);
 		selectedIDs = multiple
 			? [...new Set([...selectedIDs, ...uploadedIDs])].slice(0, maxSelection)
 			: uploadedIDs.slice(0, 1);
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: mediaQueryKeys.lists(workspaceId) }),
+			queryClient.invalidateQueries({ queryKey: mediaQueryKeys.tags(workspaceId) })
+		]);
 		if (!autoConfirmUploads) {
 			return;
+		}
+		let available = media;
+		if (selectedIDs.some((id) => !available.some((item) => item.id === id))) {
+			const fetched = await queryClient.fetchInfiniteQuery(
+				mediaListInfiniteQueryOptions(
+					{ listMedia: services.listMedia },
+					workspaceId,
+					libraryFilters
+				)
+			);
+			available = fetched.pages
+				.flatMap((page) => page.media ?? [])
+				.filter((item) => mimeAllowed(item.mime_type))
+				.map((item) => ({ ...item, tags: item.tags ?? [] }));
 		}
 		const confirmed = await onConfirm(
 			selectedIDs,
 			selectedIDs
-				.map((id) => media.find((item) => item.id === id))
+				.map((id) => available.find((item) => item.id === id))
 				.filter((item): item is LibraryMediaItem => Boolean(item))
 		);
 		if (confirmed === false) {
@@ -460,7 +538,7 @@
 		selectedIDs = nextIDs;
 		open = false;
 		void queryClient.invalidateQueries({ queryKey: mediaQueryKeys.lists(workspaceId) });
-		void Promise.all([loadMedia(), loadTags()]);
+		void queryClient.invalidateQueries({ queryKey: mediaQueryKeys.tags(workspaceId) });
 		return true;
 	}
 
@@ -685,12 +763,12 @@
 	</div>
 
 	{#if pickerMode === 'library'}
-		<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+		<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3" bind:this={scrollContainer}>
 			<form
 				class="mb-3 flex gap-2"
 				onsubmit={(event) => {
 					event.preventDefault();
-					void loadMedia();
+					submitSearch();
 				}}
 			>
 				<div class="relative min-w-0 flex-1">
@@ -707,6 +785,9 @@
 					{/if}
 					<Input
 						bind:value={search}
+						oninput={() => {
+							if (!search.trim() && appliedSearch) appliedSearch = '';
+						}}
 						type="search"
 						enterkeyhint="search"
 						class="ps-9"
@@ -743,7 +824,6 @@
 									label={m.media_type()}
 									onchange={(value) => {
 										mediaType = value;
-										void loadMedia();
 									}}
 								/>
 							</div>
@@ -764,7 +844,6 @@
 								ariaLabel={m.common_sort_by()}
 								onValueChange={(value) => {
 									sort = value as typeof sort;
-									void loadMedia();
 								}}
 								options={[
 									{ value: 'newest', label: m.common_newest() },
@@ -780,6 +859,14 @@
 			</form>
 			{#if loading && media.length === 0}
 				<PageLoading layout="gallery" label={m.media_picker_loading()} items={8} />
+			{:else if loadError && media.length === 0}
+				<InlineNotice tone="error" message={loadError}>
+					{#snippet actions()}
+						<Button variant="outline" size="sm" onclick={() => void mediaQuery.refetch()}
+							>{m.common_retry()}</Button
+						>
+					{/snippet}
+				</InlineNotice>
 			{:else if media.length === 0}
 				<div
 					class="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed px-4 text-center"
@@ -787,6 +874,18 @@
 					<ThemeIcon role="image" class="mb-3 size-8 text-muted-foreground" />
 					<p class="font-medium">{emptyTitle}</p>
 					<p class="mt-1 text-sm text-muted-foreground">{emptyBody}</p>
+					{#if mediaQuery.hasNextPage}
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							class="mt-3"
+							disabled={loadingMore}
+							onclick={() => void mediaQuery.fetchNextPage()}
+						>
+							{m.common_load_more()}
+						</Button>
+					{/if}
 				</div>
 			{:else}
 				<div class="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
@@ -807,7 +906,7 @@
 									{item}
 									fallbackAlt={item.original_filename}
 									still={item.mime_type.startsWith('image/')
-										? `/media/${item.id}/thumb/md`
+										? mediaThumbTierURL(item.id, mediaThumbSizeForCSS(140))
 										: undefined}
 									class="size-full object-cover"
 								>
@@ -854,6 +953,42 @@
 						</button>
 					{/each}
 				</div>
+				{#if pageError}
+					<div class="mt-3">
+						<InlineNotice tone="error" message={pageError}>
+							{#snippet actions()}
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onclick={() => void mediaQuery.fetchNextPage()}>{m.common_retry()}</Button
+								>
+							{/snippet}
+						</InlineNotice>
+					</div>
+				{:else if mediaQuery.hasNextPage}
+					<div
+						class="mt-3 flex justify-center py-2"
+						data-testid="media-picker-load-more"
+						{@attach observeMore}
+					>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={loadingMore}
+							onclick={() => void mediaQuery.fetchNextPage()}
+						>
+							{#if loadingMore}
+								<ProtectedIcon
+									icon="loading"
+									class="size-3.5 animate-spin motion-reduce:animate-none"
+								/>
+							{/if}
+							{loadingMore ? m.common_loading() : m.common_load_more()}
+						</Button>
+					</div>
+				{/if}
 			{/if}
 		</div>
 	{:else if pickerMode === 'meme'}
@@ -908,7 +1043,14 @@
 		</div>
 	{/if}
 	{#if pickerMode !== 'meme' && (pickerMode === 'library' || selectedIDs.length > 0)}
-		{#if error}
+		{#if visibleError && media.length > 0}
+			<div
+				class="mx-4 mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+			>
+				{visibleError}
+			</div>
+		{:else if error}
 			<div
 				class="mx-4 mb-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive"
 				role="alert"

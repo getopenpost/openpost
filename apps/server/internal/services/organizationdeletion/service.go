@@ -337,19 +337,42 @@ func (s *Service) preview(ctx context.Context, db organizationDB, organization *
 	if err != nil {
 		return Preview{}, err
 	}
-	billingState, err := loadBillingState(ctx, db, organization.ID)
+	state, err := loadOrganizationPreviewState(ctx, db, organization.ID, s.now())
 	if err != nil {
 		return Preview{}, err
 	}
-	blockers, err := s.deletionBlockers(ctx, db, organization.ID, billingState, pending)
-	if err != nil {
-		return Preview{}, err
+	billingState := "none"
+	if state.HasBillingSubscription {
+		billingState = strings.ToLower(strings.TrimSpace(state.BillingStatus))
+		if billingState == "" {
+			billingState = "unknown"
+		}
 	}
+	blockers := deletionBlockers(billingState, state.PendingCheckout, state.PendingTransfer, pending)
 	return Preview{OrganizationID: organization.ID, OrganizationName: organization.Name, Workspaces: workspaces, BillingState: billingState, PendingWork: pending,
 		AccessEffects:    []string{"organization_memberships", "workspace_memberships", "organization_credentials"},
 		Retained:         []string{"required_audit_evidence", "required_billing_evidence"},
 		IrreversibleLoss: []string{"workspaces", "content", "connected_accounts", "media", "settings"},
 		RecoveryPossible: false, Blockers: blockers}, nil
+}
+
+type organizationPreviewState struct {
+	HasBillingSubscription bool   `bun:"has_billing_subscription"`
+	BillingStatus          string `bun:"billing_status"`
+	PendingCheckout        bool   `bun:"pending_checkout"`
+	PendingTransfer        bool   `bun:"pending_transfer"`
+}
+
+func loadOrganizationPreviewState(ctx context.Context, db organizationDB, organizationID string, now time.Time) (organizationPreviewState, error) {
+	var state organizationPreviewState
+	err := db.NewRaw(`SELECT
+			EXISTS (SELECT 1 FROM billing_subscriptions WHERE organization_id = ?0) AS has_billing_subscription,
+			COALESCE((SELECT status FROM billing_subscriptions WHERE organization_id = ?0 LIMIT 1), '') AS billing_status,
+			EXISTS (SELECT 1 FROM billing_checkout_attempts WHERE organization_id = ?0 AND LOWER(status) != 'canceled') AS pending_checkout,
+			EXISTS (SELECT 1 FROM organization_ownership_transfers WHERE organization_id = ?0 AND status = 'pending' AND expires_at > ?1) AS pending_transfer`,
+		organizationID, now,
+	).Scan(ctx, &state)
+	return state, err
 }
 
 func loadOrganizationWorkspaces(ctx context.Context, db organizationDB, organizationID string) ([]Workspace, []string, error) {
@@ -366,37 +389,13 @@ func loadOrganizationWorkspaces(ctx context.Context, db organizationDB, organiza
 	return workspaces, ids, nil
 }
 
-func loadBillingState(ctx context.Context, db organizationDB, organizationID string) (string, error) {
-	var subscription models.BillingSubscription
-	err := db.NewSelect().Model(&subscription).Where("organization_id = ?", organizationID).Scan(ctx)
-	if err == nil {
-		billingState := strings.ToLower(strings.TrimSpace(subscription.Status))
-		if billingState == "" {
-			billingState = "unknown"
-		}
-		return billingState, nil
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return "none", nil
-	}
-	return "", err
-}
-
-func (s *Service) deletionBlockers(ctx context.Context, db organizationDB, organizationID, billingState string, pending workspacedeletion.PendingWork) ([]Blocker, error) {
+func deletionBlockers(billingState string, pendingCheckout, pendingTransfer bool, pending workspacedeletion.PendingWork) []Blocker {
 	blockers := []Blocker{}
 	if billingState != "none" && billingState != "canceled" {
 		blockers = append(blockers, Blocker{Code: "active_billing", Message: "Resolve the Paddle subscription and wait for Paddle to confirm a canceled state before deleting this Organization"})
 	}
-	pendingCheckout, err := db.NewSelect().Model((*models.BillingCheckoutAttempt)(nil)).Where("organization_id = ? AND LOWER(status) != ?", organizationID, "canceled").Exists(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if pendingCheckout {
 		blockers = append(blockers, Blocker{Code: "pending_billing_checkout", Message: "Resolve the pending Paddle checkout before deleting this Organization"})
-	}
-	pendingTransfer, err := db.NewSelect().Model((*models.OrganizationOwnershipTransfer)(nil)).Where("organization_id = ? AND status = ? AND expires_at > ?", organizationID, "pending", s.now()).Exists(ctx)
-	if err != nil {
-		return nil, err
 	}
 	if pendingTransfer {
 		blockers = append(blockers, Blocker{Code: "pending_ownership_transfer", Message: "Revoke or complete the pending ownership transfer before deleting this Organization"})
@@ -407,7 +406,7 @@ func (s *Service) deletionBlockers(ctx context.Context, db organizationDB, organ
 	if pending.CleanupJobs > 0 {
 		blockers = append(blockers, Blocker{Code: "pending_cleanup", Message: "Wait for active cleanup jobs to finish before deleting this Organization"})
 	}
-	return blockers, nil
+	return blockers
 }
 
 func (s *Service) authorizeOwner(ctx context.Context, db organizationDB, organizationID string, actor Actor) (*models.Organization, error) {

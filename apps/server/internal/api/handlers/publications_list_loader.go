@@ -3,12 +3,16 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
+	renditionservice "github.com/openpost/backend/internal/services/renditions"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
 )
@@ -18,7 +22,8 @@ import (
 const publicationMediaSummaryColumns = `m.id, m.mime_type, m.size, m.original_filename,
  m.width, m.height, m.duration_ms, m.frame_rate, m.aspect_ratio, m.dominant_type,
  m.thumbnail_object_key, m.analysis_status, m.analysis_error, m.public_url_ready,
- m.public_url_checked_at, m.public_url_status, m.public_url_error, m.alt_text`
+ m.public_url_checked_at, m.public_url_status, m.public_url_error, m.alt_text,
+ m.file_hash, m.trashed_at`
 
 type publicationSegmentMediaRow struct {
 	SegmentID            string `bun:"segment_id"`
@@ -130,7 +135,7 @@ func (h *PublicationHandler) loadPublicationResponsesWithDB(
 		}
 		body = append(body, response)
 	}
-	return body, nil
+	return body, attachFirstComments(ctx, db, body)
 }
 
 // loadRenditionAccounts resolves destination account identity for publication
@@ -214,11 +219,13 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		Scan(ctx); err != nil {
 		return nil, nil, huma.Error500InternalServerError("failed to load publication segments")
 	}
+	segmentIDs := make([]string, 0, len(segments))
 	for _, segment := range segments {
 		segmentsByPublication[segment.PublicationID] = append(
 			segmentsByPublication[segment.PublicationID],
 			segment,
 		)
+		segmentIDs = append(segmentIDs, segment.ID)
 	}
 	if len(segments) == 0 {
 		return segmentsByPublication, mediaBySegment, nil
@@ -229,10 +236,9 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		TableExpr("publication_segment_media AS psm").
 		ColumnExpr("psm.segment_id, psm.role, psm.display_order, psm.alt_text AS context_alt_text, psm.thumbnail_timestamp_ms, psm.settings_json").
 		ColumnExpr(publicationMediaSummaryColumns).
-		Join("JOIN publication_segments AS ps ON ps.id = psm.segment_id").
 		Join("JOIN media_attachments AS m ON m.id = psm.media_id").
-		Where("ps.publication_id IN (?)", bun.List(publicationIDs)).
-		Order("ps.publication_id ASC", "ps.position ASC", "psm.display_order ASC").
+		Where("psm.segment_id IN (?)", bun.List(segmentIDs)).
+		Order("psm.segment_id ASC", "psm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
 		return nil, nil, huma.Error500InternalServerError("failed to load publication segment media")
 	}
@@ -266,11 +272,15 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 		Scan(ctx); err != nil {
 		return nil, nil, nil, huma.Error500InternalServerError("failed to load renditions")
 	}
+	renditionIDs := make([]string, 0, len(renditions))
+	publicationByRendition := make(map[string]string, len(renditions))
 	for _, rendition := range renditions {
 		renditionsByPublication[rendition.PublicationID] = append(
 			renditionsByPublication[rendition.PublicationID],
 			rendition,
 		)
+		renditionIDs = append(renditionIDs, rendition.ID)
+		publicationByRendition[rendition.ID] = rendition.PublicationID
 	}
 	if len(renditions) == 0 {
 		return renditionsByPublication, mediaByRendition, publicationMedia, nil
@@ -279,18 +289,18 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 	var mediaRows []renditionMediaListRow
 	if err := db.NewSelect().
 		TableExpr("rendition_media AS rm").
-		ColumnExpr("r.publication_id, rm.rendition_id, rm.role, rm.display_order, rm.alt_text AS context_alt_text, rm.thumbnail_timestamp_ms").
+		ColumnExpr("rm.rendition_id, rm.role, rm.display_order, rm.alt_text AS context_alt_text, rm.thumbnail_timestamp_ms").
 		ColumnExpr(publicationMediaSummaryColumns).
-		Join("JOIN renditions AS r ON r.id = rm.rendition_id").
 		Join("JOIN media_attachments AS m ON m.id = rm.media_id").
-		Where("r.publication_id IN (?)", bun.List(publicationIDs)).
+		Where("rm.rendition_id IN (?)", bun.List(renditionIDs)).
 		Where("rm.role <> ?", textcards.MediaRole).
-		Order("r.publication_id ASC", "rm.rendition_id ASC", "rm.display_order ASC").
+		Order("rm.rendition_id ASC", "rm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
 		return nil, nil, nil, huma.Error500InternalServerError("failed to load rendition media")
 	}
 	seenPublicationMedia := make(map[string]map[string]struct{}, len(publicationIDs))
 	for _, row := range mediaRows {
+		publicationID := publicationByRendition[row.RenditionID]
 		item := mediaSummary(
 			row.MediaAttachment,
 			row.Role,
@@ -299,16 +309,16 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 			row.ThumbnailTimestampMS,
 		)
 		mediaByRendition[row.RenditionID] = append(mediaByRendition[row.RenditionID], item)
-		seen := seenPublicationMedia[row.PublicationID]
+		seen := seenPublicationMedia[publicationID]
 		if seen == nil {
 			seen = map[string]struct{}{}
-			seenPublicationMedia[row.PublicationID] = seen
+			seenPublicationMedia[publicationID] = seen
 		}
 		if _, exists := seen[item.ID]; exists {
 			continue
 		}
 		seen[item.ID] = struct{}{}
-		publicationMedia[row.PublicationID] = append(publicationMedia[row.PublicationID], item)
+		publicationMedia[publicationID] = append(publicationMedia[publicationID], item)
 	}
 	for publicationID := range publicationMedia {
 		sort.Slice(publicationMedia[publicationID], func(i, j int) bool {
@@ -339,11 +349,13 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 		Scan(ctx); err != nil {
 		return nil, nil, huma.Error500InternalServerError("failed to load rendition segments")
 	}
+	segmentIDs := make([]string, 0, len(segments))
 	for _, segment := range segments {
 		segmentsByRendition[segment.RenditionID] = append(
 			segmentsByRendition[segment.RenditionID],
 			segment,
 		)
+		segmentIDs = append(segmentIDs, segment.ID)
 	}
 	if len(segments) == 0 {
 		return segmentsByRendition, map[string][]MediaSummary{}, nil
@@ -351,14 +363,43 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 
 	query := db.NewSelect().
 		TableExpr("rendition_segment_media AS rsm").
-		Join("JOIN rendition_segments AS rs ON rs.id = rsm.rendition_segment_id").
-		Join("JOIN renditions AS r ON r.id = rs.rendition_id").
-		Where("r.publication_id IN (?)", bun.List(publicationIDs))
+		Where("rsm.rendition_segment_id IN (?)", bun.List(segmentIDs))
 	mediaBySegment, err := scanRenditionSegmentMedia(ctx, query)
 	if err != nil {
 		return nil, nil, err
 	}
 	return segmentsByRendition, mediaBySegment, nil
+}
+
+// attachFirstComments adds what happened to the comments under posts that are
+// live. Only those can have one.
+func attachFirstComments(ctx context.Context, db bun.IDB, publications []PublicationResponse) error {
+	live := map[string]*publicationservice.RenditionSegmentResponse{}
+	for _, publication := range publications {
+		for _, rendition := range publication.Renditions {
+			for i := range rendition.Segments {
+				if segment := &rendition.Segments[i]; segment.ExternalID != "" {
+					live[segment.ID] = segment
+				}
+			}
+		}
+	}
+	if len(live) == 0 {
+		return nil
+	}
+	var rows []models.RenditionFirstComment
+	if err := db.NewSelect().Model(&rows).
+		Where("rendition_segment_id IN (?)", bun.List(slices.Collect(maps.Keys(live)))).
+		Scan(ctx); err != nil {
+		return huma.Error500InternalServerError("failed to load first comments")
+	}
+	for _, row := range rows {
+		live[row.RenditionSegmentID].FirstComment = &publicationservice.FirstCommentResponse{
+			Status: row.Status, ExternalID: row.ExternalID, ErrorMessage: row.ErrorMessage,
+			ErrorKind: row.ErrorKind, ErrorCode: row.ErrorCode, ErrorHTTPStatus: row.ErrorHTTPStatus,
+		}
+	}
+	return nil
 }
 
 func publicationSegmentResponses(
@@ -433,7 +474,7 @@ func renditionSegmentResponses(
 		out = append(out, RenditionSegmentResponse{
 			ID:                   segment.ID,
 			PublicationSegmentID: segment.PublicationSegmentID,
-			SourceOverrides:      readRenditionSourceOverrides(segment.SourceOverridesJSON),
+			SourceOverrides:      renditionservice.ReadSourceOverrides(segment.SourceOverridesJSON),
 			Position:             segment.Position,
 			Body:                 segment.Body,
 			Title:                segment.Title,

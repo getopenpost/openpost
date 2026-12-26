@@ -567,7 +567,11 @@
 			if (postTextValue(doc.cut(0, middle).toJSON()).body.length < offset) position = middle + 1;
 			else last = middle;
 		}
-		editor.commands.focus(position);
+		// The library's own focus command waits for the next frame, and keys pressed before it would
+		// land at the start of the text.
+		editor.commands.setTextSelection(position);
+		editor.view.focus();
+		editor.commands.scrollIntoView();
 	}
 	/** Whether the text is on screen and can be changed right now. */
 	export function editable(): boolean {

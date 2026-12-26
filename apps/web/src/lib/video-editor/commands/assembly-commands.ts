@@ -14,7 +14,7 @@ import {
 } from '../media/folder-organize';
 import { findMissingFolderMediaMatches, resolveProjectMediaRef } from '../media/resolve-media-ref';
 import { MIN_STILL_SECONDS } from '../media/source-motion/source-parts';
-import type { KnownStillFootage } from '../media/still-footage';
+import type { StudiedFootage } from '../media/studied-footage';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import {
 	ASSEMBLY_POSITIONS,
@@ -156,7 +156,7 @@ const WORK_RING = DISC_COLORS.ring;
 const PREVIEW_RING = '#d0233d';
 const preparedFolderMatches = new WeakMap<AssembleArgs, Map<string, string[]>>();
 /** Still stretches of recordings the agent already split with `media_parts`, by media id. */
-const preparedStill = new WeakMap<AssembleArgs, KnownStillFootage>();
+const preparedStudies = new WeakMap<AssembleArgs, StudiedFootage>();
 
 function collectMediaReferences(args: AssembleArgs): string[] {
 	const references = new Set<string>();
@@ -400,12 +400,12 @@ function buildMusic(
 /** A long uncut clip can hide a moment when the person left, which a few preview pictures miss. */
 function stillFootageWarnings(
 	segments: readonly AssemblySegment[],
-	still: KnownStillFootage
+	studied: StudiedFootage
 ): string[] {
 	const warnings = new Map<string, string>();
 	for (const { name, source, seconds: length } of segments) {
 		if (!('media' in source)) continue;
-		for (const { start, end } of still.get(source.media.id) ?? []) {
+		for (const { start, end } of studied.get(source.media.id)?.still ?? []) {
 			const from = Math.max(start, source.inSeconds);
 			const to = Math.min(end, source.inSeconds + length);
 			const key = `${source.media.id}:${start}`;
@@ -421,6 +421,50 @@ function stillFootageWarnings(
 	return rest > 0
 		? [...found.slice(0, MAX_REPORTED_PROBLEMS), `${rest} more still stretches are in the edit.`]
 		: found;
+}
+
+/** A part counts as used once this much of it is in the edit. */
+const USED_PART_SHARE = 0.25;
+
+/** Between the first and last clip of a recording, a part that fits but was left out is easy to miss. */
+function unusedPartWarnings(
+	segments: readonly AssemblySegment[],
+	studied: StudiedFootage
+): string[] {
+	const warnings: string[] = [];
+	for (const [mediaId, { moving }] of studied) {
+		const clips = segments.flatMap(({ source, seconds }) =>
+			'media' in source && source.media.id === mediaId
+				? [
+						{
+							start: source.inSeconds,
+							end: source.inSeconds + seconds,
+							file: source.media.fileName
+						}
+					]
+				: []
+		);
+		const from = Math.min(...clips.map(({ start }) => start));
+		const to = Math.max(...clips.map(({ end }) => end));
+		const shortest = Math.min(...clips.map(({ start, end }) => end - start));
+		const candidates = moving.filter(
+			({ start, end }) => start >= from && end <= to && end - start >= shortest
+		);
+		const unused = candidates.filter(({ start, end }) => {
+			const used = clips.reduce(
+				(total, clip) => total + Math.max(0, Math.min(end, clip.end) - Math.max(start, clip.start)),
+				0
+			);
+			return used < (end - start) * USED_PART_SHARE;
+		});
+		// Picking a few moments from a long recording leaves most of it out on purpose.
+		if (unused.length === 0 || unused.length > candidates.length / 2) continue;
+		const times = unused.map(({ start, end }) => `${start.toFixed(1)} to ${end.toFixed(1)} s`);
+		warnings.push(
+			`The edit leaves out these parts of "${clips[0]!.file}", where the person keeps moving: ${times.join(', ')}. Check that each one is left out on purpose.`
+		);
+	}
+	return warnings;
 }
 
 export const assembleCommand = defineEditorCommand({
@@ -442,8 +486,8 @@ export const assembleCommand = defineEditorCommand({
 		const media = collectMediaReferences(args).flatMap(
 			(reference) => resolveProjectMediaRef(reference, matches).media ?? []
 		);
-		const { knownStillFootage } = await import('../media/still-footage');
-		preparedStill.set(args, await knownStillFootage(media));
+		const { studiedFootage } = await import('../media/studied-footage');
+		preparedStudies.set(args, await studiedFootage(media));
 	},
 	run: (_ctx, args) => {
 		const folderMatches = preparedFolderMatches.get(args);
@@ -458,6 +502,7 @@ export const assembleCommand = defineEditorCommand({
 				`${shown.join('; ')}${rest > 0 ? `; and ${rest} more` : ''}`
 			);
 		}
+		const studied = preparedStudies.get(args) ?? new Map();
 		const receipt = assembleTimeline({
 			segments,
 			music: beds,
@@ -470,7 +515,8 @@ export const assembleCommand = defineEditorCommand({
 			...receipt,
 			warnings: [
 				...receipt.warnings,
-				...stillFootageWarnings(segments, preparedStill.get(args) ?? new Map())
+				...stillFootageWarnings(segments, studied),
+				...unusedPartWarnings(segments, studied)
 			]
 		};
 	}

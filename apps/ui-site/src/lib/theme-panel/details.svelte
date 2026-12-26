@@ -2,8 +2,6 @@
 	import { setMode } from 'mode-watcher';
 	import { applyThemeTextFont, themeFontWeights } from '@openpost/ui/themes/builder';
 	import {
-		THEME_CANVAS_TREATMENTS,
-		THEME_TYPOGRAPHY_ROLE_KEYS,
 		type ThemeCanvasTreatment,
 		type ThemeCornerTokens,
 		type ThemeManifest,
@@ -22,16 +20,14 @@
 	import Pick from './pick.svelte';
 	import Range from './range.svelte';
 	import RecipeRow from './recipe-row.svelte';
-	import { RECIPES } from './recipes.ts';
+	import { LOOKS } from './recipes.ts';
 	import Row from './row.svelte';
 	import {
-		TEXT_SIZES,
 		inEveryScheme,
 		pixels,
 		rem,
 		shadowOf,
 		speedOf,
-		textSize,
 		withShadow,
 		withSpeed
 	} from './scheme.ts';
@@ -40,12 +36,12 @@
 	const theme = $derived(draft.theme);
 	const scheme = $derived(theme.schemes[worn.scheme]!);
 	const about = $derived(panel.component);
-	const aboutRecipes = $derived(RECIPES.filter(({ recipe }) => about?.recipes?.includes(recipe)));
+	const aboutLooks = $derived(
+		LOOKS.filter(({ recipes }) => recipes.some((recipe) => about?.recipes?.includes(recipe)))
+	);
 	const aboutColors = $derived(rowsWith(about?.colors ?? []));
 
-	let role = $state<ThemeTypographyRole>('title');
-	const type = $derived(scheme.typography[role]);
-	const roles = THEME_TYPOGRAPHY_ROLE_KEYS.map((id) => ({ id, name: TEXT_SIZES[id].label }));
+	const title = $derived(scheme.typography.title);
 	const weightNames: Record<number, string> = {
 		100: 'Thin',
 		200: 'Extra light',
@@ -58,22 +54,26 @@
 		900: 'Black'
 	};
 	const weights = $derived(
-		themeFontWeights(theme, type.family).map((weight) => ({
+		themeFontWeights(theme, title.family).map((weight) => ({
 			id: `${weight}`,
 			name: weightNames[weight] ?? `${weight}`
 		}))
 	);
-	const canvasNames: Record<ThemeCanvasTreatment, string> = {
-		plain: 'None',
-		paper: 'Soft top',
-		playful: 'Bubbles',
-		garden: 'Glow',
-		study: 'Ruled paper',
-		tactile: 'Fine grain',
-		precision: 'Grid'
-	};
+	const textures: { id: ThemeCanvasTreatment; name: string }[] = [
+		{ id: 'plain', name: 'None' },
+		{ id: 'tactile', name: 'Dots' },
+		{ id: 'precision', name: 'Grid' },
+		{ id: 'garden', name: 'Glow' }
+	];
+	const texture = $derived(
+		textures.find(({ id }) => id === scheme.shell.canvasTreatment)?.id ?? 'plain'
+	);
 
-	const withText = (from: ThemeManifest, tokens: Partial<ThemeTypographyRoleTokens>) =>
+	const withText = (
+		from: ThemeManifest,
+		role: ThemeTypographyRole,
+		tokens: Partial<ThemeTypographyRoleTokens>
+	) =>
 		inEveryScheme(from, ({ typography }) => ({
 			typography: { ...typography, [role]: { ...typography[role], ...tokens } }
 		}));
@@ -86,9 +86,9 @@
 	const hundredths = (value: number) => (value === 0 ? '0' : value.toFixed(2));
 </script>
 
-{#if about && (aboutRecipes.length > 0 || aboutColors.length > 0)}
+{#if about && (aboutLooks.length > 0 || aboutColors.length > 0)}
 	<Section title={about.name} open>
-		{#each aboutRecipes as row (row.recipe)}<RecipeRow {row} />{/each}
+		{#each aboutLooks as look (look.label)}<RecipeRow {look} />{/each}
 		{#each aboutColors as row (row.label)}<ColorRow {row} />{/each}
 	</Section>
 {/if}
@@ -113,63 +113,47 @@
 </Section>
 
 <Section title="Text">
-	<Row label="Kind">
+	<Row label="Title weight">
 		<Pick
-			label="Kind of text"
+			label="Title weight"
 			class="w-44"
-			value={role}
-			options={roles}
-			onchoose={(id) => (role = id)}
-		/>
-	</Row>
-	<Row label="Font">
-		<Pick
-			label="Font"
-			class="w-44"
-			value={type.family}
-			options={fontOptions()}
-			onchoose={(family) => draft.change(applyThemeTextFont(theme, role, family))}
-		/>
-	</Row>
-	<Row label="Weight">
-		<Pick
-			label="Weight"
-			class="w-44"
-			value={`${type.weight}`}
+			value={`${title.weight}`}
 			options={weights}
-			onchoose={(weight) => draft.change(withText(theme, { weight: Number(weight) }))}
+			onchoose={(weight) => draft.change(withText(theme, 'title', { weight: Number(weight) }))}
+		/>
+	</Row>
+	<Row label="Code font">
+		<Pick
+			label="Code font"
+			class="w-44"
+			value={scheme.typography.code.family}
+			options={fontOptions()}
+			onchoose={(family) => draft.change(applyThemeTextFont(theme, 'code', family))}
 		/>
 	</Row>
 	<Range
-		label="Size"
-		value={pixels(type.size)}
-		min={TEXT_SIZES[role].min}
-		max={TEXT_SIZES[role].max}
-		change={(from, size) => withText(from, { size: textSize(role, size) })}
-	/>
-	<Range
-		label="Line height"
-		value={Number(type.lineHeight)}
-		min={1}
-		max={2}
-		step={0.05}
-		format={(value) => value.toFixed(2)}
-		change={(from, value) => withText(from, { lineHeight: value.toFixed(2) })}
-	/>
-	<Range
-		label="Letter spacing"
-		value={Number.parseFloat(type.tracking)}
+		label="Title spacing"
+		value={Number.parseFloat(title.tracking)}
 		min={-0.04}
 		max={0.12}
 		step={0.01}
 		format={hundredths}
-		change={(from, value) => withText(from, { tracking: `${value.toFixed(2)}em` })}
+		change={(from, value) => withText(from, 'title', { tracking: `${value.toFixed(2)}em` })}
+	/>
+	<Range
+		label="Text spacing"
+		value={Number.parseFloat(scheme.typography.body.tracking)}
+		min={-0.04}
+		max={0.12}
+		step={0.01}
+		format={hundredths}
+		change={(from, value) => withText(from, 'body', { tracking: `${value.toFixed(2)}em` })}
 	/>
 </Section>
 
 <Section title="Shape and size">
 	<Range
-		label="Button corners"
+		label="Corners"
 		value={pixels(scheme.shape.radiusMd)}
 		min={0}
 		max={24}
@@ -181,24 +165,17 @@
 			})}
 	/>
 	<Range
-		label="Card corners"
+		label="Dialogs and menus"
 		value={pixels(scheme.shape.radiusLg)}
 		min={0}
 		max={32}
 		change={(from, value) => withShape(from, { radiusLg: rem(value) })}
 	/>
 	<Range
-		label="Picture corners"
-		value={pixels(scheme.shape.radiusMedia)}
-		min={0}
-		max={32}
-		change={(from, value) => withShape(from, { radiusMedia: rem(value) })}
-	/>
-	<Range
 		label="Line width"
 		value={pixels(scheme.shape.borderWidth)}
 		min={1}
-		max={4}
+		max={3}
 		change={(from, value) => withShape(from, { borderWidth: `${value}px` })}
 	/>
 	<Row label="Lines">
@@ -243,10 +220,10 @@
 </Section>
 
 <Section title="Components">
-	{#each RECIPES as row (row.recipe)}<RecipeRow {row} />{/each}
+	{#each LOOKS as look (look.label)}<RecipeRow {look} />{/each}
 </Section>
 
-<Section title="Depth and motion">
+<Section title="Shadows, texture and motion">
 	<Row label="Shadows">
 		<Choices
 			label="Shadows"
@@ -278,8 +255,8 @@
 		<Pick
 			label="Page texture"
 			class="w-44"
-			value={scheme.shell.canvasTreatment}
-			options={THEME_CANVAS_TREATMENTS.map((id) => ({ id, name: canvasNames[id] }))}
+			value={texture}
+			options={textures}
 			onchoose={(canvasTreatment) => draft.change(withShell(theme, { canvasTreatment }))}
 		/>
 	</Row>

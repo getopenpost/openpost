@@ -1,15 +1,25 @@
 <script lang="ts">
 	import { cn, type WithElementRef, type WithoutChildren } from '../../utils.js';
+	import {
+		fieldPaddingClass,
+		fieldStateClass,
+		fieldSurfaceClass,
+		fieldTextClass,
+		type FieldSize
+	} from '../field-styles.js';
 	import type { HTMLTextareaAttributes } from 'svelte/elements';
 
 	type Props = WithoutChildren<WithElementRef<HTMLTextareaAttributes>> & {
 		unstyled?: boolean;
+		/** Text, padding and corners together. `xs` is for editor panels. */
+		size?: FieldSize;
 	};
 
 	let {
 		ref = $bindable(null),
 		value = $bindable(),
 		unstyled = false,
+		size = 'default',
 		class: className,
 		'data-slot': dataSlot = 'textarea',
 		...restProps
@@ -19,9 +29,16 @@
 <textarea
 	bind:this={ref}
 	data-slot={dataSlot}
+	data-size={size}
 	class={cn(
-		!unstyled &&
-			'flex field-sizing-content min-h-16 w-full resize-none rounded-md border border-field-border bg-field px-2 py-2 text-base text-field-foreground transition-colors [transition-duration:var(--theme-duration-fast)] outline-none placeholder:text-muted-foreground hover:bg-field-hover focus-visible:border-ring focus-visible:bg-field-focus focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:border-transparent disabled:bg-field-disabled disabled:text-field-disabled-foreground aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 md:text-xs/relaxed dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
+		!unstyled && [
+			fieldSurfaceClass,
+			fieldStateClass,
+			fieldTextClass[size],
+			fieldPaddingClass[size],
+			'flex field-sizing-content w-full resize-none placeholder:text-muted-foreground',
+			size === 'xs' ? 'min-h-12 py-1' : size === 'sm' ? 'min-h-14 py-1.5' : 'min-h-16 py-2'
+		],
 		className
 	)}
 	bind:value

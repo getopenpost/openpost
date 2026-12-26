@@ -1,19 +1,26 @@
 <script lang="ts">
 	import type { HTMLSelectAttributes } from 'svelte/elements';
 	import { cn, type WithElementRef } from '../../utils.js';
+	import { fieldClass, type FieldSize } from '../field-styles.js';
+
 	let {
 		ref = $bindable(null),
 		value = $bindable(),
 		children,
+		size = 'default',
 		class: className,
 		...restProps
-	}: WithElementRef<HTMLSelectAttributes> = $props();
+	}: WithElementRef<Omit<HTMLSelectAttributes, 'size'>> & {
+		/** Height, text, padding and corners together. `xs` is for editor panels. */
+		size?: FieldSize;
+	} = $props();
 </script>
 <select
 	bind:this={ref}
 	bind:value
 	data-slot="select-trigger"
-	class={cn('h-[var(--theme-control-height)] w-full min-w-0 rounded-md border border-field-border bg-field px-3 py-1 text-sm text-field-foreground outline-none transition-colors [transition-duration:var(--theme-duration-fast)] hover:bg-field-hover focus-visible:border-ring focus-visible:bg-field-focus focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:border-transparent disabled:bg-field-disabled disabled:text-field-disabled-foreground [@media(pointer:coarse)]:min-h-11', className)}
+	data-size={size}
+	class={cn(fieldClass(size), 'w-full min-w-0', size === 'xs' ? 'pe-7' : 'pe-9', className)}
 	{...restProps}
 >
 	{@render children?.()}

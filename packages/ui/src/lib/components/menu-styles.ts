@@ -35,17 +35,17 @@ export const menuSubContentClass = {
 } as const;
 
 export const menuItemClass =
-  "relative flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default flex-wrap items-center gap-x-2 rounded-md px-2 py-1 text-xs/relaxed outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:ps-7.5 data-[variant=destructive]:text-action-destructive-foreground data-[variant=destructive]:focus:bg-action-destructive-hover data-[variant=destructive]:focus:text-action-destructive-foreground data-[variant=destructive]:*:[svg]:text-action-destructive-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-blocked:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "relative flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default flex-wrap items-center gap-x-2 rounded-md px-2 py-1 text-(length:--app-text-ui)/5 outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:ps-7.5 data-[variant=destructive]:text-action-destructive-foreground data-[variant=destructive]:focus:bg-action-destructive-hover data-[variant=destructive]:focus:text-action-destructive-foreground data-[variant=destructive]:*:[svg]:text-action-destructive-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-blocked:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 /** Checkbox and radio rows put their check at the inline end, like every other menu. */
 export const menuToggleItemClass =
-  "relative flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default items-center gap-2 rounded-md py-1 pe-8 ps-2 text-xs/relaxed outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:ps-7.5 data-disabled:pointer-events-none data-disabled:opacity-50 data-blocked:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "relative flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default items-center gap-2 rounded-md py-1 pe-8 ps-2 text-(length:--app-text-ui)/5 outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:ps-7.5 data-disabled:pointer-events-none data-disabled:opacity-50 data-blocked:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 export const menuToggleIndicatorClass =
   "pointer-events-none absolute end-2 flex items-center justify-center";
 
 export const menuSubTriggerClass =
-  "flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs/relaxed outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:ps-7.5 data-open:bg-accent data-open:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default items-center gap-2 rounded-md px-2 py-1 text-(length:--app-text-ui)/5 outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:ps-7.5 data-open:bg-accent data-open:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 /** Shortcuts sit in their own end column, at the label's size, in muted text. */
 export const menuShortcutClass =

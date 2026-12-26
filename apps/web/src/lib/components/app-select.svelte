@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+	import type { FieldSize } from '@openpost/ui/components/field-styles';
 	import * as Select from '@openpost/ui/components/select';
 	import { Tip } from '@openpost/ui/components/tooltip';
 
@@ -25,6 +26,8 @@
 		ariaDescribedBy?: string;
 		ariaInvalid?: boolean | 'true' | 'false';
 		disabled?: boolean;
+		/** The shared field scale; `xs` is for editor panels. */
+		size?: FieldSize;
 		class?: string;
 		contentClass?: string;
 		onValueChange?: (value: string) => void;
@@ -39,6 +42,7 @@
 		ariaDescribedBy,
 		ariaInvalid,
 		disabled = false,
+		size = 'default',
 		class: className = 'w-full',
 		contentClass,
 		onValueChange
@@ -105,6 +109,7 @@
 >
 	<Select.Trigger
 		{id}
+		{size}
 		class={className}
 		aria-label={ariaLabel}
 		aria-describedby={ariaDescribedBy}

@@ -86,7 +86,7 @@
 		data-slot="dialog-content"
 		onOpenAutoFocus={handleOpenAutoFocus}
 		class={cn(
-			'fixed inset-x-0 z-50 mx-auto grid w-full gap-4 overflow-y-auto overscroll-contain bg-background p-(--dialog-padding) text-xs/relaxed ring-1 ring-foreground/10 outline-none',
+			'fixed inset-x-0 z-50 mx-auto grid w-full gap-4 overflow-y-auto overscroll-contain bg-background p-(--dialog-padding) text-(length:--app-text-ui)/relaxed ring-1 ring-foreground/10 outline-none',
 			'transition-[opacity,transform] duration-(--theme-motion-entry-duration) ease-(--theme-motion-entry-easing) starting:opacity-0 data-closed:pointer-events-none! data-closed:opacity-0 data-closed:duration-(--theme-duration-fast)',
 			'motion-safe:starting:transform-(--dialog-transform) motion-safe:data-closed:transform-(--dialog-transform)',
 			'[--dialog-padding:1rem] [--dialog-transform:translateY(0.5rem)_scale(0.97)]',

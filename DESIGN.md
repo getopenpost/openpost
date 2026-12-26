@@ -285,7 +285,7 @@ Native content sections sit directly on the canvas, separated by spacing or a ha
 
 Dither buttons ease their pixel gradient on hover, keyboard focus, and press. Chart inspection emphasizes the selected day while preserving solid value boundaries and readable series labels. Tooltips stay within the visible chart viewport and dismiss with Escape. Motion uses the shared theme timings and reduced-motion rules.
 
-The theme editor offers a coordinated Dither accent hue for both schemes, plus color pickers beside the CSS values for individual tokens. The hue control retains the palette's lightness, neutral surfaces, status colors, and distinct chart series. Color pickers preserve each token's existing opacity, and swatches display it. Edit opacity directly in the adjacent CSS value. Changes use the existing draft, undo, publish, and assignment flow. The Dither gradient component supports horizontal and vertical fades, with an optional second color.
+People make themes on ui.openpo.st (`apps/ui-site`), beside every component and the app's own pages with sample data. Basics sets the style, one brand color, background, fonts, corners and spacing; a brand color recolors links, selection and charts with it and moves to the nearest shade that can be read. Details sets single colors, text, shape and the look of each component, and offers only choices that can be seen. The app imports the result and assigns it. The Dither gradient component supports horizontal and vertical fades, with an optional second color.
 
 Custom Dither button recipes must meet the text and texture contrast ranges in every interaction state. Stored palettes remain available for editing when decorative contrast rules tighten; imports, saves, and publishing enforce the current range. Theme previews block interaction with `inert` so sample controls retain their normal appearance.
 
@@ -315,7 +315,7 @@ Custom Dither button recipes must meet the text and texture contrast ranges in e
 - **Focus:** Semantic border plus a visible 2px ring.
 - **Error / Disabled:** Error uses Failure Red border and ring; disabled controls retain legible text while clearly reducing emphasis.
 - **Implementation:** Use the shared Shadcn-svelte `Input`, `Textarea`, `Select`/`AppSelect`, `Checkbox`, `Switch`, `RadioGroup`, `Slider`, and related primitives in the app, public OpenPost Image Editor, and marketing tools. Native controls belong only inside those shared implementations.
-- **Authored colors:** Use the shared brand-aware `ColorPicker` for hex, RGB, and HSL color values. Keep canvas sampling, grading wheels, CSS color expressions, and provider-defined color categories in their specialized controls.
+- **Authored colors:** Use the shared brand-aware `ColorPicker`: one field for saturation and brightness, a hue strip, and exact hex, RGB, and HSL values. Keep canvas sampling, grading wheels, CSS color expressions, and provider-defined color categories in their specialized controls.
 - **Embedded editors:** When a parent surface owns the complete boundary, the shared `Textarea` may use `unstyled` so default field chrome does not leak into the editor. The text-and-thread composer and media alt-text overlay are intentional examples; ordinary forms keep the default treatment.
 
 ### Navigation

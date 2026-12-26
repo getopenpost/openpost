@@ -195,10 +195,15 @@ func TestHeartbeatCancelsJobWhenItsLeaseIsReclaimed(t *testing.T) {
 	require.Equal(t, "worker-new", job.LockedBy)
 }
 
-type recordingPublishMarker struct{ marked []string }
+type recordingPublishSettler struct{ settled, locked []string }
 
-func (marker *recordingPublishMarker) MarkTerminalPublishFailure(_ context.Context, _ bun.IDB, _, jobType, payload string) error {
-	marker.marked = append(marker.marked, jobType+" "+payload)
+func (settler *recordingPublishSettler) LockEndedJob(_ context.Context, _ bun.IDB, jobType, payload string) error {
+	settler.locked = append(settler.locked, jobType+" "+payload)
+	return nil
+}
+
+func (settler *recordingPublishSettler) SettleEndedJob(_ context.Context, _ bun.IDB, _, jobType, payload string, _ error) error {
+	settler.settled = append(settler.settled, jobType+" "+payload)
 	return nil
 }
 
@@ -209,8 +214,8 @@ func TestTerminalPublishFailureEffectsRequireTheCurrentLease(t *testing.T) {
 	now := time.Now().UTC()
 	recorder := &telemetry.MemoryRecorder{}
 	worker := NewWorker(db, "worker-terminal", time.Second, Services{Telemetry: recorder, Storage: stubStorage{}})
-	marker := &recordingPublishMarker{}
-	worker.terminalPublishMarker = marker
+	settler := &recordingPublishSettler{}
+	worker.publishJobs = settler
 	insert := func(id string, generation int64) *models.Job {
 		job := &models.Job{
 			ID: id, Type: jobregistry.TypePublishPublication, Payload: `{"publication_id":"publication-1"}`,
@@ -225,14 +230,14 @@ func TestTerminalPublishFailureEffectsRequireTheCurrentLease(t *testing.T) {
 	stale := insert("terminal-stale-lease", 2)
 	stale.LeaseGeneration = 1 // this worker's lease was reclaimed
 	worker.finishFailedJob(t.Context(), stale, errors.New("provider exploded"))
-	require.Empty(t, marker.marked, "a stale worker must not mark the publication")
+	require.Empty(t, settler.settled, "a stale worker must not settle the publication")
 	require.Empty(t, recorder.Exceptions, "a stale worker must not report the terminal failure")
 	require.NoError(t, db.NewSelect().Model(stale).WherePK().Scan(t.Context()))
 	require.Equal(t, jobStatusProcessing, stale.Status)
 
 	owned := insert("terminal-owned-lease", 1)
 	worker.finishFailedJob(t.Context(), owned, errors.New("provider exploded"))
-	require.Equal(t, []string{jobregistry.TypePublishPublication + ` {"publication_id":"publication-1"}`}, marker.marked)
+	require.Equal(t, []string{jobregistry.TypePublishPublication + ` {"publication_id":"publication-1"}`}, settler.settled)
 	require.Len(t, recorder.Exceptions, 1)
 	require.NoError(t, db.NewSelect().Model(owned).WherePK().Scan(t.Context()))
 	require.Equal(t, jobStatusFailed, owned.Status)

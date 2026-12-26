@@ -4,7 +4,6 @@ import { linkDraftSchema, stripsLegacyMediaTextLink, type LinkDraft } from './li
 import { sharedPollSchema, type SharedPoll } from './polls';
 import type { ComposerTrackedLink } from './tracked-links';
 import { getPlatformKey } from '#lib/utils.ts';
-import { m } from '#lib/paraglide/messages.js';
 
 export const COMPOSER_MODE_KEYS = ['post', 'thread'] as const;
 
@@ -208,8 +207,7 @@ export function buildPublicationPayload(
 	const title = firstNonEmpty(
 		firstSegment?.title,
 		firstLine(firstSegment?.content),
-		firstLine(input.fields.postText),
-		m.common_post()
+		firstLine(input.fields.postText)
 	);
 	const contentProfile = compatibilityProfile(input.mode, canonicalSegments, input.fields.linkUrl);
 	const segments = canonicalSegments.map((segment) => {
@@ -286,7 +284,6 @@ export function buildPublicationPayload(
 				settings.thumbnail_media_id ??= input.thumbnailMediaId;
 			}
 			dropSettingsOutsideFormat(settings, resolved, outputProfile);
-			const followUpSegments: PublicationPayloadRenditionSegment[] = [];
 			const destinationSegments =
 				resolved?.segmentStrategy === 'join' && canonicalSegments.length > 1
 					? [joinCanonicalSegments(canonicalSegments)]
@@ -300,22 +297,7 @@ export function buildPublicationPayload(
 					delete segmentSettings.url;
 					delete segmentSettings.link_url;
 				}
-				const firstComment = parseComposerSettingString(segmentSettings.first_comment).trim();
-				delete segmentSettings.first_comment;
 				dropSettingsOutsideFormat(segmentSettings, resolved, outputProfile);
-				if (firstComment) {
-					followUpSegments.push({
-						publication_segment_id: segment.id,
-						body: firstComment,
-						title: '',
-						description: '',
-						media_inherited: false,
-						settings: canonicalSegments.some((source) => source.mentions)
-							? { mentions: { version: 1, spans: [] } }
-							: emptyComposerSettings(),
-						media: []
-					});
-				}
 				const segmentTitle =
 					overrides.title_override ??
 					firstNonEmpty(videoMetadata ? destinationTitle : '', segment.title, fallbackTitle);
@@ -351,7 +333,6 @@ export function buildPublicationPayload(
 				if (trimmedSegmentURL) renditionSegment.url = trimmedSegmentURL;
 				return renditionSegment;
 			});
-			renditionSegments.push(...followUpSegments);
 			const first = renditionSegments[0];
 			const rendition: PublicationPayloadRendition = {
 				social_account_id: account.id,
@@ -508,10 +489,6 @@ function mediaPayload(
 			if (Object.keys(settings).length > 0) payload.settings = settings;
 			return payload;
 		});
-}
-
-function emptyComposerSettings(): ComposerSettings {
-	return {};
 }
 
 function cloneComposerSettings(settings?: ComposerSettings): ComposerSettings {

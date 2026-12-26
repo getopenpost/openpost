@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/uptrace/bun"
@@ -546,26 +547,24 @@ func (s *Service) HasDiscoverableProvider(ctx context.Context) (bool, error) {
 }
 
 func (s *Service) ManagedUserState(ctx context.Context, userID string) (bool, string, error) {
-	var rows []struct {
-		Name string `bun:"name"`
-	}
-	err := s.db.NewSelect().
-		TableExpr("organizations AS o").
-		ColumnExpr("o.name").
-		Join("JOIN organization_members AS om ON om.organization_id = o.id").
-		Join("JOIN identity_providers AS ip ON ip.organization_id = o.id").
-		Join("JOIN user_identities AS ui ON ui.provider_id = ip.id AND ui.user_id = om.user_id").
-		Where("om.user_id = ?", userID).
-		Order("o.name ASC").
-		Scan(ctx, &rows)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, "", err
-	}
-	if len(rows) == 0 {
+	var name string
+	err := database.ScanPrepared(ctx, s.db, managedOrganizationQuery, []any{userID}, &name)
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, "", nil
 	}
-	return true, rows[0].Name, nil
+	return err == nil, name, err
 }
+
+const managedOrganizationQuery = `
+SELECT organization.name
+FROM user_identities AS linked
+JOIN identity_providers AS provider ON provider.id = linked.provider_id
+JOIN organizations AS organization ON organization.id = provider.organization_id
+JOIN organization_members AS member
+  ON member.organization_id = organization.id AND member.user_id = linked.user_id
+WHERE linked.user_id = $1
+ORDER BY organization.name
+LIMIT 1`
 
 func (s *Service) Audit(ctx context.Context, input AuditInput) error {
 	return insertAudit(ctx, s.db, input, s.now())

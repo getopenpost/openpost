@@ -5,7 +5,7 @@ export type TelemetryPreferenceStatus = TelemetryPreference | "undecided" | "una
 export const telemetryConsentCopy = {
   title: "Cookies",
   description:
-    "Our own analytics cookies show us how OpenPost is used. If you accept, we also record how you use the pricing and sign-up pages, with what you type hidden. No ads.",
+    "Our own analytics cookies show us how OpenPost is used. If you accept, we also record how you use the sign-up and checkout pages, with what you type hidden. No ads.",
   allowLabel: "Accept",
   offLabel: "Decline",
   optionsLabel: "More options",
@@ -104,9 +104,15 @@ function isResizeObserverWarning(value: unknown): boolean {
   return typeof message === "string" && resizeObserverDeliveryWarnings.has(message.trim());
 }
 
+// PostHog gives up on its own slow requests. That says nothing about our app.
+function isAnalyticsTimeout(value: unknown): boolean {
+  return isErrorObject(value) && value.message.startsWith("PostHog request timed out");
+}
+
 function isBenignBrowserWarning(value: unknown): boolean {
   return (
     isResizeObserverWarning(value) ||
+    isAnalyticsTimeout(value) ||
     (typeof value === "string" && contentlessScriptErrors.has(value.trim().toLowerCase()))
   );
 }
@@ -115,8 +121,6 @@ function isBenignBrowserWarning(value: unknown): boolean {
 // but only a choice made since v2 lets a page be recorded.
 const telemetryPreferenceVersion = "v2";
 const telemetryPreferenceVersions = new Set(["v1", telemetryPreferenceVersion]);
-/** Our own app and public site. A self-hosted server never records anyone. */
-const recordedEditions = new Set(["cloud", "public"]);
 const telemetryPreferenceMaxAgeSeconds = 365 * 24 * 60 * 60;
 
 const browserPreferenceStore: TelemetryPreferenceStore = {
@@ -277,7 +281,7 @@ export class BrowserTelemetry {
       capture_exceptions: false,
       // updateRecording() turns this on for the few pages that may be recorded.
       disable_session_recording: true,
-      session_recording: replayOptions(config.surface),
+      session_recording: replayOptions(),
       disable_surveys: true,
       enable_recording_console_log: false,
       logs: { captureConsoleLogs: false },
@@ -363,7 +367,8 @@ export class BrowserTelemetry {
       this.configured &&
       !this.disabled &&
       this.preference === "persistent" &&
-      recordedEditions.has(this.config?.edition ?? "") &&
+      // A self-hosted server never records anyone.
+      this.config?.edition === "cloud" &&
       this.preferenceStore.acceptedRecording()
     );
   }

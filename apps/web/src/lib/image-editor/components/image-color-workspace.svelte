@@ -138,6 +138,12 @@
 	const targetLayerIDs = $derived(targetLayers.map((layer) => layer.id));
 	const activePage = $derived(editor.activePage);
 	const targetCount = $derived(scope === 'page' ? (activePage ? 1 : 0) : targetLayers.length);
+	const visibleAdjustmentGroups = $derived(
+		adjustmentGroups.filter((group) => scope === 'layer' || group.pageSupported)
+	);
+	const activePresetID = $derived(
+		EDITOR_COLOR_GRADE_PRESETS.find((preset) => presetIsActive(preset.adjustments))?.id ?? ''
+	);
 	const hasGrade = $derived(
 		scope === 'page'
 			? hasEditorColorGrade(activePage?.color_grade)
@@ -394,10 +400,10 @@
 							{#each EDITOR_COLOR_GRADE_PRESETS as preset (preset.id)}
 								<Button
 									type="button"
-									variant={presetIsActive(preset.adjustments) ? 'secondary' : 'outline'}
+									variant={activePresetID === preset.id ? 'secondary' : 'outline'}
 									size="xs"
 									disabled={!editor.canEdit}
-									aria-pressed={presetIsActive(preset.adjustments)}
+									aria-pressed={activePresetID === preset.id}
 									onclick={() => applyPreset(preset.adjustments)}
 								>
 									{editorColorGradePresetLabel(preset.id)}
@@ -406,7 +412,7 @@
 						</div>
 					</section>
 
-					{#each adjustmentGroups.filter((group) => scope === 'layer' || group.pageSupported) as group (group.label)}
+					{#each visibleAdjustmentGroups as group (group.label)}
 						<section class="space-y-2.5 border-t pt-3.5">
 							<h3 class="text-xs font-semibold text-foreground">{group.label}</h3>
 							{#each group.controls as [label, key, min, max] (key)}

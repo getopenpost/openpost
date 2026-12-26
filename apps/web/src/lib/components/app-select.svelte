@@ -44,11 +44,13 @@
 		onValueChange
 	}: Props = $props();
 
+	let open = $state(false);
 	const selectedLabel = $derived(
 		options.find((option) => option.value === value)?.label ?? placeholder
 	);
 	// Consecutive options with the same group become one Select.Group.
 	const groups = $derived.by(() => {
+		if (!open) return [];
 		const result: Array<{ key: string; heading?: string; options: AppSelectOption[] }> = [];
 		for (const option of options) {
 			const last = result.at(-1);
@@ -93,6 +95,7 @@
 
 <Select.Root
 	type="single"
+	bind:open
 	{value}
 	{disabled}
 	onValueChange={(nextValue) => {
@@ -109,16 +112,18 @@
 	>
 		<span class="truncate text-ui-start" dir="auto">{selectedLabel}</span>
 	</Select.Trigger>
-	<Select.Content class={contentClass}>
-		{#each groups as group (group.key)}
-			{#if group.heading}
-				<Select.Group>
-					<Select.GroupHeading>{group.heading}</Select.GroupHeading>
+	{#if open}
+		<Select.Content class={contentClass}>
+			{#each groups as group (group.key)}
+				{#if group.heading}
+					<Select.Group>
+						<Select.GroupHeading>{group.heading}</Select.GroupHeading>
+						{#each group.options as option (option.value)}{@render item(option)}{/each}
+					</Select.Group>
+				{:else}
 					{#each group.options as option (option.value)}{@render item(option)}{/each}
-				</Select.Group>
-			{:else}
-				{#each group.options as option (option.value)}{@render item(option)}{/each}
-			{/if}
-		{/each}
-	</Select.Content>
+				{/if}
+			{/each}
+		</Select.Content>
+	{/if}
 </Select.Root>

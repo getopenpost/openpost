@@ -211,81 +211,71 @@ func (s *Service) avatarBytes(ctx context.Context, raw string) ([]byte, bool) {
 	return result.Data, true
 }
 
-// RefreshSegment changes only generated media relations. Existing output bytes
-// are retained when the text, layout, identity and attachment count are unchanged.
-// A previously failed avatar fetch retries on the next save; any other unchanged
-// receipt reuses the saved output without fetching the photo.
-func (s *Service) RefreshSegment(ctx context.Context, db bun.IDB, account models.SocialAccount, rendition models.Rendition, segment models.RenditionSegment, settings map[string]any) error {
-	var rows []models.RenditionSegmentMedia
-	if err := db.NewSelect().Model(&rows).Where("rendition_segment_id = ?", segment.ID).Order("display_order ASC").Scan(ctx); err != nil {
-		return err
-	}
-	attachments, previous := segmentAttachments(rows)
-	style, err := textcards.Parse(settings)
-	if err != nil {
-		return err
-	}
-	applies := style.Applies(account.Platform, rendition.OutputProfile, segment.Body, attachments)
-	source, err := textCardSource(account, rendition, segment.Body, style, attachments)
-	if err != nil {
-		return err
-	}
-	previousSource, previousAvatar := parseReceipt(previous)
-	if applies && len(previous) > 0 && previousSource == source && previousAvatar != avatarFailed {
-		return nil
-	}
-	// A previously failed avatar retries on the next save without requiring
-	// an authored-text edit. The comparison above needs no network; only this
-	// explicit retry path fetches the photo again.
-	if !applies {
-		return clearGeneratedCards(ctx, db, segment.ID)
-	}
-	if _, err := textcards.Layout(segment.Body, rendition.OutputProfile); err != nil {
-		// Keep incomplete drafts editable without a generated card.
-		return clearGeneratedCards(ctx, db, segment.ID)
-	}
-	images, outcome, err := s.renderSegmentCards(ctx, account, rendition, segment, style, attachments)
-	if err != nil {
-		return err
-	}
-	if len(previous) > 0 && previousSource == source && outcome == avatarFailed {
-		return nil
-	} // The retry is still failing; keep the existing fallback without churning media.
-	if err := clearGeneratedCards(ctx, db, segment.ID); err != nil {
-		return err
-	}
-	return s.persistGeneratedCardsWithReceipt(ctx, db, account, segment, images, source, outcome)
+// Post is what one account is about to publish.
+type Post struct {
+	Body, OutputProfile string
+	Settings            map[string]any
+	Attachments         int
+	// Cards are the ones drawn for the previous version of this post.
+	Cards []models.RenditionSegmentMedia
 }
 
-func (s *Service) persistGeneratedCardsWithReceipt(ctx context.Context, db bun.IDB, account models.SocialAccount, segment models.RenditionSegment, images []textcards.Image, source, outcome string) error {
+// Draw returns the cards a post needs. Saved cards are kept when the text,
+// layout, identity and attachment count are unchanged. A profile photo that
+// could not be fetched is tried again on the next save; nothing else about an
+// unchanged post needs the network.
+func (s *Service) Draw(ctx context.Context, db bun.IDB, account models.SocialAccount, post Post) ([]models.RenditionSegmentMedia, error) {
+	style, err := textcards.Parse(post.Settings)
+	if err != nil {
+		return nil, err
+	}
+	if !style.Applies(account.Platform, post.OutputProfile, post.Body, post.Attachments) {
+		return nil, nil
+	}
+	source, err := textCardSource(account, post, style)
+	if err != nil {
+		return nil, err
+	}
+	previousSource, previousAvatar := parseReceipt(post.Cards)
+	unchanged := len(post.Cards) > 0 && previousSource == source
+	if unchanged && previousAvatar != avatarFailed {
+		return post.Cards, nil
+	}
+	if _, err := textcards.Layout(post.Body, post.OutputProfile); err != nil {
+		return nil, nil //nolint:nilerr // Keep incomplete drafts editable without a generated card.
+	}
+	return s.drawNew(ctx, db, account, post, style, source, unchanged)
+}
+
+func (s *Service) drawNew(ctx context.Context, db bun.IDB, account models.SocialAccount, post Post, style textcards.Style, source string, unchanged bool) ([]models.RenditionSegmentMedia, error) {
+	if s == nil || s.storage == nil {
+		return nil, errors.New("text card storage is unavailable")
+	}
+	images, outcome, err := s.render(ctx, account, post.Body, post.OutputProfile, style, post.Attachments)
+	if err != nil {
+		return nil, err
+	}
+	if unchanged && outcome == avatarFailed {
+		return post.Cards, nil // The photo is still unavailable.
+	}
 	receipt, err := json.Marshal(map[string]string{"text_card_source": source, "text_card_avatar": outcome})
 	if err != nil {
-		return fmt.Errorf("encode text card render receipt: %w", err)
+		return nil, fmt.Errorf("encode text card render receipt: %w", err)
 	}
-	return s.persistGeneratedCards(ctx, db, account, segment, images, string(receipt))
-}
-
-// renderSegmentCards refuses to render when the service has no storage, then
-// renders one segment with the caller's resolved style and attachments.
-func (s *Service) renderSegmentCards(ctx context.Context, account models.SocialAccount, rendition models.Rendition, segment models.RenditionSegment, style textcards.Style, attachments int) ([]textcards.Image, string, error) {
-	if s == nil || s.storage == nil {
-		return nil, "", errors.New("text card storage is unavailable")
+	cards := make([]models.RenditionSegmentMedia, 0, len(images))
+	for index, img := range images {
+		media, err := s.persist(ctx, db, account.WorkspaceID, post.Body, img)
+		if err != nil {
+			return nil, err
+		}
+		cards = append(cards, models.RenditionSegmentMedia{MediaID: media.ID, Role: textcards.MediaRole, DisplayOrder: index - len(images), AltText: post.Body, SettingsJSON: string(receipt)})
 	}
-	return s.render(ctx, account, segment.Body, rendition.OutputProfile, style, attachments)
-}
-
-// clearGeneratedCards removes the generated text-card relations for one segment.
-func clearGeneratedCards(ctx context.Context, db bun.IDB, segmentID string) error {
-	_, err := db.NewDelete().
-		Model((*models.RenditionSegmentMedia)(nil)).
-		Where("rendition_segment_id = ? AND role = ?", segmentID, textcards.MediaRole).
-		Exec(ctx)
-	return err
+	return cards, nil
 }
 
 // textCardSource hashes everything the renderer reads, so an unchanged hash
 // allows a saved card to be reused without rendering or fetching.
-func textCardSource(account models.SocialAccount, rendition models.Rendition, body string, style textcards.Style, attachments int) (string, error) {
+func textCardSource(account models.SocialAccount, post Post, style textcards.Style) (string, error) {
 	fingerprint, err := json.Marshal(struct {
 		Version              int
 		Body, Output, Avatar string
@@ -295,26 +285,12 @@ func textCardSource(account models.SocialAccount, rendition models.Rendition, bo
 		// Version 2 covers the renderer change that ellipsizes clipped
 		// identity names and handles instead of dropping wrapped lines
 		// silently, so existing cards pick up the fix on the next save.
-	}{2, body, rendition.OutputProfile, account.AccountAvatarURL, style, Identity(account), attachments})
+	}{2, post.Body, post.OutputProfile, account.AccountAvatarURL, style, Identity(account), post.Attachments})
 	if err != nil {
 		return "", fmt.Errorf("encode text card fingerprint: %w", err)
 	}
 	hash := sha256.Sum256(fingerprint)
 	return hex.EncodeToString(hash[:]), nil
-}
-
-func (s *Service) persistGeneratedCards(ctx context.Context, db bun.IDB, account models.SocialAccount, segment models.RenditionSegment, images []textcards.Image, receipt string) error {
-	for index, img := range images {
-		media, err := s.persist(ctx, db, account.WorkspaceID, segment.Body, img)
-		if err != nil {
-			return err
-		}
-		row := models.RenditionSegmentMedia{RenditionSegmentID: segment.ID, MediaID: media.ID, Role: textcards.MediaRole, DisplayOrder: index - len(images), AltText: segment.Body, SettingsJSON: receipt}
-		if _, err := db.NewInsert().Model(&row).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // parseReceipt reads the internal render receipt stored on generated media
@@ -404,17 +380,4 @@ func (s *Service) Finalize(ctx context.Context, tx bun.Tx, workspaceID string, p
 		return fmt.Errorf("text card storage: %s", decision.Reason)
 	}
 	return nil
-}
-
-func segmentAttachments(rows []models.RenditionSegmentMedia) (int, []models.RenditionSegmentMedia) {
-	attachments := 0
-	var previous []models.RenditionSegmentMedia
-	for _, row := range rows {
-		if row.Role == textcards.MediaRole {
-			previous = append(previous, row)
-		} else {
-			attachments++
-		}
-	}
-	return attachments, previous
 }

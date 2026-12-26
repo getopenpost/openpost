@@ -76,11 +76,19 @@ func TestOverviewExplainsAPeriodWithItsPostsUsualResultAndPreviousPeriod(t *test
 	for _, item := range week.Posts {
 		ids = append(ids, item.PublicationID)
 	}
-	require.Equal(t, []string{"b", "d", "e", "winner"}, ids, "every post in the week plus the older one that still grew")
-	winner := week.Posts[3]
+	require.Equal(t, []string{"d", "e", "winner"}, ids, "every post published in the week")
+	winner := week.Posts[2]
 	require.Equal(t, "clip", winner.MediaID)
 	require.Equal(t, "video", winner.MediaType)
 	require.Equal(t, []string{"test"}, winner.Platforms)
+	top, err := service.TopPosts(t.Context(), account.WorkspaceID, TopPostsOptions{Days: 7, Measure: TopPostsByVisibility, Step: 7})
+	require.NoError(t, err)
+	require.Len(t, top.Spans, 1)
+	require.Equal(t, []PostGain{
+		{PublicationID: "winner", Platforms: []string{"test"}, Value: 900},
+		{PublicationID: "b", Platforms: []string{"test"}, Value: 11},
+	}, top.Spans[0].Posts, "an older post that still grew is named too")
+	require.Len(t, top.Posts, 2)
 
 	require.Equal(t, "winner", week.Highlights[0].PublicationID)
 	require.Equal(t, &UsualResult{Value: 50, Posts: 5}, week.Highlights[0].Usual, "median of 10, 30, 50, 70 and 90")

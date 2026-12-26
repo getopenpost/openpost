@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/openpost/backend/internal/models"
 )
 
 // FirstCommentSettingKey is the pipeline setting shared by every provider
@@ -26,28 +24,22 @@ func SupportsFirstComment(provider string) bool {
 	}
 }
 
-// SplitFirstComment recognizes the composer's standalone follow-up. It
-// shares its source with the post, unlike the next post in a thread.
-// Callers supply segments in position order.
-func SplitFirstComment(provider string, rows []models.RenditionSegment) ([]models.RenditionSegment, *models.RenditionSegment) {
-	if len(rows) == 2 && rows[0].PublicationSegmentID != "" && rows[1].PublicationSegmentID == rows[0].PublicationSegmentID && SupportsFirstComment(provider) {
-		return rows[:1], &rows[1]
-	}
-	return rows, nil
-}
-
-// FirstCommentMessage extracts the configured follow-up comment. Empty means
-// no child operation is required.
-func FirstCommentMessage(provider string, settings map[string]interface{}) string {
+// FirstComment returns the comment to add under one post of a destination.
+// People write it for that post. A client that sets it for the whole
+// destination means the first one.
+func FirstComment(provider string, position int, destination, output map[string]any) string {
 	if !SupportsFirstComment(provider) {
 		return ""
 	}
-	return settingString(settings, FirstCommentSettingKey)
+	if _, chosen := output[FirstCommentSettingKey]; chosen || position > 0 {
+		return settingString(output, FirstCommentSettingKey)
+	}
+	return settingString(destination, FirstCommentSettingKey)
 }
 
-// FirstCommentPoster posts a top-level comment on an already-published post.
-// It is a post-success child operation: callers must persist the parent
-// before calling it and must never republish the parent when it fails.
+// FirstCommentPoster adds a top-level comment to an already published post.
+// Callers record the post first, and never publish it again when the comment
+// fails.
 type FirstCommentPoster interface {
 	PostFirstComment(ctx context.Context, accessToken, accountID, externalID, message string) (string, error)
 }

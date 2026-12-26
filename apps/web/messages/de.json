@@ -6903,8 +6903,6 @@
 	"workflows_comment_priority": "Antwortpriorität",
 	"workflows_comment_scope": "Beitragsbereich",
 	"workflows_comment_selected_posts": "Ein bestimmter Beitrag oder Reel",
-	"workflows_comment_previous_posts": "Zuvor importierte Beiträge",
-	"workflows_comment_next_posts": "Ältere importierte Beiträge",
 	"workflows_comment_review_preview": "Antwortvorschau",
 	"workflows_comment_one_per_person": "Private Kampagnen senden höchstens einmal pro Person und Beitrag. STOP- und Abmeldeanfragen unterdrücken künftige automatische Antworten für dieses Konto.",
 	"workflows_comment_private_length": "Private Antworten unterstützen bis zu 1.000 UTF-8-Bytes. Kürze die Antwort vor dem Speichern.",

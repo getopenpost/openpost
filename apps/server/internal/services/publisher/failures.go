@@ -38,6 +38,8 @@ func (e *RetryableError) Error() string {
 	return e.Failure.Message
 }
 
+const codeFinalizationPending = "publication_finalization_pending"
+
 // A provider-write receipt already holds the accepted result. Retry the same
 // authorization so local state and its event can finish without another send.
 type renditionCompletionError struct{ cause error }
@@ -49,7 +51,7 @@ func (e *renditionCompletionError) Unwrap() error { return e.cause }
 func (e *renditionCompletionError) DeliveryFailure() deliveryfailure.Failure {
 	return deliveryfailure.Failure{
 		Kind:      deliveryfailure.KindUnknown,
-		Code:      "publication_finalization_pending",
+		Code:      codeFinalizationPending,
 		Retryable: true,
 		Action:    deliveryfailure.ActionRetry,
 		Message:   "The provider accepted this post. OpenPost will retry saving its result without sending it again.",

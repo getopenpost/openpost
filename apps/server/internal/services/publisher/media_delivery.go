@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/services/outgoing"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationtracking"
@@ -760,17 +761,11 @@ func (e mediaFileError) Error() string            { return e.Message }
 func (e mediaFileError) DeliveryFailure() Failure { return Failure(e) }
 
 func mediaAccessError(media models.MediaAttachment, err error) error {
-	kind := "file"
-	switch {
-	case strings.HasPrefix(media.MimeType, "video/"):
-		kind = "video"
-	case strings.HasPrefix(media.MimeType, "image/"):
-		kind = "image"
-	}
+	kind := outgoing.FileKind(media)
 	if !media.TrashedAt.IsZero() {
 		return mediaFileError{
 			Kind: FailureValidation, Code: "media_in_trash", Action: FailureActionEdit,
-			Message: "The " + kind + " for this post is in Trash. Restore it in the Media Library before publishing again.",
+			Message: outgoing.FileProblem(media),
 		}
 	}
 	if errors.Is(err, fs.ErrNotExist) {

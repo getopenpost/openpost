@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 )
 
 type MetricSummary struct {
@@ -48,14 +51,14 @@ type SeriesPoint struct {
 	Value int64  `json:"value"`
 }
 
+// DailyBreakdownItem is one account's part of a day. TopPosts names the posts.
 type DailyBreakdownItem struct {
-	AccountID     string `json:"account_id,omitempty"`
-	Key           string `json:"key"`
-	Label         string `json:"label"`
-	Platform      string `json:"platform"`
-	PublicationID string `json:"publication_id,omitempty"`
-	Value         int64  `json:"value"`
-	Since         string `json:"since,omitempty" doc:"Date of the reading this change starts from, when days without a reading lie between"`
+	AccountID string `json:"account_id,omitempty"`
+	Key       string `json:"key"`
+	Label     string `json:"label"`
+	Platform  string `json:"platform"`
+	Value     int64  `json:"value"`
+	Since     string `json:"since,omitempty" doc:"Date of the reading this change starts from, when days without a reading lie between"`
 }
 
 type DailyBreakdownPoint struct {
@@ -265,27 +268,61 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		Summary:            Summary{FollowerScope: "account_wide"},
 		Accounts:           []AccountOverview{},
 		FollowerSeries:     []SeriesPoint{},
-		Trends: TrendSeries{
-			Followers:  []DailyBreakdownPoint{},
-			Engagement: []DailyBreakdownPoint{},
-			Views:      []DailyBreakdownPoint{},
-		},
-		Publications: []PublicationOverview{},
-		Content:      []ContentOverview{},
-		Insights:     []Insight{},
+		Publications:       []PublicationOverview{},
+		Content:            []ContentOverview{},
+		Insights:           []Insight{},
 	}
 
 	activeAccounts, accountByID, err := s.loadOverviewAccounts(ctx, workspaceID)
 	if err != nil {
 		return Overview{}, err
 	}
-	stateByID, lastSyncedAt, err := s.loadOverviewStates(ctx, workspaceID)
-	if err != nil {
-		return Overview{}, err
-	}
-	result.LastSyncedAt = lastSyncedAt
-	followers, err := s.loadFollowerPeriods(ctx, workspaceID, start, end, location)
-	if err != nil {
+	// These reads do not depend on each other, so the page waits for the
+	// slowest one instead of all of them in turn.
+	var (
+		stateByID                                                      map[string]models.AnalyticsSyncState
+		followers                                                      followerPeriods
+		previousVisibility, previousEngagement                         *int64
+		allContent, comparableContent, insightContent, usualPopulation []ContentOverview
+		engagement, views, visibility                                  []dayGains
+	)
+	reads, readCtx := errgroup.WithContext(ctx)
+	reads.Go(func() (err error) {
+		stateByID, result.LastSyncedAt, err = s.loadOverviewStates(readCtx, workspaceID)
+		return err
+	})
+	reads.Go(func() (err error) {
+		followers, err = s.loadFollowerPeriods(readCtx, workspaceID, start, end, location)
+		return err
+	})
+	reads.Go(func() (err error) {
+		engagement, views, visibility, err = s.loadDailyContentTrends(readCtx, workspaceID, start, end, options.AccountIDs, location)
+		return err
+	})
+	reads.Go(func() (err error) {
+		previousVisibility, previousEngagement, err = s.loadPreviousTotals(readCtx, workspaceID, start, end, options.AccountIDs, location)
+		return err
+	})
+	reads.Go(func() (err error) {
+		if allContent, err = s.loadManagedContent(readCtx, workspaceID, start, end, options.AccountIDs, accountByID, now); err != nil {
+			return err
+		}
+		projectContentVisibility(allContent)
+		orderContentOverviews(allContent, options.Sort)
+		comparableContent = contentForAggregation(allContent)
+		publicationIDs := uniquePublicationIDs(allContent)
+		reads.Go(func() (err error) {
+			result.Posts, err = s.loadTimelinePosts(readCtx, workspaceID, publicationIDs)
+			return err
+		})
+		reads.Go(func() (err error) {
+			insightContent, err = s.loadStoredInsightContent(readCtx, workspaceID, comparableContent)
+			return err
+		})
+		usualPopulation, err = s.loadUsualPopulation(readCtx, workspaceID, comparableContent, end, accountByID, now)
+		return err
+	})
+	if err := reads.Wait(); err != nil {
 		return Overview{}, err
 	}
 
@@ -295,30 +332,14 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	// and derived metrics. Preserve provider values on their source rows only.
 	comparableAccounts := accountsForAggregation(selectedAccounts)
 	result.FollowerSeries = combinedFollowerSeries(comparableAccounts)
-	result.Trends.Followers = dailyFollowerTrend(comparableAccounts)
-	result.Trends.Engagement, result.Trends.Views, result.Trends.Visibility, err = s.loadDailyContentTrends(ctx, workspaceID, start, end, options.AccountIDs, location)
-	if err != nil {
-		return Overview{}, err
+	result.Trends = TrendSeries{
+		Visibility: accountTrend(visibility), Engagement: accountTrend(engagement), Views: accountTrend(views),
+		Followers: dailyFollowerTrend(comparableAccounts),
 	}
-	result.PeriodTotals, err = s.loadPeriodTotals(ctx, workspaceID, start, end, options.AccountIDs, location, result.Trends)
-	if err != nil {
-		return Overview{}, err
-	}
-	result.PeriodTotals.Followers = followerPeriodTotal(comparableAccounts, followers.earlier, followers.previousStart, location)
-	allContent, err := s.loadManagedContent(ctx, workspaceID, start, end, options.AccountIDs, accountByID, now)
-	if err != nil {
-		return Overview{}, err
-	}
-	result.Posts, err = s.loadTimelinePosts(ctx, workspaceID, allContent, result.Trends)
-	if err != nil {
-		return Overview{}, err
-	}
-	projectContentVisibility(allContent)
-	orderContentOverviews(allContent, options.Sort)
-	comparableContent := contentForAggregation(allContent)
-	insightContent, err := s.loadStoredInsightContent(ctx, workspaceID, comparableContent)
-	if err != nil {
-		return Overview{}, err
+	result.PeriodTotals = PeriodTotals{
+		Visibility: PeriodTotal{Value: trendTotal(visibility), Previous: previousVisibility},
+		Engagement: PeriodTotal{Value: trendTotal(engagement), Previous: previousEngagement},
+		Followers:  followerPeriodTotal(comparableAccounts, followers.earlier, followers.previousStart, location),
 	}
 	result.Insights = buildOverviewInsights(insightContent, comparableAccounts, start, end)
 	result.VisibilityBreakdown = buildVisibilityBreakdown(comparableContent)
@@ -326,15 +347,11 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	// Account recovery notices use sync status, including YouTube connection failures.
 	result.Takeaways = buildTakeaways(insightContent, selectedAccounts)
 	result.Highlights = buildHighlights(comparableContent, options.Sort)
-	usualPopulation, err := s.loadUsualPopulation(ctx, workspaceID, comparableContent, end, accountByID, now)
-	if err != nil {
-		return Overview{}, err
-	}
 	addUsualResults(result.Highlights, usualPopulation, options.Sort)
 	result.PostingTimes = buildPostingTimes(comparableContent, usualPopulation, options.Sort, location)
 	result.ContentMetricKeys = measuredContentMetrics(allContent)
 	result.ContentTotal = len(allContent)
-	result.PublicationTotal = uniquePublicationCount(allContent)
+	result.PublicationTotal = len(uniquePublicationIDs(allContent))
 	result.Summary = summarizeWholeAccountContent(comparableContent)
 	result.Summary.Published = result.ContentTotal
 	result.Summary.Followers = selectedFollowerSummary(comparableAccounts)
@@ -855,7 +872,7 @@ func addMeasuredSummary(summary *MetricSummary, values platform.AnalyticsValues,
 // publication and the rendition to be published. A publication with three
 // successfully published destinations yields three entries; a failed
 // rendition yields none. Callers needing the post-level count use
-// uniquePublicationCount over the result (exposed as PublicationTotal).
+// the number of unique publications in the result (exposed as PublicationTotal).
 func (s *Service) loadManagedContent(
 	ctx context.Context,
 	workspaceID string,
@@ -866,6 +883,7 @@ func (s *Service) loadManagedContent(
 ) ([]ContentOverview, error) {
 	var renditions []models.Rendition
 	query := s.db.NewSelect().Model(&renditions).
+		Column("rendition.id", "rendition.publication_id", "rendition.social_account_id", "rendition.platform", "rendition.profile", "rendition.external_url", "rendition.remote_unavailable_at").
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Where("publication.workspace_id = ?", workspaceID).
 		Where("publication.status = ?", models.PublicationStatusPublished).
@@ -882,6 +900,8 @@ func (s *Service) loadManagedContent(
 	for _, rendition := range renditions {
 		publicationIDs = append(publicationIDs, rendition.PublicationID)
 	}
+	slices.Sort(publicationIDs)
+	publicationIDs = slices.Compact(publicationIDs)
 	publicationByID, err := s.loadOverviewPublicationsByID(ctx, publicationIDs)
 	if err != nil {
 		return nil, err
@@ -910,14 +930,14 @@ func summarizeWholeAccountContent(content []ContentOverview) Summary {
 	return summary
 }
 
-func uniquePublicationCount(content []ContentOverview) int {
+func uniquePublicationIDs(content []ContentOverview) []string {
 	ids := make(map[string]struct{})
 	for _, item := range content {
 		if item.PublicationID != "" {
 			ids[item.PublicationID] = struct{}{}
 		}
 	}
-	return len(ids)
+	return slices.Collect(maps.Keys(ids))
 }
 
 func orderContentOverviews(content []ContentOverview, order string) {

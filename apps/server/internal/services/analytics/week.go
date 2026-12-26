@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -126,20 +127,42 @@ func (s *Service) Week(ctx context.Context, workspaceID, date string) (Week, err
 		Start: window.start.Format(time.DateOnly), End: window.start.AddDate(0, 0, daysPerWeek-1).Format(time.DateOnly),
 		Timezone: location.String(), Days: window.days(), Latest: window.current.Format(time.DateOnly),
 	}
-	if week.Sent, err = CountWeek(ctx, s.db, window.start, window.until, SentMoments(s.db, workspaceID)); err != nil {
+	// Each read fills its own fields, so they run side by side.
+	reads, readCtx := errgroup.WithContext(ctx)
+	reads.Go(func() (err error) {
+		week.Sent, err = CountWeek(readCtx, s.db, window.start, window.until, SentMoments(s.db, workspaceID))
+		return err
+	})
+	reads.Go(func() error {
+		return s.addStreak(readCtx, workspaceID, window, first, &week)
+	})
+	reads.Go(func() (err error) {
+		week.Answered, err = s.weekAnswered(readCtx, workspaceID, window)
+		return err
+	})
+	reads.Go(func() error {
+		return s.addWeekResults(readCtx, workspaceID, window, &week)
+	})
+	var previousSeen *int64
+	reads.Go(func() (err error) {
+		previousSeen, err = s.previousVisibility(readCtx, workspaceID, window)
+		return err
+	})
+	reads.Go(func() (err error) {
+		week.Growth, err = s.weekGrowth(readCtx, workspaceID, window)
+		return err
+	})
+	if err := reads.Wait(); err != nil {
 		return Week{}, err
 	}
-	if err := s.addStreak(ctx, workspaceID, window, first, &week); err != nil {
-		return Week{}, err
+	if week.Seen != nil {
+		week.Seen.Previous = previousSeen
 	}
-	if week.Answered, err = s.weekAnswered(ctx, workspaceID, window); err != nil {
-		return Week{}, err
+	if week.Earliest == week.Start {
+		// The first week ever has nothing before it.
+		week.Sent.Previous = nil
 	}
-	if err := s.addWeekResults(ctx, workspaceID, window, &week); err != nil {
-		return Week{}, err
-	}
-	week.Growth, err = s.weekGrowth(ctx, workspaceID, window)
-	return week, err
+	return week, nil
 }
 
 func (s *Service) weekAnswered(ctx context.Context, workspaceID string, window weekWindow) (*DayCount, error) {
@@ -175,10 +198,6 @@ func (s *Service) addStreak(ctx context.Context, workspaceID string, window week
 		return nil
 	}
 	week.Earliest = rows[len(rows)-1].Week
-	if week.Earliest == week.Start {
-		// The first week ever has nothing before it.
-		week.Sent.Previous = nil
-	}
 	counts := make(map[string]int64, len(rows))
 	for _, row := range rows {
 		counts[row.Week] = row.Count
@@ -213,12 +232,9 @@ func (s *Service) addWeekResults(ctx context.Context, workspaceID string, window
 	if len(visibility) > 0 {
 		seen := DayCount{Value: trendTotal(visibility), Daily: make([]int64, daysPerWeek)}
 		for _, point := range visibility {
-			if day := localDayIndex(window.start, point.Date); day >= 0 {
-				seen.Daily[day] += point.Value
+			if day := localDayIndex(window.start, point.date); day >= 0 {
+				seen.Daily[day] += point.value
 			}
-		}
-		if seen.Previous, err = s.previousVisibility(ctx, workspaceID, window); err != nil {
-			return err
 		}
 		week.Seen = &seen
 	}
@@ -229,7 +245,7 @@ func (s *Service) addWeekResults(ctx context.Context, workspaceID string, window
 	if best == nil {
 		return nil
 	}
-	posts, err := s.loadTimelinePosts(ctx, workspaceID, []ContentOverview{{PublicationID: best.PublicationID}}, TrendSeries{})
+	posts, err := s.loadTimelinePosts(ctx, workspaceID, []string{best.PublicationID})
 	if err != nil || len(posts) == 0 {
 		return err
 	}
@@ -260,19 +276,19 @@ type weekOutput struct {
 
 // bestOfWeek ranks posts by what all their outputs gained, and names the
 // output that gained most.
-func bestOfWeek(kind string, points []DailyBreakdownPoint) *WeekBest {
+func bestOfWeek(kind string, days []dayGains) *WeekBest {
 	outputs := map[string]*weekOutput{}
 	posts := map[string]int64{}
-	for _, point := range points {
-		for _, item := range point.Items {
-			if outputs[item.Key] == nil {
-				outputs[item.Key] = &weekOutput{publicationID: item.PublicationID, platform: item.Platform}
+	for _, day := range days {
+		for _, gain := range day.gains {
+			if outputs[gain.renditionID] == nil {
+				outputs[gain.renditionID] = &weekOutput{publicationID: gain.publicationID, platform: gain.platform}
 			}
-			outputs[item.Key].gained += item.Value
-			posts[item.PublicationID] += item.Value
+			outputs[gain.renditionID].gained += gain.value
+			posts[gain.publicationID] += gain.value
 		}
 	}
-	best := WeekBest{Kind: kind, Total: trendTotal(points)}
+	best := WeekBest{Kind: kind, Total: trendTotal(days)}
 	for id, gained := range posts {
 		if id != "" && (gained > best.Gained || (gained == best.Gained && gained > 0 && id < best.PublicationID)) {
 			best.PublicationID, best.Gained = id, gained

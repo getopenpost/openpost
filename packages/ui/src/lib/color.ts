@@ -10,6 +10,12 @@ export interface HSLColor {
   l: number;
 }
 
+export interface HSVColor {
+  h: number;
+  s: number;
+  v: number;
+}
+
 /**
  * Reads a typed or pasted color: `#rrggbb`, `#rgb`, opaque `#rrggbbff`, the same
  * without `#`, or `rgb(r, g, b)`. Returns lowercase `#rrggbb`, or null when the
@@ -84,6 +90,26 @@ export function rgbToHSL({ r, g, b }: RGBColor): HSLColor {
     s: saturation * 100,
     l: lightness * 100,
   };
+}
+
+export function rgbToHSV(color: RGBColor): HSVColor {
+  const max = Math.max(color.r, color.g, color.b);
+  const min = Math.min(color.r, color.g, color.b);
+  return {
+    h: rgbToHSL(color).h,
+    s: max === 0 ? 0 : ((max - min) / max) * 100,
+    v: (max / 255) * 100,
+  };
+}
+
+export function hsvToHex({ h, s, v }: HSVColor): string {
+  const lightness = (v / 100) * (1 - s / 200);
+  const reach = Math.min(lightness, 1 - lightness);
+  return hslToHex({
+    h,
+    s: reach === 0 ? 0 : ((v / 100 - lightness) / reach) * 100,
+    l: lightness * 100,
+  });
 }
 
 function hslToRGB({ h, s, l }: HSLColor): RGBColor {

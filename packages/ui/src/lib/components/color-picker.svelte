@@ -7,8 +7,18 @@
 	import { fieldClass, fieldPaddingClass, type FieldSize } from './field-styles.js';
 	import { cn } from '../utils.js';
 	import { ProtectedIcon, ThemeIcon } from '../themes/icons/index.js';
-	import { hslToHex, hexToRGB, normalizeHex, parseHexColor, rgbToHSL, rgbToHex } from '../color.js';
-	import type { HSLColor, RGBColor } from '../color.js';
+	import {
+		hexToRGB,
+		hslToHex,
+		hsvToHex,
+		normalizeHex,
+		parseHexColor,
+		rgbToHSL,
+		rgbToHSV,
+		rgbToHex
+	} from '../color.js';
+	import type { HSVColor } from '../color.js';
+	import ColorArea from './color-area.svelte';
 	import { getUiMessages } from '../messages.js';
 	import type { OpenPostEyeDropperConstructor } from '../eyedropper.js';
 	import { type ColorPickerPreset, useOptionalColorPickerPalette } from './color-picker-context.js';
@@ -66,8 +76,35 @@
 	let hex = $state('#ffffff');
 	let hexInput = $state('#FFFFFF');
 	let hexInvalid = $state(false);
-	let rgb = $state<RGBColor>({ r: 255, g: 255, b: 255 });
-	let hsl = $state<HSLColor>({ h: 0, s: 0, l: 100 });
+	let hsv = $state<HSVColor>({ h: 0, s: 0, v: 100 });
+	const channels = $derived.by(() => {
+		const { r, g, b } = hexToRGB(hex);
+		if (mode === 'rgb')
+			return [
+				{ letter: 'R', label: 'R', value: r, max: 255, to: (r: number) => rgbToHex({ r, g, b }) },
+				{ letter: 'G', label: 'G', value: g, max: 255, to: (g: number) => rgbToHex({ r, g, b }) },
+				{ letter: 'B', label: 'B', value: b, max: 255, to: (b: number) => rgbToHex({ r, g, b }) }
+			];
+		const { s, l } = rgbToHSL({ r, g, b });
+		const h = hsv.h;
+		return [
+			{ letter: 'H', label: m.color_picker_hue(), value: h, max: 360, to: turnTo },
+			{
+				letter: 'S',
+				label: m.color_picker_saturation(),
+				value: s,
+				max: 100,
+				to: (s: number) => hslToHex({ h, s, l })
+			},
+			{
+				letter: 'L',
+				label: m.color_picker_lightness(),
+				value: l,
+				max: 100,
+				to: (l: number) => hslToHex({ h, s, l })
+			}
+		];
+	});
 	const pickerId = $props.id();
 	const hexErrorId = `${pickerId}-hex-error`;
 	const supportsEyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
@@ -76,37 +113,33 @@
 		hex = normalizeHex(next, hex);
 		hexInput = hex.toUpperCase();
 		hexInvalid = false;
-		rgb = hexToRGB(hex);
-		hsl = rgbToHSL(rgb);
+		const { h, s, v } = rgbToHSV(hexToRGB(hex));
+		// Black has no saturation and gray has no hue, so they keep the last ones.
+		hsv = { h: s === 0 ? hsv.h : h, s: v === 0 ? hsv.s : s, v };
+	}
+
+	function send(commit: boolean): void {
+		if (live || commit) onChange(hex);
+		if (commit) onCommit?.(hex);
 	}
 
 	function change(next: string, commit = false): void {
 		syncDraft(next);
-		if (live || commit) onChange(hex);
-		if (commit) onCommit?.(hex);
+		send(commit);
 	}
 
-	function changeHSL(key: keyof HSLColor, next: number, commit = false): void {
-		if (!Number.isFinite(next)) return;
-		const maximum = key === 'h' ? 360 : 100;
-		hsl = { ...hsl, [key]: Math.max(0, Math.min(maximum, next)) };
-		hex = hslToHex(hsl);
+	/** Keeps the exact place in the field, which the rounded hex would shift. */
+	function place(next: HSVColor, commit = false): void {
+		hsv = next;
+		hex = hsvToHex(next);
 		hexInput = hex.toUpperCase();
 		hexInvalid = false;
-		rgb = hexToRGB(hex);
-		if (live || commit) onChange(hex);
-		if (commit) onCommit?.(hex);
+		send(commit);
 	}
 
-	function changeRGB(key: keyof RGBColor, next: number, commit = false): void {
-		if (!Number.isFinite(next)) return;
-		rgb = { ...rgb, [key]: Math.max(0, Math.min(255, next)) };
-		hex = rgbToHex(rgb);
-		hexInput = hex.toUpperCase();
-		hexInvalid = false;
-		hsl = rgbToHSL(rgb);
-		if (live || commit) onChange(hex);
-		if (commit) onCommit?.(hex);
+	function turnTo(h: number): string {
+		hsv = { ...hsv, h };
+		return hsvToHex(hsv);
 	}
 
 	/** Commits a typed or pasted color; an unreadable value stays in the field, marked invalid. */
@@ -120,10 +153,9 @@
 		return true;
 	}
 
-	function numericValue(event: Event): number {
-		return event.currentTarget instanceof HTMLInputElement
-			? Number(event.currentTarget.value)
-			: Number.NaN;
+	function numericValue(event: Event & { currentTarget: HTMLInputElement }, max: number): number {
+		const next = Number.parseFloat(event.currentTarget.value);
+		return Number.isFinite(next) ? Math.max(0, Math.min(max, next)) : Number.NaN;
 	}
 
 	async function pickFromScreen(): Promise<void> {
@@ -146,14 +178,14 @@
 {#snippet swatches(title: string, colors: readonly ColorPickerPreset[])}
 	<section class="space-y-1.5">
 		<p class="text-xs font-medium text-muted-foreground">{title}</p>
-		<div class="grid grid-cols-6 gap-1.5">
+		<div class="grid grid-cols-8 gap-1.5 [@media(pointer:coarse)]:grid-cols-5">
 			{#each colors as color (color.id)}
 				<Tip label={color.name}>
 					{#snippet trigger(tipProps)}
 						<button
 							{...tipProps}
 							type="button"
-							class="relative aspect-square min-h-9 overflow-hidden rounded-md ring-1 ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+							class="relative aspect-square overflow-hidden rounded-md ring-1 ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
 							style:background={color.value}
 							onclick={() => change(color.value, true)}
 							aria-label={color.name === color.value
@@ -163,9 +195,9 @@
 						>
 							{#if normalizeHex(color.value) === hex}
 								<span
-									class="absolute inset-0 m-auto grid size-5 place-items-center rounded-full bg-background text-foreground shadow-sm"
+									class="absolute inset-0 m-auto grid size-4 place-items-center rounded-full bg-background text-foreground shadow-sm"
 								>
-									<ThemeIcon role="check" class="size-3.5" />
+									<ThemeIcon role="check" class="size-3" />
 								</span>
 							{/if}
 						</button>
@@ -220,20 +252,7 @@
 			align="end"
 			class="max-h-[min(34rem,calc(100dvh-1rem))] w-[min(18rem,calc(100vw-1rem))] space-y-4 overflow-y-auto p-3"
 		>
-			<div class="flex items-center justify-between gap-2">
-				<p class="font-medium">{label}</p>
-				{#if supportsEyeDropper}
-					<Button
-						variant="ghost"
-						size="icon-xs"
-						class="[@media(pointer:coarse)]:size-11"
-						onclick={pickFromScreen}
-						aria-label={m.color_picker_pick_from_screen()}
-					>
-						<ProtectedIcon icon="editor-eyedropper" />
-					</Button>
-				{/if}
-			</div>
+			<p class="text-sm font-medium">{label}</p>
 
 			{#if resolvedDocumentColors.length > 0}
 				{@render swatches(
@@ -250,6 +269,42 @@
 					resolvedRecentColors.map((color) => ({ id: color, name: color, value: color }))
 				)}
 			{/if}
+
+			<div class="space-y-3">
+				<ColorArea
+					color={hsv}
+					{hex}
+					label={`${m.color_picker_saturation()}, ${m.color_picker_lightness()}`}
+					oninput={(next) => place(next)}
+					oncommit={(next) => place(next, true)}
+				/>
+				<div class="flex items-center gap-2">
+					{#if supportsEyeDropper}
+						<Button
+							variant="ghost"
+							size="icon-xs"
+							class="-ms-1 [@media(pointer:coarse)]:size-11"
+							onclick={pickFromScreen}
+							aria-label={m.color_picker_pick_from_screen()}
+						>
+							<ProtectedIcon icon="editor-eyedropper" />
+						</Button>
+					{/if}
+					<Slider
+						dir="ltr"
+						class="flex-1"
+						value={Math.round(hsv.h)}
+						min={0}
+						max={360}
+						step={1}
+						ariaLabel={m.color_picker_hue()}
+						trackClass="[background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)]"
+						rangeClass="bg-transparent"
+						onValueChange={(h) => place({ ...hsv, h })}
+						onValueCommit={(h) => place({ ...hsv, h }, true)}
+					/>
+				</div>
+			</div>
 
 			<div class="grid grid-cols-[1fr_auto] gap-2">
 				<Input
@@ -293,65 +348,26 @@
 				</p>
 			{/if}
 
-			{#if mode === 'hsl'}
-				<div class="space-y-2">
-					{#each [[m.color_picker_hue(), 'h', 360], [m.color_picker_saturation(), 's', 100], [m.color_picker_lightness(), 'l', 100]] as [channelLabel, key, max] (key)}
-						<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
-							<span class="font-medium uppercase">{key}</span>
-							<Slider
-								dir="ltr"
-								value={Math.round(hsl[key as keyof HSLColor])}
-								min={0}
-								max={max as number}
-								step={1}
-								ariaLabel={channelLabel as string}
-								trackClass={key === 'h'
-									? '[background:linear-gradient(90deg,#ef4444,#eab308,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)]'
-									: ''}
-								rangeClass={key === 'h' ? 'bg-transparent' : ''}
-								onValueChange={(next) => changeHSL(key as keyof HSLColor, next)}
-								onValueCommit={(next) => changeHSL(key as keyof HSLColor, next, true)}
-							/>
-							<Input
-								type="text"
-								inputmode="numeric"
-								value={Math.round(hsl[key as keyof HSLColor])}
-								size="xs"
-								class="text-end tabular-nums"
-								aria-label={channelLabel as string}
-								onchange={(event) => changeHSL(key as keyof HSLColor, numericValue(event), true)}
-							/>
-						</div>
-					{/each}
-				</div>
-			{:else}
-				<div class="space-y-2">
-					{#each [['R', 'r'], ['G', 'g'], ['B', 'b']] as [channelLabel, key] (key)}
-						<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
-							<span class="font-medium">{channelLabel}</span>
-							<Slider
-								dir="ltr"
-								value={rgb[key as keyof RGBColor]}
-								min={0}
-								max={255}
-								step={1}
-								ariaLabel={channelLabel}
-								onValueChange={(next) => changeRGB(key as keyof RGBColor, next)}
-								onValueCommit={(next) => changeRGB(key as keyof RGBColor, next, true)}
-							/>
-							<Input
-								type="text"
-								inputmode="numeric"
-								value={Math.round(rgb[key as keyof RGBColor])}
-								size="xs"
-								class="text-end tabular-nums"
-								aria-label={channelLabel}
-								onchange={(event) => changeRGB(key as keyof RGBColor, numericValue(event), true)}
-							/>
-						</div>
-					{/each}
-				</div>
-			{/if}
+			<div class="-mt-2 grid grid-cols-3 gap-2" dir="ltr">
+				{#each channels as channel (channel.letter)}
+					<label class="flex items-center gap-1.5 text-xs text-muted-foreground">
+						{channel.letter}
+						<Input
+							type="text"
+							inputmode="numeric"
+							value={Math.round(channel.value)}
+							size={size === 'xs' ? 'xs' : 'sm'}
+							class="min-w-0 flex-1 text-foreground tabular-nums"
+							aria-label={channel.label}
+							onchange={(event) => {
+								const next = numericValue(event, channel.max);
+								if (Number.isFinite(next)) change(channel.to(next), true);
+								event.currentTarget.value = `${Math.round(channel.value)}`;
+							}}
+						/>
+					</label>
+				{/each}
+			</div>
 			{#if onOpacityChange}
 				<div class="space-y-2">
 					<p class="text-xs font-medium">{m.color_picker_opacity()}</p>
@@ -372,8 +388,8 @@
 							value={opacity}
 							aria-label={`${m.color_picker_opacity()} (%)`}
 							onchange={(event) => {
-								const next = numericValue(event);
-								if (Number.isFinite(next)) onOpacityChange?.(Math.max(0, Math.min(100, next)));
+								const next = numericValue(event, 100);
+								if (Number.isFinite(next)) onOpacityChange?.(next);
 							}}
 						/>
 					</div>

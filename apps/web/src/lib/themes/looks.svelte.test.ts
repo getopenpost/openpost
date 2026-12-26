@@ -9,28 +9,28 @@ import '../../routes/layout.css';
 import Looks from './looks.fixture.svelte';
 
 /** What each choice in a theme has to change, and where. */
-const parts = {
-	button: '[data-slot="button"]:not([data-action-intent="link"])',
-	link: '[data-action-intent="link"]',
-	input: '[data-slot="input"], [data-slot="textarea"], [data-slot="input-group"]',
-	select: '[data-slot="select-trigger"]',
-	card: '[data-slot="card"]',
-	badge: '[data-slot="badge"]',
-	checkbox: '[data-slot="checkbox"]',
-	radio: '[data-slot="radio-group-item"]',
-	switch: '[data-slot="switch"], [data-slot="switch-thumb"]',
-	pagination: '[data-slot="pagination-link"]',
-	list: '.item-row',
-	dialog: '[data-slot="dialog-content"]',
-	popover: '[data-slot="popover-content"]'
-} satisfies Partial<Record<ThemeComponentRecipe, string>>;
+const parts = new Map<ThemeComponentRecipe, string>([
+	['button', '[data-slot="button"]:not([data-action-intent="link"])'],
+	['link', '[data-action-intent="link"]'],
+	['input', '[data-slot="input"], [data-slot="textarea"], [data-slot="input-group"]'],
+	['select', '[data-slot="select-trigger"]'],
+	['card', '[data-slot="card"]'],
+	['badge', '[data-slot="badge"]'],
+	['checkbox', '[data-slot="checkbox"]'],
+	['radio', '[data-slot="radio-group-item"]'],
+	['switch', '[data-slot="switch"], [data-slot="switch-thumb"]'],
+	['pagination', '[data-slot="pagination-link"]'],
+	['list', '.item-row'],
+	['dialog', '[data-slot="dialog-content"]'],
+	['popover', '[data-slot="popover-content"]']
+]);
 
 /** Choices that are meant to look like another one here. */
-const same: Partial<Record<ThemeComponentRecipe, readonly string[]>> = {
+const same = new Map<ThemeComponentRecipe, string>([
 	// Paper needs a picture from the theme. Without a shadow a menu always keeps its line.
-	card: ['paper'],
-	popover: ['flat']
-};
+	['card', 'paper'],
+	['popover', 'flat']
+]);
 
 const root = document.documentElement;
 const set = new Set<string>();
@@ -77,24 +77,21 @@ function drawn(selector: string) {
 	);
 }
 
-it.each(Object.keys(parts) as (keyof typeof parts)[])(
-	'draws every choice for %s differently',
-	async (recipe) => {
-		const open = recipe === 'dialog' || recipe === 'popover' ? recipe : undefined;
-		await render(Looks, { open });
-		root.style.setProperty('--theme-shadow-card', '0 6px 20px -10px rgb(0 0 0 / 0.2)');
-		const options = THEME_COMPONENT_RECIPE_OPTIONS[recipe].filter(
-			(option) => !same[recipe]?.includes(option)
-		);
-		const looks = new Map<string, string>();
-		for (const option of options) {
-			wear(recipe, option);
-			const look = JSON.stringify(drawn(parts[recipe]));
-			expect(looks.get(look), `${option} looks like`).toBeUndefined();
-			looks.set(look, option);
-		}
+it.each([...parts])('draws every choice for %s differently', async (recipe, selector) => {
+	const open = recipe === 'dialog' || recipe === 'popover' ? recipe : undefined;
+	await render(Looks, { open });
+	root.style.setProperty('--theme-shadow-card', '0 6px 20px -10px rgb(0 0 0 / 0.2)');
+	const options = THEME_COMPONENT_RECIPE_OPTIONS[recipe].filter(
+		(option) => option !== same.get(recipe)
+	);
+	const looks = new Map<string, string>();
+	for (const option of options) {
+		wear(recipe, option);
+		const look = JSON.stringify(drawn(selector));
+		expect(looks.get(look), `${option} looks like`).toBeUndefined();
+		looks.set(look, option);
 	}
-);
+});
 
 const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
 
@@ -128,7 +125,7 @@ it.each([
 		const canvas = getComputedStyle(document.body).backgroundColor;
 		for (const option of THEME_COMPONENT_RECIPE_OPTIONS[recipe]) {
 			wear(recipe, option);
-			for (const node of document.querySelectorAll(parts[recipe])) {
+			for (const node of document.querySelectorAll(parts.get(recipe)!)) {
 				const style = getComputedStyle(node);
 				const fill = over('white', canvas, style.backgroundColor);
 				const [low, high] = [

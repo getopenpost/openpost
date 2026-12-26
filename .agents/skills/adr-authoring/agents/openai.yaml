@@ -1,0 +1,7 @@
+interface:
+  display_name: "ADR Authoring"
+  short_description: "Author and govern architecture decisions"
+  default_prompt: "Create or review architecture decision records using repository conventions, explicit decision authority, balanced trade-offs, and traceable confirmation evidence."
+
+policy:
+  allow_implicit_invocation: true

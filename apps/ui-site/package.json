@@ -19,6 +19,7 @@
 		"@openpost/api-contract": "workspace:*",
 		"@openpost/dither": "workspace:*",
 		"@openpost/platform-text": "workspace:*",
+		"@openpost/social-preview": "workspace:*",
 		"@openpost/ui": "workspace:*",
 		"@openpost/web": "workspace:*",
 		"@tanstack/table-core": "^8.21.3",

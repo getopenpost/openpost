@@ -260,21 +260,20 @@ func (b *BlueskyAdapter) UploadMediaResumable(ctx context.Context, accessToken, 
 	if checkpoint == nil {
 		return "", errors.New("bluesky media checkpoint is required")
 	}
+	if isVideoMime(req.MimeType) {
+		return b.uploadVideo(ctx, accessToken, accountID, req, checkpoint)
+	}
 	reader, err := openMediaSource(req)
 	if err != nil {
 		return "", err
 	}
 	defer reader.Close()
-	req.Reader = reader
 	if isGIFMime(req.MimeType) {
 		mp4Data, err := blueskyGIFToMP4(ctx, reader)
 		if err != nil {
 			return "", err
 		}
-		req.MimeType = videoTypeMP4
-		req.Reader = bytes.NewReader(mp4Data)
-	}
-	if isVideoMime(req.MimeType) {
+		req.MimeType, req.Reader, req.OpenReaderAt = videoTypeMP4, bytes.NewReader(mp4Data), nil
 		return b.uploadVideo(ctx, accessToken, accountID, req, checkpoint)
 	}
 	if err := checkUploadWrite(ctx, req); err != nil {
@@ -316,9 +315,9 @@ func (b *BlueskyAdapter) uploadVideo(ctx context.Context, accessToken, did strin
 	if err := b.checkVideoEmail(ctx, accessToken); err != nil {
 		return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: err}
 	}
-	data, err := io.ReadAll(req.Reader)
+	req, err := storedMedia(req)
 	if err != nil {
-		return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading video data: %w", err)}
+		return "", err
 	}
 
 	serviceToken, err := b.videoServiceAuthToken(ctx, accessToken)
@@ -340,10 +339,13 @@ func (b *BlueskyAdapter) uploadVideo(ctx context.Context, accessToken, did strin
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
 	}
-	jobResp, err := doMediaRequest(ctx, "POST", uploadURL, bytes.NewReader(data), map[string]string{
+	body, err := newMediaBody(req)
+	if err != nil {
+		return "", err
+	}
+	jobResp, err := doMediaRequest(ctx, "POST", uploadURL, body, map[string]string{
 		headerAuthorization: bearerPrefix + serviceToken,
 		headerContentType:   req.MimeType,
-		"Content-Length":    strconv.Itoa(len(data)),
 	})
 	if err != nil {
 		return "", unacceptedMediaError(fmt.Errorf("bluesky video upload: %w", normalizeBlueskyVideoError(err)))

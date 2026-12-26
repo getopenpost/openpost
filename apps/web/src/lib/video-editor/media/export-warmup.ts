@@ -150,13 +150,14 @@ export class ExportWorkerWarmPool {
 let defaultPool: ExportWorkerWarmPool | null = null;
 let avcKernelWarmup: Promise<void> | null = null;
 
+export function openRenderExportWorker(): Worker {
+	return new Worker(new URL('./render-export.worker.ts', import.meta.url), { type: 'module' });
+}
+
 function getDefaultPool(): ExportWorkerWarmPool | null {
 	if (typeof Worker === 'undefined') return null;
 	defaultPool ??= new ExportWorkerWarmPool({
-		createWorker: () =>
-			new Worker(new URL('./render-export.worker.ts', import.meta.url), {
-				type: 'module'
-			}),
+		createWorker: openRenderExportWorker,
 		readFonts: () => (globalThis.document ? pageFontFaces() : [])
 	});
 	return defaultPool;
@@ -193,7 +194,7 @@ export async function warmExportPipeline(options: ExportWarmupOptions): Promise<
 				cores: navigator.hardwareConcurrency || 4,
 				memoryGb: deviceMemory
 			},
-			{ signal: options.signal }
+			{ signal: options.signal, createWorker: openRenderExportWorker }
 		);
 	}
 

@@ -163,6 +163,7 @@ var operations = []Operation{
 	readDisabled("preview-text-card"),
 	withSelectors(read("get-analytics-overview", ExposureAlpha), workspaceSelector()),
 	readDisabled("export-analytics"),
+	readDisabled("get-analytics-top-posts"),
 	readDisabled("get-post-results"),
 	withSelectors(read("list-jobs", ExposureAlpha), workspaceSelector()),
 	withSelectors(read("list-notifications", ExposureAlpha), workspaceSelector()),

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import type { SocialAccount as ConnectedAccount } from '#lib/api/client.ts';
 	import { loadWorkspaceSocialSets } from '#lib/api/performance-cache.ts';
 	import { openPostQueryKeys } from '@openpost/query-catalog';
@@ -138,12 +138,26 @@
 			.join('; ');
 	});
 
-	onMount(() => {
-		if (workspaceId) void loadSets();
-	});
+	// Filter mode shows "All accounts" until opened, so defer fetching sets until needed.
+	const needsSets = $derived(
+		Boolean(workspaceId) &&
+			(mode !== 'filter' || pickerOpen || autoApplyDefault || Boolean(selectedSetId))
+	);
 
 	$effect(() => {
-		if (workspaceId && workspaceId !== loadedWorkspaceId) void loadSets();
+		const requestedWorkspace = workspaceId;
+		const shouldLoad = needsSets;
+		untrack(() => {
+			if (requestedWorkspace !== loadedWorkspaceId) {
+				sets = [];
+				loadError = '';
+				explicitDestinationChoice = false;
+				if (!shouldLoad) loadedWorkspaceId = '';
+			}
+			if (shouldLoad && requestedWorkspace && requestedWorkspace !== loadedWorkspaceId) {
+				void loadSets();
+			}
+		});
 	});
 
 	async function loadSets(force = false) {

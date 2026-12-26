@@ -4,6 +4,7 @@ import { openPostWorkspaceKey } from "./keys";
 import { openPostQueryPolicy, queryStaleTime } from "./policies";
 
 export type AnalyticsOverview = components["schemas"]["Overview"];
+export type AnalyticsTopPosts = components["schemas"]["TopPosts"];
 export type AnalyticsPostResult = components["schemas"]["ContentOverview"];
 export type AnalyticsRangeDays = 0 | 7 | 30 | 90 | 365;
 export type AnalyticsSort = "engagement" | "views" | "visibility" | "newest";
@@ -32,6 +33,15 @@ export interface AnalyticsFilters {
   readonly limit?: number;
 }
 
+/** The posts behind a chart's bars, each bar holding `step` days. */
+export interface AnalyticsTopPostsFilters extends Pick<
+  AnalyticsFilters,
+  "days" | "from" | "to" | "accountIds"
+> {
+  readonly measure: "visibility" | "engagement";
+  readonly step: number;
+}
+
 export interface AnalyticsQueryAPI {
   getAnalyticsOverview(
     workspaceId: string,
@@ -39,6 +49,14 @@ export interface AnalyticsQueryAPI {
     cursor: string,
     signal: AbortSignal,
   ): Promise<AnalyticsOverview>;
+}
+
+export interface AnalyticsTopPostsQueryAPI {
+  getAnalyticsTopPosts(
+    workspaceId: string,
+    filters: AnalyticsTopPostsFilters,
+    signal: AbortSignal,
+  ): Promise<AnalyticsTopPosts>;
 }
 
 export interface PostResultsQueryAPI {
@@ -53,9 +71,30 @@ export const analyticsQueryKeys = {
   all: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "analytics"),
   overview: (workspaceId: string, filters: AnalyticsFilters) =>
     openPostWorkspaceKey(workspaceId, "analytics", "overview", normalizeAnalyticsFilters(filters)),
+  topPosts: (workspaceId: string, filters: AnalyticsTopPostsFilters) =>
+    openPostWorkspaceKey(workspaceId, "analytics", "top-posts", {
+      ...filters,
+      accountIds: [...(filters.accountIds ?? [])].sort(),
+    }),
   post: (workspaceId: string, publicationId: string) =>
     openPostWorkspaceKey(workspaceId, "analytics", "post", publicationId),
 };
+
+/** The posts behind each bar of the chart. The overview leaves them out to stay small. */
+export function analyticsTopPostsQueryOptions(
+  api: AnalyticsTopPostsQueryAPI,
+  workspaceId: string,
+  filters: AnalyticsTopPostsFilters,
+) {
+  const queryKey = analyticsQueryKeys.topPosts(workspaceId, filters);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getAnalyticsTopPosts(workspaceId, filters, signal),
+  };
+}
 
 /** Stored results of one post, each beside its account's usual. */
 export function postResultsQueryOptions(

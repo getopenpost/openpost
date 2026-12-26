@@ -135,33 +135,46 @@ func TestJobPastItsDeadlineReleasesTheLaneAndItsLease(t *testing.T) {
 	require.True(t, late.LockedAt.Equal(stuck.LockedAt), "the abandoned lease is never renewed")
 }
 
-func TestPublishingHasItsOwnLane(t *testing.T) {
+// A build can take ten minutes. Posts keep their times and short work, such as
+// an email, keeps moving meanwhile.
+func TestALongBuildHoldsUpNeitherPostsNorShortWork(t *testing.T) {
 	t.Parallel()
 	db := createTestDB(t)
 	insertDueJob(t, db, "slow-build", jobregistry.TypePublicationBuild)
 	insertDueJob(t, db, "scheduled-post", jobregistry.TypePublishPublication)
-	general := NewWorker(db, "general", time.Second, Services{})
-	general.SetLane(jobregistry.LaneGeneral)
-	publishing := NewWorker(db, "publishing", time.Second, Services{})
-	publishing.SetLane(jobregistry.LanePublish)
+	insertDueJob(t, db, "email", jobregistry.TypeNotificationEmail)
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	general.executors[jobregistry.ExecutePublicationBuild] = func(context.Context, *models.Job) error {
-		close(entered)
-		<-release
-		return nil
+	laneWorker := func(lane jobregistry.Lane) *BackgroundWorker {
+		worker := NewWorker(db, string(lane), time.Second, Services{})
+		worker.SetLane(lane)
+		for _, execution := range []jobregistry.ExecutionKind{jobregistry.ExecutePublishPublication, jobregistry.ExecuteNotification} {
+			worker.executors[execution] = func(context.Context, *models.Job) error { return nil }
+		}
+		worker.executors[jobregistry.ExecutePublicationBuild] = func(context.Context, *models.Job) error {
+			close(entered)
+			<-release
+			return nil
+		}
+		return worker
 	}
-	general.executors[jobregistry.ExecutePublishPublication] = func(context.Context, *models.Job) error {
-		t.Error("the general lane claimed a publishing job")
-		return nil
+	building := laneWorker(jobregistry.LaneBuild)
+	go func() { defer close(done); building.processNextJobIfAvailable(t.Context()) }()
+	select {
+	case <-entered:
+	case <-done:
+		t.Fatal("the build lane did not claim the build")
 	}
-	publishing.executors[jobregistry.ExecutePublishPublication] = func(context.Context, *models.Job) error { return nil }
-	go func() { defer close(done); general.processNextJobIfAvailable(t.Context()) }()
-	<-entered
 
-	require.True(t, publishing.processNextJobIfAvailable(t.Context()))
-	require.Equal(t, jobStatusCompleted, loadJob(t, db, "scheduled-post").Status)
-	require.False(t, publishing.processNextJobIfAvailable(t.Context()), "the publishing lane claims only publishing jobs")
+	for lane, jobID := range map[jobregistry.Lane]string{
+		jobregistry.LanePublish: "scheduled-post",
+		jobregistry.LaneGeneral: "email",
+	} {
+		worker := laneWorker(lane)
+		require.True(t, worker.processNextJobIfAvailable(t.Context()))
+		require.Equal(t, jobStatusCompleted, loadJob(t, db, jobID).Status)
+		require.False(t, worker.processNextJobIfAvailable(t.Context()), "the %s lane claims only its own jobs", lane)
+	}
 	close(release)
 	<-done
-	require.False(t, general.processNextJobIfAvailable(t.Context()))
+	require.Equal(t, jobStatusCompleted, loadJob(t, db, "slow-build").Status)
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/outgoing"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
@@ -133,6 +134,7 @@ func mediaSummary(media models.MediaAttachment, role string, order int, altText 
 		DisplayOrder:         order,
 		AltText:              altText,
 		ThumbnailTimestampMS: thumbnailTimestampMS,
+		Problem:              outgoing.FileProblem(media),
 	}
 }
 
@@ -240,13 +242,6 @@ func uniqueNonEmpty(values []string) []string {
 		out = append(out, value)
 	}
 	return out
-}
-
-func publicationMediaSettingsJSON(settings map[string]interface{}) string {
-	if settings == nil {
-		return "{}"
-	}
-	return mustJSON(settings)
 }
 
 func mustJSON(value interface{}) string {

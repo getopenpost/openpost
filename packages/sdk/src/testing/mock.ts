@@ -213,17 +213,23 @@ export class MockPosts {
         break;
     }
     this.mock.store.set(id, current);
-    const jobId = `job-${this.mock.nextJob()}`;
-    const failed = current.status === "failed";
-    this.mock.jobStore.set(jobId, {
-      id: jobId,
-      type: "publish_publication",
-      status: failed ? "failed" : "completed",
-      ...(failed ? { last_error: "One or more renditions failed" } : {}),
+    // Like the server, every account has its own delivery job.
+    const jobs = current.renditions.map((rendition): Job => {
+      const failed = rendition.status === "failed";
+      return {
+        id: `job-${this.mock.nextJob()}`,
+        type: "publish_publication",
+        publication_id: id,
+        rendition_id: rendition.id,
+        platform: rendition.platform,
+        status: failed ? "failed" : "completed",
+        ...(failed ? { last_error: rendition.error_message ?? "Delivery failed" } : {}),
+      };
     });
+    for (const job of jobs) this.mock.jobStore.set(job.id, job);
     return {
       message: `Post ${id} publishing`,
-      job_id: jobId,
+      ...(jobs[0] ? { job_id: jobs[0].id } : {}),
       revision: current.revision,
     };
   }

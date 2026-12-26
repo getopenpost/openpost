@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ type reviewProvider struct {
 	ambiguous              bool
 	afterWrite             func()
 	getErr                 error
+	getReview              func(name string) (platform.AccountActivityItem, error)
 	writes, deletes, reads int
 }
 
@@ -35,8 +37,11 @@ func (p *reviewProvider) ListAccountActivity(context.Context, string, string, pl
 	}
 	return platform.AccountActivityPage{Items: []platform.AccountActivityItem{normalizedReview(p.listingReply)}}, nil
 }
-func (p *reviewProvider) GetReview(context.Context, string, string, string) (platform.AccountActivityItem, error) {
+func (p *reviewProvider) GetReview(_ context.Context, _, _, name string) (platform.AccountActivityItem, error) {
 	p.reads++
+	if p.getReview != nil {
+		return p.getReview(name)
+	}
 	if p.getErr != nil {
 		return platform.AccountActivityItem{}, p.getErr
 	}
@@ -147,4 +152,100 @@ func TestAcceptedReviewReplySurvivesStaleListingOnlyDuringPropagation(t *testing
 	detail, err = s.GetEngagement(t.Context(), actor, "w", "review")
 	require.NoError(t, err)
 	require.Equal(t, "Old reply", detail.Item.Subject.Review.OwnerReply.Text, "later provider edits remain authoritative")
+}
+
+func TestReviewRecheckIsolatesPerReviewFailureAndKeepsAccountErrors(t *testing.T) {
+	t.Parallel()
+	reviewItem := func(name string, reply *inboxactivity.ReviewReply) platform.AccountActivityItem {
+		item := normalizedReview(reply)
+		item.ID = name
+		item.Subject.RemoteID = name
+		return item
+	}
+	seedDueReviews := func(t *testing.T, s *Service, now time.Time) (string, string) {
+		t.Helper()
+		first := reviewLocation + "/reviews/first"
+		second := reviewLocation + "/reviews/second"
+		for index, row := range []struct {
+			id, name string
+			checkAt  time.Time
+		}{
+			{"review-1", first, now.Add(-20 * time.Minute)},
+			{"review-2", second, now.Add(-10 * time.Minute)},
+		} {
+			remote := reviewItem(row.name, &inboxactivity.ReviewReply{Text: "Pending", State: "PENDING"})
+			subject, err := json.Marshal(remote.Subject)
+			require.NoError(t, err)
+			_, err = s.db.NewInsert().Model(&models.EngagementItem{
+				ID: row.id, WorkspaceID: "w", SocialAccountID: "a", Platform: "googlebusiness",
+				Kind: "review", RemoteID: row.name, SubjectJSON: string(subject), Body: remote.Text,
+				CanReply: true, ReviewReplyCheckAt: row.checkAt, LastSeenAt: now.Add(-time.Hour),
+			}).Exec(t.Context())
+			require.NoError(t, err, index)
+		}
+		return first, second
+	}
+
+	for _, status := range []int{http.StatusNotFound, http.StatusForbidden} {
+		t.Run(fmt.Sprintf("per_review_%d", status), func(t *testing.T) {
+			t.Parallel()
+			s, provider := reviewTestService(t)
+			now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+			s.now = func() time.Time { return now }
+			first, second := seedDueReviews(t, s, now)
+			provider.getReview = func(name string) (platform.AccountActivityItem, error) {
+				if name == first {
+					return platform.AccountActivityItem{}, &platform.HTTPError{StatusCode: status}
+				}
+				return reviewItem(second, &inboxactivity.ReviewReply{Text: "Approved", State: "APPROVED"}), nil
+			}
+
+			executeAccountActivity(t, s, accountActivityReceipt(t, s))
+
+			var feedState models.EngagementAccountSyncState
+			require.NoError(t, s.db.NewSelect().Model(&feedState).Where("social_account_id='a' AND feed='reviews'").Scan(t.Context()))
+			require.Equal(t, "ok", feedState.Status, "one review lookup failure must not fail the reviews feed")
+
+			var failedItem models.EngagementItem
+			require.NoError(t, s.db.NewSelect().Model(&failedItem).Where("id='review-1'").Scan(t.Context()))
+			require.True(t, failedItem.DeletedAt.IsZero(), "a failed lookup must never mark a review deleted")
+			require.True(t, failedItem.ReviewReplyCheckAt.After(now), "failed review must move out of the head of the queue")
+
+			detail, err := s.GetEngagement(t.Context(), Actor{UserID: "u"}, "w", "review-2")
+			require.NoError(t, err)
+			require.Equal(t, "APPROVED", detail.Item.Subject.Review.OwnerReply.State)
+			due, err := s.dueReviewReplies(t.Context(), "a")
+			require.NoError(t, err)
+			require.Empty(t, due)
+		})
+	}
+
+	for _, tc := range []struct {
+		name           string
+		status         int
+		expectedStatus string
+		expectedReads  int
+	}{
+		{"revoked_token", http.StatusUnauthorized, "permission_required", 1},
+		{"rate_limited", http.StatusTooManyRequests, "rate_limited", 1},
+		{"all_forbidden", http.StatusForbidden, "permission_required", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, provider := reviewTestService(t)
+			now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+			s.now = func() time.Time { return now }
+			seedDueReviews(t, s, now)
+			provider.getReview = func(string) (platform.AccountActivityItem, error) {
+				return platform.AccountActivityItem{}, &platform.HTTPError{StatusCode: tc.status}
+			}
+
+			executeAccountActivity(t, s, accountActivityReceipt(t, s))
+
+			require.Equal(t, tc.expectedReads, provider.reads)
+			var feedState models.EngagementAccountSyncState
+			require.NoError(t, s.db.NewSelect().Model(&feedState).Where("social_account_id='a' AND feed='reviews'").Scan(t.Context()))
+			require.Equal(t, tc.expectedStatus, feedState.Status)
+		})
+	}
 }

@@ -160,13 +160,10 @@ Use `capabilities.list()` to browse formats and `capabilities.resolve({ account_
 ```ts
 await openpost.posts.validate(saved.id, { throwOnInvalid: true });
 
-const action = await openpost.posts.publishNow(saved.id, saved.revision);
-if (action.job_id) {
-  await openpost.jobs.wait(action.job_id);
-}
+await openpost.posts.publishNow(saved.id, saved.revision);
 ```
 
-To publish later, set `scheduled_at` with `create()` or `update()`, then call `schedule()` with the latest revision. A scheduled job stays pending until that time, so do not call `jobs.wait()` in a short-lived request.
+To publish later, set `scheduled_at` with `create()` or `update()`, then call `schedule()` with the latest revision. Delivery starts at that time, so do not wait for it in a short-lived request.
 
 `publishNow`, `schedule`, `cancel`, and `remove` take the revision you last read, so a stale process cannot overwrite a newer edit. `retryFailed` retries failed variants without republishing the ones that succeeded.
 
@@ -188,7 +185,7 @@ for (const rendition of result.renditions) {
 }
 ```
 
-Do not treat a queued job as proof of provider delivery. Read the final post, its variants, or `posts.events(id)`.
+Each account is sent by its own job, so one network can finish while another still processes a video. `posts.wait()` covers all of them. Do not treat a finished job as proof that the whole post went out.
 
 <WhatsNext>
   <Card

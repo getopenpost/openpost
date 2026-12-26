@@ -11,6 +11,7 @@
 	import { deliveryRecoveryAction, deliveryStateLabel } from '#lib/delivery-presentation.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClicks } from '#lib/tracked-links/format.ts';
+	import { firstCommentProblem } from '#lib/publications/destination-state.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import {
 		destinationState,
@@ -195,6 +196,12 @@
 								{/if}
 							{/each}
 						</dl>
+					{/if}
+					{@const commentProblem = firstCommentProblem(destination)}
+					{#if commentProblem}
+						<p class="basis-full text-sm [overflow-wrap:anywhere]">
+							{m.publishing_setting_first_comment()}: {commentProblem}
+						</p>
 					{/if}
 				{:else if state === 'failed'}
 					<div class="basis-full space-y-3">

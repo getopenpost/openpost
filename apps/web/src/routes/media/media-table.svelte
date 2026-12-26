@@ -7,6 +7,7 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
+	import { mediaThumbSizeForCSS, mediaThumbTierURL } from '#lib/media-thumbnail.ts';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
@@ -160,7 +161,9 @@
 										{#if !trash && (isImage(media.mime_type) || isVideo(media.mime_type))}
 											<MediaThumbnail
 												item={media}
-												still={isImage(media.mime_type) ? `/media/${media.id}/thumb/sm` : undefined}
+												still={isImage(media.mime_type)
+													? mediaThumbTierURL(media.id, mediaThumbSizeForCSS(32))
+													: undefined}
 												fallbackAlt={name}
 												class="size-full object-cover"
 											/>

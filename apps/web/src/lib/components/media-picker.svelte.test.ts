@@ -1,0 +1,89 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
+import { openPostQueryDefaults, type MediaListItem } from '@openpost/query-catalog';
+import { expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import { listMemeTemplates, memeGeneratorAPI } from '#lib/meme-generator/api.ts';
+import MediaPicker from './media-picker.svelte';
+
+function makeMediaItem(index: number): MediaListItem {
+	const id = `media-${index + 1}`;
+	return {
+		id,
+		workspace_id: 'ws-1',
+		mime_type: 'image/jpeg',
+		size: 12_000,
+		original_filename: `photo-${index + 1}.jpg`,
+		width: 800,
+		height: 600,
+		alt_text: '',
+		is_favorite: false,
+		created_at: '2026-09-01T10:00:00Z',
+		url: `/media/${id}`,
+		thumbnail_url: `/media/${id}/thumb/sm`,
+		usage_count: 0,
+		can_delete: true,
+		processing_status: 'ready',
+		processing_progress: 100,
+		analysis_status: 'ready',
+		duration_ms: 0,
+		frame_rate: 0,
+		audio_channels: 0,
+		bit_rate: 0,
+		public_url_status: 0,
+		retention_class: 'library',
+		rotation: 0,
+		source: 'upload',
+		asset_kind: 'library',
+		tags: []
+	};
+}
+
+it('pages past 100 library files so older media can be selected', async () => {
+	const total = 125;
+	const items = Array.from({ length: total }, (_, index) => makeMediaItem(index));
+	const listMedia = vi.fn(async (_workspaceId, filters) => ({
+		media: items.slice(filters.offset, filters.offset + filters.limit),
+		total
+	}));
+	const listTags = vi.fn(async () => ({ tags: [], can_edit: true }));
+	const onConfirm = vi.fn();
+	const client = new QueryClient({ defaultOptions: openPostQueryDefaults });
+
+	await render(
+		MediaPicker,
+		{
+			open: true,
+			workspaceId: 'ws-1',
+			onConfirm,
+			services: {
+				listMedia,
+				listTags,
+				listTemplates: listMemeTemplates,
+				memeAPI: memeGeneratorAPI
+			}
+		},
+		{ wrapper: QueryClientProvider, wrapperProps: { client } }
+	);
+
+	await expect.element(page.getByRole('button', { name: 'Select photo-1.jpg' })).toBeVisible();
+	expect(listMedia).toHaveBeenCalledTimes(1);
+
+	const loadMore = page.getByRole('button', { name: 'Load more' });
+	while (await loadMore.query()) {
+		await loadMore.click();
+		await expect.poll(() => listMedia.mock.calls.length).toBeGreaterThanOrEqual(2);
+		if (await page.getByRole('button', { name: 'Select photo-125.jpg' }).query()) break;
+	}
+
+	const oldest = page.getByRole('button', { name: 'Select photo-125.jpg' });
+	await expect.element(oldest).toBeVisible();
+	await oldest.click();
+	await page.getByRole('button', { name: 'Add media' }).click();
+
+	expect(onConfirm).toHaveBeenCalledWith(
+		['media-125'],
+		[expect.objectContaining({ id: 'media-125' })]
+	);
+	expect(listMedia.mock.calls.map(([, filters]) => filters.offset)).toEqual([0, 40, 80, 120]);
+});

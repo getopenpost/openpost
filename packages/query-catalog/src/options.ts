@@ -105,9 +105,13 @@ export function activityPublicationsInfiniteQueryOptions(
   api: Pick<OpenPostQueryAPI, "listActivityPublications">,
   workspaceId: string,
   bucket: ActivityPublicationBucket,
-  page: Pick<QueryPage, "limit"> & { readonly search?: string },
+  page: Pick<QueryPage, "limit"> & { readonly search?: string; readonly accountId?: string },
 ) {
   const search = page.search?.trim() ?? "";
+  const filters = {
+    ...(search ? { search } : {}),
+    ...(page.accountId ? { accountId: page.accountId } : {}),
+  };
   const queryKey = openPostQueryKeys.publications.activity(
     workspaceId,
     bucket,
@@ -116,6 +120,7 @@ export function activityPublicationsInfiniteQueryOptions(
       cursor: "",
     },
     search,
+    page.accountId,
   );
   return {
     ...openPostQueryPolicy(
@@ -134,9 +139,7 @@ export function activityPublicationsInfiniteQueryOptions(
       const result = await api.listActivityPublications(
         workspaceId,
         bucket,
-        search
-          ? { limit: page.limit, cursor: pageParam, search }
-          : { limit: page.limit, cursor: pageParam },
+        { limit: page.limit, cursor: pageParam, ...filters },
         signal,
       );
       throwIfAborted(signal);
@@ -146,6 +149,21 @@ export function activityPublicationsInfiniteQueryOptions(
       return result;
     },
     getNextPageParam: (lastPage: QueryPageResult<Publication>) => lastPage.nextCursor || undefined,
+  };
+}
+
+export function publicationByVersionQueryOptions(
+  api: Pick<OpenPostQueryAPI, "findPublicationByVersion">,
+  workspaceId: string,
+  renditionId: string,
+) {
+  const queryKey = openPostQueryKeys.publications.version(workspaceId, renditionId);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId && renditionId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.findPublicationByVersion(workspaceId, renditionId, signal),
   };
 }
 

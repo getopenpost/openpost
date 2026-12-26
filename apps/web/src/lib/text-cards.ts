@@ -1,6 +1,6 @@
 import type { components } from '#lib/api/types.js';
 import type { ComposerSettingValue, ComposerSettings } from '#lib/components/compose/modes.ts';
-import type { PreviewModel } from '@openpost/social-preview';
+import type { PreviewModel } from '@openpost/social-preview/model';
 
 // The served request body carries a free-form settings bag, but every text-card
 // settings value the composer produces is a ComposerSettingValue. Narrow the
@@ -137,10 +137,13 @@ export function withTextCardDefaults(
 
 export function textCardRequest(
 	accountId: string,
-	model: PreviewModel,
+	provider: string,
+	buildModel: () => PreviewModel,
 	settings: ComposerSettings,
 	outputProfile: string
 ): TextCardRequest | null {
+	if (!supportsTextCards(provider, outputProfile)) return null;
+	const model = buildModel();
 	const text = model.segments
 		.map((segment) => segment.text.trim())
 		.filter(Boolean)
@@ -148,7 +151,7 @@ export function textCardRequest(
 	const attachments =
 		new Set(model.segments.flatMap((segment) => (segment.media ?? []).map((media) => media.id)))
 			.size || model.media.length;
-	if (!supportsTextCards(model.platform, outputProfile) || !text.trim()) return null;
+	if (!text) return null;
 	if (settings.text_card !== 'always' && !(settings.text_card === 'text_only' && attachments === 0))
 		return null;
 	return {

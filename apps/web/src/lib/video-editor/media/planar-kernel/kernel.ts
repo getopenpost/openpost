@@ -259,6 +259,36 @@ export type PlanarKernel = {
 		block: number,
 		ellipse: number
 	): void;
+	/** Apply 256-entry RGB channel tables packed as RGBA bytes to RGBA8 pixels in place. */
+	applyRgbaLut1d(rgba: number, pixelCount: number, lut: number): void;
+	/** Apply a size^3 RGBA8 3D colour cube to RGBA8 pixels in place with SIMD trilinear lookup. */
+	applyRgbaLut3d(
+		rgba: number,
+		pixelCount: number,
+		cube: number,
+		size: number,
+		coords: number
+	): void;
+	/** Premultiplied-alpha separable tent blur (2 fractional box passes per axis) on RGBA8. */
+	blurRgba(
+		src: number,
+		dst: number,
+		width: number,
+		height: number,
+		radius: number,
+		scratch: number
+	): void;
+	/** 3-pass separable Gaussian-approximation blur of an 8-bit alpha mask tinted to RGBA8. */
+	blurAlphaShadow(
+		srcAlpha: number,
+		dstRgba: number,
+		width: number,
+		height: number,
+		blur: number,
+		rgb: number,
+		shadowAlpha: number,
+		scratch: number
+	): void;
 };
 
 let compiled: WebAssembly.Module | undefined;

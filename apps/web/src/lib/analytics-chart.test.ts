@@ -1,40 +1,32 @@
 import { expect, it } from 'vitest';
 import {
 	accountDays,
+	accountMovers,
 	audienceByNetwork,
 	chartRange,
 	comparableAxes,
 	dailyValues,
-	moversOf,
 	networkChart,
 	networkProfiles,
 	networkReading,
+	postMovers,
 	postsByDay,
 	profileShares
 } from './analytics-chart.ts';
 
 const first = '2026-03-28';
 const last = '2026-03-30';
-const item = (publication: string, account: string, platform: string, value: number) => ({
-	key: `${publication}-${account}`,
-	label: publication,
-	publication_id: publication,
+const item = (account: string, platform: string, value: number) => ({
+	key: account,
+	label: account,
 	account_id: account,
 	platform,
 	value
 });
 const trends = {
 	visibility: [
-		{
-			date: first,
-			value: 60,
-			items: [
-				item('launch', 'a', 'x', 40),
-				item('launch', 'b', 'linkedin', 15),
-				item('tip', 'a', 'x', 5)
-			]
-		},
-		{ date: last, value: 27, items: [item('tip', 'a', 'x', 30), item('launch', 'a', 'x', -3)] }
+		{ date: first, value: 60, items: [item('a', 'x', 45), item('b', 'linkedin', 15)] },
+		{ date: last, value: 27, items: [item('a', 'x', 27)] }
 	]
 };
 
@@ -88,21 +80,44 @@ it('keeps a day without a follower reading empty and says what the next change c
 
 it('names the accounts that lost followers beside the ones that gained them', () => {
 	expect(
-		moversOf('followers', followerTrends, first).map(({ key, value }) => [key, value])
+		accountMovers(followerTrends.followers, first).map(({ key, value }) => [key, value])
 	).toEqual([
 		['a', 5],
 		['b', -2]
 	]);
-	expect(moversOf('followers', followerTrends, last)[0]).toMatchObject({ key: 'a', since: first });
+	expect(accountMovers(followerTrends.followers, last)[0]).toMatchObject({
+		key: 'a',
+		since: first
+	});
 });
 
-it('names the post behind a day and behind the whole range, adding its networks together', () => {
-	expect(moversOf('visibility', trends, last).map(({ key, value }) => [key, value])).toEqual([
-		['tip', 30]
+it('names a post behind a bar by its title, and links one that has none', () => {
+	const launch = {
+		publication_id: 'launch',
+		title: 'Launch week',
+		published_at: '2026-03-27T09:00:00Z',
+		platforms: ['x', 'linkedin']
+	};
+	const span = {
+		from: first,
+		to: last,
+		gained: 87,
+		posts: [
+			{ publication_id: 'launch', platforms: ['x', 'linkedin'], value: 52 },
+			{ publication_id: 'gone', platforms: ['x'], value: 35 }
+		]
+	};
+	expect(postMovers(span, new Map([['launch', launch]]))).toEqual([
+		{
+			key: 'launch',
+			label: 'Launch week',
+			platforms: ['x', 'linkedin'],
+			publicationId: 'launch',
+			value: 52
+		},
+		{ key: 'gone', label: '', platforms: ['x'], publicationId: 'gone', value: 35 }
 	]);
-	const [top, second] = moversOf('visibility', trends, first, last);
-	expect(top).toMatchObject({ key: 'launch', value: 52, platforms: ['x', 'linkedin'] });
-	expect(second).toMatchObject({ key: 'tip', value: 35 });
+	expect(postMovers(undefined, new Map())).toEqual([]);
 });
 
 it('splits the same total between accounts and leaves unmeasured accounts out', () => {

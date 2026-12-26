@@ -12,7 +12,7 @@ import {
 	mergeSegmentTimingStats,
 	type SegmentTimingStats
 } from './export-timing-report';
-import { acquireWarmRenderWorker } from './export-warmup';
+import { acquireWarmRenderWorker, openRenderExportWorker } from './export-warmup';
 import {
 	chooseExportExecutionPlan,
 	inspectProjectEffects,
@@ -60,10 +60,7 @@ const MIN_CORES_FOR_TWO_SOUND_WORKERS = 8;
 
 export const defaultRenderExecutionDependencies: RenderExecutionDependencies = {
 	workerAvailable: () => typeof Worker !== 'undefined',
-	createWorker: () =>
-		new Worker(new URL('./render-export.worker.ts', import.meta.url), {
-			type: 'module'
-		}),
+	createWorker: openRenderExportWorker,
 	workspaceRoot: exportStorageRoot,
 	media: () => mediaPool.mediaList,
 	renderImageSequenceMain: async (project, options) => {

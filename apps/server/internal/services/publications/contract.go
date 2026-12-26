@@ -108,6 +108,8 @@ type ListPublicationsInput struct {
 	ActivityBucket string `query:"activity_bucket" enum:"scheduled,published,failed,draft" doc:"Optional Publication activity bucket filter. The scheduled bucket lists posts in the order they go out"`
 	ContentProfile string `query:"content_profile" doc:"Optional content profile filter"`
 	Platform       string `query:"platform" doc:"Optional destination platform filter"`
+	AccountID      string `query:"social_account_id" doc:"Optional connected account filter. Lists posts with a version for that account"`
+	RenditionID    string `query:"rendition_id" doc:"Optional version filter. Lists only the post that holds this version"`
 	Search         string `query:"search" doc:"Case-insensitive title or source-text search"`
 	Cursor         string `query:"cursor" doc:"Opaque cursor for stable pagination in the order of the list"`
 	CreatedFrom    string `query:"created_from" doc:"Include publications created at or after this RFC3339 timestamp"`
@@ -241,7 +243,19 @@ type RenditionActionOutcome struct {
 	Delivery        *ProviderDeliveryResponse `json:"delivery,omitempty"`
 }
 
+// FirstCommentResponse is what happened to the comment added under a post.
+// What the comment says is the first_comment setting of that post.
+type FirstCommentResponse struct {
+	Status          string `json:"status" enum:"publishing,published,failed" doc:"publishing means the network has not confirmed the comment. OpenPost never sends it twice."`
+	ExternalID      string `json:"external_id,omitempty"`
+	ErrorMessage    string `json:"error_message,omitempty"`
+	ErrorKind       string `json:"error_kind,omitempty"`
+	ErrorCode       string `json:"error_code,omitempty"`
+	ErrorHTTPStatus int    `json:"error_http_status,omitempty"`
+}
+
 type RenditionSegmentResponse struct {
+	FirstComment         *FirstCommentResponse      `json:"first_comment,omitempty" doc:"Delivery of the first comment, once its post is live."`
 	OutputMedia          []MediaSummary             `json:"output_media,omitempty" doc:"Ordered delivery media, including generated text cards. Use media for editing source attachments."`
 	SourceOverrides      []RenditionSourceOverride  `json:"source_overrides,omitempty"`
 	ID                   string                     `json:"id"`
@@ -294,6 +308,8 @@ type MediaSummary struct {
 	AltText              string                 `json:"alt_text,omitempty"`
 	ThumbnailTimestampMS int                    `json:"thumbnail_timestamp_ms,omitempty"`
 	Settings             map[string]interface{} `json:"settings,omitempty"`
+	// Problem says why the stored file cannot go out. The check reports it.
+	Problem string `json:"-"`
 }
 
 type PublicationLifecycleEventResponse struct {
@@ -359,6 +375,16 @@ type ListPage struct {
 	NextCursor   string
 	HasMore      bool
 	Publications []PublicationResponse
+	// Counts covers every status tab, on the first page of a tab only.
+	Counts *ListCounts
+}
+
+// ListCounts is how many posts each status tab holds.
+type ListCounts struct {
+	Scheduled int
+	Published int
+	Failed    int
+	Draft     int
 }
 
 // EnqueueResult identifies the exact durable work and destination state accepted by a delivery command.
@@ -384,7 +410,6 @@ type Application interface {
 	List(context.Context, string, ListQuery) (ListPage, error)
 	Update(context.Context, string, string, UpdateCommand) error
 	Delete(context.Context, string, string, int) error
-	ReplaceRenditions(context.Context, string, string, int, []Rendition) error
 	Validate(context.Context, string, string) ([]capabilities.ValidationIssue, error)
 	Schedule(context.Context, string, string, int, providerreadiness.ExecutionIntent) (EnqueueResult, error)
 	PublishNow(context.Context, string, string, int, providerreadiness.ExecutionIntent) (EnqueueResult, error)

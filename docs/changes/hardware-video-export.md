@@ -1,3 +1,3 @@
 ### Changed
 
-- Faster video exports on computers with hardware video encoders: exports now measure the device's hardware encoder speed and session capacity, reuse open encoder sessions across longer segments, avoid redrawing untouched frames, keep vertical 4K exports sharp, and fall back to software automatically if hardware encoding is slow or fails.
+- Video exports use the hardware encoder of your computer or phone when it is faster. The editor first checks that it works, and goes back to the normal encoder by itself if it is slow or fails, so the export still finishes.

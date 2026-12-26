@@ -338,16 +338,18 @@ func (s *Service) EnqueueDue(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("list due post imports: %w", err)
 	}
 	queued := 0
+	var combined error
 	for _, state := range states {
 		inserted, err := s.enqueueSync(ctx, state.WorkspaceID, state.SocialAccountID, now)
 		if err != nil {
-			return queued, err
+			combined = errors.Join(combined, err)
+			continue
 		}
 		if inserted {
 			queued++
 		}
 	}
-	return queued, nil
+	return queued, combined
 }
 
 func (s *Service) loadAccount(ctx context.Context, workspaceID, accountID string) (models.SocialAccount, error) {

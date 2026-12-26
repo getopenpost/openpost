@@ -3,11 +3,11 @@
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { createInfiniteQuery, createQueries, createQuery } from '@tanstack/svelte-query';
+	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
 	import {
 		activityPublicationsInfiniteQueryOptions,
-		activityPublicationsQueryOptions,
 		workspaceAccountsQueryOptions,
+		type ActivityBucketCounts,
 		type ActivityPublicationBucket
 	} from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
@@ -60,6 +60,7 @@
 	// Someone who picked a tab during this visit stays on it, even when it is empty.
 	let tabChosen = $state(false);
 	let landingTab = $state<ActivityTab>();
+	let lastBucketCounts = $state<ActivityBucketCounts>();
 	let searchQuery = $state('');
 	let now = $state(Date.now());
 	let listRoot = $state<HTMLElement>();
@@ -98,6 +99,7 @@
 		untrack(() => {
 			tabChosen = false;
 			landingTab = undefined;
+			lastBucketCounts = undefined;
 		});
 	});
 
@@ -120,18 +122,16 @@
 			search: searchTerm
 		})
 	);
-	const countQueries = createQueries(() => ({
-		queries: listTabs.map((tab) =>
-			activityPublicationsQueryOptions(queryAPI, workspaceId, bucketForTab(tab), { limit: 1 })
-		)
-	}));
-	const countFor = (tab: (typeof listTabs)[number]) =>
-		countQueries[listTabs.indexOf(tab)]?.data?.total;
+	$effect(() => {
+		const fresh = postsQuery.data?.pages[0]?.bucketCounts;
+		if (fresh) lastBucketCounts = fresh;
+	});
+	const counts = $derived(postsQuery.data?.pages[0]?.bucketCounts ?? lastBucketCounts);
 	const tabCounts = $derived({
-		scheduled: countFor('scheduled'),
-		published: countFor('published'),
-		failed: countFor('failed'),
-		drafts: countFor('drafts')
+		scheduled: counts?.scheduled,
+		published: counts?.published,
+		failed: counts?.failed,
+		drafts: counts?.draft
 	});
 	// A confined client cannot read the workspace's connected accounts.
 	const accountsQuery = createQuery(() => {
@@ -148,8 +148,7 @@
 	$effect(() => {
 		if (landingTab || tabChosen || requestedTabIsExplicit || !workspaceId) return;
 		const remembered = untrack(() => publicationView.listTab);
-		if (tabCounts[remembered] === 0 && countQueries.some((query) => query.isPending)) return;
-		if (tabCounts[remembered] === undefined && !countQueries.some((query) => query.isError)) return;
+		if (!counts && postsQuery.isPending) return;
 		landingTab = tabCounts[remembered]
 			? remembered
 			: (listTabs.find((tab) => tabCounts[tab]) ?? remembered);

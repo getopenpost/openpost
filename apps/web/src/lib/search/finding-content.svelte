@@ -4,6 +4,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { ThemeIconRole } from '@openpost/ui/themes/index';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { mediaThumbSizeForCSS } from '#lib/media-thumbnail.ts';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -80,6 +81,7 @@
 		<MediaPreviewImage
 			mediaId={finding.media_id}
 			alt=""
+			thumbnailSize={mediaThumbSizeForCSS(roomy ? 44 : 32)}
 			class="size-full object-cover"
 			onMissing={() => (missing = finding.media_id ?? '')}
 		/>

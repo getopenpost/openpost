@@ -65,14 +65,14 @@ The preference is separate from mandatory policy acknowledgement and can be chan
 
 ### Page recordings
 
-On the Hosted service, someone who accepts analytics cookies also has a few pages recorded with PostHog session replay: `/pricing` on the public site, and `/register`, `/verify-email`, `/legal-acceptance`, `/onboarding` and `/checkout` in the app. The list lives in `packages/telemetry/src/replay.ts`. Recording stops on every other page, in cookieless and off modes, and on self-hosted servers.
+On the Hosted service, someone who accepts analytics cookies also has the pages from sign-up to checkout recorded with PostHog session replay: `/register`, `/verify-email`, `/legal-acceptance`, `/onboarding` and `/checkout`. The list lives in `packages/telemetry/src/replay.ts`. Recording stops on every other page, and never runs on the public site, in cookieless and off modes, and on self-hosted servers.
 
 The `openpost_analytics` cookie stores the version of the wording someone agreed to. `v1` choices were made when nothing was recorded, so they keep analytics running and never start a recording.
 
 Masking happens in the browser, before anything is sent:
 
 - Typed text is hidden everywhere. Frames, which include Paddle's payment form, are left out.
-- In the app, all text, labels and uploaded pictures are hidden by default. Add `data-replay-words` only to an element whose words are all OpenPost's own, such as the plan picker. Never add it around a name, an email address or anything a person wrote.
+- All text, labels and uploaded pictures are hidden by default. Add `data-replay-words` only to an element whose words are all OpenPost's own, such as the plan picker. Never add it around a name, an email address or anything a person wrote.
 - Addresses lose their query and fragment.
 
 The recorder is bundled with the app and loads only when a recording starts. The PostHog project must allow recording, keep recordings for 30 days, and leave console, network and canvas capture off.

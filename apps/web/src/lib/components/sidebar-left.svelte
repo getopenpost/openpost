@@ -201,7 +201,7 @@
 	{/each}
 {/snippet}
 
-<Sidebar.Root collapsible="icon" class="pt-[env(safe-area-inset-top)]">
+<Sidebar.Root collapsible="icon" class="pt-[env(safe-area-inset-top)]" data-start-frame="sidebar">
 	<Sidebar.Header class="gap-2 p-2" data-testid="app-sidebar">
 		<div class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
 			<a

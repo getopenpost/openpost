@@ -13,7 +13,7 @@ func StoredBytes(ctx context.Context, db bun.IDB, workspaceID, excludeMediaID st
 	var stored int64
 	query := db.NewSelect().Model((*models.MediaAttachment)(nil)).
 		ColumnExpr("COALESCE(SUM(size), 0)").Where("workspace_id = ?", workspaceID).
-		Where("(asset_kind NOT IN (?, ?) OR asset_kind = '' OR asset_kind IS NULL)", "design_preview", "template_preview")
+		Where("COALESCE(asset_kind, '') NOT IN (?, ?)", "design_preview", "template_preview")
 	if excludeMediaID != "" {
 		query = query.Where("id != ?", excludeMediaID)
 	}

@@ -113,8 +113,7 @@ func orderPublicationPage(query *bun.SelectQuery, calendarOrder, queueOrder bool
 		query = query.Order("publication.created_at DESC", "publication.id DESC")
 		if after != nil {
 			query = query.Where(
-				"(publication.created_at < ? OR (publication.created_at = ? AND publication.id < ?))",
-				after.Timestamp,
+				"(publication.created_at, publication.id) < (?, ?)",
 				after.Timestamp,
 				after.ID,
 			)
@@ -254,6 +253,12 @@ func publicationListQuery(
 	if platform := strings.TrimSpace(input.Platform); platform != "" {
 		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ?)", platform)
 	}
+	if input.AccountID != "" {
+		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.social_account_id = ?)", input.AccountID)
+	}
+	if input.RenditionID != "" {
+		query = query.Where("publication.id = (SELECT rendition.publication_id FROM renditions AS rendition WHERE rendition.id = ?)", input.RenditionID)
+	}
 	if search := strings.TrimSpace(input.Search); search != "" {
 		query = query.Where(textsearch.Posts("publication.id"), input.WorkspaceID, search, search, search)
 	}
@@ -283,30 +288,39 @@ func publicationListQuery(
 	return query
 }
 
+// publicationBucketSQL says which posts each tab of Posts holds. The list and
+// the tab counts share it, so a number always matches its list.
+var publicationBucketSQL = map[string]string{
+	"scheduled": `(publication.status IN ('` + models.PublicationStatusScheduled + `', '` + models.PublicationStatusPublishing + `')
+		OR (publication.status = '` + models.PublicationStatusReady + `' AND publication.scheduled_at IS NOT NULL))`,
+	"published": `publication.status = '` + models.PublicationStatusPublished + `'`,
+	"failed":    `(publication.status = '` + models.PublicationStatusFailed + `' AND publication.failure_dismissed_at IS NULL)`,
+	"draft": `(publication.status = '` + models.PublicationStatusDraft + `'
+		OR (publication.status = '` + models.PublicationStatusReady + `' AND publication.scheduled_at IS NULL))`,
+}
+
 func publicationActivityBucketQuery(query *bun.SelectQuery, bucket string) *bun.SelectQuery {
-	switch bucket {
-	case "scheduled":
-		return query.Where(
-			"(publication.status IN (?) OR (publication.status = ? AND publication.scheduled_at IS NOT NULL))",
-			bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing}),
-			models.PublicationStatusReady,
-		)
-	case "published":
-		return query.Where("publication.status = ?", models.PublicationStatusPublished)
-	case "failed":
-		return query.
-			Where("publication.status = ?", models.PublicationStatusFailed).
-			Where("publication.failure_dismissed_at IS NULL")
-	case "draft":
-		return query.
-			Where("publication.status NOT IN (?)", bun.List([]string{
-				models.PublicationStatusScheduled,
-				models.PublicationStatusPublishing,
-				models.PublicationStatusPublished,
-				models.PublicationStatusFailed,
-			})).
-			Where("(publication.status <> ? OR publication.scheduled_at IS NULL)", models.PublicationStatusReady)
-	default:
+	condition, known := publicationBucketSQL[bucket]
+	if !known {
 		return query.Where("1 = 0")
 	}
+	return query.Where(condition)
+}
+
+// countActivityBuckets counts every tab of Posts in one pass.
+func (h *PublicationHandler) countActivityBuckets(ctx context.Context, workspaceID, reviewerID string) (publicationservice.ListCounts, error) {
+	var counts publicationservice.ListCounts
+	query := h.db.NewSelect().
+		TableExpr("publications AS publication").
+		Where("publication.workspace_id = ?", workspaceID)
+	for bucket, condition := range publicationBucketSQL {
+		query = query.ColumnExpr("COUNT(*) FILTER (WHERE "+condition+") AS ?", bun.Ident(bucket))
+	}
+	if reviewerID != "" {
+		query = publicationauth.ScopeToReviewer(query, "publication.id", reviewerID)
+	}
+	if err := query.Scan(ctx, &counts); err != nil {
+		return counts, huma.Error500InternalServerError("failed to count publications")
+	}
+	return counts, nil
 }

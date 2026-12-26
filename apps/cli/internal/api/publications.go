@@ -266,6 +266,17 @@ type RenditionSegment struct {
 	Media                []MediaSummary            `json:"media"`
 	OutputMedia          []MediaSummary            `json:"output_media,omitempty"`
 	SourceOverrides      []RenditionSourceOverride `json:"source_overrides,omitempty"`
+	FirstComment         *FirstComment             `json:"first_comment,omitempty"`
+}
+
+// FirstComment is what happened to the comment added under a post.
+type FirstComment struct {
+	Status          string `json:"status"`
+	ExternalID      string `json:"external_id,omitempty"`
+	ErrorMessage    string `json:"error_message,omitempty"`
+	ErrorKind       string `json:"error_kind,omitempty"`
+	ErrorCode       string `json:"error_code,omitempty"`
+	ErrorHTTPStatus int    `json:"error_http_status,omitempty"`
 }
 
 type RenditionAccountIdentity struct {
@@ -332,6 +343,7 @@ type ValidationIssue struct {
 	Provider        string          `json:"provider,omitempty"`
 	Profile         string          `json:"profile,omitempty"`
 	OutputProfile   string          `json:"output_profile,omitempty"`
+	SocialAccountID string          `json:"social_account_id,omitempty"`
 	SegmentID       string          `json:"segment_id,omitempty"`
 	Scope           string          `json:"scope,omitempty"`
 	ScopeID         string          `json:"scope_id,omitempty"`

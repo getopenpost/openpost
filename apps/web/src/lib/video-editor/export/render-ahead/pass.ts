@@ -34,7 +34,7 @@ import {
 	type VideoSegmentJob,
 	type VideoSegmentSettings
 } from '../../media/render-segments';
-import { scheduleWarmExportRelease } from '../../media/export-warmup';
+import { openRenderExportWorker, scheduleWarmExportRelease } from '../../media/export-warmup';
 import { prepareDamageJob, type DamageJob } from '../../media/damage-job';
 import { prepareSplices } from '../../media/splice-job';
 import { projectOutputDurationFrames } from '../../media/render-plan';
@@ -317,7 +317,7 @@ export async function runRenderAheadPass(
 							cores,
 							memoryGb: deviceMemory
 						},
-						{ signal }
+						{ signal, createWorker: openRenderExportWorker }
 					).catch(() => null)
 				: null;
 			throwIfAborted(signal, 'Render-ahead cancelled');

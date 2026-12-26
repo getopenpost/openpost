@@ -203,164 +203,166 @@
 			</button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content
-		align="end"
-		class="max-h-[min(34rem,calc(100dvh-1rem))] w-[min(18rem,calc(100vw-1rem))] space-y-4 overflow-y-auto p-3"
-	>
-		<div class="flex items-center justify-between gap-2">
-			<p class="text-sm font-medium">{label}</p>
-			{#if supportsEyeDropper}
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="[@media(pointer:coarse)]:size-11"
-					onclick={pickFromScreen}
-					aria-label={m.color_picker_pick_from_screen()}
-				>
-					<ProtectedIcon icon="editor-eyedropper" />
-				</Button>
-			{/if}
-		</div>
-
-		{#if resolvedDocumentColors.length > 0}
-			{@render swatches(
-				m.color_picker_document_colors(),
-				resolvedDocumentColors.map((color) => ({ id: color, name: color, value: color }))
-			)}
-		{/if}
-		{#if resolvedBrandColors.length > 0}
-			{@render swatches(m.color_picker_brand_colors(), resolvedBrandColors)}
-		{/if}
-		{#if resolvedRecentColors.length > 0}
-			{@render swatches(
-				m.color_picker_recent_colors(),
-				resolvedRecentColors.map((color) => ({ id: color, name: color, value: color }))
-			)}
-		{/if}
-
-		<div class="grid grid-cols-[1fr_auto] gap-2">
-			<Input
-				bind:value={hexInput}
-				dir="ltr"
-				class="h-9 font-mono uppercase [@media(pointer:coarse)]:min-h-11"
-				aria-label={m.color_picker_hex_color()}
-				aria-invalid={hexInvalid || undefined}
-				aria-describedby={hexInvalid ? hexErrorId : undefined}
-				oninput={() => (hexInvalid = false)}
-				onchange={commitHex}
-				onkeydown={(event) => {
-					if (event.key === 'Enter') {
-						event.preventDefault();
-						if (commitHex()) event.currentTarget.select();
-					}
-				}}
-			/>
-			<div class="flex rounded-md bg-muted p-0.5">
-				{#each ['hsl', 'rgb'] as colorMode (colorMode)}
-					<button
-						type="button"
-						class="h-8 rounded px-2 text-xs font-medium uppercase focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11 {mode ===
-						colorMode
-							? 'bg-background shadow-sm'
-							: 'text-muted-foreground'}"
-						aria-pressed={mode === colorMode}
-						onclick={() => (mode = colorMode as 'hsl' | 'rgb')}
+	{#if open}
+		<Popover.Content
+			align="end"
+			class="max-h-[min(34rem,calc(100dvh-1rem))] w-[min(18rem,calc(100vw-1rem))] space-y-4 overflow-y-auto p-3"
+		>
+			<div class="flex items-center justify-between gap-2">
+				<p class="text-sm font-medium">{label}</p>
+				{#if supportsEyeDropper}
+					<Button
+						variant="ghost"
+						size="icon-xs"
+						class="[@media(pointer:coarse)]:size-11"
+						onclick={pickFromScreen}
+						aria-label={m.color_picker_pick_from_screen()}
 					>
-						{colorMode}
-					</button>
-				{/each}
+						<ProtectedIcon icon="editor-eyedropper" />
+					</Button>
+				{/if}
 			</div>
-		</div>
 
-		{#if hexInvalid}
-			<p id={hexErrorId} class="-mt-2 text-xs text-destructive" role="alert">
-				{m.color_picker_hex_invalid()}
-			</p>
-		{/if}
+			{#if resolvedDocumentColors.length > 0}
+				{@render swatches(
+					m.color_picker_document_colors(),
+					resolvedDocumentColors.map((color) => ({ id: color, name: color, value: color }))
+				)}
+			{/if}
+			{#if resolvedBrandColors.length > 0}
+				{@render swatches(m.color_picker_brand_colors(), resolvedBrandColors)}
+			{/if}
+			{#if resolvedRecentColors.length > 0}
+				{@render swatches(
+					m.color_picker_recent_colors(),
+					resolvedRecentColors.map((color) => ({ id: color, name: color, value: color }))
+				)}
+			{/if}
 
-		{#if mode === 'hsl'}
-			<div class="space-y-2">
-				{#each [[m.color_picker_hue(), 'h', 360], [m.color_picker_saturation(), 's', 100], [m.color_picker_lightness(), 'l', 100]] as [channelLabel, key, max] (key)}
-					<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
-						<span class="font-medium uppercase">{key}</span>
-						<Slider
-							dir="ltr"
-							value={Math.round(hsl[key as keyof HSLColor])}
-							min={0}
-							max={max as number}
-							step={1}
-							ariaLabel={channelLabel as string}
-							trackClass={key === 'h'
-								? '[background:linear-gradient(90deg,#ef4444,#eab308,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)]'
-								: ''}
-							rangeClass={key === 'h' ? 'bg-transparent' : ''}
-							onValueChange={(next) => changeHSL(key as keyof HSLColor, next)}
-							onValueCommit={(next) => changeHSL(key as keyof HSLColor, next, true)}
-						/>
-						<Input
-							type="text"
-							inputmode="numeric"
-							value={Math.round(hsl[key as keyof HSLColor])}
-							class="h-8 px-1.5 text-end text-xs [@media(pointer:coarse)]:h-11"
-							aria-label={channelLabel as string}
-							onchange={(event) => changeHSL(key as keyof HSLColor, numericValue(event), true)}
-						/>
-					</div>
-				{/each}
-			</div>
-		{:else}
-			<div class="space-y-2">
-				{#each [['R', 'r'], ['G', 'g'], ['B', 'b']] as [channelLabel, key] (key)}
-					<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
-						<span class="font-medium">{channelLabel}</span>
-						<Slider
-							dir="ltr"
-							value={rgb[key as keyof RGBColor]}
-							min={0}
-							max={255}
-							step={1}
-							ariaLabel={channelLabel}
-							onValueChange={(next) => changeRGB(key as keyof RGBColor, next)}
-							onValueCommit={(next) => changeRGB(key as keyof RGBColor, next, true)}
-						/>
-						<Input
-							type="text"
-							inputmode="numeric"
-							value={Math.round(rgb[key as keyof RGBColor])}
-							class="h-8 px-1.5 text-end text-xs [@media(pointer:coarse)]:h-11"
-							aria-label={channelLabel}
-							onchange={(event) => changeRGB(key as keyof RGBColor, numericValue(event), true)}
-						/>
-					</div>
-				{/each}
-			</div>
-		{/if}
-		{#if onOpacityChange}
-			<div class="space-y-2">
-				<p class="text-xs font-medium">{m.color_picker_opacity()}</p>
-				<div class="grid grid-cols-[1fr_4rem] items-center gap-2">
-					<Slider
-							dir="ltr"
-						value={opacity}
-						min={0}
-						max={100}
-						step={1}
-						ariaLabel={m.color_picker_opacity()}
-						onValueChange={onOpacityChange}
-					/>
-					<Input
-						type="number"
-						min={0}
-						max={100}
-						value={opacity}
-						aria-label={`${m.color_picker_opacity()} (%)`}
-						onchange={(event) => {
-							const next = numericValue(event);
-							if (Number.isFinite(next)) onOpacityChange?.(Math.max(0, Math.min(100, next)));
-						}}
-					/>
+			<div class="grid grid-cols-[1fr_auto] gap-2">
+				<Input
+					bind:value={hexInput}
+					dir="ltr"
+					class="h-9 font-mono uppercase [@media(pointer:coarse)]:min-h-11"
+					aria-label={m.color_picker_hex_color()}
+					aria-invalid={hexInvalid || undefined}
+					aria-describedby={hexInvalid ? hexErrorId : undefined}
+					oninput={() => (hexInvalid = false)}
+					onchange={commitHex}
+					onkeydown={(event) => {
+						if (event.key === 'Enter') {
+							event.preventDefault();
+							if (commitHex()) event.currentTarget.select();
+						}
+					}}
+				/>
+				<div class="flex rounded-md bg-muted p-0.5">
+					{#each ['hsl', 'rgb'] as colorMode (colorMode)}
+						<button
+							type="button"
+							class="h-8 rounded px-2 text-xs font-medium uppercase focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11 {mode ===
+							colorMode
+								? 'bg-background shadow-sm'
+								: 'text-muted-foreground'}"
+							aria-pressed={mode === colorMode}
+							onclick={() => (mode = colorMode as 'hsl' | 'rgb')}
+						>
+							{colorMode}
+						</button>
+					{/each}
 				</div>
 			</div>
-		{/if}
-	</Popover.Content>
+
+			{#if hexInvalid}
+				<p id={hexErrorId} class="-mt-2 text-xs text-destructive" role="alert">
+					{m.color_picker_hex_invalid()}
+				</p>
+			{/if}
+
+			{#if mode === 'hsl'}
+				<div class="space-y-2">
+					{#each [[m.color_picker_hue(), 'h', 360], [m.color_picker_saturation(), 's', 100], [m.color_picker_lightness(), 'l', 100]] as [channelLabel, key, max] (key)}
+						<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
+							<span class="font-medium uppercase">{key}</span>
+							<Slider
+								dir="ltr"
+								value={Math.round(hsl[key as keyof HSLColor])}
+								min={0}
+								max={max as number}
+								step={1}
+								ariaLabel={channelLabel as string}
+								trackClass={key === 'h'
+									? '[background:linear-gradient(90deg,#ef4444,#eab308,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)]'
+									: ''}
+								rangeClass={key === 'h' ? 'bg-transparent' : ''}
+								onValueChange={(next) => changeHSL(key as keyof HSLColor, next)}
+								onValueCommit={(next) => changeHSL(key as keyof HSLColor, next, true)}
+							/>
+							<Input
+								type="text"
+								inputmode="numeric"
+								value={Math.round(hsl[key as keyof HSLColor])}
+								class="h-8 px-1.5 text-end text-xs [@media(pointer:coarse)]:h-11"
+								aria-label={channelLabel as string}
+								onchange={(event) => changeHSL(key as keyof HSLColor, numericValue(event), true)}
+							/>
+						</div>
+					{/each}
+				</div>
+			{:else}
+				<div class="space-y-2">
+					{#each [['R', 'r'], ['G', 'g'], ['B', 'b']] as [channelLabel, key] (key)}
+						<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
+							<span class="font-medium">{channelLabel}</span>
+							<Slider
+								dir="ltr"
+								value={rgb[key as keyof RGBColor]}
+								min={0}
+								max={255}
+								step={1}
+								ariaLabel={channelLabel}
+								onValueChange={(next) => changeRGB(key as keyof RGBColor, next)}
+								onValueCommit={(next) => changeRGB(key as keyof RGBColor, next, true)}
+							/>
+							<Input
+								type="text"
+								inputmode="numeric"
+								value={Math.round(rgb[key as keyof RGBColor])}
+								class="h-8 px-1.5 text-end text-xs [@media(pointer:coarse)]:h-11"
+								aria-label={channelLabel}
+								onchange={(event) => changeRGB(key as keyof RGBColor, numericValue(event), true)}
+							/>
+						</div>
+					{/each}
+				</div>
+			{/if}
+			{#if onOpacityChange}
+				<div class="space-y-2">
+					<p class="text-xs font-medium">{m.color_picker_opacity()}</p>
+					<div class="grid grid-cols-[1fr_4rem] items-center gap-2">
+						<Slider
+							dir="ltr"
+							value={opacity}
+							min={0}
+							max={100}
+							step={1}
+							ariaLabel={m.color_picker_opacity()}
+							onValueChange={onOpacityChange}
+						/>
+						<Input
+							type="number"
+							min={0}
+							max={100}
+							value={opacity}
+							aria-label={`${m.color_picker_opacity()} (%)`}
+							onchange={(event) => {
+								const next = numericValue(event);
+								if (Number.isFinite(next)) onOpacityChange?.(Math.max(0, Math.min(100, next)));
+							}}
+						/>
+					</div>
+				</div>
+			{/if}
+		</Popover.Content>
+	{/if}
 </Popover.Root>

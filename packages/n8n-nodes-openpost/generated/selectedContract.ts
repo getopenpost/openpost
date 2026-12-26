@@ -1018,6 +1018,18 @@ export const selectedContract = {
           },
           {
             in: "query",
+            name: "social_account_id",
+            required: false,
+            type: "string",
+          },
+          {
+            in: "query",
+            name: "rendition_id",
+            required: false,
+            type: "string",
+          },
+          {
+            in: "query",
             name: "search",
             required: false,
             type: "string",
@@ -1588,7 +1600,7 @@ export const selectedContract = {
       result: {
         id_path: "id",
       },
-      summary: "Replace or upsert publication renditions",
+      summary: "Add or update publication renditions",
       synthetic: false,
     },
     {
@@ -2923,7 +2935,7 @@ export const selectedContract = {
       synthetic: false,
     },
   ],
-  checksum: "9992af3e34c35d16bd7cbe0ddbfeb511256be20c416c9e465ffbe368f49eaae1",
+  checksum: "8088d20c361f651963e2d66165f8f745c31d232c4fb2215f192bd6fbe49abfe8",
   findings: [
     {
       code: "selector-metadata-missing",

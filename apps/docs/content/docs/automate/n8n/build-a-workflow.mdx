@@ -36,9 +36,9 @@ Creating a post does not schedule or publish it.
     slot, run **Posting Schedule → Get Next Available Slot** and update the post first.
   </Step>
   <Step title="Check the result.">
-    When the action returns a job ID, use **Job → Get** until the job finishes. Then use **Post →
-    Get** or **Post → Get Events** to read each account's outcome. Keep the post and job IDs in the
-    workflow output.
+    Use **Post → Get** until the post's status is `published` or `failed`, then read each account's
+    outcome. Each account is sent by its own job, so one can finish while another still waits for
+    its network. Keep the post ID in the workflow output.
   </Step>
 </Steps>
 

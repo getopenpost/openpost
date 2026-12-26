@@ -85,3 +85,26 @@ func (*recordingDeleteStorage) GetURL(string) string { return "" }
 func (*recordingDeleteStorage) Open(context.Context, string) (io.ReadCloser, error) {
 	return io.NopCloser(&emptyReader{}), nil
 }
+
+// A deployment migrates while the previous version still works, and a rollback
+// starts it again on the newer schema.
+func TestWorkerRunsJobsOnTheNextReleaseSchema(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.New(t)
+	_, err := db.ExecContext(ctx, `ALTER TABLE jobs ADD COLUMN from_next_release varchar NOT NULL DEFAULT 'set'`)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Job{
+		ID: "due", Type: jobTypeStorageDelete, Payload: `{"keys":["file"]}`, Status: jobStatusPending,
+		RunAt: time.Now().UTC().Add(-time.Minute), MaxAttempts: 3,
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	storage := &recordingDeleteStorage{claimed: make(chan string, 1)}
+	worker := NewWorker(db, "worker-1", time.Second, Services{Storage: storage})
+	require.True(t, worker.processNextJobIfAvailable(ctx))
+	require.Equal(t, "file", <-storage.claimed)
+
+	var job models.Job
+	require.NoError(t, db.NewSelect().Model(&job).Where("id = ?", "due").Scan(ctx))
+	require.Equal(t, jobStatusCompleted, job.Status)
+}

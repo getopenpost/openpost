@@ -9,7 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const kernel = resolve(root, "apps/web/src/lib/video-editor/media/planar-kernel");
 const target = join(kernel, "kernel-binary.ts");
 const sources = new Map();
-for (const name of ["index", "look", "hdr"])
+for (const name of ["index", "look", "hdr", "rgba"])
   sources.set(`${name}.ts`, await readFile(join(kernel, `assembly/${name}.as`), "utf8"));
 
 let wasm;
@@ -28,7 +28,10 @@ const { error, stderr } = await asc.main(
     listFiles: () => [],
   },
 );
-if (error) throw new Error(`The planar kernel does not compile.\n${stderr}`, { cause: error });
+if (error)
+  throw new Error(`The planar kernel does not compile.\n${stderr}`, {
+    cause: error,
+  });
 
 const contents = `// Generated from assembly/ by scripts/generate-planar-kernel.mjs. Do not edit.
 export const PLANAR_KERNEL =

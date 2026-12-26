@@ -160,10 +160,11 @@
 					>{m.video_editor_color_match_reference()}</span
 				>
 				<AppSelect
+					size="xs"
 					bind:value={referenceItemId}
 					options={referenceOptions}
 					ariaLabel={m.video_editor_color_match_reference()}
-					class="h-8 w-full text-xs [@media(pointer:coarse)]:min-h-11"
+					class="w-full"
 					contentClass="video-editor-theme"
 				/>
 			</div>

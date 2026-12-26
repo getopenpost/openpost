@@ -407,6 +407,7 @@
 										</label>
 										<div class="flex items-center gap-2">
 											<AppSelect
+												size="sm"
 												id="editor-sound-theme"
 												value={soundPreferences.theme}
 												ariaLabel={m.video_editor_settings_sound_theme()}
@@ -415,7 +416,7 @@
 													label: soundThemeLabel(theme)
 												}))}
 												onValueChange={(value) => setSoundTheme(value as InterfaceSoundTheme)}
-												class="h-8 w-40"
+												class="w-40"
 											/>
 											<Button
 												type="button"
@@ -432,12 +433,13 @@
 							<div class="flex items-center justify-between gap-4 py-3">
 								{@render rowText(m.video_editor_settings_undo_depth(), undefined, 'undo-depth')}
 								<Input
+									size="sm"
 									id="undo-depth"
 									type="number"
 									min="10"
 									max="200"
 									step="10"
-									class="h-8 w-20 shrink-0 text-end text-xs"
+									class="w-20 shrink-0 text-end"
 									value={editorSettings.maxUndoHistory}
 									onchange={(event) => setUndoDepth(event.currentTarget.valueAsNumber)}
 								/>
@@ -481,6 +483,7 @@
 									'editor-transcription-model'
 								)}
 								<AppSelect
+									size="sm"
 									id="editor-transcription-model"
 									value={editorSettings.defaultTranscriptionModel}
 									ariaLabel={m.video_editor_transcribe_model()}
@@ -490,12 +493,13 @@
 									}))}
 									onValueChange={(value) =>
 										editorSettings.set('defaultTranscriptionModel', value as TranscriptionModel)}
-									class="h-8 w-64 max-w-full"
+									class="w-64 max-w-full"
 								/>
 							</div>
 							<div class="flex flex-wrap items-center justify-between gap-3 py-3">
 								{@render rowText(m.common_language(), undefined, 'editor-transcription-language')}
 								<AppSelect
+									size="sm"
 									id="editor-transcription-language"
 									value={editorSettings.defaultTranscriptionLanguage}
 									ariaLabel={m.common_language()}
@@ -505,7 +509,7 @@
 									}))}
 									onValueChange={(value) =>
 										editorSettings.set('defaultTranscriptionLanguage', value)}
-									class="h-8 w-64 max-w-full"
+									class="w-64 max-w-full"
 								/>
 							</div>
 							<div class="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -515,6 +519,7 @@
 									'editor-transcription-quality'
 								)}
 								<AppSelect
+									size="sm"
 									id="editor-transcription-quality"
 									value={editorSettings.defaultTranscriptionQuantization}
 									ariaLabel={m.video_editor_transcribe_quality()}
@@ -528,7 +533,7 @@
 											'defaultTranscriptionQuantization',
 											value as TranscriptionQuantization
 										)}
-									class="h-8 w-64 max-w-full"
+									class="w-64 max-w-full"
 								/>
 							</div>
 							<div class="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -538,6 +543,7 @@
 									'editor-caption-search-mode'
 								)}
 								<AppSelect
+									size="sm"
 									id="editor-caption-search-mode"
 									value={editorSettings.captionSearchMode}
 									ariaLabel={m.video_editor_settings_caption_search_mode()}
@@ -547,7 +553,7 @@
 									]}
 									onValueChange={(value) =>
 										editorSettings.set('captionSearchMode', value as 'keyword' | 'semantic')}
-									class="h-8 w-64 max-w-full"
+									class="w-64 max-w-full"
 								/>
 							</div>
 							<div class="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -557,6 +563,7 @@
 									'editor-default-caption-style'
 								)}
 								<AppSelect
+									size="sm"
 									id="editor-default-caption-style"
 									value={editorSettings.defaultCaptionStylePresetId}
 									ariaLabel={m.video_editor_settings_default_caption_style()}
@@ -569,7 +576,7 @@
 											'defaultCaptionStylePresetId',
 											value as CaptionStylePresetId
 										)}
-									class="h-8 w-64 max-w-full"
+									class="w-64 max-w-full"
 								/>
 							</div>
 						</div>

@@ -419,11 +419,12 @@
 					class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-[var(--video-editor-muted)]"
 				/>
 				<Input
+					size="xs"
 					type="search"
 					bind:value={query}
 					placeholder={searchPlaceholder}
 					data-gallery-search
-					class="h-[var(--editor-26,26px)] w-full ps-7 text-xs [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-base"
+					class="w-full ps-7"
 				/>
 			</label>
 			{#if filter}
@@ -584,7 +585,7 @@
 	</div>
 	{#if footer}
 		<div
-			class="shrink-0 border-t border-[var(--video-editor-border)] px-2 py-1.5 text-[11px] leading-4 text-[var(--video-editor-muted)]"
+			class="shrink-0 border-t border-[var(--video-editor-border)] px-2 py-1.5 text-xs leading-4 text-[var(--video-editor-muted)]"
 		>
 			{@render footer()}
 		</div>

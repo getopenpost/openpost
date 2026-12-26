@@ -51,7 +51,8 @@
 				<div class="flex min-w-0 items-center gap-1.5">
 					<div class="min-w-0 flex-1">
 						<Input
-							class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)] md:text-xs"
+							size="xs"
+							class="w-full min-w-0"
 							value={field.name}
 							maxlength={120}
 							aria-label={m.video_editor_template_field_rename({ name: field.name })}
@@ -79,7 +80,7 @@
 					</div>
 					<button
 						type="button"
-						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+						class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
 						aria-label={m.media_upload_remove({ name: field.name })}
 						onclick={() => remove(field)}
 					>

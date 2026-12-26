@@ -163,7 +163,7 @@
 				style:left={`${tick.value * editor.zoom}px`}
 			>
 				{#if tick.major}
-					<span class="absolute start-0.5 bottom-2 text-[8px] leading-none">
+					<span class="absolute start-0.5 bottom-2 text-xs leading-none">
 						{tick.value}
 					</span>
 				{/if}

@@ -236,7 +236,7 @@
 		{/if}
 		<ControlRow
 			label={m.video_editor_property_position()}
-			fieldsMinWidth="8.5rem"
+			fieldsMinWidth="9.5rem"
 			disabled={locked}
 			modified={x !== 0 || y !== 0}
 			resetLabel={m.video_editor_property_reset_position()}
@@ -255,7 +255,7 @@
 		</ControlRow>
 		<ControlRow
 			label={m.video_editor_property_size()}
-			fieldsMinWidth="10rem"
+			fieldsMinWidth="11rem"
 			disabled={locked}
 			modified={items.some((item) => {
 				const natural = naturalSize(item);
@@ -275,7 +275,7 @@
 						{...props}
 						type="button"
 						disabled={locked}
-						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] aria-pressed:text-[var(--video-editor-text)] [@media(pointer:coarse)]:size-11"
+						class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] aria-pressed:text-[var(--video-editor-text)] [@media(pointer:coarse)]:size-11"
 						aria-label={aspectLabel}
 						aria-pressed={aspectLocked}
 						onclick={toggleAspectLock}

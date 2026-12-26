@@ -299,6 +299,7 @@
 
 	{#if background.type === 'solid'}
 		<ColorPicker
+			size="xs"
 			label={m.common_background_color()}
 			value={background.color ?? '#ffffff'}
 			disabled={!editor.canEdit}
@@ -312,6 +313,7 @@
 			<div class="h-8 rounded-md border shadow-inner" style:background={gradientPreview}></div>
 			<div class="grid grid-cols-2 gap-2">
 				<AppSelect
+					size="xs"
 					value={background.gradient.type}
 					ariaLabel={m.image_editor_gradient_style()}
 					disabled={!editor.canEdit}
@@ -323,7 +325,7 @@
 						{ value: 'reflected', label: m.image_editor_gradient_reflected() },
 						{ value: 'diamond', label: m.common_diamond() }
 					]}
-					class="h-11 w-full lg:h-10"
+					class="w-full"
 				/>
 				<Button
 					variant={background.gradient.reverse ? 'secondary' : 'outline'}
@@ -372,6 +374,7 @@
 							</Button>
 						</div>
 						<ColorPicker
+							size="xs"
 							label={m.image_editor_gradient_stop_color({ number: index + 1 })}
 							value={stop.color}
 							disabled={!editor.canEdit}
@@ -452,6 +455,7 @@
 					</div>
 				{/if}
 				<AppSelect
+					size="xs"
 					value={background.image.fit}
 					ariaLabel={m.image_editor_fit()}
 					disabled={!editor.canEdit}
@@ -468,7 +472,7 @@
 						{ value: 'contain', label: m.image_editor_contain() },
 						{ value: 'stretch', label: m.image_editor_stretch() }
 					]}
-					class="h-11 w-full lg:h-10"
+					class="w-full"
 				/>
 			{/if}
 			<Button

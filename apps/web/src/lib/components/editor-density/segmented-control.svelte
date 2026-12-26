@@ -96,7 +96,7 @@
 	aria-disabled={disabled || undefined}
 	tabindex="-1"
 	class={cn(
-		'segments inline-flex h-[var(--editor-22,22px)] min-w-0 items-stretch gap-px rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] p-px [--thumb-fill:var(--video-editor-panel)] [--thumb-shadow:0_0_0_1px_var(--video-editor-border)] [@media(pointer:coarse)]:h-11',
+		'segments inline-flex h-6 min-w-0 items-stretch gap-px rounded-[var(--editor-radius,5px)] border border-field-border bg-[var(--video-editor-control)] p-px [--thumb-fill:var(--video-editor-panel)] [--thumb-shadow:0_0_0_1px_var(--video-editor-border)] [@media(pointer:coarse)]:h-11',
 		fill && 'flex w-full',
 		className
 	)}
@@ -125,7 +125,7 @@
 					aria-describedby={off && option.title ? `${reasonId}-${index}` : undefined}
 					data-segment-value={option.value}
 					class={cn(
-						'inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--editor-radius,5px)-1px)] px-1.5 text-[11px] whitespace-nowrap text-[var(--video-editor-muted)] transition-colors hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--video-editor-focus)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:text-[var(--video-editor-muted)]',
+						'inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--editor-radius,5px)-1px)] px-1.5 text-xs whitespace-nowrap text-[var(--video-editor-muted)] transition-colors hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--video-editor-focus)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:text-[var(--video-editor-muted)]',
 						// Spare width goes around the labels, so a long one is not cut beside a short one.
 						fill && 'flex-auto',
 						checked && 'font-medium text-[var(--video-editor-text)]'

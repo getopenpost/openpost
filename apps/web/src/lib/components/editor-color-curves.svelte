@@ -577,7 +577,7 @@
 		</svg>
 	</div>
 	{#if !compact}
-		<p class="mt-1.5 text-[10px] leading-4 text-[var(--video-editor-muted)]">
+		<p class="mt-1.5 text-xs leading-4 text-[var(--video-editor-muted)]">
 			{m.video_editor_curves_hint()}
 		</p>
 	{/if}

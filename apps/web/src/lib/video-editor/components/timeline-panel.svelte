@@ -3429,7 +3429,8 @@
 						<label class="flex items-center gap-1 text-[var(--video-editor-muted)]">
 							{m.video_editor_marker_label()}
 							<Input
-								class="h-7 w-44 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-[var(--video-editor-field-text)] outline-none focus:border-[var(--video-editor-focus-border)]"
+								size="xs"
+								class="w-44"
 								data-marker-label-input
 								value={markers.markerLabelDraft}
 								oninput={(event) => (markers.markerLabelDraft = event.currentTarget.value)}
@@ -3449,7 +3450,8 @@
 						<label class="flex items-center gap-1 text-[var(--video-editor-muted)]">
 							{m.video_editor_marker_frame()}
 							<Input
-								class="h-7 w-20 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 font-mono text-[var(--video-editor-field-text)] outline-none focus:border-[var(--video-editor-focus-border)]"
+								size="xs"
+								class="w-20 font-mono"
 								type="number"
 								aria-label={m.video_editor_marker_frame()}
 								min="0"

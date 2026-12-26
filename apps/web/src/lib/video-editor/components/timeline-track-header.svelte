@@ -308,7 +308,7 @@
 			<Input
 				bind:ref={nameInput}
 				bind:value={nameDraft}
-				class="h-5 rounded border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-1 py-0 text-[11px] text-[var(--video-editor-field-text)] md:text-[11px]"
+				class="h-5 rounded border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-1 py-0 text-[11px] text-[var(--video-editor-field-text)]"
 				aria-label={m.video_editor_track_rename()}
 				onblur={() => finishRename(true)}
 				onkeydown={(event) => {

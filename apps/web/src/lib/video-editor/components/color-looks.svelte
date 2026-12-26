@@ -251,7 +251,8 @@
 		</div>
 		<div class="mt-2 flex gap-1 border-t border-[var(--video-editor-border)] pt-2">
 			<Input
-				class="h-7 min-w-0 flex-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-[12px] shadow-none"
+				size="xs"
+				class="min-w-0 flex-1"
 				bind:value={saveName}
 				placeholder={m.video_editor_color_preset_name()}
 				aria-label={m.video_editor_color_preset_name()}

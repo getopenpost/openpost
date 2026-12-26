@@ -509,11 +509,12 @@
 	data-audio-mixer
 >
 	<div
-		class="editor-density flex min-h-[var(--editor-25,25px)] shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
+		class="editor-density flex min-h-7 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
 		data-mixer-check-bar
 	>
 		<AppSelect
-			class="h-[var(--editor-22,22px)] w-auto shrink-0 rounded-[var(--editor-radius,5px)] px-1.5 text-[11px] md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+			size="xs"
+			class="w-auto shrink-0"
 			value={mixTarget}
 			options={[
 				{ value: 'social', label: m.video_editor_mixer_target_social() },
@@ -533,7 +534,7 @@
 			{mixChecking ? m.common_cancel() : m.video_editor_mixer_check_mix()}
 		</button>
 		<span
-			class="editor-density-nums min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--video-editor-muted)]"
+			class="editor-density-nums min-w-0 flex-1 truncate font-mono text-xs text-[var(--video-editor-muted)]"
 			role="status"
 			aria-live="polite"
 			data-mixer-check-readout
@@ -560,7 +561,7 @@
 		<div class="relative me-1 w-6 shrink-0" aria-hidden="true">
 			{#each SCALE_MARKS as mark}
 				<span
-					class="absolute end-0 -translate-y-1/2 font-mono text-[8px] text-[var(--video-editor-muted)] tabular-nums"
+					class="absolute end-0 -translate-y-1/2 font-mono text-xs text-[var(--video-editor-muted)] tabular-nums"
 					style:bottom={`${mixerDbToFaderPercent(mark)}%`}>{mark}</span
 				>
 			{/each}

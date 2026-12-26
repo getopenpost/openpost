@@ -394,9 +394,10 @@
 			>
 			{#if editingPageID === editor.activePageID}
 				<Input
+					size="xs"
 					bind:ref={pageNameInput}
 					bind:value={pageNameDraft}
-					class="ms-1 h-7 min-w-0 flex-1 text-xs sm:max-w-52 sm:min-w-28"
+					class="ms-1 min-w-0 flex-1 sm:max-w-52 sm:min-w-28"
 					aria-label={m.image_editor_page_name()}
 					maxlength={120}
 					onblur={() => finishRenamePage(true)}
@@ -459,13 +460,13 @@
 				role="status">{activeIndex + 1}/{pages.length}</span
 			>
 			{#if !compact}
-				{@render pageActions('size-[22px] [@media(pointer:coarse)]:size-11')}
+				{@render pageActions('size-6 [@media(pointer:coarse)]:size-11')}
 			{/if}
 			<Button
 				type="button"
 				variant="ghost"
 				size="icon-xs"
-				class="size-[22px] [@media(pointer:coarse)]:size-11"
+				class="size-6 [@media(pointer:coarse)]:size-11"
 				hidden={compact}
 				aria-label={m.image_editor_expand_pages()}
 				onclick={() => (editor.pagesExpanded = true)}

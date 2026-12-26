@@ -239,7 +239,8 @@
 			class="flex shrink-0 flex-wrap items-center gap-1 border-t border-[var(--video-editor-border)] px-1.5 py-1 text-xs"
 		>
 			<AppSelect
-				class="h-[var(--editor-22,22px)] w-auto max-w-56 min-w-24 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+				size="xs"
+				class="w-auto max-w-56 min-w-24"
 				ariaLabel={m.video_editor_layout_sound_from()}
 				value={group.soundId}
 				options={sounds.map((angle) => ({
@@ -257,7 +258,8 @@
 						{m.video_editor_multicam_wide_shot()}
 					</span>
 					<AppSelect
-						class="h-[var(--editor-22,22px)] w-auto max-w-36 min-w-0 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+						size="xs"
+						class="w-auto max-w-36 min-w-0"
 						ariaLabel={m.video_editor_multicam_wide_shot()}
 						value={wideAngleId}
 						options={[

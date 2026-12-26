@@ -143,6 +143,7 @@
 					<label class="block space-y-1 text-xs">
 						<span>{m.common_microphone()}</span>
 						<AppSelect
+							size="xs"
 							value={voiceoverRecorder.selectedDeviceId ?? ''}
 							options={deviceOptions}
 							ariaLabel={m.common_microphone()}

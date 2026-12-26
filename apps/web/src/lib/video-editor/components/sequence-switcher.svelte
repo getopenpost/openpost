@@ -88,9 +88,10 @@
 	{/if}
 	{#if renaming}
 		<Input
+			size="xs"
 			bind:ref={renameInput}
 			bind:value={renaming.draft}
-			class="h-7 w-32 rounded border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-2 py-0 text-xs text-[var(--video-editor-field-text)] md:text-xs"
+			class="w-32"
 			aria-label={m.common_rename()}
 			onblur={() => finishRename(true)}
 			onkeydown={(event) => {

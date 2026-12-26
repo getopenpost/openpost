@@ -126,6 +126,7 @@
 					onChange={commitBackground}
 				/>
 				<Input
+					size="xs"
 					id={`${id}-background`}
 					type="text"
 					class="min-w-0 flex-1 font-mono uppercase"

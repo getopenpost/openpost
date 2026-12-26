@@ -173,7 +173,8 @@
 				<label class="min-w-0 space-y-1 text-xs">
 					<span>{m.common_start()}</span>
 					<Input
-						class="h-8 text-sm tabular-nums"
+						size="sm"
+						class="tabular-nums"
 						value={time(active.start)}
 						aria-label={m.common_start()}
 						disabled={locked || activeCreated}
@@ -187,7 +188,8 @@
 				<label class="min-w-0 space-y-1 text-xs">
 					<span>{m.common_end()}</span>
 					<Input
-						class="h-8 text-sm tabular-nums"
+						size="sm"
+						class="tabular-nums"
 						value={time(active.end)}
 						aria-label={m.common_end()}
 						disabled={locked || activeCreated}

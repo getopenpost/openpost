@@ -223,6 +223,7 @@
 	<label class="mt-1 flex items-center justify-between gap-2 text-xs">
 		<span class="text-[var(--video-editor-muted)]">{label}</span>
 		<AppSelect
+			size="xs"
 			value={shapeValue}
 			options={[
 				{ value: 'ellipse', label: m.common_ellipse() },
@@ -230,7 +231,7 @@
 			]}
 			ariaLabel={label}
 			{disabled}
-			class="h-[var(--editor-22,22px)] text-xs"
+			class="w-full"
 			onValueChange={(value) => oncommit('shape', value)}
 		/>
 	</label>
@@ -259,7 +260,7 @@
 		{@const label = param ? gpuParamLabel(param) : name}
 		<button
 			type="button"
-			class="flex h-[var(--editor-22,22px)] min-w-0 flex-1 items-center justify-center gap-1.5 rounded border border-[var(--video-editor-border)] px-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-40 {active
+			class="flex h-6 min-w-0 flex-1 items-center justify-center gap-1.5 rounded border border-[var(--video-editor-border)] px-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-40 {active
 				? 'border-transparent bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
 				: 'hover:bg-[var(--video-editor-control-hover)]'}"
 			aria-pressed={active}

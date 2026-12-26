@@ -37,7 +37,7 @@
 		{#if gradable}
 			<button
 				type="button"
-				class="mb-1 flex h-7 w-full items-center justify-center rounded border border-[var(--video-editor-border)] text-[12px] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+				class="mb-1 flex h-7 w-full items-center justify-center rounded border border-[var(--video-editor-border)] text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
 				onclick={() => void editorCommands.invoke('workspace.color')}
 				data-open-color-page
 			>

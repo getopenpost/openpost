@@ -214,7 +214,8 @@
 				{:else}
 					{@const code = draft}
 					<Textarea
-						class="field-sizing-fixed h-56 resize-y font-mono text-xs whitespace-pre md:text-xs"
+						size="xs"
+						class="field-sizing-fixed h-56 resize-y font-mono whitespace-pre"
 						dir="ltr"
 						spellcheck={false}
 						autocapitalize="off"

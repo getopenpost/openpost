@@ -18,7 +18,7 @@
 <footer
 	role={live ? 'status' : 'contentinfo'}
 	class={cn(
-		'flex h-[var(--editor-25,25px)] items-center gap-3 overflow-hidden border-t px-2 font-mono text-[10px] whitespace-nowrap tabular-nums',
+		'flex h-7 items-center gap-3 overflow-hidden border-t px-2 font-mono text-xs whitespace-nowrap tabular-nums',
 		className
 	)}
 	data-editor-status-line

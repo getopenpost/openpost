@@ -555,9 +555,10 @@
 						class="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
 					/>
 					<Input
+						size="xs"
 						bind:ref={searchInput}
 						bind:value={search}
-						class="h-8 ps-8 text-xs"
+						class="ps-8"
 						placeholder={m.image_editor_search_media()}
 						aria-label={m.image_editor_search_media()}
 						oninput={scheduleSearch}

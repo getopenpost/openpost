@@ -155,7 +155,8 @@
 						onreset={() => setValue(control, sourceValue(control))}
 					>
 						<Input
-							class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)] md:text-xs"
+							size="xs"
+							class="w-full min-w-0"
 							aria-label={control.name}
 							value={value(control)}
 							{@attach untrack(() => typing(control))}

@@ -117,7 +117,7 @@
 	<div class="flex flex-col px-2.5">
 		<ControlRow
 			label={m.video_editor_property_anchor()}
-			fieldsMinWidth="8.5rem"
+			fieldsMinWidth="9.5rem"
 			disabled={locked}
 			modified={!centered}
 			resetLabel={m.video_editor_property_reset_anchor()}
@@ -158,7 +158,7 @@
 							{...props}
 							type="button"
 							disabled={locked}
-							class="grid h-[var(--editor-22,22px)] flex-1 place-items-center rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
+							class="grid h-6 flex-1 place-items-center rounded-[var(--editor-radius,5px)] border border-field-border text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
 							aria-pressed={items.every((item) => item.transform?.[flip.property] === true)}
 							aria-label={flip.label}
 							onclick={() => toggleFlip(flip.property)}

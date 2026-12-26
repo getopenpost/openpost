@@ -512,12 +512,12 @@
 
 {#snippet sectionFooter(sectionId: string)}
 	{#if sectionId === 'stickers' && stickerStatus === 'error'}
-		<p class="flex h-full items-center gap-2 text-[11px] text-[var(--video-editor-danger-text)]">
+		<p class="flex h-full items-center gap-2 text-xs text-[var(--video-editor-danger-text)]">
 			<span class="min-w-0 truncate">{stickerError}</span>
 			<Button size="xs" variant="outline" onclick={loadStickerCatalog}>{m.common_retry()}</Button>
 		</p>
 	{:else if sectionId === 'animations' && lottieStatus === 'error'}
-		<p class="flex h-full items-center gap-2 text-[11px] text-[var(--video-editor-danger-text)]">
+		<p class="flex h-full items-center gap-2 text-xs text-[var(--video-editor-danger-text)]">
 			<span class="min-w-0 truncate">{lottieError}</span>
 			<Button
 				size="xs"
@@ -527,7 +527,7 @@
 			>
 		</p>
 	{:else if (sectionId === 'stickers' && stickerStatus === 'loading') || (sectionId === 'animations' && lottieStatus === 'loading' && lottieItems.length === 0)}
-		<p class="flex h-full items-center text-[11px] text-[var(--video-editor-muted)]" role="status">
+		<p class="flex h-full items-center text-xs text-[var(--video-editor-muted)]" role="status">
 			{m.common_loading()}
 		</p>
 	{:else}

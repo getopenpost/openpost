@@ -540,6 +540,7 @@
 						>
 							{#snippet icon()}<ThemeIcon role="camera" />{/snippet}
 							<AppSelect
+								size="sm"
 								value={cameraId}
 								options={[
 									{ value: '', label: m.record_device_default() },
@@ -553,7 +554,7 @@
 									cameraId = v;
 									preferences.set('cameraDeviceId', v);
 								}}
-								class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+								class="w-full min-w-0"
 							/>
 						</SourceTile>
 						<SourceTile
@@ -566,6 +567,7 @@
 						>
 							{#snippet icon()}<ProtectedIcon icon="editor-voiceover" />{/snippet}
 							<AppSelect
+								size="sm"
 								value={micId}
 								options={[
 									{ value: '', label: m.record_device_default() },
@@ -579,7 +581,7 @@
 									micId = v;
 									preferences.set('microphoneDeviceId', v);
 								}}
-								class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+								class="w-full min-w-0"
 							/>
 						</SourceTile>
 					</div>
@@ -603,6 +605,7 @@
 								<div class="flex min-w-0 flex-col gap-1 text-xs">
 									<span>{m.video_editor_export_resolution()}</span>
 									<AppSelect
+										size="sm"
 										value={videoResolution}
 										options={[
 											{ value: '720p', label: '1280 × 720' },
@@ -611,12 +614,13 @@
 										]}
 										ariaLabel={m.video_editor_export_resolution()}
 										onValueChange={setVideoResolution}
-										class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+										class="w-full min-w-0"
 									/>
 								</div>
 								<div class="flex min-w-0 flex-col gap-1 text-xs">
 									<span>{m.video_editor_media_info_frame_rate()}</span>
 									<AppSelect
+										size="sm"
 										value={videoFrameRate}
 										options={[
 											{ value: '24', label: '24 fps' },
@@ -628,13 +632,14 @@
 											videoFrameRate = value;
 											preferences.set('videoFrameRate', selectedFrameRate());
 										}}
-										class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+										class="w-full min-w-0"
 									/>
 								</div>
 								{#if includeCamera}
 									<div class="flex min-w-0 flex-col gap-1 text-xs">
 										<span>{m.video_editor_record_camera_facing()}</span>
 										<AppSelect
+											size="sm"
 											value={cameraFacingMode}
 											options={[
 												{ value: 'default', label: m.record_device_default() },
@@ -643,7 +648,7 @@
 											]}
 											ariaLabel={m.video_editor_record_camera_facing()}
 											onValueChange={setCameraFacingMode}
-											class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+											class="w-full min-w-0"
 										/>
 									</div>
 								{/if}
@@ -656,6 +661,7 @@
 									<div class="flex min-w-0 flex-col gap-1 text-xs">
 										<span>{m.video_editor_record_cursor_mode()}</span>
 										<AppSelect
+											size="sm"
 											value={cursorMode}
 											options={[
 												{ value: 'always', label: m.video_editor_record_cursor_always() },
@@ -664,7 +670,7 @@
 											]}
 											ariaLabel={m.video_editor_record_cursor_mode()}
 											onValueChange={setCursorMode}
-											class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+											class="w-full min-w-0"
 										/>
 									</div>
 								{/if}
@@ -696,6 +702,7 @@
 							<div class="flex min-w-0 flex-col gap-1 text-xs">
 								<span>{m.common_countdown()}</span>
 								<AppSelect
+									size="sm"
 									value={countdown}
 									options={[
 										{ value: '0', label: m.video_editor_record_countdown_off() },
@@ -720,12 +727,13 @@
 											value === '10' ? 10 : value === '5' ? 5 : value === '3' ? 3 : 0
 										);
 									}}
-									class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+									class="w-full min-w-0"
 								/>
 							</div>
 							<div class="flex min-w-0 flex-col gap-1 text-xs">
 								<span>{m.video_editor_record_planned()}</span>
 								<AppSelect
+									size="sm"
 									value={plannedMinutes}
 									options={[
 										{
@@ -753,7 +761,7 @@
 											value === '30' ? 30 : value === '15' ? 15 : value === '2' ? 2 : 5
 										);
 									}}
-									class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
+									class="w-full min-w-0"
 								/>
 							</div>
 						</div>

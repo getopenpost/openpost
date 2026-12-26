@@ -46,7 +46,8 @@
 	onreset={() => defaultValue !== undefined && onchange(defaultValue)}
 >
 	<AppSelect
-		class="h-[var(--editor-22,22px)] min-w-0 flex-1 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+		size="xs"
+		class="min-w-0 flex-1"
 		value={value ?? undefined}
 		{options}
 		placeholder={m.common_mixed()}

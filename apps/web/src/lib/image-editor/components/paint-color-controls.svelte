@@ -29,6 +29,7 @@
 <div class="flex min-w-0 flex-wrap items-center gap-1" data-testid="image-editor-paint-colors">
 	<div class="w-24 min-w-0 flex-1 sm:w-32 sm:flex-none">
 		<ColorPicker
+			size="xs"
 			label={gradient ? m.common_start_color() : m.image_editor_foreground_color()}
 			value={primary}
 			{brandColors}
@@ -52,6 +53,7 @@
 		</Button>
 		<div class="w-24 min-w-0 flex-1 sm:w-32 sm:flex-none">
 			<ColorPicker
+				size="xs"
 				label={m.common_end_color()}
 				value={secondary}
 				{brandColors}

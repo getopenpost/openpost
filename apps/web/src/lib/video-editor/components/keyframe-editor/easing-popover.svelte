@@ -271,7 +271,7 @@
 							onclick={() => onapply(entry.id)}
 						>
 							<EasingCurve easing={entry.id} width={52} height={32} class="easing-tile-curve" />
-							<span class="w-full truncate text-center text-[11px] leading-tight">
+							<span class="w-full truncate text-center text-xs leading-tight">
 								{easingLabel(entry.id)}
 							</span>
 						</button>
@@ -282,7 +282,7 @@
 		<div class="border-t border-[var(--video-editor-border)]">
 			<button
 				type="button"
-				class="flex h-8 w-full items-center gap-2 px-3 text-start text-[12px] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-focus)]"
+				class="flex h-8 w-full items-center gap-2 px-3 text-start text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-focus)]"
 				aria-expanded={customOpen}
 				data-easing-custom-toggle
 				onclick={() => (customToggled = !customOpen)}
@@ -347,7 +347,8 @@
 						{/each}
 						<div class="col-span-2 mt-1 flex gap-1">
 							<Input
-								class="h-7 min-w-0 flex-1 rounded border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 py-0 text-[12px] text-[var(--video-editor-field-text)] shadow-none focus-visible:border-[var(--video-editor-focus-border)] focus-visible:ring-0 md:text-[12px]"
+								size="xs"
+								class="min-w-0 flex-1"
 								placeholder={suggestedCustomPresetName(saved)}
 								aria-label={m.video_editor_easing_save_name()}
 								bind:value={saveName}
@@ -357,7 +358,7 @@
 							/>
 							<button
 								type="button"
-								class="h-7 shrink-0 rounded border border-[var(--video-editor-border)] px-2 text-[12px] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+								class="h-7 shrink-0 rounded border border-[var(--video-editor-border)] px-2 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 								onclick={saveCurrent}>{m.common_save()}</button
 							>
 						</div>
@@ -367,7 +368,7 @@
 		</div>
 		{#if saved.length > 0}
 			<div class="border-t border-[var(--video-editor-border)] px-2 pt-1.5 pb-2" data-easing-saved>
-				<p class="px-1 pb-1 text-[12px] text-[var(--video-editor-muted)]">
+				<p class="px-1 pb-1 text-xs text-[var(--video-editor-muted)]">
 					{m.video_editor_easing_saved()}
 				</p>
 				<div class="flex flex-wrap gap-1">
@@ -387,7 +388,7 @@
 											width={26}
 											height={18}
 										/>
-										<span class="max-w-24 truncate text-[12px]">{preset.name}</span>
+										<span class="max-w-24 truncate text-xs">{preset.name}</span>
 									</button>
 								{/snippet}
 							</Tip>

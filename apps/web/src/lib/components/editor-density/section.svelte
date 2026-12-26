@@ -63,12 +63,10 @@
 	data-editor-section={id}
 	data-open={effectiveOpen}
 >
-	<div
-		class="flex min-h-[var(--editor-25,25px)] items-center gap-1 pe-1.5 [@media(pointer:coarse)]:min-h-11"
-	>
+	<div class="flex min-h-7 items-center gap-1 pe-1.5 [@media(pointer:coarse)]:min-h-11">
 		<button
 			type="button"
-			class="flex min-h-[var(--editor-25,25px)] min-w-0 flex-1 items-center gap-1.5 ps-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+			class="flex min-h-7 min-w-0 flex-1 items-center gap-1.5 ps-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
 			aria-expanded={effectiveOpen}
 			aria-controls={contentId}
 			{disabled}

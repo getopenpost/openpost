@@ -274,6 +274,7 @@
 				<label class="grid gap-1 text-xs">
 					<span>{m.common_shadow_color()}</span>
 					<ColorPicker
+						size="xs"
 						label={m.common_shadow_color()}
 						value={shadow.color}
 						disabled={!editor.canEdit || layerLocked}
@@ -377,6 +378,7 @@
 			<label class="grid gap-1 text-xs">
 				<span class="font-medium text-muted-foreground">{m.common_blend_mode()}</span>
 				<AppSelect
+					size="xs"
 					value={currentEffects().blend_mode}
 					ariaLabel={m.common_blend_mode()}
 					disabled={!editor.canEdit || layerLocked}
@@ -408,6 +410,7 @@
 					{#if stroke}
 						<div class="space-y-3 border-t p-2">
 							<ColorPicker
+								size="xs"
 								label={m.common_border_color()}
 								value={stroke.color}
 								disabled={!editor.canEdit || layerLocked}
@@ -427,6 +430,7 @@
 									{/if}
 								</span>
 								<AppSelect
+									size="xs"
 									value={stroke.position}
 									ariaLabel={m.image_editor_border_position()}
 									disabled={!editor.canEdit || layerLocked}
@@ -486,6 +490,7 @@
 					<label class="grid gap-1 text-xs">
 						<span class="font-medium text-muted-foreground">{m.image_editor_mask()}</span>
 						<AppSelect
+							size="xs"
 							value={layer.mask?.shape ?? 'none'}
 							ariaLabel={m.image_editor_mask()}
 							disabled={!editor.canEdit || layerLocked}

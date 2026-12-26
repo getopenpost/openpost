@@ -424,6 +424,7 @@
 												{m.common_line_height()}
 											</span>
 											<Input
+												size="xs"
 												type="number"
 												min="0.5"
 												max="4"
@@ -443,6 +444,7 @@
 												{m.common_letter_spacing()}
 											</span>
 											<Input
+												size="xs"
 												type="number"
 												min="-20"
 												max="100"
@@ -463,6 +465,7 @@
 											{m.image_editor_text_curve()}
 										</span>
 										<AppSelect
+											size="xs"
 											value={layer.text.curve?.type ?? 'none'}
 											ariaLabel={m.image_editor_text_curve()}
 											disabled={!editor.canEdit || layerLocked}
@@ -527,6 +530,7 @@
 										</div>
 										<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
 											<ColorPicker
+												size="xs"
 												label={m.common_stroke()}
 												value={layer.text.stroke_color?.slice(0, 7) || '#000000'}
 												disabled={!editor.canEdit || layerLocked}
@@ -544,6 +548,7 @@
 												onCommit={(value) => editor.rememberColor(value)}
 											/>
 											<Input
+												size="xs"
 												type="number"
 												min="0"
 												max="32"
@@ -577,6 +582,7 @@
 											{/if}
 										</div>
 										<ColorPicker
+											size="xs"
 											label={m.image_editor_highlight()}
 											value={layer.text.highlight_color?.slice(0, 7) || '#ffffff'}
 											disabled={!editor.canEdit || layerLocked}
@@ -591,6 +597,7 @@
 											{m.image_editor_text_wrapping()}
 										</span>
 										<AppSelect
+											size="xs"
 											value={layer.text.wrap ?? 'word'}
 											ariaLabel={m.image_editor_text_wrapping()}
 											disabled={!editor.canEdit || layerLocked}
@@ -612,6 +619,7 @@
 						<label class="grid gap-1 text-xs">
 							<span class="font-medium text-muted-foreground">{m.image_editor_shape_kind()}</span>
 							<AppSelect
+								size="xs"
 								value={layer.shape.kind}
 								ariaLabel={m.image_editor_shape_kind()}
 								disabled={!editor.canEdit || layerLocked}
@@ -661,6 +669,7 @@
 								</Button>
 							</div>
 							<ColorPicker
+								size="xs"
 								label={m.image_editor_fill()}
 								value={layer.shape.fill}
 								disabled={!editor.canEdit || layerLocked}
@@ -699,6 +708,7 @@
 							</div>
 							<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] items-end gap-2">
 								<ColorPicker
+									size="xs"
 									label={m.common_stroke()}
 									value={layer.shape.stroke}
 									disabled={!editor.canEdit || layerLocked}
@@ -720,6 +730,7 @@
 									onCommit={(value) => editor.rememberColor(value)}
 								/>
 								<Input
+									size="xs"
 									type="number"
 									min="0"
 									max="64"
@@ -744,6 +755,7 @@
 						<label class="grid gap-1 text-xs">
 							<span class="font-medium text-muted-foreground">{m.common_corner_radius()}</span>
 							<Input
+								size="xs"
 								type="number"
 								min="0"
 								class="tabular-nums"
@@ -779,6 +791,7 @@
 						<label class="grid gap-1 text-xs">
 							<span class="font-medium text-muted-foreground">{m.image_editor_fit()}</span>
 							<AppSelect
+								size="xs"
 								value={layer.image.fit}
 								ariaLabel={m.image_editor_fit()}
 								disabled={!editor.canEdit || layerLocked}
@@ -858,6 +871,7 @@
 											<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1 text-xs">
 												<span class="text-muted-foreground">{label}</span>
 												<Input
+													size="xs"
 													type="number"
 													min="0"
 													max="100"
@@ -999,6 +1013,7 @@
 									<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1">
 										<span class="text-xs font-medium text-muted-foreground">{label}</span>
 										<Input
+											size="xs"
 											type="number"
 											class="tabular-nums"
 											min={key === 'width' || key === 'height' ? 1 : undefined}
@@ -1106,6 +1121,7 @@
 								{m.image_editor_layer_name()}
 							</label>
 							<Input
+								size="xs"
 								id="layer-name"
 								value={layer.name}
 								disabled={!editor.canEdit}

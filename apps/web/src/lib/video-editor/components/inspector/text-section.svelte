@@ -327,7 +327,7 @@
 					<button
 						{...menuProps}
 						type="button"
-						class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+						class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
 						aria-label={m.video_editor_text_more_actions()}
 					>
 						<ThemeIcon role="more-horizontal" class="size-3.5" />
@@ -368,8 +368,9 @@
 				<!-- No paint containment: it would clip the focus ring. -->
 				<div class="mt-1 mb-1.5 h-20 w-full" style:contain="size layout style">
 					<Textarea
+						size="xs"
 						disabled={locked}
-						class="h-full w-full resize-none overflow-y-auto text-xs leading-relaxed"
+						class="h-full w-full resize-none overflow-y-auto"
 						style="field-sizing:fixed"
 						value={span ? span.text : (primary.text ?? '')}
 						aria-label={span ? spanLabel(activeSpan, spans.length) : m.video_editor_tool_text()}
@@ -426,7 +427,7 @@
 				<button
 					type="button"
 					disabled={locked}
-					class="h-[var(--editor-22,22px)] min-w-0 flex-1 truncate rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] px-1.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
+					class="h-6 min-w-0 flex-1 truncate rounded-[var(--editor-radius,5px)] border border-field-border px-1.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
 					class:italic={toggle.key === 'italic'}
 					class:underline={toggle.key === 'underline'}
 					aria-pressed={toggle.on}

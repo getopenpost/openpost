@@ -959,18 +959,11 @@
 	}
 
 	:global(.wheel-chip) {
-		height: 1.375rem;
-		width: 100%;
 		min-width: 0;
-		border: 1px solid var(--video-editor-border);
-		border-radius: 0.25rem;
-		background: var(--video-editor-field);
 		padding-inline: 0;
-		color: var(--video-editor-field-text);
-		font-size: 12px;
-		font-variant-numeric: tabular-nums;
+	}
+	:global(.wheel-chip input) {
 		text-align: center;
-		outline: none;
 	}
 	:global(.wheel-chip-red) {
 		box-shadow: inset 0 -2px 0 var(--video-editor-scope-red);
@@ -980,9 +973,6 @@
 	}
 	:global(.wheel-chip-blue) {
 		box-shadow: inset 0 -2px 0 var(--video-editor-scope-blue);
-	}
-	:global(.wheel-chip:focus-visible) {
-		border-color: var(--video-editor-focus-border);
 	}
 
 	:global(.wheel-thumb) {

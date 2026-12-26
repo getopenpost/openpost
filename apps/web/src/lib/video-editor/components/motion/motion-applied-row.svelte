@@ -81,7 +81,7 @@
 			<button
 				bind:this={easingAnchor}
 				type="button"
-				class="flex h-[var(--editor-22,22px)] min-w-0 flex-1 items-center gap-1.5 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1.5 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+				class="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded border border-field-border bg-[var(--video-editor-control)] px-1.5 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
 				aria-haspopup="dialog"
 				aria-expanded={easingOpen}
 				aria-label={m.video_editor_motion_easing_named({

@@ -1863,6 +1863,7 @@
 			>
 				<span class="hidden px-1 text-xs font-medium sm:inline">{m.image_editor_crop()}</span>
 				<AppSelect
+					size="xs"
 					value={crop.aspect}
 					ariaLabel={m.image_editor_crop_aspect()}
 					onValueChange={(value) => crop.setAspect(value)}
@@ -1875,7 +1876,7 @@
 						{ value: String(9 / 16), label: m.image_editor_crop_story() },
 						{ value: String(16 / 9), label: m.image_editor_crop_thumbnail() }
 					]}
-					class="h-7 w-32 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)] sm:w-36"
+					class="w-32 sm:w-36"
 				/>
 				<Button
 					variant="ghost"
@@ -2149,6 +2150,7 @@
 					<label class="grid gap-0.5 text-xs">
 						<span class="sr-only">{m.image_editor_gradient_style()}</span>
 						<AppSelect
+							size="xs"
 							value={editor.gradientType}
 							ariaLabel={m.image_editor_gradient_style()}
 							onValueChange={(value) => (editor.gradientType = value as ImageEditorGradientType)}
@@ -2162,7 +2164,7 @@
 								},
 								{ value: 'diamond', label: m.common_diamond() }
 							]}
-							class="h-7 w-36 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)]"
+							class="w-36"
 						/>
 					</label>
 					<Button

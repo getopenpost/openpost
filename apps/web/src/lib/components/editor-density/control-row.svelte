@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
-	 * The 28px editor control row: sentence-case label (truncates, full text
+	 * The 28px editor control row around 24px controls: sentence-case label (truncates, full text
 	 * in the tooltip), the control, then two fixed affordance slots so values
-	 * line up down a panel: the keyframe diamond (only for animatable values)
+	 * line up down a panel (rows without slots keep the same end edge): the keyframe diamond (only for animatable values)
 	 * and the reset arrow (only while the value differs from its default).
 	 *
 	 * Rows are layout only. Use NumberControl, SwitchRow, SelectRow,
@@ -46,7 +46,10 @@
 		 */
 		overridden?: boolean;
 		resetLabel?: string;
-		/** Reserve the keyframe and reset slots (false puts the control at the edge). */
+		/**
+		 * Show the keyframe and reset slots. Without them the control still ends
+		 * on the shared column edge, unless `fieldsMinWidth` lets it wrap.
+		 */
 		affordances?: boolean;
 		/** Makes the label a scrub handle (NumberControl passes its scrub gesture). */
 		labelAttachment?: Attachment<HTMLElement>;
@@ -104,9 +107,12 @@
 	</Tip>
 	<!-- The control and its affordances wrap under the label together. -->
 	<div
-		class="flex min-w-0 flex-1 items-center gap-1.5"
+		class={cn(
+			'flex min-w-0 flex-1 items-center gap-1',
+			!affordances && !fieldsMinWidth && 'pe-13 [@media(pointer:coarse)]:pe-0'
+		)}
 		style:min-width={fieldsMinWidth && affordances
-			? `calc(${fieldsMinWidth} + 3.5rem)`
+			? `calc(${fieldsMinWidth} + 3.25rem)`
 			: fieldsMinWidth}
 	>
 		<div class="flex min-w-0 flex-1 items-center gap-1">
@@ -114,16 +120,16 @@
 		</div>
 		{#if affordances}
 			<span
-				class="flex h-[22px] min-w-[22px] shrink-0 items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+				class="flex h-6 min-w-6 shrink-0 items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 			>
 				{#if keyframe}{@render keyframe()}{/if}
 			</span>
-			<span class="grid size-[22px] shrink-0 place-items-center [@media(pointer:coarse)]:size-11">
+			<span class="-ms-1 grid size-6 shrink-0 place-items-center [@media(pointer:coarse)]:size-11">
 				{#if modified && onreset}
 					<button
 						type="button"
 						{disabled}
-						class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+						class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
 						aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
 						data-editor-control-reset
 						onclick={onreset}

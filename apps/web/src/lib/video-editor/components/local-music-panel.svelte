@@ -301,9 +301,10 @@
 				onValueChange={selectPreset}
 			>
 				<Select.Trigger
+					size="xs"
 					id="local-music-preset"
 					aria-label={m.common_starting_point()}
-					class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)] data-placeholder:text-[var(--video-editor-muted)]"
+					class="mt-0.5 w-full"
 				>
 					<span class="truncate">{selectedPresetLabel}</span>
 				</Select.Trigger>
@@ -322,8 +323,9 @@
 				{m.video_editor_local_music_prompt()}
 			</label>
 			<Textarea
+				size="xs"
 				id="local-music-prompt"
-				class="mt-0.5 min-h-20 resize-y rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-1.5 text-xs leading-relaxed text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)] focus-visible:border-[var(--video-editor-focus-border)]"
+				class="mt-0.5 min-h-20 resize-y"
 				bind:value={prompt}
 				disabled={generating}
 				maxlength={1000}
@@ -362,9 +364,10 @@
 					onValueChange={changeQuality}
 				>
 					<Select.Trigger
+						size="xs"
 						id="local-music-quality"
 						aria-label={m.common_quality()}
-						class="mt-0.5 h-8 w-full min-w-0 justify-between overflow-hidden rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)]"
+						class="mt-0.5 w-full min-w-0 overflow-hidden"
 					>
 						<span class="min-w-0 truncate pe-1 text-start">
 							{audioQuality === 'high' ? m.common_high() : m.video_editor_local_music_standard()}

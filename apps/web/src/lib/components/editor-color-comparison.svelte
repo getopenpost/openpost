@@ -59,7 +59,7 @@
 			<button
 				type="button"
 				class="flex items-center justify-center gap-1 rounded-[3px] [@media(pointer:coarse)]:min-h-11 {compact
-					? 'min-h-[22px] px-1.5 text-xs'
+					? 'min-h-6 px-1.5 text-xs'
 					: 'min-h-9 px-2 text-xs'}"
 				class:text-[var(--video-editor-selection-text,var(--secondary-foreground))]={mode ===
 					option.id}

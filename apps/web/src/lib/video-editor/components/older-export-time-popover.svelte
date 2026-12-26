@@ -83,7 +83,8 @@
 <div class="space-y-2" data-older-export-time-form>
 	{#if receipts.length > 1}
 		<AppSelect
-			class="h-7 w-full rounded px-2 text-xs [@media(pointer:coarse)]:h-11"
+			size="xs"
+			class="w-full"
 			value={activeReceipt?.exportId}
 			options={receipts.map((receipt) => ({
 				value: receipt.exportId,
@@ -104,8 +105,9 @@
 	{/if}
 	<div class="flex items-center gap-1.5">
 		<Input
+			size="xs"
 			bind:ref={inputEl}
-			class="h-7 flex-1 rounded px-2 font-mono text-xs tabular-nums"
+			class="flex-1 font-mono tabular-nums"
 			placeholder="26:30"
 			aria-label={m.video_editor_go_to_older_export_time()}
 			spellcheck="false"

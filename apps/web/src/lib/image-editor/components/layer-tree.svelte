@@ -669,7 +669,8 @@
 									{#if renamingID === item.id}
 										<Input
 											{@attach focusInput}
-											class="h-7 min-w-0 flex-1 bg-background px-1.5 text-sm md:text-xs lg:text-xs [@media(pointer:coarse)]:text-sm"
+											size="xs"
+											class="min-w-0 flex-1"
 											bind:value={renameDraft}
 											maxlength={120}
 											onclick={(event) => event.stopPropagation()}

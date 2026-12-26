@@ -182,7 +182,8 @@
 		</h2>
 	{:else if editing}
 		<Input
-			class="h-6 min-w-0 flex-1 rounded border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-1.5 text-sm text-[var(--video-editor-field-text)]"
+			size="xs"
+			class="min-w-0 flex-1"
 			aria-label={m.video_editor_inspector_rename()}
 			value={primary.label}
 			maxlength={120}

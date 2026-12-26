@@ -1380,10 +1380,11 @@
 					class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
 				/>
 				<Input
+					size="xs"
 					type="search"
 					bind:value={query}
 					placeholder={m.image_editor_search_media()}
-					class="h-8 w-full rounded-md border border-field-border bg-field ps-7 pe-2 text-xs text-field-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+					class="w-full ps-7 pe-2"
 				/>
 			</label>
 			{#if onimport}
@@ -1475,10 +1476,7 @@
 							{m.video_editor_media_filter()}
 						</span>
 						<Select.Root type="single" value={filter} onValueChange={changeFilter}>
-							<Select.Trigger
-								aria-label={m.video_editor_media_filter()}
-								class="h-[25px]! w-full! rounded-md! border-field-border! bg-field! px-1.5! py-0! text-xs! text-field-foreground! shadow-none! hover:translate-y-0! hover:bg-field-hover! aria-expanded:translate-y-0!"
-							>
+							<Select.Trigger size="xs" aria-label={m.video_editor_media_filter()} class="w-full">
 								{filter === 'all'
 									? m.common_all_media()
 									: filter === 'video'
@@ -1505,10 +1503,7 @@
 							{m.video_editor_media_sort()}
 						</span>
 						<Select.Root type="single" value={sort} onValueChange={changeSort}>
-							<Select.Trigger
-								aria-label={m.video_editor_media_sort()}
-								class="h-[25px]! w-full! rounded-md! border-field-border! bg-field! px-1.5! py-0! text-xs! text-field-foreground! shadow-none! hover:translate-y-0! hover:bg-field-hover! aria-expanded:translate-y-0!"
-							>
+							<Select.Trigger size="xs" aria-label={m.video_editor_media_sort()} class="w-full">
 								{sort === 'added'
 									? m.video_editor_media_sort_added()
 									: sort === 'recorded'
@@ -1760,7 +1755,7 @@
 			<Button
 				size="sm"
 				variant="ghost"
-				class="h-[25px]! shrink-0 px-2! text-xs!"
+				class="h-6! shrink-0 px-2! text-xs!"
 				onclick={() => mediaRecovery.show()}
 			>
 				{m.video_editor_speech_review()}
@@ -1827,8 +1822,9 @@
 									</span>
 									{#if editingSequenceId === sequence.id}
 										<Input
+											size="xs"
 											bind:ref={sequenceRenameInput}
-											class="h-8 min-w-0 flex-1 bg-field px-2 text-xs text-field-foreground"
+											class="min-w-0 flex-1"
 											aria-label={m.common_rename()}
 											bind:value={sequenceNameDraft}
 											onblur={() => commitSequenceRename(sequence)}
@@ -2040,7 +2036,7 @@
 											{/if}
 											{#if assetViewMode === 'grid' && ready && media.duration > 0}
 												<span
-													class="absolute end-1 bottom-1 rounded bg-[var(--video-editor-overlay)] px-1.5 py-0.5 font-mono text-[11px] leading-none font-medium text-[var(--video-editor-overlay-text)] tabular-nums"
+													class="absolute end-1 bottom-1 rounded bg-[var(--video-editor-overlay)] px-1.5 py-0.5 font-mono text-xs leading-none font-medium text-[var(--video-editor-overlay-text)] tabular-nums"
 												>
 													{formatMediaDuration(media.duration)}
 												</span>
@@ -2070,7 +2066,7 @@
 													<span class="truncate">{sourceIssueLabel(issue)}</span>
 												</span>
 											{:else if ready && (assetViewMode === 'list' || media.duration <= 0)}
-												<span class="block truncate text-[11px] text-muted-foreground tabular-nums">
+												<span class="block truncate text-xs text-muted-foreground tabular-nums">
 													{formatMediaListSummary(media)}
 												</span>
 											{/if}

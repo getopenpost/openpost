@@ -95,7 +95,7 @@
 						<ThemeIcon role="menu" class="size-3.5" />
 						{#if timelineStore.markers.length > 0}
 							<span
-								class="absolute -end-0.5 -top-0.5 min-w-3.5 rounded-full bg-selection px-0.5 text-center text-[8px] leading-3.5 font-semibold text-selection-foreground [@media(pointer:coarse)]:end-1.5 [@media(pointer:coarse)]:top-1.5"
+								class="absolute -end-0.5 -top-0.5 min-w-3.5 rounded-full bg-selection px-0.5 text-center text-xs leading-3.5 font-semibold text-selection-foreground [@media(pointer:coarse)]:end-1.5 [@media(pointer:coarse)]:top-1.5"
 								aria-hidden="true"
 							>
 								{timelineStore.markers.length > 99 ? '99+' : timelineStore.markers.length}

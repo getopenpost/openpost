@@ -233,12 +233,12 @@
 
 <div class="space-y-1.5 px-2 py-1.5" data-testid="speed-ramp-editor">
 	<div class="flex items-center justify-between gap-2">
-		<span class="text-[10px] font-medium text-[var(--video-editor-muted)]"
+		<span class="text-xs font-medium text-[var(--video-editor-muted)]"
 			>{m.video_editor_clip_speed_curve()}</span
 		>
 		<button
 			type="button"
-			class="inline-flex h-[var(--editor-22,22px)] items-center gap-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-[10px] font-medium text-[var(--video-editor-muted)] hover:border-[var(--video-editor-focus-border)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-35"
+			class="inline-flex h-6 items-center gap-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-xs font-medium text-[var(--video-editor-muted)] hover:border-[var(--video-editor-focus-border)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-35"
 			disabled={!canAdd}
 			onclick={addPoint}
 		>
@@ -248,12 +248,12 @@
 	</div>
 
 	{#if collision && collision.item === item && collision.frame === timelineStore.currentFrame}
-		<p role="status" class="text-[10px] text-[var(--video-editor-muted)]">
+		<p role="status" class="text-xs text-[var(--video-editor-muted)]">
 			{m.video_editor_speed_point_occupied()}
 		</p>
 	{/if}
 	{#if blocked && !ripple}
-		<p role="status" class="text-[10px] text-[var(--video-editor-warning-text)]">
+		<p role="status" class="text-xs text-[var(--video-editor-warning-text)]">
 			{m.video_editor_clip_speed_ramp_blocked()}
 		</p>
 	{/if}
@@ -305,15 +305,16 @@
 
 		<div class="space-y-1">
 			<div
-				class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.75rem] gap-1 text-[9px] text-[var(--video-editor-muted)]"
+				class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.5rem] gap-1 text-xs text-[var(--video-editor-muted)]"
 			>
 				<span>{m.video_editor_marker_frame()}</span><span>{m.video_editor_clip_speed()}</span>
 				<span>{m.common_easing()}</span>
 			</div>
 			{#each points as point, index (point.id)}
 				{@const range = item ? speedPointSourceFrameRange(item, point.id) : null}
-				<div class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.75rem] items-center gap-1">
+				<div class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.5rem] items-center gap-1">
 					<Input
+						size="xs"
 						type="number"
 						min={range?.min}
 						max={range?.max}
@@ -321,7 +322,7 @@
 						value={point.sourceFrame}
 						disabled={!range}
 						aria-label={m.video_editor_speed_point_time({ index: index + 1 })}
-						class="h-[var(--editor-22,22px)] w-full rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-1 text-end text-[10px] text-[var(--video-editor-field-text)] tabular-nums outline-none focus:border-[var(--video-editor-focus-border)]"
+						class="w-full text-end tabular-nums"
 						onchange={(event) => {
 							updatePoint(point.id, { sourceFrame: event.currentTarget.valueAsNumber });
 							event.currentTarget.value = String(
@@ -334,35 +335,37 @@
 					/>
 					<div class="relative min-w-0">
 						<Input
+							size="xs"
 							type="number"
 							min="0.1"
 							max="16"
 							step="0.05"
 							value={point.speed}
 							aria-label={pointLabel(index)}
-							class="h-[var(--editor-22,22px)] w-full rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] py-1 ps-1.5 pe-4 text-end text-[10px] text-[var(--video-editor-field-text)] tabular-nums outline-none focus:border-[var(--video-editor-focus-border)]"
+							class="w-full ps-1.5 pe-4 text-end tabular-nums"
 							onchange={(event) =>
 								updatePoint(point.id, { speed: event.currentTarget.valueAsNumber })}
 						/>
 						<span
-							class="pointer-events-none absolute end-1 top-1/2 -translate-y-1/2 text-[8px] text-[var(--video-editor-muted)]"
+							class="pointer-events-none absolute end-1 top-1/2 -translate-y-1/2 text-xs text-[var(--video-editor-muted)]"
 							>×</span
 						>
 					</div>
 					<AppSelect
+						size="xs"
 						value={point.easing}
 						options={easingOptionsFor(point)}
 						ariaLabel={m.video_editor_keyframe_graph_segment_easing({
 							frame: point.sourceFrame
 						})}
-						class="h-[var(--editor-22,22px)] min-w-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-1 text-[9px] text-[var(--video-editor-field-text)] outline-none focus:border-[var(--video-editor-focus-border)]"
+						class="min-w-0"
 						onValueChange={(value) => {
 							if (isNamedEasing(value)) updatePoint(point.id, { easing: value });
 						}}
 					/>
 					<button
 						type="button"
-						class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+						class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 						aria-label={`${m.common_delete()} ${pointLabel(index)}`}
 						onclick={() => removePoint(point.id)}
 					>

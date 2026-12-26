@@ -18,6 +18,7 @@
 >
 	<span class="hidden px-1 text-xs font-medium sm:inline">{m.image_editor_eyedropper()}</span>
 	<AppSelect
+		size="xs"
 		value={editor.eyedropperTarget}
 		ariaLabel={m.image_editor_eyedropper_target()}
 		onValueChange={(value) => (editor.eyedropperTarget = value as ImageEditorColorTarget)}
@@ -39,7 +40,7 @@
 				label: m.image_editor_page_background()
 			}
 		]}
-		class="h-7 w-40 border-[var(--editor-border)] bg-[var(--editor-control)] text-[var(--editor-text)]"
+		class="w-40"
 	/>
 	<div
 		class="segments flex items-center gap-0.5 [--thumb-fill:var(--secondary)] [--thumb-shadow:none]"

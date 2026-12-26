@@ -14,7 +14,7 @@
 	 * `onbegin`, live `onValueChange`, then one `onValueCommit` or
 	 * `onValueCancel`.
 	 */
-	import { Input } from '@openpost/ui/components/input';
+	import * as InputGroup from '@openpost/ui/components/input-group';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { cn } from '#lib/utils.ts';
 	import { scrubGesture } from './scrub-gesture';
@@ -56,6 +56,7 @@
 		format?: (value: number) => string;
 		/** Custom parser for typed text; null rejects the draft. */
 		parse?: (text: string) => number | null;
+		/** Width of a box that does not fill its container; the unit adds its own room. */
 		valueWidth?: string;
 		resetValue?: number;
 		placeholder?: string;
@@ -72,12 +73,12 @@
 		/** Short leading label inside a boxed field (e.g. "X"); scrubs like the field. */
 		prefix?: string;
 		/**
-		 * Draws the field box around the input, the prefix and the unit, so the
-		 * unit sits inside the field and the whole box scrubs. The box fills its
-		 * container; `valueWidth` is ignored.
+		 * The box fills its container instead of taking `valueWidth`. Either way
+		 * the prefix and the unit sit inside it and the whole box scrubs.
 		 */
 		boxed?: boolean;
 		disabled?: boolean;
+		/** Classes for the box. */
 		class?: string;
 		onbegin?: () => void;
 		onValueChange?: (value: number) => void;
@@ -101,6 +102,10 @@
 		const joined = [suffixVisible ? suffixId : null, ariaDescribedBy].filter(Boolean).join(' ');
 		return joined === '' ? undefined : joined;
 	});
+
+	const boxWidth = $derived(
+		suffix === '' ? valueWidth : `calc(${valueWidth} + ${suffix.length}ch)`
+	);
 
 	function beginGesture(): void {
 		if (gestureActive) return;
@@ -220,23 +225,24 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -- decorative gesture wrapper extending the input's drag target; the input owns the ARIA contract -->
-<span
-	class={boxed
-		? 'flex h-[var(--editor-22,22px)] min-w-0 flex-1 cursor-ew-resize touch-none items-center gap-0.5 rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-1 text-[var(--video-editor-field-text)] transition-colors select-none focus-within:border-[var(--video-editor-focus-border)] focus-within:ring-1 focus-within:ring-[var(--video-editor-focus)] hover:border-[var(--video-editor-focus-border)] [@media(pointer:coarse)]:h-11'
-		: 'inline-flex shrink-0 cursor-ew-resize touch-none items-center select-none'}
-	class:opacity-50={boxed && disabled}
-	data-editor-number-field={boxed || undefined}
+<InputGroup.Root
+	size="xs"
+	role={undefined}
+	class={cn(
+		'cursor-ew-resize touch-none gap-0.5 px-(--field-gutter) tabular-nums select-none',
+		boxed ? 'flex-1' : 'w-auto shrink-0',
+		disabled && 'opacity-50',
+		className
+	)}
+	style={boxed ? undefined : `width: ${boxWidth};`}
+	data-editor-number-field
 	{@attach scrub}
 	ondblclick={handleDoubleClick}
 >
 	{#if prefix}
-		<span
-			aria-hidden="true"
-			class="shrink-0 text-[10px] font-medium text-[var(--video-editor-muted)]">{prefix}</span
-		>
+		<span aria-hidden="true" class="shrink-0 text-[var(--video-editor-muted)]">{prefix}</span>
 	{/if}
-	<Input
+	<InputGroup.Input
 		bind:ref={input}
 		type="text"
 		inputmode="decimal"
@@ -246,13 +252,7 @@
 		aria-describedby={describedBy}
 		{placeholder}
 		value={displayValue}
-		style={boxed ? undefined : `width: ${valueWidth};`}
-		class={cn(
-			'h-[var(--editor-22,22px)] shrink-0 cursor-ew-resize touch-none px-1 text-end text-[11px] tabular-nums select-none focus:cursor-text focus:select-auto [@media(pointer:coarse)]:h-11',
-			boxed &&
-				'h-full min-h-0 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-inherit shadow-none hover:bg-transparent focus-visible:border-0 focus-visible:bg-transparent focus-visible:ring-0 disabled:bg-transparent [@media(pointer:coarse)]:h-full [@media(pointer:coarse)]:min-h-0 [@media(pointer:coarse)]:min-w-0',
-			className
-		)}
+		class="cursor-ew-resize touch-none px-0 text-end select-none focus:cursor-text focus:select-auto [@media(pointer:coarse)]:min-w-0"
 		oninput={handleInput}
 		onkeydown={handleKeydown}
 		onkeyup={handleKeyup}
@@ -261,13 +261,8 @@
 		}}
 	/>
 	{#if suffixVisible}
-		<span
-			id={suffixId}
-			class={boxed
-				? 'shrink-0 text-[10px] whitespace-nowrap text-[var(--video-editor-muted)] tabular-nums select-none'
-				: 'shrink-0 ps-0.5 text-[11px] whitespace-nowrap tabular-nums select-none'}
-			class:opacity-60={!boxed && !disabled}
-			class:opacity-35={!boxed && disabled}>{suffix}</span
+		<span id={suffixId} class="shrink-0 whitespace-nowrap text-[var(--video-editor-muted)]"
+			>{suffix}</span
 		>
 	{/if}
-</span>
+</InputGroup.Root>

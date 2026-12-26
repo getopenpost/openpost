@@ -161,38 +161,44 @@ it('repeats the countdown over one uncut take', async () => {
 	expect(timers().every((timer) => timer.linkedGroupId === undefined)).toBe(true);
 });
 
-it('points out stretches of a studied recording where nobody moves', async () => {
+type MotionPart = readonly [kind: 'steady' | 'still', start: number, end: number];
+
+/** Saves what `media_parts` found in the ten-minute recording. */
+async function studyTake(parts: readonly MotionPart[]): Promise<void> {
 	const take = mediaPool.get('take');
 	if (!take) throw new Error('the recording is missing');
-	const part = (kind: 'steady' | 'still', start: number, end: number) => ({
-		kind,
-		start,
-		end,
-		settled: { start, end },
-		pauses: [],
-		drift: []
-	});
 	await savePersistedAnalysis('media_parts', 'take', analysisJobKey(take), {
 		range: { start: 0, end: 600 },
 		sampleSeconds: 1,
-		parts: [
-			part('steady', 0, 200),
-			part('still', 200, 220),
-			part('steady', 220, 400),
-			part('still', 400, 404),
-			part('steady', 404, 600)
-		]
+		parts: parts.map(([kind, start, end]) => ({
+			kind,
+			start,
+			end,
+			settled: { start, end },
+			pauses: [],
+			drift: []
+		}))
 	});
+}
 
-	/** Agents prepare a command before they run it; that is when the study is read. */
-	const warningsFor = async (raw: Parameters<typeof assemble>[0]) => {
-		const args = assembleCommand.args?.parse(raw);
-		if (!args) throw new Error('the command takes no arguments');
-		await assembleCommand.prepare?.(args);
-		return assembleCommand.run({ source: 'agent' }, args);
-	};
+/** Agents prepare a command before they run it; that is when the study is read. */
+async function assembleAsAgent(raw: Parameters<typeof assemble>[0]) {
+	const args = assembleCommand.args?.parse(raw);
+	if (!args) throw new Error('the command takes no arguments');
+	await assembleCommand.prepare?.(args);
+	return assembleCommand.run({ source: 'agent' }, args);
+}
+
+it('points out stretches of a studied recording where nobody moves', async () => {
+	await studyTake([
+		['steady', 0, 200],
+		['still', 200, 220],
+		['steady', 220, 400],
+		['still', 400, 404],
+		['steady', 404, 600]
+	]);
 	expect(
-		await warningsFor({
+		await assembleAsAgent({
 			segments: [{ name: 'Work', media: 'take.mp4', in: 60, seconds: 500, timer: { every: 45 } }]
 		})
 	).toMatchObject({
@@ -200,13 +206,40 @@ it('points out stretches of a studied recording where nobody moves', async () =>
 		warnings: [expect.stringContaining('"Work" uses 200.0 to 220.0 s of "take.mp4"')]
 	});
 	expect(
-		await warningsFor({
+		await assembleAsAgent({
 			mode: 'replace',
 			segments: [
 				{ name: 'Before', media: 'take.mp4', in: 60, out: 200 },
 				{ name: 'After', media: 'take.mp4', in: 220, out: 560 }
 			]
 		})
+	).toMatchObject({ ok: true, warnings: [] });
+});
+
+it('points out an exercise of a studied recording that the edit skips', async () => {
+	await studyTake([
+		['steady', 0, 50],
+		['steady', 100, 150],
+		['still', 150, 200],
+		['steady', 200, 250],
+		// Shorter than any clip in the edit, so it could not be used.
+		['steady', 260, 275],
+		['steady', 300, 350],
+		['steady', 400, 450],
+		['steady', 500, 550]
+	]);
+	const exercise = (start: number) => ({ media: 'take.mp4', in: start, seconds: 40 });
+	const skipped = await assembleAsAgent({ segments: [105, 305, 405].map(exercise) });
+	expect(skipped).toMatchObject({
+		ok: true,
+		warnings: [expect.stringContaining('200.0 to 250.0 s')]
+	});
+	expect(
+		await assembleAsAgent({ mode: 'replace', segments: [105, 205, 305, 405].map(exercise) })
+	).toMatchObject({ ok: true, warnings: [] });
+	// A few highlights leave most of the recording out on purpose.
+	expect(
+		await assembleAsAgent({ mode: 'replace', segments: [5, 505].map(exercise) })
 	).toMatchObject({ ok: true, warnings: [] });
 });
 

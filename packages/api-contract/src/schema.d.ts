@@ -1116,6 +1116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analytics/top-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the posts behind each day
+         * @description Names the two posts that gained most on each day, or in each run of days, of a reporting window. Never contacts a provider.
+         */
+        get: operations["get-analytics-top-posts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/week": {
         parameters: {
             query?: never;
@@ -5878,7 +5898,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace or upsert publication renditions */
+        /** Add or update publication renditions */
         put: operations["upsert-publication-renditions"];
         post?: never;
         delete?: never;
@@ -5935,7 +5955,7 @@ export interface paths {
         put?: never;
         /**
          * Retry every retryable failed publication destination
-         * @description Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.
+         * @description Queues one delivery job for each failed destination that can be sent again. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.
          */
         post: operations["retry-failed-publication-renditions"];
         delete?: never;
@@ -8606,6 +8626,7 @@ export interface components {
              */
             readonly $schema?: string;
             activation_publication_id?: string;
+            /** @description First delivery job this action queued. Every destination has its own job, so read the publication for the outcome of all of them */
             job_id?: string;
             message: string;
             publication_id?: string;
@@ -10861,7 +10882,6 @@ export interface components {
             key: string;
             label: string;
             platform: string;
-            publication_id?: string;
             /** @description Date of the reading this change starts from, when days without a reading lie between */
             since?: string;
             /** Format: int64 */
@@ -11848,6 +11868,8 @@ export interface components {
              * @example https://example.com/error-log/abc123
              */
             instance?: string;
+            /** @description What stops a post from going out, for each account and field, when a request to publish or schedule it is refused. */
+            issues?: components["schemas"]["ValidationIssue"][] | null;
             /**
              * Format: int64
              * @description HTTP status code
@@ -12251,6 +12273,19 @@ export interface components {
             credential: unknown;
             /** @description Optional passkey label */
             name: string;
+        };
+        FirstCommentResponse: {
+            error_code?: string;
+            /** Format: int64 */
+            error_http_status?: number;
+            error_kind?: string;
+            error_message?: string;
+            external_id?: string;
+            /**
+             * @description publishing means the network has not confirmed the comment. OpenPost never sends it twice.
+             * @enum {string}
+             */
+            status: "publishing" | "published" | "failed";
         };
         FollowGrowthInputBody: {
             /**
@@ -13720,8 +13755,12 @@ export interface components {
             max_attempts: number;
             /** @description Job payload */
             payload?: string;
+            /** @description Network of that destination */
+            platform?: string;
             /** @description Publication associated with this job, when available */
             publication_id?: string;
+            /** @description Destination this job sends. Every destination of a publication has its own delivery job */
+            rendition_id?: string;
             /** @description Scheduled run time */
             run_at: string;
             /** @description Job status */
@@ -14453,7 +14492,7 @@ export interface components {
             content?: string;
             /** @description Referenced object ID */
             id: string;
-            /** @description Usage kind: publication, design, template, brand_asset, or brand_font */
+            /** @description Usage kind: publication, review, design, template, brand_asset, or brand_font */
             kind: string;
             /** @description User-visible usage label */
             label: string;
@@ -15575,6 +15614,13 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether this server can rewrite selected text */
             rewrite: boolean;
+        };
+        PostGain: {
+            /** @description Networks measured in the run, largest gain first */
+            platforms: string[];
+            publication_id: string;
+            /** Format: int64 */
+            value: number;
         };
         PostImportOverviewResponse: {
             /**
@@ -17555,6 +17601,8 @@ export interface components {
             error_retryable: boolean;
             external_id?: string;
             external_url?: string;
+            /** @description Delivery of the first comment, once its post is live. */
+            first_comment?: components["schemas"]["FirstCommentResponse"];
             id: string;
             media: components["schemas"]["MediaSummary"][] | null;
             media_inherited: boolean;
@@ -20282,6 +20330,33 @@ export interface components {
             readonly $schema?: string;
             is_favorite: boolean;
         };
+        TopPosts: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/TopPosts.json
+             */
+            readonly $schema?: string;
+            /** @description The day the measure gained most. Omitted when no day gained anything. */
+            best_day?: components["schemas"]["TopPostsSpan"];
+            /** @description Each post named above, once */
+            posts: components["schemas"]["TimelinePost"][];
+            /** @description Runs of step days from the first measured day. Runs in which no post gained anything are left out. */
+            spans: components["schemas"]["TopPostsSpan"][];
+        };
+        TopPostsSpan: {
+            /** @description First day (YYYY-MM-DD) in the Workspace timezone */
+            from: string;
+            /**
+             * Format: int64
+             * @description What every post that gained added together, including posts not listed
+             */
+            gained: number;
+            /** @description The posts that gained most, largest first */
+            posts: components["schemas"]["PostGain"][];
+            /** @description Last day (YYYY-MM-DD) in the Workspace timezone */
+            to: string;
+        };
         TopicDefinition: {
             critical_in_app: boolean;
             default_preference: components["schemas"]["ChannelPreference"];
@@ -21115,6 +21190,8 @@ export interface components {
             scope_id?: string;
             segment_id?: string;
             severity: string;
+            /** @description The account whose version of the post has this problem */
+            social_account_id?: string;
         };
         VerifyRecoveryCodeLoginInputBody: {
             /**
@@ -26549,6 +26626,77 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-analytics-top-posts": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+                /** @description Reporting window: 7, 30, 90, 365 days, or 0 for all time. Custom dates override days. */
+                days?: number;
+                /** @description Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to */
+                from?: string;
+                /** @description Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from */
+                to?: string;
+                /** @description Optional comma-separated social account IDs */
+                account_ids?: string;
+                /** @description What to rank posts by */
+                measure?: "visibility" | "engagement";
+                /** @description Days in each run */
+                step?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopPosts"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -44698,6 +44846,10 @@ export interface operations {
                 content_profile?: string;
                 /** @description Optional destination platform filter */
                 platform?: string;
+                /** @description Optional connected account filter. Lists posts with a version for that account */
+                social_account_id?: string;
+                /** @description Optional version filter. Lists only the post that holds this version */
+                rendition_id?: string;
                 /** @description Case-insensitive title or source-text search */
                 search?: string;
                 /** @description Opaque cursor for stable pagination in the order of the list */
@@ -44726,6 +44878,10 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "X-Activity-Count-Draft"?: string;
+                    "X-Activity-Count-Failed"?: string;
+                    "X-Activity-Count-Published"?: string;
+                    "X-Activity-Count-Scheduled"?: string;
                     "X-Has-More"?: boolean;
                     "X-Limit"?: number;
                     "X-Next-Cursor"?: string;

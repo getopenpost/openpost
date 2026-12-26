@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,6 +46,12 @@ func (h *MediaHandler) listMedia(ctx context.Context, input *ListMediaInput) (*L
 	total := int(total64)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to count media")
+	}
+	if total == 0 {
+		out := &ListMediaOutput{}
+		out.Body.Media = []MediaListItem{}
+		out.Body.Total = 0
+		return out, nil
 	}
 
 	query = h.applyListMediaSort(query, input.Sort)
@@ -174,50 +182,45 @@ func applyListMediaDimensionFilter(query *bun.SelectQuery, input *ListMediaInput
 	return query, nil
 }
 
+var mediaUsedConditions = []string{
+	"EXISTS (SELECT 1 FROM publication_segment_media psm WHERE psm.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM rendition_segment_media rsm WHERE rsm.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM rendition_media rm WHERE rm.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM publication_assets pa WHERE pa.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM renditions r WHERE r.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(r.settings_json) && ARRAY[media_attachment.id]::text[])",
+	"EXISTS (SELECT 1 FROM publication_segments ps WHERE ps.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(ps.settings_json) && ARRAY[media_attachment.id]::text[])",
+	"EXISTS (SELECT 1 FROM rendition_segments rs WHERE rs.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(rs.settings_json) && ARRAY[media_attachment.id]::text[])",
+	"EXISTS (SELECT 1 FROM publication_segment_media psm WHERE psm.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(psm.settings_json) && ARRAY[media_attachment.id]::text[])",
+	"EXISTS (SELECT 1 FROM rendition_segment_media rsm WHERE rsm.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(rsm.settings_json) && ARRAY[media_attachment.id]::text[])",
+	"EXISTS (SELECT 1 FROM design_media_references r JOIN design_documents d ON d.id = r.design_document_id WHERE r.media_id = media_attachment.id AND d.deleted_at IS NULL)",
+	"EXISTS (SELECT 1 FROM design_revision_media_references r JOIN design_revisions v ON v.id = r.revision_id JOIN design_documents d ON d.id = v.design_document_id WHERE r.media_id = media_attachment.id AND d.deleted_at IS NULL)",
+	"EXISTS (SELECT 1 FROM design_template_media_references r WHERE r.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM screenshot_template_media_references r WHERE r.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM screenshot_template_recipe_media_references r WHERE r.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM brand_fonts bf WHERE bf.media_id = media_attachment.id)",
+	"EXISTS (SELECT 1 FROM design_documents d WHERE d.cover_preview_media_id = media_attachment.id AND d.deleted_at IS NULL)",
+	"EXISTS (SELECT 1 FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.preview_media_id = media_attachment.id AND d.deleted_at IS NULL)",
+	"EXISTS (SELECT 1 FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.latest_export_media_id = media_attachment.id AND d.deleted_at IS NULL)",
+	"EXISTS (SELECT 1 FROM design_templates t WHERE t.preview_media_id = media_attachment.id)",
+}
+
 func applyListMediaFeatureFilter(query *bun.SelectQuery, input *ListMediaInput) *bun.SelectQuery {
 	tagIDs := uniqueMediaFilterValues(input.TagID, input.TagIDs)
 	for _, tagID := range tagIDs {
-		query = query.Where("id IN (SELECT media_id FROM media_tag_assignments WHERE tag_id = ?)", tagID)
+		query = query.Where("EXISTS (SELECT 1 FROM media_tag_assignments mta WHERE mta.media_id = media_attachment.id AND mta.tag_id = ?)", tagID)
 	}
 	if input.Untagged {
-		query = query.Where("id NOT IN (SELECT media_id FROM media_tag_assignments)")
+		query = query.Where("NOT EXISTS (SELECT 1 FROM media_tag_assignments mta WHERE mta.media_id = media_attachment.id)")
 	}
 	switch input.Filter {
 	case "favorites":
 		query = query.Where("is_favorite = ?", true)
 	case "used":
-		query = query.WhereGroup(" AND ", func(group *bun.SelectQuery) *bun.SelectQuery {
-			group = group.Where(`id IN (SELECT media_id FROM publication_assets)
-					OR id IN (SELECT media_id FROM publication_segment_media)
-					OR id IN (SELECT media_id FROM rendition_media)
-					OR id IN (SELECT media_id FROM rendition_segment_media)
-					OR id IN (SELECT r.media_id FROM design_media_references r JOIN design_documents d ON d.id = r.design_document_id WHERE d.deleted_at IS NULL)
-					OR id IN (SELECT r.media_id FROM design_revision_media_references r JOIN design_revisions v ON v.id = r.revision_id JOIN design_documents d ON d.id = v.design_document_id WHERE d.deleted_at IS NULL)
-					OR id IN (SELECT media_id FROM design_template_media_references)
-                OR id IN (SELECT media_id FROM screenshot_template_media_references)
-                OR id IN (SELECT media_id FROM screenshot_template_recipe_media_references)
-					OR id IN (SELECT media_id FROM brand_fonts)
-					OR id IN (SELECT cover_preview_media_id FROM design_documents WHERE cover_preview_media_id IS NOT NULL AND deleted_at IS NULL)
-					OR id IN (SELECT p.preview_media_id FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.preview_media_id IS NOT NULL AND d.deleted_at IS NULL)
-					OR id IN (SELECT p.latest_export_media_id FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.latest_export_media_id IS NOT NULL AND d.deleted_at IS NULL)
-					OR id IN (SELECT preview_media_id FROM design_templates WHERE preview_media_id IS NOT NULL)`)
-			return group
-		})
+		query = query.Where("(" + strings.Join(mediaUsedConditions, " OR ") + ")")
 	case "unused":
-		query = query.Where(`id NOT IN (SELECT media_id FROM publication_assets)
-				AND id NOT IN (SELECT media_id FROM publication_segment_media)
-				AND id NOT IN (SELECT media_id FROM rendition_media)
-				AND id NOT IN (SELECT media_id FROM rendition_segment_media)
-				AND id NOT IN (SELECT r.media_id FROM design_media_references r JOIN design_documents d ON d.id = r.design_document_id WHERE d.deleted_at IS NULL)
-				AND id NOT IN (SELECT r.media_id FROM design_revision_media_references r JOIN design_revisions v ON v.id = r.revision_id JOIN design_documents d ON d.id = v.design_document_id WHERE d.deleted_at IS NULL)
-				AND id NOT IN (SELECT media_id FROM design_template_media_references)
-                AND id NOT IN (SELECT media_id FROM screenshot_template_media_references)
-                AND id NOT IN (SELECT media_id FROM screenshot_template_recipe_media_references)
-				AND id NOT IN (SELECT media_id FROM brand_fonts)
-				AND id NOT IN (SELECT cover_preview_media_id FROM design_documents WHERE cover_preview_media_id IS NOT NULL AND deleted_at IS NULL)
-				AND id NOT IN (SELECT p.preview_media_id FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.preview_media_id IS NOT NULL AND d.deleted_at IS NULL)
-				AND id NOT IN (SELECT p.latest_export_media_id FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.latest_export_media_id IS NOT NULL AND d.deleted_at IS NULL)
-				AND id NOT IN (SELECT preview_media_id FROM design_templates WHERE preview_media_id IS NOT NULL)`)
+		for _, condition := range mediaUsedConditions {
+			query = query.Where("NOT " + condition)
+		}
 	}
 	return query
 }
@@ -225,46 +228,15 @@ func applyListMediaFeatureFilter(query *bun.SelectQuery, input *ListMediaInput) 
 func (h *MediaHandler) applyListMediaSort(query *bun.SelectQuery, sort string) *bun.SelectQuery {
 	switch sort {
 	case "oldest":
-		query = query.Order("created_at ASC")
+		query = query.OrderExpr("created_at ASC, id ASC")
 	case mediaSortSize:
-		query = query.Order("size DESC")
+		query = query.OrderExpr("size DESC, id DESC")
 	case "name":
-		query = query.OrderExpr("LOWER(original_filename) ASC")
+		query = query.OrderExpr("LOWER(original_filename) ASC, id ASC")
 	case "recently_used":
-		query = query.OrderExpr(`COALESCE(
-				(SELECT MAX(publication.updated_at)
-				 FROM publication_assets asset
-				 JOIN publications publication ON publication.id = asset.publication_id
-				 WHERE asset.media_id = media_attachment.id),
-				(SELECT MAX(publication.updated_at)
-				 FROM publication_segment_media segment_media
-				 JOIN publication_segments segment ON segment.id = segment_media.segment_id
-				 JOIN publications publication ON publication.id = segment.publication_id
-				 WHERE segment_media.media_id = media_attachment.id),
-				(SELECT MAX(publication.updated_at)
-				 FROM rendition_media rendition_media_item
-				 JOIN renditions rendition ON rendition.id = rendition_media_item.rendition_id
-				 JOIN publications publication ON publication.id = rendition.publication_id
-				 WHERE rendition_media_item.media_id = media_attachment.id),
-				(SELECT MAX(publication.updated_at)
-				 FROM rendition_segment_media segment_media
-				 JOIN rendition_segments segment ON segment.id = segment_media.rendition_segment_id
-				 JOIN renditions rendition ON rendition.id = segment.rendition_id
-				 JOIN publications publication ON publication.id = rendition.publication_id
-				 WHERE segment_media.media_id = media_attachment.id),
-				(SELECT MAX(document.updated_at)
-				 FROM design_media_references design_reference
-				 JOIN design_documents document ON document.id = design_reference.design_document_id
-				 WHERE design_reference.media_id = media_attachment.id),
-				(SELECT MAX(revision.created_at)
-				 FROM design_revision_media_references revision_reference
-				 JOIN design_revisions revision ON revision.id = revision_reference.revision_id
-				 JOIN design_documents document ON document.id = revision.design_document_id
-				 WHERE revision_reference.media_id = media_attachment.id AND document.deleted_at IS NULL),
-				media_attachment.created_at
-			) DESC`)
+		query = query.OrderExpr("COALESCE(last_used_at, created_at) DESC, id DESC")
 	default:
-		query = query.Order("created_at DESC")
+		query = query.OrderExpr("created_at DESC, id DESC")
 	}
 	return query
 }
@@ -488,21 +460,75 @@ func (h *MediaHandler) batchDeleteMedia(ctx context.Context, input *BatchDeleteM
 		return nil, huma.Error400BadRequest("You can change at most 100 media items at once. Select fewer items and try again.")
 	}
 
+	deleted := h.trashLibraryMedia(ctx, input.Body.MediaIDs)
 	out := &BatchDeleteMediaOutput{}
 	out.Body.FailedIDs = []string{}
 	for _, mediaID := range input.Body.MediaIDs {
-		media, err := h.loadLibraryMedia(ctx, mediaID, workspaceaccess.LevelEdit)
-		// Replaying a batch after a lost response succeeds for items already in Trash.
-		if err == nil && media.TrashedAt.IsZero() {
-			err = h.trashMedia(ctx, media)
-		}
-		if err != nil {
-			out.Body.FailedIDs = append(out.Body.FailedIDs, mediaID)
+		if deleted[mediaID] {
+			out.Body.Deleted++
 			continue
 		}
-		out.Body.Deleted++
+		out.Body.FailedIDs = append(out.Body.FailedIDs, mediaID)
 	}
 	return out, nil
+}
+
+// trashLibraryMedia moves the files nothing uses to Trash, one transaction per
+// Workspace, and returns the ones that are there now. A file that is missing,
+// in use or out of reach for the caller is simply not among them.
+func (h *MediaHandler) trashLibraryMedia(ctx context.Context, mediaIDs []string) map[string]bool {
+	done := map[string]bool{}
+	var loaded []models.MediaAttachment
+	if err := h.db.NewSelect().Model(&loaded).Column("id", "workspace_id", "trashed_at").Where("id IN (?)", bun.List(mediaIDs)).Scan(ctx); err != nil {
+		return done
+	}
+	byWorkspace := map[string][]models.MediaAttachment{}
+	for _, item := range loaded {
+		byWorkspace[item.WorkspaceID] = append(byWorkspace[item.WorkspaceID], item)
+	}
+	for workspaceID, items := range byWorkspace {
+		if requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit) != nil {
+			continue
+		}
+		var active []string
+		for _, item := range items {
+			// Replaying a batch after a lost response succeeds for items already in Trash.
+			if item.TrashedAt.IsZero() {
+				active = append(active, item.ID)
+			} else {
+				done[item.ID] = true
+			}
+		}
+		trashed, err := h.trashUnusedMedia(ctx, workspaceID, active)
+		if err != nil {
+			continue
+		}
+		for _, id := range trashed {
+			done[id] = true
+		}
+	}
+	return done
+}
+
+func (h *MediaHandler) trashUnusedMedia(ctx context.Context, workspaceID string, mediaIDs []string) ([]string, error) {
+	if len(mediaIDs) == 0 {
+		return nil, nil
+	}
+	var trashed []string
+	err := medialifecycle.RunSerializable(ctx, h.db, func(txCtx context.Context, tx bun.Tx) error {
+		summaries, err := mediaUsageSummariesWithDB(txCtx, tx, workspaceID, mediaIDs)
+		if err != nil {
+			return err
+		}
+		unused := slices.DeleteFunc(slices.Clone(mediaIDs), func(id string) bool { return summaries[id].Blocking > 0 })
+		result, err := medialifecycle.TrashManualBatchInTx(txCtx, tx, workspaceID, unused)
+		if err != nil {
+			return err
+		}
+		trashed = slices.Concat(slices.Collect(maps.Keys(result.Trashed)), slices.Collect(maps.Keys(result.AlreadyTrashed)))
+		return nil
+	})
+	return trashed, err
 }
 
 func (h *MediaHandler) updateMediaFavorite(ctx context.Context, input *UpdateMediaFavoriteInput) (*UpdateMediaFavoriteOutput, error) {

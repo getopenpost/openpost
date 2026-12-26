@@ -82,24 +82,26 @@ const (
 	heartbeatFailureBudget = jobregistry.StaleProcessingAge - processingHeartbeat
 )
 
-// terminalPublishFailureMarker clears a publication's retry projection in
-// the same transaction that fences the job's terminal failure.
-type terminalPublishFailureMarker interface {
-	MarkTerminalPublishFailure(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string) error
+// publishJobSettler stores what the end of a publish job means for its post, in
+// the transaction that fences the job's terminal failure. The post is locked
+// before the job, the order every other writer uses.
+type publishJobSettler interface {
+	LockEndedJob(ctx context.Context, db bun.IDB, jobType, jobPayload string) error
+	SettleEndedJob(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string, cause error) error
 }
 
 // BackgroundWorker claims pending jobs of its lane. It wakes on the jobs
 // notification, at its earliest scheduled job, and at least every interval.
 type BackgroundWorker struct {
-	jobTypes              []string
-	excludedJobTypes      []string
-	db                    *bun.DB
-	workerID              string
-	interval              time.Duration
-	services              Services
-	terminalPublishMarker terminalPublishFailureMarker
-	onIdle                func()
-	executors             map[jobregistry.ExecutionKind]jobExecutor
+	jobTypes         []string
+	excludedJobTypes []string
+	db               *bun.DB
+	workerID         string
+	interval         time.Duration
+	services         Services
+	publishJobs      publishJobSettler
+	onIdle           func()
+	executors        map[jobregistry.ExecutionKind]jobExecutor
 	// jobTimeout returns the execution deadline of a job kind.
 	jobTimeout func(string) time.Duration
 	// abandonGrace is how long a job past its deadline or lease may take to
@@ -326,7 +328,7 @@ func diagnosticForFailure(failure deliveryfailure.Failure) (string, bool, bool) 
 		}
 		return diagnostics.CodePublishFailed, false, true
 	default:
-		return "", false, false
+		return "", false, failure.Code == deliveryfailure.CodeInterrupted
 	}
 }
 
@@ -376,7 +378,7 @@ func NewWorker(db *bun.DB, id string, interval time.Duration, services Services)
 		quiesce:      make(chan struct{}),
 	}
 	if services.Publisher != nil {
-		w.terminalPublishMarker = services.Publisher
+		w.publishJobs = services.Publisher
 	}
 	w.registerExecutors()
 	return w
@@ -759,7 +761,8 @@ func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 		SET status = ?, locked_at = CURRENT_TIMESTAMP, locked_by = ?, lease_generation = lease_generation + 1
 		FROM next_job
 		WHERE jobs.id = next_job.id AND jobs.status = ?
-		RETURNING jobs.*
+		RETURNING jobs.id, jobs.type, jobs.scope_id, jobs.dedupe_key, jobs.payload, jobs.status, jobs.run_at,
+			jobs.attempts, jobs.max_attempts, jobs.last_error, jobs.locked_at, jobs.locked_by, jobs.lease_generation, jobs.created_at
 	`, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes), jobStatusProcessing, w.workerID, jobStatusPending).Scan(ctx, job)
 
 	if err != nil {
@@ -937,7 +940,7 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	var dbErr error
 	// Domain projections of this failure commit with the lease-fenced job
 	// write, so an attempt that lost its lease cannot change them.
-	var projectFailure func(context.Context, bun.IDB) error
+	var lockFirst, projectFailure func(context.Context, bun.IDB) error
 	switch {
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.services.PublicationBuilder != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
@@ -959,9 +962,12 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.services.Publisher.MarkFacebookThumbnailFailure(txCtx, tx, job.Payload)
 		}
-	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublishPublication && w.terminalPublishMarker != nil:
+	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublishPublication && w.publishJobs != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
-			return w.terminalPublishMarker.MarkTerminalPublishFailure(txCtx, tx, job.ID, job.Type, job.Payload)
+			return w.publishJobs.SettleEndedJob(txCtx, tx, job.ID, job.Type, job.Payload, processErr)
+		}
+		lockFirst = func(txCtx context.Context, tx bun.IDB) error {
+			return w.publishJobs.LockEndedJob(txCtx, tx, job.Type, job.Payload)
 		}
 	case job.Status == jobStatusPending && !failure.preserveAttempts && registered && definition.Failure == jobregistry.FailurePublish && w.services.Publisher != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
@@ -970,6 +976,11 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	}
 	if projectFailure != nil {
 		dbErr = w.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+			if lockFirst != nil {
+				if err := lockFirst(txCtx, tx); err != nil {
+					return err
+				}
+			}
 			var err error
 			rows, err = persistFailure(tx)
 			if err != nil || rows == 0 {
@@ -1211,7 +1222,7 @@ func classifyJobContinuation(processErr error) (classifiedJobFailure, bool) {
 		return classifiedJobFailure{retryable: true, retryAfter: 15 * time.Second, message: "Image generation is waiting for the provider.", preserveAttempts: true}, true
 	}
 	var directed *publisher.RetryableError
-	if errors.As(processErr, &directed) && (directed.Failure.Code == "provider_submission_pending" || directed.Failure.Code == "tiktok_inbox_delivered") {
+	if errors.As(processErr, &directed) && directed.Failure.AwaitsProvider() {
 		return classifiedJobFailure{retryable: true, retryAfter: directed.Failure.RetryAfter, message: directed.Failure.Message, preserveAttempts: true}, true
 	}
 	if retryAfter, continuation := repostservice.IsExecutionContinuation(processErr); continuation {
@@ -1330,37 +1341,75 @@ func (w *BackgroundWorker) handleStorageDelete(ctx context.Context, payload stri
 		key = filepath.Clean(key)
 		return key != "." && !filepath.IsAbs(key) && key != ".." && !strings.HasPrefix(key, ".."+string(filepath.Separator))
 	}
-	if err := w.abortMultipartUploads(ctx, cleanup.MultipartUploads, validKey); err != nil {
-		return err
-	}
 	for _, key := range cleanup.Keys {
 		if !validKey(key) {
 			return fmt.Errorf("storage deletion payload contains an invalid key")
 		}
+	}
+	// One object the store refuses must not keep the others: delete what can
+	// be deleted, and let the retry repeat the rest.
+	abortErr := w.abortMultipartUploads(ctx, cleanup.MultipartUploads, validKey)
+	failures := newBatchFailures("delete storage objects", len(cleanup.Keys))
+	for _, key := range cleanup.Keys {
+		if ctx.Err() != nil {
+			return errors.Join(abortErr, failures.err(), ctx.Err())
+		}
 		key = filepath.Clean(key)
 		if err := w.services.Storage.Delete(ctx, key); err != nil {
-			return fmt.Errorf("delete storage object %q: %w", key, err)
+			failures.add(key, err)
 		}
 	}
-	return nil
+	return errors.Join(abortErr, failures.err())
 }
 
 // abortMultipartUploads releases incomplete storage uploads before their
 // object keys are deleted. Storage without multipart uploads has none.
 func (w *BackgroundWorker) abortMultipartUploads(ctx context.Context, uploads []jobregistry.StorageMultipartUpload, validKey func(string) bool) error {
-	multipart, ok := w.services.Storage.(mediastore.MultipartUploadStorage)
 	for _, upload := range uploads {
 		if !validKey(upload.Key) || strings.TrimSpace(upload.UploadID) == "" {
 			return fmt.Errorf("storage deletion payload contains an invalid multipart upload")
 		}
-		if !ok {
-			continue
+	}
+	multipart, ok := w.services.Storage.(mediastore.MultipartUploadStorage)
+	if !ok {
+		return nil
+	}
+	failures := newBatchFailures("abort multipart uploads", len(uploads))
+	for _, upload := range uploads {
+		if ctx.Err() != nil {
+			break
 		}
 		if err := multipart.AbortMultipartUpload(ctx, filepath.Clean(upload.Key), upload.UploadID); err != nil {
-			return fmt.Errorf("abort multipart upload for %q: %w", upload.Key, err)
+			failures.add(upload.Key, err)
 		}
 	}
-	return nil
+	return failures.err()
+}
+
+// batchFailures counts what failed in a batch and names the first one, so an
+// outage that hits thousands of objects still fits in one job error.
+type batchFailures struct {
+	action        string
+	total, failed int
+	first         error
+}
+
+func newBatchFailures(action string, total int) *batchFailures {
+	return &batchFailures{action: action, total: total}
+}
+
+func (f *batchFailures) add(key string, err error) {
+	f.failed++
+	if f.first == nil {
+		f.first = fmt.Errorf("%q: %w", key, err)
+	}
+}
+
+func (f *batchFailures) err() error {
+	if f.failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s: %d of %d failed, first %w", f.action, f.failed, f.total, f.first)
 }
 
 func (w *BackgroundWorker) handleRefreshTokenJob(ctx context.Context, payload string) error {

@@ -149,6 +149,26 @@ func Enqueue(ctx context.Context, db bun.IDB, spec Spec) (job *models.Job, creat
 	return job, rows == 1, nil
 }
 
+// ReplacePayload changes what a stored job does and keeps its identity in
+// step. The caller holds the job.
+func ReplacePayload(ctx context.Context, db bun.IDB, jobID, jobType, payload string) error {
+	definition, ok := definitions[jobType]
+	if !ok || definition.identity == nil {
+		return fmt.Errorf("job type %q does not derive its identity from the payload", jobType)
+	}
+	identity, err := definition.identity(payload)
+	if err != nil {
+		return err
+	}
+	_, err = db.NewUpdate().Model((*models.Job)(nil)).
+		Set("payload = ?", payload).
+		Set("scope_id = ?", strings.TrimSpace(identity.ScopeID)).
+		Set("dedupe_key = ?", strings.TrimSpace(identity.DedupeKey)).
+		Where("id = ? AND type = ?", jobID, jobType).
+		Exec(ctx)
+	return err
+}
+
 // publishPublicationPayload is the delivery identity every publish job
 // payload carries. Content and settings fields stay with their writers.
 type publishPublicationPayload struct {

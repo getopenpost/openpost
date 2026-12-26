@@ -113,16 +113,27 @@ const (
 	RecoverySupersedeSweep       RecoveryPolicy = "supersede_sweep"
 )
 
-// Lane names the worker that claims a Job kind. Each lane runs its jobs one at
-// a time, so latency-sensitive work gets its own lane instead of waiting behind
-// AI builds, media probes and sweeps.
+// Lane names the workers that claim a Job kind. A worker runs one job at a
+// time, so a kind that can take minutes never shares a lane with work somebody
+// waits on or that has a time to keep.
 type Lane string
 
 const (
-	LaneGeneral         Lane = "general"
+	// LaneGeneral runs short work: sweeps, token refresh, emails, webhooks.
+	LaneGeneral Lane = "general"
+	// LanePublish sends one destination of one post per job.
 	LanePublish         Lane = "publish"
 	LaneInboxCollection Lane = "inbox_collection"
 	LaneInboxSend       Lane = "inbox_send"
+	// LaneCollection reads analytics, comments and imports from the networks,
+	// page after page.
+	LaneCollection Lane = "collection"
+	// LaneWorkflows runs workflow steps, which may call HTTP services and AI.
+	LaneWorkflows Lane = "workflows"
+	// LaneBuild runs the AI builds and generated images people come back to.
+	LaneBuild Lane = "build"
+	// LaneUpkeep probes stored media and deletes what is no longer used.
+	LaneUpkeep Lane = "upkeep"
 	// LanePlanning runs the AI planning requests a person waits on, so they
 	// never queue behind publication builds or media work.
 	LanePlanning Lane = "planning"
@@ -132,6 +143,33 @@ const (
 	// LaneCommentTriage keeps optional model calls off collection and user-facing lanes.
 	LaneCommentTriage Lane = "comment_triage"
 )
+
+// LaneWorkers says how many jobs of a lane one process runs at a time.
+type LaneWorkers struct {
+	Lane    Lane
+	Workers int
+}
+
+// Lanes returns every lane with its workers. The process starts exactly these,
+// so a lane cannot exist without somebody claiming its jobs.
+func Lanes() []LaneWorkers {
+	return []LaneWorkers{
+		// The general lane also owns startup scheduling and retention.
+		{LaneGeneral, 1},
+		// Destinations due at the same minute go out side by side: one long
+		// video upload must not hold back everyone else's schedule.
+		{LanePublish, 12},
+		{LaneInboxCollection, 1},
+		{LaneInboxSend, 1},
+		{LaneCollection, 1},
+		{LaneWorkflows, 1},
+		{LanePlanning, 1},
+		{LaneBuild, 1},
+		{LaneMediaVerify, 1},
+		{LaneUpkeep, 1},
+		{LaneCommentTriage, 1},
+	}
+}
 
 // StaleProcessingAge is how long a processing Job may go without a heartbeat
 // before recovery treats its worker as gone. Workers renew the lease well
@@ -292,6 +330,22 @@ var (
 		TypeMessagesSync:            LaneInboxCollection,
 		TypeMessageSend:             LaneInboxSend,
 		TypeEngagementAction:        LaneInboxSend,
+		TypeEngagementReviewAction:  LaneInboxSend,
+		TypeEngagementSync:          LaneCollection,
+		TypeEngagementAccountSync:   LaneCollection,
+		TypeAnalyticsAccount:        LaneCollection,
+		TypeAnalyticsRendition:      LaneCollection,
+		TypeYouTubeProfileAccount:   LaneCollection,
+		TypePostImportSync:          LaneCollection,
+		TypeGrowthDiscovery:         LaneCollection,
+		TypeWorkflowPoll:            LaneWorkflows,
+		TypeWorkflowRun:             LaneWorkflows,
+		TypePublicationBuild:        LaneBuild,
+		TypeRepurposeSuggestions:    LaneBuild,
+		TypeImageGeneration:         LaneBuild,
+		TypeMediaAnalyze:            LaneUpkeep,
+		TypeMediaCleanup:            LaneUpkeep,
+		TypeStorageDelete:           LaneUpkeep,
 		TypePlanningRun:             LanePlanning,
 		TypeEngagementCommentTriage: LaneCommentTriage,
 		TypeMediaUploadVerify:       LaneMediaVerify,

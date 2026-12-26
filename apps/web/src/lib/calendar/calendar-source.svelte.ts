@@ -71,7 +71,7 @@ export class CalendarSource {
 			this.#handledInvalidation = batch.revision;
 			untrack(() => {
 				const range = options.range();
-				const stale = options.workspaceIds().some((workspaceId) => {
+				const staleWorkspaces = options.workspaceIds().filter((workspaceId) => {
 					const invalidation = publicationInvalidationForWorkspace(batch, workspaceId);
 					if (!invalidation?.scopes.includes('calendar')) return false;
 					return (
@@ -79,7 +79,7 @@ export class CalendarSource {
 						invalidation.dateKeys.some((key) => key >= range.firstKey && key <= range.lastKey)
 					);
 				});
-				if (stale) void this.load(true);
+				if (staleWorkspaces.length > 0) void this.#reloadPublications(staleWorkspaces);
 			});
 		});
 	}
@@ -109,14 +109,7 @@ export class CalendarSource {
 			if (workspaceIds.length === 0) return show([], {});
 
 			const range = this.#options.range();
-			const options = workspaceIds.map((id) =>
-				schedulingPublicationsQueryOptions(schedulingQueryAPI, id, {
-					calendarFrom: range.from,
-					calendarBefore: range.before,
-					limit: 200,
-					allPages: true
-				})
-			);
+			const options = workspaceIds.map((id) => this.#calendarQueryOptions(id, range));
 			const cachedPosts = options.flatMap((option) => {
 				const posts = queryClient.getQueryData<Publication[]>(option.queryKey);
 				return posts ? [posts] : [];
@@ -135,15 +128,7 @@ export class CalendarSource {
 
 			const [posts, accounts] = await Promise.all([
 				Promise.all(
-					options.map(async (option) => {
-						if (force)
-							await queryClient.invalidateQueries({
-								queryKey: option.queryKey,
-								exact: true,
-								refetchType: 'none'
-							});
-						return queryClient.query(option);
-					})
+					options.map((option) => (force ? readAgain(option) : queryClient.query(option)))
 				),
 				Promise.all(
 					workspaceIds.map(async (id) => [id, await loadWorkspaceAccounts(id, force)] as const)
@@ -209,18 +194,25 @@ export class CalendarSource {
 			});
 			if (!settleQueryMutationSession(session, response)) return false;
 			if (error || !data) throw new Error(error?.detail || m.calendar_reschedule_failed());
+			const currentRangeKey = this.#calendarQueryOptions(item.workspaceId).queryKey;
+			const currentRangeKeyJSON = JSON.stringify(currentRangeKey);
+			let inRange = true;
 			const reconciled = await reconcileQueryMutation(queryClient, session, {
-				reconcile: () => seedPublicationDetail(queryClient, data, item.workspaceId),
+				reconcile: () => {
+					seedPublicationDetail(queryClient, data, item.workspaceId);
+					inRange = this.#reconcileRangeCache(item.workspaceId, data);
+				},
 				invalidate: [
 					{
 						queryKey: openPostQueryKeys.publications.list(item.workspaceId),
-						refetchType: draft ? 'active' : 'none'
+						refetchType: draft ? 'active' : 'none',
+						predicate: (query) => JSON.stringify(query.queryKey) !== currentRangeKeyJSON
 					}
 				]
 			});
 			if (!reconciled) return false;
 			this.#moves.delete(item.id);
-			const shown = this.#replace(data);
+			const shown = inRange ? this.#replace(data) : this.#remove(item.id);
 			const timeZone = this.#options.timeZone();
 			ui.triggerRefresh({
 				workspaceId: item.workspaceId,
@@ -230,12 +222,15 @@ export class CalendarSource {
 				),
 				activities: draft ? [] : [activityBucketForStatus(item.status, item.occursAt)]
 			});
+			this.#handledInvalidation = ui.publicationInvalidations.revision;
 			// The server keeps no milliseconds; the way back compares with what was asked for.
-			this.publications = this.publications.map((current) =>
-				current.id === item.id && sameInstant(current.scheduled_at, at)
-					? { ...current, scheduled_at: at }
-					: current
-			);
+			if (inRange) {
+				this.publications = this.publications.map((current) =>
+					current.id === item.id && sameInstant(current.scheduled_at, at)
+						? { ...current, scheduled_at: at }
+						: current
+				);
+			}
 			if (!shown) return true;
 			this.#setSaving(item.id, false);
 			showToast(
@@ -297,13 +292,75 @@ export class CalendarSource {
 		this.#setSaving(draft.id, true);
 		try {
 			const planned = await planDraft(draft, at, this.#options.timeZone());
-			if (planned && key === this.#options.key()) this.show([planned]);
+			if (planned && key === this.#options.key()) {
+				const inRange = this.#reconcileRangeCache(draft.workspaceId, planned);
+				if (inRange) this.show([planned]);
+				else this.#remove(planned.id);
+				this.#handledInvalidation = ui.publicationInvalidations.revision;
+			}
 			return planned;
 		} catch (cause) {
 			showToast(toUserMessage(cause, m.calendar_plan_draft_failed()), 'error');
 			return null;
 		} finally {
 			this.#setSaving(draft.id, false);
+		}
+	}
+
+	#calendarQueryOptions(workspaceId: string, range = this.#options.range()) {
+		return schedulingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, {
+			calendarFrom: range.from,
+			calendarBefore: range.before,
+			limit: 200,
+			allPages: true
+		});
+	}
+
+	#reconcileRangeCache(workspaceId: string, publication: Publication): boolean {
+		const range = this.#options.range();
+		const option = this.#calendarQueryOptions(workspaceId, range);
+		const keep = inCalendarRange(publication, range);
+		queryClient.setQueryData<Publication[]>(option.queryKey, (current) => {
+			if (!current) return current;
+			if (!keep) return current.filter((candidate) => candidate.id !== publication.id);
+			return current.some((candidate) => candidate.id === publication.id)
+				? current.map((candidate) => (candidate.id === publication.id ? publication : candidate))
+				: [...current, publication];
+		});
+		return keep;
+	}
+
+	async #reloadPublications(staleWorkspaces: string[]): Promise<void> {
+		// Without a finished load there is nothing to patch, and accounts are still to come.
+		if (this.loading || this.error || !this.ready) return this.load(true);
+		const request = ++this.#request;
+		const key = this.#options.key();
+		const range = this.#options.range();
+		try {
+			const reloaded = await Promise.all(
+				staleWorkspaces.map(
+					async (id) => [id, await readAgain(this.#calendarQueryOptions(id, range))] as const
+				)
+			);
+			if (request !== this.#request || key !== this.#options.key()) return;
+			const byWorkspace = new Map(reloaded);
+			const next = this.#options
+				.workspaceIds()
+				.flatMap(
+					(id) =>
+						byWorkspace.get(id) ??
+						this.publications.filter((publication) => publication.workspace_id === id)
+				);
+			this.publications = next.map((publication) => {
+				const at = this.#moves.get(publication.id);
+				return at ? { ...publication, scheduled_at: at } : publication;
+			});
+		} catch (cause) {
+			if (request !== this.#request) return;
+			this.error =
+				cause instanceof WorkspaceContextError
+					? m.calendar_failed_load()
+					: toUserMessage(cause, m.calendar_failed_load());
 		}
 	}
 
@@ -323,6 +380,12 @@ export class CalendarSource {
 		return true;
 	}
 
+	#remove(id: string): boolean {
+		if (!this.#shows(id)) return false;
+		this.publications = this.publications.filter((current) => current.id !== id);
+		return true;
+	}
+
 	#setSaving(id: string, saving: boolean) {
 		const next = new Set(this.saving);
 		if (saving) next.add(id);
@@ -331,4 +394,25 @@ export class CalendarSource {
 	}
 }
 
+/** Reads a list after a change. A read that started before the change would miss it. */
+async function readAgain(option: ReturnType<typeof schedulingPublicationsQueryOptions>) {
+	const filter = { queryKey: option.queryKey, exact: true };
+	await queryClient.cancelQueries(filter);
+	await queryClient.invalidateQueries({ ...filter, refetchType: 'none' });
+	return queryClient.query(option);
+}
+
 const sameInstant = (a: string | undefined, b: string) => Date.parse(a ?? '') === Date.parse(b);
+
+function inCalendarRange(publication: Publication, range: Range): boolean {
+	const raw =
+		publication.status === 'published'
+			? publication.actual_run_at ||
+				publication.scheduled_at ||
+				publication.updated_at ||
+				publication.created_at
+			: publication.scheduled_at;
+	if (!raw) return false;
+	const at = Date.parse(raw);
+	return at >= Date.parse(range.from) && at < Date.parse(range.before);
+}

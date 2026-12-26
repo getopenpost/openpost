@@ -111,3 +111,72 @@ func TestRepositoryTelegramAuthorizationUsesVerifiedInstallation(t *testing.T) {
 		t.Fatalf("unverified installation authorized: %#v", evidence)
 	}
 }
+
+func TestRequestScopedLedgerReadsMatchSingleReads(t *testing.T) {
+	t.Parallel()
+	db := newProviderReadinessRepositoryTestDB(t)
+	repository := NewRepository(db)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	appFP := "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	reviews := []ApprovalReview{
+		{
+			ID: "rev-old", Provider: "x", AppFingerprint: appFP, ProviderEnvironment: ProviderEnvironmentProduction,
+			Evidence:    ApprovalEvidence{State: ApprovalStatePending, Tier: "standard", SourceURL: "https://example.com/1", ReviewedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(24 * time.Hour)},
+			OperatorRef: "operator-1", CreatedAt: now.Add(-2 * time.Hour),
+		},
+		{
+			ID: "rev-new", Provider: "x", AppFingerprint: appFP, ProviderEnvironment: ProviderEnvironmentProduction,
+			Evidence:    ApprovalEvidence{State: ApprovalStateApproved, Tier: "standard", SourceURL: "https://example.com/2", ReviewedAt: now.Add(-1 * time.Hour), ExpiresAt: now.Add(24 * time.Hour)},
+			OperatorRef: "operator-1", CreatedAt: now.Add(-1 * time.Hour),
+		},
+	}
+	for _, review := range reviews {
+		if err := repository.AppendApprovalReview(ctx, review); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events := []RuntimeControlEvent{
+		{
+			ID:          "ctrl-1",
+			Selector:    RuntimeControlSelector{Provider: "x"},
+			Control:     RuntimeControl{State: RuntimeControlStateDegraded, ReasonCode: "rate_limit"},
+			StartsAt:    now.Add(-time.Hour),
+			OperatorRef: "operator-1",
+			CreatedAt:   now.Add(-time.Hour),
+		},
+		{
+			ID:          "ctrl-2",
+			Selector:    RuntimeControlSelector{Provider: "x", Operation: OperationPublishImmediate},
+			Control:     RuntimeControl{State: RuntimeControlStateDisabled, ReasonCode: "incident"},
+			StartsAt:    now.Add(-30 * time.Minute),
+			OperatorRef: "operator-1",
+			CreatedAt:   now.Add(-30 * time.Minute),
+		},
+	}
+	for _, event := range events {
+		if err := repository.AppendRuntimeControl(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	service := NewService(repository, ServiceOptions{Now: func() time.Time { return now }})
+	scoped := service.RequestScoped()
+	for _, op := range []Operation{OperationConnect, OperationPublishImmediate, OperationPublishScheduled} {
+		subject := Subject{
+			Provider: "x", AppFingerprint: appFP, DeploymentEnvironment: DeploymentEnvironmentLocal,
+			ProviderEnvironment: ProviderEnvironmentProduction, Operation: op, PolicyMode: "default",
+		}
+		wantApproval, wantApprovalErr := service.approvalFor(ctx, subject)
+		gotApproval, gotApprovalErr := scoped.approvalFor(ctx, subject)
+		if (wantApprovalErr != nil) != (gotApprovalErr != nil) || (wantApproval != nil && (gotApproval == nil || gotApproval.ID != wantApproval.ID)) {
+			t.Fatalf("op=%s approval got=(%#v,%v) want=(%#v,%v)", op, gotApproval, gotApprovalErr, wantApproval, wantApprovalErr)
+		}
+		wantCtrl, wantCtrlErr := service.controlFor(ctx, subject, now)
+		gotCtrl, gotCtrlErr := scoped.controlFor(ctx, subject, now)
+		if (wantCtrlErr != nil) != (gotCtrlErr != nil) || gotCtrl != wantCtrl {
+			t.Fatalf("op=%s control got=(%#v,%v) want=(%#v,%v)", op, gotCtrl, gotCtrlErr, wantCtrl, wantCtrlErr)
+		}
+	}
+}

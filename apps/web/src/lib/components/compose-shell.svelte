@@ -1,3 +1,7 @@
+<script lang="ts" module>
+	export { loadComposerStart } from '#lib/composer/start-data.ts';
+</script>
+
 <script lang="ts">
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';

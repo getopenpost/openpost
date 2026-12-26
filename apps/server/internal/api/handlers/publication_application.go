@@ -3,10 +3,11 @@ package handlers
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,7 +16,6 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/idempotency"
-	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/lifecycle"
@@ -161,10 +161,18 @@ func (commands publicationApplication) List(
 			return publicationservice.ListPage{}, err
 		}
 	}
+	var counts *publicationservice.ListCounts
+	if input.ActivityBucket != "" && strings.TrimSpace(input.Cursor) == "" && input.Offset == 0 {
+		found, err := commands.handler.countActivityBuckets(ctx, input.WorkspaceID, reviewerID)
+		if err != nil {
+			return publicationservice.ListPage{}, err
+		}
+		counts = &found
+	}
 	return publicationservice.ListPage{
 		TotalCount: page.TotalCount, Limit: page.Limit, Offset: page.Offset,
 		NextOffset: page.NextOffset, NextCursor: page.NextCursor, HasMore: page.HasMore,
-		Publications: page.Body,
+		Publications: page.Body, Counts: counts,
 	}, nil
 }
 
@@ -322,11 +330,15 @@ func (commands publicationApplication) CreateFromBuild(
 // Update commits the aggregate, canonical segments, destination renditions,
 // schedule job, linked text editor, and revision audit as one transaction.
 // The application boundary loads and authorizes the aggregate before mutation.
-type preparedPublicationUpdate struct {
-	existing   *models.Publication
-	input      PublicationUpdateBody
-	accountMap map[string]models.SocialAccount
-	now        time.Time
+// postChange is one request to change a stored post.
+type postChange struct {
+	existing         *models.Publication
+	expectedRevision int
+	accounts         map[string]models.SocialAccount
+	event            string
+	message          string
+	now              time.Time
+	apply            func(context.Context, *postEdit) error
 }
 
 func (commands publicationApplication) Update(
@@ -347,23 +359,12 @@ func (commands publicationApplication) updateWithResponse(
 	publicationID string,
 	input PublicationUpdateBody,
 ) (response PublicationResponse, err error) {
-	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
-	defer cleanupTextCards()
-
 	defer categorizePublicationError(&err)
-	prepared, err := commands.prepareUpdate(ctx, userID, publicationID, input)
+	change, err := commands.prepareUpdate(ctx, userID, publicationID, input)
 	if err != nil {
 		return PublicationResponse{}, err
 	}
-	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		var txErr error
-		response, txErr = commands.updateTx(txCtx, tx, userID, prepared)
-		return txErr
-	})
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	return response, nil
+	return commands.change(ctx, userID, change)
 }
 
 func (commands publicationApplication) UpdateIdempotent(
@@ -373,54 +374,125 @@ func (commands publicationApplication) UpdateIdempotent(
 	input PublicationUpdateBody,
 	request idempotency.Request,
 ) (publicationResult PublicationResponse, replayed bool, err error) {
-	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
-	defer cleanupTextCards()
-
 	defer categorizePublicationError(&err)
-	prepared, err := commands.prepareUpdate(ctx, userID, publicationID, input)
+	change, err := commands.prepareUpdate(ctx, userID, publicationID, input)
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
-	request.WorkspaceID = prepared.existing.WorkspaceID
-	request.ResourceID = prepared.existing.ID
 	request.RequestHash, err = idempotency.Hash(struct {
 		PublicationID string                `json:"publication_id"`
 		Input         PublicationUpdateBody `json:"input"`
-	}{PublicationID: prepared.existing.ID, Input: prepared.input})
+	}{PublicationID: change.existing.ID, Input: input})
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
-	result, err := idempotency.Execute(ctx, commands.handler.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
-		return commands.updateTx(txCtx, tx, userID, prepared)
-	})
-	if err != nil {
-		return PublicationResponse{}, false, err
-	}
-	return result.Value, result.Replayed, nil
+	return commands.changeIdempotent(ctx, userID, change, request)
 }
 
-//nolint:gocyclo // Validation mirrors the aggregate fields committed by updateTx.
+// SetVariants writes the named destinations and leaves the others alone.
+func (commands publicationApplication) SetVariants(
+	ctx context.Context,
+	userID string,
+	publicationID string,
+	expectedRevision int,
+	inputs []RenditionInput,
+	request *idempotency.Request,
+) (response PublicationResponse, err error) {
+	defer categorizePublicationError(&err)
+	existing, err := commands.handler.loadPublicationForEdit(ctx, publicationID, userID)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	accounts, err := commands.variantAccounts(ctx, existing, inputs)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	change := postChange{
+		existing: existing, expectedRevision: expectedRevision, accounts: accounts, now: commands.now().UTC(),
+		event: lifecycle.EventDraftUpdated, message: "Publication draft updated",
+		apply: func(ctx context.Context, edit *postEdit) error { return edit.mergeVariants(ctx, inputs) },
+	}
+	if request == nil {
+		return commands.change(ctx, userID, change)
+	}
+	request.RequestHash, err = idempotency.Hash(struct {
+		PublicationID    string           `json:"publication_id"`
+		ExpectedRevision int              `json:"expected_revision"`
+		Renditions       []RenditionInput `json:"renditions"`
+	}{existing.ID, expectedRevision, inputs})
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	response, _, err = commands.changeIdempotent(ctx, userID, change, *request)
+	return response, err
+}
+
+// RemoveVariant permanently removes one destination, with its own content.
+func (commands publicationApplication) RemoveVariant(
+	ctx context.Context,
+	userID string,
+	publicationID string,
+	expectedRevision int,
+	accountID string,
+	targetKey string,
+) (response PublicationResponse, err error) {
+	defer categorizePublicationError(&err)
+	existing, err := commands.handler.loadPublicationForEdit(ctx, publicationID, userID)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	return commands.change(ctx, userID, postChange{
+		existing: existing, expectedRevision: expectedRevision, now: commands.now().UTC(),
+		event: lifecycle.EventDraftUpdated, message: "Publication draft updated",
+		apply: func(_ context.Context, edit *postEdit) error {
+			return edit.removeVariant(accountID, strings.TrimSpace(targetKey))
+		},
+	})
+}
+
+func (commands publicationApplication) change(ctx context.Context, userID string, change postChange) (response PublicationResponse, err error) {
+	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
+	defer cleanupTextCards()
+	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		var txErr error
+		response, txErr = commands.changeTx(txCtx, tx, userID, change)
+		return txErr
+	})
+	return response, err
+}
+
+func (commands publicationApplication) changeIdempotent(ctx context.Context, userID string, change postChange, request idempotency.Request) (PublicationResponse, bool, error) {
+	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
+	defer cleanupTextCards()
+	request.WorkspaceID, request.ResourceID = change.existing.WorkspaceID, change.existing.ID
+	result, err := idempotency.Execute(ctx, commands.handler.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
+		return commands.changeTx(txCtx, tx, userID, change)
+	})
+	return result.Value, result.Replayed, err
+}
+
+//nolint:gocyclo // Validation mirrors the fields that postEdit.update writes.
 func (commands publicationApplication) prepareUpdate(
 	ctx context.Context,
 	userID string,
 	publicationID string,
 	input PublicationUpdateBody,
-) (preparedPublicationUpdate, error) {
+) (postChange, error) {
 	if input.RandomDelayMinutes != nil && input.InheritRandomDelay {
-		return preparedPublicationUpdate{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes and inherit_random_delay cannot be used together"))
+		return postChange{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes and inherit_random_delay cannot be used together"))
 	}
 	if input.RandomDelayMinutes != nil && (*input.RandomDelayMinutes < 0 || *input.RandomDelayMinutes > 60) {
-		return preparedPublicationUpdate{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes must be between 0 and 60"))
+		return postChange{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("random_delay_minutes must be between 0 and 60"))
 	}
 	existing, err := commands.handler.loadPublicationForEdit(ctx, publicationID, userID)
 	if err != nil {
-		return preparedPublicationUpdate{}, err
+		return postChange{}, err
 	}
 	if input.SocialSetID != nil &&
 		*input.SocialSetID != "" &&
 		*input.SocialSetID != existing.SocialSetID {
 		if _, err := loadSocialSetSnapshot(ctx, commands.handler.db, existing.WorkspaceID, *input.SocialSetID); err != nil {
-			return preparedPublicationUpdate{}, err
+			return postChange{}, err
 		}
 	}
 	if input.Segments != nil {
@@ -429,26 +501,13 @@ func (commands publicationApplication) prepareUpdate(
 			existing.WorkspaceID,
 			allPublicationMediaIDs(nil, input.Segments, nil),
 		); err != nil {
-			return preparedPublicationUpdate{}, err
+			return postChange{}, err
 		}
 	}
-	accountMap := map[string]models.SocialAccount{}
+	var accounts map[string]models.SocialAccount
 	if input.Renditions != nil {
-		var err error
-		accountMap, err = commands.handler.loadAccounts(
-			ctx,
-			existing.WorkspaceID,
-			renditionAccountIDs(input.Renditions),
-		)
-		if err != nil {
-			return preparedPublicationUpdate{}, err
-		}
-		if err := commands.handler.validateMediaBelongsToWorkspace(
-			ctx,
-			existing.WorkspaceID,
-			allPublicationMediaIDs(nil, nil, input.Renditions),
-		); err != nil {
-			return preparedPublicationUpdate{}, err
+		if accounts, err = commands.variantAccounts(ctx, existing, input.Renditions); err != nil {
+			return postChange{}, err
 		}
 	}
 	if input.RepostOverride != nil {
@@ -459,175 +518,97 @@ func (commands publicationApplication) prepareUpdate(
 			*input.RepostOverride,
 		)
 		if err != nil {
-			return preparedPublicationUpdate{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
+			return postChange{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
 		}
 		input.RepostOverride = &normalized
 	}
-	return preparedPublicationUpdate{
-		existing: existing, input: input, accountMap: accountMap, now: commands.now().UTC(),
-	}, nil
+	change := postChange{
+		existing: existing, expectedRevision: input.ExpectedRevision, accounts: accounts, now: commands.now().UTC(),
+		event: lifecycle.EventDraftUpdated, message: "Publication draft updated",
+		apply: func(ctx context.Context, edit *postEdit) error { return edit.update(ctx, input) },
+	}
+	switch {
+	case input.ClearSchedule:
+		change.event, change.message = lifecycle.EventCancelled, "Publication schedule cancelled"
+	case input.ScheduledAt != nil:
+		change.event, change.message = lifecycle.EventScheduleChanged, "Publication schedule changed"
+	}
+	return change, nil
 }
 
-//nolint:gocyclo // Aggregate replacement and revision tracking must remain atomic.
-func (commands publicationApplication) updateTx(
-	ctx context.Context,
-	tx bun.Tx,
-	userID string,
-	prepared preparedPublicationUpdate,
-) (PublicationResponse, error) {
-	publication, err := commands.handler.loadEditablePublicationTx(ctx, tx, prepared.existing.ID)
+// variantAccounts loads the accounts of a request and checks that they and
+// their files belong to the post's Workspace.
+func (commands publicationApplication) variantAccounts(ctx context.Context, existing *models.Publication, inputs []RenditionInput) (map[string]models.SocialAccount, error) {
+	accounts, err := commands.handler.loadAccounts(ctx, existing.WorkspaceID, renditionAccountIDs(inputs))
 	if err != nil {
-		return PublicationResponse{}, err
+		return nil, err
 	}
-	if publication.Revision != prepared.input.ExpectedRevision {
-		return PublicationResponse{}, commands.handler.publicationRevisionConflict(ctx, tx, publication, prepared.input.ExpectedRevision)
-	}
-	before, err := commands.handler.loadPublicationRevisionResponseTx(ctx, tx, publication)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	clearQueuedSchedule, rescheduleQueuedJob, err := applyPublicationScheduleUpdate(
-		publication,
-		prepared.input.ScheduledAt,
-		prepared.input.ClearSchedule,
-		prepared.now,
-	)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	applyPublicationFieldUpdates(publication, prepared.input)
-	publication.UpdatedAt = prepared.now
-	publication.Revision++
-	if clearQueuedSchedule {
-		if err := commands.handler.clearPublicationScheduleTx(ctx, tx, publication.ID, prepared.now); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	result, err := tx.NewUpdate().
-		Model(publication).
-		Where("id = ? AND revision = ?", publication.ID, prepared.input.ExpectedRevision).
-		Exec(ctx)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	if affected, _ := result.RowsAffected(); affected == 0 {
-		return PublicationResponse{}, commands.handler.publicationRevisionConflict(ctx, tx, publication, prepared.input.ExpectedRevision)
-	}
-	if prepared.input.Segments != nil {
-		if err := commands.handler.replacePublicationSegments(ctx, tx, publication, prepared.input.Segments); err != nil {
-			return PublicationResponse{}, err
-		}
-	} else if prepared.input.SourceText != nil {
-		if err := syncPublicationFirstSegmentBodyTx(
-			ctx,
-			tx,
-			publication.ID,
-			*prepared.input.SourceText,
-			prepared.now,
-		); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	if prepared.input.Renditions != nil {
-		if err := commands.handler.replaceAllPublicationRenditions(
-			ctx,
-			tx,
-			publication,
-			prepared.input.Segments,
-			prepared.input.Renditions,
-			prepared.accountMap,
-		); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	resolveFormats := prepared.input.Renditions == nil && (prepared.input.Segments != nil || prepared.input.SourceText != nil)
-	if err := commands.handler.refreshPublicationTextCards(ctx, tx, publication.ID, resolveFormats, publicationTextCardIDs(before.response)...); err != nil {
-		return PublicationResponse{}, err
-	}
-	response, err := commands.handler.loadPublicationRevisionResponseTx(ctx, tx, publication)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	changedDomains := publicationservice.ChangedAuthoredDomains(before.authored, response.authored)
-	invalidated, err := commands.handler.invalidatePublicationReviewTx(ctx, tx, publication, changedDomains)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	if invalidated {
-		rescheduleQueuedJob = false
-	}
+	return accounts, commands.handler.validateMediaBelongsToWorkspace(ctx, existing.WorkspaceID, allPublicationMediaIDs(nil, nil, inputs))
+}
 
-	if rescheduleQueuedJob {
-		runAt, effectiveDelay, err := commands.handler.resolveScheduledPublicationRunAtTx(
-			ctx, tx, publication, prepared.now,
-		)
-		if err != nil {
-			return PublicationResponse{}, err
-		}
-		publication.ActualRunAt = runAt
-		publication.RandomDelayMinutes = effectiveDelay
-		if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-			Set("actual_run_at = ?", runAt).
-			Set("random_delay_minutes = ?", effectiveDelay).
-			Where("id = ?", publication.ID).Exec(ctx); err != nil {
-			return PublicationResponse{}, err
-		}
-		if _, err := commands.handler.replacePublicationJobTx(
-			ctx, tx, publication.ID, runAt,
-		); err != nil {
-			return PublicationResponse{}, err
-		}
-	}
-	response, err = commands.handler.loadPublicationRevisionResponseTx(ctx, tx, publication)
+// changeTx is the only transaction that changes a stored post. It moves the
+// revision, the review, the queued job and the history together, so no way of
+// saving can leave one of them behind.
+func (commands publicationApplication) changeTx(ctx context.Context, tx bun.Tx, userID string, change postChange) (PublicationResponse, error) {
+	handler := commands.handler
+	stored, err := handler.loadEditablePublicationTx(ctx, tx, change.existing.ID)
 	if err != nil {
 		return PublicationResponse{}, err
 	}
-
-	if err := drafts.RecordChange(
-		ctx,
-		tx,
-		drafts.AggregatePublication,
-		publication.ID,
-		publication.Revision,
-		changedDomains,
-		userID,
-		prepared.now,
-	); err != nil {
+	if stored.Revision != change.expectedRevision {
+		return PublicationResponse{}, handler.publicationRevisionConflict(ctx, tx, stored, change.expectedRevision)
+	}
+	edit, err := handler.editPost(ctx, tx, stored, change.now)
+	if err != nil {
 		return PublicationResponse{}, err
 	}
-	eventType := lifecycle.EventDraftUpdated
-	eventMessage := "Publication draft updated"
-	switch {
-	case prepared.input.ClearSchedule:
-		eventType = lifecycle.EventCancelled
-		eventMessage = "Publication schedule cancelled"
-	case prepared.input.ScheduledAt != nil:
-		eventType = lifecycle.EventScheduleChanged
-		eventMessage = "Publication schedule changed"
+	maps.Copy(edit.accounts, change.accounts)
+	if err := change.apply(ctx, edit); err != nil {
+		return PublicationResponse{}, err
+	}
+	if err := edit.settleSchedule(); err != nil {
+		return PublicationResponse{}, err
+	}
+	publication := &edit.next.Publication
+	publication.UpdatedAt, publication.Revision = change.now, stored.Revision+1
+	if err := handler.storeRevisionTx(ctx, tx, stored, publication); err != nil {
+		return PublicationResponse{}, err
+	}
+	changed, err := edit.save(ctx)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	if _, err := handler.invalidatePublicationReviewTx(ctx, tx, publication, changed); err != nil {
+		return PublicationResponse{}, err
+	}
+	if err := handler.settleJobTx(ctx, tx, stored, publication, change.now); err != nil {
+		return PublicationResponse{}, err
+	}
+	if err := drafts.RecordChange(ctx, tx, drafts.AggregatePublication, publication.ID, publication.Revision, changed, userID, change.now); err != nil {
+		return PublicationResponse{}, err
 	}
 	if _, err := lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{
 		WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
-		Type: eventType, Status: lifecycle.StatusSucceeded, Message: eventMessage,
+		Type: change.event, Status: lifecycle.StatusSucceeded, Message: change.message,
 		Metadata:       map[string]any{"revision": publication.Revision},
-		IdempotencyKey: eventType + ":" + publication.ID + ":" + fmt.Sprint(publication.Revision),
-		CreatedAt:      prepared.now,
+		IdempotencyKey: change.event + ":" + publication.ID + ":" + fmt.Sprint(publication.Revision),
+		CreatedAt:      change.now,
 	}); err != nil {
 		return PublicationResponse{}, err
 	}
-	return response.response, nil
+	return handler.loadPublicationResponseTx(ctx, tx, publication)
 }
 
-func (commands publicationApplication) ReplaceRenditions(
-	ctx context.Context,
-	userID string,
-	publicationID string,
-	expectedRevision int,
-	renditions []RenditionInput,
-) error {
-	return commands.Update(ctx, userID, publicationID, PublicationUpdateBody{
-		ExpectedRevision: expectedRevision,
-		Renditions:       renditions,
-	})
+// storeRevisionTx writes the next revision of a post over the one it was made from.
+func (h *PublicationHandler) storeRevisionTx(ctx context.Context, tx bun.Tx, stored, next *models.Publication) error {
+	result, err := tx.NewUpdate().Model(next).Where("id = ? AND revision = ?", next.ID, stored.Revision).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		return h.publicationRevisionConflict(ctx, tx, stored, stored.Revision)
+	}
+	return nil
 }
 
 func (commands publicationApplication) Delete(
@@ -637,11 +618,8 @@ func (commands publicationApplication) Delete(
 	expectedRevision int,
 ) (err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
 	return commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
@@ -714,11 +692,8 @@ func (commands publicationApplication) CancelIdempotent(
 	request idempotency.Request,
 ) (publicationResult PublicationResponse, replayed bool, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return PublicationResponse{}, false, err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return PublicationResponse{}, false, err
 	}
 	input := PublicationUpdateBody{ExpectedRevision: expectedRevision, ClearSchedule: true}
@@ -934,11 +909,8 @@ func (commands publicationApplication) prepareEnqueueIdempotency(
 	intent providerreadiness.ExecutionIntent,
 	request idempotency.Request,
 ) (*models.Publication, idempotency.Request, error) {
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return nil, request, err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, request, err
 	}
 	request.WorkspaceID = publication.WorkspaceID
@@ -967,11 +939,8 @@ func (commands publicationApplication) RetryRendition(
 	targetKey string,
 ) (jobIDResult string, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return "", err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", err
 	}
 	var renditions []models.Rendition
@@ -998,19 +967,17 @@ func (commands publicationApplication) RetryRendition(
 		return "", retryEligibilityError(err)
 	}
 
-	jobID := commands.newID()
-	batchID := commands.newID()
-	now := commands.now().UTC()
-	payload := mustJSON(map[string]string{
-		"publication_id":             publication.ID,
-		"rendition_id":               rendition.ID,
-		"authorization_batch_id":     batchID,
-		"authorization_scheduled_at": now.Format(time.RFC3339Nano),
-	})
 	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return commands.retryRenditionTx(txCtx, tx, publication, &rendition, delivery, jobID, batchID, payload, now)
+		var txErr error
+		jobIDResult, txErr = commands.retryDestinationsTx(txCtx, tx, publication, func(ctx context.Context) ([]models.Rendition, error) {
+			if err := lifecycle.RequireUnchangedRetry(ctx, tx, rendition, delivery); err != nil {
+				return nil, retryEligibilityError(err)
+			}
+			return []models.Rendition{rendition}, nil
+		})
+		return txErr
 	})
-	return jobID, err
+	return jobIDResult, err
 }
 
 // retryEligibilityError presents the lifecycle retry rule's refusals as
@@ -1024,101 +991,24 @@ func retryEligibilityError(err error) error {
 	return publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, errors.New("failed to load destination delivery outcome"))
 }
 
-func (commands publicationApplication) retryRenditionTx(
-	ctx context.Context,
-	tx bun.Tx,
-	publication *models.Publication,
-	rendition *models.Rendition,
-	delivery models.ProviderDelivery,
-	jobID,
-	batchID,
-	payload string,
-	now time.Time,
-) error {
-	if err := lockOrganizationForPublicationMutationTx(ctx, tx, publication.ID); err != nil {
-		return err
-	}
-	if err := lockPublicationMutationTx(ctx, tx, publication.ID); err != nil {
-		return err
-	}
-	if err := commands.handler.lockActivePrimaryPublicationJobsTx(ctx, tx, publication.ID); err != nil {
-		return err
-	}
-	// Compare the delivery only after the queue locks exclude a concurrent
-	// worker or retry from changing the outcome this decision relies on.
-	if err := lifecycle.RequireUnchangedRetry(ctx, tx, *rendition, delivery); err != nil {
-		return retryEligibilityError(err)
-	}
-	if err := commands.handler.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publication.ID); err != nil {
-		return err
-	}
-	if err := commands.handler.rejectPendingPrimaryPublicationJobTx(ctx, tx, publication.ID); err != nil {
-		return err
-	}
-	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, []string{rendition.ID}); err != nil {
-		return err
-	}
-	result, err := tx.NewUpdate().Model((*models.Rendition)(nil)).
-		Set("status = ?", models.RenditionStatusScheduled).
-		Set("error_retry_at = NULL").Set("updated_at = ?", now).
-		Where("id = ?", rendition.ID).Where("status = ?", models.RenditionStatusFailed).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	if affected, _ := result.RowsAffected(); affected == 0 {
-		return errPublicationAlreadyProcessing
-	}
-	if err := commands.markRetryRenditionScheduledTx(ctx, tx, publication.ID, now); err != nil {
-		return err
-	}
-	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payload, RunAt: now, ID: jobID}); err != nil {
-		return err
-	}
-	_, _, err = publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
-		BatchID: batchID, PublicationID: publication.ID,
-		Actor: publicationAuthorizationActor(ctx, publication.CreatedByID), Action: publicationauth.ActionPublish,
-		PolicyMode: publicationauth.PolicyRetry, ConfirmedAt: now,
-		Targets: []publicationauth.JobTarget{{JobID: jobID, RenditionID: rendition.ID, RunAt: now}},
-	})
-	return err
-}
-
-func (commands publicationApplication) markRetryRenditionScheduledTx(ctx context.Context, tx bun.Tx, publicationID string, now time.Time) error {
-	if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-		Set("status = ?", models.PublicationStatusScheduled).
-		Set("failure_dismissed_at = NULL").
-		Set("updated_at = ?", now).
-		Where("id = ?", publicationID).Where("status = ?", models.PublicationStatusFailed).Exec(ctx); err != nil {
-		return err
-	}
-	return nil
-}
-
-// RetryFailedRenditions atomically replaces any pending primary publication
-// job with one retry batch for the remaining transient destination failures.
-//
-//nolint:gocyclo // Retry selection, jobs, receipts, and audit must commit together.
+// RetryFailedRenditions queues every failed destination that is safe to send
+// again. Destinations that are waiting, scheduled or published keep their jobs.
 func (commands publicationApplication) RetryFailedRenditions(
 	ctx context.Context,
 	userID,
 	publicationID string,
 ) (jobIDResult string, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
 		return "", err
 	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
-		return "", err
-	}
-	jobID := commands.newID()
-	batchID := commands.newID()
-	now := commands.now().UTC()
 	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return commands.retryFailedRenditionsTx(txCtx, tx, publication, jobID, batchID, now)
+		var txErr error
+		jobIDResult, txErr = commands.retryFailedRenditionsTx(txCtx, tx, publication)
+		return txErr
 	})
-	return jobID, err
+	return jobIDResult, err
 }
 
 func (commands publicationApplication) RetryFailedRenditionsIdempotent(
@@ -1128,11 +1018,8 @@ func (commands publicationApplication) RetryFailedRenditionsIdempotent(
 	request idempotency.Request,
 ) (jobIDResult string, replayed bool, err error) {
 	defer categorizePublicationError(&err)
-	publication, err := commands.handler.loadPublication(ctx, publicationID, userID)
+	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return "", false, err
-	}
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", false, err
 	}
 	request.WorkspaceID = publication.WorkspaceID
@@ -1143,16 +1030,12 @@ func (commands publicationApplication) RetryFailedRenditionsIdempotent(
 	if err != nil {
 		return "", false, err
 	}
-	jobID := commands.newID()
-	batchID := commands.newID()
-	now := commands.now().UTC()
 	result, err := idempotency.ExecuteWithIdentity(
 		ctx,
 		commands.handler.db,
 		request,
 		func(txCtx context.Context, tx bun.Tx) (string, error) {
-			err := commands.retryFailedRenditionsTx(txCtx, tx, publication, jobID, batchID, now)
-			return jobID, err
+			return commands.retryFailedRenditionsTx(txCtx, tx, publication)
 		},
 		func(value string) (string, string) { return publication.ID, value },
 	)
@@ -1162,112 +1045,109 @@ func (commands publicationApplication) RetryFailedRenditionsIdempotent(
 	return result.Value, result.Replayed, nil
 }
 
-//nolint:gocyclo // Retry selection, jobs, receipts, and audit must commit together.
-func (commands publicationApplication) retryFailedRenditionsTx(
+func (commands publicationApplication) retryFailedRenditionsTx(ctx context.Context, tx bun.Tx, publication *models.Publication) (string, error) {
+	return commands.retryDestinationsTx(ctx, tx, publication, func(ctx context.Context) ([]models.Rendition, error) {
+		return lifecycle.RetryableFailedRenditions(ctx, tx, publication.ID)
+	})
+}
+
+// retryDestinationsTx sends failed destinations of a post again, each in its
+// own job and under one new authorization. Siblings are left alone: a video
+// that is still processing or a destination scheduled for later neither blocks
+// the retry nor loses its job. choose runs once the queue locks exclude a
+// concurrent worker or retry from changing the outcome it relies on. It
+// returns the first job ID.
+func (commands publicationApplication) retryDestinationsTx(
 	ctx context.Context,
 	tx bun.Tx,
 	publication *models.Publication,
-	jobID,
-	batchID string,
-	now time.Time,
-) error {
-	payload := mustJSON(map[string]string{
-		"publication_id":             publication.ID,
-		"authorization_batch_id":     batchID,
-		"authorization_scheduled_at": now.Format(time.RFC3339Nano),
-	})
+	choose func(context.Context) ([]models.Rendition, error),
+) (string, error) {
 	if err := lockOrganizationForPublicationMutationTx(ctx, tx, publication.ID); err != nil {
-		return err
+		return "", err
 	}
 	if err := lockPublicationMutationTx(ctx, tx, publication.ID); err != nil {
-		return err
+		return "", err
 	}
 	if err := commands.handler.lockActivePrimaryPublicationJobsTx(ctx, tx, publication.ID); err != nil {
-		return err
+		return "", err
 	}
-	if err := commands.handler.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publication.ID); err != nil {
-		return err
-	}
-	retryRenditions, err := lifecycle.RetryableFailedRenditions(ctx, tx, publication.ID)
+	renditions, err := choose(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
-	retryRenditionIDs := make([]string, 0, len(retryRenditions))
-	for index := range retryRenditions {
-		retryRenditionIDs = append(retryRenditionIDs, retryRenditions[index].ID)
+	if len(renditions) == 0 {
+		return "", publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("no retryable failed destinations remain"))
 	}
-	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, retryRenditionIDs); err != nil {
-		return err
+	now := commands.now().UTC()
+	renditionIDs := make([]string, 0, len(renditions))
+	targets := make([]publicationauth.JobTarget, 0, len(renditions))
+	for _, rendition := range renditions {
+		renditionIDs = append(renditionIDs, rendition.ID)
+		targets = append(targets, publicationauth.JobTarget{JobID: commands.newID(), RenditionID: rendition.ID, RunAt: now})
 	}
-	if err := commands.handler.replacePendingRetryJobsTx(ctx, tx, publication.ID, retryRenditionIDs); err != nil {
-		return err
+	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, renditionIDs); err != nil {
+		return "", err
 	}
-	result, err := tx.NewUpdate().
-		Model((*models.Rendition)(nil)).
+	if err := commands.handler.releaseDestinationJobsTx(ctx, tx, publication.ID, renditionIDs); err != nil {
+		return "", err
+	}
+	if err := markDestinationsRetriedTx(ctx, tx, publication.ID, renditionIDs, now); err != nil {
+		return "", err
+	}
+	jobID, err := queueDestinationsTx(ctx, tx, publicationauth.BatchInput{
+		BatchID: commands.newID(), PublicationID: publication.ID,
+		Actor:  publicationAuthorizationActor(ctx, publication.CreatedByID),
+		Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyRetry, ConfirmedAt: now,
+		Targets: targets,
+	})
+	if err != nil {
+		return "", err
+	}
+	_, err = lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{
+		WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
+		Type: lifecycle.EventRetried, Status: lifecycle.StatusStarted,
+		Message: "Retry queued for failed destinations", Metadata: map[string]any{"destination_count": len(renditions)},
+		IdempotencyKey: "retry-failed:" + jobID,
+		CreatedAt:      now,
+	})
+	return jobID, err
+}
+
+// markDestinationsRetriedTx puts failed destinations back in the queue. The
+// post only leaves the failed state; one that is still publishing stays so.
+func markDestinationsRetriedTx(ctx context.Context, tx bun.Tx, publicationID string, renditionIDs []string, now time.Time) error {
+	result, err := tx.NewUpdate().Model((*models.Rendition)(nil)).
 		Set("status = ?", models.RenditionStatusScheduled).
 		Set("error_retry_at = NULL").
 		Set("updated_at = ?", now).
-		Where("id IN (?)", bun.List(retryRenditionIDs)).
+		Where("id IN (?)", bun.List(renditionIDs)).
 		Where("status = ?", models.RenditionStatusFailed).
 		Exec(ctx)
 	if err != nil {
 		return err
 	}
-	affected, _ := result.RowsAffected()
-	if affected == 0 {
-		return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("no retryable failed destinations remain"))
+	if affected, _ := result.RowsAffected(); int(affected) != len(renditionIDs) {
+		return errPublicationAlreadyProcessing
 	}
-	if _, err := tx.NewUpdate().
-		Model((*models.Publication)(nil)).
-		Set("status = ?", models.PublicationStatusScheduled).
+	_, err = tx.NewUpdate().Model((*models.Publication)(nil)).
+		Set("status = CASE WHEN status = ? THEN ? ELSE status END", models.PublicationStatusFailed, models.PublicationStatusScheduled).
 		Set("failure_dismissed_at = NULL").
 		Set("updated_at = ?", now).
-		Where("id = ?", publication.ID).
-		Exec(ctx); err != nil {
-		return err
-	}
-	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payload, RunAt: now, ID: jobID}); err != nil {
-		return err
-	}
-	targets := make([]publicationauth.JobTarget, 0, len(retryRenditions))
-	for _, retryRendition := range retryRenditions {
-		targets = append(targets, publicationauth.JobTarget{
-			JobID: jobID, RenditionID: retryRendition.ID, RunAt: now,
-		})
-	}
-	if _, _, err := publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
-		BatchID: batchID, PublicationID: publication.ID,
-		Actor:  publicationAuthorizationActor(ctx, publication.CreatedByID),
-		Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyRetry, ConfirmedAt: now,
-		Targets: targets,
-	}); err != nil {
-		return err
-	}
-	_, err = lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{
-		WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
-		Type: lifecycle.EventRetried, Status: lifecycle.StatusStarted,
-		Message: "Retry queued for failed destinations", Metadata: map[string]any{"destination_count": affected},
-		IdempotencyKey: "retry-failed:" + jobID,
-		CreatedAt:      now,
-	})
+		Where("id = ?", publicationID).
+		Exec(ctx)
 	return err
 }
 
-// replacePendingRetryJobsTx removes only pending primary jobs that write
-// nothing but the destinations this retry replaces. Jobs for other
-// destinations, such as their own schedule overrides, stay queued. A pending
-// job that also covers a retried destination cannot be split, and a job with
-// an unresolved provider outcome keeps its operation identity, so both reject.
-func (h *PublicationHandler) replacePendingRetryJobsTx(
-	ctx context.Context,
-	tx bun.Tx,
-	publicationID string,
-	retryRenditionIDs []string,
-) error {
+// releaseDestinationJobsTx removes the waiting jobs of these destinations, such
+// as their automatic retry. It refuses a job that is running, one that an older
+// release shared with another unfinished destination, and one whose provider
+// outcome is still open, because that job's identity prevents a second send.
+func (h *PublicationHandler) releaseDestinationJobsTx(ctx context.Context, tx bun.Tx, publicationID string, renditionIDs []string) error {
 	var jobs []models.Job
 	if err := tx.NewSelect().Model(&jobs).
 		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
-		Where("status = ?", jobStatusPending).
+		Where("status IN (?)", bun.List([]string{jobStatusPending, jobStatusProcessing})).
 		Order("id ASC").
 		Scan(ctx); err != nil {
 		return err
@@ -1275,34 +1155,41 @@ func (h *PublicationHandler) replacePendingRetryJobsTx(
 	if len(jobs) == 0 {
 		return nil
 	}
-	targets, err := h.pendingPrimaryJobTargetsTx(ctx, tx, publicationID, jobs)
+	var unfinished []string
+	if err := tx.NewSelect().Model((*models.Rendition)(nil)).Column("id").
+		Where("publication_id = ? AND status <> ?", publicationID, models.RenditionStatusPublished).
+		Scan(ctx, &unfinished); err != nil {
+		return err
+	}
+	owned, err := jobDestinationsTx(ctx, tx, publicationID, jobs, unfinished)
 	if err != nil {
 		return err
 	}
-	retrying := make(map[string]bool, len(retryRenditionIDs))
-	for _, id := range retryRenditionIDs {
-		retrying[id] = true
+	var released []string
+	for _, job := range jobs {
+		covered, other := 0, 0
+		for _, renditionID := range owned[job.ID] {
+			switch {
+			case slices.Contains(renditionIDs, renditionID):
+				covered++
+			case slices.Contains(unfinished, renditionID):
+				other++
+			}
+		}
+		if covered == 0 {
+			continue
+		}
+		if other > 0 || job.Status == jobStatusProcessing {
+			return errPublicationAlreadyProcessing
+		}
+		released = append(released, job.ID)
 	}
-	var renditions []models.Rendition
-	if err := tx.NewSelect().Model(&renditions).Column("id", "status").
-		Where("publication_id = ?", publicationID).
-		Scan(ctx); err != nil {
-		return err
-	}
-	published := make(map[string]bool, len(renditions))
-	for _, rendition := range renditions {
-		published[rendition.ID] = rendition.Status == models.RenditionStatusPublished
-	}
-	replaced, err := replaceableRetryJobIDs(jobs, targets, retrying, published)
-	if err != nil {
-		return err
-	}
-	if len(replaced) == 0 {
+	if len(released) == 0 {
 		return nil
 	}
 	var attempts []models.ProviderWriteAttempt
 	if err := tx.NewSelect().Model(&attempts).
-		Where("job_id IN (?)", bun.List(replaced)).
+		Where("job_id IN (?)", bun.List(released)).
 		Where("status IN (?)", bun.List([]string{
 			providerwrite.StatusSending, providerwrite.StatusAmbiguous, providerwrite.StatusAccepted,
 		})).
@@ -1314,88 +1201,36 @@ func (h *PublicationHandler) replacePendingRetryJobsTx(
 		return err
 	}
 	_, err = tx.NewDelete().Model((*models.Job)(nil)).
-		Where("id IN (?)", bun.List(replaced)).
+		Where("id IN (?)", bun.List(released)).
 		Where("status = ?", jobStatusPending).
 		Exec(ctx)
 	return err
 }
 
-// replaceableRetryJobIDs selects jobs whose remaining writes are all retried
-// destinations. Published destinations never receive another write.
-func replaceableRetryJobIDs(jobs []models.Job, targets map[string][]string, retrying, published map[string]bool) ([]string, error) {
-	replaced := make([]string, 0, len(jobs))
+// jobDestinationsTx resolves the destinations each delivery job owns: the one
+// its payload names, otherwise the ones its receipts authorize, and for jobs
+// from before receipts every unfinished destination of the post.
+func jobDestinationsTx(ctx context.Context, tx bun.Tx, publicationID string, jobs []models.Job, unfinished []string) (map[string][]string, error) {
+	owned := make(map[string][]string, len(jobs))
+	var shared []string
 	for _, job := range jobs {
-		covered, other := 0, 0
-		for _, renditionID := range targets[job.ID] {
-			switch {
-			case retrying[renditionID]:
-				covered++
-			case !published[renditionID]:
-				other++
-			}
+		if renditionID := jobRenditionID(job); renditionID != "" {
+			owned[job.ID] = []string{renditionID}
+		} else {
+			shared = append(shared, job.ID)
 		}
-		if covered == 0 {
-			continue
-		}
-		if other > 0 {
-			return nil, errPublicationAlreadyProcessing
-		}
-		replaced = append(replaced, job.ID)
 	}
-	return replaced, nil
-}
-
-// pendingPrimaryJobTargetsTx resolves the destinations each primary job
-// writes: its payload rendition, otherwise its authorization receipts, and for
-// legacy jobs without receipts every destination of the Publication.
-func (h *PublicationHandler) pendingPrimaryJobTargetsTx(
-	ctx context.Context,
-	tx bun.Tx,
-	publicationID string,
-	jobs []models.Job,
-) (map[string][]string, error) {
-	targets := make(map[string][]string, len(jobs))
-	unresolved := make([]string, 0, len(jobs))
-	for _, job := range jobs {
-		var payload struct {
-			RenditionID string `json:"rendition_id"`
-		}
-		_ = json.Unmarshal([]byte(job.Payload), &payload)
-		if renditionID := strings.TrimSpace(payload.RenditionID); renditionID != "" {
-			targets[job.ID] = []string{renditionID}
-			continue
-		}
-		unresolved = append(unresolved, job.ID)
-	}
-	if len(unresolved) == 0 {
-		return targets, nil
-	}
-	var receipts []models.PublicationAuthorization
-	if err := tx.NewSelect().Model(&receipts).Column("job_id", "rendition_id").
-		Where("publication_id = ?", publicationID).
-		Where("job_id IN (?)", bun.List(unresolved)).
-		Where("action = ?", publicationauth.ActionPublish).
-		Order("job_id ASC", "rendition_id ASC").
-		Scan(ctx); err != nil {
+	receipts, err := publicationauth.JobTargets(ctx, tx, publicationID, shared)
+	if err != nil {
 		return nil, err
 	}
 	for _, receipt := range receipts {
-		targets[receipt.JobID] = append(targets[receipt.JobID], receipt.RenditionID)
+		owned[receipt.JobID] = append(owned[receipt.JobID], receipt.RenditionID)
 	}
-	var all []string
-	for _, jobID := range unresolved {
-		if len(targets[jobID]) > 0 {
-			continue
+	for _, jobID := range shared {
+		if len(owned[jobID]) == 0 {
+			owned[jobID] = unfinished
 		}
-		if all == nil {
-			if err := tx.NewSelect().Model((*models.Rendition)(nil)).Column("id").
-				Where("publication_id = ?", publicationID).
-				Order("id ASC").
-				Scan(ctx, &all); err != nil {
-				return nil, err
-			}
-		}
-		targets[jobID] = all
 	}
-	return targets, nil
+	return owned, nil
 }

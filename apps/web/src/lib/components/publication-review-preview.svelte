@@ -80,9 +80,7 @@
 							label: m.common_description(),
 							value: index > 0 ? (segment.description?.trim() ?? '') : ''
 						},
-						...summary(rendition, { ...segment.settings }).filter(
-							(row) => row.key !== 'first_comment' || index === 0
-						)
+						...summary(rendition, { ...segment.settings })
 					].filter((row) => row.value)
 				}))
 			: [];

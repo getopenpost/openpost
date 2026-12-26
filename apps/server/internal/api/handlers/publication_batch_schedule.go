@@ -391,7 +391,7 @@ func (h *PublicationHandler) confirmBatchScheduleItemTx(
 	ctx context.Context,
 	tx bun.Tx,
 	commands publicationApplication,
-	prepared preparedPublicationUpdate,
+	prepared postChange,
 	workspaceID, publicationID, userID string,
 	at time.Time,
 ) (publicationEnqueueResult, error) {
@@ -412,7 +412,7 @@ func (h *PublicationHandler) confirmBatchScheduleItemTx(
 	if conflict {
 		return publicationEnqueueResult{}, huma.Error409Conflict("Another post took this time. Check the dates again.")
 	}
-	updated, err := commands.updateTx(ctx, tx, userID, prepared)
+	updated, err := commands.changeTx(ctx, tx, userID, prepared)
 	if err != nil {
 		return publicationEnqueueResult{}, err
 	}

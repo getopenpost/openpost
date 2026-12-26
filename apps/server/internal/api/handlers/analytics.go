@@ -48,6 +48,20 @@ type GetAnalyticsOverviewOutput struct {
 	Body analyticsservice.Overview
 }
 
+type GetAnalyticsTopPostsInput struct {
+	WorkspaceID string `query:"workspace_id" required:"true" doc:"Workspace ID"`
+	Days        int    `query:"days" default:"30" doc:"Reporting window: 7, 30, 90, 365 days, or 0 for all time. Custom dates override days."`
+	From        string `query:"from" doc:"Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to"`
+	To          string `query:"to" doc:"Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from"`
+	AccountIDs  string `query:"account_ids" doc:"Optional comma-separated social account IDs"`
+	Measure     string `query:"measure" default:"visibility" enum:"visibility,engagement" doc:"What to rank posts by"`
+	Step        int    `query:"step" default:"1" minimum:"1" maximum:"366" doc:"Days in each run"`
+}
+
+type GetAnalyticsTopPostsOutput struct {
+	Body analyticsservice.TopPosts
+}
+
 type GetPostResultsInput struct {
 	PublicationID string `path:"publication_id" doc:"Publication ID"`
 	WorkspaceID   string `query:"workspace_id" required:"true" doc:"Workspace ID"`
@@ -99,6 +113,7 @@ func (h *AnalyticsHandler) RegisterRoutes(api huma.API) {
 	h.registerExportRoute(api)
 	h.registerFreshnessRoute(api)
 	h.registerPostResultsRoute(api)
+	h.registerTopPostsRoute(api)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-analytics-overview",
@@ -190,6 +205,34 @@ func (h *AnalyticsHandler) requireWorkspaceAccess(ctx context.Context, workspace
 		return huma.Error500InternalServerError("analytics service is unavailable")
 	}
 	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceEditOrRead(edit))
+}
+
+func (h *AnalyticsHandler) registerTopPostsRoute(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "get-analytics-top-posts",
+		Method:      http.MethodGet,
+		Path:        "/analytics/top-posts",
+		Summary:     "Get the posts behind each day",
+		Description: "Names the two posts that gained most on each day, or in each run of days, of a reporting window. Never contacts a provider.",
+		Tags:        []string{tagAnalytics},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+		Errors:      []int{400, 403, 500},
+	}, func(ctx context.Context, input *GetAnalyticsTopPostsInput) (*GetAnalyticsTopPostsOutput, error) {
+		if err := h.requireWorkspaceAccess(ctx, input.WorkspaceID, false); err != nil {
+			return nil, err
+		}
+		top, err := h.service.TopPosts(ctx, input.WorkspaceID, analyticsservice.TopPostsOptions{
+			Days: input.Days, From: input.From, To: input.To, AccountIDs: strings.Split(input.AccountIDs, ","),
+			Measure: input.Measure, Step: input.Step,
+		})
+		if errors.Is(err, analyticsservice.ErrInvalidRange) {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load top posts")
+		}
+		return &GetAnalyticsTopPostsOutput{Body: top}, nil
+	})
 }
 
 func (h *AnalyticsHandler) registerPostResultsRoute(api huma.API) {

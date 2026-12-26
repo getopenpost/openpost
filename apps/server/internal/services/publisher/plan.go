@@ -3,10 +3,8 @@ package publisher
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/openpost/backend/internal/capabilities"
@@ -14,11 +12,9 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
+	"github.com/openpost/backend/internal/services/outgoing"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
-	"github.com/openpost/backend/internal/services/publicationlink"
-	"github.com/openpost/backend/internal/services/publicationpoll"
-	"github.com/openpost/backend/internal/services/publicationsource"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
@@ -54,8 +50,7 @@ func (t *deliveryTarget) writeScope(subject, operation string) providerWriteScop
 // plan, so a thread never stops half-published on a predictable failure.
 type deliveryPlan struct {
 	*deliveryTarget
-	segments     []preparedSegment
-	firstComment *models.RenditionSegment
+	segments []preparedSegment
 	// destinationMedia is every attachment of the rendition, including those
 	// of segments already published, so a retried thread keeps the shape its
 	// settings were validated against.
@@ -78,6 +73,9 @@ type preparedSegment struct {
 	cover         *models.MediaAttachment
 	altTexts      []string
 	mediaSettings []map[string]any
+	// externalID is the post's own identity, known once it is published.
+	externalID   string
+	firstComment string
 }
 
 func (p *preparedSegment) published() bool {
@@ -263,9 +261,6 @@ func (s *Service) buildDeliveryPlan(
 	}); err != nil {
 		return nil, err
 	}
-	if _, ok := target.provider.(platform.FirstCommentPoster); ok {
-		rows, plan.firstComment = platform.SplitFirstComment(rendition.Platform, rows)
-	}
 	if err := s.prepareSegments(ctx, plan, rows); err != nil {
 		return nil, err
 	}
@@ -288,199 +283,75 @@ func (s *Service) buildDeliveryPlan(
 	return plan, nil
 }
 
-// canonicalSource is a publication segment with its decoded settings.
-type canonicalSource struct {
-	models.PublicationSegment
-	settings map[string]any
-}
-
 func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows []models.RenditionSegment) error {
+	version := outgoing.Version{
+		PostName: plan.publication.Title, Rendition: plan.rendition, Account: plan.account,
+		Settings: plan.baseSettings, Posts: len(rows),
+	}
 	if plan.legacy {
+		comment := plan.takeFirstComment(0, nil)
 		plan.segments = []preparedSegment{{
+			firstComment:  comment,
 			id:            plan.rendition.ID,
-			body:          plan.rendition.Body,
-			title:         capabilities.DestinationTitle(plan.rendition.Platform, plan.publication.Title, plan.rendition.Title),
-			description:   plan.rendition.Description,
-			settings:      maps.Clone(plan.baseSettings),
 			media:         []models.MediaAttachment{},
 			altTexts:      []string{},
 			mediaSettings: []map[string]any{},
 		}}
+		plan.segments[0].use(version.Stored(models.RenditionSegment{Body: plan.rendition.Body}, nil))
 		return s.loadPlanMedia(ctx, plan)
 	}
 	var canonical []models.PublicationSegment
 	if err := s.db.NewSelect().Model(&canonical).Where("publication_id = ?", plan.publication.ID).Order("position ASC").Scan(ctx); err != nil {
 		return err
 	}
-	sources := make(map[string]canonicalSource, len(canonical))
-	sourceSettings := make([]map[string]any, 0, len(canonical))
-	hasPoll := false
-	for _, source := range canonical {
-		settings, err := settingx.DecodePersisted[any](source.SettingsJSON, "publication segment settings")
-		if err != nil {
-			return err
-		}
-		hasPoll = hasPoll || settings[publicationpoll.SettingsKey] != nil
-		sources[source.ID] = canonicalSource{PublicationSegment: source, settings: settings}
-		sourceSettings = append(sourceSettings, settings)
+	source, err := outgoing.NewSource(canonical)
+	if err != nil {
+		return err
 	}
-	// A single output that carries several sources joins them into one post.
-	joinedSingle := len(rows) == 1 && len(canonical) > 1
 	plan.segments = make([]preparedSegment, len(rows))
 	for i := range rows {
-		plan.segments[i] = preparedSegment{id: rows[i].ID, row: &rows[i]}
+		plan.segments[i] = preparedSegment{id: rows[i].ID, row: &rows[i], externalID: rows[i].ExternalID}
 	}
 	if err := s.loadPlanMedia(ctx, plan); err != nil {
 		return err
 	}
 	for i := range plan.segments {
 		segment := &plan.segments[i]
+		settings, err := settingx.DecodePersisted[any](segment.row.SettingsJSON, "rendition segment settings")
+		if err != nil {
+			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
+		}
+		segment.firstComment = plan.takeFirstComment(i, settings)
 		if segment.published() {
 			if segment.row.ExternalID == "" {
 				return fmt.Errorf("published rendition segment %s is missing its external id", segment.id)
 			}
 			continue
 		}
-		if err := s.resolveSegmentText(plan, segment, canonical, sources, sourceSettings, hasPoll, joinedSingle); err != nil {
+		post, err := source.Post(version, *segment.row, settings, len(segment.media))
+		if err != nil {
 			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
 		}
+		segment.use(post)
 	}
 	return nil
 }
 
-// resolveSegmentText resolves a segment's poll, link, mention and caption
-// projections into its own delivery fields.
-func (s *Service) resolveSegmentText(
-	plan *deliveryPlan,
-	segment *preparedSegment,
-	canonical []models.PublicationSegment,
-	sources map[string]canonicalSource,
-	sourceSettings []map[string]any,
-	hasPoll, joinedSingle bool,
-) error {
-	row, account, rendition := segment.row, plan.account, plan.rendition
-	settings, err := settingx.DecodePersisted[any](row.SettingsJSON, "rendition segment settings")
-	if err != nil {
-		return err
-	}
-	source, hasSource := sources[row.PublicationSegmentID]
-	body, settings, err := resolveSegmentPoll(plan, row, canonical, source, hasSource, sourceSettings, hasPoll && joinedSingle, settings)
-	if err != nil {
-		return err
-	}
-	settings, err = resolveSegmentLink(plan, segment, canonical, source, settings, joinedSingle)
-	if err != nil {
-		return err
-	}
-	delivered, projection, err := publicationsource.DeliveryText(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, body, rendition.Platform, account.InstanceURL, account.ID)
-	if err != nil {
-		return fmt.Errorf("mention validation: %w", err)
-	}
-	// Descriptions mirroring the body follow its projection. The destination
-	// settings are copied so one segment's caption never reaches another.
-	destination := maps.Clone(plan.baseSettings)
-	segmentDescription := posttext.ProjectEquivalentText(row.Description, body, delivered)
-	renditionDescription := posttext.ProjectEquivalentText(rendition.Description, body, delivered)
-	projectDescriptionSettings(body, delivered, settings, destination)
-	field, caption, err := publicationsource.DeliveryCaption(settings, rendition.Platform, account.InstanceURL)
-	if err != nil {
-		return fmt.Errorf("caption mention validation: %w", err)
-	}
-	if field != "" {
-		segmentDescription, renditionDescription = caption, caption
-		settings[field], destination[field] = caption, caption
-	}
-	delete(settings, posttext.NativeSettingsKey)
-	if projection != nil && (account.PublishingConnectionID == "" || len(projection.Spans) > 0) {
-		settings[posttext.NativeSettingsKey] = projection
-	}
-	merged, err := normalizedSettings(mergePublisherSettings(destination, settings))
-	if err != nil {
-		return err
-	}
-	segment.body = delivered
-	segment.title = capabilities.DestinationTitle(rendition.Platform, plan.publication.Title, row.Title, rendition.Title)
-	segment.description = textutil.FirstNonEmptyRaw(segmentDescription, renditionDescription)
-	segment.settings = merged
-	return nil
+func (p *preparedSegment) use(post outgoing.Post) {
+	p.body, p.title, p.description, p.settings = post.Body, post.Title, post.Description, post.Settings
 }
 
-// resolveSegmentLink keeps automatic cards in sync with outgoing URLs.
-// Resolve inheritance from authored text, never from a generated poll block.
-func resolveSegmentLink(plan *deliveryPlan, segment *preparedSegment, canonical []models.PublicationSegment, source canonicalSource, settings map[string]any, joinedSingle bool) (map[string]any, error) {
-	if source.settings[publicationlink.SettingsKey] != nil {
-		row := segment.row
-		var authored string
-		var err error
-		if publicationsource.HasTrackedLinks(canonical) {
-			authored, _, err = publicationsource.ResolveOutgoing(canonical, row.PublicationSegmentID, row.SourceOverridesJSON, row.BodyOverride, settings, joinedSingle, plan.account.ID)
-			if err != nil {
-				return nil, fmt.Errorf("text validation: %w", err)
-			}
-		} else {
-			authored = publicationsource.AuthoredBody(source.PublicationSegment, canonical, row.SourceOverridesJSON, row.BodyOverride, joinedSingle)
-		}
-		settings, err = publicationlink.ResolveEffective(source.settings, plan.account.ID, plan.rendition.Platform, authored, plan.baseSettings, settings, len(segment.media))
-		if err != nil {
-			return nil, fmt.Errorf("link validation: %w", err)
-		}
+// takeFirstComment removes the comment from what is sent with the post. A
+// provider that cannot add one keeps the setting, so its checks refuse it
+// instead of leaving the comment out without a word.
+func (plan *deliveryPlan) takeFirstComment(position int, output map[string]any) string {
+	if _, ok := plan.provider.(platform.FirstCommentPoster); !ok {
+		return ""
 	}
-	if settings == nil {
-		settings = map[string]any{}
-	}
-	return settings, nil
-}
-
-func projectDescriptionSettings(body, delivered string, targets ...map[string]any) {
-	for _, values := range targets {
-		for _, key := range []string{"description", "video_description"} {
-			if value, ok := values[key].(string); ok {
-				values[key] = posttext.ProjectEquivalentText(value, body, delivered)
-			}
-		}
-	}
-}
-
-// resolveSegmentPoll applies the segment's poll choice. Joined outputs resolve
-// every source's poll together; other outputs resolve their own source's poll.
-func resolveSegmentPoll(
-	plan *deliveryPlan,
-	row *models.RenditionSegment,
-	canonical []models.PublicationSegment,
-	source canonicalSource,
-	hasSource bool,
-	sourceSettings []map[string]any,
-	joinedPoll bool,
-	settings map[string]any,
-) (string, map[string]any, error) {
-	account, rendition := plan.account, plan.rendition
-	switch {
-	case publicationsource.HasSourceOverrides(row.SourceOverridesJSON) || joinedPoll:
-		body := publicationsource.JoinedSourceBody(canonical, row.SourceOverridesJSON, row.BodyOverride)
-		return publicationpoll.ResolveJoined(sourceSettings, account.ID, rendition.Platform, rendition.OutputProfile, body, settings)
-	case hasSource && source.settings[publicationpoll.SettingsKey] != nil:
-		body := source.Body
-		if row.BodyOverride != nil {
-			body = *row.BodyOverride
-		}
-		return publicationpoll.Resolve(source.settings, account.ID, rendition.Platform, rendition.OutputProfile, body, settings)
-	default:
-		return row.Body, settings, nil
-	}
-}
-
-// normalizedSettings gives resolved settings the JSON value types providers
-// read from stored settings, such as float64 numbers and plain maps.
-func normalizedSettings(settings map[string]any) (map[string]any, error) {
-	data, err := json.Marshal(settings)
-	if err != nil {
-		return nil, fmt.Errorf("encode delivery settings: %w", err)
-	}
-	normalized := map[string]any{}
-	if err := json.Unmarshal(data, &normalized); err != nil {
-		return nil, fmt.Errorf("decode delivery settings: %w", err)
-	}
-	return normalized, nil
+	comment := platform.FirstComment(plan.rendition.Platform, position, plan.baseSettings, output)
+	delete(output, platform.FirstCommentSettingKey)
+	delete(plan.baseSettings, platform.FirstCommentSettingKey)
+	return comment
 }
 
 func capabilityMedia(attachments []models.MediaAttachment) []capabilities.MediaItem {

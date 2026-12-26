@@ -2,9 +2,8 @@ package publisher
 
 import (
 	"context"
-	"encoding/json"
 	"log"
-	"strings"
+	"time"
 
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/models"
@@ -12,66 +11,62 @@ import (
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/uptrace/bun"
 )
 
-// firstCommentSettingsForSegments resolves the follow-up comment settings.
-// first_comment is segment-scoped, so the root output owns the child
-// operation; destination settings remain the fallback.
-func firstCommentSettingsForSegments(destination map[string]interface{}, segments []preparedSegment) map[string]interface{} {
-	if len(segments) == 0 {
-		return destination
-	}
-	root := segments[0]
-	if root.settings != nil {
-		return root.settings
-	}
-	settings := map[string]interface{}{}
-	if root.row != nil {
-		_ = json.Unmarshal([]byte(root.row.SettingsJSON), &settings)
-	}
-	return mergePublisherSettings(destination, settings)
-}
-
-func (plan *deliveryPlan) firstCommentMessage() string {
-	if comment := plan.firstComment; comment != nil {
-		if comment.Status == models.RenditionStatusPublished {
-			return ""
-		}
-		if comment.BodyOverride != nil {
-			return *comment.BodyOverride
-		}
-		return comment.Body
-	}
-	settings := firstCommentSettingsForSegments(plan.baseSettings, plan.segments)
-	return platform.FirstCommentMessage(plan.rendition.Platform, settings)
-}
-
-// publishFirstCommentBestEffort posts the configured first comment as a
-// post-success child operation. The parent rendition is already persisted as
-// published; a comment failure records its own outcome and never fails or
-// republishes the parent.
-func (s *Service) publishFirstCommentBestEffort(
-	ctx context.Context,
-	plan *deliveryPlan,
-	externalID string,
-) {
-	target := plan.deliveryTarget
-	publication, rendition := target.publication, target.rendition
-	platformName := rendition.Platform
-	comment := plan.firstComment
-	message := plan.firstCommentMessage()
-	if strings.TrimSpace(message) == "" || strings.TrimSpace(externalID) == "" {
-		return
-	}
-	poster, ok := target.provider.(platform.FirstCommentPoster)
+// publishFirstComments adds the comment of every output that has one. The
+// posts are live and recorded by now, so a comment only ever records its own
+// outcome: it never fails a post or sends it again.
+func (s *Service) publishFirstComments(ctx context.Context, plan *deliveryPlan) {
+	poster, ok := plan.provider.(platform.FirstCommentPoster)
 	if !ok {
 		return
 	}
-	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventProviderProcessing, lifecycle.StatusStarted, "first comment publish started", map[string]any{
-		"platform":           platformName,
-		"provider_key":       platformName,
-		"parent_external_id": externalID,
+	for i := range plan.segments {
+		segment := &plan.segments[i]
+		if segment.firstComment == "" || segment.externalID == "" {
+			continue
+		}
+		claimed, err := s.claimFirstComment(ctx, plan, segment)
+		if err != nil {
+			log.Printf("[Publisher] claiming first comment for %s: %v", segment.id, err)
+			continue
+		}
+		if claimed {
+			s.publishFirstComment(ctx, plan, segment, poster)
+		}
+	}
+}
+
+// claimFirstComment records that the comment is about to be sent. A comment
+// whose answer was lost keeps that record, and is never sent a second time.
+func (s *Service) claimFirstComment(ctx context.Context, plan *deliveryPlan, segment *preparedSegment) (bool, error) {
+	if plan.legacy {
+		return true, nil
+	}
+	claimed := false
+	err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		result, err := tx.NewInsert().Model(&models.RenditionFirstComment{
+			RenditionSegmentID: segment.id, Status: models.RenditionStatusPublishing,
+		}).On("CONFLICT (rendition_segment_id) DO NOTHING").Exec(ctx)
+		if err != nil {
+			return err
+		}
+		rows, err := result.RowsAffected()
+		claimed = rows == 1
+		return err
 	})
+	return claimed, err
+}
+
+func (s *Service) publishFirstComment(ctx context.Context, plan *deliveryPlan, segment *preparedSegment, poster platform.FirstCommentPoster) {
+	target := plan.deliveryTarget
+	publication, rendition := target.publication, target.rendition
+	record := func(event, status, message string, details map[string]any) {
+		details["platform"], details["provider_key"] = rendition.Platform, rendition.Platform
+		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, event, status, message, details)
+	}
+	record(lifecycle.EventProviderProcessing, lifecycle.StatusStarted, "first comment publish started", map[string]any{"parent_external_id": segment.externalID})
 	var commentID string
 	err := s.withFreshToken(ctx, target, func(token string, _ bool) error {
 		if reviewErr := publicationauth.RequireReview(ctx, s.db, publication.ID); reviewErr != nil {
@@ -81,39 +76,36 @@ func (s *Service) publishFirstCommentBestEffort(
 			return leaseErr
 		}
 		var postErr error
-		commentID, postErr = poster.PostFirstComment(ctx, token, target.account.AccountID, externalID, message)
+		commentID, postErr = poster.PostFirstComment(ctx, token, target.account.AccountID, segment.externalID, segment.firstComment)
 		return postErr
 	})
+	outcome := models.RenditionFirstComment{RenditionSegmentID: segment.id, Status: models.RenditionStatusPublished, ExternalID: commentID, UpdatedAt: time.Now().UTC()}
 	if err != nil {
-		failure := deliveryfailure.Classify(err).Named(platformName)
-		if comment != nil {
-			// A best-effort comment has no automatic retry job.
-			failure.Retryable = false
-			if saveErr := s.persistDeliveryFailure(ctx, (*models.RenditionSegment)(nil), comment.ID, failure); saveErr != nil {
-				log.Printf("[Publisher] recording first comment failure for %s: %v", rendition.ID, saveErr)
-			}
-		}
-		metadata := map[string]any{
-			"platform":     platformName,
-			"provider_key": platformName,
-			"error_kind":   failure.Kind,
-			"error_code":   failure.Code,
-			"http_status":  failure.HTTPStatus,
-		}
+		failure := deliveryfailure.Classify(err).Named(rendition.Platform)
+		outcome.Status, outcome.ExternalID = models.RenditionStatusFailed, ""
+		outcome.ErrorMessage, outcome.ErrorKind, outcome.ErrorCode, outcome.ErrorHTTPStatus = failure.Message, failure.Kind, failure.Code, failure.HTTPStatus
 		if diagnostic := platform.ProviderErrorDiagnostic(err); diagnostic != "" {
 			log.Printf("[Publisher] First comment for rendition %s failed (%s)", rendition.ID, diagnostic)
 		}
-		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventModerationActionFailed, lifecycle.StatusFailed, "first comment publish failed", metadata)
+	}
+	if saveErr := s.saveFirstComment(ctx, plan, &outcome); saveErr != nil {
+		log.Printf("[Publisher] recording first comment for %s: %v", segment.id, saveErr)
+	}
+	if err != nil {
+		record(lifecycle.EventModerationActionFailed, lifecycle.StatusFailed, "first comment publish failed", map[string]any{
+			"error_kind": outcome.ErrorKind, "error_code": outcome.ErrorCode, "http_status": outcome.ErrorHTTPStatus,
+		})
 		return
 	}
-	if comment != nil {
-		if saveErr := s.completeSegments(ctx, rendition.ID, []string{comment.ID}, commentID, "", false); saveErr != nil {
-			log.Printf("[Publisher] recording first comment for %s: %v", rendition.ID, saveErr)
-		}
+	record(lifecycle.EventCommentActionSucceeded, lifecycle.StatusSucceeded, "first comment published", map[string]any{"comment_external_id": commentID})
+}
+
+func (s *Service) saveFirstComment(ctx context.Context, plan *deliveryPlan, outcome *models.RenditionFirstComment) error {
+	if plan.legacy {
+		return nil
 	}
-	s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventCommentActionSucceeded, lifecycle.StatusSucceeded, "first comment published", map[string]any{
-		"platform":            platformName,
-		"provider_key":        platformName,
-		"comment_external_id": commentID,
+	return s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+		_, err := tx.NewUpdate().Model(outcome).ExcludeColumn("created_at").WherePK().Exec(ctx)
+		return err
 	})
 }

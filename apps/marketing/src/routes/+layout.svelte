@@ -40,10 +40,12 @@
 		)
 			return;
 		return new Promise((resolve) => {
-			document.startViewTransition(async () => {
+			const transition = document.startViewTransition(async () => {
 				resolve();
 				await navigation.complete;
 			});
+			// Resizing the window or hiding the tab skips the fade. The page still changes.
+			transition.ready.catch(() => undefined);
 		});
 	});
 

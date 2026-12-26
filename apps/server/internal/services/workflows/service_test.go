@@ -687,3 +687,72 @@ func TestFilterDistinguishesNullFromMissingThroughSavedExecution(t *testing.T) {
 		require.Equal(t, true, result.Steps[0].Output["matched"])
 	})
 }
+
+func TestSweepIsolatesPollRunRecoveryAndApprovalExpiry(t *testing.T) {
+	t.Parallel()
+	s, actor := approvalTestService(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+
+	wfBad := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("bad")}}})
+	wfGood := saveTestWorkflow(t, s, actor, []Step{{ID: "draft", Kind: KindDraft, Inputs: map[string]Value{"text": literal("good")}}})
+	_, err := s.db.NewUpdate().Model((*workflowRecord)(nil)).
+		Set("enabled = ?, last_checked_at = ?", true, now.Add(-2*SourceInterval)).
+		Where("id = ?", wfBad.ID).Exec(ctx)
+	require.NoError(t, err)
+	_, err = s.db.NewUpdate().Model((*workflowRecord)(nil)).
+		Set("enabled = ?, last_checked_at = ?", true, now.Add(-SourceInterval-time.Minute)).
+		Where("id = ?", wfGood.ID).Exec(ctx)
+	require.NoError(t, err)
+
+	runBad, err := s.Start(ctx, actor, "ws", wfBad.ID, ModeLive, map[string]any{}, wfBad.Revision)
+	require.NoError(t, err)
+	runGood, err := s.Start(ctx, actor, "ws", wfGood.ID, ModeLive, map[string]any{}, wfGood.Revision)
+	require.NoError(t, err)
+	// Remove initial run jobs so sweep must recover both runs, with runBad ordered first.
+	_, err = s.db.NewDelete().Model((*models.Job)(nil)).Where("type = ?", jobregistry.TypeWorkflowRun).Exec(ctx)
+	require.NoError(t, err)
+	_, err = s.db.NewUpdate().Model((*runRecord)(nil)).Set("updated_at = ?", now.Add(-2*time.Hour)).Where("id = ?", runBad.ID).Exec(ctx)
+	require.NoError(t, err)
+	_, err = s.db.NewUpdate().Model((*runRecord)(nil)).Set("updated_at = ?", now.Add(-time.Hour)).Where("id = ?", runGood.ID).Exec(ctx)
+	require.NoError(t, err)
+
+	expiring := parkApproval(t, s, actor)
+	_, err = s.db.NewUpdate().Model((*runRecord)(nil)).Set("created_at = ?", now.Add(-MaxRunAge-time.Hour)).Where("id = ?", expiring.ID).Exec(ctx)
+	require.NoError(t, err)
+
+	_, err = s.db.ExecContext(ctx, fmt.Sprintf(`
+		CREATE FUNCTION fail_workflow_sweep_jobs() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.type = 'workflow_poll' AND NEW.dedupe_key = '%s' THEN
+				RAISE EXCEPTION 'forced poll enqueue failure';
+			END IF;
+			IF NEW.type = 'workflow_run' AND NEW.payload->>'run_id' = '%s' THEN
+				RAISE EXCEPTION 'forced run enqueue failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER fail_workflow_sweep_jobs_trg
+			BEFORE INSERT ON jobs FOR EACH ROW EXECUTE FUNCTION fail_workflow_sweep_jobs();
+	`, wfBad.ID, runBad.ID))
+	require.NoError(t, err)
+
+	err = s.HandleJob(ctx, jobregistry.TypeWorkflowSweep, "{}")
+	require.ErrorContains(t, err, "forced poll enqueue failure")
+	require.ErrorContains(t, err, "forced run enqueue failure")
+
+	pollCount, err := s.db.NewSelect().Model((*models.Job)(nil)).
+		Where("type = ? AND dedupe_key = ?", jobregistry.TypeWorkflowPoll, wfGood.ID).Count(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, pollCount, "later workflow poll must still enqueue")
+
+	runCount, err := s.db.NewSelect().Model((*models.Job)(nil)).
+		Where("type = ? AND payload->>'run_id' = ?", jobregistry.TypeWorkflowRun, runGood.ID).Count(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, runCount, "later workflow run recovery must still enqueue")
+
+	expiredRun, err := s.GetRun(ctx, actor, "ws", expiring.ID)
+	require.NoError(t, err)
+	require.Equal(t, StateFailed, expiredRun.State, "expired approval wait must still expire")
+}

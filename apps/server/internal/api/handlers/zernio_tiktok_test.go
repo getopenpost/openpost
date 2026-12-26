@@ -57,13 +57,13 @@ func TestZernioTikTokLiveAudience(t *testing.T) {
 		h := PublicationHandler{ConnectionCapabilities: lookup}
 		snap := publicationValidationSnapshot{destinations: []validationDestination{{
 			account: a, rendition: models.Rendition{Platform: "tiktok", Profile: "short_video", OutputProfile: "tiktok.video"},
-			settings: input.Settings, segments: []RenditionSegmentResponse{{ID: "first"}},
+			settings: input.Settings, segments: []RenditionSegmentResponse{{ID: "first", Settings: input.Settings}},
 		}}}
 		issues := h.validateDynamicPublicationCapabilities(t.Context(), snap)
 		require.Len(t, issues, 1)
 		require.Equal(t, "privacy_level", issues[0].Field)
 		require.Equal(t, "setting_option_unavailable", issues[0].Code)
-		snap.destinations[0].settings = map[string]any{"privacy_level": "PUBLIC_TO_EVERYONE"}
+		snap.destinations[0].segments[0].Settings = map[string]any{"privacy_level": "PUBLIC_TO_EVERYONE"}
 		require.Empty(t, h.validateDynamicPublicationCapabilities(t.Context(), snap))
 	})
 	t.Run("lookup failure", func(t *testing.T) {

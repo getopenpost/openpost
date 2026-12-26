@@ -127,6 +127,14 @@ export const mediaQueryKeys = {
   lists: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "media", "list"),
   list: (workspaceId: string, filters: MediaListFilters) =>
     openPostWorkspaceKey(workspaceId, "media", "list", normalizeMediaListFilters(filters)),
+  infiniteList: (workspaceId: string, filters: Omit<MediaListFilters, "offset">) =>
+    openPostWorkspaceKey(
+      workspaceId,
+      "media",
+      "list",
+      "infinite",
+      normalizeMediaListFilters({ ...filters, offset: 0 }),
+    ),
   metadata: (workspaceId: string, mediaIds: readonly string[]) =>
     openPostWorkspaceKey(workspaceId, "media", "metadata", normalizeMediaMetadataIDs(mediaIds)),
   storage: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "media", "storage"),
@@ -161,6 +169,40 @@ export function mediaListQueryOptions(
   };
 }
 
+export function mediaListInfiniteQueryOptions(
+  api: Pick<MediaQueryAPI, "listMedia">,
+  workspaceId: string,
+  filters: Omit<MediaListFilters, "offset">,
+) {
+  const normalized = normalizeMediaListFilters({ ...filters, offset: 0 });
+  const queryKey = mediaQueryKeys.infiniteList(workspaceId, normalized);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }: QueryFunctionContext<typeof queryKey, number>) =>
+      api.listMedia(workspaceId, { ...normalized, offset: pageParam }, signal),
+    getNextPageParam: (lastPage: MediaListResult, allPages: MediaListResult[]) => {
+      const pageItems = lastPage.media?.length ?? 0;
+      if (pageItems === 0) return undefined;
+      const loaded = allPages.reduce((sum, page) => sum + (page.media?.length ?? 0), 0);
+      return loaded < (lastPage.total ?? 0) ? loaded : undefined;
+    },
+  };
+}
+
+type MediaListCacheValue =
+  | MediaListResult
+  | { readonly pages: MediaListResult[]; readonly pageParams: unknown[] };
+
+function isInfiniteMediaList(value: MediaListCacheValue): value is {
+  readonly pages: MediaListResult[];
+  readonly pageParams: unknown[];
+} {
+  return "pages" in value && Array.isArray(value.pages);
+}
+
 export async function reconcileMediaListItemMutation(
   client: QueryClient,
   { workspaceId, mediaId, update, canReconcile = () => true }: MediaListItemMutation,
@@ -169,8 +211,17 @@ export async function reconcileMediaListItemMutation(
   await client.cancelQueries({ queryKey });
   if (!canReconcile()) return false;
 
-  client.setQueriesData<MediaListResult>({ queryKey }, (current) => {
+  client.setQueriesData<MediaListCacheValue>({ queryKey }, (current) => {
     if (!current) return current;
+    if (isInfiniteMediaList(current)) {
+      return {
+        ...current,
+        pages: current.pages.map((page) => ({
+          ...page,
+          media: (page.media ?? []).map((item) => (item.id === mediaId ? update(item) : item)),
+        })),
+      };
+    }
     return {
       ...current,
       media: (current.media ?? []).map((item) => (item.id === mediaId ? update(item) : item)),

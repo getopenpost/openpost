@@ -1,8 +1,13 @@
 import { throwIfAborted } from "./caller-abort";
 import type { components } from "@openpost/api-contract";
-import type { QueryFunctionContext } from "@tanstack/query-core";
+import type { QueryClient, QueryFunctionContext } from "@tanstack/query-core";
 import type { QueryPageResult } from "./api";
-import { capturePublicationListCacheContext, seedPublicationDetail } from "./cache";
+import {
+  capturePublicationListCacheContext,
+  comparePublicationFreshness,
+  requirePublicationWorkspace,
+  seedPublicationDetail,
+} from "./cache";
 import { openPostWorkspaceKey } from "./keys";
 import { openPostQueryPolicy, queryStaleTime } from "./policies";
 
@@ -327,4 +332,79 @@ export function normalizePublishingOptionsInput(input: PublishingOptionsInput) {
     cursor: input.cursor ?? "",
     context: input.context,
   } as const;
+}
+
+function isUnfilteredDraftSchedulingList(
+  filters: unknown,
+): filters is NormalizedPublicationFilters {
+  if (!filters || typeof filters !== "object") return false;
+  const candidate = filters as Partial<NormalizedPublicationFilters>;
+  return (
+    candidate.status === "draft" &&
+    !candidate.contentProfile &&
+    !candidate.platform &&
+    !candidate.search &&
+    !candidate.createdFrom &&
+    !candidate.createdBefore &&
+    !candidate.calendarFrom &&
+    !candidate.calendarBefore
+  );
+}
+
+/**
+ * Patches cached unfiltered draft lists in place from a saved publication response
+ * when membership and order can be computed locally. Returns the queries that were
+ * reconciled so callers can avoid invalidating and refetching them.
+ */
+export function reconcileSavedPublicationInSchedulingLists(
+  client: QueryClient,
+  publication: SchedulingPublication,
+  expectedWorkspaceId = publication.workspace_id,
+): ReadonlySet<object> {
+  const incoming = requirePublicationWorkspace(publication, expectedWorkspaceId);
+  const reconciled = new Set<object>();
+  const queries = client.getQueryCache().findAll({
+    queryKey: schedulingQueryKeys.publicationLists(expectedWorkspaceId),
+  });
+
+  for (const query of queries) {
+    const current = query.state.data;
+    if (!Array.isArray(current)) continue;
+    const filters = query.queryKey[query.queryKey.length - 1];
+    if (!isUnfilteredDraftSchedulingList(filters)) continue;
+
+    const list = current as SchedulingPublication[];
+    const existingIndex = list.findIndex((item) => item.id === incoming.id);
+    if (!filters.allPages && (existingIndex < 0 || incoming.status !== "draft")) continue;
+
+    let next: SchedulingPublication[];
+    if (incoming.status === "draft") {
+      if (existingIndex >= 0) {
+        const existing = list[existingIndex]!;
+        if (comparePublicationFreshness(existing, incoming) === "current") {
+          reconciled.add(query);
+          continue;
+        }
+        next = list.slice();
+        next[existingIndex] = incoming;
+        if (existing.created_at !== incoming.created_at) {
+          next.sort((left, right) => right.created_at.localeCompare(left.created_at));
+        }
+      } else {
+        next = [incoming, ...list].sort((left, right) =>
+          right.created_at.localeCompare(left.created_at),
+        );
+      }
+    } else if (existingIndex >= 0) {
+      next = list.filter((item) => item.id !== incoming.id);
+    } else {
+      reconciled.add(query);
+      continue;
+    }
+
+    client.setQueryData(query.queryKey, next);
+    reconciled.add(query);
+  }
+
+  return reconciled;
 }

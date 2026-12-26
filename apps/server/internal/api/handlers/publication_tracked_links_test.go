@@ -42,7 +42,7 @@ func TestPublicationKeepsAuthoredURLAndShowsTrackedOutput(t *testing.T) {
 
 	// A plain client that sends the whole output back keeps it inherited.
 	echo := []RenditionInput{{SocialAccountID: "account-1", Segments: []RenditionSegmentInput{{PublicationSegmentID: post.Segments[0].ID, Body: post.Renditions[0].Segments[0].Body}}}}
-	require.NoError(t, app.ReplaceRenditions(ctx, "user-1", post.ID, post.Revision, echo))
+	require.NoError(t, app.Update(ctx, "user-1", post.ID, PublicationUpdateBody{ExpectedRevision: post.Revision, Renditions: echo}))
 	reload := func() PublicationResponse {
 		var row models.Publication
 		require.NoError(t, srv.db.NewSelect().Model(&row).Where("id = ?", post.ID).Scan(ctx))

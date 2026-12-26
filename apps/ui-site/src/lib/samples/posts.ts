@@ -81,11 +81,8 @@ export function formatFor(platform: Platform, pictureCount: number, segmentCount
 	if (pictureCount > 1 && !['bluesky', 'mastodon'].includes(platform))
 		return { profile: 'carousel', output_profile: `${platform}.carousel` };
 	if (pictureCount === 0) return { profile: 'short_text', output_profile: `${platform}.post` };
-	const single: Partial<Record<Platform, string>> = {
-		instagram: 'instagram.feed',
-		facebook: 'facebook.photo'
-	};
-	return { profile: 'image_post', output_profile: single[platform] ?? `${platform}.post` };
+	const single = platform === 'instagram' ? 'feed' : platform === 'facebook' ? 'photo' : 'post';
+	return { profile: 'image_post', output_profile: `${platform}.${single}` };
 }
 
 type Settings = Schemas['RenditionResponse']['settings'];

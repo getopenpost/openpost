@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		functionalUpdate,
 		getCoreRowModel,
 		getSortedRowModel,
 		type ColumnDef,
@@ -40,7 +41,7 @@
 				return sorting;
 			}
 		},
-		onSortingChange: (next) => (sorting = typeof next === 'function' ? next(sorting) : next),
+		onSortingChange: (next) => (sorting = functionalUpdate(next, sorting)),
 		getCoreRowModel: getCoreRowModel(),
 		getSortedRowModel: getSortedRowModel()
 	});

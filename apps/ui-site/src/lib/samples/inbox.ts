@@ -1,6 +1,7 @@
 import type { Samples } from './api.ts';
 import { postOf, renditionID } from './posts.ts';
 import {
+	accountByID,
 	accountOf,
 	iso,
 	logo,
@@ -191,7 +192,7 @@ const answers = new Map(
 );
 
 function answerOf(item: Item, body: string, index: number): Item {
-	const account = accountOf(item.platform as Platform);
+	const account = accountByID(item.social_account_id)!;
 	return {
 		...item,
 		id: `${item.id}-answer-${index}`,
@@ -213,11 +214,11 @@ function answerOf(item: Item, body: string, index: number): Item {
 	};
 }
 
-const intents: Record<string, Triage> = {
-	leads: 'lead',
-	questions: 'question',
-	support: 'support'
-};
+const intents = new Map<string, Triage>([
+	['leads', 'lead'],
+	['questions', 'question'],
+	['support', 'support']
+]);
 
 function find(query: URLSearchParams): Item[] {
 	const words = (query.get('search') ?? '').toLowerCase();
@@ -232,7 +233,7 @@ function find(query: URLSearchParams): Item[] {
 			(!query.get('publication_id') || item.publication_id === query.get('publication_id')) &&
 			(!on('unread_only') || !item.read_at) &&
 			(!on('follow_up_only') || Boolean(item.follow_up_at)) &&
-			(!intents[triage] || item.triage?.intent === intents[triage]) &&
+			(!intents.has(triage) || item.triage?.intent === intents.get(triage)) &&
 			(triage !== 'needs_reply' || item.triage?.needs_reply) &&
 			triage !== 'suspected_spam' &&
 			(!words || `${item.author_name} ${item.body}`.toLowerCase().includes(words))
@@ -332,7 +333,7 @@ export const inboxSamples: Samples = {
 	'/engagement/{id}/automation': { get: [] },
 	'/engagement/state': {
 		post: async ({ json }) => {
-			const body = (await json()) as Schemas['SetEngagementStateInputBody'];
+			const body = await json<Schemas['SetEngagementStateInputBody']>();
 			const stamp = iso(new Date());
 			const set = (value: boolean | undefined, before: string | undefined) =>
 				value === undefined ? before : value ? stamp : undefined;

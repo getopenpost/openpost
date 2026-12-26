@@ -4,6 +4,44 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.38.0] - 2026-12-26
+
+### Changed
+
+- Text boxes, selects and grouped fields now share one set of sizes, so fields side by side match each other and the buttons next to them.
+- Buttons only grow for fingers. In a narrow window with a mouse they keep the height of the fields beside them.
+- Dialogs, cards, popovers and menus use slightly larger text that is easier to read.
+- Video and image editor panels show labels, values and units at one size, with controls lined up down the whole panel. Number fields are only as wide as they need to be and sliders are longer. The Image Editor's text, shape, image, effect and background settings use the same rows. The reset arrow sits beside a label once its value has changed.
+- Slack and WhatsApp use one-color marks like the other networks.
+- Calendar days are larger, with full-size touch targets on phones.
+- Every style a theme picks for buttons, fields, checkboxes, switches, badges, cards, lists, dialogs, menus and page numbers now shows. Many of them had no effect before.
+- Page textures, line width, dashed lines and shadows from a theme now show across the app.
+- The Flat and Soft themes use filled fields, and badges in most themes are a plain tint without a border.
+- **Themes are made on ui.openpo.st**: It replaces the theme editor in the app. **Settings → Name, logo and themes** keeps your organization's themes, its default, and the theme of each workspace, and opens any theme on ui.openpo.st to change it.
+
+### Fixed
+
+- Inbox search and filters get their own row when the window is too narrow for them beside the tabs.
+- Buttons whose text can wrap, such as Choose image in Settings and the suggested ideas after a brainstorm, are as tall as their text.
+- Dragging a gradient stop in the Image Editor no longer stops partway.
+- Small fields no longer show oversized text on desktop, and small text in the editor panels is easier to read.
+- Messages that stay on screen always have a close button, and Undo is no longer oversized on touch screens.
+- Screen readers say which account moved when you reorder a Social Set.
+- Text areas open at the height meant for them.
+- Disabled tabs look disabled, and rows of tabs scroll when they do not fit.
+- The activity heatmap leaves enough room for its day names and shows its marker only while you point at a day.
+- Submenus open in full view again in every menu, such as Color and Arrange when you right click a clip. They were cut off at the edge of the menu that opened them.
+- Submenus keep opening after a menu closes while the pointer is still moving back from one.
+
+### Improved
+
+- Pick colors from one large field with a hue strip below it, everywhere a color can be chosen. Exact hex, HSL and RGB values are still there to type.
+
+### Added
+
+- **Make a theme with everything in view**: [ui.openpo.st](https://ui.openpo.st) shows OpenPost's components, dialogs and real pages, such as Analytics and the composer, in the theme you are making. No account needed.
+- **Import a theme**: Add a theme from a link or a file, see the app in it first, and save it as a new theme or in place of one you have. Fonts come along.
+
 ## [9.37.1] - 2026-12-26
 
 ### Fixed

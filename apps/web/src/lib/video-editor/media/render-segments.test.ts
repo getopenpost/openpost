@@ -1151,4 +1151,31 @@ describe('video segments', () => {
 			expect(worker.segments.every((s) => s.splice !== undefined)).toBe(true);
 		}
 	});
+
+	it('stops hardware segment coalescing at static, partial, probe, and repeat piece borders', () => {
+		const raw: VideoSegment[] = [
+			{ index: 0, firstFrame: 0, frameCount: 120, warmUpFrames: 0 },
+			{ index: 1, firstFrame: 120, frameCount: 120, warmUpFrames: 3 },
+			{ index: 2, firstFrame: 240, frameCount: 300, damage: 'static', warmUpFrames: 0 },
+			{ index: 3, firstFrame: 540, frameCount: 120, warmUpFrames: 3 },
+			{ index: 4, firstFrame: 660, frameCount: 120, warmUpFrames: 3 },
+			{ index: 5, firstFrame: 780, frameCount: 120, damage: 'partial', warmUpFrames: 0 },
+			{ index: 6, firstFrame: 900, frameCount: 120, damage: 'repeat', warmUpFrames: 3 }
+		];
+		const costs = raw.map((s) => s.frameCount + (s.warmUpFrames ?? 0));
+		const { segments } = coalesceHardwareSegments(raw, costs, {
+			fps: 30,
+			bitrate: 10_000_000,
+			hwWorkers: 2,
+			flushCostFrames: 24
+		});
+		expect(segments.map((s) => [s.firstFrame, s.frameCount, s.damage ?? 'plain'])).toEqual([
+			[0, 240, 'plain'],
+			[240, 300, 'static'],
+			[540, 240, 'plain'],
+			[780, 120, 'partial'],
+			[900, 120, 'repeat']
+		]);
+		expect(segments.map((s) => s.index)).toEqual([0, 1, 2, 3, 4]);
+	});
 });

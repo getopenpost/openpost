@@ -16,7 +16,9 @@ import type { PartialAvcEncoder, PartialEncodeResult } from '../export/avc/parti
 import { createJoinState, type JoinState, type StreamJoiner } from '../export/avc/stream-joiner';
 import { createOutputFormat } from '../export/container-formats';
 import type { DamageMode } from '../export/static-plan';
-import type { Project } from '../project/types';
+import type { DemoFrame } from '../demo/demo-frame';
+import type { EvaluatedMotionFrame } from '../motion/frame-state';
+import type { Project, TimelineItem } from '../project/types';
 import { mediaPool } from './pool.svelte';
 import { DirectPacketEncoder } from './direct-video-encoder';
 import { emptySegmentTimingStats } from './export-timing-report';
@@ -29,7 +31,11 @@ import {
 	type VideoSegmentSettings
 } from './render-segments';
 import { ENCODER_INPUT, joinedDecoderConfig } from './splice-job';
-import type { IncrementalComposeOptions, IncrementalPicture } from './video-picture-composer';
+import type {
+	IncrementalComposeOptions,
+	IncrementalPicture,
+	PictureLayer
+} from './video-picture-composer';
 
 const NAL_IDR = 5;
 const DEFAULT_PARTIAL_KEYFRAME_INTERVAL = 300;
@@ -142,20 +148,20 @@ export interface DamageFrameSource {
 /** Opaque frame-equality snapshot returned by `TimelineFrameRenderer.renderIfChanged`. */
 export interface FrameStepKey {
 	background: string | null;
-	outputEffects: unknown;
+	outputEffects: TimelineItem['effects'];
 	layers: Array<{
 		id: string;
 		source: CanvasImageSource | null;
 		revision: number | undefined;
 		alpha: number;
-		item: unknown;
-		demoFrame: unknown;
-		motionFrame: unknown;
+		item: TimelineItem;
+		demoFrame: DemoFrame | undefined;
+		motionFrame: EvaluatedMotionFrame | undefined;
 		turns: number | undefined;
-		solidColor: readonly [number, number, number, number] | undefined;
+		solidColor: string | undefined;
 		width: number | undefined;
 		height: number | undefined;
-		masks: unknown;
+		masks: PictureLayer['masks'];
 	}>;
 }
 

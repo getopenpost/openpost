@@ -620,7 +620,7 @@ function softwareOnlyCapabilities(
 	probeMs: number,
 	transient?: boolean
 ): HardwareCapabilities {
-	return {
+	const caps: HardwareCapabilities = {
 		hwSupported: false,
 		hwSingleFps: 0,
 		hwAggregateFps: 0,
@@ -633,9 +633,10 @@ function softwareOnlyCapabilities(
 		swSingleFps: 0,
 		swConfig,
 		fallbackReason,
-		probeMs,
-		...(transient ? { transient: true } : {})
+		probeMs
 	};
+	if (transient) caps.transient = true;
+	return caps;
 }
 
 interface ActiveBackgroundProbe {
@@ -1411,7 +1412,7 @@ async function runHardwareProbe(
 		};
 	}
 
-	return {
+	const caps: HardwareCapabilities = {
 		hwSupported: true,
 		hwSingleFps: single.steadyFps,
 		hwAggregateFps,
@@ -1424,9 +1425,10 @@ async function runHardwareProbe(
 		swSingleFps,
 		swConfig,
 		fallbackReason: null,
-		probeMs: performance.now() - tStart,
-		...(transient ? { transient: true } : {})
+		probeMs: performance.now() - tStart
 	};
+	if (transient) caps.transient = true;
+	return caps;
 }
 
 export interface ProjectEffectSummary {

@@ -793,6 +793,7 @@ describe('static-plan', () => {
 		]);
 		const effectFixture = {
 			id: 'fx-1',
+			type: 'gpu' as const,
 			effectId: 'gpu-exposure',
 			enabled: true,
 			params: { exposure: 0 }
@@ -1098,6 +1099,8 @@ describe('static-plan', () => {
 		expect(subAnalysis.repeats[45]).toBe(0);
 
 		// Unknown background kind fails closed to non-static.
+		// SAFETY: JSON-parsed future background kind intentionally tests fail-closed handling.
+		const unknownBg = JSON.parse('{"kind":"future-animated"}') as TimelineItem['background'];
 		const bgAnalysis = analyzeTimelineStatics({
 			project: makeProject([
 				{
@@ -1107,7 +1110,7 @@ describe('static-plan', () => {
 					from: 0,
 					durationInFrames: 30,
 					label: 'Future BG',
-					background: { kind: 'future-animated' } as unknown as TimelineItem['background'],
+					background: unknownBg,
 					transform: { x: 0, y: 0, width: 1920, height: 1080 }
 				}
 			]),

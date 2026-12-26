@@ -56,7 +56,8 @@ async function encodeSyntheticScreenMp4(): Promise<MediaMetadata> {
 	const width = 320;
 	const height = 180;
 	const fps = 10;
-	const duration = 12;
+	// Ends less than two seconds after the last click, so the middle is the only stretch to speed up.
+	const duration = 10;
 	const target = new BufferTarget();
 	const output = new Output({ format: new Mp4OutputFormat(), target });
 	const video = new VideoSampleSource({ codec: 'avc', bitrate: 600_000, keyFrameInterval: 1 });
@@ -214,10 +215,10 @@ it(
 			trackId: videoTrack.id,
 			type: 'video',
 			from: 0,
-			durationInFrames: 360,
+			durationInFrames: 300,
 			sourceStart: 0,
-			sourceEnd: 120,
-			sourceDuration: 120,
+			sourceEnd: 100,
+			sourceDuration: 100,
 			sourceFps: 10,
 			sourceWidth: 320,
 			sourceHeight: 180,

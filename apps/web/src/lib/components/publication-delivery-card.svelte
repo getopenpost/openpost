@@ -68,13 +68,13 @@
 					m.activity_unknown_failure()
 			: ''
 	);
+	const waiting = $derived(
+		['queued', 'submitted', 'processing', 'awaiting_user'].includes(presentedState)
+	);
 	const tone = $derived.by(() => {
 		if (['live', 'published', 'success'].includes(presentedState)) return 'success' as const;
 		if (failed) return 'destructive' as const;
-		if (['queued', 'submitted', 'processing', 'awaiting_user'].includes(presentedState)) {
-			return 'info' as const;
-		}
-		return 'neutral' as const;
+		return waiting ? ('info' as const) : ('neutral' as const);
 	});
 </script>
 
@@ -104,15 +104,16 @@
 		{#if reason}
 			<p class="mt-1.5 text-sm text-destructive">{reason}</p>
 		{/if}
-		{#if delivery?.last_reconciled_at}
-			<p class="mt-1 text-xs text-muted-foreground">
-				{m.publication_delivery_reconciled({ date: formatDateTime(delivery.last_reconciled_at) })}
-			</p>
-		{:else if delivery?.next_reconciliation_at}
+		<!-- While a network still processes the post, when it is checked next says more than when it was checked last. -->
+		{#if waiting && delivery?.next_reconciliation_at}
 			<p class="mt-1 text-xs text-muted-foreground">
 				{m.publication_delivery_reconciliation_due({
 					date: formatDateTime(delivery.next_reconciliation_at)
 				})}
+			</p>
+		{:else if delivery?.last_reconciled_at}
+			<p class="mt-1 text-xs text-muted-foreground">
+				{m.publication_delivery_reconciled({ date: formatDateTime(delivery.last_reconciled_at) })}
 			</p>
 		{/if}
 		{#if recoveryAction === 'retry' && needsEdit && onEdit}

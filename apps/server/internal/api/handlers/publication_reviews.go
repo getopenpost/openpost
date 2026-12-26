@@ -388,16 +388,16 @@ func (h *PublicationHandler) preparePublicationReviewTx(ctx context.Context, tx 
 			return models.PublicationReview{}, huma.Error400BadRequest("choose an active client in this workspace")
 		}
 	}
-	snapshot, err := h.loadPublicationRevisionResponseTx(ctx, tx, post)
+	snapshot, err := h.loadPublicationResponseTx(ctx, tx, post)
 	if err != nil {
 		return models.PublicationReview{}, err
 	}
-	encoded, err := json.Marshal(snapshot.response)
+	encoded, err := json.Marshal(snapshot)
 	if err != nil {
 		return models.PublicationReview{}, err
 	}
 	includesSchedule := !post.ScheduledAt.IsZero()
-	for _, rendition := range snapshot.response.Renditions {
+	for _, rendition := range snapshot.Renditions {
 		includesSchedule = includesSchedule || rendition.ScheduleOverride != ""
 	}
 	// The reviewed destinations must be the ones that get published.

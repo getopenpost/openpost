@@ -29,7 +29,6 @@ An output item stays linked to the input item that produced it. Turn on continue
 Errors include the OpenPost `X-Request-ID` when the server returns one. Store it with the n8n execution ID, and never log the token or the full credential.
 
 <Steps>
-  <Step title="Read the job.">Use **Job → Get** if the action returned a job ID.</Step>
   <Step title="Read the post.">Use **Post → Get** and check each account's status and error.</Step>
   <Step title="Read its events.">
     Use **Post → Get Events** for the network's error and the attempt history.

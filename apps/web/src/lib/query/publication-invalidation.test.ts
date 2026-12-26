@@ -65,6 +65,23 @@ describe('publication query invalidation bridge', () => {
 		expect(isInvalidated(client, jobs)).toBe(false);
 	});
 
+	it('preserves draftsReconciled only when every coalesced draft invalidation reconciled in cache', () => {
+		const coalescer = new PublicationInvalidationCoalescer();
+		coalescer.add({ workspaceId: 'workspace-1', scopes: ['drafts'], draftsReconciled: true });
+		coalescer.add({ workspaceId: 'workspace-1', scopes: ['drafts'], draftsReconciled: true });
+		const reconciledBatch = coalescer.drain(1)!;
+		expect(
+			publicationInvalidationForWorkspace(reconciledBatch, 'workspace-1')?.draftsReconciled
+		).toBe(true);
+
+		coalescer.add({ workspaceId: 'workspace-1', scopes: ['drafts'], draftsReconciled: true });
+		coalescer.add({ workspaceId: 'workspace-1', scopes: ['drafts'] });
+		const mixedBatch = coalescer.drain(2)!;
+		expect(
+			publicationInvalidationForWorkspace(mixedBatch, 'workspace-1')?.draftsReconciled
+		).toBeUndefined();
+	});
+
 	it.each([false, true])(
 		'keeps broad invalidations when batched with exact buckets, wildcard=%s',
 		async (wildcard) => {

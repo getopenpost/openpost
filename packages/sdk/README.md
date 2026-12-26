@@ -20,8 +20,7 @@ const draft = await openpost.posts.create({
 });
 
 await openpost.posts.validate(draft.id, { throwOnInvalid: true });
-const action = await openpost.posts.publishNow(draft.id, draft.revision);
-if (action.job_id) await openpost.jobs.wait(action.job_id);
+await openpost.posts.publishNow(draft.id, draft.revision);
 const done = await openpost.posts.wait(draft.id);
 console.log(done.status); // published
 ```

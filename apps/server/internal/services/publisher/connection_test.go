@@ -81,10 +81,10 @@ func TestPublishingConnectionReconcilesAlongsideNative(t *testing.T) {
 		require.Equal(t, "destination", a.BackendAccountID)
 		return external, nil
 	})
-	ctx, payload := srv.authorizedPublicationJob(t)
-	err := srv.service.HandlePublishPublicationJob(ctx, payload)
+	ctx, jobIDs := t.Context(), srv.queue(t, "rendition-1", "feed")
+	require.NoError(t, srv.run(t, jobIDs[0]))
 	var continuation *RetryableError
-	require.ErrorAs(t, err, &continuation)
+	require.ErrorAs(t, srv.run(t, jobIDs[1]), &continuation)
 	require.Equal(t, "provider_submission_pending", continuation.Failure.Code)
 	require.Equal(t, "photo", external.image)
 	read := func() models.Rendition {
@@ -93,10 +93,9 @@ func TestPublishingConnectionReconcilesAlongsideNative(t *testing.T) {
 		return row
 	}
 	require.NotEqual(t, models.RenditionStatusPublished, read().Status)
-	_, err = srv.db.NewUpdate().Model((*models.ProviderWriteAttempt)(nil)).Set("reconcile_after = ?", time.Now().Add(-time.Minute)).Where("rendition_id = ?", "feed").Exec(ctx)
-	require.NoError(t, err)
+	srv.waitOver(t)
 	external.published = true
-	require.NoError(t, srv.service.HandlePublishPublicationJob(ctx, payload))
+	require.NoError(t, srv.run(t, jobIDs[1]))
 	feed := read()
 	require.Equal(t, models.RenditionStatusPublished, feed.Status)
 	require.Equal(t, "external-1", feed.ExternalID)
@@ -161,7 +160,7 @@ func TestPublishingConnectionNeverFallsBackToNative(t *testing.T) {
 	cloud.DisabledProviders = nil
 	cloud.EnforceCertification = true
 	require.False(t, cloudDecision())
-	require.NoError(t, srv.publishPublication(t))
+	require.NoError(t, srv.run(t, srv.queue(t, "feed")[0]))
 	var failed models.Rendition
 	require.NoError(t, srv.db.NewSelect().Model(&failed).Where("id = ?", "feed").Scan(ctx))
 	require.Equal(t, models.RenditionStatusFailed, failed.Status)

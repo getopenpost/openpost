@@ -6903,8 +6903,6 @@
 	"workflows_comment_priority": "返信の優先度",
 	"workflows_comment_scope": "投稿の範囲",
 	"workflows_comment_selected_posts": "特定の投稿またはリール",
-	"workflows_comment_previous_posts": "新しいインポート済みの投稿",
-	"workflows_comment_next_posts": "古いインポート済みの投稿",
 	"workflows_comment_review_preview": "返信のプレビュー",
 	"workflows_comment_one_per_person": "非公開キャンペーンは、1 人につき 1 投稿あたり最大 1 回だけ送信されます。STOP や配信停止のリクエストがあると、このアカウントでは今後の自動返信が行われません。",
 	"workflows_comment_private_length": "非公開の返信は UTF-8 で最大 1,000 バイトまでです。保存する前に返信を短くしてください。",

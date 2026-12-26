@@ -167,13 +167,18 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 		Tags:        []string{tagAccounts},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *ListProvidersInput) (*ListProvidersOutput, error) {
-		infos := h.providerAvailability(ctx)
+		readiness := h.readiness.RequestScoped()
+		infos := applyProviderAvailabilityReadiness(
+			ctx,
+			readiness,
+			providerAvailability(h.providerSnapshot(), h.isDynamicMastodonConfigured()),
+		)
 		if input.WorkspaceID != "" {
 			if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 				return nil, err
 			}
 			var err error
-			infos, err = h.withPublishingConnections(ctx, input.WorkspaceID, infos)
+			infos, err = h.withPublishingConnections(ctx, readiness, input.WorkspaceID, infos)
 			if err != nil {
 				return nil, huma.Error500InternalServerError("failed to read publishing connections")
 			}
@@ -189,7 +194,7 @@ func (h *OAuthHandler) providerAvailability(contexts ...context.Context) []Provi
 	if len(contexts) > 0 && contexts[0] != nil {
 		ctx = contexts[0]
 	}
-	return applyProviderAvailabilityReadiness(ctx, h.readiness, infos)
+	return applyProviderAvailabilityReadiness(ctx, h.readiness.RequestScoped(), infos)
 }
 
 func applyProviderAvailabilityReadiness(
@@ -433,7 +438,7 @@ type ListPixelfedServersOutput struct {
 	Body []MastodonServerInfo
 }
 
-func (h *OAuthHandler) withPublishingConnections(ctx context.Context, workspace string, infos []ProviderInfo) ([]ProviderInfo, error) {
+func (h *OAuthHandler) withPublishingConnections(ctx context.Context, readiness *providerreadiness.Service, workspace string, infos []ProviderInfo) ([]ProviderInfo, error) {
 	actor := workspaceActor(ctx, middleware.GetUserID(ctx))
 	service := publishingconnections.Service{DB: h.db, ServerKey: h.zernio}
 	enabled, err := service.ConnectionOptions(ctx, actor, workspace)
@@ -445,7 +450,7 @@ func (h *OAuthHandler) withPublishingConnections(ctx context.Context, workspace 
 	if manage {
 		if _, ok := h.provider("slack"); ok {
 			slack := ProviderInfo{Platform: "slack", DisplayName: "Slack", AuthMode: "bot", Description: "Connect a channel with a Slack bot token.", Capabilities: []string{"Channel messages", "Scheduling"}}
-			infos = append(infos, applyProviderAvailabilityReadiness(ctx, h.readiness, []ProviderInfo{slack})...)
+			infos = append(infos, applyProviderAvailabilityReadiness(ctx, readiness, []ProviderInfo{slack})...)
 		}
 		configured, err = publishingconnections.Configured(ctx, h.db, workspace)
 		if err != nil {

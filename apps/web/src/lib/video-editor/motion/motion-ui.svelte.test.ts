@@ -111,8 +111,10 @@ describe('Steady, Follow, and Hide UI controls', () => {
 		});
 		const toggle = view.getByRole('switch', { name: 'Steady' });
 		await userEvent.click(toggle);
+		await expect
+			.poll(() => timelineStore.itemById.get('clip-ui')?.stabilization?.enabled)
+			.toBe(true);
 		const updated = timelineStore.itemById.get('clip-ui')!;
-		expect(updated.stabilization?.enabled).toBe(true);
 
 		view.rerender({ items: [updated], defaultOpen: true, onedit: () => {} });
 		await expect.element(view.getByText(/Crop \d+%/)).toBeVisible();
@@ -175,10 +177,10 @@ describe('Steady, Follow, and Hide UI controls', () => {
 		const measureBtn = view.getByRole('button', { name: 'Measure again' });
 		await expect.element(measureBtn).toBeVisible();
 		await userEvent.click(measureBtn);
-		const refreshed = timelineStore.itemById.get('clip-ui')!;
-		const refreshedTrack = decodeCameraMotionTrack(refreshed.stabilization!.track!);
-		expect(refreshedTrack.samples[0]!.time).toBeLessThanOrEqual(0.05);
-		expect(refreshedTrack.samples.at(-1)!.time).toBeGreaterThanOrEqual(1.9);
+		const measured = () =>
+			decodeCameraMotionTrack(timelineStore.itemById.get('clip-ui')!.stabilization!.track!).samples;
+		await expect.poll(() => measured()[0]!.time).toBeLessThanOrEqual(0.05);
+		expect(measured().at(-1)!.time).toBeGreaterThanOrEqual(1.9);
 	});
 
 	it('activates box drawing mode from Follow section', async () => {

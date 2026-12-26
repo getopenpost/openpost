@@ -16,7 +16,10 @@ import type {
   ThemeSchemeManifest,
   ThemeSpacingTokens,
   ThemeStyleId,
+  ThemeTypographyRole,
+  ThemeTypographyRoleTokens,
 } from "./contracts.js";
+import { oklch, toOklch, type Oklch } from "./oklch.js";
 import { isSafeThemeSchemeManifestValues, themeColorContrastRatio } from "./validation.js";
 
 /**
@@ -127,29 +130,8 @@ function round(value: number) {
   return Number(value.toFixed(3));
 }
 
-function ok(lightness: number, chroma: number, hue: number) {
-  const l = Math.min(1, Math.max(0, lightness));
-  return `oklch(${round(l)} ${round(Math.max(0, chroma))} ${round(((hue % 360) + 360) % 360)})`;
-}
-
 function clone<T>(value: T): T {
   return structuredClone(value);
-}
-
-interface Oklch {
-  l: number;
-  c: number;
-  h: number;
-}
-
-function toOklch(color: string): Oklch | undefined {
-  try {
-    const [l, c, h] = convert.colorToOklch(color);
-    if (![l, c].every(Number.isFinite)) return undefined;
-    return { l, c, h: Number.isFinite(h) ? h : 0 };
-  } catch {
-    return undefined;
-  }
 }
 
 /** The hex value of any CSS colour the theme stores, or undefined when it cannot be read. */
@@ -189,7 +171,7 @@ function accentTokens(
   const neutral = accent.c < NEUTRAL_CHROMA;
   const { h } = accent;
   const c = dark ? Math.min(accent.c, 0.16) : accent.c;
-  const focal = ok(focalLightness, c, h);
+  const focal = oklch(focalLightness, c, h);
   const ink = readableInk(focal);
   const inkIsLight = ink === WHITE_INK;
   const roomAway = inkIsLight ? focalLightness : 1 - focalLightness;
@@ -200,21 +182,21 @@ function accentTokens(
       ? NEUTRAL_LINK.dark
       : NEUTRAL_LINK.light
     : dark
-      ? ok(Math.max(focalLightness, 0.78), c * 0.85, h)
-      : ok(Math.min(focalLightness, 0.48), Math.min(c, 0.2), h);
+      ? oklch(Math.max(focalLightness, 0.78), c * 0.85, h)
+      : oklch(Math.min(focalLightness, 0.48), Math.min(c, 0.2), h);
   const linkHover = neutral
     ? link
     : dark
-      ? ok(Math.max(focalLightness, 0.78) + 0.06, c * 0.7, h)
-      : ok(Math.min(focalLightness, 0.48) - 0.08, Math.min(c, 0.2), h);
-  const selection = dark ? ok(0.3, tint * 1.4, h) : ok(0.93, tint * 1.2, h);
-  const active = dark ? ok(0.28, tint * 1.3, h) : ok(0.935, tint, h);
-  const activeInk = dark ? ok(0.95, tint * 0.4, h) : ok(0.25, tint * 2, h);
+      ? oklch(Math.max(focalLightness, 0.78) + 0.06, c * 0.7, h)
+      : oklch(Math.min(focalLightness, 0.48) - 0.08, Math.min(c, 0.2), h);
+  const selection = dark ? oklch(0.3, tint * 1.4, h) : oklch(0.93, tint * 1.2, h);
+  const active = dark ? oklch(0.28, tint * 1.3, h) : oklch(0.935, tint, h);
+  const activeInk = dark ? oklch(0.95, tint * 0.4, h) : oklch(0.25, tint * 2, h);
   const chart = chartHues(accent).map((chartHue) => {
     const warm = ((chartHue % 360) + 360) % 360 >= 60 && ((chartHue % 360) + 360) % 360 <= 110;
     return dark
-      ? ok(warm ? 0.8 : 0.74, 0.15, chartHue)
-      : ok(warm ? 0.62 : 0.54, warm ? 0.14 : 0.16, chartHue);
+      ? oklch(warm ? 0.8 : 0.74, 0.15, chartHue)
+      : oklch(warm ? 0.62 : 0.54, warm ? 0.14 : 0.16, chartHue);
   });
   const tokens: Pick<ThemeColorTokens, (typeof ACCENT_KEYS)[number]> = {
     caret: neutral ? link : focal,
@@ -227,8 +209,8 @@ function accentTokens(
     brandInk: ink,
     actionFocal: focal,
     actionFocalInk: ink,
-    actionFocalHover: ok(focalLightness + direction * 0.06, c * 0.96, h),
-    actionFocalActive: ok(focalLightness + direction * 0.12, c * 0.92, h),
+    actionFocalHover: oklch(focalLightness + direction * 0.06, c * 0.96, h),
+    actionFocalActive: oklch(focalLightness + direction * 0.12, c * 0.92, h),
     navigationActive: active,
     navigationActiveInk: activeInk,
     sidebarActive: active,
@@ -246,7 +228,7 @@ function accentTokens(
 function focusCandidates(accent: Oklch, appearance: ThemeScheme, ink: string) {
   const dark = appearance === "dark";
   const blue = dark ? NEUTRAL_LINK.dark : NEUTRAL_LINK.light;
-  const opposite = dark ? ok(0.78, 0.13, accent.h + 180) : ok(0.5, 0.16, accent.h + 180);
+  const opposite = dark ? oklch(0.78, 0.13, accent.h + 180) : oklch(0.5, 0.16, accent.h + 180);
   return accent.c < NEUTRAL_CHROMA ? [blue, ink, opposite] : [ink, blue, opposite];
 }
 
@@ -404,14 +386,49 @@ function fontChoice(theme: ThemeManifest, family: string): ThemeFontChoice {
   };
 }
 
-function uploadedWeight(theme: ThemeManifest, family: string, weight: number) {
-  const weights = theme.fonts
-    .filter((font) => font.family === family && font.style === "normal")
-    .map((font) => font.weight);
-  if (weights.length === 0 || weights.includes(weight)) return weight;
-  return weights.reduce((best, candidate) =>
-    Math.abs(candidate - weight) < Math.abs(best - weight) ? candidate : best,
+/** The weights a font can be drawn in. Any other weight makes a theme fall back to the default. */
+export function themeFontWeights(theme: ThemeManifest, family: string): number[] {
+  const bundled = BUNDLED_THEME_FONT_IDS.map((id) => BUNDLED_THEME_FONTS[id]).find(
+    (font) => font.family === family,
   );
+  if (bundled) return [...bundled.weights];
+  return theme.fonts
+    .filter((font) => font.family === family && font.style === "normal")
+    .map((font) => font.weight)
+    .sort((first, second) => first - second);
+}
+
+function nearestWeight(theme: ThemeManifest, family: string, weight: number) {
+  return themeFontWeights(theme, family).reduce(
+    (best, candidate) =>
+      Math.abs(candidate - weight) < Math.abs(best - weight) ? candidate : best,
+    Number.POSITIVE_INFINITY,
+  );
+}
+
+function inFamily(
+  theme: ThemeManifest,
+  role: ThemeTypographyRoleTokens,
+  family: string,
+): ThemeTypographyRoleTokens {
+  const weight = nearestWeight(theme, family, role.weight);
+  return {
+    ...role,
+    ...fontChoice(theme, family),
+    weight: Number.isFinite(weight) ? weight : role.weight,
+  };
+}
+
+/** Sets the face of one kind of text, at the nearest weight the face has. */
+export function applyThemeTextFont(
+  theme: ThemeManifest,
+  role: ThemeTypographyRole,
+  family: string,
+): ThemeManifest {
+  return mapSchemes(theme, (scheme) => ({
+    ...scheme,
+    typography: { ...scheme.typography, [role]: inFamily(theme, scheme.typography[role], family) },
+  }));
 }
 
 /** Sets the heading face (display and title) and the text face (body, labels, metadata). */
@@ -430,12 +447,7 @@ export function applyThemeFonts(
         : []),
     ];
     for (const [role, family] of roles) {
-      const choice = fontChoice(theme, family);
-      typography[role] = {
-        ...typography[role],
-        ...choice,
-        weight: uploadedWeight(theme, family, typography[role].weight),
-      };
+      typography[role] = inFamily(theme, typography[role], family);
     }
     return { ...scheme, typography };
   });

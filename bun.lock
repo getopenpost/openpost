@@ -107,11 +107,14 @@
     "apps/ui-site": {
       "name": "@openpost/ui-site",
       "dependencies": {
+        "@internationalized/date": "^3.12.4",
         "@lucide/svelte": "^0.577.0",
         "@openpost/api-contract": "workspace:*",
         "@openpost/dither": "workspace:*",
+        "@openpost/platform-text": "workspace:*",
         "@openpost/ui": "workspace:*",
         "@openpost/web": "workspace:*",
+        "@tanstack/table-core": "^8.21.3",
         "mode-watcher": "^1.1.0",
         "svelte-sonner": "^1.2.3",
       },

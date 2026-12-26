@@ -1,4 +1,5 @@
 import type { ThemeManifest, ThemeScheme, WebResolvedTheme } from '@openpost/ui/themes/contracts';
+import { withThemeFonts } from '@openpost/ui/themes/transfer';
 import { mode } from 'mode-watcher';
 import { draft } from './draft.svelte.ts';
 
@@ -16,22 +17,16 @@ function fontAddress(id: string): string | undefined {
 	return address;
 }
 
-/** Fonts and pictures a workspace kept to itself have no file here, so a bundled font stands in. */
+/** Fonts and pictures a workspace kept to itself have no file here. */
 function showable(theme: ThemeManifest): ThemeManifest {
 	if (theme.fonts.length === 0 && theme.assets.length === 0) return theme;
-	const fonts = theme.fonts.flatMap((font) => {
-		const sourceUrl = fontAddress(font.id);
-		return sourceUrl ? [{ ...font, sourceUrl }] : [];
-	});
-	const here = new Set(fonts.map(({ family }) => family));
-	const missing = new Set(
-		theme.fonts.map(({ family }) => family).filter((name) => !here.has(name))
-	);
-	const schemes = structuredClone(theme.schemes);
-	for (const scheme of Object.values(schemes))
-		for (const role of Object.values(scheme.typography))
-			if (typeof role === 'object' && missing.has(role.family)) role.family = 'Geist Variable';
-	return { ...theme, fonts, assets: [], schemes };
+	const addresses = new Map(theme.fonts.map(({ id }) => [id, fontAddress(id)]));
+	const shown = withThemeFonts(theme, ({ id }) => addresses.get(id) !== undefined);
+	return {
+		...shown,
+		assets: [],
+		fonts: shown.fonts.map((font) => ({ ...font, sourceUrl: addresses.get(font.id)! }))
+	};
 }
 
 class Worn {

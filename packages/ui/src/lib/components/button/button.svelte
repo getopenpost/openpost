@@ -46,6 +46,20 @@
 				true: 'h-auto whitespace-normal md:h-auto [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:min-h-11'
 			}
 		},
+		/* A wrapping button keeps its size's height as the least it can be. */
+		compoundVariants: [
+			{
+				multiline: true,
+				size: 'default',
+				class: 'min-h-11 py-1.5 md:min-h-[var(--theme-control-height)]'
+			},
+			{ multiline: true, size: 'lg', class: 'min-h-11 py-1.5 md:min-h-10' },
+			{
+				multiline: true,
+				size: ['xs', 'sm'],
+				class: 'min-h-11 py-1 md:min-h-[var(--theme-compact-control-height)]'
+			}
+		],
 		defaultVariants: {
 			variant: 'default',
 			size: 'default',

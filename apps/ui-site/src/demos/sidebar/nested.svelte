@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Sidebar from '@openpost/ui/components/sidebar';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Shapes from '@lucide/svelte/icons/shapes';
+	import StudioIcon from '@lucide/svelte/icons/shapes';
 
 	const tools = ['Image Editor', 'Video Editor', 'Recorder'];
 	let current = $state('Video Editor');
@@ -15,7 +15,7 @@
 				<Sidebar.GroupAction aria-label="New project"><Plus /></Sidebar.GroupAction>
 				<Sidebar.Menu>
 					<Sidebar.MenuItem>
-						<Sidebar.MenuButton><Shapes />Studio</Sidebar.MenuButton>
+						<Sidebar.MenuButton><StudioIcon />Studio</Sidebar.MenuButton>
 						<Sidebar.MenuSub>
 							{#each tools as tool (tool)}
 								<Sidebar.MenuSubItem>

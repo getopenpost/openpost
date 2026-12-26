@@ -10,6 +10,7 @@
 	import type { ThemeFileFont } from '@openpost/ui/themes/transfer';
 	import { draft } from '#lib/theme/draft.svelte.ts';
 	import { guessFont, readFontFile, type FontFileGuess } from './font-files.ts';
+	import { weightName } from './weights.ts';
 
 	/** Adds someone's own font. The file stays in this browser and travels inside the theme file. */
 	let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -19,17 +20,6 @@
 		data: string;
 	}
 	const MOST = 16;
-	const NAMES: Record<number, string> = {
-		100: 'Thin',
-		200: 'Extra light',
-		300: 'Light',
-		400: 'Regular',
-		500: 'Medium',
-		600: 'Semibold',
-		700: 'Bold',
-		800: 'Extra bold',
-		900: 'Black'
-	};
 
 	let chosen = $state<Chosen[]>([]);
 	let family = $state('');
@@ -51,7 +41,7 @@
 				];
 				family ||= guess.family;
 			} catch (error) {
-				problem = (error as Error).message;
+				problem = error instanceof Error ? error.message : 'This font could not be read.';
 			}
 		}
 		if (input) input.value = '';
@@ -126,10 +116,9 @@
 						<li class="flex items-center gap-2">
 							<span class="min-w-0 flex-1 truncate">{file.name}</span>
 							<span class="shrink-0 text-xs text-muted-foreground"
-								>{file.weights.length > 1 ? 'All weights' : NAMES[file.weights[0]!]}{file.style ===
-								'italic'
-									? ' italic'
-									: ''}</span
+								>{file.weights.length > 1
+									? 'All weights'
+									: weightName(file.weights[0]!)}{file.style === 'italic' ? ' italic' : ''}</span
 							>
 							<Button
 								variant="ghost"

@@ -28,7 +28,10 @@
 
 	function choose(id: string) {
 		let next: ThemeManifest | undefined = draft.theme;
-		for (const recipe of look.recipes) next = next && applyThemeRecipe(next, recipe, id as never);
+		for (const recipe of look.recipes) {
+			// SAFETY: `looks.test.ts` proves that every look here is one its parts have.
+			next = next && applyThemeRecipe(next, recipe, id as never);
+		}
 		if (next && unlit(id)) next = withShadow(next, shadowOf(scheme) === 'deep' ? 'deep' : 'soft');
 		refused = !draft.change(next);
 	}

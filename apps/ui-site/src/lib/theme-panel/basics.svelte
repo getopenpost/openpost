@@ -26,7 +26,7 @@
 	} from '@openpost/ui/themes/builder';
 	import { BUILT_IN_COLORS } from '@openpost/ui/themes/builtins/colors';
 	import { BUILT_IN_STYLES } from '@openpost/ui/themes/builtins/styles';
-	import type { ThemeDensity, ThemeIconPackId, ThemeStyleId } from '@openpost/ui/themes/contracts';
+	import type { ThemeDensity, ThemeIconPackId } from '@openpost/ui/themes/contracts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { draft } from '#lib/theme/draft.svelte.ts';
 	import { worn } from '#lib/theme/worn.svelte.ts';
@@ -45,23 +45,21 @@
 
 	const styles = BUILT_IN_STYLES.map(({ id, name }) => ({ id, name }));
 	const looks = $derived(
-		Object.fromEntries(
-			styles.map(({ id }) => [id, applyThemeStyle(theme, id).schemes[worn.scheme]])
-		) as Record<ThemeStyleId, (typeof theme.schemes)['light']>
+		new Map(styles.map(({ id }) => [id, applyThemeStyle(theme, id).schemes[worn.scheme]!]))
 	);
 	const presets = BUILT_IN_COLORS.map(({ id, name, schemes }) => ({
 		id,
 		name,
 		color: themeColorHex(schemes.light.actionFocal)!
 	}));
-	const backgroundNames: Record<ThemeBackgroundId, string> = {
+	const backgroundNames = {
 		white: 'White',
 		'soft-white': 'Soft white',
 		grey: 'Gray',
 		warm: 'Warm',
 		cream: 'Cream',
 		cool: 'Cool'
-	};
+	} satisfies Record<ThemeBackgroundId, string>;
 	const backgrounds = THEME_BACKGROUND_IDS.map((id) => {
 		const { canvas, chroma, hue } = THEME_BACKGROUNDS[id];
 		return { id, name: backgroundNames[id], color: `oklch(${canvas} ${chroma} ${hue})` };
@@ -124,7 +122,7 @@
 				onchoose={(id) => draft.change(applyThemeStyle(theme, id))}
 			>
 				{#snippet tile({ id, name })}
-					<ThemeThumbnail preview={looks[id]} />
+					<ThemeThumbnail preview={looks.get(id)!} />
 					<span class="block border-t border-border bg-card px-2 py-1.5 text-start">{name}</span>
 				{/snippet}
 			</Choices>

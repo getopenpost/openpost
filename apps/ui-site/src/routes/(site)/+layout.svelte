@@ -71,9 +71,12 @@
 
 	function shortcuts(event: KeyboardEvent) {
 		if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
-		const target = event.target as HTMLElement;
 		// A text box undoes its own typing.
-		if (target.closest('input:not([type=range]), textarea, [contenteditable=true]')) return;
+		if (
+			event.target instanceof Element &&
+			event.target.closest('input:not([type=range]), textarea, [contenteditable=true]')
+		)
+			return;
 		event.preventDefault();
 		if (event.shiftKey) draft.redo();
 		else draft.undo();

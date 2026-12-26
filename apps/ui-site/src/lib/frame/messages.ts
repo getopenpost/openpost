@@ -15,5 +15,7 @@ export function readMessage<Message extends ToFrame | FromFrame>(
 ): Message | undefined {
 	if (event.origin !== location.origin || event.source !== from) return undefined;
 	const type: unknown = event.data?.type;
-	return typeof type === 'string' && types.has(type) ? (event.data as Message) : undefined;
+	if (typeof type !== 'string' || !types.has(type)) return undefined;
+	// SAFETY: The checks above leave only messages this site's own pages send, typed where they are sent.
+	return event.data as Message;
 }

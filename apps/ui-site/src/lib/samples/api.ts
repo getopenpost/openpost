@@ -19,7 +19,7 @@ export interface SampleRequest {
 	/** The values in place of `{id}` and the like. */
 	params: Record<string, string>;
 	query: URLSearchParams;
-	json: () => Promise<unknown>;
+	json: <Body extends components['schemas'][keyof components['schemas']]>() => Promise<Body>;
 }
 
 type Answer<Operation> =
@@ -39,8 +39,16 @@ export type Samples = {
 interface Route {
 	pattern: RegExp;
 	names: string[];
-	answers: Partial<Record<Method, unknown>>;
+	answers: Map<string, (request: SampleRequest) => Promise<Response>>;
 }
+
+/** `Samples` has checked the answer against the contract, so this only sends it. */
+const responder =
+	<Sample>(sample: Sample) =>
+	async (request: SampleRequest): Promise<Response> => {
+		const body = sample instanceof Function ? await sample(request) : sample;
+		return body === null ? new Response(null, { status: 204 }) : Response.json(body);
+	};
 
 function compile(samples: Samples[]): Route[] {
 	return samples
@@ -51,7 +59,13 @@ function compile(samples: Samples[]): Route[] {
 				names.push(name);
 				return '([^/]+)';
 			});
-			return { pattern: new RegExp(`^${source}$`), names, answers };
+			return {
+				pattern: new RegExp(`^${source}$`),
+				names,
+				answers: new Map(
+					Object.entries(answers).map(([method, sample]) => [method, responder(sample)])
+				)
+			};
 		})
 		.sort((a, b) => a.names.length - b.names.length);
 }
@@ -78,19 +92,14 @@ export function installSampleApi(samples: Samples[]): void {
 			return network(input, init);
 
 		const path = url.pathname.slice('/api/v1'.length);
-		const method = request.method.toLowerCase() as Method;
 		for (const { pattern, names, answers } of routes) {
 			const match = pattern.exec(path);
-			if (!match || !(method in answers)) continue;
-			const answer = answers[method];
+			const answer = answers.get(request.method.toLowerCase());
+			if (!match || !answer) continue;
 			const params = Object.fromEntries(
 				names.map((name, index) => [name, decodeURIComponent(match[index + 1])])
 			);
-			const body =
-				typeof answer === 'function'
-					? await answer({ params, query: url.searchParams, json: () => request.json() })
-					: answer;
-			return body === null ? new Response(null, { status: 204 }) : Response.json(body);
+			return answer({ params, query: url.searchParams, json: () => request.json() });
 		}
 		if (import.meta.env.DEV) console.warn(`No sample for ${request.method} ${path}${url.search}`);
 		return request.method === 'GET'

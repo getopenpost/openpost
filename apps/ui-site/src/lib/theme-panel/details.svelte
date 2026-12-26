@@ -32,6 +32,7 @@
 		withSpeed
 	} from './scheme.ts';
 	import Section from './section.svelte';
+	import { weightName } from './weights.ts';
 
 	const theme = $derived(draft.theme);
 	const scheme = $derived(theme.schemes[worn.scheme]!);
@@ -42,21 +43,10 @@
 	const aboutColors = $derived(rowsWith(about?.colors ?? []));
 
 	const title = $derived(scheme.typography.title);
-	const weightNames: Record<number, string> = {
-		100: 'Thin',
-		200: 'Extra light',
-		300: 'Light',
-		400: 'Regular',
-		500: 'Medium',
-		600: 'Semibold',
-		700: 'Bold',
-		800: 'Extra bold',
-		900: 'Black'
-	};
 	const weights = $derived(
 		themeFontWeights(theme, title.family).map((weight) => ({
 			id: `${weight}`,
-			name: weightNames[weight] ?? `${weight}`
+			name: weightName(weight)
 		}))
 	);
 	const textures: { id: ThemeCanvasTreatment; name: string }[] = [
@@ -77,7 +67,7 @@
 		inEveryScheme(from, ({ typography }) => ({
 			typography: { ...typography, [role]: { ...typography[role], ...tokens } }
 		}));
-	const withShape = (from: ThemeManifest, tokens: Partial<ThemeCornerTokens>) =>
+	const withCorners = (from: ThemeManifest, tokens: Partial<ThemeCornerTokens>) =>
 		inEveryScheme(from, ({ shape }) => ({ shape: { ...shape, ...tokens } }));
 	const withSpacing = (from: ThemeManifest, tokens: Partial<ThemeSpacingTokens>) =>
 		inEveryScheme(from, ({ spacing }) => ({ spacing: { ...spacing, ...tokens } }));
@@ -158,7 +148,7 @@
 		min={0}
 		max={24}
 		change={(from, value) =>
-			withShape(from, {
+			withCorners(from, {
 				radius: rem(value),
 				radiusMd: rem(value),
 				radiusSm: rem(Math.round(value * 0.75))
@@ -169,14 +159,14 @@
 		value={pixels(scheme.shape.radiusLg)}
 		min={0}
 		max={32}
-		change={(from, value) => withShape(from, { radiusLg: rem(value) })}
+		change={(from, value) => withCorners(from, { radiusLg: rem(value) })}
 	/>
 	<Range
 		label="Line width"
 		value={pixels(scheme.shape.borderWidth)}
 		min={1}
 		max={3}
-		change={(from, value) => withShape(from, { borderWidth: `${value}px` })}
+		change={(from, value) => withCorners(from, { borderWidth: `${value}px` })}
 	/>
 	<Row label="Lines">
 		<Choices
@@ -187,7 +177,7 @@
 				{ id: 'dashed', name: 'Dashed' }
 			]}
 			class="w-44"
-			onchoose={(borderStyle) => draft.change(withShape(theme, { borderStyle }))}
+			onchoose={(borderStyle) => draft.change(withCorners(theme, { borderStyle }))}
 		/>
 	</Row>
 	<Range

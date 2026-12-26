@@ -49,7 +49,7 @@ class Worn {
 			requestedScheme: scheme,
 			scheme,
 			manifest: schemes[scheme]!,
-			fonts: fonts as WebResolvedTheme['fonts'],
+			fonts,
 			assets
 		};
 	}

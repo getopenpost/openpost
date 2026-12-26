@@ -29,7 +29,7 @@ const boards = [
 	{ value: 'studio', label: 'Inside the studio' }
 ];
 
-const shapeOf = (pictures: number) =>
+const mediaKind = (pictures: number) =>
 	pictures === 0 ? 'text' : pictures === 1 ? 'single_image' : 'multiple_images';
 
 /** The rules of one account for a post with this many pictures and parts. */
@@ -39,9 +39,9 @@ function resolve(
 	parts: number,
 	requested?: string
 ): Schemas['ResolvedAccountCapability'] {
-	const shape = shapeOf(pictures);
+	const kind = mediaKind(pictures);
 	const own = capabilityCatalog.filter(({ provider }) => provider === account.platform);
-	const accepts = (item: Schemas['Capability']) => item.media_shapes?.includes(shape) ?? false;
+	const accepts = (item: Schemas['Capability']) => item.media_shapes?.includes(kind) ?? false;
 	const usual = formatFor(account.platform, pictures, parts);
 	const format =
 		own.find((item) => item.output_profile === requested && accepts(item)) ??
@@ -51,7 +51,7 @@ function resolve(
 		own[0];
 	const compatible = accepts(format);
 	const settings = (format.settings ?? []).filter(
-		(setting) => !setting.media_shapes || setting.media_shapes.includes(shape)
+		(setting) => !setting.media_shapes || setting.media_shapes.includes(kind)
 	);
 	const message = 'Add a picture to post here';
 	return {
@@ -77,8 +77,10 @@ function resolve(
 		active_constraints: {
 			creation_preset: 'post',
 			intent: 'post',
-			input_media_shape: shape,
-			media_shape: shape,
+			// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- The contract names this field.
+			input_media_shape: kind,
+			// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- The contract names this field.
+			media_shape: kind,
 			media: format.media,
 			segment_count: parts,
 			text_limit: format.text_limit
@@ -111,7 +113,7 @@ export const composerSamples: Samples = {
 	'/capabilities': { get: { capabilities: capabilityCatalog, profiles: capabilityProfiles } },
 	'/capabilities/resolve': {
 		post: async ({ json }) => {
-			const body = (await json()) as Schemas['ResolveCapabilitiesInputBody'];
+			const body = await json<Schemas['ResolveCapabilitiesInputBody']>();
 			return {
 				accounts: (body.account_ids ?? []).flatMap((id) => {
 					const account = accountByID(id);

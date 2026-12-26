@@ -67,14 +67,14 @@ export const publicationSamples: Samples = {
 	'/publications': {
 		get: ({ query }) => list(query),
 		post: async ({ json }) => {
-			const body = (await json()) as Schemas['CreatePublicationBody'];
+			const body = await json<Schemas['CreatePublicationBody']>();
 			return write(`sample-post-${crypto.randomUUID()}`, body);
 		}
 	},
 	'/publications/{id}': {
 		get: ({ params }) => postOf(params.id),
 		put: async ({ params, json }) =>
-			write(params.id, (await json()) as Schemas['PublicationUpdateBody'])
+			write(params.id, await json<Schemas['PublicationUpdateBody']>())
 	},
 	'/publications/{id}/schedule': {
 		post: ({ params }) => {

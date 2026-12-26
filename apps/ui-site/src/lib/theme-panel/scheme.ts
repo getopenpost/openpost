@@ -47,17 +47,19 @@ const SHADOWS = {
 	)
 };
 export type Shadow = keyof typeof SHADOWS;
+const SHADOW_IDS: Shadow[] = ['none', 'soft', 'deep'];
 
 export function withShadow(theme: ThemeManifest, id: Shadow): ThemeManifest {
 	return inEveryScheme(theme, ({ elevation }) => ({ elevation: { ...elevation, ...SHADOWS[id] } }));
 }
 
 export function shadowOf({ elevation }: ThemeSchemeManifest): Shadow | undefined {
-	return (Object.keys(SHADOWS) as Shadow[]).find((id) => SHADOWS[id].dialog === elevation.dialog);
+	return SHADOW_IDS.find((id) => SHADOWS[id].dialog === elevation.dialog);
 }
 
 const SPEEDS = { off: 0, quick: 0.6, normal: 1, slow: 1.6 };
 export type Speed = keyof typeof SPEEDS;
+const SPEED_IDS: Speed[] = ['off', 'quick', 'normal', 'slow'];
 
 function paced(factor: number): ThemeMotionTokens {
 	const motion = structuredClone(standardMotion);
@@ -74,7 +76,5 @@ export function withSpeed(theme: ThemeManifest, id: Speed): ThemeManifest {
 }
 
 export function speedOf({ motion }: ThemeSchemeManifest): Speed | undefined {
-	return (Object.keys(SPEEDS) as Speed[]).find(
-		(id) => paced(SPEEDS[id]).entry.duration === motion.entry.duration
-	);
+	return SPEED_IDS.find((id) => paced(SPEEDS[id]).entry.duration === motion.entry.duration);
 }

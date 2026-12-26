@@ -11,6 +11,13 @@ export interface ProxyRequest {
 	maxHeight?: number;
 }
 
+/** Stops the worker between two pictures, so an export has the processor and graphics to itself. */
+export interface ProxyPauseMessage {
+	paused: boolean;
+}
+
+export type ProxyWorkerMessage = ProxyRequest | ProxyPauseMessage;
+
 export type ProxyWorkerResponse =
 	| { type: 'progress'; progress: number }
 	| { type: 'complete'; blob: Blob }

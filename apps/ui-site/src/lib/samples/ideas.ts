@@ -76,7 +76,7 @@ export const ideaSamples: Samples = {
 				expected_revision: _,
 				$schema: __,
 				...input
-			} = (await json()) as Schemas['ScratchpadInput'];
+			} = await json<Schemas['ScratchpadInput']>();
 			const added = note(crypto.randomUUID(), input.text ?? '', 0, {
 				...input,
 				created_at: iso(new Date()),
@@ -93,7 +93,7 @@ export const ideaSamples: Samples = {
 				expected_revision: _,
 				$schema: __,
 				...input
-			} = (await json()) as Schemas['ScratchpadInput'];
+			} = await json<Schemas['ScratchpadInput']>();
 			items = items.map((item) =>
 				item.id === params.id
 					? { ...item, ...input, revision: item.revision + 1, updated_at: iso(new Date()) }

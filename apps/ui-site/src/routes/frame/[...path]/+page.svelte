@@ -4,12 +4,12 @@
 	import { Button } from '@openpost/ui/components/button';
 
 	const routes = '../../../../../web/src/routes';
-	const pages = import.meta.glob([
+	const pages = import.meta.glob<{ default: Component }>([
 		'../../../../../web/src/routes/+page.svelte',
 		'../../../../../web/src/routes/{today,calendar,publications,analytics,ideas,media,settings,workflows,studio,accounts,links}/+page.svelte',
 		'../../../../../web/src/routes/inbox/*/+page.svelte'
 	]);
-	const load = $derived<(() => Promise<unknown>) | undefined>(
+	const load = $derived<(typeof pages)[string] | undefined>(
 		pages[`${routes}${page.url.pathname.replace(/\/$/, '')}/+page.svelte`]
 	);
 	let Page = $state.raw<Component | null>(null);
@@ -17,7 +17,7 @@
 	$effect(() => {
 		let current = true;
 		void load?.().then((module) => {
-			if (current) Page = (module as { default: Component }).default;
+			if (current) Page = module.default;
 		});
 		return () => (current = false);
 	});

@@ -9,11 +9,11 @@ import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
 import { releaseHighlights } from '../../scripts/release-highlights.ts';
 
 const messages = /\/apps\/web\/src\/lib\/paraglide\/messages\/_index\.js$/;
-const appModules: Record<string, string> = {
+const appModules = new Map([
 	// The app's language files and its installed copy belong to its own build.
-	'virtual:openpost-language': 'export async function loadLanguage() {}',
-	'virtual:pwa-register': 'export function registerSW() { return async () => {}; }'
-};
+	['virtual:openpost-language', 'export async function loadLanguage() {}'],
+	['virtual:pwa-register', 'export function registerSW() { return async () => {}; }']
+]);
 
 const dynamicCompileOptions = ({ filename }: { filename: string }) =>
 	filename.includes('node_modules') ? undefined : { runes: true };
@@ -24,13 +24,13 @@ function appPages(): Plugin {
 		name: 'openpost-app-pages',
 		enforce: 'pre',
 		resolveId(id, importer) {
-			if (id in appModules) return `\0${id}`;
+			if (appModules.has(id)) return `\0${id}`;
 			// The site is in English, so the other fourteen languages stay out of the download.
 			if (importer && messages.test(importer.replaceAll('\\', '/')) && /^\.\/[\w-]+\.js$/.test(id))
 				return this.resolve('./en.js', importer, { skipSelf: true });
 		},
 		load(id) {
-			if (id.startsWith('\0')) return appModules[id.slice(1)];
+			if (id.startsWith('\0')) return appModules.get(id.slice(1));
 		}
 	};
 }

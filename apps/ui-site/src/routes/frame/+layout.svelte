@@ -32,9 +32,13 @@
 		if (window.parent === window) dressed = true;
 		else tell({ type: 'openpost-ui:ready' });
 		// The app's route types name the app's routes. A glob keeps them out of this project.
-		const [load] = Object.values(import.meta.glob('../../../../web/src/routes/+layout.svelte'));
+		const [load] = Object.values(
+			import.meta.glob<{ default: Component<{ children: Snippet }> }>(
+				'../../../../web/src/routes/+layout.svelte'
+			)
+		);
 		void load().then((module) => {
-			AppLayout = (module as { default: Component<{ children: Snippet }> }).default;
+			AppLayout = module.default;
 		});
 	});
 

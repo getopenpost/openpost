@@ -229,7 +229,7 @@ export const workspaceSamples: Samples = {
 	},
 	'/notifications/read': {
 		post: async ({ json }) => {
-			const { ids } = (await json()) as Schemas['ChangeNotificationsInputBody'];
+			const { ids } = await json<Schemas['ChangeNotificationsInputBody']>();
 			const read_at = new Date().toISOString();
 			notifications = notifications.map((item) =>
 				!ids?.length || ids.includes(item.id) ? { ...item, read_at: item.read_at ?? read_at } : item

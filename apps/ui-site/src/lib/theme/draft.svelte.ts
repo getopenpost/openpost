@@ -149,6 +149,7 @@ class ThemeDraft {
 
 	restore(): void {
 		try {
+			// SAFETY: Only this class writes this key, and both themes in it are read through `readThemeFile`.
 			const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Kept | null;
 			if (!kept) return;
 			const file = readThemeFile(kept.file);

@@ -34,20 +34,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-it('defers loading publications for the post filter until the combobox opens', async () => {
-	workspaceCtx.currentWorkspace = workspace;
-
-	vi.spyOn(inboxQueryAPI, 'listEngagement').mockResolvedValue({
-		items: [],
-		total: 0,
-		next_cursor: '',
-		sync_states: [],
-		triage_enabled: false
-	});
-	const listPublications = vi.spyOn(inboxQueryAPI, 'listPublications').mockResolvedValue({
-		items: [],
-		nextCursor: ''
-	});
+function connectOneAccount() {
 	vi.spyOn(queryAPI, 'listAccounts').mockResolvedValue([
 		{
 			id: 'acc-1',
@@ -67,21 +54,37 @@ it('defers loading publications for the post filter until the combobox opens', a
 		}
 	]);
 	vi.spyOn(featureQueryAPI, 'listAccountFeatures').mockResolvedValue([]);
+}
 
+function renderInbox() {
 	const client = new QueryClient({ defaultOptions: openPostQueryDefaults });
 	client.setQueryData(inboxQueryKeys.summary(workspace.id), {
 		unread_comments: 0,
 		unread_conversations: 0
 	});
-
 	render(
 		EngagementInbox,
 		{ workspaceId: workspace.id },
-		{
-			wrapper: QueryClientProvider,
-			wrapperProps: { client }
-		}
+		{ wrapper: QueryClientProvider, wrapperProps: { client } }
 	);
+}
+
+it('defers loading publications for the post filter until the combobox opens', async () => {
+	workspaceCtx.currentWorkspace = workspace;
+
+	vi.spyOn(inboxQueryAPI, 'listEngagement').mockResolvedValue({
+		items: [],
+		total: 0,
+		next_cursor: '',
+		sync_states: [],
+		triage_enabled: false
+	});
+	const listPublications = vi.spyOn(inboxQueryAPI, 'listPublications').mockResolvedValue({
+		items: [],
+		nextCursor: ''
+	});
+	connectOneAccount();
+	renderInbox();
 
 	await expect.element(page.getByRole('button', { name: 'Filters' })).toBeVisible();
 	expect(listPublications).not.toHaveBeenCalled();
@@ -92,3 +95,30 @@ it('defers loading publications for the post filter until the combobox opens', a
 	await page.getByRole('combobox', { name: 'All posts' }).click();
 	await vi.waitFor(() => expect(listPublications).toHaveBeenCalledTimes(1));
 });
+
+it.each([
+	{ readItems: 0, title: 'No comments or replies yet', explains: true },
+	{ readItems: 3, title: "You're all caught up", explains: false }
+])(
+	'an empty Unread view says "$title" when $readItems items were read before',
+	async ({ readItems, title, explains }) => {
+		workspaceCtx.currentWorkspace = workspace;
+		vi.spyOn(inboxQueryAPI, 'listEngagement').mockImplementation(async (_, filters) => ({
+			items: [],
+			total: filters.unreadOnly ? 0 : readItems,
+			next_cursor: '',
+			sync_states: [],
+			triage_enabled: false
+		}));
+		connectOneAccount();
+		renderInbox();
+
+		await expect.element(page.getByRole('heading', { name: title })).toBeVisible();
+		await expect
+			.element(page.getByText(/Older comments aren’t imported/))
+			.toHaveLength(explains ? 1 : 0);
+		await expect
+			.element(page.getByRole('button', { name: 'Show all activity' }))
+			.toHaveLength(explains ? 0 : 1);
+	}
+);

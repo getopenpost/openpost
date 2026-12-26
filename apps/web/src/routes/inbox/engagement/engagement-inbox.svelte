@@ -123,9 +123,24 @@
 		unreadOnly
 	} = $derived(filters);
 	const feeds = [
-		{ kind: 'comment', id: 'comments', emptyTitle: m.engagement_comments_empty_title },
-		{ kind: 'mention', id: 'mentions', emptyTitle: m.inbox_mentions_empty_title },
-		{ kind: 'review', id: 'reviews', emptyTitle: m.engagement_reviews_empty_title }
+		{
+			kind: 'comment',
+			id: 'comments',
+			emptyTitle: m.engagement_comments_empty_title,
+			emptyDescription: m.engagement_comments_empty_body
+		},
+		{
+			kind: 'mention',
+			id: 'mentions',
+			emptyTitle: m.inbox_mentions_empty_title,
+			emptyDescription: m.inbox_mentions_empty_body
+		},
+		{
+			kind: 'review',
+			id: 'reviews',
+			emptyTitle: m.engagement_reviews_empty_title,
+			emptyDescription: m.engagement_reviews_empty_body
+		}
 	] as const;
 	const feed = $derived(feeds.find(({ kind }) => kind === page.url.searchParams.get('kind')));
 	const kindFilter = $derived(feed?.kind);
@@ -193,6 +208,18 @@
 	const engagementQuery = createInfiniteQuery(() =>
 		engagementQueryOptions(inboxQueryAPI, workspaceId, engagementFilters)
 	);
+	/** Unread is empty on the first visit too, and "all caught up" is wrong for an inbox that never had anything. */
+	const unreadIsEmpty = $derived(
+		unreadOnly && cleared === 0 && engagementQuery.data?.pages[0]?.total === 0
+	);
+	const readItemsQuery = createInfiniteQuery(() => ({
+		...engagementQueryOptions(inboxQueryAPI, workspaceId, {
+			...engagementFilters,
+			unreadOnly: false
+		}),
+		enabled: Boolean(workspaceId) && unreadIsEmpty
+	}));
+	const neverHadItems = $derived(unreadIsEmpty && readItemsQuery.data?.pages[0]?.total === 0);
 	const inboxAccountState = inboxAccounts(() => workspaceId);
 	const { accountsQuery, featuresQuery } = inboxAccountState;
 	const accounts = $derived(inboxAccountState.accounts);
@@ -320,6 +347,7 @@
 	const initialLoading = $derived(
 		Boolean(workspaceId) &&
 			((engagementQuery.isPending && !engagementQuery.data) ||
+				(unreadIsEmpty && readItemsQuery.isLoading) ||
 				(accountsQuery.isPending && !accountsQuery.data) ||
 				(accounts.length > 0 && featuresQuery.isPending && !featuresQuery.data)) &&
 			!error
@@ -390,6 +418,9 @@
 	});
 	const matchingTotal = $derived(items.length ? (engagementQuery.data?.pages[0]?.total ?? 0) : 0);
 	const emptyTitle = $derived(feed?.emptyTitle() ?? m.engagement_empty_title());
+	const emptyDescription = $derived(
+		feed?.emptyDescription() ?? m.engagement_empty_connected_body()
+	);
 	// A feature the owner turned off is a choice, not a collection problem; the
 	// empty state already explains how to turn it on.
 	const collectionIssues = $derived<CollectionIssue[]>(
@@ -1463,7 +1494,7 @@
 					onAction={() => selectView('all')}
 					size="lg"
 				/>
-			{:else if unreadOnly}
+			{:else if unreadOnly && !neverHadItems}
 				<EmptyState
 					themeIconRole="check"
 					title={m.common_you_re_all_caught_up()}
@@ -1477,7 +1508,12 @@
 					size="lg"
 				/>
 			{:else}
-				<EmptyState themeIconRole="communications" title={emptyTitle} size="lg" />
+				<EmptyState
+					themeIconRole="communications"
+					title={emptyTitle}
+					description={emptyDescription}
+					size="lg"
+				/>
 			{/if}
 		{/if}
 	</div>

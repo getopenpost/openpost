@@ -9134,5 +9134,9 @@
 	"theme_import_too_large": "This theme is too large.",
 	"theme_import_damaged": "This theme is incomplete or damaged.",
 	"theme_import_admins_only": "Only organization owners and admins can add themes.",
-	"settings_name_logo_themes": "Name, logo and themes"
+	"settings_name_logo_themes": "Name, logo and themes",
+	"engagement_empty_connected_body": "Comments on posts you publish with OpenPost arrive here, with recent mentions and reviews. Older comments aren’t imported.",
+	"engagement_comments_empty_body": "Comments on posts you publish with OpenPost arrive here. Older comments aren’t imported.",
+	"inbox_mentions_empty_body": "New mentions arrive here, with those from the last 30 days.",
+	"engagement_reviews_empty_body": "New reviews arrive here, with those from the last 30 days."
 }

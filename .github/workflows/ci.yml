@@ -37,6 +37,7 @@ jobs:
       frontend: ${{ steps.plan.outputs.frontend }}
       marketing: ${{ steps.plan.outputs.marketing }}
       documentation: ${{ steps.plan.outputs.documentation }}
+      ui_site: ${{ steps.plan.outputs.ui_site }}
       public_proof: ${{ steps.plan.outputs.public_proof }}
       cli: ${{ steps.plan.outputs.cli }}
       n8n: ${{ steps.plan.outputs.n8n }}
@@ -147,7 +148,7 @@ jobs:
   web-lint:
     name: Lint, types and dead code
     needs: plan
-    if: needs.plan.outputs.frontend == 'true' || needs.plan.outputs.marketing == 'true'
+    if: needs.plan.outputs.frontend == 'true' || needs.plan.outputs.marketing == 'true' || needs.plan.outputs.ui_site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -171,16 +172,38 @@ jobs:
         run: |
           bun run --cwd apps/web sync
           bun run --filter @openpost/web generate:i18n
-      - run: bun run lint -- frontend && bun run lint -- marketing
-      - name: Frontend and marketing types
+      - run: bun run lint -- frontend && bun run lint -- marketing && bun run lint -- ui-site
+      - name: Frontend, marketing, and UI site types
         env:
           OPENPOST_CHECK_PREPARED: "1"
-        run: bunx turbo run check --filter @openpost/web --filter @openpost/site
+        run: bunx turbo run check --filter @openpost/web --filter @openpost/site --filter @openpost/ui-site
+      - name: UI site tests
+        run: bun run test -- ui-site
       - name: Changed-source dead-code gate
         env:
           OPENPOST_FALLOW_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           OPENPOST_FALLOW_CI: "1"
         run: bun run fallow
+      - name: Build UI site and enforce Cloudflare Pages 25 MB file limit
+        if: needs.plan.outputs.ui_site == 'true' || needs.plan.outputs.mode != 'filtered'
+        run: |
+          bun run build -- ui-site
+          oversized="$(find apps/ui-site/dist -type f -size +26214400c)"
+          if [ -n "$oversized" ]; then
+            echo "Files exceeding Cloudflare Pages 25 MiB limit:" >&2
+            printf '%s\n' "$oversized" >&2
+            exit 1
+          fi
+      - name: Upload UI site static artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.plan.outputs.ui_site == 'true' || needs.plan.outputs.mode != 'filtered')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-site-static-${{ github.sha }}-${{ github.run_attempt }}
+          path: apps/ui-site/dist
+          compression-level: 1
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
 
   repository-tests:
     name: Repository script tests

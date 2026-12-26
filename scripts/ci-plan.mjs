@@ -45,12 +45,12 @@ function packageConsumers(files, repositoryRoot) {
     files.filter((file) => file.startsWith("packages/")).map((file) => file.split("/")[1]),
   );
   if (changed.size === 0) return new Set();
-  const all = new Set(["web", "mobile", "marketing", "docs"]);
+  const all = new Set(["web", "mobile", "marketing", "docs", "ui-site"]);
   try {
     const directories = readdirSync(path.join(repositoryRoot, "packages"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => `packages/${entry.name}`);
-    directories.push("apps/web", "apps/mobile", "apps/marketing", "apps/docs");
+    directories.push("apps/web", "apps/mobile", "apps/marketing", "apps/docs", "apps/ui-site");
     const packages = directories.map((directory) => ({
       directory,
       ...JSON.parse(readFileSync(path.join(repositoryRoot, directory, "package.json"), "utf8")),
@@ -166,6 +166,15 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
       delivery ||
       consumers.has("docs") ||
       touched.has("documentation") ||
+      touched.has("shared-assets"),
+    ui_site:
+      full ||
+      delivery ||
+      consumers.has("ui-site") ||
+      files.some(
+        (file) => file.startsWith("apps/web/src/") || file.startsWith("apps/web/messages/"),
+      ) ||
+      touched.has("ui-site") ||
       touched.has("shared-assets"),
     cli: matches(["apps/cli/"], ["go.work", "go.work.sum", openApiPath]),
     n8n: matches(

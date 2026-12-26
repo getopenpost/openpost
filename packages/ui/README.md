@@ -1,5 +1,7 @@
 # OpenPost UI
 
+See every component and make a theme at [ui.openpo.st](https://ui.openpo.st). Its source is `apps/ui-site`.
+
 Shared Svelte 5 controls, theme manifests, local icons and styles for OpenPost and standalone tools. The package has no SvelteKit, API, auth, telemetry or generated-translation dependency.
 
 ```svelte

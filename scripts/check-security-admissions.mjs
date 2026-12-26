@@ -47,7 +47,7 @@ function compareVersions(a, b) {
 }
 const reviewedArtifacts = {
   "apps/web/src/lib/image-editor/background-removal.worker.ts":
-    "06f3aaf6c78d574c1d2538903e8bf34cf70032801824d8988a9ba2d2435749d5",
+    "3762a2eaa578df0c48a901dbe4cd1850eaa6ad79639c109a1202dcc73d86fc8f",
 };
 const generatedDirectories = new Set([
   "node_modules",

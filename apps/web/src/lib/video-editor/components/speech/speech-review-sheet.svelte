@@ -186,7 +186,7 @@
 			</div>
 		</Sheet.Header>
 		<div class="shrink-0 border-b border-[var(--video-editor-border)] px-3 py-2">
-			<ControlRow label={m.video_editor_speech_sensitivity()} affordances={false}>
+			<ControlRow label={m.video_editor_speech_sensitivity()}>
 				<Slider
 					class="min-w-0 flex-1"
 					label={m.video_editor_speech_sensitivity()}

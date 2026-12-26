@@ -340,7 +340,7 @@
 				() => commit({ lottieTextOverrides: undefined })
 			)}
 			{#each textLayers as layer (layer.key)}
-				<ControlRow label={layer.label} affordances={false}>
+				<ControlRow label={layer.label}>
 					<Input
 						size="xs"
 						class="w-full min-w-0"
@@ -389,7 +389,7 @@
 					/>
 				{:else}
 					{@const vector = Array.isArray(current) ? current : (slot.value as [number, number])}
-					<ControlRow label={slot.label} fieldsMinWidth="9.5rem" affordances={false}>
+					<ControlRow label={slot.label} fieldsMinWidth="9.5rem">
 						{#each [0, 1] as axis (axis)}
 							<ScrubField
 								boxed

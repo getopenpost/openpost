@@ -14,6 +14,16 @@
 	--editor-radius: 5px;
 }
 
+/* Where one row has a keyframe button, every row keeps its place, so controls end on one edge. */
+:is([data-inspector], [data-editor-section]):has([data-editor-keyframe]) {
+	--editor-row-end: 1.75rem;
+}
+@media (pointer: coarse) {
+	:is([data-inspector], [data-editor-section]):has([data-editor-keyframe]) {
+		--editor-row-end: 3rem;
+	}
+}
+
 /* Tabular figures everywhere a value is read at rest. */
 .editor-density-nums {
 	font-variant-numeric: tabular-nums;

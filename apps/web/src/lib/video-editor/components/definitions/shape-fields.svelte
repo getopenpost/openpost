@@ -132,7 +132,6 @@
 	<!-- Four touch targets need the room other rows keep for keyframe and reset. -->
 	<ControlRow
 		label={m.image_editor_shape_kind()}
-		affordances={false}
 		fieldsMinWidth="11.5rem"
 		class="pe-14 [@media(pointer:coarse)]:pe-0"
 	>

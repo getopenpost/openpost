@@ -114,10 +114,10 @@
 			</div>
 		{/if}
 		<div class="flex justify-end gap-2">
-			<Button type="button" variant="ghost" class="min-h-11" onclick={cancel} disabled={busy}
+			<Button type="button" variant="ghost" onclick={cancel} disabled={busy}
 				>{m.common_cancel()}</Button
 			>
-			<Button type="submit" class="min-h-11 min-w-24" disabled={busy || !ready}
+			<Button type="submit" class="min-w-24" disabled={busy || !ready}
 				>{answering === 'approved'
 					? approveLabel
 					: answering === 'name'
@@ -128,12 +128,12 @@
 	</form>
 {:else}
 	<div class="flex flex-wrap gap-2">
-		<Button class="min-h-11 flex-1" onclick={() => void choose('approved')} disabled={busy}
+		<Button class="flex-1" onclick={() => void choose('approved')} disabled={busy}
 			>{approveLabel}</Button
 		>
 		{#if canAsk}
 			<Button
-				class="min-h-11 flex-1"
+				class="flex-1"
 				variant="outline"
 				onclick={() => void choose('changes_requested')}
 				disabled={busy}>{m.review_ask_change()}</Button

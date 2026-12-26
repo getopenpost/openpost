@@ -25,6 +25,11 @@
       "svelte": "./dist/components/editor-color-magnifier.svelte",
       "default": "./dist/components/editor-color-magnifier.svelte"
     },
+    "./components/segmented-control": {
+      "types": "./dist/components/segmented-control.svelte.d.ts",
+      "svelte": "./dist/components/segmented-control.svelte",
+      "default": "./dist/components/segmented-control.svelte"
+    },
     "./components/telemetry-consent": {
       "types": "./dist/components/telemetry-consent.svelte.d.ts",
       "svelte": "./dist/components/telemetry-consent.svelte",

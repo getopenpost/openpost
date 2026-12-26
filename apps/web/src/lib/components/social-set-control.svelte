@@ -291,7 +291,7 @@
 					type="button"
 					variant="outline"
 					size="sm"
-					class="h-11 max-w-[min(22rem,70vw,100%)] gap-2 px-2.5 md:h-9 max-md:justify-start max-md:overflow-hidden"
+					class="max-w-[min(22rem,70vw,100%)] gap-2 px-2.5 max-md:justify-start max-md:overflow-hidden [@media(pointer:coarse)]:h-11"
 					aria-label={`${mode === 'filter' ? m.analytics_account_filter() : m.common_accounts()}: ${mode === 'filter' ? destinationLabel : destinationAccessibleValue}`}
 					disabled={disabled || (loading && accounts.length === 0 && sets.length === 0)}
 					data-testid="composer-account-control"

@@ -41,12 +41,15 @@
 			? usernameLookup.match
 			: undefined
 	);
-	const tags = $derived(
-		value
-			.split(/,|\n/)
-			.map((tag) => tag.trim())
-			.filter(Boolean)
-	);
+	// A saved value can name a tag twice.
+	const tags = $derived([
+		...new Set(
+			value
+				.split(/,|\n/)
+				.map((tag) => tag.trim())
+				.filter(Boolean)
+		)
+	]);
 	const motionDuration = (duration: number) =>
 		typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 			? 0
@@ -139,7 +142,7 @@
 				type="button"
 				variant="ghost"
 				size="icon"
-				class="-me-1 size-6 min-h-11 min-w-11 rounded-sm text-muted-foreground hover:text-foreground sm:min-h-7 sm:min-w-7"
+				class="-me-1 size-6 min-h-7 min-w-7 rounded-sm text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 				aria-label={m.compose_remove_tag({ tag })}
 				onclick={() => removeTag(index)}
 			>
@@ -177,7 +180,7 @@
 			bind:ref={suggestion}
 			type="button"
 			variant="ghost"
-			class="mt-1 min-h-11 w-full justify-start"
+			class="mt-1 w-full justify-start"
 			onblur={(event) => {
 				if (event.relatedTarget !== inputRef) commitDraft();
 			}}

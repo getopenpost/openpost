@@ -65,7 +65,7 @@
 			<Button
 				variant="outline"
 				size="sm"
-				class="min-h-11 sm:min-h-9"
+				class="min-h-9 [@media(pointer:coarse)]:min-h-11"
 				onclick={() => (editor = auth.captureIdentity())}
 			>
 				<ZernioMark />

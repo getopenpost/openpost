@@ -40,8 +40,11 @@
 		</div>
 		<div class="flex flex-wrap gap-2">
 			{#if reconnect && results.some((result) => result.action === 'reconnect')}
-				<Button type="button" class="min-h-11 sm:min-h-9" size="sm" onclick={reconnect}
-					>{m.common_reconnect_account()}</Button
+				<Button
+					type="button"
+					class="min-h-9 [@media(pointer:coarse)]:min-h-11"
+					size="sm"
+					onclick={reconnect}>{m.common_reconnect_account()}</Button
 				>
 			{/if}
 			{#if results.some((result) => result.action === 'retry')}
@@ -49,7 +52,7 @@
 					type="button"
 					variant="link"
 					size="sm"
-					class="min-h-11 px-0 sm:min-h-9"
+					class="min-h-9 px-0 [@media(pointer:coarse)]:min-h-11"
 					onclick={retry}
 				>
 					{m.accounts_provider_retry_readiness()}

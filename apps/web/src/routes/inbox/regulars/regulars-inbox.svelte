@@ -8,7 +8,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import EmptyState from '#lib/components/empty-state.svelte';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -112,7 +112,7 @@
 {/snippet}
 
 {#snippet tools()}
-	<FilterSwitch
+	<SegmentedControl
 		options={periods}
 		value={period}
 		label={m.analytics_range_label()}
@@ -186,7 +186,7 @@
 									<Button
 										variant="outline"
 										size="sm"
-										class="max-md:h-11 max-md:px-3.5"
+										class="max-md:px-3.5 [@media(pointer:coarse)]:h-11"
 										aria-keyshortcuts="r"
 										href={resolveAppPath(answerPath(waiting))}
 										>{canEdit ? m.engagement_reply() : m.publication_menu_view()}</Button

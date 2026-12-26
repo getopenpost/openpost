@@ -2663,7 +2663,7 @@
 			<Button
 				variant="ghost"
 				size="icon-sm"
-				class="size-11 shrink-0 md:size-8 [@media(pointer:coarse)]:size-11"
+				class="shrink-0 [@media(pointer:coarse)]:size-11"
 				onclick={goBack}
 				aria-label={returnToken ? m.editor_back_to_post() : m.common_back()}
 			>
@@ -2883,7 +2883,7 @@
 						{...props}
 						variant="ghost"
 						size="icon-sm"
-						class="relative size-8 shrink-0 rounded-full text-muted-foreground [@media(pointer:coarse)]:size-11"
+						class="relative shrink-0 rounded-full text-muted-foreground [@media(pointer:coarse)]:size-11"
 						aria-label={editor.saveMessage || saveStateIconLabel()}
 						data-testid="image-editor-save-indicator"
 						data-state={editor.saveState}
@@ -2913,7 +2913,7 @@
 						<Button
 							variant="ghost"
 							size="icon-sm"
-							class="size-8 [@media(pointer:coarse)]:size-11"
+							class="[@media(pointer:coarse)]:size-11"
 							disabled
 							aria-label={m.common_undo()}><ThemeIcon role="undo" /></Button
 						>
@@ -2922,7 +2922,7 @@
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						class="size-8 [@media(pointer:coarse)]:size-11"
+						class="[@media(pointer:coarse)]:size-11"
 						onclick={undoEditor}
 						aria-label={editor.undoLabel
 							? m.image_editor_undo_named({ name: editor.undoLabel })
@@ -2935,7 +2935,7 @@
 						<Button
 							variant="ghost"
 							size="icon-sm"
-							class="size-8 [@media(pointer:coarse)]:size-11"
+							class="[@media(pointer:coarse)]:size-11"
 							disabled
 							aria-label={m.common_redo()}><ThemeIcon role="redo" /></Button
 						>
@@ -2944,7 +2944,7 @@
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						class="hidden size-8 sm:inline-flex [@media(pointer:coarse)]:size-11"
+						class="hidden sm:inline-flex [@media(pointer:coarse)]:size-11"
 						onclick={redoEditor}
 						aria-label={editor.redoLabel
 							? m.image_editor_redo_named({ name: editor.redoLabel })
@@ -2958,7 +2958,7 @@
 								{...props}
 								variant="ghost"
 								size="icon-sm"
-								class="size-11 md:size-8 lg:hidden [@media(pointer:coarse)]:size-11"
+								class="lg:hidden [@media(pointer:coarse)]:size-11"
 								aria-label={m.common_more_actions()}
 							>
 								<ThemeIcon role="more-horizontal" />
@@ -3077,7 +3077,7 @@
 					<Button
 						variant="outline"
 						size="sm"
-						class="hidden h-8 2xl:inline-flex"
+						class="hidden 2xl:inline-flex"
 						onclick={saveToOpenPost}
 					>
 						{m.common_save_to_openpost()}
@@ -3086,7 +3086,7 @@
 				<Button
 					variant="default"
 					size="sm"
-					class="size-11 px-0 sm:h-8 sm:w-auto sm:px-2.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+					class="max-sm:w-8 max-sm:px-0"
 					aria-label={returnToken ? attachLabel : m.common_export()}
 					onclick={() => exportDialog?.openExport(returnToken ? 'attach' : undefined)}
 				>
@@ -3399,7 +3399,7 @@
 				<div
 					class="absolute inset-x-0 bottom-0 flex flex-col {pagesExpanded
 						? 'h-[8.75rem] lg:h-[var(--image-editor-pages-height)]'
-						: 'h-11 lg:h-9'}"
+						: 'h-9 [@media(pointer:coarse)]:h-11'}"
 				>
 					{#if pagesExpanded}
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

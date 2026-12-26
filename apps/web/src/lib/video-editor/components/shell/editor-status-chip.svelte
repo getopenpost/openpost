@@ -134,7 +134,7 @@
 						type="button"
 						variant="ghost"
 						size="sm"
-						class="h-8 max-w-64 min-w-8 gap-1.5 rounded-full text-xs font-normal {showText
+						class="max-w-64 min-w-8 gap-1.5 rounded-full text-xs font-normal {showText
 							? 'px-2'
 							: 'px-0'} {tone === 'error'
 							? 'text-destructive hover:text-destructive'

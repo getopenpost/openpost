@@ -105,7 +105,7 @@
 			<Button
 				type="submit"
 				size="icon"
-				class="size-11 shrink-0 md:size-11"
+				class="shrink-0 [@media(pointer:coarse)]:size-11"
 				aria-label={sendLabel}
 				title="{sendLabel} {formatShortcut('mod+enter')}"
 				aria-keyshortcuts="Meta+Enter Control+Enter"

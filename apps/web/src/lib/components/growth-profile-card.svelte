@@ -210,7 +210,7 @@
 		<Button
 			variant={followState.variant}
 			size="sm"
-			class="min-h-11 flex-1 md:min-h-9"
+			class="min-h-9 flex-1 [@media(pointer:coarse)]:min-h-11"
 			disabled={followState.disabled || disableFollow}
 			onclick={handleFollow}
 			aria-label={followAriaLabel}
@@ -220,7 +220,7 @@
 		<Button
 			variant="outline"
 			size="icon"
-			class="size-11 shrink-0 md:size-9"
+			class="shrink-0 [@media(pointer:coarse)]:size-11"
 			onclick={handleOpen}
 			aria-label={m.grow_open_profile_label({ handle })}
 		>
@@ -229,7 +229,7 @@
 		<Button
 			variant="ghost"
 			size="icon"
-			class="size-11 shrink-0 md:size-9"
+			class="shrink-0 [@media(pointer:coarse)]:size-11"
 			onclick={handleDismiss}
 			aria-label={m.grow_dismiss_label({ handle })}
 		>

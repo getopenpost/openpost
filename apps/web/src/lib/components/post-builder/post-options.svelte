@@ -62,7 +62,7 @@
 			})}
 			onValueChange={(value) => (accountId = value)}
 			ariaLabel={m.ideate_preview_account()}
-			class="min-h-11 w-full sm:w-64"
+			class="w-full sm:w-64"
 			disabled={busy}
 		/>
 	</div>

@@ -251,7 +251,7 @@
 			type="button"
 			variant="outline"
 			size="sm"
-			class="min-h-11 w-full sm:w-auto"
+			class="w-full sm:w-auto"
 			disabled={applying || editing}
 			onclick={applyFrame}
 		>
@@ -267,7 +267,7 @@
 				type="button"
 				variant="outline"
 				size="sm"
-				class="min-h-11 w-full sm:ms-2 sm:w-auto"
+				class="w-full sm:ms-2 sm:w-auto"
 				disabled={applying || editing}
 				onclick={editFrame}
 			>

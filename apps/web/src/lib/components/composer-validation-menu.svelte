@@ -23,7 +23,7 @@
 	let selectingIssue = $state(false);
 	const menuId = $props.id();
 	const rowClass =
-		'group/issue flex min-h-11 w-full items-start gap-2 rounded-md px-2 py-2 text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9';
+		'group/issue flex min-h-9 w-full items-start gap-2 rounded-md px-2 py-2 text-start hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11';
 	const groups = $derived(
 		[
 			{
@@ -78,7 +78,7 @@
 							class={cn(
 								'min-h-9 max-w-full shrink-0 gap-1.5 [@media(pointer:coarse)]:min-h-11',
 								!issues.length
-									? 'size-9 p-0 text-muted-foreground max-md:size-11'
+									? 'size-9 p-0 text-muted-foreground [@media(pointer:coarse)]:size-11'
 									: hasErrors
 										? 'text-action-destructive-foreground hover:text-action-destructive-foreground'
 										: 'text-warning-foreground hover:text-warning-foreground',
@@ -207,7 +207,7 @@
 													type="button"
 													variant="secondary"
 													size="sm"
-													class="min-h-11 md:min-h-8"
+													class="min-h-8 [@media(pointer:coarse)]:min-h-11"
 													onclick={() => leaveFor(issue, onShorten)}
 												>
 													<ThemeIcon role="sparkles" class="size-3.5" />

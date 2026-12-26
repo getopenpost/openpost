@@ -171,7 +171,7 @@
 						{...props}
 						variant="ghost"
 						size="icon-sm"
-						class="max-md:size-11"
+						class="[@media(pointer:coarse)]:size-11"
 						aria-label={m.engagement_more_item_actions({ author: name })}
 					>
 						<ThemeIcon role="more-horizontal" class="size-4" />
@@ -307,7 +307,7 @@
 							<Button
 								variant="ghost"
 								size="icon-sm"
-								class="max-md:size-11"
+								class="[@media(pointer:coarse)]:size-11"
 								aria-pressed={item.liked}
 								aria-label={item.liked ? m.engagement_unlike() : m.engagement_like()}
 								disabled={busy}

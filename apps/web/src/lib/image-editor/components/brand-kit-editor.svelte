@@ -359,7 +359,7 @@
 					<Button
 						variant="ghost"
 						size="icon"
-						class="col-start-2 row-start-1 size-11 sm:col-start-3"
+						class="col-start-2 row-start-1 sm:col-start-3"
 						aria-label={m.brand_remove_color()}
 						onclick={() => (colors = colors.filter((_, itemIndex) => itemIndex !== index))}
 					>
@@ -370,7 +370,6 @@
 			<Button
 				variant="outline"
 				size="sm"
-				class="min-h-11"
 				onclick={() =>
 					(colors = [
 						...colors,
@@ -397,7 +396,6 @@
 					<Button
 						variant="ghost"
 						size="icon"
-						class="size-11"
 						aria-label={m.common_remove_background()}
 						onclick={() =>
 							(backgrounds = backgrounds.filter((_, itemIndex) => itemIndex !== index))}
@@ -409,7 +407,6 @@
 			<Button
 				variant="outline"
 				size="sm"
-				class="min-h-11"
 				onclick={() =>
 					(backgrounds = [...backgrounds, { id: crypto.randomUUID(), value: '#ffffff' }])}
 			>
@@ -448,7 +445,7 @@
 						<Button
 							variant="ghost"
 							size="icon"
-							class="size-11 shrink-0"
+							class="shrink-0"
 							aria-label={m.brand_remove_logo()}
 							onclick={() => (logos = logos.filter((_, itemIndex) => itemIndex !== index))}
 						>
@@ -488,7 +485,6 @@
 						<Button
 							variant="ghost"
 							size="icon"
-							class="size-11"
 							aria-label={m.brand_remove_font()}
 							onclick={() => (fonts = fonts.filter((_, itemIndex) => itemIndex !== index))}
 						>
@@ -501,7 +497,6 @@
 		<Button
 			variant="outline"
 			size="sm"
-			class="min-h-11"
 			aria-expanded={fontFormOpen}
 			aria-controls="brand-font-form"
 			onclick={() => (fontFormOpen = !fontFormOpen)}
@@ -660,7 +655,7 @@
 					</div>
 					<Button
 						variant="ghost"
-						class="min-h-11 justify-start text-destructive"
+						class="justify-start text-destructive"
 						onclick={() => (textStyles = textStyles.filter((_, itemIndex) => itemIndex !== index))}
 					>
 						<ThemeIcon role="delete" />
@@ -669,7 +664,7 @@
 				</div>
 			</details>
 		{/each}
-		<Button variant="outline" size="sm" class="min-h-11" onclick={addTextStyle}
+		<Button variant="outline" size="sm" onclick={addTextStyle}
 			><ThemeIcon role="add" /> {m.brand_add_style()}</Button
 		>
 	</section>

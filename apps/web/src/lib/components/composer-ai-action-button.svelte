@@ -10,7 +10,7 @@
 	type="button"
 	variant="secondary"
 	size="sm"
-	class="min-h-11 md:min-h-8 [@media(pointer:coarse)]:min-h-11"
+	class="min-h-8 [@media(pointer:coarse)]:min-h-11"
 	{disabled}
 	{onclick}
 >

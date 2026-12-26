@@ -2,6 +2,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
 	interface Props {
@@ -25,7 +26,7 @@
 		onsubmit,
 		submitLabel = label,
 		onclear,
-		clearLabel = label,
+		clearLabel = m.posts_clear_search(),
 		clearVisible,
 		class: className
 	}: Props = $props();

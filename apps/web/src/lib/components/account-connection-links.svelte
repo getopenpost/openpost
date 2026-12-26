@@ -10,7 +10,7 @@
 	import { getPlatformName } from '#lib/utils.ts';
 	import PlatformIcon from './platform-icon.svelte';
 	import CopyButton from './copy-button.svelte';
-	import FilterSwitch from './filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import InlineNotice from './inline-notice.svelte';
 	import { formatDate } from '#lib/relative-time.ts';
 	let { workspaceID, networks }: { workspaceID: string; networks: string[] } = $props();
@@ -109,9 +109,8 @@
 						<Button
 							variant={active ? 'secondary' : 'outline'}
 							aria-pressed={active}
-							class="min-h-10 justify-start text-start whitespace-normal {active
-								? 'border-primary ring-1 ring-primary'
-								: ''}"
+							multiline
+							class="justify-start text-start {active ? 'border-primary ring-1 ring-primary' : ''}"
 							onclick={() =>
 								(selected = active
 									? selected.filter((n) => n !== network)
@@ -125,7 +124,7 @@
 			</fieldset>
 			<fieldset disabled={busy}>
 				<legend class="mb-2 text-sm font-medium">{m.accounts_links_expires()}</legend>
-				<FilterSwitch
+				<SegmentedControl
 					label={m.accounts_links_expires()}
 					value={String(days)}
 					options={[1, 3, 7].map((count) => ({

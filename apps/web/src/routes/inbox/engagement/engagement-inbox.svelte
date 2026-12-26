@@ -1284,7 +1284,7 @@
 				loadMoreLabel={m.engagement_load_older_posts()}
 				error={publicationError}
 				retryLabel={m.common_retry()}
-				class="h-11 w-full text-sm sm:h-9"
+				class="h-9 w-full text-sm [@media(pointer:coarse)]:h-11"
 				onValueChange={selectPublication}
 				onOpenChange={(open) => {
 					if (open) publicationPickerOpened = true;

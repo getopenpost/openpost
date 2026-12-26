@@ -10,7 +10,7 @@
 		type PreviewScheme
 	} from '@openpost/social-preview';
 	import { Button } from '@openpost/ui/components/button';
-	import FilterSwitch from '#lib/components/filter-switch.svelte';
+	import SegmentedControl from '@openpost/ui/components/segmented-control';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { previewLabels } from '#lib/preview-labels.ts';
 	import { channelName } from '#lib/preview-window.ts';
@@ -80,7 +80,7 @@
 	>
 		<strong class="text-sm">{pageTitle}</strong>
 		<div class="flex flex-wrap items-center gap-3">
-			<FilterSwitch
+			<SegmentedControl
 				label={m.preview_width()}
 				value={String(previewWidth ?? 'fit')}
 				options={[
@@ -89,7 +89,7 @@
 				]}
 				onchange={(value) => (previewWidth = value === 'fit' ? null : Number(value))}
 			/>
-			<FilterSwitch
+			<SegmentedControl
 				label={m.common_appearance()}
 				value={scheme}
 				options={[

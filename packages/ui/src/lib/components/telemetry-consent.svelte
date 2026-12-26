@@ -89,7 +89,7 @@
 				<Button
 					variant="ghost"
 					size="sm"
-					class="-me-2 -mt-2 min-h-11 shrink-0"
+					class="-me-2 -mt-2 shrink-0"
 					onclick={closePreferences}
 				>
 					{closeLabel}
@@ -100,14 +100,14 @@
 		<div class="mt-3 grid grid-cols-2 gap-2">
 			<Button
 				variant="outline"
-				class="min-h-11 justify-center"
+				class="justify-center"
 				aria-pressed={preference === 'off'}
 				onclick={() => choose('off')}
 			>
 				{offLabel}
 			</Button>
 			<Button
-				class="min-h-11 justify-center"
+				class="justify-center"
 				aria-pressed={preference === 'persistent'}
 				onclick={() => choose('persistent')}
 			>
@@ -125,7 +125,8 @@
 				<p class="mb-3 leading-relaxed text-muted-foreground">{cookielessDescription}</p>
 				<Button
 					variant="outline"
-					class="min-h-11 w-full whitespace-normal"
+					multiline
+class="w-full"
 					aria-pressed={preference === 'cookieless'}
 					onclick={() => choose('cookieless')}
 				>

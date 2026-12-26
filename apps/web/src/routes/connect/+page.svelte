@@ -163,7 +163,7 @@
 				<div class="grid gap-2">
 					{#each preview.platforms ?? [] as platform (platform)}
 						<Button
-							class="h-auto min-h-11 justify-start"
+							class="justify-start"
 							variant="outline"
 							disabled={busy}
 							onclick={() => void start(platform)}

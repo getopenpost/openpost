@@ -12,7 +12,7 @@
 	bind:ref
 	data-slot="tabs-list"
 	class={cn(
-		'segments group/tabs-list inline-flex w-fit max-w-full items-center justify-center-safe rounded-lg bg-navigation-hover p-[3px] text-muted-foreground group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col group-data-horizontal/tabs:h-auto group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:[scrollbar-width:none] group-data-horizontal/tabs:min-h-11 md:group-data-horizontal/tabs:h-8 md:group-data-horizontal/tabs:min-h-0',
+		'segments group/tabs-list inline-flex w-fit max-w-full items-center justify-center-safe rounded-lg bg-navigation-hover p-[3px] text-muted-foreground group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col group-data-horizontal/tabs:h-8 group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:[scrollbar-width:none] [@media(pointer:coarse)]:group-data-horizontal/tabs:h-auto [@media(pointer:coarse)]:group-data-horizontal/tabs:min-h-11',
 		className
 	)}
 	{...restProps}

@@ -151,7 +151,7 @@
 				<Button
 					variant="ghost"
 					size="sm"
-					class="min-h-11 shrink-0 sm:min-h-9"
+					class="min-h-9 shrink-0 [@media(pointer:coarse)]:min-h-11"
 					onclick={openLibrary}
 				>
 					<ThemeIcon role="media" />

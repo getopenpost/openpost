@@ -105,8 +105,11 @@
 
 		{#if carriesFonts}
 			<Button onclick={download}><ThemeIcon role="download" />Download theme</Button>
-			<Button variant="outline" href="{origin}/settings?tab=theme" target="_blank" rel="noreferrer"
-				>Open settings<ThemeIcon role="external-link" /></Button
+			<Button
+				variant="outline"
+				href="{origin}/settings?tab=appearance"
+				target="_blank"
+				rel="noreferrer">Open settings<ThemeIcon role="external-link" /></Button
 			>
 		{:else}
 			<Button

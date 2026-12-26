@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { guessFont } from './font-files.ts';
+import { guessFont } from '../src/lib/theme-panel/font-files.ts';
 
 test.each([
 	['Nunito-SemiBoldItalic.woff2', { family: 'Nunito', weights: [600], style: 'italic' }],

@@ -1,7 +1,7 @@
 import { defaultTheme } from '@openpost/ui/themes/builtins/default';
-import { writeThemeCode, writeThemeFile } from '@openpost/ui/themes/transfer';
+import { readThemeText, writeThemeCode, writeThemeFile } from '@openpost/ui/themes/transfer';
 import { describe, expect, test } from 'bun:test';
-import { openPostLink, readAnything, readHash, webOrigin } from './links.ts';
+import { openPostLink, readHash, webOrigin } from '../src/lib/theme/links.ts';
 
 test.each([
 	['openpost.example.com', 'https://openpost.example.com'],
@@ -17,9 +17,9 @@ test.each([
 describe('a theme in a link', () => {
 	test('opens settings with the theme after the #, where no server sees it', async () => {
 		const link = new URL(await openPostLink(defaultTheme, 'https://app.openpo.st', 'theme_1'));
-		expect(link.pathname + link.search).toBe('/settings?tab=theme');
+		expect(link.pathname + link.search).toBe('/settings?tab=appearance');
 		expect(new URLSearchParams(link.hash.slice(1)).get('id')).toBe('theme_1');
-		const { theme } = await readAnything(link.href);
+		const { theme } = await readThemeText(link.href);
 		expect(theme.schemes).toEqual(defaultTheme.schemes);
 	});
 
@@ -39,6 +39,6 @@ describe('a theme in a link', () => {
 });
 
 test('a pasted file is read as a theme too', async () => {
-	const { theme } = await readAnything(writeThemeFile({ theme: defaultTheme, fonts: [] }));
+	const { theme } = await readThemeText(writeThemeFile({ theme: defaultTheme, fonts: [] }));
 	expect(theme.name).toBe(defaultTheme.name);
 });

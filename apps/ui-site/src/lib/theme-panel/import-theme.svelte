@@ -4,9 +4,8 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { ThemeFileError } from '@openpost/ui/themes/transfer';
+	import { readThemeText, ThemeFileError } from '@openpost/ui/themes/transfer';
 	import { draft } from '#lib/theme/draft.svelte.ts';
-	import { readAnything } from '#lib/theme/links.ts';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 	let text = $state('');
@@ -15,7 +14,7 @@
 
 	async function take(source: string) {
 		try {
-			draft.open(await readAnything(source));
+			draft.open(await readThemeText(source));
 			open = false;
 			text = '';
 		} catch (error) {

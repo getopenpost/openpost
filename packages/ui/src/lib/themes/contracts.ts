@@ -510,10 +510,9 @@ export interface ResolvedTheme {
   fallbackReason?: ThemeFallbackReason;
 }
 
-// Draft previews use the stored WOFF2 face contract. A resolved API theme is
+// Themes being tried use the stored WOFF2 face contract. A resolved API theme is
 // assignable to this web-only view, while native-only derivatives remain a
 // required part of the canonical ResolvedTheme contract for mobile.
 export type WebResolvedTheme = Omit<ResolvedTheme, "fonts"> & {
   fonts: ThemeFontFace[];
-  webResourceScope?: "published" | "editor-preview";
 };

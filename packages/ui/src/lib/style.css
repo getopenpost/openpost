@@ -400,7 +400,6 @@ svg[data-mirror-rtl]:dir(rtl) {
   }
 
   [data-theme-canvas] body,
-  [data-theme-canvas][data-theme-scope="preview"],
   [data-theme-canvas] [data-theme-canvas-surface] {
     background-image: var(--theme-asset-background-texture), var(--theme-canvas-treatment);
     background-repeat: repeat;

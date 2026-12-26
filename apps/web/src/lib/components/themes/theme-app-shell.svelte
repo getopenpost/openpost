@@ -105,7 +105,12 @@
 	// A chosen theme stays on until the saved one has been read back.
 	$effect(() => {
 		const current = themeTryOn.current;
-		if (current?.kept && retainedTheme?.id === current.manifest.id) themeTryOn.clear();
+		if (
+			current?.kept &&
+			retainedTheme?.id === current.manifest.id &&
+			retainedTheme.revision === current.manifest.revision
+		)
+			themeTryOn.clear();
 	});
 
 	function resolveManifest(manifest: ThemeManifest): WebResolvedTheme {

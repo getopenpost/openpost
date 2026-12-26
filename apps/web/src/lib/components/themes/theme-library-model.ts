@@ -9,6 +9,7 @@ import {
 	type ThemeStyleId,
 	type ThemeToneId
 } from '@openpost/ui/themes/index';
+import { m } from '#lib/paraglide/messages.js';
 
 export type ThemeReference = components['schemas']['ThemeReference'];
 
@@ -117,4 +118,11 @@ export function sameThemeFamily(
 ): boolean {
 	if (!left || !right) return left === right;
 	return left.kind === right.kind && left.id === right.id;
+}
+
+export function themeUsage(workspaces: number): string {
+	if (workspaces === 0) return m.theme_studio_unused();
+	return workspaces === 1
+		? m.theme_studio_used_by_one()
+		: m.theme_studio_used_by({ count: workspaces });
 }

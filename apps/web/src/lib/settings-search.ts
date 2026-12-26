@@ -196,6 +196,12 @@ const definitions: readonly SettingsSearchDefinition[] = [
 		label: m.settings_backup_title,
 		words: 'export import zip'
 	},
+	{
+		tab: 'branding',
+		target: 'themes',
+		label: m.theme_library_heading,
+		words: 'import colors default lock'
+	},
 	{ tab: 'instance', target: 'external-applications', label: m.settings_external_apps }
 ];
 

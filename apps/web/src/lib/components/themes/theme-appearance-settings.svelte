@@ -3,7 +3,6 @@
 	import { mode } from 'mode-watcher';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
 		themeAvailableThemeOptions,
 		themeAvailableThemesOptions,
@@ -14,6 +13,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import ThemeImportDialog, { type IncomingTheme } from './theme-import-dialog.svelte';
 	import ThemeLibrary from './theme-library.svelte';
 	import { assignWorkspaceTheme } from './theme-actions';
 	import type { ThemeLibraryItem } from './theme-library-types';
@@ -22,33 +22,41 @@
 	import { themeTryOn } from '#lib/themes/try-on.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
-	import type { ThemeManifest } from '@openpost/ui/themes/index';
+	import { readThemeCode, type ThemeManifest } from '@openpost/ui/themes/index';
 
 	type ThemeSettings = components['schemas']['ThemeSettings'];
 
 	let workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	let organizationID = $derived(workspaceCtx.currentWorkspace?.organization_id ?? '');
 
-	// Theme editing lives in Theme Studio; keep old editor links working.
-	$effect(() => {
-		const themeID = page.url.searchParams.get('theme');
-		if (themeID)
-			void goto(resolveAppPath(`/themes/${encodeURIComponent(themeID)}`), { replaceState: true });
-	});
+	const scheme = $derived(mode.current === 'dark' ? 'dark' : 'light');
 
-	// Previews follow the user's effective light or dark scheme.
-	let systemDark = $state(false);
+	let importOpen = $state(false);
+	let incoming = $state.raw<IncomingTheme>();
+	let sentProblem = $state('');
+
+	// ui.openpo.st sends a theme after the "#", so it never reaches a server. It is taken once.
+	let taken = '';
 	$effect(() => {
-		const query = window.matchMedia('(prefers-color-scheme: dark)');
-		systemDark = query.matches;
-		const onChange = (event: MediaQueryListEvent) => (systemDark = event.matches);
-		query.addEventListener('change', onChange);
-		return () => query.removeEventListener('change', onChange);
+		const sent = new URLSearchParams(page.url.hash.slice(1));
+		const code = sent.get('theme') ?? '';
+		if (code === taken || !settingsData) return;
+		taken = code;
+		if (!code) return;
+		const url = new URL(page.url.href);
+		url.hash = '';
+		void goto(url, { replace: true, reset: false });
+		if (!settingsData.can_manage_organization) {
+			sentProblem = m.theme_import_admins_only();
+			return;
+		}
+		readThemeCode(code)
+			.then((file) => {
+				incoming = { file, themeID: sent.get('id') ?? undefined };
+				importOpen = true;
+			})
+			.catch(() => (sentProblem = m.theme_import_not_a_theme()));
 	});
-	let preferredMode = $derived(mode.current ?? 'system');
-	let scheme: 'light' | 'dark' = $derived(
-		preferredMode === 'dark' || (preferredMode === 'system' && systemDark) ? 'dark' : 'light'
-	);
 
 	const settings = createQuery(() => themeSettingsOptions(workspaceID));
 	const available = createQuery(() => themeAvailableThemesOptions(workspaceID));
@@ -158,6 +166,9 @@
 	</InlineNotice>
 {/if}
 
+{#if sentProblem}
+	<InlineNotice tone="error" message={sentProblem} onDismiss={() => (sentProblem = '')} />
+{/if}
 {#if settingsData}
 	{#if failedPreviewCount > 0}
 		<InlineNotice tone="warning" message={m.theme_library_preview_failed()}>
@@ -180,11 +191,19 @@
 			workspaceSelectionLocked={settingsData.assignments_locked ?? false}
 			{scheme}
 			{canManageWorkspace}
-			createHref={settingsData.can_manage_organization
-				? resolveAppPath('/themes?new=1')
-				: undefined}
+			onImport={settingsData.can_manage_organization ? () => (importOpen = true) : undefined}
 			onSelect={canManageWorkspace ? assign : undefined}
 			onTry={tryOn}
 		/>
+		{#if settingsData.can_manage_organization}
+			<ThemeImportDialog
+				bind:open={importOpen}
+				bind:incoming
+				scope={{ workspaceID, organizationID }}
+				workspaceName={workspaceCtx.currentWorkspace?.name ?? ''}
+				canUse={canManageWorkspace && !settingsData.assignments_locked}
+				wornID={settingsData.effective_selection?.id}
+			/>
+		{/if}
 	{/key}
 {/if}

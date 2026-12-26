@@ -1,0 +1,9 @@
+### Changed
+
+- Calendar days are larger, with full-size touch targets on phones.
+
+### Fixed
+
+- Messages that stay on screen always have a close button, and Undo is no longer oversized on touch screens.
+- Text areas open at the height meant for them.
+- Disabled tabs look disabled, and rows of tabs scroll when they do not fit.

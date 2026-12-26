@@ -20,10 +20,18 @@
 		value = $bindable(),
 		unstyled = false,
 		size = 'default',
+		rows,
 		class: className,
 		'data-slot': dataSlot = 'textarea',
 		...restProps
 	}: Props = $props();
+
+	/** The field grows with its text, which makes browsers ignore `rows`, so it sets the least height. */
+	const rowsClass: Record<FieldSize, string> = {
+		default: 'min-h-[calc(var(--rows)*1lh+1rem+2px)]',
+		sm: 'min-h-[calc(var(--rows)*1lh+0.75rem+2px)]',
+		xs: 'min-h-[calc(var(--rows)*1lh+0.5rem+2px)]'
+	};
 </script>
 
 <textarea
@@ -37,9 +45,18 @@
 			fieldTextClass[size],
 			fieldPaddingClass[size],
 			'flex field-sizing-content w-full resize-none placeholder:text-muted-foreground',
-			size === 'xs' ? 'min-h-12 py-1' : size === 'sm' ? 'min-h-14 py-1.5' : 'min-h-16 py-2'
+			size === 'xs' ? 'py-1' : size === 'sm' ? 'py-1.5' : 'py-2',
+			rows
+				? rowsClass[size]
+				: size === 'xs'
+					? 'min-h-12'
+					: size === 'sm'
+						? 'min-h-14'
+						: 'min-h-16'
 		],
 		className
 	)}
+	{rows}
+	style:--rows={rows}
 	bind:value
 	{...restProps}></textarea>

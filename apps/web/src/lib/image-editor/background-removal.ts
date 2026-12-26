@@ -1,5 +1,3 @@
-import * as m from '#lib/paraglide/messages.js';
-
 export interface BackgroundRemovalProgress {
 	stage: string;
 	progress: number;
@@ -20,17 +18,17 @@ type BackgroundRemovalWorkerResponse =
 	| { type: 'complete'; result: Blob }
 	| { type: 'error'; message: string; code?: BackgroundRemovalErrorCode };
 
-function formatBackgroundRemovalWorkerError(
-	message: string,
-	code?: BackgroundRemovalErrorCode
-): string {
-	if (code === 'preparation_failed') {
-		return m.image_editor_background_preparation_failed();
+/**
+ * A failure the worker names. The marketing tools share this module and have no app translations, so
+ * the caller turns `code` into words.
+ */
+export class BackgroundRemovalError extends Error {
+	constructor(
+		message: string,
+		readonly code?: BackgroundRemovalErrorCode
+	) {
+		super(message);
 	}
-	if (code === 'prepare_failed') {
-		return m.image_editor_background_prepare_failed();
-	}
-	return message;
 }
 
 function resolveBackgroundRemovalPublicPath(publicPath: string, currentLocation: string): string {
@@ -93,7 +91,7 @@ export class ImageEditorBackgroundRemoval {
 					resolve(message.result);
 				}
 				if (message.type === 'error') {
-					reject(new Error(formatBackgroundRemovalWorkerError(message.message, message.code)));
+					reject(new BackgroundRemovalError(message.message, message.code));
 				}
 			};
 			worker.onerror = (event) => {

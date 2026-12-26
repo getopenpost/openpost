@@ -77,7 +77,7 @@
 		tabindex={-1}
 		onOpenAutoFocus={handleOpenAutoFocus}
 		class={cn(
-			'group/panel fixed z-50 flex flex-col bg-background text-(length:--app-text-ui)/relaxed shadow-xl ring-1 ring-foreground/10 outline-none data-closed:pointer-events-none!',
+			'group/panel fixed z-50 flex flex-col bg-background text-(length:--app-text-ui)/relaxed shadow-(--theme-shadow-dialog) ring-1 ring-foreground/10 outline-none data-closed:pointer-events-none!',
 			'[--dialog-padding:0px] [--panel-padding:1rem] sm:[--panel-padding:1.25rem]',
 			// Phone: a drawer. The skirt under it shows when it is pulled up past its open position.
 			'max-sm:inset-x-0 max-sm:bottom-(--panel-keyboard,0px) max-sm:max-h-[min(92dvh,calc(var(--panel-visible,100dvh)-0.75rem))] max-sm:rounded-t-2xl max-sm:after:pointer-events-none max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-16 max-sm:after:bg-background',

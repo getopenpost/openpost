@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { applyThemeFonts, themeSchemeIsReadable } from "../src/lib/themes/builder";
 import { defaultTheme } from "../src/lib/themes/builtins/default";
 import { BUILT_IN_STYLES } from "../src/lib/themes/builtins/styles";

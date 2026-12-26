@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { deflateRawSync } from "node:zlib";
 import { defaultTheme } from "../src/lib/themes/builtins/default";
 import {

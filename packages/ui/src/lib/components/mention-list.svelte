@@ -22,7 +22,7 @@
 </script>
 
 <div
-	class="mention-list max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+	class="mention-list max-h-72 w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-(--theme-shadow-popover)"
 	aria-label={m.editor_mentions()}
 >
 	<div {id} role="listbox" aria-label={m.editor_mentions()} aria-busy={state.loading}>

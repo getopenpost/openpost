@@ -28,7 +28,7 @@
 		{collisionPadding}
 		onOpenAutoFocus={handleOpenAutoFocus}
 		class={cn(
-			'z-50 w-72 rounded-xl border border-border bg-popover p-4 text-(length:--app-text-ui)/relaxed text-popover-foreground shadow-lg outline-none',
+			'z-50 w-72 rounded-xl border border-border bg-popover p-4 text-(length:--app-text-ui)/relaxed text-popover-foreground shadow-(--theme-shadow-popover) outline-none',
 			className
 		)}
 		{...restProps}

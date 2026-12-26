@@ -1,0 +1,253 @@
+/*
+ * The look a theme picked for each component (`components` in its manifest).
+ *
+ * Components draw themselves with utility classes, so these rules sit in the same layer, after
+ * them. Where a component reads a token, a look changes the token on that component. The rest is
+ * written inside `:where`, at the weight of a single class. Either way hover, focus, invalid and
+ * disabled states still win. Each option has to be visible: theme-looks.svelte.test.ts compares
+ * them.
+ */
+@layer utilities {
+  /* Buttons. `dither` and `pill` live in style.css, beside the texture they share. */
+  [data-theme-button="precise"] [data-slot="button"] {
+    border-radius: min(var(--theme-radius-sm), 0.1875rem);
+  }
+
+  [data-theme-button="tonal"] [data-slot="button"]:where([data-action-intent="focal"]) {
+    --button-color: var(--action-focal);
+  }
+
+  [data-theme-button="tonal"] [data-slot="button"]:where([data-action-intent="primary"]) {
+    --button-color: var(--action-primary);
+  }
+
+  [data-theme-button="tonal"]
+    [data-slot="button"]:is([data-action-intent="focal"], [data-action-intent="primary"]):not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    border-color: transparent;
+    background: color-mix(in oklab, var(--button-color) var(--button-tint, 16%), var(--background));
+    box-shadow: none;
+    color: var(--foreground);
+
+    &:hover {
+      --button-tint: 24%;
+    }
+
+    &:active {
+      --button-tint: 32%;
+    }
+  }
+
+  [data-theme-button="tonal"]
+    [data-slot="button"][data-action-intent="ordinary"]:not(:disabled, [aria-disabled="true"]) {
+    --action-ordinary: color-mix(in oklab, var(--foreground) 6%, transparent);
+    border-color: transparent;
+  }
+
+  [data-theme-button="outlined"]
+    [data-slot="button"]:is([data-action-intent="focal"], [data-action-intent="primary"]):not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    background: color-mix(in oklab, var(--foreground) var(--button-tint, 0%), transparent);
+    box-shadow: none;
+    color: var(--foreground);
+
+    &:hover {
+      --button-tint: 6%;
+    }
+
+    &:active {
+      --button-tint: 12%;
+    }
+  }
+
+  /* Dashed lines suit things with an edge of their own, not every hairline. */
+  :is(
+    [data-slot="card"],
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="input-group"],
+    [data-slot="select-trigger"]
+  ),
+  [data-slot="button"][data-action-intent="ordinary"] {
+    --tw-border-style: var(--theme-border-style);
+  }
+
+  /* Fields */
+  :where([data-theme-input="filled"])
+    :is([data-slot="input"], [data-slot="textarea"], [data-slot="input-group"]),
+  :where([data-theme-select="filled"]) [data-slot="select-trigger"] {
+    --field: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --field-hover: color-mix(in oklab, var(--foreground) 9%, transparent);
+    --field-border: transparent;
+  }
+
+  :where([data-theme-input="underlined"])
+    :is([data-slot="input"], [data-slot="textarea"], [data-slot="input-group"]),
+  :where([data-theme-select="underlined"]) [data-slot="select-trigger"] {
+    --field: transparent;
+    --field-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+    border-color: transparent transparent var(--field-border);
+    border-radius: 0;
+  }
+
+  /* Cards */
+  :where([data-theme-card="outlined"], [data-theme-card="flat"]) [data-slot="card"] {
+    --theme-shadow-card: none;
+  }
+
+  :where([data-theme-card="flat"], [data-theme-card="lifted"]) [data-slot="card"] {
+    border-color: transparent;
+  }
+
+  :where([data-theme-card="paper"]) [data-slot="card"] {
+    background-image: var(--theme-asset-background-texture);
+    background-repeat: repeat;
+  }
+
+  /* Badges. Each tone keeps its own pair of colors, which the theme has already checked. */
+  [data-slot="badge"] {
+    --badge-fill: var(--muted);
+    --badge-ink: var(--muted-foreground);
+
+    &[data-tone="info"] {
+      --badge-fill: var(--info);
+      --badge-ink: var(--info-foreground);
+    }
+
+    &[data-tone="success"] {
+      --badge-fill: var(--success);
+      --badge-ink: var(--success-foreground);
+    }
+
+    &[data-tone="warning"] {
+      --badge-fill: var(--warning);
+      --badge-ink: var(--warning-foreground);
+    }
+
+    &[data-tone="destructive"] {
+      --badge-fill: var(--action-destructive);
+      --badge-ink: var(--action-destructive-foreground);
+    }
+  }
+
+  :where([data-theme-badge="tonal"]) [data-slot="badge"] {
+    border-color: transparent;
+  }
+
+  :where([data-theme-badge="outlined"]) [data-slot="badge"] {
+    border-color: color-mix(in oklab, var(--badge-ink) 45%, transparent);
+    background: transparent;
+  }
+
+  :where([data-theme-badge="solid"]) [data-slot="badge"] {
+    border-color: transparent;
+    background: var(--badge-ink);
+    color: var(--badge-fill);
+
+    /* Its tint lets the page through, so the solid pair is a different one. */
+    &[data-tone="destructive"] {
+      --badge-ink: var(--destructive);
+      --badge-fill: var(--destructive-foreground);
+    }
+  }
+
+  /* Checkboxes, radio buttons and switches, once they are on */
+  [data-theme-checkbox="tonal"] [data-slot="checkbox"]:where(:not([data-state="unchecked"])),
+  [data-theme-radio="tonal"] [data-slot="radio-group-item"]:where([data-state="checked"]),
+  [data-theme-switch="tonal"] [data-slot="switch"]:where([data-state="checked"]) {
+    border-color: color-mix(in oklab, var(--action-link) 40%, transparent);
+    background: color-mix(in oklab, var(--action-link) 18%, transparent);
+    color: var(--action-link);
+  }
+
+  [data-theme-checkbox="outlined"] [data-slot="checkbox"]:where(:not([data-state="unchecked"])),
+  [data-theme-radio="outlined"] [data-slot="radio-group-item"]:where([data-state="checked"]),
+  [data-theme-switch="outlined"] [data-slot="switch"]:where([data-state="checked"]) {
+    border-color: var(--action-link);
+    background: transparent;
+    color: var(--action-link);
+  }
+
+  :is([data-theme-switch="tonal"], [data-theme-switch="outlined"]) [data-slot="switch"] {
+    --switch-thumb: var(--action-link);
+  }
+
+  /* Dialogs, and everything that floats over the page */
+  :where([data-theme-dialog="flat"], [data-theme-dialog="outlined"])
+    :is([data-slot="dialog-content"], [data-slot="panel-content"]) {
+    --theme-shadow-dialog: 0 0 #0000;
+  }
+
+  :where([data-theme-dialog="flat"])
+    :is([data-slot="dialog-content"], [data-slot="panel-content"]) {
+    --tw-ring-color: transparent;
+    border-color: transparent;
+  }
+
+  :where([data-theme-dialog="outlined"])
+    :is([data-slot="dialog-content"], [data-slot="panel-content"]) {
+    --tw-ring-color: var(--field-border);
+  }
+
+  /* Without a shadow the line is all that sets a menu apart, so `flat` keeps it too. */
+  :where([data-theme-popover="flat"], [data-theme-popover="outlined"])
+    :is(
+      [data-slot="popover-content"],
+      [data-slot="select-content"],
+      [data-slot$="menu-content"],
+      [data-slot$="menu-sub-content"],
+      [data-slot="menubar-content"],
+      [data-slot="menubar-sub-content"]
+    ) {
+    --theme-shadow-popover: 0 0 #0000;
+    border-color: var(--field-border);
+  }
+
+  :where([data-theme-toast="flat"], [data-theme-toast="outlined"]) [data-sonner-toast] {
+    --theme-shadow-popover: 0 0 #0000;
+    --normal-border: var(--field-border);
+  }
+
+  /* Page numbers */
+  :where([data-theme-pagination="quiet"]) [data-slot="pagination-link"][data-active="true"] {
+    border-color: transparent;
+    background: var(--action-quiet-hover);
+    box-shadow: none;
+  }
+
+  :where([data-theme-pagination="outlined"]) [data-slot="pagination-link"] {
+    border-color: var(--action-ordinary-border);
+  }
+
+  :where([data-theme-pagination="pill"]) [data-slot="pagination-link"] {
+    border-radius: var(--theme-radius-pill);
+  }
+
+  /* Links in text. A plain one keeps the line it was written with. */
+  :where([data-theme-link="underlined"], [data-theme-link="subtle"])
+    :is(a.underline, a.hover\:underline, [data-action-intent="link"]) {
+    text-decoration-line: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  :where([data-theme-link="subtle"])
+    :is(a.underline, a.hover\:underline, [data-action-intent="link"]):not(:hover) {
+    text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
+  }
+
+  /* Rows of one kind of thing */
+  :where([data-theme-list="plain"], [data-theme-list="spaced"]) [data-slot="item-list"] {
+    --item-line: transparent;
+  }
+
+  :where([data-theme-list="spaced"]) [data-slot="item-list"] {
+    display: grid;
+    gap: 0.5rem;
+    --item-border: var(--border);
+    --item-fill: var(--card);
+  }
+}

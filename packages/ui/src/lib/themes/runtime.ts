@@ -178,6 +178,11 @@ function hasSafeResources(theme: WebResolvedTheme): boolean {
   );
 }
 
+/** `none` is not allowed beside another shadow, such as the ring around a dialog. */
+function layered(shadow: string): string {
+  return shadow === "none" ? "0 0 #0000" : shadow;
+}
+
 function cssUrl(url: string): string {
   return `url("${url.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}")`;
 }
@@ -436,10 +441,10 @@ export function themeSchemeToCssVariables(
     "--theme-radius-pill": shape.radiusPill,
     "--theme-border-width": shape.borderWidth,
     "--theme-border-style": shape.borderStyle,
-    "--theme-shadow-card": elevation.card,
-    "--theme-shadow-popover": elevation.popover,
-    "--theme-shadow-dialog": elevation.dialog,
-    "--theme-shadow-focal-action": elevation.focalAction,
+    "--theme-shadow-card": layered(elevation.card),
+    "--theme-shadow-popover": layered(elevation.popover),
+    "--theme-shadow-dialog": layered(elevation.dialog),
+    "--theme-shadow-focal-action": layered(elevation.focalAction),
     ...motionCssVariables(motion),
     "--theme-content-max-width": shell.contentMaxWidth,
     "--theme-sidebar-width": shell.sidebarWidth,

@@ -93,7 +93,7 @@
   /* One quiet surface for every message. The icon carries the tone. */
   :global([data-sonner-toast][data-styled="true"]) {
     padding: 0.625rem 0.75rem;
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--theme-shadow-popover);
   }
 
   :global([data-sonner-toast][data-styled="true"]) :global([data-title]) {

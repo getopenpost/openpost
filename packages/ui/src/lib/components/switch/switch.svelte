@@ -43,7 +43,7 @@
 	}
 	:global(.switch-thumb[data-state='checked']) {
 		inset-inline-start: calc(100% - 17px);
-		background: var(--brand-foreground);
+		background: var(--switch-thumb, var(--brand-foreground));
 	}
 	:global([data-slot='switch']:enabled:active > .switch-thumb) {
 		width: 18px;

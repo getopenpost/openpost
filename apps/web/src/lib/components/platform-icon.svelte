@@ -15,8 +15,8 @@
 	import tiktok from '../../../../../assets/logos/tiktok.svg?raw';
 	import snapchat from '../../../../../assets/logos/snapchat.svg?raw';
 	import pinterest from '../../../../../assets/logos/pinterest.svg?raw';
-	import whatsapp from '../../../../../assets/logos/whatsapp.svg?raw';
-	import slack from '../../../../../assets/logos/slack.svg?raw';
+	import whatsapp from '../../../../../assets/logos/whatsapp-glyph.svg?raw';
+	import slack from '../../../../../assets/logos/slack-glyph.svg?raw';
 	import telegram from '../../../../../assets/logos/telegram.svg?raw';
 	import googlebusiness from '../../../../../assets/logos/googlebusiness.svg?raw';
 	import { getPlatformKey } from '#lib/utils.ts';

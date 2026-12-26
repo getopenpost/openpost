@@ -28,7 +28,8 @@ The app keeps `youtube.svg`.
 
 `snapchat.svg` uses the [Snapchat path from Simple Icons 16.40.0](https://github.com/simple-icons/simple-icons/blob/16.40.0/icons/snapchat.svg) in the current text color.
 
-`whatsapp-glyph.svg` uses the outline and handset paths from `whatsapp.svg` for monochrome navigation.
+`whatsapp-glyph.svg` and `slack-glyph.svg` use the paths from `whatsapp.svg` and `slack.svg` in the current text
+color, for rows of single-colour platform marks. The app shows these.
 
 | Asset                | Source                                                                                                                                                                   |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

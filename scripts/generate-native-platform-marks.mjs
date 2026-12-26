@@ -25,11 +25,14 @@ const platforms = [
   "discord",
   "googlebusiness",
 ];
+// Every mark takes the color of the text around it, so these two leave their own colors out.
+const oneColor = new Set(["whatsapp", "slack"]);
+const file = (platform) => `assets/logos/${platform}${oneColor.has(platform) ? "-glyph" : ""}.svg`;
 const marks = Object.fromEntries(
   await Promise.all(
     platforms.map(async (platform) => [
       platform,
-      (await readFile(new URL(`assets/logos/${platform}.svg`, root), "utf8"))
+      (await readFile(new URL(file(platform), root), "utf8"))
         .replace(/<title>.*?<\/title>/gs, "")
         .trim(),
     ]),

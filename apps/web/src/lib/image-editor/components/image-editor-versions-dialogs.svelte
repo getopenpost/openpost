@@ -613,7 +613,7 @@
 								label: m.image_editor_replace_named_template({ name: template.name })
 							}))
 						]}
-						class="h-10 w-full"
+						class="w-full"
 					/>
 				</label>
 			{/if}

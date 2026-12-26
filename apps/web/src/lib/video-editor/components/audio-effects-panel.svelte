@@ -337,13 +337,14 @@
 		{:else}
 			<div class="flex items-center gap-1">
 				<AppSelect
+					size="xs"
 					bind:value={addType}
 					options={[
 						{ value: '', label: m.video_editor_audio_effects_add_placeholder() },
 						...addOptions
 					]}
 					ariaLabel={m.video_editor_audio_effects_add_aria()}
-					class="h-[25px] flex-1 text-xs"
+					class="flex-1"
 					onValueChange={addEffect}
 				/>
 				{#if effects.length > 0}
@@ -351,7 +352,7 @@
 						type="button"
 						size="sm"
 						variant="ghost"
-						class="h-[25px] px-2 text-xs"
+						class="h-6 px-2 text-xs"
 						onclick={clearAll}>{m.video_editor_audio_effects_clear()}</Button
 					>
 				{/if}
@@ -359,7 +360,7 @@
 
 			{#if effects.length === 0}
 				<p
-					class="truncate rounded bg-[var(--video-editor-control)] px-2 py-1 text-[11px] text-[var(--video-editor-muted)]"
+					class="truncate rounded bg-[var(--video-editor-control)] px-2 py-1 text-xs text-[var(--video-editor-muted)]"
 					title={m.video_editor_audio_effects_empty()}
 				>
 					{m.video_editor_audio_effects_empty()}
@@ -387,7 +388,7 @@
 											{...handle}
 											type="button"
 											aria-label={m.video_editor_audio_effects_reorder({ name })}
-											class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+											class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
 											><ThemeIcon role="drag" class="size-3.5" /></button
 										>
 										<EditorSwitch
@@ -406,7 +407,7 @@
 										>
 										<button
 											type="button"
-											class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+											class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 											aria-label={m.media_upload_remove({ name })}
 											onclick={() => removeEffect(effect.id)}
 											><ThemeIcon role="delete" class="size-3.5" /></button

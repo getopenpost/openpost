@@ -112,6 +112,7 @@
 		{#if presets.length}
 			<div class="flex min-w-0 items-center gap-1">
 				<AppSelect
+					size="xs"
 					value={presetID}
 					options={presets.map((entry) => ({ value: entry.id, label: entry.name }))}
 					placeholder={m.image_editor_effect_preset_choose()}
@@ -145,13 +146,7 @@
 			<label for={fieldID} class="block text-xs text-muted-foreground"
 				>{m.common_preset_name()}</label
 			>
-			<Input
-				id={fieldID}
-				bind:value={name}
-				maxlength={120}
-				disabled={busy}
-				class="h-[var(--editor-22,22px)] min-h-0 text-xs [@media(pointer:coarse)]:min-h-11"
-			/>
+			<Input size="xs" id={fieldID} bind:value={name} maxlength={120} disabled={busy} />
 			<div class="flex flex-wrap gap-1">
 				<Button
 					variant="outline"

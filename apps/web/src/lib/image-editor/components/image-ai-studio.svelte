@@ -305,6 +305,7 @@
 									}}
 								>
 									<AppSelect
+										size="sm"
 										value={operation}
 										ariaLabel={m.image_ai_action()}
 										options={[
@@ -335,6 +336,7 @@
 												? m.image_ai_prompt()
 												: m.image_ai_edit_prompt()}</span
 										><Textarea
+											size="sm"
 											bind:value={prompt}
 											rows={3}
 											maxlength={8000}
@@ -354,6 +356,7 @@
 										<div class="grid gap-3 py-2">
 											<label class="grid gap-1 text-xs"
 												><span>{m.image_ai_model()}</span><AppSelect
+													size="sm"
 													value={model}
 													ariaLabel={m.image_ai_model()}
 													options={models.map((item) => ({ value: item.id, label: item.name }))}
@@ -368,6 +371,7 @@
 											>
 											<label class="grid gap-1 text-xs"
 												><span>{m.common_quality()}</span><AppSelect
+													size="sm"
 													value={quality}
 													ariaLabel={m.common_quality()}
 													options={qualityOptions}
@@ -378,6 +382,7 @@
 											>
 											{#if operation === 'generate'}<label class="grid gap-1 text-xs"
 													><span>{m.image_ai_shape()}</span><AppSelect
+														size="sm"
 														value={size}
 														ariaLabel={m.image_ai_shape()}
 														options={sizeOptions}
@@ -389,6 +394,7 @@
 												>{/if}
 											<label class="grid gap-1 text-xs"
 												><span>{m.common_background()}</span><AppSelect
+													size="sm"
 													value={background}
 													ariaLabel={m.common_background()}
 													options={backgroundOptions}

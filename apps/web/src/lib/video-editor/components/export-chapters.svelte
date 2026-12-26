@@ -33,10 +33,11 @@
 	<div class="mt-2 grid gap-2">
 		{#if generated}
 			<Textarea
+				size="sm"
 				bind:value={text}
 				aria-label={m.video_editor_chapters()}
 				rows={5}
-				class="font-mono text-xs"
+				class="font-mono"
 			/>
 			<div class="flex flex-wrap justify-end gap-2">
 				<Button

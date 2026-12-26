@@ -145,6 +145,7 @@
 			<label class="grid gap-1 text-xs">
 				<span class="font-medium text-muted-foreground">{m.image_editor_text_styles()}</span>
 				<AppSelect
+					size="xs"
 					value=""
 					ariaLabel={m.image_editor_apply_text_style()}
 					disabled={!editor.canEdit || layerLocked}
@@ -182,6 +183,7 @@
 		<label class="grid gap-1 text-xs">
 			<span class="font-medium text-muted-foreground">{m.video_editor_tool_text()}</span>
 			<Textarea
+				size="xs"
 				class="min-h-20"
 				value={layer.text.text}
 				disabled={!editor.canEdit || layerLocked}
@@ -260,6 +262,7 @@
 			<label class="grid gap-1 text-xs">
 				<span class="font-medium text-muted-foreground">{m.video_editor_text_size()}</span>
 				<Input
+					size="xs"
 					type="number"
 					aria-describedby={textRange ? textScopeID : undefined}
 					min="1"
@@ -285,6 +288,7 @@
 			<label class="grid gap-1 text-xs">
 				<span class="font-medium text-muted-foreground">{m.common_weight()}</span>
 				<AppSelect
+					size="xs"
 					value={String(selectedStyle?.font_weight ?? layer.text.font_weight)}
 					ariaLabel={m.common_weight()}
 					disabled={!editor.canEdit || layerLocked}
@@ -297,6 +301,7 @@
 		<label class="grid gap-1 text-xs">
 			<span class="font-medium text-muted-foreground">{m.image_editor_color()}</span>
 			<ColorPicker
+				size="xs"
 				label={m.image_editor_color()}
 				value={selectedStyle?.color ?? layer.text.color}
 				disabled={!editor.canEdit || layerLocked}

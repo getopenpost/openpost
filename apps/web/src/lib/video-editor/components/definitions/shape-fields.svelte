@@ -173,7 +173,8 @@
 			summary={`${shape.viewBox[2]} × ${shape.viewBox[3]}`}
 		>
 			<Textarea
-				class="min-h-16 font-mono text-xs md:text-xs"
+				size="xs"
+				class="min-h-16 font-mono"
 				dir="ltr"
 				spellcheck={false}
 				aria-label={m.video_editor_definition_svg_path()}

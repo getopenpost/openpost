@@ -742,7 +742,8 @@
 	{#if showPresetSave}
 		<div class="flex items-center gap-1 px-1">
 			<Input
-				class="h-8 min-w-0 flex-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs"
+				size="xs"
+				class="min-w-0 flex-1"
 				bind:value={presetName}
 				maxlength={80}
 				aria-label={m.common_preset_name()}
@@ -834,7 +835,7 @@
 										<div class="flex shrink-0 items-center">
 											<button
 												type="button"
-												class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+												class="flex size-6 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 												aria-label={effect.enabled
 													? m.video_editor_effects_disable()
 													: m.video_editor_effects_enable()}
@@ -852,7 +853,7 @@
 														<button
 															{...props}
 															type="button"
-															class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+															class="flex size-6 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 															aria-label={m.video_editor_media_more_actions({
 																name: effectLabel(effect)
 															})}
@@ -966,7 +967,7 @@
 									<div class="mt-1 flex items-center gap-1">
 										<button
 											type="button"
-											class="h-[25px] min-w-0 flex-1 truncate rounded border border-[var(--video-editor-border)] px-2 text-start text-[11px] hover:bg-[var(--video-editor-control-hover)]"
+											class="h-6 min-w-0 flex-1 truncate rounded border border-[var(--video-editor-border)] px-2 text-start text-xs hover:bg-[var(--video-editor-control-hover)]"
 											onclick={() => importLut(effect)}
 											>{typeof effect.params.lutName === 'string' &&
 											effect.params.lutName.length > 0
@@ -976,7 +977,7 @@
 										{#if typeof effect.params.lutName === 'string' && effect.params.lutName.length > 0}
 											<button
 												type="button"
-												class="flex size-[22px] shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)]"
+												class="flex size-6 shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)]"
 												aria-label={m.video_editor_effects_lut_reset()}
 												onclick={() => resetLut(effect)}
 											>

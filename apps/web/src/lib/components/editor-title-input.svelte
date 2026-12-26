@@ -23,8 +23,9 @@
 
 <Input
 	{value}
+	size="sm"
 	class={cn(
-		'h-11 min-w-0 border-transparent bg-transparent px-2 font-medium hover:border-input focus:border-input md:h-11 lg:h-8',
+		'min-w-0 border-transparent bg-transparent px-2 font-medium hover:border-input focus:border-input',
 		className
 	)}
 	aria-label={ariaLabel}

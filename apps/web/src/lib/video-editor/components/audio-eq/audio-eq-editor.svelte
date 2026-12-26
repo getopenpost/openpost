@@ -289,7 +289,7 @@
 					{#if bandModified(band.key)}
 						<button
 							type="button"
-							class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+							class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 							aria-label={m.editor_control_reset({ name: band.label() })}
 							{disabled}
 							onclick={() => resetBand(band.key)}><ThemeIcon role="undo" class="size-3.5" /></button
@@ -303,7 +303,8 @@
 					/>
 				</div>
 				<AppSelect
-					class="h-[var(--editor-22,22px)] w-full rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
+					size="xs"
+					class="w-full"
 					value={String(type)}
 					options={band.types.map((value) => ({ value, label: eqFilterLabel(value) }))}
 					ariaLabel={m.video_editor_audio_eq_filter_aria({ band: band.label() })}

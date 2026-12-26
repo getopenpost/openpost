@@ -190,6 +190,7 @@
 		<div class="-mx-1 min-h-0 flex-1 space-y-5 overflow-y-auto px-1 py-2">
 			<div class="flex gap-2">
 				<Input
+					size="sm"
 					class="min-w-0 flex-1"
 					bind:value={checkpointName}
 					placeholder={m.video_editor_checkpoint_placeholder()}

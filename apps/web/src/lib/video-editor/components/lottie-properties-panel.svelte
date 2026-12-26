@@ -342,7 +342,8 @@
 			{#each textLayers as layer (layer.key)}
 				<ControlRow label={layer.label} affordances={false}>
 					<Input
-						class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)]"
+						size="xs"
+						class="w-full min-w-0"
 						aria-label={layer.label}
 						value={item.lottieTextOverrides?.[layer.key] ?? layer.text}
 						onchange={(event) => setText(layer, event.currentTarget.value)}
@@ -388,7 +389,7 @@
 					/>
 				{:else}
 					{@const vector = Array.isArray(current) ? current : (slot.value as [number, number])}
-					<ControlRow label={slot.label} fieldsMinWidth="8.5rem" affordances={false}>
+					<ControlRow label={slot.label} fieldsMinWidth="9.5rem" affordances={false}>
 						{#each [0, 1] as axis (axis)}
 							<ScrubField
 								boxed

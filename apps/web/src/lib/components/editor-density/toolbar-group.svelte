@@ -20,7 +20,7 @@
 	role={ariaLabel ? 'toolbar' : undefined}
 	aria-label={ariaLabel}
 	class={cn(
-		'flex h-[var(--editor-25,25px)] w-fit items-center gap-px rounded-[var(--editor-radius,5px)] border bg-muted p-px [@media(pointer:coarse)]:h-11',
+		'flex h-7 w-fit items-center gap-px rounded-[var(--editor-radius,5px)] border bg-muted p-px [@media(pointer:coarse)]:h-11',
 		className
 	)}
 	data-editor-toolbar-group

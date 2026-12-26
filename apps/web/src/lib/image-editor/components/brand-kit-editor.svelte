@@ -343,7 +343,6 @@
 					<label class="grid gap-1 text-xs font-medium">
 						<span class="sr-only">{m.brand_color_name()}</span>
 						<Input
-							class="min-h-11"
 							value={color.name}
 							placeholder={m.brand_color_name()}
 							oninput={(event) => updateColor(index, 'name', event.currentTarget.value)}
@@ -354,7 +353,6 @@
 							label={m.brand_choose_color({ name: color.name || m.image_editor_brand() })}
 							value={color.value}
 							brandColors={colors}
-							triggerClass="min-h-11"
 							onChange={(value) => updateColor(index, 'value', value)}
 						/>
 					</div>
@@ -438,7 +436,7 @@
 							/>
 						</span>
 						<Input
-							class="min-h-11 min-w-0 flex-1"
+							class="min-w-0 flex-1"
 							value={logo.name}
 							aria-label={m.brand_logo_name()}
 							placeholder={m.brand_logo()}
@@ -516,7 +514,7 @@
 				<div class="grid gap-3 sm:grid-cols-3">
 					<label class="grid gap-1.5 text-sm font-medium">
 						<span>{m.brand_family_name()}</span>
-						<Input class="min-h-11" bind:value={fontFamily} />
+						<Input bind:value={fontFamily} />
 					</label>
 					<label class="grid gap-1.5 text-sm font-medium">
 						<span>{m.common_weight()}</span>
@@ -527,7 +525,7 @@
 								value: String(weight),
 								label: String(weight)
 							}))}
-							class="h-11 w-full"
+							class="w-full"
 						/>
 					</label>
 					<label class="grid gap-1.5 text-sm font-medium">
@@ -539,7 +537,7 @@
 								{ value: 'normal', label: m.image_editor_normal() },
 								{ value: 'italic', label: m.common_italic() }
 							]}
-							class="h-11 w-full"
+							class="w-full"
 						/>
 					</label>
 				</div>
@@ -599,7 +597,6 @@
 						<label class="grid gap-1 text-xs font-medium">
 							<span>{m.brand_style_name()}</span>
 							<Input
-								class="min-h-11"
 								value={style.name}
 								oninput={(event) => updateTextStyle(index, 'name', event.currentTarget.value)}
 							/>
@@ -623,7 +620,7 @@
 									value: String(weight),
 									label: String(weight)
 								}))}
-								class="h-11 w-full"
+								class="w-full"
 							/>
 						</label>
 						<label class="grid gap-1 text-xs font-medium">
@@ -635,13 +632,12 @@
 									{ value: 'normal', label: m.image_editor_normal() },
 									{ value: 'italic', label: m.common_italic() }
 								]}
-								class="h-11 w-full"
+								class="w-full"
 							/>
 						</label>
 						<label class="grid gap-1 text-xs font-medium">
 							<span>{m.video_editor_text_size()}</span>
 							<Input
-								class="min-h-11"
 								type="number"
 								min="6"
 								max="512"

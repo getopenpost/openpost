@@ -207,7 +207,7 @@
 							type="button"
 							variant="ghost"
 							size="xs"
-							class="h-[22px]! px-1.5! tabular-nums [@media(pointer:coarse)]:h-11!"
+							class="h-6! px-1.5! tabular-nums [@media(pointer:coarse)]:h-11!"
 							disabled={locked}
 							aria-label="{m.video_editor_audio_nudge()} {amount}"
 							onclick={() => shiftSound(step)}

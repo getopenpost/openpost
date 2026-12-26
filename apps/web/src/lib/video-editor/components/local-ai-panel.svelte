@@ -327,9 +327,10 @@
 					{m.video_editor_local_ai_script()}
 				</label>
 				<Textarea
+					size="xs"
 					bind:ref={scriptTextarea}
 					id="local-ai-script"
-					class="mt-0.5 min-h-24 resize-y rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-1.5 text-xs leading-relaxed text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)] focus-visible:border-[var(--video-editor-focus-border)]"
+					class="mt-0.5 min-h-24 resize-y"
 					bind:value={text}
 					disabled={generating}
 					placeholder={m.video_editor_local_ai_script_placeholder()}
@@ -370,9 +371,10 @@
 						onValueChange={changeEngine}
 					>
 						<Select.Trigger
+							size="xs"
 							id="local-ai-engine"
 							aria-label={m.video_editor_local_ai_engine()}
-							class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
+							class="mt-0.5 w-full"
 						>
 							<span class="truncate">{engineLabel(engine)}</span>
 						</Select.Trigger>
@@ -400,9 +402,10 @@
 						</label>
 						<Select.Root type="single" bind:value={voice} disabled={generating}>
 							<Select.Trigger
+								size="xs"
 								id="local-ai-voice"
 								aria-label={m.video_editor_local_ai_voice_label()}
-								class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
+								class="mt-0.5 w-full"
 							>
 								<span class="truncate"
 									>{voiceOptions.find((o) => o.value === voice)?.label ?? voice}</span
@@ -443,9 +446,10 @@
 						</label>
 						<Select.Root type="single" bind:value={language} disabled={generating}>
 							<Select.Trigger
+								size="xs"
 								id="local-ai-language"
 								aria-label={m.common_language()}
-								class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
+								class="mt-0.5 w-full"
 							>
 								<span class="truncate"
 									>{transcriptionLanguageUiLabel(language === 'auto' ? '' : language)}</span

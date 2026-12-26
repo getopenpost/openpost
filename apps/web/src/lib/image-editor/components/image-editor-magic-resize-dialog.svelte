@@ -149,7 +149,7 @@
 						{ value: 'fit', label: m.video_editor_frame_fit() },
 						{ value: 'fill', label: m.video_editor_frame_fill() }
 					]}
-					class="h-10 w-full"
+					class="w-full"
 				/>
 			</label>
 			{#if error || config.isError}

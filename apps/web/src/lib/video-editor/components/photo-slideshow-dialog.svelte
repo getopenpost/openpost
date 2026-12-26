@@ -175,6 +175,7 @@
 				<label class="space-y-1 text-xs">
 					<span class="text-muted-foreground">{m.video_editor_slideshow_seconds_each()}</span>
 					<Input
+						size="sm"
 						type="number"
 						min="0.5"
 						max="60"
@@ -187,7 +188,7 @@
 							const parsed = Number(event.currentTarget.value);
 							if (Number.isFinite(parsed) && parsed > 0) seconds = parsed;
 						}}
-						class="h-8 tabular-nums"
+						class="tabular-nums"
 					/>
 				</label>
 
@@ -200,10 +201,7 @@
 							if (value === 'listed' || value === 'date-taken' || value === 'name') order = value;
 						}}
 					>
-						<Select.Trigger
-							aria-label={m.common_order()}
-							class="h-8! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
-						>
+						<Select.Trigger size="sm" aria-label={m.common_order()} class="w-full">
 							{orderLabels[order]()}
 						</Select.Trigger>
 						<Select.Content class="video-editor-theme">
@@ -234,8 +232,9 @@
 						}}
 					>
 						<Select.Trigger
+							size="sm"
 							aria-label={m.video_editor_slideshow_movement()}
-							class="h-8! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
+							class="w-full"
 						>
 							{movementLabels[movement]()}
 						</Select.Trigger>
@@ -269,10 +268,7 @@
 							}
 						}}
 					>
-						<Select.Trigger
-							aria-label={m.video_editor_transition()}
-							class="h-8! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
-						>
+						<Select.Trigger size="sm" aria-label={m.video_editor_transition()} class="w-full">
 							{transitionLabels[transition]()}
 						</Select.Trigger>
 						<Select.Content class="video-editor-theme">
@@ -310,10 +306,7 @@
 									if (value) selectedMusicId = value;
 								}}
 							>
-								<Select.Trigger
-									aria-label={m.video_editor_local_music()}
-									class="h-8! w-full! rounded-md! border-field-border! bg-field! px-2! text-xs! text-field-foreground!"
-								>
+								<Select.Trigger size="sm" aria-label={m.video_editor_local_music()} class="w-full">
 									{selectedMusicId === '__timeline__'
 										? m.video_editor_slideshow_music_existing()
 										: (mediaPool.get(selectedMusicId)?.fileName ?? '')}

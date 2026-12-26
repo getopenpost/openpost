@@ -668,8 +668,9 @@
 		class="sticky top-0 z-20 flex min-w-0 shrink-0 items-center gap-1 bg-[var(--video-editor-panel)] px-2 py-1.5"
 	>
 		<Input
+			size="xs"
 			type="search"
-			class="h-7 min-w-0 flex-1 text-xs"
+			class="min-w-0 flex-1"
 			placeholder={m.video_editor_transcript_search()}
 			aria-label={m.video_editor_transcript_search()}
 			value={search}
@@ -811,7 +812,8 @@
 						<Input
 							data-speech-correction
 							aria-label={m.video_editor_speech_correct()}
-							class="h-6 w-44 min-w-0 text-xs"
+							size="xs"
+							class="w-44 min-w-0"
 							bind:value={draft}
 							onkeydown={(event) => {
 								if (event.key === 'Escape') {

@@ -261,7 +261,7 @@
 		--center: calc(var(--thumb) / 2 + var(--editor-slider-ratio) * (100% - var(--thumb)));
 		position: relative;
 		min-inline-size: calc(var(--thumb) * 2);
-		block-size: var(--editor-22, 22px);
+		block-size: 1.5rem;
 		cursor: pointer;
 		touch-action: none;
 		user-select: none;

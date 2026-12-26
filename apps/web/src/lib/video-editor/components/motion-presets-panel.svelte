@@ -387,11 +387,12 @@
 						class="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-[var(--video-editor-muted)]"
 					/>
 					<Input
+						size="xs"
 						type="search"
 						bind:value={searchQuery}
 						placeholder={m.video_editor_motion_search()}
 						aria-label={m.video_editor_motion_search()}
-						class="h-7 min-h-0 border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] ps-7 text-xs md:text-xs"
+						class="ps-7"
 					/>
 				</label>
 				<Button

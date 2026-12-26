@@ -290,6 +290,7 @@
 							<div class="select-row">
 								<label class="col-span-2"
 									>{m.common_easing()}<AppSelect
+										size="xs"
 										value={effect.easing}
 										options={easings.map((easing) => ({
 											value: easing,
@@ -300,25 +301,27 @@
 											commitEdit(slot, { easing: value as TextMotionEasing });
 											playMotion(slot);
 										}}
-										class="h-[25px] text-xs"
+										class="w-full"
 									/></label
 								>
 								<label
 									>{m.common_unit()}<AppSelect
+										size="xs"
 										value={effect.unit ?? getTextMotionPreset(effect.presetId).unit}
 										options={units.map((unit) => ({ value: unit, label: unitLabels[unit] }))}
 										ariaLabel={m.common_unit()}
 										onValueChange={(value) => commitEdit(slot, { unit: value as TextMotionUnit })}
-										class="h-[25px] text-xs"
+										class="w-full"
 									/></label
 								>
 								<label
 									>{m.common_order()}<AppSelect
+										size="xs"
 										value={effect.order}
 										options={orders.map((order) => ({ value: order, label: orderLabels[order] }))}
 										ariaLabel={m.common_order()}
 										onValueChange={(value) => commitEdit(slot, { order: value as TextMotionOrder })}
-										class="h-[25px] text-xs"
+										class="w-full"
 									/></label
 								>
 							</div>
@@ -406,7 +409,7 @@
 		gap: 0.25rem;
 	}
 	.preset-grid button {
-		min-height: 25px;
+		min-height: 1.75rem;
 		overflow: hidden;
 		border: 1px solid var(--video-editor-border);
 		border-radius: 0.35rem;

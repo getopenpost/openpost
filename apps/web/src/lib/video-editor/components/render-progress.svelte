@@ -80,7 +80,7 @@
 		></div>
 	</div>
 	<div
-		class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--video-editor-muted)] tabular-nums"
+		class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--video-editor-muted)] tabular-nums"
 	>
 		{#if startedAt !== undefined}
 			<span class="ms-auto">

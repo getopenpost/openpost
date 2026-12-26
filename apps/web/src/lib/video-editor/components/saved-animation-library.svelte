@@ -146,10 +146,10 @@
 		<div class="save-form">
 			<label for="saved-animation-name">{m.video_editor_saved_animation_name()}</label>
 			<Input
+				size="xs"
 				id="saved-animation-name"
 				bind:value={presetName}
 				maxlength={80}
-				class="h-[var(--editor-22,22px)] min-h-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-xs text-[var(--video-editor-field-text)]"
 				onkeydown={(event) => event.key === 'Enter' && savePreset()}
 			/>
 			<div>
@@ -169,10 +169,10 @@
 				<label>
 					<span>{m.video_editor_saved_animation_search()}</span>
 					<Input
+						size="xs"
 						type="search"
 						bind:value={localQuery}
 						placeholder={m.video_editor_saved_animation_search()}
-						class="h-[var(--editor-22,22px)] min-h-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-xs text-[var(--video-editor-field-text)]"
 					/>
 				</label>
 			{/if}

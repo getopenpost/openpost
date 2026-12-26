@@ -439,7 +439,7 @@
 							{m.video_editor_speech_transcribe()}
 						</Button>
 						{#if needsDownload}
-							<p class="text-[11px] text-[var(--video-editor-muted)] tabular-nums">
+							<p class="text-xs text-[var(--video-editor-muted)] tabular-nums">
 								{downloadNote}
 							</p>
 						{/if}
@@ -593,7 +593,7 @@
 <style>
 	.speech-chip {
 		display: inline-flex;
-		min-height: var(--editor-22, 22px);
+		min-height: 1.5rem;
 		align-items: center;
 		gap: 0.25rem;
 		border: 1px solid var(--video-editor-border);

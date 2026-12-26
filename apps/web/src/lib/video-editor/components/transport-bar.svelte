@@ -405,8 +405,9 @@
 					<OlderExportTimePopover receipts={olderExports} onclose={closeTimeEdit} />
 				{:else}
 					<Input
+						size="xs"
 						bind:ref={timeInput}
-						class="h-7 w-full rounded px-2 font-mono text-xs tabular-nums"
+						class="w-full font-mono tabular-nums"
 						aria-label={m.video_editor_go_to_time()}
 						aria-invalid={timeInvalid}
 						spellcheck="false"

@@ -12,44 +12,6 @@ import { accountNeedsSegmentCopy } from './segment-overrides';
 const tiktok = { id: 'tt-1', platform: 'tiktok', account_username: 'openpost' };
 
 describe('publication composer payloads', () => {
-	it('keeps first comments independent of selected source identities', () => {
-		const mentions = {
-			version: 1 as const,
-			spans: [
-				{
-					start: 3,
-					end: 9,
-					text: '@guest',
-					target: {
-						provider: 'workspace' as const,
-						kind: 'profile' as const,
-						id: 'saved',
-						profiles: [{ provider: 'x', text: '@guest_x' }]
-					}
-				}
-			]
-		};
-		const payload = buildPublicationPayload({
-			mode: 'post',
-			workspaceId: 'ws',
-			accounts: [{ id: 'x', platform: 'x' }],
-			fields: { postText: 'Hi @guest' },
-			media: [],
-			segments: [
-				{
-					id: 'source',
-					content: 'Hi @guest',
-					media: [],
-					mentions,
-					settingsByAccount: { x: { first_comment: 'Thanks!' } }
-				}
-			]
-		});
-		expect(payload.renditions[0].segments?.[1]).toMatchObject({
-			body: 'Thanks!',
-			settings: { mentions: { version: 1, spans: [] } }
-		});
-	});
 	it('preserves selected mentions and exact text in a single canonical post', () => {
 		const body = ' 🚀 Hi @alice\n\n';
 		const mentions = {
@@ -367,17 +329,14 @@ describe('publication composer payloads', () => {
 				}
 			});
 
-			expect(payload.renditions[0].segments).toHaveLength(2);
+			expect(payload.renditions[0].segments).toHaveLength(1);
 			expect(payload.renditions[0].segments[0].media[0]).toMatchObject({
 				media_id: 'image-1',
 				settings: { tagged_user_ids: 'person-1, person-2' }
 			});
 			expect(payload.renditions[0].segments[0].media[0].alt_text).toBe(altText || undefined);
-			expect(payload.renditions[0].segments[1]).toMatchObject({
-				publication_segment_id: 'segment-1',
-				body: 'Read the full changelog.',
-				settings: {},
-				media: []
+			expect(payload.renditions[0].segments[0].settings).toEqual({
+				first_comment: 'Read the full changelog.'
 			});
 		}
 	);
@@ -433,15 +392,13 @@ describe('publication composer payloads', () => {
 		});
 
 		expect(payload.segments).toHaveLength(2);
-		expect(payload.renditions[0].segments).toHaveLength(2);
+		expect(payload.renditions[0].segments).toHaveLength(1);
 		expect(payload.renditions[0].segments[0].body).toBe('First\n\nHi @guest');
 		expect(payload.renditions[0].segments[0].source_overrides).toEqual([
 			{ publication_segment_id: 'segment-1', media_inherited: true },
 			{ publication_segment_id: 'segment-2', media_inherited: true }
 		]);
-		expect(payload.renditions[0].segments[1].settings).toEqual({
-			mentions: { version: 1, spans: [] }
-		});
+		expect(payload.renditions[0].segments[0].settings).toEqual({ first_comment: 'Thanks!' });
 	});
 });
 

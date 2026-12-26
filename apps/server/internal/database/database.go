@@ -37,7 +37,9 @@ func poolConfigForRole(role string) poolConfig {
 	case "web":
 		config.MaxOpenConnections = 16
 	case "worker":
-		config.MaxOpenConnections = 8
+		// About two workers per connection (jobregistry.Lanes): most of a job's
+		// time goes to a network, a model or storage, not to the database.
+		config.MaxOpenConnections = 16
 	case "migrate", "maintenance":
 		config.MaxOpenConnections = 2
 	}
@@ -91,6 +93,7 @@ func Open(dsn, role string) (*bun.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	configureQueryModes(connConfig)
 	pool := poolConfigForRole(role)
 	log.Printf(
 		"PostgreSQL connection pool configured: role=%s max_open=%d max_idle=%d max_lifetime=%s max_idle_time=%s",

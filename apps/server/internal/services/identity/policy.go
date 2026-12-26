@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
@@ -135,6 +136,73 @@ func policyForOrganization(ctx context.Context, db bun.IDB, organizationID strin
 	return policyFromModel(row)
 }
 
+// WorkspaceMembership is an active member's role with everything the access
+// decision needs about the workspace and its organization's SSO policy.
+type WorkspaceMembership struct {
+	Role               string
+	ApproverReviewOnly bool
+	workspace          models.Workspace
+	policy             Policy
+}
+
+const workspaceMembershipQuery = `
+SELECT member.role,
+       COALESCE(workspace.id, ''),
+       COALESCE(workspace.organization_id, ''),
+       COALESCE(workspace.approver_review_only, false),
+       policy.mode,
+       policy.provider_ids::text,
+       policy.assurance_max_age_seconds,
+       policy.password_login_allowed,
+       policy.api_token_mode,
+       policy.max_token_lifetime_seconds,
+       policy.require_token_reauth
+FROM workspace_members AS member
+LEFT JOIN workspaces AS workspace ON workspace.id = member.workspace_id
+LEFT JOIN organization_sso_policies AS policy ON policy.organization_id = btrim(workspace.organization_id)
+WHERE member.workspace_id = $1 AND member.user_id = $2 AND member.status = $3`
+
+// LoadWorkspaceMembership reads one active membership in a single statement,
+// because nearly every request asks. It returns sql.ErrNoRows when the user is
+// not an active member.
+func LoadWorkspaceMembership(ctx context.Context, db bun.IDB, workspaceID, userID string) (WorkspaceMembership, error) {
+	var (
+		membership        WorkspaceMembership
+		mode, providerIDs sql.NullString
+		tokenMode         sql.NullString
+		maxAge, lifetime  sql.NullInt64
+		password, reauth  sql.NullBool
+	)
+	if err := database.ScanPrepared(ctx, db, workspaceMembershipQuery,
+		[]any{workspaceID, userID, models.WorkspaceMemberStatusActive},
+		&membership.Role, &membership.workspace.ID, &membership.workspace.OrganizationID, &membership.ApproverReviewOnly,
+		&mode, &providerIDs, &maxAge, &password, &tokenMode, &lifetime, &reauth,
+	); err != nil {
+		return WorkspaceMembership{}, err
+	}
+	organizationID := strings.TrimSpace(membership.workspace.OrganizationID)
+	if !mode.Valid {
+		membership.policy = DefaultPolicy(organizationID)
+		return membership, nil
+	}
+	var err error
+	membership.policy, err = policyFromModel(models.OrganizationSSOPolicy{
+		OrganizationID: organizationID, Mode: mode.String, ProviderIDs: providerIDs.String,
+		AssuranceMaxAgeSeconds: int(maxAge.Int64), PasswordLoginAllowed: password.Bool,
+		APITokenMode: tokenMode.String, MaxTokenLifetimeSeconds: int(lifetime.Int64), RequireTokenReauth: reauth.Bool,
+	})
+	return membership, err
+}
+
+// EvaluateAccess applies the organization's SSO policy to this member's
+// credential.
+func (m WorkspaceMembership) EvaluateAccess(ctx context.Context, db bun.IDB, userID, sessionID, tokenID string) (WorkspaceAccessDecision, error) {
+	if m.workspace.ID == "" {
+		return WorkspaceAccessDecision{Allowed: true}, nil
+	}
+	return evaluateWorkspacePolicy(ctx, db, m.workspace, userID, sessionID, tokenID, m.policy)
+}
+
 func EvaluateWorkspaceAccess(
 	ctx context.Context,
 	db bun.IDB,
@@ -156,13 +224,25 @@ func EvaluateWorkspaceAccess(
 		}
 		return WorkspaceAccessDecision{}, err
 	}
-	decision := WorkspaceAccessDecision{
-		Allowed:        true,
-		OrganizationID: workspace.OrganizationID,
-	}
 	policy, err := policyForOrganization(ctx, db, workspace.OrganizationID)
 	if err != nil {
 		return WorkspaceAccessDecision{}, err
+	}
+	return evaluateWorkspacePolicy(ctx, db, workspace, userID, sessionID, tokenID, policy)
+}
+
+func evaluateWorkspacePolicy(
+	ctx context.Context,
+	db bun.IDB,
+	workspace models.Workspace,
+	userID,
+	sessionID,
+	tokenID string,
+	policy Policy,
+) (WorkspaceAccessDecision, error) {
+	decision := WorkspaceAccessDecision{
+		Allowed:        true,
+		OrganizationID: workspace.OrganizationID,
 	}
 	if policy.Mode != models.OrganizationSSOModeRequired {
 		return decision, nil
@@ -572,36 +652,25 @@ func PasswordCredentialAllowed(ctx context.Context, db *bun.DB, userID string) (
 }
 
 func passwordCredentialAllowed(ctx context.Context, db bun.IDB, userID string) (bool, error) {
-	var user models.User
-	if err := db.NewSelect().Model(&user).Column("id", "is_break_glass").
-		Where("id = ?", userID).Scan(ctx); err != nil {
-		return false, err
-	}
-	if user.IsBreakGlass {
-		return true, nil
-	}
-	var organizationIDs []string
-	if err := db.NewSelect().
-		Model((*models.OrganizationMember)(nil)).
-		Column("organization_id").
-		Where("user_id = ?", userID).
-		Scan(ctx, &organizationIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, err
-	}
-	if len(organizationIDs) == 0 {
-		return true, nil
-	}
-	for _, organizationID := range organizationIDs {
-		policy, err := policyForOrganization(ctx, db, organizationID)
-		if err != nil {
-			return false, err
-		}
-		if policy.Mode != models.OrganizationSSOModeRequired || policy.PasswordLoginAllowed {
-			return true, nil
-		}
-	}
-	return false, nil
+	var allowed bool
+	err := database.ScanPrepared(ctx, db, passwordCredentialQuery, []any{userID, models.OrganizationSSOModeRequired}, &allowed)
+	return allowed, err
 }
+
+// A password signs in unless every organization the user belongs to requires
+// SSO without it. Emergency accounts always keep theirs.
+const passwordCredentialQuery = `
+SELECT account.is_break_glass
+  OR NOT EXISTS (SELECT 1 FROM organization_members WHERE user_id = account.id)
+  OR EXISTS (
+    SELECT 1
+    FROM organization_members AS member
+    LEFT JOIN organization_sso_policies AS policy ON policy.organization_id = member.organization_id
+    WHERE member.user_id = account.id
+      AND (policy.organization_id IS NULL OR policy.mode <> $2 OR policy.password_login_allowed)
+  )
+FROM users AS account
+WHERE account.id = $1`
 
 func (s *Service) PasswordCredentialAllowed(ctx context.Context, userID string) (bool, error) {
 	return PasswordCredentialAllowed(ctx, s.db, userID)

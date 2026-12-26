@@ -68,6 +68,7 @@ type partRow struct {
 	Title         string `bun:"title"`
 	Body          string `bun:"body"`
 	Description   string `bun:"description"`
+	Comment       string `bun:"comment"`
 	Platform      string `bun:"platform"`
 	AccountID     string `bun:"social_account_id"`
 	RenditionID   string `bun:"rendition_id"`
@@ -87,9 +88,11 @@ func (s *Service) describePosts(ctx context.Context, access Access, rows []postR
 	if err != nil {
 		return nil, err
 	}
-	versions, err := s.postParts(ctx, `SELECT rendition.publication_id, segment.position, segment.title, segment.body, segment.description, rendition.platform, rendition.social_account_id
-		FROM renditions AS rendition JOIN rendition_segments AS segment ON segment.rendition_id = rendition.id
-		WHERE rendition.publication_id IN (?) AND `+textsearch.OwnVersion+` ORDER BY rendition.position, segment.position`, ids)
+	versions, err := s.postParts(ctx, `SELECT rendition.publication_id, segment.position, segment.title, segment.body, segment.description, segment.comment, rendition.platform, rendition.social_account_id
+		FROM renditions AS rendition JOIN (
+			SELECT rendition_id, position, title, body, description, `+textsearch.FirstComment+` AS comment FROM rendition_segments WHERE `+textsearch.OwnVersion+`
+		) AS segment ON segment.rendition_id = rendition.id
+		WHERE rendition.publication_id IN (?) ORDER BY rendition.position, segment.position`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +111,7 @@ func (s *Service) describePosts(ctx context.Context, access Access, rows []postR
 		post := describePost(row, parts[row.ID])
 		for _, part := range versions[row.ID] {
 			if access.allows(part.AccountID) {
-				post.fields = append(post.fields, field{text: join(part.Title, part.Body, part.Description), place: PlaceVersion, version: part.Platform, weight: 0.95})
+				post.fields = append(post.fields, field{text: join(part.Title, part.Body, part.Description, part.Comment), place: PlaceVersion, version: part.Platform, weight: 0.95})
 			}
 		}
 		for _, part := range networks[row.ID] {

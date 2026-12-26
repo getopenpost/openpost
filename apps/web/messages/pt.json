@@ -6905,8 +6905,6 @@
 	"workflows_comment_priority": "Prioridade da resposta",
 	"workflows_comment_scope": "Âmbito da publicação",
 	"workflows_comment_selected_posts": "Uma publicação ou Reel específico",
-	"workflows_comment_previous_posts": "Publicações importadas anteriores",
-	"workflows_comment_next_posts": "Publicações importadas mais antigas",
 	"workflows_comment_review_preview": "Pré-visualização da resposta",
 	"workflows_comment_one_per_person": "As campanhas privadas são enviadas no máximo uma vez por pessoa e por publicação. Os pedidos de STOP e de cancelamento da subscrição suprimem futuras respostas automáticas nesta conta.",
 	"workflows_comment_private_length": "As respostas privadas suportam até 1000 bytes UTF-8. Encurte a resposta antes de guardar.",

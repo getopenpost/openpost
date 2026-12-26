@@ -3,9 +3,11 @@ package messaging
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/testdb"
@@ -295,4 +297,70 @@ func TestConnectionForegroundCadence(t *testing.T) {
 	require.Equal(t, 15*time.Minute, s.collectionCadence(t.Context(), account, 15*time.Minute))
 	require.NoError(t, s.Heartbeat(t.Context(), actor, Activity{WorkspaceID: "workspace", ClientID: "phone", View: "conversation", ConversationID: "conversation"}))
 	require.Equal(t, time.Minute, s.collectionCadence(t.Context(), account, 15*time.Minute))
+}
+
+func TestSweepContinuesAfterFailuresAndSchedulesNextSweep(t *testing.T) {
+	t.Parallel()
+	s, db, account, _ := messagingFixture(t)
+	ctx := t.Context()
+	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	s.SetProvider("bluesky", testProvider{})
+
+	// Seed a second healthy account in the same workspace and another workspace,
+	// plus an in-flight processing sweep like the worker holds while running.
+	for _, row := range []any{
+		&models.SocialAccount{ID: "account-good", WorkspaceID: "workspace", Platform: "bluesky", AccountID: "did:plc:good", Slug: "good", AccessTokenEnc: []byte("token"), IsActive: true},
+		&models.Workspace{ID: "workspace-b", Name: "Workspace B", OrganizationID: "org", CreatedAt: now},
+		&models.SocialAccount{ID: "account-b", WorkspaceID: "workspace-b", Platform: "bluesky", AccountID: "did:plc:b", Slug: "b", AccessTokenEnc: []byte("token"), IsActive: true},
+		&models.Job{ID: "current-sweep", Type: JobTypeSweep, Payload: `{}`, Status: jobregistry.StatusProcessing, RunAt: now, MaxAttempts: 5, CreatedAt: now},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+	_, err := db.ExecContext(ctx, `
+		CREATE FUNCTION fail_bad_messaging_enqueue() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.type = 'messages_sync' AND NEW.payload->>'id' = 'account' THEN
+				RAISE EXCEPTION 'forced account enqueue failure';
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER fail_bad_messaging_enqueue_trg
+			BEFORE INSERT ON jobs FOR EACH ROW EXECUTE FUNCTION fail_bad_messaging_enqueue();
+	`)
+	require.NoError(t, err)
+
+	drainErr := errors.New("receipt drain failed")
+	s.SetReceiptDrainer(func(context.Context) error { return drainErr })
+
+	err = s.HandleJob(ctx, JobTypeSweep, "{}")
+	require.ErrorIs(t, err, drainErr)
+	require.ErrorContains(t, err, "forced account enqueue failure", "failing drain must not skip workspace refresh errors")
+
+	var pendingSweeps []models.Job
+	require.NoError(t, db.NewSelect().Model(&pendingSweeps).
+		Where("type = ? AND status = ?", JobTypeSweep, jobregistry.StatusPending).Scan(ctx))
+	require.Len(t, pendingSweeps, 1, "next sweep must be scheduled even when this sweep fails")
+	require.True(t, pendingSweeps[0].RunAt.Equal(now.Add(sweepInterval)))
+
+	// Retrying the failed sweep must coalesce onto the existing pending sweep.
+	require.Error(t, s.HandleJob(ctx, JobTypeSweep, "{}"))
+	pendingCount, err := db.NewSelect().Model((*models.Job)(nil)).
+		Where("type = ? AND status = ?", JobTypeSweep, jobregistry.StatusPending).Count(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, pendingCount)
+
+	var syncPayloads []string
+	require.NoError(t, db.NewSelect().Model((*models.Job)(nil)).Column("payload").
+		Where("type = ?", JobTypeMessagesSync).Scan(ctx, &syncPayloads))
+	syncedIDs := make([]string, 0, len(syncPayloads))
+	for _, raw := range syncPayloads {
+		var job subjectJob
+		require.NoError(t, json.Unmarshal([]byte(raw), &job))
+		syncedIDs = append(syncedIDs, job.ID)
+	}
+	require.ElementsMatch(t, []string{"account-good", "account-b"}, syncedIDs,
+		"healthy accounts in the same and later workspaces must still enqueue after %s fails", account.ID)
 }

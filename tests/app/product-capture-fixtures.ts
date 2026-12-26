@@ -653,12 +653,13 @@ function analyticsFixture() {
   ];
   const buildContentTrend = (segmentsByDay: TrendSegment[][]) =>
     segmentsByDay.map((segments, index) => {
-      const items = segments.map(([postIndex, value]) => ({
-        ...posts[postIndex],
-        account_id: connectedAccounts.find(({ platform }) => platform === posts[postIndex].platform)
-          ?.id,
-        value,
-      }));
+      const items = connectedAccounts.flatMap(({ id, platform, account_username }) => {
+        const values = segments.filter(([post]) => posts[post].platform === platform);
+        const value = values.reduce((total, [, gained]) => total + gained, 0);
+        return values.length
+          ? [{ key: id, account_id: id, label: `@${account_username}`, platform, value }]
+          : [];
+      });
       return {
         date: rangeDates[index],
         value: items.reduce((total, item) => total + item.value, 0),
@@ -667,7 +668,38 @@ function analyticsFixture() {
     });
   const viewTrend = buildContentTrend(viewSegments);
   const engagementTrend = buildContentTrend(engagementSegments);
-  return {
+  const topOf = (segments: TrendSegment[], from: string, to: string) => {
+    const gained = Map.groupBy(segments, ([post]) => post);
+    const ranked = [...gained]
+      .map(([post, values]) => ({
+        publication_id: posts[post].publication_id,
+        platforms: [posts[post].platform],
+        value: values.reduce((total, [, value]) => total + value, 0),
+      }))
+      .toSorted((left, right) => right.value - left.value);
+    const total = ranked.reduce((sum, { value }) => sum + value, 0);
+    return { from, to, gained: total, posts: ranked.slice(0, 2) };
+  };
+  const topPosts = (measure: string | null, step: number) => {
+    const segments = measure === "engagement" ? engagementSegments : viewSegments;
+    const days = segments.map((day, index) => topOf(day, rangeDates[index], rangeDates[index]));
+    const spans = [];
+    for (let start = 0; start < segments.length; start += step) {
+      const end = Math.min(segments.length, start + step);
+      spans.push(topOf(segments.slice(start, end).flat(), rangeDates[start], rangeDates[end - 1]));
+    }
+    return {
+      best_day: days.reduce((best, day) => (day.gained > best.gained ? day : best)),
+      spans,
+      posts: posts.map(({ publication_id, label, platform }) => ({
+        publication_id,
+        title: label,
+        published_at: "2026-07-20T09:00:00Z",
+        platforms: [platform],
+      })),
+    };
+  };
+  const overview = {
     generated_at: "2026-08-20T14:20:00Z",
     last_synced_at: "2026-08-20T14:18:00Z",
     range_days: 30,
@@ -888,6 +920,7 @@ function analyticsFixture() {
       },
     ],
   };
+  return { overview, topPosts };
 }
 
 export async function installLocalVideoWorkspace(page: Page, sourceBase64: string): Promise<void> {
@@ -1381,9 +1414,13 @@ export async function prepareProductPage({
   });
   await page.route("**/api/v1/account-features?**", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/v1/analytics**", async (route) => {
+    const { overview, topPosts } = analyticsFixture();
+    const { pathname, searchParams } = new URL(route.request().url());
     await route.fulfill({
       contentType: "application/json",
-      json: analyticsFixture(),
+      json: pathname.endsWith("/top-posts")
+        ? topPosts(searchParams.get("measure"), Number(searchParams.get("step") ?? 1))
+        : overview,
     });
   });
   await page.route(`**/api/v1/workspaces/${workspace.id}/setup`, async (route) => {

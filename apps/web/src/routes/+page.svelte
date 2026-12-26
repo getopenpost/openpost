@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { appEntryPath } from '#lib/app-navigation.ts';
+	import { hasStartReads } from '#lib/start-reads.ts';
 
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
 	if (openComposer) sidebarPreferences.requestComposer();
@@ -17,6 +18,21 @@
 		if (shallow && type === 'goto') return;
 		if (to?.url.pathname !== '/') sidebarPreferences.leaveComposer();
 	});
+
+	// The first screen of a visit arrives whole instead of filling in piece by piece. Its text box
+	// takes words meanwhile, and a slow read holds the rest back for a second at most.
+	const LONGEST_WAIT_MS = 1_000;
+	async function loadComposer() {
+		// Loaded apart from the page, so a visitor who is not signed in never downloads the composer.
+		const composer = await import('#lib/components/compose-shell.svelte');
+		const workspaceId = workspaceCtx.currentWorkspace?.id;
+		if (workspaceId && hasStartReads())
+			await Promise.race([
+				composer.loadComposerStart(workspaceId),
+				new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT_MS))
+			]);
+		return composer;
+	}
 
 	$effect(() => {
 		const workspace = workspaceCtx.currentWorkspace;
@@ -33,8 +49,7 @@
 
 <div class="flex flex-1 flex-col overflow-hidden max-md:overflow-clip">
 	{#if openComposer && workspaceCtx.currentWorkspace?.can_edit}
-		<!-- Loaded apart from the page, so a visitor who is not signed in never downloads the composer. -->
-		{#await import('#lib/components/compose-shell.svelte') then { default: ComposeShell }}
+		{#await loadComposer() then { default: ComposeShell }}
 			<ComposeShell />
 		{:catch}
 			<div class="mx-auto w-full max-w-lg px-4 py-12">

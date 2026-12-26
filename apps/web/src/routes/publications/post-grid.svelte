@@ -82,6 +82,7 @@
 										src={getAuthenticatedMediaURL(picture.poster_thumbnail_url)}
 										alt=""
 										loading="lazy"
+										decoding="async"
 										class="size-full object-cover"
 										onerror={() => missing.add(picture.id)}
 									/>

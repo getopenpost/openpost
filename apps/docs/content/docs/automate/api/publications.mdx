@@ -184,7 +184,7 @@ curl https://app.openpo.st/api/v1/publications/pub_.../validate \
   --data '{}'
 ```
 
-Send the `revision` from the latest response when you schedule, publish, cancel, update, or replace versions. This example publishes now, so its job can be polled to completion:
+Send the `revision` from the latest response when you schedule, publish, cancel, update, or replace versions. This example publishes now:
 
 ```sh
 curl https://app.openpo.st/api/v1/publications/pub_.../publish-now \
@@ -202,7 +202,7 @@ A `409` means the post changed after revision 3. Read it again before you write.
   it again.
 </Callout>
 
-To publish later, set `scheduled_at` to a future RFC 3339 time when you create or update the Publication, then call `/schedule` with the latest revision. Do not wait synchronously for that job: it stays pending until the scheduled time.
+To publish later, set `scheduled_at` to a future RFC 3339 time when you create or update the Publication, then call `/schedule` with the latest revision. Do not wait for the result in the same request: delivery starts at the scheduled time.
 
 ## Find the next scheduled posts
 
@@ -210,7 +210,7 @@ Use `GET /publications?workspace_id=ws_...&status=scheduled&calendar_order=true&
 
 ## Inspect each destination
 
-Read `GET /publications/{id}` after the job finishes. Check each Rendition's status, provider URL, and error fields. Use `GET /publications/{id}/events` when you need the ordered lifecycle history.
+Each Rendition is sent by its own job, so one network can finish while another still processes a video. Read `GET /publications/{id}` until its `status` is `published` or `failed`, then check each Rendition's status, provider URL, and error fields. A Rendition with `next_reconciliation_at` is waiting for its network, and OpenPost checks it again at that time. Use `GET /publications/{id}/events` when you need the ordered lifecycle history.
 
 Start with the [create Publication reference](/api-reference/publications/create-publication), then use the operation list to find update bodies, Rendition fields, filters, cancellation, deletion, and failed-destination retries.
 

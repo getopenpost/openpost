@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/capabilities"
 )
 
 // ErrorModel is the RFC 9457 problem details body for every product API
@@ -14,7 +15,8 @@ import (
 // is the human explanation and may change wording.
 type ErrorModel struct {
 	huma.ErrorModel
-	Code string `json:"code" example:"not_found" doc:"A stable, machine-readable error code. Clients branch on this value rather than on detail text."`
+	Code   string                         `json:"code" example:"not_found" doc:"A stable, machine-readable error code. Clients branch on this value rather than on detail text."`
+	Issues []capabilities.ValidationIssue `json:"issues,omitempty" doc:"What stops a post from going out, for each account and field, when a request to publish or schedule it is refused."`
 }
 
 // Stable problem codes. Status-derived codes cover errors without a more

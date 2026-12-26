@@ -46,8 +46,12 @@ type Service struct{ db *bun.DB }
 func NewService(db *bun.DB) *Service { return &Service{db: db} }
 
 func (s *Service) Generate(ctx context.Context, identity EditorIdentity, generator ai.Generator, request ai.GenerateRequest) (ai.GenerateResult, error) {
+	// An explicit receipt (for example a rewrite) takes precedence over the feature default.
+	if tracked, ok := generator.(trackedGenerator); ok {
+		generator = tracked.generator
+	}
 	var result ai.GenerateResult
-	err := s.record(ctx, identity, request.Model, func() (providerCall, error) {
+	err := s.record(ctx, identity, request.Model, providerName(generator), func() (providerCall, error) {
 		var err error
 		result, err = generator.Generate(ctx, request)
 		return providerCall{model: result.Model, requestID: result.RequestID, usage: result.Usage}, err
@@ -59,7 +63,7 @@ func (s *Service) Generate(ctx context.Context, identity EditorIdentity, generat
 // structured one, before the caller reads any of its tool calls.
 func (s *Service) Chat(ctx context.Context, identity EditorIdentity, chatter ai.Chatter, request ai.ChatRequest, onText func(string)) (ai.ChatResult, error) {
 	var result ai.ChatResult
-	err := s.record(ctx, identity, request.Model, func() (providerCall, error) {
+	err := s.record(ctx, identity, request.Model, providerName(chatter), func() (providerCall, error) {
 		var err error
 		result, err = chatter.Chat(ctx, request, onText)
 		return providerCall{model: result.Model, requestID: result.RequestID, usage: result.Usage}, err
@@ -74,8 +78,8 @@ type providerCall struct {
 
 // record stores the attempt before dispatch and its outcome afterwards, even
 // when the browser has already gone.
-func (s *Service) record(ctx context.Context, identity EditorIdentity, model string, dispatch func() (providerCall, error)) error {
-	call := EditorCall{ID: uuid.NewString(), WorkspaceID: identity.WorkspaceID, UserID: identity.UserID, ProjectID: identity.ProjectID, RunID: identity.RunID, Step: identity.Step, Operation: identity.Operation, RequestedModel: model, State: "dispatched", CreatedAt: time.Now().UTC()}
+func (s *Service) record(ctx context.Context, identity EditorIdentity, model, provider string, dispatch func() (providerCall, error)) error {
+	call := EditorCall{ID: uuid.NewString(), WorkspaceID: identity.WorkspaceID, UserID: identity.UserID, ProjectID: identity.ProjectID, RunID: identity.RunID, Step: identity.Step, Provider: provider, Operation: identity.Operation, RequestedModel: model, State: "dispatched", CreatedAt: time.Now().UTC()}
 	if err := s.db.NewSelect().Table("workspaces").Column("organization_id").Where("id = ?", identity.WorkspaceID).Scan(ctx, &call.OrganizationID); err != nil {
 		return err
 	}

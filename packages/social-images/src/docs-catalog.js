@@ -1340,7 +1340,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/ai.mdx",
     "title": "AI providers",
-    "description": "Connect OpenRouter or your own OpenAI-compatible gateway for post drafts and alt text, and fal for image generation.",
+    "description": "Connect OpenAI directly for writing, decisions and images, or configure OpenRouter, a custom gateway and fal.",
     "route": "/self-hosting/ai",
     "agentRepresentation": {
       "membership": "ordinary"

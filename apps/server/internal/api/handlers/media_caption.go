@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/imagecaption"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -96,7 +97,7 @@ func (h *MediaHandler) generateMediaAltText(
 
 	requestCtx, cancel := context.WithTimeout(ctx, imageCaptionRequestTimeout)
 	defer cancel()
-	generated, err := captioner.Caption(requestCtx, imagecaption.Input{
+	generated, err := captioner.Caption(aiusage.WithActor(requestCtx, media.WorkspaceID, userID), imagecaption.Input{
 		Image:       thumbnail,
 		MIMEType:    "image/jpeg",
 		Locale:      input.Body.Locale,

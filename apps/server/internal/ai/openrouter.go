@@ -57,6 +57,7 @@ type OpenRouterConfig struct {
 }
 
 type OpenRouter struct {
+	direct             bool
 	client             openai.Client
 	decisionHTTPClient HTTPClient
 	customEndpoint     bool
@@ -81,10 +82,11 @@ type openRouterChatChoice struct {
 }
 
 type openRouterCompletionUsage struct {
-	PromptTokens     int64    `json:"prompt_tokens"`
-	CompletionTokens int64    `json:"completion_tokens"`
-	TotalTokens      int64    `json:"total_tokens"`
-	Cost             *float64 `json:"cost"`
+	Details          cacheTokens `json:"prompt_tokens_details"`
+	PromptTokens     int64       `json:"prompt_tokens"`
+	CompletionTokens int64       `json:"completion_tokens"`
+	TotalTokens      int64       `json:"total_tokens"`
+	Cost             *float64    `json:"cost"`
 }
 
 var _ Generator = (*OpenRouter)(nil)
@@ -151,18 +153,29 @@ func NewOpenRouter(config OpenRouterConfig) (*OpenRouter, error) {
 	}, nil
 }
 
-func (o *OpenRouter) SupportsWebSearch() bool { return !o.customEndpoint }
+func (o *OpenRouter) SupportsWebSearch() bool { return o.direct || !o.customEndpoint }
 
 func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (GenerateResult, error) {
+	if o.direct {
+		if request.WebSearch.Enabled {
+			return o.research(ctx, request)
+		}
+		if request.ReasoningEffort == ReasoningEffortMinimal {
+			request.ReasoningEffort = ReasoningEffortLow
+		}
+	}
 	chatRequest, requestOptions, err := buildOpenRouterRequest(request, o.provider, o.requireZDR, o.customEndpoint)
 	if err != nil {
 		return GenerateResult{}, err
 	}
 
+	if o.direct {
+		requestOptions = append(requestOptions, option.WithMaxRetries(0), option.WithJSONSet("store", false))
+	}
 	var response openRouterChatCompletion
 	requestOptions = append(requestOptions, option.WithResponseBodyInto(&response))
 	_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
-	if err != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+	if err != nil && !o.direct && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		// The SDK exhausted its retry scope before the feature request budget.
 		// Start one fresh read-only generation while the caller can still wait.
 		response = openRouterChatCompletion{}
@@ -179,18 +192,21 @@ func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (Gen
 		if err != nil {
 			return GenerateResult{}, err
 		}
+		if o.direct {
+			requestOptions = append(requestOptions, option.WithMaxRetries(0), option.WithJSONSet("store", false))
+		}
 		chatRequest.ResponseFormat.OfJSONObject = &shared.ResponseFormatJSONObjectParam{}
 		response = openRouterChatCompletion{}
 		requestOptions = append(requestOptions, option.WithResponseBodyInto(&response))
 		_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
 	}
 	if err != nil {
-		return GenerateResult{}, sanitizeOpenRouterError(err)
+		return GenerateResult{}, o.providerError(err)
 	}
 
 	text := extractOpenRouterText(response)
 	if text == "" {
-		return GenerateResult{}, ErrEmptyResponse
+		return GenerateResult{Model: response.Model, RequestID: response.ID, Usage: o.completionUsage(request.Model, response.Usage)}, ErrEmptyResponse
 	}
 	model := strings.TrimSpace(response.Model)
 	if model == "" {
@@ -201,7 +217,7 @@ func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (Gen
 		Text:      text,
 		Model:     model,
 		RequestID: response.ID,
-		Usage:     openRouterUsage(response.Usage),
+		Usage:     o.completionUsage(request.Model, response.Usage),
 	}, nil
 }
 

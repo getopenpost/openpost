@@ -23,11 +23,9 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 	if json.Unmarshal([]byte(payload), &input) != nil || input.RunID == "" {
 		return ErrInvalid
 	}
-	if !s.Available() {
+	if s == nil || s.storage == nil || s.importer == nil {
 		return ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
 	var stored record
 	if err := s.db.NewSelect().Model(&stored).Where("id = ?", input.RunID).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -36,11 +34,21 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 		return err
 	}
 	if terminal(stored.State) && (stored.ProviderRequestID == "" || stored.BillingState != "pending") {
-		return nil
+		return s.clearStaging(ctx, &stored)
 	}
+	return s.advanceLeased(ctx, &stored)
+}
+
+func (s *Service) advanceLeased(ctx context.Context, stored *record) error {
+	timeout := 2 * time.Minute
+	if stored.imageProvider() == "openai" {
+		timeout = 4*time.Minute + 30*time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	now := time.Now().UTC()
 	token := uuid.NewString()
-	leaseUntil := now.Add(3 * time.Minute)
+	leaseUntil := now.Add(timeout + time.Minute)
 	claim, err := s.db.NewUpdate().Model((*record)(nil)).Set("lease_token = ?", token).Set("lease_expires_at = ?", leaseUntil).Where("id = ? AND (lease_expires_at IS NULL OR lease_expires_at < ?)", stored.ID, now).Exec(ctx)
 	if err != nil {
 		return err
@@ -59,10 +67,13 @@ func (s *Service) HandleJob(ctx context.Context, payload string) error {
 		_, _ = s.db.NewUpdate().Model((*record)(nil)).Set("lease_token = ''").Set("lease_expires_at = NULL").Where("id = ? AND lease_token = ?", stored.ID, token).Exec(finish)
 	}()
 	// Re-read after claiming, since another completed lease may race.
-	if err = s.db.NewSelect().Model(&stored).Where("id = ? AND lease_token = ?", stored.ID, token).Scan(ctx); err != nil {
+	if err = s.db.NewSelect().Model(stored).Where("id = ? AND lease_token = ?", stored.ID, token).Scan(ctx); err != nil {
 		return err
 	}
-	return s.advance(ctx, &stored)
+	if err := s.advance(ctx, stored); err != nil {
+		return err
+	}
+	return s.clearStaging(ctx, stored)
 }
 
 func terminal(state string) bool {
@@ -70,6 +81,9 @@ func terminal(state string) bool {
 }
 
 func (s *Service) advance(ctx context.Context, stored *record) error {
+	if stored.imageProvider() == "fal" && s.provider == nil {
+		return ErrUnavailable
+	}
 	if terminal(stored.State) {
 		return s.reconcileCost(ctx, stored)
 	}
@@ -78,6 +92,19 @@ func (s *Service) advance(ctx context.Context, stored *record) error {
 	if json.Unmarshal([]byte(stored.RequestJSON), &request) != nil || json.Unmarshal([]byte(stored.AuthorityJSON), &authority) != nil {
 		return s.fail(ctx, stored, "The saved image request is invalid.")
 	}
+	if stored.imageProvider() == "openai" {
+		if stored.State != "queued" || stored.ProviderRequestID != "" {
+			return s.recoverOpenAI(ctx, stored, request, authority)
+		}
+		if s.direct == nil {
+			return ErrUnavailable
+		}
+		return s.submit(ctx, stored, request, authority)
+	}
+	return s.advanceFal(ctx, stored, request, authority)
+}
+
+func (s *Service) advanceFal(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority) error {
 	if stored.State == "submitting" && stored.ProviderRequestID == "" {
 		stored.State, stored.ErrorMessage, stored.BillingState = "unknown", "The provider may have accepted this request, but its receipt was not received. Check fal before starting another generation.", "unknown"
 		return s.end(ctx, stored)
@@ -117,15 +144,22 @@ func (s *Service) submit(ctx context.Context, stored *record, request ImageGener
 	if err != nil {
 		return s.fail(ctx, stored, "The source image or selection is no longer available or exceeds the image limits.")
 	}
+	model, operation := stored.Endpoint, request.Operation
+	if stored.imageProvider() == "openai" {
+		model, operation = request.Model, "image_"+request.Operation
+	}
 	stored.State = "submitting"
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := aiusage.RecordImageDispatch(ctx, tx, aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, ProjectID: stored.ProjectID, RunID: "image:" + stored.ID}, authority.OrganizationID, stored.Endpoint, request.Operation); err != nil {
+		if err := aiusage.RecordImageDispatch(ctx, tx, aiusage.EditorIdentity{WorkspaceID: stored.WorkspaceID, UserID: stored.UserID, ProjectID: stored.ProjectID, RunID: "image:" + stored.ID}, authority.OrganizationID, stored.imageProvider(), model, operation); err != nil {
 			return err
 		}
 		return saveRecord(ctx, tx, stored)
 	})
 	if err != nil {
 		return err
+	}
+	if stored.imageProvider() == "openai" {
+		return s.submitOpenAI(ctx, stored, input, request, authority)
 	}
 	receipt, submitErr := s.provider.SubmitImage(ctx, input)
 	// Persist receipts even if the worker is shutting down or the request timed out.
@@ -155,7 +189,11 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 	if err != nil {
 		return s.deliveryFailure(ctx, stored)
 	}
-	content, err = outputPNG(content, request)
+	return s.importPixels(ctx, stored, request, authority, content)
+}
+
+func (s *Service) importPixels(ctx context.Context, stored *record, request ImageGenerationRequest, authority workspaceaccess.StoredAuthority, content []byte) error {
+	content, err := outputPNG(content, request)
 	if err != nil {
 		return s.fail(ctx, stored, "The generated image could not be safely decoded.")
 	}
@@ -166,7 +204,7 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 	if !decision.Allowed {
 		return s.fail(ctx, stored, "Workspace access changed before the image could be saved.")
 	}
-	media, err := s.importer.ImportGeneratedImage(ctx, MediaImport{WorkspaceID: stored.WorkspaceID, ParentMediaID: stored.SourceMediaID, ProjectID: request.ProjectID, PageID: request.PageID, RunID: stored.ID, Recipe: recipeJSON(request, stored.ProviderRequestID), Content: content})
+	media, err := s.importer.ImportGeneratedImage(ctx, MediaImport{Provider: stored.imageProvider(), WorkspaceID: stored.WorkspaceID, ParentMediaID: stored.SourceMediaID, ProjectID: request.ProjectID, PageID: request.PageID, RunID: stored.ID, Recipe: recipeJSON(request, stored.ProviderRequestID), Content: content})
 	if err != nil {
 		return s.deliveryFailure(ctx, stored)
 	}
@@ -179,9 +217,12 @@ func (s *Service) importResult(ctx context.Context, stored *record, request Imag
 
 func (s *Service) deliveryFailure(ctx context.Context, stored *record) error {
 	if time.Since(stored.CreatedAt) > 24*time.Hour {
+		if stored.State == "submitting" {
+			return s.finishOpenAIError(ctx, stored, ai.ImageResponse{}, ErrPending)
+		}
 		return s.fail(ctx, stored, "The generated image could not be saved. The provider receipt and any reported cost are retained.")
 	}
-	stored.ErrorMessage = "The image is ready at fal. OpenPost is retrying the download or Media save without generating again."
+	stored.ErrorMessage = "OpenPost is retrying the Media save without generating again."
 	if err := s.save(ctx, stored); err != nil {
 		return err
 	}
@@ -190,7 +231,7 @@ func (s *Service) deliveryFailure(ctx context.Context, stored *record) error {
 
 func (s *Service) fail(ctx context.Context, stored *record, message string) error {
 	stored.State, stored.ErrorMessage = "failed", message
-	if stored.ProviderRequestID == "" {
+	if stored.ProviderRequestID == "" && stored.BillingState == "pending" {
 		stored.BillingState = "not_charged"
 	}
 	if err := s.end(ctx, stored); err != nil {
@@ -200,7 +241,7 @@ func (s *Service) fail(ctx context.Context, stored *record, message string) erro
 }
 
 func (s *Service) reconcileCost(ctx context.Context, stored *record) error {
-	if stored.ProviderRequestID == "" || stored.BillingState != "pending" {
+	if stored.imageProvider() == "openai" || stored.ProviderRequestID == "" || stored.BillingState != "pending" {
 		return nil
 	}
 	cost, err := s.provider.ImageCost(ctx, stored.Endpoint, stored.ProviderRequestID)
@@ -250,4 +291,11 @@ func saveOutcome(ctx context.Context, tx bun.Tx, stored *record) error {
 		return err
 	}
 	return aiusage.SetImageOutcome(ctx, tx, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
+}
+
+func (r *record) imageProvider() string {
+	if r.Endpoint == ai.OpenAIImageEndpoint(false) || r.Endpoint == ai.OpenAIImageEndpoint(true) {
+		return "openai"
+	}
+	return "fal"
 }

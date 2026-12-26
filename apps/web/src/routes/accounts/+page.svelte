@@ -20,6 +20,7 @@
 		rememberAccountManagementContinuation
 	} from '#lib/account-management-route.ts';
 	import AccountManagement from '#lib/components/account-management.svelte';
+	import AccountFeatureSetupDialog from '#lib/components/account-feature-setup-dialog.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import {
 		getSettingsInitialLoadPlan,
@@ -36,6 +37,8 @@
 	const isZernioReturn = $derived(isZernioCallback(accountsURL().searchParams));
 
 	let accountFeedback = $state<AccountManagementFeedback | null>(null);
+	/** Accounts that came back from their network, until someone chooses what they sync. */
+	let featureSetup = $state.raw<{ workspaceId: string; accountIds: string[] } | null>(null);
 	let handledAccountURL = '';
 	let accountURLRequestSequence = 0;
 	let active = true;
@@ -120,9 +123,16 @@
 					selectionIsCurrent: isCurrentRequest
 				});
 			}
+			if (isCurrentRequest()) askWhatToSync(interpreted.setupAccountIDs ?? []);
 		} catch (error) {
 			if (isCurrentRequest()) console.error('Failed to restore OAuth workspace:', error);
 		}
+	}
+
+	function askWhatToSync(accountIds: string[]) {
+		const workspace = workspaceCtx.currentWorkspace;
+		if (accountIds.length > 0 && workspace?.can_edit)
+			featureSetup = { workspaceId: workspace.id, accountIds };
 	}
 
 	async function completeZernio(state: string, isCurrent: () => boolean) {
@@ -154,7 +164,7 @@
 				accountFeedback = { tone: 'success', message: m.accounts_zernio_connect_success() };
 				if (data.open_fresh_composer) {
 					await goto(resolveAppPath(accountConnectionHref(data)), { replace: true });
-				}
+				} else askWhatToSync(data.account_ids);
 				return;
 			}
 			accountFeedback = {
@@ -201,4 +211,7 @@
 		onContinue={continueAccountConnection}
 		onAccountsChanged={() => ui.refreshWorkspaceSetup()}
 	/>
+	{#if featureSetup}
+		<AccountFeatureSetupDialog {...featureSetup} onDone={() => (featureSetup = null)} />
+	{/if}
 </PageContainer>

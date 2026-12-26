@@ -160,7 +160,11 @@ describe('account OAuth callback selection flow', () => {
 		await screen.getByRole('radio', { name: /OpenPost Page/ }).click();
 		await screen.getByRole('button', { name: 'Connect selected account' }).click();
 
-		await vi.waitFor(() => expect(mocks.goto).toHaveBeenCalledWith('/settings?tab=accounts'));
+		await vi.waitFor(() =>
+			expect(mocks.goto).toHaveBeenCalledWith(
+				'/settings?tab=accounts&workspace_id=workspace_123&setup_accounts=saved_account'
+			)
+		);
 		expect(screen.container.textContent).not.toContain('Account connected');
 	});
 

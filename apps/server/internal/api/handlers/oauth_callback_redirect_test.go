@@ -113,7 +113,12 @@ func TestOAuthCallbackReauthorizationOfInactiveDestinationReturnsToAccounts(t *t
 	t.Cleanup(func() { _ = result.Body.Close() })
 
 	require.Equal(t, http.StatusTemporaryRedirect, result.StatusCode)
-	require.Equal(t, "https://app.openpost.test/settings?tab=accounts", result.Header.Get("Location"))
+	location, err := url.Parse(result.Header.Get("Location"))
+	require.NoError(t, err)
+	require.Equal(t, "https://app.openpost.test/settings", location.Scheme+"://"+location.Host+location.Path)
+	require.Equal(t, "accounts", location.Query().Get("tab"))
+	require.Equal(t, "ws-1", location.Query().Get("workspace_id"))
+	require.Equal(t, "inactive-destination", location.Query().Get("setup_accounts"))
 }
 
 func TestOAuthCallbackProviderCancellationPreservesWorkspaceScope(t *testing.T) {

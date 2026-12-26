@@ -48,4 +48,16 @@ describe('interpretAccountManagementURL', () => {
 			diagnostic
 		});
 	});
+
+	it('reads which accounts just came back and leaves a clean address', () => {
+		const url = new URL(
+			'https://app.example/accounts?workspace_id=ws-1&setup_accounts=facebook-1,instagram-1#list'
+		);
+		expect(interpretAccountManagementURL(url)).toEqual({
+			feedback: null,
+			workspaceID: 'ws-1',
+			cleanHref: '/accounts#list',
+			setupAccountIDs: ['facebook-1', 'instagram-1']
+		});
+	});
 });

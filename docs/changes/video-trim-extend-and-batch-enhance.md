@@ -1,4 +1,4 @@
-### Improved
+### Changed
 
 - AI assistants can now make a video clip longer again, and move the clips after it, when trimming.
 - AI assistants can now upscale or smooth several video clips at once.

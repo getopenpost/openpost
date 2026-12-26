@@ -13,11 +13,15 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/posttext"
+	"github.com/openpost/backend/internal/services/outgoing"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/publicationsource"
 	"github.com/openpost/backend/internal/services/publicationtracking"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 )
 
 func providerReadinessExecutionIntent(
@@ -80,27 +84,49 @@ func (h *PublicationHandler) refreshPublicationPublicMedia(ctx context.Context, 
 	return nil
 }
 
+// validateDynamicPublicationCapabilities asks each network what the account
+// allows right now. Network latency dominates, so destinations run together;
+// issues keep destination order.
 func (h *PublicationHandler) validateDynamicPublicationCapabilities(ctx context.Context, snapshot publicationValidationSnapshot) []capabilities.ValidationIssue {
-	var issues []capabilities.ValidationIssue
+	found := make([][]capabilities.ValidationIssue, len(snapshot.destinations))
+	var group errgroup.Group
+	group.SetLimit(accountLookupConcurrency)
 	for i := range snapshot.destinations {
 		destination := &snapshot.destinations[i]
 		if destination.account.ID == "" || (destination.account.PublishingConnectionID != "" && destination.account.Platform != capabilities.ProviderTikTok) {
 			continue
 		}
-		result, problem := h.refreshDestinationCapabilities(ctx, destination)
-		if problem != nil {
-			issues = append(issues, *problem)
-		}
-		if result == nil {
-			continue
-		}
+		group.Go(func() error {
+			found[i] = h.validateDynamicDestination(ctx, destination)
+			return nil
+		})
+	}
+	_ = group.Wait()
+	return slices.Concat(found...)
+}
+
+func (h *PublicationHandler) validateDynamicDestination(ctx context.Context, destination *validationDestination) []capabilities.ValidationIssue {
+	var issues []capabilities.ValidationIssue
+	result, problem := h.refreshDestinationCapabilities(ctx, destination)
+	if problem != nil {
+		issues = append(issues, *problem)
+	}
+	if result != nil {
 		for position, segment := range destination.segments {
-			settings := mergePublicationSettings(destination.settings, segment.Settings)
-			issues = append(issues, dynamicSettingIssues(destination.rendition, segment.ID, settings, *result)...)
-			issues = append(issues, validateDynamicConstraints(destination.rendition, segment, position, settings, result.Constraints)...)
+			issues = append(issues, dynamicSettingIssues(destination.rendition, segment.ID, segment.Settings, *result)...)
+			issues = append(issues, validateDynamicConstraints(destination.rendition, segment, position, segment.Settings, result.Constraints)...)
 		}
 	}
+	nameIssueAccount(issues, destination.rendition)
 	return issues
+}
+
+// nameIssueAccount says whose version has these problems. Two accounts of one
+// network can differ, so the network alone does not tell.
+func nameIssueAccount(issues []capabilities.ValidationIssue, rendition models.Rendition) {
+	for i := range issues {
+		issues[i].SocialAccountID = rendition.SocialAccountID
+	}
 }
 
 func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context, destination *validationDestination) (*platform.AccountCapabilityResult, *capabilities.ValidationIssue) {
@@ -292,17 +318,96 @@ func dynamicOptionSettingKey(source string) string {
 }
 
 type publicationValidationSnapshot struct {
-	trackedLinks      []publicationtracking.Problem
-	destinations      []validationDestination
-	canonicalSegments []models.PublicationSegment
+	trackedLinks []publicationtracking.Problem
+	destinations []validationDestination
 }
 
 type validationDestination struct {
 	rendition models.Rendition
 	account   models.SocialAccount
-	segments  []RenditionSegmentResponse
-	media     []MediaSummary
-	settings  map[string]any
+	// segments hold what the account will send, with its settings underneath.
+	segments []RenditionSegmentResponse
+	media    []MediaSummary
+	settings map[string]any
+	// problems are the parts of a segment that cannot be sent as they are.
+	problems []capabilities.ValidationIssue
+}
+
+// checkFiles reports files that cannot go out: the media of each post and the
+// covers, thumbnails and captions its settings name.
+func (destination *validationDestination) checkFiles(chosen map[string]string) {
+	for i, segment := range destination.segments {
+		report := func(field, message string) {
+			issue := dynamicSegmentIssue(destination.rendition, segment.ID, "media_unavailable", message, field)
+			setIssueSegmentPosition(&issue, segment.ID, i)
+			destination.problems = append(destination.problems, issue)
+		}
+		media := deliveredSegmentMedia(segment)
+		if strings.HasPrefix(segment.ID, "legacy:") {
+			media = destination.media
+		}
+		for _, item := range media {
+			if item.Problem != "" {
+				report("media", item.Problem)
+			}
+		}
+		files := outgoing.FileIDs(segment.Settings)
+		for _, key := range slices.Sorted(maps.Keys(files)) {
+			if problem := chosen[files[key]]; problem != "" {
+				report(key, problem)
+			}
+		}
+	}
+}
+
+// resolveOutgoing replaces stored text and settings with what goes out.
+func (destination *validationDestination) resolveOutgoing(source outgoing.Source, postName string, rows []models.RenditionSegment) {
+	version := outgoing.Version{
+		PostName: postName, Rendition: &destination.rendition, Account: &destination.account,
+		Settings: destination.settings, Posts: len(rows),
+	}
+	for i := range destination.segments {
+		segment := &destination.segments[i]
+		stored := models.RenditionSegment{Body: segment.Body, Title: segment.Title, Description: segment.Description}
+		post := version.Stored(stored, segment.Settings)
+		if len(rows) > 0 {
+			resolved, err := source.Post(version, rows[i], segment.Settings, len(deliveredSegmentMedia(*segment)))
+			if err != nil {
+				issue := outgoingIssue(destination.rendition, segment.ID, err)
+				setIssueSegmentPosition(&issue, segment.ID, i)
+				destination.problems = append(destination.problems, issue)
+			} else {
+				post = resolved
+			}
+		}
+		delete(post.Settings, posttext.NativeSettingsKey)
+		segment.Body, segment.Title, segment.Description, segment.Settings = post.Body, post.Title, post.Description, post.Settings
+	}
+}
+
+func outgoingIssue(rendition models.Rendition, segmentID string, err error) capabilities.ValidationIssue {
+	if errors.Is(err, publicationsource.ErrTrackedLinks) || errors.Is(err, publicationsource.ErrTrackedLinkText) {
+		return trackedLinkIssue(rendition, segmentID, err)
+	}
+	issue := capabilities.ValidationIssue{
+		Severity: "error", Code: "mention_choice_invalid", Field: "mentions", Message: err.Error(),
+		Provider: rendition.Platform, Scope: capabilities.SettingScopeSegment, ScopeID: segmentID,
+	}
+	var problem *outgoing.Error
+	if !errors.As(err, &problem) {
+		return issue
+	}
+	issue.Message = problem.Err.Error()
+	switch problem.Part {
+	case outgoing.PartPoll:
+		issue.Code, issue.Field = "poll_resolution_required", "poll"
+	case outgoing.PartJoinedPoll:
+		issue.Code, issue.Field = "poll_join_conflict", "poll"
+	case outgoing.PartLink:
+		issue.Code, issue.Field = "link_choice_invalid", "url"
+	case outgoing.PartText, outgoing.PartMentions, outgoing.PartCaption:
+	}
+	return issue
 }
 
 func (h *PublicationHandler) loadPublicationValidationSnapshotWithDB(ctx context.Context, db bun.IDB, publicationID string) (publicationValidationSnapshot, error) {
@@ -324,6 +429,14 @@ func (h *PublicationHandler) loadPublicationValidationSnapshotWithDB(ctx context
 	if err != nil {
 		return publicationValidationSnapshot{}, err
 	}
+	source, err := outgoing.NewSource(canonicalSegments)
+	if err != nil {
+		return publicationValidationSnapshot{}, err
+	}
+	var post models.Publication
+	if err := db.NewSelect().Model(&post).Column("title", "workspace_id").Where("id = ?", publicationID).Scan(ctx); err != nil {
+		return publicationValidationSnapshot{}, err
+	}
 	destinations := make([]validationDestination, len(renditions))
 	for i, rendition := range renditions {
 		settings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
@@ -335,13 +448,34 @@ func (h *PublicationHandler) loadPublicationValidationSnapshotWithDB(ctx context
 			media:    mediaByRendition[rendition.ID],
 			segments: renditionSegmentResponses(rendition, renditionSegments[rendition.ID], mediaBySegment),
 		}
+		destinations[i].resolveOutgoing(source, post.Title, renditionSegments[rendition.ID])
+	}
+	if err := checkDestinationFiles(ctx, db, post.WorkspaceID, destinations); err != nil {
+		return publicationValidationSnapshot{}, err
 	}
 	trackedLinks, err := publicationtracking.Check(ctx, db, publicationID, nil)
 	if err != nil && !errors.Is(err, publicationtracking.ErrUnavailable) {
 		// Undecodable choices are reported on each output below.
 		return publicationValidationSnapshot{}, err
 	}
-	return publicationValidationSnapshot{destinations: destinations, canonicalSegments: canonicalSegments, trackedLinks: trackedLinks}, nil
+	return publicationValidationSnapshot{destinations: destinations, trackedLinks: trackedLinks}, nil
+}
+
+func checkDestinationFiles(ctx context.Context, db bun.IDB, workspaceID string, destinations []validationDestination) error {
+	var ids []string
+	for _, destination := range destinations {
+		for _, segment := range destination.segments {
+			ids = slices.AppendSeq(ids, maps.Values(outgoing.FileIDs(segment.Settings)))
+		}
+	}
+	chosen, err := outgoing.FileProblems(ctx, db, workspaceID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range destinations {
+		destinations[i].checkFiles(chosen)
+	}
+	return nil
 }
 
 func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, db bun.IDB, publicationID string) ([]capabilities.ValidationIssue, error) {
@@ -353,24 +487,21 @@ func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, 
 }
 
 func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capabilities.ValidationIssue {
-	canonicalSegments := snapshot.canonicalSegments
 	issues := []capabilities.ValidationIssue{}
 	for i := range snapshot.destinations {
-		destination := &snapshot.destinations[i]
+		destination, start := &snapshot.destinations[i], len(issues)
 		rendition, account, segments := destination.rendition, destination.account, destination.segments
 		segmentMedia, destinationMedia := renditionSegmentMedia(segments, destination.media)
-		if len(destinationMedia) == 0 && !slices.ContainsFunc(segments, func(segment RenditionSegmentResponse) bool {
-			return segmentSaysSomething(segment, destination.settings)
-		}) {
+		if len(destinationMedia) == 0 && !slices.ContainsFunc(segments, segmentSaysSomething) {
 			issues = append(issues, dynamicPublicationIssue(rendition, "content_required", "Add text or media", "body"))
 		}
+		if len(segments) > 1 && capabilities.TakesOnePost(rendition.Platform) {
+			issues = append(issues, dynamicPublicationIssue(rendition, "thread_unsupported", "This network takes one post at a time. Join the thread into one post or remove the others.", "segments"))
+		}
+		issues = append(issues, destination.problems...)
 		for segmentIndex, segment := range segments {
-			issues = append(issues, validatePublicationPoll(rendition, segment, canonicalSegments, len(segments))...)
-			issues = append(issues, validatePublicationMentions(rendition, account, segment, canonicalSegments, len(segments))...)
-			segment = projectSegmentMentionText(segment, rendition, account, canonicalSegments, len(segments))
-			segmentSettings := mergePublicationSettings(destination.settings, segment.Settings)
-			issues = append(issues, validateTextCardOutput(rendition, segment, segmentSettings)...)
-			segmentIssues := validateRenditionOutput(account, rendition, segment, len(segments), capabilityMediaFromSummaries(segmentMedia[segmentIndex]), destinationMedia, segmentSettings)
+			issues = append(issues, validateTextCardOutput(rendition, segment)...)
+			segmentIssues := validateRenditionOutput(account, rendition, segment, len(segments), capabilityMediaFromSummaries(segmentMedia[segmentIndex]), destinationMedia)
 			for index := range segmentIssues {
 				setIssueSegmentPosition(&segmentIssues[index], segment.ID, segmentIndex)
 				segmentIssues[index].Scope = capabilities.SettingScopeSegment
@@ -408,6 +539,7 @@ func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capab
 				issues = append(issues, trackedLinkIssue(rendition, "", problem.Err))
 			}
 		}
+		nameIssueAccount(issues[start:], rendition)
 	}
 	return issues
 }
@@ -729,27 +861,29 @@ func publicationValidationError(issues []capabilities.ValidationIssue) error {
 			messages[index] += "."
 		}
 	}
-	return publicationBlockedError(strings.Join(messages, " "))
+	return &publicationBlockedError{message: strings.Join(messages, " "), issues: issues}
 }
 
 // publicationBlockedError says what stops a post. It
 // matches errPublicationValidationBlocked, which only says that something does.
-type publicationBlockedError string
+type publicationBlockedError struct {
+	message string
+	issues  []capabilities.ValidationIssue
+}
 
-func (e publicationBlockedError) Error() string { return string(e) }
+func (e *publicationBlockedError) Error() string { return e.message }
 
-func (e publicationBlockedError) Is(target error) bool {
+func (e *publicationBlockedError) Is(target error) bool {
 	return target == errPublicationValidationBlocked
 }
 
 // segmentSaysSomething ignores the title: the composer names every wordless
 // draft, so a title alone is not a post.
-func segmentSaysSomething(segment RenditionSegmentResponse, destinationSettings map[string]any) bool {
+func segmentSaysSomething(segment RenditionSegmentResponse) bool {
 	if strings.TrimSpace(segment.Body+segment.URL+segment.Description) != "" {
 		return true
 	}
-	settings := mergePublicationSettings(destinationSettings, segment.Settings)
-	return strings.TrimSpace(settingx.String(settings, "poll_options")) != "" || settings["poll"] != nil
+	return strings.TrimSpace(settingx.String(segment.Settings, "poll_options")) != "" || segment.Settings["poll"] != nil
 }
 
 func hasBlockingIssues(issues []capabilities.ValidationIssue) bool {
@@ -761,14 +895,12 @@ func hasBlockingIssues(issues []capabilities.ValidationIssue) bool {
 	return false
 }
 
-func validateRenditionOutput(account models.SocialAccount, rendition models.Rendition, segment RenditionSegmentResponse, count int, media, destinationMedia []capabilities.MediaItem, settings map[string]any) []capabilities.ValidationIssue {
-	title := publicationFirstNonEmpty(segment.Title, rendition.Title)
-	description := publicationFirstNonEmpty(segment.Description, rendition.Description)
+func validateRenditionOutput(account models.SocialAccount, rendition models.Rendition, segment RenditionSegmentResponse, count int, media, destinationMedia []capabilities.MediaItem) []capabilities.ValidationIssue {
 	if account.PublishingConnectionID != "" {
-		return capabilities.ValidateZernioSegment(rendition, count, segment.Body, title, description, media, settings)
+		return capabilities.ValidateZernioSegment(rendition, count, segment.Body, segment.Title, segment.Description, media, segment.Settings)
 	}
-	issues := capabilities.ValidateSegmentOutput(rendition.Platform, rendition.OutputProfile, rendition.Profile, segment.Body, title, description, media, destinationMedia, settings)
-	return append(issues, instagramLoginSettingsIssues(account, rendition, settings)...)
+	issues := capabilities.ValidateSegmentOutput(rendition.Platform, rendition.OutputProfile, rendition.Profile, segment.Body, segment.Title, segment.Description, media, destinationMedia, segment.Settings)
+	return append(issues, instagramLoginSettingsIssues(account, rendition, segment.Settings)...)
 }
 
 // renditionSegmentMedia returns each segment's delivered media and the media of

@@ -39,9 +39,8 @@ type PeriodTotals struct {
 	Followers *PeriodTotal `json:"followers,omitempty" doc:"Net follower change. Omitted when no account has two readings to compare."`
 }
 
-// TimelinePost is a post published in the range, or an older one whose
-// measurements changed in it. The list is complete, independent of Content's
-// pagination.
+// TimelinePost is what a chart shows of a post. The overview lists every post
+// published in the range once, independent of Content's pagination.
 type TimelinePost struct {
 	PublicationID string    `json:"publication_id"`
 	Title         string    `json:"title"`
@@ -58,49 +57,32 @@ type UsualResult struct {
 	Posts int   `json:"posts"`
 }
 
-func trendTotal(points []DailyBreakdownPoint) int64 {
-	var total int64
-	for _, point := range points {
-		total += point.Value
-	}
-	return total
-}
-
-// loadPeriodTotals adds up the range's trends and those of the period before it.
-func (s *Service) loadPeriodTotals(
+// loadPreviousTotals adds up the trends of the period just before the range.
+// A total stays nil when that period has no comparable measurements, because
+// it is then unknown, not zero.
+func (s *Service) loadPreviousTotals(
 	ctx context.Context,
 	workspaceID string,
 	start, end time.Time,
 	accountIDs []string,
 	location *time.Location,
-	trends TrendSeries,
-) (PeriodTotals, error) {
-	totals := PeriodTotals{
-		Visibility: PeriodTotal{Value: trendTotal(trends.Visibility)},
-		Engagement: PeriodTotal{Value: trendTotal(trends.Engagement)},
-	}
+) (visibility, engagement *int64, err error) {
 	previousStart := start.Add(-end.Sub(start))
 	covered, err := s.measuredBefore(ctx, workspaceID, previousStart, accountIDs)
+	if err != nil || !covered {
+		return nil, nil, err
+	}
+	engagementTrend, _, visibilityTrend, err := s.loadDailyContentTrends(ctx, workspaceID, previousStart, start, accountIDs, location)
 	if err != nil {
-		return totals, err
+		return nil, nil, err
 	}
-	if !covered {
-		return totals, nil
+	if len(visibilityTrend) > 0 {
+		visibility = new(trendTotal(visibilityTrend))
 	}
-	engagement, _, visibility, err := s.loadDailyContentTrends(ctx, workspaceID, previousStart, start, accountIDs, location)
-	if err != nil {
-		return totals, err
+	if len(engagementTrend) > 0 {
+		engagement = new(trendTotal(engagementTrend))
 	}
-	// A period without comparable measurements is unknown, not zero.
-	if len(visibility) > 0 {
-		previous := trendTotal(visibility)
-		totals.Visibility.Previous = &previous
-	}
-	if len(engagement) > 0 {
-		previous := trendTotal(engagement)
-		totals.Engagement.Previous = &previous
-	}
-	return totals, nil
+	return visibility, engagement, nil
 }
 
 // measuredBefore says whether stored measurements reach back to a moment, so a
@@ -113,39 +95,23 @@ func (s *Service) measuredBefore(ctx context.Context, workspaceID string, at tim
 	if len(accountIDs) > 0 {
 		query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
 	}
-	covered, err := query.Exists(ctx)
+	// Newest first makes PostgreSQL walk the time index instead of the table.
+	covered, err := s.db.NewSelect().TableExpr("(?) AS measured", query.Order("captured_at DESC").Limit(1)).Exists(ctx)
 	if err != nil {
 		return false, fmt.Errorf("check previous analytics period: %w", err)
 	}
 	return covered, nil
 }
 
-// loadTimelinePosts lists every post behind the range's results, oldest first.
+// loadTimelinePosts describes posts, oldest first.
 func (s *Service) loadTimelinePosts(
 	ctx context.Context,
 	workspaceID string,
-	content []ContentOverview,
-	trends TrendSeries,
+	ids []string,
 ) ([]TimelinePost, error) {
-	seen := map[string]struct{}{}
-	for _, item := range content {
-		seen[item.PublicationID] = struct{}{}
-	}
-	for _, series := range [][]DailyBreakdownPoint{trends.Visibility, trends.Engagement} {
-		for _, point := range series {
-			for _, item := range point.Items {
-				seen[item.PublicationID] = struct{}{}
-			}
-		}
-	}
-	delete(seen, "")
 	posts := []TimelinePost{}
-	if len(seen) == 0 {
+	if len(ids) == 0 {
 		return posts, nil
-	}
-	ids := make([]string, 0, len(seen))
-	for id := range seen {
-		ids = append(ids, id)
 	}
 	var rows []struct {
 		ID          string    `bun:"id"`
@@ -163,7 +129,8 @@ SELECT p.id, CASE WHEN starts_with(p.source_text, p.title) AND p.source_text <> 
 		WHERE r.publication_id = p.id AND r.status = ?published
 		GROUP BY r.platform ORDER BY min(r.position), r.platform) AS platforms,
 	COALESCE(media.id, '') AS media_id, COALESCE(media.mime_type, '') AS mime_type
-FROM publications AS p
+FROM unnest(?ids::text[]) AS wanted (id)
+JOIN publications AS p ON p.id = wanted.id
 LEFT JOIN LATERAL (
 	SELECT m.id, m.mime_type
 	FROM publication_segments AS segment
@@ -173,7 +140,7 @@ LEFT JOIN LATERAL (
 	ORDER BY segment.position, attached.display_order, m.id
 	LIMIT 1
 ) AS media ON true
-WHERE p.workspace_id = ?workspace AND p.id = ANY(?ids::text[])
+WHERE p.workspace_id = ?workspace
 ORDER BY published_at, p.id`, &struct {
 		Workspace string   `bun:"workspace"`
 		Published string   `bun:"published"`

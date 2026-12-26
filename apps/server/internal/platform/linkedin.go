@@ -570,23 +570,18 @@ func (l *LinkedInAdapter) UploadMediaResumable(ctx context.Context, accessToken,
 		if checkpoint == nil {
 			return "", errors.New("linkedin media checkpoint is required")
 		}
-		reader, err := openMediaSource(req)
+		stored, err := storedMedia(req)
 		if err != nil {
 			return "", err
 		}
-		defer reader.Close()
-		data, err := io.ReadAll(reader)
-		if err != nil {
-			return "", &MediaUploadError{RetryClassification: MediaRetrySafeResume, Err: fmt.Errorf("reading media: %w", err)}
-		}
-		urn, err = l.uploadMedia(ctx, accessToken, accountID, kind, req, data)
+		urn, err = l.uploadMedia(ctx, accessToken, accountID, kind, stored)
 		if err != nil {
 			return "", err
 		}
 		if kind == "image" {
 			return urn, nil
 		}
-		if err := checkpointProcessingMedia(checkpoint, urn, int64(len(data))); err != nil {
+		if err := checkpointProcessingMedia(checkpoint, urn, stored.Size); err != nil {
 			return "", fmt.Errorf("checkpointing linkedin %s: %w", kind, err)
 		}
 	}
@@ -598,11 +593,11 @@ func (l *LinkedInAdapter) UploadMediaResumable(ctx context.Context, accessToken,
 	return urn, nil
 }
 
-func (l *LinkedInAdapter) uploadMedia(ctx context.Context, accessToken, accountID, kind string, req UploadMediaRequest, data []byte) (string, error) {
+func (l *LinkedInAdapter) uploadMedia(ctx context.Context, accessToken, accountID, kind string, req UploadMediaRequest) (string, error) {
 	apiVersion := linkedInAPIVersion()
 	init := map[string]any{"owner": linkedInAuthorURN(accountID)}
 	if kind == "video" {
-		init["fileSizeBytes"] = int64(len(data))
+		init["fileSizeBytes"] = req.Size
 		init["uploadCaptions"] = false
 		init["uploadThumbnail"] = false
 	}
@@ -616,15 +611,15 @@ func (l *LinkedInAdapter) uploadMedia(ctx context.Context, accessToken, accountI
 	}
 	switch kind {
 	case "video":
-		return l.completeVideoUpload(ctx, accessToken, apiVersion, body, req, data)
+		return l.completeVideoUpload(ctx, accessToken, apiVersion, body, req)
 	case "document":
-		return l.completeDocumentUpload(ctx, accessToken, body, req, data)
+		return l.completeDocumentUpload(ctx, accessToken, body, req)
 	default:
-		return l.completeImageUpload(ctx, accessToken, body, req, data)
+		return l.completeImageUpload(ctx, accessToken, body, req)
 	}
 }
 
-func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest, data []byte) (string, error) {
+func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest) (string, error) {
 	var registerResult struct {
 		Value struct {
 			Image              string `json:"image"`
@@ -664,8 +659,11 @@ func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken s
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
 	}
-	_, err := doMediaRequest(ctx, "PUT", uploadURL, bytes.NewReader(data), headers)
+	file, err := newMediaBody(req)
 	if err != nil {
+		return "", err
+	}
+	if _, err := doMediaRequest(ctx, "PUT", uploadURL, file, headers); err != nil {
 		return "", unacceptedMediaError(fmt.Errorf("linkedin media PUT upload: %w", err))
 	}
 
@@ -681,7 +679,7 @@ func (l *LinkedInAdapter) completeImageUpload(ctx context.Context, accessToken s
 	return assetURN, nil
 }
 
-func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, apiVersion string, registerResp []byte, req UploadMediaRequest, data []byte) (string, error) {
+func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, apiVersion string, registerResp []byte, req UploadMediaRequest) (string, error) {
 	var registerResult struct {
 		Value struct {
 			Video              string `json:"video"`
@@ -703,15 +701,20 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 		return "", errors.New("linkedin response did not include video upload instructions")
 	}
 
+	parts := &mediaParts{req: req}
+	defer parts.close()
 	uploadedPartIDs := make([]string, 0, len(registerResult.Value.UploadInstructions))
 	for _, instruction := range registerResult.Value.UploadInstructions {
 		if instruction.UploadURL == "" {
 			return "", fmt.Errorf("linkedin video upload instruction missing upload URL")
 		}
-		if instruction.FirstByte < 0 || instruction.LastByte < instruction.FirstByte || instruction.LastByte >= int64(len(data)) {
-			return "", fmt.Errorf("linkedin video upload instruction has invalid byte range %d-%d for file size %d", instruction.FirstByte, instruction.LastByte, len(data))
+		if instruction.FirstByte < 0 || instruction.LastByte < instruction.FirstByte || instruction.LastByte >= req.Size {
+			return "", fmt.Errorf("linkedin video upload instruction has invalid byte range %d-%d for file size %d", instruction.FirstByte, instruction.LastByte, req.Size)
 		}
-		part := data[instruction.FirstByte : instruction.LastByte+1]
+		part, err := parts.read(instruction.FirstByte, instruction.LastByte-instruction.FirstByte+1)
+		if err != nil {
+			return "", err
+		}
 		if err := checkUploadWrite(ctx, req); err != nil {
 			return "", err
 		}
@@ -746,7 +749,7 @@ func (l *LinkedInAdapter) completeVideoUpload(ctx context.Context, accessToken, 
 	return registerResult.Value.Video, nil
 }
 
-func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest, data []byte) (string, error) {
+func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToken string, registerResp []byte, req UploadMediaRequest) (string, error) {
 	var registerResult struct {
 		Value struct {
 			Document  string `json:"document"`
@@ -766,7 +769,11 @@ func (l *LinkedInAdapter) completeDocumentUpload(ctx context.Context, accessToke
 	if err := checkUploadWrite(ctx, req); err != nil {
 		return "", err
 	}
-	if _, err := doMediaRequest(ctx, "PUT", registerResult.Value.UploadURL, bytes.NewReader(data), map[string]string{
+	file, err := newMediaBody(req)
+	if err != nil {
+		return "", err
+	}
+	if _, err := doMediaRequest(ctx, "PUT", registerResult.Value.UploadURL, file, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 		headerContentType:   contentTypeOctet,
 	}); err != nil {

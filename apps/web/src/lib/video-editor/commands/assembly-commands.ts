@@ -13,6 +13,8 @@ import {
 	organizeFolderFiles
 } from '../media/folder-organize';
 import { findMissingFolderMediaMatches, resolveProjectMediaRef } from '../media/resolve-media-ref';
+import { MIN_STILL_SECONDS } from '../media/source-motion/source-parts';
+import type { KnownStillFootage } from '../media/still-footage';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import {
 	ASSEMBLY_POSITIONS,
@@ -153,6 +155,8 @@ const MAX_REPORTED_PROBLEMS = 12;
 const WORK_RING = DISC_COLORS.ring;
 const PREVIEW_RING = '#d0233d';
 const preparedFolderMatches = new WeakMap<AssembleArgs, Map<string, string[]>>();
+/** Still stretches of recordings the agent already split with `media_parts`, by media id. */
+const preparedStill = new WeakMap<AssembleArgs, KnownStillFootage>();
 
 function collectMediaReferences(args: AssembleArgs): string[] {
 	const references = new Set<string>();
@@ -393,7 +397,33 @@ function buildMusic(
 	});
 }
 
-const assembleCommand = defineEditorCommand({
+/** A long uncut clip can hide a moment when the person left, which a few preview pictures miss. */
+function stillFootageWarnings(
+	segments: readonly AssemblySegment[],
+	still: KnownStillFootage
+): string[] {
+	const warnings = new Map<string, string>();
+	for (const { name, source, seconds: length } of segments) {
+		if (!('media' in source)) continue;
+		for (const { start, end } of still.get(source.media.id) ?? []) {
+			const from = Math.max(start, source.inSeconds);
+			const to = Math.min(end, source.inSeconds + length);
+			const key = `${source.media.id}:${start}`;
+			if (to - from < MIN_STILL_SECONDS || warnings.has(key)) continue;
+			warnings.set(
+				key,
+				`"${name}" uses ${from.toFixed(1)} to ${to.toFixed(1)} s of "${source.media.fileName}", where almost nothing moves. Look at those seconds: if the person stopped or left, use one clip before and one after.`
+			);
+		}
+	}
+	const found = [...warnings.values()];
+	const rest = found.length - MAX_REPORTED_PROBLEMS;
+	return rest > 0
+		? [...found.slice(0, MAX_REPORTED_PROBLEMS), `${rest} more still stretches are in the edit.`]
+		: found;
+}
+
+export const assembleCommand = defineEditorCommand({
 	id: 'timeline.assemble',
 	label: m.video_editor_command_assemble,
 	scope: 'timeline',
@@ -409,6 +439,11 @@ const assembleCommand = defineEditorCommand({
 	prepare: async (args) => {
 		const matches = await findMissingFolderMediaMatches(collectMediaReferences(args));
 		if (matches.size > 0) preparedFolderMatches.set(args, matches);
+		const media = collectMediaReferences(args).flatMap(
+			(reference) => resolveProjectMediaRef(reference, matches).media ?? []
+		);
+		const { knownStillFootage } = await import('../media/still-footage');
+		preparedStill.set(args, await knownStillFootage(media));
 	},
 	run: (_ctx, args) => {
 		const folderMatches = preparedFolderMatches.get(args);
@@ -429,7 +464,15 @@ const assembleCommand = defineEditorCommand({
 			startFrame: args.mode === 'append' ? timelineStore.maxItemEndFrame : 0,
 			replace: args.mode === 'replace'
 		});
-		return { ok: true as const, changed: true, ...receipt };
+		return {
+			ok: true as const,
+			changed: true,
+			...receipt,
+			warnings: [
+				...receipt.warnings,
+				...stillFootageWarnings(segments, preparedStill.get(args) ?? new Map())
+			]
+		};
 	}
 });
 

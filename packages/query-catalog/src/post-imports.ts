@@ -33,6 +33,23 @@ export function postImportPageQueryOptions(
   };
 }
 
+export function postImportsInfiniteQueryOptions(
+  api: PostImportQueryAPI,
+  workspaceID: string,
+  accountID: string,
+) {
+  const queryKey = [...postImportQueryKey(workspaceID, accountID), "pages"] as const;
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceID && accountID),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }: QueryFunctionContext<typeof queryKey, string>) =>
+      api.readPostImports(workspaceID, accountID, signal, pageParam),
+    getNextPageParam: (lastPage: PostImportOverview) => lastPage.next_cursor || undefined,
+  };
+}
+
 export function postImportQueryOptions(
   api: PostImportQueryAPI,
   workspaceID: string,

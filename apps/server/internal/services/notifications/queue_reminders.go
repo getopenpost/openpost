@@ -185,12 +185,13 @@ func (s *Service) RunQueueReminderSweep(ctx context.Context) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	var sweepErr error
 	for _, subscription := range subscriptions {
 		if err := s.evaluateQueueReminderSubscription(ctx, subscription); err != nil {
-			return err
+			sweepErr = errors.Join(sweepErr, err)
 		}
 	}
-	return nil
+	return sweepErr
 }
 
 func (s *Service) evaluateQueueReminderSubscription(ctx context.Context, subscription models.UserWorkspaceQueueReminder) error {

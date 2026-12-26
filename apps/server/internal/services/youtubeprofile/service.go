@@ -96,19 +96,20 @@ func (s *Service) handleSweep(ctx context.Context) error {
 	if err := s.ScheduleSweep(ctx, s.now().Add(sweepInterval)); err != nil {
 		return err
 	}
-	if err := dataretention.ClearRevokedYouTubeMetadata(ctx, s.db, s.now(), ""); err != nil {
-		return err
+	now := s.now()
+	var result error
+	if err := dataretention.ClearRevokedYouTubeMetadata(ctx, s.db, now, ""); err != nil {
+		result = errors.Join(result, err)
 	}
-	if err := dataretention.PurgeYouTube(ctx, s.db, s.now(), "", ""); err != nil {
-		return err
+	if err := dataretention.PurgeYouTube(ctx, s.db, now, "", ""); err != nil {
+		result = errors.Join(result, err)
 	}
 	var accounts []models.SocialAccount
-	if err := s.db.NewSelect().Model(&accounts).Where("platform = ? AND is_active = ?", "youtube", true).Where("profile_fetched_at IS NULL OR profile_fetched_at <= ?", s.now().Add(-RefreshAge)).Scan(ctx); err != nil {
-		return err
+	if err := s.db.NewSelect().Model(&accounts).Where("platform = ? AND is_active = ?", "youtube", true).Where("profile_fetched_at IS NULL OR profile_fetched_at <= ?", now.Add(-RefreshAge)).Scan(ctx); err != nil {
+		return errors.Join(result, err)
 	}
-	var result error
 	for _, a := range accounts {
-		result = errors.Join(result, s.enqueue(ctx, jobregistry.TypeYouTubeProfileAccount, a.WorkspaceID, a.ID, s.now()))
+		result = errors.Join(result, s.enqueue(ctx, jobregistry.TypeYouTubeProfileAccount, a.WorkspaceID, a.ID, now))
 	}
 	return result
 }

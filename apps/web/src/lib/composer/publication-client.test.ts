@@ -10,12 +10,14 @@ import { ComposerClientError } from './session';
 
 type Publication = components['schemas']['PublicationResponse'];
 
-const mocks = { post: vi.fn() };
+const mocks = { post: vi.fn(), put: vi.fn() };
 
 beforeEach(() => {
 	queryClient.clear();
 	mocks.post.mockReset();
+	mocks.put.mockReset();
 	vi.spyOn(client, 'POST').mockImplementation(mocks.post);
+	vi.spyOn(client, 'PUT').mockImplementation(mocks.put);
 });
 
 afterEach(() => {
@@ -136,9 +138,10 @@ describe('composer publication query cache', () => {
 
 	it('keeps the server explanation for a validation failure', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const issues = [{ code: 'media_required', severity: 'error', social_account_id: 'youtube-1' }];
 		mocks.post.mockResolvedValue({
-			error: { title: 'Unprocessable Entity', status: 422, detail: 'Add a video for YouTube.' },
-			response: new Response(null, { status: 422 })
+			error: { status: 400, detail: 'Add a video for YouTube.', issues },
+			response: new Response(null, { status: 400 })
 		});
 
 		const failure = await createComposerPublicationClient('workspace-1')
@@ -148,6 +151,7 @@ describe('composer publication query cache', () => {
 		expect(toUserMessage(failure, 'The post could not be scheduled.')).toBe(
 			'The post could not be scheduled. Add a video for YouTube.'
 		);
+		expect(failure).toMatchObject({ issues });
 	});
 
 	it('rejects a created publication returned for another Workspace', async () => {
@@ -176,6 +180,44 @@ describe('composer publication query cache', () => {
 				openPostQueryKeys.publications.detail('workspace-1', 'publication-1')
 			)
 		).toBeUndefined();
+	});
+
+	it('updates cached unfiltered draft lists in place on autosave without invalidating them', async () => {
+		const sidebarKey = schedulingQueryKeys.publications('workspace-1', {
+			status: 'draft',
+			limit: 50,
+			allPages: true
+		});
+		const filteredKey = schedulingQueryKeys.publications('workspace-1', {
+			status: 'draft',
+			search: 'launch',
+			limit: 50,
+			allPages: true
+		});
+		const initial = publicationFixture();
+		queryClient.setQueryData(sidebarKey, [initial]);
+		queryClient.setQueryData(filteredKey, [initial]);
+
+		const updated = {
+			...initial,
+			revision: 2,
+			updated_at: '2026-09-01T10:05:00Z',
+			source_text: 'Updated in composer'
+		};
+		mocks.put.mockResolvedValue({
+			data: updated,
+			response: new Response(null, { status: 200 })
+		});
+
+		await createComposerPublicationClient('workspace-1').update('publication-1', 1, {
+			title: updated.title,
+			content_profile: '',
+			source_text: updated.source_text
+		});
+
+		expect(queryClient.getQueryData(sidebarKey)).toEqual([updated]);
+		expect(queryClient.getQueryState(sidebarKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(filteredKey)?.isInvalidated).toBe(true);
 	});
 });
 

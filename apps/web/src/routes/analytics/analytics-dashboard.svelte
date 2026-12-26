@@ -754,6 +754,13 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 					/>
 					<div id="analytics-chart" role="tabpanel" aria-labelledby="analytics-tab-{measure}">
 						<DayChart
+							workspaceId={currentWorkspaceID}
+							period={{
+								days: rangeDays,
+								from: rangeFrom,
+								to: rangeTo,
+								accountIds: queryAccountIDs
+							}}
 							{overview}
 							{days}
 							values={accountValues}

@@ -48,7 +48,10 @@
 				></span>
 				<span class="h-[0.4em] w-[2.6em] rounded-full bg-current opacity-70"></span>
 			</div>
-			<div class="h-[1.6em]" use:ditherSurface={{ kind: 'button' }}>
+			<div
+				class="h-[1.6em]"
+				use:ditherSurface={{ kind: 'button', enabled: recipe?.button === 'dither' }}
+			>
 				<div
 					class="relative flex h-full w-full items-center justify-center"
 					style:border-radius={buttonRadius}

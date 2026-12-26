@@ -3,6 +3,7 @@
 // The words live only in that box: never in storage, the address or diagnostics.
 // Keep the box id, the storage key and the stored shape aligned with that script.
 const FIELD_ID = 'openpost-start-writing';
+const FRAME_ID = 'openpost-start-frame';
 const PLACE_KEY = 'openpost-start-editor';
 
 export interface StartWriting {
@@ -27,6 +28,8 @@ export function hasStartWriting(): boolean {
 export async function handOverStartWriting(
 	accept: (writing: StartWriting) => boolean
 ): Promise<void> {
+	// The page draws its own lines from here on.
+	document.getElementById(FRAME_ID)?.remove();
 	const field = startField();
 	if (!field) return;
 	// Moving an unfinished composition would write its letters twice or drop them.
@@ -47,6 +50,7 @@ export async function handOverStartWriting(
 
 export function dropStartWriting(): void {
 	startField()?.remove();
+	document.getElementById(FRAME_ID)?.remove();
 	delete document.documentElement.dataset.startWriting;
 	window.openPostStart = undefined;
 }
@@ -56,10 +60,31 @@ export function setStartWritingHidden(hidden: boolean): void {
 	const field = startField();
 	if (!field || field.hidden === hidden) return;
 	field.hidden = hidden;
+	const frame = document.getElementById(FRAME_ID);
+	if (frame) frame.hidden = hidden;
 	if (!hidden) field.focus({ preventScroll: true });
 }
 
-/** Where the first post sits, so the next start puts its box in the same place. */
+/** The parts of the page marked `data-start-frame`, which hold still while the app loads. */
+function startFrame() {
+	return [...document.querySelectorAll<HTMLElement>('[data-start-frame]')].flatMap((element) => {
+		const { left, top, bottom, width, height } = element.getBoundingClientRect();
+		if (!width) return [];
+		return {
+			part: element.dataset.startFrame,
+			style: {
+				left: `${left}px`,
+				top: `${top}px`,
+				width: `${width}px`,
+				// What reaches the bottom of the window still does when the window has another height.
+				...(bottom >= window.innerHeight - 1 ? { bottom: '0px' } : { height: `${height}px` }),
+				borderWidth: getComputedStyle(element).borderWidth
+			}
+		};
+	});
+}
+
+/** Where the first post and the page around it sit, so the next start draws them in the same place. */
 export function rememberStartPlace(editor: HTMLElement, placeholder: string): void {
 	const { left, top, width } = editor.getBoundingClientRect();
 	if (!width) return;
@@ -70,6 +95,8 @@ export function rememberStartPlace(editor: HTMLElement, placeholder: string): vo
 			JSON.stringify({
 				window: window.innerWidth,
 				placeholder,
+				dir: document.documentElement.dir,
+				frame: startFrame(),
 				style: {
 					left: `${left}px`,
 					top: `${top}px`,
@@ -85,15 +112,4 @@ export function rememberStartPlace(editor: HTMLElement, placeholder: string): vo
 	} catch {
 		// Without storage the box keeps its usual place.
 	}
-}
-
-/** The first read of the app, which app.html starts beside the downloads. It answers once. */
-export function takeStartBootstrap(
-	preferredWorkspaceId: string | null | undefined
-): (() => Promise<Response>) | undefined {
-	if (typeof window === 'undefined') return undefined;
-	const started = window.openPostBootstrap;
-	window.openPostBootstrap = undefined;
-	if (!started || started.workspace !== preferredWorkspaceId) return undefined;
-	return () => started.response;
 }

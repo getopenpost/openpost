@@ -13,7 +13,10 @@ import (
 )
 
 type publishJobPayload struct {
-	publishJobTargets
+	PublicationID            string           `json:"publication_id"`
+	RenditionID              string           `json:"rendition_id"`
+	Action                   string           `json:"action"`
+	AuthorizationBatchID     string           `json:"authorization_batch_id"`
 	Body                     string           `json:"body"`
 	ParentID                 string           `json:"parent_id"`
 	Settings                 map[string]any   `json:"settings"`

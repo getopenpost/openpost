@@ -54,7 +54,7 @@ func runVerifyJobs(t *testing.T, srv *mediaDirectUploadTestServer, mediaID strin
 		job := &jobs[i]
 		require.NoError(t, srv.db.NewUpdate().Model(job).
 			Set("status = 'processing'").Set("lease_generation = lease_generation + 1").
-			Where("id = ?", job.ID).Returning("*").Scan(t.Context()))
+			Where("id = ?", job.ID).Returning("lease_generation").Scan(t.Context()))
 		require.NoError(t, mediauploadverify.HandleJob(t.Context(), srv.db, srv.handler.storage, job))
 		_, err := srv.db.NewUpdate().Model(job).Set("status = 'completed'").Where("id = ?", job.ID).Exec(t.Context())
 		require.NoError(t, err)
@@ -186,7 +186,7 @@ func TestDeferredUploadVerification(t *testing.T) {
 		var job models.Job
 		require.NoError(t, srv.db.NewUpdate().Model(&job).
 			Set("status = 'processing'").Set("lease_generation = lease_generation + 1").
-			Where("type = ? AND scope_id = ?", jobregistry.TypeMediaUploadVerify, mediaID).Returning("*").Scan(t.Context()))
+			Where("type = ? AND scope_id = ?", jobregistry.TypeMediaUploadVerify, mediaID).Returning("id, type, payload, lease_generation").Scan(t.Context()))
 		stale := job
 		stale.LeaseGeneration--
 		require.Error(t, mediauploadverify.HandleJob(t.Context(), srv.db, storage, &stale))

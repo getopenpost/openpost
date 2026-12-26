@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -116,37 +117,132 @@ func (s *Service) recheckReviewReplies(ctx context.Context, authority activityAu
 	if len(ids) == 0 {
 		return nil
 	}
-	if err := s.db.NewSelect().Model(&items).Where("id IN (?) AND social_account_id=? AND kind='review'", bun.List(ids), input.AccountID).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&items).Where("id IN (?) AND social_account_id=? AND kind='review'", bun.List(ids), input.AccountID).Order("review_reply_check_at ASC", "id ASC").Scan(ctx); err != nil {
 		return err
 	}
+	var forbiddenIDs []string
+	var forbiddenErr error
+	listSucceeded := false
 	for _, item := range items {
-		if _, _, _, err := s.activityCheckpoint(ctx, s.db, input); err != nil {
-			return err
-		}
-		remote, err := reader.GetReview(ctx, token, authority.Account.AccountID, item.RemoteID)
+		current, _, _, err := s.activityCheckpoint(ctx, s.db, input)
 		if err != nil {
 			return err
-		} // Absence or a lone 404 never proves deletion.
-		if remote.ID != item.RemoteID {
-			return fmt.Errorf("review identity changed during moderation lookup")
 		}
-		if err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-			if err := organizationguard.LockWorkspace(ctx, tx, authority.Account.WorkspaceID); err != nil {
+		listSucceeded = activityListSucceeded(current)
+		remote, err := reader.GetReview(ctx, token, authority.Account.AccountID, item.RemoteID)
+		if err != nil {
+			// Absence or a lone 404 never proves deletion; move only this
+			// review's next check later unless the error is account-wide.
+			if reviewRecheckAccountError(err) {
 				return err
 			}
-			_, current, _, err := s.activityCheckpoint(ctx, tx, input)
-			if err != nil {
-				return err
+			if isReviewForbidden(err) {
+				forbiddenIDs = append(forbiddenIDs, item.ID)
+				forbiddenErr = err
+				continue
 			}
-			if current.Account.GrantedScopes != authority.Account.GrantedScopes {
-				return errActivityChanged
+			if deferErr := s.deferReviewReplyCheck(ctx, authority, input, item.ID, reviewRecheckRetryAt(err, s.now())); deferErr != nil {
+				return deferErr
 			}
-			return s.persistAccountActivity(ctx, tx, current.Account, remote)
-		}); err != nil {
+			continue
+		}
+		if remote.ID != item.RemoteID {
+			if deferErr := s.deferReviewReplyCheck(ctx, authority, input, item.ID, reviewRecheckRetryAt(nil, s.now())); deferErr != nil {
+				return deferErr
+			}
+			continue
+		}
+		if err := s.persistRecheckedReview(ctx, authority, input, remote); err != nil {
+			return err
+		}
+	}
+	return s.finishForbiddenReviewRechecks(ctx, authority, input, len(items), listSucceeded, forbiddenIDs, forbiddenErr)
+}
+
+func activityListSucceeded(state models.EngagementAccountSyncState) bool {
+	return state.Status == "ok" || (state.Status == "pending" && state.ErrorCode == "" && !state.LastAttemptedAt.IsZero())
+}
+
+func reviewRecheckAccountError(err error) bool {
+	var provider *platform.HTTPError
+	return errors.As(err, &provider) && (provider.StatusCode == http.StatusUnauthorized || provider.StatusCode == http.StatusTooManyRequests)
+}
+
+func isReviewForbidden(err error) bool {
+	var provider *platform.HTTPError
+	return errors.As(err, &provider) && provider.StatusCode == http.StatusForbidden
+}
+
+func reviewRecheckRetryAt(err error, now time.Time) time.Time {
+	var provider *platform.HTTPError
+	if errors.As(err, &provider) {
+		switch provider.StatusCode {
+		case http.StatusNotFound, http.StatusGone, http.StatusForbidden:
+			return now.Add(24 * time.Hour)
+		}
+	}
+	return now.Add(time.Hour)
+}
+
+func (s *Service) finishForbiddenReviewRechecks(
+	ctx context.Context,
+	authority activityAuthority,
+	input accountActivityJob,
+	total int,
+	listSucceeded bool,
+	forbiddenIDs []string,
+	forbiddenErr error,
+) error {
+	if len(forbiddenIDs) == 0 {
+		return nil
+	}
+	if len(forbiddenIDs) == total && (total > 1 || !listSucceeded) {
+		return forbiddenErr
+	}
+	next := reviewRecheckRetryAt(forbiddenErr, s.now())
+	for _, id := range forbiddenIDs {
+		if err := s.deferReviewReplyCheck(ctx, authority, input, id, next); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Service) persistRecheckedReview(ctx context.Context, authority activityAuthority, input accountActivityJob, remote platform.AccountActivityItem) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := organizationguard.LockWorkspace(ctx, tx, authority.Account.WorkspaceID); err != nil {
+			return err
+		}
+		_, current, _, err := s.activityCheckpoint(ctx, tx, input)
+		if err != nil {
+			return err
+		}
+		if current.Account.GrantedScopes != authority.Account.GrantedScopes {
+			return errActivityChanged
+		}
+		return s.persistAccountActivity(ctx, tx, current.Account, remote)
+	})
+}
+
+func (s *Service) deferReviewReplyCheck(ctx context.Context, authority activityAuthority, input accountActivityJob, itemID string, next time.Time) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := organizationguard.LockWorkspace(ctx, tx, authority.Account.WorkspaceID); err != nil {
+			return err
+		}
+		_, current, _, err := s.activityCheckpoint(ctx, tx, input)
+		if err != nil {
+			return err
+		}
+		if current.Account.GrantedScopes != authority.Account.GrantedScopes {
+			return errActivityChanged
+		}
+		_, err = tx.NewUpdate().Model((*models.EngagementItem)(nil)).
+			Set("review_reply_check_at=?", next).
+			Set("updated_at=?", s.now()).
+			Where("id=? AND social_account_id=? AND kind='review'", itemID, input.AccountID).
+			Exec(ctx)
+		return err
+	})
 }
 
 func decodeEngagementSubject(item *models.EngagementItem) {

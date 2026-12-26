@@ -30,15 +30,7 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 	}
 	interrupted := !terminal(stored.State)
 	if interrupted {
-		if stored.ProviderRequestID == "" && stored.State == "submitting" {
-			stored.State, stored.BillingState = "unknown", "unknown"
-		} else {
-			stored.State = "failed"
-			if stored.ProviderRequestID == "" && stored.BillingState == "pending" {
-				stored.BillingState = "not_charged"
-			}
-		}
-		stored.ErrorMessage = "OpenPost could not finish this request. Any provider receipt and reported cost have been retained."
+		stored.markInterrupted()
 	}
 	if stored.ProviderRequestID != "" && stored.BillingState == "pending" {
 		if time.Since(stored.CreatedAt) >= 72*time.Hour {
@@ -60,4 +52,16 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 		s.notifyEnded(ctx, db, &stored)
 	}
 	return aiusage.SetImageOutcome(ctx, db, "image:"+stored.ID, stored.ProviderRequestID, stored.State, stored.CostMicrousd)
+}
+
+func (stored *record) markInterrupted() {
+	if stored.ProviderRequestID == "" && stored.State == "submitting" {
+		stored.State, stored.BillingState = "unknown", "unknown"
+	} else {
+		stored.State = "failed"
+		if stored.ProviderRequestID == "" && stored.BillingState == "pending" {
+			stored.BillingState = "not_charged"
+		}
+	}
+	stored.ErrorMessage = "OpenPost could not finish this request. Any provider receipt and reported cost have been retained."
 }

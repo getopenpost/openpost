@@ -164,23 +164,7 @@ func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (Gen
 			request.ReasoningEffort = ReasoningEffortLow
 		}
 	}
-	chatRequest, requestOptions, err := buildOpenRouterRequest(request, o.provider, o.requireZDR, o.customEndpoint)
-	if err != nil {
-		return GenerateResult{}, err
-	}
-
-	if o.direct {
-		requestOptions = append(requestOptions, option.WithMaxRetries(0), option.WithJSONSet("store", false))
-	}
-	var response openRouterChatCompletion
-	requestOptions = append(requestOptions, option.WithResponseBodyInto(&response))
-	_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
-	if err != nil && !o.direct && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		// The SDK exhausted its retry scope before the feature request budget.
-		// Start one fresh read-only generation while the caller can still wait.
-		response = openRouterChatCompletion{}
-		_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
-	}
+	response, err := o.complete(ctx, request, false)
 	if err != nil && o.customEndpoint && request.ResponseSchema != nil && rejectsRequestShape(openRouterStatusCode(err)) {
 		// Gateways backed by Anthropic or Gemini cap strict grammar size and
 		// branching. Retry once with the schema as instructions and plain JSON
@@ -188,17 +172,7 @@ func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (Gen
 		fallback := request
 		fallback.SystemPrompt = schemaInstructions(request)
 		fallback.ResponseSchema = nil
-		chatRequest, requestOptions, err = buildOpenRouterRequest(fallback, o.provider, o.requireZDR, o.customEndpoint)
-		if err != nil {
-			return GenerateResult{}, err
-		}
-		if o.direct {
-			requestOptions = append(requestOptions, option.WithMaxRetries(0), option.WithJSONSet("store", false))
-		}
-		chatRequest.ResponseFormat.OfJSONObject = &shared.ResponseFormatJSONObjectParam{}
-		response = openRouterChatCompletion{}
-		requestOptions = append(requestOptions, option.WithResponseBodyInto(&response))
-		_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
+		response, err = o.complete(ctx, fallback, true)
 	}
 	if err != nil {
 		return GenerateResult{}, o.providerError(err)
@@ -219,6 +193,30 @@ func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (Gen
 		RequestID: response.ID,
 		Usage:     o.completionUsage(request.Model, response.Usage),
 	}, nil
+}
+
+func (o *OpenRouter) complete(ctx context.Context, request GenerateRequest, jsonObject bool) (openRouterChatCompletion, error) {
+	chatRequest, requestOptions, err := buildOpenRouterRequest(request, o.provider, o.requireZDR, o.customEndpoint)
+	if err != nil {
+		return openRouterChatCompletion{}, err
+	}
+
+	if jsonObject {
+		chatRequest.ResponseFormat.OfJSONObject = &shared.ResponseFormatJSONObjectParam{}
+	}
+	if o.direct {
+		requestOptions = append(requestOptions, option.WithMaxRetries(0), option.WithJSONSet("store", false))
+	}
+	var response openRouterChatCompletion
+	requestOptions = append(requestOptions, option.WithResponseBodyInto(&response))
+	_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
+	if err != nil && !jsonObject && !o.direct && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		// The SDK exhausted its retry scope before the feature request budget.
+		// Start one fresh read-only generation while the caller can still wait.
+		response = openRouterChatCompletion{}
+		_, err = o.client.Chat.Completions.New(ctx, chatRequest, requestOptions...)
+	}
+	return response, err
 }
 
 //nolint:gocyclo // Provider-neutral generation options intentionally converge at this SDK request boundary.

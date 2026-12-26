@@ -13,7 +13,7 @@
 	bind:ref
 	data-cuelume-toggle="select"
 	class={cn(
-		'flex size-(--cell-size) flex-col items-center justify-center gap-1 rounded-(--cell-radius) p-0 leading-none font-normal whitespace-nowrap select-none',
+		'mx-auto flex size-(--cell-size) max-w-full flex-col items-center justify-center gap-1 rounded-(--cell-radius) p-0 leading-none font-normal whitespace-nowrap select-none [@media(pointer:coarse)]:min-w-0!',
 		'[&:last-child[data-selected=true]_button]:rounded-e-(--cell-radius)',
 		'not-data-selected:hover:bg-accent/50 not-data-selected:hover:text-accent-foreground',
 		'[&[data-today]:not([data-selected])]:bg-accent [&[data-today]:not([data-selected])]:text-accent-foreground [&[data-today][data-disabled]]:text-muted-foreground',

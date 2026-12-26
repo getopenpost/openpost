@@ -26,6 +26,6 @@
 	bind:value
 	{dir}
 	data-slot="menubar"
-	class={cn('flex h-9 items-center rounded-lg border p-1', className)}
+	class={cn('flex h-9 items-center rounded-lg border p-1 [@media(pointer:coarse)]:h-auto', className)}
 	{...restProps}
 />

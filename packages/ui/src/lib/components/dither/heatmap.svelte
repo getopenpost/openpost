@@ -187,6 +187,9 @@
 	let lockedBucket = $state<number | null>(null);
 	let active = $state<{ column: number; row: number; glide: boolean; visible: boolean } | null>(null);
 	let readoutEl = $state<HTMLDivElement>();
+	let rowLabelsEl = $state<SVGGElement>();
+	/** Drawn width of the row labels. Fonts differ too much to guess it from the letters. */
+	let rowLabelsWidth = $state(0);
 
 	$effect(() => {
 		const read = (width: number) => (box = { base: cell ?? readDitherCell(host), width });
@@ -217,9 +220,24 @@
 		return () => loop?.destroy();
 	});
 
+	$effect(() => {
+		const el = rowLabelsEl;
+		void full.rowLabels;
+		if (!el) return;
+		const measure = () => (rowLabelsWidth = Math.ceil(el.getBBox().width));
+		measure();
+		// The theme's font may arrive after the first drawing.
+		const unsubscribe = subscribeToTheme(measure);
+		document.fonts.addEventListener('loadingdone', measure);
+		return () => {
+			unsubscribe();
+			document.fonts.removeEventListener('loadingdone', measure);
+		};
+	});
+
 	const layout = $derived.by(() => {
 		const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
-		const left = Math.ceil(Math.max(0, ...full.rowLabels.map(({ text }) => text.length)) * AXIS_CHAR) + 8;
+		const left = (rowLabelsWidth || Math.ceil(Math.max(0, ...full.rowLabels.map(({ text }) => text.length)) * AXIS_CHAR)) + 8;
 		const room = Math.max(0, box.width - left);
 		const ideal = room / (full.columns * PITCH - 1);
 		const snapped = Math.max(1, Math.floor(ideal * dpr)) / dpr;
@@ -384,9 +402,11 @@
 								<text x={layout.left + shown * pitch} y={TOP - 7}>{label.text}</text>
 							{/if}
 						{/each}
-						{#each full.rowLabels as label (label.row)}
-							<text x="0" y={TOP + label.row * pitch + (SQUARE * layout.cell) / 2} dy="0.34em">{label.text}</text>
-						{/each}
+						<g bind:this={rowLabelsEl}>
+							{#each full.rowLabels as label (label.row)}
+								<text x="0" y={TOP + label.row * pitch + (SQUARE * layout.cell) / 2} dy="0.34em">{label.text}</text>
+							{/each}
+						</g>
 					</g>
 					<g transform="translate({layout.left} {TOP})">
 						<g transform="scale({layout.cell})" shape-rendering="crispEdges">
@@ -409,7 +429,7 @@
 								height={SQUARE * layout.cell + 3}
 								rx="1"
 								fill="none"
-								class="outline dither-glide"
+								class="marker dither-glide"
 								stroke-width="1"
 								style:opacity={visible ? 1 : 0}
 								style:transform="translate({current.column * pitch}px, {current.row * pitch}px)"
@@ -503,7 +523,8 @@
 	.fade {
 		transition: opacity 150ms ease-out;
 	}
-	.outline {
+	/* Not named `outline`: that is a utility, and its line ignores the opacity. */
+	.marker {
 		stroke: var(--foreground);
 	}
 	.legend {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearLocalModelCache } from './model-cache';
-import type { LocalModelEntry } from './model-manifest';
+import { PARAKEET_MODEL_BASE } from '../transcript/engine/parakeet-model';
+import { clearLocalModelCache, inspectAllLocalModelCaches } from './model-cache';
+import { ONNX_MODEL_CACHE_NAME, type LocalModelEntry } from './model-manifest';
 import { localAiRuntimeRegistry } from './runtime-registry';
 
 function requestUrl(request: RequestInfo | URL): string {
@@ -53,10 +54,11 @@ class MemoryCacheStorage implements CacheStorage {
 		return this.cache.match(request);
 	}
 	async keys(): Promise<string[]> {
-		return ['transformers-cache'];
+		return ['transformers-cache', ONNX_MODEL_CACHE_NAME];
 	}
 	async open(name: string): Promise<Cache> {
-		if (name !== 'transformers-cache') throw new Error('Unknown cache');
+		if (name !== 'transformers-cache' && name !== ONNX_MODEL_CACHE_NAME)
+			throw new Error('Unknown cache');
 		return this.cache;
 	}
 }
@@ -94,6 +96,22 @@ afterEach(() => {
 });
 
 describe('local model cache', () => {
+	it('does not count a retired Parakeet encoder as a current download', async () => {
+		const old =
+			'https://huggingface.co/Olicorne/parakeet-tdt-0.6b-v3-optimized-onnx/resolve/old/int8/encoder-model.int8.onnx';
+		const current = `${PARAKEET_MODEL_BASE}/int8/encoder-model.int8.onnx`;
+		const storage = createCacheStorage([
+			{ url: old, bytes: 48 },
+			{ url: current, bytes: 64 }
+		]);
+		setCaches(storage);
+
+		const models = await inspectAllLocalModelCaches();
+		expect(models.find(({ entry }) => entry.id === 'parakeet')?.totalBytes).toBe(64);
+		await expect.poll(() => storage.match(old)).toBeUndefined();
+		expect(await storage.match(current)).toBeDefined();
+	});
+
 	it('unloads a resident runtime before removing its cached model', async () => {
 		let unloads = 0;
 		runtimeCleanups.push(

@@ -26,7 +26,7 @@ async function analyzeTrack(
 		const [{ Silero }, { getOrt }, { default: modelUrl }] = await Promise.all([
 			import('@ricky0123/vad-web/dist/models/silero'),
 			import('../media/processing/ort-runtime'),
-			import('@ricky0123/vad-web/dist/silero_vad_v5.onnx?url')
+			import('./silero_vad.onnx?url')
 		]);
 		const response = await fetch(modelUrl);
 		if (!response.ok) throw new Error(`Speech model download failed (${response.status})`);

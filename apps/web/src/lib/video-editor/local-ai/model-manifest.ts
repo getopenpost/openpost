@@ -10,7 +10,11 @@ import type {
 	TranscriptionModel,
 	TranscriptionQuantization
 } from '@openpost/editor-shared/transcript';
-import { PARAKEET_FILES, PARAKEET_FILE_BYTES } from '../transcript/engine/parakeet-model';
+import {
+	PARAKEET_FILES,
+	PARAKEET_FILE_BYTES,
+	PARAKEET_MODEL_BASE
+} from '../transcript/engine/parakeet-model';
 
 export const ACE_STEP_STANDARD_DOWNLOAD_BYTES = 5_415_546_914;
 export const ACE_STEP_HIGH_DOWNLOAD_BYTES = 7_793_145_257;
@@ -167,16 +171,13 @@ export const LOCAL_MODELS: readonly LocalModelEntry[] = [
 	whisperEntry('whisper-large', 'Whisper Large v3 Turbo', 'whisper-large-v3-turbo_timestamped'),
 	{
 		id: 'parakeet',
-		name: 'Parakeet',
+		name: 'Parakeet Ultra',
 		feature: 'transcription',
 		runtimeId: 'parakeet',
 		storage: {
 			kind: 'cache',
 			cacheName: ONNX_MODEL_CACHE_NAME,
-			matchPathFragments: [
-				'/parakeet-tdt-0.6b-v3-smoothquant-onnx/',
-				'/parakeet-tdt-0.6b-v3-optimized-onnx/'
-			]
+			matchPathFragments: [PARAKEET_MODEL_BASE.toLowerCase() + '/']
 		},
 		downloadBytes: { webgpu: parakeetBytes('webgpu'), wasm: parakeetBytes('wasm') }
 	},

@@ -10,7 +10,7 @@ import { installTranscriptionWorker, postMain } from './transcription-worker';
 
 import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../../local-ai/model-files';
 
-// Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0) on-device ASR. Clean-room ORT-web pipeline
+// Parakeet Ultra (Moondream / NVIDIA, CC BY 4.0) on-device ASR. Clean-room ORT-web pipeline
 // (nemo128 log-mel preprocessor -> FastConformer encoder -> token-and-duration greedy
 // decode -> BPE detokenize), authored from the published onnx-asr algorithm. The encoder
 // runs on WebGPU (fp16) while the tiny autoregressive joint runs on WASM/CPU. The joint

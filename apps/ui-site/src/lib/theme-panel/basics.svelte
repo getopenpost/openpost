@@ -42,6 +42,7 @@
 	const brand = $derived(themeBrandColor(theme));
 	const fonts = $derived(themeFonts(theme));
 	const background = $derived(themeBackground(theme));
+	const missing = $derived(draft.missingFonts);
 
 	const styles = BUILT_IN_STYLES.map(({ id, name }) => ({ id, name }));
 	const looks = $derived(
@@ -218,6 +219,11 @@
 				onchoose={(body) => draft.change(applyThemeFonts(theme, { body }))}
 			/>
 		</Row>
+		{#if missing.length > 0}
+			<p class="py-1 text-xs text-muted-foreground">
+				This theme came without the files for {missing.join(' and ')}, so Geist stands in here.
+			</p>
+		{/if}
 		<Button variant="ghost" size="sm" class="-ms-2 self-start" onclick={() => (ownFont = true)}>
 			<ThemeIcon role="add" />Add your own
 		</Button>

@@ -1151,6 +1151,7 @@
 				<EmptyState
 					themeIconRole="inbox"
 					title={m.messages_empty_title()}
+					description={m.messages_empty_body()}
 					actionLabel={accounts.length === 0
 						? m.common_connect_an_account()
 						: messagingAllDisabled

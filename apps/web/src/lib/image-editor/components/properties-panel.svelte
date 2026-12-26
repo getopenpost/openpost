@@ -4,8 +4,15 @@
 	import { defaultTextCurve } from '../effects';
 	import { Input } from '@openpost/ui/components/input';
 	import { Button } from '@openpost/ui/components/button';
-	import { SliderRow } from '#lib/components/editor-density/index.ts';
-	import AppSelect from '#lib/components/app-select.svelte';
+	import {
+		ColorRow,
+		ControlRow,
+		NumberControl,
+		ScrubField,
+		SelectRow,
+		SliderRow,
+		SwitchRow
+	} from '#lib/components/editor-density/index.ts';
 	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import IconTooltip from './icon-tooltip.svelte';
 	import ColorPicker from '@openpost/ui/components/color-picker';
@@ -108,17 +115,48 @@
 		return m.image_editor_applied_to_layers({ count: result.applied });
 	}
 
-	function numberValue(event: Event, fallback: number): number {
-		// An emptied field is someone about to type a new number, not a zero.
-		const typed =
-			event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value.trim() : '';
-		const value = typed === '' ? Number.NaN : Number(typed);
-		return Number.isFinite(value) ? value : fallback;
+	let valueBefore: number | null = null;
+
+	/** Every live edit of one gesture shares an undo key, and Esc puts the first value back. */
+	function live(value: number, write: (value: number) => void) {
+		const set = (next: number) => {
+			if (next !== value) write(next);
+		};
+		return {
+			value,
+			onbegin: () => (valueBefore = value),
+			oninput: set,
+			oncommit: (next: number) => {
+				valueBefore = null;
+				set(next);
+			},
+			oncancel: () => {
+				if (valueBefore !== null) set(valueBefore);
+				valueBefore = null;
+			}
+		};
 	}
 
-	function updateNumericTransform(key: 'x' | 'y' | 'width' | 'height', event: Event): void {
+	type BoxKey = 'x' | 'y' | 'width' | 'height';
+	const boxRows: Array<[string, Array<[string, BoxKey]>]> = [
+		[
+			m.video_editor_property_position(),
+			[
+				['X', 'x'],
+				['Y', 'y']
+			]
+		],
+		[
+			m.video_editor_text_size(),
+			[
+				['W', 'width'],
+				['H', 'height']
+			]
+		]
+	];
+
+	function updateNumericTransform(key: BoxKey, value: number): void {
 		if (!layer || !selectedTransform) return;
-		const value = numberValue(event, selectedTransform[key]);
 		if (editor.selectedLayers.length > 1) {
 			applicationFeedback = partialApplicationMessage(
 				editor.updateSelectedTransform(key, value, aspectLocked)
@@ -160,10 +198,9 @@
 		applicationFeedback = partialApplicationMessage(result);
 	}
 
-	function updateCrop(key: 'x' | 'y' | 'width' | 'height', event: Event, fallback: number): void {
+	function updateCrop(key: BoxKey, percent: number): void {
 		if (!layer?.image) return;
-		const value = numberValue(event, fallback * 100) / 100;
-		const crop = { ...layer.image.crop, [key]: value };
+		const crop = { ...layer.image.crop, [key]: percent / 100 };
 		crop.width = Math.min(1, Math.max(0.01, crop.width));
 		crop.height = Math.min(1, Math.max(0.01, crop.height));
 		crop.x = Math.min(1 - crop.width, Math.max(0, crop.x));
@@ -171,7 +208,7 @@
 		editor.updateLayer(layer.id, { image: { ...layer.image, crop } }, `image-crop:${layer.id}`);
 	}
 
-	function cropValue(key: 'x' | 'y' | 'width' | 'height'): number {
+	function cropValue(key: BoxKey): number {
 		return layer?.image?.crop[key] ?? (key === 'width' || key === 'height' ? 1 : 0);
 	}
 
@@ -316,16 +353,33 @@
 	}
 </script>
 
-{#snippet clearButton(label: string, onclick: () => void)}
-	<Button
-		variant="ghost"
-		size="xs"
-		class="h-6 px-2 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-11"
-		disabled={!editor.canEdit || layerLocked}
-		{onclick}
-	>
-		{label}
-	</Button>
+{#snippet boxFields(
+	valueOf: (key: BoxKey) => number,
+	write: (key: BoxKey, value: number) => void,
+	options: { disabled: boolean; min?: number; minSize?: number; max?: number; suffix?: string }
+)}
+	{#each boxRows as [label, fields] (label)}
+		<ControlRow {label} disabled={options.disabled}>
+			{#each fields as [name, key] (key)}
+				{@const gesture = live(valueOf(key), (value) => write(key, value))}
+				<ScrubField
+					boxed
+					prefix={name}
+					ariaLabel={name}
+					value={gesture.value}
+					min={key === 'width' || key === 'height' ? options.minSize : options.min}
+					max={options.max}
+					suffix={options.suffix}
+					precision={0}
+					disabled={options.disabled}
+					onbegin={gesture.onbegin}
+					onValueChange={gesture.oninput}
+					onValueCommit={gesture.oncommit}
+					onValueCancel={gesture.oncancel}
+				/>
+			{/each}
+		</ControlRow>
+	{/each}
 {/snippet}
 
 <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
@@ -416,173 +470,117 @@
 									</button>
 								{/snippet}
 							</Collapsible.Trigger>
-							<Collapsible.Content class="grid gap-3 pt-2.5">
+							<Collapsible.Content class="flex flex-col pt-1.5">
 								{#if textDetailsOpen}
-									<div class="grid grid-cols-2 gap-2">
-										<label class="grid gap-1 text-xs">
-											<span class="font-medium text-muted-foreground">
-												{m.common_line_height()}
-											</span>
-											<Input
-												size="xs"
-												type="number"
-												min="0.5"
-												max="4"
-												step="0.05"
-												class="tabular-nums"
-												value={layer.text.line_height}
-												disabled={!editor.canEdit || layerLocked}
-												oninput={(event) =>
-													updateText(
-														{ line_height: numberValue(event, layer.text!.line_height) },
-														'line-height'
-													)}
-											/>
-										</label>
-										<label class="grid gap-1 text-xs">
-											<span class="font-medium text-muted-foreground">
-												{m.common_letter_spacing()}
-											</span>
-											<Input
-												size="xs"
-												type="number"
-												min="-20"
-												max="100"
-												step="0.1"
-												class="tabular-nums"
-												value={layer.text.letter_spacing}
-												disabled={!editor.canEdit || layerLocked}
-												oninput={(event) =>
-													updateText(
-														{ letter_spacing: numberValue(event, layer.text!.letter_spacing) },
-														'letter-spacing'
-													)}
-											/>
-										</label>
-									</div>
-									<label class="grid gap-1 text-xs">
-										<span class="font-medium text-muted-foreground">
-											{m.image_editor_text_curve()}
-										</span>
-										<AppSelect
-											size="xs"
-											value={layer.text.curve?.type ?? 'none'}
-											ariaLabel={m.image_editor_text_curve()}
-											disabled={!editor.canEdit || layerLocked}
-											onValueChange={(value) => setTextCurveType(value as ImageEditorTextCurveType)}
-											options={[
-												{ value: 'none', label: m.image_editor_curve_none() },
-												{ value: 'arc_up', label: m.image_editor_curve_arc_up() },
-												{ value: 'arc_down', label: m.image_editor_curve_arc_down() },
-												{ value: 'wave', label: m.image_editor_curve_wave() },
-												{ value: 'circle', label: m.common_circle() },
-												{ value: 'ellipse', label: m.common_ellipse() }
-											]}
-											class="w-full"
-										/>
-									</label>
+									<NumberControl
+										label={m.common_line_height()}
+										min={0.5}
+										max={4}
+										step={0.05}
+										disabled={!editor.canEdit || layerLocked}
+										{...live(layer.text.line_height, (line_height) =>
+											updateText({ line_height }, 'line-height')
+										)}
+									/>
+									<NumberControl
+										label={m.common_letter_spacing()}
+										min={-20}
+										max={100}
+										step={0.1}
+										disabled={!editor.canEdit || layerLocked}
+										{...live(layer.text.letter_spacing, (letter_spacing) =>
+											updateText({ letter_spacing }, 'letter-spacing')
+										)}
+									/>
+									<SelectRow
+										label={m.image_editor_text_curve()}
+										value={layer.text.curve?.type ?? 'none'}
+										disabled={!editor.canEdit || layerLocked}
+										onchange={(value) => setTextCurveType(value as ImageEditorTextCurveType)}
+										options={[
+											{ value: 'none', label: m.image_editor_curve_none() },
+											{ value: 'arc_up', label: m.image_editor_curve_arc_up() },
+											{ value: 'arc_down', label: m.image_editor_curve_arc_down() },
+											{ value: 'wave', label: m.image_editor_curve_wave() },
+											{ value: 'circle', label: m.common_circle() },
+											{ value: 'ellipse', label: m.common_ellipse() }
+										]}
+									/>
 									{#if layer.text.curve && layer.text.curve.type !== 'none'}
 										{#if ['arc_up', 'arc_down', 'wave'].includes(layer.text.curve.type)}
-											<SliderRow
+											<NumberControl
 												label={m.image_editor_curve_strength()}
-												value={layer.text.curve.strength * 100}
 												min={5}
 												max={100}
-												step={1}
-												precision={0}
 												disabled={!editor.canEdit || layerLocked}
-												onValueChange={updateCurveStrength}
-												onValueCommit={updateCurveStrength}
+												{...live(layer.text.curve.strength * 100, updateCurveStrength)}
 											/>
 										{/if}
-										<SliderRow
+										<NumberControl
 											label={m.image_editor_curve_offset()}
-											value={layer.text.curve.offset * 100}
 											min={-100}
 											max={100}
-											step={1}
-											precision={0}
 											disabled={!editor.canEdit || layerLocked}
-											onValueChange={updateCurveOffset}
-											onValueCommit={updateCurveOffset}
+											{...live(layer.text.curve.offset * 100, updateCurveOffset)}
 										/>
-										<Button
-											variant={layer.text.curve.reverse ? 'secondary' : 'outline'}
-											size="xs"
-											aria-pressed={Boolean(layer.text.curve.reverse)}
+										<SwitchRow
+											label={m.common_reverse_path()}
+											checked={Boolean(layer.text.curve.reverse)}
 											disabled={!editor.canEdit || layerLocked}
-											onclick={() =>
-												updateText({
-													curve: { ...layer.text!.curve!, reverse: !layer.text!.curve!.reverse }
-												})}
-										>
-											{m.common_reverse_path()}
-										</Button>
+											onchange={(reverse) =>
+												updateText({ curve: { ...layer.text!.curve!, reverse } })}
+										/>
 									{/if}
-									<div class="grid gap-1 text-xs">
-										<div class="flex min-h-6 items-center justify-between gap-2">
-											<span class="font-medium text-muted-foreground">{m.common_stroke()}</span>
-											{#if layer.text.stroke_width > 0}
-												{@render clearButton(m.image_editor_no_stroke(), () =>
-													updateText({ stroke_width: 0, stroke_color: undefined })
-												)}
-											{/if}
-										</div>
-										<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
-											<ColorPicker
-												size="xs"
-												label={m.common_stroke()}
-												value={layer.text.stroke_color?.slice(0, 7) || '#000000'}
-												disabled={!editor.canEdit || layerLocked}
-												{brandColors}
-												recentColors={editor.recentColors}
-												onChange={(value) =>
-													updateText(
-														{
-															stroke_color: value,
-															// A stroke without width is invisible, so picking a color gives it one.
-															stroke_width: layer.text!.stroke_width || defaultTextStrokeWidth()
-														},
-														'text-stroke'
-													)}
-												onCommit={(value) => editor.rememberColor(value)}
-											/>
-											<Input
-												size="xs"
-												type="number"
-												min="0"
-												max="32"
-												step="0.5"
-												aria-label={m.common_stroke_width()}
-												class="tabular-nums"
-												value={layer.text.stroke_width}
-												disabled={!editor.canEdit || layerLocked}
-												oninput={(event) => {
-													const stroke_width = Math.max(
-														0,
-														numberValue(event, layer.text!.stroke_width)
-													);
-													updateText(
-														{ stroke_width, stroke_color: layer.text!.stroke_color ?? '#000000' },
-														'text-stroke'
-													);
-												}}
-											/>
-										</div>
-									</div>
-									<div class="grid gap-1 text-xs">
-										<div class="flex min-h-6 items-center justify-between gap-2">
-											<span class="font-medium text-muted-foreground">
-												{m.image_editor_highlight()}
-											</span>
-											{#if layer.text.highlight_color}
-												{@render clearButton(m.common_remove(), () =>
-													updateText({ highlight_color: undefined })
-												)}
-											{/if}
-										</div>
+									<ControlRow
+										label={m.common_stroke()}
+										disabled={!editor.canEdit || layerLocked}
+										modified={layer.text.stroke_width > 0}
+										resetLabel={m.image_editor_no_stroke()}
+										onreset={() => updateText({ stroke_width: 0, stroke_color: undefined })}
+									>
 										<ColorPicker
 											size="xs"
+											triggerClass="flex-1"
+											label={m.common_stroke()}
+											value={layer.text.stroke_color?.slice(0, 7) || '#000000'}
+											disabled={!editor.canEdit || layerLocked}
+											{brandColors}
+											recentColors={editor.recentColors}
+											onChange={(value) =>
+												updateText(
+													{
+														stroke_color: value,
+														// A stroke without width is invisible, so picking a color gives it one.
+														stroke_width: layer.text!.stroke_width || defaultTextStrokeWidth()
+													},
+													'text-stroke'
+												)}
+											onCommit={(value) => editor.rememberColor(value)}
+										/>
+									</ControlRow>
+									<NumberControl
+										label={m.common_stroke_width()}
+										min={0}
+										max={32}
+										step={0.5}
+										disabled={!editor.canEdit || layerLocked}
+										{...live(layer.text.stroke_width, (stroke_width) =>
+											updateText(
+												{ stroke_width, stroke_color: layer.text!.stroke_color ?? '#000000' },
+												'text-stroke'
+											)
+										)}
+									/>
+									<ControlRow
+										label={m.image_editor_highlight()}
+										disabled={!editor.canEdit || layerLocked}
+										modified={Boolean(layer.text.highlight_color)}
+										resetLabel={m.common_remove()}
+										onreset={() => updateText({ highlight_color: undefined })}
+									>
+										<ColorPicker
+											size="xs"
+											triggerClass="flex-1"
 											label={m.image_editor_highlight()}
 											value={layer.text.highlight_color?.slice(0, 7) || '#ffffff'}
 											disabled={!editor.canEdit || layerLocked}
@@ -591,85 +589,53 @@
 											onChange={(value) => updateText({ highlight_color: value }, 'text-highlight')}
 											onCommit={(value) => editor.rememberColor(value)}
 										/>
-									</div>
-									<label class="grid gap-1 text-xs">
-										<span class="font-medium text-muted-foreground">
-											{m.image_editor_text_wrapping()}
-										</span>
-										<AppSelect
-											size="xs"
-											value={layer.text.wrap ?? 'word'}
-											ariaLabel={m.image_editor_text_wrapping()}
-											disabled={!editor.canEdit || layerLocked}
-											onValueChange={(value) => updateText({ wrap: value as 'word' | 'character' })}
-											options={[
-												{ value: 'word', label: m.image_editor_wrap_words() },
-												{ value: 'character', label: m.image_editor_wrap_characters() }
-											]}
-											class="w-full"
-										/>
-									</label>
+									</ControlRow>
+									<SelectRow
+										label={m.image_editor_text_wrapping()}
+										value={layer.text.wrap ?? 'word'}
+										disabled={!editor.canEdit || layerLocked}
+										onchange={(value) => updateText({ wrap: value as 'word' | 'character' })}
+										options={[
+											{ value: 'word', label: m.image_editor_wrap_words() },
+											{ value: 'character', label: m.image_editor_wrap_characters() }
+										]}
+									/>
 								{/if}
 							</Collapsible.Content>
 						</Collapsible.Root>
 					</TextContentProperties>
 				{/if}
 				{#if singleType && layer.type === 'shape' && layer.shape}
-					<section class="space-y-3">
-						<label class="grid gap-1 text-xs">
-							<span class="font-medium text-muted-foreground">{m.image_editor_shape_kind()}</span>
-							<AppSelect
-								size="xs"
-								value={layer.shape.kind}
-								ariaLabel={m.image_editor_shape_kind()}
-								disabled={!editor.canEdit || layerLocked}
-								onValueChange={(value) =>
-									editor.updateLayer(layer.id, {
-										shape: {
-											...layer.shape!,
-											kind: value as 'rectangle' | 'rounded_rectangle' | 'ellipse' | 'line',
-											radius:
-												value === 'rounded_rectangle'
-													? Math.max(24, layer.shape!.radius)
-													: layer.shape!.radius
-										}
-									})}
-								options={[
-									{ value: 'rectangle', label: m.common_rectangle() },
-									{
-										value: 'rounded_rectangle',
-										label: m.image_editor_rounded_rectangle()
-									},
-									{ value: 'ellipse', label: m.common_ellipse() },
-									{ value: 'line', label: m.image_editor_line() }
-								]}
-								class="w-full"
-							/>
-						</label>
-						<div class="grid gap-1 text-xs">
-							<div class="flex items-center justify-between gap-2">
-								<span class="font-medium text-muted-foreground">{m.image_editor_fill()}</span>
-								<Button
-									variant="ghost"
-									size="xs"
-									class="h-6 border px-2 text-xs {layer.shape.fill === '#00000000'
-										? 'border-primary/40 bg-primary/15 font-medium text-foreground'
-										: 'border-border text-muted-foreground'}"
-									aria-pressed={layer.shape.fill === '#00000000'}
-									disabled={!editor.canEdit || layerLocked || layer.shape.kind === 'line'}
-									onclick={() =>
-										editor.updateLayer(layer.id, {
-											shape: {
-												...layer.shape!,
-												fill: layer.shape!.fill === '#00000000' ? '#ffffff' : '#00000000'
-											}
-										})}
-								>
-									{m.image_editor_no_fill()}
-								</Button>
-							</div>
+					<section class="flex flex-col">
+						<SelectRow
+							label={m.image_editor_shape_kind()}
+							value={layer.shape.kind}
+							disabled={!editor.canEdit || layerLocked}
+							onchange={(value) =>
+								editor.updateLayer(layer.id, {
+									shape: {
+										...layer.shape!,
+										kind: value as 'rectangle' | 'rounded_rectangle' | 'ellipse' | 'line',
+										radius:
+											value === 'rounded_rectangle'
+												? Math.max(24, layer.shape!.radius)
+												: layer.shape!.radius
+									}
+								})}
+							options={[
+								{ value: 'rectangle', label: m.common_rectangle() },
+								{
+									value: 'rounded_rectangle',
+									label: m.image_editor_rounded_rectangle()
+								},
+								{ value: 'ellipse', label: m.common_ellipse() },
+								{ value: 'line', label: m.image_editor_line() }
+							]}
+						/>
+						<ControlRow label={m.image_editor_fill()} disabled={!editor.canEdit || layerLocked}>
 							<ColorPicker
 								size="xs"
+								triggerClass="flex-1"
 								label={m.image_editor_fill()}
 								value={layer.shape.fill}
 								disabled={!editor.canEdit || layerLocked}
@@ -683,103 +649,101 @@
 									)}
 								onCommit={(value) => editor.rememberColor(value)}
 							/>
-						</div>
-						<div class="grid gap-1 text-xs">
-							<div class="flex items-center justify-between gap-2">
-								<span class="font-medium text-muted-foreground">{m.common_stroke()}</span>
-								<Button
-									variant="ghost"
-									size="xs"
-									class="h-6 border px-2 text-xs {layer.shape.stroke_width === 0
-										? 'border-primary/40 bg-primary/15 font-medium text-foreground'
-										: 'border-border text-muted-foreground'}"
-									aria-pressed={layer.shape.stroke_width === 0}
-									disabled={!editor.canEdit || layerLocked}
-									onclick={() =>
-										editor.updateLayer(layer.id, {
-											shape: {
-												...layer.shape!,
-												stroke_width: layer.shape!.stroke_width === 0 ? 2 : 0
-											}
-										})}
-								>
-									{m.image_editor_no_stroke()}
-								</Button>
-							</div>
-							<div class="grid grid-cols-[minmax(0,1fr)_5.5rem] items-end gap-2">
-								<ColorPicker
-									size="xs"
-									label={m.common_stroke()}
-									value={layer.shape.stroke}
-									disabled={!editor.canEdit || layerLocked}
-									{brandColors}
-									recentColors={editor.recentColors}
-									onChange={(value) =>
-										editor.updateLayer(
-											layer.id,
-											{
-												shape: {
-													...layer.shape!,
-													stroke: value,
-													// A stroke without width is invisible, so picking a color gives it one.
-													stroke_width: layer.shape!.stroke_width || 2
-												}
-											},
-											`shape-stroke:${layer.id}`
-										)}
-									onCommit={(value) => editor.rememberColor(value)}
-								/>
-								<Input
-									size="xs"
-									type="number"
-									min="0"
-									max="64"
-									aria-label={m.common_stroke_width()}
-									class="tabular-nums"
-									value={layer.shape.stroke_width}
-									disabled={!editor.canEdit || layerLocked}
-									oninput={(event) =>
-										editor.updateLayer(
-											layer.id,
-											{
-												shape: {
-													...layer.shape!,
-													stroke_width: Math.max(0, numberValue(event, layer.shape!.stroke_width))
-												}
-											},
-											`shape-stroke:${layer.id}`
-										)}
-								/>
-							</div>
-						</div>
-						<label class="grid gap-1 text-xs">
-							<span class="font-medium text-muted-foreground">{m.common_corner_radius()}</span>
-							<Input
+							<Button
+								variant="ghost"
 								size="xs"
-								type="number"
-								min="0"
-								class="tabular-nums"
-								value={layer.shape.radius}
-								disabled={!editor.canEdit ||
-									layerLocked ||
-									!['rectangle', 'rounded_rectangle'].includes(layer.shape.kind)}
-								oninput={(event) =>
+								class="h-6 border px-1 text-xs {layer.shape.fill === '#00000000'
+									? 'border-primary/40 bg-primary/15 font-medium text-foreground'
+									: 'border-border text-muted-foreground'}"
+								aria-pressed={layer.shape.fill === '#00000000'}
+								disabled={!editor.canEdit || layerLocked || layer.shape.kind === 'line'}
+								onclick={() =>
+									editor.updateLayer(layer.id, {
+										shape: {
+											...layer.shape!,
+											fill: layer.shape!.fill === '#00000000' ? '#ffffff' : '#00000000'
+										}
+									})}
+							>
+								{m.image_editor_no_fill()}
+							</Button>
+						</ControlRow>
+						<ControlRow label={m.common_stroke()} disabled={!editor.canEdit || layerLocked}>
+							<ColorPicker
+								size="xs"
+								triggerClass="flex-1"
+								label={m.common_stroke()}
+								value={layer.shape.stroke}
+								disabled={!editor.canEdit || layerLocked}
+								{brandColors}
+								recentColors={editor.recentColors}
+								onChange={(value) =>
 									editor.updateLayer(
 										layer.id,
 										{
 											shape: {
 												...layer.shape!,
-												kind:
-													numberValue(event, layer.shape!.radius) > 0
-														? 'rounded_rectangle'
-														: 'rectangle',
-												radius: Math.max(0, numberValue(event, layer.shape!.radius))
+												stroke: value,
+												// A stroke without width is invisible, so picking a color gives it one.
+												stroke_width: layer.shape!.stroke_width || 2
 											}
 										},
-										`shape-radius:${layer.id}`
+										`shape-stroke:${layer.id}`
 									)}
+								onCommit={(value) => editor.rememberColor(value)}
 							/>
-						</label>
+							<Button
+								variant="ghost"
+								size="xs"
+								class="h-6 border px-1 text-xs {layer.shape.stroke_width === 0
+									? 'border-primary/40 bg-primary/15 font-medium text-foreground'
+									: 'border-border text-muted-foreground'}"
+								aria-pressed={layer.shape.stroke_width === 0}
+								disabled={!editor.canEdit || layerLocked}
+								onclick={() =>
+									editor.updateLayer(layer.id, {
+										shape: {
+											...layer.shape!,
+											stroke_width: layer.shape!.stroke_width === 0 ? 2 : 0
+										}
+									})}
+							>
+								{m.image_editor_no_stroke()}
+							</Button>
+						</ControlRow>
+						<NumberControl
+							label={m.common_stroke_width()}
+							min={0}
+							max={64}
+							disabled={!editor.canEdit || layerLocked}
+							{...live(layer.shape.stroke_width, (stroke_width) =>
+								editor.updateLayer(
+									layer.id,
+									{ shape: { ...layer.shape!, stroke_width } },
+									`shape-stroke:${layer.id}`
+								)
+							)}
+						/>
+						<NumberControl
+							label={m.common_corner_radius()}
+							min={0}
+							disabled={!editor.canEdit ||
+								layerLocked ||
+								!['rectangle', 'rounded_rectangle'].includes(layer.shape.kind)}
+							{...live(layer.shape.radius, (radius) =>
+								editor.updateLayer(
+									layer.id,
+									{
+										shape: {
+											...layer.shape!,
+											kind: radius > 0 ? 'rounded_rectangle' : 'rectangle',
+											radius
+										}
+									},
+									`shape-radius:${layer.id}`
+								)
+							)}
+						/>
 					</section>
 				{/if}
 
@@ -788,28 +752,23 @@
 						<h3 class="text-xs font-semibold text-foreground">
 							{m.common_image()}
 						</h3>
-						<label class="grid gap-1 text-xs">
-							<span class="font-medium text-muted-foreground">{m.image_editor_fit()}</span>
-							<AppSelect
-								size="xs"
-								value={layer.image.fit}
-								ariaLabel={m.image_editor_fit()}
-								disabled={!editor.canEdit || layerLocked}
-								onValueChange={(value) =>
-									editor.updateLayer(layer.id, {
-										image: {
-											...layer.image!,
-											fit: value as 'cover' | 'contain' | 'stretch'
-										}
-									})}
-								options={[
-									{ value: 'cover', label: m.image_editor_cover() },
-									{ value: 'contain', label: m.image_editor_contain() },
-									{ value: 'stretch', label: m.image_editor_stretch() }
-								]}
-								class="w-full"
-							/>
-						</label>
+						<SelectRow
+							label={m.image_editor_fit()}
+							value={layer.image.fit}
+							disabled={!editor.canEdit || layerLocked}
+							onchange={(value) =>
+								editor.updateLayer(layer.id, {
+									image: {
+										...layer.image!,
+										fit: value as 'cover' | 'contain' | 'stretch'
+									}
+								})}
+							options={[
+								{ value: 'cover', label: m.image_editor_cover() },
+								{ value: 'contain', label: m.image_editor_contain() },
+								{ value: 'stretch', label: m.image_editor_stretch() }
+							]}
+						/>
 						<Button
 							variant="outline"
 							size="sm"
@@ -826,12 +785,11 @@
 										<button
 											{...props}
 											type="button"
-											class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-1.5 text-start text-xs font-medium hover:bg-muted"
+											class="flex min-h-8 min-w-0 flex-1 items-center gap-1 rounded px-1 text-start text-xs font-medium hover:bg-muted"
 										>
-											<ProtectedIcon icon="editor-crop" class="size-3.5" />
 											<span class="min-w-0 flex-1">{m.image_editor_crop()}</span>
 											<span class="shrink-0 font-normal text-muted-foreground tabular-nums">
-												{Math.round(cropValue('width') * 100)}% ×
+												{Math.round(cropValue('width') * 100)} ×
 												{Math.round(cropValue('height') * 100)}%
 											</span>
 											<ThemeIcon
@@ -864,30 +822,15 @@
 									{m.common_reset()}
 								</Button>
 							</div>
-							<Collapsible.Content class="border-t p-2">
+							<Collapsible.Content class="border-t px-2 py-1">
 								{#if cropOpen}
-									<div class="grid grid-cols-2 gap-2">
-										{#each [['X', 'x'], ['Y', 'y'], ['W', 'width'], ['H', 'height']] as [label, key] (key)}
-											<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1 text-xs">
-												<span class="text-muted-foreground">{label}</span>
-												<Input
-													size="xs"
-													type="number"
-													min="0"
-													max="100"
-													step="1"
-													value={Math.round(cropValue(key as 'x' | 'y' | 'width' | 'height') * 100)}
-													disabled={!editor.canEdit || layerLocked}
-													oninput={(event) =>
-														updateCrop(
-															key as 'x' | 'y' | 'width' | 'height',
-															event,
-															cropValue(key as 'x' | 'y' | 'width' | 'height')
-														)}
-												/>
-											</label>
-										{/each}
-									</div>
+									{@render boxFields((key) => cropValue(key) * 100, updateCrop, {
+										disabled: !editor.canEdit || layerLocked,
+										min: 0,
+										minSize: 0,
+										max: 100,
+										suffix: '%'
+									})}
 								{/if}
 							</Collapsible.Content>
 						</Collapsible.Root>
@@ -948,24 +891,22 @@
 									{m.common_reset_all()}
 								</Button>
 							</div>
-							<Collapsible.Content class="space-y-3 border-t p-2">
+							<Collapsible.Content class="border-t px-2 py-1">
 								{#if adjustmentsOpen}
 									{#each adjustmentGroups as group (group.label)}
-										<div class="space-y-3 not-first:border-t not-first:pt-3">
-											<h4 class="text-xs font-medium">{group.label}</h4>
+										<div class="not-first:mt-1 not-first:border-t not-first:pt-1">
+											<h4 class="flex min-h-7 items-center text-xs font-medium">{group.label}</h4>
 											{#each group.controls as [label, key, min, max] (key)}
-												<SliderRow
+												<NumberControl
 													{label}
 													value={layer.image.adjustments[key] * 100}
 													min={min * 100}
 													max={max * 100}
-													step={1}
-													precision={0}
 													disabled={!editor.canEdit || layerLocked}
 													onbegin={() => editor.beginImageAdjustmentGesture([layer.id], key)}
-													onValueChange={(value) => previewAdjustment(key, value / 100)}
-													onValueCommit={(value) => commitAdjustment(key, value / 100)}
-													onValueCancel={() => editor.cancelImageAdjustmentGesture()}
+													oninput={(value) => previewAdjustment(key, value / 100)}
+													oncommit={(value) => commitAdjustment(key, value / 100)}
+													oncancel={() => editor.cancelImageAdjustmentGesture()}
 												/>
 											{/each}
 										</div>
@@ -1008,25 +949,10 @@
 					</Collapsible.Trigger>
 					<Collapsible.Content class="space-y-2.5 pt-2.5">
 						{#if transformOpen}
-							<div class="grid grid-cols-2 gap-2">
-								{#each [['X', 'x'], ['Y', 'y'], ['W', 'width'], ['H', 'height']] as [label, key] (key)}
-									<label class="grid grid-cols-[1.25rem_1fr] items-center gap-1">
-										<span class="text-xs font-medium text-muted-foreground">{label}</span>
-										<Input
-											size="xs"
-											type="number"
-											class="tabular-nums"
-											min={key === 'width' || key === 'height' ? 1 : undefined}
-											value={Math.round(
-												selectedTransform?.[key as 'x' | 'y' | 'width' | 'height'] ?? 0
-											)}
-											disabled={!editor.canEdit || selectionLocked}
-											oninput={(event) =>
-												updateNumericTransform(key as 'x' | 'y' | 'width' | 'height', event)}
-										/>
-									</label>
-								{/each}
-							</div>
+							{@render boxFields((key) => selectedTransform?.[key] ?? 0, updateNumericTransform, {
+								disabled: !editor.canEdit || selectionLocked,
+								minSize: 1
+							})}
 							<Button
 								variant={aspectLocked ? 'secondary' : 'ghost'}
 								size="xs"
@@ -1036,30 +962,18 @@
 								{#if aspectLocked}<ThemeIcon role="link" />{:else}<ThemeIcon role="unlink" />{/if}
 								{m.common_lock_aspect_ratio()}
 							</Button>
-							<div class="flex items-center gap-1">
-								<div class="min-w-0 flex-1">
-									<SliderRow
-										label={m.common_rotation()}
-										value={selectedTransform?.rotation ?? 0}
-										min={-180}
-										max={180}
-										step={1}
-										precision={0}
-										disabled={!editor.canEdit || selectionLocked}
-										onValueChange={(rotation) => updateSelectedTransform('rotation', rotation)}
-										onValueCommit={(rotation) => updateSelectedTransform('rotation', rotation)}
-									/>
-								</div>
-								<Button
-									variant="ghost"
-									size="icon-xs"
-									onclick={() => updateSelectedTransform('rotation', 0)}
-									disabled={!editor.canEdit || selectionLocked}
-									aria-label={m.common_reset_rotation()}
-								>
-									<ProtectedIcon icon="editor-rotate-left" />
-								</Button>
-							</div>
+							<NumberControl
+								label={m.common_rotation()}
+								min={-180}
+								max={180}
+								unit="°"
+								defaultValue={0}
+								resetLabel={m.common_reset_rotation()}
+								disabled={!editor.canEdit || selectionLocked}
+								{...live(selectedTransform?.rotation ?? 0, (rotation) =>
+									updateSelectedTransform('rotation', rotation)
+								)}
+							/>
 							<div class="grid grid-cols-2 gap-2">
 								<Button
 									variant={selectedTransform?.flip_x ? 'secondary' : 'outline'}
@@ -1080,19 +994,25 @@
 									{m.common_flip_y()}
 								</Button>
 							</div>
-							<SliderRow
-								label={mixedOpacity.mixed
-									? m.image_editor_opacity_mixed()
-									: m.image_editor_opacity({ value: Math.round(layer.opacity * 100) })}
-								value={layer.opacity * 100}
-								min={0}
-								max={100}
-								step={1}
-								precision={0}
+							<ControlRow
+								label={mixedOpacity.mixed ? m.image_editor_opacity_mixed() : m.common_opacity()}
 								disabled={!editor.canEdit || selectionLocked}
-								onValueChange={updateSelectedOpacityPercent}
-								onValueCommit={updateSelectedOpacityPercent}
-							/>
+							>
+								<SliderRow
+									showLabel={false}
+									class="min-w-0 flex-1"
+									valueWidth="calc(4rem - 1ch)"
+									label={mixedOpacity.mixed
+										? m.image_editor_opacity_mixed()
+										: m.image_editor_opacity({ value: Math.round(layer.opacity * 100) })}
+									value={layer.opacity * 100}
+									precision={0}
+									suffix="%"
+									disabled={!editor.canEdit || selectionLocked}
+									onValueChange={updateSelectedOpacityPercent}
+									onValueCommit={updateSelectedOpacityPercent}
+								/>
+							</ControlRow>
 						{/if}
 					</Collapsible.Content>
 				</Collapsible.Root>
@@ -1117,28 +1037,29 @@
 					</Collapsible.Trigger>
 					<Collapsible.Content class="space-y-2.5 pt-2.5">
 						{#if layerActionsOpen}
-							<label for="layer-name" class="block text-xs font-medium text-muted-foreground">
-								{m.image_editor_layer_name()}
-							</label>
-							<Input
-								size="xs"
-								id="layer-name"
-								value={layer.name}
-								disabled={!editor.canEdit}
-								oninput={(event) => {
-									const name = event.currentTarget.value;
-									if (name.trim()) editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
-								}}
-								onblur={(event) => {
-									const name = event.currentTarget.value.trim();
-									if (!name) event.currentTarget.value = layer.name;
-									else if (name !== layer.name)
-										editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
-								}}
-								onkeydown={(event) => {
-									if (event.key === 'Enter') event.currentTarget.blur();
-								}}
-							/>
+							<ControlRow label={m.image_editor_layer_name()} disabled={!editor.canEdit}>
+								<Input
+									size="xs"
+									class="w-full min-w-0"
+									aria-label={m.image_editor_layer_name()}
+									value={layer.name}
+									disabled={!editor.canEdit}
+									oninput={(event) => {
+										const name = event.currentTarget.value;
+										if (name.trim())
+											editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
+									}}
+									onblur={(event) => {
+										const name = event.currentTarget.value.trim();
+										if (!name) event.currentTarget.value = layer.name;
+										else if (name !== layer.name)
+											editor.updateLayer(layer.id, { name }, `layer-name:${layer.id}`);
+									}}
+									onkeydown={(event) => {
+										if (event.key === 'Enter') event.currentTarget.blur();
+									}}
+								/>
+							</ControlRow>
 							<div class="grid grid-cols-4 gap-1">
 								<Button
 									variant="outline"

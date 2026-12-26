@@ -1,8 +1,12 @@
 <script lang="ts">
 	import IconTooltip from './icon-tooltip.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { EditorSlider as Slider } from '#lib/components/editor-density/index.ts';
-	import AppSelect from '#lib/components/app-select.svelte';
+	import {
+		ControlRow,
+		SelectRow,
+		SliderRow,
+		SwitchRow
+	} from '#lib/components/editor-density/index.ts';
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { defaultImageEditorPageGradient, imageEditorPageBackground } from '../document';
@@ -209,6 +213,10 @@
 		}, coalesceKey);
 	}
 
+	function setStopPosition(index: number, percent: number): void {
+		updateGradientStop(index, { offset: percent / 100 }, `page-background-stop-position:${index}`);
+	}
+
 	function removeGradientStop(index: number): void {
 		updateGradient((gradient) => {
 			if (gradient.stops.length > 2) gradient.stops.splice(index, 1);
@@ -235,7 +243,7 @@
 								{...props}
 								variant="outline"
 								size="icon-sm"
-								class="size-11 p-1"
+								class="p-1"
 								aria-label={m.image_editor_apply_brand_background({ color })}
 								disabled={!editor.canEdit}
 								onclick={() => updateBackground({ type: 'solid', color, opacity: 1 })}
@@ -252,7 +260,7 @@
 	<div class="grid grid-cols-2 gap-2">
 		<Button
 			variant={background.type === 'transparent' ? 'secondary' : 'outline'}
-			class="min-h-11 justify-start"
+			class="justify-start"
 			aria-pressed={background.type === 'transparent'}
 			disabled={!editor.canEdit}
 			onclick={() => setBackgroundType('transparent')}
@@ -262,7 +270,7 @@
 		</Button>
 		<Button
 			variant={background.type === 'solid' ? 'secondary' : 'outline'}
-			class="min-h-11 justify-start"
+			class="justify-start"
 			aria-pressed={background.type === 'solid'}
 			disabled={!editor.canEdit}
 			onclick={() => setBackgroundType('solid')}
@@ -277,7 +285,7 @@
 		</Button>
 		<Button
 			variant={background.type === 'gradient' ? 'secondary' : 'outline'}
-			class="min-h-11 justify-start"
+			class="justify-start"
 			aria-pressed={background.type === 'gradient'}
 			disabled={!editor.canEdit}
 			onclick={() => setBackgroundType('gradient')}
@@ -287,7 +295,7 @@
 		</Button>
 		<Button
 			variant={background.type === 'image' ? 'secondary' : 'outline'}
-			class="min-h-11 justify-start"
+			class="justify-start"
 			aria-pressed={background.type === 'image'}
 			disabled={!editor.canEdit}
 			onclick={() => setBackgroundType('image')}
@@ -298,26 +306,28 @@
 	</div>
 
 	{#if background.type === 'solid'}
-		<ColorPicker
-			size="xs"
-			label={m.common_background_color()}
-			value={background.color ?? '#ffffff'}
-			disabled={!editor.canEdit}
-			{brandColors}
-			recentColors={editor.recentColors}
-			onChange={(color) => updateBackground({ ...background, color }, 'page-background-color')}
-			onCommit={(color) => editor.rememberColor(color)}
-		/>
+		<ControlRow label={m.image_editor_color()} disabled={!editor.canEdit}>
+			<ColorPicker
+				size="xs"
+				triggerClass="flex-1"
+				label={m.common_background_color()}
+				value={background.color ?? '#ffffff'}
+				disabled={!editor.canEdit}
+				{brandColors}
+				recentColors={editor.recentColors}
+				onChange={(color) => updateBackground({ ...background, color }, 'page-background-color')}
+				onCommit={(color) => editor.rememberColor(color)}
+			/>
+		</ControlRow>
 	{:else if background.type === 'gradient' && background.gradient}
 		<div class="space-y-3 rounded-lg border p-3">
 			<div class="h-8 rounded-md border shadow-inner" style:background={gradientPreview}></div>
-			<div class="grid grid-cols-2 gap-2">
-				<AppSelect
-					size="xs"
+			<div class="flex flex-col">
+				<SelectRow
+					label={m.image_editor_gradient_style()}
 					value={background.gradient.type}
-					ariaLabel={m.image_editor_gradient_style()}
 					disabled={!editor.canEdit}
-					onValueChange={(value) => setGradientType(value as ImageEditorGradientType)}
+					onchange={(value) => setGradientType(value as ImageEditorGradientType)}
 					options={[
 						{ value: 'linear', label: m.image_editor_gradient_linear() },
 						{ value: 'radial', label: m.common_radial() },
@@ -325,41 +335,34 @@
 						{ value: 'reflected', label: m.image_editor_gradient_reflected() },
 						{ value: 'diamond', label: m.common_diamond() }
 					]}
-					class="w-full"
 				/>
-				<Button
-					variant={background.gradient.reverse ? 'secondary' : 'outline'}
-					class="min-h-11 lg:min-h-10"
-					aria-pressed={background.gradient.reverse}
+				<SwitchRow
+					label={m.image_editor_gradient_reverse()}
+					checked={Boolean(background.gradient.reverse)}
 					disabled={!editor.canEdit}
-					onclick={() => updateGradient((gradient) => (gradient.reverse = !gradient.reverse))}
-				>
-					{m.image_editor_gradient_reverse()}
-				</Button>
-			</div>
-			<div class="grid gap-1 text-xs">
-				<span class="font-medium text-muted-foreground tabular-nums">
-					{m.image_editor_gradient_direction({
-						value: gradientAngle(background.gradient)
-					})}
-				</span>
-				<Slider
-					label={m.image_editor_gradient_direction({
-						value: gradientAngle(background.gradient)
-					})}
-					value={gradientAngle(background.gradient)}
-					min={-180}
-					max={180}
-					step={1}
-					disabled={!editor.canEdit}
-					oninput={setGradientAngle}
-					oncommit={setGradientAngle}
+					onchange={(reverse) => updateGradient((gradient) => (gradient.reverse = reverse))}
 				/>
+				<ControlRow label={m.video_editor_shape_direction()} disabled={!editor.canEdit}>
+					<SliderRow
+						showLabel={false}
+						class="min-w-0 flex-1"
+						valueWidth="calc(4rem - 1ch)"
+						label={m.image_editor_gradient_direction({ value: gradientAngle(background.gradient) })}
+						value={gradientAngle(background.gradient)}
+						min={-180}
+						max={180}
+						precision={0}
+						suffix="°"
+						disabled={!editor.canEdit}
+						onValueChange={setGradientAngle}
+						onValueCommit={setGradientAngle}
+					/>
+				</ControlRow>
 			</div>
 			<div class="space-y-3">
-				{#each background.gradient.stops as stop, index (`${index}:${stop.offset}:${stop.color}`)}
-					<div class="space-y-2 rounded-md border p-2">
-						<div class="flex items-center gap-2">
+				{#each background.gradient.stops as stop, index (index)}
+					<div class="rounded-md border px-2 py-1">
+						<div class="flex min-h-7 items-center gap-2">
 							<span class="min-w-0 flex-1 text-xs font-medium">
 								{m.image_editor_gradient_stop({ number: index + 1 })}
 							</span>
@@ -373,52 +376,42 @@
 								<ThemeIcon role="delete" />
 							</Button>
 						</div>
-						<ColorPicker
-							size="xs"
-							label={m.image_editor_gradient_stop_color({ number: index + 1 })}
-							value={stop.color}
-							disabled={!editor.canEdit}
-							{brandColors}
-							recentColors={editor.recentColors}
-							onChange={(color) =>
-								updateGradientStop(index, { color }, `page-background-stop-color:${index}`)}
-							onCommit={(color) => editor.rememberColor(color)}
-						/>
-						<div class="grid gap-1 text-xs">
-							<span class="font-medium text-muted-foreground tabular-nums"
-								>{m.image_editor_gradient_stop_position({
-									value: Math.round(stop.offset * 100)
-								})}</span
-							>
-							<Slider
+						<ControlRow label={m.image_editor_color()} disabled={!editor.canEdit}>
+							<ColorPicker
+								size="xs"
+								triggerClass="flex-1"
+								label={m.image_editor_gradient_stop_color({ number: index + 1 })}
+								value={stop.color}
+								disabled={!editor.canEdit}
+								{brandColors}
+								recentColors={editor.recentColors}
+								onChange={(color) =>
+									updateGradientStop(index, { color }, `page-background-stop-color:${index}`)}
+								onCommit={(color) => editor.rememberColor(color)}
+							/>
+						</ControlRow>
+						<ControlRow label={m.video_editor_property_position()} disabled={!editor.canEdit}>
+							<SliderRow
+								showLabel={false}
+								class="min-w-0 flex-1"
+								valueWidth="calc(4rem - 1ch)"
 								label={m.image_editor_gradient_stop_position({
 									value: Math.round(stop.offset * 100)
 								})}
 								value={stop.offset * 100}
-								min={0}
-								max={100}
-								step={1}
+								precision={0}
+								suffix="%"
 								disabled={!editor.canEdit}
-								oninput={(value) =>
-									updateGradientStop(
-										index,
-										{ offset: value / 100 },
-										`page-background-stop-position:${index}`
-									)}
-								oncommit={(value) =>
-									updateGradientStop(
-										index,
-										{ offset: value / 100 },
-										`page-background-stop-position:${index}`
-									)}
+								onValueChange={(value) => setStopPosition(index, value)}
+								onValueCommit={(value) => setStopPosition(index, value)}
 							/>
-						</div>
+						</ControlRow>
 					</div>
 				{/each}
 			</div>
 			<Button
 				variant="outline"
-				class="min-h-11 w-full"
+				class="w-full"
 				disabled={!editor.canEdit || background.gradient.stops.length >= 32}
 				onclick={addGradientStop}
 			>
@@ -454,12 +447,11 @@
 						</Button>
 					</div>
 				{/if}
-				<AppSelect
-					size="xs"
+				<SelectRow
+					label={m.image_editor_fit()}
 					value={background.image.fit}
-					ariaLabel={m.image_editor_fit()}
 					disabled={!editor.canEdit}
-					onValueChange={(fit) =>
+					onchange={(fit) =>
 						updateBackground({
 							...background,
 							image: {
@@ -472,12 +464,11 @@
 						{ value: 'contain', label: m.image_editor_contain() },
 						{ value: 'stretch', label: m.image_editor_stretch() }
 					]}
-					class="w-full"
 				/>
 			{/if}
 			<Button
 				variant="outline"
-				class="min-h-11 w-full"
+				class="w-full"
 				disabled={!editor.canEdit}
 				onclick={() => {
 					backgroundImageMissing = false;
@@ -493,27 +484,29 @@
 	{/if}
 
 	{#if background.type !== 'transparent'}
-		<div class="grid gap-1 text-xs">
-			<span>{m.image_editor_background_opacity({ value: formatPercent(background.opacity) })}</span>
-			<Slider
-				label={m.image_editor_background_opacity({
-					value: formatPercent(background.opacity)
-				})}
+		<ControlRow label={m.common_opacity()} disabled={!editor.canEdit}>
+			<SliderRow
+				showLabel={false}
+				class="min-w-0 flex-1"
+				valueWidth="calc(4rem - 1ch)"
+				label={m.image_editor_background_opacity({ value: formatPercent(background.opacity) })}
 				value={background.opacity}
-				min={0}
 				max={1}
 				step={0.01}
+				displayScale={100}
+				precision={0}
+				suffix="%"
 				disabled={!editor.canEdit}
-				oninput={setOpacity}
-				oncommit={setOpacity}
+				onValueChange={setOpacity}
+				onValueCommit={setOpacity}
 			/>
-		</div>
+		</ControlRow>
 	{/if}
 	{#if (editor.document?.pages.length ?? 0) > 1}
 		<Button
 			variant="ghost"
 			size="sm"
-			class="h-8 w-full justify-start [@media(pointer:coarse)]:h-11"
+			class="w-full justify-start [@media(pointer:coarse)]:h-11"
 			disabled={!editor.canEdit}
 			onclick={applyBackgroundToAllPages}
 		>

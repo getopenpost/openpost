@@ -1,9 +1,9 @@
 <script lang="ts">
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import AppSelect from '#lib/components/app-select.svelte';
+	import { ControlRow, NumberControl, SelectRow } from '#lib/components/editor-density/index.ts';
 	import ImageEditorFontPicker from '#lib/components/editor-font-picker.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Snippet } from 'svelte';
@@ -82,12 +82,11 @@
 	let italic = $derived((selectedStyle?.font_style ?? layer?.text?.font_style) === 'italic');
 	let underline = $derived(Boolean(selectedStyle?.underline ?? layer?.text?.underline));
 
-	function numberValue(event: Event, fallback: number): number {
-		// An emptied field is someone about to type a new number, not a zero.
-		const typed =
-			event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value.trim() : '';
-		const value = typed === '' ? Number.NaN : Number(typed);
-		return Number.isFinite(value) ? value : fallback;
+	let sizeBefore: number | null = null;
+
+	function setFontSize(font_size: number): void {
+		if (!layer?.text || layer.text.font_size === font_size) return;
+		editor.updateLayer(layer.id, { text: { ...layer.text, font_size } }, `font-size:${layer.id}`);
 	}
 
 	function applyTextStyle(styleID: string): void {
@@ -142,8 +141,7 @@
 {#if layer?.type === 'text' && layer.text}
 	<section class="space-y-3">
 		{#if brandTextStyles.length > 0}
-			<label class="grid gap-1 text-xs">
-				<span class="font-medium text-muted-foreground">{m.image_editor_text_styles()}</span>
+			<ControlRow label={m.image_editor_text_styles()} disabled={!editor.canEdit || layerLocked}>
 				<AppSelect
 					size="xs"
 					value=""
@@ -157,7 +155,7 @@
 					placeholder={m.image_editor_choose_text_style()}
 					class="w-full"
 				/>
-			</label>
+			</ControlRow>
 		{/if}
 		{#if missingFontAsset}
 			<div class="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs" role="alert">
@@ -239,79 +237,60 @@
 				{m.image_editor_text_range_scope()}
 			</p>
 		{/if}
-		<label class="grid gap-1 text-xs">
-			<span class="font-medium text-muted-foreground">{m.common_font_family()}</span>
-			<ImageEditorFontPicker
-				value={layer.text.font_family}
-				ariaDescribedby={textRange ? textScopeID : undefined}
+		<div class="flex flex-col">
+			<ControlRow label={m.common_font_family()} disabled={!editor.canEdit || layerLocked}>
+				<ImageEditorFontPicker
+					value={layer.text.font_family}
+					ariaDescribedby={textRange ? textScopeID : undefined}
+					disabled={!editor.canEdit || layerLocked}
+					{brandFonts}
+					onChange={(font) =>
+						editor.updateLayer(layer.id, {
+							text: {
+								...layer.text!,
+								font_family: font.family,
+								font_asset_id: font.assetID,
+								font_weight: font.weight ?? layer.text!.font_weight,
+								font_style: font.style ?? layer.text!.font_style
+							}
+						})}
+				/>
+			</ControlRow>
+			<NumberControl
+				label={m.video_editor_text_size()}
+				value={layer.text.font_size ?? null}
+				min={1}
+				step={0.1}
+				describedBy={textRange ? textScopeID : undefined}
 				disabled={!editor.canEdit || layerLocked}
-				{brandFonts}
-				onChange={(font) =>
-					editor.updateLayer(layer.id, {
-						text: {
-							...layer.text!,
-							font_family: font.family,
-							font_asset_id: font.assetID,
-							font_weight: font.weight ?? layer.text!.font_weight,
-							font_style: font.style ?? layer.text!.font_style
-						}
-					})}
+				onbegin={() => (sizeBefore = layer.text!.font_size)}
+				oninput={setFontSize}
+				oncommit={setFontSize}
+				oncancel={() => sizeBefore !== null && setFontSize(sizeBefore)}
 			/>
-		</label>
-		<div class="grid grid-cols-2 gap-2">
-			<label class="grid gap-1 text-xs">
-				<span class="font-medium text-muted-foreground">{m.video_editor_text_size()}</span>
-				<Input
+			<SelectRow
+				label={m.common_weight()}
+				value={String(selectedStyle?.font_weight ?? layer.text.font_weight)}
+				disabled={!editor.canEdit || layerLocked}
+				onchange={(value) => editor.updateTextStyle(layer.id, 'font_weight', Number(value))}
+				options={fontWeightOptions}
+			/>
+
+			<ControlRow label={m.image_editor_color()} disabled={!editor.canEdit || layerLocked}>
+				<ColorPicker
 					size="xs"
-					type="number"
-					aria-describedby={textRange ? textScopeID : undefined}
-					min="1"
-					step="0.1"
-					class="tabular-nums"
-					value={layer.text.font_size === undefined
-						? undefined
-						: Math.round(layer.text.font_size * 10) / 10}
+					triggerClass="flex-1"
+					label={m.image_editor_color()}
+					value={selectedStyle?.color ?? layer.text.color}
 					disabled={!editor.canEdit || layerLocked}
-					oninput={(event) =>
-						editor.updateLayer(
-							layer.id,
-							{
-								text: {
-									...layer.text!,
-									font_size: Math.max(1, numberValue(event, layer.text!.font_size))
-								}
-							},
-							`font-size:${layer.id}`
-						)}
+					{brandColors}
+					recentColors={editor.recentColors}
+					onChange={(value) =>
+						editor.updateTextStyle(layer.id, 'color', value, `text-color:${layer.id}`)}
+					onCommit={(value) => editor.rememberColor(value)}
 				/>
-			</label>
-			<label class="grid gap-1 text-xs">
-				<span class="font-medium text-muted-foreground">{m.common_weight()}</span>
-				<AppSelect
-					size="xs"
-					value={String(selectedStyle?.font_weight ?? layer.text.font_weight)}
-					ariaLabel={m.common_weight()}
-					disabled={!editor.canEdit || layerLocked}
-					onValueChange={(value) => editor.updateTextStyle(layer.id, 'font_weight', Number(value))}
-					options={fontWeightOptions}
-					class="w-full"
-				/>
-			</label>
+			</ControlRow>
 		</div>
-		<label class="grid gap-1 text-xs">
-			<span class="font-medium text-muted-foreground">{m.image_editor_color()}</span>
-			<ColorPicker
-				size="xs"
-				label={m.image_editor_color()}
-				value={selectedStyle?.color ?? layer.text.color}
-				disabled={!editor.canEdit || layerLocked}
-				{brandColors}
-				recentColors={editor.recentColors}
-				onChange={(value) =>
-					editor.updateTextStyle(layer.id, 'color', value, `text-color:${layer.id}`)}
-				onCommit={(value) => editor.rememberColor(value)}
-			/>
-		</label>
 		<div class="flex items-center justify-between gap-2">
 			<div
 				class="inline-flex items-center rounded-md border bg-background p-0.5"

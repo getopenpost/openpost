@@ -3,6 +3,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Input } from '@openpost/ui/components/input';
+	import { ControlRow } from '#lib/components/editor-density/index.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { saveImageEditorEffectPreset, deleteImageEditorEffectPreset } from '../api';
@@ -35,7 +36,6 @@
 			(!preset.effects.inner_shadow || canUseInnerShadow) &&
 			(!preset.effects.stroke || canUseStroke)
 	);
-	const fieldID = $props.id();
 
 	$effect(() => {
 		void editor.workspaceID;
@@ -143,10 +143,16 @@
 			</div>
 		{/if}
 		{#if canManage}
-			<label for={fieldID} class="block text-xs text-muted-foreground"
-				>{m.common_preset_name()}</label
-			>
-			<Input size="xs" id={fieldID} bind:value={name} maxlength={120} disabled={busy} />
+			<ControlRow label={m.common_preset_name()} disabled={busy}>
+				<Input
+					size="xs"
+					class="w-full min-w-0"
+					aria-label={m.common_preset_name()}
+					bind:value={name}
+					maxlength={120}
+					disabled={busy}
+				/>
+			</ControlRow>
 			<div class="flex flex-wrap gap-1">
 				<Button
 					variant="outline"

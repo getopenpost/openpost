@@ -484,15 +484,15 @@ test.describe("product screenshot capture", () => {
       });
       await expect(logoLayer).toHaveAttribute("aria-selected", "true");
       await imageProperties.getByRole("button", { name: /^Transform\b/ }).click();
-      await imageProperties.getByRole("spinbutton", { name: "W", exact: true }).fill("147");
-      await imageProperties.getByRole("spinbutton", { name: "W", exact: true }).press("Tab");
-      await imageProperties.getByRole("spinbutton", { name: "X", exact: true }).fill("676.5");
-      await imageProperties.getByRole("spinbutton", { name: "Y", exact: true }).fill("176.5");
-      await imageProperties.getByRole("spinbutton", { name: "Y", exact: true }).press("Tab");
-      await expect(imageProperties.getByRole("spinbutton", { name: "W", exact: true })).toHaveValue(
+      await imageProperties.getByRole("textbox", { name: "W", exact: true }).fill("147");
+      await imageProperties.getByRole("textbox", { name: "W", exact: true }).press("Tab");
+      await imageProperties.getByRole("textbox", { name: "X", exact: true }).fill("676.5");
+      await imageProperties.getByRole("textbox", { name: "Y", exact: true }).fill("176.5");
+      await imageProperties.getByRole("textbox", { name: "Y", exact: true }).press("Tab");
+      await expect(imageProperties.getByRole("textbox", { name: "W", exact: true })).toHaveValue(
         "147",
       );
-      await expect(imageProperties.getByRole("spinbutton", { name: "H", exact: true })).toHaveValue(
+      await expect(imageProperties.getByRole("textbox", { name: "H", exact: true })).toHaveValue(
         "147",
       );
       await imageProperties.getByRole("button", { name: /^Transform\b/ }).click();

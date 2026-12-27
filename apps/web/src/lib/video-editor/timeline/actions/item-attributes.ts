@@ -10,7 +10,6 @@
 import type { KeyframeProperty, TimelineItem } from '../../project/types';
 import { AUDIO_EQ_FIELD_KEYS } from '../../audio/audio-eq-ui';
 import type { BlendMode } from '../../effects/gpu/blend-modes';
-import { isOpenAnimatedMaskPath } from '../../shapes/mask-actions';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
@@ -26,15 +25,6 @@ export type SetItemsBlendModeResult =
 	| { status: 'missing' | 'locked' | 'mask' | 'unsupported'; itemId: string; itemIds: [] };
 
 type AttributeKey = keyof TimelineItem;
-
-const MASK_KEYS = [
-	'isMask',
-	'maskType',
-	'maskScope',
-	'maskFeather',
-	'maskOpacity',
-	'maskInvert'
-] as const satisfies readonly AttributeKey[];
 
 const VISUAL_KEYS = [
 	'crop',
@@ -184,7 +174,6 @@ export function copyItemAttributes(id: string): boolean {
 	if (isVisual(item)) keys.push(...VISUAL_KEYS);
 	if (hasAudio(item)) keys.push(...AUDIO_KEYS);
 	if (item.type === 'text') keys.push(...TEXT_KEYS);
-	if (item.type === 'shape') keys.push(...MASK_KEYS);
 	clipboard = { sourceType: item.type, values: pick(item, keys), transform };
 	return true;
 }
@@ -198,34 +187,17 @@ export function pasteItemAttributes(ids: readonly string[]): ItemAttributesResul
 	const updates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
 	for (const item of items) {
 		const patch: Partial<TimelineItem> = {};
-		const pasteMask =
-			item.type === 'shape' &&
-			copied.sourceType === 'shape' &&
-			!(copied.values.isMask === true && isOpenAnimatedMaskPath(item));
 		const keys: AttributeKey[] = [
 			...(isVisual(item) ? VISUAL_KEYS : []),
 			...(hasAudio(item) ? AUDIO_KEYS : []),
-			...(item.type === 'text' && copied.sourceType === 'text' ? TEXT_KEYS : []),
-			...(pasteMask ? MASK_KEYS : [])
+			...(item.type === 'text' && copied.sourceType === 'text' ? TEXT_KEYS : [])
 		];
 		for (const key of keys) {
 			if (key in copied.values)
 				Object.assign(patch, { [key]: structuredClone(copied.values[key]) });
 		}
-		if (pasteMask && copied.values.isMask === true) {
-			patch.maskScope = copied.values.maskScope;
-			patch.blendMode = 'normal';
-			patch.pathClosed = true;
-		} else if (pasteMask && copied.values.isMask === false) {
-			patch.maskType = undefined;
-			patch.maskScope = undefined;
-			patch.maskFeather = undefined;
-			patch.maskOpacity = undefined;
-			patch.maskInvert = undefined;
-		}
-		if (item.type === 'shape' && (patch.isMask ?? item.isMask) === true) {
-			if (patch.blendMode && patch.blendMode !== 'normal') delete patch.blendMode;
-		}
+		// Masks always blend normally.
+		if (item.isMask) delete patch.blendMode;
 		if (patch.effects) patch.effects = freshIds(patch.effects);
 		if (patch.audioEffects) patch.audioEffects = freshIds(patch.audioEffects);
 		if (isVisual(item) && Object.keys(copied.transform).length > 0) {
@@ -246,8 +218,7 @@ export function resetItemAttributes(ids: readonly string[]): ItemAttributesResul
 		const patch: Partial<TimelineItem> = {};
 		const cleared: AttributeKey[] = [
 			...(isVisual(item) ? VISUAL_KEYS.filter((key) => key !== 'effects') : []),
-			...(hasAudio(item) ? AUDIO_KEYS : []),
-			...(item.type === 'shape' ? MASK_KEYS : [])
+			...(hasAudio(item) ? AUDIO_KEYS : [])
 		];
 		for (const key of cleared) {
 			if (item[key] !== undefined) Object.assign(patch, { [key]: undefined });

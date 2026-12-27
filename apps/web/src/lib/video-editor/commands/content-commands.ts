@@ -23,12 +23,9 @@ import { insertMediaAtFrame } from '../timeline/actions/insert-media';
 import { addShapeItem, updateItemProperties } from '../timeline/actions/items';
 import { setItemProperties } from '../timeline/actions/keyframes';
 import { setTextContent } from '../timeline/actions/text-layout';
-import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
-import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { trackRangeIsOpen } from '../timeline/track-occupancy';
 import { effectiveMediaTracks, isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
-import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { importCaptionFile } from '../transcript/caption-files';
 import { detachedCaptionPatch } from '../transcript/caption-source-mapping';
 import { validateStyleFont } from '#lib/editor-agent/style.ts';
@@ -279,37 +276,6 @@ const styleTextCommand = defineEditorCommand({
 	}
 });
 
-const ADDABLE_SHAPE_KINDS = [
-	'rectangle',
-	'circle',
-	'triangle',
-	'ellipse',
-	'star',
-	'polygon',
-	'heart'
-] as const;
-
-type AddableShapeKind = (typeof ADDABLE_SHAPE_KINDS)[number];
-
-function addableShapeLabel(kind: AddableShapeKind): string {
-	switch (kind) {
-		case 'rectangle':
-			return m.common_rectangle();
-		case 'circle':
-			return m.common_circle();
-		case 'triangle':
-			return m.video_editor_shape_primitive_triangle();
-		case 'ellipse':
-			return m.common_ellipse();
-		case 'star':
-			return m.video_editor_shape_primitive_star();
-		case 'polygon':
-			return m.video_editor_shape_primitive_polygon();
-		case 'heart':
-			return m.video_editor_shape_primitive_heart();
-	}
-}
-
 const addShapeCommand = defineEditorCommand({
 	id: 'shape.add',
 	label: m.video_editor_shapes,
@@ -318,7 +284,9 @@ const addShapeCommand = defineEditorCommand({
 		'Add a vector shape (rectangle, circle, triangle, ellipse, star, polygon or heart) at sequence frame (default playhead), optional durationFrames, exact visual trackId, and optional x, y, width, height. Returns itemId; later clips do not move.',
 	keywords: ['box', 'rectangle', 'circle', 'star', 'graphic', 'overlay', 'vector'],
 	args: z.object({
-		kind: z.enum(ADDABLE_SHAPE_KINDS).describe('Shape geometry'),
+		kind: z
+			.enum(['rectangle', 'circle', 'triangle', 'ellipse', 'star', 'polygon', 'heart'])
+			.describe('Shape geometry'),
 		frame: frame.optional().describe('Start position in sequence frames; defaults to playhead'),
 		durationFrames: z
 			.number()
@@ -335,45 +303,19 @@ const addShapeCommand = defineEditorCommand({
 	}),
 	run: (ctx, args) => {
 		const from = args.frame ?? timelineStore.currentFrame;
-		const hasPlacementOverrides =
-			args.trackId !== undefined ||
-			args.durationFrames !== undefined ||
-			args.x !== undefined ||
-			args.y !== undefined ||
-			args.width !== undefined ||
-			args.height !== undefined;
-
-		if (!hasPlacementOverrides) {
-			if (
-				!effectiveMediaTracks(timelineStore.tracks).some(
-					(track) => track.kind !== 'audio' && !track.locked
-				)
-			) {
-				return commandFailure('locked', 'An unlocked visual track is required to add a shape.');
-			}
-			const itemId = addShapeItem(args.kind, undefined, {}, { frame: from });
-			updateSelection(ctx, () => editorSelection.selectItem(itemId));
-			return { ok: true, changed: true, itemId };
-		}
-
 		const durationInFrames = args.durationFrames ?? timelineStore.fps * 3;
 		if (args.trackId !== undefined) {
-			const targetTrack = timelineStore.tracks.find((candidate) => candidate.id === args.trackId);
-			if (!targetTrack) {
-				return commandFailure('missing', `Track ${args.trackId} does not exist.`);
-			}
-			if (targetTrack.isGroup === true || targetTrack.kind === 'audio') {
+			const target = timelineStore.tracks.find((candidate) => candidate.id === args.trackId);
+			if (!target) return commandFailure('missing', `Track ${args.trackId} does not exist.`);
+			if (target.isGroup === true || target.kind === 'audio')
 				return commandFailure('invalid', `Track ${args.trackId} is not a visual track.`);
-			}
-			if (isTrackEffectivelyLocked(targetTrack.id, timelineStore.tracks)) {
+			if (isTrackEffectivelyLocked(target.id, timelineStore.tracks))
 				return commandFailure('locked', `Track ${args.trackId} is locked.`);
-			}
-			if (!trackRangeIsOpen(timelineStore.items, targetTrack.id, from, durationInFrames, 'shape')) {
+			if (!trackRangeIsOpen(timelineStore.items, target.id, from, durationInFrames, 'shape'))
 				return commandFailure(
 					'collision',
 					`Track ${args.trackId} is already occupied between frames ${from} and ${from + durationInFrames}.`
 				);
-			}
 		} else if (
 			!effectiveMediaTracks(timelineStore.tracks).some(
 				(track) => track.kind !== 'audio' && !track.locked
@@ -381,55 +323,23 @@ const addShapeCommand = defineEditorCommand({
 		) {
 			return commandFailure('locked', 'An unlocked visual track is required to add a shape.');
 		}
-
-		const itemId = execute('ADD_SHAPE_ITEM', () => {
-			const trackId =
-				args.trackId ??
-				ensureOpenTrackForRange({
-					kind: 'video',
-					itemType: 'shape',
-					stacking: 'top',
-					from,
-					durationInFrames
-				}).id;
-			const projectWidth = sequenceStore.activeWidth;
-			const projectHeight = sequenceStore.activeHeight;
-			const size = Math.max(80, Math.round(Math.min(projectWidth, projectHeight) * 0.28));
-			const defaultWidth =
-				args.kind === 'rectangle' || args.kind === 'ellipse' ? Math.round(size * 1.35) : size;
-			const width = args.width ?? defaultWidth;
-			const height = args.height ?? size;
-			const transform: NonNullable<TimelineItem['transform']> = {
-				width,
-				height,
-				aspectRatioLocked:
-					args.width === undefined &&
-					args.height === undefined &&
-					args.kind !== 'rectangle' &&
-					args.kind !== 'ellipse'
-			};
-			if (args.x !== undefined) transform.x = args.x;
-			if (args.y !== undefined) transform.y = args.y;
-			const id = crypto.randomUUID();
-			timelineStore._addItem({
-				id,
-				trackId,
-				from,
+		const { x, y, width, height } = args;
+		const itemId = addShapeItem(
+			args.kind,
+			undefined,
+			{},
+			{
+				frame: from,
 				durationInFrames,
-				label: addableShapeLabel(args.kind),
-				type: 'shape',
-				shapeType: args.kind,
-				fillColor: '#f97316',
-				fillEnabled: true,
-				strokeColor: '#ffffff',
-				strokeEnabled: false,
-				strokeWidth: 8,
-				shapePoints: args.kind === 'star' ? 5 : args.kind === 'polygon' ? 6 : undefined,
-				shapeInnerRadius: args.kind === 'star' ? 0.5 : undefined,
-				transform
-			});
-			return id;
-		});
+				preferredTrackId: args.trackId,
+				box: {
+					...(x !== undefined && { x }),
+					...(y !== undefined && { y }),
+					...(width !== undefined && { width }),
+					...(height !== undefined && { height })
+				}
+			}
+		);
 		updateSelection(ctx, () => editorSelection.selectItem(itemId));
 		return { ok: true, changed: true, itemId };
 	}

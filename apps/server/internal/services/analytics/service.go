@@ -439,7 +439,22 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	if err != nil {
 		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
 	}
-	return s.recordSuccess(ctx, account, nil, values, metadata, accountCadence)
+	var dailyRows []platform.AccountDailyReportRow
+	if dailyAdapter, ok := adapter.(platform.AccountDailyAnalyticsAdapter); ok {
+		dailyRequest := request
+		// Use 366 days so UTC syncs cover the full 365-day window across negative-offset timezones.
+		dailyRequest.ReportingPeriodStart = now.AddDate(0, 0, -366)
+		dailyRequest.ReportingPeriodEnd = now
+		dailyRows, err = dailyAdapter.FetchAccountDailyAnalytics(ctx, token, dailyRequest)
+		if err != nil {
+			status, _, _ := classifyAnalyticsError(err)
+			if status != platform.AnalyticsStatusUnsupported && status != platform.AnalyticsStatusNotFound {
+				return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
+			}
+			dailyRows = nil
+		}
+	}
+	return s.recordSuccessWithDailyReports(ctx, account, nil, values, metadata, dailyRows, accountCadence)
 }
 
 //nolint:gocyclo // Sync keeps feature, readiness, scope, identity, and provider failure gates before one read.
@@ -587,6 +602,18 @@ func (s *Service) recordSuccess(
 	metadata map[string]platform.AnalyticsMetricMetadata,
 	baseCadence time.Duration,
 ) error {
+	return s.recordSuccessWithDailyReports(ctx, account, rendition, values, metadata, nil, baseCadence)
+}
+
+func (s *Service) recordSuccessWithDailyReports(
+	ctx context.Context,
+	account models.SocialAccount,
+	rendition *models.Rendition,
+	values platform.AnalyticsValues,
+	metadata map[string]platform.AnalyticsMetricMetadata,
+	dailyRows []platform.AccountDailyReportRow,
+	baseCadence time.Duration,
+) error {
 	subjectType, subjectID := subjectAccount, account.ID
 	if rendition != nil {
 		subjectType, subjectID = subjectRendition, rendition.ID
@@ -603,6 +630,13 @@ func (s *Service) recordSuccess(
 		return err
 	}
 	now := s.now()
+	var dailyRecords []models.AnalyticsAccountDailyReport
+	if subjectType == subjectAccount && len(dailyRows) > 0 {
+		dailyRecords, err = prepareAccountDailyReportRows(account, dailyRows, now)
+		if err != nil {
+			return err
+		}
+	}
 	state, err := s.loadState(ctx, subjectType, subjectID)
 	if err != nil {
 		return fmt.Errorf("load analytics sync state: %w", err)
@@ -633,6 +667,9 @@ func (s *Service) recordSuccess(
 			}
 			if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
 				return fmt.Errorf("store account analytics snapshot: %w", err)
+			}
+			if err := upsertAccountDailyReports(ctx, tx, dailyRecords); err != nil {
+				return err
 			}
 		} else {
 			if !rendition.RemoteUnavailableAt.IsZero() {

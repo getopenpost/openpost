@@ -243,6 +243,75 @@
 				"required": ["workspace_id", "account_id", "account_ids", "open_fresh_composer"],
 				"type": "object"
 			},
+			"AccountDailyMetric": {
+				"additionalProperties": false,
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"source": {
+						"type": "string"
+					},
+					"unit": {
+						"type": "string"
+					}
+				},
+				"required": ["key", "unit", "source"],
+				"type": "object"
+			},
+			"AccountDailyPoint": {
+				"additionalProperties": false,
+				"properties": {
+					"date": {
+						"type": "string"
+					},
+					"values": {
+						"additionalProperties": {
+							"format": "int64",
+							"type": "integer"
+						},
+						"type": "object"
+					}
+				},
+				"required": ["date", "values"],
+				"type": "object"
+			},
+			"AccountDailyReport": {
+				"additionalProperties": false,
+				"properties": {
+					"account_id": {
+						"type": "string"
+					},
+					"current_followers": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"current_followers_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"days": {
+						"items": {
+							"$ref": "#/components/schemas/AccountDailyPoint"
+						},
+						"type": "array"
+					},
+					"metrics": {
+						"items": {
+							"$ref": "#/components/schemas/AccountDailyMetric"
+						},
+						"type": "array"
+					},
+					"platform": {
+						"type": "string"
+					},
+					"source": {
+						"type": "string"
+					}
+				},
+				"required": ["account_id", "platform", "source", "metrics", "days"],
+				"type": "object"
+			},
 			"AccountDeletionImpact": {
 				"additionalProperties": false,
 				"properties": {
@@ -17092,6 +17161,9 @@
 						"format": "uri",
 						"readOnly": true,
 						"type": "string"
+					},
+					"account_daily_report": {
+						"$ref": "#/components/schemas/AccountDailyReport"
 					},
 					"account_growth_scope": {
 						"enum": ["account_wide"],

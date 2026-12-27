@@ -28,6 +28,8 @@ func TestYouTubeCacheExpiresBeforeThirtyDaysOnOverview(t *testing.T) {
 	} {
 		_, err := db.NewInsert().Model(&models.AnalyticsAccountSnapshot{ID: row.id, WorkspaceID: account.WorkspaceID, SocialAccountID: account.ID, Platform: row.provider, MetricsJSON: `{"followers":42}`, CapturedAt: now.Add(-row.age)}).Exec(t.Context())
 		require.NoError(t, err)
+		_, err = db.NewInsert().Model(&models.AnalyticsAccountDailyReport{ID: row.id, WorkspaceID: account.WorkspaceID, SocialAccountID: account.ID, Platform: row.provider, ReportDate: now.Add(-row.age).UTC().Truncate(24 * time.Hour), MetricsJSON: `{"report_views":42}`, CapturedAt: now.Add(-row.age)}).Exec(t.Context())
+		require.NoError(t, err)
 		_, err = db.NewInsert().Model(&models.ImportedPost{ID: row.id, WorkspaceID: account.WorkspaceID, SocialAccountID: account.ID, Platform: row.provider, ProviderPostID: row.id, PublishedAt: now.Add(-row.age), FirstSeenAt: now.Add(-row.age), LastSeenAt: now.Add(-row.age)}).Exec(t.Context())
 		require.NoError(t, err)
 		_, err = db.NewInsert().Model(&models.EngagementItem{ID: row.id, WorkspaceID: account.WorkspaceID, SocialAccountID: account.ID, Platform: row.provider, RemoteID: row.id, LastSeenAt: now.Add(-row.age)}).Exec(t.Context())
@@ -37,7 +39,7 @@ func TestYouTubeCacheExpiresBeforeThirtyDaysOnOverview(t *testing.T) {
 	s.now = func() time.Time { return now }
 	_, err = s.Overview(t.Context(), account.WorkspaceID, 0)
 	require.NoError(t, err)
-	for _, model := range []any{(*models.AnalyticsAccountSnapshot)(nil), (*models.ImportedPost)(nil), (*models.EngagementItem)(nil)} {
+	for _, model := range []any{(*models.AnalyticsAccountSnapshot)(nil), (*models.AnalyticsAccountDailyReport)(nil), (*models.ImportedPost)(nil), (*models.EngagementItem)(nil)} {
 		count, err := db.NewSelect().Model(model).Where("id = ?", "expired").Count(t.Context())
 		require.NoError(t, err)
 		require.Zero(t, count, "expired YouTube cache must be removed")

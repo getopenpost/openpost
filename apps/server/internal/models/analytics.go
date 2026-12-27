@@ -22,6 +22,22 @@ type AnalyticsAccountSnapshot struct {
 	CapturedAt         time.Time `bun:"captured_at,notnull" json:"captured_at"`
 }
 
+// AnalyticsAccountDailyReport stores one provider-reported calendar day of
+// account measurements. Rows are never aggregated across days or accounts;
+// CapturedAt tracks when the provider copy was fetched for cache retention.
+type AnalyticsAccountDailyReport struct {
+	bun.BaseModel `bun:"table:analytics_account_daily_reports"`
+
+	ID                 string    `bun:",pk" json:"id"`
+	WorkspaceID        string    `bun:"workspace_id,notnull" json:"workspace_id"`
+	SocialAccountID    string    `bun:"social_account_id,notnull" json:"social_account_id"`
+	Platform           string    `bun:",notnull" json:"platform"`
+	ReportDate         time.Time `bun:"report_date,type:date,notnull" json:"report_date"`
+	MetricsJSON        string    `bun:"metrics_json,notnull,default:'{}'" json:"metrics_json"`
+	MetricMetadataJSON string    `bun:"metric_metadata_json,notnull,default:'{}'" json:"metric_metadata_json"`
+	CapturedAt         time.Time `bun:"captured_at,notnull" json:"captured_at"`
+}
+
 // AnalyticsRenditionSnapshot stores normalized metrics for one provider
 // rendition. Thread segment counters are normalized into the rendition total.
 type AnalyticsRenditionSnapshot struct {

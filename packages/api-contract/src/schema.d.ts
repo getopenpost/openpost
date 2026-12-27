@@ -8242,6 +8242,28 @@ export interface components {
             /** @description Workspace receiving the connected destination */
             workspace_id: string;
         };
+        AccountDailyMetric: {
+            key: string;
+            source: string;
+            unit: string;
+        };
+        AccountDailyPoint: {
+            date: string;
+            values: {
+                [key: string]: number;
+            };
+        };
+        AccountDailyReport: {
+            account_id: string;
+            /** Format: int64 */
+            current_followers?: number;
+            /** Format: date-time */
+            current_followers_at?: string;
+            days: components["schemas"]["AccountDailyPoint"][];
+            metrics: components["schemas"]["AccountDailyMetric"][];
+            platform: string;
+            source: string;
+        };
         AccountDeletionImpact: {
             /**
              * Format: uri
@@ -15379,6 +15401,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/Overview.json
              */
             readonly $schema?: string;
+            account_daily_report?: components["schemas"]["AccountDailyReport"];
             /** @enum {string} */
             account_growth_scope: "account_wide";
             accounts: components["schemas"]["AccountOverview"][] | null;

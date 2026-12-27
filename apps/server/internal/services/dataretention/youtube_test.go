@@ -406,3 +406,57 @@ func TestPurgeYouTubeExternalPostCommentsRetention(t *testing.T) {
 		require.Equal(t, "rcpt-yt-2-fresh", receipts[0].ID)
 	})
 }
+
+func TestPurgeYouTubeAccountDailyReportsRetention(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	expiredAt := now.Add(-YouTubeCacheAge - time.Hour)
+	freshAt := now.Add(-YouTubeCacheAge + time.Hour)
+
+	db := testdb.New(t)
+	ctx := t.Context()
+	for _, row := range []any{
+		&models.Organization{ID: "org-daily", Name: "Org"},
+		&models.Workspace{ID: "ws-daily", OrganizationID: "org-daily", Name: "WS"},
+		&models.SocialAccount{ID: "acc-yt-1", WorkspaceID: "ws-daily", Platform: "youtube", Slug: "yt-1", AccountID: "ch-1", AccessTokenEnc: []byte("tok"), IsActive: true},
+		&models.SocialAccount{ID: "acc-yt-2", WorkspaceID: "ws-daily", Platform: "youtube", Slug: "yt-2", AccountID: "ch-2", AccessTokenEnc: []byte("tok"), IsActive: true},
+		&models.SocialAccount{ID: "acc-ig-1", WorkspaceID: "ws-daily", Platform: "instagram", Slug: "ig-1", AccountID: "ig-1", AccessTokenEnc: []byte("tok"), IsActive: true},
+		&models.AnalyticsAccountDailyReport{
+			ID: "daily-yt-1-expired", WorkspaceID: "ws-daily", SocialAccountID: "acc-yt-1",
+			Platform: "youtube", ReportDate: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+			MetricsJSON: `{"report_views":10}`, CapturedAt: expiredAt,
+		},
+		&models.AnalyticsAccountDailyReport{
+			ID: "daily-yt-1-fresh", WorkspaceID: "ws-daily", SocialAccountID: "acc-yt-1",
+			Platform: "youtube", ReportDate: time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
+			MetricsJSON: `{"report_views":20}`, CapturedAt: freshAt,
+		},
+		&models.AnalyticsAccountDailyReport{
+			ID: "daily-yt-2-fresh", WorkspaceID: "ws-daily", SocialAccountID: "acc-yt-2",
+			Platform: "youtube", ReportDate: time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
+			MetricsJSON: `{"report_views":30}`, CapturedAt: freshAt,
+		},
+		&models.AnalyticsAccountDailyReport{
+			ID: "daily-ig-1-old", WorkspaceID: "ws-daily", SocialAccountID: "acc-ig-1",
+			Platform: "instagram", ReportDate: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+			MetricsJSON: `{"report_views":40}`, CapturedAt: expiredAt,
+		},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(ctx)
+		require.NoError(t, err)
+	}
+
+	// Scheduled / read expiry deletes only expired YouTube daily reports.
+	require.NoError(t, PurgeYouTube(ctx, db, now, "ws-daily", ""))
+	var remaining []models.AnalyticsAccountDailyReport
+	require.NoError(t, db.NewSelect().Model(&remaining).Order("id ASC").Scan(ctx))
+	require.Len(t, remaining, 3)
+	require.Equal(t, []string{"daily-ig-1-old", "daily-yt-1-fresh", "daily-yt-2-fresh"}, []string{remaining[0].ID, remaining[1].ID, remaining[2].ID})
+
+	// Disconnect purge removes fresh daily reports for that YouTube account only.
+	require.NoError(t, PurgeYouTube(ctx, db, now, "ws-daily", "acc-yt-1"))
+	remaining = nil
+	require.NoError(t, db.NewSelect().Model(&remaining).Order("id ASC").Scan(ctx))
+	require.Len(t, remaining, 2)
+	require.Equal(t, []string{"daily-ig-1-old", "daily-yt-2-fresh"}, []string{remaining[0].ID, remaining[1].ID})
+}

@@ -190,6 +190,10 @@ type Overview struct {
 	// ContentTotal is the number of published destination outputs in range.
 	// It always equals Summary.Published for the same request.
 	ContentTotal int `json:"content_total"`
+	// AccountDailyReport holds verbatim per-day provider measurements for a
+	// single selected account (for example one YouTube channel). It is omitted
+	// whenever multiple accounts are in scope and never aggregates across days.
+	AccountDailyReport *AccountDailyReport `json:"account_daily_report,omitempty"`
 }
 
 func (s *Service) Overview(ctx context.Context, workspaceID string, days int) (Overview, error) {
@@ -344,6 +348,17 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	result.Insights = buildOverviewInsights(insightContent, comparableAccounts, start, end)
 	result.VisibilityBreakdown = buildVisibilityBreakdown(comparableContent)
 	result.Performance = buildAccountPerformance(allContent, selectedAccounts)
+	result.AccountDailyReport, err = s.loadAccountDailyReport(
+		ctx, workspaceID, selectedAccounts, result.Performance, result.Trends, days, options, start, end, location,
+	)
+	if err != nil {
+		return Overview{}, err
+	}
+	if days == 0 && options.From == "" && result.AccountDailyReport != nil && len(result.AccountDailyReport.Days) > 0 {
+		if firstDay, parseErr := time.ParseInLocation(time.DateOnly, result.AccountDailyReport.Days[0].Date, location); parseErr == nil && firstDay.Before(result.RangeStart) {
+			result.RangeStart = firstDay.UTC()
+		}
+	}
 	// Account recovery notices use sync status, including YouTube connection failures.
 	result.Takeaways = buildTakeaways(insightContent, selectedAccounts)
 	result.Highlights = buildHighlights(comparableContent, options.Sort)

@@ -115,6 +115,21 @@ type AnalyticsAdapter interface {
 	FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error)
 }
 
+// AccountDailyReportRow holds one provider-reported calendar day of account
+// measurements. Each row is standalone and never aggregated across days or
+// accounts by OpenPost.
+type AccountDailyReportRow struct {
+	Date         string
+	Measurements AnalyticsMeasurements
+}
+
+// AccountDailyAnalyticsAdapter is optional. Adapters whose API returns
+// provider-calculated daily breakdowns (for example YouTube Analytics
+// dimensions=day reports) implement it to store per-day channel metrics.
+type AccountDailyAnalyticsAdapter interface {
+	FetchAccountDailyAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) ([]AccountDailyReportRow, error)
+}
+
 // ProviderReferenceAnalyticsAdapter marks content analytics that must use the
 // durable provider-write receipt rather than reconstructing a read target from
 // user-authored settings or provider history.

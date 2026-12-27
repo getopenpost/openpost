@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { Button } from '@openpost/ui/components/button';
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -98,10 +99,11 @@
 					{/if}
 					{#if note.area}
 						<span
-							class="size-3 shrink-0 rounded-full border border-current text-[var(--video-editor-muted)]"
+							class="shrink-0 text-[var(--video-editor-muted)]"
 							role="img"
 							aria-label={m.video_editor_note_marked()}
-						></span>
+							><ProtectedIcon icon="editor-marquee-ellipse" class="size-3.5" /></span
+						>
 					{/if}
 					<div class="ms-auto -me-1">
 						<ObjectActionsMenu

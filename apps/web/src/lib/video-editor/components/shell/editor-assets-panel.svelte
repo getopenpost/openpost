@@ -110,6 +110,13 @@
 				return [];
 		}
 	});
+	let mobileTabs = $state<HTMLDivElement>();
+	$effect(() => {
+		if (layout.mobileEditPane !== 'assets' || layout.viewportWidth >= 1024) return;
+		mobileTabs
+			?.querySelector(`[data-left-panel-tab="${activeGroup}"]`)
+			?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	});
 	const selectedIds = $derived(editorSelection.ids);
 	const selectedTextId = $derived(
 		editorSelection.itemId && timelineStore.itemById.get(editorSelection.itemId)?.type === 'text'
@@ -232,13 +239,18 @@
 										onclick={() => layout.toggleLeftGroup(option.value)}
 										onkeydown={(event) => moveFocus(event, option.value, 'vertical')}
 									>
-										{@render railIcon(option)}
 										{#if option.value === 'notes' && count}
 											<span
+												class="flex items-center tabular-nums {layout.railLabels
+													? 'gap-1'
+													: 'flex-col'}"
 												aria-hidden="true"
-												class="absolute end-0 top-0 rounded bg-[var(--video-editor-panel)] px-0.5 text-xs leading-none tabular-nums"
-												>{count}</span
 											>
+												{@render railIcon(option, 'size-3.5')}
+												<span class="text-xs leading-none">{count}</span>
+											</span>
+										{:else}
+											{@render railIcon(option)}
 										{/if}
 										{#if layout.railLabels}
 											<span class="max-w-full truncate px-0.5">{option.label}</span>
@@ -326,6 +338,7 @@
 				{@attach segments}
 				aria-label={m.video_editor_assets()}
 				aria-orientation="horizontal"
+				bind:this={mobileTabs}
 				role="tablist"
 			>
 				{#each railOptions as option (option.value)}
@@ -335,6 +348,9 @@
 						class="relative flex min-h-8 shrink-0 items-center gap-1.5 rounded px-2 text-xs text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground [@media(pointer:coarse)]:min-h-11"
 						data-left-panel-tab={option.value}
 						data-tab-orientation="horizontal"
+						aria-label={option.value === 'notes' && count
+							? m.video_editor_notes_count({ count })
+							: option.label}
 						role="tab"
 						tabindex={activeGroup === option.value ? 0 : -1}
 						aria-controls="video-editor-left-tool-panel"

@@ -23,13 +23,13 @@
 		{ group: 'notes', icon: null, label: m.compose_ai_context_notes }
 	];
 	const buttonClass =
-		'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded px-0.5 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
+		'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded px-0 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
 </script>
 
 <nav
 	{@attach segments}
 	data-slot="editor-bottom-nav"
-	class="segments z-30 flex shrink-0 items-stretch gap-0.5 border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1 pt-1 [--thumb-fill:var(--navigation-active)] [--thumb-shadow:none] lg:hidden"
+	class="segments z-30 flex shrink-0 items-stretch gap-0 border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1 pt-1 [--thumb-fill:var(--navigation-active)] [--thumb-shadow:none] lg:hidden"
 	aria-label={m.video_editor_mobile_panels()}
 >
 	{#each groups as entry (entry.group)}
@@ -67,7 +67,8 @@
 		onclick={() => (layout.mobileEditPane = 'tools')}
 	>
 		<ThemeIcon role="settings" class="size-4" />
-		<span class="max-w-full truncate">{m.common_properties()}</span>
+		<span class="max-w-full truncate max-[360px]:hidden">{m.common_properties()}</span>
+		<span class="max-w-full truncate min-[360px]:hidden">{m.common_tools()}</span>
 	</button>
 	<button
 		type="button"

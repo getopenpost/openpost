@@ -15,7 +15,7 @@
 		sharedNumber,
 		sharedValue
 	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
-	import { execute } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { setItemsBlendMode } from '#lib/video-editor/timeline/actions/item-attributes.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
 
@@ -61,15 +61,11 @@
 	function setBlendMode(value: string): void {
 		const mode = ALL_BLEND_MODES.find((candidate) => candidate === value);
 		if (locked || !mode || isMask) return;
-		const updates = items
-			.filter((item) => (item.blendMode ?? 'normal') !== mode)
-			.map((item) => ({
-				id: item.id,
-				patch: { blendMode: mode === 'normal' ? undefined : mode }
-			}));
-		if (updates.length === 0) return;
-		execute('SET_ITEM_BLEND_MODE', () => timelineStore._updateItems(updates));
-		onedit();
+		const result = setItemsBlendMode(
+			items.map((item) => item.id),
+			mode
+		);
+		if (result.status === 'changed') onedit();
 	}
 
 	// The summary describes the clip, not the frame under the playhead: a fade-in would read 0%.

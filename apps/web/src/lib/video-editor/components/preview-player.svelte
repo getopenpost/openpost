@@ -149,7 +149,7 @@
 	import { resumeAudioMixer } from '#lib/video-editor/audio/audio-mixer.ts';
 	import { planPreviewAudioLayers } from '#lib/video-editor/preview/audio-plan.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
-	import { shapeMasksForTrack } from '#lib/video-editor/shapes/masks.ts';
+	import { buildShapeMaskTrackIndex, shapeMasksForTrack } from '#lib/video-editor/shapes/masks.ts';
 	import { hasCornerPin } from '#lib/video-editor/preview/corner-pin.ts';
 	import { adaptivePreviewQuality } from '#lib/video-editor/preview/adaptive-preview-quality.svelte.ts';
 	import { filmstripCache } from '#lib/video-editor/media/filmstrip-client.ts';
@@ -287,6 +287,7 @@
 		items: TimelineItem[];
 		layers: typeof adjustmentLayers;
 		orders: typeof trackOrderById;
+		maskTracks: typeof maskTrackIndex;
 		width: number;
 		height: number;
 	} | null = null;
@@ -533,6 +534,7 @@
 	const trackOrderById = $derived(
 		new Map(timelineStore.tracks.map((track) => [track.id, track.order]))
 	);
+	const maskTrackIndex = $derived(buildShapeMaskTrackIndex(timelineStore.tracks));
 	const adjustmentLayers = $derived(
 		collectAdjustmentLayers(timelineStore.items, timelineStore.tracks)
 	);
@@ -931,6 +933,7 @@
 			items: activeItems,
 			layers: adjustmentLayers,
 			orders: trackOrderById,
+			maskTracks: maskTrackIndex,
 			width: stackWidth,
 			height: stackHeight
 		};
@@ -1040,7 +1043,7 @@
 				source,
 				item: resolved,
 				alpha: itemOpacity(resolved),
-				masks: shapeMasksForTrack(activeMasks, inputs.orders.get(item.trackId) ?? 0, inputs.orders)
+				masks: shapeMasksForTrack(activeMasks, item.trackId, inputs.maskTracks)
 			};
 		};
 		const renderedTransitions = new Set<string>();

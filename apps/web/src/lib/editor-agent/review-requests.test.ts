@@ -152,7 +152,8 @@ it('holds an approval request open until the person answers', async () => {
 	expect(await waiting).toMatchObject({
 		status: 'ready',
 		request: { answer: 'approved' },
-		approved: ['storyboard']
+		approved: ['storyboard'],
+		next_step: expect.stringContaining('animate')
 	});
 });
 

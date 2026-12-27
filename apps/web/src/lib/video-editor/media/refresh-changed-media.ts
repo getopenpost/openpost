@@ -230,33 +230,48 @@ function isExportRunning(): boolean {
 	);
 }
 
-function isFocusRefreshBlocked(): boolean {
+function isRefreshBlocked(): boolean {
 	return (
 		editorSession.loading ||
 		!editorSession.project ||
 		Boolean(editorSession.storageWorkspaceId) ||
 		!getWorkspaceRoot() ||
-		editorSession.isPlaying ||
 		isExportRunning()
 	);
 }
 
-let focusRefreshInFlight: Promise<RefreshChangedMediaResult | null> | null = null;
+let refreshInFlight: Promise<RefreshChangedMediaResult | null> | null = null;
 
 /**
  * Automatic refresh when the editor regains focus or visibility on a local project.
- * At most one run is active at a time, and it never runs during playback or export.
+ * It waits for playback to stop, so a video someone is watching does not change under them.
  */
 export function refreshChangedMediaOnFocus(
 	options: { settleDelayMs?: number } = {}
 ): Promise<RefreshChangedMediaResult | null> {
-	if (focusRefreshInFlight) return focusRefreshInFlight;
-	if (isFocusRefreshBlocked()) return Promise.resolve(null);
+	return refreshAutomatically(options, () => editorSession.isPlaying || isRefreshBlocked());
+}
+
+/**
+ * Automatic refresh before an agent looks at the video, shows it to the person or exports it.
+ * The agent just saved the file, so the person has to see the same version even while playing.
+ */
+export function refreshChangedMediaForAgent(): Promise<RefreshChangedMediaResult | null> {
+	return refreshAutomatically({}, isRefreshBlocked);
+}
+
+/** At most one automatic run is active at a time, and none during an export. */
+function refreshAutomatically(
+	options: { settleDelayMs?: number },
+	blocked: () => boolean
+): Promise<RefreshChangedMediaResult | null> {
+	if (refreshInFlight) return refreshInFlight;
+	if (blocked()) return Promise.resolve(null);
 
 	const run = (async () => {
 		const result = await refreshChangedMedia({
 			settleDelayMs: options.settleDelayMs,
-			shouldAbort: isFocusRefreshBlocked
+			shouldAbort: blocked
 		});
 		if (result.refreshed.length > 0) {
 			editorSession.scheduleAutosave();
@@ -271,9 +286,9 @@ export function refreshChangedMediaOnFocus(
 		return result;
 	})().catch(() => null);
 
-	focusRefreshInFlight = run;
+	refreshInFlight = run;
 	void run.finally(() => {
-		if (focusRefreshInFlight === run) focusRefreshInFlight = null;
+		if (refreshInFlight === run) refreshInFlight = null;
 	});
 	return run;
 }

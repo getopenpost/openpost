@@ -36,6 +36,14 @@ function needsItem(itemId: string | undefined): true | string {
 	return selectedItem(itemId) !== null || m.video_editor_command_reason_select_clip();
 }
 
+function replaceClip(itemId: string, mediaId: string) {
+	const media = mediaPool.get(mediaId);
+	if (!media) return commandFailure('missing', `No project media has the id ${mediaId}`);
+	const updated = replaceClipMedia(itemId, media);
+	if (!updated) return commandFailure('rejected', m.video_editor_clip_replace_refused());
+	return { ok: true as const, changed: true, updated };
+}
+
 function ok() {
 	return { ok: true as const };
 }
@@ -629,25 +637,23 @@ export function createShellCommands(shell: EditorShell) {
 				mediaId: z.string().min(1).optional().describe('Project media id to play; required')
 			}),
 			enabled: (_ctx, args) => needsItem(args.itemId),
-			run: async (ctx, args) => {
+			// Only the file picker waits, so an agent can replace many clips in one batch.
+			run: (ctx, args) => {
 				const itemId = selectedItem(args.itemId);
 				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
-				if (!args.mediaId && ctx.source === 'agent')
+				if (args.mediaId) return replaceClip(itemId, args.mediaId);
+				if (ctx.source === 'agent')
 					return commandFailure('missing', 'Pass mediaId, the project media to play');
-				try {
-					const mediaId = args.mediaId ?? (await shell.imports.importFromPicker())[0];
-					const media = mediaId ? mediaPool.get(mediaId) : undefined;
-					if (!media) return commandFailure('aborted', 'aborted', { silent: !args.mediaId });
-					const updated = replaceClipMedia(itemId, media);
-					if (!updated) return commandFailure('rejected', m.video_editor_clip_replace_refused());
-					return { ok: true as const, changed: true, updated };
-				} catch (error) {
-					if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
-					return commandFailure(
-						'failed',
-						toUserMessage(error, m.video_editor_media_import_failed())
-					);
-				}
+				return shell.imports.importFromPicker().then(
+					([mediaId]) =>
+						mediaId
+							? replaceClip(itemId, mediaId)
+							: commandFailure('aborted', 'aborted', { silent: true }),
+					(error) =>
+						isAbortError(error)
+							? commandFailure('aborted', 'aborted', { silent: true })
+							: commandFailure('failed', toUserMessage(error, m.video_editor_media_import_failed()))
+				);
 			}
 		}),
 		defineEditorCommand({

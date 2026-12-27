@@ -577,7 +577,7 @@ const importFolderCommand = defineEditorCommand({
 	label: m.video_editor_import_media,
 	scope: 'global',
 	description:
-		'Add files from the connected folder by relative path or paths, without copying them. Do the same after saving over a file: its clips update in place and keep every edit. Pass path "" for the whole folder. Returns media_id per file and failed paths; place new files with timeline.place.',
+		'Add files from the connected folder by relative path or paths, without copying them. Saving over a file later updates its clips by itself. Pass path "" for the whole folder. Returns media_id per file and failed paths; place new files with timeline.place.',
 	keywords: [
 		'add',
 		'local',

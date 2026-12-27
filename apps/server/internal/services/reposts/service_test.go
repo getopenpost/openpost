@@ -71,6 +71,153 @@ func TestEvaluateDoesNotRepostAfterDeadline(t *testing.T) {
 	require.Zero(t, count)
 }
 
+func TestSettingsPreservesDisconnectedSourceRestriction(t *testing.T) {
+	ctx := t.Context()
+	db, service, _, _ := preparedRepostExecution(t, []Stage{{}}, time.Now().UTC(), 3600)
+	input := PolicyInput{
+		Name: "Only launch posts", Enabled: true, Rule: DefaultRule(),
+		SourceAccountIDs: []string{"source"}, TargetAccountIDs: []string{"target"},
+	}
+	_, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{input}, RequestCredential{}, "")
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, "UPDATE social_accounts SET is_active = false WHERE id = 'source'")
+	require.NoError(t, err)
+
+	settings, err := service.Settings(ctx, "workspace-1", "user-1", RequestCredential{})
+	require.NoError(t, err)
+	require.Len(t, settings.Policies, 1)
+	require.Equal(t, []string{"source"}, settings.Policies[0].SourceAccountIDs,
+		"an empty list would change this rule to every compatible account on the next save")
+	for _, account := range settings.Accounts {
+		if account.ID == "source" {
+			require.False(t, account.SupportsRepost)
+			require.NotEmpty(t, account.UnavailableReason)
+		}
+	}
+	paused := settings.Policies[0].PolicyInput
+	paused.Enabled = false
+	saved, err := service.ReplacePolicies(ctx, "workspace-1", "user-1",
+		[]PolicyInput{paused}, RequestCredential{}, settings.Revision)
+	require.NoError(t, err)
+	require.Equal(t, []string{"source"}, saved.Policies[0].SourceAccountIDs)
+	require.False(t, saved.Policies[0].Enabled)
+	_, err = service.ReplacePolicies(ctx, "workspace-1", "user-1",
+		[]PolicyInput{paused, input}, RequestCredential{}, saved.Revision)
+	require.ErrorIs(t, err, ErrInvalidInput)
+	paused.TargetAccountIDs = []string{"source"}
+	_, err = service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{paused}, RequestCredential{}, saved.Revision)
+	require.ErrorIs(t, err, ErrInvalidInput)
+	_, err = db.ExecContext(ctx, "UPDATE social_accounts SET is_active = false WHERE id = 'target'")
+	require.NoError(t, err)
+	settings, err = service.Settings(ctx, "workspace-1", "user-1", RequestCredential{})
+	require.NoError(t, err)
+	require.Equal(t, []string{"target"}, settings.Policies[0].TargetAccountIDs)
+	_, err = service.ReplacePolicies(ctx, "workspace-1", "user-1",
+		[]PolicyInput{settings.Policies[0].PolicyInput}, RequestCredential{}, settings.Revision)
+	require.NoError(t, err)
+}
+
+func TestSweepRespectsOverridesAndKeepsAdmittedStagesOnPause(t *testing.T) {
+	ctx := t.Context()
+	published := time.Now().UTC().Add(-15 * time.Minute).Truncate(time.Second)
+	db, service, adapter, custom := preparedRepostExecution(t, []Stage{{}}, published, 3600)
+	input := PolicyInput{
+		Name: "Reshare launch", Enabled: true, TargetAccountIDs: []string{"source"},
+		Rule: Rule{Stages: []Stage{{DelaySeconds: 600}, {DelaySeconds: 2700, UnrepostPrevious: true}},
+			EvaluationWindowSeconds: 3600, ThresholdMode: ThresholdAny, MinLikes: 2, MinViews: 100},
+	}
+	save := func() {
+		t.Helper()
+		settings, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{input}, RequestCredential{}, "")
+		require.NoError(t, err)
+		input.ID = settings.Policies[0].ID
+	}
+	sweep := func(want int64) {
+		t.Helper()
+		require.NoError(t, service.handleSweep(ctx))
+		n, err := db.NewSelect().Model((*models.RepostExecution)(nil)).Where("id <> ?", custom.ID).Count(ctx)
+		require.NoError(t, err)
+		require.Equal(t, want, n)
+	}
+	save()
+	sweep(0) // The per-post custom target replaces the rule.
+	_, err := db.ExecContext(ctx, `UPDATE publications SET repost_override_json = '{"mode":"off"}' WHERE id = 'publication-1'`)
+	require.NoError(t, err)
+	sweep(0)
+	input.Enabled = false
+	save()
+	_, err = db.ExecContext(ctx, `UPDATE publications SET repost_override_json = '{"mode":"inherit"}' WHERE id = 'publication-1'`)
+	require.NoError(t, err)
+	sweep(0)
+	input.Enabled = true
+	save()
+	sweep(1)
+	sweep(1)
+
+	input.Enabled = false
+	input.Rule.ThresholdMode = ThresholdAll
+	save()
+	_, err = db.ExecContext(ctx, `UPDATE analytics_sync_states SET metrics_json = '{"likes":2}' WHERE subject_id = 'rendition-1'`)
+	require.NoError(t, err)
+	var accepted models.RepostExecution
+	require.NoError(t, db.NewSelect().Model(&accepted).Where("policy_id = ?", input.ID).Scan(ctx))
+	require.True(t, published.Add(10*time.Minute).Equal(accepted.EligibleAfter))
+	require.NoError(t, service.evaluate(ctx, accepted.ID))
+	require.NoError(t, service.execute(ctx, accepted.ID))
+	require.NoError(t, service.execute(ctx, accepted.ID))
+	require.Len(t, adapter.requests, 1, "the admitted any-threshold snapshot should still run once")
+	require.NoError(t, db.NewSelect().Model(&accepted).WherePK().Scan(ctx))
+	require.Equal(t, 2, accepted.CurrentStage)
+	require.True(t, published.Add(45*time.Minute).Equal(accepted.EligibleAfter))
+}
+
+func TestRepostRequiresNativeSourceAtSaveAndDelivery(t *testing.T) {
+	ctx := t.Context()
+	db, service, adapter, execution := preparedRepostExecution(t, []Stage{{}}, time.Now().UTC(), 3600)
+	service.SetProvider("bluesky", adapter)
+	require.NoError(t, insertModels(ctx, db, &models.SocialAccount{
+		ID: "other", WorkspaceID: "workspace-1", Slug: "other", Platform: "bluesky",
+		AccountID: "other-provider", AccountUsername: "other", AccessTokenEnc: []byte("token"), IsActive: true,
+	}))
+	crossNetwork := PolicyInput{
+		Name: "Different networks", Enabled: true, Rule: DefaultRule(),
+		SourceAccountIDs: []string{"other"}, TargetAccountIDs: []string{"target"},
+	}
+	_, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{crossNetwork}, RequestCredential{}, "")
+	require.ErrorIs(t, err, ErrInvalidInput)
+	require.NoError(t, service.evaluate(ctx, execution.ID))
+	// The only local X source now publishes through an external connection.
+	_, err = db.ExecContext(ctx, `UPDATE social_accounts SET publishing_connection_id = 'external',
+		publishing_backend = 'zernio', backend_account_id = 'connected', access_token_encrypted = '' WHERE id = 'source'`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, "UPDATE social_accounts SET workspace_id = 'workspace-2' WHERE id = 'target'")
+	require.NoError(t, err)
+	require.NoError(t, insertModels(ctx, db,
+		&models.Workspace{ID: "workspace-2", OrganizationID: "organization-1", Name: "Other"},
+		&models.RepostAccountGrant{ID: "grant", SourceWorkspaceID: "workspace-1", TargetWorkspaceID: "workspace-2", TargetAccountID: "target", CreatedByID: "user-1"}))
+	t.Run("all compatible sources excludes external connections", func(t *testing.T) {
+		input := PolicyInput{Name: "Wildcard", Enabled: true, Rule: DefaultRule(), TargetAccountIDs: []string{"target"}}
+		_, err := service.ReplacePolicies(ctx, "workspace-1", "user-1", []PolicyInput{input}, RequestCredential{}, "")
+		require.ErrorIs(t, err, ErrInvalidInput)
+	})
+	t.Run("accepted execution rechecks the source", func(t *testing.T) {
+		require.NoError(t, service.execute(ctx, execution.ID))
+		require.Empty(t, adapter.requests)
+		require.NoError(t, db.NewSelect().Model(&execution).WherePK().Scan(ctx))
+		require.Equal(t, StatusSkipped, execution.Status)
+	})
+}
+
+func TestAllThresholdsRequireEveryConfiguredMetric(t *testing.T) {
+	rule := Rule{ThresholdMode: ThresholdAll, MinLikes: 2, MinViews: 100}
+	metrics := platform.AnalyticsValues{platform.MetricLikes: 2}
+	require.False(t, thresholdsSatisfied(rule, metrics))
+	metrics[platform.MetricViews] = 99
+	require.False(t, thresholdsSatisfied(rule, metrics))
+	metrics[platform.MetricViews] = 100
+	require.True(t, thresholdsSatisfied(rule, metrics))
+}
+
 func TestMultiStageRepostPersistsUnrepostBeforeNextWrite(t *testing.T) {
 	db, service, adapter, execution := preparedRepostExecution(t, []Stage{
 		{DelaySeconds: 0},

@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.42.0] - 2026-12-27
+
+### Added
+
+- The Hosted owner can reply to founder chat, track signups, publishing and messages over 14 days, follow up on trials, review grouped issues and manage Paddle coupons in Settings. Customers keep the same conversation in OpenPost.
+- The Hosted owner can review and send a personal email to one or more customers. Each person receives a separate message and can unsubscribe from check-ins.
+- Rodrigo can now check in with you after you sign up for Cloud. Select **New message from Rodrigo** to read and reply in OpenPost. [Watch the demo](https://openpo.st/changelog-clips/founder-first-message.mp4)
+
+### Changed
+
+- Founder chat opens in a side panel on desktop and a drawer on phones. The message box stays in reach while you scroll through replies or add a screenshot.
+- Self-hosted admins can manage local users without Cloud plan or Paddle controls.
+
+### Fixed
+
+- Repeated diagnostics from a restarting installation now update one Discord message. It explains what failed and what to check, with a count and the latest failure time.
+- When you can’t save a video to OpenPost Cloud, the editor explains whether you need a plan or edit access. You can keep the name and format and save on this device instead. [Watch the demo](https://openpo.st/changelog-clips/video-project-access.mp4)
+
 ## [9.41.0] - 2026-12-27
 
 ### Added

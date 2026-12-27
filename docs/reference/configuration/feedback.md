@@ -52,8 +52,8 @@ Signed-in users can submit up to five reports per minute. Hosted also limits inc
 
 ```sh
 OPENPOST_FOUNDER_DISCORD_BOT_TOKEN_FILE=/run/secrets/openpost-founder-bot
-OPENPOST_FOUNDER_DISCORD_CHANNEL_ID=123456789012345678
-OPENPOST_FOUNDER_DISCORD_USER_ID=234567890123456789
+OPENPOST_FOUNDER_DISCORD_CHANNEL_ID="<private channel ID>"
+OPENPOST_FOUNDER_DISCORD_USER_ID="<founder's Discord user ID>"
 ```
 
 With a test account, send a message, reply from the configured Discord account and check the unread dot and reply in OpenPost. A second message should appear in the same thread. Only new text from that account is imported. Attachments, edits, deletions, bot messages and other staff replies do not sync back. Treat every text message you post in a customer thread as customer-visible.

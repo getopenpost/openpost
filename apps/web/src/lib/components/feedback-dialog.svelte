@@ -341,7 +341,8 @@
 			<Dialog.Title>{feedbackLabel()}</Dialog.Title>
 			{#if chatEnabled}
 				<Dialog.Description dir="auto">
-					{#if !chat.loading && !chat.messages.length}{m.founder_welcome()}{' '}{/if}{m.founder_reply()}
+					{#if !chat.loading && !chat.messages.length}{m.founder_welcome()}{/if}
+					{m.founder_reply()}
 				</Dialog.Description>
 			{:else if hosted && (!loading || config)}
 				<Dialog.Description>{m.founder_unavailable()}</Dialog.Description>

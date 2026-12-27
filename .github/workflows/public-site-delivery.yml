@@ -257,7 +257,11 @@ jobs:
             # shellcheck disable=SC2016
             current=$(timeout 60 bun -e 'const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/pages/projects/openpost-marketing`,{headers:{Authorization:`Bearer ${process.env.CLOUDFLARE_API_TOKEN}`},signal:AbortSignal.timeout(30000)}); if(!r.ok) throw Error("Cannot inspect current deployment"); const d=await r.json();const sha=d.result?.canonical_deployment?.deployment_trigger?.metadata?.commit_hash; if(!d.success||!/^[a-f0-9]{40}$/.test(sha))throw Error("Unknown current deployment revision");console.log(sha)')
             timeout 60 git fetch --no-tags origin "$current"
-            git merge-base --is-ancestor "$current" "$SOURCE" || { echo 'Refusing to replace a newer or unrelated production revision; use explicit verified rollback'; exit 1; }
+            # Rewritten history keeps its trees, so a deployed revision that left
+            # main still counts while main contains its exact content.
+            git merge-base --is-ancestor "$current" "$SOURCE" ||
+              grep -qx "$(git rev-parse "$current^{tree}")" <(git log --format=%T "$SOURCE") ||
+              { echo 'Refusing to replace a newer or unrelated production revision; use explicit verified rollback'; exit 1; }
           fi
           branch="artifact-preview-$GITHUB_RUN_ID"
           if [ "$DELIVERY" = production ]; then branch=main; fi

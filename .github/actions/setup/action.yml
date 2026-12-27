@@ -29,9 +29,6 @@ inputs:
   turbo-cache-save:
     description: Save the postinstall cache after a successful job with subsequent Turbo writes disabled
     default: "false"
-  posthog:
-    description: Cache the PostHog CLI for source map uploads
-    default: "false"
   chromium:
     description: "Playwright Chromium build: none, full (channel chromium) or shell (headless shell)"
     default: none
@@ -122,13 +119,6 @@ runs:
       env:
         OPENPOST_SKIP_POSTINSTALL: ${{ inputs.build-ui == 'false' && '1' || '0' }}
       run: bun install --frozen-lockfile
-    # The PostHog CLI downloads its binary from GitHub releases on first use.
-    - if: inputs.install == 'true' && inputs.posthog == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: node_modules/@posthog/cli/node_modules/.bin_real
-        key: posthog-cli-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-        restore-keys: posthog-cli-${{ runner.os }}-${{ runner.arch }}-
     # Key browsers on the installed Playwright version, not the whole lockfile,
     # so unrelated dependency changes keep reusing the downloaded browser.
     - if: inputs.chromium != 'none'

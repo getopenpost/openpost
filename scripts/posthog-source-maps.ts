@@ -1,7 +1,6 @@
 import posthogRollupPlugin from "@posthog/rollup-plugin";
-import { spawnSync } from "node:child_process";
+import { resolveConfig, runSourcemapCli } from "@posthog/plugin-utils";
 import { readdir } from "node:fs/promises";
-import { createRequire } from "node:module";
 import type { Plugin, PluginOption } from "vite";
 
 function sourceMapOptions(surface: "app" | "marketing" | "docs") {
@@ -54,36 +53,7 @@ function sourceMapOptions(surface: "app" | "marketing" | "docs") {
 export async function uploadPostHogWorkerSourceMaps(directory: string) {
   const options = sourceMapOptions("app");
   if (!options) return;
-  const requireFromPlugin = createRequire(import.meta.resolve("@posthog/rollup-plugin"));
-  const cli = requireFromPlugin.resolve("@posthog/cli/run-posthog-cli.js");
-  const args = [
-    cli,
-    "sourcemap",
-    "process",
-    "--directory",
-    directory,
-    "--release-name",
-    options.sourcemaps.releaseName,
-    "--release-version",
-    options.sourcemaps.releaseVersion,
-    ...(options.sourcemaps.build ? ["--build", options.sourcemaps.build] : []),
-    "--delete-after",
-  ];
-  const result = spawnSync(process.execPath, args, {
-    timeout: 120_000,
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      RUST_LOG: `posthog_cli=${options.logLevel}`,
-      POSTHOG_CLI_HOST: options.host,
-      POSTHOG_CLI_API_KEY: options.personalApiKey,
-      POSTHOG_CLI_PROJECT_ID: options.projectId,
-    },
-  });
-  if (result.error) throw result.error;
-  if (result.signal || result.status !== 0) {
-    throw new Error(`PostHog worker source-map upload failed (${result.signal ?? result.status})`);
-  }
+  await runSourcemapCli(resolveConfig(options), { directory });
   const files = await readdir(directory, { recursive: true });
   const maps = files.filter((file) => file.endsWith(".map"));
   if (maps.length) {
@@ -95,6 +65,20 @@ export function postHogSourceMaps(surface: "app" | "marketing" | "docs") {
   const options = sourceMapOptions(surface);
   if (!options) return { enabled: false, plugins: [] as PluginOption[] };
   const plugin = posthogRollupPlugin(options);
+  // The plugin deletes worker maps as unused assets. Keep them for the
+  // separate worker upload after SvelteKit has assembled the app.
+  const write = plugin.writeBundle;
+  if (surface === "app" && write && typeof write !== "function") {
+    const upload = write.handler;
+    write.handler = function (output, bundle) {
+      const client = Object.fromEntries(
+        Object.entries(bundle).filter(
+          ([name, file]) => file.type !== "asset" || !/(^|\/)workers\/.*\.m?js\.map$/.test(name),
+        ),
+      );
+      return upload.call(this, output, client);
+    };
+  }
   // These adapter-static surfaces ship only browser assets. Their SSR output
   // exists for prerendering/builds, whose failures stay in the build log.
   // Filter before the upstream config hook can enable maps or writeBundle can

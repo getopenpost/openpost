@@ -41,12 +41,11 @@ export const nativeTelemetry = new NativeTelemetryController(
       capturePushNotificationSubscriptions: false,
       capturePushNotificationOpened: false,
       disableRemoteFeatureFlags: true,
-      // Local consent and the explicit error options own capture. Remote project
-      // defaults must not silently turn off sanitized native JS failures.
-      disableRemoteConfig: true,
       preloadFeatureFlags: false,
       disableGeoip: true,
       flushAt: 10,
+      flushInterval: 10_000,
+      maxBatchSize: 100,
       maxQueueSize: 100,
       requestTimeout: 5000,
       customAppProperties: {

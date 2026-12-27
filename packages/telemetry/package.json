@@ -17,7 +17,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "posthog-js": "^1.445.4"
+    "posthog-js": "^1.467.13"
   },
   "devDependencies": {
     "vitest": "^4.1.11"

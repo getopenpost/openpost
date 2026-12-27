@@ -1313,3 +1313,434 @@ export function pixelateRegion(
 		}
 	}
 }
+
+/**
+ * Find the tight bounding box of non-zero bytes in an 8-bit alpha plane using SIMD.
+ * Writes [minX, minY, maxX, maxY] (exclusive max) as four i32s to `outRect`.
+ * Returns 1 if any non-zero alpha exists, 0 if completely transparent.
+ */
+export function alphaBounds8(
+	alpha: usize,
+	stride: i32,
+	width: i32,
+	height: i32,
+	outRect: usize
+): i32 {
+	let minX = width;
+	let maxX = -1;
+	let minY = -1;
+	let maxY = -1;
+	for (let y = 0; y < height; y++) {
+		const row = alpha + (<usize>y * <usize>stride);
+		let x = 0;
+		for (; x + 16 <= width; x += 16) {
+			if (v128.any_true(v128.load(row + <usize>x))) break;
+		}
+		while (x < width && load<u8>(row + <usize>x) == 0) x++;
+		if (x == width) continue;
+		if (minY < 0) minY = y;
+		maxY = y + 1;
+		if (x < minX) minX = x;
+
+		let rx = width;
+		while (rx - 16 >= x) {
+			if (v128.any_true(v128.load(row + <usize>(rx - 16)))) break;
+			rx -= 16;
+		}
+		while (rx > x && load<u8>(row + <usize>(rx - 1)) == 0) rx--;
+		if (rx > maxX) maxX = rx;
+	}
+	if (minY < 0) return 0;
+	store<i32>(outRect, minX, 0);
+	store<i32>(outRect, minY, 4);
+	store<i32>(outRect, maxX, 8);
+	store<i32>(outRect, maxY, 12);
+	return 1;
+}
+
+/**
+ * Find the tight bounding box of non-zero 16-bit samples in a 10/12-bit alpha plane using SIMD.
+ * Writes [minX, minY, maxX, maxY] (exclusive max) as four i32s to `outRect`.
+ * Returns 1 if any non-zero alpha exists, 0 if completely transparent.
+ */
+export function alphaBounds16(
+	alpha: usize,
+	strideBytes: i32,
+	width: i32,
+	height: i32,
+	outRect: usize
+): i32 {
+	let minX = width;
+	let maxX = -1;
+	let minY = -1;
+	let maxY = -1;
+	for (let y = 0; y < height; y++) {
+		const row = alpha + (<usize>y * <usize>strideBytes);
+		let x = 0;
+		for (; x + 8 <= width; x += 8) {
+			if (v128.any_true(v128.load(row + (<usize>x << 1)))) break;
+		}
+		while (x < width && load<u16>(row + (<usize>x << 1)) == 0) x++;
+		if (x == width) continue;
+		if (minY < 0) minY = y;
+		maxY = y + 1;
+		if (x < minX) minX = x;
+
+		let rx = width;
+		while (rx - 8 >= x) {
+			if (v128.any_true(v128.load(row + (<usize>(rx - 8) << 1)))) break;
+			rx -= 8;
+		}
+		while (rx > x && load<u16>(row + (<usize>(rx - 1) << 1)) == 0) rx--;
+		if (rx > maxX) maxX = rx;
+	}
+	if (minY < 0) return 0;
+	store<i32>(outRect, minX, 0);
+	store<i32>(outRect, minY, 4);
+	store<i32>(outRect, maxX, 8);
+	store<i32>(outRect, maxY, 12);
+	return 1;
+}
+
+/** Convert 8/10/12-bit 4:4:4+alpha active region to 8-bit 4:2:0+alpha with alpha-weighted chroma. */
+export function convertI444AToI420A(
+	srcY: usize,
+	srcU: usize,
+	srcV: usize,
+	srcA: usize,
+	srcStrideBytes: i32,
+	dstY: usize,
+	dstU: usize,
+	dstV: usize,
+	dstA: usize,
+	dstChromaA: usize,
+	dstYStride: i32,
+	dstCStride: i32,
+	width: i32,
+	height: i32,
+	bitDepth: i32
+): void {
+	const halfW = width >> 1;
+	const halfH = height >> 1;
+	const srcStrideU = srcStrideBytes as usize;
+	const dstYStrideU = dstYStride as usize;
+	const dstCStrideU = dstCStride as usize;
+	if (bitDepth == 8) {
+		for (let by = 0; by < halfH; by++) {
+			const sy0 = srcY + <usize>(by << 1) * srcStrideU;
+			const sy1 = sy0 + srcStrideU;
+			const su0 = srcU + <usize>(by << 1) * srcStrideU;
+			const su1 = su0 + srcStrideU;
+			const sv0 = srcV + <usize>(by << 1) * srcStrideU;
+			const sv1 = sv0 + srcStrideU;
+			const sa0 = srcA + <usize>(by << 1) * srcStrideU;
+			const sa1 = sa0 + srcStrideU;
+			const dy0 = dstY + <usize>(by << 1) * dstYStrideU;
+			const dy1 = dy0 + dstYStrideU;
+			const da0 = dstA + <usize>(by << 1) * dstYStrideU;
+			const da1 = da0 + dstYStrideU;
+			const du = dstU + <usize>by * dstCStrideU;
+			const dv = dstV + <usize>by * dstCStrideU;
+			const dca = dstChromaA + <usize>by * dstCStrideU;
+			for (let bx = 0; bx < halfW; bx++) {
+				const lx = <usize>(bx << 1);
+				const a00 = load<u8>(sa0 + lx, 0) as i32;
+				const a01 = load<u8>(sa0 + lx, 1) as i32;
+				const a10 = load<u8>(sa1 + lx, 0) as i32;
+				const a11 = load<u8>(sa1 + lx, 1) as i32;
+				const sumA = a00 + a01 + a10 + a11;
+				if (sumA == 0) {
+					store<u16>(da0 + lx, 0);
+					store<u16>(da1 + lx, 0);
+					store<u8>(dca + <usize>bx, 0);
+					store<u16>(dy0 + lx, 0x1010);
+					store<u16>(dy1 + lx, 0x1010);
+					store<u8>(du + <usize>bx, 128);
+					store<u8>(dv + <usize>bx, 128);
+					continue;
+				}
+				store<u8>(da0 + lx, a00 as u8, 0);
+				store<u8>(da0 + lx, a01 as u8, 1);
+				store<u8>(da1 + lx, a10 as u8, 0);
+				store<u8>(da1 + lx, a11 as u8, 1);
+				store<u8>(dca + <usize>bx, ((sumA + 2) >> 2) as u8);
+				store<u16>(dy0 + lx, load<u16>(sy0 + lx));
+				store<u16>(dy1 + lx, load<u16>(sy1 + lx));
+				const halfSum = sumA >> 1;
+				const uSum =
+					a00 * (load<u8>(su0 + lx, 0) as i32) +
+					a01 * (load<u8>(su0 + lx, 1) as i32) +
+					a10 * (load<u8>(su1 + lx, 0) as i32) +
+					a11 * (load<u8>(su1 + lx, 1) as i32);
+				const vSum =
+					a00 * (load<u8>(sv0 + lx, 0) as i32) +
+					a01 * (load<u8>(sv0 + lx, 1) as i32) +
+					a10 * (load<u8>(sv1 + lx, 0) as i32) +
+					a11 * (load<u8>(sv1 + lx, 1) as i32);
+				store<u8>(du + <usize>bx, ((uSum + halfSum) / sumA) as u8);
+				store<u8>(dv + <usize>bx, ((vSum + halfSum) / sumA) as u8);
+			}
+		}
+		return;
+	}
+
+	const cShift = bitDepth - 8;
+	const cRound = 1 << (cShift - 1);
+	const aRound = 1 << (bitDepth - 1);
+	for (let by = 0; by < halfH; by++) {
+		const sy0 = srcY + <usize>(by << 1) * srcStrideU;
+		const sy1 = sy0 + srcStrideU;
+		const su0 = srcU + <usize>(by << 1) * srcStrideU;
+		const su1 = su0 + srcStrideU;
+		const sv0 = srcV + <usize>(by << 1) * srcStrideU;
+		const sv1 = sv0 + srcStrideU;
+		const sa0 = srcA + <usize>(by << 1) * srcStrideU;
+		const sa1 = sa0 + srcStrideU;
+		const dy0 = dstY + <usize>(by << 1) * dstYStrideU;
+		const dy1 = dy0 + dstYStrideU;
+		const da0 = dstA + <usize>(by << 1) * dstYStrideU;
+		const da1 = da0 + dstYStrideU;
+		const du = dstU + <usize>by * dstCStrideU;
+		const dv = dstV + <usize>by * dstCStrideU;
+		const dca = dstChromaA + <usize>by * dstCStrideU;
+		for (let bx = 0; bx < halfW; bx++) {
+			const sx = <usize>(bx << 2);
+			const lx = <usize>(bx << 1);
+			const r0 = load<u32>(sa0 + sx);
+			const r1 = load<u32>(sa1 + sx);
+			if ((r0 | r1) == 0) {
+				store<u16>(da0 + lx, 0);
+				store<u16>(da1 + lx, 0);
+				store<u8>(dca + <usize>bx, 0);
+				store<u16>(dy0 + lx, 0x1010);
+				store<u16>(dy1 + lx, 0x1010);
+				store<u8>(du + <usize>bx, 128);
+				store<u8>(dv + <usize>bx, 128);
+				continue;
+			}
+			let a00 = (((r0 & 0xffff) as i32) * 255 + aRound) >> bitDepth;
+			let a01 = ((((r0 >> 16) & 0xffff) as i32) * 255 + aRound) >> bitDepth;
+			let a10 = (((r1 & 0xffff) as i32) * 255 + aRound) >> bitDepth;
+			let a11 = ((((r1 >> 16) & 0xffff) as i32) * 255 + aRound) >> bitDepth;
+			if (a00 > 255) a00 = 255;
+			if (a01 > 255) a01 = 255;
+			if (a10 > 255) a10 = 255;
+			if (a11 > 255) a11 = 255;
+			const sumA = a00 + a01 + a10 + a11;
+			store<u8>(da0 + lx, a00 as u8, 0);
+			store<u8>(da0 + lx, a01 as u8, 1);
+			store<u8>(da1 + lx, a10 as u8, 0);
+			store<u8>(da1 + lx, a11 as u8, 1);
+			store<u8>(dca + <usize>bx, ((sumA + 2) >> 2) as u8);
+			let y00 = ((load<u16>(sy0 + sx, 0) as i32) + cRound) >> cShift;
+			let y01 = ((load<u16>(sy0 + sx, 2) as i32) + cRound) >> cShift;
+			let y10 = ((load<u16>(sy1 + sx, 0) as i32) + cRound) >> cShift;
+			let y11 = ((load<u16>(sy1 + sx, 2) as i32) + cRound) >> cShift;
+			store<u8>(dy0 + lx, (y00 > 255 ? 255 : y00) as u8, 0);
+			store<u8>(dy0 + lx, (y01 > 255 ? 255 : y01) as u8, 1);
+			store<u8>(dy1 + lx, (y10 > 255 ? 255 : y10) as u8, 0);
+			store<u8>(dy1 + lx, (y11 > 255 ? 255 : y11) as u8, 1);
+			if (sumA == 0) {
+				store<u8>(du + <usize>bx, 128);
+				store<u8>(dv + <usize>bx, 128);
+				continue;
+			}
+			let u00 = ((load<u16>(su0 + sx, 0) as i32) + cRound) >> cShift;
+			let u01 = ((load<u16>(su0 + sx, 2) as i32) + cRound) >> cShift;
+			let u10 = ((load<u16>(su1 + sx, 0) as i32) + cRound) >> cShift;
+			let u11 = ((load<u16>(su1 + sx, 2) as i32) + cRound) >> cShift;
+			if (u00 > 255) u00 = 255;
+			if (u01 > 255) u01 = 255;
+			if (u10 > 255) u10 = 255;
+			if (u11 > 255) u11 = 255;
+			let v00 = ((load<u16>(sv0 + sx, 0) as i32) + cRound) >> cShift;
+			let v01 = ((load<u16>(sv0 + sx, 2) as i32) + cRound) >> cShift;
+			let v10 = ((load<u16>(sv1 + sx, 0) as i32) + cRound) >> cShift;
+			let v11 = ((load<u16>(sv1 + sx, 2) as i32) + cRound) >> cShift;
+			if (v00 > 255) v00 = 255;
+			if (v01 > 255) v01 = 255;
+			if (v10 > 255) v10 = 255;
+			if (v11 > 255) v11 = 255;
+			const halfSum = sumA >> 1;
+			store<u8>(
+				du + <usize>bx,
+				((a00 * u00 + a01 * u01 + a10 * u10 + a11 * u11 + halfSum) / sumA) as u8
+			);
+			store<u8>(
+				dv + <usize>bx,
+				((a00 * v00 + a01 * v01 + a10 * v10 + a11 * v11 + halfSum) / sumA) as u8
+			);
+		}
+	}
+}
+
+/** Multiply two 8-bit masks (0..255): dst = round(a * b / 255). */
+export function mulMasks(
+	a: usize,
+	aStride: i32,
+	b: usize,
+	bStride: i32,
+	dst: usize,
+	dstStride: i32,
+	width: i32,
+	height: i32
+): void {
+	for (let y = 0; y < height; y++) {
+		let x = 0;
+		for (; x + 16 <= width; x += 16) {
+			const va = v128.load(a + <usize>x);
+			const vb = v128.load(b + <usize>x);
+			const lo = by255(i16x8.mul(i16x8.extend_low_i8x16_u(va), i16x8.extend_low_i8x16_u(vb)));
+			const hi = by255(i16x8.mul(i16x8.extend_high_i8x16_u(va), i16x8.extend_high_i8x16_u(vb)));
+			v128.store(dst + <usize>x, i8x16.narrow_i16x8_u(lo, hi));
+		}
+		for (; x < width; x++) {
+			const prod = (load<u8>(a + <usize>x) as i32) * (load<u8>(b + <usize>x) as i32) + 128;
+			store<u8>(dst + <usize>x, ((prod + (prod >> 8)) >> 8) as u8);
+		}
+		a += <usize>aStride;
+		b += <usize>bStride;
+		dst += <usize>dstStride;
+	}
+}
+
+/** Filter one horizontal row of premultiplied (val*alpha) and alpha into 32-bit pairs (2 frac bits). */
+function filterPremulRow(
+	source: usize,
+	srcAlpha: usize,
+	dstP: usize,
+	dstA: usize,
+	starts: usize,
+	weights: usize,
+	taps: i32,
+	width: i32
+): void {
+	const half = 1 << 11;
+	for (let x = 0; x < width; x++) {
+		const start = load<i32>(starts + (<usize>x << 2));
+		const wBase = weights + (<usize>(x * taps) << 1);
+		let sumP: i32 = 0;
+		let sumA: i32 = 0;
+		for (let t = 0; t < taps; t++) {
+			const w = load<i16>(wBase + (<usize>t << 1)) as i32;
+			if (w == 0) continue;
+			const idx = <usize>(start + t);
+			const a = load<u8>(srcAlpha + idx) as i32;
+			if (a == 0) continue;
+			sumA += a * w;
+			sumP += (load<u8>(source + idx) as i32) * a * w;
+		}
+		store<i32>(dstP + (<usize>x << 2), (sumP + half) >> 12);
+		store<i32>(dstA + (<usize>x << 2), (sumA + half) >> 12);
+	}
+}
+
+/** Widen one row without horizontal filtering into 32-bit premul + alpha (2 frac bits). */
+function widenPremulRow(
+	source: usize,
+	srcAlpha: usize,
+	dstP: usize,
+	dstA: usize,
+	width: i32
+): void {
+	for (let x = 0; x < width; x++) {
+		const a = load<u8>(srcAlpha + <usize>x) as i32;
+		store<i32>(dstA + (<usize>x << 2), a << 2);
+		store<i32>(dstP + (<usize>x << 2), a == 0 ? 0 : ((load<u8>(source + <usize>x) as i32) * a) << 2);
+	}
+}
+
+/**
+ * Separable premultiplied resample of an 8-bit plane and its 8-bit alpha plane.
+ * Avoids dark halos along transparent edges. Writes unpremultiplied values to `dstVal`
+ * and resampled alpha to `dstAlpha` (when `dstAlpha != 0`).
+ * `scratch` holds `rowTaps * (width * 8 + 32) + rowTaps * 12 + 32` bytes.
+ */
+export function resamplePremul(
+	source: usize,
+	srcAlpha: usize,
+	srcStride: i32,
+	srcHeight: i32,
+	dstVal: usize,
+	dstAlpha: usize,
+	dstStride: i32,
+	width: i32,
+	height: i32,
+	columnStarts: usize,
+	columnWeights: usize,
+	columnTaps: i32,
+	rowStarts: usize,
+	rowWeights: usize,
+	rowTaps: i32,
+	scratch: usize
+): void {
+	const held = scratch;
+	const orderP = scratch + (<usize>rowTaps << 2);
+	const orderA = orderP + (<usize>rowTaps << 2);
+	const rows = scratch + ((((<usize>rowTaps * 12) + 15) & ~15) as usize);
+	const rowInts = (width + 3) & ~3;
+	const slotBytes = (<usize>rowInts << 3);
+	const aOffset = (<usize>rowInts << 2);
+	for (let slot = 0; slot < rowTaps; slot++) store<i32>(held + (<usize>slot << 2), -1);
+
+	for (let y = 0; y < height; y++) {
+		const first = load<i32>(rowStarts + (<usize>y << 2));
+		for (let tap = 0; tap < rowTaps; tap++) {
+			let row = first + tap;
+			row = row < 0 ? 0 : row >= srcHeight ? srcHeight - 1 : row;
+			const slot = row % rowTaps;
+			const slotBase = rows + <usize>slot * slotBytes;
+			const rowP = slotBase;
+			const rowA = slotBase + aOffset;
+			if (load<i32>(held + (<usize>slot << 2)) != row) {
+				const off = <usize>row * <usize>srcStride;
+				if (columnStarts) {
+					filterPremulRow(
+						source + off,
+						srcAlpha + off,
+						rowP,
+						rowA,
+						columnStarts,
+						columnWeights,
+						columnTaps,
+						width
+					);
+				} else {
+					widenPremulRow(source + off, srcAlpha + off, rowP, rowA, width);
+				}
+				store<i32>(held + (<usize>slot << 2), row);
+			}
+			store<i32>(orderP + (<usize>tap << 2), rowP as i32);
+			store<i32>(orderA + (<usize>tap << 2), rowA as i32);
+		}
+		const rwBase = rowWeights + (<usize>(y * rowTaps) << 1);
+		for (let x = 0; x < width; x++) {
+			let vp: i64 = 0;
+			let va: i32 = 0;
+			const xOff = <usize>x << 2;
+			for (let tap = 0; tap < rowTaps; tap++) {
+				const w = load<i16>(rwBase + (<usize>tap << 1)) as i32;
+				if (w == 0) continue;
+				const pa = (load<i32>(orderA + (<usize>tap << 2)) as usize) + xOff;
+				const a = load<i32>(pa);
+				if (a == 0) continue;
+				va += a * w;
+				const pp = (load<i32>(orderP + (<usize>tap << 2)) as usize) + xOff;
+				vp += (<i64>load<i32>(pp)) * (<i64>w);
+			}
+			let aOut = va <= 0 ? 0 : (va + 65536) >> 17;
+			if (aOut > 255) aOut = 255;
+			if (dstAlpha != 0) store<u8>(dstAlpha + <usize>x, aOut as u8);
+			if (aOut == 0 || va <= 0) {
+				store<u8>(dstVal + <usize>x, 0);
+			} else {
+				let vOut = ((vp + ((<i64>va) >> 1)) / (<i64>va)) as i32;
+				if (vOut < 0) vOut = 0;
+				else if (vOut > 255) vOut = 255;
+				store<u8>(dstVal + <usize>x, vOut as u8);
+			}
+		}
+		dstVal += <usize>dstStride;
+		if (dstAlpha != 0) dstAlpha += <usize>dstStride;
+	}
+}

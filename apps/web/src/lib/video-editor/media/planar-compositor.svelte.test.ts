@@ -377,4 +377,207 @@ describe('pictures drawn in memory', () => {
 	])('leaves a video that is %s to the canvas', async (_, changes) => {
 		expect(await composer.compose([layer(changes)], 0, '#000000')).toBeNull();
 	});
+
+	describe('alpha video overlays', () => {
+		/** Mostly transparent overlay with soft feathered edges and varying partial opacity. */
+		function i420aOverlay(
+			width: number,
+			height: number,
+			colorSpace: VideoColorSpaceInit = VIDEO_COLOR_SPACE,
+			empty = false
+		): VideoFrame {
+			const lumaSize = width * height;
+			const chromaSize = lumaSize / 4;
+			const data = new Uint8Array((lumaSize * 5) / 2);
+			// Background outside alpha: dark black (tests that premultiplied filtering avoids dark halos).
+			data.fill(16, 0, lumaSize);
+			data.fill(128, lumaSize, lumaSize + chromaSize * 2);
+			if (!empty) {
+				const cx = width * 0.45;
+				const cy = height * 0.65;
+				const rx = width * 0.28;
+				const ry = height * 0.22;
+				for (let y = 0; y < height; y++) {
+					for (let x = 0; x < width; x++) {
+						const dx = (x - cx) / rx;
+						const dy = (y - cy) / ry;
+						const dist = Math.hypot(dx, dy);
+						if (dist >= 1.25) continue;
+						// Soft feathered edge between 0.7 and 1.25, interior partial opacity ~0.85.
+						const alpha = dist <= 0.7 ? 218 : Math.max(0, Math.round(((1.25 - dist) / 0.55) * 218));
+						if (alpha === 0) continue;
+						data[(lumaSize * 3) / 2 + y * width + x] = alpha;
+						// Strictly in-gamut BT.709 warm colour so Canvas2D does not clip RGB channels.
+						data[y * width + x] = Math.round(135 + 35 * (x / width));
+					}
+				}
+				for (let y = 0; y < height / 2; y++) {
+					for (let x = 0; x < width / 2; x++) {
+						const at = y * (width / 2) + x;
+						const lx = x * 2;
+						const ly = y * 2;
+						const a = data[(lumaSize * 3) / 2 + ly * width + lx]!;
+						if (a === 0) continue;
+						data[lumaSize + at] = Math.round(108 + 16 * (x / (width / 2)));
+						data[lumaSize + chromaSize + at] = Math.round(145 + 16 * (y / (height / 2)));
+					}
+				}
+			}
+			const made = new VideoFrame(data, {
+				format: 'I420A',
+				codedWidth: width,
+				codedHeight: height,
+				timestamp: 0,
+				colorSpace
+			});
+			frames.push(made);
+			return made;
+		}
+
+		function i444aOverlay(
+			width: number,
+			height: number,
+			tenBit: boolean,
+			colorSpace: VideoColorSpaceInit = VIDEO_COLOR_SPACE
+		): VideoFrame {
+			const count = width * height;
+			const cx = width * 0.55;
+			const cy = height * 0.4;
+			const rx = width * 0.25;
+			const ry = height * 0.2;
+			if (!tenBit) {
+				const data = new Uint8Array(count * 4);
+				data.fill(16, 0, count);
+				data.fill(128, count, count * 3);
+				for (let y = 0; y < height; y++) {
+					for (let x = 0; x < width; x++) {
+						const dist = Math.hypot((x - cx) / rx, (y - cy) / ry);
+						if (dist >= 1.2) continue;
+						const alpha = dist <= 0.75 ? 230 : Math.max(0, Math.round(((1.2 - dist) / 0.45) * 230));
+						if (alpha === 0) continue;
+						const idx = y * width + x;
+						data[idx] = Math.round(140 + 30 * (y / height));
+						data[count + idx] = 112;
+						data[count * 2 + idx] = 152;
+						data[count * 3 + idx] = alpha;
+					}
+				}
+				// SAFETY: Chromium WebCodecs supports I444A even though TypeScript's DOM lib omits it.
+				const format = 'I444A' as VideoPixelFormat;
+				const made = new VideoFrame(data, {
+					format,
+					codedWidth: width,
+					codedHeight: height,
+					timestamp: 0,
+					colorSpace
+				});
+				frames.push(made);
+				return made;
+			}
+			const data = new Uint16Array(count * 4);
+			data.fill(64, 0, count);
+			data.fill(512, count, count * 3);
+			for (let y = 0; y < height; y++) {
+				for (let x = 0; x < width; x++) {
+					const dist = Math.hypot((x - cx) / rx, (y - cy) / ry);
+					if (dist >= 1.2) continue;
+					const alpha = dist <= 0.75 ? 920 : Math.max(0, Math.round(((1.2 - dist) / 0.45) * 920));
+					if (alpha === 0) continue;
+					const idx = y * width + x;
+					data[idx] = Math.round(560 + 120 * (y / height));
+					data[count + idx] = 448;
+					data[count * 2 + idx] = 608;
+					data[count * 3 + idx] = alpha;
+				}
+			}
+			// SAFETY: Chromium WebCodecs supports I444AP10 even though TypeScript's DOM lib omits it.
+			const format = 'I444AP10' as VideoPixelFormat;
+			const made = new VideoFrame(new Uint8Array(data.buffer), {
+				format,
+				codedWidth: width,
+				codedHeight: height,
+				timestamp: 0,
+				colorSpace
+			});
+			frames.push(made);
+			return made;
+		}
+
+		const baseLayer = () => layer({ id: 'base' });
+		const alphaLayer = (
+			source: VideoFrame,
+			size: { width: number; height: number },
+			changes: Partial<TimelineItem> = {},
+			alpha = 1
+		): PictureLayer => ({
+			source: { source, ...size, opaque: false, turns: 0 },
+			item: item({ id: 'overlay', ...changes }),
+			alpha
+		});
+
+		it.each<[string, Partial<TimelineItem>, { alpha?: number; edge?: number }?]>([
+			['full-frame 1:1 with soft edges and partial opacity', {}],
+			['with clip opacity below 1', {}, { alpha: 0.6 }],
+			[
+				'at odd pixel positions',
+				{ transform: { x: 11, y: -7, width: WIDTH, height: HEIGHT } },
+				{ edge: 600 }
+			],
+			[
+				'scaled and moved',
+				{ transform: { x: 23, y: -15, width: WIDTH * 0.75, height: HEIGHT * 0.75 } },
+				{ edge: 800 }
+			],
+			[
+				'enlarged and shifted',
+				{ transform: { x: -19, y: 13, width: WIDTH * 1.25, height: HEIGHT * 1.25 } },
+				{ edge: 800 }
+			],
+			[
+				'scaled with clip opacity and round corners',
+				{ transform: { x: 15, y: 9, width: 220, height: 165, cornerRadius: 20 } },
+				{ alpha: 0.7, edge: 600 }
+			]
+		])(
+			'composites an I420A overlay %s like the canvas',
+			async (_, changes, { alpha, edge } = {}) => {
+				const size = { width: WIDTH, height: HEIGHT };
+				const overlay = i420aOverlay(WIDTH, HEIGHT);
+				const { mean, most } = await difference(
+					[baseLayer(), alphaLayer(overlay, size, changes, alpha)],
+					{ edge }
+				);
+				expect(mean).toBeLessThan(0.7);
+				expect(most).toBeLessThan(12);
+			}
+		);
+
+		it('leaves the base frame untouched when an I420A overlay is completely transparent', async () => {
+			const size = { width: WIDTH, height: HEIGHT };
+			const empty = i420aOverlay(WIDTH, HEIGHT, VIDEO_COLOR_SPACE, true);
+			const { mean, most } = await difference([baseLayer(), alphaLayer(empty, size)]);
+			expect(mean).toBeLessThan(0.7);
+			expect(most).toBeLessThan(12);
+		});
+
+		it.each<[string, boolean, Partial<TimelineItem>, number]>([
+			['I444A 1:1', false, {}, 1],
+			['I444AP10 1:1', true, {}, 1],
+			[
+				'I444AP10 scaled and moved with partial opacity',
+				true,
+				{ transform: { x: 17, y: -11, width: 240, height: 180 } },
+				0.75
+			]
+		])('composites a %s overlay like the canvas', async (_, tenBit, changes, alpha) => {
+			const size = { width: WIDTH, height: HEIGHT };
+			const overlay = i444aOverlay(WIDTH, HEIGHT, tenBit);
+			const { mean, most } = await difference(
+				[baseLayer(), alphaLayer(overlay, size, changes, alpha)],
+				{ edge: 800 }
+			);
+			expect(mean).toBeLessThan(0.7);
+			expect(most).toBeLessThan(12);
+		});
+	});
 });

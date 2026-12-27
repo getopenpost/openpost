@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.43.1] - 2026-12-27
+
+### Fixed
+
+- Telegram no longer retries channel updates that arrive before you connect the channel or after you disconnect it.
+- When Zernio limits sign-in attempts, OpenPost tells you to wait before trying again.
+- If a v7 import fails after saving your data to PostgreSQL, the startup message explains how to resume safely.
+- Resolved self-hosted errors stay quiet on older releases, even when another installation reports them. The owner console still counts repeats and flags regressions.
+- On Cloud, the profile menu no longer repeats the chat or customer inbox shortcut already in the sidebar.
+
 ## [9.43.0] - 2026-12-27
 
 ### Fixed

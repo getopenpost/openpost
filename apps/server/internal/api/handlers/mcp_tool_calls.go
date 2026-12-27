@@ -315,7 +315,7 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 	case "editor_sessions", "editor_reference", "editor_context", "editor_reveal", "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "image_inspect", "media_library", "media_analysis", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_overview", "media_parts", "scene_analysis", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_render", "preview_storyboard", "preview_audio", "video_edit", "image_edit", "export_preflight", "export_start", "export_status", "export_cancel", "editor_job_status", "editor_job_cancel", "editor_work_status", "editor_work_cancel", "editor_history_inspect", "editor_history", "editor_history_undo", "editor_history_redo", "library_read", "library_manage", "library_search", "library_inspect", "library_apply", "library_save", "style_read", "style_manage", "style_capture", "style_preview", "style_list", "style_inspect", "style_save", "preferences_get", "preferences_manage", "preferences_set", "preferences_remove", "style_archive":
 		return h.callEditorAgentTool(ctx, userID, operation, args)
 	case mcpToolPreviewTextCard, mcpToolCreatePub, mcpToolListPubs, mcpToolGetPub, mcpToolUpdatePub, mcpToolPubRenditions, mcpToolReplyRendition,
-		mcpToolValidatePub, mcpToolSchedulePub, mcpToolCancelPub, mcpToolPublishPubNow, mcpToolDeletePub,
+		mcpToolValidatePub, mcpToolSchedulePub, mcpToolCancelPub, mcpToolPublishPubNow, mcpToolDeletePub, mcpToolDeletePosts,
 		mcpToolRetryFailed, mcpToolRetryOne, mcpToolPubEvents, mcpToolComments,
 		mcpToolReplyComment, mcpToolHideComment, mcpToolDeleteComment, mcpToolSuggestSlot, mcpToolUploadURL, mcpToolUploadBase64,
 		mcpToolGetMedia, mcpToolUpdateMedia, mcpToolDeleteMedia, mcpToolPrepareImage:
@@ -333,7 +333,7 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 func (h *MCPHandler) callWorkspaceActionTool(ctx context.Context, userID, toolName string, args map[string]any) (any, *mcpError) {
 	switch toolName {
 	case mcpToolPreviewTextCard, mcpToolCreatePub, mcpToolListPubs, mcpToolGetPub, mcpToolUpdatePub, mcpToolPubRenditions, mcpToolReplyRendition,
-		mcpToolValidatePub, mcpToolSchedulePub, mcpToolCancelPub, mcpToolPublishPubNow, mcpToolDeletePub,
+		mcpToolValidatePub, mcpToolSchedulePub, mcpToolCancelPub, mcpToolPublishPubNow, mcpToolDeletePub, mcpToolDeletePosts,
 		mcpToolRetryFailed, mcpToolRetryOne, mcpToolPubEvents, mcpToolComments,
 		mcpToolReplyComment, mcpToolHideComment, mcpToolDeleteComment:
 		return h.callPublicationTool(ctx, userID, toolName, args)
@@ -375,6 +375,8 @@ func (h *MCPHandler) callPublicationTool(ctx context.Context, userID, toolName s
 		return h.cancelPublication(ctx, userID, args)
 	case mcpToolPublishPubNow:
 		return h.publishPublicationNow(ctx, userID, args)
+	case mcpToolDeletePosts:
+		return h.batchDeletePublications(ctx, userID, args)
 	case mcpToolDeletePub:
 		return h.deletePublication(ctx, userID, args)
 	case mcpToolRetryFailed:

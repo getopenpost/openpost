@@ -236,6 +236,14 @@ func TestExternalApplicationLifecycleActionsRequireEveryDestinationGrant(t *test
 		require.Equal(t, http.StatusForbidden, response.Code, "%s: %s", action.name, response.Body.String())
 		require.Contains(t, response.Body.String(), "not granted every social account", action.name)
 	}
+	batch := invoke(http.MethodPost, "/publications/batch-delete", `{"workspace_id":"workspace-1","confirm":true,"publications":[{"id":"publication-1","expected_revision":1}]}`)
+	require.Equal(t, http.StatusOK, batch.Code, batch.Body.String())
+	var result BatchDeletePublicationsResult
+	require.NoError(t, json.Unmarshal(batch.Body.Bytes(), &result))
+	require.Equal(t, []string{}, result.DeletedIDs)
+	require.Len(t, result.Failed, 1)
+	require.Equal(t, 403, result.Failed[0].Status)
+	require.Equal(t, problemAccountNotGranted, result.Failed[0].Code)
 	count, err := db.NewSelect().Model((*models.Job)(nil)).Count(ctx)
 	require.NoError(t, err)
 	require.Zero(t, count, "denied actions must not queue work")

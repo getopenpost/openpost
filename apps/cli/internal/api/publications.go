@@ -468,3 +468,23 @@ func (c *Client) ListPublicationEvents(ctx context.Context, id string, limit int
 	path := "/api/v1/publications/" + url.PathEscape(id) + "/events"
 	return getList[PublicationLifecycleEvent](ctx, c, path, listQuery(limit, 0, nil))
 }
+
+type BatchDeletePublicationItem struct {
+	ID               string `json:"id"`
+	ExpectedRevision int    `json:"expected_revision"`
+}
+
+type BatchDeletePublicationsResult struct {
+	Deleted    int      `json:"deleted"`
+	DeletedIDs []string `json:"deleted_ids"`
+	Failed     []struct {
+		ID      string `json:"id"`
+		Status  int    `json:"status"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"failed"`
+}
+
+func (c *Client) BatchDeletePublications(ctx context.Context, workspaceID string, posts []BatchDeletePublicationItem) (*BatchDeletePublicationsResult, error) {
+	return doJSON[BatchDeletePublicationsResult](ctx, c, http.MethodPost, "/api/v1/publications/batch-delete", map[string]any{"workspace_id": workspaceID, "confirm": true, "publications": posts})
+}

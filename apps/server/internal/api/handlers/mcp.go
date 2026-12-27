@@ -54,6 +54,7 @@ const (
 	mcpToolCancelPub      = "cancel_post"
 	mcpToolPublishPubNow  = "publish_post_now"
 	mcpToolDeletePub      = "delete_post"
+	mcpToolDeletePosts    = "batch_delete_publications"
 	mcpToolRetryFailed    = "retry_failed_variants"
 	mcpToolRetryOne       = "retry_variant"
 	mcpToolDeleteMedia    = "delete_media"
@@ -891,6 +892,7 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpCancelPublicationTool(),
 		mcpPublishPublicationNowTool(),
 		mcpDeletePublicationTool(),
+		mcpBatchDeletePublicationsTool(),
 		mcpRetryFailedVariantsTool(),
 		mcpRetryVariantTool(),
 		mcpListPublicationEventsTool(),

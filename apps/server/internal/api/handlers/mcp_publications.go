@@ -642,6 +642,58 @@ func (h *MCPHandler) publishPublicationNow(ctx context.Context, userID string, a
 	return h.mcpPostResult(ctx, userID, publicationID, "Post queued: "+publicationID, result.JobID, args)
 }
 
+func (h *MCPHandler) batchDeletePublications(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
+	var input struct {
+		BatchDeletePublicationsBody
+		IdempotencyKey string `json:"idempotency_key"`
+	}
+	if err := decodeMCPArguments(args, &input); err != nil || strings.TrimSpace(input.WorkspaceID) == "" {
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Message: "Provide a workspace and post IDs with their revisions."}
+	}
+	input.WorkspaceID = strings.TrimSpace(input.WorkspaceID)
+	if rpcErr := h.ensureWorkspaceEditAccess(ctx, userID, input.WorkspaceID); rpcErr != nil {
+		return nil, rpcErr
+	}
+	if rpcErr := mcpRequireConfirm(args, mcpToolDeletePosts); rpcErr != nil {
+		return nil, rpcErr
+	}
+	body := input.BatchDeletePublicationsBody
+	if err := body.validateSelection(); err != nil {
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Message: err.Error()}
+	}
+	request, keyed, rpcErr := mcpBuildIdempotencyRequest(ctx, body.WorkspaceID, "batch-delete-publications", args)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
+	commands := h.publicationHandler().publicationApplication()
+	var result BatchDeletePublicationsResult
+	if keyed {
+		request.RequestHash, _ = idempotency.Hash(body)
+		// Nested transactions are savepoints. Each failure rolls back only its
+		// post, and the receipt commits with all successful deletions.
+		receipt, err := idempotency.Execute(ctx, h.db, request, func(ctx context.Context, tx bun.Tx) (BatchDeletePublicationsResult, error) {
+			batchResult := commands.batchDelete(ctx, tx, body)
+			if err := ctx.Err(); err != nil {
+				return BatchDeletePublicationsResult{}, err
+			}
+			for _, failure := range batchResult.Failed {
+				if failure.Status >= http.StatusInternalServerError {
+					return BatchDeletePublicationsResult{}, errors.New("temporary failure deleting posts")
+				}
+			}
+			return batchResult, nil
+		})
+		if err != nil {
+			return nil, mcpIdempotencyError(err, "Could not delete posts.")
+		}
+		result = receipt.Value
+	} else {
+		result = commands.batchDelete(ctx, h.db, body)
+	}
+	text := fmt.Sprintf("Deleted %d of %d posts.", result.Deleted, len(body.Publications))
+	return map[string]any{"content": []mcpContent{{Type: "text", Text: text}}, "structuredContent": result}, nil
+}
+
 func (h *MCPHandler) deletePublication(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
 	var input struct {
 		PublicationID    string `json:"post_id"`

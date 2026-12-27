@@ -44,6 +44,7 @@ func newPostCmd() *cobra.Command {
 	cmd.AddCommand(newPostViewCmd())
 	cmd.AddCommand(newPostUpdateCmd())
 	cmd.AddCommand(newPostDeleteCmd())
+	cmd.AddCommand(newPostBatchDeleteCmd())
 	addPostActionCommands(cmd)
 	return cmd
 }
@@ -370,6 +371,64 @@ func newPostDeleteCmd() *cobra.Command {
 				return err
 			}
 			return printerFrom(cfg).Resultf(map[string]string{"id": args[0], "status": "deleted"}, "Deleted post %s.", args[0])
+		},
+	}
+	cmd.Flags().BoolVar(&confirm, "confirm", false, "skip the confirmation prompt")
+	return cmd
+}
+
+func newPostBatchDeleteCmd() *cobra.Command {
+	var confirm bool
+	cmd := &cobra.Command{
+		Use:   "batch-delete <post-id>:<revision> [<post-id>:<revision>...]",
+		Short: "Permanently delete up to 100 posts at their saved revisions",
+		Long:  "Use the IDs and revisions from post list --json. Changed posts are skipped. Published posts stay on the social networks. Check each result for failures.",
+		Args:  cobra.RangeArgs(1, 100),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			posts := make([]api.BatchDeletePublicationItem, 0, len(args))
+			seen := make(map[string]bool, len(args))
+			for _, arg := range args {
+				id, raw, _ := strings.Cut(arg, ":")
+				revision, err := strconv.Atoi(raw)
+				if err != nil || revision < 1 || strings.TrimSpace(id) == "" {
+					return fmt.Errorf("expected <post-id>:<revision> with a positive revision, got %q", arg)
+				}
+				if seen[id] {
+					return fmt.Errorf("post %q was provided more than once", id)
+				}
+				seen[id] = true
+				posts = append(posts, api.BatchDeletePublicationItem{ID: id, ExpectedRevision: revision})
+			}
+			cfg, client, workspaceID, err := workspaceRuntime(cmd)
+			if err != nil {
+				return err
+			}
+			if !confirm {
+				prompt := fmt.Sprintf("Permanently delete %d posts in %s?", len(posts), workspaceID)
+				if len(posts) == 1 {
+					prompt = fmt.Sprintf("Permanently delete post %s in %s?", posts[0].ID, workspaceID)
+				}
+				ok, err := confirmMutation(cfg, prompt)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					printerFrom(cfg).Printf("Canceled.")
+					return nil
+				}
+			}
+			result, err := client.BatchDeletePublications(cmd.Context(), workspaceID, posts)
+			if err != nil {
+				return err
+			}
+			rows := make([][]string, 0, len(posts))
+			for _, id := range result.DeletedIDs {
+				rows = append(rows, []string{id, "Deleted"})
+			}
+			for _, failure := range result.Failed {
+				rows = append(rows, []string{failure.ID, failure.Message})
+			}
+			return printerFrom(cfg).ResultTable(result, []string{"POST", "RESULT"}, rows)
 		},
 	}
 	cmd.Flags().BoolVar(&confirm, "confirm", false, "skip the confirmation prompt")

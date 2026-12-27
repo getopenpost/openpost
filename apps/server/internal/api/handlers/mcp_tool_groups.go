@@ -103,6 +103,7 @@ var mcpOperationGroupMap = map[string]mcpToolGroup{
 	mcpToolPublishPubNow:       mcpGroupPublishing,
 	mcpToolCancelPub:           mcpGroupPublishing,
 	mcpToolDeletePub:           mcpGroupPublishing,
+	mcpToolDeletePosts:         mcpGroupPublishing,
 	mcpToolSuggestSlot:         mcpGroupPublishing,
 	mcpToolRetryFailed:         mcpGroupPublishing,
 	mcpToolRetryOne:            mcpGroupPublishing,

@@ -15,7 +15,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 | Group                                       | `?tools=` key | Tools |
 | ------------------------------------------- | ------------- | ----- |
 | [Core](#core)                               | `core`        | 6     |
-| [Publishing](#publishing)                   | `publishing`  | 18    |
+| [Publishing](#publishing)                   | `publishing`  | 19    |
 | [Ideas](#ideas)                             | `ideas`       | 9     |
 | [Inbox](#inbox)                             | `inbox`       | 10    |
 | [Links](#links)                             | `links`       | 6     |
@@ -126,6 +126,7 @@ Posts, destination variants, validation, scheduling, publishing, and retries.
 | [`cancel_post`](#cancel_post)                                             | On demand | Full, reaches a network | Cancel a scheduled post and its pending durable delivery work.                                                                          |
 | [`publish_post_now`](#publish_post_now)                                   | Core      | Full, reaches a network | Validate and queue a post when it should publish as soon as a worker is available.                                                      |
 | [`delete_post`](#delete_post)                                             | On demand | Full                    | Permanently delete an editable post, its destination variants, and any linked draft.                                                    |
+| [`batch_delete_publications`](#batch_delete_publications)                 | On demand | Full                    | Permanently delete up to 100 posts from one workspace using their saved revisions.                                                      |
 | [`retry_failed_variants`](#retry_failed_variants)                         | On demand | Full, reaches a network | Queue a retry for each failed destination variant that can safely be sent again.                                                        |
 | [`retry_variant`](#retry_variant)                                         | On demand | Full, reaches a network | Queue a retry for one failed destination variant with a confirmed safe delivery outcome.                                                |
 | [`suggest_next_slot`](#suggest_next_slot)                                 | On demand | Read                    | Find a free configured time before scheduling when the user has not chosen an exact timestamp.                                          |
@@ -383,6 +384,19 @@ Access: Full.
 | `post_id` (required)           | string  | Post ID returned by create_post or list_posts.                                                        |
 | `idempotency_key`              | string  | Optional replay key for safe retries.                                                                 |
 | `workspace_id`                 | string  |                                                                                                       |
+
+### batch_delete_publications
+
+**Delete multiple posts.** Permanently delete up to 100 posts from one workspace using their saved revisions. Confirm with confirm=true. Published posts stay on social networks. Check failed for each post that could not be deleted. Returns structured operation data in the structured result.
+
+Access: Full.
+
+| Argument                  | Type     | Description                                                                         |
+| ------------------------- | -------- | ----------------------------------------------------------------------------------- |
+| `confirm` (required)      | boolean  | Explicit confirmation of permanent deletion.                                        |
+| `publications` (required) | object[] | One entry per post with its id and expected_revision from the version you reviewed. |
+| `workspace_id` (required) | string   | Workspace that owns all selected posts.                                             |
+| `idempotency_key`         | string   | Optional replay key for safe retries.                                               |
 
 ### retry_failed_variants
 

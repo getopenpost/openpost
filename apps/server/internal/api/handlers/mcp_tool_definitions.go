@@ -385,6 +385,17 @@ func mcpPublishPublicationNowTool() mcpOperationDefinition {
 	}, mcpOperationExecute, false, true)
 }
 
+func mcpBatchDeletePublicationsTool() mcpOperationDefinition {
+	schema := mcpAuthoringSchema[BatchDeletePublicationsBody]()
+	schema["properties"].(map[string]any)["idempotency_key"] = mcpIdempotencyKeySchema()
+	return mcpOperationDescriptor(map[string]any{
+		"name":        mcpToolDeletePosts,
+		"title":       "Delete multiple posts",
+		"description": "Permanently delete up to 100 posts from one workspace using their saved revisions. Confirm with confirm=true. Published posts stay on social networks. Check failed for each post that could not be deleted.",
+		"inputSchema": schema,
+	}, mcpOperationExecute, true, false)
+}
+
 func mcpDeletePublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolDeletePub,
@@ -879,6 +890,7 @@ var mcpToolStatuses = map[string]mcpToolStatus{
 	mcpToolSchedulePub:    {Invoking: "Scheduling post", Invoked: "Post scheduled"},
 	mcpToolCancelPub:      {Invoking: "Cancelling post", Invoked: "Post cancelled"},
 	mcpToolPublishPubNow:  {Invoking: "Queueing post", Invoked: "Post queued"},
+	mcpToolDeletePosts:    {Invoking: "Deleting posts", Invoked: "Post deletion complete"},
 	mcpToolDeletePub:      {Invoking: "Deleting post", Invoked: "Post deleted"},
 	mcpToolRetryFailed:    {Invoking: "Retrying failed variants", Invoked: "Variant retry queued"},
 	mcpToolRetryOne:       {Invoking: "Retrying variant", Invoked: "Variant retry queued"},
@@ -957,6 +969,8 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 			"post":   mcpOpenObjectSchema(),
 			"job_id": map[string]any{"type": "string"},
 		}, "post", "job_id")
+	case mcpToolDeletePosts:
+		return mcpAuthoringSchema[BatchDeletePublicationsResult]()
 	case mcpToolDeletePub:
 		return mcpStructuredOutputSchema(map[string]any{
 			"message": map[string]any{"type": "string"},

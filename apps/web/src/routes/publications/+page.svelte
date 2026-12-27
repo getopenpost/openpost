@@ -168,6 +168,12 @@
 		}
 		return [...posts.values()];
 	});
+	// Never include a hidden draft in a bulk action after a search.
+	$effect(() => {
+		void searchTerm;
+		untrack(() => selection.deselectMany(selection.ids));
+	});
+
 	const goingOut = new GoingOut(
 		() => workspaceId,
 		() => (activeBucket === 'scheduled' ? loaded : []),
@@ -390,9 +396,9 @@
 				</div>
 			{/if}
 			{#if activeTab === 'failed'}<FailedJobs {workspaceId} />{/if}
-			{#if selection.active}
-				<SelectionBar {selection} posts={loaded} {workspaceId} />
-			{/if}
+		{/if}
+		{#if selection.active && commands.canEdit && activeTab === 'drafts'}
+			<SelectionBar {selection} posts={view === 'grid' ? gridPosts : posts} {workspaceId} />
 		{/if}
 	</PageContainer>
 </Tabs>

@@ -310,6 +310,7 @@ func (h *PublicationHandler) RegisterRoutes(api huma.API) {
 	h.listPublicationEvents(api)
 	h.updatePublication(api)
 	h.deletePublication(api)
+	h.batchDeletePublications(api)
 	h.upsertRenditions(api)
 	h.deleteRendition(api)
 	h.registerPreflight(api)
@@ -460,9 +461,6 @@ func (h *PublicationHandler) deletePublication(api huma.API) {
 			return nil, huma.Error400BadRequest("Confirm that you want to delete this post. This cannot be undone.")
 		}
 		if err := drafts.RequireExpectedRevision(input.ExpectedRevision); err != nil {
-			return nil, err
-		}
-		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
 			return nil, err
 		}
 		err := h.publicationApplication().Delete(

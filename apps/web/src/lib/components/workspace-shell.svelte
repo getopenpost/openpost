@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FeedbackIcon from './feedback-icon.svelte';
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { ShellScroll } from '#lib/shell-scroll.ts';
@@ -88,10 +89,10 @@
 						variant="ghost"
 						size="icon"
 						class="size-11"
-						aria-label={m.founder_message()}
+						aria-label={ui.hasFounderReply ? m.founder_unread() : m.founder_message()}
 						onclick={() => ui.openFeedback()}
 					>
-						<ThemeIcon role="feedback" class="size-5" />
+						<FeedbackIcon class="size-5" />
 					</Button>
 				{/if}
 				{#if !confined}

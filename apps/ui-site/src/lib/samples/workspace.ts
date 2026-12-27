@@ -241,6 +241,7 @@ export const workspaceSamples: Samples = {
 			usage: { social_accounts: accounts.length, seats: 2, workspaces: 1 }
 		}
 	},
+	'/feedback/conversation/unread': { get: () => ({ unread: false }) },
 	'/notifications': {
 		get: () => ({
 			items: notifications,

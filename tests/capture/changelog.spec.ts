@@ -427,16 +427,39 @@ test("message-founder", async ({ page, request }) => {
       body: html.replace("<head>", '<head><meta name="openpost-edition" content="cloud">'),
     });
   });
-  const recipient = "the OpenPost team on Discord";
   await page.route("/api/v1/feedback/config", async (route) => {
     const config = await route.fetch();
     await route.fulfill({
-      json: { ...(await config.json()), enabled: true, includes_sender: true, recipient },
+      json: {
+        ...(await config.json()),
+        conversation_enabled: true,
+        conversation_recipient: "Rodrigo on Discord",
+      },
     });
   });
-  await page.route("/api/v1/feedback", (route) =>
-    route.fulfill({ json: { queued: true, job_id: "demo", recipient } }),
+  const reply = "Yes! Open the scheduled post, choose Edit and save your changes.";
+  const messages: unknown[] = [];
+  await page.route("/api/v1/feedback/conversation/unread", (route) =>
+    route.fulfill({ json: { unread: false } }),
   );
+  await page.route("/api/v1/feedback/conversation/read", (route) => route.fulfill({ status: 204 }));
+  await page.route("/api/v1/feedback/conversation", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: { messages, has_older: false } });
+      return;
+    }
+    const base = {
+      created_at: new Date().toISOString(),
+      status: "sent",
+      has_screenshot: false,
+      has_diagnostics: false,
+    };
+    messages.push(
+      { ...base, id: "1", text: route.request().postDataJSON().message, from_founder: false },
+      { ...base, id: "2", text: reply, from_founder: true },
+    );
+    await route.fulfill({ status: 204 });
+  });
   await page.goto("/publications");
   const open = page.getByRole("button", { name: "Message Rodrigo" });
   await expect(open).toBeInViewport();
@@ -447,12 +470,13 @@ test("message-founder", async ({ page, request }) => {
     const dialog = page.getByRole("dialog", { name: "Message Rodrigo" });
     const message = dialog.getByRole("textbox", { name: "Message" });
     await message.click();
-    await message.pressSequentially("Can I edit a post after I schedule it?", { delay: 75 });
+    await message.pressSequentially("Can I edit a post after I schedule it?", { delay: 55 });
     const send = dialog.getByRole("button", { name: "Send message" });
     await send.hover();
     await page.waitForTimeout(600);
     await send.click();
-    await expect(dialog.getByText("Message queued")).toBeVisible();
+    await expect(dialog.getByText(reply)).toBeVisible();
+    await page.waitForTimeout(1000);
   });
 });
 

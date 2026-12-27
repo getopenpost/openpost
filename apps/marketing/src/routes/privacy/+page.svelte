@@ -152,8 +152,8 @@
 				OpenPost does not receive or store full payment-card details.
 			</li>
 			<li>
-				<strong>Support and service data:</strong> messages you send, feedback together with your name,
-				email address, and workspace name, service logs, errors, request timing, usage counters, and abuse-prevention
+				<strong>Support and service data:</strong> messages you send and replies you receive, your name
+				and workspace name, feedback, service logs, errors, request timing, usage counters, and abuse-prevention
 				signals.
 			</li>
 		</ul>
@@ -260,9 +260,10 @@
 				record provider-required selection or download events.
 			</li>
 			<li>
-				<strong>Discord</strong>, where we receive the feedback you send from the app: its text,
-				optional screenshot, and the diagnostics shown before you send. Your name, email address,
-				and workspace name go with it so we can reply.
+				<strong>Discord</strong> hosts the staff channel where the founder receives your messages, name,
+				current workspace name and any screenshot or diagnostics you choose to share. OpenPost saves the
+				conversation, including the founder’s replies, so you can read it in the app. Older feedback forms
+				may also send your email address when shown before submission.
 			</li>
 			<li>
 				<strong>Authorities or other parties</strong> when reasonably necessary to comply with law, protect

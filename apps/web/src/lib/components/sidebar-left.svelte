@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FeedbackIcon from './feedback-icon.svelte';
 	import { isHostedEdition } from '#lib/edition.ts';
 	import ReleaseNotice from './release-notice.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
@@ -343,10 +344,10 @@
 					<Sidebar.MenuButton
 						class="h-9 text-sm text-sidebar-foreground/70 pointer-coarse:h-11"
 						tooltipContent={m.founder_message()}
-						aria-label={m.founder_message()}
+						aria-label={ui.hasFounderReply ? m.founder_unread() : m.founder_message()}
 						onclick={() => ui.openFeedback()}
 					>
-						<ThemeIcon role="feedback" class="size-4" />
+						<FeedbackIcon class="size-4" />
 						<span>{m.founder_message()}</span>
 					</Sidebar.MenuButton>
 				</Sidebar.MenuItem>

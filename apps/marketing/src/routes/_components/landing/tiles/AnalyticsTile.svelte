@@ -116,6 +116,7 @@
 	}
 	.top {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: start;
 		justify-content: space-between;
 		gap: 0.5rem;

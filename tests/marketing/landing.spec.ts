@@ -10,6 +10,7 @@ test.describe("landing page", () => {
     for (const [name, href] of [
       ["See your whole week before Monday starts", "https://openpo.st/docs/guides/scheduling"],
       ["Answer people without opening the feed", "https://openpo.st/docs/guides/inbox"],
+      ["Track link clicks by post and network", "https://openpo.st/docs/guides/tracked-links"],
       ["Know what worked before you write the next one", "https://openpo.st/docs/guides/analytics"],
       ["Never forget to announce a release again", "https://openpo.st/docs/workflows"],
       ["Connect your assistant", "https://openpo.st/docs/mcp"],

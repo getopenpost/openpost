@@ -159,6 +159,7 @@ export function structuredDataForMarketingPage(entry: MarketingRouteEntry) {
 			'Scheduling and durable publishing jobs',
 			'Visual workflows with GitHub, RSS, AI, and post review',
 			'Media library and editors',
+			'Branded short links and click tracking by post and network',
 			'Analytics and supported conversations',
 			'HTTP API, CLI, and MCP automation',
 			'Self-hosted deployment'

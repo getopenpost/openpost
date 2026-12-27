@@ -11,6 +11,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/feedback"
@@ -203,7 +204,7 @@ func TestFounderChatRequiresAccountAndConfirmedRecipient(t *testing.T) {
 		r := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/feedback/conversation", bytes.NewBufferString(body))
 		r.Header.Set("Authorization", "Bearer "+token)
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Idempotency-Key", "fd64ad97-c771-452d-9497-de5b55879cb0")
+		r.Header.Set("Idempotency-Key", uuid.NewString())
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, r)
 		require.Equal(t, status, rec.Code, rec.Body.String())

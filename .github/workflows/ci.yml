@@ -442,7 +442,6 @@ jobs:
           node: "true"
           bun-cache-save: "false"
           turbo-cache-save: "true"
-          posthog: ${{ github.event_name == 'push' && 'true' || 'false' }}
       - name: Build the canonical application artifact and source maps
         env:
           # Only postinstall populates the shared cache. The revision-specific
@@ -593,7 +592,6 @@ jobs:
           go: "true"
           node: "true"
           bun-cache-save: "false"
-          posthog: ${{ github.event_name == 'push' && 'true' || 'false' }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs

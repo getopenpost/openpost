@@ -74,9 +74,11 @@ test.describe("telemetry pages", () => {
         if (body) {
           const bytes = body[0] === 31 && body[1] === 139 ? gunzipSync(body) : body;
           const text = bytes.toString();
+          const compression = new URL(route.request().url()).searchParams.get("compression");
+          const encoded = text.startsWith("data=") ? new URLSearchParams(text).get("data") : null;
           const payload = JSON.parse(
-            text.startsWith("data=")
-              ? Buffer.from(new URLSearchParams(text).get("data")!, "base64").toString()
+            encoded || compression === "base64"
+              ? Buffer.from(encoded ?? text, "base64").toString()
               : text,
           );
           const events = Array.isArray(payload) ? payload : (payload.batch ?? [payload]);

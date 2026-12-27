@@ -16,7 +16,7 @@
     "@openpost/social-images": "workspace:*",
     "@openpost/telemetry": "workspace:*",
     "@openpost/ui": "workspace:*",
-    "@posthog/nextjs-config": "1.12.1",
+    "@posthog/nextjs-config": "2.0.1",
     "@scalar/json-magic": "0.13.3",
     "fumadocs-core": "^16.17.9",
     "fumadocs-mdx": "15.4.10",

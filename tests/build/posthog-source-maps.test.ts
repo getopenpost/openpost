@@ -13,53 +13,48 @@ const defaultReceipt = join(root, "receipt.json");
 const defaultHistory = join(root, "receipts.jsonl");
 await writeFile(
   cli,
-  `#!/usr/bin/env node
+  String.raw`#!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 const args = process.argv.slice(2);
-const directory = args.includes("--directory") ? args[args.indexOf("--directory") + 1] : undefined;
+if (args[1] === "release") { console.log("fixture-release-id"); process.exit(0); }
+const directory = args[1] === "process" ? args[2] : undefined;
 const paths = directory
   ? fs.readdirSync(directory, { recursive: true }).filter(file => file.endsWith(".js.map")).map(file => path.join(directory, file.slice(0, -4)))
-  : fs.readFileSync(0, "utf8").trim().split("\\n");
+  : fs.readFileSync(0, "utf8").trim().split("\n");
 const maps = [];
 for (const file of paths) {
   const map = JSON.parse(fs.readFileSync(file + ".map", "utf8"));
   if (!map.sourcesContent.some(source => source?.includes("fixture failure"))) process.exit(9);
-  map.debug_id = randomUUID();
-  fs.appendFileSync(file, "\\n/* fixture symbol " + map.debug_id + " */");
-  fs.writeFileSync(file + ".map", JSON.stringify(map));
+  if (directory) {
+    map.debug_id = randomUUID();
+    fs.appendFileSync(file, "\n/* fixture symbol " + map.debug_id + " */");
+  } else {
+    const js = fs.readFileSync(file, "utf8");
+    map.debug_id = js.match(/chunkId=([a-f0-9-]+)/i)?.[1];
+    if (!map.debug_id || !js.includes("fixture-release-id")) process.exit(10);
+  }
   maps.push(map);
 }
-const upload = JSON.stringify({paths, maps, args, host: process.env.POSTHOG_CLI_HOST, key: process.env.POSTHOG_CLI_API_KEY, project: process.env.POSTHOG_CLI_PROJECT_ID});
+const upload = JSON.stringify({paths, maps, args, host: process.env.HOG_HOST, key: process.env.HOG_PERSONAL_API_KEY, project: process.env.HOG_PROJECT_ID});
 const receiptPath = process.env.OPENPOST_FIXTURE_RECEIPT || ${JSON.stringify(defaultReceipt)};
 const historyPath = process.env.OPENPOST_FIXTURE_HISTORY || ${JSON.stringify(defaultHistory)};
 fs.writeFileSync(receiptPath, upload);
-fs.appendFileSync(historyPath, upload + "\\n");
+fs.appendFileSync(historyPath, upload + "\n");
 if (process.env.OPENPOST_FIXTURE_UPLOAD_FAIL === "1" || (directory && process.env.OPENPOST_FIXTURE_WORKER_UPLOAD_FAIL === "1")) process.exit(7);
 if (directory && process.env.OPENPOST_FIXTURE_KEEP_MAPS === "1") process.exit(0);
-for (const file of paths) fs.unlinkSync(file + ".map");
+if (directory) for (const file of paths) fs.unlinkSync(file + ".map");
 `,
 );
 await chmod(cli, 0o755);
-// createRequire resolves from the plugin wrapper's location. Supply only its
-// owned CLI there; production resolves the real dependency beside the plugin.
-await mkdir(join(root, "node_modules/@posthog/cli"), { recursive: true });
-await symlink(cli, join(root, "node_modules/@posthog/cli/run-posthog-cli.js"));
 const { postHogSourceMaps } = await import("../../scripts/posthog-source-maps");
-// Production Vite runs in Node. Intercept only the CLI path in its installed
-// plugin, leaving the helper and real build hooks unchanged.
-const wrapper = join(root, "plugin-wrapper.mjs");
-await writeFile(
-  wrapper,
-  `import plugin from ${JSON.stringify(import.meta.resolve("@posthog/rollup-plugin"))}; export default options => plugin({...options,cliBinaryPath:${JSON.stringify(cli)}});`,
-);
 const builder = join(root, "build.mjs");
 await writeFile(
   builder,
   `
 import {registerHooks} from 'node:module';
-registerHooks({resolve(specifier,context,next){return next(specifier==='@posthog/rollup-plugin' ? ${JSON.stringify(pathToFileURL(wrapper).href)} : specifier,context);}});
+registerHooks({resolve(specifier,context,next){return next(specifier==='hog/bin/hog.cjs' ? ${JSON.stringify(cli)} : specifier,context);}});
 const {build}=await import(${JSON.stringify(import.meta.resolve("vite"))});
 const {postHogSourceMaps,uploadPostHogWorkerSourceMaps}=await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "scripts/posthog-source-maps.ts")).href)});
 const {workerDirectory,...options}=JSON.parse(process.argv[2]);
@@ -180,15 +175,18 @@ for (const ssr of [false, true]) {
       const upload = JSON.parse(await readFile(receipt, "utf8"));
       expect(upload.paths).toHaveLength(1);
       expect(upload.args).toEqual([
-        "sourcemap",
-        "process",
-        "--stdin",
+        "error-tracking",
+        "upload",
+        "-",
+        "--kind",
+        "js",
         "--release-name",
         "openpost-marketing",
         "--release-version",
         "fixture-release",
         ...(fixtureBaseEnv.GITHUB_RUN_ID ? ["--build", fixtureBaseEnv.GITHUB_RUN_ID.trim()] : []),
-        "--delete-after",
+        "--release-mode",
+        "event",
       ]);
       expect(upload.host).toBe("https://eu.posthog.com");
       expect(upload.maps[0].sourcesContent.join("")).toContain("fixture failure");
@@ -196,7 +194,7 @@ for (const ssr of [false, true]) {
   }, 60_000);
 }
 
-test.concurrent("client CLI failure fails the build and retains private maps", async () => {
+test.concurrent("client CLI failure fails the build and removes private maps", async () => {
   const receipt = join(root, "receipt-failed-client.json");
   const history = join(root, "history-failed-client.jsonl");
   const entry = join(root, "entry-failed-client.js");
@@ -222,7 +220,7 @@ test.concurrent("client CLI failure fails the build and retains private maps", a
     ),
   ).rejects.toThrow("Command failed with code 7");
   expect((await readdir(outDir, { recursive: true })).some((file) => file.endsWith(".map"))).toBe(
-    true,
+    false,
   );
   expect(await Bun.file(receipt).exists()).toBe(true);
 }, 60_000);
@@ -271,17 +269,20 @@ test.concurrent("real Vite worker output uploads private maps before shipping", 
     .split("\n")
     .map((line) => JSON.parse(line));
   expect(uploads).toHaveLength(2);
-  expect(uploads[0].args).toContain("--stdin");
+  expect(uploads[0].args).toContain("-");
   expect(uploads[1].args).toEqual([
-    "sourcemap",
+    "error-tracking",
     "process",
-    "--directory",
     join(outDir, "workers"),
+    "--kind",
+    "js",
     "--release-name",
     "openpost-app",
     "--release-version",
     "fixture-release",
     ...(fixtureBaseEnv.GITHUB_RUN_ID ? ["--build", fixtureBaseEnv.GITHUB_RUN_ID.trim()] : []),
+    "--release-mode",
+    "event",
     "--delete-after",
   ]);
   for (const upload of uploads) {
@@ -298,7 +299,7 @@ test.concurrent("real Vite worker output uploads private maps before shipping", 
 }, 60_000);
 
 for (const [flag, message] of [
-  ["OPENPOST_FIXTURE_WORKER_UPLOAD_FAIL", "PostHog worker source-map upload failed (7)"],
+  ["OPENPOST_FIXTURE_WORKER_UPLOAD_FAIL", "Command failed with code 7"],
   ["OPENPOST_FIXTURE_KEEP_MAPS", "PostHog worker source maps remain after upload"],
 ]) {
   test.concurrent(`worker processing rejects ${flag} and retains maps`, async () => {

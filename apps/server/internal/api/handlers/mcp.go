@@ -77,6 +77,7 @@ const (
 	mcpPromptPlanPost     = "plan_social_post"
 	mcpPromptRenditions   = "adapt_post_variants"
 	mcpPromptReviewQueue  = "review_schedule"
+	mcpPromptMakeVideo    = "make_video"
 	mcpScopeRead          = apitokens.ScopeMCPRead
 	mcpScopeFull          = apitokens.ScopeMCP
 	maxRemoteMediaBytes   = 50 * 1024 * 1024
@@ -741,7 +742,8 @@ func (h *MCPHandler) mcpInstructions(scope string, mode mcpToolMode) string {
 	if mcpScopeIsReadOnly(scope) {
 		return base + " This connection is read-only: mutation operations are hidden from discovery and rejected by the server."
 	}
-	return base + " Ask for approval before state-changing or publishing actions."
+	return base + ` To make or edit a video, first read the one-page workflow: editor_reference {"kind": "recipe", "query": "make a video together"}.` +
+		" Ask for approval before state-changing or publishing actions."
 }
 
 type mcpWorkspaceScopeContextKey struct{}

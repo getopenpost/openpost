@@ -18,11 +18,11 @@ Coding agents with a shell and tools such as HyperFrames, Remotion or Bloodshot 
 
 ### 1. Make the loop work
 
-- **Refresh in place.** When a file is rendered again, the clip shows the new version and keeps its position, trims, masks, effects and keyframes.
+- **Refresh in place.** When a file is rendered again, the clip shows the new version and keeps its position, trims, masks, effects and keyframes. There is no refresh command: importing the same path again does it, and so does coming back to the editor.
 - **Swap a still for a video.** Replacing media keeps the clip's place, even when the kind of media changes.
 - **One folder per graphic.** The source sits beside its render, so the agent can find and change it later.
 - **One graphic per clip.** A change renders a few seconds again, never the whole video.
-- **One skill for any tool.** It teaches the order: cut, storyboard, animate, check, export. HyperFrames is the default example.
+- **One page for any tool.** Agents read it from OpenPost when they connect, so there is nothing to install and it always matches the editor. Five steps: start, cut, stills, animate, export. If a fresh agent gets lost, cut or fix the page before adding to it.
 
 Done when an agent can place a graphic over a webcam clip, change it three times, and never lose a manual edit.
 
@@ -76,11 +76,13 @@ After parts 1 and 2, edit one real webcam video both ways: this flow and plain C
 - This is for people who use a coding agent. For everyone else, the built-in Assistant keeps doing cuts, captions and templates.
 - It starts with projects stored on the device, in Chromium browsers, with the editor tab visible.
 
-## What we know today
+## What we knew at the start
+
+This is the editor before this work.
 
 | Area                 | Finding                                                                                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Transparent overlays | WebM (VP9) and MOV (ProRes 4444) kept their transparency over another clip through the real export. The test clips came from FFmpeg, not from the motion tools.                |
+| Transparent overlays | WebM (VP9) and MOV (ProRes 4444) kept their transparency over another clip through the real export. Real renders from HyperFrames 0.10.79 and Remotion 4.0.551 did too.        |
 | Export speed         | For 5 seconds of 1080p, a simple title took 3.2 s, a full-frame transparent WebM 9.1 s and a MOV 10.3 s. One run in headless Chromium.                                         |
 | Rendering again      | Importing the same file returns the existing media without reading it again (`findImportedMediaId` in `media/folder-media.ts`). A changed file is treated as a source problem. |
 | Replacing media      | `clip.replaceMedia` accepts only the same kind of media.                                                                                                                       |
@@ -104,7 +106,6 @@ Every tool here except fframes documents transparent output. OpenPost only needs
 ## Still to find out
 
 - Do several transparent overlays play smoothly in the preview? Only export was tested.
-- Do real renders from HyperFrames and Remotion behave like the test clips?
 - Does the editor work in the browser pane beside Claude Code, where folder access may be blocked? Switching apps is the main complaint about external editors.
 
 ## References

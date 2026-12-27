@@ -23,9 +23,9 @@ import (
 // decision_ai_calls (0090), two comment triage tables (0091),
 // content_freshness_assessments (0092), account_connection_links (0095), review_links and
 // review_link_events (0102), person_notes (0104), link_site_icons (0105), rendition_first_comments and
-// former_first_comments (0111), five external post comments tables (0114), and
-// analytics_account_daily_reports (0115).
-const v8Tables = 244
+// former_first_comments (0111), five external post comments tables (0114),
+// analytics_account_daily_reports (0115), and two founder chat tables (0116).
+const v8Tables = 246
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()

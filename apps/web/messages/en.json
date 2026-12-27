@@ -9452,5 +9452,6 @@
 	"external_posts_unsupported": "OpenPost can't read posts made elsewhere on this account.",
 	"external_posts_load_failed": "Could not load this account's posts made elsewhere.",
 	"external_posts_save_failed": "Could not change what to include. Try again.",
-	"external_posts_track_failed": "Could not add this link. Try again."
+	"external_posts_track_failed": "Could not add this link. Try again.",
+	"video_editor_review_ask": "Ask for approval"
 }

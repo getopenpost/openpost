@@ -39,6 +39,15 @@ func mcpItemInspectTool() mcpOperationDefinition {
 		mcpOperationQuery, fields, "item_id")
 }
 
+func mcpReviewInspectTool() mcpOperationDefinition {
+	fields := editorAgentSessionField()
+	fields["include_done"] = map[string]any{"type": "boolean", "default": false, "description": "Also return notes already marked done, for example to collect lessons at the end."}
+	fields["wait_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "default": 0, "description": "After review.request, wait this long for the person to answer. Use 50 and repeat; after about ten minutes, stop and tell them you wait for their answer."}
+	return editorAgentTool("review_inspect", "Read review notes and approvals",
+		"Read the notes the person left in the open video and their answer to your last review.request (waiting, approved or changes). Each open note has its text, current frame and time, the marked area in percent of the picture, and the layers it touches with item_id and file, top first. Answer each with the video_edit command review.reply.",
+		mcpOperationQuery, fields)
+}
+
 func mcpTranscriptInspectTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["item_id"] = map[string]any{"type": "string", "minLength": 1, "description": "One clip; omit for the whole active sequence in timeline order."}

@@ -13,6 +13,7 @@ import { getMediaForProject } from './workspace-fs/project-media';
 import { getProject, ProjectNotFoundError, updateProject } from './workspace-fs/projects';
 import type { AnimationPreset, Project, ProjectFontAsset } from './project/types';
 import type { CustomDefinition } from './definitions/types';
+import type { ProjectReview } from './review/types';
 import { cloneAnimationPreset, normalizeAnimationPresets } from './project/animation-presets';
 import { timelineStore } from './timeline/stores/timeline-store.svelte';
 import { commandHistory } from './timeline/commands/command-store.svelte';
@@ -433,6 +434,14 @@ class EditorSession {
 		this.scheduleAutosave();
 	}
 
+	/** Notes and approvals. They are saved, but they are not edits. */
+	setReview(review: ProjectReview): void {
+		if (!this.projectState) return;
+		this.projectState = { ...this.projectState, review };
+		this.projectDirty = true;
+		this.scheduleAutosave();
+	}
+
 	registerProjectFontAsset(asset: ProjectFontAsset): void {
 		if (!this.projectState) return;
 		const current = this.projectState.fontAssets ?? [];
@@ -539,6 +548,7 @@ class EditorSession {
 					animationPresets: project.animationPresets,
 					definitions: project.definitions,
 					fontAssets: project.fontAssets,
+					review: project.review,
 					snapCutsToKeyframes: project.snapCutsToKeyframes,
 					quickTrim: project.quickTrim
 				};

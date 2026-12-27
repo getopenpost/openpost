@@ -167,13 +167,13 @@ export class EditorLayout {
 	readonly leftSidebarRail = $derived(
 		this.dockActive && !this.quickTrim && (this.leftSidebarCollapsed || this.theaterActive)
 	);
-	/** The Assistant takes the inspector's place beside the preview; phones show it as a sheet. */
 	readonly notesVisible = $derived(
 		this.dockActive &&
 			!this.quickTrim &&
 			this.leftPanel === 'notes' &&
 			(this.viewportWidth >= 1024 ? !this.leftSidebarRail : this.mobileEditPane === 'assets')
 	);
+	/** The Assistant takes the inspector's place beside the preview; phones show it as a sheet. */
 	readonly assistantDocked = $derived(this.assistantOpen && this.viewportWidth >= 1024);
 	readonly rightSidebarRail = $derived(
 		this.dockActive &&

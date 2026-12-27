@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { Disclosure } from '#lib/components/editor-density/index.ts';
@@ -72,12 +73,18 @@
 		} else if (event.key === 'Escape') {
 			event.stopPropagation();
 			if (marked || reviewStore.drawing) clearMark();
-			else field?.blur();
+			else {
+				if (!reviewStore.draftText) reviewStore.draftFrame = null;
+				field?.blur();
+			}
 		}
 	}
 </script>
 
-<div class="min-w-0 text-xs leading-4 [overflow-wrap:anywhere] text-[var(--video-editor-text)]">
+<div
+	data-density="editor"
+	class="min-w-0 text-xs leading-4 [overflow-wrap:anywhere] text-[var(--video-editor-text)]"
+>
 	{#if reviewStore.openRequest}
 		{#key reviewStore.openRequest.id}
 			<Approval request={reviewStore.openRequest} />
@@ -103,17 +110,17 @@
 			onkeydown={keydown}
 		/>
 		<div class="flex flex-wrap items-center gap-1">
-			<span dir="ltr" class="me-auto text-[var(--video-editor-muted)] tabular-nums"
-				>{formatTimelinePreviewTimecode(frame, timelineStore.fps)}</span
-			>
-			<div class="flex flex-wrap items-center gap-1">
+			<span class="me-auto text-[var(--video-editor-muted)] tabular-nums">
+				<bdi dir="ltr">{formatTimelinePreviewTimecode(frame, timelineStore.fps)}</bdi>
+			</span>
+			<div class="ms-auto flex flex-wrap items-center justify-end gap-1">
 				<Button
 					size="xs"
 					variant="ghost"
 					aria-pressed={reviewStore.drawing || marked}
 					onclick={mark}
 				>
-					<span class="size-3 rounded-full border border-current" aria-hidden="true"></span>
+					<ProtectedIcon icon="editor-marquee-ellipse" class="size-3.5" />
 					{marked
 						? m.video_editor_note_unmark()
 						: reviewStore.drawing

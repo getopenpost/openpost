@@ -171,3 +171,38 @@ func TestAbandonedRequestIsNotReportedAsAServerFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestExpectedServiceStatusIsSpecificToOneRequestAndResponse(t *testing.T) {
+	harness, reporter := newDiagnosticsHTTPHarness(t)
+	recorder := &telemetry.MemoryRecorder{}
+	e := echo.New()
+	e.Use(observeHTTPFailures(recorder, reporter))
+	installTelemetryErrorHandler(e, recorder, reporter)
+	api := humaecho.NewV4(e, huma.DefaultConfig("Expected status", "1"))
+	expected := true
+	huma.Register(api, huma.Operation{OperationID: "optional", Method: http.MethodGet, Path: "/optional"},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body string }, error) {
+			if expected {
+				diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
+			}
+			return nil, huma.Error503ServiceUnavailable("service unavailable")
+		})
+	e.GET("/different", func(c echo.Context) error {
+		diagnostics.ExpectStatus(c.Request().Context(), http.StatusServiceUnavailable)
+		return echo.NewHTTPError(http.StatusInternalServerError)
+	})
+	for _, step := range []struct {
+		path             string
+		status, failures int
+	}{
+		{"/optional", 503, 0}, {"/optional", 503, 1}, {"/different", 500, 2},
+	} {
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, step.path, nil))
+		reporter.Flush()
+		require.Equal(t, step.status, response.Code)
+		require.Len(t, recorder.Exceptions, step.failures)
+		require.Len(t, harness.all(), step.failures)
+		expected = false
+	}
+}

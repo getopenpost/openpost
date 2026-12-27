@@ -282,17 +282,29 @@ func (w *BackgroundWorker) reportWorkerDiagnostic(job *models.Job, processErr er
 	if code == "" {
 		return
 	}
+	operation := normalizeWorkerOperation(job.Type)
+	if job.Type == jobregistry.TypePublicationBuild && code == diagnostics.CodeWorkerFailed {
+		var failure interface{ FailureCode() string }
+		if errors.As(processErr, &failure) && failure.FailureCode() == "review_rejected" {
+			// A rejected draft can still be repaired by the existing build job.
+			if job.Attempts+1 < job.MaxAttempts {
+				return
+			}
+			operation += ".review_rejected"
+		}
+	}
 	provider := ""
 	if directed := (*publisher.RetryableError)(nil); errors.As(processErr, &directed) {
 		provider = directed.Provider
 	}
 	report := diagnostics.Report{
 		Surface:      diagnostics.SurfaceWorker,
-		Operation:    normalizeWorkerOperation(job.Type),
+		Operation:    operation,
 		ErrorCode:    code,
 		ErrorKind:    diagnostics.ErrorKind(processErr),
 		Provider:     provider,
-		AttemptCount: job.Attempts,
+		AttemptCount: job.Attempts + 1,
+		RetryCount:   job.Attempts,
 		FirstSeen:    time.Now().UTC(),
 		LastSeen:     time.Now().UTC(),
 	}
@@ -915,12 +927,11 @@ func workerFinalizationContext(ctx context.Context) (context.Context, context.Ca
 //nolint:gocyclo // Durable retry, fencing, and terminal persistence share this transaction-aware path.
 func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job, processErr error) {
 	log.Printf("[Worker %s] job %s failed\n", w.workerID, job.ID)
-	// Report unexpected failures at the operation boundary, independently
-	// of whether the terminal state below persists. Database failures must
-	// not silence their own diagnosis.
-	w.reportWorkerDiagnostic(job, processErr)
 	failure := w.classifyJobFailure(ctx, job, processErr)
 	if !failure.preserveAttempts {
+		// Waiting for a lease, provider or configuration is a continuation.
+		// Report actual failures before attempting to persist the outcome.
+		w.reportWorkerDiagnostic(job, processErr)
 		job.Attempts++
 	}
 	definition, registered := jobregistry.Lookup(job.Type)

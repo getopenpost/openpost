@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/ai"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/imagecaption"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -91,7 +92,7 @@ func (s *mediaCaptionTestServer) insertMedia(t *testing.T, media models.MediaAtt
 	require.NoError(t, err)
 }
 
-func (s *mediaCaptionTestServer) generate(t *testing.T, mediaID, locale string, postContext ...string) *httptest.ResponseRecorder {
+func (s *mediaCaptionTestServer) generate(ctx context.Context, t *testing.T, mediaID, locale string, postContext ...string) *httptest.ResponseRecorder {
 	t.Helper()
 
 	body := bytes.NewBuffer(nil)
@@ -100,12 +101,24 @@ func (s *mediaCaptionTestServer) generate(t *testing.T, mediaID, locale string, 
 		payload["post_context"] = postContext[0]
 	}
 	require.NoError(t, json.NewEncoder(body).Encode(payload))
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/media/"+mediaID+"/alt-text/generate", body)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/media/"+mediaID+"/alt-text/generate", body)
 	req.Header.Set("Authorization", "Bearer web-token")
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	s.echo.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestGenerateMediaAltTextDisabledIsAnExpectedProbe(t *testing.T) {
+	t.Parallel()
+	srv := newMediaCaptionTestServer(t, nil)
+	srv.insertMedia(t, models.MediaAttachment{ID: "image-1"})
+	observed := diagnostics.WithResponseTracking(t.Context())
+	response := srv.generate(observed, t, "image-1", "en")
+	require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), "automatic image captioning is not configured")
+	require.True(t, diagnostics.IsExpectedStatus(observed, response.Code))
+	require.Empty(t, srv.storage.openedKeys())
 }
 
 func TestGenerateMediaAltTextMapsProviderRateLimitWithoutExposingDetails(t *testing.T) {
@@ -116,7 +129,7 @@ func TestGenerateMediaAltTextMapsProviderRateLimitWithoutExposingDetails(t *test
 	}))
 	srv.insertMedia(t, models.MediaAttachment{ID: "image-1"})
 
-	response := srv.generate(t, "image-1", "en")
+	response := srv.generate(t.Context(), t, "image-1", "en")
 	require.Equal(t, http.StatusTooManyRequests, response.Code, response.Body.String())
 	require.Contains(t, response.Body.String(), "rate limited")
 	require.NotContains(t, response.Body.String(), "openrouter")
@@ -132,7 +145,9 @@ func TestGenerateMediaAltTextFailsClosedWhenMediumThumbnailIsMissing(t *testing.
 	}))
 	srv.insertMedia(t, models.MediaAttachment{ID: "image-1", ThumbnailsJSON: `{}`})
 
-	response := srv.generate(t, "image-1", "en")
+	observed := diagnostics.WithResponseTracking(t.Context())
+	response := srv.generate(observed, t, "image-1", "en")
+	require.False(t, diagnostics.IsExpectedStatus(observed, response.Code))
 	require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
 	require.Contains(t, response.Body.String(), "preview is unavailable")
 	require.Zero(t, providerCalls)

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +34,7 @@ const (
 // exposed in API responses, or committed.
 type IngestConfig struct {
 	DB                *bun.DB
+	ReceiverVersion   string
 	Enabled           bool
 	DiscordWebhookURL string
 	// PerMinute caps accepted reports globally across installations.
@@ -82,6 +84,7 @@ func NewIngester(config IngestConfig) *Ingester {
 	return &Ingester{
 		config: IngestConfig{
 			DB:                     config.DB,
+			ReceiverVersion:        config.ReceiverVersion,
 			Enabled:                config.Enabled && strings.TrimSpace(config.DiscordWebhookURL) != "",
 			DiscordWebhookURL:      strings.TrimSpace(config.DiscordWebhookURL),
 			PerMinute:              perMinute,
@@ -118,17 +121,26 @@ func (in *Ingester) Accept(ctx context.Context, report Report) error {
 		return ErrIngestQuota
 	}
 	if in.config.DB == nil {
+		in.forwardAsync(report)
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if err := ownerissues.RecordSample(ctx, in.config.DB, issueSample(report), report.InstallationID, now); err != nil {
+	sample := issueSample(report)
+	sample.ReceiverVersion = in.config.ReceiverVersion
+	notify, err := ownerissues.RecordSample(ctx, in.config.DB, sample, report.InstallationID, now)
+	if err != nil {
 		log.Print("diagnostic report storage failed")
-		in.ForwardAsync(report)
+		in.forwardAsync(report)
 		return err
+	}
+	if notify {
+		in.forwardAsync(report)
 	}
 	return nil
 }
+
+var developmentRevision = regexp.MustCompile(`^[a-fA-F0-9]{7,64}$`)
 
 func issueSample(r Report) ownerissues.Input {
 	title, _ := diagnosticAdvice(r)
@@ -140,13 +152,26 @@ func issueSample(r Report) ownerissues.Input {
 	if containsSensitiveString(operation) {
 		operation = ""
 	}
+	if (r.Version == "dev" || r.Version == "") && developmentRevision.MatchString(r.Revision) {
+		r.Version = "dev+" + r.Revision[:min(12, len(r.Revision))]
+	}
 	if containsSensitiveString(r.Version) {
 		r.Version = ""
 	}
 	summary := strings.Join(strings.Fields(strings.Join([]string{r.Surface, r.HTTPMethod, operation, r.Provider, r.ErrorKind}, " ")), " ")
 	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{r.Surface, r.HTTPMethod, r.Operation, r.ErrorCode, r.ErrorKind, r.Provider}, "|"))))
-	return ownerissues.Input{Source: "diagnostic", DedupeKey: key, Title: title, Summary: summary,
+	sample := ownerissues.Input{Source: "diagnostic", DedupeKey: key, Title: title, Summary: summary,
 		Category: r.ErrorCode, Priority: priority, Version: r.Version, Occurrences: r.OccurrenceCount, FirstSeen: r.FirstSeen, LastSeen: r.LastSeen}
+	if r.HTTPStatus > 0 {
+		sample.LegacyDedupeKey = key
+		sample.DedupeKey = fmt.Sprintf("%s/%d", key, r.HTTPStatus)
+		sample.Summary = fmt.Sprintf("%s · HTTP %d", summary, r.HTTPStatus)
+	}
+	if _, expected := ExpectedFailureCodes[r.ErrorCode]; expected || incompatibleDatabase(r) {
+		sample.Priority = "low"
+		sample.State = "resolved"
+	}
+	return sample
 }
 
 func (in *Ingester) admit(installation string, now time.Time) bool {
@@ -183,9 +208,8 @@ func (in *Ingester) admit(installation string, now time.Time) bool {
 // before its local deduplicator or database is available.
 type alertKey struct {
 	DedupeKey
-	installation, revision, provider, database, storage string
-	status                                              int
-	origin                                              Frame
+	installation, revision, database, storage string
+	origin                                    Frame
 }
 
 type incident struct {
@@ -204,16 +228,15 @@ const (
 	maxIncidents = 2048
 )
 
-// ForwardAsync runs after quota admission. Discord delivery is best effort,
+// forwardAsync runs after quota admission. Discord delivery is best effort,
 // with one in-flight write per incident and a bounded number across all keys.
-func (in *Ingester) ForwardAsync(report Report) {
+func (in *Ingester) forwardAsync(report Report) {
 	if in == nil {
 		return
 	}
 	key := alertKey{
 		DedupeKey:    dedupeKeyFor(report),
 		installation: report.InstallationID, revision: report.Revision,
-		provider: report.Provider, status: report.HTTPStatus,
 		database: report.DBDriver, storage: report.StorageDriver,
 	}
 	if len(report.Frames) > 0 {
@@ -417,8 +440,37 @@ func diagnosticFields(report Report) []discordDiagnosticsEmbedField {
 }
 
 // Reports do not identify their operator or prove an outage on Hosted.
+// Titles use known operations only. Never echo an untrusted route into an alert.
+var requestNames = map[string]string{
+	"/api/v1/webhooks/telegram":                     "Telegram webhook",
+	"/api/v1/accounts/zernio/connect":               "Zernio sign-in",
+	"/api/v1/accounts/zernio/complete":              "Zernio sign-in confirmation",
+	"/api/v1/accounts/:account_id/refresh-metadata": "Account profile refresh",
+	"/api/v1/media/:id/alt-text/generate":           "Alt text generation",
+	"/api/v1/ready":                                 "Readiness check",
+	"/api/v1/inbox/changes":                         "Inbox updates",
+	"/api/v1/capabilities/resolve":                  "Destination checks",
+}
+
+func incompatibleDatabase(report Report) bool {
+	return report.ErrorCode == CodeStartupFailed && (report.Operation == "db_migrate.incompatible_version" || report.Operation == "db_migrate.legacy_version")
+}
+
 func diagnosticAdvice(report Report) (string, string) {
-	if report.ErrorCode == CodeStartupFailed && report.Operation == "db_migrate" {
+	if incompatibleDatabase(report) {
+		if report.Operation == "db_migrate.legacy_version" {
+			return "The database needs a v7 upgrade first", "Back up the database and follow the v7 upgrade steps before importing."
+		}
+		return "The database needs a matching OpenPost build", "Use the build that last migrated this database or a compatible newer release."
+	}
+	if name := requestNames[report.Operation]; name != "" && report.ErrorCode == CodeAPI5xx && report.HTTPStatus >= 500 {
+		_, advice := adviceForCode(report.ErrorCode)
+		return fmt.Sprintf("%s returned HTTP %d", name, report.HTTPStatus), advice
+	}
+	if report.ErrorCode == CodeWorkerFailed && report.Operation == "publication_build.review_rejected" {
+		return "A draft failed its final review", "Check the build details before retrying."
+	}
+	if report.ErrorCode == CodeStartupFailed && (report.Operation == "db_migrate" || strings.HasPrefix(report.Operation, "db_migrate.")) {
 		return "A database upgrade blocked startup", "Check the reported version for migration or import bugs. The exact error is in the installation’s startup logs."
 	}
 	if report.ErrorCode == CodeStartupFailed && report.Operation == "db_init" {

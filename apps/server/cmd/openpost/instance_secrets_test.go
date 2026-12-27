@@ -12,6 +12,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/sqliteimport"
@@ -351,6 +352,47 @@ func TestAV7DatabaseIsImportedOnlyWithAKeyThatReadsIt(t *testing.T) {
 			require.NotContains(t, storedSecrets(t, dataDir), "encryption_key")
 		})
 	}
+}
+
+func TestCommittedSQLiteImportCanResumeAfterRenameFailure(t *testing.T) {
+	url := testdb.NewEmptyURL(t)
+	db := testdb.Open(t, url)
+	cfg := selfHostedConfigWithoutSecrets(t)
+	cfg.DatabaseURL = url
+	cfg.EncryptionKey = "v7-fixture-encryption-key-0123456789abcd"
+	cfg.V7SQLiteImportPath = unpackV7Fixture(t, t.TempDir())
+	// Simulate a filesystem conflict after PostgreSQL has committed the copy.
+	require.NoError(t, os.Mkdir(cfg.V7SQLiteImportPath+sqliteimport.MigratedSuffix, 0700))
+
+	err := migrateApplicationDatabase(t.Context(), db, cfg, processRoleAll, true, config.SecretResolution{})
+	require.ErrorContains(t, err, "committed to PostgreSQL")
+	require.NotContains(t, err.Error(), "left untouched")
+	require.FileExists(t, cfg.V7SQLiteImportPath+sqliteimport.BackupSuffix)
+	var stage startupStageError
+	require.ErrorAs(t, err, &stage)
+	require.Equal(t, "db_migrate.sqlite_finalize", stage.stage)
+	pending, err := sqliteimport.Pending(t.Context(), cfg.V7SQLiteImportPath, url)
+	require.NoError(t, err)
+	require.False(t, pending)
+	require.NoError(t, migrateApplicationDatabase(t.Context(), db, cfg, processRoleAll, pending, config.SecretResolution{}))
+	var posts int
+	require.NoError(t, db.NewRaw("SELECT count(*) FROM publications").Scan(t.Context(), &posts))
+	require.Equal(t, 1, posts)
+}
+
+func TestMigrationFailureReportsOnlyShippedSchemaNumberAndCategory(t *testing.T) {
+	db := testdb.Open(t, testdb.NewEmptyURL(t))
+	_, err := db.ExecContext(t.Context(), "CREATE TABLE users (private_column TEXT)")
+	require.NoError(t, err)
+	err = migrateApplicationDatabase(t.Context(), db, &config.Config{}, processRoleAll, false, config.SecretResolution{})
+	var stage startupStageError
+	require.ErrorAs(t, err, &stage)
+	require.ErrorContains(t, err, "already exists")
+	harness, reporter := newDiagnosticsHTTPHarness(t)
+	reporter.ReportStartupFailureSync(stage.stage, diagnostics.CodeStartupFailed)
+	reports := harness.all()
+	require.Len(t, reports, 1)
+	require.Equal(t, "db_migrate.schema_0001.duplicate_table", reports[0].Operation)
 }
 
 func unpackV7Fixture(t *testing.T, dir string) string {

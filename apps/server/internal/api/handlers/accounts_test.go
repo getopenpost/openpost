@@ -8,16 +8,68 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
+
+func TestRefreshAccountMetadataSeparatesUnsupportedAndFailedProfiles(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		err      error
+		status   int
+		expected bool
+	}{
+		{"unsupported", platform.ErrAccountMetadataRefreshUnsupported, http.StatusNotImplemented, true},
+		{"provider outage", &platform.HTTPError{StatusCode: http.StatusServiceUnavailable}, http.StatusBadGateway, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newAccountMetadataTestServer(t, &destinationAccountMetadataAdapter{refreshErr: tc.err})
+			observed := diagnostics.WithResponseTracking(t.Context())
+			response := srv.request(observed)
+			require.Equal(t, tc.status, response.Code, response.Body.String())
+			require.Equal(t, tc.expected, diagnostics.IsExpectedStatus(observed, response.Code))
+		})
+	}
+}
+
+func TestRefreshAccountMetadataDistinguishesMissingAdapterFromMissingTokenService(t *testing.T) {
+	t.Parallel()
+	srv := newAccountMetadataTestServer(t, nil)
+	observed := diagnostics.WithResponseTracking(t.Context())
+	response := srv.request(observed)
+	require.Equal(t, http.StatusNotImplemented, response.Code)
+	require.True(t, diagnostics.IsExpectedStatus(observed, response.Code))
+
+	srv.handler.tokenSource = nil
+	observed = diagnostics.WithResponseTracking(t.Context())
+	response = srv.request(observed)
+	require.Equal(t, http.StatusNotImplemented, response.Code)
+	require.False(t, diagnostics.IsExpectedStatus(observed, response.Code))
+}
+
+func TestRefreshAccountMetadataForRevokedGrantRequiresReconnection(t *testing.T) {
+	t.Parallel()
+	adapter := &accountMetadataAdapter{}
+	srv := newAccountMetadataTestServer(t, adapter)
+	_, err := srv.db.NewInsert().Model(&models.OAuthGrant{ID: "grant-1", WorkspaceID: "ws-1", Provider: "x", RevokedAt: time.Now(), AccessTokenEnc: []byte("revoked")}).Exec(t.Context())
+	require.NoError(t, err)
+	srv.handler.tokenSource = tokenmanager.NewTokenManager(srv.db, nil)
+	response := srv.request(t.Context())
+	require.Equal(t, http.StatusConflict, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), "Reconnect")
+	require.Empty(t, adapter.accessToken)
+}
 
 func TestRefreshAccountMetadataUsesDestinationAwareProviderCapability(t *testing.T) {
 	t.Parallel()
@@ -28,7 +80,7 @@ func TestRefreshAccountMetadataUsesDestinationAwareProviderCapability(t *testing
 	}
 	srv := newAccountMetadataTestServer(t, adapter)
 
-	resp := srv.request(t)
+	resp := srv.request(t.Context())
 	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
 	require.Equal(t, "provider-account-1", adapter.request.AccountID)
 	require.Equal(t, "oauth", adapter.request.CapabilityState["connection_type"])
@@ -111,9 +163,8 @@ type accountsTestServer struct {
 	handler *OAuthHandler
 }
 
-func (s *accountsTestServer) request(t *testing.T) *httptest.ResponseRecorder {
-	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/accounts/acc-1/refresh-metadata", nil)
+func (s *accountsTestServer) request(ctx context.Context) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/accounts/acc-1/refresh-metadata", nil)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer web-token")
 	rec := httptest.NewRecorder()

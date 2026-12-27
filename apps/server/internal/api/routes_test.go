@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -93,6 +94,15 @@ func TestReadinessLifecycle(t *testing.T) {
 		return out
 	}
 
+	checkUnavailable := func(t *testing.T, e *echo.Echo, drain bool) *httptest.ResponseRecorder {
+		t.Helper()
+		ctx := diagnostics.WithResponseTracking(t.Context())
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/ready", nil))
+		require.Equal(t, http.StatusServiceUnavailable, response.Code, response.Body.String())
+		require.Equal(t, drain, diagnostics.IsExpectedStatus(ctx, response.Code), "only shutdown probes should be omitted from error reports")
+		return response
+	}
 	t.Run("healthy database reports ready", func(t *testing.T) {
 		resp := systemGET(t, local, "/api/v1/ready")
 		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
@@ -105,16 +115,14 @@ func TestReadinessLifecycle(t *testing.T) {
 		require.Equal(t, statusResponse{Status: "ready", Database: "ok", Storage: "ok"}, decodeStatus(t, resp))
 
 		storage.err = errors.New("bucket unavailable")
-		resp = systemGET(t, hosted, "/api/v1/ready")
-		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
+		resp = checkUnavailable(t, hosted, false)
 		require.Contains(t, resp.Body.String(), "object storage is not ready")
 		storage.err = nil
 	})
 
 	t.Run("draining fails readiness but remains live", func(t *testing.T) {
 		readiness.BeginDrain()
-		resp := systemGET(t, hosted, "/api/v1/ready")
-		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
+		resp := checkUnavailable(t, hosted, true)
 		require.Contains(t, resp.Body.String(), "process is draining")
 
 		health := systemGET(t, hosted, "/api/v1/health")
@@ -124,8 +132,7 @@ func TestReadinessLifecycle(t *testing.T) {
 
 	t.Run("closing the database fails readiness", func(t *testing.T) {
 		require.NoError(t, db.Close())
-		resp := systemGET(t, local, "/api/v1/ready")
-		require.Equal(t, http.StatusServiceUnavailable, resp.Code, resp.Body.String())
+		resp := checkUnavailable(t, local, false)
 		require.Contains(t, resp.Body.String(), "database is not ready")
 	})
 }

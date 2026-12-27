@@ -1420,7 +1420,7 @@ func prepareApplicationDatabase(ctx context.Context, db *bun.DB, cfg *config.Con
 	if role.autoMigrates() {
 		var err error
 		if pendingImport, err = sqliteimport.Pending(ctx, cfg.V7SQLiteImportPath, cfg.DatabaseURL); err != nil {
-			return startupStageError{"db_migrate", fmt.Errorf("v7 SQLite import failed; the SQLite file was left untouched: %w", err)}
+			return startupStageError{"db_migrate.sqlite_inspect", fmt.Errorf("v7 SQLite import check failed; the SQLite file was left untouched: %w", err)}
 		}
 	}
 	// The migrate role needs no secrets unless it imports v7 data; every
@@ -1467,6 +1467,38 @@ func applyStagedRestore(ctx context.Context, db *bun.DB, cfg *config.Config, bac
 	return nil
 }
 
+// Diagnostic operations may identify the shipped migration and a known
+// failure class. Keep server text, SQL, file paths and unknown SQLSTATEs local.
+func migrationFailure(err error) error {
+	stage := "db_migrate"
+	var schema *database.MigrationError
+	switch {
+	case errors.As(err, &schema):
+		stage += fmt.Sprintf(".schema_%04d", schema.Version)
+	case errors.Is(err, database.ErrUnknownSchema):
+		stage += ".incompatible_version"
+	case errors.Is(err, database.ErrV7SchemaTooOld):
+		stage += ".legacy_version"
+	}
+	switch database.ErrorCode(err) {
+	case "42501":
+		stage += ".permission_denied"
+	case "42P07":
+		stage += ".duplicate_table"
+	case database.CodeUniqueViolation:
+		stage += ".duplicate_value"
+	case database.CodeForeignKeyViolation:
+		stage += ".foreign_key"
+	case database.CodeCheckViolation:
+		stage += ".check_violation"
+	case database.CodeQueryCanceled:
+		stage += ".canceled"
+	case database.CodeLockNotAvailable:
+		stage += ".lock_unavailable"
+	}
+	return startupStageError{stage, err}
+}
+
 // migrateApplicationDatabase imports a pending v7 SQLite file and applies the
 // migrations for roles that migrate; other roles only verify the schema.
 func migrateApplicationDatabase(ctx context.Context, db *bun.DB, cfg *config.Config, role processRole, pendingImport bool, secrets config.SecretResolution) error {
@@ -1475,11 +1507,11 @@ func migrateApplicationDatabase(ctx context.Context, db *bun.DB, cfg *config.Con
 	}
 	if pendingImport {
 		if err := importV7Database(ctx, cfg, secrets); err != nil {
-			return startupStageError{"db_migrate", err}
+			return err
 		}
 	}
 	if err := database.Migrate(ctx, db); err != nil {
-		return startupStageError{"db_migrate", fmt.Errorf("database schema initialization failed: %w", err)}
+		return migrationFailure(fmt.Errorf("database schema initialization failed: %w", err))
 	}
 	if err := medialifecycle.AdvanceEditorRevisionMediaBackfill(ctx, db); err != nil {
 		return fmt.Errorf("design revision media index failed: %w", err)
@@ -1580,10 +1612,12 @@ const diagnosticsCapturedKey = "openpost.diagnostics.captured"
 func observeHTTPFailures(recorder telemetry.Recorder, reporter *diagnostics.Reporter) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			request := c.Request()
+			c.SetRequest(request.WithContext(diagnostics.WithResponseTracking(request.Context())))
 			err := next(c)
 			captureAPIMutation(recorder, c)
 			status := c.Response().Status
-			if !c.Response().Committed || status < http.StatusInternalServerError {
+			if !c.Response().Committed || status < http.StatusInternalServerError || (err == nil && diagnostics.IsExpectedStatus(c.Request().Context(), status)) {
 				return err
 			}
 			// Someone left the page mid-request, so nobody received this answer
@@ -1668,6 +1702,7 @@ func newDiagnosticsIngester(cfg *config.Config, db *bun.DB) *diagnostics.Ingeste
 	}
 	return diagnostics.NewIngester(diagnostics.IngestConfig{
 		Enabled:           cfg.Edition == config.EditionCloud && cfg.DiagnosticsIngestEnabled,
+		ReceiverVersion:   version,
 		DB:                db,
 		DiscordWebhookURL: cfg.DiagnosticsDiscordWebhookURL,
 	})
@@ -1741,7 +1776,7 @@ func installTelemetryErrorHandler(e *echo.Echo, recorder telemetry.Recorder, dia
 				status = httpError.Code
 			}
 		}
-		if status < http.StatusInternalServerError && !c.Response().Committed {
+		if !c.Response().Committed && (status < http.StatusInternalServerError || diagnostics.IsExpectedStatus(c.Request().Context(), status)) {
 			return
 		}
 		title := "OpenPost HTTP " + strconv.Itoa(status)

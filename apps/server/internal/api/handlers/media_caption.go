@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/imagecaption"
@@ -84,6 +85,8 @@ func (h *MediaHandler) generateMediaAltText(
 		return mediaAltTextOutput(existing, false, ""), nil
 	}
 	if captioner == nil {
+		// The composer probes this optional feature on every new image.
+		diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
 		return nil, huma.Error503ServiceUnavailable("automatic image captioning is not configured")
 	}
 

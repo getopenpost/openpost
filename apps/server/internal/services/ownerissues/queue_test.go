@@ -86,8 +86,8 @@ func TestKnownReleaseDoesNotReopenResolvedDiagnostic(t *testing.T) {
 	_, err := db.ExecContext(ctx, "INSERT INTO users (id,email) VALUES ('operator','owner@example.org')")
 	require.NoError(t, err)
 	now := time.Now()
-	in := Input{Source: "diagnostic", DedupeKey: "cause", Title: "Upgrade failed", Version: "v1", FirstSeen: now, LastSeen: now, Occurrences: 10}
-	send := func() { require.NoError(t, RecordSample(ctx, db, in, "installation", now)) }
+	in := Input{Source: "diagnostic", DedupeKey: "cause", Title: "Upgrade failed", Version: "v9.10.0", ReceiverVersion: "v9.11.0", FirstSeen: now, LastSeen: now, Occurrences: 10}
+	send := func() { _, err := RecordSample(ctx, db, in, "installation", now); require.NoError(t, err) }
 	send()
 	rows, _, err := List(ctx, db, Filter{})
 	require.NoError(t, err)
@@ -99,12 +99,49 @@ func TestKnownReleaseDoesNotReopenResolvedDiagnostic(t *testing.T) {
 	d, err := Get(ctx, db, id)
 	require.NoError(t, err)
 	require.Equal(t, "resolved", d.Issue.State)
-	in.Version = "v2"
+	notify, err := RecordSample(ctx, db, in, "another", now)
+	require.NoError(t, err)
+	require.False(t, notify)
+	in.Version = "v9.9.7"
+	send()
+	d, err = Get(ctx, db, id)
+	require.NoError(t, err)
+	require.Equal(t, "resolved", d.Issue.State)
+	require.Equal(t, 2, d.Issue.Impact)
+	require.Equal(t, 33, d.Issue.Occurrences)
+	in.Version = "v9.10.1"
 	send()
 	d, err = Get(ctx, db, id)
 	require.NoError(t, err)
 	require.Equal(t, "open", d.Issue.State)
-	require.Len(t, d.Versions, 2)
-	require.Equal(t, 1, d.Issue.Impact)
-	require.Equal(t, 22, d.Issue.Occurrences)
+	require.Len(t, d.Versions, 3)
+	require.Equal(t, 2, d.Issue.Impact)
+	require.Equal(t, 44, d.Issue.Occurrences)
+	in.Version = "v9.10.0"
+	in.LastSeen = now.Add(time.Minute)
+	notify, err = RecordSample(ctx, db, in, "still-outdated", in.LastSeen)
+	require.NoError(t, err)
+	require.False(t, notify)
+	d, err = Get(ctx, db, id)
+	require.NoError(t, err)
+	require.Equal(t, "v9.10.1", d.Issue.Version)
+	require.Equal(t, 55, d.Issue.Occurrences)
+}
+
+func TestUnreleasedVersionCannotSilenceReleasedBuilds(t *testing.T) {
+	ctx, db := t.Context(), testdb.New(t)
+	_, err := db.ExecContext(ctx, "INSERT INTO users (id,email) VALUES ('operator','owner@example.org')")
+	require.NoError(t, err)
+	now := time.Now()
+	in := Input{Source: "diagnostic", DedupeKey: "cause", Title: "Upgrade failed", Version: "v999.0.0", ReceiverVersion: "v9.11.0", FirstSeen: now, LastSeen: now}
+	_, err = RecordSample(ctx, db, in, "custom", now)
+	require.NoError(t, err)
+	rows, _, err := List(ctx, db, Filter{})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.NoError(t, Triage(ctx, db, rows[0].ID, "operator", OwnerIssueChange{State: "resolved"}))
+	in.Version = "v9.11.0"
+	notify, err := RecordSample(ctx, db, in, "stable", now)
+	require.NoError(t, err)
+	require.True(t, notify)
 }

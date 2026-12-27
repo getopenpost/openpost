@@ -109,17 +109,19 @@ func (s *Service) loadDailyContentTrends(
 	if err := s.db.NewRaw(externalTrendQuery, newTrendQueryArgs(workspaceID, start, end, accountIDs, location)).Scan(ctx, &external); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil, fmt.Errorf("list external analytics trend: %w", err)
 	}
-	rows = append(rows, external...)
+
 	engagementByDate := map[string][]renditionGain{}
 	viewsByDate := map[string][]renditionGain{}
 	visibilityByDate := map[string][]renditionGain{}
-	for first := 0; first < len(rows); {
-		last := first + 1
-		for last < len(rows) && rows[last].RenditionID == rows[first].RenditionID && rows[last].ExternalPostID == rows[first].ExternalPostID {
-			last++
+	for _, rows := range [][]renditionTrendRow{rows, external} {
+		for first := 0; first < len(rows); {
+			last := first + 1
+			for last < len(rows) && rows[last].RenditionID == rows[first].RenditionID && rows[last].ExternalPostID == rows[first].ExternalPostID {
+				last++
+			}
+			appendRenditionTrend(rows[first:last], start, engagementByDate, viewsByDate, visibilityByDate)
+			first = last
 		}
-		appendRenditionTrend(rows[first:last], start, engagementByDate, viewsByDate, visibilityByDate)
-		first = last
 	}
 	return orderedDays(engagementByDate), orderedDays(viewsByDate), orderedDays(visibilityByDate), nil
 }

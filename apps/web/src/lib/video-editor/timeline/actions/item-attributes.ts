@@ -9,6 +9,8 @@
  */
 import type { KeyframeProperty, TimelineItem } from '../../project/types';
 import { AUDIO_EQ_FIELD_KEYS } from '../../audio/audio-eq-ui';
+import type { BlendMode } from '../../effects/gpu/blend-modes';
+import { isOpenAnimatedMaskPath } from '../../shapes/mask-actions';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
@@ -18,7 +20,21 @@ export type ItemAttributesResult =
 	| { status: 'changed'; itemIds: string[] }
 	| { status: 'unchanged' | 'locked' | 'empty' | 'incompatible'; itemIds: [] };
 
+export type SetItemsBlendModeResult =
+	| { status: 'changed'; itemIds: string[] }
+	| { status: 'unchanged'; itemIds: [] }
+	| { status: 'missing' | 'locked' | 'mask' | 'unsupported'; itemId: string; itemIds: [] };
+
 type AttributeKey = keyof TimelineItem;
+
+const MASK_KEYS = [
+	'isMask',
+	'maskType',
+	'maskScope',
+	'maskFeather',
+	'maskOpacity',
+	'maskInvert'
+] as const satisfies readonly AttributeKey[];
 
 const VISUAL_KEYS = [
 	'crop',
@@ -168,6 +184,7 @@ export function copyItemAttributes(id: string): boolean {
 	if (isVisual(item)) keys.push(...VISUAL_KEYS);
 	if (hasAudio(item)) keys.push(...AUDIO_KEYS);
 	if (item.type === 'text') keys.push(...TEXT_KEYS);
+	if (item.type === 'shape') keys.push(...MASK_KEYS);
 	clipboard = { sourceType: item.type, values: pick(item, keys), transform };
 	return true;
 }
@@ -181,14 +198,33 @@ export function pasteItemAttributes(ids: readonly string[]): ItemAttributesResul
 	const updates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
 	for (const item of items) {
 		const patch: Partial<TimelineItem> = {};
+		const pasteMask =
+			item.type === 'shape' &&
+			copied.sourceType === 'shape' &&
+			!(copied.values.isMask === true && isOpenAnimatedMaskPath(item));
 		const keys: AttributeKey[] = [
 			...(isVisual(item) ? VISUAL_KEYS : []),
 			...(hasAudio(item) ? AUDIO_KEYS : []),
-			...(item.type === 'text' && copied.sourceType === 'text' ? TEXT_KEYS : [])
+			...(item.type === 'text' && copied.sourceType === 'text' ? TEXT_KEYS : []),
+			...(pasteMask ? MASK_KEYS : [])
 		];
 		for (const key of keys) {
 			if (key in copied.values)
 				Object.assign(patch, { [key]: structuredClone(copied.values[key]) });
+		}
+		if (pasteMask && copied.values.isMask === true) {
+			patch.maskScope = copied.values.maskScope;
+			patch.blendMode = 'normal';
+			patch.pathClosed = true;
+		} else if (pasteMask && copied.values.isMask === false) {
+			patch.maskType = undefined;
+			patch.maskScope = undefined;
+			patch.maskFeather = undefined;
+			patch.maskOpacity = undefined;
+			patch.maskInvert = undefined;
+		}
+		if (item.type === 'shape' && (patch.isMask ?? item.isMask) === true) {
+			if (patch.blendMode && patch.blendMode !== 'normal') delete patch.blendMode;
 		}
 		if (patch.effects) patch.effects = freshIds(patch.effects);
 		if (patch.audioEffects) patch.audioEffects = freshIds(patch.audioEffects);
@@ -210,7 +246,8 @@ export function resetItemAttributes(ids: readonly string[]): ItemAttributesResul
 		const patch: Partial<TimelineItem> = {};
 		const cleared: AttributeKey[] = [
 			...(isVisual(item) ? VISUAL_KEYS.filter((key) => key !== 'effects') : []),
-			...(hasAudio(item) ? AUDIO_KEYS : [])
+			...(hasAudio(item) ? AUDIO_KEYS : []),
+			...(item.type === 'shape' ? MASK_KEYS : [])
 		];
 		for (const key of cleared) {
 			if (item[key] !== undefined) Object.assign(patch, { [key]: undefined });
@@ -251,4 +288,40 @@ export function setItemsEnabled(
 				patch: { disabled: enabled ? undefined : true }
 			}))
 	);
+}
+
+const NON_BLENDABLE_TYPES = new Set(['audio', 'controller', 'subtitle']);
+
+/** Set compositing blend mode on one or more visual items in a single undo entry. */
+export function setItemsBlendMode(
+	ids: readonly string[],
+	mode: BlendMode
+): SetItemsBlendModeResult {
+	const uniqueIds = [...new Set(ids)];
+	const items: TimelineItem[] = [];
+	for (const id of uniqueIds) {
+		const item = timelineStore.itemById.get(id);
+		if (!item) return { status: 'missing', itemId: id, itemIds: [] };
+		if (isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)) {
+			return { status: 'locked', itemId: id, itemIds: [] };
+		}
+		if (item.type === 'shape' && item.isMask === true) {
+			return { status: 'mask', itemId: id, itemIds: [] };
+		}
+		if (NON_BLENDABLE_TYPES.has(item.type)) {
+			return { status: 'unsupported', itemId: id, itemIds: [] };
+		}
+		items.push(item);
+	}
+	const updates = items
+		.filter((item) => (item.blendMode ?? 'normal') !== mode)
+		.map((item) => ({
+			id: item.id,
+			patch: { blendMode: mode === 'normal' ? undefined : mode }
+		}));
+	if (updates.length === 0) return { status: 'unchanged', itemIds: [] };
+	execute('SET_ITEM_BLEND_MODE', () => timelineStore._updateItems(updates), {
+		ids: updates.map((update) => update.id)
+	});
+	return { status: 'changed', itemIds: updates.map((update) => update.id) };
 }

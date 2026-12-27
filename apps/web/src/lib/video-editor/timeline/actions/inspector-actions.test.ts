@@ -8,6 +8,7 @@ import {
 	copyItemAttributes,
 	pasteItemAttributes,
 	resetItemAttributes,
+	setItemsBlendMode,
 	setItemsEnabled
 } from './item-attributes';
 import { setEnhanceVoice } from './voice-enhance';
@@ -178,6 +179,68 @@ describe('inspector header actions', () => {
 		expect(setItemsEnabled(['clip'], false).status).toBe('changed');
 		expect(get('clip')).toMatchObject({ disabled: true, from: 0 });
 		expect(setItemsEnabled(['clip'], false).status).toBe('unchanged');
+	});
+
+	it('copies, pastes, and resets shape mask attributes including maskScope and guards blendMode', () => {
+		timelineStore._setItems([
+			item('mask-src', {
+				type: 'shape',
+				shapeType: 'circle',
+				isMask: true,
+				maskScope: 'layer',
+				maskType: 'alpha',
+				maskFeather: 18,
+				maskOpacity: 75,
+				maskInvert: true,
+				blendMode: 'normal'
+			}),
+			item('shape-dst', {
+				type: 'shape',
+				shapeType: 'rectangle'
+			}),
+			item('video-src', {
+				blendMode: 'screen'
+			})
+		]);
+
+		expect(copyItemAttributes('mask-src')).toBe(true);
+		expect(pasteItemAttributes(['shape-dst'])).toEqual({
+			status: 'changed',
+			itemIds: ['shape-dst']
+		});
+		expect(get('shape-dst')).toMatchObject({
+			isMask: true,
+			maskScope: 'layer',
+			maskType: 'alpha',
+			maskFeather: 18,
+			maskOpacity: 75,
+			maskInvert: true
+		});
+
+		// Pasting blendMode from a non-mask clip must not overwrite a mask's blendMode.
+		expect(copyItemAttributes('video-src')).toBe(true);
+		pasteItemAttributes(['shape-dst']);
+		expect(get('shape-dst').blendMode).toBe('normal');
+
+		// Reset clears mask attributes including maskScope.
+		expect(resetItemAttributes(['shape-dst']).status).toBe('changed');
+		expect(get('shape-dst').isMask).toBeUndefined();
+		expect(get('shape-dst').maskScope).toBeUndefined();
+		expect(get('shape-dst').maskType).toBeUndefined();
+
+		// setItemsBlendMode refuses masks and applies in one undo step to visual clips.
+		expect(setItemsBlendMode(['mask-src'], 'multiply')).toEqual({
+			status: 'mask',
+			itemId: 'mask-src',
+			itemIds: []
+		});
+		commandHistory.clearHistory();
+		expect(setItemsBlendMode(['shape-dst'], 'overlay')).toEqual({
+			status: 'changed',
+			itemIds: ['shape-dst']
+		});
+		expect(get('shape-dst').blendMode).toBe('overlay');
+		expect(commandHistory.undoStack).toHaveLength(1);
 	});
 });
 

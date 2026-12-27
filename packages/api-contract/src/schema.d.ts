@@ -12537,6 +12537,8 @@ export interface components {
             supported: boolean;
             /** Format: int64 */
             tracked: number;
+            /** @description Only new posts received through verified updates. History and tracking by URL are unavailable. */
+            updates_only?: boolean;
         };
         ExternalApplicationResponse: {
             allowed_scopes: string;

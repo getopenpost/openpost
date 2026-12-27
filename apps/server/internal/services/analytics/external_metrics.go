@@ -37,7 +37,7 @@ func (r *externalRun) measure(ctx context.Context, s *Service) error {
 		}
 	}
 	for _, p := range posts {
-		if err := r.reserve(ctx, s.db, 0, 1); err != nil {
+		if ok, err := r.reserve(ctx, s.db, 0, 1); err != nil || !ok {
 			return err
 		}
 		values, meta, readErr := r.readMetrics(ctx, p)

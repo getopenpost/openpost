@@ -16,6 +16,15 @@ func (*Service) AnalyticsSupport() platform.AnalyticsSupport {
 	}
 }
 
+func (service *Service) AnalyticsSupportForAccount(input platform.AnalyticsAccountContext) platform.AnalyticsSupport {
+	support := service.AnalyticsSupport()
+	if input.CapabilityState["chat_type"] == "channel" {
+		support.Content = true
+		support.ContentUnavailable = ""
+	}
+	return support
+}
+
 func (*Service) UsesProviderToken() bool { return false }
 
 func (service *Service) FetchAccountAnalytics(ctx context.Context, _ string, input platform.AccountAnalyticsRequest) (platform.AnalyticsValues, error) {

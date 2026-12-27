@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -66,6 +67,39 @@ func TestExternalHistoryCollectsOnlyVerifiedMissingPosts(t *testing.T) {
 		require.Equal(t, 1, count, table)
 	}
 }
+func TestExternalProgressAndSweepExcludeLateDelivery(t *testing.T) {
+	ctx := t.Context()
+	s, a, h := historyFixture(t)
+	now := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	h.page = func(platform.NativePostRequest) platform.NativePostPage {
+		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("late", now.Add(-time.Hour))}}
+	}
+	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	require.NoError(t, err)
+	require.NoError(t, s.syncExternal(ctx, a.ID))
+	require.Equal(t, 1, h.contentCalls)
+	_, err = s.db.NewDelete().Model((*models.Job)(nil)).Where("type = ?", JobTypeExternalSync).Exec(ctx)
+	require.NoError(t, err)
+
+	// The receipt arrives after discovery. Its next measurement would be due
+	// before the following scan, but only the rendition should be measured.
+	post := seedAnalyticsPublication(t, s.db, a.WorkspaceID, "published", now)
+	_, err = s.db.NewInsert().Model(&models.Rendition{
+		ID: "stored", PublicationID: post.ID, SocialAccountID: a.ID, Platform: a.Platform,
+		Status: models.RenditionStatusPublished, ExternalID: "late",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	now = now.Add(7 * time.Hour)
+	queued, err := s.enqueueExternal(ctx, a.WorkspaceID, now, false)
+	require.NoError(t, err)
+	state, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	require.NoError(t, err)
+	require.Zero(t, queued)
+	require.Zero(t, state.Tracked)
+	require.Zero(t, state.Measured)
+}
+
 func TestExternalOptOutFencesInFlightDiscovery(t *testing.T) {
 	ctx := t.Context()
 	s, a, h := historyFixture(t)
@@ -96,7 +130,11 @@ func TestExternalBackfillRetainsCursorAcrossRepeatSavesAndBudget(t *testing.T) {
 		calls++
 		if calls == 1 {
 			require.Empty(t, req.Cursor)
-			return platform.NativePostPage{NextCursor: "resume", Coverage: platform.NativePostPartial}
+			page := platform.NativePostPage{NextCursor: "resume", Coverage: platform.NativePostPartial}
+			for i := range 17 {
+				page.Items = append(page.Items, historyItem(fmt.Sprint(i), now.AddDate(-1, 0, 0)))
+			}
+			return page
 		}
 		require.Equal(t, "resume", req.Cursor)
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("old", now.AddDate(-2, 0, 0))}}
@@ -112,14 +150,71 @@ func TestExternalBackfillRetainsCursorAcrossRepeatSavesAndBudget(t *testing.T) {
 	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET pages_used=10")
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
+	now = now.Add(sweepInterval)
+	require.NoError(t, s.syncExternal(ctx, a.ID))
 	require.Equal(t, 1, calls)
+	state, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, "cost_limited", state.Status)
+	require.Equal(t, 17, state.Measured, "a listing limit must leave the remaining measurements available")
 	now = now.Add(24 * time.Hour)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	state, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
 	require.Equal(t, "complete", state.Status)
-	require.Equal(t, 1, state.Measured)
+	require.Equal(t, 18, state.Measured)
 	require.Equal(t, 2, calls)
+}
+
+func TestExternalMeasurementLimitAllowsRemainingPages(t *testing.T) {
+	ctx := t.Context()
+	s, a, h := historyFixture(t)
+	now := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET budget_day='2026-01-01',reads_used=99")
+	require.NoError(t, err)
+	at := now.AddDate(0, 0, -10)
+	h.page = func(req platform.NativePostRequest) platform.NativePostPage {
+		if req.Cursor == "" {
+			return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("one", at), historyItem("two", at)}, NextCursor: "more", Coverage: platform.NativePostPartial}
+		}
+		require.Equal(t, "more", req.Cursor)
+		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("three", at)}}
+	}
+	require.NoError(t, s.syncExternal(ctx, a.ID))
+	now = now.Add(sweepInterval)
+	require.NoError(t, s.syncExternal(ctx, a.ID))
+	st, err := s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, 3, st.Tracked)
+	require.Equal(t, "cost_limited", st.Status)
+	require.Equal(t, 1, h.contentCalls)
+	now = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	require.NotNil(t, st.NextScanAt)
+	require.True(t, st.NextScanAt.Equal(now), "metrics resume at midnight, before the next listing scan: %v", st.NextScanAt)
+	require.NoError(t, s.syncExternal(ctx, a.ID))
+	st, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
+	require.NoError(t, err)
+	require.Equal(t, 3, st.Measured)
+	require.Equal(t, "complete", st.Status)
+}
+
+func TestExternalSettingsKeepActiveBackoffVisible(t *testing.T) {
+	ctx := t.Context()
+	s, a, h := historyFixture(t)
+	now := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET status='cost_limited',budget_day='2026-01-01',pages_used=10,reads_used=100,retry_at='2026-01-02T00:00:00Z'")
+	require.NoError(t, err)
+	st, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
+	require.NoError(t, err)
+	require.Equal(t, "cost_limited", st.Status)
+	require.NoError(t, s.syncExternal(ctx, a.ID))
+	require.Zero(t, h.contentCalls)
 }
 
 func TestExternalLinkChecksOnlyTheConnectedAccountsListing(t *testing.T) {

@@ -77,4 +77,6 @@ func TestWebhookAcknowledgesUnlinkedChannelsButRetriesUnavailableIngress(t *test
 	require.Len(t, accepted, 1)
 	require.Equal(t, "2", accepted[0].ProviderEventID)
 	require.Equal(t, "telegram.reaction_count", accepted[0].Kind)
+	require.Equal(t, "ws", accepted[0].WorkspaceID)
+	require.Equal(t, "channel", accepted[0].SocialAccountID)
 }

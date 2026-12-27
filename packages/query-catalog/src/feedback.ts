@@ -21,3 +21,25 @@ export function feedbackConfigQueryOptions(api: Pick<FeedbackQueryAPI, "getFeedb
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) => api.getFeedbackConfig(signal),
   };
 }
+
+type FounderHistory =
+  paths["/feedback/conversation"]["get"]["responses"][200]["content"]["application/json"];
+
+export const founderUnreadKey = (userID: string) =>
+  ["openpost", "v1", "feedback", "unread", userID] as const;
+
+export function founderHistoryOptions(
+  userID: string,
+  read: (before: number | undefined, signal: AbortSignal) => Promise<FounderHistory>,
+) {
+  const queryKey = ["openpost", "v1", "feedback", "conversation", userID] as const;
+  return {
+    ...openPostQueryPolicy(0),
+    queryKey,
+    initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam, signal }: QueryFunctionContext<typeof queryKey, number | undefined>) =>
+      read(pageParam, signal),
+    getNextPageParam: (page: FounderHistory) =>
+      page.has_older ? Number(page.messages[0]?.id) : undefined,
+  };
+}

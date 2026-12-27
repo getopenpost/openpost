@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FeedbackIcon from './feedback-icon.svelte';
 	import { feedbackLabel } from '#lib/feedback-label.ts';
 	import { canInstallApp, installApp } from '#lib/pwa/install.ts';
 	import { showToast } from '#lib/toast.ts';
@@ -78,7 +79,7 @@
 		ui.openFeedback();
 	}}
 >
-	<ThemeIcon role="feedback" class="size-4 text-muted-foreground" />{feedbackLabel()}
+	<FeedbackIcon class="size-4 text-muted-foreground" />{feedbackLabel()}
 	<DropdownMenu.Shortcut>{formatShortcut(FEEDBACK_SHORTCUT)}</DropdownMenu.Shortcut>
 </DropdownMenu.Item>
 {#if $canInstallApp}

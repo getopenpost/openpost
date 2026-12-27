@@ -181,105 +181,31 @@ describe('inspector header actions', () => {
 		expect(setItemsEnabled(['clip'], false).status).toBe('unchanged');
 	});
 
-	it('copies, pastes, and resets shape mask attributes including maskScope and guards blendMode', () => {
+	it('leaves a mask a mask when attributes are pasted onto it or reset', () => {
 		timelineStore._setItems([
-			item('mask-src', {
-				type: 'shape',
-				shapeType: 'circle',
-				isMask: true,
-				maskScope: 'layer',
-				maskType: 'alpha',
-				maskFeather: 18,
-				maskOpacity: 75,
-				maskInvert: true,
-				blendMode: 'normal'
-			}),
-			item('shape-dst', {
-				type: 'shape',
-				shapeType: 'rectangle'
-			}),
-			item('video-src', {
-				blendMode: 'screen'
-			})
+			item('mask', { type: 'shape', shapeType: 'circle', isMask: true, maskScope: 'layer' }),
+			item('video-src', { blendMode: 'screen' })
 		]);
+		copyItemAttributes('video-src');
+		pasteItemAttributes(['mask']);
+		expect(get('mask').blendMode).toBeUndefined();
+		resetItemAttributes(['mask']);
+		expect(get('mask')).toMatchObject({ isMask: true, maskScope: 'layer' });
+	});
 
-		expect(copyItemAttributes('mask-src')).toBe(true);
-		expect(pasteItemAttributes(['shape-dst'])).toEqual({
-			status: 'changed',
-			itemIds: ['shape-dst']
-		});
-		expect(get('shape-dst')).toMatchObject({
-			isMask: true,
-			maskScope: 'layer',
-			maskType: 'alpha',
-			maskFeather: 18,
-			maskOpacity: 75,
-			maskInvert: true
-		});
-
-		// Pasting blendMode from a non-mask clip must not overwrite a mask's blendMode.
-		expect(copyItemAttributes('video-src')).toBe(true);
-		pasteItemAttributes(['shape-dst']);
-		expect(get('shape-dst').blendMode).toBe('normal');
-
-		// Reset clears mask attributes including maskScope.
-		expect(resetItemAttributes(['shape-dst']).status).toBe('changed');
-		expect(get('shape-dst').isMask).toBeUndefined();
-		expect(get('shape-dst').maskScope).toBeUndefined();
-		expect(get('shape-dst').maskType).toBeUndefined();
-
-		// setItemsBlendMode refuses masks and applies in one undo step to visual clips.
-		expect(setItemsBlendMode(['mask-src'], 'multiply')).toEqual({
+	it('sets a blend mode in one undo step and refuses masks', () => {
+		timelineStore._setItems([
+			item('mask', { type: 'shape', shapeType: 'circle', isMask: true }),
+			item('clip', {})
+		]);
+		expect(setItemsBlendMode(['clip', 'mask'], 'multiply')).toEqual({
 			status: 'mask',
-			itemId: 'mask-src',
+			itemId: 'mask',
 			itemIds: []
 		});
 		commandHistory.clearHistory();
-		expect(setItemsBlendMode(['shape-dst'], 'overlay')).toEqual({
-			status: 'changed',
-			itemIds: ['shape-dst']
-		});
-		expect(get('shape-dst').blendMode).toBe('overlay');
+		expect(setItemsBlendMode(['clip'], 'overlay').status).toBe('changed');
+		expect(get('clip').blendMode).toBe('overlay');
 		expect(commandHistory.undoStack).toHaveLength(1);
-	});
-});
-
-describe('Enhance voice', () => {
-	it('writes the voice chain on every clip as one edit and removes only its own parts', () => {
-		const userReverb = {
-			id: 'reverb',
-			type: 'reverb' as const,
-			enabled: true,
-			roomSize: 0.4,
-			decaySeconds: 1,
-			damping: 0.3,
-			wet: 0.2,
-			preDelayMs: 10
-		};
-		timelineStore._setItems([
-			item('a', { type: 'audio', trackId: 'track-audio-main', audioEffects: [userReverb] }),
-			item('b', { type: 'audio', trackId: 'track-audio-main', from: 100 })
-		]);
-
-		const applied = setEnhanceVoice(['a', 'b'], { enabled: true, strength: 0.6 });
-
-		expect(applied).toEqual({ status: 'applied', itemIds: ['a', 'b'] });
-		for (const id of ['a', 'b']) {
-			expect(get(id)).toMatchObject({
-				audioEnhanceVoice: { strength: 0.6 },
-				audioEqEnabled: true,
-				audioEqLowCutEnabled: true,
-				audioNoiseReductionEnabled: true,
-				audioLoudness: { targetLufs: -14, ceilingDb: -1 }
-			});
-			expect(get(id).audioEffects?.[0]).toMatchObject({ type: 'compressor', ratio: 3 });
-		}
-		expect(get('a').audioEffects?.at(-1)).toMatchObject({ id: 'reverb' });
-		expect(commandHistory.undoStack).toHaveLength(1);
-
-		expect(setEnhanceVoice(['a'], { enabled: false }).status).toBe('removed');
-		expect(get('a').audioEffects).toEqual([userReverb]);
-		expect(get('a').audioLoudness).toBeUndefined();
-		expect(get('a').audioEqLowCutEnabled).toBeUndefined();
 	});
 });

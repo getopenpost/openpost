@@ -118,7 +118,8 @@ const SECTION_COMMANDS = new Map<InspectorSectionId, readonly string[]>([
 	['captions', ['captions.style']],
 	['composition', ['template.setFields']],
 	['frame', ['item.transform', 'keyframes.add', 'keyframes.setEasing']],
-	['appearance', ['clip.setEnabled', 'keyframes.add']],
+	['appearance', ['clip.setEnabled', 'clip.blend', 'keyframes.add']],
+	['mask', ['mask.set']],
 	['audio', ['audio.gain', 'audio.fade', 'audio.enhanceVoice']],
 	[
 		'effects',

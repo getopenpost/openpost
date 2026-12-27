@@ -16,9 +16,10 @@ import (
 // FeatureAccess is the intersection of key permissions and connected-account
 // grants at discovery. Persist only this projection, never the verify response.
 type FeatureAccess struct {
-	Analytics string `json:"zernio_analytics,omitempty"`
-	Comments  string `json:"zernio_comments,omitempty"`
-	Messages  string `json:"zernio_messages,omitempty"`
+	Analytics              string `json:"zernio_analytics,omitempty"`
+	Comments               string `json:"zernio_comments,omitempty"`
+	Messages               string `json:"zernio_messages,omitempty"`
+	LinkedInOrganizationID string `json:"zernio_linkedin_organization_id,omitempty"`
 }
 
 const (
@@ -120,8 +121,12 @@ func (p pagination) valid(previous string) bool {
 	return p.NextCursor == ""
 }
 
+func (f *Features) hasAnalyticsIdentity() bool {
+	return identifier.MatchString(f.account) && identifier.MatchString(f.state.ProfileID) && socialIdentifier.MatchString(f.user)
+}
+
 func (f *Features) AnalyticsSupport() platform.AnalyticsSupport {
-	if f.state.Analytics == read {
+	if f.state.Analytics == read && f.hasAnalyticsIdentity() {
 		switch f.network {
 		case "googlebusiness":
 			return platform.AnalyticsSupport{Account: true}

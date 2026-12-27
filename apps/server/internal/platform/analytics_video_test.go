@@ -37,7 +37,7 @@ func TestYouTubeFetchAccountDailyAnalyticsDecodesMultiDayRowsAndZeros(t *testing
 		require.Equal(t, "Bearer yt-token", req.Header.Get("Authorization"))
 		capturedQuery = req.URL.RawQuery
 		q := req.URL.Query()
-		require.Equal(t, "channel==MINE", q.Get("ids"))
+		require.Equal(t, "channel==channel-1", q.Get("ids"))
 		require.Equal(t, "day", q.Get("dimensions"))
 		require.Equal(t, "day", q.Get("sort"))
 		require.Equal(t, "2026-10-01", q.Get("startDate"))
@@ -97,8 +97,8 @@ func TestYouTubeFetchAccountDailyAnalyticsDecodesMultiDayRowsAndZeros(t *testing
 	require.Equal(t, youtubeAnalyticsMetricSource, meta1[MetricReportViews].Source)
 	require.Equal(t, AnalyticsMetricAggregationReportingPeriodTotal, meta1[MetricReportViews].Aggregation)
 	require.Equal(t, AnalyticsMetricUnitMilliseconds, meta1[MetricEstimatedWatchTime].Unit)
-	require.Equal(t, time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), *meta1[MetricReportViews].PeriodStart)
-	require.Equal(t, time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC), *meta1[MetricReportViews].PeriodEnd)
+	require.Equal(t, time.Date(2026, 10, 1, 7, 0, 0, 0, time.UTC), *meta1[MetricReportViews].PeriodStart)
+	require.Equal(t, time.Date(2026, 10, 2, 7, 0, 0, 0, time.UTC), *meta1[MetricReportViews].PeriodEnd)
 
 	day2 := rows[1]
 	require.Equal(t, "2026-10-02", day2.Date)

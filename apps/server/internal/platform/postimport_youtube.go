@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,6 +12,11 @@ import (
 type nativeYouTubeCursor struct {
 	Uploads   string `json:"uploads"`
 	PageToken string `json:"page_token"`
+}
+
+func readNativeYouTubePage[T any](ctx context.Context, token, endpoint string) (*T, error) {
+	body, err := readYouTubeData(ctx, token, endpoint)
+	return decodeJSONResponse[T](body, err, "native YouTube posts")
 }
 
 func (y *YouTubeAdapter) NativePostSupport() NativePostSupport {
@@ -47,16 +51,19 @@ func (y *YouTubeAdapter) ListNativePosts(ctx context.Context, token string, inpu
 	if cursor.PageToken != "" {
 		query.Set("pageToken", cursor.PageToken)
 	}
-	playlist, err := DoBearerJSON[struct {
+	playlist, err := readNativeYouTubePage[struct {
 		Items []struct {
 			ContentDetails struct {
 				VideoID string `json:"videoId"`
 			} `json:"contentDetails"`
 		} `json:"items"`
 		NextPageToken string `json:"nextPageToken"`
-	}](ctx, http.MethodGet, youtubeAPIBaseURL+"/playlistItems?"+query.Encode(), token, nil, "native uploads")
+	}](ctx, token, youtubeAPIBaseURL+"/playlistItems?"+query.Encode())
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
+	}
+	if playlist.Items == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
 	}
 	next := ""
 	if playlist.NextPageToken != "" {
@@ -80,11 +87,18 @@ func (y *YouTubeAdapter) ListNativePosts(ctx context.Context, token string, inpu
 	if len(ids) == 0 {
 		return page, nil
 	}
-	videos, err := DoBearerJSON[struct {
+	return readNativeYouTubeVideos(ctx, token, input, page, ids)
+}
+
+func readNativeYouTubeVideos(ctx context.Context, token string, input NativePostRequest, page NativePostPage, ids []string) (NativePostPage, error) {
+	videos, err := readNativeYouTubePage[struct {
 		Items []nativeYouTubeVideo `json:"items"`
-	}](ctx, http.MethodGet, youtubeAPIBaseURL+"/videos?"+url.Values{"part": {"snippet,status"}, "id": {strings.Join(ids, ",")}}.Encode(), token, nil, "native video details")
+	}](ctx, token, youtubeAPIBaseURL+"/videos?"+url.Values{"part": {"snippet,status"}, "id": {strings.Join(ids, ",")}}.Encode())
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
+	}
+	if videos.Items == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
 	}
 	for _, video := range videos.Items {
 		if !video.isPublishedBy(input.AccountID) {
@@ -108,7 +122,7 @@ func (y *YouTubeAdapter) nativeUploadsCursor(ctx context.Context, token string, 
 			return nativeYouTubeCursor{}, NewNativePostError(NativePostFailed, "invalid_cursor", 0)
 		}
 	} else {
-		channels, err := DoBearerJSON[struct {
+		channels, err := readNativeYouTubePage[struct {
 			Items []struct {
 				ID             string `json:"id"`
 				ContentDetails struct {
@@ -117,7 +131,7 @@ func (y *YouTubeAdapter) nativeUploadsCursor(ctx context.Context, token string, 
 					} `json:"relatedPlaylists"`
 				} `json:"contentDetails"`
 			} `json:"items"`
-		}](ctx, http.MethodGet, youtubeAPIBaseURL+"/channels?"+url.Values{"part": {"contentDetails"}, "id": {input.AccountID}}.Encode(), token, nil, "native uploads playlist")
+		}](ctx, token, youtubeAPIBaseURL+"/channels?"+url.Values{"part": {"contentDetails"}, "id": {input.AccountID}}.Encode())
 		if err != nil {
 			return nativeYouTubeCursor{}, classifyNativePostError(err)
 		}

@@ -124,7 +124,7 @@ func LegacyAnalyticsMetricMetadata(subject, metric, source string) (AnalyticsMet
 	switch subject {
 	case AnalyticsMetricSubjectAccount:
 		switch metric {
-		case MetricFollowers, MetricFollowing, MetricMembers, MetricPosts:
+		case MetricFollowers, MetricFollowing, MetricMembers, MetricPosts, "authored_comments":
 			meta.Aggregation = AnalyticsMetricAggregationCurrentSnapshot
 			return meta, true
 		}

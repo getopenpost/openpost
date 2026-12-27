@@ -546,6 +546,8 @@ func (s *Service) syncRendition(ctx context.Context, renditionID string) error {
 		reportingStart = now.AddDate(0, 0, -1)
 	}
 	request := platform.ContentAnalyticsRequest{
+		PublishedByOpenPost:  true,
+		CapabilityState:      analyticsCapabilityState(account.CapabilityState),
 		AccountID:            account.AccountID,
 		ExternalIDs:          externalIDs,
 		ProviderReferences:   providerReferences,

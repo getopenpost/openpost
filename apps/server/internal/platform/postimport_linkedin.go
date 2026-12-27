@@ -56,6 +56,9 @@ func (l *LinkedInAdapter) ListNativePosts(ctx context.Context, token string, inp
 	if json.Unmarshal(body, &result) != nil {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_response", 0)
 	}
+	if result.Elements == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
+	}
 	page, err := nativeLinkedInContinuation(result.Paging.Links, start, input.Cursor)
 	if err != nil {
 		return page, err

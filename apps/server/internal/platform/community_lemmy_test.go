@@ -184,7 +184,7 @@ func TestLemmyAnalytics(t *testing.T) {
 
 	account, err := adapter.FetchAccountAnalytics(t.Context(), "lemmy-jwt", AccountAnalyticsRequest{AccountID: "5"})
 	require.NoError(t, err)
-	require.Equal(t, int64(42), account[MetricPosts])
+	require.Equal(t, AnalyticsValues{MetricPosts: 42, "authored_comments": 7}, account)
 }
 
 func TestLemmyImageUpload(t *testing.T) {

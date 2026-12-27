@@ -3,13 +3,16 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	_ "time/tzdata" // YouTube reporting dates use Pacific time, including DST.
 )
 
 const tiktokVideoQueryURL = "https://open.tiktokapis.com/v2/video/query/?fields=id,like_count,comment_count,share_count,view_count"
@@ -31,7 +34,7 @@ func (t *TikTokAdapter) AnalyticsSupport() AnalyticsSupport {
 	}
 }
 
-func (t *TikTokAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, _ AccountAnalyticsRequest) (AnalyticsValues, error) {
+func (t *TikTokAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
 	endpoint := "https://open.tiktokapis.com/v2/user/info/?fields=open_id,follower_count,following_count,likes_count,video_count"
 	body, err := DoRequest(ctx, http.MethodGet, endpoint, nil, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
@@ -42,6 +45,7 @@ func (t *TikTokAdapter) FetchAccountAnalytics(ctx context.Context, accessToken s
 	var response struct {
 		Data struct {
 			User struct {
+				OpenID         string `json:"open_id"`
 				FollowerCount  *int64 `json:"follower_count"`
 				FollowingCount *int64 `json:"following_count"`
 				LikesCount     *int64 `json:"likes_count"`
@@ -55,6 +59,9 @@ func (t *TikTokAdapter) FetchAccountAnalytics(ctx context.Context, accessToken s
 	}
 	if response.Error.Code != "" && response.Error.Code != "ok" {
 		return nil, tiktokAnalyticsError(response.Error.Code)
+	}
+	if input.AccountID != "" && response.Data.User.OpenID != input.AccountID {
+		return nil, NewAnalyticsError(AnalyticsStatusPermissionRequired, "account_mismatch")
 	}
 	values := AnalyticsValues{}
 	addOptionalMetric(values, MetricFollowers, response.Data.User.FollowerCount)
@@ -84,6 +91,7 @@ func (t *TikTokAdapter) FetchContentAnalytics(ctx context.Context, accessToken s
 		var response struct {
 			Data struct {
 				Videos []struct {
+					ID           string `json:"id"`
 					LikeCount    *int64 `json:"like_count"`
 					CommentCount *int64 `json:"comment_count"`
 					ShareCount   *int64 `json:"share_count"`
@@ -98,8 +106,20 @@ func (t *TikTokAdapter) FetchContentAnalytics(ctx context.Context, accessToken s
 		if response.Error.Code != "" && response.Error.Code != "ok" {
 			return nil, tiktokAnalyticsError(response.Error.Code)
 		}
-		found += len(response.Data.Videos)
+		pending := make(map[string]bool, end-start)
+		for _, id := range ids[start:end] {
+			pending[id] = true
+		}
 		for _, video := range response.Data.Videos {
+			id := video.ID
+			if id == "" && end-start == 1 && len(response.Data.Videos) == 1 {
+				id = ids[start]
+			}
+			if !pending[id] {
+				continue
+			}
+			delete(pending, id)
+			found++
 			addOptionalMetric(total, MetricLikes, video.LikeCount)
 			addOptionalMetric(total, MetricComments, video.CommentCount)
 			addOptionalMetric(total, MetricShares, video.ShareCount)
@@ -166,17 +186,43 @@ func (y *YouTubeAdapter) AnalyticsSupport() AnalyticsSupport {
 	}
 }
 
+func youtubeQuotaReason(reason string) bool {
+	switch reason {
+	case "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded":
+		return true
+	}
+	return false
+}
+
+// The Data API also uses HTTP 403 for quota exhaustion. Preserve its
+// typed reason before the shared request path discards the response body.
+func readYouTubeData(ctx context.Context, token, endpoint string) ([]byte, error) {
+	body, _, err := sendProviderRequest(ctx, httpClient, http.MethodGet, endpoint, nil, bearerHeaders(token))
+	var failure *HTTPError
+	if errors.As(err, &failure) && failure.StatusCode == http.StatusForbidden {
+		if reason := youtubeErrorReason(body); youtubeQuotaReason(reason) {
+			failure.StatusCode = http.StatusTooManyRequests
+			failure.Code = reason
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
 func (y *YouTubeAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
 	query := url.Values{
 		"part": {"statistics"},
 		"id":   {input.AccountID},
 	}
-	body, err := DoRequest(ctx, http.MethodGet, youtubeAPIBaseURL+"/channels?"+query.Encode(), nil, bearerHeaders(accessToken))
+	body, err := readYouTubeData(ctx, accessToken, youtubeAPIBaseURL+"/channels?"+query.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("youtube account analytics: %w", err)
 	}
 	var response struct {
 		Items []struct {
+			ID         string `json:"id"`
 			Statistics struct {
 				SubscriberCount string `json:"subscriberCount"`
 				VideoCount      string `json:"videoCount"`
@@ -187,7 +233,7 @@ func (y *YouTubeAdapter) FetchAccountAnalytics(ctx context.Context, accessToken 
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("decoding youtube account analytics: %w", err)
 	}
-	if len(response.Items) == 0 {
+	if len(response.Items) != 1 || (response.Items[0].ID != "" && response.Items[0].ID != input.AccountID) {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "channel_not_found")
 	}
 	values := AnalyticsValues{}
@@ -209,12 +255,13 @@ func (y *YouTubeAdapter) FetchContentAnalytics(ctx context.Context, accessToken 
 		"part": {"statistics"},
 		"id":   {ids[0]},
 	}
-	body, err := DoRequest(ctx, http.MethodGet, youtubeAPIBaseURL+"/videos?"+query.Encode(), nil, bearerHeaders(accessToken))
+	body, err := readYouTubeData(ctx, accessToken, youtubeAPIBaseURL+"/videos?"+query.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("youtube content analytics: %w", err)
 	}
 	var response struct {
 		Items []struct {
+			ID         string `json:"id"`
 			Statistics struct {
 				ViewCount    string `json:"viewCount"`
 				LikeCount    string `json:"likeCount"`
@@ -225,7 +272,7 @@ func (y *YouTubeAdapter) FetchContentAnalytics(ctx context.Context, accessToken 
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("decoding youtube content analytics: %w", err)
 	}
-	if len(response.Items) != 1 {
+	if len(response.Items) != 1 || (response.Items[0].ID != "" && response.Items[0].ID != ids[0]) {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "content_not_found")
 	}
 	stats := response.Items[0].Statistics
@@ -242,7 +289,7 @@ func (y *YouTubeAdapter) FetchAccountAnalyticsMeasurements(ctx context.Context, 
 		return nil, err
 	}
 	measurements := youtubeLifetimeMeasurements(lifetime, AnalyticsMetricSubjectAccount)
-	report, err := y.fetchYouTubeAnalyticsReport(ctx, accessToken, input.ReportingPeriodStart, input.ReportingPeriodEnd, nil)
+	report, err := y.fetchYouTubeAnalyticsReport(ctx, accessToken, input.AccountID, input.ReportingPeriodStart, input.ReportingPeriodEnd, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -250,24 +297,40 @@ func (y *YouTubeAdapter) FetchAccountAnalyticsMeasurements(ctx context.Context, 
 	return measurements, nil
 }
 
+var youtubeReportingZone = sync.OnceValues(func() (*time.Location, error) {
+	return time.LoadLocation("America/Los_Angeles")
+})
+
+func youtubeReportQuery(channelID string, start, end time.Time, metrics []string) (url.Values, error) {
+	if start.IsZero() || end.IsZero() || !start.Before(end) {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_reporting_period")
+	}
+	zone, err := youtubeReportingZone()
+	if err != nil {
+		return nil, err
+	}
+	if channelID == "" {
+		channelID = "MINE"
+	}
+	return url.Values{
+		"ids":       {"channel==" + channelID},
+		"startDate": {start.In(zone).Format(time.DateOnly)},
+		"endDate":   {end.In(zone).Format(time.DateOnly)},
+		"metrics":   {strings.Join(metrics, ",")},
+	}, nil
+}
+
 func (y *YouTubeAdapter) FetchAccountDailyAnalytics(
 	ctx context.Context,
 	accessToken string,
 	input AccountAnalyticsRequest,
 ) ([]AccountDailyReportRow, error) {
-	start := input.ReportingPeriodStart.UTC()
-	end := input.ReportingPeriodEnd.UTC()
-	if start.IsZero() || end.IsZero() || !start.Before(end) {
-		return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_reporting_period")
+	query, err := youtubeReportQuery(input.AccountID, input.ReportingPeriodStart, input.ReportingPeriodEnd, youtubeAccountDailyReportMetrics)
+	if err != nil {
+		return nil, err
 	}
-	query := url.Values{
-		"ids":        {"channel==MINE"},
-		"dimensions": {"day"},
-		"sort":       {"day"},
-		"startDate":  {start.Format(time.DateOnly)},
-		"endDate":    {end.Format(time.DateOnly)},
-		"metrics":    {strings.Join(youtubeAccountDailyReportMetrics, ",")},
-	}
+	query.Set("dimensions", "day")
+	query.Set("sort", "day")
 	response, err := doYouTubeRequest(ctx, http.MethodGet, youtubeAnalyticsAPIBaseURL+"/reports?"+query.Encode(), nil, bearerHeaders(accessToken))
 	if err != nil {
 		return nil, fmt.Errorf("youtube daily analytics report: %w", err)
@@ -288,7 +351,7 @@ func (y *YouTubeAdapter) FetchContentAnalyticsMeasurements(ctx context.Context, 
 		return nil, err
 	}
 	measurements := youtubeLifetimeMeasurements(lifetime, AnalyticsMetricSubjectContent)
-	report, err := y.fetchYouTubeAnalyticsReport(ctx, accessToken, input.ReportingPeriodStart, input.ReportingPeriodEnd, uniqueNonEmpty(input.ExternalIDs))
+	report, err := y.fetchYouTubeAnalyticsReport(ctx, accessToken, input.AccountID, input.ReportingPeriodStart, input.ReportingPeriodEnd, uniqueNonEmpty(input.ExternalIDs))
 	if err != nil {
 		return nil, err
 	}
@@ -323,20 +386,13 @@ func addAnalyticsMeasurements(target, source AnalyticsMeasurements) {
 
 func (y *YouTubeAdapter) fetchYouTubeAnalyticsReport(
 	ctx context.Context,
-	accessToken string,
+	accessToken, channelID string,
 	start, end time.Time,
 	videoIDs []string,
 ) (AnalyticsMeasurements, error) {
-	start = start.UTC()
-	end = end.UTC()
-	if start.IsZero() || end.IsZero() || !start.Before(end) {
-		return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_reporting_period")
-	}
-	query := url.Values{
-		"ids":       {"channel==MINE"},
-		"startDate": {start.Format(time.DateOnly)},
-		"endDate":   {end.Format(time.DateOnly)},
-		"metrics":   {strings.Join(youtubeAnalyticsReportMetrics, ",")},
+	query, err := youtubeReportQuery(channelID, start, end, youtubeAnalyticsReportMetrics)
+	if err != nil {
+		return nil, err
 	}
 	if len(videoIDs) > 0 {
 		query.Set("filters", "video=="+strings.Join(videoIDs, ","))
@@ -387,9 +443,13 @@ func decodeYouTubeDailyAnalyticsReport(body []byte) ([]AccountDailyReportRow, er
 	if dayColumn < 0 {
 		return []AccountDailyReportRow{}, nil
 	}
+	zone, err := youtubeReportingZone()
+	if err != nil {
+		return nil, err
+	}
 	rows := make([]AccountDailyReportRow, 0, len(report.Rows))
 	for _, row := range report.Rows {
-		dayStart, ok := parseYouTubeAnalyticsDayCell(row, dayColumn)
+		dayStart, ok := parseYouTubeAnalyticsDayCell(row, dayColumn, zone)
 		if !ok {
 			continue
 		}
@@ -414,7 +474,7 @@ func findYouTubeAnalyticsColumn(headers []youtubeAnalyticsColumnHeader, name str
 	return -1
 }
 
-func parseYouTubeAnalyticsDayCell(row []json.RawMessage, dayColumn int) (time.Time, bool) {
+func parseYouTubeAnalyticsDayCell(row []json.RawMessage, dayColumn int, zone *time.Location) (time.Time, bool) {
 	if dayColumn >= len(row) || string(row[dayColumn]) == "null" {
 		return time.Time{}, false
 	}
@@ -422,11 +482,11 @@ func parseYouTubeAnalyticsDayCell(row []json.RawMessage, dayColumn int) (time.Ti
 	if err := json.Unmarshal(row[dayColumn], &rawDate); err != nil {
 		return time.Time{}, false
 	}
-	dayTime, err := time.Parse(time.DateOnly, strings.TrimSpace(rawDate))
+	dayTime, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(rawDate), zone)
 	if err != nil {
 		return time.Time{}, false
 	}
-	return dayTime.UTC(), true
+	return dayTime, true
 }
 
 func decodeYouTubeAnalyticsMeasurementsRow(
@@ -510,6 +570,9 @@ func youtubeAnalyticsError(response *youtubeHTTPResponse) error {
 	switch response.statusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		status = AnalyticsStatusPermissionRequired
+		if response.statusCode == http.StatusForbidden && youtubeQuotaReason(code) {
+			status = AnalyticsStatusRateLimited
+		}
 	case http.StatusTooManyRequests:
 		status = AnalyticsStatusRateLimited
 	case http.StatusNotFound:

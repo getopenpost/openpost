@@ -20,10 +20,6 @@ func (r *externalRun) readMetrics(ctx context.Context, p dueExternalPost) (platf
 	a := r.source.account
 	req := platform.ContentAnalyticsRequest{AccountID: a.AccountID, ExternalIDs: []string{p.ProviderPostID}, PublishedAt: p.PublishedAt,
 		ReportingPeriodStart: p.PublishedAt, ReportingPeriodEnd: r.now, GrantedScopes: strings.Fields(a.GrantedScopes)}
-	// Pinterest limits one report to 90 days even when the Pin is older.
-	if a.Platform == "pinterest" && r.now.Sub(p.PublishedAt) > 90*24*time.Hour {
-		req.ReportingPeriodStart = r.now.AddDate(0, 0, -89)
-	}
 	return fetchContentMeasurements(ctx, r.source.adapter, r.token, req, a.Platform)
 }
 

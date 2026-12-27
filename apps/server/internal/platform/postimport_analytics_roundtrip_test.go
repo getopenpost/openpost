@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -293,7 +294,7 @@ func TestDirectProvidersNativeReadURLMatchAndContentAnalytics(t *testing.T) {
 				require.Equal(t, "mastodon.example", r.URL.Host)
 				switch r.URL.Path {
 				case "/api/v1/accounts/42/statuses":
-					return jsonResponse(r, `[{"id":"109876","created_at":"2026-10-03T12:00:00Z","content":"<p>Hello Masto</p>","url":"https://mastodon.example/@founder/109876","account":{"id":"42"}}]`), nil
+					return jsonResponse(r, `[{"id":"109876","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>Hello Masto</p>","url":"https://mastodon.example/@founder/109876","account":{"id":"42"}}]`), nil
 				case "/api/v1/statuses/109876":
 					return jsonResponse(r, `{"favourites_count":8,"reblogs_count":3,"replies_count":2}`), nil
 				default:
@@ -315,7 +316,7 @@ func TestDirectProvidersNativeReadURLMatchAndContentAnalytics(t *testing.T) {
 			handler: func(t *testing.T, r *http.Request) (*http.Response, error) {
 				switch r.URL.Path {
 				case "/api/v1/accounts/42/statuses":
-					return jsonResponse(r, `[{"id":"554433","created_at":"2026-10-03T12:00:00Z","content":"<p>Photo</p>","url":"https://pixelfed.example/p/founder/554433","account":{"id":"42"}}]`), nil
+					return jsonResponse(r, `[{"id":"554433","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>Photo</p>","url":"https://pixelfed.example/p/founder/554433","account":{"id":"42"}}]`), nil
 				case "/api/v1/statuses/554433":
 					return jsonResponse(r, `{"favourites_count":15,"reblogs_count":2,"replies_count":4}`), nil
 				default:
@@ -729,11 +730,15 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 				newAdapter:  func() Adapter { return NewMastodonAdapter("cid", "sec", "", "https://mastodon.example") },
 				handler: func(r *http.Request) (*http.Response, error) {
 					return jsonResponse(r, `[
-						{"id":"1","created_at":"2026-10-03T12:00:00Z","content":"<p>foreign</p>","url":"https://mastodon.example/@other/1","account":{"id":"99","username":"other"}},
-						{"id":"2","created_at":"2026-10-03T12:00:00Z","content":"<p>boost</p>","url":"https://mastodon.example/@founder/2","reblog":{"id":"1"},"account":{"id":"42","username":"founder"}},
-						{"id":"3","created_at":"2026-10-03T12:00:00Z","content":"<p>reply</p>","url":"https://mastodon.example/@founder/3","in_reply_to_id":"1","account":{"id":"42","username":"founder"}},
-						{"id":"4","created_at":"2026-10-03T12:00:00Z","content":"<p>evil host</p>","url":"https://evil.test/@founder/4","account":{"id":"42","username":"founder"}},
-						{"id":"5","created_at":"2026-10-03T12:00:00Z","content":"<p>fallback</p>","account":{"id":"42","username":"founder"}}
+						{"id":"1","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>foreign</p>","url":"https://mastodon.example/@other/1","account":{"id":"99","username":"other"}},
+						{"id":"2","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>boost</p>","url":"https://mastodon.example/@founder/2","reblog":{"id":"1"},"account":{"id":"42","username":"founder"}},
+						{"id":"3","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>reply</p>","url":"https://mastodon.example/@founder/3","in_reply_to_id":"1","account":{"id":"42","username":"founder"}},
+						{"id":"4","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>evil host</p>","url":"https://evil.test/@founder/4","account":{"id":"42","username":"founder"}},
+						{"id":"6","created_at":"2026-10-03T12:00:00Z","visibility":"private","content":"hidden","account":{"id":"42","username":"founder"}},
+						{"id":"7","created_at":"2026-10-03T12:00:00Z","visibility":"direct","content":"hidden","account":{"id":"42","username":"founder"}},
+						{"id":"8","created_at":"2026-10-03T12:00:00Z","visibility":"unlisted","content":"hidden","account":{"id":"42","username":"founder"}},
+						{"id":"9","created_at":"2026-10-03T12:00:00Z","content":"hidden","account":{"id":"42","username":"founder"}},
+						{"id":"5","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>fallback</p>","account":{"id":"42","username":"founder"}}
 					]`), nil
 				},
 				wantIDs: []string{"5"},
@@ -750,8 +755,8 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 				newAdapter:  func() Adapter { return NewPixelfedAdapter("cid", "sec", "", "https://pixelfed.example") },
 				handler: func(r *http.Request) (*http.Response, error) {
 					return jsonResponse(r, `[
-						{"id":"10","created_at":"2026-10-03T12:00:00Z","content":"<p>bad</p>","url":"https://evil.test/p/founder/10","account":{"id":"42","username":"founder"}},
-						{"id":"11","created_at":"2026-10-03T12:00:00Z","content":"<p>good</p>","account":{"id":"42","username":"founder"}}
+						{"id":"10","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>bad</p>","url":"https://evil.test/p/founder/10","account":{"id":"42","username":"founder"}},
+						{"id":"11","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>good</p>","account":{"id":"42","username":"founder"}}
 					]`), nil
 				},
 				wantIDs: []string{"11"},
@@ -934,7 +939,13 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 				wantCode: "invalid_cursor",
 			},
 			{
-				name:     "linkedin hostile next link host",
+				name: "linkedin missing elements", reader: NewLinkedInAdapter("", "", "", false, true), req: NativePostRequest{AccountID: "urn:li:organization:42"}, body: `{}`, wantCode: "empty_provider_response"},
+			{name: "peertube missing page total", reader: NewPeerTubeAdapter("https://video.example"), req: NativePostRequest{AccountID: "42"}, body: `{"data":[]}`, wantCode: "empty_provider_response"},
+			{name: "peertube missing items", reader: NewPeerTubeAdapter("https://video.example"), req: NativePostRequest{AccountID: "42"}, body: `{"total":15}`, wantCode: "empty_provider_response"},
+			{name: "mastodon null body", reader: NewMastodonAdapter("", "", "", "https://mastodon.example"), req: NativePostRequest{AccountID: "42"}, body: `null`, wantCode: "empty_provider_response"},
+			{name: "bluesky missing feed", reader: NewBlueskyAdapter("https://bsky.social"), req: NativePostRequest{AccountID: "did:plc:owner1"}, body: `{}`, wantCode: "empty_provider_response"},
+			{name: "bluesky empty feed with stuck cursor", reader: NewBlueskyAdapter("https://bsky.social"), req: NativePostRequest{AccountID: "did:plc:owner1", Cursor: "cur"}, body: `{"feed":[],"cursor":"cur"}`, wantCode: "invalid_provider_cursor"},
+			{name: "linkedin hostile next link host",
 				reader:   NewLinkedInAdapter("", "", "", false, true),
 				req:      NativePostRequest{AccountID: "urn:li:organization:42"},
 				body:     `{"elements":[],"paging":{"links":[{"rel":"next","href":"https://evil.test/rest/posts?start=50"}]}}`,
@@ -986,7 +997,7 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 				name:     "mastodon looping max_id cursor on full page",
 				reader:   NewMastodonAdapter("", "", "", "https://mastodon.example"),
 				req:      NativePostRequest{AccountID: "42", Cursor: "100", PageSize: 1},
-				body:     `[{"id":"100","created_at":"2026-10-03T12:00:00Z","content":"<p>hi</p>","url":"https://mastodon.example/@founder/100","account":{"id":"42"}}]`,
+				body:     `[{"id":"100","visibility":"public","created_at":"2026-10-03T12:00:00Z","content":"<p>hi</p>","url":"https://mastodon.example/@founder/100","account":{"id":"42"}}]`,
 				wantCode: "invalid_provider_cursor",
 			},
 			{
@@ -1042,4 +1053,30 @@ func TestNativeDiscoveryClosesOwnershipScopeHostAndMalformedResults(t *testing.T
 			})
 		}
 	})
+}
+
+func TestMastodonFullFilteredPageContinuesAtProviderLimit(t *testing.T) {
+	rows := make([]string, 0, 40)
+	for i := range 40 {
+		rows = append(rows, fmt.Sprintf(`{"id":"%d","visibility":"private","account":{"id":"42"},"created_at":"2026-10-03T12:00:00Z"}`, 100-i))
+	}
+	ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		require.Equal(t, "40", r.URL.Query().Get("limit"))
+		return jsonResponse(r, "["+strings.Join(rows, ",")+"]"), nil
+	})})
+	page, err := NewMastodonAdapter("", "", "", "https://mastodon.example").ListNativePosts(t.Context(), "token", NativePostRequest{AccountID: "42", PageSize: 50})
+	require.NoError(t, err)
+	require.Empty(t, page.Items)
+	require.Equal(t, "61", page.NextCursor)
+	require.Equal(t, NativePostPartial, page.Coverage)
+}
+
+func TestBlueskyContinuesThroughEmptyFilteredPage(t *testing.T) {
+	ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return jsonResponse(r, `{"feed":[],"cursor":"more"}`), nil
+	})})
+	page, err := NewBlueskyAdapter("https://bsky.social").ListNativePosts(t.Context(), "token", NativePostRequest{AccountID: "did:plc:owner1", Cursor: "start"})
+	require.NoError(t, err)
+	require.Equal(t, NativePostPartial, page.Coverage)
+	require.Equal(t, "more", page.NextCursor)
 }

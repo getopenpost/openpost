@@ -303,6 +303,102 @@ func splitCommunityCommentRef(provider, ref string) (int64, int64, error) {
 	return postID, commentID, nil
 }
 
+const (
+	lemmyAPIPath  = "/api/v3"
+	pieFedAPIPath = "/api/alpha"
+)
+
+type communityPersonView struct {
+	Person struct {
+		ID int64 `json:"id"`
+	} `json:"person"`
+	Counts *struct {
+		PersonID       *int64 `json:"person_id"`
+		PostCount      *int64 `json:"post_count"`
+		CommentCount   *int64 `json:"comment_count"`
+		FollowerCount  *int64 `json:"follower_count"`
+		FollowingCount *int64 `json:"following_count"`
+	} `json:"counts"`
+}
+
+func (view communityPersonView) matches(personID int64) bool {
+	return view.Person.ID == personID && (view.Counts == nil || view.Counts.PersonID == nil || *view.Counts.PersonID == personID)
+}
+
+func communityAccountAnalytics(ctx context.Context, instanceURL, api, token string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
+	site, err := communityJSONGet[struct {
+		MyUser struct {
+			LocalUserView communityPersonView `json:"local_user_view"`
+		} `json:"my_user"`
+	}](ctx, instanceURL, api+"/site", nil, token, "community account analytics")
+	if err != nil {
+		return nil, err
+	}
+	view := site.MyUser.LocalUserView
+	personID := view.Person.ID
+	if personID <= 0 {
+		return nil, NewAnalyticsError(AnalyticsStatusPermissionRequired, "missing_authenticated_person")
+	}
+	id := strconv.FormatInt(personID, 10)
+	if accountID := strings.TrimSpace(input.AccountID); accountID != "" && accountID != id {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "account_identity_mismatch")
+	}
+	// Some instances omit counts from /site. Query only the authenticated
+	// person, limiting the accompanying post and comment lists on Lemmy.
+	if view.Counts == nil {
+		person, err := communityJSONGet[struct {
+			PersonView communityPersonView `json:"person_view"`
+		}](ctx, instanceURL, api+"/user", url.Values{"person_id": {id}, "limit": {"1"}}, token, "community person analytics")
+		if err != nil {
+			return nil, err
+		}
+		view = person.PersonView
+	}
+	if !view.matches(personID) {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "account_identity_mismatch")
+	}
+	values := AnalyticsValues{}
+	if counts := view.Counts; counts != nil {
+		addOptionalMetric(values, MetricPosts, counts.PostCount)
+		// Comments written by this person are separate from post engagement.
+		addOptionalMetric(values, "authored_comments", counts.CommentCount)
+		if api == pieFedAPIPath {
+			addOptionalMetric(values, MetricFollowers, counts.FollowerCount)
+			addOptionalMetric(values, MetricFollowing, counts.FollowingCount)
+		}
+	}
+	return values, nil
+}
+
+type communityPostView struct {
+	Post struct {
+		ID        int64  `json:"id"`
+		CreatorID *int64 `json:"creator_id"`
+		UserID    *int64 `json:"user_id"`
+		Name      string `json:"name"`
+		Title     string `json:"title"`
+		Body      string `json:"body"`
+		Published string `json:"published"`
+		ActorID   string `json:"ap_id"`
+		Deleted   bool   `json:"deleted"`
+		Removed   bool   `json:"removed"`
+	} `json:"post"`
+	Creator struct {
+		ID *int64 `json:"id"`
+	} `json:"creator"`
+	Counts struct {
+		PostID   *int64 `json:"post_id"`
+		Comments *int64 `json:"comments"`
+		Upvotes  *int64 `json:"upvotes"`
+	} `json:"counts"`
+}
+
+func (view *communityPostView) matchesAuthor(personID int64) bool {
+	return (view.Creator.ID == nil || *view.Creator.ID == personID) &&
+		(view.Post.CreatorID == nil || *view.Post.CreatorID == personID) &&
+		(view.Post.UserID == nil || *view.Post.UserID == personID)
+}
+
 func communityContentAnalytics(ctx context.Context, instanceURL, path, token string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
 	total := AnalyticsValues{}
 	for _, id := range uniqueNonEmpty(input.ExternalIDs) {
@@ -311,24 +407,20 @@ func communityContentAnalytics(ctx context.Context, instanceURL, path, token str
 			return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_post_id")
 		}
 		response, err := communityJSONGet[struct {
-			PostView struct {
-				Post struct {
-					ID      int64 `json:"id"`
-					Deleted bool  `json:"deleted"`
-					Removed bool  `json:"removed"`
-				} `json:"post"`
-				Counts struct {
-					Comments *int64 `json:"comments"`
-					Upvotes  *int64 `json:"upvotes"`
-				} `json:"counts"`
-			} `json:"post_view"`
+			PostView communityPostView `json:"post_view"`
 		}](ctx, instanceURL, path, url.Values{"id": {id}}, token, "community content analytics")
 		if err != nil {
 			return nil, err
 		}
 		view := response.PostView
-		if view.Post.ID != postID {
+		if view.Post.ID != postID || (view.Counts.PostID != nil && *view.Counts.PostID != postID) {
 			return nil, NewAnalyticsError(AnalyticsStatusFailed, "post_identity_mismatch")
+		}
+		if id := strings.TrimSpace(input.AccountID); id != "" {
+			personID, err := strconv.ParseInt(id, 10, 64)
+			if err != nil || personID <= 0 || !view.matchesAuthor(personID) {
+				return nil, NewAnalyticsError(AnalyticsStatusFailed, "account_identity_mismatch")
+			}
 		}
 		if view.Post.Deleted || view.Post.Removed {
 			return nil, unavailablePostError(id)

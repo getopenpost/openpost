@@ -101,7 +101,18 @@ func snapchatID(value string) bool {
 	return err == nil && id != uuid.Nil && id.String() == value
 }
 
-func (*snapchatAdapter) GetProfile(ctx context.Context, token string) (*UserProfile, error) {
+type snapchatProfile struct {
+	Subscribers *int64 `json:"subscriber_count"`
+	ID          string `json:"id"`
+	Name        string `json:"display_name"`
+	Username    string `json:"snap_user_name"`
+	Type        string `json:"profile_type"`
+	Logo        struct {
+		URL string `json:"original_logo_url"`
+	} `json:"logo_urls"`
+}
+
+func fetchSnapchatProfile(ctx context.Context, token string) (*snapchatProfile, error) {
 	if strings.TrimSpace(token) == "" {
 		return nil, errors.New("missing Snapchat access token")
 	}
@@ -110,24 +121,49 @@ func (*snapchatAdapter) GetProfile(ctx context.Context, token string) (*UserProf
 		return nil, fmt.Errorf("get Snapchat Public Profile: %w", err)
 	}
 	var response struct {
-		Status  string `json:"request_status"`
-		Profile struct {
-			ID       string `json:"id"`
-			Name     string `json:"display_name"`
-			Username string `json:"snap_user_name"`
-			Type     string `json:"profile_type"`
-			Logo     struct {
-				URL string `json:"original_logo_url"`
-			} `json:"logo_urls"`
-		} `json:"public_profile"`
+		Status  string          `json:"request_status"`
+		Profile snapchatProfile `json:"public_profile"`
 	}
 	if json.Unmarshal(body, &response) != nil || response.Status != "SUCCESS" ||
 		!snapchatID(response.Profile.ID) || strings.TrimSpace(response.Profile.Username) == "" ||
 		response.Profile.Type != "PUBLIC_PROFILE" {
 		return nil, errors.New("connect a Snapchat Public Profile with Story publishing access")
 	}
-	p := response.Profile
+	return &response.Profile, nil
+}
+
+func (*snapchatAdapter) GetProfile(ctx context.Context, token string) (*UserProfile, error) {
+	p, err := fetchSnapchatProfile(ctx, token)
+	if err != nil {
+		return nil, err
+	}
 	return &UserProfile{ID: p.ID, Username: p.Username, DisplayName: p.Name, AvatarURL: p.Logo.URL}, nil
+}
+
+func (*snapchatAdapter) AnalyticsSupport() AnalyticsSupport {
+	return AnalyticsSupport{Account: true, AccountRequiredScopes: []string{SnapchatProfileScope},
+		ContentUnavailable: "Snapchat returns a publishing receipt without a Story ID for analytics."}
+}
+
+func (*snapchatAdapter) FetchAccountAnalytics(ctx context.Context, token string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
+	p, err := fetchSnapchatProfile(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	if p.ID != input.AccountID {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "account_identity_mismatch")
+	}
+	if p.Subscribers == nil {
+		return nil, NewAnalyticsError(AnalyticsStatusUnsupported, "snapchat_subscribers_hidden")
+	}
+	if *p.Subscribers < 0 {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_subscriber_count")
+	}
+	return AnalyticsValues{MetricFollowers: *p.Subscribers}, nil
+}
+
+func (*snapchatAdapter) FetchContentAnalytics(context.Context, string, ContentAnalyticsRequest) (AnalyticsValues, error) {
+	return nil, NewAnalyticsError(AnalyticsStatusUnsupported, "snapchat_story_id_unavailable")
 }
 
 var errSnapchatStory = errors.New("use one 9:16 JPEG without text for a Snapchat Story")

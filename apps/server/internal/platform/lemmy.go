@@ -510,32 +510,7 @@ func (l *LemmyAdapter) AnalyticsSupport() AnalyticsSupport {
 }
 
 func (l *LemmyAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
-	site, err := l.fetchSite(ctx, accessToken)
-	if err != nil {
-		return nil, err
-	}
-	values := AnalyticsValues{}
-	if site.MyUser != nil {
-		personID := strconv.FormatInt(site.MyUser.LocalUserView.Person.ID, 10)
-		if strings.TrimSpace(input.AccountID) != "" && strings.TrimSpace(input.AccountID) != personID {
-			return nil, fmt.Errorf("lemmy account analytics identity mismatch")
-		}
-		person, err := communityJSONGet[struct {
-			PersonView struct {
-				Counts *struct {
-					PostCount    *int64 `json:"post_count"`
-					CommentCount *int64 `json:"comment_count"`
-				} `json:"counts"`
-			} `json:"person_view"`
-		}](ctx, l.instanceURL, "/api/v3/user", url.Values{"person_id": {personID}}, accessToken, "lemmy account analytics")
-		if err != nil {
-			return nil, err
-		}
-		if person.PersonView.Counts != nil {
-			addOptionalMetric(values, MetricPosts, person.PersonView.Counts.PostCount)
-		}
-	}
-	return values, nil
+	return communityAccountAnalytics(ctx, l.instanceURL, lemmyAPIPath, accessToken, input)
 }
 
 func (l *LemmyAdapter) FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error) {

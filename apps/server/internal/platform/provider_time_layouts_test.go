@@ -36,7 +36,7 @@ func TestNativePostAndMessageTimesSurviveProviderLayouts(t *testing.T) {
 		t.Cleanup(func() { httpClient = original })
 		httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			require.Contains(t, r.URL.Path, "/api/v1/accounts/me/statuses")
-			return jsonResponse(r, `[{"id":"1","created_at":"2026-10-20T09:00:00.000Z","content":"<p>hello</p>","url":"https://social.example/@me/1","account":{"id":"me"}}]`), nil
+			return jsonResponse(r, `[{"id":"1","visibility":"public","created_at":"2026-10-20T09:00:00.000Z","content":"<p>hello</p>","url":"https://social.example/@me/1","account":{"id":"me"}}]`), nil
 		})}
 		reader, ok := NewNativePostReader("mastodon", "https://social.example")
 		require.True(t, ok)

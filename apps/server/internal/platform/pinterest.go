@@ -187,8 +187,8 @@ func (p *PinterestAdapter) GetProfile(ctx context.Context, accessToken string) (
 func (p *PinterestAdapter) AnalyticsSupport() AnalyticsSupport {
 	return AnalyticsSupport{
 		Account: true, Content: true,
-		AccountRequiredScopes: []string{"pins:read", "user_accounts:read"},
-		ContentRequiredScopes: []string{"pins:read", "user_accounts:read"},
+		AccountRequiredScopes: []string{"user_accounts:read"},
+		ContentRequiredScopes: []string{"pins:read", "boards:read"},
 	}
 }
 
@@ -211,13 +211,19 @@ func (p *PinterestAdapter) FetchContentAnalytics(ctx context.Context, accessToke
 }
 
 func (p *PinterestAdapter) FetchAccountAnalyticsMeasurements(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsMeasurements, error) {
-	return p.fetchPinterestAnalytics(ctx, accessToken, pinterestAPIBaseURL+"/user_account/analytics", input.ReportingPeriodStart, input.ReportingPeriodEnd)
+	return p.fetchPinterestAnalytics(ctx, accessToken, pinterestAPIBaseURL+"/user_account/analytics", pinterestAccountMetrics, input.ReportingPeriodStart, input.ReportingPeriodEnd)
 }
 
 func (p *PinterestAdapter) FetchContentAnalyticsMeasurements(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsMeasurements, error) {
 	ids := uniqueNonEmpty(input.ExternalIDs)
 	if len(ids) == 0 {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "missing_external_id")
+	}
+	// Pin reports include both UTC dates. Request the most recent 90 for
+	// older Pins, whether published here or discovered in account history.
+	earliest := input.ReportingPeriodEnd.UTC().Truncate(24*time.Hour).AddDate(0, 0, -89)
+	if !input.ReportingPeriodStart.IsZero() && input.ReportingPeriodStart.Before(earliest) {
+		input.ReportingPeriodStart = earliest
 	}
 	combined := AnalyticsMeasurements{}
 	measuredPins := 0
@@ -226,7 +232,7 @@ func (p *PinterestAdapter) FetchContentAnalyticsMeasurements(ctx context.Context
 			continue
 		}
 		measurements, err := p.fetchPinterestAnalytics(
-			ctx, accessToken, pinterestAPIBaseURL+"/pins/"+url.PathEscape(id)+"/analytics", input.ReportingPeriodStart, input.ReportingPeriodEnd,
+			ctx, accessToken, pinterestAPIBaseURL+"/pins/"+url.PathEscape(id)+"/analytics", pinterestPinMetrics, input.ReportingPeriodStart, input.ReportingPeriodEnd,
 		)
 		if err != nil {
 			return nil, err
@@ -234,16 +240,18 @@ func (p *PinterestAdapter) FetchContentAnalyticsMeasurements(ctx context.Context
 		addPinterestMeasurements(combined, measurements, measuredPins == 0)
 		measuredPins++
 	}
-	if measuredPins == 0 || len(combined) == 0 {
+	if measuredPins == 0 {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "pin_not_found")
 	}
 	derivePinterestClickRate(combined)
 	return combined, nil
 }
 
-var pinterestAnalyticsMetricTypes = []string{
-	"IMPRESSION", "ENGAGEMENT", "SAVE", "PIN_CLICK", "OUTBOUND_CLICK", "VIDEO_MRC_VIEW",
-}
+// Pinterest v5 uses separate metric_types enums for accounts and Pins.
+const (
+	pinterestAccountMetrics = "IMPRESSION,ENGAGEMENT,SAVE,PIN_CLICK,OUTBOUND_CLICK"
+	pinterestPinMetrics     = "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,VIDEO_MRC_VIEW,TOTAL_COMMENTS,TOTAL_REACTIONS"
+)
 
 var pinterestMetricNames = map[string]string{
 	"IMPRESSION":     MetricImpressions,
@@ -258,12 +266,16 @@ type pinterestAnalyticsGroup struct {
 	DailyMetrics []struct {
 		Metrics map[string]json.Number `json:"metrics"`
 	} `json:"daily_metrics"`
-	SummaryMetrics map[string]json.Number `json:"summary_metrics"`
+	SummaryMetrics  map[string]json.Number `json:"summary_metrics"`
+	LifetimeMetrics struct {
+		Comments  *int64 `json:"TOTAL_COMMENTS"`
+		Reactions *int64 `json:"TOTAL_REACTIONS"`
+	} `json:"lifetime_metrics"`
 }
 
 func (p *PinterestAdapter) fetchPinterestAnalytics(
 	ctx context.Context,
-	accessToken, endpoint string,
+	accessToken, endpoint, metricTypes string,
 	periodStart, periodEnd time.Time,
 ) (AnalyticsMeasurements, error) {
 	start, end, err := pinterestAnalyticsWindow(periodStart, periodEnd)
@@ -273,7 +285,7 @@ func (p *PinterestAdapter) fetchPinterestAnalytics(
 	query := url.Values{
 		"start_date":   {start.Format(time.DateOnly)},
 		"end_date":     {end.Format(time.DateOnly)},
-		"metric_types": {strings.Join(pinterestAnalyticsMetricTypes, ",")},
+		"metric_types": {metricTypes},
 		"split_field":  {"NO_SPLIT"},
 	}
 	body, err := DoRequest(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil, bearerHeaders(accessToken))
@@ -286,11 +298,24 @@ func (p *PinterestAdapter) fetchPinterestAnalytics(
 	if err := json.Unmarshal(body, &response); err != nil {
 		return nil, fmt.Errorf("decoding pinterest analytics: %w", err)
 	}
-	metrics := response.All.SummaryMetrics
-	if len(metrics) == 0 {
-		metrics = sumPinterestDailyMetrics(response.All.DailyMetrics)
+	// A partial summary is authoritative for the counters it includes.
+	// Fill the rest only when every daily row measured that counter.
+	metrics := sumPinterestDailyMetrics(response.All.DailyMetrics)
+	for name, value := range response.All.SummaryMetrics {
+		metrics[name] = value
 	}
 	measurements := pinterestAnalyticsMeasurements(metrics, start, end)
+	lifetime := response.All.LifetimeMetrics
+	for name, value := range map[string]*int64{MetricComments: lifetime.Comments, MetricReactions: lifetime.Reactions} {
+		if value != nil && *value >= 0 {
+			measurements[name] = AnalyticsMeasurement{
+				Value: *value,
+				AnalyticsMetricMetadata: AnalyticsMetricMetadata{
+					Unit: AnalyticsMetricUnitCount, Aggregation: AnalyticsMetricAggregationLifetimeTotal, Source: pinterestAnalyticsSource,
+				},
+			}
+		}
+	}
 	derivePinterestClickRate(measurements)
 	return measurements, nil
 }

@@ -47,6 +47,10 @@ Choose the channel in the composer. Use plain text up to 40,000 characters, with
 
 If the channel cannot connect, check that it is active and the bot is a member. Reinstall the app after changing its scopes. See Slack’s [channel lookup](https://docs.slack.dev/reference/methods/conversations.info/) and [posting permissions](https://docs.slack.dev/reference/methods/chat.postMessage/).
 
+## See channel members and reactions
+
+For a direct bot connection, turn on **Analytics** in **Accounts → Account details → Optional features** to see the channel member count. To measure messages sent through OpenPost, grant the bot [`reactions:read`](https://docs.slack.dev/reference/methods/reactions.get/), reinstall the Slack app and reconnect the channel. OpenPost shows reactions and reply counts when Slack supplies them. It does not import channel history.
+
 ## Connect through Zernio
 
 In **Accounts**, choose **Connect** for Slack, then **Continue with Zernio**. Select a channel. Each connection sends text to one channel. To read conversations and reply, turn on **Direct messages** for that connection.

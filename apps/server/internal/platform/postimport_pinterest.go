@@ -29,6 +29,9 @@ func (p *PinterestAdapter) ListNativePosts(ctx context.Context, token string, in
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
 	}
+	if result.Items == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
+	}
 	page, err := nativePostContinuation(result.Bookmark, input.Cursor)
 	if err != nil {
 		return page, err

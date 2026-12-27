@@ -37,19 +37,26 @@ func (*SlackAdapter) UploadMedia(context.Context, string, string, string, io.Rea
 	return "", errors.New("slack channel publishing supports text")
 }
 
-func slackRequest(ctx context.Context, token, method, path string, body io.Reader, out any) error {
+func slackRequest(ctx context.Context, token, method, path string, body io.Reader, out any) (http.Header, error) {
 	if !strings.HasPrefix(token, "xoxb-") || strings.ContainsAny(token, " \r\n\t") {
-		return errSlack
+		return nil, errSlack
 	}
-	data, err := DoRequestNoRedirect(ctx, method, "https://slack.com/api/"+path, body, map[string]string{headerAuthorization: bearerPrefix + token, headerContentType: contentTypeJSON})
+	// Keep the scope and retry headers without following credentialed redirects.
+	client := *httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	data, headers, err := sendProviderRequest(ctx, &client, method, "https://slack.com/api/"+path, body, map[string]string{headerAuthorization: bearerPrefix + token, headerContentType: contentTypeJSON})
+	var failure *HTTPError
+	if errors.As(err, &failure) {
+		return nil, &HTTPError{StatusCode: failure.StatusCode, RetryAfter: failure.RetryAfter}
+	}
 	if err != nil || json.Unmarshal(data, out) != nil {
-		return errSlack
+		return nil, errSlack
 	}
 	encoded, err := json.Marshal(out)
 	if err != nil || bytes.Contains(encoded, []byte(token)) {
-		return errSlack
+		return nil, errSlack
 	}
-	return nil
+	return headers, nil
 }
 
 func (*SlackAdapter) GetProfile(ctx context.Context, token string) (*UserProfile, error) {
@@ -57,12 +64,46 @@ func (*SlackAdapter) GetProfile(ctx context.Context, token string) (*UserProfile
 		OK     bool
 		TeamID string `json:"team_id"`
 		UserID string `json:"user_id"`
+		BotID  string `json:"bot_id"`
 		User   string
 	}
-	if err := slackRequest(ctx, token, http.MethodPost, "auth.test", nil, &result); err != nil || !result.OK || result.TeamID == "" || result.UserID == "" {
+	_, err := slackRequest(ctx, token, http.MethodPost, "auth.test", nil, &result)
+	if err != nil || !result.OK || result.TeamID == "" || result.UserID == "" {
 		return nil, errSlack
 	}
-	return &UserProfile{ID: result.TeamID + ":" + result.UserID, Username: result.User}, nil
+	id := result.TeamID + ":" + result.UserID
+	state := map[string]string{"slack_bot": id}
+	if result.BotID != "" {
+		state["slack_bot_id"] = result.BotID
+	}
+	return &UserProfile{ID: id, Username: result.User, CapabilityState: state}, nil
+}
+
+type slackResponse struct {
+	OK    *bool
+	Error string
+}
+
+func (r slackResponse) success() bool {
+	return r.OK != nil && *r.OK && r.Error == ""
+}
+
+type slackChannelResponse struct {
+	slackResponse
+	Channel struct {
+		ID, Name   string
+		IsMember   bool   `json:"is_member"`
+		IsArchived bool   `json:"is_archived"`
+		IsChannel  bool   `json:"is_channel"`
+		IsGroup    bool   `json:"is_group"`
+		IsMPIM     bool   `json:"is_mpim"`
+		NumMembers *int64 `json:"num_members"`
+	}
+}
+
+func (r slackChannelResponse) matches(channel string) bool {
+	c := r.Channel
+	return c.ID == channel && (c.IsChannel || c.IsGroup) && !c.IsMPIM && !c.IsArchived
 }
 
 func (s *SlackAdapter) Channel(ctx context.Context, token, channel string) (*UserProfile, error) {
@@ -73,25 +114,16 @@ func (s *SlackAdapter) Channel(ctx context.Context, token, channel string) (*Use
 	if err != nil {
 		return nil, err
 	}
-	var response struct {
-		OK      bool
-		Channel struct {
-			ID, Name   string
-			IsMember   bool `json:"is_member"`
-			IsArchived bool `json:"is_archived"`
-			IsChannel  bool `json:"is_channel"`
-			IsGroup    bool `json:"is_group"`
-			IsMPIM     bool `json:"is_mpim"`
-		}
-	}
-	if err := slackRequest(ctx, token, http.MethodGet, "conversations.info?channel="+channel, nil, &response); err != nil {
-		return nil, err
-	}
+	var response slackChannelResponse
+	headers, err := slackRequest(ctx, token, http.MethodGet, "conversations.info?channel="+channel, nil, &response)
 	c := response.Channel
-	if !response.OK || c.ID != channel || c.Name == "" || !c.IsMember || c.IsArchived || (!c.IsChannel && !c.IsGroup) || c.IsMPIM {
+	if err != nil || !response.success() || !response.matches(channel) || c.Name == "" || !c.IsMember {
 		return nil, errSlack
 	}
-	return &UserProfile{ID: c.ID, Username: "#" + c.Name, CapabilityState: map[string]string{"slack_bot": bot.ID}}, nil
+	if len(MissingAnalyticsScopes(headers.Get("X-OAuth-Scopes"), []string{slackReactionsScope})) == 0 {
+		bot.CapabilityState["slack_reactions_read"] = "true"
+	}
+	return &UserProfile{ID: c.ID, Username: "#" + c.Name, CapabilityState: bot.CapabilityState}, nil
 }
 
 func invalidSlackMessage(channel string, req *PublishRequest) bool {
@@ -112,8 +144,8 @@ func (*SlackAdapter) Publish(ctx context.Context, token, channel string, req *Pu
 		OK                 *bool
 		Channel, TS, Error string
 	}
-	if err := slackRequest(ctx, token, http.MethodPost, "chat.postMessage", bytes.NewReader(body), &sent); err != nil {
-		return prepared, err
+	if _, err := slackRequest(ctx, token, http.MethodPost, "chat.postMessage", bytes.NewReader(body), &sent); err != nil {
+		return prepared, errSlack
 	}
 	if sent.OK != nil && !*sent.OK && slackRejectedMessage(sent.Error) {
 		prepared.SubmissionState = PublishSubmissionRejected
@@ -148,7 +180,7 @@ func slackPermalink(ctx context.Context, token, channel, ts string) string {
 		OK                 bool
 		Channel, Permalink string
 	}
-	if err := slackRequest(ctx, token, http.MethodGet, "chat.getPermalink?channel="+channel+"&message_ts="+ts, nil, &result); err != nil || !result.OK || result.Channel != channel {
+	if _, err := slackRequest(ctx, token, http.MethodGet, "chat.getPermalink?channel="+channel+"&message_ts="+ts, nil, &result); err != nil || !result.OK || result.Channel != channel {
 		return ""
 	}
 	u, err := url.Parse(result.Permalink)

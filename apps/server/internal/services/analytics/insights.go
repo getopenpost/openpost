@@ -84,7 +84,7 @@ func buildOverviewInsights(content []ContentOverview, accounts []AccountOverview
 }
 
 // loadStoredInsightContent prevents mutable sync-state values from becoming
-// evidence. Rows are replaced with their latest immutable rendition snapshot.
+// evidence. Rows are replaced with their latest immutable snapshot.
 func (s *Service) loadStoredInsightContent(
 	ctx context.Context,
 	workspaceID string,
@@ -102,7 +102,14 @@ func (s *Service) loadStoredInsightContent(
 		return nil, err
 	}
 	for _, snapshot := range snapshots {
-		latest[snapshot.RenditionID] = snapshot
+		latest["openpost:"+snapshot.RenditionID] = snapshot
+	}
+	external, err := s.loadLatestExternalSnapshots(ctx, workspaceID, externalPostIDs(content))
+	if err != nil {
+		return nil, err
+	}
+	for id, snapshot := range external {
+		latest[contentTypeExternal+":"+id] = snapshot
 	}
 
 	stored := make([]ContentOverview, 0, len(content))
@@ -111,7 +118,7 @@ func (s *Service) loadStoredInsightContent(
 		item.MetricMetadata = map[string]platform.AnalyticsMetricMetadata{}
 		item.CollectedAt = time.Time{}
 		item.Engagement = 0
-		if snapshot, ok := latest[item.Reference.RenditionID]; ok {
+		if snapshot, ok := latest[contentIdentity(item)]; ok {
 			item.Metrics, item.MetricMetadata = decodeAnalyticsMetrics(
 				snapshot.MetricsJSON,
 				snapshot.MetricMetadataJSON,

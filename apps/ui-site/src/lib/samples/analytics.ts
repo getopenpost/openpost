@@ -445,7 +445,55 @@ function lastWeek(): Schemas['Week'] {
 	};
 }
 
+const externalChoices = new Map<string, Schemas['ExternalAnalyticsState']>();
+function externalChoice(id: string): Schemas['ExternalAnalyticsState'] {
+	const supported = accounts.some((a) => a.id === id);
+	return (
+		externalChoices.get(id) ?? {
+			account_id: id,
+			supported,
+			enabled: false,
+			automatic: false,
+			history_days: 0,
+			status: 'off',
+			tracked: 0,
+			measured: 0,
+			links: []
+		}
+	);
+}
+
 export const analyticsSamples: Samples = {
+	'/analytics/external/{account_id}': {
+		get: ({ params }) => externalChoice(params.account_id),
+		put: async ({ params, json }) => {
+			const { enabled, automatic, history_days } =
+				await json<Schemas['ConfigureExternalAnalyticsInputBody']>();
+			const choice = {
+				...externalChoice(params.account_id),
+				enabled,
+				automatic,
+				history_days,
+				status: enabled ? 'complete' : 'off'
+			};
+			externalChoices.set(params.account_id, choice);
+			return choice;
+		}
+	},
+	'/analytics/external/{account_id}/track': {
+		post: async ({ params, json }) => {
+			const { url } = await json<Schemas['TrackExternalPostInputBody']>();
+			const current = externalChoice(params.account_id);
+			const choice = {
+				...current,
+				enabled: true,
+				status: 'complete',
+				links: [{ url, status: 'not_found' }, ...current.links.filter((link) => link.url !== url)]
+			};
+			externalChoices.set(params.account_id, choice);
+			return choice;
+		}
+	},
 	'/analytics': { get: overview },
 	'/analytics/top-posts': { get: topPosts },
 	'/analytics/week': { get: lastWeek },

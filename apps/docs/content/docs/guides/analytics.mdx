@@ -23,6 +23,28 @@ With [Zernio accounts](/self-hosting/integrations/zernio#enable-analytics-and-in
 
 To see visits to your own site, open **Links** or **Clicks**. Learn how to [track a URL and compare it with network clicks](/guides/tracked-links).
 
+## Track posts you published elsewhere
+
+Open **Analytics → Include posts made elsewhere** and choose the connected account. Editors and admins can start tracking in two ways.
+
+- To track one post, paste its full HTTPS link into **Add a post link** and choose **Add**. OpenPost checks the account's published posts for a match. You can close the panel while it checks.
+- To find posts automatically, choose **What to include**. Start now, look back 30, 90 or 365 days, or choose **All available and new posts**. OpenPost keeps checking for new posts. Large accounts can take several days to finish.
+
+Reopen the panel to compare how many posts OpenPost found with how many have metrics. If a link is missing, check the selected account and use the original post's permalink. A network can limit how far back OpenPost can see.
+
+Choose a reporting window that includes the original publication date. Look for **Outside OpenPost**. An older post's first reading sets its starting total. Daily gains start with the next reading. Tracking never edits or republishes a post. It works independently of the [Imported posts library](/guides/accounts#import-posts-you-published-elsewhere).
+
+<details>
+<summary>Which accounts can track posts?</summary>
+
+Direct connections can track posts on Bluesky, Facebook Pages, Instagram, Lemmy, LinkedIn, Mastodon, PeerTube, PieFed, Pinterest, Pixelfed, Threads, TikTok and YouTube when the account grants both post reading and metrics access. LinkedIn personal profiles require restricted member read access. Your app may need approval to request these permissions.
+
+Zernio connections can track eligible Facebook Pages, Instagram, Threads, Bluesky, TikTok, YouTube, Pinterest and LinkedIn Pages. The workspace key must allow analytics.
+
+X, chat channels and Google Business Profile do not support this option. YouTube shows individual video results separately from cross-network comparisons.
+
+</details>
+
 ## Read the page
 
 Open **Analytics** and pick a **Reporting window**: **Month to date**, **Last month**, **7 days**, **30 days**, **90 days**, **Last year**, **All time**, or a **Custom range**.
@@ -49,7 +71,7 @@ A post sent to three accounts counts as one post with three destinations. Compar
 
 ## Make another post from a winner
 
-On a post in **What worked**, open **⋯** and choose **Repurpose**. OpenPost opens **Write with AI** with that post as the idea. Pick one of the posts it writes to create a draft. On the mobile app, **Repurpose in web app** continues in your browser.
+On a post published through OpenPost in **What worked**, open **⋯** and choose **Repurpose**. OpenPost opens **Write with AI** with that post as the idea. Pick one of the posts it writes to create a draft. On the mobile app, **Repurpose in web app** continues in your browser.
 
 ## Share a chart
 
@@ -90,7 +112,7 @@ Networks revise their numbers after publishing, so today's figure can differ fro
 
 - **If an account shows no data,** check that **Analytics** is on for it. If the option asks for a permission, choose **Reconnect account**.
 - **If a published post shows nothing,** that does not mean it failed to publish. Check it in [Posts](/guides/posts).
-- **If Refresh data seems to do nothing,** the network is rate limiting OpenPost. Try again later.
+- **If a refresh leaves results unchanged,** check the next scan time under **Include posts made elsewhere**. OpenPost respects network rate limits and resumes automatically.
 
 <WhatsNext>
   <Card href="/guides/ideas" title="Ideas" description="Write more of what works." />

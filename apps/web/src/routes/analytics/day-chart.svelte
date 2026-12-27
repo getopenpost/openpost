@@ -11,6 +11,7 @@
 		measureColor,
 		networkChart,
 		networkReading,
+		postKey,
 		postMovers,
 		postsByDay,
 		type AnalyticsMeasure,
@@ -161,7 +162,7 @@
 		return { ...options, enabled: options.enabled && wanted };
 	});
 	const postById = $derived(
-		new Map((topPosts.data?.posts ?? []).map((post) => [post.publication_id, post]))
+		new Map((topPosts.data?.posts ?? []).map((post) => [postKey(post), post]))
 	);
 	const span = $derived(
 		spot
@@ -195,11 +196,18 @@
 	}
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape') pinnedDate = '';
-		const id = movers[0]?.publicationId;
+		const { publicationId: id = '', externalUrl = '' } = movers[0] ?? {};
 		// Enter on the legend keeps a network lit. Only the plot opens the day's post.
-		if (event.key !== 'Enter' || !spot || !id || event.target instanceof HTMLButtonElement) return;
+		if (
+			event.key !== 'Enter' ||
+			!spot ||
+			!(id || externalUrl) ||
+			event.target instanceof HTMLButtonElement
+		)
+			return;
 		event.preventDefault();
-		void goto(resolve('/publications/[id]', { id }));
+		if (id) void goto(resolve('/publications/[id]', { id }));
+		else window.open(externalUrl, '_blank', 'noopener,noreferrer');
 	}
 	function postsIn(from: string, to: string) {
 		if (from === to) return published.get(from)?.length ?? 0;
@@ -209,12 +217,13 @@
 	}
 
 	function moverDetail(mover: Mover) {
-		const post = postById.get(mover.publicationId);
+		const post = postById.get(mover.key);
 		const names = mover.platforms.map(getPlatformName).join(', ');
 		if (mover.since) return `${names} · ${since(mover.since)}`;
 		if (!post) return names;
 		const date = formatDate(post.published_at, timezone);
-		return `${names} · ${m.analytics_published_on({ date })}`;
+		const line = `${names} · ${m.analytics_published_on({ date })}`;
+		return post.external_post_id ? `${line} · ${m.external_posts_label()}` : line;
 	}
 </script>
 
@@ -237,7 +246,7 @@
 {/snippet}
 
 {#snippet moverBody(mover: Mover)}
-	{@const post = postById.get(mover.publicationId)}
+	{@const post = postById.get(mover.key)}
 	{#if post?.media_id}
 		<PostPicture {post} class="size-11" />
 	{:else}
@@ -355,6 +364,15 @@
 							{#if mover.publicationId}
 								<a
 									href={resolve('/publications/[id]', { id: mover.publicationId })}
+									class="mover hover:bg-muted/60"
+								>
+									{@render moverBody(mover)}
+								</a>
+							{:else if mover.externalUrl}
+								<a
+									href={mover.externalUrl}
+									target="_blank"
+									rel="noopener noreferrer"
 									class="mover hover:bg-muted/60"
 								>
 									{@render moverBody(mover)}

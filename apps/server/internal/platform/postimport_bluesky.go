@@ -64,7 +64,17 @@ func (b *BlueskyAdapter) ListNativePosts(ctx context.Context, accessToken string
 	if err := json.Unmarshal(body, &response); err != nil {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "decode_response", 0)
 	}
+	if next := strings.TrimSpace(response.Cursor); next != "" {
+		if len(next) > 4096 || (len(response.Feed) > 0 && next == strings.TrimSpace(input.Cursor)) {
+			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
+		}
+	}
 	return nativePostBlueskyPage(response, input), nil
+}
+
+func hasJSONValue(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed != "" && trimmed != "null"
 }
 
 func nativePostBlueskyPage(response blueskyAuthorFeedResponse, input NativePostRequest) NativePostPage {
@@ -74,14 +84,15 @@ func nativePostBlueskyPage(response blueskyAuthorFeedResponse, input NativePostR
 	for _, entry := range response.Feed {
 		// Reposts carry a reason; replies carry a reply reference even under
 		// posts_no_replies on some PDS versions. Import originals only.
-		if len(entry.Reason) > 0 || len(entry.Reply) > 0 {
+		if hasJSONValue(entry.Reason) || hasJSONValue(entry.Reply) {
 			continue
 		}
 		if strings.TrimSpace(entry.Post.Author.DID) != accountID {
 			continue
 		}
 		uri := strings.TrimSpace(entry.Post.URI)
-		if uri == "" {
+		uriDID, _, ok := extractBlueskyATURI(uri)
+		if !ok || !strings.EqualFold(uriDID, accountID) {
 			continue
 		}
 		if _, duplicate := seen[uri]; duplicate {

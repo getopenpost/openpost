@@ -77,6 +77,9 @@ func PurgeYouTube(ctx context.Context, db bun.IDB, now time.Time, workspaceID, a
 			return fmt.Errorf("purge YouTube cache: %w", err)
 		}
 	}
+	if err := purgeYouTubeExternalAnalytics(ctx, db, now, workspaceID, accountID); err != nil {
+		return err
+	}
 	if err := clearYouTubeImportCursors(ctx, db, now, workspaceID, accountID); err != nil {
 		return err
 	}

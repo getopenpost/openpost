@@ -90,10 +90,10 @@ func comparePosts(content []ContentOverview, usual map[usualKey]float64, order s
 		if !ok || base <= 0 {
 			continue
 		}
-		entry := posts[item.PublicationID]
+		entry := posts[contentPost(item).key()]
 		if entry == nil {
 			entry = &comparedPost{at: item.PublishedAt.In(location)}
-			posts[item.PublicationID] = entry
+			posts[contentPost(item).key()] = entry
 		}
 		entry.total += value
 		entry.shares = append(entry.shares, float64(value)/base)

@@ -9,6 +9,7 @@ import {
 	networkChart,
 	networkProfiles,
 	networkReading,
+	postKey,
 	postMovers,
 	postsByDay,
 	profileShares
@@ -118,6 +119,25 @@ it('names a post behind a bar by its title, and links one that has none', () => 
 		{ key: 'gone', label: '', platforms: ['x'], publicationId: 'gone', value: 35 }
 	]);
 	expect(postMovers(undefined, new Map())).toEqual([]);
+});
+
+it('names a post made outside OpenPost and opens it on its network', () => {
+	const outside = {
+		external_post_id: 'reel',
+		external_url: 'https://www.threads.net/@harbour/post/reel',
+		title: 'Harbour at dawn',
+		published_at: `${first}T08:00:00Z`,
+		platforms: ['threads']
+	};
+	const span = {
+		from: first,
+		to: last,
+		gained: 9,
+		posts: [{ external_post_id: 'reel', platforms: ['threads'], value: 9 }]
+	};
+	expect(postMovers(span, new Map([[postKey(outside), outside]]))).toMatchObject([
+		{ label: 'Harbour at dawn', publicationId: '', externalUrl: outside.external_url, value: 9 }
+	]);
 });
 
 it('splits the same total between accounts and leaves unmeasured accounts out', () => {

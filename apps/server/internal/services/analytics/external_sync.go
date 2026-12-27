@@ -1,0 +1,285 @@
+package analytics
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/ownpostidentity"
+	"github.com/uptrace/bun"
+)
+
+type externalRun struct {
+	SocialAccountID, WorkspaceID, Generation, PageCursor string
+	Automatic, FullScan                                  bool
+	SinceAt, CycleAt, NextScanAt                         time.Time
+	source                                               externalSource
+	token                                                string
+	now                                                  time.Time
+}
+
+func (s *Service) syncExternal(ctx context.Context, id string) error {
+	var r externalRun
+	r.now = s.now().UTC()
+	err := s.db.NewRaw(`SELECT social_account_id,workspace_id,generation,page_cursor,automatic,full_scan,since_at,cycle_at,next_scan_at
+ FROM analytics_external_settings WHERE enabled AND social_account_id=? AND (retry_at IS NULL OR retry_at<=?)`, id, r.now).Scan(ctx, &r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	src, reason, err := s.externalSource(ctx, r.WorkspaceID, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if reason != "" {
+		return r.pause(ctx, s.db, reason, time.Hour)
+	}
+	r.source = src
+	r.token, err = s.analyticsAccessToken(ctx, src.adapter, id)
+	if err != nil {
+		return r.pause(ctx, s.db, "permission_required", time.Hour)
+	}
+	if !r.NextScanAt.After(r.now) {
+		if err = r.discover(ctx, s); err != nil {
+			if errors.Is(err, errExternalChanged) {
+				return nil
+			}
+			return err
+		}
+	}
+	err = r.measure(ctx, s)
+	if errors.Is(err, errExternalChanged) {
+		return nil
+	}
+	return err
+}
+
+func (r *externalRun) pause(ctx context.Context, db bun.IDB, status string, delay time.Duration) error {
+	_, err := db.ExecContext(ctx, "UPDATE analytics_external_settings SET status=?,retry_at=? WHERE social_account_id=? AND generation=? AND enabled", status, r.now.Add(delay), r.SocialAccountID, r.Generation)
+	return err
+}
+
+// Reserve before provider I/O. Both limits use UTC days and survive opt-out,
+// changing the requested window and worker restarts.
+func (r *externalRun) reserve(ctx context.Context, db bun.IDB, pages, reads int) error {
+	day := r.now.Format(time.DateOnly)
+	result, err := db.ExecContext(ctx, `UPDATE analytics_external_settings SET budget_day=?::date,
+ pages_used=CASE WHEN budget_day=?::date THEN pages_used ELSE 0 END+?,
+ reads_used=CASE WHEN budget_day=?::date THEN reads_used ELSE 0 END+?
+ WHERE social_account_id=? AND generation=? AND enabled AND (retry_at IS NULL OR retry_at<=?)
+ AND (budget_day<>?::date OR (pages_used+?<=10 AND reads_used+?<=100))`,
+		day, day, pages, day, reads, r.SocialAccountID, r.Generation, r.now, day, pages, reads)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n != 0 {
+		return err
+	}
+	if _, err = db.ExecContext(ctx, "UPDATE analytics_external_settings SET status='cost_limited',retry_at=? WHERE social_account_id=? AND generation=? AND enabled AND (retry_at IS NULL OR retry_at<=?)", r.now.Truncate(24*time.Hour).Add(24*time.Hour), r.SocialAccountID, r.Generation, r.now); err != nil {
+		return err
+	}
+	return errExternalChanged
+}
+
+func (r *externalRun) lock(ctx context.Context, tx bun.Tx) error {
+	var id string
+	err := tx.NewRaw("SELECT social_account_id FROM analytics_external_settings WHERE social_account_id=? AND generation=? AND enabled FOR UPDATE", r.SocialAccountID, r.Generation).Scan(ctx, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errExternalChanged
+	}
+	return err
+}
+
+func (r *externalRun) discover(ctx context.Context, s *Service) error {
+	var links []string
+	if err := s.db.NewRaw("SELECT url FROM analytics_external_links WHERE social_account_id=? AND status='pending'", r.SocialAccountID).Scan(ctx, &links); err != nil {
+		return err
+	}
+	// Refresh the metadata of previously selected YouTube videos before it
+	// expires, without adding anything outside the requested window.
+	if !r.Automatic && len(links) == 0 && r.source.account.Platform != "youtube" {
+		return r.savePage(ctx, s, nil, platform.NativePostPage{})
+	}
+	a := r.source.account
+	req := platform.NativePostRequest{AccountID: a.AccountID, AccountHandle: a.AccountUsername, InstanceURL: a.InstanceURL, Cursor: r.PageCursor, PageSize: platform.NativePostMaxPageSize}
+	// Cursor-based APIs bind the cursor to the original filters. A match
+	// on an early page cannot change the filter for the remaining pages.
+	r.FullScan = r.FullScan || len(links) > 0 || a.Platform == "youtube" || r.SinceAt.Unix() == 0
+	if !r.FullScan {
+		req.PublishedAfter = r.SinceAt
+	}
+	cost := 1
+	if est, ok := r.source.adapter.(platform.NativePostReadEstimator); ok {
+		cost = max(1, est.NativePostReadCost(req))
+	}
+	if err := r.reserve(ctx, s.db, cost, 0); err != nil {
+		return err
+	}
+	var page platform.NativePostPage
+	var err error
+	if r.source.managed != nil {
+		page, err = r.source.managed.ListExternalAnalyticsPosts(ctx, req)
+	} else {
+		page, err = r.source.direct.ListNativePosts(ctx, r.token, req)
+	}
+	if err := r.checkPage(ctx, s.db, page, err); err != nil {
+		return err
+	}
+	if !s.isAnalyticsEnabled(ctx, a.ID) || !s.isProviderOperationEnabled(ctx, a) {
+		return errExternalChanged
+	}
+	return r.savePage(ctx, s, links, page)
+}
+
+func (r *externalRun) savePage(ctx context.Context, s *Service, links []string, page platform.NativePostPage) error {
+	a := r.source.account
+	times := make([]time.Time, 0, len(page.Items))
+	for _, item := range page.Items {
+		times = append(times, item.PublishedAt)
+	}
+	overlap, err := ownpostidentity.HasAnyUnresolvedOverlap(ctx, s.db, a, times, r.now)
+	if err != nil {
+		return err
+	}
+	if overlap {
+		if err = r.pause(ctx, s.db, "pending", 15*time.Minute); err != nil {
+			return err
+		}
+		return errExternalChanged
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := r.lock(ctx, tx); err != nil {
+			return err
+		}
+		own, err := ownpostidentity.LoadPublishedIDs(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		return r.storeItems(ctx, tx, own, links, page)
+	})
+}
+
+func (r *externalRun) storeItems(ctx context.Context, tx bun.Tx, own map[string]struct{}, links []string, page platform.NativePostPage) error {
+	a := r.source.account
+	matched := map[string]bool{}
+	for _, raw := range page.Items {
+		item, err := platform.NormalizeNativePostItem(raw)
+		if err != nil || item.PublishedAt.After(r.now) {
+			continue
+		}
+		managed := ownpostidentity.MatchesPublished(a.Platform, item.ProviderPostID, item.IdentityAliases, own)
+		keep := r.Automatic && item.PublishedAt.After(r.SinceAt)
+		linked, err := r.matchLinks(ctx, tx, item, links, matched, managed)
+		if err != nil {
+			return err
+		}
+		if managed {
+			continue
+		}
+		if err = r.persistItem(ctx, tx, item, keep || linked); err != nil {
+			return err
+		}
+	}
+	if !r.Automatic && len(links) == len(matched) && (a.Platform != "youtube" || len(links) > 0) {
+		page.NextCursor = ""
+	}
+	return r.checkpoint(ctx, tx, page.NextCursor)
+}
+
+func (r *externalRun) checkpoint(ctx context.Context, tx bun.Tx, cursor string) error {
+	status, next := "partial", r.now.Add(10*time.Minute)
+	complete := cursor == ""
+	cycle := r.CycleAt
+	if r.PageCursor == "" {
+		cycle = r.now
+	}
+	if complete {
+		status, next = "complete", r.now.Add(24*time.Hour)
+		if _, err := tx.ExecContext(ctx, "UPDATE analytics_external_links SET status='not_found' WHERE social_account_id=? AND status='pending'", r.SocialAccountID); err != nil {
+			return err
+		}
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE analytics_external_settings SET status=?,page_cursor=?,full_scan=?,cycle_at=?,next_scan_at=?,retry_at=NULL,
+ last_scan_at=CASE WHEN ? THEN ? ELSE last_scan_at END,
+ since_at=CASE WHEN ? THEN GREATEST(since_at,?::timestamptz) ELSE since_at END
+ WHERE social_account_id=? AND enabled AND generation=? AND page_cursor=? AND next_scan_at=?`,
+		status, cursor, r.FullScan && !complete, cycle, next, complete, r.now, complete, cycle.Add(-time.Minute), r.SocialAccountID, r.Generation, r.PageCursor, r.NextScanAt)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if n == 0 {
+		return errExternalChanged
+	}
+	return err
+}
+
+func (r *externalRun) checkPage(ctx context.Context, db bun.IDB, page platform.NativePostPage, err error) error {
+	if err != nil {
+		status, _, retry := classifyAnalyticsError(err)
+		var native *platform.NativePostError
+		if errors.As(err, &native) {
+			status = platform.AnalyticsStatus(native.Status)
+			retry = native.RetryAfter
+		}
+		if err = r.pause(ctx, db, string(status), max(time.Hour, retry)); err != nil {
+			return err
+		}
+		return errExternalChanged
+	}
+	if (page.NextCursor != "" && page.NextCursor == r.PageCursor) || len(page.NextCursor) > 4096 || page.Coverage == platform.NativePostPartial && page.NextCursor == "" {
+		if err = r.pause(ctx, db, "failed", time.Hour); err != nil {
+			return err
+		}
+		return errExternalChanged
+	}
+	return nil
+}
+
+func (r *externalRun) matchLinks(ctx context.Context, tx bun.Tx, item platform.NativePostItem, links []string, matched map[string]bool, managed bool) (bool, error) {
+	a := r.source.account
+	keep := false
+	for _, link := range links {
+		if matched[link] || !platform.ExternalPostURLMatches(a.Platform, link, item) {
+			continue
+		}
+		status := "tracked"
+		if managed {
+			status = "already_tracked"
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE analytics_external_links SET status=? WHERE social_account_id=? AND url=?", status, a.ID, link); err != nil {
+			return false, err
+		}
+		matched[link] = true
+		keep = true
+	}
+	return keep, nil
+}
+
+func (r *externalRun) persistItem(ctx context.Context, tx bun.Tx, item platform.NativePostItem, selected bool) error {
+	a := r.source.account
+	excerpt := []rune(item.Text)
+	snippet := string(excerpt[:min(500, len(excerpt))])
+	if !selected {
+		if a.Platform != "youtube" {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE analytics_external_posts SET last_seen_at=?,title=?,excerpt=?,external_url=? WHERE social_account_id=? AND provider_post_id=?", r.now, item.Title, snippet, item.ExternalURL, a.ID, item.ProviderPostID)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO analytics_external_posts
+    (id,workspace_id,social_account_id,platform,provider_post_id,title,excerpt,external_url,published_at,last_seen_at,next_sync_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(social_account_id,provider_post_id) DO UPDATE SET
+    last_seen_at=excluded.last_seen_at,title=excluded.title,excerpt=excluded.excerpt,external_url=excluded.external_url`,
+		uuid.NewString(), a.WorkspaceID, a.ID, a.Platform, item.ProviderPostID, item.Title, snippet, item.ExternalURL, item.PublishedAt, r.now, r.now)
+	return err
+}

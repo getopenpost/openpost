@@ -12,7 +12,7 @@ import (
 
 func (l *LinkedInAdapter) NativePostSupport() NativePostSupport { return nativePostSupport() }
 func (l *LinkedInAdapter) ResolveAccountNativePostSupport(input NativePostAccountContext) NativePostSupport {
-	if strings.HasPrefix(input.AccountID, "urn:li:organization:") {
+	if strings.HasPrefix(strings.TrimSpace(input.AccountID), "urn:li:organization:") {
 		if !l.enableOrganizations {
 			return NativePostSupport{UnavailableReason: "LinkedIn Page imports are disabled on this instance."}
 		}
@@ -24,12 +24,17 @@ func (l *LinkedInAdapter) ResolveAccountNativePostSupport(input NativePostAccoun
 	return nativePostSupport("r_member_social")
 }
 func (l *LinkedInAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
-	author := linkedInAuthorURN(input.AccountID)
-	if input.AccountID == "" {
+	accountID := strings.TrimSpace(input.AccountID)
+	if accountID == "" {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_account", 0)
 	}
-	if !l.ResolveAccountNativePostSupport(NativePostAccountContext{AccountID: input.AccountID}).Supported {
-		return NativePostPage{}, NewNativePostError(NativePostUnsupported, "organization_reads_disabled", 0)
+	author := linkedInAuthorURN(accountID)
+	if !l.ResolveAccountNativePostSupport(NativePostAccountContext{AccountID: accountID}).Supported {
+		code := "member_reads_disabled"
+		if strings.HasPrefix(accountID, "urn:li:organization:") {
+			code = "organization_reads_disabled"
+		}
+		return NativePostPage{}, NewNativePostError(NativePostUnsupported, code, 0)
 	}
 	start, err := nativePostOffset(input.Cursor)
 	if err != nil {
@@ -60,11 +65,11 @@ func (l *LinkedInAdapter) ListNativePosts(ctx context.Context, token string, inp
 			continue
 		}
 		parsed, parseErr := url.Parse(link.Href)
-		if parseErr != nil {
+		if parseErr != nil || (parsed.Host != "" && !strings.EqualFold(parsed.Hostname(), "api.linkedin.com")) {
 			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
 		}
 		offset, parseErr := strconv.Atoi(parsed.Query().Get("start"))
-		if parseErr != nil || offset <= start {
+		if parseErr != nil || offset <= start || offset > 1_000_000 {
 			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
 		}
 		next = strconv.Itoa(offset)
@@ -110,5 +115,5 @@ type nativeLinkedInPost struct {
 }
 
 func nativeLinkedInOriginal(post nativeLinkedInPost, author string) bool {
-	return post.Author == author && post.LifecycleState == "PUBLISHED" && post.Visibility == "PUBLIC" && post.PublishedAt > 0 && post.ReshareContext == nil && post.Content.ReshareContext == nil && post.Distribution.FeedDistribution != "NONE"
+	return linkedinURNPattern.MatchString(post.ID) && post.Author == author && post.LifecycleState == "PUBLISHED" && post.Visibility == "PUBLIC" && post.PublishedAt > 0 && post.ReshareContext == nil && post.Content.ReshareContext == nil && post.Distribution.FeedDistribution != "NONE"
 }

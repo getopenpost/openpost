@@ -30,6 +30,7 @@ import (
 
 const (
 	JobTypeSweep         = jobregistry.TypeAnalyticsSweep
+	JobTypeExternalSync  = jobregistry.TypeAnalyticsExternal
 	JobTypeAccountSync   = jobregistry.TypeAnalyticsAccount
 	JobTypeRenditionSync = jobregistry.TypeAnalyticsRendition
 
@@ -152,12 +153,15 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 	switch jobType {
 	case JobTypeSweep:
 		return s.handleSweep(ctx)
-	case JobTypeAccountSync:
+	case JobTypeAccountSync, JobTypeExternalSync:
 		var input struct {
 			AccountID string `json:"account_id"`
 		}
 		if err := json.Unmarshal([]byte(payload), &input); err != nil || strings.TrimSpace(input.AccountID) == "" {
 			return fmt.Errorf("decode analytics account job")
+		}
+		if jobType == JobTypeExternalSync {
+			return s.syncExternal(ctx, input.AccountID)
 		}
 		return s.syncAccount(ctx, input.AccountID)
 	case JobTypeRenditionSync:
@@ -218,7 +222,8 @@ func (s *Service) enqueueWorkspace(ctx context.Context, workspaceID string, forc
 		return queued, errors.Join(accountErr, err)
 	}
 	renditionJobs, renditionErr := s.enqueueRenditionJobs(ctx, renditions, accountByID, force, now)
-	return queued + renditionJobs, errors.Join(accountErr, renditionErr)
+	externalJobs, externalErr := s.enqueueExternal(ctx, workspaceID, now, force)
+	return queued + renditionJobs + externalJobs, errors.Join(accountErr, renditionErr, externalErr)
 }
 
 func (s *Service) listAnalyticsAccounts(ctx context.Context, workspaceID string) ([]models.SocialAccount, error) {

@@ -45,7 +45,7 @@ var mcpToolGroups = []mcpToolGroupInfo{
 	{Name: mcpGroupVideo, Label: "Video", Description: "Connected Video Editor projects, timelines, footage analysis, editing, and export.", RequiresOpenEditor: true},
 	{Name: mcpGroupImage, Label: "Image", Description: "Connected Image Editor designs, inspection, editing, and export.", RequiresOpenEditor: true},
 	{Name: mcpGroupStyles, Label: "Styles", Description: "Editor libraries, saved styles, and editing preferences."},
-	{Name: mcpGroupInsights, Label: "Insights", Description: "Post metrics, lifecycle events, jobs, and provider readiness."},
+	{Name: mcpGroupInsights, Label: "Insights", Description: "Post metrics, external post tracking, lifecycle events, jobs, and provider readiness."},
 }
 
 // mcpCoreOperationOrder lists the everyday operations advertised directly on
@@ -202,10 +202,13 @@ var mcpOperationGroupMap = map[string]mcpToolGroup{
 	"preferences_manage": mcpGroupStyles,
 
 	// Insights
-	mcpToolPostMetrics: mcpGroupInsights,
-	mcpToolPubEvents:   mcpGroupInsights,
-	mcpToolListJobs:    mcpGroupInsights,
-	mcpToolReadiness:   mcpGroupInsights,
+	mcpToolPostMetrics:       mcpGroupInsights,
+	mcpToolExternalStatus:    mcpGroupInsights,
+	mcpToolExternalTrack:     mcpGroupInsights,
+	mcpToolExternalConfigure: mcpGroupInsights,
+	mcpToolPubEvents:         mcpGroupInsights,
+	mcpToolListJobs:          mcpGroupInsights,
+	mcpToolReadiness:         mcpGroupInsights,
 }
 
 // mcpSharedEditorOperations also work in the Image Editor, so the image group lists them.

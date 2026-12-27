@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
@@ -209,6 +210,7 @@ type MCPHandler struct {
 	featureGate        engagementservice.FeatureGate
 	engagement         *engagementservice.Service
 	trackedLinks       *trackedLinkHandler
+	analytics          *analytics.Service
 	toolMode           mcpToolMode
 
 	capabilityResolver *CapabilityResolverHandler
@@ -870,6 +872,7 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 	tools := append(mcpInboxTools(), mcpScratchpadTools()...)
 	tools = append(tools, mcpContentWeekTool(), mcpSearchWorkspaceTool())
 	tools = append(tools, mcpTrackedLinkTools()...)
+	tools = append(tools, mcpExternalAnalyticsTools()...)
 	tools = append(tools, []mcpOperationDefinition{
 		mcpListWorkspacesTool(),
 		mcpListProviderCatalogTool(),

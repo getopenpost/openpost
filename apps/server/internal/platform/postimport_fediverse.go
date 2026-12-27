@@ -12,14 +12,24 @@ import (
 
 func (p *PixelfedAdapter) NativePostSupport() NativePostSupport { return nativePostSupport() }
 func (p *PixelfedAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
-	input.InstanceURL = p.compat.instanceURL
-	return NewMastodonAdapter("", "", "", p.compat.instanceURL).ListNativePosts(ctx, token, input)
+	instanceURL := textutil.FirstNonEmpty(p.compat.instanceURL, input.InstanceURL)
+	input.InstanceURL = instanceURL
+	return NewMastodonAdapter("", "", "", instanceURL).listNativeStatuses(ctx, token, input, pixelfedNativeFallbackURL)
 }
 
 func (p *PeerTubeAdapter) NativePostSupport() NativePostSupport { return nativePostSupport() }
 func (p *PeerTubeAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
-	if input.AccountID == "" {
+	accountID := strings.TrimSpace(input.AccountID)
+	if accountID == "" {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_channel", 0)
+	}
+	instanceURL := strings.TrimRight(strings.TrimSpace(textutil.FirstNonEmpty(p.instanceURL, input.InstanceURL)), "/")
+	if instanceURL == "" {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_instance", 0)
+	}
+	instanceOrigin, ok := parseExternalPostURL(instanceURL)
+	if !ok {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_instance", 0)
 	}
 	start, err := nativePostOffset(input.Cursor)
 	if err != nil {
@@ -32,6 +42,7 @@ func (p *PeerTubeAdapter) ListNativePosts(ctx context.Context, token string, inp
 		Data  []struct {
 			ID          int64  `json:"id"`
 			UUID        string `json:"uuid"`
+			ShortUUID   string `json:"shortUUID"`
 			Name        string `json:"name"`
 			Description string `json:"description"`
 			PublishedAt string `json:"publishedAt"`
@@ -45,12 +56,15 @@ func (p *PeerTubeAdapter) ListNativePosts(ctx context.Context, token string, inp
 				ID int `json:"id"`
 			} `json:"privacy"`
 		} `json:"data"`
-	}](ctx, http.MethodGet, nativePostEndpoint(p.instanceURL, "/api/v1/video-channels/"+url.PathEscape(input.AccountID)+"/videos", query), token, nil, "native channel videos")
+	}](ctx, http.MethodGet, nativePostEndpoint(instanceURL, "/api/v1/video-channels/"+url.PathEscape(accountID)+"/videos", query), token, nil, "native channel videos")
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
 	}
 	next := ""
 	if len(result.Data) > 0 && start+len(result.Data) < result.Total {
+		if start+len(result.Data) > 1_000_000 {
+			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
+		}
 		next = strconv.Itoa(start + len(result.Data))
 	}
 	page, err := nativePostContinuation(next, input.Cursor)
@@ -58,11 +72,11 @@ func (p *PeerTubeAdapter) ListNativePosts(ctx context.Context, token string, inp
 		return page, err
 	}
 	for _, video := range result.Data {
-		if video.Privacy.ID != 1 {
+		uuid := strings.TrimSpace(video.UUID)
+		if video.Privacy.ID != 1 || !safeContentID.MatchString(uuid) {
 			continue
 		}
-		// Connections store a channel ID, or a channel handle on older accounts.
-		if strconv.FormatInt(video.Channel.ID, 10) != input.AccountID && video.Channel.Name != input.AccountID && video.Channel.Name+"@"+video.Channel.Host != input.AccountID {
+		if !peertubeChannelMatches(video.Channel.ID, video.Channel.Name, video.Channel.Host, accountID, instanceOrigin.host) {
 			continue
 		}
 		published := ProviderTime(video.PublishedAt)
@@ -71,9 +85,48 @@ func (p *PeerTubeAdapter) ListNativePosts(ctx context.Context, token string, inp
 			page.Coverage = NativePostComplete
 			continue
 		}
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: video.UUID, Title: video.Name, Text: video.Description, PublishedAt: published, ExternalURL: video.URL})
+		externalURL, validURL := resolvePeerTubeVideoURL(video.URL, instanceURL, instanceOrigin, uuid, video.ShortUUID)
+		if !validURL {
+			continue
+		}
+		var aliases []string
+		if short := strings.TrimSpace(video.ShortUUID); short != "" && short != uuid && externalURLTokenPattern.MatchString(short) {
+			aliases = []string{short}
+		}
+		appendNativePost(&page, input, NativePostItem{ProviderPostID: uuid, IdentityAliases: aliases, Title: video.Name, Text: video.Description, PublishedAt: published, ExternalURL: externalURL})
 	}
 	return page, nil
+}
+
+func peertubeChannelMatches(channelID int64, channelName, channelHost, accountID, instanceHost string) bool {
+	// Connections store a channel ID, or a channel handle on older accounts.
+	if channelID > 0 && strconv.FormatInt(channelID, 10) == accountID {
+		return true
+	}
+	channelName = strings.TrimSpace(channelName)
+	channelHost = strings.TrimSpace(channelHost)
+	if channelName == "" {
+		return false
+	}
+	if channelName == accountID && (channelHost == "" || strings.EqualFold(channelHost, instanceHost)) {
+		return true
+	}
+	return channelHost != "" && strings.EqualFold(channelName+"@"+channelHost, accountID)
+}
+
+func resolvePeerTubeVideoURL(rawURL, instanceURL string, instanceOrigin *parsedExternalURL, uuid, shortUUID string) (string, bool) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed != "" {
+		parsed, ok := parseExternalPostURL(trimmed)
+		if !ok || !sameInstanceOrigin(instanceOrigin, parsed) {
+			return "", false
+		}
+		return trimmed, true
+	}
+	if short := strings.TrimSpace(shortUUID); short != "" && externalURLTokenPattern.MatchString(short) {
+		return instanceURL + "/w/" + short, true
+	}
+	return peertubeContentURL(instanceURL, uuid), true
 }
 
 func (l *LemmyAdapter) NativePostSupport() NativePostSupport  { return nativePostSupport() }
@@ -85,9 +138,15 @@ func (p *PieFedAdapter) ListNativePosts(ctx context.Context, token string, input
 	return listNativeCommunityPosts(ctx, token, input, p.instanceURL, "/api/alpha/user")
 }
 func listNativeCommunityPosts(ctx context.Context, token string, input NativePostRequest, instance, path string) (NativePostPage, error) {
-	person, err := strconv.ParseInt(input.AccountID, 10, 64)
-	if err != nil || person <= 0 || strings.TrimSpace(instance) == "" {
+	instance = strings.TrimRight(strings.TrimSpace(textutil.FirstNonEmpty(instance, input.InstanceURL)), "/")
+	accountID := strings.TrimSpace(input.AccountID)
+	person, err := strconv.ParseInt(accountID, 10, 64)
+	if err != nil || person <= 0 || instance == "" {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_person", 0)
+	}
+	instanceOrigin, ok := parseExternalPostURL(instance)
+	if !ok {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_instance", 0)
 	}
 	pageNumber, err := nativePostOffset(input.Cursor)
 	if err != nil {
@@ -97,7 +156,7 @@ func listNativeCommunityPosts(ctx context.Context, token string, input NativePos
 		pageNumber = 1
 	}
 	count := nativePostPageSize(input, nativePostSupport())
-	query := url.Values{"person_id": {input.AccountID}, "page": {strconv.Itoa(pageNumber)}, "limit": {strconv.Itoa(count)}, "sort": {"New"}, "saved_only": {"false"}, "include_content": {"true"}}
+	query := url.Values{"person_id": {accountID}, "page": {strconv.Itoa(pageNumber)}, "limit": {strconv.Itoa(count)}, "sort": {"New"}, "saved_only": {"false"}, "include_content": {"true"}}
 	result, err := communityJSONGet[struct {
 		Posts []struct {
 			Post struct {
@@ -130,10 +189,20 @@ func listNativeCommunityPosts(ctx context.Context, token string, input NativePos
 	}
 	for _, view := range result.Posts {
 		post := view.Post
-		if view.Creator.ID != person || post.Deleted || post.Removed {
+		if post.ID <= 0 || view.Creator.ID != person || (post.CreatorID != 0 && post.CreatorID != person) || (post.UserID != 0 && post.UserID != person) || post.Deleted || post.Removed {
 			continue
 		}
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: strconv.FormatInt(post.ID, 10), Title: textutil.FirstNonEmpty(post.Title, post.Name), Text: post.Body, PublishedAt: ProviderTime(post.Published), ExternalURL: post.ActorID})
+		postID := strconv.FormatInt(post.ID, 10)
+		externalURL := resolveCommunityPostURL(post.ActorID, instance, instanceOrigin, postID)
+		appendNativePost(&page, input, NativePostItem{ProviderPostID: postID, Title: textutil.FirstNonEmpty(post.Title, post.Name), Text: post.Body, PublishedAt: ProviderTime(post.Published), ExternalURL: externalURL})
 	}
 	return page, nil
+}
+
+func resolveCommunityPostURL(actorID, instance string, instanceOrigin *parsedExternalURL, postID string) string {
+	trimmed := strings.TrimSpace(actorID)
+	if parsed, ok := parseExternalPostURL(trimmed); ok && sameInstanceOrigin(instanceOrigin, parsed) && extractCommunityPostID(parsed) == postID {
+		return trimmed
+	}
+	return communityContentURL(instance, postID)
 }

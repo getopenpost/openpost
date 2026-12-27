@@ -89,12 +89,14 @@ type TodayWeek struct {
 }
 
 type TodayBestPost struct {
-	PublicationID string   `json:"publication_id"`
-	Title         string   `json:"title"`
-	Platforms     []string `json:"platforms"`
-	Reached       int64    `json:"reached"`
-	MediaID       string   `json:"media_id,omitempty"`
-	MediaType     string   `json:"media_type,omitempty" enum:"image,video"`
+	ExternalPostID string   `json:"external_post_id,omitempty"`
+	ExternalURL    string   `json:"external_url,omitempty"`
+	PublicationID  string   `json:"publication_id"`
+	Title          string   `json:"title"`
+	Platforms      []string `json:"platforms"`
+	Reached        int64    `json:"reached"`
+	MediaID        string   `json:"media_id,omitempty"`
+	MediaType      string   `json:"media_type,omitempty" enum:"image,video"`
 }
 
 type TodayNote struct {
@@ -439,11 +441,12 @@ func bestPost(overview analyticsservice.Overview) *TodayBestPost {
 	}
 	top := overview.Highlights[0]
 	best := &TodayBestPost{
+		ExternalPostID: top.Reference.ExternalPostID, ExternalURL: top.ExternalURL,
 		PublicationID: top.PublicationID, Title: cmp.Or(strings.TrimSpace(top.Title), strings.TrimSpace(top.Excerpt)),
 		Platforms: []string{top.Platform}, Reached: top.Visibility.Value,
 	}
 	for _, post := range overview.Posts {
-		if post.PublicationID == top.PublicationID {
+		if post.PublicationID == top.PublicationID && post.ExternalPostID == top.Reference.ExternalPostID {
 			best.Title = cmp.Or(post.Title, best.Title)
 			best.MediaID, best.MediaType = post.MediaID, post.MediaType
 		}

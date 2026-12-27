@@ -13,6 +13,7 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
+	import { getPlatformName } from '#lib/utils.ts';
 	import { formatShare } from './week-story.ts';
 	import { formatCount } from '#lib/format-number.ts';
 
@@ -22,10 +23,16 @@
 		timeZone
 	}: { best: NonNullable<Week['best']>; workspaceId: string; timeZone: string } = $props();
 
-	const post = createQuery(() =>
-		publicationDetailQueryOptions(queryAPI, workspaceId, best.publication_id)
-	);
-	const accounts = createQuery(() => workspaceAccountsQueryOptions(queryAPI, workspaceId));
+	// A post made outside OpenPost has no stored publication to draw.
+	const publicationId = $derived(best.publication_id ?? '');
+	const post = createQuery(() => {
+		const options = publicationDetailQueryOptions(queryAPI, workspaceId, publicationId);
+		return { ...options, enabled: Boolean(workspaceId && publicationId) };
+	});
+	const accounts = createQuery(() => {
+		const options = workspaceAccountsQueryOptions(queryAPI, workspaceId);
+		return { ...options, enabled: Boolean(workspaceId && publicationId) };
+	});
 	// Read together: a query only reports changes to what was read before they arrived.
 	const shown = $derived({ publication: post.data, accounts: accounts.data });
 	const published = $derived(
@@ -52,21 +59,41 @@
 		<p class="mt-3 text-lg text-pretty tabular-nums">
 			{best.kind === 'views' ? m.week_best_views(result) : m.week_best_engagements(result)}
 		</p>
-		<a
-			href={resolveAppPath(`/publications/${encodeURIComponent(best.publication_id)}`)}
-			class="mt-2 inline-flex min-h-9 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
-			>{published}<ThemeIcon role="chevron-right" class="size-4" /></a
-		>
+		{#if publicationId}
+			<a
+				href={resolveAppPath(`/publications/${encodeURIComponent(publicationId)}`)}
+				class="mt-2 inline-flex min-h-9 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+			>
+				{published}<ThemeIcon role="chevron-right" class="size-4" />
+			</a>
+		{:else}
+			<p class="mt-2 text-sm text-muted-foreground">
+				{getPlatformName(best.platform)} · {published} · {m.external_posts_label()}
+			</p>
+			{#if best.external_url}
+				<a
+					href={best.external_url}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="mt-2 inline-flex min-h-9 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+				>
+					{m.publication_view_on_platform({ platform: getPlatformName(best.platform) })}<ThemeIcon
+						role="external-link"
+						class="size-4"
+					/>
+				</a>
+			{/if}
+		{/if}
 	</div>
 	<div class="post">
 		{#if shown.publication && shown.accounts}
 			<PublicationReviewPreview
 				publication={shown.publication}
 				accounts={shown.accounts}
-				only={best.rendition_id}
+				only={best.rendition_id ?? ''}
 				time={published}
 			/>
-		{:else if post.isError || accounts.isError}
+		{:else if !publicationId || post.isError || accounts.isError}
 			<p class="text-lg [overflow-wrap:anywhere]" dir="auto">
 				{best.title || m.common_untitled_post()}
 			</p>

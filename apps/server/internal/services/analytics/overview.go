@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -39,7 +40,8 @@ type Summary struct {
 	Impressions   MetricSummary `json:"impressions"`
 	Reach         MetricSummary `json:"reach"`
 	// Published counts published destination outputs (renditions where both
-	// the publication and the rendition are published), not publications.
+	// the publication and the rendition are published) and tracked posts made
+	// outside OpenPost, not publications.
 	// One publication delivered to three destinations contributes 3. Use
 	// Overview.PublicationTotal for the distinct-post count when reconciling
 	// with the Posts "Published" tab, which filters by publication status.
@@ -100,9 +102,10 @@ type AccountOverview struct {
 }
 
 type ContentReference struct {
-	Type          string `json:"type" enum:"openpost"`
-	PublicationID string `json:"publication_id,omitempty"`
-	RenditionID   string `json:"rendition_id,omitempty"`
+	Type           string `json:"type" enum:"openpost,external"`
+	PublicationID  string `json:"publication_id,omitempty"`
+	RenditionID    string `json:"rendition_id,omitempty"`
+	ExternalPostID string `json:"external_post_id,omitempty" doc:"A post published outside OpenPost. Set instead of the publication and rendition."`
 }
 
 type ContentMeasurement struct {
@@ -187,7 +190,8 @@ type Overview struct {
 	PublicationTotal      int    `json:"publication_total"`
 	PublicationNextCursor string `json:"publication_next_cursor,omitempty"`
 	ContentNextCursor     string `json:"content_next_cursor,omitempty"`
-	// ContentTotal is the number of published destination outputs in range.
+	// ContentTotal is the number of published destination outputs and tracked
+	// external posts in range.
 	// It always equals Summary.Published for the same request.
 	ContentTotal int `json:"content_total"`
 	// AccountDailyReport holds verbatim per-day provider measurements for a
@@ -308,15 +312,15 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return err
 	})
 	reads.Go(func() (err error) {
-		if allContent, err = s.loadManagedContent(readCtx, workspaceID, start, end, options.AccountIDs, accountByID, now); err != nil {
+		if allContent, err = s.loadContent(readCtx, workspaceID, start, end, options.AccountIDs, accountByID, now); err != nil {
 			return err
 		}
 		projectContentVisibility(allContent)
 		orderContentOverviews(allContent, options.Sort)
 		comparableContent = contentForAggregation(allContent)
-		publicationIDs := uniquePublicationIDs(allContent)
+		publicationIDs, externalIDs := uniquePublicationIDs(allContent), externalPostIDs(allContent)
 		reads.Go(func() (err error) {
-			result.Posts, err = s.loadTimelinePosts(readCtx, workspaceID, publicationIDs)
+			result.Posts, err = s.loadTimelinePosts(readCtx, workspaceID, publicationIDs, externalIDs)
 			return err
 		})
 		reads.Go(func() (err error) {
@@ -423,7 +427,9 @@ func (s *Service) addFreshness(ctx context.Context, workspaceID string, result *
 	ids := make([]string, 0, len(result.Highlights)+len(result.Content))
 	for _, items := range [][]ContentOverview{result.Highlights, result.Content} {
 		for _, item := range items {
-			ids = append(ids, item.RenditionID)
+			if item.RenditionID != "" {
+				ids = append(ids, item.RenditionID)
+			}
 		}
 	}
 	stored, err := contentfreshness.Stored(ctx, s.db, workspaceID, ids, now)
@@ -514,6 +520,13 @@ func (s *Service) loadOverviewStates(
 	}
 	if latest.LastSuccessAt.After(lastSyncedAt) {
 		lastSyncedAt = latest.LastSuccessAt
+	}
+	external, err := s.externalTime(ctx, workspaceID, "analytics_external_posts", "max(last_success_at)")
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if external.After(lastSyncedAt) {
+		lastSyncedAt = external
 	}
 	return stateByID, lastSyncedAt, nil
 }
@@ -752,10 +765,15 @@ func analyticsStateStale(state models.AnalyticsSyncState, now time.Time) bool {
 	return !state.LastSuccessAt.IsZero() && !state.NextSyncAt.IsZero() && now.After(state.NextSyncAt)
 }
 
+// buildPublicationOverviews groups outputs by post. External posts have no
+// publication, so they appear in Content only.
 func buildPublicationOverviews(content []ContentOverview) []PublicationOverview {
 	byID := make(map[string]*PublicationOverview)
 	order := make([]string, 0)
 	for _, item := range content {
+		if item.PublicationID == "" {
+			continue
+		}
 		publication := byID[item.PublicationID]
 		if publication == nil {
 			publication = &PublicationOverview{
@@ -962,6 +980,16 @@ func uniquePublicationIDs(content []ContentOverview) []string {
 	return slices.Collect(maps.Keys(ids))
 }
 
+func externalPostIDs(content []ContentOverview) []string {
+	ids := []string{}
+	for _, item := range content {
+		if item.Reference.ExternalPostID != "" {
+			ids = append(ids, item.Reference.ExternalPostID)
+		}
+	}
+	return ids
+}
+
 func orderContentOverviews(content []ContentOverview, order string) {
 	sort.SliceStable(content, func(i, j int) bool {
 		left, right := content[i], content[j]
@@ -995,7 +1023,10 @@ func orderContentOverviews(content []ContentOverview, order string) {
 }
 
 func contentIdentity(item ContentOverview) string {
-	return "openpost:" + item.Reference.RenditionID
+	if item.Reference.ExternalPostID != "" {
+		return contentTypeExternal + ":" + item.Reference.ExternalPostID
+	}
+	return "openpost:" + cmp.Or(item.Reference.RenditionID, item.RenditionID)
 }
 
 func contentMeasurements(

@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/net/html"
 )
@@ -20,7 +21,8 @@ type mastodonNativeStatus struct {
 	} `json:"reblog"`
 	InReplyToID string `json:"in_reply_to_id"`
 	Account     struct {
-		ID string `json:"id"`
+		ID       string `json:"id"`
+		Username string `json:"username"`
 	} `json:"account"`
 }
 
@@ -33,10 +35,26 @@ func (m *MastodonAdapter) NativePostSupport() NativePostSupport {
 // Server-side exclude_replies and exclude_reblogs keep the read to originals;
 // the account-ID check below is the defense in depth. One read per page.
 func (m *MastodonAdapter) ListNativePosts(ctx context.Context, accessToken string, input NativePostRequest) (NativePostPage, error) {
+	return m.listNativeStatuses(ctx, accessToken, input, mastodonNativeFallbackURL)
+}
+
+func (m *MastodonAdapter) listNativeStatuses(
+	ctx context.Context,
+	accessToken string,
+	input NativePostRequest,
+	fallbackURL func(instanceURL, username, id string) string,
+) (NativePostPage, error) {
 	accountID := strings.TrimSpace(input.AccountID)
 	instanceURL := strings.TrimRight(strings.TrimSpace(input.InstanceURL), "/")
+	if instanceURL == "" {
+		instanceURL = strings.TrimRight(strings.TrimSpace(m.compat.instanceURL), "/")
+	}
 	if accountID == "" || instanceURL == "" {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_account_or_instance", 0)
+	}
+	instanceOrigin, ok := parseExternalPostURL(instanceURL)
+	if !ok {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_instance", 0)
 	}
 	pageSize := nativePostPageSize(input, m.NativePostSupport())
 	params := url.Values{
@@ -55,10 +73,16 @@ func (m *MastodonAdapter) ListNativePosts(ctx context.Context, accessToken strin
 	if statuses == nil {
 		return NativePostPage{Coverage: NativePostComplete}, nil
 	}
-	return nativePostMastodonPage(*statuses, input), nil
+	return buildMastodonNativePage(*statuses, input, instanceURL, instanceOrigin, fallbackURL)
 }
 
-func nativePostMastodonPage(statuses []mastodonNativeStatus, input NativePostRequest) NativePostPage {
+func buildMastodonNativePage(
+	statuses []mastodonNativeStatus,
+	input NativePostRequest,
+	instanceURL string,
+	instanceOrigin *parsedExternalURL,
+	fallbackURL func(instanceURL, username, id string) string,
+) (NativePostPage, error) {
 	page := NativePostPage{Coverage: NativePostComplete}
 	accountID := strings.TrimSpace(input.AccountID)
 	seen := make(map[string]struct{}, len(statuses))
@@ -69,15 +93,7 @@ func nativePostMastodonPage(statuses []mastodonNativeStatus, input NativePostReq
 			continue
 		}
 		oldest = id
-		// Boosts and replies are never imported, even if an instance ignores
-		// the exclusion parameters.
-		if status.Reblog != nil || strings.TrimSpace(status.InReplyToID) != "" {
-			continue
-		}
-		if strings.TrimSpace(status.Account.ID) != accountID {
-			continue
-		}
-		if _, duplicate := seen[id]; duplicate {
+		if !isMastodonOriginalStatus(status, accountID, seen) {
 			continue
 		}
 		publishedAt := ProviderTime(status.CreatedAt)
@@ -89,20 +105,10 @@ func nativePostMastodonPage(statuses []mastodonNativeStatus, input NativePostReq
 			// import watermark ends the window.
 			page.Coverage = NativePostComplete
 			page.NextCursor = ""
-			return page
+			return page, nil
 		}
-		text := mastodonStatusText(status.Content)
-		if spoiler := strings.TrimSpace(status.Spoiler); spoiler != "" {
-			text = strings.TrimSpace(spoiler + "\n\n" + text)
-		}
-		item, normalizeErr := NormalizeNativePostItem(NativePostItem{
-			ProviderPostID: id,
-			Text:           text,
-			ExternalURL:    strings.TrimSpace(status.URL),
-			PublishedAt:    publishedAt,
-			Origin:         ImportedPostOriginExternal,
-		})
-		if normalizeErr != nil {
+		item, ok := normalizeMastodonNativeItem(status, id, publishedAt, instanceURL, instanceOrigin, fallbackURL)
+		if !ok {
 			continue
 		}
 		seen[id] = struct{}{}
@@ -110,11 +116,98 @@ func nativePostMastodonPage(statuses []mastodonNativeStatus, input NativePostReq
 	}
 	// Mastodon paginates with max_id; the oldest ID seen is the next cursor.
 	// A short page means the account history is exhausted.
-	if oldest != "" && len(statuses) >= nativePostPageSize(input, NativePostSupport{MinPageSize: 1, MaxPageSize: NativePostMaxPageSize}) && oldest != strings.TrimSpace(input.Cursor) {
+	pageSize := nativePostPageSize(input, NativePostSupport{MinPageSize: 1, MaxPageSize: NativePostMaxPageSize})
+	if oldest != "" && len(statuses) >= pageSize {
+		if len(oldest) > 4096 || oldest == strings.TrimSpace(input.Cursor) {
+			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
+		}
 		page.NextCursor = oldest
 		page.Coverage = NativePostPartial
 	}
-	return page
+	return page, nil
+}
+
+func isMastodonOriginalStatus(status mastodonNativeStatus, accountID string, seen map[string]struct{}) bool {
+	// Boosts and replies are never imported, even if an instance ignores
+	// the exclusion parameters.
+	if status.Reblog != nil || strings.TrimSpace(status.InReplyToID) != "" {
+		return false
+	}
+	if strings.TrimSpace(status.Account.ID) != accountID {
+		return false
+	}
+	_, duplicate := seen[strings.TrimSpace(status.ID)]
+	return !duplicate
+}
+
+func normalizeMastodonNativeItem(
+	status mastodonNativeStatus,
+	id string,
+	publishedAt time.Time,
+	instanceURL string,
+	instanceOrigin *parsedExternalURL,
+	fallbackURL func(instanceURL, username, id string) string,
+) (NativePostItem, bool) {
+	externalURL, validURL := resolveFediverseStatusURL(status.URL, instanceURL, instanceOrigin, status.Account.Username, id, fallbackURL)
+	if !validURL {
+		return NativePostItem{}, false
+	}
+	text := mastodonStatusText(status.Content)
+	if spoiler := strings.TrimSpace(status.Spoiler); spoiler != "" {
+		text = strings.TrimSpace(spoiler + "\n\n" + text)
+	}
+	item, err := NormalizeNativePostItem(NativePostItem{
+		ProviderPostID: id,
+		Text:           text,
+		ExternalURL:    externalURL,
+		PublishedAt:    publishedAt,
+		Origin:         ImportedPostOriginExternal,
+	})
+	return item, err == nil
+}
+
+func resolveFediverseStatusURL(
+	rawURL, instanceURL string,
+	instanceOrigin *parsedExternalURL,
+	username, id string,
+	fallbackURL func(instanceURL, username, id string) string,
+) (string, bool) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed != "" {
+		parsed, ok := parseExternalPostURL(trimmed)
+		if !ok || !sameInstanceOrigin(instanceOrigin, parsed) {
+			return "", false
+		}
+		return trimmed, true
+	}
+	if fallbackURL == nil {
+		return "", true
+	}
+	return fallbackURL(instanceURL, username, id), true
+}
+
+func mastodonNativeFallbackURL(instanceURL, username, id string) string {
+	if built := mastodonContentURL(username, instanceURL, id); built != "" {
+		return built
+	}
+	if safeContentID.MatchString(id) {
+		return instanceURL + "/web/statuses/" + id
+	}
+	return ""
+}
+
+func pixelfedNativeFallbackURL(instanceURL, username, id string) string {
+	if !safeContentID.MatchString(id) {
+		return ""
+	}
+	user := strings.TrimPrefix(strings.TrimSpace(username), "@")
+	if at := strings.Index(user, "@"); at >= 0 {
+		user = user[:at]
+	}
+	if user != "" && safeContentID.MatchString(user) {
+		return instanceURL + "/p/" + user + "/" + id
+	}
+	return instanceURL + "/i/web/post/" + id
 }
 
 // mastodonStatusText turns a status's HTML back into the text it was written

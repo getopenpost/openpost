@@ -136,6 +136,7 @@ export function AnalyticsPostResult({
       <BodyText>
         {platformLabel(post.platform)} ·{" "}
         {accountHandle(post.username, platformLabel(post.platform), post.platform)}
+        {post.reference.type === "external" ? " · Outside OpenPost" : ""}
       </BodyText>
       <BodyText>
         {post.visibility ? visibilityLabel(post.visibility) : "Visibility unavailable"} ·{" "}

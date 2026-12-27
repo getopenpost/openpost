@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,20 +63,48 @@ func registerMetaInbox(e *echo.Echo, ingress *providerinbox.Service, apps []plat
 	e.Match([]string{http.MethodGet, http.MethodPost}, "/api/v1/provider-inbox/meta/:appID", handle)
 }
 
+// registerZernioInbox mounts the Hosted Zernio webhook intake route. The
+// handler captures startup configuration and returns 404 (matching
+// registerMetaInbox) whenever either the webhook secret or the instance API
+// key fingerprint is unset.
+func registerZernioInbox(e *echo.Echo, ingress *providerinbox.Service, secret, instanceKeyFingerprint string) {
+	trimmedSecret := strings.TrimSpace(secret)
+	trimmedFingerprint := strings.TrimSpace(instanceKeyFingerprint)
+	var handler http.Handler
+	if trimmedSecret != "" && trimmedFingerprint != "" {
+		handler = ingress.ZernioHandler(providerinbox.ZernioConfig{
+			WebhookSecret:          trimmedSecret,
+			InstanceKeyFingerprint: trimmedFingerprint,
+		})
+	}
+	e.POST("/api/v1/provider-inbox/zernio", func(c echo.Context) error {
+		if handler == nil {
+			return echo.ErrNotFound
+		}
+		handler.ServeHTTP(c.Response(), c.Request())
+		return nil
+	})
+}
+
 // inboxMaintenanceSafetyPoll bounds the sleep between receipt checks. Intake
 // schedules the drain job itself on commit, so this loop only catches retries
 // whose backoff elapsed and a drain scheduling that failed after commit.
-const inboxMaintenanceSafetyPoll = 15 * time.Second
+const (
+	inboxMaintenanceSafetyPoll = 15 * time.Second
+	inboxPruneInterval         = 24 * time.Hour
+	inboxPruneRetryInterval    = 15 * time.Minute
+)
 
 // runInboxMaintenance schedules the receipt drain when a stored receipt is due
 // and prunes acknowledged receipts daily. It sleeps until the earliest retry,
 // capped by inboxMaintenanceSafetyPoll, instead of probing every second.
-func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox.Service, schedule func(context.Context) error) {
-	lastPrune := time.Time{}
+func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox.Service, schedule func(context.Context) error, zernioEnabled bool) {
+	nextMetaPrune := time.Time{}
+	nextZernioPrune := time.Time{}
 	lastMaintenance := time.Time{}
 	for {
 		wait := inboxMaintenanceSafetyPoll
-		next := nextInboxReceiptAttempt(ctx, db)
+		next := nextInboxReceiptAttempt(ctx, db, zernioEnabled)
 		due := next.Valid && !next.Time.After(time.Now())
 		if next.Valid && !due {
 			wait = min(wait, time.Until(next.Time))
@@ -92,11 +121,25 @@ func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox
 		if due {
 			wait = min(wait, time.Second)
 		}
-		if time.Since(lastPrune) >= 24*time.Hour {
+		now := time.Now()
+		if !now.Before(nextMetaPrune) {
 			if err := ingress.Prune(ctx); err != nil {
-				log.Printf("prune acknowledged inbox receipts: %v", err)
+				if ctx.Err() == nil {
+					log.Printf("prune acknowledged inbox receipts: %v", err)
+				}
+				nextMetaPrune = now.Add(inboxPruneRetryInterval)
 			} else {
-				lastPrune = time.Now()
+				nextMetaPrune = now.Add(inboxPruneInterval)
+			}
+		}
+		if !now.Before(nextZernioPrune) {
+			if err := ingress.PruneZernio(ctx); err != nil {
+				if ctx.Err() == nil {
+					log.Printf("prune acknowledged zernio inbox receipts: %v", err)
+				}
+				nextZernioPrune = now.Add(inboxPruneRetryInterval)
+			} else {
+				nextZernioPrune = now.Add(inboxPruneInterval)
 			}
 		}
 		timer := time.NewTimer(wait)
@@ -110,15 +153,29 @@ func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox
 }
 
 // nextInboxReceiptAttempt returns when the earliest unprocessed receipt is
-// due. A failed read is logged and reported as no pending work, so the loop
-// retries after the safety poll.
-func nextInboxReceiptAttempt(ctx context.Context, db *bun.DB) sql.NullTime {
-	var next sql.NullTime
-	err := db.NewRaw(`SELECT min(due) FROM (
-		SELECT min(next_attempt_at) AS due FROM provider_inbox_receipts WHERE processed_at IS NULL
+// due, respecting active leases so leased receipts do not trigger spin loops.
+// A failed read is logged and reported as no pending work, so the loop retries
+// after the safety poll.
+func nextInboxReceiptAttempt(ctx context.Context, db *bun.DB, zernioEnabled bool) sql.NullTime {
+	query := `SELECT min(due) FROM (
+		SELECT min(GREATEST(next_attempt_at, COALESCE(lease_until, next_attempt_at))) AS due
+		FROM provider_inbox_receipts
+		WHERE processed_at IS NULL
 		UNION ALL
-		SELECT min(COALESCE(next_attempt_at, created_at)) FROM x_messaging_receipts WHERE processed = false
-	) AS pending`).Scan(ctx, &next)
+		SELECT min(COALESCE(next_attempt_at, created_at))
+		FROM x_messaging_receipts
+		WHERE processed = false`
+	if zernioEnabled {
+		query += `
+		UNION ALL
+		SELECT min(GREATEST(next_attempt_at, COALESCE(lease_until, next_attempt_at)))
+		FROM zernio_webhook_receipts
+		WHERE processed_at IS NULL`
+	}
+	query += `
+	) AS pending`
+	var next sql.NullTime
+	err := db.NewRaw(query).Scan(ctx, &next)
 	if err != nil && ctx.Err() == nil {
 		log.Printf("inspect provider inbox work: %v", err)
 	}

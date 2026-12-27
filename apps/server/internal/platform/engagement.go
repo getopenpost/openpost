@@ -1,6 +1,13 @@
 package platform
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrCommentThreadTruncated signals that a comment thread fetch hit its bounded
+// page budget after collecting partial comments.
+var ErrCommentThreadTruncated = errors.New("comment thread truncated by page budget")
 
 // EngagementSupport describes a provider's normalized comment and reply capabilities.
 type EngagementSupport struct {

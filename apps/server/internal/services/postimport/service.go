@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/dataretention"
+	"github.com/openpost/backend/internal/services/ownpostidentity"
 	"github.com/uptrace/bun"
 )
 
@@ -438,14 +439,18 @@ func (s *Service) SyncAccount(ctx context.Context, workspaceID, accountID string
 			// The reserved budget stays spent: the provider was called.
 			return s.recordReadFailure(ctx, prepared.state, err, now)
 		}
-		unresolved, identityErr := s.unresolvedPublicationOverlap(ctx, prepared.account, page.Items, now)
+		publishedTimes := make([]time.Time, 0, len(page.Items))
+		for _, item := range page.Items {
+			publishedTimes = append(publishedTimes, item.PublishedAt)
+		}
+		unresolved, identityErr := ownpostidentity.HasAnyUnresolvedOverlap(ctx, s.db, prepared.account, publishedTimes, now)
 		if identityErr != nil {
 			return identityErr
 		}
 		if unresolved {
 			return s.recordOutcome(ctx, prepared.state, platform.NativePostPartial, "published_identity_pending", "An OpenPost publication is still resolving its provider identity. Import will retry without guessing authorship.", now.Add(15*time.Minute), now)
 		}
-		committed, err := s.commitPage(ctx, prepared.account, prepared.state, filterOwnPosts(page.Items, prepared.ownPostIDs), page.NextCursor, now)
+		committed, err := s.commitPage(ctx, prepared.account, prepared.state, filterOwnPosts(prepared.account.Platform, page.Items, prepared.ownPostIDs), page.NextCursor, now)
 		if err != nil {
 			return err
 		}
@@ -524,7 +529,7 @@ func (s *Service) prepareSync(ctx context.Context, workspaceID, accountID string
 	if state.Cursor == "" {
 		state.CycleStartedAt = now
 	}
-	ownPostIDs, err := s.openPostPublishedIDs(ctx, account)
+	ownPostIDs, err := ownpostidentity.LoadPublishedIDs(ctx, s.db, account)
 	if err != nil {
 		return nil, err
 	}
@@ -585,65 +590,18 @@ func (s *Service) loadImportEligibility(ctx context.Context, workspaceID, accoun
 // filterOwnPosts drops native items OpenPost already published (matched by
 // the rendition's provider post ID). This is the loop guard: our own posts
 // can never re-enter the library as external rows.
-func filterOwnPosts(items []platform.NativePostItem, own map[string]struct{}) []platform.NativePostItem {
+func filterOwnPosts(platformName string, items []platform.NativePostItem, own map[string]struct{}) []platform.NativePostItem {
 	if len(own) == 0 {
 		return items
 	}
 	kept := items[:0]
 	for _, item := range items {
-		isOwn := false
-		for _, identity := range append([]string{strings.TrimSpace(item.ProviderPostID)}, item.IdentityAliases...) {
-			if _, exists := own[strings.TrimSpace(identity)]; exists {
-				isOwn = true
-				break
-			}
-		}
-		if isOwn {
+		if ownpostidentity.MatchesPublished(platformName, item.ProviderPostID, item.IdentityAliases, own) {
 			continue
 		}
 		kept = append(kept, item)
 	}
 	return kept
-}
-
-func (s *Service) openPostPublishedIDs(ctx context.Context, account models.SocialAccount) (map[string]struct{}, error) {
-	var externalIDs []string
-	err := s.db.NewSelect().
-		Model((*models.Rendition)(nil)).
-		Column("external_id").
-		Where("social_account_id = ?", account.ID).
-		Where("external_id <> ''").
-		Scan(ctx, &externalIDs)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("load published post IDs: %w", err)
-	}
-	var segmentIDs []string
-	err = s.db.NewSelect().Model((*models.RenditionSegment)(nil)).ColumnExpr("rendition_segment.external_id").Join("JOIN renditions AS r ON r.id = rendition_segment.rendition_id").Where("r.social_account_id = ? AND rendition_segment.external_id <> ''", account.ID).Scan(ctx, &segmentIDs)
-	if err != nil {
-		return nil, fmt.Errorf("load published segment IDs: %w", err)
-	}
-	var deliveryIDs []string
-	err = s.db.NewSelect().Model((*models.ProviderDelivery)(nil)).Column("external_id").Where("social_account_id = ? AND external_id <> ''", account.ID).Scan(ctx, &deliveryIDs)
-	if err != nil {
-		return nil, fmt.Errorf("load provider delivery IDs: %w", err)
-	}
-	allIDs := make([]string, 0, len(externalIDs)+len(segmentIDs)+len(deliveryIDs))
-	allIDs = append(allIDs, externalIDs...)
-	allIDs = append(allIDs, segmentIDs...)
-	allIDs = append(allIDs, deliveryIDs...)
-	own := make(map[string]struct{}, len(allIDs))
-	for _, id := range allIDs {
-		trimmed := strings.TrimSpace(id)
-		if trimmed == "" {
-			continue
-		}
-		own[trimmed] = struct{}{}
-		if identity := platform.NativePostPublishedIdentity(account.Platform, trimmed); identity != "" {
-			own[identity] = struct{}{}
-		}
-	}
-
-	return own, nil
 }
 
 func (s *Service) commitPage(ctx context.Context, account models.SocialAccount, state *models.PostImportState, items []platform.NativePostItem, nextCursor string, now time.Time) (int, error) {
@@ -832,48 +790,4 @@ func coalesceTime(primary, fallback time.Time) time.Time {
 		return primary
 	}
 	return fallback
-}
-
-// Hold the page when a provider could expose a public object whose durable
-// OpenPost receipt has not resolved its identity. Never infer authorship from text.
-func (s *Service) unresolvedPublicationOverlap(ctx context.Context, account models.SocialAccount, items []platform.NativePostItem, now time.Time) (bool, error) {
-	if len(items) == 0 || (account.Platform != "instagram" && account.Platform != "tiktok") {
-		return false, nil
-	}
-	var receipts []models.ProviderDelivery
-	err := s.db.NewSelect().Model(&receipts).Where("social_account_id = ?", account.ID).Where("external_id = '' OR provider = ?", "tiktok").Where("state IN (?)", bun.List([]string{"processing", "ambiguous", "manual_resolution", "awaiting_user", "live"})).Where("current_attempt_created_at >= ?", now.AddDate(0, 0, -30)).Scan(ctx)
-	if err != nil {
-		return false, fmt.Errorf("load unresolved publication identities: %w", err)
-	}
-	for _, receipt := range receipts {
-		if receipt.ExternalID != "" && isTikTokPublicPostID(receipt.ExternalID) {
-			continue
-		}
-		start := receipt.CurrentAttemptCreatedAt
-		if start.IsZero() {
-			start = receipt.CreatedAt
-		}
-		end := receipt.UpdatedAt
-		if receipt.State == "processing" || receipt.State == "awaiting_user" {
-			end = now
-		}
-		for _, item := range items {
-			if !item.PublishedAt.IsZero() && !item.PublishedAt.Before(start.Add(-time.Minute)) && !item.PublishedAt.After(end.Add(time.Minute)) {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-func isTikTokPublicPostID(value string) bool {
-	if len(value) == 0 || len(value) > 32 {
-		return false
-	}
-	for _, char := range value {
-		if char < '0' || char > '9' {
-			return false
-		}
-	}
-	return true
 }

@@ -184,30 +184,31 @@ const (
 )
 
 type MCPHandler struct {
-	db               *bun.DB
-	auth             middleware.Authenticator
-	entitlement      entitlements.Service
-	usage            *usage.Service
-	limiter          *ratelimit.Limiter
-	toolLimitPerMin  int
-	toolLimitPerHour int
-	mediaStorage     mediastore.BlobStorage
-	mediaHandler     *MediaHandler
-	publicMedia      *publicurl.MediaVerifier
-	publicURL        string
-	uploadURL        string
-	allowedOrigins   map[string]bool
-	providers        map[string]platform.Adapter
-	providersMu      sync.RWMutex
-	dynamicMastodon  bool
-	tokenEncryptor   *servicecrypto.TokenEncryptor
-	tokenSource      AccessTokenSource
-	readiness        *providerreadiness.Service
-	serverVersion    string
-	featureGate      engagementservice.FeatureGate
-	engagement       *engagementservice.Service
-	trackedLinks     *trackedLinkHandler
-	toolMode         mcpToolMode
+	db                 *bun.DB
+	auth               middleware.Authenticator
+	entitlement        entitlements.Service
+	usage              *usage.Service
+	limiter            *ratelimit.Limiter
+	toolLimitPerMin    int
+	toolLimitPerHour   int
+	mediaStorage       mediastore.BlobStorage
+	mediaHandler       *MediaHandler
+	publicMedia        *publicurl.MediaVerifier
+	publicURL          string
+	uploadURL          string
+	allowedOrigins     map[string]bool
+	providers          map[string]platform.Adapter
+	providersMu        sync.RWMutex
+	connectionFeatures platform.FeatureResolver
+	dynamicMastodon    bool
+	tokenEncryptor     *servicecrypto.TokenEncryptor
+	tokenSource        AccessTokenSource
+	readiness          *providerreadiness.Service
+	serverVersion      string
+	featureGate        engagementservice.FeatureGate
+	engagement         *engagementservice.Service
+	trackedLinks       *trackedLinkHandler
+	toolMode           mcpToolMode
 
 	capabilityResolver *CapabilityResolverHandler
 	destinationOptions *DestinationOptionsHandler
@@ -341,6 +342,10 @@ func (h *MCPHandler) SetTokenEncryptor(encryptor *servicecrypto.TokenEncryptor) 
 
 func (h *MCPHandler) SetTokenSource(source AccessTokenSource) {
 	h.tokenSource = source
+}
+
+func (h *MCPHandler) SetConnectionFeatures(resolver platform.FeatureResolver) {
+	h.connectionFeatures = resolver
 }
 
 func (h *MCPHandler) SetProviderReadiness(service *providerreadiness.Service) {

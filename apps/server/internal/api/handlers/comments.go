@@ -32,17 +32,22 @@ type CommentFeatureGate interface {
 }
 
 type CommentHandler struct {
-	db          *bun.DB
-	auth        middleware.Authenticator
-	providers   map[string]platform.Adapter
-	providersMu sync.RWMutex
-	encryptor   *servicecrypto.TokenEncryptor
-	tokenSource AccessTokenSource
-	featureGate CommentFeatureGate
+	db                 *bun.DB
+	auth               middleware.Authenticator
+	providers          map[string]platform.Adapter
+	providersMu        sync.RWMutex
+	connectionFeatures platform.FeatureResolver
+	encryptor          *servicecrypto.TokenEncryptor
+	tokenSource        AccessTokenSource
+	featureGate        CommentFeatureGate
 }
 
 func NewCommentHandler(db *bun.DB, authenticator middleware.Authenticator, providers map[string]platform.Adapter, encryptor *servicecrypto.TokenEncryptor) *CommentHandler {
 	return &CommentHandler{db: db, auth: authenticator, providers: cloneProviderAdapters(providers), encryptor: encryptor}
+}
+
+func (h *CommentHandler) SetConnectionFeatures(resolver platform.FeatureResolver) {
+	h.connectionFeatures = resolver
 }
 
 func (h *CommentHandler) SetFeatureGate(g CommentFeatureGate) {
@@ -147,7 +152,7 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 			return nil, huma.Error400BadRequest("rendition has no provider post ID")
 		}
 		comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, rendition.ExternalID)
-		if err != nil {
+		if err != nil && !(errors.Is(err, platform.ErrCommentThreadTruncated) && len(comments) > 0) {
 			return nil, commentProviderError("list provider comments", err)
 		}
 		out := CommentListResponse{Comments: make([]CommentResponse, 0, len(comments))}
@@ -319,6 +324,9 @@ func (h *CommentHandler) commentAdapter(ctx context.Context, account *models.Soc
 	if err != nil {
 		return nil, "", err
 	}
+	if !commentAdapterNeedsToken(account, commenter) {
+		return commenter, "", nil
+	}
 	if h.tokenSource != nil {
 		token, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 		if err != nil {
@@ -337,15 +345,49 @@ func (h *CommentHandler) commentAdapter(ctx context.Context, account *models.Soc
 }
 
 func (h *CommentHandler) commentProvider(account *models.SocialAccount) (platform.CommentAdapter, error) {
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	h.providersMu.RLock()
-	provider := h.providers[key]
-	h.providersMu.RUnlock()
-	commenter, ok := provider.(platform.CommentAdapter)
-	if !ok || commenter == nil {
+	commenter, ok := resolveAccountCommentProvider(account, h.connectionFeatures, h.providers, &h.providersMu)
+	if !ok {
 		return nil, huma.NewError(http.StatusNotImplemented, fmt.Sprintf("comments are not supported for %s", account.Platform))
 	}
 	return commenter, nil
+}
+
+func resolveAccountCommentProvider(
+	account *models.SocialAccount,
+	connectionFeatures platform.FeatureResolver,
+	providers map[string]platform.Adapter,
+	providersMu *sync.RWMutex,
+) (platform.CommentAdapter, bool) {
+	if account == nil {
+		return nil, false
+	}
+	if account.PublishingConnectionID != "" {
+		features := connectionFeatures.For(*account)
+		if features == nil {
+			return nil, false
+		}
+		if engagement, ok := features.(platform.EngagementAdapter); ok && !engagement.EngagementSupport().Enabled {
+			return nil, false
+		}
+		commenter, ok := features.(platform.CommentAdapter)
+		return commenter, ok && commenter != nil
+	}
+	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
+	providersMu.RLock()
+	provider := providers[key]
+	providersMu.RUnlock()
+	commenter, ok := provider.(platform.CommentAdapter)
+	return commenter, ok && commenter != nil
+}
+
+func commentAdapterNeedsToken(account *models.SocialAccount, commenter platform.CommentAdapter) bool {
+	if account == nil || account.PublishingConnectionID == "" {
+		return true
+	}
+	if consumer, ok := commenter.(interface{ UsesProviderToken() bool }); ok {
+		return consumer.UsesProviderToken()
+	}
+	return false
 }
 
 func commentResponse(renditionID, encodedID string, comment platform.Comment) CommentResponse {

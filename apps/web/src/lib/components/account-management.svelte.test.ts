@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
+import { externalCommentSettingsQueryKeys } from '@openpost/query-catalog';
 import { client, type Workspace } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
@@ -985,4 +986,649 @@ it.each([
 		'_blank',
 		expect.any(String)
 	);
+});
+
+it('buffers external post comments until Save details, discards on Cancel, and updates caches cleanly', async () => {
+	const workspace = setupWorkspace(true);
+	const account = {
+		id: 'acc-ig',
+		slug: 'studio-ig',
+		platform: 'instagram',
+		account_username: 'studio',
+		publishing_backend: 'zernio',
+		capability_checked_at: '2026-12-10T12:00:00Z',
+		is_active: true,
+		grant_destination_count: 1
+	};
+	let storedEnabled = false;
+	const batchKey = externalCommentSettingsQueryKeys.accountSettings(workspace.id, [
+		account.id,
+		'acc-other'
+	]);
+	const singleKey = externalCommentSettingsQueryKeys.accountSettings(workspace.id, [account.id]);
+	queryClient.setQueryData(batchKey, []);
+
+	const get = vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [account], response };
+		if (path === '/accounts/zernio') {
+			return {
+				data: { configured: true, platforms: ['instagram'], enabled_platforms: ['instagram'] },
+				response
+			};
+		}
+		if (path === '/account-features') {
+			return {
+				data: [
+					{
+						workspace_id: workspace.id,
+						social_account_id: account.id,
+						platform: 'instagram',
+						feature: 'engagement',
+						supported: true,
+						availability: 'available',
+						reason_code: 'available',
+						stored_exists: true,
+						stored_enabled: true,
+						effective_enabled: true
+					}
+				],
+				response
+			};
+		}
+		if (path === '/external-comment-settings') {
+			return {
+				data: {
+					settings: [
+						{
+							social_account_id: account.id,
+							supported: true,
+							default_enabled_for_new: true,
+							stored_exists: storedEnabled,
+							enabled: storedEnabled,
+							effective_enabled: storedEnabled
+						}
+					]
+				},
+				response
+			};
+		}
+		return {
+			data: [
+				{
+					platform: 'instagram',
+					display_name: 'Instagram',
+					auth_mode: 'oauth',
+					status: 'available',
+					configured: true,
+					zernio_configured: true,
+					zernio_available: true,
+					zernio_manage: true
+				}
+			],
+			response
+		};
+	});
+	const patch = vi.spyOn(client, 'PATCH').mockResolvedValue({
+		data: account,
+		response: new Response()
+	});
+	const post = vi.spyOn(client, 'POST').mockResolvedValue({
+		data: [],
+		response: new Response()
+	});
+	const put = vi.spyOn(client, 'PUT').mockImplementation(async () => {
+		storedEnabled = true;
+		return {
+			data: {
+				setting: {
+					social_account_id: account.id,
+					supported: true,
+					default_enabled_for_new: true,
+					stored_exists: true,
+					enabled: true,
+					effective_enabled: true
+				}
+			},
+			response: new Response()
+		};
+	});
+
+	render(Toaster);
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn()
+	});
+
+	const card = page.getByTestId('account-card-acc-ig');
+	await expect.element(card).toBeVisible();
+	await card.getByRole('button', { name: /Actions for/ }).click();
+	await page.getByRole('menuitem', { name: 'Account details' }).click();
+
+	const drawer = page.getByTestId('account-settings-drawer');
+	await expect.element(drawer).toBeVisible();
+	const externalSwitch = drawer.getByRole('switch', {
+		name: /Include comments on posts outside OpenPost/
+	});
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'false');
+	expect(get).toHaveBeenCalledWith(
+		'/external-comment-settings',
+		expect.objectContaining({
+			params: { query: { workspace_id: workspace.id, account_ids: account.id } }
+		})
+	);
+
+	// Toggling buffers the change without firing PUT immediately; Cancel discards it.
+	await externalSwitch.click();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+	expect(put).not.toHaveBeenCalled();
+
+	await drawer.getByRole('button', { name: 'Cancel' }).click();
+	await expect.element(drawer).not.toBeInTheDocument();
+	expect(patch).not.toHaveBeenCalled();
+	expect(post).not.toHaveBeenCalled();
+	expect(put).not.toHaveBeenCalled();
+
+	// Reopening shows the original stored state; saving persists and updates caches in order.
+	await card.getByRole('button', { name: /Actions for/ }).click();
+	await page.getByRole('menuitem', { name: 'Account details' }).click();
+	await expect.element(drawer).toBeVisible();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'false');
+
+	await externalSwitch.click();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+	await drawer.getByRole('button', { name: 'Save details' }).click();
+	await expect.element(drawer).not.toBeInTheDocument();
+
+	expect(put).toHaveBeenCalledWith('/accounts/{account_id}/external-comments', {
+		params: { path: { account_id: account.id } },
+		body: { enabled: true }
+	});
+	expect(queryClient.getQueryState(batchKey)?.isInvalidated).toBe(true);
+	expect(queryClient.getQueryState(singleKey)?.isInvalidated).toBe(false);
+	expect(queryClient.getQueryData(singleKey)).toEqual([
+		expect.objectContaining({ social_account_id: account.id, enabled: true, stored_exists: true })
+	]);
+});
+
+it('persists engagement before external post comments when enabling both together', async () => {
+	const workspace = setupWorkspace(true);
+	const account = {
+		id: 'acc-ig',
+		slug: 'studio-ig',
+		platform: 'instagram',
+		account_username: 'studio',
+		publishing_backend: 'zernio',
+		capability_checked_at: '2026-12-10T12:00:00Z',
+		is_active: true,
+		grant_destination_count: 1
+	};
+	const callOrder: string[] = [];
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [account], response };
+		if (path === '/account-features') {
+			return {
+				data: [
+					{
+						workspace_id: workspace.id,
+						social_account_id: account.id,
+						platform: 'instagram',
+						feature: 'engagement',
+						supported: true,
+						availability: 'available',
+						reason_code: 'available',
+						stored_exists: true,
+						stored_enabled: false,
+						effective_enabled: false
+					}
+				],
+				response
+			};
+		}
+		if (path === '/external-comment-settings') {
+			return {
+				data: {
+					settings: [
+						{
+							social_account_id: account.id,
+							supported: true,
+							default_enabled_for_new: true,
+							stored_exists: false,
+							enabled: false,
+							effective_enabled: false
+						}
+					]
+				},
+				response
+			};
+		}
+		return { data: [], response };
+	});
+	vi.spyOn(client, 'PATCH').mockImplementation(async () => {
+		callOrder.push('PATCH /accounts');
+		return { data: account, response: new Response() };
+	});
+	vi.spyOn(client, 'POST').mockImplementation(async () => {
+		callOrder.push('POST /account-features');
+		return { data: [], response: new Response() };
+	});
+	vi.spyOn(client, 'PUT').mockImplementation(async () => {
+		callOrder.push('PUT /external-comments');
+		return {
+			data: {
+				setting: {
+					social_account_id: account.id,
+					supported: true,
+					default_enabled_for_new: true,
+					stored_exists: true,
+					enabled: true,
+					effective_enabled: true
+				}
+			},
+			response: new Response()
+		};
+	});
+
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		accountId: account.id,
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn()
+	});
+
+	const drawer = page.getByTestId('account-settings-drawer');
+	await expect.element(drawer).toBeVisible();
+	const engagementSwitch = drawer.getByRole('switch', { name: /Inbox activity/ });
+	await expect.element(engagementSwitch).toHaveAttribute('aria-checked', 'false');
+	await expect
+		.element(drawer.getByTestId(`feature-${account.id}-external-comments`))
+		.not.toBeInTheDocument();
+
+	await engagementSwitch.click();
+	const externalSwitch = drawer.getByRole('switch', {
+		name: /Include comments on posts outside OpenPost/
+	});
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'false');
+	await externalSwitch.click();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+
+	await drawer.getByRole('button', { name: 'Save details' }).click();
+	await expect.element(drawer).not.toBeInTheDocument();
+	expect(callOrder).toEqual([
+		'PATCH /accounts',
+		'POST /account-features',
+		'PUT /external-comments'
+	]);
+});
+
+it('keeps the drawer open with an error toast when saving external comments fails and allows retry', async () => {
+	const workspace = setupWorkspace(true);
+	const account = {
+		id: 'acc-ig',
+		slug: 'studio-ig',
+		platform: 'instagram',
+		account_username: 'studio',
+		publishing_backend: 'zernio',
+		capability_checked_at: '2026-12-10T12:00:00Z',
+		is_active: true,
+		grant_destination_count: 1
+	};
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [account], response };
+		if (path === '/account-features') {
+			return {
+				data: [
+					{
+						workspace_id: workspace.id,
+						social_account_id: account.id,
+						platform: 'instagram',
+						feature: 'engagement',
+						supported: true,
+						availability: 'available',
+						reason_code: 'available',
+						stored_exists: true,
+						stored_enabled: true,
+						effective_enabled: true
+					}
+				],
+				response
+			};
+		}
+		if (path === '/external-comment-settings') {
+			return {
+				data: {
+					settings: [
+						{
+							social_account_id: account.id,
+							supported: true,
+							default_enabled_for_new: true,
+							stored_exists: false,
+							enabled: false,
+							effective_enabled: false
+						}
+					]
+				},
+				response
+			};
+		}
+		return { data: [], response };
+	});
+	vi.spyOn(client, 'PATCH').mockResolvedValue({ data: account, response: new Response() });
+	vi.spyOn(client, 'POST').mockResolvedValue({ data: [], response: new Response() });
+	const put = vi
+		.spyOn(client, 'PUT')
+		.mockResolvedValueOnce({
+			error: { status: 500, detail: 'failed to save external comment setting' },
+			response: new Response(null, { status: 500 })
+		})
+		.mockResolvedValueOnce({
+			data: {
+				setting: {
+					social_account_id: account.id,
+					supported: true,
+					default_enabled_for_new: true,
+					stored_exists: true,
+					enabled: true,
+					effective_enabled: true
+				}
+			},
+			response: new Response()
+		});
+
+	render(Toaster);
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		accountId: account.id,
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn()
+	});
+
+	const drawer = page.getByTestId('account-settings-drawer');
+	await expect.element(drawer).toBeVisible();
+	const externalSwitch = drawer.getByRole('switch', {
+		name: /Include comments on posts outside OpenPost/
+	});
+	await externalSwitch.click();
+	await drawer.getByRole('button', { name: 'Save details' }).click();
+
+	await expect.element(page.getByText(/Could not update external post comments\./)).toBeVisible();
+	expect(document.body.textContent).not.toContain(
+		'Could not update external post comments. Try again.'
+	);
+	await expect.element(drawer).toBeVisible();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+
+	await drawer.getByRole('button', { name: 'Save details' }).click();
+	await expect.element(drawer).not.toBeInTheDocument();
+	expect(put).toHaveBeenCalledTimes(2);
+});
+
+it('ignores a stale background external comment settings GET after the user toggles the switch', async () => {
+	const workspace = setupWorkspace(true);
+	const account = {
+		id: 'acc-ig',
+		slug: 'studio-ig',
+		platform: 'instagram',
+		account_username: 'studio',
+		publishing_backend: 'zernio',
+		capability_checked_at: '2026-12-10T12:00:00Z',
+		is_active: true,
+		grant_destination_count: 1
+	};
+	const singleKey = externalCommentSettingsQueryKeys.accountSettings(workspace.id, [account.id]);
+	queryClient.setQueryData(
+		singleKey,
+		[
+			{
+				social_account_id: account.id,
+				supported: true,
+				default_enabled_for_new: true,
+				stored_exists: false,
+				enabled: false,
+				effective_enabled: false
+			}
+		],
+		{ updatedAt: 1 }
+	);
+	const deferredExternalGet: { resolve?: () => void } = {};
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [account], response };
+		if (path === '/account-features') {
+			return {
+				data: [
+					{
+						workspace_id: workspace.id,
+						social_account_id: account.id,
+						platform: 'instagram',
+						feature: 'engagement',
+						supported: true,
+						availability: 'available',
+						reason_code: 'available',
+						stored_exists: true,
+						stored_enabled: true,
+						effective_enabled: true
+					}
+				],
+				response
+			};
+		}
+		if (path === '/external-comment-settings') {
+			await new Promise<void>((resolve) => {
+				deferredExternalGet.resolve = resolve;
+			});
+			return {
+				data: {
+					settings: [
+						{
+							social_account_id: account.id,
+							supported: true,
+							default_enabled_for_new: true,
+							stored_exists: false,
+							enabled: false,
+							effective_enabled: false
+						}
+					]
+				},
+				response
+			};
+		}
+		return { data: [], response };
+	});
+
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		accountId: account.id,
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn()
+	});
+
+	const drawer = page.getByTestId('account-settings-drawer');
+	await expect.element(drawer).toBeVisible();
+	const externalSwitch = drawer.getByRole('switch', {
+		name: /Include comments on posts outside OpenPost/
+	});
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'false');
+	await expect.poll(() => deferredExternalGet.resolve !== undefined).toBe(true);
+
+	await externalSwitch.click();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+
+	deferredExternalGet.resolve?.();
+	await Promise.resolve();
+	await Promise.resolve();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+});
+
+it('shows a non-blocking retry notice when external comment settings fail to load', async () => {
+	const workspace = setupWorkspace(true);
+	const account = {
+		id: 'acc-ig',
+		slug: 'studio-ig',
+		platform: 'instagram',
+		account_username: 'studio',
+		publishing_backend: 'zernio',
+		capability_checked_at: '2026-12-10T12:00:00Z',
+		is_active: true,
+		grant_destination_count: 1
+	};
+	let failExternal = true;
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [account], response };
+		if (path === '/account-features') {
+			return {
+				data: [
+					{
+						workspace_id: workspace.id,
+						social_account_id: account.id,
+						platform: 'instagram',
+						feature: 'engagement',
+						supported: true,
+						availability: 'available',
+						reason_code: 'available',
+						stored_exists: true,
+						stored_enabled: true,
+						effective_enabled: true
+					}
+				],
+				response
+			};
+		}
+		if (path === '/external-comment-settings') {
+			if (failExternal) {
+				return {
+					error: { status: 500, detail: 'failed to load external comments' },
+					response: new Response(null, { status: 500 })
+				};
+			}
+			return {
+				data: {
+					settings: [
+						{
+							social_account_id: account.id,
+							supported: true,
+							default_enabled_for_new: true,
+							stored_exists: true,
+							enabled: true,
+							effective_enabled: true
+						}
+					]
+				},
+				response
+			};
+		}
+		return { data: [], response };
+	});
+
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		accountId: account.id,
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn()
+	});
+
+	const drawer = page.getByTestId('account-settings-drawer');
+	await expect.element(drawer).toBeVisible();
+	await expect.element(drawer.getByRole('switch', { name: /Inbox activity/ })).toBeVisible();
+	await expect.element(drawer.getByText(/Could not load external post comments\./)).toBeVisible();
+
+	failExternal = false;
+	await drawer.getByRole('button', { name: 'Try again' }).click();
+
+	const externalSwitch = drawer.getByRole('switch', {
+		name: /Include comments on posts outside OpenPost/
+	});
+	await expect.element(externalSwitch).toBeVisible();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+	await expect
+		.element(drawer.getByText(/Could not load external post comments\./))
+		.not.toBeInTheDocument();
+});
+
+it('disables the external comments switch in account details for read-only workspace members', async () => {
+	const workspace = { ...setupWorkspace(false), role: 'viewer' as const, can_edit: false };
+	const account = {
+		id: 'acc-ig',
+		slug: 'studio-ig',
+		platform: 'instagram',
+		account_username: 'studio',
+		publishing_backend: 'zernio',
+		capability_checked_at: '2026-12-10T12:00:00Z',
+		is_active: true,
+		grant_destination_count: 1
+	};
+	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
+		const response = new Response();
+		if (path === '/accounts') return { data: [account], response };
+		if (path === '/account-features') {
+			return {
+				data: [
+					{
+						workspace_id: workspace.id,
+						social_account_id: account.id,
+						platform: 'instagram',
+						feature: 'engagement',
+						supported: true,
+						availability: 'available',
+						reason_code: 'available',
+						stored_exists: true,
+						stored_enabled: true,
+						effective_enabled: true
+					}
+				],
+				response
+			};
+		}
+		if (path === '/external-comment-settings') {
+			return {
+				data: {
+					settings: [
+						{
+							social_account_id: account.id,
+							supported: true,
+							default_enabled_for_new: true,
+							stored_exists: true,
+							enabled: true,
+							effective_enabled: true
+						}
+					]
+				},
+				response
+			};
+		}
+		return { data: [], response };
+	});
+	const put = vi.spyOn(client, 'PUT');
+
+	render(AccountManagement, {
+		workspace,
+		workspaces: [workspace],
+		accountId: account.id,
+		links,
+		onContinue: vi.fn(),
+		onAccountsChanged: vi.fn()
+	});
+
+	const drawer = page.getByTestId('account-settings-drawer');
+	await expect.element(drawer).toBeVisible();
+	const externalSwitch = drawer.getByRole('switch', {
+		name: /Include comments on posts outside OpenPost/
+	});
+	await expect.element(externalSwitch).toBeDisabled();
+	await expect.element(externalSwitch).toHaveAttribute('aria-checked', 'true');
+	expect(put).not.toHaveBeenCalled();
 });

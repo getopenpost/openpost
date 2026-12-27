@@ -3,6 +3,7 @@ import { readSessionStorage, writeSessionStorage } from '#lib/safe-storage.ts';
 
 export type AccountFeatureState = components['schemas']['FeatureStateResponse'];
 export type AccountFeatureKey = AccountFeatureState['feature'];
+export type ExternalCommentSetting = components['schemas']['ExternalCommentSettingResponse'];
 
 export interface InitialAccountFeatureChoice {
 	accountId: string;
@@ -73,6 +74,31 @@ export function initialAccountFeatureChoices(
 			feature: feature.feature,
 			enabled: feature.stored_exists ? feature.stored_enabled : feature.effective_enabled
 		});
+	}
+	return choices;
+}
+
+export function initialExternalCommentChoices(
+	settings: readonly ExternalCommentSetting[],
+	features: readonly AccountFeatureState[]
+): Map<string, boolean> {
+	const engagementByAccount = new Map<string, AccountFeatureState>();
+	for (const feature of features) {
+		if (feature.feature === 'engagement') {
+			engagementByAccount.set(feature.social_account_id, feature);
+		}
+	}
+	const choices = new Map<string, boolean>();
+	for (const setting of settings) {
+		if (!setting.supported) continue;
+		const engagement = engagementByAccount.get(setting.social_account_id);
+		const engagementUndecided =
+			!engagement || !engagement.stored_exists || engagement.source === 'connect_default';
+		const useNewAccountDefault = !setting.stored_exists && engagementUndecided;
+		choices.set(
+			setting.social_account_id,
+			useNewAccountDefault ? Boolean(setting.default_enabled_for_new) : Boolean(setting.enabled)
+		);
 	}
 	return choices;
 }

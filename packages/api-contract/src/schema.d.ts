@@ -474,6 +474,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account_id}/external-comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Enable or disable external post comment collection for an account */
+        put: operations["set-account-external-comments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account_id}/grant": {
         parameters: {
             query?: never;
@@ -3245,6 +3262,23 @@ export interface paths {
         };
         /** Inspect an external application authorization request */
         get: operations["get-external-authorization-request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/external-comment-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read external post comment settings for selected accounts */
+        get: operations["read-external-comment-settings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11997,6 +12031,27 @@ export interface components {
             readonly $schema?: string;
             application: components["schemas"]["ExternalApplicationResponse"];
         };
+        ExternalCommentSettingResponse: {
+            /** @description Whether newly connected accounts default external comment collection on */
+            default_enabled_for_new: boolean;
+            /** @description Effective external comment collection state */
+            effective_enabled: boolean;
+            /** @description Stored opt-in choice for external post comments */
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description UTC timestamp when external comment collection was last enabled
+             */
+            enabled_at?: string;
+            /** @description Stable reason code when external comment collection is unsupported */
+            reason?: string;
+            /** @description Social account ID */
+            social_account_id: string;
+            /** @description Whether an explicit external comment preference has been stored for this account */
+            stored_exists: boolean;
+            /** @description Whether external post comment collection is supported for this account */
+            supported: boolean;
+        };
         ExternalInstallationResponse: {
             application_id: string;
             application_name: string;
@@ -17102,6 +17157,16 @@ export interface components {
             match?: boolean;
             text: string;
         };
+        ReadExternalCommentSettingsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ReadExternalCommentSettingsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description External comment settings for the requested accounts */
+            settings: components["schemas"]["ExternalCommentSettingResponse"][] | null;
+        };
         ReadWebsiteInputBody: {
             /**
              * Format: uri
@@ -18980,6 +19045,26 @@ export interface components {
             revision: string;
             storage: string;
             workspace_id: string;
+        };
+        SetAccountExternalCommentsInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SetAccountExternalCommentsInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Whether to collect comments on posts published outside OpenPost */
+            enabled: boolean;
+        };
+        SetAccountExternalCommentsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SetAccountExternalCommentsOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Updated external comment setting */
+            setting: components["schemas"]["ExternalCommentSettingResponse"];
         };
         SetCommentTriageInputBody: {
             /**
@@ -24203,6 +24288,87 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "set-account-external-comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Social account ID */
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAccountExternalCommentsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetAccountExternalCommentsOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34604,6 +34770,76 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "read-external-comment-settings": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+                /** @description Comma-separated account IDs */
+                account_ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadExternalCommentSettingsOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

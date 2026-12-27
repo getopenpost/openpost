@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
@@ -33,9 +34,10 @@ import (
 )
 
 const (
-	JobTypeSweep          = jobregistry.TypeEngagementSweep
-	JobTypeEngagementSync = jobregistry.TypeEngagementSync
-	JobTypeEngagementAct  = jobregistry.TypeEngagementAction
+	JobTypeSweep                  = jobregistry.TypeEngagementSweep
+	JobTypeEngagementSync         = jobregistry.TypeEngagementSync
+	JobTypeEngagementExternalSync = jobregistry.TypeEngagementExternalSync
+	JobTypeEngagementAct          = jobregistry.TypeEngagementAction
 )
 
 const (
@@ -148,6 +150,12 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 			return fmt.Errorf("decode engagement sync: %w", err)
 		}
 		return s.syncEngagement(ctx, input.ID)
+	case JobTypeEngagementExternalSync:
+		var input externalPostSyncJob
+		if err := json.Unmarshal([]byte(payload), &input); err != nil {
+			return fmt.Errorf("decode external engagement sync: %w", err)
+		}
+		return s.syncExternalPostComments(ctx, input.ID, input.Generation)
 	case jobregistry.TypeEngagementAccountSync:
 		var input accountActivityJob
 		if err := json.Unmarshal([]byte(payload), &input); err != nil {
@@ -203,6 +211,12 @@ func (s *Service) handleSweep(ctx context.Context) error {
 		Exec(ctx); err != nil {
 		return fmt.Errorf("cleaning engagement sync state: %w", err)
 	}
+	if _, err := s.db.NewDelete().
+		Model((*models.ZernioCommentReadBudget)(nil)).
+		Where("window_start < ?", s.now().UTC().Add(-48*time.Hour)).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("cleaning zernio comment read budgets: %w", err)
+	}
 	var workspaces []string
 	if err := s.db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
@@ -238,7 +252,7 @@ func (s *Service) ActiveRefreshJobIDs(ctx context.Context, actor Actor, workspac
 	}
 	ids := []string{}
 	err := s.db.NewSelect().Model((*models.Job)(nil)).Column("id").
-		Where("scope_id=? AND type IN (?,?) AND status IN ('pending','processing')", workspaceID, JobTypeEngagementSync, jobregistry.TypeEngagementAccountSync).
+		Where("scope_id=? AND type IN (?,?,?) AND status IN ('pending','processing')", workspaceID, JobTypeEngagementSync, jobregistry.TypeEngagementAccountSync, JobTypeEngagementExternalSync).
 		Order("created_at", "id").Scan(ctx, &ids)
 	return ids, err
 }
@@ -329,6 +343,9 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		if !force && post.NextSyncAt.After(now) {
 			continue
 		}
+		if account.PublishingConnectionID != "" && post.Status == "budget_exhausted" && post.NextSyncAt.After(now) {
+			continue
+		}
 		if account.Platform == "x" && account.PublishingConnectionID == "" {
 			if force && xProviderBackoffActive(post.Status, post.ErrorCode, post.NextSyncAt, now) {
 				continue
@@ -365,7 +382,8 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		_ = s.recordStates(ctx, account.unscoped, account.SocialAccount, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", false, 24*time.Hour, 0)
 	}
 	accountQueued, err := s.refreshAccountActivity(ctx, workspaceID, force)
-	return queued + accountQueued, errors.Join(combined, err)
+	externalQueued, externalErr := s.refreshExternalComments(ctx, workspaceID, force)
+	return queued + accountQueued + externalQueued, errors.Join(combined, err, externalErr)
 }
 
 //nolint:gocyclo // One sync preserves the shared provider gates while selecting the optional X incremental seam.
@@ -412,8 +430,21 @@ func (s *Service) syncEngagement(ctx context.Context, renditionID string) error 
 			return s.recordXDeferredState(ctx, rendition.ID, account, "budget_exhausted", "daily_read_budget", "X engagement collection reached this account's daily read budget.", next)
 		}
 	}
-	comments, err := commenter.ListComments(ctx, token, account.AccountID, rendition.ExternalID)
-	if err != nil {
+	listCtx := ctx
+	if account.PublishingConnectionID != "" {
+		allowed, budgetErr := s.reserveZernioCommentRead(ctx, account, 1)
+		if budgetErr != nil {
+			return budgetErr
+		}
+		if !allowed {
+			return s.recordXDeferredState(ctx, rendition.ID, account, "budget_exhausted", "hourly_read_budget", zernioBudgetExhaustedMessage, zernioNextHour(s.now()))
+		}
+		listCtx = zernio.WithCommentPageBudget(ctx, func() (bool, error) {
+			return s.reserveZernioCommentRead(ctx, account, 1)
+		})
+	}
+	comments, err := commenter.ListComments(listCtx, token, account.AccountID, rendition.ExternalID)
+	if err != nil && !(errors.Is(err, platform.ErrCommentThreadTruncated) && len(comments) > 0) {
 		return s.recordReadFailure(ctx, rendition.ID, account, err, readFailureOptions{backfillComplete: true})
 	}
 	now := s.now()
@@ -426,7 +457,7 @@ func (s *Service) syncEngagement(ctx context.Context, renditionID string) error 
 	if publishedAt.IsZero() {
 		publishedAt = firstNonZeroTime(publication.UpdatedAt, publication.CreatedAt)
 	}
-	cadence := engagementCadence(publishedAt, now, len(comments) == 0)
+	cadence := engagementCadence(account, publishedAt, now, len(comments) == 0)
 	if account.Platform == "x" && account.PublishingConnectionID == "" {
 		cadence = xEngagementCadence(publishedAt, now, len(comments) == 0)
 	}
@@ -551,6 +582,9 @@ func (s *Service) persistXCommentPage(
 	now time.Time,
 ) error {
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
+		if err := organizationguard.LockWorkspace(ctx, tx, account.WorkspaceID); err != nil {
+			return err
+		}
 		normalized, err := normalizeEngagementBatch(ctx, tx, account, comments)
 		if err != nil {
 			return err
@@ -784,6 +818,19 @@ func (s *Service) persistEngagementComment(
 	comment platform.Comment,
 	now time.Time,
 ) (models.EngagementItem, bool, error) {
+	return s.persistEngagementCommentWithOptions(ctx, tx, rendition, account, comment, "", false, now)
+}
+
+func (s *Service) persistEngagementCommentWithOptions(
+	ctx context.Context,
+	tx bun.Tx,
+	rendition models.Rendition,
+	account models.SocialAccount,
+	comment platform.Comment,
+	subjectJSON string,
+	backfilled bool,
+	now time.Time,
+) (models.EngagementItem, bool, error) {
 	if strings.TrimSpace(comment.ID) == "" {
 		return models.EngagementItem{}, false, nil
 	}
@@ -800,9 +847,63 @@ func (s *Service) persistEngagementComment(
 	if existingErr != nil && !errors.Is(existingErr, sql.ErrNoRows) {
 		return models.EngagementItem{}, false, existingErr
 	}
+	if comment.Deleted && !exists {
+		return models.EngagementItem{}, false, nil
+	}
 	item := engagementItemFromComment(rendition, account, existing, comment, now)
-	err := s.saveEngagementItem(ctx, tx, item)
-	return item, !exists && !comment.IsOurs, err
+	if item.Kind == "" || item.Kind == "mention" {
+		item.Kind = "comment"
+	}
+	if subjectJSON != "" {
+		item.SubjectJSON = mergeEngagementSubjectJSON(existing.SubjectJSON, subjectJSON)
+	}
+	suppressTriage := backfilled && (!exists || existing.Kind != "comment")
+	inserted, err := s.saveEngagementItemWithOptions(ctx, tx, &item, backfilled && !exists, suppressTriage, now)
+	return item, inserted && !comment.IsOurs && !backfilled, err
+}
+
+func mergeEngagementSubjectJSON(existingJSON, incomingJSON string) string {
+	incomingTrimmed := strings.TrimSpace(incomingJSON)
+	existingTrimmed := strings.TrimSpace(existingJSON)
+	if incomingTrimmed == "" || incomingTrimmed == "{}" {
+		return textutil.FirstNonEmpty(existingTrimmed, "{}")
+	}
+	if existingTrimmed == "" || existingTrimmed == "{}" {
+		return incomingJSON
+	}
+	var existingSubject, incomingSubject inboxactivity.EngagementSubject
+	if json.Unmarshal([]byte(existingTrimmed), &existingSubject) != nil {
+		return incomingJSON
+	}
+	if json.Unmarshal([]byte(incomingTrimmed), &incomingSubject) != nil {
+		return existingJSON
+	}
+	if incomingSubject.Kind == "" {
+		incomingSubject.Kind = existingSubject.Kind
+	}
+	if incomingSubject.RemoteID == "" {
+		incomingSubject.RemoteID = existingSubject.RemoteID
+	}
+	if incomingSubject.URL == "" {
+		incomingSubject.URL = existingSubject.URL
+	}
+	if incomingSubject.Visibility == "" {
+		incomingSubject.Visibility = existingSubject.Visibility
+	}
+	if incomingSubject.Root == nil {
+		incomingSubject.Root = existingSubject.Root
+	}
+	if incomingSubject.Parent == nil {
+		incomingSubject.Parent = existingSubject.Parent
+	}
+	if incomingSubject.Review == nil {
+		incomingSubject.Review = existingSubject.Review
+	}
+	merged, err := json.Marshal(incomingSubject)
+	if err != nil {
+		return existingJSON
+	}
+	return string(merged)
 }
 
 func engagementItemFromComment(
@@ -853,10 +954,10 @@ func engagementItemFromComment(
 		ReviewReplyWrittenAt: existing.ReviewReplyWrittenAt,
 		SocialAccountID:      account.ID,
 		Platform:             account.Platform,
-		RemoteID:             textutil.FirstNonEmpty(existing.RemoteID, boundedText(comment.ID, 512)),
+		RemoteID:             textutil.FirstNonEmpty(existing.RemoteID, boundedText(comment.ID, 1000)),
 		NativeRemoteID:       inboxactivity.NativeIdentity(account.Platform, comment.ID),
-		ParentRemoteID:       boundedText(comment.ParentID, 512),
-		ConversationRemoteID: boundedText(comment.ConversationID, 512),
+		ParentRemoteID:       textutil.FirstNonEmpty(boundedText(comment.ParentID, 1000), existing.ParentRemoteID),
+		ConversationRemoteID: textutil.FirstNonEmpty(boundedText(comment.ConversationID, 512), existing.ConversationRemoteID),
 		AuthorRemoteID:       boundedText(comment.AuthorID, 512),
 		AuthorName:           boundedText(comment.AuthorName, 200),
 		AuthorHandle:         boundedText(comment.AuthorHandle, 200),
@@ -1586,6 +1687,24 @@ func (s *Service) hydrateEngagementProviderURLs(ctx context.Context, items []mod
 			items[index].PublicationThumbnailURL = cmp.Or(
 				hydration.thumbnails[rendition.ID], hydration.thumbnails[rendition.PublicationID],
 			)
+		} else if !renditionOK && items[index].ConversationRemoteID != "" {
+			if extState, ok := hydration.externalStates[externalPostKey{
+				workspaceID:     items[index].WorkspaceID,
+				socialAccountID: items[index].SocialAccountID,
+				externalPostID:  items[index].ConversationRemoteID,
+			}]; ok {
+				metadataFresh := true
+				if extState.Platform == "youtube" {
+					fetchedAt := firstNonZeroTime(extState.MetadataFetchedAt, extState.CreatedAt)
+					metadataFresh = !fetchedAt.IsZero() && fetchedAt.After(s.now().Add(-dataretention.YouTubeCacheAge))
+				}
+				if metadataFresh && items[index].PublicationExcerpt == "" && extState.PostExcerpt != "" {
+					items[index].PublicationExcerpt = boundedText(extState.PostExcerpt, 280)
+				}
+				if metadataFresh && items[index].ProviderPostURL == "" {
+					items[index].ProviderPostURL = safeExternalURL(extState.PostURL)
+				}
+			}
 		}
 		if json.Unmarshal([]byte(items[index].AttachmentsJSON), &items[index].Attachments) != nil {
 			items[index].Attachments = []models.EngagementAttachment{}
@@ -1594,10 +1713,17 @@ func (s *Service) hydrateEngagementProviderURLs(ctx context.Context, items []mod
 	return nil
 }
 
+type externalPostKey struct {
+	workspaceID     string
+	socialAccountID string
+	externalPostID  string
+}
+
 type engagementHydrationContext struct {
-	renditions   map[string]models.Rendition
-	accounts     map[string]models.SocialAccount
-	publications map[string]models.Publication
+	renditions     map[string]models.Rendition
+	accounts       map[string]models.SocialAccount
+	publications   map[string]models.Publication
+	externalStates map[externalPostKey]models.ExternalPostEngagementSyncState
 	// thumbnails holds the first picture of a rendition or publication, by its ID.
 	thumbnails map[string]string
 }
@@ -1607,18 +1733,52 @@ func (s *Service) loadEngagementHydrationContext(
 	items []models.EngagementItem,
 ) (engagementHydrationContext, error) {
 	renditionIDs := make([]string, 0, len(items))
+	seenRenditions := make(map[string]struct{}, len(items))
 	accountIDs := make([]string, 0, len(items))
+	seenAccounts := make(map[string]struct{}, len(items))
+	extKeys := make([]externalPostKey, 0, len(items))
+	seenExtKeys := make(map[externalPostKey]struct{}, len(items))
+	extWorkspaceIDs := make([]string, 0, 1)
+	seenExtWorkspaces := make(map[string]struct{}, 1)
 	for _, item := range items {
-		renditionIDs = append(renditionIDs, item.RenditionID)
-		accountIDs = append(accountIDs, item.SocialAccountID)
+		if item.RenditionID != "" {
+			if _, ok := seenRenditions[item.RenditionID]; !ok {
+				seenRenditions[item.RenditionID] = struct{}{}
+				renditionIDs = append(renditionIDs, item.RenditionID)
+			}
+		} else if item.WorkspaceID != "" && item.SocialAccountID != "" && item.ConversationRemoteID != "" {
+			key := externalPostKey{
+				workspaceID:     item.WorkspaceID,
+				socialAccountID: item.SocialAccountID,
+				externalPostID:  item.ConversationRemoteID,
+			}
+			if _, ok := seenExtKeys[key]; !ok {
+				seenExtKeys[key] = struct{}{}
+				extKeys = append(extKeys, key)
+			}
+			if _, ok := seenExtWorkspaces[item.WorkspaceID]; !ok {
+				seenExtWorkspaces[item.WorkspaceID] = struct{}{}
+				extWorkspaceIDs = append(extWorkspaceIDs, item.WorkspaceID)
+			}
+		}
+		if item.SocialAccountID != "" {
+			if _, ok := seenAccounts[item.SocialAccountID]; !ok {
+				seenAccounts[item.SocialAccountID] = struct{}{}
+				accountIDs = append(accountIDs, item.SocialAccountID)
+			}
+		}
 	}
 	var renditions []models.Rendition
-	if err := s.db.NewSelect().Model(&renditions).Where("id IN (?)", bun.List(renditionIDs)).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return engagementHydrationContext{}, fmt.Errorf("load engagement renditions: %w", err)
+	if len(renditionIDs) > 0 {
+		if err := s.db.NewSelect().Model(&renditions).Where("id IN (?)", bun.List(renditionIDs)).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return engagementHydrationContext{}, fmt.Errorf("load engagement renditions: %w", err)
+		}
 	}
 	var accounts []models.SocialAccount
-	if err := s.db.NewSelect().Model(&accounts).Where("id IN (?)", bun.List(accountIDs)).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return engagementHydrationContext{}, fmt.Errorf("load engagement accounts: %w", err)
+	if len(accountIDs) > 0 {
+		if err := s.db.NewSelect().Model(&accounts).Where("id IN (?)", bun.List(accountIDs)).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return engagementHydrationContext{}, fmt.Errorf("load engagement accounts: %w", err)
+		}
 	}
 	renditionByID := make(map[string]models.Rendition, len(renditions))
 	publicationIDs := make([]string, 0, len(renditions))
@@ -1640,15 +1800,38 @@ func (s *Service) loadEngagementHydrationContext(
 	for _, account := range accounts {
 		accountByID[account.ID] = account
 	}
+	externalStatesByKey := make(map[externalPostKey]models.ExternalPostEngagementSyncState)
+	if len(extKeys) > 0 {
+		var extStates []models.ExternalPostEngagementSyncState
+		extQuery := s.db.NewSelect().Model(&extStates).
+			Where("workspace_id IN (?)", bun.List(extWorkspaceIDs)).
+			WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
+				for _, key := range extKeys {
+					sq = sq.WhereOr("(workspace_id = ? AND social_account_id = ? AND external_post_id = ?)", key.workspaceID, key.socialAccountID, key.externalPostID)
+				}
+				return sq
+			})
+		if err := extQuery.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return engagementHydrationContext{}, fmt.Errorf("load external engagement post states: %w", err)
+		}
+		for _, state := range extStates {
+			externalStatesByKey[externalPostKey{
+				workspaceID:     state.WorkspaceID,
+				socialAccountID: state.SocialAccountID,
+				externalPostID:  state.ExternalPostID,
+			}] = state
+		}
+	}
 	thumbnails, err := s.loadPostThumbnails(ctx, renditionIDs, publicationIDs)
 	if err != nil {
 		return engagementHydrationContext{}, err
 	}
 	return engagementHydrationContext{
-		thumbnails:   thumbnails,
-		renditions:   renditionByID,
-		accounts:     accountByID,
-		publications: publicationByID,
+		thumbnails:     thumbnails,
+		renditions:     renditionByID,
+		accounts:       accountByID,
+		publications:   publicationByID,
+		externalStates: externalStatesByKey,
 	}, nil
 }
 
@@ -1772,7 +1955,85 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 	for _, feed := range feeds {
 		states = append(states, models.EngagementSyncState{ID: "engagement:account:" + feed.SocialAccountID + ":" + feed.Feed, Feed: feed.Feed, WorkspaceID: feed.WorkspaceID, SocialAccountID: feed.SocialAccountID, Platform: feed.Platform, Status: feed.Status, ErrorCode: feed.ErrorCode, ErrorMessage: feed.ErrorMessage, LastAttemptedAt: feed.LastAttemptedAt, LastSuccessAt: feed.LastSuccessAt, NextSyncAt: feed.NextSyncAt})
 	}
+	var failingExternalPosts []models.ExternalPostEngagementSyncState
+	if err := s.db.NewSelect().Model(&failingExternalPosts).
+		Join("JOIN social_accounts AS account ON account.id = external_post_engagement_sync_state.social_account_id AND account.is_active").
+		Join("JOIN account_external_comment_settings AS ecs ON ecs.social_account_id = external_post_engagement_sync_state.social_account_id AND ecs.enabled").
+		Where("external_post_engagement_sync_state.workspace_id = ?", workspaceID).
+		Where("external_post_engagement_sync_state.status NOT IN ('ok', 'pending', 'disabled', 'unsupported')").
+		Order("external_post_engagement_sync_state.platform ASC", "external_post_engagement_sync_state.social_account_id ASC", "external_post_engagement_sync_state.updated_at DESC", "external_post_engagement_sync_state.id ASC").
+		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if len(failingExternalPosts) > 0 {
+		worstByAccount := make(map[string]models.ExternalPostEngagementSyncState)
+		accountOrder := make([]string, 0)
+		for _, postState := range failingExternalPosts {
+			current, exists := worstByAccount[postState.SocialAccountID]
+			if !exists {
+				worstByAccount[postState.SocialAccountID] = postState
+				accountOrder = append(accountOrder, postState.SocialAccountID)
+				continue
+			}
+			if externalSyncFailureRank(postState.Status) > externalSyncFailureRank(current.Status) {
+				worstByAccount[postState.SocialAccountID] = postState
+			}
+		}
+		extFeedIdx := make(map[string]int)
+		for idx, st := range states {
+			if st.Feed == platform.AccountActivityFeedExternalComments {
+				extFeedIdx[st.SocialAccountID] = idx
+			}
+		}
+		for _, accountID := range accountOrder {
+			worst := worstByAccount[accountID]
+			if idx, ok := extFeedIdx[accountID]; ok {
+				if externalSyncFailureRank(worst.Status) > externalSyncFailureRank(states[idx].Status) {
+					states[idx].Status = worst.Status
+					states[idx].ErrorCode = worst.ErrorCode
+					states[idx].ErrorMessage = worst.ErrorMessage
+					states[idx].LastAttemptedAt = firstNonZeroTime(worst.LastAttemptedAt, states[idx].LastAttemptedAt)
+					states[idx].NextSyncAt = worst.NextSyncAt
+				}
+				continue
+			}
+			states = append(states, models.EngagementSyncState{
+				ID:              "engagement:account:" + worst.SocialAccountID + ":" + platform.AccountActivityFeedExternalComments,
+				Feed:            platform.AccountActivityFeedExternalComments,
+				WorkspaceID:     worst.WorkspaceID,
+				SocialAccountID: worst.SocialAccountID,
+				Platform:        worst.Platform,
+				Status:          worst.Status,
+				ErrorCode:       worst.ErrorCode,
+				ErrorMessage:    worst.ErrorMessage,
+				LastAttemptedAt: worst.LastAttemptedAt,
+				LastSuccessAt:   worst.LastSuccessAt,
+				NextSyncAt:      worst.NextSyncAt,
+			})
+		}
+	}
 	return states, nil
+}
+
+func externalSyncFailureRank(status string) int {
+	switch status {
+	case "permission_required":
+		return 6
+	case "budget_exhausted":
+		return 5
+	case "rate_limited":
+		return 4
+	case "failed":
+		return 3
+	case "temporarily_unavailable":
+		return 2
+	case "not_found":
+		return 1
+	case "", "ok", "pending", "disabled", "unsupported":
+		return 0
+	default:
+		return 1
+	}
 }
 
 // StateChange sets the Workspace-shared inbox state of items. Nil fields keep
@@ -2127,7 +2388,7 @@ func firstNonZeroTime(values ...time.Time) time.Time {
 	return time.Time{}
 }
 
-func engagementCadence(publishedAt, now time.Time, empty bool) time.Duration {
+func engagementCadence(account models.SocialAccount, publishedAt, now time.Time, empty bool) time.Duration {
 	age := now.Sub(publishedAt)
 	switch {
 	case publishedAt.IsZero() || age > 30*24*time.Hour:
@@ -2136,6 +2397,9 @@ func engagementCadence(publishedAt, now time.Time, empty bool) time.Duration {
 		}
 		return 24 * time.Hour
 	case age < 24*time.Hour:
+		if account.PublishingConnectionID != "" {
+			return 10 * time.Minute
+		}
 		return 5 * time.Minute
 	case age < 7*24*time.Hour:
 		return 30 * time.Minute
@@ -2239,15 +2503,21 @@ func boundedText(value string, limit int) string {
 }
 
 func (s *Service) saveEngagementItem(ctx context.Context, tx bun.Tx, item models.EngagementItem) error {
-	_, err := tx.NewInsert().Model(&item).
+	_, err := s.saveEngagementItemWithOptions(ctx, tx, &item, false, false, item.UpdatedAt)
+	return err
+}
+
+func (s *Service) saveEngagementItemWithOptions(ctx context.Context, tx bun.Tx, item *models.EngagementItem, markBackfilled, suppressTriage bool, now time.Time) (bool, error) {
+	var inserted bool
+	err := tx.NewInsert().Model(item).
 		On("CONFLICT (social_account_id, remote_id) DO UPDATE").
 		Set("parent_remote_id = EXCLUDED.parent_remote_id").
 		Set("rendition_id = COALESCE(EXCLUDED.rendition_id, engagement_item.rendition_id)").
 		Set("native_remote_id = EXCLUDED.native_remote_id").
 		Set("kind = EXCLUDED.kind").
-		Set("subject_json = EXCLUDED.subject_json").
+		Set("subject_json = CASE WHEN NULLIF(NULLIF(EXCLUDED.subject_json::text, ''), '{}') IS NOT NULL THEN EXCLUDED.subject_json ELSE engagement_item.subject_json END").
 		Set("review_reply_check_at = EXCLUDED.review_reply_check_at").
-		Set("conversation_remote_id = EXCLUDED.conversation_remote_id").
+		Set("conversation_remote_id = COALESCE(NULLIF(EXCLUDED.conversation_remote_id, ''), engagement_item.conversation_remote_id)").
 		Set("author_remote_id = EXCLUDED.author_remote_id").
 		Set("author_name = EXCLUDED.author_name").
 		Set("author_handle = EXCLUDED.author_handle").
@@ -2267,22 +2537,31 @@ func (s *Service) saveEngagementItem(ctx context.Context, tx bun.Tx, item models
 		Set("remote_created_at = EXCLUDED.remote_created_at").
 		Set("last_seen_at = EXCLUDED.last_seen_at").
 		Set("updated_at = EXCLUDED.updated_at").
-		Returning("id, created_at").Exec(ctx)
-	if err == nil {
+		Returning("id, created_at, (xmax = 0)").
+		Scan(ctx, &item.ID, &item.CreatedAt, &inserted)
+	if err != nil {
+		return false, err
+	}
+	if markBackfilled && inserted {
+		if _, err := tx.NewRaw(
+			"INSERT INTO engagement_item_backfills (engagement_item_id, workspace_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+			item.ID, item.WorkspaceID, firstNonZeroTime(now, s.now()),
+		).Exec(ctx); err != nil {
+			return false, err
+		}
+	}
+	if !suppressTriage && !markBackfilled {
 		// Isolate optional triage enqueue inside a savepoint so a triage-only
 		// failure never rolls back Inbox comment persistence or notifications.
 		if _, spErr := tx.ExecContext(ctx, "SAVEPOINT comment_triage"); spErr == nil {
-			if triageErr := s.enqueueCommentTriage(ctx, tx, item); triageErr != nil {
+			if triageErr := s.enqueueCommentTriage(ctx, tx, *item); triageErr != nil {
 				log.Printf("engagement: skip comment triage enqueue for %s: %v", item.ID, triageErr)
 				_, _ = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT comment_triage")
 			}
 			_, _ = tx.ExecContext(ctx, "RELEASE SAVEPOINT comment_triage")
 		}
 	}
-	if err == nil {
-		err = appendEngagementChange(ctx, tx, item)
-	}
-	return err
+	return inserted, appendEngagementChange(ctx, tx, *item)
 }
 
 func (s *Service) beginEngagementWrite(control *providerwrite.Control, item *models.EngagementItem, input engagementActionJob, account models.SocialAccount, authority *activityAuthority) error {

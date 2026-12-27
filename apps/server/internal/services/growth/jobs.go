@@ -136,13 +136,13 @@ func (s *Service) handleDiscovery(ctx context.Context, p growthDiscoveryPayload)
 		s.recordDiscoveryFailure(ctx, state, "feature_disabled", "feature_disabled", "Grow is disabled for this account.")
 		return fmt.Errorf("grow is disabled for this account")
 	}
-	token, err := s.tokenSource.GetValidAccessToken(ctx, account.ID)
+	adapter, err := s.growthDiscovererForAccount(account)
 	if err != nil {
 		status, code, msg := classifyGrowthError(err)
 		s.recordDiscoveryFailure(ctx, state, status, code, msg)
 		return err
 	}
-	adapter, err := s.growthDiscovererForAccount(account)
+	token, err := s.tokenSource.GetValidAccessToken(ctx, account.ID)
 	if err != nil {
 		status, code, msg := classifyGrowthError(err)
 		s.recordDiscoveryFailure(ctx, state, status, code, msg)
@@ -366,12 +366,12 @@ func (s *Service) ensureFollowEnabled(ctx context.Context, rec *models.GrowthRec
 }
 
 func (s *Service) resolveFollowProvider(ctx context.Context, rec *models.GrowthRecommendation, account models.SocialAccount) (string, platform.GrowthFollower, error) {
-	token, err := s.tokenSource.GetValidAccessToken(ctx, account.ID)
+	adapter, err := s.growthFollowerForAccount(account)
 	if err != nil {
 		status, code, msg := classifyGrowthError(err)
 		return "", nil, s.persistFollowFailure(ctx, rec, status, code, msg)
 	}
-	adapter, err := s.growthFollowerForAccount(account)
+	token, err := s.tokenSource.GetValidAccessToken(ctx, account.ID)
 	if err != nil {
 		status, code, msg := classifyGrowthError(err)
 		return "", nil, s.persistFollowFailure(ctx, rec, status, code, msg)

@@ -16,15 +16,16 @@ import (
 var mastodonHTMLTags = regexp.MustCompile(`<[^>]+>`)
 
 type mastodonMessageStatus struct {
-	ID          string `json:"id"`
-	URL         string `json:"url"`
-	Visibility  string `json:"visibility"`
-	InReplyToID string `json:"in_reply_to_id"`
-	Content     string `json:"content"`
-	CreatedAt   string `json:"created_at"`
-	EditedAt    string `json:"edited_at"`
-	Favourited  bool   `json:"favourited"`
-	Account     struct {
+	ID                 string `json:"id"`
+	URL                string `json:"url"`
+	Visibility         string `json:"visibility"`
+	InReplyToID        string `json:"in_reply_to_id"`
+	InReplyToAccountID string `json:"in_reply_to_account_id"`
+	Content            string `json:"content"`
+	CreatedAt          string `json:"created_at"`
+	EditedAt           string `json:"edited_at"`
+	Favourited         bool   `json:"favourited"`
+	Account            struct {
 		ID          string `json:"id"`
 		Acct        string `json:"acct"`
 		DisplayName string `json:"display_name"`

@@ -329,3 +329,384 @@ func TestFirstSyncFindsReplyWindowBeyondNewestPage(t *testing.T) {
 	require.Len(t, page.Conversations, 1)
 	require.Equal(t, inbound.Add(24*time.Hour), page.Conversations[0].ReplyWindowExpiresAt)
 }
+
+func TestAccountAnalyticsPullsAllAccountAndPeriodMetrics(t *testing.T) {
+	start := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	f := mockAccount(t, "x",
+		exchange{
+			request: "GET /v2/metrics/accounts?accountId=dest&fromDate=2026-11-01&toDate=2026-12-01",
+			status:  200,
+			body: `{
+				"meta": {"fromDate": "2026-11-01", "toDate": "2026-12-01"},
+				"data": [{
+					"accountId": "dest",
+					"profileId": "p1",
+					"platform": "twitter",
+					"metrics": {
+						"followers": 1200,
+						"following": 140,
+						"tweetCount": 310,
+						"listedCount": 18,
+						"boardCount": 4,
+						"monthlyViews": 9500,
+						"channelViews": 50000,
+						"profileLikes": 4200,
+						"impressions": 84000,
+						"reach": 41000,
+						"views": 12500,
+						"likes": 910,
+						"comments": 75,
+						"shares": 62,
+						"saves": 31,
+						"clicks": 204,
+						"engagement": 1078,
+						"postCount": 19,
+						"followersGrowth": -12,
+						"engagementRate": 4.75,
+						"followersGrowthPercent": -0.99
+					}
+				}]
+			}`,
+		},
+		exchange{
+			request: "GET /v2/metrics/posts?platformPostId=123",
+			status:  200,
+			body:    `{"data":[{"accountId":"dest","profileId":"p1","platform":"twitter","platformPostId":"123","syncStatus":"synced","metrics":{"likes":6,"engagement":8}}]}`,
+		},
+	)
+
+	measurements, err := f.FetchAccountAnalyticsMeasurements(t.Context(), "", platform.AccountAnalyticsRequest{
+		AccountID:            "user",
+		ReportingPeriodStart: start,
+		ReportingPeriodEnd:   end,
+	})
+	require.NoError(t, err)
+	values, metadata, err := measurements.ValuesAndMetadata("zernio")
+	require.NoError(t, err)
+	require.Equal(t, platform.AnalyticsValues{
+		platform.MetricFollowers:   1200,
+		platform.MetricFollowing:   140,
+		platform.MetricPosts:       310,
+		"listed_count":             18,
+		"board_count":              4,
+		"monthly_views":            9500,
+		"channel_views":            50000,
+		"profile_likes":            4200,
+		platform.MetricImpressions: 84000,
+		platform.MetricReach:       41000,
+		platform.MetricViews:       12500,
+		platform.MetricLikes:       910,
+		platform.MetricComments:    75,
+		platform.MetricShares:      62,
+		platform.MetricSaves:       31,
+		platform.MetricClicks:      204,
+		platform.MetricEngagements: 1078,
+		"period_posts":             19,
+		"followers_growth":         -12,
+		"engagement_rate":          475,
+		"followers_growth_percent": -99,
+	}, values)
+
+	require.Equal(t, platform.AnalyticsMetricAggregationCurrentSnapshot, metadata[platform.MetricFollowers].Aggregation)
+	require.Equal(t, platform.AnalyticsMetricAggregationCurrentSnapshot, metadata[platform.MetricPosts].Aggregation)
+	require.Equal(t, platform.AnalyticsMetricAggregationLifetimeTotal, metadata["channel_views"].Aggregation)
+	require.Equal(t, platform.AnalyticsMetricAggregationReportingPeriodTotal, metadata[platform.MetricImpressions].Aggregation)
+	require.Equal(t, platform.AnalyticsMetricAggregationReportingPeriodTotal, metadata["followers_growth"].Aggregation)
+	require.Equal(t, platform.AnalyticsMetricUnitBasisPoints, metadata["engagement_rate"].Unit)
+	require.Equal(t, platform.AnalyticsMetricAggregationReportingPeriodAverage, metadata["engagement_rate"].Aggregation)
+	require.Equal(t, platform.AnalyticsMetricUnitBasisPoints, metadata["followers_growth_percent"].Unit)
+	require.NotNil(t, metadata[platform.MetricImpressions].PeriodStart)
+	require.NotNil(t, metadata[platform.MetricImpressions].PeriodEnd)
+	require.Equal(t, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), *metadata[platform.MetricImpressions].PeriodStart)
+	require.Equal(t, time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), *metadata[platform.MetricImpressions].PeriodEnd)
+
+	content, err := f.FetchContentAnalyticsMeasurements(t.Context(), "", platform.ContentAnalyticsRequest{AccountID: "user", ExternalIDs: []string{"123"}})
+	require.NoError(t, err)
+	contentValues, contentMeta, err := content.ValuesAndMetadata("zernio")
+	require.NoError(t, err)
+	require.Equal(t, platform.AnalyticsValues{platform.MetricLikes: 6, platform.MetricEngagements: 8}, contentValues)
+	require.Equal(t, platform.AnalyticsMetricAggregationLifetimeTotal, contentMeta[platform.MetricEngagements].Aggregation)
+	require.Equal(t, "zernio", contentMeta[platform.MetricEngagements].Source)
+}
+
+func TestListCommentedPostsDiscovery(t *testing.T) {
+	since := time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC)
+
+	t.Run("passes platform param, skips ads and foreign rows, preserves empty page with hasMore", func(t *testing.T) {
+		f := mockAccount(t, "x",
+			exchange{
+				request: "GET /v2/comments/posts?accountId=dest&limit=50&minComments=1&platform=twitter&since=2026-12-20T15%3A00%3A00Z&view=summary",
+				status:  200,
+				body: `{
+					"data": [],
+					"pagination": {"hasMore": true, "nextCursor": "page_2"},
+					"meta": {"accountsQueried": 1, "accountsFailed": 0, "failedAccounts": []}
+				}`,
+			},
+			exchange{
+				request: "GET /v2/comments/posts?accountId=dest&cursor=page_2&limit=50&minComments=1&platform=twitter&since=2026-12-20T15%3A00%3A00Z&view=summary",
+				status:  200,
+				body: `{
+					"data": [
+						{"id": "ad_123:feed", "accountId": "dest", "platform": "twitter", "isAd": true, "commentCount": 9},
+						{"id": "999", "accountId": "other", "platform": "twitter", "commentCount": 3},
+						{"id": "888", "accountId": "dest", "platform": "instagram", "commentCount": 3},
+						{"id": "bad id", "accountId": "dest", "platform": "twitter", "commentCount": 3},
+						{"id": "189000111", "accountId": "dest", "platform": "twitter", "content": "Hello world", "permalink": "https://x.com/founder/status/189000111?s=20", "createdTime": "2026-12-21T10:00:00+0000", "commentCount": 4},
+						{"id": "189000222", "accountId": "dest", "platform": "twitter", "content": "Unsafe link", "permalink": "javascript:alert(1)", "createdTime": "2026-12-22T10:00:00Z", "commentCount": 2}
+					],
+					"pagination": {"hasMore": false},
+					"meta": {"accountsQueried": 1, "accountsFailed": 0, "failedAccounts": []}
+				}`,
+			},
+		)
+
+		first, err := f.ListCommentedPosts(t.Context(), since, "")
+		require.NoError(t, err)
+		require.Empty(t, first.Posts)
+		require.True(t, first.HasMore)
+		require.Equal(t, "page_2", first.NextCursor)
+
+		second, err := f.ListCommentedPosts(t.Context(), since, first.NextCursor)
+		require.NoError(t, err)
+		require.False(t, second.HasMore)
+		require.Empty(t, second.NextCursor)
+		require.Len(t, second.Posts, 2)
+		require.Equal(t, CommentedPost{
+			ID:           "189000111",
+			AccountID:    "dest",
+			Platform:     "x",
+			Content:      "Hello world",
+			Permalink:    "https://x.com/founder/status/189000111",
+			CreatedTime:  time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC),
+			CommentCount: 4,
+		}, second.Posts[0])
+		require.Equal(t, CommentedPost{
+			ID:           "189000222",
+			AccountID:    "dest",
+			Platform:     "x",
+			Content:      "Unsafe link",
+			Permalink:    "",
+			CreatedTime:  time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC),
+			CommentCount: 2,
+		}, second.Posts[1])
+	})
+
+	t.Run("failed account in meta on HTTP 200 fails closed only for our account or malformed/incomplete meta", func(t *testing.T) {
+		for _, body := range []string{
+			`{"data":[],"pagination":{"hasMore":false},"meta":{"accountsFailed":1,"failedAccounts":[]}}`,
+			`{"data":[],"pagination":{"hasMore":false},"meta":{"accountsFailed":0,"failedAccounts":[{"accountId":"dest"}]}}`,
+			`{"data":[],"pagination":{"hasMore":false},"meta":{"accountsFailed":2,"failedAccounts":[{"accountId":"other"}]}}`,
+			`{"data":[],"pagination":{"hasMore":false},"meta":{"accountsFailed":1,"failedAccounts":[{}]}}`,
+			`{"data":[],"pagination":{"hasMore":false},"meta":{"accountsFailed":1,"failedAccounts":[{"accountId":"   "}]}}`,
+			`{"data":[],"pagination":{"hasMore":false},"meta":{"accountsFailed":1,"failedAccounts":["bad-entry"]}}`,
+		} {
+			f := mockAccount(t, "instagram", exchange{
+				request: "GET /v2/comments/posts?accountId=dest&limit=50&minComments=1&platform=instagram&view=summary",
+				status:  200,
+				body:    body,
+			})
+			page, err := f.ListCommentedPosts(t.Context(), time.Time{}, "")
+			require.ErrorIs(t, err, errResponse, "body=%s", body)
+			require.Empty(t, page)
+		}
+
+		// Unrelated failed account is ignored.
+		f := mockAccount(t, "instagram", exchange{
+			request: "GET /v2/comments/posts?accountId=dest&limit=50&minComments=1&platform=instagram&view=summary",
+			status:  200,
+			body:    `{"data":[{"id":"p1","accountId":"dest","platform":"instagram","content":"kept","commentCount":2}],"pagination":{"hasMore":false},"meta":{"accountsFailed":1,"failedAccounts":[{"accountId":"other"}]}}`,
+		})
+		page, err := f.ListCommentedPosts(t.Context(), time.Time{}, "")
+		require.NoError(t, err)
+		require.Len(t, page.Posts, 1)
+		require.Equal(t, "p1", page.Posts[0].ID)
+	})
+
+	t.Run("lenient createdTime ignores malformed skipped rows and parses unix or RFC3339 timestamps", func(t *testing.T) {
+		f := mockAccount(t, "instagram", exchange{
+			request: "GET /v2/comments/posts?accountId=dest&limit=50&minComments=1&platform=instagram&view=summary",
+			status:  200,
+			body: `{
+				"data": [
+					{"id": "ad:1", "accountId": "dest", "platform": "instagram", "isAd": true, "createdTime": {"unexpected": true}, "commentCount": 5},
+					{"id": "foreign", "accountId": "other", "platform": "instagram", "createdTime": "not-a-date", "commentCount": 5},
+					{"id": "unix_sec", "accountId": "dest", "platform": "instagram", "createdTime": 1766311200, "commentCount": 1},
+					{"id": "unix_ms", "accountId": "dest", "platform": "instagram", "createdTime": 1766311200000, "commentCount": 1},
+					{"id": "unix_str", "accountId": "dest", "platform": "instagram", "createdTime": "1766311200", "commentCount": 1},
+					{"id": "bad_kept", "accountId": "dest", "platform": "instagram", "createdTime": "not-a-date", "commentCount": 1}
+				],
+				"pagination": {"hasMore": false}
+			}`,
+		})
+		page, err := f.ListCommentedPosts(t.Context(), time.Time{}, "")
+		require.NoError(t, err)
+		require.Len(t, page.Posts, 4)
+		wantTime := time.Unix(1766311200, 0).UTC()
+		require.Equal(t, wantTime, page.Posts[0].CreatedTime)
+		require.Equal(t, wantTime, page.Posts[1].CreatedTime)
+		require.Equal(t, wantTime, page.Posts[2].CreatedTime)
+		require.True(t, page.Posts[3].CreatedTime.IsZero())
+	})
+
+	t.Run("oversized cursor and whitespace nextCursor fail closed", func(t *testing.T) {
+		f := mockAccount(t, "instagram")
+		_, err := f.ListCommentedPosts(t.Context(), time.Time{}, strings.Repeat("c", 4097))
+		require.ErrorIs(t, err, errRequest)
+
+		require.False(t, (pagination{HasMore: true, NextCursor: "   "}).valid(""))
+		require.False(t, (pagination{HasMore: false, NextCursor: "   "}).valid(""))
+		require.True(t, (pagination{HasMore: true, NextCursor: "next"}).valid(""))
+		require.True(t, (pagination{HasMore: false, NextCursor: ""}).valid(""))
+	})
+
+	t.Run("disabled engagement returns ErrForbidden", func(t *testing.T) {
+		f := mockAccount(t, "pinterest")
+		_, err := f.ListCommentedPosts(t.Context(), time.Time{}, "")
+		require.ErrorIs(t, err, ErrForbidden)
+	})
+
+	t.Run("secret echo fails closed", func(t *testing.T) {
+		f := mockAccount(t, "instagram", exchange{
+			request: "GET /v2/comments/posts?accountId=dest&limit=50&minComments=1&platform=instagram&view=summary",
+			status:  200,
+			body:    `{"data":[{"id":"p1","accountId":"dest","platform":"instagram","content":"leaked s\u0065cret","commentCount":1}],"pagination":{"hasMore":false}}`,
+		})
+		_, err := f.ListCommentedPosts(t.Context(), time.Time{}, "")
+		require.ErrorIs(t, err, errResponse)
+	})
+}
+
+func TestCommentRepliesHasMoreAndThreadBudgetTruncation(t *testing.T) {
+	t.Run("RepliesHasMore omitted or false does not fetch child replies", func(t *testing.T) {
+		f := mockAccount(t, "facebook", exchange{
+			request: "GET /v2/comments?accountId=dest&limit=100&postId=post",
+			status:  200,
+			body: `{"pagination":{"hasMore":false},"data":[
+				{"platform":"facebook","id":"dest:post:1","message":"Omitted field"},
+				{"platform":"facebook","id":"dest:post:2","message":"Explicit false","repliesHasMore":false}
+			]}`,
+		})
+		comments, err := f.ListComments(t.Context(), "", "user", "post")
+		require.NoError(t, err)
+		require.Len(t, comments, 2)
+	})
+
+	t.Run("exhausting 32-page budget returns collected comments with platform.ErrCommentThreadTruncated", func(t *testing.T) {
+		steps := make([]exchange, 0, 32)
+		for i := range 32 {
+			req := "GET /v2/comments?accountId=dest&limit=100&postId=huge"
+			if i > 0 {
+				req = "GET /v2/comments?accountId=dest&cursor=p" + string(rune('a'+i/26)) + string(rune('a'+i%26)) + "&limit=100&postId=huge"
+			}
+			next := "p" + string(rune('a'+(i+1)/26)) + string(rune('a'+(i+1)%26))
+			steps = append(steps, exchange{
+				request: req,
+				status:  200,
+				body:    `{"pagination":{"hasMore":true,"nextCursor":"` + next + `"},"data":[{"platform":"instagram","id":"dest:huge:c` + next + `","message":"hi"}]}`,
+			})
+		}
+		f := mockAccount(t, "instagram", steps...)
+		comments, err := f.ListComments(t.Context(), "", "user", "huge")
+		require.ErrorIs(t, err, ErrCommentThreadTruncated)
+		require.ErrorIs(t, err, platform.ErrCommentThreadTruncated)
+		require.Len(t, comments, 32)
+	})
+
+	t.Run("collects all top-level comments on page before fetching deep reply follow-ups", func(t *testing.T) {
+		steps := make([]exchange, 0, 32)
+		// Page 1 uses 1 page of budget and has 3 top-level comments, where comment #1 has deep replies.
+		steps = append(steps, exchange{
+			request: "GET /v2/comments?accountId=dest&limit=100&postId=post",
+			status:  200,
+			body: `{"pagination":{"hasMore":false},"data":[
+				{"platform":"instagram","id":"dest:post:c1","message":"first","repliesHasMore":true,"replies":[{"platform":"instagram","id":"dest:post:c1r0","message":"inline"}]},
+				{"platform":"instagram","id":"dest:post:c2","message":"second"},
+				{"platform":"instagram","id":"dest:post:c3","message":"third"}
+			]}`,
+		})
+		// Follow-up replies for c1 consume all remaining 31 pages of budget and still have hasMore=true.
+		for i := range 31 {
+			req := "GET /v2/comments?accountId=dest&limit=100&parentCommentId=dest%3Apost%3Ac1&postId=post"
+			if i > 0 {
+				req = "GET /v2/comments?accountId=dest&cursor=r" + string(rune('a'+i/26)) + string(rune('a'+i%26)) + "&limit=100&parentCommentId=dest%3Apost%3Ac1&postId=post"
+			}
+			next := "r" + string(rune('a'+(i+1)/26)) + string(rune('a'+(i+1)%26))
+			steps = append(steps, exchange{
+				request: req,
+				status:  200,
+				body:    `{"pagination":{"hasMore":true,"nextCursor":"` + next + `"},"data":[{"platform":"instagram","id":"dest:post:rep_` + next + `","message":"reply"}]}`,
+			})
+		}
+		f := mockAccount(t, "instagram", steps...)
+		comments, err := f.ListComments(t.Context(), "", "user", "post")
+		require.ErrorIs(t, err, platform.ErrCommentThreadTruncated)
+		// 4 items from page 1 (c1, c1r0, c2, c3) + 31 paginated replies = 35 comments.
+		require.Len(t, comments, 35)
+		require.Equal(t, "dest:post:c1", comments[0].ID)
+		require.Equal(t, "dest:post:c1r0", comments[1].ID)
+		require.Equal(t, "dest:post:c2", comments[2].ID)
+		require.Equal(t, "dest:post:c3", comments[3].ID)
+	})
+
+	t.Run("collect validates parentId and commentID validates trailing colons and URN/AT-URI suffixes", func(t *testing.T) {
+		for _, badParent := range []string{
+			"dest:post:c1",      // self-parent
+			"dest:post:",        // empty comment suffix
+			"dest:post:bad id",  // invalid characters
+			"other:post:parent", // foreign account
+		} {
+			f := mockAccount(t, "instagram", exchange{
+				request: "GET /v2/comments?accountId=dest&limit=100&postId=post",
+				status:  200,
+				body:    `{"pagination":{"hasMore":false},"data":[{"platform":"instagram","id":"dest:post:c1","parentId":"` + badParent + `","message":"hi"}]}`,
+			})
+			rows, err := f.ListComments(t.Context(), "", "user", "post")
+			require.ErrorIs(t, err, errResponse, "parentId=%q", badParent)
+			require.Nil(t, rows)
+		}
+
+		f := mockAccount(t, "linkedin")
+		require.True(t, f.commentID("dest:post:1"))
+		require.True(t, f.commentID("dest:urn:li:share:123:cmt_1"))
+		require.True(t, f.commentID("dest:urn:li:ugcPost:123:urn:li:comment:(urn:li:ugcPost:123,456)"))
+		require.True(t, f.commentID("dest:at://did:plc:abc/app.bsky.feed.post/3k1:rkey1"))
+		require.True(t, f.commentID("dest:at://did:plc:abc/app.bsky.feed.post/3k1:at://did:plc:def/app.bsky.feed.post/3k2"))
+
+		for _, badID := range []string{
+			"dest:post:1:",
+			"dest:post:",
+			"dest:urn:li:share:123",
+			"dest:urn:li:share:123:",
+			"dest:urn:li:ugcPost:123",
+			"dest:at://did:plc:abc/app.bsky.feed.post/3k1",
+			"dest:at://did:plc:abc/app.bsky.feed.post/3k1:",
+		} {
+			require.False(t, f.commentID(badID), "expected commentID rejected: %q", badID)
+		}
+	})
+
+	t.Run("cursor cycle fails closed with errResponse", func(t *testing.T) {
+		f := mockAccount(t, "instagram",
+			exchange{
+				request: "GET /v2/comments?accountId=dest&limit=100&postId=loop",
+				status:  200,
+				body:    `{"pagination":{"hasMore":true,"nextCursor":"c1"},"data":[{"platform":"instagram","id":"dest:loop:1","message":"one"}]}`,
+			},
+			exchange{
+				request: "GET /v2/comments?accountId=dest&cursor=c1&limit=100&postId=loop",
+				status:  200,
+				body:    `{"pagination":{"hasMore":true,"nextCursor":"c2"},"data":[{"platform":"instagram","id":"dest:loop:2","message":"two"}]}`,
+			},
+			exchange{
+				request: "GET /v2/comments?accountId=dest&cursor=c2&limit=100&postId=loop",
+				status:  200,
+				body:    `{"pagination":{"hasMore":true,"nextCursor":"c1"},"data":[{"platform":"instagram","id":"dest:loop:3","message":"three"}]}`,
+			},
+		)
+		comments, err := f.ListComments(t.Context(), "", "user", "loop")
+		require.ErrorIs(t, err, errResponse)
+		require.Nil(t, comments)
+	})
+}

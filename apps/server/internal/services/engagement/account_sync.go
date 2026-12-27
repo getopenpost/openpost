@@ -147,6 +147,18 @@ func (s *Service) loadActivityAuthority(ctx context.Context, db bun.IDB, account
 		authority.GrantConsentedAt = grant.ConsentedAt
 		authority.Account.GrantedScopes = grant.GrantedScopes
 	}
+	if authority.Account.PublishingConnectionID != "" {
+		active, err := db.NewSelect().
+			TableExpr("publishing_connections").
+			Where("id = ? AND workspace_id = ? AND revoked_at IS NULL", authority.Account.PublishingConnectionID, authority.Account.WorkspaceID).
+			Exists(ctx)
+		if err != nil {
+			return authority, err
+		}
+		if !active {
+			return authority, errActivityInactive
+		}
+	}
 	return authority, nil
 }
 
@@ -201,6 +213,9 @@ func activityGrantChanged(state models.EngagementAccountSyncState, authority act
 }
 
 func (s *Service) syncAccountActivity(ctx context.Context, input accountActivityJob) error {
+	if input.Feed == platform.AccountActivityFeedExternalComments {
+		return s.syncExternalCommentsDiscovery(ctx, input)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	state, authority, _, err := s.activityCheckpoint(ctx, s.db, input)

@@ -32,6 +32,7 @@ func TestLinkedInListCommentsNamesCommenters(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, comments, 1)
+	require.Equal(t, "urn:li:activity:900", comments[0].ConversationID)
 	require.Equal(t, "Katrina Stone", comments[0].AuthorName)
 	require.Equal(t, "@katrina", comments[0].AuthorHandle)
 	require.Equal(t, "https://media.licdn.com/katrina.jpg", comments[0].AuthorAvatarURL)
@@ -53,6 +54,27 @@ func TestLinkedInListCommentsFallsBackWithoutProjection(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, comments, 1)
+	require.Equal(t, "urn:li:activity:900", comments[0].ConversationID)
 	require.Equal(t, "Congrats", comments[0].Text)
 	require.Empty(t, comments[0].AuthorName)
+}
+
+func TestLinkedInListCommentsPopulatesConversationIDOnNestedReplies(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
+
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if strings.Contains(req.URL.Path, "urn:li:comment:") {
+			return jsonResponse(req, `{"elements":[{"id":"201","commentUrn":"urn:li:comment:(urn:li:activity:900,201)","actor":"urn:li:person:def","parentComment":"urn:li:comment:(urn:li:activity:900,200)","message":{"text":"Thanks!"}}]}`), nil
+		}
+		return jsonResponse(req, `{"elements":[{"id":"200","commentUrn":"urn:li:comment:(urn:li:activity:900,200)","actor":"urn:li:person:abc","message":{"text":"Congrats"},"commentsSummary":{"totalFirstLevelComments":1}}]}`), nil
+	})}
+
+	comments, err := NewLinkedInAdapter("", "", "", false).ListComments(t.Context(), "li-token", "urn:li:organization:1", "urn:li:activity:900")
+	require.NoError(t, err)
+	require.Len(t, comments, 2)
+	for _, comment := range comments {
+		require.Equal(t, "urn:li:activity:900", comment.ConversationID)
+	}
+	require.Equal(t, "urn:li:comment:(urn:li:activity:900,200)", comments[1].ParentID)
 }

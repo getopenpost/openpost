@@ -35,11 +35,22 @@ type AccountActivityPage struct {
 	NextCursor string
 }
 
+const AccountActivityFeedExternalComments = "external_comments"
+
 // AccountActivityAdapter reads exactly one bounded page. Continuations are
 // opaque provider tokens, never arbitrary URLs or raw response bodies.
 type AccountActivityAdapter interface {
 	AccountActivitySupport() []AccountActivitySupport
 	ListAccountActivity(context.Context, string, string, AccountActivityRequest) (AccountActivityPage, error)
+}
+
+// ExternalReplyActivityAdapter is an optional extension of
+// AccountActivityAdapter for providers that collect replies to external posts
+// in a single bounded notification page without advertising that feed in the
+// default AccountActivitySupport list.
+type ExternalReplyActivityAdapter interface {
+	AccountActivityAdapter
+	SupportsExternalReplyFeed() bool
 }
 
 // ReviewAdapter owns a location's one replaceable owner reply. It never deletes

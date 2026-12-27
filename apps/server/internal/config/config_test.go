@@ -1,9 +1,11 @@
 package config
 
 import (
+	"encoding/base64"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/openpost/backend/internal/legalpolicy"
@@ -76,6 +78,7 @@ var configTestEnvKeys = []string{
 	"OPENPOST_PEXELS_API_KEY",
 	"OPENPOST_ZERNIO_API_KEY", "OPENPOST_ZERNIO_WORKSPACE_ID",
 	"OPENPOST_ZERNIO_INSTANCE_API_KEY", "OPENPOST_ZERNIO_INSTANCE_PLATFORMS",
+	"OPENPOST_ZERNIO_WEBHOOK_SECRET",
 	"OPENPOST_UNSPLASH_ACCESS_KEY",
 	"OPENPOST_PIXABAY_API_KEY",
 	"OPENPOST_FEEDBACK_ENABLED",
@@ -692,4 +695,75 @@ func TestDirectOpenAIMountedKeyWithLegacyCloudRouting(t *testing.T) {
 	require.Empty(t, cfg.ContentAIProvider)
 	require.False(t, cfg.EffectiveDecisionRequireZDR())
 	require.False(t, cfg.ImageCaptionRequireZDR)
+}
+
+func TestValidateZernioWebhookSecret(t *testing.T) {
+	validWhsec16 := "whsec_" + base64.StdEncoding.EncodeToString([]byte("0123456789abcdef"))
+	validWhsec32 := "whsec_" + base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	validRaw24 := strings.Join([]string{"raw", "fixture", "value", "000001"}, "-")
+
+	t.Run("accepts unset, valid whsec_ (>=16 decoded bytes), valid raw (>=24 bytes), and _FILE loading", func(t *testing.T) {
+		for _, secret := range []string{"", validWhsec16, validWhsec32, validRaw24} {
+			cfg := &Config{
+				DatabaseURL:         "postgres://localhost/openpost",
+				ZernioWebhookSecret: secret,
+			}
+			require.NoError(t, cfg.ValidateManagedSettings(), "secret=%q", secret)
+			require.NoError(t, cfg.ValidateRuntime(), "secret=%q", secret)
+		}
+
+		t.Setenv("OPENPOST_DATABASE_URL", "postgres://localhost/openpost")
+		secretFile := writeEnvFile(t, "zernio-webhook-fixture", validWhsec32+"\n")
+		t.Setenv("OPENPOST_ZERNIO_WEBHOOK_SECRET_FILE", secretFile)
+		cfg := Load()
+		require.Equal(t, validWhsec32, cfg.ZernioWebhookSecret)
+		require.NoError(t, cfg.ValidateRuntime())
+	})
+
+	t.Run("rejects weak, malformed, oversized, control-char, and reused secrets without echoing values", func(t *testing.T) {
+		apiKey := strings.Join([]string{"zernio", "workspace", "fixture", "key", "one"}, "-")
+		instanceKey := strings.Join([]string{"zernio", "instance", "fixture", "key", "two"}, "-")
+		cases := []struct {
+			name   string
+			secret string
+		}{
+			{name: "contains space", secret: validRaw24[:12] + " " + validRaw24[12:]},
+			{name: "contains tab", secret: validRaw24[:12] + "\t" + validRaw24[12:]},
+			{name: "contains newline", secret: validRaw24[:12] + "\n" + validRaw24[12:]},
+			{name: "contains carriage return", secret: validRaw24[:12] + "\r" + validRaw24[12:]},
+			{name: "contains NUL control char", secret: validRaw24[:12] + "\x00" + validRaw24[12:]},
+			{name: "exceeds 4096 bytes", secret: strings.Repeat("a", 4097)},
+			{name: "reuses workspace API key", secret: apiKey},
+			{name: "reuses instance API key", secret: instanceKey},
+			{name: "published example secret", secret: "replace-with-a-random-secret-at-least-32-characters-long"},
+			{name: "published example prefix", secret: "change-this-zernio-webhook-secret-value"},
+			{name: "published example encoded inside whsec_", secret: "whsec_" + base64.StdEncoding.EncodeToString([]byte("replace-with-a-random-secret"))},
+			{name: "whsec_ with fewer than 16 decoded bytes", secret: "whsec_" + base64.StdEncoding.EncodeToString([]byte("0123456789abcde"))},
+			{name: "whsec_ with invalid base64", secret: "whsec_" + strings.Repeat("not!valid!", 3)},
+			{name: "raw secret shorter than 24 bytes", secret: validRaw24[:23]},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := &Config{
+					DatabaseURL: "postgres://localhost/openpost",
+					Zernio: ZernioKey{
+						WorkspaceID:    "ws-1",
+						APIKey:         apiKey,
+						InstanceAPIKey: instanceKey,
+					},
+					ZernioWebhookSecret: tc.secret,
+				}
+				err := cfg.ValidateManagedSettings()
+				require.Error(t, err)
+				require.ErrorContains(t, err, "OPENPOST_ZERNIO_WEBHOOK_SECRET")
+				require.NotContains(t, err.Error(), tc.secret)
+
+				err = cfg.ValidateRuntime()
+				require.Error(t, err)
+				require.ErrorContains(t, err, "OPENPOST_ZERNIO_WEBHOOK_SECRET")
+				require.NotContains(t, err.Error(), tc.secret)
+			})
+		}
+	})
 }

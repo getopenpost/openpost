@@ -349,6 +349,7 @@ func (t *ThreadsAdapter) ListComments(ctx context.Context, accessToken, _ string
 		comments = append(comments, Comment{
 			ID:              item.ID,
 			ParentID:        item.RepliedTo.ID,
+			ConversationID:  externalID,
 			AuthorName:      item.Username,
 			AuthorAvatarURL: pictures[item.Username],
 			Text:            item.Text,

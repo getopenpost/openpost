@@ -52,6 +52,9 @@ func (s *Service) enqueueCommentTriage(ctx context.Context, tx bun.Tx, item mode
 	if item.Kind != "comment" || item.IsOurs || item.Hidden || !item.DeletedAt.IsZero() {
 		return nil
 	}
+	if item.RenditionID == "" && item.RemoteCreatedAt.IsZero() {
+		return nil
+	}
 	_, fingerprint := commentState(item)
 	if !s.TriageAvailable() || strings.TrimSpace(item.Body) == "" {
 		// An edit during an outage must still retire the old assessment.
@@ -59,15 +62,19 @@ func (s *Service) enqueueCommentTriage(ctx context.Context, tx bun.Tx, item mode
 		return err
 	}
 	day := s.now().UTC().Format(time.DateOnly)
-	occurred := firstNonZeroTime(item.RemoteCreatedAt, item.CreatedAt)
+	occurred := item.RemoteCreatedAt
+	if item.RenditionID != "" {
+		occurred = firstNonZeroTime(item.RemoteCreatedAt, item.CreatedAt)
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO engagement_comment_triage(workspace_id,engagement_item_id,content_fingerprint)
  SELECT workspace_id,?,? FROM workspace_triage_settings
  WHERE workspace_id=? AND enabled_at<=? AND enabled_at<=?
+ AND NOT EXISTS (SELECT 1 FROM engagement_item_backfills b WHERE b.engagement_item_id=?)
  ON CONFLICT (workspace_id,engagement_item_id) DO UPDATE SET
  content_fingerprint=EXCLUDED.content_fingerprint,intent=NULL,intent_probability=NULL,
  needs_reply=false,needs_reply_probability=NULL,suspected_spam=false,suspected_spam_probability=NULL,
  model=NULL,rubric_version=NULL,updated_at=now()
- WHERE engagement_comment_triage.content_fingerprint<>EXCLUDED.content_fingerprint`, item.ID, fingerprint, item.WorkspaceID, item.CreatedAt, occurred)
+ WHERE engagement_comment_triage.content_fingerprint<>EXCLUDED.content_fingerprint`, item.ID, fingerprint, item.WorkspaceID, item.CreatedAt, occurred, item.ID)
 	if err != nil {
 		return err
 	}
@@ -115,7 +122,19 @@ func triageQuestions() map[string]ai.Question {
 }
 
 const eligibleComment = `e.kind='comment' AND NOT e.is_ours AND NOT e.hidden AND e.deleted_at IS NULL
- AND e.created_at>=s.enabled_at AND COALESCE(e.remote_created_at,e.created_at)>=s.enabled_at`
+ AND e.created_at>=s.enabled_at AND (e.rendition_id IS NOT NULL OR e.remote_created_at IS NOT NULL)
+ AND COALESCE(e.remote_created_at,e.created_at)>=s.enabled_at
+ AND NOT EXISTS (SELECT 1 FROM engagement_item_backfills b WHERE b.engagement_item_id=e.id)`
+
+const engagementItemColumns = `e.id, e.workspace_id, e.rendition_id, e.kind, e.subject_json,
+ e.review_reply_check_at, e.review_reply_written_at, e.social_account_id,
+ e.platform, e.remote_id, e.native_remote_id, e.parent_remote_id,
+ e.conversation_remote_id, e.author_remote_id, e.author_name, e.author_handle,
+ e.author_avatar_url, e.body, e.attachments_json, e.is_ours, e.can_reply,
+ e.can_hide, e.can_delete, e.can_like, e.can_unlike, e.liked, e.hidden,
+ e.read_at, e.archived_at, e.follow_up_at, e.edited_at, e.deleted_at,
+ e.remote_created_at, e.last_seen_at, e.created_at, e.updated_at,
+ e.automation_stopped_at, e.replied_at, e.reply_text`
 
 func (s *Service) assessComment(ctx context.Context, payload string) error {
 	var p jobregistry.CommentTriagePayload
@@ -129,7 +148,7 @@ func (s *Service) assessComment(ctx context.Context, payload string) error {
 		return err
 	}
 	var item models.EngagementItem
-	err := s.db.NewRaw(`SELECT e.* FROM engagement_items e
+	err := s.db.NewRaw(`SELECT `+engagementItemColumns+` FROM engagement_items e
  JOIN workspace_triage_settings s ON s.workspace_id=e.workspace_id
  JOIN engagement_comment_triage t ON t.workspace_id=e.workspace_id AND t.engagement_item_id=e.id
  WHERE e.workspace_id=? AND e.id=? AND t.content_fingerprint=? AND t.intent IS NULL AND `+eligibleComment, p.WorkspaceID, p.ItemID, p.Fingerprint).Scan(ctx, &item)

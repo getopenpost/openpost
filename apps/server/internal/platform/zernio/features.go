@@ -114,7 +114,10 @@ type pagination struct {
 }
 
 func (p pagination) valid(previous string) bool {
-	return p.HasMore == (p.NextCursor != "") && len(p.NextCursor) <= 4096 && (p.NextCursor == "" || p.NextCursor != previous)
+	if p.HasMore {
+		return strings.TrimSpace(p.NextCursor) != "" && len(p.NextCursor) <= 4096 && p.NextCursor != previous
+	}
+	return p.NextCursor == ""
 }
 
 func (f *Features) AnalyticsSupport() platform.AnalyticsSupport {

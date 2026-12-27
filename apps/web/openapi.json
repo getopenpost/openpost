@@ -9141,6 +9141,53 @@
 				"required": ["application"],
 				"type": "object"
 			},
+			"ExternalCommentSettingResponse": {
+				"additionalProperties": false,
+				"properties": {
+					"default_enabled_for_new": {
+						"description": "Whether newly connected accounts default external comment collection on",
+						"type": "boolean"
+					},
+					"effective_enabled": {
+						"description": "Effective external comment collection state",
+						"type": "boolean"
+					},
+					"enabled": {
+						"description": "Stored opt-in choice for external post comments",
+						"type": "boolean"
+					},
+					"enabled_at": {
+						"description": "UTC timestamp when external comment collection was last enabled",
+						"format": "date-time",
+						"type": "string"
+					},
+					"reason": {
+						"description": "Stable reason code when external comment collection is unsupported",
+						"type": "string"
+					},
+					"social_account_id": {
+						"description": "Social account ID",
+						"type": "string"
+					},
+					"stored_exists": {
+						"description": "Whether an explicit external comment preference has been stored for this account",
+						"type": "boolean"
+					},
+					"supported": {
+						"description": "Whether external post comment collection is supported for this account",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"social_account_id",
+					"supported",
+					"default_enabled_for_new",
+					"stored_exists",
+					"enabled",
+					"effective_enabled"
+				],
+				"type": "object"
+			},
 			"ExternalInstallationResponse": {
 				"additionalProperties": false,
 				"properties": {
@@ -21054,6 +21101,29 @@
 				"required": ["text"],
 				"type": "object"
 			},
+			"ReadExternalCommentSettingsOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/ReadExternalCommentSettingsOutputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"settings": {
+						"description": "External comment settings for the requested accounts",
+						"items": {
+							"$ref": "#/components/schemas/ExternalCommentSettingResponse"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["settings"],
+				"type": "object"
+			},
 			"ReadWebsiteInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -25616,6 +25686,46 @@
 					"expires_at",
 					"last_activity_at"
 				],
+				"type": "object"
+			},
+			"SetAccountExternalCommentsInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/SetAccountExternalCommentsInputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"enabled": {
+						"description": "Whether to collect comments on posts published outside OpenPost",
+						"type": "boolean"
+					}
+				},
+				"required": ["enabled"],
+				"type": "object"
+			},
+			"SetAccountExternalCommentsOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/SetAccountExternalCommentsOutputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"setting": {
+						"$ref": "#/components/schemas/ExternalCommentSettingResponse",
+						"description": "Updated external comment setting"
+					}
+				},
+				"required": ["setting"],
 				"type": "object"
 			},
 			"SetCommentTriageInputBody": {
@@ -36244,6 +36354,107 @@
 						}
 					]
 				}
+			}
+		},
+		"/accounts/{account_id}/external-comments": {
+			"put": {
+				"operationId": "set-account-external-comments",
+				"parameters": [
+					{
+						"description": "Social account ID",
+						"in": "path",
+						"name": "account_id",
+						"required": true,
+						"schema": {
+							"description": "Social account ID",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetAccountExternalCommentsInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SetAccountExternalCommentsOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Enable or disable external post comment collection for an account",
+				"tags": ["Accounts"]
 			}
 		},
 		"/accounts/{account_id}/grant": {
@@ -49820,6 +50031,99 @@
 				},
 				"summary": "Inspect an external application authorization request",
 				"tags": ["Auth"]
+			}
+		},
+		"/external-comment-settings": {
+			"get": {
+				"operationId": "read-external-comment-settings",
+				"parameters": [
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					},
+					{
+						"description": "Comma-separated account IDs",
+						"explode": false,
+						"in": "query",
+						"name": "account_ids",
+						"required": true,
+						"schema": {
+							"description": "Comma-separated account IDs",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReadExternalCommentSettingsOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Read external post comment settings for selected accounts",
+				"tags": ["Accounts"]
 			}
 		},
 		"/external-webhooks": {

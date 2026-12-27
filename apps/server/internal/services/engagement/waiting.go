@@ -30,7 +30,8 @@ func WaitingItems(query *bun.SelectQuery, now time.Time) *bun.SelectQuery {
 		Where("engagement_item.can_reply AND NOT engagement_item.is_ours AND NOT engagement_item.hidden").
 		Where("engagement_item.replied_at IS NULL AND engagement_item.archived_at IS NULL AND engagement_item.deleted_at IS NULL").
 		Where("(engagement_item.read_at IS NULL OR engagement_item.follow_up_at IS NOT NULL)").
-		Where(NotSuspectedSpam)
+		Where(NotSuspectedSpam).
+		Where("NOT EXISTS (SELECT 1 FROM engagement_item_backfills b WHERE b.engagement_item_id = engagement_item.id)")
 }
 
 // ownAnswer is what this workspace wrote on the network itself. YouTube text

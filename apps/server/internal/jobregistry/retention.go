@@ -31,7 +31,7 @@ const (
 // whose completed runs use RecurringCompletedJobRetention.
 var recurringJobTypes = []string{
 	TypeAnalyticsSweep, TypeAnalyticsAccount, TypeAnalyticsRendition,
-	TypeEngagementSweep, TypeEngagementSync, TypeEngagementAccountSync,
+	TypeEngagementSweep, TypeEngagementSync, TypeEngagementExternalSync, TypeEngagementAccountSync,
 	TypeMessagingSweep, TypeMessagesSync,
 	TypeRepostSweep, TypeRepostEvaluate,
 	TypeQueueReminderSweep, TypeYouTubeProfileSweep, TypeYouTubeProfileAccount,

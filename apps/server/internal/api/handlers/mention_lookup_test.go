@@ -105,3 +105,36 @@ func TestMentionLookupHonorsCurrentDelegatedAccountGrantsBeforeProviderIO(t *tes
 	require.Empty(t, tokens.accountID)
 	require.Equal(t, 1, adapter.calls)
 }
+
+func TestZernioAccountMentionLookupReturnsUnsupportedWithoutTokenRead(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := t.Context()
+	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('pc-1','workspace-1','zernio','u','w')")
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
+		ID: "bsky-zernio", WorkspaceID: "workspace-1", Slug: "bsky-z", Platform: "bluesky", AccountID: "did:plc:z",
+		AccessTokenEnc: []byte{}, PublishingConnectionID: "pc-1", PublishingBackend: models.PublishingBackendZernio,
+		BackendAccountID: "z-bsky-1", IsActive: true,
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	adapter := &mentionLookupTestAdapter{target: posttext.MentionTarget{Provider: "bluesky", Kind: "person", ID: "did:plc:test"}}
+	tokens := &destinationOptionsTokenSource{}
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	h := NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{"bluesky": adapter}, tokens)
+	h.RegisterRoutes(api)
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/accounts/bsky-zernio/mentions?query=alice", nil)
+	req.Header.Set("Authorization", "Bearer web-token")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "does not support account mention lookup")
+	require.Empty(t, tokens.accountID)
+	require.Zero(t, adapter.calls)
+}

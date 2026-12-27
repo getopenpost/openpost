@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { isHostedEdition } from '#lib/edition.ts';
-	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
+	import { apiProblem, UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import YouTubeBrand from './youtube-brand.svelte';
 	import XMessagingSettings from '#lib/components/x-messaging-settings.svelte';
 	import { onDestroy, tick } from 'svelte';
@@ -83,6 +83,8 @@
 		accountFeaturesQueryOptions,
 		accountProvidersQueryOptions,
 		capabilityCatalogQueryOptions,
+		externalCommentSettingsQueryKeys,
+		externalCommentSettingsQueryOptions,
 		schedulingPublicationsQueryOptions,
 		publishingReadinessQueryOptions,
 		featureQueryKeys,
@@ -350,6 +352,7 @@
 	let editingAccount = $state<SocialAccount | null>(null);
 	let editingWorkspaceID = '';
 	let editRequestSequence = 0;
+	let editExternalCommentSequence = 0;
 	let editAccountSlug = $state('');
 	let editAccountAlias = $state('');
 	let editFeatureSelections = $state<Record<string, boolean>>({});
@@ -358,13 +361,31 @@
 	let editFeaturesLoading = $state(false);
 	let editFeaturesError = $state('');
 	let editFeaturesInitial = $state<Record<string, boolean>>({});
+	let editExternalCommentSetting = $state<
+		components['schemas']['ExternalCommentSettingResponse'] | null
+	>(null);
+	let editExternalCommentSelection = $state(false);
+	let editExternalCommentTouched = $state(false);
+	let editExternalCommentsLoading = $state(false);
+	let editExternalCommentsLoadError = $state('');
 	const unsavedChanges = getOptionalUnsavedChanges();
+	const editFeaturesDirty = $derived(
+		JSON.stringify(editFeatureSelections) !== JSON.stringify(editFeaturesInitial)
+	);
+	const editExternalCommentDirty = $derived(
+		Boolean(
+			editExternalCommentSetting?.supported &&
+			editFeatureSelections.engagement &&
+			editExternalCommentSelection !== editExternalCommentSetting.enabled
+		)
+	);
 	const accountEditDirty = $derived(
 		Boolean(
 			editingAccount &&
 			(editAccountSlug !== accountSlug(editingAccount) ||
 				editAccountAlias !== (editingAccount.alias ?? '') ||
-				JSON.stringify(editFeatureSelections) !== JSON.stringify(editFeaturesInitial))
+				editFeaturesDirty ||
+				editExternalCommentDirty)
 		)
 	);
 
@@ -777,6 +798,7 @@
 		const workspaceID = selectedWorkspaceId;
 		if (!workspaceID) return;
 		const requestSequence = ++editRequestSequence;
+		const externalSequence = ++editExternalCommentSequence;
 		editingAccount = account;
 		editingWorkspaceID = workspaceID;
 		editAccountSlug = account.slug ?? '';
@@ -788,8 +810,13 @@
 		editFeatureSelections = {};
 		editFeaturesInitial = {};
 		editFeaturesError = '';
+		editExternalCommentSetting = null;
+		editExternalCommentSelection = false;
+		editExternalCommentTouched = false;
+		editExternalCommentsLoading = false;
+		editExternalCommentsLoadError = '';
 		editAccountDialogOpen = true;
-		await loadEditFeatures(account, workspaceID, requestSequence);
+		await loadEditFeatures(account, workspaceID, requestSequence, externalSequence);
 	}
 
 	function applyEditFeatures(features: components['schemas']['FeatureStateResponse'][]) {
@@ -805,67 +832,162 @@
 		editFeaturesInitial = { ...next };
 	}
 
+	async function loadEditExternalComments(
+		account: SocialAccount,
+		workspaceID: string,
+		externalSequence: number,
+		refresh = false
+	) {
+		const externalOptions = externalCommentSettingsQueryOptions(featureQueryAPI, workspaceID, [
+			account.id
+		]);
+		const isCurrentExternalLoad = () =>
+			externalSequence === editExternalCommentSequence &&
+			selectedWorkspaceId === workspaceID &&
+			editingWorkspaceID === workspaceID &&
+			editingAccount?.id === account.id;
+		editExternalCommentsLoading = true;
+		editExternalCommentsLoadError = '';
+		try {
+			if (refresh) {
+				await queryClient.invalidateQueries({
+					queryKey: externalOptions.queryKey,
+					exact: true
+				});
+			}
+			const externalSettings = await queryClient.fetchQuery(externalOptions);
+			if (!isCurrentExternalLoad()) return;
+			const setting =
+				externalSettings.find((item) => item.social_account_id === account.id) ?? null;
+			editExternalCommentSetting = setting;
+			if (!editExternalCommentTouched) {
+				editExternalCommentSelection = Boolean(setting?.enabled);
+			}
+		} catch (e) {
+			if (!isCurrentExternalLoad()) return;
+			if (e instanceof OpenPostQueryError && (e.status === 401 || e.status === 403)) {
+				queryClient.removeQueries({ queryKey: externalOptions.queryKey, exact: true });
+				editExternalCommentSetting = null;
+				if (!editExternalCommentTouched) editExternalCommentSelection = false;
+			}
+			editExternalCommentsLoadError = toUserMessage(
+				e,
+				m.account_setup_feature_external_comments_load_failed()
+			);
+		} finally {
+			if (externalSequence === editExternalCommentSequence) editExternalCommentsLoading = false;
+		}
+	}
+
 	async function loadEditFeatures(
 		account: SocialAccount,
 		workspaceID: string,
 		requestSequence: number,
+		externalSequence: number,
 		refresh = false
 	) {
 		const options = accountFeaturesQueryOptions(featureQueryAPI, workspaceID, [account.id]);
+		const externalOptions = externalCommentSettingsQueryOptions(featureQueryAPI, workspaceID, [
+			account.id
+		]);
 		const cachedFeatures = queryClient.getQueryData<
 			components['schemas']['FeatureStateResponse'][]
 		>(options.queryKey);
+		const cachedExternal = queryClient.getQueryData<
+			components['schemas']['ExternalCommentSettingResponse'][]
+		>(externalOptions.queryKey);
 		editFeaturesReady = cachedFeatures !== undefined;
-		if (cachedFeatures !== undefined && !accountEditDirty) applyEditFeatures(cachedFeatures);
+		if (cachedFeatures !== undefined && !editFeaturesDirty) applyEditFeatures(cachedFeatures);
+		if (cachedExternal !== undefined) {
+			const setting = cachedExternal.find((item) => item.social_account_id === account.id) ?? null;
+			editExternalCommentSetting = setting;
+			if (!editExternalCommentTouched) {
+				editExternalCommentSelection = Boolean(setting?.enabled);
+			}
+		}
 		editFeaturesLoading = !editFeaturesReady;
 		editFeaturesError = '';
-		try {
-			if (refresh) {
-				await queryClient.invalidateQueries({
-					queryKey: options.queryKey,
-					exact: true
-				});
+
+		const loadFeaturesTask = (async () => {
+			try {
+				if (refresh) {
+					await queryClient.invalidateQueries({
+						queryKey: options.queryKey,
+						exact: true
+					});
+				}
+				const features = await queryClient.fetchQuery(options);
+				if (
+					requestSequence !== editRequestSequence ||
+					selectedWorkspaceId !== workspaceID ||
+					editingWorkspaceID !== workspaceID ||
+					editingAccount?.id !== account.id
+				) {
+					return;
+				}
+				if (!editFeaturesReady || !editFeaturesDirty) applyEditFeatures(features);
+				editFeaturesReady = true;
+			} catch (e) {
+				if (
+					requestSequence !== editRequestSequence ||
+					selectedWorkspaceId !== workspaceID ||
+					editingAccount?.id !== account.id
+				)
+					return;
+				if (e instanceof OpenPostQueryError && (e.status === 401 || e.status === 403)) {
+					queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
+					queryClient.removeQueries({ queryKey: externalOptions.queryKey, exact: true });
+					editFeatures = [];
+					editFeaturesReady = false;
+					editFeatureSelections = {};
+					editFeaturesInitial = {};
+					editExternalCommentSetting = null;
+					editExternalCommentSelection = false;
+					editExternalCommentTouched = false;
+				}
+				editFeaturesError = toUserMessage(e, m.account_setup_error_load_failed());
+			} finally {
+				if (requestSequence === editRequestSequence) editFeaturesLoading = false;
 			}
-			const features = await queryClient.fetchQuery(options);
-			if (
-				requestSequence !== editRequestSequence ||
-				selectedWorkspaceId !== workspaceID ||
-				editingWorkspaceID !== workspaceID ||
-				editingAccount?.id !== account.id
-			) {
-				return;
-			}
-			if (!accountEditDirty) applyEditFeatures(features);
-			editFeaturesReady = true;
-		} catch (e) {
-			if (
-				requestSequence !== editRequestSequence ||
-				selectedWorkspaceId !== workspaceID ||
-				editingAccount?.id !== account.id
-			)
-				return;
-			if (e instanceof OpenPostQueryError && (e.status === 401 || e.status === 403)) {
-				queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
-				editFeatures = [];
-				editFeaturesReady = false;
-				editFeatureSelections = {};
-				editFeaturesInitial = {};
-			}
-			editFeaturesError = toUserMessage(e, m.account_setup_error_load_failed());
-		} finally {
-			if (requestSequence === editRequestSequence) editFeaturesLoading = false;
-		}
+		})();
+
+		const loadExternalTask = loadEditExternalComments(
+			account,
+			workspaceID,
+			externalSequence,
+			refresh
+		);
+
+		await Promise.all([loadFeaturesTask, loadExternalTask]);
+	}
+
+	function handleEditExternalCommentToggle(next: boolean) {
+		if (!canEditWorkspace || editAccountLoading || !editExternalCommentSetting?.supported) return;
+		editExternalCommentSequence += 1;
+		editExternalCommentTouched = true;
+		editExternalCommentSelection = next;
 	}
 
 	function retryEditFeatures() {
 		const account = editingAccount;
 		const workspaceID = editingWorkspaceID;
 		if (!account || !workspaceID) return;
-		void loadEditFeatures(account, workspaceID, editRequestSequence, true);
+		const requestSequence = ++editRequestSequence;
+		const externalSequence = ++editExternalCommentSequence;
+		void loadEditFeatures(account, workspaceID, requestSequence, externalSequence, true);
+	}
+
+	function retryEditExternalComments() {
+		const account = editingAccount;
+		const workspaceID = editingWorkspaceID;
+		if (!account || !workspaceID) return;
+		const externalSequence = ++editExternalCommentSequence;
+		void loadEditExternalComments(account, workspaceID, externalSequence, true);
 	}
 
 	function resetAccountEditor() {
 		editRequestSequence += 1;
+		editExternalCommentSequence += 1;
 		editAccountDialogOpen = false;
 		editingAccount = null;
 		editingWorkspaceID = '';
@@ -874,6 +996,11 @@
 		editFeatureSelections = {};
 		editFeaturesInitial = {};
 		editFeaturesLoading = false;
+		editExternalCommentSetting = null;
+		editExternalCommentSelection = false;
+		editExternalCommentTouched = false;
+		editExternalCommentsLoading = false;
+		editExternalCommentsLoadError = '';
 		editAccountLoading = false;
 		accountMetadataRefreshing = false;
 	}
@@ -902,6 +1029,7 @@
 		const identity = auth.captureIdentity();
 		if (!account || !workspaceID || !identity || accountMetadataRefreshing) return;
 		const slug = editAccountSlug.trim();
+		const alias = editAccountAlias.trim();
 		const featureChoices = editFeatures
 			.filter((feature) => feature.availability !== 'unsupported')
 			.map((feature) => ({
@@ -910,6 +1038,13 @@
 				enabled: Boolean(editFeatureSelections[feature.feature]),
 				source: 'user_save' as const
 			}));
+		const shouldSaveExternalComments = Boolean(
+			canEditWorkspace &&
+			editExternalCommentSetting?.supported &&
+			editFeatureSelections.engagement &&
+			editExternalCommentSelection !== editExternalCommentSetting.enabled
+		);
+		const desiredExternalComments = editExternalCommentSelection;
 		const isCurrentEditor = () =>
 			requestSequence === editRequestSequence &&
 			actorIsCurrent(identity) &&
@@ -918,16 +1053,20 @@
 			editingAccount?.id === account.id;
 		editAccountLoading = true;
 		editAccountError = '';
+		clearToast();
 		try {
 			const { error: err } = await client.PATCH('/accounts/{account_id}', {
 				params: { path: { account_id: account.id } },
 				body: {
 					slug,
-					alias: editAccountAlias.trim()
+					alias
 				}
 			});
 			if (err) throw new Error(m.accounts_update_slug_failed(), { cause: err });
 			if (!actorIsCurrent(identity)) return;
+			if (isCurrentEditor() && editingAccount) {
+				editingAccount = { ...editingAccount, slug, alias };
+			}
 			await queryClient.invalidateQueries({
 				queryKey: openPostQueryKeys.accounts(workspaceID),
 				exact: true
@@ -939,11 +1078,50 @@
 				});
 				if (featErr) throw new Error(m.account_setup_error_load_failed(), { cause: featErr });
 				if (!actorIsCurrent(identity)) return;
+				if (isCurrentEditor()) {
+					editFeaturesInitial = { ...editFeatureSelections };
+				}
 				await queryClient.invalidateQueries({ queryKey: featureQueryKeys.all(workspaceID) });
+				await queryClient.invalidateQueries({
+					queryKey: externalCommentSettingsQueryKeys.all(workspaceID)
+				});
 				await queryClient.invalidateQueries({
 					queryKey: openPostQueryKeys.accounts(workspaceID),
 					exact: true
 				});
+			}
+			if (shouldSaveExternalComments) {
+				editExternalCommentSequence += 1;
+				try {
+					const putResult = await client.PUT('/accounts/{account_id}/external-comments', {
+						params: { path: { account_id: account.id } },
+						body: { enabled: desiredExternalComments }
+					});
+					if (putResult.error || !putResult.data?.setting) throw apiProblem(putResult);
+					const updated = putResult.data.setting;
+					if (!actorIsCurrent(identity)) return;
+					await queryClient.invalidateQueries({
+						queryKey: externalCommentSettingsQueryKeys.all(workspaceID)
+					});
+					queryClient.setQueryData(
+						externalCommentSettingsQueryKeys.accountSettings(workspaceID, [account.id]),
+						[updated]
+					);
+					if (isCurrentEditor()) {
+						editExternalCommentSetting = updated;
+						editExternalCommentSelection = Boolean(updated.enabled);
+						editExternalCommentTouched = false;
+					}
+				} catch (cause) {
+					if (!isCurrentEditor()) return;
+					showToast(
+						toUserMessage(cause, m.account_setup_feature_external_comments_save_failed()),
+						undefined,
+						'error'
+					);
+					await loadAccounts({ workspaceID });
+					return;
+				}
 			}
 			if (!isCurrentEditor()) return;
 			resetAccountEditor();
@@ -958,6 +1136,7 @@
 
 	onDestroy(() => {
 		editRequestSequence += 1;
+		editExternalCommentSequence += 1;
 		connectionMutationSequence += 1;
 		accountRemovalRequestSequence += 1;
 	});
@@ -2657,6 +2836,11 @@
 									selections={editFeatureSelections}
 									mode="details"
 									busy={editAccountLoading}
+									externalComments={editExternalCommentSetting}
+									externalCommentsChecked={editExternalCommentSelection}
+									externalCommentsBusy={editAccountLoading}
+									externalCommentsDisabled={!canEditWorkspace}
+									onToggleExternalComments={handleEditExternalCommentToggle}
 									onToggle={(feature, checked) => {
 										editFeatureSelections = {
 											...editFeatureSelections,
@@ -2664,6 +2848,21 @@
 										};
 									}}
 								/>
+								{#if editExternalCommentsLoadError && editFeatures.some((f) => f.feature === 'engagement' && f.availability === 'available') && editFeatureSelections.engagement}
+									<InlineNotice tone="warning" message={editExternalCommentsLoadError}>
+										{#snippet actions()}
+											<Button
+												variant="outline"
+												size="sm"
+												type="button"
+												disabled={editExternalCommentsLoading || editAccountLoading}
+												onclick={retryEditExternalComments}
+											>
+												{m.common_retry()}
+											</Button>
+										{/snippet}
+									</InlineNotice>
+								{/if}
 							</section>
 						{/if}
 					{/if}

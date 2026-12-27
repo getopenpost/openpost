@@ -157,6 +157,14 @@ type campaignWebhookProvider struct {
 	beforeReturn func()
 }
 
+func (p *campaignWebhookProvider) NativePostSupport() platform.NativePostSupport {
+	return platform.NativePostSupport{Supported: true}
+}
+
+func (p *campaignWebhookProvider) ListNativePosts(context.Context, string, platform.NativePostRequest) (platform.NativePostPage, error) {
+	return platform.NativePostPage{}, nil
+}
+
 func (p *campaignWebhookProvider) ReadWebhookComment(_ context.Context, _, _, commentID, mediaID string) (platform.Comment, string, error) {
 	if p.beforeReturn != nil {
 		p.beforeReturn()
@@ -168,6 +176,8 @@ func TestExternalReelCommentUsesCanonicalInboxIdentityAndCurrentGrantFence(t *te
 	s, _, _ := campaignTest(t)
 	provider := &campaignWebhookProvider{}
 	s.SetProvider("instagram", provider)
+	_, err := s.SetExternalCommentSetting(t.Context(), "w", "a", "u", true)
+	require.NoError(t, err)
 	event := json.RawMessage(`{"field":"comments","value":{"id":"outside-comment","media":{"id":"outside-reel"}}}`)
 	require.NoError(t, s.RefreshFromWebhook(t.Context(), "a", event))
 	require.NoError(t, s.RefreshFromWebhook(t.Context(), "a", event))
@@ -181,7 +191,7 @@ func TestExternalReelCommentUsesCanonicalInboxIdentityAndCurrentGrantFence(t *te
 		_, err := s.db.NewUpdate().Model((*models.AccountFeature)(nil)).Set("decided_at=?", time.Now().UTC().Add(time.Minute)).Where("social_account_id='a' AND feature='engagement'").Exec(t.Context())
 		require.NoError(t, err)
 	}
-	err := s.RefreshFromWebhook(t.Context(), "a", json.RawMessage(`{"field":"comments","value":{"id":"changed-grant-comment","media":{"id":"outside-reel"}}}`))
+	err = s.RefreshFromWebhook(t.Context(), "a", json.RawMessage(`{"field":"comments","value":{"id":"changed-grant-comment","media":{"id":"outside-reel"}}}`))
 	require.ErrorIs(t, err, errActivityChanged)
 	count, err := s.db.NewSelect().Model((*models.EngagementItem)(nil)).Where("remote_id='changed-grant-comment'").Count(t.Context())
 	require.NoError(t, err)

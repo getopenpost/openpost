@@ -47,7 +47,8 @@ func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, a
 		return nil, &mcpError{Code: -32602, Message: "variant has no provider post ID"}
 	}
 	comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, rendition.ExternalID)
-	if err != nil {
+	truncated := errors.Is(err, platform.ErrCommentThreadTruncated) && len(comments) > 0
+	if err != nil && !truncated {
 		if errors.Is(err, platform.ErrUnsupportedCommentAction) {
 			return nil, &mcpError{Code: -32603, Message: "provider does not support list provider comments"}
 		}
@@ -66,6 +67,9 @@ func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, a
 	if len(out) > limit {
 		out = out[:limit]
 		text = fmt.Sprintf("Found %d comments for %s; showing the first %d (limit %d).", len(comments), title, limit, limit)
+	}
+	if truncated {
+		text += " Results are partial because the comment thread was truncated at the provider pagination limit."
 	}
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: text}},
@@ -218,6 +222,9 @@ func (h *MCPHandler) commentAdapter(ctx context.Context, account *models.SocialA
 	if rpcErr != nil {
 		return nil, "", rpcErr
 	}
+	if !commentAdapterNeedsToken(account, commenter) {
+		return commenter, "", nil
+	}
 	if h.tokenSource != nil {
 		token, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
 		if err != nil {
@@ -236,12 +243,8 @@ func (h *MCPHandler) commentAdapter(ctx context.Context, account *models.SocialA
 }
 
 func (h *MCPHandler) commentProvider(account *models.SocialAccount) (platform.CommentAdapter, *mcpError) {
-	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
-	h.providersMu.RLock()
-	provider := h.providers[key]
-	h.providersMu.RUnlock()
-	commenter, ok := provider.(platform.CommentAdapter)
-	if !ok || commenter == nil {
+	commenter, ok := resolveAccountCommentProvider(account, h.connectionFeatures, h.providers, &h.providersMu)
+	if !ok {
 		return nil, &mcpError{Code: -32603, Message: fmt.Sprintf("comments are not supported for %s", account.Platform)}
 	}
 	return commenter, nil

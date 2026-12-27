@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/openpost/backend/internal/legalpolicy"
 	"github.com/openpost/backend/internal/netguard"
@@ -34,6 +36,7 @@ const defaultDiagnosticsReceiverURL = "https://app.openpo.st/api/v1/diagnostics/
 
 type Config struct {
 	Zernio                   ZernioKey `json:"-"`
+	ZernioWebhookSecret      string    `json:"-"`
 	Edition                  string
 	AppE2EHostedSignup       bool
 	AppE2EDeliveryProjection bool
@@ -461,6 +464,7 @@ func Load() *Config {
 		InstancePlatforms: parseStringList(getEnvDefault("OPENPOST_ZERNIO_INSTANCE_PLATFORMS", "")),
 		Hosted:            edition == EditionCloud,
 	}
+	cfg.ZernioWebhookSecret = strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_WEBHOOK_SECRET", ""))
 	// Ambient developer credentials must not switch an existing deployment.
 	cfg.DirectOpenAI = getEnvBoolWithAliases(false, "OPENPOST_DIRECT_OPENAI")
 	if cfg.DirectOpenAI {
@@ -1096,6 +1100,9 @@ func (c *Config) ValidateManagedSettings() error {
 	if err := c.Zernio.validate(); err != nil {
 		return err
 	}
+	if err := c.validateZernioWebhookSecret(); err != nil {
+		return err
+	}
 	if c.Edition == EditionCloud && strings.TrimSpace(c.ConnectorsFile) != "" {
 		return fmt.Errorf("operator-installed connectors are limited to self-hosted deployments")
 	}
@@ -1556,13 +1563,7 @@ var publicExampleSecrets = map[string]bool{
 
 var publicExampleSecretPrefixes = []string{"change-this-", "replace-with-", "your_generated_", "your-generated-"}
 
-// WeakSecretReason says why a secret cannot protect an instance: it is unset,
-// a published example value, or shorter than 32 characters. It returns ""
-// for an acceptable secret.
-func WeakSecretReason(value string) string {
-	if value == "" {
-		return "is not set"
-	}
+func publicExampleSecretReason(value string) string {
 	normalized := strings.ToLower(strings.TrimSpace(value))
 	if publicExampleSecrets[normalized] {
 		return "is a published example value"
@@ -1572,10 +1573,62 @@ func WeakSecretReason(value string) string {
 			return "is a published example value"
 		}
 	}
+	return ""
+}
+
+// WeakSecretReason says why a secret cannot protect an instance: it is unset,
+// a published example value, or shorter than 32 characters. It returns ""
+// for an acceptable secret.
+func WeakSecretReason(value string) string {
+	if value == "" {
+		return "is not set"
+	}
+	if reason := publicExampleSecretReason(value); reason != "" {
+		return reason
+	}
 	if len(value) < minSecretLength {
 		return fmt.Sprintf("is shorter than %d characters", minSecretLength)
 	}
 	return ""
+}
+
+func hasWhitespaceOrControl(value string) bool {
+	for _, r := range value {
+		if r <= 0x20 || r == 0x7f || unicode.IsSpace(r) || unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Config) validateZernioWebhookSecret() error {
+	s := c.ZernioWebhookSecret
+	if s == "" {
+		return nil
+	}
+	if hasWhitespaceOrControl(s) || len(s) > 4096 {
+		return errors.New("OPENPOST_ZERNIO_WEBHOOK_SECRET must not contain whitespace or control characters and must not exceed 4096 bytes")
+	}
+	if (c.Zernio.InstanceAPIKey != "" && s == c.Zernio.InstanceAPIKey) || (c.Zernio.APIKey != "" && s == c.Zernio.APIKey) {
+		return errors.New("OPENPOST_ZERNIO_WEBHOOK_SECRET must be separate from OPENPOST_ZERNIO_API_KEY and OPENPOST_ZERNIO_INSTANCE_API_KEY")
+	}
+	if reason := publicExampleSecretReason(s); reason != "" {
+		return fmt.Errorf("OPENPOST_ZERNIO_WEBHOOK_SECRET %s", reason)
+	}
+	if encoded, ok := strings.CutPrefix(s, "whsec_"); ok {
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil || len(decoded) < 16 {
+			return errors.New("OPENPOST_ZERNIO_WEBHOOK_SECRET with whsec_ prefix must contain valid base64 encoding of at least 16 bytes")
+		}
+		if reason := publicExampleSecretReason(string(decoded)); reason != "" {
+			return fmt.Errorf("OPENPOST_ZERNIO_WEBHOOK_SECRET %s", reason)
+		}
+		return nil
+	}
+	if len(s) < 24 {
+		return errors.New("OPENPOST_ZERNIO_WEBHOOK_SECRET must be at least 24 bytes")
+	}
+	return nil
 }
 
 func secretError(name, value string) error {

@@ -202,3 +202,98 @@ test("the screenshot keeps text on one line in a zoomed window", async ({
     await context.close();
   }
 });
+
+test.describe("Hosted feedback", () => {
+  // The worker would otherwise handle the next navigation before the Cloud fixture.
+  test.use({ serviceWorkers: "block" });
+  test("message the founder before creating a workspace and from posts", async ({
+    page,
+    request,
+  }) => {
+    const email = `founder-${randomUUID()}@example.com`;
+    const { token } = await registerUser(request, email);
+    await authenticatePage(page, token);
+    await page.route(
+      (url) => ["/onboarding", "/publications"].includes(url.pathname),
+      async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          body: (await response.text()).replace(
+            "<head>",
+            '<head><meta name="openpost-edition" content="cloud">',
+          ),
+        });
+      },
+    );
+    const recipient = "the OpenPost team on Discord";
+    let enabled = true;
+    await page.route("**/api/v1/feedback/config", async (route) => {
+      const config = await route.fetch();
+      await route.fulfill({
+        json: { ...(await config.json()), enabled, includes_sender: enabled, recipient },
+      });
+    });
+    const messages: unknown[] = [];
+    await page.route("**/api/v1/feedback", async (route) => {
+      messages.push(route.request().postDataJSON());
+      await route.fulfill({ json: { queued: true, job_id: "job", recipient } });
+    });
+    const open = page.getByRole("button", { name: "Message Rodrigo" });
+    const form = page.getByRole("dialog", { name: "Message Rodrigo" });
+    const text = form.getByRole("textbox", { name: "Message" });
+    const send = form.getByRole("button", { name: "Send message" });
+    await page.goto("/onboarding");
+    await expect(page.getByText(/founder of OpenPost/)).toBeVisible();
+    await open.click();
+    await text.fill("Can I use a second account?");
+    await send.click();
+    await expect(form.getByText(email, { exact: false })).toBeVisible();
+    expect(messages).toEqual([
+      { category: "question", message: "Can I use a second account?", recipient },
+    ]);
+    await form.getByRole("button", { name: "Done" }).click();
+    const workspace = await createWorkspace(request, token, "Indigo Clay");
+    await page.goto("/publications");
+    await open.click();
+    await expect(text).toHaveValue("");
+    await text.fill("My post lost its date.");
+    await form.getByRole("radio", { name: "Bug" }).click();
+    await form.getByRole("button", { name: "Include a screenshot" }).click();
+    await expect(page.getByRole("dialog", { name: "Mark the part you mean" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(text).toHaveValue("My post lost its date.");
+    // Keep the draft, direct email and retry available even on a small phone.
+    await page.setViewportSize({ width: 320, height: 650 });
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+      document.documentElement.style.fontSize = "20px";
+    });
+    await page.route(
+      "**/api/v1/feedback",
+      (route) => route.fulfill({ status: 503, json: { detail: "Unavailable" } }),
+      { times: 1 },
+    );
+    await send.click();
+    await expect(form.getByRole("link", { name: "rodrigo@openpo.st" })).toBeVisible();
+    await expect(text).toHaveValue("My post lost its date.");
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await send.click();
+    await expect(form.getByText("Message queued")).toBeVisible();
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toEqual({
+      message: "My post lost its date.",
+      category: "bug",
+      recipient,
+      workspace_id: workspace.id,
+    });
+    enabled = false;
+    await page.reload();
+    await open.click();
+    await expect(form.getByRole("link", { name: "rodrigo@openpo.st" })).toHaveAttribute(
+      "href",
+      "mailto:rodrigo@openpo.st",
+    );
+    await expect(send).toHaveCount(0);
+  });
+});

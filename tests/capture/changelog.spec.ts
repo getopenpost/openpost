@@ -415,6 +415,47 @@ test("rename-tag", async ({ page, request }) => {
   });
 });
 
+test("message-founder", async ({ page, request }) => {
+  const { token } = await registerUser(request, "maya@studio.example");
+  await createWorkspace(request, token, "Acorn Studio");
+  await authenticatePage(page, token);
+  await page.route("/publications", async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({
+      response,
+      body: html.replace("<head>", '<head><meta name="openpost-edition" content="cloud">'),
+    });
+  });
+  const recipient = "the OpenPost team on Discord";
+  await page.route("/api/v1/feedback/config", async (route) => {
+    const config = await route.fetch();
+    await route.fulfill({
+      json: { ...(await config.json()), enabled: true, includes_sender: true, recipient },
+    });
+  });
+  await page.route("/api/v1/feedback", (route) =>
+    route.fulfill({ json: { queued: true, job_id: "demo", recipient } }),
+  );
+  await page.goto("/publications");
+  const open = page.getByRole("button", { name: "Message Rodrigo" });
+  await expect(open).toBeInViewport();
+  await record(page, async () => {
+    await open.hover();
+    await page.waitForTimeout(450);
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "Message Rodrigo" });
+    const message = dialog.getByRole("textbox", { name: "Message" });
+    await message.click();
+    await message.pressSequentially("Can I edit a post after I schedule it?", { delay: 75 });
+    const send = dialog.getByRole("button", { name: "Send message" });
+    await send.hover();
+    await page.waitForTimeout(600);
+    await send.click();
+    await expect(dialog.getByText("Message queued")).toBeVisible();
+  });
+});
+
 test("feedback-preview", async ({ page, request }) => {
   await openStudioPage(page, request, "/publications");
   await page.keyboard.press("ControlOrMeta+Alt+KeyF");

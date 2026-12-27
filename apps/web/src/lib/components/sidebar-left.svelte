@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isHostedEdition } from '#lib/edition.ts';
 	import ReleaseNotice from './release-notice.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
@@ -337,6 +338,19 @@
 	<Sidebar.Footer class="p-2" data-testid="sidebar-workspace-footer">
 		<Sidebar.Menu class="gap-0.5" data-testid="sidebar-footer-navigation">
 			{@render navigationRows(footerItems, true)}
+			{#if isHostedEdition()}
+				<Sidebar.MenuItem>
+					<Sidebar.MenuButton
+						class="h-9 text-sm text-sidebar-foreground/70 pointer-coarse:h-11"
+						tooltipContent={m.founder_message()}
+						aria-label={m.founder_message()}
+						onclick={() => ui.openFeedback()}
+					>
+						<ThemeIcon role="feedback" class="size-4" />
+						<span>{m.founder_message()}</span>
+					</Sidebar.MenuButton>
+				</Sidebar.MenuItem>
+			{/if}
 		</Sidebar.Menu>
 		<ReleaseNotice collapsed={sidebar.state === 'collapsed'} />
 		<Sidebar.Menu data-testid="sidebar-secondary-navigation">

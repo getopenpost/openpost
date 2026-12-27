@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FounderNote from '#lib/components/founder-note.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -395,5 +396,6 @@
 				</p>
 			</form>
 		{/if}
+		<FounderNote />
 	</div>
 </StandaloneShell>

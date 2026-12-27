@@ -3,6 +3,7 @@
  * workspaces, layout and long-running clip tasks.
  */
 import { z } from 'zod';
+import { feedbackLabel } from '#lib/feedback-label.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
@@ -201,7 +202,7 @@ export function createShellCommands(shell: EditorShell) {
 		defineEditorCommand({
 			id: 'editor.feedback',
 			agent: false,
-			label: m.feedback_open,
+			label: feedbackLabel,
 			scope: 'global',
 			args: noArgs,
 			run: () => {

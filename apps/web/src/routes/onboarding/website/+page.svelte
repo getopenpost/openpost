@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FounderNote from '#lib/components/founder-note.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import { goto } from '$app/navigation';
@@ -195,6 +196,7 @@
 				</div>
 			</form>
 		{/if}
+		<FounderNote compact />
 	</StandaloneShell>
 {:else}
 	{@const reading = start.phase === 'reading'}
@@ -227,6 +229,7 @@
 				<BrandFindings {start} />
 				<FirstPosts {start} />
 			</div>
+			<FounderNote compact />
 		</main>
 		<div
 			class="sticky bottom-0 z-10 border-t bg-background pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"

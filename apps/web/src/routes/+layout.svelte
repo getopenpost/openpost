@@ -21,6 +21,8 @@
 	import AppLoading from '#lib/components/app-loading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
+	import FeedbackHost from '#lib/components/feedback-host.svelte';
+	import FounderNote from '#lib/components/founder-note.svelte';
 	import AccountBar from '#lib/components/account-bar.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -948,6 +950,9 @@
 					{@render children()}
 				{/if}
 			{:else if isStandaloneRoute}
+				{#if isManagedEdition && ['/onboarding', '/onboarding/website', '/checkout'].includes(currentPath)}
+					<FeedbackHost />
+				{/if}
 				{#if !isWorkflowEditor && !isPublicProfileRoute && currentPath !== '/checkout' && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
 					{@render standaloneLanguageSwitcher()}
 				{/if}
@@ -962,7 +967,13 @@
 							>
 						{/snippet}
 					</AccountBar>
-					<div id="main-content" class="mx-auto w-full max-w-5xl">{@render children()}</div>
+					<div id="main-content" class="mx-auto w-full max-w-5xl">
+						{@render children()}
+						{#if isManagedEdition}
+							<div class="px-4 pb-4 sm:px-6"><FounderNote compact /></div>
+							<FeedbackHost />
+						{/if}
+					</div>
 				</div>
 			{:else}
 				{#if WorkspaceShell}

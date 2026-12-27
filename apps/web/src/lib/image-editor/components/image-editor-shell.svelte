@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { feedbackLabel } from '#lib/feedback-label.ts';
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onMount, tick, untrack } from 'svelte';
@@ -2817,7 +2818,7 @@
 							{#if !guestMode}
 								<Menubar.Item onSelect={() => ui.openFeedback()}>
 									<ThemeIcon role="feedback" />
-									{m.feedback_open()}
+									{feedbackLabel()}
 								</Menubar.Item>
 							{/if}
 						</Menubar.Content>
@@ -3066,7 +3067,7 @@
 									onSelect={() => ui.openFeedback()}
 								>
 									<ThemeIcon role="feedback" />
-									{m.feedback_open()}
+									{feedbackLabel()}
 								</DropdownMenu.Item>
 							{/if}
 							<DropdownMenu.Separator />

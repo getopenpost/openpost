@@ -360,7 +360,7 @@ func (application *Application) Enqueue(ctx context.Context, request CreateBuild
 		return Build{}, false, err
 	}
 	if existing != nil {
-		build, decodeErr := decodeBuild(*existing)
+		build, decodeErr := readStoredBuild(ctx, application.db, *existing)
 		return build, false, decodeErr
 	}
 	build, err := decodeBuild(*record)
@@ -381,7 +381,7 @@ func (application *Application) FindByKey(ctx context.Context, workspaceID, user
 	if err != nil {
 		return Build{}, false, err
 	}
-	build, err := decodeBuild(record)
+	build, err := readStoredBuild(ctx, application.db, record)
 	return build, true, err
 }
 
@@ -401,8 +401,15 @@ func GetStoredBuild(ctx context.Context, db *bun.DB, userID, buildID string) (Bu
 	if err != nil {
 		return Build{}, fmt.Errorf("load publication build: %w", err)
 	}
+	return readStoredBuild(ctx, db, record)
+}
+
+func readStoredBuild(ctx context.Context, db *bun.DB, record BuildRecord) (Build, error) {
 	build, err := decodeBuild(record)
-	if err != nil || build.State != BuildStateFailed || (build.Input.OptionCount != 4 && build.Input.SeriesCount == 0 && build.SeriesOrigin == nil) {
+	if err != nil || build.State != BuildStateFailed {
+		return build, err
+	}
+	if !strings.HasPrefix(record.IdempotencyKey, workflowBuildKeyPrefix) && build.Input.OptionCount != 4 && build.Input.SeriesCount == 0 && build.SeriesOrigin == nil {
 		return build, err
 	}
 	// A failed generation attempt is not a terminal build while its durable job
@@ -421,8 +428,14 @@ func GetStoredBuild(ctx context.Context, db *bun.DB, userID, buildID string) (Bu
 		build.State = BuildStateQueued
 		build.Phase = BuildPhaseQueued
 		build.ErrorCode, build.ErrorMessage = "", ""
+		return build, nil
 	}
-	return build, nil
+	// A retry can have completed between the build read and the job check.
+	var settled BuildRecord
+	if err := db.NewSelect().Model(&settled).Where("id = ? AND created_by_id = ?", record.ID, record.CreatedByID).Scan(ctx); err != nil {
+		return Build{}, fmt.Errorf("reload settled publication build: %w", err)
+	}
+	return decodeBuild(settled)
 }
 
 //nolint:gocyclo // Lease fencing and durable phase transitions stay visible in the job execution boundary.

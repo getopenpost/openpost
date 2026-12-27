@@ -89,6 +89,46 @@ func TestApplicationFailureNeverReturnsOrStoresPrivateModelText(t *testing.T) {
 	}
 }
 
+func TestWorkflowBuildWaitsForDurableRetries(t *testing.T) {
+	db := newBuilderApplicationTestDB(t)
+	now := time.Now().UTC()
+	ctx := t.Context()
+	application, err := NewApplication(db, packageBuilderFunc(func(context.Context, BuildInput) (BuildResult, error) {
+		return BuildResult{}, &generationFailure{code: "review_rejected", cause: errors.New("review rejected")}
+	}), ApplicationConfig{
+		Now:             func() time.Time { return now },
+		AuthorizeStored: func(context.Context, workspaceaccess.StoredAuthority) error { return nil },
+	})
+	require.NoError(t, err)
+	req := testBuildRequest(now, WorkflowBuildKey("release", "builder"))
+	build, _, err := application.Enqueue(ctx, req)
+	require.NoError(t, err)
+	payload, err := EncodeBuildJobPayload(build.ID)
+	require.NoError(t, err)
+	require.Error(t, application.HandleJob(ctx, jobregistry.TypePublicationBuild, payload))
+	lookup := func() Build {
+		item, found, lookupErr := application.FindByKey(ctx, req.WorkspaceID, req.CreatedByID, req.IdempotencyKey)
+		require.NoError(t, lookupErr)
+		require.True(t, found)
+		require.Equal(t, build.ID, item.ID)
+		return item
+	}
+	for _, state := range []string{jobregistry.StatusPending, jobregistry.StatusProcessing, jobregistry.StatusFailed} {
+		_, err = db.NewUpdate().Model((*models.Job)(nil)).Set("status = ?", state).
+			Where("type = ? AND scope_id = ?", jobregistry.TypePublicationBuild, build.ID).Exec(ctx)
+		require.NoError(t, err)
+		item := lookup()
+		if state == jobregistry.StatusFailed {
+			require.Equal(t, BuildStateFailed, item.State)
+			require.Equal(t, "review_rejected", item.ErrorCode)
+		} else {
+			require.Equal(t, BuildStateQueued, item.State)
+			require.Empty(t, item.ErrorCode)
+			require.Empty(t, item.ErrorMessage)
+		}
+	}
+}
+
 func TestApplicationReclaimsExpiredBuildLeaseAndFencesOldWorker(t *testing.T) {
 	db := newBuilderApplicationTestDB(t)
 	base := time.Date(2026, 8, 23, 15, 0, 0, 0, time.UTC)

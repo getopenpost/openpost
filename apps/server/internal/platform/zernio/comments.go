@@ -175,17 +175,32 @@ func (f *Features) ListCommentedPosts(ctx context.Context, since time.Time, curs
 		page.Meta.AccountsFailed < 0 || page.Meta.AccountsFailed > len(page.Meta.FailedAccounts) {
 		return CommentedPostsPage{}, errResponse
 	}
-	for _, rawFailed := range page.Meta.FailedAccounts {
+	if err := f.validateCommentedPostsFailedAccounts(page.Meta.FailedAccounts); err != nil {
+		return CommentedPostsPage{}, err
+	}
+	return CommentedPostsPage{
+		Posts:      f.projectCommentedPosts(page.Data),
+		NextCursor: page.Pagination.NextCursor,
+		HasMore:    page.Pagination.HasMore,
+	}, nil
+}
+
+func (f *Features) validateCommentedPostsFailedAccounts(failedAccounts []json.RawMessage) error {
+	for _, rawFailed := range failedAccounts {
 		var failed struct {
 			AccountID string `json:"accountId"`
 		}
 		if err := json.Unmarshal(rawFailed, &failed); err != nil || strings.TrimSpace(failed.AccountID) == "" || failed.AccountID == f.account {
-			return CommentedPostsPage{}, errResponse
+			return errResponse
 		}
 	}
+	return nil
+}
+
+func (f *Features) projectCommentedPosts(rows []commentedPost) []CommentedPost {
 	localNet := localNetwork(f.network)
-	posts := make([]CommentedPost, 0, len(page.Data))
-	for _, row := range page.Data {
+	posts := make([]CommentedPost, 0, len(rows))
+	for _, row := range rows {
 		if row.IsAd || !f.matches(row.AccountID, row.Platform) || !socialIdentifier.MatchString(row.ID) {
 			continue
 		}
@@ -199,11 +214,7 @@ func (f *Features) ListCommentedPosts(ctx context.Context, since time.Time, curs
 			CommentCount: max(0, row.CommentCount),
 		})
 	}
-	return CommentedPostsPage{
-		Posts:      posts,
-		NextCursor: page.Pagination.NextCursor,
-		HasMore:    page.Pagination.HasMore,
-	}, nil
+	return posts
 }
 
 type comment struct {
@@ -272,23 +283,11 @@ func (t *commentThread) list(ctx context.Context, parent string) error {
 	}
 	seenCursors := make(map[string]bool)
 	for {
-		if t.budget <= 0 {
-			t.truncated = true
-			return nil
-		}
-		if t.pagesFetched > 0 {
-			allowed, err := ReserveCommentPage(ctx)
-			if err != nil {
-				return err
-			}
-			if !allowed {
-				t.truncated = true
-				return nil
-			}
+		allowed, err := t.reservePage(ctx)
+		if err != nil || !allowed {
+			return err
 		}
 		seenCursors[q.Get("cursor")] = true
-		t.budget--
-		t.pagesFetched++
 		var page struct {
 			Data       []comment
 			Pagination *pagination
@@ -305,17 +304,8 @@ func (t *commentThread) list(ctx context.Context, parent string) error {
 				return err
 			}
 		}
-		for _, replyParent := range followUps {
-			if t.budget <= 0 || t.truncated {
-				t.truncated = true
-				break
-			}
-			if err := t.list(ctx, replyParent); err != nil {
-				return err
-			}
-			if t.truncated {
-				break
-			}
+		if err := t.collectFollowUps(ctx, followUps); err != nil {
+			return err
 		}
 		if t.truncated || !page.Pagination.HasMore {
 			return nil
@@ -327,10 +317,46 @@ func (t *commentThread) list(ctx context.Context, parent string) error {
 	}
 }
 
+func (t *commentThread) reservePage(ctx context.Context) (bool, error) {
+	if t.budget <= 0 {
+		t.truncated = true
+		return false, nil
+	}
+	if t.pagesFetched > 0 {
+		allowed, err := ReserveCommentPage(ctx)
+		if err != nil {
+			return false, err
+		}
+		if !allowed {
+			t.truncated = true
+			return false, nil
+		}
+	}
+	t.budget--
+	t.pagesFetched++
+	return true, nil
+}
+
+func (t *commentThread) collectFollowUps(ctx context.Context, followUps []string) error {
+	for _, replyParent := range followUps {
+		if t.budget <= 0 || t.truncated {
+			t.truncated = true
+			return nil
+		}
+		if err := t.list(ctx, replyParent); err != nil {
+			return err
+		}
+		if t.truncated {
+			return nil
+		}
+	}
+	return nil
+}
+
 func (t *commentThread) collect(item comment, parent string, followUps *[]string) error {
 	f := t.features
 	prefix := f.account + ":" + t.post + ":"
-	if item.Platform != f.network || !strings.HasPrefix(item.ID, prefix) || len(item.ID) <= len(prefix) || !f.commentID(item.ID) || item.ID == parent {
+	if !f.validCommentItem(item, prefix, parent) {
 		return errResponse
 	}
 	if t.seen[item.ID] {
@@ -338,7 +364,7 @@ func (t *commentThread) collect(item comment, parent string, followUps *[]string
 	}
 	t.seen[item.ID] = true
 	if item.ParentID != "" {
-		if !strings.HasPrefix(item.ParentID, prefix) || len(item.ParentID) <= len(prefix) || !compositeID.MatchString(item.ParentID) || item.ParentID == item.ID {
+		if !validCommentParentID(prefix, item.ID, item.ParentID) {
 			return errResponse
 		}
 		parent = item.ParentID
@@ -353,6 +379,21 @@ func (t *commentThread) collect(item comment, parent string, followUps *[]string
 		*followUps = append(*followUps, item.ID)
 	}
 	return nil
+}
+
+func (f *Features) validCommentItem(item comment, prefix, parent string) bool {
+	return item.Platform == f.network &&
+		strings.HasPrefix(item.ID, prefix) &&
+		len(item.ID) > len(prefix) &&
+		f.commentID(item.ID) &&
+		item.ID != parent
+}
+
+func validCommentParentID(prefix, commentID, parentID string) bool {
+	return strings.HasPrefix(parentID, prefix) &&
+		len(parentID) > len(prefix) &&
+		compositeID.MatchString(parentID) &&
+		parentID != commentID
 }
 
 func (f *Features) ReplyToComment(ctx context.Context, _ string, account, id, message string) (string, error) {

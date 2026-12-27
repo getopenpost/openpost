@@ -56,51 +56,88 @@ func (f *FacebookAdapter) ReadFacebookWebhookComment(
 	}
 
 	headers := bearerHeaders(accessToken)
-	commentBody, err := f.fetchFacebookWebhookNode(ctx, commentID, headers, facebookWebhookCommentFields, facebookWebhookCommentFallbackFields)
+	remote, err := f.readFacebookWebhookCommentNode(ctx, commentID, headers)
 	if err != nil {
-		return Comment{}, "", nil, fmt.Errorf("fetching facebook webhook comment: %w", err)
+		return Comment{}, "", nil, err
 	}
-	var remote facebookWebhookGraphComment
-	if err := json.Unmarshal(commentBody, &remote); err != nil {
-		return Comment{}, "", nil, fmt.Errorf("decoding facebook webhook comment: %w", err)
-	}
-	if strings.TrimSpace(remote.ID) != commentID || strings.TrimSpace(remote.CreatedTime) == "" {
-		return Comment{}, "", nil, errors.New("comment identity or creation time is unavailable from Facebook")
-	}
-
-	postBody, err := f.fetchFacebookWebhookNode(ctx, postID, headers, facebookWebhookPostFields, facebookWebhookPostNodeSafeFields, facebookWebhookPostLinkFallbackFields)
+	post, err := f.readFacebookWebhookPostNode(ctx, pageID, postID, headers)
 	if err != nil {
-		return Comment{}, "", nil, fmt.Errorf("fetching facebook webhook post: %w", err)
+		return Comment{}, "", nil, err
 	}
-	var post facebookWebhookGraphPost
-	if err := json.Unmarshal(postBody, &post); err != nil {
-		return Comment{}, "", nil, fmt.Errorf("decoding facebook webhook post: %w", err)
-	}
-	if strings.TrimSpace(post.PermalinkURL) == "" && strings.TrimSpace(post.Link) != "" {
-		post.PermalinkURL = strings.TrimSpace(post.Link)
-	}
-	if strings.TrimSpace(post.ID) != postID {
-		return Comment{}, "", nil, errors.New("facebook webhook post identity mismatch")
-	}
-	if strings.TrimSpace(post.From.ID) != pageID {
-		return Comment{}, "", nil, errors.New("facebook webhook comment belongs to a post not owned by the connected page")
-	}
-
-	postAliases := dedupeFacebookPostAliases(postID, nativeGraphIdentityAliases(providerFacebook, post.nativeGraphPost))
-	if remote.Object != nil {
-		if objectID := strings.TrimSpace(remote.Object.ID); objectID != "" {
-			if !matchesFacebookPostIdentity(pageID, postID, objectID, postAliases) {
-				return Comment{}, "", nil, errors.New("facebook webhook comment does not belong to the referenced post")
-			}
-			if objectID != postID && !slices.Contains(postAliases, objectID) {
-				postAliases = append(postAliases, objectID)
-			}
-		}
+	postAliases, err := reconcileFacebookWebhookPostAliases(pageID, postID, post, remote)
+	if err != nil {
+		return Comment{}, "", nil, err
 	}
 
 	comment := facebookCommentFromGraph(remote.facebookGraphComment, pageID, "", postID)
 	permalink := firstSafeContentURL(post.PermalinkURL, remote.PermalinkURL)
 	return comment, permalink, postAliases, nil
+}
+
+func (f *FacebookAdapter) readFacebookWebhookCommentNode(
+	ctx context.Context,
+	commentID string,
+	headers map[string]string,
+) (facebookWebhookGraphComment, error) {
+	commentBody, err := f.fetchFacebookWebhookNode(ctx, commentID, headers, facebookWebhookCommentFields, facebookWebhookCommentFallbackFields)
+	if err != nil {
+		return facebookWebhookGraphComment{}, fmt.Errorf("fetching facebook webhook comment: %w", err)
+	}
+	var remote facebookWebhookGraphComment
+	if err := json.Unmarshal(commentBody, &remote); err != nil {
+		return facebookWebhookGraphComment{}, fmt.Errorf("decoding facebook webhook comment: %w", err)
+	}
+	if strings.TrimSpace(remote.ID) != commentID || strings.TrimSpace(remote.CreatedTime) == "" {
+		return facebookWebhookGraphComment{}, errors.New("comment identity or creation time is unavailable from Facebook")
+	}
+	return remote, nil
+}
+
+func (f *FacebookAdapter) readFacebookWebhookPostNode(
+	ctx context.Context,
+	pageID, postID string,
+	headers map[string]string,
+) (facebookWebhookGraphPost, error) {
+	postBody, err := f.fetchFacebookWebhookNode(ctx, postID, headers, facebookWebhookPostFields, facebookWebhookPostNodeSafeFields, facebookWebhookPostLinkFallbackFields)
+	if err != nil {
+		return facebookWebhookGraphPost{}, fmt.Errorf("fetching facebook webhook post: %w", err)
+	}
+	var post facebookWebhookGraphPost
+	if err := json.Unmarshal(postBody, &post); err != nil {
+		return facebookWebhookGraphPost{}, fmt.Errorf("decoding facebook webhook post: %w", err)
+	}
+	if strings.TrimSpace(post.PermalinkURL) == "" && strings.TrimSpace(post.Link) != "" {
+		post.PermalinkURL = strings.TrimSpace(post.Link)
+	}
+	if strings.TrimSpace(post.ID) != postID {
+		return facebookWebhookGraphPost{}, errors.New("facebook webhook post identity mismatch")
+	}
+	if strings.TrimSpace(post.From.ID) != pageID {
+		return facebookWebhookGraphPost{}, errors.New("facebook webhook comment belongs to a post not owned by the connected page")
+	}
+	return post, nil
+}
+
+func reconcileFacebookWebhookPostAliases(
+	pageID, postID string,
+	post facebookWebhookGraphPost,
+	remote facebookWebhookGraphComment,
+) ([]string, error) {
+	postAliases := dedupeFacebookPostAliases(postID, nativeGraphIdentityAliases(providerFacebook, post.nativeGraphPost))
+	if remote.Object == nil {
+		return postAliases, nil
+	}
+	objectID := strings.TrimSpace(remote.Object.ID)
+	if objectID == "" {
+		return postAliases, nil
+	}
+	if !matchesFacebookPostIdentity(pageID, postID, objectID, postAliases) {
+		return nil, errors.New("facebook webhook comment does not belong to the referenced post")
+	}
+	if objectID != postID && !slices.Contains(postAliases, objectID) {
+		postAliases = append(postAliases, objectID)
+	}
+	return postAliases, nil
 }
 
 func (f *FacebookAdapter) fetchFacebookWebhookNode(

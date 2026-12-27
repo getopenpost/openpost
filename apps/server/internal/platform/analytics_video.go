@@ -355,11 +355,13 @@ func (y *YouTubeAdapter) fetchYouTubeAnalyticsReport(
 	return measurements, nil
 }
 
+type youtubeAnalyticsColumnHeader struct {
+	Name string `json:"name"`
+}
+
 type youtubeAnalyticsReportResponse struct {
-	ColumnHeaders []struct {
-		Name string `json:"name"`
-	} `json:"columnHeaders"`
-	Rows [][]json.RawMessage `json:"rows"`
+	ColumnHeaders []youtubeAnalyticsColumnHeader `json:"columnHeaders"`
+	Rows          [][]json.RawMessage            `json:"rows"`
 }
 
 func decodeYouTubeAnalyticsReport(body []byte, start, end time.Time) (AnalyticsMeasurements, error) {
@@ -367,13 +369,75 @@ func decodeYouTubeAnalyticsReport(body []byte, start, end time.Time) (AnalyticsM
 	if err := json.Unmarshal(body, &report); err != nil {
 		return nil, err
 	}
-	measurements := AnalyticsMeasurements{}
 	if len(report.Rows) == 0 {
-		return measurements, nil
+		return AnalyticsMeasurements{}, nil
 	}
-	row := report.Rows[0]
-	for column, header := range report.ColumnHeaders {
-		if column >= len(row) || string(row[column]) == "null" {
+	return decodeYouTubeAnalyticsMeasurementsRow(report.ColumnHeaders, report.Rows[0], -1, start, end), nil
+}
+
+func decodeYouTubeDailyAnalyticsReport(body []byte) ([]AccountDailyReportRow, error) {
+	var report youtubeAnalyticsReportResponse
+	if err := json.Unmarshal(body, &report); err != nil {
+		return nil, err
+	}
+	if len(report.Rows) == 0 {
+		return []AccountDailyReportRow{}, nil
+	}
+	dayColumn := findYouTubeAnalyticsColumn(report.ColumnHeaders, "day")
+	if dayColumn < 0 {
+		return []AccountDailyReportRow{}, nil
+	}
+	rows := make([]AccountDailyReportRow, 0, len(report.Rows))
+	for _, row := range report.Rows {
+		dayStart, ok := parseYouTubeAnalyticsDayCell(row, dayColumn)
+		if !ok {
+			continue
+		}
+		measurements := decodeYouTubeAnalyticsMeasurementsRow(report.ColumnHeaders, row, dayColumn, dayStart, dayStart.AddDate(0, 0, 1))
+		if len(measurements) == 0 {
+			continue
+		}
+		rows = append(rows, AccountDailyReportRow{
+			Date:         dayStart.Format(time.DateOnly),
+			Measurements: measurements,
+		})
+	}
+	return rows, nil
+}
+
+func findYouTubeAnalyticsColumn(headers []youtubeAnalyticsColumnHeader, name string) int {
+	for column, header := range headers {
+		if header.Name == name {
+			return column
+		}
+	}
+	return -1
+}
+
+func parseYouTubeAnalyticsDayCell(row []json.RawMessage, dayColumn int) (time.Time, bool) {
+	if dayColumn >= len(row) || string(row[dayColumn]) == "null" {
+		return time.Time{}, false
+	}
+	var rawDate string
+	if err := json.Unmarshal(row[dayColumn], &rawDate); err != nil {
+		return time.Time{}, false
+	}
+	dayTime, err := time.Parse(time.DateOnly, strings.TrimSpace(rawDate))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return dayTime.UTC(), true
+}
+
+func decodeYouTubeAnalyticsMeasurementsRow(
+	headers []youtubeAnalyticsColumnHeader,
+	row []json.RawMessage,
+	skipColumn int,
+	start, end time.Time,
+) AnalyticsMeasurements {
+	measurements := AnalyticsMeasurements{}
+	for column, header := range headers {
+		if column == skipColumn || column >= len(row) || string(row[column]) == "null" {
 			continue
 		}
 		value, err := strconv.ParseFloat(strings.Trim(string(row[column]), `"`), 64)
@@ -396,76 +460,7 @@ func decodeYouTubeAnalyticsReport(body []byte, start, end time.Time) (AnalyticsM
 			},
 		}
 	}
-	return measurements, nil
-}
-
-func decodeYouTubeDailyAnalyticsReport(body []byte) ([]AccountDailyReportRow, error) {
-	var report youtubeAnalyticsReportResponse
-	if err := json.Unmarshal(body, &report); err != nil {
-		return nil, err
-	}
-	if len(report.Rows) == 0 {
-		return []AccountDailyReportRow{}, nil
-	}
-	dayColumn := -1
-	for column, header := range report.ColumnHeaders {
-		if header.Name == "day" {
-			dayColumn = column
-			break
-		}
-	}
-	if dayColumn < 0 {
-		return []AccountDailyReportRow{}, nil
-	}
-	rows := make([]AccountDailyReportRow, 0, len(report.Rows))
-	for _, row := range report.Rows {
-		if dayColumn >= len(row) || string(row[dayColumn]) == "null" {
-			continue
-		}
-		var rawDate string
-		if err := json.Unmarshal(row[dayColumn], &rawDate); err != nil {
-			continue
-		}
-		dayTime, err := time.Parse(time.DateOnly, strings.TrimSpace(rawDate))
-		if err != nil {
-			continue
-		}
-		dayStart := dayTime.UTC()
-		dayEnd := dayStart.AddDate(0, 0, 1)
-		measurements := AnalyticsMeasurements{}
-		for column, header := range report.ColumnHeaders {
-			if column == dayColumn || column >= len(row) || string(row[column]) == "null" {
-				continue
-			}
-			value, err := strconv.ParseFloat(strings.Trim(string(row[column]), `"`), 64)
-			if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
-				continue
-			}
-			metric, normalized, unit, aggregation, ok := normalizeYouTubeAnalyticsMetric(header.Name, value)
-			if !ok {
-				continue
-			}
-			periodStart, periodEnd := dayStart, dayEnd
-			measurements[metric] = AnalyticsMeasurement{
-				Value: normalized,
-				AnalyticsMetricMetadata: AnalyticsMetricMetadata{
-					Unit:        unit,
-					Aggregation: aggregation,
-					Source:      youtubeAnalyticsMetricSource,
-					PeriodStart: &periodStart,
-					PeriodEnd:   &periodEnd,
-				},
-			}
-		}
-		if len(measurements) == 0 {
-			continue
-		}
-		rows = append(rows, AccountDailyReportRow{
-			Date:         dayStart.Format(time.DateOnly),
-			Measurements: measurements,
-		})
-	}
-	return rows, nil
+	return measurements
 }
 
 func normalizeYouTubeAnalyticsMetric(name string, value float64) (string, int64, AnalyticsMetricUnit, AnalyticsMetricAggregation, bool) {

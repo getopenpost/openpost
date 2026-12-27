@@ -354,11 +354,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
-	if days == 0 && options.From == "" && result.AccountDailyReport != nil && len(result.AccountDailyReport.Days) > 0 {
-		if firstDay, parseErr := time.ParseInLocation(time.DateOnly, result.AccountDailyReport.Days[0].Date, location); parseErr == nil && firstDay.Before(result.RangeStart) {
-			result.RangeStart = firstDay.UTC()
-		}
-	}
+	result.RangeStart = clampAllTimeRangeStart(result.RangeStart, days, options, result.AccountDailyReport, location)
 	// Account recovery notices use sync status, including YouTube connection failures.
 	result.Takeaways = buildTakeaways(insightContent, selectedAccounts)
 	result.Highlights = buildHighlights(comparableContent, options.Sort)
@@ -377,6 +373,17 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return Overview{}, err
 	}
 	return result, nil
+}
+
+func clampAllTimeRangeStart(rangeStart time.Time, days int, options OverviewOptions, report *AccountDailyReport, location *time.Location) time.Time {
+	if days != 0 || options.From != "" || report == nil || len(report.Days) == 0 {
+		return rangeStart
+	}
+	firstDay, err := time.ParseInLocation(time.DateOnly, report.Days[0].Date, location)
+	if err == nil && firstDay.Before(rangeStart) {
+		return firstDay.UTC()
+	}
+	return rangeStart
 }
 
 // overviewPage is what one page of an overview's posts is cut from.

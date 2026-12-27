@@ -122,26 +122,8 @@ func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox
 			wait = min(wait, time.Second)
 		}
 		now := time.Now()
-		if !now.Before(nextMetaPrune) {
-			if err := ingress.Prune(ctx); err != nil {
-				if ctx.Err() == nil {
-					log.Printf("prune acknowledged inbox receipts: %v", err)
-				}
-				nextMetaPrune = now.Add(inboxPruneRetryInterval)
-			} else {
-				nextMetaPrune = now.Add(inboxPruneInterval)
-			}
-		}
-		if !now.Before(nextZernioPrune) {
-			if err := ingress.PruneZernio(ctx); err != nil {
-				if ctx.Err() == nil {
-					log.Printf("prune acknowledged zernio inbox receipts: %v", err)
-				}
-				nextZernioPrune = now.Add(inboxPruneRetryInterval)
-			} else {
-				nextZernioPrune = now.Add(inboxPruneInterval)
-			}
-		}
+		nextMetaPrune = pruneInboxReceipts(ctx, now, nextMetaPrune, "inbox receipts", ingress.Prune)
+		nextZernioPrune = pruneInboxReceipts(ctx, now, nextZernioPrune, "zernio inbox receipts", ingress.PruneZernio)
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -150,6 +132,19 @@ func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox
 		case <-timer.C:
 		}
 	}
+}
+
+func pruneInboxReceipts(ctx context.Context, now, nextPrune time.Time, label string, prune func(context.Context) error) time.Time {
+	if now.Before(nextPrune) {
+		return nextPrune
+	}
+	if err := prune(ctx); err != nil {
+		if ctx.Err() == nil {
+			log.Printf("prune acknowledged %s: %v", label, err)
+		}
+		return now.Add(inboxPruneRetryInterval)
+	}
+	return now.Add(inboxPruneInterval)
 }
 
 // nextInboxReceiptAttempt returns when the earliest unprocessed receipt is

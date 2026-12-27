@@ -1399,7 +1399,8 @@ it('ignores a stale background external comment settings GET after the user togg
 		],
 		{ updatedAt: 1 }
 	);
-	const deferredExternalGet: { resolve?: () => void } = {};
+	type DeferredResolver = { resolve?: () => void };
+	const deferredExternalGet: DeferredResolver = {};
 	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
 		const response = new Response();
 		if (path === '/accounts') return { data: [account], response };

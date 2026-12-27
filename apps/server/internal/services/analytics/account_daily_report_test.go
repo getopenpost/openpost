@@ -350,10 +350,10 @@ func TestOverviewAllTimeDoesNotLeakYouTubeDailyRangeIntoMixedWorkspace(t *testin
 
 	other := seedAnalyticsAccount(t, db, "")
 	yt := models.SocialAccount{
-		ID:              "yt-alltime",
+		ID:              "yt-all-time",
 		WorkspaceID:     other.WorkspaceID,
 		Platform:        "youtube",
-		AccountID:       "UC-ALLTIME",
+		AccountID:       "UC-ALL-TIME",
 		AccountUsername: "Creator",
 		IsActive:        true,
 		AccessTokenEnc:  []byte("fixture"),

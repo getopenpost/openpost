@@ -151,8 +151,9 @@ func (p *fakeExternalReplyBlueskyProvider) ListAccountActivity(_ context.Context
 	return p.pages[input.Cursor], nil
 }
 
-func setupZernioAccount(t *testing.T, s *Service, id, platformName, remoteAccountID, connID string, now time.Time) models.SocialAccount {
+func setupZernioAccount(t *testing.T, s *Service, id, platformName, remoteAccountID string, now time.Time) models.SocialAccount {
 	t.Helper()
+	const connID = "instance:w"
 	_, err := s.db.ExecContext(t.Context(), `
 		INSERT INTO publishing_connections (
 			id, workspace_id, backend, instance_managed, backend_user_id, backend_workspace_id,
@@ -242,11 +243,11 @@ func TestExternalCommentsSupportAndSettings(t *testing.T) {
 	s.SetProvider("youtube", &fakeNativeEngagementProvider{})
 	s.SetProvider("x", &fakeNativeEngagementProvider{})
 
-	zIG := setupZernioAccount(t, s, "z-ig", "instagram", "ig-remote", "instance:w", now)
-	zX := setupZernioAccount(t, s, "z-x", "x", "x-remote", "instance:w", now)
-	zLiPerson := setupZernioAccount(t, s, "z-li-person", "linkedin", "urn:li:person:123", "instance:w", now)
-	zLiOrg := setupZernioAccount(t, s, "z-li-org", "linkedin", "urn:li:organization:456", "instance:w", now)
-	zDisabled := setupZernioAccount(t, s, "z-disabled", "instagram", "ig-disabled", "instance:w", now)
+	zIG := setupZernioAccount(t, s, "z-ig", "instagram", "ig-remote", now)
+	zX := setupZernioAccount(t, s, "z-x", "x", "x-remote", now)
+	zLiPerson := setupZernioAccount(t, s, "z-li-person", "linkedin", "urn:li:person:123", now)
+	zLiOrg := setupZernioAccount(t, s, "z-li-org", "linkedin", "urn:li:organization:456", now)
+	zDisabled := setupZernioAccount(t, s, "z-disabled", "instagram", "ig-disabled", now)
 
 	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: true}, s.ExternalCommentsSupport(zIG))
 	require.Equal(t, ExternalCommentSupport{Supported: true, DefaultEnabledForNew: false}, s.ExternalCommentsSupport(zX))
@@ -319,7 +320,7 @@ func TestZernioExternalCommentsEndToEndDiscoverySyncAndInboxHydration(t *testing
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-ig", "instagram", "ig-user-1", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-ig", "instagram", "ig-user-1", now)
 	// Seed an OpenPost rendition on the same Zernio account to verify own-post filtering and 10m cadence floor.
 	_, err := s.db.NewInsert().Model(&models.Rendition{
 		ID:              "r-own-z",
@@ -452,7 +453,7 @@ func TestZernioWebhookAndPollParityZeroDuplicates(t *testing.T) {
 	s.now = func() time.Time { return now }
 	s.notifications = notifications.NewService(s.db)
 
-	zAcct := setupZernioAccount(t, s, "z-ig", "instagram", "ig-user-1", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-ig", "instagram", "ig-user-1", now)
 	commentTime := now.Add(5 * time.Minute).Format(time.RFC3339)
 	const fullID = "zacc-1:ext-post-parity:cm-99"
 
@@ -581,7 +582,7 @@ func TestExternalCommentsBackfillSuppressionNotificationsTriageAndWaiting(t *tes
 	}), "fixture")
 	require.NoError(t, s.SetTriageEnabled(ctx, actor, "w", true))
 
-	zAcct := setupZernioAccount(t, s, "z-backfill", "instagram", "ig-bf", "instance:w", enabledAt)
+	zAcct := setupZernioAccount(t, s, "z-backfill", "instagram", "ig-bf", enabledAt)
 	features := &fakeZernioFeatures{
 		support: platform.EngagementSupport{Enabled: true, CanReply: true},
 		commentsByPost: map[string][]platform.Comment{
@@ -640,9 +641,10 @@ func TestExternalCommentsBackfillSuppressionNotificationsTriageAndWaiting(t *tes
 
 	var oldItem, newItem models.EngagementItem
 	for _, item := range page.Items {
-		if item.RemoteID == "zacc:ext-post-bf:old-1" {
+		switch item.RemoteID {
+		case "zacc:ext-post-bf:old-1":
 			oldItem = item
-		} else if item.RemoteID == "zacc:ext-post-bf:new-1" {
+		case "zacc:ext-post-bf:new-1":
 			newItem = item
 		}
 	}
@@ -685,10 +687,9 @@ func TestExternalCommentsMidJobDisableFence(t *testing.T) {
 	s.now = func() time.Time { return now }
 	s.notifications = notifications.NewService(s.db)
 
-	zAcct := setupZernioAccount(t, s, "z-fence", "instagram", "ig-fence", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-fence", "instagram", "ig-fence", now)
 
-	var features *fakeZernioFeatures
-	features = &fakeZernioFeatures{
+	features := &fakeZernioFeatures{
 		support: platform.EngagementSupport{Enabled: true, CanReply: true},
 		commentsByPost: map[string][]platform.Comment{
 			"ext-post-fence": {
@@ -745,7 +746,7 @@ func TestZernioWebhookDefersDuringUnresolvedPublish(t *testing.T) {
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-defer", "instagram", "ig-defer", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-defer", "instagram", "ig-defer", now)
 	s.ConnectionFeatures = func(models.SocialAccount) platform.ConnectionFeatures {
 		return &fakeZernioFeatures{support: platform.EngagementSupport{Enabled: true, CanReply: true}}
 	}
@@ -873,7 +874,7 @@ func TestZernioHourlyCommentReadBudgetExhaustionDefersWithoutFailure(t *testing.
 	nextHour := windowStart.Add(time.Hour)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-budget", "instagram", "ig-budget", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-budget", "instagram", "ig-budget", now)
 	features := &fakeZernioFeatures{
 		support: platform.EngagementSupport{Enabled: true, CanReply: true},
 		commentsByPost: map[string][]platform.Comment{
@@ -919,7 +920,7 @@ func TestZernioHourlyCommentReadBudgetExhaustionDefersWithoutFailure(t *testing.
 	}).Exec(ctx)
 	require.NoError(t, err)
 
-	ok, err := s.reserveZernioCommentRead(ctx, zAcct, 1)
+	ok, err := s.reserveZernioCommentRead(ctx, zAcct)
 	require.NoError(t, err)
 	require.True(t, ok)
 
@@ -1164,7 +1165,7 @@ func TestErrCommentThreadTruncatedPersistsPartialComments(t *testing.T) {
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-trunc", "instagram", "ig-trunc", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-trunc", "instagram", "ig-trunc", now)
 	_, err := s.db.NewInsert().Model(&models.Rendition{
 		ID:              "r-trunc",
 		PublicationID:   "p",
@@ -1479,9 +1480,8 @@ func TestExternalCommentsAuthorityLeaseAndGenerationFencing(t *testing.T) {
 	require.Zero(t, extCount, "stale generation discovery job must not write posts")
 
 	// 2. Zernio publishing_connections.revoked_at mid-ListComments fences both commit and recordExternalPostError.
-	zAcct := setupZernioAccount(t, s, "z-revoke", "instagram", "ig-rev", "instance:w", now)
-	var features *fakeZernioFeatures
-	features = &fakeZernioFeatures{
+	zAcct := setupZernioAccount(t, s, "z-revoke", "instagram", "ig-rev", now)
+	features := &fakeZernioFeatures{
 		support: platform.EngagementSupport{Enabled: true, CanReply: true},
 		commentsByPost: map[string][]platform.Comment{
 			"ext-rev-1": {{ID: "zacc:ext-rev-1:c1", Text: "must not persist", CreatedAt: now.Add(time.Minute).Format(time.RFC3339)}},
@@ -1563,7 +1563,7 @@ func TestCommentDeletedNoGhostRowsPreservesParentAndSkipsPostMetadata(t *testing
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-del", "instagram", "ig-del", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-del", "instagram", "ig-del", now)
 	s.ConnectionFeatures = func(models.SocialAccount) platform.ConnectionFeatures {
 		return &fakeZernioFeatures{support: platform.EngagementSupport{Enabled: true, CanReply: true}}
 	}
@@ -1645,7 +1645,7 @@ func TestZernioTruncatedWebhookPreservesExistingAndEnqueuesSync(t *testing.T) {
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-trunc-wh", "instagram", "ig-tw", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-trunc-wh", "instagram", "ig-tw", now)
 	s.ConnectionFeatures = func(models.SocialAccount) platform.ConnectionFeatures {
 		return &fakeZernioFeatures{support: platform.EngagementSupport{Enabled: true, CanReply: true}}
 	}
@@ -2148,7 +2148,7 @@ func TestZernioMultiPageBudgetMeteringPruningAndForceSkip(t *testing.T) {
 	windowStart := now.Truncate(time.Hour)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-mp", "instagram", "ig-mp", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-mp", "instagram", "ig-mp", now)
 
 	// Pre-fill budget so only 2 HTTP calls remain in this hour (1 initial + 1 extra page).
 	_, err := s.db.NewInsert().Model(&models.ZernioCommentReadBudget{
@@ -2256,7 +2256,7 @@ func TestZernioWebhookTxFencingRevokedConnection(t *testing.T) {
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
-	zAcct := setupZernioAccount(t, s, "z-wh-rev", "instagram", "ig-wr", "instance:w", now)
+	zAcct := setupZernioAccount(t, s, "z-wh-rev", "instagram", "ig-wr", now)
 	s.ConnectionFeatures = func(models.SocialAccount) platform.ConnectionFeatures {
 		return &fakeZernioFeatures{support: platform.EngagementSupport{Enabled: true, CanReply: true}}
 	}
@@ -2401,7 +2401,7 @@ func TestCommentUpdatedWithoutCreatedTimeInvalidatesTriage(t *testing.T) {
 	}), "fixture")
 	require.NoError(t, s.SetTriageEnabled(ctx, actor, "w", true))
 
-	zAcct := setupZernioAccount(t, s, "z-triage-edit", "instagram", "ig-te", "instance:w", enabledAt)
+	zAcct := setupZernioAccount(t, s, "z-triage-edit", "instagram", "ig-te", enabledAt)
 	s.ConnectionFeatures = func(models.SocialAccount) platform.ConnectionFeatures {
 		return &fakeZernioFeatures{support: platform.EngagementSupport{Enabled: true, CanReply: true}}
 	}

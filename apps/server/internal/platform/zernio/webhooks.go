@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	webhookReplayWindowSeconds int64 = 300
-	maxWebhookSignatureTokens        = 16
-	maxSafeHTTPSURLLength            = 2048
+	webhookReplayWindowSeconds = 300
+	maxWebhookSignatureTokens  = 16
+	maxSafeHTTPSURLLength      = 2048
 )
 
 var (
 	ErrInvalidWebhookSignature   = errors.New("invalid Zernio webhook signature")
-	ErrWebhookTimestampExpired   = errors.New("Zernio webhook timestamp outside replay window")
+	ErrWebhookTimestampExpired   = errors.New("zernio webhook timestamp outside replay window")
 	ErrUnsupportedWebhookVersion = errors.New("unsupported Zernio webhook apiVersion")
 	ErrInvalidWebhookPayload     = errors.New("invalid Zernio webhook payload")
 )
@@ -72,19 +72,11 @@ func VerifyWebhookSignature(secret, webhookID, webhookTimestamp, signatureHeader
 	if err != nil {
 		return ErrInvalidWebhookSignature
 	}
-	if webhookID == "" || strings.ContainsAny(webhookID, ". \t\r\n") || webhookTimestamp == "" || strings.TrimSpace(signatureHeader) == "" {
+	if webhookID == "" || strings.ContainsAny(webhookID, ". \t\r\n") || strings.TrimSpace(signatureHeader) == "" {
 		return ErrInvalidWebhookSignature
 	}
-	ts, err := strconv.ParseInt(webhookTimestamp, 10, 64)
-	if err != nil || ts <= 0 || strconv.FormatInt(ts, 10) != webhookTimestamp {
-		return ErrInvalidWebhookSignature
-	}
-	if now.IsZero() {
-		now = time.Now()
-	}
-	nowUnix := now.Unix()
-	if ts < nowUnix-webhookReplayWindowSeconds || ts > nowUnix+webhookReplayWindowSeconds {
-		return ErrWebhookTimestampExpired
+	if err := validateWebhookTimestamp(webhookTimestamp, now); err != nil {
+		return err
 	}
 
 	tokens := strings.Fields(signatureHeader)
@@ -100,6 +92,31 @@ func VerifyWebhookSignature(secret, webhookID, webhookTimestamp, signatureHeader
 	mac.Write(rawBody)
 	expected := mac.Sum(nil)
 
+	if !matchesWebhookSignature(tokens, expected) {
+		return ErrInvalidWebhookSignature
+	}
+	return nil
+}
+
+func validateWebhookTimestamp(webhookTimestamp string, now time.Time) error {
+	if webhookTimestamp == "" {
+		return ErrInvalidWebhookSignature
+	}
+	ts, err := strconv.ParseInt(webhookTimestamp, 10, 64)
+	if err != nil || ts <= 0 || strconv.FormatInt(ts, 10) != webhookTimestamp {
+		return ErrInvalidWebhookSignature
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	nowUnix := now.Unix()
+	if ts < nowUnix-webhookReplayWindowSeconds || ts > nowUnix+webhookReplayWindowSeconds {
+		return ErrWebhookTimestampExpired
+	}
+	return nil
+}
+
+func matchesWebhookSignature(tokens []string, expected []byte) bool {
 	matched := false
 	for _, token := range tokens {
 		version, encodedSig, ok := strings.Cut(token, ",")
@@ -114,10 +131,7 @@ func VerifyWebhookSignature(secret, webhookID, webhookTimestamp, signatureHeader
 			matched = true
 		}
 	}
-	if !matched {
-		return ErrInvalidWebhookSignature
-	}
-	return nil
+	return matched
 }
 
 type webhookAccount struct {
@@ -221,12 +235,7 @@ func safeHTTPSURL(raw string) string {
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || u.Port() != "" || strings.HasSuffix(u.Host, ":") {
 		return ""
 	}
-	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
-	if host == "" || strings.HasPrefix(host, ".") || strings.Contains(host, "..") || strings.Contains(host, ":") ||
-		net.ParseIP(host) != nil || !strings.Contains(host, ".") {
-		return ""
-	}
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+	if !isSafePublicHostname(u.Hostname()) {
 		return ""
 	}
 	out := u.String()
@@ -234,6 +243,18 @@ func safeHTTPSURL(raw string) string {
 		return ""
 	}
 	return out
+}
+
+func isSafePublicHostname(rawHost string) bool {
+	host := strings.ToLower(strings.TrimSuffix(rawHost, "."))
+	if host == "" || strings.HasPrefix(host, ".") || strings.Contains(host, "..") || strings.Contains(host, ":") ||
+		net.ParseIP(host) != nil || !strings.Contains(host, ".") {
+		return false
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return false
+	}
+	return true
 }
 
 func consistentValue(values ...string) (string, bool) {
@@ -271,15 +292,59 @@ func firstNonEmptyExact(values ...string) string {
 // message.received) return (event, false, nil) so callers can acknowledge and
 // ignore them cleanly. Envelopes with apiVersion != 2 are rejected.
 func ParseWebhookCommentEvent(rawBody []byte) (WebhookCommentEvent, bool, error) {
+	base, envelope, isComment, err := decodeWebhookCommentEnvelope(rawBody)
+	if err != nil || !isComment {
+		return base, false, err
+	}
+
+	if envelope.Data == nil || len(envelope.Data.Object) == 0 {
+		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+	}
+	var obj webhookCommentObject
+	if err := json.Unmarshal(envelope.Data.Object, &obj); err != nil {
+		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+	}
+
+	explicitAccountID, localNet, err := resolveWebhookAccountAndPlatform(envelope, &obj)
+	if err != nil {
+		return WebhookCommentEvent{}, false, err
+	}
+
+	explicitPostID, postExcerpt, postURL, postIsLive := extractWebhookPostFields(&obj)
+	zernioAccountID, postID, fullCommentID, err := resolveWebhookCommentIdentity(obj.ID, obj.CommentID, explicitAccountID, explicitPostID)
+	if err != nil {
+		return WebhookCommentEvent{}, false, err
+	}
+
+	prefix := zernioAccountID + ":" + postID + ":"
+	parentID := firstNonEmptyExact(obj.ParentID, obj.ParentCommentID)
+	if parentID != "" && !validCommentParentID(prefix, fullCommentID, parentID) {
+		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+	}
+
+	event := base
+	event.Truncated = event.Truncated || obj.Truncated || obj.DataTruncated
+	event.ZernioAccountID = zernioAccountID
+	event.Platform = localNet
+	event.PostID = postID
+	event.PostExcerpt = postExcerpt
+	event.PostURL = safePermalink(localNet, postURL)
+	event.IsLive = obj.IsLive || postIsLive
+	event.IsDarkPostAd = obj.IsDarkPostAd || (obj.Ad != nil && obj.Ad.IsDarkPost)
+	event.Comment = buildWebhookPlatformComment(envelope.Type, &obj, postID, fullCommentID, parentID)
+	return event, true, nil
+}
+
+func decodeWebhookCommentEnvelope(rawBody []byte) (WebhookCommentEvent, *webhookEnvelope, bool, error) {
 	var envelope webhookEnvelope
 	if err := json.Unmarshal(rawBody, &envelope); err != nil {
-		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+		return WebhookCommentEvent{}, nil, false, ErrInvalidWebhookPayload
 	}
 	if envelope.APIVersion == nil || *envelope.APIVersion != 2 {
-		return WebhookCommentEvent{}, false, ErrUnsupportedWebhookVersion
+		return WebhookCommentEvent{}, nil, false, ErrUnsupportedWebhookVersion
 	}
 	if strings.TrimSpace(envelope.ID) == "" || strings.TrimSpace(envelope.Type) == "" {
-		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+		return WebhookCommentEvent{}, nil, false, ErrInvalidWebhookPayload
 	}
 
 	base := WebhookCommentEvent{
@@ -294,18 +359,13 @@ func ParseWebhookCommentEvent(rawBody []byte) (WebhookCommentEvent, bool, error)
 
 	switch envelope.Type {
 	case "comment.received", "comment.updated", "comment.deleted":
+		return base, &envelope, true, nil
 	default:
-		return base, false, nil
+		return base, nil, false, nil
 	}
+}
 
-	if envelope.Data == nil || len(envelope.Data.Object) == 0 {
-		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
-	}
-	var obj webhookCommentObject
-	if err := json.Unmarshal(envelope.Data.Object, &obj); err != nil {
-		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
-	}
-
+func resolveWebhookAccountAndPlatform(envelope *webhookEnvelope, obj *webhookCommentObject) (string, string, error) {
 	objAcctID, objAcctAltID, objAcctPlat := accountIDFields(obj.Account)
 	dataAcctID, dataAcctAltID, dataAcctPlat := accountIDFields(envelope.Data.Account)
 	envAcctID, envAcctAltID, envAcctPlat := accountIDFields(envelope.Account)
@@ -317,67 +377,44 @@ func ParseWebhookCommentEvent(rawBody []byte) (WebhookCommentEvent, bool, error)
 		envAcctID, envAcctAltID,
 	)
 	if !ok {
-		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+		return "", "", ErrInvalidWebhookPayload
 	}
 
 	rawPlatform, ok := consistentValue(obj.Platform, objAcctPlat, dataAcctPlat, envAcctPlat)
 	if !ok {
-		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+		return "", "", ErrInvalidWebhookPayload
 	}
-	localNet := ""
-	if rawPlatform != "" {
-		localNet = localNetwork(rawPlatform)
-		if localNet == "" {
-			return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+	if rawPlatform == "" {
+		if envelope.Type != "comment.deleted" {
+			return "", "", ErrInvalidWebhookPayload
 		}
-	} else if envelope.Type != "comment.deleted" {
-		return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
+		return explicitAccountID, "", nil
 	}
+	localNet := localNetwork(rawPlatform)
+	if localNet == "" {
+		return "", "", ErrInvalidWebhookPayload
+	}
+	return explicitAccountID, localNet, nil
+}
 
+func extractWebhookPostFields(obj *webhookCommentObject) (explicitPostID, excerpt, rawURL string, isLive bool) {
 	var postObjID, postObjPlatformPostID, postObjExcerpt, postObjURL string
-	var postObjIsLive bool
 	if obj.Post != nil {
 		postObjID = obj.Post.ID
 		postObjPlatformPostID = obj.Post.PlatformPostID
 		postObjExcerpt = textutil.FirstNonEmptyRaw(obj.Post.Content, obj.Post.Excerpt, obj.Post.Text)
 		postObjURL = textutil.FirstNonEmpty(obj.Post.Permalink, obj.Post.URL, obj.Post.PlatformPostURL)
-		postObjIsLive = obj.Post.IsLive
+		isLive = obj.Post.IsLive
 	}
-	explicitPostID := firstNonEmptyExact(obj.PlatformPostID, obj.PostID, postObjPlatformPostID, postObjID)
+	explicitPostID = firstNonEmptyExact(obj.PlatformPostID, obj.PostID, postObjPlatformPostID, postObjID)
+	excerpt = textutil.FirstNonEmptyRaw(postObjExcerpt, obj.PostExcerpt)
+	rawURL = textutil.FirstNonEmpty(postObjURL, obj.PostURL, obj.Permalink)
+	return explicitPostID, excerpt, rawURL, isLive
+}
 
-	zernioAccountID, postID, fullCommentID, err := resolveWebhookCommentIdentity(obj.ID, obj.CommentID, explicitAccountID, explicitPostID)
-	if err != nil {
-		return WebhookCommentEvent{}, false, err
-	}
-
-	prefix := zernioAccountID + ":" + postID + ":"
-	parentID := firstNonEmptyExact(obj.ParentID, obj.ParentCommentID)
-	if parentID != "" {
-		if !strings.HasPrefix(parentID, prefix) || len(parentID) <= len(prefix) || !compositeID.MatchString(parentID) || parentID == fullCommentID {
-			return WebhookCommentEvent{}, false, ErrInvalidWebhookPayload
-		}
-	}
-
-	liked := false
-	likeStateKnown := false
-	if obj.IsLiked != nil {
-		liked = *obj.IsLiked
-		likeStateKnown = true
-	} else if obj.Liked != nil {
-		liked = *obj.Liked
-		likeStateKnown = true
-	}
-
-	event := base
-	event.Truncated = event.Truncated || obj.Truncated || obj.DataTruncated
-	event.ZernioAccountID = zernioAccountID
-	event.Platform = localNet
-	event.PostID = postID
-	event.PostExcerpt = textutil.FirstNonEmptyRaw(postObjExcerpt, obj.PostExcerpt)
-	event.PostURL = safePermalink(localNet, textutil.FirstNonEmpty(postObjURL, obj.PostURL, obj.Permalink))
-	event.IsLive = obj.IsLive || postObjIsLive
-	event.IsDarkPostAd = obj.IsDarkPostAd || (obj.Ad != nil && obj.Ad.IsDarkPost)
-	event.Comment = platform.Comment{
+func buildWebhookPlatformComment(envelopeType string, obj *webhookCommentObject, postID, fullCommentID, parentID string) platform.Comment {
+	liked, likeStateKnown := resolveWebhookLikeState(obj)
+	return platform.Comment{
 		ID:              fullCommentID,
 		ParentID:        parentID,
 		ConversationID:  postID,
@@ -388,8 +425,8 @@ func ParseWebhookCommentEvent(rawBody []byte) (WebhookCommentEvent, bool, error)
 		Text:            firstNonEmptyExact(obj.Message, obj.Text),
 		CreatedAt:       firstNonEmptyExact(obj.CreatedTime, obj.CreatedAt),
 		UpdatedAt:       firstNonEmptyExact(obj.UpdatedAt, obj.UpdatedTime),
-		Deleted:         envelope.Type == "comment.deleted" || obj.IsDeleted || obj.Deleted,
-		IsOurs:          obj.From.IsOwner || obj.From.IsOurs || obj.From.IsOwnAccount || obj.Author.IsOwner || obj.Author.IsOurs || obj.Author.IsOwnAccount || obj.IsOwner || obj.IsOwnAccount,
+		Deleted:         envelopeType == "comment.deleted" || obj.IsDeleted || obj.Deleted,
+		IsOurs:          webhookCommentIsOurs(obj),
 		Hidden:          obj.IsHidden || obj.Hidden,
 		CanReply:        obj.CanReply,
 		CanHide:         obj.CanHide,
@@ -399,7 +436,24 @@ func ParseWebhookCommentEvent(rawBody []byte) (WebhookCommentEvent, bool, error)
 		Liked:           liked,
 		LikeStateKnown:  likeStateKnown,
 	}
-	return event, true, nil
+}
+
+func resolveWebhookLikeState(obj *webhookCommentObject) (liked, known bool) {
+	if obj.IsLiked != nil {
+		return *obj.IsLiked, true
+	}
+	if obj.Liked != nil {
+		return *obj.Liked, true
+	}
+	return false, false
+}
+
+func webhookAuthorIsOurs(a webhookAuthor) bool {
+	return a.IsOwner || a.IsOurs || a.IsOwnAccount
+}
+
+func webhookCommentIsOurs(obj *webhookCommentObject) bool {
+	return webhookAuthorIsOurs(obj.From) || webhookAuthorIsOurs(obj.Author) || obj.IsOwner || obj.IsOwnAccount
 }
 
 func parseCompositeRest(rest string) (postID, reply string, ok bool) {
@@ -427,61 +481,65 @@ func parseCompositeRest(rest string) (postID, reply string, ok bool) {
 }
 
 func resolveWebhookCommentIdentity(rawID, rawCommentID, explicitAccountID, explicitPostID string) (accountID, postID, fullID string, err error) {
-	candidate := rawID
-	if candidate == "" {
-		candidate = rawCommentID
-	}
-	if candidate == "" {
-		return "", "", "", ErrInvalidWebhookPayload
-	}
-
-	if explicitAccountID != "" && explicitPostID != "" {
-		prefix := explicitAccountID + ":" + explicitPostID + ":"
-		if !strings.HasPrefix(candidate, prefix) {
-			if !strings.Contains(candidate, ":") || strings.HasPrefix(candidate, "at://") || strings.HasPrefix(candidate, "urn:") {
-				candidate = prefix + candidate
-			} else {
-				return "", "", "", ErrInvalidWebhookPayload
-			}
-		}
-	}
-
-	if strings.HasSuffix(candidate, ":") {
-		return "", "", "", ErrInvalidWebhookPayload
+	candidate, err := normalizeWebhookCommentCandidate(rawID, rawCommentID, explicitAccountID, explicitPostID)
+	if err != nil {
+		return "", "", "", err
 	}
 
 	idAccount, rest, hasColon := strings.Cut(candidate, ":")
 	if !hasColon || idAccount == "" || rest == "" {
 		return "", "", "", ErrInvalidWebhookPayload
 	}
-	if explicitAccountID != "" && explicitAccountID != idAccount {
-		return "", "", "", ErrInvalidWebhookPayload
-	}
-	accountID = idAccount
-	if !identifier.MatchString(accountID) {
+	if (explicitAccountID != "" && explicitAccountID != idAccount) || !identifier.MatchString(idAccount) {
 		return "", "", "", ErrInvalidWebhookPayload
 	}
 
-	if explicitPostID != "" {
-		postID = explicitPostID
-		prefix := accountID + ":" + postID + ":"
-		if !strings.HasPrefix(candidate, prefix) || len(candidate) <= len(prefix) {
-			return "", "", "", ErrInvalidWebhookPayload
-		}
-	} else {
-		p, _, ok := parseCompositeRest(rest)
-		if !ok {
-			return "", "", "", ErrInvalidWebhookPayload
-		}
-		postID = p
+	postID, err = resolveWebhookPostID(idAccount, candidate, rest, explicitPostID)
+	if err != nil {
+		return "", "", "", err
 	}
-
 	if !socialIdentifier.MatchString(postID) || !compositeID.MatchString(candidate) {
 		return "", "", "", ErrInvalidWebhookPayload
 	}
-	prefix := accountID + ":" + postID + ":"
+	prefix := idAccount + ":" + postID + ":"
 	if !strings.HasPrefix(candidate, prefix) || len(candidate) <= len(prefix) {
 		return "", "", "", ErrInvalidWebhookPayload
 	}
-	return accountID, postID, candidate, nil
+	return idAccount, postID, candidate, nil
+}
+
+func normalizeWebhookCommentCandidate(rawID, rawCommentID, explicitAccountID, explicitPostID string) (string, error) {
+	candidate := firstNonEmptyExact(rawID, rawCommentID)
+	if candidate == "" {
+		return "", ErrInvalidWebhookPayload
+	}
+	if explicitAccountID != "" && explicitPostID != "" {
+		prefix := explicitAccountID + ":" + explicitPostID + ":"
+		if !strings.HasPrefix(candidate, prefix) {
+			if !strings.Contains(candidate, ":") || strings.HasPrefix(candidate, "at://") || strings.HasPrefix(candidate, "urn:") {
+				candidate = prefix + candidate
+			} else {
+				return "", ErrInvalidWebhookPayload
+			}
+		}
+	}
+	if strings.HasSuffix(candidate, ":") {
+		return "", ErrInvalidWebhookPayload
+	}
+	return candidate, nil
+}
+
+func resolveWebhookPostID(accountID, candidate, rest, explicitPostID string) (string, error) {
+	if explicitPostID != "" {
+		prefix := accountID + ":" + explicitPostID + ":"
+		if !strings.HasPrefix(candidate, prefix) || len(candidate) <= len(prefix) {
+			return "", ErrInvalidWebhookPayload
+		}
+		return explicitPostID, nil
+	}
+	postID, _, ok := parseCompositeRest(rest)
+	if !ok {
+		return "", ErrInvalidWebhookPayload
+	}
+	return postID, nil
 }

@@ -413,18 +413,8 @@ func (s *Service) SyncAccount(ctx context.Context, workspaceID, accountID string
 	cursor := prepared.state.Cursor
 	seen := prepared.state.InitialItemsSeen
 	for pages := 0; pages < max(1, s.maxPages); pages++ {
-		cost := 1
-		if estimator, ok := prepared.reader.(platform.NativePostReadEstimator); ok {
-			cost = max(1, estimator.NativePostReadCost(platform.NativePostRequest{PageSize: prepared.policy.PageSize, Cursor: cursor}))
-		}
-		if !s.reserveBudget(prepared.state, prepared.policy.ReadRequestsPerDay, cost, now) {
-			if err := s.persistBudget(ctx, prepared.state, now); err != nil {
-				return err
-			}
-			return s.recordOutcome(ctx, prepared.state, platform.NativePostCostLimited,
-				"provider_read_budget_exhausted", "The provider read budget for today is exhausted.", nextUTCDay(now), now)
-		}
-		if err := s.persistBudget(ctx, prepared.state, now); err != nil {
+		reserved, err := s.reservePageBudget(ctx, prepared, cursor, now)
+		if err != nil || !reserved {
 			return err
 		}
 		page, err := prepared.reader.ListNativePosts(ctx, prepared.accessToken, platform.NativePostRequest{
@@ -439,11 +429,7 @@ func (s *Service) SyncAccount(ctx context.Context, workspaceID, accountID string
 			// The reserved budget stays spent: the provider was called.
 			return s.recordReadFailure(ctx, prepared.state, err, now)
 		}
-		publishedTimes := make([]time.Time, 0, len(page.Items))
-		for _, item := range page.Items {
-			publishedTimes = append(publishedTimes, item.PublishedAt)
-		}
-		unresolved, identityErr := ownpostidentity.HasAnyUnresolvedOverlap(ctx, s.db, prepared.account, publishedTimes, now)
+		unresolved, identityErr := ownpostidentity.HasAnyUnresolvedOverlap(ctx, s.db, prepared.account, nativePostPublishedTimes(page.Items), now)
 		if identityErr != nil {
 			return identityErr
 		}
@@ -470,6 +456,32 @@ func (s *Service) SyncAccount(ctx context.Context, workspaceID, accountID string
 	prepared.state.LastAttemptedAt = now
 	prepared.state.UpdatedAt = now
 	return s.saveState(ctx, prepared.state)
+}
+
+func (s *Service) reservePageBudget(ctx context.Context, prepared *syncPreparation, cursor string, now time.Time) (bool, error) {
+	cost := 1
+	if estimator, ok := prepared.reader.(platform.NativePostReadEstimator); ok {
+		cost = max(1, estimator.NativePostReadCost(platform.NativePostRequest{PageSize: prepared.policy.PageSize, Cursor: cursor}))
+	}
+	if !s.reserveBudget(prepared.state, prepared.policy.ReadRequestsPerDay, cost, now) {
+		if err := s.persistBudget(ctx, prepared.state, now); err != nil {
+			return false, err
+		}
+		return false, s.recordOutcome(ctx, prepared.state, platform.NativePostCostLimited,
+			"provider_read_budget_exhausted", "The provider read budget for today is exhausted.", nextUTCDay(now), now)
+	}
+	if err := s.persistBudget(ctx, prepared.state, now); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func nativePostPublishedTimes(items []platform.NativePostItem) []time.Time {
+	times := make([]time.Time, 0, len(items))
+	for _, item := range items {
+		times = append(times, item.PublishedAt)
+	}
+	return times
 }
 
 func (s *Service) finishSync(ctx context.Context, state *models.PostImportState, coverage platform.NativePostStatus, now time.Time) error {

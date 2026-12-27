@@ -64,6 +64,7 @@ afterEach(() => {
 
 it('switches from combined measurements to one channel’s reported days and back', async () => {
 	await page.viewport(1120, 900);
+	// SAFETY: AnalyticsDashboard reads only workspaceCtx.currentWorkspace.id in this test fixture.
 	workspaceCtx.currentWorkspace = { id: 'workspace' } as Workspace;
 	const accounts = ['channel', 'studio'].map((id) => ({
 		id,
@@ -78,14 +79,17 @@ it('switches from combined measurements to one channel’s reported days and bac
 	vi.spyOn(analyticsQueryAPI, 'getAnalyticsOverview').mockImplementation(
 		async (_, { accountIds }) => {
 			const single = accountIds.length === 1 && accountIds[0] === 'channel';
-			return {
+			const overview: Partial<AnalyticsOverview> = {
 				accounts,
 				content: [],
 				content_total: 0,
 				summary: {
 					visibility: { value: single ? 0 : 88, measured: single ? 0 : 1 },
 					followers: missing,
-					engagement: missing
+					engagement: missing,
+					views: missing,
+					published: 0,
+					follower_scope: 'account_wide'
 				},
 				performance: accounts
 					.filter(({ id }) => !single || id === 'channel')
@@ -108,9 +112,14 @@ it('switches from combined measurements to one channel’s reported days and bac
 									value: 88,
 									items: [{ account_id: 'studio', platform: 'threads', value: 88 }]
 								}
-							]
+							],
+					engagement: [],
+					views: [],
+					followers: []
 				}
-			} as unknown as AnalyticsOverview;
+			};
+			// SAFETY: Fixture populates every Overview field read by AnalyticsDashboard and its children.
+			return overview as AnalyticsOverview;
 		}
 	);
 	const screen = await render(
@@ -127,7 +136,11 @@ it('switches from combined measurements to one channel’s reported days and bac
 	expect(
 		tabs
 			.elements()
-			.map((el) => (el as HTMLElement).innerText.replace(/\s/g, '').replace(',2026', ''))
+			.map((el) =>
+				(el instanceof HTMLElement ? el.innerText : (el.textContent ?? ''))
+					.replace(/\s/g, '')
+					.replace(',2026', '')
+			)
 	).toEqual([
 		'Views317Dec25',
 		'Watchtime1,420minDec25',
@@ -143,7 +156,8 @@ it('switches from combined measurements to one channel’s reported days and bac
 	await expect.element(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
 	await expect.element(tabs.nth(1)).toHaveFocus();
 	const chart = screen.getByRole('group', { name: 'Watch time' });
-	(chart.element() as HTMLElement).focus();
+	const chartEl = chart.element();
+	if (chartEl instanceof HTMLElement) chartEl.focus();
 	await userEvent.keyboard('{Home}');
 	await expect.element(tabs.nth(1)).toHaveTextContent('45 min');
 	await expect.element(tabs.nth(4)).toHaveTextContent('0');
@@ -158,7 +172,8 @@ it('switches from combined measurements to one channel’s reported days and bac
 		.querySelectorAll('tbody td');
 	expect(Array.from(rows, (cell) => cell.textContent)).toEqual(['0', '-', '24']);
 	await tabs.nth(1).click();
-	(chart.element() as HTMLElement).focus();
+	const activeChartEl = chart.element();
+	if (activeChartEl instanceof HTMLElement) activeChartEl.focus();
 	await userEvent.keyboard('{Escape}');
 	await expect.element(tabs.nth(1)).toHaveTextContent('1,420 min');
 	const plot = chart.element();
@@ -221,7 +236,8 @@ it('keeps the first and last of 365 days individually accessible on a phone', as
 	expect(
 		screen.getByTestId('analytics-performance-chart').element().querySelectorAll('tbody tr')
 	).toHaveLength(365);
-	(chart.element() as HTMLElement).focus();
+	const phoneChartEl = chart.element();
+	if (phoneChartEl instanceof HTMLElement) phoneChartEl.focus();
 	await userEvent.keyboard('{Home}');
 	await expect.element(screen.getByTestId('analytics-readout')).toHaveTextContent(/37\s*Jan 1/);
 	await userEvent.keyboard('{End}');

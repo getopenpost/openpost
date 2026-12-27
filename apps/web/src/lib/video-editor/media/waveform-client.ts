@@ -323,8 +323,16 @@ export async function clearWaveformCache(mediaId: string): Promise<void> {
 	mediaTasks.cancel(taskId);
 	mediaTasks.finish(taskId);
 	cacheVersions.set(mediaId, (cacheVersions.get(mediaId) ?? 0) + 1);
-	cache.delete(mediaId);
-	inflight.delete(mediaId);
-	await pendingPersistence.get(mediaId)?.catch(() => undefined);
+	for (const key of cache.keys()) {
+		if (parseWaveformKey(key).mediaId === mediaId) cache.delete(key);
+	}
+	for (const key of [...inflight.keys()]) {
+		if (parseWaveformKey(key).mediaId === mediaId) inflight.delete(key);
+	}
+	const pending: Promise<void>[] = [];
+	for (const [key, promise] of pendingPersistence) {
+		if (parseWaveformKey(key).mediaId === mediaId) pending.push(promise);
+	}
+	await Promise.allSettled(pending);
 	await removeOpfsEntry('waveforms', mediaId);
 }

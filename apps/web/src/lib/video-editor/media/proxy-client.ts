@@ -45,7 +45,9 @@ const removing = new Map<string, Promise<void>>();
 
 /** The persisted proxy name changes with the source and encoder settings. */
 function persistedProxyName(media: MediaMetadata): string {
-	const source = media.contentHash ?? `${media.fileSize}-${Math.round(media.duration * 1000)}`;
+	const source =
+		media.contentHash ??
+		`${media.fileSize}-${media.fileLastModified ?? 0}-${Math.round(media.duration * 1000)}`;
 	return `v${PROXY_FORMAT_VERSION}-${PROXY_MAX_HEIGHT}p-${source}.mp4`;
 }
 

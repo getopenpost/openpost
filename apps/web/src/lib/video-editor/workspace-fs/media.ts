@@ -102,7 +102,10 @@ export async function validateMediaHandle(mediaId: string): Promise<MediaHandleV
 	try {
 		const file = await handle.getFile();
 		const expectedSize = record.lastSeenSize;
-		if (Number.isFinite(expectedSize) && file.size !== expectedSize) {
+		const expectedMtime = record.lastSeenMtime;
+		const sizeChanged = Number.isFinite(expectedSize) && file.size !== expectedSize;
+		const mtimeChanged = Number.isFinite(expectedMtime) && file.lastModified !== expectedMtime;
+		if (sizeChanged || mtimeChanged) {
 			return {
 				kind: 'changed',
 				currentSize: file.size,

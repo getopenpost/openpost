@@ -21,13 +21,16 @@ import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { getMediaForProject } from '../workspace-fs/project-media';
 import { createProject } from '../workspace-fs/projects';
-import { importFolderFiles, listFolderMedia } from './folder-media';
+import { findFolderMediaMatches, importFolderFiles, listFolderMedia } from './folder-media';
 import { MAX_FALLBACK_COPY_BYTES } from './folder-organize';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
 import { mediaRecovery } from './media-recovery.svelte';
 import { validateMediaSource } from './media-source-recovery';
 import { mediaPool } from './pool.svelte';
+import { refreshChangedMedia, refreshChangedMediaOnFocus } from './refresh-changed-media';
 import { resolveMediaBlob } from './resolve-media-blob';
+import { getMediaObjectUrl } from './media-source';
+import { toast } from 'svelte-sonner';
 
 const ONE_PIXEL_PNG_BASE64 =
 	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
@@ -37,6 +40,19 @@ function pngBytes(): Uint8Array<ArrayBuffer> {
 	const out = new Uint8Array(new ArrayBuffer(binary.length));
 	for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
 	return out;
+}
+
+async function renderedPng(
+	width: number,
+	height: number,
+	fill: string
+): Promise<Uint8Array<ArrayBuffer>> {
+	const canvas = new OffscreenCanvas(width, height);
+	const ctx = canvas.getContext('2d')!;
+	ctx.fillStyle = fill;
+	ctx.fillRect(0, 0, width, height);
+	const blob = await canvas.convertToBlob({ type: 'image/png' });
+	return new Uint8Array(await blob.arrayBuffer());
 }
 
 function wavBytes(durationSeconds = 0.25, sampleRate = 8000): Uint8Array<ArrayBuffer> {
@@ -600,5 +616,314 @@ describe('agent connected-folder commands via video_edit', () => {
 
 		expect(error.message).toContain('raw/opening.png');
 		expect(error.message).toContain('media.importFolder');
+	});
+
+	it('skips node_modules folders everywhere during folder scans', async () => {
+		await writeFile('graphics/card.png', pngBytes());
+		await writeFile('graphics/node_modules/pkg/asset.png', pngBytes());
+		await writeFile('node_modules/top/ignored.png', pngBytes());
+
+		const listed = await runSingleCommand('media.listFolder', { include_other_files: true });
+		expect(listed.folders).toEqual(['graphics']);
+		expect((listed.files as Array<{ path: string }>).map((entry) => entry.path)).toEqual([
+			'graphics/card.png'
+		]);
+
+		const imported = await runSingleCommand('media.importFolder', { path: '' });
+		const importedFiles = imported.imported as Array<{ path: string; media_id: string }>;
+		trackMediaIds(importedFiles.map((entry) => entry.media_id));
+		expect(importedFiles.map((entry) => entry.path)).toEqual(['graphics/card.png']);
+
+		const matches = await findFolderMediaMatches(['asset.png', 'ignored.png', 'card.png']);
+		expect(matches.get('asset.png')).toBeUndefined();
+		expect(matches.get('ignored.png')).toBeUndefined();
+		expect(matches.get('card.png')).toEqual(['graphics/card.png']);
+	});
+
+	it('refreshes overwritten files three times end to end while keeping edits and updating clips across sequences', async () => {
+		// Graphic image: start at 160x90 (16:9).
+		await writeFile('graphics/lower-third.png', await renderedPng(160, 90, '#ff0000'));
+		// Audio graphic/cue: start at 1.0 s.
+		await writeFile('graphics/cue.wav', wavBytes(1.0));
+
+		const initialImport = await runSingleCommand('media.importFolder', { path: 'graphics' });
+		const initialList = initialImport.imported as Array<{ path: string; media_id: string }>;
+		const imgId = initialList.find((entry) => entry.path === 'graphics/lower-third.png')!.media_id;
+		const wavId = initialList.find((entry) => entry.path === 'graphics/cue.wav')!.media_id;
+		trackMediaIds([imgId, wavId]);
+
+		const tracks = createDefaultTracks().map((track) =>
+			track.id === 'track-video-main' ? { ...track, locked: true } : track
+		);
+		sequenceStore.load(
+			{
+				tracks,
+				items: [
+					{
+						id: 'clip-img',
+						type: 'image',
+						trackId: 'track-video-main',
+						label: 'lower-third.png',
+						mediaId: imgId,
+						from: 15,
+						durationInFrames: 90,
+						sourceStart: 0,
+						sourceDuration: 90,
+						sourceWidth: 160,
+						sourceHeight: 90,
+						transform: { x: 40, y: 25, width: 320, height: 180, rotation: 7, opacity: 0.85 },
+						crop: { top: 10, right: 10, bottom: 10, left: 10 },
+						fadeIn: 0.25,
+						blendMode: 'screen',
+						effects: [
+							{ id: 'fx-1', type: 'gpu', effectId: 'blur', enabled: true, params: { amount: 3 } }
+						],
+						keyframes: {
+							opacity: {
+								ids: ['k1', 'k2'],
+								frames: [0, 30],
+								values: [0, 0.85],
+								easings: ['linear', 'linear']
+							}
+						}
+					},
+					{
+						id: 'clip-wav',
+						type: 'audio',
+						trackId: 'track-audio-main',
+						label: 'cue.wav',
+						mediaId: wavId,
+						from: 0,
+						durationInFrames: 30,
+						speed: 1,
+						sourceStart: 0,
+						sourceEnd: 30,
+						sourceDuration: 30,
+						sourceFps: 30
+					},
+					{
+						id: 'clip-wav-blocker',
+						type: 'audio',
+						trackId: 'track-audio-main',
+						label: 'next.wav',
+						mediaId: 'other-audio',
+						from: 45,
+						durationInFrames: 30,
+						sourceStart: 0,
+						sourceEnd: 30,
+						sourceDuration: 30,
+						sourceFps: 30
+					}
+				],
+				compositions: [
+					{
+						id: 'nested-seq',
+						name: 'Overlay Comp',
+						fps: 30,
+						width: 1920,
+						height: 1080,
+						durationInFrames: 30,
+						tracks: createDefaultTracks(),
+						items: [
+							{
+								id: 'nested-wav',
+								type: 'audio',
+								trackId: 'track-audio-main',
+								label: 'cue.wav',
+								mediaId: wavId,
+								from: 0,
+								durationInFrames: 30,
+								speed: 1,
+								sourceStart: 0,
+								sourceEnd: 30,
+								sourceDuration: 30,
+								sourceFps: 30
+							}
+						],
+						transitions: []
+					}
+				]
+			},
+			project.metadata
+		);
+
+		const firstObjectUrl = await getMediaObjectUrl(mediaPool.get(imgId)!);
+
+		// Iteration 1: grow image to 320x180 (same 16:9) & grow wav from 1.0s to 2.0s; default length='keep'.
+		await writeFile('graphics/lower-third.png', await renderedPng(320, 180, '#00ff00'));
+		await writeFile('graphics/cue.wav', wavBytes(2.0));
+		const refresh1 = await runSingleCommand('media.refresh', {});
+		const refreshed1 = refresh1.refreshed as Array<Record<string, unknown>>;
+		expect(refreshed1).toHaveLength(2);
+		const imgRef1 = refreshed1.find((entry) => entry.id === imgId)!;
+		const wavRef1 = refreshed1.find((entry) => entry.id === wavId)!;
+		expect(imgRef1.clipIds).toEqual(['clip-img']);
+		expect(wavRef1.clipIds).toEqual(['clip-wav', 'nested-wav']);
+		expect(wavRef1.shortenedClipIds).toEqual([]);
+		expect(wavRef1.moreMaterialAvailable).toBe(true);
+		expect(Number(wavRef1.newDuration)).toBeCloseTo(2.0, 1);
+
+		// Object URL was dropped and regenerated for the new file.
+		const secondObjectUrl = await getMediaObjectUrl(mediaPool.get(imgId)!);
+		expect(secondObjectUrl).not.toBe(firstObjectUrl);
+
+		// Image edits survived and same-aspect scale kept the exact on-screen box.
+		expect(timelineStore.itemById.get('clip-img')).toMatchObject({
+			from: 15,
+			durationInFrames: 90,
+			sourceWidth: 320,
+			sourceHeight: 180,
+			transform: { x: 40, y: 25, width: 320, height: 180, rotation: 7, opacity: 0.85 },
+			crop: { top: 20, right: 20, bottom: 20, left: 20 },
+			fadeIn: 0.25,
+			blendMode: 'screen'
+		});
+		expect(timelineStore.itemById.get('clip-img')?.effects).toHaveLength(1);
+		expect(timelineStore.itemById.get('clip-img')?.keyframes?.opacity?.values).toEqual([0, 0.85]);
+		// Keep mode left wav clip at 30 frames (1s).
+		expect(timelineStore.itemById.get('clip-wav')?.durationInFrames).toBe(30);
+
+		// Iteration 2: overwrite wav to 2.5s and image to 200x200 (1:1); refresh with length='match'.
+		// First rewind wav clip to 1s file so it played to old end before growing again.
+		await writeFile('graphics/cue.wav', wavBytes(1.0));
+		await runSingleCommand('media.refresh', { paths: ['graphics/cue.wav'] });
+		await writeFile('graphics/lower-third.png', await renderedPng(200, 200, '#0000ff'));
+		await writeFile('graphics/cue.wav', wavBytes(2.5));
+		const refresh2 = await runSingleCommand('media.refresh', { length: 'match' });
+		const refreshed2 = refresh2.refreshed as Array<Record<string, unknown>>;
+		expect(refreshed2).toHaveLength(2);
+		// Square image fitted inside old 320x180 box -> 180x180.
+		expect(timelineStore.itemById.get('clip-img')).toMatchObject({
+			sourceWidth: 200,
+			sourceHeight: 200,
+			transform: { x: 40, y: 25, width: 180, height: 180, rotation: 7, opacity: 0.85 },
+			fadeIn: 0.25,
+			blendMode: 'screen'
+		});
+		// Main wav clip grew from 30 to 45 (stopped at blocker at frame 45 without overlapping).
+		expect(timelineStore.itemById.get('clip-wav')?.durationInFrames).toBe(45);
+		// Nested wav clip had no blocker so it grew to 75 frames (2.5s).
+		expect(sequenceStore.compositionById.get('nested-seq')?.items[0]?.durationInFrames).toBe(75);
+
+		// Iteration 3: overwrite wav to a shorter 0.5s file and call media.importFolder to trigger refresh.
+		await writeFile('graphics/cue.wav', wavBytes(0.5));
+		const reimport = await runSingleCommand('media.importFolder', {
+			paths: ['graphics/cue.wav']
+		});
+		expect(reimport.imported).toEqual([
+			expect.objectContaining({
+				path: 'graphics/cue.wav',
+				media_id: wavId,
+				refreshed: true
+			})
+		]);
+		expect(timelineStore.itemById.get('clip-wav')?.durationInFrames).toBe(15);
+		expect(sequenceStore.compositionById.get('nested-seq')?.items[0]?.durationInFrames).toBe(15);
+		expect(timelineStore.itemById.get('clip-img')?.fadeIn).toBe(0.25);
+		expect(timelineStore.itemById.get('clip-img')?.blendMode).toBe('screen');
+	});
+
+	it('reports still_writing when size or mtime changes during settle check and leaves old clips untouched', async () => {
+		await writeFile('live/cue.wav', wavBytes(1.0));
+		const initial = await runSingleCommand('media.importFolder', { path: 'live' });
+		const mediaId = (initial.imported as Array<{ media_id: string }>)[0]!.media_id;
+		trackMediaIds([mediaId]);
+
+		const media = mediaPool.get(mediaId)!;
+		let statCall = 0;
+		const spy = vi.spyOn(media.fileHandle!, 'getFile').mockImplementation(async () => {
+			statCall += 1;
+			if (statCall === 1) {
+				return new File([wavBytes(1.5)], 'cue.wav', { type: 'audio/wav', lastModified: 2000 });
+			}
+			return new File([wavBytes(2.0)], 'cue.wav', { type: 'audio/wav', lastModified: 2400 });
+		});
+
+		try {
+			const result = await refreshChangedMedia({ mediaIds: [mediaId], settleDelayMs: 20 });
+			expect(result.refreshed).toEqual([]);
+			expect(result.failed).toEqual([]);
+			expect(result.still_writing).toEqual([{ id: mediaId, path: 'live/cue.wav' }]);
+			expect(mediaPool.get(mediaId)?.duration).toBeCloseTo(1.0, 1);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it('auto-refreshes same-kind changed files on project open, keeps recovery dialog for missing and kind-changed files, and handles focus refresh', async () => {
+		await writeFile('open/good.png', await renderedPng(80, 45, '#112233'));
+		await writeFile('open/wrong-kind.png', await renderedPng(80, 45, '#445566'));
+		await writeFile('open/gone.png', await renderedPng(80, 45, '#778899'));
+
+		const imported = await runSingleCommand('media.importFolder', { path: 'open' });
+		const entries = imported.imported as Array<{ path: string; media_id: string }>;
+		const goodId = entries.find((e) => e.path === 'open/good.png')!.media_id;
+		const wrongKindId = entries.find((e) => e.path === 'open/wrong-kind.png')!.media_id;
+		const goneId = entries.find((e) => e.path === 'open/gone.png')!.media_id;
+		trackMediaIds([goodId, wrongKindId, goneId]);
+
+		// Overwrite good.png with a larger PNG (same kind), wrong-kind.png with WAV bytes (different kind), and remove gone.png.
+		await writeFile('open/good.png', await renderedPng(160, 90, '#abcdef'));
+		await writeFile('open/wrong-kind.png', wavBytes(0.5));
+		const openDir = await root.getDirectoryHandle('open');
+		await openDir.removeEntry('gone.png');
+
+		await mediaRecovery.scan(mediaPool.mediaList, timelineStore.items);
+		// good.png refreshed automatically and left sourceIssues; wrong-kind and gone stayed in the recovery dialog.
+		expect(mediaPool.get(goodId)?.width).toBe(160);
+		expect(mediaPool.get(goodId)?.height).toBe(90);
+		expect(mediaRecovery.open).toBe(true);
+		expect(mediaRecovery.sourceIssues.map((issue) => [issue.mediaId, issue.kind])).toEqual([
+			[goneId, 'missing'],
+			[wrongKindId, 'changed']
+		]);
+
+		// Focus refresh skips while playing and while an export is running, then updates with one toast when idle.
+		await writeFile('open/good.png', await renderedPng(240, 135, '#fedcba'));
+		const playSpy = vi.spyOn(editorSession, 'isPlaying', 'get').mockReturnValue(true);
+		expect(await refreshChangedMediaOnFocus({ settleDelayMs: 10 })).toBeNull();
+		expect(mediaPool.get(goodId)?.width).toBe(160);
+		playSpy.mockRestore();
+
+		let finishExport: () => void = () => {};
+		startEditorExport(project.id, 'rev', async () => {
+			await new Promise<void>((resolve) => (finishExport = resolve));
+			return {};
+		});
+		expect(await refreshChangedMediaOnFocus({ settleDelayMs: 10 })).toBeNull();
+		expect(mediaPool.get(goodId)?.width).toBe(160);
+		finishExport();
+		await vi.waitFor(() => expect(hasActiveEditorExport()).toBe(false));
+
+		// Concurrent focus + visibility triggers coalesce into one run and one toast.
+		const toastInfoSpy = vi.spyOn(toast, 'info').mockImplementation(() => '');
+		try {
+			const [firstRun, secondRun] = await Promise.all([
+				refreshChangedMediaOnFocus({ settleDelayMs: 20 }),
+				refreshChangedMediaOnFocus({ settleDelayMs: 20 })
+			]);
+			expect(firstRun).toBe(secondRun);
+			expect(firstRun?.refreshed.map((entry) => entry.id)).toEqual([goodId]);
+			expect(mediaPool.get(goodId)?.width).toBe(240);
+			expect(toastInfoSpy).toHaveBeenCalledTimes(1);
+			expect(toastInfoSpy).toHaveBeenCalledWith('Updated 1 file that changed', expect.any(Object));
+
+			// Updating two files reports the plural count in one toast.
+			toastInfoSpy.mockClear();
+			await writeFile('open/second.png', await renderedPng(64, 64, '#123456'));
+			const secondImp = await runSingleCommand('media.importFolder', {
+				paths: ['open/second.png']
+			});
+			const secondId = (secondImp.imported as Array<{ media_id: string }>)[0]!.media_id;
+			trackMediaIds([secondId]);
+			await writeFile('open/good.png', await renderedPng(320, 180, '#111111'));
+			await writeFile('open/second.png', await renderedPng(128, 128, '#222222'));
+			const twoRun = await refreshChangedMediaOnFocus({ settleDelayMs: 20 });
+			expect(twoRun?.refreshed).toHaveLength(2);
+			expect(toastInfoSpy).toHaveBeenCalledTimes(1);
+			expect(toastInfoSpy).toHaveBeenCalledWith('Updated 2 files that changed', expect.any(Object));
+		} finally {
+			toastInfoSpy.mockRestore();
+		}
 	});
 });

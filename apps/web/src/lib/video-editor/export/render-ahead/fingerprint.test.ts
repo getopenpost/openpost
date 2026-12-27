@@ -1058,4 +1058,21 @@ describe('allow-everything piece fingerprinting', () => {
 		});
 		expect(withCtx).toBe(direct);
 	});
+
+	it('invalidates video piece fingerprint when only fileLastModified changes on a handle media', async () => {
+		const handleMedia: MediaMetadata = {
+			...makeMedia(),
+			storageType: 'handle',
+			contentHash: undefined,
+			fileSize: 4096,
+			fileLastModified: 1_700_000_000_000
+		};
+		const updatedMedia: MediaMetadata = {
+			...handleMedia,
+			fileLastModified: 1_700_000_010_000
+		};
+		const first = await keyOf({ media: [handleMedia] });
+		const second = await keyOf({ media: [updatedMedia] });
+		expect(second).not.toBe(first);
+	});
 });

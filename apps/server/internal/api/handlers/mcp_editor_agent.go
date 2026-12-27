@@ -528,7 +528,10 @@ func mcpImageEditTool() mcpOperationDefinition {
 func mcpEditorWorkStatusTool() mcpOperationDefinition {
 	return editorAgentTool("editor_work_status", "Editor request status",
 		"Read the durable result of an editor request, including pending, committed, failed, or cancelled state.",
-		mcpOperationQuery, map[string]any{"request_id": map[string]any{"type": "string", "minLength": 1}}, "request_id")
+		mcpOperationQuery, map[string]any{
+			"request_id":   map[string]any{"type": "string", "minLength": 1},
+			"wait_seconds": map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "default": 12, "description": "Wait this long for the result before replying."},
+		}, "request_id")
 }
 
 func mcpEditorWorkCancelTool() mcpOperationDefinition {
@@ -636,7 +639,11 @@ func handleEditorWorkRequest(ctx context.Context, relay *editoragent.Relay, work
 		request, err = relay.Cancel(ctx, requestID, workspaceID, userID)
 	} else {
 		// Waiting here saves the agent a round of polling.
-		request, err = relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
+		wait := 12 * time.Second
+		if seconds, ok := args["wait_seconds"].(float64); ok {
+			wait = time.Duration(seconds) * time.Second
+		}
+		request, err = relay.Wait(ctx, requestID, workspaceID, userID, wait)
 	}
 	if err != nil {
 		return nil, editorAgentMCPError(err)
@@ -787,6 +794,8 @@ type editorAgentReply struct {
 	Status string          `json:"status"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  json.RawMessage `json:"error,omitempty"`
+	// Some clients show the model only this structured reply, so the hint cannot be plain text.
+	NextStep string `json:"next_step,omitempty"`
 }
 
 func (r editorAgentReply) pending() bool {
@@ -825,9 +834,8 @@ func editorAgentRequestResult(request *editoragent.Request) map[string]any {
 		Result: editorAgentReplyField(request.Result), Error: editorAgentReplyField(request.Error),
 	}
 	if reply.pending() {
-		wrapped := editorAgentToolResult(map[string]any{"request": reply})
-		wrapped["content"] = []mcpContent{{Type: "text", Text: "The editor is still working. Read the result with editor_work_status and this request id."}}
-		return wrapped
+		reply.NextStep = "The editor is still working. Call editor_job_status with this id as request_id and wait_seconds 50 to get the result."
+		return editorAgentToolResult(map[string]any{"request": reply})
 	}
 	content := []mcpContent{}
 	var result map[string]any

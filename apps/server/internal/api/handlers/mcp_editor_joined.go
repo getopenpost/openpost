@@ -61,7 +61,7 @@ func mcpEditorJobStatusTool() mcpOperationDefinition {
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["request_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Relay request ID to check. Provide request_id or export_id."}
 	fields["export_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Export job ID to check. Provide export_id or request_id."}
-	fields["wait_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "default": 0, "description": "For export_id, wait up to 50 seconds for completion before replying."}
+	fields["wait_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "description": "Wait up to 50 seconds for the result before replying."}
 	return editorAgentTool("editor_job_status", "Editor request or export status",
 		"Read the status, progress, or saved result of a pending editor request (request_id) or browser export job (export_id).",
 		mcpOperationQuery, fields)
@@ -271,9 +271,9 @@ func resolveJoinedEditorOperation(operation string, args map[string]any) (string
 	case "editor_history":
 		return resolveEditorHistoryOp(action, cleaned)
 	case "editor_job_status":
-		return resolveEditorJobOp("editor_job_status", "export_status", "editor_work_status", cleaned, true)
+		return resolveEditorJobOp("editor_job_status", "export_status", "editor_work_status", cleaned)
 	case "editor_job_cancel":
-		return resolveEditorJobOp("editor_job_cancel", "export_cancel", "editor_work_cancel", cleaned, false)
+		return resolveEditorJobOp("editor_job_cancel", "export_cancel", "editor_work_cancel", cleaned)
 	case "library_read":
 		return resolveLibraryReadOp(action, cleaned)
 	case "library_manage":
@@ -320,7 +320,7 @@ func resolveEditorHistoryOp(action string, cleaned map[string]any) (string, map[
 	}
 }
 
-func resolveEditorJobOp(tool, exportOp, workOp string, cleaned map[string]any, dropWaitOnWork bool) (string, map[string]any, *mcpError) {
+func resolveEditorJobOp(tool, exportOp, workOp string, cleaned map[string]any) (string, map[string]any, *mcpError) {
 	reqID, _ := cleaned["request_id"].(string)
 	expID, _ := cleaned["export_id"].(string)
 	reqID, expID = strings.TrimSpace(reqID), strings.TrimSpace(expID)
@@ -332,9 +332,6 @@ func resolveEditorJobOp(tool, exportOp, workOp string, cleaned map[string]any, d
 		return exportOp, cleaned, nil
 	}
 	deleteArgs(cleaned, "export_id", "session_id", "project_id")
-	if dropWaitOnWork {
-		delete(cleaned, "wait_seconds")
-	}
 	return workOp, cleaned, nil
 }
 

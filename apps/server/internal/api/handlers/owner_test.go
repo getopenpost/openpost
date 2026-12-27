@@ -54,6 +54,7 @@ func TestOwnerConsole(t *testing.T) {
 		return o
 	}
 	require.NotNil(t, overview().Body.Signals, "empty incident list must serialize as an array")
+	require.Len(t, overview().Body.Activity, 14)
 	require.NotNil(t, overview().Body.Attention, "empty task list must serialize as an array")
 	require.Equal(t, 1, overview().Body.Active)
 	require.Contains(t, get("/customers?search=Team"), "user-2")
@@ -122,6 +123,52 @@ func TestOwnerConsole(t *testing.T) {
 	require.Equal(t, 429, s.post(t, prefix+"/issues/issue/suggest", map[string]any{}, "web-token").Code)
 }
 
+func TestOwnerDailyActivity(t *testing.T) {
+	s := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
+	h := &OwnerHandler{db: s.db, ownerID: "user-1"}
+	ctx := t.Context()
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	start := today.AddDate(0, 0, -13)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := s.db.ExecContext(ctx, q, args...)
+		require.NoError(t, err)
+	}
+	exec("UPDATE users SET created_at=?", start)
+	exec("INSERT INTO users (id,email,is_admin,created_at) VALUES ('admin-2','second-admin@example.org',true,?),('older','older@example.org',false,?)", today, start.Add(-time.Second))
+	exec("INSERT INTO owner_test_accounts(user_id) VALUES ('user-3')")
+	exec("UPDATE publications SET actual_run_at=?, scheduled_at=?, updated_at=?", today.Add(-time.Second), start, today)
+	exec(`INSERT INTO renditions (id,publication_id,social_account_id,target_key,platform,profile,status)
+		VALUES ('another-target','publication-1','social-account-1','other','x','short_text','published')`)
+	exec(`INSERT INTO founder_conversations (user_id,channel_id,founder_id)
+		SELECT id,'','' FROM users WHERE id IN ('user-1','user-2','user-3')`)
+	exec(`INSERT INTO founder_messages (user_id,from_founder,body,created_at)
+		VALUES ('user-1',false,'operator',?),('user-2',false,'question',?),('user-2',false,'detail',?),
+		       ('user-2',true,'answer',?),('user-3',false,'test',?),('user-2',false,'old',?)`,
+		today, today, today, today, today, start.Add(-time.Second))
+	read := func() []OwnerDailyActivity {
+		t.Helper()
+		o, err := h.overview(ctx, &struct{}{})
+		require.NoError(t, err)
+		return o.Body.Activity
+	}
+	want := make([]OwnerDailyActivity, 14)
+	for i := range want {
+		want[i].Date = start.AddDate(0, 0, i).Format(time.DateOnly)
+	}
+	want[0].Signups = 1
+	want[12].Published = 1
+	want[13].Messages = 2
+	require.Equal(t, want, read(), "one post with two destinations, no failed post or founder replies")
+	exec("INSERT INTO owner_test_accounts(user_id) VALUES ('user-2')")
+	want[0].Signups, want[12].Published, want[13].Messages = 0, 0, 0
+	require.Equal(t, want, read(), "test owner hides their own activity and keeps the dates")
+	exec("DELETE FROM owner_test_accounts WHERE user_id='user-2'")
+	exec("UPDATE organization_members SET user_id='user-1' WHERE role='owner'")
+	want[0].Signups, want[13].Messages = 1, 2
+	require.Equal(t, want, read(), "operator-owned activity stays out after ownership transfer")
+}
+
 func TestOwnerGitHubPage(t *testing.T) {
 	s := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
 	h := &OwnerHandler{db: s.db}
@@ -171,5 +218,16 @@ func TestOwnerPostHog(t *testing.T) {
 	}
 	var count int
 	require.NoError(t, s.db.NewRaw("SELECT count(*) FROM owner_issues WHERE priority='high'").Scan(t.Context(), &count))
+	require.Equal(t, 1, count)
+
+	delete(body, "id")
+	delete(body, "impact")
+	body["fingerprint"] = "same error/42"
+	body["signal"] = "spiking"
+	for range 2 {
+		r := s.post(t, path, body, key)
+		require.Equal(t, 204, r.Code, r.Body.String())
+	}
+	require.NoError(t, s.db.NewRaw("SELECT count(*) FROM owner_issues WHERE priority='high' AND external_url='https://eu.posthog.com/project/1/error_tracking/fingerprint/same%20error%2F42'").Scan(t.Context(), &count))
 	require.Equal(t, 1, count)
 }

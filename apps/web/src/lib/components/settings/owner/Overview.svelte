@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { components } from '#lib/api/types.js';
+	import Insights from './Insights.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { NativeSelect } from '@openpost/ui/components/native-select';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -217,6 +218,9 @@
 			<p class="text-xs leading-relaxed text-muted-foreground">{m.owner_excluded()}</p>
 		</div>
 	</div>
+	{#if data.activity?.length}
+		<div class="border-t pt-5"><Insights {data} /></div>
+	{/if}
 {/if}
 
 <style>

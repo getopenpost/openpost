@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Button } from '@openpost/ui/components/button';
 	import { NativeSelect } from '@openpost/ui/components/native-select';
 	import { m } from '#lib/paraglide/messages.js';
@@ -125,10 +126,10 @@
 		{#if view.tab === 'today' || view.tab === 'billing'}
 			<div class="flex flex-wrap gap-2">
 				<Button size="sm" variant="outline" onclick={() => navigate('coupons', { create: true })}
-					>{m.owner_billing_new()}</Button
+					><ThemeIcon role="billing" />{m.owner_billing_new()}</Button
 				>
 				<Button size="sm" variant="focal" onclick={() => navigate('inbox', { create: true })}
-					>{m.notifications_event_new_message()}</Button
+					><ThemeIcon role="send" />{m.notifications_event_new_message()}</Button
 				>
 			</div>
 		{:else if view.tab === 'issues'}

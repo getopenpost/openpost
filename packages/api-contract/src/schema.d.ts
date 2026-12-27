@@ -16025,6 +16025,16 @@ export interface components {
             organizations: components["schemas"]["OwnerOrganization"][] | null;
             person: components["schemas"]["OwnerCustomer"];
         };
+        OwnerDailyActivity: {
+            /** @description UTC calendar date, YYYY-MM-DD */
+            date: string;
+            /** Format: int64 */
+            messages: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            signups: number;
+        };
         OwnerDirectoryOutputBody: {
             /**
              * Format: uri
@@ -16245,6 +16255,8 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             active: number;
+            /** @description Last 14 UTC days, oldest first, including today */
+            activity: components["schemas"]["OwnerDailyActivity"][];
             ai: boolean;
             attention: components["schemas"]["OwnerAttention"][];
             billing: components["schemas"]["OwnerAttention"][];
@@ -16273,7 +16285,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/OwnerPostHogInputBody.json
              */
             readonly $schema?: string;
-            id: string;
+            fingerprint?: string;
+            id?: string;
             /** Format: int64 */
             impact?: number;
             /** Format: int64 */
@@ -16284,6 +16297,8 @@ export interface components {
             region: "us" | "eu";
             /** Format: date-time */
             seen: string;
+            /** @enum {string} */
+            signal?: "created" | "reopened" | "spiking";
             title: string;
             version?: string;
         };

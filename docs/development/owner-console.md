@@ -13,6 +13,7 @@ Clear the owner ID and the optional PostHog secret together to disable console a
 
 ## Today
 
+- Customer activity compares daily signups, published posts and inbound messages across the last 14 UTC days. A post published to several destinations counts once. The subscription chart uses the latest 25 updated subscriptions, with scheduled cancellations in their own segment.
 - **Needs a reply** includes unanswered messages. After four hours a waiting customer moves to high priority. A due reminder can bring a quiet conversation back. Today shows one task per person and favors a reply over outreach.
 - A trial with no successful post gets a high-priority task after a recent failed delivery. Otherwise the final 48 hours flag missing connections or a missing first post. Recent contact, a scheduled reminder, cancellation or an ended trial can suppress these prompts. No automatic check-in is sent.
 - A past-due subscription can prompt follow-up after the latest billing update. Open the customer to review the organization and prepare a message.
@@ -35,7 +36,7 @@ If a response is lost, refresh the subscription or coupon list. An unresolved op
 
 **GitHub.** Refresh from Issues to read the public OpenPost repository in pages of 100, ordered by most recently updated. The import skips pull requests and includes closed issues. It makes no writes to GitHub. Manual priority choices survive a refresh.
 
-**PostHog.** Configure an optional, dedicated `OPENPOST_OWNER_POSTHOG_SECRET_FILE` with at least 32 bytes of random secret material. Send an HTTPS POST to `/api/v1/integrations/posthog/issue` with `Authorization: Bearer <secret>` and JSON content. Map the source to this minimal cumulative snapshot. For example, a test fixture could send the following body.
+**PostHog.** Configure an optional, dedicated `OPENPOST_OWNER_POSTHOG_SECRET_FILE` with at least 32 bytes of random secret material. Send an HTTPS POST to `/api/v1/integrations/posthog/issue` with `Authorization: Bearer <secret>` and JSON content. For internal error tracking alerts, send the event fingerprint as `fingerprint` instead of `id` and set `signal` to `created`, `reopened` or `spiking`. Use the same identity across alerts. New spikes and regressions reopen resolved issues. Map other sources to this minimal cumulative snapshot. For example, a test fixture could send the following body.
 
 ```json
 {

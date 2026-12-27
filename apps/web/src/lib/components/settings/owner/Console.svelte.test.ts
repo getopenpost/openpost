@@ -46,7 +46,16 @@ it('keeps test accounts accessible without counting them as paid and opens the c
 				impact: 1
 			}
 		],
-		billing: [],
+		billing: [
+			{ organization_id: 'one', reason: 'trialing' },
+			{ organization_id: 'two', reason: 'canceled' }
+		],
+		activity: Array.from({ length: 14 }, (_, i) => ({
+			date: '2026-12-' + (14 + i),
+			signups: i === 3 || i === 11 ? 1 : 0,
+			published: i % 3 === 0 ? 2 : 0,
+			messages: 0
+		})),
 		ai: false
 	};
 	const get = vi.fn().mockImplementation(async (path: string) => ({
@@ -77,6 +86,12 @@ it('keeps test accounts accessible without counting them as paid and opens the c
 	await expect.element(page.getByText('First post blocked', { exact: false })).toBeVisible();
 	await expect.element(page.getByRole('button', { name: 'Active subscriptions 0' })).toBeVisible();
 	await expect.element(page.getByRole('button', { name: 'Active trials 1' })).toBeVisible();
+	await page.getByRole('button', { name: 'Published posts 10' }).click();
+	await expect
+		.element(page.getByRole('button', { name: 'Published posts 10' }))
+		.toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: 'Messages received 0' }).click();
+	await expect.element(page.getByText('No activity in this period')).toBeVisible();
 	await page.viewport(320, 840);
 	document.documentElement.style.fontSize = '20px';
 	document.documentElement.dir = 'rtl';

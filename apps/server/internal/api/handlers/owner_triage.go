@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -123,7 +125,9 @@ func (h *OwnerHandler) storeGitHubPage(ctx context.Context, body io.Reader, more
 
 type OwnerPostHogInput struct {
 	Body struct {
-		ID          string    `json:"id" minLength:"1" maxLength:"100" pattern:"^[a-zA-Z0-9_-]+$"`
+		ID          string    `json:"id,omitempty" maxLength:"100" pattern:"^[a-zA-Z0-9_-]+$"`
+		Fingerprint string    `json:"fingerprint,omitempty" maxLength:"512"`
+		Signal      string    `json:"signal,omitempty" enum:"created,reopened,spiking"`
 		Title       string    `json:"title" minLength:"1" maxLength:"240"`
 		Project     int       `json:"project" minimum:"1"`
 		Region      string    `json:"region" enum:"us,eu"`
@@ -148,14 +152,28 @@ func RegisterOwnerPostHog(api huma.API, db *bun.DB, edition, secret string) {
 		if b.Seen.After(time.Now().Add(5*time.Minute)) || b.Seen.IsZero() {
 			return nil, huma.Error400BadRequest("invalid issue timestamp")
 		}
+		resurfaced := b.Signal == "reopened" || b.Signal == "spiking"
 		priority := "normal"
 		if b.Impact >= 10 {
 			priority = "urgent"
-		} else if b.Impact >= 3 {
+		} else if b.Impact >= 3 || resurfaced {
 			priority = "high"
 		}
 		link := fmt.Sprintf("https://%s.posthog.com/project/%d/error_tracking/%s", b.Region, b.Project, b.ID)
-		_, err := ownerissues.Upsert(ctx, db, ownerissues.Input{Source: "posthog", DedupeKey: link, ExternalURL: link, Title: b.Title, Occurrences: b.Occurrences, Impact: b.Impact, Priority: priority, Version: b.Version, LastSeen: b.Seen})
+		key := link
+		if b.ID == "" {
+			fingerprint := strings.TrimSpace(b.Fingerprint)
+			if fingerprint == "" || fingerprint == "." || fingerprint == ".." {
+				return nil, huma.Error400BadRequest("missing issue identity")
+			}
+			link += "fingerprint/" + url.PathEscape(fingerprint)
+			key = fmt.Sprintf("fingerprint:%x", sha256.Sum256([]byte(link)))
+		}
+		_, err := ownerissues.Upsert(ctx, db, ownerissues.Input{
+			Source: "posthog", DedupeKey: key, ExternalURL: link, Title: b.Title,
+			Category: b.Signal, Resurfaced: resurfaced, Occurrences: b.Occurrences, Impact: b.Impact,
+			Priority: priority, Version: b.Version, LastSeen: b.Seen,
+		})
 		if errors.Is(err, ownerissues.ErrInvalid) {
 			return nil, huma.Error400BadRequest("invalid snapshot")
 		}

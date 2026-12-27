@@ -74,6 +74,7 @@ Commands act on the IDs passed, never on your selection. Timeline times are whol
 | Find the takes    | `media_parts` (splits a long fixed-camera recording into numbered parts, with frames of each), `media.goodMoments` (ranked ranges with reasons)                                 |
 | Analyze on device | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`, `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`                                            |
 | Edit              | `video_edit`, `library_search`, `library_inspect`, `library_apply`, `library_save`                                                                                              |
+| Review together   | `review_inspect` (your notes and approvals), with the commands `review.request`, `review.reply` and `review.addNote`                                                            |
 | Check             | `preview_render`, `preview_storyboard` (the edit in one sheet), `preview_audio` (up to 60 seconds of mix or source sound with non-hearing facts), `audio.checkMix`              |
 | Switch projects   | `project_list`, `project_create`, `project_open`                                                                                                                                |
 | Export            | `export_preflight`, `export_start`, `export_status`, `export_cancel`                                                                                                            |
@@ -158,6 +159,33 @@ Ask: "Clean up the recording in my open video, remove fillers and long pauses, t
   Each cut removes the media from every linked track and closes the gap, as one undoable step. Ask
   the assistant to report what it removed, and use `editor_history_undo` if a cut is wrong.
 </Callout>
+
+## Add motion graphics made with any tool
+
+Ask: "Cut this webcam recording, then add graphics that explain the three pricing plans."
+
+Your assistant can make the graphics on your computer with HyperFrames, Remotion, FFmpeg or anything else that writes a transparent video. OpenPost puts them over your footage. Nothing extra to install in OpenPost: the assistant reads the whole workflow when it connects, and clients that list prompts show it as **Make a video together**.
+
+The project must be saved on this device. Start the assistant in the project's folder, so both see the same files.
+
+<Steps>
+  <Step title="Approve the cut.">
+    The assistant removes what does not belong and asks you to look. Approve in the editor, or leave
+    notes: click a spot or draw a box on the picture and write what should change.
+  </Step>
+  <Step title="Approve the stills.">
+    It places a still of every planned graphic where it belongs. Changing a still takes seconds.
+  </Step>
+  <Step title="Approve the video.">
+    Each still is replaced by its animation. When the assistant saves a graphic again, its clips
+    show the new version and keep their place, length and effects.
+  </Step>
+  <Step title="Export.">
+    It exports the video and offers to remember notes that would apply to your next one.
+  </Step>
+</Steps>
+
+Use transparent WebM (VP9) or MOV (ProRes 4444) files. You can move, trim, mask or restyle a graphic in the editor like any other clip.
 
 ## Make three vertical clips from a long video
 

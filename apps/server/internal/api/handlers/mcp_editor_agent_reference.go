@@ -173,6 +173,7 @@ func editorReferenceRecipes(kind string) []map[string]any {
 		return append(recipes, imageEditorReferenceRecipes()...)
 	}
 	return append(recipes,
+		map[string]any{"name": "Make a video together, with motion graphics from any tool", "page": mcpVideoWorkflow},
 		map[string]any{"name": "Clean up a talking-head recording and caption it", "steps": []string{
 			"video_edit speech.transcribe {itemIds} (alone in its batch; it returns when the transcript is ready)",
 			"speech.suggestCleanup {itemIds} lists filler, pause and repeat candidates with ids; transcript_inspect pages the words",

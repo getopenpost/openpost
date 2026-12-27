@@ -49,6 +49,7 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 | `editor_sessions`, `editor_context`, `editor_reference`                                            | Find an open authorized project, its revision, sequences and available operations.  |
 | `timeline_inspect`, `item_inspect`, `image_inspect`                                                | Inspect authored structure, stacking, inspector sections, locks and dependencies.   |
 | `transcript_inspect`                                                                               | Read the timeline transcript with word ids, source seconds and sequence frames.     |
+| `review_inspect`                                                                                   | Read the person's notes and approvals, and wait for their answer.                   |
 | `project_list`, `project_create`, `project_open`                                                   | List, create and open projects or designs in the connected tab.                     |
 | `media_library`, `media_inspect`, `media_search`                                                   | Inspect project sources, transcript evidence, source windows and analysis coverage. |
 | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`                                  | Run and inspect local source transcription.                                         |
@@ -66,6 +67,14 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 | `editor_work_status`, `editor_work_cancel`                                                         | Recover a request receipt or cancel pending work.                                   |
 | `export_preflight`                                                                                 | Plan a video export: its path, typed blockers and the fixes that make it instant.   |
 | `export_start`, `export_status`, `export_cancel`                                                   | Render the identified revision, inspect progress and obtain an export artifact.     |
+
+### Making a video with someone
+
+`mcp_video_workflow.md` (in `apps/server/internal/api/handlers/`) is the one page an agent needs to make a video with a person and any graphics tool. `editor_reference` returns it as a recipe, the `make_video` prompt adds the person's request to it, and the connection instructions point to it. Keep it to a page and change it there only. A test checks that every tool and command it names exists.
+
+Notes and approvals live in `project.review`. They are saved with the project but stay outside undo, the authored revision and exports, so answering a note never makes an agent's next edit stale. A note is tied to a clip and its source time, and follows both through later cuts. Replies that need a follow-up carry `next_step` in plain words, so an agent that never read the page still knows what to do.
+
+A file in the connected folder is identified by its path. Importing a path whose file changed updates its clips in place; the editor does the same when the project opens and when the window gets focus.
 
 ### Video commands
 

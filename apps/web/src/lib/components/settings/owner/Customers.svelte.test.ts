@@ -209,3 +209,122 @@ it('searches by organization and opens an editable coupon draft without sending'
 	expect(onMessage).toHaveBeenCalledWith('ana', 'Use FRIEND at checkout');
 	expect(post).not.toHaveBeenCalled();
 });
+
+it('reviews the exact recipients before queuing separate emails, with a stable retry ID', async () => {
+	await page.viewport(1000, 900);
+	const people = [
+		{ ...person, email_availability: 'available' },
+		{
+			...person,
+			id: 'mika',
+			name: 'Mika',
+			email: 'mika@example.com',
+			test: true,
+			email_availability: 'available'
+		},
+		{ ...person, id: 'jo', name: 'Jo', email: 'jo@example.com', email_availability: 'unsubscribed' }
+	];
+	const get = vi.fn().mockImplementation(async () => ({
+		response: new Response(),
+		data: { people, more: false }
+	}));
+	vi.spyOn(client, 'GET').mockImplementation(get);
+	const post = vi
+		.fn()
+		.mockRejectedValueOnce(new Error('Network'))
+		.mockResolvedValue({
+			response: new Response(),
+			data: { queued: 2 }
+		});
+	vi.spyOn(client, 'POST').mockImplementation(post);
+	const { container } = render(Customers, { onMessage: vi.fn(), onFeedback: vi.fn() }, wrapper);
+	container.style.padding = '16px';
+	await expect.element(button(person.name + ' ' + person.email)).toBeVisible();
+
+	await button(m.owner_email_customers()).click();
+	await expect.element(button(m.owner_email_write())).toBeDisabled();
+	await expect.element(page.getByRole('checkbox', { name: /jo@example/ })).toBeDisabled();
+	await page.getByRole('checkbox', { name: /bartholomew/ }).click();
+	await page.getByRole('checkbox', { name: /mika@example/ }).click();
+	await expect.element(page.getByRole('checkbox', { name: /mika@example/ })).toBeChecked();
+	await page.viewport(390, 870);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+	await page.viewport(1000, 900);
+	await button(m.owner_email_write()).click();
+	const subject = 'How is your trial going?';
+	const message = 'Hey!\n\nAnything I can help with?';
+	await page.getByRole('textbox', { name: m.owner_email_subject() }).fill(subject);
+	await page.getByRole('textbox', { name: m.feedback_message() }).fill(message);
+	await button(m.owner_email_review()).click();
+	expect(post).not.toHaveBeenCalled();
+	await expect.element(page.getByText('mika@example.com', { exact: true })).toBeVisible();
+	await expect.element(page.getByText(person.email, { exact: true })).toBeVisible();
+	await expect.element(page.getByText('jo@example.com')).not.toBeInTheDocument();
+	await expect.element(page.getByText(subject)).toBeVisible();
+	await expect.element(page.getByText(/Anything I can help with/)).toBeVisible();
+	await page.viewport(320, 900);
+	document.documentElement.style.fontSize = '20px';
+	document.documentElement.dir = 'rtl';
+	document.documentElement.classList.add('dark');
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+	await button(m.owner_email_send_many({ count: 2 })).click();
+	await expect.element(page.getByRole('alert')).toBeVisible();
+	await button(m.common_retry()).click();
+	await expect.element(page.getByText(m.owner_email_queued_many({ count: 2 }))).toBeVisible();
+	expect(post.mock.calls).toHaveLength(2);
+	expect(post.mock.calls[0]).toEqual([
+		'/admin/owner/email',
+		{
+			body: {
+				operation_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+				recipients: [
+					{ user_id: 'ana', email: person.email },
+					{ user_id: 'mika', email: 'mika@example.com' }
+				],
+				subject,
+				message
+			}
+		}
+	]);
+	expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+});
+
+it('preserves the email draft but requires a fresh selection after the address changes', async () => {
+	await page.viewport(390, 850);
+	const customer = { ...person, email_availability: 'available' };
+	const get = vi.fn().mockImplementation(async (path: string) => ({
+		response: new Response(),
+		data: path.endsWith('/customers')
+			? { people: [{ ...customer }], more: false }
+			: { person: { ...customer }, organizations: [] }
+	}));
+	vi.spyOn(client, 'GET').mockImplementation(get);
+	const post = vi.fn().mockImplementation(async () => {
+		customer.email = 'new-address@example.com';
+		return { response: new Response(null, { status: 409 }) };
+	});
+	vi.spyOn(client, 'POST').mockImplementation(post);
+	const { container } = render(
+		Customers,
+		{ userId: customer.id, onMessage: vi.fn(), onFeedback: vi.fn() },
+		wrapper
+	);
+	container.style.padding = '16px';
+	await expect.element(button(m.common_email())).toBeVisible();
+	await button(m.common_email()).click();
+	await expect.element(page.getByText(person.email, { exact: true })).toBeVisible();
+	const subject = page.getByRole('textbox', { name: m.owner_email_subject() });
+	const message = page.getByRole('textbox', { name: m.feedback_message() });
+	await subject.fill('First post');
+	await message.fill('Any questions?');
+	await button(m.owner_email_review()).click();
+	await button(m.owner_email_send()).click();
+	await expect.element(page.getByText(m.owner_email_stale())).toBeVisible();
+	await button(m.owner_email_recipients()).click();
+	await expect.element(button(m.owner_email_write())).toBeDisabled();
+	await page.getByRole('checkbox', { name: /new-address/ }).click();
+	await button(m.owner_email_write()).click();
+	await expect.element(subject).toHaveValue('First post');
+	await expect.element(message).toHaveValue('Any questions?');
+	expect(post).toHaveBeenCalledTimes(1);
+});

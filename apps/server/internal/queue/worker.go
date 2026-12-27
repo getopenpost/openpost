@@ -33,6 +33,7 @@ import (
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/services/ownermail"
 	"github.com/openpost/backend/internal/services/planningruns"
 	postimportservice "github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -127,6 +128,7 @@ type Services struct {
 	Storage               mediastore.BlobStorage
 	Workflows             *workflows.Service
 	Feedback              *feedback.Service
+	OwnerMail             *ownermail.Service
 	Analytics             *analyticsservice.Service
 	YouTubeProfile        *youtubeprofile.Service
 	Billing               *billingservice.Service
@@ -199,6 +201,9 @@ func (w *BackgroundWorker) registerExecutors() {
 	add(jobregistry.ExecuteWorkflow, s.Workflows != nil, byType(s.Workflows))
 	add(jobregistry.ExecuteFeedback, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {
 		return s.Feedback.HandleDeliveryJob(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteOwnerEmail, s.OwnerMail != nil, func(ctx context.Context, job *models.Job) error {
+		return s.OwnerMail.Deliver(ctx, job.Payload, job.Attempts+1 >= job.MaxAttempts)
 	})
 	add(jobregistry.ExecuteFounderMessage, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {
 		return s.Feedback.DeliverChat(ctx, job.Payload)

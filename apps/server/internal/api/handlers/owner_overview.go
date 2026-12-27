@@ -179,6 +179,7 @@ func (h *OwnerHandler) audit(ctx context.Context, _ *struct{}) (*OwnerAuditOutpu
 	out.Body.Events = []OwnerAuditEntry{}
 	err := h.db.NewRaw(`SELECT e.at,e.actor,coalesce(u.email,i.title,e.target) AS target,e.action,e.reason,e.status FROM (
  SELECT created_at AS at,actor_id AS actor,target,action,reason,'confirmed' AS status FROM owner_actions
+ UNION ALL SELECT updated_at,actor_id,recipient,'email',subject,status FROM owner_emails
  UNION ALL SELECT updated_at,actor_user_id,concat_ws(' · ',environment,nullif(organization_id,''),target),action,reason,status FROM owner_billing_operations
  UNION ALL SELECT created_at,operator_id,user_id,'reply','','confirmed' FROM founder_messages WHERE operator_id IS NOT NULL AND from_founder
  UNION ALL SELECT created_at,operator_id,user_id,'note','','confirmed' FROM owner_inbox_notes

@@ -935,6 +935,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/owner/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a private email for each selected customer */
+        post: operations["owner-send-email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/owner/github": {
         parameters: {
             query?: never;
@@ -5440,6 +5457,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/owner-email/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manage personal emails from the OpenPost founder */
+        get: operations["unsubscribe-owner-email-form"];
+        put?: never;
+        /** Manage personal emails from the OpenPost founder */
+        post: operations["unsubscribe-owner-email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/people/person": {
         parameters: {
             query?: never;
@@ -9505,6 +9540,19 @@ export interface components {
             updated_at: string;
             workflow_id: string;
             workspace_id: string;
+        };
+        Batch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/Batch.json
+             */
+            readonly $schema?: string;
+            message: string;
+            /** Format: uuid */
+            operation_id: string;
+            recipients: components["schemas"]["Recipient"][] | null;
+            subject: string;
         };
         BatchDeleteMediaInputBody: {
             /**
@@ -16002,6 +16050,8 @@ export interface components {
             active: string | null;
             admin: boolean;
             email: string;
+            /** @enum {string} */
+            email_availability: "available" | "unverified" | "unsubscribed" | "unavailable";
             /** Format: date-time */
             follow_up_at: string | null;
             id: string;
@@ -16044,6 +16094,16 @@ export interface components {
             readonly $schema?: string;
             more: boolean;
             people: components["schemas"]["OwnerCustomer"][] | null;
+        };
+        OwnerEmailOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/OwnerEmailOutputBody.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            queued: number;
         };
         OwnerGitHubInputBody: {
             /**
@@ -18185,6 +18245,10 @@ export interface components {
             summary: string;
             /** @description Topics already covered */
             topics?: string[] | null;
+        };
+        Recipient: {
+            email: string;
+            user_id: string;
         };
         RecommendationView: {
             avatar_url: string;
@@ -26996,6 +27060,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "owner-send-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Batch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerEmailOutputBody"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -44929,6 +45053,74 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "unsubscribe-owner-email-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Type"?: string;
+                    "Referrer-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "unsubscribe-owner-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Type"?: string;
+                    "Referrer-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

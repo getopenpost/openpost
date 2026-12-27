@@ -15,6 +15,7 @@ const (
 	TypeStorageDelete           = "storage_delete"
 	TypeFeedbackDelivery        = "deliver_feedback"
 	TypeFounderMessage          = "deliver_founder_message"
+	TypeOwnerEmail              = "deliver_owner_email"
 	TypeFeedbackChatSync        = "sync_feedback_chat"
 	TypeWaitlistNotification    = "waitlist_notification"
 	TypeYouTubeProfileSweep     = "youtube_profile_sweep"
@@ -71,6 +72,7 @@ const (
 	ExecuteStorageDelete         ExecutionKind = "storage_delete"
 	ExecuteFeedback              ExecutionKind = "feedback"
 	ExecuteFounderMessage        ExecutionKind = "founder_message"
+	ExecuteOwnerEmail            ExecutionKind = "owner_email"
 	ExecuteFeedbackChatSync      ExecutionKind = "feedback_chat_sync"
 	ExecuteWaitlist              ExecutionKind = "waitlist"
 	ExecuteYouTubeProfile        ExecutionKind = "youtube_profile"
@@ -227,6 +229,7 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeStorageDelete:    definition(TypeStorageDelete, 10, ExecuteStorageDelete, FailureDefault, RecoveryRequeue),
 	TypeFeedbackDelivery: definition(TypeFeedbackDelivery, 3, ExecuteFeedback, FailureDefault, RecoveryRequeue),
 	TypeFounderMessage:   definition(TypeFounderMessage, 5, ExecuteFounderMessage, FailureDefault, RecoveryRequeue),
+	TypeOwnerEmail:       definition(TypeOwnerEmail, 5, ExecuteOwnerEmail, FailureDefault, RecoveryRequeue),
 	TypeFeedbackChatSync: {
 		Type: TypeFeedbackChatSync, DefaultMaxAttempts: 3, Recurrence: 10 * time.Second,
 		Execution: ExecuteFeedbackChatSync, Failure: FailureDefault, Recovery: RecoveryRequeue,
@@ -335,6 +338,7 @@ var (
 		TypeMessagesSync:            2 * time.Minute,
 		TypeMessageSend:             2 * time.Minute,
 		TypeFounderMessage:          time.Minute,
+		TypeOwnerEmail:              time.Minute,
 		TypeFeedbackChatSync:        45 * time.Second,
 		TypeEngagementAction:        2 * time.Minute,
 		TypeEngagementCommentTriage: 30 * time.Second,
@@ -344,6 +348,7 @@ var (
 		TypeMessagesSync:            LaneInboxCollection,
 		TypeMessageSend:             LaneInboxSend,
 		TypeFounderMessage:          LaneInboxSend,
+		TypeOwnerEmail:              LaneInboxSend,
 		TypeFeedbackChatSync:        LaneInboxCollection,
 		TypeEngagementAction:        LaneInboxSend,
 		TypeEngagementReviewAction:  LaneInboxSend,

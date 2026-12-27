@@ -32,6 +32,14 @@ Review Paddle changes in sandbox first. The backend checks the configured enviro
 
 If a response is lost, refresh the subscription or coupon list. An unresolved operation stays pending until the provider confirms the effect. Compare the operation and provider records before retrying. Operator activity shows the latest 100 actions and excludes chat and private note bodies.
 
+### Personal email
+
+With Hosted Resend delivery and an HTTPS public URL, choose **Email** on a profile or **Email customers** in the directory. Select up to 20 people, write the subject and message, then review the addresses before sending. Each person receives an individual email from Rodrigo at `rodrigo@openpo.st`. Replies go to that mailbox. Chat and account emails keep their own delivery settings.
+
+Use this for customer check-ins people expect. Test accounts are marked in the selection. Only verified addresses on non-admin accounts are eligible. If an address changes or someone opts out before confirmation, the whole batch is rejected. The worker checks again before delivery, and skips anyone who is no longer eligible. The opt-out applies only to founder email.
+
+**Operator activity** records the subject, recipient and status. Provider acceptance does not guarantee inbox delivery. A retry of the same request reuses the batch and delivery IDs. Message bodies are cleared on completion, failure or skip.
+
 ## Issue sources
 
 **GitHub.** Refresh from Issues to read the public OpenPost repository in pages of 100, ordered by most recently updated. The import skips pull requests and includes closed issues. It makes no writes to GitHub. Manual priority choices survive a refresh.

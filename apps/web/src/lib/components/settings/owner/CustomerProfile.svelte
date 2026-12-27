@@ -8,6 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { customerOptions } from '#lib/query/owner-customers.ts';
 	import { formatDateTime } from '#lib/relative-time.ts';
+	import { emailRestriction, type Recipient } from './OwnerEmail.ts';
 	import CustomerReview from './CustomerReview.svelte';
 	import Subscription from './Subscription.svelte';
 	import { planName, subscriptionLabel, type Review } from './Customer.ts';
@@ -17,12 +18,14 @@
 		userId,
 		onBack,
 		onMessage,
+		onEmail,
 		onFeedback
 	}: {
 		backId: string;
 		userId: string;
 		onBack: () => void;
 		onMessage: (id: string, text?: string) => void;
+		onEmail: (person: Recipient) => void;
 		onFeedback: (id: string) => void;
 	} = $props();
 
@@ -70,6 +73,9 @@
 					{/if}
 					{#if person.admin}<Badge>{m.settings_instance_user_admin()}</Badge>{/if}
 				</div>
+				{#if emailRestriction(person)}<p class="text-xs text-muted-foreground">
+						{emailRestriction(person)}
+					</p>{/if}
 				{#if person.name !== person.email}<p dir="auto" class="text-ui-start">
 						{person.email}
 					</p>{/if}
@@ -84,6 +90,11 @@
 				<Button variant="focal" onclick={() => onMessage(userId)}
 					><ThemeIcon role="send" />{m.feedback_message()}</Button
 				>
+				{#if !emailRestriction(person)}
+					<Button variant="outline" id={backId + '-email'} onclick={() => onEmail(person)}>
+						<ThemeIcon role="mail" />{m.common_email()}
+					</Button>
+				{/if}
 				<Button variant="outline" onclick={() => onFeedback(userId)}>{m.review_feedback()}</Button>
 			</div>
 		</div>

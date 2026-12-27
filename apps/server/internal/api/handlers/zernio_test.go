@@ -31,12 +31,14 @@ import (
 const zernioSecret = "temporary-secret-for-redaction"
 
 type zernioStub struct {
-	calls     int
-	fail      bool
-	pending   bool
-	redirect  string
-	profileID string
-	platform  string
+	calls       int
+	startErr    error
+	completeErr error
+	fail        bool
+	pending     bool
+	redirect    string
+	profileID   string
+	platform    string
 }
 
 var zernioIdentity = zernio.Identity{UserID: "remote", WorkspaceID: "team"}
@@ -58,6 +60,9 @@ func (s *zernioStub) StartConnection(_ context.Context, key string, i zernio.Con
 	if key != zernioSecret {
 		return zernio.Connection{}, zernio.ErrUnauthorized
 	}
+	if s.startErr != nil {
+		return zernio.Connection{}, s.startErr
+	}
 	s.redirect, s.platform, s.profileID = i.RedirectURL, i.Platform, i.ProfileID
 	if i.Platform == "telegram" {
 		return zernio.Connection{ID: "remote-flow", Platform: i.Platform, ProfileID: i.ProfileID,
@@ -67,6 +72,9 @@ func (s *zernioStub) StartConnection(_ context.Context, key string, i zernio.Con
 	return zernio.Connection{ID: "remote-flow", Platform: i.Platform, ProfileID: i.ProfileID, Status: "awaiting_authorization", AuthURL: "https://www.instagram.com/oauth/authorize?state=provider"}, nil
 }
 func (s *zernioStub) GetConnection(context.Context, string, string) (zernio.Connection, error) {
+	if s.completeErr != nil {
+		return zernio.Connection{}, s.completeErr
+	}
 	if s.pending {
 		return zernio.Connection{ID: "remote-flow", Platform: s.platform, ProfileID: s.profileID, Status: "awaiting_authorization"}, nil
 	}
@@ -109,6 +117,37 @@ func setupSignIn(t *testing.T, e *echo.Echo, networks []string) {
 	r := publicationApplicationRequest(t.Context(), t, e, http.MethodPut, "/api/v1/accounts/zernio", map[string]any{"workspace_id": "ws-1", "api_key": zernioSecret, "platforms": networks})
 	require.Equal(t, 204, r.Code, r.Body.String())
 }
+func TestZernioSignInRateLimit(t *testing.T) {
+	t.Parallel()
+	db := newMCPTestServer(t).db
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	oauth := NewOAuthHandler(db, crypto.NewTokenEncryptor("test-master-key"), nil, browserSessionTestAuthenticator(), false, "https://openpost.test")
+	remote := &zernioStub{}
+	oauth.registerZernio(api, remote)
+	setupSignIn(t, e, []string{"instagram"})
+	start := func() *httptest.ResponseRecorder {
+		return publicationApplicationRequest(t.Context(), t, e, http.MethodPost, "/api/v1/accounts/zernio/connect", map[string]string{"workspace_id": "ws-1", "platform": "instagram"})
+	}
+	remote.startErr = &platform.HTTPError{StatusCode: 429, RetryAfter: 1500 * time.Millisecond, Code: zernioSecret}
+	limited := start()
+	require.Equal(t, http.StatusTooManyRequests, limited.Code, limited.Body.String())
+	require.Equal(t, "2", limited.Header().Get("Retry-After"))
+	require.NotContains(t, limited.Body.String(), zernioSecret)
+	remote.startErr = &platform.HTTPError{StatusCode: 429}
+	limited = start()
+	require.Equal(t, http.StatusTooManyRequests, limited.Code)
+	require.Empty(t, limited.Header().Get("Retry-After"))
+	remote.startErr = &platform.HTTPError{StatusCode: 503, RetryAfter: time.Minute}
+	require.Equal(t, http.StatusBadGateway, start().Code)
+	remote.startErr = nil
+	require.Equal(t, http.StatusOK, start().Code, "a rate limit must not revoke the key")
+	remote.completeErr = &platform.HTTPError{StatusCode: 429, RetryAfter: time.Minute}
+	limited = publicationApplicationRequest(t.Context(), t, e, http.MethodPost, "/api/v1/accounts/zernio/complete", map[string]string{"state": remote.state(t)})
+	require.Equal(t, http.StatusTooManyRequests, limited.Code)
+	require.Equal(t, "60", limited.Header().Get("Retry-After"))
+}
+
 func TestZernioWorkspaceRoutes(t *testing.T) {
 	ctx, db := t.Context(), testdb.New(t)
 	for _, row := range []any{

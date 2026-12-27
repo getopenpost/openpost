@@ -17912,6 +17912,29 @@
 				"required": ["person", "organizations"],
 				"type": "object"
 			},
+			"OwnerDailyActivity": {
+				"additionalProperties": false,
+				"properties": {
+					"date": {
+						"description": "UTC calendar date, YYYY-MM-DD",
+						"type": "string"
+					},
+					"messages": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"published": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"signups": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["date", "signups", "published", "messages"],
+				"type": "object"
+			},
 			"OwnerDirectoryOutputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -18482,6 +18505,13 @@
 						"format": "int64",
 						"type": "integer"
 					},
+					"activity": {
+						"description": "Last 14 UTC days, oldest first, including today",
+						"items": {
+							"$ref": "#/components/schemas/OwnerDailyActivity"
+						},
+						"type": "array"
+					},
 					"ai": {
 						"type": "boolean"
 					},
@@ -18549,6 +18579,7 @@
 					"attention",
 					"signals",
 					"billing",
+					"activity",
 					"ai"
 				],
 				"type": "object"
@@ -18563,9 +18594,12 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"fingerprint": {
+						"maxLength": 512,
+						"type": "string"
+					},
 					"id": {
 						"maxLength": 100,
-						"minLength": 1,
 						"pattern": "^[a-zA-Z0-9_-]+$",
 						"type": "string"
 					},
@@ -18592,6 +18626,10 @@
 						"format": "date-time",
 						"type": "string"
 					},
+					"signal": {
+						"enum": ["created", "reopened", "spiking"],
+						"type": "string"
+					},
 					"title": {
 						"maxLength": 240,
 						"minLength": 1,
@@ -18602,7 +18640,7 @@
 						"type": "string"
 					}
 				},
-				"required": ["id", "title", "project", "region", "seen"],
+				"required": ["title", "project", "region", "seen"],
 				"type": "object"
 			},
 			"OwnerPrice": {

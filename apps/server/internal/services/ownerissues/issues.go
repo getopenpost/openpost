@@ -19,6 +19,7 @@ type Input struct {
 	Priority, State, Version, UserID, Category     string
 	Occurrences, Impact                            int
 	FirstSeen, LastSeen                            time.Time
+	Resurfaced                                     bool
 }
 
 var ErrInvalid = errors.New("invalid issue")
@@ -115,12 +116,12 @@ func Upsert(ctx context.Context, db bun.IDB, in Input) (string, error) {
           version = CASE WHEN excluded.last_seen >= i.last_seen THEN excluded.version ELSE i.version END,
           priority = CASE WHEN i.priority_override OR excluded.last_seen < i.last_seen THEN i.priority ELSE excluded.priority END,
           state = CASE
-            WHEN i.state='resolved' AND (excluded.impact > i.impact OR
+            WHEN i.state='resolved' AND ((? AND excluded.last_seen > i.last_seen) OR excluded.impact > i.impact OR
               (excluded.last_seen > i.last_seen AND excluded.version <> '' AND excluded.version <> i.version)) THEN 'open'
             WHEN i.state_override OR excluded.last_seen < i.last_seen THEN i.state
             ELSE excluded.state END,
           updated_at = now()
         RETURNING id`, in.Source, in.DedupeKey, in.Title, in.Summary, in.ExternalURL, in.Category, in.Version, in.UserID,
-		in.Priority, in.State, max(1, in.Occurrences), in.Impact, in.FirstSeen, in.LastSeen, hasLastSeen).Scan(ctx, &id)
+		in.Priority, in.State, max(1, in.Occurrences), in.Impact, in.FirstSeen, in.LastSeen, hasLastSeen, in.Resurfaced).Scan(ctx, &id)
 	return id, err
 }

@@ -24,23 +24,67 @@ type OwnerSignal struct {
 	Priority string `json:"priority"`
 	Impact   int    `json:"impact"`
 }
+
+type OwnerDailyActivity struct {
+	Date      string `json:"date" doc:"UTC calendar date, YYYY-MM-DD"`
+	Signups   int    `json:"signups"`
+	Published int    `json:"published"`
+	Messages  int    `json:"messages"`
+}
+
 type OwnerOverviewOutput struct {
 	Body struct {
-		Replies       int              `json:"replies"`
-		Trials        int              `json:"trials"`
-		Active        int              `json:"active"`
-		PastDue       int              `json:"past_due"`
-		Canceling     int              `json:"canceling"`
-		Canceled      int              `json:"canceled"`
-		TestAccounts  int              `json:"test_accounts"`
-		MonthlyUSD    float64          `json:"monthly_usd"`
-		UnknownPrices int              `json:"unknown_prices"`
-		Attention     []OwnerAttention `json:"attention" nullable:"false"`
-		Signals       []OwnerSignal    `json:"signals" nullable:"false"`
-		Billing       []OwnerAttention `json:"billing" nullable:"false"`
-		AI            bool             `json:"ai"`
+		Replies       int                  `json:"replies"`
+		Trials        int                  `json:"trials"`
+		Active        int                  `json:"active"`
+		PastDue       int                  `json:"past_due"`
+		Canceling     int                  `json:"canceling"`
+		Canceled      int                  `json:"canceled"`
+		TestAccounts  int                  `json:"test_accounts"`
+		MonthlyUSD    float64              `json:"monthly_usd"`
+		UnknownPrices int                  `json:"unknown_prices"`
+		Attention     []OwnerAttention     `json:"attention" nullable:"false"`
+		Signals       []OwnerSignal        `json:"signals" nullable:"false"`
+		Billing       []OwnerAttention     `json:"billing" nullable:"false"`
+		Activity      []OwnerDailyActivity `json:"activity" nullable:"false" doc:"Last 14 UTC days, oldest first, including today"`
+		AI            bool                 `json:"ai"`
 	}
 }
+
+// Use the publication's recorded run time, with one success sufficient for
+// the post to count. Aggregate each stream before joining the UTC calendar.
+const ownerActivitySQL = `WITH bounds AS (
+    SELECT ((now() AT TIME ZONE 'UTC')::date - 13)::timestamp AT TIME ZONE 'UTC' AS start_at,
+           now() AS end_at, ?::text AS operator_id
+), signups AS (
+    SELECT (u.created_at AT TIME ZONE 'UTC')::date AS day, count(*) AS total
+    FROM users u CROSS JOIN bounds b
+    WHERE u.created_at BETWEEN b.start_at AND b.end_at
+      AND NOT u.is_admin AND NOT u.is_break_glass AND u.id<>b.operator_id
+      AND NOT EXISTS (SELECT 1 FROM owner_test_accounts t WHERE t.user_id=u.id)
+    GROUP BY 1
+), published AS (
+    SELECT (p.actual_run_at AT TIME ZONE 'UTC')::date AS day, count(*) AS total
+    FROM publications p JOIN workspaces w ON w.id=p.workspace_id CROSS JOIN bounds b
+    WHERE p.actual_run_at BETWEEN b.start_at AND b.end_at
+      AND EXISTS (SELECT 1 FROM owner_organizations o
+                  WHERE o.id=w.organization_id AND NOT o.test AND o.user_id<>b.operator_id)
+      AND EXISTS (SELECT 1 FROM renditions r WHERE r.publication_id=p.id AND r.status='published')
+    GROUP BY 1
+), messages AS (
+    SELECT (m.created_at AT TIME ZONE 'UTC')::date AS day, count(*) AS total
+    FROM founder_messages m CROSS JOIN bounds b
+    WHERE m.created_at BETWEEN b.start_at AND b.end_at AND NOT m.from_founder AND m.user_id<>b.operator_id
+      AND NOT EXISTS (SELECT 1 FROM owner_test_accounts t WHERE t.user_id=m.user_id)
+    GROUP BY 1
+)
+SELECT to_char(d.day,'YYYY-MM-DD') AS date, coalesce(s.total,0) AS signups,
+       coalesce(p.total,0) AS published, coalesce(m.total,0) AS messages
+FROM bounds b CROSS JOIN generate_series(b.start_at AT TIME ZONE 'UTC',b.end_at AT TIME ZONE 'UTC',interval '1 day') d(day)
+LEFT JOIN signups s ON s.day=d.day
+LEFT JOIN published p ON p.day=d.day
+LEFT JOIN messages m ON m.day=d.day
+ORDER BY d.day`
 
 // Each cue has one owner and a timestamp that explains its position. The
 // queue prefers a conversation over a second row for the same person.
@@ -122,6 +166,9 @@ func (h *OwnerHandler) overview(ctx context.Context, _ *struct{}) (*OwnerOvervie
 		return fail()
 	}
 	if err := h.db.NewRaw("SELECT count(*) FROM owner_test_accounts").Scan(ctx, &b.TestAccounts); err != nil {
+		return fail()
+	}
+	if err := h.db.NewRaw(ownerActivitySQL, h.ownerID).Scan(ctx, &b.Activity); err != nil {
 		return fail()
 	}
 	if err := h.db.NewRaw(ownerAttentionSQL, h.ownerID).Scan(ctx, &b.Attention); err != nil {

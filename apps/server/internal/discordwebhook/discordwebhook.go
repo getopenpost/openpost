@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -48,16 +50,69 @@ func SendBody(ctx context.Context, client *http.Client, webhookURL string, body 
 	if err != nil {
 		return errors.New("discord webhook URL is invalid")
 	}
+	response, err := sendRequest(client, request, contentType)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, MaxDrainBytes))
+	return nil
+}
+
+// WriteMessage posts the first notification and edits that same message on
+// subsequent calls. Only a Discord snowflake can become part of the edit URL.
+func WriteMessage(ctx context.Context, client *http.Client, webhookURL, id string, body []byte) (string, error) {
+	endpoint, err := url.Parse(webhookURL)
+	if err != nil {
+		return "", errors.New("discord webhook URL is invalid")
+	}
+	method := http.MethodPost
+	query := endpoint.Query()
+	if id == "" {
+		query.Set("wait", "true")
+	} else {
+		if !validMessageID(id) {
+			return "", errors.New("invalid discord message ID")
+		}
+		method = http.MethodPatch
+		endpoint = endpoint.JoinPath("messages", id)
+		query.Del("wait")
+	}
+	endpoint.RawQuery = query.Encode()
+	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), bytes.NewReader(body))
+	if err != nil {
+		return "", errors.New("discord webhook URL is invalid")
+	}
+	resp, err := sendRequest(client, req, "application/json")
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var message struct {
+		ID string `json:"id"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&message) != nil || !validMessageID(message.ID) || (id != "" && message.ID != id) {
+		return "", errors.New("invalid discord webhook message response")
+	}
+	return message.ID, nil
+}
+
+func validMessageID(id string) bool {
+	n, err := strconv.ParseUint(id, 10, 64)
+	return err == nil && n > 0
+}
+
+func sendRequest(client *http.Client, request *http.Request, contentType string) (*http.Response, error) {
 	request.Header.Set("Content-Type", contentType)
 	response, err := client.Do(request)
 	if err != nil {
 		// Transport errors can quote the webhook token. Keep it out of errors.
-		return errors.New("discord webhook is unavailable")
+		return nil, errors.New("discord webhook is unavailable")
 	}
-	defer response.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, MaxDrainBytes))
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("discord webhook returned HTTP %d", response.StatusCode)
+		defer response.Body.Close()
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, MaxDrainBytes))
+		return nil, fmt.Errorf("discord webhook returned HTTP %d", response.StatusCode)
 	}
-	return nil
+	return response, nil
 }

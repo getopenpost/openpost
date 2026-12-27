@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { chromium, expect, test } from "@playwright/test";
+import { chromium, expect, test, type Page } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 test("feedback stays intact while sending and can be edited after a failed attempt", async ({
@@ -206,13 +206,9 @@ test("the screenshot keeps text on one line in a zoomed window", async ({
 test.describe("Hosted feedback", () => {
   // The worker would otherwise handle the next navigation before the Cloud fixture.
   test.use({ serviceWorkers: "block" });
-  test("message the founder before creating a workspace and from posts", async ({
-    page,
-    request,
-  }) => {
-    const email = `founder-${randomUUID()}@example.com`;
-    const { token } = await registerUser(request, email);
-    await authenticatePage(page, token);
+  const recipient = "Rodrigo on Discord";
+
+  async function enableFounderChat(page: Page) {
     await page.route(
       (url) => ["/onboarding", "/publications"].includes(url.pathname),
       async (route) => {
@@ -226,7 +222,6 @@ test.describe("Hosted feedback", () => {
         });
       },
     );
-    const recipient = "Rodrigo on Discord";
     let enabled = true;
     await page.route("**/api/v1/feedback/config", async (route) => {
       const config = await route.fetch();
@@ -238,6 +233,72 @@ test.describe("Hosted feedback", () => {
         },
       });
     });
+    return () => {
+      enabled = false;
+    };
+  }
+
+  const entry = (id: string, text: string, from_founder = false) => ({
+    id,
+    text,
+    from_founder,
+    created_at: new Date().toISOString(),
+    status: "sent",
+    has_screenshot: false,
+    has_diagnostics: false,
+  });
+
+  test("a founder message reaches a new customer before they write anything", async ({
+    page,
+    request,
+  }) => {
+    const { token } = await registerUser(request, `welcome-${randomUUID()}@example.com`);
+    await authenticatePage(page, token);
+    await enableFounderChat(page);
+    const greeting = "Hey! How’s your first post going? Anything I can help with?";
+    const receipts: string[] = [];
+    await page.route("**/api/v1/feedback/conversation/unread", (route) =>
+      route.fulfill({ json: { unread: receipts.length === 0 } }),
+    );
+    await page.route("**/api/v1/feedback/conversation/read", async (route) => {
+      receipts.push(route.request().postDataJSON().message_id);
+      await route.fulfill({ status: 204 });
+    });
+    await page.route("**/api/v1/feedback/conversation", (route) =>
+      route.fulfill({ json: { messages: [entry("7", greeting, true)], has_older: false } }),
+    );
+    const badge = page.getByRole("button", { name: "New message from Rodrigo" });
+    const form = page.getByRole("dialog", { name: "Message Rodrigo" });
+    await page.goto("/onboarding");
+    await expect(badge).toBeVisible();
+    await expect(form).toBeHidden();
+    await createWorkspace(request, token, "Indigo Clay");
+    await page.goto("/publications");
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 320, height: 650 });
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+      document.documentElement.style.fontSize = "20px";
+    });
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(greeting)).toHaveCount(0);
+    expect(receipts).toEqual([]);
+    await badge.click();
+    await expect(form.getByRole("log").getByText(greeting)).toBeInViewport();
+    await expect.poll(() => receipts).toEqual(["7"]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Message Rodrigo" })).toBeVisible();
+    await expect(badge).toBeHidden();
+  });
+
+  test("message the founder before creating a workspace and from posts", async ({
+    page,
+    request,
+  }) => {
+    const email = `founder-${randomUUID()}@example.com`;
+    const { token } = await registerUser(request, email);
+    await authenticatePage(page, token);
+    const disableChat = await enableFounderChat(page);
     const messages: unknown[] = [];
     const history: unknown[] = [];
     let unread = false;
@@ -251,15 +312,6 @@ test.describe("Hosted feedback", () => {
       });
       unread = false;
       await route.fulfill({ status: 204 });
-    });
-    const entry = (id: string, text: string, from_founder = false) => ({
-      id,
-      text,
-      from_founder,
-      created_at: new Date().toISOString(),
-      status: "sent",
-      has_screenshot: false,
-      has_diagnostics: false,
     });
     await page.route("**/api/v1/feedback/conversation", async (route) => {
       if (route.request().method() === "GET") {
@@ -302,7 +354,7 @@ test.describe("Hosted feedback", () => {
     unread = true;
     const workspace = await createWorkspace(request, token, "Indigo Clay");
     await page.goto("/publications");
-    const badge = page.getByRole("button", { name: "New reply from Rodrigo" });
+    const badge = page.getByRole("button", { name: "New message from Rodrigo" });
     await expect(badge).toBeVisible();
     await badge.click();
     await expect(log.getByText(/connect another one/)).toBeVisible();
@@ -347,7 +399,7 @@ test.describe("Hosted feedback", () => {
       recipient,
       workspace_id: workspace.id,
     });
-    enabled = false;
+    disableChat();
     await page.reload();
     await open.click();
     await expect(form.getByRole("link", { name: "rodrigo@openpo.st" })).toHaveAttribute(

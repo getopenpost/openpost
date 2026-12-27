@@ -32,7 +32,7 @@ export class UIState {
 	/** Files dropped on another page. The composer that opens next takes them once. */
 	pendingComposerFiles: File[] = [];
 	isFeedbackOpen = $state(false);
-	hasFounderReply = $state(false);
+	hasUnreadFounderMessage = $state(false);
 	#publicationInvalidationCoalescer = new PublicationInvalidationCoalescer();
 	#publicationRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 	#composerResetGuards = new SvelteSet<() => boolean>();

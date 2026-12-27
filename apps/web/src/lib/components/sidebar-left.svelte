@@ -340,15 +340,21 @@
 		<Sidebar.Menu class="gap-0.5" data-testid="sidebar-footer-navigation">
 			{@render navigationRows(footerItems, true)}
 			{#if isHostedEdition()}
+				{@const label = ui.hasUnreadFounderMessage ? m.founder_unread() : m.founder_message()}
 				<Sidebar.MenuItem>
 					<Sidebar.MenuButton
-						class="h-9 text-sm text-sidebar-foreground/70 pointer-coarse:h-11"
-						tooltipContent={m.founder_message()}
-						aria-label={ui.hasFounderReply ? m.founder_unread() : m.founder_message()}
+						class={ui.hasUnreadFounderMessage
+							? 'h-auto min-h-9 bg-action-focal/10 text-sm font-medium text-sidebar-foreground pointer-coarse:min-h-11'
+							: 'h-9 text-sm text-sidebar-foreground/70 pointer-coarse:h-11'}
+						tooltipContent={label}
+						aria-label={label}
 						onclick={() => ui.openFeedback()}
 					>
 						<FeedbackIcon class="size-4" />
-						<span>{m.founder_message()}</span>
+						<span
+							class="min-w-0 wrap-anywhere whitespace-normal! group-data-[collapsible=icon]:hidden"
+							>{label}</span
+						>
 					</Sidebar.MenuButton>
 				</Sidebar.MenuItem>
 			{/if}

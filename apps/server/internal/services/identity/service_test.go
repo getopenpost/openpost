@@ -213,6 +213,10 @@ func TestOIDCLoginUsesPKCEAndStableIdentity(t *testing.T) {
 	t.Parallel()
 	fake := newFakeOIDCIssuer(t)
 	service, db := newIdentityTestService(t, fake)
+	var verifiedID string
+	service.config.OnVerifiedSignup = func(ctx context.Context, tx bun.Tx, id string) error {
+		return tx.NewRaw(`SELECT id FROM users WHERE id=? AND email_verified_at IS NOT NULL`, id).Scan(ctx, &verifiedID)
+	}
 	result, state := beginTestLogin(t, service, fake)
 
 	completion, err := service.Complete(
@@ -223,6 +227,7 @@ func TestOIDCLoginUsesPKCEAndStableIdentity(t *testing.T) {
 		result.BrowserBinding,
 	)
 	require.NoError(t, err)
+	require.Equal(t, completion.User.ID, verifiedID)
 	require.Equal(t, fake.email, completion.User.Email)
 	require.Empty(t, completion.User.PasswordHash)
 	require.Equal(t, "/calendar?view=week", completion.Request.ReturnPath)

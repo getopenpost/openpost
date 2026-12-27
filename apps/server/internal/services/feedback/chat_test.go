@@ -1,6 +1,7 @@
 package feedback
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 func TestFounderConversationRoundTrip(t *testing.T) {
@@ -156,4 +158,76 @@ func TestFounderHistoryKeepsPagesAndReadReceiptsSeparate(t *testing.T) {
 	unread, err = service.Unread(ctx, "ana")
 	require.NoError(t, err)
 	require.False(t, unread, "a delayed receipt cannot move the read marker back")
+}
+
+func TestFounderCanWriteFirstAfterSignup(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.New(t)
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id,email,username,email_verified_at)
+		VALUES ('ana','ana@example.test','ana',now()), ('rui','rui@example.test','rui',NULL)`)
+	require.NoError(t, err)
+	s := NewService(db, Config{Hosted: true}, nil)
+	signup := func(user string) error {
+		return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return s.EnqueueSignup(ctx, tx, user) })
+	}
+	require.NoError(t, signup("ana")) // Not configured.
+	starters, threads, messages := 0, 0, 0
+	s.chat = testChatDiscord(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/v10/channels/") {
+		case "POST 10/messages":
+			starters++
+			data, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			require.Contains(t, string(data), "New signup")
+			require.NotContains(t, string(data), "ana")
+			fmt.Fprint(w, `{"channel_id":"10","id":"31"}`)
+		case "POST 10/messages/31/threads":
+			threads++
+			if threads == 1 {
+				w.WriteHeader(503)
+				return
+			}
+			fmt.Fprint(w, `{"parent_id":"10","type":11,"id":"31"}`)
+		case "PUT 31/thread-members/20":
+			w.WriteHeader(204)
+		case "GET 31/messages":
+			fmt.Fprint(w, `[{"id":"51","channel_id":"31","author":{"id":"20"},"content":"How's it going?","timestamp":"2026-04-04T10:00:00Z"}]`)
+		case "POST 31/messages":
+			messages++
+			fmt.Fprint(w, `{"channel_id":"31","id":"52"}`)
+		default:
+			t.Fatalf("unexpected Discord request %s %s", r.Method, r.URL.Path)
+		}
+	})
+	require.NoError(t, signup("rui"))
+	require.NoError(t, signup("ana"))
+	require.NoError(t, signup("ana"))
+	var jobs []string
+	require.NoError(t, db.NewRaw(`SELECT payload FROM jobs WHERE type=?`, jobregistry.TypeFounderMessage).Scan(ctx, &jobs))
+	require.Len(t, jobs, 1)
+	require.Error(t, s.DeliverChat(ctx, jobs[0]))
+	require.NoError(t, s.DeliverChat(ctx, jobs[0]))
+	require.NoError(t, s.DeliverChat(ctx, jobs[0]))
+	require.Zero(t, messages)
+	page, err := s.Conversation(ctx, "ana", 0)
+	require.NoError(t, err)
+	require.Empty(t, page.Messages)
+	require.NoError(t, s.SyncChat(ctx))
+	page, err = s.Conversation(ctx, "ana", 0)
+	require.NoError(t, err)
+	require.Len(t, page.Messages, 1)
+	require.True(t, page.Messages[0].FromFounder)
+	require.Equal(t, "How's it going?", page.Messages[0].Text)
+	for user, want := range map[string]bool{"ana": true, "rui": false} {
+		got, err := s.Unread(ctx, user)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
+	require.NoError(t, s.EnqueueChat(ctx, uuid.NewString(), Report{UserID: "ana", Category: "question", Message: "Good!"}))
+	var response string
+	require.NoError(t, db.NewRaw(`SELECT j.payload FROM jobs j JOIN founder_messages m ON m.job_id=j.id`).Scan(ctx, &response))
+	require.NoError(t, s.DeliverChat(ctx, response))
+	require.Equal(t, 1, starters)
+	require.Equal(t, 2, threads)
+	require.Equal(t, 1, messages)
 }

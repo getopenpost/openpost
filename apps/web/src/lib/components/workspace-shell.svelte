@@ -80,21 +80,28 @@
 	>
 		<div
 			data-keyboard-collapse
-			class="sticky top-0 z-30 flex min-h-12 shrink-0 items-center justify-between gap-3 border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
+			class="sticky top-0 z-30 grid min-h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
 		>
 			<MobileWorkspaceSwitcher />
-			<div class="flex shrink-0 items-center">
-				{#if isHostedEdition()}
-					<Button
-						variant="ghost"
-						size="icon"
-						class="size-11"
-						aria-label={ui.hasFounderReply ? m.founder_unread() : m.founder_message()}
-						onclick={() => ui.openFeedback()}
-					>
-						<FeedbackIcon class="size-5" />
-					</Button>
-				{/if}
+			{#if isHostedEdition()}
+				<Button
+					variant="ghost"
+					size={ui.hasUnreadFounderMessage ? 'default' : 'icon'}
+					multiline={ui.hasUnreadFounderMessage}
+					class={ui.hasUnreadFounderMessage
+						? 'col-span-full row-start-2 mb-1.5 min-h-11 gap-2 bg-action-focal/10 text-start text-foreground'
+						: 'size-11'}
+					aria-label={ui.hasUnreadFounderMessage ? m.founder_unread() : m.founder_message()}
+					onclick={() => ui.openFeedback()}
+				>
+					<FeedbackIcon class="size-5" />
+					{#if ui.hasUnreadFounderMessage}
+						<span class="min-w-0 flex-1 wrap-anywhere">{m.founder_unread()}</span>
+						<ThemeIcon role="chevron-right" class="size-4" />
+					{/if}
+				</Button>
+			{/if}
+			<div class="flex items-center">
 				{#if !confined}
 					<Button
 						variant="ghost"

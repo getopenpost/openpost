@@ -343,7 +343,27 @@ func main() {
 		Scopes:       []string{"openid", "profile", "email"},
 		JITEnabled:   true,
 	}}
+	feedbackService, err := feedback.NewConfiguredService(db, feedback.Config{
+		Enabled:    cfg.FeedbackEnabled,
+		Hosted:     cfg.Edition == config.EditionCloud,
+		Recipient:  cfg.FeedbackRecipient,
+		SupportURL: cfg.FeedbackSupportURL,
+		AppVersion: version,
+	}, cfg.FeedbackDestinationURL)
+	if err != nil {
+		if cfg.Edition == config.EditionCloud {
+			fatalfWithDiagnostics(diagnosticsReporter, "feedback destination configuration is invalid: %v", err)
+		}
+		// Incomplete settings could be saved when feedback defaulted to off.
+		// Keep the instance usable without sending reports to another recipient.
+		log.Printf("In-app feedback disabled: %v", err)
+		feedbackService = feedback.NewService(db, feedback.Config{SupportURL: cfg.FeedbackSupportURL, AppVersion: version}, nil)
+	}
+
+	feedbackService.ConfigureChat(cfg.FounderDiscordBotToken, cfg.FounderDiscordChannelID, cfg.FounderDiscordUserID)
+
 	identityService := identity.NewService(db, tokenEncryptor, identity.Config{
+		OnVerifiedSignup:             feedbackService.EnqueueSignup,
 		PublicURL:                    cfg.PublicURL,
 		NativeCallbackURL:            cfg.OIDCNativeCallbackURL,
 		RegistrationsDisabled:        cfg.DisableRegistrations,
@@ -435,6 +455,7 @@ func main() {
 		fatalfWithDiagnostics(diagnosticsReporter, "authentication email configuration is invalid: %v", err)
 	}
 	emailVerificationService := emailverification.NewService(db, emailverification.Config{
+		OnVerifiedSignup:      feedbackService.EnqueueSignup,
 		Secret:                cfg.JWTSecret,
 		PromoteFirstVerified:  true,
 		RegistrationsDisabled: cfg.DisableRegistrations,
@@ -919,25 +940,6 @@ func main() {
 	if publicationBuilderApplication != nil {
 		publicationBuilderApplication.SetVisualRenderer(templateRenderer)
 	}
-
-	feedbackService, err := feedback.NewConfiguredService(db, feedback.Config{
-		Enabled:    cfg.FeedbackEnabled,
-		Hosted:     cfg.Edition == config.EditionCloud,
-		Recipient:  cfg.FeedbackRecipient,
-		SupportURL: cfg.FeedbackSupportURL,
-		AppVersion: version,
-	}, cfg.FeedbackDestinationURL)
-	if err != nil {
-		if cfg.Edition == config.EditionCloud {
-			fatalfWithDiagnostics(diagnosticsReporter, "feedback destination configuration is invalid: %v", err)
-		}
-		// Incomplete settings could be saved when feedback defaulted to off.
-		// Keep the instance usable without sending reports to another recipient.
-		log.Printf("In-app feedback disabled: %v", err)
-		feedbackService = feedback.NewService(db, feedback.Config{SupportURL: cfg.FeedbackSupportURL, AppVersion: version}, nil)
-	}
-
-	feedbackService.ConfigureChat(cfg.FounderDiscordBotToken, cfg.FounderDiscordChannelID, cfg.FounderDiscordUserID)
 
 	organizationOwnershipService := organizationownership.NewService(db, notificationService, identityService)
 	workflowService := workflows.NewService(db, nil, tokenEncryptor)

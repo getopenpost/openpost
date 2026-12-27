@@ -9,13 +9,14 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { founderUnreadOptions } from '@openpost/query-catalog';
 	import { feedbackQueryAPI } from '#lib/query/feedback.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	const unread = createQuery(() => ({
 		...founderUnreadOptions($auth.user?.id ?? '', feedbackQueryAPI),
 		enabled: isHostedEdition() && !!$auth.user?.id
 	}));
 	$effect(() => {
-		ui.hasFounderReply = !!unread.data?.unread;
+		ui.hasUnreadFounderMessage = !!$auth.user && !!unread.data?.unread;
 	});
 	const feedback = new OnDemand(
 		() => import('./feedback-dialog.svelte'),
@@ -31,11 +32,16 @@
 
 	onDestroy(() => {
 		ui.closeFeedback();
-		ui.hasFounderReply = false;
+		ui.hasUnreadFounderMessage = false;
 	});
 </script>
 
 <svelte:window onkeydown={openFeedbackBeforeItLoads} />
+{#if isHostedEdition()}
+	<span role="status" class="sr-only">
+		{#if ui.hasUnreadFounderMessage && !ui.isFeedbackOpen}{m.founder_unread()}{/if}
+	</span>
+{/if}
 {#if feedback.component}
 	{#key $auth.user?.id}<feedback.component />{/key}
 {/if}

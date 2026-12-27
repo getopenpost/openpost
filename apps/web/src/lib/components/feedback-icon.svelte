@@ -7,7 +7,7 @@
 
 <span class="relative">
 	<ThemeIcon role="feedback" class={className} />
-	{#if ui.hasFounderReply}
+	{#if ui.hasUnreadFounderMessage}
 		<span class="absolute -end-1 -top-1 size-2 rounded-full bg-primary ring-2 ring-background"
 			><span class="sr-only">{m.founder_unread()}</span></span
 		>

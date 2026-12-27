@@ -39,6 +39,7 @@ var (
 )
 
 type Config struct {
+	OnVerifiedSignup      func(context.Context, bun.Tx, string) error
 	Secret                string
 	PromoteFirstVerified  bool
 	RegistrationsDisabled bool
@@ -266,16 +267,8 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 				return ErrRegistrationsClosed
 			}
 		}
-		result, err := tx.NewUpdate().Model((*models.EmailVerificationChallenge)(nil)).
-			Set("consumed_at = ?", now).
-			Where("id = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < ?", challenge.ID, now, MaxAttempts).
-			Exec(txCtx)
-		if err != nil {
+		if err := consumeChallenge(txCtx, tx, challenge, now); err != nil {
 			return err
-		}
-		affected, err := result.RowsAffected()
-		if err != nil || affected != 1 {
-			return ErrChallengeNotFound
 		}
 		update := tx.NewUpdate().Model((*models.User)(nil)).
 			Set("email_verified_at = ?", now).
@@ -283,9 +276,29 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 		if s.config.PromoteFirstVerified && verifiedCount == 0 {
 			update = update.Set("is_admin = ?", true)
 		}
-		_, err = update.Exec(txCtx)
-		return err
+		if _, err = update.Exec(txCtx); err != nil {
+			return err
+		}
+		if s.config.OnVerifiedSignup != nil {
+			return s.config.OnVerifiedSignup(txCtx, tx, user.ID)
+		}
+		return nil
 	})
+}
+
+func consumeChallenge(ctx context.Context, tx bun.Tx, challenge models.EmailVerificationChallenge, now time.Time) error {
+	result, err := tx.NewUpdate().Model((*models.EmailVerificationChallenge)(nil)).
+		Set("consumed_at = ?", now).
+		Where("id = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < ?", challenge.ID, now, MaxAttempts).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil || affected != 1 {
+		return ErrChallengeNotFound
+	}
+	return nil
 }
 
 func (s *Service) userEmail(ctx context.Context, userID string) (string, error) {

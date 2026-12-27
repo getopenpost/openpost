@@ -73,7 +73,29 @@ var ErrChatConflict = errors.New("conversation destination or message changed")
 var ErrChatLimit = errors.New("too many messages")
 
 type delivery struct {
-	ID int64 `json:"id"`
+	ID             int64 `json:"id,omitempty"`
+	ConversationID int64 `json:"conversation_id,omitempty"`
+}
+
+// EnqueueSignup prepares an anonymous thread. The customer's name and
+// workspace only go to Discord when they choose to send a message.
+func (s *Service) EnqueueSignup(ctx context.Context, tx bun.Tx, userID string) error {
+	if !s.ChatEnabled() {
+		return nil
+	}
+	var item delivery
+	err := tx.NewRaw(`INSERT INTO founder_conversations(user_id,channel_id,founder_id)
+   SELECT id,?,? FROM users WHERE id=? AND email_verified_at IS NOT NULL
+   ON CONFLICT (user_id) DO NOTHING RETURNING id`, s.chat.channelID, s.chat.founderID, userID).Scan(ctx, &item.ConversationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	payload, _ := json.Marshal(item)
+	_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobregistry.TypeFounderMessage, ID: uuid.NewString(), Payload: string(payload)})
+	return err
 }
 
 func (s *Service) EnqueueChat(ctx context.Context, key string, report Report) error {
@@ -143,11 +165,18 @@ func (s *Service) DeliverChat(ctx context.Context, payload string) error {
 		return ErrChatConflict
 	}
 	var item delivery
-	if json.Unmarshal([]byte(payload), &item) != nil || item.ID <= 0 {
+	if json.Unmarshal([]byte(payload), &item) != nil || (item.ID > 0) == (item.ConversationID > 0) {
 		return errors.New("invalid founder message job")
 	}
+	if item.ConversationID > 0 {
+		return s.openSignupThread(ctx, item.ConversationID)
+	}
+	return s.deliverCustomerMessage(ctx, item.ID)
+}
+
+func (s *Service) deliverCustomerMessage(ctx context.Context, id int64) error {
 	var pending string
-	err := s.db.NewRaw(`SELECT pending_report::text FROM founder_messages WHERE id=? AND pending_report IS NOT NULL`, item.ID).Scan(ctx, &pending)
+	err := s.db.NewRaw(`SELECT pending_report::text FROM founder_messages WHERE id=? AND pending_report IS NOT NULL`, id).Scan(ctx, &pending)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -162,7 +191,7 @@ func (s *Service) DeliverChat(ctx context.Context, payload string) error {
 	if err != nil {
 		return err
 	}
-	conversation, thread, err := s.ensureStarter(ctx, report)
+	conversation, thread, err := s.ensureStarter(ctx, report.UserID, report.sender)
 	if err != nil {
 		return err
 	}
@@ -171,7 +200,7 @@ func (s *Service) DeliverChat(ctx context.Context, payload string) error {
 		err := tx.NewRaw(`SELECT c.thread_ready, m.discord_id IS NOT NULL
             FROM founder_conversations c JOIN founder_messages m ON m.user_id = c.user_id
             WHERE c.id = ? AND c.thread_id = ? AND m.id = ?
-            FOR UPDATE OF c, m`, conversation, thread, item.ID).Scan(ctx, &ready, &sent)
+            FOR UPDATE OF c, m`, conversation, thread, id).Scan(ctx, &ready, &sent)
 		if err != nil || sent {
 			return err
 		}
@@ -180,11 +209,11 @@ func (s *Service) DeliverChat(ctx context.Context, payload string) error {
 				return err
 			}
 		}
-		discordID, err := s.chat.Send(ctx, thread, "fm-"+strconv.FormatInt(item.ID, 10), report)
+		discordID, err := s.chat.Send(ctx, thread, "fm-"+strconv.FormatInt(id, 10), report)
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE founder_messages SET discord_id=?,pending_report=NULL WHERE id=?`, discordID, item.ID)
+		_, err = tx.ExecContext(ctx, `UPDATE founder_messages SET discord_id=?,pending_report=NULL WHERE id=?`, discordID, id)
 		if err != nil {
 			return err
 		}
@@ -195,18 +224,18 @@ func (s *Service) DeliverChat(ctx context.Context, payload string) error {
 
 // Save the starter before creating its thread. Discord assigns both the same
 // ID, so a failed delivery can resume without opening another conversation.
-func (s *Service) ensureStarter(ctx context.Context, report Report) (int64, string, error) {
+func (s *Service) ensureStarter(ctx context.Context, userID string, person sender) (int64, string, error) {
 	var conversation int64
 	var thread string
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		err := tx.NewRaw(`SELECT id,coalesce(thread_id,'') FROM founder_conversations WHERE user_id=? AND channel_id=? AND founder_id=? FOR UPDATE`, report.UserID, s.chat.channelID, s.chat.founderID).Scan(ctx, &conversation, &thread)
+		err := tx.NewRaw(`SELECT id,coalesce(thread_id,'') FROM founder_conversations WHERE user_id=? AND channel_id=? AND founder_id=? FOR UPDATE`, userID, s.chat.channelID, s.chat.founderID).Scan(ctx, &conversation, &thread)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrChatConflict
 		}
 		if err != nil || thread != "" {
 			return err
 		}
-		thread, err = s.chat.Start(ctx, fmt.Sprintf("fc-%d", conversation), chatTopic(conversation, report.sender))
+		thread, err = s.chat.Start(ctx, fmt.Sprintf("fc-%d", conversation), chatTopic(conversation, person))
 		if err != nil {
 			return err
 		}
@@ -214,6 +243,33 @@ func (s *Service) ensureStarter(ctx context.Context, report Report) (int64, stri
 		return err
 	})
 	return conversation, thread, err
+}
+
+func (s *Service) openSignupThread(ctx context.Context, id int64) error {
+	var userID string
+	err := s.db.NewRaw(`SELECT user_id FROM founder_conversations WHERE id=? AND NOT thread_ready`, id).Scan(ctx, &userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	person := sender{name: "New signup"}
+	conversation, thread, err := s.ensureStarter(ctx, userID, person)
+	if err != nil {
+		return err
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var ready bool
+		if err := tx.NewRaw(`SELECT thread_ready FROM founder_conversations WHERE id=? AND thread_id=? FOR UPDATE`, conversation, thread).Scan(ctx, &ready); err != nil || ready {
+			return err
+		}
+		if err := s.chat.Thread(ctx, thread, chatTopic(conversation, person)); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE founder_conversations SET thread_ready=true, next_sync_at=now() WHERE id=?`, conversation)
+		return err
+	})
 }
 
 type chatPoll struct {

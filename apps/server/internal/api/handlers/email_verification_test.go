@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/emailverification"
+	"github.com/openpost/backend/internal/services/feedback"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/telemetry"
@@ -36,7 +37,10 @@ func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 
 	db := testdb.New(t)
 	authService := auth.NewService("email-verification-handler-secret")
+	chat := feedback.NewService(db, feedback.Config{Hosted: true}, nil)
+	chat.ConfigureChat("test", "10", "20")
 	verification := emailverification.NewService(db, emailverification.Config{
+		OnVerifiedSignup:     chat.EnqueueSignup,
 		Secret:               "email-verification-handler-secret",
 		PromoteFirstVerified: true,
 	})
@@ -44,6 +48,13 @@ func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 	handler := NewAuthHandler(db, authService, nil, nil, nil, false)
 	handler.SetSessionService(sessions.NewService(db))
 	handler.SetEmailVerification(verification, sender, true)
+	checkChat := func(want int) {
+		t.Helper()
+		var count int
+		require.NoError(t, db.NewRaw(`SELECT count(*) FROM founder_conversations`).Scan(t.Context(), &count))
+		require.Equal(t, want, count)
+	}
+
 	recorder := &telemetry.MemoryRecorder{}
 	handler.SetTelemetry(recorder)
 
@@ -83,6 +94,7 @@ func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 		"challenge_id": pending.Body.EmailVerificationID, "code": wrongCode,
 	}, "")
 	require.Equal(t, http.StatusBadRequest, wrong.Code, wrong.Body.String())
+	checkChat(0)
 
 	confirm := jsonRequest(t, e, http.MethodPost, "/api/v1/auth/email-verification/confirm", map[string]any{
 		"challenge_id": pending.Body.EmailVerificationID,
@@ -93,6 +105,7 @@ func TestEmailRegistrationRequiresCodeBeforeIssuingSession(t *testing.T) {
 	require.NoError(t, json.Unmarshal(confirm.Body.Bytes(), &authenticated.Body))
 	require.NotEmpty(t, authenticated.Body.Token)
 	require.True(t, authenticated.Body.User.EmailVerified)
+	checkChat(1)
 	require.True(t, authenticated.Body.User.IsAdmin)
 
 	replay := jsonRequest(t, e, http.MethodPost, "/api/v1/auth/email-verification/confirm", map[string]any{

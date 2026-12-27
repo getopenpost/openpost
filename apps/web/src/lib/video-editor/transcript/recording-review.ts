@@ -156,7 +156,7 @@ export function selectedRecordingDuration(
 	items: readonly TimelineItem[],
 	itemIds: readonly string[],
 	fps: number,
-	ranges: readonly RecordingReviewRange[]
+	ranges: readonly Omit<RecordingReviewRange, 'kind'>[]
 ): number {
 	if (!Number.isFinite(fps) || fps <= 0) return 0;
 	const selected = new Set(itemIds);

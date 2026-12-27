@@ -458,21 +458,6 @@ export function applySpeechCleanup(
 		: { removedSeconds: 0, removedCount: 0 };
 }
 
-/** Timeline seconds a set of words plays for, counting overlaps once. */
-export function wordsDurationSeconds(words: readonly TranscriptSourceWord[]): number {
-	const sorted = words
-		.map((word) => ({ start: word.timelineStartFrame, end: word.timelineEndFrame }))
-		.sort((left, right) => left.start - right.start);
-	let total = 0;
-	let end = Number.NEGATIVE_INFINITY;
-	for (const range of sorted) {
-		if (range.end <= end) continue;
-		total += range.end - Math.max(range.start, end);
-		end = range.end;
-	}
-	return total / Math.max(1, timelineStore.fps);
-}
-
 function normalizedToken(text: string): string {
 	return text
 		.trim()

@@ -34,7 +34,7 @@ require (
 	github.com/mmcdole/gofeed v1.5.0
 	github.com/openai/openai-go/v3 v3.96.0
 	github.com/oschwald/maxminddb-golang/v2 v2.10.0
-	github.com/posthog/posthog-go v1.42.0
+	github.com/posthog/posthog-go/v2 v2.24.1
 	github.com/pquerna/otp v1.5.0
 	github.com/rivo/uniseg v0.4.7
 	github.com/stretchr/testify v1.12.1

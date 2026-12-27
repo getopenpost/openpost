@@ -2,12 +2,72 @@ package telemetry
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/openpost/backend/internal/capabilities"
-	posthog "github.com/posthog/posthog-go"
+	posthog "github.com/posthog/posthog-go/v2"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPostHogDeliveryPreservesSessionAndRequestPrivacy(t *testing.T) {
+	type event struct {
+		Name       string         `json:"event"`
+		DistinctID string         `json:"distinct_id"`
+		SessionID  string         `json:"session_id"`
+		Properties map[string]any `json:"properties"`
+		Options    map[string]any `json:"options"`
+	}
+	var mu sync.Mutex
+	var received []event
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct{ Batch []event }
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+		}
+		mu.Lock()
+		received = append(received, payload.Batch...)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"results":{}}`))
+	}))
+	defer server.Close()
+	recorder, err := New(Config{Enabled: true, ProjectToken: "phc_test", Endpoint: server.URL, BrowserEndpoint: server.URL})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/private-path", nil)
+	req.Header.Set("X-PostHog-Distinct-Id", "0198a123-4567-7abc-8def-0123456789ab")
+	req.Header.Set("X-PostHog-Session-Id", "0198a123-4567-7abc-8def-0123456789ac")
+	req.Header.Set("User-Agent", "private-agent")
+	recorder.WrapHTTP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		require.NoError(t, recorder.Alias(ctx, "user-1", BrowserDistinctID(ctx)))
+		require.NoError(t, recorder.Capture(ctx, Event{Name: EventTrialStarted, DistinctID: "user-1"}))
+		require.NoError(t, recorder.CaptureException(ctx, Exception{Title: "Test", DistinctID: "user-1"}))
+	})).ServeHTTP(httptest.NewRecorder(), req)
+	require.NoError(t, recorder.Close())
+	mu.Lock()
+	defer mu.Unlock()
+	var names []string
+	for _, item := range received {
+		names = append(names, item.Name)
+		require.Equal(t, "user-1", item.DistinctID)
+		require.Equal(t, req.Header.Get("X-PostHog-Session-Id"), item.SessionID)
+		require.Equal(t, "backend", item.Properties["surface"])
+		require.Equal(t, true, item.Properties["$geoip_disable"])
+		for _, key := range []string{"$ip", "$current_url", "$request_path", "$user_agent"} {
+			require.NotContains(t, item.Properties, key)
+		}
+		if item.Name == "$create_alias" {
+			require.Equal(t, req.Header.Get("X-PostHog-Distinct-Id"), item.Properties["alias"])
+			require.NotEqual(t, false, item.Options["process_person_profile"])
+		} else {
+			require.Equal(t, false, item.Options["process_person_profile"])
+		}
+	}
+	require.ElementsMatch(t, []string{"$create_alias", EventTrialStarted, "$exception"}, names)
+}
 
 func TestTelemetryAcceptsEveryCatalogueNetwork(t *testing.T) {
 	require.NotEmpty(t, capabilities.All())

@@ -3,9 +3,7 @@ package platform
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -60,6 +58,9 @@ func (t *TikTokAdapter) ListNativePosts(ctx context.Context, token string, input
 	}
 	next := ""
 	if result.Data.HasMore {
+		if result.Data.Cursor <= 0 {
+			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
+		}
 		next = strconv.FormatInt(result.Data.Cursor, 10)
 	}
 	page, err := nativePostContinuation(next, input.Cursor)
@@ -76,19 +77,25 @@ func (t *TikTokAdapter) ListNativePosts(ctx context.Context, token string, input
 			page.Coverage = NativePostComplete
 			continue
 		}
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: video.ID, IdentityAliases: tiktokShareIdentity(video.ShareURL), Title: video.Title, Text: video.Description, PublishedAt: published, ExternalURL: video.ShareURL})
+		appendNativePost(&page, input, NativePostItem{
+			ProviderPostID:  video.ID,
+			IdentityAliases: tiktokShareIdentity(video.ShareURL),
+			Title:           video.Title,
+			Text:            video.Description,
+			PublishedAt:     published,
+			ExternalURL:     sanitizeProviderExternalURL(providerTikTok, video.ShareURL),
+		})
 	}
 	return page, nil
 }
 
 func tiktokShareIdentity(rawURL string) []string {
-	parsed, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || parsed.Scheme != "https" || (parsed.Host != "www.tiktok.com" && parsed.Host != "tiktok.com") || parsed.User != nil {
+	parsed, ok := parseExternalPostURL(rawURL)
+	if !ok || parsed.port != "" {
 		return nil
 	}
-	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-	if len(parts) != 3 || !strings.HasPrefix(parts[0], "@") || (parts[1] != "photo" && parts[1] != "video") || !numericContent.MatchString(parts[2]) {
-		return nil
+	if id := extractTikTokPostID(parsed); numericContent.MatchString(id) {
+		return []string{id}
 	}
-	return []string{parts[2]}
+	return nil
 }

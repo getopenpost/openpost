@@ -42,12 +42,14 @@ type PeriodTotals struct {
 // TimelinePost is what a chart shows of a post. The overview lists every post
 // published in the range once, independent of Content's pagination.
 type TimelinePost struct {
-	PublicationID string    `json:"publication_id"`
-	Title         string    `json:"title"`
-	PublishedAt   time.Time `json:"published_at"`
-	Platforms     []string  `json:"platforms"`
-	MediaID       string    `json:"media_id,omitempty"`
-	MediaType     string    `json:"media_type,omitempty" enum:"image,video"`
+	PublicationID  string    `json:"publication_id,omitempty" doc:"Omitted for a post published outside OpenPost"`
+	ExternalPostID string    `json:"external_post_id,omitempty" doc:"Set only for a post published outside OpenPost"`
+	ExternalURL    string    `json:"external_url,omitempty" doc:"Where to open a post published outside OpenPost"`
+	Title          string    `json:"title"`
+	PublishedAt    time.Time `json:"published_at"`
+	Platforms      []string  `json:"platforms"`
+	MediaID        string    `json:"media_id,omitempty"`
+	MediaType      string    `json:"media_type,omitempty" enum:"image,video"`
 }
 
 // UsualResult compares a post with the median of the same account's other
@@ -88,30 +90,39 @@ func (s *Service) loadPreviousTotals(
 // measuredBefore says whether stored measurements reach back to a moment, so a
 // period starting there can be compared at all.
 func (s *Service) measuredBefore(ctx context.Context, workspaceID string, at time.Time, accountIDs []string) (bool, error) {
-	query := s.db.NewSelect().Table("analytics_rendition_snapshots").ColumnExpr("1").
-		Where("workspace_id = ?", workspaceID).
-		Where("platform <> 'youtube'").
-		Where("captured_at <= ?", at)
-	if len(accountIDs) > 0 {
-		query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
+	for _, table := range []string{"analytics_rendition_snapshots", "analytics_external_snapshots"} {
+		query := s.db.NewSelect().Table(table).ColumnExpr("1").
+			Where("workspace_id = ?", workspaceID).
+			Where("platform <> 'youtube'").
+			Where("captured_at <= ?", at)
+		if len(accountIDs) > 0 {
+			query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
+		}
+		// Newest first makes PostgreSQL walk the time index instead of the table.
+		covered, err := s.db.NewSelect().TableExpr("(?) AS measured", query.Order("captured_at DESC").Limit(1)).Exists(ctx)
+		if err != nil {
+			return false, fmt.Errorf("check previous analytics period: %w", err)
+		}
+		if covered {
+			return true, nil
+		}
 	}
-	// Newest first makes PostgreSQL walk the time index instead of the table.
-	covered, err := s.db.NewSelect().TableExpr("(?) AS measured", query.Order("captured_at DESC").Limit(1)).Exists(ctx)
-	if err != nil {
-		return false, fmt.Errorf("check previous analytics period: %w", err)
-	}
-	return covered, nil
+	return false, nil
 }
 
 // loadTimelinePosts describes posts, oldest first.
 func (s *Service) loadTimelinePosts(
 	ctx context.Context,
 	workspaceID string,
-	ids []string,
+	ids, externalIDs []string,
 ) ([]TimelinePost, error) {
 	posts := []TimelinePost{}
+	external, err := s.loadExternalTimelinePosts(ctx, workspaceID, externalIDs)
+	if err != nil {
+		return nil, err
+	}
 	if len(ids) == 0 {
-		return posts, nil
+		return append(posts, external...), nil
 	}
 	var rows []struct {
 		ID          string    `bun:"id"`
@@ -121,7 +132,7 @@ func (s *Service) loadTimelinePosts(
 		MediaID     string    `bun:"media_id"`
 		MimeType    string    `bun:"mime_type"`
 	}
-	err := s.db.NewRaw(`
+	err = s.db.NewRaw(`
 SELECT p.id, CASE WHEN starts_with(p.source_text, p.title) AND p.source_text <> '' THEN p.source_text
 		ELSE COALESCE(NULLIF(p.title, ''), p.source_content, '') END AS title,
 	COALESCE(p.actual_run_at, p.updated_at) AS published_at,
@@ -156,6 +167,10 @@ ORDER BY published_at, p.id`, &struct {
 			Platforms: row.Platforms, MediaID: row.MediaID, MediaType: kind,
 		})
 	}
+	if len(external) > 0 {
+		posts = append(posts, external...)
+		slices.SortStableFunc(posts, func(left, right TimelinePost) int { return left.PublishedAt.Compare(right.PublishedAt) })
+	}
 	return posts, nil
 }
 
@@ -186,7 +201,7 @@ func (s *Service) loadUsualPopulation(
 	if len(accountIDs) == 0 {
 		return nil, nil
 	}
-	population, err := s.loadManagedContent(ctx, workspaceID, end.Add(-usualWindow), end, accountIDs, accountByID, now)
+	population, err := s.loadContent(ctx, workspaceID, end.Add(-usualWindow), end, accountIDs, accountByID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +223,7 @@ func addUsualResults(highlights, population []ContentOverview, order string) {
 func usualResult(post ContentOverview, population []ContentOverview, order string) *UsualResult {
 	values := []int64{}
 	for _, other := range population {
-		if other.AccountID != post.AccountID || other.RenditionID == post.RenditionID {
+		if other.AccountID != post.AccountID || contentIdentity(other) == contentIdentity(post) {
 			continue
 		}
 		if order == "engagement" {

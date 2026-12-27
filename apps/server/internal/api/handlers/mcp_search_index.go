@@ -71,6 +71,9 @@ func mcpEmbeddedEditorCatalogs() (video, image []mcpEditorCommandInfo) {
 var mcpOperationKeywords = map[string]string{
 	mcpToolSuggestSlot:       "slot slots best time posting schedule free next available",
 	mcpToolPostMetrics:       "analytics stats performance views reactions impressions reach engagement metric",
+	mcpToolExternalStatus:    "native outside published elsewhere backfill history tracking pending progress",
+	mcpToolExternalTrack:     "native outside published elsewhere permalink url measure add",
+	mcpToolExternalConfigure: "native outside published elsewhere backfill automatic history import enable disable",
 	mcpToolLinkReport:        "click clicks analytics stats tracked short link report traffic",
 	mcpToolLinkCreate:        "shorten url short link tracked utm create",
 	mcpToolLinkUpdate:        "pause archive resume edit destination tracked short link",

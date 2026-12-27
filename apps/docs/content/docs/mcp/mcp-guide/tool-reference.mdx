@@ -23,7 +23,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 | [Video](#video)                             | `video`       | 34    |
 | [Image](#image)                             | `image`       | 2     |
 | [Styles](#styles)                           | `styles`      | 6     |
-| [Insights](#insights)                       | `insights`    | 4     |
+| [Insights](#insights)                       | `insights`    | 7     |
 | [Routing and widgets](#routing-and-widgets) | always listed | 6     |
 
 ## Core
@@ -1717,14 +1717,54 @@ Access: Full.
 
 ## Insights
 
-Post metrics, lifecycle events, jobs, and provider readiness.
+Post metrics, external post tracking, lifecycle events, jobs, and provider readiness.
 
-| Tool                                                | Default   | Access | What it does                                                                  |
-| --------------------------------------------------- | --------- | ------ | ----------------------------------------------------------------------------- |
-| [`list_jobs`](#list_jobs)                           | On demand | Read   | Inspect background jobs in one workspace, latest run time first.              |
-| [`get_provider_readiness`](#get_provider_readiness) | On demand | Read   | Check whether configured providers are ready before scheduling or publishing. |
-| [`list_post_events`](#list_post_events)             | On demand | Read   | Inspect post history when diagnosing delivery, retry, or moderation state.    |
-| [`get_post_metrics`](#get_post_metrics)             | On demand | Read   | Read stored analytics for a post when performance per destination is needed.  |
+| Tool                                                            | Default   | Access                  | What it does                                                                                                                                                                                                         |
+| --------------------------------------------------------------- | --------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`get_external_analytics`](#get_external_analytics)             | On demand | Read                    | Read stored tracking of posts an account published outside OpenPost: whether it is supported, the history choice, how many posts are tracked and measured, the next scan, and the 20 newest links with their status. |
+| [`track_external_post`](#track_external_post)                   | On demand | Full, reaches a network | Track the results of one post this account already published outside OpenPost, by its link.                                                                                                                          |
+| [`configure_external_analytics`](#configure_external_analytics) | On demand | Full, reaches a network | Choose whether OpenPost finds and measures posts this account publishes outside OpenPost.                                                                                                                            |
+| [`list_jobs`](#list_jobs)                                       | On demand | Read                    | Inspect background jobs in one workspace, latest run time first.                                                                                                                                                     |
+| [`get_provider_readiness`](#get_provider_readiness)             | On demand | Read                    | Check whether configured providers are ready before scheduling or publishing.                                                                                                                                        |
+| [`list_post_events`](#list_post_events)                         | On demand | Read                    | Inspect post history when diagnosing delivery, retry, or moderation state.                                                                                                                                           |
+| [`get_post_metrics`](#get_post_metrics)                         | On demand | Read                    | Read stored analytics for a post when performance per destination is needed.                                                                                                                                         |
+
+### get_external_analytics
+
+**Get external post tracking.** Read stored tracking of posts an account published outside OpenPost: whether it is supported, the history choice, how many posts are tracked and measured, the next scan, and the 20 newest links with their status. A link is pending until checked, then tracked, already_tracked (OpenPost published it) or not_found. Makes no provider calls. Returns structured operation data in the structured result.
+
+Access: Read.
+
+| Argument                  | Type   | Description                    |
+| ------------------------- | ------ | ------------------------------ |
+| `account_id` (required)   | string | Account ID from list_accounts. |
+| `workspace_id` (required) | string |                                |
+
+### track_external_post
+
+**Track an external post.** Track the results of one post this account already published outside OpenPost, by its link. Returns at once with the link pending; OpenPost checks in the background that the post belongs to the account. Read get_external_analytics later for the outcome. Leaves automatic tracking and history unchanged. Safe to repeat with the same link.
+
+Access: Full, reaches a network.
+
+| Argument                  | Type   | Description                    |
+| ------------------------- | ------ | ------------------------------ |
+| `account_id` (required)   | string | Account ID from list_accounts. |
+| `url` (required)          | string | HTTPS permalink to the post.   |
+| `workspace_id` (required) | string |                                |
+
+### configure_external_analytics
+
+**Configure external post tracking.** Choose whether OpenPost finds and measures posts this account publishes outside OpenPost. Replaces all three settings, so read get_external_analytics first. Returns at once; collection runs in the background. Turning tracking off also drops links that are still pending.
+
+Access: Full, reaches a network.
+
+| Argument                  | Type    | Description                                                                                             |
+| ------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| `account_id` (required)   | string  | Account ID from list_accounts.                                                                          |
+| `automatic` (required)    | boolean | Find posts without being given links. Requires enabled.                                                 |
+| `enabled` (required)      | boolean | Measure external posts for this account.                                                                |
+| `history_days` (required) | integer | Past days to include: -1 for all available history, 0 to start now. Must be 0 unless automatic is true. |
+| `workspace_id` (required) | string  |                                                                                                         |
 
 ### list_jobs
 

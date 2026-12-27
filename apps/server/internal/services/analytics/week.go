@@ -30,7 +30,7 @@ type Week struct {
 	Days     int         `json:"days" minimum:"1" maximum:"7" doc:"Days of the week that have begun. Below 7 the week is still going, and it is compared with the same days one week earlier."`
 	Latest   string      `json:"latest" format:"date" doc:"Start of the current week"`
 	Earliest string      `json:"earliest,omitempty" format:"date" doc:"Start of the week the first post went out. Omitted before that."`
-	Sent     DayCount    `json:"sent" doc:"Posts that went out"`
+	Sent     DayCount    `json:"sent" doc:"Posts OpenPost sent"`
 	Seen     *DayCount   `json:"seen,omitempty" doc:"Times posts were seen, as the networks count it. Repeat views count, so it is not a number of people."`
 	Best     *WeekBest   `json:"best,omitempty" doc:"The post that gained most in the week. It may have gone out earlier."`
 	Growth   *WeekGrowth `json:"growth,omitempty" doc:"Followers gained, by network"`
@@ -39,14 +39,16 @@ type Week struct {
 }
 
 type WeekBest struct {
-	PublicationID string    `json:"publication_id"`
-	RenditionID   string    `json:"rendition_id" doc:"The output that gained most"`
-	Platform      string    `json:"platform"`
-	Title         string    `json:"title"`
-	PublishedAt   time.Time `json:"published_at"`
-	Kind          string    `json:"kind" enum:"views,engagements"`
-	Gained        int64     `json:"gained" doc:"What this post gained in the week"`
-	Total         int64     `json:"total" doc:"What all posts gained in the week, in the same kind"`
+	PublicationID  string    `json:"publication_id,omitempty" doc:"Omitted for a post published outside OpenPost"`
+	RenditionID    string    `json:"rendition_id,omitempty" doc:"The output that gained most. Omitted for a post published outside OpenPost."`
+	ExternalPostID string    `json:"external_post_id,omitempty" doc:"Set only for a post published outside OpenPost"`
+	ExternalURL    string    `json:"external_url,omitempty" doc:"Where to open a post published outside OpenPost"`
+	Platform       string    `json:"platform"`
+	Title          string    `json:"title"`
+	PublishedAt    time.Time `json:"published_at"`
+	Kind           string    `json:"kind" enum:"views,engagements"`
+	Gained         int64     `json:"gained" doc:"What this post gained in the week"`
+	Total          int64     `json:"total" doc:"What all posts gained in the week, in the same kind"`
 }
 
 type WeekGrowth struct {
@@ -245,11 +247,15 @@ func (s *Service) addWeekResults(ctx context.Context, workspaceID string, window
 	if best == nil {
 		return nil
 	}
-	posts, err := s.loadTimelinePosts(ctx, workspaceID, []string{best.PublicationID})
+	publications, external := []string{best.PublicationID}, []string(nil)
+	if best.ExternalPostID != "" {
+		publications, external = nil, []string{best.ExternalPostID}
+	}
+	posts, err := s.loadTimelinePosts(ctx, workspaceID, publications, external)
 	if err != nil || len(posts) == 0 {
 		return err
 	}
-	best.Title, best.PublishedAt = posts[0].Title, posts[0].PublishedAt
+	best.Title, best.PublishedAt, best.ExternalURL = posts[0].Title, posts[0].PublishedAt, posts[0].ExternalURL
 	week.Best = best
 	return nil
 }
@@ -270,47 +276,55 @@ func (s *Service) previousVisibility(ctx context.Context, workspaceID string, wi
 
 // weekOutput is what one output of a post gained in the week.
 type weekOutput struct {
-	publicationID, platform string
-	gained                  int64
+	weekOutputKey
+	platform string
+	gained   int64
+}
+
+type weekOutputKey struct {
+	post        postRef
+	renditionID string
 }
 
 // bestOfWeek ranks posts by what all their outputs gained, and names the
 // output that gained most.
 func bestOfWeek(kind string, days []dayGains) *WeekBest {
-	outputs := map[string]*weekOutput{}
-	posts := map[string]int64{}
+	outputs := map[weekOutputKey]*weekOutput{}
+	posts := map[postRef]int64{}
 	for _, day := range days {
 		for _, gain := range day.gains {
-			if outputs[gain.renditionID] == nil {
-				outputs[gain.renditionID] = &weekOutput{publicationID: gain.publicationID, platform: gain.platform}
+			key := weekOutputKey{gain.post, gain.renditionID}
+			if outputs[key] == nil {
+				outputs[key] = &weekOutput{weekOutputKey: key, platform: gain.platform}
 			}
-			outputs[gain.renditionID].gained += gain.value
-			posts[gain.publicationID] += gain.value
+			outputs[key].gained += gain.value
+			posts[gain.post] += gain.value
 		}
 	}
+	var winner postRef
 	best := WeekBest{Kind: kind, Total: trendTotal(days)}
-	for id, gained := range posts {
-		if id != "" && (gained > best.Gained || (gained == best.Gained && gained > 0 && id < best.PublicationID)) {
-			best.PublicationID, best.Gained = id, gained
+	for post, gained := range posts {
+		if post.key() != "" && (gained > best.Gained || (gained == best.Gained && gained > 0 && post.key() < winner.key())) {
+			winner, best.Gained = post, gained
 		}
 	}
-	if best.PublicationID == "" {
+	if winner.key() == "" {
 		return nil
 	}
-	best.nameOutput(outputs)
+	best.PublicationID, best.ExternalPostID = winner.publicationID, winner.externalPostID
+	best.nameOutput(winner, outputs)
 	return &best
 }
 
-func (b *WeekBest) nameOutput(outputs map[string]*weekOutput) {
-	top := int64(0)
-	for id, candidate := range outputs {
-		if candidate.publicationID != b.PublicationID {
-			continue
-		}
-		if b.RenditionID == "" || candidate.gained > top || (candidate.gained == top && id < b.RenditionID) {
-			b.RenditionID, b.Platform, top = id, candidate.platform, candidate.gained
+func (b *WeekBest) nameOutput(winner postRef, outputs map[weekOutputKey]*weekOutput) {
+	var top *weekOutput
+	for _, output := range outputs {
+		if output.post == winner && (top == nil || output.gained > top.gained ||
+			(output.gained == top.gained && output.renditionID < top.renditionID)) {
+			top = output
 		}
 	}
+	b.RenditionID, b.Platform = top.renditionID, top.platform
 }
 
 // weekGrowth compares each account's last follower count in the week with its

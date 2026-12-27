@@ -31,9 +31,10 @@ type TopPostsSpan struct {
 }
 
 type PostGain struct {
-	PublicationID string   `json:"publication_id"`
-	Platforms     []string `json:"platforms" nullable:"false" doc:"Networks measured in the run, largest gain first"`
-	Value         int64    `json:"value"`
+	PublicationID  string   `json:"publication_id,omitempty" doc:"Omitted for a post published outside OpenPost"`
+	ExternalPostID string   `json:"external_post_id,omitempty" doc:"Set only for a post published outside OpenPost"`
+	Platforms      []string `json:"platforms" nullable:"false" doc:"Networks measured in the run, largest gain first"`
+	Value          int64    `json:"value"`
 }
 
 type TopPostsOptions struct {
@@ -65,17 +66,21 @@ func (s *Service) TopPosts(ctx context.Context, workspaceID string, options TopP
 		days = engagement
 	}
 	top := topPosts(days, max(options.Step, 1))
-	named := map[string]struct{}{}
+	publications, external := map[string]struct{}{}, map[string]struct{}{}
 	spans := top.Spans
 	if top.BestDay != nil {
 		spans = append(slices.Clone(spans), *top.BestDay)
 	}
 	for _, span := range spans {
 		for _, post := range span.Posts {
-			named[post.PublicationID] = struct{}{}
+			if post.ExternalPostID != "" {
+				external[post.ExternalPostID] = struct{}{}
+			} else {
+				publications[post.PublicationID] = struct{}{}
+			}
 		}
 	}
-	top.Posts, err = s.loadTimelinePosts(ctx, workspaceID, slices.Collect(maps.Keys(named)))
+	top.Posts, err = s.loadTimelinePosts(ctx, workspaceID, slices.Collect(maps.Keys(publications)), slices.Collect(maps.Keys(external)))
 	return top, err
 }
 
@@ -112,18 +117,18 @@ func topPosts(days []dayGains, step int) TopPosts {
 // topOfSpan adds each post's outputs and days together. A post that only lost
 // is not what moved the number, so it is neither named nor counted.
 func topOfSpan(from, to string, days []dayGains) TopPostsSpan {
-	posts := map[string]map[string]int64{}
+	posts := map[postRef]map[string]int64{}
 	for _, day := range days {
 		for _, gain := range day.gains {
-			if posts[gain.publicationID] == nil {
-				posts[gain.publicationID] = map[string]int64{}
+			if posts[gain.post] == nil {
+				posts[gain.post] = map[string]int64{}
 			}
-			posts[gain.publicationID][gain.platform] += gain.value
+			posts[gain.post][gain.platform] += gain.value
 		}
 	}
 	span := TopPostsSpan{From: from, To: to, Posts: []PostGain{}}
-	for id, platforms := range posts {
-		post := PostGain{PublicationID: id}
+	for ref, platforms := range posts {
+		post := PostGain{PublicationID: ref.publicationID, ExternalPostID: ref.externalPostID}
 		for _, value := range platforms {
 			post.Value += value
 		}
@@ -137,7 +142,7 @@ func topOfSpan(from, to string, days []dayGains) TopPostsSpan {
 		span.Posts = append(span.Posts, post)
 	}
 	slices.SortFunc(span.Posts, func(left, right PostGain) int {
-		return cmp.Or(cmp.Compare(right.Value, left.Value), cmp.Compare(left.PublicationID, right.PublicationID))
+		return cmp.Or(cmp.Compare(right.Value, left.Value), cmp.Compare(left.PublicationID, right.PublicationID), cmp.Compare(left.ExternalPostID, right.ExternalPostID))
 	})
 	span.Posts = span.Posts[:min(len(span.Posts), topPostsPerSpan)]
 	return span

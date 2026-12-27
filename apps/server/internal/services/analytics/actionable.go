@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 
 	"github.com/openpost/backend/internal/platform"
@@ -139,13 +140,21 @@ func repurposeTakeaway(items []ContentOverview) *Takeaway {
 		return nil
 	}
 	sortMeasuredEngagement(measured, true)
-	winner := measured[0]
+	// External posts count toward the account's usual result, but only a post
+	// made in OpenPost can be repurposed.
+	best := slices.IndexFunc(measured, func(item measuredEngagementContent) bool { return item.content.Reference.ExternalPostID == "" })
+	if best < 0 {
+		return nil
+	}
+	winner := measured[best]
 	if winner.content.Status != string(platform.AnalyticsStatusOK) || winner.content.Stale || winner.content.CollectedAt.IsZero() {
 		return nil
 	}
 	var total int64
-	for _, item := range measured[1:] {
-		total += item.value
+	for index, item := range measured {
+		if index != best {
+			total += item.value
+		}
 	}
 	baseline := float64(total) / float64(len(measured)-1)
 	if winner.value < 3 || float64(winner.value) < 1.5*baseline {

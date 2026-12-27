@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -77,7 +78,9 @@ var accountMetricSpecs = map[string]accountMetricSpec{
 func (f *Features) fetchMetricsPage(ctx context.Context, path string) (metricsPage, error) {
 	var page metricsPage
 	if err := f.get(ctx, path, &page); err != nil {
-		if errors.Is(err, ErrForbidden) || errors.Is(err, ErrUnauthorized) {
+		var httpErr *platform.HTTPError
+		if errors.Is(err, ErrForbidden) || errors.Is(err, ErrUnauthorized) ||
+			(errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusPaymentRequired) {
 			return metricsPage{}, platform.NewAnalyticsError(platform.AnalyticsStatusPermissionRequired, "zernio_access")
 		}
 		return metricsPage{}, err

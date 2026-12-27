@@ -15,6 +15,16 @@ export const measureColor = {
 } satisfies Record<AnalyticsMeasure, string>;
 export type TimelinePost = Schemas['TimelinePost'];
 
+type PostIdentity = { publication_id?: string; external_post_id?: string };
+/** One post across charts and lists. A post made outside OpenPost has no publication. */
+export const postKey = ({ publication_id, external_post_id }: PostIdentity) =>
+	external_post_id ? `external:${external_post_id}` : (publication_id ?? '');
+
+/** One result: an output OpenPost sent, or a post made outside it. */
+export const contentKey = (
+	item: Pick<Schemas['ContentOverview'], 'rendition_id' | 'reference'>
+): string => item.rendition_id || postKey(item.reference);
+
 /** One Workspace day of a measure. A day the networks did not report stays at 0, unmeasured. */
 export type DailyValue = { date: string; label: string; value: number; measured: boolean };
 
@@ -24,6 +34,8 @@ export type Mover = {
 	label: string;
 	platforms: string[];
 	publicationId: string;
+	/** Where a post made outside OpenPost opens. */
+	externalUrl?: string;
 	value: number;
 	/** The reading this change starts from, when days without one lie between. */
 	since?: string;
@@ -94,13 +106,18 @@ export const postMovers = (
 	span: Schemas['TopPostsSpan'] | undefined,
 	posts: Map<string, TimelinePost>
 ): Mover[] =>
-	(span?.posts ?? []).map(({ publication_id, platforms, value }) => ({
-		key: publication_id,
-		label: posts.get(publication_id)?.title ?? '',
-		platforms,
-		publicationId: publication_id,
-		value
-	}));
+	(span?.posts ?? []).map((gain) => {
+		const key = postKey(gain);
+		const post = posts.get(key);
+		return {
+			key,
+			label: post?.title ?? '',
+			platforms: gain.platforms,
+			publicationId: gain.publication_id ?? '',
+			externalUrl: post?.external_url,
+			value: gain.value
+		};
+	});
 
 const earliest = (left: string | undefined, right: string | undefined) =>
 	left && right ? (left < right ? left : right) : (left ?? right);

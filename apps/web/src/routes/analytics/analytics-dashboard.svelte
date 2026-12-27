@@ -40,6 +40,7 @@
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
 	import { analyticsQueryAPI } from '#lib/query/analytics.ts';
 	import {
@@ -544,6 +545,13 @@
 		}
 	}
 
+	let externalPostsOpen = $state(false);
+	const externalPostsPart = new OnDemand(
+		() => import('./external-posts-panel.svelte'),
+		() => externalPostsOpen,
+		() => (externalPostsOpen = false)
+	);
+
 	let savingInspirationKey = $state('');
 
 	/** Keeps the post as Scratchpad inspiration for a follow-up, beside Repurpose. */
@@ -593,6 +601,7 @@
 	function postEntries(item: AnalyticsContent): ObjectMenuEntry[] {
 		const id = item.rendition_id ?? '';
 		const entries: ObjectMenuEntry[] = [];
+		const external = item.reference.type === 'external';
 		const externalURL = item.external_url;
 		if (externalURL)
 			entries.push({
@@ -603,15 +612,17 @@
 				run: () => window.open(externalURL, '_blank', 'noopener,noreferrer')
 			});
 		if (!canEdit) return entries;
-		entries.push({
-			kind: 'item',
-			id: 'repurpose',
-			label: m.analytics_repurpose(),
-			icon: 'repeat',
-			disabled: Boolean(repurposingReferenceKey),
-			reason: m.analytics_repurposing(),
-			run: () => void repurposeContent(item)
-		});
+		// Repurpose and freshness read the post OpenPost stored. A post made elsewhere has none.
+		if (!external)
+			entries.push({
+				kind: 'item',
+				id: 'repurpose',
+				label: m.analytics_repurpose(),
+				icon: 'repeat',
+				disabled: Boolean(repurposingReferenceKey),
+				reason: m.analytics_repurposing(),
+				run: () => void repurposeContent(item)
+			});
 		if (postReference(currentWorkspaceID, item))
 			entries.push({
 				kind: 'item',
@@ -700,6 +711,32 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 		</div>
 	{/if}
 {/snippet}
+
+{#snippet externalPosts()}
+	<Button
+		variant="outline"
+		size="sm"
+		aria-haspopup="dialog"
+		data-testid="analytics-external-posts"
+		onclick={() => (externalPostsOpen = true)}
+	>
+		{m.external_posts_open()}
+	</Button>
+{/snippet}
+
+{#if externalPostsPart.component}
+	<externalPostsPart.component
+		bind:open={externalPostsOpen}
+		workspaceId={currentWorkspaceID}
+		accounts={accounts.map((account) => ({
+			id: account.id,
+			label: `${accountName(account)} · ${getPlatformName(account.platform)}`
+		}))}
+		initialAccountId={singleAccountID}
+		{canEdit}
+		{timezone}
+	/>
+{/if}
 
 {#if toastMessage}
 	<AppToast message={toastMessage} onDismiss={() => (toastMessage = '')} tone={toastTone} />
@@ -864,6 +901,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						onmore={loadMoreContent}
 						onrepurpose={repurposeContent}
 						formatValue={formatCompactCount}
+						footer={externalPosts}
 					/>
 					<Networks
 						daily={Boolean(dailyReport)}
@@ -876,6 +914,8 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						formatValue={formatCompactCount}
 					/>
 				</div>
+			{:else}
+				<div class="flex justify-center">{@render externalPosts()}</div>
 			{/if}
 
 			{#if dailyReport || hasMeasurements}

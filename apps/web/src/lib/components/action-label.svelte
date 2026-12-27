@@ -40,7 +40,7 @@
 	{#each faces as face (face.id)}
 		<span class="action-face sizing-face">
 			{#if face.status || face.icon}<span class="size-3.5 shrink-0"></span>{/if}
-			<span class={labelClass}>{face.label}</span>
+			<span dir="auto" class={labelClass}>{face.label}</span>
 		</span>
 	{/each}
 	{#if current}
@@ -58,8 +58,8 @@
 					{/if}
 				</span>
 			{/if}
-			<span class={labelClass}>
-				{#if mounted}
+			<span dir="auto" class={labelClass}>
+				{#if mounted && !/\p{Script=Arabic}/u.test(face.label)}
 					<TextMorph
 						text={face.label}
 						as="span"

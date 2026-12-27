@@ -285,6 +285,7 @@ func (h *MCPHandler) callDiscoveredMCPOperation(ctx context.Context, userID stri
 	return h.callMCPOperation(ctx, userID, operationName, args)
 }
 
+//nolint:gocyclo // Each switch case hands a family of tools to its owner.
 func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation string, args map[string]any) (any, *mcpError) {
 	switch operation {
 	case mcpToolListScratchpad, mcpToolGetScratchpad, mcpToolCreateScratchpad, mcpToolUpdateScratchpad, mcpToolPlanScratchpad, mcpToolLinkScratchpad, mcpToolDraftScratchpad, mcpToolWritingContext:
@@ -297,6 +298,8 @@ func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation str
 		return h.callInboxTool(ctx, userID, operation, args)
 	case mcpToolLinkList, mcpToolLinkCreate, mcpToolLinkUpdate, mcpToolLinkDomain, mcpToolLinkQR, mcpToolLinkReport:
 		return h.callTrackedLinkTool(ctx, userID, operation, args)
+	case mcpToolExternalStatus, mcpToolExternalTrack, mcpToolExternalConfigure:
+		return h.callExternalAnalyticsTool(ctx, userID, operation, args)
 	case mcpToolWorkspaces, mcpToolProviders, mcpToolSearchDocs:
 		return h.callReadOnlyGlobalTool(ctx, userID, operation, args)
 	case mcpToolResolveCapabilities, mcpToolSearchOptions, mcpToolListJobs, mcpToolLookupMentions, mcpToolAccounts, mcpToolListMedia, mcpToolReadiness, mcpToolPostMetrics, mcpToolDashboardLink:

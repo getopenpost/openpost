@@ -110,6 +110,7 @@ type RepurposeAnalyticsOutput struct {
 }
 
 func (h *AnalyticsHandler) RegisterRoutes(api huma.API) {
+	h.registerExternal(api)
 	h.registerExportRoute(api)
 	h.registerFreshnessRoute(api)
 	h.registerPostResultsRoute(api)

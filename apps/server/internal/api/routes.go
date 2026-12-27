@@ -486,6 +486,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	oauthHandler.SetConnectorRegistry(deps.ConnectorRegistry, deps.ConnectorStore)
 	if deps.MCPHandler != nil {
 		deps.MCPHandler.SetTrackedLinks(deps.TrackedLinks)
+		deps.MCPHandler.SetAnalytics(deps.AnalyticsService)
 		deps.MCPHandler.SetPublishingHandlers(capabilityResolverHandler, destinationOptionsHandler)
 		providerRegistrars = append(providerRegistrars, deps.MCPHandler.SetProvider)
 	}

@@ -18,11 +18,13 @@ type decodedAnalyticsSnapshot struct {
 	metadata map[string]platform.AnalyticsMetricMetadata
 }
 
-// renditionTrendRow is one stored content measurement reduced in SQL: either
+// renditionTrendRow describes one output, or one external post when
+// ExternalPostID is set. It is one stored content measurement reduced in SQL: either
 // the last measurement before the range (the baseline) or the last
 // measurement of one Workspace-local day inside it.
 type renditionTrendRow struct {
 	RenditionID        string    `bun:"rendition_id"`
+	ExternalPostID     string    `bun:"external_post_id"`
 	PublicationID      string    `bun:"publication_id"`
 	SocialAccountID    string    `bun:"social_account_id"`
 	Platform           string    `bun:"platform"`
@@ -36,7 +38,8 @@ type renditionTrendRow struct {
 
 // renditionGain is what one output added to a measure on one day.
 type renditionGain struct {
-	renditionID, publicationID    string
+	post                          postRef
+	renditionID                   string
 	accountID, username, platform string
 	value                         int64
 }
@@ -102,12 +105,17 @@ func (s *Service) loadDailyContentTrends(
 	if err := s.db.NewRaw(renditionTrendQuery, newTrendQueryArgs(workspaceID, start, end, accountIDs, location)).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, nil, fmt.Errorf("list rendition analytics trend: %w", err)
 	}
+	var external []renditionTrendRow
+	if err := s.db.NewRaw(externalTrendQuery, newTrendQueryArgs(workspaceID, start, end, accountIDs, location)).Scan(ctx, &external); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil, fmt.Errorf("list external analytics trend: %w", err)
+	}
+	rows = append(rows, external...)
 	engagementByDate := map[string][]renditionGain{}
 	viewsByDate := map[string][]renditionGain{}
 	visibilityByDate := map[string][]renditionGain{}
 	for first := 0; first < len(rows); {
 		last := first + 1
-		for last < len(rows) && rows[last].RenditionID == rows[first].RenditionID {
+		for last < len(rows) && rows[last].RenditionID == rows[first].RenditionID && rows[last].ExternalPostID == rows[first].ExternalPostID {
 			last++
 		}
 		appendRenditionTrend(rows[first:last], start, engagementByDate, viewsByDate, visibilityByDate)
@@ -161,8 +169,9 @@ func appendRenditionTrend(
 		}
 		gained := func(value int64) renditionGain {
 			return renditionGain{
-				renditionID: snapshot.RenditionID, publicationID: snapshot.PublicationID,
-				accountID: snapshot.SocialAccountID, username: snapshot.Username, platform: snapshot.Platform, value: value,
+				post:        postRef{publicationID: snapshot.PublicationID, externalPostID: snapshot.ExternalPostID},
+				renditionID: snapshot.RenditionID,
+				accountID:   snapshot.SocialAccountID, username: snapshot.Username, platform: snapshot.Platform, value: value,
 			}
 		}
 		var engagementDelta int64

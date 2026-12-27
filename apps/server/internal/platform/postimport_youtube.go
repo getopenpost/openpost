@@ -34,9 +34,11 @@ func (y *YouTubeAdapter) NativePostReadCost(input NativePostRequest) int {
 	return 2
 }
 func (y *YouTubeAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
-	if input.AccountID == "" {
+	accountID := strings.TrimSpace(input.AccountID)
+	if accountID == "" {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_channel", 0)
 	}
+	input.AccountID = accountID
 	cursor, err := y.nativeUploadsCursor(ctx, token, input)
 	if err != nil {
 		return NativePostPage{}, err
@@ -98,6 +100,9 @@ func (y *YouTubeAdapter) ListNativePosts(ctx context.Context, token string, inpu
 func (y *YouTubeAdapter) nativeUploadsCursor(ctx context.Context, token string, input NativePostRequest) (nativeYouTubeCursor, error) {
 	cursor := nativeYouTubeCursor{}
 	if input.Cursor != "" {
+		if len(input.Cursor) > 4096 {
+			return nativeYouTubeCursor{}, NewNativePostError(NativePostFailed, "invalid_cursor", 0)
+		}
 		data, err := base64.RawURLEncoding.DecodeString(input.Cursor)
 		if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.Uploads == "" || cursor.PageToken == "" {
 			return nativeYouTubeCursor{}, NewNativePostError(NativePostFailed, "invalid_cursor", 0)

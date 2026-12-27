@@ -78,7 +78,9 @@ func buildAccountPerformance(content []ContentOverview, accounts []AccountOvervi
 		if publications[item.AccountID] == nil {
 			publications[item.AccountID] = map[string]bool{}
 		}
-		publications[item.AccountID][item.PublicationID] = true
+		if item.PublicationID != "" {
+			publications[item.AccountID][item.PublicationID] = true
+		}
 		if item.Platform == "youtube" {
 			continue
 		}
@@ -147,10 +149,10 @@ func buildHighlights(content []ContentOverview, order string) []ContentOverview 
 	result := []ContentOverview{}
 	seen := map[string]bool{}
 	for _, item := range content {
-		if !contentMetricKnown(item, order) || seen[item.PublicationID] {
+		if !contentMetricKnown(item, order) || seen[contentPost(item).key()] {
 			continue
 		}
-		seen[item.PublicationID] = true
+		seen[contentPost(item).key()] = true
 		result = append(result, item)
 		if len(result) == 5 {
 			break

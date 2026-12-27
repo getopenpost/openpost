@@ -50,8 +50,14 @@
 			</div>
 		{/each}
 		{#if week.best}
-			<a
-				href={resolveAppPath(`/publications/${encodeURIComponent(week.best.publication_id)}`)}
+			{@const external = !week.best.publication_id}
+			<svelte:element
+				this={external && !week.best.external_url ? 'div' : 'a'}
+				href={external
+					? week.best.external_url || undefined
+					: resolveAppPath(`/publications/${encodeURIComponent(week.best.publication_id ?? '')}`)}
+				target={external && week.best.external_url ? '_blank' : undefined}
+				rel={external && week.best.external_url ? 'noopener noreferrer' : undefined}
 				class="measure best"
 			>
 				<span class="text-xs text-muted-foreground">{m.today_best_post()}</span>
@@ -66,14 +72,18 @@
 							/>
 						</span>
 					{/if}
-					<span class="line-clamp-3 min-w-0 text-sm font-medium [overflow-wrap:anywhere]" dir="auto"
-						>{week.best.title || m.common_untitled_post()}</span
+					<span
+						class="line-clamp-3 min-w-0 text-sm font-medium [overflow-wrap:anywhere]"
+						dir="auto"
 					>
+						{week.best.title || m.common_untitled_post()}
+					</span>
 				</span>
-				<span class="mt-auto text-xs text-muted-foreground tabular-nums"
-					>{m.today_reached()} {formatCompactCount(week.best.reached)}</span
-				>
-			</a>
+				<span class="mt-auto text-xs text-muted-foreground tabular-nums">
+					{m.today_reached()}
+					{formatCompactCount(week.best.reached)}{external ? ` · ${m.external_posts_label()}` : ''}
+				</span>
+			</svelte:element>
 		{/if}
 	</div>
 </section>
@@ -103,11 +113,11 @@
 		outline: none;
 		padding-inline: 0;
 	}
-	.best:hover {
+	a.best:hover {
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
 	}
-	.best:focus-visible {
+	a.best:focus-visible {
 		box-shadow: 0 0 0 2px var(--ring);
 	}
 	@media (min-width: 64rem) {

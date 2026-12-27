@@ -34,7 +34,7 @@ func (p *PinterestAdapter) ListNativePosts(ctx context.Context, token string, in
 		return page, err
 	}
 	for _, pin := range result.Items {
-		if !pin.IsOwner || pin.ParentPinID != "" {
+		if !pin.IsOwner || pin.ParentPinID != "" || !pinterestProviderID.MatchString(pin.ID) {
 			continue
 		}
 		appendNativePost(&page, input, NativePostItem{ProviderPostID: pin.ID, Title: pin.Title, Text: pin.Description, PublishedAt: ProviderTime(pin.CreatedAt), ExternalURL: "https://www.pinterest.com/pin/" + url.PathEscape(pin.ID) + "/"})

@@ -1,9 +1,15 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { hasEngagementMeasurement } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Tip } from '@openpost/ui/components/tooltip';
-	import type { AnalyticsMeasure, TimelinePost } from '#lib/analytics-chart.ts';
+	import {
+		contentKey,
+		postKey,
+		type AnalyticsMeasure,
+		type TimelinePost
+	} from '#lib/analytics-chart.ts';
 	import { comparedWithUsual } from '#lib/analytics-comparison.ts';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
 	import type { components } from '#lib/api/types.js';
@@ -36,7 +42,8 @@
 		loadingMore,
 		onmore,
 		onrepurpose,
-		formatValue
+		formatValue,
+		footer
 	}: {
 		/** The best posts of the whole range, ranked by the server. */
 		highlights: Content[];
@@ -58,13 +65,15 @@
 		onmore: () => void;
 		onrepurpose: (item: Content) => void;
 		formatValue: (value: number) => string;
+		/** Actions about which posts are listed. */
+		footer?: Snippet;
 	} = $props();
 
 	let showAll = $state(false);
 	let openId = $state('');
 	const locale = getLocaleTag();
-	const postById = $derived(new Map(posts.map((post) => [post.publication_id, post])));
-	const usualById = $derived(new Map(highlights.map((item) => [item.rendition_id, item.usual])));
+	const postById = $derived(new Map(posts.map((post) => [postKey(post), post])));
+	const usualById = $derived(new Map(highlights.map((item) => [contentKey(item), item.usual])));
 	const rows = $derived(showAll || highlights.length === 0 ? content : highlights);
 	const tooFew = $derived(
 		!showAll && highlights.length > 0 && highlights.every((item) => !item.usual)
@@ -77,7 +86,7 @@
 		return item.visibility ? formatValue(item.visibility.value) : NO_VALUE;
 	}
 	function comparison(item: Content) {
-		const usual = usualById.get(item.rendition_id);
+		const usual = usualById.get(contentKey(item));
 		return comparedWithUsual(byEngagement ? item.engagement : (item.visibility?.value ?? 0), usual);
 	}
 	function freshness(item: Content) {
@@ -112,9 +121,9 @@
 		{
 			kind: 'item',
 			id: 'details',
-			label: openId === item.rendition_id ? m.analytics_hide_details() : m.analytics_show_details(),
+			label: openId === contentKey(item) ? m.analytics_hide_details() : m.analytics_show_details(),
 			icon: 'analytics',
-			run: () => (openId = openId === item.rendition_id ? '' : (item.rendition_id ?? ''))
+			run: () => (openId = openId === contentKey(item) ? '' : contentKey(item))
 		},
 		...entries(item)
 	];
@@ -136,14 +145,14 @@
 			class={['mt-2 divide-y divide-border transition-opacity', loading && 'opacity-60']}
 			aria-busy={loading}
 		>
-			{#each rows as item (item.rendition_id)}
+			{#each rows as item (contentKey(item))}
 				{@const compared = comparison(item)}
-				{@const usual = usualById.get(item.rendition_id)}
+				{@const usual = usualById.get(contentKey(item))}
 				{@const note = freshness(item)}
 				<li class="py-3" data-testid={showAll ? 'analytics-content-row' : 'analytics-highlight'}>
 					<div class="flex min-w-0 items-center gap-3 sm:gap-4">
 						<PostPicture
-							post={postById.get(item.publication_id ?? '')}
+							post={postById.get(item.publication_id || postKey(item.reference))}
 							class="size-12 sm:size-14"
 						/>
 						<div class="min-w-0 flex-1">
@@ -151,8 +160,20 @@
 								<a
 									href={resolve('/publications/[id]', { id: item.publication_id })}
 									class="line-clamp-2 rounded-sm text-sm leading-5 font-medium wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-									dir="auto">{title(item)}</a
+									dir="auto"
 								>
+									{title(item)}
+								</a>
+							{:else if item.external_url}
+								<a
+									href={item.external_url}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="line-clamp-2 rounded-sm text-sm leading-5 font-medium wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									dir="auto"
+								>
+									{title(item)}
+								</a>
 							{:else}
 								<p class="line-clamp-2 text-sm leading-5 font-medium wrap-anywhere" dir="auto">
 									{title(item)}
@@ -173,8 +194,11 @@
 									><span class="hidden sm:inline">·&nbsp;</span>{formatDate(
 										item.published_at,
 										timezone
-									)}</span
-								>
+									)}
+								</span>
+								{#if item.reference.type === 'external'}
+									<span class="shrink-0">· {m.external_posts_label()}</span>
+								{/if}
 								{#if compared && usual}
 									<span class="whitespace-nowrap sm:hidden">{compared}</span>
 								{/if}
@@ -213,7 +237,7 @@
 							class="-me-2 shrink-0"
 						/>
 					</div>
-					{#if openId === item.rendition_id}
+					{#if openId === contentKey(item)}
 						<dl class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
 							{#each Object.entries(item.metrics) as [key, value] (key)}
 								<div>
@@ -250,4 +274,5 @@
 			{/if}
 		</div>
 	{/if}
+	{#if footer}<div class="mt-2">{@render footer()}</div>{/if}
 </section>

@@ -203,7 +203,7 @@ function AnalyticsDashboard() {
               />
               {(overview.highlights ?? []).map((post, index) => (
                 <AnalyticsPostResult
-                  key={post.reference.rendition_id}
+                  key={post.reference.rendition_id ?? post.reference.external_post_id}
                   post={post}
                   rank={index + 1}
                   onInspect={setSelectedPost}
@@ -222,7 +222,7 @@ function AnalyticsDashboard() {
                   .flatMap((page) => page.content ?? [])
                   .map((post) => (
                     <AnalyticsPostResult
-                      key={post.reference.rendition_id}
+                      key={post.reference.rendition_id ?? post.reference.external_post_id}
                       post={post}
                       onInspect={setSelectedPost}
                     />
@@ -283,15 +283,17 @@ function AnalyticsDashboard() {
               <BodyText>No platform measurements for this variant.</BodyText>
             ) : null}
             {selectedPost.error_message ? <BodyText>{selectedPost.error_message}</BodyText> : null}
-            <Button
-              title="Open post"
-              intent="ordinary"
-              onPress={() => {
-                setSelectedPost(null);
-                openPost(selectedPost.reference);
-              }}
-            />
-            {canRepurpose ? (
+            {selectedPost.reference.publication_id ? (
+              <Button
+                title="Open post"
+                intent="ordinary"
+                onPress={() => {
+                  setSelectedPost(null);
+                  openPost(selectedPost.reference);
+                }}
+              />
+            ) : null}
+            {canRepurpose && selectedPost.reference.type === "openpost" ? (
               <Button
                 title="Repurpose in web app"
                 intent="ordinary"

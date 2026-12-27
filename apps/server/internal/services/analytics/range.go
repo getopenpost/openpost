@@ -87,5 +87,21 @@ func (s *Service) earliestStoredAnalyticsTime(ctx context.Context, workspaceID s
 	if err == nil && content.CapturedAt.Before(start) {
 		start = content.CapturedAt
 	}
+	return s.earliestExternalTime(ctx, workspaceID, start)
+}
+
+// earliestExternalTime moves start back to the oldest tracked post made outside OpenPost.
+func (s *Service) earliestExternalTime(ctx context.Context, workspaceID string, start time.Time) (time.Time, error) {
+	for _, source := range []struct{ table, expression string }{
+		{"analytics_external_posts", "min(published_at)"}, {"analytics_external_snapshots", "min(captured_at)"},
+	} {
+		at, err := s.externalTime(ctx, workspaceID, source.table, source.expression)
+		if err != nil {
+			return start, err
+		}
+		if !at.IsZero() && at.Before(start) {
+			start = at
+		}
+	}
 	return start, nil
 }

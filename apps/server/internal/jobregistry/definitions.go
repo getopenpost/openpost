@@ -24,6 +24,7 @@ const (
 	TypeYouTubeProfileAccount   = "youtube_profile_account"
 	TypeAnalyticsSweep          = "analytics_sweep"
 	TypeAnalyticsAccount        = "analytics_account_sync"
+	TypeAnalyticsExternal       = "analytics_external_sync"
 	TypeAnalyticsRendition      = "analytics_rendition_sync"
 	TypeBillingWebhook          = "billing_paddle_webhook"
 	TypeEngagementCommentTriage = "engagement_comment_triage"
@@ -250,6 +251,8 @@ var definitions = withRuntimePolicy(map[string]Definition{
 		"A later analytics sweep remains queued; this sweep will not retry."),
 	TypeAnalyticsAccount: providerReadDefinition(TypeAnalyticsAccount, 3, ExecuteAnalytics, RecoveryRequeue,
 		"Analytics collection failed. OpenPost will retry when the failure is temporary.", ""),
+	TypeAnalyticsExternal: providerReadDefinition(TypeAnalyticsExternal, 3, ExecuteAnalytics, RecoveryRequeue,
+		"External analytics collection failed. OpenPost will retry when the failure is temporary.", ""),
 	TypeAnalyticsRendition: providerReadDefinition(TypeAnalyticsRendition, 3, ExecuteAnalytics, RecoveryRequeue,
 		"Analytics collection failed. OpenPost will retry when the failure is temporary.", ""),
 	TypeBillingWebhook: definition(TypeBillingWebhook, 8, ExecuteBilling, FailureDefault, RecoveryRequeue),
@@ -371,6 +374,7 @@ var (
 		TypeEngagementExternalSync:  LaneCollection,
 		TypeEngagementAccountSync:   LaneCollection,
 		TypeAnalyticsAccount:        LaneCollection,
+		TypeAnalyticsExternal:       LaneCollection,
 		TypeAnalyticsRendition:      LaneCollection,
 		TypeYouTubeProfileAccount:   LaneCollection,
 		TypePostImportSync:          LaneCollection,

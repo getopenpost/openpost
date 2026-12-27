@@ -37,13 +37,18 @@ type ReadinessGate interface {
 	DecideAccountOperation(context.Context, models.SocialAccount, providerreadiness.Operation, providerreadiness.ExecutionIntent) providerreadiness.Decision
 }
 
+type ChannelObserver interface {
+	ObserveTelegramChannel(context.Context, models.BotIngressEvent) error
+}
+
 type Service struct {
-	db            *bun.DB
-	api           BotAPI
-	botUsername   string
-	webhookSecret string
-	readiness     ReadinessGate
-	now           func() time.Time
+	channelObserver ChannelObserver
+	db              *bun.DB
+	api             BotAPI
+	botUsername     string
+	webhookSecret   string
+	readiness       ReadinessGate
+	now             func() time.Time
 }
 
 func NewService(db *bun.DB, api BotAPI, botUsername, webhookSecret string) *Service {
@@ -53,6 +58,10 @@ func NewService(db *bun.DB, api BotAPI, botUsername, webhookSecret string) *Serv
 		webhookSecret: strings.TrimSpace(webhookSecret),
 		now:           func() time.Time { return time.Now().UTC() },
 	}
+}
+
+func (service *Service) SetChannelObserver(observer ChannelObserver) {
+	service.channelObserver = observer
 }
 
 func (service *Service) SetProviderReadiness(readiness ReadinessGate) {
@@ -115,7 +124,7 @@ func (service *Service) RegisterWebhook(e *echo.Echo, ingress *botingress.Servic
 		if err != nil {
 			return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 		}
-		accept, err := service.shouldAcceptEvent(request.Context(), normalized)
+		accept, err := service.shouldAcceptEvent(request.Context(), &normalized)
 		if err != nil {
 			return c.JSON(http.StatusServiceUnavailable, map[string]bool{"ok": false})
 		}
@@ -125,7 +134,7 @@ func (service *Service) RegisterWebhook(e *echo.Echo, ingress *botingress.Servic
 		_, acceptErr := ingress.Accept(request.Context(), botingress.AcceptRequest{
 			Provider: "telegram", Headers: request.Header, Body: body,
 			Verifier:   verifier,
-			Normalizer: normalizer,
+			Normalizer: verifiedUpdate{normalized},
 		})
 		if errors.Is(acceptErr, botingress.ErrInvalidSignature) {
 			return c.JSON(http.StatusUnauthorized, map[string]bool{"ok": false})
@@ -139,7 +148,15 @@ func (service *Service) RegisterWebhook(e *echo.Echo, ingress *botingress.Servic
 	})
 }
 
-func (service *Service) shouldAcceptEvent(ctx context.Context, event botingress.NormalizedEvent) (bool, error) {
+// Preserve the destination verified at receipt, even if a channel is
+// disconnected or transferred while the job is waiting.
+type verifiedUpdate struct{ event botingress.NormalizedEvent }
+
+func (v verifiedUpdate) Normalize([]byte) (botingress.NormalizedEvent, error) {
+	return v.event, nil
+}
+
+func (service *Service) shouldAcceptEvent(ctx context.Context, event *botingress.NormalizedEvent) (bool, error) {
 	switch event.Kind {
 	case "telegram.connection_requested", "telegram.membership_changed":
 		if service.OperationReady(ctx, providerreadiness.OperationConnect) {
@@ -148,7 +165,7 @@ func (service *Service) shouldAcceptEvent(ctx context.Context, event botingress.
 	case "telegram.channel_post", "telegram.reaction_count":
 		var account models.SocialAccount
 		err := service.db.NewSelect().Model(&account).
-			Join("JOIN telegram_connections AS tc ON tc.social_account_id = social_account.id").
+			Join("JOIN telegram_connections AS tc ON tc.social_account_id = social_account.id AND tc.workspace_id = social_account.workspace_id AND tc.chat_id = social_account.account_id").
 			Where("tc.chat_id = ? AND tc.chat_type = 'channel' AND social_account.is_active", event.SubjectReference).
 			Scan(ctx)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -160,6 +177,8 @@ func (service *Service) shouldAcceptEvent(ctx context.Context, event botingress.
 			return false, err
 		}
 		if service.readiness != nil && service.readiness.DecideAccountOperation(ctx, account, providerreadiness.OperationObservation, providerreadiness.ExecutionIntentProduction).Observable {
+			event.WorkspaceID = account.WorkspaceID
+			event.SocialAccountID = account.ID
 			return true, nil
 		}
 	}
@@ -178,10 +197,10 @@ func (service *Service) Process(ctx context.Context, event models.BotIngressEven
 		}
 		return service.recordMembership(ctx, event)
 	case "telegram.channel_post", "telegram.reaction_count":
-		// Channel activity is accepted so Telegram stops retrying delivery,
-		// but OpenPost no longer keeps inventory for posts published
-		// outside OpenPost.
-		return nil
+		if service.channelObserver == nil || event.WorkspaceID == "" || event.SocialAccountID == "" {
+			return nil
+		}
+		return service.channelObserver.ObserveTelegramChannel(ctx, event)
 	case "telegram.connection_requested":
 		if event.WorkspaceID == "" || !service.OperationReady(ctx, providerreadiness.OperationConnect) {
 			return ErrProviderUnavailable

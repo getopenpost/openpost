@@ -12,6 +12,33 @@ import (
 
 const countedViewsAndLikes = `{"views":{"unit":"count","aggregation":"lifetime_total","source":"provider"},"likes":{"unit":"count","aggregation":"lifetime_total","source":"provider"}}`
 
+func TestExternalTrendsKeepGainsOnFirstDayOfTracking(t *testing.T) {
+	t.Parallel()
+	db := newAnalyticsTestDB(t)
+	now := time.Date(2026, 9, 30, 18, 0, 0, 0, time.UTC)
+	seedExternalAccounts(t, db, "test-a")
+	post := externalPost{"old", "test-a", "test-a", now.AddDate(0, 0, -4), 125, 15}
+	seedExternalPost(t, db, post, now)
+	seedExternalReading(t, db, post, now.Add(-36*time.Hour), 100, 10)
+	seedExternalReading(t, db, post, now.Add(-30*time.Hour), 120, 12)
+	seedExternalReading(t, db, post, now.Add(-24*time.Hour), 117, 13)
+	seedExternalReading(t, db, post, now.Add(-6*time.Hour), 123, 14)
+	seedExternalReading(t, db, post, now.Add(-time.Hour), 125, 15)
+	s := externalService(db, now)
+	week, err := s.Overview(t.Context(), "workspace-1", 7)
+	require.NoError(t, err)
+	require.Len(t, week.Trends.Views, 2)
+	require.Equal(t, "2026-09-29", week.Trends.Views[0].Date)
+	require.EqualValues(t, 17, week.Trends.Views[0].Value)
+	require.EqualValues(t, 8, week.Trends.Views[1].Value)
+	require.EqualValues(t, 25, week.PeriodTotals.Visibility.Value)
+	require.EqualValues(t, 5, week.PeriodTotals.Engagement.Value)
+
+	today, err := s.OverviewWithOptions(t.Context(), "workspace-1", 0, OverviewOptions{From: "2026-09-30", To: "2026-09-30"})
+	require.NoError(t, err)
+	require.EqualValues(t, 8, today.PeriodTotals.Visibility.Value, "use the prior day’s closing reading when available")
+}
+
 // The page draws accounts per day. Naming every post in every day made its
 // response megabytes long, so the posts behind a day are a read of their own.
 func TestTrendsAddUpAccountsAndTopPostsNamesWhatMovedThem(t *testing.T) {

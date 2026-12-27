@@ -42,6 +42,9 @@ func (s *Service) syncExternal(ctx context.Context, id string) error {
 	if reason != "" {
 		return r.pause(ctx, s.db, reason, time.Hour)
 	}
+	if telegramChannel(src.account) {
+		return nil
+	}
 	r.source = src
 	r.token, err = s.analyticsAccessToken(ctx, src.adapter, id)
 	if err != nil {
@@ -69,7 +72,7 @@ func (r *externalRun) pause(ctx context.Context, db bun.IDB, status string, dela
 
 // Reserve before provider I/O. Both limits use UTC days and survive opt-out,
 // changing the requested window and worker restarts.
-func (r *externalRun) reserve(ctx context.Context, db bun.IDB, pages, reads int) error {
+func (r *externalRun) reserve(ctx context.Context, db bun.IDB, pages, reads int) (bool, error) {
 	day := r.now.Format(time.DateOnly)
 	result, err := db.ExecContext(ctx, `UPDATE analytics_external_settings SET budget_day=?::date,
  pages_used=CASE WHEN budget_day=?::date THEN pages_used ELSE 0 END+?,
@@ -78,16 +81,25 @@ func (r *externalRun) reserve(ctx context.Context, db bun.IDB, pages, reads int)
  AND (budget_day<>?::date OR (pages_used+?<=10 AND reads_used+?<=100))`,
 		day, day, pages, day, reads, r.SocialAccountID, r.Generation, r.now, day, pages, reads)
 	if err != nil {
-		return err
+		return false, err
 	}
 	n, err := result.RowsAffected()
 	if err != nil || n != 0 {
-		return err
+		return n != 0, err
 	}
-	if _, err = db.ExecContext(ctx, "UPDATE analytics_external_settings SET status='cost_limited',retry_at=? WHERE social_account_id=? AND generation=? AND enabled AND (retry_at IS NULL OR retry_at<=?)", r.now.Truncate(24*time.Hour).Add(24*time.Hour), r.SocialAccountID, r.Generation, r.now); err != nil {
-		return err
+	// A full listing budget only defers discovery. If measurements run out
+	// first, wake up in time for the next page even before the UTC reset.
+	reset := r.now.Truncate(24 * time.Hour).Add(24 * time.Hour)
+	if pages > 0 {
+		_, err = db.ExecContext(ctx, `UPDATE analytics_external_settings SET status='cost_limited',next_scan_at=?,retry_at=NULL
+ WHERE social_account_id=? AND generation=? AND enabled AND (retry_at IS NULL OR retry_at<=?) AND next_scan_at=?`,
+			reset, r.SocialAccountID, r.Generation, r.now, r.NextScanAt)
+	} else {
+		_, err = db.ExecContext(ctx, `UPDATE analytics_external_settings SET status='cost_limited',retry_at=LEAST(next_scan_at,?)
+ WHERE social_account_id=? AND generation=? AND enabled AND (retry_at IS NULL OR retry_at<=?)`,
+			reset, r.SocialAccountID, r.Generation, r.now)
 	}
-	return errExternalChanged
+	return false, err
 }
 
 func (r *externalRun) lock(ctx context.Context, tx bun.Tx) error {
@@ -121,16 +133,10 @@ func (r *externalRun) discover(ctx context.Context, s *Service) error {
 	if est, ok := r.source.adapter.(platform.NativePostReadEstimator); ok {
 		cost = max(1, est.NativePostReadCost(req))
 	}
-	if err := r.reserve(ctx, s.db, cost, 0); err != nil {
+	if ok, err := r.reserve(ctx, s.db, cost, 0); err != nil || !ok {
 		return err
 	}
-	var page platform.NativePostPage
-	var err error
-	if r.source.managed != nil {
-		page, err = r.source.managed.ListExternalAnalyticsPosts(ctx, req)
-	} else {
-		page, err = r.source.direct.ListNativePosts(ctx, r.token, req)
-	}
+	page, err := r.listPage(ctx, req)
 	if err := r.checkPage(ctx, s.db, page, err); err != nil {
 		return err
 	}
@@ -138,6 +144,13 @@ func (r *externalRun) discover(ctx context.Context, s *Service) error {
 		return errExternalChanged
 	}
 	return r.savePage(ctx, s, links, page)
+}
+
+func (r *externalRun) listPage(ctx context.Context, req platform.NativePostRequest) (platform.NativePostPage, error) {
+	if r.source.managed != nil {
+		return r.source.managed.ListExternalAnalyticsPosts(ctx, req)
+	}
+	return r.source.direct.ListNativePosts(ctx, r.token, req)
 }
 
 func (r *externalRun) savePage(ctx context.Context, s *Service, links []string, page platform.NativePostPage) error {

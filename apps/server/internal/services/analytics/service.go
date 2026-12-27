@@ -49,6 +49,10 @@ type FeatureGate interface {
 	IsEffectiveEnabled(ctx context.Context, accountID, feature string) (bool, error)
 }
 
+type analyticsReadiness interface {
+	DecideAccountOperation(context.Context, models.SocialAccount, providerreadiness.Operation, providerreadiness.ExecutionIntent) providerreadiness.Decision
+}
+
 type Service struct {
 	freshness          *contentfreshness.Service
 	ConnectionFeatures platform.FeatureResolver
@@ -59,7 +63,7 @@ type Service struct {
 	sources            map[string]platform.AnalyticsAdapter
 	now                func() time.Time
 	featureGate        FeatureGate
-	readiness          *providerreadiness.Service
+	readiness          analyticsReadiness
 	usage              *usage.Service
 	cursorSigningKey   []byte
 }
@@ -113,6 +117,10 @@ func (s *Service) SetFeatureGate(g FeatureGate) {
 }
 
 func (s *Service) SetProviderReadiness(readiness *providerreadiness.Service) {
+	if readiness == nil {
+		s.readiness = nil
+		return
+	}
 	s.readiness = readiness
 }
 
@@ -347,6 +355,9 @@ func (s *Service) enqueueRenditionJob(
 	force bool,
 	now time.Time,
 ) (bool, error) {
+	if telegramChannel(account) {
+		return false, nil // Reaction totals arrive through authenticated channel updates.
+	}
 	if !s.isAnalyticsEnabled(ctx, account.ID) {
 		return false, s.recordUnavailable(ctx, subjectRendition, rendition.ID, account, platform.AnalyticsStatusPermissionRequired, "feature_disabled", "Analytics is disabled for this account.")
 	}
@@ -492,6 +503,9 @@ func (s *Service) syncRendition(ctx context.Context, renditionID string) error {
 		return err
 	}
 	if account.ID == "" {
+		return nil
+	}
+	if telegramChannel(account) {
 		return nil
 	}
 	if !s.isAnalyticsEnabled(ctx, account.ID) {

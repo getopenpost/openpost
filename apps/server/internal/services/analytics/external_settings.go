@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/uptrace/bun"
 )
 
@@ -37,6 +38,7 @@ type ExternalAnalyticsLink struct {
 }
 
 type ExternalAnalyticsState struct {
+	UpdatesOnly bool                    `json:"updates_only,omitempty" doc:"Only new posts received through verified updates. History and tracking by URL are unavailable."`
 	AccountID   string                  `json:"account_id"`
 	Supported   bool                    `json:"supported"`
 	Reason      string                  `json:"reason,omitempty"`
@@ -87,9 +89,23 @@ func (s *Service) externalSource(ctx context.Context, workspaceID, accountID str
 	if src.adapter == nil {
 		return src, "unsupported", nil
 	}
+	return s.checkExternalSource(ctx, src)
+}
+
+func (s *Service) checkExternalSource(ctx context.Context, src externalSource) (externalSource, string, error) {
+	a := &src.account
 	metrics := analyticsSupportForAccount(src.adapter, *a)
 	if !metrics.Content {
 		return src, "unsupported", nil
+	}
+	if telegramChannel(*a) {
+		if !s.isProviderOperationEnabled(ctx, *a) || !s.readiness.DecideAccountOperation(ctx, *a, providerreadiness.OperationObservation, providerreadiness.ExecutionIntentProduction).Observable {
+			return src, "provider_unavailable", nil
+		}
+		if !s.isAnalyticsEnabled(ctx, a.ID) {
+			return src, "analytics_disabled", nil
+		}
+		return src, "", nil
 	}
 	sup := src.bindReader()
 	if !sup.Supported {
@@ -111,20 +127,28 @@ func (s *Service) ExternalStatus(ctx context.Context, workspaceID, accountID str
 	if workspaceID == "" {
 		return ExternalAnalyticsState{}, ErrExternalInput
 	}
-	_, reason, err := s.externalSource(ctx, workspaceID, accountID)
+	src, reason, err := s.externalSource(ctx, workspaceID, accountID)
 	if err != nil {
 		return ExternalAnalyticsState{}, err
 	}
 	var st ExternalAnalyticsState
-	err = s.db.NewRaw(`SELECT enabled,automatic,history_days,status,last_scan_at,GREATEST(next_scan_at,retry_at) AS next_scan_at,
-  (SELECT count(*) FROM analytics_external_posts p WHERE p.social_account_id=x.social_account_id) AS tracked,
-  (SELECT count(*) FROM analytics_external_posts p WHERE p.social_account_id=x.social_account_id AND p.last_success_at IS NOT NULL) AS measured
- FROM analytics_external_settings x WHERE workspace_id=? AND social_account_id=?`, workspaceID, accountID).Scan(ctx, &st)
+	err = s.db.NewRaw(`SELECT enabled,automatic,history_days,status,last_scan_at,
+  GREATEST(retry_at, LEAST(next_scan_at, posts.next_measurement)) AS next_scan_at, posts.tracked, posts.measured
+ FROM analytics_external_settings x
+ CROSS JOIN LATERAL (
+  SELECT count(*) AS tracked, count(e.last_success_at) AS measured, min(e.next_sync_at) AS next_measurement
+  FROM analytics_external_posts e WHERE e.social_account_id=x.social_account_id AND `+notDeliveredByOpenPost+`
+ ) AS posts
+ WHERE x.workspace_id=? AND x.social_account_id=?`, workspaceID, accountID).Scan(ctx, &st)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return st, err
 	}
 	st.AccountID, st.Supported, st.Reason = accountID, reason == "", reason
+	st.UpdatesOnly = telegramChannel(src.account)
 	st.Links = []ExternalAnalyticsLink{}
+	if st.UpdatesOnly && st.Enabled {
+		st.Status, st.NextScanAt = "listening", nil
+	}
 	if !st.Enabled {
 		st.Status = "off"
 		st.NextScanAt = nil
@@ -174,12 +198,16 @@ func (s *Service) TrackExternal(ctx context.Context, workspaceID, accountID, raw
 	return s.changeExternal(ctx, workspaceID, accountID, ExternalAnalyticsChange{Enabled: true}, link)
 }
 
+func (st ExternalAnalyticsState) allows(change ExternalAnalyticsChange, link string) bool {
+	return st.Supported && (!st.UpdatesOnly || (link == "" && change.Automatic && change.HistoryDays == 0))
+}
+
 func (s *Service) changeExternal(ctx context.Context, workspaceID, accountID string, change ExternalAnalyticsChange, link string) (ExternalAnalyticsState, error) {
 	before, err := s.ExternalStatus(ctx, workspaceID, accountID)
 	if err != nil {
 		return before, err
 	}
-	if change.Enabled && !before.Supported {
+	if change.Enabled && !before.allows(change, link) {
 		return before, ErrExternalUnsupported
 	}
 	now := s.now().UTC()
@@ -207,7 +235,8 @@ func (s *Service) changeExternal(ctx context.Context, workspaceID, accountID str
       automatic=CASE WHEN ? THEN x.automatic ELSE excluded.automatic END,
       history_days=CASE WHEN ? THEN x.history_days ELSE excluded.history_days END,
       since_at=CASE WHEN ? THEN x.since_at ELSE excluded.since_at END,
-      cycle_at=excluded.cycle_at, next_scan_at=excluded.next_scan_at, page_cursor='',full_scan=false,status='pending'
+      cycle_at=excluded.cycle_at, next_scan_at=excluded.next_scan_at, page_cursor='',full_scan=false,
+      status=CASE WHEN x.retry_at>excluded.next_scan_at THEN x.status ELSE 'pending' END
     WHERE ? OR (x.enabled,x.automatic,x.history_days) IS DISTINCT FROM
     (excluded.enabled,excluded.automatic,excluded.history_days)`,
 			workspaceID, accountID, uuid.NewString(), change.Enabled, change.Automatic, change.HistoryDays, since, now, now, link != "", link != "", link != "", link != "")
@@ -217,6 +246,9 @@ func (s *Service) changeExternal(ctx context.Context, workspaceID, accountID str
 		if !change.Enabled {
 			_, err = tx.ExecContext(ctx, "DELETE FROM analytics_external_links WHERE social_account_id=? AND status='pending'", accountID)
 			return err
+		}
+		if before.UpdatesOnly {
+			return nil
 		}
 		if link != "" {
 			if err := queueExternalLink(ctx, tx, accountID, link, now); err != nil {
@@ -259,8 +291,9 @@ func enqueueExternalJob(ctx context.Context, db bun.IDB, accountID string, now t
 func (s *Service) enqueueExternal(ctx context.Context, workspaceID string, now time.Time, force bool) (int, error) {
 	var ids []string
 	err := s.db.NewRaw(`SELECT x.social_account_id FROM analytics_external_settings x JOIN social_accounts a ON a.id=x.social_account_id
- WHERE x.workspace_id=? AND a.is_active AND x.enabled AND (x.retry_at IS NULL OR x.retry_at<=?) AND (? OR x.next_scan_at<=? OR EXISTS(
- SELECT 1 FROM analytics_external_posts p WHERE p.social_account_id=x.social_account_id AND p.next_sync_at<=?))`, workspaceID, now, force, now, now).Scan(ctx, &ids)
+ WHERE x.workspace_id=? AND a.is_active AND a.platform<>'telegram' AND x.enabled AND (x.retry_at IS NULL OR x.retry_at<=?) AND (? OR x.next_scan_at<=? OR EXISTS(
+ SELECT 1 FROM analytics_external_posts e WHERE e.social_account_id=x.social_account_id AND e.next_sync_at<=?
+ AND `+notDeliveredByOpenPost+`))`, workspaceID, now, force, now, now).Scan(ctx, &ids)
 	if err != nil {
 		return 0, err
 	}

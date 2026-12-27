@@ -25,7 +25,10 @@ const notDeliveredByOpenPost = `NOT EXISTS (
 	) AND NOT EXISTS (
 		SELECT 1 FROM renditions AS own JOIN rendition_segments AS part ON part.rendition_id = own.id
 		WHERE own.social_account_id = e.social_account_id AND own.status = 'published' AND part.external_id = e.provider_post_id
-	)`
+	) AND (e.platform <> 'telegram' OR NOT EXISTS (
+		SELECT 1 FROM telegram_publish_receipts tr JOIN renditions own ON own.id = tr.rendition_id
+		WHERE tr.message_id = e.provider_post_id AND tr.status = 'accepted' AND own.social_account_id = e.social_account_id
+	))`
 
 // postRef names one post: a publication, or a post made outside OpenPost.
 type postRef struct{ publicationID, externalPostID string }
@@ -117,6 +120,9 @@ func buildExternalContent(row externalPostRow, account models.SocialAccount, now
 		CollectedAt: row.LastSuccessAt, LastSyncedAt: row.LastSuccessAt, NextSyncAt: row.NextSyncAt,
 		Stale: analyticsStateStale(models.AnalyticsSyncState{LastSuccessAt: row.LastSuccessAt, NextSyncAt: row.NextSyncAt}, now),
 	}
+	if row.Platform == "telegram" {
+		item.NextSyncAt, item.Stale = time.Time{}, false
+	}
 	if platform.IsSafeContentURL(row.ExternalURL) {
 		item.ExternalURL = row.ExternalURL
 	}
@@ -173,13 +179,22 @@ WITH daily AS (
 		AND (cardinality(?accounts::text[]) = 0 OR s.social_account_id = ANY(?accounts::text[]))
 	ORDER BY s.external_post_id COLLATE "C", d.local_day, s.captured_at DESC, s.id COLLATE "C" DESC
 ), measured AS (
-	SELECT b.external_post_id, b.metrics_json, b.metric_metadata_json, b.captured_at, NULL::date AS local_day
-	FROM (SELECT DISTINCT external_post_id FROM daily) AS r
+	-- Prefer the last reading before the range. If tracking began later,
+	-- keep the opening reading when the first day has more than one.
+	SELECT r.external_post_id, b.metrics_json, b.metric_metadata_json, b.captured_at, NULL::date AS local_day
+	FROM (SELECT external_post_id, min(captured_at) AS first_close FROM daily GROUP BY external_post_id) AS r
+	JOIN analytics_external_posts AS e ON e.id = r.external_post_id
 	CROSS JOIN LATERAL (
-		SELECT * FROM analytics_external_snapshots AS p
-		WHERE p.external_post_id = r.external_post_id AND p.workspace_id = ?workspace AND p.captured_at < ?start
-		ORDER BY p.captured_at DESC, p.id DESC
-		LIMIT 1
+		(SELECT p.metrics_json, p.metric_metadata_json, p.captured_at FROM analytics_external_snapshots AS p
+		 WHERE p.external_post_id = r.external_post_id AND p.workspace_id = ?workspace AND p.captured_at < ?start
+		 ORDER BY p.captured_at DESC, p.id COLLATE "C" DESC LIMIT 1)
+		UNION ALL
+		(SELECT p.metrics_json, p.metric_metadata_json, p.captured_at FROM analytics_external_snapshots AS p
+		 WHERE p.external_post_id = r.external_post_id AND p.workspace_id = ?workspace
+			AND p.captured_at >= ?start AND p.captured_at < r.first_close
+			AND (e.published_at < ?start OR (e.published_at AT TIME ZONE ?tz)::date <> (r.first_close AT TIME ZONE ?tz)::date)
+		 ORDER BY p.captured_at, p.id COLLATE "C" LIMIT 1)
+		ORDER BY captured_at LIMIT 1
 	) AS b
 	UNION ALL
 	SELECT external_post_id, metrics_json, metric_metadata_json, captured_at, local_day FROM daily

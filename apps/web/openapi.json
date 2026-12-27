@@ -9437,6 +9437,10 @@
 					"tracked": {
 						"format": "int64",
 						"type": "integer"
+					},
+					"updates_only": {
+						"description": "Only new posts received through verified updates. History and tracking by URL are unavailable.",
+						"type": "boolean"
 					}
 				},
 				"required": [

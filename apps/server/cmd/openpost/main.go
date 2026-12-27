@@ -660,6 +660,7 @@ func main() {
 	analyticsService.SetProviderReadiness(providerReadinessService)
 	if telegramConnectionService != nil {
 		analyticsService.SetExternalSource(capabilities.ProviderTelegram, telegramConnectionService)
+		telegramConnectionService.SetChannelObserver(analyticsService)
 	}
 	repostService := repostservice.NewService(db, tokenManager)
 	repostService.SetUsage(usageService)

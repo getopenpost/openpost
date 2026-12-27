@@ -1,7 +1,12 @@
 import { expect, it, describe } from 'vitest';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import { protectRecordingRanges, recordingAnalysisItemIds } from './recording-review';
-import { detectPauseCandidates, speechInWindow, transcriptCoverage } from './speech-coverage';
+import {
+	detectPauseCandidates,
+	fitWordsToSpeech,
+	speechInWindow,
+	transcriptCoverage
+} from './speech-coverage';
 
 describe('linked recording review', () => {
 	const tracks: TimelineTrack[] = ['screen-track', 'camera-track'].map((id, order) => ({
@@ -193,6 +198,48 @@ describe('speech evidence', () => {
 				],
 				untranscribedSpeech: []
 			});
+		});
+	});
+
+	describe('word timings', () => {
+		it('ends a word where its sound ends, so the pause after it can be cut', () => {
+			// Whisper on a 45 s recording: "plans." lasted until the next sentence, 1.7 s after the
+			// voice stopped, and "Pro" began in the silence before it.
+			const speech = [
+				{ start: 8.86, end: 11.08 },
+				{ start: 12.88, end: 15.1 }
+			];
+			const words = fitWordsToSpeech(
+				[
+					{ text: 'three', startSeconds: 10.6, endSeconds: 10.92 },
+					{ text: 'plans.', startSeconds: 10.92, endSeconds: 12.8 },
+					{ text: 'Pro', startSeconds: 12.2, endSeconds: 13.3 },
+					{ text: 'is', startSeconds: 13.3, endSeconds: 13.4 }
+				],
+				speech
+			);
+			expect(words).toEqual([
+				{ text: 'three', startSeconds: 10.6, endSeconds: 10.92 },
+				{ text: 'plans.', startSeconds: 10.92, endSeconds: 11.08 },
+				{ text: 'Pro', startSeconds: 12.88, endSeconds: 13.3 },
+				{ text: 'is', startSeconds: 13.3, endSeconds: 13.4 }
+			]);
+
+			const { pauses } = detectPauseCandidates({
+				quietRanges: [{ start: 11.08, end: 12.88 }],
+				wordRanges: words.map((word) => ({ start: word.startSeconds, end: word.endSeconds })),
+				spans: [{ start: 8, end: 15 }],
+				settings: { minSilenceMs: 500, paddingStartMs: 0, paddingEndMs: 0 }
+			});
+			expect(pauses).toEqual([{ start: 11.08, end: 12.88 }]);
+		});
+
+		it('leaves words alone when the signal heard nothing there or is only a little off', () => {
+			const words = [
+				{ text: 'softly', startSeconds: 1, endSeconds: 2.5 },
+				{ text: 'ends', startSeconds: 4, endSeconds: 5.2 }
+			];
+			expect(fitWordsToSpeech(words, [{ start: 3.8, end: 5 }])).toEqual(words);
 		});
 	});
 

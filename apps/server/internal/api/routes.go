@@ -234,6 +234,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	)
 	authHandler.SetRateLimiter(ratelimit.NewShared(deps.DB))
 	authHandler.SetWaitlist(deps.WaitlistService)
+	authHandler.SetFounderChat(deps.FeedbackService)
 	authHandler.JoinWaitlist(api)
 	authHandler.SetSessionService(deps.SessionService)
 	authHandler.SetPasswordResetSender(deps.PasswordResetSender, deps.PublicURL)

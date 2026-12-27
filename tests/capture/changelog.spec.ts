@@ -415,8 +415,15 @@ test("rename-tag", async ({ page, request }) => {
   });
 });
 
-test("message-founder", async ({ page, request }) => {
-  const { token } = await registerUser(request, "maya@studio.example");
+async function openFounderDemo(
+  page: Page,
+  request: APIRequestContext,
+  { greeting, reply }: { greeting?: string; reply?: string },
+) {
+  const { token } = await registerUser(
+    request,
+    greeting ? "cora@studio.example" : "maya@studio.example",
+  );
   await createWorkspace(request, token, "Acorn Studio");
   await authenticatePage(page, token);
   await page.route("/publications", async (route) => {
@@ -437,30 +444,42 @@ test("message-founder", async ({ page, request }) => {
       },
     });
   });
-  const reply = "Yes! Open the scheduled post, choose Edit and save your changes.";
   const messages: unknown[] = [];
+  function add(text: string, from_founder: boolean) {
+    messages.push({
+      id: String(messages.length + 1),
+      text,
+      from_founder,
+      created_at: new Date().toISOString(),
+      status: "sent",
+      has_screenshot: false,
+      has_diagnostics: false,
+    });
+  }
+  if (greeting) add(greeting, true);
+  let unread = !!greeting;
   await page.route("/api/v1/feedback/conversation/unread", (route) =>
-    route.fulfill({ json: { unread: false } }),
+    route.fulfill({ json: { unread } }),
   );
-  await page.route("/api/v1/feedback/conversation/read", (route) => route.fulfill({ status: 204 }));
+  await page.route("/api/v1/feedback/conversation/read", (route) => {
+    unread = false;
+    return route.fulfill({ status: 204 });
+  });
   await page.route("/api/v1/feedback/conversation", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: { messages, has_older: false } });
       return;
     }
-    const base = {
-      created_at: new Date().toISOString(),
-      status: "sent",
-      has_screenshot: false,
-      has_diagnostics: false,
-    };
-    messages.push(
-      { ...base, id: "1", text: route.request().postDataJSON().message, from_founder: false },
-      { ...base, id: "2", text: reply, from_founder: true },
-    );
+    add(route.request().postDataJSON().message, false);
+    if (reply) add(reply, true);
     await route.fulfill({ status: 204 });
   });
   await page.goto("/publications");
+}
+
+test("message-founder", async ({ page, request }) => {
+  const reply = "Yes! Open the scheduled post, choose Edit and save your changes.";
+  await openFounderDemo(page, request, { reply });
   const open = page.getByRole("button", { name: "Message Rodrigo" });
   await expect(open).toBeInViewport();
   await record(page, async () => {
@@ -476,6 +495,32 @@ test("message-founder", async ({ page, request }) => {
     await page.waitForTimeout(600);
     await send.click();
     await expect(dialog.getByText(reply)).toBeVisible();
+    await page.waitForTimeout(1000);
+  });
+});
+
+test("founder-first-message", async ({ page, request }) => {
+  const greeting = "Hey! How’s OpenPost going so far? Anything I can help with?";
+  const answer = "Hey! Can you help me connect Instagram?";
+  await openFounderDemo(page, request, { greeting });
+  const notification = page.getByRole("button", { name: "New message from Rodrigo" });
+  await expect(notification).toBeInViewport();
+  await record(page, async () => {
+    await notification.hover();
+    await page.waitForTimeout(900);
+    await notification.click();
+    const dialog = page.getByRole("dialog", { name: "Message Rodrigo" });
+    const log = dialog.getByRole("log");
+    await expect(log.getByText(greeting)).toBeInViewport();
+    await page.waitForTimeout(1500);
+    const message = dialog.getByRole("textbox", { name: "Message" });
+    await message.click();
+    await message.pressSequentially(answer, { delay: 55 });
+    const send = dialog.getByRole("button", { name: "Send message" });
+    await send.hover();
+    await page.waitForTimeout(450);
+    await send.click();
+    await expect(log.getByText(answer)).toBeInViewport();
     await page.waitForTimeout(1000);
   });
 });

@@ -260,10 +260,12 @@
 				record provider-required selection or download events.
 			</li>
 			<li>
-				<strong>Discord</strong> hosts the staff channel where the founder receives your messages, name,
-				current workspace name and any screenshot or diagnostics you choose to share. OpenPost saves the
-				conversation, including the founder’s replies, so you can read it in the app. Older feedback forms
-				may also send your email address when shown before submission.
+				<strong>Discord</strong> hosts a private staff channel. When you verify a new Cloud account, OpenPost
+				opens a thread with a conversation number so the founder can message you first. When you write,
+				Discord receives your message, name, current workspace name if you have one, and any screenshot
+				or diagnostics you choose to share. OpenPost saves the conversation, including the founder’s replies,
+				so you can read it in the app. Older feedback forms may also send your email address when shown
+				before submission.
 			</li>
 			<li>
 				<strong>Authorities or other parties</strong> when reasonably necessary to comply with law, protect

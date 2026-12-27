@@ -18,7 +18,7 @@
 		required: 'Required service',
 		purchase_triggered: 'Used for purchases',
 		feature_triggered: 'Used when the feature runs',
-		feedback_triggered: 'Used when feedback is sent'
+		feedback_triggered: 'Used for founder chat, feedback and service notices'
 	} satisfies Record<Provider['use'], string>;
 	const humanAccessLabels = {
 		scope: 'Who can access production',

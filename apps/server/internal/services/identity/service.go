@@ -81,6 +81,7 @@ type EnvironmentProviderConfig struct {
 }
 
 type Config struct {
+	OnVerifiedSignup      func(context.Context, bun.Tx, string) error
 	PublicURL             string
 	NativeCallbackURL     string
 	Environment           EnvironmentProviderConfig
@@ -1027,6 +1028,15 @@ func (s *Service) insertJITUser(
 	if _, err := tx.NewInsert().Model(linkedIdentity).Exec(ctx); err != nil {
 		return err
 	}
+	if s.config.OnVerifiedSignup != nil {
+		if err := s.config.OnVerifiedSignup(ctx, tx, user.ID); err != nil {
+			return err
+		}
+	}
+	return recordProvisioning(ctx, tx, provider, user)
+}
+
+func recordProvisioning(ctx context.Context, tx bun.Tx, provider models.IdentityProvider, user *models.User) error {
 	if provider.OrganizationID != "" {
 		member := &models.OrganizationMember{
 			OrganizationID: provider.OrganizationID,

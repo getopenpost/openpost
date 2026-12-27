@@ -33,10 +33,11 @@
 		you: m.settings_group_you(),
 		workspace: workspaceCtx.currentWorkspace?.name || m.settings_workspace(),
 		organization: m.settings_audit_organization(),
-		instance: m.settings_instance()
+		instance: m.settings_instance(),
+		openpost: m.common_openpost()
 	});
 	const visibleGroups = $derived(
-		(['you', 'workspace', 'organization', 'instance'] as const)
+		(['openpost', 'you', 'workspace', 'organization', 'instance'] as const)
 			.map((id) => ({
 				id,
 				label: groupLabels[id],
@@ -45,6 +46,14 @@
 			.filter((group) => group.destinations.length > 0)
 	);
 	const results = $derived(searchSettings(query, allDestinations, groupLabels));
+
+	// Keep the active destination visible even on short screens and deep links.
+	$effect(() => {
+		const tab = active;
+		if (layout !== 'rail' || query.trim() || !searchRoot) return;
+		const link = searchRoot.querySelector<HTMLElement>('[data-settings-tab="' + tab + '"]');
+		if (link) link.scrollIntoView({ block: 'nearest' });
+	});
 
 	function destinationHref(destination: SettingsDestinationID): string {
 		return `/settings?tab=${destination}`;
@@ -112,7 +121,13 @@
 	</a>
 {/snippet}
 
-<div class="min-w-0" data-testid="settings-navigation">
+<div
+	class={[
+		'min-w-0',
+		layout === 'rail' && 'max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain px-1 pb-3'
+	]}
+	data-testid="settings-navigation"
+>
 	{#if layout === 'back'}
 		<a
 			href={resolveAppPath('/settings')}

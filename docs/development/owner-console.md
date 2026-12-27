@@ -1,10 +1,10 @@
 # Hosted owner console
 
-Open **Settings → Instance → Owner console** (`/settings?tab=owner`). This is for the person running OpenPost Cloud. Organization owners and self-hosted administrators do not inherit that access.
+Open **Settings → OpenPost → Today** (`/settings?tab=owner`). This is for the person running OpenPost Cloud. Organization owners and self-hosted administrators do not inherit that access.
 
 ## Provisioning
 
-1. Apply schema migrations 0117 through 0120 with the normal Hosted migration step. They extend the existing founder chat and add the operator records.
+1. Apply schema migrations 0117 through 0122 with the normal Hosted migration step. They extend founder chat and store operator actions, email receipts, issue decisions and the GitHub sync checkpoint.
 2. Set `OPENPOST_OWNER_USER_ID` on Hosted web and worker to the exact OpenPost user ID of an existing instance admin. Verify the account before enabling chat. A Discord ID, display name or email will not work. Restart both processes. The console requires that person's unscoped browser session and a current admin role on each request.
 3. Sign in as the owner. Verify that Today loads, then try the same URL with a different administrator and a regular account. Neither should have the console or access to the owner API.
 4. Use a verified test account for the first conversation. Send a message, check the unread notice in the customer app and reply there. Save a private note in the console and verify that it stays out of both customer and Discord history.
@@ -42,7 +42,7 @@ Use this for customer check-ins people expect. Test accounts are marked in the s
 
 ## Issue sources
 
-**GitHub.** Refresh from Issues to read the public OpenPost repository in pages of 100, ordered by most recently updated. The import skips pull requests and includes closed issues. It makes no writes to GitHub. Manual priority choices survive a refresh.
+**GitHub.** The Hosted worker checks the public OpenPost repository every five minutes, even with Settings closed. It reads up to three pages of 100 entries per pass, skips pull requests and includes closed issues. After the initial import, it reads changes since the previous sync. The Issues page shows the last sync and reports delays. OpenPost retries automatically and honors GitHub rate limits. It never writes to GitHub.
 
 **PostHog.** Configure an optional, dedicated `OPENPOST_OWNER_POSTHOG_SECRET_FILE` with at least 32 bytes of random secret material. Send an HTTPS POST to `/api/v1/integrations/posthog/issue` with `Authorization: Bearer <secret>` and JSON content. For internal error tracking alerts, send the event fingerprint as `fingerprint` instead of `id` and set `signal` to `created`, `reopened` or `spiking`. Use the same identity across alerts. New spikes and regressions reopen resolved issues. Map other sources to this minimal cumulative snapshot. For example, a test fixture could send the following body.
 
@@ -63,4 +63,6 @@ Use `us` or `eu` for the region and the source issue ID for `id`. Impact is the 
 
 **Diagnostics and feedback.** The [official receiver](../reference/configuration/diagnostics.md#the-official-receiver) groups reports across releases and tracks distinct installations separately. Operator notes and priorities persist. An affected new installation or a previously unseen release can reopen a resolved problem. The feedback queue receives voluntary reports sent to the maintainer destination. Identical anonymous submissions for a release can share one record. Private self-hosted destinations stay local.
 
-**Suggest priority** uses the configured decision model on demand. Only the source and impact and occurrence counts are eligible for private reports. Public GitHub issues can also include the title. The model returns a priority and a reason from fixed choices. The operator decides whether to apply it. Reviews are limited to one per issue per minute.
+**Automatic priority.** New reports receive a priority from their source immediately. With a configured decision model, the Hosted worker reviews up to three unresolved reports each minute. It sends the source, category, initial priority and grouped counts of occurrences and impact. Only public GitHub issues include a title. Customer messages, notes and diagnostic details stay out of the model input.
+
+The model chooses a priority and reason. High and urgent source signals retain their severity if the model recommends a lower level. New evidence can trigger another review. The worker limits failed attempts to three per input. Your priority changes take precedence until you choose **Automatic**.

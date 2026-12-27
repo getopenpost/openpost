@@ -22,6 +22,8 @@ declare global {
 		// interface PageData {}
 		interface PageState {
 			workflowApprovalLink?: string;
+			/** Refers to in-memory owner navigation. Drafts never enter browser history. */
+			ownerJump?: string;
 			/** Open dialogs, panels and sheets under this entry (lib/back-to-close.svelte.ts). */
 			layers?: number;
 		}

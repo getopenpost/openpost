@@ -2,10 +2,11 @@
  * Editor commands that act on the open editor shell: project, dialogs,
  * workspaces, layout and long-running clip tasks.
  */
+import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 import { z } from 'zod';
-import { feedbackLabel } from '#lib/feedback-label.ts';
+
 import { m } from '#lib/paraglide/messages.js';
-import { ui } from '#lib/stores/ui.svelte.ts';
+
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
@@ -206,7 +207,7 @@ export function createShellCommands(shell: EditorShell) {
 			scope: 'global',
 			args: noArgs,
 			run: () => {
-				ui.openFeedback();
+				openFeedback();
 				return ok();
 			}
 		}),

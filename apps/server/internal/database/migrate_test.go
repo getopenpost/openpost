@@ -25,8 +25,9 @@ import (
 // review_link_events (0102), person_notes (0104), link_site_icons (0105), rendition_first_comments and
 // former_first_comments (0111), five external post comments tables (0114),
 // analytics_account_daily_reports (0115), two founder chat tables (0116), and
-// nine operator tables plus inbox and organization views (0117-0120).
-const v8Tables = 260
+// nine operator tables plus inbox and organization views (0117-0120), three
+// email tables (0121) and the GitHub sync checkpoint (0122).
+const v8Tables = 261
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()

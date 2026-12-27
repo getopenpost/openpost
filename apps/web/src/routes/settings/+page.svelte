@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { isHostedEdition } from '#lib/edition.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { get } from 'svelte/store';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -15,6 +15,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
+		isOwnerTab,
 		getSettingsDestination,
 		normalizeSettingsTab,
 		ownsAnyOrganization,
@@ -32,6 +33,9 @@
 	import SaveIndicator from '#lib/components/save-indicator.svelte';
 	import { SettingsAutosave, setSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
 
+	import type { OwnerView } from '#lib/components/settings/owner/Console.svelte';
+
+	const loadOwner = () => import('#lib/components/settings/owner/Console.svelte');
 	const settingsPanelLoaders = {
 		profile: () => import('#lib/components/settings/ProfileSettingsTab.svelte'),
 		preferences: () => import('#lib/components/settings/PreferencesSettingsTab.svelte'),
@@ -51,7 +55,14 @@
 		sso: () => import('#lib/components/organization-sso-settings.svelte'),
 		audit: () => import('#lib/components/organization-audit-settings.svelte'),
 		ownership: () => import('#lib/components/organization-ownership-settings.svelte'),
-		owner: () => import('#lib/components/settings/owner/Console.svelte'),
+		owner: loadOwner,
+		'owner-customers': loadOwner,
+		'owner-inbox': loadOwner,
+		'owner-feedback': loadOwner,
+		'owner-issues': loadOwner,
+		'owner-billing': loadOwner,
+		'owner-coupons': loadOwner,
+		'owner-activity': loadOwner,
 		instance: () => import('#lib/components/settings/InstanceSettingsTab.svelte'),
 		configuration: () => import('#lib/components/instance-configuration.svelte'),
 		'ai-prompts': () => import('#lib/components/instance-ai-prompts.svelte'),
@@ -84,7 +95,41 @@
 	const requestedTab = $derived(
 		page.url.searchParams.get('tab') || page.url.hash.replace(/^#/, '') || null
 	);
-	const activeSettingsTab = $derived(normalizeSettingsTab(requestedTab, settingsAccess));
+	// Preserve existing links from Instance users to a specific customer.
+	const legacyCustomer = $derived(
+		requestedTab === 'owner' && page.url.searchParams.get('section') === 'customers'
+	);
+	const activeSettingsTab = $derived(
+		normalizeSettingsTab(legacyCustomer ? 'owner-customers' : requestedTab, settingsAccess)
+	);
+
+	let ownerJump = $state.raw<{ key: string; actor: string; view: OwnerView }>();
+	function openOwner(view: OwnerView) {
+		const key = crypto.randomUUID();
+		ownerJump = { key, actor: authState.user?.id ?? '', view };
+		void goto(resolve('/settings') + '?tab=' + view.tab, { state: { ownerJump: key } });
+	}
+	// A prepared reply is for this visit only. Do not replay it on browser Forward.
+	afterNavigate(({ shallow }) => {
+		if (!shallow && ownerJump?.key !== page.state.ownerJump) ownerJump = undefined;
+	});
+
+	const ownerView = $derived.by((): OwnerView | undefined => {
+		if (!settingsAccess.cloudOwner || !isOwnerTab(activeSettingsTab)) return;
+		// Read the handoff only after the router switches pages, never while leaving a draft.
+		const jump = untrack(() => ownerJump);
+		if (
+			jump &&
+			jump.key === page.state.ownerJump &&
+			jump.actor === authState.user?.id &&
+			jump.view.tab === activeSettingsTab
+		)
+			return jump.view;
+		return {
+			tab: activeSettingsTab,
+			userId: legacyCustomer ? (page.url.searchParams.get('user') ?? undefined) : undefined
+		};
+	});
 	// With no room for the rail, Settings opens on its list and each panel leads back to it.
 	const railFits = new MediaQuery('min-width: 80rem', true);
 	const showIndex = $derived(!railFits.current && !requestedTab);
@@ -406,14 +451,14 @@
 									onDeleted={() => goto(resolve('/'))}
 								/>
 							{/if}
-						{:else if settingsAccess.cloudOwner && activeSettingsTab === 'owner'}
-							{#if panels.owner}
-								{@const OwnerConsole = panels.owner.default}
-								{@const initialUser =
-									page.url.searchParams.get('section') === 'customers'
-										? (page.url.searchParams.get('user') ?? undefined)
-										: undefined}
-								{#key authState.user?.id + ':' + initialUser}<OwnerConsole {initialUser} />{/key}
+						{:else if ownerView}
+							{@const ownerPanel = panels[ownerView.tab]}
+							{#if ownerPanel}
+								{@const OwnerConsole = ownerPanel.default}
+								{#key [authState.user?.id, ownerView.tab, page.state.ownerJump, legacyCustomer && ownerView.userId].join(':')}<OwnerConsole
+										view={ownerView}
+										onNavigate={openOwner}
+									/>{/key}
 							{/if}
 						{:else if authState.user?.is_admin && activeSettingsTab === 'instance'}
 							{#if panels['instance']}

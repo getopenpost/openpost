@@ -4,8 +4,8 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
-	import * as Popover from '@openpost/ui/components/popover';
+	import AppSelect from '#lib/components/app-select.svelte';
+
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDateTime, formatRelativeTime } from '#lib/relative-time.ts';
@@ -16,7 +16,8 @@
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import InboxThread from './InboxThread.svelte';
 	import {
-		priorities,
+		priorityOptions,
+		statusOption,
 		priorityLabel,
 		statusLabel,
 		statuses,
@@ -108,8 +109,13 @@
 				>
 				<h3 class="font-medium">{m.owner_inbox_pick()}</h3>
 			{/if}
-			<div class="min-w-0 grow basis-48">
+			<div class="relative min-w-0 grow basis-48">
+				<ThemeIcon
+					role="search"
+					class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
 				<Input
+					class="ps-9"
 					bind:ref={input}
 					type="search"
 					bind:value={search}
@@ -119,47 +125,33 @@
 				/>
 			</div>
 			{#if !finding}
-				<Popover.Root>
-					<Popover.Trigger>
-						{#snippet child({ props })}
-							<Button {...props} variant="outline"
-								><ThemeIcon role="filter" />{m.common_filters()}{#if filtered}
-									({Number(status !== 'all') + Number(!!priority)}){/if}</Button
-							>
-						{/snippet}
-					</Popover.Trigger>
-					<Popover.Content align="end" class="grid w-64 max-w-[calc(100vw-2rem)] gap-3">
-						<label class="grid min-w-0 gap-1 text-sm"
-							>{m.common_status()}
-							<NativeSelect bind:value={status} onchange={() => (offset = 0)}>
-								{#each filters as value (value)}
-									<option {value}>{statusLabel(value)}</option>
-								{/each}
-							</NativeSelect>
-						</label>
-						<label class="grid min-w-0 gap-1 text-sm"
-							>{m.owner_inbox_priority()}
-							<NativeSelect bind:value={priority} onchange={() => (offset = 0)}>
-								<option value="">{m.owner_inbox_all_priorities()}</option>
-								{#each priorities as value (value)}<option {value}>{priorityLabel(value)}</option
-									>{/each}
-							</NativeSelect>
-						</label>
-						{#if filtered}<Button variant="ghost" onclick={clearFilters}
-								>{m.common_clear_filters()}</Button
-							>{/if}
-					</Popover.Content>
-				</Popover.Root>
 				<Button variant="focal" onclick={() => chooseCustomer(true)}
 					><ThemeIcon role="send" />{m.notifications_event_new_message()}</Button
 				>
 			{/if}
 		</div>
-		{#if !finding && filtered}
-			<div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-				{#if status !== 'all'}<span>{statusLabel(status)}</span>{/if}
-				{#if priority}<span>{priorityLabel(priority)}</span>{/if}
-				<Button variant="ghost" size="sm" onclick={clearFilters}>{m.common_clear_filters()}</Button>
+		{#if !finding}
+			<div class="flex flex-wrap items-center gap-2">
+				<AppSelect
+					class="min-w-0 flex-[1_1_11rem]"
+					ariaLabel={m.common_status()}
+					bind:value={status}
+					onValueChange={() => (offset = 0)}
+					options={filters.map(statusOption)}
+				/>
+				<AppSelect
+					class="min-w-0 flex-[1_1_11rem]"
+					ariaLabel={m.owner_inbox_priority()}
+					bind:value={priority}
+					onValueChange={() => (offset = 0)}
+					options={[
+						{ value: '', label: m.owner_inbox_all_priorities(), icon: 'sort' },
+						...priorityOptions()
+					]}
+				/>
+				{#if filtered}<Button variant="ghost" size="sm" onclick={clearFilters}
+						><ThemeIcon role="close" />{m.common_clear_filters()}</Button
+					>{/if}
 			</div>
 		{/if}
 		{#if list.isError}
@@ -209,7 +201,7 @@
 									{/if}
 								</span>
 							{/snippet}
-							{#snippet detail()}<bdi
+							{#snippet detail()}<bdi dir="auto" class="block truncate text-ui-start"
 									>{finding || !person.last_message ? person.email : person.last_message}</bdi
 								>{/snippet}
 						</ItemRow>

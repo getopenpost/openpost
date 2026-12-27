@@ -146,7 +146,8 @@ it('limits payment and access actions to the selected owned organization and che
 	expect(post).not.toHaveBeenCalled();
 	await button(m.common_close()).click();
 	await grant.click();
-	await page.getByRole('combobox', { name: m.common_plan() }).selectOptions('agency');
+	await page.getByRole('button', { name: m.common_plan() }).click();
+	await page.getByRole('option', { name: m.settings_plan_agency() }).click();
 	await confirm(m.owner_customer_grant());
 	await expect.poll(() => post.mock.calls.length).toBe(1);
 	expect(post.mock.calls[0][1]).toEqual({

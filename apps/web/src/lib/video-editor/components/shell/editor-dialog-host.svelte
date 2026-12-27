@@ -3,6 +3,7 @@
 	and then stays mounted, so closing keeps its animation and state.
 -->
 <script lang="ts">
+	import { openFeedback } from '#lib/feedback-label.ts';
 	import { onMount } from 'svelte';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
@@ -31,7 +32,7 @@
 	function onFeedbackShortcut(event: KeyboardEvent) {
 		if (!isFeedbackShortcut(event)) return;
 		event.preventDefault();
-		ui.openFeedback();
+		openFeedback();
 	}
 
 	// Fetch the dialogs opened from shortcuts while the editor is idle, so

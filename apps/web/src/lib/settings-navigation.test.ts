@@ -94,14 +94,29 @@ describe('settings destinations by role', () => {
 			cloudOwner: true,
 			hostedBilling: true
 		});
-		expect(visible(configured)).toContain('owner');
+		const tabs = getSettingsDestinations(configured)
+			.filter((page) => page.group === 'openpost')
+			.map((page) => page.id);
+		expect(tabs).toEqual([
+			'owner',
+			'owner-customers',
+			'owner-inbox',
+			'owner-feedback',
+			'owner-issues',
+			'owner-billing',
+			'owner-coupons',
+			'owner-activity'
+		]);
+		for (const tab of tabs) expect(normalizeSettingsTab(tab, configured)).toBe(tab);
 		for (const denied of [
 			{ ...configured, instanceAdmin: false },
 			{ ...configured, cloudOwner: false },
 			{ ...configured, hostedBilling: false }
 		]) {
-			expect(visible(denied)).not.toContain('owner');
-			expect(normalizeSettingsTab('owner', denied)).not.toBe('owner');
+			for (const tab of tabs) {
+				expect(visible(denied)).not.toContain(tab);
+				expect(normalizeSettingsTab(tab, denied)).not.toBe(tab);
+			}
 		}
 	});
 

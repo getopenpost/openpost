@@ -32,13 +32,13 @@ func RecordSample(ctx context.Context, db bun.IDB, in Input, installation string
 		var id string
 		if err := tx.NewRaw(`
             INSERT INTO owner_issues AS i
-              (source,dedupe_key,title,summary,category,version,priority,occurrences,first_seen,last_seen)
-            VALUES ('diagnostic',?,?,?,?,?,?,0,?,?)
+              (source,dedupe_key,title,summary,category,version,priority,source_priority,occurrences,first_seen,last_seen)
+            VALUES ('diagnostic',?,?,?,?,?,?,?,0,?,?)
             ON CONFLICT (source,dedupe_key) DO UPDATE SET
               first_seen = LEAST(i.first_seen,excluded.first_seen),
               last_seen = GREATEST(i.last_seen,excluded.last_seen),
               version = CASE WHEN excluded.last_seen >= i.last_seen THEN excluded.version ELSE i.version END
-            RETURNING id`, in.DedupeKey, in.Title, in.Summary, in.Category, in.Version, in.Priority, in.FirstSeen, in.LastSeen).Scan(ctx, &id); err != nil {
+            RETURNING id`, in.DedupeKey, in.Title, in.Summary, in.Category, in.Version, in.Priority, in.Priority, in.FirstSeen, in.LastSeen).Scan(ctx, &id); err != nil {
 			return err
 		}
 		var knownInstall, knownVersion bool

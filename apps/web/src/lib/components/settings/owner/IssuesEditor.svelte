@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { issueOptions } from '#lib/query/owner-issues.ts';
-	import { onDestroy, type Snippet } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import * as Panel from '@openpost/ui/components/panel';
@@ -27,30 +28,28 @@
 		feedback,
 		id,
 		userId,
-		onCustomer,
-		tools
+		onCustomer
 	}: {
 		open: boolean;
 		feedback: boolean;
 		id: string;
 		userId?: string;
 		onCustomer: (id: string) => void;
-		tools?: Snippet<[string]>;
 	} = $props();
 
 	const newLabel = $derived(feedback ? m.owner_inbox_feedback() : m.owner_issues_new());
 	const cache = useQueryClient();
 	const changes = getOptionalUnsavedChanges();
 	const key = $props.id();
-	const detail = createQuery(() => issueOptions(id, open));
-	const issue = $derived(detail.isError ? undefined : detail.data?.issue);
+	const detail = createQuery(() => ({ ...issueOptions(id, open), refetchInterval: 30_000 }));
+	const issue = $derived(detail.data?.issue);
 	let title = $state('');
 	let text = $state('');
 	let priority = $state('');
 	let status = $state('');
 	let saving = $state(false);
 	let error = $state('');
-	const changedPriority = $derived(priority && priority !== (issue?.priority ?? 'normal'));
+	const changedPriority = $derived(priority && priority !== (issue?.priority ?? 'automatic'));
 	const changedState = $derived(status && status !== issue?.state);
 	const dirty = $derived(
 		Boolean(open && (title.trim() || text.trim() || changedPriority || changedState))
@@ -63,6 +62,21 @@
 	$effect(() => {
 		if (!open) title = text = priority = status = error = '';
 	});
+
+	function reason(choice: string) {
+		switch (choice) {
+			case 'blocked':
+				return m.owner_blocked();
+			case 'risk':
+				return m.owner_risk();
+			case 'workaround':
+				return m.owner_workaround();
+			case 'reach':
+				return m.owner_reach();
+			default:
+				return m.owner_limited();
+		}
+	}
 
 	function mayClose() {
 		if (saving) return false;
@@ -98,7 +112,11 @@
 							state: changedState
 								? states().find((item) => item.value === status)?.value
 								: undefined,
-							priority: changedPriority ? level : undefined,
+							priority: changedPriority
+								? priority === 'automatic'
+									? 'automatic'
+									: level
+								: undefined,
 							note: text.trim() || undefined
 						}
 					})
@@ -107,7 +125,7 @@
 							feedback,
 							title: title.trim(),
 							summary: text.trim(),
-							priority: level ?? 'normal',
+							priority: level,
 							user_id: userId || undefined
 						}
 					});
@@ -161,7 +179,8 @@
 							>
 						{/snippet}
 					</InlineNotice>
-				{:else if id && !issue}
+				{/if}
+				{#if id && !issue && !detail.isError}
 					<PageLoading label={m.owner_issues_loading()} />
 				{:else if issue}
 					<div class="min-w-0 space-y-2">
@@ -213,7 +232,7 @@
 							{/each}
 						</details>
 					{/if}
-					{#if issue.external_url || issue.user_id || tools}
+					{#if issue.external_url || issue.user_id}
 						<div class="flex min-w-0 flex-wrap gap-2">
 							{#if issue.external_url}
 								<Button
@@ -228,7 +247,6 @@
 									>{m.owner_inbox_profile()}</Button
 								>
 							{/if}
-							{@render tools?.(issue.id)}
 						</div>
 					{/if}
 				{/if}
@@ -250,8 +268,13 @@
 								{#snippet children(field)}
 									<AppSelect
 										id={field.id}
-										options={[...priorities()]}
-										value={priority || issue?.priority || 'normal'}
+										options={issue && !issue.priority_override
+											? priorities()
+											: [
+													{ value: 'automatic', label: m.image_ai_automatic(), icon: 'sparkles' },
+													...priorities()
+												]}
+										value={priority || issue?.priority || 'automatic'}
 										onValueChange={(value) => (priority = value)}
 									/>
 								{/snippet}
@@ -269,6 +292,17 @@
 								</FormField>
 							{/if}
 						</div>
+						{#if issue && !changedPriority && (issue.priority_override || issue.priority_reason)}
+							<p class="flex items-start gap-1.5 text-xs text-muted-foreground">
+								<ThemeIcon
+									role={issue.priority_override ? 'edit' : 'sparkles'}
+									class="mt-0.5 size-3.5 shrink-0"
+								/>
+								{#if issue.priority_override}{m.owner_manual_priority()}{:else if issue.priority_reason}
+									{m.owner_auto_priority()} · {reason(issue.priority_reason)}
+								{/if}
+							</p>
+						{/if}
 						<FormField id={key + '-text'} label={id ? m.owner_inbox_note() : m.common_details()}>
 							{#snippet children(field)}
 								<Textarea id={field.id} bind:value={text} maxlength={4000} rows={3} dir="auto" />

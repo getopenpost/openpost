@@ -32,7 +32,6 @@ func RegisterOwner(api huma.API, db *bun.DB, auth middleware.Authenticator, edit
 	h.registerInbox(api)
 	h.registerBilling(api)
 	h.registerIssues(api)
-	h.registerTriage(api)
 }
 
 func isOwnerSession(ctx context.Context, id string) bool {

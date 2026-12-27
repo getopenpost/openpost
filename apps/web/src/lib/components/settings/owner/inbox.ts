@@ -1,3 +1,4 @@
+import type { FieldOption } from '@openpost/ui/components/select';
 import { m } from '#lib/paraglide/messages.js';
 
 import type { Filter, Person, Priority, Thread } from '#lib/query/owner-inbox.ts';
@@ -36,6 +37,19 @@ export function statusLabel(value: Person['status'] | Filter) {
 	}
 }
 
+export function statusOption(value: Filter | Person['status']): FieldOption {
+	const icon = {
+		all: 'filter',
+		customers: 'users',
+		reminders: 'notification',
+		needs_reply: 'reply',
+		waiting: 'time',
+		resolved: 'check',
+		none: 'inbox'
+	} as const;
+	return { value, label: statusLabel(value), icon: icon[value] };
+}
+
 export function timeline(pages: Thread[]) {
 	const events = pages
 		.slice()
@@ -45,4 +59,13 @@ export function timeline(pages: Thread[]) {
 			...page.notes.map((item) => ({ kind: 'note' as const, item }))
 		]);
 	return events.sort((a, b) => Date.parse(a.item.created_at) - Date.parse(b.item.created_at));
+}
+
+export function priorityOptions() {
+	return [
+		{ value: 'urgent', icon: 'notification', tone: 'danger', label: priorityLabel('urgent') },
+		{ value: 'high', icon: 'arrow-up', tone: 'warning', label: priorityLabel('high') },
+		{ value: 'normal', icon: 'remove', label: priorityLabel('normal') },
+		{ value: 'low', icon: 'arrow-down', label: priorityLabel('low') }
+	] as const;
 }

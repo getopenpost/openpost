@@ -1,28 +1,17 @@
 package handlers
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
-	"github.com/openpost/backend/internal/ai"
 	"github.com/openpost/backend/internal/services/entitlements"
-	"github.com/openpost/backend/internal/services/ownerissues"
 	"github.com/stretchr/testify/require"
 )
-
-type testOwnerAI struct{ input string }
-
-func (a *testOwnerAI) Evaluate(_ context.Context, r ai.EvaluationRequest) (ai.EvaluationResult, error) {
-	a.input = string(r.State)
-	return ai.EvaluationResult{Answers: map[string]ai.Answer{"priority": {Kind: ai.QuestionChoice, Choice: "high"}, "reason": {Kind: ai.QuestionChoice, Choice: "blocked"}}}, nil
-}
 
 func TestOwnerConsole(t *testing.T) {
 	s := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
@@ -31,7 +20,7 @@ func TestOwnerConsole(t *testing.T) {
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("test", "1"))
 	h.registerCustomers(api)
-	h.registerTriage(api)
+	h.registerIssues(api)
 	s.echo = e
 	const prefix = "/api/v1/admin/owner"
 	get := func(path string) string {
@@ -111,16 +100,7 @@ func TestOwnerConsole(t *testing.T) {
 	act("user-2", "clear_grant", "organization-1", 204)
 	act("user-2", "revoke_sessions", "", 204)
 	require.Contains(t, get("/audit"), "requested support")
-	exec("INSERT INTO owner_issues(id,title,source,dedupe_key,summary,impact) VALUES ('issue','private title','feedback','a','private message',3)")
-	model := new(testOwnerAI)
-	h.evaluator = model
-	h.model = "mock"
-	r := s.post(t, prefix+"/issues/issue/suggest", map[string]any{}, "web-token")
-	require.Equal(t, 200, r.Code, r.Body.String())
-	require.Contains(t, r.Body.String(), "blocked")
-	require.NotContains(t, model.input, "private")
-	require.Empty(t, overview().Body.Signals, "AI suggestion must not change priority")
-	require.Equal(t, 429, s.post(t, prefix+"/issues/issue/suggest", map[string]any{}, "web-token").Code)
+	require.Contains(t, get("/issues"), `"issues":[]`)
 }
 
 func TestOwnerDailyActivity(t *testing.T) {
@@ -167,40 +147,6 @@ func TestOwnerDailyActivity(t *testing.T) {
 	exec("UPDATE organization_members SET user_id='user-1' WHERE role='owner'")
 	want[0].Signups, want[13].Messages = 1, 2
 	require.Equal(t, want, read(), "operator-owned activity stays out after ownership transfer")
-}
-
-func TestOwnerGitHubPage(t *testing.T) {
-	s := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
-	h := &OwnerHandler{db: s.db}
-	ctx := t.Context()
-	page, err := h.storeGitHubPage(ctx, strings.NewReader(`[
- {"number":10,"title":"Fix blocked sign in","pull_request":{}},
- {"number":11,"title":"Cannot sign in","labels":[{"name":"enhancement"},{"name":"regression"}],"updated_at":"2026-03-19T13:00:00Z"},
- {"number":12,"title":"Unexpected access","labels":[{"name":"security"}],"updated_at":"2026-03-19T14:00:00Z"}
- ]`), true)
-	require.NoError(t, err)
-	require.Equal(t, 2, page.Body.Imported)
-	require.True(t, page.Body.More)
-	list := func() []ownerissues.OwnerIssue {
-		rows, _, err := ownerissues.List(ctx, s.db, ownerissues.Filter{Source: "github", State: "active"})
-		require.NoError(t, err)
-		return rows
-	}
-	rows := list()
-	require.Len(t, rows, 2)
-	require.Equal(t, "urgent", rows[0].Priority)
-	require.Equal(t, "high", rows[1].Priority)
-	require.Equal(t, "https://github.com/getopenpost/openpost/issues/11", rows[1].ExternalURL)
-	require.NoError(t, ownerissues.Triage(ctx, s.db, rows[0].ID, "user-1", ownerissues.OwnerIssueChange{Priority: "low"}))
-	_, err = h.storeGitHubPage(ctx, strings.NewReader(`[
- {"number":11,"title":"Cannot sign in","state":"closed","updated_at":"2026-03-20T13:00:00Z"},
- {"number":12,"title":"Access update","updated_at":"2026-03-20T14:00:00Z"}
- ]`), false)
-	require.NoError(t, err)
-	rows = list()
-	require.Len(t, rows, 1)
-	require.Equal(t, "low", rows[0].Priority)
-	require.Equal(t, "Access update", rows[0].Title)
 }
 
 func TestOwnerPostHog(t *testing.T) {

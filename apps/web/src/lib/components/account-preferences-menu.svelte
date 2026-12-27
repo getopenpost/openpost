@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import FeedbackIcon from './feedback-icon.svelte';
-	import { feedbackLabel } from '#lib/feedback-label.ts';
+
 	import { canInstallApp, installApp } from '#lib/pwa/install.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { goto } from '$app/navigation';
@@ -11,7 +12,7 @@
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { releases } from '#lib/stores/releases.svelte.ts';
-	import { ui } from '#lib/stores/ui.svelte.ts';
+
 	import { openDocs } from '#lib/docs-links.ts';
 	import { FEEDBACK_SHORTCUT, formatShortcut } from '#lib/shortcuts.ts';
 	let { onNavigate }: { onNavigate?: () => void } = $props();
@@ -73,14 +74,18 @@
 	<ThemeIcon role="external-link" class="ms-auto size-3.5 text-muted-foreground" />
 </DropdownMenu.Item>
 <DropdownMenu.Item
-	class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"
+	class="min-h-9 flex-nowrap gap-3 [@media(pointer:coarse)]:min-h-11"
 	onclick={() => {
 		onNavigate?.();
-		ui.openFeedback();
+		openFeedback();
 	}}
 >
-	<FeedbackIcon class="size-4 text-muted-foreground" />{feedbackLabel()}
-	<DropdownMenu.Shortcut>{formatShortcut(FEEDBACK_SHORTCUT)}</DropdownMenu.Shortcut>
+	<FeedbackIcon class="size-4 text-muted-foreground" /><span class="min-w-0 wrap-anywhere"
+		>{feedbackLabel()}</span
+	>
+	<DropdownMenu.Shortcut class="shrink-0 ps-0 pointer-coarse:hidden"
+		>{formatShortcut(FEEDBACK_SHORTCUT)}</DropdownMenu.Shortcut
+	>
 </DropdownMenu.Item>
 {#if $canInstallApp}
 	<DropdownMenu.Item

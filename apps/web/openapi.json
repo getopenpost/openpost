@@ -14591,6 +14591,13 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"github_synced_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"github_unavailable": {
+						"type": "boolean"
+					},
 					"issues": {
 						"items": {
 							"$ref": "#/components/schemas/OwnerIssue"
@@ -17875,6 +17882,9 @@
 					"admin": {
 						"type": "boolean"
 					},
+					"avatar_url": {
+						"type": "string"
+					},
 					"email": {
 						"type": "string"
 					},
@@ -18015,47 +18025,6 @@
 					}
 				},
 				"required": ["queued"],
-				"type": "object"
-			},
-			"OwnerGitHubInputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/OwnerGitHubInputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"page": {
-						"format": "int64",
-						"maximum": 1000,
-						"minimum": 1,
-						"type": "integer"
-					}
-				},
-				"required": ["page"],
-				"type": "object"
-			},
-			"OwnerGitHubOutputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/OwnerGitHubOutputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"imported": {
-						"format": "int64",
-						"type": "integer"
-					},
-					"more": {
-						"type": "boolean"
-					}
-				},
-				"required": ["imported", "more"],
 				"type": "object"
 			},
 			"OwnerInboxItem": {
@@ -18284,6 +18253,12 @@
 					"priority": {
 						"type": "string"
 					},
+					"priority_override": {
+						"type": "boolean"
+					},
+					"priority_reason": {
+						"type": "string"
+					},
 					"source": {
 						"type": "string"
 					},
@@ -18340,7 +18315,7 @@
 						"type": "string"
 					},
 					"priority": {
-						"enum": ["urgent", "high", "normal", "low"],
+						"enum": ["urgent", "high", "normal", "low", "automatic"],
 						"type": "string"
 					},
 					"state": {
@@ -18854,26 +18829,6 @@
 					}
 				},
 				"required": ["confirmation", "subscription", "action", "days"],
-				"type": "object"
-			},
-			"OwnerSuggestionOutputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/OwnerSuggestionOutputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"priority": {
-						"type": "string"
-					},
-					"reason": {
-						"type": "string"
-					}
-				},
-				"required": ["priority", "reason"],
 				"type": "object"
 			},
 			"OwnershipTransferResponse": {
@@ -40742,75 +40697,6 @@
 				"tags": ["Admin"]
 			}
 		},
-		"/admin/owner/github": {
-			"post": {
-				"operationId": "owner-import-github",
-				"requestBody": {
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/OwnerGitHubInputBody"
-							}
-						}
-					},
-					"required": true
-				},
-				"responses": {
-					"200": {
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/OwnerGitHubOutputBody"
-								}
-							}
-						},
-						"description": "OK"
-					},
-					"401": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unauthorized"
-					},
-					"403": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Forbidden"
-					},
-					"422": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unprocessable Entity"
-					},
-					"500": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Internal Server Error"
-					}
-				},
-				"summary": "Refresh public OpenPost issues",
-				"tags": ["Admin"]
-			}
-		},
 		"/admin/owner/inbox": {
 			"get": {
 				"operationId": "list-owner-inbox",
@@ -41749,76 +41635,6 @@
 					}
 				},
 				"summary": "Update triage or add a private note",
-				"tags": ["Admin"]
-			}
-		},
-		"/admin/owner/issues/{id}/suggest": {
-			"post": {
-				"operationId": "owner-suggest-triage",
-				"parameters": [
-					{
-						"in": "path",
-						"name": "id",
-						"required": true,
-						"schema": {
-							"maxLength": 96,
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/OwnerSuggestionOutputBody"
-								}
-							}
-						},
-						"description": "OK"
-					},
-					"401": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unauthorized"
-					},
-					"403": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Forbidden"
-					},
-					"422": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unprocessable Entity"
-					},
-					"500": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Internal Server Error"
-					}
-				},
-				"summary": "Suggest priority without changing an issue",
 				"tags": ["Admin"]
 			}
 		},

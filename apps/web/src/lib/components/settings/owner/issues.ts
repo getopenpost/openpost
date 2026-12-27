@@ -1,34 +1,26 @@
+export { priorityOptions as priorities } from './inbox.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocaleTag } from '#lib/i18n.ts';
 import type { components } from '#lib/api/types.js';
 
 export type Issue = components['schemas']['OwnerIssue'];
 
-export function priorities() {
-	return [
-		{ value: 'urgent', label: m.owner_inbox_urgent() },
-		{ value: 'high', label: m.common_high() },
-		{ value: 'normal', label: m.owner_inbox_normal() },
-		{ value: 'low', label: m.owner_inbox_low() }
-	] as const;
-}
-
 export function states() {
 	return [
-		{ value: 'open', label: m.owner_issues_open() },
-		{ value: 'acknowledged', label: m.owner_issues_acknowledged() },
-		{ value: 'watching', label: m.owner_issues_watching() },
-		{ value: 'resolved', label: m.owner_inbox_resolved() }
+		{ value: 'open', icon: 'inbox', label: m.owner_issues_open() },
+		{ value: 'acknowledged', icon: 'eye', label: m.owner_issues_acknowledged() },
+		{ value: 'watching', icon: 'notification', label: m.owner_issues_watching() },
+		{ value: 'resolved', icon: 'check', label: m.owner_inbox_resolved() }
 	] as const;
 }
 
 export function sources() {
 	return [
-		{ value: 'diagnostic', label: m.settings_instance_plan_self_hosted() },
-		{ value: 'cloud', label: m.owner_issues_cloud() },
-		{ value: 'github', label: m.owner_issues_github() },
-		{ value: 'posthog', label: m.owner_issues_posthog() },
-		{ value: 'manual', label: m.owner_issues_manual() }
+		{ value: 'diagnostic', icon: 'devices', label: m.settings_instance_plan_self_hosted() },
+		{ value: 'cloud', icon: 'workspace', label: m.owner_issues_cloud() },
+		{ value: 'github', icon: 'github', label: m.owner_issues_github() },
+		{ value: 'posthog', icon: 'analytics', label: m.owner_issues_posthog() },
+		{ value: 'manual', icon: 'edit', label: m.owner_issues_manual() }
 	] as const;
 }
 

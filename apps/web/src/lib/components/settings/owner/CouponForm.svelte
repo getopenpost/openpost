@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -70,29 +70,38 @@
 			>
 			<div class="grid min-w-0 gap-3 @md:grid-cols-2">
 				<label class="grid min-w-0 gap-1"
-					>{m.owner_billing_type()}<NativeSelect bind:value={kind}
-						><option value="percentage">{m.owner_billing_percent()}</option><option value="flat"
-							>{m.owner_billing_fixed()}</option
-						></NativeSelect
-					></label
+					>{m.owner_billing_type()}<AppSelect
+						ariaLabel={m.owner_billing_type()}
+						bind:value={kind}
+						options={[
+							{ value: 'percentage', label: m.owner_billing_percent() },
+							{ value: 'flat', label: m.owner_billing_fixed() }
+						]}
+					/></label
 				>
 				<label class="grid min-w-0 gap-1"
 					>{m.owner_billing_amount()}<Input inputmode="decimal" bind:value={amount} /></label
 				>
 			</div>
 			<label class="grid min-w-0 gap-1"
-				>{m.owner_billing_price()}<NativeSelect bind:value={priceID}
-					>{#each prices as price (price.id)}<option value={price.id}
-							>{price.plan} · {periodLabel(price.period)} · {money(price.cents)}</option
-						>{/each}</NativeSelect
-				></label
+				>{m.owner_billing_price()}<AppSelect
+					ariaLabel={m.owner_billing_price()}
+					bind:value={priceID}
+					options={prices.map((price) => ({
+						value: price.id,
+						label: [price.plan, periodLabel(price.period), money(price.cents)].join(' · ')
+					}))}
+				/></label
 			>
 			<label class="grid min-w-0 gap-1"
-				>{m.owner_billing_duration()}<NativeSelect bind:value={periods}
-					>{#each [1, 3, 6, 0] as count (count)}<option value={count}
-							>{duration(offer.price.period, count)}</option
-						>{/each}</NativeSelect
-				></label
+				>{m.owner_billing_duration()}<AppSelect
+					ariaLabel={m.owner_billing_duration()}
+					bind:value={() => String(periods), (next) => (periods = Number(next))}
+					options={[1, 3, 6, 0].map((count) => ({
+						value: String(count),
+						label: duration(offer.price.period, count)
+					}))}
+				/></label
 			>
 			<div class="grid min-w-0 gap-3 @md:grid-cols-2">
 				<label class="grid min-w-0 gap-1"

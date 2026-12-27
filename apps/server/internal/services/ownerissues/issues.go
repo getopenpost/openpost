@@ -86,8 +86,8 @@ func Upsert(ctx context.Context, db bun.IDB, in Input) (string, error) {
 	var id string
 	err := db.NewRaw(`
         INSERT INTO owner_issues AS i
-          (source,dedupe_key,title,summary,external_url,category,version,user_id,priority,state,occurrences,impact,first_seen,last_seen)
-        VALUES (?,?,?,?,?,?,?,NULLIF(?,''),?,?,?,?,?,?)
+          (source,dedupe_key,title,summary,external_url,category,version,user_id,priority,source_priority,state,occurrences,impact,first_seen,last_seen)
+        VALUES (?,?,?,?,?,?,?,NULLIF(?,''),?,?,?,?,?,?,?)
         ON CONFLICT (source,dedupe_key) DO UPDATE SET
           first_seen = LEAST(i.first_seen, excluded.first_seen),
           last_seen = CASE WHEN ? THEN GREATEST(i.last_seen, excluded.last_seen) ELSE i.last_seen END,
@@ -98,7 +98,8 @@ func Upsert(ctx context.Context, db bun.IDB, in Input) (string, error) {
           external_url = CASE WHEN excluded.last_seen >= i.last_seen THEN excluded.external_url ELSE i.external_url END,
           category = CASE WHEN excluded.last_seen >= i.last_seen THEN excluded.category ELSE i.category END,
           version = CASE WHEN excluded.last_seen >= i.last_seen THEN excluded.version ELSE i.version END,
-          priority = CASE WHEN i.priority_override OR excluded.last_seen < i.last_seen THEN i.priority ELSE excluded.priority END,
+          source_priority = CASE WHEN excluded.last_seen < i.last_seen THEN i.source_priority ELSE excluded.priority END,
+          priority = CASE WHEN i.priority_override OR excluded.last_seen < i.last_seen OR i.source_priority=excluded.priority THEN i.priority ELSE excluded.priority END,
           state = CASE
             WHEN i.state='resolved' AND ((? AND excluded.last_seen > i.last_seen) OR excluded.impact > i.impact OR
               (excluded.last_seen > i.last_seen AND excluded.version <> '' AND excluded.version <> i.version)) THEN 'open'
@@ -106,7 +107,7 @@ func Upsert(ctx context.Context, db bun.IDB, in Input) (string, error) {
             ELSE excluded.state END,
           updated_at = now()
         RETURNING id`, in.Source, in.DedupeKey, in.Title, in.Summary, in.ExternalURL, in.Category, in.Version, in.UserID,
-		in.Priority, in.State, max(1, in.Occurrences), in.Impact, in.FirstSeen, in.LastSeen, hasLastSeen, in.Resurfaced).Scan(ctx, &id)
+		in.Priority, in.Priority, in.State, max(1, in.Occurrences), in.Impact, in.FirstSeen, in.LastSeen, hasLastSeen, in.Resurfaced).Scan(ctx, &id)
 	return id, err
 }
 

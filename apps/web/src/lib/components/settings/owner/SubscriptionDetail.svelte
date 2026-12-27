@@ -2,7 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { client } from '#lib/api/client.ts';
@@ -151,11 +151,15 @@
 			{:else if reviewing}
 				{#if sub.action === 'extend_trial'}
 					<label class="grid min-w-0 gap-1"
-						>{m.owner_billing_extra()}<NativeSelect bind:value={days} disabled={busy}
-							>{#each [3, 7, 14] as count (count)}<option value={count}
-									>{m.public_profile_days_many({ count })}</option
-								>{/each}</NativeSelect
-						></label
+						>{m.owner_billing_extra()}<AppSelect
+							ariaLabel={m.owner_billing_extra()}
+							bind:value={() => String(days), (next) => (days = Number(next))}
+							disabled={busy}
+							options={[3, 7, 14].map((count) => ({
+								value: String(count),
+								label: m.public_profile_days_many({ count })
+							}))}
+						/></label
 					>
 					<p aria-live="polite">
 						{m.owner_billing_new_charge({

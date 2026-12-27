@@ -57,7 +57,8 @@ it('reviews the exact annual offer and drafts only after Paddle confirms creatio
 	await page.getByLabelText('Coupon code').fill('back20');
 	await expect.element(page.getByText('$23.20', { exact: true })).toBeVisible();
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
-	await page.getByLabelText('Plan and price').selectOptions('pri_year');
+	await page.getByRole('button', { name: 'Plan and price' }).click();
+	await page.getByRole('option', { name: /Annual/ }).click();
 	await page.getByLabelText(/Redeem by/).fill('2032-01-31');
 	await page.getByRole('button', { name: 'Review coupon' }).click();
 	await expect.element(page.getByText('First 3 years')).toBeVisible();

@@ -15,6 +15,8 @@ const (
 	TypeStorageDelete           = "storage_delete"
 	TypeFeedbackDelivery        = "deliver_feedback"
 	TypeFounderMessage          = "deliver_founder_message"
+	TypeOwnerGitHub             = "sync_owner_github"
+	TypeOwnerTriage             = "triage_owner_issues"
 	TypeOwnerEmail              = "deliver_owner_email"
 	TypeFeedbackChatSync        = "sync_feedback_chat"
 	TypeWaitlistNotification    = "waitlist_notification"
@@ -72,6 +74,7 @@ const (
 	ExecuteStorageDelete         ExecutionKind = "storage_delete"
 	ExecuteFeedback              ExecutionKind = "feedback"
 	ExecuteFounderMessage        ExecutionKind = "founder_message"
+	ExecuteOwnerIssues           ExecutionKind = "owner_issues"
 	ExecuteOwnerEmail            ExecutionKind = "owner_email"
 	ExecuteFeedbackChatSync      ExecutionKind = "feedback_chat_sync"
 	ExecuteWaitlist              ExecutionKind = "waitlist"
@@ -230,6 +233,14 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeFeedbackDelivery: definition(TypeFeedbackDelivery, 3, ExecuteFeedback, FailureDefault, RecoveryRequeue),
 	TypeFounderMessage:   definition(TypeFounderMessage, 5, ExecuteFounderMessage, FailureDefault, RecoveryRequeue),
 	TypeOwnerEmail:       definition(TypeOwnerEmail, 5, ExecuteOwnerEmail, FailureDefault, RecoveryRequeue),
+	TypeOwnerGitHub: {
+		Type: TypeOwnerGitHub, DefaultMaxAttempts: 1, Recurrence: 5 * time.Minute,
+		Execution: ExecuteOwnerIssues, Failure: FailureDefault, Recovery: RecoveryRequeue,
+	},
+	TypeOwnerTriage: {
+		Type: TypeOwnerTriage, DefaultMaxAttempts: 1, Recurrence: time.Minute,
+		Execution: ExecuteOwnerIssues, Failure: FailureDefault, Recovery: RecoveryRequeue,
+	},
 	TypeFeedbackChatSync: {
 		Type: TypeFeedbackChatSync, DefaultMaxAttempts: 3, Recurrence: 10 * time.Second,
 		Execution: ExecuteFeedbackChatSync, Failure: FailureDefault, Recovery: RecoveryRequeue,
@@ -339,6 +350,8 @@ var (
 		TypeMessageSend:             2 * time.Minute,
 		TypeFounderMessage:          time.Minute,
 		TypeOwnerEmail:              time.Minute,
+		TypeOwnerGitHub:             55 * time.Second,
+		TypeOwnerTriage:             75 * time.Second,
 		TypeFeedbackChatSync:        45 * time.Second,
 		TypeEngagementAction:        2 * time.Minute,
 		TypeEngagementCommentTriage: 30 * time.Second,
@@ -349,6 +362,8 @@ var (
 		TypeMessageSend:             LaneInboxSend,
 		TypeFounderMessage:          LaneInboxSend,
 		TypeOwnerEmail:              LaneInboxSend,
+		TypeOwnerGitHub:             LaneCollection,
+		TypeOwnerTriage:             LaneCommentTriage,
 		TypeFeedbackChatSync:        LaneInboxCollection,
 		TypeEngagementAction:        LaneInboxSend,
 		TypeEngagementReviewAction:  LaneInboxSend,

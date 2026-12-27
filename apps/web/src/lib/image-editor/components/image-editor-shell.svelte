@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { feedbackLabel } from '#lib/feedback-label.ts';
+	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onMount, tick, untrack } from 'svelte';
@@ -44,7 +44,7 @@
 	import { isAbortError } from '#lib/errors.ts';
 	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
 	import ImageEditorMagicResizeDialog from './image-editor-magic-resize-dialog.svelte';
-	import { ui } from '#lib/stores/ui.svelte.ts';
+
 	import { auth } from '#lib/stores/auth.ts';
 	import { Input } from '@openpost/ui/components/input';
 	import ImageEditorCanvas from './image-editor-canvas.svelte';
@@ -2816,7 +2816,7 @@
 								</Menubar.Item>
 							{/each}
 							{#if !guestMode}
-								<Menubar.Item onSelect={() => ui.openFeedback()}>
+								<Menubar.Item onSelect={() => openFeedback()}>
 									<ThemeIcon role="feedback" />
 									{feedbackLabel()}
 								</Menubar.Item>
@@ -3064,7 +3064,7 @@
 							{#if !guestMode}
 								<DropdownMenu.Item
 									class="[@media(pointer:coarse)]:min-h-11"
-									onSelect={() => ui.openFeedback()}
+									onSelect={() => openFeedback()}
 								>
 									<ThemeIcon role="feedback" />
 									{feedbackLabel()}

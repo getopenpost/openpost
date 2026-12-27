@@ -3,7 +3,12 @@ import { m } from '#lib/paraglide/messages.js';
 import type { ThemeIconRole } from '@openpost/ui/themes/index';
 import { isSettingsTabAvailable } from '#lib/app-navigation.ts';
 
-export type SettingsDestinationGroup = 'you' | 'workspace' | 'organization' | 'instance';
+export type SettingsDestinationGroup =
+	| 'you'
+	| 'workspace'
+	| 'organization'
+	| 'instance'
+	| 'openpost';
 export type SettingsLoadingVariant = 'profile' | 'cards' | 'list' | 'form';
 
 /**
@@ -67,7 +72,37 @@ interface SettingsDestinationDefinition {
 	moved?: boolean;
 }
 
+function ownerPage<const ID extends string>(id: ID, label: () => string) {
+	return {
+		id,
+		label,
+		group: 'openpost',
+		loadingVariant: 'list',
+		access: 'instance-admin',
+		hostedOnly: true,
+		wide: true
+	} as const;
+}
+
+const ownerPages = [
+	ownerPage('owner', m.common_today),
+	ownerPage('owner-customers', m.owner_customers),
+	ownerPage('owner-inbox', m.common_inbox),
+	ownerPage('owner-feedback', m.review_feedback),
+	ownerPage('owner-issues', m.owner_issues),
+	ownerPage('owner-billing', m.settings_billing),
+	ownerPage('owner-coupons', m.owner_coupons),
+	ownerPage('owner-activity', m.owner_changes)
+];
+
+export type OwnerTab = (typeof ownerPages)[number]['id'];
+
+export function isOwnerTab(id: SettingsTabID): id is OwnerTab {
+	return ownerPages.some((entry) => entry.id === id);
+}
+
 const settingsDestinationDefinitions = [
+	...ownerPages,
 	{
 		id: 'profile',
 		group: 'you',
@@ -189,15 +224,6 @@ const settingsDestinationDefinitions = [
 		access: 'organization-owner'
 	},
 	{
-		id: 'owner',
-		group: 'instance',
-		label: m.owner_console,
-		loadingVariant: 'list',
-		access: 'instance-admin',
-		hostedOnly: true,
-		wide: true
-	},
-	{
 		id: 'instance',
 		group: 'instance',
 		label: m.settings_instance_status_tab,
@@ -294,7 +320,7 @@ function meetsAccess(access: SettingsDestinationAccess, context: SettingsAccess)
 }
 
 function isVisible(destination: DeclaredSettingsDestination, context: SettingsAccess): boolean {
-	if (destination.id === 'owner')
+	if (destination.group === 'openpost')
 		return Boolean(context.instanceAdmin && context.hostedBilling && context.cloudOwner);
 	if ('moved' in destination && destination.moved) return false;
 	if ('hostedOnly' in destination && destination.hostedOnly && !context.hostedBilling) return false;
@@ -415,7 +441,14 @@ export const settingsDestinationIcons = {
 	ownership: 'organization',
 	people: 'users',
 	branding: 'appearance',
-	owner: 'security',
+	owner: 'analytics',
+	'owner-customers': 'users',
+	'owner-inbox': 'inbox',
+	'owner-feedback': 'feedback',
+	'owner-issues': 'controls',
+	'owner-billing': 'billing',
+	'owner-coupons': 'tag',
+	'owner-activity': 'history',
 	instance: 'storage',
 	configuration: 'settings',
 	'ai-prompts': 'sparkles',

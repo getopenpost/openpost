@@ -4,7 +4,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import { client } from '#lib/api/client.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import RemoveMark from '#lib/components/remove-mark.svelte';
@@ -142,11 +142,12 @@
 			{#if review.action === 'grant'}
 				<label class="grid min-w-0 gap-1 text-sm">
 					{m.common_plan()}
-					<NativeSelect bind:value={plan} disabled={busy}>
-						{#each hostedPlanIDs as value (value)}
-							<option {value}>{planName(value)}</option>
-						{/each}
-					</NativeSelect>
+					<AppSelect
+						ariaLabel={m.common_plan()}
+						bind:value={plan}
+						disabled={busy}
+						options={hostedPlanIDs.map((value) => ({ value, label: planName(value) }))}
+					/>
 				</label>
 			{/if}
 			<label class="grid min-w-0 gap-1 text-sm">

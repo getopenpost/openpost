@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import { segments } from '@openpost/ui/motion';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { tick, untrack } from 'svelte';
 	import { isHostedEdition } from '#lib/edition.ts';
-	import { feedbackLabel } from '#lib/feedback-label.ts';
+
 	import { errorStatus, toUserMessage } from '#lib/errors.ts';
 	import { createFounderChat } from '#lib/query/founder-chat.svelte.ts';
 	import FounderHistory from './founder-history.svelte';
@@ -151,7 +152,7 @@
 	function onkeydown(event: KeyboardEvent) {
 		if (!isFeedbackShortcut(event)) return;
 		event.preventDefault();
-		ui.openFeedback();
+		openFeedback();
 	}
 
 	function handleOpenChange(isOpen: boolean) {

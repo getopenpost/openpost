@@ -3,6 +3,7 @@ package ownerissues
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -11,21 +12,23 @@ import (
 )
 
 type OwnerIssue struct {
-	ID          string    `json:"id"`
-	Source      string    `json:"source"`
-	Title       string    `json:"title"`
-	Summary     string    `json:"summary"`
-	Category    string    `json:"category"`
-	Version     string    `json:"version"`
-	ExternalURL string    `json:"external_url"`
-	UserID      string    `json:"user_id"`
-	UserName    string    `json:"user_name"`
-	Priority    string    `json:"priority"`
-	State       string    `json:"state"`
-	Occurrences int       `json:"occurrences"`
-	Impact      int       `json:"impact"`
-	FirstSeen   time.Time `json:"first_seen"`
-	LastSeen    time.Time `json:"last_seen"`
+	ID               string    `json:"id"`
+	Source           string    `json:"source"`
+	Title            string    `json:"title"`
+	Summary          string    `json:"summary"`
+	Category         string    `json:"category"`
+	Version          string    `json:"version"`
+	ExternalURL      string    `json:"external_url"`
+	UserID           string    `json:"user_id"`
+	UserName         string    `json:"user_name"`
+	Priority         string    `json:"priority"`
+	PriorityOverride bool      `json:"priority_override,omitempty"`
+	PriorityReason   string    `json:"priority_reason,omitempty"`
+	State            string    `json:"state"`
+	Occurrences      int       `json:"occurrences"`
+	Impact           int       `json:"impact"`
+	FirstSeen        time.Time `json:"first_seen"`
+	LastSeen         time.Time `json:"last_seen"`
 }
 
 type OwnerIssueNote struct {
@@ -59,7 +62,9 @@ func issues(db bun.IDB) *bun.SelectQuery {
 	return db.NewSelect().TableExpr("owner_issues AS i").
 		ColumnExpr("i.id,i.source,i.title,i.summary,i.category,i.version,i.external_url,i.user_id,i.priority,i.state,i.occurrences,i.impact,i.first_seen,i.last_seen").
 		ColumnExpr("COALESCE(NULLIF(u.display_name,''),u.username,'') AS user_name").
-		Join("LEFT JOIN users u ON u.id = i.user_id")
+		ColumnExpr("i.priority_override, coalesce(r.reason,'') AS priority_reason").
+		Join("LEFT JOIN users u ON u.id = i.user_id").
+		Join("LEFT JOIN owner_ai_reviews r ON r.issue_id=i.id AND NOT i.priority_override AND i.priority=r.priority AND r.signal=" + reviewSignal)
 }
 
 const PageSize = 40
@@ -134,13 +139,18 @@ func Create(ctx context.Context, db bun.IDB, operator string, in Input) (string,
 		if err != nil {
 			return err
 		}
+		if in.Priority != "" {
+			if _, err := tx.ExecContext(ctx, "UPDATE owner_issues SET priority_override=true,source_priority='normal' WHERE id=?", id); err != nil {
+				return err
+			}
+		}
 		return record(ctx, tx, id, operator, "")
 	})
 	return id, err
 }
 
 type OwnerIssueChange struct {
-	Priority string `json:"priority,omitempty" enum:"urgent,high,normal,low"`
+	Priority string `json:"priority,omitempty" enum:"urgent,high,normal,low,automatic"`
 	State    string `json:"state,omitempty" enum:"open,acknowledged,watching,resolved"`
 	Note     string `json:"note,omitempty" maxLength:"4000"`
 }
@@ -160,7 +170,17 @@ func Triage(ctx context.Context, db bun.IDB, id, operator string, c OwnerIssueCh
 		if c.State != "" {
 			state = c.State
 		}
-		if c.Priority != "" {
+		if c.Priority == "automatic" {
+			// Reuse a current assessment immediately. If none exists, show the
+			// source priority until the next sweep has reviewed the issue.
+			if err := tx.NewRaw(`SELECT CASE
+              WHEN i.source_priority='urgent' OR (i.source_priority='high' AND r.priority<>'urgent') THEN i.source_priority
+              ELSE coalesce(nullif(r.priority,''),i.source_priority) END
+              FROM owner_issues i LEFT JOIN owner_ai_reviews r ON r.issue_id=i.id AND r.signal=`+reviewSignal+`
+              WHERE i.id=?`, id).Scan(ctx, &priority); err != nil {
+				return err
+			}
+		} else if c.Priority != "" {
 			priority = c.Priority
 		}
 		if !validTriage(priority, state) {
@@ -168,8 +188,8 @@ func Triage(ctx context.Context, db bun.IDB, id, operator string, c OwnerIssueCh
 		}
 		if _, err := tx.ExecContext(ctx, `
             UPDATE owner_issues SET state=?,priority=?,updated_at=now(),
-              state_override=state_override OR ?,priority_override=priority_override OR ?
-            WHERE id=?`, state, priority, c.State != "", c.Priority != "", id); err != nil {
+              state_override=state_override OR ?,priority_override=(priority_override OR ?) AND NOT ?
+            WHERE id=?`, state, priority, c.State != "", c.Priority != "", c.Priority == "automatic", id); err != nil {
 			return err
 		}
 		return record(ctx, tx, id, operator, note)
@@ -191,4 +211,16 @@ func record(ctx context.Context, tx bun.Tx, id, operator, note string) error {
 		return sql.ErrNoRows
 	}
 	return err
+}
+
+// GitHubStatus reflects only complete syncs. A failed page never advances the
+// last successful timestamp, even when earlier pages were already committed.
+func GitHubStatus(ctx context.Context, db bun.IDB) (*time.Time, bool, error) {
+	var synced *time.Time
+	var unavailable bool
+	err := db.NewRaw("SELECT synced_at, retry_at IS NOT NULL FROM owner_github_sync").Scan(ctx, &synced, &unavailable)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	return synced, unavailable, err
 }

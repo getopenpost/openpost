@@ -86,6 +86,7 @@ import (
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/oauth2messaging"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/services/ownerissues"
 	"github.com/openpost/backend/internal/services/ownermail"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/planningruns"
@@ -1008,6 +1009,7 @@ func main() {
 			Workflows: workflowService, Feedback: feedbackService, Analytics: analyticsService,
 			// Every worker validates the complete lane. Without a sender, queued mail fails closed.
 			OwnerMail:      ownermail.New(ownerSender, db, cfg.PublicURL),
+			OwnerIssues:    ownerissues.NewAutomation(db, cfg.Edition, cfg.OwnerUserID, evaluator, cfg.EffectiveDecisionModel()),
 			YouTubeProfile: youtubeProfileService, Billing: billingService, Waitlist: waitlistService,
 			BotIngress: botIngressService, Engagement: engagementService, Messaging: messagingService,
 			Notifications: notificationService, OrganizationOwnership: organizationOwnershipService,

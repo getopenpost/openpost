@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { issueQueueOptions } from '#lib/query/owner-issues.ts';
-	import type { Snippet } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Button } from '@openpost/ui/components/button';
-	import * as Popover from '@openpost/ui/components/popover';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	import AppSelect from '#lib/components/app-select.svelte';
@@ -22,14 +21,12 @@
 		feedback,
 		userId,
 		onCustomer,
-		issueId,
-		tools
+		issueId
 	}: {
 		feedback: boolean;
 		userId?: string;
 		onCustomer: (userId: string) => void;
 		issueId?: string;
-		tools?: Snippet<[string]>;
 	} = $props();
 
 	let search = $state('');
@@ -40,9 +37,9 @@
 	let offset = $state(0);
 	let selected = $state('');
 	let open = $state(false);
-	const all = $derived({ value: 'all', label: m.common_all() });
+
 	const stateChoices = $derived([
-		{ value: 'active' as const, label: m.owner_issues_active() },
+		{ value: 'active' as const, icon: 'inbox' as const, label: m.owner_issues_active() },
 		...states()
 	]);
 	const count = $derived(
@@ -58,7 +55,7 @@
 		offset
 	});
 
-	const queue = createQuery(() => issueQueueOptions(query));
+	const queue = createQuery(() => ({ ...issueQueueOptions(query), refetchInterval: 60_000 }));
 
 	function show(id: string) {
 		selected = id;
@@ -103,52 +100,58 @@
 			onclear={() => (search = '')}
 			class="min-w-0 flex-[1_1_12rem]"
 		/>
-		<Popover.Root>
-			<Popover.Trigger>
-				{#snippet child({ props })}
-					<Button {...props} variant="outline">
-						<ThemeIcon role="filter" />{m.common_filters()}{#if count}
-							({count}){/if}
-					</Button>
-				{/snippet}
-			</Popover.Trigger>
-			<Popover.Content align="end" class="grid w-64 max-w-[calc(100vw-2rem)] gap-3">
-				{#if !feedback}
-					<div class="grid min-w-0 gap-1">
-						<span class="text-xs text-muted-foreground">{m.owner_issues_source()}</span>
-						<AppSelect
-							ariaLabel={m.owner_issues_source()}
-							options={[all, ...sources()]}
-							bind:value={source}
-							onValueChange={firstPage}
-						/>
-					</div>
-				{/if}
-				<div class="grid min-w-0 gap-1">
-					<span class="text-xs text-muted-foreground">{m.common_status()}</span>
-					<AppSelect
-						ariaLabel={m.common_status()}
-						options={[all, ...stateChoices]}
-						bind:value={status}
-						onValueChange={firstPage}
-					/>
-				</div>
-				<div class="grid min-w-0 gap-1">
-					<span class="text-xs text-muted-foreground">{m.owner_inbox_priority()}</span>
-					<AppSelect
-						ariaLabel={m.owner_inbox_priority()}
-						options={[all, ...priorities()]}
-						bind:value={priority}
-						onValueChange={firstPage}
-					/>
-				</div>
-				<Button variant="ghost" onclick={clearFilters}>{m.common_reset()}</Button>
-			</Popover.Content>
-		</Popover.Root>
 		<Button variant="outline" onclick={() => show('')}
-			>{feedback ? m.owner_inbox_feedback() : m.owner_issues_new()}</Button
+			><ThemeIcon role="add" />{feedback ? m.owner_inbox_feedback() : m.owner_issues_new()}</Button
 		>
 	</div>
+	<div class="flex flex-wrap items-center gap-2">
+		{#if !feedback}
+			<AppSelect
+				class="min-w-0 flex-[1_1_10rem]"
+				ariaLabel={m.owner_issues_source()}
+				options={[{ value: 'all', label: m.owner_filter_source(), icon: 'filter' }, ...sources()]}
+				bind:value={source}
+				onValueChange={firstPage}
+			/>
+		{/if}
+		<AppSelect
+			class="min-w-0 flex-[1_1_10rem]"
+			ariaLabel={m.common_status()}
+			options={[
+				{ value: 'all', label: m.settings_team_all_statuses(), icon: 'filter' },
+				...stateChoices
+			]}
+			bind:value={status}
+			onValueChange={firstPage}
+		/>
+		<AppSelect
+			class="min-w-0 flex-[1_1_10rem]"
+			ariaLabel={m.owner_inbox_priority()}
+			options={[
+				{ value: 'all', label: m.owner_inbox_all_priorities(), icon: 'sort' },
+				...priorities()
+			]}
+			bind:value={priority}
+			onValueChange={firstPage}
+		/>
+		{#if count}<Button variant="ghost" size="sm" onclick={clearFilters}
+				><ThemeIcon role="close" />{m.common_clear_filters()}</Button
+			>{/if}
+	</div>
+
+	{#if queue.data && !feedback && (source === 'all' || source === 'github')}
+		<p
+			class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+			class:text-warning-foreground={queue.data.github_unavailable}
+		>
+			<ThemeIcon role="github" class="size-3.5 shrink-0" />
+			{queue.data.github_unavailable
+				? m.owner_github_delayed()
+				: queue.data.github_synced_at
+					? m.owner_github_synced({ when: formatRelativeTime(queue.data.github_synced_at) })
+					: m.owner_github_syncing()}
+		</p>
+	{/if}
 
 	{#if queue.isError}
 		<InlineNotice tone="error" message={m.owner_issues_error()}>
@@ -156,14 +159,16 @@
 					>{m.common_retry()}</Button
 				>{/snippet}
 		</InlineNotice>
-	{:else if !queue.data}
+	{/if}
+	{#if !queue.data && !queue.isError}
 		<PageLoading label={m.owner_issues_loading()} />
-	{:else}
+	{:else if queue.data}
 		{#if queue.data.issues?.length}
 			<ItemList class="px-3">
 				{#each queue.data.issues as issue (issue.id)}
 					<ItemRow onclick={() => show(issue.id)} selected={open && selected === issue.id}>
 						{#snippet title()}
+							{@const level = priorities().find((item) => item.value === issue.priority)}
 							<span class="min-w-0 grow">
 								<span class="line-clamp-2 text-ui-start wrap-anywhere" dir="auto"
 									>{issue.title}</span
@@ -171,14 +176,25 @@
 								<span
 									class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground"
 								>
-									<span
-										class:font-medium={issue.priority === 'urgent' || issue.priority === 'high'}
-										class:text-foreground={issue.priority === 'urgent' || issue.priority === 'high'}
-									>
-										{priorities().find((item) => item.value === issue.priority)?.label}
-									</span>
+									{#if level}
+										<Badge
+											tone={level.value === 'urgent'
+												? 'destructive'
+												: level.value === 'high'
+													? 'warning'
+													: 'neutral'}
+										>
+											<ThemeIcon role={level.icon} class="size-3.5" />{level.label}
+										</Badge>
+									{/if}
 									<span>{states().find((item) => item.value === issue.state)?.label}</span>
-									<span>{sourceLabel(issue)}</span>
+									<span class="inline-flex items-center gap-1"
+										><ThemeIcon
+											role={sources().find((item) => item.value === issue.source)?.icon ??
+												'feedback'}
+											class="size-3.5"
+										/>{sourceLabel(issue)}</span
+									>
 									{#if issue.impact}
 										<span class="tabular-nums"
 											>{issue.source === 'diagnostic'
@@ -224,5 +240,5 @@
 </section>
 
 {#key JSON.stringify([feedback, userId, selected])}
-	<IssuesEditor bind:open {feedback} id={selected} {userId} {onCustomer} {tools} />
+	<IssuesEditor bind:open {feedback} id={selected} {userId} {onCustomer} />
 {/key}

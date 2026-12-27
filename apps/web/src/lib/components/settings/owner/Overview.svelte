@@ -2,7 +2,7 @@
 	import type { components } from '#lib/api/types.js';
 	import Insights from './Insights.svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import ItemList from '#lib/components/item-list.svelte';
@@ -130,16 +130,17 @@
 				<section class="space-y-2">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<h3 class="font-medium">{m.common_needs_attention()}</h3>
-						<NativeSelect
+						<AppSelect
 							class="w-auto max-w-full"
 							size="sm"
 							bind:value={filter}
-							aria-label={m.owner_focus()}
-						>
-							<option value="all">{m.common_all()}</option>
-							<option value="reply">{m.owner_replies_label()}</option>
-							<option value="other">{m.owner_other()}</option>
-						</NativeSelect>
+							ariaLabel={m.owner_focus()}
+							options={[
+								{ value: 'all', label: m.common_all(), icon: 'filter' },
+								{ value: 'reply', label: m.owner_replies_label(), icon: 'reply' },
+								{ value: 'other', label: m.owner_other(), icon: 'inbox' }
+							]}
+						/>
 					</div>
 					<ItemList>
 						{#each rows as row (row.user_id)}

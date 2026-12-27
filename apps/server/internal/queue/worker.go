@@ -33,6 +33,7 @@ import (
 	messagingservice "github.com/openpost/backend/internal/services/messaging"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationownership"
+	"github.com/openpost/backend/internal/services/ownerissues"
 	"github.com/openpost/backend/internal/services/ownermail"
 	"github.com/openpost/backend/internal/services/planningruns"
 	postimportservice "github.com/openpost/backend/internal/services/postimport"
@@ -128,6 +129,7 @@ type Services struct {
 	Storage               mediastore.BlobStorage
 	Workflows             *workflows.Service
 	Feedback              *feedback.Service
+	OwnerIssues           *ownerissues.Automation
 	OwnerMail             *ownermail.Service
 	Analytics             *analyticsservice.Service
 	YouTubeProfile        *youtubeprofile.Service
@@ -201,6 +203,10 @@ func (w *BackgroundWorker) registerExecutors() {
 	add(jobregistry.ExecuteWorkflow, s.Workflows != nil, byType(s.Workflows))
 	add(jobregistry.ExecuteFeedback, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {
 		return s.Feedback.HandleDeliveryJob(ctx, job.Payload)
+	})
+	// Even when Hosted is disabled, drain any outstanding poll once.
+	add(jobregistry.ExecuteOwnerIssues, true, func(ctx context.Context, job *models.Job) error {
+		return s.OwnerIssues.Run(ctx, job.Type)
 	})
 	add(jobregistry.ExecuteOwnerEmail, s.OwnerMail != nil, func(ctx context.Context, job *models.Job) error {
 		return s.OwnerMail.Deliver(ctx, job.Payload, job.Attempts+1 >= job.MaxAttempts)
@@ -488,14 +494,17 @@ func (w *BackgroundWorker) idleWait(ctx context.Context) time.Duration {
 	return min(wait, w.interval)
 }
 
-// Only the general lane schedules work. Recheck the recurring chat poll in
-// case its initial enqueue failed while the database was unavailable.
+// Only the general lane schedules work. Recheck recurring polls in case
+// the database was unavailable at startup.
 func (w *BackgroundWorker) scheduleDueJobs(ctx context.Context) {
 	if len(w.jobTypes) > 0 {
 		return
 	}
 	if w.feedbackChatEnabled() {
 		w.ensureFeedbackChatSync(ctx)
+	}
+	if err := w.services.OwnerIssues.Schedule(ctx); err != nil {
+		log.Printf("[Worker %s] failed to schedule owner issues: %v", w.workerID, err)
 	}
 	if w.services.PostImports == nil {
 		return
@@ -807,9 +816,7 @@ func (w *BackgroundWorker) handleLockedJob(ctx context.Context, job *models.Job)
 		w.finishFailedJob(finalizeCtx, job, processErr)
 		return
 	}
-	// Complete the last pending poll if chat was switched off between deployments.
-	stopPolling := job.Type == jobregistry.TypeFeedbackChatSync && !w.feedbackChatEnabled()
-	if definition, ok := jobregistry.Lookup(job.Type); ok && definition.Recurrence > 0 && !stopPolling {
+	if definition, ok := jobregistry.Lookup(job.Type); ok && definition.Recurrence > 0 && w.pollEnabled(job.Type) {
 		nextRun := time.Now().UTC().Add(definition.Recurrence)
 		result, dbErr := w.db.NewUpdate().Model((*models.Job)(nil)).
 			Set("status = ?", jobStatusPending).
@@ -1483,6 +1490,18 @@ func (w *BackgroundWorker) ensureMediaLifecycleJobs(ctx context.Context) {
 func (w *BackgroundWorker) ensureQueueReminderSweepJob(ctx context.Context) {
 	if _, _, err := jobregistry.EnqueueQueueReminderSweep(ctx, w.db, time.Time{}); err != nil {
 		log.Printf("Failed to schedule queue reminder sweep: %v", err)
+	}
+}
+
+// Complete the last pending poll if a service was switched off between deployments.
+func (w *BackgroundWorker) pollEnabled(kind string) bool {
+	switch kind {
+	case jobregistry.TypeFeedbackChatSync:
+		return w.feedbackChatEnabled()
+	case jobregistry.TypeOwnerGitHub, jobregistry.TypeOwnerTriage:
+		return w.services.OwnerIssues.Enabled(kind)
+	default:
+		return true
 	}
 }
 

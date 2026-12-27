@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
@@ -22,8 +23,10 @@ type ListOwnerIssuesInput struct {
 }
 type ListOwnerIssuesOutput struct {
 	Body struct {
-		Issues []ownerissues.OwnerIssue `json:"issues"`
-		More   bool                     `json:"more"`
+		Issues            []ownerissues.OwnerIssue `json:"issues"`
+		More              bool                     `json:"more"`
+		GitHubSyncedAt    *time.Time               `json:"github_synced_at,omitempty"`
+		GitHubUnavailable bool                     `json:"github_unavailable,omitempty"`
 	}
 }
 type OwnerIssueInput struct {
@@ -70,6 +73,12 @@ func (h *OwnerHandler) registerIssues(api huma.API) {
 			})
 			if err != nil {
 				return nil, issueError(err)
+			}
+			if !in.Feedback && (in.Source == "" || in.Source == "github") {
+				out.Body.GitHubSyncedAt, out.Body.GitHubUnavailable, err = ownerissues.GitHubStatus(ctx, h.db)
+				if err != nil {
+					return nil, issueError(err)
+				}
 			}
 			return out, nil
 		})

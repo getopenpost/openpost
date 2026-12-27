@@ -249,6 +249,43 @@ test.describe("Hosted feedback", () => {
     has_diagnostics: false,
   });
 
+  test("profile menu keeps chat aligned and takes the founder to customer conversations", async ({
+    page,
+    request,
+  }) => {
+    const { token } = await registerUser(request, `support-${randomUUID()}@example.com`);
+    await createWorkspace(request, token, "Support");
+    await authenticatePage(page, token);
+    await enableFounderChat(page);
+    await page.goto("/publications");
+    const trigger = page.getByTestId("profile-menu-trigger");
+    await trigger.click();
+    const chat = page.getByRole("menuitem", { name: /Message Rodrigo/ });
+    await expect(chat).toBeVisible();
+    const help = page.getByRole("menuitem", { name: "Help" });
+    const icon = await chat.locator("svg").first().boundingBox();
+    const helpIcon = await help.locator("svg").first().boundingBox();
+    const shortcut = await chat.locator('[data-slot="dropdown-menu-shortcut"]').boundingBox();
+    expect.soft(icon!.x).toBeCloseTo(helpIcon!.x, 0);
+    expect
+      .soft(Math.abs(icon!.y + icon!.height / 2 - shortcut!.y - shortcut!.height / 2))
+      .toBeLessThan(3);
+    await page.keyboard.press("Escape");
+    await page.route(/\/api\/v1\/app\/bootstrap/, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      Object.assign(body.user, { is_admin: true, is_cloud_owner: true });
+      await route.fulfill({ response, json: body });
+    });
+    await page.reload();
+    await trigger.click();
+    const inbox = page.getByRole("menuitem", { name: /Customer inbox/ });
+    await expect(inbox).toBeVisible();
+    await inbox.click();
+    await expect(page).toHaveURL(/settings\?tab=owner-inbox/);
+    await expect(page.getByRole("dialog", { name: "Message Rodrigo" })).toHaveCount(0);
+  });
+
   test("details keep a long conversation anchored and the composer in reach", async ({
     page,
     request,

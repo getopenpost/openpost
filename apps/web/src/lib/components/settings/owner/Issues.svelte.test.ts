@@ -12,6 +12,7 @@ const issue = {
 	title: 'A database upgrade blocked startup',
 	source: 'diagnostic',
 	priority: 'high',
+	priority_reason: 'blocked',
 	state: 'open',
 	impact: 12,
 	occurrences: 624,
@@ -30,11 +31,11 @@ afterEach(() => {
 	document.documentElement.removeAttribute('dir');
 });
 
-function mount(feedback: boolean, userId?: string) {
+function mount(feedback: boolean, userId?: string, manual = false) {
 	const get = vi.fn().mockImplementation(async (path: string) => ({
 		response: new Response(),
 		data: path.endsWith('/{id}')
-			? { issue, versions: [], notes: [] }
+			? { issue: { ...issue, priority_override: manual }, versions: [], notes: [] }
 			: { issues: feedback ? [] : [issue], more: false }
 	}));
 	vi.spyOn(client, 'GET').mockImplementation(get);
@@ -57,6 +58,9 @@ it('keeps installation impact separate from repeats and only submits changed tri
 	const panel = page.getByRole('dialog');
 	await expect.element(panel.getByText('624', { exact: true })).toBeVisible();
 	await expect.element(panel.getByText('12', { exact: true })).toBeVisible();
+	await expect
+		.element(panel.getByText('A core workflow may be blocked', { exact: false }))
+		.toBeVisible();
 	const dialog = panel.element();
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
 		document.documentElement.clientWidth
@@ -98,9 +102,41 @@ it('links feedback logged from a chat to its customer and preserves the draft af
 		feedback: true,
 		user_id: 'customer'
 	});
+	expect(post.mock.calls[1][1].body.priority).toBeUndefined();
 	expect(post.mock.calls[1][1].body).toMatchObject({
 		title: 'Bulk scheduling',
 		feedback: true,
 		user_id: 'customer'
 	});
+});
+
+it('filters the synced queue by source and clears the filter without a manual import', async () => {
+	await page.viewport(390, 844);
+	const get = mount(false);
+	const post = vi.spyOn(client, 'POST');
+	await expect.element(page.getByRole('button', { name: /A database upgrade/ })).toBeVisible();
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+		document.documentElement.clientWidth
+	);
+	await page.getByRole('button', { name: 'Source' }).click();
+	await expect.element(page.getByRole('option', { name: 'GitHub' })).toBeVisible();
+	await page.getByRole('option', { name: 'GitHub' }).click();
+	await vi.waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.source).toBe('github'));
+	await page.getByRole('button', { name: 'Clear filters' }).click();
+	await vi.waitFor(() => expect(get.mock.calls.at(-1)?.[1].params.query.source).toBeUndefined());
+	expect(post).not.toHaveBeenCalled();
+});
+
+it('allows a previously overridden issue to resume automatic triage', async () => {
+	await page.viewport(840, 800);
+	const patch = vi.fn().mockResolvedValue({ response: new Response(), data: { id: issue.id } });
+	vi.spyOn(client, 'PATCH').mockImplementation(patch);
+	mount(false, undefined, true);
+	await page.getByRole('button', { name: /A database upgrade/ }).click();
+	const panel = page.getByRole('dialog');
+	await expect.element(panel.getByText('Priority set by you')).toBeVisible();
+	await panel.getByLabelText('Priority', { exact: true }).click();
+	await page.getByRole('option', { name: 'Automatic' }).click();
+	await panel.getByRole('button', { name: 'Save', exact: true }).click();
+	await vi.waitFor(() => expect(patch.mock.calls[0]?.[1].body.priority).toBe('automatic'));
 });

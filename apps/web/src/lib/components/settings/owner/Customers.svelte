@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CustomerAvatar from './CustomerAvatar.svelte';
 	import { tick, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { Badge } from '@openpost/ui/components/badge';
@@ -7,7 +8,7 @@
 	import { Label } from '@openpost/ui/components/label';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { Input } from '@openpost/ui/components/input';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatRelativeTime } from '#lib/relative-time.ts';
 	import { customerDirectoryOptions, type CustomerFilter } from '#lib/query/owner-customers.ts';
@@ -189,26 +190,29 @@
 		{/if}
 		{#if draft}<p class="text-sm">{m.owner_send_coupon()}</p>{/if}
 		<div class="flex flex-wrap gap-2">
-			<div class="min-w-0 grow basis-60">
+			<div class="relative min-w-0 grow basis-60">
+				<ThemeIcon
+					role="search"
+					class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
 				<Input
+					class="ps-9"
 					bind:ref={input}
 					type="search"
 					bind:value={search}
 					maxlength={160}
 					aria-label={m.owner_customer_search()}
-					placeholder={m.owner_customer_search()}
+					placeholder={m.common_search()}
 				/>
 			</div>
 			<div class="min-w-0 grow basis-48">
-				<NativeSelect
+				<AppSelect
 					bind:value={scope}
-					aria-label={m.owner_customer_filter()}
-					onchange={() => (offset = 0)}
-				>
-					{#each Object.entries(filters) as [value, label] (value)}
-						<option {value}>{label}</option>
-					{/each}
-				</NativeSelect>
+					ariaLabel={m.owner_customer_filter()}
+					onValueChange={() => (offset = 0)}
+					icon="filter"
+					options={Object.entries(filters).map(([value, label]) => ({ value, label }))}
+				/>
 			</div>
 			{#if !draft && !recipients}
 				<Button id={id + '-email'} variant="outline" onclick={() => pick(true)}
@@ -242,6 +246,7 @@
 											{disabled}
 											onCheckedChange={(value) => toggle(person, value)}
 										/>
+										<CustomerAvatar {person} />
 										<span class="min-w-0 grow space-y-0.5 wrap-anywhere">
 											<span class="flex flex-wrap items-center gap-1">
 												<bdi>{person.name || person.email}</bdi>
@@ -266,6 +271,7 @@
 									.filter(Boolean)
 									.join(' ')}
 							>
+								{#snippet leading()}<CustomerAvatar {person} />{/snippet}
 								{#snippet title()}
 									<span class="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
 										<span dir="auto" class="min-w-0 grow basis-36 truncate text-ui-start"
@@ -285,7 +291,10 @@
 										</span>
 									</span>
 								{/snippet}
-								{#snippet detail()}<bdi>{person.email}</bdi>{/snippet}
+								{#snippet detail()}{#if person.name && person.name !== person.email}<bdi
+											dir="auto"
+											class="block truncate text-ui-start">{person.email}</bdi
+										>{/if}{/snippet}
 							</ItemRow>
 						{/if}
 					{/each}

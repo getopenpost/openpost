@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { feedbackLabel, isSupportOwner, openFeedback } from '#lib/feedback-label.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import FeedbackIcon from './feedback-icon.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -8,8 +9,8 @@
 	let { compact = false }: { compact?: boolean } = $props();
 </script>
 
-{#if isHostedEdition()}
-	{@const label = ui.hasUnreadFounderMessage ? m.founder_unread() : m.founder_message()}
+{#if isHostedEdition() && !isSupportOwner()}
+	{@const label = ui.hasUnreadFounderMessage ? m.founder_unread() : feedbackLabel()}
 	<div class={compact ? '' : 'space-y-2 border-t pt-4 text-start text-sm'}>
 		{#if !compact && !ui.hasUnreadFounderMessage}
 			<p class="font-medium">{m.founder_hello()}</p>
@@ -28,7 +29,7 @@
 				? 'gap-2 border-action-focal/30 bg-action-focal/10 text-foreground'
 				: ''}
 			aria-label={label}
-			onclick={() => ui.openFeedback()}
+			onclick={() => openFeedback()}
 		>
 			<FeedbackIcon class="size-4" />
 			{label}

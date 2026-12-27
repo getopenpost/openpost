@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CustomerAvatar from './CustomerAvatar.svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
@@ -63,7 +64,8 @@
 		<div class="flex flex-wrap items-start gap-3">
 			<div class="min-w-0 grow basis-60 space-y-1">
 				<div class="flex flex-wrap items-center gap-2">
-					<h3 dir="auto" class="text-ui-start text-base font-medium">
+					<CustomerAvatar {person} />
+					<h3 dir="auto" class="min-w-0 text-ui-start text-base font-medium">
 						{person.name || person.email}
 					</h3>
 					{#if person.test}

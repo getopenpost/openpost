@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import FeedbackIcon from './feedback-icon.svelte';
 	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
@@ -91,8 +92,8 @@
 					class={ui.hasUnreadFounderMessage
 						? 'col-span-full row-start-2 mb-1.5 min-h-11 gap-2 bg-action-focal/10 text-start text-foreground'
 						: 'size-11'}
-					aria-label={ui.hasUnreadFounderMessage ? m.founder_unread() : m.founder_message()}
-					onclick={() => ui.openFeedback()}
+					aria-label={ui.hasUnreadFounderMessage ? m.founder_unread() : feedbackLabel()}
+					onclick={() => openFeedback()}
 				>
 					<FeedbackIcon class="size-5" />
 					{#if ui.hasUnreadFounderMessage}

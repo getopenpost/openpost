@@ -6,7 +6,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import * as Tabs from '@openpost/ui/components/tabs';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createUUID } from '#lib/crypto-random-uuid.ts';
@@ -18,8 +18,8 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import {
 		priorities,
-		priorityLabel,
-		statusLabel,
+		priorityOptions,
+		statusOption,
 		statuses,
 		timeline,
 		type Change
@@ -196,38 +196,37 @@
 			{#if person.status !== 'none'}
 				<label class="grid min-w-0 grow basis-36 gap-1 text-xs text-muted-foreground"
 					>{m.common_status()}
-					<NativeSelect
+					<AppSelect
+						ariaLabel={m.common_status()}
 						class="text-foreground"
-						value={person.status}
 						disabled={busy}
-						onchange={(event) => {
-							const status = statuses.find((value) => value === event.currentTarget.value);
-							if (person && status) {
-								event.currentTarget.value = person.status;
-								void update({ status, last_message_id: person.last_message_id });
+						bind:value={
+							() => person?.status ?? '',
+							(next) => {
+								const status = statuses.find((value) => value === next);
+								if (person && status)
+									void update({ status, last_message_id: person.last_message_id });
 							}
-						}}
-					>
-						{#each statuses as value (value)}<option {value}>{statusLabel(value)}</option>{/each}
-					</NativeSelect>
+						}
+						options={statuses.map(statusOption)}
+					/>
 				</label>
 			{/if}
 			<label class="grid min-w-0 grow basis-32 gap-1 text-xs text-muted-foreground"
 				>{m.owner_inbox_priority()}
-				<NativeSelect
+				<AppSelect
+					ariaLabel={m.owner_inbox_priority()}
 					class="text-foreground"
-					value={person.priority}
 					disabled={busy}
-					onchange={(event) => {
-						const priority = priorities.find((value) => value === event.currentTarget.value);
-						if (person && priority) {
-							event.currentTarget.value = person.priority;
-							void update({ priority });
+					bind:value={
+						() => person?.priority ?? '',
+						(next) => {
+							const priority = priorities.find((value) => value === next);
+							if (person && priority) void update({ priority });
 						}
-					}}
-				>
-					{#each priorities as value (value)}<option {value}>{priorityLabel(value)}</option>{/each}
-				</NativeSelect>
+					}
+					options={priorityOptions()}
+				/>
 			</label>
 			<Button
 				variant="outline"

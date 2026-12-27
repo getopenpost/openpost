@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import FeedbackIcon from './feedback-icon.svelte';
 	import { isHostedEdition } from '#lib/edition.ts';
 	import ReleaseNotice from './release-notice.svelte';
@@ -340,7 +341,7 @@
 		<Sidebar.Menu class="gap-0.5" data-testid="sidebar-footer-navigation">
 			{@render navigationRows(footerItems, true)}
 			{#if isHostedEdition()}
-				{@const label = ui.hasUnreadFounderMessage ? m.founder_unread() : m.founder_message()}
+				{@const label = ui.hasUnreadFounderMessage ? m.founder_unread() : feedbackLabel()}
 				<Sidebar.MenuItem>
 					<Sidebar.MenuButton
 						class={ui.hasUnreadFounderMessage
@@ -348,7 +349,7 @@
 							: 'h-9 text-sm text-sidebar-foreground/70 pointer-coarse:h-11'}
 						tooltipContent={label}
 						aria-label={label}
-						onclick={() => ui.openFeedback()}
+						onclick={() => openFeedback()}
 					>
 						<FeedbackIcon class="size-4" />
 						<span
@@ -396,7 +397,7 @@
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content
-						class="w-60"
+						class="w-72 max-w-[calc(100vw-1rem)]"
 						side={sidebar.isMobile ? 'bottom' : 'right'}
 						align="end"
 						sideOffset={6}

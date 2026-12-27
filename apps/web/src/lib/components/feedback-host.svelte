@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isSupportOwner, openFeedback } from '#lib/feedback-label.ts';
 	import { onDestroy } from 'svelte';
 	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
@@ -13,10 +14,10 @@
 
 	const unread = createQuery(() => ({
 		...founderUnreadOptions($auth.user?.id ?? '', feedbackQueryAPI),
-		enabled: isHostedEdition() && !!$auth.user?.id
+		enabled: isHostedEdition() && !isSupportOwner() && !!$auth.user?.id
 	}));
 	$effect(() => {
-		ui.hasUnreadFounderMessage = !!$auth.user && !!unread.data?.unread;
+		ui.hasUnreadFounderMessage = !isSupportOwner() && !!$auth.user && !!unread.data?.unread;
 	});
 	const feedback = new OnDemand(
 		() => import('./feedback-dialog.svelte'),
@@ -27,7 +28,7 @@
 	function openFeedbackBeforeItLoads(event: KeyboardEvent) {
 		if (feedback.component || !isFeedbackShortcut(event)) return;
 		event.preventDefault();
-		ui.openFeedback();
+		openFeedback();
 	}
 
 	onDestroy(() => {

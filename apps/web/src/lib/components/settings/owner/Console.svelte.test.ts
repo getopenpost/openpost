@@ -77,9 +77,10 @@ it('keeps test accounts accessible without counting them as paid and opens the c
 				}
 	}));
 	vi.spyOn(client, 'GET').mockImplementation(get);
-	const { container } = render(
+	const onNavigate = vi.fn();
+	const { container, rerender } = render(
 		Console,
-		{},
+		{ view: { tab: 'owner' }, onNavigate },
 		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
 	);
 	container.style.padding = '16px';
@@ -96,11 +97,13 @@ it('keeps test accounts accessible without counting them as paid and opens the c
 	document.documentElement.style.fontSize = '20px';
 	document.documentElement.dir = 'rtl';
 	document.documentElement.classList.add('dark');
-	await expect.element(page.getByRole('combobox', { name: 'Owner console' })).toBeVisible();
+
 	const detail = page.getByText('First post blocked', { exact: false }).element();
 	expect(detail.scrollWidth).toBeLessThanOrEqual(detail.clientWidth + 1);
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 	await page.getByRole('button', { name: 'Test accounts 1' }).click();
+	expect(onNavigate).toHaveBeenCalledWith({ tab: 'owner-customers', filter: 'test' });
+	await rerender({ view: onNavigate.mock.calls[0][0], onNavigate });
 	await expect.element(page.getByText('friend@example.com')).toBeVisible();
 	expect(get.mock.calls.at(-1)?.[1].params.query.filter).toBe('test');
 });

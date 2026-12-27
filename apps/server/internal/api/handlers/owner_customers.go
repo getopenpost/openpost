@@ -18,6 +18,7 @@ import (
 type OwnerCustomer struct {
 	ID                string     `json:"id"`
 	Name              string     `json:"name"`
+	AvatarURL         string     `json:"avatar_url,omitempty"`
 	EmailAvailability string     `json:"email_availability" enum:"available,unverified,unsubscribed,unavailable"`
 	Email             string     `json:"email"`
 	Test              bool       `json:"test"`
@@ -86,7 +87,7 @@ func (h *OwnerHandler) registerCustomers(api huma.API) {
 	huma.Register(api, h.operation(api, "owner-audit", http.MethodGet, "/audit", "Review recent operator actions"), h.audit)
 }
 
-const ownerPersonSQL = `SELECT u.id,coalesce(nullif(u.display_name,''),u.username,'') name,u.email,
+const ownerPersonSQL = `SELECT u.id,coalesce(nullif(u.display_name,''),u.username,'') name,u.email,coalesce(u.avatar_url,'') avatar_url,
  CASE WHEN NOT ? OR u.is_admin OR u.id=? OR u.email='' THEN 'unavailable'
  WHEN u.email_verified_at IS NULL THEN 'unverified'
  WHEN EXISTS (SELECT 1 FROM owner_email_optouts p WHERE p.user_id=u.id) THEN 'unsubscribed'

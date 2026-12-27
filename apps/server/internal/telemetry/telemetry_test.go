@@ -36,7 +36,7 @@ func TestPostHogDeliveryPreservesSessionAndRequestPrivacy(t *testing.T) {
 	defer server.Close()
 	recorder, err := New(Config{Enabled: true, ProjectToken: "phc_test", Endpoint: server.URL, BrowserEndpoint: server.URL})
 	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/private-path", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/private-path", nil)
 	req.Header.Set("X-PostHog-Distinct-Id", "0198a123-4567-7abc-8def-0123456789ab")
 	req.Header.Set("X-PostHog-Session-Id", "0198a123-4567-7abc-8def-0123456789ac")
 	req.Header.Set("User-Agent", "private-agent")
@@ -49,7 +49,7 @@ func TestPostHogDeliveryPreservesSessionAndRequestPrivacy(t *testing.T) {
 	require.NoError(t, recorder.Close())
 	mu.Lock()
 	defer mu.Unlock()
-	var names []string
+	names := make([]string, 0, len(received))
 	for _, item := range received {
 		names = append(names, item.Name)
 		require.Equal(t, "user-1", item.DistinctID)

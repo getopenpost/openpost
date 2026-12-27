@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.44.0] - 2026-12-27
+
+### Added
+
+- In Analytics, paste a link to a post you published elsewhere or bring in available history from a connected account. OpenPost verifies ownership, skips duplicates and keeps the original publication date. You can also track a link through MCP. [#634](https://github.com/getopenpost/openpost/issues/634)
+
 ## [9.43.1] - 2026-12-27
 
 ### Fixed

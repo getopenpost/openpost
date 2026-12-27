@@ -22,6 +22,8 @@ type DedupeKey struct {
 	ErrorCode  string
 	ErrorKind  string
 	HTTPMethod string
+	HTTPStatus int
+	Provider   string
 	Operation  string
 	Version    string
 	Surface    string
@@ -32,6 +34,8 @@ func dedupeKeyFor(report Report) DedupeKey {
 		ErrorCode:  report.ErrorCode,
 		ErrorKind:  report.ErrorKind,
 		HTTPMethod: report.HTTPMethod,
+		HTTPStatus: report.HTTPStatus,
+		Provider:   report.Provider,
 		Operation:  report.Operation,
 		Version:    report.Version,
 		Surface:    report.Surface,

@@ -66,7 +66,6 @@ func TestReceiverGroupsStartupLoop(t *testing.T) {
 		for range 5 {
 			r.FirstSeen, r.LastSeen = time.Now(), time.Now()
 			require.NoError(t, in.Accept(t.Context(), r))
-			in.ForwardAsync(r)
 			time.Sleep(61 * time.Second)
 		}
 		synctest.Wait()
@@ -82,7 +81,7 @@ func TestReceiverGroupsStartupLoop(t *testing.T) {
 		require.Contains(t, edit.Embeds[0].Description, fmt.Sprintf("<t:%d:R>", r.LastSeen.Unix()))
 		time.Sleep(time.Hour)
 		r.FirstSeen, r.LastSeen = time.Now(), time.Now()
-		in.ForwardAsync(r)
+		in.forwardAsync(r)
 		synctest.Wait()
 		require.Len(t, rec.requests(), 3)
 		require.Equal(t, rec.requests()[0], rec.requests()[2], "after a quiet hour, a new incident should notify again")
@@ -97,9 +96,7 @@ func TestReceiverGroupsConcurrentArrivalsWithoutBypassingQuotas(t *testing.T) {
 		for range 2 {
 			for range 30 {
 				go func() {
-					if in.Accept(t.Context(), r) == nil {
-						in.ForwardAsync(r)
-					}
+					_ = in.Accept(t.Context(), r)
 				}()
 			}
 			synctest.Wait()
@@ -118,7 +115,7 @@ func TestReceiverKeepsDistinctIncidentsVisible(t *testing.T) {
 		rec := new(alertRecorder)
 		in := rec.receiver()
 		r := validReport()
-		in.ForwardAsync(r)
+		in.forwardAsync(r)
 		for _, change := range []func(*Report){
 			func(r *Report) { r.InstallationID = "abcdef0123456789abcdef0123456789" },
 			func(r *Report) { r.Revision = "def567" },
@@ -132,7 +129,7 @@ func TestReceiverKeepsDistinctIncidentsVisible(t *testing.T) {
 		} {
 			other := r
 			change(&other)
-			in.ForwardAsync(other)
+			in.forwardAsync(other)
 			synctest.Wait()
 		}
 		require.Len(t, rec.requests(), 10)
@@ -146,13 +143,13 @@ func TestReceiverRetriesFailedWritesWithCumulativeSamples(t *testing.T) {
 		r := validReport()
 		for _, n := range []int{1, 100, 200, 216} {
 			r.OccurrenceCount = n
-			in.ForwardAsync(r)
+			in.forwardAsync(r)
 			synctest.Wait()
 		}
 		time.Sleep(11 * time.Minute)
 		r.FirstSeen, r.LastSeen = time.Now(), time.Now()
 		r.OccurrenceCount = 1
-		in.ForwardAsync(r)
+		in.forwardAsync(r)
 		time.Sleep(21 * time.Minute)
 		synctest.Wait()
 		require.Equal(t, []string{
@@ -162,4 +159,20 @@ func TestReceiverRetriesFailedWritesWithCumulativeSamples(t *testing.T) {
 			"PATCH /hooks/1/token/messages/123456789012345678 217",
 		}, rec.requests())
 	})
+}
+
+func TestIssueSampleBuildIdentityAndCompatibility(t *testing.T) {
+	r := validReport()
+	r.Version, r.Revision = "dev", "abcdef0123456789"
+	require.Equal(t, "dev+abcdef012345", issueSample(r).Version)
+	r.Revision = "unknown"
+	require.Equal(t, "dev", issueSample(r).Version)
+	r.ErrorCode, r.HTTPStatus = CodeStartupFailed, 0
+	for _, operation := range []string{"db_migrate.incompatible_version", "db_migrate.legacy_version"} {
+		r.Operation = operation
+		require.Equal(t, "resolved", issueSample(r).State)
+	}
+	r.Operation = "db_migrate.schema_0123.permission_denied"
+	require.Equal(t, "high", issueSample(r).Priority)
+	require.NotEqual(t, "resolved", issueSample(r).State)
 }

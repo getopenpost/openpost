@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/publicationbuilder"
 	"github.com/openpost/backend/internal/services/publisher"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/stretchr/testify/require"
@@ -207,4 +208,41 @@ func TestWorkerPanicGuardReportsOriginalStack(t *testing.T) {
 		}
 	}
 	require.True(t, panickingFrame, "expected a frame at the panicking executor's source line %d in %s, got %+v", panicLine+1, filepath.Base(panicFile), reports[0].Frames)
+}
+
+type reviewRejection struct{}
+
+func (reviewRejection) Error() string       { return "generation did not pass review" }
+func (reviewRejection) FailureCode() string { return "review_rejected" }
+
+func TestBuilderDiagnosticWaitsForFinalReviewAttempt(t *testing.T) {
+	sink := newDiagnosticsSink(t)
+	reporter := sink.reporter(t)
+	worker := &BackgroundWorker{services: Services{Diagnostics: reporter}}
+	job := &models.Job{Type: jobregistry.TypePublicationBuild, MaxAttempts: 2}
+	worker.reportWorkerDiagnostic(job, reviewRejection{})
+	reporter.Flush()
+	require.Empty(t, sink.all())
+	job.Attempts = 1
+	worker.reportWorkerDiagnostic(job, reviewRejection{})
+	reporter.Flush()
+	reports := sink.all()
+	require.Len(t, reports, 1)
+	require.Equal(t, "publication_build.review_rejected", reports[0].Operation)
+	require.Equal(t, 2, reports[0].AttemptCount)
+	require.Equal(t, 1, reports[0].RetryCount)
+}
+
+func TestBuildWaitingForLeaseIsNotAFailure(t *testing.T) {
+	db := createTestDB(t)
+	sink := newDiagnosticsSink(t)
+	reporter := sink.reporter(t)
+	worker := NewWorker(db, "worker-wait", time.Hour, Services{Diagnostics: reporter, Storage: stubStorage{}})
+	job := models.Job{ID: "waiting", Type: jobregistry.TypePublicationBuild, Payload: "{}", Status: jobStatusPending, RunAt: time.Now().UTC().Add(-time.Minute), MaxAttempts: 2}
+	_, err := db.NewInsert().Model(&job).Exec(t.Context())
+	require.NoError(t, err)
+	worker.executors[jobregistry.ExecutePublicationBuild] = func(context.Context, *models.Job) error { return publicationbuilder.ErrBuildLeaseActive }
+	require.True(t, worker.processNextJobIfAvailable(t.Context()))
+	reporter.Flush()
+	require.Empty(t, sink.all())
 }

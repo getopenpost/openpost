@@ -666,6 +666,7 @@ func RegisterHealth(api huma.API, db *bun.DB, readiness *Readiness, storage medi
 		}
 	}, error) {
 		if !readiness.IsReady() {
+			diagnostics.ExpectStatus(ctx, http.StatusServiceUnavailable)
 			return nil, huma.NewError(http.StatusServiceUnavailable, "process is draining")
 		}
 		if db == nil {

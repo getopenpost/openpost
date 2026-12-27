@@ -49,6 +49,19 @@ const (
 // forward.
 var ErrV7SchemaTooOld = errors.New("database was created by an OpenPost older than v7.0")
 
+// ErrUnknownSchema indicates an incompatible build, never a migration to replay.
+var ErrUnknownSchema = errors.New("database was migrated by a newer or different build")
+
+// MigrationError identifies the embedded schema file that failed without
+// exposing database names, SQL fragments or record values to diagnostics.
+type MigrationError struct {
+	Version int64
+	Err     error
+}
+
+func (e *MigrationError) Error() string { return e.Err.Error() }
+func (e *MigrationError) Unwrap() error { return e.Err }
+
 var schemaFileName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
 
 // schemaFile is one ordered migration. Each runs in its own transaction.
@@ -201,7 +214,7 @@ func migrate(ctx context.Context, db *bun.DB, files []schemaFile) (err error) {
 	}
 	for version := range applied {
 		if !known[version] {
-			return fmt.Errorf("database has schema version %d, which this OpenPost binary does not know; it was migrated by a newer or different build", version)
+			return fmt.Errorf("database has schema version %d, which this OpenPost binary does not know; %w", version, ErrUnknownSchema)
 		}
 	}
 	if !applied[baselineVersion] {
@@ -218,7 +231,7 @@ func migrate(ctx context.Context, db *bun.DB, files []schemaFile) (err error) {
 		}
 		started := time.Now()
 		if err := applySchemaFile(ctx, conn, file); err != nil {
-			return err
+			return &MigrationError{Version: file.Version, Err: err}
 		}
 		log.Printf("Applied schema %s in %s", file.Name, time.Since(started).Round(time.Millisecond))
 	}

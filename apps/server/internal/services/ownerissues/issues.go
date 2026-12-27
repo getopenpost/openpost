@@ -20,6 +20,10 @@ type Input struct {
 	Occurrences, Impact                            int
 	FirstSeen, LastSeen                            time.Time
 	Resurfaced                                     bool
+	// LegacyDedupeKey lets the first status-specific HTTP sample adopt its existing thread.
+	LegacyDedupeKey string
+	// ReceiverVersion is trusted local build metadata, never a sender claim.
+	ReceiverVersion string
 }
 
 var ErrInvalid = errors.New("invalid issue")

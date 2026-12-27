@@ -104,3 +104,17 @@ func TestReporterDoesNotSendWithoutDecision(t *testing.T) {
 		t.Fatalf("expected no diagnostic egress, got %d calls", calls.Load())
 	}
 }
+
+func TestSenderSeparatesStatusAndProvider(t *testing.T) {
+	d := NewDeduplicator()
+	r := validReport()
+	otherStatus := r
+	otherStatus.HTTPStatus = 503
+	otherProvider := otherStatus
+	otherProvider.Provider = "instagram"
+	for _, report := range []Report{r, otherStatus, otherProvider} {
+		if decision, _ := d.Observe(report); decision != DedupeSend {
+			t.Fatalf("missed distinct HTTP %d provider %q", report.HTTPStatus, report.Provider)
+		}
+	}
+}

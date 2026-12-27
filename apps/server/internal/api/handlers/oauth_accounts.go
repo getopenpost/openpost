@@ -15,12 +15,14 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
+	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/accountavatar"
 	"github.com/openpost/backend/internal/services/accountfeatures"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/services/youtubeprofile"
 	"github.com/openpost/backend/internal/textutil"
@@ -196,7 +198,7 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 			_, bindingErr := h.connectorStore.BindingForAccount(ctx, account.WorkspaceID, account.ID)
 			switch {
 			case bindingErr == nil:
-				return nil, huma.Error501NotImplemented("profile refresh is unavailable for connector accounts")
+				return nil, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for connector accounts")
 			case !errors.Is(bindingErr, sql.ErrNoRows):
 				return nil, huma.Error500InternalServerError("failed to resolve the account provider")
 			}
@@ -204,9 +206,12 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 
 		adapter, _ := h.provider(platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState))
 		if adapter == nil {
-			return nil, huma.Error501NotImplemented("profile refresh is unavailable for this account provider")
+			return nil, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for this account provider")
 		}
 		accessToken, err := h.tokenSource.GetValidAccessToken(ctx, account.ID)
+		if tokenmanager.IsObsoleteRefreshTarget(err) {
+			return nil, huma.Error409Conflict("The account is no longer connected. Reconnect it to refresh its profile.")
+		}
 		if err != nil {
 			return nil, huma.Error502BadGateway("the provider access token could not be loaded")
 		}
@@ -220,6 +225,11 @@ func (h *OAuthHandler) RefreshAccountMetadata(api huma.API) {
 	})
 }
 
+func unsupportedProfileRefresh(ctx context.Context, message string) error {
+	diagnostics.ExpectStatus(ctx, http.StatusNotImplemented)
+	return huma.Error501NotImplemented(message)
+}
+
 func (h *OAuthHandler) refreshAccountProfile(ctx context.Context, account models.SocialAccount, adapter platform.Adapter, accessToken string) (models.SocialAccount, error) {
 	if account.Platform == "youtube" {
 		return h.refreshYouTubeAccountProfile(ctx, account, adapter, accessToken)
@@ -227,7 +237,7 @@ func (h *OAuthHandler) refreshAccountProfile(ctx context.Context, account models
 	profile, err := refreshProviderAccountMetadata(ctx, adapter, accessToken, account)
 	if err != nil {
 		if errors.Is(err, platform.ErrAccountMetadataRefreshUnsupported) {
-			return models.SocialAccount{}, huma.Error501NotImplemented("profile refresh is unavailable for this account type")
+			return models.SocialAccount{}, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for this account type")
 		}
 		return models.SocialAccount{}, huma.Error502BadGateway("the provider profile could not be refreshed")
 	}
@@ -271,7 +281,7 @@ func (h *OAuthHandler) refreshYouTubeAccountProfile(ctx context.Context, account
 			return models.SocialAccount{}, huma.Error409Conflict("This account changed while it was refreshing. Try again.")
 		}
 		if errors.Is(err, platform.ErrAccountMetadataRefreshUnsupported) {
-			return models.SocialAccount{}, huma.Error501NotImplemented("profile refresh is unavailable for this account type")
+			return models.SocialAccount{}, unsupportedProfileRefresh(ctx, "profile refresh is unavailable for this account type")
 		}
 		return models.SocialAccount{}, huma.Error502BadGateway("the provider profile could not be refreshed")
 	}

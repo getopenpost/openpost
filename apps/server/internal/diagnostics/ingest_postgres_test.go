@@ -73,3 +73,69 @@ func TestDurableReceiverConcurrentWindowsAndQuota(t *testing.T) {
 	require.NotContains(t, stored, "never_store")
 	require.NotContains(t, stored, r.Version)
 }
+
+func TestExpectedProviderFailuresOnlyEscalateAcrossInstallations(t *testing.T) {
+	ctx, db := t.Context(), testdb.New(t)
+	receiver := NewIngester(IngestConfig{Enabled: true, DB: db, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: new(alertRecorder)}})
+	r := validReport()
+	r.Surface, r.ErrorCode, r.Operation, r.HTTPStatus = SurfaceWorker, CodeProviderOutage, "engagement_account_sync", 0
+	r.ErrorKind = "deadline_exceeded"
+	for index, installation := range []string{"a", "a", "b", "c"} {
+		r.InstallationID = strings.Repeat(installation, 32)
+		require.NoError(t, receiver.Accept(ctx, r))
+		var state string
+		require.NoError(t, db.NewRaw("SELECT state FROM owner_issues").Scan(ctx, &state))
+		if index < 3 {
+			require.Equal(t, "resolved", state)
+		} else {
+			require.Equal(t, "open", state)
+		}
+	}
+	_, err := db.ExecContext(ctx, `UPDATE owner_issues SET state='resolved',state_override=true;
+        INSERT INTO owner_issue_notes(issue_id,body,priority,state) SELECT id,'Checked',priority,state FROM owner_issues`)
+	require.NoError(t, err)
+	for index, installation := range []string{"a", "b", "c"} {
+		r.FirstSeen = time.Now().UTC()
+		r.LastSeen = r.FirstSeen
+		r.InstallationID = strings.Repeat(installation, 32)
+		require.NoError(t, receiver.Accept(ctx, r))
+		var opened bool
+		require.NoError(t, db.NewRaw("SELECT state='open' FROM owner_issues").Scan(ctx, &opened))
+		require.Equal(t, index == 2, opened)
+	}
+}
+
+func TestReceiverSuppressesResolvedAlertsWithoutHidingOtherFailures(t *testing.T) {
+	ctx, db := t.Context(), testdb.New(t)
+	alerts := new(alertRecorder)
+	cfg := IngestConfig{Enabled: true, DB: db, DiscordWebhookURL: "https://discord.example/hooks/1/token", HTTPClient: &http.Client{Transport: alerts}}
+	r := validReport()
+	r.Operation = "/api/v1/webhooks/telegram"
+	r.HTTPMethod = "POST"
+	r.HTTPStatus = 503
+	require.NoError(t, NewIngester(cfg).Accept(ctx, r))
+	var detail string
+	require.NoError(t, db.NewRaw("SELECT summary FROM owner_issues").Scan(ctx, &detail))
+	require.Contains(t, detail, "503")
+	_, err := db.ExecContext(ctx, "UPDATE owner_issues SET state='resolved',state_override=true,dedupe_key=split_part(dedupe_key,'/',1); UPDATE owner_issue_samples SET resolved=true")
+	require.NoError(t, err)
+	another := NewIngester(cfg)
+	r.InstallationID = strings.Repeat("a", 32)
+	different := r
+	different.HTTPStatus = 500
+	require.NoError(t, another.Accept(ctx, different))
+	require.NoError(t, another.Accept(ctx, r))
+	another.mu.Lock()
+	quiet := len(another.alerts) == 1
+	for key := range another.alerts {
+		quiet = quiet && key.DedupeKey == dedupeKeyFor(different)
+	}
+	another.mu.Unlock()
+	require.True(t, quiet)
+	var opened int
+	require.NoError(t, db.NewRaw("SELECT occurrences FROM owner_issues WHERE state='resolved' AND dedupe_key LIKE '%/503'").Scan(ctx, &opened))
+	require.Equal(t, 2, opened)
+	require.NoError(t, db.NewRaw("SELECT count(*) FROM owner_issues WHERE state='open'").Scan(ctx, &opened))
+	require.Equal(t, 1, opened)
+	require.Eventually(t, func() bool { return len(alerts.requests()) == 2 }, 2*time.Second, 10*time.Millisecond)
+}

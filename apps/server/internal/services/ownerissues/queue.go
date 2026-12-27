@@ -192,6 +192,13 @@ func Triage(ctx context.Context, db bun.IDB, id, operator string, c OwnerIssueCh
             WHERE id=?`, state, priority, c.State != "", c.Priority != "", c.Priority == "automatic", id); err != nil {
 			return err
 		}
+		// An explicit reopen undoes a resolution. Automatic regressions keep
+		// older releases muted even while the new failure is being investigated.
+		if c.State == "resolved" || c.State == "open" {
+			if _, err := tx.ExecContext(ctx, "UPDATE owner_issue_samples SET resolved=? WHERE issue_id=? AND resolved<>?", c.State == "resolved", id, c.State == "resolved"); err != nil {
+				return err
+			}
+		}
 		return record(ctx, tx, id, operator, note)
 	})
 }

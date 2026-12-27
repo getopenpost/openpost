@@ -125,7 +125,6 @@ func (h *IngestHandler) ingest(ctx context.Context, input *IngestDiagnosticsInpu
 		}
 		return nil, huma.Error503ServiceUnavailable("diagnostics storage unavailable")
 	}
-	h.ingester.ForwardAsync(report)
 	output := &IngestDiagnosticsOutput{}
 	output.Body.Accepted = true
 	return output, nil

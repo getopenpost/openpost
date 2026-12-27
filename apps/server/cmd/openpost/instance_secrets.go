@@ -43,11 +43,21 @@ func resolveInstanceSecrets(ctx context.Context, db *bun.DB, cfg *config.Config,
 // stays where v7 and the next start expect it.
 func importV7Database(ctx context.Context, cfg *config.Config, secrets config.SecretResolution) error {
 	if err := requireV7ImportKey(ctx, cfg, secrets); err != nil {
-		return err
+		return startupStageError{"db_migrate.sqlite_preflight", err}
 	}
 	log.Printf("Found a v7 SQLite database at %s and an empty PostgreSQL database; importing", cfg.V7SQLiteImportPath)
-	if _, err := sqliteimport.Import(ctx, cfg.V7SQLiteImportPath, cfg.DatabaseURL, sqliteimport.Options{Logf: log.Printf}); err != nil {
-		return fmt.Errorf("v7 SQLite import failed; the SQLite file was left untouched: %w", err)
+	result, err := sqliteimport.Import(ctx, cfg.V7SQLiteImportPath, cfg.DatabaseURL, sqliteimport.Options{Logf: log.Printf})
+	if err != nil {
+		if !result.Committed {
+			return startupStageError{"db_migrate.sqlite_import", fmt.Errorf("v7 SQLite import failed before commit: %w", err)}
+		}
+		// Never tell the operator to start over with SQLite after the data
+		// was committed. On restart Pending finds the populated target.
+		err = fmt.Errorf("v7 data was committed to PostgreSQL. Keep this database and restart OpenPost after correcting the error. The SQLite backup is at %s: %w", result.BackupPath, err)
+		if result.MigratedPath == "" {
+			return startupStageError{"db_migrate.sqlite_finalize", err}
+		}
+		return migrationFailure(err)
 	}
 	return nil
 }

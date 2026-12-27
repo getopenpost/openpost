@@ -40,9 +40,24 @@ class MediaRecoveryStore {
 		try {
 			const sources = await scanMediaSourceIssues(media);
 			if (version !== this.scanVersion) return;
-			this.sourceIssues = sources;
+			const changedIds = sources
+				.filter((issue) => issue.kind === 'changed')
+				.map((issue) => issue.mediaId);
+			let remainingSources = sources;
+			if (changedIds.length > 0) {
+				const { refreshChangedMedia } = await import('./refresh-changed-media');
+				const result = await refreshChangedMedia({ mediaIds: changedIds });
+				if (version !== this.scanVersion) return;
+				const refreshedIds = new Set(result.refreshed.map((entry) => entry.id));
+				remainingSources = sources.filter((issue) => !refreshedIds.has(issue.mediaId));
+				if (result.refreshed.some((entry) => entry.clipIds.length > 0)) {
+					const { editorSession } = await import('../editor.svelte');
+					editorSession.scheduleAutosave();
+				}
+			}
+			this.sourceIssues = remainingSources;
 			this.orphanedClips = orphans;
-			if (sources.length + orphans.length === 0) {
+			if (remainingSources.length + orphans.length === 0) {
 				this.open = false;
 				this.dismissed = false;
 			} else if (!this.dismissed) {

@@ -3,6 +3,7 @@
  */
 
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { releasePooledVideosForUrl } from '../preview/video-pool';
 import { resolveMediaBlob } from './resolve-media-blob';
 
 interface MediaUrlEntry {
@@ -63,5 +64,8 @@ export function revokeMediaObjectUrl(mediaId: string): void {
 	if (!entry) return;
 	urlCache.delete(mediaId);
 	entry.controller.abort();
-	if (entry.url) URL.revokeObjectURL(entry.url);
+	if (entry.url) {
+		releasePooledVideosForUrl(entry.url);
+		URL.revokeObjectURL(entry.url);
+	}
 }

@@ -577,8 +577,21 @@ const importFolderCommand = defineEditorCommand({
 	label: m.video_editor_import_media,
 	scope: 'global',
 	description:
-		'Import media from the connected local folder by relative path or paths without copying files; earlier imports are reused. Pass path "" for the whole folder. Returns imported media_id list and failed paths separately; nothing is placed on the timeline.',
-	keywords: ['add', 'local', 'disk', 'files', 'folder', 'batch'],
+		'Add files from the connected folder by relative path or paths, without copying them. Do the same after saving over a file: its clips update in place and keep every edit. Pass path "" for the whole folder. Returns media_id per file and failed paths; place new files with timeline.place.',
+	keywords: [
+		'add',
+		'local',
+		'disk',
+		'files',
+		'folder',
+		'batch',
+		'update',
+		'refresh',
+		'render again',
+		'motion graphics',
+		'hyperframes',
+		'remotion'
+	],
 	exclusive: true,
 	args: importFolderArgs,
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),

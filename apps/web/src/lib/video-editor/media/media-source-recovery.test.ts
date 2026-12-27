@@ -85,7 +85,7 @@ function runtime() {
 		removeWorkspaceSource: async (mediaId, fileName) => {
 			calls.removedSources.push({ mediaId, fileName });
 		},
-		invalidate: async (mediaId) => {
+		invalidate: async ({ id: mediaId }) => {
 			calls.events.push('invalidate');
 			calls.invalidated.push(mediaId);
 		},

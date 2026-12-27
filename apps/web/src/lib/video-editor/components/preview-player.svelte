@@ -253,7 +253,8 @@
 	let proxyUrls = $state.raw<Record<string, string>>({});
 	let proxyBlobs = $state.raw<Record<string, Blob>>({});
 	let proxyProgress = $state.raw<Record<string, number>>({});
-	const attemptedProxyIds = new Set<string>();
+	/** The version of each file a proxy was made or tried for. */
+	const attemptedProxies = new Map<string, string>();
 	const proxyControllers = new Map<string, AbortController>();
 	let destroyed = false;
 	let viewport = $state<HTMLDivElement | null>(null);
@@ -672,6 +673,21 @@
 		}
 	});
 
+	function mediaVersion(media: MediaMetadata): string {
+		return `${media.fileSize}:${media.fileLastModified ?? 0}`;
+	}
+
+	function dropProxy(mediaId: string): void {
+		const url = proxyUrls[mediaId];
+		if (!url) return;
+		const { [mediaId]: _url, ...otherUrls } = proxyUrls;
+		const { [mediaId]: _blob, ...otherBlobs } = proxyBlobs;
+		proxyUrls = otherUrls;
+		proxyBlobs = otherBlobs;
+		releasePooledVideosForUrl(url);
+		URL.revokeObjectURL(url);
+	}
+
 	$effect(() => {
 		const usedMedia = timelineMediaIds;
 		for (const [mediaId, controller] of proxyControllers) {
@@ -689,10 +705,14 @@
 			if (
 				!usedMedia.has(media.id) ||
 				!shouldUseAutomaticProxy(media, previewPlaybackSettings.previewQuality) ||
-				attemptedProxyIds.has(media.id)
+				attemptedProxies.get(media.id) === mediaVersion(media)
 			)
 				continue;
-			attemptedProxyIds.add(media.id);
+			const version = mediaVersion(media);
+			attemptedProxies.set(media.id, version);
+			// A file rendered again must not keep playing from the proxy of its old version.
+			proxyControllers.get(media.id)?.abort();
+			untrack(() => dropProxy(media.id));
 			const controller = new AbortController();
 			proxyControllers.set(media.id, controller);
 			proxyProgress = { ...proxyProgress, [media.id]: 0 };
@@ -704,21 +724,16 @@
 				controller.signal
 			)
 				.then((blob) => {
-					if (destroyed) return;
-					const previous = proxyUrls[media.id];
-					if (previous) {
-						releasePooledVideosForUrl(previous);
-						URL.revokeObjectURL(previous);
-					}
+					if (destroyed || attemptedProxies.get(media.id) !== version) return;
+					dropProxy(media.id);
 					proxyUrls = { ...proxyUrls, [media.id]: URL.createObjectURL(blob) };
 					proxyBlobs = { ...proxyBlobs, [media.id]: blob };
 					proxyProgress = { ...proxyProgress, [media.id]: 1 };
 				})
 				.catch((error) => {
 					if (destroyed) return;
-					if (isAbortError(error)) {
-						attemptedProxyIds.delete(media.id);
-					}
+					if (attemptedProxies.get(media.id) !== version) return;
+					if (isAbortError(error)) attemptedProxies.delete(media.id);
 					const remaining = { ...proxyProgress };
 					delete remaining[media.id];
 					proxyProgress = remaining;

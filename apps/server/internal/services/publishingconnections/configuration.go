@@ -3,6 +3,7 @@ package publishingconnections
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/crypto"
@@ -238,6 +240,11 @@ func (s Service) providerError(ctx context.Context, c connection, key string, er
 	}
 	if errors.Is(err, zernio.ErrForbidden) || errors.Is(err, zernio.ErrUnauthorized) {
 		return ErrCredential
+	}
+	// Preserve the retry window without forwarding provider details or credentials.
+	var upstream *platform.HTTPError
+	if errors.As(err, &upstream) && upstream.StatusCode == http.StatusTooManyRequests {
+		return errors.Join(ErrDiscovery, &platform.HTTPError{StatusCode: upstream.StatusCode, RetryAfter: upstream.RetryAfter})
 	}
 	return ErrDiscovery
 }

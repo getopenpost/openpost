@@ -1827,7 +1827,7 @@
 		oauthConfirmOpen = false;
 		connectingProviderKey = providerKey(provider);
 		try {
-			const { data, error } = await client.POST('/accounts/zernio/connect', {
+			const { data, error, response } = await client.POST('/accounts/zernio/connect', {
 				body: {
 					workspace_id: request.workspaceID,
 					platform: provider.platform,
@@ -1837,6 +1837,10 @@
 			});
 			if (!isCurrentConnectionRequest(request) || $auth.sessionExpired || !canConnectWorkspace)
 				return;
+			if (response.status === 429) {
+				showConnectError(new UserFacingError(m.error_reason_rate_limited()), undefined, provider);
+				return;
+			}
 			if (!error && provider.platform === 'telegram' && data?.telegram) {
 				telegramLogin = { request, challenge: data.telegram };
 				return;

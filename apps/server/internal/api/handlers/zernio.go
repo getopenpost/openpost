@@ -3,10 +3,13 @@ package handlers
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/platform/zernio"
 	"github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/publishingconnections"
@@ -84,8 +87,12 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 	service := publishingconnections.Service{ServerKey: h.zernio, DB: h.db, Encryptor: h.crypto, Saver: h.accountSaver, Client: client}
 	h.registerConnectionLinks(api, service)
 	operation := func(id, method, path, summary, description string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: method, Path: "/accounts/zernio" + path, Summary: summary, Tags: []string{tagAccounts}, Description: description,
+		op := huma.Operation{OperationID: id, Method: method, Path: "/accounts/zernio" + path, Summary: summary, Tags: []string{tagAccounts}, Description: description,
 			Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}, MaxBodyBytes: 16384, Errors: []int{400, 403, 409, 502}}
+		if method == http.MethodPost || method == http.MethodPut {
+			op.Errors = append(op.Errors, http.StatusTooManyRequests)
+		}
+		return op
 	}
 	huma.Register(api, operation("get-zernio-settings", http.MethodGet, "", "Read Zernio settings", adminConnectionAccess),
 		func(ctx context.Context, in *ZernioWorkspaceInput) (*ZernioSettingsOutput, error) {
@@ -143,8 +150,18 @@ func (h *OAuthHandler) registerZernio(api huma.API, client publishingconnections
 		})
 }
 
+func zernioRateLimit(upstream *platform.HTTPError) error {
+	limited := huma.Error429TooManyRequests("Zernio is limiting requests. Try again later.")
+	if upstream.RetryAfter <= 0 {
+		return limited
+	}
+	seconds := strconv.Itoa(int(math.Ceil(upstream.RetryAfter.Seconds())))
+	return huma.ErrorWithHeaders(limited, http.Header{"Retry-After": []string{seconds}})
+}
+
 func zernioError(err error) error {
 	var limit account_saver.SocialAccountLimitError
+	var upstream *platform.HTTPError
 	switch {
 	case err == nil:
 		return nil
@@ -168,6 +185,8 @@ func zernioError(err error) error {
 		return newProblem(http.StatusForbidden, "social_account_limit", "This workspace has reached its social account limit.")
 	case errors.Is(err, publishingconnections.ErrConflict):
 		return huma.Error409Conflict("The Zernio profile or account does not match this workspace.")
+	case errors.As(err, &upstream) && upstream.StatusCode == http.StatusTooManyRequests:
+		return zernioRateLimit(upstream)
 	case errors.Is(err, publishingconnections.ErrDiscovery):
 		return huma.Error502BadGateway("Could not verify the connection with Zernio.")
 	default:

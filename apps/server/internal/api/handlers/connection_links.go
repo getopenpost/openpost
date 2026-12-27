@@ -75,6 +75,9 @@ type ConfirmConnectionLinkInput struct {
 func (h *OAuthHandler) registerConnectionLinks(api huma.API, s publishingconnections.Service) {
 	op := func(id, method, path, summary string, management bool) huma.Operation {
 		o := huma.Operation{OperationID: id, Method: method, Path: "/connection-links" + path, Summary: summary, Tags: []string{tagAccounts}, MaxBodyBytes: 4096, Errors: []int{400, 403, 409, 502}}
+		if path == "/start" || path == "/review" || path == "/confirm" {
+			o.Errors = append(o.Errors, http.StatusTooManyRequests)
+		}
 		if management {
 			o.Description = "Requires a workspace editor or administrator signed in through a browser."
 			o.Middlewares = huma.Middlewares{middleware.AuthMiddleware(api, h.auth)}

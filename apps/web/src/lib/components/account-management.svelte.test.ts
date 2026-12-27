@@ -356,6 +356,17 @@ it.each(['Instagram', 'Facebook'])('connects managed Instagram with %s Login', a
 	);
 });
 
+it('explains a rate limit while connecting a managed account', async () => {
+	await render(Toaster);
+	vi.spyOn(client, 'POST').mockResolvedValue({
+		error: { status: 429 },
+		response: new Response(null, { status: 429 })
+	});
+	await openNetwork({ managed: true, authMode: 'zernio' });
+	await page.getByRole('button', { name: /Continue with Instagram/ }).click();
+	await expect.element(page.getByText(/Too many requests/)).toBeVisible();
+});
+
 it('keeps native Instagram sign-in options when Zernio is unavailable', async () => {
 	await openNetwork({ native: true, available: false });
 	await expect.element(page.getByRole('button', { name: /Continue with Instagram/ })).toBeEnabled();

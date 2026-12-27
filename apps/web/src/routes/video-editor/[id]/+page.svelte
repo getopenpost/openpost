@@ -676,6 +676,7 @@
 									{/if}
 									{#key sequenceStore.activeTimelineKey}
 										<PreviewPlayer
+											openNotes={() => layout.showLeftPanel('notes')}
 											bind:selectedItemId={editorSelection.itemId}
 											bind:selectedItemIds={editorSelection.itemIds}
 											showTransformControls={activeWorkspace !== 'color'}

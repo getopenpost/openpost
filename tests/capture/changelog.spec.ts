@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import { execute } from "../app/database";
+import { installLocalVideoWorkspace } from "../app/product-capture-fixtures";
 import { workspaceDemo, scheduleDemo } from "./workspace-schedule";
 import { historyDemo, securityDemo } from "./history-security";
 import { mentionDemo, exportDemo } from "./mention-export";
@@ -38,6 +39,44 @@ test("create-workspace", async ({ page, request }) => workspaceDemo(page, reques
 test("schedule-shortcuts", async ({ page, request }) => scheduleDemo(page, request, record));
 test("saved-mentions", async ({ page, request }) => mentionDemo(page, request, record));
 test("analytics-export", async ({ page, request }) => exportDemo(page, request, record));
+
+test("video-project-access", async ({ page, request }) => {
+  const { token } = await registerUser(request, "video@studio.example");
+  await createWorkspace(request, token, "Acorn Studio");
+  await authenticatePage(page, token);
+  await installLocalVideoWorkspace(page, "");
+  await page.route(/\/api\/v1\/app\/bootstrap/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const workspace of body.workspaces) workspace.plan_required = true;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/video-editor");
+  const preset = page.getByRole("button", { name: /Reels and Shorts/ }).first();
+  await expect(preset).toBeInViewport();
+  await record(page, async () => {
+    await preset.hover();
+    await page.waitForTimeout(500);
+    await preset.click();
+    const dialog = page.getByRole("dialog", { name: "New video" });
+    await expect(dialog.getByRole("link", { name: "Choose a plan" })).toBeVisible();
+    const name = dialog.getByRole("textbox", { name: "Project name" });
+    await name.selectText();
+    await name.pressSequentially("Launch day", { delay: 75 });
+    const folder = dialog.getByRole("button", { name: "Choose folder" });
+    await folder.hover();
+    await page.waitForTimeout(1200);
+    await folder.click();
+    const create = dialog.getByRole("button", { name: "Create", exact: true });
+    await create.hover();
+    await page.waitForTimeout(650);
+    await create.click();
+    await expect(page.locator("[data-document-menu]")).toHaveAccessibleName(
+      "Project menu: Launch day",
+    );
+  });
+  await expect(page).toHaveURL(/\/video-editor\/[0-9a-f-]+$/u);
+});
 
 test("whats-new-demos", async ({ page, request }) => {
   const { token } = await registerUser(request, "alex@studio.example");

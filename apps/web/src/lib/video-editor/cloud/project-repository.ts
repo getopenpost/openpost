@@ -23,7 +23,7 @@ import {
 } from '@openpost/query-catalog';
 import { z } from 'zod';
 import { browser } from '$app/env';
-import { client } from '#lib/api/client.ts';
+import { client, type Workspace } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { mediaQueryAPI } from '#lib/query/media.ts';
 import { videoProjectQueryAPI } from '#lib/query/video-projects.ts';
@@ -65,6 +65,23 @@ type CloudVideoProjectDocument = components['schemas']['VideoProjectResponse']['
 
 import type { CloudVideoProject } from './types';
 export type { CloudVideoProject };
+
+export class CloudCreationDenied extends Error {
+	constructor(
+		readonly workspaceId: string,
+		readonly reason: 'plan' | 'access'
+	) {
+		super('Cloud video creation unavailable');
+		this.name = 'CloudCreationDenied';
+	}
+}
+
+export function cloudCreationBlock(workspace: Workspace | null, denied?: CloudCreationDenied) {
+	if (!workspace) return;
+	if (denied?.workspaceId === workspace.id) return denied.reason;
+	if (!workspace.can_edit) return 'access';
+	if (workspace.plan_required) return 'plan';
+}
 
 export interface CloudVideoProjectSummary extends Omit<CloudVideoProject<object>, 'document'> {
 	schemaFamily: string;
@@ -267,6 +284,9 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 		});
 		if (response.status === 409 && options.sourceProjectId) {
 			throw new CloudProjectSourceUploadsPendingError();
+		}
+		if (response.status === 402 || response.status === 403) {
+			throw new CloudCreationDenied(this.workspaceId, response.status === 402 ? 'plan' : 'access');
 		}
 		if (error || !data) throw new Error('Could not create Cloud Video Project');
 		queryClient.setQueryData(videoProjectQueryKeys.detail(this.workspaceId, data.id), data);

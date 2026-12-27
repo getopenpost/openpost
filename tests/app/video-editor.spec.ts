@@ -422,6 +422,72 @@ test.describe("video editor panels", () => {
   });
 });
 
+test("video presets keep the selected format available locally before a trial", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `video-plan-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await installLocalWorkspacePicker(page);
+  await page.route(/\/api\/v1\/app\/bootstrap/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const workspace of body.workspaces) workspace.plan_required = true;
+    await route.fulfill({ response, json: body });
+  });
+  const cloudCreates: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/video-projects"))
+      cloudCreates.push(req.url());
+  });
+  await page.goto("/video-editor");
+  await page
+    .getByRole("button", { name: /Reels and Shorts/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", { name: "New video" });
+  await expect(dialog.getByRole("link", { name: "Choose a plan" })).toHaveAttribute(
+    "href",
+    /\/checkout/,
+  );
+  await expect(dialog.getByRole("button", { name: /Reels and Shorts/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(dialog.getByRole("radio", { name: "This device" })).toBeChecked();
+  await dialog.getByRole("button", { name: "Choose folder" }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(/\/video-editor\/[0-9a-f-]+$/u);
+  expect(cloudCreates).toEqual([]);
+});
+
+test("video creation keeps the name and format if edit access changes", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `video-role-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Studio");
+  await authenticatePage(page, auth.token);
+  await installLocalWorkspacePicker(page);
+  await page.route("**/api/v1/video-projects", (route) =>
+    route.fulfill({ status: 403, json: { code: "forbidden" } }),
+  );
+  await page.goto("/video-editor");
+  await page.getByRole("button", { name: "New video", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New video" });
+  const name = dialog.getByRole("textbox", { name: "Project name" });
+  await name.fill("Product announcement");
+  const format = dialog.getByRole("button", { name: /Reels and Shorts/ });
+  await format.click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog.getByText(/workspace edit access/)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Choose a plan" })).toHaveCount(0);
+  await expect(name).toHaveValue("Product announcement");
+  await expect(format).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("radio", { name: "This device" })).toBeChecked();
+});
+
 test.describe("video editor repair", () => {
   const CLOUD_SAVE_TIMEOUT_MS = 15_000;
 

@@ -9,6 +9,10 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import {
+		cloudCreationBlock,
+		CloudCreationDenied
+	} from '#lib/video-editor/cloud/project-repository.ts';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { toUserMessage } from '#lib/errors.ts';
 	import {
@@ -33,12 +37,14 @@
 
 	let {
 		initialFormat,
+		denied,
 		gate,
 		navigate,
 		oncancel,
 		oncreated
 	}: {
 		initialFormat: ProjectCreationSettings | 'custom' | null;
+		denied?: CloudCreationDenied;
 		gate?: WorkspaceGate;
 		navigate: boolean;
 		oncancel: () => void;
@@ -61,7 +67,9 @@
 	let error = $state('');
 	let nameInput = $state<HTMLInputElement | null>(null);
 
-	const storage = $derived<ProjectStorage>(workspaceId ? chosenStorage : 'local');
+	let rejected = $state.raw(untrack(() => denied));
+	const blocked = $derived(cloudCreationBlock(workspaceCtx.currentWorkspace, rejected));
+	const storage = $derived<ProjectStorage>(workspaceId && !blocked ? chosenStorage : 'local');
 	const folderReady = $derived(storage === 'cloud' || localGate.state === 'ready');
 	const canCreate = $derived(
 		!creating && folderReady && name.trim().length > 0 && isValidProjectCreationSettings(format)
@@ -71,6 +79,19 @@
 		chosenStorage = next;
 		error = '';
 		rememberNewVideoStorage(next);
+	}
+
+	let checkingPlan = false;
+	async function refreshPlan() {
+		if (!checkingPlan || creating || blocked !== 'plan') return;
+		checkingPlan = false;
+		const id = workspaceId;
+		try {
+			await workspaceCtx.loadWorkspaces(id);
+			if (id === workspaceId) rejected = undefined;
+		} catch (cause) {
+			error = toUserMessage(cause, m.workspace_load_failed());
+		}
 	}
 
 	async function create(): Promise<void> {
@@ -95,6 +116,10 @@
 			}
 			await oncreated(projectId, storage);
 		} catch (cause) {
+			if (cause instanceof CloudCreationDenied) {
+				rejected = cause;
+				return;
+			}
 			error = toUserMessage(
 				cause,
 				storage === 'cloud' ? m.video_editor_cloud_create_failed() : m.video_editor_create_failed()
@@ -108,6 +133,8 @@
 		nameInput?.select();
 	});
 </script>
+
+<svelte:window onfocus={refreshPlan} />
 
 <form
 	class="grid gap-5"
@@ -139,17 +166,41 @@
 			<RadioGroup.Root
 				value={storage}
 				onValueChange={(value) => chooseStorage(value === 'local' ? 'local' : 'cloud')}
-				class="grid grid-cols-2 gap-2"
+				class="grid gap-2 min-[440px]:grid-cols-2"
 			>
 				{#each [{ value: 'cloud', label: m.common_openpost_cloud() }, { value: 'local', label: m.common_this_device() }] as option (option.value)}
 					<label
-						class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-data-[state=checked]:border-[var(--video-editor-focus)] has-data-[state=checked]:bg-[var(--video-editor-control-hover)] [@media(pointer:coarse)]:min-h-11"
+						class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-disabled:cursor-default has-disabled:text-muted-foreground has-data-[state=checked]:border-[var(--video-editor-focus)] has-data-[state=checked]:bg-[var(--video-editor-control-hover)] [@media(pointer:coarse)]:min-h-11"
 					>
-						<RadioGroup.Item value={option.value} aria-label={option.label} />
+						<RadioGroup.Item
+							value={option.value}
+							disabled={option.value === 'cloud' && !!blocked}
+							aria-label={option.label}
+						/>
 						{option.label}
 					</label>
 				{/each}
 			</RadioGroup.Root>
+			{#if blocked}
+				<InlineNotice size="compact">
+					{blocked === 'plan'
+						? m.video_editor_cloud_plan_required()
+						: m.video_editor_cloud_edit_required()}
+					{#snippet actions()}
+						{#if blocked === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
+							<Button
+								size="sm"
+								class="pointer-coarse:min-h-11"
+								variant="outline"
+								href={resolveAppPath('/checkout?redirect=%2Fvideo-editor')}
+								target="_blank"
+								rel="noopener noreferrer"
+								onclick={() => (checkingPlan = true)}>{m.settings_choose_plan()}</Button
+							>
+						{/if}
+					{/snippet}
+				</InlineNotice>
+			{/if}
 		</fieldset>
 	{/if}
 

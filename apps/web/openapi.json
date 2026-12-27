@@ -73841,6 +73841,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
 					"403": {
 						"content": {
 							"application/problem+json": {

@@ -20,7 +20,7 @@ import { hasMotionProcessing, motionFrameOf } from '../motion/frame-state';
 import { drawCursor } from '../demo/cursor-render';
 import { mediaDrawGeometry } from './render-geometry';
 import { PlanarCanvasReader } from './planar-canvas-reader';
-import { canReadFrame } from './planar-frame-reader';
+import { canReadFrame, isAlphaFrameFormat } from './planar-frame-reader';
 import {
 	PlanarCompositor,
 	type PlanarPlacement,
@@ -766,6 +766,7 @@ export class VideoPictureComposer {
 				const area = bounds ? (bounds.right - bounds.left) * (bounds.bottom - bounds.top) : 0;
 				const diffTracked =
 					area > totalPixels * LARGE_DIFF_VIDEO_SHARE &&
+					!isAlphaFrameFormat(picture.format) &&
 					!placement.first &&
 					!placement.stabilization &&
 					!placement.hideAreas?.length;

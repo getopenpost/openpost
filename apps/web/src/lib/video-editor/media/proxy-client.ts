@@ -66,7 +66,14 @@ function restorePersistedProxy(media: MediaMetadata): Promise<Blob | null> {
 				// Copy into memory once. Handing the preview a blob that still points
 				// at the OPFS file stalled the main thread for about a second on the
 				// next timeline edit in Chromium.
-				const blob = new Blob([await file.arrayBuffer()], { type: 'video/mp4' });
+				const bytes = new Uint8Array(await file.arrayBuffer());
+				const isWebm =
+					bytes.length >= 4 &&
+					bytes[0] === 0x1a &&
+					bytes[1] === 0x45 &&
+					bytes[2] === 0xdf &&
+					bytes[3] === 0xa3;
+				const blob = new Blob([bytes], { type: isWebm ? 'video/webm' : 'video/mp4' });
 				rememberProxy(media.id, blob);
 				return blob;
 			})

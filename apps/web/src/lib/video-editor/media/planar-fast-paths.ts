@@ -6,6 +6,7 @@
  */
 import type { TimelineItem } from '../project/types';
 import { isPlainItem } from './picture-layers';
+import { isAlphaFrameFormat } from './planar-frame-reader';
 import { planarPlacement } from './planar-placement';
 import type { PixelRect } from './planar-picture';
 import type { PictureLayer } from './video-picture-composer';
@@ -90,6 +91,12 @@ export function opaqueFullWidthBand(
 	height: number
 ): VerticalBand | null {
 	if (!layer.source?.opaque) return null;
+	if (
+		typeof VideoFrame !== 'undefined' &&
+		layer.source.source instanceof VideoFrame &&
+		isAlphaFrameFormat(layer.source.source.format)
+	)
+		return null;
 	const placement = planarPlacement(layer, width, height);
 	// A steadied picture turns inside its place, so its edges are not the edges computed here.
 	if (!placement || placement.alpha < 1 || placement.stabilization) return null;

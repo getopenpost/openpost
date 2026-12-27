@@ -15,7 +15,7 @@ func TestLinkedInOrganizationShareAnalyticsPreservesRestliListSyntax(t *testing.
 	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		require.Equal(t, "/rest/organizationalEntityShareStatistics", req.URL.Path)
 		require.Equal(t, "urn:li:organization:2414183", req.URL.Query().Get("organizationalEntity"))
-		require.Equal(t, "urn:li:ugcPost:1000002", req.URL.Query().Get("ugcPosts[0]"))
+		require.Contains(t, req.URL.RawQuery, "ugcPosts=List(urn%3Ali%3AugcPost%3A1000002,urn%3Ali%3AugcPost%3A1000003)")
 		// Rest.li 2.0 encodes each URN, retaining the list's structural punctuation.
 		if !strings.Contains(req.URL.RawQuery, "shares=List(urn%3Ali%3Ashare%3A1000000,urn%3Ali%3Ashare%3A1000001)") {
 			response := jsonResponse(req, `{"status":400,"code":"ILLEGAL_ARGUMENT","message":"Invalid query parameters"}`)
@@ -26,7 +26,7 @@ func TestLinkedInOrganizationShareAnalyticsPreservesRestliListSyntax(t *testing.
 	})}
 	values, err := communityManagementAdapter(t).FetchContentAnalytics(t.Context(), "token", ContentAnalyticsRequest{
 		AccountID:   "urn:li:organization:2414183",
-		ExternalIDs: []string{"urn:li:share:1000000", "urn:li:share:1000001", "urn:li:ugcPost:1000002"},
+		ExternalIDs: []string{"urn:li:share:1000000", "urn:li:share:1000001", "urn:li:ugcPost:1000002", "urn:li:ugcPost:1000003"},
 	})
 	require.NoError(t, err)
 	require.Equal(t, AnalyticsValues{MetricClicks: 78, MetricComments: 24, MetricImpressions: 5287, MetricLikes: 14, MetricShares: 5, MetricReach: 4000}, values)

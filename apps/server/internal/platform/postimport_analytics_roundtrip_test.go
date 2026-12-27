@@ -249,7 +249,7 @@ func TestDirectProvidersNativeReadURLMatchAndContentAnalytics(t *testing.T) {
 				case "/rest/posts":
 					return jsonResponse(r, `{"elements":[{"id":"urn:li:ugcPost:7999888777","author":"urn:li:organization:2414183","commentary":"Video","publishedAt":1791028800000,"lifecycleState":"PUBLISHED","visibility":"PUBLIC","distribution":{"feedDistribution":"MAIN_FEED"}}],"paging":{"links":[]}}`), nil
 				case "/rest/organizationalEntityShareStatistics":
-					require.Equal(t, "urn:li:ugcPost:7999888777", r.URL.Query().Get("ugcPosts[0]"))
+					require.Contains(t, r.URL.RawQuery, "ugcPosts=List(urn%3Ali%3AugcPost%3A7999888777)")
 					return jsonResponse(r, `{"elements":[{"totalShareStatistics":{"clickCount":3,"commentCount":1,"impressionCount":200,"likeCount":9,"shareCount":2,"uniqueImpressionsCount":160}}]}`), nil
 				default:
 					t.Fatalf("unexpected linkedin ugc request %s", r.URL)

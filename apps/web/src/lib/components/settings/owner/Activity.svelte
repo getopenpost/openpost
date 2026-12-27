@@ -21,6 +21,8 @@
 				return m.owner_customer_grant();
 			case 'clear_grant':
 				return m.owner_customer_clear();
+			case 'email':
+				return m.common_email();
 			case 'reply':
 				return m.engagement_reply();
 			case 'note':
@@ -43,6 +45,12 @@
 	}
 	function statusLabel(value: string) {
 		switch (value) {
+			case 'queued':
+				return m.common_queued();
+			case 'accepted':
+				return m.owner_email_accepted();
+			case 'skipped':
+				return m.activity_destination_skipped();
 			case 'pending':
 				return m.common_pending();
 			case 'failed':

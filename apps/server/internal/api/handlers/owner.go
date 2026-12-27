@@ -18,15 +18,17 @@ type OwnerHandler struct {
 	db               *bun.DB
 	auth             middleware.Authenticator
 	edition, ownerID string
+	emailEnabled     bool
 	billing          *billing.Service
 	feedback         *feedback.Service
 	evaluator        ai.Evaluator
 	model            string
 }
 
-func RegisterOwner(api huma.API, db *bun.DB, auth middleware.Authenticator, edition, id string, bills *billing.Service, chat *feedback.Service, evaluator ai.Evaluator, model string) {
-	h := &OwnerHandler{db: db, auth: auth, edition: edition, ownerID: id, billing: bills, feedback: chat, evaluator: evaluator, model: model}
+func RegisterOwner(api huma.API, db *bun.DB, auth middleware.Authenticator, edition, id string, bills *billing.Service, chat *feedback.Service, evaluator ai.Evaluator, model string, emailEnabled bool) {
+	h := &OwnerHandler{db: db, auth: auth, edition: edition, ownerID: id, billing: bills, feedback: chat, evaluator: evaluator, model: model, emailEnabled: emailEnabled}
 	h.registerCustomers(api)
+	h.registerEmail(api)
 	h.registerInbox(api)
 	h.registerBilling(api)
 	h.registerIssues(api)

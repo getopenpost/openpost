@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/svelte-query';
 import { client } from '#lib/api/client.ts';
 import { captureQueryAuthorizationIdentity } from './authorization-boundary.ts';
 import { queryGET } from './transport.ts';
@@ -20,8 +21,14 @@ export function overviewOptions() {
 	};
 }
 export function activityOptions() {
-	return {
+	return queryOptions({
 		queryKey: ['owner', 'activity', captureQueryAuthorizationIdentity()],
+		refetchInterval: (query) =>
+			query.state.data?.events.some(
+				(event) => event.action === 'email' && event.status === 'queued'
+			)
+				? 5_000
+				: false,
 		gcTime: 0,
 		retry: false,
 		queryFn: async ({ signal }: { signal: AbortSignal }) =>
@@ -32,5 +39,5 @@ export function activityOptions() {
 					request: (signal) => client.GET('/admin/owner/audit', { signal })
 				})
 			).data
-	};
+	});
 }

@@ -72,6 +72,7 @@ import (
 
 type RouteDeps struct {
 	OwnerPostHogSecret           string
+	OwnerEmailEnabled            bool
 	OwnerEvaluator               ai.Evaluator
 	OwnerModel                   string
 	PublicationPreflight         *publicationpreflight.Service
@@ -378,7 +379,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	growthHandler := handlers.NewGrowthHandler(deps.GrowthService, deps.Authenticator)
 	growthHandler.RegisterRoutes(api)
 	handlers.RegisterOwnerPostHog(api, deps.DB, deps.Edition, deps.OwnerPostHogSecret)
-	handlers.RegisterOwner(api, deps.DB, deps.Authenticator, deps.Edition, deps.AccountPolicy.OwnerUserID, deps.BillingService, deps.FeedbackService, deps.OwnerEvaluator, deps.OwnerModel)
+	handlers.RegisterOwner(api, deps.DB, deps.Authenticator, deps.Edition, deps.AccountPolicy.OwnerUserID, deps.BillingService, deps.FeedbackService, deps.OwnerEvaluator, deps.OwnerModel, deps.OwnerEmailEnabled)
 	handlers.RegisterProviderHealth(api, deps.DB, deps.Authenticator, deps.Edition)
 	handlers.NewInstanceAdminHandler(
 		deps.DB,

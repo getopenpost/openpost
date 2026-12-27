@@ -16,18 +16,19 @@ import (
 )
 
 type OwnerCustomer struct {
-	ID            string     `json:"id"`
-	Name          string     `json:"name"`
-	Email         string     `json:"email"`
-	Test          bool       `json:"test"`
-	Admin         bool       `json:"admin"`
-	Joined        time.Time  `json:"joined"`
-	Active        *time.Time `json:"active"`
-	Status        string     `json:"status"`
-	Priority      string     `json:"priority"`
-	FollowUpAt    *time.Time `json:"follow_up_at"`
-	LastMessageAt *time.Time `json:"last_message_at"`
-	Preview       string     `json:"preview"`
+	ID                string     `json:"id"`
+	Name              string     `json:"name"`
+	EmailAvailability string     `json:"email_availability" enum:"available,unverified,unsubscribed,unavailable"`
+	Email             string     `json:"email"`
+	Test              bool       `json:"test"`
+	Admin             bool       `json:"admin"`
+	Joined            time.Time  `json:"joined"`
+	Active            *time.Time `json:"active"`
+	Status            string     `json:"status"`
+	Priority          string     `json:"priority"`
+	FollowUpAt        *time.Time `json:"follow_up_at"`
+	LastMessageAt     *time.Time `json:"last_message_at"`
+	Preview           string     `json:"preview"`
 }
 type OwnerOrganization struct {
 	ID          string     `json:"id"`
@@ -85,7 +86,11 @@ func (h *OwnerHandler) registerCustomers(api huma.API) {
 	huma.Register(api, h.operation(api, "owner-audit", http.MethodGet, "/audit", "Review recent operator actions"), h.audit)
 }
 
-const ownerPersonSQL = `SELECT u.id,coalesce(nullif(u.display_name,''),u.username,'') name,u.email,u.is_admin admin,u.created_at joined,
+const ownerPersonSQL = `SELECT u.id,coalesce(nullif(u.display_name,''),u.username,'') name,u.email,
+ CASE WHEN NOT ? OR u.is_admin OR u.id=? OR u.email='' THEN 'unavailable'
+ WHEN u.email_verified_at IS NULL THEN 'unverified'
+ WHEN EXISTS (SELECT 1 FROM owner_email_optouts p WHERE p.user_id=u.id) THEN 'unsubscribed'
+ ELSE 'available' END email_availability, u.is_admin admin,u.created_at joined,
  t.user_id IS NOT NULL AS test, (SELECT max(last_used_at) FROM user_sessions WHERE user_id=u.id) AS active,
  coalesce(i.status,'none') status, coalesce(i.priority,'normal') priority, i.follow_up_at, i.last_message_at,
  left(coalesce(i.last_message,''),150) preview
@@ -96,7 +101,7 @@ func (h *OwnerHandler) customers(ctx context.Context, in *OwnerDirectoryInput) (
 	query := ownerPersonSQL + ` WHERE NOT u.is_break_glass AND u.id<>? AND (strpos(lower(concat_ws(' ',u.email,u.display_name,u.username)),lower(?))>0 OR EXISTS
  (SELECT 1 FROM organization_members m JOIN organizations o ON o.id=m.organization_id WHERE m.user_id=u.id AND strpos(lower(o.name),lower(?))>0)) `
 	q := strings.TrimSpace(in.Search)
-	args := []any{h.ownerID, q, q}
+	args := []any{h.emailEnabled, h.ownerID, h.ownerID, q, q}
 	switch in.Filter {
 	case "test":
 		query += " AND t.user_id IS NOT NULL"
@@ -125,7 +130,7 @@ func (h *OwnerHandler) customers(ctx context.Context, in *OwnerDirectoryInput) (
 
 func (h *OwnerHandler) customer(ctx context.Context, in *OwnerCustomerPath) (*OwnerCustomerOutput, error) {
 	out := new(OwnerCustomerOutput)
-	err := h.db.NewRaw(ownerPersonSQL+" WHERE NOT u.is_break_glass AND u.id=?", in.UserID).Scan(ctx, &out.Body.Person)
+	err := h.db.NewRaw(ownerPersonSQL+" WHERE NOT u.is_break_glass AND u.id=?", h.emailEnabled, h.ownerID, in.UserID).Scan(ctx, &out.Body.Person)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, huma.Error404NotFound("customer not found")
 	}

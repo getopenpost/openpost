@@ -229,6 +229,7 @@ test.describe("Hosted feedback", () => {
         json: {
           ...(await config.json()),
           conversation_enabled: enabled,
+          conversation_attachments: enabled,
           conversation_recipient: recipient,
         },
       });

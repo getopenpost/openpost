@@ -14,9 +14,12 @@
 	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
-	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
-	import { executeAtomicBoolean } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
-	import { hasPathVertexKeyframes } from '#lib/video-editor/timeline/path-vertex-keyframes.ts';
+	import {
+		applyShapeMask,
+		isOpenAnimatedMaskPath,
+		type MaskAppliesTo,
+		type ShapeMaskPatchOptions
+	} from '#lib/video-editor/shapes/mask-actions.ts';
 
 	let {
 		items,
@@ -26,46 +29,35 @@
 
 	const locked = $derived(targetsLocked(items));
 	const isMask = $derived(sharedValue(items, (item) => item.isMask === true));
-	const maskType = $derived(sharedValue(items, (item) => item.maskType ?? 'clip'));
-	// An open path with animated vertices cannot be closed into a mask.
-	const cannotMask = $derived(
-		items.some(
-			(item) =>
-				!item.isMask &&
-				item.pathClosed === false &&
-				item.shapeType === 'path' &&
-				hasPathVertexKeyframes(item.keyframes)
+	const maskScope = $derived(
+		sharedValue(items, (item): MaskAppliesTo =>
+			item.maskScope === 'layer' ? 'next_layer' : 'everything_below'
 		)
 	);
+	const maskType = $derived(sharedValue(items, (item) => item.maskType ?? 'clip'));
+	// An open path with animated vertices cannot be closed into a mask.
+	const cannotMask = $derived(items.some(isOpenAnimatedMaskPath));
 
-	function commit(patch: (item: TimelineItem) => Partial<TimelineItem>): void {
+	function apply(options: ShapeMaskPatchOptions): void {
 		if (locked) return;
-		const changed = executeAtomicBoolean('UPDATE_SHAPE_MASK', () =>
-			items
-				.map((item) => updateItemProperties(item.id, patch(item), 'UPDATE_SHAPE_MASK'))
-				.some(Boolean)
+		const result = applyShapeMask(
+			items.map((item) => item.id),
+			options
 		);
-		if (changed) onedit();
+		if (result.ok && result.changed) onedit();
 	}
 
 	function setMask(enabled: boolean): void {
 		if (enabled && cannotMask) return;
-		commit((item) => ({
-			isMask: enabled,
-			blendMode: enabled ? 'normal' : undefined,
-			maskType: enabled ? 'clip' : undefined,
-			maskFeather: enabled ? 0 : undefined,
-			maskOpacity: enabled ? 100 : undefined,
-			maskInvert: enabled ? false : undefined,
-			pathClosed: enabled ? true : item.pathClosed
-		}));
+		apply({ enabled });
+	}
+
+	function setScope(next: MaskAppliesTo): void {
+		apply({ appliesTo: next });
 	}
 
 	function setType(next: 'clip' | 'alpha'): void {
-		commit((item) => ({
-			maskType: next,
-			maskFeather: next === 'alpha' ? Math.max(10, item.maskFeather ?? 0) : 0
-		}));
+		apply({ edge: next });
 	}
 
 	const targets = { items: () => items, onedit: () => onedit() };
@@ -93,6 +85,16 @@
 	{/snippet}
 	<div class="flex flex-col px-2.5">
 		{#if isMask !== false}
+			<SegmentedRow
+				label={m.video_editor_shape_mask_scope()}
+				value={maskScope}
+				disabled={locked}
+				options={[
+					{ value: 'everything_below', label: m.video_editor_shape_mask_scope_below() },
+					{ value: 'next_layer', label: m.video_editor_shape_mask_scope_layer() }
+				]}
+				onchange={setScope}
+			/>
 			<SegmentedRow
 				label={m.video_editor_shape_mask_type()}
 				value={maskType}
@@ -131,7 +133,7 @@
 				label={m.video_editor_shape_mask_invert()}
 				checked={sharedValue(items, (item) => item.maskInvert === true)}
 				disabled={locked}
-				onchange={(next) => commit(() => ({ maskInvert: next }))}
+				onchange={(next) => apply({ invert: next })}
 			/>
 		{/if}
 	</div>

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- Agent receipts are JSON records; the tests read the fields the MCP contract names. */
+/* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- Agent receipts are JSON records and TimelineItem uses shapeType; the tests read the fields the MCP contract names. */
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { z } from 'zod';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -17,6 +17,7 @@ import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
 import { addMarker } from '#lib/video-editor/timeline/actions/items.ts';
 import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
 import { colorMatchCommands } from '#lib/video-editor/commands/color-match-commands.ts';
+import { contentCommands } from '#lib/video-editor/commands/content-commands.ts';
 import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
 import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
 import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
@@ -485,4 +486,197 @@ it('item_inspect returns the inspector sections with their values and commands',
 	});
 	expect(sections[0]!.commands).toContain('text.set');
 	expect(inspected.animatable_properties).toContain('opacity');
+});
+
+it('creates a single-layer mask in one batch with shape.add + mask.set, reports clipped items, and undoes in one step', async () => {
+	const unregisterContent = editorCommands.register(contentCommands);
+	try {
+		const v3: TimelineTrack = { ...track, id: 'v3', name: 'Mask', order: 0 };
+		const v2: TimelineTrack = { ...track, id: 'v2', name: 'Graphic', order: 1 };
+		const v1: TimelineTrack = { ...track, id: 'v1', name: 'Webcam', order: 2 };
+		const graphic: TimelineItem = {
+			id: 'graphic-1',
+			trackId: 'v2',
+			type: 'shape',
+			shapeType: 'rectangle',
+			label: 'Graphic',
+			from: 10,
+			durationInFrames: 60,
+			transform: { x: 0, y: 0, width: 400, height: 400, opacity: 1 }
+		};
+		const webcam: TimelineItem = {
+			id: 'webcam-1',
+			trackId: 'v1',
+			type: 'video',
+			label: 'Webcam',
+			from: 0,
+			durationInFrames: 120,
+			transform: { x: 0, y: 0, width: 1920, height: 1080, opacity: 1 }
+		};
+		timelineStore.setAll({
+			tracks: [v3, v2, v1],
+			items: [graphic, webcam],
+			currentFrame: 0,
+			fps: 30
+		});
+		commandHistory.clearHistory();
+
+		const response = await edit([
+			{
+				ref: 'mask',
+				kind: 'shape.add',
+				args: {
+					kind: 'circle',
+					trackId: 'v3',
+					frame: 10,
+					durationFrames: 60,
+					x: 40,
+					y: -20,
+					width: 300,
+					height: 300
+				}
+			},
+			{
+				kind: 'mask.set',
+				args: {
+					itemId: '$mask.id',
+					appliesTo: 'next_layer',
+					feather: 14,
+					opacity: 85,
+					invert: true
+				}
+			}
+		]);
+
+		const results = response.results as Array<Record<string, unknown>>;
+		const maskId = results[0]!.itemId as string;
+		expect(results[1]).toMatchObject({
+			itemId: maskId,
+			clippedItemIds: ['graphic-1']
+		});
+		expect(current(maskId)).toMatchObject({
+			trackId: 'v3',
+			from: 10,
+			durationInFrames: 60,
+			isMask: true,
+			maskScope: 'layer',
+			maskType: 'alpha',
+			maskFeather: 14,
+			maskOpacity: 85,
+			maskInvert: true,
+			transform: { x: 40, y: -20, width: 300, height: 300 }
+		});
+		expect(commandHistory.undoStack).toHaveLength(1);
+
+		const inspected = await request('item_inspect', { item_id: maskId });
+		const maskSection = (inspected.sections as Array<Record<string, unknown>>).find(
+			(section) => section.id === 'mask'
+		);
+		expect(maskSection?.values).toMatchObject({
+			isMask: true,
+			maskType: 'alpha',
+			maskScope: 'layer'
+		});
+
+		// Turning the mask off clears maskScope and clips nothing.
+		const offResponse = await edit([
+			{ kind: 'mask.set', args: { itemId: maskId, enabled: false } }
+		]);
+		expect((offResponse.results as Array<Record<string, unknown>>)[0]).toMatchObject({
+			itemId: maskId,
+			clippedItemIds: []
+		});
+		expect(current(maskId).isMask).toBe(false);
+		expect(current(maskId).maskScope).toBeUndefined();
+
+		// Undo off, then undo the whole creation+mask batch in one step.
+		commandHistory.undo();
+		expect(current(maskId).maskScope).toBe('layer');
+		commandHistory.undo();
+		expect(timelineStore.itemById.has(maskId)).toBe(false);
+	} finally {
+		unregisterContent();
+	}
+});
+
+it('rejects mask.set for non-shapes, open animated paths, and locked tracks', async () => {
+	const lockedTrack: TimelineTrack = { ...track, id: 'v-locked', order: 1, locked: true };
+	const openAnimatedPath: TimelineItem = {
+		id: 'open-path',
+		trackId: track.id,
+		type: 'shape',
+		shapeType: 'path',
+		pathClosed: false,
+		label: 'Path',
+		from: 0,
+		durationInFrames: 60,
+		keyframes: {
+			'pathVertex:0:positionX': { frames: [0, 30], values: [0, 0.5] }
+		}
+	};
+	const lockedCircle: TimelineItem = {
+		id: 'locked-shape',
+		trackId: 'v-locked',
+		type: 'shape',
+		shapeType: 'circle',
+		label: 'Locked',
+		from: 0,
+		durationInFrames: 60
+	};
+	timelineStore.setAll({
+		tracks: [track, lockedTrack],
+		items: [textItem({}), openAnimatedPath, lockedCircle],
+		currentFrame: 0,
+		fps: 30
+	});
+
+	await expect(edit([{ kind: 'mask.set', args: { itemId: 'title' } }])).rejects.toThrow(
+		/not a shape/i
+	);
+	await expect(edit([{ kind: 'mask.set', args: { itemId: 'open-path' } }])).rejects.toThrow(
+		/open path with animated vertices/i
+	);
+	await expect(edit([{ kind: 'mask.set', args: { itemId: 'locked-shape' } }])).rejects.toThrow(
+		/locked/i
+	);
+});
+
+it('sets clip.blend in one undo step and refuses masks and locked clips', async () => {
+	const lockedTrack: TimelineTrack = { ...track, id: 'v-locked', order: 1, locked: true };
+	const maskCircle: TimelineItem = {
+		id: 'mask-1',
+		trackId: track.id,
+		type: 'shape',
+		shapeType: 'circle',
+		isMask: true,
+		label: 'Mask',
+		from: 0,
+		durationInFrames: 60
+	};
+	const clipA = textItem({ id: 'clip-a', from: 0 });
+	const clipB = textItem({ id: 'clip-b', from: 60 });
+	const lockedClip = textItem({ id: 'clip-locked', trackId: 'v-locked', from: 0 });
+	timelineStore.setAll({
+		tracks: [track, lockedTrack],
+		items: [clipA, clipB, maskCircle, lockedClip],
+		currentFrame: 0,
+		fps: 30
+	});
+	commandHistory.clearHistory();
+
+	await edit([{ kind: 'clip.blend', args: { itemIds: ['clip-a', 'clip-b'], mode: 'multiply' } }]);
+	expect(current('clip-a').blendMode).toBe('multiply');
+	expect(current('clip-b').blendMode).toBe('multiply');
+	expect(commandHistory.undoStack).toHaveLength(1);
+
+	commandHistory.undo();
+	expect(current('clip-a').blendMode).toBeUndefined();
+	expect(current('clip-b').blendMode).toBeUndefined();
+
+	await expect(
+		edit([{ kind: 'clip.blend', args: { itemId: 'mask-1', mode: 'screen' } }])
+	).rejects.toThrow(/mask/i);
+	await expect(
+		edit([{ kind: 'clip.blend', args: { itemId: 'clip-locked', mode: 'screen' } }])
+	).rejects.toThrow(/locked/i);
 });

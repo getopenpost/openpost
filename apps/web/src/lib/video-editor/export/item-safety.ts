@@ -125,6 +125,7 @@ const KNOWN_ITEM_KEYS = {
 	maskFeather: true,
 	maskOpacity: true,
 	maskInvert: true,
+	maskScope: true,
 
 	// Subtitles
 	captionSource: true,

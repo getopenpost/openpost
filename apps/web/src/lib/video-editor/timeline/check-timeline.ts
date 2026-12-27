@@ -11,7 +11,7 @@ import type { MediaPoolEntry } from '../media/pool.svelte';
 import { mediaDrawGeometry } from '../media/render-geometry';
 import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
 import type { TimelineItem, TimelineTrack } from '../project/types';
-import { shapeMasksForTrack } from '../shapes/masks';
+import { buildShapeMaskTrackIndex, shapeMasksForTrack } from '../shapes/masks';
 import { findAudioTail } from './audio-tail';
 import type { SourceRange } from './source-range';
 import { trackRangeIsOpen } from './track-occupancy';
@@ -500,6 +500,7 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 	const trackMap = new Map(effectiveTracks.map((track) => [track.id, track]));
 	const stacked = stackedMediaTracks(input.tracks);
 	const trackOrderIndex = new Map(stacked.map((track, idx) => [track.id, idx]));
+	const maskTrackIndex = buildShapeMaskTrackIndex(input.tracks);
 	const badges = trackBadges(input.tracks);
 	const soloActive = effectiveTracks.some((track) => track.solo);
 	const itemById = new Map(input.items.map((item) => [item.id, item]));
@@ -726,7 +727,7 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 				);
 				if (
 					activeMasks.length > 0 &&
-					shapeMasksForTrack(activeMasks, picOrder, trackOrderIndex).length > 0
+					shapeMasksForTrack(activeMasks, pic.trackId, maskTrackIndex).length > 0
 				) {
 					continue;
 				}

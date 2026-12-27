@@ -1,7 +1,12 @@
-import type { TimelineItem } from '../project/types';
+import type { TimelineItem, TimelineTrack } from '../project/types';
 import { mediaDrawGeometry } from '../media/render-geometry';
 import { buildShapePath } from './render';
 import { drawCornerPinImage, hasCornerPin, resolveCornerPinForSize } from '../preview/corner-pin';
+import {
+	effectiveMediaTracks,
+	isAudioTrack,
+	stackedMediaTracks
+} from '../timeline/utils/track-groups';
 
 type MaskCanvas = HTMLCanvasElement | OffscreenCanvas;
 type MaskContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -21,20 +26,87 @@ function resize(canvas: MaskCanvas, width: number, height: number): void {
 	if (canvas.height !== height) canvas.height = height;
 }
 
-/** A mask on a higher timeline track affects an item on every lower track. */
-export function doesShapeMaskAffectTrack(maskTrackOrder: number, itemTrackOrder: number): boolean {
-	return maskTrackOrder < itemTrackOrder;
+/** Precomputed static track stack for mask scope checks without per-frame allocation. */
+export interface ShapeMaskTrackIndex {
+	readonly orderById: ReadonlyMap<string, number>;
+	/** Nearest lower non-audio, non-group track for each picture track, even if hidden or empty. */
+	readonly nextPictureTrackById: ReadonlyMap<string, string>;
 }
 
-/** Keep only shape masks whose timeline track sits above the target item. */
+/**
+ * Build the static track lookup shared by preview, export, timeline checks, and agent commands.
+ * Group rows and audio tracks are excluded when finding the next picture track below a mask;
+ * hidden and empty picture tracks remain in the stack so ending clips never shift a mask downward.
+ */
+export function buildShapeMaskTrackIndex(tracks: readonly TimelineTrack[]): ShapeMaskTrackIndex {
+	const orderById = new Map<string, number>();
+	for (const track of tracks) orderById.set(track.id, track.order);
+	const pictureTracks = stackedMediaTracks(tracks).filter((track) => !isAudioTrack(track));
+	const nextPictureTrackById = new Map<string, string>();
+	for (let i = 0; i < pictureTracks.length - 1; i++) {
+		nextPictureTrackById.set(pictureTracks[i]!.id, pictureTracks[i + 1]!.id);
+	}
+	return { orderById, nextPictureTrackById };
+}
+
+/**
+ * True when `mask` clips items on `itemTrackId`.
+ * With `maskScope: 'layer'`, the mask clips only the next picture track below its own track.
+ * Absent `maskScope`, the mask clips every lower track as before.
+ */
+export function doesShapeMaskAffectTrack(
+	mask: Pick<TimelineItem, 'trackId' | 'maskScope'>,
+	itemTrackId: string,
+	tracks: ShapeMaskTrackIndex
+): boolean {
+	if (mask.maskScope === 'layer') {
+		return tracks.nextPictureTrackById.get(mask.trackId) === itemTrackId;
+	}
+	return (tracks.orderById.get(mask.trackId) ?? 0) < (tracks.orderById.get(itemTrackId) ?? 0);
+}
+
+/** Keep only shape masks that affect items on `itemTrackId`. */
 export function shapeMasksForTrack(
-	masks: TimelineItem[],
-	itemTrackOrder: number,
-	trackOrderById: ReadonlyMap<string, number>
+	masks: readonly TimelineItem[],
+	itemTrackId: string,
+	tracks: ShapeMaskTrackIndex
 ): TimelineItem[] {
-	return masks.filter((mask) =>
-		doesShapeMaskAffectTrack(trackOrderById.get(mask.trackId) ?? 0, itemTrackOrder)
-	);
+	return masks.filter((mask) => doesShapeMaskAffectTrack(mask, itemTrackId, tracks));
+}
+
+const NON_CLIPPABLE_ITEM_TYPES = new Set(['audio', 'adjustment', 'controller']);
+
+/**
+ * Return the ids of visible timeline items currently clipped by `mask`, ordered top-to-bottom.
+ * Inactive, disabled, hidden-track, non-overlapping, and non-picture items are excluded.
+ */
+export function clippedItemIdsForMask(
+	mask: TimelineItem,
+	items: readonly TimelineItem[],
+	tracks: readonly TimelineTrack[]
+): string[] {
+	if (mask.type !== 'shape' || mask.isMask !== true || mask.disabled) return [];
+	const effective = new Map(effectiveMediaTracks(tracks).map((track) => [track.id, track]));
+	const maskTrack = effective.get(mask.trackId);
+	if (!maskTrack || maskTrack.visible === false) return [];
+	const index = buildShapeMaskTrackIndex(tracks);
+	const maskEnd = mask.from + mask.durationInFrames;
+	return items
+		.filter((item) => {
+			if (item.id === mask.id || item.disabled) return false;
+			if (NON_CLIPPABLE_ITEM_TYPES.has(item.type)) return false;
+			if (item.type === 'shape' && item.isMask === true) return false;
+			if (item.from >= maskEnd || item.from + item.durationInFrames <= mask.from) return false;
+			const track = effective.get(item.trackId);
+			if (!track || track.visible === false) return false;
+			return doesShapeMaskAffectTrack(mask, item.trackId, index);
+		})
+		.toSorted(
+			(left, right) =>
+				(index.orderById.get(left.trackId) ?? 0) - (index.orderById.get(right.trackId) ?? 0) ||
+				left.from - right.from
+		)
+		.map((item) => item.id);
 }
 
 /**

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import type { TimelineItem } from '../project/types';
+import type { Project, TimelineItem, TimelineTrack } from '../project/types';
+import { buildShapeMaskTrackIndex, shapeMasksForTrack } from '../shapes/masks';
+import { TimelineFrameRenderer } from './render-export';
 import { CanvasStackCompositor } from './canvas-stack-compositor';
 import { VIDEO_COLOR_SPACE } from './planar-picture';
 import {
@@ -471,5 +473,164 @@ describe('layout preview, export canvas, and planar memory compositor parity', (
 		} finally {
 			bitmap.close();
 		}
+	});
+
+	it('renders single-layer and everything-below circular masks identically in export and preview compositor', async () => {
+		const w = 160;
+		const h = 160;
+		const makeTrack = (id: string, order: number): TimelineTrack => ({
+			id,
+			name: id,
+			kind: 'video',
+			height: 64,
+			locked: false,
+			visible: true,
+			muted: false,
+			solo: false,
+			order
+		});
+		const tracks = [makeTrack('v3', 0), makeTrack('v2', 1), makeTrack('v1', 2)];
+		const redV1: TimelineItem = {
+			id: 'red-v1',
+			trackId: 'v1',
+			from: 0,
+			durationInFrames: 30,
+			label: 'Red V1',
+			type: 'shape',
+			shapeType: 'rectangle',
+			fillEnabled: true,
+			fillColor: '#ff0000',
+			strokeEnabled: false,
+			transform: { x: 0, y: 0, width: w, height: h, opacity: 1 }
+		};
+		const greenV2: TimelineItem = {
+			id: 'green-v2',
+			trackId: 'v2',
+			from: 0,
+			durationInFrames: 30,
+			label: 'Green V2',
+			type: 'shape',
+			shapeType: 'rectangle',
+			fillEnabled: true,
+			fillColor: '#00ff00',
+			strokeEnabled: false,
+			transform: { x: 0, y: 0, width: w, height: h, opacity: 1 }
+		};
+		const makeMask = (maskScope?: 'layer'): TimelineItem => ({
+			id: 'circle-v3',
+			trackId: 'v3',
+			from: 0,
+			durationInFrames: 30,
+			label: 'Mask V3',
+			type: 'shape',
+			shapeType: 'circle',
+			isMask: true,
+			maskType: 'clip',
+			maskScope,
+			transform: { x: 0, y: 0, width: 80, height: 80, opacity: 1 }
+		});
+
+		const makeSolidCanvas = (color: string): OffscreenCanvas => {
+			const c = new OffscreenCanvas(w, h);
+			const ctx = c.getContext('2d')!;
+			ctx.fillStyle = color;
+			ctx.fillRect(0, 0, w, h);
+			return c;
+		};
+
+		const renderBoth = async (maskScope?: 'layer') => {
+			const mask = makeMask(maskScope);
+			const project: Project = {
+				id: `mask-scope-${maskScope ?? 'all'}`,
+				name: 'Mask Scope Test',
+				description: '',
+				createdAt: 0,
+				updatedAt: 0,
+				duration: 1,
+				metadata: { width: w, height: h, fps: 30, backgroundColor: '#000000' },
+				timeline: { tracks, items: [redV1, greenV2, mask] }
+			};
+
+			// Export path: TimelineFrameRenderer
+			const renderer = new TimelineFrameRenderer(project, {
+				width: w,
+				height: h,
+				backgroundColor: '#000000'
+			});
+			let exportPixels: Uint8ClampedArray;
+			try {
+				const exportCanvas = await renderer.render(0);
+				const readback = new OffscreenCanvas(w, h);
+				const rctx = readback.getContext('2d')!;
+				rctx.drawImage(exportCanvas, 0, 0);
+				exportPixels = rctx.getImageData(0, 0, w, h).data;
+			} finally {
+				renderer.dispose();
+			}
+
+			// Preview path: CanvasStackCompositor with the shared mask track index
+			const previewCanvas = document.createElement('canvas');
+			previewCanvas.width = w;
+			previewCanvas.height = h;
+			const previewStack = new CanvasStackCompositor(previewCanvas);
+			const maskTrackIndex = buildShapeMaskTrackIndex(tracks);
+			const redSource = makeSolidCanvas('#ff0000');
+			const greenSource = makeSolidCanvas('#00ff00');
+			let previewPixels: Uint8ClampedArray;
+			try {
+				previewStack.beginFrame(w, h, '#000000');
+				previewStack.compositeLayer(
+					{ source: redSource, width: w, height: h },
+					redV1,
+					1,
+					0,
+					shapeMasksForTrack([mask], redV1.trackId, maskTrackIndex)
+				);
+				previewStack.compositeLayer(
+					{ source: greenSource, width: w, height: h },
+					greenV2,
+					1,
+					0,
+					shapeMasksForTrack([mask], greenV2.trackId, maskTrackIndex)
+				);
+				previewStack.assertExactRender();
+				const readback = new OffscreenCanvas(w, h);
+				const rctx = readback.getContext('2d')!;
+				rctx.drawImage(previewCanvas, 0, 0);
+				previewPixels = rctx.getImageData(0, 0, w, h).data;
+			} finally {
+				previewStack.dispose();
+			}
+
+			const pixelAt = (pixels: Uint8ClampedArray, x: number, y: number) => {
+				const idx = (y * w + x) * 4;
+				return [pixels[idx]!, pixels[idx + 1]!, pixels[idx + 2]!] as const;
+			};
+			return {
+				exportCenter: pixelAt(exportPixels, w / 2, h / 2),
+				exportCorner: pixelAt(exportPixels, 4, 4),
+				previewCenter: pixelAt(previewPixels, w / 2, h / 2),
+				previewCorner: pixelAt(previewPixels, 4, 4)
+			};
+		};
+
+		// Single-layer mask on V3: inside circle is green (V2), outside circle is red (V1).
+		const layer = await renderBoth('layer');
+		expect(layer.exportCenter[1]).toBeGreaterThan(240);
+		expect(layer.exportCenter[0]).toBeLessThan(15);
+		expect(layer.exportCorner[0]).toBeGreaterThan(240);
+		expect(layer.exportCorner[1]).toBeLessThan(15);
+		expect(layer.previewCenter).toEqual(layer.exportCenter);
+		expect(layer.previewCorner).toEqual(layer.exportCorner);
+
+		// Default scope on V3: inside circle is green (V2), outside circle is black background.
+		const everything = await renderBoth(undefined);
+		expect(everything.exportCenter[1]).toBeGreaterThan(240);
+		expect(everything.exportCenter[0]).toBeLessThan(15);
+		expect(everything.exportCorner[0]).toBeLessThan(15);
+		expect(everything.exportCorner[1]).toBeLessThan(15);
+		expect(everything.exportCorner[2]).toBeLessThan(15);
+		expect(everything.previewCenter).toEqual(everything.exportCenter);
+		expect(everything.previewCorner).toEqual(everything.exportCorner);
 	});
 });

@@ -1,0 +1,116 @@
+# Video Editor with your own agent
+
+Status: approved on 2026-12-27, in progress.
+
+**Your agent makes it. OpenPost is where you see it, steer it and ship it.**
+
+Coding agents with a shell and tools such as HyperFrames, Remotion or Bloodshot make better motion graphics than anything we could bundle, and a new tool appears every few weeks. OpenPost should not compete with them. It should be the best place to put their work over real footage, review it, fix it by hand and publish it.
+
+## The experience
+
+1. You drop in a webcam recording, and the agent cuts it.
+2. The agent places still images of the planned graphics over your video, on the real timeline.
+3. You leave notes while watching: "bigger", "not over my face".
+4. The agent animates what you approved, using any tool. Changes appear in place.
+5. You nudge anything by hand, then export straight to a post.
+
+## The plan
+
+### 1. Make the loop work
+
+- **Refresh in place.** When a file is rendered again, the clip shows the new version and keeps its position, trims, masks, effects and keyframes.
+- **Swap a still for a video.** Replacing media keeps the clip's place, even when the kind of media changes.
+- **One folder per graphic.** The source sits beside its render, so the agent can find and change it later.
+- **One graphic per clip.** A change renders a few seconds again, never the whole video.
+- **One skill for any tool.** It teaches the order: cut, storyboard, animate, check, export. HyperFrames is the default example.
+
+Done when an agent can place a graphic over a webcam clip, change it three times, and never lose a manual edit.
+
+### 2. Make reviewing great
+
+This is what sets OpenPost apart.
+
+- **Notes** at a moment, on a spot or on a circled part of the picture. A note follows its moment when the cut changes.
+- **Answers.** The agent reads all open notes, replies to each and marks it done.
+- **Approval** of the cut, then the storyboard, then the final. The agent does not animate before the storyboard is approved.
+- **A second look.** A fresh agent checks the frames for cut-off or covered text before you see them.
+- **Lessons kept.** After the final approval, the agent reads the notes again and offers the lasting ones as saved rules, so the next video starts better.
+
+Done when you can review a whole video without typing in the terminal, except to say "go".
+
+### 3. Better layering
+
+- Agents can set masks and blend modes.
+- A mask can apply to one layer.
+- Transparent overlays export faster and play smoothly.
+
+Done when a masked graphic sits over a webcam without cutting into it, and overlays no longer dominate export time.
+
+### 4. Make the next video easier
+
+- Save a finished look as a template.
+- Make versions with different hooks from one edit.
+- Send each version to a post.
+
+## The test
+
+After parts 1 and 2, edit one real webcam video both ways: this flow and plain Claude Code. If plain Claude Code still wins, stop and rethink before part 3.
+
+## What we will not build
+
+- Our own motion engine, or a bundled one.
+- A plugin or adapter for each tool.
+- More built-in motion effects.
+- Recolored copies meant to get past duplicate-content filters.
+
+## What can wait
+
+- **Track mattes.** A transparent cutout of the person on the top layer already puts graphics behind them.
+- **A single "brief" command.** Agents can already read word timings and frames.
+- **Stored render commands.** The folder per graphic covers this.
+- **Live HTML inside the editor.** Running agent-written code safely in the app is its own project.
+- **Working without an open tab.** Valuable, but much bigger than the rest.
+
+## Limits to accept
+
+- This is for people who use a coding agent. For everyone else, the built-in Assistant keeps doing cuts, captions and templates.
+- It starts with projects stored on the device, in Chromium browsers, with the editor tab visible.
+
+## What we know today
+
+| Area                 | Finding                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Transparent overlays | WebM (VP9) and MOV (ProRes 4444) kept their transparency over another clip through the real export. The test clips came from FFmpeg, not from the motion tools.                |
+| Export speed         | For 5 seconds of 1080p, a simple title took 3.2 s, a full-frame transparent WebM 9.1 s and a MOV 10.3 s. One run in headless Chromium.                                         |
+| Rendering again      | Importing the same file returns the existing media without reading it again (`findImportedMediaId` in `media/folder-media.ts`). A changed file is treated as a source problem. |
+| Replacing media      | `clip.replaceMedia` accepts only the same kind of media.                                                                                                                       |
+| Notes                | None. Timeline markers hold a label of up to 200 characters and export as chapters.                                                                                            |
+| Masks and blending   | People can set both. Agents can read them but have no command to change them. A mask affects every track below it (`shapes/masks.ts`).                                         |
+| Folder import        | Skips `.lottie` files.                                                                                                                                                         |
+
+## Motion tools
+
+Every tool here except fframes documents transparent output. OpenPost only needs the file.
+
+| Tool        | Transparent output | License                                  |
+| ----------- | ------------------ | ---------------------------------------- |
+| HyperFrames | WebM, MOV          | Apache 2.0                               |
+| Remotion    | WebM               | Free for companies of up to 3 employees  |
+| Bloodshot   | WebM, MOV          | MIT. Version 0.1.1, expect large changes |
+| Vork        | MOV                | MIT or Apache 2.0                        |
+| givemotion  | WebM, MOV          | MIT                                      |
+| fframes     | Not in its README  | MIT                                      |
+
+## Still to find out
+
+- Do several transparent overlays play smoothly in the preview? Only export was tested.
+- Do real renders from HyperFrames and Remotion behave like the test clips?
+- Does the editor work in the browser pane beside Claude Code, where folder access may be blocked? Switching apps is the main complaint about external editors.
+
+## References
+
+- [Editor agent contract](editor-agent-mcp.md) and [Video Editor overhaul](video-editor-overhaul.md)
+- [HyperFrames rendering guide](https://github.com/heygen-com/hyperframes/blob/main/docs/guides/rendering.mdx)
+- [OpenFilm](https://github.com/openfilm/openfilm), the closest product to this idea
+- [Chase AI's Claude editing workflow](https://youtu.be/EYzW3slyG24), the source of the storyboard and notes steps
+- [Payton Bilodeau's free tool ranking](https://youtu.be/vvGdsaCJWgA), the source of circled notes and saved lessons

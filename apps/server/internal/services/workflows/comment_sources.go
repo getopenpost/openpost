@@ -17,8 +17,13 @@ import (
 func (s *Service) commentItems(ctx context.Context, workspaceID string, source Source, since time.Time, record *workflowRecord) ([]SourceItem, error) {
 	var rows []models.EngagementItem
 	query := s.db.NewSelect().Model(&rows).Where("workspace_id = ? AND kind = ? AND is_ours = ? AND deleted_at IS NULL AND hidden = ?", workspaceID, "comment", false, false).
-		Where("social_account_id IN (?)", bun.List(source.AccountIDs)).Where("remote_created_at >= ?", since).
-		Where("created_at >= ?", since).Where("NOT EXISTS (SELECT 1 FROM engagement_automation_optouts o WHERE o.social_account_id = engagement_item.social_account_id AND o.author_remote_id = engagement_item.author_remote_id)").Limit(maxSourceItems)
+		Where("social_account_id IN (?)", bun.List(source.AccountIDs)).
+		Where("remote_created_at IS NOT NULL").
+		Where("remote_created_at >= ?", since).
+		Where("created_at >= ?", since).
+		Where("NOT EXISTS (SELECT 1 FROM engagement_automation_optouts o WHERE o.social_account_id = engagement_item.social_account_id AND o.author_remote_id = engagement_item.author_remote_id)").
+		Where("NOT EXISTS (SELECT 1 FROM engagement_item_backfills b WHERE b.engagement_item_id = engagement_item.id)").
+		Limit(maxSourceItems)
 	if record == nil {
 		query = query.Order("created_at DESC", "id DESC")
 	} else {
@@ -46,6 +51,9 @@ func (s *Service) commentItems(ctx context.Context, workspaceID string, source S
 	}
 	items := make([]SourceItem, 0, len(rows))
 	for _, row := range rows {
+		if row.RemoteCreatedAt.IsZero() {
+			continue
+		}
 		excluded := !commentTextMatches(row.Body, source)
 		if excluded && record == nil {
 			continue
@@ -98,6 +106,13 @@ func commentWorkflowWins(ctx context.Context, db bun.IDB, current workflowRecord
 	if err := db.NewSelect().Model(&item).Where("id = ? AND workspace_id = ?", itemID, current.WorkspaceID).Scan(ctx); err != nil {
 		return false, err
 	}
+	if !commentItemEligible(item) {
+		return false, nil
+	}
+	backfilled, err := commentItemBackfilled(ctx, db, item.ID)
+	if err != nil || backfilled {
+		return false, err
+	}
 	if !commentResponseSteps(steps) {
 		return true, nil
 	}
@@ -116,7 +131,7 @@ func commentWorkflowWins(ctx context.Context, db bun.IDB, current workflowRecord
 		if !commentResponseSteps(def.Steps) {
 			continue
 		}
-		matches, err := commentCandidateMatches(ctx, db, candidate, source, item)
+		matches, err := commentCandidateMatchesEligible(ctx, db, candidate, source, item)
 		if err != nil {
 			return false, err
 		}
@@ -136,6 +151,17 @@ func commentWorkflowWins(ctx context.Context, db bun.IDB, current workflowRecord
 	return winner == current.ID, nil
 }
 
+func commentItemEligible(item models.EngagementItem) bool {
+	return item.Kind == "comment" && !item.IsOurs && !item.Hidden && item.DeletedAt.IsZero() && !item.RemoteCreatedAt.IsZero()
+}
+
+func commentItemBackfilled(ctx context.Context, db bun.IDB, itemID string) (bool, error) {
+	return db.NewSelect().
+		TableExpr("engagement_item_backfills").
+		Where("engagement_item_id = ?", itemID).
+		Exists(ctx)
+}
+
 func commentResponseSteps(steps []Step) bool {
 	return findStep(steps, func(step Step) bool { return isCommentAction(step.Kind) || step.Fallback == "review" }) != nil
 }
@@ -151,7 +177,18 @@ func commentPhraseMatches(body, keyword string) bool {
 }
 
 func commentCandidateMatches(ctx context.Context, db bun.IDB, candidate workflowRecord, source Source, item models.EngagementItem) (bool, error) {
-	if source.Kind != "comment_received" || !slices.Contains(source.AccountIDs, item.SocialAccountID) || candidate.SourceStartedAt == nil || item.RemoteCreatedAt.Before(*candidate.SourceStartedAt) || item.CreatedAt.Before(*candidate.SourceStartedAt) {
+	if !commentItemEligible(item) {
+		return false, nil
+	}
+	backfilled, err := commentItemBackfilled(ctx, db, item.ID)
+	if err != nil || backfilled {
+		return false, err
+	}
+	return commentCandidateMatchesEligible(ctx, db, candidate, source, item)
+}
+
+func commentCandidateMatchesEligible(ctx context.Context, db bun.IDB, candidate workflowRecord, source Source, item models.EngagementItem) (bool, error) {
+	if source.Kind != "comment_received" || !slices.Contains(source.AccountIDs, item.SocialAccountID) || candidate.SourceStartedAt == nil || item.RemoteCreatedAt.IsZero() || item.RemoteCreatedAt.Before(*candidate.SourceStartedAt) || item.CreatedAt.Before(*candidate.SourceStartedAt) {
 		return false, nil
 	}
 	if source.TopLevelOnly && item.ParentRemoteID != "" {

@@ -119,6 +119,7 @@ type RouteDeps struct {
 	PublicProfilesEnabled        bool
 	AccountPolicy                handlers.AccountPolicy
 	Providers                    map[string]platform.Adapter
+	ConnectionFeatures           platform.FeatureResolver
 	ProviderApps                 []platform.AppConfig
 	ProviderRegistrars           []func(string, platform.Adapter)
 	MastodonAppService           *mastodonapps.Service
@@ -360,6 +361,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	commentHandler := handlers.NewCommentHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenEncryptor)
 	providerRegistrars = append(providerRegistrars, commentHandler.SetProvider)
 	commentHandler.SetTokenSource(deps.TokenSource)
+	commentHandler.SetConnectionFeatures(deps.ConnectionFeatures)
 	commentHandler.RegisterRoutes(api)
 	analyticsHandler := handlers.NewAnalyticsHandler(deps.DB, deps.Authenticator, deps.AnalyticsService)
 	analyticsHandler.RegisterRoutes(api)
@@ -516,6 +518,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	afhHandler := handlers.NewAccountFeaturesHandler(afhService, deps.Authenticator)
 	afhHandler.ReadFeatures(api)
 	afhHandler.SaveFeatures(api)
+	handlers.NewExternalCommentsHandler(deps.DB, deps.Authenticator, deps.EngagementService).RegisterRoutes(api)
 	oauthHandler.SetAccountFeaturesService(afhService)
 	oauthHandler.SetProviderRegistrars(append(providerRegistrars, afhService.SetProvider)...)
 

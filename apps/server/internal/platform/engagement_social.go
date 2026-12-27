@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -74,15 +75,58 @@ func (b *BlueskyAdapter) EngagementSupport() EngagementSupport {
 	return EngagementSupport{Enabled: true, CanReply: true, CanDelete: true, CanLike: true}
 }
 
-func (b *BlueskyAdapter) ListComments(ctx context.Context, accessToken, accountID, externalID string) ([]Comment, error) {
+var blueskyRkeyPattern = regexp.MustCompile(`^[A-Za-z0-9._~:-]{1,512}$`)
+
+func isValidBlueskyPostURI(uri string) bool {
+	if !strings.HasPrefix(uri, "at://") || len(uri) > 512 {
+		return false
+	}
+	parts := strings.Split(strings.TrimPrefix(uri, "at://"), "/")
+	if len(parts) != 3 || parts[1] != "app.bsky.feed.post" {
+		return false
+	}
+	authority, rkey := parts[0], parts[2]
+	if authority == "." || authority == ".." || strings.Contains(authority, "@") || !safeContentID.MatchString(authority) {
+		return false
+	}
+	if rkey == "." || rkey == ".." || !blueskyRkeyPattern.MatchString(rkey) {
+		return false
+	}
+	return true
+}
+
+func parseBlueskyPostReference(externalID string) (string, string, bool) {
+	trimmed := strings.TrimSpace(externalID)
+	if trimmed == "" {
+		return "", "", false
+	}
+	if strings.HasPrefix(trimmed, "at://") {
+		if !isValidBlueskyPostURI(trimmed) {
+			return "", "", false
+		}
+		return trimmed, "", true
+	}
 	var reference struct {
 		URI string `json:"uri"`
 		CID string `json:"cid"`
 	}
-	if err := json.Unmarshal([]byte(externalID), &reference); err != nil || reference.URI == "" {
+	if err := json.Unmarshal([]byte(trimmed), &reference); err != nil {
+		return "", "", false
+	}
+	reference.URI = strings.TrimSpace(reference.URI)
+	reference.CID = strings.TrimSpace(reference.CID)
+	if !isValidBlueskyPostURI(reference.URI) {
+		return "", "", false
+	}
+	return reference.URI, reference.CID, true
+}
+
+func (b *BlueskyAdapter) ListComments(ctx context.Context, accessToken, accountID, externalID string) ([]Comment, error) {
+	uri, refCID, ok := parseBlueskyPostReference(externalID)
+	if !ok {
 		return nil, fmt.Errorf("bluesky post reference is invalid")
 	}
-	query := url.Values{"uri": {reference.URI}, "depth": {"100"}, "parentHeight": {"0"}}
+	query := url.Values{"uri": {uri}, "depth": {"100"}, "parentHeight": {"0"}}
 	body, err := b.doRequest(ctx, http.MethodGet, b.pdsURL+"/xrpc/app.bsky.feed.getPostThread?"+query.Encode(), nil, map[string]string{
 		headerAuthorization: bearerPrefix + accessToken,
 	})
@@ -105,6 +149,13 @@ func (b *BlueskyAdapter) ListComments(ctx context.Context, accessToken, accountI
 	if response.Thread.Blocked {
 		return nil, &HTTPError{StatusCode: http.StatusNotFound, Code: "BlockedPost"}
 	}
+	if strings.TrimSpace(response.Thread.Post.URI) != uri || strings.TrimSpace(response.Thread.Post.CID) == "" {
+		return nil, fmt.Errorf("bluesky thread root is invalid")
+	}
+	rootCID := refCID
+	if rootCID == "" {
+		rootCID = strings.TrimSpace(response.Thread.Post.CID)
+	}
 	comments := make([]Comment, 0)
 	var walk func(blueskyThreadNode)
 	walk = func(node blueskyThreadNode) {
@@ -115,17 +166,17 @@ func (b *BlueskyAdapter) ListComments(ctx context.Context, accessToken, accountI
 			}
 			replyRef, _ := json.Marshal(map[string]any{
 				"uri": reply.Post.URI, "cid": reply.Post.CID,
-				"_root": map[string]string{"uri": reference.URI, "cid": reference.CID},
+				"_root": map[string]string{"uri": uri, "cid": rootCID},
 			})
 			// Use the same encoding as the parent comment's ID so nested
 			// replies can be matched to the comment they answer.
 			parentRef, _ := json.Marshal(map[string]any{
 				"uri": node.Post.URI, "cid": node.Post.CID,
-				"_root": map[string]string{"uri": reference.URI, "cid": reference.CID},
+				"_root": map[string]string{"uri": uri, "cid": rootCID},
 			})
 			parentID := string(parentRef)
 			comments = append(comments, Comment{
-				ID: string(replyRef), ParentID: parentID, ConversationID: reference.URI,
+				ID: string(replyRef), ParentID: parentID, ConversationID: uri,
 				AuthorID: reply.Post.Author.DID, AuthorName: reply.Post.Author.DisplayName,
 				AuthorHandle: prefixHandle(reply.Post.Author.Handle), AuthorAvatarURL: reply.Post.Author.Avatar,
 				Text: reply.Post.Record.Text, CreatedAt: reply.Post.Record.CreatedAt,
@@ -262,6 +313,10 @@ func (x *XAdapter) ListCommentPage(
 		if tweet.ID == externalID {
 			continue
 		}
+		conversationID := strings.TrimSpace(tweet.ConversationID)
+		if conversationID != "" && conversationID != externalID {
+			continue
+		}
 		user := users[tweet.AuthorID]
 		parentID := ""
 		for _, reference := range tweet.ReferencedTweets {
@@ -277,11 +332,11 @@ func (x *XAdapter) ListCommentPage(
 			}
 		}
 		comments = append(comments, Comment{
-			ID: tweet.ID, ParentID: parentID, ConversationID: tweet.ConversationID, AuthorID: tweet.AuthorID,
+			ID: tweet.ID, ParentID: parentID, ConversationID: externalID, AuthorID: tweet.AuthorID,
 			AuthorName: user.Name, AuthorHandle: prefixHandle(user.Username), AuthorAvatarURL: user.Avatar,
 			Text: tweet.Text, CreatedAt: tweet.CreatedAt, IsOurs: tweet.AuthorID == accountID,
 			Attachments: attachments, CanReply: true, CanDelete: tweet.AuthorID == accountID,
-			CanHide: tweet.AuthorID != accountID && tweet.ConversationID == externalID,
+			CanHide: tweet.AuthorID != accountID && conversationID == externalID,
 			CanLike: true, CanUnlike: true,
 		})
 	}

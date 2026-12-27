@@ -136,11 +136,16 @@ func TestMentionSyncKeepsOneThreadedReplyAcrossFeeds(t *testing.T) {
 	s.SetActivityProvider("bluesky", provider)
 	executeAccountActivity(t, s, accountActivityReceipt(t, s))
 
-	page, err := s.ListEngagement(ctx, Actor{UserID: "u"}, Query{WorkspaceID: "w", Kind: "mention"})
+	mentions, err := s.ListEngagement(ctx, Actor{UserID: "u"}, Query{WorkspaceID: "w", Kind: "mention"})
+	require.NoError(t, err)
+	require.Empty(t, mentions.Items)
+
+	page, err := s.ListEngagement(ctx, Actor{UserID: "u"}, Query{WorkspaceID: "w", Kind: "comment"})
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1)
 	item := page.Items[0]
 	require.Equal(t, "c", item.ID)
+	require.Equal(t, "comment", item.Kind)
 	require.Equal(t, "p", item.PublicationID)
 	require.False(t, item.ReadAt.IsZero())
 	require.Equal(t, uri, item.Subject.RemoteID)

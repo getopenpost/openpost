@@ -61,6 +61,7 @@ func PurgeYouTube(ctx context.Context, db bun.IDB, now time.Time, workspaceID, a
 		{(*models.AnalyticsRenditionSnapshot)(nil), "captured_at"},
 		{(*models.AnalyticsSyncState)(nil), "COALESCE(last_success_at, created_at)"},
 		{(*models.ImportedPost)(nil), "last_seen_at"},
+		{(*models.ExternalPostEngagementSyncState)(nil), "COALESCE(metadata_fetched_at, created_at)"},
 	} {
 		q := db.NewDelete().Model(entry.model).Where("platform = ?", "youtube")
 		if workspaceID != "" {
@@ -76,6 +77,12 @@ func PurgeYouTube(ctx context.Context, db bun.IDB, now time.Time, workspaceID, a
 		}
 	}
 	if err := clearYouTubeImportCursors(ctx, db, now, workspaceID, accountID); err != nil {
+		return err
+	}
+	if err := clearYouTubeExternalCommentCursors(ctx, db, now, cutoff, workspaceID, accountID); err != nil {
+		return err
+	}
+	if err := purgeYouTubeWebhookReceipts(ctx, db, cutoff, workspaceID, accountID); err != nil {
 		return err
 	}
 	return purgeYouTubeComments(ctx, db, cutoff, workspaceID, accountID)
@@ -173,13 +180,65 @@ func clearYouTubeImportCursors(ctx context.Context, db bun.IDB, now time.Time, w
 	return nil
 }
 
+func clearYouTubeExternalCommentCursors(ctx context.Context, db bun.IDB, now, cutoff time.Time, workspaceID, accountID string) error {
+	q := db.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).
+		Set("generation = ?", uuid.NewString()).
+		Set("cursor = ''").
+		Set("cycle_started_at = NULL").
+		Set("pending_watermark = NULL").
+		Set("updated_at = ?", now).
+		Where("platform = ?", "youtube").
+		Where("feed = ?", "external_comments")
+	if workspaceID != "" {
+		q = q.Where("workspace_id = ?", workspaceID)
+	}
+	if accountID != "" {
+		q = q.Set("watermark = NULL").
+			Set("status = ?", "pending").
+			Set("error_code = ''").
+			Set("error_message = ''").
+			Set("next_sync_at = NULL").
+			Where("social_account_id = ?", accountID)
+	} else {
+		q = q.Where("(cursor <> '' OR cycle_started_at IS NOT NULL OR pending_watermark IS NOT NULL)").
+			Where("COALESCE(cycle_started_at, created_at) <= ?", cutoff)
+	}
+	if _, err := q.Exec(ctx); err != nil {
+		return fmt.Errorf("clear YouTube external comment cursors: %w", err)
+	}
+	return nil
+}
+
+func purgeYouTubeWebhookReceipts(ctx context.Context, db bun.IDB, cutoff time.Time, workspaceID, accountID string) error {
+	accounts := db.NewSelect().
+		Model((*models.SocialAccount)(nil)).
+		Column("id").
+		Where("platform = ?", "youtube")
+	if workspaceID != "" {
+		accounts = accounts.Where("workspace_id = ?", workspaceID)
+	}
+	if accountID != "" {
+		accounts = accounts.Where("id = ?", accountID)
+	}
+	q := db.NewDelete().
+		Model((*models.ZernioWebhookReceipt)(nil)).
+		Where("social_account_id IN (?)", accounts)
+	if accountID == "" {
+		q = q.Where("created_at <= ?", cutoff)
+	}
+	if _, err := q.Exec(ctx); err != nil {
+		return fmt.Errorf("purge YouTube webhook receipts: %w", err)
+	}
+	return nil
+}
+
 // ClearRevokedYouTubeMetadata retires disconnected destinations and redacts
 // profile fields that were not successfully refreshed before their deadline.
 // Channel identity is retained for an active grant so a later refresh can run.
 func ClearRevokedYouTubeMetadata(ctx context.Context, db bun.IDB, now time.Time, workspaceID string) error {
 	var accounts []models.SocialAccount
 	q := db.NewSelect().Model(&accounts).Where("platform = ?", "youtube").
-		Where("is_active = ? OR profile_fetched_at IS NULL OR profile_fetched_at <= ? OR oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?)", false, now.Add(-YouTubeCacheAge), "revoked")
+		Where("is_active = ? OR (publishing_connection_id IS NULL AND (profile_fetched_at IS NULL OR profile_fetched_at <= ? OR oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?)))", false, now.Add(-YouTubeCacheAge), "revoked")
 	if workspaceID != "" {
 		q = q.Where("workspace_id = ?", workspaceID)
 	}
@@ -233,7 +292,7 @@ func clearYouTubeProfile(ctx context.Context, db bun.IDB, now time.Time, account
 		Set("account_username = ''").Set("account_avatar_url = ''").Set("profile_fetched_at = NULL").
 		Where("id = ? AND workspace_id = ? AND platform = ?", account.ID, account.WorkspaceID, "youtube").
 		Where("account_avatar_url = ?", account.AccountAvatarURL).
-		Where("is_active = ? OR profile_fetched_at IS NULL OR profile_fetched_at <= ? OR oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?)", false, now.Add(-YouTubeCacheAge), "revoked")
+		Where("is_active = ? OR (publishing_connection_id IS NULL AND (profile_fetched_at IS NULL OR profile_fetched_at <= ? OR oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?)))", false, now.Add(-YouTubeCacheAge), "revoked")
 	result, err := update.Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("redact stale YouTube profile: %w", err)
@@ -266,7 +325,7 @@ func RetireYouTubeAccount(ctx context.Context, db bun.IDB, now time.Time, worksp
 func retireYouTubeAccount(ctx context.Context, db bun.IDB, now time.Time, workspaceID, accountID string) error {
 	var account models.SocialAccount
 	err := db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ? AND platform = ?", accountID, workspaceID, "youtube").
-		Where("is_active = ? OR oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?) OR (COALESCE(profile_fetched_at, created_at) <= ? AND oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?))", false, "revoked", now.Add(-YouTubeCacheAge), "refresh_failed").Scan(ctx)
+		Where("is_active = ? OR (publishing_connection_id IS NULL AND (oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?) OR (COALESCE(profile_fetched_at, created_at) <= ? AND oauth_grant_id IN (SELECT id FROM oauth_grants WHERE validation_status = ?))))", false, "revoked", now.Add(-YouTubeCacheAge), "refresh_failed").Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

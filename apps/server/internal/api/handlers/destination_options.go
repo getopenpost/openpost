@@ -122,6 +122,9 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 			output.Body.Options = map[string][]platform.DestinationOption{"telegram_chats": options}
 			return output, nil
 		}
+		if account.PublishingConnectionID != "" {
+			return h.connectionDestinationOptions(ctx, account, input)
+		}
 
 		adapter := h.adapterForDestinationAccount(account)
 		if adapter == nil {
@@ -273,6 +276,27 @@ func (h *DestinationOptionsHandler) telegramPublishingOptions(ctx context.Contex
 	return output, nil
 }
 
+func (h *DestinationOptionsHandler) connectionDestinationOptions(ctx context.Context, account models.SocialAccount, input *DestinationOptionsInput) (*DestinationOptionsOutput, error) {
+	if h.ConnectionOptions == nil {
+		return nil, huma.Error400BadRequest("This account has no options to choose from here.")
+	}
+	provider, err := h.ConnectionOptions(ctx, account)
+	if err != nil {
+		return nil, huma.Error502BadGateway("OpenPost could not sign in to this account. Reconnect it, then try again.")
+	}
+	options, err := provider.ListDestinationOptions(ctx, "", platform.DestinationOptionsInput{
+		RegionCode: input.RegionCode,
+		Language:   input.Language,
+	})
+	if err != nil {
+		log.Printf("failed to load connection destination options account=%s provider=%s: %v", account.ID, account.Platform, err)
+		return nil, huma.Error502BadGateway("The network did not send its options. Try again in a moment.")
+	}
+	output := &DestinationOptionsOutput{}
+	output.Body.Options = options
+	return output, nil
+}
+
 func (h *DestinationOptionsHandler) connectionPublishingOptions(ctx context.Context, account models.SocialAccount, input *PublishingOptionsInput) (*PublishingOptionsOutput, error) {
 	if h.ConnectionOptions == nil {
 		return nil, huma.Error400BadRequest("This account has no options to choose from here.")
@@ -346,6 +370,9 @@ func (h *DestinationOptionsHandler) loadDestinationAccount(ctx context.Context, 
 }
 
 func (h *DestinationOptionsHandler) adapterForDestinationAccount(account models.SocialAccount) platform.Adapter {
+	if account.PublishingConnectionID != "" {
+		return nil
+	}
 	key := platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)
 	h.providersMu.RLock()
 	defer h.providersMu.RUnlock()

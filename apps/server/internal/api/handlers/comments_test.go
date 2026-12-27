@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -202,6 +203,7 @@ func (commentsTokenSource) GetValidAccessToken(context.Context, string) (string,
 
 type fakeCommentAdapter struct {
 	comments []platform.Comment
+	listErr  error
 	hideErr  error
 }
 
@@ -225,7 +227,7 @@ func (f fakeCommentAdapter) Publish(context.Context, string, string, *platform.P
 	return platform.PublishResult{}, nil
 }
 func (f fakeCommentAdapter) ListComments(context.Context, string, string, string) ([]platform.Comment, error) {
-	return f.comments, nil
+	return f.comments, f.listErr
 }
 func (f fakeCommentAdapter) EngagementSupport() platform.EngagementSupport {
 	return platform.EngagementSupport{Enabled: true, CanReply: true, CanHide: true, CanDelete: true}
@@ -238,4 +240,249 @@ func (f fakeCommentAdapter) HideComment(context.Context, string, string, string)
 }
 func (f fakeCommentAdapter) DeleteComment(context.Context, string, string, string) error {
 	return nil
+}
+
+type failingCommentTokenSource struct{ calls int }
+
+func (f *failingCommentTokenSource) GetValidAccessToken(context.Context, string) (string, error) {
+	f.calls++
+	return "", http.ErrNoCookie
+}
+
+type fakeZernioCommentFeatures struct {
+	platform.ConnectionFeatures
+	fakeCommentAdapter
+	enabled bool
+}
+
+func (f fakeZernioCommentFeatures) UsesProviderToken() bool { return false }
+func (f fakeZernioCommentFeatures) EngagementSupport() platform.EngagementSupport {
+	return platform.EngagementSupport{Enabled: f.enabled, CanReply: f.enabled, CanHide: f.enabled, CanDelete: f.enabled}
+}
+func (f fakeZernioCommentFeatures) ListComments(ctx context.Context, token, accountID, postID string) ([]platform.Comment, error) {
+	return f.fakeCommentAdapter.ListComments(ctx, token, accountID, postID)
+}
+func (f fakeZernioCommentFeatures) ReplyToComment(ctx context.Context, token, accountID, commentID, body string) (string, error) {
+	return f.fakeCommentAdapter.ReplyToComment(ctx, token, accountID, commentID, body)
+}
+func (f fakeZernioCommentFeatures) HideComment(ctx context.Context, token, accountID, commentID string) error {
+	return f.fakeCommentAdapter.HideComment(ctx, token, accountID, commentID)
+}
+func (f fakeZernioCommentFeatures) DeleteComment(ctx context.Context, token, accountID, commentID string) error {
+	return f.fakeCommentAdapter.DeleteComment(ctx, token, accountID, commentID)
+}
+
+func TestZernioAccountCommentsWorkViaRESTAndMCPWithoutOAuthToken(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	_, err := db.NewInsert().Model(&models.Organization{ID: "org-z", Name: "Zernio"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-z", OrganizationID: "org-z", Name: "Zernio"}).Exec(ctx)
+	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
+	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-z", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('pc-z','ws-z','zernio','u','w')")
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
+		ID: "fb-zernio", WorkspaceID: "ws-z", Slug: "fb-z", Platform: "facebook", AccountID: "page-1",
+		AccessTokenEnc: []byte{}, PublishingConnectionID: "pc-z", PublishingBackend: models.PublishingBackendZernio,
+		BackendAccountID: "z-fb-1", IsActive: true, CapabilityCheckedAt: now,
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
+		ID: "pin-zernio", WorkspaceID: "ws-z", Slug: "pin-z", Platform: "pinterest", AccountID: "pin-1",
+		AccessTokenEnc: []byte{}, PublishingConnectionID: "pc-z", PublishingBackend: models.PublishingBackendZernio,
+		BackendAccountID: "z-pin-1", IsActive: true, CapabilityCheckedAt: now,
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Publication{
+		ID: "pub-z", WorkspaceID: "ws-z", CreatedByID: "user-1", Title: "Launch",
+		ContentProfile: models.ContentProfileShortText, SourceText: "Launch", SourceContent: "Launch",
+		Status: models.PublicationStatusPublished,
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Rendition{
+		ID: "rend-fb", PublicationID: "pub-z", SocialAccountID: "fb-zernio", Platform: "facebook",
+		Profile: models.ContentProfileShortText, Body: "Launch", Status: models.RenditionStatusPublished, ExternalID: "post-fb-1",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Rendition{
+		ID: "rend-pin", PublicationID: "pub-z", SocialAccountID: "pin-zernio", Platform: "pinterest",
+		Profile: models.ContentProfileShortText, Body: "Launch", Status: models.RenditionStatusPublished, ExternalID: "post-pin-1",
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	tokens := &failingCommentTokenSource{}
+	zernioComments := []platform.Comment{{ID: "z-fb-1:post-fb-1:c1", AuthorName: "Ahmed", Text: "Hello!", CanReply: true}}
+	resolver := platform.FeatureResolver(func(account models.SocialAccount) platform.ConnectionFeatures {
+		if account.ID == "fb-zernio" {
+			return fakeZernioCommentFeatures{fakeCommentAdapter: fakeCommentAdapter{comments: zernioComments}, enabled: true}
+		}
+		return fakeZernioCommentFeatures{enabled: false}
+	})
+	nativeProviders := map[string]platform.Adapter{"facebook": fakeCommentAdapter{}, "pinterest": fakeCommentAdapter{}}
+
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	commentHandler := NewCommentHandler(db, testAuthenticator{}, nativeProviders, nil)
+	commentHandler.SetTokenSource(tokens)
+	commentHandler.SetConnectionFeatures(resolver)
+	commentHandler.SetFeatureGate(alwaysEnabledCommentsGate{})
+	commentHandler.RegisterRoutes(api)
+
+	// REST list comments on Zernio Facebook succeeds without reading OAuth tokens.
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/renditions/rend-fb/comments", nil)
+	req.Header.Set("Authorization", "Bearer web-token")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var listOut CommentListResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listOut))
+	require.Len(t, listOut.Comments, 1)
+	require.Equal(t, "Hello!", listOut.Comments[0].Text)
+	require.Zero(t, tokens.calls)
+
+	// REST reply queues cleanly for Zernio Facebook.
+	var replyBody bytes.Buffer
+	require.NoError(t, json.NewEncoder(&replyBody).Encode(map[string]string{"body": "Thanks!"}))
+	req = httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/comments/"+listOut.Comments[0].ID+"/reply", &replyBody)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer web-token")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Zero(t, tokens.calls)
+
+	// REST list comments on unsupported Zernio Pinterest returns 501 without falling back to native adapter or tokens.
+	req = httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/renditions/rend-pin/comments", nil)
+	req.Header.Set("Authorization", "Bearer web-token")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNotImplemented, rec.Code, rec.Body.String())
+	require.Zero(t, tokens.calls)
+
+	// MCP list_variant_comments and reply_comment work identically for Zernio Facebook.
+	mcp := NewMCPHandler(db, testAuthenticator{})
+	mcp.SetProviderCatalog(nativeProviders, false)
+	mcp.SetTokenSource(tokens)
+	mcp.SetConnectionFeatures(resolver)
+	mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
+
+	mcpRes, rpcErr := mcp.listRenditionComments(ctx, "user-1", map[string]any{"variant_id": "rend-fb"})
+	require.Nil(t, rpcErr)
+	structured := mcpRes.(map[string]any)["structuredContent"].(map[string]any)
+	mcpComments := structured["comments"].([]CommentResponse)
+	require.Len(t, mcpComments, 1)
+	require.Equal(t, "Hello!", mcpComments[0].Text)
+	require.Zero(t, tokens.calls)
+
+	_, rpcErr = mcp.moderateComment(ctx, "user-1", mcpToolReplyComment, map[string]any{
+		"comment_id": mcpComments[0].ID,
+		"body":       "Reply from MCP",
+	})
+	require.Nil(t, rpcErr)
+	require.Zero(t, tokens.calls)
+
+	_, rpcErr = mcp.listRenditionComments(ctx, "user-1", map[string]any{"variant_id": "rend-pin"})
+	require.NotNil(t, rpcErr)
+	require.Contains(t, rpcErr.Message, "comments are not supported")
+	require.Zero(t, tokens.calls)
+}
+
+func TestListRenditionCommentsHandlesTruncatedThreads(t *testing.T) {
+	t.Parallel()
+	collected := []platform.Comment{
+		{ID: "provider-comment-1", AuthorName: "Ada", Text: "First", CanReply: true},
+		{ID: "provider-comment-2", AuthorName: "Lin", Text: "Second", CanReply: true},
+	}
+
+	t.Run("partial truncated results succeed via REST and MCP", func(t *testing.T) {
+		t.Parallel()
+		providers := map[string]platform.Adapter{
+			"x": fakeCommentAdapter{
+				comments: collected,
+				listErr:  platform.ErrCommentThreadTruncated,
+			},
+		}
+		srv := newCommentsTestServer(t, providers)
+
+		resp := srv.request(t, http.MethodGet, "/api/v1/renditions/rendition-1/comments", nil)
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		var out CommentListResponse
+		require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
+		require.Len(t, out.Comments, 2)
+		require.Equal(t, "provider-comment-1", out.Comments[0].ProviderCommentID)
+		require.Equal(t, "provider-comment-2", out.Comments[1].ProviderCommentID)
+
+		mcp := NewMCPHandler(srv.db, testAuthenticator{})
+		mcp.SetProviderCatalog(providers, false)
+		mcp.SetTokenSource(commentsTokenSource{})
+		mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
+
+		mcpRes, rpcErr := mcp.listRenditionComments(t.Context(), "user-1", map[string]any{"variant_id": "rendition-1"})
+		require.Nil(t, rpcErr)
+		resMap := mcpRes.(map[string]any)
+		content := resMap["content"].([]mcpContent)
+		require.Len(t, content, 1)
+		require.Contains(t, content[0].Text, "Found 2 comments for Launch.")
+		require.Contains(t, content[0].Text, "truncated")
+		structured := resMap["structuredContent"].(map[string]any)
+		mcpComments := structured["comments"].([]CommentResponse)
+		require.Len(t, mcpComments, 2)
+		require.Equal(t, "provider-comment-1", mcpComments[0].ProviderCommentID)
+		require.Equal(t, "provider-comment-2", mcpComments[1].ProviderCommentID)
+	})
+
+	t.Run("empty truncated results still fail via REST and MCP", func(t *testing.T) {
+		t.Parallel()
+		providers := map[string]platform.Adapter{
+			"x": fakeCommentAdapter{
+				comments: nil,
+				listErr:  platform.ErrCommentThreadTruncated,
+			},
+		}
+		srv := newCommentsTestServer(t, providers)
+
+		resp := srv.request(t, http.MethodGet, "/api/v1/renditions/rendition-1/comments", nil)
+		require.Equal(t, http.StatusBadGateway, resp.Code, resp.Body.String())
+
+		mcp := NewMCPHandler(srv.db, testAuthenticator{})
+		mcp.SetProviderCatalog(providers, false)
+		mcp.SetTokenSource(commentsTokenSource{})
+		mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
+
+		mcpRes, rpcErr := mcp.listRenditionComments(t.Context(), "user-1", map[string]any{"variant_id": "rendition-1"})
+		require.Nil(t, mcpRes)
+		require.NotNil(t, rpcErr)
+		require.Equal(t, -32603, rpcErr.Code)
+		require.Equal(t, "failed to list provider comments", rpcErr.Message)
+	})
+
+	t.Run("non-truncation errors still fail even with partial comments", func(t *testing.T) {
+		t.Parallel()
+		providers := map[string]platform.Adapter{
+			"x": fakeCommentAdapter{
+				comments: collected,
+				listErr:  errors.New("upstream 500"),
+			},
+		}
+		srv := newCommentsTestServer(t, providers)
+
+		resp := srv.request(t, http.MethodGet, "/api/v1/renditions/rendition-1/comments", nil)
+		require.Equal(t, http.StatusBadGateway, resp.Code, resp.Body.String())
+
+		mcp := NewMCPHandler(srv.db, testAuthenticator{})
+		mcp.SetProviderCatalog(providers, false)
+		mcp.SetTokenSource(commentsTokenSource{})
+		mcp.SetFeatureGate(alwaysEnabledCommentsGate{})
+
+		mcpRes, rpcErr := mcp.listRenditionComments(t.Context(), "user-1", map[string]any{"variant_id": "rendition-1"})
+		require.Nil(t, mcpRes)
+		require.NotNil(t, rpcErr)
+		require.Equal(t, -32603, rpcErr.Code)
+		require.Equal(t, "failed to list provider comments", rpcErr.Message)
+	})
 }

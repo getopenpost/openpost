@@ -90,6 +90,9 @@ func TestYouTubeListCommentsCollectsEveryThreadReply(t *testing.T) {
 		byID[comment.ID] = comment
 	}
 	require.Len(t, byID, 8, "the top-level comment and every reply must be collected")
+	for _, comment := range comments {
+		require.Equal(t, "video-1", comment.ConversationID)
+	}
 	require.Equal(t, "thread-1", byID["reply-7"].ParentID)
 	require.Equal(t, "Reply 7", byID["reply-7"].Text)
 }

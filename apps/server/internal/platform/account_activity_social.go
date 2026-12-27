@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,15 +13,30 @@ import (
 	"github.com/openpost/backend/internal/inboxactivity"
 )
 
+const maxMastodonExternalReplyRootLookups = 20
+
+var (
+	_ ExternalReplyActivityAdapter = (*BlueskyAdapter)(nil)
+	_ ExternalReplyActivityAdapter = (*MastodonAdapter)(nil)
+)
+
 func (b *BlueskyAdapter) AccountActivitySupport() []AccountActivitySupport {
 	return []AccountActivitySupport{{Feed: "mentions"}}
 }
 
+func (b *BlueskyAdapter) SupportsExternalReplyFeed() bool {
+	return true
+}
+
 func (b *BlueskyAdapter) ListAccountActivity(ctx context.Context, token, accountID string, input AccountActivityRequest) (AccountActivityPage, error) {
-	if err := validateActivityRequest(input, "mentions"); err != nil {
+	if err := validateActivityRequest(input, "mentions", AccountActivityFeedExternalComments); err != nil {
 		return AccountActivityPage{}, err
 	}
-	query := url.Values{"reasons": {"mention"}, "limit": {"50"}}
+	reason := "mention"
+	if input.Feed == AccountActivityFeedExternalComments {
+		reason = "reply"
+	}
+	query := url.Values{"reasons": {reason}, "limit": {"50"}}
 	if input.Cursor != "" {
 		query.Set("cursor", input.Cursor)
 	}
@@ -40,20 +56,65 @@ func (b *BlueskyAdapter) ListAccountActivity(ctx context.Context, token, account
 				Text      string `json:"text"`
 				CreatedAt string `json:"createdAt"`
 				Reply     *struct {
-					Root inboxactivity.PostReference `json:"root"`
+					Root   inboxactivity.PostReference `json:"root"`
+					Parent inboxactivity.PostReference `json:"parent"`
 				} `json:"reply"`
 			} `json:"record"`
 		} `json:"notifications"`
 	}
 	if err := json.Unmarshal(data, &response); err != nil {
-		return AccountActivityPage{}, fmt.Errorf("decode Bluesky mentions: %w", err)
+		return AccountActivityPage{}, fmt.Errorf("decode Bluesky %s: %w", input.Feed, err)
 	}
 	if response.Notifications == nil || len(response.Notifications) > 50 {
-		return AccountActivityPage{}, fmt.Errorf("invalid Bluesky mention page")
+		return AccountActivityPage{}, fmt.Errorf("invalid Bluesky %s page", input.Feed)
 	}
+	accountID = strings.TrimSpace(accountID)
 	page := AccountActivityPage{NextCursor: response.Cursor}
 	for _, notification := range response.Notifications {
-		if notification.Reason != "mention" || notification.URI == "" || notification.CID == "" || notification.Author.DID == accountID {
+		if notification.Reason != reason || notification.URI == "" || notification.CID == "" || notification.Author.DID == accountID {
+			continue
+		}
+		if input.Feed == AccountActivityFeedExternalComments {
+			if notification.Record.Reply == nil {
+				continue
+			}
+			replyURI := strings.TrimSpace(notification.URI)
+			replyCID := strings.TrimSpace(notification.CID)
+			if !isValidBlueskyPostURI(replyURI) || replyCID == "" {
+				continue
+			}
+			root := inboxactivity.PostReference{
+				URI: strings.TrimSpace(notification.Record.Reply.Root.URI),
+				CID: strings.TrimSpace(notification.Record.Reply.Root.CID),
+			}
+			if accountID == "" || !isValidBlueskyPostURI(root.URI) || !strings.HasPrefix(root.URI, "at://"+accountID+"/app.bsky.feed.post/") || root.CID == "" {
+				continue
+			}
+			parent := inboxactivity.PostReference{
+				URI: strings.TrimSpace(notification.Record.Reply.Parent.URI),
+				CID: strings.TrimSpace(notification.Record.Reply.Parent.CID),
+			}
+			if !isValidBlueskyPostURI(parent.URI) || parent.CID == "" {
+				parent = root
+			}
+			replyRef := inboxactivity.PostReference{URI: replyURI, CID: replyCID}
+			id, _ := json.Marshal(map[string]any{"uri": replyRef.URI, "cid": replyRef.CID, "_root": map[string]string{"uri": root.URI, "cid": root.CID}})
+			parentID, _ := json.Marshal(map[string]any{"uri": parent.URI, "cid": parent.CID, "_root": map[string]string{"uri": root.URI, "cid": root.CID}})
+			page.Items = append(page.Items, AccountActivityItem{
+				Kind: "comment", ObservedAt: notification.IndexedAt,
+				Comment: Comment{
+					ID: string(id), ParentID: string(parentID), ConversationID: root.URI,
+					AuthorID: notification.Author.DID, AuthorName: notification.Author.DisplayName,
+					AuthorHandle: prefixHandle(notification.Author.Handle), AuthorAvatarURL: notification.Author.Avatar,
+					Text: notification.Record.Text, CreatedAt: notification.Record.CreatedAt,
+					CanReply: true, CanLike: true, CanUnlike: true,
+				},
+				Subject: inboxactivity.EngagementSubject{
+					Kind: "comment", RemoteID: root.URI,
+					URL:  DeterministicContentURL("bluesky", "", "", "", root.URI),
+					Root: &root, Parent: &replyRef,
+				},
+			})
 			continue
 		}
 		parent := inboxactivity.PostReference{URI: notification.URI, CID: notification.CID}
@@ -81,8 +142,12 @@ func (m *MastodonAdapter) AccountActivitySupport() []AccountActivitySupport {
 	return []AccountActivitySupport{{Feed: "mentions", RequiredScopes: []string{"read:notifications"}, hierarchicalScopes: true}}
 }
 
+func (m *MastodonAdapter) SupportsExternalReplyFeed() bool {
+	return true
+}
+
 func (m *MastodonAdapter) ListAccountActivity(ctx context.Context, token, accountID string, input AccountActivityRequest) (AccountActivityPage, error) {
-	if err := validateActivityRequest(input, "mentions"); err != nil {
+	if err := validateActivityRequest(input, "mentions", AccountActivityFeedExternalComments); err != nil {
 		return AccountActivityPage{}, err
 	}
 	query := url.Values{"types[]": {"mention"}, "limit": {"40"}}
@@ -100,18 +165,48 @@ func (m *MastodonAdapter) ListAccountActivity(ctx context.Context, token, accoun
 		Status    *mastodonMessageStatus `json:"status"`
 	}
 	if err := json.Unmarshal(data, &notifications); err != nil {
-		return AccountActivityPage{}, fmt.Errorf("decode Mastodon mentions: %w", err)
+		return AccountActivityPage{}, fmt.Errorf("decode Mastodon %s: %w", input.Feed, err)
 	}
 	if notifications == nil || len(notifications) > 40 {
-		return AccountActivityPage{}, fmt.Errorf("invalid Mastodon mention page")
+		return AccountActivityPage{}, fmt.Errorf("invalid Mastodon %s page", input.Feed)
 	}
 	next, err := activityLinkCursor(endpoint, headers.Get("Link"))
 	if err != nil {
 		return AccountActivityPage{}, err
 	}
+	accountID = strings.TrimSpace(accountID)
 	page := AccountActivityPage{NextCursor: next}
+	var (
+		rootCache   map[string]mastodonExternalReplyRoot
+		rootLookups int
+	)
+	if input.Feed == AccountActivityFeedExternalComments {
+		rootCache = make(map[string]mastodonExternalReplyRoot)
+	}
 	for _, notification := range notifications {
 		status := notification.Status
+		if input.Feed == AccountActivityFeedExternalComments {
+			if !isIncomingMastodonReply(notification.Type, status, accountID) {
+				continue
+			}
+			parentID := strings.TrimSpace(status.InReplyToID)
+			root, ok, err := m.resolveExternalReplyRoot(ctx, token, accountID, parentID, rootCache, &rootLookups)
+			if err != nil {
+				return AccountActivityPage{}, err
+			}
+			if !ok {
+				continue
+			}
+			comment := mastodonStatusComment(*status, accountID)
+			comment.ParentID = parentID
+			comment.CanReply = status.Visibility == "public"
+			comment.ConversationID = root.ID
+			page.Items = append(page.Items, AccountActivityItem{
+				Kind: "comment", ObservedAt: notification.CreatedAt, Comment: comment,
+				Subject: inboxactivity.EngagementSubject{Kind: "comment", RemoteID: root.ID, URL: safeExternalURL(root.URL), Visibility: status.Visibility},
+			})
+			continue
+		}
 		if !isIncomingMastodonMention(notification.Type, status, accountID) {
 			continue
 		}
@@ -135,11 +230,13 @@ func (m *MastodonAdapter) ReplyToAccountActivity(ctx context.Context, token, acc
 	return result.ExternalID, err
 }
 
-func validateActivityRequest(input AccountActivityRequest, feed string) error {
-	if input.Feed != feed {
-		return fmt.Errorf("unsupported account activity feed")
+func validateActivityRequest(input AccountActivityRequest, feeds ...string) error {
+	for _, feed := range feeds {
+		if input.Feed == feed {
+			return validateActivityCursor(input.Cursor)
+		}
 	}
-	return validateActivityCursor(input.Cursor)
+	return fmt.Errorf("unsupported account activity feed")
 }
 
 func validateActivityCursor(cursor string) error {
@@ -195,6 +292,102 @@ func activityLinkCursor(endpoint, links string) (string, error) {
 
 func isIncomingMastodonMention(kind string, status *mastodonMessageStatus, accountID string) bool {
 	return kind == "mention" && status != nil && status.ID != "" && status.Visibility != "direct" && status.Account.ID != accountID
+}
+
+func isIncomingMastodonReply(kind string, status *mastodonMessageStatus, accountID string) bool {
+	accountID = strings.TrimSpace(accountID)
+	if accountID == "" || !isIncomingMastodonMention(kind, status, accountID) {
+		return false
+	}
+	if strings.TrimSpace(status.InReplyToID) == "" {
+		return false
+	}
+	inReplyToAccount := strings.TrimSpace(status.InReplyToAccountID)
+	return inReplyToAccount == accountID
+}
+
+type mastodonExternalReplyRoot struct {
+	root mastodonMessageStatus
+	ok   bool
+}
+
+func (m *MastodonAdapter) resolveExternalReplyRoot(
+	ctx context.Context,
+	token, accountID, parentID string,
+	cache map[string]mastodonExternalReplyRoot,
+	lookups *int,
+) (mastodonMessageStatus, bool, error) {
+	if cached, found := cache[parentID]; found {
+		return cached.root, cached.ok, nil
+	}
+	if parentID == "" || parentID == "." || parentID == ".." || *lookups >= maxMastodonExternalReplyRootLookups {
+		return mastodonMessageStatus{}, false, nil
+	}
+	*lookups++
+	baseURL := strings.TrimRight(m.compat.instanceURL, "/")
+	escapedParentID := url.PathEscape(parentID)
+	contextEndpoint := baseURL + "/api/v1/statuses/" + escapedParentID + "/context"
+	contextBody, _, err := activityPageRequest(ctx, contextEndpoint, token)
+	if err != nil {
+		if isMastodonMissingStatusError(err) {
+			cache[parentID] = mastodonExternalReplyRoot{}
+			return mastodonMessageStatus{}, false, nil
+		}
+		return mastodonMessageStatus{}, false, err
+	}
+	var statusContext struct {
+		Ancestors []mastodonMessageStatus `json:"ancestors"`
+	}
+	if err := json.Unmarshal(contextBody, &statusContext); err != nil {
+		return mastodonMessageStatus{}, false, fmt.Errorf("decode Mastodon reply context: %w", err)
+	}
+	var root mastodonMessageStatus
+	if len(statusContext.Ancestors) > 0 {
+		root = statusContext.Ancestors[0]
+	} else {
+		parentEndpoint := baseURL + "/api/v1/statuses/" + escapedParentID
+		parentBody, _, err := activityPageRequest(ctx, parentEndpoint, token)
+		if err != nil {
+			if isMastodonMissingStatusError(err) {
+				cache[parentID] = mastodonExternalReplyRoot{}
+				return mastodonMessageStatus{}, false, nil
+			}
+			return mastodonMessageStatus{}, false, err
+		}
+		if err := json.Unmarshal(parentBody, &root); err != nil {
+			return mastodonMessageStatus{}, false, fmt.Errorf("decode Mastodon reply parent: %w", err)
+		}
+		if strings.TrimSpace(root.ID) != parentID {
+			cache[parentID] = mastodonExternalReplyRoot{}
+			return mastodonMessageStatus{}, false, nil
+		}
+	}
+	rootID := strings.TrimSpace(root.ID)
+	if rootID == "" || strings.TrimSpace(root.Account.ID) != accountID {
+		cache[parentID] = mastodonExternalReplyRoot{}
+		return mastodonMessageStatus{}, false, nil
+	}
+	root.ID = rootID
+	cache[parentID] = mastodonExternalReplyRoot{root: root, ok: true}
+	return root, true, nil
+}
+
+func isMastodonMissingStatusError(err error) bool {
+	var httpErr *HTTPError
+	return errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusNotFound || httpErr.StatusCode == http.StatusGone)
+}
+
+func safeExternalURL(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if !IsSafeContentURL(trimmed) {
+		return ""
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return ""
+	}
+	parsed.Fragment = ""
+	return parsed.String()
 }
 func mastodonMentionReplyVisibility(visibility string) bool {
 	return visibility == "public" || visibility == "unlisted" || visibility == "private"

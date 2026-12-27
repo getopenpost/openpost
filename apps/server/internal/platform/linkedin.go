@@ -1181,6 +1181,7 @@ func (l *LinkedInAdapter) ListComments(ctx context.Context, accessToken, account
 	actorURN := linkedInAuthorURN(accountID)
 	for _, item := range items {
 		comment := linkedInCommentFromGraph(item, actorURN, "")
+		comment.ConversationID = externalID
 		comments = append(comments, comment)
 		if item.CommentsSummary.TotalFirstLevelComments <= 0 {
 			continue
@@ -1196,7 +1197,9 @@ func (l *LinkedInAdapter) ListComments(ctx context.Context, accessToken, account
 			if parentID == "" {
 				parentID = comment.ID
 			}
-			comments = append(comments, linkedInCommentFromGraph(reply, actorURN, parentID))
+			replyComment := linkedInCommentFromGraph(reply, actorURN, parentID)
+			replyComment.ConversationID = externalID
+			comments = append(comments, replyComment)
 		}
 	}
 	return comments, nil

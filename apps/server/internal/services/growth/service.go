@@ -110,14 +110,17 @@ func (s *Service) resolveAccount(ctx context.Context, workspaceID, socialAccount
 	if !acct.IsActive {
 		return models.SocialAccount{}, ErrAccountNotActive
 	}
-	// Only bluesky and mastodon supported per spec
-	if acct.Platform != "bluesky" && acct.Platform != "mastodon" {
+	// Only direct bluesky and mastodon accounts are supported per spec
+	if acct.PublishingConnectionID != "" || (acct.Platform != "bluesky" && acct.Platform != "mastodon") {
 		return models.SocialAccount{}, ErrUnsupported
 	}
 	return acct, nil
 }
 
 func (s *Service) growthDiscovererForAccount(acct models.SocialAccount) (platform.GrowthDiscoverer, error) {
+	if acct.PublishingConnectionID != "" {
+		return nil, ErrUnsupported
+	}
 	key := providerKeyForAccount(acct)
 	s.providersMu.RLock()
 	adapter, ok := s.providers[key]
@@ -134,6 +137,9 @@ func (s *Service) growthDiscovererForAccount(acct models.SocialAccount) (platfor
 }
 
 func (s *Service) growthFollowerForAccount(acct models.SocialAccount) (platform.GrowthFollower, error) {
+	if acct.PublishingConnectionID != "" {
+		return nil, ErrUnsupported
+	}
 	key := providerKeyForAccount(acct)
 	s.providersMu.RLock()
 	adapter, ok := s.providers[key]

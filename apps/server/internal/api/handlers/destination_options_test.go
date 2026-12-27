@@ -162,4 +162,18 @@ func TestZernioPinterestBoardsUseTheConnection(t *testing.T) {
 	require.Equal(t, 1, boards.calls)
 	require.Empty(t, tokens.accountID, "a Zernio account has no direct OAuth token")
 	require.Empty(t, direct.token)
+
+	req = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/accounts/pin-1/destination-options", nil)
+	req.Header.Set("Authorization", "Bearer web-token")
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var broad struct {
+		Options map[string][]platform.DestinationOption `json:"options"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &broad))
+	require.Len(t, broad.Options["pinterest_boards"], 2)
+	require.Equal(t, 2, boards.calls)
+	require.Empty(t, tokens.accountID)
+	require.Empty(t, direct.token)
 }

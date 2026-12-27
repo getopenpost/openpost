@@ -721,7 +721,9 @@ func compatListComments(ctx context.Context, instanceURL, accessToken, accountID
 	}
 	comments := make([]Comment, 0, len(response.Descendants))
 	for _, status := range response.Descendants {
-		comments = append(comments, mastodonStatusComment(status, accountID))
+		comment := mastodonStatusComment(status, accountID)
+		comment.ConversationID = externalID
+		comments = append(comments, comment)
 	}
 	return comments, nil
 }

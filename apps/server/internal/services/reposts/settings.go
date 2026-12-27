@@ -789,6 +789,9 @@ func ruleFromPolicy(policy models.RepostPolicy) (Rule, error) {
 }
 
 func (s *Service) repostAdapter(account models.SocialAccount) platform.RepostAdapter {
+	if account.PublishingConnectionID != "" {
+		return nil
+	}
 	key := repostProviderKey(account)
 	s.providersMu.RLock()
 	adapter := s.providers[key]

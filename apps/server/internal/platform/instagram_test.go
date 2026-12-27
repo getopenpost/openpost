@@ -344,6 +344,9 @@ func TestInstagramListCommentsCollectsNestedReplies(t *testing.T) {
 		byID[comment.ID] = comment
 	}
 	require.Len(t, byID, 3)
+	for _, comment := range comments {
+		require.Equal(t, "media-1", comment.ConversationID)
+	}
 	require.Empty(t, byID["c1"].ParentID, "a top-level comment answers the media")
 	require.Equal(t, "c1", byID["c2"].ParentID, "the account reply must be threaded under the comment it answers")
 	require.Equal(t, "c1", byID["c3"].ParentID, "Instagram attaches a follow-up to the top-level comment")

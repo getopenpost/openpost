@@ -658,16 +658,39 @@ func main() {
 	inboxIngress := providerinbox.NewService(db, tokenEncryptor)
 	inboxIngress.SetReceiptScheduler(messagingService.ScheduleReceiptDrain)
 	xMessagingService.SetReceiptScheduler(messagingService.ScheduleReceiptDrain)
-	// The two inboxes share only the job: a failure in one never holds back the
-	// messages of the other.
+	// The inboxes share only the job: a failure in one never holds back the
+	// messages or comments of another.
 	drainInbox := func(ctx context.Context) error {
-		_, metaErr := inboxIngress.ProcessPending(ctx, 100, func(applyCtx context.Context, event providerinbox.Event) error {
-			return messagingService.ProcessMetaReceipt(applyCtx, event, engagementService.RefreshFromWebhook)
-		})
-		_, xErr := xMessagingService.Drain(ctx, func(applyCtx context.Context, accountID string, batch platform.FetchMessagesResult) error {
-			return messagingService.ApplyProviderEvents(applyCtx, accountID, platform.FetchMessageEventsResult{Conversations: batch.Conversations})
-		}, 100)
-		return errors.Join(metaErr, xErr)
+		const (
+			drainBatchSize = 100
+			maxDrainPasses = 10
+		)
+		fingerprint := cfg.Zernio.InstanceFingerprint()
+		var errs []error
+		for pass := 0; pass < maxDrainPasses; pass++ {
+			if err := ctx.Err(); err != nil {
+				errs = append(errs, err)
+				break
+			}
+			metaCount, metaErr := inboxIngress.ProcessPending(ctx, drainBatchSize, func(applyCtx context.Context, event providerinbox.Event) error {
+				return messagingService.ProcessMetaReceipt(applyCtx, event, engagementService.RefreshFromWebhook)
+			})
+			xCount, xErr := xMessagingService.Drain(ctx, func(applyCtx context.Context, accountID string, batch platform.FetchMessagesResult) error {
+				return messagingService.ApplyProviderEvents(applyCtx, accountID, platform.FetchMessageEventsResult{Conversations: batch.Conversations})
+			}, drainBatchSize)
+			var zernioCount int
+			var zernioErr error
+			if fingerprint != "" {
+				zernioCount, zernioErr = inboxIngress.ProcessPendingZernio(ctx, fingerprint, drainBatchSize, func(applyCtx context.Context, event providerinbox.ZernioEvent) error {
+					return engagementService.ApplyZernioWebhookEvent(applyCtx, event.AccountID, event.Payload)
+				})
+			}
+			errs = append(errs, metaErr, xErr, zernioErr)
+			if metaCount < drainBatchSize && xCount < drainBatchSize && zernioCount < drainBatchSize {
+				break
+			}
+		}
+		return errors.Join(errs...)
 	}
 	messagingService.SetReceiptDrainer(drainInbox)
 	registerRuntimeProvider := func(name string, adapter platform.Adapter) {
@@ -1041,6 +1064,7 @@ func main() {
 		humaConfig := apiroutes.OpenAPIConfig("1.0.0")
 		api := humaecho.NewV4WithGroup(e, apiGroup, humaConfig)
 		registerMetaInbox(e, inboxIngress, providerAppConfigs)
+		registerZernioInbox(e, inboxIngress, cfg.ZernioWebhookSecret, cfg.Zernio.InstanceFingerprint())
 		handlers.NewXMessagingHandler(authenticator, xMessagingService).RegisterWebhook(e)
 		if telegramConnectionService != nil {
 			telegramConnectionService.RegisterWebhook(e, botIngressService)
@@ -1096,6 +1120,7 @@ func main() {
 		mcpHandler.SetProviderReadiness(providerReadinessService)
 		mcpHandler.SetTokenEncryptor(tokenEncryptor)
 		mcpHandler.SetTokenSource(tokenManager)
+		mcpHandler.SetConnectionFeatures(connectionFeatures)
 		mcpHandler.SetEngagementService(engagementService)
 		mcpHandler.SetFeatureGate(features)
 		mcpHandler.RegisterRoutes(e)
@@ -1177,6 +1202,7 @@ func main() {
 				SupportEmail:   cfg.SupportEmail,
 			},
 			Providers:                    providers,
+			ConnectionFeatures:           connectionFeatures,
 			ProviderApps:                 cfg.ProviderApps,
 			ProviderReadinessService:     providerReadinessService,
 			ConnectorRegistry:            connectorRegistry,
@@ -1238,7 +1264,7 @@ func main() {
 			go laneWorker.Start(workerCtx)
 		}
 		inboxBackground = startInboxProcess(workerCtx, append(inboxWorkers{worker}, laneWorkers...), messagingService.RunCollector, func(ctx context.Context) { messagingService.RunTransports(ctx, inboxIngress) }, func(ctx context.Context) {
-			runInboxMaintenance(ctx, db, inboxIngress, messagingService.ScheduleReceiptDrain)
+			runInboxMaintenance(ctx, db, inboxIngress, messagingService.ScheduleReceiptDrain, cfg.Zernio.InstanceFingerprint() != "")
 		})
 		if discordPresenceService != nil {
 			discordPresenceService.Start(workerCtx)

@@ -777,6 +777,21 @@ func (f *FacebookAdapter) publishCommentReply(ctx context.Context, accessToken, 
 	return facebookPublishedID("facebook comment reply", respBody)
 }
 
+type facebookGraphAttachment struct {
+	Type   string `json:"type"`
+	Title  string `json:"title"`
+	URL    string `json:"url"`
+	Target struct {
+		URL string `json:"url"`
+	} `json:"target"`
+	Media struct {
+		Image struct {
+			Src string `json:"src"`
+		} `json:"image"`
+		Source string `json:"source"`
+	} `json:"media"`
+}
+
 type facebookGraphComment struct {
 	ID          string `json:"id"`
 	Message     string `json:"message"`
@@ -784,28 +799,21 @@ type facebookGraphComment struct {
 	IsHidden    bool   `json:"is_hidden"`
 	CanHide     bool   `json:"can_hide"`
 	CanComment  bool   `json:"can_comment"`
+	CanRemove   *bool  `json:"can_remove"`
 	From        struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Picture struct {
+			Data struct {
+				URL string `json:"url"`
+			} `json:"data"`
+		} `json:"picture"`
 	} `json:"from"`
 	Parent struct {
 		ID string `json:"id"`
 	} `json:"parent"`
-	Attachment struct {
-		Type   string `json:"type"`
-		Title  string `json:"title"`
-		URL    string `json:"url"`
-		Target struct {
-			URL string `json:"url"`
-		} `json:"target"`
-		Media struct {
-			Image struct {
-				Src string `json:"src"`
-			} `json:"image"`
-			Source string `json:"source"`
-		} `json:"media"`
-	} `json:"attachment"`
-	Comments metaGraphCollection[facebookGraphComment] `json:"comments"`
+	Attachment facebookGraphAttachment                   `json:"attachment"`
+	Comments   metaGraphCollection[facebookGraphComment] `json:"comments"`
 }
 
 // facebookCommentAttachments keeps the media a comment carries. Graph returns
@@ -836,39 +844,50 @@ func facebookCommentAttachments(item facebookGraphComment) []CommentAttachment {
 	}}
 }
 
-func facebookCommentFromGraph(item facebookGraphComment, pageID, parentID string) Comment {
+func facebookCommentFromGraph(item facebookGraphComment, pageID, parentID, conversationID string) Comment {
 	if parentID == "" {
 		parentID = item.Parent.ID
 	}
+	authorID := strings.TrimSpace(item.From.ID)
+	avatarURL := ""
+	if candidate := strings.TrimSpace(item.From.Picture.Data.URL); IsSafeContentURL(candidate) {
+		avatarURL = candidate
+	}
+	canDelete := true
+	if item.CanRemove != nil {
+		canDelete = *item.CanRemove
+	}
 	return Comment{
-		ID:          item.ID,
-		ParentID:    parentID,
-		AuthorID:    item.From.ID,
-		AuthorName:  item.From.Name,
-		Text:        item.Message,
-		CreatedAt:   item.CreatedTime,
-		Hidden:      item.IsHidden,
-		IsOurs:      pageID != "" && item.From.ID == pageID,
-		CanReply:    item.CanComment,
-		CanHide:     item.CanHide,
-		CanDelete:   true,
-		Attachments: facebookCommentAttachments(item),
+		ID:              item.ID,
+		ParentID:        parentID,
+		ConversationID:  conversationID,
+		AuthorID:        authorID,
+		AuthorName:      item.From.Name,
+		AuthorAvatarURL: avatarURL,
+		Text:            item.Message,
+		CreatedAt:       item.CreatedTime,
+		Hidden:          item.IsHidden,
+		IsOurs:          pageID != "" && authorID == pageID,
+		CanReply:        item.CanComment,
+		CanHide:         item.CanHide,
+		CanDelete:       canDelete,
+		Attachments:     facebookCommentAttachments(item),
 	}
 }
 
-func collectFacebookComments(ctx context.Context, origin string, items []facebookGraphComment, pageID, fallbackParent string, budget *metaGraphBudget) ([]Comment, error) {
+func collectFacebookComments(ctx context.Context, origin string, items []facebookGraphComment, pageID, fallbackParent, conversationID string, budget *metaGraphBudget) ([]Comment, error) {
 	comments := make([]Comment, 0, len(items))
 	for _, item := range items {
 		parentID := item.Parent.ID
 		if parentID == "" {
 			parentID = fallbackParent
 		}
-		comments = append(comments, facebookCommentFromGraph(item, pageID, parentID))
+		comments = append(comments, facebookCommentFromGraph(item, pageID, parentID, conversationID))
 		replies, err := fetchMetaGraphRemaining(ctx, origin, item.Comments, "facebook replies", budget)
 		if err != nil {
 			return nil, err
 		}
-		nested, err := collectFacebookComments(ctx, origin, replies, pageID, item.ID, budget)
+		nested, err := collectFacebookComments(ctx, origin, replies, pageID, item.ID, conversationID, budget)
 		if err != nil {
 			return nil, err
 		}
@@ -880,7 +899,7 @@ func collectFacebookComments(ctx context.Context, origin string, items []faceboo
 // Comments can carry their own attachment. The current Comment reference
 // omits the field, but Graph still returns it for photo, video, and link
 // comments.
-const facebookCommentFields = "id,from,message,created_time,is_hidden,can_hide,can_comment,attachment"
+const facebookCommentFields = "id,from,message,created_time,is_hidden,can_hide,can_comment,can_remove,attachment"
 
 func (f *FacebookAdapter) ListComments(ctx context.Context, accessToken, pageID string, externalID string) ([]Comment, error) {
 	// The comments edge lists top-level comments only. Replies live on each
@@ -895,7 +914,7 @@ func (f *FacebookAdapter) ListComments(ctx context.Context, accessToken, pageID 
 	if err = metaCommentReadError(err); err != nil {
 		return nil, err
 	}
-	comments, err := collectFacebookComments(ctx, endpoint, items, pageID, "", budget)
+	comments, err := collectFacebookComments(ctx, endpoint, items, pageID, "", externalID, budget)
 	if err = metaCommentReadError(err); err != nil {
 		return nil, err
 	}

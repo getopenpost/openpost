@@ -105,7 +105,7 @@ func (s *Service) handleSweep(ctx context.Context) error {
 		result = errors.Join(result, err)
 	}
 	var accounts []models.SocialAccount
-	if err := s.db.NewSelect().Model(&accounts).Where("platform = ? AND is_active = ?", "youtube", true).Where("profile_fetched_at IS NULL OR profile_fetched_at <= ?", now.Add(-RefreshAge)).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&accounts).Where("platform = ? AND is_active = ? AND publishing_connection_id IS NULL", "youtube", true).Where("profile_fetched_at IS NULL OR profile_fetched_at <= ?", now.Add(-RefreshAge)).Scan(ctx); err != nil {
 		return errors.Join(result, err)
 	}
 	for _, a := range accounts {
@@ -122,7 +122,7 @@ func (s *Service) handleAccountJob(ctx context.Context, payload string) error {
 		return fmt.Errorf("invalid YouTube profile job")
 	}
 	var account models.SocialAccount
-	if err := s.db.NewSelect().Model(&account).Where("id = ? AND platform = ? AND is_active = ?", input.AccountID, "youtube", true).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&account).Where("id = ? AND platform = ? AND is_active = ? AND publishing_connection_id IS NULL", input.AccountID, "youtube", true).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -135,6 +135,9 @@ func (s *Service) handleAccountJob(ctx context.Context, payload string) error {
 }
 
 func (s *Service) refreshAuthorizedAccount(ctx context.Context, account models.SocialAccount) error {
+	if account.PublishingConnectionID != "" {
+		return nil
+	}
 	s.mu.RLock()
 	adapter := s.providers[platform.AccountProviderKey(account.Platform, account.InstanceURL, account.CapabilityState)]
 	s.mu.RUnlock()

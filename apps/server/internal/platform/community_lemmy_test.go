@@ -142,6 +142,8 @@ func TestLemmyComments(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, comments, 2)
 	require.Equal(t, "lemmy:100:11", comments[0].ID)
+	require.Equal(t, "100", comments[0].ConversationID)
+	require.Equal(t, "100", comments[1].ConversationID)
 	require.Equal(t, "", comments[0].ParentID, "top-level replies carry no parent")
 	require.Equal(t, "lemmy:100:11", comments[1].ParentID, "nested replies link to their parent")
 	require.False(t, comments[0].IsOurs)

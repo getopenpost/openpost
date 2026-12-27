@@ -21,6 +21,7 @@ func TestThreadsListCommentsMapsAudioReplies(t *testing.T) {
 	comments, err := NewThreadsAdapter("", "", "").ListComments(context.Background(), "threads-token", "user-1", "root-1")
 
 	require.NoError(t, err)
+	require.Equal(t, "root-1", comments[0].ConversationID)
 	require.Equal(t, []CommentAttachment{{Type: "audio", URL: "https://cdn.example/reply.m4a"}}, comments[0].Attachments)
 }
 

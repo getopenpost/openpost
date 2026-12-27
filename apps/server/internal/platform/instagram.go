@@ -796,7 +796,9 @@ func (i *InstagramAdapter) ListComments(ctx context.Context, accessToken, accoun
 	accountID = strings.TrimSpace(accountID)
 	comments := make([]Comment, 0, len(items))
 	for _, item := range items {
-		comments = append(comments, instagramCommentFromGraph(item, accountID, ""))
+		comment := instagramCommentFromGraph(item, accountID, "")
+		comment.ConversationID = externalID
+		comments = append(comments, comment)
 		replies, err := fetchMetaGraphRemaining(ctx, endpoint, item.Replies, "instagram replies", budget)
 		if err = metaCommentReadError(err); err != nil {
 			return nil, err
@@ -806,7 +808,9 @@ func (i *InstagramAdapter) ListComments(ctx context.Context, accessToken, accoun
 			if parentID == "" {
 				parentID = item.ID
 			}
-			comments = append(comments, instagramCommentFromGraph(reply, accountID, parentID))
+			replyComment := instagramCommentFromGraph(reply, accountID, parentID)
+			replyComment.ConversationID = externalID
+			comments = append(comments, replyComment)
 		}
 	}
 	// Merge duplicates first so a reply returned both at top level (with `from`)

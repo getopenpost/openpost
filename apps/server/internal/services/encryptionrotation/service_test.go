@@ -44,7 +44,7 @@ BEGIN
 		  AND att.attnum > 0
 		  AND NOT att.attisdropped
 		  AND att.attnotnull
-		  AND cls.relname IN ('provider_inbox_receipts', 'x_messaging_grants', 'x_messaging_auth_requests', 'x_messaging_receipts',
+		  AND cls.relname IN ('provider_inbox_receipts', 'zernio_webhook_receipts', 'x_messaging_grants', 'x_messaging_auth_requests', 'x_messaging_receipts',
 			'publishing_connections', 'workflow_connections', 'users', 'identity_providers', 'oidc_auth_requests', 'oidc_native_handoffs', 'mastodon_instances',
 			'provider_apps', 'instance_settings', 'ai_prompt_overrides', 'oauth_grants', 'social_accounts', 'oauth_account_selections',
 			'rendition_media_deliveries', 'external_webhook_subscriptions', 'auth_challenges', 'jobs')
@@ -79,6 +79,7 @@ func seedEncryptedColumns(t *testing.T, db *bun.DB, key string) []encryptedFixtu
 	t.Helper()
 	fixtures := []encryptedFixture{
 		{table: "provider_inbox_receipts", column: "payload_encrypted", primaryKey: []string{"id"}, keyValues: []string{"meta-event"}, plaintext: "meta-private-payload"},
+		{table: "zernio_webhook_receipts", column: "payload_encrypted", primaryKey: []string{"id"}, keyValues: []string{"zernio-event"}, plaintext: "zernio-webhook-payload"},
 		{table: "x_messaging_grants", column: "access_token_encrypted", primaryKey: []string{"social_account_id"}, keyValues: []string{"x-account"}, plaintext: "x-oauth2-access"},
 		{table: "x_messaging_grants", column: "refresh_token_encrypted", primaryKey: []string{"social_account_id"}, keyValues: []string{"x-account"}, plaintext: "x-oauth2-refresh"},
 		{table: "x_messaging_auth_requests", column: "verifier_encrypted", primaryKey: []string{"state"}, keyValues: []string{"x-state"}, plaintext: "x-pkce-verifier"},
@@ -297,6 +298,82 @@ func TestRotateInsideATransactionRollsBackEveryBatch(t *testing.T) {
 	var first []byte
 	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT totp_secret_encrypted FROM users WHERE id = 'user-000'`).Scan(&first))
 	require.Error(t, encryptor.VerifyCurrentCiphertext(first), "the first committed batch rolls back with the outer transaction")
+}
+
+func TestZernioWebhookReceiptsErasedPayloadsAllowProbeRotateAndVerify(t *testing.T) {
+	const oldKey = "old-encryption-key-with-at-least-thirty-two-characters"
+	const newKey = "new-encryption-key-with-at-least-thirty-two-characters"
+
+	t.Run("mixed_erased_and_encrypted", func(t *testing.T) {
+		db := rotationTestDB(t)
+		_, err := db.ExecContext(t.Context(), `INSERT INTO zernio_webhook_receipts (id, payload_encrypted) VALUES ('a-erased', '\x'::bytea)`)
+		require.NoError(t, err)
+		_, err = db.ExecContext(t.Context(), `INSERT INTO zernio_webhook_receipts (id, payload_encrypted) VALUES ('m-encrypted', ?)`, legacyCiphertext(t, oldKey, "zernio-live-payload"))
+		require.NoError(t, err)
+		_, err = db.ExecContext(t.Context(), `INSERT INTO zernio_webhook_receipts (id, payload_encrypted) VALUES ('z-erased', '\x'::bytea)`)
+		require.NoError(t, err)
+
+		probed, err := Probe(t.Context(), db, servicecrypto.NewTokenEncryptor(oldKey))
+		require.NoError(t, err)
+		require.Equal(t, 1, probed)
+
+		encryptor, err := servicecrypto.NewTokenEncryptorWithKeyring(
+			"2026-08",
+			newKey,
+			map[string]string{"2026-07": oldKey},
+		)
+		require.NoError(t, err)
+
+		result, err := Rotate(t.Context(), db, encryptor)
+		require.NoError(t, err)
+		require.Equal(t, 1, result.ScannedCiphertexts)
+		require.Equal(t, 1, result.RotatedCiphertexts)
+		require.Equal(t, 1, result.VerifiedCiphertexts)
+
+		verified, err := Verify(t.Context(), db, encryptor)
+		require.NoError(t, err)
+		require.Equal(t, 1, verified)
+
+		var rotated []byte
+		require.NoError(t, db.QueryRowContext(t.Context(), `SELECT payload_encrypted FROM zernio_webhook_receipts WHERE id = 'm-encrypted'`).Scan(&rotated))
+		require.NoError(t, encryptor.VerifyCurrentCiphertext(rotated))
+		plaintext, err := encryptor.Decrypt(rotated)
+		require.NoError(t, err)
+		require.Equal(t, "zernio-live-payload", plaintext)
+
+		for _, erasedID := range []string{"a-erased", "z-erased"} {
+			var erased []byte
+			require.NoError(t, db.QueryRowContext(t.Context(), `SELECT payload_encrypted FROM zernio_webhook_receipts WHERE id = ?`, erasedID).Scan(&erased))
+			require.Empty(t, erased)
+		}
+	})
+
+	t.Run("all_erased", func(t *testing.T) {
+		db := rotationTestDB(t)
+		_, err := db.ExecContext(t.Context(), `INSERT INTO zernio_webhook_receipts (id, payload_encrypted) VALUES ('erased-1', '\x'::bytea), ('erased-2', '\x'::bytea)`)
+		require.NoError(t, err)
+
+		probed, err := Probe(t.Context(), db, servicecrypto.NewTokenEncryptor(oldKey))
+		require.NoError(t, err)
+		require.Zero(t, probed)
+
+		encryptor, err := servicecrypto.NewTokenEncryptorWithKeyring(
+			"2026-08",
+			newKey,
+			map[string]string{"2026-07": oldKey},
+		)
+		require.NoError(t, err)
+
+		result, err := Rotate(t.Context(), db, encryptor)
+		require.NoError(t, err)
+		require.Zero(t, result.ScannedCiphertexts)
+		require.Zero(t, result.RotatedCiphertexts)
+		require.Zero(t, result.VerifiedCiphertexts)
+
+		verified, err := Verify(t.Context(), db, encryptor)
+		require.NoError(t, err)
+		require.Zero(t, verified)
+	})
 }
 
 func requireEncryptedJSONField(

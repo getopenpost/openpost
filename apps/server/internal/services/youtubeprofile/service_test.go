@@ -225,3 +225,38 @@ func TestSweepPurgesAndQueuesRefreshesAfterRetentionError(t *testing.T) {
 	require.Len(t, jobs, 1, "healthy YouTube profile refresh must still be enqueued")
 	require.Contains(t, jobs[0].Payload, `"account_id": "a"`)
 }
+
+func TestSweepAndAccountJobSkipZernioYouTubeAccounts(t *testing.T) {
+	s, db, _ := fixture(t)
+	ctx := t.Context()
+	_, err := db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('pc-yt','ws','zernio','u','w')")
+	require.NoError(t, err)
+	zernioYT := models.SocialAccount{
+		ID: "yt-zernio", WorkspaceID: "ws", Platform: "youtube", Slug: "yt-zernio",
+		AccountID: "ch-zernio", AccountUsername: "Zernio Channel", AccountAvatarURL: "https://example.test/avatar.png",
+		AccessTokenEnc: []byte{}, PublishingConnectionID: "pc-yt", PublishingBackend: models.PublishingBackendZernio,
+		BackendAccountID: "z-yt-1", IsActive: true,
+	}
+	_, err = db.NewInsert().Model(&zernioYT).Exec(ctx)
+	require.NoError(t, err)
+
+	s.tokens = profileTokenSource(func(context.Context, string) (string, error) {
+		t.Fatal("Zernio YouTube account must not request a direct OAuth token")
+		return "", nil
+	})
+	s.SetProvider("youtube", profileAdapter{profile: &platform.UserProfile{ID: "ch-zernio", Username: "Refreshed"}})
+
+	require.NoError(t, s.HandleJob(ctx, jobregistry.TypeYouTubeProfileSweep, "{}"))
+	var jobs []models.Job
+	require.NoError(t, db.NewSelect().Model(&jobs).Where("type = ? AND dedupe_key = ?", jobregistry.TypeYouTubeProfileAccount, "yt-zernio").Scan(ctx))
+	require.Empty(t, jobs, "Zernio YouTube account must not be queued for direct profile refresh")
+
+	require.NoError(t, s.HandleJob(ctx, jobregistry.TypeYouTubeProfileAccount, `{"account_id":"yt-zernio"}`))
+
+	var got models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&got).Where("id = ?", "yt-zernio").Scan(ctx))
+	require.True(t, got.IsActive)
+	require.Equal(t, "Zernio Channel", got.AccountUsername)
+	require.Equal(t, "https://example.test/avatar.png", got.AccountAvatarURL)
+	require.Equal(t, "ch-zernio", got.AccountID)
+}

@@ -213,6 +213,7 @@ func TestPeerTubeComments(t *testing.T) {
 	require.NoError(t, err)
 	byID := map[string]Comment{}
 	for _, comment := range comments {
+		require.Equal(t, "video-uuid-1", comment.ConversationID)
 		byID[comment.ID] = comment
 	}
 	thread := byID["peertube:video-uuid-1:11"]

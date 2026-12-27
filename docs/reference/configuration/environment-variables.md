@@ -117,6 +117,7 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_STOCK_MEDIA_ENABLED` | No | `false` | Enables rate-limited stock search for providers that also have a configured server-side key. |
 | `OPENPOST_ZERNIO_INSTANCE_API_KEY` | No | empty | Dedicated read and write key for [instance-wide sign-in](#zernio-publishing). Supports `OPENPOST_ZERNIO_INSTANCE_API_KEY_FILE`. |
 | `OPENPOST_ZERNIO_INSTANCE_PLATFORMS` | No | empty | Comma-separated network IDs for new sign-ins in every workspace. Requires the instance key. |
+| `OPENPOST_ZERNIO_WEBHOOK_SECRET` | No | empty | Standard Webhooks v2 signing secret for `POST /api/v1/provider-inbox/zernio` comment webhooks on instance-managed Zernio accounts. Supports `OPENPOST_ZERNIO_WEBHOOK_SECRET_FILE`. Leave unset to disable the webhook endpoint and rely on polling. |
 | `OPENPOST_ZERNIO_WORKSPACE_ID` | No | empty | OpenPost workspace allowed to use the server Zernio key. Required with the key. |
 | `OPENPOST_ZERNIO_API_KEY` | No | empty | Server key for [Zernio publishing](#zernio-publishing). Supports `OPENPOST_ZERNIO_API_KEY_FILE`. Save the profile and allowed networks in **Accounts → Manage Zernio** after setting or changing the key. |
 | `OPENPOST_PEXELS_API_KEY` | No | empty | Server-only Pexels API key for photo and video search. |

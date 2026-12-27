@@ -26,6 +26,8 @@ const supported = (account: SampleAccount, feature: (typeof features)[number]) =
 	(feature === 'engagement' && account.platform !== 'pinterest') ||
 	(feature === 'messaging' && ['instagram', 'facebook', 'bluesky'].includes(account.platform)) ||
 	(feature === 'grow' && account.platform === 'bluesky');
+const externalCommentsSupported = (account: SampleAccount) =>
+	['instagram', 'threads', 'facebook', 'bluesky', 'mastodon'].includes(account.platform);
 
 export const accountSamples: Samples = {
 	'/accounts': {
@@ -106,5 +108,30 @@ export const accountSamples: Samples = {
 				};
 			})
 		)
+	},
+	'/external-comment-settings': {
+		get: ({ query }) => {
+			const requested = new Set(
+				(query.get('account_ids') ?? '')
+					.split(',')
+					.map((id) => id.trim())
+					.filter(Boolean)
+			);
+			const list =
+				requested.size > 0 ? accounts.filter((account) => requested.has(account.id)) : accounts;
+			return {
+				settings: list.map((account) => {
+					const ok = externalCommentsSupported(account);
+					return {
+						social_account_id: account.id,
+						supported: ok,
+						default_enabled_for_new: ok,
+						stored_exists: ok,
+						enabled: ok,
+						effective_enabled: ok
+					};
+				})
+			};
+		}
 	}
 };

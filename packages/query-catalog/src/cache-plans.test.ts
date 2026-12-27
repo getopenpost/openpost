@@ -9,6 +9,7 @@ import {
   billingQueryKeys,
   developerQueryKeys,
   emailChangeCachePlan,
+  externalCommentSettingsQueryKeys,
   featureQueryKeys,
   openPostBootstrapQueryKeys,
   openPostQueryKeys,
@@ -70,6 +71,12 @@ describe("mutation cache plans", () => {
     const readiness = accountCatalogQueryKeys.publishingReadiness("workspace-1");
     const socialSets = openPostQueryKeys.socialSets("workspace-1");
     const features = featureQueryKeys.accountStates("workspace-1", ["account-1"]);
+    const externalComments = externalCommentSettingsQueryKeys.accountSettings("workspace-1", [
+      "account-1",
+    ]);
+    const otherExternalComments = externalCommentSettingsQueryKeys.accountSettings("workspace-2", [
+      "account-1",
+    ]);
     const adminUsers = adminQueryKeys.usersRoot();
     const setup = workspaceSettingsQueryKeys.setup("workspace-1");
     seed(
@@ -80,6 +87,8 @@ describe("mutation cache plans", () => {
       readiness,
       socialSets,
       features,
+      externalComments,
+      otherExternalComments,
       adminUsers,
       setup,
     );
@@ -87,10 +96,19 @@ describe("mutation cache plans", () => {
     await applyPlan(client, accountMutationCachePlan("workspace-1"));
 
     expect(client.getQueryData(profile)).toBeUndefined();
-    for (const queryKey of [accounts, readiness, socialSets, features, adminUsers, setup]) {
+    for (const queryKey of [
+      accounts,
+      readiness,
+      socialSets,
+      features,
+      externalComments,
+      adminUsers,
+      setup,
+    ]) {
       expectInvalidated(client, queryKey);
     }
     expect(client.getQueryState(otherAccounts)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(otherExternalComments)?.isInvalidated).toBe(false);
   });
 
   it("normalizes affected auth projections and keeps password changes narrow", async () => {
@@ -121,6 +139,9 @@ describe("mutation cache plans", () => {
     const billingOne = billingQueryKeys.status("workspace-1");
     const billingTwo = billingQueryKeys.status("workspace-2");
     const features = featureQueryKeys.accountStates("workspace-2", ["account-1"]);
+    const externalComments = externalCommentSettingsQueryKeys.accountSettings("workspace-2", [
+      "account-1",
+    ]);
     const setup = workspaceSettingsQueryKeys.setup("workspace-3");
     const organizationAudit = organizationQueryKeys.audit("organization-1", { limit: 20 });
     const otherOrganizationAudit = organizationQueryKeys.audit("organization-2", { limit: 20 });
@@ -131,6 +152,7 @@ describe("mutation cache plans", () => {
       billingOne,
       billingTwo,
       features,
+      externalComments,
       setup,
       organizationAudit,
       otherOrganizationAudit,
@@ -144,6 +166,7 @@ describe("mutation cache plans", () => {
       billingOne,
       billingTwo,
       features,
+      externalComments,
       setup,
       organizationAudit,
       instanceAudit,

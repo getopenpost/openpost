@@ -160,6 +160,7 @@ func TestPieFedComments(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, comments, 1)
 	require.True(t, strings.HasPrefix(comments[0].ID, "piefed:200:"))
+	require.Equal(t, "200", comments[0].ConversationID)
 
 	replyID, err := adapter.ReplyToComment(t.Context(), "piefed-jwt", "6", comments[0].ID, "Thanks")
 	require.NoError(t, err)

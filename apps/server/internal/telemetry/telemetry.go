@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	posthog "github.com/posthog/posthog-go"
+	posthog "github.com/posthog/posthog-go/v2"
 )
 
 const (
@@ -236,6 +236,7 @@ func New(config Config) (Recorder, error) {
 		DisableGeoIP:           posthog.Ptr(true),
 		ShutdownTimeout:        5 * time.Second,
 		DefaultEventProperties: defaultEventProperties(config),
+		DefaultEventOptions:    posthog.Options{"process_person_profile": false},
 		Callback:               deliveryCallback{},
 	})
 	if err != nil {
@@ -365,13 +366,12 @@ func newExceptionMessage(exception Exception, config Config, timestamp time.Time
 
 func defaultEventProperties(config Config) posthog.Properties {
 	return posthog.Properties{
-		"surface":                 "backend",
-		"environment":             config.Environment,
-		"edition":                 config.Edition,
-		"version":                 config.Version,
-		"revision":                config.Revision,
-		"service":                 "openpost",
-		"$process_person_profile": false,
+		"surface":     "backend",
+		"environment": config.Environment,
+		"edition":     config.Edition,
+		"version":     config.Version,
+		"revision":    config.Revision,
+		"service":     "openpost",
 	}
 }
 

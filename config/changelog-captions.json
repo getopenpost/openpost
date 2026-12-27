@@ -34,5 +34,6 @@
   "facebook-cover": "**Facebook covers**\nScrub through a video and pick the frame people see before they press play.",
   "plan-my-week": "**Plan my week**\nPut your drafts on free times, shuffle them and schedule the week at once.",
   "choose-what-to-sync": "**Choose what to sync**\nPick messages, comments and analytics for an account right after you connect it.",
-  "batch-delete-drafts": "**Delete multiple drafts**\nSelect up to 100 drafts at once and see why any skipped draft stayed behind."
+  "batch-delete-drafts": "**Delete multiple drafts**\nSelect up to 100 drafts at once and see why any skipped draft stayed behind.",
+  "youtube-channel-daily-analytics": "**YouTube channel daily metrics**\nSelect a YouTube channel in Analytics to inspect daily views, watch time, subscribers and interactions."
 }

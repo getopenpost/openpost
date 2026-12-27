@@ -1,5 +1,6 @@
 <!-- The three totals of the period. The chosen one draws the chart below in its own colour. -->
 <script lang="ts">
+	import { navigateMetricTabs } from './metric-tabs.ts';
 	import { StatCard } from '@openpost/ui/components/dither';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import {
@@ -98,36 +99,9 @@
 		const reported = cards.find(({ value }) => value !== null);
 		if (reported) measure = reported.key;
 	});
-
-	let list = $state<HTMLDivElement>();
-	function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }) {
-		const usable = cards.filter(({ value }) => value !== null);
-		const at = usable.findIndex(({ key }) => key === measure);
-		if (at < 0) return;
-		const forward = getComputedStyle(event.currentTarget).direction !== 'rtl';
-		const step =
-			event.key === 'ArrowDown' || event.key === (forward ? 'ArrowRight' : 'ArrowLeft')
-				? 1
-				: event.key === 'ArrowUp' || event.key === (forward ? 'ArrowLeft' : 'ArrowRight')
-					? -1
-					: 0;
-		const next =
-			event.key === 'Home'
-				? usable[0]
-				: event.key === 'End'
-					? usable.at(-1)
-					: step
-						? usable[(at + step + usable.length) % usable.length]
-						: undefined;
-		if (!next) return;
-		event.preventDefault();
-		measure = next.key;
-		list?.querySelector<HTMLElement>(`#analytics-tab-${next.key}`)?.focus();
-	}
 </script>
 
 <div
-	bind:this={list}
 	class="grid grid-cols-3 gap-2 sm:gap-4"
 	role="tablist"
 	aria-label={m.analytics_chart_metric_label()}
@@ -150,7 +124,7 @@
 				'aria-controls': panelId,
 				tabindex: card.key === measure ? 0 : -1,
 				disabled: card.value === null && card.key !== measure,
-				onkeydown
+				onkeydown: navigateMetricTabs
 			}}
 		>
 			{#snippet icon()}<ThemeIcon role={card.icon} class="size-4" />{/snippet}

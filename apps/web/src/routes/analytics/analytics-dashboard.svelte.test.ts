@@ -1,0 +1,249 @@
+import { tick } from 'svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
+import type { AnalyticsOverview } from '@openpost/query-catalog';
+import type { Workspace } from '#lib/api/client.ts';
+import { analyticsQueryAPI } from '#lib/query/analytics.ts';
+import { featureQueryAPI } from '#lib/query/features.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { queryAPI } from '#lib/query/api.ts';
+import AccountDailyReport from './account-daily-report.svelte';
+import AnalyticsDashboard from './analytics-dashboard.svelte';
+import '../layout.css';
+
+const source = 'youtube_analytics_api';
+const report: NonNullable<AnalyticsOverview['account_daily_report']> = {
+	account_id: 'channel',
+	platform: 'youtube',
+	source,
+	current_followers: 12345,
+	metrics: [
+		'report_views',
+		'estimated_watch_time',
+		'subscribers_gained',
+		'subscribers_lost',
+		'report_likes',
+		'report_comments',
+		'report_shares'
+	].map((key) => ({
+		key,
+		source,
+		unit: key === 'estimated_watch_time' ? 'milliseconds' : 'count'
+	})),
+	days: [
+		{
+			date: '2026-12-23',
+			values: {
+				report_views: 109,
+				estimated_watch_time: 2700000,
+				report_likes: 0,
+				report_shares: 2
+			}
+		},
+		{ date: '2026-12-24', values: { report_views: 0, estimated_watch_time: 0 } },
+		{
+			date: '2026-12-25',
+			values: {
+				report_views: 317,
+				estimated_watch_time: 85200000,
+				subscribers_gained: 19,
+				subscribers_lost: 3,
+				report_likes: 24,
+				report_comments: 8
+			}
+		}
+	]
+};
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	workspaceCtx.currentWorkspace = null;
+});
+
+it('switches from combined measurements to one channel’s reported days and back', async () => {
+	await page.viewport(1120, 900);
+	workspaceCtx.currentWorkspace = { id: 'workspace' } as Workspace;
+	const accounts = ['channel', 'studio'].map((id) => ({
+		id,
+		username: id,
+		platform: id === 'channel' ? 'youtube' : 'threads',
+		status: 'ok',
+		metrics: {}
+	}));
+	const missing = { value: 0, measured: 0 };
+	vi.spyOn(queryAPI, 'listSocialSets').mockResolvedValue([]);
+	vi.spyOn(featureQueryAPI, 'listAccountFeatures').mockResolvedValue([]);
+	vi.spyOn(analyticsQueryAPI, 'getAnalyticsOverview').mockImplementation(
+		async (_, { accountIds }) => {
+			const single = accountIds.length === 1 && accountIds[0] === 'channel';
+			return {
+				accounts,
+				content: [],
+				content_total: 0,
+				summary: {
+					visibility: { value: single ? 0 : 88, measured: single ? 0 : 1 },
+					followers: missing,
+					engagement: missing
+				},
+				performance: accounts
+					.filter(({ id }) => !single || id === 'channel')
+					.map(({ id, ...account }) => ({
+						...account,
+						account_id: id,
+						published: 1,
+						publication_count: 1,
+						visibility: missing,
+						engagement: missing
+					})),
+				account_daily_report: single ? report : undefined,
+				period_totals: single ? {} : { visibility: { value: 88 } },
+				trends: {
+					visibility: single
+						? []
+						: [
+								{
+									date: '2026-12-25',
+									value: 88,
+									items: [{ account_id: 'studio', platform: 'threads', value: 88 }]
+								}
+							]
+				}
+			} as unknown as AnalyticsOverview;
+		}
+	);
+	const screen = await render(
+		AnalyticsDashboard,
+		{},
+		{ wrapper: QueryClientProvider, wrapperProps: { client: new QueryClient() } }
+	);
+	const combined = screen.getByTestId('analytics-tile-visibility');
+	await expect.element(combined).toHaveTextContent('88');
+	await screen.getByRole('button', { name: /Show only .*channel/i }).click();
+
+	await expect.element(screen.getByText('12,345')).toBeVisible();
+	const tabs = screen.getByRole('tab');
+	expect(
+		tabs
+			.elements()
+			.map((el) => (el as HTMLElement).innerText.replace(/\s/g, '').replace(',2026', ''))
+	).toEqual([
+		'Views317Dec25',
+		'Watchtime1,420minDec25',
+		'Subscribersgained19Dec25',
+		'Subscriberslost3Dec25',
+		'Likes24Dec25',
+		'Comments8Dec25',
+		'Shares2Dec23'
+	]);
+	expect(screen.getByRole('button', { name: 'Share chart' }).elements()).toHaveLength(0);
+	await tabs.first().click();
+	await userEvent.keyboard('{ArrowRight}');
+	await expect.element(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+	await expect.element(tabs.nth(1)).toHaveFocus();
+	const chart = screen.getByRole('group', { name: 'Watch time' });
+	(chart.element() as HTMLElement).focus();
+	await userEvent.keyboard('{Home}');
+	await expect.element(tabs.nth(1)).toHaveTextContent('45 min');
+	await expect.element(tabs.nth(4)).toHaveTextContent('0');
+	await userEvent.keyboard('{ArrowRight}');
+	await expect.element(tabs.nth(1)).toHaveTextContent('0 min');
+	await expect.element(tabs.nth(4)).toHaveTextContent('-');
+	await userEvent.keyboard('{Enter}');
+	await tabs.nth(4).click();
+	const rows = screen
+		.getByTestId('analytics-performance-chart')
+		.element()
+		.querySelectorAll('tbody td');
+	expect(Array.from(rows, (cell) => cell.textContent)).toEqual(['0', '-', '24']);
+	await tabs.nth(1).click();
+	(chart.element() as HTMLElement).focus();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(tabs.nth(1)).toHaveTextContent('1,420 min');
+	const plot = chart.element();
+	for (const type of ['pointerdown', 'pointerup', 'pointerleave']) {
+		plot.dispatchEvent(
+			new PointerEvent(type, {
+				bubbles: true,
+				pointerType: 'touch',
+				clientX: plot.getBoundingClientRect().left + 120
+			})
+		);
+		await tick();
+	}
+	await expect.element(tabs.nth(1)).toHaveTextContent('45 min');
+	await chart.click({ position: { x: 500, y: 80 } });
+	await chart.click({ position: { x: 120, y: 80 } });
+	await tabs.nth(4).click();
+	await expect.element(tabs.nth(4)).toHaveTextContent(/0\s*Dec 23/);
+	await screen.getByTestId('composer-account-control').click();
+	await page.getByTestId('composer-account-row').filter({ hasText: 'studio' }).click();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(combined).toHaveTextContent('88');
+	expect(screen.getByText('12,345').elements()).toHaveLength(0);
+});
+
+it('keeps a zero subscriber snapshot and provides a recovery link only for missing access', async () => {
+	await page.viewport(320, 780);
+	const empty = { ...report, current_followers: 0, days: [], metrics: [] };
+	const screen = await render(AccountDailyReport, { report: empty, permissionRequired: true });
+	await expect.element(screen.getByText('0')).toBeVisible();
+	await expect
+		.element(screen.getByRole('link', { name: 'Manage accounts' }))
+		.toHaveAttribute('href', '/settings?tab=accounts');
+	await screen.rerender({ report: empty, permissionRequired: false });
+	await expect
+		.element(screen.getByText('No daily figures reported for this date range.'))
+		.toBeVisible();
+	expect(screen.getByRole('link').elements()).toHaveLength(0);
+});
+
+it('keeps the first and last of 365 days individually accessible on a phone', async () => {
+	await page.viewport(320, 780);
+	const days = Array.from({ length: 365 }, (_, i) => ({
+		date: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10),
+		values: {
+			report_views: i === 0 ? 37 : 100 + (i % 31),
+			estimated_watch_time: i * 60000,
+			report_likes: 2 + (i % 8),
+			report_shares: 4 + (i % 3),
+			report_comments: 3 + (i % 9),
+			subscribers_gained: i % 7,
+			subscribers_lost: i % 2
+		}
+	}));
+	const screen = await render(AccountDailyReport, {
+		report: { ...report, days },
+		permissionRequired: false
+	});
+	const chart = screen.getByRole('group', { name: 'Views' });
+	expect(
+		screen.getByTestId('analytics-performance-chart').element().querySelectorAll('tbody tr')
+	).toHaveLength(365);
+	(chart.element() as HTMLElement).focus();
+	await userEvent.keyboard('{Home}');
+	await expect.element(screen.getByTestId('analytics-readout')).toHaveTextContent(/37\s*Jan 1/);
+	await userEvent.keyboard('{End}');
+	await expect.element(screen.getByTestId('analytics-readout')).toHaveTextContent(/123\s*Dec 31/);
+	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+	await userEvent.keyboard('{Escape}');
+
+	document.documentElement.dir = 'rtl';
+	document.documentElement.classList.add('dark');
+	document.documentElement.style.fontSize = '20px';
+	try {
+		await page.viewport(390, 800);
+		await screen.getByRole('tab').first().click();
+		await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowRight}');
+		await expect.element(screen.getByRole('tab').nth(2)).toHaveFocus();
+		const bounds = screen.getByRole('tab').nth(2).element().getBoundingClientRect();
+		expect(bounds.left).toBeGreaterThanOrEqual(0);
+		expect(bounds.right).toBeLessThanOrEqual(390);
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+	} finally {
+		document.documentElement.removeAttribute('dir');
+		document.documentElement.classList.remove('dark');
+		document.documentElement.style.removeProperty('font-size');
+	}
+});

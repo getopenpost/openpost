@@ -20,6 +20,7 @@
 	let {
 		label,
 		value,
+		caption,
 		delta,
 		deltaText,
 		deltaLabel,
@@ -41,6 +42,8 @@
 		label: string;
 		/** The headline, already formatted. */
 		value: string;
+		/** A date or other context for an absolute reading. */
+		caption?: string;
 		/** Signed change used for the arrow and colour. */
 		delta?: number;
 		/** How the change reads, such as "+12.4%" or "+157". Default: `delta` as a percentage. */
@@ -157,7 +160,9 @@
 			<span>{label}</span>
 		</span>
 		<span class="stat-value">{value}</span>
-		{#if change}
+		{#if caption}
+			<span class="stat-caption muted">{caption}</span>
+		{:else if change}
 			<span class="stat-delta">
 				<span class="stat-change" class:muted={!change.tone} style:color={change.tone}>
 					{#if change.direction}
@@ -305,6 +310,9 @@
 		font-weight: 600;
 		letter-spacing: -0.025em;
 		font-variant-numeric: tabular-nums;
+	}
+	.stat-caption {
+		font-size: 0.8125rem;
 	}
 	.stat-delta {
 		margin-top: 0.25rem;

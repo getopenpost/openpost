@@ -12,7 +12,7 @@ Names with a dot are `video_edit` commands. Names with an underscore are tools; 
 
 ## Ask them to look
 
-Check it yourself first: `preview_storyboard` around every graphic. Look for cut-off words, a covered face and text too small for a phone. Then `review.request`, and `review_inspect` with `wait_seconds` 50 until they answer. Its `next_step` says what to do. Only they approve.
+Check it yourself first: `preview_storyboard` around every graphic. Look for cut-off words, a covered face and text too small for a phone. Then `review.request`, and `review_inspect` with `wait_seconds` 50 until they answer. Its `next_step` says what to do. Start the next step once they approve: their changes come first.
 
 ## Change a graphic
 

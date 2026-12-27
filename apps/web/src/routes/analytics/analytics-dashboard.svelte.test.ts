@@ -66,18 +66,25 @@ it('switches from combined measurements to one channel’s reported days and bac
 	await page.viewport(1120, 900);
 	// SAFETY: AnalyticsDashboard reads only workspaceCtx.currentWorkspace.id in this test fixture.
 	workspaceCtx.currentWorkspace = { id: 'workspace' } as Workspace;
-	const accounts = ['channel', 'studio'].map((id) => ({
+	const accounts: AnalyticsOverview['accounts'] = ['channel', 'studio'].map((id) => ({
 		id,
 		username: id,
 		platform: id === 'channel' ? 'youtube' : 'threads',
 		status: 'ok',
-		metrics: {}
+		account_supported: true,
+		content_supported: true,
+		follower_series: [],
+		metric_metadata: {},
+		metrics: {},
+		missing_account_scopes: [],
+		missing_content_scopes: [],
+		stale: false
 	}));
 	const missing = { value: 0, measured: 0 };
 	vi.spyOn(queryAPI, 'listSocialSets').mockResolvedValue([]);
 	vi.spyOn(featureQueryAPI, 'listAccountFeatures').mockResolvedValue([]);
 	vi.spyOn(analyticsQueryAPI, 'getAnalyticsOverview').mockImplementation(
-		async (_, { accountIds }) => {
+		async (_, { accountIds }): Promise<AnalyticsOverview> => {
 			const single = accountIds.length === 1 && accountIds[0] === 'channel';
 			const overview: Partial<AnalyticsOverview> = {
 				accounts,
@@ -88,21 +95,27 @@ it('switches from combined measurements to one channel’s reported days and bac
 					followers: missing,
 					engagement: missing,
 					views: missing,
+					impressions: missing,
+					reach: missing,
 					published: 0,
 					follower_scope: 'account_wide'
 				},
 				performance: accounts
 					.filter(({ id }) => !single || id === 'channel')
-					.map(({ id, ...account }) => ({
-						...account,
+					.map(({ id, username, platform, status }) => ({
 						account_id: id,
+						username,
+						platform,
+						status,
 						published: 1,
 						publication_count: 1,
 						visibility: missing,
 						engagement: missing
 					})),
 				account_daily_report: single ? report : undefined,
-				period_totals: single ? {} : { visibility: { value: 88 } },
+				period_totals: single
+					? { visibility: { value: 0 }, engagement: { value: 0 } }
+					: { visibility: { value: 88 }, engagement: { value: 0 } },
 				trends: {
 					visibility: single
 						? []
@@ -110,7 +123,15 @@ it('switches from combined measurements to one channel’s reported days and bac
 								{
 									date: '2026-12-25',
 									value: 88,
-									items: [{ account_id: 'studio', platform: 'threads', value: 88 }]
+									items: [
+										{
+											account_id: 'studio',
+											key: 'studio',
+											label: 'studio',
+											platform: 'threads',
+											value: 88
+										}
+									]
 								}
 							],
 					engagement: [],

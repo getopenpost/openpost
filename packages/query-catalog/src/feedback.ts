@@ -7,6 +7,11 @@ export type FeedbackConfig =
 
 export interface FeedbackQueryAPI {
   getFeedbackConfig(signal: AbortSignal): Promise<FeedbackConfig>;
+  getFounderUnread(
+    signal: AbortSignal,
+  ): Promise<
+    paths["/feedback/conversation/unread"]["get"]["responses"][200]["content"]["application/json"]
+  >;
 }
 
 export const feedbackQueryKeys = {
@@ -27,6 +32,20 @@ type FounderHistory =
 
 export const founderUnreadKey = (userID: string) =>
   ["openpost", "v1", "feedback", "unread", userID] as const;
+
+export function founderUnreadOptions(
+  userID: string,
+  api: Pick<FeedbackQueryAPI, "getFounderUnread">,
+) {
+  const queryKey = founderUnreadKey(userID);
+  return {
+    ...openPostQueryPolicy(0),
+    queryKey,
+    refetchInterval: 20_000,
+    refetchOnWindowFocus: true,
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) => api.getFounderUnread(signal),
+  };
+}
 
 export function founderHistoryOptions(
   userID: string,

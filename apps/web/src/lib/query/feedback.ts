@@ -14,6 +14,15 @@ export function createFeedbackQueryAPI(transport: QueryTransport): FeedbackQuery
 				request: (requestSignal) => transport.GET('/feedback/config', { signal: requestSignal })
 			});
 			return data;
+		},
+		async getFounderUnread(signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.feedback_load_failed(),
+				request: (requestSignal) =>
+					transport.GET('/feedback/conversation/unread', { signal: requestSignal })
+			});
+			return data;
 		}
 	};
 }

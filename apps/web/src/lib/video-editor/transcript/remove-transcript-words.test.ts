@@ -5,7 +5,11 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { captionDerivedSourceWords, timelineTranscriptWords } from './source-transcript-model';
-import { removeTranscriptWords } from './timeline-transcript.svelte';
+import {
+	removeTranscriptWords,
+	timelineTranscript,
+	transcriptCutSeconds
+} from './timeline-transcript.svelte';
 
 /** Words rebuilt from caption layers, as in a project without a stored transcript. */
 function transcriptWords(items: readonly TimelineItem[], scope: readonly string[], fps: number) {
@@ -155,4 +159,71 @@ it('keeps every remaining piece of the selected clip selected', () => {
 	expect(editorSelection.ids.toSorted()).toEqual(pieces.toSorted());
 	expect(editorSelection.itemId).toBe('speech');
 	editorSelection.clear();
+});
+
+/** A nine second recording with one half second word starting at each second from 0 to 5. */
+function sentence(): TimelineItem[] {
+	return fixture().map((item) =>
+		item.type === 'subtitle'
+			? {
+					...item,
+					durationInFrames: 270,
+					captionSource: {
+						type: 'transcript',
+						clipId: 'speech',
+						mediaId: 'recording',
+						sourceStartSeconds: 0,
+						sourceEndSeconds: 9,
+						playbackSpeed: 1
+					},
+					cues: [
+						{
+							id: 'cue',
+							startFrame: 0,
+							endFrame: 270,
+							text: 'um we uh offer two plans',
+							words: ['um', 'we', 'uh', 'offer', 'two', 'plans'].map((text, index) => ({
+								id: text,
+								text,
+								startFrame: index * 30,
+								endFrame: index * 30 + 15
+							}))
+						}
+					]
+				}
+			: { ...item, durationInFrames: 270, sourceEnd: 270 }
+	);
+}
+
+function keptWords(): string[] {
+	return timelineTranscript().map((word) => word.text);
+}
+
+it('keeps the words between separate selections in the same clip', () => {
+	timelineStore._setItems(sentence());
+	const chosen = timelineTranscript().filter((word) => ['um', 'uh', 'plans'].includes(word.text));
+	expect(chosen).toHaveLength(3);
+
+	removeTranscriptWords(chosen);
+
+	expect(keptWords()).toEqual(['we', 'offer', 'two']);
+	// Three half second words, and none of the speech between them.
+	const left = timelineStore.items
+		.filter((item) => item.type === 'audio')
+		.reduce((total, item) => total + item.durationInFrames, 0);
+	expect(left).toBe(270 - 3 * 15);
+});
+
+it('cuts the pause between neighbouring words and reports the seconds that went', () => {
+	timelineStore._setItems(sentence());
+	const chosen = timelineTranscript().filter((word) => ['uh', 'offer'].includes(word.text));
+
+	expect(transcriptCutSeconds(chosen)).toBe(1.5);
+	removeTranscriptWords(chosen);
+
+	expect(keptWords()).toEqual(['um', 'we', 'two', 'plans']);
+	const left = timelineStore.items
+		.filter((item) => item.type === 'audio')
+		.reduce((total, item) => total + item.durationInFrames, 0);
+	expect(left).toBe(270 - 45);
 });

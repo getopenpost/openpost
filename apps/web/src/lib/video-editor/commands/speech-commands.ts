@@ -27,7 +27,8 @@ import {
 	loadTimelineTranscripts,
 	removeTranscriptWords,
 	restoreDeletedWords,
-	timelineTranscript
+	timelineTranscript,
+	transcriptCutSeconds
 } from '../transcript/timeline-transcript.svelte';
 import {
 	analyzeQuietRanges,
@@ -42,7 +43,6 @@ import {
 	speechScopeClipIds,
 	styleSpeechCaptions,
 	transcribeSpeech,
-	wordsDurationSeconds,
 	type SpeechCutResult
 } from '../transcript/speech-workflow.svelte';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
@@ -223,7 +223,7 @@ export const speechCommands = [
 			const words = findSpeechWords(scopeWords(args), args);
 			if (words.length === 0)
 				return commandFailure('no-words', m.video_editor_speech_reason_no_words());
-			const seconds = wordsDurationSeconds(words);
+			const seconds = transcriptCutSeconds(words);
 			const result = removeTranscriptWords(words);
 			if (result.removedItemCount === 0)
 				return commandFailure('locked', m.video_editor_transcript_cut_unavailable());

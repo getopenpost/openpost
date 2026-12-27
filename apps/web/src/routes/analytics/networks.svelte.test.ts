@@ -20,12 +20,28 @@ it('ranks only comparable accounts and explains the rest on a phone', async () =
 	await page.viewport(320, 900);
 	const screen = await render(Networks, {
 		performance: [
+			account('slack', undefined),
 			account('youtube', 1050),
 			account('mastodon', undefined, 'permission_required'),
 			account('bluesky', 24),
 			account('threads', 310)
 		],
-		accounts: [],
+		accounts: [
+			{
+				id: 'slack',
+				username: 'slackUser',
+				platform: 'slack',
+				status: 'ok',
+				account_supported: true,
+				content_supported: true,
+				follower_series: [],
+				metric_metadata: {},
+				metrics: { members: 138 },
+				missing_account_scopes: [],
+				missing_content_scopes: [],
+				stale: false
+			}
+		],
 		values: new Map([
 			['bluesky', [2, 2]],
 			['threads', [12, -2]]
@@ -36,7 +52,10 @@ it('ranks only comparable accounts and explains the rest on a phone', async () =
 		formatValue: String
 	});
 	const rows = screen.getByTestId('analytics-account-performance').elements();
-	expect(rows).toHaveLength(4);
+	expect(rows).toHaveLength(5);
+	const slack = rows.find((row) => row.textContent?.includes('slackUser'));
+	expect(slack?.textContent).toContain('138 members');
+	expect(slack?.textContent).not.toContain('138 now');
 	// The change leads. The audience stays beside it as a plain number.
 	expect(rows[0].textContent).toMatch(/\+10\s*310 now/);
 	expect(rows[1].textContent).toMatch(/\+4\s*24 now/);

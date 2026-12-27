@@ -105,6 +105,12 @@ Keep Telegram unavailable to workspace members until its records and tests pass.
 
 The bot token stays at the instance level. Workspace accounts and publishing jobs use the verified chat connection, not a copy of the token.
 
+## Track channel reactions
+
+With a direct bot, enable **Analytics** in **Account details → Optional features**. The account shows the chat member count. For channels, OpenPost records reaction counts on messages it sends when Telegram delivers a [reaction update](https://core.telegram.org/bots/api#messagereactioncountupdated). Without an update the count stays blank.
+
+To include posts sent directly to the channel, open **Analytics → Include posts made elsewhere**, select the channel and choose **New posts from now on**. The bot needs administrator access and the installation needs approval for observation and analytics. Telegram provides no history backfill. OpenPost excludes group conversations.
+
 ## Troubleshoot
 
 ### Connecting returns 503 or is unavailable

@@ -10155,6 +10155,102 @@
 				"required": ["id", "follow_state", "updated_at", "generation_id"],
 				"type": "object"
 			},
+			"FounderChatMessage": {
+				"additionalProperties": false,
+				"properties": {
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"from_founder": {
+						"type": "boolean"
+					},
+					"has_diagnostics": {
+						"type": "boolean"
+					},
+					"has_screenshot": {
+						"type": "boolean"
+					},
+					"id": {
+						"type": "string"
+					},
+					"status": {
+						"enum": ["queued", "sent", "failed"],
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"from_founder",
+					"text",
+					"created_at",
+					"status",
+					"has_screenshot",
+					"has_diagnostics"
+				],
+				"type": "object"
+			},
+			"FounderConversation": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/FounderConversation.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"has_older": {
+						"type": "boolean"
+					},
+					"messages": {
+						"items": {
+							"$ref": "#/components/schemas/FounderChatMessage"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["messages", "has_older"],
+				"type": "object"
+			},
+			"FounderReadInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/FounderReadInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"message_id": {
+						"pattern": "^[1-9][0-9]{0,18}$",
+						"type": "string"
+					}
+				},
+				"required": ["message_id"],
+				"type": "object"
+			},
+			"FounderUnreadOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/FounderUnreadOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"unread": {
+						"type": "boolean"
+					}
+				},
+				"required": ["unread"],
+				"type": "object"
+			},
 			"FreePostingTime": {
 				"additionalProperties": false,
 				"properties": {
@@ -19697,6 +19793,12 @@
 						"type": "string"
 					},
 					"app_version": {
+						"type": "string"
+					},
+					"conversation_enabled": {
+						"type": "boolean"
+					},
+					"conversation_recipient": {
 						"type": "string"
 					},
 					"diagnostic_categories": {
@@ -50644,6 +50746,214 @@
 					}
 				},
 				"summary": "Get feedback privacy and destination settings",
+				"tags": ["Feedback"]
+			}
+		},
+		"/feedback/conversation": {
+			"get": {
+				"operationId": "get-founder-conversation",
+				"parameters": [
+					{
+						"description": "Load the page preceding this message ID.",
+						"explode": false,
+						"in": "query",
+						"name": "before",
+						"schema": {
+							"description": "Load the page preceding this message ID.",
+							"format": "int64",
+							"minimum": 1,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FounderConversation"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Read your conversation with the founder",
+				"tags": ["Feedback"]
+			},
+			"post": {
+				"description": "Queues a message in your own conversation. Your name, current workspace name and any screenshot or diagnostics you select are shared with the founder on Discord.",
+				"operationId": "send-founder-message",
+				"parameters": [
+					{
+						"description": "Unique per message. Reuse when retrying the same submission.",
+						"in": "header",
+						"name": "Idempotency-Key",
+						"required": true,
+						"schema": {
+							"description": "Unique per message. Reuse when retrying the same submission.",
+							"format": "uuid",
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SubmitFeedbackInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"413": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Request Entity Too Large"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"429": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Too Many Requests"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Send a message to the founder",
+				"tags": ["Feedback"]
+			}
+		},
+		"/feedback/conversation/read": {
+			"post": {
+				"operationId": "read-founder-reply",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/FounderReadInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Mark founder replies read through a displayed reply",
+				"tags": ["Feedback"]
+			}
+		},
+		"/feedback/conversation/unread": {
+			"get": {
+				"operationId": "get-founder-unread",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FounderUnreadOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Check for unread founder replies",
 				"tags": ["Feedback"]
 			}
 		},

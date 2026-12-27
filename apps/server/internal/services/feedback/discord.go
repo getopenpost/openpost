@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"strings"
@@ -59,52 +60,63 @@ func (d *DiscordDestination) Deliver(ctx context.Context, report Report) error {
 			),
 		}},
 	}
-	if report.Diagnostics != nil {
-		summary, _ := json.Marshal(report.Diagnostics)
+	payload.Embeds[0].Fields = withDiagnostics(payload.Embeds[0].Fields, report.Diagnostics)
+	body, contentType, err := discordRequestBody(payload, report.Screenshot)
+	if err != nil {
+		return err
+	}
+	return discordwebhook.SendBody(ctx, d.client, d.webhookURL, body, contentType)
+}
+
+func withDiagnostics(fields []discordEmbedField, diagnostics *Diagnostics) []discordEmbedField {
+	if diagnostics != nil {
+		summary, _ := json.Marshal(diagnostics)
 		value := string(summary)
 		if len(value) > 1000 {
 			value = value[:1000] + "…"
 		}
-		payload.Embeds[0].Fields = append(payload.Embeds[0].Fields, discordEmbedField{
+		fields = append(fields, discordEmbedField{
 			Name:  "Approved diagnostics",
 			Value: "```json\n" + value + "\n```",
 		})
 	}
+	return fields
+}
+
+func discordRequestBody(payload any, shot *Screenshot) (io.Reader, string, error) {
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {
-		return errors.New("failed to encode feedback destination payload")
+		return nil, "", errors.New("failed to encode feedback destination payload")
 	}
 
-	if report.Screenshot == nil {
-		return discordwebhook.SendBody(ctx, d.client, d.webhookURL, bytes.NewReader(payloadJSON), "application/json")
+	if shot == nil {
+		return bytes.NewReader(payloadJSON), "application/json", nil
 	}
 
-	screenshot, err := base64.StdEncoding.DecodeString(report.Screenshot.Data)
+	screenshot, err := base64.StdEncoding.DecodeString(shot.Data)
 	if err != nil {
-		return errors.New("invalid feedback screenshot")
+		return nil, "", errors.New("invalid feedback screenshot")
 	}
 	var multipartBody bytes.Buffer
 	writer := multipart.NewWriter(&multipartBody)
 	if err := writer.WriteField("payload_json", string(payloadJSON)); err != nil {
-		return errors.New("failed to encode feedback destination payload")
+		return nil, "", errors.New("failed to encode feedback destination payload")
 	}
 	extension := "png"
-	if report.Screenshot.MIMEType == "image/jpeg" {
+	if shot.MIMEType == "image/jpeg" {
 		extension = "jpg"
 	}
 	part, err := writer.CreateFormFile("files[0]", "openpost-feedback."+extension)
 	if err != nil {
-		return errors.New("failed to encode feedback screenshot")
+		return nil, "", errors.New("failed to encode feedback screenshot")
 	}
 	if _, err := part.Write(screenshot); err != nil {
-		return errors.New("failed to encode feedback screenshot")
+		return nil, "", errors.New("failed to encode feedback screenshot")
 	}
 	if err := writer.Close(); err != nil {
-		return errors.New("failed to finish feedback payload")
+		return nil, "", errors.New("failed to finish feedback payload")
 	}
-	// Multipart uploads keep their own body shape; the POST, bounded drain,
-	// and status check still go through the shared sender.
-	return discordwebhook.SendBody(ctx, d.client, d.webhookURL, &multipartBody, writer.FormDataContentType())
+	return &multipartBody, writer.FormDataContentType(), nil
 }
 
 // senderFields says who wrote the report. Reports relayed from self-hosted

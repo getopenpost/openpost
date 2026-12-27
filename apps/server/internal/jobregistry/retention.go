@@ -32,7 +32,7 @@ const (
 var recurringJobTypes = []string{
 	TypeAnalyticsSweep, TypeAnalyticsAccount, TypeAnalyticsRendition,
 	TypeEngagementSweep, TypeEngagementSync, TypeEngagementExternalSync, TypeEngagementAccountSync,
-	TypeMessagingSweep, TypeMessagesSync,
+	TypeMessagingSweep, TypeMessagesSync, TypeFeedbackChatSync,
 	TypeRepostSweep, TypeRepostEvaluate,
 	TypeQueueReminderSweep, TypeYouTubeProfileSweep, TypeYouTubeProfileAccount,
 	TypeTrackedLinkSweep, TypeWorkflowSweep, TypeWorkflowPoll, TypeScheduledAccountCheck,

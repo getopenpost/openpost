@@ -185,3 +185,36 @@ func TestFeedbackReceiverLimitsUntrustedReports(t *testing.T) {
 	}
 	require.Equal(t, http.StatusTooManyRequests, send(valid))
 }
+
+func TestFounderChatRequiresAccountAndConfirmedRecipient(t *testing.T) {
+	db := testdb.New(t)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO users(id,email,username) VALUES ('user-1','a@example.test','ana')`)
+	require.NoError(t, err)
+	service := feedback.NewService(db, feedback.Config{Hosted: true}, nil)
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1"))
+	NewFeedbackHandler(service, testAuthenticator{}).RegisterRoutes(api)
+	call := func(token, body string, status int) string {
+		t.Helper()
+		method := "GET"
+		if body != "" {
+			method = "POST"
+		}
+		r := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/feedback/conversation", bytes.NewBufferString(body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Idempotency-Key", "fd64ad97-c771-452d-9497-de5b55879cb0")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, r)
+		require.Equal(t, status, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	const message = `{"message":"Hello","category":"question","recipient":"Rodrigo on Discord"}`
+	call("web-token", message, 503)
+	service.ConfigureChat("test", "10", "20")
+	call("other-workspace-token", "", 403)
+	call("invalid", "", 401)
+	call("web-token", `{"message":"Hello","category":"question","recipient":"wrong"}`, 409)
+	call("web-token", message, 204)
+	require.Contains(t, call("web-token", "", 200), `"text":"Hello"`)
+}

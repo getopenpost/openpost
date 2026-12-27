@@ -143,6 +143,9 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR` | No | `false` | Require OpenRouter to use a zero-data-retention endpoint for automatic image alt text. Verify the configured model/provider pair supports ZDR before enabling. |
 | `OPENPOST_MEME_GENERATOR_ENABLED` | No | `true` | Enables the built-in template catalog, local previews and rendering, and durable OpenPost recipes. |
 | `OPENPOST_MEME_GENERATION_MODEL` | No | `openai/gpt-6-luna` | AI endpoint model used for optional meme template and caption suggestions. |
+| `OPENPOST_FOUNDER_DISCORD_BOT_TOKEN` | Hosted chat only | empty | Dedicated bot for [founder chat](feedback.md#hosted-founder-chat). Supports a mounted secret with `_FILE`. |
+| `OPENPOST_FOUNDER_DISCORD_CHANNEL_ID` | Hosted chat only | empty | Numeric ID of the staff-only Discord text channel that holds customer threads. |
+| `OPENPOST_FOUNDER_DISCORD_USER_ID` | Hosted chat only | empty | Numeric Discord user ID allowed to reply as the founder. |
 | `OPENPOST_FEEDBACK_ENABLED` | No | `true` on self-hosted | Signed-in users can send reports to the OpenPost team on Discord. Set to `false` to show the support link instead. |
 | `OPENPOST_FEEDBACK_DESTINATION_URL` | For a custom recipient | empty | Server-only HTTPS Discord webhook. Use `OPENPOST_FEEDBACK_DESTINATION_URL_FILE` for a mounted secret. Overrides delivery to the OpenPost team. |
 | `OPENPOST_FEEDBACK_RECIPIENT` | With a custom webhook | empty | Name of the recipient shown before users send a report. |

@@ -937,6 +937,8 @@ func main() {
 		feedbackService = feedback.NewService(db, feedback.Config{SupportURL: cfg.FeedbackSupportURL, AppVersion: version}, nil)
 	}
 
+	feedbackService.ConfigureChat(cfg.FounderDiscordBotToken, cfg.FounderDiscordChannelID, cfg.FounderDiscordUserID)
+
 	organizationOwnershipService := organizationownership.NewService(db, notificationService, identityService)
 	workflowService := workflows.NewService(db, nil, tokenEncryptor)
 	workflowService.SetTelemetry(telemetryRecorder)

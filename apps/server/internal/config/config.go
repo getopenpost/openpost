@@ -107,6 +107,9 @@ type Config struct {
 	PexelsAPIKey                             string
 	UnsplashAccessKey                        string
 	PixabayAPIKey                            string
+	FounderDiscordBotToken                   string
+	FounderDiscordChannelID                  string
+	FounderDiscordUserID                     string
 	FeedbackEnabled                          bool
 	FeedbackDestinationURL                   string
 	FeedbackRecipient                        string
@@ -346,6 +349,9 @@ func Load() *Config {
 		PexelsAPIKey:                 strings.TrimSpace(getEnvDefault("OPENPOST_PEXELS_API_KEY", "")),
 		UnsplashAccessKey:            strings.TrimSpace(getEnvDefault("OPENPOST_UNSPLASH_ACCESS_KEY", "")),
 		PixabayAPIKey:                strings.TrimSpace(getEnvDefault("OPENPOST_PIXABAY_API_KEY", "")),
+		FounderDiscordBotToken:       strings.TrimSpace(getEnvDefault("OPENPOST_FOUNDER_DISCORD_BOT_TOKEN", "")),
+		FounderDiscordChannelID:      strings.TrimSpace(getEnvDefault("OPENPOST_FOUNDER_DISCORD_CHANNEL_ID", "")),
+		FounderDiscordUserID:         strings.TrimSpace(getEnvDefault("OPENPOST_FOUNDER_DISCORD_USER_ID", "")),
 		FeedbackEnabled:              getEnvBoolWithAliases(edition == EditionSelfHost, "OPENPOST_FEEDBACK_ENABLED"),
 		FeedbackDestinationURL:       getEnvDefault("OPENPOST_FEEDBACK_DESTINATION_URL", ""),
 		FeedbackRecipient:            getEnvDefault("OPENPOST_FEEDBACK_RECIPIENT", ""),
@@ -794,6 +800,9 @@ func (c *Config) ValidateRuntime() error {
 		return err
 	}
 	if err := c.validateProxyAuthentication(); err != nil {
+		return err
+	}
+	if err := c.validateFounderChat(); err != nil {
 		return err
 	}
 	if err := validateBillingDiscordWebhookURL(c.BillingDiscordWebhookURL); err != nil {
@@ -1681,4 +1690,18 @@ func (c *Config) AllowedPrivateNetworks() ([]netip.Prefix, error) {
 // remain enforced even when admission is disabled.
 func ClientReviewsEnabled() bool {
 	return getEnvBoolWithAliases(false, "OPENPOST_CLIENT_REVIEWS_ENABLED")
+}
+
+func (c *Config) validateFounderChat() error {
+	if c.FounderDiscordBotToken == "" && c.FounderDiscordChannelID == "" && c.FounderDiscordUserID == "" {
+		return nil
+	}
+	validID := func(id string) bool {
+		n, err := strconv.ParseUint(id, 10, 64)
+		return err == nil && n > 0 && id[0] != '0'
+	}
+	if c.Edition != EditionCloud || c.FounderDiscordBotToken == "" || !validID(c.FounderDiscordChannelID) || !validID(c.FounderDiscordUserID) {
+		return errors.New("founder chat requires Hosted, OPENPOST_FOUNDER_DISCORD_BOT_TOKEN and numeric OPENPOST_FOUNDER_DISCORD_CHANNEL_ID and OPENPOST_FOUNDER_DISCORD_USER_ID")
+	}
+	return nil
 }

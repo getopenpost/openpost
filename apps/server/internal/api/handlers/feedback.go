@@ -35,14 +35,16 @@ type FeedbackConfigOutput struct {
 }
 
 type SubmitFeedbackInput struct {
-	Body struct {
-		Recipient   string                `json:"recipient,omitempty" doc:"Recipient shown to the sender. A change requires confirmation before resubmitting."`
-		WorkspaceID string                `json:"workspace_id,omitempty" maxLength:"96" doc:"Workspace the sender is in. Its name goes along only when they are a member."`
-		Category    string                `json:"category" enum:"bug,idea,question" doc:"Report category"`
-		Message     string                `json:"message" minLength:"1" maxLength:"4000" doc:"User-written report"`
-		Screenshot  *feedback.Screenshot  `json:"screenshot,omitempty" doc:"Optional user-approved PNG or JPEG screenshot"`
-		Diagnostics *feedback.Diagnostics `json:"diagnostics,omitempty" doc:"Optional allowlisted diagnostics"`
-	}
+	Body SubmitFeedbackInputBody
+}
+
+type SubmitFeedbackInputBody struct {
+	Recipient   string                `json:"recipient,omitempty" doc:"Recipient shown to the sender. A change requires confirmation before resubmitting."`
+	WorkspaceID string                `json:"workspace_id,omitempty" maxLength:"96" doc:"Workspace the sender is in. Its name goes along only when they are a member."`
+	Category    string                `json:"category" enum:"bug,idea,question" doc:"Report category"`
+	Message     string                `json:"message" minLength:"1" maxLength:"4000" doc:"User-written report"`
+	Screenshot  *feedback.Screenshot  `json:"screenshot,omitempty" doc:"Optional user-approved PNG or JPEG screenshot"`
+	Diagnostics *feedback.Diagnostics `json:"diagnostics,omitempty" doc:"Optional allowlisted diagnostics"`
 }
 
 type SubmitFeedbackOutput struct {
@@ -54,6 +56,7 @@ type SubmitFeedbackOutput struct {
 }
 
 func (h *FeedbackHandler) RegisterRoutes(api huma.API) {
+	h.registerConversation(api)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-feedback-config",
 		Method:      http.MethodGet,

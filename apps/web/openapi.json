@@ -2716,6 +2716,104 @@
 				"required": ["workspace_id", "ids"],
 				"type": "object"
 			},
+			"BatchDeletePublicationFailure": {
+				"additionalProperties": false,
+				"properties": {
+					"code": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"message": {
+						"type": "string"
+					},
+					"status": {
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["id", "status", "code", "message"],
+				"type": "object"
+			},
+			"BatchDeletePublicationItem": {
+				"additionalProperties": false,
+				"properties": {
+					"expected_revision": {
+						"format": "int64",
+						"minimum": 1,
+						"type": "integer"
+					},
+					"id": {
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["id", "expected_revision"],
+				"type": "object"
+			},
+			"BatchDeletePublicationsBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/BatchDeletePublicationsBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"confirm": {
+						"description": "Explicit confirmation of permanent deletion.",
+						"type": "boolean"
+					},
+					"publications": {
+						"description": "One entry per post with its id and expected_revision from the version you reviewed.",
+						"items": {
+							"$ref": "#/components/schemas/BatchDeletePublicationItem"
+						},
+						"maxItems": 100,
+						"minItems": 1,
+						"type": "array"
+					},
+					"workspace_id": {
+						"description": "Workspace that owns all selected posts.",
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "confirm", "publications"],
+				"type": "object"
+			},
+			"BatchDeletePublicationsResult": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/BatchDeletePublicationsResult.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"deleted": {
+						"format": "int64",
+						"type": "integer"
+					},
+					"deleted_ids": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"failed": {
+						"items": {
+							"$ref": "#/components/schemas/BatchDeletePublicationFailure"
+						},
+						"type": "array"
+					}
+				},
+				"required": ["deleted", "deleted_ids", "failed"],
+				"type": "object"
+			},
 			"BatchScheduleConfirmInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -64451,6 +64549,76 @@
 						}
 					]
 				}
+			}
+		},
+		"/publications/batch-delete": {
+			"post": {
+				"description": "Permanently remove posts and their variants from one workspace. Published posts stay on social networks. Each post is checked independently. Inspect failed for posts that were not deleted.",
+				"operationId": "batch-delete-publications",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BatchDeletePublicationsBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BatchDeletePublicationsResult"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Delete up to 100 posts",
+				"tags": ["Publications"]
 			}
 		},
 		"/publications/batch-schedule/confirm": {

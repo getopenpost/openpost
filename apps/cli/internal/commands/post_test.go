@@ -465,3 +465,41 @@ func TestSelectedMentionCommandsUseStructuredContracts(t *testing.T) {
 		t.Fatalf("calls create=%d prepare=%d lookup=%d", creates, prepares, lookups)
 	}
 }
+
+func TestPostBatchDelete(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/workspaces":
+			_, _ = w.Write([]byte(`[{"id":"ws-1","name":"Production"}]`))
+		case "POST /api/v1/publications/batch-delete":
+			calls++
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			got, _ := json.Marshal(body)
+			if string(got) != `{"confirm":true,"publications":[{"expected_revision":7,"id":"a"},{"expected_revision":3,"id":"b"}],"workspace_id":"ws-1"}` {
+				t.Errorf("unexpected batch %s", got)
+			}
+			_, _ = w.Write([]byte(`{"deleted":1,"deleted_ids":["a"],"failed":[{"id":"b","status":409,"code":"draft_revision_conflict","message":"Changed elsewhere"}]}`))
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	args := []string{"--instance", srv.URL, "--token", "op_cli_test", "--workspace", "Production", "post", "batch-delete", "a:7", "b:3"}
+	if _, err := executeRootCaptureStdout(t, append(args, "--json")...); err == nil || calls != 0 {
+		t.Fatal("deleted without confirmation")
+	}
+	output, err := executeRootCaptureStdout(t, append(args, "--json", "--confirm")...)
+	if err != nil || calls != 1 || !json.Valid([]byte(output)) || !strings.Contains(output, "draft_revision_conflict") {
+		t.Fatalf("expected per-post results, got %s, %v", output, err)
+	}
+	output, err = executeRootCaptureStdout(t, append(args, "--yes")...)
+	if err != nil || calls != 2 || !strings.Contains(output, "Changed elsewhere") || !strings.Contains(output, "Deleted") {
+		t.Fatalf("missing outcomes %s, %v", output, err)
+	}
+}

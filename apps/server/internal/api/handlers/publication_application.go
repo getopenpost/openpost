@@ -616,14 +616,24 @@ func (commands publicationApplication) Delete(
 	userID string,
 	publicationID string,
 	expectedRevision int,
-) (err error) {
-	defer categorizePublicationError(&err)
+) error {
 	publication, err := commands.handler.loadPublicationAtLevel(ctx, publicationID, userID, workspaceaccess.LevelEdit)
 	if err != nil {
-		return err
+		return publicationApplicationError(err)
 	}
-	return commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		current, err := commands.handler.loadPublicationForDeleteTx(txCtx, tx, publication.ID, models.PublicationStatusPublished, models.PublicationStatusFailed)
+	return commands.deleteInWorkspace(ctx, commands.handler.db, publication.WorkspaceID, publication.ID, expectedRevision)
+}
+
+func (commands publicationApplication) deleteInWorkspace(ctx context.Context, db bun.IDB, workspaceID, publicationID string, expectedRevision int) (err error) {
+	defer categorizePublicationError(&err)
+	return db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		authorize := func(owner string) error {
+			if owner != workspaceID {
+				return errPublicationNotFound
+			}
+			return requirePublicationAccountGrants(txCtx, tx, owner, publicationID)
+		}
+		current, err := commands.handler.loadPublicationForMutationWithPolicyTx(txCtx, tx, publicationID, true, authorize, models.PublicationStatusPublished, models.PublicationStatusFailed)
 		if err != nil {
 			return err
 		}

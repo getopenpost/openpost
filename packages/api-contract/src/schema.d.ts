@@ -5776,6 +5776,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/publications/batch-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete up to 100 posts
+         * @description Permanently remove posts and their variants from one workspace. Published posts stay on social networks. Each post is checked independently. Inspect failed for posts that were not deleted.
+         */
+        post: operations["batch-delete-publications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/publications/batch-schedule/confirm": {
         parameters: {
             query?: never;
@@ -9188,6 +9208,44 @@ export interface components {
             ids: string[] | null;
             /** @description Workspace owning the schedule slots */
             workspace_id: string;
+        };
+        BatchDeletePublicationFailure: {
+            code: string;
+            id: string;
+            message: string;
+            /** Format: int64 */
+            status: number;
+        };
+        BatchDeletePublicationItem: {
+            /** Format: int64 */
+            expected_revision: number;
+            id: string;
+        };
+        BatchDeletePublicationsBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/BatchDeletePublicationsBody.json
+             */
+            readonly $schema?: string;
+            /** @description Explicit confirmation of permanent deletion. */
+            confirm: boolean;
+            /** @description One entry per post with its id and expected_revision from the version you reviewed. */
+            publications: components["schemas"]["BatchDeletePublicationItem"][];
+            /** @description Workspace that owns all selected posts. */
+            workspace_id: string;
+        };
+        BatchDeletePublicationsResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/BatchDeletePublicationsResult.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            deleted: number;
+            deleted_ids: string[];
+            failed: components["schemas"]["BatchDeletePublicationFailure"][];
         };
         BatchScheduleConfirmInputBody: {
             /**
@@ -45316,6 +45374,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "batch-delete-publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchDeletePublicationsBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDeletePublicationsResult"];
                 };
             };
             /** @description Bad Request */

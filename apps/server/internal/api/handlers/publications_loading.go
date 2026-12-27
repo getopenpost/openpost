@@ -376,14 +376,21 @@ func (h *PublicationHandler) requireExternalPublicationAccounts(ctx context.Cont
 		}
 		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate publication account grants")
 	}
+	return requirePublicationAccountGrants(ctx, h.db, workspaceID, publicationID)
+}
+
+func requirePublicationAccountGrants(ctx context.Context, db bun.IDB, workspaceID, publicationID string) error {
+	if middleware.GetInstallationID(ctx) == "" {
+		return nil
+	}
 	var accountIDs []string
-	if err := h.db.NewSelect().Model((*models.Rendition)(nil)).
+	if err := db.NewSelect().Model((*models.Rendition)(nil)).
 		ColumnExpr("DISTINCT social_account_id").
 		Where("publication_id = ?", publicationID).
 		Scan(ctx, &accountIDs); err != nil {
 		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate publication account grants")
 	}
-	return requireExternalAccountGrants(ctx, h.db, workspaceID, accountIDs)
+	return requireExternalAccountGrants(ctx, db, workspaceID, accountIDs)
 }
 
 func (h *PublicationHandler) filterExternalPublicationRenditions(ctx context.Context, publication *PublicationResponse) error {

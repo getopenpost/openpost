@@ -1088,6 +1088,20 @@ Create, list, view, update, schedule, and publish posts.
 
 Create, list, view, update, schedule, publish, and delete posts and their per-account variants. Machine-readable --json output keeps its existing field names.
 
+### openpost post batch-delete
+
+Permanently delete up to 100 posts at their saved revisions.
+
+Use the IDs and revisions from post list --json. Changed posts are skipped. Published posts stay on the social networks. Check each result for failures.
+
+```sh
+openpost post batch-delete <post-id>:<revision> [<post-id>:<revision>...] [flags]
+```
+
+| Flag        | Description                   |
+| ----------- | ----------------------------- |
+| `--confirm` | Skip the confirmation prompt. |
+
 ### openpost post cancel
 
 Cancel a scheduled post.

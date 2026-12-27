@@ -219,6 +219,30 @@ async function selectDrafts(page: Page, token: string, workspace: string) {
   for (const box of await boxes.all()) await box.check();
 }
 
+test("batch-delete-drafts", async ({ page, request }) => {
+  const { token, workspace } = await studioDrafts(request);
+  await authenticatePage(page, token);
+  await page.goto("/publications?tab=drafts&workspace_id=" + workspace);
+  await page.getByRole("button", { name: "Toggle sidebar", exact: true }).press("Enter");
+  const select = page.getByRole("button", { name: "Select drafts", exact: true });
+  await expect(select).toBeVisible();
+  await record(page, async () => {
+    await select.click();
+    await page.waitForTimeout(600);
+    await page.getByRole("button", { name: "Select all", exact: true }).click();
+    await page.waitForTimeout(650);
+    await page.getByRole("checkbox", { name: "Select post" }).first().uncheck();
+    await page.waitForTimeout(650);
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete 2 drafts?" });
+    await expect(dialog).toBeVisible();
+    await page.waitForTimeout(1200);
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(select).toBeVisible();
+  });
+  await expect(page.locator("[data-post-id]")).toHaveCount(1);
+});
+
 test("send-drafts", async ({ page, request }) => {
   const { token, workspace } = await studioDrafts(request);
   await addWorkspaceMember(request, token, workspace, "olivia@studio.example", "approver");

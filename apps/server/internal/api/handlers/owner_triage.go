@@ -153,12 +153,7 @@ func RegisterOwnerPostHog(api huma.API, db *bun.DB, edition, secret string) {
 			return nil, huma.Error400BadRequest("invalid issue timestamp")
 		}
 		resurfaced := b.Signal == "reopened" || b.Signal == "spiking"
-		priority := "normal"
-		if b.Impact >= 10 {
-			priority = "urgent"
-		} else if b.Impact >= 3 || resurfaced {
-			priority = "high"
-		}
+		priority := postHogPriority(b.Impact, resurfaced)
 		link := fmt.Sprintf("https://%s.posthog.com/project/%d/error_tracking/%s", b.Region, b.Project, b.ID)
 		key := link
 		if b.ID == "" {
@@ -219,16 +214,9 @@ func (h *OwnerHandler) suggest(ctx context.Context, in *OwnerIssueInput) (*Owner
 	if err != nil {
 		return nil, err
 	}
-	// Accounting is operator-scoped. Never charge a customer's Workspace.
-	var started time.Time
-	err = h.db.NewRaw(`INSERT INTO owner_ai_reviews(issue_id,actor_id,model) VALUES (?,?,?)
- ON CONFLICT(issue_id) DO UPDATE SET requested_at=now(),model=excluded.model,actor_id=excluded.actor_id,priority='',reason='',tokens=NULL,cost_usd=NULL
- WHERE owner_ai_reviews.requested_at<now()-interval '1 minute' RETURNING requested_at`, in.ID, h.ownerID, h.model).Scan(ctx, &started)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, huma.Error429TooManyRequests("please wait a minute before reassessing")
-	}
+	started, err := h.reserveOwnerReview(ctx, in.ID)
 	if err != nil {
-		return nil, huma.Error500InternalServerError("cannot reserve review")
+		return nil, err
 	}
 	evalCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -237,6 +225,42 @@ func (h *OwnerHandler) suggest(ctx context.Context, in *OwnerIssueInput) (*Owner
 		"priority": ai.ChoiceQuestion(guide+"Recommend urgency.", ownerPriorities),
 		"reason":   ai.ChoiceQuestion(guide+"Choose the strongest evidence for your recommendation.", ownerReasons),
 	}})
+	out, valid := ownerSuggestion(result, evalErr)
+	saveCtx, finish := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer finish()
+	_, err = h.db.ExecContext(saveCtx, "UPDATE owner_ai_reviews SET priority=?,reason=?,tokens=?,cost_usd=? WHERE issue_id=? AND requested_at=?", out.Body.Priority, out.Body.Reason, result.Usage.TotalTokens, result.Usage.CostUSD, in.ID, started)
+	if err != nil || !valid {
+		return nil, huma.Error503ServiceUnavailable("could not evaluate this issue")
+	}
+	return out, nil
+}
+
+func (h *OwnerHandler) reserveOwnerReview(ctx context.Context, id string) (time.Time, error) {
+	// Accounting is operator-scoped. Never charge a customer's Workspace.
+	var started time.Time
+	err := h.db.NewRaw(`INSERT INTO owner_ai_reviews(issue_id,actor_id,model) VALUES (?,?,?)
+ ON CONFLICT(issue_id) DO UPDATE SET requested_at=now(),model=excluded.model,actor_id=excluded.actor_id,priority='',reason='',tokens=NULL,cost_usd=NULL
+ WHERE owner_ai_reviews.requested_at<now()-interval '1 minute' RETURNING requested_at`, id, h.ownerID, h.model).Scan(ctx, &started)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, huma.Error429TooManyRequests("please wait a minute before reassessing")
+	}
+	if err != nil {
+		return time.Time{}, huma.Error500InternalServerError("cannot reserve review")
+	}
+	return started, nil
+}
+
+func postHogPriority(impact int, resurfaced bool) string {
+	priority := "normal"
+	if impact >= 10 {
+		priority = "urgent"
+	} else if impact >= 3 || resurfaced {
+		priority = "high"
+	}
+	return priority
+}
+
+func ownerSuggestion(result ai.EvaluationResult, evalErr error) (*OwnerSuggestionOutput, bool) {
 	priority, pErr := result.Choice("priority")
 	reason, rErr := result.Choice("reason")
 	valid := evalErr == nil && pErr == nil && rErr == nil && !priority.Refused && !reason.Refused && ownerPriorities[priority.Choice] != "" && ownerReasons[reason.Choice] != ""
@@ -245,11 +269,5 @@ func (h *OwnerHandler) suggest(ctx context.Context, in *OwnerIssueInput) (*Owner
 		out.Body.Priority = priority.Choice
 		out.Body.Reason = reason.Choice
 	}
-	saveCtx, finish := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-	defer finish()
-	_, err = h.db.ExecContext(saveCtx, "UPDATE owner_ai_reviews SET priority=?,reason=?,tokens=?,cost_usd=? WHERE issue_id=? AND requested_at=?", out.Body.Priority, out.Body.Reason, result.Usage.TotalTokens, result.Usage.CostUSD, in.ID, started)
-	if err != nil || !valid {
-		return nil, huma.Error503ServiceUnavailable("could not evaluate this issue")
-	}
-	return out, nil
+	return out, valid
 }

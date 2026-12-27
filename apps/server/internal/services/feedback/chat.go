@@ -101,14 +101,8 @@ func (s *Service) EnqueueSignup(ctx context.Context, tx bun.Tx, userID string) e
 }
 
 func (s *Service) EnqueueChat(ctx context.Context, key string, report Report) error {
-	if !s.ChatHosted() || (!s.ChatEnabled() && !s.config.OwnerInbox) {
-		return ErrChatConflict
-	}
-	if !s.ChatEnabled() && (report.Screenshot != nil || report.Diagnostics != nil) {
-		return fmt.Errorf("%w: attachments are unavailable", ErrInvalidReport)
-	}
-	if err := SanitizeReport(&report); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidReport, err)
+	if err := s.validateChatReport(&report); err != nil {
+		return err
 	}
 	body, err := json.Marshal(report)
 	if err != nil {
@@ -364,3 +358,16 @@ func (s *Service) syncThread(ctx context.Context, p chatPoll) error {
 }
 
 func (s *Service) ChatHosted() bool { return s != nil && s.config.Hosted }
+
+func (s *Service) validateChatReport(report *Report) error {
+	if !s.ChatHosted() || (!s.ChatEnabled() && !s.config.OwnerInbox) {
+		return ErrChatConflict
+	}
+	if !s.ChatEnabled() && (report.Screenshot != nil || report.Diagnostics != nil) {
+		return fmt.Errorf("%w: attachments are unavailable", ErrInvalidReport)
+	}
+	if err := SanitizeReport(report); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidReport, err)
+	}
+	return nil
+}

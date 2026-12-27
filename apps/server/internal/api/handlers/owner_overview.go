@@ -132,35 +132,8 @@ func (h *OwnerHandler) overview(ctx context.Context, _ *struct{}) (*OwnerOvervie
 	fail := func() (*OwnerOverviewOutput, error) {
 		return nil, huma.Error500InternalServerError("could not load Cloud overview")
 	}
-	var prices []struct {
-		Plan, PriceID, Status string
-		Canceling             bool
-		N                     int
-	}
-	if err := h.db.NewRaw(`SELECT plan,price_id,status,canceling,count(*) n FROM owner_organizations WHERE NOT test AND user_id<>? AND provider='paddle' GROUP BY plan,price_id,status,canceling`, h.ownerID).Scan(ctx, &prices); err != nil {
+	if err := h.loadOwnerRevenue(ctx, out); err != nil {
 		return fail()
-	}
-	for _, p := range prices {
-		if p.Canceling && (p.Status == "active" || p.Status == "trialing") {
-			b.Canceling += p.N
-		}
-		switch p.Status {
-		case "active":
-			b.Active += p.N
-			if usd, ok := h.billing.MonthlyListUSD(p.Plan, p.PriceID); ok {
-				b.MonthlyUSD += usd * float64(p.N)
-			} else {
-				b.UnknownPrices += p.N
-			}
-		case "past_due":
-			b.PastDue += p.N
-		case "trialing":
-			if !p.Canceling {
-				b.Trials += p.N
-			}
-		case "canceled":
-			b.Canceled += p.N
-		}
 	}
 	if err := h.db.NewRaw(`SELECT count(*) FROM owner_inbox i WHERE status='needs_reply' AND user_id<>? AND NOT EXISTS(SELECT 1 FROM owner_test_accounts t WHERE t.user_id=i.user_id)`, h.ownerID).Scan(ctx, &b.Replies); err != nil {
 		return fail()
@@ -218,4 +191,39 @@ func (h *OwnerHandler) audit(ctx context.Context, _ *struct{}) (*OwnerAuditOutpu
 		return nil, huma.Error500InternalServerError("could not read operator log")
 	}
 	return out, nil
+}
+
+func (h *OwnerHandler) loadOwnerRevenue(ctx context.Context, out *OwnerOverviewOutput) error {
+	b := &out.Body
+	var prices []struct {
+		Plan, PriceID, Status string
+		Canceling             bool
+		N                     int
+	}
+	if err := h.db.NewRaw(`SELECT plan,price_id,status,canceling,count(*) n FROM owner_organizations WHERE NOT test AND user_id<>? AND provider='paddle' GROUP BY plan,price_id,status,canceling`, h.ownerID).Scan(ctx, &prices); err != nil {
+		return err
+	}
+	for _, p := range prices {
+		if p.Canceling && (p.Status == "active" || p.Status == "trialing") {
+			b.Canceling += p.N
+		}
+		switch p.Status {
+		case "active":
+			b.Active += p.N
+			if usd, ok := h.billing.MonthlyListUSD(p.Plan, p.PriceID); ok {
+				b.MonthlyUSD += usd * float64(p.N)
+			} else {
+				b.UnknownPrices += p.N
+			}
+		case "past_due":
+			b.PastDue += p.N
+		case "trialing":
+			if !p.Canceling {
+				b.Trials += p.N
+			}
+		case "canceled":
+			b.Canceled += p.N
+		}
+	}
+	return nil
 }

@@ -47,24 +47,8 @@ func (in *Input) normalize() error {
 		in.Occurrences < 0 || in.Impact < 0 {
 		return ErrInvalid
 	}
-	if in.Source != "feedback" && in.Source != "manual" {
-		in.Title = private.ReplaceAllString(in.Title, "[redacted]")
-		in.Summary = private.ReplaceAllString(in.Summary, "[redacted]")
-	}
-	in.Title = strings.Join(strings.Fields(clean(in.Title, 240)), " ")
-	in.Summary = clean(in.Summary, 4000)
-	in.Category = clean(private.ReplaceAllString(in.Category, ""), 64)
-	in.Version = clean(private.ReplaceAllString(in.Version, ""), 128)
-	if in.Title == "" {
-		return ErrInvalid
-	}
-	if in.ExternalURL != "" {
-		u, err := url.Parse(in.ExternalURL)
-		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || len(in.ExternalURL) > 2048 {
-			return ErrInvalid
-		}
-		u.RawQuery, u.Fragment, u.ForceQuery = "", "", false
-		in.ExternalURL = u.String()
+	if err := in.normalizeContent(); err != nil {
+		return err
 	}
 	if in.Priority == "" {
 		in.Priority = "normal"
@@ -124,4 +108,27 @@ func Upsert(ctx context.Context, db bun.IDB, in Input) (string, error) {
         RETURNING id`, in.Source, in.DedupeKey, in.Title, in.Summary, in.ExternalURL, in.Category, in.Version, in.UserID,
 		in.Priority, in.State, max(1, in.Occurrences), in.Impact, in.FirstSeen, in.LastSeen, hasLastSeen, in.Resurfaced).Scan(ctx, &id)
 	return id, err
+}
+
+func (in *Input) normalizeContent() error {
+	if in.Source != "feedback" && in.Source != "manual" {
+		in.Title = private.ReplaceAllString(in.Title, "[redacted]")
+		in.Summary = private.ReplaceAllString(in.Summary, "[redacted]")
+	}
+	in.Title = strings.Join(strings.Fields(clean(in.Title, 240)), " ")
+	in.Summary = clean(in.Summary, 4000)
+	in.Category = clean(private.ReplaceAllString(in.Category, ""), 64)
+	in.Version = clean(private.ReplaceAllString(in.Version, ""), 128)
+	if in.Title == "" {
+		return ErrInvalid
+	}
+	if in.ExternalURL != "" {
+		u, err := url.Parse(in.ExternalURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || len(in.ExternalURL) > 2048 {
+			return ErrInvalid
+		}
+		u.RawQuery, u.Fragment, u.ForceQuery = "", "", false
+		in.ExternalURL = u.String()
+	}
+	return nil
 }

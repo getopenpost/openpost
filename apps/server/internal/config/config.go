@@ -806,11 +806,8 @@ func (c *Config) ValidateRuntime() error {
 	if err := c.validateProxyAuthentication(); err != nil {
 		return err
 	}
-	if c.OwnerPostHogSecret != "" && (len(c.OwnerPostHogSecret) < 32 || c.OwnerUserID == "") {
-		return errors.New("owner PostHog webhook needs an owner ID and a secret of at least 32 bytes")
-	}
-	if c.OwnerUserID != "" && c.Edition != EditionCloud {
-		return errors.New("OPENPOST_OWNER_USER_ID requires Cloud")
+	if err := c.validateOwnerConsole(); err != nil {
+		return err
 	}
 	if err := c.validateFounderChat(); err != nil {
 		return err
@@ -1712,6 +1709,16 @@ func (c *Config) validateFounderChat() error {
 	}
 	if c.Edition != EditionCloud || c.FounderDiscordBotToken == "" || !validID(c.FounderDiscordChannelID) || !validID(c.FounderDiscordUserID) {
 		return errors.New("founder chat requires Hosted, OPENPOST_FOUNDER_DISCORD_BOT_TOKEN and numeric OPENPOST_FOUNDER_DISCORD_CHANNEL_ID and OPENPOST_FOUNDER_DISCORD_USER_ID")
+	}
+	return nil
+}
+
+func (c *Config) validateOwnerConsole() error {
+	if c.OwnerPostHogSecret != "" && (len(c.OwnerPostHogSecret) < 32 || c.OwnerUserID == "") {
+		return errors.New("owner PostHog webhook needs an owner ID and a secret of at least 32 bytes")
+	}
+	if c.OwnerUserID != "" && c.Edition != EditionCloud {
+		return errors.New("OPENPOST_OWNER_USER_ID requires Cloud")
 	}
 	return nil
 }

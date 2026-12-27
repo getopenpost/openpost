@@ -79,6 +79,8 @@
 		editor_lookup_failed: m.editor_lookup_failed,
 		editor_retry: m.common_retry,
 
+		select_search: m.compose_search_options,
+		select_no_results: m.workflows_no_match,
 		calendar_next: m.calendar_next,
 		calendar_previous: m.calendar_previous,
 		calendar_label: m.common_calendar,

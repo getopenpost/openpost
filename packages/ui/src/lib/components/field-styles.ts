@@ -1,6 +1,6 @@
 /**
  * One look and one size scale for everything that draws a field: Input,
- * Textarea, Select trigger, NativeSelect, InputGroup and the colour field.
+ * Textarea, Select trigger, Combobox, InputGroup and the colour field.
  *
  * Height, text, padding and radius belong together. Pick a size instead of
  * overriding one of them from a caller. `default` and `sm` match the Button of

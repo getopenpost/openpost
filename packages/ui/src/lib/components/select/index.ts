@@ -1,3 +1,4 @@
+export { default as Field, type FieldOption } from "./select-field.svelte";
 import Root from "./select.svelte";
 import Group from "./select-group.svelte";
 import Label from "./select-label.svelte";

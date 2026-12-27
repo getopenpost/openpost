@@ -14,6 +14,8 @@ export type UiMessages = {
   editor_lookup_failed: () => string;
   editor_retry: () => string;
 
+  select_search: () => string;
+  select_no_results: () => string;
   calendar_next: () => string;
   calendar_previous: () => string;
   calendar_label: () => string;
@@ -66,6 +68,8 @@ const english: UiMessages = {
   editor_lookup_failed: () => "Could not search mentions. Try again.",
   editor_retry: () => "Try again",
 
+  select_search: () => "Search options",
+  select_no_results: () => "No results. Try a different search.",
   calendar_next: () => "Next month",
   calendar_previous: () => "Previous month",
   calendar_label: () => "Calendar",

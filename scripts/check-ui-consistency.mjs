@@ -9,10 +9,6 @@ const nativeControlPattern = /<(input|select|textarea)\b/gu;
 const primitiveImplementations = new Set([
   "packages/ui/src/lib/components/input/input.svelte",
   "packages/ui/src/lib/components/textarea/textarea.svelte",
-  // The shadcn-svelte calendar keeps a transparent native select behind its
-  // styled month and year captions for mobile-picker and form semantics.
-  "packages/ui/src/lib/components/calendar/calendar-month-select.svelte",
-  "packages/ui/src/lib/components/calendar/calendar-year-select.svelte",
 ]);
 
 const svelteExtensions = new Set([".svelte"]);

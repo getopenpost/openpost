@@ -16,6 +16,7 @@
 <SelectPrimitive.Item
 	bind:ref
 	{value}
+	{label}
 	data-slot="select-item"
 	data-cuelume-toggle="select"
 	class={cn(

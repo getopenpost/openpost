@@ -311,7 +311,7 @@ Custom Dither button recipes must meet the text and texture contrast ranges in e
 
 ### Inputs / Fields
 
-- **Style:** One size scale in `field-styles.ts`, where height, text, padding and corners belong together. `default` is 36px with 14px text and 12px padding, `sm` 32px with 14px and 10px, and `xs` 24px with 12px text, 6px padding and 5px corners for editor panels. `default` and `sm` line up with the Button of the same name. Touch screens get 44px and 16px text at every size. Choose with the `size` prop, never with height or text classes. Input, Select, NativeSelect, InputGroup and the colour field share the `--field*` border, fill and states.
+- **Style:** One size scale in `field-styles.ts`, where height, text, padding and corners belong together. `default` is 36px with 14px text and 12px padding, `sm` 32px with 14px and 10px, and `xs` 24px with 12px text, 6px padding and 5px corners for editor panels. `default` and `sm` line up with the Button of the same name. Touch screens get 44px and 16px text at every size. Choose with the `size` prop, never with height or text classes. Input, Select, Combobox, InputGroup and the colour field share the `--field*` border, fill and states.
 - **Focus:** Semantic border plus a visible 2px ring.
 - **Error / Disabled:** Error uses Failure Red border and ring; disabled controls retain legible text while clearly reducing emphasis.
 - **Implementation:** Use the shared Shadcn-svelte `Input`, `Textarea`, `Select`/`AppSelect`, `Checkbox`, `Switch`, `RadioGroup`, `Slider`, and related primitives in the app, public OpenPost Image Editor, and marketing tools. Native controls belong only inside those shared implementations.

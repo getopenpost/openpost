@@ -223,11 +223,6 @@
     },
     "./tokens.css": "./dist/tokens.css",
     "./recovery.css": "./dist/recovery.css",
-    "./components/native-select": {
-      "types": "./dist/components/native-select/index.d.ts",
-      "svelte": "./dist/components/native-select/index.js",
-      "default": "./dist/components/native-select/index.js"
-    },
     "./components/post-editor": {
       "types": "./dist/components/post-editor.svelte.d.ts",
       "svelte": "./dist/components/post-editor.svelte",

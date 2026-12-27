@@ -246,7 +246,7 @@ test.describe("workspace settings", () => {
     await authenticatePage(page, auth.token);
     await page.goto(`/settings?tab=general&workspace=${workspace.id}`);
 
-    const timezone = page.getByRole("button", { name: "Timezone", exact: true });
+    const timezone = page.getByRole("combobox", { name: "Timezone", exact: true });
     const review = page.getByRole("switch", { name: "Require client review for every post" });
     const save = page.getByRole("button", { name: "Save changes", exact: true });
     const settingsPath = `/api/v1/workspaces/${workspace.id}/settings`;
@@ -261,14 +261,15 @@ test.describe("workspace settings", () => {
     }
 
     for (const zone of [
-      { id: "America/Halifax", label: /Halifax \(Atlantic Time\)/ },
-      { id: "America/St_Johns", label: /St Johns \(Newfoundland Time\)/ },
+      { id: "America/Halifax", search: "halifax", label: /Halifax \(Atlantic Time\)/ },
+      { id: "America/St_Johns", search: "st johns", label: /St Johns \(Newfoundland Time\)/ },
     ]) {
       await timezone.click();
+      await timezone.fill(zone.search);
       await page.getByRole("option", { name: zone.label }).click();
       await review.setChecked(true);
       await saveAndReload();
-      await expect(timezone).toHaveText(zone.label);
+      await expect(timezone).toHaveValue(zone.label);
       await expect(review).toBeChecked();
       const settings = await request.get(settingsPath, {
         headers: { Authorization: `Bearer ${auth.token}` },

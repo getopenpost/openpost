@@ -2,7 +2,7 @@
 	import { Search } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import { NativeSelect } from '@openpost/ui/components/native-select';
+	import { Field as SelectField } from '@openpost/ui/components/select';
 	import { onMount } from 'svelte';
 
 	let {
@@ -46,16 +46,13 @@
 		/>
 	</div>
 	<p role="status">{count} {kind}{count === 1 ? '' : 's'}</p>
-	<NativeSelect
-		class="category-picker"
-		aria-label={filterLabel}
+	<SelectField
+		class="category-picker w-full"
+		ariaLabel={filterLabel}
 		disabled={!ready}
 		bind:value={category}
-	>
-		{#each categories as item (item)}
-			<option value={item}>{item}</option>
-		{/each}
-	</NativeSelect>
+		options={categories.map((item) => ({ value: item, label: item }))}
+	/>
 	<div class="categories" role="group" aria-label={filterLabel}>
 		{#each categories as item (item)}
 			<Button
@@ -144,7 +141,7 @@
 			display: none;
 		}
 		.controls :global(.category-picker) {
-			display: block;
+			display: flex;
 			order: 2;
 			min-height: 44px;
 			font-size: 16px;

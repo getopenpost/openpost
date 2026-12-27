@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
 	import type Calendar from './calendar.svelte';
-	import CalendarMonthSelect from './calendar-month-select.svelte';
-	import CalendarYearSelect from './calendar-year-select.svelte';
+	import { Calendar as CalendarPrimitive } from 'bits-ui';
+	import Field from '../select/select-field.svelte';
 	import { DateFormatter, getLocalTimeZone, type DateValue } from '@internationalized/date';
 
 	let {
@@ -17,10 +17,10 @@
 		monthIndex = 0
 	}: {
 		captionLayout: ComponentProps<typeof Calendar>['captionLayout'];
-		months: ComponentProps<typeof CalendarMonthSelect>['months'];
-		monthFormat: ComponentProps<typeof CalendarMonthSelect>['monthFormat'];
-		years: ComponentProps<typeof CalendarYearSelect>['years'];
-		yearFormat: ComponentProps<typeof CalendarYearSelect>['yearFormat'];
+		months: CalendarPrimitive.MonthSelectProps['months'];
+		monthFormat: CalendarPrimitive.MonthSelectProps['monthFormat'];
+		years: CalendarPrimitive.YearSelectProps['years'];
+		yearFormat: CalendarPrimitive.YearSelectProps['yearFormat'];
 		month: DateValue;
 		placeholder: DateValue | undefined;
 		locale: string;
@@ -38,24 +38,43 @@
 		if (typeof monthFormat === 'function') return monthFormat(dateObj.getMonth() + 1);
 		return new DateFormatter(locale, { month: monthFormat }).format(dateObj);
 	}
+
+	const fields = $derived(new Intl.DisplayNames(locale, { type: 'dateTimeField' }));
+	function change(unit: 'month' | 'year', value: string) {
+		placeholder = month.set({ [unit]: Number(value) }).subtract({ months: monthIndex });
+	}
 </script>
 
 {#snippet MonthSelect()}
-	<CalendarMonthSelect
-		{months}
-		{monthFormat}
-		value={month.month}
-		onchange={(e) => {
-			if (!placeholder) return;
-			const v = Number.parseInt(e.currentTarget.value);
-			const newPlaceholder = placeholder.set({ month: v });
-			placeholder = newPlaceholder.subtract({ months: monthIndex });
-		}}
-	/>
+	<CalendarPrimitive.MonthSelect {months} {monthFormat}>
+		{#snippet child({ props, monthItems })}
+			<Field
+				size="sm"
+				class="w-auto"
+				ariaLabel={fields.of('month')}
+				disabled={!!props.disabled}
+				value={String(month.month)}
+				onValueChange={(value) => change('month', value)}
+				options={monthItems.map((item) => ({ value: String(item.value), label: item.label }))}
+			/>
+		{/snippet}
+	</CalendarPrimitive.MonthSelect>
 {/snippet}
 
 {#snippet YearSelect()}
-	<CalendarYearSelect {years} {yearFormat} value={month.year} />
+	<CalendarPrimitive.YearSelect {years} {yearFormat}>
+		{#snippet child({ props, yearItems })}
+			<Field
+				size="sm"
+				class="w-auto"
+				ariaLabel={fields.of('year')}
+				disabled={!!props.disabled}
+				value={String(month.year)}
+				onValueChange={(value) => change('year', value)}
+				options={yearItems.map((item) => ({ value: String(item.value), label: item.label }))}
+			/>
+		{/snippet}
+	</CalendarPrimitive.YearSelect>
 {/snippet}
 
 {#if captionLayout === 'dropdown'}

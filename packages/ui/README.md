@@ -13,7 +13,7 @@ Shared Svelte 5 controls, theme manifests, local icons and styles for OpenPost a
 
 Import `@openpost/ui/style.css` after Tailwind CSS 4. The stylesheet registers the packaged components as Tailwind sources. Consumers choose and bundle fonts; the default uses Geist, Geist Mono and Manrope. Import `@openpost/ui/tokens.css` alone for React or other CSS consumers that need the palette without Svelte controls.
 
-Use the `components/<name>` exports for compound controls, such as `@openpost/ui/components/dialog`. Shared controls accept standard Svelte snippets and native event props. `NativeSelect` and `CheckboxInput` keep browser-native semantics with shared theme recipes; use them where native form behavior is needed.
+Use the `components/<name>` exports for compound controls, such as `@openpost/ui/components/dialog`. Shared controls accept standard Svelte snippets and native event props. Use `Select.Field` for a single choice. Pass `searchable` for long lists and `name` for form submission. Use `CheckboxInput` for a native checkbox.
 
 ## Themes
 

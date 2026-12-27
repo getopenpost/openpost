@@ -64,6 +64,18 @@ func (s *Service) ownerStoredSubscription(org string, sub *paddle.Subscription) 
 		Where("provider_customer_id = ? AND provider_price_id = ?", sub.CustomerID, sub.Items[0].Price.ID)
 }
 
+func matchesOwnerSubscription(sub *paddle.Subscription, local *models.BillingSubscription) bool {
+	updated := parsePaddleTime(sub.UpdatedAt)
+	return sub.ID == local.ProviderSubscriptionID && sub.CustomerID == local.ProviderCustomerID &&
+		len(sub.Items) == 1 && sub.Items[0].Recurring && sub.Items[0].Quantity == 1 &&
+		sub.Items[0].Price.ID == local.ProviderPriceID && !updated.IsZero() &&
+		!updated.Before(local.ProviderUpdatedAt.Truncate(time.Microsecond))
+}
+
+func (r resolvedPaddleSubscription) matchesOwnerCheckout(org, subscription string) bool {
+	return r.Attempt.OrganizationID == org && r.Attempt.ProviderSubscriptionID == subscription && r.Attempt.Status != "canceled"
+}
+
 func (s *Service) ownerSubscriptionSnapshot(ctx context.Context, org string) (OwnerSubscription, *paddle.Subscription, error) {
 	env, err := s.ownerEnvironment()
 	out := OwnerSubscription{Environment: env, OrganizationID: org}
@@ -85,15 +97,11 @@ func (s *Service) ownerSubscriptionSnapshot(ctx context.Context, org string) (Ow
 	if err != nil || sub == nil {
 		return out, nil, ErrOwnerUnavailable
 	}
-	if sub.ID != local.ProviderSubscriptionID || sub.CustomerID != local.ProviderCustomerID ||
-		len(sub.Items) != 1 || !sub.Items[0].Recurring || sub.Items[0].Quantity != 1 ||
-		sub.Items[0].Price.ID != local.ProviderPriceID || parsePaddleTime(sub.UpdatedAt).IsZero() ||
-		parsePaddleTime(sub.UpdatedAt).Before(local.ProviderUpdatedAt.Truncate(time.Microsecond)) {
+	if !matchesOwnerSubscription(sub, &local) {
 		return out, nil, ErrOwnerStale
 	}
 	resolved, err := s.resolvePaddleSubscription(ctx, sub, nil)
-	if err != nil || resolved.Attempt.OrganizationID != org || resolved.PlanID != local.PlanID ||
-		resolved.Attempt.ProviderSubscriptionID != sub.ID || resolved.Attempt.Status == "canceled" {
+	if err != nil || !resolved.matchesOwnerCheckout(org, sub.ID) || resolved.PlanID != local.PlanID {
 		return out, nil, ErrOwnerStale
 	}
 	// A checkout or webhook can replace the local subscription while the
@@ -105,6 +113,11 @@ func (s *Service) ownerSubscriptionSnapshot(ctx context.Context, org string) (Ow
 	if err != nil || !current {
 		return out, nil, ErrOwnerStale
 	}
+	s.populateOwnerSubscription(&out, sub, resolved)
+	return out, sub, nil
+}
+
+func (s *Service) populateOwnerSubscription(out *OwnerSubscription, sub *paddle.Subscription, resolved resolvedPaddleSubscription) {
 	out.ID = sub.ID
 	out.Status = string(sub.Status)
 	out.Plan = resolved.Plan.Name
@@ -128,21 +141,26 @@ func (s *Service) ownerSubscriptionSnapshot(ctx context.Context, org string) (Ow
 	if _, err := strconv.ParseUint(out.Amount, 10, 53); err != nil {
 		out.Amount = ""
 	}
-	cutoff := s.now().Add(30 * time.Minute)
+	out.Action = out.availableAction(sub, s.now().Add(30*time.Minute))
+}
+
+func (out *OwnerSubscription) availableAction(sub *paddle.Subscription, cutoff time.Time) string {
 	next := parsePaddleTime(out.NextBilledAt)
 	end := parsePaddleTime(out.PeriodEnd)
-	switch {
-	case next.After(cutoff) && trialEndsAt(sub, next) && out.Amount != "" && out.Currency != "":
-		out.Action = "extend_trial"
-	case sub.Status == paddle.SubscriptionStatusActive && end.After(cutoff):
-		if sub.ScheduledChange == nil && next.Equal(end) {
-			out.Action = "cancel"
-		}
-		if out.Scheduled == "cancel" && parsePaddleTime(out.EffectiveAt).Equal(end) && out.Amount != "" && out.Currency != "" {
-			out.Action = "undo_cancel"
-		}
+	priced := out.Amount != "" && out.Currency != ""
+	if next.After(cutoff) && trialEndsAt(sub, next) && priced {
+		return "extend_trial"
 	}
-	return out, sub, nil
+	if sub.Status != paddle.SubscriptionStatusActive || !end.After(cutoff) {
+		return ""
+	}
+	if sub.ScheduledChange == nil && next.Equal(end) {
+		return "cancel"
+	}
+	if out.Scheduled == "cancel" && parsePaddleTime(out.EffectiveAt).Equal(end) && priced {
+		return "undo_cancel"
+	}
+	return ""
 }
 
 func (s *Service) OwnerSubscription(ctx context.Context, org string) (OwnerSubscription, error) {
@@ -178,40 +196,40 @@ func (ownerReconciliationAPI) CancelSubscription(context.Context, *paddle.Cancel
 	return nil, ErrOwnerStale
 }
 
-func (s *Service) reconcileOwnerEffect(ctx context.Context, sub *paddle.Subscription, before OwnerSubscription, effect ownerEffect) bool {
-	if sub == nil || sub.ID != before.ID || len(sub.Items) != 1 || sub.Items[0].Price.ID != effect.PriceID ||
-		!parsePaddleTime(sub.UpdatedAt).After(parsePaddleTime(before.UpdatedAt)) {
+func (effect ownerEffect) matchesSubscription(sub *paddle.Subscription, before OwnerSubscription, date time.Time) bool {
+	if sub == nil || sub.ID != before.ID || len(sub.Items) != 1 || !sub.Items[0].Recurring || sub.Items[0].Quantity != 1 ||
+		sub.Items[0].Price.ID != effect.PriceID || !parsePaddleTime(sub.UpdatedAt).After(parsePaddleTime(before.UpdatedAt)) {
 		return false
 	}
+	return !date.IsZero() && sub.CurrentBillingPeriod != nil && parsePaddleTime(sub.CurrentBillingPeriod.EndsAt).Equal(date)
+}
+
+func ownerActionApplied(action string, sub *paddle.Subscription, date time.Time) bool {
+	switch action {
+	case "extend_trial":
+		return trialEndsAt(sub, date)
+	case "cancel":
+		return sub.Status == paddle.SubscriptionStatusActive && sub.ScheduledChange != nil && sub.ScheduledChange.Action == "cancel" && parsePaddleTime(sub.ScheduledChange.EffectiveAt).Equal(date)
+	case "undo_cancel":
+		return sub.Status == paddle.SubscriptionStatusActive && sub.ScheduledChange == nil && parsePaddleTime(pointerString(sub.NextBilledAt)).Equal(date)
+	default:
+		return false
+	}
+}
+
+func (s *Service) reconcileOwnerEffect(ctx context.Context, sub *paddle.Subscription, before OwnerSubscription, effect ownerEffect) bool {
 	date := parsePaddleTime(effect.EffectiveAt)
-	if date.IsZero() || sub.CurrentBillingPeriod == nil || !parsePaddleTime(sub.CurrentBillingPeriod.EndsAt).Equal(date) {
+	if !effect.matchesSubscription(sub, before, date) || !ownerActionApplied(before.Action, sub, date) {
 		return false
 	}
 	// A provider response must still belong to the same stored organization
 	// and customer before it can enter the normal reconciliation path.
 	matched, err := s.ownerStoredSubscription(before.OrganizationID, sub).Exists(ctx)
-	if err != nil || !matched || !sub.Items[0].Recurring || sub.Items[0].Quantity != 1 {
-		return false
-	}
-	switch before.Action {
-	case "extend_trial":
-		if !trialEndsAt(sub, date) {
-			return false
-		}
-	case "cancel":
-		if sub.Status != "active" || sub.ScheduledChange == nil || sub.ScheduledChange.Action != "cancel" || !parsePaddleTime(sub.ScheduledChange.EffectiveAt).Equal(date) {
-			return false
-		}
-	case "undo_cancel":
-		if sub.Status != "active" || sub.ScheduledChange != nil || !parsePaddleTime(pointerString(sub.NextBilledAt)).Equal(date) {
-			return false
-		}
-	default:
+	if err != nil || !matched {
 		return false
 	}
 	resolved, err := s.resolvePaddleSubscription(ctx, sub, nil)
-	if err != nil || resolved.Attempt.OrganizationID != before.OrganizationID ||
-		resolved.Attempt.ProviderSubscriptionID != sub.ID || resolved.Attempt.Status == "canceled" {
+	if err != nil || !resolved.matchesOwnerCheckout(before.OrganizationID, sub.ID) {
 		return false
 	}
 	copySub := *sub
@@ -231,6 +249,29 @@ func (s *Service) reconcileOwnerEffect(ctx context.Context, sub *paddle.Subscrip
 	return err == nil && applied
 }
 
+func (input OwnerSubscriptionChange) prepareUpdate() (ownerEffect, *paddle.UpdateSubscriptionRequest, error) {
+	current := input.Subscription
+	effect := ownerEffect{EffectiveAt: current.PeriodEnd, PriceID: current.PriceID}
+	update := &paddle.UpdateSubscriptionRequest{SubscriptionID: current.ID}
+	switch input.Action {
+	case "extend_trial":
+		if input.Days != 3 && input.Days != 7 && input.Days != 14 {
+			return ownerEffect{}, nil, ErrOwnerInput
+		}
+		effect.EffectiveAt = parsePaddleTime(current.NextBilledAt).AddDate(0, 0, input.Days).Format(time.RFC3339Nano)
+		update.NextBilledAt = paddle.NewPatchField(effect.EffectiveAt)
+		update.ProrationBillingMode = paddle.NewPatchField(paddle.ProrationBillingModeDoNotBill)
+	case "undo_cancel", "cancel":
+		if input.Days != 0 {
+			return ownerEffect{}, nil, ErrOwnerInput
+		}
+		update.ScheduledChange = paddle.NewNullPatchField[*paddle.SubscriptionScheduledChange]()
+	default:
+		return ownerEffect{}, nil, ErrOwnerInput
+	}
+	return effect, update, nil
+}
+
 func (s *Service) ChangeOwnerSubscription(ctx context.Context, actor, session, org string, input OwnerSubscriptionChange) error {
 	confirm := input.Confirmation
 	if err := s.authorizeOwnerWrite(ctx, actor, session, confirm); err != nil {
@@ -248,23 +289,9 @@ func (s *Service) ChangeOwnerSubscription(ctx context.Context, actor, session, o
 	if current != input.Subscription || current.Action == "" || current.Action != input.Action {
 		return ErrOwnerStale
 	}
-	effect := ownerEffect{EffectiveAt: current.PeriodEnd, PriceID: current.PriceID}
-	update := &paddle.UpdateSubscriptionRequest{SubscriptionID: current.ID}
-	switch input.Action {
-	case "extend_trial":
-		if input.Days != 3 && input.Days != 7 && input.Days != 14 {
-			return ErrOwnerInput
-		}
-		effect.EffectiveAt = parsePaddleTime(current.NextBilledAt).AddDate(0, 0, input.Days).Format(time.RFC3339Nano)
-		update.NextBilledAt = paddle.NewPatchField(effect.EffectiveAt)
-		update.ProrationBillingMode = paddle.NewPatchField(paddle.ProrationBillingModeDoNotBill)
-	case "undo_cancel", "cancel":
-		if input.Days != 0 {
-			return ErrOwnerInput
-		}
-		update.ScheduledChange = paddle.NewNullPatchField[*paddle.SubscriptionScheduledChange]()
-	default:
-		return ErrOwnerInput
+	effect, update, err := input.prepareUpdate()
+	if err != nil {
+		return err
 	}
 	if err := s.beginOwnerWrite(ctx, actor, session, org, input.Action, current.ID, current.ID, confirm, current, effect); err != nil {
 		return err

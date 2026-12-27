@@ -14,13 +14,13 @@ import (
 )
 
 var (
-	ErrOwnerUnavailable = errors.New("Paddle billing is unavailable")
-	ErrOwnerStale       = errors.New("Billing details changed or this action is unavailable. Refresh before continuing.")
-	ErrOwnerInput       = errors.New("Check the billing request and audit reason.")
-	ErrOwnerConflict    = errors.New("That coupon code is already in use.")
-	ErrOwnerSession     = errors.New("Sign in again before changing billing.")
-	ErrOwnerPending     = errors.New("Pending confirmation. Refresh to check Paddle before making another change.")
-	ErrOwnerRefused     = errors.New("Paddle declined this request. Check the subscription or coupon in Paddle.")
+	ErrOwnerUnavailable = errors.New("billing through Paddle is unavailable")
+	ErrOwnerStale       = errors.New("billing details changed or this action is unavailable. Refresh before continuing")
+	ErrOwnerInput       = errors.New("check the billing request and audit reason")
+	ErrOwnerConflict    = errors.New("that coupon code is already in use")
+	ErrOwnerSession     = errors.New("sign in again before changing billing")
+	ErrOwnerPending     = errors.New("confirmation pending. Refresh to check Paddle before making another change")
+	ErrOwnerRefused     = errors.New("request declined by Paddle. Check the subscription or coupon in Paddle")
 )
 
 type OwnerConfirmation struct {

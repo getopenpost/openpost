@@ -187,21 +187,13 @@ func (s *instanceAdminTestServer) post(
 	return rec
 }
 
-func (s *instanceAdminTestServer) put(
-	t *testing.T,
-	path string,
-	body any,
-	token string,
-) *httptest.ResponseRecorder {
+func (s *instanceAdminTestServer) putUserPlan(t *testing.T, plan string) *httptest.ResponseRecorder {
 	t.Helper()
-
 	var payload bytes.Buffer
-	require.NoError(t, json.NewEncoder(&payload).Encode(body))
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, path, &payload)
+	require.NoError(t, json.NewEncoder(&payload).Encode(map[string]string{"plan_id": plan}))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/v1/admin/users/user-2/plan", &payload)
 	req.Header.Set("Content-Type", "application/json")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
+	req.Header.Set("Authorization", "Bearer web-token")
 	rec := httptest.NewRecorder()
 	s.echo.ServeHTTP(rec, req)
 	return rec
@@ -351,7 +343,7 @@ func TestOnlyOwnerCanAssignPlans(t *testing.T) {
 	srv := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
 	for _, owner := range []string{"", "user-2"} {
 		srv.handler.ownerID = owner
-		r := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]string{"plan_id": "team"}, "web-token")
+		r := srv.putUserPlan(t, "team")
 		require.Equal(t, 403, r.Code)
 		r = srv.post(t, "/api/v1/admin/users", map[string]string{"email": "support@example.test", "password": "testing-long-password-42A", "plan_id": "team"}, "web-token")
 		require.Equal(t, 403, r.Code)
@@ -362,11 +354,11 @@ func TestInstanceAdminUserPlanOverride(t *testing.T) {
 	t.Parallel()
 
 	srv := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
-	protected := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]any{"plan_id": "team"}, "web-token")
+	protected := srv.putUserPlan(t, "team")
 	require.Equal(t, http.StatusConflict, protected.Code, protected.Body.String())
 	_, err := srv.db.ExecContext(t.Context(), "DELETE FROM billing_subscriptions WHERE organization_id='organization-1' AND provider='paddle'")
 	require.NoError(t, err)
-	assignResp := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]any{"plan_id": "team"}, "web-token")
+	assignResp := srv.putUserPlan(t, "team")
 	require.Equal(t, http.StatusOK, assignResp.Code, assignResp.Body.String())
 
 	var sub models.BillingSubscription
@@ -386,7 +378,7 @@ func TestInstanceAdminUserPlanOverride(t *testing.T) {
 	require.True(t, decision.Allowed)
 	require.Equal(t, int64(10), decision.Limit)
 
-	removeResp := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]any{"plan_id": ""}, "web-token")
+	removeResp := srv.putUserPlan(t, "")
 	require.Equal(t, http.StatusOK, removeResp.Code, removeResp.Body.String())
 
 	count, err := srv.db.NewSelect().Model((*models.BillingSubscription)(nil)).Where("organization_id = ?", "organization-1").Count(t.Context())

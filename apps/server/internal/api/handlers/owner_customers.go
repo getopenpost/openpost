@@ -174,27 +174,10 @@ func (h *OwnerHandler) customerAction(ctx context.Context, in *OwnerActionInput)
 			_, err = tx.ExecContext(ctx, "UPDATE user_sessions SET revoked_at=now() WHERE user_id=? AND revoked_at IS NULL AND expires_at>now()", target)
 		case "grant", "clear_grant":
 			target = b.OrganizationID
-			if target == "" {
-				return huma.Error400BadRequest("choose an organization")
-			}
-			var owner string
-			if err := tx.NewRaw("SELECT user_id FROM organization_members WHERE organization_id=? AND user_id=? AND role='owner' FOR UPDATE", target, in.UserID).Scan(ctx, &owner); err != nil {
-				return err
-			}
+			err = changeOwnerGrant(ctx, tx, in)
 			if b.Action == "clear_grant" {
-				_, err = tx.ExecContext(ctx, "DELETE FROM owner_access_grants WHERE organization_id=?", target)
 				break
 			}
-			p, ok := billing.GetPlanConfig(b.Plan)
-			if !ok {
-				return huma.Error400BadRequest("unsupported plan")
-			}
-			snapshot, errJSON := json.Marshal(map[string]any{"limits": p.Limits})
-			if errJSON != nil {
-				return errJSON
-			}
-			_, err = tx.ExecContext(ctx, `INSERT INTO owner_access_grants(organization_id,plan_id,snapshot,expires_at) VALUES (?,?,?,now()+interval '7 days')
- ON CONFLICT (organization_id) DO UPDATE SET plan_id=excluded.plan_id,snapshot=excluded.snapshot,expires_at=excluded.expires_at`, target, b.Plan, string(snapshot))
 			target += " · " + b.Plan
 		default:
 			return huma.Error400BadRequest("invalid operation")
@@ -216,4 +199,32 @@ func (h *OwnerHandler) customerAction(ctx context.Context, in *OwnerActionInput)
 		return nil, huma.Error500InternalServerError("could not update access")
 	}
 	return nil, nil
+}
+
+func changeOwnerGrant(ctx context.Context, tx bun.Tx, in *OwnerActionInput) error {
+	b := in.Body
+	target := b.OrganizationID
+	var err error
+	if target == "" {
+		return huma.Error400BadRequest("choose an organization")
+	}
+	var owner string
+	if err := tx.NewRaw("SELECT user_id FROM organization_members WHERE organization_id=? AND user_id=? AND role='owner' FOR UPDATE", target, in.UserID).Scan(ctx, &owner); err != nil {
+		return err
+	}
+	if b.Action == "clear_grant" {
+		_, err = tx.ExecContext(ctx, "DELETE FROM owner_access_grants WHERE organization_id=?", target)
+		return err
+	}
+	p, ok := billing.GetPlanConfig(b.Plan)
+	if !ok {
+		return huma.Error400BadRequest("unsupported plan")
+	}
+	snapshot, errJSON := json.Marshal(map[string]any{"limits": p.Limits})
+	if errJSON != nil {
+		return errJSON
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO owner_access_grants(organization_id,plan_id,snapshot,expires_at) VALUES (?,?,?,now()+interval '7 days')
+ ON CONFLICT (organization_id) DO UPDATE SET plan_id=excluded.plan_id,snapshot=excluded.snapshot,expires_at=excluded.expires_at`, target, b.Plan, string(snapshot))
+	return err
 }

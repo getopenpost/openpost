@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,8 +55,29 @@ type OwnerCouponChange struct {
 
 var ownerCode = regexp.MustCompile("^[A-Za-z0-9]{1,32}$")
 
+type ownerPriceCatalog map[string]OwnerPrice
+
+func (wanted ownerPriceCatalog) readPrice(p *paddle.Price) error {
+	if p == nil {
+		return ErrOwnerUnavailable
+	}
+	price, ok := wanted[p.ID]
+	if !ok || p.Status != "active" || p.UnitPrice.CurrencyCode != "USD" || p.BillingCycle == nil || p.BillingCycle.Frequency != 1 {
+		return nil
+	}
+	if (price.Period == "monthly" && p.BillingCycle.Interval != "month") || (price.Period == "annual" && p.BillingCycle.Interval != "year") {
+		return nil
+	}
+	cents, err := strconv.Atoi(p.UnitPrice.Amount)
+	if err == nil && cents > 0 {
+		price.Cents = cents
+		wanted[p.ID] = price
+	}
+	return nil
+}
+
 func (s *Service) ownerPrices(ctx context.Context, api *paddle.SDK) ([]OwnerPrice, error) {
-	wanted := map[string]OwnerPrice{}
+	wanted := ownerPriceCatalog{}
 	var ids []string
 	for _, planID := range canonicalPlanOrder {
 		plan := s.paddle.Plans[planID]
@@ -78,24 +100,7 @@ func (s *Service) ownerPrices(ctx context.Context, api *paddle.SDK) ([]OwnerPric
 	if err != nil || list == nil {
 		return nil, ErrOwnerUnavailable
 	}
-	err = list.IterErr(ctx, func(p *paddle.Price) error {
-		if p == nil {
-			return ErrOwnerUnavailable
-		}
-		price, ok := wanted[p.ID]
-		if !ok || p.Status != "active" || p.UnitPrice.CurrencyCode != "USD" || p.BillingCycle == nil || p.BillingCycle.Frequency != 1 {
-			return nil
-		}
-		if (price.Period == "monthly" && p.BillingCycle.Interval != "month") || (price.Period == "annual" && p.BillingCycle.Interval != "year") {
-			return nil
-		}
-		cents, err := strconv.Atoi(p.UnitPrice.Amount)
-		if err == nil && cents > 0 {
-			price.Cents = cents
-			wanted[p.ID] = price
-		}
-		return nil
-	})
+	err = list.IterErr(ctx, wanted.readPrice)
 	if err != nil {
 		return nil, ErrOwnerUnavailable
 	}
@@ -111,8 +116,31 @@ func (s *Service) ownerPrices(ctx context.Context, api *paddle.SDK) ([]OwnerPric
 	return prices, nil
 }
 
+func ownerDiscountAmount(d *paddle.Discount) int {
+	var amount int
+	switch d.Type {
+	case paddle.DiscountTypeFlat:
+		if d.CurrencyCode == nil || *d.CurrencyCode != "USD" {
+			return 0
+		}
+		amount, _ = strconv.Atoi(d.Amount)
+	case paddle.DiscountTypePercentage:
+		whole, part, _ := strings.Cut(d.Amount, ".")
+		part = strings.TrimRight(part, "0")
+		if len(part) > 2 {
+			return 0
+		}
+		amount, _ = strconv.Atoi(whole + (part + "00")[:2])
+	}
+	return amount
+}
+
+func ownerDiscountEligible(d *paddle.Discount) bool {
+	return d != nil && d.ID != "" && d.Code != nil && ownerCode.MatchString(*d.Code) && d.EnabledForCheckout && len(d.RestrictTo) == 1
+}
+
 func ownerCouponFromDiscount(d *paddle.Discount, prices []OwnerPrice, now time.Time) (OwnerCoupon, bool) {
-	if d == nil || d.ID == "" || d.Code == nil || !ownerCode.MatchString(*d.Code) || !d.EnabledForCheckout || len(d.RestrictTo) != 1 {
+	if !ownerDiscountEligible(d) {
 		return OwnerCoupon{}, false
 	}
 	offer := OwnerOffer{Code: strings.ToUpper(*d.Code), Kind: string(d.Type)}
@@ -124,22 +152,7 @@ func ownerCouponFromDiscount(d *paddle.Discount, prices []OwnerPrice, now time.T
 	if offer.Price.ID == "" {
 		return OwnerCoupon{}, false
 	}
-	switch d.Type {
-	case paddle.DiscountTypeFlat:
-		if d.CurrencyCode == nil || *d.CurrencyCode != "USD" {
-			return OwnerCoupon{}, false
-		}
-		offer.Amount, _ = strconv.Atoi(d.Amount)
-	case paddle.DiscountTypePercentage:
-		whole, part, _ := strings.Cut(d.Amount, ".")
-		part = strings.TrimRight(part, "0")
-		if len(part) > 2 {
-			return OwnerCoupon{}, false
-		}
-		offer.Amount, _ = strconv.Atoi(whole + (part + "00")[:2])
-	default:
-		return OwnerCoupon{}, false
-	}
+	offer.Amount = ownerDiscountAmount(d)
 	if offer.Amount <= 0 {
 		return OwnerCoupon{}, false
 	}
@@ -151,21 +164,35 @@ func ownerCouponFromDiscount(d *paddle.Discount, prices []OwnerPrice, now time.T
 	if d.UsageLimit != nil {
 		offer.Limit = *d.UsageLimit
 	}
-	status := string(d.Status)
+	status, expiry, ok := ownerDiscountStatus(d, offer.Limit, now)
+	if !ok {
+		return OwnerCoupon{}, false
+	}
+	offer.ExpiresAt = expiry
+	return OwnerCoupon{ID: d.ID, Offer: offer, Used: d.TimesUsed, Status: status, UpdatedAt: d.UpdatedAt}, true
+}
+
+func ownerDiscountStatus(d *paddle.Discount, limit int, now time.Time) (status, expiry string, ok bool) {
+	status = string(d.Status)
 	if d.ExpiresAt != nil {
 		end, err := time.Parse(time.RFC3339, *d.ExpiresAt)
 		if err != nil {
-			return OwnerCoupon{}, false
+			return "", "", false
 		}
-		offer.ExpiresAt = end.UTC().Format(time.RFC3339)
+		expiry = end.UTC().Format(time.RFC3339)
 		if status == "active" && !end.After(now) {
 			status = "expired"
 		}
 	}
-	if status == "active" && offer.Limit > 0 && d.TimesUsed >= offer.Limit {
+	if status == "active" && limit > 0 && d.TimesUsed >= limit {
 		status = "exhausted"
 	}
-	return OwnerCoupon{ID: d.ID, Offer: offer, Used: d.TimesUsed, Status: status, UpdatedAt: d.UpdatedAt}, true
+	return status, expiry, true
+}
+
+func ownerCodeTaken(d *paddle.Discount, code string) bool {
+	// Codes are shared with discounts outside the owner's price scope.
+	return code != "" && d != nil && d.Code != nil && strings.EqualFold(*d.Code, code)
 }
 
 func (s *Service) OwnerCoupons(ctx context.Context) (OwnerCouponList, error) {
@@ -197,8 +224,7 @@ func (s *Service) ownerCoupons(ctx context.Context, creatingCode string) (OwnerC
 	seen := map[string]string{}
 	codeTaken := false
 	err = list.IterErr(ctx, func(d *paddle.Discount) error {
-		// Codes are shared with discounts outside the owner's price scope.
-		if creatingCode != "" && d != nil && d.Code != nil && strings.EqualFold(*d.Code, creatingCode) {
+		if ownerCodeTaken(d, creatingCode) {
 			codeTaken = true
 		}
 		coupon, ok := ownerCouponFromDiscount(d, out.Prices, s.now())
@@ -212,26 +238,7 @@ func (s *Service) ownerCoupons(ctx context.Context, creatingCode string) (OwnerC
 		return out, ErrOwnerUnavailable
 	}
 	for _, op := range pending {
-		var offer OwnerOffer
-		confirmed := false
-		if json.Unmarshal(op.Effect, &offer) == nil {
-			for _, coupon := range out.Coupons {
-				// Only the price ID is written to a discount. Its catalogue
-				// name and amount may have changed since confirmation.
-				if coupon.Offer.Price.ID != offer.Price.ID {
-					continue
-				}
-				offer.Price = coupon.Offer.Price
-				if coupon.Offer != offer {
-					continue
-				}
-				if (op.Action == "create_coupon" && seen[coupon.ID] == op.ID) || (op.Action == "archive_coupon" && coupon.ID == op.ProviderID && coupon.Status == "archived") {
-					confirmed = s.finishOwnerWrite(ctx, op.ID, coupon.ID, true, nil) == nil
-					break
-				}
-			}
-		}
-		if !confirmed {
+		if !s.confirmOwnerCoupon(ctx, op, out.Coupons, seen) {
 			out.Pending = append(out.Pending, op.Target)
 		}
 	}
@@ -239,6 +246,30 @@ func (s *Service) ownerCoupons(ctx context.Context, creatingCode string) (OwnerC
 		return out, ErrOwnerConflict
 	}
 	return out, nil
+}
+
+func (s *Service) confirmOwnerCoupon(ctx context.Context, op ownerOperation, coupons []OwnerCoupon, seen map[string]string) bool {
+	var offer OwnerOffer
+	if json.Unmarshal(op.Effect, &offer) != nil {
+		return false
+	}
+	for _, coupon := range coupons {
+		// Only the price ID is written to a discount. Its catalogue
+		// name and amount may have changed since confirmation.
+		if coupon.Offer.Price.ID != offer.Price.ID {
+			continue
+		}
+		offer.Price = coupon.Offer.Price
+		if coupon.Offer != offer {
+			continue
+		}
+		created := op.Action == "create_coupon" && seen[coupon.ID] == op.ID
+		archived := op.Action == "archive_coupon" && coupon.ID == op.ProviderID && coupon.Status == "archived"
+		if created || archived {
+			return s.finishOwnerWrite(ctx, op.ID, coupon.ID, true, nil) == nil
+		}
+	}
+	return false
 }
 
 func validOwnerOffer(offer OwnerOffer, now time.Time) bool {
@@ -275,36 +306,44 @@ func (s *Service) ChangeOwnerCoupon(ctx context.Context, actor, session string, 
 		return ErrOwnerUnavailable
 	}
 	if input.Action == "archive_coupon" {
-		for _, c := range current.Coupons {
-			if c != input.Coupon || c.Status == "archived" {
-				continue
-			}
-			if err := s.beginOwnerWrite(ctx, actor, session, "", input.Action, offer.Code, c.ID, confirm, c, offer); err != nil {
-				return err
-			}
-			d, err := api.UpdateDiscount(ctx, &paddle.UpdateDiscountRequest{DiscountID: c.ID, Status: paddle.NewPatchField(paddle.DiscountStatusArchived)})
-			archived, ok := ownerCouponFromDiscount(d, current.Prices, s.now())
-			return s.finishOwnerWrite(ctx, confirm.ID, c.ID, err == nil && ok && archived.ID == c.ID && archived.Status == "archived" && archived.Offer == offer, err)
-		}
-		return ErrOwnerStale
+		return s.archiveOwnerCoupon(ctx, api, actor, session, input, current)
 	}
 	if input.Action != "create_coupon" || !validOwnerOffer(offer, s.now()) {
 		return ErrOwnerInput
 	}
-	found := false
-	for _, price := range current.Prices {
-		if price == offer.Price {
-			found = true
-		}
-	}
-	if !found {
+	if !slices.Contains(current.Prices, offer.Price) {
 		return ErrOwnerStale
 	}
+	if err := s.beginOwnerWrite(ctx, actor, session, "", input.Action, offer.Code, "", confirm, nil, offer); err != nil {
+		return err
+	}
+	d, err := api.CreateDiscount(ctx, ownerDiscountRequest(offer, confirm.ID))
+	coupon, ok := ownerCouponFromDiscount(d, current.Prices, s.now())
+	confirmed := err == nil && ok && coupon.Status == "active" && coupon.Offer == offer && customDataString(d.CustomData, "openpost_operation_id") == confirm.ID
+	return s.finishOwnerWrite(ctx, confirm.ID, coupon.ID, confirmed, err)
+}
+
+func (s *Service) archiveOwnerCoupon(ctx context.Context, api *paddle.SDK, actor, session string, input OwnerCouponChange, current OwnerCouponList) error {
+	c := input.Coupon
+	if c.Status == "archived" || !slices.Contains(current.Coupons, c) {
+		return ErrOwnerStale
+	}
+	confirm := input.Confirmation
+	offer := c.Offer
+	if err := s.beginOwnerWrite(ctx, actor, session, "", input.Action, offer.Code, c.ID, confirm, c, offer); err != nil {
+		return err
+	}
+	d, err := api.UpdateDiscount(ctx, &paddle.UpdateDiscountRequest{DiscountID: c.ID, Status: paddle.NewPatchField(paddle.DiscountStatusArchived)})
+	archived, ok := ownerCouponFromDiscount(d, current.Prices, s.now())
+	return s.finishOwnerWrite(ctx, confirm.ID, c.ID, err == nil && ok && archived.ID == c.ID && archived.Status == "archived" && archived.Offer == offer, err)
+}
+
+func ownerDiscountRequest(offer OwnerOffer, operationID string) *paddle.CreateDiscountRequest {
 	req := &paddle.CreateDiscountRequest{
 		Description: "OpenPost " + offer.Code, Code: &offer.Code, EnabledForCheckout: paddle.PtrTo(true),
 		Type: paddle.DiscountType(offer.Kind), RestrictTo: []string{offer.Price.ID},
 		Recur: paddle.PtrTo(offer.Periods != 1), UsageLimit: &offer.Limit, ExpiresAt: &offer.ExpiresAt,
-		CustomData: paddle.CustomData{"openpost_operation_id": confirm.ID},
+		CustomData: paddle.CustomData{"openpost_operation_id": operationID},
 	}
 	if offer.Periods > 1 {
 		req.MaximumRecurringIntervals = &offer.Periods
@@ -315,11 +354,5 @@ func (s *Service) ChangeOwnerCoupon(ctx context.Context, actor, session string, 
 		req.Amount = strconv.Itoa(offer.Amount)
 		req.CurrencyCode = paddle.PtrTo(paddle.CurrencyCodeUSD)
 	}
-	if err := s.beginOwnerWrite(ctx, actor, session, "", input.Action, offer.Code, "", confirm, nil, offer); err != nil {
-		return err
-	}
-	d, err := api.CreateDiscount(ctx, req)
-	coupon, ok := ownerCouponFromDiscount(d, current.Prices, s.now())
-	confirmed := err == nil && ok && coupon.Status == "active" && coupon.Offer == offer && customDataString(d.CustomData, "openpost_operation_id") == confirm.ID
-	return s.finishOwnerWrite(ctx, confirm.ID, coupon.ID, confirmed, err)
+	return req
 }

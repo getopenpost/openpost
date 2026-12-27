@@ -756,7 +756,7 @@ func (s *Service) executionUnavailableReason(ctx context.Context, execution mode
 		}
 		return "", err
 	}
-	if source.Platform != target.Platform || s.repostAdapter(target) == nil {
+	if source.Platform != target.Platform || s.repostAdapter(source) == nil || s.repostAdapter(target) == nil {
 		return "The source and target no longer support the same native repost action.", nil
 	}
 	if target.WorkspaceID != execution.WorkspaceID {

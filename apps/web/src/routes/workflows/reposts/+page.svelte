@@ -34,13 +34,12 @@
 			</TabsList>
 		</Tabs>
 	</header>
-	<div class="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6">
+	<div class="isolate mx-auto w-full max-w-5xl min-w-0 flex-1 px-4 py-6 sm:px-6">
 		<div hidden={tab !== 'configure'}>
 			<RepostAutomationSettings
 				{workspaceID}
 				selectedPolicyID={page.url.searchParams.get('policy') ?? ''}
 				template={page.url.searchParams.get('template') ?? ''}
-				hideHeading
 			/>
 		</div>
 		{#if tab === 'runs'}<RepostHistory {workspaceID} />{/if}

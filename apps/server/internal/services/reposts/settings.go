@@ -154,12 +154,20 @@ func (s *Service) ReplacePolicies(
 		accountIDs = append(accountIDs, input.SourceAccountIDs...)
 		accountIDs = append(accountIDs, input.TargetAccountIDs...)
 	}
-	accounts, err := s.loadActiveAccounts(ctx, uniqueIDs(accountIDs))
+	accountIDs = uniqueIDs(accountIDs)
+	accounts, err := s.loadActiveAccounts(ctx, accountIDs)
 	if err != nil {
 		return SettingsResponse{}, err
 	}
+	var disconnected map[models.RepostPolicyAccount]string
+	if len(accounts) < len(accountIDs) {
+		disconnected, err = s.disconnectedBindings(ctx, workspaceID)
+		if err != nil {
+			return SettingsResponse{}, err
+		}
+	}
 	for _, input := range normalized {
-		if err := s.validatePolicyAccounts(ctx, workspaceID, userID, input, accounts, access); err != nil {
+		if err := s.validatePolicyAccounts(ctx, workspaceID, userID, input, accounts, disconnected, access); err != nil {
 			return SettingsResponse{}, err
 		}
 	}
@@ -191,8 +199,7 @@ func (s *Service) ReplacePolicies(
 		}
 		for _, input := range normalized {
 			for _, targetID := range input.TargetAccountIDs {
-				account := accounts[targetID]
-				if account.WorkspaceID != workspaceID {
+				if account, active := accounts[targetID]; active && account.WorkspaceID != workspaceID {
 					if err := ensureGrantTx(txCtx, tx, workspaceID, account, userID, now); err != nil {
 						return err
 					}
@@ -429,7 +436,14 @@ func (s *Service) listAvailableAccounts(
 ) ([]AccountOption, error) {
 	accountByID := make(map[string]models.SocialAccount)
 	var own []models.SocialAccount
-	if err := s.db.NewSelect().Model(&own).Where("workspace_id = ? AND is_active = ?", workspaceID, true).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	// A rule with no source IDs means every compatible account. Keep disconnected
+	// sources visible so a settings round trip cannot silently widen that scope.
+	if err := s.db.NewSelect().Model(&own).Where("workspace_id = ?", workspaceID).
+		Where(`is_active OR id IN (
+			SELECT a.social_account_id FROM repost_policy_accounts a
+			JOIN repost_policies p ON p.id = a.policy_id
+			WHERE p.workspace_id = ?
+		)`, workspaceID).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	for _, account := range own {
@@ -493,9 +507,11 @@ func (s *Service) listAvailableAccounts(
 	}
 	result := make([]AccountOption, 0, len(accountByID))
 	for _, account := range accountByID {
-		supported := SupportsPlatform(account.Platform) && s.repostAdapter(account) != nil
+		supported := account.IsActive && SupportsPlatform(account.Platform) && s.repostAdapter(account) != nil
 		reason := ""
-		if !supported {
+		if !account.IsActive {
+			reason = "Reconnect this account to use it for reposts."
+		} else if !supported {
 			reason = "This provider does not expose a native repost action in OpenPost."
 		}
 		cross := account.WorkspaceID != workspaceID
@@ -577,6 +593,27 @@ func (s *Service) listGrants(ctx context.Context, workspaceID string) ([]GrantRe
 	return result, nil
 }
 
+// ReplacePolicies saves the whole workspace. A disconnected local account may
+// stay in its original role while an admin pauses a rule or edits another one.
+func (s *Service) disconnectedBindings(ctx context.Context, workspaceID string) (map[models.RepostPolicyAccount]string, error) {
+	var rows []struct {
+		PolicyID, SocialAccountID, Role, Platform string
+	}
+	if err := s.db.NewSelect().TableExpr("repost_policy_accounts AS a").
+		Column("a.policy_id", "a.social_account_id", "a.role", "s.platform").
+		Join("JOIN repost_policies p ON p.id = a.policy_id").
+		Join("JOIN social_accounts s ON s.id = a.social_account_id").
+		Where("p.workspace_id = ? AND s.workspace_id = ? AND NOT s.is_active", workspaceID, workspaceID).
+		Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	result := make(map[models.RepostPolicyAccount]string, len(rows))
+	for _, row := range rows {
+		result[models.RepostPolicyAccount{PolicyID: row.PolicyID, SocialAccountID: row.SocialAccountID, Role: row.Role}] = row.Platform
+	}
+	return result, nil
+}
+
 //nolint:gocyclo
 func (s *Service) validatePolicyAccounts(
 	ctx context.Context,
@@ -584,8 +621,12 @@ func (s *Service) validatePolicyAccounts(
 	userID string,
 	input PolicyInput,
 	accounts map[string]models.SocialAccount,
+	disconnected map[models.RepostPolicyAccount]string,
 	access *credentialWorkspaceFilter,
 ) error {
+	disconnectedPlatform := func(accountID, role string) string {
+		return disconnected[models.RepostPolicyAccount{PolicyID: input.ID, SocialAccountID: accountID, Role: role}]
+	}
 	sourcePlatforms := make(map[string]bool)
 	if len(input.SourceAccountIDs) == 0 {
 		var sources []models.SocialAccount
@@ -593,12 +634,16 @@ func (s *Service) validatePolicyAccounts(
 			return err
 		}
 		for _, source := range sources {
-			if SupportsPlatform(source.Platform) {
+			if SupportsPlatform(source.Platform) && s.repostAdapter(source) != nil {
 				sourcePlatforms[source.Platform] = true
 			}
 		}
 	} else {
 		for _, accountID := range input.SourceAccountIDs {
+			if network := disconnectedPlatform(accountID, RoleSource); network != "" {
+				sourcePlatforms[network] = true
+				continue
+			}
 			account, ok := accounts[accountID]
 			if !ok || account.WorkspaceID != workspaceID || !SupportsPlatform(account.Platform) || s.repostAdapter(account) == nil {
 				return invalidInputf("repost rule %q has an unavailable source account", input.Name)
@@ -607,6 +652,9 @@ func (s *Service) validatePolicyAccounts(
 		}
 	}
 	for _, accountID := range input.TargetAccountIDs {
+		if network := disconnectedPlatform(accountID, RoleTarget); network != "" && (len(input.SourceAccountIDs) == 0 || sourcePlatforms[network]) {
+			continue
+		}
 		account, ok := accounts[accountID]
 		if !ok || !SupportsPlatform(account.Platform) || s.repostAdapter(account) == nil {
 			return invalidInputf("repost rule %q has an unavailable target account", input.Name)

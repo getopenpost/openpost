@@ -684,6 +684,19 @@ test.describe("repost cycles", () => {
       "/publications/existing-publication",
     );
     await page.getByRole("tab", { name: "Configure", exact: true }).click();
+    const sources = settings.getByRole("group", { name: "Source accounts" });
+    const anySource = sources.getByRole("checkbox", { name: "Any compatible source account" });
+    const specific = sources.getByRole("checkbox", { name: /launch-account/ });
+    await anySource.click();
+    await expect(specific).not.toBeChecked();
+    await specific.click();
+    await expect(specific).toBeChecked();
+    await specific.click();
+    await expect(anySource).not.toBeChecked();
+    await expect(settings.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await anySource.click();
+    if (process.env.OPENPOST_CAPTURE_REPOSTS)
+      await page.screenshot({ path: "tmp/ux-review/612-overview.png", animations: "disabled" });
     const freshness = settings.getByRole("switch", { name: "Skip time-sensitive posts" });
     await expect(freshness).not.toBeChecked();
     await freshness.focus();

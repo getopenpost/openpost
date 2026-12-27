@@ -48,7 +48,6 @@
   "Current": ["settings_current", "video_editor_shortcuts_current"],
   "Custom": [
     "composer_repost_custom",
-    "repost_custom_delay",
     "video_editor_project_preset_custom",
     "video_editor_shortcuts_custom",
     "video_editor_shortcuts_filter_custom"

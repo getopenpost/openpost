@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { Tip } from '@openpost/ui/components/tooltip';
+	import { tick } from 'svelte';
+	import { defaultRepostRule, repostTimeLabel } from '#lib/components/repost-schedule.ts';
+
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { components } from '#lib/api/types.js';
@@ -23,10 +25,9 @@
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
-	import * as RadioGroup from '@openpost/ui/components/radio-group';
+
 	import Disclosure from '#lib/components/disclosure.svelte';
-	import * as Select from '@openpost/ui/components/select';
-	import * as Tooltip from '@openpost/ui/components/tooltip';
+
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -51,16 +52,14 @@
 	type RepostAccount = components['schemas']['AccountOption'];
 	type RepostGrant = components['schemas']['GrantResponse'];
 	type RepostPolicy = components['schemas']['PolicyInput'];
-	type RepostRule = components['schemas']['Rule'];
 
 	interface Props {
 		workspaceID: string;
 		selectedPolicyID?: string;
 		template?: string;
-		hideHeading?: boolean;
 	}
 
-	let { workspaceID, selectedPolicyID = '', template = '', hideHeading = false }: Props = $props();
+	let { workspaceID, selectedPolicyID = '', template = '' }: Props = $props();
 	const unsavedChanges = getOptionalUnsavedChanges();
 	let expandedPolicyID = $state('');
 	let appliedTemplate = false;
@@ -92,16 +91,6 @@
 	);
 	const targetAccounts = $derived(accounts.filter((account) => account.supports_repost));
 	const activeGrants = $derived(settings?.grants ?? []);
-
-	const windowOptions = [
-		{ value: 3600, label: m.repost_delay_hours({ count: 1 }) },
-		{ value: 21600, label: m.repost_delay_hours({ count: 6 }) },
-		{ value: 86400, label: m.repost_delay_days({ count: 1 }) },
-		{ value: 259200, label: m.repost_delay_days({ count: 3 }) },
-		{ value: 604800, label: m.repost_delay_days({ count: 7 }) },
-		{ value: 1209600, label: m.repost_delay_days({ count: 14 }) },
-		{ value: 2592000, label: m.repost_delay_days({ count: 30 }) }
-	];
 
 	$effect(() => {
 		unsavedChanges?.set('repost-automation', dirty, m.repost_unsaved_changes());
@@ -170,6 +159,7 @@
 
 	function applySettings(data: RepostSettings) {
 		settings = data;
+		saveError = '';
 		policies = (data.policies ?? []).map(normalizePolicy);
 		savedSnapshot = policySnapshot(policies);
 		if (!policies.some((policy) => policy.id === expandedPolicyID)) {
@@ -230,9 +220,9 @@
 	}
 
 	function addPolicy(preset = 'repost') {
-		const firstTarget = targetAccounts.find((account) => !account.grant_required);
+		const localTargets = targetAccounts.filter((account) => !account.cross_workspace);
 		const id = crypto.randomUUID();
-		const rule = defaultRule();
+		const rule = defaultRepostRule();
 		if (preset === 'cycle') rule.stages?.push({ delay_seconds: 259200, unrepost_previous: true });
 		if (preset === 'popular') rule.min_likes = 10;
 		expandedPolicyID = id;
@@ -246,8 +236,16 @@
 						: m.repost_new_rule(),
 			enabled: false,
 			source_account_ids: [],
-			target_account_ids: firstTarget ? [firstTarget.id] : [],
+			target_account_ids: localTargets.length === 1 ? [localTargets[0].id] : [],
 			rule
+		});
+		void tick().then(() => {
+			const field = document.getElementById(`repost-rule-${id}`);
+			if (field instanceof HTMLInputElement) {
+				field.scrollIntoView({ block: 'center' });
+				field.focus();
+				field.select();
+			}
 		});
 	}
 
@@ -255,26 +253,13 @@
 		policies.splice(index, 1);
 	}
 
-	function setSourceScope(policy: RepostPolicy, checked: boolean) {
-		if (checked) {
-			policy.source_account_ids = [];
-			return;
-		}
-		const first = sourceAccounts[0];
-		policy.source_account_ids = first ? [first.id] : [];
-	}
-
+	// The API treats [] as all compatible sources. Keep an unfinished selection local.
 	function toggleSource(policy: RepostPolicy, accountID: string) {
 		const selected = policy.source_account_ids ?? [];
-		policy.source_account_ids = selected.includes(accountID)
+		const next = selected.includes(accountID)
 			? selected.filter((id) => id !== accountID)
 			: [...selected, accountID];
-		if (policy.source_account_ids.length > 0) {
-			policy.target_account_ids = (policy.target_account_ids ?? []).filter((targetID) => {
-				const target = accounts.find((account) => account.id === targetID);
-				return Boolean(target && targetCompatible(policy, target));
-			});
-		}
+		policy.source_account_ids = next.length ? next : null;
 	}
 
 	function toggleTarget(policy: RepostPolicy, accountID: string) {
@@ -284,21 +269,19 @@
 			: [...selected, accountID];
 	}
 
-	function setThreshold(rule: RepostRule, field: keyof RepostRule, value: string) {
-		const parsed = Number.parseInt(value, 10);
-		if (
-			field === 'min_likes' ||
-			field === 'min_comments' ||
-			field === 'min_reposts' ||
-			field === 'min_views'
-		) {
-			rule[field] = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
-		}
-	}
-
 	function validatePolicies(): string {
 		for (const policy of policies) {
 			if (!policy.name.trim()) return m.repost_rule_name_required();
+			if (policy.source_account_ids === null)
+				return m.repost_source_required({ name: policy.name });
+			if (
+				policy.source_account_ids?.length &&
+				accounts.some(
+					(account) =>
+						policy.target_account_ids?.includes(account.id) && !targetCompatible(policy, account)
+				)
+			)
+				return m.repost_incompatible({ name: policy.name });
 			if ((policy.target_account_ids ?? []).length === 0) {
 				return m.repost_target_required({ name: policy.name });
 			}
@@ -368,21 +351,6 @@
 		};
 	}
 
-	function defaultRule(): RepostRule {
-		return {
-			delay_seconds: 86400,
-			evaluation_window_seconds: 604800,
-			threshold_mode: 'all',
-			min_likes: 0,
-			min_comments: 0,
-			min_reposts: 0,
-			min_views: 0,
-			require_plateau: false,
-			plateau_checks: 2,
-			stages: [{ delay_seconds: 86400, unrepost_previous: false }]
-		};
-	}
-
 	function policySnapshot(value: RepostPolicy[]): string {
 		return JSON.stringify($state.snapshot(value));
 	}
@@ -395,7 +363,7 @@
 		return getPlatformName(platform);
 	}
 
-	function targetAccountDetail(policy: RepostPolicy, account: RepostAccount): string {
+	function targetAccountDetail(account: RepostAccount): string {
 		const details = [account.workspace_name];
 		if (account.cross_workspace) {
 			details.push(account.grant_required ? m.repost_access_on_save() : m.repost_access_granted());
@@ -404,6 +372,7 @@
 	}
 
 	function targetAccountConstraint(policy: RepostPolicy, account: RepostAccount): string {
+		if (!account.supports_repost) return m.accounts_provider_unavailable();
 		return targetCompatible(policy, account)
 			? ''
 			: m.repost_target_needs_source({ platform: platformLabel(account.platform) });
@@ -411,69 +380,50 @@
 
 	function targetCompatible(policy: RepostPolicy, target: RepostAccount): boolean {
 		const selected = policy.source_account_ids ?? [];
-		const candidates =
-			selected.length === 0
-				? sourceAccounts
-				: sourceAccounts.filter((account) => selected.includes(account.id));
-		return candidates.some((account) => account.platform === target.platform);
+		return selected.length === 0
+			? sourceAccounts.some((account) => account.platform === target.platform)
+			: accounts.some(
+					(account) => selected.includes(account.id) && account.platform === target.platform
+				);
 	}
 
-	function delayLabel(value: number, options: Array<{ value: number; label: string }>): string {
-		return options.find((option) => option.value === value)?.label ?? m.repost_custom_delay();
+	function accountSummary(ids: string[] | null | undefined, fallback: string) {
+		if (!ids?.length) return fallback;
+		const first = accounts.find((account) => account.id === ids[0]);
+		const label = first ? accountLabel(first) : m.accounts_provider_unavailable();
+		return ids.length > 1 ? `${label} +${ids.length - 1}` : label;
+	}
+
+	function ruleSummary(policy: RepostPolicy) {
+		const source = accountSummary(
+			policy.source_account_ids,
+			policy.source_account_ids === null
+				? m.repost_source_accounts()
+				: m.repost_any_compatible_source()
+		);
+		const target = accountSummary(policy.target_account_ids, m.repost_target_accounts());
+		const times = policy.rule.stages?.length
+			? policy.rule.stages.map((stage) => stage.delay_seconds)
+			: [policy.rule.delay_seconds];
+		const schedule = times.slice(0, 3).map(repostTimeLabel).join(' · ');
+		return [m.repost_path({ source, target }), schedule + (times.length > 3 ? ' …' : '')].join(
+			' · '
+		);
 	}
 </script>
 
 <div class={['space-y-6', dirty && 'pb-24 sm:pb-6']} data-testid="repost-automation-settings">
-	{#if !hideHeading}
-		<SectionHeader title={m.repost_heading()} themeIconRole="repeat">
-			{#snippet actions()}
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="ghost"
-								size="icon-sm"
-								class="min-h-9 min-w-9 text-muted-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-								aria-label={m.repost_native_notice()}
-							>
-								<ThemeIcon role="help" class="size-4" />
-							</Button>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content class="max-w-72">
-						<p class="text-sm">{m.repost_native_notice()}</p>
-					</Tooltip.Content>
-				</Tooltip.Root>
-				{#if settings?.can_manage && sourceAccounts.length > 0}
-					<Button variant="outline" size="sm" onclick={() => addPolicy()} disabled={loading}>
-						<ThemeIcon role="add" class="size-4" />
-						{m.repost_add_rule()}
-					</Button>
-				{/if}
-			{/snippet}
-		</SectionHeader>
-	{:else if settings?.can_manage && sourceAccounts.length > 0}
-		<div class="flex items-center justify-end gap-2">
-			<Tip label={m.repost_native_notice()}>
-				{#snippet trigger(tipProps)}
-					<Button
-						{...tipProps}
-						variant="ghost"
-						size="icon-sm"
-						class="min-h-9 min-w-9 text-muted-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-						aria-label={m.repost_native_notice()}
-					>
-						<ThemeIcon role="help" class="size-4" />
-					</Button>
-				{/snippet}
-			</Tip>
-			<Button variant="outline" size="sm" onclick={() => addPolicy()} disabled={loading}>
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<p class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
+			{m.repost_activation_notice()}
+		</p>
+		{#if settings?.can_manage && sourceAccounts.length > 0 && policies.length > 0}
+			<Button variant="outline" size="sm" onclick={() => addPolicy()} disabled={loading || saving}>
 				<ThemeIcon role="add" class="size-4" />
 				{m.repost_add_rule()}
 			</Button>
-		</div>
-	{/if}
+		{/if}
+	</div>
 
 	{#if loadError && settings}
 		<InlineNotice tone="error" message={loadError}>
@@ -519,10 +469,12 @@
 				</InlineNotice>
 			{/if}
 
-			<div class="space-y-4">
+			<div class="space-y-4" inert={saving}>
 				{#each policies as policy, index (policy.id)}
 					<Disclosure
-						summary={policy.name}
+						summary={policy.name || m.repost_new_rule()}
+						description={ruleSummary(policy)}
+						summaryClass="wrap-anywhere"
 						open={expandedPolicyID === policy.id}
 						onToggle={(open) => {
 							if (open) expandedPolicyID = policy.id ?? '';
@@ -532,8 +484,15 @@
 						class="rounded-xl bg-background"
 					>
 						{#snippet summaryEnd()}
-							<span class="text-xs font-normal text-muted-foreground"
-								>{policy.enabled ? m.workflows_active() : m.workflows_paused()}</span
+							<span
+								class={[
+									'inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium',
+									policy.enabled ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+								]}
+							>
+								<span class="size-1.5 rounded-full bg-current"></span>{policy.enabled
+									? m.workflows_active()
+									: m.workflows_paused()}</span
 							>
 						{/snippet}
 						<div class="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center">
@@ -572,47 +531,73 @@
 							</div>
 						</div>
 
-						<div class="space-y-6 p-4 sm:p-5">
-							<div class="grid gap-6 xl:grid-cols-2">
-								<fieldset class="space-y-3">
-									<legend class="text-sm font-medium">{m.repost_source_accounts()}</legend>
+						<div class="@container space-y-5 p-3 sm:p-5">
+							<div class="grid gap-5 @2xl:grid-cols-2">
+								<div
+									role="group"
+									aria-labelledby={`repost-${policy.id}-source`}
+									class="min-w-0 space-y-2"
+								>
+									<p id={`repost-${policy.id}-source`} class="text-sm font-medium">
+										{m.repost_source_accounts()}
+									</p>
+									<p class="text-sm text-muted-foreground">{m.repost_source_hint()}</p>
 									<label
 										class="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm"
 									>
 										<Checkbox
-											checked={(policy.source_account_ids ?? []).length === 0}
-											indeterminate={(() => {
-												const count = (policy.source_account_ids ?? []).length;
-												return count > 0 && count < sourceAccounts.length;
-											})()}
-											onCheckedChange={(checked) => setSourceScope(policy, checked === true)}
+											checked={policy.source_account_ids?.length === 0}
+											onCheckedChange={(checked) =>
+												(policy.source_account_ids = checked ? [] : null)}
 											disabled={!settings.can_manage}
 										/>
 										<span>{m.repost_any_compatible_source()}</span>
 									</label>
-									<AccountPickerList
-										accounts={sourceAccounts}
-										searchText={(account) =>
-											`${accountLabel(account)} ${account.username} ${getPlatformName(account.platform)} ${account.workspace_name}`}
-									>
-										{#snippet children(account)}
-											<AccountPickerRow
-												name={accountLabel(account)}
-												platform={account.platform}
-												avatarUrl={account.avatar_url}
-												selected={(policy.source_account_ids ?? []).includes(account.id)}
-												disabled={!settings?.can_manage}
-												onToggle={() => toggleSource(policy, account.id)}
-												class="rounded-md border px-3 py-2"
-											/>
-										{/snippet}
-									</AccountPickerList>
-								</fieldset>
+									{#if policy.source_account_ids?.length !== 0}
+										<AccountPickerList
+											accounts={accounts.filter(
+												(account) =>
+													account.workspace_id === workspaceID &&
+													(account.supports_repost ||
+														policy.source_account_ids?.includes(account.id))
+											)}
+											columns="single"
+											searchText={(account) =>
+												`${accountLabel(account)} ${account.username} ${getPlatformName(account.platform)} ${account.workspace_name}`}
+										>
+											{#snippet children(account)}
+												<AccountPickerRow
+													name={accountLabel(account)}
+													platform={account.platform}
+													avatarUrl={account.avatar_url}
+													selected={(policy.source_account_ids ?? []).includes(account.id)}
+													constraint={account.supports_repost
+														? ''
+														: m.accounts_provider_unavailable()}
+													disabled={!settings?.can_manage}
+													onToggle={() => toggleSource(policy, account.id)}
+													class="rounded-md border px-3 py-2"
+												/>
+											{/snippet}
+										</AccountPickerList>
+									{/if}
+								</div>
 
-								<fieldset class="space-y-3">
-									<legend class="text-sm font-medium">{m.repost_target_accounts()}</legend>
+								<div
+									role="group"
+									aria-labelledby={`repost-${policy.id}-target`}
+									class="min-w-0 space-y-2"
+								>
+									<p id={`repost-${policy.id}-target`} class="text-sm font-medium">
+										{m.repost_target_accounts()}
+									</p>
+									<p class="text-sm text-muted-foreground">{m.repost_target_hint()}</p>
 									<AccountPickerList
-										accounts={targetAccounts}
+										accounts={accounts.filter(
+											(account) =>
+												account.supports_repost || policy.target_account_ids?.includes(account.id)
+										)}
+										columns="single"
 										searchText={(account) =>
 											`${accountLabel(account)} ${account.username} ${getPlatformName(account.platform)} ${account.workspace_name}`}
 									>
@@ -621,142 +606,27 @@
 												name={accountLabel(account)}
 												platform={account.platform}
 												avatarUrl={account.avatar_url}
-												detail={targetAccountDetail(policy, account)}
+												detail={targetAccountDetail(account)}
 												constraint={targetAccountConstraint(policy, account)}
 												selected={(policy.target_account_ids ?? []).includes(account.id)}
-												disabled={!settings?.can_manage || !targetCompatible(policy, account)}
+												disabled={!settings?.can_manage ||
+													(!targetCompatible(policy, account) &&
+														!policy.target_account_ids?.includes(account.id))}
 												onToggle={() => toggleTarget(policy, account.id)}
 												class="rounded-md border px-3 py-2"
 											/>
 										{/snippet}
 									</AccountPickerList>
-								</fieldset>
+								</div>
 							</div>
 
-							<div
-								class="grid gap-4 border-t pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,0.6fr)]"
-							>
+							<div class="grid min-w-0 gap-4 border-t pt-5">
 								<RepostStageEditor
 									bind:rule={policy.rule}
 									idPrefix={`repost-${policy.id}`}
 									disabled={!settings.can_manage}
 								/>
-								<div class="space-y-2">
-									<Label for={`repost-window-${policy.id}`}>{m.repost_evaluation_window()}</Label>
-									<Select.Root
-										type="single"
-										value={String(policy.rule.evaluation_window_seconds)}
-										onValueChange={(value) =>
-											(policy.rule.evaluation_window_seconds = Number(value))}
-										disabled={!settings.can_manage}
-									>
-										<Select.Trigger
-											id={`repost-window-${policy.id}`}
-											class="w-full"
-											aria-label={m.repost_evaluation_window()}
-										>
-											{delayLabel(policy.rule.evaluation_window_seconds, windowOptions)}
-										</Select.Trigger>
-										<Select.Content>
-											{#each windowOptions as option (option.value)}
-												<Select.Item
-													value={String(option.value)}
-													disabled={option.value <=
-														(policy.rule.stages?.at(-1)?.delay_seconds ??
-															policy.rule.delay_seconds)}>{option.label}</Select.Item
-												>
-											{/each}
-										</Select.Content>
-									</Select.Root>
-								</div>
 							</div>
-
-							<Disclosure
-								summary={m.repost_engagement_gates()}
-								class="border-t pt-5"
-								open={policy.rule.min_likes > 0 ||
-									policy.rule.min_comments > 0 ||
-									policy.rule.min_reposts > 0 ||
-									policy.rule.min_views > 0 ||
-									policy.rule.require_plateau}
-							>
-								<div class="space-y-3">
-									<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-										{#each [['min_likes', m.repost_min_likes()], ['min_comments', m.repost_min_comments()], ['min_reposts', m.repost_min_reposts()], ['min_views', m.repost_min_views()]] as threshold (threshold[0])}
-											<div class="space-y-2">
-												<Label for={`${threshold[0]}-${policy.id}`}>{threshold[1]}</Label>
-												<Input
-													id={`${threshold[0]}-${policy.id}`}
-													type="number"
-													min="0"
-													step="1"
-													value={String(policy.rule[threshold[0] as keyof RepostRule])}
-													oninput={(event) =>
-														setThreshold(
-															policy.rule,
-															threshold[0] as keyof RepostRule,
-															(event.target as HTMLInputElement).value
-														)}
-													disabled={!settings.can_manage}
-												/>
-											</div>
-										{/each}
-									</div>
-
-									<RadioGroup.Root
-										class="grid gap-2 sm:grid-cols-2"
-										value={policy.rule.threshold_mode}
-										onValueChange={(value) => (policy.rule.threshold_mode = value as 'all' | 'any')}
-										disabled={!settings.can_manage}
-										aria-label={m.repost_threshold_mode()}
-									>
-										{#each [['all', m.repost_require_all_body()], ['any', m.repost_require_any_body()]] as [value, label] (value)}
-											<label
-												class={[
-													'flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-3 py-2',
-													policy.rule.threshold_mode === value && 'border-primary bg-primary/5'
-												]}
-											>
-												<RadioGroup.Item {value} />
-												<span class="text-sm font-medium">{label}</span>
-											</label>
-										{/each}
-									</RadioGroup.Root>
-
-									<div
-										class="flex flex-col gap-3 rounded-md border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between"
-									>
-										<SettingSwitch
-											id={`repost-plateau-${policy.id}`}
-											label={m.repost_wait_for_plateau()}
-											bind:checked={policy.rule.require_plateau}
-											disabled={!settings.can_manage}
-										/>
-										{#if policy.rule.require_plateau}
-											<Select.Root
-												type="single"
-												value={String(policy.rule.plateau_checks)}
-												onValueChange={(value) => (policy.rule.plateau_checks = Number(value))}
-												disabled={!settings.can_manage}
-											>
-												<Select.Trigger
-													class="w-full sm:w-48"
-													aria-label={m.repost_unchanged_checks()}
-												>
-													{m.repost_check_count({ count: policy.rule.plateau_checks })}
-												</Select.Trigger>
-												<Select.Content>
-													{#each [2, 3, 4, 6, 8, 12] as count (count)}
-														<Select.Item value={String(count)}
-															>{m.repost_check_count({ count })}</Select.Item
-														>
-													{/each}
-												</Select.Content>
-											</Select.Root>
-										{/if}
-									</div>
-								</div>
-							</Disclosure>
 						</div>
 					</Disclosure>
 				{:else}
@@ -777,6 +647,9 @@
 				{/each}
 			</div>
 
+			{#if policies.length || dirty}
+				<p class="text-sm leading-5 text-muted-foreground">{m.repost_saved_schedule()}</p>
+			{/if}
 			{#if activeGrants.length > 0}
 				<section class="space-y-3 border-t pt-6">
 					<SectionHeader title={m.repost_account_access()} themeIconRole="analytics" />
@@ -818,6 +691,9 @@
 					{saving}
 					invalidReason={dirty ? validatePolicies() : ''}
 					onSave={saveSettings}
+					onDiscard={() => {
+						if (settings) applySettings(settings);
+					}}
 				/>
 			{/if}
 		{/if}

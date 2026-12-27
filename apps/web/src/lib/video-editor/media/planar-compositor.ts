@@ -9,7 +9,6 @@ import { planarKernel, type PlanarKernel } from './planar-kernel/kernel';
 import {
 	axisFilter,
 	blurFilter,
-	tentFilter,
 	type AxisMapping,
 	type Blur
 } from './planar-kernel/resample-filters';
@@ -116,7 +115,7 @@ interface PlacedFilter {
 	used: number;
 }
 
-type FilterKind = { soft: boolean } | { tent: true } | { blur: Blur; cell: number };
+type FilterKind = { soft: boolean } | { blur: Blur; cell: number };
 
 /** Whole region of the picture, on even borders. */
 export interface Region {
@@ -1008,7 +1007,8 @@ export class PlanarCompositor {
 			if (this.premulScratch === 0) {
 				this.premulScratch = this.memory.take((this.width + 32) * 8 * 16 + 256);
 			}
-			const down = this.filter(rows, ROW_UNIT, { tent: true });
+			const kind = { soft: index > 0 };
+			const down = this.filter(rows, ROW_UNIT, kind);
 			if (idX) {
 				const colOff = pFirstCol + dx;
 				this.kernel.resamplePremul(
@@ -1031,7 +1031,7 @@ export class PlanarCompositor {
 				);
 				continue;
 			}
-			const across = this.filter(columns, COLUMN_UNIT, { tent: true });
+			const across = this.filter(columns, COLUMN_UNIT, kind);
 			this.kernel.resamplePremul(
 				srcAddr,
 				srcAlphaBase,
@@ -1491,9 +1491,7 @@ export class PlanarCompositor {
 			const { taps, starts, weights } =
 				'blur' in kind
 					? blurFilter(mapping, unit, kind.blur, kind.cell)
-					: 'tent' in kind
-						? tentFilter(mapping, unit)
-						: axisFilter(mapping, unit, kind.soft);
+					: axisFilter(mapping, unit, kind.soft);
 			placed = {
 				taps,
 				starts: this.memory.take(starts.byteLength),

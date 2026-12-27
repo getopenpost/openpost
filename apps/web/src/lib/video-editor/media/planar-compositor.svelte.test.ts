@@ -552,6 +552,63 @@ describe('pictures drawn in memory', () => {
 			}
 		);
 
+		/** The same small words, see-through around them or on a plain backdrop. */
+		function words(backdrop: string | null): VideoFrame {
+			const canvas = new OffscreenCanvas(WIDTH, HEIGHT);
+			const context = canvas.getContext('2d', { willReadFrequently: true })!;
+			if (backdrop) {
+				context.fillStyle = backdrop;
+				context.fillRect(0, 0, WIDTH, HEIGHT);
+			}
+			context.font = '600 15px sans-serif';
+			context.fillStyle = '#e8e8e8';
+			for (let y = 24; y < HEIGHT; y += 24) context.fillText('Pro plan, 12 dollars a month', 14, y);
+			const pixels = context.getImageData(0, 0, WIDTH, HEIGHT).data;
+			const luma = WIDTH * HEIGHT;
+			const data = new Uint8Array((luma * (backdrop ? 3 : 5)) / 2).fill(128);
+			for (let at = 0; at < luma; at++) {
+				data[at] = Math.round(16 + (pixels[at * 4]! * 219) / 255);
+				if (!backdrop) data[(luma * 3) / 2 + at] = pixels[at * 4 + 3]!;
+			}
+			const made = new VideoFrame(data, {
+				format: backdrop ? 'I420' : 'I420A',
+				codedWidth: WIDTH,
+				codedHeight: HEIGHT,
+				timestamp: 0,
+				colorSpace: VIDEO_COLOR_SPACE
+			});
+			frames.push(made);
+			return made;
+		}
+
+		it.each([0.6, 0.8, 1.25, 1.7])(
+			'keeps small words at %s times their size as sharp as in a video without transparency',
+			async (scale) => {
+				const backdrop = '#404040';
+				const transform = { x: 0, y: 0, width: WIDTH * scale, height: HEIGHT * scale };
+				const draw = async (source: VideoFrame, opaque: boolean) =>
+					planesOf(
+						(await composer.compose(
+							[
+								{
+									source: { source, width: WIDTH, height: HEIGHT, opaque, turns: 0 },
+									item: item({ id: 'words', transform }),
+									alpha: 1
+								}
+							],
+							0,
+							backdrop
+						))!
+					);
+				const overlay = await draw(words(null), false);
+				const video = await draw(words(backdrop), true);
+				const away = overlay.reduce((sum, value, at) => sum + Math.abs(value - video[at]!), 0);
+				expect(video.some((value) => value > 180)).toBe(true);
+				// A softer filter than the one for ordinary video is above this at every size.
+				expect(away / overlay.length).toBeLessThan(0.5);
+			}
+		);
+
 		it('leaves the base frame untouched when an I420A overlay is completely transparent', async () => {
 			const size = { width: WIDTH, height: HEIGHT };
 			const empty = i420aOverlay(WIDTH, HEIGHT, VIDEO_COLOR_SPACE, true);

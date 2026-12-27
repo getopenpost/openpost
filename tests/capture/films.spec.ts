@@ -2,6 +2,9 @@ import { test, type APIRequestContext, type Page } from "@playwright/test";
 
 import { Film, filmViewport, type FilmOptions } from "./film";
 import { trackedLinks } from "./films/tracked-links";
+import { soloFounderLoop } from "./films/solo-founder-loop";
+import { externalCommentsInbox } from "./films/external-comments-inbox";
+import { youtubeChannelAnalytics } from "./films/youtube-channel-analytics";
 
 export type FilmScript = Omit<FilmOptions, "name"> & {
   name: string;
@@ -11,7 +14,7 @@ export type FilmScript = Omit<FilmOptions, "name"> & {
   play: (film: Film) => Promise<void>;
 };
 
-const films = [trackedLinks];
+const films = [trackedLinks, soloFounderLoop, externalCommentsInbox, youtubeChannelAnalytics];
 
 // Opt-in announcement videos, not tests. Run `bun run capture:film -- <name>`.
 test.skip(process.env.OPENPOST_CAPTURE_FILMS !== "1", "Run bun run capture:film.");

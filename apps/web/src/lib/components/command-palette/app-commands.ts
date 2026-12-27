@@ -2,6 +2,7 @@ import { goto } from '$app/navigation';
 import { setMode } from 'mode-watcher';
 import { showToast } from '#lib/toast.ts';
 import { resolveAppPath } from '#lib/app-path.ts';
+import { feedbackLabel } from '#lib/feedback-label.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { openDocs } from '#lib/docs-links.ts';
@@ -381,7 +382,8 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				? ([
 						{
 							id: 'preferences:feedback',
-							label: m.feedback_open(),
+							label: feedbackLabel(),
+							keywords: [m.feedback_open(), 'help support founder'],
 							icon: 'feedback',
 							shortcut: FEEDBACK_SHORTCUT,
 							run: () => ui.openFeedback()

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FounderNote from '#lib/components/founder-note.svelte';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
@@ -721,6 +722,7 @@
 			>{m.public_home_refunds()}</a
 		>.
 	</p>
+	{#if $auth.user}<FounderNote compact />{/if}
 {/snippet}
 
 {#snippet paymentForm()}
@@ -852,6 +854,7 @@
 							>{m.checkout_billing_unavailable_back()}</Button
 						>
 					{/if}
+					{#if $auth.user}<FounderNote compact={checkoutState !== 'success'} />{/if}
 				</CardContent>
 			</Card>
 		</main>

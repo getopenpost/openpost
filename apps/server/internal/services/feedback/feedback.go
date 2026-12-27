@@ -121,6 +121,7 @@ type Report struct {
 
 	// Read when the report is delivered, so queued jobs hold no name or email.
 	sender sender
+	hosted bool
 }
 
 type sender struct {
@@ -277,6 +278,7 @@ func (s *Service) HandleDeliveryJob(ctx context.Context, payload string) error {
 		return err
 	}
 	report.sender = sender
+	report.hosted = s.config.Hosted && report.UserID != ""
 	return s.destination.Deliver(deliverCtx, report)
 }
 

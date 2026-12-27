@@ -15,7 +15,8 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { releases } from '#lib/stores/releases.svelte.ts';
 	import { OnDemand } from '#lib/on-demand.svelte.ts';
-	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
+	import { isHostedEdition } from '#lib/edition.ts';
+	import FeedbackHost from './feedback-host.svelte';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import StartPostDrop from './start-post-drop.svelte';
 	import DepartureChip from '#lib/departures/departure-chip.svelte';
@@ -29,23 +30,11 @@
 	let { children }: { children: Snippet } = $props();
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 
-	const feedbackPart = new OnDemand(
-		() => import('./feedback-dialog.svelte'),
-		() => ui.isFeedbackOpen,
-		() => ui.closeFeedback()
-	);
 	const releasePart = new OnDemand(
 		() => import('./release-dialog.svelte'),
 		() => releases.open,
 		() => (releases.open = false)
 	);
-	// The dialog listens for its own shortcut once it is here.
-	function openFeedbackBeforeItLoads(event: KeyboardEvent) {
-		if (feedbackPart.component || !isFeedbackShortcut(event)) return;
-		event.preventDefault();
-		ui.openFeedback();
-	}
-
 	let scroller = $state<HTMLDivElement | null>(null);
 	const scroll = new ShellScroll();
 	beforeNavigate(({ from, shallow }) => {
@@ -68,8 +57,6 @@
 		return notificationInbox.startAutoRefresh(workspaceId);
 	});
 </script>
-
-<svelte:window onkeydown={openFeedbackBeforeItLoads} />
 
 <a
 	href="#main-content"
@@ -96,6 +83,17 @@
 		>
 			<MobileWorkspaceSwitcher />
 			<div class="flex shrink-0 items-center">
+				{#if isHostedEdition()}
+					<Button
+						variant="ghost"
+						size="icon"
+						class="size-11"
+						aria-label={m.founder_message()}
+						onclick={() => ui.openFeedback()}
+					>
+						<ThemeIcon role="feedback" class="size-5" />
+					</Button>
+				{/if}
 				{#if !confined}
 					<Button
 						variant="ghost"
@@ -118,7 +116,7 @@
 			{@render children()}
 		</div>
 		<MobileBottomNav />
-		{#if feedbackPart.component}<feedbackPart.component />{/if}
+		<FeedbackHost />
 		{#if releasePart.component}<releasePart.component />{/if}
 		{#if !confined}<IdeateHost /><StartPostDrop /><DepartureChip />{/if}
 	</Sidebar.Inset>

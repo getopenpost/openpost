@@ -2,6 +2,10 @@
 	import { segments } from '@openpost/ui/motion';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { tick, untrack } from 'svelte';
+	import { isHostedEdition } from '#lib/edition.ts';
+	import { feedbackLabel } from '#lib/feedback-label.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { page } from '$app/state';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
@@ -35,10 +39,15 @@
 	import { queryClient } from '#lib/query/client.ts';
 	import Disclosure from '#lib/components/disclosure.svelte';
 
-	type FeedbackCategory = 'bug' | 'idea';
-	// Send feedback first freezes the page as a picture, then lets the person
-	// drag over the part they mean, and only then opens the form. Nothing
-	// leaves the browser until they send it.
+	const hosted = isHostedEdition();
+	const initialCategory = hosted ? 'question' : 'bug';
+	type FeedbackCategory = 'question' | 'bug' | 'idea';
+	const categories = $derived([
+		...(hosted ? [['question', m.common_question()]] : []),
+		['bug', m.feedback_category_bug()],
+		['idea', m.feedback_category_idea()]
+	]);
+
 	type Step = 'idle' | 'capturing' | 'marking' | 'writing';
 
 	const DEFAULT_MAX_SCREENSHOT_BYTES = 1_048_576;
@@ -51,7 +60,7 @@
 	let sending = $state(false);
 	let error = $state('');
 	let sentTo = $state('');
-	let category = $state<FeedbackCategory>('bug');
+	let category = $state<FeedbackCategory>(initialCategory);
 	let message = $state('');
 	let screenshotDataURL = $state('');
 	let screenshotError = $state('');
@@ -72,13 +81,12 @@
 	$effect(() => {
 		const requested = ui.isFeedbackOpen;
 		untrack(() => {
-			if (requested && step === 'idle') void start();
+			if (requested && step === 'idle') start();
 			if (!requested && step !== 'idle') finish();
 		});
 	});
 
-	async function start() {
-		step = 'capturing';
+	function start() {
 		returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		if (sentTo) resetForm();
 		diagnosticsPreview = null;
@@ -89,6 +97,17 @@
 		remarking = false;
 		clearScreenshot();
 		recentProblems = feedbackDiagnostics.problemCount();
+		if (hosted) {
+			step = 'writing';
+			return;
+		}
+		void captureScreenshot();
+	}
+
+	async function captureScreenshot() {
+		step = 'capturing';
+		remarking = hosted;
+		screenshotError = '';
 		// Two frames, so the menu or palette that started this is painted away
 		// before the page is drawn.
 		await tick();
@@ -111,7 +130,7 @@
 		const target = returnFocus;
 		returnFocus = null;
 		requestAnimationFrame(() => {
-			if (target?.isConnected) target.focus();
+			if (!ui.isFeedbackOpen && target?.isConnected) target.focus();
 		});
 	}
 
@@ -176,14 +195,14 @@
 	function resetForm() {
 		sentTo = '';
 		error = '';
-		category = 'bug';
+		category = initialCategory;
 		message = '';
 		diagnosticsPreview = null;
 		clearScreenshot();
 	}
 
 	async function submit() {
-		if (!config?.recipient || sending) return;
+		if (!config?.recipient || sending || (hosted && !config.includes_sender)) return;
 		if (!message.trim()) {
 			error = m.feedback_message_required();
 			return;
@@ -215,12 +234,17 @@
 				error = m.feedback_recipient_changed();
 				return;
 			}
-			if (!data) {
+			if (!data?.queued) {
+				if (hosted) throw apiProblem({ response, error: submitError });
 				throw new Error(submitError?.detail || m.feedback_send_failed());
 			}
 			sentTo = data.recipient;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.feedback_send_failed();
+			error = hosted
+				? toUserMessage(cause, m.founder_send_failed())
+				: cause instanceof Error
+					? cause.message
+					: m.feedback_send_failed();
 		} finally {
 			sending = false;
 		}
@@ -228,6 +252,15 @@
 </script>
 
 <svelte:window {onkeydown} />
+
+{#snippet directEmail()}
+	<p class="text-sm wrap-anywhere" dir="auto">
+		{m.founder_email()}
+		<a class="underline underline-offset-2" dir="ltr" href="mailto:rodrigo@openpo.st"
+			>rodrigo@openpo.st</a
+		>
+	</p>
+{/snippet}
 
 {#if step === 'capturing'}
 	<div
@@ -258,8 +291,10 @@
 		overlayProps={{ 'data-feedback-ignore': '' }}
 	>
 		<Dialog.Header>
-			<Dialog.Title>{m.feedback_open()}</Dialog.Title>
-			{#if config?.enabled && config.recipient && !sentTo}
+			<Dialog.Title>{feedbackLabel()}</Dialog.Title>
+			{#if hosted && !sentTo && !error}
+				<Dialog.Description dir="auto">{m.founder_reply()}</Dialog.Description>
+			{:else if !hosted && config?.enabled && config.recipient && !sentTo}
 				<Dialog.Description class="wrap-anywhere">
 					{config.includes_sender
 						? m.feedback_recipient_with_sender({ recipient: config.recipient })
@@ -303,6 +338,9 @@
 					</Button>
 				{/snippet}
 			</InlineNotice>
+			{#if hosted}{@render directEmail()}{/if}
+		{:else if hosted && (!config.enabled || !config.recipient || !config.includes_sender)}
+			{@render directEmail()}
 		{:else if !config.enabled}
 			<div class="space-y-4 py-2">
 				<InlineNotice tone="info">
@@ -318,11 +356,13 @@
 			</div>
 		{:else if sentTo}
 			<div class="space-y-5 py-4 text-center">
-				<ProtectedIcon icon="success" class="mx-auto size-10 text-success" />
+				<ProtectedIcon icon="success" class="mx-auto size-10 text-success-foreground" />
 				<div>
-					<h3 class="font-medium">{m.feedback_success_title()}</h3>
-					<p class="mt-1 text-sm text-muted-foreground">
-						{m.feedback_success_body({ recipient: sentTo })}
+					<h3 class="font-medium">{hosted ? m.founder_queued() : m.feedback_success_title()}</h3>
+					<p class="mt-1 text-sm wrap-anywhere text-muted-foreground" dir="auto">
+						{hosted
+							? m.founder_queued_body({ email: $auth.user?.email ?? '' })
+							: m.feedback_success_body({ recipient: sentTo })}
 					</p>
 				</div>
 				<div class="flex flex-wrap justify-center gap-2">
@@ -340,19 +380,24 @@
 			>
 				<fieldset disabled={sending} class="contents">
 					<!-- Chrome stops clipping a fieldset that scrolls once a disclosure in it opens. -->
-					<div class="-mx-1 min-h-0 min-w-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1">
+					<div
+						class="-mx-1 min-h-24 min-w-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1"
+					>
 						<RadioGroup.Root
-							class="segments grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+							class={[
+								'segments grid gap-1 rounded-lg bg-muted p-1',
+								hosted ? 'grid-cols-3' : 'grid-cols-2'
+							]}
 							{@attach segments}
 							value={category}
 							onValueChange={(value) => (category = value as FeedbackCategory)}
 							aria-label={m.feedback_type()}
 							disabled={sending}
 						>
-							{#each [['bug', m.feedback_category_bug()], ['idea', m.feedback_category_idea()]] as option (option[0])}
+							{#each categories as option (option[0])}
 								<label
 									class={[
-										'relative flex min-h-9 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none pointer-coarse:min-h-11',
+										'relative flex min-h-11 cursor-pointer items-center justify-center rounded-md px-1 text-sm font-medium wrap-anywhere has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none sm:min-h-9 pointer-coarse:min-h-11',
 										category === option[0] ? 'text-foreground' : 'text-muted-foreground'
 									]}
 								>
@@ -368,10 +413,13 @@
 						<Textarea
 							class="min-h-28"
 							bind:value={message}
+							dir="auto"
 							maxlength={config.max_message_characters}
-							placeholder={category === 'idea'
-								? m.feedback_idea_placeholder()
-								: m.feedback_message_placeholder()}
+							placeholder={category === 'question'
+								? m.founder_question()
+								: category === 'idea'
+									? m.feedback_idea_placeholder()
+									: m.feedback_message_placeholder()}
 							aria-label={m.feedback_message()}
 							required
 						/>
@@ -425,8 +473,13 @@
 									{m.feedback_screenshot_privacy()}
 								</p>
 							</div>
-						{:else if shot}
-							<Button type="button" variant="outline" size="sm" onclick={markAgain}>
+						{:else if shot || hosted}
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onclick={shot ? markAgain : captureScreenshot}
+							>
 								<ThemeIcon role="image" class="size-4" />
 								{m.feedback_screenshot()}
 							</Button>
@@ -435,45 +488,57 @@
 							<p class="text-xs text-destructive">{screenshotError}</p>
 						{/if}
 
-						<div class="space-y-2">
-							<label class="flex cursor-pointer items-start gap-3">
-								<Checkbox
-									class="mt-0.5"
-									checked={!!diagnosticsPreview}
-									onCheckedChange={(checked) => {
-										diagnosticsPreview = checked
-											? feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '')
-											: null;
-									}}
-								/>
-								<span>
-									<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
-									<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
-										{#if recentProblems > 0}
-											{m.feedback_diagnostics_recent({ count: recentProblems })}
-										{:else}
-											{m.feedback_diagnostics_summary()}
-										{/if}
+						{#if !hosted || category === 'bug' || diagnosticsPreview}
+							<div class="space-y-2">
+								<label class="flex cursor-pointer items-start gap-3">
+									<Checkbox
+										class="mt-0.5"
+										checked={!!diagnosticsPreview}
+										onCheckedChange={(checked) => {
+											diagnosticsPreview = checked
+												? feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '')
+												: null;
+										}}
+									/>
+									<span>
+										<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
+										<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
+											{#if recentProblems > 0}
+												{m.feedback_diagnostics_recent({ count: recentProblems })}
+											{:else}
+												{m.feedback_diagnostics_summary()}
+											{/if}
+										</span>
 									</span>
-								</span>
-							</label>
-							{#if diagnosticsPreview}
-								<Disclosure
-									summary={m.feedback_diagnostics_preview()}
-									class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
-								>
-									<pre
-										class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
-											diagnosticsPreview,
-											null,
-											2
-										)}</pre>
-								</Disclosure>
-							{/if}
-						</div>
+								</label>
+								{#if diagnosticsPreview}
+									<Disclosure
+										summary={m.feedback_diagnostics_preview()}
+										class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
+									>
+										<pre
+											class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
+												diagnosticsPreview,
+												null,
+												2
+											)}</pre>
+									</Disclosure>
+								{/if}
+							</div>
+						{/if}
 					</div>
 				</fieldset>
-				{#if error}<InlineNotice tone="error" message={error} />{/if}
+				{#if hosted && config.recipient}
+					<p class="shrink-0 text-xs leading-5 wrap-anywhere text-muted-foreground" dir="auto">
+						{workspaceCtx.currentWorkspace?.id
+							? m.founder_recipient({ recipient: config.recipient })
+							: m.founder_recipient_no_workspace({ recipient: config.recipient })}
+					</p>
+				{/if}
+				{#if error}
+					<InlineNotice tone="error"><span dir="auto">{error}</span></InlineNotice>
+					{#if hosted}{@render directEmail()}{/if}
+				{/if}
 				<Dialog.Footer class="shrink-0 border-t pt-3">
 					<Button
 						type="button"
@@ -488,7 +553,13 @@
 								icon="loading"
 								class="me-2 size-4 animate-spin motion-reduce:animate-none"
 							/>{/if}
-						{sending ? m.feedback_sending() : m.feedback_send()}
+						{hosted
+							? sending
+								? m.founder_sending()
+								: m.founder_send()
+							: sending
+								? m.feedback_sending()
+								: m.feedback_send()}
 					</Button>
 				</Dialog.Footer>
 			</form>

@@ -63,12 +63,12 @@ func TestDiscordReportSaysWhoSentIt(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
-	service := NewService(db, Config{Enabled: true, Recipient: "Team"},
+	service := NewService(db, Config{Hosted: true, Enabled: true, Recipient: "Team"},
 		&DiscordDestination{webhookURL: server.URL, client: server.Client()})
 	require.True(t, service.PublicConfig().IncludesSender)
 
 	deliver := func(userID, workspaceID string) map[string]string {
-		id, err := service.Enqueue(t.Context(), Report{Category: "idea", Message: "Hi", UserID: userID, WorkspaceID: workspaceID})
+		id, err := service.Enqueue(t.Context(), Report{Category: "question", Message: "Can I edit a scheduled post?", UserID: userID, WorkspaceID: workspaceID})
 		require.NoError(t, err)
 		var job models.Job
 		require.NoError(t, db.NewSelect().Model(&job).Where("id = ?", id).Scan(t.Context()))
@@ -77,12 +77,16 @@ func TestDiscordReportSaysWhoSentIt(t *testing.T) {
 		var sent struct {
 			AllowedMentions map[string][]string `json:"allowed_mentions"`
 			Embeds          []struct {
-				Fields []struct{ Name, Value string } `json:"fields"`
+				Title       string                         `json:"title"`
+				Description string                         `json:"description"`
+				Fields      []struct{ Name, Value string } `json:"fields"`
 			} `json:"embeds"`
 		}
 		require.NoError(t, json.Unmarshal(body, &sent))
 		require.Equal(t, map[string][]string{"parse": {}}, sent.AllowedMentions)
 		require.Len(t, sent.Embeds, 1)
+		require.Equal(t, "Cloud message for Rodrigo · Question", sent.Embeds[0].Title)
+		require.Equal(t, "Can I edit a scheduled post?", sent.Embeds[0].Description)
 		fields := map[string]string{}
 		for _, field := range sent.Embeds[0].Fields {
 			fields[field.Name] = field.Value

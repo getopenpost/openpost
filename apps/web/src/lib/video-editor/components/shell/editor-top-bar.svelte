@@ -161,7 +161,7 @@
 {#snippet helpItems()}
 	{@render item('editor.shortcuts', m.common_keyboard_shortcuts())}
 	{@render item('editor.settings', m.video_editor_settings_title())}
-	{@render item('editor.feedback', m.feedback_open())}
+	{@render item('editor.feedback')}
 {/snippet}
 
 <EditorHeader>

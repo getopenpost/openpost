@@ -314,6 +314,14 @@ test.describe("billing recovery", () => {
     );
 
     await authenticatePage(page, auth.token);
+    await page.route(`/checkout?attempt=${attemptID}`, async (route) => {
+      const response = await route.fetch();
+      const html = await response.text();
+      await route.fulfill({
+        response,
+        body: html.replace("<head>", '<head><meta name="openpost-edition" content="cloud">'),
+      });
+    });
     await page.clock.install();
     await page.goto(`/checkout?attempt=${attemptID}`);
     await expect(page.getByRole("heading", { name: "Confirming your trial" })).toBeVisible();
@@ -324,9 +332,15 @@ test.describe("billing recovery", () => {
       await expect(delayed).toBeVisible({ timeout: 50 });
     }).toPass({ timeout: 20_000, intervals: [20] });
 
+    await page.getByRole("button", { name: "Message Rodrigo" }).click();
+    const message = page.getByRole("dialog", { name: "Message Rodrigo" });
+    await expect(message).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(message).not.toBeVisible();
     confirmed = true;
     await page.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Your trial is ready" })).toBeVisible();
+    await expect(page.getByText(/founder of OpenPost/)).toBeVisible();
     // A second open would start another Paddle subscription for the same checkout.
     expect((await paddleState(page)).opens).toBe(1);
   });

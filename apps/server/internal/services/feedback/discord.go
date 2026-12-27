@@ -42,11 +42,16 @@ type discordEmbedField struct {
 }
 
 func (d *DiscordDestination) Deliver(ctx context.Context, report Report) error {
+	category := strings.ToUpper(report.Category[:1]) + report.Category[1:]
+	title := category + " report"
+	if report.hosted {
+		title = "Cloud message for Rodrigo · " + category
+	}
 	payload := discordWebhookPayload{
 		Username:        "OpenPost feedback",
 		AllowedMentions: discordMentions{Parse: []string{}},
 		Embeds: []discordEmbed{{
-			Title:       strings.ToUpper(report.Category[:1]) + report.Category[1:] + " report",
+			Title:       title,
 			Description: report.Message,
 			Fields: append(senderFields(report),
 				discordEmbedField{Name: "OpenPost version", Value: report.AppVersion, Inline: true},

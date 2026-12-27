@@ -120,3 +120,34 @@ func TestZernioInstanceSettingsAreWriteOnlyAndValidatedTogether(t *testing.T) {
 	_, err = svc.Save(ctx, "admin", []Update{{Key: networks, Value: new("")}})
 	require.NoError(t, err)
 }
+
+func TestSelfHostPreservesDormantBillingOverrides(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", config.EditionSelfHost)
+	ctx := t.Context()
+	db := testdb.New(t)
+	_, err := db.NewInsert().Model(&models.User{ID: "admin", Email: "admin@example.com", PasswordHash: "hash"}).Exec(ctx)
+	require.NoError(t, err)
+	cfg := config.Load()
+	encryptor := servicecrypto.NewTokenEncryptor("settings-test-key")
+	local := NewService(db, encryptor, cfg)
+	const key = "OPENPOST_PADDLE_API_KEY"
+	encrypted, err := local.encrypt("stored-cloud-key")
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.InstanceSetting{Key: key, ValueEncrypted: encrypted, UpdatedByID: "admin"}).Exec(ctx)
+	require.NoError(t, err)
+	applied := *cfg
+	require.NoError(t, local.ApplyStored(ctx, &applied))
+	require.Equal(t, cfg.PaddleAPIKey, applied.PaddleAPIKey)
+	_, err = local.Save(ctx, "admin", []Update{
+		{Key: "OPENPOST_UPDATE_CHECK_ENABLED", Value: new("false")},
+		{Key: key, Unset: true},
+	})
+	require.ErrorAs(t, err, &ValidationError{})
+	count, err := db.NewSelect().Model((*models.InstanceSetting)(nil)).Count(ctx)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), count)
+	cloud := *cfg
+	cloud.Edition = config.EditionCloud
+	require.NoError(t, NewService(db, encryptor, &cloud).ApplyStored(ctx, &cloud))
+	require.Equal(t, "stored-cloud-key", cloud.PaddleAPIKey)
+}

@@ -74,6 +74,7 @@ func (r appReadModel) userProfileFromModel(user *models.User) *UserProfile {
 		PublicProfileVisibleFields: publicprofiles.Parse(user.PublicProfileVisibilityJSON).Fields(),
 		ComposerExperience:         normalizedComposerExperience(user.ComposerExperience),
 		IsAdmin:                    user.IsAdmin,
+		IsCloudOwner:               user.IsAdmin && r.accountPolicy.OwnerUserID != "" && user.ID == r.accountPolicy.OwnerUserID,
 		HasPassword:                hasPassword,
 		PasswordUsable:             hasPassword,
 		TermsVersion:               user.TermsVersion,

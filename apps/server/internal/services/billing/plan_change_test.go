@@ -225,6 +225,9 @@ func TestPlanChangeRefusals(t *testing.T) {
 		{
 			name: "administrator plan", planID: "agency", period: "monthly", status: paddle.SubscriptionStatusActive, problem: PlanChangeUnavailable, message: "no paid plan",
 			arrange: func(t *testing.T, f *planChangeFixture) {
+				// An admin plan is only valid on an organization without a provider subscription.
+				_, err := f.db.ExecContext(t.Context(), "DELETE FROM billing_subscriptions WHERE organization_id='org-1'")
+				require.NoError(t, err)
 				require.NoError(t, UpsertAdminSubscription(t.Context(), f.db, "org-1", "team", planChangeNow.Add(time.Minute)))
 			},
 		},

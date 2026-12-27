@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -72,12 +73,12 @@ func (h *IngestHandler) RegisterRoutes(api huma.API) {
 		Tags:         []string{"Diagnostics"},
 		MaxBodyBytes: maxIngestRequestBytes,
 		Errors:       []int{400, 422, 429, 503},
-	}, func(_ context.Context, input *IngestDiagnosticsInput) (*IngestDiagnosticsOutput, error) {
-		return h.ingest(input)
+	}, func(ctx context.Context, input *IngestDiagnosticsInput) (*IngestDiagnosticsOutput, error) {
+		return h.ingest(ctx, input)
 	})
 }
 
-func (h *IngestHandler) ingest(input *IngestDiagnosticsInput) (*IngestDiagnosticsOutput, error) {
+func (h *IngestHandler) ingest(ctx context.Context, input *IngestDiagnosticsInput) (*IngestDiagnosticsOutput, error) {
 	if h == nil || h.ingester == nil || !h.ingester.IngestEnabled() {
 		return nil, huma.Error503ServiceUnavailable("diagnostics ingest is not enabled")
 	}
@@ -118,8 +119,11 @@ func (h *IngestHandler) ingest(input *IngestDiagnosticsInput) (*IngestDiagnostic
 	if err := diagnostics.ValidateReport(report); err != nil {
 		return nil, huma.Error400BadRequest("invalid diagnostic report")
 	}
-	if !h.ingester.Accept(report) {
-		return nil, huma.Error429TooManyRequests("diagnostics quota reached; backing off")
+	if err := h.ingester.Accept(ctx, report); err != nil {
+		if errors.Is(err, diagnostics.ErrIngestQuota) {
+			return nil, huma.Error429TooManyRequests("diagnostics quota reached; backing off")
+		}
+		return nil, huma.Error503ServiceUnavailable("diagnostics storage unavailable")
 	}
 	h.ingester.ForwardAsync(report)
 	output := &IngestDiagnosticsOutput{}

@@ -79,7 +79,7 @@ func (h *FeedbackHandler) registerConversation(api huma.API) {
 	send := operation("send-founder-message", http.MethodPost, "", "Send a message to the founder")
 	send.MaxBodyBytes = maxFeedbackRequestBytes
 	send.Errors = []int{400, 409, 413, 429, 503}
-	send.Description = "Queues a message in your own conversation. Your name, current workspace name and any screenshot or diagnostics you select are shared with the founder on Discord."
+	send.Description = "Sends a private message to the founder. Optional attachments require a configured conversation bridge."
 	huma.Register(api, send, h.sendFounderMessage)
 }
 

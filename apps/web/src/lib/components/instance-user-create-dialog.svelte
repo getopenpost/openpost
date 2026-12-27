@@ -5,7 +5,6 @@
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import * as Dialog from '@openpost/ui/components/dialog';
-	import * as Select from '@openpost/ui/components/select';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,27 +18,17 @@
 		onOpenChange: (open: boolean) => void;
 	}
 
-	const planOptions = [
-		{ value: '', label: m.settings_instance_create_account_no_plan() },
-		{ value: 'founder', label: m.settings_plan_founder() },
-		{ value: 'team', label: m.settings_plan_team() },
-		{ value: 'agency', label: m.settings_plan_agency() }
-	];
-
 	let { open, onOpenChange }: Props = $props();
 
 	let email = $state('');
 	let displayName = $state('');
 	let password = $state('');
-	let planID = $state('');
-	let workspaceName = $state('');
 	let saving = $state(false);
 	let error = $state('');
 	let created = $state<{ email: string; password: string } | null>(null);
 	let copied = $state(false);
 	let requestSequence = 0;
 
-	const planLabel = $derived(planOptions.find((plan) => plan.value === planID)?.label ?? '');
 	const canSubmit = $derived(email.trim() !== '' && password.length >= 12 && !saving);
 
 	function generatePassword() {
@@ -53,8 +42,6 @@
 		email = '';
 		displayName = '';
 		password = '';
-		planID = '';
-		workspaceName = '';
 		saving = false;
 		error = '';
 		created = null;
@@ -77,9 +64,7 @@
 				body: {
 					email: email.trim(),
 					password,
-					display_name: displayName.trim() || undefined,
-					plan_id: planID || undefined,
-					workspace_name: workspaceName.trim() || undefined
+					display_name: displayName.trim() || undefined
 				}
 			});
 			if (apiError || !data) {
@@ -198,31 +183,6 @@
 						{m.settings_instance_create_account_password_hint()}
 					</p>
 				</div>
-				<div class="space-y-2">
-					<Label for="create-account-plan">{m.common_plan()}</Label>
-					<Select.Root type="single" bind:value={planID}>
-						<Select.Trigger id="create-account-plan" class="w-full">
-							{planLabel}
-						</Select.Trigger>
-						<Select.Content>
-							{#each planOptions as plan (plan.value)}
-								<Select.Item value={plan.value} label={plan.label}>{plan.label}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
-				{#if planID}
-					<div class="space-y-2">
-						<Label for="create-account-workspace">{m.common_workspace_name()}</Label>
-						<Input
-							id="create-account-workspace"
-							autocomplete="off"
-							maxlength={100}
-							placeholder={m.common_optional()}
-							bind:value={workspaceName}
-						/>
-					</div>
-				{/if}
 
 				{#if error}
 					<InlineNotice tone="error" message={error} />

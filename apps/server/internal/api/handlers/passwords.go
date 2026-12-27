@@ -26,6 +26,7 @@ import (
 const passwordResetTTL = time.Hour
 
 type AccountPolicy struct {
+	OwnerUserID    string
 	Required       bool
 	TermsURL       string
 	PrivacyURL     string

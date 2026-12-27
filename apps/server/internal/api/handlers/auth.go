@@ -280,6 +280,7 @@ type UserProfile struct {
 	PublicProfileEnabled       bool      `json:"public_profile_enabled" doc:"Whether the public activity profile is visible"`
 	PublicProfileVisibleFields []string  `json:"public_profile_visible_fields" doc:"Optional account fields visible while the public profile is enabled"`
 	ComposerExperience         string    `json:"composer_experience" enum:"specialized,unified" doc:"Preferred composer experience"`
+	IsCloudOwner               bool      `json:"is_cloud_owner,omitempty" doc:"Explicitly provisioned Cloud owner"`
 	IsAdmin                    bool      `json:"is_admin" doc:"Whether this user can manage instance-level settings"`
 	TermsVersion               string    `json:"terms_version,omitempty" doc:"Terms version accepted by the user"`
 	PrivacyVersion             string    `json:"privacy_version,omitempty" doc:"Privacy version acknowledged by the user"`

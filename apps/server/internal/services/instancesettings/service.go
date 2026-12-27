@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,6 +73,22 @@ func (s *Service) CaptureRuntime(cfg *config.Config) {
 	s.runtime = managedSnapshot(cfg)
 }
 
+func (s *Service) supports(definition config.ManagedSettingDefinition) bool {
+	cloud := s.fallbackConfig != nil && s.fallbackConfig.Edition == config.EditionCloud
+	switch {
+	case definition.Group == "billing":
+		return cloud
+	case definition.Key == "OPENPOST_UPDATE_CHECK_ENABLED":
+		return !cloud
+	default:
+		return true
+	}
+}
+
+func (s *Service) isOwner(userID string) bool {
+	return userID != "" && s.fallbackConfig != nil && s.fallbackConfig.OwnerUserID == userID
+}
+
 // ApplyStored applies encrypted administrator overrides after environment and
 // default configuration has loaded. Removing an override restores that
 // original environment or default fallback on the next restart.
@@ -85,9 +102,6 @@ func (s *Service) ApplyStored(ctx context.Context, cfg *config.Config) error {
 	var canonicalRows []models.InstanceSetting
 	for _, row := range rows {
 		canonicalKey, isLegacy := config.CanonicalManagedSettingKey(row.Key)
-		if _, ok := config.ManagedSettingDefinitionFor(canonicalKey); !ok {
-			continue
-		}
 		if !isLegacy {
 			canonicalRows = append(canonicalRows, row)
 			continue
@@ -113,6 +127,14 @@ func (s *Service) ApplyStored(ctx context.Context, cfg *config.Config) error {
 }
 
 func (s *Service) List(ctx context.Context) ([]State, error) {
+	return s.list(ctx, true)
+}
+
+func (s *Service) ListForAdmin(ctx context.Context, userID string) ([]State, error) {
+	return s.list(ctx, s.isOwner(userID))
+}
+
+func (s *Service) list(ctx context.Context, includeBilling bool) ([]State, error) {
 	rows, err := s.listRows(ctx)
 	if err != nil {
 		return nil, err
@@ -121,9 +143,6 @@ func (s *Service) List(ctx context.Context) ([]State, error) {
 	storedValues := make(map[string]string, len(rows))
 	for _, row := range rows {
 		canonicalKey, isLegacy := config.CanonicalManagedSettingKey(row.Key)
-		if _, ok := config.ManagedSettingDefinitionFor(canonicalKey); !ok {
-			continue
-		}
 		if isLegacy {
 			if _, hasCanonical := stored[canonicalKey]; hasCanonical {
 				continue
@@ -140,6 +159,9 @@ func (s *Service) List(ctx context.Context) ([]State, error) {
 	definitions := config.ManagedSettingDefinitions()
 	states := make([]State, 0, len(definitions))
 	for _, definition := range definitions {
+		if !s.supports(definition) || (definition.Group == "billing" && !includeBilling) {
+			continue
+		}
 		state := State{Definition: definition, Source: "default"}
 		desired := s.fallback[definition.Key]
 		if environmentSource, configured := config.ManagedEnvironmentSource(definition.Key); configured {
@@ -168,7 +190,7 @@ func (s *Service) Save(ctx context.Context, userID string, updates []Update) (bo
 	if len(updates) == 0 {
 		return false, ValidationError{Message: "at least one setting update is required"}
 	}
-	if err := s.validateUpdates(updates); err != nil {
+	if err := s.validateUpdates(userID, updates); err != nil {
 		return false, err
 	}
 	if err := s.validateCandidate(ctx, updates); err != nil {
@@ -180,12 +202,12 @@ func (s *Service) Save(ctx context.Context, userID string, updates []Update) (bo
 	return s.hasPendingRestart(ctx)
 }
 
-func (s *Service) validateUpdates(updates []Update) error {
+func (s *Service) validateUpdates(userID string, updates []Update) error {
 	seen := make(map[string]struct{}, len(updates))
 	for i := range updates {
 		updates[i].Key = strings.TrimSpace(updates[i].Key)
 		definition, ok := config.ManagedSettingDefinitionFor(updates[i].Key)
-		if !ok {
+		if !ok || !s.supports(definition) || (definition.Group == "billing" && !s.isOwner(userID)) {
 			return ValidationError{Key: updates[i].Key, Message: "is not an administrator-managed setting"}
 		}
 		if _, duplicate := seen[updates[i].Key]; duplicate {
@@ -281,6 +303,9 @@ func (s *Service) validateCandidate(ctx context.Context, updates []Update) error
 		candidate = &copied
 	}
 	for _, definition := range config.ManagedSettingDefinitions() {
+		if !s.supports(definition) {
+			continue
+		}
 		if err := candidate.ApplyManagedValue(definition.Key, candidateValues[definition.Key]); err != nil {
 			return ValidationError{Key: definition.Key, Message: err.Error()}
 		}
@@ -298,9 +323,6 @@ func (s *Service) applyRowsToCandidate(rows []models.InstanceSetting, target map
 			if isLegacy != wantLegacy {
 				continue
 			}
-			if _, ok := config.ManagedSettingDefinitionFor(canonicalKey); !ok {
-				continue
-			}
 			value, err := s.decrypt(row)
 			if err != nil {
 				return err
@@ -316,7 +338,12 @@ func (s *Service) listRows(ctx context.Context) ([]models.InstanceSetting, error
 	if err := s.db.NewSelect().Model(&rows).Order("key ASC").Scan(ctx); err != nil {
 		return nil, fmt.Errorf("failed to list instance settings: %w", err)
 	}
-	return rows, nil
+	// Keep dormant overrides intact if the installation changes editions.
+	return slices.DeleteFunc(rows, func(row models.InstanceSetting) bool {
+		key, _ := config.CanonicalManagedSettingKey(row.Key)
+		definition, ok := config.ManagedSettingDefinitionFor(key)
+		return !ok || !s.supports(definition)
+	}), nil
 }
 
 func (s *Service) encrypt(value string) ([]byte, error) {

@@ -65,7 +65,7 @@ func TestReceiverGroupsStartupLoop(t *testing.T) {
 		started := time.Now()
 		for range 5 {
 			r.FirstSeen, r.LastSeen = time.Now(), time.Now()
-			require.True(t, in.Accept(r))
+			require.NoError(t, in.Accept(t.Context(), r))
 			in.ForwardAsync(r)
 			time.Sleep(61 * time.Second)
 		}
@@ -97,16 +97,16 @@ func TestReceiverGroupsConcurrentArrivalsWithoutBypassingQuotas(t *testing.T) {
 		for range 2 {
 			for range 30 {
 				go func() {
-					if in.Accept(r) {
+					if in.Accept(t.Context(), r) == nil {
 						in.ForwardAsync(r)
 					}
 				}()
 			}
 			synctest.Wait()
-			require.False(t, in.Accept(r))
+			require.ErrorIs(t, in.Accept(t.Context(), r), ErrIngestQuota)
 			time.Sleep(time.Minute)
 		}
-		require.False(t, in.Accept(r), "repeats still consume the hourly installation quota")
+		require.ErrorIs(t, in.Accept(t.Context(), r), ErrIngestQuota, "repeats still consume the hourly installation quota")
 		time.Sleep(9 * time.Minute)
 		synctest.Wait()
 		require.Equal(t, []string{"POST /hooks/1/token?wait=true 1", "PATCH /hooks/1/token/messages/123456789012345678 60"}, rec.requests())

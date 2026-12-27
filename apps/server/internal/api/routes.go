@@ -71,6 +71,9 @@ import (
 )
 
 type RouteDeps struct {
+	OwnerPostHogSecret           string
+	OwnerEvaluator               ai.Evaluator
+	OwnerModel                   string
 	PublicationPreflight         *publicationpreflight.Service
 	PublicationHandlers          *PublicationHandlers
 	AccountFeatures              *accountfeatures.Service
@@ -374,6 +377,8 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	handlers.NewNotificationHandler(deps.DB, deps.Authenticator, deps.NotificationService).RegisterRoutes(api)
 	growthHandler := handlers.NewGrowthHandler(deps.GrowthService, deps.Authenticator)
 	growthHandler.RegisterRoutes(api)
+	handlers.RegisterOwnerPostHog(api, deps.DB, deps.Edition, deps.OwnerPostHogSecret)
+	handlers.RegisterOwner(api, deps.DB, deps.Authenticator, deps.Edition, deps.AccountPolicy.OwnerUserID, deps.BillingService, deps.FeedbackService, deps.OwnerEvaluator, deps.OwnerModel)
 	handlers.RegisterProviderHealth(api, deps.DB, deps.Authenticator, deps.Edition)
 	handlers.NewInstanceAdminHandler(
 		deps.DB,
@@ -381,6 +386,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.AuthService,
 		deps.SessionService,
 		deps.FrontendURL,
+		deps.AccountPolicy.OwnerUserID,
 	).RegisterRoutes(api)
 	handlers.NewInstanceSettingsHandler(deps.InstanceSettingsService, deps.DB, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewAIPromptHandler(deps.AIPromptService, deps.DB, deps.Authenticator).RegisterRoutes(api)

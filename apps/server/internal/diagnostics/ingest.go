@@ -2,7 +2,9 @@ package diagnostics
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,6 +13,8 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/discordwebhook"
+	"github.com/openpost/backend/internal/services/ownerissues"
+	"github.com/uptrace/bun"
 )
 
 const (
@@ -28,6 +32,7 @@ const (
 // URL is a secret: it comes only from the environment and is never logged,
 // exposed in API responses, or committed.
 type IngestConfig struct {
+	DB                *bun.DB
 	Enabled           bool
 	DiscordWebhookURL string
 	// PerMinute caps accepted reports globally across installations.
@@ -76,6 +81,7 @@ func NewIngester(config IngestConfig) *Ingester {
 	}
 	return &Ingester{
 		config: IngestConfig{
+			DB:                     config.DB,
 			Enabled:                config.Enabled && strings.TrimSpace(config.DiscordWebhookURL) != "",
 			DiscordWebhookURL:      strings.TrimSpace(config.DiscordWebhookURL),
 			PerMinute:              perMinute,
@@ -99,17 +105,51 @@ func (in *Ingester) IngestEnabled() bool {
 	return in.config.Enabled
 }
 
-// Accept validates one inbound report and applies abuse quotas. It returns
-// false for invalid, over-quota, or disabled ingest without logging the
-// report contents.
-func (in *Ingester) Accept(report Report) bool {
-	if in == nil {
-		return false
-	}
+var ErrIngestQuota = errors.New("diagnostics quota reached")
+
+// Accept applies quotas before storing an anonymized report. Discord remains
+// available for alerts if the receiver's database is temporarily unavailable.
+func (in *Ingester) Accept(ctx context.Context, report Report) error {
 	if err := ValidateReport(report); err != nil {
-		return false
+		return err
 	}
 	now := in.now().UTC()
+	if !in.admit(report.InstallationID, now) {
+		return ErrIngestQuota
+	}
+	if in.config.DB == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if err := ownerissues.RecordSample(ctx, in.config.DB, issueSample(report), report.InstallationID, now); err != nil {
+		log.Print("diagnostic report storage failed")
+		in.ForwardAsync(report)
+		return err
+	}
+	return nil
+}
+
+func issueSample(r Report) ownerissues.Input {
+	title, _ := diagnosticAdvice(r)
+	priority := "normal"
+	if r.ErrorCode == CodeStartupFailed || r.ErrorCode == CodeHTTPPanic || r.ErrorCode == CodeWorkerPanic {
+		priority = "high"
+	}
+	operation := r.Operation
+	if containsSensitiveString(operation) {
+		operation = ""
+	}
+	if containsSensitiveString(r.Version) {
+		r.Version = ""
+	}
+	summary := strings.Join(strings.Fields(strings.Join([]string{r.Surface, r.HTTPMethod, operation, r.Provider, r.ErrorKind}, " ")), " ")
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join([]string{r.Surface, r.HTTPMethod, r.Operation, r.ErrorCode, r.ErrorKind, r.Provider}, "|"))))
+	return ownerissues.Input{Source: "diagnostic", DedupeKey: key, Title: title, Summary: summary,
+		Category: r.ErrorCode, Priority: priority, Version: r.Version, Occurrences: r.OccurrenceCount, FirstSeen: r.FirstSeen, LastSeen: r.LastSeen}
+}
+
+func (in *Ingester) admit(installation string, now time.Time) bool {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	if !in.config.Enabled {
@@ -126,16 +166,16 @@ func (in *Ingester) Accept(report Report) bool {
 		in.hourStart = now.Truncate(time.Hour)
 		clear(in.perInstall)
 	}
-	if in.perInstall[report.InstallationID] >= in.config.PerInstallationPerHour {
+	if in.perInstall[installation] >= in.config.PerInstallationPerHour {
 		return false
 	}
 	if len(in.perInstall) >= maxIngestInstallations {
-		if _, known := in.perInstall[report.InstallationID]; !known {
+		if _, known := in.perInstall[installation]; !known {
 			return false
 		}
 	}
 	in.minuteCount++
-	in.perInstall[report.InstallationID]++
+	in.perInstall[installation]++
 	return true
 }
 

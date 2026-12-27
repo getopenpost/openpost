@@ -32,6 +32,7 @@ const (
 )
 
 type InstanceAdminHandler struct {
+	ownerID       string
 	db            *bun.DB
 	authenticator middleware.Authenticator
 	authService   *auth.Service
@@ -170,9 +171,10 @@ func NewInstanceAdminHandler(
 	authenticator middleware.Authenticator,
 	authService *auth.Service,
 	sessionService *sessions.Service,
-	frontendURL string,
+	frontendURL, ownerID string,
 ) *InstanceAdminHandler {
 	return &InstanceAdminHandler{
+		ownerID:       ownerID,
 		db:            db,
 		authenticator: authenticator,
 		authService:   authService,
@@ -496,6 +498,9 @@ func (h *InstanceAdminHandler) createUser(ctx context.Context, input *CreateInst
 	if err := requireBrowserSessionInstanceAdmin(ctx, h.db); err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(input.Body.PlanID) != "" && !isOwnerSession(ctx, h.ownerID) {
+		return nil, huma.Error403Forbidden("Cloud owner session required")
+	}
 	result, err := accountprovisioning.Provision(ctx, h.db, h.authService, accountprovisioning.Input{
 		Email:         input.Body.Email,
 		Password:      input.Body.Password,
@@ -523,6 +528,9 @@ func (h *InstanceAdminHandler) createUser(ctx context.Context, input *CreateInst
 }
 
 func (h *InstanceAdminHandler) setUserPlan(ctx context.Context, input *SetUserPlanInput) (*SetUserPlanOutput, error) {
+	if !isOwnerSession(ctx, h.ownerID) {
+		return nil, huma.Error403Forbidden("Cloud owner session required")
+	}
 	if err := requireBrowserSessionInstanceAdmin(ctx, h.db); err != nil {
 		return nil, err
 	}
@@ -556,6 +564,9 @@ func (h *InstanceAdminHandler) setUserPlan(ctx context.Context, input *SetUserPl
 	}
 
 	if err := billing.UpsertAdminSubscription(ctx, h.db, organizationID, planID, h.now()); err != nil {
+		if errors.Is(err, billing.ErrProviderSubscription) {
+			return nil, huma.Error409Conflict("provider subscription already exists")
+		}
 		return nil, huma.Error500InternalServerError("failed to set user plan")
 	}
 
@@ -588,21 +599,18 @@ func (h *InstanceAdminHandler) removeUserPlanOverride(ctx context.Context, userI
 }
 
 func (h *InstanceAdminHandler) resolvePersonalOrganizationID(ctx context.Context, userID string) (string, error) {
-	var organizationID string
-	err := h.db.NewSelect().
-		Model((*models.Organization)(nil)).
-		Column("id").
-		Where("created_by = ?", userID).
-		OrderExpr("created_at ASC").
-		Limit(1).
-		Scan(ctx, &organizationID)
-	if err == sql.ErrNoRows {
-		return "", huma.Error404NotFound("user has no personal organization")
-	}
+	var ids []string
+	err := h.db.NewRaw("SELECT organization_id FROM organization_members WHERE user_id=? AND role='owner' LIMIT 2", userID).Scan(ctx, &ids)
 	if err != nil {
 		return "", huma.Error500InternalServerError("failed to resolve user organization")
 	}
-	return organizationID, nil
+	if len(ids) == 0 {
+		return "", huma.Error404NotFound("user has no personal organization")
+	}
+	if len(ids) > 1 {
+		return "", huma.Error409Conflict("choose an organization in the owner console")
+	}
+	return ids[0], nil
 }
 
 func (h *InstanceAdminHandler) createImpersonationLink(

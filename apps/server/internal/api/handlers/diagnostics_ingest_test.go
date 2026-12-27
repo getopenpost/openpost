@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/diagnostics"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 )
 
@@ -42,6 +43,18 @@ func ingestTestBody(t *testing.T) []byte {
 	})
 	require.NoError(t, err)
 	return body
+}
+
+func TestIngestHandlerStorageFailureIsNotAQuota(t *testing.T) {
+	db := testdb.New(t)
+	e := newIngestTestAPI(diagnostics.NewIngester(diagnostics.IngestConfig{Enabled: true, DB: db, DiscordWebhookURL: "https://discord.example/hooks"}))
+	_, err := db.ExecContext(t.Context(), "ALTER TABLE owner_issue_samples RENAME TO unavailable_samples")
+	require.NoError(t, err)
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/diagnostics/ingest", bytes.NewReader(ingestTestBody(t)))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	e.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 }
 
 func TestIngestHandlerAcceptsAnonymousValidReport(t *testing.T) {

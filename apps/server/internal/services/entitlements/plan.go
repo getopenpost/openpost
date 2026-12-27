@@ -45,4 +45,6 @@ SELECT EXISTS (
   WHERE w.id = $1
     AND s.provider = ANY ($3)
     AND LOWER(s.status) IN ('active', 'trialing', 'past_due')
+  UNION ALL SELECT 1 FROM workspaces w JOIN owner_access_grants g ON g.organization_id=w.organization_id
+  WHERE w.id=$1 AND g.expires_at>now()
 )`

@@ -726,6 +726,7 @@ const projectedUserFields = [
 ] as const satisfies readonly (keyof User)[];
 
 const optionalProjectedUserFields = [
+	'is_cloud_owner',
 	'legal_accepted_at',
 	'managed_organization_name',
 	'privacy_version',

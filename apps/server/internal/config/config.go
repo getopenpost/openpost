@@ -107,6 +107,8 @@ type Config struct {
 	PexelsAPIKey                             string
 	UnsplashAccessKey                        string
 	PixabayAPIKey                            string
+	OwnerPostHogSecret                       string
+	OwnerUserID                              string
 	FounderDiscordBotToken                   string
 	FounderDiscordChannelID                  string
 	FounderDiscordUserID                     string
@@ -349,6 +351,8 @@ func Load() *Config {
 		PexelsAPIKey:                 strings.TrimSpace(getEnvDefault("OPENPOST_PEXELS_API_KEY", "")),
 		UnsplashAccessKey:            strings.TrimSpace(getEnvDefault("OPENPOST_UNSPLASH_ACCESS_KEY", "")),
 		PixabayAPIKey:                strings.TrimSpace(getEnvDefault("OPENPOST_PIXABAY_API_KEY", "")),
+		OwnerPostHogSecret:           strings.TrimSpace(getEnvDefault("OPENPOST_OWNER_POSTHOG_SECRET", "")),
+		OwnerUserID:                  strings.TrimSpace(getEnvDefault("OPENPOST_OWNER_USER_ID", "")),
 		FounderDiscordBotToken:       strings.TrimSpace(getEnvDefault("OPENPOST_FOUNDER_DISCORD_BOT_TOKEN", "")),
 		FounderDiscordChannelID:      strings.TrimSpace(getEnvDefault("OPENPOST_FOUNDER_DISCORD_CHANNEL_ID", "")),
 		FounderDiscordUserID:         strings.TrimSpace(getEnvDefault("OPENPOST_FOUNDER_DISCORD_USER_ID", "")),
@@ -801,6 +805,12 @@ func (c *Config) ValidateRuntime() error {
 	}
 	if err := c.validateProxyAuthentication(); err != nil {
 		return err
+	}
+	if c.OwnerPostHogSecret != "" && (len(c.OwnerPostHogSecret) < 32 || c.OwnerUserID == "") {
+		return errors.New("owner PostHog webhook needs an owner ID and a secret of at least 32 bytes")
+	}
+	if c.OwnerUserID != "" && c.Edition != EditionCloud {
+		return errors.New("OPENPOST_OWNER_USER_ID requires Cloud")
 	}
 	if err := c.validateFounderChat(); err != nil {
 		return err

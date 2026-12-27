@@ -797,6 +797,7 @@
 							<div class="flex min-h-0 flex-1 flex-col">
 								{#key sequenceStore.activeTimelineKey}
 									<TimelinePanel
+										openNotes={() => layout.showLeftPanel('notes')}
 										freezeFramePending={tasks.freezingItemId !== null}
 										sceneScanPending={tasks.scanningScenes}
 										{transcriptionPendingItemIds}

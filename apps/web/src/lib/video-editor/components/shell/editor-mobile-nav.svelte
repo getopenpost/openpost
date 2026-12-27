@@ -1,5 +1,6 @@
 <!-- Phone pane switcher for the Edit workspace, hidden from the lg breakpoint. -->
 <script lang="ts">
+	import { reviewStore } from '../../review/review-store.svelte';
 	import { segments } from '@openpost/ui/motion';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -14,11 +15,12 @@
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 
 	const { layout } = getEditorShell();
-	const groups: { group: LeftRailGroup; icon: ProtectedIconRole; label: () => string }[] = [
+	const groups: { group: LeftRailGroup; icon: ProtectedIconRole | null; label: () => string }[] = [
 		{ group: 'media', icon: 'editor-media', label: m.common_media },
 		{ group: 'text', icon: 'editor-text', label: m.video_editor_tool_text },
 		{ group: 'speech', icon: 'editor-speech', label: m.video_editor_tool_speech },
-		{ group: 'effects', icon: 'editor-effects', label: m.common_effects }
+		{ group: 'effects', icon: 'editor-effects', label: m.common_effects },
+		{ group: 'notes', icon: null, label: m.compose_ai_context_notes }
 	];
 	const buttonClass =
 		'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded px-0.5 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
@@ -31,6 +33,7 @@
 	aria-label={m.video_editor_mobile_panels()}
 >
 	{#each groups as entry (entry.group)}
+		{@const count = entry.group === 'notes' ? reviewStore.openNotes.length : 0}
 		{@const active =
 			layout.mobileEditPane === 'assets' && leftGroupForPanel(layout.leftPanel) === entry.group}
 		<button
@@ -39,12 +42,19 @@
 			class={buttonClass}
 			aria-controls="video-editor-assets-panel"
 			aria-pressed={active}
+			aria-label={count ? m.video_editor_notes_count({ count }) : entry.label()}
 			onclick={() => {
 				layout.mobileEditPane = 'assets';
 				layout.openLeftGroup(entry.group);
 			}}
 		>
-			<ProtectedIcon icon={entry.icon} class="size-4" />
+			{#if entry.icon}
+				<ProtectedIcon icon={entry.icon} class="size-4" />
+			{:else}
+				<span class="flex items-center gap-0.5 tabular-nums"
+					><ThemeIcon role="feedback" class="size-4" />{count || ''}</span
+				>
+			{/if}
 			<span class="max-w-full truncate">{entry.label()}</span>
 		</button>
 	{/each}

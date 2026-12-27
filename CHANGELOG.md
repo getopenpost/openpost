@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.40.0] - 2026-12-27
+
+### Added
+
+- Delete up to 100 drafts at once in Posts. Search to narrow the list, then choose **Select drafts** and **Select all**. If a draft changed or couldn’t be deleted, it stays selected and you’ll see why. The API, CLI and MCP also support batch deletion. [Watch the demo](https://openpo.st/changelog-clips/batch-delete-drafts.mp4)
+- Sync comments on posts published outside OpenPost into Inbox for supported accounts, controlled per account under **Inbox activity** in Account Details and the post-connect feature setup dialog.
+- Receive instant Zernio v2 comment webhooks (`comment.received`, `comment.updated`, `comment.deleted`) alongside budgeted background polling for instance-managed Zernio accounts.
+- Select one YouTube channel in Analytics to see current subscribers and explore daily views, watch time, subscribers gained and lost, likes, comments and shares. (#644) [Watch the demo](https://openpo.st/changelog-clips/youtube-channel-daily-analytics.mp4)
+
 ## [9.39.0] - 2026-12-26
 
 ### Added

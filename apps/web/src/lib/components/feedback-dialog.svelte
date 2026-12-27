@@ -472,11 +472,6 @@
 						{/snippet}
 						{#if hosted}
 							{@render messageInput()}
-							<p class="text-xs leading-5 wrap-anywhere text-muted-foreground" dir="auto">
-								{workspaceCtx.currentWorkspace?.id
-									? m.founder_recipient()
-									: m.founder_recipient_no_workspace()}
-							</p>
 							{#if reattach && message.trim()}
 								<p role="status" class="text-xs text-muted-foreground">{m.founder_reattach()}</p>
 							{/if}

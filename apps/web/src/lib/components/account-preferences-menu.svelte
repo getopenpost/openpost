@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isHostedEdition } from '#lib/edition.ts';
 	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import FeedbackIcon from './feedback-icon.svelte';
 
@@ -73,20 +74,22 @@
 	<ThemeIcon role="help" class="size-4 text-muted-foreground" />{m.common_help()}
 	<ThemeIcon role="external-link" class="ms-auto size-3.5 text-muted-foreground" />
 </DropdownMenu.Item>
-<DropdownMenu.Item
-	class="min-h-9 flex-nowrap gap-3 [@media(pointer:coarse)]:min-h-11"
-	onclick={() => {
-		onNavigate?.();
-		openFeedback();
-	}}
->
-	<FeedbackIcon class="size-4 text-muted-foreground" /><span class="min-w-0 wrap-anywhere"
-		>{feedbackLabel()}</span
+{#if !isHostedEdition()}
+	<DropdownMenu.Item
+		class="min-h-9 flex-nowrap gap-3 [@media(pointer:coarse)]:min-h-11"
+		onclick={() => {
+			onNavigate?.();
+			openFeedback();
+		}}
 	>
-	<DropdownMenu.Shortcut class="shrink-0 ps-0 pointer-coarse:hidden"
-		>{formatShortcut(FEEDBACK_SHORTCUT)}</DropdownMenu.Shortcut
-	>
-</DropdownMenu.Item>
+		<FeedbackIcon class="size-4 text-muted-foreground" /><span class="min-w-0 wrap-anywhere"
+			>{feedbackLabel()}</span
+		>
+		<DropdownMenu.Shortcut class="shrink-0 ps-0 pointer-coarse:hidden"
+			>{formatShortcut(FEEDBACK_SHORTCUT)}</DropdownMenu.Shortcut
+		>
+	</DropdownMenu.Item>
+{/if}
 {#if $canInstallApp}
 	<DropdownMenu.Item
 		class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"

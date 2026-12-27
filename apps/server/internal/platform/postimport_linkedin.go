@@ -50,31 +50,13 @@ func (l *LinkedInAdapter) ListNativePosts(ctx context.Context, token string, inp
 	var result struct {
 		Elements []nativeLinkedInPost `json:"elements"`
 		Paging   struct {
-			Links []struct {
-				Rel  string `json:"rel"`
-				Href string `json:"href"`
-			} `json:"links"`
+			Links []nativeLinkedInLink `json:"links"`
 		} `json:"paging"`
 	}
 	if json.Unmarshal(body, &result) != nil {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_response", 0)
 	}
-	next := ""
-	for _, link := range result.Paging.Links {
-		if link.Rel != "next" {
-			continue
-		}
-		parsed, parseErr := url.Parse(link.Href)
-		if parseErr != nil || (parsed.Host != "" && !strings.EqualFold(parsed.Hostname(), "api.linkedin.com")) {
-			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
-		}
-		offset, parseErr := strconv.Atoi(parsed.Query().Get("start"))
-		if parseErr != nil || offset <= start || offset > 1_000_000 {
-			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
-		}
-		next = strconv.Itoa(offset)
-	}
-	page, err := nativePostContinuation(next, input.Cursor)
+	page, err := nativeLinkedInContinuation(result.Paging.Links, start, input.Cursor)
 	if err != nil {
 		return page, err
 	}
@@ -116,4 +98,28 @@ type nativeLinkedInPost struct {
 
 func nativeLinkedInOriginal(post nativeLinkedInPost, author string) bool {
 	return linkedinURNPattern.MatchString(post.ID) && post.Author == author && post.LifecycleState == "PUBLISHED" && post.Visibility == "PUBLIC" && post.PublishedAt > 0 && post.ReshareContext == nil && post.Content.ReshareContext == nil && post.Distribution.FeedDistribution != "NONE"
+}
+
+type nativeLinkedInLink struct {
+	Rel  string `json:"rel"`
+	Href string `json:"href"`
+}
+
+func nativeLinkedInContinuation(links []nativeLinkedInLink, start int, cursor string) (NativePostPage, error) {
+	next := ""
+	for _, link := range links {
+		if link.Rel != "next" {
+			continue
+		}
+		parsed, parseErr := url.Parse(link.Href)
+		if parseErr != nil || (parsed.Host != "" && !strings.EqualFold(parsed.Hostname(), "api.linkedin.com")) {
+			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
+		}
+		offset, parseErr := strconv.Atoi(parsed.Query().Get("start"))
+		if parseErr != nil || offset <= start || offset > 1_000_000 {
+			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
+		}
+		next = strconv.Itoa(offset)
+	}
+	return nativePostContinuation(next, cursor)
 }

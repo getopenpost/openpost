@@ -47,14 +47,7 @@ func (t *TikTokAdapter) ListNativePosts(ctx context.Context, token string, input
 		return NativePostPage{}, classifyNativePostError(err)
 	}
 	if result.Error.Code != "ok" {
-		status := http.StatusBadRequest
-		if isTikTokScopeDeniedCode(result.Error.Code) || result.Error.Code == "access_token_invalid" {
-			status = http.StatusForbidden
-		}
-		if result.Error.Code == "rate_limit_exceeded" {
-			status = http.StatusTooManyRequests
-		}
-		return NativePostPage{}, classifyNativePostError(&HTTPError{StatusCode: status, Code: result.Error.Code})
+		return NativePostPage{}, nativeTikTokReadError(result.Error.Code)
 	}
 	next := ""
 	if result.Data.HasMore {
@@ -98,4 +91,15 @@ func tiktokShareIdentity(rawURL string) []string {
 		return []string{id}
 	}
 	return nil
+}
+
+func nativeTikTokReadError(code string) error {
+	status := http.StatusBadRequest
+	if isTikTokScopeDeniedCode(code) || code == "access_token_invalid" {
+		status = http.StatusForbidden
+	}
+	if code == "rate_limit_exceeded" {
+		status = http.StatusTooManyRequests
+	}
+	return classifyNativePostError(&HTTPError{StatusCode: status, Code: code})
 }

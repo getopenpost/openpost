@@ -45,6 +45,7 @@ import {
 	wordsInSourceWindow
 } from './source-transcript-model';
 import {
+	fitWordsToSpeech,
 	speechInWindow,
 	storedTranscriptCoverage,
 	transcriptCoverage,
@@ -924,11 +925,14 @@ export class TranscriptionService {
 		}
 		const window = { start: job.sourceStartSeconds, end: job.sourceEndSeconds };
 		// Engines time words from the start of the decoded window; transcripts use media time.
-		const words = (windowWords ?? []).map((word) => ({
-			...word,
-			startSeconds: word.startSeconds + window.start,
-			endSeconds: word.endSeconds + window.start
-		}));
+		const words = fitWordsToSpeech(
+			(windowWords ?? []).map((word) => ({
+				...word,
+				startSeconds: word.startSeconds + window.start,
+				endSeconds: word.endSeconds + window.start
+			})),
+			speech ?? []
+		);
 		let mediaWords = words;
 		if (!resultError) {
 			try {

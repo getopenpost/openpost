@@ -20,6 +20,9 @@ const MIN_UNCOVERED_SPEECH_SECONDS = 1;
 const INCOMPLETE_SHARE = 0.1;
 const INCOMPLETE_MIN_SECONDS = 2;
 
+/** A word may reach this far past its sound before its timing is corrected. */
+const WORD_TIMING_SLACK_SECONDS = 0.3;
+
 export interface TranscriptCoverage {
 	/** Seconds of detected speech in the transcribed window. */
 	speechSeconds: number;
@@ -51,6 +54,45 @@ export function speechInWindow(
 	quietRanges: readonly SourceRange[]
 ): SourceRange[] {
 	return subtractSourceRanges([window], quietRanges);
+}
+
+/**
+ * Speech models often let the last word before a pause last until the next sentence, which hides
+ * the pause and keeps its caption on screen. Such a word gets the time its sound has. A word where
+ * the signal heard nothing keeps its timing, because it may only be spoken softly.
+ */
+export function fitWordsToSpeech<T extends { startSeconds: number; endSeconds: number }>(
+	words: readonly T[],
+	speechRanges: readonly SourceRange[]
+): T[] {
+	return words.map((word) => {
+		const sound = longestOverlap(word, speechRanges);
+		if (!sound) return word;
+		const early = sound.start - word.startSeconds > WORD_TIMING_SLACK_SECONDS;
+		const late = word.endSeconds - sound.end > WORD_TIMING_SLACK_SECONDS;
+		if (!early && !late) return word;
+		return {
+			...word,
+			startSeconds: early ? sound.start : word.startSeconds,
+			endSeconds: late ? sound.end : word.endSeconds
+		};
+	});
+}
+
+/** The stretch of speech most of the word falls in. */
+function longestOverlap(
+	word: { startSeconds: number; endSeconds: number },
+	speechRanges: readonly SourceRange[]
+): SourceRange | null {
+	let best: SourceRange | null = null;
+	let longest = 0;
+	for (const range of speechRanges) {
+		const overlap = Math.min(range.end, word.endSeconds) - Math.max(range.start, word.startSeconds);
+		if (overlap <= longest) continue;
+		longest = overlap;
+		best = range;
+	}
+	return best;
 }
 
 /** Compare transcript words with the speech the audio signal detected. */

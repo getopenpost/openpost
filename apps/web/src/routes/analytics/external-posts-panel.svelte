@@ -115,11 +115,13 @@
 				label: m.external_posts_mode_days({ days })
 			})),
 			{ value: '-1', label: m.external_posts_mode_all() }
-		].map((option) => ({
-			...option,
-			// An account that can no longer be read can still be turned off.
-			disabled: tracking?.supported === false && option.value !== 'off'
-		}))
+		]
+			.filter(({ value }) => !tracking?.updates_only || value === 'off' || value === '0')
+			.map((option) => ({
+				...option,
+				// An account that can no longer be read can still be turned off.
+				disabled: tracking?.supported === false && option.value !== 'off'
+			}))
 	);
 
 	const urlError = $derived.by(() => {
@@ -263,6 +265,9 @@
 						</InlineNotice>
 					{/if}
 
+					{#if tracking.updates_only && !blocked}
+						<p class="text-sm text-muted-foreground">{m.external_posts_telegram()}</p>
+					{/if}
 					{#if tracking.supported || tracking.enabled}
 						<div class="grid gap-3">
 							<FormField
@@ -317,7 +322,7 @@
 						</section>
 					{/if}
 
-					{#if tracking.supported && canEdit}
+					{#if tracking.supported && !tracking.updates_only && canEdit}
 						<form
 							class="grid gap-3"
 							novalidate

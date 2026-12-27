@@ -56,6 +56,15 @@
 		};
 	}
 
+	function accountDetail(account?: Schemas['AccountOverview']) {
+		if (!account || account.stale || account.status !== 'ok') return '';
+		const { members, authored_comments } = account.metrics;
+		if (members != null) return m.analytics_members_count({ count: formatValue(members) });
+		if (authored_comments != null)
+			return m.analytics_comments_written({ count: formatValue(authored_comments) });
+		return '';
+	}
+
 	const rows = $derived(
 		performance
 			.map((item) => {
@@ -109,6 +118,7 @@
 								: name(item)}
 							platform={item.platform}
 							avatarUrl={item.avatar_url}
+							detail={accountDetail(accountById.get(item.account_id))}
 						/>
 					</button>
 					{#if series && value !== null}

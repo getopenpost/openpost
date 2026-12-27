@@ -39,6 +39,23 @@ export function analyticsMetricLabel(key: string): string {
 			return m.analytics_click_rate();
 		case 'video_views':
 			return m.analytics_video_views();
+		case 'profile_views':
+			return m.analytics_profile_views();
+		case 'website_clicks':
+			return m.analytics_website_clicks();
+		case 'sends':
+			return m.analytics_sends();
+		case 'replays':
+			return m.analytics_replays();
+		case 'follows':
+			return m.compose_ai_objective_follows();
+		case 'engagement_rate':
+			return m.analytics_engagement_rate();
+		case 'skip_rate':
+			return m.analytics_skip_rate();
+		case 'completion_rate':
+			return m.analytics_completion_rate();
+		case 'total_watch_time':
 		case 'estimated_watch_time':
 			return m.analytics_watch_time();
 		case 'average_view_duration':

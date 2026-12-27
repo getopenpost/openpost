@@ -75,6 +75,28 @@ it('starts tracking with the chosen history and shows how much is measured', asy
 	await expect.element(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
 });
 
+it('offers only future posts on channels that send updates', async () => {
+	await page.viewport(320, 740);
+	const configure = vi.spyOn(externalAnalyticsAPI, 'configure').mockResolvedValue({
+		...off,
+		enabled: true,
+		updates_only: true,
+		automatic: true,
+		status: 'listening'
+	});
+	show({ ...off, updates_only: true });
+	await page.getByRole('button', { name: 'What to include' }).click();
+	expect(page.getByRole('option').elements()).toHaveLength(2);
+	await page.getByRole('option', { name: 'New posts from now on' }).click();
+	expect(configure).toHaveBeenCalledWith('workspace', 'page', {
+		enabled: true,
+		automatic: true,
+		history_days: 0
+	});
+	await expect.element(page.getByText(/Telegram sends reactions/)).toBeVisible();
+	expect(page.getByRole('textbox', { name: 'Add a post link' }).elements()).toHaveLength(0);
+});
+
 it('checks a link before sending it and keeps it when the server refuses', async () => {
 	await page.viewport(1024, 800);
 	const track = vi

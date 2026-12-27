@@ -8,7 +8,8 @@ All notable changes to this project are documented in this file.
 
 ### Added
 
-- In Analytics, paste a link to a post you published elsewhere or bring in available history from a connected account. OpenPost verifies ownership, skips duplicates and keeps the original publication date. You can also track a link through MCP. [#634](https://github.com/getopenpost/openpost/issues/634)
+- **Automatically backfill posts you published outside OpenPost.** In Analytics, choose **Include posts made elsewhere** and select the last 30, 90 or 365 days, or **All available and new posts**. OpenPost finds posts from the connected account, skips duplicates and keeps checking for new ones. No links or reposting needed. [#634](https://github.com/getopenpost/openpost/issues/634)
+- Older posts keep their original dates. You can see the metrics the network shares now and follow changes from the first reading. To track just one post, paste its link. You can also set up backfill or add a link through MCP.
 
 ## [9.43.1] - 2026-12-27
 

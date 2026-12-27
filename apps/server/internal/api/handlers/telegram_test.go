@@ -97,4 +97,19 @@ func TestTelegramConnectionCodeIsWorkspaceBoundAndReturnedOnlyAtIssuance(t *test
 	count, err := db.NewSelect().Model((*models.BotConnectionNonce)(nil)).Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+
+	// A channel has no linked account yet when its first /connect arrives.
+	telegram.RegisterWebhook(e, ingress)
+	body := `{"update_id":42,"channel_post":{"message_id":12,"chat":{"type":"channel","id":-1001},"text":"` + output.Code + `"}}`
+	webhook := httptest.NewRequestWithContext(t.Context(), http.MethodPost, telegramservice.WebhookPath, bytes.NewBufferString(body))
+	webhook.Header.Set(telegramservice.WebhookSecretHeader, "private-webhook-secret")
+	ack := httptest.NewRecorder()
+	e.ServeHTTP(ack, webhook)
+	require.Equal(t, http.StatusOK, ack.Code)
+	var event models.BotIngressEvent
+	require.NoError(t, db.NewSelect().Model(&event).Where("provider_event_id = ?", "42").Scan(t.Context()))
+	require.Equal(t, "telegram.connection_requested", event.Kind)
+	require.Equal(t, nonce.WorkspaceID, event.WorkspaceID)
+	require.Equal(t, nonce.ID, event.ConnectionNonceID)
+	require.Empty(t, event.ContentText)
 }

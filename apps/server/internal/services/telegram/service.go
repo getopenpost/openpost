@@ -115,8 +115,12 @@ func (service *Service) RegisterWebhook(e *echo.Echo, ingress *botingress.Servic
 		if err != nil {
 			return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 		}
-		if !service.ingressEventReady(request.Context(), normalized) {
+		accept, err := service.shouldAcceptEvent(request.Context(), normalized)
+		if err != nil {
 			return c.JSON(http.StatusServiceUnavailable, map[string]bool{"ok": false})
+		}
+		if !accept {
+			return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 		}
 		_, acceptErr := ingress.Accept(request.Context(), botingress.AcceptRequest{
 			Provider: "telegram", Headers: request.Header, Body: body,
@@ -135,25 +139,31 @@ func (service *Service) RegisterWebhook(e *echo.Echo, ingress *botingress.Servic
 	})
 }
 
-func (service *Service) ingressEventReady(ctx context.Context, event botingress.NormalizedEvent) bool {
+func (service *Service) shouldAcceptEvent(ctx context.Context, event botingress.NormalizedEvent) (bool, error) {
 	switch event.Kind {
 	case "telegram.connection_requested", "telegram.membership_changed":
-		return service.OperationReady(ctx, providerreadiness.OperationConnect)
+		if service.OperationReady(ctx, providerreadiness.OperationConnect) {
+			return true, nil
+		}
 	case "telegram.channel_post", "telegram.reaction_count":
-		var connection models.TelegramConnection
-		if err := service.db.NewSelect().Model(&connection).
-			Where("chat_id = ? AND chat_type = ?", strings.TrimSpace(event.SubjectReference), "channel").Scan(ctx); err != nil {
-			return false
-		}
 		var account models.SocialAccount
-		if err := service.db.NewSelect().Model(&account).
-			Where("id = ? AND is_active = ?", connection.SocialAccountID, true).Scan(ctx); err != nil || service.readiness == nil {
-			return false
+		err := service.db.NewSelect().Model(&account).
+			Join("JOIN telegram_connections AS tc ON tc.social_account_id = social_account.id").
+			Where("tc.chat_id = ? AND tc.chat_type = 'channel' AND social_account.is_active", event.SubjectReference).
+			Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			// A bot can see traffic before /connect or after disconnection. There
+			// is no destination for it, so acknowledge without storing or retrying.
+			return false, nil
 		}
-		return service.readiness.DecideAccountOperation(ctx, account, providerreadiness.OperationObservation, providerreadiness.ExecutionIntentProduction).Observable
-	default:
-		return false
+		if err != nil {
+			return false, err
+		}
+		if service.readiness != nil && service.readiness.DecideAccountOperation(ctx, account, providerreadiness.OperationObservation, providerreadiness.ExecutionIntentProduction).Observable {
+			return true, nil
+		}
 	}
+	return false, ErrProviderUnavailable
 }
 
 //nolint:gocyclo // Identity, membership, and destination permission checks remain one pre-persistence boundary.

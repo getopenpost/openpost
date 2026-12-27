@@ -57,6 +57,7 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import AccountDailyReport from './account-daily-report.svelte';
 	import Audience from './audience.svelte';
 	import BestPosts from './best-posts.svelte';
 	import ExportMenu from './export-menu.svelte';
@@ -283,8 +284,29 @@
 			? accountName(only)
 			: m.analytics_account_total({ count: queryAccountIDs.length });
 	});
+	const singleAccountID = $derived(
+		queryAccountIDs.length === 1
+			? queryAccountIDs[0]
+			: queryAccountIDs.length === 0 && scopedAccounts.length === 1
+				? scopedAccounts[0]?.id
+				: undefined
+	);
+	// Placeholder pages can still describe the previously selected account.
+	const dailyReport = $derived(
+		singleAccountID && overview?.account_daily_report?.account_id === singleAccountID
+			? overview.account_daily_report
+			: analyticsQuery.isPlaceholderData &&
+				  singleAccountID &&
+				  filterAccounts.find((account) => account.id === singleAccountID)?.platform ===
+						'youtube' &&
+				  overview?.account_daily_report
+				? overview.account_daily_report
+				: undefined
+	);
 	const hasMeasurements = $derived(
-		scopedAccounts.some((account) => Boolean(account.last_synced_at)) ||
+		Boolean(dailyReport?.days.length) ||
+			dailyReport?.current_followers != null ||
+			scopedAccounts.some((account) => Boolean(account.last_synced_at)) ||
 			contentItems.some((item) => Boolean(item.collected_at || item.last_synced_at)) ||
 			Object.values(overview?.period_totals ?? {}).some((total) => total.value != null)
 	);
@@ -744,7 +766,21 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 				</InlineNotice>
 			{/if}
 
-			{#if hasMeasurements}
+			{#if dailyReport}
+				<div class="space-y-6">
+					{#key dailyReport.account_id}
+						<AccountDailyReport
+							report={dailyReport}
+							permissionRequired={scopedAccounts[0]?.status === 'permission_required' ||
+								overview.performance?.some(
+									(item) =>
+										item.account_id === dailyReport.account_id &&
+										item.status === 'permission_required'
+								) === true}
+						/>
+					{/key}
+				</div>
+			{:else if hasMeasurements}
 				<div class="space-y-6">
 					<MeasureCards
 						{overview}
@@ -809,14 +845,14 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 					{#snippet picture()}<EmptyPicture of="analytics" />{/snippet}
 				</EmptyState>
 			{/if}
-			{#if hasMeasurements || contentItems.length > 0}
+			{#if dailyReport || hasMeasurements || contentItems.length > 0}
 				<div class="results">
 					<BestPosts
 						highlights={overview.highlights ?? []}
 						content={contentItems}
 						total={overview.content_total}
 						posts={overview.posts ?? []}
-						{measure}
+						measure={dailyReport ? 'visibility' : measure}
 						{suggested}
 						{timezone}
 						{canEdit}
@@ -830,6 +866,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						formatValue={formatCompactCount}
 					/>
 					<Networks
+						daily={Boolean(dailyReport)}
 						performance={overview.performance ?? []}
 						{accounts}
 						values={accountValues}
@@ -841,7 +878,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 				</div>
 			{/if}
 
-			{#if hasMeasurements}
+			{#if dailyReport || hasMeasurements}
 				<div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
 					{#if overview.last_synced_at && Date.parse(overview.last_synced_at) > 0}
 						<span

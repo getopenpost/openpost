@@ -7,6 +7,7 @@ import { workspaceDemo, scheduleDemo } from "./workspace-schedule";
 import { historyDemo, securityDemo } from "./history-security";
 import { mentionDemo, exportDemo } from "./mention-export";
 import { analyticsShare } from "./analytics-share";
+import { analyticsDaily } from "./analytics-daily";
 import { openClientLinks, seedConnectedAccount } from "../app/connection-link-fixture";
 import { openDisabledGrow } from "../app/find-people-fixture";
 import { repeatPostDemo } from "./repeat-post";
@@ -109,6 +110,8 @@ test("instagram-login-setup", async ({ page, request }) => {
 });
 
 test("analytics-share", async ({ page, request }) => analyticsShare(page, request, record));
+test("youtube-channel-daily-analytics", async ({ page, request }) =>
+  analyticsDaily(page, request, record));
 test("repeat-post", async ({ page, request }) => repeatPostDemo(page, request, record));
 
 async function openStudioPage(page: Page, request: APIRequestContext, path: string) {

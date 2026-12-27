@@ -11,6 +11,7 @@
 
 	type Schemas = components['schemas'];
 	let {
+		daily = false,
 		performance,
 		accounts,
 		values,
@@ -19,6 +20,7 @@
 		onselect,
 		formatValue
 	}: {
+		daily?: boolean;
 		performance: Schemas['AccountPerformance'][];
 		accounts: Schemas['AccountOverview'][];
 		/** Each measured account's values on the days of the chart above. */
@@ -57,7 +59,8 @@
 	const rows = $derived(
 		performance
 			.map((item) => {
-				const series = item.platform === 'youtube' ? undefined : values.get(item.account_id);
+				const series =
+					daily || item.platform === 'youtube' ? undefined : values.get(item.account_id);
 				const value = series ? series.reduce((sum, entry) => sum + entry, 0) : null;
 				return { item, series, value, ranked: item.platform !== 'youtube' && value !== null };
 			})
@@ -86,11 +89,11 @@
 	>
 		<div class="flex items-baseline justify-between gap-3">
 			<SectionHeading id="analytics-networks-heading">{m.analytics_by_account()}</SectionHeading>
-			<span class="text-xs text-muted-foreground">{measureLabel}</span>
+			<span class="text-xs text-muted-foreground">{daily ? m.common_posts() : measureLabel}</span>
 		</div>
 		<ul class="mt-2 divide-y divide-border">
 			{#each rows as { item, series, value } (item.account_id)}
-				{@const missing = value === null || item.platform === 'youtube' ? absence(item) : null}
+				{@const missing = !daily && value === null ? absence(item) : null}
 				<li class="network" data-testid="analytics-account-performance">
 					<button
 						type="button"
@@ -132,8 +135,12 @@
 						</span>
 					{/if}
 					<span class="value text-sm font-medium tabular-nums">
-						{value === null ? NO_VALUE : format(value)}
-						{#if measure === 'followers' && item.followers != null}
+						{daily
+							? formatValue(item.publication_count)
+							: value === null
+								? NO_VALUE
+								: format(value)}
+						{#if !daily && measure === 'followers' && item.followers != null}
 							<span class="block text-xs font-normal text-muted-foreground"
 								>{m.analytics_followers_now({ count: formatValue(item.followers) })}</span
 							>
@@ -142,7 +149,7 @@
 				</li>
 			{/each}
 		</ul>
-		{#if performance.some((item) => item.platform === 'youtube')}
+		{#if !daily && performance.some((item) => item.platform === 'youtube')}
 			<p class="mt-2 text-xs text-muted-foreground">{m.analytics_youtube_separate()}</p>
 		{/if}
 	</section>

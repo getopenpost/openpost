@@ -41,3 +41,23 @@ Screenshots show the page as the user sees it, including profile pictures, post 
 Normal logs contain job and destination failure status, not report diagnostics or provider response bodies.
 
 Signed-in users can submit up to five reports per minute. Hosted also limits incoming self-hosted reports by IP address and across all instances.
+
+## Hosted founder chat
+
+**Message Rodrigo** opens a private conversation tied to the signed-in person. It follows them across workspaces. Other workspace members cannot see it. The first message creates a Discord thread and adds the founder to it. Reply with ordinary text in that thread and OpenPost shows your reply in the conversation. The customer needs no Discord account.
+
+1. Create a dedicated Discord **text channel**. Deny View Channel to everyone except the founder, the bot and authorized support staff. Discord calls these threads public because everyone who can see the parent channel can see its threads. Never use a community channel.
+2. Install a dedicated Discord bot. Enable **Message Content Intent** in the Developer Portal. Grant View Channel, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, Embed Links and Attach Files on that channel. See [Discord permissions](https://docs.discord.com/developers/topics/permissions) and [message content](https://docs.discord.com/developers/resources/message).
+3. Enable Developer Mode in Discord, then copy the text channel ID and the founder’s _user_ ID. Set all three values on the Hosted web and worker processes and restart both.
+
+```sh
+OPENPOST_FOUNDER_DISCORD_BOT_TOKEN_FILE=/run/secrets/openpost-founder-bot
+OPENPOST_FOUNDER_DISCORD_CHANNEL_ID=123456789012345678
+OPENPOST_FOUNDER_DISCORD_USER_ID=234567890123456789
+```
+
+With a test account, send a message, reply from the configured Discord account and check the unread dot and reply in OpenPost. A second message should appear in the same thread. Only new text from that account is imported. Attachments, edits, deletions, bot messages and other staff replies do not sync back. Treat every text message you post in a customer thread as customer-visible.
+
+The worker checks recent conversations about every ten seconds and older conversations less often. It uses the message history to catch up after outages. The app keeps the text and attachment indicators until account deletion. After successful delivery, it clears the queued screenshot and diagnostics from OpenPost. Discord retains its own copy. Deleting the OpenPost account does not remove the Discord thread.
+
+Leave all three values unset to disable chat. Existing history stays readable. The web app offers a direct email link when chat is unavailable. The feedback webhook remains separate. Rotate the bot token without changing the channel or founder ID. Changing either ID blocks delivery to existing conversations to prevent forwarding private messages to a new recipient.

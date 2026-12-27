@@ -63,14 +63,16 @@ type Config struct {
 }
 
 type PublicConfig struct {
-	Enabled              bool     `json:"enabled"`
-	Recipient            string   `json:"recipient,omitempty"`
-	SupportURL           string   `json:"support_url,omitempty"`
-	AppVersion           string   `json:"app_version"`
-	MaxMessageCharacters int      `json:"max_message_characters"`
-	MaxScreenshotBytes   int      `json:"max_screenshot_bytes"`
-	DiagnosticCategories []string `json:"diagnostic_categories"`
-	IncludesSender       bool     `json:"includes_sender" doc:"Whether the recipient sees the sender's name, email and workspace"`
+	ConversationEnabled   bool     `json:"conversation_enabled,omitempty"`
+	ConversationRecipient string   `json:"conversation_recipient,omitempty"`
+	Enabled               bool     `json:"enabled"`
+	Recipient             string   `json:"recipient,omitempty"`
+	SupportURL            string   `json:"support_url,omitempty"`
+	AppVersion            string   `json:"app_version"`
+	MaxMessageCharacters  int      `json:"max_message_characters"`
+	MaxScreenshotBytes    int      `json:"max_screenshot_bytes"`
+	DiagnosticCategories  []string `json:"diagnostic_categories"`
+	IncludesSender        bool     `json:"includes_sender" doc:"Whether the recipient sees the sender's name, email and workspace"`
 }
 
 type Viewport struct {
@@ -133,6 +135,7 @@ type Destination interface {
 }
 
 type Service struct {
+	chat        *ChatDiscord
 	db          *bun.DB
 	config      Config
 	destination Destination
@@ -174,9 +177,13 @@ func (s *Service) AllowSubmission(ctx context.Context, userID string, limit int,
 	if userID == "" || limit <= 0 || window <= 0 {
 		return false, errors.New("invalid feedback rate limit")
 	}
-	windowStart := s.now().UTC().Truncate(window)
+	return allowSubmission(ctx, s.db, userID, limit, window, s.now())
+}
+
+func allowSubmission(ctx context.Context, db bun.IDB, userID string, limit int, window time.Duration, now time.Time) (bool, error) {
+	windowStart := now.UTC().Truncate(window)
 	row := &rateLimitWindow{UserID: userID, WindowStart: windowStart, RequestCount: 1}
-	result, err := s.db.NewInsert().Model(row).
+	result, err := db.NewInsert().Model(row).
 		// bun aliases the model as `rate_limit_window`. Qualify the existing-row
 		// references so Postgres can resolve them: with a table alias in place,
 		// an unqualified `request_count` in ON CONFLICT DO UPDATE is ambiguous.
@@ -192,7 +199,7 @@ func (s *Service) AllowSubmission(ctx context.Context, userID string, limit int,
 		return false, fmt.Errorf("read feedback rate limit result: %w", err)
 	}
 	if affected > 0 {
-		_, _ = s.db.NewDelete().Model((*rateLimitWindow)(nil)).
+		_, _ = db.NewDelete().Model((*rateLimitWindow)(nil)).
 			Where("window_start < ?", windowStart.Add(-24*time.Hour)).
 			Exec(ctx)
 	}
@@ -208,15 +215,21 @@ func (s *Service) PublicConfig() PublicConfig {
 			DiagnosticCategories: diagnosticCategories(),
 		}
 	}
+	recipient := ""
+	if s.ChatEnabled() {
+		recipient = "Rodrigo on Discord"
+	}
 	return PublicConfig{
-		Enabled:              s.config.Enabled,
-		Recipient:            s.config.Recipient,
-		SupportURL:           s.config.SupportURL,
-		AppVersion:           s.config.AppVersion,
-		MaxMessageCharacters: maxMessageRunes,
-		MaxScreenshotBytes:   maxScreenshotBytes,
-		DiagnosticCategories: diagnosticCategories(),
-		IncludesSender:       s.config.Enabled && !s.toOpenPost,
+		ConversationEnabled:   s.ChatEnabled(),
+		ConversationRecipient: recipient,
+		Enabled:               s.config.Enabled,
+		Recipient:             s.config.Recipient,
+		SupportURL:            s.config.SupportURL,
+		AppVersion:            s.config.AppVersion,
+		MaxMessageCharacters:  maxMessageRunes,
+		MaxScreenshotBytes:    maxScreenshotBytes,
+		DiagnosticCategories:  diagnosticCategories(),
+		IncludesSender:        s.config.Enabled && !s.toOpenPost,
 	}
 }
 

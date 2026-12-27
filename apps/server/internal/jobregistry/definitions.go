@@ -14,6 +14,8 @@ const (
 	TypeMediaCleanup            = "media_cleanup"
 	TypeStorageDelete           = "storage_delete"
 	TypeFeedbackDelivery        = "deliver_feedback"
+	TypeFounderMessage          = "deliver_founder_message"
+	TypeFeedbackChatSync        = "sync_feedback_chat"
 	TypeWaitlistNotification    = "waitlist_notification"
 	TypeYouTubeProfileSweep     = "youtube_profile_sweep"
 	TypeYouTubeProfileAccount   = "youtube_profile_account"
@@ -68,6 +70,8 @@ const (
 	ExecuteMediaCleanup          ExecutionKind = "media_cleanup"
 	ExecuteStorageDelete         ExecutionKind = "storage_delete"
 	ExecuteFeedback              ExecutionKind = "feedback"
+	ExecuteFounderMessage        ExecutionKind = "founder_message"
+	ExecuteFeedbackChatSync      ExecutionKind = "feedback_chat_sync"
 	ExecuteWaitlist              ExecutionKind = "waitlist"
 	ExecuteYouTubeProfile        ExecutionKind = "youtube_profile"
 	ExecuteAnalytics             ExecutionKind = "analytics"
@@ -222,6 +226,11 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	},
 	TypeStorageDelete:    definition(TypeStorageDelete, 10, ExecuteStorageDelete, FailureDefault, RecoveryRequeue),
 	TypeFeedbackDelivery: definition(TypeFeedbackDelivery, 3, ExecuteFeedback, FailureDefault, RecoveryRequeue),
+	TypeFounderMessage:   definition(TypeFounderMessage, 5, ExecuteFounderMessage, FailureDefault, RecoveryRequeue),
+	TypeFeedbackChatSync: {
+		Type: TypeFeedbackChatSync, DefaultMaxAttempts: 3, Recurrence: 10 * time.Second,
+		Execution: ExecuteFeedbackChatSync, Failure: FailureDefault, Recovery: RecoveryRequeue,
+	},
 	TypeAnalyticsSweep: providerReadDefinition(TypeAnalyticsSweep, 3, ExecuteAnalytics, RecoverySupersedeSweep,
 		"Analytics collection failed. OpenPost will retry when the failure is temporary.",
 		"A later analytics sweep remains queued; this sweep will not retry."),
@@ -325,6 +334,8 @@ var (
 		TypePostImportSync:          15 * time.Minute,
 		TypeMessagesSync:            2 * time.Minute,
 		TypeMessageSend:             2 * time.Minute,
+		TypeFounderMessage:          time.Minute,
+		TypeFeedbackChatSync:        45 * time.Second,
 		TypeEngagementAction:        2 * time.Minute,
 		TypeEngagementCommentTriage: 30 * time.Second,
 	}
@@ -332,6 +343,8 @@ var (
 		TypePublishPublication:      LanePublish,
 		TypeMessagesSync:            LaneInboxCollection,
 		TypeMessageSend:             LaneInboxSend,
+		TypeFounderMessage:          LaneInboxSend,
+		TypeFeedbackChatSync:        LaneInboxCollection,
 		TypeEngagementAction:        LaneInboxSend,
 		TypeEngagementReviewAction:  LaneInboxSend,
 		TypeEngagementSync:          LaneCollection,

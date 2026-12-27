@@ -73,9 +73,9 @@ const (
 	publicationBuilderUnavailableRetry = time.Minute
 	// jobFinalizationTimeout lets a finished job be recorded after its run
 	// context ends, so a brief database stall cannot strand it in processing.
-	jobFinalizationTimeout  = 15 * time.Second
-	jobAbandonGrace         = time.Minute
-	postImportSweepInterval = 15 * time.Minute
+	jobFinalizationTimeout = 15 * time.Second
+	jobAbandonGrace        = time.Minute
+	schedulingInterval     = 15 * time.Minute
 	// heartbeatFailureBudget is how long a worker keeps running without a
 	// confirmed heartbeat. Past it, recovery may already treat the lease as
 	// stale, so the worker stops rather than run beside a new owner.
@@ -199,6 +199,12 @@ func (w *BackgroundWorker) registerExecutors() {
 	add(jobregistry.ExecuteWorkflow, s.Workflows != nil, byType(s.Workflows))
 	add(jobregistry.ExecuteFeedback, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {
 		return s.Feedback.HandleDeliveryJob(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteFounderMessage, s.Feedback != nil, func(ctx context.Context, job *models.Job) error {
+		return s.Feedback.DeliverChat(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteFeedbackChatSync, s.Feedback != nil, func(ctx context.Context, _ *models.Job) error {
+		return s.Feedback.SyncChat(ctx)
 	})
 	add(jobregistry.ExecuteAnalytics, s.Analytics != nil, byType(s.Analytics))
 	add(jobregistry.ExecuteYouTubeProfile, s.YouTubeProfile != nil, byType(s.YouTubeProfile))
@@ -409,8 +415,8 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 		log.Printf("Cannot start worker: %v", err)
 		return
 	}
-	importTicker := time.NewTicker(postImportSweepInterval)
-	defer importTicker.Stop()
+	scheduleTicker := time.NewTicker(schedulingInterval)
+	defer scheduleTicker.Stop()
 	// Subscribe before the first claim so a job committed in between wakes us.
 	jobs := pgnotify.Of(w.db).Subscribe(pgnotify.ChannelJobs, w.inLane)
 	defer jobs.Close()
@@ -432,8 +438,8 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 	if len(w.jobTypes) == 0 {
 		w.ensureMediaLifecycleJobs(ctx)
 		w.ensureQueueReminderSweepJob(ctx)
-		w.enqueueDuePostImports(ctx)
 	}
+	w.scheduleDueJobs(ctx)
 	w.processDueJobs(ctx)
 
 	for {
@@ -452,8 +458,8 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 			return
 		case <-jobs.C:
 		case <-idle.C:
-		case <-importTicker.C:
-			w.enqueueDuePostImports(ctx)
+		case <-scheduleTicker.C:
+			w.scheduleDueJobs(ctx)
 		}
 		idle.Stop()
 		w.processDueJobs(ctx)
@@ -477,10 +483,16 @@ func (w *BackgroundWorker) idleWait(ctx context.Context) time.Duration {
 	return min(wait, w.interval)
 }
 
-// enqueueDuePostImports runs on the general lane only, so lanes that share
-// the same services do not sweep imports in parallel.
-func (w *BackgroundWorker) enqueueDuePostImports(ctx context.Context) {
-	if w.services.PostImports == nil || len(w.jobTypes) > 0 {
+// Only the general lane schedules work. Recheck the recurring chat poll in
+// case its initial enqueue failed while the database was unavailable.
+func (w *BackgroundWorker) scheduleDueJobs(ctx context.Context) {
+	if len(w.jobTypes) > 0 {
+		return
+	}
+	if w.feedbackChatEnabled() {
+		w.ensureFeedbackChatSync(ctx)
+	}
+	if w.services.PostImports == nil {
 		return
 	}
 	if _, err := w.services.PostImports.EnqueueDue(ctx); err != nil {
@@ -790,7 +802,9 @@ func (w *BackgroundWorker) handleLockedJob(ctx context.Context, job *models.Job)
 		w.finishFailedJob(finalizeCtx, job, processErr)
 		return
 	}
-	if definition, ok := jobregistry.Lookup(job.Type); ok && definition.Recurrence > 0 {
+	// Complete the last pending poll if chat was switched off between deployments.
+	stopPolling := job.Type == jobregistry.TypeFeedbackChatSync && !w.feedbackChatEnabled()
+	if definition, ok := jobregistry.Lookup(job.Type); ok && definition.Recurrence > 0 && !stopPolling {
 		nextRun := time.Now().UTC().Add(definition.Recurrence)
 		result, dbErr := w.db.NewUpdate().Model((*models.Job)(nil)).
 			Set("status = ?", jobStatusPending).
@@ -1464,6 +1478,21 @@ func (w *BackgroundWorker) ensureMediaLifecycleJobs(ctx context.Context) {
 func (w *BackgroundWorker) ensureQueueReminderSweepJob(ctx context.Context) {
 	if _, _, err := jobregistry.EnqueueQueueReminderSweep(ctx, w.db, time.Time{}); err != nil {
 		log.Printf("Failed to schedule queue reminder sweep: %v", err)
+	}
+}
+
+func (w *BackgroundWorker) feedbackChatEnabled() bool {
+	return w.services.Feedback != nil && w.services.Feedback.ChatEnabled()
+}
+
+func (w *BackgroundWorker) ensureFeedbackChatSync(ctx context.Context) {
+	_, _, err := jobregistry.Enqueue(ctx, w.db, jobregistry.Spec{
+		Type: jobregistry.TypeFeedbackChatSync, Payload: `{}`,
+		Identity: jobregistry.Identity{ScopeID: "global", DedupeKey: "feedback-chat"},
+		Coalesce: true,
+	})
+	if err != nil {
+		log.Printf("[Worker %s] failed to schedule feedback chat sync: %v", w.workerID, err)
 	}
 }
 

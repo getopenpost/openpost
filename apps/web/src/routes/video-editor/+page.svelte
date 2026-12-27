@@ -35,7 +35,11 @@
 	import { importProjectSnapshotFile } from '#lib/video-editor/project-bundle/snapshot-service.ts';
 	import { importLocalProjectToCloud } from '#lib/video-editor/cloud/import-local-project.ts';
 	import { readCloudProjectPoster } from '#lib/video-editor/cloud/project-poster-cache.ts';
-	import type { CloudVideoProjectSummary } from '#lib/video-editor/cloud/project-repository.ts';
+	import {
+		cloudCreationBlock,
+		CloudCreationDenied,
+		type CloudVideoProjectSummary
+	} from '#lib/video-editor/cloud/project-repository.ts';
 	import {
 		isCloudProjectAvailableOffline,
 		keepCloudProjectAvailableOffline,
@@ -115,6 +119,7 @@
 	let trashGeneration = 0;
 
 	let newVideoOpen = $state(false);
+	let creationDenied = $state.raw<CloudCreationDenied>();
 	let newVideoFormat = $state<ProjectCreationSettings | 'custom' | null>(null);
 	let settingsOpen = $state(false);
 	let settingsTarget = $state<ProjectSettingsTarget | null>(null);
@@ -340,7 +345,11 @@
 		}
 	}
 
-	function openNewVideo(format: ProjectCreationSettings | 'custom' | null): void {
+	function openNewVideo(
+		format: ProjectCreationSettings | 'custom' | null,
+		denied?: CloudCreationDenied
+	): void {
+		creationDenied = denied;
 		newVideoFormat = format;
 		newVideoOpen = true;
 	}
@@ -364,17 +373,28 @@
 			// A described video starts at once; the Assistant already needs the Workspace.
 			storage = 'cloud';
 		}
+		if (storage === 'cloud' && cloudCreationBlock(workspaceCtx.currentWorkspace)) {
+			openNewVideo(format);
+			return;
+		}
 		const failed =
 			storage === 'cloud' ? m.video_editor_cloud_create_failed() : m.video_editor_create_failed();
 		await run('create', format.id, failed, async () => {
-			const projectId = await createVideoProject({
-				name: m.video_editor_new_video_default_name({
-					date: formatShortDate(new Date(), getLocaleTag())
-				}),
-				settings: { width: format.width, height: format.height, fps: format.fps },
-				storage,
-				workspaceId
-			});
+			let projectId: string;
+			try {
+				projectId = await createVideoProject({
+					name: m.video_editor_new_video_default_name({
+						date: formatShortDate(new Date(), getLocaleTag())
+					}),
+					settings: { width: format.width, height: format.height, fps: format.fps },
+					storage,
+					workspaceId
+				});
+			} catch (error) {
+				if (!(error instanceof CloudCreationDenied)) throw error;
+				if (workspaceCtx.currentWorkspace?.id === error.workspaceId) openNewVideo(format, error);
+				return;
+			}
 			if (request) new KeptChats(workspaceId).start('video', projectId, request);
 			await goto(
 				resolveAppPath(
@@ -770,7 +790,12 @@
 	</EditorStart>
 </div>
 
-<NewVideoDialog bind:open={newVideoOpen} initialFormat={newVideoFormat} {gate} />
+<NewVideoDialog
+	bind:open={newVideoOpen}
+	initialFormat={newVideoFormat}
+	{gate}
+	denied={creationDenied}
+/>
 
 {#if settingsTarget}
 	{#await import('#lib/video-editor/components/project-settings-dialog.svelte') then { default: ProjectSettingsDialog }}

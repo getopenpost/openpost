@@ -13,6 +13,7 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { WorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
+	import type { CloudCreationDenied } from '#lib/video-editor/cloud/project-repository.ts';
 	import type { ProjectStorage } from '#lib/video-editor/project/project-list.ts';
 	import type { ProjectCreationSettings } from '#lib/video-editor/project/project-presets.ts';
 	import NewVideoForm from './new-video-form.svelte';
@@ -20,12 +21,14 @@
 	let {
 		open = $bindable(false),
 		initialFormat = null,
+		denied,
 		gate,
 		oncreated
 	}: {
 		open?: boolean;
 		/** A format to preselect, 'custom' to open the custom size fields, or null for the default. */
 		initialFormat?: ProjectCreationSettings | 'custom' | null;
+		denied?: CloudCreationDenied;
 		gate?: WorkspaceGate;
 		oncreated?: (projectId: string, storage: ProjectStorage) => void | Promise<void>;
 	} = $props();
@@ -40,6 +43,7 @@
 		</Dialog.Header>
 		<NewVideoForm
 			{initialFormat}
+			{denied}
 			{gate}
 			oncancel={() => (open = false)}
 			oncreated={async (projectId, storage) => {

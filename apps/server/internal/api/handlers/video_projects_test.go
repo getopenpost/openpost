@@ -15,10 +15,44 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
+
+// The Hosted plan rule applies process-wide, so this test runs serially.
+func TestCloudVideoProjectCreateRequiresPlanAndEditAccess(t *testing.T) {
+	workspaceaccess.RequirePlans(true)
+	t.Cleanup(func() { workspaceaccess.RequirePlans(false) })
+	server := newVideoProjectTestServer(t)
+	ctx := t.Context()
+	_, err := server.db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Studio", CreatedByID: "user-editor"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = server.db.NewUpdate().Model((*models.Workspace)(nil)).Set("organization_id = ?", "org-1").Where("id = ?", "ws-1").Exec(ctx)
+	require.NoError(t, err)
+	create := func(token string) *httptest.ResponseRecorder {
+		return server.request(t, token, http.MethodPost, "/api/v1/video-projects", map[string]any{
+			"workspace_id": "ws-1", "name": "First video", "document": map[string]any{"id": "video"},
+		})
+	}
+	denied := create("editor-token")
+	require.Equal(t, http.StatusPaymentRequired, denied.Code, denied.Body.String())
+	var problem struct {
+		Code string `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(denied.Body.Bytes(), &problem))
+	require.Equal(t, "plan_required", problem.Code)
+	require.Equal(t, http.StatusForbidden, create("viewer-token").Code)
+	_, err = server.db.NewInsert().Model(&models.BillingSubscription{
+		OrganizationID: "org-1", Provider: models.BillingProviderPaddle,
+		ProviderSubscriptionID: "sub_1", Status: "trialing", PlanID: "founder",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusForbidden, create("viewer-token").Code)
+	created := create("editor-token")
+	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
+}
 
 func TestCloudVideoProjectCreateLoadAndWorkspaceAuthorization(t *testing.T) {
 	t.Parallel()

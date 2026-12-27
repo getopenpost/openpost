@@ -4187,6 +4187,8 @@
 	"video_editor_project_name": "Project name",
 	"video_editor_cloud_projects_load_failed": "Couldn’t load cloud video projects.",
 	"video_editor_cloud_create_failed": "The cloud project could not be created.",
+	"video_editor_cloud_plan_required": "This workspace needs a plan to save videos in OpenPost Cloud.",
+	"video_editor_cloud_edit_required": "You need workspace edit access to save videos in OpenPost Cloud.",
 	"video_editor_cloud_import_failed": "The project could not be moved to the cloud.",
 	"video_editor_keep_offline": "Keep available offline",
 	"video_editor_remove_offline": "Remove offline copy",

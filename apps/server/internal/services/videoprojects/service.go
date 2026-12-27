@@ -37,6 +37,7 @@ const (
 
 var (
 	ErrForbidden            = errors.New("video project access denied")
+	ErrPlanRequired         = fmt.Errorf("%w: workspace needs a plan", ErrForbidden)
 	ErrNotFound             = errors.New("video project not found")
 	ErrInvalid              = errors.New("invalid video project request")
 	ErrRevisionChanged      = errors.New("video project revision changed")
@@ -1473,6 +1474,9 @@ func authorize(ctx context.Context, db bun.IDB, actor workspaceaccess.ActorFacts
 	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, workspaceID, actor, level)
 	if err != nil {
 		return err
+	}
+	if decision.PlanMissing {
+		return ErrPlanRequired
 	}
 	if !decision.Allowed {
 		return ErrForbidden

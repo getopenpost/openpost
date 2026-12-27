@@ -287,7 +287,7 @@ func (h *VideoProjectHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "create-video-project", Method: http.MethodPost, Path: videoProjectsPath,
 		Summary: "Create a Cloud Video Project", Tags: []string{"Video Projects"},
-		Middlewares: auth, Errors: []int{400, 403, 404, 409},
+		Middlewares: auth, Errors: []int{400, 402, 403, 404, 409},
 	}, h.create)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-video-projects", Method: http.MethodGet, Path: videoProjectsPath,
@@ -384,6 +384,9 @@ func (h *VideoProjectHandler) create(ctx context.Context, input *CreateVideoProj
 		DeviceID:        input.Body.DeviceID,
 		SourceProjectID: input.Body.SourceProjectID,
 	})
+	if errors.Is(err, videoprojects.ErrPlanRequired) {
+		return nil, planRequiredProblem()
+	}
 	if err != nil {
 		return nil, videoProjectError(err, "create")
 	}

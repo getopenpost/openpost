@@ -1462,8 +1462,6 @@
 	"founder_reply": "I read every message and usually reply here within a few hours.",
 	"founder_priority": "Cloud is still early. If something breaks, I’ll prioritize it and get you a fix or an update within 2–3 days.",
 	"founder_question": "What’s on your mind?",
-	"founder_recipient": "Your message, name and workspace go to a staff-only Discord channel.",
-	"founder_recipient_no_workspace": "Your message and name go to a staff-only Discord channel.",
 	"founder_email": "Email me directly at",
 	"founder_send": "Send message",
 	"founder_sending": "Sending message",

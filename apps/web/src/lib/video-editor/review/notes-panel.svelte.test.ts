@@ -23,6 +23,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	editorSession.pausePlayback();
 	editorSession.stopAutosaveTimers();
 	reviewStore.reset();
 	editorSession.project = null;
@@ -36,15 +37,23 @@ it('keeps the first moment across panel changes and handles replies, completion,
 	await render(Toaster);
 	const panel = await render(NotesPanel, { layout });
 	const composer = page.getByRole('textbox', { name: m.people_note_add() });
+	editorSession.clock.seek(45);
+	editorSession.clock.play();
 	await composer.fill('Bigger');
-	timelineStore._setCurrentFrame(90);
+	expect(editorSession.clock.isPlaying).toBe(false);
+	const pausedAt = timelineStore.currentFrame;
+	editorSession.clock.seek(pausedAt + 90);
 	await panel.unmount();
 	await render(NotesPanel, { layout });
 	await expect.element(composer).toHaveValue('Bigger');
+	reviewStore.draftArea = { x: 0.2, y: 0.3 };
 	await composer.click();
+	await userEvent.keyboard('{Escape}');
+	expect(reviewStore.draftArea).toBeNull();
+	await expect.element(composer).toHaveFocus();
 	await userEvent.keyboard('{Shift>}{Enter}{/Shift}please{Enter}');
 	const first = reviewStore.openNotes[0]!.note;
-	expect(first).toMatchObject({ text: 'Bigger\nplease', frame: 45 });
+	expect(first).toMatchObject({ text: 'Bigger\nplease', frame: pausedAt });
 	reviewStore.reply(first.id, 'agent', 'Is this large enough?');
 	await expect.element(page.getByText('Is this large enough?')).toBeVisible();
 	await button(m.engagement_reply()).click();
@@ -57,6 +66,12 @@ it('keeps the first moment across panel changes and handles replies, completion,
 	await button(m.common_done()).click();
 	await button(m.video_editor_notes_done({ count: 1 })).click();
 	await button(m.video_editor_note_reopen()).click();
+	await page.getByText('Is this large enough?').click({ button: 'right' });
+	await page.getByRole('menuitem', { name: m.scratchpad_edit() }).click();
+	const edit = page.getByRole('textbox', { name: m.scratchpad_edit() });
+	await edit.fill('Bigger still');
+	await button(m.common_save()).click();
+	await expect.element(page.getByText('Bigger still')).toBeVisible();
 	await button(m.common_more_actions()).click();
 	await page.getByRole('menuitem', { name: m.scratchpad_delete() }).click();
 	await expect.element(page.getByText(m.video_editor_notes_empty())).toBeVisible();
@@ -102,7 +117,7 @@ it('opens a note at the shortcut frame and announces new agent activity only whi
 		reviewStore.request('cut');
 		await tick();
 		await expect.element(button(m.video_editor_review_open())).not.toBeInTheDocument();
-		layout.leftSidebarCollapsed = true;
+		layout.openLeftPanel('text');
 		reviewStore.reply(note.id, 'agent', 'Ready to check.');
 		reviewStore.setDone(note.id, true);
 		await button(m.video_editor_review_open()).click();

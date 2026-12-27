@@ -169,6 +169,24 @@ export async function saveSourceTranscript(
 	return transcript;
 }
 
+/** Keeps the words of a file that was saved again without a change to its contents. */
+export async function carrySourceTranscript(
+	previous: MediaMetadata,
+	updated: MediaMetadata,
+	storage = captureSourceTranscriptStorage()
+): Promise<void> {
+	const transcript = await getSourceTranscript(previous.id, storage);
+	if (!transcript || !sourceTranscriptMatchesMedia(transcript, previous)) return;
+	const root = await sourceTranscriptRoot(storage);
+	assertSourceTranscriptStorageCurrent(storage);
+	await writeJsonAtomic(root, sourceTranscriptPath(previous.id), {
+		...transcript,
+		contentHash: updated.contentHash,
+		sourceFileSize: updated.fileSize,
+		sourceLastModified: updated.fileLastModified
+	} satisfies SourceTranscript);
+}
+
 export async function deleteSourceTranscript(
 	mediaId: string,
 	storage = captureSourceTranscriptStorage()

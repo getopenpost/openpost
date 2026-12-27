@@ -10,6 +10,7 @@ import { associateMediaBatchWithProject } from '../workspace-fs/project-media';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { importFile } from './import.svelte';
 import { mediaPool } from './pool.svelte';
+import { refreshChangedMedia } from './refresh-changed-media';
 
 const VIDEO_FILE = /\.(mp4|mov|m4v|mkv|webm)$/i;
 const AUDIO_FILE = /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i;
@@ -19,6 +20,8 @@ const IMAGE_FILE = /\.(jpe?g|png|webp|avif|gif)$/i;
 export const EDITOR_FOLDERS = new Set(['projects', 'media', 'content']);
 /** Top-level metadata files the editor itself owns inside the workspace root. */
 const EDITOR_ROOT_FILES = new Set(['index.json']);
+/** Folders skipped anywhere inside the connected folder during scans. */
+const IGNORED_SCAN_FOLDERS = new Set(['node_modules']);
 
 const WINDOWS_DRIVE_PREFIX = /^[a-zA-Z]:/;
 
@@ -57,6 +60,10 @@ export interface FolderImportedFile {
 	path: string;
 	media_id: string;
 	duration_seconds?: number;
+	/** The file had changed on disk; these clips now show the new version. */
+	refreshed?: boolean;
+	clip_ids?: string[];
+	shortened_clip_ids?: string[];
 }
 
 export interface FolderImportFailure {
@@ -121,6 +128,10 @@ export function isSupportedMediaFileName(name: string): boolean {
 
 export function isEditorReservedRoot(segment: string): boolean {
 	return EDITOR_FOLDERS.has(segment.normalize('NFC').toLowerCase());
+}
+
+function isIgnoredScanFolder(segment: string): boolean {
+	return IGNORED_SCAN_FOLDERS.has(segment.normalize('NFC').toLowerCase());
 }
 
 export function isEditorReservedRootFile(segments: readonly string[]): boolean {
@@ -263,7 +274,9 @@ async function runWithConcurrency<T>(
 
 async function hasVisibleChild(directory: FileSystemDirectoryHandle): Promise<boolean> {
 	for await (const entry of directory.values()) {
-		if (!entry.name.startsWith('.')) return true;
+		if (entry.name.startsWith('.')) continue;
+		if (isDirectory(entry) && isIgnoredScanFolder(entry.name)) continue;
+		return true;
 	}
 	return false;
 }
@@ -303,6 +316,7 @@ export async function listFolderMedia(
 			const entryPath = prefix ? `${prefix}/${entryName}` : entryName;
 			if (isDirectory(entry)) {
 				if (prefix === '' && isEditorReservedRoot(entryName)) continue;
+				if (isIgnoredScanFolder(entryName)) continue;
 				if (folders.length < maxFolders) {
 					folders.push(entryPath);
 				} else {
@@ -387,6 +401,7 @@ export async function importFolderFiles(
 			const entryPath = prefix ? `${prefix}/${entryName}` : entryName;
 			if (isDirectory(entry)) {
 				if (prefix === '' && isEditorReservedRoot(entryName)) continue;
+				if (isIgnoredScanFolder(entryName)) continue;
 				if (depth < DEFAULT_MAX_DEPTH) {
 					await collectDirectoryMedia(entry, entryPath, depth + 1, collected);
 				}
@@ -488,6 +503,7 @@ export async function importFolderFiles(
 
 	const importedSlots: Array<FolderImportedFile | undefined> = new Array(toProcess.length);
 	const newlyImportedIds: string[] = [];
+	const existingSlotByMediaId = new Map<string, { slot: number; index: number; path: string }>();
 
 	await runWithConcurrency(toProcess, FOLDER_IMPORT_CONCURRENCY, async (entry, slot) => {
 		try {
@@ -506,6 +522,9 @@ export async function importFolderFiles(
 				media = await updateMedia(id, { sourcePath: entry.path });
 				mediaPool.upsert(media, mediaPool.entry(id)?.status ?? 'ready');
 			}
+			if (entry.existingId && media?.storageType === 'handle') {
+				existingSlotByMediaId.set(id, { slot, index: entry.index, path: entry.path });
+			}
 			const importedEntry: FolderImportedFile = { path: entry.path, media_id: id };
 			if (media?.duration) {
 				importedEntry.duration_seconds = Math.round(media.duration * 100) / 100;
@@ -521,6 +540,48 @@ export async function importFolderFiles(
 			});
 		}
 	});
+
+	if (existingSlotByMediaId.size > 0) {
+		const refreshResult = await refreshChangedMedia({
+			mediaIds: [...existingSlotByMediaId.keys()]
+		});
+		for (const entry of refreshResult.refreshed) {
+			const meta = existingSlotByMediaId.get(entry.id);
+			if (!meta) continue;
+			const updated = mediaPool.get(entry.id);
+			const nextEntry: FolderImportedFile = {
+				path: meta.path,
+				media_id: entry.id,
+				refreshed: true,
+				clip_ids: entry.clipIds,
+				...(entry.shortenedClipIds.length > 0 && {
+					shortened_clip_ids: entry.shortenedClipIds
+				})
+			};
+			if (updated?.duration) {
+				nextEntry.duration_seconds = Math.round(updated.duration * 100) / 100;
+			}
+			importedSlots[meta.slot] = nextEntry;
+		}
+		for (const entry of refreshResult.still_writing) {
+			const meta = existingSlotByMediaId.get(entry.id);
+			if (!meta) continue;
+			importedSlots[meta.slot] = undefined;
+			failedByOrder.push({
+				index: meta.index,
+				failure: { path: meta.path, message: m.video_editor_media_still_writing() }
+			});
+		}
+		for (const entry of refreshResult.failed) {
+			const meta = existingSlotByMediaId.get(entry.id);
+			if (!meta) continue;
+			importedSlots[meta.slot] = undefined;
+			failedByOrder.push({
+				index: meta.index,
+				failure: { path: meta.path, message: entry.message }
+			});
+		}
+	}
 
 	if (newlyImportedIds.length > 0) {
 		await associateMediaBatchWithProject(projectId, newlyImportedIds);
@@ -574,6 +635,7 @@ export async function findFolderMediaMatches(
 			const entryPath = prefix ? `${prefix}/${entryName}` : entryName;
 			if (isDirectory(entry)) {
 				if (prefix === '' && isEditorReservedRoot(entryName)) continue;
+				if (isIgnoredScanFolder(entryName)) continue;
 				if (depth < DEFAULT_MAX_DEPTH) await visit(entry, entryPath, depth + 1);
 			} else if (isFile(entry) && isSupportedMediaFileName(entryName)) {
 				visitedFiles += 1;

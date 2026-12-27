@@ -2,7 +2,7 @@
 
 import type { EmbeddedSubtitleTrack } from '../media/embedded-subtitles';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { readJson, writeJsonAtomic } from '@openpost/editor-shared/workspace';
+import { readJson, removeEntry, writeJsonAtomic } from '@openpost/editor-shared/workspace';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { mediaEmbeddedSubtitlesPath } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
@@ -59,4 +59,10 @@ export async function saveEmbeddedSubtitleCache(
 		tracks: [...tracks]
 	} satisfies EmbeddedSubtitleCacheDocument);
 	return scannedAt;
+}
+
+export async function deleteEmbeddedSubtitleCache(mediaId: string): Promise<void> {
+	await removeEntry(requireWorkspaceRoot(), mediaEmbeddedSubtitlesPath(mediaId)).catch(
+		() => undefined
+	);
 }

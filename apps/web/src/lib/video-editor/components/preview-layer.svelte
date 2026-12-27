@@ -696,7 +696,7 @@
 			.then((result) => {
 				if (stale) return;
 				reverseConform = result;
-				reverseConformUrl = reverseConformObjectUrl(result);
+				reverseConformUrl = reverseConformObjectUrl(result, mediaId);
 			})
 			.catch(() => undefined);
 		return () => {

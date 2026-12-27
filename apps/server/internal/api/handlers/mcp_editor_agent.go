@@ -553,11 +553,11 @@ func mcpEditorHistoryMutationTool(name, title, description string) mcpOperationD
 }
 
 func mcpEditorHistoryUndoTool() mcpOperationDefinition {
-	return mcpEditorHistoryMutationTool("editor_history_undo", "Undo latest agent edit", "Undo the latest agent-authored history entry only when its revision is still the open project's head. Reject later human work instead of reverting it.")
+	return mcpEditorHistoryMutationTool("editor_history_undo", "Undo latest agent edit", "Undo your latest change to the open project. In a video, repeat it to go further back. It never undoes what the person did.")
 }
 
 func mcpEditorHistoryRedoTool() mcpOperationDefinition {
-	return mcpEditorHistoryMutationTool("editor_history_redo", "Redo latest agent edit", "Redo the agent edit only when it is still the latest redo entry and the authored revision matches.")
+	return mcpEditorHistoryMutationTool("editor_history_redo", "Redo latest agent edit", "Redo the change you undid, as long as nothing changed since.")
 }
 
 func (h *MCPHandler) checkEditorAgentAccess(ctx context.Context, userID, workspaceID, operation string) *mcpError {

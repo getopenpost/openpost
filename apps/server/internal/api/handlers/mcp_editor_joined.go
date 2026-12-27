@@ -42,7 +42,7 @@ func mcpSceneAnalysisTool() mcpOperationDefinition {
 
 func mcpEditorHistoryTool() mcpOperationDefinition {
 	return editorAgentTool("editor_history", "Undo or redo latest agent edit",
-		"Undo or redo the latest agent-authored history entry only when its revision still matches the open project's head. Rejects later human work instead of reverting it.",
+		"Undo or redo your latest change to the open project. In a video, repeat it to go further back. It never undoes what the person did.",
 		mcpOperationExecute, map[string]any{
 			"action": map[string]any{
 				"type":        "string",

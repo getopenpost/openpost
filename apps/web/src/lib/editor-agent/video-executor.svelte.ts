@@ -179,13 +179,17 @@ interface AgentChange {
 
 let latestAgentChange: AgentChange | null = null;
 
-/** Where the latest agent change sits in the editor history, read fresh after any human undo. */
+/**
+ * What an agent may undo or redo, read fresh after any human undo: its own steps, one after the
+ * other, for as long as the next one is not the person's.
+ */
 function agentHistoryState(change: AgentChange | null) {
-	const tagged = (entry: { command: { payload?: Record<string, unknown> } } | undefined) =>
-		entry?.command.payload?.agentRequest === change?.requestID;
+	const madeBy = (entry: { command: { payload?: Record<string, unknown> } } | undefined) =>
+		entry?.command.payload?.agentRequest;
+	const tagged = (entry: Parameters<typeof madeBy>[0]) => madeBy(entry) === change?.requestID;
 	return {
-		canUndo: Boolean(change && tagged(commandHistory.undoStack.at(-1))),
-		canRedo: Boolean(change && tagged(commandHistory.redoStack.at(-1))),
+		canUndo: Boolean(change && madeBy(commandHistory.undoStack.at(-1))),
+		canRedo: Boolean(change && madeBy(commandHistory.redoStack.at(-1))),
 		undone: Boolean(change && commandHistory.redoStack.some((entry) => tagged(entry))),
 		inHistory: Boolean(
 			change &&
@@ -1827,7 +1831,7 @@ export async function handleVideoAgentRequest(
 			if (!change || (undo ? !state.canUndo : !state.canRedo))
 				throw new EditorAgentOperationError(
 					'history_conflict',
-					'A later change prevents this agent history operation'
+					`You have nothing left to ${undo ? 'undo' : 'redo'}: only your own steps can be, up to the last one the person made. Use video_edit instead.`
 				);
 			if (undo) commandHistory.undo();
 			else commandHistory.redo();

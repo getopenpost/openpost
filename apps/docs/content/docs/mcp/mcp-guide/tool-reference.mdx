@@ -20,7 +20,7 @@ Assistants discover the exact input schema from the server, so this page is for 
 | [Inbox](#inbox)                             | `inbox`       | 10    |
 | [Links](#links)                             | `links`       | 6     |
 | [Media](#media)                             | `media`       | 7     |
-| [Video](#video)                             | `video`       | 34    |
+| [Video](#video)                             | `video`       | 35    |
 | [Image](#image)                             | `image`       | 2     |
 | [Styles](#styles)                           | `styles`      | 6     |
 | [Insights](#insights)                       | `insights`    | 7     |
@@ -974,6 +974,7 @@ Connected Video Editor projects, timelines, footage analysis, editing, and expor
 | [`timeline_inspect`](#timeline_inspect)             | Core      | Read   | Read active sequence item/track IDs, ranges, locks and links.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | [`item_inspect`](#item_inspect)                     | On demand | Read   | Read one timeline item as the inspector shows it: ordered sections (tier essential, more or advanced) with their current values at a frame, the commands that edit each section, template fields, animatable properties and keyframes.                                                                                                                                                                                                                                         |
 | [`transcript_inspect`](#transcript_inspect)         | On demand | Read   | Read a page of transcript words of the clips on the active sequence, mapped through trims: stable word ids for speech.removeWords, source seconds and sequence frames.                                                                                                                                                                                                                                                                                                         |
+| [`review_inspect`](#review_inspect)                 | On demand | Read   | Read the notes the person left in the open video and their answer to your last review.request (waiting, approved or changes).                                                                                                                                                                                                                                                                                                                                                  |
 | [`project_list`](#project_list)                     | On demand | Read   | List what the connected tab can open, most recent first, with ids for project_open: Video Editor projects (cloud projects of the Workspace, or projects on this device), or the designs of the Workspace when the tab is an Image Editor.                                                                                                                                                                                                                                      |
 | [`project_create`](#project_create)                 | On demand | Full   | In a Video Editor tab, create an empty project with a canvas size and frame rate.                                                                                                                                                                                                                                                                                                                                                                                              |
 | [`project_open`](#project_open)                     | On demand | Full   | Open a project or design in the connected editor tab, so one tab processes many projects one after another.                                                                                                                                                                                                                                                                                                                                                                    |
@@ -1001,7 +1002,7 @@ Connected Video Editor projects, timelines, footage analysis, editing, and expor
 | [`editor_reveal`](#editor_reveal)                   | On demand | Full   | Explicitly move the user's device-local Video Editor playhead or selection, or open/select an Image Editor page and layer.                                                                                                                                                                                                                                                                                                                                                     |
 | [`video_edit`](#video_edit)                         | Core      | Full   | Apply up to 50 atomic edits to the open Video Editor as one undoable step.                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [`editor_history_inspect`](#editor_history_inspect) | On demand | Read   | Read whether the open editor can undo or redo and identify the latest agent change.                                                                                                                                                                                                                                                                                                                                                                                            |
-| [`editor_history`](#editor_history)                 | On demand | Full   | Undo or redo the latest agent-authored history entry only when its revision still matches the open project's head.                                                                                                                                                                                                                                                                                                                                                             |
+| [`editor_history`](#editor_history)                 | On demand | Full   | Undo or redo your latest change to the open project.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### editor_sessions
 
@@ -1093,6 +1094,20 @@ Access: Read.
 | `project_id`   | string  | Optional with one open editor.                                  |
 | `session_id`   | string  | Optional with one open editor.                                  |
 | `workspace_id` | string  | Optional with one open editor.                                  |
+
+### review_inspect
+
+**Read review notes and approvals.** Read the notes the person left in the open video and their answer to your last review.request (waiting, approved or changes). Each open note has its text, current frame and time, the marked area in percent of the picture, and the layers it touches with item_id and file, top first. Answer each with the video_edit command review.reply. Returns structured operation data in the structured result.
+
+Access: Read.
+
+| Argument       | Type    | Description                                                                                                                                              |
+| -------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `include_done` | boolean | Also return notes already marked done, for example to collect lessons at the end.                                                                        |
+| `project_id`   | string  | Optional with one open editor.                                                                                                                           |
+| `session_id`   | string  | Optional with one open editor.                                                                                                                           |
+| `wait_seconds` | integer | After review.request, wait this long for the person to answer. Use 50 and repeat; after about ten minutes, stop and tell them you wait for their answer. |
+| `workspace_id` | string  | Optional with one open editor.                                                                                                                           |
 
 ### project_list
 
@@ -1538,7 +1553,7 @@ Access: Read.
 
 ### editor_history
 
-**Undo or redo latest agent edit.** Undo or redo the latest agent-authored history entry only when its revision still matches the open project's head. Rejects later human work instead of reverting it. Returns structured operation data in the structured result.
+**Undo or redo latest agent edit.** Undo or redo your latest change to the open project. In a video, repeat it to go further back. It never undoes what the person did. Returns structured operation data in the structured result.
 
 Access: Full.
 
@@ -1693,12 +1708,12 @@ Access: Full.
 
 Access: Read.
 
-| Argument                 | Type   | Description                    |
-| ------------------------ | ------ | ------------------------------ |
-| `editor_kind` (required) | string | One of `video`, `image`.       |
-| `context`                | string |                                |
-| `project_id`             | string | Optional with one open editor. |
-| `workspace_id`           | string | Optional with one open editor. |
+| Argument       | Type   | Description                    |
+| -------------- | ------ | ------------------------------ |
+| `context`      | string |                                |
+| `editor_kind`  | string | One of `video`, `image`.       |
+| `project_id`   | string | Optional with one open editor. |
+| `workspace_id` | string | Optional with one open editor. |
 
 ### preferences_manage
 

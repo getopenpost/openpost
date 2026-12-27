@@ -390,6 +390,29 @@ it('reports a human undo of the latest agent change', async () => {
 	expect(history.latest_agent_change).toMatchObject({ undone: true });
 });
 
+it('undoes several agent edits in a row and stops at a change the person made', async () => {
+	load([textItem({})]);
+	addMarker(12);
+	const set = (args: Record<string, boolean>) =>
+		edit([{ kind: 'track.set', args: { trackId: 'text', ...args } }]);
+	const step = async (operation: string) =>
+		request(operation, { expected_revision: await videoAgentRevision() });
+	await set({ locked: true });
+	await set({ muted: true });
+
+	await step('editor_history_undo');
+	expect(timelineStore.tracks[0]).toMatchObject({ locked: true, muted: false });
+	await step('editor_history_undo');
+	expect(timelineStore.tracks[0]).toMatchObject({ locked: false, muted: false });
+
+	await expect(step('editor_history_undo')).rejects.toThrow(/the person/);
+	expect(timelineStore.markers).toHaveLength(1);
+
+	await step('editor_history_redo');
+	await step('editor_history_redo');
+	expect(timelineStore.tracks[0]).toMatchObject({ locked: true, muted: true });
+});
+
 it('edits the current revision when none is named and still rejects a stale one', async () => {
 	load([textItem({})]);
 	const actions = [{ kind: 'track.set', args: { trackId: 'text', locked: true } }];

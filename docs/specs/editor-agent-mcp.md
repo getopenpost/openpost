@@ -36,7 +36,7 @@ Undo of one request works while its history entries are the latest ones. A reque
 - Missing, stale, locked, ambiguous or unsupported targets fail explicitly. Nothing silently falls back to selection or all media.
 - A change receipt reports the committed revision and affected IDs. A composed preview or completed export establishes rendered output separately. Autosave remains owned by the editor.
 - Stop cancels queued work and leaves completed edits intact. A lost response after execution may be indeterminate; inspect the document and receipt before retrying with a new key.
-- `editor_history_undo` and `editor_history_redo` affect the latest agent change only while the matching history entry and revision remain current. Later human work blocks agent undo. Older selective reversal is outside this delivery; use normal editor history to review those changes.
+- `editor_history_undo` and `editor_history_redo` step through agent changes only, and stop at the first step a person made. In a video an agent can undo several of its own changes one after the other; in an image only the latest. Reverting an older change while keeping later ones is outside this delivery.
 - Agent history entries carry the relay request id, so `editor_history_inspect` reads their state from the editor history: after a human undo, `latest_agent_change.undone` is true and redo becomes available.
 - The video revision is a SHA-256 over the authored document. Timeline items, tracks, markers and transitions are raw collections replaced on every change, so their digests are cached by identity and a request that checks the revision several times serializes them once per change.
 

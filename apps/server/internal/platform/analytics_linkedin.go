@@ -220,11 +220,8 @@ func fetchLinkedInOrganizationContentAnalytics(ctx context.Context, accessToken,
 		case strings.HasPrefix(id, "urn:li:share:"):
 			shares = append(shares, url.QueryEscape(id))
 		case strings.HasPrefix(id, "urn:li:ugcPost:"):
-			ugcPosts = append(ugcPosts, id)
+			ugcPosts = append(ugcPosts, url.QueryEscape(id))
 		}
-	}
-	for index, id := range ugcPosts {
-		query.Set(fmt.Sprintf("ugcPosts[%d]", index), id)
 	}
 	if len(shares) == 0 && len(ugcPosts) == 0 {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "linkedin_post_not_found")
@@ -233,6 +230,9 @@ func fetchLinkedInOrganizationContentAnalytics(ctx context.Context, accessToken,
 	if len(shares) > 0 {
 		// Rest.li 2.0 requires encoded URNs but literal list punctuation.
 		encodedQuery += "&shares=List(" + strings.Join(shares, ",") + ")"
+	}
+	if len(ugcPosts) > 0 {
+		encodedQuery += "&ugcPosts=List(" + strings.Join(ugcPosts, ",") + ")"
 	}
 	body, err := DoRequest(
 		ctx,

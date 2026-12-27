@@ -75,6 +75,8 @@ import {
 	runAgentCommandAlone,
 	runAgentCommandSync
 } from './command-catalog';
+import { describeReview, reviewSummary } from './review-inspect';
+import { reviewStore } from '#lib/video-editor/review/review-store.svelte.ts';
 import { videoAgentRevision } from './video-revision.svelte';
 import {
 	inspectVideoItem,
@@ -1209,42 +1211,50 @@ async function runVideoBatch(
 		commandHistory.tagLatest(historyTop, { agentRequest: requestID });
 		results = [record(exclusive, 0, result)];
 	} else {
-		results = execute(
-			'EDITOR_AGENT_EDIT',
-			() => {
-				const byKey = new Map<string, Record<string, unknown>>();
-				return planned.map((step, index) => {
-					let result: Record<string, unknown>;
-					if (step.command) {
-						const args =
-							step.prepared ??
-							parseAgentCommandArgs(
-								step.command,
-								resolveReferences(step.action.args, byKey, refs, step.label),
-								step.label
-							);
-						result = runAgentCommandSync(step.command, args, step.label);
-					} else {
-						result = {
-							ids: applyAction({
-								...step.action,
-								target_id: resolveReferences(step.action.target_id, byKey, refs, step.label) as
-									| string
-									| undefined,
-								value: resolveReferences(step.action.value, byKey, refs, step.label) as
-									| Record<string, unknown>
-									| undefined
-							})
-						};
-					}
-					const entry = record(step, index, result);
-					byKey.set(String(index + 1), entry);
-					if (step.action.ref) byKey.set(step.action.ref, entry);
-					return entry;
-				});
-			},
-			{ agentRequest: requestID }
-		);
+		const review = editorSession.project?.review;
+		try {
+			results = execute(
+				'EDITOR_AGENT_EDIT',
+				() => {
+					const byKey = new Map<string, Record<string, unknown>>();
+					return planned.map((step, index) => {
+						let result: Record<string, unknown>;
+						if (step.command) {
+							const args =
+								step.prepared ??
+								parseAgentCommandArgs(
+									step.command,
+									resolveReferences(step.action.args, byKey, refs, step.label),
+									step.label
+								);
+							result = runAgentCommandSync(step.command, args, step.label);
+						} else {
+							result = {
+								ids: applyAction({
+									...step.action,
+									target_id: resolveReferences(step.action.target_id, byKey, refs, step.label) as
+										| string
+										| undefined,
+									value: resolveReferences(step.action.value, byKey, refs, step.label) as
+										| Record<string, unknown>
+										| undefined
+								})
+							};
+						}
+						const entry = record(step, index, result);
+						byKey.set(String(index + 1), entry);
+						if (step.action.ref) byKey.set(step.action.ref, entry);
+						return entry;
+					});
+				},
+				{ agentRequest: requestID }
+			);
+		} catch (error) {
+			// Notes are outside the timeline history that takes a failed batch back.
+			if (editorSession.project?.review !== review)
+				editorSession.setReview(review ?? { notes: [], requests: [] });
+			throw error;
+		}
 	}
 	const changedIDs = [...new Set(results.flatMap((result) => resultIDs(result)))];
 	return { changedIDs, results };
@@ -1420,7 +1430,8 @@ export async function handleVideoAgentRequest(
 						? 'error'
 						: timelineStore.isDirty || editorSession.projectDirty
 							? 'pending'
-							: 'saved'
+							: 'saved',
+				review: reviewSummary()
 			};
 		case 'editor_history_inspect': {
 			const change = currentAgentChange();
@@ -1763,6 +1774,16 @@ export async function handleVideoAgentRequest(
 				})
 			};
 		}
+		case 'review_inspect': {
+			const args = request.arguments;
+			if (typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms))
+				await reviewStore.waitForAnswer(Math.min(args.wait_ms, 50_000));
+			return {
+				project_id: editorSession.project.id,
+				revision,
+				...describeReview({ includeDone: args.include_done === true })
+			};
+		}
 		case 'export_status':
 		case 'export_cancel': {
 			const args = request.arguments;
@@ -2096,14 +2117,16 @@ export async function handleVideoAgentRequest(
 					'stale_revision',
 					`Expected ${args.expected_revision}, current revision is ${revision}`
 				);
+			const review = editorSession.project.review;
 			const receipt = await runVideoBatch(request.id, args.actions);
 			const nextRevision = await videoAgentRevision();
+			const reviewChanged = editorSession.project?.review !== review;
 			if (nextRevision !== revision) {
 				editorSession.scheduleAutosave();
 				recordAgentChange(request.id, revision, nextRevision);
 			}
 			return {
-				status: nextRevision === revision ? 'no_change' : 'committed',
+				status: nextRevision === revision && !reviewChanged ? 'no_change' : 'committed',
 				project_id: editorSession.project.id,
 				sequence_id: sequenceStore.activeSequenceId ?? 'root',
 				before_revision: revision,

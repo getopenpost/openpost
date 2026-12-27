@@ -925,6 +925,7 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpTimelineInspectTool(),
 		mcpItemInspectTool(),
 		mcpTranscriptInspectTool(),
+		mcpReviewInspectTool(),
 		mcpProjectListTool(),
 		mcpProjectCreateTool(),
 		mcpProjectOpenTool(),

@@ -1,0 +1,108 @@
+/*
+ * What an agent reads about the review: the question it asked, the answer, and every open note
+ * with its place, the layers it touches and the files behind them.
+ */
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+import {
+	layersAt,
+	reviewStore,
+	type PlacedNote
+} from '#lib/video-editor/review/review-store.svelte.ts';
+import type { ReviewNoteArea } from '#lib/video-editor/review/types.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+
+const percent = (fraction: number) => Math.round(fraction * 1000) / 10;
+
+function describeArea(area: ReviewNoteArea) {
+	const { width, height } = area;
+	return {
+		x_percent: percent(area.x),
+		y_percent: percent(area.y),
+		...(width !== undefined && { width_percent: percent(width) }),
+		...(height !== undefined && { height_percent: percent(height) })
+	};
+}
+
+function describeLayer(item: TimelineItem) {
+	const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
+	return {
+		item_id: item.id,
+		type: item.type,
+		name: item.label,
+		...(media && { media_id: media.id, file: media.sourcePath ?? media.fileName })
+	};
+}
+
+function describeNote({ note, place }: PlacedNote) {
+	return {
+		id: note.id,
+		author: note.author,
+		text: note.text,
+		frame: place.frame,
+		time_seconds: Math.round((place.frame / timelineStore.fps) * 100) / 100,
+		...(!place.present && { moment: 'no longer in the video' }),
+		...(note.area && { area: describeArea(note.area) }),
+		// Top first. With an area these are the layers under it, so a graphic comes before the footage.
+		layers: place.present ? layersAt(place.frame, note.area).slice(0, 6).map(describeLayer) : [],
+		...(note.replies.length > 0 && {
+			replies: note.replies.map(({ author, text }) => ({ author, text }))
+		}),
+		done: note.doneAt !== undefined
+	};
+}
+
+function latestRequest() {
+	const sequenceId = sequenceStore.activeSequenceId;
+	return reviewStore.data.requests
+		.filter((request) => request.sequenceId === sequenceId)
+		.toSorted((a, b) => b.requestedAt - a.requestedAt)[0];
+}
+
+function approvedStages() {
+	return reviewStore.data.requests
+		.filter(
+			(request) =>
+				request.sequenceId === sequenceStore.activeSequenceId && request.answer === 'approved'
+		)
+		.map((request) => request.stage);
+}
+
+/** The short form in `editor_context`, so an agent notices notes without asking. */
+export function reviewSummary() {
+	const request = latestRequest();
+	return {
+		open_notes: reviewStore.openNotes.length,
+		request: request ? { stage: request.stage, answer: request.answer ?? 'waiting' } : null,
+		approved: approvedStages()
+	};
+}
+
+export function describeReview({ includeDone = false }: { includeDone?: boolean } = {}) {
+	const request = latestRequest();
+	const others = new Map<string, number>();
+	for (const note of reviewStore.data.notes) {
+		if (note.sequenceId === sequenceStore.activeSequenceId || note.doneAt !== undefined) continue;
+		const id = note.sequenceId ?? 'root';
+		others.set(id, (others.get(id) ?? 0) + 1);
+	}
+	return {
+		sequence_id: sequenceStore.activeSequenceId ?? 'root',
+		// `waiting` keeps a held call open until the person answers.
+		status: request && request.answer === undefined ? 'waiting' : 'ready',
+		request: request
+			? {
+					stage: request.stage,
+					message: request.message ?? null,
+					answer: request.answer ?? 'waiting'
+				}
+			: null,
+		approved: approvedStages(),
+		open_notes: reviewStore.openNotes.length,
+		notes: (includeDone ? reviewStore.notes : reviewStore.openNotes).map(describeNote),
+		...(others.size > 0 && {
+			other_sequences: [...others].map(([sequence_id, open_notes]) => ({ sequence_id, open_notes }))
+		})
+	};
+}

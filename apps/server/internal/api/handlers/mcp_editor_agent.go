@@ -596,7 +596,7 @@ func (h *MCPHandler) dispatchEditorAgentOperation(ctx context.Context, relay *ed
 		return listEditorAgentSessions(ctx, relay, workspaceID, userID)
 	case "editor_work_status", "editor_work_cancel":
 		return handleEditorWorkRequest(ctx, relay, workspaceID, userID, operation, args)
-	case "export_status":
+	case "export_status", "review_inspect":
 		seconds, _ := args["wait_seconds"].(float64)
 		delete(args, "wait_seconds")
 		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, time.Duration(seconds)*time.Second)
@@ -652,7 +652,7 @@ func waitForEditorJob(ctx context.Context, relay *editoragent.Relay, workspaceID
 	for {
 		remaining := time.Until(deadline)
 		callArgs := args
-		if operation == "export_status" && remaining > 0 {
+		if (operation == "export_status" || operation == "review_inspect") && remaining > 0 {
 			slice := min(remaining, editorJobLongPollSlice)
 			callArgs = make(map[string]any, len(args)+1)
 			for key, value := range args {
@@ -682,13 +682,17 @@ func waitForEditorJob(ctx context.Context, relay *editoragent.Relay, workspaceID
 	}
 }
 
+// editorReviewWaiting is what review_inspect reports while the person has not answered yet.
+const editorReviewWaiting = "waiting"
+
 func editorJobRunning(reply map[string]any) bool {
 	structured, _ := reply["structuredContent"].(map[string]any)
 	request, _ := structured["request"].(editorAgentReply)
 	var job struct {
 		Status string `json:"status"`
 	}
-	return request.Status == "completed" && json.Unmarshal(request.Result, &job) == nil && job.Status == "running"
+	return request.Status == "completed" && json.Unmarshal(request.Result, &job) == nil &&
+		(job.Status == "running" || job.Status == editorReviewWaiting)
 }
 
 func editorAgentEditOperation(operation string) bool {
@@ -714,7 +718,7 @@ func editorAgentProjectOperation(operation string) bool {
 
 func editorAgentKindCompatible(operation, kind string) bool {
 	switch operation {
-	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_overview", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
+	case "video_edit", "timeline_inspect", "item_inspect", "transcript_inspect", "review_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "audio_analyze", "media_overview", "media_parts", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_storyboard", "preview_audio", "export_preflight":
 		return kind == "video"
 	case "image_edit", "image_inspect":
 		return kind == "image"

@@ -107,14 +107,6 @@ export function axisFilter(mapping: AxisMapping, unit: number, soft: boolean): A
 	);
 }
 
-/** Strictly non-negative bilinear/tent filter so alpha-weighted resampling never rings. */
-export function tentFilter(mapping: AxisMapping, unit: number): AxisFilter {
-	const step = Math.abs(mapping.step);
-	const invWidth = 1 / Math.max(1, step);
-	const taps: AxisFilter['taps'] = step > 2.05 ? 8 : 4;
-	return sampled(mapping, unit, taps, (distance) => tent(distance * invWidth));
-}
-
 function sampled(
 	{ size, origin, step, count }: AxisMapping,
 	unit: number,

@@ -573,6 +573,7 @@ describe('AccountFeatureSetupDialog', () => {
 		const postSpy = mockAccountFeaturesPost();
 		let failYoutube = true;
 		const putSpy = vi.spyOn(client, 'PUT').mockImplementation(async (_path, init) => {
+			// SAFETY: PUT mock receives openapi-fetch init options whose path params carry account_id.
 			const accountId = (init as { params?: { path?: { account_id?: string } } })?.params?.path
 				?.account_id;
 			if (accountId === 'acc-yt' && failYoutube) {

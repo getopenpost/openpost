@@ -398,14 +398,8 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	if !s.isProviderOperationEnabled(ctx, account) {
 		return s.recordUnavailable(ctx, subjectAccount, account.ID, account, platform.AnalyticsStatusPermissionRequired, "provider_readiness_blocked", "Provider analytics readiness is disabled.")
 	}
-	if account.Platform == "x" && account.PublishingConnectionID == "" {
-		due, dueErr := s.subjectDue(ctx, subjectAccount, account.ID, account, s.now())
-		if dueErr != nil {
-			return dueErr
-		}
-		if !due {
-			return nil
-		}
+	if due, dueErr := s.isDirectXSyncDue(ctx, subjectAccount, account.ID, account); dueErr != nil || !due {
+		return dueErr
 	}
 	adapter := s.analyticsAdapter(account)
 	if adapter == nil {
@@ -439,22 +433,44 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	if err != nil {
 		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
 	}
-	var dailyRows []platform.AccountDailyReportRow
-	if dailyAdapter, ok := adapter.(platform.AccountDailyAnalyticsAdapter); ok {
-		dailyRequest := request
-		// Use 366 days so UTC syncs cover the full 365-day window across negative-offset timezones.
-		dailyRequest.ReportingPeriodStart = now.AddDate(0, 0, -366)
-		dailyRequest.ReportingPeriodEnd = now
-		dailyRows, err = dailyAdapter.FetchAccountDailyAnalytics(ctx, token, dailyRequest)
-		if err != nil {
-			status, _, _ := classifyAnalyticsError(err)
-			if status != platform.AnalyticsStatusUnsupported && status != platform.AnalyticsStatusNotFound {
-				return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
-			}
-			dailyRows = nil
-		}
+	dailyRows, err := fetchAccountDailyReportRows(ctx, adapter, token, request, now)
+	if err != nil {
+		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
 	}
 	return s.recordSuccessWithDailyReports(ctx, account, nil, values, metadata, dailyRows, accountCadence)
+}
+
+func (s *Service) isDirectXSyncDue(ctx context.Context, subjectType, subjectID string, account models.SocialAccount) (bool, error) {
+	if account.Platform != "x" || account.PublishingConnectionID != "" {
+		return true, nil
+	}
+	return s.subjectDue(ctx, subjectType, subjectID, account, s.now())
+}
+
+func fetchAccountDailyReportRows(
+	ctx context.Context,
+	adapter platform.AnalyticsAdapter,
+	token string,
+	request platform.AccountAnalyticsRequest,
+	now time.Time,
+) ([]platform.AccountDailyReportRow, error) {
+	dailyAdapter, ok := adapter.(platform.AccountDailyAnalyticsAdapter)
+	if !ok {
+		return nil, nil
+	}
+	dailyRequest := request
+	// Use 366 days so UTC syncs cover the full 365-day window across negative-offset timezones.
+	dailyRequest.ReportingPeriodStart = now.AddDate(0, 0, -366)
+	dailyRequest.ReportingPeriodEnd = now
+	dailyRows, err := dailyAdapter.FetchAccountDailyAnalytics(ctx, token, dailyRequest)
+	if err != nil {
+		status, _, _ := classifyAnalyticsError(err)
+		if status != platform.AnalyticsStatusUnsupported && status != platform.AnalyticsStatusNotFound {
+			return nil, err
+		}
+		return nil, nil
+	}
+	return dailyRows, nil
 }
 
 //nolint:gocyclo // Sync keeps feature, readiness, scope, identity, and provider failure gates before one read.
@@ -641,58 +657,17 @@ func (s *Service) recordSuccessWithDailyReports(
 	if err != nil {
 		return fmt.Errorf("load analytics sync state: %w", err)
 	}
-	unchanged := state != nil && database.SameJSON(state.MetricsJSON, string(metricsJSON)) && database.SameJSON(state.MetricMetadataJSON, metadataJSON)
-	streak := 0
-	if unchanged {
-		streak = state.UnchangedStreak + 1
-	}
-	multiplier := 1 << min(streak, 3)
-	nextSyncAt := time.Time{}
-	if baseCadence > 0 {
-		nextSyncAt = now.Add(baseCadence * time.Duration(multiplier))
-	}
+	streak, nextSyncAt := nextAnalyticsSyncSchedule(state, string(metricsJSON), metadataJSON, baseCadence, now)
 
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
 		captureKey := subjectType + ":" + subjectID + ":" + now.Truncate(time.Minute).Format(time.RFC3339)
 		if subjectType == subjectAccount {
-			snapshot := &models.AnalyticsAccountSnapshot{
-				ID:                 uuid.NewString(),
-				WorkspaceID:        account.WorkspaceID,
-				SocialAccountID:    account.ID,
-				Platform:           account.Platform,
-				MetricsJSON:        string(metricsJSON),
-				MetricMetadataJSON: metadataJSON,
-				CapturedAt:         now,
-				CaptureKey:         captureKey,
-			}
-			if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
-				return fmt.Errorf("store account analytics snapshot: %w", err)
-			}
-			if err := upsertAccountDailyReports(ctx, tx, dailyRecords); err != nil {
+			if err := storeAccountAnalyticsSnapshot(ctx, tx, account, string(metricsJSON), metadataJSON, captureKey, now, dailyRecords); err != nil {
 				return err
 			}
 		} else {
-			if !rendition.RemoteUnavailableAt.IsZero() {
-				if _, err := tx.NewUpdate().Model(rendition).WherePK().
-					Where("external_id = ? AND remote_unavailable_at = ?", rendition.ExternalID, rendition.RemoteUnavailableAt).
-					Set("remote_unavailable_at = NULL").Exec(ctx); err != nil {
-					return fmt.Errorf("restore remote post availability: %w", err)
-				}
-			}
-			snapshot := &models.AnalyticsRenditionSnapshot{
-				ID:                 uuid.NewString(),
-				WorkspaceID:        account.WorkspaceID,
-				PublicationID:      rendition.PublicationID,
-				RenditionID:        rendition.ID,
-				SocialAccountID:    account.ID,
-				Platform:           account.Platform,
-				MetricsJSON:        string(metricsJSON),
-				MetricMetadataJSON: metadataJSON,
-				CapturedAt:         now,
-				CaptureKey:         captureKey,
-			}
-			if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
-				return fmt.Errorf("store rendition analytics snapshot: %w", err)
+			if err := storeRenditionAnalyticsSnapshot(ctx, tx, account, rendition, string(metricsJSON), metadataJSON, captureKey, now); err != nil {
+				return err
 			}
 		}
 		return upsertState(ctx, tx, &models.AnalyticsSyncState{
@@ -713,6 +688,81 @@ func (s *Service) recordSuccessWithDailyReports(
 			UpdatedAt:          now,
 		})
 	})
+}
+
+func nextAnalyticsSyncSchedule(
+	state *models.AnalyticsSyncState,
+	metricsJSON, metadataJSON string,
+	baseCadence time.Duration,
+	now time.Time,
+) (int, time.Time) {
+	unchanged := state != nil && database.SameJSON(state.MetricsJSON, metricsJSON) && database.SameJSON(state.MetricMetadataJSON, metadataJSON)
+	streak := 0
+	if unchanged {
+		streak = state.UnchangedStreak + 1
+	}
+	multiplier := 1 << min(streak, 3)
+	if baseCadence <= 0 {
+		return streak, time.Time{}
+	}
+	return streak, now.Add(baseCadence * time.Duration(multiplier))
+}
+
+func storeAccountAnalyticsSnapshot(
+	ctx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	metricsJSON, metadataJSON, captureKey string,
+	now time.Time,
+	dailyRecords []models.AnalyticsAccountDailyReport,
+) error {
+	snapshot := &models.AnalyticsAccountSnapshot{
+		ID:                 uuid.NewString(),
+		WorkspaceID:        account.WorkspaceID,
+		SocialAccountID:    account.ID,
+		Platform:           account.Platform,
+		MetricsJSON:        metricsJSON,
+		MetricMetadataJSON: metadataJSON,
+		CapturedAt:         now,
+		CaptureKey:         captureKey,
+	}
+	if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
+		return fmt.Errorf("store account analytics snapshot: %w", err)
+	}
+	return upsertAccountDailyReports(ctx, tx, dailyRecords)
+}
+
+func storeRenditionAnalyticsSnapshot(
+	ctx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	rendition *models.Rendition,
+	metricsJSON, metadataJSON, captureKey string,
+	now time.Time,
+) error {
+	if !rendition.RemoteUnavailableAt.IsZero() {
+		if _, err := tx.NewUpdate().Model(rendition).WherePK().
+			Where("external_id = ? AND remote_unavailable_at = ?", rendition.ExternalID, rendition.RemoteUnavailableAt).
+			Set("remote_unavailable_at = NULL").Exec(ctx); err != nil {
+			return fmt.Errorf("restore remote post availability: %w", err)
+		}
+	}
+	snapshot := &models.AnalyticsRenditionSnapshot{
+		ID:                 uuid.NewString(),
+		WorkspaceID:        account.WorkspaceID,
+		PublicationID:      rendition.PublicationID,
+		RenditionID:        rendition.ID,
+		SocialAccountID:    account.ID,
+		Platform:           account.Platform,
+		MetricsJSON:        metricsJSON,
+		MetricMetadataJSON: metadataJSON,
+		CapturedAt:         now,
+		CaptureKey:         captureKey,
+	}
+	if _, err := tx.NewInsert().Model(snapshot).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
+		return fmt.Errorf("store rendition analytics snapshot: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) recordUnavailable(ctx context.Context, subjectType, subjectID string, account models.SocialAccount, status platform.AnalyticsStatus, code, message string) error {

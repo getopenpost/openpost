@@ -74,7 +74,8 @@ func TestBatchDeleteValidatesBeforeDeleting(t *testing.T) {
 	srv := newMCPTestServer(t)
 	server := batchDeleteServer(t, srv)
 	a, b := batchDraft(t, srv, "ws-1"), batchDraft(t, srv, "ws-1")
-	tooMany := []BatchDeletePublicationItem{a}
+	tooMany := make([]BatchDeletePublicationItem, 0, 101)
+	tooMany = append(tooMany, a)
 	for i := range 100 {
 		tooMany = append(tooMany, BatchDeletePublicationItem{fmt.Sprint(i), 1})
 	}

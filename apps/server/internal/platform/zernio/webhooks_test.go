@@ -23,11 +23,11 @@ func signStandardWebhookRawKey(key []byte, id, ts string, body []byte) string {
 	return "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func signStandardWebhook(t *testing.T, secret, id string, ts int64, body []byte) string {
+func signStandardWebhook(t *testing.T, secret string, ts int64, body []byte) string {
 	t.Helper()
 	key, err := webhookSigningKey(secret)
 	require.NoError(t, err)
-	return signStandardWebhookRawKey(key, id, strconv.FormatInt(ts, 10), body)
+	return signStandardWebhookRawKey(key, "evt_1", strconv.FormatInt(ts, 10), body)
 }
 
 func TestVerifyWebhookSignature(t *testing.T) {
@@ -41,17 +41,17 @@ func TestVerifyWebhookSignature(t *testing.T) {
 	plainSecret := "custom-plain-webhook-secret"
 
 	t.Run("valid whsec_ padded base64 secret", func(t *testing.T) {
-		sig := signStandardWebhook(t, whsecSecret, "evt_1", ts, body)
+		sig := signStandardWebhook(t, whsecSecret, ts, body)
 		require.NoError(t, VerifyWebhookSignature(whsecSecret, "evt_1", tsStr, sig, body, now))
 	})
 
 	t.Run("valid whsec_ unpadded base64 secret", func(t *testing.T) {
-		sig := signStandardWebhook(t, unpaddedWhsecSecret, "evt_1", ts, body)
+		sig := signStandardWebhook(t, unpaddedWhsecSecret, ts, body)
 		require.NoError(t, VerifyWebhookSignature(unpaddedWhsecSecret, "evt_1", tsStr, sig, body, now))
 	})
 
 	t.Run("valid plain-text secret", func(t *testing.T) {
-		sig := signStandardWebhook(t, plainSecret, "evt_1", ts, body)
+		sig := signStandardWebhook(t, plainSecret, ts, body)
 		require.NoError(t, VerifyWebhookSignature(plainSecret, "evt_1", tsStr, sig, body, now))
 	})
 
@@ -73,38 +73,38 @@ func TestVerifyWebhookSignature(t *testing.T) {
 	})
 
 	t.Run("multiple space-separated v1 signatures for key rotation up to 16 tokens", func(t *testing.T) {
-		oldSig := signStandardWebhook(t, "whsec_"+base64.StdEncoding.EncodeToString([]byte("old-key")), "evt_1", ts, body)
-		currentSig := signStandardWebhook(t, whsecSecret, "evt_1", ts, body)
+		oldSig := signStandardWebhook(t, "whsec_"+base64.StdEncoding.EncodeToString([]byte("old-key")), ts, body)
+		currentSig := signStandardWebhook(t, whsecSecret, ts, body)
 		header := "v2,ignored " + oldSig + "  " + currentSig
 		require.NoError(t, VerifyWebhookSignature(whsecSecret, "evt_1", tsStr, header, body, now))
 
 		// Exactly 16 tokens passes.
-		tokens16 := append(strings.Split(strings.Repeat("v1,AAAA ", 15), " ")[:15], currentSig)
-		require.NoError(t, VerifyWebhookSignature(whsecSecret, "evt_1", tsStr, strings.Join(tokens16, " "), body, now))
+		header16 := strings.Repeat("v1,AAAA ", 15) + currentSig
+		require.NoError(t, VerifyWebhookSignature(whsecSecret, "evt_1", tsStr, header16, body, now))
 
 		// 17 tokens exceeds cap and fails closed.
-		tokens17 := append(strings.Split(strings.Repeat("v1,AAAA ", 16), " ")[:16], currentSig)
-		require.ErrorIs(t, VerifyWebhookSignature(whsecSecret, "evt_1", tsStr, strings.Join(tokens17, " "), body, now), ErrInvalidWebhookSignature)
+		header17 := strings.Repeat("v1,AAAA ", 16) + currentSig
+		require.ErrorIs(t, VerifyWebhookSignature(whsecSecret, "evt_1", tsStr, header17, body, now), ErrInvalidWebhookSignature)
 	})
 
 	t.Run("replay window boundary passes at +-300s", func(t *testing.T) {
 		for _, delta := range []int64{-300, 300} {
 			edgeTS := ts + delta
-			sig := signStandardWebhook(t, whsecSecret, "evt_1", edgeTS, body)
+			sig := signStandardWebhook(t, whsecSecret, edgeTS, body)
 			require.NoError(t, VerifyWebhookSignature(whsecSecret, "evt_1", strconv.FormatInt(edgeTS, 10), sig, body, now))
 		}
 	})
 
 	t.Run("expired timestamp rejected (>300s old)", func(t *testing.T) {
 		oldTS := ts - 301
-		sig := signStandardWebhook(t, whsecSecret, "evt_1", oldTS, body)
+		sig := signStandardWebhook(t, whsecSecret, oldTS, body)
 		err := VerifyWebhookSignature(whsecSecret, "evt_1", strconv.FormatInt(oldTS, 10), sig, body, now)
 		require.ErrorIs(t, err, ErrWebhookTimestampExpired)
 	})
 
 	t.Run("future timestamp rejected (>300s ahead)", func(t *testing.T) {
 		futureTS := ts + 301
-		sig := signStandardWebhook(t, whsecSecret, "evt_1", futureTS, body)
+		sig := signStandardWebhook(t, whsecSecret, futureTS, body)
 		err := VerifyWebhookSignature(whsecSecret, "evt_1", strconv.FormatInt(futureTS, 10), sig, body, now)
 		require.ErrorIs(t, err, ErrWebhookTimestampExpired)
 	})
@@ -124,20 +124,20 @@ func TestVerifyWebhookSignature(t *testing.T) {
 	})
 
 	t.Run("tampered body rejected", func(t *testing.T) {
-		sig := signStandardWebhook(t, whsecSecret, "evt_1", ts, body)
+		sig := signStandardWebhook(t, whsecSecret, ts, body)
 		tampered := []byte(`{"id":"evt_1","type":"comment.received","apiVersion":2} `)
 		err := VerifyWebhookSignature(whsecSecret, "evt_1", tsStr, sig, tampered, now)
 		require.ErrorIs(t, err, ErrInvalidWebhookSignature)
 	})
 
 	t.Run("wrong secret rejected", func(t *testing.T) {
-		sig := signStandardWebhook(t, whsecSecret, "evt_1", ts, body)
+		sig := signStandardWebhook(t, whsecSecret, ts, body)
 		err := VerifyWebhookSignature("wrong-secret", "evt_1", tsStr, sig, body, now)
 		require.ErrorIs(t, err, ErrInvalidWebhookSignature)
 	})
 
 	t.Run("missing or malformed headers rejected", func(t *testing.T) {
-		sig := signStandardWebhook(t, whsecSecret, "evt_1", ts, body)
+		sig := signStandardWebhook(t, whsecSecret, ts, body)
 		require.ErrorIs(t, VerifyWebhookSignature("", "evt_1", tsStr, sig, body, now), ErrInvalidWebhookSignature)
 		require.ErrorIs(t, VerifyWebhookSignature(whsecSecret, "", tsStr, sig, body, now), ErrInvalidWebhookSignature)
 		require.ErrorIs(t, VerifyWebhookSignature(whsecSecret, "evt_1", "not-a-number", sig, body, now), ErrInvalidWebhookSignature)

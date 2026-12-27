@@ -188,59 +188,80 @@ func (s *Service) ProcessPendingZernio(ctx context.Context, instanceKeyFingerpri
 	}
 	count := 0
 	for _, candidate := range candidates {
-		now = s.now()
 		owner := uuid.NewString()
-		var claimed models.ZernioWebhookReceipt
-		err := s.db.NewUpdate().
-			Model(&claimed).
-			Set("lease_owner = ?", owner).
-			Set("lease_until = ?", now.Add(time.Minute)).
-			Where("id = ? AND processed_at IS NULL AND next_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)", candidate.ID, now, now).
-			Returning("*").
-			Scan(ctx)
-		if errors.Is(err, sql.ErrNoRows) {
+		claimed, ok, err := s.claimZernioReceipt(ctx, candidate.ID, owner)
+		if err != nil {
+			return count, err
+		}
+		if !ok {
 			continue
 		}
-		if err != nil {
-			return count, err
-		}
 		applyErr := s.processZernioReceipt(ctx, trimmedFingerprint, claimed, process)
-		update := s.db.NewUpdate().
-			Model((*models.ZernioWebhookReceipt)(nil)).
-			Set("lease_owner = ''").
-			Set("lease_until = NULL").
-			Where("id = ? AND lease_owner = ?", claimed.ID, owner)
-		attempt := claimed.Attempts + 1
-		terminal := applyErr != nil && (errors.Is(applyErr, errZernioReceiptDecrypt) || attempt >= maxZernioReceiptAttempts)
-		switch {
-		case applyErr == nil:
-			update = update.Set("processed_at = ?", s.now()).Set("payload_encrypted = ?", []byte{})
-		case terminal:
-			update = update.
-				Set("attempts = ?", attempt).
-				Set("processed_at = ?", s.now()).
-				Set("payload_encrypted = ?", []byte{})
-		default:
-			delay := time.Second * time.Duration(1<<min(attempt, 10))
-			update = update.Set("attempts = ?", attempt).Set("next_attempt_at = ?", s.now().Add(delay))
-		}
-		res, err := update.Exec(ctx)
+		processed, err := s.finalizeZernioReceipt(ctx, claimed, owner, applyErr)
 		if err != nil {
 			return count, err
 		}
-		rows, err := res.RowsAffected()
-		if err != nil {
-			return count, err
-		}
-		if rows > 0 {
-			if applyErr == nil {
-				count++
-			} else if terminal {
-				log.Printf("providerinbox: zernio webhook receipt abandoned event_id=%q account=%q attempts=%d", claimed.EventID, claimed.SocialAccountID, attempt)
-			}
+		if processed {
+			count++
 		}
 	}
 	return count, nil
+}
+
+func (s *Service) claimZernioReceipt(ctx context.Context, receiptID, owner string) (models.ZernioWebhookReceipt, bool, error) {
+	now := s.now()
+	var claimed models.ZernioWebhookReceipt
+	err := s.db.NewUpdate().
+		Model(&claimed).
+		Set("lease_owner = ?", owner).
+		Set("lease_until = ?", now.Add(time.Minute)).
+		Where("id = ? AND processed_at IS NULL AND next_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)", receiptID, now, now).
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.ZernioWebhookReceipt{}, false, nil
+	}
+	if err != nil {
+		return models.ZernioWebhookReceipt{}, false, err
+	}
+	return claimed, true, nil
+}
+
+func (s *Service) finalizeZernioReceipt(ctx context.Context, claimed models.ZernioWebhookReceipt, owner string, applyErr error) (bool, error) {
+	update := s.db.NewUpdate().
+		Model((*models.ZernioWebhookReceipt)(nil)).
+		Set("lease_owner = ''").
+		Set("lease_until = NULL").
+		Where("id = ? AND lease_owner = ?", claimed.ID, owner)
+	attempt := claimed.Attempts + 1
+	terminal := applyErr != nil && (errors.Is(applyErr, errZernioReceiptDecrypt) || attempt >= maxZernioReceiptAttempts)
+	switch {
+	case applyErr == nil:
+		update = update.Set("processed_at = ?", s.now()).Set("payload_encrypted = ?", []byte{})
+	case terminal:
+		update = update.
+			Set("attempts = ?", attempt).
+			Set("processed_at = ?", s.now()).
+			Set("payload_encrypted = ?", []byte{})
+	default:
+		delay := time.Second * time.Duration(1<<min(attempt, 10))
+		update = update.Set("attempts = ?", attempt).Set("next_attempt_at = ?", s.now().Add(delay))
+	}
+	res, err := update.Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil || rows == 0 {
+		return false, err
+	}
+	if applyErr == nil {
+		return true, nil
+	}
+	if terminal {
+		log.Printf("providerinbox: zernio webhook receipt abandoned event_id=%q account=%q attempts=%d", claimed.EventID, claimed.SocialAccountID, attempt)
+	}
+	return false, nil
 }
 
 // Recheck authorization before decrypting a Zernio receipt from a prior process.

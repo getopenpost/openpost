@@ -86,7 +86,7 @@ func (s *Service) DismissTriage(ctx context.Context, actor Actor, workspaceID, i
 const visibleTriage = ` FROM engagement_comment_triage t
  JOIN workspace_triage_settings s ON s.workspace_id=t.workspace_id
  JOIN engagement_items e ON e.id=t.engagement_item_id AND e.workspace_id=t.workspace_id
- WHERE t.intent IS NOT NULL AND ` + eligibleComment
+ WHERE t.intent IS NOT NULL AND ` + eligibleVisibleComment
 
 func filterTriage(query *bun.SelectQuery, filter string) *bun.SelectQuery {
 	predicate := "NOT t.labels_dismissed AND "

@@ -45,14 +45,18 @@ func commentState(item models.EngagementItem) (json.RawMessage, string) {
 	return state, fmt.Sprintf("%x", sha256.Sum256(state))
 }
 
+func isCommentTriageEligible(item models.EngagementItem) bool {
+	if item.Kind != "comment" || item.IsOurs || item.Hidden || !item.DeletedAt.IsZero() {
+		return false
+	}
+	return item.RenditionID != "" || !item.RemoteCreatedAt.IsZero()
+}
+
 // Reserve at ingestion, so even a viral thread cannot fill the queue. The
 // settings row serializes reservations across collectors. Jobs expire at the
 // UTC day boundary and failures consume their slot, including on reactivation.
 func (s *Service) enqueueCommentTriage(ctx context.Context, tx bun.Tx, item models.EngagementItem) error {
-	if item.Kind != "comment" || item.IsOurs || item.Hidden || !item.DeletedAt.IsZero() {
-		return nil
-	}
-	if item.RenditionID == "" && item.RemoteCreatedAt.IsZero() {
+	if !isCommentTriageEligible(item) {
 		return nil
 	}
 	_, fingerprint := commentState(item)
@@ -121,10 +125,11 @@ func triageQuestions() map[string]ai.Question {
 	}
 }
 
-const eligibleComment = `e.kind='comment' AND NOT e.is_ours AND NOT e.hidden AND e.deleted_at IS NULL
- AND e.created_at>=s.enabled_at AND (e.rendition_id IS NOT NULL OR e.remote_created_at IS NOT NULL)
- AND COALESCE(e.remote_created_at,e.created_at)>=s.enabled_at
+const eligibleVisibleComment = `e.kind='comment' AND NOT e.is_ours AND NOT e.hidden AND e.deleted_at IS NULL
+ AND e.created_at>=s.enabled_at AND COALESCE(e.remote_created_at,e.created_at)>=s.enabled_at
  AND NOT EXISTS (SELECT 1 FROM engagement_item_backfills b WHERE b.engagement_item_id=e.id)`
+
+const eligibleComment = eligibleVisibleComment + ` AND (e.rendition_id IS NOT NULL OR e.remote_created_at IS NOT NULL)`
 
 const engagementItemColumns = `e.id, e.workspace_id, e.rendition_id, e.kind, e.subject_json,
  e.review_reply_check_at, e.review_reply_written_at, e.social_account_id,

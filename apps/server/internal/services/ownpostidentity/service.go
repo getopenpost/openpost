@@ -25,87 +25,111 @@ type publishedRefRow struct {
 // Instagram comma-separated IDs, and TikTok share URL aliases).
 func LoadPublishedIDs(ctx context.Context, db bun.IDB, account models.SocialAccount) (map[string]struct{}, error) {
 	loadTikTokURLs := account.Platform == "tiktok"
+	loaders := []func(context.Context, bun.IDB, models.SocialAccount, bool) ([]publishedRefRow, error){
+		loadPublishedRenditionRefs,
+		loadPublishedSegmentRefs,
+		loadPublishedDeliveryRefs,
+		loadPublishedAttemptRefs,
+	}
 	var rows []publishedRefRow
+	for _, load := range loaders {
+		loaded, err := load(ctx, db, account, loadTikTokURLs)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, loaded...)
+	}
+	return collectNormalizedPublishedIDs(account.Platform, loadTikTokURLs, rows), nil
+}
 
-	var renditionRows []publishedRefRow
-	renditionQuery := db.NewSelect().
+func loadPublishedRenditionRefs(ctx context.Context, db bun.IDB, account models.SocialAccount, loadTikTokURLs bool) ([]publishedRefRow, error) {
+	var rows []publishedRefRow
+	query := db.NewSelect().
 		Model((*models.Rendition)(nil)).
 		Where("social_account_id = ?", account.ID)
 	if loadTikTokURLs {
-		renditionQuery = renditionQuery.
+		query = query.
 			ColumnExpr("COALESCE(external_id, '') AS external_id, COALESCE(external_url, '') AS external_url").
 			Where("(COALESCE(external_id, '') <> '' OR COALESCE(external_url, '') <> '')")
 	} else {
-		renditionQuery = renditionQuery.
+		query = query.
 			ColumnExpr("COALESCE(external_id, '') AS external_id").
 			Where("external_id <> ''")
 	}
-	if err := renditionQuery.Scan(ctx, &renditionRows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := query.Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load published post IDs: %w", err)
 	}
-	rows = append(rows, renditionRows...)
+	return rows, nil
+}
 
-	var segmentRows []publishedRefRow
-	segmentQuery := db.NewSelect().
+func loadPublishedSegmentRefs(ctx context.Context, db bun.IDB, account models.SocialAccount, loadTikTokURLs bool) ([]publishedRefRow, error) {
+	var rows []publishedRefRow
+	query := db.NewSelect().
 		Model((*models.RenditionSegment)(nil)).
 		Join("JOIN renditions AS r ON r.id = rendition_segment.rendition_id").
 		Where("r.social_account_id = ?", account.ID)
 	if loadTikTokURLs {
-		segmentQuery = segmentQuery.
+		query = query.
 			ColumnExpr("rendition_segment.external_id AS external_id, rendition_segment.external_url AS external_url").
 			Where("(rendition_segment.external_id <> '' OR rendition_segment.external_url <> '')")
 	} else {
-		segmentQuery = segmentQuery.
+		query = query.
 			ColumnExpr("rendition_segment.external_id AS external_id").
 			Where("rendition_segment.external_id <> ''")
 	}
-	if err := segmentQuery.Scan(ctx, &segmentRows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := query.Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load published segment IDs: %w", err)
 	}
-	rows = append(rows, segmentRows...)
+	return rows, nil
+}
 
-	var deliveryRows []publishedRefRow
-	deliveryQuery := db.NewSelect().
+func loadPublishedDeliveryRefs(ctx context.Context, db bun.IDB, account models.SocialAccount, loadTikTokURLs bool) ([]publishedRefRow, error) {
+	var rows []publishedRefRow
+	query := db.NewSelect().
 		Model((*models.ProviderDelivery)(nil)).
 		Where("social_account_id = ?", account.ID)
 	if account.WorkspaceID != "" {
-		deliveryQuery = deliveryQuery.Where("workspace_id = ?", account.WorkspaceID)
+		query = query.Where("workspace_id = ?", account.WorkspaceID)
 	}
 	if loadTikTokURLs {
-		deliveryQuery = deliveryQuery.
+		query = query.
 			Column("external_id", "external_url").
 			Where("(external_id <> '' OR external_url <> '')")
 	} else {
-		deliveryQuery = deliveryQuery.
+		query = query.
 			Column("external_id").
 			Where("external_id <> ''")
 	}
-	if err := deliveryQuery.Scan(ctx, &deliveryRows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := query.Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load provider delivery IDs: %w", err)
 	}
-	rows = append(rows, deliveryRows...)
+	return rows, nil
+}
 
-	var attemptRows []publishedRefRow
-	attemptQuery := db.NewSelect().
+func loadPublishedAttemptRefs(ctx context.Context, db bun.IDB, account models.SocialAccount, loadTikTokURLs bool) ([]publishedRefRow, error) {
+	var rows []publishedRefRow
+	query := db.NewSelect().
 		Model((*models.ProviderWriteAttempt)(nil)).
 		Where("social_account_id = ? AND status = ? AND operation IN (?)", account.ID, "accepted", bun.List([]string{"publish", "reply"}))
 	if account.WorkspaceID != "" {
-		attemptQuery = attemptQuery.Where("workspace_id = ?", account.WorkspaceID)
+		query = query.Where("workspace_id = ?", account.WorkspaceID)
 	}
 	if loadTikTokURLs {
-		attemptQuery = attemptQuery.
+		query = query.
 			Column("external_id", "external_url").
 			Where("(external_id <> '' OR external_url <> '')")
 	} else {
-		attemptQuery = attemptQuery.
+		query = query.
 			Column("external_id").
 			Where("external_id <> ''")
 	}
-	if err := attemptQuery.Scan(ctx, &attemptRows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := query.Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load provider write attempt IDs: %w", err)
 	}
-	rows = append(rows, attemptRows...)
+	return rows, nil
+}
 
+func collectNormalizedPublishedIDs(platformName string, loadTikTokURLs bool, rows []publishedRefRow) map[string]struct{} {
 	own := make(map[string]struct{}, len(rows))
 	addNormalized := func(raw string) {
 		trimmed := strings.TrimSpace(raw)
@@ -113,7 +137,7 @@ func LoadPublishedIDs(ctx context.Context, db bun.IDB, account models.SocialAcco
 			return
 		}
 		own[trimmed] = struct{}{}
-		if identity := platform.NativePostPublishedIdentity(account.Platform, trimmed); identity != "" {
+		if identity := platform.NativePostPublishedIdentity(platformName, trimmed); identity != "" {
 			own[identity] = struct{}{}
 		}
 	}
@@ -122,7 +146,7 @@ func LoadPublishedIDs(ctx context.Context, db bun.IDB, account models.SocialAcco
 		trimmedID := strings.TrimSpace(row.ExternalID)
 		if trimmedID != "" {
 			addNormalized(trimmedID)
-			if account.Platform == "instagram" && strings.Contains(trimmedID, ",") {
+			if platformName == "instagram" && strings.Contains(trimmedID, ",") {
 				for _, part := range strings.Split(trimmedID, ",") {
 					addNormalized(part)
 				}
@@ -137,7 +161,7 @@ func LoadPublishedIDs(ctx context.Context, db bun.IDB, account models.SocialAcco
 			}
 		}
 	}
-	return own, nil
+	return own
 }
 
 // MatchesPublished reports whether externalPostID or any provider-confirmed

@@ -254,6 +254,41 @@ func (s *Service) hydrateFacebookWebhookComment(ctx context.Context, account mod
 	return s.persistExternalWebhookComment(ctx, account, authority, setting, comment, permalink, postID)
 }
 
+func webhookAuthorityMatches(current, expected activityAuthority) bool {
+	return current.Account.OAuthGrantID == expected.Account.OAuthGrantID &&
+		current.GrantConsentedAt.Equal(expected.GrantConsentedAt) &&
+		current.FeatureDecidedAt.Equal(expected.FeatureDecidedAt) &&
+		current.Account.GrantedScopes == expected.Account.GrantedScopes
+}
+
+func marshalWebhookCommentSubject(postID, permalink string) (string, error) {
+	safeURL := safeExternalURL(permalink)
+	if postID == "" && safeURL == "" {
+		return "", nil
+	}
+	raw, err := json.Marshal(inboxactivity.EngagementSubject{Kind: "comment", RemoteID: postID, URL: safeURL})
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
+func (s *Service) enqueuePublishedWebhookSyncTx(ctx context.Context, tx bun.Tx, account models.SocialAccount, postID string) error {
+	rendition, found, err := s.findPublishedRenditionByCandidatesWithDB(ctx, tx, account, []string{postID})
+	if err != nil || !found {
+		return err
+	}
+	payload, _ := json.Marshal(subjectJob{ID: rendition.ID})
+	_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{
+		Type:     JobTypeEngagementSync,
+		Payload:  string(payload),
+		RunAt:    s.now(),
+		Identity: jobregistry.Identity{ScopeID: account.WorkspaceID},
+		Coalesce: true,
+	})
+	return err
+}
+
 func (s *Service) persistExternalWebhookComment(
 	ctx context.Context,
 	account models.SocialAccount,
@@ -270,10 +305,7 @@ func (s *Service) persistExternalWebhookComment(
 		if err != nil {
 			return err
 		}
-		if current.Account.OAuthGrantID != authority.Account.OAuthGrantID ||
-			!current.GrantConsentedAt.Equal(authority.GrantConsentedAt) ||
-			!current.FeatureDecidedAt.Equal(authority.FeatureDecidedAt) ||
-			current.Account.GrantedScopes != authority.Account.GrantedScopes {
+		if !webhookAuthorityMatches(current, authority) {
 			return errActivityChanged
 		}
 		latestSetting, latestEffective, err := s.isExternalCommentsEffective(ctx, tx, current.Account)
@@ -288,60 +320,48 @@ func (s *Service) persistExternalWebhookComment(
 			return err
 		}
 		if ownpostidentity.MatchesPublished(current.Account.Platform, postID, nil, ownIDs) {
-			if rendition, found, err := s.findPublishedRenditionByCandidatesWithDB(ctx, tx, current.Account, []string{postID}); err != nil {
-				return err
-			} else if found {
-				payload, _ := json.Marshal(subjectJob{ID: rendition.ID})
-				_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{
-					Type:     JobTypeEngagementSync,
-					Payload:  string(payload),
-					RunAt:    s.now(),
-					Identity: jobregistry.Identity{ScopeID: current.Account.WorkspaceID},
-					Coalesce: true,
-				})
-				return err
-			}
-			return nil
+			return s.enqueuePublishedWebhookSyncTx(ctx, tx, current.Account, postID)
 		}
-		unresolved, err := ownpostidentity.HasActiveUnresolvedPublish(ctx, tx, current.Account, s.now())
-		if err != nil {
-			return err
-		}
-		if unresolved {
-			return errExternalPublishPending
-		}
-		normalized, err := normalizeEngagementBatch(ctx, tx, current.Account, []platform.Comment{comment})
-		if err != nil {
-			return err
-		}
-		if len(normalized) == 0 {
-			return nil
-		}
-		c := normalized[0]
-		c.ConversationID = textutil.FirstNonEmpty(strings.TrimSpace(c.ConversationID), postID)
-		var raw []byte
-		if safeURL := safeExternalURL(permalink); postID != "" || safeURL != "" {
-			subject := inboxactivity.EngagementSubject{Kind: "comment", RemoteID: postID, URL: safeURL}
-			raw, err = json.Marshal(subject)
-			if err != nil {
-				return err
-			}
-		}
-		now := s.now()
-		commentTime := platform.ProviderTime(c.CreatedAt)
-		backfilled := commentTime.IsZero() || commentTime.Before(latestSetting.EnabledAt)
-		item, isNew, err := s.persistEngagementCommentWithOptions(ctx, tx, models.Rendition{}, current.Account, c, string(raw), backfilled, now)
-		if err != nil {
-			return err
-		}
-		if item.ID == "" {
-			return nil
-		}
-		if !backfilled && isNew && !c.Deleted && s.notifications != nil {
-			return s.notifyAccountActivity(ctx, tx, current.Account, item)
-		}
-		return nil
+		return s.persistExternalWebhookCommentTx(ctx, tx, current.Account, latestSetting, comment, permalink, postID)
 	})
+}
+
+func (s *Service) persistExternalWebhookCommentTx(
+	ctx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	latestSetting models.AccountExternalCommentSetting,
+	comment platform.Comment,
+	permalink, postID string,
+) error {
+	unresolved, err := ownpostidentity.HasActiveUnresolvedPublish(ctx, tx, account, s.now())
+	if err != nil {
+		return err
+	}
+	if unresolved {
+		return errExternalPublishPending
+	}
+	normalized, err := normalizeEngagementBatch(ctx, tx, account, []platform.Comment{comment})
+	if err != nil || len(normalized) == 0 {
+		return err
+	}
+	c := normalized[0]
+	c.ConversationID = textutil.FirstNonEmpty(strings.TrimSpace(c.ConversationID), postID)
+	subjectJSON, err := marshalWebhookCommentSubject(postID, permalink)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	commentTime := platform.ProviderTime(c.CreatedAt)
+	backfilled := commentTime.IsZero() || commentTime.Before(latestSetting.EnabledAt)
+	item, isNew, err := s.persistEngagementCommentWithOptions(ctx, tx, models.Rendition{}, account, c, subjectJSON, backfilled, now)
+	if err != nil || item.ID == "" {
+		return err
+	}
+	if !backfilled && isNew && !c.Deleted && s.notifications != nil {
+		return s.notifyAccountActivity(ctx, tx, account, item)
+	}
+	return nil
 }
 
 func (s *Service) persistWebhookComment(ctx context.Context, account models.SocialAccount, authority activityAuthority, comment platform.Comment, permalink, postID string) error {
@@ -353,30 +373,20 @@ func (s *Service) persistWebhookComment(ctx context.Context, account models.Soci
 		if err != nil {
 			return err
 		}
-		if current.Account.OAuthGrantID != authority.Account.OAuthGrantID || !current.GrantConsentedAt.Equal(authority.GrantConsentedAt) || !current.FeatureDecidedAt.Equal(authority.FeatureDecidedAt) || current.Account.GrantedScopes != authority.Account.GrantedScopes {
+		if !webhookAuthorityMatches(current, authority) {
 			return errActivityChanged
 		}
 		normalized, err := normalizeEngagementBatch(ctx, tx, account, []platform.Comment{comment})
+		if err != nil || len(normalized) == 0 {
+			return err
+		}
+		subjectJSON, err := marshalWebhookCommentSubject(postID, permalink)
 		if err != nil {
 			return err
 		}
-		if len(normalized) == 0 {
-			return nil
-		}
-		var raw []byte
-		if safeURL := safeExternalURL(permalink); postID != "" || safeURL != "" {
-			subject := inboxactivity.EngagementSubject{Kind: "comment", RemoteID: postID, URL: safeURL}
-			raw, err = json.Marshal(subject)
-			if err != nil {
-				return err
-			}
-		}
-		item, isNew, err := s.persistEngagementCommentWithOptions(ctx, tx, models.Rendition{}, account, normalized[0], string(raw), false, s.now())
-		if err != nil {
+		item, isNew, err := s.persistEngagementCommentWithOptions(ctx, tx, models.Rendition{}, account, normalized[0], subjectJSON, false, s.now())
+		if err != nil || item.ID == "" {
 			return err
-		}
-		if item.ID == "" {
-			return nil
 		}
 		if isNew && s.notifications != nil {
 			return s.notifyAccountActivity(ctx, tx, account, item)

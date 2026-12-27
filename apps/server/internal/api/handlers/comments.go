@@ -152,7 +152,7 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 			return nil, huma.Error400BadRequest("rendition has no provider post ID")
 		}
 		comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, rendition.ExternalID)
-		if err != nil && !(errors.Is(err, platform.ErrCommentThreadTruncated) && len(comments) > 0) {
+		if err != nil && (!errors.Is(err, platform.ErrCommentThreadTruncated) || len(comments) == 0) {
 			return nil, commentProviderError("list provider comments", err)
 		}
 		out := CommentListResponse{Comments: make([]CommentResponse, 0, len(comments))}

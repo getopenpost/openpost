@@ -16,26 +16,34 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
+func parseListRenditionCommentsInput(args map[string]any) (string, int, *mcpError) {
 	var input struct {
 		RenditionID string `json:"variant_id"`
 		Limit       int    `json:"limit"`
 	}
 	if err := decodeMCPArguments(args, &input); err != nil {
-		return nil, &mcpError{Code: -32602, Message: "invalid list_variant_comments arguments"}
+		return "", 0, &mcpError{Code: -32602, Message: "invalid list_variant_comments arguments"}
 	}
 	input.RenditionID = strings.TrimSpace(input.RenditionID)
 	if input.RenditionID == "" {
-		return nil, &mcpError{Code: -32602, Message: "variant_id is required"}
+		return "", 0, &mcpError{Code: -32602, Message: "variant_id is required"}
 	}
 	limit := input.Limit
 	if limit == 0 {
 		limit = 50
 	}
 	if limit < 1 || limit > 100 {
-		return nil, &mcpError{Code: -32602, Message: "limit must be between 1 and 100"}
+		return "", 0, &mcpError{Code: -32602, Message: "limit must be between 1 and 100"}
 	}
-	rendition, publication, account, rpcErr := h.loadMCPCommentContext(ctx, userID, input.RenditionID)
+	return input.RenditionID, limit, nil
+}
+
+func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
+	renditionID, limit, rpcErr := parseListRenditionCommentsInput(args)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
+	rendition, publication, account, rpcErr := h.loadMCPCommentContext(ctx, userID, renditionID)
 	if rpcErr != nil {
 		return nil, rpcErr
 	}

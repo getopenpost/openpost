@@ -214,7 +214,9 @@ func TestReadExternalCommentSettingsAuthAndIsolation(t *testing.T) {
 	require.Equal(t, "acc-threads", maxOKPayload.Settings[0].SocialAccountID)
 
 	// More than maxExternalCommentSettingAccountIDs (101) IDs is rejected with 400.
-	tooManyIDs := append(exactIDs, "acc-missing-101")
+	tooManyIDs := make([]string, len(exactIDs)+1)
+	copy(tooManyIDs, exactIDs)
+	tooManyIDs[len(exactIDs)] = "acc-missing-101"
 	tooManyResp := srv.request(t, "viewer-1", http.MethodGet, "/api/v1/external-comment-settings?workspace_id=ws-1&account_ids="+strings.Join(tooManyIDs, ","), nil)
 	require.Equal(t, http.StatusBadRequest, tooManyResp.Code, tooManyResp.Body.String())
 	require.Contains(t, tooManyResp.Body.String(), "At most 100 account_ids may be requested at once.")

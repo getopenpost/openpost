@@ -115,47 +115,24 @@ func (h *ExternalCommentsHandler) readExternalCommentSettings(ctx context.Contex
 	if h.engagement == nil {
 		return nil, huma.Error503ServiceUnavailable("engagement service is unavailable")
 	}
-	granted, err := grantedExternalAccountIDs(ctx, h.db, workspaceID, accountIDs)
+	accountIDs, err := filterGrantedExternalAccountIDs(ctx, h.db, workspaceID, accountIDs)
 	if err != nil {
 		return nil, err
 	}
-	if granted != nil {
-		filtered := make([]string, 0, len(accountIDs))
-		for _, id := range accountIDs {
-			if _, allowed := granted[id]; allowed {
-				filtered = append(filtered, id)
-			}
-		}
-		accountIDs = filtered
-		if len(accountIDs) == 0 {
-			out := &ReadExternalCommentSettingsOutput{}
-			out.Body.Settings = []ExternalCommentSettingResponse{}
-			return out, nil
-		}
-	}
-
-	var activeIDs []string
-	if err := h.db.NewSelect().
-		Model((*models.SocialAccount)(nil)).
-		Column("id").
-		Where("workspace_id = ? AND is_active = ? AND id IN (?)", workspaceID, true, bun.List(accountIDs)).
-		Scan(ctx, &activeIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, huma.Error500InternalServerError("failed to read external comment settings")
-	}
-	if len(activeIDs) == 0 {
+	if len(accountIDs) == 0 {
 		out := &ReadExternalCommentSettingsOutput{}
 		out.Body.Settings = []ExternalCommentSettingResponse{}
 		return out, nil
 	}
-	activeSet := make(map[string]struct{}, len(activeIDs))
-	for _, id := range activeIDs {
-		activeSet[id] = struct{}{}
+
+	requestedActiveIDs, err := h.filterActiveAccountIDs(ctx, workspaceID, accountIDs)
+	if err != nil {
+		return nil, err
 	}
-	requestedActiveIDs := make([]string, 0, len(activeIDs))
-	for _, id := range accountIDs {
-		if _, ok := activeSet[id]; ok {
-			requestedActiveIDs = append(requestedActiveIDs, id)
-		}
+	if len(requestedActiveIDs) == 0 {
+		out := &ReadExternalCommentSettingsOutput{}
+		out.Body.Settings = []ExternalCommentSettingResponse{}
+		return out, nil
 	}
 
 	states, err := h.engagement.GetExternalCommentSettings(ctx, workspaceID, requestedActiveIDs)
@@ -175,6 +152,48 @@ func (h *ExternalCommentsHandler) readExternalCommentSettings(ctx context.Contex
 	out := &ReadExternalCommentSettingsOutput{}
 	out.Body.Settings = settings
 	return out, nil
+}
+
+func filterGrantedExternalAccountIDs(ctx context.Context, db *bun.DB, workspaceID string, accountIDs []string) ([]string, error) {
+	granted, err := grantedExternalAccountIDs(ctx, db, workspaceID, accountIDs)
+	if err != nil {
+		return nil, err
+	}
+	if granted == nil {
+		return accountIDs, nil
+	}
+	filtered := make([]string, 0, len(accountIDs))
+	for _, id := range accountIDs {
+		if _, allowed := granted[id]; allowed {
+			filtered = append(filtered, id)
+		}
+	}
+	return filtered, nil
+}
+
+func (h *ExternalCommentsHandler) filterActiveAccountIDs(ctx context.Context, workspaceID string, accountIDs []string) ([]string, error) {
+	var activeIDs []string
+	if err := h.db.NewSelect().
+		Model((*models.SocialAccount)(nil)).
+		Column("id").
+		Where("workspace_id = ? AND is_active = ? AND id IN (?)", workspaceID, true, bun.List(accountIDs)).
+		Scan(ctx, &activeIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, huma.Error500InternalServerError("failed to read external comment settings")
+	}
+	if len(activeIDs) == 0 {
+		return nil, nil
+	}
+	activeSet := make(map[string]struct{}, len(activeIDs))
+	for _, id := range activeIDs {
+		activeSet[id] = struct{}{}
+	}
+	requestedActiveIDs := make([]string, 0, len(activeIDs))
+	for _, id := range accountIDs {
+		if _, ok := activeSet[id]; ok {
+			requestedActiveIDs = append(requestedActiveIDs, id)
+		}
+	}
+	return requestedActiveIDs, nil
 }
 
 func (h *ExternalCommentsHandler) setAccountExternalComments(ctx context.Context, input *SetAccountExternalCommentsInput) (*SetAccountExternalCommentsOutput, error) {

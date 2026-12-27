@@ -244,6 +244,86 @@ func (s *Service) GetExternalCommentSettings(ctx context.Context, workspaceID st
 	return result, nil
 }
 
+func nextExternalCommentSetting(
+	existing models.AccountExternalCommentSetting,
+	exists bool,
+	account models.SocialAccount,
+	actorUserID string,
+	enabled bool,
+	now time.Time,
+) (models.AccountExternalCommentSetting, bool) {
+	generation := int64(1)
+	var enabledAt time.Time
+	transitionedToEnabled := false
+	if exists {
+		generation = max(existing.Generation, int64(1))
+		if existing.Enabled != enabled {
+			generation++
+		}
+		enabledAt = existing.EnabledAt
+		if enabled && !existing.Enabled {
+			enabledAt = now
+			transitionedToEnabled = true
+		}
+	} else if enabled {
+		enabledAt = now
+		transitionedToEnabled = true
+	}
+	return models.AccountExternalCommentSetting{
+		SocialAccountID: account.ID,
+		WorkspaceID:     account.WorkspaceID,
+		Enabled:         enabled,
+		EnabledAt:       enabledAt,
+		Generation:      generation,
+		DecidedByUserID: strings.TrimSpace(actorUserID),
+		UpdatedAt:       now,
+	}, transitionedToEnabled
+}
+
+func (s *Service) syncExternalDiscoveryOnToggleTx(
+	txCtx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	setting models.AccountExternalCommentSetting,
+	enabled, transitionedToEnabled, engagementOn bool,
+	now time.Time,
+) error {
+	if transitionedToEnabled && engagementOn {
+		syncState, err := s.prepareExternalDiscoveryStateTx(txCtx, tx, account, setting, true)
+		if err != nil && !errors.Is(err, errActivityInactive) {
+			return err
+		}
+		if err == nil && syncState.Status != "permission_required" {
+			payload, _ := json.Marshal(accountActivityJob{
+				AccountID:  account.ID,
+				Feed:       platform.AccountActivityFeedExternalComments,
+				Generation: syncState.Generation,
+			})
+			if _, _, err := jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
+				Type:     jobregistry.TypeEngagementAccountSync,
+				Payload:  string(payload),
+				RunAt:    now,
+				Identity: jobregistry.Identity{ScopeID: account.WorkspaceID},
+				Coalesce: true,
+			}); err != nil {
+				return fmt.Errorf("enqueue initial external comments discovery: %w", err)
+			}
+		}
+		return nil
+	}
+	if !enabled {
+		if _, err := tx.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).
+			Set("status = 'disabled'").
+			Set("generation = ?", mintExternalDiscoveryGeneration(setting.Generation)).
+			Set("updated_at = ?", now).
+			Where("social_account_id = ? AND feed = ?", account.ID, platform.AccountActivityFeedExternalComments).
+			Exec(txCtx); err != nil {
+			return fmt.Errorf("disable external comments discovery state: %w", err)
+		}
+	}
+	return nil
+}
+
 // SetExternalCommentSetting toggles external-post comment collection for one
 // active social account. Enabling bumps generation on transition, preserves
 // enabled_at when already enabled, and enqueues initial discovery when
@@ -279,33 +359,7 @@ func (s *Service) SetExternalCommentSetting(ctx context.Context, workspaceID, ac
 		}
 
 		now := s.now()
-		generation := int64(1)
-		var enabledAt time.Time
-		transitionedToEnabled := false
-		if exists {
-			generation = max(existing.Generation, int64(1))
-			if existing.Enabled != enabled {
-				generation++
-			}
-			enabledAt = existing.EnabledAt
-			if enabled && !existing.Enabled {
-				enabledAt = now
-				transitionedToEnabled = true
-			}
-		} else if enabled {
-			enabledAt = now
-			transitionedToEnabled = true
-		}
-
-		setting := models.AccountExternalCommentSetting{
-			SocialAccountID: account.ID,
-			WorkspaceID:     account.WorkspaceID,
-			Enabled:         enabled,
-			EnabledAt:       enabledAt,
-			Generation:      generation,
-			DecidedByUserID: strings.TrimSpace(actorUserID),
-			UpdatedAt:       now,
-		}
+		setting, transitionedToEnabled := nextExternalCommentSetting(existing, exists, account, actorUserID, enabled, now)
 		if _, err := tx.NewInsert().Model(&setting).
 			On("CONFLICT (social_account_id) DO UPDATE").
 			Set("workspace_id = EXCLUDED.workspace_id").
@@ -322,36 +376,8 @@ func (s *Service) SetExternalCommentSetting(ctx context.Context, workspaceID, ac
 		if err != nil {
 			return err
 		}
-		if transitionedToEnabled && engagementOn {
-			syncState, err := s.prepareExternalDiscoveryStateTx(txCtx, tx, account, setting, true)
-			if err != nil && !errors.Is(err, errActivityInactive) {
-				return err
-			}
-			if err == nil && syncState.Status != "permission_required" {
-				payload, _ := json.Marshal(accountActivityJob{
-					AccountID:  account.ID,
-					Feed:       platform.AccountActivityFeedExternalComments,
-					Generation: syncState.Generation,
-				})
-				if _, _, err := jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
-					Type:     jobregistry.TypeEngagementAccountSync,
-					Payload:  string(payload),
-					RunAt:    now,
-					Identity: jobregistry.Identity{ScopeID: workspaceID},
-					Coalesce: true,
-				}); err != nil {
-					return fmt.Errorf("enqueue initial external comments discovery: %w", err)
-				}
-			}
-		} else if !enabled {
-			if _, err := tx.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).
-				Set("status = 'disabled'").
-				Set("generation = ?", mintExternalDiscoveryGeneration(setting.Generation)).
-				Set("updated_at = ?", now).
-				Where("social_account_id = ? AND feed = ?", account.ID, platform.AccountActivityFeedExternalComments).
-				Exec(txCtx); err != nil {
-				return fmt.Errorf("disable external comments discovery state: %w", err)
-			}
+		if err := s.syncExternalDiscoveryOnToggleTx(txCtx, tx, account, setting, enabled, transitionedToEnabled, engagementOn, now); err != nil {
+			return err
 		}
 
 		state = ExternalCommentSettingState{
@@ -401,24 +427,18 @@ func zernioNextHour(now time.Time) time.Time {
 	return now.UTC().Truncate(time.Hour).Add(time.Hour)
 }
 
-func (s *Service) reserveZernioCommentRead(ctx context.Context, account models.SocialAccount, cost int) (bool, error) {
-	if cost <= 0 {
-		return true, nil
-	}
-	if cost > zernioCommentHourlyBudget {
-		return false, nil
-	}
+func (s *Service) reserveZernioCommentRead(ctx context.Context, account models.SocialAccount) (bool, error) {
 	now := s.now().UTC()
 	windowStart := now.Truncate(time.Hour)
 	key := zernioBudgetKey(account)
 	result, err := s.db.ExecContext(ctx, `
 INSERT INTO zernio_comment_read_budgets (budget_key, window_start, requests_used, updated_at)
-VALUES (?, ?, ?, ?)
+VALUES (?, ?, 1, ?)
 ON CONFLICT (budget_key, window_start) DO UPDATE SET
   requests_used = zernio_comment_read_budgets.requests_used + EXCLUDED.requests_used,
   updated_at = EXCLUDED.updated_at
 WHERE zernio_comment_read_budgets.requests_used + EXCLUDED.requests_used <= ?
-`, key, windowStart, cost, now, zernioCommentHourlyBudget)
+`, key, windowStart, now, zernioCommentHourlyBudget)
 	if err != nil {
 		return false, fmt.Errorf("reserve zernio comment read budget: %w", err)
 	}
@@ -450,71 +470,97 @@ func (s *Service) refreshExternalComments(ctx context.Context, workspaceID strin
 	queued := 0
 	var combined error
 	for _, account := range accounts {
-		setting, effective, err := s.isExternalCommentsEffective(ctx, s.db, account)
+		n, err := s.refreshAccountExternalComments(ctx, workspaceID, account, force, now)
+		queued += n
 		if err != nil {
 			combined = errors.Join(combined, err)
-			continue
 		}
-		if !effective {
-			continue
-		}
+	}
+	return queued, combined
+}
 
-		discoveryState, err := s.prepareExternalDiscoveryState(ctx, account, setting, force)
-		if errors.Is(err, errActivityInactive) {
-			continue
-		}
-		if err != nil {
-			combined = errors.Join(combined, err)
-			continue
-		}
-		dueForDiscovery := discoveryState.NextSyncAt.IsZero() || !discoveryState.NextSyncAt.After(now)
-		if discoveryState.Status != "permission_required" && (dueForDiscovery || (force && discoveryState.Status != "budget_exhausted")) {
-			payload, _ := json.Marshal(accountActivityJob{
-				AccountID:  account.ID,
-				Feed:       platform.AccountActivityFeedExternalComments,
-				Generation: discoveryState.Generation,
-			})
-			inserted, enqueueErr := s.enqueue(ctx, workspaceID, jobregistry.TypeEngagementAccountSync, string(payload), now)
-			if enqueueErr != nil {
-				combined = errors.Join(combined, enqueueErr)
-			} else if inserted {
-				queued++
-			}
-		}
+func (s *Service) refreshAccountExternalComments(
+	ctx context.Context,
+	workspaceID string,
+	account models.SocialAccount,
+	force bool,
+	now time.Time,
+) (int, error) {
+	setting, effective, err := s.isExternalCommentsEffective(ctx, s.db, account)
+	if err != nil || !effective {
+		return 0, err
+	}
 
-		limit := maxExternalPostSyncsPerAccountPerSweep
-		if account.PublishingConnectionID == "" && account.Platform == "youtube" {
-			limit = maxYouTubeExternalPostSyncsPerSweep
+	discoveryState, err := s.prepareExternalDiscoveryState(ctx, account, setting, force)
+	if errors.Is(err, errActivityInactive) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+
+	queued := 0
+	var combined error
+	dueForDiscovery := discoveryState.NextSyncAt.IsZero() || !discoveryState.NextSyncAt.After(now)
+	if discoveryState.Status != "permission_required" && (dueForDiscovery || (force && discoveryState.Status != "budget_exhausted")) {
+		payload, _ := json.Marshal(accountActivityJob{
+			AccountID:  account.ID,
+			Feed:       platform.AccountActivityFeedExternalComments,
+			Generation: discoveryState.Generation,
+		})
+		inserted, enqueueErr := s.enqueue(ctx, workspaceID, jobregistry.TypeEngagementAccountSync, string(payload), now)
+		if enqueueErr != nil {
+			combined = errors.Join(combined, enqueueErr)
+		} else if inserted {
+			queued++
 		}
-		var duePosts []models.ExternalPostEngagementSyncState
-		query := s.db.NewSelect().
-			Model(&duePosts).
-			Where("workspace_id = ? AND social_account_id = ?", workspaceID, account.ID)
-		if force {
-			query = query.Where("(status NOT IN ('permission_required', 'budget_exhausted') OR next_sync_at IS NULL OR next_sync_at <= ?)", now)
-		} else {
-			query = query.Where("(next_sync_at IS NULL OR next_sync_at <= ?)", now)
-		}
-		if err := query.
-			OrderExpr("last_attempted_at ASC NULLS FIRST, created_at ASC").
-			Limit(int64(limit)).
-			Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			combined = errors.Join(combined, err)
+	}
+
+	postQueued, postErr := s.enqueueDueExternalPosts(ctx, workspaceID, account, setting.Generation, force, now)
+	return queued + postQueued, errors.Join(combined, postErr)
+}
+
+func (s *Service) enqueueDueExternalPosts(
+	ctx context.Context,
+	workspaceID string,
+	account models.SocialAccount,
+	generation int64,
+	force bool,
+	now time.Time,
+) (int, error) {
+	limit := maxExternalPostSyncsPerAccountPerSweep
+	if account.PublishingConnectionID == "" && account.Platform == "youtube" {
+		limit = maxYouTubeExternalPostSyncsPerSweep
+	}
+	var duePosts []models.ExternalPostEngagementSyncState
+	query := s.db.NewSelect().
+		Model(&duePosts).
+		Where("workspace_id = ? AND social_account_id = ?", workspaceID, account.ID)
+	if force {
+		query = query.Where("(status NOT IN ('permission_required', 'budget_exhausted') OR next_sync_at IS NULL OR next_sync_at <= ?)", now)
+	} else {
+		query = query.Where("(next_sync_at IS NULL OR next_sync_at <= ?)", now)
+	}
+	if err := query.
+		OrderExpr("last_attempted_at ASC NULLS FIRST, created_at ASC").
+		Limit(int64(limit)).
+		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	queued := 0
+	var combined error
+	for _, postState := range duePosts {
+		payload, _ := json.Marshal(externalPostSyncJob{
+			ID:         postState.ID,
+			Generation: generation,
+		})
+		inserted, enqueueErr := s.enqueue(ctx, workspaceID, JobTypeEngagementExternalSync, string(payload), now)
+		if enqueueErr != nil {
+			combined = errors.Join(combined, enqueueErr)
 			continue
 		}
-		for _, postState := range duePosts {
-			payload, _ := json.Marshal(externalPostSyncJob{
-				ID:         postState.ID,
-				Generation: setting.Generation,
-			})
-			inserted, enqueueErr := s.enqueue(ctx, workspaceID, JobTypeEngagementExternalSync, string(payload), now)
-			if enqueueErr != nil {
-				combined = errors.Join(combined, enqueueErr)
-				continue
-			}
-			if inserted {
-				queued++
-			}
+		if inserted {
+			queued++
 		}
 	}
 	return queued, combined
@@ -638,6 +684,109 @@ func (s *Service) hasExternalDiscoveryScopes(account models.SocialAccount) bool 
 	return true
 }
 
+func (s *Service) verifyExternalCommentTxFence(
+	ctx context.Context,
+	tx bun.Tx,
+	authority activityAuthority,
+	expectedGeneration int64,
+) (activityAuthority, models.AccountExternalCommentSetting, error) {
+	if err := organizationguard.LockWorkspace(ctx, tx, authority.Account.WorkspaceID); err != nil {
+		return activityAuthority{}, models.AccountExternalCommentSetting{}, err
+	}
+	if err := providerwrite.RequireCurrentJobExecution(ctx, tx, ""); err != nil {
+		return activityAuthority{}, models.AccountExternalCommentSetting{}, errActivityChanged
+	}
+	currentAuthority, err := s.loadActivityAuthority(ctx, tx, authority.Account.ID)
+	if err != nil || !authorityMatches(currentAuthority, authority) {
+		return activityAuthority{}, models.AccountExternalCommentSetting{}, errActivityChanged
+	}
+	currentSetting, effective, err := s.isExternalCommentsEffective(ctx, tx, currentAuthority.Account)
+	if err != nil {
+		return activityAuthority{}, models.AccountExternalCommentSetting{}, err
+	}
+	if !effective || currentSetting.Generation != expectedGeneration {
+		return activityAuthority{}, models.AccountExternalCommentSetting{}, errActivityChanged
+	}
+	return currentAuthority, currentSetting, nil
+}
+
+func loadFencedExternalDiscoveryStateTx(
+	ctx context.Context,
+	tx bun.Tx,
+	accountID, genToken string,
+	currentAuthority activityAuthority,
+) (models.EngagementAccountSyncState, error) {
+	var currentState models.EngagementAccountSyncState
+	if err := tx.NewSelect().Model(&currentState).
+		Where("social_account_id = ? AND feed = ?", accountID, platform.AccountActivityFeedExternalComments).
+		Scan(ctx); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return models.EngagementAccountSyncState{}, errActivityChanged
+		}
+		return models.EngagementAccountSyncState{}, err
+	}
+	if currentState.Generation != genToken || activityGrantChanged(currentState, currentAuthority) {
+		return models.EngagementAccountSyncState{}, errActivityChanged
+	}
+	return currentState, nil
+}
+
+func (s *Service) notifyExternalCommentIfLiveTx(
+	ctx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	item models.EngagementItem,
+	backfilled, isNew, deleted bool,
+) error {
+	if backfilled || !isNew || deleted || item.ID == "" || s.notifications == nil {
+		return nil
+	}
+	return s.notifyAccountActivity(ctx, tx, account, item)
+}
+
+func (s *Service) resolveExternalDiscoveryGeneration(
+	ctx context.Context,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+	requestedGen string,
+) (string, bool, error) {
+	var state models.EngagementAccountSyncState
+	err := s.db.NewSelect().Model(&state).
+		Where("social_account_id = ? AND feed = ?", authority.Account.ID, platform.AccountActivityFeedExternalComments).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		if requestedGen != "" {
+			return "", false, nil
+		}
+		state, err = s.prepareExternalDiscoveryState(ctx, authority.Account, setting, false)
+		if errors.Is(err, errActivityInactive) {
+			return "", false, nil
+		}
+	}
+	if err != nil {
+		return "", false, err
+	}
+
+	if requestedGen == "" {
+		if !externalDiscoveryGenerationMatchesSetting(state.Generation, setting.Generation) || activityGrantChanged(state, authority) {
+			state, err = s.prepareExternalDiscoveryState(ctx, authority.Account, setting, false)
+			if errors.Is(err, errActivityInactive) {
+				return "", false, nil
+			}
+			if err != nil {
+				return "", false, err
+			}
+		}
+		return state.Generation, true, nil
+	}
+	if state.Generation != requestedGen ||
+		!externalDiscoveryGenerationMatchesSetting(requestedGen, setting.Generation) ||
+		activityGrantChanged(state, authority) {
+		return "", false, nil
+	}
+	return requestedGen, true, nil
+}
+
 func (s *Service) syncExternalCommentsDiscovery(ctx context.Context, input accountActivityJob) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -653,48 +802,13 @@ func (s *Service) syncExternalCommentsDiscovery(ctx context.Context, input accou
 		return err
 	}
 	setting, effective, err := s.isExternalCommentsEffective(ctx, s.db, authority.Account)
-	if err != nil {
-		return err
-	}
-	if !effective {
-		return nil
-	}
-
-	var state models.EngagementAccountSyncState
-	err = s.db.NewSelect().Model(&state).
-		Where("social_account_id = ? AND feed = ?", authority.Account.ID, platform.AccountActivityFeedExternalComments).
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		if input.Generation != "" {
-			return nil
-		}
-		state, err = s.prepareExternalDiscoveryState(ctx, authority.Account, setting, false)
-		if errors.Is(err, errActivityInactive) {
-			return nil
-		}
-	}
-	if err != nil {
+	if err != nil || !effective {
 		return err
 	}
 
-	genToken := input.Generation
-	if genToken == "" {
-		if !externalDiscoveryGenerationMatchesSetting(state.Generation, setting.Generation) || activityGrantChanged(state, authority) {
-			state, err = s.prepareExternalDiscoveryState(ctx, authority.Account, setting, false)
-			if errors.Is(err, errActivityInactive) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-		}
-		genToken = state.Generation
-	} else {
-		if state.Generation != genToken ||
-			!externalDiscoveryGenerationMatchesSetting(genToken, setting.Generation) ||
-			activityGrantChanged(state, authority) {
-			return nil
-		}
+	genToken, ok, err := s.resolveExternalDiscoveryGeneration(ctx, authority, setting, input.Generation)
+	if err != nil || !ok {
+		return err
 	}
 
 	ownIDs, err := ownpostidentity.LoadPublishedIDs(ctx, s.db, authority.Account)
@@ -721,8 +835,7 @@ func (s *Service) syncZernioExternalDiscovery(
 	genToken string,
 	ownIDs map[string]struct{},
 ) error {
-	account := authority.Account
-	reader, ok := s.ConnectionFeatures.For(account).(zernioCommentedPostsReader)
+	reader, ok := s.ConnectionFeatures.For(authority.Account).(zernioCommentedPostsReader)
 	if !ok || reader == nil {
 		return nil
 	}
@@ -733,130 +846,149 @@ func (s *Service) syncZernioExternalDiscovery(
 	seenCursors := make(map[string]bool)
 
 	for pageIdx := range maxZernioDiscoveryPagesPerRun {
-		latestSetting, effective, err := s.isExternalCommentsEffective(ctx, s.db, account)
-		if err != nil {
+		nextCursor, done, err := s.runZernioDiscoveryPage(ctx, reader, authority, setting, genToken, ownIDs, since, cursor, pageIdx, seenCursors, now)
+		if err != nil || done {
 			return err
 		}
-		if !effective || latestSetting.Generation != setting.Generation {
-			return nil
-		}
-		allowed, err := s.reserveZernioCommentRead(ctx, account, 1)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return s.recordExternalDiscoveryDeferred(ctx, authority, setting, genToken, "budget_exhausted", "hourly_read_budget", zernioBudgetExhaustedMessage, zernioNextHour(s.now()))
-		}
-
-		page, err := reader.ListCommentedPosts(ctx, since, cursor)
-		if err != nil {
-			return s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, err)
-		}
-		seenCursors[cursor] = true
-		if page.HasMore && (page.NextCursor == "" || seenCursors[page.NextCursor]) {
-			return s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, errExternalDiscoveryCursorLoop)
-		}
-
-		candidates := make([]zernio.CommentedPost, 0, len(page.Posts))
-		for _, post := range page.Posts {
-			postID := strings.TrimSpace(post.ID)
-			if postID == "" {
-				continue
-			}
-			if ownpostidentity.MatchesPublished(account.Platform, postID, nil, ownIDs) {
-				continue
-			}
-			var unresolved bool
-			if !post.CreatedTime.IsZero() {
-				unresolved, err = ownpostidentity.HasUnresolvedOverlap(ctx, s.db, account, post.CreatedTime, now)
-			} else {
-				unresolved, err = ownpostidentity.HasActiveUnresolvedPublish(ctx, s.db, account, now)
-			}
-			if err != nil {
-				return err
-			}
-			if unresolved {
-				continue
-			}
-			post.ID = postID
-			candidates = append(candidates, post)
-		}
-
-		isFinalPage := !page.HasMore || page.NextCursor == "" || pageIdx == maxZernioDiscoveryPagesPerRun-1
-		if len(candidates) > 0 || isFinalPage {
-			err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-				if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
-					return err
-				}
-				if err := providerwrite.RequireCurrentJobExecution(txCtx, tx, ""); err != nil {
-					return errActivityChanged
-				}
-				currentAuthority, err := s.loadActivityAuthority(txCtx, tx, account.ID)
-				if err != nil {
-					return errActivityChanged
-				}
-				if !authorityMatches(currentAuthority, authority) {
-					return errActivityChanged
-				}
-				currentSetting, currentEffective, err := s.isExternalCommentsEffective(txCtx, tx, currentAuthority.Account)
-				if err != nil {
-					return err
-				}
-				if !currentEffective || currentSetting.Generation != setting.Generation {
-					return errActivityChanged
-				}
-				var currentState models.EngagementAccountSyncState
-				if err := tx.NewSelect().Model(&currentState).
-					Where("social_account_id = ? AND feed = ?", account.ID, platform.AccountActivityFeedExternalComments).
-					Scan(txCtx); err != nil {
-					if errors.Is(err, sql.ErrNoRows) {
-						return errActivityChanged
-					}
-					return err
-				}
-				if currentState.Generation != genToken || activityGrantChanged(currentState, currentAuthority) {
-					return errActivityChanged
-				}
-				writeNow := s.now()
-				for _, post := range candidates {
-					if err := upsertZernioDiscoveredPostTx(txCtx, tx, currentAuthority.Account, post, writeNow); err != nil {
-						return err
-					}
-				}
-				if isFinalPage {
-					if _, err := tx.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).
-						Set("cursor = ''").
-						Set("watermark = NULL").
-						Set("cycle_started_at = NULL").
-						Set("pending_watermark = NULL").
-						Set("status = 'ok'").
-						Set("error_code = ''").
-						Set("error_message = ''").
-						Set("last_attempted_at = ?", writeNow).
-						Set("last_success_at = ?", writeNow).
-						Set("next_sync_at = ?", writeNow.Add(externalDiscoveryCadence)).
-						Set("updated_at = ?", writeNow).
-						Where("social_account_id = ? AND feed = ? AND generation = ?", account.ID, platform.AccountActivityFeedExternalComments, genToken).
-						Exec(txCtx); err != nil {
-						return err
-					}
-				}
-				return nil
-			})
-			if errors.Is(err, errActivityChanged) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-		}
-
-		if isFinalPage {
-			return nil
-		}
-		cursor = page.NextCursor
+		cursor = nextCursor
 	}
 	return nil
+}
+
+func (s *Service) runZernioDiscoveryPage(
+	ctx context.Context,
+	reader zernioCommentedPostsReader,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+	genToken string,
+	ownIDs map[string]struct{},
+	since time.Time,
+	cursor string,
+	pageIdx int,
+	seenCursors map[string]bool,
+	now time.Time,
+) (string, bool, error) {
+	account := authority.Account
+	latestSetting, effective, err := s.isExternalCommentsEffective(ctx, s.db, account)
+	if err != nil {
+		return "", true, err
+	}
+	if !effective || latestSetting.Generation != setting.Generation {
+		return "", true, nil
+	}
+	allowed, err := s.reserveZernioCommentRead(ctx, account)
+	if err != nil {
+		return "", true, err
+	}
+	if !allowed {
+		return "", true, s.recordExternalDiscoveryDeferred(ctx, authority, setting, genToken, "budget_exhausted", "hourly_read_budget", zernioBudgetExhaustedMessage, zernioNextHour(s.now()))
+	}
+
+	page, err := reader.ListCommentedPosts(ctx, since, cursor)
+	if err != nil {
+		return "", true, s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, err)
+	}
+	seenCursors[cursor] = true
+	if page.HasMore && (page.NextCursor == "" || seenCursors[page.NextCursor]) {
+		return "", true, s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, errExternalDiscoveryCursorLoop)
+	}
+
+	candidates, err := s.filterZernioDiscoveryCandidates(ctx, account, page.Posts, ownIDs, now)
+	if err != nil {
+		return "", true, err
+	}
+
+	isFinalPage := !page.HasMore || page.NextCursor == "" || pageIdx == maxZernioDiscoveryPagesPerRun-1
+	if err := s.commitZernioDiscoveryPage(ctx, authority, setting, genToken, candidates, isFinalPage); err != nil {
+		return "", true, err
+	}
+	return page.NextCursor, isFinalPage, nil
+}
+
+func (s *Service) filterZernioDiscoveryCandidates(
+	ctx context.Context,
+	account models.SocialAccount,
+	posts []zernio.CommentedPost,
+	ownIDs map[string]struct{},
+	now time.Time,
+) ([]zernio.CommentedPost, error) {
+	candidates := make([]zernio.CommentedPost, 0, len(posts))
+	for _, post := range posts {
+		postID := strings.TrimSpace(post.ID)
+		if postID == "" || ownpostidentity.MatchesPublished(account.Platform, postID, nil, ownIDs) {
+			continue
+		}
+		var (
+			unresolved bool
+			err        error
+		)
+		if !post.CreatedTime.IsZero() {
+			unresolved, err = ownpostidentity.HasUnresolvedOverlap(ctx, s.db, account, post.CreatedTime, now)
+		} else {
+			unresolved, err = ownpostidentity.HasActiveUnresolvedPublish(ctx, s.db, account, now)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if unresolved {
+			continue
+		}
+		post.ID = postID
+		candidates = append(candidates, post)
+	}
+	return candidates, nil
+}
+
+func (s *Service) commitZernioDiscoveryPage(
+	ctx context.Context,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+	genToken string,
+	candidates []zernio.CommentedPost,
+	isFinalPage bool,
+) error {
+	if len(candidates) == 0 && !isFinalPage {
+		return nil
+	}
+	account := authority.Account
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		currentAuthority, _, err := s.verifyExternalCommentTxFence(txCtx, tx, authority, setting.Generation)
+		if err != nil {
+			return err
+		}
+		if _, err := loadFencedExternalDiscoveryStateTx(txCtx, tx, account.ID, genToken, currentAuthority); err != nil {
+			return err
+		}
+		writeNow := s.now()
+		for _, post := range candidates {
+			if err := upsertZernioDiscoveredPostTx(txCtx, tx, currentAuthority.Account, post, writeNow); err != nil {
+				return err
+			}
+		}
+		if isFinalPage {
+			if _, err := tx.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).
+				Set("cursor = ''").
+				Set("watermark = NULL").
+				Set("cycle_started_at = NULL").
+				Set("pending_watermark = NULL").
+				Set("status = 'ok'").
+				Set("error_code = ''").
+				Set("error_message = ''").
+				Set("last_attempted_at = ?", writeNow).
+				Set("last_success_at = ?", writeNow).
+				Set("next_sync_at = ?", writeNow.Add(externalDiscoveryCadence)).
+				Set("updated_at = ?", writeNow).
+				Where("social_account_id = ? AND feed = ? AND generation = ?", account.ID, platform.AccountActivityFeedExternalComments, genToken).
+				Exec(txCtx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, errActivityChanged) {
+		return nil
+	}
+	return err
 }
 
 func upsertZernioDiscoveredPostTx(
@@ -927,176 +1059,194 @@ func (s *Service) syncDirectExternalReplyFeed(
 	adapter platform.ExternalReplyActivityAdapter,
 	ownIDs map[string]struct{},
 ) error {
-	account := authority.Account
-	token, err := s.engagementToken(ctx, account)
+	token, err := s.engagementToken(ctx, authority.Account)
 	if err != nil {
 		return s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, &platform.HTTPError{StatusCode: http.StatusUnauthorized})
 	}
 
 	seenCursors := make(map[string]bool)
 	for range maxExternalReplyFeedPagesPerRun {
-		var state models.EngagementAccountSyncState
-		err := s.db.NewSelect().Model(&state).
-			Where("social_account_id = ? AND feed = ?", account.ID, platform.AccountActivityFeedExternalComments).
-			Scan(ctx)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
+		done, err := s.runDirectExternalReplyFeedPage(ctx, authority, setting, genToken, adapter, token, ownIDs, seenCursors)
+		if err != nil || done {
 			return err
-		}
-		if state.Generation != genToken {
-			return nil
-		}
-
-		now := s.now()
-		if state.CycleStartedAt.IsZero() {
-			state.CycleStartedAt = now
-			state.PendingWatermark = now
-		}
-		since := state.Watermark
-		if since.IsZero() {
-			since = now.AddDate(0, 0, -30)
-		}
-		cutoff := since.Add(-time.Minute)
-
-		page, err := adapter.ListAccountActivity(ctx, token, account.AccountID, platform.AccountActivityRequest{
-			Feed:   platform.AccountActivityFeedExternalComments,
-			Cursor: state.Cursor,
-			Since:  cutoff,
-		})
-		if err != nil {
-			return s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, err)
-		}
-		seenCursors[state.Cursor] = true
-		if page.NextCursor != "" && seenCursors[page.NextCursor] {
-			return s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, errExternalDiscoveryCursorLoop)
-		}
-
-		reachedWatermark := false
-		filtered := make([]platform.AccountActivityItem, 0, len(page.Items))
-		for _, item := range page.Items {
-			if !item.ObservedAt.IsZero() && item.ObservedAt.Before(cutoff) {
-				reachedWatermark = true
-				continue
-			}
-			postID := textutil.FirstNonEmpty(strings.TrimSpace(item.Comment.ConversationID), strings.TrimSpace(item.Subject.RemoteID))
-			if ownpostidentity.MatchesPublished(account.Platform, postID, nil, ownIDs) {
-				continue
-			}
-			filtered = append(filtered, item)
-		}
-
-		nextCursor := page.NextCursor
-		if reachedWatermark {
-			nextCursor = ""
-		}
-
-		err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
-				return err
-			}
-			if err := providerwrite.RequireCurrentJobExecution(txCtx, tx, ""); err != nil {
-				return errActivityChanged
-			}
-			currentAuthority, err := s.loadActivityAuthority(txCtx, tx, account.ID)
-			if err != nil {
-				return errActivityChanged
-			}
-			if !authorityMatches(currentAuthority, authority) {
-				return errActivityChanged
-			}
-			currentSetting, currentEffective, err := s.isExternalCommentsEffective(txCtx, tx, currentAuthority.Account)
-			if err != nil {
-				return err
-			}
-			if !currentEffective || currentSetting.Generation != setting.Generation {
-				return errActivityChanged
-			}
-
-			var currentState models.EngagementAccountSyncState
-			if err := tx.NewSelect().Model(&currentState).
-				Where("social_account_id = ? AND feed = ?", account.ID, platform.AccountActivityFeedExternalComments).
-				Scan(txCtx); err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					return errActivityChanged
-				}
-				return err
-			}
-			if currentState.Generation != genToken || currentState.Cursor != state.Cursor || activityGrantChanged(currentState, currentAuthority) {
-				return errActivityChanged
-			}
-
-			writeNow := s.now()
-			for _, remote := range filtered {
-				normalized, err := normalizeEngagementBatch(txCtx, tx, currentAuthority.Account, []platform.Comment{remote.Comment})
-				if err != nil {
-					return err
-				}
-				if len(normalized) == 0 {
-					continue
-				}
-				comment := normalized[0]
-				postID := textutil.FirstNonEmpty(strings.TrimSpace(comment.ConversationID), strings.TrimSpace(remote.Subject.RemoteID))
-				comment.ConversationID = postID
-
-				subject := remote.Subject
-				subject.Kind = "comment"
-				subject.RemoteID = textutil.FirstNonEmpty(subject.RemoteID, postID)
-				subject.URL = safeExternalURL(subject.URL)
-				subjectRaw, err := json.Marshal(subject)
-				if err != nil {
-					return err
-				}
-
-				backfilled := remote.ObservedAt.IsZero() || remote.ObservedAt.Before(currentSetting.EnabledAt)
-				item, isNew, err := s.persistEngagementCommentWithOptions(txCtx, tx, models.Rendition{}, currentAuthority.Account, comment, string(subjectRaw), backfilled, writeNow)
-				if err != nil {
-					return err
-				}
-				if !backfilled && isNew && item.ID != "" && s.notifications != nil {
-					if err := s.notifyAccountActivity(txCtx, tx, currentAuthority.Account, item); err != nil {
-						return err
-					}
-				}
-			}
-
-			status, nextSync := "pending", writeNow
-			watermark, cycle, pending := state.Watermark, state.CycleStartedAt, state.PendingWatermark
-			lastSuccess := state.LastSuccessAt
-			if nextCursor == "" {
-				status = "ok"
-				nextSync = writeNow.Add(externalDiscoveryCadence)
-				lastSuccess = writeNow
-				watermark, cycle, pending = pending, time.Time{}, time.Time{}
-			}
-			_, err = tx.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).
-				Set("cursor = ?", nextCursor).
-				Set("watermark = ?", nullableActivityTime(watermark)).
-				Set("cycle_started_at = ?", nullableActivityTime(cycle)).
-				Set("pending_watermark = ?", nullableActivityTime(pending)).
-				Set("status = ?", status).
-				Set("error_code = ''").
-				Set("error_message = ''").
-				Set("last_attempted_at = ?", writeNow).
-				Set("last_success_at = ?", nullableActivityTime(lastSuccess)).
-				Set("next_sync_at = ?", nextSync).
-				Set("updated_at = ?", writeNow).
-				Where("social_account_id = ? AND feed = ? AND generation = ?", account.ID, platform.AccountActivityFeedExternalComments, genToken).
-				Exec(txCtx)
-			return err
-		})
-		if errors.Is(err, errActivityChanged) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if nextCursor == "" {
-			return nil
 		}
 	}
 	return nil
+}
+
+func (s *Service) runDirectExternalReplyFeedPage(
+	ctx context.Context,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+	genToken string,
+	adapter platform.ExternalReplyActivityAdapter,
+	token string,
+	ownIDs map[string]struct{},
+	seenCursors map[string]bool,
+) (bool, error) {
+	account := authority.Account
+	var state models.EngagementAccountSyncState
+	err := s.db.NewSelect().Model(&state).
+		Where("social_account_id = ? AND feed = ?", account.ID, platform.AccountActivityFeedExternalComments).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return true, err
+	}
+	if state.Generation != genToken {
+		return true, nil
+	}
+
+	now := s.now()
+	if state.CycleStartedAt.IsZero() {
+		state.CycleStartedAt = now
+		state.PendingWatermark = now
+	}
+	since := state.Watermark
+	if since.IsZero() {
+		since = now.AddDate(0, 0, -30)
+	}
+	cutoff := since.Add(-time.Minute)
+
+	page, err := adapter.ListAccountActivity(ctx, token, account.AccountID, platform.AccountActivityRequest{
+		Feed:   platform.AccountActivityFeedExternalComments,
+		Cursor: state.Cursor,
+		Since:  cutoff,
+	})
+	if err != nil {
+		return true, s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, err)
+	}
+	seenCursors[state.Cursor] = true
+	if page.NextCursor != "" && seenCursors[page.NextCursor] {
+		return true, s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, errExternalDiscoveryCursorLoop)
+	}
+
+	filtered, reachedWatermark := filterExternalReplyFeedItems(account, page.Items, cutoff, ownIDs)
+	nextCursor := page.NextCursor
+	if reachedWatermark {
+		nextCursor = ""
+	}
+	if err := s.commitExternalReplyFeedPage(ctx, authority, setting, genToken, state, filtered, nextCursor); err != nil {
+		if errors.Is(err, errActivityChanged) {
+			return true, nil
+		}
+		return true, err
+	}
+	return nextCursor == "", nil
+}
+
+func filterExternalReplyFeedItems(
+	account models.SocialAccount,
+	items []platform.AccountActivityItem,
+	cutoff time.Time,
+	ownIDs map[string]struct{},
+) ([]platform.AccountActivityItem, bool) {
+	reachedWatermark := false
+	filtered := make([]platform.AccountActivityItem, 0, len(items))
+	for _, item := range items {
+		if !item.ObservedAt.IsZero() && item.ObservedAt.Before(cutoff) {
+			reachedWatermark = true
+			continue
+		}
+		postID := textutil.FirstNonEmpty(strings.TrimSpace(item.ConversationID), strings.TrimSpace(item.Subject.RemoteID))
+		if ownpostidentity.MatchesPublished(account.Platform, postID, nil, ownIDs) {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	return filtered, reachedWatermark
+}
+
+func (s *Service) persistExternalReplyFeedItemTx(
+	txCtx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	currentSetting models.AccountExternalCommentSetting,
+	remote platform.AccountActivityItem,
+	writeNow time.Time,
+) error {
+	normalized, err := normalizeEngagementBatch(txCtx, tx, account, []platform.Comment{remote.Comment})
+	if err != nil || len(normalized) == 0 {
+		return err
+	}
+	comment := normalized[0]
+	postID := textutil.FirstNonEmpty(strings.TrimSpace(comment.ConversationID), strings.TrimSpace(remote.Subject.RemoteID))
+	comment.ConversationID = postID
+
+	subject := remote.Subject
+	subject.Kind = "comment"
+	subject.RemoteID = textutil.FirstNonEmpty(subject.RemoteID, postID)
+	subject.URL = safeExternalURL(subject.URL)
+	subjectRaw, err := json.Marshal(subject)
+	if err != nil {
+		return err
+	}
+
+	backfilled := remote.ObservedAt.IsZero() || remote.ObservedAt.Before(currentSetting.EnabledAt)
+	item, isNew, err := s.persistEngagementCommentWithOptions(txCtx, tx, models.Rendition{}, account, comment, string(subjectRaw), backfilled, writeNow)
+	if err != nil {
+		return err
+	}
+	return s.notifyExternalCommentIfLiveTx(txCtx, tx, account, item, backfilled, isNew, false)
+}
+
+func (s *Service) commitExternalReplyFeedPage(
+	ctx context.Context,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+	genToken string,
+	state models.EngagementAccountSyncState,
+	filtered []platform.AccountActivityItem,
+	nextCursor string,
+) error {
+	account := authority.Account
+	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		currentAuthority, currentSetting, err := s.verifyExternalCommentTxFence(txCtx, tx, authority, setting.Generation)
+		if err != nil {
+			return err
+		}
+		currentState, err := loadFencedExternalDiscoveryStateTx(txCtx, tx, account.ID, genToken, currentAuthority)
+		if err != nil {
+			return err
+		}
+		if currentState.Cursor != state.Cursor {
+			return errActivityChanged
+		}
+
+		writeNow := s.now()
+		for _, remote := range filtered {
+			if err := s.persistExternalReplyFeedItemTx(txCtx, tx, currentAuthority.Account, currentSetting, remote, writeNow); err != nil {
+				return err
+			}
+		}
+
+		status, nextSync := "pending", writeNow
+		watermark, cycle, pending := state.Watermark, state.CycleStartedAt, state.PendingWatermark
+		lastSuccess := state.LastSuccessAt
+		if nextCursor == "" {
+			status = "ok"
+			nextSync = writeNow.Add(externalDiscoveryCadence)
+			lastSuccess = writeNow
+			watermark, cycle, pending = pending, time.Time{}, time.Time{}
+		}
+		_, err = tx.NewUpdate().Model((*models.EngagementAccountSyncState)(nil)).
+			Set("cursor = ?", nextCursor).
+			Set("watermark = ?", nullableActivityTime(watermark)).
+			Set("cycle_started_at = ?", nullableActivityTime(cycle)).
+			Set("pending_watermark = ?", nullableActivityTime(pending)).
+			Set("status = ?", status).
+			Set("error_code = ''").
+			Set("error_message = ''").
+			Set("last_attempted_at = ?", writeNow).
+			Set("last_success_at = ?", nullableActivityTime(lastSuccess)).
+			Set("next_sync_at = ?", nextSync).
+			Set("updated_at = ?", writeNow).
+			Where("social_account_id = ? AND feed = ? AND generation = ?", account.ID, platform.AccountActivityFeedExternalComments, genToken).
+			Exec(txCtx)
+		return err
+	})
 }
 
 func (s *Service) syncDirectNativePostDiscovery(
@@ -1132,15 +1282,27 @@ func (s *Service) syncDirectNativePostDiscovery(
 		return s.recordExternalDiscoveryFailure(ctx, authority, setting, genToken, err)
 	}
 
-	candidates := make([]platform.NativePostItem, 0, len(page.Items))
-	candidateTimes := make([]time.Time, 0, len(page.Items))
+	candidates, err := s.filterNativeDiscoveryCandidates(ctx, account, page.Items, ownIDs, maxPosts, now)
+	if err != nil {
+		return err
+	}
+	return s.commitNativePostDiscovery(ctx, authority, setting, genToken, candidates)
+}
+
+func (s *Service) filterNativeDiscoveryCandidates(
+	ctx context.Context,
+	account models.SocialAccount,
+	items []platform.NativePostItem,
+	ownIDs map[string]struct{},
+	maxPosts int,
+	now time.Time,
+) ([]platform.NativePostItem, error) {
+	candidates := make([]platform.NativePostItem, 0, len(items))
+	candidateTimes := make([]time.Time, 0, len(items))
 	hasZeroTime := false
-	for _, item := range page.Items {
+	for _, item := range items {
 		postID := strings.TrimSpace(item.ProviderPostID)
-		if postID == "" {
-			continue
-		}
-		if ownpostidentity.MatchesPublished(account.Platform, postID, item.IdentityAliases, ownIDs) {
+		if postID == "" || ownpostidentity.MatchesPublished(account.Platform, postID, item.IdentityAliases, ownIDs) {
 			continue
 		}
 		item.ProviderPostID = postID
@@ -1153,36 +1315,10 @@ func (s *Service) syncDirectNativePostDiscovery(
 	}
 
 	if len(candidates) > 0 {
-		anyOverlap, err := ownpostidentity.HasAnyUnresolvedOverlap(ctx, s.db, account, candidateTimes, now)
+		var err error
+		candidates, err = s.excludeOverlappingNativeCandidates(ctx, account, candidates, candidateTimes, hasZeroTime, now)
 		if err != nil {
-			return err
-		}
-		activeUnresolved := false
-		if hasZeroTime {
-			activeUnresolved, err = ownpostidentity.HasActiveUnresolvedPublish(ctx, s.db, account, now)
-			if err != nil {
-				return err
-			}
-		}
-		if anyOverlap || activeUnresolved {
-			filtered := make([]platform.NativePostItem, 0, len(candidates))
-			for _, item := range candidates {
-				var overlap bool
-				if !item.PublishedAt.IsZero() {
-					if anyOverlap {
-						overlap, err = ownpostidentity.HasUnresolvedOverlap(ctx, s.db, account, item.PublishedAt, now)
-						if err != nil {
-							return err
-						}
-					}
-				} else {
-					overlap = activeUnresolved
-				}
-				if !overlap {
-					filtered = append(filtered, item)
-				}
-			}
-			candidates = filtered
+			return nil, err
 		}
 	}
 
@@ -1198,39 +1334,65 @@ func (s *Service) syncDirectNativePostDiscovery(
 	if len(candidates) > maxPosts {
 		candidates = candidates[:maxPosts]
 	}
+	return candidates, nil
+}
 
-	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
-			return err
-		}
-		if err := providerwrite.RequireCurrentJobExecution(txCtx, tx, ""); err != nil {
-			return errActivityChanged
-		}
-		currentAuthority, err := s.loadActivityAuthority(txCtx, tx, account.ID)
+func (s *Service) excludeOverlappingNativeCandidates(
+	ctx context.Context,
+	account models.SocialAccount,
+	candidates []platform.NativePostItem,
+	candidateTimes []time.Time,
+	hasZeroTime bool,
+	now time.Time,
+) ([]platform.NativePostItem, error) {
+	anyOverlap, err := ownpostidentity.HasAnyUnresolvedOverlap(ctx, s.db, account, candidateTimes, now)
+	if err != nil {
+		return nil, err
+	}
+	activeUnresolved := false
+	if hasZeroTime {
+		activeUnresolved, err = ownpostidentity.HasActiveUnresolvedPublish(ctx, s.db, account, now)
 		if err != nil {
-			return errActivityChanged
+			return nil, err
 		}
-		if !authorityMatches(currentAuthority, authority) {
-			return errActivityChanged
-		}
-		currentSetting, currentEffective, err := s.isExternalCommentsEffective(txCtx, tx, currentAuthority.Account)
-		if err != nil {
-			return err
-		}
-		if !currentEffective || currentSetting.Generation != setting.Generation {
-			return errActivityChanged
-		}
-		var currentState models.EngagementAccountSyncState
-		if err := tx.NewSelect().Model(&currentState).
-			Where("social_account_id = ? AND feed = ?", account.ID, platform.AccountActivityFeedExternalComments).
-			Scan(txCtx); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return errActivityChanged
+	}
+	if !anyOverlap && !activeUnresolved {
+		return candidates, nil
+	}
+	filtered := make([]platform.NativePostItem, 0, len(candidates))
+	for _, item := range candidates {
+		overlap := activeUnresolved
+		if !item.PublishedAt.IsZero() {
+			overlap = false
+			if anyOverlap {
+				overlap, err = ownpostidentity.HasUnresolvedOverlap(ctx, s.db, account, item.PublishedAt, now)
+				if err != nil {
+					return nil, err
+				}
 			}
+		}
+		if !overlap {
+			filtered = append(filtered, item)
+		}
+	}
+	return filtered, nil
+}
+
+func (s *Service) commitNativePostDiscovery(
+	ctx context.Context,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+	genToken string,
+	candidates []platform.NativePostItem,
+) error {
+	account := authority.Account
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		currentAuthority, _, err := s.verifyExternalCommentTxFence(txCtx, tx, authority, setting.Generation)
+		if err != nil {
 			return err
 		}
-		if currentState.Generation != genToken || activityGrantChanged(currentState, currentAuthority) {
-			return errActivityChanged
+		if _, err := loadFencedExternalDiscoveryStateTx(txCtx, tx, account.ID, genToken, currentAuthority); err != nil {
+			return err
 		}
 		writeNow := s.now()
 		for _, item := range candidates {
@@ -1445,142 +1607,150 @@ func classifyExternalDiscoveryError(failure error) (status, code, message string
 	return classifyEngagementReadError(failure)
 }
 
-func (s *Service) syncExternalPostComments(ctx context.Context, externalStateID string, expectedGeneration int64) error {
+func (s *Service) loadExternalPostSyncContext(
+	ctx context.Context,
+	externalStateID string,
+	expectedGeneration int64,
+) (models.ExternalPostEngagementSyncState, activityAuthority, models.AccountExternalCommentSetting, bool, error) {
 	if strings.TrimSpace(externalStateID) == "" {
-		return nil
+		return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, nil
 	}
 	if err := providerwrite.RequireCurrentJobExecution(ctx, s.db, ""); err != nil {
-		return nil
+		return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, nil
 	}
 
 	var state models.ExternalPostEngagementSyncState
 	if err := s.db.NewSelect().Model(&state).Where("id = ?", externalStateID).Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+			return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, nil
 		}
-		return err
+		return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, err
 	}
 
 	authority, err := s.loadActivityAuthority(ctx, s.db, state.SocialAccountID)
 	if errors.Is(err, errActivityInactive) {
-		return nil
+		return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, nil
 	}
 	if err != nil {
-		return err
+		return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, err
 	}
-	account := authority.Account
 
-	setting, effective, err := s.isExternalCommentsEffective(ctx, s.db, account)
+	setting, effective, err := s.isExternalCommentsEffective(ctx, s.db, authority.Account)
 	if err != nil {
-		return err
+		return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, err
 	}
 	if !effective || (expectedGeneration > 0 && setting.Generation != expectedGeneration) {
-		return nil
+		return models.ExternalPostEngagementSyncState{}, activityAuthority{}, models.AccountExternalCommentSetting{}, false, nil
 	}
+	return state, authority, setting, true, nil
+}
 
-	ownIDs, err := ownpostidentity.LoadPublishedIDs(ctx, s.db, account)
-	if err != nil {
-		return err
-	}
-	if ownpostidentity.MatchesPublished(account.Platform, state.ExternalPostID, nil, ownIDs) {
-		return s.deleteReconciledExternalPostState(ctx, state.ID, state.ExternalPostID, authority, setting.Generation)
-	}
-
+func (s *Service) prepareExternalPostCommentRead(
+	ctx context.Context,
+	state models.ExternalPostEngagementSyncState,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+) (platform.EngagementAdapter, string, context.Context, bool, error) {
+	account := authority.Account
 	commenter := s.adapter(account)
 	if commenter == nil || !commenter.EngagementSupport().Enabled {
-		return nil
+		return nil, "", ctx, false, nil
 	}
 	support := commenter.EngagementSupport()
 	if account.PublishingConnectionID == "" {
 		if missing := platform.MissingAnalyticsScopes(account.GrantedScopes, support.RequiredScopes); len(missing) > 0 {
-			return s.recordExternalPostError(ctx, state.ID, authority, setting.Generation, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", 24*time.Hour)
+			return nil, "", ctx, false, s.recordExternalPostError(ctx, state.ID, authority, setting.Generation, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", 24*time.Hour)
 		}
 	}
 	token, err := s.engagementToken(ctx, account)
 	if err != nil {
-		return s.recordExternalPostError(ctx, state.ID, authority, setting.Generation, "permission_required", "authentication", "Reconnect this account to resume engagement collection.", 24*time.Hour)
+		return nil, "", ctx, false, s.recordExternalPostError(ctx, state.ID, authority, setting.Generation, "permission_required", "authentication", "Reconnect this account to resume engagement collection.", 24*time.Hour)
 	}
 
 	listCtx := ctx
 	if account.PublishingConnectionID != "" {
-		allowed, budgetErr := s.reserveZernioCommentRead(ctx, account, 1)
+		allowed, budgetErr := s.reserveZernioCommentRead(ctx, account)
 		if budgetErr != nil {
-			return budgetErr
+			return nil, "", ctx, false, budgetErr
 		}
 		if !allowed {
-			return s.recordExternalPostDeferred(ctx, state.ID, authority, setting.Generation, "budget_exhausted", "hourly_read_budget", zernioBudgetExhaustedMessage, zernioNextHour(s.now()))
+			return nil, "", ctx, false, s.recordExternalPostDeferred(ctx, state.ID, authority, setting.Generation, "budget_exhausted", "hourly_read_budget", zernioBudgetExhaustedMessage, zernioNextHour(s.now()))
 		}
 		listCtx = zernio.WithCommentPageBudget(ctx, func() (bool, error) {
-			return s.reserveZernioCommentRead(ctx, account, 1)
+			return s.reserveZernioCommentRead(ctx, account)
 		})
 	}
+	return commenter, token, listCtx, true, nil
+}
 
-	comments, err := commenter.ListComments(listCtx, token, account.AccountID, state.ExternalPostID)
-	if err != nil && !(errors.Is(err, platform.ErrCommentThreadTruncated) && len(comments) > 0) {
-		status, code, message, cadence := classifyEngagementReadError(err)
-		return s.recordExternalPostError(ctx, state.ID, authority, setting.Generation, status, code, message, cadence)
+func (s *Service) persistExternalPostCommentsTx(
+	txCtx context.Context,
+	tx bun.Tx,
+	latestAccount models.SocialAccount,
+	latestSetting models.AccountExternalCommentSetting,
+	currentState models.ExternalPostEngagementSyncState,
+	comments []platform.Comment,
+	now time.Time,
+) error {
+	normalized, err := normalizeEngagementBatch(txCtx, tx, latestAccount, comments)
+	if err != nil {
+		return err
 	}
 
-	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
+	subject := inboxactivity.EngagementSubject{
+		Kind:     "comment",
+		RemoteID: currentState.ExternalPostID,
+		URL:      safeExternalURL(currentState.PostURL),
+	}
+	subjectRaw, err := json.Marshal(subject)
+	if err != nil {
+		return err
+	}
+
+	for _, comment := range normalized {
+		comment.ConversationID = textutil.FirstNonEmpty(strings.TrimSpace(comment.ConversationID), currentState.ExternalPostID)
+		commentTime := platform.ProviderTime(comment.CreatedAt)
+		backfilled := commentTime.IsZero() || commentTime.Before(latestSetting.EnabledAt)
+		item, isNew, err := s.persistEngagementCommentWithOptions(txCtx, tx, models.Rendition{}, latestAccount, comment, string(subjectRaw), backfilled, now)
+		if err != nil {
 			return err
 		}
-		if err := providerwrite.RequireCurrentJobExecution(txCtx, tx, ""); err != nil {
-			return errActivityChanged
+		if err := s.notifyExternalCommentIfLiveTx(txCtx, tx, latestAccount, item, backfilled, isNew, false); err != nil {
+			return err
 		}
-		currentAuthority, err := s.loadActivityAuthority(txCtx, tx, account.ID)
+	}
+	return nil
+}
+
+func (s *Service) commitExternalPostComments(
+	ctx context.Context,
+	stateID string,
+	authority activityAuthority,
+	setting models.AccountExternalCommentSetting,
+	expectedGeneration int64,
+	comments []platform.Comment,
+) error {
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		currentAuthority, latestSetting, err := s.verifyExternalCommentTxFence(txCtx, tx, authority, setting.Generation)
 		if err != nil {
-			return errActivityChanged
+			return err
 		}
-		if !authorityMatches(currentAuthority, authority) {
+		if expectedGeneration > 0 && latestSetting.Generation != expectedGeneration {
 			return errActivityChanged
 		}
 		latestAccount := currentAuthority.Account
-		latestSetting, latestEffective, err := s.isExternalCommentsEffective(txCtx, tx, latestAccount)
-		if err != nil {
-			return err
-		}
-		if !latestEffective || latestSetting.Generation != setting.Generation || (expectedGeneration > 0 && latestSetting.Generation != expectedGeneration) {
-			return errActivityChanged
-		}
 
 		var currentState models.ExternalPostEngagementSyncState
-		if err := tx.NewSelect().Model(&currentState).Where("id = ?", state.ID).Scan(txCtx); err != nil {
+		if err := tx.NewSelect().Model(&currentState).Where("id = ?", stateID).Scan(txCtx); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return errActivityChanged
 			}
 			return err
 		}
 
-		normalized, err := normalizeEngagementBatch(txCtx, tx, latestAccount, comments)
-		if err != nil {
-			return err
-		}
-
-		subject := inboxactivity.EngagementSubject{
-			Kind:     "comment",
-			RemoteID: currentState.ExternalPostID,
-			URL:      safeExternalURL(currentState.PostURL),
-		}
-		subjectRaw, err := json.Marshal(subject)
-		if err != nil {
-			return err
-		}
-
 		now := s.now()
-		for _, comment := range normalized {
-			comment.ConversationID = textutil.FirstNonEmpty(strings.TrimSpace(comment.ConversationID), currentState.ExternalPostID)
-			commentTime := platform.ProviderTime(comment.CreatedAt)
-			backfilled := commentTime.IsZero() || commentTime.Before(latestSetting.EnabledAt)
-			item, isNew, err := s.persistEngagementCommentWithOptions(txCtx, tx, models.Rendition{}, latestAccount, comment, string(subjectRaw), backfilled, now)
-			if err != nil {
-				return err
-			}
-			if !backfilled && isNew && item.ID != "" && s.notifications != nil {
-				if err := s.notifyAccountActivity(txCtx, tx, latestAccount, item); err != nil {
-					return err
-				}
-			}
+		if err := s.persistExternalPostCommentsTx(txCtx, tx, latestAccount, latestSetting, currentState, comments, now); err != nil {
+			return err
 		}
 
 		publishedAt := firstNonZeroTime(currentState.PostPublishedAt, currentState.CreatedAt)
@@ -1607,6 +1777,35 @@ func (s *Service) syncExternalPostComments(ctx context.Context, externalStateID 
 		return nil
 	}
 	return err
+}
+
+func (s *Service) syncExternalPostComments(ctx context.Context, externalStateID string, expectedGeneration int64) error {
+	state, authority, setting, ok, err := s.loadExternalPostSyncContext(ctx, externalStateID, expectedGeneration)
+	if err != nil || !ok {
+		return err
+	}
+	account := authority.Account
+
+	ownIDs, err := ownpostidentity.LoadPublishedIDs(ctx, s.db, account)
+	if err != nil {
+		return err
+	}
+	if ownpostidentity.MatchesPublished(account.Platform, state.ExternalPostID, nil, ownIDs) {
+		return s.deleteReconciledExternalPostState(ctx, state.ID, state.ExternalPostID, authority, setting.Generation)
+	}
+
+	commenter, token, listCtx, ready, err := s.prepareExternalPostCommentRead(ctx, state, authority, setting)
+	if err != nil || !ready {
+		return err
+	}
+
+	comments, err := commenter.ListComments(listCtx, token, account.AccountID, state.ExternalPostID)
+	if err != nil && (!errors.Is(err, platform.ErrCommentThreadTruncated) || len(comments) == 0) {
+		status, code, message, cadence := classifyEngagementReadError(err)
+		return s.recordExternalPostError(ctx, state.ID, authority, setting.Generation, status, code, message, cadence)
+	}
+
+	return s.commitExternalPostComments(ctx, state.ID, authority, setting, expectedGeneration, comments)
 }
 
 func (s *Service) deleteReconciledExternalPostState(
@@ -1802,7 +2001,15 @@ func (s *Service) ApplyZernioWebhookEvent(ctx context.Context, accountID string,
 	if isOwnPost {
 		return nil
 	}
+	return s.applyZernioExternalWebhook(ctx, account, event, comment)
+}
 
+func (s *Service) applyZernioExternalWebhook(
+	ctx context.Context,
+	account models.SocialAccount,
+	event zernio.WebhookCommentEvent,
+	comment platform.Comment,
+) error {
 	unresolved, err := ownpostidentity.HasActiveUnresolvedPublish(ctx, s.db, account, s.now())
 	if err != nil {
 		return err
@@ -1812,122 +2019,139 @@ func (s *Service) ApplyZernioWebhookEvent(ctx context.Context, accountID string,
 	}
 
 	_, effective, err := s.isExternalCommentsEffective(ctx, s.db, account)
-	if err != nil {
+	if err != nil || !effective {
 		return err
-	}
-	if !effective {
-		return nil
 	}
 
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
 			return err
 		}
-		currentAuthority, err := s.loadActivityAuthority(txCtx, tx, account.ID)
-		if errors.Is(err, errActivityInactive) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		latestAccount := currentAuthority.Account
-		if latestAccount.PublishingConnectionID == "" {
-			return nil
-		}
-		if event.Platform != "" && event.Platform != latestAccount.Platform {
-			return nil
-		}
-
-		txRendition, txOwnPost, err := s.matchZernioWebhookRenditionWithDB(txCtx, tx, latestAccount, event.PostID)
-		if err != nil {
-			return err
-		}
-		if txRendition.ID != "" {
-			return s.applyZernioRenditionWebhookTx(txCtx, tx, latestAccount, txRendition, event.PostID, comment, event.Truncated)
-		}
-		if txOwnPost {
-			return nil
-		}
-
-		txUnresolved, err := ownpostidentity.HasActiveUnresolvedPublish(txCtx, tx, latestAccount, s.now())
-		if err != nil {
-			return err
-		}
-		if txUnresolved {
-			return errExternalPublishPending
-		}
-
-		latestSetting, latestEffective, err := s.isExternalCommentsEffective(txCtx, tx, latestAccount)
-		if err != nil {
-			return err
-		}
-		if !latestEffective {
-			return nil
-		}
-
-		normalized, err := normalizeEngagementBatch(txCtx, tx, latestAccount, []platform.Comment{comment})
-		if err != nil {
-			return err
-		}
-		if len(normalized) == 0 {
-			return nil
-		}
-		c := normalized[0]
-		c.ConversationID = textutil.FirstNonEmpty(strings.TrimSpace(c.ConversationID), event.PostID)
-
-		safeURL := safeExternalURL(event.PostURL)
-		now := s.now()
-		excerpt := boundedText(event.PostExcerpt, 280)
-
-		if event.Truncated && !c.Deleted {
-			stateID, err := upsertZernioWebhookPostMetadataTx(txCtx, tx, latestAccount, event.PostID, excerpt, safeURL, true, now)
-			if err != nil {
-				return err
-			}
-			payload, _ := json.Marshal(externalPostSyncJob{
-				ID:         stateID,
-				Generation: latestSetting.Generation,
-			})
-			_, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
-				Type:     JobTypeEngagementExternalSync,
-				Payload:  string(payload),
-				RunAt:    now,
-				Identity: jobregistry.Identity{ScopeID: latestAccount.WorkspaceID},
-				Coalesce: true,
-			})
-			return err
-		}
-
-		subject := inboxactivity.EngagementSubject{
-			Kind:     "comment",
-			RemoteID: event.PostID,
-			URL:      safeURL,
-		}
-		subjectRaw, err := json.Marshal(subject)
-		if err != nil {
-			return err
-		}
-
-		commentTime := platform.ProviderTime(c.CreatedAt)
-		backfilled := commentTime.IsZero() || commentTime.Before(latestSetting.EnabledAt)
-		item, isNew, err := s.persistEngagementCommentWithOptions(txCtx, tx, models.Rendition{}, latestAccount, c, string(subjectRaw), backfilled, now)
-		if err != nil {
-			return err
-		}
-
-		if !c.Deleted && (excerpt != "" || safeURL != "") {
-			if _, err := upsertZernioWebhookPostMetadataTx(txCtx, tx, latestAccount, event.PostID, excerpt, safeURL, false, now); err != nil {
-				return err
-			}
-		}
-
-		if !backfilled && isNew && !c.Deleted && item.ID != "" && s.notifications != nil {
-			if err := s.notifyAccountActivity(txCtx, tx, latestAccount, item); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.applyZernioExternalWebhookInTx(txCtx, tx, account, event, comment)
 	})
+}
+
+func (s *Service) applyZernioExternalWebhookInTx(
+	txCtx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	event zernio.WebhookCommentEvent,
+	comment platform.Comment,
+) error {
+	currentAuthority, err := s.loadActivityAuthority(txCtx, tx, account.ID)
+	if errors.Is(err, errActivityInactive) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	latestAccount := currentAuthority.Account
+	if latestAccount.PublishingConnectionID == "" {
+		return nil
+	}
+	if event.Platform != "" && event.Platform != latestAccount.Platform {
+		return nil
+	}
+
+	txRendition, txOwnPost, err := s.matchZernioWebhookRenditionWithDB(txCtx, tx, latestAccount, event.PostID)
+	if err != nil {
+		return err
+	}
+	if txRendition.ID != "" {
+		return s.applyZernioRenditionWebhookTx(txCtx, tx, latestAccount, txRendition, event.PostID, comment, event.Truncated)
+	}
+	if txOwnPost {
+		return nil
+	}
+
+	txUnresolved, err := ownpostidentity.HasActiveUnresolvedPublish(txCtx, tx, latestAccount, s.now())
+	if err != nil {
+		return err
+	}
+	if txUnresolved {
+		return errExternalPublishPending
+	}
+
+	latestSetting, latestEffective, err := s.isExternalCommentsEffective(txCtx, tx, latestAccount)
+	if err != nil || !latestEffective {
+		return err
+	}
+	return s.persistZernioExternalWebhookTx(txCtx, tx, latestAccount, latestSetting, event, comment)
+}
+
+func (s *Service) enqueueTruncatedZernioExternalSyncTx(
+	txCtx context.Context,
+	tx bun.Tx,
+	account models.SocialAccount,
+	setting models.AccountExternalCommentSetting,
+	postID, excerpt, safeURL string,
+	now time.Time,
+) error {
+	stateID, err := upsertZernioWebhookPostMetadataTx(txCtx, tx, account, postID, excerpt, safeURL, true, now)
+	if err != nil {
+		return err
+	}
+	payload, _ := json.Marshal(externalPostSyncJob{
+		ID:         stateID,
+		Generation: setting.Generation,
+	})
+	_, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
+		Type:     JobTypeEngagementExternalSync,
+		Payload:  string(payload),
+		RunAt:    now,
+		Identity: jobregistry.Identity{ScopeID: account.WorkspaceID},
+		Coalesce: true,
+	})
+	return err
+}
+
+func (s *Service) persistZernioExternalWebhookTx(
+	txCtx context.Context,
+	tx bun.Tx,
+	latestAccount models.SocialAccount,
+	latestSetting models.AccountExternalCommentSetting,
+	event zernio.WebhookCommentEvent,
+	comment platform.Comment,
+) error {
+	normalized, err := normalizeEngagementBatch(txCtx, tx, latestAccount, []platform.Comment{comment})
+	if err != nil || len(normalized) == 0 {
+		return err
+	}
+	c := normalized[0]
+	c.ConversationID = textutil.FirstNonEmpty(strings.TrimSpace(c.ConversationID), event.PostID)
+
+	safeURL := safeExternalURL(event.PostURL)
+	now := s.now()
+	excerpt := boundedText(event.PostExcerpt, 280)
+
+	if event.Truncated && !c.Deleted {
+		return s.enqueueTruncatedZernioExternalSyncTx(txCtx, tx, latestAccount, latestSetting, event.PostID, excerpt, safeURL, now)
+	}
+
+	subject := inboxactivity.EngagementSubject{
+		Kind:     "comment",
+		RemoteID: event.PostID,
+		URL:      safeURL,
+	}
+	subjectRaw, err := json.Marshal(subject)
+	if err != nil {
+		return err
+	}
+
+	commentTime := platform.ProviderTime(c.CreatedAt)
+	backfilled := commentTime.IsZero() || commentTime.Before(latestSetting.EnabledAt)
+	item, isNew, err := s.persistEngagementCommentWithOptions(txCtx, tx, models.Rendition{}, latestAccount, c, string(subjectRaw), backfilled, now)
+	if err != nil {
+		return err
+	}
+
+	if !c.Deleted && (excerpt != "" || safeURL != "") {
+		if _, err := upsertZernioWebhookPostMetadataTx(txCtx, tx, latestAccount, event.PostID, excerpt, safeURL, false, now); err != nil {
+			return err
+		}
+	}
+
+	return s.notifyExternalCommentIfLiveTx(txCtx, tx, latestAccount, item, backfilled, isNew, c.Deleted)
 }
 
 func maskZernioWebhookCapabilities(comment platform.Comment, features platform.ConnectionFeatures) platform.Comment {
@@ -2026,35 +2250,32 @@ func (s *Service) findPublishedRenditionByCandidates(ctx context.Context, accoun
 	return s.findPublishedRenditionByCandidatesWithDB(ctx, s.db, account, candidates)
 }
 
-func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, db bun.IDB, account models.SocialAccount, candidates []string) (models.Rendition, bool, error) {
+func normalizePublishedCandidates(platformName string, candidates []string) ([]string, map[string]struct{}) {
 	clean := make([]string, 0, len(candidates)*2)
 	seen := make(map[string]struct{}, len(candidates)*2)
-	addCandidate := func(raw string) {
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" {
+	add := func(value string) {
+		if value == "" {
 			return
 		}
-		if _, ok := seen[trimmed]; !ok {
-			seen[trimmed] = struct{}{}
-			clean = append(clean, trimmed)
-		}
-		if norm := platform.NativePostPublishedIdentity(account.Platform, trimmed); norm != "" {
-			if _, ok := seen[norm]; !ok {
-				seen[norm] = struct{}{}
-				clean = append(clean, norm)
-			}
+		if _, ok := seen[value]; !ok {
+			seen[value] = struct{}{}
+			clean = append(clean, value)
 		}
 	}
-	for _, c := range candidates {
-		addCandidate(c)
+	for _, raw := range candidates {
+		trimmed := strings.TrimSpace(raw)
+		add(trimmed)
+		if trimmed != "" {
+			add(platform.NativePostPublishedIdentity(platformName, trimmed))
+		}
 	}
-	if len(clean) == 0 {
-		return models.Rendition{}, false, nil
-	}
+	return clean, seen
+}
 
+func findPublishedRenditionExactWithDB(ctx context.Context, db bun.IDB, accountID string, clean []string) (models.Rendition, bool, error) {
 	var rendition models.Rendition
 	err := db.NewSelect().Model(&rendition).
-		Where("social_account_id = ? AND status = ? AND external_id IN (?)", account.ID, models.RenditionStatusPublished, bun.List(clean)).
+		Where("social_account_id = ? AND status = ? AND external_id IN (?)", accountID, models.RenditionStatusPublished, bun.List(clean)).
 		Order("updated_at DESC").
 		Limit(1).
 		Scan(ctx)
@@ -2067,7 +2288,7 @@ func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, 
 
 	err = db.NewSelect().Model(&rendition).
 		Join("JOIN rendition_segments AS rs ON rs.rendition_id = rendition.id").
-		Where("rendition.social_account_id = ? AND rendition.status = ? AND rs.external_id IN (?)", account.ID, models.RenditionStatusPublished, bun.List(clean)).
+		Where("rendition.social_account_id = ? AND rendition.status = ? AND rs.external_id IN (?)", accountID, models.RenditionStatusPublished, bun.List(clean)).
 		Order("rendition.updated_at DESC").
 		Limit(1).
 		Scan(ctx)
@@ -2080,7 +2301,7 @@ func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, 
 
 	err = db.NewSelect().Model(&rendition).
 		Join("JOIN provider_deliveries AS pd ON pd.rendition_id = rendition.id").
-		Where("pd.social_account_id = ? AND rendition.status = ? AND pd.external_id IN (?)", account.ID, models.RenditionStatusPublished, bun.List(clean)).
+		Where("pd.social_account_id = ? AND rendition.status = ? AND pd.external_id IN (?)", accountID, models.RenditionStatusPublished, bun.List(clean)).
 		Order("rendition.updated_at DESC").
 		Limit(1).
 		Scan(ctx)
@@ -2090,7 +2311,59 @@ func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, 
 	if !errors.Is(err, sql.ErrNoRows) {
 		return models.Rendition{}, false, err
 	}
+	return models.Rendition{}, false, nil
+}
 
+func applyPublishedRefLikeFilters(q *bun.SelectQuery, idCol, urlCol string, isTikTok bool, patterns []string) *bun.SelectQuery {
+	if isTikTok {
+		coalescedID := "COALESCE(" + idCol + ", '')"
+		coalescedURL := "COALESCE(" + urlCol + ", '')"
+		q = q.Where("(" + coalescedID + " <> '' OR " + coalescedURL + " <> '')")
+		return addSQLLikeConditions(q, []string{coalescedID, coalescedURL}, patterns)
+	}
+	q = q.Where(idCol + " <> ''")
+	return addSQLLikeConditions(q, []string{idCol}, patterns)
+}
+
+func findPublishedRenditionByRefQueryWithDB(
+	ctx context.Context,
+	db bun.IDB,
+	account models.SocialAccount,
+	query *bun.SelectQuery,
+	seen map[string]struct{},
+) (models.Rendition, bool, error) {
+	type refRow struct {
+		RenditionID string `bun:"rendition_id"`
+		ExternalID  string `bun:"external_id"`
+		ExternalURL string `bun:"external_url"`
+	}
+	var refs []refRow
+	if err := query.Order("r.updated_at DESC").Scan(ctx, &refs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return models.Rendition{}, false, err
+	}
+	var rendition models.Rendition
+	for _, ref := range refs {
+		if !matchesPublishedRef(account.Platform, ref.ExternalID, ref.ExternalURL, seen) {
+			continue
+		}
+		err := db.NewSelect().Model(&rendition).Where("id = ?", ref.RenditionID).Scan(ctx)
+		if err == nil {
+			return rendition, true, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return models.Rendition{}, false, err
+		}
+	}
+	return models.Rendition{}, false, nil
+}
+
+func findPublishedRenditionFallbackWithDB(
+	ctx context.Context,
+	db bun.IDB,
+	account models.SocialAccount,
+	clean []string,
+	seen map[string]struct{},
+) (models.Rendition, bool, error) {
 	// Normalized SQL-narrowed fallback across renditions, rendition_segments,
 	// and provider_deliveries for composite receipts (e.g. Bluesky JSON,
 	// Instagram comma-separated IDs, and TikTok share URLs).
@@ -2101,15 +2374,10 @@ func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, 
 	isTikTok := account.Platform == "tiktok"
 
 	var matchedRenditions []models.Rendition
-	rendQuery := db.NewSelect().Model(&matchedRenditions).
-		Where("social_account_id = ? AND status = ?", account.ID, models.RenditionStatusPublished)
-	if isTikTok {
-		rendQuery = rendQuery.Where("(COALESCE(external_id, '') <> '' OR COALESCE(external_url, '') <> '')")
-		rendQuery = addSQLLikeConditions(rendQuery, []string{"COALESCE(external_id, '')", "COALESCE(external_url, '')"}, patterns)
-	} else {
-		rendQuery = rendQuery.Where("external_id <> ''")
-		rendQuery = addSQLLikeConditions(rendQuery, []string{"external_id"}, patterns)
-	}
+	rendQuery := applyPublishedRefLikeFilters(
+		db.NewSelect().Model(&matchedRenditions).Where("social_account_id = ? AND status = ?", account.ID, models.RenditionStatusPublished),
+		"external_id", "external_url", isTikTok, patterns,
+	)
 	if err := rendQuery.Order("updated_at DESC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return models.Rendition{}, false, err
 	}
@@ -2119,39 +2387,18 @@ func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, 
 		}
 	}
 
-	type refRow struct {
-		RenditionID string `bun:"rendition_id"`
-		ExternalID  string `bun:"external_id"`
-		ExternalURL string `bun:"external_url"`
+	segQuery := applyPublishedRefLikeFilters(
+		db.NewSelect().
+			TableExpr("rendition_segments AS rs").
+			ColumnExpr("rs.rendition_id, COALESCE(rs.external_id, '') AS external_id, COALESCE(rs.external_url, '') AS external_url").
+			Join("JOIN renditions AS r ON r.id = rs.rendition_id").
+			Where("r.social_account_id = ? AND r.status = ?", account.ID, models.RenditionStatusPublished),
+		"rs.external_id", "rs.external_url", isTikTok, patterns,
+	)
+	if rendition, ok, err := findPublishedRenditionByRefQueryWithDB(ctx, db, account, segQuery, seen); err != nil || ok {
+		return rendition, ok, err
 	}
 
-	var segRefs []refRow
-	segQuery := db.NewSelect().
-		TableExpr("rendition_segments AS rs").
-		ColumnExpr("rs.rendition_id, COALESCE(rs.external_id, '') AS external_id, COALESCE(rs.external_url, '') AS external_url").
-		Join("JOIN renditions AS r ON r.id = rs.rendition_id").
-		Where("r.social_account_id = ? AND r.status = ?", account.ID, models.RenditionStatusPublished)
-	if isTikTok {
-		segQuery = segQuery.Where("(COALESCE(rs.external_id, '') <> '' OR COALESCE(rs.external_url, '') <> '')")
-		segQuery = addSQLLikeConditions(segQuery, []string{"COALESCE(rs.external_id, '')", "COALESCE(rs.external_url, '')"}, patterns)
-	} else {
-		segQuery = segQuery.Where("rs.external_id <> ''")
-		segQuery = addSQLLikeConditions(segQuery, []string{"rs.external_id"}, patterns)
-	}
-	if err := segQuery.Order("r.updated_at DESC").Scan(ctx, &segRefs); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return models.Rendition{}, false, err
-	}
-	for _, ref := range segRefs {
-		if matchesPublishedRef(account.Platform, ref.ExternalID, ref.ExternalURL, seen) {
-			if err := db.NewSelect().Model(&rendition).Where("id = ?", ref.RenditionID).Scan(ctx); err == nil {
-				return rendition, true, nil
-			} else if !errors.Is(err, sql.ErrNoRows) {
-				return models.Rendition{}, false, err
-			}
-		}
-	}
-
-	var deliveryRefs []refRow
 	delQuery := db.NewSelect().
 		TableExpr("provider_deliveries AS pd").
 		ColumnExpr("pd.rendition_id, COALESCE(pd.external_id, '') AS external_id, COALESCE(pd.external_url, '') AS external_url").
@@ -2160,27 +2407,19 @@ func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, 
 	if account.WorkspaceID != "" {
 		delQuery = delQuery.Where("pd.workspace_id = ?", account.WorkspaceID)
 	}
-	if isTikTok {
-		delQuery = delQuery.Where("(COALESCE(pd.external_id, '') <> '' OR COALESCE(pd.external_url, '') <> '')")
-		delQuery = addSQLLikeConditions(delQuery, []string{"COALESCE(pd.external_id, '')", "COALESCE(pd.external_url, '')"}, patterns)
-	} else {
-		delQuery = delQuery.Where("pd.external_id <> ''")
-		delQuery = addSQLLikeConditions(delQuery, []string{"pd.external_id"}, patterns)
-	}
-	if err := delQuery.Order("r.updated_at DESC").Scan(ctx, &deliveryRefs); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return models.Rendition{}, false, err
-	}
-	for _, ref := range deliveryRefs {
-		if matchesPublishedRef(account.Platform, ref.ExternalID, ref.ExternalURL, seen) {
-			if err := db.NewSelect().Model(&rendition).Where("id = ?", ref.RenditionID).Scan(ctx); err == nil {
-				return rendition, true, nil
-			} else if !errors.Is(err, sql.ErrNoRows) {
-				return models.Rendition{}, false, err
-			}
-		}
-	}
+	delQuery = applyPublishedRefLikeFilters(delQuery, "pd.external_id", "pd.external_url", isTikTok, patterns)
+	return findPublishedRenditionByRefQueryWithDB(ctx, db, account, delQuery, seen)
+}
 
-	return models.Rendition{}, false, nil
+func (s *Service) findPublishedRenditionByCandidatesWithDB(ctx context.Context, db bun.IDB, account models.SocialAccount, candidates []string) (models.Rendition, bool, error) {
+	clean, seen := normalizePublishedCandidates(account.Platform, candidates)
+	if len(clean) == 0 {
+		return models.Rendition{}, false, nil
+	}
+	if rendition, ok, err := findPublishedRenditionExactWithDB(ctx, db, account.ID, clean); err != nil || ok {
+		return rendition, ok, err
+	}
+	return findPublishedRenditionFallbackWithDB(ctx, db, account, clean, seen)
 }
 
 func (s *Service) applyZernioRenditionWebhook(

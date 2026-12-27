@@ -162,6 +162,12 @@ func (s *Service) loadAccountDailyReport(
 		return nil, nil
 	}
 
+	points, metricByKey := decodeAccountDailyReportRows(rows)
+	metrics := orderedAccountDailyMetrics(metricByKey)
+	return buildAccountDailyReport(account, points, metrics), nil
+}
+
+func decodeAccountDailyReportRows(rows []models.AnalyticsAccountDailyReport) ([]AccountDailyPoint, map[string]AccountDailyMetric) {
 	metricByKey := make(map[string]AccountDailyMetric)
 	points := make([]AccountDailyPoint, 0, len(rows))
 	for _, row := range rows {
@@ -178,20 +184,7 @@ func (s *Service) loadAccountDailyReport(
 		for key, value := range values {
 			pointValues[key] = value
 			if _, exists := metricByKey[key]; !exists {
-				meta := metadata[key]
-				unit := string(meta.Unit)
-				if unit == "" {
-					unit = string(platform.AnalyticsMetricUnitCount)
-				}
-				metricSource := strings.TrimSpace(meta.Source)
-				if metricSource == "" {
-					metricSource = row.Platform
-				}
-				metricByKey[key] = AccountDailyMetric{
-					Key:    key,
-					Unit:   unit,
-					Source: metricSource,
-				}
+				metricByKey[key] = accountDailyMetricDescriptor(key, row.Platform, metadata[key])
 			}
 		}
 		points = append(points, AccountDailyPoint{
@@ -199,8 +192,26 @@ func (s *Service) loadAccountDailyReport(
 			Values: pointValues,
 		})
 	}
+	return points, metricByKey
+}
 
-	metrics := orderedAccountDailyMetrics(metricByKey)
+func accountDailyMetricDescriptor(key, platformName string, meta platform.AnalyticsMetricMetadata) AccountDailyMetric {
+	unit := string(meta.Unit)
+	if unit == "" {
+		unit = string(platform.AnalyticsMetricUnitCount)
+	}
+	metricSource := strings.TrimSpace(meta.Source)
+	if metricSource == "" {
+		metricSource = platformName
+	}
+	return AccountDailyMetric{
+		Key:    key,
+		Unit:   unit,
+		Source: metricSource,
+	}
+}
+
+func buildAccountDailyReport(account AccountOverview, points []AccountDailyPoint, metrics []AccountDailyMetric) *AccountDailyReport {
 	source := account.Platform
 	if followersMeta, ok := account.MetricMetadata[platform.MetricFollowers]; ok && strings.TrimSpace(followersMeta.Source) != "" {
 		source = strings.TrimSpace(followersMeta.Source)
@@ -229,7 +240,7 @@ func (s *Service) loadAccountDailyReport(
 			report.CurrentFollowersAt = &syncedAt
 		}
 	}
-	return report, nil
+	return report
 }
 
 func overviewIncludesOtherAccount(accountID string, performance []AccountPerformance, trends TrendSeries) bool {

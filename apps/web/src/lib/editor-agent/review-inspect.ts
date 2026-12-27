@@ -79,6 +79,21 @@ export function reviewSummary() {
 	};
 }
 
+/** What to do now, so an agent can follow the review without knowing it beforehand. */
+function nextStep(): string {
+	const answer = latestRequest()?.answer;
+	if (reviewStore.openRequest)
+		return 'They are still looking. Call review_inspect again with wait_seconds 50.';
+	const yours = reviewStore.openNotes.filter(
+		({ note }) => (note.replies.at(-1)?.author ?? note.author) === 'person'
+	);
+	if (yours.length > 0)
+		return 'Make each change, then answer its note with review.reply. When every note is answered, ask again with review.request.';
+	if (answer === 'changes') return 'They want changes but left no note. Ask them what to change.';
+	if (answer === 'approved') return 'Approved. Go on with the next step.';
+	return 'Nothing to do. Use review.request when you want them to look.';
+}
+
 export function describeReview({ includeDone = false }: { includeDone?: boolean } = {}) {
 	const request = latestRequest();
 	const others = new Map<string, number>();
@@ -91,6 +106,7 @@ export function describeReview({ includeDone = false }: { includeDone?: boolean 
 		sequence_id: sequenceStore.activeSequenceId ?? 'root',
 		// `waiting` keeps a held call open until the person answers.
 		status: request && request.answer === undefined ? 'waiting' : 'ready',
+		next_step: nextStep(),
 		request: request
 			? {
 					stage: request.stage,

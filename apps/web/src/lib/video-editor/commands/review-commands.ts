@@ -88,7 +88,11 @@ const requestCommand = defineEditorCommand({
 		if (timelineStore.items.length === 0)
 			return commandFailure('empty', 'The open sequence has nothing to review yet');
 		reviewStore.request(args.stage, args.message);
-		return { ok: true as const, stage: args.stage, answer: 'waiting' };
+		return {
+			ok: true as const,
+			stage: args.stage,
+			next_step: 'Call review_inspect with wait_seconds 50, again and again, until they answer.'
+		};
 	}
 });
 

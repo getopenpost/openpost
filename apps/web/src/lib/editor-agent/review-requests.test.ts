@@ -92,6 +92,7 @@ it('gives an agent each note with its time, place and layers, and takes its answ
 	const read = await request('review_inspect');
 	expect(read).toMatchObject({
 		status: 'ready',
+		next_step: expect.stringContaining('review.reply'),
 		open_notes: 2,
 		notes: [
 			{
@@ -141,6 +142,7 @@ it('holds an approval request open until the person answers', async () => {
 	await edit([{ kind: 'review.request', args: { stage: 'storyboard', message: 'Six stills.' } }]);
 	expect(await request('review_inspect')).toMatchObject({
 		status: 'waiting',
+		next_step: expect.stringContaining('wait_seconds'),
 		request: { stage: 'storyboard', message: 'Six stills.', answer: 'waiting' }
 	});
 

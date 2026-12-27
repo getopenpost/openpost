@@ -50,7 +50,7 @@ func TestTelemetryIndependentStreamFailureSurvivesCancelledRequestWithRealSDK(t 
 			return
 		}
 		batches <- body.Batch
-		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"results":{}}`))
 	}))
 	defer sink.Close()
 	recorder, err := telemetry.New(telemetry.Config{
@@ -88,7 +88,7 @@ func TestTelemetryIndependentStreamFailureSurvivesCancelledRequestWithRealSDK(t 
 		require.Equal(t, "$exception", batch[0]["event"])
 		properties, ok := batch[0]["properties"].(map[string]any)
 		require.True(t, ok)
-		require.Equal(t, sessionID, properties["$session_id"])
+		require.Equal(t, sessionID, batch[0]["session_id"])
 		require.Equal(t, "/media/:id", properties["route"])
 		require.Equal(t, float64(http.StatusOK), properties["status"])
 		require.Equal(t, true, properties["response_committed"])

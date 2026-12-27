@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.44.1] - 2026-12-27
+
+### Fixed
+
+- Automatic backfill in Analytics now collects metrics for LinkedIn Page posts that previously appeared without numbers. [#634](https://github.com/getopenpost/openpost/issues/634)
+
 ## [9.44.0] - 2026-12-27
 
 ### Added

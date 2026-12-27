@@ -7,6 +7,7 @@
 	import CalendarTile from './tiles/CalendarTile.svelte';
 	import ImageTile from './tiles/ImageTile.svelte';
 	import InboxTile from './tiles/InboxTile.svelte';
+	import LinksTile from './tiles/LinksTile.svelte';
 	import VideoTile from './tiles/VideoTile.svelte';
 	import WorkflowTile from './tiles/WorkflowTile.svelte';
 
@@ -27,6 +28,13 @@
 			Tile: InboxTile
 		},
 		{
+			title: 'Track link clicks by post and network',
+			text: 'Choose Track to give each account its own short link on your domain.',
+			href: 'https://openpo.st/docs/guides/tracked-links',
+			at: '68% 68%',
+			Tile: LinksTile
+		},
+		{
 			title: 'Know what worked before you write the next one',
 			text: 'Then turn your best post into a new draft.',
 			href: 'https://openpo.st/docs/guides/analytics',
@@ -37,9 +45,9 @@
 </script>
 
 <section class="features marketing-shell" aria-label="Features">
-	<ul class="daily">
+	<ul class="pair">
 		{#each daily as { title, text, href, at, Tile }, index (title)}
-			<li use:reveal={{ delay: index * STAGGER_MS }}>
+			<li use:reveal={{ delay: (index % 2) * STAGGER_MS }}>
 				<div class="wall" style:--at={at}><div class="window"><Tile /></div></div>
 				{@render words(title, text, href)}
 			</li>
@@ -112,7 +120,6 @@
 	.features > :global(.assistants) {
 		margin-block: clamp(3rem, 6vw, 5rem);
 	}
-	.daily,
 	.pair {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -152,7 +159,7 @@
 	}
 	.window {
 		position: absolute;
-		inset: 2.75rem 1.75rem 0;
+		inset: 2.75rem min(1.75rem, 8vw) 0;
 		overflow: clip;
 		border-radius: 0.875rem 0.875rem 0 0;
 		background: var(--card);
@@ -213,9 +220,6 @@
 		}
 		.machines .wall {
 			height: 25rem;
-		}
-		.daily {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

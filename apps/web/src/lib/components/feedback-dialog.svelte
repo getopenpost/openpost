@@ -608,7 +608,8 @@
 					{#if config?.conversation_attachments !== false}
 						<Button
 							type="button"
-							class="me-auto h-auto min-h-10 max-w-full text-start whitespace-normal max-sm:px-2"
+							multiline
+							class="me-auto min-h-10 max-w-full text-start max-sm:px-2"
 							title={m.founder_details()}
 							variant={showDetails ? 'secondary' : 'ghost'}
 							disabled={sending}

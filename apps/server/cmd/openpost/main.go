@@ -456,9 +456,9 @@ func main() {
 	if err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "authentication email configuration is invalid: %v", err)
 	}
-	var ownerMail *ownermail.Service
+	var ownerSender ownermail.Sender
 	if sender, ok := authMailSender.(*passwordmail.ResendSender); ok && cfg.OwnerUserID != "" && cfg.Edition == config.EditionCloud && strings.HasPrefix(cfg.PublicURL, "https://") {
-		ownerMail = ownermail.New(sender, db, cfg.PublicURL)
+		ownerSender = sender
 	}
 	emailVerificationService := emailverification.NewService(db, emailverification.Config{
 		OnVerifiedSignup:      feedbackService.EnqueueSignup,
@@ -1005,7 +1005,9 @@ func main() {
 		workerServices := queue.Services{
 			TrackedLinks: linkConfig,
 			Publisher:    publishSvc, Tokens: tokenManager, Storage: storage,
-			Workflows: workflowService, Feedback: feedbackService, OwnerMail: ownerMail, Analytics: analyticsService,
+			Workflows: workflowService, Feedback: feedbackService, Analytics: analyticsService,
+			// Every worker validates the complete lane. Without a sender, queued mail fails closed.
+			OwnerMail:      ownermail.New(ownerSender, db, cfg.PublicURL),
 			YouTubeProfile: youtubeProfileService, Billing: billingService, Waitlist: waitlistService,
 			BotIngress: botIngressService, Engagement: engagementService, Messaging: messagingService,
 			Notifications: notificationService, OrganizationOwnership: organizationOwnershipService,
@@ -1204,7 +1206,7 @@ func main() {
 			PurchaseChoiceRequired:    cfg.Edition == config.EditionCloud || cfg.AppE2EHostedSignup,
 			PublicProfilesEnabled:     cfg.PublicProfilesEnabled,
 			OwnerPostHogSecret:        cfg.OwnerPostHogSecret,
-			OwnerEmailEnabled:         ownerMail != nil,
+			OwnerEmailEnabled:         ownerSender != nil,
 			OwnerEvaluator:            evaluator,
 			OwnerModel:                cfg.EffectiveDecisionModel(),
 			AccountPolicy: handlers.AccountPolicy{

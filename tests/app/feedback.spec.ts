@@ -249,7 +249,7 @@ test.describe("Hosted feedback", () => {
     has_diagnostics: false,
   });
 
-  test("profile menu keeps chat aligned and takes the founder to customer conversations", async ({
+  test("Hosted chat and the owner inbox stay in the sidebar without repeating in the profile menu", async ({
     page,
     request,
   }) => {
@@ -258,19 +258,18 @@ test.describe("Hosted feedback", () => {
     await authenticatePage(page, token);
     await enableFounderChat(page);
     await page.goto("/publications");
+    const sidebar = page.getByTestId("sidebar-footer-navigation");
     const trigger = page.getByTestId("profile-menu-trigger");
-    await trigger.click();
-    const chat = page.getByRole("menuitem", { name: /Message Rodrigo/ });
-    await expect(chat).toBeVisible();
-    const help = page.getByRole("menuitem", { name: "Help" });
-    const icon = await chat.locator("svg").first().boundingBox();
-    const helpIcon = await help.locator("svg").first().boundingBox();
-    const shortcut = await chat.locator('[data-slot="dropdown-menu-shortcut"]').boundingBox();
-    expect.soft(icon!.x).toBeCloseTo(helpIcon!.x, 0);
-    expect
-      .soft(Math.abs(icon!.y + icon!.height / 2 - shortcut!.y - shortcut!.height / 2))
-      .toBeLessThan(3);
-    await page.keyboard.press("Escape");
+    async function checkSidebarAction(name: string) {
+      const action = sidebar.getByRole("button", { name, exact: true });
+      await expect(action).toBeVisible();
+      await trigger.click();
+      await expect(page.getByRole("menuitem", { name: "Help", exact: true })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      return action;
+    }
+    await checkSidebarAction("Message Rodrigo");
     await page.route(/\/api\/v1\/app\/bootstrap/, async (route) => {
       const response = await route.fetch();
       const body = await response.json();
@@ -278,9 +277,7 @@ test.describe("Hosted feedback", () => {
       await route.fulfill({ response, json: body });
     });
     await page.reload();
-    await trigger.click();
-    const inbox = page.getByRole("menuitem", { name: /Customer inbox/ });
-    await expect(inbox).toBeVisible();
+    const inbox = await checkSidebarAction("Customer inbox");
     await inbox.click();
     await expect(page).toHaveURL(/settings\?tab=owner-inbox/);
     await expect(page.getByRole("dialog", { name: "Message Rodrigo" })).toHaveCount(0);

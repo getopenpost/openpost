@@ -3,6 +3,7 @@
 	ships with the editor; every other gallery loads when it is first opened.
 -->
 <script lang="ts">
+	import { reviewStore } from '../../review/review-store.svelte';
 	import { segments } from '@openpost/ui/motion';
 	import { inspectorView } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -80,8 +81,10 @@
 			label: m.video_editor_tool_elements(),
 			iconKind: 'protected',
 			icon: 'editor-shapes'
-		}
+		},
+		{ value: 'notes', label: m.compose_ai_context_notes(), iconKind: 'theme', icon: 'feedback' }
 	]);
+	const count = $derived(reviewStore.openNotes.length);
 	const activeGroup = $derived(leftGroupForPanel(layout.leftPanel));
 	const heading = $derived(
 		railOptions.find((option) => option.value === activeGroup)?.label ?? m.video_editor_assets()
@@ -222,12 +225,21 @@
 										role="tab"
 										tabindex={activeGroup === option.value ? 0 : -1}
 										aria-controls="video-editor-left-tool-panel"
-										aria-label={option.label}
+										aria-label={option.value === 'notes' && count
+											? m.video_editor_notes_count({ count })
+											: option.label}
 										aria-selected={activeGroup === option.value}
 										onclick={() => layout.toggleLeftGroup(option.value)}
 										onkeydown={(event) => moveFocus(event, option.value, 'vertical')}
 									>
 										{@render railIcon(option)}
+										{#if option.value === 'notes' && count}
+											<span
+												aria-hidden="true"
+												class="absolute end-0 top-0 rounded bg-[var(--video-editor-panel)] px-0.5 text-xs leading-none tabular-nums"
+												>{count}</span
+											>
+										{/if}
 										{#if layout.railLabels}
 											<span class="max-w-full truncate px-0.5">{option.label}</span>
 										{/if}
@@ -332,6 +344,7 @@
 					>
 						{@render railIcon(option, 'size-3.5')}
 						{option.label}
+						{#if option.value === 'notes' && count}<span class="tabular-nums">{count}</span>{/if}
 					</button>
 				{/each}
 			</div>
@@ -479,6 +492,12 @@
 					>
 						{#snippet children({ default: TransitionsGallery })}
 							<TransitionsGallery onapply={applyTransition} />
+						{/snippet}
+					</LazyPanel>
+				{:else if layout.leftPanel === 'notes'}
+					<LazyPanel load={() => import('../../review/notes-panel.svelte')}>
+						{#snippet children({ default: NotesPanel })}
+							<NotesPanel {layout} />
 						{/snippet}
 					</LazyPanel>
 				{:else if layout.leftPanel === 'speech'}

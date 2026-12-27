@@ -13,6 +13,7 @@ OpenPost only tracks content published through OpenPost. There is no inventory f
 ## Persistence
 
 - `analytics_account_snapshots` stores immutable normalized account measurements.
+- `analytics_account_daily_reports` stores per-account, per-day provider report rows (such as YouTube Analytics `dimensions=day` reports) keyed by `(social_account_id, report_date)` with `captured_at` for provider cache retention.
 - `analytics_rendition_snapshots` stores one total per published Rendition. Thread segment IDs are collected together and OpenPost's own replies are removed from reply totals.
 - `analytics_sync_states` stores the latest metrics, collection status, safe error code, last attempt and success, next due time, and unchanged streak.
 

@@ -147,6 +147,16 @@ var youtubeAnalyticsReportMetrics = []string{
 	"shares",
 }
 
+var youtubeAccountDailyReportMetrics = []string{
+	"views",
+	"estimatedMinutesWatched",
+	"subscribersGained",
+	"subscribersLost",
+	"likes",
+	"comments",
+	"shares",
+}
+
 func (y *YouTubeAdapter) AnalyticsSupport() AnalyticsSupport {
 	return AnalyticsSupport{
 		Account:               true,
@@ -238,6 +248,38 @@ func (y *YouTubeAdapter) FetchAccountAnalyticsMeasurements(ctx context.Context, 
 	}
 	addAnalyticsMeasurements(measurements, report)
 	return measurements, nil
+}
+
+func (y *YouTubeAdapter) FetchAccountDailyAnalytics(
+	ctx context.Context,
+	accessToken string,
+	input AccountAnalyticsRequest,
+) ([]AccountDailyReportRow, error) {
+	start := input.ReportingPeriodStart.UTC()
+	end := input.ReportingPeriodEnd.UTC()
+	if start.IsZero() || end.IsZero() || !start.Before(end) {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_reporting_period")
+	}
+	query := url.Values{
+		"ids":        {"channel==MINE"},
+		"dimensions": {"day"},
+		"sort":       {"day"},
+		"startDate":  {start.Format(time.DateOnly)},
+		"endDate":    {end.Format(time.DateOnly)},
+		"metrics":    {strings.Join(youtubeAccountDailyReportMetrics, ",")},
+	}
+	response, err := doYouTubeRequest(ctx, http.MethodGet, youtubeAnalyticsAPIBaseURL+"/reports?"+query.Encode(), nil, bearerHeaders(accessToken))
+	if err != nil {
+		return nil, fmt.Errorf("youtube daily analytics report: %w", err)
+	}
+	if response.statusCode < http.StatusOK || response.statusCode >= http.StatusMultipleChoices {
+		return nil, youtubeAnalyticsError(response)
+	}
+	rows, err := decodeYouTubeDailyAnalyticsReport(response.body)
+	if err != nil {
+		return nil, fmt.Errorf("decoding youtube daily analytics report: %w", err)
+	}
+	return rows, nil
 }
 
 func (y *YouTubeAdapter) FetchContentAnalyticsMeasurements(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsMeasurements, error) {
@@ -355,6 +397,75 @@ func decodeYouTubeAnalyticsReport(body []byte, start, end time.Time) (AnalyticsM
 		}
 	}
 	return measurements, nil
+}
+
+func decodeYouTubeDailyAnalyticsReport(body []byte) ([]AccountDailyReportRow, error) {
+	var report youtubeAnalyticsReportResponse
+	if err := json.Unmarshal(body, &report); err != nil {
+		return nil, err
+	}
+	if len(report.Rows) == 0 {
+		return []AccountDailyReportRow{}, nil
+	}
+	dayColumn := -1
+	for column, header := range report.ColumnHeaders {
+		if header.Name == "day" {
+			dayColumn = column
+			break
+		}
+	}
+	if dayColumn < 0 {
+		return []AccountDailyReportRow{}, nil
+	}
+	rows := make([]AccountDailyReportRow, 0, len(report.Rows))
+	for _, row := range report.Rows {
+		if dayColumn >= len(row) || string(row[dayColumn]) == "null" {
+			continue
+		}
+		var rawDate string
+		if err := json.Unmarshal(row[dayColumn], &rawDate); err != nil {
+			continue
+		}
+		dayTime, err := time.Parse(time.DateOnly, strings.TrimSpace(rawDate))
+		if err != nil {
+			continue
+		}
+		dayStart := dayTime.UTC()
+		dayEnd := dayStart.AddDate(0, 0, 1)
+		measurements := AnalyticsMeasurements{}
+		for column, header := range report.ColumnHeaders {
+			if column == dayColumn || column >= len(row) || string(row[column]) == "null" {
+				continue
+			}
+			value, err := strconv.ParseFloat(strings.Trim(string(row[column]), `"`), 64)
+			if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+				continue
+			}
+			metric, normalized, unit, aggregation, ok := normalizeYouTubeAnalyticsMetric(header.Name, value)
+			if !ok {
+				continue
+			}
+			periodStart, periodEnd := dayStart, dayEnd
+			measurements[metric] = AnalyticsMeasurement{
+				Value: normalized,
+				AnalyticsMetricMetadata: AnalyticsMetricMetadata{
+					Unit:        unit,
+					Aggregation: aggregation,
+					Source:      youtubeAnalyticsMetricSource,
+					PeriodStart: &periodStart,
+					PeriodEnd:   &periodEnd,
+				},
+			}
+		}
+		if len(measurements) == 0 {
+			continue
+		}
+		rows = append(rows, AccountDailyReportRow{
+			Date:         dayStart.Format(time.DateOnly),
+			Measurements: measurements,
+		})
+	}
+	return rows, nil
 }
 
 func normalizeYouTubeAnalyticsMetric(name string, value float64) (string, int64, AnalyticsMetricUnit, AnalyticsMetricAggregation, bool) {

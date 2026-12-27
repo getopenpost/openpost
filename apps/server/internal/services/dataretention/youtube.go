@@ -58,6 +58,7 @@ func PurgeYouTube(ctx context.Context, db bun.IDB, now time.Time, workspaceID, a
 		age   string
 	}{
 		{(*models.AnalyticsAccountSnapshot)(nil), "captured_at"},
+		{(*models.AnalyticsAccountDailyReport)(nil), "captured_at"},
 		{(*models.AnalyticsRenditionSnapshot)(nil), "captured_at"},
 		{(*models.AnalyticsSyncState)(nil), "COALESCE(last_success_at, created_at)"},
 		{(*models.ImportedPost)(nil), "last_seen_at"},

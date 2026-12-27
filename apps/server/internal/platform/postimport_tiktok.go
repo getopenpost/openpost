@@ -37,7 +37,7 @@ func (t *TikTokAdapter) ListNativePosts(ctx context.Context, token string, input
 				ShareURL    string `json:"share_url"`
 			} `json:"videos"`
 			Cursor  int64 `json:"cursor"`
-			HasMore bool  `json:"has_more"`
+			HasMore *bool `json:"has_more"`
 		} `json:"data"`
 		Error struct {
 			Code string `json:"code"`
@@ -49,8 +49,11 @@ func (t *TikTokAdapter) ListNativePosts(ctx context.Context, token string, input
 	if result.Error.Code != "ok" {
 		return NativePostPage{}, nativeTikTokReadError(result.Error.Code)
 	}
+	if result.Data.Videos == nil || result.Data.HasMore == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
+	}
 	next := ""
-	if result.Data.HasMore {
+	if *result.Data.HasMore {
 		if result.Data.Cursor <= 0 {
 			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
 		}

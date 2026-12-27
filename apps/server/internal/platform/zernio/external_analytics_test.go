@@ -43,6 +43,8 @@ func TestExternalAnalyticsSupportPolicy(t *testing.T) {
 			{"youtube", "youtube", "UC12345", read, true},
 			{"pinterest", "pinterest", "pin_123", read, true},
 			{"linkedin organization", "linkedin", "urn:li:organization:42", read, true},
+			{"linkedin unknown numeric id refused", "linkedin", "42", read, false},
+			{"linkedin malformed organization refused", "linkedin", "urn:li:organization:42:extra", read, false},
 			{"linkedin member urn refused", "linkedin", "urn:li:person:42", read, false},
 			{"linkedin opaque member refused", "linkedin", "member42", read, false},
 			{"linkedin empty org refused", "linkedin", "urn:li:organization:", read, false},
@@ -93,6 +95,8 @@ func TestExternalAnalyticsSupportPolicy(t *testing.T) {
 				support := f.ExternalAnalyticsSupport()
 				require.False(t, support.Supported)
 				require.NotEmpty(t, support.UnavailableReason)
+				require.False(t, f.AnalyticsSupport().Account)
+				require.False(t, f.AnalyticsSupport().Content)
 			})
 		}
 	})
@@ -114,9 +118,70 @@ func TestExternalAnalyticsSupportPolicy(t *testing.T) {
 	})
 }
 
+func TestLinkedInExternalAnalyticsRequiresVerifiedPage(t *testing.T) {
+	for _, tt := range []struct {
+		name, metadata string
+		want           bool
+	}{
+		{"matching organization", `{"organizationInfo":{"id":"1035","urn":"urn:li:organization:1035"}}`, true},
+		{"numeric organization ID", `{"organizationInfo":{"id":1035,"urn":"urn:li:organization:1035"}}`, true},
+		{"wrong organization", `{"organizationInfo":{"id":"2048","urn":"urn:li:organization:2048"}}`, false},
+		{"conflicting identifiers", `{"organizationInfo":{"id":"1035","urn":"urn:li:organization:2048"}}`, false},
+		{"member", `{"accountType":"personal","organizationInfo":{"id":"1035"}}`, false},
+		{"no proof", `{}`, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := mock(t,
+				exchange{request: "GET /v2/auth/verify", status: 200, body: strings.Replace(verified, `["analytics"]`, "[]", 1)},
+				exchange{request: "GET /v2/accounts/dest?include=metadata", status: 200, body: `{"id":"dest","profileId":"profile","platform":"linkedin","platformUserId":"1035","username":"example","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active","metadata":` + tt.metadata + `}`},
+				exchange{request: "GET /v2/accounts/dest/health", status: 200, body: `{"id":"dest","profileId":"profile","platform":"linkedin","status":"healthy","canPost":true,"tokenValid":true,"analyticsSupported":true,"canFetchAnalytics":true}`},
+			)
+			_, dests, err := client.ConnectedAccounts(t.Context(), "secret", Connection{Platform: "linkedin", ProfileID: "profile", Status: "connected", AccountIDs: []string{"dest"}})
+			require.NoError(t, err)
+			require.Len(t, dests, 1)
+			d := dests[0]
+			require.Equal(t, "1035", d.PlatformUserID)
+			state := AccountState{ProfileID: d.ProfileID, FeatureAccess: d.Features}
+			f := client.Features(d.Platform, d.ID, d.PlatformUserID, state, nil, nil)
+			require.Equal(t, tt.want, f.ExternalAnalyticsSupport().Supported)
+			require.True(t, f.AnalyticsSupport().Content)
+			require.False(t, client.Features("linkedin", d.ID, "2048", state, nil, nil).ExternalAnalyticsSupport().Supported)
+		})
+	}
+}
+
+func TestExternalAnalyticsPinterestRequiresOwnedPins(t *testing.T) {
+	f := mockAccount(t, "pinterest",
+		exchange{request: "GET /v2/external-posts?accountId=dest&includeZernioPosts=true&limit=50&platform=pinterest&profileId=p1", status: 200, body: `{
+			"data":[
+				{"id":"ext1","accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"101","publishedAt":"2026-12-10T00:00:00Z"},
+				{"id":"ext2","accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"102","publishedAt":"2026-12-10T00:00:00Z"},
+				{"id":"ext3","accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"103","publishedAt":"2026-12-10T00:00:00Z"}
+			],"pagination":{"hasMore":true,"nextCursor":"older"}
+		}`},
+		exchange{request: "GET /v2/metrics/posts?metrics=engagement&postId=ext1%2Cext2%2Cext3", status: 200, body: `{
+			"data":[
+				{"externalPostId":"ext2","accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"102","isOwner":false},
+				{"externalPostId":"ext3","accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"103","isOwner":null},
+				{"externalPostId":"ext1","accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"101","isOwner":true}
+			]
+		}`},
+	)
+	req := platform.NativePostRequest{AccountID: "user"}
+	page, err := f.ListExternalAnalyticsPosts(t.Context(), req)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "101", page.Items[0].ProviderPostID)
+	require.Equal(t, "older", page.NextCursor)
+	estimator, ok := any(f).(platform.NativePostReadEstimator)
+	require.True(t, ok)
+	require.Equal(t, 2, estimator.NativePostReadCost(req))
+}
+
 func TestExternalAnalyticsFacebookDiscoveryPaginationAndMetrics(t *testing.T) {
 	after := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	f := mockAccount(t, "facebook",
+	state := AccountState{ProfileID: "p1", FeatureAccess: FeatureAccess{Analytics: read}}
+	f := mockAccountForUser(t, "facebook", "dest", "123456", state, nil,
 		// Page 1: empty data after local cutoff with hasMore=true still advances cursor.
 		exchange{
 			request: "GET /v2/external-posts?accountId=dest&fromDate=2026-12-10&includeZernioPosts=true&limit=2&platform=facebook&profileId=p1",
@@ -181,11 +246,20 @@ func TestExternalAnalyticsFacebookDiscoveryPaginationAndMetrics(t *testing.T) {
 						"content": "Should be cleared when contentNotRetained is true",
 						"contentNotRetained": true,
 						"publishedAt": "2026-12-11T08:00:00Z"
+					},
+					{
+						"id":"ext_collab","accountId":"dest","profileId":"p1","platform":"facebook",
+						"platformPostId":"999999_123","publishedAt":"2026-12-11T07:00:00Z"
 					}
 				],
 				"pagination": {"hasMore": false, "nextCursor": null}
 			}`,
 		},
+		exchange{request: "GET /v2/metrics/posts?metrics=engagement&postId=ext_1%2Cext_2%2Cext_collab", status: 200, body: `{"data":[
+			{"externalPostId":"ext_1","accountId":"dest","profileId":"p1","platform":"facebook","platformPostId":"123456_987654321","isOwner":true},
+			{"externalPostId":"ext_2","accountId":"dest","profileId":"p1","platform":"facebook","platformPostId":"123456_987654322","isOwner":null},
+			{"externalPostId":"ext_collab","accountId":"dest","profileId":"p1","platform":"facebook","platformPostId":"999999_123","isOwner":false}
+		]}`},
 		// Metrics fetch for the discovered external post without any ProviderReferences (postId is null).
 		exchange{
 			request: "GET /v2/metrics/posts?platformPostId=123456_987654321",
@@ -227,7 +301,7 @@ func TestExternalAnalyticsFacebookDiscoveryPaginationAndMetrics(t *testing.T) {
 	)
 
 	page1, err := f.ListExternalAnalyticsPosts(t.Context(), platform.NativePostRequest{
-		AccountID:      "user",
+		AccountID:      "123456",
 		PublishedAfter: after,
 		PageSize:       2,
 	})
@@ -238,7 +312,7 @@ func TestExternalAnalyticsFacebookDiscoveryPaginationAndMetrics(t *testing.T) {
 
 	// PageSize > 50 clamps to NativePostMaxPageSize (50).
 	page2, err := f.ListExternalAnalyticsPosts(t.Context(), platform.NativePostRequest{
-		AccountID:      "user",
+		AccountID:      "123456",
 		PublishedAfter: after,
 		Cursor:         page1.NextCursor,
 		PageSize:       200,
@@ -265,7 +339,7 @@ func TestExternalAnalyticsFacebookDiscoveryPaginationAndMetrics(t *testing.T) {
 
 	// Feed normalized ProviderPostID directly into FetchContentAnalyticsMeasurements with no delivery reference.
 	measurements, err := f.FetchContentAnalyticsMeasurements(t.Context(), "", platform.ContentAnalyticsRequest{
-		AccountID:   "user",
+		AccountID:   "123456",
 		ExternalIDs: []string{page2.Items[0].ProviderPostID},
 	})
 	require.NoError(t, err)
@@ -279,10 +353,44 @@ func TestExternalAnalyticsFacebookDiscoveryPaginationAndMetrics(t *testing.T) {
 		platform.MetricShares:      45,
 		platform.MetricClicks:      189,
 		platform.MetricViews:       610,
+		"engagement_rate":          269,
 	}, values)
 	require.Equal(t, platform.AnalyticsMetricUnitCount, meta[platform.MetricLikes].Unit)
 	require.Equal(t, platform.AnalyticsMetricAggregationLifetimeTotal, meta[platform.MetricLikes].Aggregation)
 	require.Equal(t, "zernio", meta[platform.MetricLikes].Source)
+}
+
+func TestExternalAnalyticsOwnershipRequiresScopedEvidence(t *testing.T) {
+	for _, tt := range []struct {
+		name, body string
+		status     int
+		want       platform.NativePostStatus
+	}{
+		{"unconfirmed record", `{"data":[]}`, 200, platform.NativePostFailed},
+		{"foreign profile", `{"data":[{"accountId":"dest","profileId":"p2","platform":"facebook","externalPostId":"one","platformPostId":"456_123","isOwner":true}]}`, 200, platform.NativePostFailed},
+		{"no access", `{"error":{"code":"analytics_addon_required"}}`, 402, platform.NativePostPermissionRequired},
+		{"deleted record", `{"data":[],"meta":{"missingIds":["one"]}}`, 200, platform.NativePostPartial},
+		{"conflicting page ID", `{"data":[{"accountId":"dest","profileId":"p1","platform":"facebook","externalPostId":"one","platformPostId":"456_123","isOwner":true}]}`, 200, platform.NativePostPartial},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			state := AccountState{ProfileID: "p1", FeatureAccess: FeatureAccess{Analytics: read}}
+			f := mockAccountForUser(t, "facebook", "dest", "123", state, nil,
+				exchange{request: "GET /v2/external-posts?accountId=dest&includeZernioPosts=true&limit=50&platform=facebook&profileId=p1", status: 200, body: `{"data":[{"id":"one","accountId":"dest","profileId":"p1","platform":"facebook","platformPostId":"456_123","publishedAt":"2026-12-10T00:00:00Z"}],"pagination":{"hasMore":true,"nextCursor":"older"}}`},
+				exchange{request: "GET /v2/metrics/posts?metrics=engagement&postId=one", status: tt.status, body: tt.body},
+			)
+			page, err := f.ListExternalAnalyticsPosts(t.Context(), platform.NativePostRequest{AccountID: "123"})
+			if tt.want == platform.NativePostPartial {
+				require.NoError(t, err)
+				require.Empty(t, page.Items)
+				require.Equal(t, "older", page.NextCursor)
+				return
+			}
+			var nativeErr *platform.NativePostError
+			require.ErrorAs(t, err, &nativeErr)
+			require.Equal(t, tt.want, nativeErr.Status)
+			require.Empty(t, page)
+		})
+	}
 }
 
 func TestExternalAnalyticsThreadsDiscoveryAndMetricsStates(t *testing.T) {
@@ -580,6 +688,7 @@ func TestExternalAnalyticsPaginationAndErrorMapping(t *testing.T) {
 		}{
 			{"missing data", "", `{"pagination":{"hasMore":false}}`, "invalid_provider_response"},
 			{"missing pagination", "", `{"data":[]}`, "invalid_provider_response"},
+			{"missing hasMore", "", `{"data":[],"pagination":{}}`, "invalid_provider_response"},
 			{"hasMore with empty cursor", "", `{"data":[],"pagination":{"hasMore":true,"nextCursor":""}}`, "invalid_provider_cursor"},
 			{"hasMore with whitespace cursor", "", `{"data":[],"pagination":{"hasMore":true,"nextCursor":"  "}}`, "invalid_provider_cursor"},
 			{"hasMore repeating previous cursor", "c1", `{"data":[],"pagination":{"hasMore":true,"nextCursor":"c1"}}`, "invalid_provider_cursor"},

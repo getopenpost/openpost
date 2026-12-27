@@ -2,6 +2,7 @@ package zernio
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
@@ -109,6 +110,34 @@ type account struct {
 	ID, ProfileID, PlatformUserID, Username, DisplayName, ProfilePicture string
 	Platform, Status, PlatformStatus                                     string
 	IsActive, IsEnabled, NeedsReconnection                               bool
+	Metadata                                                             json.RawMessage
+}
+
+// LinkedIn can identify an organization by a URN or by its numeric ID. A bare
+// number alone is not proof of account type. Keep the original account ID and
+// carry only matching organization evidence from the connected account.
+var linkedInOrganizationID = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+func (a account) verifiedLinkedInOrganization() string {
+	if a.Platform != "linkedin" || !linkedInOrganizationID.MatchString(a.PlatformUserID) {
+		return ""
+	}
+	var metadata struct {
+		AccountType      string
+		OrganizationInfo struct {
+			ID  json.Number
+			URN string
+		}
+	}
+	if json.Unmarshal(a.Metadata, &metadata) != nil || (metadata.AccountType != "" && metadata.AccountType != "organization") {
+		return ""
+	}
+	org := metadata.OrganizationInfo
+	if (org.ID == "" && org.URN == "") || (org.ID != "" && org.ID.String() != a.PlatformUserID) ||
+		(org.URN != "" && org.URN != "urn:li:organization:"+a.PlatformUserID) {
+		return ""
+	}
+	return a.PlatformUserID
 }
 
 func (a account) matchesConnection(key, id string, connection Connection) bool {
@@ -141,6 +170,7 @@ func (c *Client) eligible(ctx context.Context, key string, a account, access acc
 	// for rotation checks without marking it ready.
 	blocked := health.PublishingRestriction != nil && health.PublishingRestriction.BlocksPublishNow
 	features := access.features(health.ScopeAreas, health.CanFetchAnalytics && health.AnalyticsSupported, health.MessagingRestriction == nil)
+	features.LinkedInOrganizationID = a.verifiedLinkedInOrganization()
 	if !blocked && !health.eligible(features) {
 		return Destination{}, false, nil
 	}
@@ -174,7 +204,11 @@ func (c *Client) ConnectedAccounts(ctx context.Context, key string, connection C
 	destinations := make([]Destination, 0, len(connection.AccountIDs))
 	for _, id := range connection.AccountIDs {
 		var a account
-		if err := c.get(ctx, key, "/accounts/"+id, &a); err != nil {
+		path := "/accounts/" + id
+		if connection.Platform == "linkedin" {
+			path += "?include=metadata"
+		}
+		if err := c.get(ctx, key, path, &a); err != nil {
 			return Identity{}, nil, err
 		}
 		if !a.matchesConnection(key, id, connection) {

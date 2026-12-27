@@ -516,3 +516,11 @@ func TestAnalyticsSubjectDueObeysBackoffAndRecoversOnReconnectOrClearedGate(t *t
 	require.NoError(t, err)
 	require.Equal(t, 2, queued, "cleared local gates must not wait 24 hours")
 }
+
+func TestPinLifetimeEngagementStaysSeparateFromPeriodSaves(t *testing.T) {
+	lifetime := platform.AnalyticsMetricMetadata{Unit: platform.AnalyticsMetricUnitCount, Aggregation: platform.AnalyticsMetricAggregationLifetimeTotal}
+	period := platform.AnalyticsMetricMetadata{Unit: platform.AnalyticsMetricUnitCount, Aggregation: platform.AnalyticsMetricAggregationReportingPeriodTotal}
+	values := platform.AnalyticsValues{platform.MetricReactions: 8, platform.MetricComments: 3, platform.MetricSaves: 19}
+	meta := map[string]platform.AnalyticsMetricMetadata{platform.MetricReactions: lifetime, platform.MetricComments: lifetime, platform.MetricSaves: period}
+	require.EqualValues(t, 11, projectedContentEngagement(values, meta))
+}

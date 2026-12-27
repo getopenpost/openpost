@@ -64,8 +64,11 @@ func (b *BlueskyAdapter) ListNativePosts(ctx context.Context, accessToken string
 	if err := json.Unmarshal(body, &response); err != nil {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "decode_response", 0)
 	}
+	if response.Feed == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
+	}
 	if next := strings.TrimSpace(response.Cursor); next != "" {
-		if len(next) > 4096 || (len(response.Feed) > 0 && next == strings.TrimSpace(input.Cursor)) {
+		if len(next) > 4096 || next == strings.TrimSpace(input.Cursor) {
 			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
 		}
 	}
@@ -122,7 +125,7 @@ func nativePostBlueskyPage(response blueskyAuthorFeedResponse, input NativePostR
 		seen[uri] = struct{}{}
 		page.Items = append(page.Items, item)
 	}
-	if next := strings.TrimSpace(response.Cursor); next != "" && next != strings.TrimSpace(input.Cursor) && len(response.Feed) > 0 {
+	if next := strings.TrimSpace(response.Cursor); next != "" && next != strings.TrimSpace(input.Cursor) {
 		page.NextCursor = next
 		page.Coverage = NativePostPartial
 	}

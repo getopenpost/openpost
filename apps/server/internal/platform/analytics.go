@@ -94,6 +94,9 @@ type AccountAnalyticsRequest struct {
 }
 
 type ContentAnalyticsRequest struct {
+	// PublishedByOpenPost is set only when syncing a stored, published rendition.
+	PublishedByOpenPost  bool
+	CapabilityState      map[string]string
 	AccountID            string
 	ExternalIDs          []string
 	ProviderReferences   []string

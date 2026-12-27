@@ -10,7 +10,7 @@ import (
 	"github.com/openpost/backend/internal/textutil"
 )
 
-func (p *PixelfedAdapter) NativePostSupport() NativePostSupport { return nativePostSupport() }
+func (p *PixelfedAdapter) NativePostSupport() NativePostSupport { return mastodonNativeSupport() }
 func (p *PixelfedAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
 	instanceURL := textutil.FirstNonEmpty(p.compat.instanceURL, input.InstanceURL)
 	input.InstanceURL = instanceURL
@@ -38,14 +38,17 @@ func (p *PeerTubeAdapter) ListNativePosts(ctx context.Context, token string, inp
 	count := nativePostPageSize(input, p.NativePostSupport())
 	query := url.Values{"start": {strconv.Itoa(start)}, "count": {strconv.Itoa(count)}, "sort": {"-publishedAt"}, "privacyOneOf": {"1"}}
 	result, err := DoBearerJSON[struct {
-		Total int                   `json:"total"`
+		Total *int                  `json:"total"`
 		Data  []nativePeerTubeVideo `json:"data"`
 	}](ctx, http.MethodGet, nativePostEndpoint(instanceURL, "/api/v1/video-channels/"+url.PathEscape(accountID)+"/videos", query), token, nil, "native channel videos")
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
 	}
+	if result.Total == nil || *result.Total < 0 || result.Data == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
+	}
 	next := ""
-	if len(result.Data) > 0 && start+len(result.Data) < result.Total {
+	if len(result.Data) > 0 && start+len(result.Data) < *result.Total {
 		if start+len(result.Data) > 1_000_000 {
 			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
 		}
@@ -138,12 +141,12 @@ func resolvePeerTubeVideoURL(rawURL, instanceURL string, instanceOrigin *parsedE
 func (l *LemmyAdapter) NativePostSupport() NativePostSupport  { return nativePostSupport() }
 func (p *PieFedAdapter) NativePostSupport() NativePostSupport { return nativePostSupport() }
 func (l *LemmyAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
-	return listNativeCommunityPosts(ctx, token, input, l.instanceURL, "/api/v3/user")
+	return listNativeCommunityPosts(ctx, token, input, l.instanceURL, lemmyAPIPath)
 }
 func (p *PieFedAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
-	return listNativeCommunityPosts(ctx, token, input, p.instanceURL, "/api/alpha/user")
+	return listNativeCommunityPosts(ctx, token, input, p.instanceURL, pieFedAPIPath)
 }
-func listNativeCommunityPosts(ctx context.Context, token string, input NativePostRequest, instance, path string) (NativePostPage, error) {
+func listNativeCommunityPosts(ctx context.Context, token string, input NativePostRequest, instance, api string) (NativePostPage, error) {
 	instance = strings.TrimRight(strings.TrimSpace(textutil.FirstNonEmpty(instance, input.InstanceURL)), "/")
 	accountID := strings.TrimSpace(input.AccountID)
 	person, err := strconv.ParseInt(accountID, 10, 64)
@@ -158,19 +161,29 @@ func listNativeCommunityPosts(ctx context.Context, token string, input NativePos
 	if err != nil {
 		return NativePostPage{}, err
 	}
-	if pageNumber == 0 {
-		pageNumber = 1
-	}
+	pageNumber = max(1, pageNumber)
 	count := nativePostPageSize(input, nativePostSupport())
-	query := url.Values{"person_id": {accountID}, "page": {strconv.Itoa(pageNumber)}, "limit": {strconv.Itoa(count)}, "sort": {"New"}, "saved_only": {"false"}, "include_content": {"true"}}
+	query := url.Values{"person_id": {accountID}, "page": {strconv.Itoa(pageNumber)}, "limit": {strconv.Itoa(count)}, "sort": {"New"}, "saved_only": {"false"}}
+	if api == pieFedAPIPath {
+		query.Set("include_content", "true")
+	}
 	result, err := communityJSONGet[struct {
-		Posts []nativeCommunityPost `json:"posts"`
-	}](ctx, instance, path, query, token, "native community posts")
+		PersonView *communityPersonView `json:"person_view"`
+		Posts      []communityPostView  `json:"posts"`
+	}](ctx, instance, api+"/user", query, token, "native community posts")
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
 	}
+	if result.PersonView != nil && !result.PersonView.matches(person) {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "account_mismatch", 0)
+	}
+	if result.Posts == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
+	}
 	next := ""
-	if len(result.Posts) >= count {
+	// PieFed caps limit at the instance's PAGE_LENGTH and /user omits
+	// next_page. Only an empty page proves that history is exhausted.
+	if len(result.Posts) >= count || (api == pieFedAPIPath && len(result.Posts) > 0) {
 		next = strconv.Itoa(pageNumber + 1)
 	}
 	page, err := nativePostContinuation(next, input.Cursor)
@@ -181,28 +194,10 @@ func listNativeCommunityPosts(ctx context.Context, token string, input NativePos
 	return page, nil
 }
 
-type nativeCommunityPost struct {
-	Post struct {
-		ID        int64  `json:"id"`
-		CreatorID int64  `json:"creator_id"`
-		UserID    int64  `json:"user_id"`
-		Name      string `json:"name"`
-		Title     string `json:"title"`
-		Body      string `json:"body"`
-		Published string `json:"published"`
-		ActorID   string `json:"ap_id"`
-		Deleted   bool   `json:"deleted"`
-		Removed   bool   `json:"removed"`
-	} `json:"post"`
-	Creator struct {
-		ID int64 `json:"id"`
-	} `json:"creator"`
-}
-
-func appendNativeCommunityPosts(page *NativePostPage, input NativePostRequest, posts []nativeCommunityPost, person int64, instance string, instanceOrigin *parsedExternalURL) {
+func appendNativeCommunityPosts(page *NativePostPage, input NativePostRequest, posts []communityPostView, person int64, instance string, instanceOrigin *parsedExternalURL) {
 	for _, view := range posts {
 		post := view.Post
-		if post.ID <= 0 || view.Creator.ID != person || (post.CreatorID != 0 && post.CreatorID != person) || (post.UserID != 0 && post.UserID != person) || post.Deleted || post.Removed {
+		if post.ID <= 0 || view.Creator.ID == nil || !view.matchesAuthor(person) || post.Deleted || post.Removed {
 			continue
 		}
 		postID := strconv.FormatInt(post.ID, 10)

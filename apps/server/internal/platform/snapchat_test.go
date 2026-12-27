@@ -67,3 +67,37 @@ func TestSnapchatOAuthPublicProfile(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, 5, requests)
 }
+
+func TestSnapchatAccountAnalyticsVerifiesIdentityAndOptionalCount(t *testing.T) {
+	const id = "ce641d8e-6cb7-4487-b07f-520bbd1783ae"
+	a, ok := any(&snapchatAdapter{}).(AnalyticsAdapter)
+	require.True(t, ok)
+	require.True(t, a.AnalyticsSupport().Account)
+	require.False(t, a.AnalyticsSupport().Content)
+	for _, tc := range []struct {
+		name, extra, account string
+		want                 int64
+	}{
+		{"zero", `,"subscriber_count":0`, id, 0},
+		{"measured", `,"subscriber_count":91`, id, 91},
+		{"hidden", "", id, -1},
+		{"invalid", `,"subscriber_count":-4`, id, -1},
+		{"different profile", `,"subscriber_count":91`, "ca641d8e-6cb7-4487-b07f-520bbd1783ae", -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				require.Equal(t, "https://businessapi.snapchat.com/v1/public_profiles/my_profile", r.URL.String())
+				require.Equal(t, "Bearer token", r.Header.Get("Authorization"))
+				return jsonResponse(r, `{"request_status":"SUCCESS","public_profile":{"id":"`+id+`","snap_user_name":"studio","profile_type":"PUBLIC_PROFILE"`+tc.extra+`}}`), nil
+			})})
+			values, err := a.FetchAccountAnalytics(t.Context(), "token", AccountAnalyticsRequest{AccountID: tc.account})
+			if tc.want < 0 {
+				require.Error(t, err)
+				require.Empty(t, values)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, AnalyticsValues{MetricFollowers: tc.want}, values)
+		})
+	}
+}

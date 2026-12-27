@@ -11,12 +11,13 @@ import (
 )
 
 type mastodonNativeStatus struct {
-	ID        string `json:"id"`
-	CreatedAt string `json:"created_at"`
-	Content   string `json:"content"`
-	Spoiler   string `json:"spoiler_text"`
-	URL       string `json:"url"`
-	Reblog    *struct {
+	Visibility string `json:"visibility"`
+	ID         string `json:"id"`
+	CreatedAt  string `json:"created_at"`
+	Content    string `json:"content"`
+	Spoiler    string `json:"spoiler_text"`
+	URL        string `json:"url"`
+	Reblog     *struct {
 		ID string `json:"id"`
 	} `json:"reblog"`
 	InReplyToID string `json:"in_reply_to_id"`
@@ -28,7 +29,11 @@ type mastodonNativeStatus struct {
 
 // NativePostSupport declares Mastodon native-read support.
 func (m *MastodonAdapter) NativePostSupport() NativePostSupport {
-	return NativePostSupport{Supported: true, MinPageSize: 1, MaxPageSize: NativePostMaxPageSize}
+	return mastodonNativeSupport()
+}
+
+func mastodonNativeSupport() NativePostSupport {
+	return NativePostSupport{Supported: true, MinPageSize: 1, MaxPageSize: 40}
 }
 
 // ListNativePosts reads the connected account's own Mastodon statuses.
@@ -70,8 +75,8 @@ func (m *MastodonAdapter) listNativeStatuses(
 	if err != nil {
 		return NativePostPage{}, classifyNativePostError(err)
 	}
-	if statuses == nil {
-		return NativePostPage{Coverage: NativePostComplete}, nil
+	if statuses == nil || *statuses == nil {
+		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
 	}
 	return buildMastodonNativePage(*statuses, input, instanceURL, instanceOrigin, fallbackURL)
 }
@@ -116,7 +121,7 @@ func buildMastodonNativePage(
 	}
 	// Mastodon paginates with max_id; the oldest ID seen is the next cursor.
 	// A short page means the account history is exhausted.
-	pageSize := nativePostPageSize(input, NativePostSupport{MinPageSize: 1, MaxPageSize: NativePostMaxPageSize})
+	pageSize := nativePostPageSize(input, mastodonNativeSupport())
 	if oldest != "" && len(statuses) >= pageSize {
 		if len(oldest) > 4096 || oldest == strings.TrimSpace(input.Cursor) {
 			return NativePostPage{}, NewNativePostError(NativePostFailed, "invalid_provider_cursor", 0)
@@ -128,6 +133,10 @@ func buildMastodonNativePage(
 }
 
 func isMastodonOriginalStatus(status mastodonNativeStatus, accountID string, seen map[string]struct{}) bool {
+	// Authenticated listings can include private messages and followers-only posts.
+	if status.Visibility != "public" {
+		return false
+	}
 	// Boosts and replies are never imported, even if an instance ignores
 	// the exclusion parameters.
 	if status.Reblog != nil || strings.TrimSpace(status.InReplyToID) != "" {

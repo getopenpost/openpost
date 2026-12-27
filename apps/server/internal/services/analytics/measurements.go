@@ -99,8 +99,10 @@ func compatibleCountMetricValue(
 
 func projectedContentEngagement(values platform.AnalyticsValues, metadata map[string]platform.AnalyticsMetricMetadata) int64 {
 	metrics := engagementProjectionMetricNames(values)
-	var total int64
-	var aggregation platform.AnalyticsMetricAggregation
+	// Keep lifetime engagement when a provider also returns rolling counts,
+	// such as Pinterest saves. Only fall back to a single compatible period.
+	var lifetime, total int64
+	var hasLifetime, mixedPeriods bool
 	var periodStart, periodEnd string
 	aggregated := false
 	for _, metric := range metrics {
@@ -110,6 +112,11 @@ func projectedContentEngagement(values platform.AnalyticsValues, metadata map[st
 			(meta.Aggregation != platform.AnalyticsMetricAggregationLifetimeTotal && meta.Aggregation != platform.AnalyticsMetricAggregationReportingPeriodTotal) {
 			continue
 		}
+		if meta.Aggregation == platform.AnalyticsMetricAggregationLifetimeTotal {
+			lifetime += value
+			hasLifetime = true
+			continue
+		}
 		start, end := "", ""
 		if meta.PeriodStart != nil {
 			start = meta.PeriodStart.UTC().Format(time.RFC3339Nano)
@@ -117,12 +124,18 @@ func projectedContentEngagement(values platform.AnalyticsValues, metadata map[st
 		if meta.PeriodEnd != nil {
 			end = meta.PeriodEnd.UTC().Format(time.RFC3339Nano)
 		}
-		if aggregated && (aggregation != meta.Aggregation || periodStart != start || periodEnd != end) {
-			return 0
+		if aggregated && (periodStart != start || periodEnd != end) {
+			mixedPeriods = true
 		}
-		aggregation, periodStart, periodEnd = meta.Aggregation, start, end
+		periodStart, periodEnd = start, end
 		aggregated = true
 		total += value
+	}
+	if hasLifetime {
+		return lifetime
+	}
+	if mixedPeriods {
+		return 0
 	}
 	return total
 }

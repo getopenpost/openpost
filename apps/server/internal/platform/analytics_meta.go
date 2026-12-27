@@ -61,13 +61,10 @@ func (f *FacebookAdapter) AnalyticsFailureMessage(status AnalyticsStatus, code s
 }
 
 func (f *FacebookAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
-	query := url.Values{
-		"fields":              {"followers_count,fan_count"},
-		oauthParamAccessToken: {accessToken},
-	}
-	body, err := DoRequest(ctx, http.MethodGet, f.graphURL(input.AccountID)+"?"+query.Encode(), nil, nil)
+	query := url.Values{"fields": {"followers_count,fan_count"}}
+	body, err := doMetaRequest(ctx, http.MethodGet, f.graphURL(input.AccountID)+"?"+query.Encode(), nil, bearerHeaders(accessToken))
 	if err != nil {
-		return nil, fmt.Errorf("facebook account analytics: %w", err)
+		return nil, fmt.Errorf("facebook account analytics: %w", normalizeMetaPublishError(err))
 	}
 	var response struct {
 		FollowersCount *int64 `json:"followers_count"`
@@ -138,13 +135,10 @@ func facebookContentInsightRequest(input ContentAnalyticsRequest, externalID str
 }
 
 func (f *FacebookAdapter) fetchFacebookFeedEngagement(ctx context.Context, accessToken, externalID string, total AnalyticsValues) error {
-	query := url.Values{
-		"fields":              {"reactions.limit(0).summary(true),comments.limit(0).summary(true),shares"},
-		oauthParamAccessToken: {accessToken},
-	}
-	body, err := DoRequest(ctx, http.MethodGet, f.graphURL(externalID)+"?"+query.Encode(), nil, nil)
+	query := url.Values{"fields": {"reactions.limit(0).summary(true),comments.limit(0).summary(true),shares"}}
+	body, err := doMetaRequest(ctx, http.MethodGet, f.graphURL(externalID)+"?"+query.Encode(), nil, bearerHeaders(accessToken))
 	if err != nil {
-		return fmt.Errorf("facebook content analytics: %w", err)
+		return fmt.Errorf("facebook content analytics: %w", normalizeMetaPublishError(err))
 	}
 	var response struct {
 		Reactions struct {
@@ -180,13 +174,10 @@ func (i *InstagramAdapter) AnalyticsSupport() AnalyticsSupport {
 }
 
 func (i *InstagramAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
-	query := url.Values{
-		"fields":              {"followers_count,media_count"},
-		oauthParamAccessToken: {accessToken},
-	}
-	body, err := DoRequest(ctx, http.MethodGet, i.graphURL(input.AccountID)+"?"+query.Encode(), nil, nil)
+	query := url.Values{"fields": {"followers_count,media_count"}}
+	body, err := doMetaRequest(ctx, http.MethodGet, i.graphURL(input.AccountID)+"?"+query.Encode(), nil, bearerHeaders(accessToken))
 	if err != nil {
-		return nil, fmt.Errorf("instagram account analytics: %w", err)
+		return nil, fmt.Errorf("instagram account analytics: %w", normalizeMetaPublishError(err))
 	}
 	var response struct {
 		FollowersCount *int64 `json:"followers_count"`
@@ -204,13 +195,10 @@ func (i *InstagramAdapter) FetchAccountAnalytics(ctx context.Context, accessToke
 func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
 	total := AnalyticsValues{}
 	for _, externalID := range uniqueNonEmpty(input.ExternalIDs) {
-		baseQuery := url.Values{
-			"fields":              {"like_count,comments_count"},
-			oauthParamAccessToken: {accessToken},
-		}
-		body, err := DoRequest(ctx, http.MethodGet, i.graphURL(externalID)+"?"+baseQuery.Encode(), nil, nil)
+		baseQuery := url.Values{"fields": {"like_count,comments_count"}}
+		body, err := doMetaRequest(ctx, http.MethodGet, i.graphURL(externalID)+"?"+baseQuery.Encode(), nil, bearerHeaders(accessToken))
 		if err != nil {
-			return nil, fmt.Errorf("instagram content analytics: %w", err)
+			return nil, fmt.Errorf("instagram content analytics: %w", normalizeMetaPublishError(err))
 		}
 		var base struct {
 			LikeCount     *int64 `json:"like_count"`
@@ -341,14 +329,11 @@ func requestMetaInsights(
 	metrics []string,
 	period string,
 ) (metaInsightsResponse, error) {
-	query := url.Values{
-		"metric":              {strings.Join(metrics, ",")},
-		oauthParamAccessToken: {accessToken},
-	}
+	query := url.Values{"metric": {strings.Join(metrics, ",")}}
 	if period != "" {
 		query.Set("period", period)
 	}
-	body, err := DoRequest(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil, nil)
+	body, err := doMetaRequest(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil, bearerHeaders(accessToken))
 	if err != nil {
 		if !isMetaInsightParameterError(err) {
 			// Graph often uses HTTP 400 for token, permission, and rate-limit

@@ -498,18 +498,7 @@ func (p *PieFedAdapter) AnalyticsSupport() AnalyticsSupport {
 }
 
 func (p *PieFedAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
-	site, err := p.fetchSite(ctx, accessToken)
-	if err != nil {
-		return nil, err
-	}
-	values := AnalyticsValues{}
-	if site.MyUser != nil {
-		personID := strconv.FormatInt(site.MyUser.LocalUserView.Person.ID, 10)
-		if strings.TrimSpace(input.AccountID) != "" && strings.TrimSpace(input.AccountID) != personID {
-			return nil, fmt.Errorf("piefed account analytics identity mismatch")
-		}
-	}
-	return values, nil
+	return communityAccountAnalytics(ctx, p.instanceURL, pieFedAPIPath, accessToken, input)
 }
 
 func (p *PieFedAdapter) FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error) {

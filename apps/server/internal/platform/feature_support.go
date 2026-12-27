@@ -35,8 +35,8 @@ type providerFeatureSupport struct {
 }
 
 var providerFeatureTable = map[string]providerFeatureSupport{
-	providerSnapchat:  {},
-	providerSlack:     {},
+	providerSnapchat:  {adapterAnalytics: true},
+	providerSlack:     {adapterAnalytics: true},
 	providerX:         {adapterAnalytics: true, seedAnalytics: true, engagement: true},
 	providerBluesky:   {adapterAnalytics: true, seedAnalytics: true, engagement: true},
 	providerMastodon:  {adapterAnalytics: true, seedAnalytics: true, engagement: true},

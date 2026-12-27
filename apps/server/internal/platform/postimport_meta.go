@@ -31,6 +31,8 @@ type nativeGraphPost struct {
 	CreatedTime  string `json:"created_time"`
 	Permalink    string `json:"permalink"`
 	PermalinkURL string `json:"permalink_url"`
+	ParentID     string `json:"parent_id"`
+	IsPublished  *bool  `json:"is_published"`
 	From         struct {
 		ID string `json:"id"`
 	} `json:"from"`
@@ -69,13 +71,19 @@ func (t *ThreadsAdapter) ListNativePosts(ctx context.Context, token string, inpu
 }
 func (i *InstagramAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
 	accountID := strings.TrimSpace(input.AccountID)
-	return listNativeGraphPosts(ctx, token, input, i.graphURL(url.PathEscape(accountID)+"/media"), "id,caption,timestamp,permalink", providerInstagram)
+	fields := "id,caption,timestamp,permalink"
+	// Facebook Login stores the IGUser ID returned by owner. Instagram
+	// Login uses its own user_id, which need not be that Graph ID.
+	if !i.instagramLogin {
+		fields += ",owner"
+	}
+	return listNativeGraphPosts(ctx, token, input, i.graphURL(url.PathEscape(accountID)+"/media"), fields, providerInstagram)
 }
 func (f *FacebookAdapter) ListNativePosts(ctx context.Context, token string, input NativePostRequest) (NativePostPage, error) {
 	accountID := strings.TrimSpace(input.AccountID)
 	// The Page's posts edge excludes visitor posts. Also verify returned authors
 	// so a provider-side feed change cannot import somebody else's content.
-	return listNativeGraphPosts(ctx, token, input, f.graphURL(url.PathEscape(accountID)+"/posts"), "id,message,created_time,permalink_url,from,attachments{target,subattachments{target}}", providerFacebook)
+	return listNativeGraphPosts(ctx, token, input, f.graphURL(url.PathEscape(accountID)+"/posts"), "id,message,created_time,permalink_url,from,parent_id,is_published,attachments{target,subattachments{target}}", providerFacebook)
 }
 func listNativeGraphPosts(ctx context.Context, token string, input NativePostRequest, endpoint, fields, provider string) (NativePostPage, error) {
 	accountID := strings.TrimSpace(input.AccountID)
@@ -83,15 +91,16 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_account", 0)
 	}
 	query := url.Values{"fields": {fields}, "limit": {strconv.Itoa(nativePostPageSize(input, nativePostSupport()))}}
-	if input.Cursor != "" {
-		query.Set("after", input.Cursor)
+	if err := setNativeGraphCursor(query, input.Cursor, provider); err != nil {
+		return NativePostPage{}, err
 	}
 	if !input.PublishedAfter.IsZero() {
 		query.Set("since", strconv.FormatInt(input.PublishedAfter.Unix(), 10))
 	}
-	result, err := DoBearerJSON[nativeGraphResponse](ctx, http.MethodGet, endpoint+"?"+query.Encode(), token, nil, "native posts")
+	body, requestErr := doMetaRequest(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil, bearerHeaders(token))
+	result, err := decodeJSONResponse[nativeGraphResponse](body, requestErr, "native posts")
 	if err != nil {
-		return NativePostPage{}, classifyNativePostError(err)
+		return NativePostPage{}, classifyNativePostError(normalizeMetaPublishError(err))
 	}
 	if result == nil || result.Data == nil {
 		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
@@ -99,6 +108,9 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 	next := ""
 	if result.Paging.Next != "" {
 		next = result.Paging.Cursors.After
+		if next == "" {
+			next = nativeGraphNextCursor(endpoint, result.Paging.Next, provider)
+		}
 		if next == "" {
 			return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_provider_cursor", 0)
 		}
@@ -117,12 +129,50 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 	return page, nil
 }
 
+func setNativeGraphCursor(query url.Values, cursor, provider string) error {
+	if timed, ok := strings.CutPrefix(cursor, "until:"); ok && provider == providerFacebook {
+		until, pagingToken, _ := strings.Cut(timed, ":")
+		if timestamp, err := strconv.ParseInt(until, 10, 64); err != nil || timestamp <= 0 {
+			return NewNativePostError(NativePostFailed, "invalid_cursor", 0)
+		}
+		query.Set("until", until)
+		if pagingToken != "" {
+			query.Set("__paging_token", pagingToken)
+		}
+	} else if cursor != "" {
+		query.Set("after", cursor)
+	}
+	return nil
+}
+
+// Graph can return a continuation only in paging.next. Keep just the
+// pagination values, never the URL, access token or provider-supplied filters.
+func nativeGraphNextCursor(endpoint, rawNext, provider string) string {
+	initial, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	confirmed, err := validatedMetaNextURL(initial, rawNext)
+	if err != nil {
+		return ""
+	}
+	next, _ := url.Parse(confirmed)
+	q := next.Query()
+	if after := q.Get("after"); after != "" {
+		return after
+	}
+	if until, err := strconv.ParseInt(q.Get("until"), 10, 64); provider == providerFacebook && err == nil && until > 0 {
+		return "until:" + strconv.FormatInt(until, 10) + ":" + q.Get("__paging_token")
+	}
+	return ""
+}
+
 func nativeGraphOriginal(post nativeGraphPost, accountID, provider string) bool {
 	if post.IsReply || post.RepostedPost != nil {
 		return false
 	}
 	if provider == providerFacebook {
-		if post.From.ID != accountID {
+		if post.From.ID != accountID || post.ParentID != "" || (post.IsPublished != nil && !*post.IsPublished) {
 			return false
 		}
 		if pageID, _, compound := strings.Cut(strings.TrimSpace(post.ID), "_"); compound && pageID != accountID {

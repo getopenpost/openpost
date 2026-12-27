@@ -77,11 +77,69 @@ func TestMetricsSelectExactScopeAndExcludeUnavailableValues(t *testing.T) {
 	input := platform.ContentAnalyticsRequest{AccountID: "user", ExternalIDs: []string{"123"}}
 	got, err = f.FetchContentAnalytics(t.Context(), "", input)
 	require.NoError(t, err)
-	require.Equal(t, platform.AnalyticsValues{"likes": 6, "comments": 0, "engagements": 8}, got)
+	require.Equal(t, platform.AnalyticsValues{"likes": 6, "comments": 0, "engagements": 8, "engagement_rate": 520}, got)
 	_, err = f.FetchContentAnalytics(t.Context(), "", input)
 	var unavailable *platform.AnalyticsError
 	require.ErrorAs(t, err, &unavailable)
 	require.Equal(t, platform.AnalyticsStatusPending, unavailable.Status)
+}
+
+func TestPostMetricsKeepPlatformSpecificMeasurements(t *testing.T) {
+	for _, tt := range []struct {
+		network, metrics string
+		want             platform.AnalyticsValues
+	}{
+		{"linkedin", `{"sends":5,"profileViews":16,"follows":0,"views":null}`, platform.AnalyticsValues{"sends": 5, "profile_views": 16, "follows": 0}},
+		{"instagram", `{"reposts":6,"shares":4,"totalWatchTime":24120,"averageWatchTime":6030.25,"skipRate":12.36}`, platform.AnalyticsValues{"reposts": 6, "shares": 4, "total_watch_time": 24120, "average_view_duration": 6030, "skip_rate": 1236}},
+		{"facebook", `{"replays":3}`, platform.AnalyticsValues{"replays": 3}},
+		{"tiktok", `{"websiteClicks":4,"clicks":10,"completionRate":0.4551}`, platform.AnalyticsValues{"website_clicks": 4, "clicks": 10, "completion_rate": 4551}},
+	} {
+		t.Run(tt.network, func(t *testing.T) {
+			f := mockAccount(t, tt.network, exchange{
+				request: "GET /v2/metrics/posts?platformPostId=123", status: 200,
+				body: `{"data":[{"accountId":"dest","profileId":"p1","platform":"` + tt.network + `","platformPostId":"123","syncStatus":"synced","metrics":` + tt.metrics + `}]}`,
+			})
+			result, err := f.FetchContentAnalyticsMeasurements(t.Context(), "", platform.ContentAnalyticsRequest{AccountID: "user", ExternalIDs: []string{"123"}})
+			require.NoError(t, err)
+			values, meta, err := result.ValuesAndMetadata("zernio")
+			require.NoError(t, err)
+			require.Equal(t, tt.want, values)
+			if tt.network == "instagram" {
+				require.Equal(t, platform.AnalyticsMetricUnitMilliseconds, meta["total_watch_time"].Unit)
+				require.Equal(t, platform.AnalyticsMetricAggregationLifetimeTotal, meta["total_watch_time"].Aggregation)
+				require.Equal(t, platform.AnalyticsMetricUnitMilliseconds, meta["average_view_duration"].Unit)
+				require.Equal(t, platform.AnalyticsMetricAggregationCurrentSnapshot, meta["average_view_duration"].Aggregation)
+				require.Equal(t, platform.AnalyticsMetricUnitBasisPoints, meta["skip_rate"].Unit)
+				require.Equal(t, platform.AnalyticsMetricAggregationCurrentSnapshot, meta["skip_rate"].Aggregation)
+			}
+		})
+	}
+}
+
+func TestManagedPinWithMissingOwnershipFlag(t *testing.T) {
+	f := mockAccount(t, "pinterest", exchange{
+		request: "GET /v2/metrics/posts?platformPostId=123", status: 200,
+		body: `{"data":[{"accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"123","isOwner":null,"syncStatus":"synced","metrics":{"saves":8}}]}`,
+	})
+	values, err := f.FetchContentAnalytics(t.Context(), "", platform.ContentAnalyticsRequest{AccountID: "user", ExternalIDs: []string{"123"}, PublishedByOpenPost: true})
+	require.NoError(t, err)
+	require.Equal(t, int64(8), values[platform.MetricSaves])
+}
+
+func TestPostMetricsRefuseNonOwner(t *testing.T) {
+	for _, owner := range []string{"false", "null"} {
+		t.Run(owner, func(t *testing.T) {
+			f := mockAccount(t, "pinterest", exchange{
+				request: "GET /v2/metrics/posts?platformPostId=123", status: 200,
+				body: `{"data":[{"externalPostId":"ext1","accountId":"dest","profileId":"p1","platform":"pinterest","platformPostId":"123","isOwner":` + owner + `,"syncStatus":"synced","metrics":{"saves":8}}]}`,
+			})
+			result, err := f.FetchContentAnalytics(t.Context(), "", platform.ContentAnalyticsRequest{AccountID: "user", ExternalIDs: []string{"123"}})
+			var unavailable *platform.AnalyticsError
+			require.ErrorAs(t, err, &unavailable)
+			require.Equal(t, platform.AnalyticsStatusUnsupported, unavailable.Status)
+			require.Empty(t, result)
+		})
+	}
 }
 
 func TestCommentPagesAndScopedWrites(t *testing.T) {

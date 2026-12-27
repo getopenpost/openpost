@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ type externalPost struct {
 // Features intentionally does not implement platform.NativePostReader so the
 // read-only imported-posts library remains separate from analytics discovery.
 func (f *Features) ExternalAnalyticsSupport() platform.NativePostSupport {
-	if !identifier.MatchString(f.account) || !identifier.MatchString(f.state.ProfileID) || !socialIdentifier.MatchString(f.user) {
+	if !f.hasAnalyticsIdentity() {
 		return platform.NativePostSupport{
 			UnavailableReason: "External post analytics require a verified Zernio account identity.",
 		}
@@ -44,7 +45,7 @@ func (f *Features) ExternalAnalyticsSupport() platform.NativePostSupport {
 			UnavailableReason: "X external post discovery is disabled by the provider read-cost policy.",
 		}
 	case "linkedin":
-		if !isLinkedInOrganization(f.user) {
+		if !f.isLinkedInOrganization() {
 			return platform.NativePostSupport{
 				UnavailableReason: "LinkedIn member profiles do not support automatic external post discovery in Zernio.",
 			}
@@ -71,9 +72,22 @@ func (f *Features) ExternalAnalyticsSupport() platform.NativePostSupport {
 	}
 }
 
-func isLinkedInOrganization(userID string) bool {
-	rest, ok := strings.CutPrefix(strings.TrimSpace(userID), "urn:li:organization:")
-	return ok && rest != "" && socialIdentifier.MatchString(rest)
+func (f *Features) isLinkedInOrganization() bool {
+	id, urn := strings.CutPrefix(f.user, "urn:li:organization:")
+	return linkedInOrganizationID.MatchString(id) && (urn || id == f.state.LinkedInOrganizationID)
+}
+
+func (f *Features) needsPostOwnership() bool {
+	return f.network == "pinterest" || f.network == "facebook"
+}
+
+// NativePostReadCost reserves one additional batched ownership lookup where
+// another account's posts can appear in the connected account's listing.
+func (f *Features) NativePostReadCost(platform.NativePostRequest) int {
+	if f.needsPostOwnership() {
+		return 2
+	}
+	return 1
 }
 
 func externalAnalyticsPageSize(requested int, support platform.NativePostSupport) int {
@@ -117,12 +131,13 @@ func (f *Features) ListExternalAnalyticsPosts(ctx context.Context, input platfor
 		return platform.NativePostPage{}, err
 	}
 
+	limit := externalAnalyticsPageSize(input.PageSize, support)
 	q := url.Values{
 		"accountId":          {f.account},
 		"includeZernioPosts": {"true"},
 		"profileId":          {f.state.ProfileID},
 		"platform":           {f.network},
-		"limit":              {strconv.Itoa(externalAnalyticsPageSize(input.PageSize, support))},
+		"limit":              {strconv.Itoa(limit)},
 	}
 	if input.Cursor != "" {
 		q.Set("cursor", input.Cursor)
@@ -133,19 +148,23 @@ func (f *Features) ListExternalAnalyticsPosts(ctx context.Context, input platfor
 
 	var page struct {
 		Data       []externalPost `json:"data"`
-		Pagination *pagination    `json:"pagination"`
+		Pagination struct {
+			HasMore    *bool
+			NextCursor string
+		} `json:"pagination"`
 	}
 	if err := f.get(ctx, "/external-posts?"+q.Encode(), &page); err != nil {
 		return platform.NativePostPage{}, externalAnalyticsReadError(err)
 	}
-	if page.Data == nil || page.Pagination == nil {
+	if page.Data == nil || len(page.Data) > limit || page.Pagination.HasMore == nil {
 		return platform.NativePostPage{}, errors.Join(errResponse, platform.NewNativePostError(platform.NativePostFailed, "invalid_provider_response", 0))
 	}
-	if !page.Pagination.valid(input.Cursor) {
+	paging := pagination{HasMore: *page.Pagination.HasMore, NextCursor: page.Pagination.NextCursor}
+	if !paging.valid(input.Cursor) {
 		return platform.NativePostPage{}, errors.Join(errResponse, platform.NewNativePostError(platform.NativePostFailed, "invalid_provider_cursor", 0))
 	}
 
-	items, err := f.projectExternalAnalyticsPosts(page.Data, input.PublishedAfter)
+	items, err := f.projectExternalAnalyticsPosts(ctx, page.Data, input.PublishedAfter)
 	if err != nil {
 		return platform.NativePostPage{}, err
 	}
@@ -153,16 +172,17 @@ func (f *Features) ListExternalAnalyticsPosts(ctx context.Context, input platfor
 		Items:    items,
 		Coverage: platform.NativePostComplete,
 	}
-	if page.Pagination.HasMore {
-		result.NextCursor = page.Pagination.NextCursor
+	if paging.HasMore {
+		result.NextCursor = paging.NextCursor
 		result.Coverage = platform.NativePostPartial
 	}
 	return result, nil
 }
 
-func (f *Features) projectExternalAnalyticsPosts(rows []externalPost, after time.Time) ([]platform.NativePostItem, error) {
+func (f *Features) projectExternalAnalyticsPosts(ctx context.Context, rows []externalPost, after time.Time) ([]platform.NativePostItem, error) {
 	localNet := localNetwork(f.network)
 	items := make([]platform.NativePostItem, 0, len(rows))
+	var recordIDs []string
 	seen := make(map[string]struct{}, len(rows))
 	for _, row := range rows {
 		item, keep, err := f.projectExternalAnalyticsPost(localNet, row, after)
@@ -177,8 +197,73 @@ func (f *Features) projectExternalAnalyticsPosts(rows []externalPost, after time
 		}
 		seen[item.ProviderPostID] = struct{}{}
 		items = append(items, item)
+		if f.needsPostOwnership() {
+			recordIDs = append(recordIDs, row.ID)
+		}
+	}
+	if len(recordIDs) != 0 {
+		return f.ownedExternalPosts(ctx, items, recordIDs)
 	}
 	return items, nil
+}
+
+// GET /external-posts does not carry isOwner. Look up the exact synced records
+// together (one page is at most 50, below the by-ID limit of 100). A saved Pin
+// or another Page's collaboration must not become authored inventory.
+func (f *Features) ownedExternalPosts(ctx context.Context, items []platform.NativePostItem, ids []string) ([]platform.NativePostItem, error) {
+	pending := make(map[string]string, len(ids))
+	for i, id := range ids {
+		if !identifier.MatchString(id) || pending[id] != "" {
+			return nil, externalAnalyticsReadError(errResponse)
+		}
+		pending[id] = items[i].ProviderPostID
+	}
+	q := url.Values{"postId": {strings.Join(ids, ",")}, "metrics": {"engagement"}}
+	var page metricsPage
+	if err := f.get(ctx, "/metrics/posts?"+q.Encode(), &page); err != nil {
+		return nil, externalAnalyticsReadError(err)
+	}
+	owned := make(map[string]bool, len(ids))
+	for _, row := range page.Data {
+		post, ok := pending[row.ExternalPostID]
+		if !ok || post != row.PlatformPostID || !f.matches(row.AccountID, row.Platform) || row.ProfileID != f.state.ProfileID {
+			return nil, externalAnalyticsReadError(errResponse)
+		}
+		delete(pending, row.ExternalPostID)
+		owned[post] = f.ownsExternalPost(row)
+	}
+	for _, id := range page.Meta.MissingIDs {
+		delete(pending, id)
+	}
+	if page.Data == nil || len(pending) > 0 {
+		return nil, externalAnalyticsReadError(errResponse)
+	}
+	result := items[:0]
+	for _, item := range items {
+		if owned[item.ProviderPostID] {
+			result = append(result, item)
+		}
+	}
+	return result, nil
+}
+
+// Managed Facebook connections can store the login and selected Page
+// together. Only the Page ID can identify the author of a compound post ID.
+var facebookPageIdentity = regexp.MustCompile(`^(?:[0-9]+:page:)?([0-9]+)$`)
+
+func (f *Features) ownsExternalPost(row measurement) bool {
+	if row.IsOwner != nil && !*row.IsOwner {
+		return false
+	}
+	// Facebook's compound post ID also identifies the author. A contradictory
+	// Page ID overrides an ownership flag, just as on the direct connection.
+	if f.network == "facebook" {
+		if page, _, scoped := strings.Cut(row.PlatformPostID, "_"); scoped {
+			identity := facebookPageIdentity.FindStringSubmatch(f.user)
+			return identity != nil && page == identity[1]
+		}
+	}
+	return row.IsOwner != nil
 }
 
 func (f *Features) projectExternalAnalyticsPost(localNet string, row externalPost, after time.Time) (platform.NativePostItem, bool, error) {

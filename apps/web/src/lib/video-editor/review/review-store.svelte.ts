@@ -51,6 +51,8 @@ class ReviewStore {
 	/** The area of the note being written. */
 	draftArea = $state.raw<ReviewNoteArea | null>(null);
 	draftText = $state('');
+	draftFrame = $state<number | null>(null);
+	focusComposer = $state(false);
 	selectedId = $state<string | null>(null);
 	#waiting = new Set<() => void>();
 
@@ -195,6 +197,19 @@ class ReviewStore {
 		});
 	}
 
+	holdMoment(): void {
+		editorSession.pausePlayback();
+		this.draftFrame ??= timelineStore.currentFrame;
+	}
+
+	clearDraft(): void {
+		this.drawing = false;
+		this.draftArea = null;
+		this.draftFrame = null;
+		this.draftText = '';
+		this.focusComposer = false;
+	}
+
 	startNote(area: ReviewNoteArea | null = null): void {
 		this.selectedId = null;
 		this.draftArea = area;
@@ -202,9 +217,7 @@ class ReviewStore {
 
 	/** Forgets what was being written or shown, for another project. */
 	reset(): void {
-		this.drawing = false;
-		this.draftArea = null;
-		this.draftText = '';
+		this.clearDraft();
 		this.selectedId = null;
 		for (const wake of this.#waiting) wake();
 	}

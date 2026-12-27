@@ -117,6 +117,7 @@
 	import PreviewAudioLayer from './preview-audio-layer.svelte';
 	import PreviewMixEntryLayer from './preview-mix-entry-layer.svelte';
 	import OnCanvasTools from './on-canvas-tools.svelte';
+	import NoteOverlay from '../review/note-overlay.svelte';
 	import SafeAreaOverlay from './safe-area-overlay.svelte';
 	import GroupOnCanvasTools from './group-on-canvas-tools.svelte';
 	import SpatialEffectPointOverlay from './spatial-effect-point-overlay.svelte';
@@ -197,6 +198,7 @@
 		selectedItemId = $bindable(null),
 		selectedItemIds = $bindable([]),
 		showTransformControls = true,
+		openNotes,
 		ondeselect = () => undefined,
 		onedit,
 		start
@@ -204,6 +206,7 @@
 		selectedItemId?: string | null;
 		selectedItemIds?: string[];
 		showTransformControls?: boolean;
+		openNotes?: () => void;
 		ondeselect?: () => void;
 		onedit: () => void;
 		/** Fills the frame while the timeline holds nothing at all. */
@@ -2032,6 +2035,9 @@
 							</div>
 						{/if}
 						<EditPreviewOverlay {canvasWidth} {canvasHeight} {urls} {proxyUrls} />
+					{/if}
+					{#if openNotes && showTransformControls}
+						<NoteOverlay {openNotes} />
 					{/if}
 				</div>
 			{/snippet}

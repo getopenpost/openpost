@@ -1,7 +1,11 @@
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cdp, page, userEvent } from 'vitest/browser';
+import { cdp, commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import { editorSession } from '../editor.svelte';
+import { createBlankProject } from '../project/defaults';
+import { DEFAULT_MARKER_COLOR } from '../timeline/markers';
+import { reviewStore } from '../review/review-store.svelte';
 import TimelinePanel from './timeline-panel.svelte';
 import { TimelineMediaTiles } from './timeline-media-tiles.svelte';
 import SelectionFixture from './timeline-selection.fixture.svelte';
@@ -799,4 +803,38 @@ describe('timeline selection and gestures', () => {
 			expect(onedit).not.toHaveBeenCalled();
 		}
 	);
+});
+
+it('keeps marker selection and ruler scrubbing available at a review tick', async () => {
+	await page.viewport(1200, 720);
+	editorSession.project = createBlankProject('Launch');
+	timelineStore.setAll({
+		tracks: layeredTestTracks(),
+		items: [],
+		fps: 30,
+		zoomLevel: 1,
+		markers: [{ id: 'chapter', label: 'Chapter', frame: 60, color: DEFAULT_MARKER_COLOR }]
+	});
+	const note = reviewStore.addNote({ author: 'person', text: 'Cut here', frame: 60 });
+	const openNotes = vi.fn();
+	const screen = await render(TimelinePanel, { onedit: vi.fn(), openNotes });
+	screen.container.style.cssText = 'width:1200px;height:400px;display:flex';
+	try {
+		const pin = screen.getByRole('button', { name: note.text });
+		await pin.click();
+		expect(openNotes).toHaveBeenCalledOnce();
+		expect(reviewStore.selectedId).toBe(note.id);
+		expect(timelineStore.currentFrame).toBe(60);
+		await commands.dragPointer('[data-review-tick]', 80, 0);
+		expect(openNotes).toHaveBeenCalledOnce();
+		expect(timelineStore.currentFrame).toBe(80);
+		await screen.getByRole('button', { name: /^Chapter,/ }).click({ position: { x: 10, y: 5 } });
+		expect(timelineStore.selectedMarkerId).toBe('chapter');
+	} finally {
+		await screen.unmount();
+		editorSession.stopAutosaveTimers();
+		editorSession.project = null;
+		reviewStore.reset();
+		timelineStore.__resetForTesting();
+	}
 });

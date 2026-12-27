@@ -57,6 +57,8 @@
 	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
 	import { colorMatchCommands } from '#lib/video-editor/commands/color-match-commands.ts';
 	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
+	import { watchReview } from '#lib/video-editor/review/review-notices.svelte.ts';
+	import { reviewStore } from '#lib/video-editor/review/review-store.svelte.ts';
 	import { reviewCommands } from '#lib/video-editor/commands/review-commands.ts';
 	import { pinPictureCommands } from '#lib/video-editor/commands/pin-picture-commands.ts';
 	import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
@@ -132,6 +134,7 @@
 	);
 	const { layout, dialogs, tasks } = shell;
 	offerReframeOnPlacement(() => projectId);
+	watchReview(shell);
 	offerToCloseGaps();
 	provideEditorBrandKit({
 		get projectId() {
@@ -366,6 +369,7 @@
 		const openEdit = requestedWorkspace === 'edit';
 		untrack(() => {
 			editorSelection.clear();
+			reviewStore.reset();
 			if (openEdit) shell.changeWorkspace('edit');
 			void editorSession.load(projectId, workspaceId);
 		});
@@ -408,6 +412,8 @@
 		const activeTimelineKey = sequenceStore.activeTimelineKey;
 		if (activeTimelineKey === lastActiveTimelineKey) return;
 		lastActiveTimelineKey = activeTimelineKey;
+		reviewStore.clearDraft();
+		reviewStore.selectedId = null;
 		untrack(shell.syncTabSelection);
 	});
 
@@ -670,6 +676,7 @@
 									{/if}
 									{#key sequenceStore.activeTimelineKey}
 										<PreviewPlayer
+											openNotes={() => layout.showLeftPanel('notes')}
 											bind:selectedItemId={editorSelection.itemId}
 											bind:selectedItemIds={editorSelection.itemIds}
 											showTransformControls={activeWorkspace !== 'color'}
@@ -790,6 +797,7 @@
 							<div class="flex min-h-0 flex-1 flex-col">
 								{#key sequenceStore.activeTimelineKey}
 									<TimelinePanel
+										openNotes={() => layout.showLeftPanel('notes')}
 										freezeFramePending={tasks.freezingItemId !== null}
 										sceneScanPending={tasks.scanningScenes}
 										{transcriptionPendingItemIds}

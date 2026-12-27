@@ -560,7 +560,14 @@ class EditorSession {
 						updatedAt: Date.now()
 					};
 					await this.cloudRepository.save(this.cloudProject, nextProject);
-					this.project = nextProject;
+					// Names, notes and definitions can change while the save runs. The newest ones stay.
+					this.project = {
+						...nextProject,
+						...this.projectState,
+						timeline: nextProject.timeline,
+						duration: nextProject.duration,
+						updatedAt: nextProject.updatedAt
+					};
 					this.requestPoster(nextProject);
 				} else {
 					const saved = await updateProject(projectId, updates, { base: project });

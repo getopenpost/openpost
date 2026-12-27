@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
+import { reviewStore } from '../review/review-store.svelte';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { mediaPool } from '../media/pool.svelte';
@@ -56,6 +57,27 @@ export function createShellCommands(shell: EditorShell) {
 		});
 
 	return [
+		defineEditorCommand({
+			id: 'review.compose',
+			agent: false,
+			label: m.people_note_add,
+			scope: 'global',
+			keys: ['n'],
+			keywords: ['review', 'feedback', 'comment'],
+			args: noArgs,
+			enabled: () =>
+				(shell.env.project !== null && !editorSession.quickTrim) ||
+				m.video_editor_command_reason_unavailable(),
+			run: () => {
+				shell.changeWorkspace('edit');
+				reviewStore.holdMoment();
+				reviewStore.drawing = false;
+				reviewStore.selectedId = null;
+				reviewStore.focusComposer = true;
+				layout.showLeftPanel('notes');
+				return ok();
+			}
+		}),
 		defineEditorCommand({
 			id: 'project.save',
 			agent: false,

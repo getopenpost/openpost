@@ -3,6 +3,11 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { m } from '#lib/paraglide/messages.js';
+import { tick } from 'svelte';
+import { editorCommands } from '../commands/registry';
+import { createShellCommands } from '../commands/shell-commands';
+import { EditorShell } from '../shell/editor-shell.svelte';
+import { watchReview } from './review-notices.svelte';
 import { editorSession } from '../editor.svelte';
 import { createBlankProject } from '../project/defaults';
 import { EditorLayout } from '../shell/editor-layout.svelte';
@@ -68,4 +73,43 @@ it('keeps the first moment across panel changes and handles replies, completion,
 	await button(m.messages_send()).click();
 	expect(reviewStore.data.requests.at(-1)?.answer).toBe('changes');
 	expect(reviewStore.openNotes.at(-1)?.note.text).toBe('Shorten the intro');
+});
+
+it('opens a note at the shortcut frame and announces new agent activity only while hidden', async () => {
+	const shell = new EditorShell({
+		projectId: editorSession.project!.id,
+		workspaceId: undefined,
+		cloudStorage: false,
+		url: new URL(location.href),
+		get project() {
+			return editorSession.project;
+		}
+	});
+	const { layout } = shell;
+	const unregister = editorCommands.register(createShellCommands(shell));
+	const stop = $effect.root(() => watchReview(shell));
+	try {
+		await render(Toaster);
+		await userEvent.keyboard('n');
+		expect(layout.leftPanel).toBe('notes');
+		timelineStore._setCurrentFrame(90);
+		await render(NotesPanel, { layout });
+		const composer = page.getByRole('textbox', { name: m.people_note_add() });
+		await expect.element(composer).toHaveFocus();
+		await userEvent.keyboard('New note{Enter}');
+		const note = reviewStore.openNotes[0]!.note;
+		expect(note).toMatchObject({ frame: 45, text: 'New note' });
+		reviewStore.request('cut');
+		await tick();
+		await expect.element(button(m.video_editor_review_open())).not.toBeInTheDocument();
+		layout.leftSidebarCollapsed = true;
+		reviewStore.reply(note.id, 'agent', 'Ready to check.');
+		reviewStore.setDone(note.id, true);
+		await button(m.video_editor_review_open()).click();
+		expect(layout.notesVisible).toBe(true);
+		await expect.element(page.getByText('Ready to check.')).toBeVisible();
+	} finally {
+		stop();
+		unregister();
+	}
 });

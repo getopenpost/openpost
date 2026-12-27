@@ -18,6 +18,12 @@ export function rememberMediaPoster(mediaId: string, poster: Blob): void {
 	videoPosterCache.set(mediaId, poster);
 }
 
+/** Drops any cached fallback video poster so a refreshed file decodes a fresh one. */
+export function clearMediaPoster(mediaId: string): void {
+	videoPosterCache.delete(mediaId);
+	videoPosterInFlight.delete(mediaId);
+}
+
 /** Decode a single JPEG poster frame from a playable video URL on the main thread. */
 function captureVideoPosterBlob(url: string, durationSeconds: number): Promise<Blob | null> {
 	if (typeof document === 'undefined') return Promise.resolve(null);

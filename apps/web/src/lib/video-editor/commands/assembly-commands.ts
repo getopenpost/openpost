@@ -7,6 +7,7 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { folderErrorMessage, importFolderFiles, listFolderMedia } from '../media/folder-media';
+import { refreshChangedMedia } from '../media/refresh-changed-media';
 import {
 	MAX_ORGANIZE_MOVES,
 	formatOrganizeProblems,
@@ -577,7 +578,7 @@ const importFolderCommand = defineEditorCommand({
 	label: m.video_editor_import_media,
 	scope: 'global',
 	description:
-		'Import media from the connected local folder by relative path or paths without copying files; earlier imports are reused. Pass path "" for the whole folder. Returns imported media_id list and failed paths separately; nothing is placed on the timeline.',
+		'Import media from the connected local folder by relative path or paths without copying files; already imported files that changed on disk are refreshed (refreshed: true). Pass path "" for the whole folder. Returns imported and failed lists; nothing is placed on the timeline.',
 	keywords: ['add', 'local', 'disk', 'files', 'folder', 'batch'],
 	exclusive: true,
 	args: importFolderArgs,
@@ -600,6 +601,58 @@ const importFolderCommand = defineEditorCommand({
 			return commandFailure(
 				'failed',
 				folderErrorMessage(error, m.video_editor_media_import_failed())
+			);
+		}
+	}
+});
+
+const refreshMediaArgs = z.strictObject({
+	mediaIds: z
+		.array(z.string().min(1))
+		.min(1)
+		.max(100)
+		.optional()
+		.describe('Specific media ids to check and refresh'),
+	paths: z
+		.array(z.string().min(1).max(500))
+		.min(1)
+		.max(100)
+		.optional()
+		.describe('Relative paths inside the connected folder to check and refresh'),
+	length: z
+		.enum(['keep', 'match'])
+		.optional()
+		.describe(
+			'keep (default): keep clip length unless shorter; match: also grow clips that reached the old end'
+		)
+});
+
+const refreshMediaCommand = defineEditorCommand({
+	id: 'media.refresh',
+	label: m.video_editor_command_refresh_media,
+	scope: 'global',
+	description:
+		'Reload linked local files that changed on disk, keeping every clip edit. Without mediaIds or paths, refreshes all changed files. length: keep (default, shorten only if shorter) or match (also grow clips that played to the old end). Reports refreshed, still_writing and failed.',
+	keywords: ['reload', 'update', 'changed', 'disk', 'local', 'relink', 'rerender'],
+	exclusive: true,
+	args: refreshMediaArgs,
+	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
+	run: async (_ctx, args) => {
+		try {
+			const result = await refreshChangedMedia({
+				mediaIds: args.mediaIds,
+				paths: args.paths,
+				length: args.length
+			});
+			return {
+				ok: true as const,
+				...result,
+				changed: result.refreshed.length > 0
+			};
+		} catch (error) {
+			return commandFailure(
+				'failed',
+				folderErrorMessage(error, m.video_editor_media_recovery_failed())
 			);
 		}
 	}
@@ -657,5 +710,6 @@ export const assemblyCommands = [
 	assembleCommand,
 	listFolderCommand,
 	importFolderCommand,
+	refreshMediaCommand,
 	organizeFolderCommand
 ];

@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.43.0] - 2026-12-27
+
+### Fixed
+
+- A workflow now waits for Build draft with AI to finish retrying. A temporary review rejection no longer stops the workflow while the draft is still being built.
+- Clearing or disconnecting the last source account no longer switches a repost rule to all compatible accounts. Pausing a rule keeps its existing account choices.
+
+### Changed
+
+- Cloud owners can open customers, conversations, issues, and billing directly from the OpenPost section in Settings. Customer photos and filter icons help identify accounts and narrow the list.
+- GitHub issues sync in the background. OpenPost assigns priorities automatically and keeps any priority you set yourself.
+- The owner’s profile shortcut opens the customer inbox. The feedback shortcut stays aligned with its menu label.
+- Dropdowns use the same keyboard controls and styling throughout OpenPost. You can search long lists such as time zones.
+- Automatic repost rules show which accounts repost and when. The schedule starts when the original goes live. You can set a cutoff, add engagement conditions, or change the schedule for one post.
+
 ## [9.42.0] - 2026-12-27
 
 ### Added

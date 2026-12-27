@@ -71,7 +71,7 @@ const SECTION_FIELDS = {
 	'noise-reduction': ['audioNoiseReductionEnabled', 'audioNoiseReductionAmount'],
 	ducking: ['audioDucking'],
 	pitch: /^audioPitch/,
-	mask: ['isMask', 'maskType', 'maskFeather', 'maskOpacity', 'maskInvert'],
+	mask: ['isMask', 'maskType', 'maskFeather', 'maskOpacity', 'maskInvert', 'maskScope'],
 	'text-layout': ['spanLayout'],
 	anchor: ['transform'],
 	parent: ['transformParent'],

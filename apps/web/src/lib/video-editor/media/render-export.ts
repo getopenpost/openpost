@@ -81,7 +81,11 @@ import {
 	type MixEntry,
 	type TransitionBlend
 } from './render-plan';
-import { shapeMasksForTrack } from '../shapes/masks';
+import {
+	buildShapeMaskTrackIndex,
+	shapeMasksForTrack,
+	type ShapeMaskTrackIndex
+} from '../shapes/masks';
 import { mapTimelineFrameToLottieFrame } from '../lottie/frame-map';
 import type { LottieFrameProvider } from '../lottie/frame-provider';
 import {
@@ -346,6 +350,7 @@ export class TimelineFrameRenderer {
 	private readonly motionContext: AnimatedItemMotionContext;
 	private readonly burnSubtitles: boolean;
 	private readonly trackOrderById: Map<string, number>;
+	private readonly maskTrackIndex: ShapeMaskTrackIndex;
 	private readonly adjustmentLayers: AdjustmentLayerScope[];
 	private readonly videoTracks = new Map<string, Promise<InputVideoTrack | null>>();
 	private readonly decoders = new Map<string, ResilientVideoFrameDecoder>();
@@ -427,6 +432,7 @@ export class TimelineFrameRenderer {
 		};
 		const tracks = project.timeline?.tracks ?? [];
 		this.trackOrderById = new Map(tracks.map((track) => [track.id, track.order]));
+		this.maskTrackIndex = buildShapeMaskTrackIndex(tracks);
 		this.adjustmentLayers = collectAdjustmentLayers(items, tracks);
 		this.burnSubtitles = options.burnSubtitles ?? true;
 		this.orderedItems = paintOrder(items, tracks).filter(
@@ -1306,11 +1312,7 @@ export class TimelineFrameRenderer {
 				itemOpacity(resolvedItem) * visualClipFadeOpacityAtFrame(resolvedItem, frame, this.fps),
 			masks:
 				activeMasks.length > 0
-					? shapeMasksForTrack(
-							activeMasks,
-							this.trackOrderById.get(item.trackId) ?? 0,
-							this.trackOrderById
-						)
+					? shapeMasksForTrack(activeMasks, item.trackId, this.maskTrackIndex)
 					: []
 		};
 	}

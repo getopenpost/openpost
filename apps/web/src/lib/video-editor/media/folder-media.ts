@@ -60,7 +60,7 @@ export interface FolderImportedFile {
 	path: string;
 	media_id: string;
 	duration_seconds?: number;
-	/** The file had changed on disk; these clips now show the new version. */
+	/** For a file imported before: whether it had changed on disk, so its clips show a new version. */
 	refreshed?: boolean;
 	clip_ids?: string[];
 	shortened_clip_ids?: string[];
@@ -526,6 +526,7 @@ export async function importFolderFiles(
 				existingSlotByMediaId.set(id, { slot, index: entry.index, path: entry.path });
 			}
 			const importedEntry: FolderImportedFile = { path: entry.path, media_id: id };
+			if (existingSlotByMediaId.has(id)) importedEntry.refreshed = false;
 			if (media?.duration) {
 				importedEntry.duration_seconds = Math.round(media.duration * 100) / 100;
 			}

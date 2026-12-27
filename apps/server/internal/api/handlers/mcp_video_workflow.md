@@ -7,7 +7,7 @@ Names with a dot are `video_edit` commands. Names with an underscore are tools; 
 1. **Start.** `editor_context` shows the project and its canvas size. `media.listFolder` lists its folder. Find that same folder on your disk, usually the one you were started in: every file you make goes there. `preferences_get` holds the rules they saved.
 2. **Cut.** Import and place the footage, `speech.transcribe` it, read the words with `transcript_inspect` and remove what does not belong with `speech.removeWords`. Run `timeline.check`. Ask them to look, stage `cut`. Graphics are timed to words, so the cut comes first.
 3. **Stills.** For each moment a picture explains better than a face, make one still: a PNG with a transparent background, as large as the canvas, saved as `graphics/<name>.png`. Import them and place each at its word. Ask them to look, stage `storyboard`. A still is quick to change, an animation is not.
-4. **Animate.** Make each approved still move, for as long as its clip lasts: a video with a transparent background, same size and frame rate as the project, saved as `graphics/<name>.webm`. Import it, then `clip.replaceMedia` puts it in the still's clip. Ask them to look, stage `final`.
+4. **Animate.** Make each approved still move, for as long as its clip lasts: a video with a transparent background, same size and frame rate as the project, saved as `graphics/<name>.webm`. Import them, then `clip.replaceMedia` puts each in its still's clip, all in one call. Ask them to look, stage `final`.
 5. **Export.** `export_start`, then `export_status` with `wait_seconds`. If a note would be true for their next video too, offer to save it as a rule with `preferences_manage`.
 
 ## Ask them to look
@@ -16,11 +16,11 @@ Check it yourself first: `preview_storyboard` around every graphic. Look for cut
 
 ## Change a graphic
 
-Save over the same file and run `media.importFolder` with its path again. The clip shows the new version and keeps its place, length and effects. Keep what you made it from in `graphics/<name>/`.
+Save over the same file. The next time you preview, ask or export, its clip shows the new version and keeps its place, length and effects. Keep what you made it from in `graphics/<name>/`.
 
 ## Place a graphic
 
-`video_edit`, one call each, because an import runs alone:
+Import first, in its own call:
 
 ```json
 { "actions": [{ "kind": "media.importFolder", "args": { "paths": ["graphics/price.png"] } }] }
@@ -28,6 +28,10 @@ Save over the same file and run `media.importFolder` with its path again. The cl
 ```
 
 To show a graphic only inside a shape, put `shape.add` on the track above it, then `mask.set` with `appliesTo` `next_layer`.
+
+## More versions
+
+Another opening, or a vertical cut: `sequence.duplicate` the finished video and change only that. Each copy has its own notes and approvals. To post one, export it with `destination` `workspace_media` and give the `media_id` to `create_post`.
 
 ## Tools for graphics
 

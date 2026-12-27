@@ -19,7 +19,7 @@ func TestMCPVideoWorkflowNamesOnlyRealToolsAndCommands(t *testing.T) {
 	for _, command := range videoCommands {
 		commands[command.ID] = true
 	}
-	fields := []string{"wait_seconds", "next_step", "next_layer"}
+	fields := []string{"wait_seconds", "next_step", "next_layer", "workspace_media", "media_id"}
 
 	checked := 0
 	for _, match := range regexp.MustCompile("`([a-z]+[._][A-Za-z_]+)`").FindAllStringSubmatch(mcpVideoWorkflow, -1) {

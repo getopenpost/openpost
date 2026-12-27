@@ -149,6 +149,7 @@ import { preflightExport } from '#lib/video-editor/export/export-plan.ts';
 import { sceneBrowser } from '#lib/video-editor/media/scene-search/scene-browser.svelte.ts';
 import { isSceneAnalyzableMedia } from '#lib/video-editor/media/scene-search/scene-analysis-client.ts';
 import { sceneAnalysisMatchesMedia } from '#lib/video-editor/workspace-fs/scene-analysis.ts';
+import { refreshChangedMediaForAgent } from '#lib/video-editor/media/refresh-changed-media.ts';
 import { rankScenes } from '#lib/video-editor/media/scene-search/rank.ts';
 import { videoAgentLibrary, videoLibraryRecord } from './video-library.svelte';
 import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
@@ -1399,6 +1400,14 @@ function preflightActiveSequence(
 	});
 }
 
+/** Whether the request draws the video or asks the person to look, so saved files must be current. */
+function showsVideo(request: EditorAgentRequest): boolean {
+	if (request.operation !== 'video_edit')
+		return ['preview_render', 'preview_storyboard', 'export_start'].includes(request.operation);
+	const { actions } = request.arguments;
+	return Array.isArray(actions) && actions.some((action) => action?.kind === 'review.request');
+}
+
 export async function handleVideoAgentRequest(
 	incoming: EditorAgentRequest,
 	context: VideoAgentContext = {}
@@ -1408,8 +1417,12 @@ export async function handleVideoAgentRequest(
 	if (projectResult) return projectResult;
 	if (!editorSession.project || editorSession.loading)
 		throw new EditorAgentOperationError('editor_unavailable', 'Video project is still loading');
-	const revision = await videoAgentRevision();
+	const seen = await videoAgentRevision();
+	const changedFiles = showsVideo(incoming) ? await refreshChangedMediaForAgent() : null;
+	const revision = changedFiles?.refreshed.length ? await videoAgentRevision() : seen;
 	const request = withCurrentRevision(incoming, revision);
+	// Files the agent saved again are its own work, not a change it has yet to see.
+	if (request.arguments.expected_revision === seen) request.arguments.expected_revision = revision;
 	/** Whether the authored document changed since the request started (cheap: cached digests). */
 	const changedSinceStart = async () => (await videoAgentRevision()) !== revision;
 	switch (request.operation) {

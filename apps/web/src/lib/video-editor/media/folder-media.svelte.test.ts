@@ -29,6 +29,8 @@ import { createProject } from '../workspace-fs/projects';
 import { findFolderMediaMatches, importFolderFiles, listFolderMedia } from './folder-media';
 import { MAX_FALLBACK_COPY_BYTES } from './folder-organize';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
+import { placeTimelineCommand } from '../commands/place-commands';
+import { reviewCommands } from '../commands/review-commands';
 import { mediaRecovery } from './media-recovery.svelte';
 import { validateMediaSource } from './media-source-recovery';
 import { mediaPool } from './pool.svelte';
@@ -923,6 +925,42 @@ describe('agent connected-folder commands via video_edit', () => {
 			expect(toastInfoSpy).toHaveBeenCalledWith('Updated 2 files that changed', expect.any(Object));
 		} finally {
 			toastInfoSpy.mockRestore();
+		}
+	});
+
+	it('shows a file an agent saved again before anyone looks at it', async () => {
+		const unregisterMore = editorCommands.register([placeTimelineCommand, ...reviewCommands]);
+		vi.spyOn(toast, 'info').mockImplementation(() => '');
+		try {
+			await writeFile('graphics/price.png', await renderedPng(80, 45, '#112233'));
+			const imported = await runSingleCommand('media.importFolder', { path: 'graphics' });
+			const mediaId = (imported.imported as Array<{ media_id: string }>)[0]!.media_id;
+			trackMediaIds([mediaId]);
+			await runSingleCommand('timeline.place', {
+				entries: [{ media: 'graphics/price.png', at: 0, seconds: 2 }]
+			});
+
+			// Nothing changed on disk, so importing it again says so.
+			const again = await runSingleCommand('media.importFolder', { path: 'graphics' });
+			expect(again.imported).toMatchObject([{ media_id: mediaId, refreshed: false }]);
+
+			// The person may be playing the video when the agent asks them to look.
+			const playing = vi.spyOn(editorSession, 'isPlaying', 'get').mockReturnValue(true);
+			await writeFile('graphics/price.png', await renderedPng(160, 90, '#445566'));
+			await runSingleCommand('review.request', { stage: 'storyboard' });
+			expect(mediaPool.get(mediaId)?.width).toBe(160);
+			playing.mockRestore();
+
+			await writeFile('graphics/price.png', await renderedPng(320, 180, '#778899'));
+			await handleVideoAgentRequest({
+				id: crypto.randomUUID(),
+				operation: 'preview_render',
+				status: 'running',
+				arguments: { project_id: project.id, frame: 10 }
+			});
+			expect(mediaPool.get(mediaId)?.width).toBe(320);
+		} finally {
+			unregisterMore();
 		}
 	});
 

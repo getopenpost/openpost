@@ -18,7 +18,7 @@ Coding agents with a shell and tools such as HyperFrames, Remotion or Bloodshot 
 
 ### 1. Make the loop work
 
-- **Refresh in place.** When a file is rendered again, the clip shows the new version and keeps its position, trims, masks, effects and keyframes. There is no refresh command: importing the same path again does it, and so does coming back to the editor.
+- **Refresh in place.** When a file is rendered again, the clip shows the new version and keeps its position, trims, masks, effects and keyframes. There is no refresh command: the editor looks for files saved again before an agent previews, asks or exports, and when the person comes back to the window.
 - **Swap a still for a video.** Replacing media keeps the clip's place, even when the kind of media changes.
 - **One folder per graphic.** The source sits beside its render, so the agent can find and change it later.
 - **One graphic per clip.** A change renders a few seconds again, never the whole video.

@@ -211,6 +211,35 @@ afterEach(() => {
 	editorSelection.clear();
 });
 
+it('swaps several stills for their animations in one undo step', async () => {
+	const still = { type: 'image', sourceStart: undefined, sourceEnd: undefined } as const;
+	for (const id of ['price', 'plans']) {
+		mediaPool.upsert(makeMedia(id, { mimeType: 'image/png', fileName: `${id}.png` }), 'ready');
+		mediaPool.upsert(makeMedia(`${id}-moving`, { mimeType: 'video/webm' }), 'ready');
+	}
+	timelineStore._setItems([
+		makeClip('a', { ...still, mediaId: 'price' }),
+		makeClip('b', { ...still, mediaId: 'plans', from: 60 })
+	]);
+
+	await edit([
+		{ kind: 'clip.replaceMedia', args: { itemId: 'a', mediaId: 'price-moving' } },
+		{ kind: 'clip.replaceMedia', args: { itemId: 'b', mediaId: 'plans-moving' } }
+	]);
+
+	const clips = () =>
+		['a', 'b'].map((id) => {
+			const { type, mediaId, from, durationInFrames } = timelineStore.itemById.get(id)!;
+			return { type, mediaId, from, durationInFrames };
+		});
+	expect(clips()).toEqual([
+		{ type: 'video', mediaId: 'price-moving', from: 0, durationInFrames: 60 },
+		{ type: 'video', mediaId: 'plans-moving', from: 60, durationInFrames: 60 }
+	]);
+	commandHistory.undo();
+	expect(clips().map((clip) => clip.mediaId)).toEqual(['price', 'plans']);
+});
+
 describe('clip.trim extend, ripple, limits and special clip types', () => {
 	it('extends start and end outward up to available source and fails with limit frame past bounds', async () => {
 		timelineStore._setItems([

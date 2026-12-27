@@ -9,7 +9,7 @@ import {
 	reviewStore,
 	type PlacedNote
 } from '#lib/video-editor/review/review-store.svelte.ts';
-import type { ReviewNoteArea } from '#lib/video-editor/review/types.ts';
+import type { ReviewNoteArea, ReviewStage } from '#lib/video-editor/review/types.ts';
 import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
@@ -79,9 +79,15 @@ export function reviewSummary() {
 	};
 }
 
+const AFTER_APPROVAL = {
+	cut: 'The cut is approved. Next: make a still for each graphic and place it.',
+	storyboard: 'The storyboard is approved. Next: animate the stills.',
+	final: 'The video is approved. Next: export it with export_start.'
+} satisfies Record<ReviewStage, string>;
+
 /** What to do now, so an agent can follow the review without knowing it beforehand. */
 function nextStep(): string {
-	const answer = latestRequest()?.answer;
+	const request = latestRequest();
 	if (reviewStore.openRequest)
 		return 'They are still looking. Call review_inspect again with wait_seconds 50.';
 	const yours = reviewStore.openNotes.filter(
@@ -89,8 +95,9 @@ function nextStep(): string {
 	);
 	if (yours.length > 0)
 		return 'Make each change, then answer its note with review.reply. When every note is answered, ask again with review.request.';
-	if (answer === 'changes') return 'They want changes but left no note. Ask them what to change.';
-	if (answer === 'approved') return 'Approved. Go on with the next step.';
+	if (request?.answer === 'changes')
+		return 'They want changes but left no note. Ask them what to change.';
+	if (request?.answer === 'approved') return AFTER_APPROVAL[request.stage];
 	return 'Nothing to do. Use review.request when you want them to look.';
 }
 

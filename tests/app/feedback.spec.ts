@@ -249,6 +249,62 @@ test.describe("Hosted feedback", () => {
     has_diagnostics: false,
   });
 
+  test("details keep a long conversation anchored and the composer in reach", async ({
+    page,
+    request,
+  }) => {
+    const { token } = await registerUser(request, `thread-${randomUUID()}@example.com`);
+    await authenticatePage(page, token);
+    await enableFounderChat(page);
+    const messages = Array.from({ length: 24 }, (_, i) =>
+      entry(
+        String(i + 1),
+        i % 2
+          ? "Thanks, I can see what happened. Could you send a screenshot of the date picker?"
+          : "I picked Friday for my post, but when I open it again it says Thursday.",
+        i % 2 === 1,
+      ),
+    );
+    messages[23]!.text = "I’ll check the time zone on my side too.";
+    await page.route("**/api/v1/feedback/conversation", (r) =>
+      r.fulfill({ json: { messages, has_older: false } }),
+    );
+    await page.route("**/api/v1/feedback/conversation/unread", (r) =>
+      r.fulfill({ json: { unread: false } }),
+    );
+    await page.route("**/api/v1/feedback/conversation/read", (r) => r.fulfill({ status: 204 }));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/onboarding");
+    const open = page.getByRole("button", { name: "Message Rodrigo" });
+    const panel = page.getByRole("dialog", { name: "Message Rodrigo" });
+    await open.click();
+    const latest = panel.getByText(messages[23]!.text);
+    await expect(latest).toBeInViewport({ ratio: 1 });
+    const details = panel.getByRole("button", { name: "Screenshot and details" });
+    const text = panel.getByRole("textbox", { name: "Message" });
+    await text.fill("Here’s the date I picked.");
+    await details.click();
+    await panel.getByRole("radio", { name: "Bug" }).click();
+    await expect(latest).toBeInViewport({ ratio: 1 });
+    await expect(text).toBeInViewport({ ratio: 1 });
+    await expect(panel.getByRole("button", { name: "Send message" })).toBeInViewport({ ratio: 1 });
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 812 });
+    await page.setViewportSize({ width: 320, height: 650 });
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+      document.documentElement.style.fontSize = "20px";
+    });
+    await expect(panel.getByRole("button", { name: "Send message" })).toBeInViewport({ ratio: 1 });
+    await expect(text).toBeInViewport({ ratio: 1 });
+    await details.click();
+    await expect(latest).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await open.click();
+    await expect(text).toHaveValue("Here’s the date I picked.");
+  });
+
   test("a founder message reaches a new customer before they write anything", async ({
     page,
     request,

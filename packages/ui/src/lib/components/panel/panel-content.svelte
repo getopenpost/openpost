@@ -21,11 +21,13 @@
 		class: className,
 		size = 'md',
 		portalProps,
+		overlayProps,
 		children,
 		onOpenAutoFocus,
 		...restProps
 	}: WithoutChildrenOrChild<PanelPrimitive.ContentProps> & {
 		portalProps?: WithoutChildrenOrChild<PanelPrimitive.PortalProps>;
+		overlayProps?: PanelPrimitive.OverlayProps;
 		size?: PanelSize;
 		children: Snippet;
 	} = $props();
@@ -68,6 +70,7 @@
 <PanelPrimitive.Portal {...portalProps}>
 	<PanelPrimitive.Overlay
 		bind:ref={overlay}
+		{...overlayProps}
 		data-slot="panel-overlay"
 		class="fixed inset-0 isolate z-50 bg-black/50 transition-opacity duration-(--theme-motion-entry-duration) ease-(--theme-easing) data-closed:pointer-events-none! data-closed:opacity-0 data-closed:duration-(--theme-motion-exit-duration) sm:bg-black/20 sm:dark:bg-black/30 starting:opacity-0"
 	/>

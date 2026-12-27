@@ -51,6 +51,7 @@
 		sso: () => import('#lib/components/organization-sso-settings.svelte'),
 		audit: () => import('#lib/components/organization-audit-settings.svelte'),
 		ownership: () => import('#lib/components/organization-ownership-settings.svelte'),
+		owner: () => import('#lib/components/settings/owner/Console.svelte'),
 		instance: () => import('#lib/components/settings/InstanceSettingsTab.svelte'),
 		configuration: () => import('#lib/components/instance-configuration.svelte'),
 		'ai-prompts': () => import('#lib/components/instance-ai-prompts.svelte'),
@@ -74,6 +75,7 @@
 	const showHostedBilling = typeof document === 'undefined' || isHostedEdition();
 	const settingsAccess: SettingsAccess = $derived({
 		instanceAdmin: Boolean(authState.user?.is_admin),
+		cloudOwner: Boolean(authState.user?.is_cloud_owner),
 		hostedBilling: showHostedBilling,
 		workspace: workspaceCtx.currentWorkspace,
 		workspaceLoading: workspaceCtx.loading,
@@ -403,6 +405,15 @@
 									active
 									onDeleted={() => goto(resolve('/'))}
 								/>
+							{/if}
+						{:else if settingsAccess.cloudOwner && activeSettingsTab === 'owner'}
+							{#if panels.owner}
+								{@const OwnerConsole = panels.owner.default}
+								{@const initialUser =
+									page.url.searchParams.get('section') === 'customers'
+										? (page.url.searchParams.get('user') ?? undefined)
+										: undefined}
+								{#key authState.user?.id + ':' + initialUser}<OwnerConsole {initialUser} />{/key}
 							{/if}
 						{:else if authState.user?.is_admin && activeSettingsTab === 'instance'}
 							{#if panels['instance']}

@@ -2,6 +2,7 @@
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { page } from '$app/state';
+	import { isHostedEdition } from '#lib/edition.ts';
 	import { onDestroy } from 'svelte';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
 	import type { components } from '#lib/api/types.js';
@@ -79,11 +80,20 @@
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.instanceConfiguration
 	);
 	$effect(() => reportInitialLoad(active && !loaded && !error && (!loadAttempted || loading)));
-	let activeSection = $state<SectionID>(
+	let selectedSection = $state<SectionID>(
 		page.url.searchParams.get('section') === 'provider-apps' ? 'provider-apps' : 'accounts'
 	);
 	let response = $state<SettingsResponse | null>(null);
-	let settings = $state<Setting[]>([]);
+	const hosted = isHostedEdition();
+	const canConfigureBilling = $derived(
+		hosted && Boolean($auth.user?.is_admin && $auth.user.is_cloud_owner)
+	);
+	const settings = $derived(
+		(response?.settings ?? []).filter((setting) => {
+			if (setting.group === 'billing') return canConfigureBilling;
+			return !hosted || setting.key !== 'OPENPOST_UPDATE_CHECK_ENABLED';
+		})
+	);
 	let providerApps = $state<ProviderApp[]>([]);
 	let drafts = $state<Record<string, string>>({});
 	let originals = $state<Record<string, string>>({});
@@ -106,9 +116,13 @@
 	let operationGeneration = 0;
 	let destroyed = false;
 
+	const showBilling = $derived(settings.some((setting) => setting.group === 'billing'));
+	const activeSection = $derived(
+		selectedSection === 'billing' && !showBilling ? 'accounts' : selectedSection
+	);
 	const sections = $derived([
 		{ id: 'accounts' as const, label: m.common_accounts() },
-		{ id: 'billing' as const, label: m.settings_billing() },
+		...(showBilling ? [{ id: 'billing' as const, label: m.settings_billing() }] : []),
 		{ id: 'email' as const, label: m.settings_configuration_email() },
 		{
 			id: 'authentication' as const,
@@ -207,7 +221,6 @@
 			if (cause instanceof OpenPostQueryError && (cause.status === 401 || cause.status === 403)) {
 				queryClient.removeQueries({ queryKey: adminQueryKeys.all });
 				response = null;
-				settings = [];
 				providerApps = [];
 				drafts = {};
 				originals = {};
@@ -227,7 +240,6 @@
 
 	function applySettingsResponse(next: SettingsResponse) {
 		response = next;
-		settings = next.settings ?? [];
 		const nextDrafts: Record<string, string> = {};
 		const nextOriginals: Record<string, string> = {};
 		for (const setting of settings) {
@@ -515,7 +527,8 @@
 	}
 
 	function sectionDescription(section: SectionID) {
-		if (section === 'accounts') return m.settings_configuration_accounts_body();
+		if (section === 'accounts')
+			return hosted ? undefined : m.settings_configuration_accounts_body();
 		if (section === 'billing') return m.settings_configuration_billing_body();
 		if (section === 'email') return m.settings_configuration_email_body();
 		if (section === 'authentication') return m.settings_configuration_authentication_body();
@@ -542,7 +555,7 @@
 	<div class="space-y-6" data-testid="instance-configuration">
 		<Tabs.Root
 			value={activeSection}
-			onValueChange={(next) => (activeSection = next as SectionID)}
+			onValueChange={(next) => (selectedSection = next as SectionID)}
 			class="max-w-full"
 		>
 			<Tabs.List

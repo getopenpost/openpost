@@ -346,6 +346,7 @@ func main() {
 	feedbackService, err := feedback.NewConfiguredService(db, feedback.Config{
 		Enabled:    cfg.FeedbackEnabled,
 		Hosted:     cfg.Edition == config.EditionCloud,
+		OwnerInbox: cfg.OwnerUserID != "",
 		Recipient:  cfg.FeedbackRecipient,
 		SupportURL: cfg.FeedbackSupportURL,
 		AppVersion: version,
@@ -1197,7 +1198,11 @@ func main() {
 			EmailVerificationRequired: cfg.EmailVerificationRequired,
 			PurchaseChoiceRequired:    cfg.Edition == config.EditionCloud || cfg.AppE2EHostedSignup,
 			PublicProfilesEnabled:     cfg.PublicProfilesEnabled,
+			OwnerPostHogSecret:        cfg.OwnerPostHogSecret,
+			OwnerEvaluator:            evaluator,
+			OwnerModel:                cfg.EffectiveDecisionModel(),
 			AccountPolicy: handlers.AccountPolicy{
+				OwnerUserID:    cfg.OwnerUserID,
 				Required:       cfg.LegalAcceptanceRequired,
 				TermsURL:       cfg.TermsURL,
 				PrivacyURL:     cfg.PrivacyURL,
@@ -1245,7 +1250,7 @@ func main() {
 			Zernio:                       cfg.Zernio,
 			Telemetry:                    telemetryRecorder,
 			DiagnosticsReporter:          diagnosticsReporter,
-			DiagnosticsIngester:          newDiagnosticsIngester(cfg),
+			DiagnosticsIngester:          newDiagnosticsIngester(cfg, db),
 			MediaHandler:                 mediaHandler,
 			TemplateRenderer:             templateRenderer,
 			PublicMediaVerifier:          publicMediaVerifier,
@@ -1647,12 +1652,13 @@ func stopBundledPostgres() {
 // enabled only when the operator runs the official receiver and configures
 // the maintainer Discord webhook. The webhook URL is a secret: it is passed
 // by value and never logged here or anywhere downstream.
-func newDiagnosticsIngester(cfg *config.Config) *diagnostics.Ingester {
+func newDiagnosticsIngester(cfg *config.Config, db *bun.DB) *diagnostics.Ingester {
 	if cfg == nil {
 		return diagnostics.NewIngester(diagnostics.IngestConfig{})
 	}
 	return diagnostics.NewIngester(diagnostics.IngestConfig{
-		Enabled:           cfg.DiagnosticsIngestEnabled,
+		Enabled:           cfg.Edition == config.EditionCloud && cfg.DiagnosticsIngestEnabled,
+		DB:                db,
 		DiscordWebhookURL: cfg.DiagnosticsDiscordWebhookURL,
 	})
 }

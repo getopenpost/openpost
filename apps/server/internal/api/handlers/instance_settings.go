@@ -99,7 +99,7 @@ func (h *InstanceSettingsHandler) list(ctx context.Context, _ *struct{}) (*ListI
 	if err := h.requireInstanceAdmin(ctx); err != nil {
 		return nil, err
 	}
-	states, err := h.service.List(ctx)
+	states, err := h.service.ListForAdmin(ctx, middleware.GetUserID(ctx))
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to list instance settings")
 	}
@@ -123,7 +123,7 @@ func (h *InstanceSettingsHandler) save(ctx context.Context, input *SaveInstanceS
 			return nil, huma.Error500InternalServerError("failed to save instance settings")
 		}
 	}
-	states, err := h.service.List(ctx)
+	states, err := h.service.ListForAdmin(ctx, middleware.GetUserID(ctx))
 	if err != nil {
 		return nil, huma.Error500InternalServerError("settings were saved but could not be reloaded")
 	}
@@ -131,6 +131,9 @@ func (h *InstanceSettingsHandler) save(ctx context.Context, input *SaveInstanceS
 }
 
 func (h *InstanceSettingsHandler) requireInstanceAdmin(ctx context.Context) error {
+	if middleware.GetTokenID(ctx) != "" || middleware.GetClientID(ctx) != "" {
+		return huma.Error403Forbidden("instance settings require a browser session")
+	}
 	return requireBrowserSessionInstanceAdmin(ctx, h.db)
 }
 

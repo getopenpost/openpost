@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -129,7 +130,13 @@ func (s *SubscriptionService) checkUnscoped(ctx context.Context, req Request) (D
 
 func (s *SubscriptionService) loadSubscription(ctx context.Context, organizationID, workspaceID string) (models.BillingSubscription, error) {
 	var sub models.BillingSubscription
-	err := s.db.NewSelect().
+	// This override belongs only to the named organization. Never include it
+	// in creator-wide fallback plans or write it to the provider subscription.
+	err := s.db.NewRaw("SELECT plan_id,snapshot AS entitlement_snapshot,'active' AS status FROM owner_access_grants WHERE organization_id=? AND expires_at>now()", organizationID).Scan(ctx, &sub)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return sub, err
+	}
+	err = s.db.NewSelect().
 		Model(&sub).
 		Where("organization_id = ?", organizationID).
 		Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).

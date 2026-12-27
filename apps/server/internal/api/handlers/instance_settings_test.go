@@ -161,3 +161,77 @@ func TestInstanceSettingsAdminOverridesEnvironmentManagedValue(t *testing.T) {
 	require.True(t, feedback.DatabaseOverride)
 	require.True(t, feedback.RequiresRestart)
 }
+
+func TestInstanceSettingsEditionControls(t *testing.T) {
+	const paddle = "OPENPOST_PADDLE_API_KEY"
+	const releases = "OPENPOST_UPDATE_CHECK_ENABLED"
+	for _, tc := range []struct {
+		name, edition, owner string
+		billing, checks      bool
+	}{
+		{"local admin", config.EditionSelfHost, "", false, true},
+		{"Cloud admin", config.EditionCloud, "another-user", false, false},
+		{"Cloud owner", config.EditionCloud, "user-1", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OPENPOST_EDITION", tc.edition)
+			t.Setenv("OPENPOST_OWNER_USER_ID", tc.owner)
+			e := newInstanceSettingsTestServer(t, true)
+			list := requestInstanceSettings(t, e, http.MethodGet, nil)
+			require.Equal(t, http.StatusOK, list.Code)
+			var body InstanceSettingsResponse
+			require.NoError(t, json.Unmarshal(list.Body.Bytes(), &body))
+			keys := map[string]bool{}
+			for _, setting := range body.Settings {
+				keys[setting.Key] = true
+				if !tc.billing {
+					require.NotEqual(t, "billing", setting.Group)
+				}
+			}
+			require.True(t, keys["OPENPOST_FEEDBACK_ENABLED"])
+			require.Equal(t, tc.billing, keys[paddle])
+			require.Equal(t, tc.checks, keys[releases])
+			for key, supported := range map[string]bool{paddle: tc.billing, releases: tc.checks} {
+				if supported {
+					continue
+				}
+				for _, change := range []map[string]any{{"key": key, "value": "true"}, {"key": key, "unset": true}} {
+					save := requestInstanceSettings(t, e, http.MethodPut, map[string]any{"settings": []map[string]any{change}})
+					require.Equal(t, http.StatusBadRequest, save.Code)
+					require.Contains(t, save.Body.String(), key+" is not an administrator-managed setting")
+				}
+			}
+		})
+	}
+}
+
+func TestInstanceSettingsCloudOwnerSavesRedactedBillingSecret(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", config.EditionCloud)
+	t.Setenv("OPENPOST_OWNER_USER_ID", "user-1")
+	t.Setenv("OPENPOST_POSTHOG_PROJECT_TOKEN", "phc_test")
+	t.Setenv("OPENPOST_POSTHOG_API_HOST", "https://eu.i.posthog.com")
+	t.Setenv("OPENPOST_PADDLE_ENVIRONMENT", "sandbox")
+	t.Setenv("OPENPOST_PADDLE_CLIENT_TOKEN", "test_client")
+	t.Setenv("OPENPOST_PADDLE_WEBHOOK_SECRET", "test_secret")
+	for _, plan := range []string{"FOUNDER", "TEAM", "AGENCY"} {
+		t.Setenv("OPENPOST_PADDLE_"+plan+"_MONTHLY_PRICE_ID", "pri_monthly")
+		t.Setenv("OPENPOST_PADDLE_"+plan+"_ANNUAL_PRICE_ID", "pri_annual")
+	}
+	e := newInstanceSettingsTestServer(t, true)
+	save := requestInstanceSettings(t, e, http.MethodPut, map[string]any{"settings": []map[string]any{
+		{"key": "OPENPOST_PADDLE_API_KEY", "value": "pdl_sdbx_replacement"},
+	}})
+	require.Equal(t, http.StatusOK, save.Code, save.Body.String())
+	require.NotContains(t, save.Body.String(), "pdl_sdbx_replacement")
+	var saved InstanceSettingsResponse
+	require.NoError(t, json.Unmarshal(save.Body.Bytes(), &saved))
+	for _, setting := range saved.Settings {
+		if setting.Key == "OPENPOST_PADDLE_API_KEY" {
+			require.True(t, setting.SecretConfigured)
+			require.True(t, setting.RequiresRestart)
+			require.Equal(t, "database", setting.Source)
+			return
+		}
+	}
+	t.Fatal("billing key missing after save")
+}

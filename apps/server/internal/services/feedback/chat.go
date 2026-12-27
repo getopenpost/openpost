@@ -44,11 +44,11 @@ func (s *Service) Conversation(ctx context.Context, userID string, before int64)
 	const size = 50
 	page := FounderConversation{Messages: []FounderChatMessage{}}
 	err := s.db.NewRaw(`SELECT m.id::text AS id, m.from_founder, m.body AS text, m.created_at,
- m.has_screenshot,m.has_diagnostics, CASE WHEN m.discord_id IS NOT NULL THEN 'sent'
+ m.has_screenshot,m.has_diagnostics, CASE WHEN m.from_founder OR ? OR m.discord_id IS NOT NULL THEN 'sent'
  WHEN j.status IN ('pending','processing') THEN 'queued' ELSE 'failed' END AS status
  FROM founder_messages m LEFT JOIN jobs j ON j.id=m.job_id
  WHERE m.user_id=? AND (?=0 OR m.id<?)
- ORDER BY m.id DESC LIMIT ?`, userID, before, before, size+1).Scan(ctx, &page.Messages)
+ ORDER BY m.id DESC LIMIT ?`, s.config.OwnerInbox, userID, before, before, size+1).Scan(ctx, &page.Messages)
 	if len(page.Messages) > size {
 		page.HasOlder = true
 		page.Messages = page.Messages[:size]
@@ -86,7 +86,9 @@ func (s *Service) EnqueueSignup(ctx context.Context, tx bun.Tx, userID string) e
 	var item delivery
 	err := tx.NewRaw(`INSERT INTO founder_conversations(user_id,channel_id,founder_id)
    SELECT id,?,? FROM users WHERE id=? AND email_verified_at IS NOT NULL
-   ON CONFLICT (user_id) DO NOTHING RETURNING id`, s.chat.channelID, s.chat.founderID, userID).Scan(ctx, &item.ConversationID)
+   ON CONFLICT (user_id) DO UPDATE SET channel_id=excluded.channel_id,founder_id=excluded.founder_id
+   WHERE founder_conversations.channel_id='' AND founder_conversations.founder_id=''
+   RETURNING id`, s.chat.channelID, s.chat.founderID, userID).Scan(ctx, &item.ConversationID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -99,8 +101,11 @@ func (s *Service) EnqueueSignup(ctx context.Context, tx bun.Tx, userID string) e
 }
 
 func (s *Service) EnqueueChat(ctx context.Context, key string, report Report) error {
-	if !s.ChatEnabled() {
+	if !s.ChatHosted() || (!s.ChatEnabled() && !s.config.OwnerInbox) {
 		return ErrChatConflict
+	}
+	if !s.ChatEnabled() && (report.Screenshot != nil || report.Diagnostics != nil) {
+		return fmt.Errorf("%w: attachments are unavailable", ErrInvalidReport)
 	}
 	if err := SanitizeReport(&report); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidReport, err)
@@ -117,20 +122,11 @@ func (s *Service) EnqueueChat(ctx context.Context, key string, report Report) er
 		return err
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO founder_conversations(user_id,channel_id,founder_id) VALUES(?,?,?) ON CONFLICT DO NOTHING`, report.UserID, s.chat.channelID, s.chat.founderID)
-		if err != nil {
+		if err := s.lockConversation(ctx, tx, report.UserID, true); err != nil {
 			return err
-		}
-		var matches bool
-		err = tx.NewRaw(`SELECT channel_id=? AND founder_id=? FROM founder_conversations WHERE user_id=? FOR UPDATE`, s.chat.channelID, s.chat.founderID, report.UserID).Scan(ctx, &matches)
-		if err != nil {
-			return err
-		}
-		if !matches {
-			return ErrChatConflict
 		}
 		var previous string
-		err = tx.NewRaw(`SELECT request_hash FROM founder_messages WHERE user_id=? AND request_id=?`, report.UserID, key).Scan(ctx, &previous)
+		err := tx.NewRaw(`SELECT coalesce(request_hash,'') FROM founder_messages WHERE user_id=? AND request_id=?`, report.UserID, key).Scan(ctx, &previous)
 		if err == nil {
 			if previous != hash {
 				return ErrChatConflict
@@ -147,16 +143,19 @@ func (s *Service) EnqueueChat(ctx context.Context, key string, report Report) er
 		if !allowed {
 			return ErrChatLimit
 		}
+		if !s.ChatEnabled() {
+			_, err = tx.ExecContext(ctx, `INSERT INTO founder_messages(user_id,body,request_id,request_hash,created_at)
+    VALUES(?,?,?,?,clock_timestamp())`, report.UserID, report.Message, key, hash)
+			return err
+		}
 		jobID := uuid.NewString()
-		var item delivery
-		err = tx.NewRaw(`INSERT INTO founder_messages(user_id,body,request_id,request_hash,job_id,has_screenshot,has_diagnostics,pending_report)
- VALUES(?,?,?,?,?,?,?,?::jsonb) RETURNING id`, report.UserID, report.Message, key, hash, jobID, report.Screenshot != nil, report.Diagnostics != nil, string(pending)).Scan(ctx, &item.ID)
+		var id int64
+		err = tx.NewRaw(`INSERT INTO founder_messages(user_id,body,request_id,request_hash,job_id,has_screenshot,has_diagnostics,pending_report,created_at)
+ VALUES(?,?,?,?,?,?,?,?::jsonb,clock_timestamp()) RETURNING id`, report.UserID, report.Message, key, hash, jobID, report.Screenshot != nil, report.Diagnostics != nil, string(pending)).Scan(ctx, &id)
 		if err != nil {
 			return err
 		}
-		payload, _ := json.Marshal(item)
-		_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobregistry.TypeFounderMessage, ID: jobID, Payload: string(payload)})
-		return err
+		return enqueueMirror(ctx, tx, jobID, id)
 	})
 }
 
@@ -171,25 +170,33 @@ func (s *Service) DeliverChat(ctx context.Context, payload string) error {
 	if item.ConversationID > 0 {
 		return s.openSignupThread(ctx, item.ConversationID)
 	}
-	return s.deliverCustomerMessage(ctx, item.ID)
+	return s.mirrorMessage(ctx, item.ID)
 }
 
-func (s *Service) deliverCustomerMessage(ctx context.Context, id int64) error {
+func (s *Service) mirrorMessage(ctx context.Context, id int64) error {
 	var pending string
-	err := s.db.NewRaw(`SELECT pending_report::text FROM founder_messages WHERE id=? AND pending_report IS NOT NULL`, id).Scan(ctx, &pending)
+	var founder bool
+	var report Report
+	err := s.db.NewRaw(`SELECT user_id,from_founder,body,coalesce(pending_report::text,'')
+  FROM founder_messages WHERE id=? AND discord_id IS NULL AND job_id IS NOT NULL
+  AND (from_founder OR pending_report IS NOT NULL)`, id).Scan(ctx, &report.UserID, &founder, &report.Message, &pending)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	var report Report
-	if json.Unmarshal([]byte(pending), &report) != nil {
-		return ErrInvalidReport
-	}
-	report.sender, err = s.readSender(ctx, report)
-	if err != nil {
-		return err
+	if founder {
+		// Outreach does not grant consent to share a customer's profile with Discord.
+		report.Category = "Founder reply"
+	} else {
+		if json.Unmarshal([]byte(pending), &report) != nil {
+			return ErrInvalidReport
+		}
+		report.sender, err = s.readSender(ctx, report)
+		if err != nil {
+			return err
+		}
 	}
 	conversation, thread, err := s.ensureStarter(ctx, report.UserID, report.sender)
 	if err != nil {
@@ -338,10 +345,16 @@ func (s *Service) syncThread(ctx context.Context, p chatPoll) error {
 		}
 		var last int64
 		for _, reply := range replies {
-			if err := tx.NewRaw(`INSERT INTO founder_messages(user_id,from_founder,body,created_at,discord_id)
- VALUES(?,true,?,?,?) RETURNING id`, p.UserID, reply.Text, reply.CreatedAt, reply.ID).Scan(ctx, &last); err != nil {
+			var id int64
+			err := tx.NewRaw(`INSERT INTO founder_messages(user_id,from_founder,body,created_at,discord_id)
+ VALUES(?,true,?,?,?) ON CONFLICT(discord_id) DO NOTHING RETURNING id`, p.UserID, reply.Text, reply.CreatedAt, reply.ID).Scan(ctx, &id)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
 				return err
 			}
+			last = id
 		}
 		if last != 0 {
 			_, err = tx.ExecContext(ctx, `UPDATE founder_conversations SET last_reply=? WHERE thread_id=?`, last, p.ThreadID)

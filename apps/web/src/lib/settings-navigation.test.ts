@@ -87,6 +87,24 @@ describe('settings destinations by role', () => {
 		]);
 	});
 
+	it('requires both explicit Cloud ownership and instance administration for the owner console', () => {
+		const orgOwner = member('admin', 'owner');
+		const configured = access(orgOwner, {
+			instanceAdmin: true,
+			cloudOwner: true,
+			hostedBilling: true
+		});
+		expect(visible(configured)).toContain('owner');
+		for (const denied of [
+			{ ...configured, instanceAdmin: false },
+			{ ...configured, cloudOwner: false },
+			{ ...configured, hostedBilling: false }
+		]) {
+			expect(visible(denied)).not.toContain('owner');
+			expect(normalizeSettingsTab('owner', denied)).not.toBe('owner');
+		}
+	});
+
 	it('offers Plan and usage only on the hosted edition and Instance only to instance admins', () => {
 		const owner = member('admin', 'owner');
 		expect(visible(access(owner, { hostedBilling: false }))).not.toContain('plan');

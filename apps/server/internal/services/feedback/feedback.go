@@ -55,6 +55,7 @@ var safeClientErrorMessages = map[string]struct{}{
 }
 
 type Config struct {
+	OwnerInbox bool
 	Hosted     bool
 	Enabled    bool
 	Recipient  string
@@ -63,16 +64,17 @@ type Config struct {
 }
 
 type PublicConfig struct {
-	ConversationEnabled   bool     `json:"conversation_enabled,omitempty"`
-	ConversationRecipient string   `json:"conversation_recipient,omitempty"`
-	Enabled               bool     `json:"enabled"`
-	Recipient             string   `json:"recipient,omitempty"`
-	SupportURL            string   `json:"support_url,omitempty"`
-	AppVersion            string   `json:"app_version"`
-	MaxMessageCharacters  int      `json:"max_message_characters"`
-	MaxScreenshotBytes    int      `json:"max_screenshot_bytes"`
-	DiagnosticCategories  []string `json:"diagnostic_categories"`
-	IncludesSender        bool     `json:"includes_sender" doc:"Whether the recipient sees the sender's name, email and workspace"`
+	ConversationAttachments bool     `json:"conversation_attachments"`
+	ConversationEnabled     bool     `json:"conversation_enabled,omitempty"`
+	ConversationRecipient   string   `json:"conversation_recipient,omitempty"`
+	Enabled                 bool     `json:"enabled"`
+	Recipient               string   `json:"recipient,omitempty"`
+	SupportURL              string   `json:"support_url,omitempty"`
+	AppVersion              string   `json:"app_version"`
+	MaxMessageCharacters    int      `json:"max_message_characters"`
+	MaxScreenshotBytes      int      `json:"max_screenshot_bytes"`
+	DiagnosticCategories    []string `json:"diagnostic_categories"`
+	IncludesSender          bool     `json:"includes_sender" doc:"Whether the recipient sees the sender's name, email and workspace"`
 }
 
 type Viewport struct {
@@ -152,6 +154,9 @@ func NewService(db *bun.DB, config Config, destination Destination) *Service {
 	}
 	config.Enabled = config.Enabled && destination != nil && config.Recipient != ""
 	_, toOpenPost := destination.(*openPostDestination)
+	if db != nil && config.Hosted && config.Enabled && !toOpenPost {
+		destination = receiverDestination{db: db, next: destination}
+	}
 	return &Service{
 		toOpenPost: toOpenPost,
 		db:         db, config: config, destination: destination,
@@ -216,20 +221,24 @@ func (s *Service) PublicConfig() PublicConfig {
 		}
 	}
 	recipient := ""
+	if s.ChatHosted() && s.config.OwnerInbox {
+		recipient = "Rodrigo"
+	}
 	if s.ChatEnabled() {
 		recipient = "Rodrigo on Discord"
 	}
 	return PublicConfig{
-		ConversationEnabled:   s.ChatEnabled(),
-		ConversationRecipient: recipient,
-		Enabled:               s.config.Enabled,
-		Recipient:             s.config.Recipient,
-		SupportURL:            s.config.SupportURL,
-		AppVersion:            s.config.AppVersion,
-		MaxMessageCharacters:  maxMessageRunes,
-		MaxScreenshotBytes:    maxScreenshotBytes,
-		DiagnosticCategories:  diagnosticCategories(),
-		IncludesSender:        s.config.Enabled && !s.toOpenPost,
+		ConversationEnabled:     recipient != "",
+		ConversationAttachments: s.ChatEnabled(),
+		ConversationRecipient:   recipient,
+		Enabled:                 s.config.Enabled,
+		Recipient:               s.config.Recipient,
+		SupportURL:              s.config.SupportURL,
+		AppVersion:              s.config.AppVersion,
+		MaxMessageCharacters:    maxMessageRunes,
+		MaxScreenshotBytes:      maxScreenshotBytes,
+		DiagnosticCategories:    diagnosticCategories(),
+		IncludesSender:          s.config.Enabled && !s.toOpenPost,
 	}
 }
 

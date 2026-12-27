@@ -44,7 +44,7 @@ Signed-in users can submit up to five reports per minute. Hosted also limits inc
 
 ## Hosted founder chat
 
-**Message Rodrigo** opens a private conversation tied to the signed-in person. It follows them across workspaces. Other workspace members cannot see it. After a new account is verified, OpenPost creates a Discord thread such as **New signup · 42** and adds the founder. The starter contains only a conversation number. No greeting is sent automatically. Existing accounts without a thread get one when they first write.
+**Message Rodrigo** opens a private conversation tied to the signed-in person. It follows them across workspaces. Other workspace members cannot see it. With the Discord bridge configured, after a new account is verified OpenPost creates a Discord thread such as **New signup · 42** and adds the founder. The starter contains only a conversation number. No greeting is sent automatically. Existing accounts without a thread get one when they first write.
 
 Write ordinary text in the thread to start the conversation or reply. The customer sees **New message from Rodrigo** in OpenPost, including during onboarding. Their replies appear in the same thread with their name and current workspace, if any. The customer needs no Discord account.
 
@@ -62,4 +62,4 @@ Verify a new test account and check that a single thread appears. Write there fr
 
 The worker checks recent conversations about every ten seconds and older conversations less often. It uses the message history to catch up after outages. The app keeps the text and attachment indicators until account deletion. After successful delivery, it clears the queued screenshot and diagnostics from OpenPost. Discord retains its own copy. Deleting the OpenPost account does not remove the Discord thread.
 
-Leave all three values unset to disable chat. Existing history stays readable. The web app offers a direct email link when chat is unavailable. The feedback webhook remains separate. Rotate the bot token without changing the channel or founder ID. Changing either ID blocks delivery to existing conversations to prevent forwarding private messages to a new recipient.
+Leave the three Discord values unset to disable the bridge. With `OPENPOST_OWNER_USER_ID` set, [the owner console](../../development/owner-console.md) still supports two-way text chat. Only the Discord bridge supports attachments. Leave the owner ID unset as well to disable new messages. Existing history stays readable. The web app offers a direct email link when chat is unavailable. The feedback webhook remains separate. Rotate the bot token without changing the channel or founder ID. Changing either ID blocks delivery to existing conversations to prevent forwarding private messages to a new recipient.

@@ -3,12 +3,15 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
+
+var ErrProviderSubscription = errors.New("cannot replace a provider subscription")
 
 // AdminOverrideSubscriptionID is the provider subscription id of the
 // administrator-managed plan override for one organization.
@@ -43,7 +46,7 @@ func UpsertAdminSubscription(ctx context.Context, db bun.IDB, organizationID, pl
 		CreatedAt:              now,
 		UpdatedAt:              now,
 	}
-	_, err := db.NewInsert().Model(subscription).
+	result, err := db.NewInsert().Model(subscription).
 		On("CONFLICT (organization_id) DO UPDATE").
 		Set("provider = EXCLUDED.provider").
 		Set("provider_customer_id = EXCLUDED.provider_customer_id").
@@ -54,6 +57,14 @@ func UpsertAdminSubscription(ctx context.Context, db bun.IDB, organizationID, pl
 		Set("current_period_end = EXCLUDED.current_period_end").
 		Set("provider_updated_at = EXCLUDED.provider_updated_at").
 		Set("updated_at = EXCLUDED.updated_at").
+		Where("billing_subscription.provider = ?", models.BillingProviderAdmin).
 		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrProviderSubscription
+	}
 	return err
 }

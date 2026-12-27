@@ -30,6 +30,7 @@ export type SettingsDestinationAccess =
 /** The signed-in person's standing, as Settings needs it to pick destinations. */
 export interface SettingsAccess {
 	instanceAdmin: boolean;
+	cloudOwner?: boolean;
 	/** Hosted (Paddle) billing only exists on the cloud edition. */
 	hostedBilling: boolean;
 	/** True while the workspace list is still loading. */
@@ -188,6 +189,15 @@ const settingsDestinationDefinitions = [
 		access: 'organization-owner'
 	},
 	{
+		id: 'owner',
+		group: 'instance',
+		label: m.owner_console,
+		loadingVariant: 'list',
+		access: 'instance-admin',
+		hostedOnly: true,
+		wide: true
+	},
+	{
 		id: 'instance',
 		group: 'instance',
 		label: m.settings_instance_status_tab,
@@ -284,6 +294,8 @@ function meetsAccess(access: SettingsDestinationAccess, context: SettingsAccess)
 }
 
 function isVisible(destination: DeclaredSettingsDestination, context: SettingsAccess): boolean {
+	if (destination.id === 'owner')
+		return Boolean(context.instanceAdmin && context.hostedBilling && context.cloudOwner);
 	if ('moved' in destination && destination.moved) return false;
 	if ('hostedOnly' in destination && destination.hostedOnly && !context.hostedBilling) return false;
 	if (destination.group === 'workspace' && !context.workspace && !context.workspaceLoading)
@@ -403,6 +415,7 @@ export const settingsDestinationIcons = {
 	ownership: 'organization',
 	people: 'users',
 	branding: 'appearance',
+	owner: 'security',
 	instance: 'storage',
 	configuration: 'settings',
 	'ai-prompts': 'sparkles',

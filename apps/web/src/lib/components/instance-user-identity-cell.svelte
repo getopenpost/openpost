@@ -20,15 +20,15 @@
 	});
 </script>
 
-<div class="flex min-w-52 items-center gap-3">
+<div class="flex min-w-[min(13rem,70vw)] items-center gap-3">
 	<Avatar.Root class="size-9">
 		{#if user.avatar_url}
 			<Avatar.Image src={user.avatar_url} alt="" />
 		{/if}
 		<Avatar.Fallback>{initials}</Avatar.Fallback>
 	</Avatar.Root>
-	<div class="min-w-0">
-		<TruncatedText as="p" text={displayName} class="max-w-52 text-sm font-medium" />
-		<TruncatedText as="p" text={user.email} class="max-w-52 text-xs text-muted-foreground" />
+	<div class="max-w-[min(13rem,50vw)] min-w-0">
+		<TruncatedText as="p" text={displayName} class="text-sm font-medium" />
+		<TruncatedText as="p" text={user.email} class="text-xs text-muted-foreground" />
 	</div>
 </div>

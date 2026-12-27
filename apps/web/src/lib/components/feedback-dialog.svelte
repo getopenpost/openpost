@@ -610,7 +610,7 @@
 								</div>
 							{/if}
 						{/snippet}
-						{#if hosted}
+						{#if hosted && config?.conversation_attachments !== false}
 							<Disclosure
 								bind:open={showDetails}
 								summary={m.founder_details()}
@@ -629,7 +629,7 @@
 										.join(' · ')}
 								</p>
 							{/if}
-						{:else}
+						{:else if !hosted}
 							{@render details()}
 						{/if}
 					</div>

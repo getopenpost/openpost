@@ -22,7 +22,7 @@
 	import InstanceUserPlanCell from '#lib/components/instance-user-plan-cell.svelte';
 	import InstanceUserRoleCell from '#lib/components/instance-user-role-cell.svelte';
 	import InstanceUserSortHeader from '#lib/components/instance-user-sort-header.svelte';
-	import InstanceUserPlanDialog from '#lib/components/instance-user-plan-dialog.svelte';
+	import { isHostedEdition } from '#lib/edition.ts';
 	import InstanceUserCreateDialog from '#lib/components/instance-user-create-dialog.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { Button } from '@openpost/ui/components/button';
@@ -101,8 +101,10 @@
 	let impersonationRequestSequence = 0;
 	let active = true;
 
-	let planDialogOpen = $state(false);
-	let planDialogUser = $state.raw<InstanceUser | null>(null);
+	const hosted = isHostedEdition();
+	const canChangePlan = $derived(
+		hosted && Boolean($auth.user?.is_admin && $auth.user.is_cloud_owner)
+	);
 	let authorizationError = $state('');
 
 	onDestroy(() => {
@@ -142,6 +144,17 @@
 	);
 	const lastVisibleUser = $derived(users ? Math.min(users.page * users.per_page, users.total) : 0);
 
+	const planColumn = $derived<ColumnDef<InstanceUser, unknown>>({
+		id: 'plan_ids',
+		accessorKey: 'plan_ids',
+		header: m.common_plan(),
+		cell: ({ row }) =>
+			renderComponent(InstanceUserPlanCell, {
+				planIDs: row.original.plan_ids ?? []
+			}),
+		enableSorting: false
+	});
+
 	const columns = $derived<ColumnDef<InstanceUser, unknown>[]>([
 		{
 			id: 'display_name',
@@ -157,16 +170,7 @@
 			cell: ({ row }) => renderComponent(InstanceUserIdentityCell, { user: row.original }),
 			enableHiding: false
 		},
-		{
-			id: 'plan_ids',
-			accessorKey: 'plan_ids',
-			header: m.common_plan(),
-			cell: ({ row }) =>
-				renderComponent(InstanceUserPlanCell, {
-					planIDs: row.original.plan_ids ?? []
-				}),
-			enableSorting: false
-		},
+		...(hosted ? [planColumn] : []),
 		{
 			id: 'role',
 			accessorKey: 'is_admin',
@@ -257,7 +261,7 @@
 					busy: impersonationBusyUserID === row.original.id,
 					disabled: rowActionsDisabled,
 					onImpersonate: createImpersonationLink,
-					onChangePlan: openPlanDialog
+					canChangePlan
 				}),
 			enableHiding: false,
 			enableSorting: false
@@ -300,7 +304,6 @@
 		authorizationError = cause.message;
 		impersonationRequestSequence += 1;
 		handleImpersonationDialogOpenChange(false);
-		handlePlanDialogOpenChange(false);
 		queryClient.removeQueries({ queryKey: adminQueryKeys.usersRoot() });
 	});
 
@@ -333,19 +336,6 @@
 
 	function changeUserPage(nextPage: number) {
 		userPage = nextPage;
-	}
-
-	function openPlanDialog(user: InstanceUser) {
-		if (rowActionsDisabled) return;
-		planDialogUser = user;
-		planDialogOpen = true;
-	}
-
-	function handlePlanDialogOpenChange(isOpen: boolean) {
-		planDialogOpen = isOpen;
-		if (!isOpen) {
-			planDialogUser = null;
-		}
 	}
 
 	async function createImpersonationLink(user: InstanceUser) {
@@ -531,7 +521,7 @@
 									<Table.Head
 										colspan={header.colSpan}
 										class={header.column.id === 'actions'
-											? 'sticky end-0 z-10 border-s bg-muted/95 px-3'
+											? 'end-0 z-10 border-s bg-muted/95 px-3 md:sticky'
 											: 'px-3'}
 									>
 										{#if !header.isPlaceholder}
@@ -551,7 +541,7 @@
 								{#each row.getVisibleCells() as cell (cell.id)}
 									<Table.Cell
 										class={cell.column.id === 'actions'
-											? 'sticky end-0 border-s bg-background px-3 group-hover:bg-muted/50'
+											? 'end-0 border-s bg-background px-3 group-hover:bg-muted/50 md:sticky'
 											: 'px-3 py-3'}
 									>
 										<FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} />
@@ -695,12 +685,6 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
-
-<InstanceUserPlanDialog
-	open={planDialogOpen}
-	user={planDialogUser}
-	onOpenChange={handlePlanDialogOpenChange}
-/>
 
 <InstanceUserCreateDialog
 	open={createDialogOpen}

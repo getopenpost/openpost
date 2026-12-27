@@ -150,7 +150,7 @@ func newInstanceAdminTestServer(
 		authenticator,
 		authService,
 		sessions.NewService(db),
-		"https://app.openpost.test",
+		"https://app.openpost.test", "user-1",
 	)
 	handler.now = func() time.Time { return now }
 	handler.RegisterRoutes(api)
@@ -347,10 +347,25 @@ func TestInstanceAdminImpersonationGuards(t *testing.T) {
 	})
 }
 
+func TestOnlyOwnerCanAssignPlans(t *testing.T) {
+	srv := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
+	for _, owner := range []string{"", "user-2"} {
+		srv.handler.ownerID = owner
+		r := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]string{"plan_id": "team"}, "web-token")
+		require.Equal(t, 403, r.Code)
+		r = srv.post(t, "/api/v1/admin/users", map[string]string{"email": "support@example.test", "password": "testing-long-password-42A", "plan_id": "team"}, "web-token")
+		require.Equal(t, 403, r.Code)
+	}
+}
+
 func TestInstanceAdminUserPlanOverride(t *testing.T) {
 	t.Parallel()
 
 	srv := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
+	protected := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]any{"plan_id": "team"}, "web-token")
+	require.Equal(t, http.StatusConflict, protected.Code, protected.Body.String())
+	_, err := srv.db.ExecContext(t.Context(), "DELETE FROM billing_subscriptions WHERE organization_id='organization-1' AND provider='paddle'")
+	require.NoError(t, err)
 	assignResp := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]any{"plan_id": "team"}, "web-token")
 	require.Equal(t, http.StatusOK, assignResp.Code, assignResp.Body.String())
 

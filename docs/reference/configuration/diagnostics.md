@@ -72,7 +72,9 @@ Use the `_FILE` companions (`OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL_FILE`) for
 
 `POST /api/v1/diagnostics/ingest` accepts reports from any OpenPost instance when `OPENPOST_DIAGNOSTICS_INGEST_ENABLED=true`. It is unauthenticated by design (reporting instances hold no account here); protection comes from strict schema validation, a 16 KB body cap, per-installation hourly quotas, a global per-minute cap, and bounded Discord delivery. The first report opens a Discord message. Matching reports from the same installation update its count and observation times in place at most once every ten minutes. A different build, operation, error, provider, driver or top stack frame gets its own message. After an hour without a matching report, the next occurrence opens a new message.
 
-The receiver keeps this grouping in memory per web process. Restarting a reporting installation keeps the group if its installation ID persists. Restarting the receiver clears its groups. Delivery is best effort. A failed write is retried at the next update interval while the group is active. Every incoming report still counts against the quotas.
+The [Hosted owner console](../../development/owner-console.md) groups reports in PostgreSQL by operation, surface, HTTP method, error category and provider. It stores a hash of the installation ID to count affected installations separately from occurrences. Repeated snapshots of a reporting window count only increases. If storage fails, the receiver responds with HTTP 503. Discord delivery remains best effort.
+
+The receiver keeps Discord message grouping in memory per web process. Restarting a reporting installation keeps the group if its installation ID persists. Restarting the receiver clears its groups. Delivery is best effort. A failed write is retried at the next update interval while the group is active. Every incoming report still counts against the quotas.
 
 ## User feedback
 

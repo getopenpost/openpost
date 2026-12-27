@@ -8,6 +8,7 @@
 	import { createFounderChat } from '#lib/query/founder-chat.svelte.ts';
 	import FounderHistory from './founder-history.svelte';
 	import { page } from '$app/state';
+	import * as Panel from '@openpost/ui/components/panel';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
@@ -67,6 +68,7 @@
 	let messageField = $state<HTMLTextAreaElement | null>(null);
 	let reattach = $state(false);
 	let showDetails = $state(false);
+	const detailsId = $props.id();
 	let screenshotDataURL = $state('');
 	let screenshotError = $state('');
 	let diagnosticsPreview = $state<FeedbackDiagnosticsSnapshot | null>(null);
@@ -322,349 +324,398 @@
 	/>
 {/if}
 
-<Dialog.Root open={dialogOpen} onOpenChange={handleOpenChange}>
-	<Dialog.Content
-		mobileLayout="fullscreen"
+{#snippet messageInput()}
+	<Textarea
+		class={hosted
+			? 'max-h-32 min-h-16 resize-none group-data-cramped/panel:max-h-16 group-data-cramped/panel:min-h-11'
+			: 'min-h-28'}
+		bind:ref={messageField}
+		bind:value={message}
+		oninput={(event) => {
+			if (!event.currentTarget.value.trim()) reattach = false;
+		}}
+		dir="auto"
+		maxlength={config?.max_message_characters}
+		placeholder={category === 'question'
+			? m.founder_question()
+			: category === 'idea'
+				? m.feedback_idea_placeholder()
+				: m.feedback_message_placeholder()}
+		aria-label={m.feedback_message()}
+		required
+	/>
+{/snippet}
+{#snippet details()}
+	<RadioGroup.Root
 		class={[
-			'flex flex-col overflow-y-auto sm:max-w-lg',
-			hosted && 'gap-3',
-			hosted && chat.messages.length > 0 && 'sm:h-[min(36rem,calc(100dvh-2rem))]'
+			'segments grid gap-1 rounded-lg bg-muted p-1',
+			hosted ? 'grid-cols-[minmax(min-content,1fr)_1fr_1fr] sm:grid-cols-3' : 'grid-cols-2'
 		]}
-		onOpenAutoFocus={focusComposer}
-		showCloseButton={!sending}
-		escapeKeydownBehavior={sending ? 'ignore' : 'close'}
-		interactOutsideBehavior={sending ? 'ignore' : 'close'}
-		data-feedback-ignore
-		overlayProps={{ 'data-feedback-ignore': '' }}
+		{@attach segments}
+		value={category}
+		onValueChange={(value) => (category = value as FeedbackCategory)}
+		aria-label={m.feedback_type()}
+		disabled={sending}
 	>
-		<Dialog.Header>
-			<Dialog.Title>{feedbackLabel()}</Dialog.Title>
-			{#if chatEnabled}
-				<Dialog.Description dir="auto">
-					{#if !chat.loading && !chat.messages.length}{m.founder_welcome()}{/if}
-					{m.founder_reply()}
-				</Dialog.Description>
-			{:else if hosted && (!loading || config)}
-				<Dialog.Description>{m.founder_unavailable()}</Dialog.Description>
-			{:else if !hosted && config?.enabled && config.recipient && !sentTo}
-				<Dialog.Description class="wrap-anywhere">
-					{config.includes_sender
-						? m.feedback_recipient_with_sender({ recipient: config.recipient })
-						: m.feedback_recipient({ recipient: config.recipient })}
-				</Dialog.Description>
-			{/if}
-		</Dialog.Header>
-		{#if chatEnabled || (hosted && chat.messages.length)}
-			<FounderHistory
-				{chat}
-				onRestore={chatEnabled &&
-				!sending &&
-				!message.trim() &&
-				!screenshotDataURL &&
-				!diagnosticsPreview
-					? restore
-					: undefined}
-			/>
-		{/if}
-		{#if config && feedbackConfigQuery.isError}
-			<InlineNotice
-				tone="warning"
-				message={readQueryErrorMessage(feedbackConfigQuery.error) ?? m.feedback_load_failed()}
-			>
-				{#snippet actions()}
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onclick={() => void feedbackConfigQuery.refetch()}
-					>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
-		{/if}
-
-		{#if loading && !config}
-			<div class="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
-				<ProtectedIcon icon="loading" class="me-2 size-4 animate-spin motion-reduce:animate-none" />
-				{m.feedback_loading()}
-			</div>
-		{:else if !config}
-			<InlineNotice tone="error" message={visibleError || m.feedback_load_failed()}>
-				{#snippet actions()}
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onclick={() => void feedbackConfigQuery.refetch()}
-					>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
-			{#if hosted}{@render directEmail()}{/if}
-		{:else if hosted && !chatEnabled}
-			{@render directEmail()}
-		{:else if !hosted && !config.enabled}
-			<div class="space-y-4 py-2">
-				<InlineNotice tone="info">
-					<p class="font-medium">{m.feedback_disabled_title()}</p>
-					<p class="mt-1 text-muted-foreground">{m.feedback_disabled_body()}</p>
-				</InlineNotice>
-				{#if config.support_url}
-					<Button href={config.support_url} target="_blank" rel="noreferrer">
-						{m.feedback_open_support()}
-						<ThemeIcon role="external-link" class="ms-2 size-4" />
-					</Button>
-				{/if}
-			</div>
-		{:else if sentTo}
-			<div class="space-y-5 py-4 text-center">
-				<ProtectedIcon icon="success" class="mx-auto size-10 text-success-foreground" />
-				<div>
-					<h3 class="font-medium">{m.feedback_success_title()}</h3>
-					<p class="mt-1 text-sm wrap-anywhere text-muted-foreground" dir="auto">
-						{m.feedback_success_body({ recipient: sentTo })}
-					</p>
-				</div>
-				<div class="flex flex-wrap justify-center gap-2">
-					<Button variant="outline" onclick={resetForm}>{m.feedback_send_another()}</Button>
-					<Button onclick={() => ui.closeFeedback()}>{m.common_done()}</Button>
-				</div>
-			</div>
-		{:else}
-			<form
+		{#each categories as option (option[0])}
+			<label
 				class={[
-					'flex min-h-0 flex-col gap-3',
-					hosted && chat.messages.length ? 'max-h-[55dvh] sm:max-h-80' : 'flex-1'
+					'relative flex min-h-9 cursor-pointer items-center justify-center rounded-md px-1 text-xs font-medium break-words has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none sm:text-sm pointer-coarse:min-h-11',
+					category === option[0] ? 'text-foreground' : 'text-muted-foreground'
 				]}
-				onsubmit={(event) => {
-					event.preventDefault();
-					void submit();
-				}}
 			>
-				<fieldset disabled={sending} class="contents">
-					<!-- Chrome stops clipping a fieldset that scrolls once a disclosure in it opens. -->
-					<div
-						class={[
-							'-mx-1 min-w-0 overflow-y-auto overscroll-contain px-1 py-1',
-							hosted ? 'min-h-16 space-y-1' : 'min-h-24 space-y-3'
-						]}
-					>
-						{#snippet messageInput()}
-							<Textarea
-								class={hosted ? 'max-h-32 min-h-16' : 'min-h-28'}
-								bind:ref={messageField}
-								bind:value={message}
-								oninput={(event) => {
-									if (!event.currentTarget.value.trim()) reattach = false;
-								}}
-								dir="auto"
-								maxlength={config?.max_message_characters}
-								placeholder={category === 'question'
-									? m.founder_question()
-									: category === 'idea'
-										? m.feedback_idea_placeholder()
-										: m.feedback_message_placeholder()}
-								aria-label={m.feedback_message()}
-								required
-							/>
-						{/snippet}
-						{#if hosted}
-							{@render messageInput()}
-							{#if reattach && message.trim()}
-								<p role="status" class="text-xs text-muted-foreground">{m.founder_reattach()}</p>
-							{/if}
+				<RadioGroup.Item
+					class="absolute inset-0 m-0 size-full cursor-pointer border-0 p-0 opacity-0 after:hidden"
+					value={option[0]}
+					aria-label={option[1]}
+				/>{option[1]}
+			</label>
+		{/each}
+	</RadioGroup.Root>
+
+	{#if !hosted}{@render messageInput()}{/if}
+	{#if screenshotDataURL}
+		<div class="overflow-hidden rounded-lg border">
+			<Dialog.Root>
+				<Dialog.Trigger
+					class="relative block w-full cursor-zoom-in bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+					aria-label={m.feedback_screenshot_preview()}
+					disabled={sending}
+				>
+					<img
+						src={screenshotDataURL}
+						alt={m.feedback_screenshot()}
+						class="max-h-[min(20dvh,13rem)] w-full object-contain"
+					/>
+					<span class="absolute end-2 bottom-2 rounded-md border bg-background p-1.5 shadow-sm">
+						<ProtectedIcon icon="editor-zoom-in" class="size-4" />
+					</span>
+				</Dialog.Trigger>
+				<Dialog.Content class="gap-2 p-3 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(90vw,70rem)]">
+					<Dialog.Header class="min-h-8 justify-center">
+						<Dialog.Title class="pe-10 text-sm">{m.compose_image_preview()}</Dialog.Title>
+					</Dialog.Header>
+					<ZoomableImage src={screenshotDataURL} alt={m.feedback_screenshot()} />
+				</Dialog.Content>
+			</Dialog.Root>
+			<div class="flex flex-wrap items-center justify-between gap-x-1 border-t px-1 py-0.5">
+				<Button type="button" variant="ghost" size="sm" onclick={markAgain}>
+					<ThemeIcon role="edit" class="size-4" />
+					{m.feedback_mark_again()}
+				</Button>
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					aria-label={m.feedback_screenshot_remove()}
+					onclick={clearScreenshot}
+				>
+					<ThemeIcon role="remove" class="size-4" />{m.common_remove()}
+				</Button>
+			</div>
+			<p class="px-3 pb-2.5 text-xs leading-5 text-muted-foreground">
+				{m.feedback_screenshot_privacy()}
+			</p>
+		</div>
+	{:else if shot || hosted}
+		<Button
+			type="button"
+			variant="outline"
+			size="sm"
+			onclick={shot ? markAgain : captureScreenshot}
+		>
+			<ThemeIcon role="image" class="size-4" />
+			{m.feedback_screenshot()}
+		</Button>
+	{/if}
+	{#if screenshotError}
+		<p class="text-xs text-destructive">{screenshotError}</p>
+	{/if}
+
+	{#if !hosted || category === 'bug' || diagnosticsPreview}
+		<div class="space-y-2">
+			<label class="flex cursor-pointer items-start gap-3">
+				<Checkbox
+					class="mt-0.5"
+					checked={!!diagnosticsPreview}
+					onCheckedChange={(checked) => {
+						diagnosticsPreview = checked
+							? feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '')
+							: null;
+					}}
+				/>
+				<span>
+					<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
+					<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
+						{#if recentProblems > 0}
+							{m.feedback_diagnostics_recent({ count: recentProblems })}
+						{:else}
+							{m.feedback_diagnostics_summary()}
 						{/if}
-						{#snippet details()}
-							<RadioGroup.Root
-								class={[
-									'segments grid gap-1 rounded-lg bg-muted p-1',
-									hosted ? 'grid-cols-3' : 'grid-cols-2'
-								]}
-								{@attach segments}
-								value={category}
-								onValueChange={(value) => (category = value as FeedbackCategory)}
-								aria-label={m.feedback_type()}
-								disabled={sending}
-							>
-								{#each categories as option (option[0])}
-									<label
-										class={[
-											'relative flex min-h-9 cursor-pointer items-center justify-center rounded-md px-1 text-sm font-medium wrap-anywhere has-[[data-slot=radio-group-item]:focus-visible]:ring-2 has-[[data-slot=radio-group-item]:focus-visible]:ring-ring has-[[data-slot=radio-group-item]:focus-visible]:outline-none pointer-coarse:min-h-11',
-											category === option[0] ? 'text-foreground' : 'text-muted-foreground'
-										]}
-									>
-										<RadioGroup.Item
-											class="absolute inset-0 m-0 size-full cursor-pointer border-0 p-0 opacity-0 after:hidden"
-											value={option[0]}
-											aria-label={option[1]}
-										/>{option[1]}
-									</label>
-								{/each}
-							</RadioGroup.Root>
+					</span>
+				</span>
+			</label>
+			{#if diagnosticsPreview}
+				<Disclosure
+					summary={m.feedback_diagnostics_preview()}
+					class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
+				>
+					<pre class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
+							diagnosticsPreview,
+							null,
+							2
+						)}</pre>
+				</Disclosure>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
 
-							{#if !hosted}{@render messageInput()}{/if}
-							{#if screenshotDataURL}
-								<div class="overflow-hidden rounded-lg border">
-									<Dialog.Root>
-										<Dialog.Trigger
-											class="relative block w-full cursor-zoom-in bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-											aria-label={m.feedback_screenshot_preview()}
-											disabled={sending}
-										>
-											<img
-												src={screenshotDataURL}
-												alt={m.feedback_screenshot()}
-												class="max-h-[min(20dvh,13rem)] w-full object-contain"
-											/>
-											<span
-												class="absolute end-2 bottom-2 rounded-md border bg-background p-1.5 shadow-sm"
-											>
-												<ProtectedIcon icon="editor-zoom-in" class="size-4" />
-											</span>
-										</Dialog.Trigger>
-										<Dialog.Content
-											class="gap-2 p-3 sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(90vw,70rem)]"
-										>
-											<Dialog.Header class="min-h-8 justify-center">
-												<Dialog.Title class="pe-10 text-sm"
-													>{m.compose_image_preview()}</Dialog.Title
-												>
-											</Dialog.Header>
-											<ZoomableImage src={screenshotDataURL} alt={m.feedback_screenshot()} />
-										</Dialog.Content>
-									</Dialog.Root>
-									<div
-										class="flex flex-wrap items-center justify-between gap-x-1 border-t px-1 py-0.5"
-									>
-										<Button type="button" variant="ghost" size="sm" onclick={markAgain}>
-											<ThemeIcon role="edit" class="size-4" />
-											{m.feedback_mark_again()}
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											aria-label={m.feedback_screenshot_remove()}
-											onclick={clearScreenshot}
-										>
-											<ThemeIcon role="remove" class="size-4" />{m.common_remove()}
-										</Button>
-									</div>
-									<p class="px-3 pb-2.5 text-xs leading-5 text-muted-foreground">
-										{m.feedback_screenshot_privacy()}
-									</p>
-								</div>
-							{:else if shot || hosted}
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onclick={shot ? markAgain : captureScreenshot}
-								>
-									<ThemeIcon role="image" class="size-4" />
-									{m.feedback_screenshot()}
-								</Button>
-							{/if}
-							{#if screenshotError}
-								<p class="text-xs text-destructive">{screenshotError}</p>
-							{/if}
+{#snippet sendButton()}
+	<Button type="submit" disabled={sending || !message.trim()}>
+		{#if hosted && !sending}<ThemeIcon role="send" class="size-4" />{/if}
+		{#if sending}<ProtectedIcon
+				icon="loading"
+				class="me-2 size-4 animate-spin motion-reduce:animate-none"
+			/>{/if}
+		{hosted
+			? sending
+				? m.founder_sending()
+				: m.founder_send()
+			: sending
+				? m.feedback_sending()
+				: m.feedback_send()}
+	</Button>
+{/snippet}
 
-							{#if !hosted || category === 'bug' || diagnosticsPreview}
-								<div class="space-y-2">
-									<label class="flex cursor-pointer items-start gap-3">
-										<Checkbox
-											class="mt-0.5"
-											checked={!!diagnosticsPreview}
-											onCheckedChange={(checked) => {
-												diagnosticsPreview = checked
-													? feedbackDiagnostics.snapshot(page.url.pathname, page.route.id ?? '')
-													: null;
-											}}
-										/>
-										<span>
-											<span class="block text-sm font-medium">{m.feedback_diagnostics()}</span>
-											<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
-												{#if recentProblems > 0}
-													{m.feedback_diagnostics_recent({ count: recentProblems })}
-												{:else}
-													{m.feedback_diagnostics_summary()}
-												{/if}
-											</span>
-										</span>
-									</label>
-									{#if diagnosticsPreview}
-										<Disclosure
-											summary={m.feedback_diagnostics_preview()}
-											class="ms-7 rounded-md bg-muted/45 p-2 text-xs"
-										>
-											<pre
-												class="mt-2 max-h-40 overflow-auto break-all whitespace-pre-wrap">{JSON.stringify(
-													diagnosticsPreview,
-													null,
-													2
-												)}</pre>
-										</Disclosure>
-									{/if}
-								</div>
-							{/if}
-						{/snippet}
-						{#if hosted && config?.conversation_attachments !== false}
-							<Disclosure
-								bind:open={showDetails}
-								summary={m.founder_details()}
-								icon="image"
-								summaryClass="text-xs"
-							>
-								<div class="space-y-2">{@render details()}</div>
-							</Disclosure>
-							{#if !showDetails && (diagnosticsPreview || screenshotDataURL)}
-								<p class="text-xs font-medium">
-									{[
-										screenshotDataURL && m.founder_screenshot(),
-										diagnosticsPreview && m.founder_diagnostics()
-									]
-										.filter(Boolean)
-										.join(' · ')}
-								</p>
-							{/if}
-						{:else if !hosted}
+{#snippet feedback()}
+	{#if config && feedbackConfigQuery.isError}
+		<InlineNotice
+			tone="warning"
+			message={readQueryErrorMessage(feedbackConfigQuery.error) ?? m.feedback_load_failed()}
+		>
+			{#snippet actions()}
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onclick={() => void feedbackConfigQuery.refetch()}
+				>
+					{m.common_retry()}
+				</Button>
+			{/snippet}
+		</InlineNotice>
+	{/if}
+
+	{#if loading && !config}
+		<div class="flex min-h-40 items-center justify-center text-sm text-muted-foreground">
+			<ProtectedIcon icon="loading" class="me-2 size-4 animate-spin motion-reduce:animate-none" />
+			{m.feedback_loading()}
+		</div>
+	{:else if !config}
+		<InlineNotice tone="error" message={visibleError || m.feedback_load_failed()}>
+			{#snippet actions()}
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onclick={() => void feedbackConfigQuery.refetch()}
+				>
+					{m.common_retry()}
+				</Button>
+			{/snippet}
+		</InlineNotice>
+		{#if hosted}{@render directEmail()}{/if}
+	{:else if hosted && !chatEnabled}
+		{@render directEmail()}
+	{:else if !hosted && !config.enabled}
+		<div class="space-y-4 py-2">
+			<InlineNotice tone="info">
+				<p class="font-medium">{m.feedback_disabled_title()}</p>
+				<p class="mt-1 text-muted-foreground">{m.feedback_disabled_body()}</p>
+			</InlineNotice>
+			{#if config.support_url}
+				<Button href={config.support_url} target="_blank" rel="noreferrer">
+					{m.feedback_open_support()}
+					<ThemeIcon role="external-link" class="ms-2 size-4" />
+				</Button>
+			{/if}
+		</div>
+	{:else if sentTo}
+		<div class="space-y-5 py-4 text-center">
+			<ProtectedIcon icon="success" class="mx-auto size-10 text-success-foreground" />
+			<div>
+				<h3 class="font-medium">{m.feedback_success_title()}</h3>
+				<p class="mt-1 text-sm wrap-anywhere text-muted-foreground" dir="auto">
+					{m.feedback_success_body({ recipient: sentTo })}
+				</p>
+			</div>
+			<div class="flex flex-wrap justify-center gap-2">
+				<Button variant="outline" onclick={resetForm}>{m.feedback_send_another()}</Button>
+				<Button onclick={() => ui.closeFeedback()}>{m.common_done()}</Button>
+			</div>
+		</div>
+	{:else}
+		<form
+			class={hosted
+				? 'flex min-h-0 flex-col gap-3 border-t px-(--panel-padding) pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] group-data-cramped/panel:gap-1 group-data-cramped/panel:py-2'
+				: 'flex min-h-0 flex-1 flex-col gap-3'}
+			onsubmit={(event) => {
+				event.preventDefault();
+				void submit();
+			}}
+		>
+			<fieldset disabled={sending} class="contents">
+				{#if hosted}
+					{#if showDetails && config?.conversation_attachments !== false}
+						<div
+							id={detailsId}
+							class="max-h-[min(34dvh,20rem)] min-h-0 space-y-3 overflow-y-auto overscroll-contain p-1 group-data-cramped/panel:max-h-20"
+						>
 							{@render details()}
-						{/if}
-					</div>
-				</fieldset>
-				{#if error}
-					<InlineNotice tone="error" size={hosted ? 'compact' : 'default'}
-						><span dir="auto">{error}</span></InlineNotice
+						</div>
+					{/if}
+					{#if !showDetails && (diagnosticsPreview || screenshotDataURL)}
+						<p class="text-xs font-medium">
+							{[
+								screenshotDataURL && m.founder_screenshot(),
+								diagnosticsPreview && m.founder_diagnostics()
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						</p>
+					{/if}
+					{@render messageInput()}
+					{#if reattach && message.trim()}<p role="status" class="text-xs text-muted-foreground">
+							{m.founder_reattach()}
+						</p>{/if}
+				{:else}
+					<div
+						class="-mx-1 min-h-24 min-w-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1"
 					>
+						{@render details()}
+					</div>
 				{/if}
-				<Dialog.Footer class="shrink-0 border-t pt-3">
-					{#if !hosted}
+			</fieldset>
+			{#if error}
+				<InlineNotice tone="error" size={hosted ? 'compact' : 'default'}
+					><span dir="auto">{error}</span></InlineNotice
+				>
+			{/if}
+
+			{#if hosted}
+				<div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+					{#if config?.conversation_attachments !== false}
 						<Button
 							type="button"
-							variant="outline"
+							class="me-auto h-auto min-h-10 max-w-full text-start whitespace-normal max-sm:px-2"
+							title={m.founder_details()}
+							variant={showDetails ? 'secondary' : 'ghost'}
 							disabled={sending}
-							onclick={() => ui.closeFeedback()}
+							aria-expanded={showDetails}
+							aria-controls={showDetails ? detailsId : undefined}
+							onclick={() => (showDetails = !showDetails)}
 						>
-							{m.common_cancel()}
+							<ThemeIcon role="image" class="size-4 shrink-0" />
+							<span class="min-w-0 wrap-anywhere max-sm:sr-only">{m.founder_details()}</span>
+							<ThemeIcon
+								role="chevron-down"
+								class={['size-4 shrink-0', !showDetails && 'rotate-180']}
+							/>
 						</Button>
 					{/if}
-					<Button type="submit" disabled={sending || !message.trim()}>
-						{#if sending}<ProtectedIcon
-								icon="loading"
-								class="me-2 size-4 animate-spin motion-reduce:animate-none"
-							/>{/if}
-						{hosted
-							? sending
-								? m.founder_sending()
-								: m.founder_send()
-							: sending
-								? m.feedback_sending()
-								: m.feedback_send()}
+					{@render sendButton()}
+				</div>
+			{:else}
+				<Dialog.Footer class="shrink-0 border-t pt-3">
+					<Button
+						type="button"
+						variant="outline"
+						disabled={sending}
+						onclick={() => ui.closeFeedback()}
+					>
+						{m.common_cancel()}
 					</Button>
+
+					{@render sendButton()}
 				</Dialog.Footer>
-			</form>
-		{/if}
-	</Dialog.Content>
-</Dialog.Root>
+			{/if}
+		</form>
+	{/if}
+{/snippet}
+
+{#if hosted}
+	<Panel.Root open={dialogOpen} onOpenChange={handleOpenChange} onBeforeClose={() => !sending}>
+		<Panel.Content
+			size="lg"
+			class="max-sm:h-[92dvh] [&>[role=alert]]:mx-(--panel-padding)"
+			onOpenAutoFocus={focusComposer}
+			data-feedback-ignore
+			overlayProps={{ 'data-feedback-ignore': '' }}
+		>
+			<Panel.Header
+				class="border-b group-data-cramped/panel:[&_[data-slot=panel-description]]:hidden max-sm:[&_[data-slot=panel-description]]:text-xs"
+				title={feedbackLabel()}
+				description={chatEnabled
+					? m.founder_reply()
+					: !loading || config
+						? m.founder_unavailable()
+						: undefined}
+				showCloseButton={!sending}
+			/>
+			{#if chatEnabled || chat.messages.length}
+				<FounderHistory
+					{chat}
+					onRestore={chatEnabled &&
+					!sending &&
+					!message.trim() &&
+					!screenshotDataURL &&
+					!diagnosticsPreview
+						? restore
+						: undefined}
+				/>
+			{/if}
+
+			{#if chatEnabled && !chat.messages.length && !chat.loading}
+				<Panel.Body class="pt-5"
+					><div class="max-w-[90%] space-y-1">
+						<p class="text-xs font-medium">{m.founder_name()}</p>
+						<p dir="auto" class="rounded-xl rounded-ss-sm bg-muted px-4 py-3 text-sm/relaxed">
+							{m.founder_welcome()}
+						</p>
+					</div></Panel.Body
+				>
+			{/if}
+			{#if chatEnabled}
+				{@render feedback()}
+			{:else}
+				<Panel.Body class="pt-4">{@render feedback()}</Panel.Body>
+			{/if}
+		</Panel.Content>
+	</Panel.Root>
+{:else}
+	<Dialog.Root open={dialogOpen} onOpenChange={handleOpenChange}>
+		<Dialog.Content
+			mobileLayout="fullscreen"
+			class="flex flex-col overflow-y-auto sm:max-w-xl"
+			onOpenAutoFocus={focusComposer}
+			showCloseButton={!sending}
+			escapeKeydownBehavior={sending ? 'ignore' : 'close'}
+			interactOutsideBehavior={sending ? 'ignore' : 'close'}
+			data-feedback-ignore
+			overlayProps={{ 'data-feedback-ignore': '' }}
+		>
+			<Dialog.Header>
+				<Dialog.Title>{feedbackLabel()}</Dialog.Title>
+				{#if config?.enabled && config.recipient && !sentTo}
+					<Dialog.Description class="wrap-anywhere"
+						>{config.includes_sender
+							? m.feedback_recipient_with_sender({ recipient: config.recipient })
+							: m.feedback_recipient({ recipient: config.recipient })}</Dialog.Description
+					>
+				{/if}
+			</Dialog.Header>
+			{@render feedback()}
+		</Dialog.Content>
+	</Dialog.Root>
+{/if}

@@ -212,6 +212,19 @@ function movedHideAreas(item: TimelineItem, next: TimelineItem): HideArea[] | un
 	});
 }
 
+/**
+ * Timeline frames a file can fill. Counted from its whole source frames, because WebM and others
+ * store their length in milliseconds and 190 frames would read as 189.99.
+ */
+function availableFrames(
+	sourceFrames: number,
+	sourceFps: number,
+	fps: number,
+	speed: number
+): number {
+	return Math.max(1, Math.floor((sourceFrames / sourceFps / speed) * fps + 1e-6));
+}
+
 function otherMediaPatch(
 	item: TimelineItem,
 	media: MediaMetadata,
@@ -247,7 +260,7 @@ function otherMediaPatch(
 		const loop = item.type === 'lottie' ? (item.lottieLoop ?? true) : true;
 		const speed = item.type === 'lottie' ? (item.speed ?? 1) : 1;
 		const sourceFps = patch.sourceFps ?? fps;
-		const available = Math.max(1, Math.floor((media.duration * fps) / speed + 1e-9));
+		const available = availableFrames(patch.sourceDuration!, sourceFps, fps, speed);
 		const length = loop ? item.durationInFrames : Math.min(item.durationInFrames, available);
 		Object.assign(patch, CLEAR_VIDEO_ONLY_FIELDS, CLEAR_LOTTIE_FIELDS, {
 			durationInFrames: length,
@@ -265,7 +278,7 @@ function otherMediaPatch(
 		if (targetType === 'video') Object.assign(patch, CLEAR_LOTTIE_FIELDS);
 		const speed = item.speed ?? 1;
 		const sourceFps = patch.sourceFps ?? fps;
-		const available = Math.max(1, Math.floor((media.duration * fps) / speed + 1e-9));
+		const available = availableFrames(patch.sourceDuration!, sourceFps, fps, speed);
 		const length = Math.min(item.durationInFrames, available);
 		patch.durationInFrames = length;
 		patch.sourceStart = 0;

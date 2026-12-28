@@ -74,6 +74,21 @@ it('gets shorter only when the new media is', () => {
 	});
 });
 
+it('keeps every frame when a file rounds its length down to milliseconds', () => {
+	timelineStore.setAll({
+		fps: 30,
+		tracks: createDefaultTracks(),
+		items: [{ ...clip, speed: 1, durationInFrames: 190 }]
+	});
+	// A 190 frame WebM: 6.3333 s, stored as 6.333. One frame less flashes what is underneath.
+	replaceClipMedia('screen', { ...recording, fps: 30, duration: 6.333 });
+	expect(timelineStore.itemById.get('screen')).toMatchObject({
+		durationInFrames: 190,
+		sourceEnd: 190,
+		sourceDuration: 190
+	});
+});
+
 it('refuses audio for a visual clip and refuses visual for an audio clip', () => {
 	expect(replaceClipMedia('screen', { ...recording, tags: ['audio'] })).toBeNull();
 	expect(timelineStore.itemById.get('screen')?.mediaId).toBe('old');

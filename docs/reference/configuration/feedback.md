@@ -44,7 +44,9 @@ Signed-in users can submit up to five reports per minute. Hosted also limits inc
 
 ## Hosted founder chat
 
-**Message Rodrigo** opens a private conversation tied to the signed-in person. It follows them across workspaces. Other workspace members cannot see it. With the Discord bridge configured, after a new account is verified OpenPost creates a Discord thread such as **New signup · 42** and adds the founder. The starter contains only a conversation number. No greeting is sent automatically. Existing accounts without a thread get one when they first write.
+**Message Rodrigo** opens a private conversation tied to the signed-in person. It follows them across workspaces. Other workspace members cannot see it. With the Discord bridge configured, a new Cloud account opens a thread after email verification and acknowledgement of the current privacy policy. The thread title uses the display name or username and a conversation number, such as **Ana Dias · 42**. The private channel message includes the name, verified email, username if different, and signup time in the reader’s time zone. **View customer** opens the account in the [owner console](../../development/owner-console.md) when configured. Only the owner can view that record. Existing threads keep their original names.
+
+No greeting is sent automatically. Existing accounts without a thread get one when they first write.
 
 Write ordinary text in the thread to start the conversation or reply. The customer sees **New message from Rodrigo** in OpenPost, including during onboarding. Their replies appear in the same thread with their name and current workspace, if any. The customer needs no Discord account.
 

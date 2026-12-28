@@ -1,8 +1,17 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-12-26",
+  "reviewed_on": "2026-12-28",
   "scope": "This register records material changes to the official hosted-service legal documents. Spelling, formatting, and link corrections that do not change meaning are not separate entries.",
   "entries": [
+    {
+      "document": "privacy",
+      "version": "2026-12-28",
+      "effective_date": "2026-12-28",
+      "url": "https://openpo.st/privacy",
+      "changes": [
+        "New Cloud signup notices in the private Discord support channel include your name, username, verified email address, signup time and a link to your account for the OpenPost owner. The notice goes out after you acknowledge the policy, even if you have not sent a message."
+      ]
+    },
     {
       "document": "privacy",
       "version": "2026-12-26",

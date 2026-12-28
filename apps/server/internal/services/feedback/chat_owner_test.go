@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/legalpolicy"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -177,7 +178,7 @@ func TestOwnerInboxDoesNotLoseSignupOrAcceptUnsupportedAttachments(t *testing.T)
 	require.NoError(t, err)
 	require.Empty(t, history.Messages)
 	s.ConfigureChat("test", "10", "20")
-	_, err = s.db.ExecContext(ctx, `UPDATE users SET email_verified_at=now() WHERE id='pending'`)
+	_, err = s.db.ExecContext(ctx, `UPDATE users SET email_verified_at=now(),legal_accepted_at=now(),privacy_version=? WHERE id='pending'`, legalpolicy.PrivacyVersion)
 	require.NoError(t, err)
 	for range 2 {
 		err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return s.EnqueueSignup(ctx, tx, "pending") })

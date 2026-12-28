@@ -84,12 +84,14 @@ func TestExternalProgressAndSweepExcludeLateDelivery(t *testing.T) {
 	require.NoError(t, err)
 
 	// The receipt arrives after discovery. Its next measurement would be due
-	// before the following scan, but only the rendition should be measured.
+	// before the following history scan. Isolate that from recent discovery.
 	post := seedAnalyticsPublication(t, s.db, a.WorkspaceID, "published", now)
 	_, err = s.db.NewInsert().Model(&models.Rendition{
 		ID: "stored", PublicationID: post.ID, SocialAccountID: a.ID, Platform: a.Platform,
 		Status: models.RenditionStatusPublished, ExternalID: "late",
 	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET recent_scan_at=NULL")
 	require.NoError(t, err)
 	now = now.Add(7 * time.Hour)
 	queued, err := s.enqueueExternal(ctx, a.WorkspaceID, now, false)
@@ -137,6 +139,9 @@ func TestExternalBackfillRetainsCursorAcrossRepeatSavesAndBudget(t *testing.T) {
 			}
 			return page
 		}
+		if req.Cursor == "" {
+			return platform.NativePostPage{}
+		}
 		require.Equal(t, "resume", req.Cursor)
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("old", now.AddDate(-2, 0, 0))}}
 	}
@@ -148,7 +153,7 @@ func TestExternalBackfillRetainsCursorAcrossRepeatSavesAndBudget(t *testing.T) {
 	state, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, choice)
 	require.NoError(t, err)
 	require.Equal(t, "partial", state.Status)
-	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET pages_used=10")
+	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET pages_used=32")
 	require.NoError(t, err)
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	now = now.Add(sweepInterval)
@@ -164,7 +169,7 @@ func TestExternalBackfillRetainsCursorAcrossRepeatSavesAndBudget(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "complete", state.Status)
 	require.Equal(t, 18, state.Measured)
-	require.Equal(t, 2, calls)
+	require.Equal(t, 3, calls, "one fresh page and two history pages")
 }
 
 func TestExternalMeasurementLimitAllowsRemainingPages(t *testing.T) {
@@ -192,9 +197,10 @@ func TestExternalMeasurementLimitAllowsRemainingPages(t *testing.T) {
 	require.Equal(t, 3, st.Tracked)
 	require.Equal(t, "cost_limited", st.Status)
 	require.Equal(t, 1, h.contentCalls)
-	now = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	require.NotNil(t, st.NextScanAt)
-	require.True(t, st.NextScanAt.Equal(now), "metrics resume at midnight, before the next listing scan: %v", st.NextScanAt)
+	require.True(t, st.NextScanAt.Equal(time.Date(2026, 1, 1, 11, 0, 0, 0, time.UTC)), "recent discovery still runs independently")
+	now = time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+
 	require.NoError(t, s.syncExternal(ctx, a.ID))
 	st, err = s.ExternalStatus(ctx, a.WorkspaceID, a.ID)
 	require.NoError(t, err)
@@ -209,7 +215,7 @@ func TestExternalSettingsKeepActiveBackoffVisible(t *testing.T) {
 	s.now = func() time.Time { return now }
 	_, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true})
 	require.NoError(t, err)
-	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET status='cost_limited',budget_day='2026-01-01',pages_used=10,reads_used=100,retry_at='2026-01-02T00:00:00Z'")
+	_, err = s.db.ExecContext(ctx, "UPDATE analytics_external_settings SET status='cost_limited',budget_day='2026-01-01',pages_used=32,reads_used=100,retry_at='2026-01-02T00:00:00Z'")
 	require.NoError(t, err)
 	st, err := s.ConfigureExternal(ctx, a.WorkspaceID, a.ID, ExternalAnalyticsChange{Enabled: true, Automatic: true, HistoryDays: 30})
 	require.NoError(t, err)

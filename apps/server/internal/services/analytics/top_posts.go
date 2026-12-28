@@ -57,7 +57,11 @@ func (s *Service) TopPosts(ctx context.Context, workspaceID string, options TopP
 	if err != nil {
 		return TopPosts{}, err
 	}
-	engagement, _, visibility, err := s.loadDailyContentTrends(ctx, workspaceID, start, end, normalizedOverviewAccountIDs("", options.AccountIDs), location)
+	ids, err := s.overviewFilterOwners(ctx, workspaceID, normalizedOverviewAccountIDs("", options.AccountIDs))
+	if err != nil {
+		return TopPosts{}, err
+	}
+	engagement, _, visibility, err := s.loadDailyContentTrends(ctx, workspaceID, start, end, ids, location)
 	if err != nil {
 		return TopPosts{}, err
 	}

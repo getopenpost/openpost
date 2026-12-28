@@ -9463,5 +9463,14 @@
 	"external_posts_unsupported": "OpenPost can't read posts made elsewhere on this account.",
 	"external_posts_load_failed": "Could not load this account's posts made elsewhere.",
 	"external_posts_save_failed": "Could not change what to include. Try again.",
-	"external_posts_track_failed": "Could not add this link. Try again."
+	"external_posts_track_failed": "Could not add this link. Try again.",
+	"analytics_past_connections": "Past connections",
+	"analytics_past_connections_hint": "Your reports still include their history.",
+	"external_posts_remaining": "Without metrics",
+	"external_posts_linkedin_access": "LinkedIn requires separate approval to list personal posts. Reconnecting won’t change this.",
+	"external_posts_x_cost": "Paid X tracking requires OpenPost Cloud and a workspace X budget.",
+	"external_posts_new_accounts": "New eligible accounts start with up to 90 days of history.",
+	"external_posts_x_approve": "Enable paid reads",
+	"external_posts_x_confirm": "X charges for finding posts and refreshing metrics. These reads share your monthly X budget with publishing until you turn tracking off.",
+	"external_posts_story": "Instagram Story"
 }

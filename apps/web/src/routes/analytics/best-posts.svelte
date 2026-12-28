@@ -115,6 +115,8 @@
 	/** A title cut from the post's own words reads better as the words. */
 	function title(item: Content) {
 		const words = item.excerpt.startsWith(item.title) ? item.excerpt : item.title;
+		if (!words && item.platform === 'instagram' && item.content_profile === 'story')
+			return m.external_posts_story();
 		return words || m.common_untitled_post();
 	}
 	const rowMenu = (item: Content): ObjectMenuEntry[] => [
@@ -132,11 +134,11 @@
 <section aria-labelledby="analytics-posts-heading">
 	<div class="flex items-baseline justify-between gap-3">
 		<SectionHeading id="analytics-posts-heading">{m.analytics_what_worked()}</SectionHeading>
-		<span class="text-xs text-muted-foreground"
-			>{m.analytics_since_published({
+		<span class="text-xs text-muted-foreground">
+			{m.analytics_since_published({
 				measure: byEngagement ? m.analytics_summary_engagement() : m.analytics_views()
-			})}</span
-		>
+			})}
+		</span>
 	</div>
 	{#if rows.length === 0}
 		<p class="py-8 text-sm text-muted-foreground">{m.analytics_content_empty()}</p>
@@ -186,12 +188,12 @@
 									<PlatformIcon platform={item.platform} class="size-3.5 shrink-0" />
 									<span class="sr-only sm:hidden">{getPlatformName(item.platform)}</span>
 								{/if}
-								<span class="hidden truncate sm:inline"
-									>{formatSocialAccountName(item.username, item.platform) ||
-										getPlatformName(item.platform)}</span
-								>
-								<span class="shrink-0"
-									><span class="hidden sm:inline">·&nbsp;</span>{formatDate(
+								<span class="hidden truncate sm:inline">
+									{formatSocialAccountName(item.username, item.platform) ||
+										getPlatformName(item.platform)}
+								</span>
+								<span class="shrink-0">
+									<span class="hidden sm:inline">·&nbsp;</span>{formatDate(
 										item.published_at,
 										timezone
 									)}
@@ -225,8 +227,10 @@
 										<span
 											{...props}
 											tabindex="0"
-											class="hidden text-xs text-muted-foreground sm:inline">{compared}</span
+											class="hidden text-xs text-muted-foreground sm:inline"
 										>
+											{compared}
+										</span>
 									{/snippet}
 								</Tip>
 							{/if}

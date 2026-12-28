@@ -86,13 +86,29 @@ func (f *FacebookAdapter) ListNativePosts(ctx context.Context, token string, inp
 	return listNativeGraphPosts(ctx, token, input, f.graphURL(url.PathEscape(accountID)+"/posts"), "id,message,created_time,permalink_url,from,parent_id,is_published,attachments{target,subattachments{target}}", providerFacebook)
 }
 func listNativeGraphPosts(ctx context.Context, token string, input NativePostRequest, endpoint, fields, provider string) (NativePostPage, error) {
+	posts, page, err := readNativeGraphPage(ctx, token, input, endpoint, fields, provider)
+	if err != nil {
+		return page, err
+	}
+	accountID := strings.TrimSpace(input.AccountID)
+	for _, post := range posts {
+		if !post.eligible(accountID, provider, input.IncludeReposts) {
+			continue
+		}
+		externalURL := sanitizeProviderExternalURL(provider, textutil.FirstNonEmpty(post.Permalink, post.PermalinkURL))
+		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.ID, IdentityAliases: nativeGraphIdentityAliases(provider, post), Text: textutil.FirstNonEmpty(post.Text, post.Caption, post.Message), ExternalURL: externalURL, PublishedAt: ProviderTime(textutil.FirstNonEmpty(post.Timestamp, post.CreatedTime))})
+	}
+	return page, nil
+}
+
+func readNativeGraphPage(ctx context.Context, token string, input NativePostRequest, endpoint, fields, provider string) ([]nativeGraphPost, NativePostPage, error) {
 	accountID := strings.TrimSpace(input.AccountID)
 	if accountID == "" {
-		return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_account", 0)
+		return nil, NativePostPage{}, NewNativePostError(NativePostFailed, "missing_account", 0)
 	}
 	query := url.Values{"fields": {fields}, "limit": {strconv.Itoa(nativePostPageSize(input, nativePostSupport()))}}
 	if err := setNativeGraphCursor(query, input.Cursor, provider); err != nil {
-		return NativePostPage{}, err
+		return nil, NativePostPage{}, err
 	}
 	if !input.PublishedAfter.IsZero() {
 		query.Set("since", strconv.FormatInt(input.PublishedAfter.Unix(), 10))
@@ -100,10 +116,10 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 	body, requestErr := doMetaRequest(ctx, http.MethodGet, endpoint+"?"+query.Encode(), nil, bearerHeaders(token))
 	result, err := decodeJSONResponse[nativeGraphResponse](body, requestErr, "native posts")
 	if err != nil {
-		return NativePostPage{}, classifyNativePostError(normalizeMetaPublishError(err))
+		return nil, NativePostPage{}, classifyNativePostError(normalizeMetaPublishError(err))
 	}
 	if result == nil || result.Data == nil {
-		return NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
+		return nil, NativePostPage{}, NewNativePostError(NativePostFailed, "empty_provider_response", 0)
 	}
 	next := ""
 	if result.Paging.Next != "" {
@@ -112,21 +128,14 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 			next = nativeGraphNextCursor(endpoint, result.Paging.Next, provider)
 		}
 		if next == "" {
-			return NativePostPage{}, NewNativePostError(NativePostFailed, "missing_provider_cursor", 0)
+			return nil, NativePostPage{}, NewNativePostError(NativePostFailed, "missing_provider_cursor", 0)
 		}
 	}
 	page, err := nativePostContinuation(next, input.Cursor)
 	if err != nil {
-		return page, err
+		return nil, page, err
 	}
-	for _, post := range result.Data {
-		if !post.eligible(accountID, provider, input.IncludeReposts) {
-			continue
-		}
-		externalURL := sanitizeProviderExternalURL(provider, textutil.FirstNonEmpty(post.Permalink, post.PermalinkURL))
-		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.ID, IdentityAliases: nativeGraphIdentityAliases(provider, post), Text: textutil.FirstNonEmpty(post.Text, post.Caption, post.Message), ExternalURL: externalURL, PublishedAt: ProviderTime(textutil.FirstNonEmpty(post.Timestamp, post.CreatedTime))})
-	}
-	return page, nil
+	return result.Data, page, nil
 }
 
 func setNativeGraphCursor(query url.Values, cursor, provider string) error {

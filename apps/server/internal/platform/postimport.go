@@ -83,6 +83,8 @@ type NativePostRequest struct {
 // NativePostItem is the bounded provider-neutral projection returned by a
 // native reader. Origin is always external; there is no raw response field.
 type NativePostItem struct {
+	// IsStory marks temporary content discovered by Analytics only.
+	IsStory bool
 	// IdentityAliases contains provider-confirmed alternate IDs, never caption matches.
 	IdentityAliases  []string
 	ProviderPostID   string

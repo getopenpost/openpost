@@ -48,6 +48,7 @@
 	let submitted = $state(false);
 	/** The choice being saved, shown until the server answers. */
 	let choosing = $state('');
+	let pendingPaidMode = $state('');
 	let saving = $state(false);
 	let adding = $state(false);
 	let saveError = $state('');
@@ -55,6 +56,7 @@
 
 	function choose(id: string) {
 		accountId = id;
+		pendingPaidMode = '';
 		url = '';
 		submitted = false;
 		choosing = '';
@@ -116,6 +118,7 @@
 			})),
 			{ value: '-1', label: m.external_posts_mode_all() }
 		]
+			.filter(({ value }) => !tracking?.metered || value !== 'links')
 			.filter(({ value }) => !tracking?.updates_only || value === 'off' || value === '0')
 			.map((option) => ({
 				...option,
@@ -141,6 +144,9 @@
 		if (!tracking || (tracking.supported && tracking.status !== 'permission_required')) return null;
 		if (tracking.supported || tracking.reason === 'reconnect')
 			return { text: m.external_posts_reconnect(), fix: accountsLink };
+		if (tracking.reason === 'linkedin_member_access')
+			return { text: m.external_posts_linkedin_access(), fix: null };
+		if (tracking.reason === 'x_read_cost') return { text: m.external_posts_x_cost(), fix: null };
 		if (tracking.reason === 'analytics_disabled')
 			return { text: m.external_posts_analytics_off(), fix: accountsLink };
 		if (tracking.reason === 'provider_unavailable')
@@ -180,8 +186,17 @@
 		}
 	}
 
-	async function setMode(mode: string) {
+	async function setMode(mode: string, approve = false) {
+		pendingPaidMode = '';
 		if (!tracking || saving || !canEdit || mode === modeOf(tracking)) return;
+		const change = changeOf(mode);
+		if (tracking.metered && change.enabled) {
+			if (!approve) {
+				pendingPaidMode = mode;
+				return;
+			}
+			change.allow_paid_reads = true;
+		}
 		const [workspace, account] = [workspaceId, accountId];
 		choosing = mode;
 		await runScopedMutation({
@@ -191,7 +206,7 @@
 			setError: (message) => (saveError = message),
 			run: () =>
 				changeExternalAnalytics(workspace, account, () =>
-					externalAnalyticsAPI.configure(workspace, account, changeOf(mode))
+					externalAnalyticsAPI.configure(workspace, account, change)
 				)
 		});
 		if (accountId === account) choosing = '';
@@ -283,13 +298,27 @@
 									<AppSelect
 										{id}
 										ariaDescribedBy={describedBy}
-										value={choosing || modeOf(tracking)}
+										value={choosing || pendingPaidMode || modeOf(tracking)}
 										options={modes}
 										disabled={saving || !canEdit}
 										onValueChange={(mode) => void setMode(mode)}
 									/>
 								{/snippet}
 							</FormField>
+							{#if pendingPaidMode && tracking.metered && !blocked && canEdit}
+								<InlineNotice tone="warning" message={m.external_posts_x_confirm()}>
+									{#snippet actions()}
+										<Button variant="outline" size="sm" onclick={() => (pendingPaidMode = '')}>
+											{m.common_cancel()}
+										</Button>
+										<Button size="sm" onclick={() => void setMode(pendingPaidMode, true)}>
+											{m.external_posts_x_approve()}
+										</Button>
+									{/snippet}
+								</InlineNotice>
+							{:else if !tracking.enabled && !tracking.updates_only && !tracking.metered && !blocked && !tracking.tracked && canEdit}
+								<p class="text-xs text-muted-foreground">{m.external_posts_new_accounts()}</p>
+							{/if}
 							{#if saveError}<InlineNotice tone="error" message={saveError} />{/if}
 						</div>
 					{/if}
@@ -310,6 +339,10 @@
 								<dd>{formatCount(tracking.tracked)}</dd>
 								<dt>{m.external_posts_measured()}</dt>
 								<dd>{formatCount(tracking.measured)}</dd>
+								{#if tracking.measured < tracking.tracked}
+									<dt>{m.external_posts_remaining()}</dt>
+									<dd>{formatCount(tracking.tracked - tracking.measured)}</dd>
+								{/if}
 								{#if tracking.last_scan_at}
 									<dt>{m.settings_instance_last_checked()}</dt>
 									<dd>{formatDateTime(tracking.last_scan_at, timezone)}</dd>
@@ -322,7 +355,7 @@
 						</section>
 					{/if}
 
-					{#if tracking.supported && !tracking.updates_only && canEdit}
+					{#if tracking.supported && !tracking.updates_only && !tracking.metered && canEdit}
 						<form
 							class="grid gap-3"
 							novalidate
@@ -382,8 +415,9 @@
 										rel="noopener noreferrer"
 										dir="ltr"
 										class="min-w-0 truncate rounded-sm text-ui-start hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-										>{link.url.replace(/^https:\/\/(www\.)?/, '')}</a
 									>
+										{link.url.replace(/^https:\/\/(www\.)?/, '')}
+									</a>
 									<span class="text-xs text-muted-foreground">{linkStatus(link.status)}</span>
 								</li>
 							{/each}

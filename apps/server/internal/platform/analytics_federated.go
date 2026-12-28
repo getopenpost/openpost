@@ -46,53 +46,61 @@ func (b *BlueskyAdapter) FetchAccountAnalytics(ctx context.Context, _ string, in
 	return values, nil
 }
 
-func (b *BlueskyAdapter) FetchContentAnalytics(ctx context.Context, _ string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
+func (b *BlueskyAdapter) FetchContentAnalytics(ctx context.Context, token string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
 	uris := make([]string, 0, len(input.ExternalIDs))
-	for _, externalID := range uniqueNonEmpty(input.ExternalIDs) {
-		uri := blueskyExternalURI(externalID)
-		if uri != "" {
+	for _, id := range input.ExternalIDs {
+		if uri := blueskyExternalURI(id); uri != "" {
 			uris = append(uris, uri)
 		}
 	}
 	if len(uris) == 0 {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "missing_external_uri")
 	}
-	total := AnalyticsValues{}
-	found := 0
-	for start := 0; start < len(uris); start += 25 {
-		end := min(start+25, len(uris))
-		query := url.Values{}
-		for _, uri := range uris[start:end] {
-			query.Add("uris", uri)
-		}
-		body, err := DoRequest(ctx, http.MethodGet, "https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?"+query.Encode(), nil, nil)
-		if err != nil {
-			return nil, fmt.Errorf("bluesky content analytics: %w", err)
-		}
-		var response struct {
-			Posts []struct {
-				LikeCount   *int64 `json:"likeCount"`
-				RepostCount *int64 `json:"repostCount"`
-				QuoteCount  *int64 `json:"quoteCount"`
-				ReplyCount  *int64 `json:"replyCount"`
-			} `json:"posts"`
-		}
-		if err := json.Unmarshal(body, &response); err != nil {
-			return nil, fmt.Errorf("decoding bluesky content analytics: %w", err)
-		}
-		found += len(response.Posts)
-		for _, post := range response.Posts {
-			addOptionalMetric(total, MetricLikes, post.LikeCount)
-			addOptionalMetric(total, MetricReposts, post.RepostCount)
-			addOptionalMetric(total, MetricQuotes, post.QuoteCount)
-			addOptionalMetric(total, MetricComments, post.ReplyCount)
-		}
-	}
-	if found == 0 {
-		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "content_not_found")
+	total, err := aggregateContentAnalytics(ctx, b, token, uris)
+	if err != nil {
+		return nil, err
 	}
 	subtractOwnReplies(total, input.OwnReplyCount)
 	return total, nil
+}
+
+func (*BlueskyAdapter) ContentAnalyticsBatchSize() int { return 25 }
+
+func (b *BlueskyAdapter) FetchContentAnalyticsBatch(ctx context.Context, _ string, uris []string) (map[string]AnalyticsValues, error) {
+	if len(uris) == 0 || len(uris) > b.ContentAnalyticsBatchSize() {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_batch_size")
+	}
+	query := url.Values{"uris": uris}
+	body, err := DoRequest(ctx, http.MethodGet, "https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?"+query.Encode(), nil, nil)
+	if err != nil {
+		return nil, fmt.Errorf("bluesky content analytics: %w", err)
+	}
+	var response struct {
+		Posts []struct {
+			URI         string `json:"uri"`
+			LikeCount   *int64 `json:"likeCount"`
+			RepostCount *int64 `json:"repostCount"`
+			QuoteCount  *int64 `json:"quoteCount"`
+			ReplyCount  *int64 `json:"replyCount"`
+		} `json:"posts"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return nil, fmt.Errorf("decoding bluesky content analytics: %w", err)
+	}
+	results := make(map[string]AnalyticsValues, len(uris))
+	for _, post := range response.Posts {
+		uri, ok := matchAnalyticsID(uris, results, post.URI, len(response.Posts))
+		if !ok {
+			continue
+		}
+		values := AnalyticsValues{}
+		addOptionalMetric(values, MetricLikes, post.LikeCount)
+		addOptionalMetric(values, MetricReposts, post.RepostCount)
+		addOptionalMetric(values, MetricQuotes, post.QuoteCount)
+		addOptionalMetric(values, MetricComments, post.ReplyCount)
+		results[uri] = values
+	}
+	return results, nil
 }
 
 func blueskyExternalURI(externalID string) string {

@@ -4499,6 +4499,10 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"allow_paid_reads": {
+						"description": "Explicit consent to use the workspace X read budget. Required to enable tracking on direct X accounts.",
+						"type": "boolean"
+					},
 					"automatic": {
 						"type": "boolean"
 					},
@@ -9420,6 +9424,10 @@
 					"measured": {
 						"format": "int64",
 						"type": "integer"
+					},
+					"metered": {
+						"description": "This account needs explicit approval for paid timeline reads and cannot track individual links.",
+						"type": "boolean"
 					},
 					"next_scan_at": {
 						"format": "date-time",

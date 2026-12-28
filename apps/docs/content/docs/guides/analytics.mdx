@@ -25,25 +25,33 @@ To see visits to your own site, open **Links** or **Clicks**. Learn how to [trac
 
 ## Track posts you published elsewhere
 
-Open **Analytics → Include posts made elsewhere** and choose the connected account. Editors and admins can start tracking in two ways.
+When you connect an eligible account, OpenPost looks for posts from the last 90 days and keeps checking for new ones. Existing accounts keep their settings. X and Telegram require a separate choice.
+
+Open **Analytics → Include posts made elsewhere** and choose the account. Editors and admins can change what OpenPost tracks.
 
 - To track one post, paste its full HTTPS link into **Add a post link** and choose **Add**. OpenPost checks the account's published posts for a match. You can close the panel while it checks.
-- To find posts automatically, choose **What to include**. Start now, look back 30, 90 or 365 days, or choose **All available and new posts**. OpenPost keeps checking for new posts. Large accounts can take several days to finish.
+- To find posts automatically, choose **What to include**. Start now, look back 30, 90 or 365 days, or choose **All available and new posts**. Select **Off** to stop checking and keep the results already collected.
 
-Reopen the panel to compare how many posts OpenPost found with how many have metrics. If a link is missing, check the selected account and use the original post's permalink. A network can limit how far back OpenPost can see.
+Reopen the panel to see how many posts have metrics and when OpenPost will check again. Large accounts can take several days to finish. OpenPost checks for recent posts about every three hours even while it works through older posts, subject to network limits. X has a separate schedule. If a link is missing, check the selected account and use the original post's permalink. A network can limit how far back OpenPost can see.
+
+Open **Past connections** under **By account** to see disconnected accounts. Their history still counts in your reports.
 
 Choose a reporting window that includes the original publication date. Look for **Outside OpenPost**. An older post's first reading sets its starting total. Daily gains start with the next reading. Tracking never edits or republishes a post. It works independently of the [Imported posts library](/guides/accounts#import-posts-you-published-elsewhere).
 
 <details>
 <summary>Which accounts can track posts?</summary>
 
-Direct connections can track posts on Bluesky, Facebook Pages, Instagram, Lemmy, LinkedIn, Mastodon, PeerTube, PieFed, Pinterest, Pixelfed, Threads, TikTok and YouTube when the account grants both post reading and metrics access. Mastodon and Pixelfed include only public original posts. LinkedIn personal profiles require restricted member read access. Your app may need approval to request these permissions.
+Direct connections can track posts on Bluesky, Facebook Pages, Instagram, Lemmy, LinkedIn, Mastodon, PeerTube, PieFed, Pinterest, Pixelfed, Threads, TikTok and YouTube when the account grants both post reading and metrics access. Mastodon and Pixelfed include only public original posts. Select a direct LinkedIn personal profile to see daily totals across its posts when LinkedIn grants analytics access. Listing the individual posts requires separate approval from LinkedIn. Reconnecting cannot grant that approval.
+
+For eligible Instagram accounts connected through Facebook Login, OpenPost checks active Stories while automatic tracking is on. It keeps publication times, IDs and metrics without downloading the Story. Checks stop after 24 hours. Older Stories cannot be recovered.
+
+For a direct X account on Cloud, enable Analytics in account settings first. Choose a history window and select **Enable paid reads**. X charges for timeline checks and metric updates. These reads share your monthly X budget with publishing. OpenPost stops when the next request would exceed the budget. Backfills check up to 20 posts per day. X tracking includes original posts and quotes. Replies, plain reposts and tracking by link are unavailable.
 
 Zernio connections can track eligible Facebook Pages, Instagram, Threads, Bluesky, TikTok, YouTube, Pinterest and LinkedIn Pages. The workspace key must allow analytics.
 
 For a direct Telegram channel, choose **New posts from now on**. OpenPost records new channel posts and shows reaction totals when the bot receives them. Telegram cannot supply earlier posts or look up a link. Group conversations stay private.
 
-X, Discord, Slack, Snapchat, Google Business Profile and WhatsApp Business do not support external post tracking. YouTube shows individual video results separately from cross-network comparisons.
+Discord, Slack, Snapchat, Google Business Profile and WhatsApp Business do not support external post tracking. YouTube shows individual video results separately from cross-network comparisons.
 
 </details>
 

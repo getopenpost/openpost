@@ -163,12 +163,18 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 		return s.handleSweep(ctx)
 	case JobTypeAccountSync, JobTypeExternalSync:
 		var input struct {
+			OnConnect bool   `json:"on_connect"`
 			AccountID string `json:"account_id"`
 		}
 		if err := json.Unmarshal([]byte(payload), &input); err != nil || strings.TrimSpace(input.AccountID) == "" {
 			return fmt.Errorf("decode analytics account job")
 		}
 		if jobType == JobTypeExternalSync {
+			if input.OnConnect {
+				if err := s.startExternalOnConnect(ctx, input.AccountID); err != nil {
+					return err
+				}
+			}
 			return s.syncExternal(ctx, input.AccountID)
 		}
 		return s.syncAccount(ctx, input.AccountID)
@@ -432,6 +438,10 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	if err != nil {
 		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
 	}
+	return s.syncAccountReports(ctx, account, adapter, token)
+}
+
+func (s *Service) syncAccountReports(ctx context.Context, account models.SocialAccount, adapter platform.AnalyticsAdapter, token string) error {
 	now := s.now()
 	request := platform.AccountAnalyticsRequest{
 		AccountID:            account.AccountID,
@@ -446,14 +456,42 @@ func (s *Service) syncAccount(ctx context.Context, accountID string) error {
 	}
 	values, metadata, err := fetchAccountMeasurements(ctx, adapter, token, request, account.Platform)
 	settle(err)
+	// LinkedIn's follower and post reports have independent permissions.
+	independent := account.Platform == "linkedin" && account.PublishingConnectionID == ""
 	if err != nil {
-		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
+		status, _, _ := classifyAnalyticsError(err)
+		if !independent || ctx.Err() != nil || status == platform.AnalyticsStatusRateLimited {
+			return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
+		}
 	}
-	dailyRows, err := fetchAccountDailyReportRows(ctx, adapter, token, request, now)
+	dailyRows, dailyErr := fetchAccountDailyReportRows(ctx, adapter, token, request, now)
+	if dailyErr != nil {
+		if independent && err == nil && len(values) > 0 {
+			if saveErr := s.recordSuccess(ctx, account, nil, values, metadata, accountCadence); saveErr != nil {
+				return saveErr
+			}
+		}
+		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, dailyErr)
+	}
 	if err != nil {
-		return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, err)
+		return s.savePartialLinkedInReport(ctx, account, adapter, dailyRows, now, err)
 	}
 	return s.recordSuccessWithDailyReports(ctx, account, nil, values, metadata, dailyRows, accountCadence)
+}
+
+func (s *Service) savePartialLinkedInReport(ctx context.Context, account models.SocialAccount, adapter platform.AnalyticsAdapter, dailyRows []platform.AccountDailyReportRow, now time.Time, cause error) error {
+	// A member with no follower reading still needs tomorrow's post report.
+	if status, _, _ := classifyAnalyticsError(cause); status == platform.AnalyticsStatusNotFound && len(dailyRows) > 0 {
+		return s.recordSuccessWithDailyReports(ctx, account, nil, nil, nil, dailyRows, accountCadence)
+	}
+	records, saveErr := prepareAccountDailyReportRows(account, dailyRows, now)
+	if saveErr != nil {
+		return saveErr
+	}
+	if saveErr := upsertAccountDailyReports(ctx, s.db, records); saveErr != nil {
+		return saveErr
+	}
+	return s.recordFailure(ctx, subjectAccount, account.ID, account, adapter, cause)
 }
 
 func (s *Service) isDirectXSyncDue(ctx context.Context, subjectType, subjectID string, account models.SocialAccount) (bool, error) {
@@ -679,6 +717,10 @@ func (s *Service) recordSuccessWithDailyReports(
 		return fmt.Errorf("load analytics sync state: %w", err)
 	}
 	streak, nextSyncAt := nextAnalyticsSyncSchedule(state, string(metricsJSON), metadataJSON, baseCadence, now)
+	// Follower counts may stay flat while new daily post data arrives.
+	if account.Platform == "linkedin" && len(dailyRecords) > 0 {
+		streak, nextSyncAt = 0, now.Add(baseCadence)
+	}
 
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
 		captureKey := subjectType + ":" + subjectID + ":" + now.Truncate(time.Minute).Format(time.RFC3339)

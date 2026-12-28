@@ -19,7 +19,12 @@ const contentTypeExternal = "external"
 // A reconnect can change account IDs. Only match across connections where
 // provider post IDs are network-wide. Keep channel and instance IDs local.
 const deliveryScope = `sender.workspace_id = e.workspace_id AND sender.platform = e.platform
-		AND (sender.id = e.social_account_id OR e.platform IN ('facebook','threads','instagram','linkedin'))
+		AND (sender.id = e.social_account_id
+      OR e.platform IN ('facebook','threads','instagram','linkedin','x','pinterest','youtube','tiktok','bluesky')
+      OR (e.platform IN ('mastodon','pixelfed','peertube','lemmy','piefed') AND sender.instance_url <> ''
+          AND EXISTS (SELECT 1 FROM social_accounts reader WHERE reader.id=e.social_account_id
+              AND reader.workspace_id=sender.workspace_id AND reader.platform=sender.platform
+              AND reader.instance_url=sender.instance_url AND reader.account_id=sender.account_id)))
 		AND own.status = 'published'`
 
 // Match both the root and individual thread posts. Use the same rule for
@@ -51,6 +56,7 @@ func contentPost(item ContentOverview) postRef {
 }
 
 type externalPostRow struct {
+	IsStory            bool      `bun:"is_story"`
 	ID                 string    `bun:"id"`
 	SocialAccountID    string    `bun:"social_account_id"`
 	Platform           string    `bun:"platform"`
@@ -97,13 +103,15 @@ func (s *Service) loadExternalContent(
 ) ([]ContentOverview, error) {
 	var rows []externalPostRow
 	query := s.db.NewSelect().TableExpr("analytics_external_posts AS e").
-		Column("e.id", "e.social_account_id", "e.platform", "e.title", "e.excerpt", "e.external_url", "e.status", "e.error_code", "e.published_at", "e.last_success_at", "e.next_sync_at").
-		ColumnExpr("e.metrics_json::text AS metrics_json, e.metric_metadata_json::text AS metric_metadata_json").
+		Column("e.id", "e.is_story", "e.platform", "e.title", "e.excerpt", "e.external_url", "e.status", "e.error_code", "e.published_at", "e.last_success_at", "e.next_sync_at").
+		ColumnExpr("e.metrics_json::text AS metrics_json, e.metric_metadata_json::text AS metric_metadata_json, COALESCE(o.owner_id, e.social_account_id) AS social_account_id").
+		Join("LEFT JOIN ("+reconnectedPosts+") o ON o.id = e.id", &trendQueryArgs{Workspace: workspaceID}).
+		Where("(o.post_id IS NULL OR o.post_id = e.id)").
 		Where("e.workspace_id = ?", workspaceID).
 		Where("e.published_at >= ? AND e.published_at < ?", start, end).
 		Where(notDeliveredByOpenPost)
 	if len(accountIDs) > 0 {
-		query = query.Where("e.social_account_id IN (?)", bun.List(accountIDs))
+		query = query.Where("COALESCE(o.owner_id, e.social_account_id) IN (?)", bun.List(accountIDs))
 	}
 	if err := query.Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load external analytics posts: %w", err)
@@ -125,6 +133,17 @@ func buildExternalContent(row externalPostRow, account models.SocialAccount, now
 		PublishedAt: row.PublishedAt, Status: row.Status, ErrorCode: row.ErrorCode,
 		CollectedAt: row.LastSuccessAt, LastSyncedAt: row.LastSuccessAt, NextSyncAt: row.NextSyncAt,
 		Stale: analyticsStateStale(models.AnalyticsSyncState{LastSuccessAt: row.LastSuccessAt, NextSyncAt: row.NextSyncAt}, now),
+	}
+	if row.IsStory {
+		item.ContentProfile = models.ContentProfileStory
+		// Expired Stories keep their final observation. No future attempt
+		// can fill a missing result or refresh an earlier measurement.
+		if !row.PublishedAt.Add(24 * time.Hour).After(now) {
+			item.NextSyncAt, item.Stale = time.Time{}, false
+			if row.LastSuccessAt.IsZero() && item.Status == string(platform.AnalyticsStatusPending) {
+				item.Status = string(platform.AnalyticsStatusNotFound)
+			}
+		}
 	}
 	if row.Platform == "telegram" {
 		item.NextSyncAt, item.Stale = time.Time{}, false
@@ -176,27 +195,29 @@ func (s *Service) loadExternalTimelinePosts(ctx context.Context, workspaceID str
 // holds everything it ever got. Only a reading from the day the post was
 // published says what that day brought; any other first reading is a baseline.
 const externalTrendQuery = `
-WITH daily AS (
-	SELECT DISTINCT ON (s.external_post_id COLLATE "C", d.local_day) s.external_post_id, s.metrics_json, s.metric_metadata_json,
+WITH tracked AS (` + reconnectedPosts + `), daily AS (
+	SELECT DISTINCT ON (COALESCE(t.post_id, s.external_post_id) COLLATE "C", d.local_day) COALESCE(t.post_id, s.external_post_id) AS external_post_id, s.metrics_json, s.metric_metadata_json,
 		s.captured_at, d.local_day
 	FROM analytics_external_snapshots AS s
+	LEFT JOIN tracked t ON t.id = s.external_post_id
 	CROSS JOIN LATERAL (SELECT (s.captured_at AT TIME ZONE ?tz)::date AS local_day) AS d
 	WHERE s.workspace_id = ?workspace AND s.platform <> 'youtube' AND s.captured_at >= ?start AND s.captured_at < ?end
-		AND (cardinality(?accounts::text[]) = 0 OR s.social_account_id = ANY(?accounts::text[]))
-	ORDER BY s.external_post_id COLLATE "C", d.local_day, s.captured_at DESC, s.id COLLATE "C" DESC
+		AND (cardinality(?accounts::text[]) = 0 OR COALESCE(t.owner_id, s.social_account_id) = ANY(?accounts::text[]))
+	ORDER BY COALESCE(t.post_id, s.external_post_id) COLLATE "C", d.local_day, s.captured_at DESC, s.id COLLATE "C" DESC
 ), measured AS (
 	-- Prefer the last reading before the range. If tracking began later,
 	-- keep the opening reading when the first day has more than one.
 	SELECT r.external_post_id, b.metrics_json, b.metric_metadata_json, b.captured_at, NULL::date AS local_day
 	FROM (SELECT external_post_id, min(captured_at) AS first_close FROM daily GROUP BY external_post_id) AS r
 	JOIN analytics_external_posts AS e ON e.id = r.external_post_id
+	LEFT JOIN tracked t ON t.id = r.external_post_id
 	CROSS JOIN LATERAL (
 		(SELECT p.metrics_json, p.metric_metadata_json, p.captured_at FROM analytics_external_snapshots AS p
-		 WHERE p.external_post_id = r.external_post_id AND p.workspace_id = ?workspace AND p.captured_at < ?start
+		 WHERE p.external_post_id = ANY(COALESCE(t.member_ids, ARRAY[r.external_post_id])) AND p.workspace_id = ?workspace AND p.captured_at < ?start
 		 ORDER BY p.captured_at DESC, p.id COLLATE "C" DESC LIMIT 1)
 		UNION ALL
 		(SELECT p.metrics_json, p.metric_metadata_json, p.captured_at FROM analytics_external_snapshots AS p
-		 WHERE p.external_post_id = r.external_post_id AND p.workspace_id = ?workspace
+		 WHERE p.external_post_id = ANY(COALESCE(t.member_ids, ARRAY[r.external_post_id])) AND p.workspace_id = ?workspace
 			AND p.captured_at >= ?start AND p.captured_at < r.first_close
 			AND (e.published_at < ?start OR (e.published_at AT TIME ZONE ?tz)::date <> (r.first_close AT TIME ZONE ?tz)::date)
 		 ORDER BY p.captured_at, p.id COLLATE "C" LIMIT 1)
@@ -205,7 +226,7 @@ WITH daily AS (
 	UNION ALL
 	SELECT external_post_id, metrics_json, metric_metadata_json, captured_at, local_day FROM daily
 )
-SELECT e.id AS external_post_id, e.social_account_id, e.platform, e.published_at,
+SELECT e.id AS external_post_id, COALESCE(t.owner_id, e.social_account_id) AS social_account_id, e.platform, e.published_at,
 	m.metrics_json::text AS metrics_json, m.metric_metadata_json::text AS metric_metadata_json,
 	(m.local_day IS NULL OR (
 		m.local_day <> (e.published_at AT TIME ZONE ?tz)::date
@@ -215,7 +236,8 @@ SELECT e.id AS external_post_id, e.social_account_id, e.platform, e.published_at
 	COALESCE(a.account_username, '') AS account_username
 FROM measured AS m
 JOIN analytics_external_posts AS e ON e.id = m.external_post_id AND e.workspace_id = ?workspace
-LEFT JOIN social_accounts AS a ON a.id = e.social_account_id
+LEFT JOIN tracked t ON t.id = e.id
+LEFT JOIN social_accounts AS a ON a.id = COALESCE(t.owner_id, e.social_account_id)
 WHERE ` + notDeliveredByOpenPost + `
 ORDER BY e.id COLLATE "C", m.captured_at`
 

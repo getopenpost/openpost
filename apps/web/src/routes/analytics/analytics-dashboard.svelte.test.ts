@@ -62,6 +62,69 @@ afterEach(() => {
 	workspaceCtx.currentWorkspace = null;
 });
 
+it('keeps recorded history filterable after the last account disconnects', async () => {
+	await page.viewport(920, 820);
+	// SAFETY: AnalyticsDashboard only needs the ID of this historical workspace.
+	workspaceCtx.currentWorkspace = { id: 'history' } as Workspace;
+	vi.spyOn(queryAPI, 'listSocialSets').mockResolvedValue([]);
+	const missing = { value: 0, measured: 0 };
+	const visibility = { value: 38, measured: 1 };
+	const overview: Partial<AnalyticsOverview> = {
+		accounts: [],
+		content: [],
+		content_total: 0,
+		summary: {
+			visibility,
+			followers: missing,
+			engagement: missing,
+			views: missing,
+			impressions: missing,
+			reach: missing,
+			published: 1,
+			follower_scope: 'account_wide'
+		},
+		performance: [
+			{
+				account_id: 'old',
+				username: 'rosa',
+				platform: 'threads',
+				status: 'inactive',
+				published: 1,
+				publication_count: 1,
+				visibility,
+				engagement: missing
+			}
+		],
+		period_totals: { visibility: { value: 38 }, engagement: { value: 0 } },
+		trends: {
+			visibility: [
+				{
+					date: '2026-12-25',
+					value: 38,
+					items: [{ account_id: 'old', key: 'old', label: 'rosa', platform: 'threads', value: 38 }]
+				}
+			],
+			engagement: [],
+			views: [],
+			followers: []
+		}
+	};
+	// SAFETY: This fixture includes the fields used for historical account totals.
+	const read = vi
+		.spyOn(analyticsQueryAPI, 'getAnalyticsOverview')
+		.mockResolvedValue(overview as AnalyticsOverview);
+	const screen = await render(
+		AnalyticsDashboard,
+		{},
+		{ wrapper: QueryClientProvider, wrapperProps: { client: new QueryClient() } }
+	);
+	await expect.element(screen.getByTestId('analytics-tile-visibility')).toHaveTextContent('38');
+	await screen.getByRole('button', { name: /Show only .*rosa.*Inactive/i }).click();
+	await expect.poll(() => read.mock.calls.at(-1)?.[1].accountIds).toEqual(['old']);
+	await expect.element(screen.getByTestId('composer-account-control')).toBeVisible();
+	expect(screen.getByTestId('analytics-refresh').elements()).toHaveLength(0);
+});
+
 it('switches from combined measurements to one channel’s reported days and back', async () => {
 	await page.viewport(1120, 900);
 	// SAFETY: AnalyticsDashboard reads only workspaceCtx.currentWorkspace.id in this test fixture.

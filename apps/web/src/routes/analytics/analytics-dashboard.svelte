@@ -178,9 +178,7 @@
 			account_username: account.username,
 			account_avatar_url: account.avatar_url ?? '',
 			slug: '',
-			alias: account.inactive
-				? `${accountName(account)} · ${m.settings_member_status_inactive()}`
-				: undefined
+			alias: account.inactive ? filterAccountName(account) : undefined
 		}))
 	);
 	function selectAccounts(ids: string[]) {
@@ -282,7 +280,7 @@
 		if (queryAccountIDs.length === 0) return m.common_all_accounts();
 		const only = filterAccounts.find((account) => account.id === queryAccountIDs[0]);
 		return queryAccountIDs.length === 1 && only
-			? accountName(only)
+			? filterAccountName(only)
 			: m.analytics_account_total({ count: queryAccountIDs.length });
 	});
 	const singleAccountID = $derived(
@@ -597,6 +595,11 @@
 		return formatSocialAccountName(account.username, account.platform) || account.platform;
 	}
 
+	function filterAccountName(account: FilterAccount) {
+		const name = accountName(account);
+		return account.inactive ? `${name} · ${m.settings_member_status_inactive()}` : name;
+	}
+
 	/** What can be done with a published post, beside opening it. */
 	function postEntries(item: AnalyticsContent): ObjectMenuEntry[] {
 		const id = item.rendition_id ?? '';
@@ -660,7 +663,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 </svelte:head>
 
 {#snippet actions()}
-	{#if accounts.length > 0}
+	{#if filterAccounts.length > 0}
 		<div class="flex min-w-0 flex-1 items-center gap-2 sm:justify-end">
 			<Button href={resolveAppPath('/analytics/week')} variant="outline" class="shrink-0"
 				>{m.week_title()}</Button
@@ -713,15 +716,17 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 {/snippet}
 
 {#snippet externalPosts()}
-	<Button
-		variant="outline"
-		size="sm"
-		aria-haspopup="dialog"
-		data-testid="analytics-external-posts"
-		onclick={() => (externalPostsOpen = true)}
-	>
-		{m.external_posts_open()}
-	</Button>
+	{#if accounts.length > 0}
+		<Button
+			variant="outline"
+			size="sm"
+			aria-haspopup="dialog"
+			data-testid="analytics-external-posts"
+			onclick={() => (externalPostsOpen = true)}
+		>
+			{m.external_posts_open()}
+		</Button>
+	{/if}
 {/snippet}
 
 {#if externalPostsPart.component}
@@ -772,7 +777,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 				<Button variant="outline" size="sm" onclick={retryReads}>{m.common_retry()}</Button>
 			{/snippet}
 		</InlineNotice>
-	{:else if accounts.length === 0 || !overview}
+	{:else if filterAccounts.length === 0 || !overview}
 		<EmptyState
 			themeIconRole="users"
 			title={m.analytics_no_accounts_title()}
@@ -870,6 +875,8 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 						formatValue={formatCompactCount}
 					/>
 				{/if}
+			{:else if scopedAccounts.length === 0}
+				<p class="text-sm text-muted-foreground">{m.analytics_daily_empty()}</p>
 			{:else}
 				<EmptyState
 					themeIconRole="analytics"
@@ -905,6 +912,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 					/>
 					<Networks
 						daily={Boolean(dailyReport)}
+						filtered={queryAccountIDs.length > 0}
 						performance={overview.performance ?? []}
 						{accounts}
 						values={accountValues}
@@ -918,7 +926,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 				<div class="flex justify-center">{@render externalPosts()}</div>
 			{/if}
 
-			{#if dailyReport || hasMeasurements}
+			{#if scopedAccounts.length > 0 && (dailyReport || hasMeasurements)}
 				<div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
 					{#if overview.last_synced_at && Date.parse(overview.last_synced_at) > 0}
 						<span

@@ -42,12 +42,21 @@ func (l *LinkedInAdapter) AnalyticsSupportForAccount(input AnalyticsAccountConte
 			ContentUnavailable: "LinkedIn member analytics require Community Management API access for this OpenPost installation.",
 		}
 	}
+	accountScope := linkedinScopeMemberProfileAnalytics
+	if linkedinPostsOnly(input.GrantedScopes) {
+		accountScope = linkedinScopeMemberPostAnalytics
+	}
 	return AnalyticsSupport{
 		Account:               true,
 		Content:               true,
-		AccountRequiredScopes: []string{linkedinScopeMemberProfileAnalytics},
+		AccountRequiredScopes: []string{accountScope},
 		ContentRequiredScopes: []string{linkedinScopeMemberPostAnalytics},
 	}
+}
+
+func linkedinPostsOnly(scopes string) bool {
+	return len(MissingAnalyticsScopes(scopes, []string{linkedinScopeMemberPostAnalytics})) == 0 &&
+		len(MissingAnalyticsScopes(scopes, []string{linkedinScopeMemberProfileAnalytics})) != 0
 }
 
 func linkedinCommunityManagementUnavailable() AnalyticsSupport {
@@ -72,6 +81,9 @@ func linkedinAnalyticsAccountType(accountID string, capabilityState map[string]s
 func (l *LinkedInAdapter) FetchAccountAnalytics(ctx context.Context, accessToken string, input AccountAnalyticsRequest) (AnalyticsValues, error) {
 	if linkedinAnalyticsAccountType(input.AccountID, input.CapabilityState) == "organization" {
 		return fetchLinkedInOrganizationFollowers(ctx, accessToken, linkedInAuthorURN(input.AccountID))
+	}
+	if linkedinPostsOnly(strings.Join(input.GrantedScopes, " ")) {
+		return nil, nil
 	}
 	return fetchLinkedInMemberFollowers(ctx, accessToken)
 }

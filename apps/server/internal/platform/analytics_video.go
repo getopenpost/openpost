@@ -76,60 +76,55 @@ func (t *TikTokAdapter) FetchContentAnalytics(ctx context.Context, accessToken s
 	if len(ids) == 0 {
 		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "missing_external_id")
 	}
-	total := AnalyticsValues{}
-	found := 0
-	for start := 0; start < len(ids); start += 20 {
-		end := min(start+20, len(ids))
-		body, err := DoJSON(ctx, http.MethodPost, tiktokVideoQueryURL, map[string]any{
-			"filters": map[string]any{"video_ids": ids[start:end]},
-		}, map[string]string{
-			headerAuthorization: bearerPrefix + accessToken,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("tiktok content analytics: %w", err)
-		}
-		var response struct {
-			Data struct {
-				Videos []struct {
-					ID           string `json:"id"`
-					LikeCount    *int64 `json:"like_count"`
-					CommentCount *int64 `json:"comment_count"`
-					ShareCount   *int64 `json:"share_count"`
-					ViewCount    *int64 `json:"view_count"`
-				} `json:"videos"`
-			} `json:"data"`
-			Error tiktokAPIError `json:"error"`
-		}
-		if err := json.Unmarshal(body, &response); err != nil {
-			return nil, fmt.Errorf("decoding tiktok content analytics: %w", err)
-		}
-		if response.Error.Code != "" && response.Error.Code != "ok" {
-			return nil, tiktokAnalyticsError(response.Error.Code)
-		}
-		pending := make(map[string]bool, end-start)
-		for _, id := range ids[start:end] {
-			pending[id] = true
-		}
-		for _, video := range response.Data.Videos {
-			id := video.ID
-			if id == "" && end-start == 1 && len(response.Data.Videos) == 1 {
-				id = ids[start]
-			}
-			if !pending[id] {
-				continue
-			}
-			delete(pending, id)
-			found++
-			addOptionalMetric(total, MetricLikes, video.LikeCount)
-			addOptionalMetric(total, MetricComments, video.CommentCount)
-			addOptionalMetric(total, MetricShares, video.ShareCount)
-			addOptionalMetric(total, MetricViews, video.ViewCount)
-		}
+	return aggregateContentAnalytics(ctx, t, accessToken, ids)
+}
+
+func (*TikTokAdapter) ContentAnalyticsBatchSize() int { return 20 }
+
+func (t *TikTokAdapter) FetchContentAnalyticsBatch(ctx context.Context, accessToken string, ids []string) (map[string]AnalyticsValues, error) {
+	if len(ids) == 0 || len(ids) > t.ContentAnalyticsBatchSize() {
+		return nil, NewAnalyticsError(AnalyticsStatusFailed, "invalid_batch_size")
 	}
-	if found == 0 {
-		return nil, NewAnalyticsError(AnalyticsStatusNotFound, "content_not_found")
+	body, err := DoJSON(ctx, http.MethodPost, tiktokVideoQueryURL, map[string]any{
+		"filters": map[string]any{"video_ids": ids},
+	}, map[string]string{
+		headerAuthorization: bearerPrefix + accessToken,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("tiktok content analytics: %w", err)
 	}
-	return total, nil
+	var response struct {
+		Data struct {
+			Videos []struct {
+				ID           string `json:"id"`
+				LikeCount    *int64 `json:"like_count"`
+				CommentCount *int64 `json:"comment_count"`
+				ShareCount   *int64 `json:"share_count"`
+				ViewCount    *int64 `json:"view_count"`
+			} `json:"videos"`
+		} `json:"data"`
+		Error tiktokAPIError `json:"error"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return nil, fmt.Errorf("decoding tiktok content analytics: %w", err)
+	}
+	if response.Error.Code != "" && response.Error.Code != "ok" {
+		return nil, tiktokAnalyticsError(response.Error.Code)
+	}
+	results := make(map[string]AnalyticsValues, len(ids))
+	for _, video := range response.Data.Videos {
+		id, ok := matchAnalyticsID(ids, results, video.ID, len(response.Data.Videos))
+		if !ok {
+			continue
+		}
+		values := AnalyticsValues{}
+		addOptionalMetric(values, MetricLikes, video.LikeCount)
+		addOptionalMetric(values, MetricComments, video.CommentCount)
+		addOptionalMetric(values, MetricShares, video.ShareCount)
+		addOptionalMetric(values, MetricViews, video.ViewCount)
+		results[id] = values
+	}
+	return results, nil
 }
 
 func tiktokAnalyticsError(code string) error {

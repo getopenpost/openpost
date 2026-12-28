@@ -58,21 +58,22 @@ type dayGains struct {
 // Rows are ordered per rendition with the baseline first. IDs sort as bytes,
 // because comparing them by the rules of a language took most of the query.
 const renditionTrendQuery = `
-WITH daily AS (
+WITH owners AS (` + overviewOwners + `), daily AS (
 	SELECT DISTINCT ON (s.rendition_id COLLATE "C", local_day) s.rendition_id, s.publication_id, s.social_account_id,
 		s.platform, s.metrics_json, s.metric_metadata_json, s.captured_at, local_day
 	FROM analytics_rendition_snapshots AS s
+	JOIN owners o ON o.id = s.social_account_id
 	CROSS JOIN LATERAL (SELECT (s.captured_at AT TIME ZONE ?tz)::date AS local_day) AS d
 	WHERE s.workspace_id = ?workspace AND s.platform <> 'youtube' AND s.captured_at >= ?start AND s.captured_at < ?end
-		AND (cardinality(?accounts::text[]) = 0 OR s.social_account_id = ANY(?accounts::text[]))
+		AND (cardinality(?accounts::text[]) = 0 OR o.owner_id = ANY(?accounts::text[]))
 	ORDER BY s.rendition_id COLLATE "C", local_day, s.captured_at DESC, s.id COLLATE "C" DESC
 ), baseline AS (
 	SELECT b.*
-	FROM (SELECT DISTINCT rendition_id FROM daily) AS r
+	FROM (SELECT DISTINCT d.rendition_id, o.owner_id FROM daily d JOIN owners o ON o.id = d.social_account_id) AS r
 	CROSS JOIN LATERAL (
 		SELECT * FROM analytics_rendition_snapshots AS p
 		WHERE p.rendition_id = r.rendition_id AND p.workspace_id = ?workspace AND p.captured_at < ?start
-			AND (cardinality(?accounts::text[]) = 0 OR p.social_account_id = ANY(?accounts::text[]))
+			AND p.social_account_id IN (SELECT id FROM owners WHERE owner_id = r.owner_id)
 		ORDER BY p.captured_at DESC, p.id DESC
 		LIMIT 1
 	) AS b
@@ -85,13 +86,14 @@ WITH daily AS (
 		captured_at, false, to_char(local_day, 'YYYY-MM-DD')
 	FROM daily
 )
-SELECT m.rendition_id, m.publication_id, m.social_account_id, m.platform,
+SELECT m.rendition_id, m.publication_id, o.owner_id AS social_account_id, m.platform,
 	m.metrics_json::text AS metrics_json, m.metric_metadata_json::text AS metric_metadata_json, m.baseline, m.day,
 	COALESCE(p.actual_run_at, p.updated_at) AS published_at,
 	COALESCE(a.account_username, '') AS account_username
 FROM measured AS m
 LEFT JOIN publications AS p ON p.id = m.publication_id
-LEFT JOIN social_accounts AS a ON a.id = m.social_account_id
+JOIN owners o ON o.id = m.social_account_id
+LEFT JOIN social_accounts AS a ON a.id = o.owner_id
 ORDER BY m.rendition_id COLLATE "C", m.captured_at`
 
 func (s *Service) loadDailyContentTrends(

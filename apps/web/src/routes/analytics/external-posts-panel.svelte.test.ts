@@ -38,7 +38,10 @@ afterEach(() => {
 	document.documentElement.dir = 'ltr';
 });
 
-function show(state: ExternalAnalyticsState, props: { canEdit?: boolean } = {}) {
+function show(
+	state: ExternalAnalyticsState,
+	props: { canEdit?: boolean; accounts?: { id: string; label: string }[] } = {}
+) {
 	vi.spyOn(externalAnalyticsAPI, 'read').mockImplementation(async (_, id) => ({
 		...state,
 		account_id: id
@@ -73,6 +76,8 @@ it('starts tracking with the chosen history and shows how much is measured', asy
 	});
 	await expect.element(page.getByText('Looking for posts…')).toBeVisible();
 	await expect.element(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+	await expect.element(page.getByText('Without metrics')).toBeVisible();
+	await expect.element(page.getByText('7', { exact: true })).toBeVisible();
 });
 
 it('offers only future posts on channels that send updates', async () => {
@@ -215,4 +220,40 @@ it('polls only while a check can still bring something', () => {
 		})
 	).toBe(5_000);
 	expect(externalPollInterval({ ...found, supported: false })).toBe(false);
+});
+
+it('distinguishes LinkedIn app approval from an expired connection', async () => {
+	await page.viewport(390, 760);
+	show({ ...off, supported: false, reason: 'linkedin_member_access' });
+	await expect.element(page.getByText(/LinkedIn requires separate approval/)).toBeVisible();
+	expect(page.getByRole('textbox').elements()).toHaveLength(0);
+});
+
+it('requires a separate decision before enabling paid X reads', async () => {
+	await page.viewport(390, 760);
+	document.documentElement.classList.add('dark');
+	try {
+		const configure = vi
+			.spyOn(externalAnalyticsAPI, 'configure')
+			.mockResolvedValue({ ...found, metered: true });
+		show({ ...off, metered: true }, { accounts: [{ id: 'x', label: 'Harbour Notes · X' }] });
+		expect(page.getByRole('textbox').elements()).toHaveLength(0);
+		const choose = async () => {
+			await page.getByRole('button', { name: 'What to include' }).click();
+			await page.getByRole('option', { name: 'Last 90 days and new posts' }).click();
+		};
+		await choose();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		expect(configure).not.toHaveBeenCalled();
+		await choose();
+		await page.getByRole('button', { name: 'Enable paid reads' }).click();
+		expect(configure).toHaveBeenCalledWith('workspace', 'x', {
+			enabled: true,
+			automatic: true,
+			history_days: 90,
+			allow_paid_reads: true
+		});
+	} finally {
+		document.documentElement.classList.remove('dark');
+	}
 });

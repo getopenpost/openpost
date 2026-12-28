@@ -18,7 +18,7 @@ type Schemas = components['schemas'];
 export type ExternalAnalyticsState = Schemas['ExternalAnalyticsState'];
 export type ExternalAnalyticsChange = Pick<
 	Schemas['ConfigureExternalAnalyticsInputBody'],
-	'enabled' | 'automatic' | 'history_days'
+	'enabled' | 'automatic' | 'history_days' | 'allow_paid_reads'
 >;
 
 export const externalAnalyticsAPI = {

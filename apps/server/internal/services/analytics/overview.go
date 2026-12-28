@@ -285,6 +285,12 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	if err != nil {
 		return Overview{}, err
 	}
+	// The cursor remains bound to the exact filters the caller supplied.
+	pageOptions := options
+	options.AccountIDs, err = s.overviewFilterOwners(ctx, workspaceID, options.AccountIDs)
+	if err != nil {
+		return Overview{}, err
+	}
 	// These reads do not depend on each other, so the page waits for the
 	// slowest one instead of all of them in turn.
 	var (
@@ -372,7 +378,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	result.Summary.Followers = selectedFollowerSummary(comparableAccounts)
 	result.Summary.FollowerScope = "account_wide"
 
-	page := overviewPage{workspaceID: workspaceID, days: days, options: options, now: now, all: allContent, comparable: comparableContent}
+	page := overviewPage{workspaceID: workspaceID, days: days, options: pageOptions, now: now, all: allContent, comparable: comparableContent}
 	if err := s.addContentPage(ctx, page, &result); err != nil {
 		return Overview{}, err
 	}
@@ -537,9 +543,10 @@ func (s *Service) loadOverviewStates(
 // without metadata ({}) use the legacy meaning of "followers", which is the
 // same (see platform.LegacyAnalyticsMetricMetadata).
 const followerHistoryQuery = `
-SELECT DISTINCT ON (s.social_account_id, d.local_day)
-	s.social_account_id, to_char(d.local_day, 'YYYY-MM-DD') AS day, (s.metrics_json->>'followers')::bigint AS followers
+SELECT DISTINCT ON (o.owner_id, d.local_day)
+	o.owner_id AS social_account_id, to_char(d.local_day, 'YYYY-MM-DD') AS day, (s.metrics_json->>'followers')::bigint AS followers
 FROM analytics_account_snapshots AS s
+JOIN (` + overviewOwners + `) o ON o.id = s.social_account_id
 CROSS JOIN LATERAL (SELECT (s.captured_at AT TIME ZONE ?tz)::date AS local_day) AS d
 WHERE s.workspace_id = ?workspace AND s.captured_at >= ?start AND s.captured_at < ?end
 	AND jsonb_typeof(s.metrics_json->'followers') = 'number'
@@ -547,7 +554,7 @@ WHERE s.workspace_id = ?workspace AND s.captured_at >= ?start AND s.captured_at 
 	AND (s.metric_metadata_json = '{}'::jsonb OR (
 		s.metric_metadata_json->'followers'->>'unit' = 'count'
 		AND s.metric_metadata_json->'followers'->>'aggregation' = 'current_snapshot'))
-ORDER BY s.social_account_id, d.local_day, s.captured_at DESC, s.id DESC`
+ORDER BY o.owner_id, d.local_day, s.captured_at DESC, s.id DESC`
 
 // loadFollowerHistory returns each account's daily follower series in
 // ascending local-day order.
@@ -923,7 +930,9 @@ func (s *Service) loadManagedContent(
 ) ([]ContentOverview, error) {
 	var renditions []models.Rendition
 	query := s.db.NewSelect().Model(&renditions).
-		Column("rendition.id", "rendition.publication_id", "rendition.social_account_id", "rendition.platform", "rendition.profile", "rendition.external_url", "rendition.remote_unavailable_at").
+		Column("rendition.id", "rendition.publication_id", "rendition.platform", "rendition.profile", "rendition.external_url", "rendition.remote_unavailable_at").
+		ColumnExpr("o.owner_id AS social_account_id").
+		Join("JOIN ("+overviewOwners+") o ON o.id = rendition.social_account_id", &trendQueryArgs{Workspace: workspaceID}).
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Where("publication.workspace_id = ?", workspaceID).
 		Where("publication.status = ?", models.PublicationStatusPublished).
@@ -931,7 +940,7 @@ func (s *Service) loadManagedContent(
 		Where("COALESCE(publication.actual_run_at, publication.updated_at) >= ?", start).
 		Where("COALESCE(publication.actual_run_at, publication.updated_at) < ?", end)
 	if len(accountIDs) > 0 {
-		query = query.Where("rendition.social_account_id IN (?)", bun.List(accountIDs))
+		query = query.Where("o.owner_id IN (?)", bun.List(accountIDs))
 	}
 	if err := query.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("load managed whole-account content: %w", err)

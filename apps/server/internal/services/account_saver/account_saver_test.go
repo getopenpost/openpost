@@ -236,6 +236,9 @@ func TestNewAccountsStartWithAnalyticsAndInbox(t *testing.T) {
 	x, err := saver.SaveAccountFromInput(ctx, SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "x", AccountID: "x-user", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "token"}})
 	require.NoError(t, err)
 	require.Empty(t, storedFeatures(t, db, x.ID))
+	var jobs []string
+	require.NoError(t, db.NewRaw(`SELECT payload::jsonb->>'account_id' FROM jobs WHERE type='analytics_external_sync' AND (payload::jsonb->>'on_connect')::boolean`).Scan(ctx, &jobs))
+	require.Equal(t, []string{account.ID}, jobs)
 }
 
 func TestNewPublishingAccountsStartWithAnalyticsAndInbox(t *testing.T) {

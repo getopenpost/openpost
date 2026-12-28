@@ -501,3 +501,36 @@ func TestSyncAccountDailyNotFoundKeepsLifetimeSnapshotAndRetrySchedule(t *testin
 	require.Equal(t, string(platform.AnalyticsStatusOK), state.Status)
 	require.False(t, state.NextSyncAt.IsZero(), "404 from daily report must not permanently stop account syncs")
 }
+
+func TestIndependentLinkedInReports(t *testing.T) {
+	ctx := t.Context()
+	s, a, _ := historyFixture(t)
+	a.Platform = "linkedin"
+	_, err := s.db.NewUpdate().Model(&a).Column("platform").WherePK().Exec(ctx)
+	require.NoError(t, err)
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	adapter := &fakeDailyAnalyticsAdapter{fakeAnalyticsAdapter: fakeAnalyticsAdapter{support: platform.AnalyticsSupport{Account: true}, account: platform.AnalyticsValues{platform.MetricFollowers: 123}}, dailyErr: platform.NewAnalyticsError(platform.AnalyticsStatusFailed, "bad_daily")}
+	s.SetProvider("linkedin", adapter)
+	require.NoError(t, s.syncAccount(ctx, a.ID))
+	var followers int
+	require.NoError(t, s.db.NewRaw("SELECT (metrics_json->>'followers')::int FROM analytics_account_snapshots").Scan(ctx, &followers))
+	require.Equal(t, 123, followers)
+	now = now.Add(24 * time.Hour)
+	adapter.dailyErr = nil
+	adapter.accountErr = platform.NewAnalyticsError(platform.AnalyticsStatusFailed, "bad_followers")
+	start, end := now.Add(-34*time.Hour), now.Add(-10*time.Hour)
+	adapter.dailyRows = []platform.AccountDailyReportRow{{Date: "2026-12-10", Measurements: platform.AnalyticsMeasurements{platform.MetricImpressions: {Value: 76, AnalyticsMetricMetadata: platform.AnalyticsMetricMetadata{Unit: platform.AnalyticsMetricUnitCount, Aggregation: platform.AnalyticsMetricAggregationReportingPeriodTotal, PeriodStart: &start, PeriodEnd: &end}}}}}
+	require.NoError(t, s.syncAccount(ctx, a.ID))
+	var reports []models.AnalyticsAccountDailyReport
+	require.NoError(t, s.db.NewSelect().Model(&reports).Scan(ctx))
+	require.Len(t, reports, 1)
+	require.JSONEq(t, `{"impressions":76}`, reports[0].MetricsJSON)
+	now = now.Add(24 * time.Hour)
+	adapter.accountErr = platform.NewAnalyticsError(platform.AnalyticsStatusNotFound, "no_followers")
+	require.NoError(t, s.syncAccount(ctx, a.ID))
+	state, err := s.loadState(ctx, subjectAccount, a.ID)
+	require.NoError(t, err)
+	require.NotNil(t, state)
+	require.True(t, state.NextSyncAt.Equal(now.Add(24*time.Hour)))
+}

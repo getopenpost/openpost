@@ -10333,6 +10333,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/ConfigureExternalAnalyticsInputBody.json
              */
             readonly $schema?: string;
+            /** @description Explicit consent to use the workspace X read budget. Required to enable tracking on direct X accounts. */
+            allow_paid_reads?: boolean;
             automatic: boolean;
             enabled: boolean;
             /**
@@ -12530,6 +12532,8 @@ export interface components {
             links: components["schemas"]["ExternalAnalyticsLink"][];
             /** Format: int64 */
             measured: number;
+            /** @description This account needs explicit approval for paid timeline reads and cannot track individual links. */
+            metered?: boolean;
             /** Format: date-time */
             next_scan_at?: string;
             reason?: string;

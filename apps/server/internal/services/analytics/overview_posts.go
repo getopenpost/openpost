@@ -11,7 +11,6 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
-	"github.com/uptrace/bun"
 )
 
 const (
@@ -96,7 +95,7 @@ func (s *Service) measuredBefore(ctx context.Context, workspaceID string, at tim
 			Where("platform <> 'youtube'").
 			Where("captured_at <= ?", at)
 		if len(accountIDs) > 0 {
-			query = query.Where("social_account_id IN (?)", bun.List(accountIDs))
+			query = query.Where("social_account_id IN (SELECT id FROM ("+overviewOwners+") o WHERE owner_id = ANY(?accounts::text[]))", &trendQueryArgs{Workspace: workspaceID, Accounts: accountIDs})
 		}
 		// Newest first makes PostgreSQL walk the time index instead of the table.
 		covered, err := s.db.NewSelect().TableExpr("(?) AS measured", query.Order("captured_at DESC").Limit(1)).Exists(ctx)

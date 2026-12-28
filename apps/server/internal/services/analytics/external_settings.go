@@ -27,9 +27,10 @@ var (
 )
 
 type ExternalAnalyticsChange struct {
-	Enabled     bool `json:"enabled"`
-	Automatic   bool `json:"automatic"`
-	HistoryDays int  `json:"history_days" enum:"-1,0,30,90,365" doc:"-1 for all available history, 0 to start now, or the number of past days"`
+	AllowPaidReads bool `json:"allow_paid_reads,omitempty" doc:"Explicit consent to use the workspace X read budget. Required to enable tracking on direct X accounts."`
+	Enabled        bool `json:"enabled"`
+	Automatic      bool `json:"automatic"`
+	HistoryDays    int  `json:"history_days" enum:"-1,0,30,90,365" doc:"-1 for all available history, 0 to start now, or the number of past days"`
 }
 
 type ExternalAnalyticsLink struct {
@@ -38,6 +39,7 @@ type ExternalAnalyticsLink struct {
 }
 
 type ExternalAnalyticsState struct {
+	Metered     bool                    `json:"metered,omitempty" doc:"This account needs explicit approval for paid timeline reads and cannot track individual links."`
 	UpdatesOnly bool                    `json:"updates_only,omitempty" doc:"Only new posts received through verified updates. History and tracking by URL are unavailable."`
 	AccountID   string                  `json:"account_id"`
 	Supported   bool                    `json:"supported"`
@@ -71,9 +73,6 @@ func (s *Service) externalSource(ctx context.Context, workspaceID, accountID str
 	if err := s.db.NewSelect().Model(a).Where("id=? AND workspace_id=? AND is_active", accountID, workspaceID).Scan(ctx); err != nil {
 		return src, "", err
 	}
-	if a.Platform == "x" {
-		return src, "unsupported", nil
-	}
 	if a.OAuthGrantID != "" {
 		var grant models.OAuthGrant
 		err := s.db.NewSelect().Model(&grant).Column("granted_scopes", "revoked_at", "validation_status").Where("id=? AND workspace_id=? AND provider=?", a.OAuthGrantID, a.WorkspaceID, a.Platform).Scan(ctx)
@@ -94,6 +93,9 @@ func (s *Service) externalSource(ctx context.Context, workspaceID, accountID str
 
 func (s *Service) checkExternalSource(ctx context.Context, src externalSource) (externalSource, string, error) {
 	a := &src.account
+	if a.Platform == "x" {
+		return s.checkExternalX(ctx, src)
+	}
 	metrics := analyticsSupportForAccount(src.adapter, *a)
 	if !metrics.Content {
 		return src, "unsupported", nil
@@ -109,6 +111,9 @@ func (s *Service) checkExternalSource(ctx context.Context, src externalSource) (
 	}
 	sup := src.bindReader()
 	if !sup.Supported {
+		if a.Platform == "linkedin" && a.PublishingConnectionID == "" && !strings.HasPrefix(a.AccountID, "urn:li:organization:") {
+			return src, "linkedin_member_access", nil
+		}
 		return src, "unsupported", nil
 	}
 	if len(platform.MissingAnalyticsScopes(a.GrantedScopes, sup.RequiredScopes)) > 0 || len(platform.MissingAnalyticsScopes(a.GrantedScopes, metrics.ContentRequiredScopes)) > 0 {
@@ -133,17 +138,20 @@ func (s *Service) ExternalStatus(ctx context.Context, workspaceID, accountID str
 	}
 	var st ExternalAnalyticsState
 	err = s.db.NewRaw(`SELECT enabled,automatic,history_days,status,last_scan_at,
-  GREATEST(retry_at, LEAST(next_scan_at, posts.next_measurement)) AS next_scan_at, posts.tracked, posts.measured
+  GREATEST(retry_at, LEAST(next_scan_at, recent_scan_at, story_scan_at, posts.next_measurement)) AS next_scan_at, posts.tracked, posts.measured
  FROM analytics_external_settings x
  CROSS JOIN LATERAL (
-  SELECT count(*) AS tracked, count(e.last_success_at) AS measured, min(e.next_sync_at) AS next_measurement
+  SELECT count(*) FILTER (WHERE e.last_success_at IS NOT NULL OR NOT e.is_story OR e.published_at>?0::timestamptz) AS tracked,
+   count(e.last_success_at) AS measured,
+   min(e.next_sync_at) FILTER (WHERE NOT e.is_story OR e.published_at>?0::timestamptz) AS next_measurement
   FROM analytics_external_posts e WHERE e.social_account_id=x.social_account_id AND `+notDeliveredByOpenPost+`
  ) AS posts
- WHERE x.workspace_id=? AND x.social_account_id=?`, workspaceID, accountID).Scan(ctx, &st)
+ WHERE x.workspace_id=?1 AND x.social_account_id=?2`, s.now().Add(-24*time.Hour), workspaceID, accountID).Scan(ctx, &st)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return st, err
 	}
 	st.AccountID, st.Supported, st.Reason = accountID, reason == "", reason
+	st.Metered = src.account.Platform == "x" && src.account.PublishingConnectionID == ""
 	st.UpdatesOnly = telegramChannel(src.account)
 	st.Links = []ExternalAnalyticsLink{}
 	if st.UpdatesOnly && st.Enabled {
@@ -199,6 +207,9 @@ func (s *Service) TrackExternal(ctx context.Context, workspaceID, accountID, raw
 }
 
 func (st ExternalAnalyticsState) allows(change ExternalAnalyticsChange, link string) bool {
+	if st.Metered {
+		return st.Supported && link == "" && change.Automatic && change.AllowPaidReads
+	}
 	return st.Supported && (!st.UpdatesOnly || (link == "" && change.Automatic && change.HistoryDays == 0))
 }
 
@@ -228,18 +239,21 @@ func (s *Service) changeExternal(ctx context.Context, workspaceID, accountID str
 		}
 		// Adding a single link must not opt the account into bulk discovery or
 		// widen an existing account's chosen history window.
+		update := `automatic=excluded.automatic,history_days=excluded.history_days,since_at=excluded.since_at,
+      cycle_at=excluded.cycle_at,page_cursor='',full_scan=false,recent_scan_at=NULL,story_scan_at=NULL,story_cursor=''
+    WHERE (x.enabled,x.automatic,x.history_days) IS DISTINCT FROM
+    (excluded.enabled,excluded.automatic,excluded.history_days)`
+		if link != "" {
+			update = "automatic=x.automatic"
+		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO analytics_external_settings AS x
     (workspace_id,social_account_id,generation,enabled,automatic,history_days,since_at,cycle_at,next_scan_at)
     VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(social_account_id) DO UPDATE SET generation=excluded.generation, enabled=excluded.enabled,
-      automatic=CASE WHEN ? THEN x.automatic ELSE excluded.automatic END,
-      history_days=CASE WHEN ? THEN x.history_days ELSE excluded.history_days END,
-      since_at=CASE WHEN ? THEN x.since_at ELSE excluded.since_at END,
-      cycle_at=excluded.cycle_at, next_scan_at=excluded.next_scan_at, page_cursor='',full_scan=false,
-      status=CASE WHEN x.retry_at>excluded.next_scan_at THEN x.status ELSE 'pending' END
-    WHERE ? OR (x.enabled,x.automatic,x.history_days) IS DISTINCT FROM
-    (excluded.enabled,excluded.automatic,excluded.history_days)`,
-			workspaceID, accountID, uuid.NewString(), change.Enabled, change.Automatic, change.HistoryDays, since, now, now, link != "", link != "", link != "", link != "")
+      next_scan_at=excluded.next_scan_at,
+      status=CASE WHEN x.retry_at>excluded.next_scan_at THEN x.status ELSE 'pending' END,
+      `+update,
+			workspaceID, accountID, uuid.NewString(), change.Enabled, change.Automatic, change.HistoryDays, since, now, now)
 		if err != nil {
 			return err
 		}
@@ -272,8 +286,9 @@ func queueExternalLink(ctx context.Context, tx bun.Tx, accountID, link string, n
 	if pending >= 20 {
 		return ErrExternalLimit
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO analytics_external_links AS l (id,social_account_id,url,created_at)
- VALUES (?,?,?,?) ON CONFLICT (social_account_id,url) DO UPDATE SET status='pending',created_at=excluded.created_at`, uuid.NewString(), accountID, link, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO analytics_external_links AS l (id,social_account_id,url,created_at,needs_rescan)
+ SELECT ?,social_account_id,?,?,page_cursor<>'' FROM analytics_external_settings WHERE social_account_id=?
+ ON CONFLICT (social_account_id,url) DO UPDATE SET status='pending',created_at=excluded.created_at,needs_rescan=excluded.needs_rescan`, uuid.NewString(), link, now, accountID)
 	return err
 }
 
@@ -291,9 +306,9 @@ func enqueueExternalJob(ctx context.Context, db bun.IDB, accountID string, now t
 func (s *Service) enqueueExternal(ctx context.Context, workspaceID string, now time.Time, force bool) (int, error) {
 	var ids []string
 	err := s.db.NewRaw(`SELECT x.social_account_id FROM analytics_external_settings x JOIN social_accounts a ON a.id=x.social_account_id
- WHERE x.workspace_id=? AND a.is_active AND a.platform<>'telegram' AND x.enabled AND (x.retry_at IS NULL OR x.retry_at<=?) AND (? OR x.next_scan_at<=? OR EXISTS(
- SELECT 1 FROM analytics_external_posts e WHERE e.social_account_id=x.social_account_id AND e.next_sync_at<=?
- AND `+notDeliveredByOpenPost+`))`, workspaceID, now, force, now, now).Scan(ctx, &ids)
+ WHERE x.workspace_id=? AND a.is_active AND a.platform<>'telegram' AND x.enabled AND (x.retry_at IS NULL OR x.retry_at<=?) AND (? OR LEAST(x.next_scan_at,x.recent_scan_at,x.story_scan_at)<=? OR EXISTS(
+ SELECT 1 FROM analytics_external_posts e WHERE e.social_account_id=x.social_account_id AND e.next_sync_at<=? AND (NOT e.is_story OR e.published_at>?)
+ AND `+notDeliveredByOpenPost+`))`, workspaceID, now, force, now, now, now.Add(-24*time.Hour)).Scan(ctx, &ids)
 	if err != nil {
 		return 0, err
 	}
@@ -327,4 +342,30 @@ func (src *externalSource) bindReader() platform.NativePostSupport {
 		return resolver.ResolveAccountNativePostSupport(platform.NativePostAccountContext{AccountID: a.AccountID, GrantedScopes: a.GrantedScopes})
 	}
 	return src.direct.NativePostSupport()
+}
+
+// Only a first connection can request the default. An explicit setting (even
+// "off") always wins over a delayed or retried connection job.
+func (s *Service) startExternalOnConnect(ctx context.Context, id string) error {
+	var workspaceID string
+	err := s.db.NewRaw("SELECT workspace_id FROM social_accounts WHERE id=? AND is_active AND platform NOT IN ('x','telegram')", id).Scan(ctx, &workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, reason, err := s.externalSource(ctx, workspaceID, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil || reason != "" {
+		return err
+	}
+	now := s.now().UTC()
+	_, err = s.db.ExecContext(ctx, `INSERT INTO analytics_external_settings
+ (workspace_id,social_account_id,generation,enabled,automatic,history_days,since_at,cycle_at,next_scan_at)
+ SELECT workspace_id,id,?,true,true,90,?,?,? FROM social_accounts WHERE id=? AND workspace_id=? AND is_active
+ ON CONFLICT (social_account_id) DO NOTHING`, uuid.NewString(), now.AddDate(0, 0, -90), now, now, id, workspaceID)
+	return err
 }

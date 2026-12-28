@@ -195,6 +195,12 @@ func (i *InstagramAdapter) FetchAccountAnalytics(ctx context.Context, accessToke
 func (i *InstagramAdapter) FetchContentAnalytics(ctx context.Context, accessToken string, input ContentAnalyticsRequest) (AnalyticsValues, error) {
 	total := AnalyticsValues{}
 	for _, externalID := range uniqueNonEmpty(input.ExternalIDs) {
+		if input.Profile == "story" || input.OutputProfile == "instagram.story" {
+			if err := i.fetchStoryInsights(ctx, accessToken, externalID, total); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		baseQuery := url.Values{"fields": {"like_count,comments_count"}}
 		body, err := doMetaRequest(ctx, http.MethodGet, i.graphURL(externalID)+"?"+baseQuery.Encode(), nil, bearerHeaders(accessToken))
 		if err != nil {

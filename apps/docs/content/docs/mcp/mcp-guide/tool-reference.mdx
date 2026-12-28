@@ -1754,7 +1754,7 @@ Access: Full, reaches a network.
 
 ### configure_external_analytics
 
-**Configure external post tracking.** Choose whether OpenPost finds and measures posts this account publishes outside OpenPost. Replaces all three settings, so read get_external_analytics first. Returns at once; collection runs in the background. Turning tracking off also drops links that are still pending.
+**Configure external post tracking.** Choose whether OpenPost finds and measures posts this account publishes outside OpenPost. Read get_external_analytics first. Direct X tracking incurs costs and requires explicit approval. Returns at once; collection runs in the background. Turning tracking off also drops links that are still pending.
 
 Access: Full, reaches a network.
 
@@ -1765,6 +1765,7 @@ Access: Full, reaches a network.
 | `enabled` (required)      | boolean | Measure external posts for this account.                                                                |
 | `history_days` (required) | integer | Past days to include: -1 for all available history, 0 to start now. Must be 0 unless automatic is true. |
 | `workspace_id` (required) | string  |                                                                                                         |
+| `allow_paid_reads`        | boolean | Set true only with explicit user approval to spend the workspace X read budget.                         |
 
 ### list_jobs
 

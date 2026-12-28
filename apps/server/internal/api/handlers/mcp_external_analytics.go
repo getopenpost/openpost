@@ -33,10 +33,11 @@ func mcpExternalAnalyticsTools() []mcpOperationDefinition {
 		tool(mcpToolExternalTrack, "Track an external post", "Track the results of one post this account already published outside OpenPost, by its link. Returns at once with the link pending; OpenPost checks in the background that the post belongs to the account. Read get_external_analytics later for the outcome. Leaves automatic tracking and history unchanged. Safe to repeat with the same link.", map[string]any{
 			"url": map[string]any{"type": "string", "minLength": 1, "maxLength": 2000, "description": "HTTPS permalink to the post."},
 		}, []string{"url"}, mcpOperationExecute),
-		tool(mcpToolExternalConfigure, "Configure external post tracking", "Choose whether OpenPost finds and measures posts this account publishes outside OpenPost. Replaces all three settings, so read get_external_analytics first. Returns at once; collection runs in the background. Turning tracking off also drops links that are still pending.", map[string]any{
-			"enabled":      map[string]any{"type": "boolean", "description": "Measure external posts for this account."},
-			"automatic":    map[string]any{"type": "boolean", "description": "Find posts without being given links. Requires enabled."},
-			"history_days": map[string]any{"type": "integer", "enum": []int{-1, 0, 30, 90, 365}, "description": "Past days to include: -1 for all available history, 0 to start now. Must be 0 unless automatic is true."},
+		tool(mcpToolExternalConfigure, "Configure external post tracking", "Choose whether OpenPost finds and measures posts this account publishes outside OpenPost. Read get_external_analytics first. Direct X tracking incurs costs and requires explicit approval. Returns at once; collection runs in the background. Turning tracking off also drops links that are still pending.", map[string]any{
+			"allow_paid_reads": map[string]any{"type": "boolean", "description": "Set true only with explicit user approval to spend the workspace X read budget."},
+			"enabled":          map[string]any{"type": "boolean", "description": "Measure external posts for this account."},
+			"automatic":        map[string]any{"type": "boolean", "description": "Find posts without being given links. Requires enabled."},
+			"history_days":     map[string]any{"type": "integer", "enum": []int{-1, 0, 30, 90, 365}, "description": "Past days to include: -1 for all available history, 0 to start now. Must be 0 unless automatic is true."},
 		}, []string{"enabled", "automatic", "history_days"}, mcpOperationExecute),
 	}
 }

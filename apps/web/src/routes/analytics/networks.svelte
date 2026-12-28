@@ -2,6 +2,7 @@
 	import { Sparkline } from '@openpost/ui/components/dither';
 	import { measureColor, signedValue, type AnalyticsMeasure } from '#lib/analytics-chart.ts';
 	import type { components } from '#lib/api/types.js';
+	import Disclosure from '#lib/components/disclosure.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -12,6 +13,7 @@
 	type Schemas = components['schemas'];
 	let {
 		daily = false,
+		filtered = false,
 		performance,
 		accounts,
 		values,
@@ -21,6 +23,7 @@
 		formatValue
 	}: {
 		daily?: boolean;
+		filtered?: boolean;
 		performance: Schemas['AccountPerformance'][];
 		accounts: Schemas['AccountOverview'][];
 		/** Each measured account's values on the days of the chart above. */
@@ -79,6 +82,13 @@
 					Number(right.ranked) - Number(left.ranked) || (right.value ?? 0) - (left.value ?? 0)
 			)
 	);
+	// An explicit selection should never disappear behind a collapsed section.
+	const past = $derived(filtered ? [] : rows.filter(({ item }) => item.status === 'inactive'));
+	const groupPast = $derived(past.length > 0 && past.length < rows.length);
+	const visible = $derived(
+		groupPast ? rows.filter(({ item }) => item.status !== 'inactive') : rows
+	);
+	let pastOpen = $state(false);
 	/**
 	 * Each line has its own scale, so a small network still shows its shape. Below 1% of the
 	 * busiest account's best day the scale stops shrinking, and a flat network looks flat.
@@ -88,7 +98,67 @@
 		measure === 'followers' ? signedValue(value, formatValue) : formatValue(value);
 	const name = (item: Schemas['AccountPerformance']) =>
 		formatSocialAccountName(item.username, item.platform) || getPlatformName(item.platform);
+	const accountLabel = (item: Schemas['AccountPerformance']) =>
+		item.status === 'inactive'
+			? `${name(item)} · ${m.settings_member_status_inactive()}`
+			: name(item);
 </script>
+
+{#snippet accountRows(items: typeof rows)}
+	<ul class="mt-2 divide-y divide-border">
+		{#each items as { item, series, value } (item.account_id)}
+			{@const missing = !daily && value === null ? absence(item) : null}
+			<li class="network" data-testid="analytics-account-performance">
+				<button
+					type="button"
+					class="min-h-11 min-w-0 rounded-md text-start hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					aria-label={m.analytics_only_account({
+						account: `${accountLabel(item)}, ${getPlatformName(item.platform)}`
+					})}
+					onclick={() => onselect(item.account_id)}
+				>
+					<SocialAccountIdentity
+						name={groupPast ? name(item) : accountLabel(item)}
+						platform={item.platform}
+						avatarUrl={item.avatar_url}
+						detail={accountDetail(accountById.get(item.account_id))}
+					/>
+				</button>
+				{#if series && value !== null}
+					<Sparkline
+						data={series}
+						domain={[Math.min(0, ...series), Math.max(1, floor, ...series)]}
+						label={name(item)}
+						height={28}
+						color={measureColor[measure]}
+						{format}
+						locale={getLocaleTag()}
+						dot={false}
+					/>
+				{:else if missing}
+					<span class="note text-xs text-muted-foreground">
+						{missing.text}
+						{#if missing.fix}
+							<a
+								href="/settings?tab=accounts"
+								class="ms-1 text-foreground underline underline-offset-2"
+								>{m.common_manage_accounts()}</a
+							>
+						{/if}
+					</span>
+				{/if}
+				<span class="value text-sm font-medium tabular-nums">
+					{daily ? formatValue(item.publication_count) : value === null ? NO_VALUE : format(value)}
+					{#if !daily && measure === 'followers' && item.followers != null}
+						<span class="block text-xs font-normal text-muted-foreground"
+							>{m.analytics_followers_now({ count: formatValue(item.followers) })}</span
+						>
+					{/if}
+				</span>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
 {#if rows.length > 0}
 	<section
@@ -100,65 +170,19 @@
 			<SectionHeading id="analytics-networks-heading">{m.analytics_by_account()}</SectionHeading>
 			<span class="text-xs text-muted-foreground">{daily ? m.common_posts() : measureLabel}</span>
 		</div>
-		<ul class="mt-2 divide-y divide-border">
-			{#each rows as { item, series, value } (item.account_id)}
-				{@const missing = !daily && value === null ? absence(item) : null}
-				<li class="network" data-testid="analytics-account-performance">
-					<button
-						type="button"
-						class="min-w-0 rounded-md text-start hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-						aria-label={m.analytics_only_account({
-							account: `${name(item)}, ${getPlatformName(item.platform)}`
-						})}
-						onclick={() => onselect(item.account_id)}
-					>
-						<SocialAccountIdentity
-							name={item.status === 'inactive'
-								? `${name(item)} · ${m.settings_member_status_inactive()}`
-								: name(item)}
-							platform={item.platform}
-							avatarUrl={item.avatar_url}
-							detail={accountDetail(accountById.get(item.account_id))}
-						/>
-					</button>
-					{#if series && value !== null}
-						<Sparkline
-							data={series}
-							domain={[Math.min(0, ...series), Math.max(1, floor, ...series)]}
-							label={name(item)}
-							height={28}
-							color={measureColor[measure]}
-							{format}
-							locale={getLocaleTag()}
-							dot={false}
-						/>
-					{:else if missing}
-						<span class="note text-xs text-muted-foreground">
-							{missing.text}
-							{#if missing.fix}
-								<a
-									href="/settings?tab=accounts"
-									class="ms-1 text-foreground underline underline-offset-2"
-									>{m.common_manage_accounts()}</a
-								>
-							{/if}
-						</span>
-					{/if}
-					<span class="value text-sm font-medium tabular-nums">
-						{daily
-							? formatValue(item.publication_count)
-							: value === null
-								? NO_VALUE
-								: format(value)}
-						{#if !daily && measure === 'followers' && item.followers != null}
-							<span class="block text-xs font-normal text-muted-foreground"
-								>{m.analytics_followers_now({ count: formatValue(item.followers) })}</span
-							>
-						{/if}
-					</span>
-				</li>
-			{/each}
-		</ul>
+		{@render accountRows(visible)}
+		{#if groupPast}
+			<Disclosure
+				class="border-t border-border"
+				summary={`${m.analytics_past_connections()} (${formatValue(past.length)})`}
+				description={m.analytics_past_connections_hint()}
+				bind:open={pastOpen}
+			>
+				{#if pastOpen}
+					{@render accountRows(past)}
+				{/if}
+			</Disclosure>
+		{/if}
 		{#if !daily && performance.some((item) => item.platform === 'youtube')}
 			<p class="mt-2 text-xs text-muted-foreground">{m.analytics_youtube_separate()}</p>
 		{/if}

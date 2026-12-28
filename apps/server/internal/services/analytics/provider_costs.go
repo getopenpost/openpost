@@ -20,18 +20,39 @@ func (s *Service) reserveAnalyticsReadCost(ctx context.Context, account models.S
 	if account.PublishingConnectionID != "" || account.Platform != "x" || s.usage == nil {
 		return func(error) {}, nil
 	}
+	return s.reserveXRead(ctx, account, operation, units, false)
+}
+
+// External X discovery requires positive, durable metering even if a policy
+// was removed between account eligibility and this provider request.
+func (s *Service) reserveXRead(ctx context.Context, account models.SocialAccount, operation string, units int64, requireBudget bool) (func(error), error) {
+	if s.usage == nil {
+		return nil, xReadCostUnavailable()
+	}
 	key := "analytics:" + uuid.NewString()
 	reserved, err := s.usage.ReserveProviderCost(ctx, usage.ProviderCostEventInput{WorkspaceID: account.WorkspaceID, Provider: usage.ProviderX, Operation: operation, OperationKey: key, Units: units, OccurredAt: s.now()})
 	if errors.Is(err, usage.ErrProviderCostBudgetExceeded) {
-		return nil, &platform.AnalyticsError{Status: platform.AnalyticsStatusRateLimited, Code: "provider_budget_exceeded", RetryAfter: 24 * time.Hour}
+		return nil, xReadCostUnavailable()
 	}
 	if err != nil {
 		return nil, err
 	}
-	return func(readErr error) {
-		if !reserved.Enabled {
-			return
+	if requireBudget && (!reserved.Enabled || !reserved.Reserved || reserved.CostMicrousd <= 0) {
+		if reserved.Reserved {
+			if err := s.usage.ReleaseProviderCost(ctx, key); err != nil {
+				return nil, err
+			}
 		}
+		return nil, xReadCostUnavailable()
+	}
+	if !reserved.Enabled {
+		return func(error) {}, nil
+	}
+	return s.settleXRead(ctx, key), nil
+}
+
+func (s *Service) settleXRead(ctx context.Context, key string) func(error) {
+	return func(readErr error) {
 		settleCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		var settleErr error
@@ -50,5 +71,9 @@ func (s *Service) reserveAnalyticsReadCost(ctx context.Context, account models.S
 		if settleErr != nil {
 			log.Printf("[Analytics] provider cost settlement failed: %v", settleErr)
 		}
-	}, nil
+	}
+}
+
+func xReadCostUnavailable() error {
+	return &platform.AnalyticsError{Status: platform.AnalyticsStatusRateLimited, Code: "provider_budget_exceeded", RetryAfter: 24 * time.Hour}
 }

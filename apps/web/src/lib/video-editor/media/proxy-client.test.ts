@@ -193,6 +193,33 @@ function memoryDirectory(): MemoryDirectory {
 	};
 }
 
+it('does not bring back the proxy of a replaced file whose saved copy was still being read', async () => {
+	const root = memoryDirectory();
+	vi.stubGlobal('navigator', { storage: { getDirectory: async () => root } });
+	const source = media();
+	const first = observe(getAutomaticProxy(source));
+	(await decoder(0)).reply({ type: 'complete', blob: new Blob(['old proxy']) });
+	await first;
+
+	vi.resetModules();
+	const reopened = await import('./proxy-client');
+	const gate = Promise.withResolvers<void>();
+	const read = Blob.prototype.arrayBuffer;
+	const reading = vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementation(async function (
+		this: Blob
+	) {
+		await gate.promise;
+		return read.call(this);
+	});
+	void observe(reopened.getAutomaticProxy(source));
+	await vi.waitFor(() => expect(reading).toHaveBeenCalledTimes(1));
+	reopened.clearProxyCache(source.id);
+	gate.resolve();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	reading.mockRestore();
+	expect(reopened.cachedProxy(source.id)).toBeNull();
+});
+
 it('reuses a proxy encoded in an earlier session instead of encoding again', async () => {
 	const root = memoryDirectory();
 	vi.stubGlobal('navigator', { storage: { getDirectory: async () => root } });

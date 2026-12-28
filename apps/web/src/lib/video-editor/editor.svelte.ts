@@ -585,10 +585,11 @@ class EditorSession {
 						updatedAt: Date.now()
 					};
 					await this.cloudRepository.save(this.cloudProject, nextProject);
-					// Names, notes and definitions can change while the save runs. The newest ones stay.
+					// The canvas, names, notes and definitions can change while the save runs. The newest
+					// ones stay, and a project closed meanwhile stays closed.
+					if (this.projectId !== projectId || !this.project) return;
 					this.project = {
-						...nextProject,
-						...this.projectState,
+						...this.project,
 						timeline: nextProject.timeline,
 						duration: nextProject.duration,
 						updatedAt: nextProject.updatedAt

@@ -42,6 +42,8 @@ interface ProxyJob {
 const inflight = new Map<string, ProxyJob>();
 const restoring = new Map<string, Promise<Blob | null>>();
 const removing = new Map<string, Promise<void>>();
+/** Goes up each time a source is replaced, so work on the old one is not kept. */
+const generations = new Map<string, number>();
 
 /** The persisted proxy name changes with the source and encoder settings. */
 function persistedProxyName(media: MediaMetadata): string {
@@ -59,30 +61,33 @@ function rememberProxy(mediaId: string, blob: Blob): void {
 function restorePersistedProxy(media: MediaMetadata): Promise<Blob | null> {
 	const cached = cache.get(media.id)?.blob;
 	if (cached) return Promise.resolve(cached);
-	let pending = restoring.get(media.id);
-	if (!pending) {
-		pending = (removing.get(media.id) ?? Promise.resolve())
-			.then(() => readOpfsBlob(PROXY_CACHE_KIND, media.id, persistedProxyName(media)))
-			.then(async (file) => {
-				if (!file || file.size === 0) return null;
-				// Copy into memory once. Handing the preview a blob that still points
-				// at the OPFS file stalled the main thread for about a second on the
-				// next timeline edit in Chromium.
-				const bytes = new Uint8Array(await file.arrayBuffer());
-				const isWebm =
-					bytes.length >= 4 &&
-					bytes[0] === 0x1a &&
-					bytes[1] === 0x45 &&
-					bytes[2] === 0xdf &&
-					bytes[3] === 0xa3;
-				const blob = new Blob([bytes], { type: isWebm ? 'video/webm' : 'video/mp4' });
-				rememberProxy(media.id, blob);
-				return blob;
-			})
-			.catch(() => null)
-			.finally(() => restoring.delete(media.id));
-		restoring.set(media.id, pending);
-	}
+	const running = restoring.get(media.id);
+	if (running) return running;
+	const generation = generations.get(media.id);
+	const pending = (removing.get(media.id) ?? Promise.resolve())
+		.then(() => readOpfsBlob(PROXY_CACHE_KIND, media.id, persistedProxyName(media)))
+		.then(async (file) => {
+			if (!file || file.size === 0) return null;
+			// Copy into memory once. Handing the preview a blob that still points
+			// at the OPFS file stalled the main thread for about a second on the
+			// next timeline edit in Chromium.
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			const isWebm =
+				bytes.length >= 4 &&
+				bytes[0] === 0x1a &&
+				bytes[1] === 0x45 &&
+				bytes[2] === 0xdf &&
+				bytes[3] === 0xa3;
+			if (generations.get(media.id) !== generation) return null;
+			const blob = new Blob([bytes], { type: isWebm ? 'video/webm' : 'video/mp4' });
+			rememberProxy(media.id, blob);
+			return blob;
+		})
+		.catch(() => null)
+		.finally(() => {
+			if (restoring.get(media.id) === pending) restoring.delete(media.id);
+		});
+	restoring.set(media.id, pending);
 	return pending;
 }
 
@@ -351,6 +356,7 @@ export function proxyCacheBytes(): number {
 export function clearProxyCache(mediaId: string): boolean {
 	const existed = cachedProxy(mediaId) !== null;
 	cache.delete(mediaId);
+	generations.set(mediaId, (generations.get(mediaId) ?? 0) + 1);
 	restoring.delete(mediaId);
 	const removal = removeOpfsEntry(PROXY_CACHE_KIND, mediaId).finally(() => {
 		if (removing.get(mediaId) === removal) removing.delete(mediaId);

@@ -225,10 +225,12 @@ it('swaps several stills for their animations in one undo step', async () => {
 		makeClip('b', { ...still, mediaId: 'plans', from: 60 })
 	]);
 
-	await edit([
+	const receipt = await edit([
 		{ kind: 'clip.replaceMedia', args: { itemId: 'a', mediaId: 'price-moving' } },
 		{ kind: 'clip.replaceMedia', args: { itemId: 'b', mediaId: 'plans.webm' } }
 	]);
+	// The preview of an edit shows these clips.
+	expect(receipt.changed_ids).toEqual(['a', 'b']);
 
 	const clips = () =>
 		['a', 'b'].map((id) => {

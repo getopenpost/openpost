@@ -239,12 +239,12 @@ func waitForFinishedJob(t *testing.T, operation string, args map[string]any) {
 type browserStep struct{ operation, answer string }
 
 // callWithBrowser calls a tool while a stand-in browser answers the steps in order.
-func callWithBrowser(t *testing.T, ctx context.Context, operation string, args map[string]any, steps ...browserStep) (result map[string]any, asked []string) {
+func callWithBrowser(ctx context.Context, t *testing.T, operation string, args map[string]any, steps ...browserStep) (result map[string]any, asked []string) {
 	t.Helper()
-	return callDatabaseWithBrowser(t, ctx, workflowHandlerDB(t), operation, args, steps...)
+	return callDatabaseWithBrowser(ctx, t, workflowHandlerDB(t), operation, args, steps...)
 }
 
-func callDatabaseWithBrowser(t *testing.T, ctx context.Context, db *bun.DB, operation string, args map[string]any, steps ...browserStep) (result map[string]any, asked []string) {
+func callDatabaseWithBrowser(ctx context.Context, t *testing.T, db *bun.DB, operation string, args map[string]any, steps ...browserStep) (result map[string]any, asked []string) {
 	t.Helper()
 	relay := editoragent.NewRelay(db)
 	session := openEditor(t, relay, "user", "film", "video")
@@ -290,11 +290,11 @@ func TestEditorContextHoldsTheSavedRules(t *testing.T) {
 	}
 	answer := browserStep{"editor_context", `{"project_id":"film","editor_kind":"video"}`}
 	db := workflowHandlerDB(t)
-	if result, _ := callDatabaseWithBrowser(t, t.Context(), db, "editor_context", map[string]any{}, answer); result["rules"] != nil {
+	if result, _ := callDatabaseWithBrowser(t.Context(), t, db, "editor_context", map[string]any{}, answer); result["rules"] != nil {
 		t.Fatalf("result = %v, want no rules yet", result)
 	}
 	saved(t, db)
-	result, _ := callDatabaseWithBrowser(t, t.Context(), db, "editor_context", map[string]any{}, answer)
+	result, _ := callDatabaseWithBrowser(t.Context(), t, db, "editor_context", map[string]any{}, answer)
 	if rules, _ := json.Marshal(result["rules"]); string(rules) != `["Prices in green."]` || result["project_id"] != "film" {
 		t.Fatalf("result = %v, want the rule that is on", result)
 	}
@@ -308,13 +308,13 @@ func fromCLI(t *testing.T) context.Context {
 func TestExportStartReturnsTheFileOfAShortExport(t *testing.T) {
 	t.Parallel()
 	running := browserStep{"export_start", `{"status":"running","export_id":"job"}`}
-	result, asked := callWithBrowser(t, t.Context(), "export_start", map[string]any{"format": "mp4"},
+	result, asked := callWithBrowser(t.Context(), t, "export_start", map[string]any{"format": "mp4"},
 		running, browserStep{"export_status", `{"status":"completed","saved_path":"exports/film.mp4"}`})
 	if result["saved_path"] != "exports/film.mp4" || !strings.Contains(asked[1], `"export_id": "job"`) && !strings.Contains(asked[1], `"export_id":"job"`) {
 		t.Fatalf("result = %v after asking %v", result, asked)
 	}
 	// The CLI draws its own progress, so it needs the first answer at once.
-	if result, _ = callWithBrowser(t, fromCLI(t), "export_start", map[string]any{"format": "mp4"}, running); result["status"] != "running" {
+	if result, _ = callWithBrowser(fromCLI(t), t, "export_start", map[string]any{"format": "mp4"}, running); result["status"] != "running" {
 		t.Fatalf("CLI result = %v, want the running job", result)
 	}
 }
@@ -324,7 +324,7 @@ func TestAnEditThatAsksForReviewReturnsTheAnswer(t *testing.T) {
 	ask := func() map[string]any {
 		return map[string]any{"actions": []any{map[string]any{"kind": "review.request", "args": map[string]any{"stage": "cut"}}}}
 	}
-	result, _ := callWithBrowser(t, t.Context(), "video_edit", ask(),
+	result, _ := callWithBrowser(t.Context(), t, "video_edit", ask(),
 		browserStep{"video_edit", `{"status":"committed","results":[{"stage":"cut"}]}`},
 		browserStep{"review_inspect", `{"status":"waiting"}`},
 		browserStep{"review_inspect", `{"status":"approved","next_step":"Place the stills."}`})
@@ -333,7 +333,7 @@ func TestAnEditThatAsksForReviewReturnsTheAnswer(t *testing.T) {
 		t.Fatalf("result = %v, want the edit with the answer", result)
 	}
 	// Nothing was asked when the edit stopped before it.
-	stopped, _ := callWithBrowser(t, t.Context(), "video_edit", ask(), browserStep{"video_edit", `{"status":"stopped"}`})
+	stopped, _ := callWithBrowser(t.Context(), t, "video_edit", ask(), browserStep{"video_edit", `{"status":"stopped"}`})
 	if _, asked := stopped["review"]; asked {
 		t.Fatalf("result = %v, want no review", stopped)
 	}
@@ -343,7 +343,7 @@ func TestOnlyTheCLIReadsWholeCommandSchemas(t *testing.T) {
 	t.Parallel()
 	lookUp := func(ctx context.Context, args map[string]any) string {
 		args["kind"] = "command"
-		_, asked := callWithBrowser(t, ctx, "editor_reference", args, browserStep{"editor_commands", `{"commands":[]}`})
+		_, asked := callWithBrowser(ctx, t, "editor_reference", args, browserStep{"editor_commands", `{"commands":[]}`})
 		return asked[0]
 	}
 	if asked := lookUp(t.Context(), map[string]any{}); strings.Contains(asked, "detail") {

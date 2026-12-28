@@ -78,7 +78,10 @@ import {
 	runAgentCommandAlone,
 	runAgentCommandSync
 } from './command-catalog';
-import { TRANSCRIPT_PAGE_WORDS } from '#lib/video-editor/transcript/speech-workflow.svelte.ts';
+import {
+	startNumberedRequest,
+	TRANSCRIPT_PAGE_WORDS
+} from '#lib/video-editor/transcript/speech-workflow.svelte.ts';
 import { describeReview, reviewSummary } from './review-inspect';
 import { reviewStore } from '#lib/video-editor/review/review-store.svelte.ts';
 import { videoAgentRevision } from './video-revision.svelte';
@@ -1261,6 +1264,7 @@ async function runVideoBatch(requestID: string, rawActions: unknown): Promise<Ba
 	for (const step of planned)
 		if (step.command && !hasReference(step.action.args, refs))
 			step.args = parseAgentCommandArgs(step.command, step.action.args, step.label);
+	startNumberedRequest();
 	const projectID = editorSession.project?.id;
 	const results: ActionResult[] = [];
 	const byKey = new Map<string, ActionResult>();

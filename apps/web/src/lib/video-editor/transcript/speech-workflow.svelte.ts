@@ -60,7 +60,8 @@ import {
 	transcriptJoins,
 	transcriptLines,
 	wordsByNumber,
-	type NumberedWords
+	type NumberedWords,
+	type Renumbering
 } from './word-numbers';
 
 export type SpeechScope = 'clip' | 'timeline';
@@ -766,23 +767,40 @@ export function numberedTranscript({
 	};
 }
 
-/** Words of the timeline, or of the clips in scope, named as `20-24, 31`. */
-export function numberedWords(choice: string, clipIds?: readonly string[]): NumberedWords {
-	return wordsByNumber(timelineTranscript(clipIds), choice, recordingName);
+/** Corrections of the agent request that is running, which was written before any of them. */
+let corrections: Renumbering[] = [];
+
+/** Starts a request: its word numbers are the ones the agent can have read by now. */
+export function startNumberedRequest(): void {
+	corrections = [];
 }
 
-/** What stands in place of words after a correction, and whether later numbers moved. */
+/** Words of the timeline, or of the clips in scope, named as `20-24, 31`. */
+export function numberedWords(choice: string, clipIds?: readonly string[]): NumberedWords {
+	return wordsByNumber(timelineTranscript(clipIds), choice, recordingName, corrections);
+}
+
+/** How many numbers the words take up, with any between them. */
+function numberSpan(words: readonly TranscriptSourceWord[]): number {
+	const numbers = words.map((word) => word.number);
+	return numbers.length === 0 ? 0 : Math.max(...numbers) - Math.min(...numbers) + 1;
+}
+
+/** What stands in place of words after a correction, and how the numbers after them moved. */
 export function correctedWords(before: readonly TranscriptSourceWord[]) {
+	const mediaId = before[0]!.mediaId;
 	const start = Math.min(...before.map((word) => word.start));
 	const end = Math.max(...before.map((word) => word.end));
 	const now = timelineTranscript().filter(
-		(word) => word.mediaId === before[0]?.mediaId && word.end > start && word.start < end
+		(word) => word.mediaId === mediaId && word.end > start && word.start < end
 	);
-	const last = now.at(-1)?.number;
+	const last = Math.max(...before.map((word) => word.number));
+	const moved = numberSpan(now) - numberSpan(before);
+	if (moved !== 0) corrections.push({ mediaId, from: last, to: last + moved });
 	return {
 		words: transcriptLines(now, timelineStore.fps, recordingName),
-		...(now.length !== before.length && {
-			renumbered: `Words after ${last} have new numbers. Read them again before you use them.`
+		...(moved !== 0 && {
+			renumbered: `From your next request on, words after ${last} have a number ${Math.abs(moved)} ${moved < 0 ? 'lower' : 'higher'}.`
 		})
 	};
 }

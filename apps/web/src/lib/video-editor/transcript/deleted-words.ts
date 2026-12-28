@@ -36,12 +36,8 @@ function overlapSeconds(word: TranscriptWord, span: { start: number; end: number
 	return Math.max(0, Math.min(span.end, word.endSeconds) - Math.max(span.start, word.startSeconds));
 }
 
-/** Cuts between back-to-back pieces of one recording that skipped transcribed words. */
-export function deletedWordGaps(
-	items: readonly TimelineItem[],
-	wordsByMedia: SourceWordsByMedia,
-	timelineFps: number
-): DeletedWordGap[] {
+/** Back-to-back pieces of a recording with a cut between them, even if its words are gone. */
+export function* skippedSourceRanges(items: readonly TimelineItem[], timelineFps: number) {
 	const byTrack = new Map<string, TimelineItem[]>();
 	for (const item of items) {
 		if (!isPlayableClip(item) || item.isReversed) continue;
@@ -49,8 +45,6 @@ export function deletedWordGaps(
 		list.push(item);
 		byTrack.set(item.trackId, list);
 	}
-	const seen = new Set<string>();
-	const gaps: DeletedWordGap[] = [];
 	for (const pieces of byTrack.values()) {
 		pieces.sort((left, right) => left.from - right.from);
 		for (let index = 1; index < pieces.length; index += 1) {
@@ -65,41 +59,54 @@ export function deletedWordGaps(
 			const leftSpan = getItemSourceSpanSeconds(left, timelineFps);
 			const rightSpan = getItemSourceSpanSeconds(right, timelineFps);
 			if (!leftSpan || !rightSpan || rightSpan.start - leftSpan.end <= EPSILON_SECONDS) continue;
-			// Cuts snap to frames, so a word whose edge either piece keeps for less than a frame
-			// still counts as cut: it no longer plays, and it must stay restorable.
-			const frameSeconds = (left.speed ?? 1) / timelineFps + EPSILON_SECONDS;
-			const mediaWords = wordsByMedia.get(left.mediaId!);
-			if (!mediaWords?.length) continue;
-			const words: TranscriptWord[] = [];
-			forEachWordInSourceSpan(
-				mediaWords,
-				leftSpan.end + EPSILON_SECONDS,
-				rightSpan.start - EPSILON_SECONDS,
-				(word) => {
-					if (
-						overlapSeconds(word, leftSpan) < frameSeconds &&
-						overlapSeconds(word, rightSpan) < frameSeconds
-					) {
-						words.push(word);
-					}
-				}
-			);
-			if (words.length === 0) continue;
-			// Linked video and audio pieces describe the same cut once.
-			const key = `${left.mediaId}:${leftSpan.end.toFixed(3)}:${rightSpan.start.toFixed(3)}:${right.from}`;
-			if (seen.has(key)) continue;
-			seen.add(key);
-			gaps.push({
-				id: `${left.id}|${right.id}`,
-				mediaId: left.mediaId!,
-				leftItemId: left.id,
-				rightItemId: right.id,
-				start: leftSpan.end,
-				end: rightSpan.start,
-				words,
-				frame: right.from
-			});
+			yield { left, right, leftSpan, rightSpan };
 		}
+	}
+}
+
+/** Cuts between back-to-back pieces of one recording that skipped transcribed words. */
+export function deletedWordGaps(
+	items: readonly TimelineItem[],
+	wordsByMedia: SourceWordsByMedia,
+	timelineFps: number
+): DeletedWordGap[] {
+	const seen = new Set<string>();
+	const gaps: DeletedWordGap[] = [];
+	for (const { left, right, leftSpan, rightSpan } of skippedSourceRanges(items, timelineFps)) {
+		// Cuts snap to frames, so a word whose edge either piece keeps for less than a frame
+		// still counts as cut: it no longer plays, and it must stay restorable.
+		const frameSeconds = (left.speed ?? 1) / timelineFps + EPSILON_SECONDS;
+		const mediaWords = wordsByMedia.get(left.mediaId!);
+		if (!mediaWords?.length) continue;
+		const words: TranscriptWord[] = [];
+		forEachWordInSourceSpan(
+			mediaWords,
+			leftSpan.end + EPSILON_SECONDS,
+			rightSpan.start - EPSILON_SECONDS,
+			(word) => {
+				if (
+					overlapSeconds(word, leftSpan) < frameSeconds &&
+					overlapSeconds(word, rightSpan) < frameSeconds
+				) {
+					words.push(word);
+				}
+			}
+		);
+		if (words.length === 0) continue;
+		// Linked video and audio pieces describe the same cut once.
+		const key = `${left.mediaId}:${leftSpan.end.toFixed(3)}:${rightSpan.start.toFixed(3)}:${right.from}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		gaps.push({
+			id: `${left.id}|${right.id}`,
+			mediaId: left.mediaId!,
+			leftItemId: left.id,
+			rightItemId: right.id,
+			start: leftSpan.end,
+			end: rightSpan.start,
+			words,
+			frame: right.from
+		});
 	}
 	return gaps.sort((left, right) => left.frame - right.frame);
 }

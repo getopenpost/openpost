@@ -181,6 +181,22 @@ it('suggests pauses only where the audio is quiet and shortens them to 0.3 s', (
 	expect(unknown).toMatchObject({ pause: [], pausesPending: true });
 });
 
+it('keeps the original tail of a recording when cutting the last word', async () => {
+	talk([
+		['Keep', 0, 1],
+		['drop', 11, 11.8]
+	]);
+	expect((await run('speech.removeWords', { text: 'drop' })).ok).toBe(true);
+	expect(
+		timelineStore.items
+			.filter((item) => item.type === 'video')
+			.map((item) => [item.sourceStart, item.sourceEnd])
+	).toEqual([
+		[0, 330],
+		[354, 360]
+	]);
+});
+
 it.each([
 	['drop', 'this'],
 	['this', 'drop']

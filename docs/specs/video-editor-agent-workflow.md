@@ -56,16 +56,19 @@ Done when a masked graphic sits over a webcam without cutting into it, and overl
 
 A Claude Code that had never seen OpenPost got a 45 second recording with two mistakes in it and one sentence of instructions. It ran three times with the editor and once without: plain Claude Code with HyperFrames and a shell. The recording was a drawn face with a generated voice, so a real webcam video is still worth testing.
 
-|                                         | Plain Claude Code | First run with OpenPost | Last run with OpenPost |
-| --------------------------------------- | ----------------- | ----------------------- | ---------------------- |
-| First full video, with reviews          | 7 min, no reviews | 18 min                  | 12 min                 |
-| Cost                                    | $0.45             | $1.25                   | $1.35                  |
-| One change, from asking to seeing it    | 65 s              | not measured            | 22 s in the second run |
-| Fixing something by hand without asking | Not possible      | Yes                     | Yes                    |
+Everyone got the same file and the same tool in the runs compared here. Each way ran once, the finished videos differ in design, and a script answered the approvals.
 
-- **Plain Claude Code won the first round.** It was faster, closed the pauses better and moved the speaker aside for a big panel, while ours put small cards beside a face that never moved.
-- **What we changed.** The page now shows how to give a graphic half the picture. Words end where the voice ends, so pauses can be found. Waiting for slow work no longer means guessing. After that the two videos looked equally good.
-- **Where OpenPost is ahead.** A change renders one graphic again instead of the whole video, and the gap grows with the length of the video. The stills caught a wrong price before anything was animated. (That fix took three minutes instead of seconds, because the agent chose to check the whole transcript again.)
+|                            | Plain Claude Code | First run with OpenPost | Last run with OpenPost |
+| -------------------------- | ----------------- | ----------------------- | ---------------------- |
+| First full video           | 7 min, no reviews | 18 min                  | 12 min                 |
+| Cost at API prices         | $0.45             | $1.25                   | $1.35                  |
+| Requests to the model      | 15                | 41                      | 50                     |
+| Changing something by hand | Not possible      | Yes                     | Yes                    |
+
+- **Where the time went.** About six of the last run's twelve minutes were the video itself. The rest: a minute and a half of approvals, two and a half on a price the editor's transcript misheard ($22 for $12), one on a crash of the test setup, and one on clips that came out a frame short, which is fixed.
+- **Where the money went.** The agent reads the whole conversation again with every request. OpenPost took three times as many requests, over a conversation twice as long. Reading the transcript twice and looking up commands added about 50,000 tokens. One word takes some 290 characters as `transcript_inspect` returns it, and about 20 in the list plain Claude Code made for itself.
+- **Look.** Plain Claude Code won the first round. The page now shows how to give a graphic half the picture, and the last two videos looked equally good.
+- **Changes are not compared yet.** Plain Claude Code changed an animated graphic in 57 seconds by rendering the whole video again. The 22 seconds measured with OpenPost were for a still, before anything was animated.
 - **Where it is still behind.** A short video made in one go is cheaper and faster without an editor. Someone who trusts the first result does not need the reviews, and can say so.
 
 ## What we will not build
@@ -118,6 +121,8 @@ Every tool here except fframes documents transparent output. OpenPost only needs
 ## Still to find out
 
 - How does a real webcam recording go, with a real person reviewing?
+- How long does the same change to an animated graphic take both ways, on a short and on a long video?
+- How much cheaper is a run once `transcript_inspect` and command lookups answer in short lines?
 - Does the editor work in the browser pane beside Claude Code, where folder access may be blocked? Switching apps is the main complaint about external editors.
 
 ## References

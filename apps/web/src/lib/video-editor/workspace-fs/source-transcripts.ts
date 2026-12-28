@@ -1,4 +1,5 @@
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { hashBlob } from '@openpost/editor-shared/project-bundle';
 import type { TranscriptWord } from '../transcript/cues';
 import type { SourceRange } from '../timeline/source-range';
 import { normalizeTranscriptWords } from '../transcript/source-transcript-model';
@@ -68,6 +69,8 @@ export interface SourceTranscript {
 	contentHash?: string;
 	sourceFileSize: number;
 	sourceLastModified?: number;
+	/** What the linked recording held, to recognise it after it is saved again. */
+	sourceDigest?: string;
 	model: TranscriptionModel;
 	resolvedModel: TranscriptionModel;
 	language?: string;
@@ -140,6 +143,43 @@ export async function getSourceTranscript(
 	}
 }
 
+const DIGEST_BYTES = 32 * 1024 * 1024;
+const DIGEST_PIECES = 256;
+
+/** Everything in a small file, and evenly spread pieces of a large one. */
+function digestOf(file: Blob): Promise<string> {
+	if (file.size <= DIGEST_BYTES) return hashBlob(file);
+	const piece = DIGEST_BYTES / DIGEST_PIECES;
+	const step = (file.size - piece) / (DIGEST_PIECES - 1);
+	return hashBlob(
+		new Blob([
+			String(file.size),
+			...Array.from({ length: DIGEST_PIECES }, (_, index) => {
+				const start = Math.floor(index * step);
+				return file.slice(start, start + piece);
+			})
+		])
+	);
+}
+
+/** The digest of a linked recording, unless its file is no longer the one the words came from. */
+async function linkedSourceDigest(
+	media: MediaMetadata,
+	previous: SourceTranscript | null
+): Promise<string | undefined> {
+	if (media.storageType !== 'handle' || !media.fileHandle) return undefined;
+	if (previous?.sourceDigest && sourceTranscriptMatchesMedia(previous, media))
+		return previous.sourceDigest;
+	try {
+		const file = await media.fileHandle.getFile();
+		return file.size === media.fileSize && file.lastModified === media.fileLastModified
+			? await digestOf(file)
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export async function saveSourceTranscript(
 	input: SaveSourceTranscriptInput
 ): Promise<SourceTranscript> {
@@ -147,12 +187,14 @@ export async function saveSourceTranscript(
 	const storage = input.storage ?? captureSourceTranscriptStorage();
 	const root = await sourceTranscriptRoot(storage, input.signal);
 	const previous = await getSourceTranscript(input.media.id, storage);
+	const sourceDigest = await linkedSourceDigest(input.media, previous);
 	const transcript: SourceTranscript = {
 		schemaVersion: 1,
 		mediaId: input.media.id,
 		contentHash: input.media.contentHash,
 		sourceFileSize: input.media.fileSize,
 		sourceLastModified: input.media.fileLastModified,
+		...(sourceDigest && { sourceDigest }),
 		model: input.selection.model,
 		resolvedModel: input.resolvedModel,
 		language: input.selection.language,
@@ -169,14 +211,21 @@ export async function saveSourceTranscript(
 	return transcript;
 }
 
-/** Keeps the words of a file that was saved again without a change to its contents. */
+/**
+ * Keeps the words of a file that was saved again without a change to its contents. Returns whether
+ * they still belong to it.
+ */
 export async function carrySourceTranscript(
 	previous: MediaMetadata,
 	updated: MediaMetadata,
+	file: Blob,
 	storage = captureSourceTranscriptStorage()
-): Promise<void> {
+): Promise<boolean> {
+	if (previous.fileSize !== updated.fileSize) return false;
 	const transcript = await getSourceTranscript(previous.id, storage);
-	if (!transcript || !sourceTranscriptMatchesMedia(transcript, previous)) return;
+	if (!transcript?.sourceDigest || !sourceTranscriptMatchesMedia(transcript, previous))
+		return false;
+	if ((await digestOf(file)) !== transcript.sourceDigest) return false;
 	const root = await sourceTranscriptRoot(storage);
 	assertSourceTranscriptStorageCurrent(storage);
 	await writeJsonAtomic(root, sourceTranscriptPath(previous.id), {
@@ -185,6 +234,7 @@ export async function carrySourceTranscript(
 		sourceFileSize: updated.fileSize,
 		sourceLastModified: updated.fileLastModified
 	} satisfies SourceTranscript);
+	return true;
 }
 
 export async function deleteSourceTranscript(

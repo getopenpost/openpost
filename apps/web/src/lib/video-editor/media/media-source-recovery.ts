@@ -60,8 +60,19 @@ export interface MediaSourceRecoveryRuntime {
 	removeThumbnail?(mediaId: string): Promise<void>;
 	update(mediaId: string, updates: Partial<MediaMetadata>): Promise<MediaMetadata>;
 	removeWorkspaceSource(mediaId: string, fileName: string): Promise<void>;
-	invalidate(previous: MediaMetadata, updated: MediaMetadata): Promise<void>;
+	invalidate(previous: MediaMetadata, updated: MediaMetadata, file: File): Promise<void>;
 	publish(media: MediaMetadata): void;
+}
+
+export interface RelinkOptions {
+	/** Relative path from the folder the file was found in, when known. */
+	sourcePath?: string;
+	/** The version of the file the caller already checked. Read from the handle when absent. */
+	file?: File;
+	/** The same file was saved again, so clips in other projects have to catch up with it. */
+	savedAgain?: boolean;
+	/** False once another project is open. Nothing is written or shown there then. */
+	isCurrent?: () => boolean;
 }
 
 const CORE_MEDIA_TAGS = new Set(['video', 'audio', 'image', 'lottie']);
@@ -124,11 +135,10 @@ function replacementTags(media: MediaMetadata, kind: ReplacementProbe['kind']): 
 
 async function invalidateDerivedMedia(
 	previous: MediaMetadata,
-	updated: MediaMetadata
+	updated: MediaMetadata,
+	file: File
 ): Promise<void> {
 	const mediaId = previous.id;
-	// Same size means the same recording, saved or copied again. Corrected words must survive that.
-	const sameContents = previous.fileSize === updated.fileSize;
 	revokeMediaObjectUrl(mediaId);
 	clearProxyCache(mediaId);
 	clearMediaPoster(mediaId);
@@ -150,7 +160,9 @@ async function invalidateDerivedMedia(
 	clearPreviewDecoderPrewarm();
 	clearReverseConform(mediaId);
 	sceneBrowser.clearMedia(mediaId);
-	if (!sameContents) transcriptionService.cancelForMedia(mediaId);
+	// Corrected words must survive a recording that was only saved or copied again.
+	const keepsWords = await carrySourceTranscript(previous, updated, file).catch(() => false);
+	if (!keepsWords) transcriptionService.cancelForMedia(mediaId);
 	renderAheadController.noteContentChange();
 	await Promise.allSettled([
 		clearWaveformCache(mediaId),
@@ -159,9 +171,7 @@ async function invalidateDerivedMedia(
 		animatedImageCache.clearMedia(mediaId),
 		clearAgentAnalysisCache(mediaId),
 		removeOpfsEntry('scene-analysis', mediaId),
-		sameContents
-			? carrySourceTranscript(previous, updated)
-			: transcriptionService.deleteMediaTranscript(mediaId),
+		keepsWords ? undefined : transcriptionService.deleteMediaTranscript(mediaId),
 		deleteEmbeddedSubtitleCache(mediaId)
 	]);
 }
@@ -199,11 +209,15 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 	async function relinkMediaSource(
 		media: MediaMetadata,
 		handle: FileSystemFileHandle,
-		sourcePath?: string
+		{ sourcePath, file, savedAgain, isCurrent = () => true }: RelinkOptions = {}
 	): Promise<MediaMetadata> {
-		const selected = await handle.getFile();
+		const assertCurrent = () => {
+			if (!isCurrent()) throw new DOMException('Another project was opened', 'AbortError');
+		};
+		const selected = file ?? (await handle.getFile());
 		const prepared = await runtime.prepareFile(selected);
 		const probe = await runtime.probeFile(prepared);
+		assertCurrent();
 		if (mediaLibraryKind(media) !== probe.kind) {
 			throw new UserFacingError(m.video_editor_media_kind_changed());
 		}
@@ -220,6 +234,7 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 		} else {
 			await runtime.removeThumbnail?.(media.id).catch(() => undefined);
 		}
+		assertCurrent();
 
 		const updated = await runtime.update(media.id, {
 			storageType,
@@ -229,6 +244,7 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 			sourceFileSize: selected.size,
 			sourcePath,
 			fileLastModified: selected.lastModified,
+			...(savedAgain && { fileRefreshedAt: Date.now() }),
 			fileName: prepared.name,
 			fileSize: prepared.size,
 			mimeType: probe.mimeType ?? (prepared.type || 'application/octet-stream'),
@@ -258,7 +274,8 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 			await runtime.removeWorkspaceSource(media.id, media.fileName);
 		}
 
-		await runtime.invalidate(media, updated);
+		await runtime.invalidate(media, updated, prepared);
+		assertCurrent();
 		runtime.publish(updated);
 		return updated;
 	}

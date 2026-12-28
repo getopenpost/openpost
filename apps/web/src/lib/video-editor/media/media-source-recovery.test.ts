@@ -122,11 +122,9 @@ describe('media source recovery', () => {
 			name: file.name
 		} as FileSystemFileHandle;
 
-		const restored = await testRuntime.recovery.relinkMediaSource(
-			media(),
-			handle,
-			'camera/restored.mp4'
-		);
+		const restored = await testRuntime.recovery.relinkMediaSource(media(), handle, {
+			sourcePath: 'camera/restored.mp4'
+		});
 
 		expect(testRuntime.calls.updates).toEqual([
 			{

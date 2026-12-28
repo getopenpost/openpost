@@ -36,7 +36,6 @@ import {
 	type MotionGeneratorSettings
 } from './timeline/motion-generator';
 import type { MotionPresetApplyMode } from './timeline/actions/motion-presets';
-import { mediaRecovery } from './media/media-recovery.svelte';
 import { PeriodicAutosaveController } from './settings/periodic-autosave';
 import { getNextShuttleRate, type ShuttleDirection } from './preview/shuttle';
 import { unsupportedProjectSchemaVersion } from './project/project-editability';
@@ -94,7 +93,6 @@ class EditorSession {
 	private saveRequested = false;
 	private saveLoop: Promise<void> | null = null;
 	private lastInteractionAt = 0;
-	private stopFocusRefresh: (() => void) | null = null;
 
 	/** Mark recent pointer/wheel/scroll/input activity so idle background jobs wait. */
 	markUserActivity(): void {
@@ -210,7 +208,6 @@ class EditorSession {
 			sceneBrowser.reset();
 			clearLoadedTimelineCheckMeasurements();
 			mediaPool.clear();
-			mediaRecovery.reset();
 			const cloudProject = this.cloudRepository ? await this.cloudRepository.get(projectId) : null;
 			let project = cloudProject?.document ?? (await getProject(projectId));
 			if (!project) {
@@ -262,15 +259,16 @@ class EditorSession {
 					? await this.cloudRepository.listMedia(projectId)
 					: await getMediaForProject(projectId, project);
 			mediaPool.loadAll(media);
+			if (media.some((entry) => entry.fileRefreshedAt !== undefined)) {
+				const { fitClipsToRefreshedFiles } = await import('./timeline/actions/refreshed-clips');
+				if (fitClipsToRefreshedFiles(media)) this.scheduleAutosave();
+			}
 			this.missingFontAssetIds = await loadProjectFontAssets(project, media);
 			if (this.missingFontAssetIds.length > 0) {
 				logger.warn(`Could not restore ${this.missingFontAssetIds.length} project font asset(s)`);
 			}
-			// Run source recovery in the background so project open is not blocked on per-file checks.
-			void mediaRecovery.scan(media, timelineStore.items);
 			this.requestPoster(project);
 			this.configurePeriodicAutosave();
-			if (!this.cloudWorkspaceId) this.startFocusRefreshListener();
 			if (migration?.migrated) {
 				this.projectDirty = true;
 				this.scheduleAutosave();
@@ -407,29 +405,6 @@ class EditorSession {
 		if (this.saveTimer) clearTimeout(this.saveTimer);
 		this.saveTimer = null;
 		this.periodicAutosave.stop();
-		this.stopFocusRefreshListener();
-	}
-
-	private startFocusRefreshListener(): void {
-		this.stopFocusRefreshListener();
-		if (typeof window === 'undefined' || typeof document === 'undefined') return;
-		const trigger = () => {
-			if (document.visibilityState === 'hidden') return;
-			void import('./media/refresh-changed-media')
-				.then(({ refreshChangedMediaOnFocus }) => refreshChangedMediaOnFocus())
-				.catch(() => undefined);
-		};
-		window.addEventListener('focus', trigger);
-		document.addEventListener('visibilitychange', trigger);
-		this.stopFocusRefresh = () => {
-			window.removeEventListener('focus', trigger);
-			document.removeEventListener('visibilitychange', trigger);
-		};
-	}
-
-	private stopFocusRefreshListener(): void {
-		this.stopFocusRefresh?.();
-		this.stopFocusRefresh = null;
 	}
 
 	saveAnimationPreset(preset: AnimationPreset): void {

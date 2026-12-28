@@ -87,6 +87,8 @@ export interface MediaMetadata {
 	offlineUrl?: string;
 	contentHash?: string;
 	fileLastModified?: number;
+	/** When the linked file was last found saved again. Projects closed then still have old clips. */
+	fileRefreshedAt?: number;
 	/** Original selected source identity when import preparation changes the stored file. */
 	sourceFileName?: string;
 	sourceFileSize?: number;

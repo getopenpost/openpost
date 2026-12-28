@@ -149,7 +149,12 @@ import { preflightExport } from '#lib/video-editor/export/export-plan.ts';
 import { sceneBrowser } from '#lib/video-editor/media/scene-search/scene-browser.svelte.ts';
 import { isSceneAnalyzableMedia } from '#lib/video-editor/media/scene-search/scene-analysis-client.ts';
 import { sceneAnalysisMatchesMedia } from '#lib/video-editor/workspace-fs/scene-analysis.ts';
-import { refreshChangedMediaForAgent } from '#lib/video-editor/media/refresh-changed-media.ts';
+import {
+	authoredState,
+	refreshChangedMediaForAgent,
+	type RefreshChangedMediaResult
+} from '#lib/video-editor/media/refresh-changed-media.ts';
+import { usedMediaIds } from '#lib/video-editor/timeline/actions/refreshed-clips.ts';
 import { rankScenes } from '#lib/video-editor/media/scene-search/rank.ts';
 import { videoAgentLibrary, videoLibraryRecord } from './video-library.svelte';
 import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
@@ -1183,7 +1188,7 @@ async function runAsAgent<T>(requestID: string, run: () => Promise<T>): Promise<
 	let own = 0;
 	try {
 		const running = run();
-		own = added.entries.length;
+		own = added.commands.length;
 		for (const type of ['pointerdown', 'keydown', 'paste', 'drop'])
 			globalThis.window?.addEventListener(type, () => (touched = true), {
 				capture: true,
@@ -1193,7 +1198,7 @@ async function runAsAgent<T>(requestID: string, run: () => Promise<T>): Promise<
 	} finally {
 		listening.abort();
 		added.stop();
-		commandHistory.tag(touched ? added.entries.slice(0, own) : added.entries, {
+		commandHistory.tag(touched ? added.commands.slice(0, own) : added.commands, {
 			agentRequest: requestID
 		});
 	}
@@ -1435,6 +1440,27 @@ function showsVideo(request: EditorAgentRequest): boolean {
 	return Array.isArray(actions) && actions.some((action) => action?.kind === 'review.request');
 }
 
+/** Stops before half a file is shown. Missing files stay the export check's concern. */
+function assertFilesReady(
+	operation: string,
+	{ still_writing, failed }: RefreshChangedMediaResult
+): void {
+	const used = usedMediaIds();
+	const paths = still_writing.filter(({ id }) => used.has(id)).map(({ id, path }) => path ?? id);
+	if (paths.length > 0)
+		throw new EditorAgentOperationError(
+			'file_still_changing',
+			`${paths.join(', ')} is still being written. Wait until it is finished, then send this again.`
+		);
+	if (operation === 'preview_render' || operation === 'preview_storyboard') return;
+	const broken = failed.find(({ id, changed }) => changed && used.has(id));
+	if (broken)
+		throw new EditorAgentOperationError(
+			'file_unreadable',
+			`${broken.path ?? broken.id} was saved again but cannot be used: ${broken.message} Save it once more, then send this again.`
+		);
+}
+
 export async function handleVideoAgentRequest(
 	incoming: EditorAgentRequest,
 	context: VideoAgentContext = {}
@@ -1444,12 +1470,16 @@ export async function handleVideoAgentRequest(
 	if (projectResult) return projectResult;
 	if (!editorSession.project || editorSession.loading)
 		throw new EditorAgentOperationError('editor_unavailable', 'Video project is still loading');
+	const known = authoredState();
 	const seen = await videoAgentRevision();
-	const changedFiles = showsVideo(incoming) ? await refreshChangedMediaForAgent() : null;
+	const changedFiles = showsVideo(incoming) ? await refreshChangedMediaForAgent(known) : null;
+	if (changedFiles) assertFilesReady(incoming.operation, changedFiles);
 	const revision = changedFiles?.refreshed.length ? await videoAgentRevision() : seen;
 	const request = withCurrentRevision(incoming, revision);
-	// Files the agent saved again are its own work, not a change it has yet to see.
-	if (request.arguments.expected_revision === seen) request.arguments.expected_revision = revision;
+	// Files the agent saved again are its own work, not a change it has yet to see. An edit the
+	// person made meanwhile is one.
+	if (request.arguments.expected_revision === seen && !changedFiles?.editedMeanwhile)
+		request.arguments.expected_revision = revision;
 	/** Whether the authored document changed since the request started (cheap: cached digests). */
 	const changedSinceStart = async () => (await videoAgentRevision()) !== revision;
 	switch (request.operation) {

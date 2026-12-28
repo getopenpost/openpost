@@ -51,7 +51,14 @@ it('keeps the first moment across panel changes and handles replies, completion,
 	await userEvent.keyboard('{Escape}');
 	expect(reviewStore.draftArea).toBeNull();
 	await expect.element(composer).toHaveFocus();
-	await userEvent.keyboard('{Shift>}{Enter}{/Shift}please{Enter}');
+	await userEvent.keyboard('{Shift>}{Enter}{/Shift}please');
+	// While the picture waits for a mark, Enter must not send the note without it.
+	reviewStore.drawing = true;
+	await userEvent.keyboard('{Enter}');
+	expect(reviewStore.openNotes).toHaveLength(0);
+	await expect.element(composer).toHaveValue('Bigger\nplease');
+	reviewStore.drawing = false;
+	await userEvent.keyboard('{Enter}');
 	const first = reviewStore.openNotes[0]!.note;
 	expect(first).toMatchObject({ text: 'Bigger\nplease', frame: pausedAt });
 	reviewStore.reply(first.id, 'agent', 'Is this large enough?');

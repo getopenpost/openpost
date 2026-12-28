@@ -35,7 +35,7 @@
 
 	function add() {
 		const text = reviewStore.draftText.trim();
-		if (!text) return;
+		if (!text || reviewStore.drawing) return;
 		reviewStore.addNote({
 			text,
 			author: 'person',

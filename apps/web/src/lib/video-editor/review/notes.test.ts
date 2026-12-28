@@ -62,6 +62,14 @@ it('follows its words into the later half of a split, which has a new id', () =>
 	expect(placeOfNote(note, [left, right], FPS)).toEqual({ frame: 450, present: true });
 });
 
+it('stays with the shot it was left on when that shot was cut out of a longer one', () => {
+	// Left on the first frame of the later half, exactly where the split was.
+	const note = noteOn(footage(), 150);
+	const left = footage({ durationInFrames: 150, sourceEnd: 375 });
+	const right = footage({ id: 'talk-2', from: 600, durationInFrames: 150, sourceStart: 375 });
+	expect(placeOfNote(note, [left, right], FPS)).toEqual({ frame: 600, present: true });
+});
+
 it('says when the moment was cut out', () => {
 	const note = noteOn(footage(), 200);
 	const left = footage({ durationInFrames: 150, sourceEnd: 375 });
@@ -106,6 +114,23 @@ it('puts a plain note on the footage and lists shown layers top first', () => {
 	const items = [footage(), hidden, mask, title];
 	expect(pictureLayersAt(items, tracks, 10).map((item) => item.id)).toEqual(['title', 'talk']);
 	expect(footageAt(items, tracks, 10)?.id).toBe('talk');
+});
+
+it('passes over layers nobody sees: switched off clips and tracks of a hidden group', () => {
+	const tracks = [
+		track('group', 0, { isGroup: true, visible: false }),
+		track('V3', 1, { parentTrackId: 'group' }),
+		track('V2', 2),
+		track('V1', 3)
+	];
+	const grouped: TimelineItem = { ...footage(), id: 'grouped', trackId: 'V3', type: 'text' };
+	const off: TimelineItem = { ...grouped, id: 'off', trackId: 'V2', disabled: true };
+	const items = [footage(), off, grouped];
+	expect(pictureLayersAt(items, tracks, 10).map((item) => item.id)).toEqual(['talk']);
+	const sound = footage({ id: 'sound', trackId: 'A1', type: 'audio' });
+	expect(footageAt([{ ...sound, id: 'silent', disabled: true }, sound], tracks, 10)?.id).toBe(
+		'sound'
+	);
 });
 
 it('turns a drag in any direction into a box, and a click into a spot', () => {

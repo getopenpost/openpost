@@ -606,6 +606,20 @@ describe('allow-everything piece fingerprinting', () => {
 		project.description = 'Different description';
 		project.createdAt = 999;
 		project.updatedAt = 123456;
+		project.review = {
+			notes: [
+				{
+					id: 'n1',
+					sequenceId: null,
+					frame: 3,
+					author: 'person',
+					text: 'Bigger',
+					createdAt: 1,
+					replies: []
+				}
+			],
+			requests: []
+		};
 		project.timeline!.currentFrame = 77;
 		project.timeline!.zoomLevel = 4;
 		project.timeline!.scrollPosition = 500;

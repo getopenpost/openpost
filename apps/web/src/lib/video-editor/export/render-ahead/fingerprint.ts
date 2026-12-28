@@ -53,6 +53,7 @@ export const IGNORED_PROJECT_FIELDS: ReadonlySet<string> = new Set([
 	'snapCutsToKeyframes',
 	'quickTrim',
 	'animationPresets',
+	'review',
 	'rootFolderHandle',
 	'rootFolderName',
 	'timeline'

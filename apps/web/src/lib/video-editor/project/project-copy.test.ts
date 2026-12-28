@@ -189,6 +189,65 @@ describe('duplicating a project', () => {
 			).toBe(clonedPreset?.effects[0]?.id);
 			expect(project.timeline!.items[0]?.id).toBe('source');
 		});
+
+		it('keeps notes and approvals on their clip, file and sequence', () => {
+			const project = createBlankProject('Launch');
+			const clip: TimelineItem = {
+				id: 'talk',
+				trackId: 'track-video-main',
+				from: 0,
+				durationInFrames: 60,
+				label: 'talk.mp4',
+				type: 'video',
+				mediaId: 'old-media'
+			};
+			project.timeline!.items = [clip];
+			project.timeline!.compositions = [
+				{
+					id: 'hook',
+					name: 'Hook B',
+					tracks: [],
+					items: [{ ...clip, id: 'hook-talk' }],
+					transitions: [],
+					fps: 30,
+					width: 1920,
+					height: 1080,
+					durationInFrames: 60
+				}
+			];
+			const note = {
+				frame: 5,
+				author: 'person' as const,
+				text: 'Bigger',
+				createdAt: 1,
+				replies: []
+			};
+			const anchor = { offset: 5, mediaId: 'old-media', sourceSeconds: 0.2 };
+			project.review = {
+				notes: [
+					{ ...note, id: 'main', sequenceId: null, anchor: { ...anchor, itemId: 'talk' } },
+					{ ...note, id: 'other', sequenceId: 'hook', anchor: { ...anchor, itemId: 'hook-talk' } }
+				],
+				requests: [{ id: 'ask', sequenceId: 'hook', stage: 'cut', requestedAt: 1 }]
+			};
+
+			const clone = cloneProjectDocument(project, {
+				createId: ids(),
+				mediaIdMap: new Map([['old-media', 'new-media']])
+			});
+			const sequence = clone.timeline!.compositions![0]!;
+			expect(clone.review?.notes).toMatchObject([
+				{
+					sequenceId: null,
+					anchor: { itemId: clone.timeline!.items[0]!.id, mediaId: 'new-media' }
+				},
+				{
+					sequenceId: sequence.id,
+					anchor: { itemId: sequence.items[0]!.id, mediaId: 'new-media' }
+				}
+			]);
+			expect(clone.review?.requests[0]?.sequenceId).toBe(sequence.id);
+		});
 	});
 });
 

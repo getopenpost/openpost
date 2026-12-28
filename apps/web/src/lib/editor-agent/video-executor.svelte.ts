@@ -1793,11 +1793,20 @@ export async function handleVideoAgentRequest(
 		}
 		case 'review_inspect': {
 			const args = request.arguments;
-			if (typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms))
-				await reviewStore.waitForAnswer(Math.min(args.wait_ms, 50_000));
+			const projectID = editorSession.project.id;
+			const asked = reviewStore.awaited;
+			if (asked && typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms))
+				await reviewStore.waitForAnswer(asked.id, Math.min(args.wait_ms, 50_000));
+			// The person kept working while the question was open.
+			const current = await videoAgentRevision();
+			if (editorSession.project?.id !== projectID)
+				throw new EditorAgentOperationError(
+					'wrong_project',
+					'They opened another project before they answered'
+				);
 			return {
-				project_id: editorSession.project.id,
-				revision,
+				project_id: projectID,
+				revision: current,
 				...describeReview({ includeDone: args.include_done === true })
 			};
 		}

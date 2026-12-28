@@ -9,6 +9,7 @@ import {
 	getMediaSourceFps,
 	sourceSecondsToTimelineFrame
 } from '../timeline/utils/media-item-frames';
+import { effectiveMediaTracks } from '../timeline/utils/track-groups';
 import type { ReviewNote, ReviewNoteAnchor, ReviewNoteArea } from './types';
 
 const PICTURE_TYPES = new Set<TimelineItem['type']>([
@@ -30,6 +31,10 @@ function contains(item: TimelineItem, frame: number): boolean {
 	return frame >= item.from && frame < item.from + item.durationInFrames;
 }
 
+function plays(item: TimelineItem, frame: number): boolean {
+	return !item.disabled && contains(item, frame);
+}
+
 /** Picture layers that show at a frame, top first. */
 export function pictureLayersAt(
 	items: readonly TimelineItem[],
@@ -37,7 +42,9 @@ export function pictureLayersAt(
 	frame: number
 ): TimelineItem[] {
 	const shown = new Map(
-		tracks.filter((track) => track.visible && !track.isGroup).map((track) => [track.id, track])
+		effectiveMediaTracks(tracks)
+			.filter((track) => track.visible)
+			.map((track) => [track.id, track])
 	);
 	return items
 		.filter(
@@ -45,7 +52,7 @@ export function pictureLayersAt(
 				PICTURE_TYPES.has(item.type) &&
 				item.isMask !== true &&
 				shown.has(item.trackId) &&
-				contains(item, frame)
+				plays(item, frame)
 		)
 		.sort((a, b) => shown.get(a.trackId)!.order - shown.get(b.trackId)!.order);
 }
@@ -88,17 +95,29 @@ export function footageAt(
 	return (
 		layers.findLast(hasSourceTime) ??
 		layers.at(-1) ??
-		items.find((item) => item.type === 'audio' && contains(item, frame))
+		items.find((item) => item.type === 'audio' && plays(item, frame))
 	);
 }
 
-function frameOfSource(item: TimelineItem, sourceSeconds: number, fps: number): number | null {
-	const frame = sourceSecondsToTimelineFrame(item, sourceSeconds, fps);
-	if (contains(item, frame)) return frame;
+/** Where the first of the clips that holds a moment of the recording plays it. */
+function frameOfSource(
+	clips: readonly TimelineItem[],
+	sourceSeconds: number,
+	fps: number
+): number | null {
+	const found = clips.map((item) => ({
+		item,
+		frame: sourceSecondsToTimelineFrame(item, sourceSeconds, fps)
+	}));
+	const exact = found.find(({ item, frame }) => contains(item, frame));
+	if (exact) return exact.frame;
 	// Rounding between frame rates can land one frame outside the clip that holds the moment.
-	const last = item.from + item.durationInFrames - 1;
-	if (frame === item.from - 1) return item.from;
-	return frame === last + 1 ? last : null;
+	for (const { item, frame } of found) {
+		const last = item.from + item.durationInFrames - 1;
+		if (frame === item.from - 1) return item.from;
+		if (frame === last + 1) return last;
+	}
+	return null;
 }
 
 export interface NotePlace {
@@ -119,12 +138,13 @@ export function placeOfNote(
 	const { mediaId, sourceSeconds } = anchor;
 	if (sourceSeconds !== undefined) {
 		// A split gives the later part a new id, so any clip of the same recording can hold it.
-		const sameFile = items.filter((item) => item !== own && item.mediaId === mediaId);
-		for (const item of own && own.mediaId === mediaId ? [own, ...sameFile] : sameFile) {
-			if (!hasSourceTime(item)) continue;
-			const frame = frameOfSource(item, sourceSeconds, fps);
-			if (frame !== null) return { frame, present: true };
-		}
+		const sameFile = items.filter((item) => item.mediaId === mediaId && hasSourceTime(item));
+		const frame = frameOfSource(
+			sameFile.toSorted((a, b) => Number(b === own) - Number(a === own)),
+			sourceSeconds,
+			fps
+		);
+		if (frame !== null) return { frame, present: true };
 		if (!own || own.mediaId === mediaId) return { frame: note.frame, present: false };
 	}
 	// A graphic, a still, or a clip that plays another file now: keep the place inside the clip.

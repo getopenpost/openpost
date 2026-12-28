@@ -138,6 +138,55 @@ it('takes the answers back when another action of the batch fails', async () => 
 	expect(reviewStore.openNotes.map((entry) => entry.note)).toEqual([note]);
 });
 
+it('opens a done note again when the person answers it', () => {
+	const note = reviewStore.addNote({ text: 'Shorter', author: 'person', frame: 0 });
+	reviewStore.reply(note.id, 'agent', 'Cut two seconds.');
+	reviewStore.setDone(note.id, true);
+	reviewStore.reply(note.id, 'person', 'Still too long.');
+	expect(reviewStore.openNotes.map((entry) => entry.note.id)).toEqual([note.id]);
+});
+
+it('does not let an agent close a note the person changed after it was read', async () => {
+	const note = reviewStore.addNote({ text: 'Shorter', author: 'person', frame: 0 });
+	await request('review_inspect');
+	reviewStore.setText(note.id, 'Longer, actually');
+	const done = { kind: 'review.reply', args: { noteId: note.id, text: 'Cut two seconds.' } };
+	await expect(edit([done])).rejects.toThrow(/Longer, actually/);
+	expect(reviewStore.openNotes).toHaveLength(1);
+
+	// The answer carried the new words, so the agent can go on from there.
+	reviewStore.reply(note.id, 'person', 'By three seconds.');
+	await expect(edit([done])).rejects.toThrow(/By three seconds/);
+	await edit([done]);
+	expect(reviewStore.openNotes).toHaveLength(0);
+});
+
+it('waits for its own question, even when the person looks at another sequence', async () => {
+	const other = createSequence('Hook B');
+	switchSequence(other);
+	const second = reviewStore.request('final');
+	switchSequence(null);
+	await edit([{ kind: 'review.request', args: { stage: 'cut' } }]);
+	const asked = reviewStore.openRequest!;
+	let settled = false;
+	const waiting = request('review_inspect', { wait_ms: 30_000 }).finally(() => (settled = true));
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	switchSequence(other);
+	reviewStore.answer(second.id, 'approved');
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	expect(settled).toBe(false);
+
+	reviewStore.answer(asked.id, 'changes');
+	const answered = await waiting;
+	expect(answered).toMatchObject({
+		sequence_id: 'root',
+		request: { stage: 'cut', answer: 'changes' },
+		approved: [],
+		next_step: expect.stringContaining('sequence.switch')
+	});
+	expect(answered.revision).toBe(await videoAgentRevision());
+});
+
 it('holds an approval request open until the person answers', async () => {
 	await edit([{ kind: 'review.request', args: { stage: 'storyboard', message: 'Six stills.' } }]);
 	expect(await request('review_inspect')).toMatchObject({

@@ -30,6 +30,17 @@ const replyCommand = defineEditorCommand({
 		done: z.boolean().default(true).describe('Mark the note done')
 	}),
 	run: (_ctx, args) => {
+		const changed = args.done ? reviewStore.changedSinceRead(args.noteId) : null;
+		if (changed) {
+			reviewStore.readByAgent([changed]);
+			const words = [changed, ...changed.replies.filter((reply) => reply.author === 'person')];
+			return commandFailure(
+				'conflict',
+				`They changed note ${args.noteId} after you read it. It now says: ${words
+					.map(({ text }) => JSON.stringify(text))
+					.join(', then ')}. Make that change, then answer again.`
+			);
+		}
 		if (!reviewStore.reply(args.noteId, 'agent', args.text)) return noteMissing(args.noteId);
 		if (args.done) reviewStore.setDone(args.noteId, true);
 		return { ok: true as const, noteId: args.noteId, done: args.done };

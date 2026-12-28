@@ -1131,7 +1131,15 @@ function resolveReferences(
 	return value;
 }
 
-const RESULT_ID_LISTS = new Set(['left', 'right', 'created', 'moved', 'removed', 'shifted']);
+const RESULT_ID_LISTS = new Set([
+	'left',
+	'right',
+	'created',
+	'moved',
+	'removed',
+	'shifted',
+	'updated'
+]);
 
 /** Item and object ids a result names, in order; the result's `id` is the first. */
 function resultIDs(result: Record<string, unknown>): string[] {

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openpost/backend/internal/services/editoragent"
@@ -59,6 +60,11 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 	}
 	if !slices.Contains(recipeNames, "Organise the connected folder") {
 		t.Fatalf("query organizeFolder found recipes %v", recipeNames)
+	}
+	// The workflow page touches every subject, so only its title may find it.
+	folderResult, _ := json.Marshal(editorReferenceResult(t, map[string]any{"kind": "recipe", "query": "folder"}))
+	if !strings.Contains(string(folderResult), "Organise the connected folder") || strings.Contains(string(folderResult), `"page"`) {
+		t.Fatalf("query folder found %s", folderResult)
 	}
 
 	placeRecipes := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "recipe", "query": "timeline.place"})

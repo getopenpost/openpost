@@ -10,7 +10,8 @@ import { EditorCommandRegistry } from '#lib/video-editor/commands/registry.ts';
 import type { EditorCommand, EditorCommandResult } from '#lib/video-editor/commands/types.ts';
 import type { ImageAction } from '#lib/image-editor/actions/types.ts';
 import { agentArgumentSchema } from './argument-schema';
-import { agentCommandEntriesFor, type AgentCommandEntry } from './command-catalog';
+import { agentCommandEntriesFor } from './command-catalog';
+import { commandArguments } from './signature';
 
 // oxlint-disable-next-line typescript/no-explicit-any -- heterogeneous command storage
 type AnyEditorCommand = EditorCommand<any, EditorCommandResult>;
@@ -20,8 +21,8 @@ export interface McpVideoCommandCatalogEntry {
 	label: string;
 	description: string | null;
 	keywords: string[];
-	exclusive: boolean;
-	args_schema: AgentCommandEntry['args_schema'];
+	/** Arguments as `commandArguments` writes them. */
+	args: string;
 }
 
 interface ImportBinding {
@@ -309,8 +310,7 @@ export function buildMcpVideoCommandCatalog(
 			label: entry.label,
 			description: entry.description,
 			keywords: entry.keywords,
-			exclusive: entry.exclusive,
-			args_schema: entry.args_schema
+			args: commandArguments(entry.args_schema)
 		}))
 		.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -335,8 +335,7 @@ export function buildMcpImageCommandCatalog(
 			label: imageActionLabel(action.id),
 			description: action.description,
 			keywords: action.keywords ? [...action.keywords] : [],
-			exclusive: false,
-			args_schema: agentArgumentSchema(action.args)
+			args: commandArguments(agentArgumentSchema(action.args))
 		}))
 		.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -33,13 +34,13 @@ var mcpImageCommandsJSON []byte
 // embedded from mcp_video_commands.json / mcp_image_commands.json, discoverable
 // through search_operations and invoked via video_edit or image_edit with {kind, args}.
 type mcpEditorCommandInfo struct {
-	ID          string         `json:"id"`
-	Label       string         `json:"label"`
-	Description string         `json:"description"`
-	Keywords    []string       `json:"keywords"`
-	Exclusive   bool           `json:"exclusive"`
-	ArgsSchema  map[string]any `json:"args_schema"`
-	Editor      string         `json:"-"`
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Description string   `json:"description"`
+	Keywords    []string `json:"keywords"`
+	// Args is one line of TypeScript-like text, about a tenth of the JSON Schema.
+	Args   string `json:"args"`
+	Editor string `json:"-"`
 }
 
 var (
@@ -357,48 +358,24 @@ func mcpGroupListResponse(allowedModes []mcpOperationMode) map[string]any {
 	}
 }
 
-func mcpEditorCommandDoc(cmd mcpEditorCommandInfo, includeSchema bool) map[string]any {
+func mcpEditorCommandDoc(cmd mcpEditorCommandInfo) map[string]any {
 	viaTool := "video_edit"
 	kind := "video_command"
-	group := string(mcpGroupVideo)
 	editorLabel := "Video Editor"
 	if cmd.Editor == "image" {
 		viaTool = "image_edit"
 		kind = "image_command"
-		group = string(mcpGroupImage)
 		editorLabel = "Image Editor"
 	}
-	desc := strings.TrimSpace(cmd.Description)
-	howTo := fmt.Sprintf("Run via %s with actions: [{\"kind\": %q, \"args\": {...}}].", viaTool, cmd.ID)
-	if cmd.Exclusive {
-		howTo += " Must be the only action in its batch."
-	}
-	howTo += fmt.Sprintf(" Requires an open %s tab.", editorLabel)
-	if desc != "" {
-		desc = desc + " " + howTo
-	} else {
-		desc = howTo
-	}
-	doc := map[string]any{
+	return map[string]any{
 		"kind":                 kind,
 		"name":                 cmd.ID,
-		"title":                cmd.Label,
-		"group":                group,
 		"editor":               cmd.Editor,
-		"description":          desc,
-		"executionTool":        string(mcpOperationExecute),
+		"description":          strings.TrimSpace(cmd.Description) + fmt.Sprintf(" Run via %s with actions: [{\"kind\": %q, \"args\": {...}}]. Requires an open %s tab.", viaTool, cmd.ID, editorLabel),
+		"args":                 cmd.Args,
 		"via_tool":             viaTool,
 		"requires_open_editor": true,
 	}
-	if cmd.Exclusive {
-		doc["exclusive"] = true
-	}
-	if includeSchema {
-		doc["argsSchema"] = cmd.ArgsSchema
-	} else {
-		doc["schema_omitted"] = true
-	}
-	return doc
 }
 
 func mcpOperationSearchDoc(operation mcpOperationDefinition, includeInputSchema, includeOutputSchema bool) map[string]any {
@@ -502,8 +479,11 @@ func mcpBuildSearchableOp(order int, op mcpOperationDefinition) mcpSearchableDoc
 	return d
 }
 
+// mcpArgumentName finds the names in an argument line, such as itemId in {itemId: string}.
+var mcpArgumentName = regexp.MustCompile(`\w+\??:`)
+
 func mcpBuildSearchableCmd(order int, cmd mcpEditorCommandInfo) mcpSearchableDoc {
-	propNames := mcpSchemaPropertyNames(cmd.ArgsSchema)
+	propNames := strings.Join(mcpArgumentName.FindAllString(cmd.Args, -1), " ")
 	keywords := strings.Join(cmd.Keywords, " ")
 	d := mcpSearchableDoc{
 		order:       order,
@@ -974,17 +954,15 @@ func mcpTrimSearchDocsToBudget(docs []map[string]any) {
 		delete(docs[i], "outputSchema")
 	}
 	for i := len(docs) - 1; i >= 1 && sizeOf() > mcpSearchMaxBytes; i-- {
-		delete(docs[i], "inputSchema")
-		delete(docs[i], "argsSchema")
-		docs[i]["schema_omitted"] = true
+		if _, ok := docs[i]["inputSchema"]; ok {
+			delete(docs[i], "inputSchema")
+			docs[i]["schema_omitted"] = true
+		}
 	}
 	if len(docs) > 0 && sizeOf() > mcpSearchMaxBytes {
-		for _, key := range []string{"inputSchema", "argsSchema"} {
-			if schema, ok := docs[0][key].(map[string]any); ok {
-				docs[0][key] = mcpSummarizeOversizedSchema(schema)
-				docs[0]["schema_summarized"] = true
-				break
-			}
+		if schema, ok := docs[0]["inputSchema"].(map[string]any); ok {
+			docs[0]["inputSchema"] = mcpSummarizeOversizedSchema(schema)
+			docs[0]["schema_summarized"] = true
 		}
 	}
 }
@@ -997,7 +975,7 @@ func mcpBuildBoundedSearchResults(candidates []mcpSearchCandidate) []map[string]
 		includeSchema := i < mcpSearchSchemaTopN
 		includeOutput := i == 0 && c.exactTarget
 		if c.isCommand {
-			docs = append(docs, mcpEditorCommandDoc(c.command, includeSchema))
+			docs = append(docs, mcpEditorCommandDoc(c.command))
 			continue
 		}
 		if includeSchema && !includeOutput {

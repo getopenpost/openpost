@@ -5,7 +5,14 @@
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { findMissingFolderMediaMatches } from '../media/resolve-media-ref';
-import { MAX_PLACE_ENTRIES, placeTimeline } from '../timeline/actions/place-timeline';
+import {
+	MAX_PLACE_ENTRIES,
+	placeTimeline,
+	type PlaceEntryInput,
+	type PlaceProblem
+} from '../timeline/actions/place-timeline';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { loadNumberedWords, numberedWords } from '../transcript/speech-workflow.svelte';
 import { commandFailure, defineEditorCommand } from './types';
 
 const mediaRef = z
@@ -55,6 +62,13 @@ const placeEntrySchema = z.strictObject({
 		.optional()
 		.describe('Short label so later entries can use at: { after: ref }'),
 	media: mediaRef,
+	words: z
+		.string()
+		.min(1)
+		.optional()
+		.describe(
+			'Show it while these words are spoken, by number, such as "40-52". Replaces at and seconds; with seconds it only sets the start.'
+		),
 	in: z.number().min(0).optional().describe('Source start in seconds (default 0)'),
 	out: z.number().positive().optional().describe('Source end in seconds (instead of seconds)'),
 	seconds: z
@@ -99,40 +113,72 @@ type PlaceArgs = z.infer<typeof placeArgs>;
 const preparedFolderMatches = new WeakMap<PlaceArgs, Map<string, string[]>>();
 const MAX_REPORTED_PROBLEMS = 25;
 
+/** Turns `words` into the frames they are spoken at, which cuts may have moved. */
+function placeOnWords(entries: PlaceArgs['entries']) {
+	const { fps } = timelineStore;
+	const problems: PlaceProblem[] = [];
+	const placed = entries.map(({ words: choice, ...entry }, index): PlaceEntryInput => {
+		if (choice === undefined) return entry;
+		if (entry.at !== undefined || entry.out !== undefined) {
+			problems.push({ index, message: 'words already says when; leave out at and out' });
+			return entry;
+		}
+		const named = numberedWords(choice);
+		if (!named.ok) {
+			problems.push({ index, message: named.message });
+			return entry;
+		}
+		const start = Math.min(...named.words.map((word) => word.timelineStartFrame));
+		const end = Math.max(...named.words.map((word) => word.timelineEndFrame));
+		return { ...entry, at: { frames: start }, seconds: entry.seconds ?? (end - start) / fps };
+	});
+	return { entries: placed, problems };
+}
+
+function invalidPlan(problems: readonly PlaceProblem[]) {
+	const shown = problems
+		.slice(0, MAX_REPORTED_PROBLEMS)
+		.map((problem) => `entries[${problem.index}]: ${problem.message}`);
+	const rest = problems.length - shown.length;
+	return commandFailure(
+		'invalid-plan',
+		`${shown.join('; ')}${rest > 0 ? `; and ${rest} more` : ''}`
+	);
+}
+
 export const placeTimelineCommand = defineEditorCommand({
 	id: 'timeline.place',
 	label: m.video_editor_command_place,
 	scope: 'timeline',
 	description:
-		'Place 1 to 400 clips at exact timeline positions (seconds or frames) and tracks with source in/out ranges in one undo step. overlap defaults to error on named tracks; set above to stack onto free tracks. Returns itemIds; use timeline.assemble for sequential edits with music.',
+		'Place 1 to 400 clips in one undo step, each at a time or while numbered words are spoken (words: "40-52"), on a track, with a source range. overlap defaults to error on named tracks; above stacks onto free tracks. Use timeline.assemble for clips in a row with music.',
 	keywords: ['bulk', 'insert', 'stack', 'broll', 'multitrack', 'cuts'],
 	args: placeArgs,
 	prepare: async (args) => {
+		if (args.entries.some((entry) => entry.words)) await loadNumberedWords();
 		const matches = await findMissingFolderMediaMatches(args.entries.map((entry) => entry.media));
 		if (matches.size > 0) preparedFolderMatches.set(args, matches);
 	},
 	run: (_ctx, args) => {
+		const { entries, problems } = placeOnWords(args.entries);
+		if (problems.length > 0) return invalidPlan(problems);
 		const result = placeTimeline({
-			entries: args.entries,
+			entries,
 			overlap: args.overlap,
 			folderMatches: preparedFolderMatches.get(args)
 		});
-		if (!result.ok) {
-			const shown = result.problems
-				.slice(0, MAX_REPORTED_PROBLEMS)
-				.map((problem) => `entries[${problem.index}]: ${problem.message}`);
-			const rest = result.problems.length - shown.length;
-			return commandFailure(
-				'invalid-plan',
-				`${shown.join('; ')}${rest > 0 ? `; and ${rest} more` : ''}`
-			);
-		}
+		if (!result.ok) return invalidPlan(result.problems);
 		return {
 			ok: true as const,
 			changed: true,
-			count: result.count,
 			itemIds: result.itemIds,
-			entries: result.entries
+			entries: result.entries.map(({ id, name, start, end, track }) => ({
+				id,
+				name,
+				start,
+				end,
+				track
+			}))
 		};
 	}
 });

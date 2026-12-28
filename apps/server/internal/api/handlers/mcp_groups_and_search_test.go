@@ -375,7 +375,7 @@ func TestMCPSearchUsesEmbeddedVideoCommandsWithoutRelay(t *testing.T) {
 
 	// Even with an open editor session and no browser polling the relay,
 	// search_operations answers immediately from the embedded catalog with exact
-	// JSON Schemas and enqueues no relay request.
+	// arguments and enqueues no relay request.
 	res, rpcErr := (&MCPHandler{db: db}).searchMCPOperations(t.Context(), "user", map[string]any{"query": "color.lut"})
 	require.Nil(t, rpcErr)
 	ops := res.(map[string]any)["structuredContent"].(map[string]any)["operations"].([]map[string]any)
@@ -383,10 +383,7 @@ func TestMCPSearchUsesEmbeddedVideoCommandsWithoutRelay(t *testing.T) {
 	require.Equal(t, "color.lut", ops[0]["name"])
 	require.Equal(t, "video_edit", ops[0]["via_tool"])
 	require.Equal(t, true, ops[0]["requires_open_editor"])
-	argsSchema := ops[0]["argsSchema"].(map[string]any)
-	props := argsSchema["properties"].(map[string]any)
-	require.Contains(t, props, "cube")
-	require.Contains(t, props, "intensity")
+	require.Regexp(t, `cube\??: string.*intensity\?: number`, ops[0]["args"])
 
 	// Verify no relay request was queued for this session.
 	queued, err := db.NewSelect().Model((*editoragent.Request)(nil)).Where("session_id = ?", session.ID).Count(t.Context())
@@ -421,7 +418,7 @@ func TestMCPSearchFindsEveryEmbeddedEditorCommandAndRanksOpenEditorFirst(t *test
 		require.Equal(t, "video_edit", ops[0]["via_tool"], cmd.ID)
 		require.Equal(t, "video", ops[0]["editor"], cmd.ID)
 		require.Contains(t, ops[0]["description"].(string), "Requires an open Video Editor tab.", cmd.ID)
-		require.Contains(t, ops[0], "argsSchema", cmd.ID)
+		require.Equal(t, cmd.Args, ops[0]["args"], cmd.ID)
 	}
 
 	// Hidden duplicate video commands must not appear in the embedded AI catalog.
@@ -459,7 +456,7 @@ func TestMCPSearchFindsEveryEmbeddedEditorCommandAndRanksOpenEditorFirst(t *test
 		require.Equal(t, "image_edit", ops[0]["via_tool"], cmd.ID)
 		require.Equal(t, "image", ops[0]["editor"], cmd.ID)
 		require.Contains(t, ops[0]["description"].(string), "Requires an open Image Editor tab.", cmd.ID)
-		require.Contains(t, ops[0], "argsSchema", cmd.ID)
+		require.Equal(t, cmd.Args, ops[0]["args"], cmd.ID)
 	}
 
 	// Natural Image Editor search phrases find the right image commands with no editor open.

@@ -2,40 +2,47 @@
 
 The video is open in the person's editor. You cut it and make graphics for it with any tool on this computer. They look, leave notes and approve in the editor. What they ask for wins over this page: skip the steps they do not need.
 
-Names with a dot are `video_edit` commands. Names with an underscore are tools; one that is not in your list runs through `query_operation` or `execute_operation`.
+Names with a dot are `video_edit` commands, written out below. Send everything a step needs in one call: the actions run in order, slow ones included. Names with an underscore are tools; one that is not in your list runs through `query_operation` or `execute_operation`.
 
-1. **Start.** `editor_context` shows the project and its canvas size. `media.listFolder` lists its folder. Find that same folder on your disk, usually the one you were started in: every file you make goes there. `preferences_get` holds the rules they saved.
-2. **Cut.** Import and place the footage, `speech.transcribe` it, read the words with `transcript_inspect` and remove what does not belong with `speech.removeWords`. Close the gaps with `speech.shortenPauses`, then run `timeline.check`. Ask them to look, stage `cut`. Graphics are timed to words, so the cut comes first.
-3. **Stills.** For each moment a picture explains better than a face, make one still: a card beside the person, or half the picture for a list, a chart or a comparison. It is a PNG with a transparent background, as large as the canvas, saved as `graphics/<name>.png`. Import them and place each at its word. Ask them to look, stage `storyboard`. A still is quick to change, an animation is not.
-4. **Animate.** Make each approved still move, for as long as its clip lasts: a video with a transparent background, same size and frame rate as the project, saved as `graphics/<name>.webm`. Import them, then `clip.replaceMedia` puts each in its still's clip, all in one call. Ask them to look, stage `final`.
-5. **Export.** `export_start`, then `export_status` with `wait_seconds`. If a note would be true for their next video too, offer to save it as a rule with `preferences_manage`.
+1. **Start.** `editor_context` shows the project, its canvas, the files in its folder and the rules they saved. Find that same folder on your disk, usually the one you were started in: every file you make goes there.
+2. **Cut.** Import the footage, place it and `speech.transcribe` it. The reply holds every word with its number. Then remove the words that do not belong, shorten the pauses and run `timeline.check`. `joins` shows what is now said across each cut: read it. Ask them to look, stage `cut`. Graphics are timed to words, so the cut comes first.
+3. **Stills.** For each moment a picture explains better than a face, make one still: a card beside the person, or half the picture for a list, a chart or a comparison. It is a PNG with a transparent background, as large as the canvas, saved as `graphics/<name>.png`. Import them and place each on its words. Ask them to look, stage `storyboard`. A still is quick to change, an animation is not.
+4. **Animate.** Make each approved still move, for as long as its clip lasts: a video with a transparent background, same size and frame rate as the project, saved as `graphics/<name>.webm`. Import them and put each in its still's clip with `clip.replaceMedia`. Ask them to look, stage `final`.
+5. **Export.** `export_start` returns the file. If a note would be true for their next video too, offer to save it as a rule with `preferences_manage`.
 
 ## Ask them to look
 
-Check it yourself first: `preview_storyboard` around every graphic. Look for cut-off words, a covered face and text too small for a phone. Then `review.request`, and `review_inspect` with `wait_seconds` 50 until they answer. Its `next_step` says what to do. Start the next step once they approve: their changes come first.
+Send your edit with `preview: true` and look at the picture first: no cut-off words, no covered face, no text too small for a phone. Then send `review.request`. The reply holds their answer and `next_step`; while it says waiting, call `review_inspect` with `wait_seconds` 50. Start the next step once they approve: their changes come first.
+
+## Commands
+
+```
+media.importFolder {paths: ["webcam.mp4"]}
+timeline.place {overlap: "above", entries: [{media: "webcam.mp4", at: 0}, {media: "graphics/price.png", words: "40-52", track: "V2"}]}
+speech.transcribe {}
+speech.removeWords {words: "20-24, 31"}
+speech.shortenPauses {keepSeconds: 0.3}
+speech.correctWords {words: "36-37", text: "twelve dollars"}
+timeline.check {}
+clip.rippleDelete {itemIds: ["<clip>"]}
+clip.replaceMedia {itemId: "<clip>", mediaId: "graphics/price.webm"}
+review.request {stage: "cut", message: "<what to look at>"}
+review.reply {noteId: "<note>", text: "<what you changed>"}
+```
+
+Word numbers stay the same after a cut. `at` takes seconds, `seconds` sets a length, and both work instead of `words`. For any other command, `search_operations` gives this same line.
 
 ## Change a graphic
 
 Save over the same file. The next time you preview, ask or export, its clip shows the new version and keeps its place, length and effects. Keep what you made it from in `graphics/<name>/`.
 
-## Place a graphic
+## Give a graphic half the picture
 
-Import first, in its own call:
+Move the person aside for those seconds. On a 1920 wide canvas, for each of their clips there:
 
-```json
-{ "actions": [{ "kind": "media.importFolder", "args": { "paths": ["graphics/price.png"] } }] }
-{ "actions": [{ "kind": "timeline.place", "args": { "overlap": "above", "entries": [{ "media": "graphics/price.png", "at": 12.4, "seconds": 4, "track": "V2" }] } }] }
 ```
-
-To give a graphic half the picture, move the person aside for those seconds. On a 1920 wide canvas, for each of their clips there:
-
-```json
-{
-  "actions": [
-    { "kind": "item.crop", "args": { "itemId": "<clip>", "left": 0.25, "right": 0.25 } },
-    { "kind": "item.transform", "args": { "itemId": "<clip>", "transform": { "x": -480 } } }
-  ]
-}
+item.crop {itemId: "<clip>", left: 0.25, right: 0.25}
+item.transform {itemId: "<clip>", transform: {x: -480}}
 ```
 
 Draw the other half in the graphic, background included.

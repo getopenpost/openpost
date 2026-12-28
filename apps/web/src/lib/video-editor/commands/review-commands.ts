@@ -89,7 +89,7 @@ const requestCommand = defineEditorCommand({
 	scope: 'global',
 	palette: false,
 	description:
-		'Ask the person to approve a stage before you go on: cut, storyboard (stills of the planned graphics in place) or final. message says what to look at. Then call review_inspect with wait_seconds for the answer.',
+		'Ask the person to approve a stage before you go on: cut, storyboard (stills of the planned graphics in place) or final. message says what to look at. The reply holds their answer and notes; while it says waiting, call review_inspect with wait_seconds.',
 	keywords: ['approval', 'approve', 'review', 'storyboard', 'sign off', 'feedback'],
 	args: z.object({
 		stage: z.enum(['cut', 'storyboard', 'final']),
@@ -99,11 +99,7 @@ const requestCommand = defineEditorCommand({
 		if (timelineStore.items.length === 0)
 			return commandFailure('empty', 'The open sequence has nothing to review yet');
 		reviewStore.request(args.stage, args.message);
-		return {
-			ok: true as const,
-			stage: args.stage,
-			next_step: 'Call review_inspect with wait_seconds 50, again and again, until they answer.'
-		};
+		return { ok: true as const, stage: args.stage };
 	}
 });
 

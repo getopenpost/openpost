@@ -1,13 +1,17 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type -- Agent evidence is a JSON record; the tests read the fields the MCP contract names. */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-shape-in-symbol-names -- Agent evidence is a JSON record; the tests read the fields the MCP contract names, and TimelineItem uses shapeType. */
 import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFloat32WavBlob } from '#lib/video-editor/local-ai/audio.ts';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import { createBlankProject } from '#lib/video-editor/project/defaults.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { analyzeAudioForAgent } from './audio-analysis-jobs';
 import { mediaPartsForAgent } from './media-parts';
 import { renderComposedStoryboard, renderSourceStoryboard } from './storyboard-render';
+import { handleVideoAgentRequest } from './video-executor.svelte';
 
 const COLORS = ['#ff0000', '#00ff00', '#0000ff'];
 
@@ -166,6 +170,47 @@ describe('agent evidence in the browser', () => {
 		expect(composed).toMatchObject({ frames: [60, 420, 570], fps: 30 });
 		expect(composed).not.toHaveProperty('failed');
 		expect(await cellColours(composed, 3)).toEqual(['green', 'blue', 'blue']);
+	});
+
+	it('shows the middle and the end of what an edit changed', async () => {
+		const project = createBlankProject('Preview', { width: 1280, height: 720, fps: 30 });
+		const track = project.timeline!.tracks.find((entry) => entry.kind === 'video')!;
+		const box = (id: string, from: number, fillColor: string) => ({
+			id,
+			type: 'shape' as const,
+			trackId: track.id,
+			label: id,
+			from,
+			durationInFrames: 60,
+			shapeType: 'rectangle' as const,
+			fillColor,
+			transform: { x: 0, y: 0, width: 1280, height: 720, rotation: 0, opacity: 1 }
+		});
+		project.timeline!.items = [box('red', 0, '#ff0000'), box('blue', 60, '#0000ff')];
+		sequenceStore.load(project.timeline!, project.metadata);
+		timelineStore.setAll({ fps: 30, ...project.timeline! });
+		editorSession.project = project;
+		editorSession.loading = false;
+		try {
+			const receipt = await handleVideoAgentRequest({
+				id: crypto.randomUUID(),
+				operation: 'video_edit',
+				status: 'running',
+				arguments: {
+					project_id: project.id,
+					preview: true,
+					actions: [{ kind: 'item.transform', target_id: 'blue', value: { opacity: 0.9 } }]
+				}
+			});
+			expect(receipt).toMatchObject({ status: 'committed', preview: { frames: [90, 119] } });
+			// SAFETY: the reply describes its sheet in preview, beside the picture itself.
+			const { columns } = receipt.preview as { columns: number };
+			expect(await cellColours({ ...receipt, columns }, 2)).toEqual(['blue', 'blue']);
+		} finally {
+			editorSession.project = null;
+			timelineStore.__resetForTesting();
+			sequenceStore.reset();
+		}
 	});
 
 	it('finds repeating beeps through the worker and answers again from the cache', async () => {

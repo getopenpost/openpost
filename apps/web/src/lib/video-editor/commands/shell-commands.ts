@@ -11,7 +11,7 @@ import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { reviewStore } from '../review/review-store.svelte';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { mediaPool } from '../media/pool.svelte';
+import { resolveProjectMediaRef } from '../media/resolve-media-ref';
 import { replaceClipMedia } from '../timeline/actions/replace-clip-media';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { renameSequence } from '../sequences/sequence-actions';
@@ -36,10 +36,10 @@ function needsItem(itemId: string | undefined): true | string {
 	return selectedItem(itemId) !== null || m.video_editor_command_reason_select_clip();
 }
 
-function replaceClip(itemId: string, mediaId: string) {
-	const media = mediaPool.get(mediaId);
-	if (!media) return commandFailure('missing', `No project media has the id ${mediaId}`);
-	const updated = replaceClipMedia(itemId, media);
+function replaceClip(itemId: string, reference: string) {
+	const found = resolveProjectMediaRef(reference);
+	if (!found.media) return commandFailure('missing', found.problem);
+	const updated = replaceClipMedia(itemId, found.media);
 	if (!updated) return commandFailure('rejected', m.video_editor_clip_replace_refused());
 	return { ok: true as const, changed: true, updated };
 }
@@ -634,7 +634,11 @@ export function createShellCommands(shell: EditorShell) {
 				'Play other media (mediaId) in clip itemId from its start; any visual kind (image, video, lottie) can replace any other, audio stays audio. Keeps place, look, effects, animation, fades, transitions and hidden areas; shortens only if new media is shorter. Returns updated ids.',
 			keywords: ['swap', 'change file', 'new recording', 'template', 'reuse', 'next video'],
 			args: itemArgs.extend({
-				mediaId: z.string().min(1).optional().describe('Project media id to play; required')
+				mediaId: z
+					.string()
+					.min(1)
+					.optional()
+					.describe('What to play: file name, folder path or media id; required')
 			}),
 			enabled: (_ctx, args) => needsItem(args.itemId),
 			// Only the file picker waits, so an agent can replace many clips in one batch.

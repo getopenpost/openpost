@@ -17,6 +17,7 @@ import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
 import { keyframeSelectionStore } from '#lib/video-editor/timeline/stores/keyframe-selection-store.svelte.ts';
 import { agentArgumentSchema, type ArgumentSchema } from './argument-schema';
 import { EditorAgentOperationError } from './browser-relay';
+import { commandLines } from './signature';
 
 // oxlint-disable-next-line typescript/no-explicit-any -- heterogeneous command storage
 type AgentCommand = EditorCommand<any, EditorCommandResult>;
@@ -30,14 +31,14 @@ export interface AgentCommandEntry {
 	scope: string;
 	description: string | null;
 	keywords: string[];
-	/** Must be the only action of its batch (async or switches the sequence). */
+	/** Runs as a step of its own in a batch (asynchronous or switches the sequence). */
 	exclusive: boolean;
 	args_schema: ArgumentSchema;
 }
 
 /**
- * Whether a command must run alone in an agent batch: it says so, or its
- * `run` is asynchronous, so it cannot join the batch's atomic history entry.
+ * Whether a command runs as a step of its own in an agent batch: it says so, or its `run` is
+ * asynchronous, so it cannot join an atomic history entry with its neighbours.
  */
 export function commandIsExclusive(command: AgentCommand): boolean {
 	return command.exclusive === true || command.run.constructor.name === 'AsyncFunction';
@@ -72,6 +73,17 @@ export function agentCommandEntriesFor(
 
 export function agentCommandEntries(query = ''): AgentCommandEntry[] {
 	return agentCommandEntriesFor(editorCommands, query);
+}
+
+/** Commands as one line each, the short answer to a lookup. */
+export function agentCommandLines(entries: readonly AgentCommandEntry[]): string[] {
+	return commandLines(
+		entries.map(({ id, label, description, args_schema }) => ({
+			id,
+			about: description ?? label,
+			args: args_schema
+		}))
+	);
 }
 
 /** The argument names of an object schema; null for other schemas. */
@@ -183,7 +195,7 @@ export function runAgentCommandSync(
 	if (result instanceof Promise)
 		throw new EditorAgentOperationError(
 			'invalid_operation',
-			`${command.id} runs asynchronously; send it as the only action of a batch`
+			`${command.id} runs asynchronously and cannot run here`
 		);
 	if (!result.ok) failure(command, result, label);
 	return agentResult(result);

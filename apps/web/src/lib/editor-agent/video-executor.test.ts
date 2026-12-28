@@ -337,35 +337,89 @@ it('rejects a whole batch when one command fails, naming the field and the allow
 	expect(timelineStore.markers).toHaveLength(0);
 });
 
-it('exposes commands registered later and runs an asynchronous one alone', async () => {
-	load([textItem({})]);
-	const unregister = editorCommands.register([
-		defineEditorCommand({
-			id: 'test.markLater',
-			label: () => 'Mark later',
-			scope: 'timeline',
-			args: z.object({ frame: z.number().int().nonnegative() }),
-			run: async (_ctx, args) => {
-				addMarker(args.frame);
-				return { ok: true as const, changed: true };
-			}
-		})
-	]);
-	try {
-		await expect(
-			edit([
-				{ kind: 'marker.set', args: { frame: 1 } },
-				{ kind: 'test.markLater', args: { frame: 2 } }
-			])
-		).rejects.toThrow(/test\.markLater must be the only action/);
-		expect(timelineStore.markers).toHaveLength(0);
-
-		const alone = await edit([{ kind: 'test.markLater', args: { frame: 2 } }]);
-		expect(alone.status).toBe('committed');
-		expect(timelineStore.markers).toMatchObject([{ frame: 2 }]);
-	} finally {
-		unregister();
+describe('a batch with a command that takes time', () => {
+	function withCommands(run: () => Promise<void>) {
+		const later = (id: string, act: (frame: number) => void) =>
+			defineEditorCommand({
+				id,
+				label: () => 'Mark later',
+				scope: 'timeline',
+				args: z.object({ frame: z.number().int().nonnegative() }),
+				run: async (_ctx, args) => {
+					await Promise.resolve();
+					act(args.frame);
+					return { ok: true as const, changed: true };
+				}
+			});
+		const unregister = editorCommands.register([
+			later('test.markLater', (frame) => void addMarker(frame)),
+			later('test.fails', () => {
+				throw new Error('The recording is missing');
+			})
+		]);
+		return run().finally(unregister);
 	}
+	const mark = (frame: number) => ({ kind: 'marker.set', args: { frame } });
+	const frames = () => timelineStore.markers.map((marker) => marker.frame);
+
+	it('runs the actions in order and takes them back together', () =>
+		withCommands(async () => {
+			load([textItem({})]);
+			const receipt = await edit([
+				mark(1),
+				mark(2),
+				{ kind: 'test.markLater', args: { frame: 3 } },
+				mark(4)
+			]);
+			expect(receipt.status).toBe('committed');
+			expect(receipt.results).toMatchObject([
+				{ index: 0, kind: 'marker.set' },
+				{ index: 1, kind: 'marker.set' },
+				{ index: 2, kind: 'test.markLater' },
+				{ index: 3, kind: 'marker.set' }
+			]);
+			expect(frames()).toEqual([1, 2, 3, 4]);
+
+			await request('editor_history_undo', { expected_revision: receipt.after_revision });
+			expect(frames()).toEqual([]);
+			await request('editor_history_redo', { expected_revision: await videoAgentRevision() });
+			expect(frames()).toEqual([1, 2, 3, 4]);
+		}));
+
+	it('keeps what was done before a failure and says where to go on', () =>
+		withCommands(async () => {
+			load([textItem({})]);
+			const receipt = await edit([
+				mark(1),
+				{ kind: 'test.fails', args: { frame: 2 } },
+				mark(3),
+				mark(4)
+			]);
+			expect(receipt).toMatchObject({
+				status: 'stopped',
+				stopped_at: 1,
+				error: 'The recording is missing',
+				next_step: expect.stringContaining('only actions[1] to actions[3] again'),
+				results: [{ index: 0 }]
+			});
+			expect(receipt.after_revision).toBe(await videoAgentRevision());
+			expect(frames()).toEqual([1]);
+		}));
+
+	it('changes nothing when the first step fails or any action has a mistake', () =>
+		withCommands(async () => {
+			load([textItem({})]);
+			await expect(edit([{ kind: 'test.fails', args: { frame: 2 } }, mark(3)])).rejects.toThrow(
+				/recording is missing/
+			);
+			await expect(
+				edit([
+					{ kind: 'test.markLater', args: { frame: 1 } },
+					{ kind: 'marker.set', args: { frame: -1 } }
+				])
+			).rejects.toThrow(/actions\[1\]\.args\.frame/);
+			expect(frames()).toEqual([]);
+		}));
 });
 
 it('agent commands name their targets and never fall back to the user selection', async () => {
@@ -454,7 +508,6 @@ describe('undo after a command that runs alone', () => {
 			addMarker(2);
 			addMarker(4);
 		});
-		await undo();
 		await undo();
 		expect(timelineStore.markers).toHaveLength(0);
 	});

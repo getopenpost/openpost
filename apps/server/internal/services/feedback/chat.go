@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/legalpolicy"
 	"github.com/uptrace/bun"
 )
 
@@ -77,18 +78,34 @@ type delivery struct {
 	ConversationID int64 `json:"conversation_id,omitempty"`
 }
 
-// EnqueueSignup prepares an anonymous thread. The customer's name and
-// workspace only go to Discord when they choose to send a message.
+// EnqueueSignup reserves the conversation at verification. A social sign-in
+// can create the user before they acknowledge the Cloud privacy notice.
 func (s *Service) EnqueueSignup(ctx context.Context, tx bun.Tx, userID string) error {
 	if !s.ChatEnabled() {
 		return nil
 	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO founder_conversations(user_id,channel_id,founder_id,signup_state)
+   SELECT id,?,?,'waiting' FROM users WHERE id=? AND email_verified_at IS NOT NULL AND NOT is_break_glass
+   ON CONFLICT (user_id) DO UPDATE SET channel_id=excluded.channel_id,founder_id=excluded.founder_id,signup_state='waiting'
+   WHERE founder_conversations.channel_id='' AND founder_conversations.founder_id=''`, s.chat.channelID, s.chat.founderID, userID)
+	if err != nil {
+		return err
+	}
+	return s.ResumeSignup(ctx, tx, userID)
+}
+
+// ResumeSignup runs in the transaction that finishes either prerequisite.
+// A policy renewal alone never creates a conversation or repeats a notice.
+func (s *Service) ResumeSignup(ctx context.Context, tx bun.Tx, userID string) error {
+	if !s.ChatEnabled() {
+		return nil
+	}
 	var item delivery
-	err := tx.NewRaw(`INSERT INTO founder_conversations(user_id,channel_id,founder_id)
-   SELECT id,?,? FROM users WHERE id=? AND email_verified_at IS NOT NULL
-   ON CONFLICT (user_id) DO UPDATE SET channel_id=excluded.channel_id,founder_id=excluded.founder_id
-   WHERE founder_conversations.channel_id='' AND founder_conversations.founder_id=''
-   RETURNING id`, s.chat.channelID, s.chat.founderID, userID).Scan(ctx, &item.ConversationID)
+	err := tx.NewRaw(`UPDATE founder_conversations c SET signup_state='queued'
+   FROM users u WHERE c.user_id=u.id AND c.user_id=? AND c.channel_id=? AND c.founder_id=?
+   AND c.signup_state='waiting' AND c.thread_id IS NULL AND u.email_verified_at IS NOT NULL
+   AND u.legal_accepted_at IS NOT NULL AND u.privacy_version=? AND NOT u.is_break_glass
+   RETURNING c.id`, userID, s.chat.channelID, s.chat.founderID, legalpolicy.PrivacyVersion).Scan(ctx, &item.ConversationID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -192,7 +209,7 @@ func (s *Service) mirrorMessage(ctx context.Context, id int64) error {
 			return err
 		}
 	}
-	conversation, thread, err := s.ensureStarter(ctx, report.UserID, report.sender)
+	conversation, thread, topic, err := s.ensureStarter(ctx, report.UserID, report.sender)
 	if err != nil {
 		return err
 	}
@@ -206,7 +223,7 @@ func (s *Service) mirrorMessage(ctx context.Context, id int64) error {
 			return err
 		}
 		if !ready {
-			if err = s.chat.Thread(ctx, thread, chatTopic(conversation, report.sender)); err != nil {
+			if err = s.chat.Thread(ctx, thread, topic); err != nil {
 				return err
 			}
 		}
@@ -218,32 +235,59 @@ func (s *Service) mirrorMessage(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE founder_conversations SET thread_ready=true, last_activity=now(),next_sync_at=now() WHERE id=?`, conversation)
+		_, err = tx.ExecContext(ctx, `UPDATE founder_conversations SET thread_ready=true, signup_state='', last_activity=now(),next_sync_at=now() WHERE id=?`, conversation)
 		return err
 	})
 }
 
 // Save the starter before creating its thread. Discord assigns both the same
 // ID, so a failed delivery can resume without opening another conversation.
-func (s *Service) ensureStarter(ctx context.Context, userID string, person sender) (int64, string, error) {
+func (s *Service) ensureStarter(ctx context.Context, userID string, person sender) (int64, string, string, error) {
 	var conversation int64
-	var thread string
+	var thread, topic string
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		err := tx.NewRaw(`SELECT id,coalesce(thread_id,'') FROM founder_conversations WHERE user_id=? AND channel_id=? AND founder_id=? FOR UPDATE`, userID, s.chat.channelID, s.chat.founderID).Scan(ctx, &conversation, &thread)
+		var signup bool
+		err := tx.NewRaw(`SELECT id,coalesce(thread_id,''),signup_state='queued' FROM founder_conversations
+			WHERE user_id=? AND channel_id=? AND founder_id=? FOR UPDATE`, userID, s.chat.channelID, s.chat.founderID).Scan(ctx, &conversation, &thread, &signup)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrChatConflict
 		}
-		if err != nil || thread != "" {
+		if err != nil {
 			return err
 		}
-		thread, err = s.chat.Start(ctx, fmt.Sprintf("fc-%d", conversation), chatTopic(conversation, person))
+		// A chat message may win the race with the signup job. Whichever
+		// worker opens the conversation uses the same verified starter.
+		var profile signupProfile
+		if signup {
+			err = tx.NewRaw(`SELECT coalesce(display_name,''),username,email,created_at FROM users
+				WHERE id=? AND email_verified_at IS NOT NULL AND NOT is_break_glass
+				AND legal_accepted_at IS NOT NULL AND privacy_version=?`, userID, legalpolicy.PrivacyVersion).
+				Scan(ctx, &profile.name, &profile.username, &profile.email, &profile.createdAt)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			signup = err == nil
+			if signup {
+				person = profile.person()
+			}
+		}
+		topic = chatTopic(conversation, person)
+		if thread != "" {
+			return nil
+		}
+		key := fmt.Sprintf("fc-%d", conversation)
+		if signup {
+			thread, err = s.chat.post(ctx, s.chat.channelID, key, profile.notification(userID, s.config), nil, nil)
+		} else {
+			thread, err = s.chat.Start(ctx, key, topic)
+		}
 		if err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE founder_conversations SET thread_id=? WHERE id=?`, thread, conversation)
 		return err
 	})
-	return conversation, thread, err
+	return conversation, thread, topic, err
 }
 
 func (s *Service) openSignupThread(ctx context.Context, id int64) error {
@@ -255,8 +299,7 @@ func (s *Service) openSignupThread(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	person := sender{name: "New signup"}
-	conversation, thread, err := s.ensureStarter(ctx, userID, person)
+	conversation, thread, topic, err := s.ensureStarter(ctx, userID, sender{name: "New signup"})
 	if err != nil {
 		return err
 	}
@@ -265,10 +308,10 @@ func (s *Service) openSignupThread(ctx context.Context, id int64) error {
 		if err := tx.NewRaw(`SELECT thread_ready FROM founder_conversations WHERE id=? AND thread_id=? FOR UPDATE`, conversation, thread).Scan(ctx, &ready); err != nil || ready {
 			return err
 		}
-		if err := s.chat.Thread(ctx, thread, chatTopic(conversation, person)); err != nil {
+		if err := s.chat.Thread(ctx, thread, topic); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE founder_conversations SET thread_ready=true, next_sync_at=now() WHERE id=?`, conversation)
+		_, err := tx.ExecContext(ctx, `UPDATE founder_conversations SET thread_ready=true, signup_state='', next_sync_at=now() WHERE id=?`, conversation)
 		return err
 	})
 }

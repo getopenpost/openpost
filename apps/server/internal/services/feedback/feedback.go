@@ -55,6 +55,7 @@ var safeClientErrorMessages = map[string]struct{}{
 }
 
 type Config struct {
+	PublicURL  string
 	OwnerInbox bool
 	Hosted     bool
 	Enabled    bool

@@ -172,12 +172,17 @@ func (h *AuthHandler) AcceptAccountPolicy(api huma.API) {
 		}
 		now := time.Now().UTC()
 		userID := middleware.GetUserID(ctx)
-		if _, err := h.db.NewUpdate().Model((*models.User)(nil)).
-			Set("terms_version = ?", h.accountPolicy.TermsVersion).
-			Set("privacy_version = ?", h.accountPolicy.PrivacyVersion).
-			Set("legal_accepted_at = ?", now).
-			Where("id = ?", userID).
-			Exec(ctx); err != nil {
+		if err := h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+			if _, err := tx.NewUpdate().Model((*models.User)(nil)).
+				Set("terms_version = ?", h.accountPolicy.TermsVersion).
+				Set("privacy_version = ?", h.accountPolicy.PrivacyVersion).
+				Set("legal_accepted_at = ?", now).
+				Where("id = ?", userID).
+				Exec(ctx); err != nil {
+				return err
+			}
+			return h.founderChat.ResumeSignup(ctx, tx, userID)
+		}); err != nil {
 			return nil, huma.Error500InternalServerError("failed to save account policy acceptance")
 		}
 		user, err := h.getUserByID(ctx, userID)

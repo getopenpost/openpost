@@ -346,6 +346,7 @@ func main() {
 		JITEnabled:   true,
 	}}
 	feedbackService, err := feedback.NewConfiguredService(db, feedback.Config{
+		PublicURL:  cfg.PublicURL,
 		Enabled:    cfg.FeedbackEnabled,
 		Hosted:     cfg.Edition == config.EditionCloud,
 		OwnerInbox: cfg.OwnerUserID != "",

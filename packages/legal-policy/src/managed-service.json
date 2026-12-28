@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_on": "2026-12-26",
+  "reviewed_on": "2026-12-28",
   "next_review_on": "2027-03-22",
   "contact": "rodrigo@openpo.st",
   "change_notice": "OpenPost updates this register before a new service starts receiving managed customer data. When a change materially affects the Privacy Policy, OpenPost also advances the policy version and gives an in-service or email notice when appropriate.",
@@ -180,7 +180,7 @@
       "role": "independent_service_provider",
       "use": "feedback_triggered",
       "purpose": "Hosts founder conversations and receives in-app feedback, plus private notices to the operator about sign-up requests, payments, and service errors.",
-      "data": "Founder chat starts with a conversation number at verified signup. Messages include the founder’s replies and, when the customer writes, their name, workspace if present, message and any screenshot or diagnostics they share. Feedback forms may also include email address, category, app version, route and delivery metadata. For sign-up and payment notices: email address, and for payments also name, avatar, plan, amount, and Paddle identifiers. No card details or post content.",
+      "data": "After a new Cloud customer verifies their email and acknowledges the privacy policy, the founder receives their name, username, email address, signup time, conversation number and a link containing their OpenPost user ID. Only the owner can view the linked record. Messages include the founder’s replies and, when the customer writes, their name, workspace if present, message and any screenshot or diagnostics they share. Feedback forms may also include email address, category, app version, route and delivery metadata. For sign-up and payment notices: email address, and for payments also name, avatar, plan, amount, and Paddle identifiers. No card details or post content.",
       "location": "Provider-controlled infrastructure; Discord identifies its EEA controller in the Netherlands and also operates in the United States.",
       "transfer": "Discord's privacy policy describes its international processing. OpenPost does not claim a separate Discord DPA for these messages.",
       "source_urls": ["https://discord.com/privacy"]

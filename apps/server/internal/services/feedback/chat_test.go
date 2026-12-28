@@ -2,6 +2,7 @@ package feedback
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
+	"github.com/openpost/backend/internal/legalpolicy"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -163,10 +165,10 @@ func TestFounderHistoryKeepsPagesAndReadReceiptsSeparate(t *testing.T) {
 func TestFounderCanWriteFirstAfterSignup(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.New(t)
-	_, err := db.ExecContext(ctx, `INSERT INTO users (id,email,username,email_verified_at)
-		VALUES ('ana','ana@example.test','ana',now()), ('rui','rui@example.test','rui',NULL)`)
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id,email,username,display_name,email_verified_at,created_at,privacy_version,legal_accepted_at)
+		VALUES ('ana','ana@example.test','ana','Ana Dias',now(),'2026-01-01T00:00:00Z',?,now()), ('rui','rui@example.test','rui','Rui',NULL,now(),?,now())`, legalpolicy.PrivacyVersion, legalpolicy.PrivacyVersion)
 	require.NoError(t, err)
-	s := NewService(db, Config{Hosted: true}, nil)
+	s := NewService(db, Config{Hosted: true, OwnerInbox: true, PublicURL: "https://app.example.test/"}, nil)
 	signup := func(user string) error {
 		return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return s.EnqueueSignup(ctx, tx, user) })
 	}
@@ -178,11 +180,25 @@ func TestFounderCanWriteFirstAfterSignup(t *testing.T) {
 			starters++
 			data, err := io.ReadAll(r.Body)
 			require.NoError(t, err)
-			require.Contains(t, string(data), "New signup")
-			require.NotContains(t, string(data), "ana")
+			var post struct {
+				Content  string
+				Mentions discordMentions `json:"allowed_mentions"`
+			}
+			require.NoError(t, json.Unmarshal(data, &post))
+			require.Contains(t, post.Content, "Ana Dias")
+			require.Contains(t, post.Content, "ana@example.test")
+			require.Contains(t, post.Content, "@ana")
+			require.Contains(t, post.Content, "[View customer](https://app.example.test/settings?tab=owner&section=customers&user=ana)")
+			require.Contains(t, post.Content, "<t:1767225600:f>")
+			require.NotContains(t, post.Content, "rui")
+			require.Equal(t, []string{}, post.Mentions.Parse)
 			fmt.Fprint(w, `{"channel_id":"10","id":"31"}`)
 		case "POST 10/messages/31/threads":
 			threads++
+			var topic struct{ Name string }
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&topic))
+			require.Contains(t, topic.Name, "Ana Dias")
+			require.NotContains(t, topic.Name, "@")
 			if threads == 1 {
 				w.WriteHeader(503)
 				return
@@ -205,6 +221,7 @@ func TestFounderCanWriteFirstAfterSignup(t *testing.T) {
 	var jobs []string
 	require.NoError(t, db.NewRaw(`SELECT payload FROM jobs WHERE type=?`, jobregistry.TypeFounderMessage).Scan(ctx, &jobs))
 	require.Len(t, jobs, 1)
+	require.NotContains(t, jobs[0], "ana")
 	require.Error(t, s.DeliverChat(ctx, jobs[0]))
 	require.NoError(t, s.DeliverChat(ctx, jobs[0]))
 	require.NoError(t, s.DeliverChat(ctx, jobs[0]))
@@ -230,4 +247,64 @@ func TestFounderCanWriteFirstAfterSignup(t *testing.T) {
 	require.Equal(t, 1, starters)
 	require.Equal(t, 2, threads)
 	require.Equal(t, 1, messages)
+}
+
+func TestFounderCustomerMessageBeatsSignupJob(t *testing.T) {
+	for _, revoked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("verification_revoked=%t", revoked), func(t *testing.T) {
+			ctx, db := t.Context(), testdb.New(t)
+			_, err := db.ExecContext(ctx, `INSERT INTO users (id,email,username,display_name,email_verified_at,privacy_version,legal_accepted_at)
+				VALUES ('ana','ana@example.test','ana','ana@example.test',now(),?,now())`, legalpolicy.PrivacyVersion)
+			require.NoError(t, err)
+			s := NewService(db, Config{Hosted: true}, nil)
+			var starters, replies int
+			s.chat = testChatDiscord(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + strings.TrimPrefix(r.URL.Path, "/api/v10/channels/") {
+				case "POST 10/messages":
+					starters++
+					var post struct{ Content string }
+					require.NoError(t, json.NewDecoder(r.Body).Decode(&post))
+					require.NotContains(t, post.Content, "View customer")
+					if revoked {
+						require.NotContains(t, post.Content, "ana@example.test")
+					} else {
+						require.Contains(t, post.Content, "New Cloud signup** · ana")
+						require.Contains(t, post.Content, "ana@example.test")
+					}
+					fmt.Fprint(w, `{"channel_id":"10","id":"31"}`)
+				case "POST 10/messages/31/threads":
+					var topic struct{ Name string }
+					require.NoError(t, json.NewDecoder(r.Body).Decode(&topic))
+					require.NotContains(t, topic.Name, "@")
+					if !revoked {
+						require.Contains(t, topic.Name, "ana · ")
+					}
+					fmt.Fprint(w, `{"parent_id":"10","type":11,"id":"31"}`)
+				case "PUT 31/thread-members/20":
+					w.WriteHeader(204)
+				case "POST 31/messages":
+					replies++
+					data, err := io.ReadAll(r.Body)
+					require.NoError(t, err)
+					require.NotContains(t, string(data), "ana@example.test")
+					fmt.Fprint(w, `{"channel_id":"31","id":"52"}`)
+				default:
+					t.Fatalf("unexpected Discord request %s %s", r.Method, r.URL.Path)
+				}
+			})
+			require.NoError(t, db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return s.EnqueueSignup(ctx, tx, "ana") }))
+			var signup, message string
+			require.NoError(t, db.NewRaw(`SELECT payload FROM jobs WHERE type=?`, jobregistry.TypeFounderMessage).Scan(ctx, &signup))
+			require.NoError(t, s.EnqueueChat(ctx, uuid.NewString(), Report{UserID: "ana", Category: "question", Message: "Hi!"}))
+			require.NoError(t, db.NewRaw(`SELECT j.payload FROM jobs j JOIN founder_messages m ON m.job_id=j.id`).Scan(ctx, &message))
+			if revoked {
+				_, err = db.ExecContext(ctx, "UPDATE users SET email_verified_at=NULL WHERE id='ana'")
+				require.NoError(t, err)
+			}
+			require.NoError(t, s.DeliverChat(ctx, message))
+			require.NoError(t, s.DeliverChat(ctx, signup))
+			require.Equal(t, 1, starters)
+			require.Equal(t, 1, replies)
+		})
+	}
 }

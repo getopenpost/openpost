@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -180,8 +181,34 @@ func (r *externalRun) savePage(ctx context.Context, s *Service, links []string, 
 		if err != nil {
 			return err
 		}
+		if err := r.includePreviousDeliveries(ctx, tx, page, own); err != nil {
+			return err
+		}
 		return r.storeItems(ctx, tx, own, links, page)
 	})
+}
+
+// Check the whole page in one query, including links queued for manual tracking.
+func (r *externalRun) includePreviousDeliveries(ctx context.Context, tx bun.Tx, page platform.NativePostPage, own map[string]struct{}) error {
+	if len(page.Items) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(page.Items))
+	for _, item := range page.Items {
+		ids = append(ids, strings.TrimSpace(item.ProviderPostID))
+	}
+	var delivered []string
+	err := tx.NewRaw(`SELECT e.provider_post_id FROM (
+		SELECT ? AS workspace_id, ? AS platform, ? AS social_account_id,
+			unnest(ARRAY[?]::text[]) AS provider_post_id
+	) e WHERE NOT (`+notDeliveredByOpenPost+`)`, r.WorkspaceID, r.source.account.Platform, r.SocialAccountID, bun.List(ids)).Scan(ctx, &delivered)
+	if err != nil {
+		return err
+	}
+	for _, id := range delivered {
+		own[id] = struct{}{}
+	}
+	return nil
 }
 
 func (r *externalRun) storeItems(ctx context.Context, tx bun.Tx, own map[string]struct{}, links []string, page platform.NativePostPage) error {

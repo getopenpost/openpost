@@ -12,6 +12,8 @@ OpenPost tracks its published renditions. Editors can also opt into tracking pos
 
 For direct LinkedIn and Threads connections, Analytics requests reposts with their own post IDs. Only the connected author's repost can supply metrics. The original post is never an alias for the repost. The read-only imported posts library still excludes reposts.
 
+Discovery and reporting check the same published post and thread segment IDs. For Facebook, Threads, Instagram and LinkedIn, a matching network post ID in the same workspace identifies an OpenPost delivery even when the connection has changed. A disconnected account keeps its historical measurements. Account names never establish identity.
+
 ## Persistence
 
 - `analytics_account_snapshots` stores immutable normalized account measurements.

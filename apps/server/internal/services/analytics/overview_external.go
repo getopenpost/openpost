@@ -16,15 +16,21 @@ import (
 // publication or rendition, so nothing that needs one may be offered for it.
 const contentTypeExternal = "external"
 
-// notDeliveredByOpenPost leaves out an external row, aliased e, for a post that
-// OpenPost delivered itself. A provider's listing can show it before the
-// delivery is recorded, and the same post must never count twice.
+// A reconnect can change account IDs. Only match across connections where
+// provider post IDs are network-wide. Keep channel and instance IDs local.
+const deliveryScope = `sender.workspace_id = e.workspace_id AND sender.platform = e.platform
+		AND (sender.id = e.social_account_id OR e.platform IN ('facebook','threads','instagram','linkedin'))
+		AND own.status = 'published'`
+
+// Match both the root and individual thread posts. Use the same rule for
+// incoming pages and stored rows, including deliveries recorded after discovery.
 const notDeliveredByOpenPost = `NOT EXISTS (
-		SELECT 1 FROM renditions AS own WHERE own.social_account_id = e.social_account_id
-			AND own.status = 'published' AND own.external_id = e.provider_post_id
+		SELECT 1 FROM renditions own JOIN social_accounts sender ON sender.id = own.social_account_id
+		WHERE ` + deliveryScope + ` AND own.external_id = e.provider_post_id
 	) AND NOT EXISTS (
-		SELECT 1 FROM renditions AS own JOIN rendition_segments AS part ON part.rendition_id = own.id
-		WHERE own.social_account_id = e.social_account_id AND own.status = 'published' AND part.external_id = e.provider_post_id
+		SELECT 1 FROM renditions own JOIN social_accounts sender ON sender.id = own.social_account_id
+		JOIN rendition_segments part ON part.rendition_id = own.id
+		WHERE ` + deliveryScope + ` AND part.external_id = e.provider_post_id
 	) AND (e.platform <> 'telegram' OR NOT EXISTS (
 		SELECT 1 FROM telegram_publish_receipts tr JOIN renditions own ON own.id = tr.rendition_id
 		WHERE tr.message_id = e.provider_post_id AND tr.status = 'accepted' AND own.social_account_id = e.social_account_id

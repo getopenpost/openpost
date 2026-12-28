@@ -130,7 +130,7 @@ it('opens a current Cloud project with nothing left to save', async () => {
 	expect(save).not.toHaveBeenCalled();
 });
 
-it('keeps a note and a new name written while a Cloud save is running', async () => {
+it('keeps a note, a new name and a new canvas size set while a Cloud save is running', async () => {
 	const stored = createBlankProject('Launch');
 	const cloud: CloudVideoProject<Project> = {
 		id: stored.id,
@@ -159,9 +159,12 @@ it('keeps a note and a new name written while a Cloud save is running', async ()
 	await vi.waitFor(() => expect(saved).toHaveLength(1));
 	reviewStore.addNote({ text: 'Louder music', author: 'person', frame: 0 });
 	editorSession.renameProject('Launch day');
+	sequenceStore.updateRootResolution({ width: 1080, height: 1350 });
 	finishFirstSave();
 	await saving;
 	expect(saved).toHaveLength(2);
+	expect(saved[1]!.metadata).toMatchObject({ width: 1080, height: 1350 });
+	expect(sequenceStore.rootResolution).toMatchObject({ width: 1080, height: 1350 });
 	expect(saved[1]).toMatchObject({
 		name: 'Launch day',
 		review: { notes: [{ text: 'Louder music' }] }

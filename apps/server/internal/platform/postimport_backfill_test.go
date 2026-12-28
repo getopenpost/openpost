@@ -131,3 +131,26 @@ func TestBackfillTikTokMissingPagingFlagCannotFinishScan(t *testing.T) {
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, NativePostFailed, failure.Status)
 }
+
+func TestThreadsAnalyticsUsesOnlyOwnedRepostID(t *testing.T) {
+	ReplaceHTTPClientForTest(t, &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/threads") {
+			return jsonResponse(r, `{"data":[
+				{"id":"21","owner":{"id":"42"},"reposted_post":{"id":"11"},"timestamp":"2026-10-03T12:00:00+0000"},
+				{"id":"22","owner":{"id":"17"},"reposted_post":{"id":"11"},"timestamp":"2026-10-03T12:00:00+0000"},
+				{"id":"23","reposted_post":{"id":"11"},"timestamp":"2026-10-03T12:00:00+0000"},
+				{"id":"11","owner":{"id":"42"},"reposted_post":{"id":"11"},"timestamp":"2026-10-03T12:00:00+0000"}
+			]}`), nil
+		}
+		require.Equal(t, "/v1.0/21/insights", r.URL.Path)
+		return jsonResponse(r, `{"data":[{"name":"views","values":[{"value":12}]}]}`), nil
+	})})
+	adapter := NewThreadsAdapter("", "", "")
+	req := NativePostRequest{AccountID: "42", IncludeReposts: true}
+	page, err := adapter.ListNativePosts(t.Context(), "grant", req)
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1)
+	metrics, err := adapter.FetchContentAnalytics(t.Context(), "grant", ContentAnalyticsRequest{ExternalIDs: []string{page.Items[0].ProviderPostID}})
+	require.NoError(t, err)
+	require.Equal(t, AnalyticsValues{MetricViews: 12}, metrics)
+}

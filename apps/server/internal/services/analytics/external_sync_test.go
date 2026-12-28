@@ -43,6 +43,7 @@ func TestExternalHistoryCollectsOnlyVerifiedMissingPosts(t *testing.T) {
 	_, err := s.db.NewInsert().Model(&models.Rendition{ID: "stored", PublicationID: post.ID, SocialAccountID: a.ID, Platform: a.Platform, Status: models.RenditionStatusPublished, ExternalID: "ours"}).Exec(ctx)
 	require.NoError(t, err)
 	h.page = func(r platform.NativePostRequest) platform.NativePostPage {
+		require.True(t, r.IncludeReposts)
 		require.Equal(t, a.AccountID, r.AccountID)
 		return platform.NativePostPage{Items: []platform.NativePostItem{historyItem("old", at), historyItem("old", at), historyItem("ours", at), historyItem("ancient", at.AddDate(-2, 0, 0))}}
 	}

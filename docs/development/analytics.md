@@ -10,6 +10,8 @@ This page is for contributors changing analytics collection, storage, or present
 
 OpenPost tracks its published renditions. Editors can also opt into tracking posts made elsewhere for each account. Discovery requires both an authorized listing and a metrics reader. Links are matched against the connected account's verified listing and never fetched. Direct Telegram channels receive new posts through authenticated bot updates only. X discovery stays disabled. The publishing `platform.Adapter` remains unchanged. `platform.CommentAdapter`, `platform.EngagementAdapter`, and `platform.MessagingAdapter` stay separate from analytics. Each read path has its own access checks, cursors, data limits, and audit records.
 
+For direct LinkedIn and Threads connections, Analytics requests reposts with their own post IDs. Only the connected author's repost can supply metrics. The original post is never an alias for the repost. The read-only imported posts library still excludes reposts.
+
 ## Persistence
 
 - `analytics_account_snapshots` stores immutable normalized account measurements.

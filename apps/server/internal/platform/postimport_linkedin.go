@@ -64,7 +64,7 @@ func (l *LinkedInAdapter) ListNativePosts(ctx context.Context, token string, inp
 		return page, err
 	}
 	for _, post := range result.Elements {
-		if !nativeLinkedInOriginal(post, author) {
+		if !post.eligible(author, input.IncludeReposts) {
 			continue
 		}
 		appendNativePost(&page, input, NativePostItem{ProviderPostID: post.ID, Text: post.Commentary, PublishedAt: time.UnixMilli(post.PublishedAt).UTC(), ExternalURL: linkedinContentURL(post.ID)})
@@ -99,8 +99,30 @@ type nativeLinkedInPost struct {
 	} `json:"content"`
 }
 
-func nativeLinkedInOriginal(post nativeLinkedInPost, author string) bool {
-	return linkedinURNPattern.MatchString(post.ID) && post.Author == author && post.LifecycleState == "PUBLISHED" && post.Visibility == "PUBLIC" && post.PublishedAt > 0 && post.ReshareContext == nil && post.Content.ReshareContext == nil && post.Distribution.FeedDistribution != "NONE"
+func (post nativeLinkedInPost) eligible(author string, includeReposts bool) bool {
+	if !linkedinURNPattern.MatchString(post.ID) || post.Author != author || post.LifecycleState != "PUBLISHED" ||
+		post.Visibility != "PUBLIC" || post.PublishedAt <= 0 || post.Distribution.FeedDistribution == "NONE" {
+		return false
+	}
+	// A repost has its own share or ugcPost URN. Its parent and root belong
+	// to other posts and must never be used as analytics IDs or aliases.
+	for _, raw := range []*json.RawMessage{post.ReshareContext, post.Content.ReshareContext} {
+		if raw == nil {
+			continue
+		}
+		if _, measurable := linkedinAnalyticsEntity(post.ID); !includeReposts || !measurable {
+			return false
+		}
+		var source struct {
+			Parent string `json:"parent"`
+			Root   string `json:"root"`
+		}
+		if json.Unmarshal(*raw, &source) != nil || !linkedinURNPattern.MatchString(source.Parent) ||
+			post.ID == source.Parent || post.ID == source.Root {
+			return false
+		}
+	}
+	return true
 }
 
 type nativeLinkedInLink struct {

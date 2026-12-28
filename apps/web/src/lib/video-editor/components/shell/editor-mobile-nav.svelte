@@ -23,7 +23,7 @@
 		{ group: 'notes', icon: null, label: m.compose_ai_context_notes }
 	];
 	const buttonClass =
-		'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded px-0 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
+		'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded px-0 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-navigation-active-foreground';
 </script>
 
 <nav
@@ -39,7 +39,7 @@
 		<button
 			type="button"
 			class:active
-			class={buttonClass}
+			class={[buttonClass, 'min-w-0']}
 			aria-controls="video-editor-assets-panel"
 			aria-pressed={active}
 			aria-label={count ? m.video_editor_notes_count({ count }) : entry.label()}
@@ -61,19 +61,18 @@
 	<button
 		type="button"
 		class:active={layout.mobileEditPane === 'tools'}
-		class={buttonClass}
+		class={[buttonClass, 'min-w-fit']}
 		aria-controls="video-editor-tools-panel"
 		aria-pressed={layout.mobileEditPane === 'tools'}
 		onclick={() => (layout.mobileEditPane = 'tools')}
 	>
 		<ThemeIcon role="settings" class="size-4" />
-		<span class="max-w-full truncate max-[360px]:hidden">{m.common_properties()}</span>
-		<span class="max-w-full truncate min-[360px]:hidden">{m.common_tools()}</span>
+		<span class="max-w-18 truncate">{m.common_properties()}</span>
 	</button>
 	<button
 		type="button"
 		class:active={layout.mobileEditPane === 'program'}
-		class={buttonClass}
+		class={[buttonClass, 'min-w-0']}
 		aria-pressed={layout.mobileEditPane === 'program'}
 		onclick={() => (layout.mobileEditPane = 'program')}
 	>

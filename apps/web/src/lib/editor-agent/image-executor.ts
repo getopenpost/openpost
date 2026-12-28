@@ -289,16 +289,12 @@ async function handleRequest(
 			const args = request.arguments;
 			if (args.project_id !== editor.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
-			if (
-				args.format !== 'png' &&
-				args.format !== 'jpeg' &&
-				args.format !== 'webp' &&
-				args.format !== 'gif'
-			)
+			const format = args.format ?? 'png';
+			if (format !== 'png' && format !== 'jpeg' && format !== 'webp' && format !== 'gif')
 				invalid('Image export format must be png, jpeg, webp or gif');
 			const pageIDs = requestedPages(editor, args);
 			const document = JSON.parse(startingJSON) as NonNullable<typeof editor.document>;
-			document.export_defaults.format = args.format;
+			document.export_defaults.format = format;
 			const projectID = editor.id;
 			const workspaceID = editor.workspaceID;
 			return {

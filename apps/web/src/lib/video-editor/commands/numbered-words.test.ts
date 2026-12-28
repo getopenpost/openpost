@@ -145,6 +145,56 @@ it('cuts words by number, reports what meets, and keeps every other number', asy
 	);
 });
 
+it('reads every number in one request as it was before that request', async () => {
+	let words = transcript.words;
+	vi.mocked(transcriptionService.storedTranscript).mockImplementation((mediaId) =>
+		mediaId === 'take' ? { ...transcript, words } : undefined
+	);
+	vi.spyOn(transcriptionService, 'saveCorrectedWords').mockImplementation(
+		async (_mediaId, corrected) => {
+			words = corrected;
+			return { ...transcript, words };
+		}
+	);
+	const receipt = await edit(
+		{ kind: 'speech.correctWords', args: { words: '7-8', text: '$9' } },
+		{ kind: 'speech.removeWords', args: { words: '2, 11-13' } },
+		{ kind: 'timeline.place', args: { entries: [{ media: 'price.mp4', words: '14-15' }] } }
+	);
+	expect(receipt.results).toMatchObject([
+		{ renumbered: expect.stringMatching(/next request.*after 8.*1 lower/) },
+		{
+			joins: [
+				expect.stringMatching(/\| 1:So \| 3:the 4:pro 5:plan$/),
+				expect.stringMatching(/\| 7:\$9 8:a 9:month\. \| 13:for 14:now\.$/)
+			]
+		},
+		{ kind: 'timeline.place' }
+	]);
+	// "for" is spoken at 6.5 s of the recording, and 0.4 s and 1.4 s before it are gone.
+	expect(timelineStore.items.find((item) => item.mediaId === 'price')?.from).toBe(195 - 12 - 42);
+
+	// The next request counts the corrected words.
+	expect(await edit({ kind: 'speech.removeWords', args: { words: '13' } })).toMatchObject({
+		results: [{ removedCount: 1 }]
+	});
+	expect((await ask('transcript_inspect')).words).toEqual([
+		expect.stringMatching(/9:month\.$/),
+		expect.stringMatching(/\| 14:now\.$/)
+	]);
+});
+
+it('goes on with the request when there was nothing to clean up', async () => {
+	const receipt = await edit(
+		{ kind: 'speech.removeFillers', args: {} },
+		{ kind: 'speech.removeWords', args: { words: '2' } }
+	);
+	expect(receipt).toMatchObject({
+		status: 'committed',
+		results: [{ removedCount: 0 }, { removedCount: 1 }]
+	});
+});
+
 it('places a clip while words are spoken, where the cuts moved them', async () => {
 	const receipt = await edit(
 		{ kind: 'speech.removeWords', args: { words: '2' } },

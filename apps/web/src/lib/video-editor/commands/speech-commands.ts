@@ -96,12 +96,20 @@ function needsWords(args: { itemIds?: readonly string[]; scope?: 'clip' | 'timel
 function cutResult(
 	result: SpeechCutResult
 ): EditorCommandResult<SpeechCutResult & { seconds: number }> {
+	const seconds = sequenceSeconds();
 	if (result.removedSeconds <= 0)
-		return commandFailure('nothing', m.video_editor_speech_nothing_removed(), { tone: 'info' });
+		return {
+			ok: true,
+			...result,
+			seconds,
+			changed: false,
+			tone: 'info',
+			notice: m.video_editor_speech_nothing_removed()
+		};
 	return {
 		ok: true,
 		...result,
-		seconds: sequenceSeconds(),
+		seconds,
 		changed: true,
 		undoable: true,
 		tone: 'success',
@@ -250,7 +258,7 @@ export const speechCommands = [
 		label: m.video_editor_speech_correct,
 		scope: 'global',
 		description:
-			'Correct what the transcript says for neighbouring words (words: "36-37") without cutting video or moving clips. Updates synced captions. A text with more or fewer words renumbers the words after it.',
+			'Correct what the transcript says for neighbouring words (words: "36-37") without cutting video or moving clips. Updates synced captions. A text with more or fewer words renumbers the words after it, from the next request on.',
 		keywords: ['fix typo', 'edit transcript', 'spelling', 'subtitles', 'rename word'],
 		args: z.object({
 			words: wordNumbers.optional(),

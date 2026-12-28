@@ -46,6 +46,12 @@ func TestMCPVideoWorkflowNamesOnlyRealToolsAndCommands(t *testing.T) {
 			require.Regexp(t, `\b`+argument[1]+`\??: `, commands[line[1]], "%s has no %s", line[1], argument[1])
 		}
 	}
+
+	// The page names these on their own, so they have to work without arguments.
+	for _, name := range []string{"editor_context", "export_start"} {
+		require.Contains(t, mcpVideoWorkflow, "`"+name+"`")
+		require.Nil(t, validateMCPToolArguments(name, map[string]any{}), name)
+	}
 	require.Less(t, len(mcpVideoWorkflow), 5_000, "every video pays for this page in every request after it is read")
 }
 

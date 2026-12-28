@@ -6,13 +6,13 @@ Names with a dot are `video_edit` commands, written out below. Send everything a
 
 1. **Start.** `editor_context` shows the project, its canvas, the files in its folder and the rules they saved. Find that same folder on your disk, usually the one you were started in: every file you make goes there.
 2. **Cut.** Import the footage, place it and `speech.transcribe` it. The reply holds every word with its number. Then remove the words that do not belong, shorten the pauses and run `timeline.check`. `joins` shows what is now said across each cut: read it. Ask them to look, stage `cut`. Graphics are timed to words, so the cut comes first.
-3. **Stills.** For each moment a picture explains better than a face, make one still: a card beside the person, or half the picture for a list, a chart or a comparison. It is a PNG with a transparent background, as large as the canvas, saved as `graphics/<name>.png`. Import them and place each on its words. Ask them to look, stage `storyboard`. A still is quick to change, an animation is not.
+3. **Stills.** For each moment a picture explains better than a face, make one still. One line or one number is a card beside the person. A list, a chart or a comparison gets half the picture. It is a PNG with a transparent background, as large as the canvas, saved as `graphics/<name>.png`. Import them and place each on its words. Ask them to look, stage `storyboard`. A still is quick to change, an animation is not.
 4. **Animate.** Make each approved still move, for as long as its clip lasts: a video with a transparent background, same size and frame rate as the project, saved as `graphics/<name>.webm`. Import them and put each in its still's clip with `clip.replaceMedia`. Ask them to look, stage `final`.
 5. **Export.** `export_start` returns the file. If a note would be true for their next video too, offer to save it as a rule with `preferences_manage`.
 
 ## Ask them to look
 
-Send your edit with `preview: true` and look at the picture first: no cut-off words, no covered face, no text too small for a phone. Then send `review.request`. The reply holds their answer and `next_step`; while it says waiting, call `review_inspect` with `wait_seconds` 50. Start the next step once they approve: their changes come first.
+Send your edit with `preview: true` and look at the picture first: no cut-off words, no covered face, no text under 40 pixels high. Then send `review.request`. The reply holds their answer and `next_step`; while it says waiting, call `review_inspect` with `wait_seconds` 50. Start the next step once they approve: their changes come first.
 
 ## Commands
 

@@ -353,7 +353,7 @@ func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
 	fields["request_id"] = map[string]any{"type": "string", "minLength": 1}
-	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv", "png", "jpeg", "webp", "gif"}, "description": "Use mp4 for video and png for images unless asked otherwise. gif keeps the motion of animated pictures."}
+	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv", "png", "jpeg", "webp", "gif"}, "description": "Defaults to mp4 for video and png for images. gif keeps the motion of animated pictures."}
 	editorAgentVideoExportFields(fields)
 	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Image Editor page. Defaults to the page on screen. Video exports use the active sequence."}
 	fields["page_ids"] = map[string]any{"type": "array", "minItems": 1, "maxItems": 35, "items": map[string]any{"type": "string", "minLength": 1}, "description": "Image Editor pages to export, one file each."}
@@ -362,7 +362,7 @@ func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields["wait_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "default": editorExportMaxWaitSeconds, "description": "Wait this long for the file before replying. A longer export goes on; follow it with export_status."}
 	return editorAgentTool("export_start", "Export editor result",
 		"Export the exact authored revision and return the saved file, or its export_id while it is still running. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. The finished result carries saved_path and file_name, and media_id for Workspace Media exports. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
-		mcpOperationExecute, fields, "format")
+		mcpOperationExecute, fields)
 }
 
 func mcpEditorExportStatusTool() mcpOperationDefinition {

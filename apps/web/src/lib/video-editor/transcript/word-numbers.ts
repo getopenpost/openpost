@@ -78,18 +78,44 @@ export function transcriptJoins(
 	return joins;
 }
 
+/** Words of a recording that a correction replaced: a new word count moves the numbers after it. */
+export interface Renumbering {
+	mediaId: string;
+	/** Number of the last corrected word, before and after the correction. */
+	from: number;
+	to: number;
+}
+
+/** Whether a word is in a range of numbers from before the corrections. */
+function inRange(
+	word: TranscriptSourceWord,
+	range: { from: number; to: number },
+	corrections: readonly Renumbering[]
+): boolean {
+	let { from, to } = range;
+	for (const correction of corrections) {
+		if (correction.mediaId !== word.mediaId) continue;
+		const moved = correction.to - correction.from;
+		from = from > correction.from ? from + moved : Math.min(from, correction.to);
+		// The last corrected word stands for everything that replaced it.
+		to = to >= correction.from ? to + moved : Math.min(to, correction.to);
+	}
+	return word.number >= from && word.number <= to;
+}
+
 export type NumberedWords =
 	| { ok: true; words: TranscriptSourceWord[] }
 	| { ok: false; message: string };
 
 /**
  * The timeline words a choice such as `20-24, 31` names, or `take2.mp4: 20-24` when several
- * recordings are on the timeline.
+ * recordings are on the timeline. The numbers are those from before `corrections`.
  */
 export function wordsByNumber(
 	words: readonly TranscriptSourceWord[],
 	choice: string,
-	nameOf: RecordingName
+	nameOf: RecordingName,
+	corrections: readonly Renumbering[] = []
 ): NumberedWords {
 	const match = WORD_NUMBERS.exec(choice.trim());
 	if (!match)
@@ -118,11 +144,10 @@ export function wordsByNumber(
 		};
 	const named = words.filter(
 		(word) =>
-			word.mediaId === chosen[0] &&
-			ranges.some(({ from, to }) => word.number >= from && word.number <= to)
+			word.mediaId === chosen[0] && ranges.some((range) => inRange(word, range, corrections))
 	);
 	const missing = ranges.filter(
-		({ from, to }) => !named.some((word) => word.number >= from && word.number <= to)
+		(range) => !named.some((word) => inRange(word, range, corrections))
 	);
 	if (missing.length > 0)
 		return {

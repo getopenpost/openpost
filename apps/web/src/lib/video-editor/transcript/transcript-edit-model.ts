@@ -10,16 +10,16 @@ export interface TranscriptCuts {
 /**
  * Source ranges to cut for the selected words, per clip. Neighbouring selected words go as one
  * range with the pause between them; a word that stays ends the range, so nothing said between
- * two separate selections is lost. A bit of sound between the range and the edge of its clip goes
- * too: it is what an earlier cut beside these words left.
+ * two separate selections is lost. A short gap without words goes too only where the selection
+ * meets an earlier cut. The original lead-in and tail stay.
  *
  * @param words every word of the selected clips, in the order they are spoken
- * @param spans the source seconds each clip plays
+ * @param edges source times of clip edges that touch an earlier cut
  */
 export function buildTranscriptSelectionRanges(
 	selected: readonly TranscriptSourceWord[],
 	words: readonly TranscriptSourceWord[],
-	spans: ReadonlyMap<string, SourceRange>
+	edges: ReadonlyMap<string, Partial<SourceRange>>
 ): TranscriptCuts {
 	const chosen = new Set(selected.map((word) => word.id));
 	const ranges: TranscriptCuts = {};
@@ -43,14 +43,18 @@ export function buildTranscriptSelectionRanges(
 		(ranges[word.sourceItemId] ??= []).push(started);
 	}
 	for (const [clip, cuts] of Object.entries(ranges)) {
-		const span = spans.get(clip);
+		const span = edges.get(clip);
 		if (!span) continue;
 		const staysIn = (start: number, end: number) =>
 			end - start > WORD_COVERAGE_PADDING_SECONDS ||
 			kept.some((word) => word.sourceItemId === clip && word.end > start && word.start < end);
 		for (const cut of cuts) {
-			if (!staysIn(span.start, cut.start)) cut.start = Math.min(cut.start, span.start);
-			if (!staysIn(cut.end, span.end)) cut.end = Math.max(cut.end, span.end);
+			if (span.start !== undefined && !staysIn(span.start, cut.start)) {
+				cut.start = Math.min(cut.start, span.start);
+			}
+			if (span.end !== undefined && !staysIn(cut.end, span.end)) {
+				cut.end = Math.max(cut.end, span.end);
+			}
 		}
 	}
 	return ranges;

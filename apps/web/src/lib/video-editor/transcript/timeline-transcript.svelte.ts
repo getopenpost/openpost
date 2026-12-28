@@ -17,9 +17,8 @@ import {
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { SourceRange } from '../timeline/source-range';
-import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
 import type { TranscriptWord } from './cues';
-import { deletedWordGaps, type DeletedWordGap } from './deleted-words';
+import { deletedWordGaps, skippedSourceRanges, type DeletedWordGap } from './deleted-words';
 import {
 	captionDerivedSourceWords,
 	correctSourceWords,
@@ -315,13 +314,15 @@ export async function keepCaptionWordsAsTranscript(mediaIds: Iterable<string>): 
 
 function transcriptCuts(words: readonly TranscriptSourceWord[]): TranscriptCuts {
 	const clips = [...new Set(words.map((word) => word.sourceItemId))];
-	const spans = new Map<string, SourceRange>();
-	for (const id of clips) {
-		const item = timelineStore.itemById.get(id);
-		const span = item && getItemSourceSpanSeconds(item, timelineStore.fps);
-		if (span) spans.set(id, span);
+	const edges = new Map<string, Partial<SourceRange>>();
+	for (const { left, right, leftSpan, rightSpan } of skippedSourceRanges(
+		timelineStore.items,
+		timelineStore.fps
+	)) {
+		edges.set(left.id, { ...edges.get(left.id), end: leftSpan.end });
+		edges.set(right.id, { ...edges.get(right.id), start: rightSpan.start });
 	}
-	return buildTranscriptSelectionRanges(words, timelineTranscript(clips), spans);
+	return buildTranscriptSelectionRanges(words, timelineTranscript(clips), edges);
 }
 
 /** Playback seconds that cutting the words removes, with the pauses between neighbours. */

@@ -234,12 +234,36 @@ describe('speech evidence', () => {
 			expect(pauses).toEqual([{ start: 11.08, end: 12.88 }]);
 		});
 
-		it('leaves words alone when the signal heard nothing there or is only a little off', () => {
+		it('gives the words beside a pause all of their sound, so a cut leaves none of it behind', () => {
+			// Whisper on a 203 s recording: the voice starts again at 12.36 s and at 16.52 s, and the
+			// first word is timed 0.24 s and 0.18 s later. Cutting from there left "S…" in the video.
+			const words = fitWordsToSpeech(
+				[
+					{ text: 'you.', startSeconds: 10.3, endSeconds: 10.5 },
+					{ text: 'So', startSeconds: 12.6, endSeconds: 12.9 },
+					{ text: 'plans.', startSeconds: 14.2, endSeconds: 14.6 },
+					{ text: "Let's", startSeconds: 16.7, endSeconds: 17 }
+				],
+				[
+					{ start: 3.7, end: 10.54 },
+					{ start: 12.36, end: 14.72 },
+					{ start: 16.52, end: 24.38 }
+				]
+			);
+			expect(words).toEqual([
+				{ text: 'you.', startSeconds: 10.3, endSeconds: 10.54 },
+				{ text: 'So', startSeconds: 12.36, endSeconds: 12.9 },
+				{ text: 'plans.', startSeconds: 14.2, endSeconds: 14.72 },
+				{ text: "Let's", startSeconds: 16.52, endSeconds: 17 }
+			]);
+		});
+
+		it('leaves words alone where the signal heard nothing, or speech they are too far from', () => {
 			const words = [
 				{ text: 'softly', startSeconds: 1, endSeconds: 2.5 },
-				{ text: 'ends', startSeconds: 4, endSeconds: 5.2 }
+				{ text: 'later', startSeconds: 5, endSeconds: 5.2 }
 			];
-			expect(fitWordsToSpeech(words, [{ start: 3.8, end: 5 }])).toEqual(words);
+			expect(fitWordsToSpeech(words, [{ start: 3.8, end: 6 }])).toEqual(words);
 		});
 	});
 

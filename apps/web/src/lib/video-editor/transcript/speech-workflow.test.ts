@@ -48,7 +48,8 @@ function talk(words: Array<[string, number, number]>) {
 				durationInFrames: 12 * FPS,
 				sourceFps: FPS,
 				sourceStart: 0,
-				sourceEnd: 12 * FPS
+				sourceEnd: 12 * FPS,
+				sourceDuration: 12 * FPS
 			}
 		]
 	});
@@ -210,6 +211,33 @@ it('leaves no silent scrap where a shortened pause meets an earlier cut', async 
 	expect(pieces[1]![0]).toBeCloseTo(6.85, 1);
 	// The last word keeps all of it, because nothing follows.
 	expect(pieces[1]![1]).toBeCloseTo(10.3, 1);
+});
+
+it('keeps a short sound without words beside a pause, because it may be speech', async () => {
+	talk([
+		['First', 0, 0.8],
+		['drop', 4, 4.5],
+		['second', 7, 10]
+	]);
+	expect((await run('speech.removeWords', { text: 'drop' })).ok).toBe(true);
+	const { pause } = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		// A sound the transcript missed plays from 3.8 s to the cut, and another ends the recording.
+		quietRanges: () => [
+			{ start: 0.8, end: 3.8 },
+			{ start: 4.5, end: 7 },
+			{ start: 10, end: 358 / FPS }
+		],
+		sensitivity: 'balanced'
+	});
+	expect(pause.map(({ start, end }) => [start, end])).toEqual([
+		[0.8, 3.8],
+		[4.5, 7],
+		[10, 358 / FPS]
+	]);
 });
 
 it('suggests a repeated start without picking a take', () => {

@@ -7,10 +7,11 @@ import { reviewStore } from './review-store.svelte';
 import { stageLabel } from './review-actions';
 import type { ProjectReview } from './types';
 
-/** Compare saved snapshots so opening a project or undoing a deletion never announces old replies. */
+/** Starts notes afresh for each project. Compares saved snapshots so opening a project or undoing a deletion never announces old replies. */
 export function watchReview(shell: EditorShell): void {
 	let previous: ProjectReview | undefined;
 	let project: string | undefined;
+	let opened: string | undefined;
 	$effect(() => {
 		const id = shell.env.project?.id;
 		const review = reviewStore.data;
@@ -18,6 +19,10 @@ export function watchReview(shell: EditorShell): void {
 		previous = review;
 		const changedProject = project !== id;
 		project = id;
+		if (id && id !== opened) {
+			opened = id;
+			untrack(() => reviewStore.reset());
+		}
 		if (!id || changedProject || !before || before === review) return;
 		untrack(() => {
 			const request = reviewStore.openRequest;

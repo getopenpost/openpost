@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.46.0] - 2026-12-28
+
+### Fixed
+
+- When OpenPost rejects a workspace or draft save because the browser and server disagree on the site address, the error now points to the public URL and reverse proxy settings. [#657](https://github.com/getopenpost/openpost/issues/657)
+- When you switch connections on Facebook, Threads, Instagram or LinkedIn, Analytics counts a post published through OpenPost once, even if it also appears in the new connection’s history.
+- Adding a post link during a backfill keeps your place in the account history.
+- Server admins connecting Instagram directly now see a reminder to accept the tester invitation if their Meta app is in development.
+
+### Added
+
+- Analytics can include reposts from direct LinkedIn and Threads connections when the network returns your repost with its own ID. Personal LinkedIn profiles need approved post read access.
+- New eligible accounts bring up to 90 days of posts into Analytics. Choose **Include posts made elsewhere** to change the window or stop tracking.
+- Select a LinkedIn personal profile to see daily totals across posts when LinkedIn grants access. Eligible Instagram accounts connected through Facebook Login can track active Stories.
+- Direct X accounts can track original posts and quotes with a workspace budget. Paid reads stay off until you approve them.
+
+### Changed
+
+- Analytics groups inactive accounts under **Past connections**. You can still select them to see earlier results.
+- OpenPost checks recent posts during backfills and collects Bluesky and TikTok metrics in batches.
+
 ## [9.45.0] - 2026-12-28
 
 ### Added

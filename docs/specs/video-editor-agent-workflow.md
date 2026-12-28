@@ -54,49 +54,45 @@ Done when a masked graphic sits over a webcam without cutting into it, and overl
 
 ## The test
 
-A Claude Code that had never seen OpenPost got a 45 second recording with two mistakes in it and one sentence of instructions. It ran three times with the editor and once without: plain Claude Code with HyperFrames and a shell. The recording was a drawn face with a generated voice, so a real webcam video is still worth testing.
+A Claude Code that had never seen OpenPost got a recording with mistakes in it and one sentence of instructions, once with the editor and once with only a shell. Both used HyperFrames and Sonnet 5.6. The short recording is 45 seconds with 2 mistakes, the long one 3 minutes 23 with 8. Then both were asked to change the color and size of the prices in one animated graphic.
 
-Everyone got the same file and the same tool in the runs compared here. Each way ran once, the finished videos differ in design, and a script answered the approvals.
+|                            | Short, OpenPost | Short, shell | Long, OpenPost | Long, shell |
+| -------------------------- | --------------- | ------------ | -------------- | ----------- |
+| First full video           | 6.4 min         | 6.7 min      | 13.0 min       | 11.8 min    |
+| Cost at API prices         | $0.41           | $0.40        | $0.70          | $0.50       |
+| Requests to the model      | 18              | 13           | 33             | 16          |
+| The change, new file ready | 62 s            | about 62 s   | about 77 s     | 87 s        |
+| Cost of the change         | $0.06           | $0.03        | $0.10          | $0.03       |
 
-|                            | Plain Claude Code | First run with OpenPost | Last run with OpenPost |
-| -------------------------- | ----------------- | ----------------------- | ---------------------- |
-| First full video           | 7 min, no reviews | 18 min                  | 12 min                 |
-| Cost at API prices         | $0.45             | $1.25                   | $1.35                  |
-| Requests to the model      | 15                | 41                      | 50                     |
-| Changing something by hand | Not possible      | Yes                     | Yes                    |
+- **Short videos now cost the same.** Before the work under [Making it cheaper](#making-it-cheaper) the short one took 50 requests, $1.35 and 12 minutes with OpenPost.
+- **Long videos still cost more with OpenPost.** It took twice as many requests. About eight of the 33 went to waiting for, stopping and restarting renders.
+- **A change is about as fast either way.** OpenPost renders one graphic again and exports in 2 to 4 seconds. The shell renders the whole video again: 55 seconds for the short one, 76 for the long one, and more the longer it gets.
+- **The cuts.** Both ways removed all 10 mistakes. OpenPost left up to 0.4 seconds of the removed words at each cut, and the shell did not. Word times from the speech model start 0.2 seconds late after a pause. That is fixed: the same calls on the same recordings now leave nothing.
+- **Look.** Equally good on the short video. On the long one the shell looked better: it gave every chart half the picture, where OpenPost used small cards. The page is firmer about that now, but no run has tested it.
+- **What only OpenPost gave.** Three moments to approve or leave a note, and a video that can still be changed by hand.
 
-- **Where the time went.** About six of the last run's twelve minutes were the video itself. The rest: a minute and a half of approvals, two and a half on a price the editor's transcript misheard ($22 for $12), one on a crash of the test setup, and one on clips that came out a frame short, which is fixed.
-- **Where the money went.** The agent reads the whole conversation again with every request. OpenPost took three times as many requests, over a conversation twice as long. Reading the transcript twice and looking up commands added about 50,000 tokens. One word takes some 290 characters as `transcript_inspect` returns it, and about 20 in the list plain Claude Code made for itself.
-- **Look.** Plain Claude Code won the first round. The page now shows how to give a graphic half the picture, and the last two videos looked equally good.
-- **Changes are not compared yet.** Plain Claude Code changed an animated graphic in 57 seconds by rendering the whole video again. The 22 seconds measured with OpenPost were for a still, before anything was animated.
-- **Where it is still behind.** A short video made in one go is cheaper and faster without an editor. Someone who trusts the first result does not need the reviews, and can say so.
+How far to trust this: each way ran once, a script gave the approvals, and the person was a drawn face with a generated voice. The agents reached OpenPost through a shell command that makes the same calls. Costs are computed from the token counts, as if each conversation started with 20,000 tokens. Both ways ran at the same time and waited for each other's renders. The changes are shown without that wait (35 s for the short shell run, 75 s for the long OpenPost run). The first videos include it, about two minutes for the long OpenPost run and one for the long shell run.
 
 ## Making it cheaper
 
-Not built yet. The last run made 50 requests and cost $1.35. The goal is under 20 requests and about $0.60, with no more mistakes than today.
+Built. The agent reads the whole conversation again with every request, so what counts is how many requests there are and how long the replies in them are. Most of the old cost was the transcript, read twice at 290 characters per word, and looking up commands 11 times.
 
-| Where the last run's tokens went | Tokens | After  |
-| -------------------------------- | ------ | ------ |
-| Transcript, read twice           | 33,000 | 1,200  |
-| Looking up commands, 11 times    | 30,000 | 2,000  |
-| Everything else the editor sent  | 35,000 | 20,000 |
-
-1. **Number the words.** `transcript_inspect` answers in lines such as `15.4-20.6 | 36:The 37:pro 38:plan`. A cut names the numbers, and a number never changes meaning after a cut. A graphic is placed at a word number, so nobody converts seconds to frames.
-2. **Put the dozen commands every video needs on the workflow page**, each as one line with its arguments. Any other lookup answers in one line per command too, with the full schema on request.
-3. **Let one call do a whole step.** Import, place, transcribe and return the words. Cut, check, ask and wait for the answer. Export and wait. A step stops at its first failure and says what was done. Today anything slow has to be the only action of its call.
-4. **Short clip names** such as `c3` instead of long ids.
-5. **Keep it that way.** A test fails when a common reply grows past its budget, and a small set of recordings with known mistakes checks that the right words are cut.
+1. **Numbered words.** The transcript answers in lines such as `15.4-20.6 | 36:The 37:pro 38:plan`. A cut names the numbers, and a cut never renumbers the words that stay. A graphic is placed on word numbers, so nobody converts seconds to frames. All numbers in one request mean what they meant before it, even when a correction in it changes how many words there are.
+2. **The dozen commands every video needs are on the workflow page**, each as one line with its arguments. Any other lookup answers in one line per command too.
+3. **One call does a whole step.** Import, place, transcribe and return the words. Cut, check, ask and wait for the answer. Export and wait. A step stops at its first failure and says what was done.
+4. **Short names.** Clips and media go by the first 8 characters of their id. Unlike `c3`, that name survives a reload and needs no list.
+5. **Limits on reply size** in the tests, so a common reply cannot grow back unnoticed.
 
 Transcript formats, tested with Sonnet on 314 made-up words of which 40 had to go:
 
 | Format                     | Tokens | Runs that cut exactly the right words |
 | -------------------------- | ------ | ------------------------------------- |
-| Today                      | 47,400 | 2 of 2                                |
+| Before                     | 47,400 | 2 of 2                                |
 | Table, one word per line   | 3,300  | 5 of 5                                |
 | Lines, every word numbered | 1,700  | 5 of 5                                |
 | Lines without numbers      | 850    | 3 of 5                                |
 
-Claude Code saves a reply of more than 50,000 characters to a file instead of showing it ([limits](https://code.claude.com/docs/en/mcp)). Today that happens after about 160 words, a little over a minute of speech.
+Claude Code saves a reply of more than 50,000 characters to a file instead of showing it ([limits](https://code.claude.com/docs/en/mcp)). That used to happen after about 160 words. The whole transcript of the long test recording is now 5,500 characters.
 
 Left out on purpose: a command line tool instead of MCP, which was cheaper but less reliable in [one benchmark](https://thinkrun.ai/blog/playwright-cli-vs-mcp); letting agents send scripts to run, because the saving is mostly in what we send back; and CSV or TOON for everything, because sending fewer fields matters more.
 
@@ -150,8 +146,7 @@ Every tool here except fframes documents transparent output. OpenPost only needs
 ## Still to find out
 
 - How does a real webcam recording go, with a real person reviewing?
-- How long does the same change to an animated graphic take both ways, on a short and on a long video?
-- How much cheaper is a run once `transcript_inspect` and command lookups answer in short lines?
+- Does the firmer rule about half the picture make longer videos look better?
 - Does the editor work in the browser pane beside Claude Code, where folder access may be blocked? Switching apps is the main complaint about external editors.
 
 ## References

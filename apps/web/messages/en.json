@@ -5310,6 +5310,7 @@
 	"error_reason_network": "Check your connection and try again.",
 	"error_reason_timeout": "It took too long. Try again.",
 	"error_reason_sign_in": "Sign in and try again.",
+	"error_reason_session_origin": "The browser and server see different addresses. Ask your server admin to check the public URL and reverse proxy settings.",
 	"error_reason_no_access": "Your account can’t do this here. Sign in again or ask a workspace admin.",
 	"error_reason_browser_blocked": "The browser blocked access. Allow it in the browser and try again.",
 	"error_reason_not_found": "The file or item no longer exists.",

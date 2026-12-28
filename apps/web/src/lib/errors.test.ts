@@ -41,6 +41,17 @@ describe('toUserMessage', () => {
 		);
 	});
 
+	it('explains an origin rejection without revealing arbitrary forbidden responses', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const problem = (detail: string) => apiProblem({ error: { status: 403, detail } });
+		expect(
+			toUserMessage(problem('cross-site session request rejected'), 'Could not save the draft.')
+		).toContain('reverse proxy');
+		expect(toUserMessage(problem('server-only policy details'), CONTEXT)).toBe(
+			'The export could not finish. Your account can’t do this here. Sign in again or ask a workspace admin.'
+		);
+	});
+
 	it('treats a browser fetch failure as a connection problem', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 

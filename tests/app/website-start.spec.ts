@@ -58,3 +58,26 @@ test("a website at sign-up becomes a brand, a voice and drafts only once it look
   await expect(page.locator('input[value="Buoy"]')).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Read from your website" })).toBeVisible();
 });
+
+test("a proxy origin mismatch keeps the workspace name for a retry", async ({ page, request }) => {
+  const auth = await registerUser(request, `proxy-onboarding-${randomUUID()}@example.com`);
+  await authenticatePage(page, auth.token);
+  await page.goto("/onboarding");
+  const name = page.getByLabel("Workspace name");
+  await name.fill("Northwind Studio");
+  const submit = page.getByRole("button", { name: "Create workspace" });
+  await page.route(
+    "**/api/v1/workspaces",
+    async (route) => {
+      const response = await route.fetch({ headers: { Origin: "https://post.example.org" } });
+      expect(response.status()).toBe(403);
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await submit.click();
+  await expect(page.getByText(/reverse proxy/i)).toBeVisible();
+  await expect(name).toHaveValue("Northwind Studio");
+  await submit.click();
+  await expect(page).toHaveURL(/\/today$/);
+});

@@ -25,13 +25,14 @@ import {
 	saveSourceTranscript,
 	sourceTranscriptMatchesMedia
 } from '../workspace-fs/source-transcripts';
-import { createProject } from '../workspace-fs/projects';
+import { createProject, updateProject } from '../workspace-fs/projects';
 import { findFolderMediaMatches, importFolderFiles, listFolderMedia } from './folder-media';
 import { MAX_FALLBACK_COPY_BYTES } from './folder-organize';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
 import { placeTimelineCommand } from '../commands/place-commands';
 import { reviewCommands } from '../commands/review-commands';
 import { mediaRecovery } from './media-recovery.svelte';
+import { watchProjectFiles } from './watch-files.svelte';
 import { validateMediaSource } from './media-source-recovery';
 import { mediaPool } from './pool.svelte';
 import { refreshChangedMedia, refreshChangedMediaOnFocus } from './refresh-changed-media';
@@ -869,7 +870,9 @@ describe('agent connected-folder commands via video_edit', () => {
 		const openDir = await root.getDirectoryHandle('open');
 		await openDir.removeEntry('gone.png');
 
-		await mediaRecovery.scan(mediaPool.mediaList, timelineStore.items);
+		let stopWatching = $effect.root(() => watchProjectFiles(() => project.id));
+		await expect.poll(() => mediaRecovery.open).toBe(true);
+		stopWatching();
 		// good.png refreshed automatically and left sourceIssues; wrong-kind and gone stayed in the recovery dialog.
 		expect(mediaPool.get(goodId)?.width).toBe(160);
 		expect(mediaPool.get(goodId)?.height).toBe(90);
@@ -919,11 +922,22 @@ describe('agent connected-folder commands via video_edit', () => {
 			trackMediaIds([secondId]);
 			await writeFile('open/good.png', await renderedPng(320, 180, '#111111'));
 			await writeFile('open/second.png', await renderedPng(128, 128, '#222222'));
-			const twoRun = await refreshChangedMediaOnFocus({ settleDelayMs: 20 });
-			expect(twoRun?.refreshed).toHaveLength(2);
+			editorSession.loading = true;
+			stopWatching = $effect.root(() => watchProjectFiles(() => project.id));
+			window.dispatchEvent(new Event('focus'));
+			expect(mediaRecovery.scanning).toBe(false);
+			const scan = vi.spyOn(mediaRecovery, 'scan').mockResolvedValue();
+			editorSession.loading = false;
+			await expect.poll(() => scan.mock.calls.length).toBe(1);
+			window.dispatchEvent(new Event('focus'));
+			await expect
+				.poll(() => [mediaPool.get(goodId)?.width, mediaPool.get(secondId)?.width])
+				.toEqual([320, 128]);
+			await expect.poll(() => toastInfoSpy.mock.calls.length).toBe(1);
 			expect(toastInfoSpy).toHaveBeenCalledTimes(1);
 			expect(toastInfoSpy).toHaveBeenCalledWith('Updated 2 files that changed', expect.any(Object));
 		} finally {
+			stopWatching();
 			toastInfoSpy.mockRestore();
 		}
 	});
@@ -987,7 +1001,10 @@ describe('agent connected-folder commands via video_edit', () => {
 		expect((await refreshChangedMedia({ settleDelayMs: 10 })).refreshed).toHaveLength(1);
 		expect(await usableWords()).toEqual(['OpenPost']);
 
-		await writeFile('voice/take.wav', wavBytes(1.5));
+		// A second take of the same length has the same size, but other words.
+		const secondTake = wavBytes(1.0);
+		secondTake.fill(0, 8000, 10_000);
+		await writeFile('voice/take.wav', secondTake);
 		expect((await refreshChangedMedia({ settleDelayMs: 10 })).refreshed).toHaveLength(1);
 		expect(await usableWords()).toBeNull();
 	});
@@ -1020,5 +1037,166 @@ describe('agent connected-folder commands via video_edit', () => {
 		await refreshChangedMedia({ settleDelayMs: 10, shouldAbort: swapped });
 		expect(swapped()).toBe(true);
 		expect(timelineStore.itemById.get('voice-clip')?.durationInFrames).toBe(30);
+	});
+
+	describe('while a changed file is being read', () => {
+		/** A 2 s sound on the timeline whose file on disk just became 1 s long. */
+		async function changedVoice(): Promise<string> {
+			await writeFile('voice/line.wav', wavBytes(2.0));
+			const imported = await runSingleCommand('media.importFolder', { path: 'voice' });
+			const mediaId = (imported.imported as Array<{ media_id: string }>)[0]!.media_id;
+			trackMediaIds([mediaId]);
+			const track = createDefaultTracks().find((entry) => entry.kind === 'audio')!;
+			timelineStore._setTracks([track]);
+			timelineStore._setItems([
+				{
+					id: 'voice-clip',
+					trackId: track.id,
+					type: 'audio',
+					label: 'Voice',
+					mediaId,
+					from: 0,
+					durationInFrames: 60,
+					sourceFps: 30,
+					sourceDuration: 60,
+					sourceStart: 0,
+					sourceEnd: 60
+				}
+			]);
+			await writeFile('voice/line.wav', wavBytes(1.0));
+			return mediaId;
+		}
+
+		/** Runs `act` between the two looks at the file. */
+		function onSecondLook(mediaId: string, act: () => void) {
+			const handle = mediaPool.get(mediaId)!.fileHandle!;
+			const read = handle.getFile.bind(handle);
+			let looks = 0;
+			return vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+				looks += 1;
+				if (looks === 2) act();
+				return read();
+			});
+		}
+
+		const askToLook = async (expected_revision: string) =>
+			handleVideoAgentRequest({
+				id: crypto.randomUUID(),
+				operation: 'video_edit',
+				status: 'running',
+				arguments: {
+					project_id: project.id,
+					expected_revision,
+					actions: [{ kind: 'review.request', args: { stage: 'cut' } }]
+				}
+			});
+
+		it('opens a project saved before that with clips that fit the new file', async () => {
+			await changedVoice();
+			await updateProject(project.id, { timeline: sequenceStore.projectTimeline() });
+			await refreshChangedMedia({ settleDelayMs: 10 });
+
+			await editorSession.load(project.id);
+			try {
+				expect(editorSession.loadError).toBe('');
+				expect(timelineStore.itemById.get('voice-clip')).toMatchObject({
+					durationInFrames: 30,
+					sourceEnd: 30
+				});
+				expect(editorSession.hasUnsavedWork).toBe(true);
+			} finally {
+				await editorSession.flushAutosave();
+				editorSession.stopAutosaveTimers();
+			}
+		});
+
+		it('uses the version it checked, not one saved a moment later', async () => {
+			const mediaId = await changedVoice();
+			const handle = mediaPool.get(mediaId)!.fileHandle!;
+			const checked = await handle.getFile();
+			const later = new File([wavBytes(3.0)], 'line.wav', { lastModified: 9 });
+			let looks = 0;
+			vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+				looks += 1;
+				return looks <= 2 ? checked : later;
+			});
+			await refreshChangedMedia({ settleDelayMs: 10 });
+			expect(mediaPool.get(mediaId)).toMatchObject({
+				fileLastModified: checked.lastModified,
+				fileSize: checked.size
+			});
+			expect(mediaPool.get(mediaId)!.duration).toBeCloseTo(1, 1);
+		});
+
+		it('leaves another project alone when the person opens it meanwhile', async () => {
+			const mediaId = await changedVoice();
+			const other = await createProject(createBlankProject('Other'));
+			onSecondLook(mediaId, () => {
+				editorSession.project = other;
+				mediaPool.clear();
+				sequenceStore.load({ tracks: createDefaultTracks(), items: [] }, other.metadata);
+			});
+			const result = await refreshChangedMedia({ settleDelayMs: 10 });
+			expect(result).toMatchObject({ refreshed: [], failed: [] });
+			expect(mediaPool.mediaList).toEqual([]);
+			expect(timelineStore.items).toEqual([]);
+		});
+
+		it('tells the agent when the person edited the video meanwhile', async () => {
+			const unregister = editorCommands.register(reviewCommands);
+			vi.spyOn(toast, 'info').mockImplementation(() => '');
+			try {
+				const mediaId = await changedVoice();
+				const known = await videoAgentRevision();
+				onSecondLook(mediaId, () =>
+					timelineStore._updateItems([{ id: 'voice-clip', patch: { volume: 0.5 } }])
+				);
+				await expect(askToLook(known)).rejects.toMatchObject({ code: 'stale_revision' });
+				expect(timelineStore.itemById.get('voice-clip')).toMatchObject({
+					volume: 0.5,
+					durationInFrames: 30
+				});
+
+				// Without an edit of theirs the agent's own file does not get in its way.
+				vi.restoreAllMocks();
+				vi.spyOn(toast, 'info').mockImplementation(() => '');
+				await writeFile('voice/line.wav', wavBytes(0.5));
+				await askToLook(await videoAgentRevision());
+				expect(editorSession.project?.review?.requests).toHaveLength(1);
+			} finally {
+				unregister();
+			}
+		});
+
+		it('does not ask the person to look at a file that is still being written', async () => {
+			const unregister = editorCommands.register(reviewCommands);
+			try {
+				const mediaId = await changedVoice();
+				const handle = mediaPool.get(mediaId)!.fileHandle!;
+				let looks = 0;
+				vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+					looks += 1;
+					return new File([wavBytes(looks)], 'line.wav', { lastModified: looks });
+				});
+				const revision = await videoAgentRevision();
+				await expect(askToLook(revision)).rejects.toMatchObject({
+					code: 'file_still_changing',
+					message: expect.stringContaining('voice/line.wav')
+				});
+				expect(editorSession.project?.review).toBeUndefined();
+
+				// A file that arrived broken stops the question too, instead of showing the old one.
+				vi.spyOn(handle, 'getFile').mockResolvedValue(
+					new File(['half'], 'line.wav', { lastModified: 50 })
+				);
+				await expect(askToLook(revision)).rejects.toMatchObject({ code: 'file_unreadable' });
+
+				// Nothing uses it any more, so it cannot get in the way.
+				timelineStore._setItems([]);
+				await expect(askToLook(await videoAgentRevision())).rejects.toThrow(/nothing to review/);
+			} finally {
+				unregister();
+			}
+		});
 	});
 });

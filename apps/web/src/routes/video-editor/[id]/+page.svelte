@@ -57,6 +57,7 @@
 	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
 	import { colorMatchCommands } from '#lib/video-editor/commands/color-match-commands.ts';
 	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
+	import { watchProjectFiles } from '#lib/video-editor/media/watch-files.svelte.ts';
 	import { watchReview } from '#lib/video-editor/review/review-notices.svelte.ts';
 	import { reviewStore } from '#lib/video-editor/review/review-store.svelte.ts';
 	import { reviewCommands } from '#lib/video-editor/commands/review-commands.ts';
@@ -379,6 +380,7 @@
 			void editorSession.flushAutosave().catch(() => undefined);
 		};
 	});
+	watchProjectFiles(() => projectId);
 
 	$effect(() => {
 		const scope = cloudStorage ? workspaceCtx.currentWorkspace?.id : 'local';

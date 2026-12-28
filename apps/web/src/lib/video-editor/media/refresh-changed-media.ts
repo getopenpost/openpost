@@ -3,7 +3,7 @@
  *
  * Reads handle stats twice (~300 ms apart) to avoid probing a file that an external
  * tool is still writing, reuses `relinkMediaSource` to probe and drop derived caches,
- * and updates every referencing clip across all sequences in one undo entry.
+ * and updates every referencing clip across all sequences and undo states.
  */
 import { get } from 'svelte/store';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
@@ -14,10 +14,9 @@ import { showToast } from '#lib/toast.ts';
 import { hasActiveEditorExport } from '#lib/editor-agent/export-jobs.ts';
 import { editorSession } from '../editor.svelte';
 import { renderQueueStore } from '../export/render-queue-store';
-import {
-	applyRefreshedMediaToSequences,
-	type RefreshedMediaChange
-} from '../timeline/actions/replace-clip-media';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { applyRefreshedMediaToSequences } from '../timeline/actions/refreshed-clips';
+import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
 import { relinkMediaSource } from './media-source-recovery';
 import { mediaPool } from './pool.svelte';
 
@@ -29,6 +28,8 @@ export interface RefreshChangedMediaOptions {
 	settleDelayMs?: number;
 	/** Optional cancellation predicate checked before probing or applying updates. */
 	shouldAbort?: () => boolean;
+	/** The project as the caller knows it, to tell whether someone edited it since. */
+	since?: AuthoredState;
 }
 
 export interface RefreshedMediaEntry {
@@ -49,12 +50,16 @@ export interface FailedRefreshMediaEntry {
 	id: string;
 	path?: string;
 	message: string;
+	/** The file is there and changed, but could not be read. False when it is missing. */
+	changed: boolean;
 }
 
 export interface RefreshChangedMediaResult {
 	refreshed: RefreshedMediaEntry[];
 	still_writing: StillWritingMediaEntry[];
 	failed: FailedRefreshMediaEntry[];
+	/** Someone changed the project while the files were read. */
+	editedMeanwhile: boolean;
 }
 
 interface TargetCandidate {
@@ -62,6 +67,48 @@ interface TargetCandidate {
 	handle: FileSystemFileHandle;
 	firstSize: number;
 	firstMtime: number;
+}
+
+export type AuthoredState = readonly unknown[];
+
+/** The parts of the open project an edit replaces. Compared by identity, so it costs nothing. */
+export function authoredState(): AuthoredState {
+	const {
+		items,
+		tracks,
+		transitions,
+		markers,
+		pointerTracks,
+		inPoint,
+		outPoint,
+		sequenceRegistry
+	} = captureSnapshot();
+	const active = sequenceStore.activeSequenceId;
+	const { project } = editorSession;
+	return [
+		project?.id,
+		project?.name,
+		project?.animationPresets,
+		project?.definitions,
+		project?.fontAssets,
+		active,
+		items,
+		tracks,
+		transitions,
+		markers,
+		pointerTracks,
+		inPoint,
+		outPoint,
+		sequenceRegistry.rootResolution,
+		// Saving stores the open sequence in the registry again, which is no edit.
+		...(active === null ? [] : [sequenceRegistry.rootTimeline]),
+		...sequenceRegistry.compositions.filter((composition) => composition.id !== active),
+		...mediaPool.order
+	];
+}
+
+function sameState(before: AuthoredState, now: AuthoredState): boolean {
+	return before.length === now.length && before.every((part, index) => part === now[index]);
 }
 
 async function readStoredStats(media: MediaMetadata): Promise<{
@@ -103,122 +150,96 @@ function roundDuration(seconds: number): number {
 /**
  * Inspect linked local files, probe any whose size or lastModified changed (after
  * checking they are no longer being written), drop derived caches, and update all
- * referencing clips across every sequence in one undo entry.
+ * referencing clips across every sequence.
  */
 export async function refreshChangedMedia(
 	options: RefreshChangedMediaOptions = {}
 ): Promise<RefreshChangedMediaResult> {
 	const settleDelayMs = options.settleDelayMs ?? DEFAULT_SETTLE_DELAY_MS;
 	const shouldAbort = options.shouldAbort ?? (() => false);
-	const refreshed: RefreshedMediaEntry[] = [];
-	const still_writing: StillWritingMediaEntry[] = [];
-	const failed: FailedRefreshMediaEntry[] = [];
+	const result: RefreshChangedMediaResult = {
+		refreshed: [],
+		still_writing: [],
+		failed: [],
+		editedMeanwhile: false
+	};
 	const wanted = options.mediaIds && new Set(options.mediaIds);
 	const targets = mediaPool.mediaList.filter(
 		(entry) => entry.storageType === 'handle' && (!wanted || wanted.has(entry.id))
 	);
+	if (targets.length === 0 || shouldAbort()) return result;
 
-	if (targets.length === 0 || shouldAbort()) {
-		return { refreshed, still_writing, failed };
-	}
-
+	let known = options.since ?? authoredState();
 	const projectId = editorSession.project?.id;
-	const changedCandidates: TargetCandidate[] = [];
+	const root = getWorkspaceRoot();
+	const isCurrent = () => editorSession.project?.id === projectId && getWorkspaceRoot() === root;
+	const pathOf = (media: MediaMetadata) => media.sourcePath ?? media.fileName;
+	const fail = (media: MediaMetadata, message: string, changed: boolean) =>
+		result.failed.push({
+			id: media.id,
+			path: pathOf(media),
+			message,
+			changed
+		});
+
+	const candidates: TargetCandidate[] = [];
 	for (const media of targets) {
-		if (shouldAbort()) return { refreshed, still_writing, failed };
+		if (shouldAbort()) return result;
 		const stored = await readStoredStats(media);
 		if (!stored.handle) {
-			failed.push({
-				id: media.id,
-				path: media.sourcePath ?? media.fileName,
-				message: m.video_editor_media_recovery_missing()
-			});
+			fail(media, m.video_editor_media_recovery_missing(), false);
 			continue;
 		}
 		try {
 			const file = await stored.handle.getFile();
-			if (fileChangedFromStored(file, stored)) {
-				changedCandidates.push({
+			if (fileChangedFromStored(file, stored))
+				candidates.push({
 					media,
 					handle: stored.handle,
 					firstSize: file.size,
 					firstMtime: file.lastModified
 				});
-			}
 		} catch (error) {
-			failed.push({
-				id: media.id,
-				path: media.sourcePath ?? media.fileName,
-				message: toUserMessage(error, m.video_editor_media_recovery_failed())
-			});
+			fail(media, toUserMessage(error, m.video_editor_media_recovery_failed()), false);
 		}
 	}
-
-	if (changedCandidates.length === 0 || shouldAbort()) {
-		return { refreshed, still_writing, failed };
-	}
-
+	if (candidates.length === 0 || shouldAbort()) return result;
 	await wait(settleDelayMs);
-	if (shouldAbort()) {
-		return { refreshed, still_writing, failed };
-	}
 
-	const stableChanges: RefreshedMediaChange[] = [];
-	for (const candidate of changedCandidates) {
-		if (shouldAbort()) break;
-		const path = candidate.media.sourcePath ?? candidate.media.fileName;
-		let secondFile: File;
+	for (const { media, handle, firstSize, firstMtime } of candidates) {
+		if (shouldAbort() || !isCurrent()) break;
 		try {
-			secondFile = await candidate.handle.getFile();
-		} catch (error) {
-			failed.push({
-				id: candidate.media.id,
-				path,
-				message: toUserMessage(error, m.video_editor_media_recovery_failed())
+			const file = await handle.getFile();
+			if (file.size !== firstSize || file.lastModified !== firstMtime) {
+				result.still_writing.push({ id: media.id, path: pathOf(media) });
+				continue;
+			}
+			const updated = await relinkMediaSource(media, handle, {
+				sourcePath: media.sourcePath,
+				file,
+				savedAgain: true,
+				isCurrent
 			});
-			continue;
-		}
-		if (
-			secondFile.size !== candidate.firstSize ||
-			secondFile.lastModified !== candidate.firstMtime
-		) {
-			still_writing.push({ id: candidate.media.id, path });
-			continue;
-		}
-
-		try {
-			const oldMedia = candidate.media;
-			const newMedia = await relinkMediaSource(oldMedia, candidate.handle, oldMedia.sourcePath);
-			stableChanges.push({ oldMedia, newMedia });
-		} catch (error) {
-			failed.push({
-				id: candidate.media.id,
-				path,
-				message: toUserMessage(error, m.video_editor_media_recovery_failed())
+			if (!sameState(known, authoredState())) result.editedMeanwhile = true;
+			// The file is already swapped, so its clips follow even when playback has started.
+			const stats = applyRefreshedMediaToSequences([{ oldMedia: media, newMedia: updated }]).get(
+				updated.id
+			);
+			known = authoredState();
+			result.refreshed.push({
+				id: updated.id,
+				path: pathOf(updated),
+				oldDuration: roundDuration(media.duration),
+				newDuration: roundDuration(updated.duration),
+				clipIds: stats?.clipIds ?? [],
+				shortenedClipIds: stats?.shortenedClipIds ?? []
 			});
+		} catch (error) {
+			if (isCurrent())
+				fail(media, toUserMessage(error, m.video_editor_media_recovery_failed()), true);
 		}
 	}
-
-	// The files are already swapped, so their clips must follow even when playback has started.
-	if (stableChanges.length > 0 && editorSession.project?.id === projectId) {
-		const statsById = applyRefreshedMediaToSequences(stableChanges);
-		for (const { oldMedia, newMedia } of stableChanges) {
-			const stats = statsById.get(newMedia.id) ?? {
-				clipIds: [],
-				shortenedClipIds: []
-			};
-			refreshed.push({
-				id: newMedia.id,
-				path: newMedia.sourcePath ?? newMedia.fileName,
-				oldDuration: roundDuration(oldMedia.duration),
-				newDuration: roundDuration(newMedia.duration),
-				clipIds: stats.clipIds,
-				shortenedClipIds: stats.shortenedClipIds
-			});
-		}
-	}
-
-	return { refreshed, still_writing, failed };
+	return result;
 }
 
 function isExportRunning(): boolean {
@@ -256,13 +277,15 @@ export function refreshChangedMediaOnFocus(
  * Automatic refresh before an agent looks at the video, shows it to the person or exports it.
  * The agent just saved the file, so the person has to see the same version even while playing.
  */
-export function refreshChangedMediaForAgent(): Promise<RefreshChangedMediaResult | null> {
-	return refreshAutomatically({}, isRefreshBlocked);
+export function refreshChangedMediaForAgent(
+	since: AuthoredState
+): Promise<RefreshChangedMediaResult | null> {
+	return refreshAutomatically({ since }, isRefreshBlocked);
 }
 
 /** At most one automatic run is active at a time, and none during an export. */
 function refreshAutomatically(
-	options: { settleDelayMs?: number },
+	options: Pick<RefreshChangedMediaOptions, 'settleDelayMs' | 'since'>,
 	blocked: () => boolean
 ): Promise<RefreshChangedMediaResult | null> {
 	if (refreshInFlight) return refreshInFlight;
@@ -270,7 +293,7 @@ function refreshAutomatically(
 
 	const run = (async () => {
 		const result = await refreshChangedMedia({
-			settleDelayMs: options.settleDelayMs,
+			...options,
 			shouldAbort: blocked
 		});
 		if (result.refreshed.length > 0) {

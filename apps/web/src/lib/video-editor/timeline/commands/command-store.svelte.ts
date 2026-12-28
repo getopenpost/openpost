@@ -14,7 +14,7 @@ class CommandHistory {
 	private activeContext = 'root';
 	private executing = false;
 	private readonly playheadListeners = new Set<(frame: number) => void>();
-	private readonly recorders = new Set<CommandEntry[]>();
+	private readonly recorders = new Set<TimelineCommand[]>();
 	private readonly contextHistory = new Map<
 		string,
 		{ undoStack: CommandEntry[]; redoStack: CommandEntry[] }
@@ -97,8 +97,38 @@ class CommandHistory {
 		const max = timelineStore.maxUndoHistory;
 		const entry = { command, beforeSnapshot, afterSnapshot, timestamp: Date.now() };
 		this.undoStack = [...this.undoStack.slice(-(max - 1)), entry];
-		for (const added of this.recorders) added.push(entry);
+		for (const added of this.recorders) added.push(command);
 		this.redoStack = [];
+	}
+
+	/**
+	 * Applies a change to the timeline and to every state undo and redo can return to. For changes
+	 * that are no edit, such as a file saved again on disk. Returns whether the timeline changed.
+	 */
+	rebase(change: (snapshot: TimelineSnapshot) => TimelineSnapshot): boolean {
+		const rebased = (stack: CommandEntry[]) => {
+			const next = stack.map((entry) => {
+				const beforeSnapshot = change(entry.beforeSnapshot);
+				const afterSnapshot = change(entry.afterSnapshot);
+				return beforeSnapshot === entry.beforeSnapshot && afterSnapshot === entry.afterSnapshot
+					? entry
+					: { ...entry, beforeSnapshot, afterSnapshot };
+			});
+			return next.some((entry, index) => entry !== stack[index]) ? next : stack;
+		};
+		this.undoStack = rebased(this.undoStack);
+		this.redoStack = rebased(this.redoStack);
+		for (const [context, { undoStack, redoStack }] of this.contextHistory)
+			this.contextHistory.set(context, {
+				undoStack: rebased(undoStack),
+				redoStack: rebased(redoStack)
+			});
+		const current = captureSnapshot();
+		const next = change(current);
+		if (next === current) return false;
+		restoreSnapshot(next, undefined, { preserveView: true });
+		this.reconcilePlayhead(current.items);
+		return true;
 	}
 
 	undo(): void {
@@ -154,20 +184,21 @@ class CommandHistory {
 		this.contextHistory.delete(context);
 	}
 
-	/** Collects the entries added from now until `stop`, in whichever sequence they are added. */
-	recordAdded(): { readonly entries: readonly CommandEntry[]; stop(): void } {
-		const entries: CommandEntry[] = [];
-		this.recorders.add(entries);
-		return { entries, stop: () => this.recorders.delete(entries) };
+	/** Collects the commands added from now until `stop`, in whichever sequence they are added. */
+	recordAdded() {
+		const added: TimelineCommand[] = [];
+		this.recorders.add(added);
+		const commands: readonly TimelineCommand[] = added;
+		return { commands, stop: () => this.recorders.delete(added) };
 	}
 
-	/** Adds payload to these entries, so the author of an edit can find them after undo and redo. */
-	tag(entries: readonly CommandEntry[], payload: Record<string, CommandPayloadValue>): void {
-		if (entries.length === 0) return;
-		const wanted = new Set(entries);
+	/** Adds payload to these commands, so the author of an edit can find them after undo and redo. */
+	tag(commands: readonly TimelineCommand[], payload: Record<string, CommandPayloadValue>): void {
+		if (commands.length === 0) return;
+		const wanted = new Set(commands);
 		const tagged = (stack: CommandEntry[]) =>
 			stack.map((entry) =>
-				wanted.has(entry)
+				wanted.has(entry.command)
 					? {
 							...entry,
 							command: { ...entry.command, payload: { ...entry.command.payload, ...payload } }

@@ -13,7 +13,7 @@ import type { TimelineItem } from '../project/types';
 import { canCloseGapAtPosition } from '../timeline/actions/items';
 import type { TimeInterval } from '../timeline/actions/sync-lock-ripple';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
-import type { TimelineSnapshot } from '../timeline/commands/types';
+import type { TimelineCommand, TimelineSnapshot } from '../timeline/commands/types';
 import { holeLeftBy } from '../timeline/gap-closing';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
@@ -61,7 +61,7 @@ function holeOnMainTrack(before: TimelineSnapshot) {
 export function offerToCloseGaps(
 	notices: Notices = { show: showToast, dismiss: dismissToast }
 ): void {
-	const seen = new WeakSet<TimelineSnapshot>();
+	const seen = new WeakSet<TimelineCommand>();
 	let shown: Offer | null = null;
 	let undoSteps = commandHistory.undoStack.length;
 
@@ -79,8 +79,8 @@ export function offerToCloseGaps(
 			const grew = undoStack.length >= undoSteps;
 			undoSteps = undoStack.length;
 			// Undo, redo and agents bring no new decision to help with.
-			if (!latest || !grew || seen.has(latest.beforeSnapshot)) return;
-			seen.add(latest.beforeSnapshot);
+			if (!latest || !grew || seen.has(latest.command)) return;
+			seen.add(latest.command);
 			const { type, payload } = latest.command;
 			if (type === 'EDITOR_AGENT_EDIT' || payload?.agentRequest || refused >= TIMES_REFUSED) return;
 			const hole = holeOnMainTrack(latest.beforeSnapshot);

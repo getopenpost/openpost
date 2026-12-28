@@ -71,6 +71,35 @@ Everyone got the same file and the same tool in the runs compared here. Each way
 - **Changes are not compared yet.** Plain Claude Code changed an animated graphic in 57 seconds by rendering the whole video again. The 22 seconds measured with OpenPost were for a still, before anything was animated.
 - **Where it is still behind.** A short video made in one go is cheaper and faster without an editor. Someone who trusts the first result does not need the reviews, and can say so.
 
+## Making it cheaper
+
+Not built yet. The last run made 50 requests and cost $1.35. The goal is under 20 requests and about $0.60, with no more mistakes than today.
+
+| Where the last run's tokens went | Tokens | After  |
+| -------------------------------- | ------ | ------ |
+| Transcript, read twice           | 33,000 | 1,200  |
+| Looking up commands, 11 times    | 30,000 | 2,000  |
+| Everything else the editor sent  | 35,000 | 20,000 |
+
+1. **Number the words.** `transcript_inspect` answers in lines such as `15.4-20.6 | 36:The 37:pro 38:plan`. A cut names the numbers, and a number never changes meaning after a cut. A graphic is placed at a word number, so nobody converts seconds to frames.
+2. **Put the dozen commands every video needs on the workflow page**, each as one line with its arguments. Any other lookup answers in one line per command too, with the full schema on request.
+3. **Let one call do a whole step.** Import, place, transcribe and return the words. Cut, check, ask and wait for the answer. Export and wait. A step stops at its first failure and says what was done. Today anything slow has to be the only action of its call.
+4. **Short clip names** such as `c3` instead of long ids.
+5. **Keep it that way.** A test fails when a common reply grows past its budget, and a small set of recordings with known mistakes checks that the right words are cut.
+
+Transcript formats, tested with Sonnet on 314 made-up words of which 40 had to go:
+
+| Format                     | Tokens | Runs that cut exactly the right words |
+| -------------------------- | ------ | ------------------------------------- |
+| Today                      | 47,400 | 2 of 2                                |
+| Table, one word per line   | 3,300  | 5 of 5                                |
+| Lines, every word numbered | 1,700  | 5 of 5                                |
+| Lines without numbers      | 850    | 3 of 5                                |
+
+Claude Code saves a reply of more than 50,000 characters to a file instead of showing it ([limits](https://code.claude.com/docs/en/mcp)). Today that happens after about 160 words, a little over a minute of speech.
+
+Left out on purpose: a command line tool instead of MCP, which was cheaper but less reliable in [one benchmark](https://thinkrun.ai/blog/playwright-cli-vs-mcp); letting agents send scripts to run, because the saving is mostly in what we send back; and CSV or TOON for everything, because sending fewer fields matters more.
+
 ## What we will not build
 
 - Our own motion engine, or a bundled one.

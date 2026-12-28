@@ -120,7 +120,7 @@ func listNativeGraphPosts(ctx context.Context, token string, input NativePostReq
 		return page, err
 	}
 	for _, post := range result.Data {
-		if !nativeGraphOriginal(post, accountID, provider) {
+		if !post.eligible(accountID, provider, input.IncludeReposts) {
 			continue
 		}
 		externalURL := sanitizeProviderExternalURL(provider, textutil.FirstNonEmpty(post.Permalink, post.PermalinkURL))
@@ -167,9 +167,12 @@ func nativeGraphNextCursor(endpoint, rawNext, provider string) string {
 	return ""
 }
 
-func nativeGraphOriginal(post nativeGraphPost, accountID, provider string) bool {
-	if post.IsReply || post.RepostedPost != nil {
+func (post nativeGraphPost) eligible(accountID, provider string, includeReposts bool) bool {
+	if post.IsReply {
 		return false
+	}
+	if post.RepostedPost != nil {
+		return includeReposts && provider == providerThreads && post.ownedRepost(accountID)
 	}
 	if provider == providerFacebook {
 		if post.From.ID != accountID || post.ParentID != "" || (post.IsPublished != nil && !*post.IsPublished) {
@@ -181,6 +184,13 @@ func nativeGraphOriginal(post nativeGraphPost, accountID, provider string) bool 
 		return true
 	}
 	return post.Owner.ID == "" || post.Owner.ID == accountID
+}
+
+// Only the member's own repost ID can be sent to the insights endpoint.
+func (post nativeGraphPost) ownedRepost(accountID string) bool {
+	source := post.RepostedPost
+	return accountID != "" && post.Owner.ID == accountID && source != nil &&
+		source.ID != "" && post.ID != "" && source.ID != post.ID
 }
 
 func nativeGraphIdentityAliases(provider string, post nativeGraphPost) []string {

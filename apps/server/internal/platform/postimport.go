@@ -75,6 +75,9 @@ type NativePostRequest struct {
 	Cursor         string
 	PublishedAfter time.Time
 	PageSize       int
+	// IncludeReposts lets Analytics discover a repost with its own measurable
+	// identity. The imported-posts library requests only original content.
+	IncludeReposts bool
 }
 
 // NativePostItem is the bounded provider-neutral projection returned by a

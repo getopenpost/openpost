@@ -122,7 +122,10 @@ func (r *externalRun) discover(ctx context.Context, s *Service) error {
 		return r.savePage(ctx, s, nil, platform.NativePostPage{})
 	}
 	a := r.source.account
-	req := platform.NativePostRequest{AccountID: a.AccountID, AccountHandle: a.AccountUsername, InstanceURL: a.InstanceURL, Cursor: r.PageCursor, PageSize: platform.NativePostMaxPageSize}
+	req := platform.NativePostRequest{
+		AccountID: a.AccountID, AccountHandle: a.AccountUsername, InstanceURL: a.InstanceURL,
+		Cursor: r.PageCursor, PageSize: platform.NativePostMaxPageSize, IncludeReposts: true,
+	}
 	// Cursor-based APIs bind the cursor to the original filters. A match
 	// on an early page cannot change the filter for the remaining pages.
 	r.FullScan = r.FullScan || len(links) > 0 || a.Platform == "youtube" || r.SinceAt.Unix() == 0

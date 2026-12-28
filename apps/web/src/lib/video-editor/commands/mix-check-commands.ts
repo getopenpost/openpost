@@ -11,26 +11,13 @@ import type { MixFixCommand } from '../audio/mix-check';
 import { MIXER_MAX_DB, MIXER_MIN_DB, mixerDbToGain } from '../audio/mixer-utils';
 import { editorCommands } from './registry';
 import { editorSession } from '../editor.svelte';
-import { createExportableSequences } from '../export/exportable-sequences';
-import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { activeExportableSequence } from '../export/active-sequence.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { captureSourceTranscriptStorage } from '../workspace-fs/source-transcripts';
 import { commandFailure, defineEditorCommand } from './types';
-
-function activeSequenceProject() {
-	if (!editorSession.project) return null;
-	const activeId = sequenceStore.activeSequenceId;
-	return (
-		createExportableSequences(
-			$state.snapshot(editorSession.project),
-			captureSnapshot(),
-			activeId
-		).find((entry) => entry.id === activeId)?.project ?? null
-	);
-}
 
 export const masterVolumeCommand = defineEditorCommand({
 	id: 'audio.masterVolume',
@@ -124,7 +111,7 @@ export const checkMixCommand = defineEditorCommand({
 	}),
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
 	run: async (_ctx, args) => {
-		const project = activeSequenceProject();
+		const project = activeExportableSequence()?.project ?? null;
 		if (!project) return commandFailure('missing', m.video_editor_command_reason_unavailable());
 		if (
 			args.startFrame !== undefined &&

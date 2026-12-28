@@ -5,6 +5,7 @@ import { motionFrameOf } from '../motion/frame-state';
 import { isPlainlyPlaced } from './picture-layers';
 import type { PlanarPlacement } from './planar-compositor';
 import { planarEffects } from './planar-effects';
+import { isAlphaFrameFormat } from './planar-frame-reader';
 import type { PixelRect } from './planar-picture';
 import { mediaDrawGeometry } from './render-geometry';
 import type { PictureLayer, PictureLayerSource } from './video-picture-composer';
@@ -144,6 +145,12 @@ export function showsWholeSource(
 /** Whether nothing below this layer shows. False when that is not certain. */
 export function hidesPicture(layer: PictureLayer, width: number, height: number): boolean {
 	if (!layer.source?.opaque) return false;
+	if (
+		typeof VideoFrame !== 'undefined' &&
+		layer.source.source instanceof VideoFrame &&
+		isAlphaFrameFormat(layer.source.source.format)
+	)
+		return false;
 	const placement = planarPlacement(layer, width, height);
 	return placement !== null && fillsPicture(placement, width, height);
 }

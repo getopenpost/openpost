@@ -16,6 +16,7 @@ import {
 	setCurrentFrame,
 	updateItemProperties
 } from '#lib/video-editor/timeline/actions/items.ts';
+import { connectedFolder, listFolderMedia } from '#lib/video-editor/media/folder-media.ts';
 import { insertMediaAtFrame } from '#lib/video-editor/timeline/actions/insert-media.ts';
 import { setItemProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
 import { setTextContent } from '#lib/video-editor/timeline/actions/text-layout.ts';
@@ -65,16 +66,24 @@ import {
 	AFTER_RESPONSE,
 	EditorAgentOperationError,
 	type EditorAgentRequest,
+	wantsEverything,
 	withCurrentRevision
 } from './browser-relay';
 import {
 	agentCommand,
 	agentCommandEntries,
+	agentCommandLines,
 	commandIsExclusive,
 	parseAgentCommandArgs,
 	runAgentCommandAlone,
 	runAgentCommandSync
 } from './command-catalog';
+import {
+	startNumberedRequest,
+	TRANSCRIPT_PAGE_WORDS
+} from '#lib/video-editor/transcript/speech-workflow.svelte.ts';
+import { describeReview, reviewSummary } from './review-inspect';
+import { reviewStore } from '#lib/video-editor/review/review-store.svelte.ts';
 import { videoAgentRevision } from './video-revision.svelte';
 import {
 	inspectVideoItem,
@@ -95,10 +104,8 @@ function transcriptStorage() {
 }
 import { sourceFrameToTimelineOffset } from '#lib/video-editor/timeline/source-time-map.ts';
 import { captureSnapshot } from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
-import {
-	createExportableSequences,
-	type ExportableSequence
-} from '#lib/video-editor/export/exportable-sequences.ts';
+import { activeExportableSequence } from '#lib/video-editor/export/active-sequence.svelte.ts';
+import type { ExportableSequence } from '#lib/video-editor/export/exportable-sequences.ts';
 import { renderTimelineFrame } from '#lib/video-editor/media/render-export.ts';
 import {
 	PREVIEW_MAX_EDGE,
@@ -147,6 +154,12 @@ import { preflightExport } from '#lib/video-editor/export/export-plan.ts';
 import { sceneBrowser } from '#lib/video-editor/media/scene-search/scene-browser.svelte.ts';
 import { isSceneAnalyzableMedia } from '#lib/video-editor/media/scene-search/scene-analysis-client.ts';
 import { sceneAnalysisMatchesMedia } from '#lib/video-editor/workspace-fs/scene-analysis.ts';
+import {
+	authoredState,
+	refreshChangedMediaForAgent,
+	type RefreshChangedMediaResult
+} from '#lib/video-editor/media/refresh-changed-media.ts';
+import { usedMediaIds } from '#lib/video-editor/timeline/actions/refreshed-clips.ts';
 import { rankScenes } from '#lib/video-editor/media/scene-search/rank.ts';
 import { videoAgentLibrary, videoLibraryRecord } from './video-library.svelte';
 import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
@@ -177,13 +190,17 @@ interface AgentChange {
 
 let latestAgentChange: AgentChange | null = null;
 
-/** Where the latest agent change sits in the editor history, read fresh after any human undo. */
+/**
+ * What an agent may undo or redo, read fresh after any human undo: its own steps, one after the
+ * other, for as long as the next one is not the person's.
+ */
 function agentHistoryState(change: AgentChange | null) {
-	const tagged = (entry: { command: { payload?: Record<string, unknown> } } | undefined) =>
-		entry?.command.payload?.agentRequest === change?.requestID;
+	const madeBy = (entry: { command: { payload?: Record<string, unknown> } } | undefined) =>
+		entry?.command.payload?.agentRequest;
+	const tagged = (entry: Parameters<typeof madeBy>[0]) => madeBy(entry) === change?.requestID;
 	return {
-		canUndo: Boolean(change && tagged(commandHistory.undoStack.at(-1))),
-		canRedo: Boolean(change && tagged(commandHistory.redoStack.at(-1))),
+		canUndo: Boolean(change && madeBy(commandHistory.undoStack.at(-1))),
+		canRedo: Boolean(change && madeBy(commandHistory.redoStack.at(-1))),
 		undone: Boolean(change && commandHistory.redoStack.some((entry) => tagged(entry))),
 		inHistory: Boolean(
 			change &&
@@ -1117,7 +1134,15 @@ function resolveReferences(
 	return value;
 }
 
-const RESULT_ID_LISTS = new Set(['left', 'right', 'created', 'moved', 'removed', 'shifted']);
+const RESULT_ID_LISTS = new Set([
+	'left',
+	'right',
+	'created',
+	'moved',
+	'removed',
+	'shifted',
+	'updated'
+]);
 
 /** Item and object ids a result names, in order; the result's `id` is the first. */
 function resultIDs(result: Record<string, unknown>): string[] {
@@ -1138,8 +1163,8 @@ interface PlannedAction {
 	label: string;
 	action: AgentAction;
 	command?: ReturnType<typeof agentCommand>;
-	/** Arguments parsed before the batch, for commands that prepare analysis. */
-	prepared?: unknown;
+	/** Parsed arguments, once every reference in them has a result. */
+	args?: unknown;
 }
 
 function planAction(raw: unknown, index: number, refs: Set<string>): PlannedAction {
@@ -1165,15 +1190,68 @@ function planAction(raw: unknown, index: number, refs: Set<string>): PlannedActi
 }
 
 /**
- * Runs one `video_edit` batch of up to 50 legacy actions or registry
- * commands, atomically and as one history entry tagged with the request.
- * Later actions use earlier results through `$<position>.<path>` (1-based)
- * or `$<ref>.<path>`.
+ * Runs an agent's command and marks the history entries it adds, so the agent can undo them and
+ * never the person's. While a command waits the person can keep working, so entries added after
+ * that count only when nobody touched the page meanwhile.
  */
-async function runVideoBatch(
-	requestID: string,
-	rawActions: unknown
-): Promise<{ changedIDs: string[]; results: Record<string, unknown>[] }> {
+async function runAsAgent<T>(requestID: string, run: () => Promise<T>): Promise<T> {
+	const added = commandHistory.recordAdded();
+	const listening = new AbortController();
+	let touched = false;
+	let own = 0;
+	try {
+		const running = run();
+		own = added.commands.length;
+		for (const type of ['pointerdown', 'keydown', 'paste', 'drop'])
+			globalThis.window?.addEventListener(type, () => (touched = true), {
+				capture: true,
+				signal: listening.signal
+			});
+		return await running;
+	} finally {
+		listening.abort();
+		added.stop();
+		commandHistory.tag(touched ? added.commands.slice(0, own) : added.commands, {
+			agentRequest: requestID
+		});
+	}
+}
+
+type ActionResult = Record<string, unknown>;
+
+interface BatchReceipt {
+	changedIDs: string[];
+	results: ActionResult[];
+	/** Why the batch ended early. The results say what was done before that. */
+	stopped?: { stopped_at: number; error: string; next_step: string };
+}
+
+/**
+ * Splits a batch into the steps it runs in. Quick actions beside each other are one step; a
+ * command that takes time or switches the sequence is a step of its own. A command that reads
+ * results before it runs starts a new step, so those results exist.
+ */
+function batchSteps(planned: readonly PlannedAction[], refs: ReadonlySet<string>) {
+	const steps: PlannedAction[][] = [];
+	let joinable = false;
+	for (const action of planned) {
+		const alone = Boolean(action.command && commandIsExclusive(action.command));
+		const readsFirst = action.command?.prepare && hasReference(action.action.args, refs);
+		if (joinable && !alone && !readsFirst) steps.at(-1)!.push(action);
+		else steps.push([action]);
+		joinable = !alone;
+	}
+	return steps;
+}
+
+/**
+ * Runs one `video_edit` batch of up to 50 legacy actions or registry commands in order. Quick
+ * actions beside each other are atomic and one history entry; a slow command between them runs on
+ * its own. Later actions use earlier results through `$<position>.<path>` (1-based) or
+ * `$<ref>.<path>`. When a step fails, the steps before it stay and the receipt says where to go on;
+ * a failure in the first step changes nothing and is thrown.
+ */
+async function runVideoBatch(requestID: string, rawActions: unknown): Promise<BatchReceipt> {
 	if (
 		!Array.isArray(rawActions) ||
 		rawActions.length < 1 ||
@@ -1182,80 +1260,157 @@ async function runVideoBatch(
 		invalid(`actions must contain 1 to ${MAX_VIDEO_BATCH_ACTIONS} edits`);
 	const refs = new Set<string>();
 	const planned = rawActions.map((raw, index) => planAction(raw, index, refs));
-	const exclusive = planned.find((step) => step.command && commandIsExclusive(step.command));
-	if (exclusive && planned.length > 1)
-		invalid(`${exclusive.label}: ${exclusive.action.kind} must be the only action of its batch`);
-	for (const step of planned) {
-		if (!step.command?.prepare) continue;
-		if (hasReference(step.action.args, refs))
-			invalid(
-				`${step.label}: ${step.action.kind} prepares analysis before the batch, so its args cannot use $references; send it in a later batch`
-			);
-		step.prepared = parseAgentCommandArgs(step.command, step.action.args, step.label);
-		await step.command.prepare(step.prepared);
-	}
-	const historyTop = commandHistory.undoStack.at(-1);
-	const record = (step: PlannedAction, index: number, result: Record<string, unknown>) => {
-		const entry: Record<string, unknown> = { index, kind: step.action.kind };
+	// A mistake in any action shows before the first one runs.
+	for (const step of planned)
+		if (step.command && !hasReference(step.action.args, refs))
+			step.args = parseAgentCommandArgs(step.command, step.action.args, step.label);
+	startNumberedRequest();
+	const projectID = editorSession.project?.id;
+	const results: ActionResult[] = [];
+	const byKey = new Map<string, ActionResult>();
+	const changed = () => [...new Set(results.flatMap((result) => resultIDs(result)))];
+
+	const argsOf = (step: PlannedAction) =>
+		step.args ??
+		parseAgentCommandArgs(
+			step.command!,
+			resolveReferences(step.action.args, byKey, refs, step.label),
+			step.label
+		);
+	const record = (step: PlannedAction, result: ActionResult) => {
+		const index = planned.indexOf(step);
+		const entry: ActionResult = { index, kind: step.action.kind };
 		if (step.action.ref) entry.ref = step.action.ref;
 		const [firstID] = resultIDs(result);
 		if (firstID !== undefined && !('id' in result)) entry.id = firstID;
-		return Object.assign(entry, result);
+		Object.assign(entry, result);
+		byKey.set(String(index + 1), entry);
+		if (step.action.ref) byKey.set(step.action.ref, entry);
+		return entry;
 	};
-	let results: Record<string, unknown>[];
-	if (exclusive?.command) {
-		const args = parseAgentCommandArgs(exclusive.command, exclusive.action.args, exclusive.label);
-		const result = await runAgentCommandAlone(exclusive.command, args, exclusive.label);
-		commandHistory.tagLatest(historyTop, { agentRequest: requestID });
-		results = [record(exclusive, 0, result)];
-	} else {
-		results = execute(
-			'EDITOR_AGENT_EDIT',
-			() => {
-				const byKey = new Map<string, Record<string, unknown>>();
-				return planned.map((step, index) => {
-					let result: Record<string, unknown>;
-					if (step.command) {
-						const args =
-							step.prepared ??
-							parseAgentCommandArgs(
-								step.command,
-								resolveReferences(step.action.args, byKey, refs, step.label),
-								step.label
-							);
-						result = runAgentCommandSync(step.command, args, step.label);
-					} else {
-						result = {
-							ids: applyAction({
-								...step.action,
-								target_id: resolveReferences(step.action.target_id, byKey, refs, step.label) as
-									| string
-									| undefined,
-								value: resolveReferences(step.action.value, byKey, refs, step.label) as
-									| Record<string, unknown>
-									| undefined
-							})
-						};
-					}
-					const entry = record(step, index, result);
-					byKey.set(String(index + 1), entry);
-					if (step.action.ref) byKey.set(step.action.ref, entry);
-					return entry;
-				});
-			},
-			{ agentRequest: requestID }
-		);
+	const runNow = (step: PlannedAction): ActionResult => {
+		if (step.command) return runAgentCommandSync(step.command, argsOf(step), step.label);
+		return {
+			ids: applyAction({
+				...step.action,
+				target_id: resolveReferences(step.action.target_id, byKey, refs, step.label) as
+					| string
+					| undefined,
+				value: resolveReferences(step.action.value, byKey, refs, step.label) as
+					| Record<string, unknown>
+					| undefined
+			})
+		};
+	};
+	const runStep = async (actions: readonly PlannedAction[]): Promise<ActionResult[]> => {
+		for (const step of actions) {
+			if (!step.command?.prepare) continue;
+			step.args = argsOf(step);
+			await step.command.prepare(step.args);
+		}
+		if (editorSession.project?.id !== projectID)
+			throw new EditorAgentOperationError('wrong_project', 'Another project was opened meanwhile');
+		const [first] = actions;
+		if (first?.command && commandIsExclusive(first.command)) {
+			const { command, label } = first;
+			const args = argsOf(first);
+			const result = await runAsAgent(requestID, () => runAgentCommandAlone(command, args, label));
+			return [record(first, result)];
+		}
+		const review = editorSession.project?.review;
+		try {
+			return execute('EDITOR_AGENT_EDIT', () => actions.map((step) => record(step, runNow(step))), {
+				agentRequest: requestID
+			});
+		} catch (error) {
+			// Notes are outside the timeline history that takes a failed step back.
+			if (editorSession.project?.review !== review)
+				editorSession.setReview(review ?? { notes: [], requests: [] });
+			throw error;
+		}
+	};
+
+	for (const actions of batchSteps(planned, refs)) {
+		try {
+			results.push(...(await runStep(actions)));
+		} catch (error) {
+			const done = results.length;
+			if (done === 0) throw error;
+			const last = planned.length - 1;
+			return {
+				changedIDs: changed(),
+				results,
+				stopped: {
+					stopped_at: done,
+					error: error instanceof Error ? error.message : 'The editor could not run this action',
+					next_step: `Everything before actions[${done}] is done and stays. Fix the error, then send only actions[${done}]${last > done ? ` to actions[${last}]` : ''} again. Use ids instead of references to the finished actions.`
+				}
+			};
+		}
 	}
-	const changedIDs = [...new Set(results.flatMap((result) => resultIDs(result)))];
-	return { changedIDs, results };
+	return { changedIDs: changed(), results };
 }
 
-/** MCP delivers a picture only from the top of a result, so a command's picture moves there. */
-function sheetOf(results: Record<string, unknown>[]): Record<string, unknown> {
-	const [{ image_base64, mime_type, width_px, height_px, ...first } = {}, ...rest] = results;
-	return image_base64 === undefined
-		? { results }
-		: { results: [first, ...rest], image_base64, mime_type, width_px, height_px };
+/** MCP delivers a picture only from the top of a result, so the last picture moves there. */
+function sheetOf(results: ActionResult[]): ActionResult {
+	const shown = results.findLastIndex((result) => result.image_base64 !== undefined);
+	if (shown < 0) return { results };
+	const { image_base64, mime_type, width_px, height_px } = results[shown]!;
+	return {
+		results: results.map((result) => {
+			const { image_base64: picture, mime_type: type, width_px: w, height_px: h, ...rest } = result;
+			return picture === undefined ? result : rest;
+		}),
+		image_base64,
+		mime_type,
+		width_px,
+		height_px
+	};
+}
+
+const PREVIEW_FRAMES = 24;
+
+/** The middle and the end of every clip an edit changed, or nothing when it changed no picture. */
+function changedFrames(changedIDs: readonly string[]): number[] {
+	const end = sequenceStore.activeDurationInFrames;
+	const frames = changedIDs
+		.flatMap((id) => timelineStore.itemById.get(id) ?? [])
+		.filter((item) => item.type !== 'audio')
+		.flatMap(({ from, durationInFrames }) => [
+			from + Math.floor(durationInFrames / 2),
+			from + durationInFrames - 1
+		])
+		.filter((frame) => frame >= 0 && frame < end);
+	const distinct = [...new Set(frames)].toSorted((a, b) => a - b);
+	if (distinct.length <= PREVIEW_FRAMES) return distinct;
+	return Array.from(
+		{ length: PREVIEW_FRAMES },
+		(_, index) => distinct[Math.floor((index * distinct.length) / PREVIEW_FRAMES)]!
+	);
+}
+
+/** Pictures of an edit that is already made, so a problem with them never reads as a failed edit. */
+async function pictureOfEdit(
+	changedIDs: readonly string[],
+	revision: string
+): Promise<ActionResult> {
+	try {
+		const exportable = openSequence();
+		const frames = changedFrames(changedIDs);
+		const { image_base64, mime_type, width_px, height_px, ...sheet } =
+			await renderComposedStoryboard(
+				exportable.project,
+				exportable.durationInFrames,
+				frames.length > 0 ? { frames } : {},
+				async () => {
+					if ((await videoAgentRevision()) !== revision)
+						throw new EditorAgentOperationError('stale_revision', 'The project changed meanwhile');
+				}
+			);
+		return { preview: sheet, image_base64, mime_type, width_px, height_px };
+	} catch (error) {
+		return { preview: { error: error instanceof Error ? error.message : 'No picture available' } };
+	}
 }
 
 export interface VideoAgentContext {
@@ -1270,6 +1425,19 @@ export interface VideoAgentContext {
 }
 
 const storageSchema = z.enum(['local', 'cloud']);
+
+/** The files an agent can start from, so most videos need no separate listing. */
+async function folderOverview(context: VideoAgentContext) {
+	if (context.storage !== 'local') return {};
+	try {
+		const { files, truncated } = await listFolderMedia('', { maxFiles: 40, maxDepth: 2 });
+		const folder = { name: connectedFolder().name, files: files.map((file) => file.path) };
+		return { folder: truncated ? { ...folder, more: 'media.listFolder' } : folder };
+	} catch {
+		// Without the folder, media.listFolder says what is wrong.
+		return {};
+	}
+}
 
 /** Project operations: they work before a project has loaded and may move the tab. */
 async function handleProjectRequest(
@@ -1371,6 +1539,13 @@ async function handleProjectRequest(
 	}
 }
 
+function openSequence(): ExportableSequence {
+	const sequence = activeExportableSequence();
+	if (!sequence)
+		throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+	return sequence;
+}
+
 /** The export dialog's own checks for one sequence and one set of options. */
 function preflightActiveSequence(
 	exportable: ExportableSequence,
@@ -1385,6 +1560,35 @@ function preflightActiveSequence(
 	});
 }
 
+/** Whether the request draws the video or asks the person to look, so saved files must be current. */
+function showsVideo(request: EditorAgentRequest): boolean {
+	if (request.operation !== 'video_edit')
+		return ['preview_render', 'preview_storyboard', 'export_start'].includes(request.operation);
+	const { actions } = request.arguments;
+	return Array.isArray(actions) && actions.some((action) => action?.kind === 'review.request');
+}
+
+/** Stops before half a file is shown. Missing files stay the export check's concern. */
+function assertFilesReady(
+	operation: string,
+	{ still_writing, failed }: RefreshChangedMediaResult
+): void {
+	const used = usedMediaIds();
+	const paths = still_writing.filter(({ id }) => used.has(id)).map(({ id, path }) => path ?? id);
+	if (paths.length > 0)
+		throw new EditorAgentOperationError(
+			'file_still_changing',
+			`${paths.join(', ')} is still being written. Wait until it is finished, then send this again.`
+		);
+	if (operation === 'preview_render' || operation === 'preview_storyboard') return;
+	const broken = failed.find(({ id, changed }) => changed && used.has(id));
+	if (broken)
+		throw new EditorAgentOperationError(
+			'file_unreadable',
+			`${broken.path ?? broken.id} was saved again but cannot be used: ${broken.message} Save it once more, then send this again.`
+		);
+}
+
 export async function handleVideoAgentRequest(
 	incoming: EditorAgentRequest,
 	context: VideoAgentContext = {}
@@ -1394,8 +1598,16 @@ export async function handleVideoAgentRequest(
 	if (projectResult) return projectResult;
 	if (!editorSession.project || editorSession.loading)
 		throw new EditorAgentOperationError('editor_unavailable', 'Video project is still loading');
-	const revision = await videoAgentRevision();
+	const known = authoredState();
+	const seen = await videoAgentRevision();
+	const changedFiles = showsVideo(incoming) ? await refreshChangedMediaForAgent(known) : null;
+	if (changedFiles) assertFilesReady(incoming.operation, changedFiles);
+	const revision = changedFiles?.refreshed.length ? await videoAgentRevision() : seen;
 	const request = withCurrentRevision(incoming, revision);
+	// Files the agent saved again are its own work, not a change it has yet to see. An edit the
+	// person made meanwhile is one.
+	if (request.arguments.expected_revision === seen && !changedFiles?.editedMeanwhile)
+		request.arguments.expected_revision = revision;
 	/** Whether the authored document changed since the request started (cheap: cached digests). */
 	const changedSinceStart = async () => (await videoAgentRevision()) !== revision;
 	switch (request.operation) {
@@ -1420,7 +1632,9 @@ export async function handleVideoAgentRequest(
 						? 'error'
 						: timelineStore.isDirty || editorSession.projectDirty
 							? 'pending'
-							: 'saved'
+							: 'saved',
+				review: reviewSummary(),
+				...(await folderOverview(context))
 			};
 		case 'editor_history_inspect': {
 			const change = currentAgentChange();
@@ -1471,14 +1685,8 @@ export async function handleVideoAgentRequest(
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Preview target or revision changed');
 			const frame = exactInteger(args.frame ?? timelineStore.currentFrame, 'frame');
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			if (frame > Math.max(0, exportable.durationInFrames - 1))
 				invalid('frame is outside the active sequence');
 			const width = Math.min(640, exportable.project.metadata.width);
@@ -1549,14 +1757,8 @@ export async function handleVideoAgentRequest(
 			const args = request.arguments;
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Preview target or revision changed');
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			const sheet = await renderComposedStoryboard(
 				exportable.project,
 				exportable.durationInFrames,
@@ -1591,14 +1793,8 @@ export async function handleVideoAgentRequest(
 					'stale_revision',
 					'Audio preview target or revision changed'
 				);
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			const result = await renderTimelineAudioPreview(
 				exportable.project,
 				exportable.durationInFrames,
@@ -1618,14 +1814,8 @@ export async function handleVideoAgentRequest(
 			const args = request.arguments;
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			const { settings } = parseAgentExportOptions(
 				args,
 				exportable.project,
@@ -1671,14 +1861,8 @@ export async function handleVideoAgentRequest(
 					'editor_unavailable',
 					'The editor has no Workspace to receive the export'
 				);
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			if (await changedSinceStart())
 				throw new EditorAgentOperationError(
 					'stale_revision',
@@ -1763,6 +1947,25 @@ export async function handleVideoAgentRequest(
 				})
 			};
 		}
+		case 'review_inspect': {
+			const args = request.arguments;
+			const projectID = editorSession.project.id;
+			const asked = reviewStore.awaited;
+			if (asked && typeof args.wait_ms === 'number' && Number.isFinite(args.wait_ms))
+				await reviewStore.waitForAnswer(asked.id, Math.min(args.wait_ms, 50_000));
+			// The person kept working while the question was open.
+			const current = await videoAgentRevision();
+			if (editorSession.project?.id !== projectID)
+				throw new EditorAgentOperationError(
+					'wrong_project',
+					'They opened another project before they answered'
+				);
+			return {
+				project_id: projectID,
+				revision: current,
+				...describeReview({ includeDone: args.include_done === true })
+			};
+		}
 		case 'export_status':
 		case 'export_cancel': {
 			const args = request.arguments;
@@ -1806,18 +2009,23 @@ export async function handleVideoAgentRequest(
 			if (!change || (undo ? !state.canUndo : !state.canRedo))
 				throw new EditorAgentOperationError(
 					'history_conflict',
-					'A later change prevents this agent history operation'
+					`You have nothing left to ${undo ? 'undo' : 'redo'}: only your own steps can be, up to the last one the person made. Use video_edit instead.`
 				);
-			if (undo) commandHistory.undo();
-			else commandHistory.redo();
+			// One request can leave several history entries; they go back together.
+			const nextTag = () =>
+				(undo ? commandHistory.undoStack : commandHistory.redoStack).at(-1)?.command.payload
+					?.agentRequest;
+			const tag = nextTag();
+			while (nextTag() === tag) {
+				if (undo) commandHistory.undo();
+				else commandHistory.redo();
+			}
 			const nextRevision = await videoAgentRevision();
 			editorSession.scheduleAutosave();
 			return {
 				status: undo ? 'undone' : 'redone',
-				project_id: editorSession.project.id,
 				before_revision: revision,
-				after_revision: nextRevision,
-				persistence_state: 'pending'
+				after_revision: nextRevision
 			};
 		}
 		case 'timeline_inspect':
@@ -1846,17 +2054,17 @@ export async function handleVideoAgentRequest(
 		case 'transcript_inspect': {
 			const args = request.arguments;
 			const offset = args.offset === undefined ? 0 : exactInteger(args.offset, 'offset');
-			const limit = args.limit === undefined ? 200 : exactInteger(args.limit, 'limit');
-			if (limit < 1 || limit > 500) invalid('limit must be from 1 to 500');
-			return {
-				project_id: editorSession.project.id,
-				revision,
-				...(await inspectVideoTranscript({
-					itemId: args.item_id === undefined ? undefined : exactString(args.item_id, 'item_id'),
-					offset,
-					limit
-				}))
-			};
+			const full = wantsEverything(args.detail);
+			const most = full ? 500 : TRANSCRIPT_PAGE_WORDS;
+			const limit =
+				args.limit === undefined ? (full ? 200 : most) : exactInteger(args.limit, 'limit');
+			if (limit < 1 || limit > most) invalid(`limit must be from 1 to ${most}`);
+			return inspectVideoTranscript({
+				itemId: args.item_id === undefined ? undefined : exactString(args.item_id, 'item_id'),
+				offset,
+				limit,
+				full
+			});
 		}
 		case 'editor_commands': {
 			const args = request.arguments;
@@ -1864,12 +2072,12 @@ export async function handleVideoAgentRequest(
 			const offset = args.offset === undefined ? 0 : exactInteger(args.offset, 'offset');
 			const limit = args.limit === undefined ? 20 : exactInteger(args.limit, 'limit');
 			if (limit < 1 || limit > 100) invalid('limit must be from 1 to 100');
+			const page = entries.slice(offset, offset + limit);
 			return {
-				revision,
 				command_count: entries.length,
 				offset,
 				has_more: offset + limit < entries.length,
-				commands: entries.slice(offset, offset + limit)
+				commands: wantsEverything(args.detail) ? page : agentCommandLines(page)
 			};
 		}
 		case 'style_capture':
@@ -2038,40 +2246,44 @@ export async function handleVideoAgentRequest(
 					);
 				for (const id of ids) item(id);
 			};
-			const historyTop = commandHistory.undoStack.at(-1);
 			let changedIDs: string[];
 			if (entry.recipe.kind === 'transition') {
 				if (ids.length !== 2) invalid('Choose exactly two adjacent video items');
 				beforeCommit();
 				const recipe = entry.recipe;
-				changedIDs = execute('EDITOR_AGENT_EDIT', () => {
-					if (
-						!addTransition(ids[0]!, ids[1]!, 'crossfade', undefined, {
-							presentation: recipe.presentation,
-							direction: recipe.direction
-						})
-					)
-						invalid('These items cannot use this transition');
-					return ids;
-				});
+				changedIDs = execute(
+					'EDITOR_AGENT_EDIT',
+					() => {
+						if (
+							!addTransition(ids[0]!, ids[1]!, 'crossfade', undefined, {
+								presentation: recipe.presentation,
+								direction: recipe.direction
+							})
+						)
+							invalid('These items cannot use this transition');
+						return ids;
+					},
+					{ agentRequest: request.id }
+				);
 			} else {
-				changedIDs = await applyLibraryEntry(entry, {
-					selectedIds: ids,
-					origin: 'agent',
-					importAsset,
-					placement: args.track_id
-						? {
-								from: exactInteger(args.frame ?? timelineStore.currentFrame, 'frame'),
-								trackId: exactString(args.track_id, 'track_id')
-							}
-						: undefined,
-					beforeCommit
-				});
+				changedIDs = await runAsAgent(request.id, () =>
+					applyLibraryEntry(entry, {
+						selectedIds: ids,
+						origin: 'agent',
+						importAsset,
+						placement: args.track_id
+							? {
+									from: exactInteger(args.frame ?? timelineStore.currentFrame, 'frame'),
+									trackId: exactString(args.track_id, 'track_id')
+								}
+							: undefined,
+						beforeCommit
+					})
+				);
 			}
 			const nextRevision = await videoAgentRevision();
 			if (nextRevision !== revision) {
 				editorSession.scheduleAutosave();
-				commandHistory.tagLatest(historyTop, { agentRequest: request.id });
 				recordAgentChange(request.id, revision, nextRevision);
 			}
 			return {
@@ -2096,23 +2308,23 @@ export async function handleVideoAgentRequest(
 					'stale_revision',
 					`Expected ${args.expected_revision}, current revision is ${revision}`
 				);
-			const receipt = await runVideoBatch(request.id, args.actions);
+			const review = editorSession.project.review;
+			const { changedIDs, results, stopped } = await runVideoBatch(request.id, args.actions);
 			const nextRevision = await videoAgentRevision();
+			const reviewChanged = editorSession.project?.review !== review;
 			if (nextRevision !== revision) {
 				editorSession.scheduleAutosave();
 				recordAgentChange(request.id, revision, nextRevision);
 			}
+			const done = nextRevision === revision && !reviewChanged ? 'no_change' : 'committed';
 			return {
-				status: nextRevision === revision ? 'no_change' : 'committed',
-				project_id: editorSession.project.id,
-				sequence_id: sequenceStore.activeSequenceId ?? 'root',
+				status: stopped ? 'stopped' : done,
+				...stopped,
 				before_revision: revision,
 				after_revision: nextRevision,
-				changed_ids: receipt.changedIDs,
-				...sheetOf(receipt.results),
-				preview_state: 'pending',
-				persistence_state: 'pending',
-				undo_available: agentHistoryState(currentAgentChange()).canUndo
+				changed_ids: changedIDs,
+				...sheetOf(results),
+				...(args.preview === true && !stopped && (await pictureOfEdit(changedIDs, nextRevision)))
 			};
 		}
 		case 'media_search': {

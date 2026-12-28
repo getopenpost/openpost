@@ -4,9 +4,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/stretchr/testify/require"
 )
 
 func editorReferenceResult(t *testing.T, args map[string]any) map[string]any {
@@ -58,6 +60,11 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 	}
 	if !slices.Contains(recipeNames, "Organise the connected folder") {
 		t.Fatalf("query organizeFolder found recipes %v", recipeNames)
+	}
+	// The workflow page touches every subject, so only its title may find it.
+	folderResult, _ := json.Marshal(editorReferenceResult(t, map[string]any{"kind": "recipe", "query": "folder"}))
+	if !strings.Contains(string(folderResult), "Organise the connected folder") || strings.Contains(string(folderResult), `"page"`) {
+		t.Fatalf("query folder found %s", folderResult)
 	}
 
 	placeRecipes := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "recipe", "query": "timeline.place"})
@@ -185,4 +192,24 @@ func TestMediaOverviewAndExtendedAudioPreviewContracts(t *testing.T) {
 	if len(badWrapped["content"].([]mcpContent)) != 1 {
 		t.Fatal("invalid audio/aac must not emit an audio content block")
 	}
+}
+
+// Work that outlasts the reply says how to wait for it, in the data every client shows the model.
+func TestPendingEditorReplySaysHowToWait(t *testing.T) {
+	t.Parallel()
+	wrapped := editorAgentRequestResult(&editoragent.Request{ID: "req_slow", Status: "leased", Result: json.RawMessage(`{}`), Error: json.RawMessage(`{}`)})
+	encoded, err := json.Marshal(wrapped["structuredContent"])
+	require.NoError(t, err)
+	var reply struct {
+		Request struct {
+			NextStep string `json:"next_step"`
+		} `json:"request"`
+	}
+	require.NoError(t, json.Unmarshal(encoded, &reply))
+	require.Contains(t, reply.Request.NextStep, "editor_job_status")
+
+	operation, args, rpcErr := resolveJoinedEditorOperation("editor_job_status", map[string]any{"request_id": "req_slow", "wait_seconds": float64(50)})
+	require.Nil(t, rpcErr)
+	require.Equal(t, "editor_work_status", operation)
+	require.Equal(t, map[string]any{"request_id": "req_slow", "wait_seconds": float64(50)}, args)
 }

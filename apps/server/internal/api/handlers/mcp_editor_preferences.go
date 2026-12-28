@@ -52,9 +52,8 @@ func mcpEditorPersonalizationTool(name string) mcpOperationDefinition {
 	required := []string{}
 	switch name {
 	case "preferences_get", "style_list":
-		fields["editor_kind"] = map[string]any{"type": "string", "enum": []string{"video", "image"}}
+		fields["editor_kind"] = map[string]any{"type": "string", "enum": []string{"video", "image"}, "default": "video"}
 		fields["context"] = map[string]any{"type": "string", "maxLength": 100}
-		required = append(required, "editor_kind")
 	case "preferences_set":
 		mode = mcpOperationExecute
 		description = "Save or revise an explicit rule only when the user asks to remember or always use it. Empty preference.project_id is personal; a named project shares the rule with collaborators. Use the user's exact source_instruction. expected_revision=0 creates; updates require the inspected revision. Returns the saved record for inspection and undo."
@@ -96,7 +95,11 @@ func (h *MCPHandler) callEditorPersonalization(ctx context.Context, workspaceID,
 	var err error
 	switch operation {
 	case "preferences_get", "style_list":
-		result, err = service.Context(ctx, workspaceID, userID, str("project_id"), str("editor_kind"), str("context"))
+		kind := str("editor_kind")
+		if kind == "" {
+			kind = "video"
+		}
+		result, err = service.Context(ctx, workspaceID, userID, str("project_id"), kind, str("context"))
 	case "style_inspect":
 		result, err = service.Style(ctx, workspaceID, userID, str("id"), number("version"))
 	case "preferences_set":

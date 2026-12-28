@@ -16,6 +16,7 @@ import {
 } from '../audio/audio-noise-reduction';
 import { createEqTargetGesture, type EqTarget } from '../audio/eq-target';
 import { BUILT_IN_EFFECT_PRESETS } from '../effects/effect-presets';
+import { ALL_BLEND_MODES, type BlendMode } from '../effects/gpu/blend-modes';
 import { getGpuEffect } from '../effects/gpu/registry';
 import type { GpuParamValue } from '../effects/gpu/types';
 import { inspectorAudioTarget } from '../inspector/inspector-sections';
@@ -30,6 +31,9 @@ import {
 	setGpuEffectData,
 	updateEffect
 } from '../timeline/actions/effects';
+import { applyShapeMask } from '../shapes/mask-actions';
+import { clippedItemIdsForMask } from '../shapes/masks';
+import { setItemsBlendMode } from '../timeline/actions/item-attributes';
 import { updateItemProperties } from '../timeline/actions/items';
 import { lowerUnder, soundsOver } from '../timeline/actions/lower-under';
 import { applyMotionPreset } from '../timeline/actions/motion-presets';
@@ -546,6 +550,159 @@ const motionRetimeCommand = defineEditorCommand({
 	}
 });
 
+// Masks and blending --------------------------------------------------------------
+
+const maskSetCommand = defineEditorCommand({
+	id: 'mask.set',
+	label: m.video_editor_shape_use_as_mask,
+	scope: 'timeline',
+	description:
+		'Turn a shape into a mask or edit its settings. enabled defaults to true; appliesTo is "next_layer" (next picture track only) or "everything_below". edge is "clip" or "alpha"; feather (0 to 100 px) implies alpha. Returns clippedItemIds.',
+	keywords: [
+		'mask',
+		'clipping',
+		'matte',
+		'feather',
+		'invert',
+		'single layer',
+		'next layer',
+		'cutout'
+	],
+	args: z.object({
+		itemId: z.string().min(1).describe('Shape item id'),
+		enabled: z
+			.boolean()
+			.optional()
+			.describe('true (default) enables or updates the mask; false turns it off and clears scope'),
+		appliesTo: z
+			.enum(['next_layer', 'everything_below'])
+			.optional()
+			.describe(
+				'next_layer clips only the next picture track below; everything_below clips all lower tracks'
+			),
+		edge: z
+			.enum(['clip', 'alpha'])
+			.optional()
+			.describe('clip for hard edge, alpha for feathered edge'),
+		feather: z
+			.number()
+			.finite()
+			.min(0)
+			.max(100)
+			.optional()
+			.describe('Blur radius in pixels (0 to 100); implies alpha edge'),
+		opacity: z
+			.number()
+			.finite()
+			.min(0)
+			.max(100)
+			.optional()
+			.describe('Mask opacity percentage (0 to 100)'),
+		invert: z.boolean().optional().describe('Invert the mask silhouette')
+	}),
+	run: (_ctx, args) => {
+		const result = applyShapeMask([args.itemId], {
+			enabled: args.enabled ?? true,
+			appliesTo: args.appliesTo,
+			edge: args.edge,
+			feather: args.feather,
+			opacity: args.opacity,
+			invert: args.invert
+		});
+		if (!result.ok) {
+			const failure = commandFailure(result.code, result.message);
+			if (result.itemId) failure.itemId = result.itemId;
+			return failure;
+		}
+		const updated = timelineStore.itemById.get(args.itemId);
+		const clippedItemIds = updated
+			? clippedItemIdsForMask(updated, timelineStore.items, timelineStore.tracks)
+			: [];
+		return {
+			ok: true as const,
+			changed: result.changed,
+			itemId: args.itemId,
+			clippedItemIds
+		};
+	}
+});
+
+// SAFETY: the built-in blend mode list is a non-empty constant.
+const BLEND_MODE_IDS = ALL_BLEND_MODES as readonly [BlendMode, ...BlendMode[]];
+
+const clipBlendCommand = defineEditorCommand({
+	id: 'clip.blend',
+	label: m.common_blend_mode,
+	scope: 'timeline',
+	description:
+		'Set the compositing blend mode on visual itemId or itemIds (normal, multiply, screen, overlay, soft-light, difference and 19 more). Refuses masks and locked clips; later clips do not move.',
+	keywords: [
+		'blend',
+		'blending',
+		'composite',
+		'multiply',
+		'screen',
+		'overlay',
+		'darken',
+		'lighten'
+	],
+	args: z
+		.object({
+			itemId: z.string().min(1).optional().describe('Single visual clip id (or pass itemIds)'),
+			itemIds: itemIds.optional().describe('Multiple visual clip ids'),
+			mode: z.enum(BLEND_MODE_IDS).describe('Blend mode (normal clears custom blending)')
+		})
+		.refine((args) => Boolean(args.itemId) || Boolean(args.itemIds?.length), {
+			message: 'pass itemId or itemIds'
+		}),
+	run: (_ctx, args) => {
+		const targetIds = [
+			...new Set([...(args.itemId ? [args.itemId] : []), ...(args.itemIds ?? [])])
+		];
+		const result = setItemsBlendMode(targetIds, args.mode);
+		if (result.status === 'missing') {
+			return {
+				...commandFailure(
+					'missing',
+					`Timeline item ${result.itemId} does not exist in the active sequence.`
+				),
+				itemId: result.itemId
+			};
+		}
+		if (result.status === 'locked') {
+			return {
+				...commandFailure('locked', `Timeline item ${result.itemId} is on a locked track.`),
+				itemId: result.itemId
+			};
+		}
+		if (result.status === 'mask') {
+			return {
+				...commandFailure(
+					'invalid',
+					`Timeline item ${result.itemId} is a mask; masks always blend normally.`
+				),
+				itemId: result.itemId
+			};
+		}
+		if (result.status === 'unsupported') {
+			const item = timelineStore.itemById.get(result.itemId);
+			return {
+				...commandFailure(
+					'invalid',
+					`Timeline item ${result.itemId} is a ${item?.type ?? 'non-visual'} item and cannot use a blend mode.`
+				),
+				itemId: result.itemId
+			};
+		}
+		return {
+			ok: true as const,
+			changed: result.status === 'changed',
+			itemIds: targetIds,
+			mode: args.mode
+		};
+	}
+});
+
 export const lookCommands = [
 	adjustColorCommand,
 	lutCommand,
@@ -556,5 +713,7 @@ export const lookCommands = [
 	noiseReductionCommand,
 	cropCommand,
 	motionPresetCommand,
-	motionRetimeCommand
+	motionRetimeCommand,
+	maskSetCommand,
+	clipBlendCommand
 ];

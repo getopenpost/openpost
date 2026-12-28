@@ -66,10 +66,9 @@ function selection(): ChatSelection | null {
 }
 
 function commands(): ChatCommand[] {
-	return agentCommandEntries().map(({ id, label, description, exclusive, args_schema }) => ({
+	return agentCommandEntries().map(({ id, label, description, args_schema }) => ({
 		id,
 		about: description ?? label,
-		exclusive,
 		args: args_schema
 	}));
 }

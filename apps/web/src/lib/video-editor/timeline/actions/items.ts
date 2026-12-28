@@ -75,6 +75,12 @@ interface VisualPlacement {
 	preferredTrackId?: string;
 }
 
+/** Exact time and place for a shape; what is left out keeps its default. */
+export interface ShapePlacement extends VisualPlacement {
+	durationInFrames?: number;
+	box?: { x?: number; y?: number; width?: number; height?: number };
+}
+
 function placeVisualItem(
 	itemType: 'text' | 'shape' | 'controller',
 	{ frame: from = timelineStore.currentFrame, preferredTrackId }: VisualPlacement,
@@ -210,10 +216,10 @@ export function addShapeItem(
 	shapeType: ShapeType,
 	label: string = shapeLabel(shapeType),
 	style: AddShapeItemStyle = {},
-	placement: VisualPlacement = {}
+	{ box, ...placement }: ShapePlacement = {}
 ): string {
 	return execute('ADD_SHAPE_ITEM', () => {
-		const position = placeVisualItem('shape', placement);
+		const position = placeVisualItem('shape', placement, placement.durationInFrames);
 		const projectWidth = sequenceStore.activeWidth;
 		const projectHeight = sequenceStore.activeHeight;
 		const size = Math.max(80, Math.round(Math.min(projectWidth, projectHeight) * 0.28));
@@ -242,7 +248,12 @@ export function addShapeItem(
 							: size,
 				height: style.sizeMode === 'canvas' || shapeType === 'path' ? projectHeight : size,
 				aspectRatioLocked:
-					shapeType !== 'path' && shapeType !== 'rectangle' && shapeType !== 'ellipse'
+					box?.width === undefined &&
+					box?.height === undefined &&
+					shapeType !== 'path' &&
+					shapeType !== 'rectangle' &&
+					shapeType !== 'ellipse',
+				...box
 			}
 		});
 		return position.id;

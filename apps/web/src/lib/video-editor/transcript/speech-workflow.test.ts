@@ -8,7 +8,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { addGeneratedSubtitleItem } from './transcribe-action';
 import { timelineTranscript } from './timeline-transcript.svelte';
 import { deletedWordGaps } from './deleted-words';
-import { speechPlainText, speechScopeClipIds } from './speech-workflow.svelte';
+import { applySpeechCleanup, speechPlainText, speechScopeClipIds } from './speech-workflow.svelte';
 import {
 	removeTranscriptItemRanges,
 	restoreRemovedSourceRange
@@ -48,7 +48,8 @@ function talk(words: Array<[string, number, number]>) {
 				durationInFrames: 12 * FPS,
 				sourceFps: FPS,
 				sourceStart: 0,
-				sourceEnd: 12 * FPS
+				sourceEnd: 12 * FPS,
+				sourceDuration: 12 * FPS
 			}
 		]
 	});
@@ -178,6 +179,89 @@ it('suggests pauses only where the audio is quiet and shortens them to 0.3 s', (
 		sensitivity: 'balanced'
 	});
 	expect(unknown).toMatchObject({ pause: [], pausesPending: true });
+});
+
+it.each([
+	['drop', 'this'],
+	['this', 'drop']
+])(
+	'leaves nothing between "%s" and "%s" when they are cut one after the other',
+	async (...cuts) => {
+		talk([
+			['First', 0, 0.8],
+			['drop', 4, 4.5],
+			['this', 4.7, 5],
+			['second', 7, 10]
+		]);
+		for (const text of cuts) expect((await run('speech.removeWords', { text })).ok).toBe(true);
+		expect(
+			timelineStore.items
+				.filter((item) => item.type === 'video')
+				.map((item) => [item.sourceStart! / FPS, item.sourceEnd! / FPS])
+		).toEqual([
+			[0, 4],
+			[5, 12]
+		]);
+	}
+);
+
+it('leaves no silent scrap where a shortened pause meets an earlier cut', async () => {
+	talk([
+		['First', 0, 0.8],
+		['drop', 4, 4.5],
+		['second', 7, 10]
+	]);
+	expect((await run('speech.removeWords', { text: 'drop' })).ok).toBe(true);
+	const { pause } = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		// The voice is heard a moment before the removed word's own time.
+		quietRanges: () => [
+			{ start: 0.8, end: 3.94 },
+			{ start: 4.5, end: 7 },
+			{ start: 10, end: 12 }
+		],
+		sensitivity: 'balanced'
+	});
+	applySpeechCleanup(pause);
+	const pieces = timelineStore.items
+		.filter((item) => item.type === 'video')
+		.map((item) => [item.sourceStart! / FPS, item.sourceEnd! / FPS]);
+	// Only the 0.3 s the pause keeps is left between the words, half on each side of the cut.
+	expect(pieces).toHaveLength(2);
+	expect(pieces[0]![1]).toBeCloseTo(0.95, 1);
+	expect(pieces[1]![0]).toBeCloseTo(6.85, 1);
+	// The last word keeps all of it, because nothing follows.
+	expect(pieces[1]![1]).toBeCloseTo(10.3, 1);
+});
+
+it('keeps a short sound without words beside a pause, because it may be speech', async () => {
+	talk([
+		['First', 0, 0.8],
+		['drop', 4, 4.5],
+		['second', 7, 10]
+	]);
+	expect((await run('speech.removeWords', { text: 'drop' })).ok).toBe(true);
+	const { pause } = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		// A sound the transcript missed plays from 3.8 s to the cut, and another ends the recording.
+		quietRanges: () => [
+			{ start: 0.8, end: 3.8 },
+			{ start: 4.5, end: 7 },
+			{ start: 10, end: 358 / FPS }
+		],
+		sensitivity: 'balanced'
+	});
+	expect(pause.map(({ start, end }) => [start, end])).toEqual([
+		[0.8, 3.8],
+		[4.5, 7],
+		[10, 358 / FPS]
+	]);
 });
 
 it('suggests a repeated start without picking a take', () => {

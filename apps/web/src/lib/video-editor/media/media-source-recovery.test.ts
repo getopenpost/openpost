@@ -85,7 +85,7 @@ function runtime() {
 		removeWorkspaceSource: async (mediaId, fileName) => {
 			calls.removedSources.push({ mediaId, fileName });
 		},
-		invalidate: async (mediaId) => {
+		invalidate: async ({ id: mediaId }) => {
 			calls.events.push('invalidate');
 			calls.invalidated.push(mediaId);
 		},
@@ -122,11 +122,9 @@ describe('media source recovery', () => {
 			name: file.name
 		} as FileSystemFileHandle;
 
-		const restored = await testRuntime.recovery.relinkMediaSource(
-			media(),
-			handle,
-			'camera/restored.mp4'
-		);
+		const restored = await testRuntime.recovery.relinkMediaSource(media(), handle, {
+			sourcePath: 'camera/restored.mp4'
+		});
 
 		expect(testRuntime.calls.updates).toEqual([
 			{

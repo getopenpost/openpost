@@ -13,6 +13,7 @@ import { getMediaForProject } from './workspace-fs/project-media';
 import { getProject, ProjectNotFoundError, updateProject } from './workspace-fs/projects';
 import type { AnimationPreset, Project, ProjectFontAsset } from './project/types';
 import type { CustomDefinition } from './definitions/types';
+import type { ProjectReview } from './review/types';
 import { cloneAnimationPreset, normalizeAnimationPresets } from './project/animation-presets';
 import { timelineStore } from './timeline/stores/timeline-store.svelte';
 import { commandHistory } from './timeline/commands/command-store.svelte';
@@ -35,7 +36,6 @@ import {
 	type MotionGeneratorSettings
 } from './timeline/motion-generator';
 import type { MotionPresetApplyMode } from './timeline/actions/motion-presets';
-import { mediaRecovery } from './media/media-recovery.svelte';
 import { PeriodicAutosaveController } from './settings/periodic-autosave';
 import { getNextShuttleRate, type ShuttleDirection } from './preview/shuttle';
 import { unsupportedProjectSchemaVersion } from './project/project-editability';
@@ -208,7 +208,6 @@ class EditorSession {
 			sceneBrowser.reset();
 			clearLoadedTimelineCheckMeasurements();
 			mediaPool.clear();
-			mediaRecovery.reset();
 			const cloudProject = this.cloudRepository ? await this.cloudRepository.get(projectId) : null;
 			let project = cloudProject?.document ?? (await getProject(projectId));
 			if (!project) {
@@ -260,12 +259,14 @@ class EditorSession {
 					? await this.cloudRepository.listMedia(projectId)
 					: await getMediaForProject(projectId, project);
 			mediaPool.loadAll(media);
+			if (media.some((entry) => entry.fileRefreshedAt !== undefined)) {
+				const { fitClipsToRefreshedFiles } = await import('./timeline/actions/refreshed-clips');
+				if (fitClipsToRefreshedFiles(media)) this.scheduleAutosave();
+			}
 			this.missingFontAssetIds = await loadProjectFontAssets(project, media);
 			if (this.missingFontAssetIds.length > 0) {
 				logger.warn(`Could not restore ${this.missingFontAssetIds.length} project font asset(s)`);
 			}
-			// Run source recovery in the background so project open is not blocked on per-file checks.
-			void mediaRecovery.scan(media, timelineStore.items);
 			this.requestPoster(project);
 			this.configurePeriodicAutosave();
 			if (migration?.migrated) {
@@ -433,6 +434,14 @@ class EditorSession {
 		this.scheduleAutosave();
 	}
 
+	/** Notes and approvals. They are saved, but they are not edits. */
+	setReview(review: ProjectReview): void {
+		if (!this.projectState) return;
+		this.projectState = { ...this.projectState, review };
+		this.projectDirty = true;
+		this.scheduleAutosave();
+	}
+
 	registerProjectFontAsset(asset: ProjectFontAsset): void {
 		if (!this.projectState) return;
 		const current = this.projectState.fontAssets ?? [];
@@ -539,6 +548,7 @@ class EditorSession {
 					animationPresets: project.animationPresets,
 					definitions: project.definitions,
 					fontAssets: project.fontAssets,
+					review: project.review,
 					snapCutsToKeyframes: project.snapCutsToKeyframes,
 					quickTrim: project.quickTrim
 				};
@@ -550,7 +560,15 @@ class EditorSession {
 						updatedAt: Date.now()
 					};
 					await this.cloudRepository.save(this.cloudProject, nextProject);
-					this.project = nextProject;
+					// The canvas, names, notes and definitions can change while the save runs. The newest
+					// ones stay, and a project closed meanwhile stays closed.
+					if (this.projectId !== projectId || !this.project) return;
+					this.project = {
+						...this.project,
+						timeline: nextProject.timeline,
+						duration: nextProject.duration,
+						updatedAt: nextProject.updatedAt
+					};
 					this.requestPoster(nextProject);
 				} else {
 					const saved = await updateProject(projectId, updates, { base: project });

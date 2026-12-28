@@ -22,22 +22,24 @@ The assistant runs the same commands as the editor's menus and inspector on the 
     open, it passes the `session_id` of the one to use.
   </Step>
   <Step title="Read the project.">
-    `editor_context` returns the authored revision, canvas, sequences and their template fields.
-    `timeline_inspect` lists tracks from top to bottom (V1 is the bottom video track, A1 the first
-    audio track) with stable item IDs. On long edits, pass `compact: true` (one short line per clip,
-    up to 500 per page) or filter by `track`, `type`, `from_seconds` and `to_seconds`.
-    `item_inspect` shows one item as the inspector does: its values at a frame, the commands that
-    edit each section, template fields and keyframes.
+    `editor_context` returns the authored revision, canvas, sequences and their template fields, the
+    files in your project's folder and the rules you saved. `timeline_inspect` lists tracks from top
+    to bottom (V1 is the bottom video track, A1 the first audio track) with stable item IDs. On long
+    edits, pass `compact: true` (one short line per clip, up to 500 per page) or filter by `track`,
+    `type`, `from_seconds` and `to_seconds`. `item_inspect` shows one item as the inspector does:
+    its values at a frame, the commands that edit each section, template fields and keyframes.
   </Step>
   <Step title="Look up commands.">
     `editor_reference` is a searchable, paged reference. Pass `editor_kind` `video`, `kind`
-    `command`, and the open editor lists every command it can run with a JSON Schema for its
-    arguments. A `query` of `caption` returns `captions.enable` and `captions.style`.
+    `command`, and the open editor lists every command it can run, one line each with its arguments.
+    A `query` of `caption` returns `captions.enable` and `captions.style`. `detail: "full"` returns
+    a JSON Schema per command.
   </Step>
   <Step title="Apply one batch.">
-    `video_edit` applies up to 50 actions as one undoable step. Pass `expected_revision` from
-    `editor_context` to stop the edit if you changed the project in the meantime, and a `request_id`
-    to retry a lost reply safely.
+    `video_edit` runs up to 50 actions in order, and one undo takes them all back. `preview: true`
+    returns a picture of what changed. Pass `expected_revision` from `editor_context` to stop the
+    edit if you changed the project in the meantime, and a `request_id` to retry a lost reply
+    safely.
   </Step>
   <Step title="Check the result.">
     Run `timeline.check` (or **Check video** in the Export menu) to catch gaps, short clips, text
@@ -59,7 +61,7 @@ Each action names a command and its arguments:
 }
 ```
 
-A later action can use an earlier result with `$<ref>.id` or by position, such as `$1.id` or `$2.itemIds[0]`. If any action fails, nothing in the batch is applied, and the error names the failing field and the allowed values. Commands that take long, such as transcription, cleanup and imports, and commands that switch the sequence, run alone in their own batch.
+A later action can use an earlier result with `$<ref>.id` or by position, such as `$1.id` or `$2.itemIds[0]`. A mistake in the arguments changes nothing, and the error names the failing field and the allowed values. Slow commands, such as transcription and imports, can go in the same batch. If an action fails after a slow one has finished, the reply has the status `stopped`: what was done stays, and it says what to send again.
 
 Commands act on the IDs passed, never on your selection. Timeline times are whole frames of the active sequence. Source times are seconds.
 
@@ -74,6 +76,7 @@ Commands act on the IDs passed, never on your selection. Timeline times are whol
 | Find the takes    | `media_parts` (splits a long fixed-camera recording into numbered parts, with frames of each), `media.goodMoments` (ranked ranges with reasons)                                 |
 | Analyze on device | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`, `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`                                            |
 | Edit              | `video_edit`, `library_search`, `library_inspect`, `library_apply`, `library_save`                                                                                              |
+| Review together   | `review_inspect` (your notes and approvals), with the commands `review.request`, `review.reply` and `review.addNote`                                                            |
 | Check             | `preview_render`, `preview_storyboard` (the edit in one sheet), `preview_audio` (up to 60 seconds of mix or source sound with non-hearing facts), `audio.checkMix`              |
 | Switch projects   | `project_list`, `project_create`, `project_open`                                                                                                                                |
 | Export            | `export_preflight`, `export_start`, `export_status`, `export_cancel`                                                                                                            |
@@ -123,16 +126,17 @@ Ask: "Clean up the recording in my open video, remove fillers and long pauses, t
 
 <Steps>
   <Step title="Transcribe the clip.">
-    `speech.transcribe` is the Speech panel's action. It returns when the transcript is ready.
+    `speech.transcribe` is the Speech panel's action. It returns the transcript with a number for
+    every word. The numbers stay the same when words are cut.
   </Step>
   <Step title="List the cleanup candidates.">
-    `transcript_inspect` reads the words. `speech.suggestCleanup` lists fillers, pauses (found in
-    the audio, not only the transcript) and repeated takes, each with an ID.
+    `transcript_inspect` reads the words again. `speech.suggestCleanup` lists fillers, pauses (found
+    in the audio, not only the transcript) and repeated takes, each with an ID.
   </Step>
   <Step title="Remove the ones you want.">
     `speech.cleanup` removes chosen candidates. `speech.removeFillers`, `speech.shortenPauses`
-    (pauses keep 0.3 s by default), `speech.removeRepeats`, and `speech.removeWords` (for exact word
-    IDs or ranges) cut across linked tracks in one undoable step.
+    (pauses keep 0.3 s by default), `speech.removeRepeats`, and `speech.removeWords` (for word
+    numbers such as `20-24, 31`) cut across linked tracks in one undoable step.
   </Step>
   <Step title="Improve the sound and look.">
     `audio.enhanceVoice` turns on Enhance voice. `color.look` adds a preset from the Effects gallery
@@ -158,6 +162,33 @@ Ask: "Clean up the recording in my open video, remove fillers and long pauses, t
   Each cut removes the media from every linked track and closes the gap, as one undoable step. Ask
   the assistant to report what it removed, and use `editor_history_undo` if a cut is wrong.
 </Callout>
+
+## Add motion graphics made with any tool
+
+Ask: "Cut this webcam recording, then add graphics that explain the three pricing plans."
+
+Your assistant can make the graphics on your computer with HyperFrames, Remotion, FFmpeg or anything else that writes a transparent video. OpenPost puts them over your footage. Nothing extra to install in OpenPost: the assistant reads the whole workflow when it connects, and clients that list prompts show it as **Make a video together**.
+
+The project must be saved on this device. Start the assistant in the project's folder, so both see the same files.
+
+<Steps>
+  <Step title="Approve the cut.">
+    The assistant removes what does not belong and asks you to look. Approve in the editor, or leave
+    notes: click a spot or draw a box on the picture and write what should change.
+  </Step>
+  <Step title="Approve the stills.">
+    It places a still of every planned graphic where it belongs. Changing a still takes seconds.
+  </Step>
+  <Step title="Approve the video.">
+    Each still is replaced by its animation. When the assistant saves a graphic again, its clips
+    show the new version and keep their place, length and effects.
+  </Step>
+  <Step title="Export.">
+    It exports the video and offers to remember notes that would apply to your next one.
+  </Step>
+</Steps>
+
+Use transparent WebM (VP9) or MOV (ProRes 4444) files. You can move, trim, mask or restyle a graphic in the editor like any other clip.
 
 ## Make three vertical clips from a long video
 
@@ -241,9 +272,10 @@ Ask: "Show me the frame at 10 seconds, then export the video and attach it to a 
     before you start.
   </Step>
   <Step title="Start the export.">
-    `export_start` returns an `export_id`. It renders in your tab, so keep the tab open.
+    `export_start` waits up to 50 seconds for the file, then returns an `export_id` to follow. It
+    renders in your tab, so keep the tab open.
   </Step>
-  <Step title="Wait for the media ID.">
+  <Step title="Follow a longer one.">
     `export_status` reports progress and the time left and, when done, the `media_id`.
     `wait_seconds` makes one call follow a long export. `export_cancel` stops a running export and
     keeps any finished file.

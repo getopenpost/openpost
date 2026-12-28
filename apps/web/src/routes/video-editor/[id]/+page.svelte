@@ -57,6 +57,10 @@
 	import { definitionCommands } from '#lib/video-editor/commands/definition-commands.ts';
 	import { colorMatchCommands } from '#lib/video-editor/commands/color-match-commands.ts';
 	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
+	import { watchProjectFiles } from '#lib/video-editor/media/watch-files.svelte.ts';
+	import { watchReview } from '#lib/video-editor/review/review-notices.svelte.ts';
+	import { reviewStore } from '#lib/video-editor/review/review-store.svelte.ts';
+	import { reviewCommands } from '#lib/video-editor/commands/review-commands.ts';
 	import { pinPictureCommands } from '#lib/video-editor/commands/pin-picture-commands.ts';
 	import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
 	import { createTemplateCommand } from '#lib/video-editor/commands/template-create-command.ts';
@@ -131,6 +135,7 @@
 	);
 	const { layout, dialogs, tasks } = shell;
 	offerReframeOnPlacement(() => projectId);
+	watchReview(shell);
 	offerToCloseGaps();
 	provideEditorBrandKit({
 		get projectId() {
@@ -222,7 +227,10 @@
 					revision: editorSession.loading ? undefined : await videoAgentRevision()
 				};
 			},
-			handle: (request) => handleAgentRequest(request, workspaceID, storage),
+			handle: async (request) => {
+				const { withShortIDs } = await import('#lib/editor-agent/short-ids.svelte.ts');
+				return withShortIDs(request, (whole) => handleAgentRequest(whole, workspaceID, storage));
+			},
 			onSession: (sessionID) => (agentSessionId = sessionID),
 			onStatus: shell.agent.onRelayStatus
 		});
@@ -257,6 +265,7 @@
 				...keyframeCommands,
 				...projectCommands,
 				...lookCommands,
+				...reviewCommands,
 				...pinPictureCommands,
 				...colorMatchCommands,
 				...definitionCommands,
@@ -364,6 +373,7 @@
 		const openEdit = requestedWorkspace === 'edit';
 		untrack(() => {
 			editorSelection.clear();
+			reviewStore.reset();
 			if (openEdit) shell.changeWorkspace('edit');
 			void editorSession.load(projectId, workspaceId);
 		});
@@ -373,6 +383,7 @@
 			void editorSession.flushAutosave().catch(() => undefined);
 		};
 	});
+	watchProjectFiles(() => projectId);
 
 	$effect(() => {
 		const scope = cloudStorage ? workspaceCtx.currentWorkspace?.id : 'local';
@@ -406,6 +417,8 @@
 		const activeTimelineKey = sequenceStore.activeTimelineKey;
 		if (activeTimelineKey === lastActiveTimelineKey) return;
 		lastActiveTimelineKey = activeTimelineKey;
+		reviewStore.clearDraft();
+		reviewStore.selectedId = null;
 		untrack(shell.syncTabSelection);
 	});
 
@@ -668,6 +681,7 @@
 									{/if}
 									{#key sequenceStore.activeTimelineKey}
 										<PreviewPlayer
+											openNotes={() => layout.showLeftPanel('notes')}
 											bind:selectedItemId={editorSelection.itemId}
 											bind:selectedItemIds={editorSelection.itemIds}
 											showTransformControls={activeWorkspace !== 'color'}
@@ -788,6 +802,7 @@
 							<div class="flex min-h-0 flex-1 flex-col">
 								{#key sequenceStore.activeTimelineKey}
 									<TimelinePanel
+										openNotes={() => layout.showLeftPanel('notes')}
 										freezeFramePending={tasks.freezingItemId !== null}
 										sceneScanPending={tasks.scanningScenes}
 										{transcriptionPendingItemIds}

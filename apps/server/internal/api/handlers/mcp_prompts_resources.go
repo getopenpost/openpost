@@ -1,11 +1,18 @@
 package handlers
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"strings"
 )
+
+// mcpVideoWorkflow is the one page an agent needs to make a video with someone. It is both a
+// recipe in editor_reference and a prompt, so it always matches the editor it describes.
+//
+//go:embed mcp_video_workflow.md
+var mcpVideoWorkflow string
 
 func mcpPromptsForScope(scope string) []map[string]any {
 	if mcpScopeIsReadOnly(scope) {
@@ -15,6 +22,7 @@ func mcpPromptsForScope(scope string) []map[string]any {
 		mcpPlanSocialPostPrompt(),
 		mcpAdaptPlatformRenditionsPrompt(),
 		mcpReviewSchedulePrompt(),
+		mcpMakeVideoPrompt(),
 	}
 }
 
@@ -56,6 +64,17 @@ func mcpReviewSchedulePrompt() map[string]any {
 	}
 }
 
+func mcpMakeVideoPrompt() map[string]any {
+	return map[string]any{
+		"name":        mcpPromptMakeVideo,
+		"title":       "Make a video together",
+		"description": "Cut the video open in the Video Editor, add motion graphics made with any tool and ask for approval on the way.",
+		"arguments": []map[string]any{
+			{"name": "request", "description": "What the video is for and what it should show.", "required": false},
+		},
+	}
+}
+
 func mcpGetPrompt(raw json.RawMessage, readOnly ...bool) (any, *mcpError) {
 	var params struct {
 		Name      string            `json:"name"`
@@ -75,6 +94,9 @@ func mcpGetPrompt(raw json.RawMessage, readOnly ...bool) (any, *mcpError) {
 		return mcpPromptResult("Adapt a Post into platform-native variants.", mcpRenditionsPromptText(params.Arguments)), nil
 	case mcpPromptReviewQueue:
 		return mcpPromptResult("Review the scheduled publishing queue.", mcpReviewQueuePromptText(params.Arguments)), nil
+	case mcpPromptMakeVideo:
+		return mcpPromptResult("Make a video together in the Video Editor.",
+			mcpVideoWorkflow+"\n## The request\n\n"+promptArg(params.Arguments, "request", "Ask what the video is for.")), nil
 	default:
 		return nil, &mcpError{Code: -32602, Message: "unknown prompt"}
 	}

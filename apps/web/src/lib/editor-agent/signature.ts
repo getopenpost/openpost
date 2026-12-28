@@ -2,7 +2,7 @@
  * Command arguments as one line of TypeScript-like text. A model reads it as
  * well as JSON Schema, at about a tenth of the size.
  */
-import type { ArgumentSchema } from '../argument-schema';
+import type { ArgumentSchema } from './argument-schema';
 
 type Schema = ArgumentSchema | boolean;
 
@@ -38,6 +38,7 @@ export interface Signatures {
 
 export function createSignatures(): Signatures {
 	const names = new Map<string, string>();
+	let definitions: ArgumentSchema['$defs'];
 
 	function named(name: string, text: string): string {
 		const known = names.get(text);
@@ -83,6 +84,10 @@ export function createSignatures(): Signatures {
 
 	function type(schema: Schema): string {
 		if (schema === true || schema === false) return 'any';
+		if (schema.$ref) {
+			const name = schema.$ref.split('/').at(-1)!;
+			return named(name, type(definitions?.[name] ?? true));
+		}
 		if (schema.const !== undefined) return JSON.stringify(schema.const);
 		if (schema.enum) return schema.enum.map((value) => JSON.stringify(value)).join('|');
 		const choices = schema.anyOf ?? schema.oneOf;
@@ -105,7 +110,33 @@ export function createSignatures(): Signatures {
 	}
 
 	return {
-		line: type,
+		line: (schema) => {
+			definitions = schema.$defs;
+			return type(schema);
+		},
 		shared: () => [...names].map(([text, name]) => `${name} = ${text}`).join('\n')
 	};
+}
+
+/** The arguments of one command, followed by the shapes they refer to. */
+export function commandArguments(schema: ArgumentSchema): string {
+	const signatures = createSignatures();
+	return [signatures.line(schema), signatures.shared()].filter(Boolean).join('\n');
+}
+
+export interface DescribedCommand {
+	id: string;
+	about: string;
+	args: ArgumentSchema;
+}
+
+/** One line per command: `clip.trim: What it does. {itemId: string, edge: "start"|"end"}`. */
+export function commandLines(commands: readonly DescribedCommand[]): string[] {
+	const signatures = createSignatures();
+	const lines = commands.map(({ id, about, args }) => {
+		const text = about.replace(/\s*Example args?:.*$/s, '').trim();
+		return `${id}: ${text} ${signatures.line(args)}`;
+	});
+	const shared = signatures.shared();
+	return shared ? [...lines, ...shared.split('\n')] : lines;
 }

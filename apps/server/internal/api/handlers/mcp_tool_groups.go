@@ -164,6 +164,7 @@ var mcpOperationGroupMap = map[string]mcpToolGroup{
 	"timeline_inspect":       mcpGroupVideo,
 	"item_inspect":           mcpGroupVideo,
 	"transcript_inspect":     mcpGroupVideo,
+	"review_inspect":         mcpGroupVideo,
 	"media_library":          mcpGroupVideo,
 	"media_inspect":          mcpGroupVideo,
 	"media_search":           mcpGroupVideo,
@@ -251,7 +252,7 @@ func mcpOperationRequiresOpenEditor(name string) bool {
 	switch name {
 	case "editor_context", "editor_reveal",
 		"project_list", "project_create", "project_open",
-		"timeline_inspect", "item_inspect", "transcript_inspect",
+		"timeline_inspect", "item_inspect", "transcript_inspect", "review_inspect",
 		"image_inspect", "image_edit",
 		"media_library", "media_inspect", "media_search",
 		"media_analysis", "media_analyze", "media_analysis_status", "media_analysis_cancel",

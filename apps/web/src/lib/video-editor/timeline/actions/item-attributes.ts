@@ -9,6 +9,7 @@
  */
 import type { KeyframeProperty, TimelineItem } from '../../project/types';
 import { AUDIO_EQ_FIELD_KEYS } from '../../audio/audio-eq-ui';
+import type { BlendMode } from '../../effects/gpu/blend-modes';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
@@ -17,6 +18,11 @@ import { expandSelectionWithLinkedItems } from '../utils/linked-items';
 export type ItemAttributesResult =
 	| { status: 'changed'; itemIds: string[] }
 	| { status: 'unchanged' | 'locked' | 'empty' | 'incompatible'; itemIds: [] };
+
+export type SetItemsBlendModeResult =
+	| { status: 'changed'; itemIds: string[] }
+	| { status: 'unchanged'; itemIds: [] }
+	| { status: 'missing' | 'locked' | 'mask' | 'unsupported'; itemId: string; itemIds: [] };
 
 type AttributeKey = keyof TimelineItem;
 
@@ -190,6 +196,8 @@ export function pasteItemAttributes(ids: readonly string[]): ItemAttributesResul
 			if (key in copied.values)
 				Object.assign(patch, { [key]: structuredClone(copied.values[key]) });
 		}
+		// Masks always blend normally.
+		if (item.isMask) delete patch.blendMode;
 		if (patch.effects) patch.effects = freshIds(patch.effects);
 		if (patch.audioEffects) patch.audioEffects = freshIds(patch.audioEffects);
 		if (isVisual(item) && Object.keys(copied.transform).length > 0) {
@@ -251,4 +259,40 @@ export function setItemsEnabled(
 				patch: { disabled: enabled ? undefined : true }
 			}))
 	);
+}
+
+const NON_BLENDABLE_TYPES = new Set(['audio', 'controller', 'subtitle']);
+
+/** Set compositing blend mode on one or more visual items in a single undo entry. */
+export function setItemsBlendMode(
+	ids: readonly string[],
+	mode: BlendMode
+): SetItemsBlendModeResult {
+	const uniqueIds = [...new Set(ids)];
+	const items: TimelineItem[] = [];
+	for (const id of uniqueIds) {
+		const item = timelineStore.itemById.get(id);
+		if (!item) return { status: 'missing', itemId: id, itemIds: [] };
+		if (isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)) {
+			return { status: 'locked', itemId: id, itemIds: [] };
+		}
+		if (item.type === 'shape' && item.isMask === true) {
+			return { status: 'mask', itemId: id, itemIds: [] };
+		}
+		if (NON_BLENDABLE_TYPES.has(item.type)) {
+			return { status: 'unsupported', itemId: id, itemIds: [] };
+		}
+		items.push(item);
+	}
+	const updates = items
+		.filter((item) => (item.blendMode ?? 'normal') !== mode)
+		.map((item) => ({
+			id: item.id,
+			patch: { blendMode: mode === 'normal' ? undefined : mode }
+		}));
+	if (updates.length === 0) return { status: 'unchanged', itemIds: [] };
+	execute('SET_ITEM_BLEND_MODE', () => timelineStore._updateItems(updates), {
+		ids: updates.map((update) => update.id)
+	});
+	return { status: 'changed', itemIds: updates.map((update) => update.id) };
 }

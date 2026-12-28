@@ -22,7 +22,7 @@ import {
 	type SourceTranscriptStorage
 } from '#lib/video-editor/workspace-fs/source-transcripts.ts';
 import { registerAgentAnalysisCleanup, round } from './analysis-jobs';
-import { EditorAgentOperationError } from './browser-relay';
+import { EditorAgentOperationError, wantsEverything } from './browser-relay';
 import { encodeEditorSheet } from './preview';
 import { StoryboardSheet, sheetLayout, sheetSeconds } from './storyboard';
 
@@ -425,11 +425,7 @@ export async function mediaOverviewForAgent(
 	storage: SourceTranscriptStorage
 ): Promise<Record<string, unknown>> {
 	const measureMode = args.measure === 'cached' ? 'cached' : 'quick';
-	const detailRaw = args.detail === undefined ? 'lines' : args.detail;
-	if (detailRaw !== 'lines' && detailRaw !== 'full') {
-		throw new EditorAgentOperationError('invalid_operation', 'detail must be "lines" or "full"');
-	}
-	const detail: 'lines' | 'full' = detailRaw;
+	const detail = wantsEverything(args.detail) ? 'full' : 'lines';
 
 	const offset = args.offset === undefined ? 0 : Number(args.offset);
 	if (!Number.isSafeInteger(offset) || offset < 0) {

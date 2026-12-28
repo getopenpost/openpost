@@ -17,6 +17,7 @@ import {
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { SourceRange } from '../timeline/source-range';
+import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
 import type { TranscriptWord } from './cues';
 import { deletedWordGaps, type DeletedWordGap } from './deleted-words';
 import {
@@ -33,7 +34,8 @@ import {
 	resyncTranscriptCaptions,
 	transcriptionSourceWindow
 } from './transcribe-action';
-import { buildTranscriptSelectionRanges } from './transcript-edit-model';
+import { selectedRecordingDuration } from './recording-review';
+import { buildTranscriptSelectionRanges, type TranscriptCuts } from './transcript-edit-model';
 import { transcriptionService } from './transcription-service.svelte';
 
 export type { TranscriptSourceWord } from './source-transcript-model';
@@ -311,12 +313,34 @@ export async function keepCaptionWordsAsTranscript(mediaIds: Iterable<string>): 
 	}
 }
 
+function transcriptCuts(words: readonly TranscriptSourceWord[]): TranscriptCuts {
+	const clips = [...new Set(words.map((word) => word.sourceItemId))];
+	const spans = new Map<string, SourceRange>();
+	for (const id of clips) {
+		const item = timelineStore.itemById.get(id);
+		const span = item && getItemSourceSpanSeconds(item, timelineStore.fps);
+		if (span) spans.set(id, span);
+	}
+	return buildTranscriptSelectionRanges(words, timelineTranscript(clips), spans);
+}
+
+/** Playback seconds that cutting the words removes, with the pauses between neighbours. */
+export function transcriptCutSeconds(words: readonly TranscriptSourceWord[]): number {
+	const cuts = transcriptCuts(words);
+	return selectedRecordingDuration(
+		timelineStore.items,
+		Object.keys(cuts),
+		timelineStore.fps,
+		Object.entries(cuts).flatMap(([sourceItemId, ranges]) =>
+			ranges.map((range) => ({ ...range, sourceItemId }))
+		)
+	);
+}
+
 /** Cut the media under the selected words from every linked track, as one undo step. */
 export function removeTranscriptWords(words: readonly TranscriptSourceWord[]): RangeRemovalResult {
-	const ranges = Object.fromEntries(
-		Object.entries(buildTranscriptSelectionRanges(words)).map(([id, target]) => [id, target.ranges])
-	);
-	return keepPiecesSelected(() => removeTranscriptItemRanges(ranges));
+	const cuts = transcriptCuts(words);
+	return keepPiecesSelected(() => removeTranscriptItemRanges(cuts));
 }
 
 /** Words cut out between back-to-back pieces of a recording, in timeline order. Reactive. */

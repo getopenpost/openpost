@@ -209,6 +209,9 @@
 	import BentoLayoutDialog from './bento-layout-dialog.svelte';
 	import ClearKeyframesDialog from './clear-keyframes-dialog.svelte';
 	import { eligibleBentoItemIds } from '#lib/video-editor/timeline/actions/bento-layout.ts';
+	import * as Tooltip from '@openpost/ui/components/tooltip';
+	import { reviewStore, type PlacedNote } from '../review/review-store.svelte';
+	import { selectNote } from '../review/review-actions';
 	import TimelineVoiceoverOverlay from './timeline-voiceover-overlay.svelte';
 	import {
 		canLinkSelection,
@@ -231,6 +234,7 @@
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 	import { showToast } from '#lib/toast.ts';
 	let {
+		openNotes,
 		onedit,
 		ontransitionbreak = () => {},
 		onmixerlayoutchange = () => {},
@@ -243,6 +247,7 @@
 		projectId = null,
 		importProjectAsset
 	}: {
+		openNotes?: () => void;
 		onedit: () => void;
 		ontransitionbreak?: (count: number) => void;
 		onmixerlayoutchange?: (open: boolean, height: number) => void;
@@ -321,6 +326,7 @@
 	});
 	let audioSkimStopTimer: ReturnType<typeof setTimeout> | null = null;
 	let rulerScrub: {
+		note?: { entry: PlacedNote; startX: number };
 		pointerId: number;
 		latestClientX: number;
 		animationFrame: number | null;
@@ -592,6 +598,14 @@
 		return sortedMarkers.filter(
 			(marker) => marker.id === selectedId || (marker.frame >= minFrame && marker.frame <= maxFrame)
 		);
+	});
+	const visibleNotes = $derived.by(() => {
+		if (!reviewStore.openNotes.length) return [];
+		const { scrollLeft, width } = timelineViewport;
+		return reviewStore.openNotes.filter(({ place }) => {
+			const x = timelineX(place.frame) - scrollLeft;
+			return place.present && x >= TRACK_HEADER_WIDTH && x <= (width || 1200);
+		});
 	});
 	const DRAG_THRESHOLD_PIXELS = 5;
 	const EMPTY_TIMELINE_ITEM_RANGE_INDEX = buildTimelineItemRangeIndex([]);
@@ -1207,6 +1221,10 @@
 
 	function moveRulerScrub(event: PointerEvent): void {
 		if (!rulerScrub || rulerScrub.pointerId !== event.pointerId) return;
+		if (rulerScrub.note) {
+			if (Math.abs(event.clientX - rulerScrub.note.startX) < DRAG_THRESHOLD_PIXELS) return;
+			rulerScrub.note = undefined;
+		}
 		rulerScrub.latestClientX = event.clientX;
 		if (rulerScrub.animationFrame !== null) return;
 		rulerScrub.animationFrame = requestAnimationFrame(() => {
@@ -1219,13 +1237,18 @@
 	function finishRulerScrub(event: PointerEvent): void {
 		if (!rulerScrub || rulerScrub.pointerId !== event.pointerId) return;
 		if (rulerScrub.animationFrame !== null) cancelAnimationFrame(rulerScrub.animationFrame);
-		seekAndSkim(event.clientX);
+		const { note } = rulerScrub;
+		if (!note) seekAndSkim(event.clientX);
 		rulerScrub = null;
 		window.removeEventListener('pointermove', moveRulerScrub);
 		window.removeEventListener('pointerup', finishRulerScrub);
 		window.removeEventListener('pointercancel', cancelRulerScrub);
 		scheduleAudioSkimStop();
-		shuttleScrubResume.commit();
+		if (note) {
+			shuttleScrubResume.cancel();
+			selectNote(note.entry);
+			openNotes?.();
+		} else shuttleScrubResume.commit();
 	}
 
 	function cancelRulerScrub(event?: PointerEvent): void {
@@ -1243,7 +1266,7 @@
 		editorSession.pausePlayback();
 	}
 
-	function startRulerScrub(event: PointerEvent): void {
+	function startRulerScrub(event: PointerEvent, entry?: PlacedNote): void {
 		if (event.button !== 0 || rulerScrub || timelineStore.seekLocked) return;
 		clearHoverPreview();
 		event.preventDefault();
@@ -1252,11 +1275,12 @@
 		if (audioSkimStopTimer) clearTimeout(audioSkimStopTimer);
 		audioSkimStopTimer = null;
 		rulerScrub = {
+			note: entry && { entry, startX: event.clientX },
 			pointerId: event.pointerId,
 			latestClientX: event.clientX,
 			animationFrame: null
 		};
-		seekAndSkim(event.clientX);
+		if (!entry) seekAndSkim(event.clientX);
 		window.addEventListener('pointermove', moveRulerScrub);
 		window.addEventListener('pointerup', finishRulerScrub);
 		window.addEventListener('pointercancel', cancelRulerScrub);
@@ -3682,7 +3706,7 @@
 								></canvas>
 							</div>
 							<div
-								class="pointer-events-none sticky top-0 z-50 -mt-6 mb-6 h-0"
+								class="pointer-events-none sticky top-0 z-50 -mt-6 mb-6 h-0 [@media(pointer:coarse)]:z-[51]"
 								role="group"
 								aria-label={m.video_editor_marker_list()}
 							>
@@ -3717,6 +3741,48 @@
 									</button>
 								{/each}
 							</div>
+							{#if visibleNotes.length}
+								<div
+									class="pointer-events-none sticky top-0 z-50 -mt-6 mb-6 h-0"
+									role="group"
+									aria-label={m.compose_ai_context_notes()}
+								>
+									{#each visibleNotes as entry (entry.note.id)}
+										<Tooltip.Root>
+											<Tooltip.Trigger>
+												{#snippet child({ props: trigger })}
+													<button
+														{...trigger}
+														type="button"
+														class="pointer-events-auto absolute top-3 flex h-3 w-3 -translate-x-1/2 cursor-pointer touch-none items-end justify-center focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:items-center"
+														style:inset-inline-start={timelineX(entry.place.frame) + 'px'}
+														aria-label={entry.note.text}
+														aria-pressed={reviewStore.selectedId === entry.note.id}
+														data-marquee-ignore
+														data-review-tick={entry.note.id}
+														onpointerdown={(event) => startRulerScrub(event, entry)}
+														onclick={(event) => {
+															if (event.detail || timelineStore.seekLocked) return;
+															selectNote(entry);
+															openNotes?.();
+														}}
+													>
+														<span
+															class="h-2 w-1.5 rounded-t-full bg-[var(--video-editor-accent-strong)] ring-1 ring-[var(--video-editor-panel)]"
+														></span>
+													</button>
+												{/snippet}
+											</Tooltip.Trigger>
+											<Tooltip.Content
+												side="top"
+												class="max-h-40 max-w-64 overflow-hidden [overflow-wrap:anywhere]"
+											>
+												<span dir="auto">{entry.note.text}</span>
+											</Tooltip.Content>
+										</Tooltip.Root>
+									{/each}
+								</div>
+							{/if}
 							<TimelineVoiceoverOverlay {timelineX} pixelsPerFrame={pxPerFrame} />
 
 							<!-- Tracks -->

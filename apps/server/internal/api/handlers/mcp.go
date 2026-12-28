@@ -77,6 +77,7 @@ const (
 	mcpPromptPlanPost     = "plan_social_post"
 	mcpPromptRenditions   = "adapt_post_variants"
 	mcpPromptReviewQueue  = "review_schedule"
+	mcpPromptMakeVideo    = "make_video"
 	mcpScopeRead          = apitokens.ScopeMCPRead
 	mcpScopeFull          = apitokens.ScopeMCP
 	maxRemoteMediaBytes   = 50 * 1024 * 1024
@@ -463,6 +464,9 @@ func (h *MCPHandler) handleWithMode(c echo.Context, mode mcpToolMode, toolsQuery
 	if failure != nil {
 		return c.JSON(failure.status, failure.body)
 	}
+	if strings.HasPrefix(c.Request().UserAgent(), "openpost-cli/") {
+		c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), mcpOpenPostCLIContextKey{}, true)))
+	}
 	selection, selErr := parseMCPToolsQuery(toolsQuery)
 	if selErr != nil {
 		return c.JSON(http.StatusBadRequest, mcpResponse{
@@ -741,10 +745,20 @@ func (h *MCPHandler) mcpInstructions(scope string, mode mcpToolMode) string {
 	if mcpScopeIsReadOnly(scope) {
 		return base + " This connection is read-only: mutation operations are hidden from discovery and rejected by the server."
 	}
-	return base + " Ask for approval before state-changing or publishing actions."
+	return base + ` To make or edit a video, first read the one-page workflow: editor_reference {"kind": "recipe", "query": "make a video together"}.` +
+		" Ask for approval before state-changing or publishing actions."
 }
 
 type mcpWorkspaceScopeContextKey struct{}
+
+type mcpOpenPostCLIContextKey struct{}
+
+// fromOpenPostCLI tells our own program from an agent. It reads whole schemas and shows progress
+// itself, where an agent wants short replies and few calls.
+func fromOpenPostCLI(ctx context.Context) bool {
+	fromCLI, _ := ctx.Value(mcpOpenPostCLIContextKey{}).(bool)
+	return fromCLI
+}
 
 func contextWithMCPPrincipal(ctx context.Context, principal *middleware.Principal) context.Context {
 	if principal == nil {
@@ -925,6 +939,7 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpTimelineInspectTool(),
 		mcpItemInspectTool(),
 		mcpTranscriptInspectTool(),
+		mcpReviewInspectTool(),
 		mcpProjectListTool(),
 		mcpProjectCreateTool(),
 		mcpProjectOpenTool(),

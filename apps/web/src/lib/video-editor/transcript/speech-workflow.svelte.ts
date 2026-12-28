@@ -56,6 +56,13 @@ import {
 	transcriptionSourceWindow
 } from './transcribe-action';
 import { transcriptionService, type TranscriptionJobView } from './transcription-service.svelte';
+import {
+	transcriptJoins,
+	transcriptLines,
+	wordsByNumber,
+	type NumberedWords,
+	type Renumbering
+} from './word-numbers';
 
 export type SpeechScope = 'clip' | 'timeline';
 
@@ -458,21 +465,6 @@ export function applySpeechCleanup(
 		: { removedSeconds: 0, removedCount: 0 };
 }
 
-/** Timeline seconds a set of words plays for, counting overlaps once. */
-export function wordsDurationSeconds(words: readonly TranscriptSourceWord[]): number {
-	const sorted = words
-		.map((word) => ({ start: word.timelineStartFrame, end: word.timelineEndFrame }))
-		.sort((left, right) => left.start - right.start);
-	let total = 0;
-	let end = Number.NEGATIVE_INFINITY;
-	for (const range of sorted) {
-		if (range.end <= end) continue;
-		total += range.end - Math.max(range.start, end);
-		end = range.end;
-	}
-	return total / Math.max(1, timelineStore.fps);
-}
-
 function normalizedToken(text: string): string {
 	return text
 		.trim()
@@ -715,4 +707,109 @@ export function speechCaptionFile(
 		text: cue.text
 	}));
 	return format === 'vtt' ? formatVtt(cues) : formatSrt(cues);
+}
+
+// Words by number ----------------------------------------------------------------------------
+
+/** Most words one reply lists. Agents page through longer recordings. */
+export const TRANSCRIPT_PAGE_WORDS = 2_000;
+
+function recordingName(mediaId: string): string {
+	const media = mediaPool.get(mediaId);
+	return media?.sourcePath ?? media?.fileName ?? mediaId;
+}
+
+/**
+ * Loads the transcripts whose words agents name by number. Words that live only in caption layers
+ * become the stored transcript first: a cut shortens the layer, which would renumber them.
+ */
+export async function loadNumberedWords(): Promise<void> {
+	await loadTimelineTranscripts();
+	const unstored = [...transcriptWordsByMedia().keys()].filter(
+		(mediaId) => !transcriptionService.storedTranscript(mediaId)
+	);
+	if (unstored.length > 0) await keepCaptionWordsAsTranscript(unstored);
+}
+
+/** Length of the open sequence, to a tenth. */
+export function sequenceSeconds(): number {
+	return Math.round((sequenceStore.activeDurationInFrames / timelineStore.fps) * 10) / 10;
+}
+
+export interface NumberedTranscript {
+	/** Length of the open sequence. */
+	seconds: number;
+	word_count: number;
+	/** `from-to seconds | number:word number:word`. */
+	words: string[];
+	next_offset?: number;
+}
+
+/** A page of the words on the timeline, as an agent reads them. */
+export function numberedTranscript({
+	clipIds,
+	offset = 0,
+	limit = TRANSCRIPT_PAGE_WORDS
+}: { clipIds?: readonly string[]; offset?: number; limit?: number } = {}): NumberedTranscript {
+	const { fps } = timelineStore;
+	const words = timelineTranscript(clipIds);
+	const recordings = new Set(timelineTranscript().map((word) => word.mediaId));
+	return {
+		seconds: sequenceSeconds(),
+		word_count: words.length,
+		words: transcriptLines(
+			words.slice(offset, offset + limit),
+			fps,
+			recordingName,
+			recordings.size > 1
+		),
+		...(offset + limit < words.length && { next_offset: offset + limit })
+	};
+}
+
+/** Corrections of the agent request that is running, which was written before any of them. */
+let corrections: Renumbering[] = [];
+
+/** Starts a request: its word numbers are the ones the agent can have read by now. */
+export function startNumberedRequest(): void {
+	corrections = [];
+}
+
+/** Words of the timeline, or of the clips in scope, named as `20-24, 31`. */
+export function numberedWords(choice: string, clipIds?: readonly string[]): NumberedWords {
+	return wordsByNumber(timelineTranscript(clipIds), choice, recordingName, corrections);
+}
+
+/** How many numbers the words take up, with any between them. */
+function numberSpan(words: readonly TranscriptSourceWord[]): number {
+	const numbers = words.map((word) => word.number);
+	return numbers.length === 0 ? 0 : Math.max(...numbers) - Math.min(...numbers) + 1;
+}
+
+/** What stands in place of words after a correction, and how the numbers after them moved. */
+export function correctedWords(before: readonly TranscriptSourceWord[]) {
+	const mediaId = before[0]!.mediaId;
+	const start = Math.min(...before.map((word) => word.start));
+	const end = Math.max(...before.map((word) => word.end));
+	const now = timelineTranscript().filter(
+		(word) => word.mediaId === mediaId && word.end > start && word.start < end
+	);
+	const last = Math.max(...before.map((word) => word.number));
+	const moved = numberSpan(now) - numberSpan(before);
+	if (moved !== 0) corrections.push({ mediaId, from: last, to: last + moved });
+	return {
+		words: transcriptLines(now, timelineStore.fps, recordingName),
+		...(moved !== 0 && {
+			renumbered: `From your next request on, words after ${last} have a number ${Math.abs(moved)} ${moved < 0 ? 'lower' : 'higher'}.`
+		})
+	};
+}
+
+/** Runs a cut and tells which words now meet, so nobody has to read the transcript again. */
+export function withNewJoins<T>(cut: () => T) {
+	const { fps } = timelineStore;
+	const before = transcriptJoins(timelineTranscript(), fps);
+	const result = cut();
+	const joins = [...transcriptJoins(timelineTranscript(), fps)].filter(([key]) => !before.has(key));
+	return { result, joins: joins.map(([, text]) => text) };
 }

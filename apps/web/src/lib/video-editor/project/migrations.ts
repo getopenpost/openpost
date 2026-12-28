@@ -13,7 +13,7 @@ import { migrateProjectEasings } from './easing-migration';
 import { bakeLiveMotion } from './legacy-live-motion/bake';
 import type { LegacyLiveMotionItem } from './legacy-live-motion/types';
 
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 
 export interface ProjectMigration {
 	version: number;
@@ -525,6 +525,14 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 		{
 			version: 18,
 			description: 'Hold transitions and effects made in the project',
+			migrate: (project) => project
+		}
+	],
+	[
+		19,
+		{
+			version: 19,
+			description: 'Hold review notes and masks that clip one layer',
 			migrate: (project) => project
 		}
 	]

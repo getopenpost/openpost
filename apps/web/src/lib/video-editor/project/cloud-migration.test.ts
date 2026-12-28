@@ -3,6 +3,7 @@ import { portableVideoProjectDocument } from '@openpost/video-project';
 import { CURRENT_SCHEMA_VERSION, createBlankProject } from './defaults';
 import type { Project } from './types';
 import { editorSession } from '../editor.svelte';
+import { reviewStore } from '../review/review-store.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
@@ -127,4 +128,46 @@ it('opens a current Cloud project with nothing left to save', async () => {
 	expect(editorSession.projectDirty).toBe(false);
 	await editorSession.flushAutosave();
 	expect(save).not.toHaveBeenCalled();
+});
+
+it('keeps a note, a new name and a new canvas size set while a Cloud save is running', async () => {
+	const stored = createBlankProject('Launch');
+	const cloud: CloudVideoProject<Project> = {
+		id: stored.id,
+		workspaceId: 'notes-workspace',
+		name: stored.name,
+		headRevision: 1,
+		document: structuredClone(stored),
+		syncStatus: 'synced',
+		attentionReason: '',
+		trashedAt: '',
+		updatedAt: ''
+	};
+	vi.spyOn(CloudVideoProjectRepository.prototype, 'get').mockResolvedValue(cloud);
+	vi.spyOn(CloudVideoProjectRepository.prototype, 'listMedia').mockResolvedValue([]);
+	let finishFirstSave = () => {};
+	const saved: Project[] = [];
+	vi.spyOn(CloudVideoProjectRepository.prototype, 'save').mockImplementation(
+		async (_head, next) => {
+			// SAFETY: the session saves the video project it loaded.
+			saved.push(next as Project);
+			if (saved.length === 1) await new Promise<void>((resolve) => (finishFirstSave = resolve));
+		}
+	);
+	await editorSession.load(stored.id, cloud.workspaceId);
+	const saving = editorSession.saveNow();
+	await vi.waitFor(() => expect(saved).toHaveLength(1));
+	reviewStore.addNote({ text: 'Louder music', author: 'person', frame: 0 });
+	editorSession.renameProject('Launch day');
+	sequenceStore.updateRootResolution({ width: 1080, height: 1350 });
+	finishFirstSave();
+	await saving;
+	expect(saved).toHaveLength(2);
+	expect(saved[1]!.metadata).toMatchObject({ width: 1080, height: 1350 });
+	expect(sequenceStore.rootResolution).toMatchObject({ width: 1080, height: 1350 });
+	expect(saved[1]).toMatchObject({
+		name: 'Launch day',
+		review: { notes: [{ text: 'Louder music' }] }
+	});
+	expect(editorSession.project).toMatchObject({ name: 'Launch day' });
 });

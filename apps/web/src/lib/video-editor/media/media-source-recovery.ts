@@ -1,3 +1,5 @@
+import { m } from '#lib/paraglide/messages.js';
+import { UserFacingError } from '#lib/errors.ts';
 import { isLottieFile, parseLottieFileBytes } from '../lottie/metadata';
 import { readBlob, removeEntry, writeBlob } from '@openpost/editor-shared/workspace';
 import {
@@ -11,7 +13,9 @@ import { filmstripCache } from './filmstrip-client';
 import { prepareMediaImportFile } from './media-file-types';
 import { mediaLibraryKind } from './library-view';
 import { revokeMediaObjectUrl } from './media-source';
+import { clearMediaPoster } from './media-thumbnail-source';
 import type { MediaSourceIssue } from './media-recovery';
+import { removeOpfsEntry } from './opfs-cache';
 import { mediaPool } from './pool.svelte';
 import { probeMediaFile } from './probe-client';
 import { clearProxyCache } from './proxy-client';
@@ -19,9 +23,12 @@ import type { MediaMetadata, VideoFrameRateMetrics } from '@openpost/editor-shar
 import { clearAgentAnalysisCache } from '../../editor-agent/analysis-jobs';
 import { clearWaveformCache } from './waveform-client';
 import { clearSoundFeatures } from '../audio/sync/feature-cache';
+import { deleteEmbeddedSubtitleCache } from '../workspace-fs/embedded-subtitles';
+import { carrySourceTranscript } from '../workspace-fs/source-transcripts';
 
 interface ReplacementProbe {
 	kind: 'video' | 'audio' | 'image' | 'lottie';
+	mimeType?: string;
 	duration: number;
 	width: number;
 	height: number;
@@ -30,10 +37,14 @@ interface ReplacementProbe {
 	fps: number;
 	frameRateMetrics?: VideoFrameRateMetrics;
 	codec: string;
+	color?: MediaMetadata['color'];
+	videoCodecSupported?: boolean;
 	audioCodec?: string;
 	audioCodecSupported?: boolean;
+	hasAudio?: boolean;
 	keyframeTimestamps?: number[];
 	gopInterval?: number;
+	animationFrameCount?: number;
 	lottieTotalFrames?: number;
 	lottieMarkers?: MediaMetadata['lottieMarkers'];
 	thumbnailBlob?: Blob;
@@ -46,10 +57,22 @@ export interface MediaSourceRecoveryRuntime {
 	probeFile(file: File): Promise<ReplacementProbe>;
 	writeWorkspaceSource(mediaId: string, file: File): Promise<void>;
 	writeThumbnail(mediaId: string, thumbnail: Blob): Promise<void>;
+	removeThumbnail?(mediaId: string): Promise<void>;
 	update(mediaId: string, updates: Partial<MediaMetadata>): Promise<MediaMetadata>;
 	removeWorkspaceSource(mediaId: string, fileName: string): Promise<void>;
-	invalidate(mediaId: string): Promise<void>;
+	invalidate(previous: MediaMetadata, updated: MediaMetadata, file: File): Promise<void>;
 	publish(media: MediaMetadata): void;
+}
+
+export interface RelinkOptions {
+	/** Relative path from the folder the file was found in, when known. */
+	sourcePath?: string;
+	/** The version of the file the caller already checked. Read from the handle when absent. */
+	file?: File;
+	/** The same file was saved again, so clips in other projects have to catch up with it. */
+	savedAgain?: boolean;
+	/** False once another project is open. Nothing is written or shown there then. */
+	isCurrent?: () => boolean;
 }
 
 const CORE_MEDIA_TAGS = new Set(['video', 'audio', 'image', 'lottie']);
@@ -85,6 +108,7 @@ async function probeReplacement(file: File): Promise<ReplacementProbe> {
 	const probe = await probeMediaFile(file);
 	return {
 		kind: probe.kind,
+		mimeType: probe.mimeType,
 		duration: probe.durationSeconds,
 		width: probe.width,
 		height: probe.height,
@@ -93,10 +117,14 @@ async function probeReplacement(file: File): Promise<ReplacementProbe> {
 		fps: probe.fps,
 		frameRateMetrics: probe.frameRateMetrics,
 		codec: probe.videoCodec ?? '',
+		color: probe.color,
+		videoCodecSupported: probe.videoCodecSupported,
 		audioCodec: probe.audioCodec,
 		audioCodecSupported: probe.audioCodecSupported,
+		hasAudio: probe.hasAudio,
 		keyframeTimestamps: probe.keyframeTimestamps,
 		gopInterval: probe.gopInterval,
+		animationFrameCount: probe.animationFrameCount,
 		thumbnailBlob: probe.thumbnailBlob
 	};
 }
@@ -105,16 +133,46 @@ function replacementTags(media: MediaMetadata, kind: ReplacementProbe['kind']): 
 	return [...new Set([...media.tags.filter((tag) => !CORE_MEDIA_TAGS.has(tag)), kind])];
 }
 
-async function invalidateDerivedMedia(mediaId: string): Promise<void> {
+async function invalidateDerivedMedia(
+	previous: MediaMetadata,
+	updated: MediaMetadata,
+	file: File
+): Promise<void> {
+	const mediaId = previous.id;
 	revokeMediaObjectUrl(mediaId);
 	clearProxyCache(mediaId);
-	const { animatedImageCache } = await import('./animated-image-client');
+	clearMediaPoster(mediaId);
+	const [
+		{ animatedImageCache },
+		{ clearPreviewDecoderPrewarm },
+		{ clearReverseConform },
+		{ sceneBrowser },
+		{ transcriptionService },
+		{ renderAheadController }
+	] = await Promise.all([
+		import('./animated-image-client'),
+		import('../preview/decoder-prewarm-client'),
+		import('./reverse-conform-service'),
+		import('./scene-search/scene-browser.svelte'),
+		import('../transcript/transcription-service.svelte'),
+		import('../export/render-ahead/controller.svelte')
+	]);
+	clearPreviewDecoderPrewarm();
+	clearReverseConform(mediaId);
+	sceneBrowser.clearMedia(mediaId);
+	// Corrected words must survive a recording that was only saved or copied again.
+	const keepsWords = await carrySourceTranscript(previous, updated, file).catch(() => false);
+	if (!keepsWords) transcriptionService.cancelForMedia(mediaId);
+	renderAheadController.noteContentChange();
 	await Promise.allSettled([
 		clearWaveformCache(mediaId),
 		clearSoundFeatures(mediaId),
 		filmstripCache.clearMedia(mediaId),
 		animatedImageCache.clearMedia(mediaId),
-		clearAgentAnalysisCache(mediaId)
+		clearAgentAnalysisCache(mediaId),
+		removeOpfsEntry('scene-analysis', mediaId),
+		keepsWords ? undefined : transcriptionService.deleteMediaTranscript(mediaId),
+		deleteEmbeddedSubtitleCache(mediaId)
 	]);
 }
 
@@ -151,14 +209,17 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 	async function relinkMediaSource(
 		media: MediaMetadata,
 		handle: FileSystemFileHandle,
-		sourcePath?: string
+		{ sourcePath, file, savedAgain, isCurrent = () => true }: RelinkOptions = {}
 	): Promise<MediaMetadata> {
-		const selected = await handle.getFile();
+		const assertCurrent = () => {
+			if (!isCurrent()) throw new DOMException('Another project was opened', 'AbortError');
+		};
+		const selected = file ?? (await handle.getFile());
 		const prepared = await runtime.prepareFile(selected);
 		const probe = await runtime.probeFile(prepared);
-		const existingKind = mediaLibraryKind(media);
-		if (existingKind !== probe.kind) {
-			throw new Error(`Choose a ${existingKind} file to replace ${media.fileName}.`);
+		assertCurrent();
+		if (mediaLibraryKind(media) !== probe.kind) {
+			throw new UserFacingError(m.video_editor_media_kind_changed());
 		}
 
 		const converted = prepared.name !== selected.name;
@@ -170,18 +231,23 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 		}
 		if (probe.thumbnailBlob) {
 			await runtime.writeThumbnail(media.id, probe.thumbnailBlob);
+		} else {
+			await runtime.removeThumbnail?.(media.id).catch(() => undefined);
 		}
+		assertCurrent();
 
 		const updated = await runtime.update(media.id, {
 			storageType,
 			fileHandle: nextHandle,
+			contentHash: undefined,
 			sourceFileName: selected.name,
 			sourceFileSize: selected.size,
 			sourcePath,
 			fileLastModified: selected.lastModified,
+			...(savedAgain && { fileRefreshedAt: Date.now() }),
 			fileName: prepared.name,
 			fileSize: prepared.size,
-			mimeType: prepared.type || 'application/octet-stream',
+			mimeType: probe.mimeType ?? (prepared.type || 'application/octet-stream'),
 			duration: probe.duration,
 			width: probe.width,
 			height: probe.height,
@@ -190,10 +256,14 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 			fps: probe.fps,
 			frameRateMetrics: probe.frameRateMetrics,
 			codec: probe.codec,
+			color: probe.color,
+			videoCodecSupported: probe.videoCodecSupported,
 			audioCodec: probe.audioCodec,
 			audioCodecSupported: probe.audioCodecSupported,
+			hasAudio: probe.hasAudio,
 			keyframeTimestamps: probe.keyframeTimestamps,
 			gopInterval: probe.gopInterval,
+			animationFrameCount: probe.animationFrameCount,
 			lottieTotalFrames: probe.lottieTotalFrames,
 			lottieMarkers: probe.lottieMarkers,
 			bitrate: Math.round((prepared.size * 8) / Math.max(probe.duration, 1)),
@@ -204,7 +274,8 @@ export function createMediaSourceRecovery(runtime: MediaSourceRecoveryRuntime) {
 			await runtime.removeWorkspaceSource(media.id, media.fileName);
 		}
 
-		await runtime.invalidate(media.id);
+		await runtime.invalidate(media, updated, prepared);
+		assertCurrent();
 		runtime.publish(updated);
 		return updated;
 	}
@@ -222,6 +293,8 @@ const productionRuntime: MediaSourceRecoveryRuntime = {
 		writeBlob(requireWorkspaceRoot(), mediaSourceByFileName(mediaId, file.name), file),
 	writeThumbnail: (mediaId, thumbnail) =>
 		writeBlob(requireWorkspaceRoot(), mediaThumbnailPath(mediaId), thumbnail),
+	removeThumbnail: (mediaId) =>
+		removeEntry(requireWorkspaceRoot(), mediaThumbnailPath(mediaId)).catch(() => undefined),
 	update: updateMedia,
 	removeWorkspaceSource: (mediaId, fileName) =>
 		removeEntry(requireWorkspaceRoot(), mediaSourceByFileName(mediaId, fileName)),

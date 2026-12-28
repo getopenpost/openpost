@@ -33,8 +33,9 @@ export type LeftPanel =
 	| 'effects'
 	| 'transitions'
 	| 'elements'
-	| 'speech';
-export type LeftRailGroup = 'media' | 'text' | 'speech' | 'effects' | 'elements';
+	| 'speech'
+	| 'notes';
+export type LeftRailGroup = 'media' | 'text' | 'speech' | 'effects' | 'elements' | 'notes';
 export type MobileEditPane = 'assets' | 'program' | 'tools';
 export type PersistedPanelSize = 'sourceMonitorWidth' | 'scopesPanelWidth' | 'colorDockHeight';
 
@@ -46,7 +47,8 @@ export const ALL_LEFT_PANELS: readonly LeftPanel[] = [
 	'effects',
 	'transitions',
 	'elements',
-	'speech'
+	'speech',
+	'notes'
 ];
 
 /**
@@ -70,7 +72,8 @@ const DEFAULT_LEFT_GROUP_PANELS = {
 	text: 'text',
 	speech: 'speech',
 	effects: 'effects',
-	elements: 'elements'
+	elements: 'elements',
+	notes: 'notes'
 } satisfies Record<LeftRailGroup, LeftPanel>;
 
 export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup {
@@ -163,6 +166,12 @@ export class EditorLayout {
 	quickTrimMode = $state<'keep' | 'remove'>('keep');
 	readonly leftSidebarRail = $derived(
 		this.dockActive && !this.quickTrim && (this.leftSidebarCollapsed || this.theaterActive)
+	);
+	readonly notesVisible = $derived(
+		this.dockActive &&
+			!this.quickTrim &&
+			this.leftPanel === 'notes' &&
+			(this.viewportWidth >= 1024 ? !this.leftSidebarRail : this.mobileEditPane === 'assets')
 	);
 	/** The Assistant takes the inspector's place beside the preview; phones show it as a sheet. */
 	readonly assistantDocked = $derived(this.assistantOpen && this.viewportWidth >= 1024);

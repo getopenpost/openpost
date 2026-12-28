@@ -158,7 +158,9 @@ it('deletes a Shift-click selection with Delete and restores it with undo', asyn
 	await userEvent.keyboard('{Shift>}');
 	await screen.getByRole('button', { name: 'world', exact: true }).click();
 	await userEvent.keyboard('{/Shift}');
-	await expect.element(screen.getByRole('button', { name: /^Delete 1[.,]9 s$/ })).toBeVisible();
+	await expect
+		.element(screen.getByRole('button', { name: /^Delete 2(?:[.,]0)? s$/ }))
+		.toBeVisible();
 	await userEvent.keyboard('{Delete}');
 	await expect.poll(videoFrames).toBe(120);
 	commandHistory.undo();
@@ -185,7 +187,7 @@ it('extends a touch selection to the next word tapped', async () => {
 	tap('Hello');
 	await expect.element(screen.getByRole('toolbar')).toBeVisible();
 	tap('world');
-	await screen.getByRole('button', { name: /^Delete 1[.,]9 s$/ }).click();
+	await screen.getByRole('button', { name: /^Delete 2(?:[.,]0)? s$/ }).click();
 	await expect.poll(videoFrames).toBe(120);
 });
 

@@ -162,6 +162,27 @@ export const sceneBrowser = {
 		return state.analyses[mediaId]?.scenes.find((scene) => scene.id === sceneId);
 	},
 
+	clearMedia(mediaId: string): void {
+		analysisControllers.get(mediaId)?.abort();
+		analysisControllers.delete(mediaId);
+		loadPromises.delete(mediaId);
+		if (mediaId in state.analyses) {
+			const next = { ...state.analyses };
+			delete next[mediaId];
+			state.analyses = next;
+		}
+		if (mediaId in state.progress) {
+			const next = { ...state.progress };
+			delete next[mediaId];
+			state.progress = next;
+		}
+		if (mediaId in state.errors) {
+			const next = { ...state.errors };
+			delete next[mediaId];
+			state.errors = next;
+		}
+	},
+
 	reset(): void {
 		for (const controller of analysisControllers.values()) controller.abort();
 		analysisControllers.clear();

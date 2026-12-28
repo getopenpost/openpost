@@ -12,7 +12,6 @@ import { editorSelection } from '../editor-selection.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
 import {
 	canCloseGapAtPosition,
 	closeGapAtPosition,
@@ -22,7 +21,7 @@ import { extractRange, setAudioStream, setClipsDisabled } from '../timeline/acti
 import { applyKeyframeCuts, snapFrameToKeyframe } from '../timeline/actions/keyframe-cuts';
 import { insertSourceRanges } from '../timeline/actions/source-ranges';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
-import { createExportableSequences } from '../export/exportable-sequences';
+import { activeExportableSequence } from '../export/active-sequence.svelte';
 import { exportReasons, type KeyframeCut } from '../export/export-fixes';
 import {
 	CUT_LIST_FORMATS,
@@ -42,19 +41,6 @@ import { commandFailure, defineEditorCommand } from './types';
 import { get } from 'svelte/store';
 
 const ids = z.array(z.string().min(1));
-
-/** The active sequence as the exporter sees it. */
-function activeSequenceProject(): Project | null {
-	if (!editorSession.project) return null;
-	const activeId = sequenceStore.activeSequenceId;
-	return (
-		createExportableSequences(
-			$state.snapshot(editorSession.project),
-			captureSnapshot(),
-			activeId
-		).find((entry) => entry.id === activeId)?.project ?? null
-	);
-}
 
 function seconds(frames: number): string {
 	return (frames / Math.max(1, timelineStore.fps)).toFixed(1);
@@ -160,7 +146,7 @@ const keyframeCut = z.object({
 
 /** The keyframe snaps that would make the active sequence export instantly. */
 async function plannedKeyframeCuts(): Promise<KeyframeCut[]> {
-	const project = activeSequenceProject();
+	const project = activeExportableSequence()?.project ?? null;
 	if (!project) return [];
 	const { planExport } = await import('../export/export-plan');
 	const plan = await planExport(
@@ -432,7 +418,7 @@ const saveFrameCommand = defineEditorCommand({
 	args: z.object({ format: z.enum(['png', 'jpeg']).default('png') }),
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
 	run: async (_ctx, args) => {
-		const project = activeSequenceProject();
+		const project = activeExportableSequence()?.project ?? null;
 		if (!project) return commandFailure('no-project', m.video_editor_frame_save_failed());
 		const { captureTimelineFrame } = await import('../preview/frame-capture');
 		const file = await captureTimelineFrame(
@@ -458,7 +444,7 @@ const copyFrameCommand = defineEditorCommand({
 	args: z.object({}),
 	enabled: () => editorSession.project !== null || m.video_editor_command_reason_unavailable(),
 	run: async () => {
-		const project = activeSequenceProject();
+		const project = activeExportableSequence()?.project ?? null;
 		if (!project) return commandFailure('no-project', m.video_editor_frame_save_failed());
 		const { captureTimelineFrame, copyFrameToClipboard } = await import('../preview/frame-capture');
 		const file = await captureTimelineFrame(

@@ -1,30 +1,54 @@
-/**
- * Swap one video clip onto an enhanced render of its own media (Upscale, Smooth motion). The
- * clip keeps its place, trim and look: source frames are rescaled to the new frame rate and
- * crop pixels to the new frame size, so the same picture plays.
- */
+/** Swap one clip onto new media. Clips of a file saved again on disk are in `refreshed-clips.ts`. */
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import type { CropSettings, TimelineItem } from '../../project/types';
+import type { TimelineItem } from '../../project/types';
 import type { HideArea } from '../../motion/types';
+import { availableFrames, fittedTransform, scaledCrop, scaledCropKeyframes } from './fit-media';
 import { mediaItemType } from './insert-media';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { getItemSourceSpanSeconds } from '../utils/media-item-frames';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 
-const CROP_KEYFRAME_PROPERTIES = ['cropTop', 'cropRight', 'cropBottom', 'cropLeft'] as const;
+const VISUAL_MEDIA_TYPES = new Set<TimelineItem['type']>(['image', 'video', 'lottie']);
 
-function scaledCrop(crop: CropSettings | undefined, scale: number): CropSettings | undefined {
-	if (!crop) return crop;
-	return {
-		...crop,
-		top: crop.top * scale,
-		right: crop.right * scale,
-		bottom: crop.bottom * scale,
-		left: crop.left * scale,
-		...(crop.softness !== undefined && { softness: crop.softness * scale })
-	};
-}
+const CLEAR_LOTTIE_FIELDS: Partial<TimelineItem> = {
+	lottieTotalFrames: undefined,
+	lottieFrameRate: undefined,
+	lottieLoop: undefined,
+	lottieReversed: undefined,
+	lottieLoopMode: undefined,
+	lottieSegmentStart: undefined,
+	lottieSegmentEnd: undefined,
+	lottiePhaseOffset: undefined,
+	lottieMarkers: undefined,
+	lottieAnimationId: undefined,
+	lottieThemeId: undefined,
+	lottieTextOverrides: undefined,
+	lottieColorOverrides: undefined,
+	lottieSlotOverrides: undefined
+};
+
+const CLEAR_VIDEO_ONLY_FIELDS: Partial<TimelineItem> = {
+	speed: undefined,
+	speedRamp: undefined,
+	isReversed: undefined,
+	videoStreamIndex: undefined,
+	audioStreamIndex: undefined,
+	audioDetached: undefined,
+	volume: undefined,
+	audioFadeIn: undefined,
+	audioFadeOut: undefined,
+	audioFadeOffsets: undefined,
+	audioFadeInCurve: undefined,
+	audioFadeOutCurve: undefined,
+	audioFadeInCurveX: undefined,
+	audioFadeOutCurveX: undefined,
+	audioDucking: undefined,
+	audioEnhanceVoice: undefined,
+	audioLoudness: undefined,
+	audioEffects: undefined,
+	stabilization: undefined
+};
 
 export function enhancedClipPatch(
 	item: TimelineItem,
@@ -34,27 +58,21 @@ export function enhancedClipPatch(
 	const oldFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : timelineFps;
 	const newFps = media.fps > 0 ? media.fps : oldFps;
 	const frameScale = newFps / oldFps;
-	const sizeScale = item.sourceWidth && media.width ? media.width / item.sourceWidth : 1;
+	const scaleX = item.sourceWidth && media.width ? media.width / item.sourceWidth : 1;
+	const scaleY = item.sourceHeight && media.height ? media.height / item.sourceHeight : scaleX;
 	const rescale = (frame: number | undefined) =>
 		frame === undefined ? undefined : Math.round(frame * frameScale);
-	const keyframes = item.keyframes ? { ...item.keyframes } : undefined;
-	if (keyframes && sizeScale !== 1) {
-		for (const property of CROP_KEYFRAME_PROPERTIES) {
-			const track = keyframes[property];
-			if (track)
-				keyframes[property] = { ...track, values: track.values.map((value) => value * sizeScale) };
-		}
-	}
+	const keyframes = scaledCropKeyframes(item.keyframes, scaleX, scaleY);
 	return {
 		mediaId: media.id,
 		sourceFps: newFps,
 		sourceStart: rescale(item.sourceStart),
 		sourceEnd: rescale(item.sourceEnd),
-		sourceDuration: Math.max(1, Math.round(media.duration * newFps)),
+		sourceDuration: Math.max(1, Math.round(Math.max(media.duration, 1 / newFps) * newFps)),
 		sourceWidth: media.width || item.sourceWidth,
 		sourceHeight: media.height || item.sourceHeight,
-		...(item.crop && { crop: scaledCrop(item.crop, sizeScale) }),
-		...(keyframes && { keyframes })
+		...(item.crop && { crop: scaledCrop(item.crop, scaleX, scaleY) }),
+		...(keyframes !== item.keyframes && { keyframes })
 	};
 }
 
@@ -77,16 +95,24 @@ export function replaceClipWithEnhancedMedia(itemId: string, media: MediaMetadat
 
 /**
  * Plays other media in the same clip, from its start: place, look, titles and transitions stay.
- * The clip keeps its length unless the new media is shorter. Its own detached sound follows.
- * Returns the changed ids, or null when the clip cannot take this media.
+ * Any visual kind (image, video, lottie) may replace any other visual kind; audio stays audio only.
+ * The clip keeps its length unless the new media is shorter. Video-to-video swaps also update
+ * linked detached sound. Returns the changed ids, or null when the clip cannot take this media.
  */
 export function replaceClipMedia(itemId: string, media: MediaMetadata): string[] | null {
 	const item = timelineStore.itemById.get(itemId);
-	if (!item || item.type !== mediaItemType(media) || item.multicam) return null;
+	const nextType = mediaItemType(media);
+	const compatible =
+		item !== undefined &&
+		(item.type === nextType ||
+			(VISUAL_MEDIA_TYPES.has(item.type) && VISUAL_MEDIA_TYPES.has(nextType)));
+	if (!item || !compatible || item.multicam) return null;
+	const followLinkedAudio = item.type === 'video' && nextType === 'video';
 	const targets = timelineStore.items.filter(
 		(entry) =>
 			entry.id === item.id ||
-			(item.linkedGroupId !== undefined &&
+			(followLinkedAudio &&
+				item.linkedGroupId !== undefined &&
 				entry.linkedGroupId === item.linkedGroupId &&
 				entry.mediaId === item.mediaId &&
 				entry.type === 'audio' &&
@@ -96,7 +122,10 @@ export function replaceClipMedia(itemId: string, media: MediaMetadata): string[]
 		return null;
 	return execute('REPLACE_CLIP_MEDIA', () => {
 		timelineStore._updateItems(
-			targets.map((entry) => ({ id: entry.id, patch: otherMediaPatch(entry, media) }))
+			targets.map((entry) => ({
+				id: entry.id,
+				patch: otherMediaPatch(entry, media, entry.id === item.id ? nextType : 'audio')
+			}))
 		);
 		return targets.map((entry) => entry.id);
 	});
@@ -129,10 +158,15 @@ function movedHideAreas(item: TimelineItem, next: TimelineItem): HideArea[] | un
 	});
 }
 
-function otherMediaPatch(item: TimelineItem, media: MediaMetadata): Partial<TimelineItem> {
+function otherMediaPatch(
+	item: TimelineItem,
+	media: MediaMetadata,
+	targetType: TimelineItem['type']
+): Partial<TimelineItem> {
 	const fps = timelineStore.fps;
 	const patch: Partial<TimelineItem> = {
 		...enhancedClipPatch(item, media, fps),
+		type: targetType,
 		label: media.fileName,
 		speedRamp: undefined,
 		// Measured in the old file, as are the zooms and the pointer path below.
@@ -147,12 +181,37 @@ function otherMediaPatch(item: TimelineItem, media: MediaMetadata): Partial<Time
 			}
 		})
 	};
-	if (item.type === 'image') {
-		Object.assign(patch, { sourceFps: undefined, sourceDuration: item.sourceDuration });
+
+	if (targetType === 'image') {
+		Object.assign(patch, CLEAR_VIDEO_ONLY_FIELDS, CLEAR_LOTTIE_FIELDS, {
+			sourceStart: 0,
+			sourceEnd: undefined,
+			sourceFps: undefined,
+			sourceDuration: item.durationInFrames
+		});
+	} else if (targetType === 'lottie') {
+		const loop = item.type === 'lottie' ? (item.lottieLoop ?? true) : true;
+		const speed = item.type === 'lottie' ? (item.speed ?? 1) : 1;
+		const sourceFps = patch.sourceFps ?? fps;
+		const available = availableFrames(patch.sourceDuration!, sourceFps, fps, speed);
+		const length = loop ? item.durationInFrames : Math.min(item.durationInFrames, available);
+		Object.assign(patch, CLEAR_VIDEO_ONLY_FIELDS, CLEAR_LOTTIE_FIELDS, {
+			durationInFrames: length,
+			sourceStart: 0,
+			sourceEnd: Math.min(
+				patch.sourceDuration!,
+				Math.max(1, Math.round((length / fps) * speed * sourceFps))
+			),
+			lottieTotalFrames: media.lottieTotalFrames ?? 1,
+			lottieFrameRate: media.fps || 30,
+			lottieLoop: loop,
+			lottieMarkers: media.lottieMarkers
+		});
 	} else {
+		if (targetType === 'video') Object.assign(patch, CLEAR_LOTTIE_FIELDS);
 		const speed = item.speed ?? 1;
 		const sourceFps = patch.sourceFps ?? fps;
-		const available = Math.max(1, Math.floor((media.duration * fps) / speed));
+		const available = availableFrames(patch.sourceDuration!, sourceFps, fps, speed);
 		const length = Math.min(item.durationInFrames, available);
 		patch.durationInFrames = length;
 		patch.sourceStart = 0;
@@ -162,14 +221,13 @@ function otherMediaPatch(item: TimelineItem, media: MediaMetadata): Partial<Time
 		);
 		if (item.hideAreas) patch.hideAreas = movedHideAreas(item, { ...item, ...patch });
 	}
-	const box = item.transform;
-	if (box?.width && box.height && media.width && media.height) {
-		const fit = Math.min(box.width / media.width, box.height / media.height);
-		patch.transform = {
-			...box,
-			width: Math.round(media.width * fit),
-			height: Math.round(media.height * fit)
-		};
+
+	if (targetType === 'audio') {
+		patch.sourceWidth = undefined;
+		patch.sourceHeight = undefined;
+	} else {
+		const transform = fittedTransform(item.transform, media.width, media.height);
+		if (transform) patch.transform = transform;
 	}
 	return patch;
 }

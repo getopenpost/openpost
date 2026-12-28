@@ -27,13 +27,19 @@ import {
 	loadTimelineTranscripts,
 	removeTranscriptWords,
 	restoreDeletedWords,
-	timelineTranscript
+	timelineTranscript,
+	transcriptCutSeconds
 } from '../transcript/timeline-transcript.svelte';
 import {
 	analyzeQuietRanges,
 	applySpeechCleanup,
+	correctedWords,
 	findSpeechWords,
 	formatSpeechSeconds,
+	loadNumberedWords,
+	numberedTranscript,
+	numberedWords,
+	sequenceSeconds,
 	setSpeechCaptions,
 	speechCaptionFile,
 	speechCaptionLayers,
@@ -42,7 +48,7 @@ import {
 	speechScopeClipIds,
 	styleSpeechCaptions,
 	transcribeSpeech,
-	wordsDurationSeconds,
+	withNewJoins,
 	type SpeechCutResult
 } from '../transcript/speech-workflow.svelte';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
@@ -58,6 +64,10 @@ const scopeShape = {
 		.optional()
 		.describe('When itemIds is omitted, act on timeline (default) or clip')
 };
+const wordNumbers = z
+	.string()
+	.min(1)
+	.describe('Word numbers such as "20-24, 31"; with several recordings "take2.mp4: 20-24"');
 const sensitivity = z
 	.enum(CLEANUP_SENSITIVITIES)
 	.optional()
@@ -83,12 +93,23 @@ function needsWords(args: { itemIds?: readonly string[]; scope?: 'clip' | 'timel
 	return scopeWords(args).length > 0 || m.video_editor_speech_reason_no_transcript();
 }
 
-function cutResult(result: SpeechCutResult): EditorCommandResult<SpeechCutResult> {
+function cutResult(
+	result: SpeechCutResult
+): EditorCommandResult<SpeechCutResult & { seconds: number }> {
+	const seconds = sequenceSeconds();
 	if (result.removedSeconds <= 0)
-		return commandFailure('nothing', m.video_editor_speech_nothing_removed(), { tone: 'info' });
+		return {
+			ok: true,
+			...result,
+			seconds,
+			changed: false,
+			tone: 'info',
+			notice: m.video_editor_speech_nothing_removed()
+		};
 	return {
 		ok: true,
 		...result,
+		seconds,
 		changed: true,
 		undoable: true,
 		tone: 'success',
@@ -138,7 +159,7 @@ export const speechCommands = [
 		label: m.video_editor_speech_transcribe,
 		scope: 'global',
 		description:
-			'Transcribe spoken words locally for itemIds or scope (clip or timeline, default timeline) using Whisper. Optional model, ISO language (empty auto-detects), captions (also create caption layers) and force (re-run). Returns transcribed count and missingSeconds.',
+			'Transcribe spoken words locally for itemIds or scope (clip or timeline, default timeline) using Whisper. Optional model, ISO language (empty auto-detects), captions (also create caption layers) and force (re-run). Returns every word with its number.',
 		keywords: ['voice', 'speech to text', 'whisper', 'stt', 'transcript', 'subtitles'],
 		args: z.object({
 			...scopeShape,
@@ -161,7 +182,7 @@ export const speechCommands = [
 				.describe('Re-transcribe even if a transcript already exists; default false')
 		}),
 		enabled: (_ctx, args) => scopeClips(args).length > 0 || m.video_editor_speech_no_clips(),
-		run: async (_ctx, args) => {
+		run: async (ctx, args) => {
 			const language = args.language ?? editorSettings.defaultTranscriptionLanguage;
 			const outcome = await transcribeSpeech({
 				clipIds: scopeClips(args),
@@ -177,9 +198,11 @@ export const speechCommands = [
 				return commandFailure(outcome.code, outcome.message, {
 					silent: outcome.code === 'aborted'
 				});
+			if (ctx.source === 'agent') await loadNumberedWords();
 			// Missing speech is never reported as success; the panel shows the same notice.
 			return {
 				ok: true,
+				...(ctx.source === 'agent' && numberedTranscript({ clipIds: scopeClips(args) })),
 				transcribed: outcome.transcribed,
 				missingSeconds: outcome.missingSeconds,
 				changed: true,
@@ -199,15 +222,12 @@ export const speechCommands = [
 		label: m.video_editor_speech_delete,
 		scope: 'global',
 		description:
-			'Cut spoken words from clips by wordIds, a text phrase (occurrence first or all, default first), or timeline startSeconds/endSeconds, rippling later clips left to close gaps. Requires transcripts; returns removedSeconds and removedCount.',
+			'Cut spoken words by their numbers (words: "20-24, 31"), a text phrase (occurrence first or all), or timeline startSeconds/endSeconds, and close the gaps. Numbers never change after a cut. Returns removedSeconds and joins: the words that now meet at each cut.',
 		keywords: ['cut', 'delete speech', 'text based editing', 'ripple', 'transcript'],
 		args: z.object({
 			...scopeShape,
-			wordIds: z
-				.array(z.string().min(1))
-				.min(1)
-				.optional()
-				.describe('Word ids from transcript_inspect'),
+			words: wordNumbers.optional(),
+			wordIds: z.array(z.string().min(1)).min(1).optional().describe('Word ids; words is shorter'),
 			text: z.string().min(1).optional().describe('Spoken phrase to match and cut'),
 			occurrence: z
 				.enum(['first', 'all'])
@@ -217,17 +237,20 @@ export const speechCommands = [
 			endSeconds: z.number().positive().optional().describe('Timeline range end in seconds')
 		}),
 		// Agents may cut before any panel has loaded the transcripts.
-		prepare: () => loadTimelineTranscripts(),
+		prepare: (args) => (args.words ? loadNumberedWords() : loadTimelineTranscripts()),
 		enabled: (_ctx, args) => needsWords(args),
 		run: (_ctx, args) => {
-			const words = findSpeechWords(scopeWords(args), args);
+			const named = args.words ? numberedWords(args.words, scopeClips(args)) : null;
+			if (named?.ok === false) return commandFailure('no-words', named.message);
+			const words = named?.words ?? findSpeechWords(scopeWords(args), args);
 			if (words.length === 0)
 				return commandFailure('no-words', m.video_editor_speech_reason_no_words());
-			const seconds = wordsDurationSeconds(words);
-			const result = removeTranscriptWords(words);
+			const seconds = transcriptCutSeconds(words);
+			const { result, joins } = withNewJoins(() => removeTranscriptWords(words));
 			if (result.removedItemCount === 0)
 				return commandFailure('locked', m.video_editor_transcript_cut_unavailable());
-			return cutResult({ removedSeconds: seconds, removedCount: words.length });
+			const cut = cutResult({ removedSeconds: seconds, removedCount: words.length });
+			return cut.ok ? { ...cut, joins } : cut;
 		}
 	}),
 	defineEditorCommand({
@@ -235,14 +258,19 @@ export const speechCommands = [
 		label: m.video_editor_speech_correct,
 		scope: 'global',
 		description:
-			'Replace the transcript text for contiguous wordIds from one clip without cutting video or moving clips. Updates synced captions automatically.',
+			'Correct what the transcript says for neighbouring words (words: "36-37") without cutting video or moving clips. Updates synced captions. A text with more or fewer words renumbers the words after it, from the next request on.',
 		keywords: ['fix typo', 'edit transcript', 'spelling', 'subtitles', 'rename word'],
 		args: z.object({
-			wordIds: z.array(z.string().min(1)).min(1).describe('Word ids from one clip to rewrite'),
+			words: wordNumbers.optional(),
+			wordIds: z.array(z.string().min(1)).min(1).optional().describe('Word ids; words is shorter'),
 			text: z.string().trim().min(1).describe('Corrected replacement text')
 		}),
 		run: async (_ctx, args) => {
-			const words = findSpeechWords(timelineTranscript(), { wordIds: args.wordIds });
+			if (args.words) await loadNumberedWords();
+			const named = args.words ? numberedWords(args.words) : null;
+			if (named?.ok === false) return commandFailure('no-words', named.message);
+			const words =
+				named?.words ?? findSpeechWords(timelineTranscript(), { wordIds: args.wordIds });
 			if (words.length === 0)
 				return commandFailure('no-words', m.video_editor_speech_reason_no_words());
 			try {
@@ -251,7 +279,7 @@ export const speechCommands = [
 			} catch {
 				return commandFailure('failed', m.video_editor_transcript_correct_failed());
 			}
-			return { ok: true, changed: true };
+			return { ok: true, changed: true, ...correctedWords(words) };
 		}
 	}),
 	defineEditorCommand({

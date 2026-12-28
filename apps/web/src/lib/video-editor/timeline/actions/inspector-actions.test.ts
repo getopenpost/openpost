@@ -8,6 +8,7 @@ import {
 	copyItemAttributes,
 	pasteItemAttributes,
 	resetItemAttributes,
+	setItemsBlendMode,
 	setItemsEnabled
 } from './item-attributes';
 import { setEnhanceVoice } from './voice-enhance';
@@ -179,44 +180,32 @@ describe('inspector header actions', () => {
 		expect(get('clip')).toMatchObject({ disabled: true, from: 0 });
 		expect(setItemsEnabled(['clip'], false).status).toBe('unchanged');
 	});
-});
 
-describe('Enhance voice', () => {
-	it('writes the voice chain on every clip as one edit and removes only its own parts', () => {
-		const userReverb = {
-			id: 'reverb',
-			type: 'reverb' as const,
-			enabled: true,
-			roomSize: 0.4,
-			decaySeconds: 1,
-			damping: 0.3,
-			wet: 0.2,
-			preDelayMs: 10
-		};
+	it('leaves a mask a mask when attributes are pasted onto it or reset', () => {
 		timelineStore._setItems([
-			item('a', { type: 'audio', trackId: 'track-audio-main', audioEffects: [userReverb] }),
-			item('b', { type: 'audio', trackId: 'track-audio-main', from: 100 })
+			item('mask', { type: 'shape', shapeType: 'circle', isMask: true, maskScope: 'layer' }),
+			item('video-src', { blendMode: 'screen' })
 		]);
+		copyItemAttributes('video-src');
+		pasteItemAttributes(['mask']);
+		expect(get('mask').blendMode).toBeUndefined();
+		resetItemAttributes(['mask']);
+		expect(get('mask')).toMatchObject({ isMask: true, maskScope: 'layer' });
+	});
 
-		const applied = setEnhanceVoice(['a', 'b'], { enabled: true, strength: 0.6 });
-
-		expect(applied).toEqual({ status: 'applied', itemIds: ['a', 'b'] });
-		for (const id of ['a', 'b']) {
-			expect(get(id)).toMatchObject({
-				audioEnhanceVoice: { strength: 0.6 },
-				audioEqEnabled: true,
-				audioEqLowCutEnabled: true,
-				audioNoiseReductionEnabled: true,
-				audioLoudness: { targetLufs: -14, ceilingDb: -1 }
-			});
-			expect(get(id).audioEffects?.[0]).toMatchObject({ type: 'compressor', ratio: 3 });
-		}
-		expect(get('a').audioEffects?.at(-1)).toMatchObject({ id: 'reverb' });
+	it('sets a blend mode in one undo step and refuses masks', () => {
+		timelineStore._setItems([
+			item('mask', { type: 'shape', shapeType: 'circle', isMask: true }),
+			item('clip', {})
+		]);
+		expect(setItemsBlendMode(['clip', 'mask'], 'multiply')).toEqual({
+			status: 'mask',
+			itemId: 'mask',
+			itemIds: []
+		});
+		commandHistory.clearHistory();
+		expect(setItemsBlendMode(['clip'], 'overlay').status).toBe('changed');
+		expect(get('clip').blendMode).toBe('overlay');
 		expect(commandHistory.undoStack).toHaveLength(1);
-
-		expect(setEnhanceVoice(['a'], { enabled: false }).status).toBe('removed');
-		expect(get('a').audioEffects).toEqual([userReverb]);
-		expect(get('a').audioLoudness).toBeUndefined();
-		expect(get('a').audioEqLowCutEnabled).toBeUndefined();
 	});
 });

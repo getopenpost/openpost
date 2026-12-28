@@ -7071,6 +7071,7 @@
 	"accounts_instagram_choose_method": "Choose how to connect your Instagram account.",
 	"accounts_instagram_professional_required": "Requires a Business or Creator account.",
 	"accounts_instagram_direct": "Continue with Instagram",
+	"accounts_instagram_tester_hint": "If your Meta app is in development, accept the tester invite in Instagram first.",
 	"accounts_instagram_direct_description": "No Facebook Page needed.",
 	"accounts_instagram_facebook": "Continue with Facebook",
 	"accounts_instagram_facebook_description": "Choose an account from your business portfolio or a Page you manage.",

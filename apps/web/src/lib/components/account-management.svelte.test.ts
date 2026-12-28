@@ -166,6 +166,7 @@ it.each([
 
 async function openNetwork({
 	platform = 'instagram',
+	instanceAdmin = false,
 	authMode = 'oauth',
 	native = false,
 	available = true,
@@ -173,13 +174,14 @@ async function openNetwork({
 	readiness = native || managed ? 'healthy' : 'needs_configuration'
 }: {
 	platform?: string;
+	instanceAdmin?: boolean;
 	authMode?: string;
 	native?: boolean;
 	available?: boolean;
 	managed?: boolean;
 	readiness?: string;
 } = {}) {
-	const workspace = { ...setupWorkspace(), can_edit: false };
+	const workspace = { ...setupWorkspace(instanceAdmin), can_edit: false };
 	const onContinue = vi.fn();
 	const onConnected = vi.fn();
 	vi.spyOn(client, 'GET').mockImplementation(async (path) => {
@@ -339,10 +341,15 @@ it.each(['Instagram', 'Facebook'])('connects managed Instagram with %s Login', a
 		data: { auth_url: 'https://login.example/sign-in' },
 		response: new Response()
 	});
-	const { workspace } = await openNetwork({ managed: true, authMode: 'zernio' });
+	const { workspace } = await openNetwork({
+		managed: true,
+		authMode: 'zernio',
+		instanceAdmin: true
+	});
 	const dialog = page.getByRole('dialog', { name: 'Connect Instagram' });
 	await expect.element(dialog).toBeVisible();
 	expect(dialog.element().textContent).not.toContain('Zernio');
+	expect(dialog.element().textContent).not.toContain('tester invite');
 	await dialog.getByRole('button', { name: new RegExp(`Continue with ${network}`) }).click();
 	expect(post).toHaveBeenCalledWith(
 		'/accounts/zernio/connect',
@@ -368,7 +375,8 @@ it('explains a rate limit while connecting a managed account', async () => {
 });
 
 it('keeps native Instagram sign-in options when Zernio is unavailable', async () => {
-	await openNetwork({ native: true, available: false });
+	await openNetwork({ native: true, available: false, instanceAdmin: true });
+	await expect.element(page.getByText(/tester invite/)).toBeVisible();
 	await expect.element(page.getByRole('button', { name: /Continue with Instagram/ })).toBeEnabled();
 	await expect.element(page.getByRole('button', { name: /Continue with Facebook/ })).toBeEnabled();
 	await expect

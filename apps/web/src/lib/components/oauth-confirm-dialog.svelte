@@ -100,6 +100,10 @@
 										? m.accounts_instagram_direct_description()
 										: m.accounts_instagram_facebook_description()}
 								</span>
+								{#if direct && available && canConfigure && !managed}
+									<span class="block text-xs font-normal">{m.accounts_instagram_tester_hint()}</span
+									>
+								{/if}
 								{#if !available}
 									<span class="block text-xs">{m.accounts_instagram_method_unavailable()}</span>
 								{/if}

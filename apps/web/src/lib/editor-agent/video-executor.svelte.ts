@@ -1172,6 +1172,34 @@ function planAction(raw: unknown, index: number, refs: Set<string>): PlannedActi
 }
 
 /**
+ * Runs an agent's command and marks the history entries it adds, so the agent can undo them and
+ * never the person's. While a command waits the person can keep working, so entries added after
+ * that count only when nobody touched the page meanwhile.
+ */
+async function runAsAgent<T>(requestID: string, run: () => Promise<T>): Promise<T> {
+	const added = commandHistory.recordAdded();
+	const listening = new AbortController();
+	let touched = false;
+	let own = 0;
+	try {
+		const running = run();
+		own = added.entries.length;
+		for (const type of ['pointerdown', 'keydown', 'paste', 'drop'])
+			globalThis.window?.addEventListener(type, () => (touched = true), {
+				capture: true,
+				signal: listening.signal
+			});
+		return await running;
+	} finally {
+		listening.abort();
+		added.stop();
+		commandHistory.tag(touched ? added.entries.slice(0, own) : added.entries, {
+			agentRequest: requestID
+		});
+	}
+}
+
+/**
  * Runs one `video_edit` batch of up to 50 legacy actions or registry
  * commands, atomically and as one history entry tagged with the request.
  * Later actions use earlier results through `$<position>.<path>` (1-based)
@@ -1201,7 +1229,6 @@ async function runVideoBatch(
 		step.prepared = parseAgentCommandArgs(step.command, step.action.args, step.label);
 		await step.command.prepare(step.prepared);
 	}
-	const historyTop = commandHistory.undoStack.at(-1);
 	const record = (step: PlannedAction, index: number, result: Record<string, unknown>) => {
 		const entry: Record<string, unknown> = { index, kind: step.action.kind };
 		if (step.action.ref) entry.ref = step.action.ref;
@@ -1211,9 +1238,9 @@ async function runVideoBatch(
 	};
 	let results: Record<string, unknown>[];
 	if (exclusive?.command) {
-		const args = parseAgentCommandArgs(exclusive.command, exclusive.action.args, exclusive.label);
-		const result = await runAgentCommandAlone(exclusive.command, args, exclusive.label);
-		commandHistory.tagLatest(historyTop, { agentRequest: requestID });
+		const { command, action, label } = exclusive;
+		const args = parseAgentCommandArgs(command, action.args, label);
+		const result = await runAsAgent(requestID, () => runAgentCommandAlone(command, args, label));
 		results = [record(exclusive, 0, result)];
 	} else {
 		const review = editorSession.project?.review;
@@ -2085,40 +2112,44 @@ export async function handleVideoAgentRequest(
 					);
 				for (const id of ids) item(id);
 			};
-			const historyTop = commandHistory.undoStack.at(-1);
 			let changedIDs: string[];
 			if (entry.recipe.kind === 'transition') {
 				if (ids.length !== 2) invalid('Choose exactly two adjacent video items');
 				beforeCommit();
 				const recipe = entry.recipe;
-				changedIDs = execute('EDITOR_AGENT_EDIT', () => {
-					if (
-						!addTransition(ids[0]!, ids[1]!, 'crossfade', undefined, {
-							presentation: recipe.presentation,
-							direction: recipe.direction
-						})
-					)
-						invalid('These items cannot use this transition');
-					return ids;
-				});
+				changedIDs = execute(
+					'EDITOR_AGENT_EDIT',
+					() => {
+						if (
+							!addTransition(ids[0]!, ids[1]!, 'crossfade', undefined, {
+								presentation: recipe.presentation,
+								direction: recipe.direction
+							})
+						)
+							invalid('These items cannot use this transition');
+						return ids;
+					},
+					{ agentRequest: request.id }
+				);
 			} else {
-				changedIDs = await applyLibraryEntry(entry, {
-					selectedIds: ids,
-					origin: 'agent',
-					importAsset,
-					placement: args.track_id
-						? {
-								from: exactInteger(args.frame ?? timelineStore.currentFrame, 'frame'),
-								trackId: exactString(args.track_id, 'track_id')
-							}
-						: undefined,
-					beforeCommit
-				});
+				changedIDs = await runAsAgent(request.id, () =>
+					applyLibraryEntry(entry, {
+						selectedIds: ids,
+						origin: 'agent',
+						importAsset,
+						placement: args.track_id
+							? {
+									from: exactInteger(args.frame ?? timelineStore.currentFrame, 'frame'),
+									trackId: exactString(args.track_id, 'track_id')
+								}
+							: undefined,
+						beforeCommit
+					})
+				);
 			}
 			const nextRevision = await videoAgentRevision();
 			if (nextRevision !== revision) {
 				editorSession.scheduleAutosave();
-				commandHistory.tagLatest(historyTop, { agentRequest: request.id });
 				recordAgentChange(request.id, revision, nextRevision);
 			}
 			return {

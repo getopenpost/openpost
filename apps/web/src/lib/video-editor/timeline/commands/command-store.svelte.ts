@@ -14,6 +14,7 @@ class CommandHistory {
 	private activeContext = 'root';
 	private executing = false;
 	private readonly playheadListeners = new Set<(frame: number) => void>();
+	private readonly recorders = new Set<CommandEntry[]>();
 	private readonly contextHistory = new Map<
 		string,
 		{ undoStack: CommandEntry[]; redoStack: CommandEntry[] }
@@ -94,10 +95,9 @@ class CommandHistory {
 		afterSnapshot: TimelineSnapshot
 	): void {
 		const max = timelineStore.maxUndoHistory;
-		this.undoStack = [
-			...this.undoStack.slice(-(max - 1)),
-			{ command, beforeSnapshot, afterSnapshot, timestamp: Date.now() }
-		];
+		const entry = { command, beforeSnapshot, afterSnapshot, timestamp: Date.now() };
+		this.undoStack = [...this.undoStack.slice(-(max - 1)), entry];
+		for (const added of this.recorders) added.push(entry);
 		this.redoStack = [];
 	}
 
@@ -154,22 +154,33 @@ class CommandHistory {
 		this.contextHistory.delete(context);
 	}
 
-	/**
-	 * Adds payload to the newest undo entry when it is not `previous`, so the
-	 * author of an edit (an agent request) can find its entry after later
-	 * undo and redo. Returns whether an entry was tagged.
-	 */
-	tagLatest(
-		previous: CommandEntry | undefined,
-		payload: Record<string, CommandPayloadValue>
-	): boolean {
-		const entry = this.undoStack.at(-1);
-		if (!entry || entry === previous) return false;
-		this.undoStack = [
-			...this.undoStack.slice(0, -1),
-			{ ...entry, command: { ...entry.command, payload: { ...entry.command.payload, ...payload } } }
-		];
-		return true;
+	/** Collects the entries added from now until `stop`, in whichever sequence they are added. */
+	recordAdded(): { readonly entries: readonly CommandEntry[]; stop(): void } {
+		const entries: CommandEntry[] = [];
+		this.recorders.add(entries);
+		return { entries, stop: () => this.recorders.delete(entries) };
+	}
+
+	/** Adds payload to these entries, so the author of an edit can find them after undo and redo. */
+	tag(entries: readonly CommandEntry[], payload: Record<string, CommandPayloadValue>): void {
+		if (entries.length === 0) return;
+		const wanted = new Set(entries);
+		const tagged = (stack: CommandEntry[]) =>
+			stack.map((entry) =>
+				wanted.has(entry)
+					? {
+							...entry,
+							command: { ...entry.command, payload: { ...entry.command.payload, ...payload } }
+						}
+					: entry
+			);
+		this.undoStack = tagged(this.undoStack);
+		this.redoStack = tagged(this.redoStack);
+		for (const [context, { undoStack, redoStack }] of this.contextHistory)
+			this.contextHistory.set(context, {
+				undoStack: tagged(undoStack),
+				redoStack: tagged(redoStack)
+			});
 	}
 
 	getLastCommandType(): string | null {

@@ -68,6 +68,7 @@ A Claude Code that had never seen OpenPost got a recording with mistakes in it a
 - **Long videos still cost more with OpenPost.** It took twice as many requests. About eight of the 33 went to waiting for, stopping and restarting renders.
 - **A change is about as fast either way.** OpenPost renders one graphic again and exports in 2 to 4 seconds. The shell renders the whole video again: 55 seconds for the short one, 76 for the long one, and more the longer it gets.
 - **The cuts.** Both ways removed all 10 mistakes. OpenPost left up to 0.4 seconds of the removed words at each cut, and the shell did not. Word times from the speech model start 0.2 seconds late after a pause. That is fixed: the same calls on the same recordings now leave nothing.
+- **Recording edges.** Cutting the first or last word keeps the original lead-in or tail. A short gap without words is removed only when it sits between the selection and an earlier cut in the same recording. The time shown before deletion includes that gap.
 - **Look.** Equally good on the short video. On the long one the shell looked better: it gave every chart half the picture, where OpenPost used small cards. The page is firmer about that now, but no run has tested it.
 - **What only OpenPost gave.** Three moments to approve or leave a note, and a video that can still be changed by hand.
 

@@ -206,6 +206,9 @@ function ownProblemDetail(error: unknown): string | undefined {
 	if (typeof error !== 'object' || error === null) return undefined;
 	const status: unknown = 'status' in error ? error.status : undefined;
 	const detail: unknown = 'detail' in error ? error.detail : undefined;
+	if (status === 403 && detail === 'cross-site session request rejected') {
+		return m.error_reason_session_origin();
+	}
 	if (typeof status !== 'number' || !USER_DETAIL_STATUSES.has(status)) return undefined;
 	if (typeof detail !== 'string' || detail.trim() === '') return undefined;
 	const sentence = detail.trim();

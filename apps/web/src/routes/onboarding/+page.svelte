@@ -9,6 +9,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { client } from '#lib/api/client.ts';
+	import { apiProblem, toUserMessage, UserFacingError } from '#lib/errors.ts';
 	import { workspaceCreationAttempt } from '#lib/query/create-workspace.ts';
 	import type { AuthConfiguration } from '#lib/api/client.ts';
 	import {
@@ -198,10 +199,10 @@
 	/** Creates the workspace and its checkout. Checkout shows the plan and lets them change it. */
 	async function createWithCheckout() {
 		const choice = await resolvePurchaseChoice(page.url.searchParams);
-		if (!choice) throw new Error(m.purchase_choice_unavailable());
-		const { data, error } = await postWelcome(choice);
+		if (!choice) throw new UserFacingError(m.purchase_choice_unavailable());
+		const { data, error, response } = await postWelcome(choice);
 		if (error || !data?.workspace_id || !data.checkout.id) {
-			throw new Error(error?.detail || m.onboarding_create_failed());
+			throw apiProblem({ error, response });
 		}
 		return { choice, workspaceID: data.workspace_id, attemptID: data.checkout.id };
 	}
@@ -236,9 +237,9 @@
 		const isSameActor = () => Boolean(actorID) && get(auth).user?.id === actorID;
 		try {
 			if (!purchaseChoiceRequired) {
-				const { data, error } = await createWorkspace(actorID, name);
+				const { data, error, response } = await createWorkspace(actorID, name);
 				if (error || !data?.id) {
-					throw new Error(error?.detail || m.onboarding_create_failed());
+					throw apiProblem({ error, response });
 				}
 				if (!isSameActor()) return;
 				await invalidateWorkspaceInventory();
@@ -269,7 +270,7 @@
 			await goto(resolveAppPath(checkoutTarget(attemptID, choice)));
 		} catch (caught) {
 			if (isCurrentSubmission()) {
-				submitError = caught instanceof Error ? caught.message : m.onboarding_create_failed();
+				submitError = toUserMessage(caught, m.onboarding_create_failed());
 			}
 		} finally {
 			if (isCurrentSubmission()) isSubmitting = false;

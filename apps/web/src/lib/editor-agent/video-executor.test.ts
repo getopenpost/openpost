@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- Agent receipts are JSON records and TimelineItem uses shapeType; the tests read the fields the MCP contract names. */
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
@@ -411,6 +411,66 @@ it('undoes several agent edits in a row and stops at a change the person made', 
 	await step('editor_history_redo');
 	await step('editor_history_redo');
 	expect(timelineStore.tracks[0]).toMatchObject({ locked: true, muted: true });
+});
+
+describe('undo after a command that runs alone', () => {
+	const undo = async () =>
+		request('editor_history_undo', { expected_revision: await videoAgentRevision() });
+	async function runAlone(run: () => Promise<void> | void) {
+		const unregister = editorCommands.register([
+			defineEditorCommand({
+				id: 'test.alone',
+				label: () => 'Alone',
+				scope: 'timeline',
+				exclusive: true,
+				args: z.object({}),
+				run: async () => {
+					await run();
+					return { ok: true as const, changed: true };
+				}
+			})
+		]);
+		try {
+			return await edit([{ kind: 'test.alone', args: {} }]);
+		} finally {
+			unregister();
+		}
+	}
+
+	it('leaves the edits the person made in the sequence it switched to', async () => {
+		load([textItem({})]);
+		addMarker(12);
+		const other = createSequence('Hook B');
+		switchSequence(other);
+		await runAlone(() => void switchSequence(null));
+		await expect(undo()).rejects.toThrow(/the person/);
+		expect(timelineStore.markers).toHaveLength(1);
+	});
+
+	it('takes back what the command did after waiting', async () => {
+		load([textItem({})]);
+		await runAlone(async () => {
+			await Promise.resolve();
+			addMarker(2);
+			addMarker(4);
+		});
+		await undo();
+		await undo();
+		expect(timelineStore.markers).toHaveLength(0);
+	});
+
+	it('leaves edits the person made while the command was waiting', async () => {
+		const page = new EventTarget();
+		vi.stubGlobal('window', page);
+		load([textItem({})]);
+		await runAlone(async () => {
+			await Promise.resolve();
+			page.dispatchEvent(new Event('keydown'));
+			addMarker(9);
+		});
+		await expect(undo()).rejects.toThrow(/the person/);
+		expect(timelineStore.markers).toMatchObject([{ frame: 9 }]);
+	});
 });
 
 it('edits the current revision when none is named and still rejects a stale one', async () => {

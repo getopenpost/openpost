@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,6 +120,37 @@ func (d *ChatDiscord) Thread(ctx context.Context, starterID, name string) error 
 	}
 	// Include the founder so each new thread appears in their Discord sidebar.
 	return d.request(ctx, http.MethodPut, starterID+"/thread-members/"+d.founderID, nil, nil, nil)
+}
+
+type signupProfile struct {
+	name, username, email string
+	createdAt             time.Time
+}
+
+func (p signupProfile) person() sender {
+	person := sender{name: p.name, email: p.email}
+	if chatName(person) == "" {
+		person.name = p.username
+	}
+	return person
+}
+
+func (p signupProfile) notification(userID string, cfg Config) string {
+	name := chatName(p.person())
+	header := "**New Cloud signup**"
+	if name != "" {
+		header += " · " + discordwebhook.PlainText(name)
+	}
+	details := discordwebhook.CodeText(p.email)
+	if handle := chatName(sender{name: p.username, email: p.email}); handle != "" && !strings.EqualFold(handle, name) {
+		details += " · " + discordwebhook.CodeText("@"+handle)
+	}
+	joined := fmt.Sprintf("Joined <t:%d:f>", p.createdAt.Unix())
+	if cfg.OwnerInbox && strings.HasPrefix(cfg.PublicURL, "https://") {
+		customer := strings.TrimRight(cfg.PublicURL, "/") + "/settings?tab=owner&section=customers&user=" + url.QueryEscape(userID)
+		joined += " · [View customer](" + customer + ")"
+	}
+	return header + "\n" + details + "\n" + joined
 }
 
 func chatName(person sender) string {

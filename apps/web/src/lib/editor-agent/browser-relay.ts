@@ -253,6 +253,13 @@ export class EditorAgentOperationError extends Error {
 	}
 }
 
+/** `detail: "full"` asks for every field instead of the short lines a reply has by default. */
+export function wantsEverything(detail: unknown): boolean {
+	if (detail !== undefined && detail !== 'lines' && detail !== 'full')
+		throw new EditorAgentOperationError('invalid_operation', 'detail must be "lines" or "full"');
+	return detail === 'full';
+}
+
 export function editorCanonicalJSON(value: unknown): string {
 	return JSON.stringify(value, (_key, entry) =>
 		entry && typeof entry === 'object' && !Array.isArray(entry)

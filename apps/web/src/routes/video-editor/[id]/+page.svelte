@@ -227,7 +227,10 @@
 					revision: editorSession.loading ? undefined : await videoAgentRevision()
 				};
 			},
-			handle: (request) => handleAgentRequest(request, workspaceID, storage),
+			handle: async (request) => {
+				const { withShortIDs } = await import('#lib/editor-agent/short-ids.svelte.ts');
+				return withShortIDs(request, (whole) => handleAgentRequest(whole, workspaceID, storage));
+			},
 			onSession: (sessionID) => (agentSessionId = sessionID),
 			onStatus: shell.agent.onRelayStatus
 		});

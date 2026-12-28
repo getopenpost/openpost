@@ -20,9 +20,10 @@ import {
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 import {
-	loadTimelineTranscripts,
-	timelineTranscript
-} from '#lib/video-editor/transcript/timeline-transcript.svelte.ts';
+	loadNumberedWords,
+	numberedTranscript
+} from '#lib/video-editor/transcript/speech-workflow.svelte.ts';
+import { timelineTranscript } from '#lib/video-editor/transcript/timeline-transcript.svelte.ts';
 import { EditorAgentOperationError } from './browser-relay';
 
 type FieldRule = readonly (keyof TimelineItem)[] | RegExp;
@@ -241,27 +242,37 @@ export function inspectVideoItem(itemId: string, frame?: number) {
 	};
 }
 
-/** A page of transcript words in timeline order, with source seconds and sequence frames. */
+/** The words on the timeline by number, or with `full` every field of each word. */
 export async function inspectVideoTranscript(args: {
 	itemId?: string;
 	offset: number;
 	limit: number;
+	full: boolean;
 }): Promise<Record<string, unknown>> {
 	if (args.itemId && !timelineStore.itemById.has(args.itemId))
 		throw new EditorAgentOperationError(
 			'missing_target',
 			`Timeline item ${args.itemId} does not exist`
 		);
-	await loadTimelineTranscripts();
-	const words = timelineTranscript(args.itemId ? [args.itemId] : undefined);
+	await loadNumberedWords();
+	const scope = args.itemId ? [args.itemId] : undefined;
+	const words = timelineTranscript(scope);
+	const untranscribed = words.length === 0 && {
+		next_step: 'These clips have no words yet. Run speech.transcribe.'
+	};
+	if (!args.full)
+		return {
+			format: 'timeline seconds | number:word',
+			...numberedTranscript({ clipIds: scope, offset: args.offset, limit: args.limit }),
+			...untranscribed
+		};
 	return {
-		sequence_id: sequenceStore.activeSequenceId ?? 'root',
 		fps: timelineStore.fps,
 		word_count: words.length,
-		offset: args.offset,
-		has_more: args.offset + args.limit < words.length,
+		...(args.offset + args.limit < words.length && { next_offset: args.offset + args.limit }),
 		words: words.slice(args.offset, args.offset + args.limit).map((word) => ({
 			id: word.id,
+			number: word.number,
 			text: word.text,
 			item_id: word.sourceItemId,
 			media_id: word.mediaId,
@@ -270,10 +281,7 @@ export async function inspectVideoTranscript(args: {
 			timeline_start_frame: word.timelineStartFrame,
 			timeline_end_frame: word.timelineEndFrame
 		})),
-		cleanup:
-			'speech.suggestCleanup lists filler, pause and repeat candidates; speech.cleanup removes chosen ones',
-		untranscribed:
-			'Clips without words have no transcript yet; run speech.transcribe or media_analyze.'
+		...untranscribed
 	};
 }
 

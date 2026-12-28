@@ -157,10 +157,11 @@ export const checkTimelineCommand = defineEditorCommand({
 		return {
 			ok: true as const,
 			changed: false,
-			checked: report.checked,
 			count: report.count,
 			findings: report.findings.map(({ details: _details, ...rest }) => rest),
-			skipped: report.skipped.map(({ check, reason }) => ({ check, reason }))
+			...(report.skipped.length > 0 && {
+				skipped: report.skipped.map(({ check, reason }) => ({ check, reason }))
+			})
 		};
 	}
 });

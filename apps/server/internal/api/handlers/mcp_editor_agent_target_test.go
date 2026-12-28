@@ -1,13 +1,16 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/editorpreferences"
 	"github.com/uptrace/bun"
 )
 
@@ -229,5 +232,127 @@ func waitForFinishedJob(t *testing.T, operation string, args map[string]any) {
 	reply := called.(map[string]any)["structuredContent"].(map[string]any)["request"].(editorAgentReply)
 	if !strings.Contains(string(reply.Result), `"completed"`) {
 		t.Fatalf("reply = %s, want the finished job", reply.Result)
+	}
+}
+
+// browserStep is what a stand-in browser expects next and how it answers.
+type browserStep struct{ operation, answer string }
+
+// callWithBrowser calls a tool while a stand-in browser answers the steps in order.
+func callWithBrowser(t *testing.T, ctx context.Context, operation string, args map[string]any, steps ...browserStep) (result map[string]any, asked []string) {
+	t.Helper()
+	return callDatabaseWithBrowser(t, ctx, workflowHandlerDB(t), operation, args, steps...)
+}
+
+func callDatabaseWithBrowser(t *testing.T, ctx context.Context, db *bun.DB, operation string, args map[string]any, steps ...browserStep) (result map[string]any, asked []string) {
+	t.Helper()
+	relay := editoragent.NewRelay(db)
+	session := openEditor(t, relay, "user", "film", "video")
+	browser := make(chan error, 1)
+	go func() {
+		for _, step := range steps {
+			request, err := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
+			if err != nil || request == nil {
+				browser <- fmt.Errorf("waiting for %s: %v", step.operation, err)
+				return
+			}
+			if request.Operation != step.operation {
+				browser <- fmt.Errorf("browser was asked for %s, want %s", request.Operation, step.operation)
+				return
+			}
+			asked = append(asked, string(request.Arguments))
+			if err := relay.Respond(t.Context(), session.ID, "user", session.Epoch, request.ID, json.RawMessage(step.answer), json.RawMessage(`{}`), nil); err != nil {
+				browser <- err
+				return
+			}
+		}
+		browser <- nil
+	}()
+	called, rpcErr := (&MCPHandler{db: db}).callEditorAgentTool(ctx, "user", operation, args)
+	if rpcErr != nil {
+		t.Fatal(rpcErr.Message)
+	}
+	if err := <-browser; err != nil {
+		t.Fatal(err)
+	}
+	return editorReplyResult(called.(map[string]any)), asked
+}
+
+func TestEditorContextHoldsTheSavedRules(t *testing.T) {
+	t.Parallel()
+	saved := func(t *testing.T, db *bun.DB) {
+		for rule, enabled := range map[string]bool{"Prices in green.": true, "An old rule.": false} {
+			preference := editorpreferences.Preference{EditorKind: "video", Rule: rule, SourceInstruction: rule, Enabled: enabled}
+			if _, err := editorpreferences.NewService(db).SavePreference(t.Context(), "ws", "user", preference, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	answer := browserStep{"editor_context", `{"project_id":"film","editor_kind":"video"}`}
+	db := workflowHandlerDB(t)
+	if result, _ := callDatabaseWithBrowser(t, t.Context(), db, "editor_context", map[string]any{}, answer); result["rules"] != nil {
+		t.Fatalf("result = %v, want no rules yet", result)
+	}
+	saved(t, db)
+	result, _ := callDatabaseWithBrowser(t, t.Context(), db, "editor_context", map[string]any{}, answer)
+	if rules, _ := json.Marshal(result["rules"]); string(rules) != `["Prices in green."]` || result["project_id"] != "film" {
+		t.Fatalf("result = %v, want the rule that is on", result)
+	}
+}
+
+func fromCLI(t *testing.T) context.Context {
+	t.Helper()
+	return context.WithValue(t.Context(), mcpOpenPostCLIContextKey{}, true)
+}
+
+func TestExportStartReturnsTheFileOfAShortExport(t *testing.T) {
+	t.Parallel()
+	running := browserStep{"export_start", `{"status":"running","export_id":"job"}`}
+	result, asked := callWithBrowser(t, t.Context(), "export_start", map[string]any{"format": "mp4"},
+		running, browserStep{"export_status", `{"status":"completed","saved_path":"exports/film.mp4"}`})
+	if result["saved_path"] != "exports/film.mp4" || !strings.Contains(asked[1], `"export_id": "job"`) && !strings.Contains(asked[1], `"export_id":"job"`) {
+		t.Fatalf("result = %v after asking %v", result, asked)
+	}
+	// The CLI draws its own progress, so it needs the first answer at once.
+	if result, _ = callWithBrowser(t, fromCLI(t), "export_start", map[string]any{"format": "mp4"}, running); result["status"] != "running" {
+		t.Fatalf("CLI result = %v, want the running job", result)
+	}
+}
+
+func TestAnEditThatAsksForReviewReturnsTheAnswer(t *testing.T) {
+	t.Parallel()
+	ask := func() map[string]any {
+		return map[string]any{"actions": []any{map[string]any{"kind": "review.request", "args": map[string]any{"stage": "cut"}}}}
+	}
+	result, _ := callWithBrowser(t, t.Context(), "video_edit", ask(),
+		browserStep{"video_edit", `{"status":"committed","results":[{"stage":"cut"}]}`},
+		browserStep{"review_inspect", `{"status":"waiting"}`},
+		browserStep{"review_inspect", `{"status":"approved","next_step":"Place the stills."}`})
+	review, _ := result["review"].(map[string]any)
+	if result["status"] != "committed" || review["status"] != "approved" {
+		t.Fatalf("result = %v, want the edit with the answer", result)
+	}
+	// Nothing was asked when the edit stopped before it.
+	stopped, _ := callWithBrowser(t, t.Context(), "video_edit", ask(), browserStep{"video_edit", `{"status":"stopped"}`})
+	if _, asked := stopped["review"]; asked {
+		t.Fatalf("result = %v, want no review", stopped)
+	}
+}
+
+func TestOnlyTheCLIReadsWholeCommandSchemas(t *testing.T) {
+	t.Parallel()
+	lookUp := func(ctx context.Context, args map[string]any) string {
+		args["kind"] = "command"
+		_, asked := callWithBrowser(t, ctx, "editor_reference", args, browserStep{"editor_commands", `{"commands":[]}`})
+		return asked[0]
+	}
+	if asked := lookUp(t.Context(), map[string]any{}); strings.Contains(asked, "detail") {
+		t.Fatalf("an agent asked for %s", asked)
+	}
+	if asked := lookUp(t.Context(), map[string]any{"detail": "full"}); !strings.Contains(asked, "full") {
+		t.Fatalf("detail was lost: %s", asked)
+	}
+	if asked := lookUp(fromCLI(t), map[string]any{}); !strings.Contains(asked, "full") {
+		t.Fatalf("the CLI asked for %s", asked)
 	}
 }

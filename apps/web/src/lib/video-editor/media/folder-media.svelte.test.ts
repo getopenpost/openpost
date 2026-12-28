@@ -217,7 +217,7 @@ describe('agent connected-folder commands via video_edit', () => {
 			id: crypto.randomUUID(),
 			operation: 'editor_commands',
 			status: 'running',
-			arguments: { query: 'folder', offset: 0, limit: 20 }
+			arguments: { query: 'folder', detail: 'full' }
 		});
 		const commands = response.commands as Array<{ id: string; exclusive: boolean }>;
 		const byId = new Map(commands.map((entry) => [entry.id, entry]));
@@ -266,6 +266,18 @@ describe('agent connected-folder commands via video_edit', () => {
 			['raw/clip.mp4', 'video'],
 			['thumbs/cover.png', 'image']
 		]);
+
+		// The first call of an agent already names the files it can use.
+		const context = (storage: 'local' | 'cloud') =>
+			handleVideoAgentRequest(
+				{ id: crypto.randomUUID(), operation: 'editor_context', status: 'running', arguments: {} },
+				{ storage }
+			);
+		expect((await context('local')).folder).toEqual({
+			name: folderName,
+			files: ['audio/theme.wav', 'raw/clip.mp4', 'thumbs/cover.png']
+		});
+		expect(await context('cloud')).not.toHaveProperty('folder');
 
 		// Deep nesting past depth 6 triggers truncation through the real video_edit command.
 		await writeFile('d1/d2/d3/d4/d5/d6/d7/deep.mp4', new Uint8Array([1]));

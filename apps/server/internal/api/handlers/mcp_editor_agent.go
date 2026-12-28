@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/editorpreferences"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
@@ -24,6 +25,12 @@ const editorStoryboardMaxRanges = 10
 
 // editorExportMaxWaitSeconds stays below the 60 second tool timeout common in MCP clients.
 const editorExportMaxWaitSeconds = 50
+
+// editorRequestWait is how long a call waits for the browser before it says the work goes on.
+const editorRequestWait = 12 * time.Second
+
+// editorEditWait is that for an edit, which can hold slow commands such as a transcription.
+const editorEditWait = editorExportMaxWaitSeconds * time.Second
 
 // editorAnalysisWait leaves room for the last browser reply within that timeout.
 const editorAnalysisWait = 35 * time.Second
@@ -352,8 +359,9 @@ func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields["page_ids"] = map[string]any{"type": "array", "minItems": 1, "maxItems": 35, "items": map[string]any{"type": "string", "minLength": 1}, "description": "Image Editor pages to export, one file each."}
 	fields["all_pages"] = map[string]any{"type": "boolean", "description": "Image Editor: export every page, one file each. The result lists files with page_id and media_id in page order."}
 	fields["destination"] = map[string]any{"type": "string", "enum": []string{"workspace_media", "project"}, "description": "Video only. project saves the file in the project's export storage, which for a project on this device is its exports folder. workspace_media also uploads it to Workspace Media and returns media_id for attaching to a Post. Defaults to project for projects on this device and workspace_media for cloud projects."}
+	fields["wait_seconds"] = map[string]any{"type": "integer", "minimum": 0, "maximum": editorExportMaxWaitSeconds, "default": editorExportMaxWaitSeconds, "description": "Wait this long for the file before replying. A longer export goes on; follow it with export_status."}
 	return editorAgentTool("export_start", "Export editor result",
-		"Start an asynchronous export of the exact authored revision and return its export_id. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. A completed export_status result carries saved_path and file_name, and media_id for Workspace Media exports. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
+		"Export the exact authored revision and return the saved file, or its export_id while it is still running. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. The finished result carries saved_path and file_name, and media_id for Workspace Media exports. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.",
 		mcpOperationExecute, fields, "format")
 }
 
@@ -507,8 +515,9 @@ func editorAgentBatchAction() map[string]any {
 func mcpVideoEditTool() mcpOperationDefinition {
 	fields := editorAgentEditFields(nil, 50)
 	fields["actions"].(map[string]any)["items"] = editorAgentBatchAction()
+	fields["preview"] = map[string]any{"type": "boolean", "description": "Also return pictures of the middle and end of each changed clip."}
 	return editorAgentTool("video_edit", "Edit video in the open browser",
-		"Apply up to 50 atomic edits to the open Video Editor as one undoable step. Each action is a command {kind, args} (find commands with search_operations or editor_reference kind=command) or an original action {kind, target_id, value}. Reference earlier results with \"$1.id\" or ref. Pass stable IDs. Async and sequence-switching commands (captions.enable, speech.transcribe, speech.removeFillers, speech.shortenPauses, speech.removeRepeats, color.lut, media.importWorkspace, media.*Folder, sequence.create/switch/open) must be alone in their batch because they run asynchronously or switch sequences; send follow-up commands (such as captions.style after captions.enable) in a second call.",
+		"Run up to 50 edits in the open Video Editor, in order. Put a whole step in one list, slow commands included. Each action is a command {kind, args} (find them with search_operations) or an original action {kind, target_id, value}. \"$1.id\" is the result of action 1. A mistake changes nothing. If an action fails later, status is stopped: finished ones stay and next_step says what to send again.",
 		mcpOperationExecute, fields, "actions")
 }
 
@@ -603,13 +612,124 @@ func (h *MCPHandler) dispatchEditorAgentOperation(ctx context.Context, relay *ed
 		seconds, _ := args["wait_seconds"].(float64)
 		delete(args, "wait_seconds")
 		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, time.Duration(seconds)*time.Second)
+	case "export_start":
+		return startEditorExport(ctx, relay, workspaceID, userID, args)
+	case "video_edit":
+		return runVideoEdit(ctx, relay, workspaceID, userID, args)
 	case "audio_analyze", "media_parts", "media_overview":
 		return waitForEditorJob(ctx, relay, workspaceID, userID, operation, args, editorAnalysisWait)
 	}
 	if operation == "editor_context" {
-		delete(args, "editor_kind")
+		return h.editorContext(ctx, relay, workspaceID, userID, args)
 	}
 	return callConnectedEditorTool(ctx, relay, workspaceID, userID, operation, args)
+}
+
+// editorContext adds the rules the person saved, so an agent starts with one call.
+func (h *MCPHandler) editorContext(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
+	delete(args, "editor_kind")
+	reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "editor_context", args)
+	result := editorReplyResult(reply)
+	if rpcErr != nil || result == nil {
+		return reply, rpcErr
+	}
+	projectID, _ := result["project_id"].(string)
+	kind, _ := result["editor_kind"].(string)
+	kept, err := editorpreferences.NewService(h.db).Context(ctx, workspaceID, userID, projectID, kind, "")
+	if err != nil {
+		return nil, &mcpError{Code: -32603, Message: "could not read the saved rules"}
+	}
+	rules := []string{}
+	for _, rule := range kept.Preferences {
+		if rule.Enabled {
+			rules = append(rules, rule.Rule)
+		}
+	}
+	if len(rules) > 0 {
+		result["rules"] = rules
+		replaceEditorReplyResult(reply, result)
+	}
+	return reply, nil
+}
+
+// startEditorExport waits for a short export, so its file comes with the first reply.
+func startEditorExport(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
+	seconds := float64(editorExportMaxWaitSeconds)
+	if fromOpenPostCLI(ctx) {
+		// It shows the progress itself.
+		seconds = 0
+	}
+	if asked, ok := args["wait_seconds"].(float64); ok {
+		seconds = asked
+	}
+	delete(args, "wait_seconds")
+	deadline := time.Now().Add(time.Duration(seconds) * time.Second)
+	reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "export_start", args)
+	if rpcErr != nil || !editorJobRunning(reply) || !time.Now().Before(deadline) {
+		return reply, rpcErr
+	}
+	status := editorAgentTargetOf(args)
+	status["export_id"] = editorReplyResult(reply)["export_id"]
+	return waitForEditorJob(ctx, relay, workspaceID, userID, "export_status", status, time.Until(deadline))
+}
+
+// runVideoEdit gives slow commands time to finish. An edit that asks the person to look at the
+// video spends what is left on their answer.
+func runVideoEdit(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
+	deadline := time.Now().Add(editorEditWait)
+	reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "video_edit", args)
+	if rpcErr != nil || !editorEditAsksForReview(args) || !time.Now().Before(deadline) {
+		return reply, rpcErr
+	}
+	result := editorReplyResult(reply)
+	if result == nil || result["status"] == "stopped" {
+		return reply, nil
+	}
+	answer, rpcErr := waitForEditorJob(ctx, relay, workspaceID, userID, "review_inspect", editorAgentTargetOf(args), time.Until(deadline))
+	if rpcErr != nil {
+		return reply, nil
+	}
+	review, _ := answer.(map[string]any)
+	result["review"] = editorReplyResult(review)
+	replaceEditorReplyResult(reply, result)
+	return reply, nil
+}
+
+func replaceEditorReplyResult(reply, result map[string]any) {
+	structured, _ := reply["structuredContent"].(map[string]any)
+	request, _ := structured["request"].(editorAgentReply)
+	request.Result, _ = json.Marshal(result)
+	structured["request"] = request
+}
+
+func editorEditAsksForReview(args map[string]any) bool {
+	actions, _ := args["actions"].([]any)
+	return slices.ContainsFunc(actions, func(raw any) bool {
+		action, _ := raw.(map[string]any)
+		return action["kind"] == "review.request"
+	})
+}
+
+// editorAgentTargetOf keeps which editor a call is about, for a follow-up call.
+func editorAgentTargetOf(args map[string]any) map[string]any {
+	target := map[string]any{}
+	for _, field := range []string{"workspace_id", "session_id", "project_id"} {
+		if value, ok := args[field]; ok {
+			target[field] = value
+		}
+	}
+	return target
+}
+
+// editorReplyResult is what the browser answered, or nil while it has not finished.
+func editorReplyResult(reply map[string]any) map[string]any {
+	structured, _ := reply["structuredContent"].(map[string]any)
+	request, _ := structured["request"].(editorAgentReply)
+	var result map[string]any
+	if request.Status != "completed" || json.Unmarshal(request.Result, &result) != nil {
+		return nil
+	}
+	return result
 }
 
 func listEditorAgentSessions(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string) (any, *mcpError) {
@@ -693,13 +813,8 @@ func waitForEditorJob(ctx context.Context, relay *editoragent.Relay, workspaceID
 const editorReviewWaiting = "waiting"
 
 func editorJobRunning(reply map[string]any) bool {
-	structured, _ := reply["structuredContent"].(map[string]any)
-	request, _ := structured["request"].(editorAgentReply)
-	var job struct {
-		Status string `json:"status"`
-	}
-	return request.Status == "completed" && json.Unmarshal(request.Result, &job) == nil &&
-		(job.Status == "running" || job.Status == editorReviewWaiting)
+	status := editorReplyResult(reply)["status"]
+	return status == "running" || status == editorReviewWaiting
 }
 
 func editorAgentEditOperation(operation string) bool {
@@ -768,7 +883,11 @@ func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, work
 		return nil, editorAgentMCPError(err)
 	}
 	if request.Status == "queued" || request.Status == "leased" || request.Status == "cancel_requested" {
-		request, err = waitOrCancelEditorRequest(ctx, relay, request.ID, workspaceID, userID)
+		wait := editorRequestWait
+		if operation == "video_edit" {
+			wait = editorEditWait
+		}
+		request, err = waitOrCancelEditorRequest(ctx, relay, request.ID, workspaceID, userID, wait)
 		if err != nil {
 			return nil, editorAgentMCPError(err)
 		}
@@ -776,8 +895,8 @@ func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, work
 	return editorAgentRequestResult(request), nil
 }
 
-func waitOrCancelEditorRequest(ctx context.Context, relay *editoragent.Relay, requestID, workspaceID, userID string) (*editoragent.Request, error) {
-	request, err := relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
+func waitOrCancelEditorRequest(ctx context.Context, relay *editoragent.Relay, requestID, workspaceID, userID string, wait time.Duration) (*editoragent.Request, error) {
+	request, err := relay.Wait(ctx, requestID, workspaceID, userID, wait)
 	if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 		cancelCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_, _ = relay.Cancel(cancelCtx, requestID, workspaceID, userID)
@@ -834,7 +953,7 @@ func editorAgentRequestResult(request *editoragent.Request) map[string]any {
 		Result: editorAgentReplyField(request.Result), Error: editorAgentReplyField(request.Error),
 	}
 	if reply.pending() {
-		reply.NextStep = "The editor is still working. Call editor_job_status with this id as request_id and wait_seconds 50 to get the result."
+		reply.NextStep = fmt.Sprintf("The editor is still working. For the result, call editor_job_status, through query_operation, with {\"request_id\": %q, \"wait_seconds\": 50}.", reply.ID)
 		return editorAgentToolResult(map[string]any{"request": reply})
 	}
 	content := []mcpContent{}

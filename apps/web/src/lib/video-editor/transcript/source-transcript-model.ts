@@ -24,6 +24,8 @@ export interface TranscriptSourceWord {
 	/** Stable for the same clip and source word while neither changes. */
 	id: string;
 	mediaId: string;
+	/** Place in the recording's transcript, from 1. Cuts never change it. */
+	number: number;
 	/** The audio or video clip whose trim maps this word to the timeline. */
 	sourceItemId: string;
 	text: string;
@@ -72,14 +74,14 @@ export function forEachWordInSourceSpan(
 	words: readonly TranscriptWord[],
 	start: number,
 	end: number,
-	visit: (word: TranscriptWord) => void
+	visit: (word: TranscriptWord, index: number) => void
 ): void {
 	if (words.length === 0 || !(end > start)) return;
 	const index = getWordSpanIndex(words);
 	if (!index.sorted) {
 		for (let i = 0; i < words.length; i += 1) {
 			const word = words[i]!;
-			if (word.endSeconds > start && word.startSeconds < end) visit(word);
+			if (word.endSeconds > start && word.startSeconds < end) visit(word, i);
 		}
 		return;
 	}
@@ -95,7 +97,7 @@ export function forEachWordInSourceSpan(
 	for (let i = low; i < words.length; i += 1) {
 		const word = words[i]!;
 		if (word.startSeconds >= end) break;
-		if (word.endSeconds > start) visit(word);
+		if (word.endSeconds > start) visit(word, i);
 	}
 }
 
@@ -224,7 +226,7 @@ export function timelineTranscriptWords(
 		const span = getItemSourceSpanSeconds(item, timelineFps);
 		if (!mediaWords?.length || !span) continue;
 		const minClippedSpan = Math.abs(item.speed ?? 1) / timelineFps;
-		forEachWordInSourceSpan(mediaWords, span.start, span.end, (word) => {
+		forEachWordInSourceSpan(mediaWords, span.start, span.end, (word, index) => {
 			const start = Math.max(span.start, word.startSeconds);
 			const end = Math.min(span.end, word.endSeconds);
 			if (end <= start) return;
@@ -245,6 +247,7 @@ export function timelineTranscriptWords(
 			words.push({
 				id: `${item.id}:${Math.round(word.startSeconds * 1000)}`,
 				mediaId: item.mediaId!,
+				number: index + 1,
 				sourceItemId: item.id,
 				text: word.text,
 				start,

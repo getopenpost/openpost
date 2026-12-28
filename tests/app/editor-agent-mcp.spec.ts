@@ -858,10 +858,10 @@ test("MCP drives editor commands in batches and moves one tab across projects", 
     kind: "command",
     query: "track",
   });
-  const trackSet = commands.request.result.commands.find(
-    (entry: { id: string }) => entry.id === "track.set",
+  const trackSet = commands.request.result.commands.find((line: string) =>
+    line.startsWith("track.set:"),
   );
-  expect(trackSet.args_schema.properties.locked).toMatchObject({ type: "boolean" });
+  expect(trackSet).toContain("locked?: boolean");
   const guide = await mcpTool(request, token, "editor_reference", {
     workspace_id: workspace.id,
     editor_kind: "video",
@@ -1035,6 +1035,8 @@ test("MCP organises the connected folder, assembles from it and keeps moved clip
     kind: "recipe",
   });
   expect(help.entries[0].name).toBe("Organise the connected folder");
+  const start = await mcpTool(request, token, "editor_context", {});
+  expect(start.request.result.folder.files).toEqual(["IMG_0001.mp4", "IMG_0002.mp4"]);
   const listed = await command("media.listFolder", {});
   expect(listed.files.map((file: { path: string }) => file.path)).toEqual([
     "IMG_0001.mp4",

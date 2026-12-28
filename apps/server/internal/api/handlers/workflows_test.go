@@ -7,9 +7,9 @@ import (
 
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -26,7 +26,7 @@ func newTestWorkflowActions(publications *PublicationHandler) workflows.Actions 
 
 func workflowHandlerDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.New(t)
+	db := pgnotifytest.New(t)
 	now := time.Now().UTC()
 	for _, row := range []any{
 		&models.User{ID: "user", Email: "workflow-http@example.com", PasswordHash: "hash", CreatedAt: now},

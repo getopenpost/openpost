@@ -215,7 +215,10 @@ it('swaps several stills for their animations in one undo step', async () => {
 	const still = { type: 'image', sourceStart: undefined, sourceEnd: undefined } as const;
 	for (const id of ['price', 'plans']) {
 		mediaPool.upsert(makeMedia(id, { mimeType: 'image/png', fileName: `${id}.png` }), 'ready');
-		mediaPool.upsert(makeMedia(`${id}-moving`, { mimeType: 'video/webm' }), 'ready');
+		mediaPool.upsert(
+			makeMedia(`${id}-moving`, { mimeType: 'video/webm', fileName: `${id}.webm` }),
+			'ready'
+		);
 	}
 	timelineStore._setItems([
 		makeClip('a', { ...still, mediaId: 'price' }),
@@ -224,7 +227,7 @@ it('swaps several stills for their animations in one undo step', async () => {
 
 	await edit([
 		{ kind: 'clip.replaceMedia', args: { itemId: 'a', mediaId: 'price-moving' } },
-		{ kind: 'clip.replaceMedia', args: { itemId: 'b', mediaId: 'plans-moving' } }
+		{ kind: 'clip.replaceMedia', args: { itemId: 'b', mediaId: 'plans.webm' } }
 	]);
 
 	const clips = () =>
@@ -556,20 +559,12 @@ describe('freezeFrame, adjustment.add, upscale/smoothMotion batch, exclusivity a
 		expect(mediaTasks.count).toBe(0);
 	});
 
-	it('treats sequence.returnToParent as exclusive and speech.copyText as synchronous in batches', async () => {
+	it('runs sequence.returnToParent and speech.copyText in batches', async () => {
 		timelineStore._setItems([makeClip('c1')]);
-
-		await expect(
-			edit([
-				{ kind: 'sequence.returnToParent', args: {} },
-				{ kind: 'adjustment.add', args: { frame: 0 } }
-			])
-		).rejects.toThrow(/only action of its batch/i);
 
 		await edit([{ kind: 'sequence.returnToParent', args: {} }]);
 		expect(parentReturned).toBe(true);
 
-		// speech.copyText runs inside a multi-action batch without exclusivity error.
 		timelineStore._setItems([
 			makeClip('c1'),
 			{

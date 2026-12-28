@@ -14,10 +14,10 @@ import (
 // renamed must fail here instead of in someone's video.
 func TestMCPVideoWorkflowNamesOnlyRealToolsAndCommands(t *testing.T) {
 	t.Parallel()
-	commands := map[string]bool{}
+	commands := map[string]string{}
 	videoCommands, _ := mcpEmbeddedEditorCatalogs()
 	for _, command := range videoCommands {
-		commands[command.ID] = true
+		commands[command.ID] = command.Args
 	}
 	fields := []string{"wait_seconds", "next_step", "next_layer", "workspace_media", "media_id"}
 
@@ -29,29 +29,24 @@ func TestMCPVideoWorkflowNamesOnlyRealToolsAndCommands(t *testing.T) {
 		}
 		checked++
 		if strings.Contains(name, ".") {
-			require.True(t, commands[name], "%s is not a Video Editor command", name)
+			require.Contains(t, commands, name)
 			continue
 		}
 		_, exists := mcpOperationByName(name)
-		require.True(t, exists || name == mcpToolQuery || name == mcpToolExecute, "%s is not a tool", name)
+		require.True(t, exists || name == mcpToolSearch || name == mcpToolQuery || name == mcpToolExecute, "%s is not a tool", name)
 	}
 	require.Greater(t, checked, 15)
 
-	_, example, _ := strings.Cut(mcpVideoWorkflow, "```json\n")
-	example, _, _ = strings.Cut(example, "```")
-	batches := strings.Split(strings.TrimSpace(example), "\n")
-	require.Len(t, batches, 2)
-	for _, batch := range batches {
-		var call struct {
-			Actions []struct {
-				Kind string         `json:"kind"`
-				Args map[string]any `json:"args"`
-			} `json:"actions"`
+	// The commands that are written out, with the arguments the page gives them.
+	written := regexp.MustCompile(`(?m)^([a-z]+\.[A-Za-z]+) (\{.*\})$`).FindAllStringSubmatch(mcpVideoWorkflow, -1)
+	require.Len(t, written, 13)
+	for _, line := range written {
+		require.Contains(t, commands, line[1])
+		for _, argument := range regexp.MustCompile(`([A-Za-z]+): `).FindAllStringSubmatch(line[2], -1) {
+			require.Regexp(t, `\b`+argument[1]+`\??: `, commands[line[1]], "%s has no %s", line[1], argument[1])
 		}
-		require.NoError(t, json.Unmarshal([]byte(batch), &call))
-		require.Len(t, call.Actions, 1)
-		require.True(t, commands[call.Actions[0].Kind])
 	}
+	require.Less(t, len(mcpVideoWorkflow), 5_000, "every video pays for this page in every request after it is read")
 }
 
 // An agent finds the page with the call the connection instructions give it, or as a prompt.

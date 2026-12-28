@@ -289,6 +289,70 @@ export type PlanarKernel = {
 		shadowAlpha: number,
 		scratch: number
 	): void;
+	/** Tight non-zero bounding box of an 8-bit alpha plane into 4 i32s at `outRect`. Returns 1 if non-empty. */
+	alphaBounds8(
+		alpha: number,
+		stride: number,
+		width: number,
+		height: number,
+		outRect: number
+	): number;
+	/** Tight non-zero bounding box of a 16-bit alpha plane into 4 i32s at `outRect`. Returns 1 if non-empty. */
+	alphaBounds16(
+		alpha: number,
+		strideBytes: number,
+		width: number,
+		height: number,
+		outRect: number
+	): number;
+	/** Convert 8/10/12-bit 4:4:4+alpha active region to 8-bit 4:2:0+alpha with alpha-weighted chroma. */
+	convertI444AToI420A(
+		srcY: number,
+		srcU: number,
+		srcV: number,
+		srcA: number,
+		srcStrideBytes: number,
+		dstY: number,
+		dstU: number,
+		dstV: number,
+		dstA: number,
+		dstChromaA: number,
+		dstYStride: number,
+		dstCStride: number,
+		width: number,
+		height: number,
+		bitDepth: number
+	): void;
+	/** Multiply two 8-bit alpha masks: dst = round(a * b / 255). */
+	mulMasks(
+		a: number,
+		aStride: number,
+		b: number,
+		bStride: number,
+		dst: number,
+		dstStride: number,
+		width: number,
+		height: number
+	): void;
+	/** Separable premultiplied resample of an 8-bit plane and its 8-bit alpha plane. */
+	resamplePremul(
+		source: number,
+		srcAlpha: number,
+		srcStride: number,
+		srcHeight: number,
+		dstVal: number,
+		dstAlpha: number,
+		dstStride: number,
+		width: number,
+		height: number,
+		columnStarts: number,
+		columnWeights: number,
+		columnTaps: number,
+		rowStarts: number,
+		rowWeights: number,
+		rowTaps: number,
+		scratch: number
+	): void;
 };
 
 let compiled: WebAssembly.Module | undefined;

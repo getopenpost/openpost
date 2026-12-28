@@ -10,6 +10,7 @@ import type { TimelineItem, TimelineTrack } from '../project/types';
 import type { SourceRange } from '../timeline/source-range';
 import {
 	getItemSourceSpanSeconds,
+	getMediaSourceFps,
 	sourceSecondsToTimelineFrame
 } from '../timeline/utils/media-item-frames';
 import { protectRecordingRanges, selectedRecordingDuration } from './recording-review';
@@ -28,6 +29,9 @@ export const SPEECH_CLEANUP_KINDS: readonly SpeechCleanupKind[] = ['filler', 'pa
 
 /** What "Shorten pauses" leaves between words, in seconds. */
 export const SHORTENED_PAUSE_SECONDS = 0.3;
+
+/** A wordless rest beside a cut goes with its pause up to this length. A syllable is longer. */
+const CLIP_EDGE_SCRAP_SECONDS = 0.1;
 
 /** Shortest pause worth suggesting at each sensitivity. */
 const MIN_PAUSE_MS = {
@@ -56,6 +60,14 @@ export interface SpeechCleanupCandidate {
 	 * recording that an earlier cut split; `sourceItemId`, `start` and `end` are the first piece.
 	 */
 	parts: readonly CleanupPart[];
+	/** How a pause shares out the quiet it keeps, when it reaches an end of its clip. */
+	keptQuiet?: KeptQuiet;
+}
+
+/** Shares, from 0 to 1, of the kept quiet that stay at each end of a pause. */
+interface KeptQuiet {
+	start: number;
+	end: number;
 }
 
 export interface CleanupPart {
@@ -188,16 +200,18 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 			// No padding: shortening keeps its own breathing room on both sides.
 			settings: { minSilenceMs, paddingStartMs: 0, paddingEndMs: 0 }
 		});
-		for (const pause of pauses)
+		for (const pause of pauses) {
+			const { start, end } = span ? pauseToClipEdges(pause, span, item, fps, clipWords) : pause;
 			raw.push({
 				sourceItemId,
 				mediaId,
-				start: pause.start,
-				end: pause.end,
+				start,
+				end,
 				kind: 'pause',
 				text: '',
-				group: `${sourceItemId}:${pause.start}`
+				group: `${sourceItemId}:${start}`
 			});
+		}
 	}
 	for (const chain of recordingChains(grouped, byId, fps)) {
 		const [first] = chain;
@@ -284,6 +298,8 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 				sourceSecondsToTimelineFrame(item, range.end, fps)
 			];
 		});
+		const span =
+			kind === 'pause' ? getItemSourceSpanSeconds(byId.get(head.sourceItemId)!, fps) : null;
 		result[kind].push({
 			id: `${kind}:${head.sourceItemId}:${head.start.toFixed(3)}`,
 			kind,
@@ -294,7 +310,8 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 			text: head.text,
 			wordIds,
 			timelineFrame: Math.min(...frames),
-			parts: ranges.map(({ sourceItemId, start, end }) => ({ sourceItemId, start, end }))
+			parts: ranges.map(({ sourceItemId, start, end }) => ({ sourceItemId, start, end })),
+			...(span && { keptQuiet: keptQuiet(head, span, byId.get(head.sourceItemId)!, items) })
 		});
 	}
 	for (const kind of SPEECH_CLEANUP_KINDS)
@@ -303,17 +320,62 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 }
 
 /**
+ * A pause beside an earlier cut runs to the edge of its clip when only a scrap without words is
+ * left there. The signal and the words rarely agree on the exact frame a removed word began. Where
+ * the recording itself starts or ends nothing was removed, so a sound there stays.
+ */
+function pauseToClipEdges(
+	pause: SourceRange,
+	span: SourceRange,
+	item: TimelineItem,
+	fps: number,
+	words: readonly TranscriptSourceWord[]
+): SourceRange {
+	const isScrap = (start: number, end: number) =>
+		end - start < CLIP_EDGE_SCRAP_SECONDS &&
+		!words.some((word) => word.end > start + EPSILON && word.start < end - EPSILON);
+	const fileEnd = (item.sourceDuration ?? 0) / getMediaSourceFps(item, fps);
+	const cutBefore = span.start > EPSILON;
+	const cutAfter = span.end < fileEnd - EPSILON;
+	return {
+		start: cutBefore && isScrap(span.start, pause.start) ? span.start : pause.start,
+		end: cutAfter && isScrap(pause.end, span.end) ? span.end : pause.end
+	};
+}
+
+/**
+ * Quiet is kept beside speech only. At an end of its clip a pause has speech on one side: half the
+ * quiet stays there when another clip continues, all of it when the video starts or stops there.
+ */
+function keptQuiet(
+	pause: SourceRange,
+	span: SourceRange,
+	item: TimelineItem,
+	items: readonly TimelineItem[]
+): KeptQuiet {
+	const meets = (frame: number, edge: (other: TimelineItem) => number) =>
+		items.some((other) => other.trackId === item.trackId && edge(other) === frame);
+	const endFrame = (other: TimelineItem) => other.from + other.durationInFrames;
+	if (pause.end >= span.end - EPSILON)
+		return { start: meets(endFrame(item), (other) => other.from) ? 0.5 : 1, end: 0 };
+	if (pause.start <= span.start + EPSILON)
+		return { start: 0, end: meets(item.from, endFrame) ? 0.5 : 1 };
+	return { start: 0.5, end: 0.5 };
+}
+
+/**
  * The source range a cut removes for a candidate. A pause keeps `keepSeconds` of quiet, split
- * evenly around the cut, so speech never butts against speech; null when nothing would go.
+ * around the cut so speech never butts against speech; null when nothing would go.
  */
 export function cleanupCutRange(
 	candidate: SpeechCleanupCandidate,
 	keepSeconds = SHORTENED_PAUSE_SECONDS
 ): SourceRange | null {
 	if (candidate.kind !== 'pause') return { start: candidate.start, end: candidate.end };
-	const keep = Math.max(0, keepSeconds) / 2;
-	const start = candidate.start + keep;
-	const end = candidate.end - keep;
+	const keep = Math.max(0, keepSeconds);
+	const share = candidate.keptQuiet ?? { start: 0.5, end: 0.5 };
+	const start = candidate.start + keep * share.start;
+	const end = candidate.end - keep * share.end;
 	return end - start > 0.04 ? { start, end } : null;
 }
 

@@ -6,6 +6,7 @@ import {
 	editorAuthoredRevision,
 	editorCanonicalJSON,
 	type EditorAgentRequest,
+	wantsEverything,
 	withCurrentRevision
 } from './browser-relay';
 import { renderImageEditorPage } from '#lib/image-editor/static-renderer.ts';
@@ -36,6 +37,7 @@ import { compactImagePages } from './image-inspect';
 import { readImageAction } from './image-legacy-actions';
 import { handleImageProjectRequest } from './image-projects';
 import { renderImagePageSheet } from './image-sheet';
+import { commandLines } from './signature';
 
 interface ImageAgentChange {
 	before: string;
@@ -184,43 +186,26 @@ async function handleRequest(
 			if (!Number.isSafeInteger(offset) || offset < 0) invalid('offset must be 0 or more');
 			if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
 				invalid('limit must be from 1 to 100');
+			const page = entries
+				.slice(offset, offset + limit)
+				.map(({ id, description, args: schema }) => ({
+					id,
+					description,
+					args_schema: agentArgumentSchema(schema)
+				}));
 			return {
-				revision,
 				command_count: entries.length,
 				offset,
 				has_more: offset + limit < entries.length,
-				commands: entries
-					.slice(offset, offset + limit)
-					.map(({ id, description, args: schema }) => ({
-						id,
-						description,
-						args_schema: agentArgumentSchema(schema)
-					}))
-			};
-		}
-		case 'editor_reveal': {
-			const args = request.arguments;
-			if (args.project_id !== editor.id || args.expected_revision !== revision)
-				throw new EditorAgentOperationError('stale_revision', 'Reveal target or revision changed');
-			const pageID = stringValue(args.page_id, 'page_id');
-			const page = editor.document.pages.find((entry) => entry.id === pageID);
-			if (!page)
-				throw new EditorAgentOperationError('missing_target', `Page ${pageID} does not exist`);
-			if (args.layer_id !== undefined && !page.layers.some((entry) => entry.id === args.layer_id))
-				throw new EditorAgentOperationError(
-					'missing_target',
-					`Layer ${args.layer_id} does not exist on page ${pageID}`
-				);
-			editor.activePageID = pageID;
-			editor.selectedLayerIDs = [];
-			if (typeof args.layer_id === 'string') editor.selectLayer(args.layer_id);
-			editor.fitZoom();
-			return {
-				project_id: editor.id,
-				revision,
-				active_page_id: pageID,
-				selected_layer_id: args.layer_id ?? null,
-				view_state_only: true
+				commands: wantsEverything(args.detail)
+					? page
+					: commandLines(
+							page.map(({ id, description, args_schema }) => ({
+								id,
+								about: description,
+								args: args_schema
+							}))
+						)
 			};
 		}
 		case 'editor_history_inspect': {
@@ -304,16 +289,12 @@ async function handleRequest(
 			const args = request.arguments;
 			if (args.project_id !== editor.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
-			if (
-				args.format !== 'png' &&
-				args.format !== 'jpeg' &&
-				args.format !== 'webp' &&
-				args.format !== 'gif'
-			)
+			const format = args.format ?? 'png';
+			if (format !== 'png' && format !== 'jpeg' && format !== 'webp' && format !== 'gif')
 				invalid('Image export format must be png, jpeg, webp or gif');
 			const pageIDs = requestedPages(editor, args);
 			const document = JSON.parse(startingJSON) as NonNullable<typeof editor.document>;
-			document.export_defaults.format = args.format;
+			document.export_defaults.format = format;
 			const projectID = editor.id;
 			const workspaceID = editor.workspaceID;
 			return {

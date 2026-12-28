@@ -16,6 +16,7 @@ import type {
 	WipeDirection as TransitionDirection
 } from '../transitions/types';
 import type { CustomDefinition } from '../definitions/types';
+import type { ProjectReview } from '../review/types';
 import type { AudioEqFieldSource } from '../audio/audio-eq';
 import type { AudioEqSettings, AudioNoiseReductionFieldSource } from '../audio/types';
 import type { AudioPitchFieldSource } from '../audio/audio-pitch';
@@ -846,6 +847,8 @@ export interface TimelineItem
 	maskFeather?: number;
 	maskOpacity?: number;
 	maskInvert?: boolean;
+	/** `layer` clips only the next picture track below the mask. Absent clips every track below. */
+	maskScope?: 'layer';
 
 	// Subtitle items own the full cue list and render the active cue per frame
 	captionSource?: CaptionSource;
@@ -1073,6 +1076,8 @@ export interface Project {
 	definitions?: CustomDefinition[];
 	/** Reusable project-owned fonts, including their source file descriptors. */
 	fontAssets?: ProjectFontAsset[];
+	/** Notes and approvals people and agents exchange while they work. */
+	review?: ProjectReview;
 	/**
 	 * Root folder handle for the project's media files. Non-serializable —
 	 * stripped on save and re-attached from the handles registry on load.

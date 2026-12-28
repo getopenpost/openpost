@@ -34,6 +34,7 @@ const READS = new Set([
 	'timeline_inspect',
 	'item_inspect',
 	'transcript_inspect',
+	'review_inspect',
 	'media_library',
 	'media_search',
 	'media_inspect',
@@ -46,7 +47,7 @@ const READS = new Set([
 ]);
 /** Cuts and sound look the same in a still picture. */
 const UNSEEN =
-	/^(speech|audio|gap|marker|track|range|multicam|sync|clip\.(split|trim|move|speed|delete|remove|ripple))/;
+	/^(speech|audio|gap|marker|review|track|range|multicam|sync|clip\.(split|trim|move|speed|delete|remove|ripple))/;
 
 export interface ChatRequest {
 	turnID: string;

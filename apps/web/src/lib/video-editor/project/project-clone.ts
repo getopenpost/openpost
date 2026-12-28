@@ -1,4 +1,5 @@
 import { CURRENT_SCHEMA_VERSION } from './defaults';
+import type { ProjectReview } from '../review/types';
 import type {
 	AnimationPreset,
 	KeyframeProperty,
@@ -321,6 +322,31 @@ function remapPreset(
 	};
 }
 
+/** Notes and approvals point at sequences, clips and files, which all have new ids in a copy. */
+function remapReview(
+	review: ProjectReview,
+	maps: ProjectIdMaps,
+	mediaIdMap: ReadonlyMap<string, string>
+): ProjectReview {
+	const sequence = <T extends { sequenceId: string | null }>(entry: T): T => ({
+		...entry,
+		sequenceId: mapped(entry.sequenceId ?? undefined, maps.composition) ?? null
+	});
+	return {
+		notes: review.notes.map((note) => ({
+			...sequence(note),
+			...(note.anchor && {
+				anchor: {
+					...note.anchor,
+					itemId: mapped(note.anchor.itemId, maps.item) ?? note.anchor.itemId,
+					...(note.anchor.mediaId && { mediaId: mapped(note.anchor.mediaId, mediaIdMap) })
+				}
+			})
+		})),
+		requests: review.requests.map(sequence)
+	};
+}
+
 export function cloneProjectDocument(project: Project, options: CloneProjectOptions = {}): Project {
 	const createId = options.createId ?? (() => crypto.randomUUID());
 	const now = options.now ?? Date.now();
@@ -348,6 +374,7 @@ export function cloneProjectDocument(project: Project, options: CloneProjectOpti
 				remapComposition(composition, maps, mediaIdMap, createId)
 			)
 		};
+		if (cloned.review) cloned.review = remapReview(cloned.review, maps, mediaIdMap);
 	}
 
 	return {

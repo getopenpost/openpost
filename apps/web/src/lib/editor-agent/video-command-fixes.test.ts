@@ -211,6 +211,40 @@ afterEach(() => {
 	editorSelection.clear();
 });
 
+it('swaps several stills for their animations in one undo step', async () => {
+	const still = { type: 'image', sourceStart: undefined, sourceEnd: undefined } as const;
+	for (const id of ['price', 'plans']) {
+		mediaPool.upsert(makeMedia(id, { mimeType: 'image/png', fileName: `${id}.png` }), 'ready');
+		mediaPool.upsert(
+			makeMedia(`${id}-moving`, { mimeType: 'video/webm', fileName: `${id}.webm` }),
+			'ready'
+		);
+	}
+	timelineStore._setItems([
+		makeClip('a', { ...still, mediaId: 'price' }),
+		makeClip('b', { ...still, mediaId: 'plans', from: 60 })
+	]);
+
+	const receipt = await edit([
+		{ kind: 'clip.replaceMedia', args: { itemId: 'a', mediaId: 'price-moving' } },
+		{ kind: 'clip.replaceMedia', args: { itemId: 'b', mediaId: 'plans.webm' } }
+	]);
+	// The preview of an edit shows these clips.
+	expect(receipt.changed_ids).toEqual(['a', 'b']);
+
+	const clips = () =>
+		['a', 'b'].map((id) => {
+			const { type, mediaId, from, durationInFrames } = timelineStore.itemById.get(id)!;
+			return { type, mediaId, from, durationInFrames };
+		});
+	expect(clips()).toEqual([
+		{ type: 'video', mediaId: 'price-moving', from: 0, durationInFrames: 60 },
+		{ type: 'video', mediaId: 'plans-moving', from: 60, durationInFrames: 60 }
+	]);
+	commandHistory.undo();
+	expect(clips().map((clip) => clip.mediaId)).toEqual(['price', 'plans']);
+});
+
 describe('clip.trim extend, ripple, limits and special clip types', () => {
 	it('extends start and end outward up to available source and fails with limit frame past bounds', async () => {
 		timelineStore._setItems([
@@ -527,20 +561,12 @@ describe('freezeFrame, adjustment.add, upscale/smoothMotion batch, exclusivity a
 		expect(mediaTasks.count).toBe(0);
 	});
 
-	it('treats sequence.returnToParent as exclusive and speech.copyText as synchronous in batches', async () => {
+	it('runs sequence.returnToParent and speech.copyText in batches', async () => {
 		timelineStore._setItems([makeClip('c1')]);
-
-		await expect(
-			edit([
-				{ kind: 'sequence.returnToParent', args: {} },
-				{ kind: 'adjustment.add', args: { frame: 0 } }
-			])
-		).rejects.toThrow(/only action of its batch/i);
 
 		await edit([{ kind: 'sequence.returnToParent', args: {} }]);
 		expect(parentReturned).toBe(true);
 
-		// speech.copyText runs inside a multi-action batch without exclusivity error.
 		timelineStore._setItems([
 			makeClip('c1'),
 			{

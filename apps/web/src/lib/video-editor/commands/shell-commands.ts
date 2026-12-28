@@ -8,9 +8,10 @@ import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
+import { reviewStore } from '../review/review-store.svelte';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { mediaPool } from '../media/pool.svelte';
+import { resolveProjectMediaRef } from '../media/resolve-media-ref';
 import { replaceClipMedia } from '../timeline/actions/replace-clip-media';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { renameSequence } from '../sequences/sequence-actions';
@@ -35,6 +36,14 @@ function needsItem(itemId: string | undefined): true | string {
 	return selectedItem(itemId) !== null || m.video_editor_command_reason_select_clip();
 }
 
+function replaceClip(itemId: string, reference: string) {
+	const found = resolveProjectMediaRef(reference);
+	if (!found.media) return commandFailure('missing', found.problem);
+	const updated = replaceClipMedia(itemId, found.media);
+	if (!updated) return commandFailure('rejected', m.video_editor_clip_replace_refused());
+	return { ok: true as const, changed: true, updated };
+}
+
 function ok() {
 	return { ok: true as const };
 }
@@ -56,6 +65,27 @@ export function createShellCommands(shell: EditorShell) {
 		});
 
 	return [
+		defineEditorCommand({
+			id: 'review.compose',
+			agent: false,
+			label: m.people_note_add,
+			scope: 'global',
+			keys: ['n'],
+			keywords: ['review', 'feedback', 'comment'],
+			args: noArgs,
+			enabled: () =>
+				(shell.env.project !== null && !editorSession.quickTrim) ||
+				m.video_editor_command_reason_unavailable(),
+			run: () => {
+				shell.changeWorkspace('edit');
+				reviewStore.holdMoment();
+				reviewStore.drawing = false;
+				reviewStore.selectedId = null;
+				reviewStore.focusComposer = true;
+				layout.showLeftPanel('notes');
+				return ok();
+			}
+		}),
 		defineEditorCommand({
 			id: 'project.save',
 			agent: false,
@@ -601,31 +631,33 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.video_editor_clip_replace_media,
 			scope: 'timeline',
 			description:
-				'Play other media of the same kind (mediaId) in clip itemId from its start. Position, look, effects, animation, transitions and hidden areas stay; click zooms, Steady and speed curves go. The clip keeps its length unless the media is shorter. Returns updated ids.',
+				'Play other media (mediaId) in clip itemId from its start; any visual kind (image, video, lottie) can replace any other, audio stays audio. Keeps place, look, effects, animation, fades, transitions and hidden areas; shortens only if new media is shorter. Returns updated ids.',
 			keywords: ['swap', 'change file', 'new recording', 'template', 'reuse', 'next video'],
 			args: itemArgs.extend({
-				mediaId: z.string().min(1).optional().describe('Project media id to play; required')
+				mediaId: z
+					.string()
+					.min(1)
+					.optional()
+					.describe('What to play: file name, folder path or media id; required')
 			}),
 			enabled: (_ctx, args) => needsItem(args.itemId),
-			run: async (ctx, args) => {
+			// Only the file picker waits, so an agent can replace many clips in one batch.
+			run: (ctx, args) => {
 				const itemId = selectedItem(args.itemId);
 				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
-				if (!args.mediaId && ctx.source === 'agent')
+				if (args.mediaId) return replaceClip(itemId, args.mediaId);
+				if (ctx.source === 'agent')
 					return commandFailure('missing', 'Pass mediaId, the project media to play');
-				try {
-					const mediaId = args.mediaId ?? (await shell.imports.importFromPicker())[0];
-					const media = mediaId ? mediaPool.get(mediaId) : undefined;
-					if (!media) return commandFailure('aborted', 'aborted', { silent: !args.mediaId });
-					const updated = replaceClipMedia(itemId, media);
-					if (!updated) return commandFailure('rejected', m.video_editor_clip_replace_refused());
-					return { ok: true as const, changed: true, updated };
-				} catch (error) {
-					if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
-					return commandFailure(
-						'failed',
-						toUserMessage(error, m.video_editor_media_import_failed())
-					);
-				}
+				return shell.imports.importFromPicker().then(
+					([mediaId]) =>
+						mediaId
+							? replaceClip(itemId, mediaId)
+							: commandFailure('aborted', 'aborted', { silent: true }),
+					(error) =>
+						isAbortError(error)
+							? commandFailure('aborted', 'aborted', { silent: true })
+							: commandFailure('failed', toUserMessage(error, m.video_editor_media_import_failed()))
+				);
 			}
 		}),
 		defineEditorCommand({

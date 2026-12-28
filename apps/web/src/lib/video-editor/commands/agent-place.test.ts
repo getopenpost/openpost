@@ -218,33 +218,25 @@ describe('timeline.place', () => {
 
 		expect(res.ok).toBe(true);
 		if (!res.ok) return;
-		expect(res.count).toBe(4);
+		expect(res.itemIds).toHaveLength(4);
 		expect(res.entries[0]).toMatchObject({
 			start: 0,
 			end: 5,
-			start_frame: 0,
-			end_frame: 150,
 			track: 'V1'
 		});
 		expect(res.entries[1]).toMatchObject({
 			start: 4,
 			end: 7,
-			start_frame: 120,
-			end_frame: 210,
 			track: 'V2'
 		});
 		expect(res.entries[2]).toMatchObject({
 			start: 0,
 			end: 8,
-			start_frame: 0,
-			end_frame: 240,
 			track: 'A1'
 		});
 		expect(res.entries[3]).toMatchObject({
 			start: 5,
 			end: 9,
-			start_frame: 150,
-			end_frame: 270,
 			track: 'V1'
 		});
 
@@ -1021,8 +1013,6 @@ describe('export receipt time map and export.mapTime', () => {
 		expect(mapped.ranges?.[0]).toMatchObject({
 			status: 'mapped',
 			item_id: bodyId,
-			start_frame: 75,
-			end_frame: 225,
 			note: 'tighten this'
 		});
 	});

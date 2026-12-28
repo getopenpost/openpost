@@ -53,7 +53,7 @@ const longPollMs = 25_000;
  * Read-only wait operations that may run alongside the main request loop so
  * follow-up calls like `export_cancel` are leased and answered immediately.
  */
-const concurrentWaitOperations = new Set(['export_status']);
+const concurrentWaitOperations = new Set(['export_status', 'review_inspect']);
 /**
  * Identifies this page load. When the tab opens another project it registers
  * with the same id, so it keeps its relay session and the agent's queued requests.
@@ -251,6 +251,13 @@ export class EditorAgentOperationError extends Error {
 	) {
 		super(message);
 	}
+}
+
+/** `detail: "full"` asks for every field instead of the short lines a reply has by default. */
+export function wantsEverything(detail: unknown): boolean {
+	if (detail !== undefined && detail !== 'lines' && detail !== 'full')
+		throw new EditorAgentOperationError('invalid_operation', 'detail must be "lines" or "full"');
+	return detail === 'full';
 }
 
 export function editorCanonicalJSON(value: unknown): string {

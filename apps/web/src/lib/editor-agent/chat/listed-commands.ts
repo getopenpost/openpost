@@ -2,15 +2,9 @@
  * The commands a request most often needs, listed for the model so a simple
  * edit takes one answer. The rest are found by search.
  */
-import type { ArgumentSchema } from '../argument-schema';
-import { createSignatures } from './signature';
+import { commandLines, type DescribedCommand } from '../signature';
 
-export interface ChatCommand {
-	id: string;
-	about: string;
-	exclusive?: boolean;
-	args: ArgumentSchema;
-}
+export type ChatCommand = DescribedCommand;
 
 export type ChatSelectionKind = 'text' | 'picture' | 'shape' | 'video' | 'audio';
 
@@ -97,17 +91,7 @@ export const CHOSEN_COMMANDS = {
 
 function lines(commands: readonly ChatCommand[], ids: readonly string[]): string {
 	const byID = new Map(commands.map((command) => [command.id, command]));
-	const signatures = createSignatures();
-	const listed = ids.flatMap((id) => {
-		const command = byID.get(id);
-		if (!command) return [];
-		const about = command.about.replace(/\s*Example args?:.*$/s, '').trim();
-		return [
-			`${id}${command.exclusive ? ' (alone)' : ''}: ${about} ${signatures.line(command.args)}`
-		];
-	});
-	const shared = signatures.shared();
-	return [...listed, ...(shared ? [shared] : [])].join('\n');
+	return commandLines(ids.flatMap((id) => byID.get(id) ?? [])).join('\n');
 }
 
 /** The same for every request, so providers can keep it cached. */

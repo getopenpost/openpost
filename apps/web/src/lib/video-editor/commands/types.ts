@@ -133,7 +133,7 @@ export interface EditorCommand<
 	/** Extra search words people use that do not appear in the id, label or description. */
 	keywords?: readonly string[];
 	/**
-	 * The command must be the only action of an agent batch: it switches the
+	 * The command runs as a step of its own in an agent batch: it switches the
 	 * active sequence, or `run` returns a Promise without being declared
 	 * `async` (an `async run` counts as exclusive already). It records its own history.
 	 */

@@ -30,6 +30,7 @@ import type {
 } from '../../project/types';
 import { captionTimelineOffset } from '../../transcript/caption-source-mapping';
 import { prepareTransitionBlends } from '../../media/render-plan';
+import { buildShapeMaskTrackIndex, type ShapeMaskTrackIndex } from '../../shapes/masks';
 import type { AudioEncodeJob } from '../../media/export-audio';
 import {
 	KEY_FRAME_SECONDS,
@@ -52,6 +53,7 @@ export const IGNORED_PROJECT_FIELDS: ReadonlySet<string> = new Set([
 	'snapCutsToKeyframes',
 	'quickTrim',
 	'animationPresets',
+	'review',
 	'rootFolderHandle',
 	'rootFolderName',
 	'timeline'
@@ -231,6 +233,7 @@ export interface VideoFingerprintContext {
 	mediaById: ReadonlyMap<string, MediaMetadata>;
 	trackById: ReadonlyMap<string, TimelineTrack>;
 	sortedTracks: readonly TimelineTrack[];
+	maskTrackIndex: ShapeMaskTrackIndex;
 	itemsById: ReadonlyMap<string, TimelineItem>;
 	/** Place in the document, which decides who is on top among items of one track. */
 	positionById: ReadonlyMap<string, number>;
@@ -649,6 +652,7 @@ function normalizeMediaEntry(media: MediaMetadata): Record<string, unknown> {
 interface PrecomputedGraphIndex {
 	trackById: ReadonlyMap<string, TimelineTrack>;
 	sortedTracks: readonly TimelineTrack[];
+	maskTrackIndex: ShapeMaskTrackIndex;
 	itemsById: ReadonlyMap<string, TimelineItem>;
 	/** Place in the document, which decides who is on top among items of one track. */
 	positionById: ReadonlyMap<string, number>;
@@ -670,6 +674,7 @@ function buildGraphIndex(
 ): PrecomputedGraphIndex {
 	const trackById = new Map(tracks.map((t) => [t.id, t]));
 	const sortedTracks = [...tracks].sort((a, b) => a.order - b.order);
+	const maskTrackIndex = buildShapeMaskTrackIndex(tracks);
 	const itemsById = new Map<string, TimelineItem>();
 	const positionById = new Map(items.map((item, position) => [item.id, position]));
 	const timedVisualItems: TimelineItem[] = [];
@@ -720,6 +725,7 @@ function buildGraphIndex(
 	return {
 		trackById,
 		sortedTracks,
+		maskTrackIndex,
 		itemsById,
 		positionById,
 		timedVisualItems,
@@ -824,6 +830,7 @@ function normalizeTimelineGraph(input: {
 	const {
 		trackById,
 		sortedTracks,
+		maskTrackIndex,
 		itemsById,
 		positionById,
 		timedVisualItems,
@@ -952,6 +959,19 @@ function normalizeTimelineGraph(input: {
 
 	let usesAbsoluteTime = false;
 
+	const maskTargetTrackKey = (item: TimelineItem): string | null | undefined => {
+		if (item.type !== 'shape' || item.isMask !== true || item.maskScope !== 'layer') {
+			return undefined;
+		}
+		const targetTrackId = maskTrackIndex.nextPictureTrackById.get(item.trackId);
+		return targetTrackId ? (trackKeyById.get(targetTrackId) ?? null) : null;
+	};
+
+	const overrides = (item: TimelineItem, extra: Record<string, unknown>) => ({
+		...extra,
+		maskTargetTrackKey: maskTargetTrackKey(item)
+	});
+
 	// Build a pass-1 sort key for each item without IDs so canonical item indices are independent
 	// of random UUIDs.
 	const sortEntries = selectedItems.map((item) => {
@@ -959,7 +979,7 @@ function normalizeTimelineGraph(input: {
 		const pre = copyAllExcept(
 			item as unknown as Record<string, unknown>,
 			IGNORED_VIDEO_ITEM_FIELDS,
-			{
+			overrides(item, {
 				trackId: trackKeyById.get(item.trackId) ?? '',
 				from: item.from - origin,
 				transformParent: undefined,
@@ -968,7 +988,7 @@ function normalizeTimelineGraph(input: {
 				cues: undefined,
 				effects: undefined,
 				keyframes: undefined
-			}
+			})
 		);
 		return {
 			item,
@@ -1053,7 +1073,7 @@ function normalizeTimelineGraph(input: {
 				)
 			: undefined;
 
-		const overrides: Record<string, unknown> = {
+		const itemOverrides: Record<string, unknown> = overrides(item, {
 			trackId: trackKeyById.get(item.trackId) ?? '',
 			from: item.from - origin,
 			itemsBelow: itemsBelow(item),
@@ -1085,12 +1105,12 @@ function normalizeTimelineGraph(input: {
 						screenItemId: remapItemId(item.callout.screenItemId)
 					})
 				: undefined
-		};
+		});
 
 		return copyAllExcept(
 			item as unknown as Record<string, unknown>,
 			IGNORED_VIDEO_ITEM_FIELDS,
-			overrides
+			itemOverrides
 		);
 	});
 

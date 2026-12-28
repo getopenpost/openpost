@@ -30,9 +30,10 @@
 	import { createActiveWordLookup } from '../../transcript/active-word';
 	import { findTranscriptWordMatches } from '../../transcript/fuzzy-search';
 	import { buildTranscriptClipboardItems } from '../../transcript/transcript-clipboard';
-	import type {
-		DeletedWordGap,
-		TranscriptSourceWord
+	import {
+		transcriptCutSeconds,
+		type DeletedWordGap,
+		type TranscriptSourceWord
 	} from '../../transcript/timeline-transcript.svelte';
 	import type {
 		SpeechCleanupCandidate,
@@ -42,8 +43,7 @@
 	import {
 		formatSpeechSeconds,
 		formatSpeechTime,
-		startsParagraph,
-		wordsDurationSeconds
+		startsParagraph
 	} from '../../transcript/speech-workflow.svelte';
 
 	let {
@@ -102,7 +102,7 @@
 	const selected = $derived(
 		selectionStart < 0 ? [] : words.slice(selectionStart, selectionEnd + 1)
 	);
-	const selectedSeconds = $derived(wordsDurationSeconds(selected));
+	const selectedSeconds = $derived(transcriptCutSeconds(selected));
 	const lockedTracks = $derived(
 		new Set(
 			effectiveMediaTracks(timelineStore.tracks)

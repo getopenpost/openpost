@@ -104,7 +104,7 @@
 		error = '';
 		try {
 			const result = await applyMediaDirectoryRecovery(plan, (media, handle, sourcePath) =>
-				relinkMediaSource(media, handle, sourcePath)
+				relinkMediaSource(media, handle, { sourcePath })
 			);
 			const failedIds = new Set(result.failures.map((failure) => failure.mediaId));
 			directoryPlan = {

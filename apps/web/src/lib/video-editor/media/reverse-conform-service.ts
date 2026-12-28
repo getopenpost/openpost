@@ -55,7 +55,7 @@ interface TemporaryReverseProject {
 const jobs = new Map<string, ReverseConformJob>();
 const statuses = new Map<string, ReverseConformStatus>();
 const listeners = new Map<string, Set<(status: ReverseConformStatus) => void>>();
-const objectUrls = new Map<string, string>();
+const objectUrls = new Map<string, { mediaId: string; url: string }>();
 
 export function fitReverseConformSize(width: number, height: number): ReverseConformSize {
 	const safeWidth = Math.max(2, width || PREVIEW_MAX_WIDTH);
@@ -276,18 +276,33 @@ export function conformReversePreview(
 	return waitForJob(job, options.signal);
 }
 
-export function reverseConformObjectUrl(result: ReverseConformResult): string {
-	let url = objectUrls.get(result.key);
-	if (!url) {
-		url = URL.createObjectURL(result.blob);
-		objectUrls.set(result.key, url);
+export function reverseConformObjectUrl(result: ReverseConformResult, mediaId: string): string {
+	let entry = objectUrls.get(result.key);
+	if (!entry) {
+		entry = { mediaId, url: URL.createObjectURL(result.blob) };
+		objectUrls.set(result.key, entry);
 	}
-	return url;
+	return entry.url;
 }
 
 /** Explicit user cancellation aborts the shared render, including all current waiters. */
 export function cancelReverseConform(mediaId: string): void {
 	for (const job of jobs.values()) {
 		if (job.mediaId === mediaId) job.controller.abort();
+	}
+}
+
+/** Drop in-flight renders, status, and cached object URLs for a refreshed media file. */
+export function clearReverseConform(mediaId: string): void {
+	cancelReverseConform(mediaId);
+	statuses.delete(mediaId);
+	for (const [key, entry] of [...objectUrls.entries()]) {
+		if (entry.mediaId === mediaId) {
+			URL.revokeObjectURL(entry.url);
+			objectUrls.delete(key);
+		}
+	}
+	for (const listener of listeners.get(mediaId) ?? []) {
+		listener({ state: 'idle', progress: 0 });
 	}
 }

@@ -20,14 +20,25 @@ import { transitionsStore } from '../timeline/actions/transitions-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { getMediaForProject } from '../workspace-fs/project-media';
-import { createProject } from '../workspace-fs/projects';
-import { importFolderFiles, listFolderMedia } from './folder-media';
+import {
+	getSourceTranscript,
+	saveSourceTranscript,
+	sourceTranscriptMatchesMedia
+} from '../workspace-fs/source-transcripts';
+import { createProject, updateProject } from '../workspace-fs/projects';
+import { findFolderMediaMatches, importFolderFiles, listFolderMedia } from './folder-media';
 import { MAX_FALLBACK_COPY_BYTES } from './folder-organize';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
+import { placeTimelineCommand } from '../commands/place-commands';
+import { reviewCommands } from '../commands/review-commands';
 import { mediaRecovery } from './media-recovery.svelte';
+import { watchProjectFiles } from './watch-files.svelte';
 import { validateMediaSource } from './media-source-recovery';
 import { mediaPool } from './pool.svelte';
+import { refreshChangedMedia, refreshChangedMediaOnFocus } from './refresh-changed-media';
 import { resolveMediaBlob } from './resolve-media-blob';
+import { getMediaObjectUrl } from './media-source';
+import { toast } from 'svelte-sonner';
 
 const ONE_PIXEL_PNG_BASE64 =
 	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
@@ -37,6 +48,19 @@ function pngBytes(): Uint8Array<ArrayBuffer> {
 	const out = new Uint8Array(new ArrayBuffer(binary.length));
 	for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
 	return out;
+}
+
+async function renderedPng(
+	width: number,
+	height: number,
+	fill: string
+): Promise<Uint8Array<ArrayBuffer>> {
+	const canvas = new OffscreenCanvas(width, height);
+	const ctx = canvas.getContext('2d')!;
+	ctx.fillStyle = fill;
+	ctx.fillRect(0, 0, width, height);
+	const blob = await canvas.convertToBlob({ type: 'image/png' });
+	return new Uint8Array(await blob.arrayBuffer());
 }
 
 function wavBytes(durationSeconds = 0.25, sampleRate = 8000): Uint8Array<ArrayBuffer> {
@@ -193,7 +217,7 @@ describe('agent connected-folder commands via video_edit', () => {
 			id: crypto.randomUUID(),
 			operation: 'editor_commands',
 			status: 'running',
-			arguments: { query: 'folder', offset: 0, limit: 20 }
+			arguments: { query: 'folder', detail: 'full' }
 		});
 		const commands = response.commands as Array<{ id: string; exclusive: boolean }>;
 		const byId = new Map(commands.map((entry) => [entry.id, entry]));
@@ -242,6 +266,18 @@ describe('agent connected-folder commands via video_edit', () => {
 			['raw/clip.mp4', 'video'],
 			['thumbs/cover.png', 'image']
 		]);
+
+		// The first call of an agent already names the files it can use.
+		const context = (storage: 'local' | 'cloud') =>
+			handleVideoAgentRequest(
+				{ id: crypto.randomUUID(), operation: 'editor_context', status: 'running', arguments: {} },
+				{ storage }
+			);
+		expect((await context('local')).folder).toEqual({
+			name: folderName,
+			files: ['audio/theme.wav', 'raw/clip.mp4', 'thumbs/cover.png']
+		});
+		expect(await context('cloud')).not.toHaveProperty('folder');
 
 		// Deep nesting past depth 6 triggers truncation through the real video_edit command.
 		await writeFile('d1/d2/d3/d4/d5/d6/d7/deep.mp4', new Uint8Array([1]));
@@ -600,5 +636,579 @@ describe('agent connected-folder commands via video_edit', () => {
 
 		expect(error.message).toContain('raw/opening.png');
 		expect(error.message).toContain('media.importFolder');
+	});
+
+	it('skips node_modules folders everywhere during folder scans', async () => {
+		await writeFile('graphics/card.png', pngBytes());
+		await writeFile('graphics/node_modules/pkg/asset.png', pngBytes());
+		await writeFile('node_modules/top/ignored.png', pngBytes());
+
+		const listed = await runSingleCommand('media.listFolder', { include_other_files: true });
+		expect(listed.folders).toEqual(['graphics']);
+		expect((listed.files as Array<{ path: string }>).map((entry) => entry.path)).toEqual([
+			'graphics/card.png'
+		]);
+
+		const imported = await runSingleCommand('media.importFolder', { path: '' });
+		const importedFiles = imported.imported as Array<{ path: string; media_id: string }>;
+		trackMediaIds(importedFiles.map((entry) => entry.media_id));
+		expect(importedFiles.map((entry) => entry.path)).toEqual(['graphics/card.png']);
+
+		const matches = await findFolderMediaMatches(['asset.png', 'ignored.png', 'card.png']);
+		expect(matches.get('asset.png')).toBeUndefined();
+		expect(matches.get('ignored.png')).toBeUndefined();
+		expect(matches.get('card.png')).toEqual(['graphics/card.png']);
+	});
+
+	it('refreshes overwritten files three times end to end while keeping edits and updating clips across sequences', async () => {
+		// Graphic image: start at 160x90 (16:9).
+		await writeFile('graphics/lower-third.png', await renderedPng(160, 90, '#ff0000'));
+		// Audio graphic/cue: start at 1.0 s.
+		await writeFile('graphics/cue.wav', wavBytes(1.0));
+
+		const initialImport = await runSingleCommand('media.importFolder', { path: 'graphics' });
+		const initialList = initialImport.imported as Array<{ path: string; media_id: string }>;
+		const imgId = initialList.find((entry) => entry.path === 'graphics/lower-third.png')!.media_id;
+		const wavId = initialList.find((entry) => entry.path === 'graphics/cue.wav')!.media_id;
+		trackMediaIds([imgId, wavId]);
+
+		const tracks = createDefaultTracks().map((track) =>
+			track.id === 'track-video-main' ? { ...track, locked: true } : track
+		);
+		sequenceStore.load(
+			{
+				tracks,
+				items: [
+					{
+						id: 'clip-img',
+						type: 'image',
+						trackId: 'track-video-main',
+						label: 'lower-third.png',
+						mediaId: imgId,
+						from: 15,
+						durationInFrames: 90,
+						sourceStart: 0,
+						sourceDuration: 90,
+						sourceWidth: 160,
+						sourceHeight: 90,
+						transform: { x: 40, y: 25, width: 320, height: 180, rotation: 7, opacity: 0.85 },
+						crop: { top: 10, right: 10, bottom: 10, left: 10 },
+						fadeIn: 0.25,
+						blendMode: 'screen',
+						effects: [
+							{ id: 'fx-1', type: 'gpu', effectId: 'blur', enabled: true, params: { amount: 3 } }
+						],
+						keyframes: {
+							opacity: {
+								ids: ['k1', 'k2'],
+								frames: [0, 30],
+								values: [0, 0.85],
+								easings: ['linear', 'linear']
+							}
+						}
+					},
+					{
+						id: 'clip-wav',
+						type: 'audio',
+						trackId: 'track-audio-main',
+						label: 'cue.wav',
+						mediaId: wavId,
+						from: 0,
+						durationInFrames: 30,
+						speed: 1,
+						sourceStart: 0,
+						sourceEnd: 30,
+						sourceDuration: 30,
+						sourceFps: 30
+					},
+					{
+						id: 'clip-wav-blocker',
+						type: 'audio',
+						trackId: 'track-audio-main',
+						label: 'next.wav',
+						mediaId: 'other-audio',
+						from: 45,
+						durationInFrames: 30,
+						sourceStart: 0,
+						sourceEnd: 30,
+						sourceDuration: 30,
+						sourceFps: 30
+					}
+				],
+				compositions: [
+					{
+						id: 'nested-seq',
+						name: 'Overlay Comp',
+						fps: 30,
+						width: 1920,
+						height: 1080,
+						durationInFrames: 30,
+						tracks: createDefaultTracks(),
+						items: [
+							{
+								id: 'nested-wav',
+								type: 'audio',
+								trackId: 'track-audio-main',
+								label: 'cue.wav',
+								mediaId: wavId,
+								from: 0,
+								durationInFrames: 30,
+								speed: 1,
+								sourceStart: 0,
+								sourceEnd: 30,
+								sourceDuration: 30,
+								sourceFps: 30
+							}
+						],
+						transitions: []
+					}
+				]
+			},
+			project.metadata
+		);
+
+		const firstObjectUrl = await getMediaObjectUrl(mediaPool.get(imgId)!);
+
+		// Iteration 1: a larger picture and a longer sound (1 s to 2 s), imported again.
+		await writeFile('graphics/lower-third.png', await renderedPng(320, 180, '#00ff00'));
+		await writeFile('graphics/cue.wav', wavBytes(2.0));
+		const again = { paths: ['graphics/lower-third.png', 'graphics/cue.wav'] };
+		const refresh1 = await runSingleCommand('media.importFolder', again);
+		expect(refresh1.imported).toEqual([
+			expect.objectContaining({ media_id: imgId, refreshed: true, clip_ids: ['clip-img'] }),
+			expect.objectContaining({
+				media_id: wavId,
+				refreshed: true,
+				clip_ids: ['clip-wav', 'nested-wav'],
+				duration_seconds: 2
+			})
+		]);
+
+		// Object URL was dropped and regenerated for the new file.
+		const secondObjectUrl = await getMediaObjectUrl(mediaPool.get(imgId)!);
+		expect(secondObjectUrl).not.toBe(firstObjectUrl);
+
+		// Image edits survived and same-aspect scale kept the exact on-screen box.
+		expect(timelineStore.itemById.get('clip-img')).toMatchObject({
+			from: 15,
+			durationInFrames: 90,
+			sourceWidth: 320,
+			sourceHeight: 180,
+			transform: { x: 40, y: 25, width: 320, height: 180, rotation: 7, opacity: 0.85 },
+			crop: { top: 20, right: 20, bottom: 20, left: 20 },
+			fadeIn: 0.25,
+			blendMode: 'screen'
+		});
+		expect(timelineStore.itemById.get('clip-img')?.effects).toHaveLength(1);
+		expect(timelineStore.itemById.get('clip-img')?.keyframes?.opacity?.values).toEqual([0, 0.85]);
+		// The clip played to the end of its file, so it grows until the next clip at frame 45.
+		expect(timelineStore.itemById.get('clip-wav')?.durationInFrames).toBe(45);
+
+		// Iteration 2: a square picture. The sound is not imported again and stays as it is.
+		await writeFile('graphics/lower-third.png', await renderedPng(200, 200, '#0000ff'));
+		await runSingleCommand('media.importFolder', { paths: ['graphics/lower-third.png'] });
+		// Square image fitted inside old 320x180 box -> 180x180.
+		expect(timelineStore.itemById.get('clip-img')).toMatchObject({
+			sourceWidth: 200,
+			sourceHeight: 200,
+			transform: { x: 40, y: 25, width: 180, height: 180, rotation: 7, opacity: 0.85 },
+			fadeIn: 0.25,
+			blendMode: 'screen'
+		});
+		// Nested wav clip had no blocker, so it plays all 2 s.
+		expect(sequenceStore.compositionById.get('nested-seq')?.items[0]?.durationInFrames).toBe(60);
+
+		// Iteration 3: overwrite wav to a shorter 0.5s file and import it again.
+		await writeFile('graphics/cue.wav', wavBytes(0.5));
+		const reimport = await runSingleCommand('media.importFolder', {
+			paths: ['graphics/cue.wav']
+		});
+		expect(reimport.imported).toEqual([
+			expect.objectContaining({
+				path: 'graphics/cue.wav',
+				media_id: wavId,
+				refreshed: true,
+				shortened_clip_ids: ['clip-wav', 'nested-wav']
+			})
+		]);
+		expect(timelineStore.itemById.get('clip-wav')?.durationInFrames).toBe(15);
+		expect(sequenceStore.compositionById.get('nested-seq')?.items[0]?.durationInFrames).toBe(15);
+		expect(timelineStore.itemById.get('clip-img')?.fadeIn).toBe(0.25);
+		expect(timelineStore.itemById.get('clip-img')?.blendMode).toBe('screen');
+	});
+
+	it('reports still_writing when size or mtime changes during settle check and leaves old clips untouched', async () => {
+		await writeFile('live/cue.wav', wavBytes(1.0));
+		const initial = await runSingleCommand('media.importFolder', { path: 'live' });
+		const mediaId = (initial.imported as Array<{ media_id: string }>)[0]!.media_id;
+		trackMediaIds([mediaId]);
+
+		const media = mediaPool.get(mediaId)!;
+		let statCall = 0;
+		const spy = vi.spyOn(media.fileHandle!, 'getFile').mockImplementation(async () => {
+			statCall += 1;
+			if (statCall === 1) {
+				return new File([wavBytes(1.5)], 'cue.wav', { type: 'audio/wav', lastModified: 2000 });
+			}
+			return new File([wavBytes(2.0)], 'cue.wav', { type: 'audio/wav', lastModified: 2400 });
+		});
+
+		try {
+			const result = await refreshChangedMedia({ mediaIds: [mediaId], settleDelayMs: 20 });
+			expect(result.refreshed).toEqual([]);
+			expect(result.failed).toEqual([]);
+			expect(result.still_writing).toEqual([{ id: mediaId, path: 'live/cue.wav' }]);
+			expect(mediaPool.get(mediaId)?.duration).toBeCloseTo(1.0, 1);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it('auto-refreshes same-kind changed files on project open, keeps recovery dialog for missing and kind-changed files, and handles focus refresh', async () => {
+		await writeFile('open/good.png', await renderedPng(80, 45, '#112233'));
+		await writeFile('open/wrong-kind.png', await renderedPng(80, 45, '#445566'));
+		await writeFile('open/gone.png', await renderedPng(80, 45, '#778899'));
+
+		const imported = await runSingleCommand('media.importFolder', { path: 'open' });
+		const entries = imported.imported as Array<{ path: string; media_id: string }>;
+		const goodId = entries.find((e) => e.path === 'open/good.png')!.media_id;
+		const wrongKindId = entries.find((e) => e.path === 'open/wrong-kind.png')!.media_id;
+		const goneId = entries.find((e) => e.path === 'open/gone.png')!.media_id;
+		trackMediaIds([goodId, wrongKindId, goneId]);
+
+		// Overwrite good.png with a larger PNG (same kind), wrong-kind.png with WAV bytes (different kind), and remove gone.png.
+		await writeFile('open/good.png', await renderedPng(160, 90, '#abcdef'));
+		await writeFile('open/wrong-kind.png', wavBytes(0.5));
+		const openDir = await root.getDirectoryHandle('open');
+		await openDir.removeEntry('gone.png');
+
+		let stopWatching = $effect.root(() => watchProjectFiles(() => project.id));
+		await expect.poll(() => mediaRecovery.open).toBe(true);
+		stopWatching();
+		// good.png refreshed automatically and left sourceIssues; wrong-kind and gone stayed in the recovery dialog.
+		expect(mediaPool.get(goodId)?.width).toBe(160);
+		expect(mediaPool.get(goodId)?.height).toBe(90);
+		expect(mediaRecovery.open).toBe(true);
+		expect(mediaRecovery.sourceIssues.map((issue) => [issue.mediaId, issue.kind])).toEqual([
+			[goneId, 'missing'],
+			[wrongKindId, 'changed']
+		]);
+
+		// Focus refresh skips while playing and while an export is running, then updates with one toast when idle.
+		await writeFile('open/good.png', await renderedPng(240, 135, '#fedcba'));
+		const playSpy = vi.spyOn(editorSession, 'isPlaying', 'get').mockReturnValue(true);
+		expect(await refreshChangedMediaOnFocus({ settleDelayMs: 10 })).toBeNull();
+		expect(mediaPool.get(goodId)?.width).toBe(160);
+		playSpy.mockRestore();
+
+		let finishExport: () => void = () => {};
+		startEditorExport(project.id, 'rev', async () => {
+			await new Promise<void>((resolve) => (finishExport = resolve));
+			return {};
+		});
+		expect(await refreshChangedMediaOnFocus({ settleDelayMs: 10 })).toBeNull();
+		expect(mediaPool.get(goodId)?.width).toBe(160);
+		finishExport();
+		await vi.waitFor(() => expect(hasActiveEditorExport()).toBe(false));
+
+		// Concurrent focus + visibility triggers coalesce into one run and one toast.
+		const toastInfoSpy = vi.spyOn(toast, 'info').mockImplementation(() => '');
+		try {
+			const [firstRun, secondRun] = await Promise.all([
+				refreshChangedMediaOnFocus({ settleDelayMs: 20 }),
+				refreshChangedMediaOnFocus({ settleDelayMs: 20 })
+			]);
+			expect(firstRun).toBe(secondRun);
+			expect(firstRun?.refreshed.map((entry) => entry.id)).toEqual([goodId]);
+			expect(mediaPool.get(goodId)?.width).toBe(240);
+			expect(toastInfoSpy).toHaveBeenCalledTimes(1);
+			expect(toastInfoSpy).toHaveBeenCalledWith('Updated 1 file that changed', expect.any(Object));
+
+			// Updating two files reports the plural count in one toast.
+			toastInfoSpy.mockClear();
+			await writeFile('open/second.png', await renderedPng(64, 64, '#123456'));
+			const secondImp = await runSingleCommand('media.importFolder', {
+				paths: ['open/second.png']
+			});
+			const secondId = (secondImp.imported as Array<{ media_id: string }>)[0]!.media_id;
+			trackMediaIds([secondId]);
+			await writeFile('open/good.png', await renderedPng(320, 180, '#111111'));
+			await writeFile('open/second.png', await renderedPng(128, 128, '#222222'));
+			editorSession.loading = true;
+			stopWatching = $effect.root(() => watchProjectFiles(() => project.id));
+			window.dispatchEvent(new Event('focus'));
+			expect(mediaRecovery.scanning).toBe(false);
+			const scan = vi.spyOn(mediaRecovery, 'scan').mockResolvedValue();
+			editorSession.loading = false;
+			await expect.poll(() => scan.mock.calls.length).toBe(1);
+			window.dispatchEvent(new Event('focus'));
+			await expect
+				.poll(() => [mediaPool.get(goodId)?.width, mediaPool.get(secondId)?.width])
+				.toEqual([320, 128]);
+			await expect.poll(() => toastInfoSpy.mock.calls.length).toBe(1);
+			expect(toastInfoSpy).toHaveBeenCalledTimes(1);
+			expect(toastInfoSpy).toHaveBeenCalledWith('Updated 2 files that changed', expect.any(Object));
+		} finally {
+			stopWatching();
+			toastInfoSpy.mockRestore();
+		}
+	});
+
+	it('shows a file an agent saved again before anyone looks at it', async () => {
+		const unregisterMore = editorCommands.register([placeTimelineCommand, ...reviewCommands]);
+		vi.spyOn(toast, 'info').mockImplementation(() => '');
+		try {
+			await writeFile('graphics/price.png', await renderedPng(80, 45, '#112233'));
+			const imported = await runSingleCommand('media.importFolder', { path: 'graphics' });
+			const mediaId = (imported.imported as Array<{ media_id: string }>)[0]!.media_id;
+			trackMediaIds([mediaId]);
+			await runSingleCommand('timeline.place', {
+				entries: [{ media: 'graphics/price.png', at: 0, seconds: 2 }]
+			});
+
+			// Nothing changed on disk, so importing it again says so.
+			const again = await runSingleCommand('media.importFolder', { path: 'graphics' });
+			expect(again.imported).toMatchObject([{ media_id: mediaId, refreshed: false }]);
+
+			// The person may be playing the video when the agent asks them to look.
+			const playing = vi.spyOn(editorSession, 'isPlaying', 'get').mockReturnValue(true);
+			await writeFile('graphics/price.png', await renderedPng(160, 90, '#445566'));
+			await runSingleCommand('review.request', { stage: 'storyboard' });
+			expect(mediaPool.get(mediaId)?.width).toBe(160);
+			playing.mockRestore();
+
+			await writeFile('graphics/price.png', await renderedPng(320, 180, '#778899'));
+			await handleVideoAgentRequest({
+				id: crypto.randomUUID(),
+				operation: 'preview_render',
+				status: 'running',
+				arguments: { project_id: project.id, frame: 10 }
+			});
+			expect(mediaPool.get(mediaId)?.width).toBe(320);
+		} finally {
+			unregisterMore();
+		}
+	});
+
+	it('keeps corrected words when a recording is only saved again, and drops them when it changes', async () => {
+		await writeFile('voice/take.wav', wavBytes(1.0));
+		const imported = await runSingleCommand('media.importFolder', { path: 'voice' });
+		const mediaId = (imported.imported as Array<{ media_id: string }>)[0]!.media_id;
+		trackMediaIds([mediaId]);
+		await saveSourceTranscript({
+			media: mediaPool.get(mediaId)!,
+			selection: { model: 'whisper-tiny', language: 'en', quantization: 'q8' } as never,
+			resolvedModel: 'whisper-tiny' as never,
+			words: [{ text: 'OpenPost', startSeconds: 0, endSeconds: 0.5 }]
+		});
+		const usableWords = async () => {
+			const transcript = await getSourceTranscript(mediaId);
+			return transcript && sourceTranscriptMatchesMedia(transcript, mediaPool.get(mediaId)!)
+				? transcript.words.map((word) => word.text)
+				: null;
+		};
+
+		await new Promise((resolve) => setTimeout(resolve, 15));
+		await writeFile('voice/take.wav', wavBytes(1.0));
+		expect((await refreshChangedMedia({ settleDelayMs: 10 })).refreshed).toHaveLength(1);
+		expect(await usableWords()).toEqual(['OpenPost']);
+
+		// A second take of the same length has the same size, but other words.
+		const secondTake = wavBytes(1.0);
+		secondTake.fill(0, 8000, 10_000);
+		await writeFile('voice/take.wav', secondTake);
+		expect((await refreshChangedMedia({ settleDelayMs: 10 })).refreshed).toHaveLength(1);
+		expect(await usableWords()).toBeNull();
+	});
+
+	it('updates the clips even when playback starts while a changed file is being read', async () => {
+		await writeFile('voice/short.wav', wavBytes(2.0));
+		const imported = await runSingleCommand('media.importFolder', { path: 'voice' });
+		const mediaId = (imported.imported as Array<{ media_id: string }>)[0]!.media_id;
+		trackMediaIds([mediaId]);
+		const track = createDefaultTracks().find((entry) => entry.kind === 'audio')!;
+		timelineStore._setTracks([track]);
+		timelineStore._setItems([
+			{
+				id: 'voice-clip',
+				trackId: track.id,
+				type: 'audio',
+				label: 'Voice',
+				mediaId,
+				from: 0,
+				durationInFrames: 60,
+				sourceFps: 30,
+				sourceDuration: 60,
+				sourceStart: 0,
+				sourceEnd: 60
+			}
+		]);
+
+		await writeFile('voice/short.wav', wavBytes(1.0));
+		const swapped = () => mediaPool.get(mediaId)!.duration < 1.5;
+		await refreshChangedMedia({ settleDelayMs: 10, shouldAbort: swapped });
+		expect(swapped()).toBe(true);
+		expect(timelineStore.itemById.get('voice-clip')?.durationInFrames).toBe(30);
+	});
+
+	describe('while a changed file is being read', () => {
+		/** A 2 s sound on the timeline whose file on disk just became 1 s long. */
+		async function changedVoice(): Promise<string> {
+			await writeFile('voice/line.wav', wavBytes(2.0));
+			const imported = await runSingleCommand('media.importFolder', { path: 'voice' });
+			const mediaId = (imported.imported as Array<{ media_id: string }>)[0]!.media_id;
+			trackMediaIds([mediaId]);
+			const track = createDefaultTracks().find((entry) => entry.kind === 'audio')!;
+			timelineStore._setTracks([track]);
+			timelineStore._setItems([
+				{
+					id: 'voice-clip',
+					trackId: track.id,
+					type: 'audio',
+					label: 'Voice',
+					mediaId,
+					from: 0,
+					durationInFrames: 60,
+					sourceFps: 30,
+					sourceDuration: 60,
+					sourceStart: 0,
+					sourceEnd: 60
+				}
+			]);
+			await writeFile('voice/line.wav', wavBytes(1.0));
+			return mediaId;
+		}
+
+		/** Runs `act` between the two looks at the file. */
+		function onSecondLook(mediaId: string, act: () => void) {
+			const handle = mediaPool.get(mediaId)!.fileHandle!;
+			const read = handle.getFile.bind(handle);
+			let looks = 0;
+			return vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+				looks += 1;
+				if (looks === 2) act();
+				return read();
+			});
+		}
+
+		const askToLook = async (expected_revision: string) =>
+			handleVideoAgentRequest({
+				id: crypto.randomUUID(),
+				operation: 'video_edit',
+				status: 'running',
+				arguments: {
+					project_id: project.id,
+					expected_revision,
+					actions: [{ kind: 'review.request', args: { stage: 'cut' } }]
+				}
+			});
+
+		it('opens a project saved before that with clips that fit the new file', async () => {
+			await changedVoice();
+			await updateProject(project.id, { timeline: sequenceStore.projectTimeline() });
+			await refreshChangedMedia({ settleDelayMs: 10 });
+
+			await editorSession.load(project.id);
+			try {
+				expect(editorSession.loadError).toBe('');
+				expect(timelineStore.itemById.get('voice-clip')).toMatchObject({
+					durationInFrames: 30,
+					sourceEnd: 30
+				});
+				expect(editorSession.hasUnsavedWork).toBe(true);
+			} finally {
+				await editorSession.flushAutosave();
+				editorSession.stopAutosaveTimers();
+			}
+		});
+
+		it('uses the version it checked, not one saved a moment later', async () => {
+			const mediaId = await changedVoice();
+			const handle = mediaPool.get(mediaId)!.fileHandle!;
+			const checked = await handle.getFile();
+			const later = new File([wavBytes(3.0)], 'line.wav', { lastModified: 9 });
+			let looks = 0;
+			vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+				looks += 1;
+				return looks <= 2 ? checked : later;
+			});
+			await refreshChangedMedia({ settleDelayMs: 10 });
+			expect(mediaPool.get(mediaId)).toMatchObject({
+				fileLastModified: checked.lastModified,
+				fileSize: checked.size
+			});
+			expect(mediaPool.get(mediaId)!.duration).toBeCloseTo(1, 1);
+		});
+
+		it('leaves another project alone when the person opens it meanwhile', async () => {
+			const mediaId = await changedVoice();
+			const other = await createProject(createBlankProject('Other'));
+			onSecondLook(mediaId, () => {
+				editorSession.project = other;
+				mediaPool.clear();
+				sequenceStore.load({ tracks: createDefaultTracks(), items: [] }, other.metadata);
+			});
+			const result = await refreshChangedMedia({ settleDelayMs: 10 });
+			expect(result).toMatchObject({ refreshed: [], failed: [] });
+			expect(mediaPool.mediaList).toEqual([]);
+			expect(timelineStore.items).toEqual([]);
+		});
+
+		it('tells the agent when the person edited the video meanwhile', async () => {
+			const unregister = editorCommands.register(reviewCommands);
+			vi.spyOn(toast, 'info').mockImplementation(() => '');
+			try {
+				const mediaId = await changedVoice();
+				const known = await videoAgentRevision();
+				onSecondLook(mediaId, () =>
+					timelineStore._updateItems([{ id: 'voice-clip', patch: { volume: 0.5 } }])
+				);
+				await expect(askToLook(known)).rejects.toMatchObject({ code: 'stale_revision' });
+				expect(timelineStore.itemById.get('voice-clip')).toMatchObject({
+					volume: 0.5,
+					durationInFrames: 30
+				});
+
+				// Without an edit of theirs the agent's own file does not get in its way.
+				vi.restoreAllMocks();
+				vi.spyOn(toast, 'info').mockImplementation(() => '');
+				await writeFile('voice/line.wav', wavBytes(0.5));
+				await askToLook(await videoAgentRevision());
+				expect(editorSession.project?.review?.requests).toHaveLength(1);
+			} finally {
+				unregister();
+			}
+		});
+
+		it('does not ask the person to look at a file that is still being written', async () => {
+			const unregister = editorCommands.register(reviewCommands);
+			try {
+				const mediaId = await changedVoice();
+				const handle = mediaPool.get(mediaId)!.fileHandle!;
+				let looks = 0;
+				vi.spyOn(handle, 'getFile').mockImplementation(async () => {
+					looks += 1;
+					return new File([wavBytes(looks)], 'line.wav', { lastModified: looks });
+				});
+				const revision = await videoAgentRevision();
+				await expect(askToLook(revision)).rejects.toMatchObject({
+					code: 'file_still_changing',
+					message: expect.stringContaining('voice/line.wav')
+				});
+				expect(editorSession.project?.review).toBeUndefined();
+
+				// A file that arrived broken stops the question too, instead of showing the old one.
+				vi.spyOn(handle, 'getFile').mockResolvedValue(
+					new File(['half'], 'line.wav', { lastModified: 50 })
+				);
+				await expect(askToLook(revision)).rejects.toMatchObject({ code: 'file_unreadable' });
+
+				// Nothing uses it any more, so it cannot get in the way.
+				timelineStore._setItems([]);
+				await expect(askToLook(await videoAgentRevision())).rejects.toThrow(/nothing to review/);
+			} finally {
+				unregister();
+			}
+		});
 	});
 });

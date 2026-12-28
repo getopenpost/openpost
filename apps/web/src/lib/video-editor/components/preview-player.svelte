@@ -117,6 +117,7 @@
 	import PreviewAudioLayer from './preview-audio-layer.svelte';
 	import PreviewMixEntryLayer from './preview-mix-entry-layer.svelte';
 	import OnCanvasTools from './on-canvas-tools.svelte';
+	import NoteOverlay from '../review/note-overlay.svelte';
 	import SafeAreaOverlay from './safe-area-overlay.svelte';
 	import GroupOnCanvasTools from './group-on-canvas-tools.svelte';
 	import SpatialEffectPointOverlay from './spatial-effect-point-overlay.svelte';
@@ -149,7 +150,7 @@
 	import { resumeAudioMixer } from '#lib/video-editor/audio/audio-mixer.ts';
 	import { planPreviewAudioLayers } from '#lib/video-editor/preview/audio-plan.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
-	import { shapeMasksForTrack } from '#lib/video-editor/shapes/masks.ts';
+	import { buildShapeMaskTrackIndex, shapeMasksForTrack } from '#lib/video-editor/shapes/masks.ts';
 	import { hasCornerPin } from '#lib/video-editor/preview/corner-pin.ts';
 	import { adaptivePreviewQuality } from '#lib/video-editor/preview/adaptive-preview-quality.svelte.ts';
 	import { filmstripCache } from '#lib/video-editor/media/filmstrip-client.ts';
@@ -197,6 +198,7 @@
 		selectedItemId = $bindable(null),
 		selectedItemIds = $bindable([]),
 		showTransformControls = true,
+		openNotes,
 		ondeselect = () => undefined,
 		onedit,
 		start
@@ -204,6 +206,7 @@
 		selectedItemId?: string | null;
 		selectedItemIds?: string[];
 		showTransformControls?: boolean;
+		openNotes?: () => void;
 		ondeselect?: () => void;
 		onedit: () => void;
 		/** Fills the frame while the timeline holds nothing at all. */
@@ -253,7 +256,8 @@
 	let proxyUrls = $state.raw<Record<string, string>>({});
 	let proxyBlobs = $state.raw<Record<string, Blob>>({});
 	let proxyProgress = $state.raw<Record<string, number>>({});
-	const attemptedProxyIds = new Set<string>();
+	/** The version of each file a proxy was made or tried for. */
+	const attemptedProxies = new Map<string, string>();
 	const proxyControllers = new Map<string, AbortController>();
 	let destroyed = false;
 	let viewport = $state<HTMLDivElement | null>(null);
@@ -287,6 +291,7 @@
 		items: TimelineItem[];
 		layers: typeof adjustmentLayers;
 		orders: typeof trackOrderById;
+		maskTracks: typeof maskTrackIndex;
 		width: number;
 		height: number;
 	} | null = null;
@@ -533,6 +538,7 @@
 	const trackOrderById = $derived(
 		new Map(timelineStore.tracks.map((track) => [track.id, track.order]))
 	);
+	const maskTrackIndex = $derived(buildShapeMaskTrackIndex(timelineStore.tracks));
 	const adjustmentLayers = $derived(
 		collectAdjustmentLayers(timelineStore.items, timelineStore.tracks)
 	);
@@ -670,6 +676,21 @@
 		}
 	});
 
+	function mediaVersion(media: MediaMetadata): string {
+		return `${media.fileSize}:${media.fileLastModified ?? 0}`;
+	}
+
+	function dropProxy(mediaId: string): void {
+		const url = proxyUrls[mediaId];
+		if (!url) return;
+		const { [mediaId]: _url, ...otherUrls } = proxyUrls;
+		const { [mediaId]: _blob, ...otherBlobs } = proxyBlobs;
+		proxyUrls = otherUrls;
+		proxyBlobs = otherBlobs;
+		releasePooledVideosForUrl(url);
+		URL.revokeObjectURL(url);
+	}
+
 	$effect(() => {
 		const usedMedia = timelineMediaIds;
 		for (const [mediaId, controller] of proxyControllers) {
@@ -687,10 +708,14 @@
 			if (
 				!usedMedia.has(media.id) ||
 				!shouldUseAutomaticProxy(media, previewPlaybackSettings.previewQuality) ||
-				attemptedProxyIds.has(media.id)
+				attemptedProxies.get(media.id) === mediaVersion(media)
 			)
 				continue;
-			attemptedProxyIds.add(media.id);
+			const version = mediaVersion(media);
+			attemptedProxies.set(media.id, version);
+			// A file rendered again must not keep playing from the proxy of its old version.
+			proxyControllers.get(media.id)?.abort();
+			untrack(() => dropProxy(media.id));
 			const controller = new AbortController();
 			proxyControllers.set(media.id, controller);
 			proxyProgress = { ...proxyProgress, [media.id]: 0 };
@@ -702,21 +727,16 @@
 				controller.signal
 			)
 				.then((blob) => {
-					if (destroyed) return;
-					const previous = proxyUrls[media.id];
-					if (previous) {
-						releasePooledVideosForUrl(previous);
-						URL.revokeObjectURL(previous);
-					}
+					if (destroyed || attemptedProxies.get(media.id) !== version) return;
+					dropProxy(media.id);
 					proxyUrls = { ...proxyUrls, [media.id]: URL.createObjectURL(blob) };
 					proxyBlobs = { ...proxyBlobs, [media.id]: blob };
 					proxyProgress = { ...proxyProgress, [media.id]: 1 };
 				})
 				.catch((error) => {
 					if (destroyed) return;
-					if (isAbortError(error)) {
-						attemptedProxyIds.delete(media.id);
-					}
+					if (attemptedProxies.get(media.id) !== version) return;
+					if (isAbortError(error)) attemptedProxies.delete(media.id);
 					const remaining = { ...proxyProgress };
 					delete remaining[media.id];
 					proxyProgress = remaining;
@@ -931,6 +951,7 @@
 			items: activeItems,
 			layers: adjustmentLayers,
 			orders: trackOrderById,
+			maskTracks: maskTrackIndex,
 			width: stackWidth,
 			height: stackHeight
 		};
@@ -1040,7 +1061,7 @@
 				source,
 				item: resolved,
 				alpha: itemOpacity(resolved),
-				masks: shapeMasksForTrack(activeMasks, inputs.orders.get(item.trackId) ?? 0, inputs.orders)
+				masks: shapeMasksForTrack(activeMasks, item.trackId, inputs.maskTracks)
 			};
 		};
 		const renderedTransitions = new Set<string>();
@@ -2014,6 +2035,9 @@
 							</div>
 						{/if}
 						<EditPreviewOverlay {canvasWidth} {canvasHeight} {urls} {proxyUrls} />
+					{/if}
+					{#if openNotes && showTransformControls}
+						<NoteOverlay {openNotes} />
 					{/if}
 				</div>
 			{/snippet}

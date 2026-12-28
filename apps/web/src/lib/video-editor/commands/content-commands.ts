@@ -24,7 +24,8 @@ import { addShapeItem, updateItemProperties } from '../timeline/actions/items';
 import { setItemProperties } from '../timeline/actions/keyframes';
 import { setTextContent } from '../timeline/actions/text-layout';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
+import { trackRangeIsOpen } from '../timeline/track-occupancy';
+import { effectiveMediaTracks, isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { importCaptionFile } from '../transcript/caption-files';
 import { detachedCaptionPatch } from '../transcript/caption-source-mapping';
 import { validateStyleFont } from '#lib/editor-agent/style.ts';
@@ -280,23 +281,63 @@ const addShapeCommand = defineEditorCommand({
 	label: m.video_editor_shapes,
 	scope: 'timeline',
 	description:
-		'Add a vector shape (rectangle, circle, triangle, ellipse, star, polygon or heart) at sequence frame (default playhead) on optional visual trackId. Returns itemId; later clips do not move.',
+		'Add a vector shape (rectangle, circle, triangle, ellipse, star, polygon or heart) at sequence frame (default playhead), optional durationFrames, exact visual trackId, and optional x, y, width, height. Returns itemId; later clips do not move.',
 	keywords: ['box', 'rectangle', 'circle', 'star', 'graphic', 'overlay', 'vector'],
 	args: z.object({
 		kind: z
 			.enum(['rectangle', 'circle', 'triangle', 'ellipse', 'star', 'polygon', 'heart'])
 			.describe('Shape geometry'),
 		frame: frame.optional().describe('Start position in sequence frames; defaults to playhead'),
-		trackId: z.string().min(1).optional().describe('Preferred visual track id')
+		durationFrames: z
+			.number()
+			.int()
+			.positive()
+			.max(1_000_000)
+			.optional()
+			.describe('Length in sequence frames; defaults to 3 seconds'),
+		trackId: z.string().min(1).optional().describe('Exact visual track id'),
+		x: z.number().finite().optional().describe('Horizontal offset from center in canvas pixels'),
+		y: z.number().finite().optional().describe('Vertical offset from center in canvas pixels'),
+		width: z.number().finite().positive().optional().describe('Shape width in canvas pixels'),
+		height: z.number().finite().positive().optional().describe('Shape height in canvas pixels')
 	}),
 	run: (ctx, args) => {
+		const from = args.frame ?? timelineStore.currentFrame;
+		const durationInFrames = args.durationFrames ?? timelineStore.fps * 3;
+		if (args.trackId !== undefined) {
+			const target = timelineStore.tracks.find((candidate) => candidate.id === args.trackId);
+			if (!target) return commandFailure('missing', `Track ${args.trackId} does not exist.`);
+			if (target.isGroup === true || target.kind === 'audio')
+				return commandFailure('invalid', `Track ${args.trackId} is not a visual track.`);
+			if (isTrackEffectivelyLocked(target.id, timelineStore.tracks))
+				return commandFailure('locked', `Track ${args.trackId} is locked.`);
+			if (!trackRangeIsOpen(timelineStore.items, target.id, from, durationInFrames, 'shape'))
+				return commandFailure(
+					'collision',
+					`Track ${args.trackId} is already occupied between frames ${from} and ${from + durationInFrames}.`
+				);
+		} else if (
+			!effectiveMediaTracks(timelineStore.tracks).some(
+				(track) => track.kind !== 'audio' && !track.locked
+			)
+		) {
+			return commandFailure('locked', 'An unlocked visual track is required to add a shape.');
+		}
+		const { x, y, width, height } = args;
 		const itemId = addShapeItem(
 			args.kind,
 			undefined,
 			{},
 			{
-				frame: args.frame ?? timelineStore.currentFrame,
-				preferredTrackId: args.trackId
+				frame: from,
+				durationInFrames,
+				preferredTrackId: args.trackId,
+				box: {
+					...(x !== undefined && { x }),
+					...(y !== undefined && { y }),
+					...(width !== undefined && { width }),
+					...(height !== undefined && { height })
+				}
 			}
 		);
 		updateSelection(ctx, () => editorSelection.selectItem(itemId));

@@ -606,6 +606,20 @@ describe('allow-everything piece fingerprinting', () => {
 		project.description = 'Different description';
 		project.createdAt = 999;
 		project.updatedAt = 123456;
+		project.review = {
+			notes: [
+				{
+					id: 'n1',
+					sequenceId: null,
+					frame: 3,
+					author: 'person',
+					text: 'Bigger',
+					createdAt: 1,
+					replies: []
+				}
+			],
+			requests: []
+		};
 		project.timeline!.currentFrame = 77;
 		project.timeline!.zoomLevel = 4;
 		project.timeline!.scrollPosition = 500;
@@ -1057,5 +1071,93 @@ describe('allow-everything piece fingerprinting', () => {
 			fontsDescriptor: stableFontsDescriptor(baseEnv.fonts)
 		});
 		expect(withCtx).toBe(direct);
+	});
+
+	it('invalidates single-layer masks when maskScope or intervening picture tracks change, but ignores audio and group rows', async () => {
+		const maskItem: TimelineItem = {
+			id: 'mask-1',
+			trackId: 'track-v3',
+			from: 0,
+			durationInFrames: 150,
+			label: 'Mask',
+			type: 'shape',
+			shapeType: 'circle',
+			isMask: true,
+			maskScope: 'layer'
+		};
+		const clipV1: TimelineItem = { ...makeBaseItem(), id: 'clip-v1', trackId: 'track-v1' };
+		const makeTrack = (
+			id: string,
+			order: number,
+			extra: Partial<TimelineTrack> = {}
+		): TimelineTrack => ({
+			id,
+			name: id,
+			kind: 'video',
+			height: 64,
+			locked: false,
+			visible: true,
+			muted: false,
+			solo: false,
+			order,
+			...extra
+		});
+
+		const baseTracks = [makeTrack('track-v3', 0), makeTrack('track-v1', 1)];
+		const withAllScopeProject = makeBaseProject([{ ...maskItem, maskScope: undefined }, clipV1]);
+		withAllScopeProject.timeline!.tracks = baseTracks;
+
+		const withLayerScopeProject = makeBaseProject([maskItem, clipV1]);
+		withLayerScopeProject.timeline!.tracks = baseTracks;
+
+		const withEmptyPictureBetween = makeBaseProject([maskItem, clipV1]);
+		withEmptyPictureBetween.timeline!.tracks = [
+			makeTrack('track-v3', 0),
+			makeTrack('track-v2-empty', 1),
+			makeTrack('track-v1', 2)
+		];
+
+		const withHiddenPictureBetween = makeBaseProject([maskItem, clipV1]);
+		withHiddenPictureBetween.timeline!.tracks = [
+			makeTrack('track-v3', 0),
+			makeTrack('track-v2-hidden', 1, { visible: false }),
+			makeTrack('track-v1', 2)
+		];
+
+		const withAudioAndGroupBetween = makeBaseProject([maskItem, clipV1]);
+		withAudioAndGroupBetween.timeline!.tracks = [
+			makeTrack('track-v3', 0),
+			makeTrack('track-a1', 1, { kind: 'audio' }),
+			makeTrack('track-group', 2, { isGroup: true, kind: undefined }),
+			makeTrack('track-v1', 3)
+		];
+
+		const keyAll = await keyOf({ project: withAllScopeProject });
+		const keyLayerDirect = await keyOf({ project: withLayerScopeProject });
+		const keyEmptyBetween = await keyOf({ project: withEmptyPictureBetween });
+		const keyHiddenBetween = await keyOf({ project: withHiddenPictureBetween });
+		const keyAudioGroupBetween = await keyOf({ project: withAudioAndGroupBetween });
+
+		expect(keyLayerDirect).not.toBe(keyAll);
+		expect(keyEmptyBetween).not.toBe(keyLayerDirect);
+		expect(keyHiddenBetween).not.toBe(keyLayerDirect);
+		expect(keyAudioGroupBetween).toBe(keyLayerDirect);
+	});
+
+	it('invalidates video piece fingerprint when only fileLastModified changes on a handle media', async () => {
+		const handleMedia: MediaMetadata = {
+			...makeMedia(),
+			storageType: 'handle',
+			contentHash: undefined,
+			fileSize: 4096,
+			fileLastModified: 1_700_000_000_000
+		};
+		const updatedMedia: MediaMetadata = {
+			...handleMedia,
+			fileLastModified: 1_700_000_010_000
+		};
+		const first = await keyOf({ media: [handleMedia] });
+		const second = await keyOf({ media: [updatedMedia] });
+		expect(second).not.toBe(first);
 	});
 });

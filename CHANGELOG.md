@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.47.0] - 2026-12-28
+
+### Changed
+
+- After you verify a new Cloud account and acknowledge the privacy policy, the founder’s private Discord notification includes your name, username, email, signup time and a link to your customer record. Only the owner can open the record.
+
 ## [9.46.0] - 2026-12-28
 
 ### Fixed

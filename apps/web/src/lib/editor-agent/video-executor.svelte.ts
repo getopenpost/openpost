@@ -97,10 +97,8 @@ function transcriptStorage() {
 }
 import { sourceFrameToTimelineOffset } from '#lib/video-editor/timeline/source-time-map.ts';
 import { captureSnapshot } from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
-import {
-	createExportableSequences,
-	type ExportableSequence
-} from '#lib/video-editor/export/exportable-sequences.ts';
+import { activeExportableSequence } from '#lib/video-editor/export/active-sequence.svelte.ts';
+import type { ExportableSequence } from '#lib/video-editor/export/exportable-sequences.ts';
 import { renderTimelineFrame } from '#lib/video-editor/media/render-export.ts';
 import {
 	PREVIEW_MAX_EDGE,
@@ -1418,6 +1416,13 @@ async function handleProjectRequest(
 	}
 }
 
+function openSequence(): ExportableSequence {
+	const sequence = activeExportableSequence();
+	if (!sequence)
+		throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+	return sequence;
+}
+
 /** The export dialog's own checks for one sequence and one set of options. */
 function preflightActiveSequence(
 	exportable: ExportableSequence,
@@ -1556,14 +1561,8 @@ export async function handleVideoAgentRequest(
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Preview target or revision changed');
 			const frame = exactInteger(args.frame ?? timelineStore.currentFrame, 'frame');
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			if (frame > Math.max(0, exportable.durationInFrames - 1))
 				invalid('frame is outside the active sequence');
 			const width = Math.min(640, exportable.project.metadata.width);
@@ -1634,14 +1633,8 @@ export async function handleVideoAgentRequest(
 			const args = request.arguments;
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Preview target or revision changed');
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			const sheet = await renderComposedStoryboard(
 				exportable.project,
 				exportable.durationInFrames,
@@ -1676,14 +1669,8 @@ export async function handleVideoAgentRequest(
 					'stale_revision',
 					'Audio preview target or revision changed'
 				);
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			const result = await renderTimelineAudioPreview(
 				exportable.project,
 				exportable.durationInFrames,
@@ -1703,14 +1690,8 @@ export async function handleVideoAgentRequest(
 			const args = request.arguments;
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			const { settings } = parseAgentExportOptions(
 				args,
 				exportable.project,
@@ -1756,14 +1737,8 @@ export async function handleVideoAgentRequest(
 					'editor_unavailable',
 					'The editor has no Workspace to receive the export'
 				);
-			const activeID = sequenceStore.activeSequenceId;
-			const exportable = createExportableSequences(
-				$state.snapshot(editorSession.project),
-				captureSnapshot(),
-				activeID
-			).find((entry) => entry.id === activeID);
-			if (!exportable)
-				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const exportable = openSequence();
+			const activeID = exportable.id;
 			if (await changedSinceStart())
 				throw new EditorAgentOperationError(
 					'stale_revision',

@@ -133,7 +133,7 @@ func TestLinkedInExternalAnalyticsRequiresVerifiedPage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			client := mock(t,
 				exchange{request: "GET /v2/auth/verify", status: 200, body: strings.Replace(verified, `["analytics"]`, "[]", 1)},
-				exchange{request: "GET /v2/accounts/dest?include=metadata", status: 200, body: `{"id":"dest","profileId":"profile","platform":"linkedin","platformUserId":"1035","username":"example","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active","metadata":` + tt.metadata + `}`},
+				exchange{request: "GET /v2/accounts/dest?include=metadata", status: 200, body: `{"id":"dest","profileId":"profile","platformUserId":"1035","platform":"linkedin","username":"example","status":"connected","isEnabled":true,"isActive":true,"platformStatus":"active","metadata":` + tt.metadata + `}`},
 				exchange{request: "GET /v2/accounts/dest/health", status: 200, body: `{"id":"dest","profileId":"profile","platform":"linkedin","status":"healthy","canPost":true,"tokenValid":true,"analyticsSupported":true,"canFetchAnalytics":true}`},
 			)
 			_, dests, err := client.ConnectedAccounts(t.Context(), "secret", Connection{Platform: "linkedin", ProfileID: "profile", Status: "connected", AccountIDs: []string{"dest"}})

@@ -27,7 +27,18 @@ Import first, in its own call:
 { "actions": [{ "kind": "timeline.place", "args": { "overlap": "above", "entries": [{ "media": "graphics/price.png", "at": 12.4, "seconds": 4, "track": "V2" }] } }] }
 ```
 
-To give a graphic half the picture, move the person aside for those seconds: on their clip, `item.crop` with `left` and `right` 0.25, then `item.transform` with `x` at minus a quarter of the canvas width. Draw the other half in the graphic, background included.
+To give a graphic half the picture, move the person aside for those seconds. On a 1920 wide canvas, for each of their clips there:
+
+```json
+{
+  "actions": [
+    { "kind": "item.crop", "args": { "itemId": "<clip>", "left": 0.25, "right": 0.25 } },
+    { "kind": "item.transform", "args": { "itemId": "<clip>", "transform": { "x": -480 } } }
+  ]
+}
+```
+
+Draw the other half in the graphic, background included.
 
 To show a graphic only inside a shape, put `shape.add` on the track above it, then `mask.set` with `appliesTo` `next_layer`.
 

@@ -10,6 +10,7 @@ import type { TimelineItem, TimelineTrack } from '../project/types';
 import type { SourceRange } from '../timeline/source-range';
 import {
 	getItemSourceSpanSeconds,
+	getMediaSourceFps,
 	sourceSecondsToTimelineFrame
 } from '../timeline/utils/media-item-frames';
 import { protectRecordingRanges, selectedRecordingDuration } from './recording-review';
@@ -29,8 +30,8 @@ export const SPEECH_CLEANUP_KINDS: readonly SpeechCleanupKind[] = ['filler', 'pa
 /** What "Shorten pauses" leaves between words, in seconds. */
 export const SHORTENED_PAUSE_SECONDS = 0.3;
 
-/** A wordless rest of a clip shorter than this goes with the pause beside it. */
-const CLIP_EDGE_SCRAP_SECONDS = 0.25;
+/** A wordless rest beside a cut goes with its pause up to this length. A syllable is longer. */
+const CLIP_EDGE_SCRAP_SECONDS = 0.1;
 
 /** Shortest pause worth suggesting at each sensitivity. */
 const MIN_PAUSE_MS = {
@@ -200,7 +201,7 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 			settings: { minSilenceMs, paddingStartMs: 0, paddingEndMs: 0 }
 		});
 		for (const pause of pauses) {
-			const { start, end } = span ? pauseToClipEdges(pause, span, clipWords) : pause;
+			const { start, end } = span ? pauseToClipEdges(pause, span, item, fps, clipWords) : pause;
 			raw.push({
 				sourceItemId,
 				mediaId,
@@ -320,19 +321,25 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 
 /**
  * A pause beside an earlier cut runs to the edge of its clip when only a scrap without words is
- * left there. The signal and the words rarely agree on the exact frame a removed word began.
+ * left there. The signal and the words rarely agree on the exact frame a removed word began. Where
+ * the recording itself starts or ends nothing was removed, so a sound there stays.
  */
 function pauseToClipEdges(
 	pause: SourceRange,
 	span: SourceRange,
+	item: TimelineItem,
+	fps: number,
 	words: readonly TranscriptSourceWord[]
 ): SourceRange {
 	const isScrap = (start: number, end: number) =>
 		end - start < CLIP_EDGE_SCRAP_SECONDS &&
 		!words.some((word) => word.end > start + EPSILON && word.start < end - EPSILON);
+	const fileEnd = (item.sourceDuration ?? 0) / getMediaSourceFps(item, fps);
+	const cutBefore = span.start > EPSILON;
+	const cutAfter = span.end < fileEnd - EPSILON;
 	return {
-		start: isScrap(span.start, pause.start) ? span.start : pause.start,
-		end: isScrap(pause.end, span.end) ? span.end : pause.end
+		start: cutBefore && isScrap(span.start, pause.start) ? span.start : pause.start,
+		end: cutAfter && isScrap(pause.end, span.end) ? span.end : pause.end
 	};
 }
 

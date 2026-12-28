@@ -1,6 +1,6 @@
 # Video Editor with your own agent
 
-Status: approved on 2026-12-27, in progress.
+Status: approved on 2026-12-27. All four parts are built. A test on a real recording is still to do.
 
 **Your agent makes it. OpenPost is where you see it, steer it and ship it.**
 
@@ -42,7 +42,7 @@ Done when you can review a whole video without typing in the terminal, except to
 
 - Agents can set masks and blend modes.
 - A mask can apply to one layer.
-- Transparent overlays export faster and play smoothly.
+- Transparent overlays export faster and play smoothly. Three full-screen ones at once play in real time and in sync, dropping about 15% of frames on a computer without graphics acceleration.
 
 Done when a masked graphic sits over a webcam without cutting into it, and overlays no longer dominate export time.
 
@@ -54,7 +54,19 @@ Done when a masked graphic sits over a webcam without cutting into it, and overl
 
 ## The test
 
-After parts 1 and 2, edit one real webcam video both ways: this flow and plain Claude Code. If plain Claude Code still wins, stop and rethink before part 3.
+A Claude Code that had never seen OpenPost got a 45 second recording with two mistakes in it and one sentence of instructions. It ran three times with the editor and once without: plain Claude Code with HyperFrames and a shell. The recording was a drawn face with a generated voice, so a real webcam video is still worth testing.
+
+|                                         | Plain Claude Code | First run with OpenPost | Last run with OpenPost |
+| --------------------------------------- | ----------------- | ----------------------- | ---------------------- |
+| First full video, with reviews          | 7 min, no reviews | 18 min                  | 12 min                 |
+| Cost                                    | $0.45             | $1.25                   | $1.35                  |
+| One change, from asking to seeing it    | 65 s              | not measured            | 22 s in the second run |
+| Fixing something by hand without asking | Not possible      | Yes                     | Yes                    |
+
+- **Plain Claude Code won the first round.** It was faster, closed the pauses better and moved the speaker aside for a big panel, while ours put small cards beside a face that never moved.
+- **What we changed.** The page now shows how to give a graphic half the picture. Words end where the voice ends, so pauses can be found. Waiting for slow work no longer means guessing. After that the two videos looked equally good.
+- **Where OpenPost is ahead.** A change renders one graphic again instead of the whole video, and the gap grows with the length of the video. The stills caught a wrong price before anything was animated. (That fix took three minutes instead of seconds, because the agent chose to check the whole transcript again.)
+- **Where it is still behind.** A short video made in one go is cheaper and faster without an editor. Someone who trusts the first result does not need the reviews, and can say so.
 
 ## What we will not build
 
@@ -105,7 +117,7 @@ Every tool here except fframes documents transparent output. OpenPost only needs
 
 ## Still to find out
 
-- Do several transparent overlays play smoothly in the preview? Only export was tested.
+- How does a real webcam recording go, with a real person reviewing?
 - Does the editor work in the browser pane beside Claude Code, where folder access may be blocked? Switching apps is the main complaint about external editors.
 
 ## References

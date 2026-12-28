@@ -181,6 +181,30 @@ it('suggests pauses only where the audio is quiet and shortens them to 0.3 s', (
 	expect(unknown).toMatchObject({ pause: [], pausesPending: true });
 });
 
+it.each([
+	['drop', 'this'],
+	['this', 'drop']
+])(
+	'leaves nothing between "%s" and "%s" when they are cut one after the other',
+	async (...cuts) => {
+		talk([
+			['First', 0, 0.8],
+			['drop', 4, 4.5],
+			['this', 4.7, 5],
+			['second', 7, 10]
+		]);
+		for (const text of cuts) expect((await run('speech.removeWords', { text })).ok).toBe(true);
+		expect(
+			timelineStore.items
+				.filter((item) => item.type === 'video')
+				.map((item) => [item.sourceStart! / FPS, item.sourceEnd! / FPS])
+		).toEqual([
+			[0, 4],
+			[5, 12]
+		]);
+	}
+);
+
 it('leaves no silent scrap where a shortened pause meets an earlier cut', async () => {
 	talk([
 		['First', 0, 0.8],

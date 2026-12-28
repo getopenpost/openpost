@@ -17,6 +17,7 @@ import {
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { SourceRange } from '../timeline/source-range';
+import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
 import type { TranscriptWord } from './cues';
 import { deletedWordGaps, type DeletedWordGap } from './deleted-words';
 import {
@@ -314,7 +315,13 @@ export async function keepCaptionWordsAsTranscript(mediaIds: Iterable<string>): 
 
 function transcriptCuts(words: readonly TranscriptSourceWord[]): TranscriptCuts {
 	const clips = [...new Set(words.map((word) => word.sourceItemId))];
-	return buildTranscriptSelectionRanges(words, timelineTranscript(clips));
+	const spans = new Map<string, SourceRange>();
+	for (const id of clips) {
+		const item = timelineStore.itemById.get(id);
+		const span = item && getItemSourceSpanSeconds(item, timelineStore.fps);
+		if (span) spans.set(id, span);
+	}
+	return buildTranscriptSelectionRanges(words, timelineTranscript(clips), spans);
 }
 
 /** Playback seconds that cutting the words removes, with the pauses between neighbours. */

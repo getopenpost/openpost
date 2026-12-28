@@ -13,7 +13,7 @@ import {
 } from './source-transcript-model';
 
 /** Word timestamps are approximate; speech this close to a word counts as covered. */
-const WORD_COVERAGE_PADDING_SECONDS = 0.5;
+export const WORD_COVERAGE_PADDING_SECONDS = 0.5;
 /** Shorter stretches of uncovered speech are breaths, clicks or timestamp drift. */
 const MIN_UNCOVERED_SPEECH_SECONDS = 1;
 /** Coverage is incomplete when this share of the speech, and at least two seconds, has no words. */
@@ -58,23 +58,29 @@ export function speechInWindow(
 
 /**
  * Speech models often let the last word before a pause last until the next sentence, which hides
- * the pause and keeps its caption on screen. Such a word gets the time its sound has. A word where
- * the signal heard nothing keeps its timing, because it may only be spoken softly.
+ * the pause and keeps its caption on screen. They also time the first word after a pause late, by
+ * 0.2 s on average, so a cut there leaves the start of the word in the video. Such words get the
+ * time their sound has. A word where the signal heard nothing keeps its timing, because it may
+ * only be spoken softly.
  */
 export function fitWordsToSpeech<T extends { startSeconds: number; endSeconds: number }>(
 	words: readonly T[],
 	speechRanges: readonly SourceRange[]
 ): T[] {
-	return words.map((word) => {
-		const sound = longestOverlap(word, speechRanges);
+	const sounds = words.map((word) => longestOverlap(word, speechRanges));
+	const isNear = (seconds: number) => seconds > 0 && seconds <= WORD_COVERAGE_PADDING_SECONDS;
+	return words.map((word, index) => {
+		const sound = sounds[index];
 		if (!sound) return word;
+		const opens = sounds[index - 1] !== sound && isNear(word.startSeconds - sound.start);
+		const closes = sounds[index + 1] !== sound && isNear(sound.end - word.endSeconds);
 		const early = sound.start - word.startSeconds > WORD_TIMING_SLACK_SECONDS;
 		const late = word.endSeconds - sound.end > WORD_TIMING_SLACK_SECONDS;
-		if (!early && !late) return word;
+		if (!opens && !closes && !early && !late) return word;
 		return {
 			...word,
-			startSeconds: early ? sound.start : word.startSeconds,
-			endSeconds: late ? sound.end : word.endSeconds
+			startSeconds: opens || early ? sound.start : word.startSeconds,
+			endSeconds: closes || late ? sound.end : word.endSeconds
 		};
 	});
 }

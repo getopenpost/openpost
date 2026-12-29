@@ -1,5 +1,6 @@
 <!-- The Assistant button and its panel, the same in both editors. -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import * as Sheet from '@openpost/ui/components/sheet';
@@ -40,9 +41,11 @@
 
 	$effect(() => {
 		void project;
-		preferencesOpen = false;
-		// The start page left a request for this project.
-		if (new KeptChats(workspaceID).read(kind, projectID).first) open = true;
+		untrack(() => {
+			preferencesOpen = false;
+			// The start page left a request for this project.
+			if (new KeptChats(workspaceID).read(kind, projectID).first) open = true;
+		});
 	});
 	$effect(() => {
 		if (open) mounted = true;

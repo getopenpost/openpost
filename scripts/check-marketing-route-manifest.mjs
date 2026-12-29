@@ -8,6 +8,7 @@ import {
   browserExtensions,
   mediaTools,
   previewTools,
+  standaloneTools,
 } from "../packages/social-images/src/index.js";
 
 export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -66,6 +67,7 @@ function catalogSlugs(source, catalog) {
     ...(section.includes("...previewTools") ? previewTools.map((tool) => tool.slug) : []),
     ...(section.includes("...mediaTools") ? mediaTools.map((tool) => tool.slug) : []),
     ...(section.includes("...browserExtensions") ? browserExtensions.map((tool) => tool.slug) : []),
+    ...(section.includes("...standaloneTools") ? standaloneTools.map((tool) => tool.slug) : []),
     ...literals,
   ];
 }

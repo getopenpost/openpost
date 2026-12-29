@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -47,9 +48,12 @@
 				error = toUserMessage(cause, m.load_failed_editor_prefs());
 		}
 	}
+	const target = $derived(`${workspaceId}:${projectId}:${kind}:${revision}`);
 	$effect(() => {
-		void revision;
-		void refresh();
+		void target;
+		untrack(() => {
+			void refresh();
+		});
 		return () => {
 			generation++;
 		};

@@ -803,13 +803,15 @@ it('keeps the step name and run controls within a narrow inspector at enlarged t
 		root.style.fontSize = '200%';
 		await openLayout(twoSteps);
 		await userEvent.click(stepButton('parse'));
+		const longName = 'ImportNorthwindIndustriesCustomerSupportMessages';
 		const dialog = workspaceFor('Parse sample');
 		await expect.element(dialog).toBeVisible();
-		const name = dialog.getByRole('textbox', { name: 'Step name' });
-		await name.fill('ImportNorthwindIndustriesCustomerSupportMessages');
-		const surface = page.getByRole('dialog').element();
+		await dialog.getByRole('textbox', { name: 'Step name' }).fill(longName);
+		const renamed = workspaceFor(longName);
+		await expect.element(renamed).toBeVisible();
+		const name = renamed.getByRole('textbox', { name: 'Step name' });
+		const surface = renamed.element();
 		await Promise.all(surface.getAnimations().map((animation) => animation.finished));
-		await page.screenshot({ path: '__screenshots__/inspector-narrow.png' });
 		expect(name.element().getBoundingClientRect().width).toBeGreaterThan(100);
 		for (const section of ['header', 'footer']) {
 			const bar = surface.querySelector(section)!;

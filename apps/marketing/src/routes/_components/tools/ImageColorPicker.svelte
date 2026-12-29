@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CopyFeedback } from './copy-feedback.svelte';
 	import { Clipboard, Pipette, RotateCcw } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
 	import EditorColorMagnifier from '@openpost/ui/components/editor-color-magnifier';
@@ -149,15 +150,7 @@
 		status = '';
 	}
 
-	async function copy(value: string, label: string): Promise<void> {
-		try {
-			await navigator.clipboard.writeText(value);
-			status = `${label} copied.`;
-			error = '';
-		} catch {
-			error = 'The browser blocked clipboard access. Select and copy the value instead.';
-		}
-	}
+	const clipboard = new CopyFeedback(() => [selected, preview]);
 
 	async function pickScreenColor(): Promise<void> {
 		const Constructor: OpenPostEyeDropperConstructor | undefined = window.EyeDropper;
@@ -227,21 +220,24 @@
 					}}
 				>
 					<img bind:this={imageElement} src={preview} alt="" />
-					{#if selectedSource === 'pixel'}<span
+					{#if selectedSource === 'pixel'}
+						<span
 							class="marker"
 							aria-hidden="true"
 							style:left={`${((x + 0.5) / width) * 100}%`}
 							style:top={`${((y + 0.5) / height) * 100}%`}
-						></span>{/if}
+						></span>
+					{/if}
 				</button>
 			</div>
 			<div class="results">
 				<div class="selected">
 					<span style:background={selected.a === 0 ? 'transparent' : hex}></span>
 					<div>
-						<strong>{hex}</strong><small
-							>{selected.a < 1 ? `${Math.round(selected.a * 100)}% opacity` : 'Opaque'} · {selectedOrigin}</small
-						>
+						<strong>{hex}</strong><small>
+							{selected.a < 1 ? `${Math.round(selected.a * 100)}% opacity` : 'Opaque'} ·
+							{selectedOrigin}
+						</small>
 					</div>
 				</div>
 				<div class="coordinates">
@@ -267,43 +263,50 @@
 					</div>
 				</div>
 				<div class="values">
-					{#each [[hex, 'HEX'], [rgb, 'RGB'], [hsl, 'HSL']] as item (item[1])}<button
-							type="button"
-							onclick={() => copy(item[0], item[1])}
-							><span><b>{item[1]}</b>{item[0]}</span><Clipboard
-								size={15}
-								aria-hidden="true"
-							/></button
-						>{/each}
+					{#each [[hex, 'HEX'], [rgb, 'RGB'], [hsl, 'HSL']] as item (item[1])}
+						<button type="button" onclick={() => clipboard.copy(item[0], item[1] + ' copied.')}>
+							<span><b>{item[1]}</b>{item[0]}</span><Clipboard size={15} aria-hidden="true" />
+						</button>
+					{/each}
 				</div>
-				{#if palette.length}<section>
+				{#if palette.length}
+					<section>
 						<h2>Image palette</h2>
 						<div class="palette">
-							{#each palette as color (rgbaToHex(color))}<button
+							{#each palette as color (rgbaToHex(color))}
+								<button
 									type="button"
-									title={`Use ${rgbaToHex(color)}`}
 									aria-label={`Use ${rgbaToHex(color)}`}
 									style:background={rgbaToHex(color)}
 									onclick={() => choose(color, { kind: 'palette' })}
-								></button>{/each}
+								></button>
+							{/each}
 						</div>
-					</section>{/if}
+					</section>
+				{/if}
 				<p class="hint">
 					Hover to preview a pixel, then click to select it. Focus the image and use the arrow keys
 					for precise movement. Transparent pixels include alpha in HEX, RGB, and HSL values.
 				</p>
 				<div class="actions">
-					{#if supportsEyeDropper}<Button variant="outline" onclick={pickScreenColor}
-							><Pipette data-icon="inline-start" />Pick from screen</Button
-						>{/if}<Button variant="ghost" onclick={reset}
-						><RotateCcw data-icon="inline-start" />Start over</Button
-					>
+					{#if supportsEyeDropper}
+						<Button variant="outline" onclick={pickScreenColor}>
+							<Pipette data-icon="inline-start" />Pick from screen
+						</Button>
+					{/if}<Button variant="ghost" onclick={reset}>
+						<RotateCcw data-icon="inline-start" />Start over
+					</Button>
 				</div>
 			</div>
 		</div>
 	{/if}
+	{#if clipboard.failed}
+		<p role="alert" class="mt-3 text-sm text-destructive">
+			Couldn’t copy the color. Select and copy the value instead.
+		</p>
+	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
-	<p class="sr-only" aria-live="polite">{status}</p>
+	<p class="sr-only" aria-live="polite">{clipboard.copied || status}</p>
 </div>
 
 {#if magnifier}
@@ -436,7 +439,7 @@
 		border: 1px solid var(--border);
 		border-radius: 8px;
 		padding: 8px 10px;
-		text-align: left;
+		text-align: start;
 	}
 	.values button:hover {
 		background: var(--accent);

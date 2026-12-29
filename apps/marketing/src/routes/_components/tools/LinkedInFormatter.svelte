@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CopyFeedback } from './copy-feedback.svelte';
 	import { Check, ClipboardCopy, RotateCcw, Sparkles } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
@@ -6,12 +7,7 @@
 	import { PLATFORM_LIMITS } from '@openpost/platform-text';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import DraftNextAction from './DraftNextAction.svelte';
-	import {
-		copyToClipboard,
-		formatLinkedInText,
-		graphemeCount,
-		wordCount
-	} from '../../tools/_lib/tool-utils';
+	import { formatLinkedInText, platformTextCount, wordCount } from '../../tools/_lib/tool-utils';
 
 	const example = `Most content plans fail before anyone writes a post. The team has a calendar, but no shared reason for what goes into it. Every deadline becomes a new debate.
 
@@ -25,34 +21,25 @@ That short brief makes editing faster and gives each post a job.`;
 	let draft = $state(example);
 	let sentencesPerParagraph = $state(2);
 	let normalizeBullets = $state(true);
-	let copied = $state(false);
 	const linkedInLimit = PLATFORM_LIMITS.linkedin.charLimit;
 
 	const formatted = $derived(
 		formatLinkedInText(draft, { sentencesPerParagraph, normalizeBullets })
 	);
-	const characterCount = $derived(graphemeCount(formatted));
+	const linkedinCount = (text: string) => platformTextCount(text, 'linkedin');
+	const characterCount = $derived(linkedinCount(formatted));
 	const words = $derived(wordCount(formatted));
-	const paragraphs = $derived(formatted ? formatted.split(/\n{2,}/u).length : 0);
-	const firstBlock = $derived(formatted.split(/\n{2,}/u)[0] ?? '');
+	const blocks = $derived(formatted ? formatted.split(/\n{2,}/u) : []);
 	const longestBlock = $derived(
-		Math.max(0, ...formatted.split(/\n{2,}/u).map((paragraph) => graphemeCount(paragraph)))
+		blocks.reduce((max, block) => Math.max(max, linkedinCount(block)), 0)
 	);
 	const formatCharacters = (count: number) =>
 		`${count.toLocaleString()} ${count === 1 ? 'character' : 'characters'}`;
 
-	async function copyResult() {
-		try {
-			await copyToClipboard(formatted);
-			copied = true;
-			window.setTimeout(() => (copied = false), 2200);
-		} catch {
-			copied = false;
-		}
-	}
+	const clipboard = new CopyFeedback(() => formatted);
 </script>
 
-<div class="mt-8 grid gap-5 lg:grid-cols-2">
+<div class="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-2">
 	<section class="rounded-lg border bg-card p-4 sm:p-6" aria-labelledby="formatter-input-title">
 		<div class="flex flex-wrap items-start justify-between gap-4">
 			<div>
@@ -75,6 +62,7 @@ That short brief makes editing faster and gives each post a job.`;
 
 		<label for="linkedin-source" class="sr-only">LinkedIn post draft</label>
 		<Textarea
+			dir="auto"
 			id="linkedin-source"
 			bind:value={draft}
 			class="mt-5 min-h-80 p-4 text-base leading-7 md:text-base"
@@ -117,18 +105,32 @@ That short brief makes editing faster and gives each post a job.`;
 					Plain text that remains searchable and accessible.
 				</p>
 			</div>
-			<Button type="button" size="sm" variant="outline" disabled={!formatted} onclick={copyResult}>
-				{#if copied}<Check data-icon="inline-start" />{:else}<ClipboardCopy
-						data-icon="inline-start"
-					/>{/if}
-				{copied ? 'Copied' : 'Copy post'}
+			<Button
+				type="button"
+				size="sm"
+				variant="outline"
+				disabled={!formatted}
+				onclick={() => clipboard.copy(formatted)}
+			>
+				{#if clipboard.copied}
+					<Check data-icon="inline-start" />
+				{:else}
+					<ClipboardCopy data-icon="inline-start" />
+				{/if}
+				{clipboard.copied ? 'Copied' : 'Copy post'}
 			</Button>
 		</div>
+		{#if clipboard.failed}
+			<p role="alert" class="mt-3 text-sm text-destructive">
+				Couldn’t copy the post. Select and copy the text below.
+			</p>
+		{/if}
 		<p class="sr-only" aria-live="polite">
-			{copied ? 'Formatted post copied.' : ''}
+			{clipboard.copied ? 'Formatted post copied.' : ''}
 		</p>
 
 		<Textarea
+			dir="auto"
 			readonly
 			value={formatted}
 			aria-label="Formatted LinkedIn post"
@@ -155,7 +157,7 @@ That short brief makes editing faster and gives each post a job.`;
 			<div class="px-2">
 				<dt class="text-xs text-muted-foreground">Paragraphs</dt>
 				<dd class="mt-1 font-mono font-semibold">
-					{paragraphs.toLocaleString()}
+					{blocks.length.toLocaleString()}
 				</dd>
 			</div>
 		</dl>
@@ -164,8 +166,8 @@ That short brief makes editing faster and gives each post a job.`;
 			<div class="rounded-xl border bg-background p-4">
 				<p class="text-xs font-medium text-muted-foreground">Opening block</p>
 				<p class="mt-1 text-sm font-medium">
-					{firstBlock
-						? formatCharacters(graphemeCount(firstBlock))
+					{blocks[0]
+						? formatCharacters(linkedinCount(blocks[0]))
 						: 'Add a draft to check the opening.'}
 				</p>
 			</div>
@@ -181,8 +183,8 @@ That short brief makes editing faster and gives each post a job.`;
 			<p
 				class="mt-4 rounded-lg border border-destructive/30 bg-destructive/[0.04] p-3 text-sm text-destructive"
 			>
-				This draft is {formatCharacters(characterCount - linkedInLimit)} over LinkedIn's {linkedInLimit.toLocaleString()}-character
-				post limit.
+				This draft is {formatCharacters(characterCount - linkedInLimit)} over LinkedIn's
+				{linkedInLimit.toLocaleString()}-character post limit.
 			</p>
 		{/if}
 		<DraftNextAction

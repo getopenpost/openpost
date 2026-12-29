@@ -1,10 +1,10 @@
 <script lang="ts">
+	import { CopyFeedback } from './copy-feedback.svelte';
 	import { onDestroy, tick } from 'svelte';
 	import { Check, ClipboardCopy, ExternalLink, LoaderCircle, SearchCheck } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import {
-		copyToClipboard,
 		describeLookupFailure,
 		parseSocialHandle,
 		type LookupFailure
@@ -34,7 +34,6 @@
 		status: 'idle',
 		message: 'No network request has been made.'
 	});
-	let copied = $state(false);
 	let resultPanel = $state<HTMLElement>();
 	let activeController: AbortController | undefined;
 	let liveRequestVersion = 0;
@@ -215,16 +214,7 @@
 		}
 	}
 
-	async function copyNormalized() {
-		if (!parsed.valid) return;
-		try {
-			await copyToClipboard(parsed.normalized);
-			copied = true;
-			window.setTimeout(() => (copied = false), 2000);
-		} catch {
-			copied = false;
-		}
-	}
+	const clipboard = new CopyFeedback(() => parsed.normalized);
 
 	onDestroy(() => {
 		liveRequestVersion += 1;
@@ -239,9 +229,9 @@
 			The format is checked here. Check live asks the account’s server or Bluesky.
 		</p>
 
-		<label for="social-handle" class="mt-6 block text-sm font-medium"
-			>Fediverse or Bluesky handle</label
-		>
+		<label for="social-handle" class="mt-6 block text-sm font-medium">
+			Fediverse or Bluesky handle
+		</label>
 		<Input
 			id="social-handle"
 			value={handle}
@@ -282,20 +272,33 @@
 				onclick={checkLive}
 			>
 				{#if live.status === 'loading'}
-					<LoaderCircle data-icon="inline-start" class="animate-spin" />
+					<LoaderCircle data-icon="inline-start" class="motion-safe:animate-spin" />
 					Checking…
 				{:else}
 					<SearchCheck data-icon="inline-start" />
 					Check live
 				{/if}
 			</Button>
-			<Button type="button" variant="outline" disabled={!parsed.valid} onclick={copyNormalized}>
-				{#if copied}<Check data-icon="inline-start" />{:else}<ClipboardCopy
-						data-icon="inline-start"
-					/>{/if}
-				{copied ? 'Copied' : 'Copy handle'}
+			<Button
+				type="button"
+				variant="outline"
+				disabled={!parsed.valid}
+				onclick={() => clipboard.copy(parsed.normalized)}
+			>
+				{#if clipboard.copied}
+					<Check data-icon="inline-start" />
+				{:else}
+					<ClipboardCopy data-icon="inline-start" />
+				{/if}
+				{clipboard.copied ? 'Copied' : 'Copy handle'}
 			</Button>
 		</div>
+		{#if clipboard.failed}
+			<p role="alert" class="mt-3 text-sm text-destructive">
+				Couldn’t copy the handle. Select and copy it manually.
+			</p>
+		{/if}
+		<p class="sr-only" aria-live="polite">{clipboard.copied}</p>
 	</section>
 
 	<section class="rounded-lg border bg-card p-4 sm:p-6" aria-labelledby="handle-result-title">
@@ -313,7 +316,7 @@
 			<p class="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
 				{liveLabels[live.status]}
 			</p>
-			<p class="mt-3 text-base font-medium">{live.message}</p>
+			<p class="mt-3 text-base font-medium wrap-anywhere">{live.message}</p>
 
 			{#if live.status === 'found' && live.identity}
 				<div class="mt-5 rounded-lg border bg-background p-4">

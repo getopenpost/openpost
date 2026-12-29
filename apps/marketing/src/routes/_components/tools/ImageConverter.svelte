@@ -38,7 +38,7 @@
 	let error = $state('');
 	let status = $state('');
 	let preview = $state('');
-	let outputBlob = $state<Blob | null>(null);
+
 	const previewURL = new ObjectURLSlot();
 	let outputVersion = 0;
 	let encodeTail: Promise<void> = Promise.resolve();
@@ -55,7 +55,6 @@
 		outputVersion++;
 		previewURL.clear();
 		preview = '';
-		outputBlob = null;
 		automaticDownloadPending = false;
 		error = '';
 		status = '';
@@ -82,44 +81,46 @@
 		error = result.message;
 	}
 
-	async function download(): Promise<void> {
-		if (!outputBlob) return;
-		busy = true;
-		error = '';
-		try {
-			downloadBlob(outputBlob);
-		} catch (reason) {
-			error = localImageMessage(reason);
-		} finally {
-			busy = false;
-		}
-	}
-
-	function downloadBlob(blob: Blob): void {
-		const url = URL.createObjectURL(blob);
+	function download(): void {
+		if (!preview) return;
 		const link = document.createElement('a');
-		link.href = url;
+		link.href = preview;
 		link.download = `${fileName}.${outputFormat === 'jpeg' ? 'jpg' : outputFormat}`;
 		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 30_000);
 		status = `Download started for ${link.download} at ${width} by ${height} pixels.`;
 	}
 
 	async function copyPNG(): Promise<void> {
+		if (busy || !bitmap) return;
+		const version = outputVersion;
 		if (!navigator.clipboard?.write || !('ClipboardItem' in globalThis)) {
 			error = 'This browser cannot copy images. Download the PNG instead.';
 			return;
 		}
 		busy = true;
 		try {
-			const blob = await encodeCanvas(canvasFromBitmap(bitmap!, width, height), 'png');
+			const blob = await encodeCanvas(canvasFromBitmap(bitmap, width, height), 'png');
+			if (version !== outputVersion) return;
 			await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+			if (version !== outputVersion) return;
 			status = `Source pixels copied as PNG${outputFormat === 'png' ? '.' : `, separate from the ${outputFormat.toUpperCase()} download.`}`;
 			error = '';
 		} catch {
+			if (version !== outputVersion) return;
 			error = 'The browser blocked image copying. Allow clipboard access or download the PNG.';
 		} finally {
-			busy = false;
+			if (version === outputVersion) busy = false;
+		}
+	}
+
+	function showPreview(blob: Blob, version: number) {
+		if (version !== outputVersion) return;
+		busy = false;
+		preview = previewURL.set(blob).url;
+		status = `${outputFormat.toUpperCase()} preview ready at ${width} by ${height} pixels.`;
+		if (automaticDownloadPending) {
+			automaticDownloadPending = false;
+			download();
 		}
 	}
 
@@ -132,7 +133,6 @@
 			matte: needsMatte ? matte : undefined
 		};
 		const version = ++outputVersion;
-		outputBlob = null;
 		previewURL.clear();
 		preview = '';
 		busy = true;
@@ -140,27 +140,16 @@
 		const timer = setTimeout(() => {
 			encodeTail = encodeTail.then(async () => {
 				if (version !== outputVersion) return;
-				await encodeCanvas(
-					canvasFromBitmap(source, source.width, source.height, settings.matte),
-					settings.format,
-					settings.quality
-				)
-					.then((blob) => {
-						if (version !== outputVersion) return;
-						outputBlob = blob;
-						preview = previewURL.set(blob).url;
-						status = `${outputFormat.toUpperCase()} preview ready at ${width} by ${height} pixels.`;
-						if (automaticDownloadPending) {
-							automaticDownloadPending = false;
-							downloadBlob(blob);
-						}
-					})
-					.catch((reason) => {
-						if (version === outputVersion) error = localImageMessage(reason);
-					})
-					.finally(() => {
-						if (version === outputVersion) busy = false;
-					});
+				try {
+					const canvas = canvasFromBitmap(source, source.width, source.height, settings.matte);
+					const blob = await encodeCanvas(canvas, settings.format, settings.quality);
+					showPreview(blob, version);
+				} catch (reason) {
+					if (version !== outputVersion) return;
+					error = localImageMessage(reason);
+					status = '';
+					busy = false;
+				}
 			});
 		}, 150);
 		return () => clearTimeout(timer);
@@ -185,13 +174,18 @@
 	{:else}
 		<div class="workspace">
 			<div class="preview checker">
-				{#if preview}<img
-						src={preview}
-						alt={`${outputFormat.toUpperCase()} output preview`}
-					/>{:else}<span>Creating preview…</span>{/if}
+				{#if preview}
+					<img src={preview} alt={`${outputFormat.toUpperCase()} output preview`} />
+				{:else if busy}
+					<span>Creating preview…</span>
+				{:else}
+					<span>Preview unavailable</span>
+				{/if}
 			</div>
 			<div class="settings">
-				<div class="summary"><strong>{fileName}</strong><span>{width} × {height} px</span></div>
+				<div class="summary">
+					<strong dir="auto">{fileName}</strong><span>{width} × {height} px</span>
+				</div>
 				<div class="field">
 					<Label for="output-format">Output format</Label><AppSelect
 						id="output-format"
@@ -227,13 +221,13 @@
 					{/if}
 				{/if}
 				<div class="actions">
-					<Button onclick={download} disabled={busy || !outputBlob}
-						><Download data-icon="inline-start" />Download {outputFormat.toUpperCase()}</Button
-					><Button variant="outline" onclick={copyPNG} disabled={busy}
-						><Clipboard data-icon="inline-start" />Copy source as PNG</Button
-					><Button variant="ghost" onclick={reset}
-						><RotateCcw data-icon="inline-start" />Start over</Button
-					>
+					<Button onclick={download} disabled={busy || !preview}>
+						<Download data-icon="inline-start" />Download {outputFormat.toUpperCase()}
+					</Button><Button variant="outline" onclick={copyPNG} disabled={busy}>
+						<Clipboard data-icon="inline-start" />Copy source as PNG
+					</Button><Button variant="ghost" onclick={reset}>
+						<RotateCcw data-icon="inline-start" />Start over
+					</Button>
 				</div>
 			</div>
 		</div>
@@ -307,6 +301,9 @@
 		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 8px;
+	}
+	.summary strong {
+		overflow-wrap: anywhere;
 	}
 	.summary span,
 	.hint {

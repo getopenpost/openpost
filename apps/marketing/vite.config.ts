@@ -32,6 +32,6 @@ export default defineConfig(({ isSsrBuild }) => ({
 		sourcemap: sourceMaps.enabled && !isSsrBuild ? 'hidden' : false
 	},
 	ssr: {
-		noExternal: ['bits-ui']
+		noExternal: ['bits-ui', '@openpost/platform-text']
 	}
 }));

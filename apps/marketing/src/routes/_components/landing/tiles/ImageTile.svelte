@@ -126,7 +126,7 @@
 		spots[layer] = { x: settle(x, 12, 88), y: settle(y, 10, 90) };
 	}
 	function grab(event: PointerEvent, layer: Layer) {
-		if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return;
+		if (held || event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return;
 		takeOver();
 		const node = event.currentTarget;
 		const box = board.getBoundingClientRect();
@@ -134,21 +134,27 @@
 		const from = { x: event.clientX, y: event.clientY };
 		node.setPointerCapture(event.pointerId);
 		chosen = held = layer;
-		const drag = (next: PointerEvent) =>
+		const drag = (next: PointerEvent) => {
+			if (next.pointerId !== event.pointerId) return;
 			move(
 				layer,
 				start.x + ((next.clientX - from.x) / box.width) * 100,
 				start.y + ((next.clientY - from.y) / box.height) * 100
 			);
-		const drop = () => {
+		};
+		const drop = (end: PointerEvent) => {
+			if (end.pointerId !== event.pointerId) return;
+			if (end.type === 'pointercancel') spots[layer] = start;
 			held = undefined;
 			node.removeEventListener('pointermove', drag);
 			node.removeEventListener('pointerup', drop);
 			node.removeEventListener('pointercancel', drop);
+			node.removeEventListener('lostpointercapture', drop);
 		};
 		node.addEventListener('pointermove', drag);
 		node.addEventListener('pointerup', drop);
 		node.addEventListener('pointercancel', drop);
+		node.addEventListener('lostpointercapture', drop);
 	}
 	function nudge(event: KeyboardEvent, layer: Layer) {
 		const by = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] }[
@@ -167,9 +173,11 @@
 			print?.draw(developed);
 		};
 		const resized = new ResizeObserver(prepare);
-		if (photo.complete) resized.observe(board);
-		else photo.addEventListener('load', () => resized.observe(board), { once: true });
+		const observe = () => resized.observe(board);
+		if (photo.complete) observe();
+		else photo.addEventListener('load', observe, { once: true });
 		return () => {
+			photo.removeEventListener('load', observe);
 			resized.disconnect();
 			clearTimeout(timer);
 			cancelAnimationFrame(frame);
@@ -220,8 +228,10 @@
 				onclick={() => {
 					takeOver();
 					look = name;
-				}}>{name}</button
+				}}
 			>
+				{name}
+			</button>
 		{/each}
 	</div>
 </div>

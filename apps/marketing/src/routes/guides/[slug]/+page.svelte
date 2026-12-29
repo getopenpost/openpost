@@ -39,9 +39,10 @@
 
 				<h1 class="guide-title mt-5">{data.guide.question}</h1>
 				<p class="mt-6 text-sm text-muted-foreground">
-					By OpenPost · Reviewed <time datetime={data.guide.reviewedAt}
-						>{reviewDateFormat.format(new Date(data.guide.reviewedAt))}</time
-					>
+					By OpenPost · Reviewed
+					<time datetime={data.guide.reviewedAt}>
+						{reviewDateFormat.format(new Date(data.guide.reviewedAt))}
+					</time>
 					· {readingMinutes(data.guide)} min read
 				</p>
 				<p class="marketing-copy mt-6">{data.guide.answer}</p>
@@ -62,8 +63,9 @@
 						<a
 							href="/platforms"
 							class="focus-ring mt-2 inline-flex min-h-11 items-center rounded-md text-sm font-medium text-primary"
-							>See what works on each network →</a
 						>
+							See what works on each network →
+						</a>
 					</aside>
 				{/if}
 				{#each data.guide.sections as section, i (section.title)}
@@ -74,8 +76,9 @@
 						<p class="section-text mt-4 text-muted-foreground">{section.text}</p>
 						{#if section.table}
 							<table class="guide-table mt-6">
-								<caption class="mb-3 text-left text-sm font-medium">{section.table.caption}</caption
-								>
+								<caption class="mb-3 text-start text-sm font-medium">
+									{section.table.caption}
+								</caption>
 								<thead>
 									<tr>
 										{#each section.table.columns as column (column)}
@@ -89,9 +92,9 @@
 											<th scope="row">{row[0]}</th>
 											{#each row.slice(1) as cell, column (column)}
 												<td>
-													<span class="cell-label" aria-hidden="true"
-														>{section.table.columns[column + 1]}</span
-													>
+													<span class="cell-label" aria-hidden="true">
+														{section.table.columns[column + 1]}
+													</span>
 													{cell}
 												</td>
 											{/each}
@@ -101,7 +104,7 @@
 							</table>
 						{/if}
 						{#if section.items}
-							<ul class="section-text mt-4 list-disc space-y-3 pl-5 text-muted-foreground">
+							<ul class="section-text mt-4 list-disc space-y-3 ps-5 text-muted-foreground">
 								{#each section.items as item (item)}<li>{item}</li>{/each}
 							</ul>
 						{/if}
@@ -115,8 +118,9 @@
 								<a
 									href={source.href}
 									class="focus-ring inline-flex min-h-11 items-center rounded-md py-2 text-primary underline underline-offset-4"
-									>{source.label}</a
 								>
+									{source.label}
+								</a>
 							</li>
 						{/each}
 					</ul>
@@ -158,8 +162,10 @@
 							<li>
 								<a
 									href={resolve('/guides/[slug]', { slug: guide.slug })}
-									class="sidebar-link focus-ring">{guide.question}</a
+									class="sidebar-link focus-ring"
 								>
+									{guide.question}
+								</a>
 							</li>
 						{/each}
 					</ul>
@@ -278,7 +284,7 @@
 	.guide-table td {
 		border-bottom: 1px solid var(--border);
 		padding: 1rem 0.75rem;
-		text-align: left;
+		text-align: start;
 		vertical-align: top;
 	}
 	.guide-table th {

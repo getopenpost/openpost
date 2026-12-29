@@ -13,8 +13,11 @@ export interface RevealOptions {
 
 const CLEANUP_MARGIN_MS = 900;
 let observer: IntersectionObserver | undefined;
+const timers = new WeakMap<HTMLElement, number>();
 
 function settle(node: HTMLElement) {
+	window.clearTimeout(timers.get(node));
+	timers.delete(node);
 	delete node.dataset.reveal;
 	delete node.dataset.revealKind;
 	node.style.removeProperty('--reveal-delay');
@@ -37,13 +40,20 @@ function watch(entries: IntersectionObserverEntry[]) {
 			node.dataset.reveal = 'in';
 			const delay = Number.parseFloat(node.style.getPropertyValue('--reveal-delay')) || 0;
 			// The reveal transition must not outlive the entrance: components own their hover motion.
-			window.setTimeout(() => settle(node), delay + CLEANUP_MARGIN_MS);
+			timers.set(
+				node,
+				window.setTimeout(() => settle(node), delay + CLEANUP_MARGIN_MS)
+			);
 		}
 	}
 }
 
 export function reveal(node: HTMLElement, options: RevealOptions = {}) {
-	if (typeof IntersectionObserver === 'undefined') return;
+	if (
+		typeof IntersectionObserver === 'undefined' ||
+		matchMedia('(prefers-reduced-motion: reduce)').matches
+	)
+		return;
 	// The root reaches far above the viewport, so an element that a jump scrolls past
 	// (an anchor link, the End key) still counts as entered and never stays hidden.
 	observer ??= new IntersectionObserver(watch, { rootMargin: '100000px 0px -8% 0px' });

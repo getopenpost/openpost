@@ -59,5 +59,7 @@ const iconSearch = new Fuse(logoIcons, {
 export function searchLogoIcons(query: string) {
 	const normalized = query.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
 	if (!normalized) return logoIcons;
+	// Icon names and tags are short. Fuse scans every field once per 32-character chunk.
+	if (normalized.length > 64) return [];
 	return iconSearch.search(normalized).map(({ item }) => item);
 }

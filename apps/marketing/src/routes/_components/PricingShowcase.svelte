@@ -55,17 +55,21 @@
 <div class="pricing-showcase">
 	<div class="pricing-toolbar">
 		<p>{managedTrialNote} No fees per network, no AI credits.</p>
-		<div class="billing-toggle" aria-label="Billing period">
+		<div class="billing-toggle" role="group" aria-label="Billing period">
 			<Button
 				variant={pressed(billingPeriod === 'monthly', 'default')}
 				aria-pressed={billingPeriod === 'monthly'}
-				onclick={() => (billingPeriod = 'monthly')}>Monthly</Button
+				onclick={() => (billingPeriod = 'monthly')}
 			>
+				Monthly
+			</Button>
 			<Button
 				variant={pressed(billingPeriod === 'annual', 'default')}
 				aria-pressed={billingPeriod === 'annual'}
-				onclick={() => (billingPeriod = 'annual')}>Yearly <span>2 months free</span></Button
+				onclick={() => (billingPeriod = 'annual')}
 			>
+				Yearly <span>2 months free</span>
+			</Button>
 		</div>
 	</div>
 	<p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{billingAnnouncement}</p>
@@ -92,7 +96,7 @@
 					<summary class="focus-ring">Limits by plan</summary>
 					<div class="limits-scroll">
 						<table class="limits-table">
-							<caption class="sr-only">Limits by plan</caption>
+							<caption class="sr-only"> Limits by plan </caption>
 							<thead>
 								<tr>
 									<th scope="col"><span class="sr-only">Limit</span></th>
@@ -185,6 +189,7 @@
 	}
 	.pricing-details {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2.5rem;
 		margin-top: clamp(2.5rem, 5vw, 4rem);
 	}
@@ -226,6 +231,7 @@
 		margin-top: 1.25rem;
 	}
 	.limits-scroll {
+		position: relative;
 		overflow-x: auto;
 	}
 	.limits-table {
@@ -255,7 +261,7 @@
 	}
 	@media (min-width: 64rem) {
 		.pricing-details {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 4rem;
 		}
 	}

@@ -57,27 +57,35 @@
 						{#each article.steps as step (step)}<li>{step}</li>{/each}
 					</ol>
 				</section>
-				{#each article.sections as section (section.title)}<section>
+				{#each article.sections as section (section.title)}
+					<section>
 						<h2>{section.title}</h2>
-						{#each section.paragraphs as paragraph (paragraph)}<p>
+						{#each section.paragraphs as paragraph (paragraph)}
+							<p>
 								{paragraph}
-							</p>{/each}
-					</section>{/each}
+							</p>
+						{/each}
+					</section>
+				{/each}
 				<section>
 					<h2>Common questions</h2>
 					<div class="faq-list">
-						{#each article.questions as item (item.question)}<details>
+						{#each article.questions as item (item.question)}
+							<details>
 								<summary class="focus-ring">{item.question}</summary>
 								<p>{item.answer}</p>
-							</details>{/each}
+							</details>
+						{/each}
 					</div>
 				</section>
 				<section>
 					<h2>Related tools</h2>
 					<div class="related-tools">
-						{#each related as tool (tool.slug)}<a class="focus-ring" href={`/tools/${tool.slug}`}
-								>{tool.name}<ArrowRight size={16} /></a
-							>{/each}
+						{#each related as tool (tool.slug)}
+							<a class="focus-ring" href={`/tools/${tool.slug}`}>
+								{tool.name}<ArrowRight size={16} />
+							</a>
+						{/each}
 					</div>
 				</section>
 			</article>
@@ -187,7 +195,7 @@
 	}
 	.tool-guide ol {
 		list-style: decimal;
-		padding-left: 24px;
+		padding-inline-start: 24px;
 	}
 	.tool-guide li + li {
 		margin-top: 10px;
@@ -225,8 +233,8 @@
 		display: block;
 		width: calc(100% - 28px);
 		height: auto;
-		margin-left: 28px;
-		border-radius: 10px 0 0 0;
+		margin-inline-start: 28px;
+		border-start-start-radius: 10px;
 	}
 	.related-tools {
 		display: grid;

@@ -22,14 +22,13 @@
 			size="lg"
 			onclick={() =>
 				captureTelemetryEvent('public editor opened', { editor, source: 'marketing_tool' })}
-			>{isVideo ? 'Open video editor' : 'Open image editor'}<ArrowRight
-				data-icon="inline-end"
-			/></Button
-		><small
-			>{isVideo
-				? 'Beta. Full editing in desktop Chrome or Edge.'
-				: 'Works on mobile. No account required.'}</small
 		>
+			{isVideo ? 'Open video editor' : 'Open image editor'}<ArrowRight data-icon="inline-end" />
+		</Button><small>
+			{isVideo
+				? 'Beta. Full editing in desktop Chrome or Edge.'
+				: 'Works on mobile. No account required.'}
+		</small>
 	</div>
 	<img
 		src={isVideo
@@ -70,7 +69,7 @@
 		display: block;
 		width: calc(100% - 24px);
 		height: auto;
-		margin-left: 24px;
-		border-radius: 10px 0 0 0;
+		margin-inline-start: 24px;
+		border-start-start-radius: 10px;
 	}
 </style>

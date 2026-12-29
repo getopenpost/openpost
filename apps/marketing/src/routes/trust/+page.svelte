@@ -90,7 +90,7 @@
 
 <section class="border-y" aria-label="Hosted service at a glance">
 	<div class="marketing-shell grid divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-		<div class="py-6 sm:px-6 sm:first:pl-0">
+		<div class="py-6 sm:px-6 sm:first:ps-0">
 			<p class="text-sm font-semibold">Primary service data</p>
 			<p class="mt-2 text-sm leading-6 text-muted-foreground">
 				{primaryStore?.location}
@@ -102,7 +102,7 @@
 				{mediaStore?.location}
 			</p>
 		</div>
-		<div class="py-6 sm:px-6 sm:last:pr-0">
+		<div class="py-6 sm:px-6 sm:last:pe-0">
 			<p class="text-sm font-semibold">Human access</p>
 			<p class="mt-2 text-sm leading-6 text-muted-foreground">
 				One named operator; key-only SSH and sudo; no two-person approval.
@@ -293,13 +293,15 @@
 			<a
 				href={resolve('privacy')}
 				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
-				>Read the Privacy Policy</a
 			>
+				Read the Privacy Policy
+			</a>
 			<a
 				href={resolve('security')}
 				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
-				>Review security controls</a
 			>
+				Review security controls
+			</a>
 		</div>
 	</div>
 </section>

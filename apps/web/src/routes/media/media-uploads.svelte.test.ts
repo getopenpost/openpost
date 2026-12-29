@@ -10,14 +10,80 @@ vi.mock('#lib/media-upload-client.ts', () => ({
 }));
 
 import { queryClient } from '#lib/query/client.ts';
+import { registerQueryAuthorizationBoundary } from '#lib/query/authorization-boundary.ts';
 import { mediaUploads } from './media-uploads.svelte.ts';
+
+const target = { scopeKey: 'actor-1\u0000ws-1', workspaceID: 'ws-1' };
+const photo = (name: string) => new File(['photo'], name, { type: 'image/jpeg' });
 
 afterEach(() => {
 	uploadMediaFile.mockReset();
+	vi.restoreAllMocks();
 	queryClient.clear();
 });
 
 describe('mediaUploads batch reconciliation', () => {
+	it('ignores a late upload receipt after cancellation and releases its preview', async () => {
+		const pending = Promise.withResolvers<{ id: string }>();
+		uploadMediaFile.mockReturnValue(pending.promise);
+		const finished = vi.fn();
+		const stop = mediaUploads.listen(target.scopeKey, finished);
+		const revoke = vi.spyOn(URL, 'revokeObjectURL');
+		mediaUploads.add([photo('cancel.jpg')], target);
+		const [tile] = mediaUploads.forScope(target.scopeKey);
+		mediaUploads.remove(tile.id);
+		pending.resolve({ id: 'cancelled' });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		stop();
+		expect(finished).not.toHaveBeenCalled();
+		expect(revoke).toHaveBeenCalledExactlyOnceWith(tile.previewURL);
+	});
+
+	it('sends each library only its own receipts when uploads overlap', async () => {
+		const other = { scopeKey: 'actor-1\u0000ws-2', workspaceID: 'ws-2' };
+		const first = vi.fn();
+		const second = vi.fn();
+		const stopFirst = mediaUploads.listen(target.scopeKey, first);
+		const stopSecond = mediaUploads.listen(other.scopeKey, second);
+		try {
+			uploadMediaFile
+				.mockResolvedValueOnce({ id: 'first' })
+				.mockResolvedValueOnce({ id: 'second' });
+			mediaUploads.add([photo('first.jpg')], target);
+			mediaUploads.add([photo('second.jpg')], other);
+			await vi.waitFor(() => expect(mediaUploads.items).toHaveLength(0));
+			expect(first).toHaveBeenCalledExactlyOnceWith(['first']);
+			expect(second).toHaveBeenCalledExactlyOnceWith(['second']);
+		} finally {
+			stopFirst();
+			stopSecond();
+		}
+	});
+
+	it('never starts a waiting file under a new login', async () => {
+		const unregister = registerQueryAuthorizationBoundary({
+			captureIdentity: () => ({ userID: 'actor-1', epoch: 1 }),
+			isIdentityCurrent: () => true,
+			settleUnauthorized: () => {}
+		});
+		const pending = Promise.withResolvers<{ id: string }>();
+		uploadMediaFile.mockReturnValue(pending.promise);
+		mediaUploads.add([photo('one.jpg'), photo('two.jpg'), photo('queued.jpg')], target);
+		unregister();
+		pending.resolve({ id: 'old-login' });
+		await vi.waitFor(() => expect(mediaUploads.items).toHaveLength(0));
+		expect(uploadMediaFile).toHaveBeenCalledTimes(2);
+	});
+
+	it('releases the preview when a batch finishes away from the library', async () => {
+		const revoke = vi.spyOn(URL, 'revokeObjectURL');
+		uploadMediaFile.mockResolvedValue({ id: 'away' });
+		mediaUploads.add([photo('away.jpg')], target);
+		const [tile] = mediaUploads.forScope(target.scopeKey);
+		await vi.waitFor(() => expect(mediaUploads.items).toHaveLength(0));
+		expect(revoke).toHaveBeenCalledWith(tile.previewURL);
+	});
+
 	it('refreshes the media list once for a multi-file upload batch', async () => {
 		const resolvers: Array<(value: { id: string }) => void> = [];
 		uploadMediaFile.mockImplementation(
@@ -29,7 +95,7 @@ describe('mediaUploads batch reconciliation', () => {
 
 		const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 		const finished = vi.fn();
-		const stopListening = mediaUploads.listen(finished);
+		const stopListening = mediaUploads.listen(target.scopeKey, finished);
 
 		const files = Array.from(
 			{ length: 4 },

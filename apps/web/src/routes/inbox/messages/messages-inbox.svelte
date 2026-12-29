@@ -19,7 +19,10 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { queryClient } from '#lib/query/client.ts';
-	import { settleQueryMutationSession } from '#lib/query/authorization-boundary.ts';
+	import {
+		queryMutationSessionIsCurrent,
+		settleQueryMutationSession
+	} from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import { InboxMessageQueryError, inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { mergeInboxMessages } from '#lib/query/inbox-message-cache.ts';
@@ -28,7 +31,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getPlatformName } from '#lib/utils.ts';
-	import { triageCommand } from '#lib/inbox-triage.ts';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -37,7 +39,7 @@
 	import InboxActions from '../inbox-actions.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
 	import InboxRow from '../inbox-row.svelte';
-	import { KeptMap, keptText } from '#lib/kept-map.svelte.ts';
+	import { messageDrafts } from '../reply-drafts.ts';
 	import InboxShortcuts from '../inbox-shortcuts.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
 	import ReplyBar from '../reply-bar.svelte';
@@ -66,6 +68,7 @@
 		focusRow,
 		hasTimestamp,
 		inboxAccounts,
+		inboxCommand,
 		accountName,
 		reconnectToReply,
 		inboxRefresh,
@@ -123,15 +126,8 @@
 	let hasNewMessages = $state(false);
 	let appliedLatestMessageId = '';
 	let updateAnchor: ScrollAnchor | null = null;
-	/** Per conversation, so a slow send never holds up the next one. */
-	const sending = new SvelteSet<string>();
-	const drafts = new KeptMap(loadedWorkspace, 'messages:drafts', keptText, (text) =>
-		Boolean(text.trim())
-	);
-	const sendErrors = new KeptMap(loadedWorkspace, 'messages:not-sent', keptText);
-	/** What was just sent, shown in the thread until the server answers. */
-	const outgoing = new SvelteMap<string, { body: string; at: string }>();
-	const uncertain = new SvelteSet<string>();
+	const pending = messageDrafts(loadedWorkspace);
+	const { drafts, sendErrors, outgoing, uncertain } = pending.state;
 	/** Conversations finished here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
 	/** Changes on their way to the server. They win over a list that was read before they landed. */
@@ -329,6 +325,7 @@
 	$effect(() => {
 		const data = messageQuery.data;
 		const scope = `${workspaceId}:${selectedId}`;
+		if (scope !== appliedMessageScope) hasNewMessages = false;
 		if (!data || !selectedId || (data === appliedMessageData && scope === appliedMessageScope))
 			return;
 		const opening = scope !== appliedMessageScope;
@@ -415,10 +412,11 @@
 	}
 
 	function combineMessagePages(pages: MessagePage[]) {
-		return pages.reduce<DirectMessage[]>(
-			(current, page, index) =>
-				index === 0 ? (page.items ?? []) : mergeInboxMessages(page.items ?? [], current),
-			[]
+		if (pages.length < 2) return pages[0]?.items ?? [];
+		// Merge and sort once. Newer pages win if their boundary overlaps an older page.
+		return mergeInboxMessages(
+			[],
+			pages.toReversed().flatMap((page) => page.items ?? [])
 		);
 	}
 
@@ -489,10 +487,12 @@
 				.catch(() => undefined);
 			if (result && !settleQueryMutationSession(view.session, result.response)) return false;
 			if (!result || result.error) {
-				if (!viewGuard.isCurrent(view)) return false;
-				apply(before);
+				if (!queryMutationSessionIsCurrent(view.session)) return false;
+				patchList(before);
+				if (viewGuard.isCurrent(view) && selection.id === conversation.id)
+					selection.hold({ ...conversation, ...before });
 				adjustUnread(view.workspaceID, 'unread_conversations', -counted);
-				showToast(m.engagement_action_failed(), 'error');
+				if (viewGuard.isCurrent(view)) showToast(m.engagement_action_failed(), 'error');
 				return false;
 			}
 			if (state.read) void notificationInbox.reconcileInboxRead(view);
@@ -596,11 +596,7 @@
 	}
 
 	function handleTriageKey(event: KeyboardEvent) {
-		const target = event.target;
-		const command = triageCommand(
-			event,
-			(selector) => target instanceof Element && Boolean(target.closest(selector))
-		);
+		const command = inboxCommand(event);
 		if (!command || shortcutsOpen) return;
 		if (command === 'help' || command === 'undo') {
 			event.preventDefault();
@@ -661,7 +657,7 @@
 		if (
 			!workspaceId ||
 			!conversation ||
-			sending.has(conversation.id) ||
+			outgoing.has(conversation.id) ||
 			!submittedDraft.trim() ||
 			replyBlocked(conversation)
 		)
@@ -669,13 +665,12 @@
 		const identity = auth.captureIdentity();
 		if (!identity) return;
 		const view = captureConversationMutationView(conversation.id);
-		sending.add(conversation.id);
+		const release = pending.retain();
 		sendErrors.delete(conversation.id);
 		uncertain.delete(conversation.id);
 		const body = submittedDraft.trim();
 		// It moves from the field into the thread at once, and comes back if it did not go out.
 		outgoing.set(conversation.id, { body, at: new Date().toISOString() });
-		drafts.delete(conversation.id);
 		let sent = false;
 		void scrollToLatestMessage(`${workspaceId}:${conversation.id}`);
 		try {
@@ -701,25 +696,23 @@
 			if (!settleQueryMutationSession(view.session, response)) return;
 			sent = !problem && Boolean(data);
 			if (problem || !data) {
-				if (viewGuard.isCurrent(view)) {
-					const unsure = response.status >= 500 || response.status === 408;
-					if (unsure) uncertain.add(conversation.id);
-					sendErrors.set(
-						conversation.id,
-						unsure
-							? m.messages_send_uncertain()
-							: toUserMessage({ ...problem, status: response.status }, m.messages_send_failed())
-					);
-				}
+				const unsure = response.status >= 500 || response.status === 408;
+				if (unsure) uncertain.add(conversation.id);
+				sendErrors.set(
+					conversation.id,
+					unsure
+						? m.messages_send_uncertain()
+						: toUserMessage({ ...problem, status: response.status }, m.messages_send_failed())
+				);
 				return;
 			}
 			operation.complete();
+			if (drafts.get(conversation.id) === submittedDraft) drafts.delete(conversation.id);
 			void notificationInbox.reconcileInboxRead(view);
 			const queryKey = inboxQueryKeys.messages(view.workspaceID, view.conversationID, {
 				limit: 200
 			});
 			const listed = await reconcileSentMessage(view, queryKey, data, pendingOlderPage);
-			outgoing.delete(conversation.id);
 			if (!listed) return;
 			await reconcileQueryMutation(queryClient, view.session, {
 				invalidate: [
@@ -734,14 +727,13 @@
 				void setState(current, { read: true });
 			}
 		} catch {
-			if (viewGuard.isCurrent(view)) {
+			if (!sent && queryMutationSessionIsCurrent(view.session)) {
 				uncertain.add(conversation.id);
-				if (!sent) sendErrors.set(conversation.id, m.messages_send_uncertain());
+				sendErrors.set(conversation.id, m.messages_send_uncertain());
 			}
 		} finally {
-			if (!sent) drafts.set(conversation.id, submittedDraft);
 			outgoing.delete(conversation.id);
-			sending.delete(conversation.id);
+			release();
 		}
 	}
 
@@ -1177,7 +1169,7 @@
 	{@const issue = collectionIssues.find(
 		(candidate) => candidate.accountId === conversation.social_account_id
 	)}
-	{@const draft = drafts.get(conversation.id) ?? ''}
+	{@const draft = outgoing.has(conversation.id) ? '' : (drafts.get(conversation.id) ?? '')}
 	<ConversationHeader
 		name={counterpartLabel(conversation)}
 		handle={conversation.counterpart_handle}
@@ -1304,8 +1296,10 @@
 								onclick={issue.action.onclick}
 								disabled={issue.action.disabled}
 								variant="outline"
-								size="sm">{issue.action.label}</Button
+								size="sm"
 							>
+								{issue.action.label}
+							</Button>
 						{/if}
 					{/snippet}
 				</InlineNotice>
@@ -1327,9 +1321,9 @@
 				</div>
 			{:else if messagePage?.history_available}
 				<div class="flex justify-center">
-					<Button variant="ghost" size="sm" onclick={collectHistory} disabled={collectingHistory}
-						>{collectingHistory ? m.common_loading() : m.messages_load_older_messages()}</Button
-					>
+					<Button variant="ghost" size="sm" onclick={collectHistory} disabled={collectingHistory}>
+						{collectingHistory ? m.common_loading() : m.messages_load_older_messages()}
+					</Button>
 				</div>
 			{/if}
 			<!-- A short chat rests on the reply field, where the eye already is. -->
@@ -1360,8 +1354,10 @@
 											variant="outline"
 											size="sm"
 											onclick={() => void retryMessage(message)}
-											disabled={Boolean(retryingMessageId)}>{m.common_retry()}</Button
+											disabled={Boolean(retryingMessageId)}
 										>
+											{m.common_retry()}
+										</Button>
 									{/if}
 								</div>
 							{/if}
@@ -1383,7 +1379,7 @@
 		{:else}
 			<!-- Most threads arrive before this is worth reading. -->
 			<p
-				class="m-auto animate-in text-sm text-muted-foreground fill-mode-backwards [animation-delay:400ms] fade-in"
+				class="m-auto text-sm text-muted-foreground fill-mode-backwards [animation-delay:400ms] fade-in motion-safe:animate-in"
 				role="status"
 			>
 				{m.common_loading()}
@@ -1399,7 +1395,7 @@
 			? m.messages_window_until({ date: formatDateTime(replyWindowEnds) })
 			: undefined}
 		canSend={Boolean(draft.trim())}
-		sending={sending.has(conversation.id)}
+		sending={outgoing.has(conversation.id)}
 		error={sendErrors.get(conversation.id)}
 		blocked={replyBlocked(conversation)}
 		enterSends
@@ -1414,8 +1410,9 @@
 						size="sm"
 						class="shadow-md"
 						onclick={() => void scrollToLatestMessage(`${workspaceId}:${selectedId}`)}
-						>{m.messages_new_messages()}</Button
 					>
+						{m.messages_new_messages()}
+					</Button>
 				</div>
 			{:else if !selection.wide}
 				<div class="absolute inset-x-3 bottom-full mx-auto mb-3 max-w-sm">
@@ -1442,9 +1439,8 @@
 	{#if people.aside}
 		<PersonAside
 			{workspaceId}
-			person={people.aside}
+			person={people.person}
 			current={people.current}
-			leaving={people.leaving}
 			now={clock.ms}
 			onopen={people.openMoment}
 			onclose={people.close}

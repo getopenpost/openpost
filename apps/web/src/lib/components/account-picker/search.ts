@@ -5,10 +5,14 @@ function normalize(value: string): string {
 		.toLowerCase();
 }
 
+export function accountSearch(query: string) {
+	const terms = normalize(query).trim().split(/\s+/);
+	return (text: string) => {
+		const searchable = normalize(text);
+		return terms.every((term) => searchable.includes(term));
+	};
+}
+
 export function matchesAccountSearch(text: string, query: string): boolean {
-	const searchable = normalize(text);
-	return normalize(query)
-		.trim()
-		.split(/\s+/)
-		.every((term) => searchable.includes(term));
+	return !query.trim() || accountSearch(query)(text);
 }

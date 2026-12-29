@@ -4,13 +4,21 @@ import { page, userEvent } from 'vitest/browser';
 import { toast } from 'svelte-sonner';
 import { render } from 'vitest-browser-svelte';
 import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
-import { openPostQueryDefaults, type Publication } from '@openpost/query-catalog';
+import {
+	openPostQueryDefaults,
+	openPostQueryKeys,
+	type Publication
+} from '@openpost/query-catalog';
+import { queryClient as cache } from '#lib/query/client.ts';
 import { client, type Workspace } from '#lib/api/client.ts';
 import { queryAPI } from '#lib/query/api.ts';
 import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { ui } from '#lib/stores/ui.svelte.ts';
 import { DraftSelection } from './draft-selection.svelte.ts';
+import { PostCommands } from './post-commands.svelte.ts';
+import { postItem } from './post-item.ts';
+import { dismissFailure } from './post-moves.ts';
 import PublicationsPage from './+page.svelte';
 
 const workspace: Workspace = {
@@ -135,6 +143,102 @@ function renderDrafts(titles: string[]) {
 }
 
 const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+it('keeps a whole emoji at the menu label boundary', async () => {
+	const prefix = 'Our December workshop in Lisbon, day 1 ';
+	renderDrafts([prefix + '👩🏽‍💻 and a look at the new studio']);
+	await expect
+		.element(
+			page.getByRole('button', { name: /^Actions for Our December workshop in Lisbon, day 1 👩🏽‍💻/ })
+		)
+		.toBeInTheDocument();
+});
+
+it('does not roll back a newer list when dismissing a failure is refused', async () => {
+	workspaceCtx.currentWorkspace = workspace;
+	const post = { ...makeScheduledPost('a', 'Workshop'), status: 'failed' };
+	const key = openPostQueryKeys.publications.activity(
+		workspace.id,
+		'failed',
+		{ limit: 40, cursor: '' },
+		''
+	);
+	const pending = Promise.withResolvers<{ response: Response; error: { detail: string } }>();
+	const dismiss = vi.spyOn(client, 'POST').mockReturnValue(pending.promise);
+	vi.spyOn(ui, 'invalidatePublications').mockImplementation(() => {});
+	cache.setQueryData(key, { pages: [{ items: [post] }], pageParams: [''] });
+	try {
+		const started = dismissFailure(post);
+		await vi.waitFor(() => expect(dismiss).toHaveBeenCalledOnce());
+		expect(cache.getQueryData(key)).toMatchObject({ pages: [{ items: [] }] });
+		const fresh = { pages: [{ items: [{ ...post, revision: 2 }] }], pageParams: [''] };
+		cache.setQueryData(key, fresh);
+		pending.resolve({
+			response: new Response(null, { status: 409 }),
+			error: { detail: 'Changed' }
+		});
+		await started;
+		expect(cache.getQueryData(key)).toEqual(fresh);
+	} finally {
+		cache.clear();
+	}
+});
+
+it('keeps the next delete target when a fast delete finishes late', async () => {
+	workspaceCtx.currentWorkspace = workspace;
+	const commands = new PostCommands(() => {});
+	const first = { ...makeScheduledPost('a', 'One'), status: 'draft' };
+	const second = { ...first, id: 'b', title: 'Two' };
+	const pending = Promise.withResolvers<{ response: Response }>();
+	const remove = vi.spyOn(client, 'DELETE').mockReturnValue(pending.promise);
+	commands.deleting = first;
+	const started = commands.delete();
+	const repeated = commands.delete();
+	commands.deleting = second;
+	pending.resolve({ response: new Response() });
+	await Promise.all([started, repeated]);
+	expect(remove).toHaveBeenCalledOnce();
+	expect(commands.deleting?.id).toBe('b');
+});
+
+it('does not follow a retry into a different workspace', async () => {
+	workspaceCtx.currentWorkspace = workspace;
+	const follow = vi.fn();
+	const commands = new PostCommands(follow);
+	const pending = Promise.withResolvers<{ response: Response }>();
+	const retry = vi.spyOn(client, 'POST').mockReturnValue(pending.promise);
+	const post = postItem(makeScheduledPost('late', 'Workshop'));
+	const started = commands.retry(post, [
+		// SAFETY: Only the address of the failed destination is sent with a retry.
+		{ social_account_id: 'photo', target_key: 'feed' } as (typeof post.destinations)[number]
+	]);
+	workspaceCtx.currentWorkspace = { ...workspace, id: 'other' };
+	commands.reset();
+	pending.resolve({ response: new Response() });
+	await started;
+	expect(retry).toHaveBeenCalledOnce();
+	expect(follow).not.toHaveBeenCalled();
+});
+
+it('clears the previous workspace search before reading the next one', async () => {
+	renderDrafts(['Spring market']);
+	const search = page.getByRole('searchbox');
+	await search.fill('Spring');
+	await expect.element(page.getByText('Spring market')).toBeVisible();
+	workspaceCtx.currentWorkspace = { ...workspace, id: 'other' };
+	await vi.waitFor(() =>
+		expect(
+			vi.mocked(queryAPI.listActivityPublications).mock.calls.some(([id]) => id === 'other')
+		).toBe(true)
+	);
+	expect(
+		vi
+			.mocked(queryAPI.listActivityPublications)
+			.mock.calls.filter(([id]) => id === 'other')
+			.map(([, , filters]) => filters.search || '')
+	).toEqual(['']);
+	await expect.element(search).toHaveValue('');
+});
 
 it('limits a selection to 100 and lets people replace or retain individual picks', () => {
 	const selection = new DraftSelection();

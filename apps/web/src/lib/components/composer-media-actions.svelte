@@ -65,7 +65,6 @@
 				!overlay && 'me-auto text-sm @min-[12rem]:w-auto @min-[12rem]:gap-1.5 @min-[12rem]:px-2'
 			]}
 			aria-label={m.media_edit_image_editor()}
-			title={m.media_edit_image_editor()}
 			disabled={editBusy}
 			onclick={(event) => {
 				event.stopPropagation();
@@ -84,7 +83,6 @@
 		type="button"
 		class={buttonClass}
 		aria-label={altLabel}
-		title={altLabel}
 		aria-expanded={editing}
 		onclick={(e) => {
 			e.stopPropagation();
@@ -98,15 +96,16 @@
 				class={[
 					'rounded px-0.5 text-xs leading-4 font-semibold',
 					altTexts.get(mediaId) ? 'bg-current/10' : 'border border-current/50'
-				]}>{m.compose_alt_short()}</span
+				]}
 			>
+				{m.compose_alt_short()}
+			</span>
 		{/if}
 	</button>
 	<button
 		type="button"
 		class={[buttonClass, overlay ? 'hover:bg-red-600' : 'hover:text-destructive']}
 		aria-label={m.compose_remove_media()}
-		title={m.compose_remove_media()}
 		onclick={(e) => {
 			e.stopPropagation();
 			onRemove();

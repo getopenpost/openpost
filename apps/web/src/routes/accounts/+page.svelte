@@ -40,8 +40,8 @@
 	/** Accounts that came back from their network, until someone chooses what they sync. */
 	let featureSetup = $state.raw<{ workspaceId: string; accountIds: string[] } | null>(null);
 	let handledAccountURL = '';
-	let accountURLRequestSequence = 0;
-	let active = true;
+	let callback: AbortController | undefined;
+	let callbackWorkspaceID = '';
 
 	const accountLinks = {
 		createWorkspaceHref: '/',
@@ -66,9 +66,18 @@
 
 	$effect.pre(() => settingsInitialLoad.activate(settingsInitialLoadPlan));
 
-	onDestroy(() => {
-		active = false;
-		accountURLRequestSequence += 1;
+	onDestroy(() => callback?.abort());
+
+	function clearCallback() {
+		callback?.abort();
+		callback = undefined;
+		featureSetup = null;
+		accountFeedback = null;
+	}
+
+	$effect(() => {
+		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
+		if (callback && workspaceID !== callbackWorkspaceID) clearCallback();
 	});
 
 	// OAuth callbacks and deep links carry connection state in the URL. Read it
@@ -78,26 +87,33 @@
 		const href = `${url.pathname}${url.search}${url.hash}`;
 		const actorID = authState.user?.id ?? '';
 		if (!actorID) {
-			accountURLRequestSequence += 1;
+			clearCallback();
 			handledAccountURL = '';
 			return;
 		}
 		const handledKey = `${actorID}:${href}`;
 		if (handledKey === handledAccountURL) return;
-		const requestSequence = ++accountURLRequestSequence;
+		clearCallback();
 		handledAccountURL = handledKey;
-		untrack(() => void initializeAccountsURL(new URL(url.href), actorID, requestSequence));
+		const controller = new AbortController();
+		callback = controller;
+		untrack(() => {
+			callbackWorkspaceID = workspaceCtx.currentWorkspace?.id ?? '';
+			void initializeAccountsURL(new URL(url.href), actorID, controller.signal).catch(() => {
+				if (!controller.signal.aborted)
+					accountFeedback = { tone: 'error', message: m.accounts_load_failed() };
+			});
+		});
 	});
 
-	async function initializeAccountsURL(url: URL, actorID: string, requestSequence: number) {
+	async function initializeAccountsURL(url: URL, actorID: string, signal: AbortSignal) {
 		const interpreted = interpretAccountManagementURL(url);
 		const identity = auth.captureIdentity();
 		const cleanHref = interpreted.cleanHref;
 		const isCurrentRequest = () => {
 			const current = accountsURL();
 			return (
-				active &&
-				requestSequence === accountURLRequestSequence &&
+				!signal.aborted &&
 				auth.isIdentityCurrent(identity) &&
 				!authState.sessionExpired &&
 				`${current.pathname}${current.search}${current.hash}` === cleanHref
@@ -111,7 +127,8 @@
 		if (!isCurrentRequest()) return;
 		if (interpreted.zernioState !== undefined) {
 			clearAccountManagementContinuation();
-			if (interpreted.zernioState) await completeZernio(interpreted.zernioState, isCurrentRequest);
+			if (interpreted.zernioState)
+				await completeZernio(interpreted.zernioState, isCurrentRequest, signal);
 			return;
 		}
 		const requestedWorkspaceID =
@@ -119,13 +136,23 @@
 			(url.searchParams.has('account_id') ? (url.searchParams.get('workspace_id') ?? '') : '');
 		try {
 			if (requestedWorkspaceID && workspaceCtx.currentWorkspace?.id !== requestedWorkspaceID) {
+				callbackWorkspaceID = requestedWorkspaceID;
 				await workspaceCtx.initialize(requestedWorkspaceID, {
 					selectionIsCurrent: isCurrentRequest
 				});
 			}
-			if (isCurrentRequest()) askWhatToSync(interpreted.setupAccountIDs ?? []);
-		} catch (error) {
-			if (isCurrentRequest()) console.error('Failed to restore OAuth workspace:', error);
+			if (!isCurrentRequest()) return;
+			if (requestedWorkspaceID && workspaceCtx.currentWorkspace?.id !== requestedWorkspaceID) {
+				accountFeedback = {
+					tone: 'error',
+					message: m.accounts_mastodon_callback_workspace_missing()
+				};
+				return;
+			}
+			askWhatToSync(interpreted.setupAccountIDs ?? []);
+		} catch {
+			if (isCurrentRequest())
+				accountFeedback = { tone: 'error', message: m.workspace_load_failed() };
 		}
 	}
 
@@ -135,15 +162,28 @@
 			featureSetup = { workspaceId: workspace.id, accountIds };
 	}
 
-	async function completeZernio(state: string, isCurrent: () => boolean) {
+	function waitForRetry(delay: number, signal: AbortSignal) {
+		return new Promise<void>((resolve) => {
+			const finish = () => {
+				clearTimeout(timer);
+				signal.removeEventListener('abort', finish);
+				resolve();
+			};
+			const timer = setTimeout(finish, delay);
+			signal.addEventListener('abort', finish, { once: true });
+		});
+	}
+
+	async function completeZernio(state: string, isCurrent: () => boolean, signal: AbortSignal) {
 		accountFeedback = { tone: 'info', message: m.accounts_callback_finishing() };
 		try {
 			for (let attempt = 0; attempt < 3; attempt++) {
-				if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+				if (attempt) await waitForRetry(1000 * attempt, signal);
 				if (!isCurrent()) return;
 				const { data, error, response } = await client.POST('/accounts/zernio/complete', {
 					body: { state },
-					cache: 'no-store'
+					cache: 'no-store',
+					signal
 				});
 				if (!isCurrent()) return;
 				if (response.status === 409 && error?.code === 'zernio_pending') continue;
@@ -156,6 +196,7 @@
 				await invalidateAccountMutationDependencies(queryClient, workspaceID);
 				if (!isCurrent()) return;
 				if (workspaceCtx.currentWorkspace?.id !== workspaceID) {
+					callbackWorkspaceID = workspaceID;
 					await workspaceCtx.initialize(workspaceID, { selectionIsCurrent: isCurrent });
 				}
 				if (!isCurrent()) return;
@@ -167,11 +208,14 @@
 				} else askWhatToSync(data.account_ids);
 				return;
 			}
+			let retried = false;
 			accountFeedback = {
 				tone: 'warning',
 				message: m.accounts_zernio_connect_pending(),
 				retry: () => {
-					if (isCurrent()) void completeZernio(state, isCurrent);
+					if (retried || !isCurrent()) return;
+					retried = true;
+					void completeZernio(state, isCurrent, signal);
 				}
 			};
 		} catch {
@@ -211,7 +255,7 @@
 		onContinue={continueAccountConnection}
 		onAccountsChanged={() => ui.refreshWorkspaceSetup()}
 	/>
-	{#if featureSetup}
+	{#if featureSetup && featureSetup.workspaceId === workspaceCtx.currentWorkspace?.id && workspaceCtx.currentWorkspace.can_edit}
 		<AccountFeatureSetupDialog {...featureSetup} onDone={() => (featureSetup = null)} />
 	{/if}
 </PageContainer>

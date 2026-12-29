@@ -14,10 +14,13 @@ function isTimed(type: string): boolean {
 
 /** What the files are together, or null when no single tool opens all of them. */
 export function studioFileKind(
-	items: ReadonlyArray<{ readonly type: string }>
+	items: ReadonlyArray<{ readonly type: string; readonly name?: string }>
 ): StudioFileKind | null {
 	if (items.length === 1 && items[0]?.type.startsWith('image/')) return 'image';
-	return items.length > 0 && items.every((item) => isTimed(item.type)) ? 'video' : null;
+	return items.length > 0 &&
+		items.every(({ type, name }) => isTimed(type) || (!type && /\.(?:mkv|mov)$/i.test(name ?? '')))
+		? 'video'
+		: null;
 }
 
 function baseName(file: File): string {

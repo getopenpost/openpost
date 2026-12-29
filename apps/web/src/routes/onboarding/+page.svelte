@@ -39,7 +39,7 @@
 	let loadError = $state('');
 	let configurationBackgroundError = $state('');
 	let submitError = $state('');
-	let authReady = $state(false);
+	let welcomeActor: string | undefined;
 	let pageLoading = $state(true);
 	let managedAccount = $state(false);
 	let managedOrganizationName = $state('');
@@ -116,8 +116,18 @@
 
 	onMount(() => {
 		const unsubscribe = auth.subscribe((state) => {
-			if (!state.isLoading && !authReady) {
-				authReady = true;
+			if (state.isLoading) return;
+			const actor = state.user?.id ?? '';
+			if (actor !== welcomeActor) {
+				welcomeActor = actor;
+				onboardingLoadSequence += 1;
+				onboardingSubmissionSequence += 1;
+				isSubmitting = false;
+				submitError = '';
+				workspaceName = '';
+				website = '';
+				websiteLeft = false;
+				pageLoading = true;
 				managedAccount = state.user?.is_managed ?? false;
 				managedOrganizationName = state.user?.managed_organization_name ?? '';
 				if (!state.isAuthenticated) {
@@ -153,8 +163,11 @@
 					pageLoading = false;
 				}
 				try {
-					applyAuthConfiguration(await queryClient.fetchQuery(configurationOptions));
+					const configuration = await queryClient.fetchQuery(configurationOptions);
+					if (requestSequence !== onboardingLoadSequence) return;
+					applyAuthConfiguration(configuration);
 				} catch (cause) {
+					if (requestSequence !== onboardingLoadSequence) return;
 					if (
 						cause instanceof OpenPostQueryError &&
 						(cause.status === 401 || cause.status === 403)
@@ -197,11 +210,12 @@
 	}
 
 	/** Creates the workspace and its checkout. Checkout shows the plan and lets them change it. */
-	async function createWithCheckout() {
+	async function createWithCheckout(isCurrent: () => boolean) {
 		const choice = await resolvePurchaseChoice(page.url.searchParams);
+		if (!isCurrent()) return;
 		if (!choice) throw new UserFacingError(m.purchase_choice_unavailable());
 		const { data, error, response } = await postWelcome(choice);
-		if (error || !data?.workspace_id || !data.checkout.id) {
+		if (error || !data?.workspace_id || !data.checkout?.id) {
 			throw apiProblem({ error, response });
 		}
 		return { choice, workspaceID: data.workspace_id, attemptID: data.checkout.id };
@@ -220,21 +234,23 @@
 
 	async function confirmWelcome(event: SubmitEvent) {
 		event.preventDefault();
-		if (isSubmitting || nameError) return;
+		if (isSubmitting || nameError || !welcomeActor) return;
 		websiteLeft = true;
-		if (websiteError) return;
+		if (websiteError) {
+			document.getElementById('website')?.focus();
+			return;
+		}
 		isSubmitting = true;
 		submitError = '';
 		// The first screen is somewhere to write.
 		sidebarPreferences.applyWritingFirstDefaults();
-		const actorID = get(auth).user?.id ?? '';
+		const actorID = welcomeActor;
 		const submissionSequence = ++onboardingSubmissionSequence;
 		const isCurrentSubmission = () =>
 			active &&
 			submissionSequence === onboardingSubmissionSequence &&
-			Boolean(actorID) &&
 			get(auth).user?.id === actorID;
-		const isSameActor = () => Boolean(actorID) && get(auth).user?.id === actorID;
+		const isSameActor = () => get(auth).user?.id === actorID;
 		try {
 			if (!purchaseChoiceRequired) {
 				const { data, error, response } = await createWorkspace(actorID, name);
@@ -250,13 +266,15 @@
 				});
 				if (!isSameActor() || !auth.projectBootstrap(bootstrap, projection)) return;
 				if (!isCurrentSubmission()) return;
+				if (workspaceCtx.currentWorkspace?.id !== data.id) return;
 				await applyWorkspaceTimezone(isCurrentSubmission);
 				if (!isCurrentSubmission()) return;
 				await goto(resolveAppPath(websiteAddress(website) ? resumeTarget() : '/today'));
 				return;
 			}
-			const { choice, workspaceID, attemptID } = await createWithCheckout();
-			if (!isSameActor()) return;
+			const checkout = await createWithCheckout(isCurrentSubmission);
+			if (!checkout || !isSameActor()) return;
+			const { choice, workspaceID, attemptID } = checkout;
 			await Promise.all([invalidateWorkspaceInventory(), invalidateWelcomeAudit(workspaceID)]);
 			const projection = auth.captureUserProjection(actorID);
 			if (!projection) return;
@@ -264,7 +282,7 @@
 				selectionIsCurrent: isCurrentSubmission
 			});
 			if (!isSameActor() || !auth.projectBootstrap(bootstrap, projection)) return;
-			if (!isCurrentSubmission()) return;
+			if (!isCurrentSubmission() || workspaceCtx.currentWorkspace?.id !== workspaceID) return;
 			await applyWorkspaceTimezone(isCurrentSubmission);
 			if (!isCurrentSubmission()) return;
 			await goto(resolveAppPath(checkoutTarget(attemptID, choice)));
@@ -304,7 +322,12 @@
 		{#if configurationBackgroundError}
 			<InlineNotice tone="warning" message={configurationBackgroundError}>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void loadWelcome()}>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={isSubmitting}
+						onclick={() => void loadWelcome()}
+					>
 						{m.common_retry()}
 					</Button>
 				{/snippet}
@@ -314,21 +337,26 @@
 			<div data-testid="onboarding-load-error">
 				<InlineNotice tone="error" message={loadError}>
 					{#snippet actions()}
-						<Button variant="outline" size="sm" onclick={() => void loadWelcome()}
-							>{m.common_retry()}</Button
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={isSubmitting}
+							onclick={() => void loadWelcome()}
 						>
+							{m.common_retry()}
+						</Button>
 					{/snippet}
 				</InlineNotice>
 			</div>
 		{:else if managedAccount}
-			<p class="text-sm leading-6 text-muted-foreground">
+			<p class="text-sm leading-6 wrap-anywhere text-muted-foreground">
 				{m.onboarding_managed_waiting({
 					organization: managedOrganizationName || m.onboarding_managed_organization()
 				})}
 				{m.onboarding_managed_help()}
 			</p>
 		{:else}
-			<form class="space-y-6" onsubmit={confirmWelcome} data-replay-words>
+			<form class="space-y-6" aria-busy={isSubmitting} onsubmit={confirmWelcome} data-replay-words>
 				<FormField
 					id="workspace-name"
 					label={m.common_workspace_name()}
@@ -342,6 +370,7 @@
 							aria-describedby={describedBy}
 							aria-invalid={invalid}
 							bind:value={workspaceName}
+							disabled={isSubmitting}
 							required
 							placeholder={m.onboarding_workspace_placeholder()}
 							autocomplete="organization"
@@ -363,6 +392,7 @@
 							aria-describedby={describedBy}
 							aria-invalid={invalid}
 							bind:value={website}
+							disabled={isSubmitting}
 							onblur={() => (websiteLeft = true)}
 							inputmode="url"
 							autocomplete="url"
@@ -377,22 +407,22 @@
 
 				{#if submitError}<InlineNotice tone="error" message={submitError} />{/if}
 				<Button
+					multiline
 					class="w-full"
 					size="lg"
 					type="submit"
 					disabled={isSubmitting || Boolean(nameError)}
 				>
-					{#if isSubmitting}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{/if}
+					{#if isSubmitting}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{/if}
 					{isSubmitting
 						? m.onboarding_selfhost_confirming()
 						: purchaseChoiceRequired
 							? m.compose_ai_continue()
 							: m.common_create_workspace()}
 				</Button>
-				<p class="text-center text-xs leading-5 text-balance text-muted-foreground">
+				<p class="text-center text-xs leading-5 text-balance wrap-anywhere text-muted-foreground">
 					{m.onboarding_timezone_note({ timezone: timezone.replaceAll('_', ' ') })}
 				</p>
 			</form>

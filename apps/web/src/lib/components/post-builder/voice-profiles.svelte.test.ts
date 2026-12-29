@@ -5,7 +5,7 @@ import {
 	type VoiceProfile
 } from '@openpost/query-catalog';
 import { afterEach, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { client } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
@@ -38,7 +38,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-async function editFounder() {
+function selectWorkspace() {
 	workspaceCtx.currentWorkspace = {
 		id: workspaceId,
 		name: 'Studio',
@@ -57,6 +57,10 @@ async function editFounder() {
 		sso_identity_linked: true,
 		review_only_access: false
 	};
+}
+
+async function editFounder() {
+	selectWorkspace();
 	queryClient.setQueryData(key, [founder, team]);
 	queryClient.setQueryData(openPostQueryKeys.accounts(workspaceId), []);
 	vi.spyOn(voiceProfileQueryAPI, 'listVoiceProfiles').mockResolvedValue([saved, team]);
@@ -68,6 +72,36 @@ async function editFounder() {
 	await page.getByRole('button', { name: /Founder/ }).click();
 	await page.getByLabelText('Name', { exact: true }).fill('Personal');
 }
+
+it('never carries an example or name to another workspace, even while saving', async () => {
+	selectWorkspace();
+	for (const id of [workspaceId, 'second']) {
+		queryClient.setQueryData(voiceProfileQueryKeys.list(id), []);
+		queryClient.setQueryData(openPostQueryKeys.accounts(id), []);
+	}
+	const save = Promise.withResolvers<Response>();
+	vi.spyOn(client, 'POST').mockImplementation(async () => ({
+		data: founder,
+		response: await save.promise
+	}));
+	const screen = await render(
+		VoiceProfiles,
+		{ workspaceId },
+		{ wrapper: QueryClientProvider, wrapperProps: { client: queryClient } }
+	);
+	const text = page.getByLabelText('Your post');
+	const name = page.getByLabelText('Name', { exact: true });
+	await text.fill('Private example');
+	await name.fill('Personal');
+	await userEvent.keyboard('{Enter}');
+	await expect.element(name).toBeDisabled();
+	workspaceCtx.currentWorkspace = { ...workspaceCtx.currentWorkspace!, id: 'second' };
+	await screen.rerender({ workspaceId: 'second' });
+	save.resolve(new Response());
+	await expect.element(text).toHaveValue('');
+	await expect.element(name).toHaveValue('');
+	await expect.element(text).toBeEnabled();
+});
 
 it('keeps unsaved edits in a second voice when the first save finishes', async () => {
 	const save = Promise.withResolvers<Response>();

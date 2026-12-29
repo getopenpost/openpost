@@ -312,3 +312,11 @@ describe('editor keyboard dispatcher', () => {
 		expect(split.calls()).toBe(0);
 	});
 });
+
+it('leaves composition keys to the input method even outside a text field', () => {
+	const commands = registry();
+	const split = command('clip.split', { shortcuts: ['SPLIT_AT_PLAYHEAD_ALT'] });
+	cleanups.push(commands.register([split]));
+	expect(press(document.body, 'b', { isComposing: true }).defaultPrevented).toBe(false);
+	expect(split.calls()).toBe(0);
+});

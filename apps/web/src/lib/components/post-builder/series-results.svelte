@@ -5,6 +5,7 @@
 	import { publicationBuildQueryOptions, publicationBuildKeys } from '@openpost/query-catalog';
 	import { publicationBuildQueryAPI } from '#lib/query/publication-builds.ts';
 	import { queryClient } from '#lib/query/client.ts';
+	import { apiProblem, isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { client } from '#lib/api/client.ts';
 	import {
 		captureQueryMutationSession,
@@ -143,46 +144,57 @@
 			});
 		}
 	}
+	async function saveConcept(item: Concept, current: () => boolean) {
+		const edited = edits[item.id];
+		if (!edited || (edited.title === item.title && edited.brief === item.brief))
+			return item.revision;
+		const result = await client.PUT('/publication-builds/{id}/series/{item_id}', {
+			params: { path: { id: build.id, item_id: item.id } },
+			body: { expected_revision: item.revision, ...edited }
+		});
+		if (!current()) return;
+		const saved = result.data?.result?.series?.find((entry) => entry.id === item.id);
+		if (!saved) throw apiProblem(result);
+		return saved.revision;
+	}
+
+	async function generateConcept(item: Concept, current: () => boolean) {
+		errors[item.id] = '';
+		try {
+			const revision = await saveConcept(item, current);
+			if (!current() || revision === undefined) return;
+			const result = await client.POST('/publication-builds/{id}/series/{item_id}/generate', {
+				params: { path: { id: build.id, item_id: item.id } },
+				body: { expected_revision: revision }
+			});
+			if (result.error || !result.data) throw apiProblem(result);
+		} catch (cause) {
+			if (current() && !isAbortError(cause))
+				errors[item.id] = toUserMessage(cause, m.series_failed());
+		}
+		if (current()) await refresh(current);
+	}
+
+	function pendingConcept(id: string) {
+		const index = concepts.findIndex((entry) => entry.id === id);
+		const item = concepts[index];
+		return item?.child_build_id && children[index]?.data ? undefined : item;
+	}
+
 	async function generate(items: Concept[]) {
 		if (busy) return;
 		busy = true;
 		const current = scope();
 		try {
-			for (const item of items) {
+			// A refresh replaces the concept objects after each request. Resolve by ID.
+			for (const { id } of items) {
 				if (!current()) return;
-				if (item.child_build_id && children[concepts.indexOf(item)]?.data) continue;
-				errors[item.id] = '';
+				const item = pendingConcept(id);
+				if (!item) continue;
 				try {
-					let revision = item.revision;
-					const edited = edits[item.id];
-					if (edited && (edited.title !== item.title || edited.brief !== item.brief)) {
-						const result = await client.PUT('/publication-builds/{id}/series/{item_id}', {
-							params: { path: { id: build.id, item_id: item.id } },
-							body: { expected_revision: revision, ...edited }
-						});
-						if (!current()) return;
-						if (result.error || !result.data)
-							throw new Error(result.error?.detail || m.series_failed());
-						const saved = result.data.result?.series?.find((entry) => entry.id === item.id);
-						if (!saved) throw new Error(m.series_failed());
-						revision = saved.revision;
-					}
-					const result = await client.POST('/publication-builds/{id}/series/{item_id}/generate', {
-						params: { path: { id: build.id, item_id: item.id } },
-						body: { expected_revision: revision }
-					});
-					if (!current()) return;
-					if (result.error || !result.data)
-						throw new Error(result.error?.detail || m.series_failed());
+					await generateConcept(item, current);
 				} catch (cause) {
-					if (current())
-						errors[item.id] = cause instanceof Error ? cause.message : m.series_failed();
-				}
-				try {
-					await refresh(current);
-				} catch (cause) {
-					if (current())
-						errors[item.id] = cause instanceof Error ? cause.message : m.series_failed();
+					if (current()) errors[id] = toUserMessage(cause, m.series_failed());
 				}
 			}
 		} finally {
@@ -194,17 +206,35 @@
 		const current = scope();
 		busy = true;
 		try {
+			errors[item.id] = '';
 			await retryPublicationBuild(item.child_build_id);
+			if (!current()) return;
 			await refresh(current);
+			if (!current()) return;
 			await queryClient.invalidateQueries({
 				queryKey: publicationBuildKeys.detail(build.workspace_id, item.child_build_id)
 			});
 		} catch (cause) {
-			if (current()) errors[item.id] = cause instanceof Error ? cause.message : m.series_failed();
+			if (current()) errors[item.id] = toUserMessage(cause, m.series_failed());
 		} finally {
 			if (current()) busy = false;
 		}
 	}
+	async function saveChild(id: string, current: () => boolean) {
+		const child = await getPublicationBuild(id);
+		if (!current()) return;
+		const option = child.result?.options?.[0];
+		if (child.state !== 'ready' || !option) return;
+		const media = await renderOptionMedia(build.workspace_id, option, undefined, controller.signal);
+		if (!current()) return;
+		await commitPublicationOption(child.id, option.id, media, option, child.revision);
+		if (!current()) return;
+		ui.invalidatePublications();
+		await queryClient.invalidateQueries({
+			queryKey: publicationBuildKeys.detail(build.workspace_id, child.id)
+		});
+	}
+
 	async function saveSelected() {
 		if (busy) return;
 		const current = scope();
@@ -213,27 +243,10 @@
 			for (const item of selected) {
 				if (!item.child_build_id || !current()) continue;
 				try {
-					const child = await getPublicationBuild(item.child_build_id);
-					if (!current()) return;
-					if (child.state === 'committed') continue;
-					const option = child.result?.options?.[0];
-					if (child.state !== 'ready' || !option) continue;
-					const media = await renderOptionMedia(
-						build.workspace_id,
-						option,
-						undefined,
-						controller.signal
-					);
-					if (!current()) return;
-					await commitPublicationOption(child.id, option.id, media, option, child.revision);
-					if (!current()) return;
-					ui.invalidatePublications();
-					await queryClient.invalidateQueries({
-						queryKey: publicationBuildKeys.detail(build.workspace_id, child.id)
-					});
+					errors[item.id] = '';
+					await saveChild(item.child_build_id, current);
 				} catch (cause) {
-					if (current())
-						errors[item.id] = cause instanceof Error ? cause.message : m.series_failed();
+					if (current()) errors[item.id] = toUserMessage(cause, m.series_failed());
 				}
 			}
 		} finally {
@@ -246,35 +259,37 @@
 	});
 </script>
 
-<section class="grid gap-4" aria-label={m.series_title()}>
+<section class="grid min-w-0 grid-cols-1 gap-4 wrap-anywhere" aria-label={m.series_title()}>
 	{#each concepts as item, index (item.id)}
 		{@const child = children[index]?.data}
-		<article class="grid min-w-0 gap-3 rounded-lg border p-4">
-			<label class="flex min-h-11 items-center gap-3"
-				><Checkbox
+		<article class="grid min-w-0 grid-cols-1 gap-3 rounded-lg border p-4">
+			<label class="flex min-h-11 items-center gap-3">
+				<Checkbox
 					checked={selection[item.id] !== false}
 					onCheckedChange={(checked) => (selection[item.id] = checked === true)}
 					disabled={busy}
-				/><span class="font-medium">{item.title}</span></label
-			>
+				/><span class="text-ui-start font-medium" dir="auto">{item.title}</span>
+			</label>
 			{#if !item.child_build_id}
-				<label class="grid gap-1 text-sm"
-					>{m.series_post_title()}<Input
+				<label class="grid gap-1 text-sm">
+					{m.series_post_title()}<Input
 						value={edits[item.id]?.title ?? item.title}
 						oninput={(event) => edit(item, 'title', event.currentTarget.value)}
 						maxlength={200}
 						disabled={busy}
-					/></label
-				>
-				<label class="grid gap-1 text-sm"
-					>{m.series_brief()}<Textarea
+					/>
+				</label>
+				<label class="grid gap-1 text-sm">
+					{m.series_brief()}<Textarea
 						value={edits[item.id]?.brief ?? item.brief}
 						oninput={(event) => edit(item, 'brief', event.currentTarget.value)}
 						maxlength={1500}
 						disabled={busy}
-					/></label
-				>
-			{:else}<p class="text-sm whitespace-pre-wrap">{item.brief}</p>{/if}
+					/>
+				</label>
+			{:else}
+				<p class="text-sm whitespace-pre-wrap">{item.brief}</p>
+			{/if}
 			<p class="text-sm text-muted-foreground">{item.evidence}</p>
 			<p class="text-xs text-muted-foreground">
 				{(item.source_refs ?? [])
@@ -282,52 +297,60 @@
 					.join(' · ')}
 			</p>
 			{#if errors[item.id]}<InlineNotice tone="error" message={errors[item.id]} />{/if}
-			{#if child?.state === 'committed'}<Button
+			{#if child?.state === 'committed'}
+				<Button
+					multiline
 					variant="outline"
 					href={resolveAppPath(`/publications/${child.publication_id}`)}
-					>{m.common_open_draft()}</Button
 				>
-			{:else if child?.state === 'ready'}<Button
-					variant="outline"
-					onclick={() => onOpen(child.id)}
-					disabled={busy}>{m.series_edit_post()}</Button
-				>
-			{:else if child?.state === 'queued' || child?.state === 'building'}<p
-					class="text-sm"
-					role="status"
-				>
+					{m.common_open_draft()}
+				</Button>
+			{:else if child?.state === 'ready'}
+				<Button multiline variant="outline" onclick={() => onOpen(child.id)} disabled={busy}>
+					{m.series_edit_post()}
+				</Button>
+			{:else if child?.state === 'queued' || child?.state === 'building'}
+				<p class="text-sm" role="status">
 					{m.ideate_generating()}
 				</p>
-			{:else if child?.state === 'failed' || child?.state === 'cancelled'}<InlineNotice
-					tone="error"
-					message={child.error_message || m.series_failed()}
-				/><Button variant="outline" onclick={() => void retry(item)} disabled={busy}
-					>{m.common_retry()}</Button
-				>
-			{:else if item.child_build_id}<Button
+			{:else if child?.state === 'failed' || child?.state === 'cancelled'}
+				<InlineNotice tone="error" message={child.error_message || m.series_failed()} /><Button
+					multiline
 					variant="outline"
-					onclick={() => void generate([item])}
-					disabled={busy}>{m.ideate_resume()}</Button
-				>{/if}
+					onclick={() => void retry(item)}
+					disabled={busy}
+				>
+					{m.common_retry()}
+				</Button>
+			{:else if item.child_build_id}
+				<Button multiline variant="outline" onclick={() => void generate([item])} disabled={busy}>
+					{m.ideate_resume()}
+				</Button>
+			{/if}
 		</article>
 	{/each}
 	<div class="flex flex-wrap gap-2">
 		<Button
+			multiline
 			onclick={() => void generate(selected)}
 			disabled={busy ||
 				!selected.some(
 					(item) => !item.child_build_id || Boolean(children[concepts.indexOf(item)]?.error)
-				)}>{m.series_generate_selected()}</Button
+				)}
 		>
+			{m.series_generate_selected()}
+		</Button>
 		<Button
+			multiline
 			variant="outline"
 			onclick={() => void saveSelected()}
 			disabled={busy ||
 				!selected.some((item) => children[concepts.indexOf(item)]?.data?.state === 'ready')}
-			>{m.series_save_selected()}</Button
 		>
-		<Button disabled={busy || !saved.length} onclick={planSaved}
-			>{m.calendar_plan_draft_action()}</Button
-		>
+			{m.series_save_selected()}
+		</Button>
+		<Button multiline disabled={busy || !saved.length} onclick={planSaved}>
+			{m.calendar_plan_draft_action()}
+		</Button>
 	</div>
 </section>

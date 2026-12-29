@@ -59,14 +59,13 @@ function hourLabel(label: string): string {
 export function breakdownLabel(
 	dimension: BreakdownDimension,
 	label: string,
-	links: TrackedLink[]
+	link?: TrackedLink
 ): string {
 	if (!label || label.toLowerCase() === 'unknown') return m.links_unknown();
 	if (label.toLowerCase() === 'other') return m.video_editor_media_filter_other();
 	if (dimension === 'hour') return hourLabel(label);
 	if (dimension === 'target') return destinationLabel(label);
 	if (dimension === 'link') {
-		const link = links.find((item) => item.id === label);
 		return link ? shortLabel(link) : label.replace(/^https?:\/\//, '');
 	}
 	if (dimension === 'country' && /^[A-Za-z]{2}$/.test(label))
@@ -75,13 +74,21 @@ export function breakdownLabel(
 				label.toUpperCase()
 			) ?? label
 		);
-	if (dimension === 'device') {
-		const device = label.toLowerCase();
-		if (device === 'desktop') return m.theme_editor_desktop();
-		if (device === 'mobile') return m.links_device_phone();
-		if (device === 'tablet') return m.links_device_tablet();
-	}
+	if (dimension === 'device') return deviceLabel(label);
 	return label;
+}
+
+function deviceLabel(label: string) {
+	switch (label.toLowerCase()) {
+		case 'desktop':
+			return m.theme_editor_desktop();
+		case 'mobile':
+			return m.links_device_phone();
+		case 'tablet':
+			return m.links_device_tablet();
+		default:
+			return label;
+	}
 }
 
 /** A ranking with one entry that holds every click says nothing the total does not. */

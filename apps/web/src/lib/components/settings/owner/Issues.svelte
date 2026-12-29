@@ -13,9 +13,10 @@
 	import ListSearch from '#lib/components/list-search.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatCount } from '#lib/format-number.ts';
 	import { formatRelativeTime } from '#lib/relative-time.ts';
 	import IssuesEditor from './IssuesEditor.svelte';
-	import { number, priorities, sourceLabel, sources, states } from './issues.ts';
+	import { priorities, sourceLabel, sources, states } from './issues.ts';
 
 	let {
 		feedback,
@@ -200,12 +201,12 @@
 											>{issue.source === 'diagnostic'
 												? m.owner_issues_installations()
 												: m.owner_issues_impact()}
-											{number(issue.impact)}</span
+											{formatCount(issue.impact)}</span
 										>
 									{/if}
 									{#if issue.occurrences > 1}
 										<span class="tabular-nums"
-											>{m.owner_issues_occurrences()} {number(issue.occurrences)}</span
+											>{m.owner_issues_occurrences()} {formatCount(issue.occurrences)}</span
 										>
 									{/if}
 									<time class="ms-auto" datetime={issue.last_seen}

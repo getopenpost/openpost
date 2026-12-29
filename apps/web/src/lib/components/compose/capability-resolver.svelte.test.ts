@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { client, type SocialAccount } from '#lib/api/client.ts';
+import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 import type { PostItem } from './draft-utils';
 import { ComposerCapabilityResolver } from './capability-resolver.svelte';
 
@@ -42,7 +43,7 @@ beforeEach(() => {
 	});
 });
 
-function setup() {
+function setup(settings: ReturnType<Host['visibleSettings']> = []) {
 	let posts = $state<PostItem[]>([{ key: 'p1', content: 'Hello', mediaIds: [] }]);
 	const host: Host = {
 		selectedWorkspaceId: 'ws-1',
@@ -62,7 +63,7 @@ function setup() {
 		settingsAccountId: '',
 		settingsDialogOpen: false,
 		settingsForAccount: () => ({}),
-		visibleSettings: () => [],
+		visibleSettings: () => settings,
 		destinationSettingsForAccount: () => ({}),
 		pollProjection: (post) => ({ body: post.content, settings: {} }),
 		getVariantMediaIds: () => null,
@@ -84,6 +85,49 @@ function setup() {
 }
 
 describe('ComposerCapabilityResolver', () => {
+	it('ignores a failed check for a superseded segment', async () => {
+		const { resolver, edit } = setup();
+		onTestFinished(resolver.dispose);
+		const answer = Promise.withResolvers<never>();
+		postMock.mockReturnValueOnce(answer.promise);
+		const running = resolver.resolveCapabilities();
+		edit({ key: 'p2', content: 'Different segment' });
+		answer.reject(new TypeError('Network unavailable'));
+		await running;
+		expect(resolver.resolveFailure).toBe('');
+		expect(resolver.capabilityResolveError).toBe('');
+	});
+
+	it('keeps new destination choices when an earlier workspace session finishes last', async () => {
+		const { resolver } = setup([
+			{
+				key: 'board',
+				label: 'Board',
+				group: 'distribution',
+				scope: 'destination',
+				required: true,
+				type: 'string',
+				control: 'select',
+				message_key: 'board',
+				options_source: 'boards'
+			}
+		]);
+		const slow = Promise.withResolvers<{ options: { label: string; value: string }[] }>();
+		const latest = [{ label: 'Art', value: 'art' }];
+		const load = vi
+			.spyOn(schedulingQueryAPI, 'getPublishingOptions')
+			.mockReturnValueOnce(slow.promise)
+			.mockResolvedValueOnce({ options: latest });
+		onTestFinished(() => load.mockRestore());
+		const previous = resolver.loadDestinationOptions(account, false, 'boards', 'old');
+		await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+		resolver.resetForWorkspaceChange();
+		await resolver.loadDestinationOptions(account, false, 'boards', 'art');
+		slow.resolve({ options: [{ label: 'Old board', value: 'old' }] });
+		await previous;
+		expect(resolver.destinationOptionsByAccount[account.id].boards).toEqual(latest);
+	});
+
 	it('keeps the last answer usable while someone writes, but never calls it current', async () => {
 		const { resolver, edit } = setup();
 		await resolver.resolveCapabilities();

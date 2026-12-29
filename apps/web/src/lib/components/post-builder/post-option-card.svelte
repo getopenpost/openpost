@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import type { ScreenshotDocument } from '@openpost/query-catalog';
 	import ConversationFields from '#lib/screenshot-templates/conversation-fields.svelte';
@@ -136,8 +137,8 @@
 					visual = result;
 				})
 				.catch((cause) => {
-					if (!controller.signal.aborted)
-						error = cause instanceof Error ? cause.message : m.ideate_visual_failed();
+					if (!controller.signal.aborted && !isAbortError(cause))
+						error = toUserMessage(cause, m.ideate_visual_failed());
 				})
 				.finally(() => {
 					if (!controller.signal.aborted) rendering = false;
@@ -167,30 +168,36 @@
 </script>
 
 <article
-	class="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4"
+	class="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 wrap-anywhere sm:p-4"
 	data-testid="ideate-option"
 >
 	<header class="flex min-w-0 items-center justify-between gap-2">
-		<h2 class="min-w-0 text-sm font-medium">{option.label}</h2>
+		<h2 class="min-w-0 text-ui-start text-sm font-medium" dir="auto">{option.label}</h2>
 		<Button
 			variant="ghost"
 			size="icon"
 			onclick={() => (editing = !editing)}
 			aria-label={m.ideate_edit_text()}
 			aria-pressed={editing}
-			disabled={busy}><ThemeIcon role="edit" class="size-4" /></Button
+			disabled={busy || !plan}
 		>
+			<ThemeIcon role="edit" class="size-4" />
+		</Button>
 	</header>
 	{#if plan}
 		<ComposerPreview {model} />
-		{#if rendering}<p class="text-sm text-muted-foreground" role="status">
+		{#if rendering}
+			<p class="text-sm text-muted-foreground" role="status">
 				{m.ideate_rendering()}
-			</p>{/if}
-		{#if error}<InlineNotice tone="error" message={error}
-				>{#snippet actions()}<Button variant="ghost" size="sm" onclick={() => attempt++}
-						>{m.common_retry()}</Button
-					>{/snippet}</InlineNotice
-			>{/if}
+			</p>
+		{/if}
+		{#if error}
+			<InlineNotice tone="error" message={error}>
+				{#snippet actions()}
+					<Button variant="ghost" size="sm" onclick={() => attempt++}>{m.common_retry()}</Button>
+				{/snippet}
+			</InlineNotice>
+		{/if}
 		{#if plan.media.treatment === 'attach_image' || plan.media.treatment === 'attach_video'}
 			<div class="rounded-lg border border-dashed p-3 text-sm">
 				<p class="font-medium">
@@ -202,25 +209,34 @@
 				<p class="mt-2 text-xs text-muted-foreground">{m.ideate_attach_later()}</p>
 			</div>
 		{/if}
-		{#if editing}<div class="grid gap-2">
-				{#each plan.segments as segment, i (i)}<label class="grid gap-1 text-xs font-medium"
-						>{m.common_post_text()}<Textarea
+		{#if editing}
+			<div class="grid gap-2">
+				{#each plan.segments as segment, i (i)}
+					<label class="grid gap-1 text-xs font-medium">
+						{m.common_post_text()}<Textarea
 							value={segment.body}
 							rows={4}
 							oninput={(event) => changeBody(i, event.currentTarget.value)}
 							disabled={busy}
-						/></label
-					>{/each}
-			</div>{/if}
-	{:else}<p class="text-sm text-muted-foreground">
+						/>
+					</label>
+				{/each}
+			</div>
+		{/if}
+	{:else}
+		<p class="text-sm text-muted-foreground">
 			{option.skipped?.find((destination) => destination.account_id === account?.id)?.reason ??
 				m.ideate_destination_skipped()}
-		</p>{/if}
-	{#if (option.skipped ?? []).length > 0}<p class="text-xs text-muted-foreground">
+		</p>
+	{/if}
+	{#if (option.skipped ?? []).length > 0}
+		<p class="text-xs text-muted-foreground">
 			{m.ideate_skipped_count({ count: option.skipped!.length })}
-		</p>{/if}
+		</p>
+	{/if}
 	<div class="flex flex-wrap items-center gap-1">
-		{#if plan}<Button
+		{#if plan}
+			<Button
 				variant="ghost"
 				size="xs"
 				class="px-1"
@@ -229,8 +245,10 @@
 						fullPreview?.close();
 						fullPreview = openPreviewWindow(account.id, model);
 					}
-				}}>{m.compose_full_preview()}</Button
+				}}
 			>
+				{m.compose_full_preview()}
+			</Button>
 			{#if plan.media.document}
 				<Button
 					variant="ghost"
@@ -251,27 +269,37 @@
 			variant={prominent ? 'default' : 'outline'}
 			class="ms-auto px-2"
 			onclick={() => onUse(option)}
-			disabled={busy || rendering || !!error}>{m.ideate_use_post()}</Button
+			disabled={busy || rendering || !!error}
 		>
+			{m.ideate_use_post()}
+		</Button>
 	</div>
 	{#if plan?.media.document}
 		<div id={visualEditorId} hidden={!visualEditing}>
 			<fieldset class="grid gap-3" disabled={busy}>
-				{#if plan.media.document.meme}<MemeFields
+				{#if plan.media.document.meme}
+					<MemeFields
 						{workspaceId}
 						value={plan.media.document.meme}
 						onchange={(meme) => changeVisual({ meme })}
-					/>{:else if plan.media.document.conversation}<ConversationFields
+					/>
+				{:else if plan.media.document.conversation}
+					<ConversationFields
 						{workspaceId}
 						value={plan.media.document.conversation}
 						onchange={(conversation) => changeVisual({ conversation })}
-					/>{:else if plan.media.document.receipt}<ReceiptFields
+					/>
+				{:else if plan.media.document.receipt}
+					<ReceiptFields
 						value={plan.media.document.receipt}
 						onchange={(receipt) => changeVisual({ receipt })}
-					/>{:else if plan.media.document.status_page}<StatusFields
+					/>
+				{:else if plan.media.document.status_page}
+					<StatusFields
 						value={plan.media.document.status_page}
 						onchange={(status_page) => changeVisual({ status_page })}
-					/>{/if}
+					/>
+				{/if}
 			</fieldset>
 		</div>
 	{/if}

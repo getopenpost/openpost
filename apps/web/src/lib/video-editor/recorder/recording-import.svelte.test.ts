@@ -260,3 +260,21 @@ it.each(['finish', 'cancel'])(
 		}
 	}
 );
+
+it('releases the old screen when a replacement fails and the preview shows an error', async () => {
+	const { RecorderPreflight } = await import('./recorder-preflight.svelte');
+	const preview = new RecorderPreflight();
+	const stream = document.createElement('canvas').captureStream();
+	vi.spyOn(navigator.mediaDevices, 'getDisplayMedia')
+		.mockResolvedValueOnce(stream)
+		.mockRejectedValueOnce(new DOMException('Unavailable', 'NotReadableError'));
+	try {
+		expect(await preview.open('screen', {})).toBe(true);
+		expect(await preview.open('screen', {})).toBe(false);
+		expect(stream.getVideoTracks()[0].readyState).toBe('ended');
+		expect(preview.streams.screen).toBeNull();
+	} finally {
+		preview.closeAll();
+		vi.restoreAllMocks();
+	}
+});

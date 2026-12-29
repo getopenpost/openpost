@@ -133,6 +133,8 @@ export class EditorConversation {
 			return;
 		}
 		if (this.busy || !text) return;
+		this.#wire = [];
+		this.#context = '';
 		const attachments = options.attachments ?? [];
 		const history = this.#history();
 		this.turns.push({
@@ -144,9 +146,11 @@ export class EditorConversation {
 			edits: [],
 			state: 'working'
 		});
-		await this.#work(this.turns.at(-1)!, async () => {
+		await this.#work(this.turns.at(-1)!, async (signal) => {
+			const facts = await this.#options.editor.facts(options.selected !== false);
+			signal.throwIfAborted();
 			this.#context = [
-				await this.#options.editor.facts(options.selected !== false),
+				facts,
 				...attachments.map(
 					(file) =>
 						`Attached to this request, already in the project: ${file.name} (media ${file.id})`
@@ -166,7 +170,7 @@ export class EditorConversation {
 	/** Goes on where a failed request stopped. */
 	async retry(): Promise<void> {
 		const turn = this.turns.at(-1);
-		if (!turn || this.busy || this.#wire.length === 0) return;
+		if (!turn || !this.canRetry(turn)) return;
 		turn.state = 'working';
 		turn.problem = undefined;
 		await this.#work(turn);
@@ -183,8 +187,11 @@ export class EditorConversation {
 
 	clear(): void {
 		this.stop();
+		this.#stop = null;
+		this.thinking = false;
 		this.turns = [];
 		this.#wire = [];
+		this.#context = '';
 		this.#save();
 	}
 
@@ -196,9 +203,10 @@ export class EditorConversation {
 	}
 
 	/** The assistant can undo an earlier request itself, whose Undo then has nothing left to do. */
-	async #markUndone(): Promise<void> {
+	async #markUndone(signal: AbortSignal): Promise<void> {
 		for (const turn of this.turns) {
 			const standing = turn.edits.length ? await this.#options.editor.standing(turn.edits) : 'gone';
+			signal.throwIfAborted();
 			if (standing !== 'gone') turn.undone = standing === 'undone';
 		}
 	}
@@ -224,14 +232,16 @@ export class EditorConversation {
 		});
 	}
 
-	async #work(turn: ChatTurn, prepare?: () => Promise<void>): Promise<void> {
+	async #work(turn: ChatTurn, prepare?: (signal: AbortSignal) => Promise<void>): Promise<void> {
 		const stop = new AbortController();
 		this.#stop = stop;
 		this.thinking = true;
 		this.#save();
 		try {
-			await prepare?.();
+			await prepare?.(stop.signal);
+			stop.signal.throwIfAborted();
 			await this.#answers(turn, stop.signal);
+			stop.signal.throwIfAborted();
 			turn.state = 'done';
 		} catch (error) {
 			if (stop.signal.aborted || isAbortError(error)) turn.state = 'stopped';
@@ -241,10 +251,16 @@ export class EditorConversation {
 			}
 		} finally {
 			for (const step of turn.steps) if (step.state === 'running') step.state = 'failed';
-			this.question = null;
-			this.thinking = false;
-			if (this.#stop === stop) this.#stop = null;
-			this.#save();
+			if (this.#stop === stop) {
+				this.#stop = null;
+				this.question = null;
+				this.thinking = false;
+				if (turn.state !== 'failed') {
+					this.#wire = [];
+					this.#context = '';
+				}
+				this.#save();
+			}
 		}
 	}
 
@@ -260,7 +276,7 @@ export class EditorConversation {
 			const answer = await this.#options.ask(
 				{ turnID, messages: this.#wire, context: this.#context, commands },
 				(text) => {
-					if (signal.aborted) return;
+					if (signal.aborted || this.#stop?.signal !== signal) return;
 					if (fresh) turn.reply = '';
 					fresh = false;
 					this.thinking = false;
@@ -337,7 +353,7 @@ export class EditorConversation {
 				...result
 			} = await this.#settled(call, signal);
 			if (call.operation === 'editor_history_undo' || call.operation === 'editor_history_redo')
-				await this.#markUndone();
+				await this.#markUndone(signal);
 			if (call.operation === 'export_start')
 				turn.steps.push({ id: call.id, label: m.editor_chat_step_export(), state: 'done' });
 			return reply(
@@ -361,6 +377,7 @@ export class EditorConversation {
 		const until = performance.now() + JOB_WAIT_MS;
 		for (;;) {
 			const result = await this.#options.editor.run(call);
+			signal.throwIfAborted();
 			const repeats = ['audio_analyze', 'media_overview', 'media_parts', 'export_status'].includes(
 				call.operation
 			);
@@ -371,6 +388,7 @@ export class EditorConversation {
 	}
 
 	#question(question: ChatQuestion, signal: AbortSignal): Promise<string> {
+		signal.throwIfAborted();
 		return new Promise((resolve, reject) => {
 			const stopped = () => {
 				this.question = null;
@@ -378,14 +396,13 @@ export class EditorConversation {
 			};
 			signal.addEventListener('abort', stopped, { once: true });
 			this.thinking = false;
-			this.question = {
-				...question,
-				answer: (text) => {
-					signal.removeEventListener('abort', stopped);
-					this.question = null;
-					resolve(text);
-				}
+			const answer = (text: string) => {
+				if (this.question?.answer !== answer) return;
+				signal.removeEventListener('abort', stopped);
+				this.question = null;
+				resolve(text);
 			};
+			this.question = { ...question, answer };
 		});
 	}
 
@@ -418,7 +435,7 @@ export class EditorConversation {
 					...request,
 					id: crypto.randomUUID(),
 					operation: 'editor_history_undo',
-					arguments: {}
+					arguments: { expected_revision: result.after_revision }
 				});
 				// Undone until the person agrees, so the step must not read as done.
 				turn.steps.splice(turn.steps.indexOf(step), 1);
@@ -427,11 +444,16 @@ export class EditorConversation {
 					{ text: lossText(loss), choices: [yes, m.editor_chat_confirm_no()] },
 					signal
 				);
+				signal.throwIfAborted();
 				if (said !== yes) {
 					return reply(`Nothing changed. The person was asked first and answered: ${said}`);
 				}
 				turn.steps.push(step);
-				request = { ...request, id: crypto.randomUUID() };
+				request = {
+					...request,
+					id: crypto.randomUUID(),
+					arguments: { ...args, expected_revision: result.before_revision }
+				};
 				result = await editor.run(request);
 			}
 		} catch (error) {
@@ -449,6 +471,7 @@ export class EditorConversation {
 			before: String(result.before_revision ?? ''),
 			after: String(result.after_revision ?? '')
 		});
+		if (signal.aborted) return reply('');
 		this.#save();
 		const { image_base64, mime_type: _type, ...receipt } = result;
 		const seen =

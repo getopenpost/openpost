@@ -4,6 +4,7 @@
 	returns to the control that opened it).
 -->
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { Portal } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -11,6 +12,8 @@
 	import { eqWindow } from '#lib/video-editor/audio/eq-window.svelte.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import AudioEqEditor from './audio-eq-editor.svelte';
+
+	const pointerDrag = createPointerDrag();
 
 	let { target, onedit }: { target: EqTarget; onedit: () => void } = $props();
 
@@ -34,15 +37,14 @@
 	let drag: { pointerId: number; dx: number; dy: number } | null = null;
 
 	function startMove(event: PointerEvent): void {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || drag) return;
 		if (event.target instanceof Element && event.target.closest('button')) return;
 		drag = {
 			pointerId: event.pointerId,
 			dx: event.clientX - position.x,
 			dy: event.clientY - position.y
 		};
-		if (event.currentTarget instanceof Element)
-			event.currentTarget.setPointerCapture(event.pointerId);
+		pointerDrag.start(event, { move, commit: endMove, cancel: endMove });
 	}
 
 	function move(event: PointerEvent): void {
@@ -54,8 +56,8 @@
 		};
 	}
 
-	function endMove(event: PointerEvent): void {
-		if (drag?.pointerId === event.pointerId) drag = null;
+	function endMove(): void {
+		drag = null;
 	}
 
 	function keydown(event: KeyboardEvent): void {
@@ -73,7 +75,7 @@
 <Portal>
 	<div
 		bind:this={panel}
-		class="video-editor-theme fixed z-50 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1rem)] min-w-[22rem] resize flex-col overflow-hidden rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] text-[var(--video-editor-text)] shadow-2xl"
+		class="video-editor-theme fixed z-50 flex max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-1rem)] min-w-[min(22rem,calc(100vw-2rem))] resize flex-col overflow-hidden rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] text-[var(--video-editor-text)] shadow-2xl"
 		style:left={`${position.x}px`}
 		style:top={`${position.y}px`}
 		style:width="min(65rem, calc(100vw - 2rem))"
@@ -90,9 +92,6 @@
 		<div
 			class="flex h-8 shrink-0 cursor-move touch-none items-center gap-2 border-b border-[var(--video-editor-border)] ps-3 pe-1 select-none"
 			onpointerdown={startMove}
-			onpointermove={move}
-			onpointerup={endMove}
-			onpointercancel={endMove}
 			role="presentation"
 		>
 			<h2 class="min-w-0 flex-1 truncate text-sm font-medium">

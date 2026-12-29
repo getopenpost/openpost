@@ -1,3 +1,4 @@
+import { isHostedEdition } from '#lib/edition.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { SettingsDestination, SettingsDestinationID } from '#lib/settings-navigation.ts';
 
@@ -8,6 +9,7 @@ interface SettingsSearchDefinition {
 	label: () => string;
 	/** Other words people use for it. They match but are never shown. */
 	words?: string;
+	hostedOnly?: boolean;
 }
 
 export interface SettingsSearchResult {
@@ -197,6 +199,31 @@ const definitions: readonly SettingsSearchDefinition[] = [
 		words: 'export import zip'
 	},
 	{
+		tab: 'instance',
+		target: 'ai-spend',
+		label: m.ai_spend_title,
+		words: 'AI spend usage cost models tokens'
+	},
+	{
+		tab: 'instance',
+		target: 'provider-health',
+		label: m.provider_health_title,
+		words: 'provider health delivery failures incidents queues',
+		hostedOnly: true
+	},
+	{
+		tab: 'branding',
+		target: 'app-branding-logo',
+		label: m.brand_logo,
+		words: 'app logo branding white label'
+	},
+	{
+		tab: 'branding',
+		target: 'app-branding-name',
+		label: m.app_branding_name,
+		words: 'app name branding white label'
+	},
+	{
 		tab: 'branding',
 		target: 'themes',
 		label: m.theme_library_heading,
@@ -205,18 +232,22 @@ const definitions: readonly SettingsSearchDefinition[] = [
 	{ tab: 'instance', target: 'external-applications', label: m.settings_external_apps }
 ];
 
+const byTab = Map.groupBy(definitions, ({ tab }) => tab);
+
+function settingsFor(tab: SettingsDestinationID) {
+	return (byTab.get(tab) ?? []).filter(({ hostedOnly }) => !hostedOnly || isHostedEdition());
+}
+
 /** Single settings on the pages this person can open, for the command palette. */
 export function singleSettings(destinations: readonly SettingsDestination[]) {
 	return destinations.flatMap((destination) =>
-		definitions
-			.filter(({ tab }) => tab === destination.id)
-			.map(({ target, label, words }) => ({
-				destination,
-				target,
-				label: label(),
-				words,
-				href: `/settings?tab=${destination.id}#${target}`
-			}))
+		settingsFor(destination.id).map(({ target, label, words }) => ({
+			destination,
+			target,
+			label: label(),
+			words,
+			href: `/settings?tab=${destination.id}#${target}`
+		}))
 	);
 }
 
@@ -273,8 +304,7 @@ export function searchSettings(
 			},
 			pageWords.get(destination.id) ?? ''
 		);
-		for (const { tab, target, label, words: related } of definitions) {
-			if (tab !== destination.id) continue;
+		for (const { target, label, words: related } of settingsFor(destination.id)) {
 			consider(
 				{ key: target, label: label(), page: destination.label, href: `${href}#${target}` },
 				related ?? ''

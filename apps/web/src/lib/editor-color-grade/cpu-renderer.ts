@@ -47,10 +47,14 @@ export function renderColorEffectsWithCanvas2D(
 			const sourceCanvas = document.createElement('canvas');
 			sourceCanvas.width = source.width;
 			sourceCanvas.height = source.height;
-			const sourceContext = sourceCanvas.getContext('2d');
-			if (!sourceContext) return false;
-			sourceContext.putImageData(source, 0, 0);
-			context.drawImage(sourceCanvas, 0, 0, width, height);
+			try {
+				const sourceContext = sourceCanvas.getContext('2d');
+				if (!sourceContext) return false;
+				sourceContext.putImageData(source, 0, 0);
+				context.drawImage(sourceCanvas, 0, 0, width, height);
+			} finally {
+				sourceCanvas.width = sourceCanvas.height = 0;
+			}
 		} else {
 			context.drawImage(source, 0, 0, width, height);
 		}

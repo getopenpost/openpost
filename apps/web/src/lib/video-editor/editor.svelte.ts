@@ -85,6 +85,7 @@ class EditorSession {
 		mode: 'normal'
 	});
 
+	private loadGeneration = 0;
 	private projectId: string | null = null;
 	private cloudWorkspaceId = '';
 	private cloudProject: CloudVideoProject<Project> | null = null;
@@ -171,20 +172,36 @@ class EditorSession {
 		return this.projectState ? timelineStore.fps : 30;
 	}
 
+	cancelLoad(): void {
+		this.loadGeneration++;
+	}
+
 	async load(projectId: string, cloudWorkspaceId = ''): Promise<void> {
-		if (cloudWorkspaceId) registerCloudExportProject(projectId, cloudWorkspaceId);
-		if (this.projectId && this.projectId !== projectId) {
-			this.loading = true;
-			this.loadError = '';
-			try {
+		const generation = ++this.loadGeneration;
+		this.loading = true;
+		this.loadError = '';
+		try {
+			// A conflict reload deliberately replaces the same document. A different
+			// document must wait until the previous edits have reached storage.
+			if (
+				this.projectId &&
+				(this.projectId !== projectId || this.cloudWorkspaceId !== cloudWorkspaceId)
+			) {
 				await this.flushAutosave();
-				if (this.saveLoop) await this.saveLoop;
-			} catch (error) {
-				this.loadError = error instanceof Error ? error.message : String(error);
-				this.loading = false;
-				return;
 			}
+			if (this.saveLoop) await this.saveLoop;
+			if (generation !== this.loadGeneration) return;
+			await this.openProject(projectId, cloudWorkspaceId, generation);
+		} catch (error) {
+			if (generation === this.loadGeneration)
+				this.loadError = error instanceof Error ? error.message : String(error);
+		} finally {
+			if (generation === this.loadGeneration) this.loading = false;
 		}
+	}
+
+	private resetProject(projectId: string, cloudWorkspaceId: string): void {
+		if (cloudWorkspaceId) registerCloudExportProject(projectId, cloudWorkspaceId);
 		this.stopAutosaveTimers();
 		this.motionPresetApplication = {
 			mode: 'replace',
@@ -197,87 +214,111 @@ class EditorSession {
 			? new CloudVideoProjectRepository<Project>(cloudWorkspaceId)
 			: null;
 		this.cloudProject = null;
-		this.loading = true;
-		this.loadError = '';
 		this.saveError = '';
 		this.saveConflict = false;
 		this.projectDirty = false;
 		this.saveRequested = false;
 		this.missingFontAssetIds = [];
-		try {
-			sceneBrowser.reset();
-			clearLoadedTimelineCheckMeasurements();
-			mediaPool.clear();
-			const cloudProject = this.cloudRepository ? await this.cloudRepository.get(projectId) : null;
-			let project = cloudProject?.document ?? (await getProject(projectId));
-			if (!project) {
-				this.loadError = 'Project not found';
-				return;
-			}
-			const unsupportedSchema = unsupportedProjectSchemaVersion(project);
-			if (unsupportedSchema !== null) {
-				this.project = null;
-				this.loadError = m.video_editor_project_newer_schema({
-					version: String(unsupportedSchema)
-				});
-				return;
-			}
-			const migration = cloudProject ? migrateProjectDocument(project) : null;
-			if (migration) project = migration.project;
-			if (project.definitions?.length) {
-				const { openDefinitions } = await import('./definitions/open');
-				project = { ...project, definitions: openDefinitions(project) };
-			}
-			this.project = {
-				...project,
-				animationPresets: normalizeAnimationPresets(project.animationPresets)
-			};
-			this.cloudProject = cloudProject;
-			this.lastSavedAt = project.updatedAt > 0 ? project.updatedAt : null;
-			commandHistory.clearHistory();
-			sequenceStore.load(project.timeline ?? { tracks: [], items: [] }, project.metadata);
-			const savedView = readSequenceView(projectId, cloudWorkspaceId);
-			const restoredSequenceId =
-				savedView?.editSequenceId !== undefined
-					? savedView.editSequenceId
-					: (savedView?.activeSequenceId ?? null);
-			if (restoredSequenceId) sequenceStore.promoteToTab(restoredSequenceId);
-			sequenceStore.switchTo(restoredSequenceId);
-			if (savedView?.currentFrame !== undefined)
-				timelineStore._setCurrentFrame(savedView.currentFrame);
-			if (savedView?.zoomLevel !== undefined) timelineStore._setZoomLevel(savedView.zoomLevel);
-			if (savedView?.scrollPosition !== undefined)
-				timelineStore._setScrollPosition(savedView.scrollPosition);
-			this.restoredLeftPanel = savedView?.leftPanel;
-			timelineStore._setSnapEnabled(editorSettings.snapByDefault);
-			timelineStore._setMaxUndoHistory(editorSettings.maxUndoHistory);
-			// Loading the stored timeline is not an edit; only later changes need saving.
-			timelineStore._clearDirty();
-			this.syncTimelineClock();
-			const media =
-				this.cloudProject && this.cloudRepository
-					? await this.cloudRepository.listMedia(projectId)
-					: await getMediaForProject(projectId, project);
-			mediaPool.loadAll(media);
-			if (media.some((entry) => entry.fileRefreshedAt !== undefined)) {
-				const { fitClipsToRefreshedFiles } = await import('./timeline/actions/refreshed-clips');
-				if (fitClipsToRefreshedFiles(media)) this.scheduleAutosave();
-			}
-			this.missingFontAssetIds = await loadProjectFontAssets(project, media);
-			if (this.missingFontAssetIds.length > 0) {
-				logger.warn(`Could not restore ${this.missingFontAssetIds.length} project font asset(s)`);
-			}
-			this.requestPoster(project);
-			this.configurePeriodicAutosave();
-			if (migration?.migrated) {
-				this.projectDirty = true;
-				this.scheduleAutosave();
-			}
-		} catch (error) {
-			this.loadError = error instanceof Error ? error.message : String(error);
-		} finally {
-			this.loading = false;
+		sceneBrowser.reset();
+		clearLoadedTimelineCheckMeasurements();
+		mediaPool.clear();
+	}
+
+	private async openProject(
+		projectId: string,
+		cloudWorkspaceId: string,
+		generation: number
+	): Promise<void> {
+		this.resetProject(projectId, cloudWorkspaceId);
+		const cloudProject = this.cloudRepository ? await this.cloudRepository.get(projectId) : null;
+		let project = cloudProject?.document ?? (await getProject(projectId));
+		if (generation !== this.loadGeneration) return;
+		if (!project) {
+			this.loadError = 'Project not found';
+			return;
 		}
+		const unsupportedSchema = unsupportedProjectSchemaVersion(project);
+		if (unsupportedSchema !== null) {
+			this.project = null;
+			this.loadError = m.video_editor_project_newer_schema({
+				version: String(unsupportedSchema)
+			});
+			return;
+		}
+		const migration = cloudProject ? migrateProjectDocument(project) : null;
+		if (migration) project = migration.project;
+		if (project.definitions?.length) {
+			const { openDefinitions } = await import('./definitions/open');
+			if (generation !== this.loadGeneration) return;
+			project = { ...project, definitions: openDefinitions(project) };
+		}
+		this.restoreTimeline(project, cloudProject, projectId, cloudWorkspaceId);
+		await this.restoreMedia(projectId, project, generation);
+		if (generation !== this.loadGeneration) return;
+		this.requestPoster(project);
+		this.configurePeriodicAutosave();
+		if (migration?.migrated) {
+			this.projectDirty = true;
+			this.scheduleAutosave();
+		}
+	}
+
+	private async restoreMedia(
+		projectId: string,
+		project: Project,
+		generation: number
+	): Promise<void> {
+		const media =
+			this.cloudProject && this.cloudRepository
+				? await this.cloudRepository.listMedia(projectId)
+				: await getMediaForProject(projectId, project);
+		if (generation !== this.loadGeneration) return;
+		mediaPool.loadAll(media);
+		if (media.some((entry) => entry.fileRefreshedAt !== undefined)) {
+			const { fitClipsToRefreshedFiles } = await import('./timeline/actions/refreshed-clips');
+			if (generation !== this.loadGeneration) return;
+			if (fitClipsToRefreshedFiles(media)) this.scheduleAutosave();
+		}
+		const missing = await loadProjectFontAssets(project, media);
+		if (generation !== this.loadGeneration) return;
+		this.missingFontAssetIds = missing;
+		if (this.missingFontAssetIds.length > 0) {
+			logger.warn(`Could not restore ${this.missingFontAssetIds.length} project font asset(s)`);
+		}
+	}
+
+	private restoreTimeline(
+		project: Project,
+		cloudProject: CloudVideoProject<Project> | null,
+		projectId: string,
+		cloudWorkspaceId: string
+	): void {
+		this.project = {
+			...project,
+			animationPresets: normalizeAnimationPresets(project.animationPresets)
+		};
+		this.cloudProject = cloudProject;
+		this.lastSavedAt = project.updatedAt > 0 ? project.updatedAt : null;
+		commandHistory.clearHistory();
+		sequenceStore.load(project.timeline ?? { tracks: [], items: [] }, project.metadata);
+		const savedView = readSequenceView(projectId, cloudWorkspaceId);
+		const restoredSequenceId =
+			savedView?.editSequenceId !== undefined
+				? savedView.editSequenceId
+				: (savedView?.activeSequenceId ?? null);
+		if (restoredSequenceId) sequenceStore.promoteToTab(restoredSequenceId);
+		sequenceStore.switchTo(restoredSequenceId);
+		if (savedView?.currentFrame !== undefined)
+			timelineStore._setCurrentFrame(savedView.currentFrame);
+		if (savedView?.zoomLevel !== undefined) timelineStore._setZoomLevel(savedView.zoomLevel);
+		if (savedView?.scrollPosition !== undefined)
+			timelineStore._setScrollPosition(savedView.scrollPosition);
+		this.restoredLeftPanel = savedView?.leftPanel;
+		timelineStore._setSnapEnabled(editorSettings.snapByDefault);
+		timelineStore._setMaxUndoHistory(editorSettings.maxUndoHistory);
+		// Loading the stored timeline is not an edit; only later changes need saving.
+		timelineStore._clearDirty();
+		this.syncTimelineClock();
 	}
 
 	restoredLeftPanel: string | undefined;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '@openpost/ui/components/button';
 	import type { OIDCProvider } from '#lib/api/client.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import type { PurchaseSelection } from '#lib/purchase-choice.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { telemetryDistinctID } from '@openpost/telemetry';
@@ -38,27 +39,29 @@
 		return `/api/v1/auth/oidc/${encodeURIComponent(provider.id)}/start?${query}`;
 	}
 
-	async function start(provider: OIDCProvider) {
+	function start(provider: OIDCProvider) {
+		if (disabled || loadingProviderID) return;
 		loadingProviderID = provider.id;
-		onstart?.();
 		try {
+			onstart?.();
 			const url = startURL(provider);
 			window.location.assign(url);
 		} catch (cause) {
 			loadingProviderID = '';
-			onerror?.(cause instanceof Error ? cause.message : m.auth_sso_start_failed());
+			onerror?.(toUserMessage(cause, m.auth_sso_start_failed()));
 		}
 	}
 </script>
 
-<div class="space-y-3">
+<div class="min-w-0 space-y-3">
 	{#each providers as provider (provider.id)}
 		<Button
 			type="button"
 			variant="outline"
+			multiline
 			class="w-full gap-2"
 			disabled={disabled || Boolean(loadingProviderID)}
-			onclick={() => void start(provider)}
+			onclick={() => start(provider)}
 		>
 			{#if loadingProviderID === provider.id}
 				<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
@@ -84,7 +87,9 @@
 			{:else}
 				<ThemeIcon role="organization" class="size-4" aria-hidden="true" />
 			{/if}
-			{m.auth_sso_continue_with({ provider: provider.name })}
+			<span class="min-w-0 wrap-anywhere">
+				{m.auth_sso_continue_with({ provider: provider.name })}
+			</span>
 		</Button>
 	{/each}
 </div>

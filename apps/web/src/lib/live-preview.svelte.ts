@@ -81,6 +81,7 @@ export class LivePreview<T> {
 		}
 		const cached = this.#cache.get(key);
 		if (cached !== undefined) {
+			this.#cancel();
 			this.#touch(key, cached);
 			this.#show(key, cached);
 			this.pending = false;
@@ -112,13 +113,15 @@ export class LivePreview<T> {
 
 	/** Forget cached results, for example after referenced media changed. */
 	invalidate(): void {
+		this.#cancel();
 		this.#cache.clear();
 		this.retry();
 	}
 
 	dispose(): void {
+		this.request(null);
+		this.#cache.clear();
 		this.#disposed = true;
-		this.#cancel();
 	}
 
 	#schedule(): void {
@@ -140,10 +143,6 @@ export class LivePreview<T> {
 	async #pump(): Promise<void> {
 		const key = this.#wanted;
 		if (key === null || this.#disposed || this.#inflight !== null) return;
-		if (this.#cache.has(key)) {
-			this.request(key);
-			return;
-		}
 		const controller = new AbortController();
 		this.#controller = controller;
 		this.#inflight = key;
@@ -156,21 +155,19 @@ export class LivePreview<T> {
 			this.#show(key, result);
 			if (key === this.#wanted) this.pending = false;
 		} catch (cause) {
-			if (controller.signal.aborted || isAbort(cause)) return;
+			if (controller.signal.aborted) return;
 			if (key === this.#wanted) {
-				this.error =
-					cause instanceof LivePreviewError
-						? cause
-						: new LivePreviewError(cause instanceof Error ? cause.message : String(cause));
+				this.error = previewFailure(cause);
 				this.pending = false;
 			}
 		} finally {
-			if (this.#controller === controller) this.#controller = null;
-			if (this.#inflight === key) this.#inflight = null;
+			if (this.#controller === controller) {
+				this.#controller = null;
+				this.#inflight = null;
+			}
 		}
 		const next = this.#wanted;
-		if (next !== null && next !== key && !this.#cache.has(next) && !this.#disposed)
-			this.#schedule();
+		if (next !== null && next !== key) this.#schedule();
 	}
 
 	#show(key: string, result: T): void {
@@ -197,6 +194,8 @@ export class LivePreview<T> {
 	}
 }
 
-function isAbort(cause: unknown): boolean {
-	return cause instanceof DOMException && cause.name === 'AbortError';
+function previewFailure(cause: unknown): LivePreviewError | null {
+	if (cause instanceof DOMException && cause.name === 'AbortError') return null;
+	if (cause instanceof LivePreviewError) return cause;
+	return new LivePreviewError(cause instanceof Error ? cause.message : String(cause));
 }

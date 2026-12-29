@@ -10,15 +10,13 @@
 		workspaceId,
 		person,
 		current,
-		leaving,
 		now,
 		onopen,
 		onclose
 	}: {
 		workspaceId: string;
-		person: Person;
+		person: Person | undefined;
 		current?: string;
-		leaving: boolean;
 		now: number;
 		onopen: (moment: PersonMoment) => void;
 		onclose: () => void;
@@ -39,14 +37,11 @@
 			<ThemeIcon role="close" class="size-4" />
 		</Button>
 	</div>
-	<div
-		class={[
-			'min-h-0 flex-1 overflow-y-auto overscroll-contain transition-opacity duration-150',
-			leaving && 'opacity-60'
-		]}
-	>
-		{#key person.id}
-			<PersonHistory {workspaceId} {person} {current} {now} {onopen} />
-		{/key}
+	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-busy={!person}>
+		{#if person}
+			{#key person.id}
+				<PersonHistory {workspaceId} {person} {current} {now} {onopen} />
+			{/key}
+		{/if}
 	</div>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TimelineItem, TimelineItemCornerPin } from '#lib/video-editor/project/types.ts';
 	import {
@@ -8,6 +9,8 @@
 		type CornerPinKey,
 		type CornerPinOffsets
 	} from '#lib/video-editor/preview/corner-pin.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		item,
@@ -62,12 +65,11 @@
 	}
 
 	function startDrag(event: PointerEvent, corner: CornerPinKey): void {
+		if (event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const pointerId = event.pointerId;
 		let nextPin = withCornerPinReferenceSize(pin, width, height);
 		const move = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
 			nextPin = withCornerPinReferenceSize(
 				{ ...pin, [corner]: offsetFor(corner, localPoint(next)) },
 				width,
@@ -76,28 +78,19 @@
 			draft = nextPin;
 			onpreview(nextPin);
 		};
-		const cleanup = () => {
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', finish);
-			window.removeEventListener('pointercancel', cancel);
-		};
-		const finish = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
-			move(next);
-			cleanup();
-			oncommit(nextPin);
+		const clear = () => {
 			draft = null;
 			onpreview(null);
 		};
-		const cancel = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
-			cleanup();
-			draft = null;
-			onpreview(null);
-		};
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', finish);
-		window.addEventListener('pointercancel', cancel);
+		pointerDrag.start(event, {
+			move,
+			commit(next) {
+				move(next);
+				oncommit(nextPin);
+				clear();
+			},
+			cancel: clear
+		});
 	}
 
 	function moveWithKeyboard(event: KeyboardEvent, corner: CornerPinKey): void {

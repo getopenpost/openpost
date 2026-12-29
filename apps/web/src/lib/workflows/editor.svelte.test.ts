@@ -11,7 +11,12 @@ import '../../routes/layout.css';
 
 declare module 'vitest/browser' {
 	interface BrowserCommands {
-		dragPointer(selector: string, dx: number, dy: number): Promise<void>;
+		dragPointer(
+			selector: string,
+			dx: number,
+			dy: number,
+			options?: { cancel?: boolean }
+		): Promise<void>;
 	}
 }
 
@@ -139,6 +144,54 @@ async function focusCanvasNode(node: HTMLElement) {
 	}
 	expect(document.activeElement).toBe(node);
 }
+
+it.each(['blur', 'pointercancel', 'hidden', 'Escape'])(
+	'cancels a node drag on %s without recording an undo step',
+	async (reason) => {
+		await page.viewport(1280, 900);
+		const { screen, node } = await openLayout();
+		const before = nodePosition(node);
+		let moved = false;
+		const interrupt = (event: MouseEvent) => {
+			if (moved || !event.buttons || nodePosition(node).x === before.x) return;
+			moved = true;
+			if (reason === 'blur') window.dispatchEvent(new Event('blur'));
+			if (reason === 'hidden') {
+				const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+				document.dispatchEvent(new Event('visibilitychange'));
+				hidden.mockRestore();
+			}
+			if (reason === 'pointercancel')
+				node.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 1 }));
+		};
+		window.addEventListener('mousemove', interrupt, true);
+		try {
+			await commands.dragPointer('.svelte-flow__node[data-id="parse"]', 110, 75, {
+				cancel: reason === 'Escape'
+			});
+			expect(moved).toBe(true);
+			await expect.poll(() => nodePosition(node), { timeout: 800 }).toEqual(before);
+			await expect
+				.element(screen.getByRole('button', { name: 'Undo', exact: true }))
+				.toBeDisabled();
+		} finally {
+			window.removeEventListener('mousemove', interrupt, true);
+		}
+	}
+);
+
+it('cancels a connection without opening the step picker when Escape interrupts the drag', async () => {
+	await page.viewport(1280, 900);
+	await openLayout();
+	await commands.dragPointer(
+		'.svelte-flow__node[data-id="parse"] .svelte-flow__handle.source',
+		100,
+		80,
+		{ cancel: true }
+	);
+	expect(document.querySelector('[role="dialog"]')).toBeNull();
+	expect(document.querySelector('.svelte-flow__connection')).toBeNull();
+});
 
 it('retains pointer placement locally on reopen without saving authored workflow content', async () => {
 	await page.viewport(1280, 900);
@@ -714,6 +767,58 @@ it('opens a step over the canvas and gives the keyboard back to its node', async
 	stepButton('parse').focus();
 	await userEvent.keyboard('{Enter}');
 	await expect.element(workspaceFor('Parse sample')).toBeVisible();
+});
+
+it('keeps the original node when stepping away while a test waits for a save', async () => {
+	await page.viewport(1280, 900);
+	const pending = Promise.withResolvers<Workflow>();
+	// SAFETY: The transport returns a Workflow on a successful draft save.
+	const put = vi
+		.spyOn(client, 'PUT')
+		.mockImplementation(
+			async () => ({ data: await pending.promise, response: new Response() }) as never
+		);
+	await openLayout(twoSteps);
+	await userEvent.click(stepButton('parse'));
+	await page.getByRole('textbox', { name: 'Step name', exact: true }).fill('Parse the data');
+	await testStep().click();
+	await expect.poll(() => put.mock.calls.length).toBe(1);
+	await page.getByRole('button', { name: 'Next step: Cool off', exact: true }).click();
+	await expect.element(workspaceFor('Cool off')).toBeVisible();
+	pending.resolve({ ...twoSteps, revision: 2 });
+	await expect.poll(() => post.mock.calls.length).toBe(1);
+	expect(post.mock.lastCall).toMatchObject([
+		'/workflows/{id}/test-node',
+		{ body: { step_id: 'parse', expected_revision: 2 } }
+	]);
+});
+
+it('keeps the step name and run controls within a narrow inspector at enlarged text', async () => {
+	await page.viewport(320, 900);
+	const root = document.documentElement;
+	const { dir } = root;
+	const size = root.style.fontSize;
+	try {
+		root.dir = 'rtl';
+		root.style.fontSize = '200%';
+		await openLayout(twoSteps);
+		await userEvent.click(stepButton('parse'));
+		const dialog = workspaceFor('Parse sample');
+		await expect.element(dialog).toBeVisible();
+		const name = dialog.getByRole('textbox', { name: 'Step name' });
+		await name.fill('ImportNorthwindIndustriesCustomerSupportMessages');
+		const surface = page.getByRole('dialog').element();
+		await Promise.all(surface.getAnimations().map((animation) => animation.finished));
+		await page.screenshot({ path: '__screenshots__/inspector-narrow.png' });
+		expect(name.element().getBoundingClientRect().width).toBeGreaterThan(100);
+		for (const section of ['header', 'footer']) {
+			const bar = surface.querySelector(section)!;
+			expect(bar.scrollWidth, section).toBeLessThanOrEqual(bar.clientWidth);
+		}
+	} finally {
+		root.dir = dir;
+		root.style.fontSize = size;
+	}
 });
 
 it('moves between steps with the strip and Alt with the arrow keys', async () => {

@@ -171,3 +171,34 @@ it('keeps a note, a new name and a new canvas size set while a Cloud save is run
 	});
 	expect(editorSession.project).toMatchObject({ name: 'Launch day' });
 });
+
+it('keeps the newest timeline even when an older project resolves last', async () => {
+	const old = createBlankProject('Older');
+	const next = createBlankProject('Newer');
+	const delayed = Promise.withResolvers<void>();
+	vi.spyOn(CloudVideoProjectRepository.prototype, 'get').mockImplementation(async (id) => {
+		if (id === old.id) await delayed.promise;
+		const document = id === old.id ? old : next;
+		return {
+			id,
+			name: document.name,
+			document,
+			workspaceId: 'ws',
+			headRevision: 1,
+			syncStatus: 'synced',
+			attentionReason: '',
+			trashedAt: '',
+			updatedAt: ''
+		};
+	});
+	const list = vi.spyOn(CloudVideoProjectRepository.prototype, 'listMedia').mockResolvedValue([]);
+	const earlier = editorSession.load(old.id, 'ws');
+	await vi.waitFor(() =>
+		expect(CloudVideoProjectRepository.prototype.get).toHaveBeenCalledWith(old.id)
+	);
+	await editorSession.load(next.id, 'ws');
+	delayed.resolve();
+	await earlier;
+	expect(editorSession.project?.id).toBe(next.id);
+	expect(list).toHaveBeenCalledTimes(1);
+});

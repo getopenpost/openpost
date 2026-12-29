@@ -92,6 +92,7 @@
 	let busy = $state(false);
 	let error = $state('');
 	let currentController: AbortController | null = null;
+	let disposed = false;
 	let videoEditorOpen = $state(false);
 	let videoEditorFile = $state.raw<File | null>(null);
 	let resolveVideoEdit: ((file: File | null) => void) | null = null;
@@ -122,8 +123,10 @@
 			}
 		});
 		return () => {
+			disposed = true;
 			clearTimeout(dragExpiry);
 			currentController?.abort();
+			completeVideoEdit(null);
 			for (const item of queue) revokePreview(item.previewURL);
 		};
 	}
@@ -289,7 +292,7 @@
 	}
 
 	async function uploadReady(): Promise<void> {
-		if (busy || !workspaceId) return;
+		if (disposed || busy || !workspaceId) return;
 		busy = true;
 		error = '';
 		const completed: MediaUploadResult[] = [];
@@ -301,6 +304,7 @@
 				if (!item) break;
 				attempted.add(item.id);
 				const result = await uploadOne(item);
+				if (disposed) return;
 				if (result) completed.push(result);
 			}
 			if (completed.length > 0) {
@@ -326,7 +330,8 @@
 			stage: 'uploading',
 			error: ''
 		});
-		currentController = new AbortController();
+		const controller = new AbortController();
+		currentController = controller;
 		try {
 			let uploadFile = item.preparedFile ?? item.file;
 			if (!item.preparedFile && isVideoFile(item.file) && videoConstraints.length > 0) {
@@ -351,9 +356,10 @@
 				tagId,
 				stockProvenance: item.provenance,
 				videoConstraints,
-				signal: currentController.signal,
+				signal: controller.signal,
 				onProgress: (progress) => updateProgress(item.id, progress)
 			});
+			controller.signal.throwIfAborted();
 			updateItem(item.id, {
 				status: 'success',
 				progress: 1,
@@ -380,6 +386,7 @@
 	}
 
 	async function capturePhoto(file: File): Promise<void> {
+		if (disposed || busy) return;
 		const [item] = addFiles([file], 'camera');
 		if (!item || item.status === 'error') {
 			error = item?.error || m.media_picker_upload_failed();
@@ -399,6 +406,7 @@
 	}
 
 	async function addStockMedia(file: File, asset: StockAsset): Promise<void> {
+		if (disposed || busy) return;
 		const [item] = addFiles([file], 'stock_import', stockProvenance(asset));
 		if (!item || item.status === 'error') {
 			error = item?.error || m.media_picker_upload_failed();
@@ -513,7 +521,7 @@
 	}
 </script>
 
-<svelte:window onpaste={handlePaste} />
+<svelte:window onpaste={handlePaste} onblur={clearDrag} ondragend={clearDrag} />
 
 <div class="contents" {@attach initialize}></div>
 
@@ -543,9 +551,9 @@
 				<span class="text-sm font-medium">{m.media_upload_add_more()}</span>
 			{:else}
 				<DropStack open={dragging} />
-				<span class="text-base font-semibold"
-					>{maxFiles === 1 ? m.media_upload_drop_title_one() : m.media_upload_drop_title()}</span
-				>
+				<span class="text-base font-semibold">
+					{maxFiles === 1 ? m.media_upload_drop_title_one() : m.media_upload_drop_title()}
+				</span>
 				<span class="mt-4 rounded-full bg-muted/60 px-3 py-1 text-xs text-muted-foreground">
 					{uploadLimits}
 				</span>
@@ -554,6 +562,8 @@
 		<Input
 			bind:ref={fileInput}
 			type="file"
+			tabindex={-1}
+			aria-label={m.media_upload_add_more()}
 			multiple={maxFiles > 1}
 			accept={accept.join(',')}
 			class="sr-only"
@@ -634,7 +644,7 @@
 									>
 										{item.status === 'success' ? m.media_upload_complete() : uploadStage(item)}
 										{#if item.status === 'uploading' && !item.progressIndeterminate}
-											<span aria-hidden="true"> · {Math.round(item.progress * 100)}%</span>
+											<span aria-hidden="true">· {Math.round(item.progress * 100)}%</span>
 										{/if}
 									</p>
 								{/if}
@@ -695,10 +705,11 @@
 		{#if readyCount > 0 && !busy}
 			<div class="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 bg-background py-2">
 				<Button onclick={uploadReady} disabled={readyCount === 0 || !workspaceId}>
-					{#if busy}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{:else}<ThemeIcon role="upload" />{/if}
+					{#if busy}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{:else}
+						<ThemeIcon role="upload" />
+					{/if}
 					{readyCount === 1
 						? m.media_upload_one_file_action()
 						: m.media_upload_files_action({ count: readyCount })}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	clearEditorHandoff,
 	editorHandoffReturnURL,
@@ -97,4 +97,42 @@ describe('editor handoff recovery', () => {
 		clearEditorHandoff('kept', storage);
 		expect(storage.length).toBe(0);
 	});
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('keeps a handoff available within the tab when session storage refuses writes and reads', () => {
+	vi.stubGlobal('window', {});
+	const storage = new MemoryStorage();
+	const blocked = () => {
+		throw new DOMException('blocked', 'SecurityError');
+	};
+	storage.getItem = storage.setItem = storage.removeItem = blocked;
+	storeEditorHandoff('image-token', snapshot('image'), storage);
+	expect(loadEditorHandoff('image-token', 'image', storage)?.payload).toEqual({
+		text: 'still here'
+	});
+	expect(loadEditorHandoff('image-token', 'video', storage)).toBeNull();
+	clearEditorHandoff('image-token', storage);
+	expect(loadEditorHandoff('image-token', 'image', storage)).toBeNull();
+});
+
+it('recovers the latest handoff with no session storage and still expires it', () => {
+	vi.stubGlobal('window', {});
+	storeEditorHandoff('video-token', snapshot('video'), null);
+	expect(editorHandoffReturnURL('video-token', 'video', 'completed', null)).toContain(
+		'video_editor_return=video-token'
+	);
+	expect(loadEditorHandoff('video-token', 'video', null, Date.parse('2100-01-01'))).toBeNull();
+	expect(loadEditorHandoff('video-token', 'video', null)).toBeNull();
+});
+
+it('rejects a stored path that normalizes to a network-path reference', () => {
+	const storage = new MemoryStorage();
+	storeEditorHandoff(
+		'image-token',
+		{ ...snapshot('image'), return_url: '/parent/..//other.example/path' },
+		storage
+	);
+	expect(loadEditorHandoff('image-token', 'image', storage)).toBeNull();
 });

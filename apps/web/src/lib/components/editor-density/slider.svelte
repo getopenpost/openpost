@@ -13,6 +13,7 @@
 	 * then exactly one `oncommit` (pointer release, key release, blur) or
 	 * `oncancel` (Esc, pointer cancel) per press or held key.
 	 */
+	import { onDestroy, untrack } from 'svelte';
 	import { cn } from '#lib/utils.ts';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { sliderValueFromPointer } from './slider-track-math';
@@ -69,7 +70,7 @@
 				grabOffset: number;
 				last: number;
 		  }
-		| { kind: 'keyboard'; last: number };
+		| { kind: 'keyboard'; key: string; last: number };
 	let gesture: Gesture | null = null;
 
 	function quantize(next: number): number {
@@ -116,9 +117,17 @@
 
 	function cancel(): void {
 		if (!gesture) return;
+		const active = gesture;
 		gesture = null;
+		if (active.kind === 'pointer' && node?.hasPointerCapture(active.pointerId))
+			node.releasePointerCapture(active.pointerId);
 		oncancel?.();
 	}
+
+	$effect(() => {
+		if (disabled) untrack(cancel);
+	});
+	onDestroy(cancel);
 
 	function handlePointerDown(event: PointerEvent): void {
 		if (disabled || !event.isPrimary || gesture) return;
@@ -182,6 +191,10 @@
 		}
 	}
 
+	function shouldStep(event: KeyboardEvent) {
+		return gesture?.kind !== 'pointer' && !event.metaKey && !event.ctrlKey && !event.altKey;
+	}
+
 	function handleKeydown(event: KeyboardEvent): void {
 		if (disabled) return;
 		if (event.key === 'Escape') {
@@ -193,7 +206,7 @@
 			}
 			return;
 		}
-		if (gesture?.kind === 'pointer' || event.metaKey || event.ctrlKey || event.altKey) return;
+		if (!shouldStep(event)) return;
 		const next = keyTarget(event, gesture?.last ?? value);
 		if (next === null) return;
 		// Slider keys never reach timeline shortcuts (arrows step frames there);
@@ -202,13 +215,15 @@
 		event.stopPropagation();
 		if (!gesture) {
 			onbegin?.();
-			gesture = { kind: 'keyboard', last: value };
+			gesture = { kind: 'keyboard', key: event.key, last: value };
+		} else if (gesture.kind === 'keyboard') {
+			gesture.key = event.key;
 		}
 		input(quantize(next));
 	}
 
-	function handleKeyup(): void {
-		if (gesture?.kind === 'keyboard') commit();
+	function handleKeyup(event: KeyboardEvent): void {
+		if (gesture?.kind === 'keyboard' && event.key === gesture.key) commit();
 	}
 
 	function handleBlur(): void {

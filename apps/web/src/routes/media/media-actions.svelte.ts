@@ -78,8 +78,18 @@ function mediaFilename(media: MediaItem): string {
 export class MediaActions {
 	readonly #library: MediaLibrary;
 	#active = true;
-	/** Number of tag or favorite writes in flight, for disabling repeat clicks. */
-	busy = $state(0);
+	readonly #pending = new Set<string>();
+
+	/** The tile, inspector and selection bar can all submit the same operation. */
+	#claim(action: string, ids: string[]) {
+		if (!this.#active || !ids.length) return;
+		const keys = ids.map((id) => JSON.stringify([this.#library.scopeKey, action, id]));
+		if (keys.some((key) => this.#pending.has(key))) return;
+		for (const key of keys) this.#pending.add(key);
+		return () => {
+			for (const key of keys) this.#pending.delete(key);
+		};
+	}
 
 	constructor(library: MediaLibrary) {
 		this.#library = library;
@@ -117,20 +127,33 @@ export class MediaActions {
 	}
 
 	async #patchItem(context: MutationContext, mediaID: string, update: ListItemUpdate) {
-		return reconcileMediaListItemMutation(queryClient, {
+		await reconcileMediaListItemMutation(queryClient, {
 			workspaceId: context.workspaceID,
 			mediaId: mediaID,
 			update,
 			canReconcile: () => queryMutationSessionIsCurrent(context.session)
 		});
+		// Patching cancels all list reads, including a new filter's first request.
+		if (
+			this.#current(context) &&
+			this.#library.list.isPending &&
+			this.#library.list.fetchStatus === 'idle'
+		) {
+			await this.#library.list.refetch();
+		}
 	}
 
 	async setFavorite(ids: string[], favorite: boolean): Promise<void> {
 		const context = this.#capture();
+		const selected = new Set(ids);
 		const targets = this.#library.items.filter(
-			(item) => ids.includes(item.id) && item.is_favorite !== favorite
+			(item) => selected.has(item.id) && item.is_favorite !== favorite
 		);
-		this.busy++;
+		const release = this.#claim(
+			'favorite',
+			targets.map((item) => item.id)
+		);
+		if (!release) return;
 		try {
 			for (const media of targets) {
 				const { data, error, response } = await client.PATCH('/media/{id}/favorite', {
@@ -149,7 +172,7 @@ export class MediaActions {
 		} catch (cause) {
 			this.#fail(context, cause, m.media_favorite_failed());
 		} finally {
-			this.busy--;
+			release();
 		}
 	}
 
@@ -159,9 +182,9 @@ export class MediaActions {
 
 	/** Adds or removes one tag on every listed item. */
 	async setTag(ids: string[], tagID: string, add: boolean): Promise<boolean> {
-		if (ids.length === 0) return false;
+		const release = this.#claim(`tag:${tagID}`, ids);
+		if (!release) return false;
 		const context = this.#capture();
-		this.busy++;
 		try {
 			await updateMediaTagItems(context.workspaceID, tagID, ids, add ? 'add' : 'remove');
 			if (!this.#current(context)) return false;
@@ -180,7 +203,7 @@ export class MediaActions {
 			this.#fail(context, cause, m.media_tag_update_failed());
 			return false;
 		} finally {
-			this.busy--;
+			release();
 		}
 	}
 
@@ -188,8 +211,9 @@ export class MediaActions {
 	async createTag(name: string, ids: string[] = []): Promise<boolean> {
 		const trimmed = name.trim();
 		if (!trimmed) return false;
+		const release = this.#claim('create-tag', [trimmed]);
+		if (!release) return false;
 		const context = this.#capture();
-		this.busy++;
 		try {
 			const tag = await createMediaTag(context.workspaceID, trimmed);
 			if (!this.#current(context)) return false;
@@ -200,21 +224,24 @@ export class MediaActions {
 			this.#fail(context, cause, m.media_tag_create_failed());
 			return false;
 		} finally {
-			this.busy--;
+			release();
 		}
 	}
 
 	/**
 	 * Moves media to Trash at once and offers Undo. Trash keeps media for
-	 * seven days, so no confirmation is needed. Returns the IDs still in use.
+	 * seven days, so no confirmation is needed. Only confirmed deletions leave the selection.
 	 */
-	async trash(items: MediaItem[]): Promise<MediaItem[]> {
+	async trash(items: MediaItem[]) {
 		const blocked = items.filter((item) => !canDeleteMedia(item));
 		const ids = items.filter((item) => canDeleteMedia(item)).map((item) => item.id);
-		if (ids.length === 0) return blocked;
+		if (ids.length === 0) return { blocked, deleted: [] };
+		const release = this.#claim('trash', ids);
+		if (!release) return;
 		const context = this.#capture();
 		try {
 			const result = await requestRecoverableMediaBatchDeletion(ids, async (requestedIDs) => {
+				if (!this.#current(context)) return { deleted: 0, failed_ids: requestedIDs };
 				const { data, error, response } = await client.POST('/media/batch-delete', {
 					body: { media_ids: requestedIDs }
 				});
@@ -227,7 +254,7 @@ export class MediaActions {
 					);
 				return data ?? { deleted: 0, failed_ids: requestedIDs };
 			});
-			if (!queryMutationSessionIsCurrent(context.session)) return blocked;
+			if (!queryMutationSessionIsCurrent(context.session)) return;
 			const remaining = new Set(remainingMediaDeletionIDs(ids, result));
 			const deleted = ids.filter((id) => !remaining.has(id));
 			await reconcileQueryMutation(queryClient, context.session, {
@@ -241,52 +268,67 @@ export class MediaActions {
 				},
 				invalidate: [{ queryKey: mediaQueryKeys.lists(context.workspaceID) }]
 			});
-			if (!this.#current(context)) return blocked;
+			if (!this.#current(context)) return;
 			this.#library.clampPage();
-			if (deleted.length === 0) {
-				showToast(m.media_deleted_none(), 'error');
-			} else if (remaining.size > 0) {
-				showToast(
-					m.media_deleted_partial({ deleted: deleted.length, failed: remaining.size }),
-					'error'
-				);
-			} else {
-				showToast(
-					deleted.length === 1
-						? m.media_moved_to_trash_one()
-						: m.media_moved_to_trash_many({ count: deleted.length }),
-					'success',
-					{
-						duration: 8000,
-						actionLabel: m.common_undo(),
-						onAction: () => void this.restore(deleted, true)
-					}
-				);
-			}
+			this.#announceTrash(context, deleted, remaining.size);
+			return { blocked, deleted };
 		} catch (cause) {
 			if (cause instanceof MediaBatchDeletionRejected) {
 				if (this.#current(context)) showToast(cause.message, 'error');
 			} else {
 				this.#fail(context, cause, m.media_delete_failed());
 			}
+		} finally {
+			release();
 		}
-		return blocked;
 	}
 
-	async restore(ids: string[], undo = false): Promise<void> {
+	#announceTrash(context: MutationContext, deleted: string[], failed: number) {
+		if (deleted.length === 0) {
+			showToast(m.media_deleted_none(), 'error');
+		} else if (failed > 0) {
+			showToast(m.media_deleted_partial({ deleted: deleted.length, failed: failed }), 'error');
+		} else {
+			showToast(
+				deleted.length === 1
+					? m.media_moved_to_trash_one()
+					: m.media_moved_to_trash_many({ count: deleted.length }),
+				'success',
+				{
+					duration: 8000,
+					actionLabel: m.common_undo(),
+					onAction: () => {
+						if (this.#current(context)) void this.restore(deleted, true);
+					}
+				}
+			);
+		}
+	}
+
+	async restore(ids: string[], undo = false): Promise<boolean> {
+		const release = this.#claim('restore', ids);
+		if (!release) return false;
 		const context = this.#capture();
+		let restored = 0;
 		try {
 			for (const id of ids) {
+				if (!this.#current(context)) return false;
 				const { error, response } = await client.POST('/media/{id}/restore', {
 					params: { path: { id } }
 				});
-				if (!settleQueryMutationSession(context.session, response)) return;
+				if (!settleQueryMutationSession(context.session, response)) return false;
 				if (error) throw problem(error, response);
+				restored++;
 			}
-			if (!(await this.#refreshLists(context))) return;
+			if (!(await this.#refreshLists(context))) return false;
 			if (!undo) showToast(m.media_trash_restored(), 'success');
+			return true;
 		} catch (cause) {
+			if (restored) await this.#refreshLists(context);
 			this.#fail(context, cause, m.media_trash_restore_failed());
+			return false;
+		} finally {
+			release();
 		}
 	}
 
@@ -328,6 +370,8 @@ export class MediaActions {
 	}
 
 	async retryAnalysis(media: MediaItem): Promise<void> {
+		const release = this.#claim('retry', [media.id]);
+		if (!release) return;
 		const context = this.#capture();
 		try {
 			const { error, response } = await client.POST('/media/{id}/analysis/retry', {
@@ -345,6 +389,8 @@ export class MediaActions {
 			if (this.#current(context)) showToast(m.media_video_retry_started());
 		} catch (cause) {
 			this.#fail(context, cause, m.media_video_retry_failed());
+		} finally {
+			release();
 		}
 	}
 
@@ -359,25 +405,31 @@ export class MediaActions {
 	}
 
 	async duplicate(media: MediaItem): Promise<void> {
+		const release = this.#claim('duplicate', [media.id]);
+		if (!release) return;
 		const context = this.#capture();
+		const tagId = this.uploadTagID();
 		try {
 			const response = await fetch(getAuthenticatedMediaURL(media.url), { credentials: 'include' });
 			if (!response.ok) throw response;
 			const file = new File([await response.blob()], `copy-${mediaFilename(media)}`, {
 				type: media.mime_type
 			});
+			if (!this.#current(context)) return;
 			await uploadMediaFile({
 				workspaceId: context.workspaceID,
 				file,
 				source: 'media_copy',
 				parentMediaId: media.id,
 				altText: media.alt_text,
-				tagId: this.#uploadTagID()
+				tagId
 			});
 			if (!(await this.#refreshLists(context))) return;
 			showToast(m.media_duplicated(), 'success');
 		} catch (cause) {
 			this.#fail(context, cause, m.media_duplicate_failed());
+		} finally {
+			release();
 		}
 	}
 
@@ -388,6 +440,8 @@ export class MediaActions {
 	 */
 	async replace(media: MediaItem, file: File): Promise<MediaItem | null> {
 		if (!canDeleteMedia(media)) return null;
+		const release = this.#claim('trash', [media.id]);
+		if (!release) return null;
 		const context = this.#capture();
 		try {
 			const result = await uploadMediaFile({
@@ -397,35 +451,51 @@ export class MediaActions {
 				altText: media.alt_text
 			});
 			if (!this.#current(context)) return null;
-			for (const tagID of media.tags) {
-				await updateMediaTagItems(context.workspaceID, tagID, [result.id], 'add');
-				if (!this.#current(context)) return null;
-			}
-			if (media.is_favorite) {
-				const { response } = await client.PATCH('/media/{id}/favorite', {
-					params: { path: { id: result.id } }
-				});
-				if (!settleQueryMutationSession(context.session, response)) return null;
-			}
-			const { error, response } = await client.POST('/media/batch-delete', {
+			if (!(await this.#copyAttributes(context, media, result.id))) return null;
+			const { data, error, response } = await client.POST('/media/batch-delete', {
 				body: { media_ids: [media.id] }
 			});
 			if (!settleQueryMutationSession(context.session, response)) return null;
 			if (error) throw problem(error, response);
+			if (!data || remainingMediaDeletionIDs([media.id], data).length) {
+				await this.#refreshLists(context);
+				if (this.#current(context)) showToast(m.media_replace_failed(), 'error');
+				return null;
+			}
 			if (!(await this.#refreshLists(context))) return null;
 			showToast(m.media_replaced(), 'success', {
 				actionLabel: m.common_undo(),
-				onAction: () => void this.#undoReplace(media.id, result.id)
+				onAction: () => {
+					if (this.#current(context)) void this.#undoReplace(media.id, result.id);
+				}
 			});
 			return this.#library.items.find((item) => item.id === result.id) ?? null;
 		} catch (cause) {
 			this.#fail(context, cause, m.media_replace_failed());
 			return null;
+		} finally {
+			release();
 		}
 	}
 
+	async #copyAttributes(context: MutationContext, media: MediaItem, id: string) {
+		for (const tagID of media.tags) {
+			await updateMediaTagItems(context.workspaceID, tagID, [id], 'add');
+			if (!this.#current(context)) return false;
+		}
+		if (media.is_favorite) {
+			const { error, response } = await client.PATCH('/media/{id}/favorite', {
+				params: { path: { id } }
+			});
+			if (!settleQueryMutationSession(context.session, response) || !this.#current(context))
+				return false;
+			if (error) throw problem(error, response);
+		}
+		return this.#current(context);
+	}
+
 	async #undoReplace(originalID: string, replacementID: string): Promise<void> {
-		await this.restore([originalID], true);
+		if (!(await this.restore([originalID], true))) return;
 		const replacement = this.#library.items.find((item) => item.id === replacementID);
 		if (replacement) await this.trash([replacement]);
 	}
@@ -461,13 +531,9 @@ export class MediaActions {
 	}
 
 	/** New uploads join the one tag being viewed, so they stay visible. */
-	#uploadTagID(): string | undefined {
+	uploadTagID(): string | undefined {
 		const { tagIDs, untagged } = this.#library.discovery;
 		return !untagged && tagIDs.length === 1 ? tagIDs[0] : undefined;
-	}
-
-	uploadTagID(): string | undefined {
-		return this.#uploadTagID();
 	}
 
 	async uploaded(count: number): Promise<void> {

@@ -14,20 +14,17 @@ export const CURVE_POINT_MIN_GAP = 0.04;
 const defaults = { shadowX: 0.25, shadowY: 0.25, highlightX: 0.75, highlightY: 0.75 };
 
 export function buildCurvesLut(params: GpuParamValues): Uint8Array {
-	const channelPoints = new Map(
-		CURVE_CHANNELS.map((channel) => [channel, readCurveChannelPoints(params, channel)])
+	// Each channel has the same tangents at all 256 sample positions.
+	const [masterCurve, red, green, blue] = CURVE_CHANNELS.map((channel) =>
+		prepareCurve(readCurveChannelPoints(params, channel))
 	);
 	const data = new Uint8Array(256 * 4);
 	for (let index = 0; index < 256; index++) {
 		const input = index / 255;
-		const master = evaluateMonotoneCurve(channelPoints.get('master'), input);
-		data[index * 4] = Math.round(evaluateMonotoneCurve(channelPoints.get('red'), master) * 255);
-		data[index * 4 + 1] = Math.round(
-			evaluateMonotoneCurve(channelPoints.get('green'), master) * 255
-		);
-		data[index * 4 + 2] = Math.round(
-			evaluateMonotoneCurve(channelPoints.get('blue'), master) * 255
-		);
+		const master = masterCurve(input);
+		data[index * 4] = Math.round(red(master) * 255);
+		data[index * 4 + 1] = Math.round(green(master) * 255);
+		data[index * 4 + 2] = Math.round(blue(master) * 255);
 		data[index * 4 + 3] = 255;
 	}
 	return data;
@@ -110,7 +107,12 @@ export function curvePointInsertIndex(
 	points: readonly CurvePoint[],
 	position: CurvePoint
 ): number | null {
-	if (points.length >= CURVE_MAX_POINTS) return null;
+	if (
+		points.length >= CURVE_MAX_POINTS ||
+		!Number.isFinite(position.x) ||
+		!Number.isFinite(position.y)
+	)
+		return null;
 	const nextIndex = points.findIndex((point) => position.x < point.x);
 	const index = nextIndex < 0 ? points.length - 1 : nextIndex;
 	const previous = points[index - 1];
@@ -171,13 +173,10 @@ export function evaluateMonotoneCurve(
 	points: readonly CurvePoint[] | undefined,
 	inputValue: number
 ): number {
-	const source = points?.length
-		? points
-		: [
-				{ x: 0, y: 0 },
-				{ x: 1, y: 1 }
-			];
-	const input = clamp(inputValue);
+	return points?.length ? prepareCurve(points)(inputValue) : clamp(inputValue);
+}
+
+function prepareCurve(source: readonly CurvePoint[]) {
 	const slopes = source.slice(0, -1).map((point, index) => {
 		const next = source[index + 1] ?? point;
 		return (next.y - point.y) / Math.max(0.000001, next.x - point.x);
@@ -204,6 +203,10 @@ export function evaluateMonotoneCurve(
 			tangents[index + 1] = scale * b * slope;
 		}
 	}
+	return (value: number) => sampleCurve(source, tangents, clamp(value));
+}
+
+function sampleCurve(source: readonly CurvePoint[], tangents: readonly number[], input: number) {
 	let segment = source.length - 2;
 	for (let index = 0; index < source.length - 1; index++) {
 		if (input <= (source[index + 1]?.x ?? 1)) {
@@ -226,5 +229,5 @@ export function evaluateMonotoneCurve(
 }
 
 function clamp(value: number): number {
-	return Math.max(0, Math.min(1, value));
+	return Number.isNaN(value) ? 0 : Math.max(0, Math.min(1, value));
 }

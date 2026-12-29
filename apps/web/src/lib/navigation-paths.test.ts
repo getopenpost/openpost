@@ -27,6 +27,7 @@ describe('safeSameOriginRedirect', () => {
 	it.each([
 		'https://example.com/steal',
 		'//example.com/steal',
+		'/parent/%2e%2e//example.com/steal',
 		'\\example.com\\steal',
 		'javascript:alert(1)'
 	])('rejects an unsafe redirect target: %s', (redirect) => {

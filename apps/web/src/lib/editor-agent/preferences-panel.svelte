@@ -4,6 +4,7 @@
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { showToast } from '#lib/toast.ts';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import {
 		queryEditorPreferences,
 		saveEditorPreference,
@@ -42,7 +43,8 @@
 				error = '';
 			}
 		} catch (cause) {
-			if (current === generation) error = cause instanceof Error ? cause.message : String(cause);
+			if (current === generation && !isAbortError(cause))
+				error = toUserMessage(cause, m.load_failed_editor_prefs());
 		}
 	}
 	$effect(() => {
@@ -54,17 +56,29 @@
 	});
 	async function change(action: () => Promise<void>, undo?: () => Promise<void>) {
 		if (busy) return;
+		const workspace = workspaceId;
+		const project = projectId;
+		const isCurrent = () => workspace === workspaceId && project === projectId;
 		busy = true;
 		try {
 			await action();
+			if (!isCurrent()) return;
 			await refresh();
+			if (!isCurrent()) return;
 			showToast(
 				m.editor_agent_preferences_changed(),
 				'success',
-				undo ? { actionLabel: m.common_undo(), onAction: () => void change(undo) } : undefined
+				undo
+					? {
+							actionLabel: m.common_undo(),
+							onAction: () => {
+								if (isCurrent()) void change(undo);
+							}
+						}
+					: undefined
 			);
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : String(cause);
+			if (isCurrent() && !isAbortError(cause)) error = toUserMessage(cause, m.common_save_failed());
 		} finally {
 			busy = false;
 		}
@@ -103,9 +117,18 @@
 	}
 </script>
 
-<div class="space-y-3 border-b border-border p-3 text-xs" data-testid="editor-preferences">
+<div
+	class="space-y-3 border-b border-border p-3 text-xs wrap-anywhere"
+	data-testid="editor-preferences"
+>
 	{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
-	{#if !data}<p>{m.common_loading()}</p>{:else}
+	{#if !data}
+		{#if error}
+			<Button size="sm" variant="outline" onclick={() => void refresh()}>{m.common_retry()}</Button>
+		{:else}
+			<p>{m.common_loading()}</p>
+		{/if}
+	{:else}
 		<label class="flex min-h-8 items-center gap-2 [@media(pointer:coarse)]:min-h-11">
 			<Checkbox
 				checked={data.learning_enabled}
@@ -118,9 +141,11 @@
 			/>
 			<span>{m.editor_agent_learn_choices()}</span>
 		</label>
-		{#if !(data.preferences ?? []).length}<p class="text-muted-foreground">
+		{#if !(data.preferences ?? []).length}
+			<p class="text-muted-foreground">
 				{m.editor_agent_preferences_empty()}
-			</p>{/if}
+			</p>
+		{/if}
 		{#each data.preferences ?? [] as rule (rule.id)}
 			<div class="space-y-1 border-t border-border pt-2">
 				<label class="flex min-h-8 items-start gap-2 [@media(pointer:coarse)]:min-h-11">
@@ -142,12 +167,12 @@
 						maxlength={1000}
 						rows={2}
 					/>
-					<Button size="sm" disabled={busy || !draft.trim()} onclick={() => void save(rule)}
-						>{m.common_save()}</Button
-					>
-					<Button size="sm" variant="ghost" onclick={() => (editingId = '')}
-						>{m.common_cancel()}</Button
-					>
+					<Button size="sm" disabled={busy || !draft.trim()} onclick={() => void save(rule)}>
+						{m.common_save()}
+					</Button>
+					<Button size="sm" variant="ghost" onclick={() => (editingId = '')}>
+						{m.common_cancel()}
+					</Button>
 				{:else}
 					<div class="flex flex-wrap gap-1 ps-6">
 						<Button
@@ -157,8 +182,10 @@
 							onclick={() => {
 								editingId = rule.id!;
 								draft = rule.rule;
-							}}>{m.common_edit()}</Button
+							}}
 						>
+							{m.common_edit()}
+						</Button>
 						<Button
 							size="sm"
 							variant="ghost"
@@ -169,8 +196,10 @@
 									async () => {
 										await saveEditorPreference(workspaceId, rule);
 									}
-								)}>{m.common_delete()}</Button
+								)}
 						>
+							{m.common_delete()}
+						</Button>
 					</div>
 				{/if}
 			</div>
@@ -186,8 +215,10 @@
 						void change(
 							() => archiveEditorStyle(workspaceId, style),
 							() => archiveEditorStyle(workspaceId, style, false)
-						)}>{m.common_delete()}</Button
+						)}
 				>
+					{m.common_delete()}
+				</Button>
 			</div>
 		{/each}
 		<div class="flex flex-wrap gap-1 border-t border-border pt-2">
@@ -202,8 +233,10 @@
 							reset: true,
 							projectId
 						})
-					)}>{m.editor_agent_forget_project()}</Button
+					)}
 			>
+				{m.editor_agent_forget_project()}
+			</Button>
 			<Button
 				size="sm"
 				variant="ghost"
@@ -211,8 +244,10 @@
 				onclick={() =>
 					void change(() =>
 						setEditorLearning(workspaceId, { enabled: data!.learning_enabled, reset: true })
-					)}>{m.editor_agent_forget_choices()}</Button
+					)}
 			>
+				{m.editor_agent_forget_choices()}
+			</Button>
 		</div>
 	{/if}
 </div>

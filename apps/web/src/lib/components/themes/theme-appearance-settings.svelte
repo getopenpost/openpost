@@ -9,6 +9,10 @@
 		themeSettingsOptions
 	} from '#lib/query/themes.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import {
+		captureQueryMutationSession,
+		queryMutationSessionIsCurrent
+	} from '#lib/query/authorization-boundary.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -121,24 +125,30 @@
 
 	async function assign(reference: ThemeReference | null, manifest: ThemeManifest) {
 		const target = workspaceID;
+		const session = captureQueryMutationSession();
+		const current = () =>
+			workspaceCtx.currentWorkspace?.id === target && queryMutationSessionIsCurrent(session);
 		const scope = { workspaceID: target, organizationID };
 		const before = settingsData?.workspace_selection ?? null;
 		const worn = wearable(manifest);
 		themeTryOn.show(target, worn);
+		const preview = themeTryOn.current;
 		try {
 			await assignWorkspaceTheme(scope, target, reference);
+			if (!current()) return;
 			// A newer choice may already be on the page.
-			if (themeTryOn.current?.manifest.id === worn.id) themeTryOn.keep(target, worn);
+			if (themeTryOn.current === preview) themeTryOn.keep(target, worn);
 		} catch (error) {
-			themeTryOn.clear();
+			if (themeTryOn.current === preview) themeTryOn.clear();
 			throw error;
 		}
 		showToast(m.theme_library_changed({ theme: manifest.name }), 'success', {
 			actionLabel: m.common_undo(),
 			onAction: async () => {
+				if (!current()) return;
 				try {
 					await assignWorkspaceTheme(scope, target, before);
-					themeTryOn.clear();
+					if (current() && themeTryOn.current?.manifest === worn) themeTryOn.clear();
 				} catch (error) {
 					showToast(toUserMessage(error, m.theme_library_workspace_change_failed()), 'error');
 				}
@@ -177,8 +187,10 @@
 					intent="ordinary"
 					onclick={() => {
 						for (const preview of previews) if (preview.isError) void preview.refetch();
-					}}>{m.common_retry()}</Button
+					}}
 				>
+					{m.common_retry()}
+				</Button>
 			{/snippet}
 		</InlineNotice>
 	{/if}

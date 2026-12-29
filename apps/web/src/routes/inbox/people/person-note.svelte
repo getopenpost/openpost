@@ -27,11 +27,18 @@
 	}
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
-		if (await notes.save(person, () => person)) await done();
-		else {
-			await tick();
-			field?.focus();
-		}
+		if (saving) return;
+		const editing = person.id;
+		const form = row;
+		const saved = await notes.save(person, () => person);
+		if (
+			editing !== person.id ||
+			!form ||
+			(document.activeElement !== document.body && !form.contains(document.activeElement))
+		)
+			return;
+		if (saved) await done();
+		else field?.focus();
 	}
 	function cancel() {
 		notes.cancel(person.id);
@@ -41,7 +48,7 @@
 		if (event.key !== 'Escape' || event.isComposing) return;
 		event.preventDefault();
 		event.stopPropagation();
-		cancel();
+		if (!saving) cancel();
 	}
 </script>
 
@@ -61,12 +68,12 @@
 				onkeydown={keys}
 				{@attach (input) => input.focus()}
 			/>
-			<Button type="submit" variant="outline" size="sm" disabled={saving}
-				>{saving ? m.common_saving() : m.common_save()}</Button
-			>
-			<Button variant="ghost" size="sm" disabled={saving} onclick={cancel}
-				>{m.common_cancel()}</Button
-			>
+			<Button type="submit" variant="outline" size="sm" disabled={saving}>
+				{saving ? m.common_saving() : m.common_save()}
+			</Button>
+			<Button variant="ghost" size="sm" disabled={saving} onclick={cancel}>
+				{m.common_cancel()}
+			</Button>
 		</div>
 		<p
 			id="{id}-help"
@@ -99,10 +106,11 @@
 			data-note-open
 			class="-me-2 text-muted-foreground"
 			onclick={() => notes.begin(person)}
-			><ThemeIcon role="edit" class="size-3.5" /><span class="@max-[32rem]:sr-only"
-				>{m.people_note_add()}</span
-			></Button
 		>
+			<ThemeIcon role="edit" class="size-3.5" /><span class="@max-[32rem]:sr-only">
+				{m.people_note_add()}
+			</span>
+		</Button>
 	</div>
 {/if}
 
@@ -116,8 +124,10 @@
 				class="line-clamp-2 min-w-0 flex-1 text-ui-start wrap-anywhere"
 				dir="auto"
 				onpointerover={({ currentTarget }) =>
-					(clamped = currentTarget.scrollHeight > currentTarget.clientHeight)}>{text}</span
+					(clamped = currentTarget.scrollHeight > currentTarget.clientHeight)}
 			>
+				{text}
+			</span>
 		{/snippet}
 	</Tip>
 {/snippet}

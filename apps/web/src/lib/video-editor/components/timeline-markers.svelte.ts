@@ -1,3 +1,4 @@
+import { watchDragInterruption } from '../timeline/drag-interruption';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -124,7 +125,7 @@ export class TimelineMarkerControls {
 		window.removeEventListener('pointermove', this.moveMarkerDrag);
 		window.removeEventListener('pointerup', this.finishMarkerDrag);
 		window.removeEventListener('pointercancel', this.cancelMarkerDrag);
-		window.removeEventListener('keydown', this.onMarkerDragKeydown);
+		this.unwatch?.();
 		this.markerDrag = null;
 	}
 	completeMarkerDrag(cancelled: boolean): void {
@@ -148,11 +149,7 @@ export class TimelineMarkerControls {
 		if (event && this.markerDrag && event.pointerId !== this.markerDrag.pointerId) return;
 		this.completeMarkerDrag(true);
 	};
-	private onMarkerDragKeydown = (event: KeyboardEvent): void => {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		this.completeMarkerDrag(true);
-	};
+	private unwatch?: () => void;
 	startMarkerDrag(event: PointerEvent, marker: TimelineMarker): void {
 		shuttleScrubResume.cancel();
 		if (event.button !== 0 || this.markerDrag) return;
@@ -174,7 +171,7 @@ export class TimelineMarkerControls {
 		window.addEventListener('pointermove', this.moveMarkerDrag);
 		window.addEventListener('pointerup', this.finishMarkerDrag);
 		window.addEventListener('pointercancel', this.cancelMarkerDrag);
-		window.addEventListener('keydown', this.onMarkerDragKeydown);
+		this.unwatch = watchDragInterruption(() => this.completeMarkerDrag(true));
 	}
 	onMarkerKeydown(event: KeyboardEvent, marker: TimelineMarker): void {
 		if (event.key === 'Delete' || event.key === 'Backspace') {

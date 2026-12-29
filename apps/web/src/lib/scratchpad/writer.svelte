@@ -8,6 +8,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { linkPreviewQuery } from '#lib/query/link-previews.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -71,6 +72,7 @@
 			root.querySelector<HTMLElement>('[data-post-text]') ?? root.querySelector('textarea');
 		field?.focus({ preventScroll: true });
 		root.scrollIntoView({ block: 'start' });
+		return workspaceCtx.registerWorkspaceSwitchGuard(finish);
 	});
 	onDestroy(() => {
 		controller.abort();
@@ -240,8 +242,10 @@
 			variant="ghost"
 			aria-label={m.common_close()}
 			disabled={working || reading}
-			onclick={done}><ThemeIcon role="close" class="size-4" /></Button
+			onclick={done}
 		>
+			<ThemeIcon role="close" class="size-4" />
+		</Button>
 	</div>
 	{#if copy.error}
 		<InlineNotice tone="error" message={copy.error}>
@@ -251,11 +255,12 @@
 					variant="ghost"
 					disabled={working || copy.saving}
 					onclick={() => (copy.conflicted ? copy.keep() : copy.flush())}
-					>{copy.conflicted ? m.create_work_keep_mine() : m.common_retry()}</Button
 				>
-				<Button size="sm" variant="ghost" onclick={discard} disabled={working || copy.saving}
-					>{copy.conflicted ? m.create_work_use_other() : m.create_work_revert()}</Button
-				>
+					{copy.conflicted ? m.create_work_keep_mine() : m.common_retry()}
+				</Button>
+				<Button size="sm" variant="ghost" onclick={discard} disabled={working || copy.saving}>
+					{copy.conflicted ? m.create_work_use_other() : m.create_work_revert()}
+				</Button>
 			{/snippet}
 		</InlineNotice>
 	{/if}
@@ -272,15 +277,19 @@
 						{form.source_excerpt}
 					</p>
 				{:else}
-					{#if !form.source_excerpt}<p>{m.scratchpad_blank_source()}</p>
-						{#if form.source_url}<Button
+					{#if !form.source_excerpt}
+						<p>{m.scratchpad_blank_source()}</p>
+						{#if form.source_url}
+							<Button
 								size="sm"
 								class="justify-self-start"
 								variant="outline"
 								onclick={readLink}
 								disabled={reading || working}
-								>{reading ? m.common_loading() : m.scratchpad_preview()}</Button
-							>{/if}
+							>
+								{reading ? m.common_loading() : m.scratchpad_preview()}
+							</Button>
+						{/if}
 					{/if}
 					<Textarea
 						aria-label={m.scratchpad_quote()}
@@ -316,8 +325,10 @@
 						size="sm"
 						class="ms-auto"
 						disabled={working || reading || !response.trim()}
-						onclick={answer}>{m.compose_ai_continue()}</Button
+						onclick={answer}
 					>
+						{m.compose_ai_continue()}
+					</Button>
 				</div>
 			</div>
 		</div>
@@ -362,9 +373,9 @@
 					oninput={() => queueMicrotask(copy.changed)}
 				/>
 				{#if form.source_url && !form.source_excerpt}
-					<Button size="sm" variant="outline" onclick={readLink} disabled={reading || working}
-						>{reading ? m.common_loading() : m.scratchpad_preview()}</Button
-					>
+					<Button size="sm" variant="outline" onclick={readLink} disabled={reading || working}>
+						{reading ? m.common_loading() : m.scratchpad_preview()}
+					</Button>
 				{/if}
 			{/if}
 		</div>
@@ -375,17 +386,19 @@
 				class="text-destructive"
 				size="sm"
 				disabled={working || reading}
-				onclick={() => (removing = true)}>{m.scratchpad_delete()}</Button
+				onclick={() => (removing = true)}
 			>
+				{m.scratchpad_delete()}
+			</Button>
 			<div class="ms-auto flex gap-2">
 				{#if !item.publication_id && !reference && form.text?.trim()}
-					<Button size="sm" variant="outline" disabled={working || reading} onclick={writePost}
-						>{m.scratchpad_start()}</Button
-					>
+					<Button size="sm" variant="outline" disabled={working || reading} onclick={writePost}>
+						{m.scratchpad_start()}
+					</Button>
 				{/if}
-				<Button size="sm" disabled={working || reading} onclick={done}
-					>{m.scratchpad_save_note()}</Button
-				>
+				<Button size="sm" disabled={working || reading} onclick={done}>
+					{m.scratchpad_save_note()}
+				</Button>
 			</div>
 		</div>
 	{/if}

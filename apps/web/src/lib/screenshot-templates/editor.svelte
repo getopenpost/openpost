@@ -217,7 +217,7 @@
 		const target = navigation.to.url;
 		void save()
 			.then(() => {
-				if (!dirty) void goto(target);
+				if (mounted && !dirty) void goto(target);
 			})
 			.catch(() => {});
 	});
@@ -227,6 +227,7 @@
 		error = '';
 		try {
 			const next = await createScreenshotDesign(initial.workspace_id, doc);
+			if (!mounted || !canEdit) return;
 			draft.saved = draft.current;
 			if (onCopy) {
 				onCopy(next);
@@ -372,8 +373,23 @@
 		first?.focus({ preventScroll: true });
 		first?.select();
 	});
+	function flushOnHide() {
+		if (!busy && !error && !saving && dirty) void save().catch(() => {});
+	}
+
 	function keyboard(event: KeyboardEvent) {
-		if (!(event.metaKey || event.ctrlKey)) return;
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.keyCode === 229 ||
+			!(event.metaKey || event.ctrlKey)
+		)
+			return;
+		if (
+			event.target instanceof Element &&
+			event.target.closest('[role="dialog"], [role="alertdialog"], dialog')
+		)
+			return;
 		if (event.key.toLowerCase() === 's') {
 			event.preventDefault();
 			void save().catch(() => {});
@@ -382,7 +398,7 @@
 		const target = event.target;
 		if (
 			target instanceof HTMLElement &&
-			(target.matches('input,textarea') || target.isContentEditable)
+			(target.matches('input,textarea,select') || target.isContentEditable)
 		)
 			return;
 		if (event.key.toLowerCase() === 'z') {
@@ -400,7 +416,12 @@
 	}
 </script>
 
-<svelte:window onkeydown={keyboard} />
+<svelte:window onkeydown={keyboard} onpagehide={flushOnHide} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) flushOnHide();
+	}}
+/>
 
 {#snippet shape(ratio: string, fit = false)}
 	<span
@@ -438,7 +459,8 @@
 	aria-busy={busy}
 >
 	<EditorHeader>
-		{#snippet identity()}<Button
+		{#snippet identity()}
+			<Button
 				href={onBack ? undefined : backURL}
 				onclick={onBack
 					? async () => {
@@ -450,33 +472,42 @@
 				variant="ghost"
 				size={viewportIsNarrow ? 'icon-sm' : 'sm'}
 				aria-label={m.common_back()}
-				><ThemeIcon role="arrow-left" class="size-4" />{#if !viewportIsNarrow}<span
-						>{m.common_templates()}</span
-					>{/if}</Button
-			>{/snippet}
-		{#snippet workspaces()}{#if !viewportIsNarrow}{@render nameField(
-					'h-8 w-auto field-sizing-content max-w-72 text-center'
-				)}{/if}{/snippet}
-		{#snippet actions()}<span
-				class={viewportIsNarrow ? 'sr-only' : 'me-1 max-w-24 truncate'}
-				role="status"
-				>{saving ? m.common_saving() : dirty ? m.templates_unsaved() : m.image_editor_saved()}</span
-			>{#if canEdit}<ToolbarGroup ariaLabel={m.templates_history()}
-					><Button
+			>
+				<ThemeIcon role="arrow-left" class="size-4" />{#if !viewportIsNarrow}
+					<span>{m.common_templates()}</span>
+				{/if}
+			</Button>
+		{/snippet}
+		{#snippet workspaces()}
+			{#if !viewportIsNarrow}
+				{@render nameField('h-8 w-auto field-sizing-content max-w-72 text-center')}
+			{/if}
+		{/snippet}
+		{#snippet actions()}
+			<span class={viewportIsNarrow ? 'sr-only' : 'me-1 max-w-24 truncate'} role="status">
+				{saving ? m.common_saving() : dirty ? m.templates_unsaved() : m.image_editor_saved()}
+			</span>{#if canEdit}
+				<ToolbarGroup ariaLabel={m.templates_history()}>
+					<Button
 						size="icon-sm"
 						variant="ghost"
 						disabled={!canUndo || busy}
 						onclick={undo}
-						aria-label={m.common_undo()}><ThemeIcon role="undo" class="size-3.5" /></Button
-					><Button
+						aria-label={m.common_undo()}
+					>
+						<ThemeIcon role="undo" class="size-3.5" />
+					</Button><Button
 						size="icon-sm"
 						variant="ghost"
 						class="max-[359px]:hidden"
 						disabled={!canRedo || busy}
 						onclick={redo}
-						aria-label={m.common_redo()}><ThemeIcon role="redo" class="size-3.5" /></Button
-					></ToolbarGroup
-				>{/if}
+						aria-label={m.common_redo()}
+					>
+						<ThemeIcon role="redo" class="size-3.5" />
+					</Button>
+				</ToolbarGroup>
+			{/if}
 			{#if (!viewportIsNarrow || !canEdit) && (!doc.meme || canEdit)}
 				<Button
 					variant="outline"
@@ -488,12 +519,16 @@
 				</Button>
 			{/if}
 			{#if canEdit}
-				{#if !viewportIsNarrow}<Button
+				{#if !viewportIsNarrow}
+					<Button
 						variant="outline"
 						size="sm"
 						disabled={busy || exportUnavailable || previewRejected}
-						onclick={() => exportImage('media')}>{m.common_save_to_media()}</Button
-					>{:else}
+						onclick={() => exportImage('media')}
+					>
+						{m.common_save_to_media()}
+					</Button>
+				{:else}
 					<DropdownMenu.Root bind:open={exportMenuOpen}>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
@@ -504,8 +539,9 @@
 									aria-label={m.common_more_actions()}
 								>
 									<ThemeIcon role="more-horizontal" class="size-4" />
-								</Button>{/snippet}</DropdownMenu.Trigger
-						><DropdownMenu.Content align="end">
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger><DropdownMenu.Content align="end">
 							<DropdownMenu.Item
 								disabled={busy || exportUnavailable || previewRejected}
 								onclick={() => exportImage('download')}
@@ -533,30 +569,45 @@
 							? m.templates_add_publication()
 							: m.video_editor_use_in_post()}
 				</Button>
-			{/if}{/snippet}
+			{/if}
+		{/snippet}
 	</EditorHeader>
-	{#if error}<div class="p-3">
-			<InlineNotice tone="error" message={conflict ? m.templates_conflict() : error}
-				>{#snippet actions()}<Button
+	{#if error}
+		<div class="p-3">
+			<InlineNotice tone="error" message={conflict ? m.templates_conflict() : error}>
+				{#snippet actions()}
+					<Button
 						variant="outline"
 						size="sm"
 						disabled={busy}
-						onclick={() => retryAction().catch(() => {})}>{m.common_retry()}</Button
-					>{#if canEdit}<Button variant="outline" size="sm" disabled={busy} onclick={copy}
-							>{m.image_editor_save_copy()}</Button
-						>{/if}{/snippet}</InlineNotice
-			>
-		</div>{/if}
+						onclick={() => retryAction().catch(() => {})}
+					>
+						{m.common_retry()}
+					</Button>{#if canEdit}
+						<Button variant="outline" size="sm" disabled={busy} onclick={copy}>
+							{m.image_editor_save_copy()}
+						</Button>
+					{/if}
+				{/snippet}
+			</InlineNotice>
+		</div>
+	{/if}
 	{#if !canEdit}<InlineNotice message={m.image_editor_read_only()} />{/if}
-	{#if previewRejected}<div class="px-3 py-2">
+	{#if previewRejected}
+		<div class="px-3 py-2">
 			<InlineNotice tone="warning" message={previewRejectionMessage} />
-		</div>{:else if preview.error}<div class="px-3 py-2">
-			<InlineNotice tone="error" message={preview.error.message}
-				>{#snippet actions()}<Button variant="outline" size="sm" onclick={() => preview.retry()}
-						>{m.common_retry()}</Button
-					>{/snippet}</InlineNotice
-			>
-		</div>{/if}
+		</div>
+	{:else if preview.error}
+		<div class="px-3 py-2">
+			<InlineNotice tone="error" message={preview.error.message}>
+				{#snippet actions()}
+					<Button variant="outline" size="sm" onclick={() => preview.retry()}>
+						{m.common_retry()}
+					</Button>
+				{/snippet}
+			</InlineNotice>
+		</div>
+	{/if}
 	<div class="editor-body min-h-0 flex-1">
 		<section
 			class="preview-panel flex min-h-0 min-w-0 flex-col bg-muted/40"
@@ -610,23 +661,32 @@
 						class="flex h-full flex-col items-center justify-center gap-3 p-3 lg:p-6"
 						aria-busy={memePreview.pending}
 					>
-						{#if memePreview.error}<InlineNotice tone="error" message={memePreview.error.message}
-								>{#snippet actions()}<Button variant="outline" onclick={() => memePreview.retry()}
-										>{m.common_retry()}</Button
-									>{/snippet}</InlineNotice
-							>{/if}
-						{#if memePreview.current}<img
+						{#if memePreview.error}
+							<InlineNotice tone="error" message={memePreview.error.message}>
+								{#snippet actions()}
+									<Button variant="outline" onclick={() => memePreview.retry()}>
+										{m.common_retry()}
+									</Button>
+								{/snippet}
+							</InlineNotice>
+						{/if}
+						{#if memePreview.current}
+							<img
 								src={memePreview.current}
 								alt={doc.meme.alt_text || doc.title}
 								class={[
 									'min-h-0 max-w-full object-contain transition-opacity duration-150 motion-reduce:transition-none',
 									memePreview.pending && 'opacity-70 delay-300'
 								]}
-							/>{:else if !memePreview.error}<Skeleton class="aspect-square h-full max-h-96" />{/if}
+							/>
+						{:else if !memePreview.error}
+							<Skeleton class="aspect-square h-full max-h-96" />
+						{/if}
 					</div>
 				{:else}
 					<div bind:clientWidth={viewportWidth} class="flex flex-col items-center pb-5">
-						{#if preview.current}<div
+						{#if preview.current}
+							<div
 								class="relative shrink-0"
 								style:width="{TEMPLATE_WIDTH * scale}px"
 								style:height="{previewHeight * scale}px"
@@ -648,7 +708,8 @@
 							</div>
 							<p class="mt-3 text-xs text-muted-foreground tabular-nums">
 								{preview.current.width} × {preview.current.height} px
-							</p>{/if}
+							</p>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -661,21 +722,29 @@
 			onfocusout={() => (activeRegion = '')}
 		>
 			<fieldset disabled={!canEdit || busy} class="min-w-0 space-y-5 p-4">
-				{#if doc.meme}<MemeFields
+				{#if doc.meme}
+					<MemeFields
 						workspaceId={design.workspace_id}
 						value={doc.meme}
 						onchange={(meme, key) => update({ ...doc, meme }, key)}
-					/>{:else if doc.conversation}<ConversationFields
+					/>
+				{:else if doc.conversation}
+					<ConversationFields
 						workspaceId={design.workspace_id}
 						value={doc.conversation}
 						onchange={(conversation, key) => update({ ...doc, conversation }, key)}
-					/>{:else if doc.receipt}<ReceiptFields
+					/>
+				{:else if doc.receipt}
+					<ReceiptFields
 						value={doc.receipt}
 						onchange={(receipt, key) => update({ ...doc, receipt }, key)}
-					/>{:else if doc.status_page}<StatusFields
+					/>
+				{:else if doc.status_page}
+					<StatusFields
 						value={doc.status_page}
 						onchange={(status_page, key) => update({ ...doc, status_page }, key)}
-					/>{/if}
+					/>
+				{/if}
 				{#if viewportIsNarrow}
 					<TextField
 						label={m.templates_design_name()}
@@ -685,14 +754,18 @@
 					/>
 				{/if}
 			</fieldset>
-			{#if returnToken}<div class="border-t p-4">
+			{#if returnToken}
+				<div class="border-t p-4">
 					<Button
 						variant="outline"
 						class="w-full"
 						disabled={busy}
-						onclick={() => cancelHandoff().catch(failure)}>{m.common_cancel()}</Button
+						onclick={() => cancelHandoff().catch(failure)}
 					>
-				</div>{/if}
+						{m.common_cancel()}
+					</Button>
+				</div>
+			{/if}
 		</aside>
 	</div>
 </div>

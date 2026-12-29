@@ -357,7 +357,13 @@
 </div>
 
 <Dialog.Root bind:open={confirmOpen}>
-	<Dialog.Content aria-busy={phase === 'confirming'} showCloseButton={false} class="sm:max-w-md">
+	<Dialog.Content
+		aria-busy={phase === 'confirming'}
+		escapeKeydownBehavior={phase === 'confirming' ? 'ignore' : 'close'}
+		interactOutsideBehavior={phase === 'confirming' ? 'ignore' : 'close'}
+		showCloseButton={false}
+		class="sm:max-w-md"
+	>
 		<div class="flex gap-4 max-sm:flex-col">
 			<RemoveMark kind="stop" armed={confirmMatches} pending={phase === 'confirming'} />
 			<Dialog.Header class="min-w-0 flex-1">

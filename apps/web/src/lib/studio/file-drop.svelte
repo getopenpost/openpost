@@ -67,9 +67,19 @@
 	function onDragOver(event: DragEvent): void {
 		if (!event.dataTransfer?.types.includes('Files')) return;
 		event.preventDefault();
-		const kind = enabled && !opening ? studioFileKind(draggedFiles(event)) : null;
+		const items = draggedFiles(event);
+		const kind = enabled && !opening ? studioFileKind(items) : null;
+		// Dragover hides names. Accept the drop and check the actual extensions in open().
+		if (enabled && !opening && items.some((item) => !item.type)) {
+			event.dataTransfer.dropEffect = 'copy';
+			end();
+			return;
+		}
 		event.dataTransfer.dropEffect = kind ? 'copy' : 'none';
-		if (!kind) return;
+		if (!kind) {
+			end();
+			return;
+		}
 		dragging = kind;
 		over = targetAt(event);
 		// A cancelled native drag can stop sending dragover without a final dragleave.
@@ -103,6 +113,7 @@
 			);
 			if (workspace === workspaceId && !disposed) await goto(href);
 		} catch (cause) {
+			if (disposed || workspace !== workspaceId) return;
 			showToast(
 				toUserMessage(
 					cause,
@@ -123,6 +134,8 @@
 </script>
 
 <svelte:window
+	onblur={end}
+	ondragend={end}
 	ondragover={onDragOver}
 	ondragleave={(event) => {
 		// Leaving the window has no element to go to; crossing elements inside it does.

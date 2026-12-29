@@ -13,6 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
+	const canEdit = $derived(workspaceCtx.currentWorkspace?.can_edit);
 
 	const buildId = $derived(page.url.searchParams.get('build') || undefined);
 	// The shell owns the single builder (see ideate-host.svelte) so generation
@@ -21,11 +22,11 @@
 		const workspace = workspaceId;
 		const selected = buildId;
 		if (!workspace) return;
+		if (!canEdit) {
+			void goto(resolveAppPath('/publications'), { replaceState: true });
+			return;
+		}
 		untrack(() => {
-			if (!workspaceCtx.currentWorkspace?.can_edit) {
-				void goto(resolveAppPath('/publications'), { replaceState: true });
-				return;
-			}
 			if (!selected) return;
 			ideate.open = false;
 			ideate.select({ workspaceId: workspace, contextKey: selected, buildId: selected });
@@ -48,16 +49,19 @@
 
 <PageContainer title={m.common_ideas()} headerActionLayout="inline">
 	{#snippet actions()}
-		{#if buildId}<Button variant="outline" size="sm" href={resolveAppPath('/ideas')}
-				>{m.scratchpad_back()}</Button
-			>
-		{:else}<Button variant="outline" size="sm" href={resolveAppPath('/voice-profiles')}
-				>{m.ideate_voice_profiles()}</Button
-			>{/if}
+		{#if buildId}
+			<Button variant="outline" size="sm" href={resolveAppPath('/ideas')}>
+				{m.scratchpad_back()}
+			</Button>
+		{:else}
+			<Button variant="outline" size="sm" href={resolveAppPath('/voice-profiles')}>
+				{m.ideate_voice_profiles()}
+			</Button>
+		{/if}
 	{/snippet}
-	{#if buildId}
+	{#if buildId && canEdit}
 		<div use:mountBuilder class="min-w-0"></div>
-	{:else if workspaceId && workspaceCtx.currentWorkspace?.can_edit}
+	{:else if workspaceId && canEdit}
 		{#key `${$auth.user?.id}:${workspaceId}`}<Scratchpad {workspaceId} />{/key}
 	{/if}
 </PageContainer>

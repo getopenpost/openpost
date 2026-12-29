@@ -23,6 +23,7 @@
 		recipients,
 		subject = $bindable(),
 		message = $bindable(),
+		queued = $bindable(),
 		onChoose,
 		onClose
 	}: {
@@ -30,6 +31,8 @@
 		recipients: Recipient[];
 		subject: string;
 		message: string;
+		/** How many were queued, once the email is on its way. */
+		queued: number | undefined;
 		onChoose: (reset: boolean) => void;
 		onClose: () => void;
 	} = $props();
@@ -40,7 +43,6 @@
 	let operation = $state('');
 	let error = $state('');
 	let busy = $state(false);
-	let queued = $state<number>();
 	let retry = $state(false);
 	let stale = $state(false);
 

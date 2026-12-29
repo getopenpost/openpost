@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { editableTarget, ignoreEditorKey } from '../keyboard.ts';
 	import { segments } from '@openpost/ui/motion';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import IconTooltip from './icon-tooltip.svelte';
@@ -138,6 +139,7 @@
 	let canvasAttempt = $state(0);
 	let spacePressed = $state(false);
 	let panning = $state(false);
+	let panPointerID: number | null = null;
 	let zoomGesture: { pointerID: number; x: number; y: number } | null = null;
 	let selectionGesture = $state.raw<SelectionGesture | null>(null);
 	let polygonalSelection = $state.raw<PolygonalSelection | null>(null);
@@ -1149,12 +1151,7 @@
 				);
 			}
 			setActiveSelectionGesture(null);
-			if (
-				event.currentTarget instanceof HTMLDivElement &&
-				event.currentTarget.hasPointerCapture(event.pointerId)
-			) {
-				event.currentTarget.releasePointerCapture(event.pointerId);
-			}
+			releaseCapture(event);
 			event.preventDefault();
 			return true;
 		} else if (['marquee', 'ellipse_marquee'].includes(gesture.tool)) {
@@ -1178,12 +1175,7 @@
 					: (adapter?.layerIDsInRectangle(normalizeSelectionBounds(gesture.start, point)) ?? []);
 			editor.applyLayerSelection(candidates, gesture.mode);
 			setActiveSelectionGesture(null);
-			if (
-				event.currentTarget instanceof HTMLDivElement &&
-				event.currentTarget.hasPointerCapture(event.pointerId)
-			) {
-				event.currentTarget.releasePointerCapture(event.pointerId);
-			}
+			releaseCapture(event);
 			event.preventDefault();
 			return true;
 		}
@@ -1197,12 +1189,7 @@
 				});
 			}
 			setActiveSelectionGesture(null);
-			if (
-				event.currentTarget instanceof HTMLDivElement &&
-				event.currentTarget.hasPointerCapture(event.pointerId)
-			) {
-				event.currentTarget.releasePointerCapture(event.pointerId);
-			}
+			releaseCapture(event);
 			event.preventDefault();
 			return true;
 		}
@@ -1222,12 +1209,7 @@
 				);
 			}
 			setActiveSelectionGesture(null);
-			if (
-				event.currentTarget instanceof HTMLDivElement &&
-				event.currentTarget.hasPointerCapture(event.pointerId)
-			) {
-				event.currentTarget.releasePointerCapture(event.pointerId);
-			}
+			releaseCapture(event);
 			event.preventDefault();
 			return true;
 		}
@@ -1250,12 +1232,7 @@
 			}
 			setActiveSelectionGesture(null);
 			adapter?.clearSnappingGuides();
-			if (
-				event.currentTarget instanceof HTMLDivElement &&
-				event.currentTarget.hasPointerCapture(event.pointerId)
-			) {
-				event.currentTarget.releasePointerCapture(event.pointerId);
-			}
+			releaseCapture(event);
 			event.preventDefault();
 			return true;
 		}
@@ -1287,12 +1264,7 @@
 		}
 		if (mask) editor.applyPixelSelection(mask, targetLayerIDs, gesture.mode);
 		setActiveSelectionGesture(null);
-		if (
-			event.currentTarget instanceof HTMLDivElement &&
-			event.currentTarget.hasPointerCapture(event.pointerId)
-		) {
-			event.currentTarget.releasePointerCapture(event.pointerId);
-		}
+		releaseCapture(event);
 		event.preventDefault();
 		return true;
 	}
@@ -1327,9 +1299,12 @@
 		event.stopPropagation();
 	}
 
-	function cancelAreaSelection(event: PointerEvent): void {
+	function cancelAreaSelection(event?: PointerEvent): void {
 		const cancelledTool = activeSelectionGesture?.tool;
-		if (activeSelectionGesture?.pointerID === event.pointerId) {
+		if (
+			activeSelectionGesture &&
+			(!event || activeSelectionGesture.pointerID === event.pointerId)
+		) {
 			if (activeSelectionGesture.originalSelection && editor.floatingPixelSelection) {
 				editor.translateFloatingPixelSelection(
 					activeSelectionGesture.start.x - activeSelectionGesture.current.x,
@@ -1339,12 +1314,7 @@
 			setActiveSelectionGesture(null);
 		}
 		if (cancelledTool === 'gradient') adapter?.clearSnappingGuides();
-		if (
-			event.currentTarget instanceof HTMLDivElement &&
-			event.currentTarget.hasPointerCapture(event.pointerId)
-		) {
-			event.currentTarget.releasePointerCapture(event.pointerId);
-		}
+		releaseCapture(event);
 	}
 
 	function zoomAtPointer(event: PointerEvent): void {
@@ -1359,15 +1329,19 @@
 	}
 
 	function startPan(event: PointerEvent): void {
+		if (event.button !== 0 && event.button !== 1) return;
 		if (zoom.touchStart(event)) {
 			zoomGesture = null;
-			setActiveSelectionGesture(null);
+			pendingPanPosition = null;
+			cancelAreaSelection();
+			panPointerID = null;
 			panning = true;
 			event.preventDefault();
 			return;
 		}
 		if (spacePressed || editor.activeTool === 'hand' || event.button === 1) {
 			panning = true;
+			panPointerID = event.pointerId;
 			panStart = {
 				x: event.clientX,
 				y: event.clientY,
@@ -1541,7 +1515,31 @@
 		if (!targetsToolSurface(event)) cancelPointer(event);
 	}
 
+	function releaseCapture(event?: PointerEvent): void {
+		if (
+			event?.currentTarget instanceof Element &&
+			event.currentTarget.hasPointerCapture(event.pointerId)
+		) {
+			event.currentTarget.releasePointerCapture(event.pointerId);
+		}
+	}
+
 	function movePan(event: PointerEvent): void {
+		updatePointerPreview(event);
+		if (zoom.touchMove(event)) {
+			event.preventDefault();
+			return;
+		}
+		if (moveAreaSelection(event)) return;
+		if (!panning || panPointerID !== event.pointerId) return;
+		pendingPanPosition = {
+			panX: panStart.panX + event.clientX - panStart.x,
+			panY: panStart.panY + event.clientY - panStart.y
+		};
+		schedulePointerFrame();
+	}
+
+	function updatePointerPreview(event: PointerEvent): void {
 		const activeBounds =
 			activeSelectionGesture?.stageBounds ?? stageElement?.getBoundingClientRect();
 		const point = documentPoint(event, 'reject', activeBounds);
@@ -1560,22 +1558,12 @@
 			schedulePointerFrame();
 		}
 		if (
-			(editor.activeTool === 'eyedropper' || eyedropperPointerID === event.pointerId) &&
-			!panning
+			point &&
+			!panning &&
+			(editor.activeTool === 'eyedropper' || eyedropperPointerID === event.pointerId)
 		) {
-			if (point) eyedropper.follow(point);
+			eyedropper.follow(point);
 		}
-		if (zoom.touchMove(event)) {
-			event.preventDefault();
-			return;
-		}
-		if (moveAreaSelection(event)) return;
-		if (!panning) return;
-		pendingPanPosition = {
-			panX: panStart.panX + event.clientX - panStart.x,
-			panY: panStart.panY + event.clientY - panStart.y
-		};
-		schedulePointerFrame();
 	}
 
 	function stopPan(event: PointerEvent): void {
@@ -1585,24 +1573,14 @@
 			if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) <= 4) {
 				zoomAtPointer(event);
 			}
-			if (
-				event.currentTarget instanceof Element &&
-				event.currentTarget.hasPointerCapture(event.pointerId)
-			) {
-				event.currentTarget.releasePointerCapture(event.pointerId);
-			}
+			releaseCapture(event);
 		}
 		zoom.touchEnd(event);
 		if (eyedropperPointerID === event.pointerId) {
 			const point = documentPoint(event, 'clamp');
 			if (point) eyedropper.read(point, true);
 			eyedropperPointerID = -1;
-			if (
-				event.currentTarget instanceof Element &&
-				event.currentTarget.hasPointerCapture(event.pointerId)
-			) {
-				event.currentTarget.releasePointerCapture(event.pointerId);
-			}
+			releaseCapture(event);
 			return;
 		}
 		if (finishAreaSelection(event)) {
@@ -1610,19 +1588,15 @@
 			return;
 		}
 		if (stylusPointerID === event.pointerId) stylusPointerID = -1;
-		if (!panning) return;
+		if (!panning || (panPointerID !== null && panPointerID !== event.pointerId)) return;
+		panPointerID = null;
 		if (pendingPanPosition) {
 			editor.panX = pendingPanPosition.panX;
 			editor.panY = pendingPanPosition.panY;
 			pendingPanPosition = null;
 		}
 		panning = false;
-		if (
-			event.currentTarget instanceof HTMLDivElement &&
-			event.currentTarget.hasPointerCapture(event.pointerId)
-		) {
-			event.currentTarget.releasePointerCapture(event.pointerId);
-		}
+		releaseCapture(event);
 	}
 
 	function cancelPointer(event: PointerEvent): void {
@@ -1631,122 +1605,112 @@
 		if (eyedropperPointerID === event.pointerId) eyedropperPointerID = -1;
 		if (stylusPointerID === event.pointerId) stylusPointerID = -1;
 		cancelAreaSelection(event);
+		if (panPointerID !== null && panPointerID !== event.pointerId) return;
+		pendingPanPosition = null;
+		panPointerID = null;
 		panning = false;
 	}
 
-	function editableTarget(target: EventTarget | null): boolean {
-		return (
-			target instanceof HTMLInputElement ||
-			target instanceof HTMLTextAreaElement ||
-			target instanceof HTMLSelectElement ||
-			(target instanceof HTMLElement && target.isContentEditable)
+	function interruptCanvas(): void {
+		spacePressed = dragging = panning = false;
+		editor.canvasPointerActive = false;
+		zoom.forgetTouches();
+		zoomGesture = null;
+		pendingPanPosition = null;
+		panPointerID = null;
+		eyedropperPointerID = stylusPointerID = -1;
+		cancelAreaSelection();
+		crop.interrupt();
+		layerPickerRef?.cycleCancel();
+	}
+
+	$effect(() => {
+		void editor.activePageID;
+		return interruptCanvas;
+	});
+
+	function hasCanvasGesture(): boolean {
+		return Boolean(
+			activeSelectionGesture || zoomGesture || panning || crop.gesture || eyedropperPointerID >= 0
 		);
 	}
 
 	function handleCanvasKeydown(event: KeyboardEvent): void {
+		if (ignoreEditorKey(event)) return;
+		if (event.key === 'Escape' && hasCanvasGesture()) {
+			event.preventDefault();
+			interruptCanvas();
+			return;
+		}
 		if ((event.key === 'Enter' || event.code === 'Space') && targetsPasteboardChrome(event.target))
 			return;
 		if (event.key === 'Escape' && (layerPickerRef?.dismiss() ?? false)) {
 			event.preventDefault();
 			return;
 		}
-		if (polygonalSelection && !editableTarget(event.target)) {
-			if (event.key === 'Enter') {
-				finishPolygonalSelection();
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				return;
-			}
-			if (event.key === 'Escape') {
-				polygonalSelection = null;
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				return;
-			}
-			if (event.key === 'Backspace') {
-				polygonalSelection =
-					polygonalSelection.points.length > 1
-						? {
-								...polygonalSelection,
-								points: polygonalSelection.points.slice(0, -1)
-							}
-						: null;
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				return;
-			}
+		if (editableTarget(event.target)) return;
+		if (handlePolygonKey(event) || handleEyedropperKey(event) || handlePixelKey(event)) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			return;
 		}
+		handleCanvasToolKey(event);
+	}
+
+	function handlePolygonKey(event: KeyboardEvent): boolean {
+		if (!polygonalSelection) return false;
+		if (event.key === 'Enter') finishPolygonalSelection();
+		else if (event.key === 'Escape') polygonalSelection = null;
+		else if (event.key === 'Backspace') {
+			const points = polygonalSelection.points.slice(0, -1);
+			polygonalSelection = points.length ? { ...polygonalSelection, points } : null;
+		} else return false;
+		return true;
+	}
+
+	function handleEyedropperKey(event: KeyboardEvent): boolean {
 		const insideEyedropperOptions =
 			event.target instanceof Element &&
 			Boolean(event.target.closest('[data-testid="image-editor-eyedropper-options"]'));
-		if (
-			editor.activeTool === 'eyedropper' &&
-			!editableTarget(event.target) &&
-			!insideEyedropperOptions
-		) {
-			if (eyedropper.move(event, lastCursorPoint ?? cursorPoint)) {
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				return;
-			}
-			if (event.key === 'Enter') {
-				if (editor.document) eyedropper.pick();
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				return;
-			}
-			if (event.key === 'Escape') {
-				eyedropper.reset();
-				editor.activeTool = 'select';
-				canvasAnnouncement = m.image_editor_eyedropper_cancelled();
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				return;
-			}
+		if (editor.activeTool !== 'eyedropper' || insideEyedropperOptions) return false;
+		if (eyedropper.move(event, lastCursorPoint ?? cursorPoint)) return true;
+		if (event.key === 'Enter') {
+			if (editor.document) eyedropper.pick();
+		} else if (event.key === 'Escape') {
+			eyedropper.reset();
+			editor.activeTool = 'select';
+			canvasAnnouncement = m.image_editor_eyedropper_cancelled();
+		} else return false;
+		return true;
+	}
+
+	function handlePixelKey(event: KeyboardEvent): boolean {
+		const remove = event.key === 'Delete' || event.key === 'Backspace';
+		if (editor.floatingPixelSelection) {
+			if (event.key === 'Enter') commitFloatingPixels();
+			else if (event.key === 'Escape') cancelFloatingPixels();
+			else if (remove) deleteFloatingPixels();
+			else return false;
+			return true;
 		}
-		if (editor.floatingPixelSelection && !editableTarget(event.target)) {
-			if (event.key === 'Enter') {
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				commitFloatingPixels();
-				return;
-			}
-			if (event.key === 'Escape') {
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				cancelFloatingPixels();
-				return;
-			}
-			if (event.key === 'Delete' || event.key === 'Backspace') {
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				deleteFloatingPixels();
-				return;
-			}
-		}
-		if (
-			editor.pixelSelection &&
-			!editableTarget(event.target) &&
-			(event.key === 'Delete' || event.key === 'Backspace')
-		) {
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			commitPixelContent('delete');
-			return;
-		}
+		if (!editor.pixelSelection || !remove) return false;
+		commitPixelContent('delete');
+		return true;
+	}
+
+	function handleCanvasToolKey(event: KeyboardEvent): void {
 		if (
 			event.key === 'Escape' &&
 			!event.defaultPrevented &&
 			editor.pixelSelection &&
 			!selectionGesture &&
-			editor.activeTool !== 'crop' &&
-			!editableTarget(event.target)
+			editor.activeTool !== 'crop'
 		) {
 			event.preventDefault();
 			editor.clearPixelSelection();
 			return;
 		}
-		if (editor.activeTool === 'crop' && !editableTarget(event.target)) {
+		if (editor.activeTool === 'crop') {
 			if (event.key === 'Escape') {
 				event.preventDefault();
 				crop.cancel();
@@ -1758,7 +1722,7 @@
 				return;
 			}
 		}
-		if (event.code !== 'Space' || editableTarget(event.target)) return;
+		if (event.code !== 'Space') return;
 		event.preventDefault();
 		spacePressed = true;
 	}
@@ -1788,10 +1752,13 @@
 		dragging = false;
 		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
 	}}
-	onblur={() => {
-		spacePressed = false;
-		dragging = false;
-		if (editor.canvasPointerActive) editor.canvasPointerActive = false;
+	onblur={interruptCanvas}
+	oncontextmenucapture={interruptCanvas}
+/>
+
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) interruptCanvas();
 	}}
 />
 
@@ -1817,6 +1784,7 @@
 	onpointermovecapture={movePasteboardPointer}
 	onpointerupcapture={stopPasteboardPointer}
 	onpointercancelcapture={cancelPasteboardPointer}
+	onlostpointercapture={cancelPointer}
 	ondragenter={drop.enter}
 	ondragover={drop.over}
 	ondragleave={drop.leave}
@@ -2466,7 +2434,8 @@
 									}}
 									onpointermove={(event) => crop.move(event)}
 									onpointerup={(event) => crop.stop(event)}
-									onpointercancel={(event) => crop.stop(event)}
+									onpointercancel={(event) => crop.interrupt(event)}
+									onlostpointercapture={(event) => crop.interrupt(event)}
 								>
 									<span
 										class="pointer-events-none absolute inset-x-0 top-1/3 border-t border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"

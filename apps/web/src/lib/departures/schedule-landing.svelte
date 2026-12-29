@@ -7,13 +7,13 @@
 	import type { components } from '#lib/api/types.js';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { weekDays } from '#lib/calendar/calendar-days.ts';
+	import { calendarRequestRange } from '#lib/calendar/calendar-range.ts';
 	import { formatDay } from '#lib/calendar/calendar-format.ts';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import {
 		workspaceClock,
 		workspaceDateKeyFromISO,
-		workspaceScheduleFromISO,
-		workspaceScheduleToISO
+		workspaceScheduleFromISO
 	} from '#lib/components/compose/schedule-timezone.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { networkColor } from '#lib/network-colors.ts';
@@ -25,7 +25,7 @@
 	import { publicationPreviewText } from '#lib/publication-preview.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { formatClockTime } from '#lib/relative-time.ts';
-	import { getPlatformName } from '#lib/utils.ts';
+	import { networkList } from './departure-heading.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 
@@ -53,14 +53,15 @@
 	}: Props = $props();
 
 	const day = $derived(workspaceScheduleFromISO(scheduledAt, timeZone)?.date);
-	const days = $derived(
-		day ? weekDays(day, weekStartsOn, workspaceClock(timeZone).date).map(({ date }) => date) : []
+	const today = $derived(workspaceClock(timeZone).date);
+	const days = $derived(day ? weekDays(day, weekStartsOn, today).map(({ date }) => date) : []);
+	const range = $derived(
+		days.length ? calendarRequestRange(days[0], days[6], timeZone) : undefined
 	);
 	const week = createQuery(() => ({
 		...schedulingPublicationsQueryOptions(schedulingQueryAPI, workspaceId, {
-			calendarFrom: days[0] && workspaceScheduleToISO(days[0], '00:00', timeZone),
-			calendarBefore:
-				days[0] && workspaceScheduleToISO(days[0].add({ days: 7 }), '00:00', timeZone),
+			calendarFrom: range?.from,
+			calendarBefore: range?.before,
 			limit: 100,
 			allPages: true
 		}),
@@ -80,7 +81,10 @@
 		const byDay = new Map<string, Entry[]>();
 		const place = (entry: Entry) => {
 			const key = workspaceDateKeyFromISO(entry.at, timeZone);
-			if (key) byDay.set(key, [...(byDay.get(key) ?? []), entry]);
+			if (!key) return;
+			const list = byDay.get(key);
+			if (list) list.push(entry);
+			else byDay.set(key, [entry]);
 		};
 		for (const publication of week.data ?? []) {
 			const at = occurrence(publication);
@@ -100,21 +104,20 @@
 	const own = $derived(day ? (entries.get(day.toString()) ?? []) : []);
 
 	const heading = $derived.by(() => {
-		const at = new Date(scheduledAt);
-		return m.composer_result_scheduled({
-			networks: new Intl.ListFormat(getLocaleTag(), { type: 'conjunction' }).format(
-				new Set(platforms.map(getPlatformName))
-			),
-			time: at.toLocaleString(getLocaleTag(), {
-				weekday: 'long',
-				month: 'long',
-				day: 'numeric',
-				year: at.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-				hour: 'numeric',
-				minute: '2-digit',
-				timeZone
-			})
+		if (!day) return m.calendar_status_scheduled();
+		const networks = networkList(platforms);
+		const time = new Date(scheduledAt).toLocaleString(getLocaleTag(), {
+			weekday: 'long',
+			month: 'long',
+			day: 'numeric',
+			year: day.year === today.year ? undefined : 'numeric',
+			hour: 'numeric',
+			minute: '2-digit',
+			timeZone
 		});
+		return networks
+			? m.composer_result_scheduled({ networks, time })
+			: m.post_life_scheduled({ time });
 	});
 	const color = (entry: Entry) => cssColor(networkColor(entry.platforms[0] ?? ''));
 	const FULL = 4;
@@ -138,7 +141,8 @@
 			{@const shown = shownIn(list)}
 			<li data-own={date.toString() === day?.toString() || undefined}>
 				<span class="date">
-					<span>{formatDay(date, { weekday: 'short' })}</span>
+					<span class="short">{formatDay(date, { weekday: 'short' })}</span>
+					<span class="narrow">{formatDay(date, { weekday: 'narrow' })}</span>
 					<strong>{formatDay(date, { day: 'numeric' })}</strong>
 				</span>
 				{#each shown as entry (entry.id)}
@@ -166,13 +170,17 @@
 							class={[
 								'w-18 shrink-0 tabular-nums',
 								entry.own ? 'font-semibold' : 'text-muted-foreground'
-							]}>{formatClockTime(entry.at, timeZone)}</span
+							]}
 						>
+							{formatClockTime(entry.at, timeZone)}
+						</span>
 						<span
 							class={['min-w-0 flex-1 truncate text-ui-start', entry.own && 'font-medium']}
-							dir="auto">{entry.words || m.common_untitled_post()}</span
+							dir="auto"
 						>
-						<span class="flex shrink-0 gap-1 text-muted-foreground">
+							{entry.words || m.common_untitled_post()}
+						</span>
+						<span class="flex max-w-1/3 flex-wrap justify-end gap-1 text-muted-foreground">
 							{#each new Set(entry.platforms) as platform (platform)}
 								<PlatformIcon {platform} class="size-3.5" />
 							{/each}
@@ -184,13 +192,17 @@
 	{/if}
 
 	<div class="flex flex-wrap gap-2">
-		<Button class="pointer-coarse:h-11" onclick={onanother}>{m.departure_next_slot()}</Button>
+		<Button multiline class="max-w-full pointer-coarse:min-h-11" onclick={onanother}>
+			{m.departure_next_slot()}
+		</Button>
 		<Button
 			variant="outline"
-			class="pointer-coarse:h-11"
+			multiline
+			class="max-w-full pointer-coarse:min-h-11"
 			href={resolveAppPath(`/calendar${day ? `?date=${day.toString()}` : ''}`)}
-			>{m.departure_see_calendar()}</Button
 		>
+			{m.departure_see_calendar()}
+		</Button>
 	</div>
 </section>
 
@@ -228,15 +240,36 @@
 	}
 	.date {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: center;
 		margin-block-end: 0.25rem;
 		font-size: 0.75rem;
 		color: var(--muted-foreground);
 	}
+	.date span {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.date strong {
 		font-size: 0.9375rem;
 		font-weight: 600;
 		color: var(--foreground);
+	}
+	.narrow {
+		display: none;
+	}
+	@container (max-width: 23rem) {
+		.short {
+			display: none;
+		}
+		.narrow {
+			display: block;
+		}
+		.week > li {
+			padding-inline: 0.125rem;
+		}
 	}
 	.entry {
 		display: block;

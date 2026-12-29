@@ -93,7 +93,15 @@
 	 * Each line has its own scale, so a small network still shows its shape. Below 1% of the
 	 * busiest account's best day the scale stops shrinking, and a flat network looks flat.
 	 */
-	const floor = $derived(Math.max(1, ...[...values.values()].flat().map(Math.abs)) / 100);
+	const floor = $derived.by(() => {
+		let peak = 1;
+		for (const series of values.values()) {
+			for (const value of series) {
+				if (Number.isFinite(value)) peak = Math.max(peak, Math.abs(value));
+			}
+		}
+		return peak / 100;
+	});
 	const format = (value: number) =>
 		measure === 'followers' ? signedValue(value, formatValue) : formatValue(value);
 	const name = (item: Schemas['AccountPerformance']) =>
@@ -142,17 +150,18 @@
 							<a
 								href="/settings?tab=accounts"
 								class="ms-1 text-foreground underline underline-offset-2"
-								>{m.common_manage_accounts()}</a
 							>
+								{m.common_manage_accounts()}
+							</a>
 						{/if}
 					</span>
 				{/if}
 				<span class="value text-sm font-medium tabular-nums">
 					{daily ? formatValue(item.publication_count) : value === null ? NO_VALUE : format(value)}
 					{#if !daily && measure === 'followers' && item.followers != null}
-						<span class="block text-xs font-normal text-muted-foreground"
-							>{m.analytics_followers_now({ count: formatValue(item.followers) })}</span
-						>
+						<span class="block text-xs font-normal text-muted-foreground">
+							{m.analytics_followers_now({ count: formatValue(item.followers) })}
+						</span>
 					{/if}
 				</span>
 			</li>

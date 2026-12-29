@@ -25,19 +25,24 @@ async function editLists(
 	const queryKey = openPostQueryKeys.publications.activityRoot(workspaceId);
 	await queryClient.cancelQueries({ queryKey });
 	const before = queryClient.getQueriesData<Pages>({ queryKey });
+	const undo: Array<() => void> = [];
 	for (const [key, data] of before) {
 		if (!data || !('pages' in data)) continue;
 		if (!data.pages.some((page) => page.items.some((item) => item.id === id))) continue;
-		queryClient.setQueryData<Pages>(key, {
+		const optimistic = queryClient.setQueryData<Pages>(key, {
 			...data,
 			pages: data.pages.map((page) => ({
 				...page,
 				items: page.items.flatMap((item) => (item.id === id ? (edit(item) ?? []) : item))
 			}))
 		});
+		undo.push(() => {
+			// A refetch, a second move or sign-out may already have superseded this write.
+			if (queryClient.getQueryData(key) === optimistic) queryClient.setQueryData(key, data);
+		});
 	}
 	return () => {
-		for (const [key, data] of before) queryClient.setQueryData(key, data);
+		for (const restore of undo) restore();
 	};
 }
 

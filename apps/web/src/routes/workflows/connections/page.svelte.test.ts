@@ -29,6 +29,7 @@ const workspace: Workspace = {
 
 beforeEach(async () => {
 	vi.spyOn(workflowQueryAPI, 'connections').mockResolvedValue([]);
+	vi.spyOn(workflowQueryAPI, 'runSummaries').mockResolvedValue([]);
 	workspaceCtx.currentWorkspace = workspace;
 	render(
 		Connections,
@@ -75,7 +76,7 @@ it('retries a lost connection create until the secret changes or the dialog rese
 	const save = page.getByRole('button', { name: 'Save connection' });
 	await secret.fill('first-secret');
 	await save.click();
-	await expect.element(page.getByText('Response lost')).toBeVisible();
+	await expect.element(page.getByText('The workflow operation failed.')).toBeVisible();
 	await save.click();
 	await secret.fill('second-secret');
 	await save.click();

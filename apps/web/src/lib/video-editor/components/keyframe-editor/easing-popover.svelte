@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	/**
 	 * Easing picker: the twelve named curves as a 4x3 thumbnail grid, an
 	 * In / Out / Both filter, an inline custom bezier and saved curves.
@@ -36,6 +37,8 @@
 	} from '#lib/video-editor/timeline/custom-easing-presets.ts';
 	import EasingCurve from './easing-curve.svelte';
 	import { easingHint, easingLabel } from './easing-labels';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		anchor,
@@ -111,9 +114,8 @@
 	function startHandleDrag(handle: 1 | 2, event: PointerEvent): void {
 		if (event.button !== 0 || !plot) return;
 		event.preventDefault();
-		const target = event.currentTarget;
-		if (target instanceof Element) target.setPointerCapture(event.pointerId);
 		const rect = plot.getBoundingClientRect();
+		if (!rect.width || !rect.height) return;
 		const move = (moveEvent: PointerEvent) => {
 			const x = clampBezierValue(
 				handle === 1 ? 'x1' : 'x2',
@@ -129,17 +131,15 @@
 					? { ...bezier, x1: rounded.x, y1: rounded.y }
 					: { ...bezier, x2: rounded.x, y2: rounded.y };
 		};
-		const end = () => {
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', end);
-			window.removeEventListener('pointercancel', end);
-			const committed = draftBezier;
-			draftBezier = null;
-			if (committed) applyBezier(committed);
-		};
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', end);
-		window.addEventListener('pointercancel', end);
+		pointerDrag.start(event, {
+			move,
+			commit() {
+				const committed = draftBezier;
+				draftBezier = null;
+				if (committed) applyBezier(committed);
+			},
+			cancel: () => (draftBezier = null)
+		});
 	}
 
 	function saveCurrent(): void {
@@ -359,8 +359,10 @@
 							<button
 								type="button"
 								class="h-7 shrink-0 rounded border border-[var(--video-editor-border)] px-2 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-								onclick={saveCurrent}>{m.common_save()}</button
+								onclick={saveCurrent}
 							>
+								{m.common_save()}
+							</button>
 						</div>
 					</div>
 				</div>

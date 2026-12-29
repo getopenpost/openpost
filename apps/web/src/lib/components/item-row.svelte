@@ -90,7 +90,7 @@
 			{/if}
 		</div>
 		{#if actions}
-			<div class="item-control item-actions flex shrink-0 items-center gap-1">
+			<div class="item-control item-actions flex max-w-full shrink-0 flex-wrap items-center gap-1">
 				{@render actions()}
 			</div>
 		{/if}
@@ -126,9 +126,10 @@
 	.item-row {
 		position: relative;
 		display: flex;
+		flex-wrap: wrap;
 		min-height: 3.5rem;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 0.375rem 0.75rem;
 		margin-inline: -0.75rem;
 		padding: 0.5rem 0.75rem;
 		border-radius: var(--theme-radius-md);

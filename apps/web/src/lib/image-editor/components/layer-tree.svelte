@@ -240,6 +240,7 @@
 	}
 
 	function startPointerReorder(event: PointerEvent, id: string): void {
+		if (event.button !== 0 || pointerID >= 0) return;
 		if (!editor.canEdit || editor.isLayerLocked(id) || renamingID === id || touchIdentifier >= 0)
 			return;
 		event.preventDefault();
@@ -281,24 +282,35 @@
 		if (!cancelled && pointerDragActive && pointerTargetID) {
 			reorder(pointerDraggingID, pointerTargetID, pointerTargetPosition);
 		}
+		resetReorder();
+	}
+
+	function resetReorder(): void {
+		const id = pointerID;
+		pointerID = -1;
 		try {
-			pointerCaptureElement?.releasePointerCapture(event.pointerId);
+			if (pointerCaptureElement?.hasPointerCapture(id))
+				pointerCaptureElement.releasePointerCapture(id);
 		} catch {
 			// Pointer capture is already gone.
 		}
-		pointerID = -1;
 		pointerCaptureElement = null;
-		pointerDragActive = false;
-		pointerDraggingID = '';
-		pointerTargetID = '';
+		resetTouchReorder();
 	}
 
 	function startTouchReorder(event: TouchEvent, id: string): void {
 		const touch = event.changedTouches[0];
-		if (!touch || !editor.canEdit || editor.isLayerLocked(id) || renamingID === id) return;
+		if (
+			touchIdentifier >= 0 ||
+			!touch ||
+			!editor.canEdit ||
+			editor.isLayerLocked(id) ||
+			renamingID === id
+		)
+			return;
 		event.stopPropagation();
+		resetReorder();
 		touchIdentifier = touch.identifier;
-		pointerID = -1;
 		pointerStartX = touch.clientX;
 		pointerStartY = touch.clientY;
 		pointerDragActive = false;
@@ -360,7 +372,7 @@
 	}
 
 	onDestroy(() => {
-		resetTouchReorder();
+		resetReorder();
 		clearTimeout(contextRenameTimer);
 	});
 
@@ -495,7 +507,20 @@
 	}
 </script>
 
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) resetReorder();
+	}}
+/>
 <svelte:window
+	onblur={resetReorder}
+	oncontextmenu={resetReorder}
+	onkeydowncapture={(event) => {
+		if (event.key !== 'Escape' || event.isComposing || !pointerDraggingID) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		resetReorder();
+	}}
 	onpointermove={continuePointerReorder}
 	onpointerupcapture={finishPointerReorder}
 	onpointercancelcapture={(event) => finishPointerReorder(event, true)}
@@ -656,6 +681,9 @@
 										ondragstart={(event) => event.preventDefault()}
 										onpointerdown={(event) => startPointerReorder(event, item.id)}
 										onpointerup={finishPointerReorder}
+										onlostpointercapture={(event) => {
+											if (pointerID === event.pointerId) resetReorder();
+										}}
 										onpointercancel={(event) => finishPointerReorder(event, true)}
 										ontouchstart={(event) => startTouchReorder(event, item.id)}
 									>

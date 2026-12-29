@@ -27,8 +27,7 @@
 	}: { library: MediaLibrary; canEdit: boolean; onManageTags: () => void } = $props();
 
 	const d = $derived(library.discovery);
-	const control =
-		'max-sm:order-3 h-9 w-auto shrink-0 gap-1.5 text-sm font-medium [@media(pointer:coarse)]:h-11';
+	const control = 'max-sm:order-3 w-auto max-w-full shrink-0 gap-1.5 font-medium';
 	const sortOptions = $derived<{ value: MediaSort; label: string }[]>([
 		{ value: 'newest', label: m.common_newest() },
 		{ value: 'oldest', label: m.media_sort_oldest() },
@@ -57,8 +56,9 @@
 	}
 
 	const activeChips = $derived.by<ActiveChip[]>(() => {
+		const tags = new Map(library.tags.map((tag) => [tag.id, tag]));
 		const chips: ActiveChip[] = d.tagIDs.flatMap((id) => {
-			const tag = library.tags.find((candidate) => candidate.id === id);
+			const tag = tags.get(id);
 			return tag ? [{ id, label: tag.name, clear: () => library.toggleTag(id) }] : [];
 		});
 		if (d.untagged) {
@@ -109,7 +109,7 @@
 		bind:value={() => d.searchInput, (value) => library.setSearch(value)}
 		label={m.media_search_filename_alt()}
 		onclear={() => library.clearSearch()}
-		class="min-w-40 flex-1 max-sm:order-1 max-sm:basis-[calc(100%-3.25rem)] [&_input]:h-11 sm:[&_input]:h-9"
+		class="min-w-0 flex-1 max-sm:order-1 max-sm:basis-[calc(100%-3.25rem)] sm:min-w-40"
 	/>
 	<AppSelect
 		value={d.mediaType}
@@ -135,7 +135,7 @@
 		value={d}
 		count={filterCount}
 		showFavorites={d.lifecycleView === 'library'}
-		class={cn(control, 'max-sm:order-2 max-sm:px-0 [@media(pointer:coarse)]:w-11')}
+		class={cn(control, 'max-sm:order-2 max-sm:w-11 max-sm:px-0')}
 		onChange={(patch) => library.update(patch)}
 	/>
 </div>
@@ -150,7 +150,7 @@
 		{#each activeChips as chip (chip.id)}
 			<button
 				type="button"
-				class="inline-flex h-8 max-w-56 items-center gap-1.5 rounded-full bg-muted ps-3 pe-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11"
+				class="inline-flex h-8 max-w-[min(100%,14rem)] items-center gap-1.5 rounded-full bg-muted ps-3 pe-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-11"
 				aria-label={m.media_remove_filter({ name: chip.label })}
 				onclick={chip.clear}
 			>

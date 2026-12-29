@@ -1,6 +1,5 @@
 export { priorityOptions as priorities } from './inbox.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { getLocaleTag } from '#lib/i18n.ts';
 import type { components } from '#lib/api/types.js';
 
 export type Issue = components['schemas']['OwnerIssue'];
@@ -32,8 +31,4 @@ export function sourceLabel(issue: Issue) {
 		return m.review_feedback();
 	}
 	return sources().find((item) => item.value === issue.source)?.label ?? issue.source;
-}
-
-export function number(value: number) {
-	return value.toLocaleString(getLocaleTag());
 }

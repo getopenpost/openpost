@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
@@ -83,7 +84,8 @@
 		try {
 			await callback(candidate);
 		} catch (cause) {
-			actionError = cause instanceof Error && cause.message ? cause.message : copy.actionFailed;
+			if (!isAbortError(cause) && candidates.some((item) => item.id === candidate.id))
+				actionError = toUserMessage(cause, copy.actionFailed);
 		} finally {
 			if (activeAction === action) activeAction = '';
 		}
@@ -91,7 +93,7 @@
 </script>
 
 <section
-	class="min-w-0 rounded-lg border border-border bg-card p-3 sm:p-4"
+	class="min-w-0 rounded-lg border border-border bg-card p-3 wrap-anywhere sm:p-4"
 	aria-labelledby={`${uid}-title`}
 >
 	<header class="max-w-2xl">
@@ -126,6 +128,7 @@
 							<ThemeIcon role="image" class="size-6" />
 							<p>{copy.previewUnavailable}</p>
 							<Button
+								multiline
 								variant="ghost"
 								size="sm"
 								disabled={disabled || busy}
@@ -212,6 +215,7 @@
 								{#if previewState(candidate) === 'failed' || previewState(candidate) === 'idle'}
 									<div class="border-t border-border p-1.5">
 										<Button
+											multiline
 											variant="ghost"
 											size="xs"
 											class="w-full"
@@ -244,6 +248,7 @@
 
 		<div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 			<Button
+				multiline
 				variant="outline"
 				class="w-full sm:w-auto"
 				disabled={disabled || busy}
@@ -258,6 +263,7 @@
 				{/if}
 			</Button>
 			<Button
+				multiline
 				class="w-full sm:w-auto"
 				disabled={disabled || busy || !selectedPreviewReady}
 				onclick={() => void runAction('use', selectedCandidate, onUse)}

@@ -231,7 +231,15 @@ export class EditorCommandRegistry {
 		bindings: EditorShortcutBindingMap
 	): boolean {
 		if (phase === 'capture' && KEYBOARD_FOCUS_KEYS.has(event.key)) this.#pointerFocus = false;
-		if (event.defaultPrevented) return false;
+		if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return false;
+		return this.#runShortcut(event, phase, bindings);
+	}
+
+	#runShortcut(
+		event: KeyboardEvent,
+		phase: 'capture' | 'bubble',
+		bindings: EditorShortcutBindingMap
+	): boolean {
 		const pointerFocus = this.#pointerFocus;
 		const surfaceActive = new Map<EditorCommandSurface, boolean>();
 		const active = (surface: EditorCommandSurface): boolean => {

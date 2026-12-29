@@ -53,7 +53,7 @@ export interface ComposerPreviewSegment {
 }
 
 const utf8Encoder = new TextEncoder();
-const utf8Decoder = new TextDecoder();
+const utf8Decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 /**
  * Converts stored UTF-8 byte mention spans into UTF-16 code-unit ranges for
@@ -67,9 +67,13 @@ export function utf8MentionsToPreviewRanges(
 	const valid = validTextMentions(body, spans);
 	if (valid.length === 0) return undefined;
 	const bytes = utf8Encoder.encode(body);
+	let byteOffset = 0;
+	let offset = 0;
 	return valid.map((span) => {
-		const start = utf8Decoder.decode(bytes.subarray(0, span.start)).length;
-		return { start, end: start + span.text.length };
+		const start = offset + utf8Decoder.decode(bytes.subarray(byteOffset, span.start)).length;
+		byteOffset = span.end;
+		offset = start + span.text.length;
+		return { start, end: offset };
 	});
 }
 
@@ -173,6 +177,71 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 		...destinationSettings,
 		...(firstSegment?.settings ?? {})
 	};
+	const normalizedSegments = previewSources(input);
+	const mediaContext = {
+		platform,
+		outputProfile: input.outputProfile ?? '',
+		mediaURL: input.mediaURL ?? getAuthenticatedMediaByID
+	};
+	const previewSegments = normalizedSegments.map((segment) =>
+		previewSegment(segment, {
+			...mediaContext,
+			settings: { ...destinationSettings, ...segment.settings }
+		})
+	);
+	const media =
+		previewSegments[0]?.media ??
+		(input.media ?? []).map((item) =>
+			previewMedia(item, { ...mediaContext, settings: mergedSettings })
+		);
+	const format = previewFormat(platform, input.mode, media, input.outputProfile);
+	return createPreviewModel({
+		platform,
+		format: threadFormat(format, platform, previewSegments.length),
+		identity: previewIdentity(input.account, platform),
+		segments: previewSegments,
+		media,
+		poll: previewPoll(mergedSettings),
+		card: previewCard(
+			platform,
+			mergedSettings,
+			normalizedSegments[0]?.url ??
+				(firstComposerURL(normalizedSegments[0]?.text ?? '') || input.linkUrl)
+		),
+		contentWarning: previewWarning(mergedSettings),
+		visibility: parseSettingText(mergedSettings, 'visibility') || undefined,
+		location:
+			input.location ||
+			parseSettingText(mergedSettings, 'location_name') ||
+			parseSettingText(mergedSettings, 'location'),
+		...previewTitles(input, platform, mergedSettings),
+		business: platform === 'googlebusiness' ? previewBusinessPost(mergedSettings) : undefined,
+		createdAtLabel: input.createdAtLabel
+	});
+}
+
+/** A preserved multi-post thread must not collapse to its first post. */
+function threadFormat(
+	format: PreviewFormat,
+	platform: PreviewModel['platform'],
+	posts: number
+): PreviewFormat {
+	if (format !== 'post' || posts < 2 || platform === 'unsupported') return format;
+	return supportsPreviewFormat(platform, 'thread') ? 'thread' : format;
+}
+
+function previewIdentity(
+	account: ComposerPreviewInput['account'],
+	platform: PreviewModel['platform']
+) {
+	return {
+		displayName: account.account_username || getPlatformName(account.platform),
+		handle: account.account_username || account.slug || platform,
+		avatarUrl: account.account_avatar_url || undefined
+	};
+}
+
+function previewSources(input: ComposerPreviewInput) {
 	const segmentsWithMentions = input.segments.map((segment) => ({
 		...segment,
 		mentions:
@@ -184,77 +253,51 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 	}));
 	const sourceSegments =
 		input.segmentStrategy === 'join' && segmentsWithMentions.length > 1
-			? [
-					(() => {
-						const parts: string[] = [];
-						const joinedMentions: PreviewMentionRange[] = [];
-						let offset = 0;
-						for (const segment of segmentsWithMentions) {
-							const trimmed = segment.text.trim();
-							if (!trimmed) continue;
-							const leadTrim = segment.text.length - segment.text.trimStart().length;
-							if (parts.length > 0) offset += 2;
-							for (const mention of segment.mentions ?? []) {
-								const start = mention.start - leadTrim;
-								const end = mention.end - leadTrim;
-								if (start >= 0 && end > start && end <= trimmed.length) {
-									joinedMentions.push({
-										start: offset + start,
-										end: offset + end
-									});
-								}
-							}
-							parts.push(trimmed);
-							offset += trimmed.length;
-						}
-						return {
-							...firstSegment,
-							id: firstSegment.id,
-							text: parts.join('\n\n'),
-							mentions: joinedMentions.length > 0 ? joinedMentions : undefined,
-							media: segmentsWithMentions.flatMap((segment) => segment.media ?? [])
-						};
-					})()
-				]
+			? [joinPreviewSegments(segmentsWithMentions)]
 			: segmentsWithMentions;
-	const normalizedSegments = sourceSegments.map((segment) => ({
+	return sourceSegments.map((segment) => ({
 		...segment,
 		media: input.segmentStrategy === 'join' ? uniqueMedia(segment.media ?? []) : segment.media
 	}));
-	const mediaContext = {
-		platform,
-		outputProfile: input.outputProfile ?? '',
-		mediaURL: input.mediaURL ?? getAuthenticatedMediaByID
+}
+
+function joinPreviewSegments(
+	segmentsWithMentions: ComposerPreviewSegment[]
+): ComposerPreviewSegment {
+	const parts: string[] = [];
+	const joinedMentions: PreviewMentionRange[] = [];
+	let offset = 0;
+	for (const segment of segmentsWithMentions) {
+		const trimmed = segment.text.trim();
+		if (!trimmed) continue;
+		const leadTrim = segment.text.length - segment.text.trimStart().length;
+		if (parts.length > 0) offset += 2;
+		for (const mention of segment.mentions ?? []) {
+			const start = mention.start - leadTrim;
+			const end = mention.end - leadTrim;
+			if (start >= 0 && end > start && end <= trimmed.length) {
+				joinedMentions.push({
+					start: offset + start,
+					end: offset + end
+				});
+			}
+		}
+		parts.push(trimmed);
+		offset += trimmed.length;
+	}
+	return {
+		...segmentsWithMentions[0],
+		text: parts.join('\n\n'),
+		mentions: joinedMentions.length > 0 ? joinedMentions : undefined,
+		media: segmentsWithMentions.flatMap((segment) => segment.media ?? [])
 	};
-	const previewSegments: PreviewSegment[] = normalizedSegments.map((segment) => ({
-		id: segment.id,
-		text: deliveryPreviewText(
-			platform,
-			segment.text,
-			{ ...destinationSettings, ...segment.settings },
-			segment.media?.length ?? 0
-		),
-		mentions: segment.mentions,
-		media: segment.media?.map((item) =>
-			previewMedia(item, {
-				...mediaContext,
-				settings: { ...destinationSettings, ...segment.settings }
-			})
-		),
-		poll: previewPoll({ ...destinationSettings, ...segment.settings }),
-		card: previewCard(
-			platform,
-			{ ...destinationSettings, ...segment.settings },
-			segment.url ?? (firstComposerURL(segment.text) || undefined)
-		),
-		contentWarning: previewWarning({
-			...destinationSettings,
-			...segment.settings
-		})
-	}));
-	const media = (normalizedSegments[0]?.media ?? input.media ?? []).map((item) =>
-		previewMedia(item, { ...mediaContext, settings: mergedSettings })
-	);
+}
+
+function previewTitles(
+	input: ComposerPreviewInput,
+	platform: PreviewModel['platform'],
+	mergedSettings: ComposerSettings
+) {
 	const title =
 		input.title ||
 		parseSettingText(mergedSettings, 'title') ||
@@ -269,42 +312,43 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 		parseSettingText(mergedSettings, 'video_description') ||
 		parseSettingText(mergedSettings, 'community');
 
-	const format = previewFormat(platform, input.mode, media, input.outputProfile);
-	return createPreviewModel({
-		platform,
-		// A preserved multi-post thread must never collapse to its first post in the preview.
-		format:
-			format === 'post' &&
-			previewSegments.length > 1 &&
-			platform !== 'unsupported' &&
-			supportsPreviewFormat(platform, 'thread')
-				? 'thread'
-				: format,
-		identity: {
-			displayName: input.account.account_username || getPlatformName(input.account.platform),
-			handle: input.account.account_username || input.account.slug || platform,
-			avatarUrl: input.account.account_avatar_url || undefined
-		},
-		segments: previewSegments,
-		media,
-		poll: previewPoll(mergedSettings),
+	return { title, subtitle };
+}
+
+function previewSegment(
+	segment: ComposerPreviewSegment,
+	context: MediaPreviewContext
+): PreviewSegment {
+	const { platform, settings } = context;
+	const text = deliveryPreviewText(platform, segment.text, settings, segment.media?.length ?? 0);
+	const trim = text === segment.text ? 0 : segment.text.length - segment.text.trimStart().length;
+	return {
+		id: segment.id,
+		text,
+		mentions: trim
+			? segment.mentions?.map(({ start, end }) => ({ start: start - trim, end: end - trim }))
+			: segment.mentions,
+		media: segment.media?.map((item) => previewMedia(item, context)),
+		poll: previewPoll(settings),
 		card: previewCard(
 			platform,
-			mergedSettings,
-			sourceSegments[0]?.url ?? (firstComposerURL(sourceSegments[0]?.text ?? '') || input.linkUrl)
+			settings,
+			segment.url ?? (firstComposerURL(segment.text) || undefined)
 		),
-		contentWarning: previewWarning(mergedSettings),
-		visibility: parseSettingText(mergedSettings, 'visibility') || undefined,
-		location:
-			input.location ||
-			parseSettingText(mergedSettings, 'location_name') ||
-			parseSettingText(mergedSettings, 'location'),
-		title,
-		subtitle,
-		business: platform === 'googlebusiness' ? previewBusinessPost(mergedSettings) : undefined,
-		createdAtLabel: input.createdAtLabel
-	});
+		contentWarning: previewWarning(settings)
+	};
 }
+
+const previewFormats: PreviewFormat[] = [
+	'post',
+	'photo',
+	'thread',
+	'story',
+	'reel',
+	'short',
+	'video',
+	'document'
+];
 
 function previewFormat(
 	platform: PreviewModel['platform'],
@@ -313,18 +357,8 @@ function previewFormat(
 	outputProfile = ''
 ): PreviewFormat {
 	const profileSuffix = outputProfile.trim().toLowerCase().split('.').at(-1);
-	if (
-		profileSuffix === 'post' ||
-		profileSuffix === 'photo' ||
-		profileSuffix === 'thread' ||
-		profileSuffix === 'story' ||
-		profileSuffix === 'reel' ||
-		profileSuffix === 'short' ||
-		profileSuffix === 'video' ||
-		profileSuffix === 'document'
-	) {
-		return profileSuffix;
-	}
+	const explicit = previewFormats.find((format) => format === profileSuffix);
+	if (explicit) return explicit;
 	if (['feed', 'carousel', 'multi_image', 'article'].includes(profileSuffix ?? '')) return 'post';
 	if (mode === 'thread' && !outputProfile) return 'thread';
 	if (platform === 'youtube' || platform === 'peertube') return 'video';
@@ -496,6 +530,10 @@ function previewWarning(settings: ComposerSettings): string | undefined {
 	);
 }
 
+function isBusinessAction(value: string): value is NonNullable<PreviewBusinessPost['action']> {
+	return ['book', 'order', 'learn_more', 'call', 'sign_up', 'shop'].includes(value);
+}
+
 function previewBusinessPost(settings: ComposerSettings): PreviewBusinessPost {
 	const topic = parseSettingText(settings, 'topic_type');
 	const action = parseSettingText(settings, 'call_to_action');
@@ -505,16 +543,7 @@ function previewBusinessPost(settings: ComposerSettings): PreviewBusinessPost {
 		endDate: parseSettingText(settings, 'event_end_date') || undefined,
 		startTime: parseSettingText(settings, 'event_start_time') || undefined,
 		endTime: parseSettingText(settings, 'event_end_time') || undefined,
-		action:
-			topic !== 'offer' &&
-			(action === 'book' ||
-				action === 'order' ||
-				action === 'shop' ||
-				action === 'learn_more' ||
-				action === 'sign_up' ||
-				action === 'call')
-				? action
-				: undefined,
+		action: topic !== 'offer' && isBusinessAction(action) ? action : undefined,
 		actionUrl:
 			topic !== 'offer' && action === 'call'
 				? undefined

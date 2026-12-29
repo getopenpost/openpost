@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { shortDraftTitle } from '#lib/calendar/draft-plan.ts';
 	import { untrack } from 'svelte';
 	import ComposerScheduleDialog from '#lib/components/composer-schedule-dialog.svelte';
 	import { pickerTimes } from '#lib/components/compose/schedule-slots.ts';
@@ -32,7 +33,7 @@
 			at,
 			timeZone,
 			m.calendar_rescheduled({
-				title: post.words.slice(0, 48) || m.common_untitled_post(),
+				title: shortDraftTitle(post.words, 48) || m.common_untitled_post(),
 				date: momentLabel(at, timeZone, Date.now())
 			}),
 			(message) => {

@@ -88,7 +88,8 @@ export function placeInLanes<T extends { minutes: number }>(
 		const top = Math.min((entry.minutes / 60) * hourHeight, 24 * hourHeight - height);
 		if (laneEnds.length && laneEnds.every((end) => end <= top)) close();
 		const free = laneEnds.findIndex((end) => end <= top);
-		const lane = free === -1 ? laneEnds.length : free;
+		// Folded lanes share one end. With equal heights the newest entry always ends last.
+		const lane = free === -1 ? Math.min(laneEnds.length, maxLanes) : free;
 		laneEnds[lane] = top + height;
 		cluster.push({ entry, top, lane });
 	}

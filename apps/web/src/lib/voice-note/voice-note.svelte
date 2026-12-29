@@ -70,6 +70,7 @@
 		returnTo = document.activeElement;
 		try {
 			await load();
+			if (gone || disabled) return;
 			await loaded?.voice.start(surface);
 		} catch (cause) {
 			showToast(toUserMessage(cause, m.video_editor_voiceover_error_start()), 'error');
@@ -92,6 +93,9 @@
 			unregister();
 			loaded?.voice.detach(surface, !held);
 		};
+	});
+	$effect(() => {
+		loaded?.voice.syncOwner();
 	});
 	$effect(() => {
 		if (saved) loaded?.voice.saved(surface);

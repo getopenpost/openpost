@@ -64,6 +64,20 @@ describe('DraftSaveSession', () => {
 		expect(session.saving).toBe(false);
 	});
 
+	it('flushes edits made while saving before a run can use the revision', async () => {
+		const first = Promise.withResolvers<number>();
+		const persist = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce(2);
+		const { state, session, applied } = harness({ persist });
+		state.draft = 'first';
+		const saving = session.flush();
+		state.draft = 'second';
+		first.resolve(1);
+		await saving;
+		expect(applied).toEqual([1, 2]);
+		expect(persist).toHaveBeenLastCalledWith('second');
+		expect(session.dirty).toBe(false);
+	});
+
 	it('reports failures, pauses autosave, and recovers on an explicit retry', async () => {
 		vi.useFakeTimers();
 		let fail = true;

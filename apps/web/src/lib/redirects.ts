@@ -6,7 +6,12 @@ export function safeSameOriginRedirect(url: ReadonlyURL, fallback = '/') {
 
 	try {
 		const target = new URL(redirect, url.origin);
-		if (target.origin !== url.origin || !target.pathname.startsWith('/')) return fallback;
+		if (
+			target.origin !== url.origin ||
+			!target.pathname.startsWith('/') ||
+			target.pathname.startsWith('//')
+		)
+			return fallback;
 		return `${target.pathname}${target.search}${target.hash}`;
 	} catch {
 		return fallback;

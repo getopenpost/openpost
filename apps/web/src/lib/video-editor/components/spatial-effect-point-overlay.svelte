@@ -1,5 +1,6 @@
 <!-- Direct center/origin editor for source-texture GPU effects. -->
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { onDestroy } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
@@ -21,6 +22,8 @@
 	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
 	import { setAnimatedProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		item,
@@ -49,7 +52,6 @@
 	let root = $state<HTMLDivElement | null>(null);
 	let dragPoint = $state<SpatialPoint | null>(null);
 	let dragPointerId: number | null = null;
-	let dragTarget: HTMLButtonElement | null = null;
 	let dragEffectId: string | null = null;
 	let dragXParam = '';
 	let dragYParam = '';
@@ -197,23 +199,8 @@
 		);
 	}
 
-	function detachDragListeners(): void {
-		window.removeEventListener('pointermove', handlePointerMove);
-		window.removeEventListener('pointerup', handlePointerUp);
-		window.removeEventListener('pointercancel', handlePointerCancel);
-		dragTarget?.removeEventListener('lostpointercapture', handleLostPointerCapture);
-		if (dragTarget && dragPointerId !== null && dragTarget.hasPointerCapture(dragPointerId)) {
-			try {
-				dragTarget.releasePointerCapture(dragPointerId);
-			} catch {
-				// The browser can release capture before cleanup runs.
-			}
-		}
-	}
-
 	function resetDragState(): void {
 		dragPointerId = null;
-		dragTarget = null;
 		dragEffectId = null;
 		dragXParam = '';
 		dragYParam = '';
@@ -229,10 +216,10 @@
 		const frame = dragFrame;
 		const finalPoint = event ? pointForPointer(event) : dragPoint;
 		const moved = dragMoved;
-		detachDragListeners();
 		cancelScheduledDraft();
 		clearDraft(effectId);
 		resetDragState();
+		pointerDrag.cancel();
 		if (commit && moved && finalPoint && effectId && xParam && yParam) {
 			if (commitPoint(finalPoint, effectId, xParam, yParam, frame)) onedit();
 		}
@@ -258,14 +245,6 @@
 		finishDrag(true, event);
 	}
 
-	function handlePointerCancel(event: PointerEvent): void {
-		if (event.pointerId === dragPointerId) cancelDrag();
-	}
-
-	function handleLostPointerCapture(): void {
-		cancelDrag();
-	}
-
 	function startDrag(event: PointerEvent, handle: EditingHandle): void {
 		if (event.button !== 0 || locked || dragPointerId !== null || !handleCanvasPoint) return;
 		const effect = currentEffect(handle.effectId);
@@ -274,8 +253,6 @@
 		event.stopPropagation();
 		const pointer = rootCanvasPoint(event.clientX, event.clientY);
 		dragPointerId = event.pointerId;
-		// SAFETY: startDrag is only bound to the handle button; currentTarget is that button.
-		dragTarget = event.currentTarget as HTMLButtonElement;
 		dragEffectId = handle.effectId;
 		dragXParam = handle.xParam;
 		dragYParam = handle.yParam;
@@ -287,15 +264,11 @@
 		};
 		dragStartClient = { x: event.clientX, y: event.clientY };
 		dragMoved = false;
-		try {
-			dragTarget.setPointerCapture(event.pointerId);
-		} catch {
-			// Window listeners keep the gesture live when capture is unavailable.
-		}
-		window.addEventListener('pointermove', handlePointerMove);
-		window.addEventListener('pointerup', handlePointerUp);
-		window.addEventListener('pointercancel', handlePointerCancel);
-		dragTarget.addEventListener('lostpointercapture', handleLostPointerCapture);
+		pointerDrag.start(event, {
+			move: handlePointerMove,
+			commit: handlePointerUp,
+			cancel: cancelDrag
+		});
 	}
 
 	function nudge(event: KeyboardEvent, handle: EditingHandle): void {

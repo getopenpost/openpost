@@ -182,6 +182,16 @@ export class ImageEditorCropSession {
 		event.stopPropagation();
 	}
 
+	interrupt(event?: PointerEvent): void {
+		const gesture = this.gesture;
+		if (!gesture || (event && gesture.pointerID !== event.pointerId)) return;
+		this.gesture = null;
+		this.window = gesture.origin;
+		this.sourceWindow = gesture.sourceOrigin;
+		this.env.adapter()?.clearSnappingGuides();
+		this.previewSession();
+	}
+
 	stop(event: PointerEvent): void {
 		const gesture = this.gesture;
 		if (!gesture || gesture.pointerID !== event.pointerId) return;

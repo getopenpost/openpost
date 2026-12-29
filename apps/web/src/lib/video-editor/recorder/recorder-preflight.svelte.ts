@@ -74,11 +74,7 @@ export class RecorderPreflight {
 		const previous = this.states[kind];
 		this.states[kind] = 'asking';
 		try {
-			const stream =
-				kind === 'screen'
-					? await requestScreenStream(options)
-					: (await (kind === 'camera' ? requestCameraStream : requestMicrophoneStream)(options))
-							.stream;
+			const stream = await openStream(kind, options);
 			if (request !== this.#requests[kind]) {
 				for (const track of stream.getTracks()) track.stop();
 				return false;
@@ -95,6 +91,7 @@ export class RecorderPreflight {
 			if (request !== this.#requests[kind]) return false;
 			const failure = failedState(kind, cause);
 			const keep = failure === 'dismissed' && previous === 'live' && this.streams[kind] !== null;
+			if (!keep) this.#stop(kind);
 			this.states[kind] = keep ? 'live' : failure;
 			return keep;
 		}
@@ -166,4 +163,10 @@ export async function deviceAllowed(kind: 'camera' | 'microphone'): Promise<bool
 	} catch {
 		return false;
 	}
+}
+
+async function openStream(kind: RecorderKind, options: RecorderStartOptions): Promise<MediaStream> {
+	if (kind === 'screen') return requestScreenStream(options);
+	const request = kind === 'camera' ? requestCameraStream : requestMicrophoneStream;
+	return (await request(options)).stream;
 }

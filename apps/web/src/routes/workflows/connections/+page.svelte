@@ -19,7 +19,7 @@
 	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import { toUserMessage } from '#lib/errors.ts';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import Choice from '#lib/workflows/choice.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
@@ -108,19 +108,19 @@
 			name = '';
 			adding = false;
 		} catch (cause) {
-			if (!adding || scope !== startedIn) return;
-			error = cause instanceof Error ? cause.message : m.workflows_operation_failed();
+			if (!adding || scope !== startedIn || isAbortError(cause)) return;
+			error = toUserMessage(cause, m.workflows_operation_failed());
 		} finally {
 			if (scope === startedIn) busy = false;
 		}
 	}
 </script>
 
-<svelte:head
-	><title
-		>{m.workflows_connections()} · {m.nav_automations()} · {appBranding.profile.display_name}</title
-	></svelte:head
->
+<svelte:head>
+	<title>
+		{m.workflows_connections()} · {m.nav_automations()} · {appBranding.profile.display_name}
+	</title>
+</svelte:head>
 <PageContainer
 	title={m.nav_automations()}
 	headerActionLayout="inline"
@@ -141,50 +141,57 @@
 		{/if}
 	{/snippet}
 	{#snippet navigation()}<AutomationsNavigation active="connections" />{/snippet}
-	{#if query.error}<InlineNotice
-			tone="error"
-			message={toUserMessage(query.error, m.workflows_load_failed())}
-		/>{/if}
+	{#if query.error}
+		<InlineNotice tone="error" message={toUserMessage(query.error, m.workflows_load_failed())} />
+	{/if}
 
-	{#if query.data?.length}<Input
+	{#if query.data?.length}
+		<Input
 			class="mb-4 max-w-xs"
 			aria-label={m.common_search()}
 			placeholder={m.common_search()}
 			bind:value={search}
-		/>{/if}
-	{#if query.isSuccess && !query.data.length}<EmptyState
+		/>
+	{/if}
+	{#if query.isSuccess && !query.data.length}
+		<EmptyState
 			themeIconRole="link"
 			title={m.workflows_no_connections()}
 			description={canAdmin ? m.workflows_connections_empty_help() : m.tip_admins_only()}
-		/>{:else}<ItemList>
+		/>
+	{:else}
+		<ItemList>
 			{#each connections as connection (connection.id)}
-				{#snippet leading()}<ThemeIcon
+				{#snippet leading()}
+					<ThemeIcon
 						role={connection.kind === 'github' ? 'github' : 'link'}
 						class="size-5 shrink-0"
-					/>{/snippet}
+					/>
+				{/snippet}
 				{#snippet title()}<h2 class="truncate">{connection.name}</h2>{/snippet}
 				{#snippet detail()}{connection.kind} · {connection.host || 'api.github.com'}{/snippet}
 				{#snippet actions()}
-					<Button size="sm" variant="ghost" onclick={() => openConnection(connection)}
-						>{m.workflows_rotate_secret()}</Button
-					><Button
+					<Button size="sm" variant="ghost" onclick={() => openConnection(connection)}>
+						{m.workflows_rotate_secret()}
+					</Button><Button
 						size="icon-sm"
 						variant="ghost"
 						aria-label={`${m.common_delete()}: ${connection.name}`}
 						onclick={() => {
 							deleting = connection;
 							deleteOpen = true;
-						}}><ThemeIcon role="delete" class="size-4" /></Button
+						}}
 					>
+						<ThemeIcon role="delete" class="size-4" />
+					</Button>
 				{/snippet}
 				<ItemRow {leading} {title} {detail} actions={canAdmin ? actions : undefined} />
 			{/each}
 		</ItemList>
-		{#if query.isSuccess && !connections.length}<EmptyState
-				size="sm"
-				themeIconRole="search"
-				title={m.workflows_no_match()}
-			/>{/if}{/if}
+		{#if query.isSuccess && !connections.length}
+			<EmptyState size="sm" themeIconRole="search" title={m.workflows_no_match()} />
+		{/if}
+	{/if}
 </PageContainer>
 <Dialog.Root
 	bind:open={adding}
@@ -214,11 +221,11 @@
 		}}
 	>
 		<Dialog.Header>
-			<Dialog.Title class="wrap-anywhere"
-				>{rotating
+			<Dialog.Title class="wrap-anywhere">
+				{rotating
 					? `${m.workflows_rotate_secret()}: ${rotating.name}`
-					: m.workflows_connection_add()}</Dialog.Title
-			>
+					: m.workflows_connection_add()}
+			</Dialog.Title>
 		</Dialog.Header>
 		{#if error}<InlineNotice tone="error" message={error} />{/if}
 		{@render credentialForm()}
@@ -231,8 +238,12 @@
 	description={m.workflows_delete_credential_help()}
 	onConfirm={async () => {
 		if (!canAdmin || !deleting) return { ok: false };
-		await deleteConnection(workspaceID, deleting.id);
-		return { ok: true };
+		try {
+			await deleteConnection(workspaceID, deleting.id);
+			return { ok: true, returnFocus: document.getElementById('workflow-add-connection') };
+		} catch (cause) {
+			return { ok: false, message: toUserMessage(cause, m.workflows_operation_failed()) };
+		}
 	}}
 />
 
@@ -244,7 +255,8 @@
 			void save();
 		}}
 	>
-		{#if !rotating}<div class="grid min-w-0 gap-1.5">
+		{#if !rotating}
+			<div class="grid min-w-0 gap-1.5">
 				<Label for="connection-name">{m.workflows_connection_name()}</Label><Input
 					id="connection-name"
 					placeholder={kind === 'github' ? m.workflows_github() : undefined}
@@ -270,7 +282,8 @@
 					}}
 				/>
 			</div>
-			{#if kind !== 'github'}<div class="grid min-w-0 gap-1.5">
+			{#if kind !== 'github'}
+				<div class="grid min-w-0 gap-1.5">
 					<Label for="connection-host">{m.workflows_connection_host()}</Label><Input
 						id="connection-host"
 						autocapitalize="none"
@@ -281,8 +294,10 @@
 						bind:value={host}
 						placeholder="api.example.com"
 					/>
-				</div>{/if}
-			{#if kind === 'header'}<div class="grid min-w-0 gap-1.5">
+				</div>
+			{/if}
+			{#if kind === 'header'}
+				<div class="grid min-w-0 gap-1.5">
 					<Label for="connection-header">{m.workflows_connection_header()}</Label><Input
 						id="connection-header"
 						autocapitalize="none"
@@ -292,16 +307,17 @@
 						disabled={busy}
 						bind:value={header}
 					/>
-				</div>{/if}
+				</div>
+			{/if}
 		{/if}
 		<div class="grid min-w-0 gap-1.5">
-			<Label for="connection-secret"
-				>{kind === 'github'
+			<Label for="connection-secret">
+				{kind === 'github'
 					? m.workflows_connection_github_token()
 					: kind === 'bearer'
 						? m.workflows_connection_bearer()
-						: m.workflows_connection_secret()}</Label
-			><Input
+						: m.workflows_connection_secret()}
+			</Label><Input
 				id="connection-secret"
 				type="password"
 				aria-describedby={kind === 'basic' || kind === 'github'
@@ -320,12 +336,15 @@
 						target="_blank"
 						rel="noopener noreferrer"
 						class="font-medium text-foreground underline underline-offset-2"
-						>{m.workflows_github_token_link()}</a
 					>
+						{m.workflows_github_token_link()}
+					</a>
 				</p>
-			{:else if kind === 'basic'}<p id="connection-auth-help" class="text-xs text-muted-foreground">
+			{:else if kind === 'basic'}
+				<p id="connection-auth-help" class="text-xs text-muted-foreground">
 					{m.workflows_connection_basic_help()}
-				</p>{/if}
+				</p>
+			{/if}
 			<Dialog.Description>{m.workflows_connections_help()}</Dialog.Description>
 		</div>
 		<Dialog.Footer>
@@ -337,11 +356,13 @@
 					adding = false;
 					error = '';
 					token = '';
-				}}>{m.common_cancel()}</Button
+				}}
 			>
-			<Button type="submit" disabled={busy}
-				>{busy ? m.common_saving() : m.workflows_save_connection()}</Button
-			>
+				{m.common_cancel()}
+			</Button>
+			<Button type="submit" disabled={busy}>
+				{busy ? m.common_saving() : m.workflows_save_connection()}
+			</Button>
 		</Dialog.Footer>
 	</form>
 {/snippet}

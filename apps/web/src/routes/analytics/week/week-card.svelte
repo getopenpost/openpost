@@ -18,13 +18,18 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { LivePreview, LivePreviewError } from '#lib/live-preview.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import {
+		captureQueryMutationSession,
+		settleQueryMutationSession,
+		queryMutationSessionIsCurrent
+	} from '#lib/query/authorization-boundary.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { cardAltText, cardFirstLine, weekDays, weekPeriod } from './week-story.ts';
 
 	type Options = components['schemas']['WeekCardOptions'];
-	type Drawing = { blob: Blob; url: string; facts: string[]; change: string };
+	type Drawing = { blob: Blob; workspaceId: string; date: string; facts: string[]; change: string };
 
 	let { week, workspaceId, canEdit }: { week: Week; workspaceId: string; canEdit: boolean } =
 		$props();
@@ -59,7 +64,7 @@
 		}
 	});
 
-	const urls = new Set<string>();
+	let generation = 0;
 	const preview = new LivePreview<Drawing>(async (key, signal) => {
 		// SAFETY: the only key requested is the JSON of `options`, below.
 		const body = JSON.parse(key) as Options;
@@ -74,18 +79,41 @@
 		if (!data) throw new LivePreviewError(problem?.detail || m.week_card_failed(), response.status);
 		const bytes = Uint8Array.from(atob(data.data_base64), (byte) => byte.charCodeAt(0));
 		const blob = new Blob([bytes], { type: data.mime_type });
-		const url = URL.createObjectURL(blob);
-		urls.add(url);
-		return { blob, url, facts: data.facts ?? [], change: data.change ?? '' };
+		return {
+			blob,
+			workspaceId: body.workspace_id,
+			date: body.date ?? '',
+			facts: data.facts ?? [],
+			change: data.change ?? ''
+		};
 	});
 	onDestroy(() => {
 		preview.dispose();
-		for (const url of urls) URL.revokeObjectURL(url);
+		generation++;
 	});
 	const key = $derived(JSON.stringify(options));
-	$effect(() => preview.request(key));
+	$effect(() => {
+		generation++;
+		error = '';
+		posting = false;
+		preview.request(key);
+	});
 
-	const drawing = $derived(preview.current);
+	const drawing = $derived(
+		preview.current?.workspaceId === workspaceId && preview.current.date === week.start
+			? preview.current
+			: null
+	);
+	const previewError = $derived(
+		preview.error ? toUserMessage(preview.error, m.week_card_failed()) : ''
+	);
+	let imageUrl = $state('');
+	$effect.pre(() => {
+		if (!drawing) return;
+		const url = URL.createObjectURL(drawing.blob);
+		imageUrl = url;
+		return () => URL.revokeObjectURL(url);
+	});
 	/** The image on screen is the one the switches describe. */
 	const ready = $derived(Boolean(drawing) && preview.currentKey === key);
 	const altText = $derived(drawing ? cardAltText(week, drawing.facts, drawing.change) : '');
@@ -93,17 +121,25 @@
 	const sizes = { square: [1080, 1080], portrait: [1080, 1350], landscape: [1600, 900] } as const;
 
 	async function post() {
-		if (posting || !drawing || !ready) return;
+		if (posting || !canEdit || !drawing || !ready) return;
+		const requested = generation;
+		const workspace = workspaceId;
+		const session = captureQueryMutationSession();
 		posting = true;
 		error = '';
 		const line = cardFirstLine(drawing.facts);
 		try {
-			const { data, error: problem } = await client.POST('/analytics/week/card/exports', {
+			const {
+				data,
+				error: problem,
+				response
+			} = await client.POST('/analytics/week/card/exports', {
 				body: { ...options, alt_text: altText }
 			});
+			if (!settleQueryMutationSession(session, response)) return;
 			if (!data) throw problem;
-			void queryClient.invalidateQueries({ queryKey: mediaQueryKeys.all(workspaceId) });
-			ui.startNewPost();
+			void queryClient.invalidateQueries({ queryKey: mediaQueryKeys.all(workspace) });
+			if (requested !== generation || !canEdit || !ui.startNewPost()) return;
 			keepFirstPost(workspaceId, line);
 			await goto(
 				resolveAppPath(
@@ -111,20 +147,22 @@
 				)
 			);
 		} catch (cause) {
-			error = toUserMessage(cause, m.week_card_post_failed());
+			if (requested === generation && queryMutationSessionIsCurrent(session))
+				error = toUserMessage(cause, m.week_card_post_failed());
 		} finally {
-			posting = false;
+			if (requested === generation) posting = false;
 		}
 	}
 
 	async function copy() {
-		if (!drawing) return;
+		if (!drawing || !ready) return;
+		const requested = generation;
 		error = '';
 		try {
 			await navigator.clipboard.write([new ClipboardItem({ 'image/png': drawing.blob })]);
-			showToast(m.week_card_copied(), 'success');
+			if (requested === generation) showToast(m.week_card_copied(), 'success');
 		} catch {
-			error = m.week_card_copy_failed();
+			if (requested === generation) error = m.week_card_copy_failed();
 		}
 	}
 </script>
@@ -142,18 +180,18 @@
 	<div class="picture" data-shape={shape} aria-busy={preview.pending}>
 		{#if drawing}
 			<img
-				src={drawing.url}
+				src={imageUrl}
 				alt={altText}
 				width={sizes[shape][0]}
 				height={sizes[shape][1]}
 				data-testid="week-card-image"
 			/>
-		{:else if preview.error}
-			<InlineNotice tone="error" message={preview.error.message}>
+		{:else if previewError}
+			<InlineNotice tone="error" message={previewError}>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => preview.retry()}
-						>{m.common_retry()}</Button
-					>
+					<Button variant="outline" size="sm" onclick={() => preview.retry()}>
+						{m.common_retry()}
+					</Button>
 				{/snippet}
 			</InlineNotice>
 		{:else}
@@ -191,25 +229,34 @@
 			{@render option('change', m.week_card_change())}
 			{@render option('mark', m.week_card_mark())}
 		</div>
-		{#if error || (drawing && preview.error)}
-			<InlineNotice tone="error" message={error || preview.error?.message || ''} />
+		{#if error || (drawing && previewError)}
+			<InlineNotice tone="error" message={error || previewError}>
+				{#snippet actions()}
+					{#if !error}
+						<Button variant="outline" size="sm" onclick={() => preview.retry()}>
+							{m.common_retry()}
+						</Button>
+					{/if}
+				{/snippet}
+			</InlineNotice>
 		{/if}
 		<div class="actions flex flex-wrap gap-2">
 			{#if canEdit}
-				<Button variant="outline" aria-busy={posting} disabled={!ready || posting} onclick={post}
-					><ThemeIcon role="send" class="size-4" />{m.week_card_post()}</Button
-				>
+				<Button variant="outline" aria-busy={posting} disabled={!ready || posting} onclick={post}>
+					<ThemeIcon role="send" class="size-4" />{m.week_card_post()}
+				</Button>
 			{/if}
 			<Button
 				variant="ghost"
 				disabled={!ready}
 				onclick={() => drawing && downloadBlob(drawing.blob, `week-${week.start}.png`)}
-				><ThemeIcon role="download" class="size-4" />{m.common_download()}</Button
 			>
+				<ThemeIcon role="download" class="size-4" />{m.common_download()}
+			</Button>
 			{#if canCopy}
-				<Button variant="ghost" disabled={!ready} onclick={copy}
-					><ThemeIcon role="copy" class="size-4" />{m.week_card_copy()}</Button
-				>
+				<Button variant="ghost" disabled={!ready} onclick={copy}>
+					<ThemeIcon role="copy" class="size-4" />{m.week_card_copy()}
+				</Button>
 			{/if}
 		</div>
 	</div>

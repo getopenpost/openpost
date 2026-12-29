@@ -1,6 +1,13 @@
 import type { Week } from '@openpost/query-catalog';
 import { expect, it } from 'vitest';
-import { cardAltText, comparison, neighbourWeek, streakEnds, weekPanels } from './week-story.ts';
+import {
+	cardAltText,
+	comparison,
+	formatShare,
+	neighbourWeek,
+	streakEnds,
+	weekPanels
+} from './week-story.ts';
 
 const busy: Week = {
 	timezone: 'Europe/Lisbon',
@@ -73,4 +80,11 @@ it('describes the image from the facts on it', () => {
 	expect(words).toContain('1,200 post views and 4 posts sent');
 	expect(words).toContain('+20% on the week before.');
 	expect(words).toContain('Most on Friday: 500.');
+});
+
+it('distinguishes a measured zero share from a missing or unusable total', () => {
+	expect(formatShare(0, 100)).toBe('0%');
+	expect(formatShare(0, 0)).toBe('-');
+	expect(formatShare(Infinity, 1)).toBe('-');
+	expect(formatShare(10, NaN)).toBe('-');
 });

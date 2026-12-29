@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
 import { openPostQueryDefaults, type MediaListItem } from '@openpost/query-catalog';
 import { expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import { UserFacingError } from '#lib/errors.ts';
 import { render } from 'vitest-browser-svelte';
 import { listMemeTemplates, memeGeneratorAPI } from '#lib/meme-generator/api.ts';
 import MediaPicker from './media-picker.svelte';
@@ -86,4 +87,73 @@ it('pages past 100 library files so older media can be selected', async () => {
 		[expect.objectContaining({ id: 'media-125' })]
 	);
 	expect(listMedia.mock.calls.map(([, filters]) => filters.offset)).toEqual([0, 40, 80, 120]);
+});
+
+it('starts with the new workspace selection and ignores the last workspace confirmation', async () => {
+	const pending = Promise.withResolvers<boolean>();
+	const onConfirm = vi.fn(() => pending.promise);
+	const screen = await render(
+		MediaPicker,
+		{
+			open: true,
+			workspaceId: 'ws-1',
+			onConfirm,
+			services: {
+				listMedia: async (id) => ({
+					media: [{ ...makeMediaItem(id === 'ws-1' ? 0 : 1), workspace_id: id }],
+					total: 1
+				}),
+				listTags: async () => ({ tags: [], can_edit: true }),
+				listTemplates: listMemeTemplates,
+				memeAPI: memeGeneratorAPI
+			}
+		},
+		{
+			wrapper: QueryClientProvider,
+			wrapperProps: { client: new QueryClient({ defaultOptions: openPostQueryDefaults }) }
+		}
+	);
+	await page.getByRole('button', { name: 'Select photo-1.jpg' }).click();
+	const add = page.getByRole('button', { name: 'Add media' });
+	await add.click();
+	await screen.rerender({ workspaceId: 'ws-2' });
+	await page.getByRole('button', { name: 'Select photo-2.jpg' }).click();
+	expect(add.element()).toBeEnabled();
+	pending.resolve(true);
+	await pending.promise;
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	await expect.element(page.getByRole('dialog')).toBeVisible();
+	await add.click();
+	expect(onConfirm).toHaveBeenLastCalledWith(
+		['media-2'],
+		[expect.objectContaining({ id: 'media-2' })]
+	);
+});
+
+it('ignores a late editor error from the last workspace', async () => {
+	const create = Promise.withResolvers<void>();
+	const screen = await render(
+		MediaPicker,
+		{
+			open: true,
+			workspaceId: 'ws-1',
+			onConfirm: vi.fn(),
+			onCreate: () => create.promise,
+			services: {
+				listMedia: async () => ({ media: [], total: 0 }),
+				listTags: async () => ({ tags: [], can_edit: true }),
+				listTemplates: listMemeTemplates,
+				memeAPI: memeGeneratorAPI
+			}
+		},
+		{
+			wrapper: QueryClientProvider,
+			wrapperProps: { client: new QueryClient({ defaultOptions: openPostQueryDefaults }) }
+		}
+	);
+	await page.getByRole('button', { name: 'Design an image' }).click();
+	await screen.rerender({ workspaceId: 'ws-2' });
+	create.reject(new UserFacingError('Old image editor failure'));
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(document.body.textContent).not.toContain('Old image editor failure');
 });

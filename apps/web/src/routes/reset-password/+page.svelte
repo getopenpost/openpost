@@ -49,7 +49,7 @@
 	onMount(() => {
 		const fragment = new URLSearchParams(window.location.hash.slice(1));
 		token = fragment.get('token')?.trim() ?? '';
-		history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+		history.replaceState(history.state, '', `${window.location.pathname}${window.location.search}`);
 		checkedToken = true;
 	});
 
@@ -117,17 +117,17 @@
 		icon={successIcon}
 		logoHref="/"
 	>
-		<Button variant="focal" href={resolve('login')} class="w-full">
+		<Button variant="focal" href={resolve('login')} multiline class="w-full">
 			{m.auth_reset_sign_in()}
 		</Button>
 	</StandaloneShell>
 {:else if !token}
 	<StandaloneShell title={m.auth_reset_heading()} logoHref="/">
 		<InlineNotice tone="error" message={m.auth_reset_invalid_link()} />
-		<Button variant="focal" href={resolve('forgot-password')} class="mt-4 w-full">
+		<Button variant="focal" href={resolve('forgot-password')} multiline class="mt-4 w-full">
 			{m.auth_reset_request_new()}
 		</Button>
-		<Button variant="link" href={resolve('login')} class="mt-2 w-full">
+		<Button variant="link" href={resolve('login')} multiline class="mt-2 w-full">
 			{m.auth_verify_email_back_to_login()}
 		</Button>
 	</StandaloneShell>
@@ -154,6 +154,7 @@
 					id="new-password"
 					label={m.settings_new_password()}
 					bind:value={newPassword}
+					invalid={newPasswordTouched && Boolean(newPasswordError)}
 					minlength={PASSWORD_MIN_CHARACTERS}
 					autocomplete="new-password"
 					describedby="new-password-feedback password-length"
@@ -189,6 +190,7 @@
 					id="confirm-password"
 					label={m.settings_confirm_new_password()}
 					bind:value={confirmPassword}
+					invalid={confirmPasswordTouched && Boolean(confirmPasswordError)}
 					minlength={PASSWORD_MIN_CHARACTERS}
 					autocomplete="new-password"
 					describedby="confirm-password-feedback password-match"
@@ -209,21 +211,20 @@
 					{/if}
 				</div>
 			</div>
-			<Button type="submit" variant="focal" class="w-full gap-2" disabled={loading}>
-				{#if loading}<ProtectedIcon
-						icon="loading"
-						class="size-4 animate-spin motion-reduce:animate-none"
-					/>{/if}
+			<Button type="submit" variant="focal" multiline class="w-full gap-2" disabled={loading}>
+				{#if loading}
+					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+				{/if}
 				{loading ? m.auth_reset_loading() : m.auth_reset_submit()}
 			</Button>
 		</form>
 
 		{#if error}
-			<Button variant="outline" href={resolve('forgot-password')} class="mt-3 w-full">
+			<Button variant="outline" href={resolve('forgot-password')} multiline class="mt-3 w-full">
 				{m.auth_reset_request_new()}
 			</Button>
 		{/if}
-		<Button variant="ghost" href={resolve('login')} class="mt-2 w-full">
+		<Button variant="ghost" href={resolve('login')} multiline class="mt-2 w-full">
 			{m.auth_verify_email_back_to_login()}
 		</Button>
 	</StandaloneShell>

@@ -50,7 +50,8 @@
 	let workspaceError = $state('');
 
 	let uploadOpen = $state(false);
-	let draggingFiles = $state(false);
+	let dragScope = $state('');
+	const draggingFiles = $derived(Boolean(dragScope) && dragScope === library.scopeKey);
 	let dragExpiry: ReturnType<typeof setTimeout> | undefined;
 	let tagsOpen = $state(false);
 	let renameTarget = $state.raw<MediaItem | null>(null);
@@ -63,15 +64,23 @@
 	});
 	/** A file someone opened from a search. Its name brings it onto the first page. */
 	let linked = $state.raw<{ id: string; name: string } | null>(null);
+	let opening = $state.raw<{ id: string; name: string; scope: string } | null>(null);
 	$effect(() => {
 		if (!linked || !library.workspaceID || !actorID) return;
 		const { id, name } = linked;
-		if (untrack(() => library.discovery.appliedSearch) !== name) {
-			untrack(() => library.update({ searchInput: name, appliedSearch: name }));
-		} else if (library.items.some((item) => item.id === id)) {
-			inspectedID = id;
-			linked = null;
+		linked = null;
+		opening = { id, name, scope: library.scopeKey };
+		untrack(() => library.update({ searchInput: name, appliedSearch: name }));
+	});
+	$effect(() => {
+		if (!opening) return;
+		if (opening.scope !== library.scopeKey || opening.name !== library.discovery.searchInput) {
+			opening = null;
+			return;
 		}
+		if (library.list.isPending) return;
+		if (library.items.some((item) => item.id === opening?.id)) inspectedID = opening.id;
+		opening = null;
 	});
 	let deletionBlocked = $state(false);
 	const inspected = $derived(library.items.find((item) => item.id === inspectedID) ?? null);
@@ -79,10 +88,15 @@
 		inspected ? library.items.findIndex((item) => item.id === inspected.id) : -1
 	);
 	/** Files on their way in. They lead the first page until the list has them. */
-	const uploads = $derived(
-		mediaUploads
-			.forScope(library.scopeKey)
-			.filter((upload) => !library.items.some((item) => item.id === upload.mediaID))
+	const visibleIDs = $derived(new Set(library.items.map((item) => item.id)));
+	const scopedUploads = $derived(mediaUploads.forScope(library.scopeKey));
+	const uploads = $derived(scopedUploads.filter((upload) => !visibleIDs.has(upload.mediaID)));
+	const previews = $derived(
+		new Map(
+			scopedUploads
+				.filter((upload) => upload.mediaID && upload.kind === 'image')
+				.map((upload) => [upload.mediaID, upload.file])
+		)
 	);
 
 	const discovery = $derived(library.discovery);
@@ -148,18 +162,22 @@
 	}
 
 	async function trashItems(items: MediaItem[]): Promise<void> {
-		const blocked = await mediaActions.trash(items);
+		const selection = library.selection;
+		const result = await mediaActions.trash(items);
+		if (!result || selection !== library.selection) return;
+		const { blocked, deleted } = result;
 		if (blocked.length === 1 && items.length === 1) {
 			inspectedID = blocked[0].id;
 			deletionBlocked = true;
 			return;
 		}
-		if (blocked.length < items.length) {
-			if (items.some((item) => item.id === inspectedID)) closeDetails();
+		if (deleted.length) {
+			if (deleted.includes(inspectedID)) closeDetails();
+			for (const id of deleted) selection.delete(id);
+			if (!selection.size) library.stopSelecting();
 			await tick();
 			focusHeadingIfFocusLost();
 		}
-		if (items.length > 1) library.stopSelecting();
 	}
 
 	/** Removed items take their focused control with them; keep focus on the page. */
@@ -305,7 +323,7 @@
 				? m.media_uploaded_one()
 				: m.media_uploaded_many({ count: mediaIDs.length });
 		uploadStatus = message;
-		if (!mediaIDs.every((id) => library.items.some((item) => item.id === id))) {
+		if (!mediaIDs.every((id) => visibleIDs.has(id))) {
 			showToast(message, 'success');
 		}
 		soundPreferences.play('success');
@@ -317,17 +335,20 @@
 
 	function endFileDrag(): void {
 		clearTimeout(dragExpiry);
-		draggingFiles = false;
+		dragScope = '';
 	}
+
+	const dialogOpen = $derived(Boolean(uploadOpen || inspectedID || tagsOpen || renameOpen));
+	const acceptsFiles = $derived(canUpload && !dialogOpen);
 
 	/** Files can be dropped anywhere on the page; the upload dialog takes over once open. */
 	function onWindowDragOver(event: DragEvent): void {
 		if (!isFileDrag(event)) return;
+		const accepts = acceptsFiles && !event.defaultPrevented;
 		event.preventDefault();
-		const accepts = canUpload && !uploadOpen && !inspectedID;
 		if (event.dataTransfer) event.dataTransfer.dropEffect = accepts ? 'copy' : 'none';
-		if (!accepts) return;
-		draggingFiles = true;
+		if (!accepts) return endFileDrag();
+		dragScope = library.scopeKey;
 		// A cancelled native drag can stop sending dragover without a final dragleave.
 		clearTimeout(dragExpiry);
 		dragExpiry = setTimeout(endFileDrag, 1000);
@@ -335,14 +356,14 @@
 
 	function onWindowDrop(event: DragEvent): void {
 		if (!isFileDrag(event)) return;
+		const accepted = draggingFiles && acceptsFiles && !event.defaultPrevented;
 		event.preventDefault();
-		const accepted = draggingFiles;
 		endFileDrag();
 		if (accepted) addFiles(Array.from(event.dataTransfer?.files ?? []));
 	}
 
 	function onWindowPaste(event: ClipboardEvent): void {
-		if (event.defaultPrevented || !canUpload || uploadOpen || inspectedID) return;
+		if (event.defaultPrevented || !acceptsFiles) return;
 		const files = Array.from(event.clipboardData?.files ?? []);
 		if (files.length === 0) return;
 		event.preventDefault();
@@ -359,7 +380,8 @@
 	}
 
 	function onWindowKeydown(event: KeyboardEvent): void {
-		if (!library.selecting || inspectedID || uploadOpen || tagsOpen || renameOpen) return;
+		if (draggingFiles && event.key === 'Escape') return endFileDrag();
+		if (event.defaultPrevented || !library.selecting || dialogOpen) return;
 		const target = event.target instanceof Element ? event.target : null;
 		if (
 			target?.closest(
@@ -403,7 +425,15 @@
 			goto(resolve(`${next.pathname}${next.search}` as '/'), { shallow: true, replace: true });
 		}
 		void loadWorkspaces();
-		return mediaUploads.listen(uploadsFinished);
+	});
+
+	$effect(() => {
+		const scope = library.scopeKey;
+		uploadOpen = tagsOpen = renameOpen = deletionBlocked = false;
+		renameTarget = null;
+		uploadStatus = '';
+		endFileDrag();
+		return mediaUploads.listen(scope, uploadsFinished);
 	});
 
 	onDestroy(() => {
@@ -430,6 +460,8 @@
 <svelte:window
 	ondragover={onWindowDragOver}
 	ondragleave={onWindowDragLeave}
+	ondragend={endFileDrag}
+	onblur={endFileDrag}
 	ondrop={onWindowDrop}
 	onpaste={onWindowPaste}
 	onbeforeunload={warnBeforeUnload}
@@ -448,15 +480,10 @@
 >
 	{#snippet actions()}
 		{#if canEdit && library.items.length > 0 && !library.selecting}
-			<Button
-				variant="ghost"
-				size="sm"
-				class="gap-1.5 [@media(pointer:coarse)]:h-11"
-				onclick={() => library.startSelecting()}
-			>
-				<ThemeIcon role="check" class="size-4" /><span class="max-sm:sr-only"
-					>{m.image_editor_select()}</span
-				>
+			<Button variant="ghost" size="sm" class="gap-1.5" onclick={() => library.startSelecting()}>
+				<ThemeIcon role="check" class="size-4" /><span class="max-sm:sr-only">
+					{m.image_editor_select()}
+				</span>
 			</Button>
 		{/if}
 		{#if canUpload && !bare}
@@ -641,7 +668,7 @@
 						selected={library.selection.has(media.id)}
 						{canEdit}
 						entries={menuEntries(media)}
-						placeholder={mediaUploads.previews.get(media.id)}
+						previewFile={previews.get(media.id)}
 						{formatDate}
 						onOpen={openDetails}
 						onSelect={(item, range) => library.toggleSelected(item.id, range)}
@@ -668,7 +695,7 @@
 					{m.common_previous()}
 				</Button>
 				<span
-					class="order-first w-full text-center text-sm text-muted-foreground sm:order-none sm:w-auto"
+					class="order-first w-full text-center text-sm text-muted-foreground tabular-nums sm:order-none sm:w-auto"
 				>
 					{m.common_page_of({ current: library.page + 1, total: library.totalPages })}
 				</span>
@@ -694,71 +721,74 @@
 	{/if}
 </PageContainer>
 
-<MediaOrganizationDialog
-	bind:open={tagsOpen}
-	workspaceId={library.workspaceID}
-	tags={library.tags}
-	onChanged={async () => {
-		await library.tagsQuery.refetch();
-		library.pruneTagFilter();
-	}}
-	onNotify={(message, tone) => showToast(message, tone)}
-/>
+{#key library.scopeKey}
+	<MediaOrganizationDialog
+		bind:open={tagsOpen}
+		workspaceId={library.workspaceID}
+		tags={library.tags}
+		onChanged={async () => {
+			const scope = library.scopeKey;
+			const result = await library.tagsQuery.refetch();
+			if (scope === library.scopeKey && result.isSuccess) library.pruneTagFilter();
+		}}
+		onNotify={(message, tone) => showToast(message, tone)}
+	/>
 
-<MediaUploadDialog
-	bind:open={uploadOpen}
-	workspaceId={library.workspaceID}
-	maxFiles={MEDIA_WALL_UPLOAD_LIMIT}
-	retentionClass="library"
-	tagId={mediaActions.uploadTagID()}
-	onDeviceFiles={(files) => {
-		uploadOpen = false;
-		addFiles(files);
-	}}
-	onUploaded={(results) => mediaActions.uploaded(results.length)}
-/>
+	<MediaUploadDialog
+		bind:open={uploadOpen}
+		workspaceId={library.workspaceID}
+		maxFiles={MEDIA_WALL_UPLOAD_LIMIT}
+		retentionClass="library"
+		tagId={mediaActions.uploadTagID()}
+		onDeviceFiles={(files) => {
+			uploadOpen = false;
+			addFiles(files);
+		}}
+		onUploaded={(results) => mediaActions.uploaded(results.length)}
+	/>
 
-<MediaInspectorDialog
-	open={Boolean(inspected)}
-	onOpenChange={(open) => {
-		if (!open) closeDetails();
-	}}
-	media={inspected}
-	workspaceId={library.workspaceID}
-	{deletionBlocked}
-	{canEdit}
-	editorEnabled={library.imageEditorEnabled}
-	{timeZone}
-	{formatDate}
-	tags={library.tags}
-	position={inspected ? { index: inspectedIndex + 1, total: library.items.length } : null}
-	previous={library.items[inspectedIndex - 1]}
-	next={inspected ? library.items[inspectedIndex + 1] : undefined}
-	onStep={openDetails}
-	onUseInPost={(media) => mediaActions.useInPost([media.id])}
-	onRetryAnalysis={(media) => void mediaActions.retryAnalysis(media)}
-	onToggleTag={(mediaID, tagID, selected) => mediaActions.setTag([mediaID], tagID, selected)}
-	onCreateTag={(mediaID, name) => mediaActions.createTag(name, [mediaID])}
-	onSaveAlt={(media, altText) => mediaActions.saveAlt(media, altText)}
-	onEditImage={(media, action) => mediaActions.openInImageEditor(media, action)}
-	onEditVideo={(media) => mediaActions.openInVideoEditor(media)}
-	onRename={(media, name) => mediaActions.rename(media, name)}
-	onDuplicate={(media) => void mediaActions.duplicate(media)}
-	onReplace={replaceFile}
-	onDownload={(media) => void mediaActions.download(media)}
-	onDelete={(media) => void trashItems([media])}
-/>
+	<MediaInspectorDialog
+		open={Boolean(inspected)}
+		onOpenChange={(open) => {
+			if (!open) closeDetails();
+		}}
+		media={inspected}
+		workspaceId={library.workspaceID}
+		{deletionBlocked}
+		{canEdit}
+		editorEnabled={library.imageEditorEnabled}
+		{timeZone}
+		{formatDate}
+		tags={library.tags}
+		position={inspected ? { index: inspectedIndex + 1, total: library.items.length } : null}
+		previous={library.items[inspectedIndex - 1]}
+		next={inspected ? library.items[inspectedIndex + 1] : undefined}
+		onStep={openDetails}
+		onUseInPost={(media) => mediaActions.useInPost([media.id])}
+		onRetryAnalysis={(media) => void mediaActions.retryAnalysis(media)}
+		onToggleTag={(mediaID, tagID, selected) => mediaActions.setTag([mediaID], tagID, selected)}
+		onCreateTag={(mediaID, name) => mediaActions.createTag(name, [mediaID])}
+		onSaveAlt={(media, altText) => mediaActions.saveAlt(media, altText)}
+		onEditImage={(media, action) => mediaActions.openInImageEditor(media, action)}
+		onEditVideo={(media) => mediaActions.openInVideoEditor(media)}
+		onRename={(media, name) => mediaActions.rename(media, name)}
+		onDuplicate={(media) => void mediaActions.duplicate(media)}
+		onReplace={replaceFile}
+		onDownload={(media) => void mediaActions.download(media)}
+		onDelete={(media) => void trashItems([media])}
+	/>
 
-<RenameDialog
-	bind:open={renameOpen}
-	title={m.media_rename()}
-	description={m.media_rename_body()}
-	label={m.media_filename()}
-	initialValue={renameTarget?.original_filename ?? ''}
-	onConfirm={async (filename) => {
-		if (renameTarget) await mediaActions.rename(renameTarget, filename);
-	}}
-/>
+	<RenameDialog
+		bind:open={renameOpen}
+		title={m.media_rename()}
+		description={m.media_rename_body()}
+		label={m.media_filename()}
+		initialValue={renameTarget?.original_filename ?? ''}
+		onConfirm={async (filename) => {
+			if (renameTarget) await mediaActions.rename(renameTarget, filename);
+		}}
+	/>
+{/key}
 
 <style>
 	/* Phones get even squares, two across. */

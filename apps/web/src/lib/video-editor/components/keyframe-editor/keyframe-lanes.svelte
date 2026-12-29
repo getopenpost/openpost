@@ -22,6 +22,7 @@
 </script>
 
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	/**
 	 * Keyframe lanes on the host's time scale. Click selects (Shift adds,
 	 * Ctrl/Cmd toggles), drag moves the selection with snapping to the
@@ -44,6 +45,8 @@
 	import { easingFamily } from '#lib/video-editor/timeline/easing.ts';
 	import { moveKeyframes, scaleKeyframes } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import { easingHint, easingLabel } from './easing-labels';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		item,
@@ -160,15 +163,6 @@
 		return previewFrames?.get(keyframeIdentity(key)) ?? key.frame;
 	}
 
-	function capture(target: EventTarget | null, pointerId: number): void {
-		if (!(target instanceof Element)) return;
-		try {
-			target.setPointerCapture(pointerId);
-		} catch {
-			// Synthetic or interrupted pointer sequences may not own capture.
-		}
-	}
-
 	function selectionFor(key: EditorKeyframe, event: PointerEvent): Set<string> {
 		const id = keyframeIdentity(key);
 		if (event.ctrlKey || event.metaKey) {
@@ -182,13 +176,13 @@
 	}
 
 	function startKeyDrag(key: EditorKeyframe, event: PointerEvent): void {
-		if (event.button !== 0 || lockedProperties.has(key.property)) return;
+		if (event.button !== 0 || gesture || lockedProperties.has(key.property)) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const selection = selectionFor(key, event);
 		onselection(selection, key);
 		if (!selection.has(keyframeIdentity(key)) || event.ctrlKey || event.metaKey) return;
-		capture(event.currentTarget, event.pointerId);
+		pointerDrag.start(event, { move: onPointerMove, commit: onPointerUp, cancel: onPointerCancel });
 		const frames = allKeyframes
 			.filter((candidate) => selection.has(keyframeIdentity(candidate)))
 			.map((candidate) => candidate.frame);
@@ -208,9 +202,9 @@
 	}
 
 	function startMarquee(event: PointerEvent): void {
-		if (event.button !== 0 || !root || event.detail > 1) return;
+		if (event.button !== 0 || gesture || !root || event.detail > 1) return;
 		event.preventDefault();
-		capture(event.currentTarget, event.pointerId);
+		pointerDrag.start(event, { move: onPointerMove, commit: onPointerUp, cancel: onPointerCancel });
 		const rect = root.getBoundingClientRect();
 		gesture = {
 			kind: 'marquee',
@@ -350,8 +344,9 @@
 		if (changed !== null) onedit();
 	}
 
-	function onPointerCancel(event: PointerEvent): void {
-		if (gesture?.pointerId !== event.pointerId) return;
+	function onPointerCancel(): void {
+		if (gesture?.kind === 'marquee') onselection(new Set(gesture.base));
+		onstatus('');
 		gesture = null;
 		marquee = null;
 		previewFrames = null;
@@ -392,9 +387,6 @@
 	class="lanes"
 	style:height="{lines.length * rowHeight}px"
 	onpointerdown={startMarquee}
-	onpointermove={onPointerMove}
-	onpointerup={onPointerUp}
-	onpointercancel={onPointerCancel}
 	ondblclick={onDoubleClick}
 	data-keyframe-lanes
 >

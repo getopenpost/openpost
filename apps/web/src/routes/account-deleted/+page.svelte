@@ -20,6 +20,7 @@
 	description={m.auth_account_deleted_description()}
 	icon={successIcon}
 >
-	<Button variant="focal" class="w-full" href={resolve('/')}>{m.auth_account_deleted_home()}</Button
-	>
+	<Button variant="focal" multiline class="w-full" href={resolve('/')}>
+		{m.auth_account_deleted_home()}
+	</Button>
 </StandaloneShell>

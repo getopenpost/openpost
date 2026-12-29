@@ -161,8 +161,9 @@
 	const pickerDisabled = $derived(!canManageWorkspace || workspaceSelectionLocked || !onSelect);
 	onMount(() => onLocaleChange((locale) => (activeLocale = locale)));
 	onDestroy(() => {
+		next = null;
 		clearTimeout(tryTimer);
-		if (trying) onTry?.(null);
+		if (trying || choosing) onTry?.(null);
 	});
 
 	// A short wait on the way in skips themes the pointer only passes over; the longer one on the
@@ -189,10 +190,11 @@
 	}
 
 	function putBack(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !trying) return;
+		if (event.key !== 'Escape' || (!aimed && !trying)) return;
 		event.preventDefault();
+		const previewed = trying;
 		stopTrying();
-		onTry?.(null);
+		if (previewed) onTry?.(null);
 	}
 
 	function pointedElsewhere(event: PointerEvent) {

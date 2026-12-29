@@ -186,3 +186,29 @@ describe('feedback diagnostics privacy', () => {
 		).toBe('Client operation failed');
 	});
 });
+
+it('ignores paths embedded in stack prose and non-script suffixes and keeps real frames', () => {
+	const stack = [
+		'Error: sensitive',
+		'    at private message contains /_app/immutable/chunks/secret.js:13',
+		'    at /_app/immutable/chunks/private.js.map:44:2',
+		'    at run (https://app.example/_app/immutable/chunks/ok.js?token=hidden:42:1)'
+	].join('\n');
+	const failure = normalizeBrowserFailure(
+		'error',
+		'TypeError',
+		'failed',
+		stack,
+		'/today',
+		'https://app.example'
+	);
+	expect(failure?.location).toBe('/_app/immutable/chunks/ok.js:42:1');
+	expect(failure?.frames).toHaveLength(1);
+	expect(JSON.stringify(failure)).not.toMatch(/secret|private|hidden/);
+});
+
+it('keeps account handles and theme data out of feedback paths', () => {
+	expect(safeFeedbackPath('/u/alice%40example.org?token=private')).toBe('/u/:param');
+	expect(safeFeedbackPath('/themes/private/account')).toBe('/themes/:param');
+	expect(safeFeedbackPath('/video-editor/new')).toBe('/video-editor/new');
+});

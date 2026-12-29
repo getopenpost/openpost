@@ -75,7 +75,7 @@
 
 {#snippet number(key: 'minWidth' | 'minHeight' | 'maxWidth' | 'maxHeight', label: string)}
 	{@const invalid = key.endsWith('Width') ? widthInvalid : heightInvalid}
-	<label class="grid gap-1 text-xs font-medium">
+	<label class="grid min-w-0 gap-1 text-xs font-medium">
 		<span>{label}</span>
 		<Input
 			class="min-w-0 px-2"
@@ -90,7 +90,7 @@
 {/snippet}
 
 {#snippet date(key: 'dateFrom' | 'dateTo', label: string)}
-	<label class="grid gap-1 text-xs font-medium">
+	<label class="grid min-w-0 gap-1 text-xs font-medium">
 		<span>{label}</span>
 		<Input
 			class="min-w-0 px-2"
@@ -115,13 +115,17 @@
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content align="end" class="w-80 space-y-3">
+	<Popover.Content
+		align="end"
+		class="max-h-(--bits-popover-content-available-height) w-80 max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto"
+	>
 		{#if showFavorites}
 			<label class="flex items-center justify-between gap-3 text-sm font-medium">
 				{m.media_favorites_only()}
 				<Switch
 					checked={value.favoritesOnly}
-					onCheckedChange={(favoritesOnly) => onChange({ favoritesOnly })}
+					onCheckedChange={(favoritesOnly) =>
+						onChange(favoritesOnly ? { favoritesOnly, usage: 'all' } : { favoritesOnly })}
 				/>
 			</label>
 		{/if}
@@ -129,11 +133,12 @@
 			{m.media_filter_unused()}
 			<Switch
 				checked={value.usage === 'unused'}
-				onCheckedChange={(unused) => onChange({ usage: unused ? 'unused' : 'all' })}
+				onCheckedChange={(unused) =>
+					onChange(unused ? { usage: 'unused', favoritesOnly: false } : { usage: 'all' })}
 			/>
 		</label>
 		<div class="grid grid-cols-2 gap-2">
-			<label class="grid gap-1 text-xs font-medium">
+			<label class="grid min-w-0 gap-1 text-xs font-medium">
 				<span>{m.media_source()}</span>
 				<AppSelect
 					value={value.source}
@@ -151,7 +156,7 @@
 					]}
 				/>
 			</label>
-			<label class="grid gap-1 text-xs font-medium">
+			<label class="grid min-w-0 gap-1 text-xs font-medium">
 				<span>{m.common_aspect_ratio()}</span>
 				<AppSelect
 					value={value.aspect}

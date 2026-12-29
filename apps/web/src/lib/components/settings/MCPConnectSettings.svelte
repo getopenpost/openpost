@@ -9,6 +9,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import * as Popover from '@openpost/ui/components/popover';
+	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { Separator } from '@openpost/ui/components/separator';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,7 +27,6 @@
 
 	let { origin }: Props = $props();
 
-	let menuOpen = $state(false);
 	let mode = $state<MCPToolScopeMode>('everyday');
 	let pickedGroups = $state<MCPToolGroupID[]>([]);
 	let urlCopyState = $state<'idle' | 'copied' | 'failed'>('idle');
@@ -34,6 +34,8 @@
 	let urlCopyTimer: ReturnType<typeof setTimeout> | undefined;
 	let snippetCopyTimer: ReturnType<typeof setTimeout> | undefined;
 
+	const optionClass =
+		'flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm font-normal hover:bg-muted [@media(pointer:coarse)]:min-h-11';
 	const resolvedOrigin = $derived(
 		origin ?? (typeof window !== 'undefined' ? window.location.origin : 'https://app.openpo.st')
 	);
@@ -77,16 +79,10 @@
 		return m.settings_mcp_tools_everyday();
 	});
 
-	function selectEveryday() {
-		mode = 'everyday';
+	function selectMode(next: string) {
+		if (next !== 'everyday' && next !== 'all') return;
+		mode = next;
 		pickedGroups = [];
-		menuOpen = false;
-	}
-
-	function selectEverything() {
-		mode = 'all';
-		pickedGroups = [];
-		menuOpen = false;
 	}
 
 	function toggleGroup(group: MCPToolGroupID) {
@@ -147,7 +143,7 @@
 	</SectionHeader>
 
 	<SettingRow label={m.settings_mcp_tools_label()} labelId="mcp-tools-label">
-		<Popover.Root bind:open={menuOpen}>
+		<Popover.Root>
 			<Popover.Trigger>
 				{#snippet child({ props })}
 					<Button
@@ -155,10 +151,10 @@
 						type="button"
 						variant="outline"
 						class="w-full justify-between gap-2 text-start font-normal"
-						aria-labelledby="mcp-tools-label"
+						aria-labelledby="mcp-tools-label mcp-tools-selection"
 						data-testid="mcp-tools-trigger"
 					>
-						<span class="truncate">{selectionSummary}</span>
+						<span id="mcp-tools-selection" class="truncate">{selectionSummary}</span>
 						<ThemeIcon
 							role="chevron-down"
 							class="size-4 shrink-0 text-muted-foreground"
@@ -168,32 +164,18 @@
 				{/snippet}
 			</Popover.Trigger>
 			<Popover.Content align="end" class="w-72 max-w-[calc(100vw-2rem)] p-2">
-				<div class="space-y-1" role="radiogroup" aria-label={m.settings_mcp_tools_label()}>
-					<button
-						type="button"
-						role="radio"
-						aria-checked={mode === 'everyday'}
-						class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-						onclick={selectEveryday}
-					>
-						<span>{m.settings_mcp_tools_everyday()}</span>
-						{#if mode === 'everyday'}
-							<ThemeIcon role="check" class="size-4 shrink-0" aria-hidden="true" />
-						{/if}
-					</button>
-					<button
-						type="button"
-						role="radio"
-						aria-checked={mode === 'all'}
-						class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-						onclick={selectEverything}
-					>
-						<span>{m.settings_mcp_tools_everything()}</span>
-						{#if mode === 'all'}
-							<ThemeIcon role="check" class="size-4 shrink-0" aria-hidden="true" />
-						{/if}
-					</button>
-				</div>
+				<RadioGroup.Root
+					class="gap-0.5"
+					aria-label={m.settings_mcp_tools_label()}
+					bind:value={() => mode, selectMode}
+				>
+					{#each [{ value: 'everyday', label: m.settings_mcp_tools_everyday() }, { value: 'all', label: m.settings_mcp_tools_everything() }] as option (option.value)}
+						<Label class={optionClass}>
+							<RadioGroup.Item value={option.value} />
+							<span>{option.label}</span>
+						</Label>
+					{/each}
+				</RadioGroup.Root>
 
 				<Separator class="my-2" />
 
@@ -202,9 +184,7 @@
 				</p>
 				<div class="grid max-h-60 gap-0.5 overflow-y-auto">
 					{#each MCP_OPTIONAL_TOOL_GROUPS as group (group)}
-						<Label
-							class="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm font-normal hover:bg-muted"
-						>
+						<Label class={optionClass}>
 							<Checkbox
 								checked={mode === 'groups' && pickedGroups.includes(group)}
 								onCheckedChange={() => toggleGroup(group)}

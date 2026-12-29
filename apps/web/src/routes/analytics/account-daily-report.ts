@@ -17,7 +17,10 @@ export function dailySeries({ days, metrics }: Pick<Report, 'days' | 'metrics'>)
 				from: date,
 				to: date,
 				label: labels[i]!,
-				values: value == null ? [] : [metric.unit === 'milliseconds' ? value / 60_000 : value]
+				values:
+					value == null || !Number.isFinite(value)
+						? []
+						: [metric.unit === 'milliseconds' ? value / 60_000 : value]
 			};
 		});
 		return { metric, bars };
@@ -25,7 +28,7 @@ export function dailySeries({ days, metrics }: Pick<Report, 'days' | 'metrics'>)
 }
 
 export function dailyReading(metric: Metric, value: number | undefined, compact = false) {
-	if (value == null) return NO_VALUE;
+	if (value == null || !Number.isFinite(value)) return NO_VALUE;
 	const count = compact ? formatCompactCount(value) : formatCount(value);
 	return metric.unit === 'milliseconds' ? m.common_min({ count }) : count;
 }

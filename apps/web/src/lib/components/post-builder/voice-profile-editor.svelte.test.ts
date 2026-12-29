@@ -2,7 +2,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { QueryClientProvider } from '@tanstack/svelte-query';
 import { page } from 'vitest/browser';
-import { openPostQueryKeys, type VoiceProfile } from '@openpost/query-catalog';
+import {
+	activityPublicationsInfiniteQueryOptions,
+	type VoiceProfile
+} from '@openpost/query-catalog';
+import { queryAPI } from '#lib/query/api.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { client } from '#lib/api/client.ts';
 import VoiceProfileEditor from './voice-profile-editor.svelte';
@@ -31,11 +35,13 @@ it('saves selected published writing and corrections against the original revisi
 			corrections: [{ original: 'Old', preferred: 'New' }]
 		}
 	};
-	const queryKey = openPostQueryKeys.publications.activity(
+	const { queryKey } = activityPublicationsInfiniteQueryOptions(
+		queryAPI,
 		workspaceId,
 		'published',
-		{ limit: 12, cursor: '' },
-		''
+		{
+			limit: 12
+		}
 	);
 	queryClient.setQueryData(queryKey, {
 		pages: [

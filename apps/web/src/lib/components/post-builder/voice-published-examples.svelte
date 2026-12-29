@@ -7,6 +7,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import SectionLoading from '#lib/components/section-loading.svelte';
 
@@ -83,9 +84,9 @@
 	{:else if posts.error}
 		<InlineNotice tone="error" message={m.activity_failed_posts()}>
 			{#snippet actions()}
-				<Button type="button" variant="outline" onclick={() => void posts.refetch()}
-					>{m.common_retry()}</Button
-				>
+				<Button type="button" variant="outline" onclick={() => void posts.refetch()}>
+					{m.common_retry()}
+				</Button>
 			{/snippet}
 		</InlineNotice>
 	{:else}
@@ -98,18 +99,18 @@
 					onclick={() =>
 						onPick(item.text, item.platforms.length === 1 ? item.platforms[0] : undefined)}
 				>
-					<span
-						class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-						title={item.label}
-					>
+					<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 						{#each item.platforms.slice(0, 3) as platform (platform)}
 							<PlatformIcon {platform} class="size-3.5 shrink-0" />
 						{/each}
-						<span class="truncate" dir="auto">{item.label}</span>
+						<TruncatedText text={item.label} />
 					</span>
-					<span class="line-clamp-3 min-w-0 wrap-anywhere whitespace-normal" dir="auto"
-						>{item.text}</span
+					<span
+						class="line-clamp-3 min-w-0 text-ui-start wrap-anywhere whitespace-normal"
+						dir="auto"
 					>
+						{item.text}
+					</span>
 				</button>
 			{:else}
 				<p class="p-3 text-sm text-muted-foreground">{m.voice_no_posts()}</p>
@@ -120,8 +121,10 @@
 				type="button"
 				variant="ghost"
 				disabled={posts.isFetchingNextPage}
-				onclick={() => void posts.fetchNextPage()}>{m.common_load_more()}</Button
+				onclick={() => void posts.fetchNextPage()}
 			>
+				{m.common_load_more()}
+			</Button>
 		{/if}
 	{/if}
 </div>

@@ -4,11 +4,12 @@ import { LivePreview, LivePreviewError } from './live-preview.svelte';
 function deferredRenderer() {
 	const calls: {
 		key: string;
+		signal: AbortSignal;
 		resolve: (value: string) => void;
 		reject: (cause: unknown) => void;
 	}[] = [];
-	const render = (key: string) =>
-		new Promise<string>((resolve, reject) => calls.push({ key, resolve, reject }));
+	const render = (key: string, signal: AbortSignal) =>
+		new Promise<string>((resolve, reject) => calls.push({ key, signal, resolve, reject }));
 	return { calls, render };
 }
 
@@ -44,6 +45,60 @@ describe('LivePreview', () => {
 		expect(preview.current).toBe('image abc');
 		expect(preview.pending).toBe(false);
 		preview.dispose();
+	});
+
+	it('keeps an instant undo visible when a superseded request resolves late', async () => {
+		const { calls, render } = deferredRenderer();
+		const preview = new LivePreview(render, { cacheSize: 1 });
+		preview.request('saved');
+		await vi.runOnlyPendingTimersAsync();
+		calls[0].resolve('original');
+		await vi.runOnlyPendingTimersAsync();
+		preview.request('edit');
+		await vi.runOnlyPendingTimersAsync();
+		preview.request('saved');
+		calls[1].resolve('obsolete');
+		await vi.runOnlyPendingTimersAsync();
+		expect(preview.current).toBe('original');
+		expect(preview.pending).toBe(false);
+		expect(calls).toHaveLength(2);
+	});
+
+	it('restarts invalidated media even under the same key and ignores the old completion', async () => {
+		const { calls, render } = deferredRenderer();
+		const preview = new LivePreview(render);
+		preview.request('cover');
+		await vi.runOnlyPendingTimersAsync();
+		preview.invalidate();
+		await vi.runOnlyPendingTimersAsync();
+		expect(calls).toHaveLength(2);
+		expect(calls[0].signal.aborted).toBe(true);
+		calls[0].resolve('old');
+		await vi.runOnlyPendingTimersAsync();
+		preview.request('cover');
+		await vi.runOnlyPendingTimersAsync();
+		expect(calls).toHaveLength(2);
+		expect(preview.current).toBeNull();
+		calls[1].resolve('new');
+		await vi.runOnlyPendingTimersAsync();
+		expect(preview.current).toBe('new');
+		preview.dispose();
+		expect(preview.current).toBeNull();
+	});
+
+	it('settles an independent render abort and continues with any queued change', async () => {
+		const { calls, render } = deferredRenderer();
+		const preview = new LivePreview(render);
+		preview.request('a');
+		await vi.runOnlyPendingTimersAsync();
+		preview.request('b');
+		calls[0].reject(new DOMException('Stopped', 'AbortError'));
+		await vi.runOnlyPendingTimersAsync();
+		expect(calls.map((call) => call.key)).toEqual(['a', 'b']);
+		calls[1].reject(new DOMException('Stopped', 'AbortError'));
+		await vi.runOnlyPendingTimersAsync();
+		expect(preview.pending).toBe(false);
+		expect(preview.error).toBeNull();
 	});
 
 	it('reuses recent results without rendering again', async () => {

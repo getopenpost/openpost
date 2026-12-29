@@ -14,6 +14,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatCount } from '#lib/format-number.ts';
 	import {
 		captureQueryMutationSession,
 		settleQueryMutationSession
@@ -21,7 +22,7 @@
 	import { formatFullTimestamp } from '#lib/relative-time.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import { number, priorities, sourceLabel, states } from './issues.ts';
+	import { priorities, sourceLabel, states } from './issues.ts';
 
 	let {
 		open = $bindable(false),
@@ -205,12 +206,12 @@
 					</div>
 					<dl class="grid min-w-0 gap-3 @xs:grid-cols-2">
 						{#if issue.source !== 'feedback'}
-							{@render metric(m.owner_issues_occurrences(), number(issue.occurrences))}
+							{@render metric(m.owner_issues_occurrences(), formatCount(issue.occurrences))}
 							{@render metric(
 								issue.source === 'diagnostic'
 									? m.owner_issues_installations()
 									: m.owner_issues_impact(),
-								issue.impact ? number(issue.impact) : '-'
+								issue.impact ? formatCount(issue.impact) : '-'
 							)}
 						{/if}
 						{@render metric(m.owner_issues_first(), formatFullTimestamp(issue.first_seen))}
@@ -226,8 +227,8 @@
 									class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 border-b py-2 text-xs wrap-anywhere tabular-nums"
 								>
 									<bdi>{release.version || m.owner_issues_unknown()}</bdi>
-									<span>{m.owner_issues_installations()} {number(release.impact)}</span>
-									<span>{m.owner_issues_occurrences()} {number(release.occurrences)}</span>
+									<span>{m.owner_issues_installations()} {formatCount(release.impact)}</span>
+									<span>{m.owner_issues_occurrences()} {formatCount(release.occurrences)}</span>
 								</div>
 							{/each}
 						</details>

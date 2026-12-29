@@ -9,6 +9,7 @@
 		queryMutationSessionIsCurrent
 	} from '#lib/query/authorization-boundary.ts';
 	import { client } from '#lib/api/client.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { showToast } from '#lib/toast.ts';
@@ -140,7 +141,9 @@
 				made = { url, until: reviewLinkExpiry(days), posts: ids.length };
 				// The link stays on screen when the browser refuses the copy.
 				await writeClipboardText(url).then(
-					() => showToast(m.publication_link_copied(), 'success'),
+					() => {
+						if (current() && open) showToast(m.publication_link_copied(), 'success');
+					},
 					() => {}
 				);
 				return;
@@ -154,7 +157,7 @@
 				'success'
 			);
 		} catch (cause) {
-			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
+			if (current()) error = toUserMessage(cause, m.review_failed());
 		} finally {
 			if (current()) busy = false;
 		}
@@ -173,9 +176,9 @@
 	}
 </script>
 
-<Button variant="outline" size="sm" onclick={show} disabled={!posts.length}
-	>{m.review_send()}</Button
->
+<Button variant="outline" size="sm" onclick={show} disabled={!posts.length}>
+	{m.review_send()}
+</Button>
 <Dialog.Root
 	bind:open={
 		() => open,
@@ -194,11 +197,9 @@
 	>
 		<Dialog.Header>
 			<Dialog.Title>{m.review_send()}</Dialog.Title>
-			<Dialog.Description
-				>{by === 'link' || made
-					? m.review_inbox_description()
-					: m.review_batch_description()}</Dialog.Description
-			>
+			<Dialog.Description>
+				{by === 'link' || made ? m.review_inbox_description() : m.review_batch_description()}
+			</Dialog.Description>
 		</Dialog.Header>
 		{#if made}
 			<ReviewLinkReady {...made} />
@@ -230,16 +231,18 @@
 							/>
 						{:else if !team.error}
 							<p class="text-sm">{m.review_batch_no_clients()}</p>
-							<Button variant="outline" href={resolveAppPath('/settings?tab=members')}
-								>{m.review_batch_invite()}</Button
-							>
+							<Button variant="outline" href={resolveAppPath('/settings?tab=members')}>
+								{m.review_batch_invite()}
+							</Button>
 						{/if}
 					{/if}
 					{#if skipped}<p class="text-sm text-muted-foreground">{m.review_batch_skipped()}</p>{/if}
-					{#if overLimit}<InlineNotice
+					{#if overLimit}
+						<InlineNotice
 							tone="warning"
 							message={m.review_batch_limit({ limit: BATCH_REVIEW_LIMIT, count: overLimit })}
-						/>{/if}
+						/>
+					{/if}
 					<ul class="divide-y border-y">
 						{#each posts as post (post.id)}
 							<li
@@ -256,14 +259,16 @@
 									class="shrink-0"
 									aria-label={m.media_upload_remove({ name: post.label || post.id })}
 									onclick={() => removePost(post.id)}
-									disabled={busy}><ThemeIcon role="close" class="size-4" /></Button
+									disabled={busy}
 								>
+									<ThemeIcon role="close" class="size-4" />
+								</Button>
 							</li>
 						{/each}
 					</ul>
 					{#if clients.length || linksAllowed}
-						<label class="grid min-w-0 gap-1.5 text-sm font-medium"
-							>{m.review_note()}
+						<label class="grid min-w-0 gap-1.5 text-sm font-medium">
+							{m.review_note()}
 							<Textarea
 								bind:value={note}
 								placeholder={m.common_optional()}
@@ -278,15 +283,17 @@
 							type="button"
 							variant="outline"
 							onclick={() => removePost(blockedId)}
-							disabled={busy}>{m.review_batch_remove_blocked()}</Button
+							disabled={busy}
 						>
+							{m.review_batch_remove_blocked()}
+						</Button>
 					{/if}
 				</div>
 				{#if clients.length || linksAllowed}
 					<Dialog.Footer class="shrink-0">
-						<Button type="button" variant="outline" onclick={() => (open = false)} disabled={busy}
-							>{m.common_cancel()}</Button
-						>
+						<Button type="button" variant="outline" onclick={() => (open = false)} disabled={busy}>
+							{m.common_cancel()}
+						</Button>
 						<Button type="submit" disabled={busy || !canSend}>
 							{busy
 								? m.common_loading()

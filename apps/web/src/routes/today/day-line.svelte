@@ -1,6 +1,7 @@
 <!-- The day as a line. Wide screens read it from left to right, phones from top to bottom. -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { parseDate } from '@internationalized/date';
 	import type { Today } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
@@ -47,9 +48,9 @@
 		requiresReview: boolean;
 		randomDelay: number;
 		/** A post with a time gets another one. */
-		onmove: (publication: Publication, at: string, label: string) => void;
+		onmove: (publication: Publication, at: string, label: string) => Promise<void>;
 		/** A draft gets its first time. */
-		onplace: (draft: Publication, at: string, label: string) => void;
+		onplace: (draft: Publication, at: string, label: string) => Promise<void>;
 		onwrite: (date: string, time: string) => void;
 	} = $props();
 
@@ -67,7 +68,27 @@
 	let slotsWanted = $state(false);
 
 	const vertical = $derived(width > 0 && width < 640);
-	const days = $derived(today.days ?? []);
+	// A move is local to this line until confirmed. A failed save must not leave
+	// a tentative time in the cache or make a draft look ready to schedule.
+	const pending = new SvelteMap<string, string>();
+	const days = $derived.by(() => {
+		const days = today.days ?? [];
+		if (!pending.size) return days;
+		return days.map((day) => {
+			const posts = [...(day.posts ?? [])];
+			for (const draft of today.drafts ?? []) {
+				const at = Date.parse(pending.get(draft.id) ?? '');
+				if (at >= Date.parse(day.starts_at) && at < Date.parse(day.ends_at)) posts.push(draft);
+			}
+			return {
+				...day,
+				posts: posts.map((post) => {
+					const at = pending.get(post.id);
+					return at ? { ...post, scheduled_at: at } : post;
+				})
+			};
+		});
+	});
 	const day = $derived(days[shown] ?? days[0]);
 	const context = $derived({
 		timeZone: today.timezone,
@@ -83,8 +104,13 @@
 			now
 		)
 	);
-	const stops = $derived(day ? dayStops(day, context, next) : []);
-	const drafts = $derived(today.drafts ?? []);
+	const stops = $derived.by(() => {
+		const stops = day ? dayStops(day, context, next) : [];
+		for (const stop of stops)
+			if (stop.kind === 'post' && pending.has(stop.item.id)) stop.item.movable = false;
+		return stops;
+	});
+	const drafts = $derived((today.drafts ?? []).filter(({ id }) => !pending.has(id)));
 	const isToday = $derived(shown === 0);
 	const nowMinutes = $derived(workspaceClock(today.timezone, new Date(now)).minutes);
 	const start = $derived(
@@ -115,7 +141,9 @@
 			(a, b) => Number(stops[a].kind === 'free') - Number(stops[b].kind === 'free') || a - b
 		);
 		const lanes = rows(order.map((index) => boxes[index]));
-		return boxes.map((box, index) => ({ ...box, row: lanes[order.indexOf(index)] }));
+		const byStop: number[] = [];
+		order.forEach((index, position) => (byStop[index] = lanes[position]));
+		return boxes.map((box, index) => ({ ...box, row: byStop[index] }));
 	});
 	const height = $derived(
 		Math.max(
@@ -171,6 +199,9 @@
 		return { day: date, minutes, at, label: formatClockTime(at, today.timezone) };
 	}
 
+	const freeMinutes = $derived(
+		stops.flatMap((stop) => (stop.kind === 'free' ? [stop.minutes] : []))
+	);
 	const drag = new CalendarDrag({
 		resolve: (item, point) => {
 			const box = line?.getBoundingClientRect();
@@ -180,9 +211,8 @@
 				: Math.max(box.top - point.y, point.y - box.bottom);
 			if (away > (vertical ? 24 : REACH / 4)) return null;
 			const at = along(point, box) - grab;
-			const free = stops.flatMap((stop) => (stop.kind === 'free' ? [stop.minutes] : []));
 			const reach = Math.abs(minutesAt(anchors, at + 14) - minutesAt(anchors, at - 14)) / 2;
-			return target(snap(minutesAt(anchors, at), free, reach), item);
+			return target(snap(minutesAt(anchors, at), freeMinutes, reach), item);
 		},
 		step: (item, from, key) => {
 			const way = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
@@ -195,12 +225,7 @@
 			}
 			return from;
 		},
-		drop: (item, { at, label }) => {
-			const draft = drafts.find(({ id }) => `draft:${id}` === item.key);
-			if (draft) return onplace(draft, at, label);
-			const stop = stops.find(({ key }) => key === item.key);
-			if (stop?.kind === 'post') onmove(stop.post.publication, at, label);
-		},
+		drop: (item, target) => void drop(item, target),
 		chip: (key) =>
 			document.querySelector<HTMLElement>(`[data-day-key="${CSS.escape(key)}"]`) ??
 			document.querySelector<HTMLElement>(
@@ -209,6 +234,20 @@
 		scroller: () => line?.closest<HTMLElement>('[data-shell-scroll], main') ?? undefined
 	});
 	onDestroy(() => drag.destroy());
+
+	async function drop(item: CalendarItem, { at, label }: MoveTarget) {
+		if (pending.has(item.id)) return;
+		const draft = drafts.find(({ id }) => `draft:${id}` === item.key);
+		const stop = stops.find(({ key }) => key === item.key);
+		const post = draft ?? (stop?.kind === 'post' ? stop.post.publication : undefined);
+		if (!post) return;
+		pending.set(item.id, at);
+		try {
+			await (draft ? onplace : onmove)(post, at, label);
+		} finally {
+			pending.delete(item.id);
+		}
+	}
 
 	function press(event: PointerEvent, item: CalendarItem, stop?: Stop) {
 		const box = line?.getBoundingClientRect();
@@ -283,6 +322,10 @@
 			{now}
 			{drag}
 			entries={() => commands.menu(stop.post)}
+			onkeys={(event) => {
+				if (!drag.item && event.altKey) anchors = measure();
+				drag.keydown(event, stop.item);
+			}}
 			onpress={(event) => press(event, stop.item, stop)}
 		/>
 	{/if}
@@ -330,9 +373,9 @@
 					{/each}
 					{#if nowIndex === stops.length}{@render nowRow()}{/if}
 					{#if drag.target}
-						<span class="marker" style:top={`${markerPlace}px`} aria-hidden="true"
-							><span>{drag.target.label}</span></span
-						>
+						<span class="marker" style:top={`${markerPlace}px`} aria-hidden="true">
+							<span>{drag.target.label}</span>
+						</span>
 					{/if}
 				{:else if width}
 					<span class="track" aria-hidden="true"></span>
@@ -351,8 +394,10 @@
 							class:hidden={(isToday && covered(x, placeOf(scale, nowMinutes))) ||
 								(drag.target && covered(x, markerPlace))}
 							style:left={`${x}px`}
-							aria-hidden="true">{formatClockHour(hour)}</span
+							aria-hidden="true"
 						>
+							{formatClockHour(hour)}
+						</span>
 					{/each}
 					{#each stops as stop, index (stop.key)}
 						{@const place = places[index]}
@@ -374,14 +419,14 @@
 						</div>
 					{/each}
 					{#if isToday}
-						<span class="now" style:left={`${placeOf(scale, nowMinutes)}px`}
-							><span>{formatClockTime(new Date(now), today.timezone)}</span></span
-						>
+						<span class="now" style:left={`${placeOf(scale, nowMinutes)}px`}>
+							<span>{formatClockTime(new Date(now), today.timezone)}</span>
+						</span>
 					{/if}
 					{#if drag.target}
-						<span class="marker" style:left={`${markerPlace}px`} aria-hidden="true"
-							><span>{drag.target.label}</span></span
-						>
+						<span class="marker" style:left={`${markerPlace}px`} aria-hidden="true">
+							<span>{drag.target.label}</span>
+						</span>
 					{/if}
 				{/if}
 			</div>

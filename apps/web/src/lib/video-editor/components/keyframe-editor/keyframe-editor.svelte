@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	/**
 	 * The keyframe editor shared by the Edit timeline, the Color page and
 	 * compositions: a sheet (property column plus lanes), a value graph, or
@@ -72,6 +73,8 @@
 	import EasingPopover from './easing-popover.svelte';
 	import { KeyframeEditorStore, KEYFRAME_ZOOM_RANGE } from './keyframe-editor-store.svelte';
 	import type { KeyframeRow } from './keyframe-rows';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		host,
@@ -416,7 +419,6 @@
 		if (event.button !== 0) return;
 		const target = event.currentTarget;
 		if (!(target instanceof HTMLElement)) return;
-		target.setPointerCapture(event.pointerId);
 		const rect = target.getBoundingClientRect();
 		const seek = (clientX: number) => {
 			const frame = Math.round(xToRelative(clientX - rect.left));
@@ -424,14 +426,7 @@
 		};
 		seek(event.clientX);
 		const move = (moveEvent: PointerEvent) => seek(moveEvent.clientX);
-		const up = () => {
-			target.removeEventListener('pointermove', move);
-			target.removeEventListener('pointerup', up);
-			target.removeEventListener('pointercancel', up);
-		};
-		target.addEventListener('pointermove', move);
-		target.addEventListener('pointerup', up);
-		target.addEventListener('pointercancel', up);
+		pointerDrag.start(event, { move });
 	}
 
 	function toggleRecord(): void {

@@ -107,6 +107,71 @@ function recorded(answers: (ChatAnswer | Error)[]) {
 }
 
 describe('a conversation with an open editor', () => {
+	it('keeps the new question and request when cleared project facts arrive late', async () => {
+		const { editor } = wordEditor();
+		const old = Promise.withResolvers<string>();
+		vi.spyOn(editor, 'facts').mockReturnValueOnce(old.promise);
+		const { ask, sent } = recorded([
+			answer('', [call('q', 'ask', { question: 'Which logo?' })]),
+			answer('Done.')
+		]);
+		const chat = new EditorConversation({ editor, ask });
+		const previous = chat.send('Old request');
+		chat.clear();
+		const next = chat.send('Add the logo');
+		await vi.waitFor(() => expect(chat.question?.text).toBe('Which logo?'));
+		old.resolve('Old context');
+		await previous;
+		expect(chat.question?.text).toBe('Which logo?');
+		chat.question!.answer('Blue');
+		await next;
+		expect(sent[1]?.messages[0]?.content).toBe('Add the logo');
+		expect(sent[1]?.context).toBe('Selected: Title');
+	});
+
+	it('does not replay the previous request when the new context cannot load', async () => {
+		const { editor } = wordEditor();
+		const { ask, sent } = recorded([answer('Done.')]);
+		const chat = new EditorConversation({ editor, ask });
+		await chat.send('First');
+		vi.spyOn(editor, 'facts').mockRejectedValueOnce(new Error('Unavailable'));
+		await chat.send('Second');
+		expect(chat.canRetry(chat.turns[1]!)).toBe(false);
+		await chat.retry();
+		expect(sent).toHaveLength(1);
+	});
+
+	it('does not apply an approved cut after Stop, even in the same tick', async () => {
+		const { editor, state } = wordEditor(['a', 'b', 'c']);
+		const { ask } = recorded([answer('', [call('cut', 'video_edit', { words: ['a'] })])]);
+		const chat = new EditorConversation({ editor, ask });
+		const done = chat.send('Keep the intro');
+		await vi.waitFor(() => expect(chat.question?.choices[0]).toBe('Go ahead'));
+		chat.question!.answer('Go ahead');
+		chat.stop();
+		await done;
+		expect(state.words).toEqual(['a', 'b', 'c']);
+		expect(chat.turns[0]?.state).toBe('stopped');
+	});
+
+	it('ignores a second answer to an earlier question', async () => {
+		const { editor } = wordEditor();
+		const { ask } = recorded([
+			answer('', [call('a', 'ask', { question: 'One?' }), call('b', 'ask', { question: 'Two?' })]),
+			answer('Done.')
+		]);
+		const chat = new EditorConversation({ editor, ask });
+		const done = chat.send('Ask twice');
+		await vi.waitFor(() => expect(chat.question?.text).toBe('One?'));
+		const first = chat.question!;
+		first.answer('Yes');
+		await vi.waitFor(() => expect(chat.question?.text).toBe('Two?'));
+		first.answer('No');
+		expect(chat.question?.text).toBe('Two?');
+		chat.stop();
+		await done;
+	});
+
 	it('plays a request in Portuguese: edit, result to the model, answer, undo', async () => {
 		const { editor, state } = wordEditor();
 		const { ask, sent } = recorded([
@@ -303,6 +368,21 @@ describe('a conversation with an open editor', () => {
 });
 
 describe('the answer stream', () => {
+	it('stops at the terminal event and releases the stream', async () => {
+		const source = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(
+					new TextEncoder().encode('{"type":"done"}\n{"type":"text","text":"late"}\n')
+				);
+				controller.close();
+			}
+		});
+		const onText = vi.fn();
+		await readChatAnswer(source, onText);
+		expect(source.locked).toBe(false);
+		expect(onText).not.toHaveBeenCalled();
+	});
+
 	const stream = (text: string, size = 7) =>
 		new ReadableStream<Uint8Array>({
 			start(controller) {

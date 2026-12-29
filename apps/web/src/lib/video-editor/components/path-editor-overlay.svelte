@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import type { ShapePathVertex, TimelineItem } from '#lib/video-editor/project/types.ts';
@@ -26,6 +27,8 @@
 		reversePathVertices,
 		rotateClosedPathStart
 	} from '#lib/video-editor/shapes/path-edit.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		item,
@@ -181,7 +184,8 @@
 	}
 
 	function addVertex(event: PointerEvent): void {
-		if (!drawing || event.target !== svg) return;
+		if (event.button !== 0 || !drawing || event.target !== svg) return;
+		pointerDrag.cancel();
 		event.preventDefault();
 		const start = normalizedPoint(localPoint(event));
 		pendingVertex = {
@@ -190,9 +194,8 @@
 			outHandle: [0, 0],
 			tangentMode: 'corner'
 		};
-		const pointerId = event.pointerId;
 		const move = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId || !pendingVertex) return;
+			if (!pendingVertex) return;
 			const current = normalizedPoint(localPoint(next));
 			const handle: [number, number] = [current[0] - start[0], current[1] - start[1]];
 			pendingVertex = {
@@ -203,27 +206,15 @@
 			};
 		};
 		const finish = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId || !pendingVertex) return;
+			if (!pendingVertex) return;
 			move(next);
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', finish);
-			window.removeEventListener('pointercancel', cancel);
 			const vertex = pendingVertex;
 			pendingVertex = null;
 			const vertices = [...storedVertices, vertex];
 			selectVertices([vertices.length - 1], vertices.length - 1);
 			commitTopology({ pathVertices: vertices, pathClosed: false });
 		};
-		const cancel = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', finish);
-			window.removeEventListener('pointercancel', cancel);
-			pendingVertex = null;
-		};
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', finish);
-		window.addEventListener('pointercancel', cancel);
+		pointerDrag.start(event, { move, commit: finish, cancel: () => (pendingVertex = null) });
 	}
 
 	function finishDrawing(closed: boolean): void {
@@ -256,33 +247,19 @@
 		event: PointerEvent,
 		update: (point: [number, number], event: PointerEvent) => ShapePathVertex[]
 	): void {
+		if (event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const pointerId = event.pointerId;
 		const move = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
 			draftVertices = update(normalizedPoint(localPoint(next)), next);
 		};
 		const finish = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
 			move(next);
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', finish);
-			window.removeEventListener('pointercancel', cancel);
 			const vertices = draftVertices;
 			draftVertices = null;
 			if (vertices) commitGeometry(vertices);
 		};
-		const cancel = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', finish);
-			window.removeEventListener('pointercancel', cancel);
-			draftVertices = null;
-		};
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', finish);
-		window.addEventListener('pointercancel', cancel);
+		pointerDrag.start(event, { move, commit: finish, cancel: () => (draftVertices = null) });
 	}
 
 	function startVertex(event: PointerEvent, index: number): void {
@@ -564,8 +541,10 @@
 					stroke-width="18"
 					vector-effect="non-scaling-stroke"
 					class="cursor-copy"
-					ondblclick={insertOnPath}><title>{m.video_editor_path_insert_hint()}</title></path
+					ondblclick={insertOnPath}
 				>
+					<title>{m.video_editor_path_insert_hint()}</title>
+				</path>
 			{/if}
 		{/if}
 
@@ -709,8 +688,10 @@
 						class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
 						aria-pressed={drawing}
 						disabled={!drawing && !canEnterPenMode}
-						onclick={() => setPathToolMode('pen')}>{m.video_editor_path_pen_mode()}</button
+						onclick={() => setPathToolMode('pen')}
 					>
+						{m.video_editor_path_pen_mode()}
+					</button>
 				{/snippet}
 			</Tip>
 			<Tip
@@ -724,18 +705,24 @@
 						type="button"
 						class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
 						aria-pressed={!drawing}
-						onclick={() => setPathToolMode('edit')}>{m.common_edit()}</button
+						onclick={() => setPathToolMode('edit')}
 					>
+						{m.common_edit()}
+					</button>
 				{/snippet}
 			</Tip>
 		{/if}
 		{#if drawing}
-			{#if !mustClose}<button
+			{#if !mustClose}
+				<button
 					type="button"
 					class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
 					disabled={storedVertices.length < 2}
-					onclick={() => finishDrawing(false)}>{m.video_editor_path_finish_open()}</button
-				>{/if}
+					onclick={() => finishDrawing(false)}
+				>
+					{m.video_editor_path_finish_open()}
+				</button>
+			{/if}
 			<Tip
 				label={m.video_editor_path_finish_closed()}
 				hint={toolbarContext === 'mask' ? m.video_editor_path_draw_hint() : ''}
@@ -747,8 +734,10 @@
 						type="button"
 						class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
 						disabled={storedVertices.length < 3}
-						onclick={() => finishDrawing(true)}>{m.video_editor_path_finish_closed()}</button
+						onclick={() => finishDrawing(true)}
 					>
+						{m.video_editor_path_finish_closed()}
+					</button>
 				{/snippet}
 			</Tip>
 		{:else}
@@ -760,8 +749,9 @@
 							type="button"
 							class="flex size-7 items-center justify-center rounded hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
 							aria-label={m.common_more_actions()}
-							><ThemeIcon role="more-horizontal" class="size-3.5" /></button
 						>
+							<ThemeIcon role="more-horizontal" class="size-3.5" />
+						</button>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content
@@ -785,27 +775,33 @@
 					{/if}
 					<DropdownMenu.Item
 						disabled={selectedIndex === null || topologyLocked}
-						onSelect={insertAfterSelected}>{m.video_editor_path_add_point()}</DropdownMenu.Item
+						onSelect={insertAfterSelected}
 					>
-					{#if toolbarContext === 'path'}<DropdownMenu.Item
-							disabled={!canDeleteSelected}
-							onSelect={removeSelected}>{m.video_editor_path_delete_point()}</DropdownMenu.Item
-						>{/if}
+						{m.video_editor_path_add_point()}
+					</DropdownMenu.Item>
+					{#if toolbarContext === 'path'}
+						<DropdownMenu.Item disabled={!canDeleteSelected} onSelect={removeSelected}>
+							{m.video_editor_path_delete_point()}
+						</DropdownMenu.Item>
+					{/if}
 					<DropdownMenu.Separator />
-					<DropdownMenu.Item disabled={selectedIndices.length === 0} onSelect={keySelectedVertices}
-						>{m.video_editor_path_key_selected()}</DropdownMenu.Item
-					>
-					<DropdownMenu.Item disabled={storedVertices.length === 0} onSelect={keyAllVertices}
-						>{m.video_editor_path_key_all()}</DropdownMenu.Item
-					>
+					<DropdownMenu.Item disabled={selectedIndices.length === 0} onSelect={keySelectedVertices}>
+						{m.video_editor_path_key_selected()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item disabled={storedVertices.length === 0} onSelect={keyAllVertices}>
+						{m.video_editor_path_key_all()}
+					</DropdownMenu.Item>
 					<DropdownMenu.CheckboxItem
 						checked={showAllLanes}
 						onCheckedChange={(checked) => pathVertexSelectionStore.setShowAll(item.id, checked)}
-						>{m.video_editor_path_show_all_lanes()}</DropdownMenu.CheckboxItem
 					>
-					{#if topologyLocked}<DropdownMenu.Separator /><DropdownMenu.Item onSelect={clearPathKeys}
-							>{m.video_editor_path_clear_keys()}</DropdownMenu.Item
-						>{/if}
+						{m.video_editor_path_show_all_lanes()}
+					</DropdownMenu.CheckboxItem>
+					{#if topologyLocked}
+						<DropdownMenu.Separator /><DropdownMenu.Item onSelect={clearPathKeys}>
+							{m.video_editor_path_clear_keys()}
+						</DropdownMenu.Item>
+					{/if}
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		{/if}

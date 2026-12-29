@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { onDestroy } from 'svelte';
 	import AppSelect, { type AppSelectOption } from '#lib/components/app-select.svelte';
 	import { ScrubField } from '#lib/components/editor-density/index.ts';
@@ -22,6 +23,8 @@
 	import { easingLabel } from './keyframe-editor/easing-labels';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		itemId,
@@ -110,11 +113,11 @@
 		point: SpeedRampPoint,
 		event: PointerEvent & { currentTarget: HTMLButtonElement }
 	): void {
-		if (event.button !== 0 || !item) return;
+		if (event.button !== 0 || drag || !item) return;
 		event.preventDefault();
 		event.stopPropagation();
 		event.currentTarget.focus();
-		event.currentTarget.setPointerCapture(event.pointerId);
+		pointerDrag.start(event, { move: moveDrag, commit: finishDrag, cancel: cancelDrag });
 		drag = {
 			pointId: point.id,
 			item,
@@ -131,7 +134,8 @@
 			cancelDrag();
 			return;
 		}
-		const bounds = drag.target.parentElement!.getBoundingClientRect();
+		const bounds = drag.target.parentElement?.getBoundingClientRect();
+		if (!bounds?.width || !bounds.height) return cancelDrag();
 		const x = ((event.clientX - bounds.left) / bounds.width) * 200;
 		const y = ((event.clientY - bounds.top) / bounds.height) * 50;
 		const range = speedPointSourceFrameRange(drag.item, drag.pointId);
@@ -147,10 +151,8 @@
 		};
 	}
 	function cancelDrag(): void {
-		const current = drag;
 		drag = null;
-		if (current?.target.hasPointerCapture(current.pointerId))
-			current.target.releasePointerCapture(current.pointerId);
+		pointerDrag.cancel();
 	}
 	function finishDrag(event: PointerEvent): void {
 		if (!drag || drag.pointerId !== event.pointerId) return;
@@ -233,9 +235,9 @@
 
 <div class="space-y-1.5 px-2 py-1.5" data-testid="speed-ramp-editor">
 	<div class="flex items-center justify-between gap-2">
-		<span class="text-xs font-medium text-[var(--video-editor-muted)]"
-			>{m.video_editor_clip_speed_curve()}</span
-		>
+		<span class="text-xs font-medium text-[var(--video-editor-muted)]">
+			{m.video_editor_clip_speed_curve()}
+		</span>
 		<button
 			type="button"
 			class="inline-flex h-6 items-center gap-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-xs font-medium text-[var(--video-editor-muted)] hover:border-[var(--video-editor-focus-border)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-35"
@@ -284,16 +286,12 @@
 					<button
 						onpointerdown={(event: PointerEvent & { currentTarget: HTMLButtonElement }) =>
 							startDrag(point, event)}
-						onpointermove={moveDrag}
 						onkeydown={(event: KeyboardEvent) => pointKey(point, event)}
 						type="button"
 						aria-label={pointLabel(index)}
 						class="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none place-items-center rounded focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 						style:left={`${sourceX(point.sourceFrame) / 2}%`}
 						style:top={`${speedY(point.speed) * 2}%`}
-						onpointerup={finishDrag}
-						onpointercancel={cancelDrag}
-						onlostpointercapture={cancelDrag}
 					>
 						<span
 							class="size-1.5 rounded-full border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe)]"

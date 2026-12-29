@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import { Button } from '@openpost/ui/components/button';
@@ -30,7 +29,6 @@
 	let loading = $state(false);
 	let error = $state('');
 	let query = $state<string | null>(null);
-	let request: AbortController | undefined;
 	const native = $derived(
 		account && ['bluesky', 'mastodon', 'linkedin'].includes(account.platform)
 	);
@@ -38,7 +36,6 @@
 		const text = query;
 		const destination = account;
 		const workspace = workspaceId;
-		request?.abort();
 		matches = [];
 		error = '';
 		if (!native || !destination || text === null || text.trim().replace(/^@/, '').length < 2) {
@@ -46,7 +43,6 @@
 			return;
 		}
 		const controller = new AbortController();
-		request = controller;
 		loading = true;
 		const timer = setTimeout(async () => {
 			try {
@@ -68,14 +64,14 @@
 			controller.abort();
 		};
 	});
-	onDestroy(() => request?.abort());
 </script>
 
 <div class="space-y-2">
-	<div class="flex items-center justify-between gap-2">
-		<Label for={id}>{label}</Label>
-		{#if value.target}<span class="text-xs text-muted-foreground">{m.saved_mentions_native()}</span
-			>{/if}
+	<div class="flex flex-wrap items-center justify-between gap-2">
+		<Label for={id} class="min-w-0 leading-snug wrap-anywhere">{label}</Label>
+		{#if value.target}
+			<span class="text-xs text-muted-foreground">{m.saved_mentions_native()}</span>
+		{/if}
 	</div>
 	<Input
 		{id}
@@ -86,9 +82,11 @@
 			onchange({ ...value, text: query, target: undefined });
 		}}
 	/>
-	{#if loading}<p class="text-xs text-muted-foreground" role="status">
+	{#if loading}
+		<p class="text-xs text-muted-foreground" role="status">
 			{m.editor_searching()}
-		</p>{/if}
+		</p>
+	{/if}
 	{#if error}<p class="text-xs text-destructive" role="status">{error}</p>{/if}
 	{#if matches.length}
 		<div class="space-y-1" aria-label={m.common_mentions()}>
@@ -96,7 +94,7 @@
 				<Button
 					multiline
 					variant="ghost"
-					class="h-auto min-h-11 w-full justify-start text-start"
+					class="w-full justify-start text-start"
 					onclick={() => {
 						const target = nativeMentionTarget(candidate.target);
 						if (!target) return;
@@ -104,12 +102,13 @@
 						query = null;
 						matches = [];
 					}}
-					><span class="min-w-0 truncate"
-						>{candidate.label}{#if candidate.detail}<span class="ms-2 text-muted-foreground"
-								>{candidate.detail}</span
-							>{/if}</span
-					></Button
 				>
+					<span dir="auto" class="min-w-0 text-ui-start wrap-anywhere">
+						{candidate.label}{#if candidate.detail}
+							<span class="ms-2 text-muted-foreground">{candidate.detail}</span>
+						{/if}
+					</span>
+				</Button>
 			{/each}
 		</div>
 	{/if}

@@ -88,3 +88,31 @@ describe('OpenPost Image Editor command history', () => {
 		expect(history.estimatedSizeBytes).toBe(32);
 	});
 });
+
+it('keeps the original redo state when callers mutate the value returned by a command', () => {
+	const history = new EditorHistory<{ x: number }>(structuredClone);
+	const moved = history.execute(
+		{ x: 0 },
+		{ label: 'Move', apply: () => ({ x: 2 }), revert: () => ({ x: 0 }) }
+	);
+	moved.x = 3;
+	expect(history.redo(history.undo(moved))).toEqual({ x: 2 });
+});
+
+it('keeps an undo boundary after branching from a recent shared gesture', () => {
+	const history = new EditorHistory<number>(structuredClone);
+	history.checkpointShared('Drag', 0, 1, 16, 'drag');
+	history.checkpointShared('Resize', 1, 2, 16);
+	const restored = history.undo(2);
+	history.checkpointShared('Drag', restored, 3, 16, 'drag');
+	expect(history.undo(3)).toBe(1);
+});
+
+it('does not let invalid shared byte estimates disable the budget', () => {
+	const history = new EditorHistory<number>(structuredClone, 10, Object.is, 24);
+	history.checkpointShared('a', 0, 1, NaN);
+	history.checkpointShared('b', 1, 2, 20);
+	history.checkpointShared('c', 2, 3, 20);
+	expect(history.entryCount).toBe(1);
+	expect(history.estimatedSizeBytes).toBe(20);
+});

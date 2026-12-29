@@ -70,7 +70,7 @@ export function normalizeBrowserFailure(
 ): NormalizedBrowserFailure | null {
 	const text = `${name} ${message}`;
 	if (CHUNK_LOAD_SIGNALS.some((signal) => text.includes(signal))) return null;
-	const frames = firstPartyFrames(stack, appOrigin);
+	const frames = parseFirstPartyFrames(stack, appOrigin);
 	const first = frames[0];
 	let location = first ? `${first.module}:${first.line}` : safeOperation(routePath);
 	if (first?.column) location += `:${first.column}`;
@@ -124,13 +124,13 @@ export async function maybeReportBrowserFailure(
 	}
 }
 
-function firstPartyFrames(
+function parseFirstPartyFrames(
 	stack: string | undefined,
 	appOrigin: string | undefined
 ): NonNullable<NormalizedBrowserFailure['frames']> {
-	if (!stack) return [];
+	if (typeof stack !== 'string') return [];
 	const frames: NonNullable<NormalizedBrowserFailure['frames']> = [];
-	for (const line of stack.split('\n')) {
+	for (const line of stack.slice(0, 64 * 1024).split('\n')) {
 		if (!/^\s*at\s/.test(line) && !/^[A-Za-z0-9_.$<>]*@/.test(line)) continue;
 		const location = appRelativeLocation(line, appOrigin);
 		if (!location) continue;
@@ -148,25 +148,16 @@ function firstPartyFrames(
 }
 
 function appRelativeLocation(line: string, appOrigin: string | undefined): string | null {
-	// Capture the script path and an optional :line[:col] suffix. The path
-	// match stops before query strings, fragments, and closing parens; the
-	// suffix is parsed separately because URL parsers keep :line:col as path.
-	const match = /((?:https?:\/\/|\/)[^\s)]*?\.js)((?::\d+){1,2})?/.exec(line);
+	// Read a whole V8 or Firefox/Safari callsite, never a URL embedded in prose.
+	const match =
+		/^(?:at (?:async )?(?:[^(]*\()?|[\w.$<>]*@)(https?:\/\/[^/\s)]+)?(\/_app\/immutable\/(?:chunks|nodes|entry)\/[\w.-]+\.js)(?:[?#][^\s)]*?)?(:\d{1,9}(?::\d{1,9})?)\)?$/.exec(
+			line.trim()
+		);
 	if (!match) return null;
-	let path = match[1];
-	if (/^https?:\/\//.test(path)) {
-		try {
-			const url = new URL(path);
-			if (!appOrigin || url.origin !== appOrigin) return null;
-			path = url.pathname;
-		} catch {
-			return null;
-		}
-	}
-	path = path.split('?')[0].split('#')[0];
-	if (!path.startsWith('/_app/immutable/')) return null;
-	const candidate = `${path}${match[2] ?? ''}`.slice(0, 160);
-	return /^[A-Za-z0-9_/.:-]{1,160}$/.test(candidate) ? candidate : null;
+	const [, origin, path, position] = match;
+	if (origin && origin !== appOrigin) return null;
+	const location = path + position;
+	return location.length <= 160 ? location : null;
 }
 
 function safeOperation(routePath: string): string | null {

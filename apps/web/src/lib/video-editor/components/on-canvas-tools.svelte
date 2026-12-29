@@ -1,6 +1,6 @@
 <!-- Direct crop, anchor, text, and motion-path editing over the preview. -->
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		CropSettings,
@@ -49,6 +49,8 @@
 	import PathEditorOverlay from './path-editor-overlay.svelte';
 	import MaskEditorOverlay from './mask-editor-overlay.svelte';
 	import CornerPinOverlay from './corner-pin-overlay.svelte';
+
+	const pointerDrag = createPointerDrag();
 
 	type CanvasTool =
 		| 'transform'
@@ -125,7 +127,6 @@
 	let screenScale = $state(1);
 	let cancellingText = false;
 	let previousItemId = '';
-	let cancelActiveGesture: (() => void) | null = null;
 
 	const transform = $derived(draftTransform ?? item.transform ?? {});
 	const width = $derived(Math.max(MIN_TRANSFORM_SIZE, transform.width ?? canvasWidth));
@@ -237,8 +238,6 @@
 		return () => observer.disconnect();
 	});
 
-	onDestroy(() => cancelActiveGesture?.());
-
 	function canvasPoint(event: PointerEvent): Point {
 		const rect = root?.getBoundingClientRect();
 		if (!rect || rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
@@ -270,7 +269,7 @@
 	}
 
 	function cancelDrafts(): void {
-		cancelActiveGesture?.();
+		pointerDrag.cancel();
 		draftTransform = null;
 		draftCrop = null;
 		motionDraft = null;
@@ -291,59 +290,18 @@
 		oncommit: () => void,
 		oncancel: () => void
 	): void {
+		if (event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const pointerId = event.pointerId;
-		const pointerTarget = event.currentTarget instanceof Element ? event.currentTarget : null;
-		let finished = false;
-		const move = (next: PointerEvent) => {
-			if (next.pointerId !== pointerId) return;
-			onmove(canvasPoint(next), next);
-		};
-		const cleanup = () => {
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', end);
-			window.removeEventListener('pointercancel', cancel);
-			window.removeEventListener('keydown', keydown);
-			pointerTarget?.removeEventListener('lostpointercapture', lostCapture);
-			if (pointerTarget?.hasPointerCapture(pointerId))
-				pointerTarget.releasePointerCapture(pointerId);
-			if (cancelActiveGesture === cancelGesture) cancelActiveGesture = null;
-		};
-		const end = (next: PointerEvent) => {
-			if (finished || next.pointerId !== pointerId) return;
-			finished = true;
-			onmove(canvasPoint(next), next);
-			cleanup();
-			oncommit();
-		};
-		const cancel = (next?: PointerEvent) => {
-			if (finished || (next && next.pointerId !== pointerId)) return;
-			finished = true;
-			cleanup();
-			oncancel();
-		};
-		const keydown = (next: KeyboardEvent) => {
-			if (next.key !== 'Escape') return;
-			next.preventDefault();
-			cancel();
-		};
-		const lostCapture = (next: Event) => {
-			if (next instanceof PointerEvent) cancel(next);
-			else cancel();
-		};
-		const cancelGesture = () => cancel();
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', end);
-		window.addEventListener('pointercancel', cancel);
-		window.addEventListener('keydown', keydown);
-		pointerTarget?.addEventListener('lostpointercapture', lostCapture);
-		try {
-			pointerTarget?.setPointerCapture(pointerId);
-		} catch {
-			// Window listeners still own the gesture when capture is unavailable.
-		}
-		cancelActiveGesture = cancelGesture;
+		const move = (next: PointerEvent) => onmove(canvasPoint(next), next);
+		pointerDrag.start(event, {
+			move,
+			commit(next) {
+				move(next);
+				oncommit();
+			},
+			cancel: oncancel
+		});
 	}
 
 	function startTransform(
@@ -1090,8 +1048,9 @@
 					class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 					aria-label={m.video_editor_canvas_tool_transform()}
 					onclick={() => setTool('transform')}
-					><ProtectedIcon icon="editor-move" class="size-4" /></button
 				>
+					<ProtectedIcon icon="editor-move" class="size-4" />
+				</button>
 			{/snippet}
 		</Tip>
 		{#if hasRefitFocus}
@@ -1105,8 +1064,10 @@
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 						aria-label={m.video_editor_layout_focus_pan()}
 						data-canvas-tool="focus"
-						onclick={() => setTool('focus')}><ThemeIcon role="layout" class="size-4" /></button
+						onclick={() => setTool('focus')}
 					>
+						<ThemeIcon role="layout" class="size-4" />
+					</button>
 				{/snippet}
 			</Tip>
 		{/if}
@@ -1121,8 +1082,9 @@
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 						aria-label={m.image_editor_crop()}
 						onclick={() => setTool('crop')}
-						><ProtectedIcon icon="editor-crop" class="size-4" /></button
 					>
+						<ProtectedIcon icon="editor-crop" class="size-4" />
+					</button>
 				{/snippet}
 			</Tip>
 		{/if}
@@ -1136,8 +1098,9 @@
 					class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 					aria-label={m.video_editor_property_anchor()}
 					onclick={() => setTool('anchor')}
-					><ProtectedIcon icon="editor-focus" class="size-4" /></button
 				>
+					<ProtectedIcon icon="editor-focus" class="size-4" />
+				</button>
 			{/snippet}
 		</Tip>
 		{#if canEditText}
@@ -1151,8 +1114,9 @@
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 						aria-label={m.video_editor_tool_text()}
 						onclick={() => setTool('text')}
-						><ProtectedIcon icon="editor-text" class="size-4" /></button
 					>
+						<ProtectedIcon icon="editor-text" class="size-4" />
+					</button>
 				{/snippet}
 			</Tip>
 		{/if}
@@ -1167,8 +1131,9 @@
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 						aria-label={m.common_motion()}
 						onclick={() => setTool('motion')}
-						><ProtectedIcon icon="editor-animation" class="size-4" /></button
 					>
+						<ProtectedIcon icon="editor-animation" class="size-4" />
+					</button>
 				{/snippet}
 			</Tip>
 		{/if}
@@ -1183,8 +1148,9 @@
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 						aria-label={m.video_editor_canvas_tool_mask()}
 						onclick={() => setTool('mask')}
-						><ProtectedIcon icon="editor-mask" class="size-4" /></button
 					>
+						<ProtectedIcon icon="editor-mask" class="size-4" />
+					</button>
 				{/snippet}
 			</Tip>
 		{:else if canEditPath && !isPlaying}
@@ -1198,8 +1164,9 @@
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 						aria-label={m.video_editor_canvas_tool_path()}
 						onclick={() => setTool('path')}
-						><ProtectedIcon icon="editor-path" class="size-4" /></button
 					>
+						<ProtectedIcon icon="editor-path" class="size-4" />
+					</button>
 				{/snippet}
 			</Tip>
 		{/if}
@@ -1214,8 +1181,9 @@
 						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-pin-edge)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 						aria-label={m.video_editor_corner_pin()}
 						onclick={() => setTool('corner-pin')}
-						><ProtectedIcon icon="editor-corner-pin" class="size-4" /></button
 					>
+						<ProtectedIcon icon="editor-corner-pin" class="size-4" />
+					</button>
 				{/snippet}
 			</Tip>
 		{/if}
@@ -1312,8 +1280,9 @@
 							toggleMotionContinuity(event, activeMotionPoint, handle as 'in' | 'out')}
 						onkeydown={(event) =>
 							motionHandleKeydown(event, activeMotionPoint, handle as 'in' | 'out')}
-						><title>{m.video_editor_motion_tangent_hint()}</title></circle
 					>
+						<title>{m.video_editor_motion_tangent_hint()}</title>
+					</circle>
 				{/each}
 			{/if}
 			{#each motionPoints.filter((point) => point.isKeyframe) as point (point.frame)}

@@ -194,7 +194,8 @@ export class MediaReorder {
 		}
 	};
 
-	pointerUp = () => {
+	pointerUp = (event: PointerEvent) => {
+		if (this.pointer?.id !== event.pointerId) return;
 		if (this.moveFrame !== null) {
 			cancelAnimationFrame(this.moveFrame);
 			this.moveFrame = null;
@@ -204,9 +205,12 @@ export class MediaReorder {
 		this.pointer = null;
 	};
 
-	pointerCancel = () => {
-		if (this.dragging) this.cancel();
-		this.pointer = null;
+	pointerCancel = (event: PointerEvent) => {
+		if (this.pointer?.id === event.pointerId) this.cancel();
+	};
+
+	blur = () => {
+		if (this.pointer || this.order) this.cancel();
 	};
 
 	/** A drag that ends on its own picture must not also open it. */
@@ -218,11 +222,10 @@ export class MediaReorder {
 	};
 
 	escape = (event: KeyboardEvent) => {
-		if (event.key !== 'Escape' || !this.dragging) return;
+		if (event.key !== 'Escape' || !this.pointer) return;
 		event.preventDefault();
 		event.stopPropagation();
 		this.cancel();
-		this.pointer = null;
 	};
 
 	handleKey = (event: KeyboardEvent, id: string) => {

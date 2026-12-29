@@ -187,6 +187,49 @@ it('offers another try when the writing failed out of sight', async () => {
 	expect(requests).toEqual(['/api/v1/publication-builds/build/retry']);
 });
 
+it('keeps internal failures out of a series and clears the error on a successful retry', async () => {
+	const concept = {
+		id: 'one',
+		title: 'The kiln',
+		revision: 1,
+		brief: 'Opening day',
+		evidence: '',
+		source_refs: []
+	};
+	const series = { ...written, result: { ...written.result!, options: [], series: [concept] } };
+	open(series);
+	const generate = dialog.getByRole('button', { name: 'Generate selected posts' });
+	vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+	const post = vi
+		.spyOn(client, 'POST')
+		.mockRejectedValueOnce(new Error('Internal transport failure'))
+		.mockResolvedValue({ data: series, response: new Response() });
+	await generate.click();
+	const alert = dialog.getByRole('alert');
+	await expect.element(alert).toBeVisible();
+	expect(alert.element().textContent).not.toContain('Internal transport failure');
+	await generate.click();
+	expect(post).toHaveBeenCalledTimes(2);
+	await expect.element(alert).not.toBeInTheDocument();
+});
+
+it('sends one cancellation and keeps watching the build if cancellation fails', async () => {
+	const pending = Promise.withResolvers<Response>();
+	const cancel = vi.mocked(window.fetch).mockReturnValue(pending.promise);
+	open(writing);
+	const stop = dialog.getByRole('button', { name: 'Cancel' });
+	await stop.click();
+	stop.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+	expect(cancel).toHaveBeenCalledOnce();
+	expect(cancel.mock.calls[0][0]).toBe('/api/v1/publication-builds/build/cancel');
+	build = written;
+	vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+	pending.resolve(Response.json({ detail: 'Internal failure' }, { status: 500 }));
+	await expect.element(dialog.getByRole('alert')).toBeVisible();
+	await expect.element(dialog.getByRole('button', { name: 'Use this post' })).toBeVisible();
+	await expect.element(dialog.getByRole('alert')).not.toBeInTheDocument();
+});
+
 it('says the work goes on alone only once it is slow', async () => {
 	vi.useFakeTimers();
 	try {

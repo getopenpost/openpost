@@ -36,10 +36,11 @@
 	let mounted = $state(false);
 	let preferencesOpen = $state(false);
 	let conversation = $state<EditorConversation | null>(null);
-	const project = $derived(`${workspaceID}:${projectID}`);
+	const project = $derived(`${kind}:${workspaceID}:${projectID}`);
 
 	$effect(() => {
 		void project;
+		preferencesOpen = false;
 		// The start page left a request for this project.
 		if (new KeptChats(workspaceID).read(kind, projectID).first) open = true;
 	});
@@ -100,7 +101,8 @@
 							// Editor shortcuts must not run while someone writes, and Escape in
 							// the editor must not close the conversation.
 							event.stopPropagation();
-							if (event.key === 'Escape' && !event.defaultPrevented) open = false;
+							if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing)
+								open = false;
 						}}
 					>
 						<div class="flex shrink-0 items-center gap-1 border-b border-border py-1 ps-3 pe-1">

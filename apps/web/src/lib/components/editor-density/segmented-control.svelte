@@ -60,23 +60,32 @@
 
 	let group = $state<HTMLDivElement | null>(null);
 	const reasonId = $props.id();
+	const enabled = $derived(options.filter((option) => !option.disabled));
+	const tabStop = $derived(
+		enabled.find((option) => option.value === value) ?? enabled[0] ?? options[0]
+	);
 
 	function choose(option: SegmentedOption<T>): void {
 		if (disabled || option.disabled || option.value === value) return;
 		onchange(option.value);
 	}
 
+	function nextIndex(key: string, current: number, rtl: boolean) {
+		if (key === 'Home') return 0;
+		if (key === 'End') return enabled.length - 1;
+		if (key === (rtl ? 'ArrowLeft' : 'ArrowRight') || key === 'ArrowDown')
+			return (current + 1) % enabled.length;
+		if (key === (rtl ? 'ArrowRight' : 'ArrowLeft') || key === 'ArrowUp')
+			return (current - 1 + enabled.length) % enabled.length;
+		return null;
+	}
+
 	function handleKeydown(event: KeyboardEvent): void {
-		const enabled = options.filter((option) => !option.disabled);
-		if (enabled.length === 0) return;
-		const current = enabled.findIndex((option) => option.value === value);
-		let next: number | null = null;
-		if (event.key === 'ArrowRight' || event.key === 'ArrowDown')
-			next = (current + 1) % enabled.length;
-		else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
-			next = (current - 1 + enabled.length) % enabled.length;
-		else if (event.key === 'Home') next = 0;
-		else if (event.key === 'End') next = enabled.length - 1;
+		if (disabled || !group || !enabled.length) return;
+		const focused = event.target instanceof HTMLElement ? event.target.dataset.segmentValue : null;
+		const current = enabled.findIndex((option) => option.value === (focused ?? tabStop?.value));
+		const rtl = group.matches(':dir(rtl)');
+		const next = nextIndex(event.key, current, rtl);
 		if (next === null) return;
 		event.preventDefault();
 		event.stopPropagation();
@@ -120,7 +129,7 @@
 					role="radio"
 					aria-checked={checked}
 					aria-label={option.icon ? option.label : undefined}
-					tabindex={checked || (value === null && index === 0) ? 0 : -1}
+					tabindex={option === tabStop ? 0 : -1}
 					aria-disabled={off || undefined}
 					aria-describedby={off && option.title ? `${reasonId}-${index}` : undefined}
 					data-segment-value={option.value}
@@ -133,8 +142,11 @@
 					onclick={() => choose(option)}
 					{@attach measure(option.value)}
 				>
-					{#if option.icon}{@render option.icon()}{:else}<span class="truncate">{option.label}</span
-						>{/if}
+					{#if option.icon}
+						{@render option.icon()}
+					{:else}
+						<span class="truncate">{option.label}</span>
+					{/if}
 				</button>
 			{/snippet}
 		</Tip>

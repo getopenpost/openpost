@@ -67,7 +67,7 @@ function parseFailedRequest(raw: unknown): FeedbackFailedRequest | null {
 	) {
 		return null;
 	}
-	return { method, path, status, duration_ms, timestamp };
+	return { method, path: safeFeedbackPath(path), status, duration_ms, timestamp };
 }
 
 function parseClientError(raw: unknown): FeedbackClientError | null {
@@ -75,7 +75,7 @@ function parseClientError(raw: unknown): FeedbackClientError | null {
 	const message = parseStringField(raw, 'message');
 	const timestamp = parseStringField(raw, 'timestamp');
 	if (name === null || message === null || timestamp === null) return null;
-	return { name, message, timestamp };
+	return { name: safeErrorName(name), message: sanitizeFeedbackErrorMessage(message), timestamp };
 }
 
 function parseStringList(raw: unknown): string[] | null {
@@ -83,7 +83,7 @@ function parseStringList(raw: unknown): string[] | null {
 	const items: string[] = [];
 	for (const item of raw) {
 		if (typeof item !== 'string') return null;
-		items.push(item);
+		items.push(safeFeedbackPath(item));
 	}
 	return items;
 }
@@ -200,7 +200,7 @@ class FeedbackDiagnostics {
 
 	private recordError(error: Error) {
 		const message = sanitizeFeedbackErrorMessage(error.message);
-		const name = safeText(error.name, 48);
+		const name = safeErrorName(error.name);
 		if (!name && !message) return;
 		this.errors = [...this.errors, { name, message, timestamp: new Date().toISOString() }].slice(
 			-10
@@ -244,6 +244,8 @@ export function safeFeedbackPath(
 ) {
 	try {
 		const path = new URL(value, origin).pathname;
+		if (path.startsWith('/u/')) return '/u/:param';
+		if (path.startsWith('/themes/')) return '/themes/:param';
 		return path.startsWith('/') ? path.slice(0, 240) : '';
 	} catch {
 		return '';
@@ -258,6 +260,26 @@ export function sanitizeFeedbackErrorMessage(value: string) {
 	if (/\b(permission|not allowed|denied)\b/.test(normalized))
 		return 'Client permission check failed';
 	return 'Client operation failed';
+}
+
+const errorNames = new Set([
+	'Error',
+	'TypeError',
+	'RangeError',
+	'ReferenceError',
+	'SyntaxError',
+	'AbortError',
+	'SecurityError',
+	'NotAllowedError',
+	'QuotaExceededError',
+	'NetworkError',
+	'TimeoutError',
+	'InvalidStateError',
+	'NotSupportedError'
+]);
+
+function safeErrorName(name: string) {
+	return errorNames.has(name) ? name : 'Error';
 }
 
 function safeText(value: string, length: number) {

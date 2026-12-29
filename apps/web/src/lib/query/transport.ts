@@ -25,8 +25,11 @@ export async function queryTransportRequest<T, E>(
 	signal: AbortSignal,
 	request: (signal: AbortSignal) => Promise<QueryTransportResponse<T, E>>
 ): Promise<QueryTransportResponse<T, E>> {
+	signal.throwIfAborted();
 	const authorizationIdentity = captureQueryAuthorizationIdentity();
 	const result = await request(signal);
+	// A startup response can be shared with a fetch that predates this signal.
+	signal.throwIfAborted();
 	if (result.response && isSessionUnauthorized(result.response))
 		settleQueryUnauthorized(authorizationIdentity);
 	return result;

@@ -52,6 +52,13 @@
 		field?.focus();
 	}
 
+	async function cancel() {
+		text = '';
+		opened = false;
+		await tick();
+		opener?.focus();
+	}
+
 	async function send() {
 		const message = text.trim();
 		const identity = auth.captureIdentity();
@@ -92,11 +99,9 @@
 		if (isSubmitShortcut(event)) {
 			event.preventDefault();
 			void send();
-		} else if (event.key === 'Escape' && !text.trim()) {
+		} else if (event.key === 'Escape' && !text.trim() && !problem) {
 			event.preventDefault();
-			text = '';
-			opened = false;
-			void tick().then(() => opener?.focus());
+			void cancel();
 		}
 	}
 </script>
@@ -109,20 +114,24 @@
 		handle={person.author_handle}
 	/>
 	<div class="min-w-0 flex-1">
-		<p class="flex min-w-0 items-baseline gap-2 text-sm">
+		<p class="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
 			<a
 				href={resolveAppPath(
 					`/inbox/engagement${person.publication_id ? `?post=${encodeURIComponent(person.publication_id)}` : ''}`
 				)}
-				class="truncate font-medium hover:underline"
-				dir="auto">{name}</a
+				class="max-w-full truncate font-medium hover:underline"
+				dir="auto"
 			>
-			<span class="shrink-0 text-xs text-muted-foreground"
-				>{formatRelativeTime(person.remote_created_at || person.created_at, now)}</span
-			>
-			{#if person.follow_up_at}<span class="shrink-0 text-xs text-muted-foreground"
-					>· {m.engagement_follow_up_filter()}</span
-				>{/if}
+				{name}
+			</a>
+			<span class="shrink-0 text-xs text-muted-foreground">
+				{formatRelativeTime(person.remote_created_at || person.created_at, now)}
+			</span>
+			{#if person.follow_up_at}
+				<span class="shrink-0 text-xs text-muted-foreground">
+					· {m.engagement_follow_up_filter()}
+				</span>
+			{/if}
 		</p>
 		<p class="line-clamp-3 text-ui-start text-sm [overflow-wrap:anywhere]" dir="auto">
 			{person.body}
@@ -137,6 +146,7 @@
 				<Textarea
 					bind:ref={field}
 					bind:value={text}
+					readonly={sending}
 					rows={2}
 					class="min-h-16"
 					dir="auto"
@@ -148,13 +158,11 @@
 					<p class="mt-1 text-xs text-destructive" role="alert">{failure || problem}</p>
 				{/if}
 				<div class="mt-2 flex gap-2">
-					<Button variant="outline" size="sm" disabled={!text.trim() || sending} onclick={send}
-						>{sending ? m.messages_sending_status() : m.messages_send()}</Button
-					>
+					<Button variant="outline" size="sm" disabled={!text.trim() || sending} onclick={send}>
+						{sending ? m.messages_sending_status() : m.messages_send()}
+					</Button>
 					{#if !text.trim() && !problem}
-						<Button variant="ghost" size="sm" onclick={() => (opened = false)}
-							>{m.common_cancel()}</Button
-						>
+						<Button variant="ghost" size="sm" onclick={cancel}>{m.common_cancel()}</Button>
 					{/if}
 				</div>
 			</div>
@@ -166,7 +174,9 @@
 			variant="outline"
 			size="sm"
 			aria-label={m.today_reply_to({ name })}
-			onclick={start}>{m.engagement_reply()}</Button
+			onclick={start}
 		>
+			{m.engagement_reply()}
+		</Button>
 	{/if}
 </div>

@@ -48,6 +48,7 @@
 	import ConnectedApplicationsSettings from './ConnectedApplicationsSettings.svelte';
 	import MCPConnectSettings from './MCPConnectSettings.svelte';
 	import { formatRecordTime } from '#lib/relative-time.ts';
+	import { formatCount } from '#lib/format-number.ts';
 
 	const authState = $derived($auth);
 	const unsavedChanges = getOptionalUnsavedChanges();
@@ -242,7 +243,7 @@
 
 	async function createAPIToken() {
 		const userID = authState.user?.id ?? '';
-		if (!userID || userID !== activeDeveloperUserID) return;
+		if (apiTokenBusy || !userID || userID !== activeDeveloperUserID) return;
 		const selectedWorkspaceID = workspaceCtx.currentWorkspace?.id ?? '';
 		if (selectedWorkspaceID !== activeDeveloperWorkspaceID) return;
 		const creationSequence = ++tokenCreationSequence;
@@ -776,19 +777,17 @@
 	{/if}
 </section>
 
-<section id="mcp-activity" class="scroll-mt-24 space-y-3 pt-4">
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<SectionHeader title={m.settings_mcp_activity()} />
-		<Button variant="outline" size="sm" onclick={retryMCPActivity} disabled={mcpActivityLoading}>
-			{#if mcpActivityLoading}
-				<ProtectedIcon
-					icon="loading"
-					class="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
-				/>
-			{/if}
-			{m.common_refresh()}
-		</Button>
-	</div>
+<section id="mcp-activity" class="@container scroll-mt-24 space-y-3 pt-4">
+	<SectionHeader title={m.settings_mcp_activity()}>
+		{#snippet actions()}
+			<Button variant="outline" size="sm" onclick={retryMCPActivity} disabled={mcpActivityLoading}>
+				{#if mcpActivityLoading}
+					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+				{/if}
+				{m.common_refresh()}
+			</Button>
+		{/snippet}
+	</SectionHeader>
 
 	{#if mcpActivityError}
 		<div data-testid="mcp-activity-error">
@@ -821,7 +820,7 @@
 						</Badge>
 					</div>
 					<p>
-						{formatRecordTime(call.created_at)} · {call.duration_ms} ms
+						{formatRecordTime(call.created_at)} · {formatCount(call.duration_ms)} ms
 						{#if call.workspace_id}
 							· {workspaceLabel(call.workspace_id)}
 						{/if}

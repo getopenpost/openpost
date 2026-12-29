@@ -20,6 +20,7 @@
 		queryMutationSessionIsCurrent
 	} from '#lib/query/authorization-boundary.ts';
 	import { client } from '#lib/api/client.ts';
+	import { ApiProblem, toUserMessage } from '#lib/errors.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { showToast } from '#lib/toast.ts';
@@ -157,8 +158,10 @@
 		return state === 'needs_review' && canSend ? m.review_next_outdated() : '';
 	}
 	let destroyed = false;
+	let preparation: AbortController | undefined;
 	onDestroy(() => {
 		destroyed = true;
+		preparation?.abort();
 	});
 	function scope() {
 		const session = captureQueryMutationSession(),
@@ -171,8 +174,12 @@
 			queryMutationSessionIsCurrent(session);
 	}
 	async function show() {
+		preparation?.abort();
+		const controller = new AbortController();
+		preparation = controller;
 		const current = scope();
 		busy = true;
+		post = undefined;
 		error = '';
 		sendingAgain = newLink = false;
 		chosen = made = undefined;
@@ -180,19 +187,24 @@
 		try {
 			const next = prepare
 				? await prepare()
-				: await queryAPI.getPublication(workspaceId, publicationId, new AbortController().signal);
-			if (current()) post = next;
+				: await queryAPI.getPublication(workspaceId, publicationId, controller.signal);
+			if (!controller.signal.aborted && current()) post = next;
 		} catch (cause) {
-			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
+			if (!controller.signal.aborted && current()) error = toUserMessage(cause, m.review_failed());
 		} finally {
-			if (current()) busy = false;
+			if (preparation === controller) {
+				preparation = undefined;
+				busy = false;
+			}
 		}
 	}
 	async function reconcile(id: string, current: () => boolean) {
+		if (!current()) return;
 		const next = await queryAPI.getPublication(workspaceId, id, new AbortController().signal);
 		if (!current()) return;
 		post = next;
 		await onChanged(next);
+		if (!current()) return;
 		ui.invalidatePublications(
 			{ workspaceId, scopes: ['activity', 'calendar', 'drafts'] },
 			{ immediate: true }
@@ -202,15 +214,16 @@
 	/** Sends the post and says what went wrong, or returns the new link's address. */
 	async function deliver(target: Publication) {
 		const posts = [{ id: target.id, expected_revision: target.revision }];
-		if (by === 'person')
-			return client.POST('/publications/{id}/reviews', {
+		if (by === 'person') {
+			const result = await client.POST('/publications/{id}/reviews', {
 				params: { path: { id: target.id } },
 				body: { expected_revision: target.revision, reviewer_id: reviewerId, note }
 			});
-		if (sameLink) return resendReviewLink(workspaceId, sameLink.id, posts, note);
-		const link = await createReviewLink(workspaceId, posts, note, days);
-		if (link.url) made = { url: link.url, until: reviewLinkExpiry(days) };
-		return link;
+			return { error: result.error, status: result.response.status, url: '' };
+		}
+		if (sameLink)
+			return { ...(await resendReviewLink(workspaceId, sameLink.id, posts, note)), url: '' };
+		return createReviewLink(workspaceId, posts, note, days);
 	}
 	async function send() {
 		if (!post || busy || (by === 'person' && !reviewerId)) return;
@@ -220,20 +233,23 @@
 		error = '';
 		try {
 			const result = await deliver(target);
-			if (result.error) throw new Error(result.error.detail || m.review_failed());
-			if (made && current())
+			if (!current()) return;
+			if (result.error) throw new ApiProblem(result.status, result.error.detail ?? '');
+			if (result.url) {
+				made = { url: result.url, until: reviewLinkExpiry(days) };
 				// The link stays on screen when the browser refuses the copy.
 				await writeClipboardText(made.url).then(
 					() => showToast(m.publication_link_copied(), 'success'),
 					() => {}
 				);
+			}
 			await reconcile(target.id, current);
 			if (current()) {
 				note = '';
 				sendingAgain = newLink = false;
 			}
 		} catch (cause) {
-			if (current()) error = cause instanceof Error ? cause.message : m.review_failed();
+			if (current()) error = toUserMessage(cause, m.review_failed());
 		} finally {
 			if (current()) busy = false;
 		}
@@ -263,11 +279,16 @@
 </script>
 
 {#if reviewState || (canEdit && workspaceCtx.currentWorkspace?.client_reviews_enabled && (clients.length || linksAllowed))}
-	<Button type="button" variant="outline" size="sm" onclick={() => void show()}
-		>{reviewState ? stateLabel(reviewState) : m.review_send()}</Button
-	>
+	<Button type="button" variant="outline" size="sm" onclick={() => void show()}>
+		{reviewState ? stateLabel(reviewState) : m.review_send()}
+	</Button>
 {/if}
-<Dialog.Root bind:open>
+<Dialog.Root
+	bind:open
+	onOpenChange={(next) => {
+		if (!next) preparation?.abort();
+	}}
+>
 	<Dialog.Content mobileLayout="sheet" class="flex flex-col gap-5 overflow-y-auto sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.common_client_review()}</Dialog.Title>
@@ -285,8 +306,10 @@
 							void show();
 							void reviews.refetch();
 						}}
-						disabled={busy}>{m.common_retry()}</Button
+						disabled={busy}
 					>
+						{m.common_retry()}
+					</Button>
 				{/snippet}
 			</InlineNotice>
 		{/if}
@@ -366,12 +389,12 @@
 						/>
 					</label>
 					<Dialog.Footer>
-						<Button type="button" variant="outline" disabled={busy} onclick={() => (open = false)}
-							>{m.common_cancel()}</Button
-						>
-						<Button type="submit" disabled={busy || (by === 'person' && !reviewer)}
-							>{by === 'link' && !sameLink ? m.common_copy_link() : m.review_send()}</Button
-						>
+						<Button type="button" variant="outline" disabled={busy} onclick={() => (open = false)}>
+							{m.common_cancel()}
+						</Button>
+						<Button type="submit" disabled={busy || (by === 'person' && !reviewer)}>
+							{by === 'link' && !sameLink ? m.common_copy_link() : m.review_send()}
+						</Button>
 					</Dialog.Footer>
 				</form>
 			{:else if canEdit && post.status === 'scheduled'}
@@ -382,9 +405,9 @@
 					{#if canDecide}
 						<Button href={reviewPath}>{m.review_answer_now()}</Button>
 					{:else}
-						<Button variant="outline" onclick={() => (sendingAgain = true)} disabled={busy}
-							>{m.review_send_again()}</Button
-						>
+						<Button variant="outline" onclick={() => (sendingAgain = true)} disabled={busy}>
+							{m.review_send_again()}
+						</Button>
 						{#if post.review_state === 'pending' && !latest?.link_id}
 							<Button onclick={() => void copyLink()}>{m.common_copy_link()}</Button>
 						{/if}

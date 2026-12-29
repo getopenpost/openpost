@@ -7,6 +7,19 @@ let stop = () => {};
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ');
 
+function visible(element: Element | null) {
+	return element?.getClientRects().length && !element.closest('[aria-hidden="true"], [inert]');
+}
+
+/** Translate a position in the single-line excerpt back to the original DOM text. */
+function originalOffset(value: string, offset: number) {
+	for (const gap of value.matchAll(/\s{2,}/g)) {
+		if (gap.index >= offset) break;
+		offset += gap[0].length - 1;
+	}
+	return offset;
+}
+
 /** The matched words and the few characters around them, which tell two mentions apart. */
 export function matchedPhrase(finding: Pick<Finding, 'excerpt'>) {
 	const at = finding.excerpt.findIndex(({ match }) => match);
@@ -20,16 +33,18 @@ export function matchedPhrase(finding: Pick<Finding, 'excerpt'>) {
 /** The first text under `root` that holds the words, or a field whose value does. */
 export function findText(root: Element, words: string, around = words): Range | Element | null {
 	const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	const context = oneLine(around);
+	const lead = context.indexOf(oneLine(words));
 	for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-		if (!node.nodeValue?.includes(words) || !oneLine(node.nodeValue).includes(oneLine(around)))
-			continue;
+		const value = node.nodeValue;
+		if (!value?.includes(words)) continue;
+		const at = oneLine(value).indexOf(context);
+		if (at < 0) continue;
 		const parent = node.parentElement;
-		if (!parent?.getClientRects().length || parent.closest('[aria-hidden="true"], [inert]'))
-			continue;
-		// Skip an earlier mention of the same words in this text.
-		const lead = around.slice(0, around.indexOf(words));
-		const exact = node.nodeValue.indexOf(lead + words);
-		const start = exact < 0 ? node.nodeValue.indexOf(words) : exact + lead.length;
+		// The textarea's child text is its initial content, not the current value.
+		if (parent instanceof HTMLTextAreaElement || !visible(parent)) continue;
+		const start = originalOffset(value, at + lead);
+		if (!value.startsWith(words, start)) continue;
 		const range = document.createRange();
 		range.setStart(node, start);
 		range.setEnd(node, start + words.length);
@@ -37,7 +52,8 @@ export function findText(root: Element, words: string, around = words): Range | 
 	}
 	return (
 		[...root.querySelectorAll('textarea')].find(
-			(field) => field.value.includes(words) && field.getClientRects().length > 0
+			(field) =>
+				field.value.includes(words) && oneLine(field.value).includes(context) && visible(field)
 		) ?? null
 	);
 }
@@ -51,17 +67,18 @@ export function showMatch(finding: Pick<Finding, 'excerpt'>) {
 	const phrase = matchedPhrase(finding);
 	const root = document.getElementById('main-content');
 	if (!phrase || !root) return;
-	const path = location.pathname;
+	const path = location.href;
 	const started = performance.now();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const finish = () => {
+		stop = () => {};
 		clearTimeout(timer);
 		CSS.highlights?.delete(highlightName);
 		for (const event of ['pointerdown', 'keydown', 'wheel'])
 			window.removeEventListener(event, finish, true);
 	};
 	const look = () => {
-		if (location.pathname !== path) return finish();
+		if (!root.isConnected || location.href !== path) return finish();
 		// The exact place first. After a moment, any mention is better than none.
 		const waited = performance.now() - started;
 		const found =

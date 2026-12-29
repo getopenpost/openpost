@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { customerOptions } from '#lib/query/owner-customers.ts';
 	import { formatDateTime } from '#lib/relative-time.ts';
+	import { formatCount } from '#lib/format-number.ts';
 	import { emailRestriction, type Recipient } from './OwnerEmail.ts';
 	import CustomerReview from './CustomerReview.svelte';
 	import Subscription from './Subscription.svelte';
@@ -53,14 +54,15 @@
 		<ThemeIcon role="arrow-left" />{m.owner_customers()}
 	</Button>
 	{#if profile.isError}
-		<InlineNotice tone="error" message={m.owner_customer_unavailable()}>
+		<InlineNotice tone={person ? 'warning' : 'error'} message={m.owner_customer_unavailable()}>
 			{#snippet actions()}
 				<Button variant="outline" onclick={() => void profile.refetch()}>{m.common_retry()}</Button>
 			{/snippet}
 		</InlineNotice>
 	{:else if !person}
 		<PageLoading label={m.common_loading()} />
-	{:else}
+	{/if}
+	{#if person}
 		<div class="flex flex-wrap items-start gap-3">
 			<div class="min-w-0 grow basis-60 space-y-1">
 				<div class="flex flex-wrap items-center gap-2">
@@ -155,7 +157,7 @@
 					{#each [[m.common_connected_accounts(), org.accounts], [m.settings_usage_published_posts(), org.published], [m.owner_customer_failed(), org.failed]] as [label, count] (label)}
 						<div>
 							<dt class="text-xs text-muted-foreground">{label}</dt>
-							<dd class="font-medium tabular-nums">{count}</dd>
+							<dd class="font-medium tabular-nums">{formatCount(Number(count))}</dd>
 						</div>
 					{/each}
 				</dl>

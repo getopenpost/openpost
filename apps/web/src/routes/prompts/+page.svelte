@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { client } from '#lib/api/client.ts';
 	import { Switch } from '@openpost/ui/components/switch';
@@ -35,7 +37,7 @@
 	import AppToast from '#lib/components/app-toast.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import ListSearch from '#lib/components/list-search.svelte';
-	import { toUserMessage } from '#lib/errors.ts';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { showToast } from '#lib/toast.ts';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -59,6 +61,19 @@
 	let newPromptExample = $state('');
 	let newPromptCategory = $state('');
 	let submitting = $state(false);
+	let saveError = $state('');
+	const changes = getOptionalUnsavedChanges();
+	const changesKey = `prompt-${crypto.randomUUID()}`;
+	const dirty = $derived(
+		newPromptText !== (editingPrompt?.text ?? '') ||
+			newPromptExample !== (editingPrompt?.example ?? '') ||
+			(editingPrompt && newPromptCategory !== editingPrompt.category)
+	);
+	const textLength = $derived(Array.from(newPromptText.trim()).length);
+	const exampleLength = $derived(Array.from(newPromptExample.trim()).length);
+	const validPrompt = $derived(
+		textLength > 0 && textLength <= 500 && exampleLength <= 2000 && Boolean(newPromptCategory)
+	);
 	let search = $state('');
 	let deleteDialogOpen = $state(false);
 	let promptToDelete = $state.raw<Prompt | null>(null);
@@ -66,6 +81,20 @@
 	let mutationWorkspaceID = '';
 	let mutationActorID = '';
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
+	const canWrite = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
+
+	$effect(() => {
+		changes?.set(
+			changesKey,
+			showAddPrompt && Boolean(dirty || submitting),
+			submitting ? m.settings_ai_prompts_saving() : m.compose_writing_prompt(),
+			{ discardable: !submitting }
+		);
+	});
+	onDestroy(() => {
+		mutationSequence += 1;
+		changes?.clear(changesKey);
+	});
 
 	interface PromptMutationView {
 		readonly session: QueryMutationSession;
@@ -91,7 +120,17 @@
 	const randomPrompt = $derived(prompts.find((prompt) => prompt.id === randomID));
 
 	const hasPromptData = $derived(promptsQuery.data !== undefined);
-	const categories = $derived(categoriesQuery.data ?? []);
+	const categories = $derived(
+		categoriesQuery.data?.length
+			? categoriesQuery.data
+			: [
+					...new Set(
+						(promptsQuery.data ?? [])
+							.filter((item) => item.is_built_in)
+							.map((item) => item.category)
+					)
+				]
+	);
 	const loading = $derived(promptsQuery.isFetching);
 	const hasCategoryData = $derived(categoriesQuery.data !== undefined);
 	const routeLoading = $derived(
@@ -164,7 +203,8 @@
 	}
 
 	function openPromptEditor(prompt: Prompt | null, event?: MouseEvent) {
-		if (prompt && !canEditPrompt(prompt)) return;
+		if (prompt ? !canEditPrompt(prompt) : !canWrite) return;
+		saveError = '';
 		mutationSequence += 1;
 		editingPrompt = prompt;
 		newPromptText = prompt?.text ?? '';
@@ -182,9 +222,12 @@
 		showAddPrompt = true;
 	}
 
-	function closePromptEditor() {
+	async function closePromptEditor() {
+		if (submitting) return;
+		const sequence = mutationSequence;
+		if (dirty && changes && !(await changes.confirmDiscard('navigation', changesKey))) return;
+		if (sequence !== mutationSequence) return;
 		mutationSequence += 1;
-		submitting = false;
 		showAddPrompt = false;
 	}
 
@@ -204,8 +247,9 @@
 	}
 
 	async function savePrompt() {
-		if (submitting || !workspaceCtx.currentWorkspace || !newPromptText.trim() || !newPromptCategory)
-			return;
+		if (submitting || !showAddPrompt || !workspaceID || !validPrompt) return;
+		if (editingPrompt ? !canEditPrompt(editingPrompt) : !canWrite) return;
+		saveError = '';
 		const view = capturePromptMutationView();
 		const target = editingPrompt;
 		const text = newPromptText.trim();
@@ -223,7 +267,7 @@
 					});
 			const { error: err, response } = result;
 			settleQueryMutationSession(view.session, response);
-			if (err) throw { detail: err.detail, status: response.status };
+			if (err) throw apiProblem({ error: err, response });
 			const reconciled = await reconcileQueryMutation(queryClient, view.session, {
 				invalidate: [{ queryKey: promptQueryKeys.lists(view.workspaceID) }]
 			});
@@ -234,10 +278,7 @@
 			showToast(target ? m.prompts_saved() : m.prompts_created(), 'success');
 		} catch (e) {
 			if (!promptMutationViewIsCurrent(view)) return;
-			showToast(
-				toUserMessage(e, target ? m.prompts_save_failed() : m.prompts_create_failed()),
-				'error'
-			);
+			saveError = toUserMessage(e, target ? m.prompts_save_failed() : m.prompts_create_failed());
 		} finally {
 			if (view.sequence === mutationSequence) submitting = false;
 		}
@@ -250,14 +291,14 @@
 
 	async function deletePrompt(): Promise<DestructiveActionOutcome> {
 		const prompt = promptToDelete;
-		if (!prompt) return { ok: false };
+		if (!prompt || !canEditPrompt(prompt)) return { ok: false };
 		const view = capturePromptMutationView();
 		try {
 			const { error: err, response } = await client.DELETE('/prompts/{id}', {
 				params: { path: { id: prompt.id } }
 			});
 			settleQueryMutationSession(view.session, response);
-			if (err) throw { detail: err.detail, status: response.status };
+			if (err) throw apiProblem({ error: err, response });
 			const reconciled = await reconcileQueryMutation(queryClient, view.session, {
 				invalidate: [{ queryKey: promptQueryKeys.lists(view.workspaceID) }]
 			});
@@ -289,7 +330,7 @@
 	}
 
 	function usePrompt(prompt: Prompt) {
-		if (!ui.startNewPost()) return;
+		if (!canWrite || !ui.startNewPost()) return;
 		ui.setPrompt({ text: prompt.text, example: prompt.example ?? '' });
 		void goto(resolve('/'));
 	}
@@ -310,7 +351,7 @@
 	headerActionLayout="inline"
 >
 	{#snippet actions()}
-		{#if workspaceCtx.currentWorkspace?.can_edit}
+		{#if canWrite}
 			<Button variant="outline" onclick={(event) => openPromptEditor(null, event)} class="gap-2">
 				<ThemeIcon role="add" class="size-4" />
 				{m.prompts_add()}
@@ -358,9 +399,9 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
-			<div class="flex items-center justify-between gap-3">
+			<div class="flex flex-wrap items-center justify-between gap-3">
 				<Label
-					class="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium"
+					class="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm font-medium wrap-anywhere"
 					for="show-examples"
 				>
 					<Switch id="show-examples" bind:checked={showExamples} />
@@ -407,13 +448,15 @@
 						</p>
 					</div>
 				{/if}
-				<Button
-					variant="outline"
-					class="mt-3 gap-2"
-					onclick={() => randomPrompt && usePrompt(randomPrompt)}
-				>
-					<ThemeIcon role="add" class="size-4" />{m.common_new_post()}
-				</Button>
+				{#if canWrite}
+					<Button
+						variant="outline"
+						class="mt-3 gap-2"
+						onclick={() => randomPrompt && usePrompt(randomPrompt)}
+					>
+						<ThemeIcon role="add" class="size-4" />{m.common_new_post()}
+					</Button>
+				{/if}
 			</section>
 		{/if}
 		{#if categoriesError}
@@ -450,15 +493,20 @@
 				title={m.prompts_no_match()}
 				actionLabel={m.posts_clear_search()}
 				onAction={() => setSearch('')}
-				variant="dashed"
 				size="lg"
 			/>
 		{:else if hasPromptData && prompts.length === 0}
-			<EmptyState themeIconRole="idea" title={m.prompts_empty()} variant="dashed" size="lg" />
+			<EmptyState
+				themeIconRole="idea"
+				title={m.prompts_empty()}
+				size="lg"
+				actionLabel={selectedCategory !== 'all' ? m.prompts_all_categories() : undefined}
+				onAction={() => (selectedCategory = 'all')}
+			/>
 		{:else if hasPromptData}
 			{#each groups as [category, categoryPrompts] (category)}
 				<section>
-					<SectionHeading class="mb-2">{categoryLabel(category)}</SectionHeading>
+					<SectionHeading class="mb-2 wrap-anywhere">{categoryLabel(category)}</SectionHeading>
 					<ItemList>
 						{#each categoryPrompts as prompt (prompt.id)}
 							{#snippet title()}
@@ -467,8 +515,10 @@
 									{#if prompt.example && (showExamples || (query && !matchesPrompt(prompt)))}
 										<span
 											class="mt-2 block border-s-2 ps-3 whitespace-pre-wrap text-muted-foreground"
-											dir="auto">{prompt.example}</span
+											dir="auto"
 										>
+											{prompt.example}
+										</span>
 									{/if}
 								</span>
 							{/snippet}
@@ -493,7 +543,7 @@
 							<ItemRow
 								{title}
 								actions={canEditPrompt(prompt) ? actions : undefined}
-								onclick={() => usePrompt(prompt)}
+								onclick={canWrite ? () => usePrompt(prompt) : undefined}
 								targetLabel={m.prompts_write_from({ prompt: prompt.text })}
 							/>
 						{/each}
@@ -503,18 +553,23 @@
 		{/if}
 
 		<Dialog.Root
-			bind:open={showAddPrompt}
-			onOpenChange={(open) => {
-				if (!open) closePromptEditor();
-			}}
+			bind:open={
+				() => showAddPrompt,
+				(open) => {
+					if (!open) void closePromptEditor();
+				}
+			}
 		>
 			<Dialog.Content
 				bind:ref={editorContent}
 				aria-describedby={undefined}
 				onCloseAutoFocus={restorePromptEditorFocus}
-				class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+				showCloseButton={!submitting}
+				class="sm:max-w-lg"
 			>
 				<form
+					class="min-w-0"
+					aria-busy={submitting}
 					onsubmit={(event) => {
 						event.preventDefault();
 						void savePrompt();
@@ -527,36 +582,71 @@
 						<label class="sr-only" for="prompt-text">{m.prompts_text()}</label>
 						<Textarea
 							id="prompt-text"
+							required
+							disabled={submitting}
+							aria-invalid={textLength > 500}
+							aria-describedby={textLength > 500 ? 'prompt-limit' : undefined}
 							unstyled
 							dir="auto"
 							bind:value={newPromptText}
 							placeholder={m.prompts_text_placeholder()}
 							rows={2}
-							class="field-sizing-content min-h-14 w-full resize-none border-0 bg-transparent p-0 text-xl leading-7 font-semibold text-pretty shadow-none outline-none placeholder:text-muted-foreground/70 focus:ring-0"
+							class="field-sizing-content max-h-32 min-h-14 w-full resize-none rounded-sm border-0 bg-transparent p-0 text-xl leading-7 font-semibold text-pretty shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
 						/>
-						<div class="border-s-2 ps-3 transition-colors focus-within:border-ring">
-							<label class="text-xs font-medium text-muted-foreground" for="prompt-example"
-								>{m.prompts_example()}</label
-							>
+						{#if textLength > 500}
+							<p id="prompt-limit" role="alert" class="text-sm text-destructive">
+								{textLength} / 500
+							</p>
+						{/if}
+						<div
+							class="border-s-2 ps-3 transition-colors focus-within:border-ring motion-reduce:transition-none"
+						>
+							<label class="text-xs font-medium text-muted-foreground" for="prompt-example">
+								{m.prompts_example()}
+							</label>
 							<Textarea
 								id="prompt-example"
+								disabled={submitting}
+								aria-invalid={exampleLength > 2000}
 								unstyled
 								dir="auto"
-								aria-describedby="prompt-example-hint"
+								aria-describedby={exampleLength > 2000 ? 'example-limit' : 'prompt-example-hint'}
 								bind:value={newPromptExample}
 								placeholder={m.prompts_example_placeholder()}
 								rows={2}
-								class="mt-1 field-sizing-content min-h-12 w-full resize-none border-0 bg-transparent p-0 text-base leading-6 shadow-none outline-none placeholder:text-muted-foreground/70 focus:ring-0 md:text-sm md:leading-6"
+								class="mt-1 field-sizing-content max-h-32 min-h-12 w-full resize-none rounded-sm border-0 bg-transparent p-0 text-base leading-6 shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm md:leading-6"
 							/>
 						</div>
-						<p id="prompt-example-hint" class="text-xs text-muted-foreground">
-							{m.prompts_example_preview_hint()}
-						</p>
+						{#if exampleLength > 2000}
+							<p id="example-limit" role="alert" class="text-sm text-destructive">
+								{exampleLength} / 2000
+							</p>
+						{:else}
+							<p id="prompt-example-hint" class="text-xs text-muted-foreground">
+								{m.prompts_example_preview_hint()}
+							</p>
+						{/if}
+						{#if saveError}<InlineNotice tone="error" message={saveError} />{/if}
+						{#if !categories.length && !newPromptCategory}
+							<InlineNotice tone="error" message={categoriesError || m.prompts_load_failed()}>
+								{#snippet actions()}
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={categoriesQuery.isFetching}
+										onclick={() => void categoriesQuery.refetch()}
+									>
+										{m.common_retry()}
+									</Button>
+								{/snippet}
+							</InlineNotice>
+						{/if}
 					</div>
 					<Dialog.Footer>
 						<Select.Root
 							type="single"
 							value={newPromptCategory}
+							disabled={submitting || !categories.length}
 							onValueChange={(v) => (newPromptCategory = v)}
 						>
 							<Select.Trigger
@@ -576,11 +666,10 @@
 								{/each}
 							</Select.Content>
 						</Select.Root>
-						<Button onclick={closePromptEditor} variant="outline">{m.common_cancel()}</Button>
-						<Button
-							type="submit"
-							disabled={!newPromptText.trim() || !newPromptCategory || submitting}
-						>
+						<Button onclick={closePromptEditor} disabled={submitting} variant="outline">
+							{m.common_cancel()}
+						</Button>
+						<Button type="submit" disabled={!validPrompt || submitting}>
 							{#if submitting}
 								<ProtectedIcon
 									icon="loading"

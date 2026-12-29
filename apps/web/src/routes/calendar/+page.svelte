@@ -121,12 +121,15 @@
 	let cursor = $state.raw(workspaceClock('UTC').date);
 	let initialized = '';
 	$effect(() => {
-		const key = workspaceCtx.settingsReady ? `${workspaceId}|${timeZone}` : '';
+		const linked = parseScheduleDateParam(appPage.url.searchParams.get('date'));
+		const key = workspaceCtx.settingsReady ? `${workspaceId}|${timeZone}|${linked ?? ''}` : '';
 		if (!key || key === initialized) return;
 		initialized = key;
 		// "See it in Calendar" names the day; anything else starts at today.
-		cursor =
-			parseScheduleDateParam(appPage.url.searchParams.get('date')) ?? workspaceClock(timeZone).date;
+		cursor = linked ?? workspaceClock(timeZone).date;
+		chosenKey = focusedKey = cursor.toString();
+		pendingFocus = '';
+		dayOpen = false;
 	});
 
 	/** A plan runs over the coming days, so its weeks start where it does. */
@@ -174,6 +177,7 @@
 			})
 	});
 
+	const workspaceById = $derived(new Map(workspaces.map((workspace) => [workspace.id, workspace])));
 	const allItems = $derived(
 		source.publications
 			.flatMap((publication) => {
@@ -182,7 +186,7 @@
 					calendarItem(publication, {
 						timeZone,
 						accounts: source.accounts[id] ?? [],
-						canEdit: Boolean(workspaces.find((workspace) => workspace.id === id)?.can_edit),
+						canEdit: Boolean(workspaceById.get(id)?.can_edit),
 						// Other workspaces' settings are not loaded; they show their stored review state.
 						requiresReview:
 							id === workspaceId &&
@@ -197,13 +201,13 @@
 	const shownItems = $derived.by(() => {
 		const { ghosts } = plan;
 		if (!ghosts.length) return allItems.filter((item) => filters.matches(item));
-		const saved = (ghost: CalendarItem) =>
-			!plan.open &&
-			allItems.some(
-				({ id, occursAt }) => id === ghost.id && Date.parse(occursAt) === Date.parse(ghost.occursAt)
-			);
+		const saved = plan.open
+			? null
+			: new Map(allItems.map(({ id, occursAt }) => [id, Date.parse(occursAt)]));
 		const standing = new Map(
-			ghosts.filter((ghost) => !saved(ghost)).map((ghost) => [ghost.id, ghost])
+			ghosts
+				.filter((ghost) => saved?.get(ghost.id) !== Date.parse(ghost.occursAt))
+				.map((ghost) => [ghost.id, ghost])
 		);
 		return [
 			...allItems.filter((item) => !standing.has(item.id) && filters.matches(item)),
@@ -560,6 +564,15 @@
 		}
 	});
 	onDestroy(() => drag.destroy());
+	// A resize or a workspace switch can replace the grid without a pointerup.
+	$effect(() => {
+		void compact;
+		void range;
+		void workspaceId;
+		void activeWorkspaceIds;
+		untrack(() => drag.cancel(false));
+		draftTarget = null;
+	});
 
 	function stepTarget(item: CalendarItem, from: MoveTarget | null, key: MoveKey) {
 		const start = days.findIndex((day) => day.key === (from?.day.key ?? item.dayKey));
@@ -617,19 +630,27 @@
 		if (!draftDrag.current) draftTarget = null;
 	});
 
+	function cancelDraft() {
+		draftTarget = null;
+		draftDrag.current = null;
+	}
+
 	function draftOver(event: DragEvent) {
 		const draft = draftDrag.current;
 		if (
 			!event.dataTransfer?.types.includes(DRAFT_DRAG_TYPE) ||
 			!draft ||
+			source.saving.has(draft.id) ||
 			!canDropDraft(
 				draft,
 				workspaceId,
 				activeWorkspaceIds,
 				Boolean(workspaceCtx.currentWorkspace?.can_edit)
 			)
-		)
+		) {
+			draftTarget = null;
 			return;
+		}
 		const currentTime = draft.scheduledAt
 			? (workspaceScheduleFromISO(draft.scheduledAt, timeZone)?.time ?? '')
 			: '';
@@ -647,8 +668,7 @@
 		event.preventDefault();
 		draftOver(event);
 		const place = draftTarget;
-		draftDrag.current = null;
-		draftTarget = null;
+		cancelDraft();
 		if (!place) return;
 		if (plan.open) plan.place(draft.id, place.at);
 		else void source.plan(draft, place.at);
@@ -699,13 +719,11 @@
 				item.plan ? item.plan.reason : postStateLabel(item.state),
 				item.plan?.problem ?? '',
 				item.platforms.map(platformLabel).join(', '),
-				workspaces.length > 1
-					? (workspaces.find(({ id }) => id === item.workspaceId)?.name ?? '')
-					: '',
+				workspaces.length > 1 ? (workspaceById.get(item.workspaceId)?.name ?? '') : '',
 				item.movable ? (item.plan ? m.plan_ghost_hint() : m.calendar_move_hint()) : ''
 			]),
 		workspaceColor: (item) => {
-			const workspace = workspaces.find(({ id }) => id === item.workspaceId);
+			const workspace = workspaceById.get(item.workspaceId);
 			return mixedWorkspaces && workspace ? workspaceColor(workspace) : '';
 		},
 		saving: (item) => source.saving.has(item.id),
@@ -760,9 +778,10 @@
 	async function moveDateFocus(event: KeyboardEvent, day: CalendarDay) {
 		const index = days.findIndex((entry) => entry.key === day.key);
 		const row = Math.floor(index / 7) * 7;
+		const forward = document.documentElement.dir === 'rtl' ? -1 : 1;
 		const next = new Map([
-			['ArrowLeft', index - 1],
-			['ArrowRight', index + 1],
+			['ArrowLeft', index - forward],
+			['ArrowRight', index + forward],
 			['ArrowUp', index - 7],
 			['ArrowDown', index + 7],
 			['Home', row],
@@ -824,15 +843,12 @@
 				size="sm"
 				disabled={!source.ready}
 				onclick={() => planWeek()}
-				><ThemeIcon role="calendar" class="size-4" />{m.plan_my_week()}</Button
 			>
-			{#key workspaceId}<Undated
-					{collection}
-					{workspaceId}
-					today={todayKey}
-					{timeZone}
-					selectedDate={chosenKey}
-				/>{/key}
+				<ThemeIcon role="calendar" class="size-4" />{m.plan_my_week()}
+			</Button>
+			{#key workspaceId}
+				<Undated {collection} {workspaceId} today={todayKey} {timeZone} selectedDate={chosenKey} />
+			{/key}
 		{/if}
 		<FilterMenu
 			labelled={compact || width >= 1080}
@@ -845,7 +861,13 @@
 	</CalendarToolbar>
 {/snippet}
 
-<svelte:window onkeydown={undoKeys} />
+<svelte:window
+	onblur={cancelDraft}
+	onkeydown={(event) => {
+		if (event.key === 'Escape' && draftDrag.current) cancelDraft();
+		else undoKeys(event);
+	}}
+/>
 
 <div bind:this={surface} class="flex min-h-0 flex-1 flex-col overflow-clip bg-background">
 	<PageContainer
@@ -902,9 +924,9 @@
 						message={m.calendar_no_matching_body()}
 					>
 						{#snippet actions()}
-							<Button variant="outline" size="sm" onclick={() => filters.clear()}
-								>{m.common_clear_filters()}</Button
-							>
+							<Button variant="outline" size="sm" onclick={() => filters.clear()}>
+								{m.common_clear_filters()}
+							</Button>
 						{/snippet}
 					</InlineNotice>
 				{/if}
@@ -971,11 +993,12 @@
 		<DropdownMenu.Item
 			class="min-h-9"
 			onSelect={() => offerMenu && void offers.use(offerMenu.offer)}
-			><ThemeIcon role="edit" class="size-4" />{m.plan_offer_as_is()}</DropdownMenu.Item
 		>
-		<DropdownMenu.Item class="min-h-9" onSelect={() => offerMenu && writeFrom(offerMenu.offer)}
-			><ThemeIcon role="sparkles" class="size-4" />{m.plan_offer_write()}</DropdownMenu.Item
-		>
+			<ThemeIcon role="edit" class="size-4" />{m.plan_offer_as_is()}
+		</DropdownMenu.Item>
+		<DropdownMenu.Item class="min-h-9" onSelect={() => offerMenu && writeFrom(offerMenu.offer)}>
+			<ThemeIcon role="sparkles" class="size-4" />{m.plan_offer_write()}
+		</DropdownMenu.Item>
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 <SlotMenu

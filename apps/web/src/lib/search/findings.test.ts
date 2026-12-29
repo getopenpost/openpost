@@ -1,5 +1,7 @@
 import type { Finding, FindingGroup } from '@openpost/query-catalog';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { auth } from '#lib/stores/auth.ts';
+import { recentFindings } from './recent-findings.svelte.ts';
 import { choicesPath, readChoices, searchFor } from '../../routes/search/search-url.ts';
 import { findingPath, joinFindings, narrowFindings } from './findings.ts';
 
@@ -20,6 +22,25 @@ const group = (kind: Finding['kind'], ...results: Finding[]): FindingGroup => ({
 const ids = (groups: FindingGroup[]) => groups.map(({ results }) => results.map(({ id }) => id));
 
 describe('findings', () => {
+	it('forgets a broken recent excerpt before it reaches the palette', () => {
+		const identity = vi
+			.spyOn(auth, 'captureIdentity')
+			.mockReturnValue({ userID: 'reader', epoch: 1 });
+		const removeItem = vi.fn();
+		vi.stubGlobal('sessionStorage', {
+			getItem: () => JSON.stringify([{ ...found('note', 'n'), excerpt: [null] }]),
+			removeItem
+		});
+		try {
+			recentFindings.use('studio');
+			expect(recentFindings.items).toEqual([]);
+			expect(removeItem).toHaveBeenCalledWith('openpost:search:reader:studio');
+		} finally {
+			recentFindings.use('');
+			identity.mockRestore();
+		}
+	});
+
 	it('opens each kind where it lives', () => {
 		const findings: Finding[] = [
 			found('post', 'p'),

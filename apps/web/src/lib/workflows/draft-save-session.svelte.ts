@@ -88,6 +88,7 @@ export class DraftSaveSession<T> {
 			this.#pending = undefined;
 			this.saving = false;
 		}
+		if (this.#current(epoch) && this.dirty) return this.flush();
 	}
 
 	/** Adopts a freshly loaded draft as the saved baseline and clears a failed save. */

@@ -206,21 +206,20 @@
 				onclick={() => press(item)}
 			>
 				{#if item.choice}<span class="shrink-0 font-medium">{item.choice}</span>{/if}
-				{#if item.icon && item.category}<NodeIcon
-						icon={item.icon}
-						category={item.category}
-						size="xs"
-					/>{:else}<ThemeIcon role="add" class="size-3.5 shrink-0" />{/if}
+				{#if item.icon && item.category}
+					<NodeIcon icon={item.icon} category={item.category} size="xs" />
+				{:else}
+					<ThemeIcon role="add" class="size-3.5 shrink-0" />
+				{/if}
 				<span class="truncate" dir="auto">{item.label || m.workflows_add_step()}</span>
 			</Button>
 		{/snippet}
 	</Tip>
 {/snippet}
 
-{#snippet arrow()}<ThemeIcon
-		role="arrow-right"
-		class="size-3.5 shrink-0 text-muted-foreground/60"
-	/>{/snippet}
+{#snippet arrow()}
+	<ThemeIcon role="arrow-right" class="size-3.5 shrink-0 text-muted-foreground/60" />
+{/snippet}
 
 {#snippet choices(list: Neighbour[], label: string, forward: boolean, more = 0)}
 	<DropdownMenu.Root>
@@ -232,27 +231,31 @@
 					size={more ? 'sm' : 'icon'}
 					class="shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 					aria-label={label}
-					>{#if more}+{more}{:else}<ThemeIcon
-							role={forward ? 'arrow-right' : 'arrow-left'}
-							class="size-4"
-						/>{/if}</Button
 				>
+					{#if more}
+						+{more}
+					{:else}
+						<ThemeIcon role={forward ? 'arrow-right' : 'arrow-left'} class="size-4" />
+					{/if}
+				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align={forward ? 'end' : 'start'} class="max-w-72">
-			{#each list as item (`${item.id}:${item.port}`)}<DropdownMenu.Item
-					onSelect={() => press(item)}
-					><ThemeIcon role={item.icon ?? 'add'} class="size-4" /><span class="truncate" dir="auto"
-						>{name(item)}</span
-					></DropdownMenu.Item
-				>{/each}
+			{#each list as item (`${item.id}:${item.port}`)}
+				<DropdownMenu.Item onSelect={() => press(item)}>
+					<ThemeIcon role={item.icon ?? 'add'} class="size-4" /><span class="truncate" dir="auto">
+						{name(item)}
+					</span>
+				</DropdownMenu.Item>
+			{/each}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {/snippet}
 
 <!-- Without room for the names, one arrow each way. -->
 {#snippet jump(list: Neighbour[], forward: boolean)}
-	{#if list.length > 1}{@render choices(
+	{#if list.length > 1}
+		{@render choices(
 			list,
 			forward ? m.workflows_next_steps() : m.workflows_previous_steps(),
 			forward
@@ -262,7 +265,7 @@
 		<Button
 			variant="ghost"
 			size="icon"
-			class="shrink-0 [@media(pointer:coarse)]:size-11"
+			class="shrink-0 max-sm:max-w-[44px] [@media(pointer:coarse)]:size-11"
 			disabled={!item}
 			aria-label={item && !item.id
 				? m.workflows_add_step()
@@ -270,11 +273,12 @@
 					? m.workflows_next_step({ step: item?.label ?? '' })
 					: m.workflows_previous_step({ step: item?.label ?? '' })}
 			onclick={() => item && press(item)}
-			><ThemeIcon
+		>
+			<ThemeIcon
 				role={item && !item.id ? 'add' : forward ? 'arrow-right' : 'arrow-left'}
 				class="size-4"
-			/></Button
-		>
+			/>
+		</Button>
 	{/if}
 {/snippet}
 
@@ -287,19 +291,23 @@
 				<span
 					{...tipProps}
 					tabindex={run.reason ? 0 : undefined}
-					class="inline-flex shrink-0 max-sm:flex-1"
+					class="inline-flex min-w-0 shrink-0 max-sm:flex-1"
 				>
 					<Button
 						size="sm"
-						class="max-sm:w-full [@media(pointer:coarse)]:h-11"
+						multiline={phone.current}
+						class="max-sm:min-h-11 max-sm:w-full max-sm:px-1 [@media(pointer:coarse)]:min-h-11"
 						disabled={!!run.reason || run.busy}
 						aria-keyshortcuts="Control+Enter Meta+Enter"
 						onclick={run.start}
-						>{run.label}<span
-							class="text-xs opacity-70 [@media(pointer:coarse)]:hidden"
-							aria-hidden="true">{formatShortcut('mod+enter')}</span
-						></Button
 					>
+						{run.label}<span
+							class="text-xs opacity-70 max-sm:hidden [@media(pointer:coarse)]:hidden"
+							aria-hidden="true"
+						>
+							{formatShortcut('mod+enter')}
+						</span>
+					</Button>
 				</span>
 			{/snippet}
 		</Tip>
@@ -329,17 +337,27 @@
 	>
 		<Dialog.Title class="sr-only">{title}</Dialog.Title>
 		<Dialog.Description class="sr-only">{m.workflows_details()}</Dialog.Description>
-		<header class="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+		<header
+			class="@container flex shrink-0 items-center gap-2 border-b px-3 py-2 max-sm:gap-1 max-sm:px-2"
+		>
 			{#if roomy.current}
-				{#each previous.slice(0, 2) as item (item.id)}{@render neighbour(
+				{#each previous.slice(0, 2) as item (item.id)}
+					{@render neighbour(
 						item,
 						m.workflows_previous_step({ step: item.label }),
 						formatShortcut('alt+left')
-					)}{/each}
+					)}
+				{/each}
 				{#if previous.length}{@render arrow()}{/if}
-			{:else if !phone.current}{@render jump(previous, false)}{/if}
+			{:else if !phone.current}
+				{@render jump(previous, false)}
+			{/if}
 			<div class="flex min-w-0 items-center gap-1.5 {roomy.current ? '' : 'flex-1'}">
-				{#if icon}<NodeIcon icon={icon.role} category={icon.category} size="sm" />{/if}
+				{#if icon}
+					<span class="shrink-0 @max-[18rem]:hidden">
+						<NodeIcon icon={icon.role} category={icon.category} size="sm" />
+					</span>
+				{/if}
 				<div class="min-w-0 {roomy.current ? '' : 'flex-1'}">
 					{#if onrename}
 						<Input
@@ -347,22 +365,27 @@
 							value={title}
 							maxlength={100}
 							dir="auto"
-							class="h-6 max-w-full min-w-24 border-transparent bg-transparent px-1.5 text-ui-start text-sm font-medium text-ellipsis shadow-none hover:border-input focus-visible:border-input [@media(pointer:coarse)]:h-9 {roomy.current
+							class="h-6 max-w-full min-w-0 border-transparent bg-transparent px-1.5 text-ui-start text-sm font-medium text-ellipsis shadow-none hover:border-input focus-visible:border-input [@media(pointer:coarse)]:h-9 {roomy.current
 								? 'field-sizing-content w-auto max-w-72'
 								: ''}"
 							oninput={(event) => onrename(event.currentTarget.value)}
 						/>
-					{:else}<h2 class="truncate px-1.5 text-ui-start text-sm font-medium" dir="auto">
+					{:else}
+						<h2 class="truncate px-1.5 text-ui-start text-sm font-medium" dir="auto">
 							{title}
-						</h2>{/if}
-					{#if kind}<p class="ms-px truncate px-1.5 text-xs leading-4 text-muted-foreground">
+						</h2>
+					{/if}
+					{#if kind}
+						<p class="ms-px truncate px-1.5 text-xs leading-4 text-muted-foreground">
 							{kind}
-						</p>{/if}
+						</p>
+					{/if}
 				</div>
 			</div>
 			{#if roomy.current}
 				{#if following.length}{@render arrow()}{/if}
-				{#each following.slice(0, 2) as item (item.port)}{@render neighbour(
+				{#each following.slice(0, 2) as item (item.port)}
+					{@render neighbour(
 						item,
 						item.id
 							? [item.choice, m.workflows_next_step({ step: item.label })]
@@ -370,16 +393,23 @@
 									.join(': ')
 							: name(item),
 						item.id ? formatShortcut('alt+right') : ''
-					)}{/each}
-				{#if following.length > 2}{@render choices(
+					)}
+				{/each}
+				{#if following.length > 2}
+					{@render choices(
 						following.slice(2),
 						m.workflows_next_steps(),
 						true,
 						following.length - 2
-					)}{/if}
-			{:else if !phone.current}{@render jump(following, true)}{/if}
-			<div class="ms-auto flex shrink-0 items-center gap-1">
-				<span class="px-1 text-xs text-muted-foreground" aria-live="polite">{status}</span>
+					)}
+				{/if}
+			{:else if !phone.current}
+				{@render jump(following, true)}
+			{/if}
+			<div class="ms-auto flex shrink-0 items-center gap-1 max-sm:[&_button]:max-w-[44px]">
+				{#if !phone.current}
+					<span class="px-1 text-xs text-muted-foreground" aria-live="polite">{status}</span>
+				{/if}
 				{#if !phone.current}{@render main()}{/if}
 				{#if menu}<OverflowMenu label={m.common_more_actions()} items={menu} />{/if}
 				<Button
@@ -387,10 +417,17 @@
 					size="icon"
 					class="[@media(pointer:coarse)]:size-11"
 					aria-label={m.workflows_close_node()}
-					onclick={onclose}><ThemeIcon role="close" class="size-4" /></Button
+					onclick={onclose}
 				>
+					<ThemeIcon role="close" class="size-4" />
+				</Button>
 			</div>
 		</header>
+		{#if phone.current && status}
+			<span class="shrink-0 px-3 pt-1 text-xs text-muted-foreground" aria-live="polite">
+				{status}
+			</span>
+		{/if}
 		{@render notice?.()}
 		{#if phone.current}
 			<div class="shrink-0 border-b px-3 py-2">
@@ -417,7 +454,8 @@
 					class:hidden={!shows('input')}
 				>
 					{@render input(phone.current ? untitled : three.current ? undefined : sideSwitch)}
-					{#if three.current}<PanelResizeHandle
+					{#if three.current}
+						<PanelResizeHandle
 							edge="right"
 							label={m.workflows_resize_input()}
 							value={inputWidth}
@@ -427,10 +465,12 @@
 							class={grip}
 							onresize={(size) => (panes = { ...panes, input: size / width })}
 							oncommit={() => writeStepPanes(panes)}
-						/>{/if}
+						/>
+					{/if}
 				</div>
 			{/if}
-			{#key stepID}<div
+			{#key stepID}
+				<div
 					role="region"
 					aria-label={m.common_settings()}
 					tabindex="-1"
@@ -441,7 +481,8 @@
 					class:hidden={!shows('settings')}
 				>
 					<div class={flush ? 'h-full' : 'mx-auto max-w-2xl'}>{@render settings()}</div>
-				</div>{/key}
+				</div>
+			{/key}
 			<div
 				class="relative min-h-0 min-w-0 bg-muted/20 {three.current || !input
 					? 'sm:border-s'
@@ -451,7 +492,8 @@
 				{@render output(
 					phone.current ? untitled : three.current || !input ? undefined : sideSwitch
 				)}
-				{#if three.current}<PanelResizeHandle
+				{#if three.current}
+					<PanelResizeHandle
 						edge="left"
 						label={m.workflows_resize_output()}
 						value={outputWidth}
@@ -461,7 +503,8 @@
 						class={grip}
 						onresize={(size) => (panes = { ...panes, [end]: size / width })}
 						oncommit={() => writeStepPanes(panes)}
-					/>{/if}
+					/>
+				{/if}
 			</div>
 		</div>
 		{#if phone.current}

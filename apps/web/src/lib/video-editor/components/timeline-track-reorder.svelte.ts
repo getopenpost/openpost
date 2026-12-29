@@ -1,4 +1,4 @@
-import { onDestroy } from 'svelte';
+import { createPointerDrag } from '../timeline/drag-interruption';
 import type { TimelineTrack } from '../project/types';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { reorderTrackList } from '../timeline/track-reorder';
@@ -18,16 +18,13 @@ export function createTrackReorder(container: () => HTMLElement | null, onedit: 
 		source: TimelineTrack[];
 		rows: { id: string; top: number; bottom: number }[];
 	} | null = null;
+	const pointerDrag = createPointerDrag();
 	let scrollFrame = 0;
 	function cancel() {
 		gesture = null;
 		draft = null;
 		cancelAnimationFrame(scrollFrame);
-		window.removeEventListener('pointermove', move);
-		window.removeEventListener('pointerup', drop);
-		window.removeEventListener('pointercancel', cancel);
-		window.removeEventListener('keydown', keydown);
-		window.removeEventListener('blur', cancel);
+		pointerDrag.cancel();
 	}
 	function update() {
 		if (!gesture) return;
@@ -87,20 +84,12 @@ export function createTrackReorder(container: () => HTMLElement | null, onedit: 
 		cancel();
 		if (timelineStore.tracks === source && target && moveTrackTo(id, target.id)) onedit();
 	}
-	function keydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		event.stopPropagation();
-		cancel();
-	}
-	onDestroy(cancel);
 	return {
 		get tracks() {
 			return draft ?? timelineStore.tracks;
 		},
 		start(event: PointerEvent, id: string) {
-			if (event.button !== 0) return;
-			cancel();
+			if (event.button !== 0 || gesture) return;
 			const root = container();
 			const track = timelineStore.tracks.find((track) => track.id === id);
 			if (!root || !track) return;
@@ -131,11 +120,7 @@ export function createTrackReorder(container: () => HTMLElement | null, onedit: 
 				source: timelineStore.tracks,
 				rows
 			};
-			window.addEventListener('pointermove', move);
-			window.addEventListener('pointerup', drop);
-			window.addEventListener('pointercancel', cancel);
-			window.addEventListener('keydown', keydown);
-			window.addEventListener('blur', cancel);
+			pointerDrag.start(event, { move, commit: drop, cancel });
 		}
 	};
 }

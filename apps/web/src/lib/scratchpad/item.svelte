@@ -156,8 +156,8 @@
 						<p class="text-sm text-muted-foreground">{m.scratchpad_untitled()}</p>
 					{/if}
 				</div>
-				<div class="mt-auto flex min-w-0 items-center gap-1 p-2 ps-4 pt-0">
-					<span class="min-w-0 truncate text-xs text-muted-foreground">
+				<div class="mt-auto flex min-w-0 flex-wrap items-center gap-1 p-2 ps-4 pt-0">
+					<span class="max-w-full min-w-0 truncate text-xs text-muted-foreground">
 						{#if day}<button
 								type="button"
 								class="relative z-1 rounded-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

@@ -53,9 +53,11 @@
 		onedit
 	}: Props = $props();
 
+	const measurements = $derived(new Map(measured.map((item) => [item.rendition_id, item])));
+	const networks = $derived(new Map(reported.map((item) => [item.account_id, item])));
 	function numbersFor(destination: Destination) {
-		const own = measured.find((item) => item.rendition_id === destination.id);
-		const network = reported.find((item) => item.account_id === destination.social_account_id);
+		const own = measurements.get(destination.id);
+		const network = networks.get(destination.social_account_id);
 		return {
 			views: own?.visibility?.value ?? network?.impressions,
 			likes: own?.metrics.likes ?? network?.likes,
@@ -75,13 +77,11 @@
 	);
 	/** The same comparison Analytics shows: views, or engagement where no views are reported. */
 	function comparison(destination: Destination) {
-		const own = measured.find((item) => item.rendition_id === destination.id);
+		const own = measurements.get(destination.id);
 		const label = own && comparedWithUsual(own.visibility?.value ?? own.engagement, own.usual);
 		return label && own.usual ? { label, posts: own.usual.posts } : undefined;
 	}
-	const sharesAccount = (destination: Destination) =>
-		destinations.filter((item) => item.social_account_id === destination.social_account_id).length >
-		1;
+	const accounts = $derived(Map.groupBy(destinations, (item) => item.social_account_id));
 	// One press is enough to lead with; the rest of the failures stay quiet.
 	const leading = $derived(
 		destinations.find(
@@ -105,24 +105,30 @@
 			href={resolveAppPath(
 				`/settings?tab=accounts&account_id=${encodeURIComponent(destination.social_account_id)}`
 			)}
-			aria-label={`${text}: ${name}`}>{text}</Button
+			aria-label={`${text}: ${name}`}
 		>
+			{text}
+		</Button>
 	{:else if fix === 'edit'}
 		<Button
 			{variant}
 			size="sm"
 			disabled={busy}
 			aria-label={`${m.publication_delivery_edit_retry()}: ${name}`}
-			onclick={onedit}>{m.publication_delivery_edit_retry()}</Button
+			onclick={onedit}
 		>
+			{m.publication_delivery_edit_retry()}
+		</Button>
 	{:else if fix === 'retry'}
 		<Button
 			{variant}
 			size="sm"
 			disabled={busy}
 			aria-label={`${m.publication_delivery_retry()}: ${name}`}
-			onclick={() => onretry(destination)}>{m.publication_delivery_retry()}</Button
+			onclick={() => onretry(destination)}
 		>
+			{m.publication_delivery_retry()}
+		</Button>
 	{/if}
 {/snippet}
 
@@ -152,13 +158,13 @@
 						{:else}
 							<span aria-hidden="true">·</span>
 							{#if retryAt}
-								<span class="flex items-center gap-1 text-warning-foreground"
-									><ThemeIcon role="time" class="size-3.5" />{m.posts_will_retry()}</span
-								>
+								<span class="flex items-center gap-1 text-warning-foreground">
+									<ThemeIcon role="time" class="size-3.5" />{m.posts_will_retry()}
+								</span>
 							{:else}
-								<span class={state === 'failed' ? 'text-destructive' : undefined}
-									>{deliveryStateLabel(destination.delivery?.state || destination.status)}</span
-								>
+								<span class={state === 'failed' ? 'text-destructive' : undefined}>
+									{deliveryStateLabel(destination.delivery?.state || destination.status)}
+								</span>
 							{/if}
 						{/if}
 						{#if compared}
@@ -171,7 +177,7 @@
 							</Tip>
 						{/if}
 					</p>
-					{#if destination.target_key && sharesAccount(destination)}
+					{#if destination.target_key && (accounts.get(destination.social_account_id)?.length ?? 0) > 1}
 						<p class="font-mono text-xs break-all text-muted-foreground">
 							{destination.target_key}
 						</p>
@@ -180,14 +186,14 @@
 				{#if state === 'live'}
 					{@const result = numbers.get(destination.id)}
 					{#if result && columns.some(({ key }) => result[key] !== undefined)}
-						<dl class="flex gap-3 max-sm:basis-full">
+						<dl class="flex min-w-0 flex-wrap gap-3 max-sm:basis-full">
 							{#each columns as { key, label: heading } (key)}
 								{@const value = result[key]}
 								<!-- A number the network never gave leaves a gap. It is not a zero. -->
 								{#if value === undefined}
 									<div class="hidden w-14 sm:block"></div>
 								{:else}
-									<div class="flex w-14 flex-col-reverse sm:text-end">
+									<div class="flex min-w-14 flex-col-reverse sm:text-end">
 										<dt class="text-xs text-muted-foreground">{heading}</dt>
 										<dd class="text-base leading-6 font-semibold tabular-nums">
 											{formatClicks(value)}
@@ -204,22 +210,22 @@
 						</p>
 					{/if}
 				{:else if state === 'failed'}
-					<div class="basis-full space-y-3">
+					<div class="min-w-0 basis-full space-y-3">
 						<p class="text-sm [overflow-wrap:anywhere]">
 							{destination.error_message ||
 								destination.delivery?.terminal_reason ||
 								m.activity_unknown_failure()}
 							{#if retryAt}
-								<span class="text-muted-foreground"
-									>{m.posts_next_try({
+								<span class="text-muted-foreground">
+									{m.posts_next_try({
 										time: momentLabel(retryAt, timeZone, now),
 										when: timeUntil(retryAt, now)
-									})}</span
-								>
+									})}
+								</span>
 							{:else if recovery === 'manual_resolution'}
-								<span class="text-muted-foreground"
-									>{m.publication_delivery_manual_resolution_help()}</span
-								>
+								<span class="text-muted-foreground">
+									{m.publication_delivery_manual_resolution_help()}
+								</span>
 							{:else if recovery === 'reconcile'}
 								<span class="text-muted-foreground">{m.publication_delivery_reconcile()}</span>
 							{/if}

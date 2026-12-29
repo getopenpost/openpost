@@ -19,12 +19,15 @@
 	const notes = $derived(view.notesOn(day.key));
 	const rows = $derived.by(() => {
 		const list: Row[] = items.map((item) => ({ key: item.key, minutes: item.minutes, item }));
-		if (view.canCreate)
+		if (view.canCreate) {
+			const occupied = new Set(items.map((item) => item.minutes));
 			for (const slot of view.slotsOn(day)) {
 				const minutes = Number(slot.slice(0, 2)) * 60 + Number(slot.slice(3));
-				if (items.some((item) => item.minutes === minutes)) continue;
+				if (occupied.has(minutes)) continue;
+				occupied.add(minutes);
 				list.push({ key: slot, minutes, slot });
 			}
+		}
 		return list.sort((a, b) => a.minutes - b.minutes);
 	});
 </script>
@@ -51,11 +54,11 @@
 							<span class={['state', item.state]}>
 								<PostStateMark state={item.state} class="size-3 shrink-0" />{postStateLabel(
 									item.state
-								)}</span
-							>
-							{#if item.review}<span class:font-medium={item.review.prominent}
-									>{item.review.label}</span
-								>{/if}
+								)}
+							</span>
+							{#if item.review}
+								<span class:font-medium={item.review.prominent}>{item.review.label}</span>
+							{/if}
 							{#if item.platforms.length}
 								<span class="flex items-center gap-1">
 									{#each item.platforms.slice(0, 5) as platform (platform)}
@@ -66,12 +69,14 @@
 							{/if}
 						</span>
 					</span>
-					{#if item.imageId}<MediaPreviewImage
+					{#if item.imageId}
+						<MediaPreviewImage
 							mediaId={item.imageId}
 							alt=""
 							thumbnailSize="sm"
 							class="size-10 shrink-0 rounded-md object-cover"
-						/>{/if}
+						/>
+					{/if}
 				</button>
 			{:else if slot}
 				<button

@@ -94,7 +94,7 @@ let browser: Browser;
 let recorders: FakeRecorder[];
 let permission: Promise<void> | undefined;
 
-function session(voice: VoiceEngine) {
+function session(voice: VoiceEngine, owner = () => OWNER) {
 	return new VoiceSession({
 		createRecorder: () => {
 			const recorder = new FakeRecorder(permission);
@@ -103,7 +103,7 @@ function session(voice: VoiceEngine) {
 		},
 		engine: voice,
 		store: browser,
-		owner: () => OWNER
+		owner
 	});
 }
 const settled = () => vi.advanceTimersByTimeAsync(5);
@@ -117,6 +117,76 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('VoiceSession', () => {
+	it('stops at the recording limit even without another meter frame', async () => {
+		const voice = session(engine({ ready: true }).voice);
+		const composer = field();
+		await voice.start(composer);
+		recorders[0].hear('Done.');
+		await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+		expect(voice.phase).toBe('idle');
+		expect(composer.landed).toEqual(['Done.']);
+	});
+
+	it('ignores a discarded stop and interruption after a new recording starts', async () => {
+		const voice = session(engine({ ready: true }).voice);
+		const composer = field();
+		await voice.start(composer);
+		recorders[0].hear('Never send this.');
+		const stopping = voice.stop();
+		voice.discard();
+		await voice.start(composer);
+		await stopping;
+		recorders[1].hear('Only this.');
+		recorders[0].options.onInterrupted?.();
+		await settled();
+		expect(voice.phase).toBe('listening');
+		await voice.stop();
+		expect(composer.landed).toEqual(['Only this.']);
+	});
+
+	it('releases the microphone if permission arrives in another workspace', async () => {
+		let owner = OWNER;
+		const voice = session(engine({ ready: true }).voice, () => owner);
+		const starting = voice.start(field());
+		owner = 'person:other';
+		await starting;
+		expect(recorders[0].cancelled).toBe(true);
+		expect(voice.phase).toBe('idle');
+	});
+
+	it('keeps speech for its original workspace when a download finishes elsewhere', async () => {
+		let owner = OWNER;
+		const { voice: local, calls } = engine({ ready: false });
+		const voice = session(local, () => owner);
+		const composer = field();
+		await voice.start(composer);
+		recorders[0].hear('Private notes.');
+		await voice.stop();
+		const writing = voice.write(true);
+		await settled();
+		owner = 'person:other';
+		calls.finish();
+		await writing;
+		expect(composer.landed).toEqual([]);
+		expect(voice.phase).toBe('idle');
+		expect(await browser.waiting(OWNER)).toHaveLength(1);
+	});
+
+	it('leaves transcription retryable if the engine aborts independently', async () => {
+		const local = engine({ ready: true }).voice;
+		const voice = session({
+			...local,
+			write: async () => {
+				throw new DOMException('', 'AbortError');
+			}
+		});
+		const composer = field();
+		await voice.start(composer);
+		recorders[0].hear('Try again.');
+		await voice.stop();
+		expect([voice.phase, voice.failure]).toEqual(['failed', 'write']);
+	});
+
 	it('puts the words in the field and forgets the sound once the text is saved', async () => {
 		const voice = session(engine({ ready: true }).voice);
 		const composer = field();

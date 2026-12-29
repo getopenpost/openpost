@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { dailySeries } from './account-daily-report.ts';
+import { dailyReading, dailySeries } from './account-daily-report.ts';
 
 it.each([90, 365])('keeps every reported day separate over %i days', (length) => {
 	const metric = {
@@ -22,4 +22,26 @@ it.each([90, 365])('keeps every reported day separate over %i days', (length) =>
 			values
 		])
 	).toEqual(dates.map((date, i) => [date, date, i === 1 ? [] : [i]]));
+});
+
+it('keeps zeroes and signed counts but excludes invalid readings from labels and plots', () => {
+	const metric = { key: 'views', unit: 'count', source: 'youtube_analytics_api' };
+	const values = [0, -1, 999999999, NaN, Infinity, -Infinity];
+	const days = values.map((views, index) => ({ date: `2026-12-0${index + 1}`, values: { views } }));
+	expect(values.map((value) => dailyReading(metric, value))).toEqual([
+		'0',
+		'-1',
+		'999,999,999',
+		'-',
+		'-',
+		'-'
+	]);
+	expect(dailySeries({ days, metrics: [metric] })[0]!.bars.map((bar) => bar.values)).toEqual([
+		[0],
+		[-1],
+		[999999999],
+		[],
+		[],
+		[]
+	]);
 });

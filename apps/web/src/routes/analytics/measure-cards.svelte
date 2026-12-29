@@ -12,7 +12,7 @@
 	import type { components } from '#lib/api/types.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { NO_VALUE, formatRatio } from '#lib/format-number.ts';
+	import { NO_VALUE, formatCompactCount, formatRatio } from '#lib/format-number.ts';
 
 	let {
 		overview,
@@ -45,6 +45,7 @@
 				};
 			// Changes can be small or negative, so their difference stays a count, never a share.
 			const delta = change.value - change.previous;
+			if (!Number.isFinite(delta)) return null;
 			return {
 				delta,
 				text: signedValue(delta, formatValue),
@@ -54,11 +55,14 @@
 		const totals = overview.period_totals?.[key];
 		if (!totals?.previous || totals.previous <= 0) return null;
 		const ratio = totals.value / totals.previous;
+		if (!Number.isFinite(ratio)) return null;
 		const label = m.analytics_vs_period_before();
 		if (ratio >= 3)
 			return {
 				delta: 1,
-				text: m.analytics_change_times_short({ times: times.format(ratio) }),
+				text: m.analytics_change_times_short({
+					times: ratio >= 10000 ? formatCompactCount(ratio) : times.format(ratio)
+				}),
 				label
 			};
 		const share = Math.abs(ratio - 1) < 0.005 ? 0 : ratio - 1;
@@ -82,13 +86,16 @@
 				key,
 				label,
 				icon,
-				value: !measured
-					? null
-					: key === 'followers'
-						? signedValue(value, formatValue)
-						: formatValue(value),
+				value:
+					!measured || !Number.isFinite(value)
+						? null
+						: key === 'followers'
+							? signedValue(value, formatValue)
+							: formatValue(value),
 				change: reported ? changeOf(key) : { delta: 0, text: m.analytics_not_reported() },
-				trend: dailyValues(key, overview.trends, String).map(({ value }) => value)
+				trend: dailyValues(key, overview.trends, String)
+					.map(({ value }) => value)
+					.filter(Number.isFinite)
 			};
 		})
 	);
@@ -102,7 +109,7 @@
 </script>
 
 <div
-	class="grid grid-cols-3 gap-2 sm:gap-4"
+	class="metrics grid gap-2 sm:gap-4"
 	role="tablist"
 	aria-label={m.analytics_chart_metric_label()}
 	data-testid="analytics-summary"
@@ -131,3 +138,25 @@
 		</StatCard>
 	{/each}
 </div>
+
+<style>
+	.metrics {
+		grid-template-columns: repeat(3, minmax(6.25rem, 1fr));
+		overflow-x: auto;
+		scroll-snap-type: inline proximity;
+		margin: -0.25rem;
+		padding: 0.25rem;
+		scroll-padding: 0.25rem;
+	}
+	.metrics :global(.stat-card) {
+		scroll-snap-align: start;
+	}
+	.metrics :global(.stat-value) {
+		text-align: match-parent;
+	}
+	.metrics :global(.stat-value),
+	.metrics :global(.stat-change > span) {
+		unicode-bidi: isolate;
+		direction: ltr;
+	}
+</style>

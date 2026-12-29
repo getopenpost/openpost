@@ -150,7 +150,7 @@
 	}));
 	const workflowsQuery = createQuery(() => ({
 		...workflowsQueryOptions(workflowQueryAPI, workspaceID),
-		enabled: Boolean(workspaceID && tab !== 'templates')
+		enabled: Boolean(workspaceID && tab === 'workflows')
 	}));
 	const repostsQuery = createQuery(() => ({
 		...repostAutomationQueryOptions(schedulingQueryAPI, workspaceID),
@@ -182,6 +182,7 @@
 		}
 	});
 	// Start the snapshot alongside accounts, before the inspector can mount.
+	const inspection = $derived({ workspaceID, runID: selectedRun });
 	const selectedRunQuery = createQuery(() =>
 		workflowRunQueryOptions(
 			workflowQueryAPI,
@@ -221,6 +222,12 @@
 			replace,
 			state: { workflowApprovalLink: new URL(href, page.url.href).href }
 		});
+	}
+	function onRetry(origin: typeof inspection) {
+		return (id: string) => {
+			if (!disposed && inspection === origin && tab === 'runs' && requestedRun === origin.runID)
+				void openRun(id, true);
+		};
 	}
 	// The ones a founder sets up first lead; templates that need an API or AI criteria follow.
 	const firstTemplates = ['weekly', 'github', 'rss', 'rss-schedule', 'followup', 'digest'];
@@ -285,10 +292,13 @@
 		class="relative flex flex-col gap-4 rounded-lg border bg-card p-4 transition-colors has-[button:enabled]:hover:border-ring/50 has-[button:enabled]:hover:bg-muted/40"
 	>
 		<!-- Without a definition this is a repost rule, which has a page of its own. -->
-		{#if definition}<GraphPreview {definition} compact />{:else}<span
-				class="flex size-8 items-center justify-center rounded-lg border bg-muted"
-				><ThemeIcon role="repeat" class="size-4" /></span
-			>{/if}
+		{#if definition}
+			<GraphPreview {definition} compact />
+		{:else}
+			<span class="flex size-8 items-center justify-center rounded-lg border bg-muted">
+				<ThemeIcon role="repeat" class="size-4" />
+			</span>
+		{/if}
 		<div class="min-w-0">
 			<h3 class="font-medium">
 				<button
@@ -296,8 +306,10 @@
 					{disabled}
 					aria-describedby={`template-${id}`}
 					class="text-start break-words after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring disabled:cursor-not-allowed disabled:text-muted-foreground"
-					onclick={onchoose}>{name}</button
+					onclick={onchoose}
 				>
+					{name}
+				</button>
 			</h3>
 			<p id={`template-${id}`} class="mt-1 text-sm leading-6 text-muted-foreground">
 				{description}
@@ -306,13 +318,17 @@
 	</div>
 {/snippet}
 
-<svelte:head><title>{m.nav_automations()} · {appBranding.profile.display_name}</title></svelte:head>
+<svelte:head>
+	<title>{m.nav_automations()} · {appBranding.profile.display_name}</title>
+</svelte:head>
 <PageContainer title={m.nav_automations()} loading={loading && !error} headerActionLayout="inline">
-	{#snippet actions()}<Button variant="outline" disabled={createDisabled} onclick={() => create()}
-			><ThemeIcon role="add" class="size-4" />{m.workflows_new()}</Button
-		>{/snippet}
+	{#snippet actions()}
+		<Button variant="outline" disabled={createDisabled} onclick={() => create()}>
+			<ThemeIcon role="add" class="size-4" />{m.workflows_new()}
+		</Button>
+	{/snippet}
 	{#snippet navigation()}<AutomationsNavigation active={tab} />{/snippet}
-	<div class="space-y-6">
+	<div class="space-y-6 [&_h2_a]:wrap-anywhere">
 		{#if savedID && !busy}
 			<AppToast
 				message={m.workflows_saved_unpublished()}
@@ -332,15 +348,18 @@
 					onAction={() => void query.refetch()}
 				/>
 			{:else}
-				<InlineNotice tone="error" {message}
-					>{#snippet actions()}<Button variant="outline" size="sm" onclick={() => query.refetch()}
-							>{m.common_retry()}</Button
-						>{/snippet}</InlineNotice
-				>
+				<InlineNotice tone="error" {message}>
+					{#snippet actions()}
+						<Button variant="outline" size="sm" onclick={() => query.refetch()}>
+							{m.common_retry()}
+						</Button>
+					{/snippet}
+				</InlineNotice>
 			{/if}
 		{/each}
 		{#if tab === 'workflows'}
-			{#if workflowsQuery.data?.length || repostsQuery.data?.policies?.length}<AutomationList
+			{#if workflowsQuery.data?.length || repostsQuery.data?.policies?.length}
+				<AutomationList
 					{workspaceID}
 					workflows={workflowsQuery.data ?? []}
 					reposts={repostsQuery.data}
@@ -365,22 +384,28 @@
 							variant="ghost"
 							size="sm"
 							class="-me-3"
-							href={resolveAppPath('/workflows?tab=templates')}>{m.sidebar_view_all()}</Button
+							href={resolveAppPath('/workflows?tab=templates')}
 						>
+							{m.sidebar_view_all()}
+						</Button>
 					</div>
 					<div class="grid gap-3 md:grid-cols-3">
-						{#each orderedTemplates().slice(0, 3) as template (template.id)}{@render card(
+						{#each orderedTemplates().slice(0, 3) as template (template.id)}
+							{@render card(
 								template.id,
 								template.name,
 								template.description,
 								template.definition,
 								() => (setupTemplate = template)
-							)}{/each}
+							)}
+						{/each}
 					</div>
 				</section>
 			{/if}
 		{:else if tab === 'templates'}
-			{#if replyTemplate}{#key replyTemplate}<CommentCampaignSetup
+			{#if replyTemplate}
+				{#key replyTemplate}
+					<CommentCampaignSetup
 						template={replyTemplate}
 						accounts={accountsQuery.data ?? []}
 						{workspaceID}
@@ -397,7 +422,8 @@
 							{group.label}
 						</h2>
 						<div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-							{#each group.items as template (template.id)}{@render card(
+							{#each group.items as template (template.id)}
+								{@render card(
 									template.id,
 									template.name,
 									template.description,
@@ -407,7 +433,8 @@
 											replyTemplate = template;
 										else setupTemplate = template;
 									}
-								)}{/each}
+								)}
+							{/each}
 						</div>
 					</section>
 				{/each}
@@ -434,14 +461,17 @@
 				<ThemeIcon role="arrow-left" class="size-4" />{m.workflows_runs()}
 			</Button>
 
-			{#if accountsQuery.data && selectedRunQuery.data}
-				<RunInspector
-					linked
-					{workspaceID}
-					runID={selectedRun}
-					accounts={accountsQuery.data}
-					onrun={(id) => void openRun(id, true)}
-				/>{/if}
+			{#if accountsQuery.data && selectedRunQuery.data?.id === selectedRun}
+				{#key inspection}
+					<RunInspector
+						linked
+						{workspaceID}
+						runID={selectedRun}
+						accounts={accountsQuery.data}
+						onrun={onRetry(inspection)}
+					/>
+				{/key}
+			{/if}
 		{:else}
 			{#if runsQuery.data?.length}
 				<SegmentedControl
@@ -469,15 +499,14 @@
 					onopen={(id) => void openRun(id)}
 				/>
 			</div>
-			{#if runsQuery.isSuccess && runsQuery.data.length && !visibleRuns.length}<p
-					class="text-sm text-muted-foreground"
-				>
+			{#if runsQuery.isSuccess && runsQuery.data.length && !visibleRuns.length}
+				<p class="text-sm text-muted-foreground">
 					{m.workflows_no_matching_runs()}
-				</p>{/if}
-			{#if !runsQuery.data?.length && runsQuery.isSuccess}<EmptyState
-					themeIconRole="history"
-					title={m.workflows_no_runs()}
-				/>{/if}
+				</p>
+			{/if}
+			{#if !runsQuery.data?.length && runsQuery.isSuccess}
+				<EmptyState themeIconRole="history" title={m.workflows_no_runs()} />
+			{/if}
 			{#if repostsQuery.data?.policies?.length || repostsQuery.data?.executions?.length}
 				<Disclosure summary={m.repost_heading()} bind:open={repostHistoryOpen}>
 					{#if repostHistoryOpen}<RepostHistory {workspaceID} />{/if}
@@ -488,11 +517,13 @@
 </PageContainer>
 
 {#if setupTemplate}
-	{#key setupTemplate}<TemplateSetup
+	{#key setupTemplate}
+		<TemplateSetup
 			template={setupTemplate}
 			accounts={accountsQuery.data ?? []}
 			busy={createDisabled}
 			oncreate={(name, definition) => void create({ name, definition })}
 			onclose={() => (setupTemplate = null)}
-		/>{/key}
+		/>
+	{/key}
 {/if}

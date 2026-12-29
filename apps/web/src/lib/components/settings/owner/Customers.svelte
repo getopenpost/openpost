@@ -10,6 +10,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { formatDate, formatRelativeTime } from '#lib/relative-time.ts';
 	import { customerDirectoryOptions, type CustomerFilter } from '#lib/query/owner-customers.ts';
 	import EmptyState from '#lib/components/empty-state.svelte';
@@ -60,6 +61,15 @@
 	let writing = $state(false);
 	let subject = $state('');
 	let message = $state('');
+	let queued = $state<number>();
+	const changes = getOptionalUnsavedChanges();
+	const unsentEmail = $derived(
+		Boolean(recipients && queued === undefined && (subject.trim() || message.trim()))
+	);
+	$effect(() => {
+		changes?.set(id, unsentEmail, m.settings_unsaved_changes());
+		return () => changes?.clear(id);
+	});
 	const limit = 20;
 	const waiting = $derived(search.trim() !== query);
 	const directory = createQuery(() => ({
@@ -124,11 +134,13 @@
 		void tick().then(() => document.getElementById(id + '-compose')?.focus());
 	}
 
-	function closeEmail() {
+	async function closeEmail() {
+		if (changes && !(await changes.confirmDiscard('navigation', id))) return;
 		writing = false;
 		recipients = undefined;
 		subject = '';
 		message = '';
+		queued = undefined;
 		void tick().then(() =>
 			(document.getElementById(id + '-email') ?? document.getElementById(id))?.focus()
 		);
@@ -141,6 +153,7 @@
 		{recipients}
 		bind:subject
 		bind:message
+		bind:queued
 		onChoose={pick}
 		onClose={closeEmail}
 	/>
@@ -223,14 +236,18 @@
 		{#if waiting || directory.isPending}
 			<PageLoading label={m.common_loading()} />
 		{:else if directory.isError}
-			<InlineNotice tone="error" message={m.owner_customer_directory_error()}>
+			<InlineNotice
+				tone={directory.data ? 'warning' : 'error'}
+				message={m.owner_customer_directory_error()}
+			>
 				{#snippet actions()}
 					<Button variant="outline" onclick={() => void directory.refetch()}
 						>{m.common_retry()}</Button
 					>
 				{/snippet}
 			</InlineNotice>
-		{:else if directory.data}
+		{/if}
+		{#if !waiting && directory.data}
 			{#if directory.data.people?.length}
 				<ItemList class="mx-1">
 					{#each directory.data.people as person (person.id)}

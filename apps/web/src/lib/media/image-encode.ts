@@ -53,8 +53,9 @@ function getEncodeWorker(): Worker | null {
 			if (message.ok) pending.resolve(message.blob);
 			else pending.reject(new Error(message.message));
 		};
-		worker.onerror = () => {
-			if (encodeWorker === worker) encodeWorker = null;
+		worker.onerror = worker.onmessageerror = () => {
+			if (encodeWorker !== worker) return;
+			encodeWorker = null;
 			worker.terminate();
 			for (const [id, pending] of pendingEncodeRequests) {
 				pendingEncodeRequests.delete(id);
@@ -79,15 +80,20 @@ async function encodeImageCanvasInWorker(
 	let bitmap: ImageBitmap | null = null;
 	try {
 		bitmap = await createImageBitmap(canvas);
+		// Another encode may have failed or retired the worker during the snapshot.
+		if (encodeWorker !== worker) {
+			bitmap.close();
+			return null;
+		}
 		const id = ++encodeRequestSeq;
-		const promise = new Promise<Blob>((resolve, reject) => {
-			pendingEncodeRequests.set(id, { resolve, reject });
-		});
+		const { promise, resolve, reject } = Promise.withResolvers<Blob>();
 		worker.postMessage({ id, bitmap, type, quality, matteColor }, [bitmap]);
+		pendingEncodeRequests.set(id, { resolve, reject });
 		bitmap = null;
 		return await promise;
 	} catch {
 		bitmap?.close();
+		resetEncodeWorkerIdleTimer();
 		return null;
 	}
 }

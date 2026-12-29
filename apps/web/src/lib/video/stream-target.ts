@@ -45,6 +45,7 @@ export async function createFileSystemAccessOutputTarget(
 export async function createStreamingOutputTarget(
 	signal?: AbortSignal
 ): Promise<StreamingOutputTarget> {
+	signal?.throwIfAborted();
 	const getDirectory = navigator.storage?.getDirectory;
 	if (!getDirectory) {
 		throw new Error('This browser cannot stream video output to local storage.');
@@ -59,17 +60,25 @@ export async function createStreamingOutputTarget(
 		// actionable message as an unsupported browser instead of raw DOM text.
 		throw new Error('This browser cannot stream video output to local storage.');
 	}
+	signal?.throwIfAborted();
 	void cleanStaleStreamingOutputs(directory);
 	const fileName = `render-${Date.now()}-${crypto.randomUUID()}.partial`;
 	const handle = await directory.getFileHandle(fileName, { create: true });
-	const fileWritable = await handle.createWritable();
-	return createWritableOutputTarget(
-		fileWritable,
-		async () => await handle.getFile(),
-		async () => await directory.removeEntry(fileName).catch(() => undefined),
-		signal,
-		fileName
-	);
+	const remove = () => directory.removeEntry(fileName).catch(() => undefined);
+	try {
+		signal?.throwIfAborted();
+		const fileWritable = await handle.createWritable();
+		return createWritableOutputTarget(
+			fileWritable,
+			() => handle.getFile(),
+			remove,
+			signal,
+			fileName
+		);
+	} catch (cause) {
+		await remove();
+		throw cause;
+	}
 }
 
 export function createWritableOutputTarget(
@@ -209,7 +218,9 @@ export function createStreamingWritableLifecycle(
 		async file(name, mimeType) {
 			await terminal;
 			if (hasFailure) throw failure;
+			signal?.throwIfAborted();
 			const stored = await readFile();
+			signal?.throwIfAborted();
 			if (stored.size === 0) throw new Error('The video renderer produced an empty file.');
 			if (stored.name === name && stored.type === mimeType) return stored;
 			return new File([stored], name, { type: mimeType, lastModified: Date.now() });

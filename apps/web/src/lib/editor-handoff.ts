@@ -47,7 +47,8 @@ function safeReturnURL(value: unknown): string | null {
 	if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return null;
 	try {
 		const parsed = new URL(value, 'https://openpost.invalid');
-		if (parsed.origin !== 'https://openpost.invalid') return null;
+		if (parsed.origin !== 'https://openpost.invalid' || parsed.pathname.startsWith('//'))
+			return null;
 		return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 	} catch {
 		return null;
@@ -95,13 +96,35 @@ function parseSnapshot(raw: string): ComposerRecoverySnapshot | null {
 	}
 }
 
+// Keep only the latest fallback for same-tab navigation. Never retain drafts on the server.
+let pending: { token: string; raw: string } | undefined;
+
 export function storeEditorHandoff<T>(
 	token: string,
 	snapshot: ComposerRecoverySnapshot<T>,
 	storage: Storage | null = browserSessionStorage()
 ): void {
-	if (!storage || !token.trim()) return;
-	storage.setItem(`${HANDOFF_PREFIX}${token}`, JSON.stringify(snapshot));
+	if (!token.trim()) return;
+	const raw = JSON.stringify(snapshot);
+	if (storage) {
+		try {
+			storage.setItem(`${HANDOFF_PREFIX}${token}`, raw);
+			if (pending?.token === token) pending = undefined;
+			return;
+		} catch {
+			// A full or private session store may refuse the write.
+		}
+	}
+	if (typeof window !== 'undefined') pending = { token, raw };
+}
+
+function readSnapshot(token: string, storage: Storage | null) {
+	if (pending?.token === token) return pending.raw;
+	try {
+		return storage?.getItem(`${HANDOFF_PREFIX}${token}`);
+	} catch {
+		return null;
+	}
 }
 
 export function loadEditorHandoff(
@@ -110,8 +133,9 @@ export function loadEditorHandoff(
 	storage: Storage | null = browserSessionStorage(),
 	now = Date.now()
 ): ComposerRecoverySnapshot | null {
-	if (!storage || !token.trim()) return null;
-	const current = storage.getItem(`${HANDOFF_PREFIX}${token}`);
+	if (!token.trim()) return null;
+	const current = readSnapshot(token, storage);
+	if (current == null) return null;
 	const snapshot = current ? parseSnapshot(current) : null;
 	if (!snapshot || Date.parse(snapshot.expires_at) <= now) {
 		clearEditorHandoff(token, storage);
@@ -125,8 +149,13 @@ export function clearEditorHandoff(
 	token: string,
 	storage: Storage | null = browserSessionStorage()
 ): void {
-	if (!storage || !token.trim()) return;
-	storage.removeItem(`${HANDOFF_PREFIX}${token}`);
+	if (!token.trim()) return;
+	if (pending?.token === token) pending = undefined;
+	try {
+		storage?.removeItem(`${HANDOFF_PREFIX}${token}`);
+	} catch {
+		// Cleanup must not interrupt a completed return.
+	}
 }
 
 export function editorHandoffReturnURL(

@@ -60,7 +60,7 @@
 	{#if side}
 		<div
 			class={[
-				'absolute inset-0 flex items-center px-6 text-sm font-medium transition-colors duration-150',
+				'absolute inset-0 flex items-center px-6 text-sm font-medium motion-safe:transition-colors motion-safe:duration-150',
 				side === 'done' ? 'justify-end' : 'justify-start',
 				armed ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
 			]}
@@ -100,8 +100,10 @@
 						'min-w-0 flex-1 truncate text-ui-start text-sm',
 						unread ? 'font-semibold' : 'font-medium'
 					]}
-					dir="auto">{name}</span
+					dir="auto"
 				>
+					{name}
+				</span>
 				<span class="sr-only">{getPlatformName(platform)}</span>
 				<Tip label={formatFullTimestamp(time)}>
 					{#snippet trigger(props)}
@@ -110,8 +112,9 @@
 							tabindex="-1"
 							datetime={time}
 							class="shrink-0 text-xs text-muted-foreground tabular-nums"
-							>{compactTime(time, now)}</time
 						>
+							{compactTime(time, now)}
+						</time>
 					{/snippet}
 				</Tip>
 			</span>
@@ -123,14 +126,14 @@
 					]}
 					dir="auto"
 				>
-					{#if stars}<ReviewStars {stars} class="me-1 align-[-0.1em]" />{/if}{preview}</span
-				>
+					{#if stars}<ReviewStars {stars} class="me-1 align-[-0.1em]" />{/if}{preview}
+				</span>
 				<span class="mt-0.5 flex h-4 shrink-0 items-center gap-1.5 text-muted-foreground">
 					{#if followUp}
 						<ThemeIcon role="time" class="size-3.5 text-primary" />
-						<span class="sr-only" data-testid="engagement-follow-up-badge"
-							>{m.engagement_follow_up_filter()}</span
-						>
+						<span class="sr-only" data-testid="engagement-follow-up-badge">
+							{m.engagement_follow_up_filter()}
+						</span>
 					{/if}
 					{#if notSent}
 						<span class="text-xs font-medium text-destructive">{m.messages_not_sent()}</span>

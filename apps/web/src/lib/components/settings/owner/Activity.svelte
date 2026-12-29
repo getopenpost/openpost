@@ -65,12 +65,13 @@
 
 <p class="text-sm text-muted-foreground">{m.owner_audit_hint()}</p>
 {#if activity.isError}
-	<InlineNotice tone="error" message={m.owner_error()}
+	<InlineNotice tone={activity.data ? 'warning' : 'error'} message={m.owner_error()}
 		>{#snippet actions()}<Button variant="outline" onclick={() => activity.refetch()}
 				>{m.common_retry()}</Button
 			>{/snippet}</InlineNotice
 	>
-{:else if activity.data}
+{:else if !activity.data}<PageLoading label={m.common_loading()} />{/if}
+{#if activity.data}
 	<ItemList>
 		{#each activity.data.events as item, i (i)}
 			<ItemRow>
@@ -82,4 +83,4 @@
 			</ItemRow>
 		{:else}<li class="py-3 text-sm text-muted-foreground">{m.owner_no_activity()}</li>{/each}
 	</ItemList>
-{:else}<PageLoading label={m.common_loading()} />{/if}
+{/if}

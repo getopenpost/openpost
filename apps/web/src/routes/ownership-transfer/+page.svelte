@@ -7,7 +7,8 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { auth } from '#lib/stores/auth.ts';
-	import { get } from 'svelte/store';
+	import { getAbortSignal } from 'svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import {
 		isBillingStatusQueryKey,
 		isWorkspaceSetupQueryKey,
@@ -21,7 +22,8 @@
 	import { apiProblem, errorStatus, toUserMessage } from '#lib/errors.ts';
 	import { formatRecordTime } from '#lib/relative-time.ts';
 	type Transfer = components['schemas']['OwnershipTransferResponse'];
-	const authState = $derived($auth);
+	const initializing = $derived($auth.isLoading);
+	const actorID = $derived($auth.isAuthenticated ? $auth.user?.id : undefined);
 	const transferID = $derived(page.url.searchParams.get('id') ?? '');
 	let transfer = $state.raw<Transfer | null>(null),
 		loading = $state(true),
@@ -30,31 +32,18 @@
 		linkEnded = $state(false),
 		error = $state(''),
 		outcome = $state<'accepted' | 'declined' | ''>(''),
-		loadedTransferID: string | undefined;
+		linkSignal: AbortSignal;
+
 	$effect(() => {
-		const nextTransferID = transferID;
-		if (authState.isLoading) return;
-		if (!nextTransferID) {
-			if (loadedTransferID === nextTransferID) return;
-			loadedTransferID = nextTransferID;
-			resetTransferState();
-			loading = false;
-			error = m.ownership_transfer_missing();
-			linkEnded = true;
-			return;
-		}
-		if (!authState.isAuthenticated) {
-			void goto(
-				resolveAppPath(
-					`/login?redirect=${encodeURIComponent(`/ownership-transfer?id=${transferID}`)}`
-				)
-			);
-			return;
-		}
-		if (loadedTransferID === nextTransferID) return;
-		loadedTransferID = nextTransferID;
+		linkSignal = getAbortSignal();
 		resetTransferState();
-		void load(nextTransferID);
+		if (initializing) return;
+		if (transferID && !actorID) {
+			const destination = '/ownership-transfer?' + new URLSearchParams({ id: transferID });
+			void goto(resolveAppPath('/login?redirect=' + encodeURIComponent(destination)));
+			return;
+		}
+		void load(linkSignal);
 	});
 	function resetTransferState() {
 		loading = true;
@@ -67,9 +56,10 @@
 	function endedStatus(cause: unknown) {
 		return [400, 403, 404, 409, 410, 422].includes(errorStatus(cause) ?? 0);
 	}
-	async function load(expectedTransferID = transferID) {
-		resetTransferState();
-		if (!expectedTransferID) {
+	async function load(signal: AbortSignal) {
+		loading = true;
+		error = '';
+		if (!transferID) {
 			loading = false;
 			error = m.ownership_transfer_missing();
 			linkEnded = true;
@@ -77,34 +67,36 @@
 		}
 		try {
 			const result = await client.GET('/organization-ownership-transfers/resolve', {
-				params: { query: { id: expectedTransferID } }
+				params: { query: { id: transferID } },
+				signal
 			});
 			if (result.error || !result.data) throw apiProblem(result);
-			if (loadedTransferID === expectedTransferID) transfer = result.data;
+			if (!signal.aborted) transfer = result.data;
 		} catch (cause) {
-			if (loadedTransferID !== expectedTransferID) return;
+			if (signal.aborted) return;
 			linkEnded = endedStatus(cause);
 			error = linkEnded
 				? m.ownership_transfer_load_failed()
 				: toUserMessage(cause, m.ownership_transfer_check_failed());
 		} finally {
-			if (loadedTransferID === expectedTransferID) loading = false;
+			if (!signal.aborted) loading = false;
 		}
 	}
 	async function complete(action: 'accept' | 'decline') {
-		const expectedTransferID = transferID;
-		const actorID = authState.user?.id ?? '';
-		const resolvedOrganizationID = transfer?.organization_id ?? '';
+		if (busy || outcome || !transfer || !actorID || linkSignal.aborted) return;
+		const signal = linkSignal;
+		const identity = auth.captureIdentity();
+		const resolvedOrganizationID = transfer.organization_id;
 		busy = action;
 		error = '';
 		const send = async () => {
 			const result =
 				action === 'accept'
 					? await client.POST('/organization-ownership-transfers/accept', {
-							body: { id: expectedTransferID }
+							body: { id: transferID }
 						})
 					: await client.POST('/organization-ownership-transfers/decline', {
-							body: { id: expectedTransferID }
+							body: { id: transferID }
 						});
 			if (result.error || !result.data) throw apiProblem(result);
 			return result.data;
@@ -113,17 +105,27 @@
 		try {
 			completed = await send();
 		} catch (cause) {
-			if (loadedTransferID === expectedTransferID) {
+			if (!signal.aborted) {
 				busy = '';
-				linkEnded = errorStatus(cause) === 404 || errorStatus(cause) === 409;
+				linkEnded = endedStatus(cause);
+				if (linkEnded) transfer = null;
 				error = linkEnded
 					? m.ownership_transfer_load_failed()
 					: toUserMessage(cause, m.ownership_transfer_action_failed());
 			}
 			return;
 		}
-		if (!actorID || get(auth).user?.id !== actorID) return;
-		const organizationID = completed.organization_id || resolvedOrganizationID;
+		if (!auth.isIdentityCurrent(identity)) return;
+		if (!signal.aborted) {
+			busy = '';
+			transfer = completed;
+			outcome = action === 'accept' ? 'accepted' : 'declined';
+		}
+		// The decision is final even when a background refresh fails.
+		refreshOrganization(completed.organization_id || resolvedOrganizationID, action);
+	}
+
+	function refreshOrganization(organizationID: string, action: 'accept' | 'decline') {
 		const invalidations = [
 			queryClient.invalidateQueries({
 				queryKey: organizationQueryKeys.all(),
@@ -157,11 +159,7 @@
 				})
 			);
 		}
-		await Promise.all(invalidations);
-		if (loadedTransferID !== expectedTransferID) return;
-		busy = '';
-		transfer = completed;
-		outcome = action === 'accept' ? 'accepted' : 'declined';
+		void Promise.allSettled(invalidations);
 	}
 </script>
 
@@ -174,11 +172,14 @@
 {/snippet}
 
 {#snippet returnHome()}
-	<Button variant="focal" class="w-full" href={resolve('/')}>{m.auth_account_deleted_home()}</Button
-	>
+	<Button variant="focal" multiline class="w-full" href={resolve('/')}>
+		{m.auth_account_deleted_home()}
+	</Button>
 {/snippet}
 
-<svelte:head><title>{m.ownership_transfer_title()}</title></svelte:head>
+<svelte:head>
+	<title>{appBranding.title(m.ownership_transfer_title())}</title>
+</svelte:head>
 <StandaloneShell
 	title={outcome === 'accepted' && transfer
 		? m.ownership_transfer_accepted_title({ organization: transfer.organization_name })
@@ -208,34 +209,36 @@
 				{m.settings_expires()}
 				{formatRecordTime(transfer.expires_at)}
 			</p>
-			<div class="grid gap-2 sm:grid-cols-2">
+			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 				<Button
 					variant="focal"
+					multiline
 					class="gap-2 sm:order-last"
 					disabled={Boolean(busy)}
 					onclick={() => void complete('accept')}
 				>
-					{#if busy === 'accept'}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{/if}
+					{#if busy === 'accept'}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{/if}
 					{m.ownership_transfer_accept()}
 				</Button>
 				<Button
 					variant="outline"
+					multiline
 					class="gap-2"
 					disabled={Boolean(busy)}
 					onclick={() => void complete('decline')}
 				>
-					{#if busy === 'decline'}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{/if}
+					{#if busy === 'decline'}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{/if}
 					{m.common_decline()}
 				</Button>
 			</div>
 		{:else}
-			<Button variant="focal" class="w-full" onclick={() => void load()}>{m.common_retry()}</Button>
+			<Button variant="focal" class="w-full" onclick={() => void load(linkSignal)}>
+				{m.common_retry()}
+			</Button>
 		{/if}
 	</div>
 </StandaloneShell>

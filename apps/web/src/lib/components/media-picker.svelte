@@ -137,10 +137,12 @@
 	/** The meme editor, loaded on demand so the composer does not bundle it. */
 	let memeEditor: { flush: () => Promise<boolean> } | undefined = $state();
 	let scrollContainer = $state<HTMLElement>();
+	let session = Symbol();
 	async function changeOpen(next: boolean) {
-		if (!next && !((await memeEditor?.flush()) ?? true)) return;
+		const origin = session;
+		if (!next && memeEditor && !(await memeEditor.flush())) return;
+		if (origin !== session) return;
 		open = next;
-		handleOpenChange(next);
 	}
 	let selectedIDs = $state.raw<string[]>([]);
 	let search = $state('');
@@ -294,38 +296,38 @@
 		return () => observer.disconnect();
 	};
 
-	function initializePicker(): () => void {
+	$effect(() => {
+		if (!open) return;
+		const workspace = workspaceId;
 		untrack(() => {
+			actionLoading = false;
 			selectedIDs = [...currentSelection];
 			error = '';
-			const requestedMode =
-				initialFiles.length > 0 ? 'device' : initialMode === 'upload' ? 'device' : initialMode;
-			pendingInitialMeme = requestedMode === 'meme' && !canUseMeme;
-			pickerMode = pendingInitialMeme ? 'library' : requestedMode;
-			if (loadedForWorkspace !== workspaceId) {
+			if (loadedForWorkspace !== workspace) {
+				memeAvailability = 'idle';
 				selectedTagIDs = [];
 				showUntagged = false;
 				mediaType = 'all';
 				search = '';
 				appliedSearch = '';
-				loadedForWorkspace = workspaceId;
+				loadedForWorkspace = workspace;
 			}
+			const requestedMode =
+				initialFiles.length > 0 ? 'device' : initialMode === 'upload' ? 'device' : initialMode;
+			pendingInitialMeme = requestedMode === 'meme' && !canUseMeme;
+			pickerMode = pendingInitialMeme ? 'library' : requestedMode;
 			void probeMemeAvailability();
 		});
-		return cancelMemeAvailabilityProbe;
-	}
-
-	function handleOpenChange(nextOpen: boolean): void {
-		if (nextOpen) {
-			initializePicker();
-			return;
-		}
-		cancelMemeAvailabilityProbe();
-		pendingInitialMeme = false;
-	}
+		return () => {
+			session = Symbol();
+			cancelMemeAvailabilityProbe();
+		};
+	});
 
 	async function selectPickerMode(nextMode: typeof pickerMode): Promise<void> {
-		if (!((await memeEditor?.flush()) ?? true)) return;
+		const origin = session;
+		if (memeEditor && !(await memeEditor.flush())) return;
+		if (!open || origin !== session) return;
 		pendingInitialMeme = false;
 		pickerMode = nextMode;
 	}
@@ -427,40 +429,41 @@
 		selectedIDs = [...selectedIDs, id];
 	}
 
-	async function confirm(): Promise<void> {
+	async function confirmSelection(ids: string[], available: LibraryMediaItem[]): Promise<void> {
+		if (!open || actionLoading || !ids.length) return;
+		const origin = session;
 		actionLoading = true;
 		error = '';
 		try {
 			const confirmed = await onConfirm(
-				selectedIDs,
-				selectedIDs
-					.map((id) => media.find((item) => item.id === id))
+				ids,
+				ids
+					.map((id) => available.find((item) => item.id === id))
 					.filter((item): item is LibraryMediaItem => Boolean(item))
 			);
-			if (confirmed === false) {
-				error = m.media_picker_add_failed();
-				return;
-			}
-			open = false;
+			if (origin !== session) return;
+			if (confirmed === false) error = m.media_picker_add_failed();
+			else open = false;
 		} catch (cause) {
-			error = toUserMessage(cause, m.media_picker_add_failed());
+			if (origin === session) error = toUserMessage(cause, m.media_picker_add_failed());
 		} finally {
-			actionLoading = false;
+			if (origin === session) actionLoading = false;
 		}
 	}
 
 	async function handleUploaded(results: MediaUploadResult[]): Promise<void> {
+		if (!open) return;
+		const origin = session;
 		const uploadedIDs = results.map((item) => item.id).filter(Boolean);
 		selectedIDs = multiple
 			? [...new Set([...selectedIDs, ...uploadedIDs])].slice(0, maxSelection)
 			: uploadedIDs.slice(0, 1);
+		const ids = selectedIDs;
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: mediaQueryKeys.lists(workspaceId) }),
 			queryClient.invalidateQueries({ queryKey: mediaQueryKeys.tags(workspaceId) })
 		]);
-		if (!autoConfirmUploads) {
-			return;
-		}
+		if (!autoConfirmUploads || origin !== session || ids !== selectedIDs || !open) return;
 		let available = media;
 		if (selectedIDs.some((id) => !available.some((item) => item.id === id))) {
 			const fetched = await queryClient.fetchInfiniteQuery(
@@ -475,18 +478,7 @@
 				.filter((item) => mimeAllowed(item.mime_type))
 				.map((item) => ({ ...item, tags: item.tags ?? [] }));
 		}
-		const confirmed = await onConfirm(
-			selectedIDs,
-			selectedIDs
-				.map((id) => available.find((item) => item.id === id))
-				.filter((item): item is LibraryMediaItem => Boolean(item))
-		);
-		if (confirmed === false) {
-			error = m.media_picker_add_failed();
-			return;
-		}
-		open = false;
-		return;
+		if (origin === session && ids === selectedIDs) await confirmSelection(ids, available);
 	}
 
 	function memeMediaItem(result: MemeRenderResult['media']): LibraryMediaItem {
@@ -522,6 +514,7 @@
 	}
 
 	async function handleMemeAttached(result: Pick<MemeRenderResult, 'media'>): Promise<boolean> {
+		const origin = session;
 		const generated = memeMediaItem(result.media);
 		if (multiple && selectedIDs.length >= maxSelection && !selectedIDs.includes(generated.id)) {
 			error = m.media_picker_selection_limit({ maximum: maxSelection });
@@ -534,7 +527,7 @@
 			.map((id) => (id === generated.id ? generated : media.find((item) => item.id === id)))
 			.filter((item): item is LibraryMediaItem => Boolean(item));
 		const confirmed = await onConfirm(nextIDs, selectedMedia);
-		if (confirmed === false) return false;
+		if (origin !== session || confirmed === false) return false;
 		selectedIDs = nextIDs;
 		open = false;
 		void queryClient.invalidateQueries({ queryKey: mediaQueryKeys.lists(workspaceId) });
@@ -542,58 +535,50 @@
 		return true;
 	}
 
-	async function createDesign(): Promise<void> {
+	async function openEditor(launch: () => void | Promise<void>, fallback: string) {
+		if (!open || actionLoading) return;
+		const origin = session;
 		actionLoading = true;
 		error = '';
 		try {
-			if (!((await memeEditor?.flush()) ?? true)) return;
-			if (onCreate) {
-				await onCreate();
-				open = false;
-				return;
-			}
-			await goto(
-				resolveAppPath(
-					`/image-editor/new?workspace=${encodeURIComponent(workspaceId)}&purpose=${encodeURIComponent(purpose)}`
-				)
+			if (memeEditor && !(await memeEditor.flush())) return;
+			if (origin !== session || !open) return;
+			await launch();
+			if (origin === session) open = false;
+		} catch (cause) {
+			if (origin === session) error = toUserMessage(cause, fallback);
+		} finally {
+			if (origin === session) actionLoading = false;
+		}
+	}
+
+	function createDesign() {
+		return openEditor(
+			onCreate ??
+				(() =>
+					goto(
+						resolveAppPath(
+							`/image-editor/new?workspace=${encodeURIComponent(workspaceId)}&purpose=${encodeURIComponent(purpose)}`
+						)
+					)),
+			m.media_picker_image_editor_failed()
+		);
+	}
+
+	function createTemplate() {
+		return openEditor(
+			onCreateTemplate ?? (() => goto(resolveAppPath('/templates'))),
+			m.templates_load_failed()
+		);
+	}
+
+	function createVideo() {
+		const launch = onCreateVideo;
+		if (launch)
+			return openEditor(
+				() => launch(selectedVideoForEditing),
+				m.media_picker_video_editor_failed()
 			);
-			open = false;
-		} catch (cause) {
-			error = toUserMessage(cause, m.media_picker_image_editor_failed());
-		} finally {
-			actionLoading = false;
-		}
-	}
-
-	async function createTemplate(): Promise<void> {
-		if (actionLoading) return;
-		actionLoading = true;
-		error = '';
-		try {
-			if (!((await memeEditor?.flush()) ?? true)) return;
-			if (onCreateTemplate) await onCreateTemplate();
-			else await goto(resolveAppPath('/templates'));
-			open = false;
-		} catch (cause) {
-			error = toUserMessage(cause, m.templates_load_failed());
-		} finally {
-			actionLoading = false;
-		}
-	}
-
-	async function createVideo(): Promise<void> {
-		if (!onCreateVideo || actionLoading) return;
-		actionLoading = true;
-		error = '';
-		try {
-			if (!((await memeEditor?.flush()) ?? true)) return;
-			await onCreateVideo(selectedVideoForEditing);
-			open = false;
-		} catch (cause) {
-			error = toUserMessage(cause, m.media_picker_video_editor_failed());
-		} finally {
-			actionLoading = false;
-		}
 	}
 </script>
 
@@ -662,8 +647,10 @@
 				size="sm"
 				class="shrink-0"
 				disabled={actionLoading}
-				onclick={createTemplate}><ThemeIcon role="editors" />{m.common_templates()}</Button
+				onclick={createTemplate}
 			>
+				<ThemeIcon role="editors" />{m.common_templates()}
+			</Button>
 		{/if}
 		{#if !useCompactNavigation && showCreate}
 			<Button
@@ -736,21 +723,18 @@
 						<DropdownMenu.Separator />
 					{/if}
 					{#if showCreate && mimeTypeAllowed('image')}
-						<DropdownMenu.Item disabled={actionLoading} onclick={createTemplate}
-							><ThemeIcon
-								role="editors"
-								class="size-4"
-							/>{m.common_start_from_a_template()}</DropdownMenu.Item
-						>
+						<DropdownMenu.Item disabled={actionLoading} onSelect={createTemplate}>
+							<ThemeIcon role="editors" class="size-4" />{m.common_start_from_a_template()}
+						</DropdownMenu.Item>
 					{/if}
 					{#if showCreate}
-						<DropdownMenu.Item disabled={actionLoading} onclick={createDesign}>
+						<DropdownMenu.Item disabled={actionLoading} onSelect={createDesign}>
 							<ThemeIcon role="appearance" class="size-4" />
 							{m.media_picker_create()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if onCreateVideo}
-						<DropdownMenu.Item disabled={actionLoading} onclick={createVideo}>
+						<DropdownMenu.Item disabled={actionLoading} onSelect={createVideo}>
 							<ThemeIcon role="video" class="size-4" />
 							{selectedVideoForEditing
 								? m.media_edit_video_editor()
@@ -807,10 +791,11 @@
 							>
 								<ThemeIcon role="filter" class="size-4" />
 								<span class="hidden sm:inline">{m.common_filters()}</span>
-								{#if activeLibraryFilterCount > 0}<span
-										class="rounded-full bg-muted px-1.5 text-xs tabular-nums"
-										>{activeLibraryFilterCount}</span
-									>{/if}
+								{#if activeLibraryFilterCount > 0}
+									<span class="rounded-full bg-muted px-1.5 text-xs tabular-nums">
+										{activeLibraryFilterCount}
+									</span>
+								{/if}
 							</Button>
 						{/snippet}
 					</Popover.Trigger>
@@ -862,9 +847,9 @@
 			{:else if loadError && media.length === 0}
 				<InlineNotice tone="error" message={loadError}>
 					{#snippet actions()}
-						<Button variant="outline" size="sm" onclick={() => void mediaQuery.refetch()}
-							>{m.common_retry()}</Button
-						>
+						<Button variant="outline" size="sm" onclick={() => void mediaQuery.refetch()}>
+							{m.common_retry()}
+						</Button>
 					{/snippet}
 				</InlineNotice>
 			{:else if media.length === 0}
@@ -898,6 +883,7 @@
 								? 'ring-3 ring-primary ring-offset-1 ring-offset-background'
 								: ''}"
 							onclick={() => toggleMedia(item.id)}
+							disabled={actionLoading}
 							aria-pressed={selectedIDs.includes(item.id)}
 							aria-label={m.media_select_item({ name: item.original_filename })}
 						>
@@ -926,10 +912,11 @@
 								{#if item.mime_type.startsWith('video/') && item.duration_ms > 0}
 									<span
 										class="absolute end-1.5 bottom-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums"
-										><span class="sr-only">{m.common_duration()} </span>{formatVideoDuration(
-											item.duration_ms
-										)}</span
 									>
+										<span class="sr-only">{m.common_duration()}</span>{formatVideoDuration(
+											item.duration_ms
+										)}
+									</span>
 								{/if}
 							{:else}
 								<div class="flex size-full flex-col items-center justify-center gap-2 p-2">
@@ -961,8 +948,10 @@
 									type="button"
 									variant="outline"
 									size="sm"
-									onclick={() => void mediaQuery.fetchNextPage()}>{m.common_retry()}</Button
+									onclick={() => void mediaQuery.fetchNextPage()}
 								>
+									{m.common_retry()}
+								</Button>
 							{/snippet}
 						</InlineNotice>
 					</div>
@@ -1011,21 +1000,21 @@
 					<div class="p-4">
 						<InlineNotice tone="error" message={m.media_picker_load_failed()}>
 							{#snippet actions()}
-								<Button variant="outline" onclick={() => window.location.reload()}
-									>{m.common_refresh()}</Button
-								>
+								<Button variant="outline" onclick={() => window.location.reload()}>
+									{m.common_refresh()}
+								</Button>
 							{/snippet}
 						</InlineNotice>
 					</div>
 				{/await}
 			{/if}
 		</div>
-	{:else}
+	{:else if open}
 		<div
 			class="min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-muted/5 to-transparent p-4 sm:p-5"
 		>
-			{#key pickerMode}
-				<div transition:fade={{ duration: 150 }}>
+			{#key [workspaceId, pickerMode]}
+				<div in:fade={{ duration: 150 }}>
 					<MediaAcquisitionPanel
 						mode={pickerMode}
 						{workspaceId}
@@ -1060,11 +1049,13 @@
 		{/if}
 		<Dialog.Footer class="border-t px-4 py-3">
 			<Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button onclick={confirm} disabled={actionLoading || selectedIDs.length === 0}>
-				{#if actionLoading}<ProtectedIcon
-						icon="loading"
-						class="animate-spin motion-reduce:animate-none"
-					/>{/if}
+			<Button
+				onclick={() => confirmSelection(selectedIDs, media)}
+				disabled={actionLoading || selectedIDs.length === 0}
+			>
+				{#if actionLoading}
+					<ProtectedIcon icon="loading" class="animate-spin motion-reduce:animate-none" />
+				{/if}
 				{m.media_picker_add_media()}
 			</Button>
 		</Dialog.Footer>
@@ -1079,7 +1070,6 @@
 				? 'sm:max-w-[90rem]!'
 				: 'sm:max-w-2xl'}"
 		>
-			<div class="media-picker-initializer contents" {@attach initializePicker}></div>
 			<Sheet.Header class="border-b px-4 py-3 pe-14 text-start">
 				<Sheet.Title>{pickerMode === 'meme' ? m.common_make_a_meme() : title}</Sheet.Title>
 				<Sheet.Description>
@@ -1104,7 +1094,6 @@
 					? 'sm:h-[min(640px,calc(100dvh-2rem))] sm:max-w-3xl'
 					: 'sm:h-[min(760px,calc(100dvh-2rem))] sm:max-w-5xl'}"
 		>
-			<div class="media-picker-initializer contents" {@attach initializePicker}></div>
 			<Dialog.Header class="border-b px-4 py-3 pe-14">
 				<Dialog.Title>{pickerMode === 'meme' ? m.common_make_a_meme() : title}</Dialog.Title>
 				<Dialog.Description>
@@ -1132,10 +1121,6 @@
 
 	:global([data-slot='dialog-content'].meme-picker-workbench > [data-slot='dialog-close']) {
 		position: absolute;
-	}
-
-	.media-picker-initializer {
-		display: contents;
 	}
 
 	.meme-picker-body {

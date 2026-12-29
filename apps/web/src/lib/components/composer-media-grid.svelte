@@ -20,7 +20,7 @@
 	interface Props {
 		mediaIds: string[];
 		postIndex: number;
-		editor: ComposerEditorHandoff;
+		editor: Pick<ComposerEditorHandoff, 'canEditImage' | 'editingMediaId' | 'editImage'>;
 		mediaCount: number;
 		altTexts: Map<string, string>;
 		altTextMaxLength?: number;
@@ -85,13 +85,14 @@
 	onpointermove={reorder.pointerMove}
 	onpointerup={reorder.pointerUp}
 	onpointercancel={reorder.pointerCancel}
+	onblur={reorder.blur}
 	onkeydowncapture={reorder.escape}
 />
 
 {#if mediaCount > 0}
-	<span class="sr-only" role="status" aria-live="polite" aria-atomic="true"
-		>{reorder.announcement}</span
-	>
+	<span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+		{reorder.announcement}
+	</span>
 	<span id={hintId} class="sr-only">{m.interaction_reorder_hint()}</span>
 	<div
 		{@attach reorder.attach}
@@ -199,17 +200,21 @@
 							size="icon"
 							variant="ghost"
 							aria-label={m.media_previous_item()}
-							onclick={() => step(-1)}><ThemeIcon role="chevron-left" /></Button
+							onclick={() => step(-1)}
 						>
-						<span class="text-sm tabular-nums" aria-live="polite"
-							>{position + 1} / {images.length}</span
-						>
+							<ThemeIcon role="chevron-left" />
+						</Button>
+						<span class="text-sm tabular-nums" aria-live="polite">
+							{position + 1} / {images.length}
+						</span>
 						<Button
 							size="icon"
 							variant="ghost"
 							aria-label={m.media_next_item()}
-							onclick={() => step(1)}><ThemeIcon role="chevron-right" /></Button
+							onclick={() => step(1)}
 						>
+							<ThemeIcon role="chevron-right" />
+						</Button>
 					</div>
 				{/if}
 			{/if}

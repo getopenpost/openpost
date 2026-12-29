@@ -7,6 +7,7 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { stockMediaKindsForProviders } from '#lib/stock-media-kinds.ts';
 	import {
 		downloadStockAsset,
@@ -89,7 +90,11 @@
 		void initialize();
 	});
 
-	onDestroy(closePreview);
+	const lifetime = new AbortController();
+	onDestroy(() => {
+		lifetime.abort();
+		closePreview();
+	});
 
 	function closePreview(): void {
 		previewVideo?.pause();
@@ -170,7 +175,7 @@
 			kind = stockMediaKindsForProviders(providers, accept)[0] ?? 'photo';
 			provider = providers.find((item) => supportsKind(item, kind))?.key ?? '';
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.stock_media_unavailable();
+			error = toUserMessage(cause, m.stock_media_unavailable());
 		} finally {
 			loading = false;
 		}
@@ -251,7 +256,7 @@
 			total = response.total;
 		} catch (cause) {
 			if (criteria !== input) return;
-			error = cause instanceof Error ? cause.message : m.stock_media_search_failed();
+			error = toUserMessage(cause, m.stock_media_search_failed());
 		} finally {
 			if (criteria === input) searching = false;
 		}
@@ -288,17 +293,20 @@
 		try {
 			onSelectStart?.();
 			const resolved = await services.resolve(asset.provider, asset.external_id);
-			const file = await downloadStockAsset(asset, resolved);
+			if (lifetime.signal.aborted) return;
+			const file = await downloadStockAsset(asset, resolved, (url, init) =>
+				fetch(url, { ...init, signal: lifetime.signal })
+			);
+			if (lifetime.signal.aborted) return;
 			await onSelect(file, asset);
 		} catch (cause) {
+			if (lifetime.signal.aborted) return;
 			error =
 				cause instanceof StockMediaDownloadError && cause.code === 'photo-too-large'
 					? m.stock_media_photo_too_large()
 					: cause instanceof StockMediaDownloadError && cause.code === 'video-too-large'
 						? m.stock_media_video_too_large()
-						: cause instanceof Error && !(cause instanceof StockMediaDownloadError)
-							? cause.message
-							: m.stock_media_download_failed();
+						: toUserMessage(cause, m.stock_media_download_failed());
 		} finally {
 			selecting = '';
 		}
@@ -339,7 +347,7 @@
 	{/if}
 	{#if selectingAsset}
 		<p
-			class="flex items-center gap-2 text-sm text-muted-foreground"
+			class="flex items-center gap-2 text-sm wrap-anywhere text-muted-foreground"
 			role="status"
 			aria-live="polite"
 		>
@@ -399,10 +407,11 @@
 					/>
 				{/if}
 				<Button type="submit" disabled={!query.trim() || !provider || searching}>
-					{#if searching}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{:else}<ThemeIcon role="search" class="size-4" />{/if}
+					{#if searching}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{:else}
+						<ThemeIcon role="search" class="size-4" />
+					{/if}
 					{m.common_search()}
 				</Button>
 			</div>
@@ -434,9 +443,9 @@
 					</span>
 				{/if}
 				{#if activeFilterCount > 0}
-					<Button type="button" variant="ghost" size="sm" onclick={resetFilters}
-						>{m.common_clear_filters()}</Button
-					>
+					<Button type="button" variant="ghost" size="sm" onclick={resetFilters}>
+						{m.common_clear_filters()}
+					</Button>
 				{/if}
 			</div>
 
@@ -646,7 +655,7 @@
 								<img
 									src={asset.thumbnail_url}
 									alt={asset.title}
-									class="size-full object-cover transition-transform group-hover:scale-[1.02]"
+									class="size-full object-cover motion-safe:transition-transform motion-safe:group-hover:scale-[1.02]"
 									loading="lazy"
 									referrerpolicy="no-referrer"
 								/>
@@ -671,7 +680,7 @@
 							{/if}
 						</div>
 						<div class={compact ? 'space-y-1.5 p-2' : 'space-y-2 p-3'}>
-							<p class="truncate text-sm font-medium">
+							<p dir="auto" class="truncate text-ui-start text-sm font-medium">
 								{asset.title || asset.kind}
 							</p>
 							<p class="truncate font-mono text-xs text-muted-foreground">
@@ -711,22 +720,27 @@
 											target="_blank"
 											rel="noreferrer"
 											variant="link"
-											size="sm">{m.stock_media_view_source()}</Button
+											size="sm"
 										>
+											{m.stock_media_view_source()}
+										</Button>
 									{/if}
 								</div>
 							{/if}
 							<Button
 								variant="outline"
 								size="sm"
-								class="w-full"
+								multiline
+								class="w-full min-w-0 wrap-anywhere"
 								disabled={Boolean(selecting)}
 								onclick={() => selectAsset(asset)}
 							>
-								{#if selecting === asset.external_id}<ProtectedIcon
+								{#if selecting === asset.external_id}
+									<ProtectedIcon
 										icon="loading"
 										class="size-4 animate-spin motion-reduce:animate-none"
-									/>{/if}
+									/>
+								{/if}
 								{selecting === asset.external_id
 									? m.stock_media_downloading({
 											title: asset.title || asset.kind
@@ -740,10 +754,9 @@
 			{#if hasMore}
 				<div class="flex justify-center pt-1">
 					<Button variant="outline" onclick={() => void search(false)} disabled={searching}>
-						{#if searching}<ProtectedIcon
-								icon="loading"
-								class="animate-spin motion-reduce:animate-none"
-							/>{/if}
+						{#if searching}
+							<ProtectedIcon icon="loading" class="animate-spin motion-reduce:animate-none" />
+						{/if}
 						{m.common_load_more()}
 					</Button>
 				</div>

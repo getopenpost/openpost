@@ -2,6 +2,8 @@
 	import type { AppBrandingImageInput } from '@openpost/query-catalog';
 
 	export type AppBrandingSave = {
+		/** The revision this form started from, so a change made elsewhere meanwhile is a conflict. */
+		expected_revision: number;
 		enabled: boolean;
 		profile: { display_name: string; logo?: AppBrandingImageInput };
 	};
@@ -39,6 +41,7 @@
 
 	const initial = untrack(() => settings.organization);
 	const initialEnabled = untrack(() => settings.enabled);
+	const initialRevision = untrack(() => settings.revision);
 	const unsavedChanges = getOptionalUnsavedChanges();
 
 	let enabled = $state(initialEnabled);
@@ -124,7 +127,11 @@
 		saving = true;
 		error = '';
 		try {
-			await onSave({ enabled, profile: { display_name: name.trim(), logo } });
+			await onSave({
+				expected_revision: initialRevision,
+				enabled,
+				profile: { display_name: name.trim(), logo }
+			});
 		} catch (cause) {
 			error = toUserMessage(cause, m.app_branding_save_error());
 		} finally {
@@ -133,7 +140,12 @@
 	}
 </script>
 
-<section class="space-y-5" aria-label={m.app_branding_title()} data-testid="app-branding">
+<section
+	id="app-branding"
+	class="space-y-5"
+	aria-label={m.app_branding_title()}
+	data-testid="app-branding"
+>
 	<SectionHeader title={m.app_branding_title()} />
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
 	<form

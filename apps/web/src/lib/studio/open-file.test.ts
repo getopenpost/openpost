@@ -12,3 +12,10 @@ it('offers a tool only when one tool can open everything that was dropped', () =
 	expect(studioFileKind([{ type: 'application/pdf' }])).toBeNull();
 	expect(studioFileKind([])).toBeNull();
 });
+
+it('recognizes picker-supported movie files when the browser omits the media type', () => {
+	const mkv = { type: '', name: 'Release rehearsal.MKV' };
+	const mov = { type: '', name: 'Camera 2.mov' };
+	expect(studioFileKind([mkv, mov])).toBe('video');
+	expect(studioFileKind([{ ...mov, type: 'application/pdf' }])).toBeNull();
+});

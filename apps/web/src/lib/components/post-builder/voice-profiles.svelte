@@ -4,7 +4,7 @@
 	header owns "New voice" through `newVoice()`.
 -->
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		voiceProfilesQueryOptions,
@@ -60,11 +60,15 @@
 	const shownProfile = $derived(voices.find((profile) => profile.id === shown.id));
 	const changes = getOptionalUnsavedChanges();
 	const changesKey = `voice-profile-${crypto.randomUUID()}`;
+	const starterKey = `${changesKey}-starter`;
 	let unsaved = $state(false);
 	$effect(() => {
 		changes?.set(changesKey, Boolean(editing) && unsaved, m.voice_unsaved());
 	});
-	onDestroy(() => changes?.clear(changesKey));
+	onDestroy(() => {
+		changes?.clear(changesKey);
+		changes?.clear(starterKey);
+	});
 
 	function mayClose() {
 		return unsaved && changes ? changes.confirmDiscard('navigation', changesKey) : true;
@@ -107,10 +111,7 @@
 	}
 
 	// Workspaces start with an empty default. Teach that same voice so assignments survive.
-	let starterVoiceId = $derived.by(() => {
-		void workspaceId;
-		return '';
-	});
+	let starterVoiceId = $state('');
 	const starter = $derived(
 		starterVoiceId
 			? voices.find((voice) => voice.id === starterVoiceId)
@@ -125,6 +126,17 @@
 	let starterText = $state('');
 	let starterPlatform = $state<string | undefined>();
 	let starterPicking = $state(false);
+	const owner = $derived({ workspaceId });
+	$effect.pre(() => {
+		void owner;
+		untrack(resetStarter);
+		busy = false;
+		unsaved = false;
+	});
+	$effect(() => {
+		const dirty = Boolean(starterText.trim() || starterName.trim());
+		changes?.set(starterKey, dirty, m.voice_unsaved(), { onDiscard: resetStarter });
+	});
 	const starterTooLong = $derived(Array.from(starterText.trim()).length > 4000);
 	const starterExamples = $derived(starter?.definition.examples ?? []);
 	const alreadySaved = $derived(
@@ -142,7 +154,9 @@
 			!chooseReplacement
 	);
 
-	function openEditor(id: string) {
+	async function openEditor(id: string) {
+		const opening = owner;
+		if (editing && (!(await mayClose()) || opening !== owner)) return;
 		// Saving in the full editor can make an empty default ineligible for quick start.
 		if (starterText.trim() && starter) starterVoiceId = starter.id;
 		shown = { id, opening: shown.opening + 1 };
@@ -168,7 +182,8 @@
 	async function createStarter() {
 		const text = starterText.trim();
 		if (!canSaveStarter) return;
-		const workspace = workspaceId;
+		const opening = owner;
+		const workspace = opening.workspaceId;
 		const session = captureQueryMutationSession();
 		busy = true;
 		error = '';
@@ -193,13 +208,14 @@
 				: await client.POST('/voice-profiles', { body: { ...body, is_default: true } });
 			if (
 				!settleQueryMutationSession(session, result.response) ||
+				opening !== owner ||
 				workspace !== workspaceCtx.currentWorkspace?.id
 			)
 				return;
 			if (voice && (result.response.status === 409 || result.response.status === 404)) {
 				starterVoiceId = voice.id;
 				const latest = await profiles.refetch();
-				if (workspace !== workspaceId) return;
+				if (opening !== owner) return;
 				if (latest.error) throw latest.error;
 				if (starter && !starterFull) error = m.create_voice_start_conflict();
 				return;
@@ -208,19 +224,20 @@
 				throw { detail: result.error?.detail, status: result.response.status };
 			}
 			await queryClient.invalidateQueries({ queryKey: voiceProfileQueryKeys.list(workspace) });
-			if (workspace !== workspaceId) return;
+			if (opening !== owner) return;
 			resetStarter();
 			showToast(m.ideate_voice_saved(), 'success');
 		} catch (cause) {
-			if (workspace === workspaceId) error = toUserMessage(cause, m.ideate_voice_save_failed());
+			if (opening === owner) error = toUserMessage(cause, m.ideate_voice_save_failed());
 		} finally {
-			if (workspace === workspaceId) busy = false;
+			if (opening === owner) busy = false;
 		}
 	}
 
 	async function assign(accountId: string, profileId: string) {
 		if (!canEdit || busy) return;
-		const workspace = workspaceId;
+		const opening = owner;
+		const workspace = opening.workspaceId;
 		const session = captureQueryMutationSession();
 		busy = true;
 		error = '';
@@ -237,14 +254,14 @@
 			if (result.error) throw { detail: result.error.detail, status: result.response.status };
 			await queryClient.invalidateQueries({ queryKey: voiceProfileQueryKeys.list(workspace) });
 		} catch (cause) {
-			if (workspace === workspaceId) error = toUserMessage(cause, m.ideate_voice_save_failed());
+			if (opening === owner) error = toUserMessage(cause, m.ideate_voice_save_failed());
 		} finally {
-			if (workspace === workspaceId) busy = false;
+			if (opening === owner) busy = false;
 		}
 	}
 </script>
 
-<div class="grid gap-8">
+<div class="grid min-w-0 grid-cols-1 gap-8 wrap-anywhere">
 	{#if profiles.error}
 		<InlineNotice
 			tone="error"
@@ -265,7 +282,7 @@
 		<EmptyState themeIconRole="edit" title={m.ideate_voice_empty()} variant="dashed" />
 	{:else if canEdit && (!profiles.error || starterVoiceId) && (voices.length === 0 || starter || missingStarter)}
 		<form
-			class="grid max-w-2xl gap-4 rounded-xl border p-4 sm:p-6"
+			class="grid max-w-2xl min-w-0 grid-cols-1 gap-4 rounded-xl border p-4 sm:p-6"
 			aria-labelledby="voice-start-heading"
 			data-testid="voice-quick-start"
 			onsubmit={(event) => {
@@ -279,8 +296,8 @@
 				</h2>
 				<p class="text-sm text-muted-foreground">{m.create_voice_start_body()}</p>
 			</div>
-			<label class="grid gap-1.5 text-sm font-medium"
-				>{m.create_voice_start_example()}
+			<label class="grid gap-1.5 text-sm font-medium">
+				{m.create_voice_start_example()}
 				<Textarea
 					bind:value={starterText}
 					rows={6}
@@ -300,9 +317,12 @@
 					variant="outline"
 					size="sm"
 					aria-expanded={starterPicking}
+					multiline
 					disabled={busy}
-					onclick={() => (starterPicking = !starterPicking)}>{m.voice_choose_published()}</Button
+					onclick={() => (starterPicking = !starterPicking)}
 				>
+					{m.voice_choose_published()}
+				</Button>
 			</div>
 			{#if starterPicking}
 				<VoicePublishedExamples
@@ -316,8 +336,8 @@
 					}}
 				/>
 			{/if}
-			<label class="grid gap-1.5 text-sm font-medium sm:max-w-xs"
-				>{m.media_sort_name()}
+			<label class="grid gap-1.5 text-sm font-medium sm:max-w-xs">
+				{m.media_sort_name()}
 				<Input
 					bind:value={starterName}
 					maxlength={80}
@@ -338,8 +358,11 @@
 									starterName = '';
 									starterVoiceId = voice.id;
 									error = '';
-								}}>{m.create_voice_start_use({ name: voice.name })}</Button
+								}}
+								multiline
 							>
+								{m.create_voice_start_use({ name: voice.name })}
+							</Button>
 						{/each}
 					{/snippet}
 				</InlineNotice>
@@ -348,21 +371,23 @@
 			{/if}
 			<div class="flex flex-wrap items-center gap-3">
 				{#if !chooseReplacement}
-					<Button type="submit" disabled={!canSaveStarter} aria-busy={busy}
-						>{starter ? m.create_voice_remember_save() : m.ideate_voice_create()}</Button
-					>
+					<Button type="submit" multiline disabled={!canSaveStarter} aria-busy={busy}>
+						{starter ? m.create_voice_remember_save() : m.ideate_voice_create()}
+					</Button>
 					<Button
 						type="button"
 						variant={starterFull ? 'outline' : 'ghost'}
+						multiline
 						disabled={busy}
 						onclick={() => openEditor(starter?.id ?? 'new')}
-						>{starterFull ? m.create_voice_start_manage() : m.create_voice_start_full()}</Button
 					>
+						{starterFull ? m.create_voice_start_manage() : m.create_voice_start_full()}
+					</Button>
 				{/if}
 				{#if starterVoiceId}
-					<Button type="button" variant="ghost" disabled={busy} onclick={resetStarter}
-						>{m.common_cancel()}</Button
-					>
+					<Button type="button" variant="ghost" disabled={busy} onclick={resetStarter}>
+						{m.common_cancel()}
+					</Button>
 				{/if}
 			</div>
 		</form>
@@ -379,7 +404,9 @@
 						>
 							<span class="grid min-w-0 flex-1 gap-0.5">
 								<span class="flex min-w-0 items-center gap-2">
-									<span class="truncate text-sm font-medium" dir="auto">{profile.name}</span>
+									<span class="truncate text-ui-start text-sm font-medium" dir="auto">
+										{profile.name}
+									</span>
 									{#if profile.is_default}
 										<span
 											class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground"
@@ -389,9 +416,9 @@
 									{/if}
 								</span>
 								{#if preview(profile)}
-									<span class="line-clamp-2 text-sm text-muted-foreground" dir="auto"
-										>“{preview(profile)}”</span
-									>
+									<span class="line-clamp-2 text-ui-start text-sm text-muted-foreground" dir="auto">
+										“{preview(profile)}”
+									</span>
 								{:else}
 									<span class="text-sm text-muted-foreground">{m.create_voice_no_examples()}</span>
 								{/if}
@@ -424,7 +451,7 @@
 					account.alias ?? ''
 				)}
 				<div class="grid items-center gap-2 sm:grid-cols-2">
-					<p class="text-sm">{label}</p>
+					<p class="text-ui-start text-sm" dir="auto">{label}</p>
 					<AppSelect
 						value={assignment?.id ?? ''}
 						options={[

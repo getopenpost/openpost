@@ -1,5 +1,6 @@
 import { applyColorEffectsToPixels, renderColorEffectsWithCanvas2D } from './cpu-renderer';
-import type { EditorColorGrade } from './model';
+import { EDITOR_COLOR_ADJUSTMENT_KEYS, EDITOR_COLOR_ADJUSTMENT_RANGES } from './controls';
+import { boundedColorWheels, type EditorColorGrade } from './model';
 import type {
 	EditorColorCompositor,
 	EditorColorRenderEffect,
@@ -15,8 +16,14 @@ function rounded(value: number): number {
 
 /** Translate still-image controls into the canonical video color pipeline. */
 export function editorColorGradeAdjustmentsToEffects(
-	adjustments: EditorColorGrade
+	grade: EditorColorGrade
 ): EditorColorRenderEffect[] {
+	const adjustments = { ...grade };
+	for (const key of EDITOR_COLOR_ADJUSTMENT_KEYS) {
+		const { min, max } = EDITOR_COLOR_ADJUSTMENT_RANGES[key];
+		const value = grade[key];
+		adjustments[key] = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : 0;
+	}
 	const effects: EditorColorRenderEffect[] = [];
 	if (adjustments.brightness) {
 		effects.push({
@@ -78,7 +85,10 @@ export function editorColorGradeAdjustmentsToEffects(
 		});
 	}
 	if (adjustments.wheels)
-		effects.push({ effectId: 'gpu-color-wheels', params: { ...adjustments.wheels } });
+		effects.push({
+			effectId: 'gpu-color-wheels',
+			params: { ...boundedColorWheels(adjustments.wheels) }
+		});
 	if (adjustments.curves)
 		effects.push({ effectId: 'gpu-curves', params: { ...adjustments.curves } });
 	return effects;
@@ -106,8 +116,8 @@ export class ImageGradeRenderer {
 	): HTMLCanvasElement | OffscreenCanvas | null {
 		const effects = editorColorGradeAdjustmentsToEffects(adjustments);
 		if (effects.length > 0) {
-			const gpu = this.gpu();
 			try {
+				const gpu = this.gpu();
 				if (gpu?.compositor.render(source, width, height, effects, options)) return gpu.canvas;
 			} catch {
 				// The Canvas2D path below draws the same grade.

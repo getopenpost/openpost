@@ -70,6 +70,19 @@ describe('app command palette workspace switching', () => {
 		expect(setWorkspace).not.toHaveBeenCalled();
 	});
 
+	it('drops a switch when access to the target disappears during confirmation', async () => {
+		workspaceCtx.workspaces = [current, target];
+		workspaceCtx.currentWorkspace = current;
+		const switchTo = vi.spyOn(workspaceCtx, 'setWorkspace').mockResolvedValue(true);
+		const changes = new UnsavedChangesContext();
+		changes.set('editor', true, 'Leave without saving?');
+		const pending = findSwitchCommand(changes, target.id).run();
+		workspaceCtx.workspaces = [current];
+		changes.answer(true);
+		await pending;
+		expect(switchTo).not.toHaveBeenCalled();
+	});
+
 	it('switches workspace after the user confirms discarding unsaved changes', async () => {
 		workspaceCtx.workspaces = [current, target];
 		workspaceCtx.currentWorkspace = current;

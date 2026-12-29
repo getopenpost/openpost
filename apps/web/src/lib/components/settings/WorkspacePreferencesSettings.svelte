@@ -64,6 +64,7 @@
 	async function loadBrandColors(workspaceID: string) {
 		const sequence = ++requestSequence;
 		loadedWorkspaceID = workspaceID;
+		brandColors = [];
 		const kit = await queryImageEditorBrandKit(workspaceID).catch(() => null);
 		if (sequence !== requestSequence) return;
 		brandColors = kit?.colors ?? [];
@@ -163,8 +164,8 @@
 	{#if !isAdmin}
 		<InlineNotice tone="info" message={m.settings_workspace_admin_only()} class="mb-6" />
 	{/if}
-	<!-- A disabled fieldset makes every control read-only for non-admins. -->
-	<fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-10 border-0 p-0">
+	<!-- Read-only for non-admins, and while saving: the store writes back what it sent. -->
+	<fieldset disabled={!isAdmin || saving} class="m-0 min-w-0 space-y-10 border-0 p-0">
 		<SettingGroup id="workspace">
 			<SettingRow id="workspace-image" label={m.settings_workspace_image_url()}>
 				<div class="flex items-center gap-2">
@@ -220,7 +221,7 @@
 					id="workspace-color"
 					label={m.settings_workspace_color()}
 					value={workspaceCtx.settings.color}
-					disabled={!isAdmin}
+					disabled={!isAdmin || saving}
 					{brandColors}
 					onChange={(color) => (workspaceCtx.settings.color = color)}
 				/>
@@ -230,13 +231,13 @@
 					id="timezone-select"
 					triggerClass="min-h-fit w-full text-start whitespace-normal"
 					bind:value={workspaceCtx.settings.timezone}
-					disabled={!isAdmin}
+					disabled={!isAdmin || saving}
 				/>
 			</SettingRow>
 			<SettingRow for="week-start-select" label={m.settings_week_starts()}>
 				<Select.Root
 					type="single"
-					disabled={!isAdmin}
+					disabled={!isAdmin || saving}
 					value={String(workspaceCtx.settings.week_start)}
 					onValueChange={(value) => (workspaceCtx.settings.week_start = Number(value))}
 				>

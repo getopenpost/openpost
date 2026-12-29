@@ -6,17 +6,18 @@ import { departurePhase, liveCount } from './departure.ts';
 
 type Publication = components['schemas']['PublicationResponse'];
 
+export function networkList(platforms: readonly string[]): string {
+	const names = new Set(platforms.filter(Boolean).map(getPlatformName).filter(Boolean));
+	return new Intl.ListFormat(getLocaleTag(), { type: 'conjunction' }).format(names);
+}
+
 /** How a post on its way out is doing. It says live only for networks that have it. */
 export function departureHeading(publication: Publication, now: number): string {
 	const phase = departurePhase(publication, now);
 	const { live, total } = liveCount(publication, now);
 	if (phase === 'live') {
-		const networks = new Set(
-			(publication.renditions ?? []).map((item) => getPlatformName(item.platform))
-		);
-		return m.posts_live_on({
-			networks: new Intl.ListFormat(getLocaleTag(), { type: 'conjunction' }).format(networks)
-		});
+		const networks = networkList((publication.renditions ?? []).map((item) => item.platform));
+		return networks ? m.posts_live_on({ networks }) : m.publication_delivery_live();
 	}
 	if (live) return m.departure_count({ count: live, total });
 	if (phase === 'attention') return m.post_outcome_failed();

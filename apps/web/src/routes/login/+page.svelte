@@ -15,7 +15,8 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
-	import { onDestroy, onMount } from 'svelte';
+	import { getAbortSignal, tick } from 'svelte';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { OIDCProvider } from '#lib/api/client.ts';
 	import AuthProviderButtons from '#lib/components/auth-provider-buttons.svelte';
@@ -38,14 +39,13 @@
 	let recoveryCode = $state('');
 	let mfaMode = $state<'totp' | 'recovery'>('totp');
 	let error = $state('');
-	let isLoading = $state(false);
+	type Method = 'password' | 'totp' | 'recovery' | 'passkey';
+	let pending = $state<Method | 'discover' | 'provider' | ''>('');
+	const isLoading = $derived(Boolean(pending));
+	let routeSignal: AbortSignal;
 	let mfaToken = $state('');
 	let mfaMethods = $state<string[]>([]);
 	let discoveryEmail = $state('');
-	let ssoLoading = $state('');
-	let authenticationRequestSequence = 0;
-	let discoveryRequestSequence = 0;
-	let active = true;
 	const authConfigurationQuery = createQuery(() => authConfigurationQueryOptions(authQueryAPI));
 	const oidcProvidersQuery = createQuery(() => oidcProvidersQueryOptions(authQueryAPI));
 	const authConfiguration = $derived(authConfigurationQuery.data ?? null);
@@ -67,26 +67,23 @@
 
 	let invitation = $state.raw<InvitationPreview | null>(null);
 
-	onMount(() => {
-		const oidcError = page.url.searchParams.get('oidc_error');
-		if (oidcError) error = oidcError;
-		void loadInvitation();
+	$effect(() => {
+		const url = page.url;
+		routeSignal = getAbortSignal();
+		pending = '';
+		resetMfa();
+		error = url.searchParams.get('oidc_error') ?? '';
+		invitation = null;
+		const token = invitationTokenFromRedirect(url);
+		if (token) void loadInvitation(token, routeSignal);
 	});
 
-	async function loadInvitation() {
-		const token = invitationTokenFromRedirect(page.url);
-		if (!token) return;
+	async function loadInvitation(token: string, signal: AbortSignal) {
 		const preview = await loadInvitationPreview(token).catch(() => null);
-		if (!active || !preview || preview.status !== 'pending') return;
+		if (signal.aborted || preview?.status !== 'pending') return;
 		invitation = preview;
 		if (!email) email = preview.email;
 	}
-
-	onDestroy(() => {
-		active = false;
-		authenticationRequestSequence += 1;
-		discoveryRequestSequence += 1;
-	});
 
 	function loginTarget() {
 		return safeSameOriginRedirect(page.url);
@@ -98,68 +95,72 @@
 		return redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : '/register';
 	}
 
-	async function handleSubmit(e: Event) {
-		e.preventDefault();
-		const requestSequence = ++authenticationRequestSequence;
-		const route = `${window.location.pathname}${window.location.search}`;
-		const target = loginTarget();
-		const isCurrentRequest = () =>
-			active &&
-			requestSequence === authenticationRequestSequence &&
-			`${window.location.pathname}${window.location.search}` === route;
-		error = '';
-		isLoading = true;
-
-		const result = await auth.login(email, password);
-		if (!isCurrentRequest()) return;
-
-		if (result.success) {
-			goto(resolveAppPath(target));
-		} else if (result.requiresEmailVerification && result.emailVerificationID) {
-			goto(
-				resolveAppPath(
-					emailVerificationPath(
-						result.emailVerificationID,
-						result.emailVerificationEmail ?? email,
-						result.emailDeliveryStatus
-					)
-				)
-			);
-			return;
-		} else if (result.requiresMfa && result.mfaToken) {
-			mfaToken = result.mfaToken;
-			mfaMethods = result.mfaMethods ?? [];
-			totpCode = '';
-			recoveryCode = '';
-			mfaMode = mfaMethods.includes('totp') ? 'totp' : 'recovery';
-		} else {
-			error = result.error || m.auth_login_failed();
+	function signIn(method: Method) {
+		switch (method) {
+			case 'password':
+				return auth.login(email, password);
+			case 'totp':
+				return auth.verifyTOTP(mfaToken, totpCode);
+			case 'recovery':
+				return auth.verifyRecoveryCode(mfaToken, recoveryCode);
+			case 'passkey':
+				return auth.verifyPasskey(mfaToken);
 		}
-
-		isLoading = false;
 	}
 
-	async function handleVerifyRecoveryCode(e: Event) {
-		e.preventDefault();
-		const requestSequence = ++authenticationRequestSequence;
-		const route = `${window.location.pathname}${window.location.search}`;
+	async function authenticate(method: Method, fallback: string) {
+		if (pending) return;
+		const signal = routeSignal;
 		const target = loginTarget();
-		const isCurrentRequest = () =>
-			active &&
-			requestSequence === authenticationRequestSequence &&
-			`${window.location.pathname}${window.location.search}` === route;
+		pending = method;
 		error = '';
-		isLoading = true;
-
-		const result = await auth.verifyRecoveryCode(mfaToken, recoveryCode);
-		if (!isCurrentRequest()) return;
-		if (result.success) {
-			goto(resolveAppPath(target));
-		} else {
-			error = result.error || m.auth_login_recovery_code_failed();
+		try {
+			const result = await signIn(method);
+			if (signal.aborted) return;
+			if (result.success) {
+				await goto(resolveAppPath(target));
+			} else if (result.requiresEmailVerification && result.emailVerificationID) {
+				const path = emailVerificationPath(
+					result.emailVerificationID,
+					result.emailVerificationEmail ?? email,
+					result.emailDeliveryStatus
+				);
+				await goto(resolveAppPath(path));
+			} else if (result.requiresMfa && result.mfaToken) {
+				mfaToken = result.mfaToken;
+				mfaMethods = result.mfaMethods ?? [];
+				password = '';
+				setMfaMode(mfaMethods.includes('totp') ? 'totp' : 'recovery');
+			} else {
+				error = result.error || fallback;
+			}
+		} catch (cause) {
+			if (!signal.aborted) error = toUserMessage(cause, fallback);
+		} finally {
+			if (!signal.aborted) pending = '';
 		}
+	}
 
-		isLoading = false;
+	function handleSubmit(event: SubmitEvent) {
+		event.preventDefault();
+		return authenticate('password', m.auth_login_failed());
+	}
+
+	function handleVerifyRecoveryCode(event: SubmitEvent) {
+		event.preventDefault();
+		if (recoveryCode.trim().length >= 16)
+			return authenticate('recovery', m.auth_login_recovery_code_failed());
+	}
+
+	function handleVerifyTOTP(event: SubmitEvent) {
+		event.preventDefault();
+		if (totpCode.length === 6) return authenticate('totp', m.auth_login_authenticator_failed());
+	}
+
+	function handleCodeInput(event: Event & { currentTarget: HTMLInputElement }) {
+		totpCode = event.currentTarget.value.replace(/\D/g, '').slice(0, 6);
+		event.currentTarget.value = totpCode;
+		error = '';
 	}
 
 	function emailVerificationPath(
@@ -176,54 +177,7 @@
 		return `/verify-email?${query}`;
 	}
 
-	async function handleVerifyTOTP(e: Event) {
-		e.preventDefault();
-		if (totpCode.trim().length !== 6) return;
-		const requestSequence = ++authenticationRequestSequence;
-		const route = `${window.location.pathname}${window.location.search}`;
-		const target = loginTarget();
-		const isCurrentRequest = () =>
-			active &&
-			requestSequence === authenticationRequestSequence &&
-			`${window.location.pathname}${window.location.search}` === route;
-		error = '';
-		isLoading = true;
-
-		const result = await auth.verifyTOTP(mfaToken, totpCode);
-		if (!isCurrentRequest()) return;
-		if (result.success) {
-			goto(resolveAppPath(target));
-		} else {
-			error = result.error || m.auth_login_authenticator_failed();
-		}
-
-		isLoading = false;
-	}
-
-	async function handleVerifyPasskey() {
-		const requestSequence = ++authenticationRequestSequence;
-		const route = `${window.location.pathname}${window.location.search}`;
-		const target = loginTarget();
-		const isCurrentRequest = () =>
-			active &&
-			requestSequence === authenticationRequestSequence &&
-			`${window.location.pathname}${window.location.search}` === route;
-		error = '';
-		isLoading = true;
-
-		const result = await auth.verifyPasskey(mfaToken);
-		if (!isCurrentRequest()) return;
-		if (result.success) {
-			goto(resolveAppPath(target));
-		} else {
-			error = result.error || m.auth_login_passkey_failed();
-		}
-
-		isLoading = false;
-	}
-
 	function resetMfa() {
-		authenticationRequestSequence += 1;
 		mfaToken = '';
 		mfaMethods = [];
 		totpCode = '';
@@ -235,6 +189,9 @@
 	function setMfaMode(mode: 'totp' | 'recovery') {
 		mfaMode = mode;
 		error = '';
+		void tick().then(() =>
+			document.getElementById(mode === 'totp' ? 'totpCode' : 'recoveryCode')?.focus()
+		);
 	}
 
 	function oidcStartURL(provider: OIDCProvider) {
@@ -242,34 +199,30 @@
 		return `/api/v1/auth/oidc/${encodeURIComponent(provider.id)}/start?${query}`;
 	}
 
-	async function startOIDC(provider: OIDCProvider) {
-		error = '';
-		ssoLoading = provider.id;
-		const url = oidcStartURL(provider);
-		window.location.assign(url);
-	}
-
 	async function discoverSSO(event: SubmitEvent) {
 		event.preventDefault();
-		const requestSequence = ++discoveryRequestSequence;
-		const route = `${window.location.pathname}${window.location.search}`;
-		const isCurrentRequest = () =>
-			active &&
-			requestSequence === discoveryRequestSequence &&
-			`${window.location.pathname}${window.location.search}` === route;
+		if (pending) return;
+		const signal = routeSignal;
 		error = '';
-		ssoLoading = 'discover';
-		const { data, error: discoveryError } = await client.GET('/auth/oidc/discover', {
-			params: { query: { email: discoveryEmail.trim() } }
-		});
-		if (!isCurrentRequest()) return;
-		if (discoveryError || !data?.found || !data.provider) {
-			error = discoveryError?.detail ?? m.auth_sso_not_found();
-			ssoLoading = '';
-			return;
+		pending = 'discover';
+		try {
+			const result = await client.GET('/auth/oidc/discover', {
+				params: { query: { email: discoveryEmail.trim() } },
+				signal
+			});
+			if (signal.aborted) return;
+			if (result.error) throw apiProblem(result);
+			if (!result.data?.found || !result.data.provider) {
+				error = m.auth_sso_not_found();
+				return;
+			}
+			window.location.assign(oidcStartURL(result.data.provider));
+			pending = 'provider';
+		} catch (cause) {
+			if (!signal.aborted) error = toUserMessage(cause, m.auth_sso_start_failed());
+		} finally {
+			if (!signal.aborted && pending === 'discover') pending = '';
 		}
-		if (!isCurrentRequest()) return;
-		await startOIDC(data.provider);
 	}
 </script>
 
@@ -312,11 +265,13 @@
 			{#if mfaMethods.includes('passkey')}
 				<Button
 					type="button"
+					multiline
 					class="w-full gap-2"
-					onclick={handleVerifyPasskey}
+					onclick={() => authenticate('passkey', m.auth_login_passkey_failed())}
+					variant={mfaMethods.length > 1 ? 'outline' : 'focal'}
 					disabled={isLoading}
 				>
-					{#if isLoading}
+					{#if pending === 'passkey'}
 						<ProtectedIcon icon="loading" class="h-4 w-4 animate-spin motion-reduce:animate-none" />
 						{m.auth_login_passkey_loading()}
 					{:else}
@@ -332,11 +287,13 @@
 						<Label for="totpCode">{m.auth_login_authenticator_code()}</Label>
 						<Input
 							id="totpCode"
-							bind:value={totpCode}
+							value={totpCode}
+							oninput={handleCodeInput}
+							dir="ltr"
+							disabled={isLoading}
 							inputmode="numeric"
 							autocomplete="one-time-code"
-							pattern="[0-9]*"
-							maxlength={6}
+							pattern={'[0-9]{6}'}
 							placeholder="123456"
 							required
 						/>
@@ -345,9 +302,10 @@
 					<Button
 						type="submit"
 						disabled={isLoading || totpCode.trim().length !== 6}
+						multiline
 						class="w-full gap-2"
 					>
-						{#if isLoading}
+						{#if pending === 'totp'}
 							<ProtectedIcon
 								icon="loading"
 								class="h-4 w-4 animate-spin motion-reduce:animate-none"
@@ -367,6 +325,8 @@
 							id="recoveryCode"
 							aria-describedby="recovery-code-help"
 							bind:value={recoveryCode}
+							dir="ltr"
+							disabled={isLoading}
 							autocomplete="one-time-code"
 							autocapitalize="characters"
 							spellcheck={false}
@@ -382,9 +342,10 @@
 					<Button
 						type="submit"
 						disabled={isLoading || recoveryCode.trim().length < 16}
+						multiline
 						class="w-full gap-2"
 					>
-						{#if isLoading}
+						{#if pending === 'recovery'}
 							<ProtectedIcon
 								icon="loading"
 								class="h-4 w-4 animate-spin motion-reduce:animate-none"
@@ -402,6 +363,7 @@
 				<Button
 					type="button"
 					variant="outline"
+					multiline
 					class="w-full"
 					onclick={() => setMfaMode('recovery')}
 					disabled={isLoading}
@@ -412,6 +374,7 @@
 				<Button
 					type="button"
 					variant="outline"
+					multiline
 					class="w-full"
 					onclick={() => setMfaMode('totp')}
 					disabled={isLoading}
@@ -420,7 +383,14 @@
 				</Button>
 			{/if}
 
-			<Button type="button" variant="ghost" class="w-full" onclick={resetMfa} disabled={isLoading}>
+			<Button
+				type="button"
+				variant="ghost"
+				multiline
+				class="w-full"
+				onclick={resetMfa}
+				disabled={isLoading}
+			>
 				{m.auth_login_different_account()}
 			</Button>
 		</div>
@@ -429,8 +399,12 @@
 			<AuthProviderButtons
 				providers={oidcProviders}
 				returnPath={loginTarget()}
-				disabled={Boolean(ssoLoading)}
-				onerror={(message) => (error = message)}
+				disabled={isLoading}
+				onstart={() => (pending = 'provider')}
+				onerror={() => {
+					pending = '';
+					error = m.auth_sso_start_failed();
+				}}
 			/>
 
 			<div class="my-4 flex items-center gap-3" aria-hidden="true">
@@ -447,6 +421,7 @@
 					type="email"
 					id="email"
 					bind:value={email}
+					disabled={isLoading}
 					required
 					autocomplete="username"
 					placeholder={m.auth_email_placeholder()}
@@ -457,6 +432,7 @@
 				id="password"
 				label={m.common_password()}
 				bind:value={password}
+				disabled={isLoading}
 				required
 				autocomplete="current-password"
 			/>
@@ -465,12 +441,13 @@
 				<a
 					href={resolveAppPath('/forgot-password')}
 					class="-my-3 inline-flex min-h-11 items-center justify-self-end rounded-sm text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					>{m.auth_login_forgot_password()}</a
 				>
+					{m.auth_login_forgot_password()}
+				</a>
 			{/if}
 
-			<Button type="submit" variant="focal" disabled={isLoading} class="w-full gap-2">
-				{#if isLoading}
+			<Button type="submit" variant="focal" disabled={isLoading} multiline class="w-full gap-2">
+				{#if pending === 'password'}
 					<ProtectedIcon icon="loading" class="h-4 w-4 animate-spin motion-reduce:animate-none" />
 					{m.auth_login_loading()}
 				{:else}
@@ -488,6 +465,7 @@
 							id="sso-email"
 							type="email"
 							bind:value={discoveryEmail}
+							disabled={isLoading}
 							autocomplete="email"
 							placeholder={m.auth_email_placeholder()}
 							required
@@ -496,10 +474,11 @@
 					<Button
 						type="submit"
 						variant="outline"
+						multiline
 						class="w-full gap-2"
-						disabled={Boolean(ssoLoading)}
+						disabled={isLoading}
 					>
-						{#if ssoLoading === 'discover'}
+						{#if pending === 'discover'}
 							<ProtectedIcon
 								icon="loading"
 								class="size-4 animate-spin motion-reduce:animate-none"
@@ -517,7 +496,7 @@
 			{m.auth_login_no_account()}
 			<a
 				href={resolveAppPath(registrationTarget())}
-				class="inline-flex min-h-11 items-center px-1 font-medium text-primary hover:underline"
+				class="inline-flex min-h-11 items-center rounded-sm px-1 font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			>
 				{authConfiguration?.waitlist_enabled ? m.waitlist_submit() : m.auth_login_create_one()}
 			</a>

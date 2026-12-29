@@ -144,7 +144,10 @@
 		<p class="py-8 text-sm text-muted-foreground">{m.analytics_content_empty()}</p>
 	{:else}
 		<ol
-			class={['mt-2 divide-y divide-border transition-opacity', loading && 'opacity-60']}
+			class={[
+				'mt-2 divide-y divide-border motion-safe:transition-opacity',
+				loading && 'opacity-60'
+			]}
 			aria-busy={loading}
 		>
 			{#each rows as item (contentKey(item))}

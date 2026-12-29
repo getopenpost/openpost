@@ -170,7 +170,7 @@ export function websiteStartSaver(workspaceId: string, start: WebsiteStart) {
 		}
 	}
 
-	return async function save(): Promise<{ drafts: number }> {
+	async function save(): Promise<{ drafts: number }> {
 		if (!brandSaved) await saveBrand();
 		brandSaved = true;
 		if (!voiceSaved) await saveVoice();
@@ -185,5 +185,11 @@ export function websiteStartSaver(workspaceId: string, start: WebsiteStart) {
 				);
 		}
 		return { drafts: drafted.size };
-	};
+	}
+
+	let pending: ReturnType<typeof save> | undefined;
+	return () =>
+		(pending ??= save().finally(() => {
+			pending = undefined;
+		}));
 }

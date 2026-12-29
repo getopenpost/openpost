@@ -16,6 +16,7 @@
 	import WorkflowNode, { type WorkflowNodeData } from './node.svelte';
 	import RevealStep from './reveal-step.svelte';
 	import CanvasControls from './canvas-controls.svelte';
+	import { watchCanvasGesture } from './canvas-gesture';
 	import { routeHeight, workflowGraph, connectionWouldLoop, type Port } from './graph';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import type { Definition, Run } from './api';
@@ -98,6 +99,16 @@
 		}))
 	);
 	let nodes = $state.raw<Node<WorkflowNodeData>[]>([]);
+	let cancelling = false;
+	function cancelGesture(release: () => void) {
+		cancelling = true;
+		try {
+			release();
+		} finally {
+			cancelling = false;
+			nodes = projectedNodes;
+		}
+	}
 	$effect(() => {
 		nodes = projectedNodes;
 	});
@@ -124,7 +135,7 @@
 		);
 	}
 	const connectEnd: OnConnectEnd = (_event, state) => {
-		if (readonly) return;
+		if (readonly || cancelling) return;
 		if (!state.isValid && state.fromHandle && state.toHandle) {
 			const source = state.fromHandle.type === 'source' ? state.fromNode?.id : state.toNode?.id;
 			const target = state.fromHandle.type === 'target' ? state.fromNode?.id : state.toNode?.id;
@@ -143,13 +154,14 @@
 			onadd?.(state.fromNode.id, outputPort(state.fromHandle.id));
 	};
 	function connect(connection: Connection) {
-		if (validConnection(connection))
+		if (!cancelling && validConnection(connection))
 			onconnect?.(connection.source, connection.target, outputPort(connection.sourceHandle));
 	}
 </script>
 
 <div
 	bind:this={canvasElement}
+	{@attach (element) => watchCanvasGesture(element, cancelGesture)}
 	dir="ltr"
 	class="workflow-canvas relative h-full min-h-0 bg-background"
 	aria-label={m.workflows_canvas()}
@@ -197,6 +209,7 @@
 				});
 			}}
 			onnodedragstop={({ nodes: moved }) => {
+				if (cancelling) return;
 				onlayout?.({
 					...positions,
 					...Object.fromEntries(moved.map((node) => [node.id, node.position]))

@@ -6,29 +6,18 @@ icon: ScrollText
 
 <BeforeYouStart>
 
-- A CI secret store for the token
-- `jq`, if you parse JSON output
+- The [CLI](/automate/cli) and a CI secret store
+- `jq` for the JSON example
 
 </BeforeYouStart>
-
-Add `--json` for machine-readable output in the API response shape. Table and prose output may change.
-
-```sh
-post_json=$(openpost --profile ci --json post create \
-  --content "Build $BUILD_VERSION is ready for review." \
-  --accounts company-linkedin)
-
-post_id=$(printf '%s' "$post_json" | jq -r '.id')
-openpost --profile ci --json post validate "$post_id"
-```
 
 ## Set up an unattended profile
 
 <Steps>
-  <Step title="Create a token for the job.">
-    In **Settings → You → Developer access**, create a token limited to one workspace, with an expiry. Store it in your CI secret store.
+  <Step title="Create an expiring token for one workspace.">
+    Follow the [token setup](/automate/api) and save the token in your CI secret store.
   </Step>
-  <Step title="Pass it through environment variables.">
+  <Step title="Set the instance, workspace ID and token.">
 
 ```sh
 export OPENPOST_INSTANCE=https://app.openpo.st
@@ -36,7 +25,7 @@ export OPENPOST_WORKSPACE=ws_...
 export OPENPOST_TOKEN="$CI_OPENPOST_TOKEN"
 ```
 
-Set `OPENPOST_WORKSPACE` to your workspace ID. The matching flags override these for one command, and `OPENPOST_PROFILE` selects a saved profile.
+`OPENPOST_PROFILE` selects a [saved profile](/automate/cli#keep-several-instances-apart). Command flags override environment variables.
 
   </Step>
   <Step title="Check access before writing.">
@@ -49,30 +38,39 @@ openpost workspace list --json
   </Step>
 </Steps>
 
-<Callout type="warning" title="Keep the token out of logs">
-  Do not echo `OPENPOST_TOKEN` or pass it with `--token` in a logged command line.
+<Callout type="warning" title="Keep tokens out of logs">
+  Never echo `OPENPOST_TOKEN` or pass `--token` on a logged command line.
 </Callout>
-
-## Review and revoke tokens
-
-`openpost auth token list` shows each token's scope, last use, and expiry. A token created with **Never** shows `never` under `EXPIRES`. Revoke a token you no longer use with `openpost auth token revoke <id>`.
 
 ## Avoid duplicate drafts
 
-Store the post ID in your job output and check it before a rerun creates anything. If `post create --schedule` reports a saved draft but failed scheduling, run the command in the error against the existing post, not `post create` again.
+Use [JSON output and exit codes](/automate/cli#json-output-and-exit-codes) for scripts. This example uses a profile named `ci`. Save `post_id` in the job output and check for it before creating another draft.
 
-In a script, use an RFC 3339 time, or pass `--yes`. A natural-language time like `"tomorrow 2pm"` otherwise waits for a confirmation prompt.
+```sh
+post_json=$(openpost --profile ci --json post create \
+  --content "Build $BUILD_VERSION is ready for review." \
+  --accounts company-linkedin)
+
+post_id=$(printf '%s' "$post_json" | jq -r '.id')
+openpost --profile ci --json post validate "$post_id"
+```
+
+If `post create --schedule` saved a draft but scheduling failed, run the suggested command against that ID. [Check delivery before retrying](/automate/api/reliability).
 
 ## Read generated content from stdin
 
-`--file -` reads text from stdin on `post create`:
+`post create --file -` reads stdin.
 
 ```sh
 generate-release-copy | \
   openpost post create --file - --accounts company-linkedin
 ```
 
-`--yes` skips confirmation prompts, so use it only in a reviewed command. With `--json`, a delete asks for `--yes` instead of prompting. `post delete-variant` and `post delete-comment` need `--confirm`; `post delete` accepts it to skip the prompt.
+Use RFC 3339 times to avoid confirmation prompts for phrases like `"tomorrow 2pm"`. Only use `--yes` with reviewed commands. With `--json`, deletions request `--yes` instead of prompting. `post delete-variant` and `post delete-comment` require `--confirm`. `post delete` accepts it to skip confirmation.
+
+## Review and revoke tokens
+
+`openpost auth token list` shows scope, last use and expiry. Revoke unused tokens with `openpost auth token revoke <id>`.
 
 <WhatsNext>
   <Card

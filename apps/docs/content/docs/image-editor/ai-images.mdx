@@ -4,80 +4,69 @@ description: Generate an image, change an image layer or fill a selected area wi
 icon: ImagePlus
 ---
 
-**AI images** makes or changes pictures from a written description. The **Assistant** is a chat that edits the design itself: "Make the headline bigger and move the logo to the bottom right." Both buttons sit on the right of the top bar.
-
 <BeforeYouStart>
 
-- A design saved to OpenPost. For a design on this device, the panel offers **Save to OpenPost** first and leaves the local copy in place.
-- Permission to edit the workspace.
-- AI turned on for your server. On a self-hosted server, an admin sets up [image generation](/self-hosting/ai).
+- Workspace edit access and a design saved to OpenPost. **Save to OpenPost** keeps the local copy.
+- AI enabled on the server. Self-hosted admins [configure image generation](/self-hosting/ai).
 
 </BeforeYouStart>
 
 ## Generate, edit or fill
 
-Choose **AI images** in the top bar, then pick an action:
+Choose **AI images** in the top bar. The provider receives your description and source image. Requests continue after you leave.
 
-| Action             | Use it to                                                                                         | Result                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| **Generate image** | Make a new picture: "A flat-lay of a notebook and coffee on a warm, sunlit desk".                 | A new image layer.                                                         |
-| **AI edit image**  | Change one selected, unlocked image layer: "Change the background to a sunlit garden".            | Replaces that layer's picture, keeping its position, crop and effects.     |
-| **Fill selection** | Paint into an area you selected with the rectangle, lasso or magic select tool: "a potted plant". | A new layer clipped to the selection. Pixels outside it stay as they were. |
+| Action             | Use it to                                                                                      | Result                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Generate image** | Describe a new picture.                                                                        | Adds a layer.                                             |
+| **AI edit image**  | Select one unlocked still image. Also available in **Properties**.                             | Replaces the picture, keeping position, crop and effects. |
+| **Fill selection** | Select part of a still image with rectangle, lasso or magic select. Pages up to 16 megapixels. | Adds a layer clipped to that area.                        |
 
-**AI edit image** is also in **Properties** for a selected image. **Fill selection** works on pages up to 16 megapixels, and both edit actions work on still images only.
-
-For **Generate image**, open the summary under the description to choose the **Model**, **Quality** (**Low** to **Maximum**), **Shape** (**Square**, **Portrait**, **Landscape**, **Tall** or **Wide**) and **Background** (**Automatic**, **Solid** or **Transparent**).
-
-Your description and source image are sent to the image provider, as the panel says under the button. Generation keeps going if you close the panel or leave the editor.
+For generation, expand the summary to set **Model**, **Quality** from Low to Maximum, **Shape** and **Background**. Choose Automatic, Solid or Transparent.
 
 ## Review and apply
 
-When a request shows **Ready to review**, look at the result. For edits and fills, **Show original** and **Show result** switch between before and after.
+At **Ready to review**, compare edits and fills with **Show original** and **Show result**.
 
-- **Generate image**: **Add as new layer**.
-- **AI edit image**: **Apply to original layer**, or **Add as new layer** to keep both.
-- **Fill selection**: **Apply fill**.
+- For generated images, choose **Add as new layer**.
+- For edits, choose **Apply to original layer** or **Add as new layer**. The target stays the layer selected at submission. If it or the page changed, undo those changes or add a new layer.
+- For selections, choose **Apply fill**.
 
-Every apply can be undone with <Kbd>⌘ Z</Kbd>. Reopen **AI images** to see **Recent images** for this design. Generated images are also saved in Media.
-
-An edit applies to the layer you chose when you sent it, even if you select another layer while you wait. If that layer or page changed in the meantime, OpenPost won't overwrite it: restore it with undo, or choose **Add as new layer**.
+<Kbd>⌘ Z</Kbd> undoes the application. Check **AI images → Recent images** for this design.
+Generated images also save to Media.
 
 ## Edit with the Assistant
 
 <Steps>
-  <Step title="Choose Assistant in the top bar.">
-    A chat panel opens beside the canvas, and the canvas stays usable.
+  <Step title="Choose Assistant in the top bar.">The chat opens beside the canvas.</Step>
+  <Step title="Describe the change.">
+    Try "Make this headline bigger and move the logo to the bottom right."
   </Step>
-  <Step title="Ask for a change in plain words.">
-    "Add a page with the same layout that says Thank you", or "Align all text to the left margin".
-  </Step>
-  <Step title="Watch it work.">
-    Each change appears under your request with a small before and after picture. Select a change to
-    go to it. **Undo** takes back everything that request changed.
+  <Step title="Compare the before and after pictures.">
+    Select a change to inspect it. **Undo** reverses the whole request.
   </Step>
 </Steps>
 
-- **Start from words.** On the Image Editor's start page, write what you want under **Describe what you want to make**. A new design opens in a fitting size and the Assistant makes a first version.
-- **Say "this".** The Assistant knows which layers are selected. They show as a chip above the box. Remove the chip to talk about the whole design.
-- **Add pictures.** Attach, paste or drop them to use in the design or as an example.
-- **Type /** for ideas that fit the selection. <Kbd>↑</Kbd> in an empty box brings back your last request.
+To start fresh, use **Describe what you want to make** on the start page. The Assistant sizes and drafts a new design.
 
-The Assistant asks before it deletes pages. Its conversation stays in this browser tab, also after a reload. **More options** has **New conversation**, and your saved rules and styles under **Preferences**.
+- Say "this" for selected layers or remove the selection chip for the whole design.
+- Attach, paste or drop pictures as content or examples.
+- Type `/` for suggestions. <Kbd>↑</Kbd> in an empty box recalls the last request.
 
-If the Assistant is unavailable, its panel says why and what to do. It's included with paid plans, needs an AI provider set up on the server, and needs edit access to the design. Coding assistants such as Claude Code can make the same edits from outside, see [Edit images with an agent](/mcp/mcp-guide/image-editing).
+The Assistant asks before deleting pages. Chat survives reloads in this tab. Open **More options** for **New conversation** or saved rules and styles in **Preferences**.
+
+Assistant requires a paid plan, configured AI and editing access. Check the panel for restrictions or [edit with an external agent](/mcp/mcp-guide/image-editing).
 
 ## Cost and recovery
 
-OpenPost estimates direct OpenAI costs from token counts and shows the amount beside the result. For fal, it uses the charge the provider reports. There is no separate credit balance. **Cost pending** means the provider hasn't reported the charge yet; it doesn't mean the request was free. **Cost unavailable** means the provider didn't report it.
+Direct OpenAI estimates use token counts. For fal, results show the reported charge. There is no separate credit balance. **Cost pending** means the charge hasn't arrived yet. **Cost unavailable** means the provider didn't report it. Neither means free.
 
 <details>
 <summary>If a request goes wrong</summary>
 
-- **Generation failed**: nothing was made. Try again, perhaps with a simpler description.
-- If sending a request fails because the connection dropped, choose **Recover this request**. It resends the same request, so a request that did get through isn't run twice.
-- **Submission uncertain**: the provider may have received the request, but its reply was lost. OpenPost doesn't resend it on its own, so you aren't charged twice. Wait for it to settle, or ask your admin to check before you generate again.
-- **This image is no longer available in Media**: the generated file was deleted from Media. Generate it again.
-- **AI images are not turned on for this server**: ask your OpenPost admin to set up an image provider.
+- For **Generation failed**, simplify the prompt and retry.
+- After a connection failure, **Recover this request** resends the same request without duplicating accepted work.
+- For **Submission uncertain**, the provider may have received it. OpenPost won't automatically resend. Wait or ask an admin to check before risking a second charge.
+- Regenerate files deleted from Media. If generation is disabled, ask an admin to configure a provider.
 
 </details>
 

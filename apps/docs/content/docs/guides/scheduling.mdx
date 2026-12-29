@@ -4,8 +4,6 @@ description: Queue posts into your posting times, pick an exact time when it mat
 icon: CalendarClock
 ---
 
-Use **Queue next slot** for the next opening in your posting schedule. For a launch or event, choose **Schedule** to set a specific date and time.
-
 <BeforeYouStart>
 
 - A post with at least one account selected. See [Write a post](/guides/publishing).
@@ -14,103 +12,70 @@ Use **Queue next slot** for the next opening in your posting schedule. For a lau
 
 ## Queue a post
 
-In the composer header, choose **Queue next slot** or **Queue ·** followed by the suggested time. Check **Posts → Scheduled** or **Up next** in the sidebar for the queued post.
+Choose **Queue next slot** or **Queue ·** with the suggested time. Check **Posts → Scheduled** or **Up next**.
 
-Until you [set your posting times](#set-your-posting-times), OpenPost suggests 8:00, 12:00 and 18:00 every day in the workspace timezone. If nothing is free in the next month, it says **No open posting time was found.** Add more times or pick one by hand.
+Until you [set posting times](#set-your-posting-times), slots open daily at 8:00, 12:00 and 18:00 in workspace time. If the next month is full, add slots or choose a time manually.
 
 ## Pick an exact time
 
 <Steps>
   <Step title="Open the arrow beside the publish button and choose Schedule.">
-    The calendar marks days that already have posts. Choose a day to see its posts and free posting times in order.
+    Select a day to see posts and openings.
   </Step>
-  <Step title="Choose the time.">
-
-    Type "tomorrow 9", "Friday 14:30" or "next free slot" and press Enter. You can also choose **Next free slot**, **In 3 hours**, tomorrow at 9:00, or any **Free slot** on the selected day. For another time, enter the **Publish time** or pick one of your **Saved times**.
-
+  <Step title="Choose a time.">
+    Type "tomorrow 9", "Friday 14:30" or "next free slot" and press Enter. Or use **Free slot**,
+    **Saved times** or **Publish time**.
   </Step>
-  <Step title="Check the timezone and timing.">
-    The dialog shows the workspace timezone. Admins can change it in [Settings → General](/guides/settings#general).
-    Under **Randomize publish time**, choose **Exact time** to avoid a shift of up to an hour earlier or later.
+  <Step title="Check the workspace timezone.">
+    Admins can change it in [Settings → General](/guides/settings#general). Under **Randomize
+    publish time**, select **Exact time** to avoid shifts up to an hour either way.
   </Step>
-  <Step title="Choose Schedule.">
-    Check the post's time in **Posts → Scheduled**.
-  </Step>
+  <Step title="Choose Schedule.">Verify the time in **Posts → Scheduled**.</Step>
 </Steps>
 
-If the post cannot be scheduled yet, for example because no account is connected, choose **Save planned date**. The date stays on the draft and appears on the calendar, but nothing is published until you schedule it.
-
-**Clear date** removes a planned date and keeps the draft.
-
-When the post is scheduled, OpenPost shows it in its week, next to what is already planned. Choose **See it in Calendar** to open that week, or **Write for the next free slot** to start another post with its time already filled in.
+**Save planned date** puts an unfinished draft on Calendar without scheduling. **Clear date** keeps the draft. After scheduling, choose **See it in Calendar** or **Write for the next free slot**.
 
 ## Publish now
 
-Choose **Publish now** from the same menu to send the post immediately. The composer makes way for the post and a line to each account:
+Choose **Publish now** from the arrow menu. Accounts progress independently through **Waiting**, media upload, **Posting** and sometimes **Processing on the network**.
 
-| State                                                | What it means                                                            |
-| ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Waiting**                                          | Its turn has not come yet.                                               |
-| **Uploading the picture** or **Uploading the video** | OpenPost is sending the media.                                           |
-| **Posting**                                          | OpenPost asked the network to publish and waits for the answer.          |
-| **Processing on the network**                        | The network has the post and is still working on it.                     |
-| **Live**                                             | The network published it. **Open** goes to the live post.                |
-| **Will retry**                                       | The network refused it for now. The line says when OpenPost tries again. |
-| **Needs attention**                                  | The network refused it. The reason and the fix are on the same line.     |
+- **Live** offers **Open** to verify delivery.
+- **Will retry** shows the next attempt.
+- **Needs attention** gives the reason and fix.
 
-One refused account never stops the others.
-
-You can leave at any time. A small counter at the bottom of the app keeps the score, such as **2 of 4 live**, and opens the post again when you select it. It disappears when every account is live and stays when one needs you. Several posts at once share one counter.
+Leave the page and use the shared progress counter to return. It disappears when all accounts are live.
 
 ## Set your posting times
 
-Open **Posts** and choose **Posting schedule**, or go to **Settings → Posting schedule**. Admins can change these settings. Other members can view them.
+Open **Posting schedule** in Posts or Settings. Only admins can edit.
 
-1. Under **Weekly times**, choose **Add time** and enter a **Publishing time**. Pick its **Active days**.
-2. To fill a week quickly, choose **Create a weekly pattern**. Enter **Suggested posts per day**, a **Start time** and **End time**, then **Generate**. If you already have times, OpenPost asks before it uses **Replace times**.
-3. Open **Time variation and composer time range**. Under **Vary each post’s time by**, choose a range or **No offset (exact time)**.
-
-**Composer time picker** sets the earliest time, latest time, and interval in the schedule dialog. To get an email when the queue runs low or empties, set up [Queue reminders](/guides/notifications#queue-reminders) in **Settings → Notifications**.
+1. In **Weekly times**, choose **Add time**, set **Publishing time** and select **Active days**. Or **Create a weekly pattern**, enter daily count and hours, then **Generate**. Confirm **Replace times** to overwrite existing slots.
+2. Under **Vary each post’s time by**, choose a variation or **No offset (exact time)**. **Composer time picker** sets hours and interval.
+3. Set [Queue reminders](/guides/notifications#queue-reminders) for low or empty queues.
 
 ## Schedule several drafts
 
-**Plan my week** puts your drafts on free times in the coming seven days. Nothing is scheduled until you say so.
-
 <Steps>
-  <Step title="Open Posts → Calendar and choose Plan my week.">
-    Drafts settle on your posting times first, then on hours that did well for you before. Two posts
-    for the same network stay at least four hours apart, and days that already have posts fill last.
-    Select a proposed post to see why it is there.
+  <Step title="Open Posts → Calendar → Plan my week.">
+    Preview seven days. Suggestions favor posting times, then successful hours, filling occupied
+    days last. Same-network posts stay four hours apart or more. Select one to see why.
   </Step>
-  <Step title="Arrange it.">
-    Drag a post to another day or time. It stays there from then on. Drag it out of the calendar to
-    leave it out. **Shuffle** tries another arrangement of the rest. The **−** and **+** set how
-    many posts a week you want, counting the ones already there. Select a weekday above **Month**,
-    or the **×** beside a date, to leave days out.
+  <Step title="Drag to move and pin, or drag out to exclude.">
+    **Shuffle** rearranges unpinned posts. **−** and **+** adjust totals including existing posts.
+    Select weekdays or **×** to exclude days.
   </Step>
-  <Step title="Check what is missing.">
-    The bar says which posts still need something, such as a picture for Instagram. Open one from
-    there to fix it. The plan waits for you.
-  </Step>
-  <Step title="Choose Schedule.">
-    Posts that can go out are scheduled. The others keep their day as planned drafts and say why.
-    **Undo** puts everything back.
+  <Step title="Fix warnings and choose Schedule.">
+    Unready posts stay dated drafts with reasons. **Undo** restores the previous plan.
   </Step>
 </Steps>
 
-Free times left after that offer a note from [Create](/guides/ideas) or an older post worth repeating. Select one to turn it into a planned draft.
+Use remaining openings for [notes from Ideas](/guides/ideas) or older posts as planned drafts. For selected drafts use **Posts → Drafts → Select drafts → Plan on calendar**. Existing dates stay. [Series](/guides/ideas#plan-a-series) spread across days.
 
-To place only some drafts, open **Posts → Drafts**, choose **Select drafts**, pick them and choose **Plan on calendar**. Drafts that already have a date keep it. OpenPost puts posts from the same [series](/guides/ideas#plan-a-series) on different days.
-
-With the keyboard, focus a proposed post and hold <Kbd>Alt</Kbd> with the arrow keys to move it, then press <Kbd>Enter</Kbd>. <Kbd>L</Kbd> keeps it where it is and <Kbd>Delete</Kbd> leaves it out. On a phone, the plan is a list of days: tap a post to move it, or hold it and drag.
+Move with <Kbd>Alt</Kbd> and arrows, then <Kbd>Enter</Kbd>. <Kbd>L</Kbd> pins and <Kbd>Delete</Kbd> excludes. On phones tap or hold and drag.
 
 ## Plan the week in Calendar
 
-Open **Posts** and choose **Calendar**. Choose **Week** to compare posting times or **Month** to find open days. **Today** takes you back to the current date. Use **Filters** to narrow by workspace, platform, account, or status.
-
-Drag a draft from the sidebar onto a day in **Month** or a time slot in **Week**. You can also open the draft’s **⋯** menu and choose **Plan on calendar**. Move the dashed draft to change its time. It stays a draft until you schedule it.
-
-To pencil in an idea, choose **No date**, pick a note from [Create](/guides/ideas) and choose a day. Dashed entries are tentative. Open one to keep writing in Create. Only scheduling a finished post sets a delivery time.
+Compare times in **Week** or days in **Month**. Use **Filters** or return to **Today**. Drag sidebar drafts onto Calendar or choose **⋯ → Plan on calendar**. Use **No date** for [notes from Ideas](/guides/ideas). Dashed entries never publish until scheduled.
 
 <Screenshot
   src="/docs/assets/screenshots/calendar-detail-light.webp"
@@ -119,21 +84,15 @@ To pencil in an idea, choose **No date**, pick a note from [Create](/guides/idea
   caption="Check the accounts and time on each published or scheduled post in Month view."
 />
 
-- **Create a post:** choose **Create post**.
-- **Open a post:** select it to see its accounts and status.
-- **Move a post in Calendar:** drag it to another day or time. The move saves when you drop it, and a message confirms the new date. Press <Kbd>Esc</Kbd> to cancel a drag. <Kbd>⌘Z</Kbd> or <Kbd>Ctrl+Z</Kbd> takes the last move back, and adding <Kbd>Shift</Kbd> makes it again. You cannot move a post into the past or move one that already published.
-- **On a phone:** Calendar shows one day at a time under a strip of dates. Tap a date, or use the arrow keys, to change day.
+Choose **Create post** or select an entry for details. Drop to save a move to a future time. Published posts stay fixed. <Kbd>Esc</Kbd> cancels. <Kbd>⌘Z</Kbd> or <Kbd>Ctrl+Z</Kbd> undoes. Add <Kbd>Shift</Kbd> to redo. On phones tap dates or use arrows.
 
 ## Change a scheduled post
 
-Open the post from **Posts**, **Up next**, or Calendar. Edit it, then choose **Save changes**. To change only the time, open the arrow menu and choose **Change schedule**. **Move to drafts** takes it out of the queue and keeps it.
+Open it from Posts, **Up next** or Calendar. Choose **Save changes**, **Change schedule** for timing only or **Move to drafts** to unqueue.
 
 ## If something goes wrong
 
-- **If the button says Fix 2 issues to schedule,** select it to jump to the first issue.
-- **If a post published at the wrong hour,** check the timezone in **Settings → General**. Times follow the workspace, not your device.
-- If a post still shows **Scheduled** after its time, wait a minute and check each account's status in [Posts](/guides/posts).
-- **If Calendar refuses a move,** pick a future time. Published posts stay where they are.
+Select the issue count to fix scheduling problems. For late posts, check workspace time and each account in [Posts](/guides/posts).
 
 <WhatsNext>
   <Card

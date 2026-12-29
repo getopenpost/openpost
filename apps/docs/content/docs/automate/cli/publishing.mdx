@@ -6,17 +6,15 @@ icon: Send
 
 <BeforeYouStart>
 
-- The CLI installed and signed in, with a workspace chosen, as in [Command-line interface](/automate/cli)
-- At least one connected account. Check with `openpost account list`
+- A [signed-in CLI with a workspace selected](/automate/cli)
+- A connected account for publishing. Check with `openpost account list`.
 
 </BeforeYouStart>
-
-`post create` handles every format, from plain text to video. Creating never publishes.
 
 ## Create a text post
 
 <Steps>
-  <Step title="Create the post.">
+  <Step title="Save a draft.">
 
 ```sh
 openpost post create \
@@ -24,13 +22,14 @@ openpost post create \
   --accounts x,linkedin
 ```
 
-`--accounts` takes account IDs, slugs, or platform names, separated by commas. Leave it out to make a draft with no accounts.
+Pass comma-separated IDs, slugs or platform names to `--accounts`. Omit it for a draft without destinations.
 
   </Step>
-  <Step title="Schedule it, if you want.">
-    Add `--schedule` with `"tomorrow 2pm"`, an RFC 3339 timestamp, or `next-slot`. For a natural-language time, the CLI shows the time it understood and asks you to confirm. Pass `--yes` to skip that prompt in a script.
+  <Step title="Optionally schedule the saved draft.">
+    Add `--schedule` to the create command with `next-slot`, an RFC 3339 timestamp or
+    `"tomorrow 2pm"`. Confirm the interpreted time or use `--yes` in a reviewed script.
   </Step>
-  <Step title="Check the result.">
+  <Step title="Check the saved post.">
 
 ```sh
 openpost post view <post-id>
@@ -39,9 +38,14 @@ openpost post view <post-id>
   </Step>
 </Steps>
 
+<Callout type="warning" title="If scheduling fails, keep the draft">
+  `post create --schedule` saves first. Use the ID in the error with
+  `openpost post schedule <post-id> --at ...`. Running create again makes a second draft.
+</Callout>
+
 ## Create a thread
 
-Separate the parts with a line containing `---`:
+Separate posts with `---` on its own line in `thread.md`.
 
 ```md
 We rebuilt the import flow.
@@ -57,7 +61,7 @@ openpost thread create ./thread.md --accounts x --schedule next-slot
 
 ## Attach media and use other formats
 
-`--media` takes an existing media ID or a local file path. Repeat it for more files, and add `--media-alt` for alt text:
+Repeat `--media` for each media ID or file path. Add alt text with `--media-alt`.
 
 ```sh
 openpost post create \
@@ -68,7 +72,7 @@ openpost post create \
   --media-alt "Product import screen with the completed file list"
 ```
 
-Use `post create` with `--content-profile` for link shares, carousels, stories, and video. Video flags include `--video-title`, `--video-description`, `--privacy`, `--tiktok-method`, and `--tiktok-privacy`:
+Choose link shares, carousels, stories or video with `--content-profile`. Video options include `--video-title`, `--video-description`, `--privacy`, `--tiktok-method` and `--tiktok-privacy`.
 
 ```sh
 openpost post create \
@@ -80,11 +84,13 @@ openpost post create \
   --media ./walkthrough.mp4
 ```
 
-Before a new network, run `openpost provider readiness --json`. Run `openpost provider capabilities --provider <key> --json` to see which formats and settings it accepts.
+Check connections with `openpost provider readiness --json` and formats with `openpost provider capabilities --provider <key> --json`.
 
-The `media` commands manage the library on its own: `upload`, `list`, `update` (alt text), `usage`, `storage`, `prepare-image` (a separate copy fitted to one account), and `delete` for unused items. See the [reference](/automate/cli/reference).
+The [media commands](/automate/cli/reference) include `upload`, `list`, `update` for alt text, `usage`, `storage`, `prepare-image` for a fitted copy and `delete` for unused items.
 
 ## Validate and run the lifecycle
+
+Validate first. Choose **one** of the last two commands to schedule or publish now.
 
 ```sh
 openpost post validate <post-id> --json
@@ -92,25 +98,21 @@ openpost post schedule <post-id> --at "Friday 10am"
 openpost post publish-now <post-id>
 ```
 
-`--schedule` on a create command first saves the draft, then schedules it. If scheduling fails, the error names the saved post, so retry with `openpost post schedule <post-id> --at ...`.
-
-<Callout type="warning" title="Do not rerun a create that already saved">
-  Running `post create` again makes a second draft. Retry the existing post instead.
-</Callout>
+[Check each destination](/automate/api/reliability#follow-background-jobs) after delivery starts.
 
 ## Fill your calendar from posting slots
 
-Posting slots are the workspace's recurring times. `openpost schedule list` shows them, `schedule create --day 1 --hour 9` adds one (day 0 is Sunday), `schedule suggest` makes a seven-day set, and `schedule next` finds the next free slot. `schedule update` and `schedule delete` change or remove one.
+`openpost schedule list` shows recurring slots. Use `schedule create --day 1 --hour 9` to add one (Sunday is day 0), `schedule suggest` for a seven-day set or `schedule next` for the next free slot. Change slots with `schedule update` or `schedule delete`.
 
 ## Mentions and structured threads
 
-Look up a person or company through the account that will publish:
+Search through the publishing account.
 
 ```sh
 openpost account mentions acc_bluesky --query alice --json
 ```
 
-Save ordered segments in `segments.json`, each with its body and `settings.mentions`. See the [HTTP mention contract](/automate/api/publications#select-people-and-company-mentions) for UTF-8 byte ranges and stable targets.
+Save ordered segments in `segments.json` with each body and its [mention settings](/automate/api/publications#select-people-and-company-mentions).
 
 ```sh
 openpost post create --segments-file segments.json --accounts acc_bluesky
@@ -120,7 +122,7 @@ openpost post update <post-id> --segments-file segments.json
 <details>
 <summary>Editing threads and shared media</summary>
 
-Keep the server's segment IDs when you replace an existing thread. `post create` and `post update` accept `--segments-file` too, and `-` reads standard input. Plain `--content` edits still work. An edit that would change a selected mention's identity needs structured input. `post update --media` replaces shared attachments and keeps the other thread parts and each account's own variant.
+Keep existing segment IDs. `--segments-file -` reads stdin. Plain `--content` edits work unless a selected identity changes. Then send structured input. `post update --media` replaces shared attachments and preserves other thread parts and account variants.
 
 </details>
 

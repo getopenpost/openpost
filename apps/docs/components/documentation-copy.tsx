@@ -1,6 +1,5 @@
 "use client";
 
-import { docsPath } from "@openpost/social-images";
 import { captureTelemetryEvent } from "@openpost/telemetry";
 import { CodeBlock, Pre } from "fumadocs-ui/components/codeblock";
 import { buttonVariants } from "fumadocs-ui/components/ui/button";
@@ -215,7 +214,7 @@ export function DocumentationMarkdownCopyButton({
       getText={() => {
         let content = markdownCache.get(markdownUrl);
         if (!content) {
-          content = fetch(docsPath(markdownUrl))
+          content = fetch(markdownUrl)
             .then((response) => {
               if (!response.ok) throw new Error("Page text is unavailable");
               return response.text();

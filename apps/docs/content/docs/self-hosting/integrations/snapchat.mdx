@@ -9,12 +9,12 @@ Self-hosted OpenPost can publish one vertical JPEG per Story. You need a Snapcha
 ## Get access from Snap
 
 1. Follow [Snap's setup guide](https://developers.snap.com/marketing-api/Public-Profile-API/GetStarted) to create a business account and an OAuth app in Business Manager.
-2. Register `https://post.example.com/api/v1/accounts/snapchat/callback` as the redirect URI. Replace `https://post.example.com` with your instance's public app URL.
+2. [Register the redirect URI](/self-hosting/integrations#register-the-right-callback) `https://post.example.com/api/v1/accounts/snapchat/callback` with your own domain.
 3. Send your Snap contact the client ID and a description of how you plan to publish Stories. Keep the client secret private. Wait for approval.
 
 ## Enable the app
 
-Add this entry to your [provider apps](/self-hosting/integrations#save-your-provider-credentials) JSON array. Replace the placeholders with your app credentials. The approval flag records your confirmation. Snap controls access.
+[Save the app](/self-hosting/integrations#save-your-provider-credentials) in `OPENPOST_PROVIDER_APPS` or `OPENPOST_PROVIDER_APPS_FILE`. Replace the credentials. The flag records your confirmation of Snap's approval.
 
 ```json
 [
@@ -27,7 +27,7 @@ Add this entry to your [provider apps](/self-hosting/integrations#save-your-prov
 ]
 ```
 
-Set the array through `OPENPOST_PROVIDER_APPS_FILE` or `OPENPOST_PROVIDER_APPS` and restart OpenPost. In **Accounts**, choose **Snapchat** and approve the `snapchat-profile-api` permission. Check that the [Public Profile](https://developers.snap.com/marketing-api/Public-Profile-API/Profiles) shown in OpenPost is the one you want to use.
+In **Accounts**, choose **Snapchat** and approve the `snapchat-profile-api` permission. Confirm the [Public Profile](https://developers.snap.com/marketing-api/Public-Profile-API/Profiles) shown in OpenPost.
 
 ## Schedule an image Story
 

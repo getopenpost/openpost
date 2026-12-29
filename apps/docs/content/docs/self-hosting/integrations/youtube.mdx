@@ -4,23 +4,15 @@ description: Connect a YouTube channel with Google OAuth or Zernio.
 icon: youtube
 ---
 
-<Callout type="tip" title="Skip the developer setup">
-  Upload an MP4 without setting up a Google Cloud project. [Connect through
-  Zernio](#connect-through-zernio).
-</Callout>
-
 ## Connect through Google
-
-OpenPost connects a YouTube channel with Google OAuth and uploads one video per YouTube variant. Google controls who can authorize your app and whether API uploads can be public.
 
 ### What you need
 
 <BeforeYouStart>
 
-- `OPENPOST_APP_URL` set to your instance's public HTTPS origin
 - A Google account that has a YouTube channel
 - A [Google Cloud project](https://console.cloud.google.com/) where you can enable APIs and configure OAuth
-- A plan for Google's consent-screen verification and YouTube API audit if people outside your test group will use the app. [Unverified API projects created after July 28, 2020 have uploads restricted to private viewing](https://developers.google.com/youtube/v3/docs/videos/insert)
+- Google consent-screen verification and a YouTube API audit for wider access. [Unverified projects created after July 28, 2020 can only upload private videos](https://developers.google.com/youtube/v3/docs/videos/insert).
 
 </BeforeYouStart>
 
@@ -28,13 +20,13 @@ OpenPost connects a YouTube channel with Google OAuth and uploads one video per 
 
 <Steps>
   <Step title="Enable the YouTube APIs.">
-    In [Google Cloud Console](https://console.cloud.google.com/), enable **YouTube Data API v3** in **APIs & Services → Library**. Enable **YouTube Analytics API** too if you will use Analytics. OpenPost cannot read channel reports without it.
+    In **APIs & Services → Library**, enable **YouTube Data API v3**. Channel reports also need **YouTube Analytics API**.
   </Step>
   <Step title="Configure the consent screen.">
     In **Google Auth Platform**, set the audience, app details and authorized domains. Add your own Google account as a test user while the app is in testing. In **Data Access**, add the scopes below, and submit for verification when Google requires it.
   </Step>
   <Step title="Create the OAuth client.">
-    In **Clients** (or **APIs & Services → Credentials**), create an **OAuth client ID** of type **Web application** and add this **Authorized redirect URI**:
+    Under **Clients** or **APIs & Services → Credentials**, create a **Web application** OAuth client ID. [Register this Authorized redirect URI](/self-hosting/integrations#register-the-right-callback) using your `OPENPOST_APP_URL` origin.
 
 ```text
 https://post.example.com/api/v1/accounts/youtube/callback
@@ -46,7 +38,7 @@ https://post.example.com/api/v1/accounts/youtube/callback
   </Step>
 </Steps>
 
-OpenPost requests these scopes. Enter the full URLs in Google Auth Platform:
+Enter these full scope URLs in Google Auth Platform.
 
 ```text
 https://www.googleapis.com/auth/youtube.readonly
@@ -56,42 +48,29 @@ https://www.googleapis.com/auth/youtube
 https://www.googleapis.com/auth/youtube.force-ssl
 ```
 
-Comments, replies and moderation use `youtube.force-ssl`, including Google's [comment moderation endpoint](https://developers.google.com/youtube/v3/docs/comments/setModerationStatus). After upgrading from v7.13.0 or earlier, add this scope in Google Auth Platform and reconnect existing YouTube accounts. Adding a scope in Google Cloud alone does not update an existing connection.
+Comments, replies and [moderation](https://developers.google.com/youtube/v3/docs/comments/setModerationStatus) use `youtube.force-ssl`. After upgrading from v7.13.0 or earlier, add this scope in Google Auth Platform and reconnect existing channels.
 
 Google documents [YouTube OAuth](https://developers.google.com/youtube/v3/guides/authentication) and the [web-server OAuth client flow](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 ### Save the credentials in OpenPost
 
-In **Settings → Instance → Configuration → Provider apps**, choose **YouTube** and enter the Client ID and Client Secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "youtube"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/youtube/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
+[Save the YouTube credentials](/self-hosting/integrations#save-your-provider-credentials) using **Client ID** (`client_id`) and **Client Secret** (`client_secret`). In `OPENPOST_PROVIDER_APPS`, use `"provider": "youtube"` and the registered `redirect_uri`.
 
 ### Connect and test
 
-<Steps>
-  <Step title="Open Accounts and choose YouTube.">
-    Sign in with the Google account that owns the target channel, grant consent, and choose the
-    channel Google returns.
-  </Step>
-  <Step title="Upload a private test video.">
-    Create a post with one video and select the connected channel. Start with a **private** upload,
-    and confirm that OpenPost reports the result and the video appears in YouTube Studio.
-  </Step>
-  <Step title="Set the YouTube options you need.">
-    Set title, description, privacy and other options on the variant. Choose **No** for **Made for
-    kids** to send an explicit negative audience declaration. **Not specified** leaves that choice
-    to YouTube's channel settings. **Contains synthetic media** also accepts an explicit **Yes** or
-    **No**, and **Not specified** omits the disclosure.
-  </Step>
-</Steps>
+1. In **Accounts**, choose **YouTube**. Sign in with the channel owner's Google account, grant access and select the channel.
+2. Attach one video to the YouTube variant. Set its title, description and privacy. Start with **Private** and check the result in OpenPost and YouTube Studio.
+3. For **Made for kids**, **No** declares the video isn't for children. **Not specified** uses the channel settings. For **Contains synthetic media**, choose **Yes** or **No** to make a disclosure. **Not specified** omits it.
 
-To let YouTube publish a video at a set time, choose **Private** and fill **YouTube publish time** (`publish_at`) with an RFC 3339 timestamp including a timezone, such as `2030-10-12T12:00:00Z`. This is a setting for an individual post, not a reusable Social Set default. OpenPost uploads when you publish the post or when its OpenPost schedule runs, and YouTube then makes the video public at its publish time. A time in the past makes it public immediately, as described in the [YouTube API reference](https://developers.google.com/youtube/v3/docs/videos#status.publishAt).
+For a timed release, choose **Private** and set **YouTube publish time** (`publish_at`) on the post. Use an RFC 3339 timestamp with a timezone, such as `2030-10-12T12:00:00Z`. Social Sets can't save it as a default. [A past time makes the video public immediately](https://developers.google.com/youtube/v3/docs/videos#status.publishAt).
 
-OpenPost reports the post as published once the upload completes, even if YouTube's public release is later. First comments and repost automation follow that upload completion, not YouTube's publish time. Test public visibility separately: Google can keep API uploads private even when OpenPost requests another privacy level. Optional Comments and replies and Analytics start disabled per channel, so enable them only with the required permissions.
+OpenPost uploads at its own scheduled time or when you publish. Upload completion marks the post published and triggers first comments and reposts, even if YouTube releases the video later. Test public visibility separately. **Comments and replies** and **Analytics** start disabled per channel and require the corresponding permissions.
 
 ### Troubleshoot
 
 #### Google blocks consent
 
-Check the consent-screen audience, test-user list, requested scopes and verification status.
+Check the consent-screen audience, test users, requested scopes, verification status and [authorized redirect URI](/self-hosting/integrations/troubleshooting#the-callback-url-is-rejected). Reconnect after changing scopes.
 
 #### No channel appears
 
@@ -101,33 +80,6 @@ Confirm the signed-in Google identity has a channel available to the app, and se
 
 Confirm YouTube Data API v3 is enabled and read Google's error. A new unverified API project can only upload private videos until it passes the YouTube audit.
 
-#### The redirect is rejected
-
-Compare the authorized redirect URI with your saved `redirect_uri` and `OPENPOST_APP_URL` exactly. Reconnect after changing scopes.
-
 ## Connect through Zernio
 
-In **Accounts**, choose **Connect** for YouTube, then **Continue with Zernio**. Select your YouTube channel. In the composer, attach one MP4, add a title and choose visibility. OpenPost uses the post text as the description unless you supply one.
-
-If the option is missing, ask your instance admin to [enable YouTube for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
-
-<WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/configuration#provider-apps"
-    title="Provider apps"
-    description="Save credentials and see which method wins."
-    icon="Settings2"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
-</WhatsNext>
+[Connect your YouTube channel through Zernio](/self-hosting/integrations/zernio#connect-an-account) and attach one MP4. Add a title and choose visibility. The post text becomes the description unless you supply one.

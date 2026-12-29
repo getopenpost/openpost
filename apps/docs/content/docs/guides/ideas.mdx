@@ -4,73 +4,64 @@ description: Save a thought or a post you like, then turn it into a post when yo
 icon: Lightbulb
 ---
 
-Open **Ideas** in the sidebar. It holds what is not a post yet: your notes and the things you saved. Workspace editors and admins see the same ones. You can start before connecting an account or setting up writing help. The [API](/api-reference) and [assistants](/mcp/mcp-guide) call this place Scratchpad.
+Workspace editors and admins share **Ideas** without needing connected accounts or AI. The [API](/api-reference) and [assistants](/mcp/mcp-guide) call it Scratchpad.
 
-**Notes** shows everything you have not turned into a post. **Sources** narrows it to links and excerpts. Once you write a post from a note, the draft is in [Posts](/guides/posts). Search still finds the note and opens its post.
+**Notes** lists unused ideas. **Sources** filters to links and excerpts. After conversion, search still finds the note and opens its draft in [Posts](/guides/posts).
 
 ## Save something for later
 
-Type a thought or paste a link, then press Enter. Use Shift and Enter for a new line. You can also paste or drop pictures, or choose **Add a photo or screenshot**. The note saves behind you, so you can type the next one at once. Search finds saved words, excerpts, authors and links.
+Type a thought or paste a link. Enter saves and Shift+Enter adds a line. Paste or drop images or choose **Add a photo or screenshot**. Search matches words, excerpts, authors and links.
 
 From any other page, press `⌥⌘N` (`Ctrl+Alt+N` on Windows and Linux) or choose **New note** in the command palette.
 
 ## Say it instead
 
-Press the microphone in the capture box, a quick note or the composer. Talk, then press **Stop** or Space. Escape throws the recording away. From any page, press `⌥⌘V` (`Ctrl+Alt+V` on Windows and Linux) or choose **Say it** in the command palette.
+Use the microphone in Ideas, a quick note or the composer. Anywhere, press `⌥⌘V` (`Ctrl+Alt+V` on Windows and Linux) or choose **Say it** in the command palette. **Stop** or Space finishes. Escape discards.
 
-Your words appear where the cursor was. They stay selected, so you can press the microphone again to replace them or type to continue. OpenPost leaves out hesitations such as "um" and starts a paragraph after a long pause. Every other word stays as you said it.
+Dictation removes hesitations and starts paragraphs after long pauses. Text stays selected at the cursor. Record again to replace it or type to continue.
 
-The first recording asks to download a speech model, 80 to 209 MB depending on your browser. You download it once. Your browser writes the text, so your voice stays on the device. A recording stays in that browser until its text is saved, so a reload or a failed download does not lose it. Signing out deletes it.
+The first recording needs a one-time 80 to 209 MB download. Audio stays in the browser until text saves, even after a reload or download failure. Signing out deletes it.
 
-If you have [writing help](/self-hosting/ai), a quick note you spoke also offers **Make drafts**. It saves the note and opens the post builder with your words, where you choose accounts before anything is written.
+With [writing help](/self-hosting/ai), **Make drafts** saves a spoken quick note and lets you choose accounts before generation.
 
 ## Save what you find
 
-To save someone else's words, open the menu on the note and choose **Save as inspiration**. Choose **Edit note** to add the **Original author** if you know it. The excerpt stays separate from your writing. To bring in a public comment, choose **Save as reference** in Inbox. To revisit a post that did well, choose **Save as inspiration** in the Analytics content table. Find both under **Sources**.
+Choose **Save as inspiration** on a note or Analytics post, or **Save as reference** on a public Inbox comment. **Sources** keeps excerpts separate from your writing.
 
-For a link you already saved, choose **Edit note** in its menu. Add the original author and a **Saved excerpt**, or choose **Get link preview** to try the public page. If the site requires sign-in or hides the post, the link stays saved. Paste the part you want to study.
+In **Edit note**, add the **Original author** and **Saved excerpt**. Try **Get link preview** for public pages. If blocked, the link stays saved. Paste the excerpt yourself.
 
 ## Write from a note
 
-Choose **Write post** on a note. It becomes a draft with your default accounts and opens in the composer, where you write, preview and [schedule](/guides/scheduling) it like any other post. The note's pictures go with it. The note stays linked to the draft, and nothing is published until you schedule it or post it.
-
-On a saved source, OpenPost asks for your version first. Type your answer to **What's your version?** and choose **Continue**. Only your words go into the post.
+**Write post** creates a linked draft with the note's pictures and your default accounts. For a source, answer **What’s your version?** and choose **Continue**. Only your words enter the draft. Preview before [scheduling](/guides/scheduling).
 
 ## Plan a week
 
-Choose **Plan my week** to place your drafts on free times in Calendar. [Schedule several drafts](/guides/scheduling#schedule-several-drafts) explains how to arrange and schedule them.
-
-To give one note a day, choose **Plan** in its menu and pick a date. It shows in Calendar as tentative and nothing is scheduled. Choose the date on the note to change it, or **Remove date** to take it off.
+**Plan my week** [arranges drafts on Calendar](/guides/scheduling#schedule-several-drafts). For a tentative note, choose **Plan** and a date. Select the date to change it or **Remove date** to clear it. Neither action schedules publication.
 
 ## Get four options
 
-To compare four posts from one idea, choose **Write with AI** under the text in the composer. It works on a new post or on one you started from a note. For topic suggestions, use **Brainstorm** in the capture box on Ideas.
+Try **Brainstorm** in Ideas for topics. For four versions of a new post or note, choose **Write with AI** in the composer.
 
 <Steps>
   <Step title="Describe what happened and select accounts.">
-    Try "We cut export time in half by moving rendering into the browser." Attach a screenshot or
-    add evidence under **Voice and context**. Keep an example from someone else in Ideas.
+    Try "We cut export time in half." Attach a screenshot or add evidence under **Voice and
+    context**.
   </Step>
-  <Step title="Choose the voice.">
-    Use each account's voice or pick one [voice profile](/guides/studio#teach-openpost-your-voice)
-    for this post. Review any suggested opening under **Anything to keep in mind?**.
+  <Step title="Choose each account's voice or one voice for this post.">
+    Review your [voice profile](/guides/studio#teach-openpost-your-voice) and any suggested opening
+    under **Anything to keep in mind?**
   </Step>
   <Step title="Choose Generate options.">
-    They take a few seconds. You can close the window while it works and open it again from the
-    button in the corner. Check each option against your sources.
+    Reopen from the corner button if you leave. Check suggestions against your sources.
   </Step>
-  <Step title="Pick one.">
-    Choose **Edit post text** or **Edit visual** to adjust the option, then **Use this post**. If
-    you changed your text while OpenPost was writing, choose **Keep my edits** or **Review and
-    apply** to compare first.
+  <Step title="Choose Edit post text or Edit visual, then Use this post.">
+    If the draft changed while you waited, compare both versions before applying.
   </Step>
 </Steps>
 
 ## Plan a series
 
-For a launch week or a multi-part story, choose **Create a series** in the same window, then **Plan series**. OpenPost proposes up to three distinct concepts from your sources, each with the evidence it draws on. A short source may give fewer.
-
-Edit each concept's title and direction, tick the ones you want, and choose **Generate selected posts**. Open any post to edit it, then **Save selected drafts**. Each concept becomes its own post, not a version of one post, so you can schedule them on different days. Then choose **Plan on calendar** to [spread them out](/guides/scheduling#schedule-several-drafts).
+Choose **Create a series → Plan series** for up to three concepts with supporting evidence. Short sources may yield fewer. Edit titles and directions, select concepts and choose **Generate selected posts**. Review each post and **Save selected drafts**. Choose **Plan on calendar** to [spread them across days](/guides/scheduling#schedule-several-drafts).
 
 <WhatsNext>
   <Card href="/guides/publishing" title="Write a post" description="Edit the option you picked." />

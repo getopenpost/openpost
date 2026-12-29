@@ -4,20 +4,20 @@ description: Move a v7 instance to OpenPost v8, which runs on PostgreSQL, and ke
 icon: CircleArrowUp
 ---
 
-OpenPost v8 stores its data in PostgreSQL 17 only. The official image includes a PostgreSQL, so a one-container install keeps working with the same `/data` mount, and your v7 SQLite data imports the first time v8 starts.
+The official image includes PostgreSQL 17. Keep your `/data` mount and v8 imports the SQLite file on first start.
 
 ## What you need
 
 <BeforeYouStart>
 
-- A v7 instance on any release from v7.0.0 on. You do not need to upgrade to v7.45.0, the last v7 release, first.
+- Any v7 release from v7.0.0 onward
 - The `.env` values you run today, especially `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`
 - A [backup](/self-hosting/maintenance) of `/data`, taken with the container stopped
 - Free disk space for a second copy of the database
 
 </BeforeYouStart>
 
-v8 brings the database up to date itself: on the first start it applies the v7 changes your release had not reached yet, then the v8 ones. This holds for SQLite files and for PostgreSQL databases that v7 created. A database from before v7.0.0 makes v8 explain this and exit without changing anything: start v7.45.0 once against it, wait until it is serving, stop it, then start v8.
+v8 applies missing v7 migrations before its own for both SQLite and PostgreSQL. For databases older than v7.0.0, v8 exits without changes. Start v7.45.0 once, wait for it to serve requests, stop it and start v8.
 
 ## Upgrade
 
@@ -27,10 +27,8 @@ v8 brings the database up to date itself: on the first start it applies the v7 c
     tag you run today.
   </Step>
   <Step title="Keep your secrets.">
-    Keep the same `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`. Changed values make saved
-    provider credentials unreadable or sign everyone out. v7 installs already pass them, so do not
-    remove them. If they are missing or weak, OpenPost replaces them on the first start; see [weak
-    secrets from v7](#weak-secrets-from-v7).
+    Keep `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY` to preserve sessions and credentials.
+    Check [weak or missing secrets](#weak-secrets-from-v7) before upgrading.
   </Step>
   <Step title="Simplify your Compose file.">
     Remove `user: 0:0` and the `OPENPOST_DATABASE_DRIVER` and `OPENPOST_DATABASE_PATH` lines. Keep
@@ -50,59 +48,47 @@ v8 brings the database up to date itself: on the first start it applies the v7 c
 
 ## What the import does
 
-On first start, when the PostgreSQL database is empty and a SQLite file exists, OpenPost:
+If PostgreSQL is empty and a SQLite file exists, OpenPost takes these steps on first start.
 
-1. Checks that its encryption key decrypts a sample of every kind of secret stored in the SQLite file. A weak key that decrypts is fine; OpenPost replaces it after the import (see [weak secrets](#weak-secrets-from-v7)).
-2. Copies a backup of the SQLite file to `openpost.db.pre-v8-backup` next to it.
-3. Creates the schema and copies every table in one transaction.
-4. Verifies the row count of every table against the SQLite file.
-5. Renames the SQLite file to `openpost.db.migrated-to-postgres` only after it succeeds.
+1. Test the encryption key against a sample of each secret type. OpenPost replaces a working weak key after import.
+2. Save `openpost.db.pre-v8-backup` beside the SQLite file.
+3. Create the schema and copy all tables in one transaction.
+4. Check every table's row count against SQLite.
+5. Rename the SQLite file to `openpost.db.migrated-to-postgres` only after verification.
 
 If anything fails, OpenPost rolls back and leaves the SQLite file untouched. The source defaults to `/data/db/openpost.db`. Set `OPENPOST_DATABASE_PATH` only when your v7 file lives elsewhere.
 
 ## Weak secrets from v7
 
-v7 started without `OPENPOST_JWT_SECRET` or `OPENPOST_ENCRYPTION_KEY`, or with a value copied from a template or install guide, and then protected nothing: anyone could sign in as any account and read the stored provider tokens. v8 treats a secret as weak when it is unset, shorter than 32 characters, or a published example such as `change-this-...`, `REPLACE-WITH-...` or a value from a community guide, and fixes it on the first start:
+Missing or published v7 secrets could expose accounts and provider tokens. On first start, v8 replaces missing values, values shorter than 32 characters and published examples such as `change-this-...` or `REPLACE-WITH-...`.
 
-- **Encryption key.** OpenPost decrypts a sample of every kind of stored secret with the weak key. When that works, it generates a new key, stores it in `/data/secrets/instance.json`, re-encrypts every stored secret in one transaction and records the new key. The log shows a `WARNING` that says how many values it re-encrypted. If any sample does not decrypt, OpenPost changes no secret and refuses to start; set `OPENPOST_ENCRYPTION_KEY` to the key that encrypted the data and start again. On a first v8 start this check reads the SQLite file before the import, so a refused start imports nothing and leaves `openpost.db` in place for v7 or the next attempt.
-- **JWT secret.** OpenPost generates a new secret, stores it in the same file and signs out every session once. Everyone signs in again with their password. Email verification and email change links sent before the upgrade stop working.
+- **Encryption key.** If any sample fails to decrypt, OpenPost stops before import and leaves `openpost.db` and all secrets unchanged. Set `OPENPOST_ENCRYPTION_KEY` to the original key and retry. Otherwise, OpenPost saves a new key in `/data/secrets/instance.json`, re-encrypts all secrets in one transaction and records the key. A `WARNING` reports the count.
+- **JWT secret.** OpenPost saves a new secret in the same file. Everyone must sign in again with their password. Old verification and email change links expire.
 
-After the replacement the file wins over the weak value, so the next starts keep working while the old value is still in your Compose file or `.env`. Each start logs a warning until you remove it. Then back up `/data/secrets/instance.json` with your data: it now holds the only copy of the key. Instance backups made before the replacement carry the old key and are refused on restore, so make a new backup. Rolling back to v7 after the replacement leaves saved provider connections unreadable in v7.
+Back up `/data/secrets/instance.json` immediately. It holds the only copy of the replacement key. Remove weak values from Compose or `.env` to stop startup warnings. The file takes precedence over them. Make a new backup because restores from ZIPs made with the old key will fail. v7 can't read connections encrypted with the new key.
 
 ## Verify the import
 
 - `curl -fsS http://localhost:8080/api/v1/ready` returns `"status":"ready"` and `"database":"ok"`.
 - `/data/db/openpost.db.migrated-to-postgres` exists and the original `openpost.db` is gone.
 - You can sign in, a scheduled post is still scheduled, and a post with media shows its files.
-- Connected accounts show no reconnect prompt, which confirms the encryption key is unchanged.
+- Connected accounts still work without prompting you to reconnect.
 
 ## Roll back
 
-The renamed file is a complete v7 database, so going back is safe while v8 has not become your only copy of new work.
+The v7 SQLite file lacks work created in v8. **Posts that came due in v8 can publish again as soon as v7 starts.** Check the schedule before rolling back.
 
-<Steps>
-  <Step title="Stop OpenPost.">Run `docker compose stop openpost`.</Step>
-  <Step title="Restore the v7 file.">
-    Rename `data/db/openpost.db.migrated-to-postgres` back to `data/db/openpost.db`, or restore your
-    backup of `data`.
-  </Step>
-  <Step title="Pin v7 and start.">
-    Set the image to the v7 tag you noted, or `ghcr.io/getopenpost/openpost:v7.45.0`, and run
-    `docker compose up -d openpost`. Anything you created in v8 is not in the SQLite file. Posts
-    that came due while v8 ran are still scheduled in the file, and v7 publishes them again as soon
-    as it starts, even when v8 already published them.
-  </Step>
-</Steps>
-
-If the import failed or v8 refused to start before it, for example because the encryption key did not decrypt the SQLite data, the SQLite file is untouched. Pin your v7 tag until you know why, and keep the logs. If v8 stopped after a completed import, the file was already renamed: rename it back as above before you start v7, or v7 starts with an empty database.
+1. Stop OpenPost with `docker compose stop openpost`.
+2. After a successful import, rename `data/db/openpost.db.migrated-to-postgres` to `data/db/openpost.db` or restore your `data` backup. Otherwise v7 starts with an empty database. If import failed before the rename, keep the original file and logs.
+3. Restore your previous v7 image tag or `ghcr.io/getopenpost/openpost:v7.45.0` and run `docker compose up -d openpost`.
 
 ## The `latest` tag
 
-`latest` moves to v8 when it is released. A copied Compose file with only `/data` mounted keeps working, because the container imports your SQLite data and runs its own PostgreSQL. Pin a version tag if you want to choose when the upgrade happens, and record the tag with your backups.
+Using `latest` lets an image update trigger the import. Pin a release tag to choose when to upgrade and record it with your backups.
 
 ## Use an external PostgreSQL instead
 
-To import into your own PostgreSQL, create an empty PostgreSQL 17 database as described in [use your own PostgreSQL](/self-hosting#use-your-own-postgresql), set `OPENPOST_DATABASE_URL` and keep the SQLite file mounted at its v7 path. The same automatic import runs. You can also run it by hand, with `--dry-run` to check first:
+Create an [empty PostgreSQL 17 database](/self-hosting/configuration#external-postgresql), set `OPENPOST_DATABASE_URL` and keep SQLite mounted at its v7 path for automatic import. For a manual import, check with `--dry-run` first.
 
 ```sh
 openpost db import-sqlite --from /data/db/openpost.db --to "$OPENPOST_DATABASE_URL" --dry-run
@@ -114,20 +100,7 @@ A v7 backup ZIP restores into v8 through the same importer, from **Backup and re
 <WhatsNext>
   <Card
     href="/self-hosting/maintenance"
-    icon="HardDrive"
-    title="Back up and restore"
-    description="Instance backups, pg_dump and restore."
-  />
-  <Card
-    href="/self-hosting/maintenance#troubleshoot"
-    icon="LifeBuoy"
-    title="Troubleshoot an instance"
-    description="Startup, database and sign-in problems."
-  />
-  <Card
-    href="/self-hosting/configuration#storage"
-    icon="Settings"
-    title="Database settings"
-    description="The connection URL and storage variables."
+    title="Back up the upgraded instance"
+    icon="ArchiveRestore"
   />
 </WhatsNext>

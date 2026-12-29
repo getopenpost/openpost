@@ -40,8 +40,6 @@ Open **Accounts** to [connect a social account](/guides/accounts). If your netwo
 
 ## What you need
 
-For direct connections on your own server, start with the network’s guide. It tells you which of the following steps apply.
-
 <BeforeYouStart>
 
 - Your instance's [public HTTPS URLs](/self-hosting/configuration#public-addresses), and working [proxy and media access](/self-hosting/reverse-proxy)
@@ -52,76 +50,70 @@ For direct connections on your own server, start with the network’s guide. It 
 
 ## Save your provider credentials
 
-For networks that use a developer app, save its credentials as a provider app in **Settings → Instance → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Snapchat, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
+Use the credentials in your network's guide. Environment entries override saved apps and appear read-only in Settings. Keep secrets out of Git. Enter Bluesky app passwords and Discord webhook URLs in **Accounts**.
+
+<Tabs group="provider-apps">
+  <Tab title="Settings form">
+
+As an instance admin, open **Settings → Instance → Configuration → Provider apps**. Choose the network, enter its credentials and [redirect URI](#register-the-right-callback), save and restart OpenPost. OpenPost encrypts saved secrets.
+
+The form supports X, LinkedIn, Threads, Facebook Pages, both Instagram logins, YouTube, TikTok and Mastodon. Mastodon also needs the server URL.
+
+  </Tab>
+  <Tab title="Environment JSON">
+
+Set `OPENPOST_PROVIDER_APPS` to one JSON array. Replace the sample values and add other apps to the same array. For Compose with `env_file: .env`, keep it on one line.
+
+```dotenv
+OPENPOST_PROVIDER_APPS='[{"provider":"linkedin","client_id":"YOUR_CLIENT_ID","client_secret":"YOUR_CLIENT_SECRET","redirect_uri":"https://post.example.com/api/v1/accounts/linkedin/callback"}]'
+```
+
+After editing `.env`, run `docker compose up -d --force-recreate openpost`. A restart keeps the old environment.
+
+  </Tab>
+  <Tab title="Mounted file">
+
+Mount a file containing the JSON array shown in **Environment JSON**. Set `OPENPOST_PROVIDER_APPS_FILE` to the path inside the container and leave `OPENPOST_PROVIDER_APPS` unset. [Recreate the container](/self-hosting/configuration#how-configuration-works) after changing the environment. Restart after editing the mounted file.
+
+  </Tab>
+</Tabs>
+
+Use JSON for Pinterest, Snapchat, Telegram, Google Business and Discord bots. For older setups, see [legacy provider variables](/self-hosting/configuration#provider-apps).
 
 ## Register the right callback
 
-For direct OAuth connections other than Mastodon's code flow, register the following callback. For Zernio, OpenPost sets the return URL automatically.
+For direct OAuth, replace the example origin with your public HTTPS `OPENPOST_APP_URL` and `PROVIDER` with the ID in the network's guide, such as `linkedin` or `googlebusiness`.
 
 ```text
 https://post.example.com/api/v1/accounts/PROVIDER/callback
 ```
 
-`PROVIDER` is the provider ID, such as `linkedin` or `googlebusiness`. Copy the exact path from the provider guide into both the developer portal and OpenPost, and replace the example domain with yours. Mastodon normally returns a code that you paste back into OpenPost. Bluesky, dev/null, Telegram, Slack bots and Discord webhooks have their own connection steps and use no callback.
+Register that exact URL in the developer portal. If you omit `redirect_uri`, OpenPost appends `/api/v1/accounts/PROVIDER/callback` to `OPENPOST_APP_URL`. An explicit URI must match the portal.
+
+- Mastodon and Pixelfed default to `urn:ietf:wg:oauth:2.0:oob`. Paste the code back into OpenPost.
+- Bluesky, dev/null, PeerTube, Lemmy, PieFed, Telegram, Slack bots and Discord webhooks need no OAuth callback.
+- [Zernio](/self-hosting/integrations/zernio#connect-an-account) sets the return URL automatically.
 
 ## Connect an account and check delivery
 
-<Steps>
-  <Step title="Open Accounts and choose the network.">Complete its connection flow.</Step>
-  <Step title="Check what was connected.">
-    Confirm the account, Page or channel shown in OpenPost is the one you intended.
-  </Step>
-  <Step title="Publish a small test post.">
-    Use a format the network supports, and the provider guide's suggested test.
-  </Step>
-  <Step title="Confirm delivery.">
-    Open the post to check its status, then check the post on the network itself.
-  </Step>
-</Steps>
-
-A successful sign-in confirms access to the account, not that every publishing permission, media URL or optional feature works. Test the formats you plan to use before filling your calendar.
+In **Accounts**, choose a network and confirm the account, Page or channel after sign-in. Publish the guide's test post and check its status in OpenPost and on the network. Test each format you plan to schedule, since permissions and media requirements vary.
 
 ## Readiness records for bot apps and Pinterest
 
-Pinterest, Telegram, Google Business and Discord bot mode need administrator readiness records, including on self-hosted instances. Discord channel webhooks do not. Valid credentials alone do not enable a gated operation, and until the records exist the provider stays unavailable.
+Pinterest, Telegram, Google Business and Discord bots require administrator readiness records even when self-hosted. Discord channel webhooks need none.
 
-<Steps>
-  <Step title="Record the app's approval status.">
-    Follow the [operator readiness
-    guide](https://github.com/getopenpost/openpost/blob/main/docs/reference/operations/provider-launch-matrix.md#recording-certification-evidence)
-    for approval or permitted trial status.
-  </Step>
-  <Step title="Connect a test account.">
-    For Telegram, follow its guide's webhook registration order first.
-  </Step>
-  <Step title="Run the first publishing test with `certification_test` intent.">
-    It allows testing before earlier evidence exists, but still checks the app, account
-    authorization, provider policy and enabled runtime controls.
-  </Step>
-  <Step title="Record local and live results for each required operation.">
-    Normal immediate and scheduled publishing need their own current evidence.
-  </Step>
-</Steps>
+1. [Record approval or permitted trial status](https://github.com/getopenpost/openpost/blob/main/docs/reference/operations/provider-launch-matrix.md#recording-certification-evidence) before connecting.
+2. Connect a test account. For Telegram, [register the webhook first](/self-hosting/integrations/telegram#record-readiness).
+3. Use `certification_test` intent for the first publishing test. It waives prior evidence but still checks the app, account authorization, provider policy and runtime controls.
+4. Record local and live results for each operation. Immediate and scheduled publishing each need current evidence.
 
-While signed in as an instance administrator, use `/api/v1/docs` on your own server to submit the records. Choose **The OpenPost instance serving this contract** as the server and leave `openpost_session` blank, so the browser sends your session cookie. API tokens cannot perform these operations, and no workspace settings form replaces them.
+Submit records at `/api/v1/docs` while signed in as an instance administrator. Choose **The OpenPost instance serving this contract** and leave `openpost_session` blank so the browser sends your session cookie. API tokens and workspace settings can't submit these records.
 
 <WhatsNext>
   <Card
-    href="/self-hosting/configuration#provider-apps"
-    title="Provider apps"
-    description="Save credentials and see which method wins."
-    icon="Settings2"
-  />
-  <Card
     href="/self-hosting/integrations/troubleshooting"
-    title="Connection troubleshooting"
-    description="Fix a setup that fails."
+    title="Fix a connection"
     icon="LifeBuoy"
   />
-  <Card
-    href="/guides/troubleshooting"
-    title="Publishing troubleshooting"
-    description="Fix a post that fails after connecting."
-    icon="LifeBuoy"
-  />
+  <Card href="/guides/troubleshooting" title="Fix a failed post" icon="LifeBuoy" />
 </WhatsNext>

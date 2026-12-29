@@ -11,7 +11,7 @@
 	import * as Sidebar from '@openpost/ui/components/sidebar';
 	import * as Tooltip from '@openpost/ui/components/tooltip';
 	import { Toaster } from '@openpost/ui/components/sonner';
-	import { WebThemeRuntime } from '@openpost/ui/themes/runtime';
+	import { createWebThemeRuntime } from '@openpost/web/lib/themes/bundled-fonts.ts';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Palette from '@lucide/svelte/icons/palette';
 	import PanelLeft from '@lucide/svelte/icons/panel-left';
@@ -33,7 +33,7 @@
 	let sidebarOpen = $state(!document.cookie.includes('sidebar:state=false'));
 	/** The panel stands beside the page when there is room, and in a drawer when there is not. */
 	const beside = new MediaQuery('(width >= 72rem)', true);
-	const runtime = new WebThemeRuntime();
+	const runtime = createWebThemeRuntime();
 
 	onMount(() => {
 		draft.restore();

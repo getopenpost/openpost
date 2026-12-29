@@ -6,35 +6,37 @@ icon: ShieldCheck
 
 <BeforeYouStart>
 
-- A token and a first request that works, as in [HTTP API](/automate/api)
-- A place to store each post ID and `job_id` your integration creates
+- A working [HTTP API token](/automate/api)
+- Storage for post IDs, job IDs and idempotency keys across runs
 
 </BeforeYouStart>
 
 ## Protect writes with revisions
 
-Publication responses include a `revision`. Send that value as `expected_revision` when the operation asks for it. If someone edits the Publication first, OpenPost returns `409` instead of overwriting their change.
-
-After a `409`, read the current Publication, compare it with your change, and resubmit with the current revision.
+Where an operation takes `expected_revision`, send the post's latest `revision`. After a `409` revision conflict, read the post again. Compare your changes with the saved version before resubmitting.
 
 ## Protect replays with idempotency keys
 
-Send a stable `Idempotency-Key` on operations that declare it in the [API reference](/api-reference). Reuse a key only to retry the same request with the same input. A key reused with different input returns `409`.
+For [operations that accept it](/api-reference), use one `Idempotency-Key` per logical write. Reuse it only for identical input. Changing the input returns `409`.
 
-If you lose the response when creating a workspace, workflow, workflow connection or Social Set, repeat the same request within 24 hours. Keep the same credentials, workspace, body and key. OpenPost checks your current access and returns the saved item. Start a new key for each new item, even if the name matches.
-
-For `POST /workflow-connections`, changing the secret counts as a different request. To rotate a saved credential, use `PUT /workflow-connections/{id}`.
-
-<Callout type="warning" title="An uncertain write can double-post">
-  If a write times out or returns `5xx`, do not send it again until you read the saved post, unless
-  you send the same `Idempotency-Key` with the same body.
+<Callout type="warning" title="A timed-out write may have succeeded">
+  After a timeout or `5xx`, inspect the saved post before sending another write. If the operation
+  supports replay, you can retry the identical request with the original key.
 </Callout>
+
+For workspace, workflow, workflow connection and Social Set creation, replay within 24 hours with the same credentials, workspace, body and key. OpenPost checks current access and returns the saved item. Use a fresh key for a new item, even with the same name.
+
+For `POST /workflow-connections`, changing the secret changes the request. Rotate credentials with `PUT /workflow-connections/{id}`.
 
 ## Follow background jobs
 
-OpenPost sends each account of a post in its own job, so a slow network never holds back the others. Schedule and publish responses include the first one as `job_id`. To follow the whole post, poll `GET /publications/{id}` until its `status` is `published` or `failed`, then read each Rendition's result.
+Creating a post saves a draft. Scheduling or publishing queues one job per destination. The response's `job_id` identifies the first job. A queued job confirms acceptance only.
 
-Use `GET /jobs/{id}` to follow one job, such as an Inbox reply. A delivery job also has the `rendition_id` and `platform` it sends to.
+1. Poll `GET /publications/{id}` until `status` is `published` or `failed`. For scheduled posts, start checking at the scheduled time.
+2. Check each variant in `renditions` for `status`, `external_url` and `error_message`. A failed post can include published variants. Read `GET /publications/{id}/events` for the ordered history.
+3. When `delivery.next_reconciliation_at` is set, wait for OpenPost to check the network again. Resolve uncertain delivery before retrying. Never resend a post to destinations that already published.
+
+Use `GET /jobs/{id}` for one job, such as an Inbox reply. Delivery jobs include `rendition_id` and `platform`.
 
 ```sh
 curl https://app.openpo.st/api/v1/jobs/job_... \
@@ -42,21 +44,23 @@ curl https://app.openpo.st/api/v1/jobs/job_... \
   -H "Accept: application/json"
 ```
 
-A successful queue response means OpenPost accepted the work. It does not mean every provider published the content.
+## Retry a failed destination
+
+Fix the reported problem. Use `POST /publications/{id}/renditions/{account_id}/retry` for one failed destination. Supply `target_key` to distinguish targets on the same account. Use `POST /publications/{id}/retry-failed` for all retryable failures. Check each result again.
 
 ## Handle errors by status
 
-| Status | Action                                                                    |
-| ------ | ------------------------------------------------------------------------- |
-| `401`  | Replace the missing, invalid, expired, or revoked token                   |
-| `403`  | Check the token scope, workspace binding, account state, and plan         |
-| `404`  | Check the path, resource ID, and token visibility                         |
-| `409`  | Re-read after a revision conflict, or correct an idempotency-key mismatch |
-| `422`  | Fix the request or provider validation issues                             |
-| `429`  | Honor `Retry-After`                                                       |
-| `5xx`  | Retry safe reads with backoff; inspect state before replaying a write     |
+| Status | Action                                                        |
+| ------ | ------------------------------------------------------------- |
+| `401`  | Supply a valid, unexpired token.                              |
+| `403`  | Check scope, workspace binding, account state and plan.       |
+| `404`  | Check the path, ID and token visibility.                      |
+| `409`  | Compare revisions or check the idempotency key and input.     |
+| `422`  | Fix request or provider validation errors.                    |
+| `429`  | Honor `Retry-After`.                                          |
+| `5xx`  | Back off on reads. Check saved state before replaying writes. |
 
-Every error body is an `application/problem+json` [problem details](https://www.rfc-editor.org/rfc/rfc9457) object with `status`, `title`, `detail`, and a stable `code`. Branch on `code`, not on `detail` wording:
+Use the stable `code` in the `application/problem+json` [problem details](https://www.rfc-editor.org/rfc/rfc9457) response. Log `X-Request-ID` for support.
 
 ```json
 {
@@ -67,20 +71,18 @@ Every error body is an `application/problem+json` [problem details](https://www.
 }
 ```
 
-Errors without a more specific meaning use a code named after the status, such as `not_found`, `conflict`, `validation_failed` or `rate_limited`. Workspace checks return `workspace_id_required`, `workspace_access_denied` when the token cannot see the workspace, and `workspace_role_required` when its role is too low. Post commands return `invalid_input`, `not_found`, `revision_conflict`, `invalid_lifecycle_state` or `provider_readiness`.
-
-When a post cannot be published or scheduled as it is, the error also has `issues`: one entry for each problem, with its `message`, the `social_account_id` and the `segment_id` it belongs to.
-
-Record the response's `X-Request-ID` in integration logs.
+- **Workspace.** `workspace_id_required` means the ID is missing, `workspace_access_denied` means the token cannot see it and `workspace_role_required` means the role lacks permission.
+- **Posts.** Check for `invalid_input`, `not_found`, `revision_conflict`, `invalid_lifecycle_state` or `provider_readiness`. Scheduling and publishing blockers include `issues` with a `message`, `social_account_id` and `segment_id` for each problem.
+- **Fallbacks.** Less specific errors use codes such as `not_found`, `conflict`, `validation_failed` or `rate_limited`.
 
 ## Move off deprecated operations
 
-Deprecated operations keep working for at least 90 days and two stable releases after their announcement. The API reference marks them.
+The API reference marks deprecated operations. They remain available for at least 90 days and two stable releases after announcement.
 
-| Deprecated                             | Use instead                                                                                           |
+| Deprecated                             | Replacement                                                                                           |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `POST /publication-builds/{id}/commit` | Read the build, choose an option, and send `POST /publication-builds/{id}/options/{option_id}/commit` |
-| `GET /diagnostics/config`              | `GET /diagnostics/public-config`, which returns the same diagnostics switch without a token           |
+| `POST /publication-builds/{id}/commit` | Read the build, choose an option and send `POST /publication-builds/{id}/options/{option_id}/commit`. |
+| `GET /diagnostics/config`              | `GET /diagnostics/public-config` returns the same diagnostics switch without a token.                 |
 
 <WhatsNext>
   <Card

@@ -4,22 +4,15 @@ description: Connect a Telegram channel or group with a private Zernio code or y
 icon: telegram
 ---
 
-Choose the instructions that match what **Accounts → Telegram → Connect** shows you. A private code uses Zernio. A chat ID field uses your own bot.
+In **Accounts → Telegram → Connect**, a private code means Zernio. A chat ID field means your own bot.
 
 ## Connect through Zernio
 
-When an admin [enables Telegram through Zernio](/self-hosting/integrations/zernio), you can connect without setting up a webhook.
-
-1. In **Accounts**, choose **Connect** for Telegram. Choose **Continue with Zernio** if prompted.
-2. Add [@LateScheduleBot](https://t.me/LateScheduleBot) as an administrator of the channel or group with permission to post. Check the exact username.
-3. Copy the code and open a **private chat** with that bot. For a public channel, send the code followed by a space and the channel's `@username`. For a private channel or group, forward a message from it to the bot with the code.
-4. After the bot confirms, return to the same OpenPost dialog and choose **Check connection**.
-
-Keep the code private. Anyone who has it can link a chat until it expires. If the code expires, start again in **Accounts**.
+[Connect a Telegram channel or group through Zernio](/self-hosting/integrations/zernio#connect-an-account) using the private code. You won't need a webhook. Anyone with the code can link a chat until it expires.
 
 ## Connect with your own bot
 
-For a direct connection, each workspace sends a one-time command in the target chat. Telegram must be able to reach your OpenPost HTTPS webhook. An administrator must record readiness before members connect.
+Each workspace sends a one-time command in the target chat. Record readiness before members connect.
 
 ## What you need
 
@@ -36,14 +29,13 @@ For a direct connection, each workspace sends a one-time command in the target c
 
 <Steps>
   <Step title="Create the bot in BotFather.">
-    Open [@BotFather](https://t.me/BotFather), send `/newbot`, and follow its prompts. Copy the bot
-    token and note its username. Telegram's [BotFather
-    guide](https://core.telegram.org/bots/features#creating-a-new-bot) explains this step.
+    Send `/newbot` to [@BotFather](https://t.me/BotFather) and follow [the
+    prompts](https://core.telegram.org/bots/features#creating-a-new-bot). Copy the token and
+    username.
   </Step>
   <Step title="Add the bot to the channel or group.">
-    For a channel, make it an administrator with permission to post messages. For a group, it must
-    be allowed to send messages. OpenPost verifies those permissions when connecting and again
-    before publishing.
+    Make it a channel administrator with posting permission or allow it to send group messages.
+    OpenPost checks permissions at connection and before publishing.
   </Step>
   <Step title="Find the chat's numeric ID.">
     In [Telegram Web A](https://web.telegram.org/a/), open the chat and copy the number after `#` in
@@ -52,7 +44,7 @@ For a direct connection, each workspace sends a one-time command in the target c
   </Step>
 </Steps>
 
-Telegram sends updates to this address, which OpenPost registers on startup:
+OpenPost registers this webhook on startup after readiness passes.
 
 ```text
 https://post.example.com/api/v1/webhooks/telegram
@@ -60,13 +52,13 @@ https://post.example.com/api/v1/webhooks/telegram
 
 ## Save the credentials in OpenPost
 
-Telegram is not a callback provider, and the Settings form does not offer it. [Save the bot](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+[Save the Telegram bot as JSON](/self-hosting/integrations#save-your-provider-credentials) in `OPENPOST_PROVIDER_APPS`. The [Telegram Bot API](https://core.telegram.org/bots/api) uses a webhook in place of an OAuth callback.
 
 ```dotenv
 OPENPOST_PROVIDER_APPS=[{"provider":"telegram","bot_token":"your-bot-token","bot_username":"your_bot","webhook_secret":"a-long-random-secret"}]
 ```
 
-Replace the token, username and secret. Use letters, numbers, `_` or `-` for the webhook secret, as required by [Telegram's `secret_token` field](https://core.telegram.org/bots/api#setwebhook). Keep the token and secret private. Recreate OpenPost with `docker compose up -d --force-recreate openpost` to load the changed environment.
+Replace the token, username and secret. Telegram's [`secret_token`](https://core.telegram.org/bots/api#setwebhook) accepts letters, numbers, `_` and `-`. Keep the token and secret private. Run `docker compose up -d --force-recreate openpost` to load the bot before recording readiness.
 
 ## Record readiness
 
@@ -103,7 +95,7 @@ Keep Telegram unavailable to workspace members until its records and tests pass.
   </Step>
 </Steps>
 
-The bot token stays at the instance level. Workspace accounts and publishing jobs use the verified chat connection, not a copy of the token.
+The instance keeps the bot token. Workspaces and jobs use the verified chat connection.
 
 ## Track channel reactions
 
@@ -128,26 +120,3 @@ It works once, for the chat ID entered, and expires after 15 minutes. Generate a
 ### The account connects but cannot publish
 
 Check that the bot still belongs to the chat and has posting permission. Telegram channel permissions differ from group permissions.
-
-<WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest"
-    title="Readiness records"
-    description="Approve bot apps for connection."
-    icon="ClipboardCheck"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
-</WhatsNext>
-
-Telegram's [Bot API](https://core.telegram.org/bots/api) documents webhook delivery and chat administrator rights.

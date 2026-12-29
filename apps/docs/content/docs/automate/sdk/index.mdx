@@ -6,15 +6,12 @@ icon: Braces
 
 <BeforeYouStart>
 
-- Node.js 20 or newer, Bun, or Cloudflare Workers
-- An OpenPost account, Hosted or self-hosted
-- A developer token with `api:read` or `api:write` (step 2)
+- Node.js 20 or newer, Bun or Cloudflare Workers
+- An [HTTP API token](/automate/api) with `api:read` for reads or `api:write` for changes
 
 </BeforeYouStart>
 
-The SDK has no runtime dependencies and uses the platform `fetch`. For another language, or an operation it lacks, use the [HTTP API](/automate/api).
-
-Use this prompt to have a coding agent read the current SDK guides and add scheduling to your project without sending a real post.
+Use this prompt to have a coding agent add scheduling to your project.
 
 <AgentPrompt>
 
@@ -43,6 +40,8 @@ Stop there. Do not publish or schedule a real post with my credentials until I a
 <Steps>
   <Step title="Install the package.">
 
+The SDK uses the platform's `fetch` and has no runtime dependencies.
+
 <Tabs group="package-manager">
   <Tab title="npm">
 
@@ -68,12 +67,9 @@ bun add @getopenpost/sdk
 </Tabs>
 
   </Step>
-  <Step title="Create a developer token.">
-
-Open **Settings → You → Developer access** and create a token. Use one per integration, with the least access it needs, limited to one workspace, and with an expiry. See [token expiry](/automate/api#choose-token-expiry). Read it from an environment variable or secret store, never from source code.
-
-  </Step>
   <Step title="Create the client.">
+
+Load `OPENPOST_TOKEN` from your secret store. Use an [expiring token](/automate/api#choose-token-expiry) for each integration.
 
 ```ts
 import { OpenPost } from "@getopenpost/sdk";
@@ -85,21 +81,21 @@ const openpost = new OpenPost({
 ```
 
   </Step>
-  <Step title="List your workspaces.">
+  <Step title="List accessible workspaces.">
 
 ```ts
 const workspaces = await openpost.workspaces.list();
 console.log(workspaces.map(({ id, name }) => ({ id, name })));
 ```
 
-Use an ID from this response as `workspaceId`. A workspace-bound token cannot reach another workspace, even if your code passes its ID.
+Set `OPENPOST_WORKSPACE_ID` to a returned ID for subsequent runs.
 
   </Step>
 </Steps>
 
 ## Configure the client
 
-The default origin is `https://app.openpo.st`. For self-hosting, set `baseUrl` to your OpenPost origin, without `/api/v1`:
+The default origin is `https://app.openpo.st`. For self-hosting, set `baseUrl` to your origin without `/api/v1`.
 
 ```ts
 const openpost = new OpenPost({
@@ -109,21 +105,24 @@ const openpost = new OpenPost({
 });
 ```
 
-You can set these environment variables instead of constructor options:
+When you omit constructor options, the SDK reads these variables.
 
-| Variable                | Purpose                                      |
-| ----------------------- | -------------------------------------------- |
-| `OPENPOST_TOKEN`        | Developer token                              |
-| `OPENPOST_URL`          | OpenPost origin                              |
-| `OPENPOST_INSTANCE`     | Fallback name for the OpenPost origin        |
-| `OPENPOST_WORKSPACE_ID` | Default workspace ID                         |
-| `OPENPOST_WORKSPACE`    | Fallback workspace value shared with the CLI |
+| Option        | Environment variable    | Fallback             |
+| ------------- | ----------------------- | -------------------- |
+| `token`       | `OPENPOST_TOKEN`        |                      |
+| `baseUrl`     | `OPENPOST_URL`          | `OPENPOST_INSTANCE`  |
+| `workspaceId` | `OPENPOST_WORKSPACE_ID` | `OPENPOST_WORKSPACE` |
 
-The SDK refuses to send a token over plain HTTP. For a local self-hosted instance on a network you control, pass `allowInsecureHttp: true`.
-
-Records you create through the SDK show `creation_source: "sdk"`.
+The SDK requires HTTPS for tokens. Use `allowInsecureHttp: true` only for local instances on a network you control. SDK records show `creation_source: "sdk"`.
 
 ## Read Inbox activity
+
+`list` and `get` read stored [Inbox activity](/guides/inbox). Follow `next_cursor` for older items or call `refresh` to queue collection.
+
+<Callout type="warning" title="This example sends a reply">
+  Run the list first. Replace `REVIEW_ID` with the chosen item's `id`. Save the generated
+  `client_operation_id` before sending. Reuse it for the same reply if interrupted.
+</Callout>
 
 ```ts
 const workspaceId = openpost.workspaceId();
@@ -143,13 +142,6 @@ await openpost.jobs.wait(receipt.job_id);
 const current = await openpost.inbox.get(workspaceId, "REVIEW_ID");
 console.log(current.item.subject?.review?.owner_reply?.state);
 ```
-
-Replace `REVIEW_ID` with an item `id` from the list. `list` and `get` read saved state, and `refresh` queues a new collection. Follow `next_cursor` to read older activity. See the [Inbox guide](/guides/inbox).
-
-<Callout type="warning" title="Retries can reply twice">
-  If the request is interrupted, keep the same `client_operation_id` and send the same action again.
-  A new ID for the same reply can post it twice.
-</Callout>
 
 <WhatsNext>
   <Card

@@ -4,9 +4,9 @@ description: Connect a Bluesky account with its handle and an app password, with
 icon: bluesky
 ---
 
-Bluesky needs no provider app and no callback URL, so there is nothing to save under **Settings → Instance → Configuration**. Each person connects their own account, and OpenPost stores the connection for the selected workspace.
+Each person connects their [Bluesky account](https://docs.bsky.app/blog/account-management) to the selected workspace with an app password. No provider app or callback is needed.
 
-Use this direct method for new connections. Existing accounts connected through [Zernio](/self-hosting/integrations/zernio#what-you-can-publish) still support text or one photo.
+Use this method for new connections. See [supported formats for existing Zernio accounts](/self-hosting/integrations/zernio#what-you-can-publish).
 
 ## What you need
 
@@ -67,24 +67,5 @@ Check that the account's identity record points to the right server and that Ope
 Open the failed variant in OpenPost. Its provider error is more useful than reconnecting blindly.
 
 <WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
-  <Card
-    href="/self-hosting/integrations"
-    title="Other networks"
-    description="Set up another social network."
-    icon="Plug"
-  />
+  <Card href="/guides/publishing" title="Publish a post" icon="Send" />
 </WhatsNext>
-
-Bluesky's [AT Protocol account documentation](https://docs.bsky.app/blog/account-management) explains how account hosting and connected apps differ.

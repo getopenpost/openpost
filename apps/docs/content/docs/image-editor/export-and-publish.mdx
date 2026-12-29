@@ -4,27 +4,15 @@ description: Download your design, save it to Media, attach it to a post, or sta
 icon: Share2
 ---
 
-Export each page as an image: download it, keep it in Media, or attach it to a post. Publishing and scheduling happen in the composer.
-
 ## Export a design
 
 <Steps>
-  <Step title="Choose Export in the top-right corner, or press ⇧ ⌘ E.">
-    The dialog title says what you're exporting, such as **Export 4 pages**, with the file count and
-    size underneath.
-  </Step>
-  <Step title="Check the preview.">
-    It shows every page you're exporting, exactly as the files will look.
-  </Step>
-  <Step title="Choose which pages.">
-    In a multi-page design, **Export all N pages** is on by default. Turn it off to export only the
-    page you're on.
-  </Step>
-  <Step title="Pick a Format.">See the table below. JPEG and WebP add a **Quality** slider.</Step>
-  <Step title="Pick where it goes under Export to, then confirm.">
-    **Download**, **Media**, or the post you came from. The main button changes to match:
-    **Download**, **Export to Media** or **Export and attach**. Next time, Export opens on the same
-    destination and scale.
+  <Step title="Choose Export or press ⇧ ⌘ E.">Check the preview, file count and size.</Step>
+  <Step title="Choose pages.">Turn off **Export all N pages** for the current page only.</Step>
+  <Step title="Pick a Format.">JPEG and WebP offer a **Quality** slider.</Step>
+  <Step title="Choose a destination under Export to.">
+    Confirm with **Download**, **Export to Media** or **Export and attach**. The next export
+    remembers destination and scale.
   </Step>
 </Steps>
 
@@ -42,47 +30,32 @@ Export each page as an image: download it, keep it in Media, or attach it to a p
 | **WebP** | Small files with transparency. Some sites don't accept it.                |
 | **GIF**  | [Animated designs](/image-editor/animated-gifs). Plays almost everywhere. |
 
-If a JPEG has transparent areas, the dialog warns you and lets you pick a **JPEG matte color** to fill them. The format and quality are saved with the design, so the next export starts the same way.
+JPEG fills transparent areas with the **Background color** you choose. The design saves format and quality.
 
 ## Where the files go
 
-- **Download** saves the files to this device. One page downloads as one image; several pages download as a ZIP with one numbered image per page, named after the design and pages.
-- **Media** saves each page as its own file in your workspace's Media, in page order. A message then offers **Open in Media** and **New post with these** (or **New post with this** for one page), which opens the composer with the images attached in order.
-- **Attach** appears when you opened the editor from a post. See below.
+- **Download** saves one image or a ZIP of numbered images using design and page names. Device-only designs support downloads only. Choose **Save to OpenPost** afterward for workspace options.
+- **Media** saves one file per page in order. Choose **Open in Media** to inspect them. **New post with this** or **New post with these** attaches them in order.
+- **Attach** returns to the post you started from.
 
-Designs on this device can only **Download**. After the download starts, a message offers **Save to OpenPost** if you want to keep the design in a workspace.
-
-Files in Media remember the design and page they came from. Editing the design later doesn't change them; export again to get the new version.
+Files in Media keep a record of the source design and page. Export again to include later edits.
 
 ## Return to a post
 
-When you open Image Editor from a post's media picker with **Design an image**, the top-right button reads **Attach**.
+1. After **Design an image** in the post's media picker, choose **Attach** in the editor. For covers or thumbnails, choose **Use as cover** for one PNG or JPEG page.
+2. Confirm **Export and attach** to return to the same post, thread part or field with pages in order.
+3. Check each account's preview, crop and alt text. Publish or schedule in the composer.
 
-<Steps>
-  <Step title="Choose Attach.">
-    The export dialog opens with **Attach** selected under **Export to**.
-  </Step>
-  <Step title="Choose Export and attach.">
-    OpenPost saves the pages and takes you back to the same post, thread part or field, with the
-    images added in page order.
-  </Step>
-  <Step title="Check the post in the composer.">
-    Review each account's preview, crop and alt text, then publish or schedule as usual.
-  </Step>
-</Steps>
-
-For a cover or thumbnail field, the button reads **Use as cover**. It sends one page, as PNG or JPEG.
-
-The way back to the post stays open for two hours. After that, export to **Media** and attach the files from the composer. OpenPost also checks each account's limits when attaching; if the post can't take the files (too many, too large, or the wrong shape), adjust the design or the post's accounts and try again. See [Media requirements](/guides/media-limits).
+After two hours, export to **Media** and [attach from the composer](/guides/publishing#add-media). If attachment fails, check [media requirements](/guides/media-limits) for file count, size and shape, then adjust the design or accounts.
 
 <details>
 <summary>If an export stops or fails</summary>
 
-- **Export stopped.** Pages already saved to Media are kept. Choose export again to continue with the rest instead of starting over.
-- **The export would exceed the safe browser memory budget.** Export fewer pages at a time, or resize the design smaller.
-- **Save the design before exporting it to Media or a post.** The design couldn't save. Check the save status in the top bar, then try again.
-- **Export stopped because media is missing or unreadable.** An image in the design was deleted from Media. Replace it or remove the layer.
-- **GIF is greyed out.** The page has no visible animated GIF layer.
+- Restart a stopped export to continue after pages already saved to Media.
+- For browser memory limits, reduce page size or export fewer at once.
+- If the design failed to save, check the top bar before retrying.
+- Replace missing or unreadable Media images or remove affected layers.
+- GIF requires a visible animated GIF layer.
 
 </details>
 

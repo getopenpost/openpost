@@ -24,32 +24,45 @@ export function Demo({ src, captions, poster, alt, caption }: DemoProps) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   // `null` until the reader pauses or plays; their choice beats autoplay.
-  const [choice, setChoice] = useState<"play" | "pause" | null>(null);
+  const choice = useRef<"play" | "pause" | null>(null);
 
   useEffect(() => {
     const element = video.current;
-    if (!element || choice) return;
+    if (!element) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches) return;
+    let visible = false;
+    const updatePlayback = () => {
+      const shouldPlay = choice.current === "play" || (!choice.current && !reduced.matches);
+      if (visible && shouldPlay) void element.play().catch(() => undefined);
+      else element.pause();
+    };
+    const motionChanged = () => {
+      if (reduced.matches && choice.current === "play") choice.current = null;
+      updatePlayback();
+    };
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting) void element.play().catch(() => undefined);
-        else element.pause();
+        visible = Boolean(entry?.isIntersecting);
+        updatePlayback();
       },
       { threshold: 0.4 },
     );
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [choice]);
+    reduced.addEventListener("change", motionChanged);
+    return () => {
+      observer.disconnect();
+      reduced.removeEventListener("change", motionChanged);
+    };
+  }, []);
 
   function toggle() {
     const element = video.current;
     if (!element) return;
     if (element.paused) {
-      setChoice("play");
+      choice.current = "play";
       void element.play().catch(() => undefined);
     } else {
-      setChoice("pause");
+      choice.current = "pause";
       element.pause();
     }
   }

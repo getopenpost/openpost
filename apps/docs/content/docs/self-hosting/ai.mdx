@@ -4,24 +4,22 @@ description: Connect OpenAI directly for writing, decisions and images, or confi
 icon: Sparkles
 ---
 
-AI is optional. You can write, schedule and publish without a provider. The provider bills your account for each request.
+Writing, scheduling and publishing work without AI. Your provider bills you for AI requests. Keep keys on the server and use the same settings for web and worker processes.
 
 ## Use OpenAI directly
 
-Create an [OpenAI project key](https://platform.openai.com/api-keys) with billing enabled. Mount the key as a file on the server and each worker, then set the same values on both.
+Create an [OpenAI project key](https://platform.openai.com/api-keys) with billing enabled. Mount it on the server and each worker.
 
 ```dotenv
 OPENPOST_DIRECT_OPENAI=true
 OPENAI_API_KEY_FILE=/run/secrets/openai_api_key
 ```
 
-You can also set `OPENAI_API_KEY` in the server environment. Keep it out of browser code. Leave `OPENPOST_AI_BASE_URL` empty and clear any saved model, routing or retention overrides under **Settings → Instance → Configuration → Features** before restarting. Keep your fal key until earlier image jobs have finished.
+Alternatively, set `OPENAI_API_KEY` in the server environment. Leave `OPENPOST_AI_BASE_URL` empty. In **Settings → Instance → Configuration → Features**, clear saved model, routing and retention overrides. Keep the fal key until earlier image jobs finish.
 
-Direct mode uses GPT-6 Luna for writing, alt text, memes, editor chat and [Decisions](https://developers.openai.com/api/docs/guides/decisions). Ideate can search the web through the Responses API. [AI images](/image-editor/ai-images) uses GPT Image 2.5 Flare or Sunburst for new images, edits and fills. You only need the OpenAI key. Set `OPENPOST_DECISION_AI_ENABLED=false` to turn off decisions separately.
+Direct mode uses GPT-6 Luna for writing, alt text, memes, editor chat and [Decisions](https://developers.openai.com/api/docs/guides/decisions). Ideate can search the web through the Responses API. [AI images](/image-editor/ai-images) uses GPT Image 2.5 Flare or Sunburst for generation, edits and fills. Set `OPENPOST_DECISION_AI_ENABLED=false` to disable decisions separately.
 
-Requests go to the global OpenAI API. OpenRouter routing and retention settings do not apply. Review [OpenAI’s data controls](https://developers.openai.com/api/docs/guides/your-data) before sending customer content.
-
-Restart the web and worker processes, then [test the connection](#check-the-setup). In **Settings → Instance → AI spend**, review estimated costs by user, feature, model or day. Select a user to see their breakdown. The report counts requests without a price separately. Your provider’s invoice is the final charge.
+Requests go to the global OpenAI API under [OpenAI's data controls](https://developers.openai.com/api/docs/guides/your-data). OpenRouter routing and retention settings don't apply. Restart web and worker processes and [test the connection](#check-the-setup).
 
 ## Other providers
 
@@ -32,7 +30,7 @@ Leave `OPENPOST_DIRECT_OPENAI` off to use the following settings. For images, ad
 <Tabs group="ai-provider">
   <Tab title="OpenRouter">
 
-Create the key, check its billing and model access, then add it to the `.env` your OpenPost container reads:
+Check billing and [model access](https://openrouter.ai/models). Add your key to `.env`. The three model settings show defaults and are optional.
 
 ```dotenv
 OPENPOST_AI_API_KEY=your-openrouter-key
@@ -40,8 +38,6 @@ OPENPOST_TEXT_GENERATION_MODEL=openai/gpt-6-luna
 OPENPOST_DECISION_MODEL=typesafe/jev-1.13
 OPENPOST_IMAGE_CAPTION_MODEL=openai/gpt-6-luna
 ```
-
-The three model lines show this release's defaults, so you can leave them out. Confirm that [OpenRouter still offers](https://openrouter.ai/models) a model before you rely on it.
 
 | Variable                           | What it does                                                                                                                                              |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,7 +56,7 @@ Image captions have their own `OPENPOST_IMAGE_CAPTION_PROVIDER` and `OPENPOST_IM
   </Tab>
   <Tab title="Your own gateway">
 
-Set `OPENPOST_AI_BASE_URL` to the gateway's OpenAI-compatible base, including its path prefix. OpenPost appends `/chat/completions`, so use `https://gateway.example/v1`, not the full completion URL.
+Set `OPENPOST_AI_BASE_URL` to the OpenAI-compatible base URL, including any path prefix. OpenPost appends `/chat/completions`.
 
 ```dotenv
 OPENPOST_AI_BASE_URL=https://gateway.example/v1
@@ -71,91 +67,53 @@ OPENPOST_MEME_GENERATION_MODEL=your-text-model
 OPENPOST_DECISION_MODEL=your-decision-model
 ```
 
-Set each model to an ID your gateway serves. Captions need image input. Post drafts, meme suggestions and workflow decisions need structured JSON output. A provider's native API must be exposed through an OpenAI-compatible endpoint to work.
+Use model IDs your gateway serves. Captions need image input. Drafts, memes and workflow decisions need structured JSON output.
 
-A custom endpoint gets no OpenRouter `provider` preferences, `HTTP-Referer` or `X-Title` headers, so the provider pin and zero-retention settings have no effect. Configure routing, retention and privacy at your gateway. With a custom gateway, Ideate suggests topics from your focus, audience and voice. On OpenRouter, it can also research recent sources. Clear `OPENPOST_AI_BASE_URL` to return to OpenRouter.
+Configure routing, retention and privacy at the gateway. OpenPost omits OpenRouter's `provider` preferences, `HTTP-Referer` and `X-Title`. Ideate uses your focus, audience and voice. For recent source research through OpenRouter, clear `OPENPOST_AI_BASE_URL`.
 
   </Tab>
 </Tabs>
 
-`OPENPOST_AI_API_KEY` authenticates both OpenRouter and gateway requests. Keep it in your secret store and use `OPENPOST_AI_API_KEY_FILE` for a mounted secret. The older `OPENROUTER_API_KEY` and `OPENROUTER_API_KEY_FILE` still work as fallbacks, and the new name wins.
+Set `OPENPOST_AI_API_KEY` or mount a secret with `OPENPOST_AI_API_KEY_FILE`. The older `OPENROUTER_API_KEY` and `OPENROUTER_API_KEY_FILE` are fallbacks.
 
-The key, the base URL and the caption settings are environment-only. The text, meme and decision models, the content provider pin and its zero-retention switch can also be changed in **Settings → Instance → Configuration → Features**. Values saved there override the environment, and a change needs a restart. The [settings reference](/self-hosting/settings-reference) lists each one.
-
-Apply the environment with `docker compose up -d --force-recreate openpost`, using the same values on separate web and worker processes if you run them.
+Keys, base URL and caption settings require environment variables. **Settings → Instance → Configuration → Features** can override text, meme and decision models, the content provider and zero-retention settings. [Saved overrides](/self-hosting/settings-reference) apply after restart. For `.env` changes, run `docker compose up -d --force-recreate openpost`.
 
 ## Check the setup
 
-<Steps>
-  <Step title="Draft a post.">
-    Open a new post and ask the AI builder to turn a short idea into a draft. Review the copy before
-    you save or publish.
-  </Step>
-  <Step title="Generate alt text.">
-    Add an image with no alt text to the composer and generate a caption. Review it. Existing alt
-    text is kept.
-  </Step>
-</Steps>
+1. Ask the AI builder to draft a post from a short idea. Review the copy before saving or publishing.
+2. Add an image without alt text and generate a caption. Review it. OpenPost keeps existing alt text.
+3. Check **Settings → Instance → AI spend** for estimates by user, feature, model or day. Select a user for details. Unpriced requests appear separately. Your provider's invoice determines the charge.
 
-If a request fails, check the container logs and your provider or gateway for authentication, model access and balance errors. For OpenRouter, also check the provider slug and the zero-retention setting. A text-only model cannot caption images.
+For failures, check logs, credentials, balance and model access. Captions require a vision model. On OpenRouter, check the provider slug and zero-retention settings.
 
 <details>
 <summary>What is sent to the provider</summary>
 
-Post generation sends the idea and the selected context to the configured model. Automatic alt text sends a 400 px JPEG thumbnail and up to 1,000 characters of related post text, not the original image. Background removal, video editing and local transcription run in the browser and need no key.
+Drafts send the idea and selected context. Alt text sends a 400 px JPEG thumbnail and up to 1,000 characters of related post text. Background removal, video editing and local transcription run in the browser without a key.
 
-With OpenRouter, AI decisions use OpenRouter's `POST /api/v1/decisions` API (supporting binary `noul`, categorical `choice`, and rubric `score` questions in a single request), pinned to `OPENPOST_DECISION_AI_PROVIDER` (defaulting to `typesafe` for `typesafe/*` models) and enforcing `OPENPOST_DECISION_AI_REQUIRE_ZDR`. With a custom endpoint they run a single strict structured chat completion using `OPENPOST_DECISION_MODEL` (or the legacy `OPENPOST_WORKFLOW_DECISION_MODEL` alias).
+OpenRouter's `POST /api/v1/decisions` accepts binary `noul`, categorical `choice` and rubric `score` questions in one request. OpenPost applies `OPENPOST_DECISION_AI_PROVIDER` and `OPENPOST_DECISION_AI_REQUIRE_ZDR`. Custom gateways use one strict structured chat completion with `OPENPOST_DECISION_MODEL`.
 
 </details>
 
 ## Image generation with fal
 
-Skip this section when using OpenAI directly.
-
-<Steps>
-  <Step title="Create a fal key.">
-    Create a server-side [fal API key](https://fal.ai/dashboard/keys) with access to model inference and billing events.
-  </Step>
-  <Step title="Add it to the server.">
+For OpenRouter or a custom gateway, create a server-side [fal API key](https://fal.ai/dashboard/keys) with model inference and billing access. Direct OpenAI needs no fal key.
 
 ```dotenv
 FAL_KEY=your-fal-key
 ```
 
-Use `FAL_KEY_FILE` for a mounted secret, or set the **fal API key** in **Settings → Instance → Configuration → Features**. Restart the server and worker after you change it. Keep it out of browser code.
-
-  </Step>
-  <Step title="Generate an image.">
-    Open an editable project saved to OpenPost and choose **AI images**. Follow [Generate and edit images with AI](/image-editor/ai-images). This makes a paid provider request.
-  </Step>
-</Steps>
+For a mounted secret, use `FAL_KEY_FILE`. You can also save **fal API key** in **Settings → Instance → Configuration → Features**. Restart the server and workers. In an editable project saved to OpenPost, choose [AI images](/image-editor/ai-images) to make a paid test request.
 
 The Image Editor uses [GPT Image 2.5 Flare](https://fal.ai/models/openai/gpt-image-2.5/flare/text-to-image/api) by default, and people can pick Sunburst in the panel. The [edit endpoint](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api) handles image edits and masked fills. These requests use fal independently of the OpenRouter key and routing settings.
 
 <details>
 <summary>Web and worker roles, receipts and cost tracking</summary>
 
-The web and worker roles need the same key. Requests and provider receipts are saved in the database, so restarting a worker does not regenerate an accepted image. OpenPost records each request's cost in its AI usage ledger from [fal billing events](https://fal.ai/docs/platform-apis/v1/models/billing-events). Without billing access, costs stay pending and eventually show as unavailable. A missing charge is never recorded as zero. OpenPost enforces no image-specific spending limit.
+OpenPost stores requests and receipts so worker restarts don't regenerate accepted images. It records costs from [fal billing events](https://fal.ai/docs/platform-apis/v1/models/billing-events). Without billing access, costs stay pending, then show as unavailable. Missing charges never count as zero. OpenPost has no image-specific spending limit.
 
 </details>
 
 <WhatsNext>
-  <Card
-    href="/image-editor/ai-images"
-    icon="Image"
-    title="Generate and edit images with AI"
-    description="Use the key you just added."
-  />
-  <Card
-    href="/self-hosting/configuration"
-    icon="Settings"
-    title="Configure your instance"
-    description="URLs, storage, secrets and managed settings."
-  />
-  <Card
-    href="/self-hosting/maintenance#troubleshoot"
-    icon="LifeBuoy"
-    title="Troubleshoot an instance"
-    description="Restarts, health checks and sign-in problems."
-  />
+  <Card href="/image-editor/ai-images" title="Generate and edit images" icon="Sparkles" />
 </WhatsNext>

@@ -4,22 +4,14 @@ description: Connect your X account with an OAuth 2.0 app or Zernio.
 icon: x
 ---
 
-<Callout type="tip" title="Skip the developer setup">
-  Publish text or one photo without creating an X developer app. [Connect through
-  Zernio](#connect-through-zernio).
-</Callout>
-
 ## Use an X app
 
-OpenPost connects X accounts with OAuth 2.0 (Authorization Code with PKCE) and publishes on their behalf. Your X developer app needs the API access and user permissions for the actions you plan to use.
-
-X apps created on or after December 1, 2026 cannot enable OAuth 1.0a, and X retires OAuth 1.0a for existing apps on January 31, 2027. Instances configured with OAuth 1.0a only keep working until then. Add OAuth 2.0 credentials before that date, as described in [Move from OAuth 1.0a](#move-from-oauth-10a).
+OpenPost uses OAuth 2.0 Authorization Code with PKCE. Apps created on or after December 1, 2026 cannot enable OAuth 1.0a. [Migrate older apps](#move-from-oauth-10a) before X retires OAuth 1.0a on January 31, 2027.
 
 ### What you need
 
 <BeforeYouStart>
 
-- `OPENPOST_APP_URL` set to your instance's public HTTPS origin
 - Access to the [X Developer Portal](https://developer.x.com/en/portal/dashboard) and an X account for a real connection test
 - An X API plan with the endpoint access you need. A successful OAuth connection does not establish posting, analytics or Direct Message access
 
@@ -28,14 +20,12 @@ X apps created on or after December 1, 2026 cannot enable OAuth 1.0a, and X reti
 ### Configure the X app
 
 <Steps>
-  <Step title="Create a Project and App.">
-    In the [developer portal](https://developer.x.com/en/portal/dashboard), create one, or open an existing App.
-  </Step>
+  <Step title="Create or open your Project and App in the developer portal." />
   <Step title="Set up OAuth 2.0 user authentication.">
-    In the user authentication settings, choose **Web App, Automated App or Bot** as the type of app, which makes OpenPost a confidential client. Choose **Read and write** for publishing. Choose **Read, write, and Direct Messages** only if you will use OpenPost's optional Direct messages feature and your X API access supports it.
+    Choose **Web App, Automated App or Bot** for a confidential client. Select **Read and write** for publishing. Use **Read, write, and Direct Messages** only if you need that feature and your API plan supports it.
   </Step>
   <Step title="Register the callback URL.">
-    Add this callback, using your own domain, then save the user authentication settings:
+    [Register this callback](/self-hosting/integrations#register-the-right-callback) with your `OPENPOST_APP_URL` origin and save the user authentication settings.
 
 ```text
 https://post.example.com/api/v1/accounts/x/callback
@@ -47,18 +37,18 @@ https://post.example.com/api/v1/accounts/x/callback
   </Step>
 </Steps>
 
-OpenPost requests the scopes `tweet.read tweet.write users.read media.write like.write offline.access`. They cover the profile, posts, reposts, media upload, liking comments and refresh tokens, so accounts stay connected without signing in again. X explains [developer app permissions](https://docs.x.com/fundamentals/developer-apps) and the [OAuth 2.0 flow](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code).
+OpenPost requests `tweet.read tweet.write users.read media.write like.write offline.access` for profile access, posts, reposts, media uploads, comment likes and token refresh. See X's [app permissions](https://docs.x.com/fundamentals/developer-apps) and [OAuth 2.0 flow](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code).
 
 ### Save the credentials in OpenPost
 
-Set the OAuth 2.0 credentials in the environment and restart OpenPost:
+Set the OAuth 2.0 credentials and restart OpenPost.
 
 ```bash
 X_OAUTH2_CLIENT_ID=your-oauth2-client-id
 X_OAUTH2_CLIENT_SECRET=your-oauth2-client-secret
 ```
 
-To use `OPENPOST_PROVIDER_APPS` instead, add an entry with `"provider": "x"`, your credentials as `oauth2_client_id` and `oauth2_client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/x/callback`, with your own domain:
+Or [save the X app as JSON](/self-hosting/integrations#save-your-provider-credentials) in `OPENPOST_PROVIDER_APPS`.
 
 ```json
 [
@@ -71,37 +61,26 @@ To use `OPENPOST_PROVIDER_APPS` instead, add an entry with `"provider": "x"`, yo
 ]
 ```
 
-The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins. An environment entry for X replaces a saved X provider app, so keep all X credentials in the same place.
+Keep all X credentials together. An environment entry replaces the entire saved X app.
 
 ### Move from OAuth 1.0a
 
-If your instance already connects X with the OAuth 1.0a API Key and Secret (`X_CLIENT_ID` and `X_CLIENT_SECRET`, or `client_id` and `client_secret` for X), keep them and add the OAuth 2.0 Client ID and Secret of the **same** X app next to them:
+Keep the OAuth 1.0a API Key and Secret. Add OAuth 2.0 credentials from the **same X app** using one of these pairs.
 
 - `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET` beside `X_CLIENT_ID` and `X_CLIENT_SECRET`, or
 - `oauth2_client_id` and `oauth2_client_secret` in the same `OPENPOST_PROVIDER_APPS` entry as `client_id` and `client_secret`.
 
-After a restart, new connections use OAuth 2.0. Each connected account moves to OAuth 2.0 the next time OpenPost uses it, through X's token exchange, so nobody has to reconnect. If the exchange fails, for example because X is busy or the OAuth 2.0 credentials belong to a different X app, OpenPost keeps using OAuth 1.0a for that account and tries again later. Check the server log for `Credential upgrade deferred` if accounts do not move to OAuth 2.0.
-
-Without OAuth 2.0 credentials, OpenPost keeps using OAuth 1.0a and logs a warning at startup. That stops working on January 31, 2027.
+Restart OpenPost. New connections use OAuth 2.0. Existing accounts exchange tokens on next use without reconnecting. If X is busy or the credentials belong to another app, OpenPost falls back to OAuth 1.0a and retries later. Look for `Credential upgrade deferred` in the server log. Missing OAuth 2.0 credentials trigger a startup warning.
 
 ### Connect and test
 
-<Steps>
-  <Step title="Open Accounts and choose X.">Authorize your account.</Step>
-  <Step title="Publish a short text test.">
-    Confirm its status in OpenPost and open the post on X.
-  </Step>
-  <Step title="Test other features separately.">
-    For media, analytics, comments or Direct messages, test each with the same X app and account.
-    Optional account features start disabled and are enabled per account.
-  </Step>
-</Steps>
+In **Accounts**, choose **X** and authorize the account. Publish a short text post and check it in OpenPost and on X. Test media, analytics, comments and Direct messages separately with the same app and account. Optional features start disabled per account.
 
 ### Troubleshoot
 
 #### OAuth fails
 
-Check that OAuth 2.0 is set up as a Web App, that the callback matches the configured URL exactly, and that you copied the OAuth 2.0 Client ID and Client Secret, not the API Key pair. If X reports that OAuth 1.0a is not available for your app, set `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET`.
+Check the **Web App** type, [callback URL](/self-hosting/integrations/troubleshooting#the-callback-url-is-rejected) and OAuth 2.0 Client ID and Client Secret. The API Key pair is for OAuth 1.0a. If X says OAuth 1.0a is unavailable, set `X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET`.
 
 #### OAuth succeeds but a post fails
 
@@ -113,27 +92,4 @@ OpenPost uses the connected account's subscription tier when X provides it. When
 
 ## Connect through Zernio
 
-In **Accounts**, choose **Connect** for X, then **Continue with Zernio**. Authorize the X account you want to post from. Check its handle under **Connected accounts** before scheduling.
-
-If the option is missing, ask your instance admin to [enable X for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
-
-<WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/configuration#provider-apps"
-    title="Provider apps"
-    description="Save credentials and see which method wins."
-    icon="Settings2"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
-</WhatsNext>
+[Connect X through Zernio](/self-hosting/integrations/zernio#connect-an-account). Check the handle under **Connected accounts** before scheduling.

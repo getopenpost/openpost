@@ -826,7 +826,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/paint-and-select.mdx",
     "title": "Select and paint pixels",
-    "description": "Select part of an image, then erase, fill, paint, move or copy just those pixels, and merge layers into one image.",
+    "description": "Select part of an image, then erase, fill, paint, move or copy only those pixels, and merge layers into one image.",
     "route": "/image-editor/paint-and-select",
     "agentRepresentation": {
       "membership": "ordinary"

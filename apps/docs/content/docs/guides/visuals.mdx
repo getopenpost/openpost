@@ -4,52 +4,39 @@ description: Turn text into an image card for Instagram and Pixelfed, and make a
 icon: Images
 ---
 
-Two quick visuals without an editor: a text card (your words as an image, for image-only networks) and a meme (a template plus captions). For anything more designed, use the [Image Editor](/image-editor).
+For custom layouts, open [Image Editor](/image-editor).
 
 ## Post text to Instagram and Pixelfed
 
-Instagram and Pixelfed do not accept text-only posts. When you select a direct connection for a post without media, OpenPost turns the text into an image card automatically and says **Text will become an image on Instagram. Check the preview before publishing.** The text stays in the caption too.
+Direct Instagram and Pixelfed connections require media. Without attachments, OpenPost turns text into a card and keeps the caption. **Instagram via Zernio** requires your own JPEG or PNG and cannot generate cards.
 
-For **Instagram via Zernio**, attach a JPEG or PNG yourself. Automatic text cards are unavailable for this connection.
+In the account tab, open **Platform settings → Text as image**.
 
-To change how the card works, open the account's tab under the text, choose **Platform settings**, and find **Text as image**:
+- **Only text posts** creates cards when media is absent. This is the default.
+- **Text card before attachments** adds a leading card with an arrow to the next slide.
+- **Off** requires your own image or video.
 
-- **Only text posts** makes a card only when the post has no media. This is the default.
-- **Text card before attachments** puts the card first, followed by your photos or videos, with an arrow pointing to the next slide.
-- **Off** turns cards off. The post then needs its own image or video.
+Choose **Customize card**. Under **Card appearance**, set light or dark mode, a solid, gradient or mesh background, rounded corners and shadow. Preview your profile picture, name and handle.
 
-Choose **Customize card** to open **Card appearance**. Pick **Light** or **Dark**, a **Solid color**, **Gradient**, or **Mesh** background, and turn **Rounded corners** and **Drop shadow** on or off. The card shows the account's profile picture, name, and handle.
-
-**Destination format** chooses a Feed post or a Story. Stories use a tall card. Cards never create Reels.
-
-Long text can spread over several cards. Cards and attachments together count toward the network's limit of 10 or 4 items, so shorten the text or remove an attachment if the composer flags it.
+Choose Feed or Story in **Destination format**. Stories use tall cards. Cards cannot create Reels. Long text can span several cards, each counting toward the network's 10 or 4 items alongside attachments.
 
 <Callout type="tip">
-  Want the same card style every time? Set it in a Social Set's default settings for the Instagram
-  or Pixelfed account. New posts that use the set start with that style. Existing drafts keep
-  theirs.
+  Save the style in a Social Set's account defaults for future posts. Existing drafts keep theirs.
 </Callout>
 
 ## Make a meme
 
 <Steps>
-  <Step title="Open Make a meme.">
-    In the composer, choose the image button under the text, then **Make a meme**. You can also open
-    **Studio → Templates → Meme**.
+  <Step title="Choose Make a meme under the composer's image button.">
+    Or open **Studio → Templates → Meme**.
   </Step>
-  <Step title="Pick a template.">
-    On **Templates**, browse **Built-in templates** or type in **Search templates**, such as "drake"
-    or "distracted". Choose **Show more** for the rest.
-  </Step>
-  <Step title="Write the captions.">
-    Fill in **Caption 1**, **Caption 2**, and so on. The preview updates as you type. Where a
-    template has an **Image** button, use it to swap the picture for your own, such as a product
-    screenshot.
+  <Step title="Pick a template.">Search for "drake" or "distracted" or choose **Show more**.</Step>
+  <Step title="Fill in each caption.">
+    Check the preview. Where available, **Image** replaces the picture.
   </Step>
   <Step title="Choose Add to post.">
-    The meme is saved in [Media](/guides/media-library) and attached to your post. **Download**
-    saves a PNG instead, and **Save to Media** keeps it for later without attaching it. Check its
-    alt text in the composer before you publish.
+    This attaches the meme and saves it in [Media](/guides/media-library). Check alt text.
+    **Download** saves a PNG and **Save to Media** keeps a copy without attaching it.
   </Step>
 </Steps>
 
@@ -62,21 +49,17 @@ Long text can spread over several cards. Cards and attachments together count to
 
 ### Let OpenPost suggest a meme
 
-When writing help is available, open the **Ideas** tab first. Describe the joke under **What should the meme be about?**, for example "shipping on a Friday", choose a **Tone** (**Witty**, **Dry**, **Sarcastic**, or **Playful**), and choose **Generate ideas**. Pick one of the **Editable options** to open it with captions filled in, then edit them like any other meme. Nothing is attached until you choose **Add to post**.
+With writing help, open **Ideas** and describe the joke, such as "shipping on a Friday". Choose a **Tone** and **Generate ideas**. Under **Editable options**, pick one, revise captions and choose **Add to post**.
 
-OpenPost sends only your idea and the template descriptions to the writing service, never your images. Read the captions and the template's license note before you post.
+Only your idea and template descriptions reach the writing service. Images stay private. Check captions and the template license before posting.
 
 ## Edit a visual later
 
-Memes and screenshot images open again from Media. Select the file and choose **Edit a copy**. Your changes make a new image, so posts that already used the old one do not change.
-
-Text cards belong to their post. Editing the post's text or card style redraws the card the next time the post saves.
+In Media, **Edit a copy** creates another meme or screenshot without affecting existing posts. Text cards update when you save changes to their post's text or style.
 
 ## If something goes wrong
 
-- **If the composer says there are too many items,** cards count toward the network's limit. Remove an attachment or shorten the text.
-- **If the Ideas tab says AI suggestions are not configured,** writing help is not set up on this server. Search templates and write the captions yourself.
-- **If the meme was saved but not attached,** find it in Media and add it from the composer's **Library**.
+For too many items, shorten text or remove an attachment. Without AI, search templates and write captions manually. Retrieve saved memes from **Library**.
 
 <WhatsNext>
   <Card

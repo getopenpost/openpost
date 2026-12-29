@@ -6,16 +6,14 @@ icon: Send
 
 <BeforeYouStart>
 
-- A configured client, as in [TypeScript SDK](/automate/sdk)
-- IDs for the workspace and the connected accounts, from `workspaces.list()` and `accounts.list()`
+- A [configured SDK client](/automate/sdk)
+- Workspace and connected account IDs from `workspaces.list()` and `accounts.list()`
 
 </BeforeYouStart>
 
-The SDK calls a post a `Post` and its variant for one account a `PostVariant`.
-
 ## Find existing posts
 
-`posts.list()` returns an array. Use `posts.listPage()` to continue a search. Keep the filters unchanged and pass `next_cursor` as `cursor` for newest-first results. For a calendar, use `next_offset` instead.
+`posts.list()` returns an array. To page through `posts.listPage()`, keep filters unchanged. Pass `next_cursor` as `cursor` for newest-first results or `next_offset` as `offset` for calendar order.
 
 ```ts
 const calendar = { workspace_id: openpost.workspaceId(), calendar_order: true, limit: 50 };
@@ -39,11 +37,11 @@ const draft = await openpost.posts.create({
 });
 ```
 
-Omit `social_account_ids` to keep the draft without destinations. Pass `social_set_id` to copy that Social Set's accounts and saved destination defaults into the new post.
+Omit `social_account_ids` for no destinations. Use `social_set_id` to copy a Social Set's accounts and defaults.
 
 ## Selected mentions
 
-Use the destination account's provider search, then retain its returned target:
+Search through the publishing account. Choose the exact identity and keep its [label, target and span](/automate/api/publications#select-people-and-company-mentions).
 
 ```ts
 const matches = await openpost.accounts.lookupMentions("acc_bluesky", "alice");
@@ -81,11 +79,9 @@ const draft = await openpost.posts.create({
 });
 ```
 
-Ranges use UTF-8 bytes. Choose identities separately for each network and preserve metadata when editing threads or variants. See the [HTTP mention contract](/automate/api/publications#select-people-and-company-mentions) for inheritance, explicit removal and body-only compatibility.
-
 ## Upload and attach media
 
-`media.upload()` runs the whole upload-session flow.
+`media.upload()` manages the upload session and keeps bearer tokens off external storage hosts. This example reads a file with Bun.
 
 ```ts
 const bytes = new Uint8Array(await Bun.file("cover.png").arrayBuffer());
@@ -99,9 +95,7 @@ const asset = await openpost.media.upload({
 });
 ```
 
-The SDK never sends your bearer token to an external storage origin.
-
-Attach the returned ID when you create a post:
+Attach `asset.id` to the new post.
 
 ```ts
 const draft = await openpost.posts.create({
@@ -119,9 +113,9 @@ const draft = await openpost.posts.create({
 });
 ```
 
-Use `media.list(workspaceId)` to inspect the library and `media.remove(id)` to remove an unused item. OpenPost still applies workspace quotas, file validation, provider limits, and media processing after the bytes arrive.
+Browse existing items with `media.list(workspaceId)`. Remove unused ones with `media.remove(id)`. Workspace quotas, validation, processing and [media limits](/guides/media-limits) apply.
 
-To fit an image to one account and format, request a separate derivative:
+For a separate copy fitted to one account and format, use `prepareImage`.
 
 ```ts
 const fitted = await openpost.media.prepareImage(asset.id, {
@@ -130,11 +124,11 @@ const fitted = await openpost.media.prepareImage(asset.id, {
 });
 ```
 
-Inspect the returned status and media, then explicitly attach `fitted.media.id` to the chosen variant. Preparation keeps the original and does not change a saved post's attachments.
+Check the result and attach `fitted.media.id` to the variant. Existing attachments stay unchanged.
 
 ## Customize a destination
 
-Read the current revision before changing variants. Send every variant you want to keep because this method replaces the saved destination set.
+`upsertVariants` replaces the destination set. Send the latest revision and every variant to keep. Include `target_key` for accounts with multiple targets to avoid a conflict.
 
 ```ts
 const linkedinOptions = await openpost.accounts.destinationOptions("acc_linkedin");
@@ -153,7 +147,7 @@ const saved = await openpost.posts.upsertVariants(draft.id, draft.revision, [
 ]);
 ```
 
-Use `capabilities.list()` to browse formats and `capabilities.resolve({ account_ids, segments })` to check a particular draft. If a setting has an `options_source`, pass it to `accounts.publishingOptions(accountId, source, { search })` to find choices for that account. OpenPost returns a conflict when an account has multiple subdestinations and the variant does not include a `target_key`.
+Browse formats with `capabilities.list()` and check drafts with `capabilities.resolve({ account_ids, segments })`. Pass a setting's `options_source` to `accounts.publishingOptions(accountId, source, { search })` for account choices.
 
 ## Validate and publish now
 
@@ -163,16 +157,11 @@ await openpost.posts.validate(saved.id, { throwOnInvalid: true });
 await openpost.posts.publishNow(saved.id, saved.revision);
 ```
 
-To publish later, set `scheduled_at` with `create()` or `update()`, then call `schedule()` with the latest revision. Delivery starts at that time, so do not wait for it in a short-lived request.
-
-`publishNow`, `schedule`, `cancel`, and `remove` take the revision you last read, so a stale process cannot overwrite a newer edit. `retryFailed` retries failed variants without republishing the ones that succeeded.
-
-<Callout type="warning" title="Check before you publish again">
-  The SDK never retries a write for you. If a response is lost, read the post first, and publish
-  again only if it is still unpublished.
-</Callout>
+To publish later, save `scheduled_at` with `create()` or `update()`, then call `schedule()`. Use the latest revision with `publishNow`, `schedule`, `cancel` and `remove`. Follow scheduled delivery in a later process.
 
 ## Read the outcome
+
+`posts.wait()` follows every destination. Inspect each variant before deciding whether to [retry failed deliveries](/automate/api/reliability#retry-a-failed-destination) with `retryFailed`.
 
 ```ts
 const result = await openpost.posts.wait(saved.id, {
@@ -184,8 +173,6 @@ for (const rendition of result.renditions) {
   console.log(rendition.platform, rendition.status, rendition.external_url);
 }
 ```
-
-Each account is sent by its own job, so one network can finish while another still processes a video. `posts.wait()` covers all of them. Do not treat a finished job as proof that the whole post went out.
 
 <WhatsNext>
   <Card

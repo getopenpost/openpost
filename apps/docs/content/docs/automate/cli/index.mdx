@@ -6,13 +6,11 @@ icon: Terminal
 
 <BeforeYouStart>
 
-- An OpenPost account on Hosted or a self-hosted instance
-- Linux, macOS on Apple silicon, or Windows on x64
-- Node.js 20 or newer, only for the npm install
+- An OpenPost account on Hosted or your own instance
+- Linux (x64 or arm64), macOS (Apple silicon) or Windows (x64)
+- Node.js 20 or newer for npm only
 
 </BeforeYouStart>
-
-The `openpost` CLI controls a running instance. For a long-running JavaScript service, use the [SDK](/automate/sdk). For a visual workflow, use [n8n](/automate/n8n).
 
 <Steps>
   <Step title="Install the CLI.">
@@ -20,7 +18,7 @@ The `openpost` CLI controls a running instance. For a long-running JavaScript se
 <Tabs group="install">
   <Tab title="npm">
 
-The npm package downloads the matching release binary and checks its SHA-256 checksum.
+The package downloads the matching binary and checks its SHA-256 checksum.
 
 ```sh
 npm install -g @getopenpost/cli
@@ -29,7 +27,7 @@ npm install -g @getopenpost/cli
   </Tab>
   <Tab title="Install script">
 
-For Linux and macOS on Apple silicon. It installs `openpost` to `~/.local/bin`, or to `/usr/local/bin` when run as root or when that folder is not writable.
+On Linux and Apple silicon Macs, the script installs to `~/.local/bin`. It uses `/usr/local/bin` for root or if the first folder is unwritable.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/getopenpost/openpost/main/scripts/install-cli.sh | sh
@@ -38,13 +36,15 @@ curl -fsSL https://raw.githubusercontent.com/getopenpost/openpost/main/scripts/i
   </Tab>
   <Tab title="Binary">
 
-Download `openpost-cli-<os>-<arch>` from [GitHub Releases](https://github.com/getopenpost/openpost/releases), make it executable, and put it on your `PATH` as `openpost`. Builds exist for Linux (x64 and arm64), macOS (arm64), and Windows (x64, `.exe`).
+Download `openpost-cli-<os>-<arch>` from [GitHub Releases](https://github.com/getopenpost/openpost/releases). Make it executable and put it on your `PATH` as `openpost` (`openpost.exe` on Windows).
 
   </Tab>
 </Tabs>
 
   </Step>
   <Step title="Sign in.">
+
+Use your instance URL for self-hosting. The CLI stores credentials in your OS keyring by default.
 
 <Tabs group="login">
   <Tab title="Browser">
@@ -56,7 +56,7 @@ openpost auth login https://app.openpo.st
   </Tab>
   <Tab title="Headless">
 
-Print a verification URL and code instead of opening a browser.
+Open the printed verification URL and enter the code.
 
 ```sh
 openpost auth login https://app.openpo.st --device
@@ -65,7 +65,7 @@ openpost auth login https://app.openpo.st --device
   </Tab>
   <Tab title="CI token">
 
-Pass a developer token through stdin. Create one in **Settings → You → Developer access**.
+Pipe a [developer token](/automate/api) from a secret store to keep it out of shell history.
 
 ```sh
 printf '%s\n' "$OPENPOST_TOKEN" | \
@@ -74,8 +74,6 @@ printf '%s\n' "$OPENPOST_TOKEN" | \
 
   </Tab>
 </Tabs>
-
-Replace the address with your own for a self-hosted instance. The CLI keeps the token in your OS keyring.
 
   </Step>
   <Step title="Choose a workspace.">
@@ -86,18 +84,14 @@ openpost workspace use personal
 openpost account list
 ```
 
-Replace `personal` with a name or ID from the list. The choice belongs to the active profile.
+Replace `personal` with a listed name or ID. The active profile remembers it. Connect social accounts under **Accounts** in OpenPost.
 
   </Step>
 </Steps>
 
-<Callout type="warning" title="A pasted token is a secret">
-  Pipe it from a secret store, as above. Shell history keeps anything typed on a command line.
-</Callout>
-
 ## Keep several instances apart
 
-The CLI stores named profiles. Use them to keep Hosted, staging, and self-hosted credentials separate:
+Use a named profile for each instance.
 
 ```sh
 openpost instance add hosted https://app.openpo.st
@@ -105,9 +99,30 @@ openpost instance use hosted
 openpost instance health
 ```
 
-For one command, override the profile, instance, workspace, or token with `--profile`, `--instance`, `--workspace`, or `--token`. Social accounts are connected in the web app, under **Accounts**. The CLI never collects network credentials.
+Override one command with `--profile`, `--instance`, `--workspace` or `--token`. Prefer `OPENPOST_TOKEN` to avoid exposing credentials. Run `openpost doctor` to check local settings offline.
 
-Other commands: `workspace create <name>` makes a workspace and selects it, `account rename <account> --slug <new-slug>` changes an account's short name, and `billing status`, `billing checkout <plan>`, and `billing portal` manage the Hosted plan. Run `openpost doctor` to check your local setup without contacting the instance. `openpost completion bash` (or `zsh`, `fish`, `powershell`) prints a shell completion script. Records you create show `creation_source: "cli"`. For every command and flag, see the [command reference](/automate/cli/reference).
+## JSON output and exit codes
+
+`--json` sends results to stdout. Structured CLI errors on stderr include `code`, `message`, `exit_code` and an optional `hint`.
+
+| Code | Result                                          | Next step                                               |
+| ---- | ----------------------------------------------- | ------------------------------------------------------- |
+| `0`  | Success                                         | Continue.                                               |
+| `1`  | General error                                   | Read stderr.                                            |
+| `2`  | Invalid arguments, flags or JSON                | Check the [command reference](/automate/cli/reference). |
+| `3`  | Authentication or permission error              | Run `openpost auth login <instance>` or check access.   |
+| `4`  | Missing or ambiguous editor                     | Open a tab or run `openpost editor use <session>`.      |
+| `5`  | Editor conflict, blocked export or failed check | Read `openpost editor status` and fix blockers.         |
+
+<details>
+<summary>Workspace, billing and shell commands</summary>
+
+- `workspace create <name>` creates and selects a workspace. `account rename <account> --slug <new-slug>` changes an account's short name.
+- Manage Hosted plans with `billing status`, `billing checkout <plan>` and `billing portal`.
+- `openpost completion bash` prints a completion script. Other shells include `zsh`, `fish` and `powershell`.
+- CLI records show `creation_source: "cli"`. For other integrations, see the [SDK](/automate/sdk) or [n8n](/automate/n8n).
+
+</details>
 
 <WhatsNext>
   <Card
@@ -120,18 +135,12 @@ Other commands: `workspace create <name>` makes a workspace and selects it, `acc
     href="/automate/cli/editor"
     icon="Clapperboard"
     title="Edit from the terminal"
-    description="Control open Video and Image Editors, export with progress, and track GLSL looks in git."
+    description="Edit and export an open project."
   />
   <Card
     href="/automate/cli/scripts-and-ci"
     icon="ScrollText"
     title="Scripts and CI"
     description="JSON output and unattended profiles."
-  />
-  <Card
-    href="/automate/cli/reference"
-    icon="ListTree"
-    title="Command reference"
-    description="Every command and flag."
   />
 </WhatsNext>

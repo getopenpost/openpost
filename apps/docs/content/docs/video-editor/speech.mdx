@@ -16,69 +16,54 @@ Open **Speech** on the left rail.
 />
 
 <Steps>
-  <Step title="Choose the scope.">
-    Switch between **This clip** (only the selected clip) and **Whole timeline** (every clip with
-    speech). With several cameras, the words come once, from the sound that plays.
+  <Step title="Choose This clip or Whole timeline.">
+    With multiple cameras, only the playing audio contributes speech.
   </Step>
-  <Step title="Start transcription.">
-    Select **Transcribe**. The first time you transcribe, the panel shows the model's download size
-    and caches it on your device. Your media stays local.
+  <Step title="Check the language.">
+    Use **… → Model and language** to switch languages or select a larger model for difficult audio.
+    For an existing transcript, choose **Import SRT or VTT**.
   </Step>
-  <Step title="Pick a different model or language if needed.">
-    Open the panel's **…** menu and choose **Model and language** to switch languages or pick a
-    larger model for tougher audio. You can also **Import SRT/VTT** from the same menu if you
-    already have a transcript.
+  <Step title="Choose Transcribe.">
+    Check the first download size. The model stays on this device and transcription runs locally.
   </Step>
 </Steps>
 
-If part of your speech has no text, the panel tells you how many seconds were missed and offers to transcribe again with a larger model.
+The panel reports missed seconds and offers to retry with a larger model.
 
 ## Edit video by editing text
 
-The script shows your transcript in paragraphs with timestamps in the gutter.
+Click a word to jump to its timestamp. Drag, <Kbd>Shift</Kbd>-click or double-click to select words. On phones, double-tap the first word and tap the last.
 
-- **Seek**: click any word to jump the playhead there.
-- **Cut**: drag across words, <Kbd>Shift</Kbd>-click, or double-click a word (on a phone, double-tap the first word and tap the last), then select **Delete** (the button shows how many seconds the cut removes). Deleting words cuts both video and linked audio on the timeline.
-- **Restore**: deleted words stay visible struck through in the script. Click any struck-through word to restore that cut.
-- **Correct spelling**: select a word and choose **Correct** (or type over it) to fix the wording without cutting the video.
-- **Reuse lines**: select a phrase and choose **Add as text** to turn it into a title on the timeline, or **Copy** to grab the quote for your post caption.
+- **Delete** shows the duration before cutting video and linked audio. Click a struck-through word to restore the cut.
+- **Correct** or type over a word to fix spelling without cutting.
+- **Add as text** creates a title. **Copy** takes a quote for your post.
 
-The transcript belongs to the source clips rather than the caption layer, so turning captions off or deleting a caption style never loses your text edits.
+Turning captions off or deleting a style preserves transcript edits on the source clips.
 
 ## Remove fillers, pauses, and repeats
 
-Three cleanup chips sit under the **Speech** header: **Fillers**, **Pauses**, and **Repeats**, each showing how many candidates were found.
+Select **Fillers**, **Pauses** or **Repeats** for counts and highlighted matches. Open **Review** to adjust sensitivity and preview cuts. **Remove** applies them together in one undoable step.
 
-- Click a chip to highlight every match inline in the script, then click **Remove** to clean them all in one undoable step.
-- **Pauses** are shortened to **0.3 s** by default instead of cut harshly, and come from quiet audio intersected with transcript gaps so missed speech is never cut.
-- Open **Review** to inspect every suggestion in one sheet, adjust the sensitivity slider, and preview each cut before applying it.
+Pause detection requires quiet audio and a transcript gap. Pauses shorten to 0.3 seconds by default.
 
 ## Add and style captions
 
-Turn on **Captions** at the bottom of the Speech panel to overlay synchronized captions on your video.
+Enable **Captions** below the transcript. Pick a style and adjust **Words per line**, **Lines** and **Highlight spoken word**. Select the timeline caption layer for font, size, color, stroke and background. Transcript corrections and cuts update captions automatically.
 
-- Pick a style preset from the gallery. Vertical 9:16 videos start with a bold preset positioned clear of TikTok, Reels, and Shorts controls.
-- Turn on **Safe area** in the preview to verify captions sit inside platform safe zones.
-- Adjust **Words per line**, **Lines**, and **Highlight spoken word** (each word lights up as it is said).
-- Select the caption layer on the timeline to customize its font, size, color, stroke, and background in the inspector.
-
-Captions stay linked to your transcript automatically, so fixing a typo or removing a filler word updates the captions straight away.
+Vertical 9:16 videos start with a bold preset positioned clear of TikTok, Reels and Shorts controls. Check **Safe area** in the preview.
 
 ## Export captions
 
-When you open [Export](/video-editor/export-and-publish), a **Captions** row appears automatically whenever your sequence has captions:
+Open [Export](/video-editor/export-and-publish) and choose a **Captions** option.
 
-- **Burn in**: renders styled captions directly into the video picture (rules out an instant export).
-- **SRT file** or **VTT file**: saves a separate subtitle file alongside your video (compatible with instant export).
-- **Embedded track**: embeds a toggleable subtitle track when the output container supports it.
-- **Off**: exports the video without captions.
-
-You can also export an SRT or VTT file at any time from the **Speech** panel's **…** menu.
+- **Burn in** renders styled captions into the picture and prevents instant export.
+- **SRT file** saves separate subtitles with instant export. For either format, choose **Export SRT** or **Export VTT** in **Speech → …**.
+- **Embedded track** allows toggling subtitles in supported containers.
+- **Off** omits captions.
 
 ## If something goes wrong
 
-- **If part of your recording is missing from the transcript,** use the retry prompt to switch to a larger model, or run **Enhance voice** first on noisy audio.
-- **If captions overlap the TikTok or Reels buttons,** turn on **Safe area** in the preview and switch to a vertical caption preset or drag the caption layer higher.
+For missed speech, run **Enhance voice** on noisy audio and retry. If controls overlap captions, switch to a vertical preset or move the layer higher.
 
 <WhatsNext>
   <Card

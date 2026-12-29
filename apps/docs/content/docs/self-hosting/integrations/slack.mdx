@@ -4,11 +4,6 @@ description: Send messages to a Slack channel with a bot or Zernio.
 icon: slack
 ---
 
-<Callout type="tip" title="Skip the bot setup">
-  Connect a channel without entering a bot token or channel ID. [Connect through
-  Zernio](#connect-through-zernio).
-</Callout>
-
 ## Connect a Slack bot
 
 Schedule text messages in one public or private channel.
@@ -31,8 +26,7 @@ Schedule text messages in one public or private channel.
     Token**. It starts with `xoxb-`.
   </Step>
   <Step title="Choose one channel">
-    Invite the app to the channel in Slack. Open the channel details and copy its ID. Use the ID
-    even if the channel has a familiar name.
+    Invite the app to the channel and copy the ID from the channel details.
   </Step>
   <Step title="Save the connection">
     In **Accounts**, choose **Connect** beside Slack. If prompted, choose **Continue to Slack**.
@@ -53,15 +47,4 @@ For a direct bot connection, turn on **Analytics** in **Accounts → Account det
 
 ## Connect through Zernio
 
-In **Accounts**, choose **Connect** for Slack, then **Continue with Zernio**. Select a channel. Each connection sends text to one channel. To read conversations and reply, turn on **Direct messages** for that connection.
-
-If the option is missing, ask a workspace admin to [enable Slack for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
-
-<WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Schedule a message for the connected channel."
-    icon="Send"
-  />
-</WhatsNext>
+[Connect one Slack channel through Zernio](/self-hosting/integrations/zernio#connect-an-account) for text messages. Turn on **Direct messages** for that connection to read conversations and reply.

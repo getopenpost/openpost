@@ -50,7 +50,7 @@ OpenPost registers the app on that instance through `POST /api/v1/apps` with `re
 PIXELFED_SERVERS=[{"name":"Team instance","client_id":"your-client-id","client_secret":"your-client-secret","instance_url":"https://pixelfed.example"}]
 ```
 
-Replace the name, credentials and `instance_url`. You can also use an `OPENPOST_PROVIDER_APPS` entry with `"provider":"pixelfed"` and `instance_url`.
+Replace the name, credentials and `instance_url`. You can also [save an `OPENPOST_PROVIDER_APPS` entry](/self-hosting/integrations#save-your-provider-credentials) with `"provider":"pixelfed"` and `instance_url`.
 
   </Step>
   <Step title="Recreate OpenPost.">
@@ -78,29 +78,12 @@ Ask the instance administrator whether it accepts new OAuth apps, or configure a
 
 ### Pixelfed rejects the authorization code
 
-Start the connection again and copy the new code. Check that the app's registered redirect URI matches.
+Start the connection again and copy the new code. Check the app's [registered redirect URI](/self-hosting/integrations#register-the-right-callback).
 
 ### A fixed instance is missing
 
 Check the `PIXELFED_SERVERS` JSON, then the container logs after the restart.
 
 <WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/configuration#provider-apps"
-    title="Provider apps"
-    description="Save credentials and see which method wins."
-    icon="Settings2"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
+  <Card href="/guides/publishing" title="Publish a post" icon="Send" />
 </WhatsNext>

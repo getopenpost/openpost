@@ -4,12 +4,10 @@ description: Connect Instagram, LinkedIn, TikTok, X, and your other networks, ch
 icon: Link2
 ---
 
-Connect each social account once per workspace, then pick it in the composer. Only members with publishing access can post to it. Other workspaces start with no accounts.
-
 <BeforeYouStart>
 
-- Permission to connect accounts in the workspace as an editor, approver or admin
-- Sign-in details for the account, and permission to post to the Page, channel, or profile you want
+- Editor, approver or admin access in this workspace
+- A network login with permission to post to the destination
 
 </BeforeYouStart>
 
@@ -23,145 +21,94 @@ Connect each social account once per workspace, then pick it in the composer. On
 />
 
 <Steps>
-  <Step title="Open Accounts.">
-    Choose **Accounts** near the bottom of the sidebar. You can also choose **Connect an account**
-    in the composer and stay with your draft.
+  <Step title="Open Accounts.">Or choose **Connect an account** in the composer.</Step>
+  <Step title="Under Add an account, choose Connect beside the network.">
+    Choose direct sign-in or [Zernio](#sign-in-through-zernio).
   </Step>
-  <Step title="Find the network.">
-    Under **Add an account**, choose **Connect** beside the network. If your administrator enabled
-    both direct sign-in and Zernio, choose which one to use.
-  </Step>
-  <Step title="Sign in and approve access.">
-    Networks with their own sign-in page open it in the same tab. Approve the permissions, then
-    choose the profile, Page, or channel to add. The others ask for details in a dialog; see the
-    table below.
-  </Step>
-  <Step title="Check the result.">
-    The account appears under **Connected accounts** with its network and handle. Publishing
-    accounts also appear in the composer's account picker.
-  </Step>
+  <Step title="Approve access.">Sign in and select the profile, Page or channel.</Step>
+  <Step title="Check Connected accounts.">Publishing accounts also appear in the composer.</Step>
 </Steps>
 
-On a self-hosted server, a network marked **Admin setup required** needs your administrator to configure a connection method first. See [provider setup](/self-hosting/integrations). People who are not instance admins see **Ask admin** instead.
+Connect per workspace. For self-hosted networks under **Not available here yet**, ask the administrator about [provider setup](/self-hosting/integrations).
 
 ## Ask a client to connect an account
 
-If your workspace offers browser sign-in through Zernio, editors and admins can send a single-use link. The client can connect accounts on one network without joining the workspace.
+Editors and admins can invite nonmembers through Zernio browser sign-in.
 
-1. In **Accounts**, choose **Client connection links**. Select the networks your client can choose from and a lifetime of one, three or seven days.
-2. Choose **Create link**. Copy it before closing the dialog and send it privately. Signing out ends the link early.
-3. The client opens the link, checks the workspace name, chooses a network and signs in. In the same tab, they review the accounts and choose **Share access** or **Cancel**.
-4. Check **Recent links** for the result. To cancel a pending request, choose **Revoke link**. Completed accounts appear in **Accounts**.
+1. In **Accounts → Client connection links**, choose networks and an expiry of one, three or seven days.
+2. Choose **Create link**. Copy before closing and share privately. Signing out invalidates it.
+3. The client checks the workspace, chooses one network, signs in and selects **Share access** or **Cancel** in the same tab.
+4. Check **Recent links** or **Revoke link** while pending.
 
-Send a separate link for each network. Direct connections, Telegram codes and WhatsApp messaging use their usual setup. If the account is already connected, use **Reconnect account** instead.
+Use one single-use link per network. Direct connections, Telegram codes and WhatsApp use standard setup. For existing accounts, choose **Reconnect account**.
 
 ## What each network needs
 
-| Network                                                                                      | What you need                                                                                                                         |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| X, LinkedIn, Threads, Facebook Pages, Instagram, YouTube, TikTok, Pinterest, Google Business | Your sign-in for that network, with access to the destination                                                                         |
-| [Snapchat](/self-hosting/integrations/snapchat)                                              | A Public Profile and an approved Snap app on a self-hosted instance                                                                   |
-| Bluesky                                                                                      | Your **Handle** and an **App password** from Bluesky's Settings → App Passwords (not your login password)                             |
-| Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                                                        |
-| PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.                                          |
-| Discord                                                                                      | A channel **Webhook URL** from Channel settings → Integrations → Webhooks, or **Install Discord bot**                                 |
-| [Slack](/self-hosting/integrations/slack)                                                    | A bot token and channel ID. Direct setup requires both instance and workspace admin access.                                           |
-| [Telegram](/self-hosting/integrations/telegram)                                              | Admin access to the channel or group. Send a Zernio code privately to the bot. For your own bot, post the command in the target chat. |
+<details>
+<summary>Sign-in and permissions by network</summary>
 
-- For a direct connection, choose **Continue to Discord** or **Continue to Slack** if prompted. **Continue with Zernio** opens the [Zernio sign-in](#sign-in-through-zernio).
-- **Instagram** needs a Business or Creator account. Choose **Continue with Instagram** to sign in directly, or **Continue with Facebook** to connect through a Facebook Page you manage.
-- **Facebook** publishes to Pages, not personal profiles.
-- **TikTok and YouTube** can limit new apps to private posts until the network approves them. OpenPost shows only the options your account allows.
+- Instagram Business or Creator accounts use **Continue with Instagram** or **Continue with Facebook** through a managed Page. Facebook publishes to Pages only.
+- TikTok and YouTube may restrict unapproved apps to private posts. [Snapchat](/self-hosting/integrations/snapchat) needs a Public Profile and an approved app when self-hosted.
+- Bluesky requires a handle and app password from **Settings → App Passwords**. Never enter your login password.
+- Mastodon and Pixelfed need your server address, such as `mastodon.social`. PeerTube, Lemmy and PieFed need the instance URL, username and password. Select a channel if asked.
+- Discord needs a channel webhook from **Integrations → Webhooks** or **Install Discord bot**. Direct [Slack](/self-hosting/integrations/slack) requires a bot token, channel ID and workspace admin access.
+- [Telegram](/self-hosting/integrations/telegram) requires channel or group admin access. Send [Zernio codes privately](/self-hosting/integrations/telegram#connect-through-zernio) to the bot. For your own bot, post the command in the target chat.
+
+</details>
 
 ### Sign in through Zernio
 
-An instance admin can [enable Zernio](/self-hosting/integrations/zernio) for selected networks across all workspaces. Workspace admins can also configure a separate key. [Telegram uses a private code](/self-hosting/integrations/telegram#connect-through-zernio). For the other networks, follow these steps.
+Instance admins [enable networks](/self-hosting/integrations/zernio). Workspace admins can supply a separate key. Select **Continue with Zernio**, authorize and return in the same session. Look for **via Zernio**. No personal key or Zernio account needed.
 
-1. In **Accounts**, choose **Connect** next to the network, then **Continue with Zernio** if prompted.
-2. Sign in to the network and approve access. Choose the destination if prompted. You need no Zernio account or API key.
-3. Return to OpenPost in the same browser session. OpenPost verifies your sign-in automatically. Check the account marked **via Zernio** under **Connected accounts**.
-
-Check the [supported formats](/self-hosting/integrations/zernio#what-you-can-publish) before scheduling. If the same profile also has a direct connection, choose one to avoid posting twice. [WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only.
-
-You can [enable analytics, inbox activity and messages](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) per eligible account. For posts you published elsewhere, [track their results in Analytics](/guides/analytics#track-posts-you-published-elsewhere). The separate Imported posts library requires a direct connection.
+Check [supported formats](/self-hosting/integrations/zernio#what-you-can-publish) and avoid selecting both connections for one profile. [WhatsApp Business](/self-hosting/integrations/whatsapp) supports Messages only.
 
 ## Choose what OpenPost may do
 
-New accounts start with **Analytics** and **Inbox activity** on where the network supports them. Eligible accounts also [track posts made elsewhere](/guides/analytics#track-posts-you-published-elsewhere), starting with up to 90 days of history. Direct messages and Grow stay off until you turn them on. A directly connected X account starts with everything off, because its reads spend your workspace's X budget.
+Editors and admins can choose features after connecting, **Skip** to accept defaults, or open **⋯ → Account details → Optional features** later.
 
-Right after you connect an account, editors and admins choose what to turn on. Choose **Skip** to keep these defaults.
+- [Analytics](/guides/analytics) and [Inbox activity](/guides/inbox) start enabled where supported. Eligible accounts include [up to 90 days of external posts](/guides/analytics#track-posts-you-published-elsewhere).
+- [Direct messages](/guides/messages) and [Grow](/guides/find-people) start off. Grow supports Bluesky and Mastodon only.
+- Direct X starts with everything off. Reads spend your workspace's X budget.
 
-To change them later, open the **⋯** menu on an account and choose **Account details**. Under **Optional features**, turn on what you want:
-
-- **Analytics** collects views, engagement, and followers for [Analytics](/guides/analytics).
-- **Inbox activity** brings comments, mentions, and reviews into [Inbox](/guides/inbox).
-- **Direct messages** brings conversations into [Messages](/guides/messages).
-- **Grow** suggests people to follow in [Find people](/guides/find-people). Bluesky and Mastodon only.
-
-A feature the network or your plan does not support stays unavailable, and its tooltip says why. For a direct connection, choose **Reconnect account** to grant extra permissions. For Zernio, ask a workspace admin to check the workspace key. Turning a feature off stops new collection and keeps what was already saved.
+Hover unavailable options for limits. Reconnect for permissions or ask a workspace admin to [check Zernio access](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features). Disabling collection preserves saved data.
 
 ## Import posts you published elsewhere
 
-To keep a record of posts you publish directly in a network's own app, open **Account details** and choose **Imported posts → Turn on**. OpenPost checks for new posts about once a day, starting from the moment you turn it on. For older posts, choose a [history window in Analytics](/guides/analytics#track-posts-you-published-elsewhere).
-
-Imported posts appear read-only in the account's details, with their text, date, and a link to the original. They never become editable posts, never publish, and never start an automation.
+Direct connections offer **Account details → Imported posts → Turn on**. Daily checks collect new posts only. Read-only entries show text, date and source without publishing or triggering automations. [Analytics](/guides/analytics#track-posts-you-published-elsewhere) covers older posts.
 
 <details>
 <summary>What each network imports</summary>
 
-| Network                     | What is imported                                                                                                                       |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Bluesky, Mastodon, Pixelfed | Your original posts. Replies and reposts are skipped.                                                                                  |
-| Threads                     | Your original posts, with permission to read your Threads.                                                                             |
-| Instagram                   | Captions from a directly connected professional account.                                                                               |
-| Facebook                    | Posts by your Page, with permission to read Page content.                                                                              |
-| Pinterest                   | Pins you created, with Pins and boards read permission. Pins saved from others are skipped.                                            |
-| YouTube, PeerTube           | Public videos from your channel.                                                                                                       |
-| TikTok                      | Public videos, when the server's TikTok app has read access approved. Publishing access alone is not enough.                           |
-| LinkedIn                    | Public original posts. Pages need organization read permission; personal profiles need a restricted permission LinkedIn grants rarely. |
-| Lemmy, PieFed               | Your posts, except removed or deleted ones.                                                                                            |
-| Google Business             | Live local posts for the location.                                                                                                     |
-| X, Telegram, Discord, Slack | Not available.                                                                                                                         |
+- Bluesky, Mastodon and Pixelfed import originals only. Threads requires read access for originals.
+- Instagram imports professional captions. Facebook requires Page content access for your Page's posts. Pinterest needs Pins and boards read access for your own Pins.
+- YouTube, PeerTube and TikTok import public videos. TikTok requires separate read approval.
+- LinkedIn imports public originals with organization read permission for Pages or rarely granted personal read access.
+- Lemmy and PieFed skip removed or deleted posts. Google Business imports live local posts.
+- X, Telegram, Discord and Slack have no imports.
 
 </details>
 
-A busy account can take a few days to catch up, because each network limits how much OpenPost may read per day. If a permission is missing, **Imported posts** says so and the account stays connected. **Turn off** stops new imports and keeps the ones you have.
+Daily limits can delay imports for days. Missing permissions appear here without disconnecting you. **Turn off** keeps past imports.
 
 ## Reconnect or remove an account
 
-When you open **Accounts** as an editor, OpenPost checks the access it has on record for publishing and scheduling. Affected accounts show what needs attention. The composer still checks each post against the network’s rules.
+For access warnings, **Reconnect account** with the same profile preserves scheduled posts. For Zernio, ask a workspace admin to [check access](/self-hosting/integrations/zernio#troubleshoot).
 
-If access has expired, choose **Reconnect account** and sign in with the same profile. You can keep the connection and its scheduled posts. For an account marked **via Zernio**, ask your instance admin to [check access](/self-hosting/integrations/zernio#troubleshoot).
+Under **⋯**, **Remove connection** removes one sign-in. For shared access, **Disconnect this destination** keeps others. **Remove saved authorization** disconnects all listed destinations. Workspace admins can disconnect Zernio destinations individually, keeping the key and other accounts.
 
-In **Accounts**, open the **⋯** menu beside the account you want to remove.
-
-- For a direct sign-in used by one destination, choose **Remove connection**.
-- If several destinations share the sign-in, choose **Disconnect this destination** to keep the others connected. To disconnect them all, check the destination count and choose **Remove saved authorization**.
-- For an account marked **via Zernio**, only an instance admin who also administers the workspace can choose **Disconnect this destination**. The workspace keeps its key and other accounts.
-
-Removing an account does not delete posts already published on the network. To revoke OpenPost's access completely, also remove it in the network's own security settings.
+Published posts stay online. Revoke remaining access in the network's security settings.
 
 ## Group accounts into Social Sets
 
-If you post to the same five accounts most days, save them as a Social Set. In the composer, open the account picker and choose **New Social Set**, name it, and pick the accounts. You can also save a default format for each account in the set. Turn on **Open new posts with this set** to start every new post with it. **Manage Social Sets** edits or deletes them later.
+In the composer, choose **New Social Set**, name it and select accounts. Edit in **Manage Social Sets**.
 
 ### Set defaults
 
-A Social Set holds two kinds of defaults.
-
-- **Open new posts with this set** makes the set the default. The composer starts every new post with it and marks it **Default**. Only one set can be the default.
-- **Default format** is set for each account in the set. New posts from the set start in that format, and you can still change it per post. Leave it on **Choose for each post** to pick each time.
-
-When a set is active and you pick a different format for an account in a post's destination settings, choose **Make default in** the set name to save that format as the account's default.
-
-Changing a set never changes drafts or scheduled posts that already used it.
+Enable **Open new posts with this set** on one set. Set each account's **Default format** or **Choose for each post**. To reuse a post's format, choose **Make default in** the active set. Existing posts stay unchanged.
 
 ## If something goes wrong
 
-- **If Connect does nothing or returns with an error,** sign in to the network directly first and check you can reach the Page or channel. Then try again with the profile that manages it.
-- **If Bluesky rejects your details,** use your handle, not your email, and an app password, not your account password.
-- **If an option is greyed out,** hover it for the reason. It is usually a missing permission or a network that does not offer the feature.
-- **If posts start failing for one account,** reconnect it. See [Troubleshooting](/guides/troubleshooting#an-account-will-not-connect).
+[Check sign-in access](/guides/troubleshooting#an-account-will-not-connect) with the managing profile.
 
 <WhatsNext>
   <Card

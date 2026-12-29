@@ -4,22 +4,16 @@ description: Publish Pins with an approved Pinterest app or Zernio.
 icon: pinterest
 ---
 
-<Callout type="tip" title="Skip the developer setup">
-  Publish image Pins without setting up a Pinterest app. [Connect through
-  Zernio](#connect-through-zernio).
-</Callout>
-
 ## Use a Pinterest app
 
-Normal Pinterest connections need an OpenPost record of your app's Standard approval. Publishing, discovery and analytics each need current test evidence, including on self-hosted instances. Follow [administrator readiness setup](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) alongside this guide.
+[Record Standard approval](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) before opening Pinterest to users. Publishing, discovery and analytics each require current test evidence.
 
 ### What you need
 
 <BeforeYouStart>
 
-- `OPENPOST_APP_URL` set to the public HTTPS origin of your instance
 - A Pinterest business account to administer a [Pinterest developer app](https://developers.pinterest.com/apps/), and a separate account and board for testing
-- **Trial** access for development, then **Standard** access before serving other users. Pinterest explains the [access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/). OpenPost's runtime and certification controls must also permit the exact operation before production use
+- Pinterest [Trial access](https://developers.pinterest.com/docs/key-concepts/access-tiers/) for development and Standard access for production
 
 </BeforeYouStart>
 
@@ -30,7 +24,7 @@ Normal Pinterest connections need an OpenPost record of your app's Standard appr
     Follow Pinterest's [Connect app](https://developers.pinterest.com/docs/getting-started/connect-app/) flow, submit your app details, and open its **Manage** page after approval.
   </Step>
   <Step title="Register the redirect URI.">
-    Add this to the app's OAuth settings, using your own domain:
+    In OAuth settings, [register the callback](/self-hosting/integrations#register-the-right-callback) using your `OPENPOST_APP_URL` origin.
 
 ```text
 https://post.example.com/api/v1/accounts/pinterest/callback
@@ -49,7 +43,7 @@ Pinterest documents [OAuth redirect matching and scopes](https://developers.pint
 
 ### Save the credentials in OpenPost
 
-The Settings form does not offer Pinterest, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+[Save the Pinterest app as JSON](/self-hosting/integrations#save-your-provider-credentials) in `OPENPOST_PROVIDER_APPS`. Use the app ID for `client_id` and Secret key for `client_secret`.
 
 ```json
 [
@@ -61,8 +55,6 @@ The Settings form does not offer Pinterest, so [save the app](/self-hosting/conf
   }
 ]
 ```
-
-Replace the domain and credentials. If you omit `redirect_uri`, OpenPost derives the same address from `OPENPOST_APP_URL`.
 
 ### Connect and test
 
@@ -95,7 +87,7 @@ Check the instance's provider runtime and certification controls before the OAut
 
 #### OAuth fails
 
-Confirm Trial or Standard access, the requested scopes and the exact redirect URI in both systems.
+Confirm Trial or Standard access and the requested scopes, then [check the redirect URI](/self-hosting/integrations/troubleshooting#the-callback-url-is-rejected).
 
 #### A Pin fails
 
@@ -103,27 +95,4 @@ Confirm the chosen board belongs to the connected account, `pins:write` is grant
 
 ## Connect through Zernio
 
-In **Accounts**, choose **Connect** for Pinterest, then **Continue with Zernio**. Sign in to Pinterest. In the composer, attach one image and enter the numeric board ID. You can also add a title and a link.
-
-If the option is missing, ask your instance admin to [enable Pinterest for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
-
-<WhatsNext>
-  <Card
-    href="/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest"
-    title="Readiness records"
-    description="Record approval and test evidence."
-    icon="ClipboardCheck"
-  />
-  <Card
-    href="/self-hosting/configuration#provider-apps"
-    title="Provider apps"
-    description="Save credentials and see which method wins."
-    icon="Settings2"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
-</WhatsNext>
+[Connect Pinterest through Zernio](/self-hosting/integrations/zernio#connect-an-account) and select one of the account's boards. For an image Pin, attach one image and optionally add a title and destination link. If prompted for a board ID, enter the numeric ID.

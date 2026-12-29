@@ -78,6 +78,11 @@ function CookieBanner() {
       aria-labelledby="cookie-banner-title"
       aria-live={preference === "undecided" ? "polite" : "off"}
       data-testid="telemetry-consent"
+      onKeyDown={(event) => {
+        if (!preferencesOpen || event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        close();
+      }}
     >
       <div className="cookie-banner-heading">
         <h2 id="cookie-banner-title">
@@ -127,7 +132,14 @@ function CookieBanner() {
 
 export function AnalyticsChoices() {
   return (
-    <button type="button" className="analytics-choices" onClick={openTelemetryPreferences}>
+    <button
+      type="button"
+      className="analytics-choices"
+      onClick={(event) => {
+        event.currentTarget.focus();
+        openTelemetryPreferences();
+      }}
+    >
       <ChevronRight size={12} aria-hidden="true" />
       Cookie preferences
     </button>

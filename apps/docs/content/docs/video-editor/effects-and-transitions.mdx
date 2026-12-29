@@ -15,48 +15,38 @@ Open **Effects** on the left rail and stay on the **Effects** tab.
   caption="Effects and Transitions are tabs of the same panel."
 />
 
-1. Browse by category or use **Search** and the filter menu. Point at a card to preview it live on your selected clip's frame.
-2. Click an effect to apply it to the selected clip, or drag it onto any clip on the timeline.
-3. Open **Effects** in the inspector on the right to tune every parameter, reorder the stack, bypass an effect with its switch, keyframe parameters over time, or remove an effect.
-
-To reuse a multi-effect look across clips, save the current stack as a preset from the inspector's **Effects** section.
+1. Browse categories, search or filter. Hover to preview an effect on the selected frame.
+2. Click to apply it to the selection or drag it to a timeline clip.
+3. In the inspector's **Effects** section, adjust or animate controls, reorder effects, bypass them with their switches or remove them. Save the stack as a preset to reuse it.
 
 ## Apply an effect across several clips
 
-When you want the same vignette, film grain, or grade over an entire section without pasting it onto every clip:
-
-1. Choose **Timeline > Add adjustment layer** (or drag an effect onto an empty video track above your clips).
-2. Stretch the adjustment layer across the range you want it to cover.
-3. Add effects or color grades to the adjustment layer. Every clip on tracks below it inherits the look.
+Choose **Timeline → Add adjustment layer** or drag an effect onto an empty video track above your clips. Stretch the layer over the desired range. Its effects and grades apply to every clip underneath.
 
 ## Add transitions between clips
 
-Switch to the **Transitions** tab inside the **Effects** panel. Curated transitions (including **Crossfade**, **Fade to black**, **Slide**, **Wipe**, **Zoom**, and **Iris** with selectable shapes) appear first; choose **Show all** for the full set.
-
-1. Place two clips end-to-end on the same track.
-2. Click a transition while a clip is selected, or drag it straight onto the cut between the two clips.
-3. Select the transition strip on the timeline to adjust its **Duration** and options in the inspector, or drag its edges on the timeline to shorten or lengthen it.
-
-For a quick audio or video crossfade at the selected cut, open **Clip > Add crossfade**.
+1. Place two clips end-to-end on one track. Open **Effects → Transitions**. Choose **Show all** for the full gallery.
+2. Select a clip and click a transition, or drag one onto the cut. For audio or video crossfades, select the cut and choose **Clip → Add crossfade**.
+3. Drag the transition strip's edges or select it to edit **Duration** and options in the inspector.
 
 ## Make your own transition or effect
 
-**Create** at the top of either tab opens a small editor with a live preview on the selected cut, or on sample pictures.
+Choose **Create** on either tab. Preview on the selected cut or sample images.
 
-- **Shape** moves an outline across the cut and shows the next clip inside it or behind it. Pick a circle, star, heart or diamond, or choose an SVG, an image or a video. You can also write the outline yourself under **SVG path**. A video plays as the mask over the length of the transition. Set the position, size and rotation at each keyframe, and turn on **Show shape** to draw it on top.
+- **Shape** reveals the next clip inside or behind an outline. Pick a built-in shape, SVG, image or video, or enter an **SVG path**. Video masks play throughout the transition. Keyframe position, size and rotation. Enable **Show shape** to draw the outline.
 - **Code** takes a GLSL function. Transitions use the open gl-transitions form, `vec4 transition(vec2 uv)` with `getFromColor(uv)`, `getToColor(uv)`, `progress` and `ratio`. Effects use `vec4 effect(vec2 uv)` with `getColor(uv)`, `time`, `progress` and `resolution`. Each `uniform` line becomes a control, for example `uniform float size; // = 0.5`.
 
-Start from **Circle logo**, **Bullet** or **Film burn**, change it, give it a name and save. It appears under **Yours**, where the **…** menu edits, duplicates, exports or deletes it, or saves it to your library for other projects.
+Start with **Circle logo**, **Bullet** or **Film burn**. Name and save your version. Under **Yours → …**, edit, duplicate, export, delete or save to your library for reuse across projects.
 
-Saving an edit makes a new version. Clips keep the version they have until you choose **Update clips**. Deleting only hides it from the gallery; clips that use it stay as they are.
+Edits create versions. Existing clips keep theirs until **Update clips**. Deleting hides the gallery entry and leaves clips unchanged.
 
-**Import** opens a file someone sent you. Code in it can only draw the picture: it cannot reach the network, your files or the page. Code that could freeze the graphics card, or that is too slow to play, is refused. If a device cannot run it later, its clips show a plain cut instead.
+**Import** loads shared files. Imported code can draw only, with no network, file or page access. OpenPost rejects slow code or code that could freeze the graphics card. Unsupported devices show a plain cut.
 
 ## If something goes wrong
 
-- **If a transition says the clips are not touching,** drag the clips together with **Snapping** (<Kbd>S</Kbd>) enabled, or accept the one-click close-gap prompt when applying the transition.
-- **If a transition cannot be made longer,** it already reaches across the shorter of the two clips. Make that clip longer first. A clip with no footage left past the cut holds its first or last picture during the transition, so trim a little off the touching edges if you want the movement to continue.
-- **If adding an effect turns off instant export,** visual effects require rendering the affected frames. Remove or disable the effect if you want lossless packet-copy export; see [Export and publish](/video-editor/export-and-publish).
+- Close gaps using the prompt or **Snapping** (<Kbd>S</Kbd>).
+- Lengthen the shorter clip for a longer transition. Without spare footage, transitions hold the end frames. Trim touching edges to keep motion going.
+- Effects require rendering. Disable or remove them for [instant export](/video-editor/export-and-publish).
 
 <WhatsNext>
   <Card

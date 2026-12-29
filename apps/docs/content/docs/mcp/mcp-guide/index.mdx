@@ -6,153 +6,125 @@ icon: Plug
 
 <BeforeYouStart>
 
-- An MCP client, such as ChatGPT, Claude, Codex or Cursor. Its exact settings are on [AI assistants](/mcp).
-- An OpenPost account with access to the workspace you want the assistant to use.
+- An [MCP client](/mcp) such as ChatGPT, Claude, Codex or Cursor
+- An OpenPost account with access to the workspace
 
 </BeforeYouStart>
 
-With MCP an assistant can inspect posts, schedules, accounts, media and delivery results. With `mcp:full` it can also draft, schedule, publish, reply and edit open editors. Every call goes through the app's workspace checks and validation.
-
 ## Choose an endpoint
 
-Both endpoints share authentication, scopes and behavior. Only the tool list differs.
+Both endpoints check the same permissions. Choose by how many tools your client can list.
 
 <Tabs>
   <Tab title="Everyday tools (default)">
-
-Use this endpoint for most clients:
 
 ```text
 https://app.openpo.st/mcp
 ```
 
-It lists everyday tools directly (workspaces, accounts, posts, media, inbox, and open editors) plus `search_operations`, `query_operation`, and `execute_operation` to find and run every other tool and Video Editor command without filling the assistant's context window.
+This lists common tools for workspaces, accounts, posts, media, Inbox and open editors. The assistant can find other tools and Video Editor commands with `search_operations`, then use `query_operation` for reads or `execute_operation` for changes and external calls.
 
-To list extra groups alongside the everyday set, add `?tools=` with comma-separated group names (`core`, `publishing`, `ideas`, `inbox`, `links`, `media`, `video`, `image`, `styles`, `insights`), or use `?tools=all` to list every tool directly:
+Add groups with `?tools=` or list everything with `?tools=all`.
 
 ```text
 https://app.openpo.st/mcp?tools=video,publishing
 https://app.openpo.st/mcp?tools=all
 ```
 
-Every tool stays callable by name whether listed or not. You can also build and copy this address under **Settings > You > Developer access**.
+Groups are `core`, `publishing`, `ideas`, `inbox`, `links`, `media`, `video`, `image`, `styles` and `insights`. Build the URL in **Settings → You → Developer access**. Unlisted tools remain callable by name.
 
   </Tab>
   <Tab title="Compact tools">
 
-Use this endpoint when the client has a strict tool or context limit:
+For clients with strict tool or context limits, use this address.
 
 ```text
 https://app.openpo.st/mcp/code
 ```
 
-It exposes a small routing set instead of every operation:
+| Tool                        | Purpose                                                               |
+| --------------------------- | --------------------------------------------------------------------- |
+| `search_operations`         | Find permitted operations, schemas and safety information.            |
+| `query_operation`           | Run a read-only operation.                                            |
+| `execute_operation`         | Make a change or contact an outside service. Requires `mcp:full`.     |
+| `render_scheduler_widget`   | Show OpenPost data in ChatGPT Apps.                                   |
+| `render_local_media_upload` | Open the file picker. Its app-only upload ticket requires `mcp:full`. |
 
-| Tool                        | What it does                                                                                                   | Scope      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------- |
-| `search_operations`         | Finds matching operations and returns their schemas and safety information.                                    | `mcp:read` |
-| `query_operation`           | Runs one read-only operation.                                                                                  | `mcp:read` |
-| `execute_operation`         | Runs an operation that changes state or calls an outside service.                                              | `mcp:full` |
-| `render_scheduler_widget`   | Shows structured OpenPost data in the ChatGPT Apps widget.                                                     | `mcp:read` |
-| `render_local_media_upload` | Opens the device file picker for a workspace. Its one-use upload ticket tool is app-only and needs `mcp:full`. | `mcp:read` |
-
-A read-only connection never receives `execute_operation`, and search results leave out write operations. The server rejects an operation sent through the wrong tool. No model-written code runs.
+Read-only clients see no write operations. OpenPost rejects operations sent through the wrong tool and never runs model-written code.
 
   </Tab>
 </Tabs>
 
-For the full operation list, see the [tool reference](/mcp/mcp-guide/tool-reference).
-
 ### Self-hosted tool mode
 
-Self-hosted operators can set `OPENPOST_MCP_MODE` to control the tool list at `/mcp`:
+Set `OPENPOST_MCP_MODE` to choose what `/mcp` lists.
 
-| Value    | `/mcp` tool list                                                    |
-| -------- | ------------------------------------------------------------------- |
-| `direct` | Everyday core tools plus search, read, and write routing. Default.  |
-| `search` | Compact search, read, and write tools, plus compatible app widgets. |
-| `both`   | Every canonical operation directly plus the compact routing tools.  |
+| Value              | Tools                                          |
+| ------------------ | ---------------------------------------------- |
+| `direct` (default) | Everyday tools plus search, query and execute. |
+| `search`           | Compact tools and compatible app widgets.      |
+| `both`             | All canonical operations and compact tools.    |
 
-`/mcp/code` always uses the compact list. The mode never changes permissions. After changing an endpoint or mode, refresh the server metadata or start a new session, because some clients cache tool definitions.
+`/mcp/code` always uses the compact list. Mode never changes permissions. Refresh client metadata or start a new session after changing modes or endpoints.
 
 ## Sign in
 
-<Steps>
-  <Step title="Add the endpoint to your client.">
-    Use the setup page for your client. Pick the direct endpoint unless the client has a tool limit.
-  </Step>
-  <Step title="Approve access in the browser.">
-    Clients that support OAuth open an OpenPost consent page. Choose the scope and workspace there.
-  </Step>
-  <Step title="Or create a developer token.">
-    If the client cannot use OAuth, open **Settings → You → Developer access**, enter a token name,
-    pick **MCP read-only** or **MCP read and change**, choose **Current workspace** or **All
-    workspaces**, and select **Create token**. Copy it at once. OpenPost shows it only once.
-  </Step>
-</Steps>
+Add the endpoint using [your client's instructions](/mcp). If it supports OAuth, approve the workspace and scope in your browser.
 
-<Callout type="warning" title="Keep tokens out of chats and config files">
-  Store a token in the client's secure authentication settings or an environment variable. Never
-  paste it into a conversation or commit it to a config file.
+Otherwise, open **Settings → You → Developer access**. Name the token, choose **MCP read-only** or **MCP read and change**, then **Current workspace** or **All workspaces**. Select **Create token** and copy it while visible.
+
+<Callout type="warning" title="OpenPost shows the token once">
+  Store it in the client's secure authentication settings or an environment variable. Never paste it
+  into chat or commit it to a config file.
 </Callout>
-
-OpenPost checks scope and workspace access on every call.
 
 ## Choose a scope
 
-| Scope      | Access                                                                                                                                                                            |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mcp:read` | Inspect workspaces, accounts, media, Scratchpad, writing context, posts, schedules, readiness, comments, the Inbox, lifecycle events and open editors. It cannot change anything. |
-| `mcp:full` | Everything in `mcp:read`, plus operations that create, edit, schedule, publish, upload, reply, moderate or edit in an open editor.                                                |
+- `mcp:read` lets the assistant inspect workspace data and open editors. Its only prompt is `review_schedule`.
+- `mcp:full` adds drafting, scheduling, publishing, uploads, replies, moderation and editor changes.
 
-An OAuth request with no scope defaults to `mcp:full`, so ask for `mcp:read` explicitly for reviews and audits. A read-only connection also sees only the `review_schedule` prompt. Bind the connection or token to one workspace when the assistant does not need the others. A workspace-bound token cannot list or target another workspace.
+OAuth defaults to `mcp:full` when the request omits scope. Ask explicitly for `mcp:read` for reviews. Bind access to one workspace to prevent listing or targeting others.
 
 ### Review before publishing
-
-Tell the assistant where to stop, for example:
 
 ```text
 Create an unpublished draft for my review. Do not schedule or publish it.
 ```
 
-Before anything goes out, check the workspace, accounts, text, media and time. A scheduled or queued post is not published. If delivery is partial or fails, ask the assistant to read the post's variants and lifecycle events.
-
-Recent calls appear under **Settings → You → Developer access** in **Recent MCP activity**, with the client, tool, workspace and result.
+Check the workspace, accounts, text, media and time. After publishing, [verify each destination](/automate/api/reliability). **Recent MCP activity** in **Developer access** shows the client, tool, workspace and result.
 
 ## Connect a self-hosted instance
 
-Use remote HTTP when the client can reach your instance. Use the local bridge when only your computer can.
-
 ### Public HTTPS
 
-Replace the Hosted origin with your own and keep the MCP path:
+Cloud clients need a public HTTPS address. Replace the Hosted origin and keep `/mcp` or `/mcp/code`.
 
 ```text
 https://openpost.example.com/mcp
 ```
 
-Use `/mcp/code` for the compact list. Your reverse proxy must serve HTTPS, keep authorization headers, forward POST requests, and expose the `/.well-known/` discovery paths for OAuth clients.
+Your proxy must preserve authorization headers, forward POST requests and expose `/.well-known/` discovery paths for OAuth.
 
 ### Private instance and local bridge
 
+Run the bridge on a computer that can reach OpenPost. Cloud clients cannot reach `localhost` or private LAN addresses.
+
 <Steps>
-  <Step title="Install the CLI and the bridge.">
+  <Step title="Install the CLI and bridge.">
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/getopenpost/openpost/main/scripts/install-cli.sh | sh -s -- --with-mcp
 ```
 
   </Step>
-  <Step title="Sign in to the instance with a named profile.">
+  <Step title="Sign in with a named profile using your instance URL.">
 
 ```sh
 openpost --profile local auth login https://openpost.internal.example
 ```
 
-Replace the URL with your instance's origin.
-
   </Step>
-  <Step title="Point the client at the bridge.">
+  <Step title="Point your client at the bridge.">
 
 ```json
 {
@@ -165,28 +137,18 @@ Replace the URL with your instance's origin.
 }
 ```
 
-Pass `--tools all` or `--tools video,publishing` in `args` to select tool groups through the bridge. The client starts the bridge, which forwards messages to the instance's `/mcp` endpoint using the saved profile.
+The bridge forwards calls to `/mcp` with that profile. Add `--tools all` or `--tools video,publishing` to `args` to choose groups. If needed, use the path from `command -v openpost-mcp`. Give the bridge and remote endpoint different server names.
 
   </Step>
 </Steps>
 
-If the client cannot find the command, use the path from `command -v openpost-mcp`.
-
-<Callout type="note" title="Cloud clients cannot reach localhost">
-  A cloud client cannot use `localhost` or a private LAN address. Give it a public HTTPS origin if
-  it supports remote custom MCP servers. The bridge works only where the process can reach OpenPost.
-  Do not configure the remote endpoint and the bridge under the same server name.
-</Callout>
-
 ## Verify the connection
-
-Ask the assistant:
 
 ```text
 List my OpenPost workspaces.
 ```
 
-Then name one workspace and ask for its schedule without changes. A correct answer confirms the account, workspace and read access.
+Choose a returned workspace and ask for its schedule without changes. Check that the account and schedule match OpenPost.
 
 <WhatsNext>
   <Card

@@ -4,7 +4,7 @@ description: Upload images, video and audio once, find them fast, and reuse them
 icon: FolderOpen
 ---
 
-**Media** holds every file in the workspace: uploads, editor exports, memes, and screenshot images. Upload once, then reuse a file in any post or design.
+Workspace **Media** includes uploads, editor exports, memes and screenshots.
 
 <Screenshot
   src="/docs/assets/screenshots/media-light.webp"
@@ -15,7 +15,7 @@ icon: FolderOpen
 
 ## Upload files
 
-Choose **Add media** in the top corner, or drop files anywhere on the page. Up to 10 files at a time.
+Choose **Add media** or drop up to ten files anywhere on the page.
 
 | File type | Largest upload                        |
 | --------- | ------------------------------------- |
@@ -23,62 +23,42 @@ Choose **Add media** in the top corner, or drop files anywhere on the page. Up t
 | Images    | 50 MB, and at most 64 megapixels each |
 | Audio     | 50 MB                                 |
 
-Networks have their own, usually lower, limits; the composer checks them. See [Media limits](/guides/media-limits).
-
-Videos process after upload and their tile shows progress. If it fails, the tile says **Video processing failed.** with the reason; editors can choose **Try again**. An unreadable image shows **Couldn't process this file. Remove it and upload again.**
+The composer checks separate [network limits](/guides/media-limits). Watch video progress on the tile. Editors can check the reason on a failed tile and choose **Try again**. Remove unreadable images and upload again.
 
 ## Find a file
 
-Type in **Search media**. Long names are shortened on the tile; hover one to see the full name.
+Use **Search media** and hover truncated names to read them. In **View**, choose grid or list and sort by date, name or size.
 
-Choose **View** to narrow and sort the grid:
-
-- **Favorites** or **Unused** files only. Select the heart on a tile to make it a favorite.
-- **Filter media by tag**, or **More filters** for **Type**, **Source**, **Aspect ratio**, **Dimensions**, and a date range.
-- **Sort by** **Newest**, **Oldest**, **Name**, or **Size**, in a **Grid view** or a **List**.
-
-Selecting several tags shows files that have all of them.
+- Select the heart for **Favorites**. **Unused** finds files available for cleanup.
+- **Filter media by tag** requires every selected tag. **More filters** includes type, source, aspect ratio, dimensions and date range.
 
 ## Organize with tags
 
-Choose **New tag** under the search box to create one, or **Manage tags** to rename and delete them. To tag files, choose **Select**, tick the files, and use the selection actions to add tags, favorite them, or move them to Trash.
-
-Deleting a tag leaves its files alone. New uploads are untagged, unless you upload while a tag filter is on.
+Choose **New tag** or **Manage tags** to rename or delete tags without affecting files. Uploads inherit active tag filters. **Select** files to tag, favorite or move them to Trash together.
 
 ## Inspect a file
 
-Select a file to open **Media details**. You can:
+Open **Media details** to add **Tags**, check **Used by** and write **Alt text** for posts that use the image. Choose **Use in post**, **Download**, **Rename** or **Replace file**.
 
-- Write **Alt text**, so screen reader users know what the image shows. Posts that use the file pick it up.
-- Add **Tags**, and see where the file is **Used by**: posts, designs, and templates.
-- **Use in post**, **Download**, **Rename**, or **Replace file**.
-- Choose **Edit image** to open or resume a design. The original file stays in Media. You can also open a video in **Video Editor**.
-- **Edit a copy** of a meme or screenshot image, to change its fields and make a new version.
-
-To make a square photo, open the photo’s **⋯** menu in the library and choose **Crop**. Select **Square · 1:1**, position the frame, then choose **Apply crop**. For a single photo that fills the page, the page fits the crop. In a layered design, only the image layer changes.
+- **Edit image** starts or resumes a design while preserving the original. Videos open in **Video Editor**.
+- **Edit a copy** creates a new meme or screenshot from its saved fields.
+- For a square photo, choose **⋯ → Crop → Square · 1:1**, position the frame and **Apply crop**. A page filled by one photo fits the crop. Layered designs change only the image layer.
 
 ## Add media to a post
 
-In the composer, choose the image button under the text and pick **Library**. See [Write a post](/guides/publishing#add-media) for every source.
-
-When writing help is set up, OpenPost suggests alt text for an attached image that has none, using a small thumbnail and the post text. It never overwrites alt text you wrote or blocks the attachment. Read the suggestion before you publish.
+[Attach a library file in the composer](/guides/publishing#add-media). With writing help, review suggested alt text before publishing. Suggestions use a thumbnail and post text, never overwrite existing descriptions and never block attachment.
 
 ## Trash and cleanup
 
-**Trash** keeps deleted files for seven days, with the date each one will go. Choose **Restore** to bring one back.
+**Trash** lists removal dates and offers **Restore** for seven days. Check **Used by** before deleting. Posts, designs, templates and brand items block deletion.
 
-A file cannot be deleted while a post, design, template, or brand item uses it. **Used by** in its details shows what to change first.
+**Temporary** files belong to a post without being saved to the library. Unused files move to Trash after 14 days. Videos move there after all destinations publish. Pictures stay while displayed. Favorites, tagged files, brand assets and files in drafts or scheduled posts stay.
 
-**Temporary** holds files you attached to one post without saving them to the library. OpenPost moves them to Trash after 14 days without use, and moves videos there once the post has published everywhere. A picture stays for as long as a post shows it. Favorites, tagged files, brand files, and anything a draft or scheduled post still uses stay put.
-
-Uploads, exports, edited copies, brand files, and custom fonts count toward the workspace's storage. Hidden design previews do not.
+Storage counts uploads, exports, edited copies, brand files and custom fonts. Hidden previews are excluded.
 
 ## If something goes wrong
 
-- **If an upload is refused,** check its size against the table above. For a long video, export a smaller file from the [Video Editor](/video-editor).
-- **If a video stays on processing,** wait a minute, then reload.
-- **If a network rejects a file the library accepted,** it is outside that network's limits. See [Media limits](/guides/media-limits).
-- **If you cannot delete a file,** open its details and check **Used by**.
+Compare refused uploads with the table or [export a smaller video](/video-editor). For stalled processing, reload after a minute. If only a network refuses the file, check its [media limits](/guides/media-limits).
 
 <WhatsNext>
   <Card href="/guides/media-limits" title="Media limits" description="What each network accepts." />

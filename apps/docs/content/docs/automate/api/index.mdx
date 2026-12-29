@@ -6,20 +6,12 @@ icon: FileCode
 
 <BeforeYouStart>
 
-- An OpenPost account, Hosted or self-hosted
-- `curl`, or any HTTP client
+- An OpenPost account on Hosted or a self-hosted instance
+- `curl` or another HTTP client
 
 </BeforeYouStart>
 
-Hosted base URL:
-
-```text
-https://app.openpo.st/api/v1
-```
-
-For self-hosting, append `/api/v1` to your public address. Use the API from any language, or for an operation the SDK lacks.
-
-Use this prompt to have a coding agent write the client in your project's language and stop before publishing or scheduling a real post.
+Give this prompt to a coding agent to add a client in your project's language.
 
 <AgentPrompt>
 
@@ -46,13 +38,21 @@ Stop there. Do not publish or schedule a real post with my credentials until I a
 
 ## Make your first request
 
+Use the Hosted base URL below. For self-hosting, append `/api/v1` to your public HTTPS address.
+
+```text
+https://app.openpo.st/api/v1
+```
+
 <Steps>
   <Step title="Create a token.">
-    Open **Settings → You → Developer access**, name the token, and choose its access level. Pick **REST API read-only** (`api:read`) for reads or **REST API read and change** (`api:write`) for changes. Copy the token when it appears. It is shown once.
+    Open **Settings → You → Developer access**. Name the token, choose a workspace and set an
+    expiry. Use **REST API read-only** (`api:read`) for reads or **REST API read and change**
+    (`api:write`) for changes. Copy the token now. OpenPost shows it once.
   </Step>
-  <Step title="Send it as a bearer token.">
+  <Step title="Send a bearer token.">
 
-Set `OPENPOST_TOKEN` to the token you copied. For self-hosting, replace the host before running the request.
+Load `OPENPOST_TOKEN` from your secret store. Replace the host if you self-host.
 
 ```sh
 curl https://app.openpo.st/api/v1/workspaces \
@@ -61,43 +61,35 @@ curl https://app.openpo.st/api/v1/workspaces \
 ```
 
   </Step>
-  <Step title="Pick a workspace.">
-    Use an ID from the response wherever an operation asks for `workspace_id`. A workspace-bound token cannot reach another workspace.
+  <Step title="Choose a workspace.">
+    Use a returned ID for `workspace_id`. A workspace-bound token can access only that workspace.
   </Step>
 </Steps>
 
 ## Choose token expiry
 
-Tokens expire after 90 days unless you choose otherwise. The **Expiration** menu in **Settings → You → Developer access** offers 30 days, 90 days, 1 year, a custom date, or **Never**.
+**Expiration** offers 30 days, 90 days, 1 year, a custom date or **Never**. For `POST /api-tokens`, choose one option.
 
-| Choice  | `POST /api-tokens` field       | Result                                                |
-| ------- | ------------------------------ | ----------------------------------------------------- |
-| Default | `expires_at` omitted or `null` | Expires after 90 days                                 |
-| Date    | `expires_at`                   | Expires then. The latest allowed date is one year out |
-| Never   | `never_expires: true`          | Works until you revoke it                             |
+| Choice  | Request                          | Expiry              |
+| ------- | -------------------------------- | ------------------- |
+| Default | Omit `expires_at` or send `null` | 90 days             |
+| Date    | Set `expires_at`                 | Up to one year away |
+| Never   | Set `never_expires: true`        | On revocation       |
 
-Send either `expires_at` or `never_expires`, not both. A request with both fails with `400`.
-
-<Callout type="warning" title="A token that never expires is a standing key">
-  Anyone who gets it keeps access until you revoke it in **Settings → You → Developer access**.
-  Prefer a date, limit the token to one workspace, and store it in a secret manager. If your
-  organization sets a maximum token lifetime, that limit replaces **Never**.
-</Callout>
-
-Expired and revoked tokens fail with `401`. `openpost auth token list` shows a token without an expiry as `never`.
+Sending both fields returns `400`. An organization lifetime limit overrides **Never**. The CLI shows non-expiring tokens as `never` in `openpost auth token list`.
 
 ## Store credentials
 
-- Put tokens in your platform's secret store, not in source code or command history.
-- Keep Hosted and self-hosted tokens separate.
-- Revoke a token when its integration stops running.
-- Use HTTPS for every remote instance.
+<Callout type="warning" title="Limit the impact of a leaked token">
+  Use one expiring token per integration and restrict it to one workspace. Keep Hosted and
+  self-hosted tokens separate. Keep secrets out of source code and shell history.
+</Callout>
 
-For what `401` and `403` mean, see [errors by status](/automate/api/reliability#handle-errors-by-status).
+Revoke unused tokens in **Developer access**. Expired and revoked tokens return `401`. See [errors by status](/automate/api/reliability#handle-errors-by-status) for access failures.
 
 ## Use the API reference
 
-The [API reference](/api-reference) lists every path, body, response, and header. Download the contract from [`/openapi.json`](/openapi.json) to generate a client.
+Check paths, headers, request bodies and responses in the [API reference](/api-reference). Download [the OpenAPI contract](/openapi.json) to generate a client.
 
 <WhatsNext>
   <Card

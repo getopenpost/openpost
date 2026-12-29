@@ -4,7 +4,7 @@ description: Apply looks, balance exposure and white balance, grade with wheels 
 icon: Palette
 ---
 
-Open the **Color** page from the header's **Edit / Color** switch, from the inspector's **Open color page** button, or by pressing <Kbd>Alt</Kbd>+<Kbd>2</Kbd>. Press <Kbd>Esc</Kbd> (or <Kbd>Alt</Kbd>+<Kbd>1</Kbd>) to return to **Edit**.
+Choose **Color** in the header, **Open color page** in the inspector or <Kbd>Alt</Kbd>+<Kbd>2</Kbd>. Return to **Edit** with <Kbd>Esc</Kbd> or <Kbd>Alt</Kbd>+<Kbd>1</Kbd>.
 
 <Screenshot
   src="/docs/assets/screenshots/video-color-light.webp"
@@ -15,65 +15,48 @@ Open the **Color** page from the header's **Edit / Color** switch, from the insp
 
 ## Start with a built-in look
 
-Open **Looks** in the Color dock header to apply one of five built-in starting points to the selected clip:
-
-- **Original**: resets to the ungraded clip.
-- **Crisp**: subtle contrast and clarity boost for talking-head footage.
-- **Warm**: gently warms skin tones and highlights.
-- **Cool**: shifts the image toward a cooler neutral tone.
-- **Mono**: clean black-and-white grade.
-
-Save your own finished grades in the same **Looks** popover under **Save look**, so you can reuse your brand grade across future videos.
+In **Looks**, try **Crisp** for contrast and clarity, **Warm** for skin tones and highlights, **Cool** for cooler neutrals or **Mono** for black and white. **Original** clears the grade. Choose **Save look** to reuse your adjustments.
 
 ## Grade a clip step by step
 
-The Color page opens with the clip under the playhead selected. Use the clip strip across the middle to jump between clips or <Kbd>Shift</Kbd>-click several clips to paste a grade across all of them at once.
+Color selects the clip under the playhead. Switch in the clip strip or <Kbd>Shift</Kbd>-click several targets before pasting a grade.
 
 <Steps>
   <Step title="Balance exposure and white balance in Primaries.">
-    Use **Auto balance** or the **White balance**, **Black point**, and **White point** eyedroppers
-    to sample neutral surfaces right from the preview. Adjust **Temperature**, **Tint**,
-    **Exposure**, **Contrast**, **Pivot**, and **Saturation** with their sliders or numeric fields.
-    Use the four color wheels (**Lift**, **Gamma**, **Gain**, **Offset**) to tint shadows, midtones,
-    and highlights.
+    Choose **Auto balance** or sample neutral areas with **White balance**, **Black point** and
+    **White point**. Adjust temperature, tint, exposure, contrast, pivot and saturation. Use
+    **Lift**, **Gamma**, **Gain** and **Offset** to tint tonal ranges or the whole picture.
   </Step>
-  <Step title="Shape contrast and color with Curves.">
-    Switch to **Curves** for RGB tone curves and Hue vs Hue, Hue vs Saturation, or Luma vs
-    Saturation adjustments.
+  <Step title="Shape contrast and color in Curves.">
+    Adjust RGB, Hue vs Hue, Hue vs Saturation or Luma vs Saturation.
   </Step>
-  <Step title="Isolate a color or region (optional).">
-    Use **Secondary** to target one hue, saturation, or brightness range (for example, warming skin
-    tones without shifting the background), or open **Window** to restrict a grade to a feathered
-    shape mask drawn directly on the preview.
+  <Step title="Isolate a color or region if needed.">
+    **Secondary** limits changes by hue, saturation or brightness. In **Window**, draw a feathered
+    mask on the preview.
   </Step>
-  <Step title="Compare before and after.">
-    Use **Before**, **After**, or **Split** above the viewer to compare your grade against the
-    original clip, and drag the split line across the frame.
+  <Step title="Compare Before and After.">
+    Choose **Split** and drag the dividing line across the frame.
   </Step>
 </Steps>
 
 ## Check levels with scopes
 
-Toggle the **Scopes** column beside the viewer to monitor brightness and color objectively (Waveform, Parade, Vectorscope, and Histogram). Drag the border between the viewer and scopes to resize the column.
+Open **Scopes** for Waveform, Parade, Vectorscope and Histogram. Drag the viewer border to resize.
 
 ## Copy a grade, match cameras, or grade the whole video
 
-- **Match color between cameras**: select one or more clips, open **Match color** in the Color dock header, choose a reference clip (whole clip or playhead frame) and strength, and click **Apply**. You can also select two or more clips on the timeline, open the clip menu, and choose **Color > Match color to first clip**, or show the camera you like and click **Match others to Camera 1** (its name) in the **Cameras** panel to match every other camera of the group, and all shots already cut from them, in one undo step. OpenPost analyzes unclipped pixels in linear working space (preferring neutral and skin areas when clear), groups clips from the same camera source so each camera gets one correction, and writes ordinary Primaries sliders you can keep editing.
-- **Auto balance**: click **Auto balance** in Primaries (or **Color > Auto balance** in the clip menu) to compute linear-space exposure and white balance automatically.
-- **Copy and paste between clips**: select a graded clip, choose **Copy grade** in the dock header, select one or more clips in the clip strip, and choose **Paste grade**.
-- **Grade every shot of one camera**: select one shot and click **All shots of Camera 2** (its name) in the dock header. What you change next applies to all of them.
-- **Grade the whole sequence**: switch the dock target to **Whole video** to apply one finishing grade over every clip at once.
-- **Animate a grade**: toggle **Keyframes** in the dock header to open the shared keyframe editor beside the grading controls and animate color changes over time.
+- To match clips, select targets, open **Match color**, choose a reference clip or playhead frame, set strength and choose **Apply**. On the timeline select multiple clips and choose **Color → Match color to first clip**.
+- In **Cameras**, display your reference and choose **Match others to Camera 1** using its name. One undo reverses the match across cameras and existing cuts. Matching favors unclipped neutral and skin areas and gives each source one editable Primaries correction.
+- For an exact copy, choose **Copy grade**, select targets and **Paste grade**.
+- Choose **All shots of Camera 2** for one camera or **Whole video** for a finishing grade. Enable **Keyframes** to vary the grade over time.
 
 ## Phone HDR footage (HLG and PQ)
 
-Clips recorded in HLG, PQ, or iPhone Dolby Vision are labeled as **HDR** in **Media info**. Direct cuts of homogeneous HDR clips copy fast and stay HDR with their colour tags intact. When an HDR clip is edited or combined with SDR footage, OpenPost converts it to BT.709 SDR using one shared luminance-preserving curve across thumbnails, filmstrips, paused preview, stills, proxies, and export. Dolby Vision Profile 5 files are marked unsupported rather than shown with incorrect colors.
+**Media info** labels HLG, PQ and iPhone Dolby Vision as **HDR**. Direct cuts between matching HDR sources retain HDR and color tags. Edits or mixed SDR footage convert to BT.709 SDR with consistent brightness mapping across previews, stills, proxies and exports. Dolby Vision Profile 5 is unsupported.
 
 ## If something goes wrong
 
-- **If the Color page shows nothing to grade,** move the playhead over a visual clip or click a tile in the clip strip.
-- **If scopes appear empty,** check that a visual frame is visible at the playhead and that your browser supports GPU rendering or fallback scope readback.
-- **If a clip looks over-corrected after trying several sliders,** click the **Reset** arrow beside any parameter, or apply **Original** from **Looks**.
+Select a visual clip and move the playhead over it. Empty scopes also require checking browser GPU or fallback readback support. For excessive correction, **Reset** individual controls or choose **Looks → Original**.
 
 <WhatsNext>
   <Card

@@ -248,7 +248,7 @@ jobs:
           go: "true"
           install: "false"
       - id: golangci
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         continue-on-error: true
         with:
           version: v2.15.0
@@ -315,7 +315,7 @@ jobs:
           OPENPOST_GO_COVERAGE_FILE: ${{ github.event_name == 'schedule' && 'coverage.out' || '' }}
         run: bun run test -- backend
       - if: github.event_name == 'schedule'
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: apps/server/coverage.out
           fail_ci_if_error: false

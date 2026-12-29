@@ -6,15 +6,42 @@ import (
 	"image/draw"
 )
 
+// captionScratch reuses glyph and coverage buffers across lines of a caption
+// to avoid allocating fresh RGBA and Alpha images for every line.
+type captionScratch struct {
+	glyphPix []uint8
+	covPix   []uint8
+}
+
 // captionLine is one caption line rasterized once, in its fill color with
 // full alpha, into a buffer positioned at Min on the caption layer.
 type captionLine struct {
-	glyphs *image.RGBA
-	at     image.Point
+	glyphs   *image.RGBA
+	coverage *image.Alpha
+	at       image.Point
 }
 
-func newCaptionLine(bounds image.Rectangle) captionLine {
-	return captionLine{glyphs: image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy())), at: bounds.Min}
+func (s *captionScratch) line(bounds image.Rectangle) captionLine {
+	w, h := bounds.Dx(), bounds.Dy()
+	rgbaSize := w * h * 4
+	if cap(s.glyphPix) < rgbaSize {
+		s.glyphPix = make([]uint8, rgbaSize)
+	}
+	glyphPix := s.glyphPix[:rgbaSize]
+	clear(glyphPix)
+
+	alphaSize := w * h
+	if cap(s.covPix) < alphaSize {
+		s.covPix = make([]uint8, alphaSize)
+	}
+	covPix := s.covPix[:alphaSize]
+
+	rect := image.Rect(0, 0, w, h)
+	return captionLine{
+		glyphs:   &image.RGBA{Pix: glyphPix, Stride: w * 4, Rect: rect},
+		coverage: &image.Alpha{Pix: covPix, Stride: w, Rect: rect},
+		at:       bounds.Min,
+	}
 }
 
 // composite paints the stroke through the line's coverage at every integer
@@ -23,11 +50,16 @@ func newCaptionLine(bounds image.Rectangle) captionLine {
 // rasterizing the glyphs only once.
 func (line captionLine) composite(layer *image.RGBA, radius int, stroke, fill color.Color) {
 	bounds := line.glyphs.Bounds().Add(line.at)
-	coverage := image.NewAlpha(line.glyphs.Bounds())
-	for i := 3; i < len(line.glyphs.Pix); i += 4 {
-		coverage.Pix[i/4] = line.glyphs.Pix[i]
-	}
 	if _, _, _, a := stroke.RGBA(); a > 0 && radius > 0 {
+		coverage := line.coverage
+		if coverage == nil {
+			coverage = image.NewAlpha(line.glyphs.Bounds())
+		}
+		pix := line.glyphs.Pix
+		cov := coverage.Pix
+		for i, j := 3, 0; i < len(pix); i, j = i+4, j+1 {
+			cov[j] = pix[i]
+		}
 		source := image.NewUniform(stroke)
 		for dy := -radius; dy <= radius; dy++ {
 			for dx := -radius; dx <= radius; dx++ {

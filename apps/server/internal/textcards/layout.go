@@ -98,6 +98,10 @@ func Layout(body, outputProfile string) ([]Page, error) {
 	if err != nil {
 		return nil, err
 	}
+	return layoutWithFaces(body, outputProfile, faces)
+}
+
+func layoutWithFaces(body, outputProfile string, faces fontMap) ([]Page, error) {
 	height := Height(outputProfile)
 	available := height - 460
 	paragraphs := splitParagraphs(strings.TrimSpace(body))

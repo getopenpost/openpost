@@ -1,6 +1,8 @@
 package memes
 
 import (
+	"context"
+	"image/color"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -42,4 +44,49 @@ func TestBuiltinMaxGIFFramesIsTwenty(t *testing.T) {
 	require.Len(t, frames2, 10)
 	framesExact := selectedBuiltinGIFFrames(20)
 	require.Len(t, framesExact, 20)
+}
+
+func TestParseBuiltinColorAndStrokeHex(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, color.NRGBA{R: 0, G: 0, B: 0, A: 255}, parseBuiltinColor("black"))
+	require.Equal(t, color.NRGBA{R: 0x1a, G: 0x2b, B: 0x3c, A: 255}, parseBuiltinColor("#1A2b3c"))
+	require.Equal(t, color.NRGBA{R: 0x1a, G: 0x2b, B: 0x3c, A: 0x80}, parseBuiltinColor("#1a2b3c80"))
+	require.Equal(t, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, parseBuiltinColor("#zzzzzz"))
+	require.Equal(t, color.NRGBA{R: 255, G: 255, B: 255, A: 255}, parseBuiltinColor("#12345g78"))
+
+	w, stroke := builtinStrokeForField("#ffffff40", 36)
+	require.Equal(t, 1, w)
+	require.Equal(t, color.NRGBA{R: 0, G: 0, B: 0, A: 0x40}, stroke)
+}
+
+func TestBuiltinCachedBaseTemplateIsNeverMutatedAcrossRenders(t *testing.T) {
+	t.Parallel()
+
+	provider, err := NewBuiltinProvider()
+	require.NoError(t, err)
+
+	first, err := provider.Render(context.Background(), RenderRequest{
+		TemplateID: "drake",
+		Text:       []string{"First caption", "Second caption"},
+		Extension:  "png",
+	})
+	require.NoError(t, err)
+
+	blank, err := provider.Render(context.Background(), RenderRequest{
+		TemplateID: "drake",
+		Text:       []string{"", ""},
+		Extension:  "png",
+	})
+	require.NoError(t, err)
+
+	again, err := provider.Render(context.Background(), RenderRequest{
+		TemplateID: "drake",
+		Text:       []string{"First caption", "Second caption"},
+		Extension:  "png",
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, first.Data, again.Data, "repeated renders of the same caption must be identical")
+	require.NotEqual(t, first.Data, blank.Data, "cached base template must not retain captions from earlier renders")
 }

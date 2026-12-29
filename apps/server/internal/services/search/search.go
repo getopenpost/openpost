@@ -16,6 +16,7 @@ import (
 
 	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
+	"golang.org/x/sync/errgroup"
 )
 
 type Kind string
@@ -171,35 +172,94 @@ func (s *Service) Search(ctx context.Context, access Access, query Query) (Findi
 // Renditions names the networks' copies of a found post, to read its results.
 func (r Finding) Renditions() map[string]string { return r.renditions }
 
-type reader func(context.Context, Access, Query) ([]candidate, error)
+const searchFanoutLimit = 4
+
+func (s *Service) readKind(ctx context.Context, kind Kind, access Access, query Query) ([]candidate, error) {
+	switch kind {
+	case KindPost:
+		return s.posts(ctx, access, query)
+	case KindMessage:
+		return s.messages(ctx, access, query)
+	case KindNote:
+		return s.notes(ctx, access, query)
+	case KindLink:
+		return s.links(ctx, access, query)
+	case KindMedia:
+		return s.media(ctx, access, query)
+	case KindAccount:
+		return s.accounts(ctx, access, query)
+	default:
+		return nil, nil
+	}
+}
+
+func (s *Service) groupForKind(ctx context.Context, kind Kind, access Access, query Query, terms textsearch.Terms, now time.Time) (FindingGroup, bool, error) {
+	candidates, err := s.readKind(ctx, kind, access, query)
+	if err != nil {
+		return FindingGroup{}, false, fmt.Errorf("search %s: %w", kind, err)
+	}
+	group := FindingGroup{Kind: kind, More: len(candidates) > CandidateLimit}
+	for _, item := range candidates[:min(len(candidates), CandidateLimit)] {
+		if result, found := item.answer(terms, now); found {
+			group.Results = append(group.Results, result)
+		}
+	}
+	if len(group.Results) == 0 {
+		return FindingGroup{}, false, nil
+	}
+	group.Total = len(group.Results)
+	slices.SortStableFunc(group.Results, order(query.Sort))
+	group.Results = group.Results[:min(len(group.Results), limitOr(query.Limit))]
+	return group, true, nil
+}
 
 func (s *Service) groups(ctx context.Context, access Access, query Query, terms textsearch.Terms) ([]FindingGroup, error) {
-	readers := map[Kind]reader{
-		KindPost: s.posts, KindMessage: s.messages, KindNote: s.notes,
-		KindLink: s.links, KindMedia: s.media, KindAccount: s.accounts,
-	}
-	groups := []FindingGroup{}
+	active := make([]Kind, 0, len(Kinds))
 	for _, kind := range Kinds {
 		if (len(query.Kinds) > 0 && !slices.Contains(query.Kinds, kind)) || !readable(access, query, kind) {
 			continue
 		}
-		candidates, err := readers[kind](ctx, access, query)
+		active = append(active, kind)
+	}
+	if len(active) == 0 {
+		return []FindingGroup{}, nil
+	}
+	now := s.now()
+	if len(active) == 1 {
+		group, ok, err := s.groupForKind(ctx, active[0], access, query, terms, now)
 		if err != nil {
-			return nil, fmt.Errorf("search %s: %w", kind, err)
+			return nil, err
 		}
-		group := FindingGroup{Kind: kind, More: len(candidates) > CandidateLimit}
-		for _, item := range candidates[:min(len(candidates), CandidateLimit)] {
-			if result, found := item.answer(terms, s.now()); found {
-				group.Results = append(group.Results, result)
+		if !ok {
+			return []FindingGroup{}, nil
+		}
+		return []FindingGroup{group}, nil
+	}
+
+	slotGroups := make([]FindingGroup, len(active))
+	slotOK := make([]bool, len(active))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(searchFanoutLimit)
+	for i, kind := range active {
+		g.Go(func() error {
+			group, ok, err := s.groupForKind(gctx, kind, access, query, terms, now)
+			if err != nil {
+				return err
 			}
+			slotGroups[i] = group
+			slotOK[i] = ok
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
+	groups := make([]FindingGroup, 0, len(active))
+	for i := range active {
+		if slotOK[i] {
+			groups = append(groups, slotGroups[i])
 		}
-		if len(group.Results) == 0 {
-			continue
-		}
-		group.Total = len(group.Results)
-		slices.SortStableFunc(group.Results, order(query.Sort))
-		group.Results = group.Results[:min(len(group.Results), limitOr(query.Limit))]
-		groups = append(groups, group)
 	}
 	slices.SortStableFunc(groups, func(a, b FindingGroup) int { return order(query.Sort)(a.Results[0], b.Results[0]) })
 	return groups, nil

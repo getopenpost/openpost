@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -101,17 +102,25 @@ type builtinSemanticRecord struct {
 }
 
 // BuiltinProvider renders the pinned OpenPost catalog entirely in-process.
-// Its state is immutable after construction and safe for concurrent use.
+// Its catalog and font tables are immutable after construction and its asset
+// caches are safe for concurrent use (cached images are read-only and cloned
+// before each render).
 type BuiltinProvider struct {
-	files        fs.FS
-	manifest     builtinManifest
-	byID         map[string]builtinTemplateManifest
-	templates    []Template
-	refreshedAt  time.Time
-	revision     string
-	fonts        map[string]*sfnt.Font
-	shapingFonts map[string]*textfont.Font
+	files         fs.FS
+	manifest      builtinManifest
+	byID          map[string]builtinTemplateManifest
+	templates     []Template
+	refreshedAt   time.Time
+	revision      string
+	fonts         map[string]*sfnt.Font
+	shapingFonts  map[string]*textfont.Font
+	decodedAssets sync.Map // assetPath -> read-only image.Image
+	resizedAssets sync.Map // assetPath -> read-only cachedStaticCanvas at builtinRenderHeight
 }
+
+var loadEmbeddedBuiltinFontSet = sync.OnceValues(func() (builtinFontSet, error) {
+	return loadBuiltinFontSet(builtinCatalogFS)
+})
 
 func NewBuiltinProvider() (*BuiltinProvider, error) {
 	data, err := builtinCatalogFS.ReadFile(builtinCatalogManifest)
@@ -136,7 +145,7 @@ func NewBuiltinProvider() (*BuiltinProvider, error) {
 	if len(semantics) != len(manifest.Templates) {
 		return nil, fmt.Errorf("built-in meme semantics cover %d of %d templates", len(semantics), len(manifest.Templates))
 	}
-	fonts, err := loadBuiltinFontSet(builtinCatalogFS)
+	fonts, err := loadEmbeddedBuiltinFontSet()
 	if err != nil {
 		return nil, err
 	}

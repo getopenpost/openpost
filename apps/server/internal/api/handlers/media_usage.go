@@ -265,6 +265,40 @@ func (h *MediaHandler) nonPublicationMediaUsage(ctx context.Context, workspaceID
 	return usage, nil
 }
 
+const (
+	maxMediaMetadataIDs    = 200
+	maxMediaMetadataIDsRaw = 32 * 1024
+)
+
+func parseMediaMetadataIDs(raw string) ([]string, string) {
+	if len(raw) > maxMediaMetadataIDsRaw {
+		return nil, "media_ids exceeds maximum allowed size"
+	}
+	mediaIDs := make([]string, 0, min(strings.Count(raw, ",")+1, maxMediaMetadataIDs))
+	seen := make(map[string]struct{})
+	count := 0
+	for rest := raw; ; {
+		part, after, found := strings.Cut(rest, ",")
+		id := strings.TrimSpace(part)
+		if id == "" {
+			return nil, "media_ids must not contain empty values"
+		}
+		count++
+		if count > maxMediaMetadataIDs {
+			return nil, "media_ids must not exceed 200 items"
+		}
+		if _, dup := seen[id]; !dup {
+			seen[id] = struct{}{}
+			mediaIDs = append(mediaIDs, id)
+		}
+		if !found {
+			break
+		}
+		rest = after
+	}
+	return mediaIDs, ""
+}
+
 func (h *MediaHandler) mediaMetadata(c echo.Context) error {
 	userID := c.Get(string(middleware.UserIDKey)).(string)
 
@@ -278,12 +312,9 @@ func (h *MediaHandler) mediaMetadata(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]interface{}{"media": []MediaMetadataItem{}})
 	}
 
-	mediaIDs := strings.Split(mediaIDsRaw, ",")
-	for i := range mediaIDs {
-		mediaIDs[i] = strings.TrimSpace(mediaIDs[i])
-		if mediaIDs[i] == "" {
-			return writeProblem(c, http.StatusBadRequest, "", "media_ids must not contain empty values")
-		}
+	mediaIDs, problem := parseMediaMetadataIDs(mediaIDsRaw)
+	if problem != "" {
+		return writeProblem(c, http.StatusBadRequest, "", problem)
 	}
 
 	if err := requireWorkspaceLevel(c.Request().Context(), h.db, workspaceID, userID, workspaceaccess.LevelRead); err != nil {

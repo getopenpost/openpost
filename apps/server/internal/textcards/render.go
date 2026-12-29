@@ -34,7 +34,14 @@ type Image struct {
 const avatarSize = 78
 
 func Render(ctx context.Context, body, outputProfile string, style Style, identity Identity, avatar image.Image, attachments int) ([]Image, error) {
-	pages, err := Layout(body, outputProfile)
+	if err := ValidateText(body); err != nil {
+		return nil, err
+	}
+	faces, err := newFaces()
+	if err != nil {
+		return nil, err
+	}
+	pages, err := layoutWithFaces(body, outputProfile, faces)
 	if err != nil {
 		return nil, err
 	}
@@ -43,6 +50,13 @@ func Render(ctx context.Context, body, outputProfile string, style Style, identi
 	}
 	if avatar != nil {
 		avatar = imagethumbnail.Square(avatar, avatarSize)
+	}
+	if len(pages) == 1 {
+		img, err := renderPageWithFaces(pages, 0, faces, false, style, identity, avatar, attachments)
+		if err != nil {
+			return nil, err
+		}
+		return []Image{img}, nil
 	}
 	// Pages are independent and JPEG encoding is single threaded, so a
 	// carousel renders its pages concurrently. Faces are not safe for
@@ -75,8 +89,14 @@ func renderPage(pages []Page, index int, style Style, identity Identity, avatar 
 	if err != nil {
 		return Image{}, err
 	}
+	return renderPageWithFaces(pages, index, faces, true, style, identity, avatar, attachments)
+}
+
+func renderPageWithFaces(pages []Page, index int, faces fontMap, rebind bool, style Style, identity Identity, avatar image.Image, attachments int) (Image, error) {
 	page := pages[index]
-	page.lines = faces.rebind(page.lines)
+	if rebind {
+		page.lines = faces.rebind(page.lines)
+	}
 	// Opaque RGBA keeps golang.org/x/image/vector, image/draw and the JPEG
 	// encoder on their RGBA fast paths. NRGBA fell back to per-pixel
 	// interface calls and made one card cost most of a second.
@@ -173,7 +193,10 @@ func ellipsizeLabel(value string, faces fontMap, size, width int) string {
 // so drawing straight onto the page cleared and scanned the whole page for
 // each word. Bitmap glyphs use absolute coordinates, so the buffer always
 // starts at the origin instead of being a sub-image of the page.
-type lineBuffer struct{ pix []uint8 }
+type lineBuffer struct {
+	pix      []uint8
+	renderer textrender.Renderer
+}
 
 func (b *lineBuffer) image(width, height int) *image.RGBA {
 	size := width * height * 4
@@ -204,13 +227,12 @@ func drawLine(canvas *image.RGBA, text *lineBuffer, item line, x, y, width int, 
 		return
 	}
 	buffer := text.image(bounds.Dx(), bounds.Dy())
-	var renderer textrender.Renderer
-	renderer.Color = ink
+	text.renderer.Color = ink
+	text.renderer.PixScale = 1
 	local := x - bounds.Min.X
 	for _, run := range item.runs {
-		renderer.FontSize = float32(run.Size) / 64
-		renderer.PixScale = 1
-		local = renderer.DrawShapedRunAt(run, buffer, local, y-bounds.Min.Y)
+		text.renderer.FontSize = float32(run.Size) / 64
+		local = text.renderer.DrawShapedRunAt(run, buffer, local, y-bounds.Min.Y)
 	}
 	draw.Draw(canvas, bounds, buffer, image.Point{}, draw.Over)
 }
@@ -349,15 +371,16 @@ func visibleBands(region, inner image.Rectangle) []image.Rectangle {
 }
 
 func paintArrow(canvas *image.RGBA, x, y int, ink color.NRGBA) {
+	c := color.RGBAModel.Convert(ink).(color.RGBA)
 	for dx := 0; dx < 34; dx++ {
 		for d := -2; d <= 2; d++ {
-			canvas.Set(x+dx, y+d, ink)
+			canvas.SetRGBA(x+dx, y+d, c)
 		}
 	}
 	for i := 0; i < 14; i++ {
 		for d := -2; d <= 2; d++ {
-			canvas.Set(x+33-i, y-i+d, ink)
-			canvas.Set(x+33-i, y+i+d, ink)
+			canvas.SetRGBA(x+33-i, y-i+d, c)
+			canvas.SetRGBA(x+33-i, y+i+d, c)
 		}
 	}
 }

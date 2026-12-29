@@ -16,6 +16,7 @@ import (
 	textrender "github.com/go-text/render"
 	textfont "github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/shaping"
+	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 )
 
@@ -46,12 +47,13 @@ func loadBuiltinShapingFonts(files fs.FS) (map[string]*textfont.Font, error) {
 
 func (p *BuiltinProvider) captionNeedsShaping(name, value string) bool {
 	preferred := p.builtinFont(name, value)
+	var buf sfnt.Buffer
 	for _, r := range value {
 		// Preserve established Latin layout, but shape complex scripts and missing glyphs.
 		if unicode.Is(unicode.Arabic, r) || unicode.Is(unicode.Hebrew, r) || unicode.Is(unicode.Mn, r) || r == '\u200d' {
 			return true
 		}
-		glyph, err := preferred.GlyphIndex(nil, r)
+		glyph, err := preferred.GlyphIndex(&buf, r)
 		if err != nil || glyph == 0 && !unicode.IsSpace(r) {
 			return true
 		}
@@ -94,15 +96,13 @@ type shapedCaptionLine struct {
 	width, ascent, descent int
 }
 
-func shapeCaptionLine(value string, faces captionFontMap, size int) shapedCaptionLine {
+func shapeCaptionLine(value string, faces captionFontMap, size int, segmenter *shaping.Segmenter, shaper *shaping.HarfbuzzShaper) shapedCaptionLine {
 	if value == "" {
 		return shapedCaptionLine{ascent: size}
 	}
 	text := []rune(value)
 	input := shaping.Input{Text: text, RunEnd: len(text), Size: fixed.I(size)}
-	var segmenter shaping.Segmenter
 	inputs := segmenter.Split(input, faces)
-	var shaper shaping.HarfbuzzShaper
 	runs := make(shaping.Line, len(inputs))
 	for i, input := range inputs {
 		runs[i] = shaper.Shape(input)
@@ -129,17 +129,23 @@ type shapedCaptionLayout struct {
 func fitShapedCaption(value string, faces captionFontMap, width, height, maxSize int, colorName string) (shapedCaptionLayout, error) {
 	candidates := [][]string{strings.Split(value, "\n")}
 	if !strings.Contains(value, "\n") {
-		candidates = append(candidates, splitBuiltinCaptionTwo(value), splitBuiltinCaptionThree(value))
+		two := splitBuiltinCaptionTwo(value)
+		if len(two) != 1 || two[0] != value {
+			candidates = append(candidates, two)
+		}
+		candidates = append(candidates, splitBuiltinCaptionThree(value))
 	}
+	var segmenter shaping.Segmenter
+	var shaper shaping.HarfbuzzShaper
 	var lines []shapedCaptionLine
 	bestSize, totalHeight := 0, 0
 	for _, candidate := range candidates {
-		for size := max(7, maxSize); size >= 7; size-- {
+		for size := max(7, maxSize); size >= 7 && size > bestSize; size-- {
 			shaped := make([]shapedCaptionLine, len(candidate))
 			widest, total := 0, 0
 			stroke, _ := builtinStrokeForField(colorName, size)
 			for i, line := range candidate {
-				shaped[i] = shapeCaptionLine(line, faces, size)
+				shaped[i] = shapeCaptionLine(line, faces, size, &segmenter, &shaper)
 				widest = max(widest, shaped[i].width+2*stroke)
 				total += shaped[i].ascent + shaped[i].descent + 2*stroke
 				if i > 0 {
@@ -149,9 +155,7 @@ func fitShapedCaption(value string, faces captionFontMap, width, height, maxSize
 			if widest > width-width/35 || total > height-height/10 {
 				continue
 			}
-			if size > bestSize {
-				lines, bestSize, totalHeight = shaped, size, total
-			}
+			lines, bestSize, totalHeight = shaped, size, total
 			break
 		}
 	}
@@ -161,7 +165,7 @@ func fitShapedCaption(value string, faces captionFontMap, width, height, maxSize
 	return shapedCaptionLayout{lines: lines, size: bestSize, height: totalHeight}, nil
 }
 
-func (p *BuiltinProvider) drawShapedCaption(canvas *image.NRGBA, field builtinTextField, value string) error {
+func (p *BuiltinProvider) drawShapedCaption(canvas draw.Image, field builtinTextField, value string) error {
 	width := int(float64(canvas.Bounds().Dx()) * field.ScaleX)
 	height := int(float64(canvas.Bounds().Dy()) * field.ScaleY)
 	if width < 1 || height < 1 {
@@ -182,6 +186,7 @@ func (p *BuiltinProvider) drawShapedCaption(canvas *image.NRGBA, field builtinTe
 	stroke, strokeColor := builtinStrokeForField(field.Color, layout.size)
 	fill := parseBuiltinColor(field.Color)
 	renderer := textrender.Renderer{FontSize: float32(layout.size), Color: opaque(fill)}
+	var scratch captionScratch
 	y := (height - layout.height) / 2
 	for _, line := range layout.lines {
 		x := builtinAlignX(width, line.width, field.Align)
@@ -192,7 +197,7 @@ func (p *BuiltinProvider) drawShapedCaption(canvas *image.NRGBA, field builtinTe
 		pad := max(2, layout.size/2)
 		bounds := image.Rect(x-pad, y-line.ascent-pad, x+line.width+pad, y+line.descent+pad)
 		if len(line.runs) > 0 && !bounds.Empty() {
-			rasterized := newCaptionLine(bounds)
+			rasterized := scratch.line(bounds)
 			runX := x - bounds.Min.X
 			for _, run := range line.runs {
 				runX = renderer.DrawShapedRunAt(run, rasterized.glyphs, runX, y-bounds.Min.Y)

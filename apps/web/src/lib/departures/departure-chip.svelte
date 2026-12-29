@@ -1,8 +1,8 @@
 <!-- What is still leaving, wherever you are. Goes by itself when all is well, stays when it is not. -->
 <script lang="ts">
 	import { createQueries } from '@tanstack/svelte-query';
-	import { untrack } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { onDestroy, untrack } from 'svelte';
+	import { OpenPostQueryError } from '@openpost/query-catalog';
 	import { fly } from 'svelte/transition';
 	import { cssColor, ditherMaskStyle, styleString } from '@openpost/dither/engine';
 	import { Button } from '@openpost/ui/components/button';
@@ -50,14 +50,19 @@
 		/** Deleted, or a draft again: nothing left to follow. */
 		gone: boolean;
 	}
+	function unavailable(error: Error | null) {
+		return error instanceof OpenPostQueryError && (error.status === 404 || error.status === 403);
+	}
+	const ids = $derived(departures.ids);
 	const followed = $derived(
 		queries.flatMap((query, index): Followed[] => {
 			const publication: Publication | undefined = query.data;
 			const at = Math.max(now, query.dataUpdatedAt);
 			if (!publication) {
-				const id = departures.ids[index];
-				return query.isError && id ? [{ id, phase: 'idle', at, gone: true }] : [];
+				const id = ids[index];
+				return unavailable(query.error) && id ? [{ id, phase: 'idle', at, gone: true }] : [];
 			}
+			if (publication.workspace_id !== workspaceId || publication.id !== ids[index]) return [];
 			return [
 				{
 					id: publication.id,
@@ -71,33 +76,30 @@
 		})
 	);
 
-	const told = new SvelteMap<string, DeparturePhase>();
-	$effect(() => {
-		for (const item of followed) {
-			if (item.gone) {
-				untrack(() => departures.forget(item.id));
-				continue;
-			}
-			if (!item.publication) continue;
-			const { id, phase, publication } = item;
-			const before = untrack(() => told.get(id));
-			if (before === phase) continue;
-			untrack(() => told.set(id, phase));
-			if (phase === 'going' || phase === 'idle') continue;
-			untrack(() =>
-				ui.invalidatePublications(
-					{ workspaceId: publication.workspace_id, scopes: ['activity', 'calendar'] },
-					{ immediate: true }
-				)
-			);
-		}
+	// A refresh of another post must never restart the five seconds to read this one.
+	const told = new Map<string, { phase: DeparturePhase; timer?: ReturnType<typeof setTimeout> }>();
+	function forgetPhase(id: string) {
+		clearTimeout(told.get(id)?.timer);
+		told.delete(id);
+	}
+	onDestroy(() => {
+		for (const id of told.keys()) forgetPhase(id);
 	});
-	// Good news leaves by itself.
+	function track({ id, phase, publication, gone }: Followed) {
+		if (gone) return departures.forget(id);
+		if (!publication || told.get(id)?.phase === phase) return;
+		forgetPhase(id);
+		const timer = phase === 'live' ? setTimeout(() => departures.forget(id), LINGER) : undefined;
+		told.set(id, { phase, timer });
+		if (phase === 'going' || phase === 'idle') return;
+		ui.invalidatePublications(
+			{ workspaceId: publication.workspace_id, scopes: ['activity', 'calendar'] },
+			{ immediate: true }
+		);
+	}
 	$effect(() => {
-		const done = followed.filter((item) => item.phase === 'live').map(({ id }) => id);
-		if (!done.length) return;
-		const timer = setTimeout(() => done.forEach((id) => departures.forget(id)), LINGER);
-		return () => clearTimeout(timer);
+		for (const id of told.keys()) if (!ids.includes(id)) forgetPhase(id);
+		for (const item of followed) untrack(() => track(item));
 	});
 
 	const visible = $derived(
@@ -153,9 +155,9 @@
 					{/each}
 				</span>
 			{/if}
-			<span role="status" class={['tabular-nums', summary.failed && 'text-destructive']}
-				>{text}</span
-			>
+			<span role="status" class={['tabular-nums', summary.failed && 'text-destructive']}>
+				{text}
+			</span>
 		</a>
 		{#if !summary.going}
 			<Button
@@ -177,6 +179,7 @@
 		inset-block-end: 1.25rem;
 		inset-inline-end: 1.25rem;
 		z-index: 40;
+		max-width: calc(100vw - 2.5rem);
 		display: flex;
 		align-items: center;
 		border: 1px solid var(--border);
@@ -187,6 +190,8 @@
 	}
 	.open {
 		display: flex;
+		min-width: 0;
+		overflow-wrap: anywhere;
 		align-items: center;
 		gap: 0.625rem;
 		min-height: 2.25rem;

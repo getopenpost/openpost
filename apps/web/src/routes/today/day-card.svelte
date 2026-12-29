@@ -4,6 +4,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import type { CalendarDrag } from '#lib/calendar/calendar-drag.svelte.ts';
+	import { shortDraftTitle } from '#lib/calendar/draft-plan.ts';
 	import { postStateLabel, type PostState } from '#lib/calendar/calendar-item.ts';
 	import PostStateMark from '#lib/calendar/post-state-mark.svelte';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
@@ -25,6 +26,7 @@
 		now,
 		drag,
 		entries,
+		onkeys,
 		onpress
 	}: {
 		stop: PostStop;
@@ -33,6 +35,7 @@
 		now: number;
 		drag: CalendarDrag;
 		entries: () => ObjectMenuEntry[];
+		onkeys: (event: KeyboardEvent) => void;
 		onpress: (event: PointerEvent) => void;
 	} = $props();
 
@@ -77,7 +80,7 @@
 					aria-label={[time, label, words].join(', ')}
 					aria-keyshortcuts={item.movable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
 					onpointerdown={onpress}
-					onkeydown={(event) => drag.keydown(event, item)}
+					onkeydown={onkeys}
 					onblur={() => drag.blur(item)}
 					ondragstart={(event) => event.preventDefault()}
 				></a>
@@ -92,7 +95,7 @@
 				<span class="foot">
 					<PostNetworks {networks} limit={4} />
 					<ObjectActionsMenu
-						label={m.publication_menu_actions_for({ title: words.slice(0, 40) })}
+						label={m.publication_menu_actions_for({ title: shortDraftTitle(words, 40) })}
 						entries={entries()}
 						class="relative z-1 -my-1 ms-auto -me-1.5"
 					/>

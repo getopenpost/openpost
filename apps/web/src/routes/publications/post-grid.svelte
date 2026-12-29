@@ -14,7 +14,13 @@
 	import type { DraftSelection } from './draft-selection.svelte.ts';
 	import type { PostCommands } from './post-commands.svelte.ts';
 	import PostDraftState from './post-draft-state.svelte';
-	import { failedDestinations, postBucket, postNetworks, type PostItem } from './post-item.ts';
+	import {
+		failedDestinations,
+		postBucket,
+		postLabel,
+		postNetworks,
+		type PostItem
+	} from './post-item.ts';
 	import PostNetworks from './post-networks.svelte';
 	import PostReview from './post-review.svelte';
 	import { postMoment } from './post-timeline.ts';
@@ -65,7 +71,7 @@
 				? (failedDestinations(post)[0]?.error_message ?? m.activity_unknown_failure())
 				: ''}
 		<ContextMenu.Root>
-			<ContextMenu.Trigger>
+			<ContextMenu.Trigger disabled={picking}>
 				{#snippet child({ props })}
 					<article
 						{...props}
@@ -106,6 +112,8 @@
 								onclick={picking ? () => selection.toggle(post.id) : undefined}
 								role={picking ? 'button' : 'link'}
 								data-post-open
+								aria-pressed={picking ? picked : undefined}
+								aria-disabled={picking && !selection.canPick(post.id) ? true : undefined}
 								dir="auto"
 								class={[
 									'w-full text-ui-start [overflow-wrap:anywhere] whitespace-pre-line outline-none after:absolute after:inset-0',
@@ -113,8 +121,10 @@
 										? 'line-clamp-3 text-sm leading-6'
 										: 'line-clamp-8 text-base leading-7 font-medium',
 									!post.words && 'text-muted-foreground'
-								]}>{words}</svelte:element
+								]}
 							>
+								{words}
+							</svelte:element>
 							{#if reason}
 								<p class="mt-2 line-clamp-2 text-xs [overflow-wrap:anywhere] text-destructive">
 									{reason}
@@ -138,7 +148,7 @@
 										aria-describedby={`post-words-${post.id}`}
 										onCheckedChange={() => selection.toggle(post.id)}
 									/>
-									<span id={`post-words-${post.id}`} class="sr-only">{words.slice(0, 80)}</span>
+									<span id={`post-words-${post.id}`} class="sr-only">{postLabel(words, 80)}</span>
 								</span>
 							{/if}
 							<span class="min-w-0 flex-1 truncate tabular-nums">
@@ -153,13 +163,13 @@
 									{/if}
 								{/if}
 							</span>
-							<span class="relative z-1"
-								><PostNetworks {networks} limit={3} links={bucket === 'published'} /></span
-							>
+							<span class="relative z-1">
+								<PostNetworks {networks} limit={3} links={bucket === 'published'} />
+							</span>
 							{#if !picking}
 								<ObjectActionsMenu
 									class="relative z-1"
-									label={m.publication_menu_actions_for({ title: words.slice(0, 40) })}
+									label={m.publication_menu_actions_for({ title: postLabel(words, 40) })}
 									entries={commands.menu(post)}
 								/>
 							{/if}

@@ -54,12 +54,21 @@ export function apiProblem(result: { error?: unknown; response?: Response }): Ap
 		typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string'
 			? body.detail
 			: '';
-	const retryAfter = Number.parseInt(result.response?.headers.get('Retry-After') ?? '', 10);
 	return new ApiProblem(
 		status,
 		detail,
-		Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined
+		parseRetryAfter(result.response?.headers.get('Retry-After'))
 	);
+}
+
+function parseRetryAfter(header: string | null | undefined): number | undefined {
+	if (!header) return undefined;
+	const seconds = /^\d+$/.test(header)
+		? Number(header)
+		: header.endsWith(' GMT')
+			? Math.ceil((Date.parse(header) - Date.now()) / 1000)
+			: NaN;
+	return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 function retryAfterSeconds(error: unknown): number | undefined {

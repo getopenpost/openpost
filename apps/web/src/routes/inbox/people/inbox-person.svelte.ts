@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
-import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
+import { createQuery } from '@tanstack/svelte-query';
 import {
 	peopleQueryKeys,
 	personQueryOptions,
@@ -37,21 +37,22 @@ export function inboxPerson(options: {
 }) {
 	const roomy = new MediaQuery('(min-width: 88rem)');
 	const source = $derived(options.source());
-	const query = createQuery(() => ({
-		...personQueryOptions(
+	const query = createQuery(() =>
+		personQueryOptions(
 			peopleQueryAPI,
 			options.workspaceId(),
 			source ?? { itemId: '' },
 			Boolean(source)
-		),
-		placeholderData: keepPreviousData
-	}));
-	const found = $derived(source ? (query.data ?? undefined) : undefined);
-	const person = $derived(query.isPlaceholderData ? undefined : found);
+		)
+	);
+	const person = $derived(source ? (query.data ?? undefined) : undefined);
 	/** Over the conversation it belongs to one person, so moving on closes it. */
 	let over = $state('');
 
-	const aside = $derived(roomy.current && beside && found && hasHistory(found) ? found : undefined);
+	const pending = $derived(Boolean(source) && !person && query.isFetching);
+	const aside = $derived(
+		roomy.current && beside && (pending || Boolean(person && hasHistory(person)))
+	);
 	const drawer = $derived(!roomy.current && person && over === person.id ? person : undefined);
 
 	function close() {
@@ -67,15 +68,11 @@ export function inboxPerson(options: {
 			return person;
 		},
 		get pending() {
-			return Boolean(source) && !person && query.isFetching;
+			return pending;
 		},
 		/** The history as a third column. */
 		get aside() {
 			return aside;
-		},
-		/** The next person is on the way, so this one is on the way out. */
-		get leaving() {
-			return query.isPlaceholderData;
 		},
 		/** The history as a panel or a drawer. */
 		get drawer() {
@@ -104,11 +101,11 @@ export function inboxPerson(options: {
 		},
 		openMoment(moment: PersonMoment) {
 			// It is the same person, so the history has nothing to wait for.
-			if (found)
-				queryClient.setQueryData(
-					peopleQueryKeys.person(options.workspaceId(), momentSource(moment)),
-					found
-				);
+			if (!person || !(aside || drawer)) return;
+			queryClient.setQueryData(
+				peopleQueryKeys.person(options.workspaceId(), momentSource(moment)),
+				person
+			);
 			over = '';
 			if (!options.open(moment)) void goto(resolveAppPath(momentPath(moment)));
 		}

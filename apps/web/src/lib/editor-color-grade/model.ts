@@ -84,27 +84,32 @@ export function hasEditorColorGrade(grade: EditorColorGrade | undefined): boolea
 	);
 }
 
+function wheelRange(key: string) {
+	if (key.endsWith('Hue')) return { min: 0, max: 360 };
+	if (key.endsWith('Amount')) return { min: 0, max: 1 };
+	if (key === 'gamma') return { min: 0, max: 4 };
+	if (key === 'gain') return { min: 0, max: 16 };
+	return { min: -2, max: 2 };
+}
+
+export function boundedColorWheels(wheels: EditorColorWheels): EditorColorWheels {
+	const result = defaultEditorColorWheels();
+	for (const key of Object.keys(result)) {
+		// SAFETY: the keys come from the complete default wheel model.
+		const field = key as keyof EditorColorWheels;
+		const value = wheels[field];
+		const { min, max } = wheelRange(field);
+		if (Number.isFinite(value)) result[field] = Math.min(max, Math.max(min, value));
+	}
+	return result;
+}
+
 export function validEditorColorTools(grade: Pick<EditorColorGrade, 'wheels' | 'curves'>): boolean {
-	if (grade.wheels) {
-		for (const [key, value] of Object.entries(grade.wheels)) {
-			const min = key === 'lift' || key === 'offset' ? -2 : 0;
-			const max = key.endsWith('Hue')
-				? 360
-				: key === 'gamma'
-					? 4
-					: key === 'gain'
-						? 16
-						: key.endsWith('Amount')
-							? 1
-							: 2;
-			if (
-				!(key in defaultEditorColorWheels()) ||
-				!Number.isFinite(value) ||
-				value < min ||
-				value > max
-			)
-				return false;
-		}
+	const defaults = defaultEditorColorWheels();
+	for (const [key, value] of Object.entries(grade.wheels ?? {})) {
+		const { min, max } = wheelRange(key);
+		if (!Object.hasOwn(defaults, key) || !Number.isFinite(value) || value < min || value > max)
+			return false;
 	}
 	for (const [key, text] of Object.entries(grade.curves ?? {})) {
 		if (

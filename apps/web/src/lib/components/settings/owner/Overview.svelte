@@ -8,7 +8,7 @@
 	import ItemList from '#lib/components/item-list.svelte';
 	import ItemRow from '#lib/components/item-row.svelte';
 	import { formatRelativeTime } from '#lib/relative-time.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatCount, formatMoney } from '#lib/format-number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { planName } from './Customer.ts';
 	import { priorities, sources } from './issues.ts';
@@ -90,13 +90,14 @@
 </script>
 
 {#if failed}
-	<InlineNotice tone="error" message={m.owner_error()}
+	<InlineNotice tone={data ? 'warning' : 'error'} message={m.owner_error()}
 		>{#snippet actions()}<Button variant="outline" onclick={retry}>{m.common_retry()}</Button
 			>{/snippet}</InlineNotice
 	>
 {:else if !data}
 	<PageLoading label={m.common_loading()} />
-{:else}
+{/if}
+{#if data}
 	<div
 		class="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4"
 	>
@@ -106,9 +107,7 @@
 				onclick={metric.action}
 			>
 				<span class="text-sm wrap-anywhere text-muted-foreground">{metric.label}</span>
-				<span class="text-2xl font-semibold tabular-nums"
-					>{metric.count.toLocaleString(getLocaleTag())}</span
-				>
+				<span class="text-2xl font-semibold tabular-nums">{formatCount(metric.count)}</span>
 			</button>
 		{/each}
 	</div>
@@ -197,12 +196,7 @@
 					<p class="text-sm text-muted-foreground">{m.owner_price_unknown()}</p>
 				{:else}
 					<div class="text-2xl font-semibold tabular-nums">
-						{new Intl.NumberFormat(getLocaleTag(), {
-							style: 'currency',
-							currency: 'USD',
-							maximumFractionDigits: 2,
-							minimumFractionDigits: 0
-						}).format(data.monthly_usd)}
+						{formatMoney(data.monthly_usd)}
 					</div>
 					<p class="text-xs leading-relaxed text-muted-foreground">{m.owner_estimate()}</p>
 				{/if}
@@ -210,9 +204,10 @@
 			<div class="divide-y">
 				{#each [[m.owner_ending(), data.canceling, 'canceling'], [m.owner_ended(), data.canceled, 'canceled'], [m.owner_tests(), data.test_accounts, 'test']] as [label, count, id] (id)}
 					<button
-						class="flex w-full items-center justify-between gap-2 rounded-sm py-3 text-start text-sm hover:underline"
+						class="flex w-full items-center justify-between gap-2 rounded-sm py-3 text-start text-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 						onclick={() => onFilter(String(id))}
-						>{label}<span class="font-medium tabular-nums">{count}</span></button
+						>{label}<span class="font-medium tabular-nums">{formatCount(Number(count))}</span
+						></button
 					>
 				{/each}
 			</div>

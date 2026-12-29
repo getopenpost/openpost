@@ -65,7 +65,12 @@ export class ImageEditorCanvasZoom {
 	touchStart(event: PointerEvent): boolean {
 		if (event.pointerType !== 'touch') return false;
 		this.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
-		if (this.touches.size !== 2) return false;
+		if (this.touches.size < 2) return false;
+		if (this.touches.size === 2) this.beginPinch();
+		return true;
+	}
+
+	private beginPinch(): void {
 		const [first, second] = this.touches.values();
 		const { zoom, panX, panY } = this.editor;
 		this.pinch = {
@@ -75,7 +80,6 @@ export class ImageEditorCanvasZoom {
 			panX,
 			panY
 		};
-		return true;
 	}
 
 	/** True while two fingers move the canvas. */
@@ -91,11 +95,14 @@ export class ImageEditorCanvasZoom {
 	}
 
 	touchEnd(event: PointerEvent): void {
-		this.touches.delete(event.pointerId);
+		if (!this.touches.delete(event.pointerId)) return;
+		if (this.touches.size < 2) this.pinch = null;
+		else this.beginPinch();
 	}
 
 	forgetTouches(): void {
 		this.touches.clear();
+		this.pinch = null;
 	}
 
 	private applyWheel(): void {

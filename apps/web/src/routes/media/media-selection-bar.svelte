@@ -39,25 +39,33 @@
 		for (const [id, count] of counts) (count === items.length ? all : some).push(id);
 		return { all, some };
 	});
-	const action = 'shrink-0 [@media(pointer:coarse)]:h-11';
+	const postHelp = $derived(
+		none
+			? m.tip_select_media_first()
+			: cannotPost
+				? m.media_use_in_post_limit({ count: MEDIA_POST_LIMIT })
+				: ''
+	);
+	const action = 'shrink-0';
 
 	async function restore(): Promise<void> {
+		const selection = library.selection;
 		const restored = ids;
-		library.stopSelecting();
-		await actions.restore(restored);
+		if (!(await actions.restore(restored)) || library.selection !== selection) return;
+		for (const id of restored) selection.delete(id);
+		if (!selection.size) library.stopSelecting();
 	}
 </script>
 
 <div
 	data-slot="mobile-action-bar"
-	role="toolbar"
+	role="group"
 	aria-label={m.media_selection_actions()}
 	class="sticky bottom-4 z-20 mx-auto mt-4 flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-md max-md:bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+0.75rem)] max-md:w-full"
 >
 	<Button
 		variant="ghost"
 		size="icon-sm"
-		class="[@media(pointer:coarse)]:size-11"
 		onclick={() => library.stopSelecting()}
 		aria-label={m.media_exit_selection()}
 	>
@@ -69,25 +77,19 @@
 	<Button
 		variant="ghost"
 		size="sm"
-		class="text-muted-foreground max-md:ms-auto [@media(pointer:coarse)]:h-11"
+		class="text-muted-foreground max-md:ms-auto"
 		onclick={() => library.toggleAll()}
 	>
 		{library.allSelected ? m.media_deselect_all() : m.common_select_all()}
 	</Button>
 	<span class="mx-1 h-5 w-px bg-border max-md:hidden" aria-hidden="true"></span>
-	<div class="no-scrollbar flex gap-1 overflow-x-auto max-md:w-full">
+	<div class="flex min-w-0 flex-wrap gap-1 max-md:w-full">
 		{#if trash}
 			<Button size="sm" class={[action, 'max-md:flex-1']} disabled={none} onclick={restore}>
 				{m.common_restore()}
 			</Button>
 		{:else}
-			<Tip
-				label={none
-					? m.tip_select_media_first()
-					: cannotPost
-						? m.media_use_in_post_limit({ count: MEDIA_POST_LIMIT })
-						: ''}
-			>
+			<Tip label={postHelp}>
 				{#snippet trigger(tipProps)}
 					<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -112,7 +114,7 @@
 					canEdit
 					variant="ghost"
 					label={m.common_tags()}
-					class="shrink-0 rounded-md [@media(pointer:coarse)]:h-11"
+					class="shrink-0 rounded-md"
 					onToggle={(tagID, selected) => actions.setTag(ids, tagID, selected)}
 					onCreate={(name) => actions.createTag(name, ids)}
 				/>
@@ -125,8 +127,9 @@
 				onclick={() => actions.setFavorite(ids, !allFavorite)}
 			>
 				<ThemeIcon role="favorite" class={allFavorite ? 'fill-primary text-primary' : ''} />
-				<span class="max-sm:sr-only">{allFavorite ? m.media_unfavorite() : m.media_favorite()}</span
-				>
+				<span class="max-sm:sr-only">
+					{allFavorite ? m.media_unfavorite() : m.media_favorite()}
+				</span>
 			</Button>
 			<Button
 				variant="ghost"

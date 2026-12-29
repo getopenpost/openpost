@@ -21,7 +21,9 @@
 	} = $props();
 
 	let ratio = $state(1);
+	let missing = $state(false);
 	const name = $derived(upload.file.name);
+	const preview = $derived(!missing && upload.previewURL ? upload.kind : null);
 	const failed = $derived(upload.status === 'failed');
 </script>
 
@@ -31,9 +33,10 @@
 	aria-label={name}
 	data-upload-status={upload.status}
 >
-	{#if upload.kind === 'image' && upload.previewURL}
+	{#if preview === 'image'}
 		<img
 			src={upload.previewURL}
+			onerror={() => (missing = true)}
 			alt=""
 			class={['size-full object-cover', failed && 'opacity-30']}
 			onload={(event) => {
@@ -41,9 +44,10 @@
 				ratio = wallRatio(image.naturalWidth, image.naturalHeight);
 			}}
 		/>
-	{:else if upload.kind === 'video' && upload.previewURL}
+	{:else if preview === 'video'}
 		<video
 			src={upload.previewURL}
+			onerror={() => (missing = true)}
 			class={['size-full object-cover', failed && 'opacity-30']}
 			muted
 			playsinline
@@ -64,9 +68,11 @@
 	{/if}
 
 	{#if failed}
-		<div class="absolute inset-0 flex flex-col justify-end gap-2 bg-background/80 p-2.5">
+		<div
+			class="absolute inset-0 flex flex-col justify-end-safe gap-2 overflow-auto bg-background/80 p-2.5"
+		>
 			<p
-				class="line-clamp-4 text-xs font-medium wrap-anywhere text-destructive first-letter:uppercase"
+				class="shrink-0 text-xs font-medium wrap-anywhere text-destructive first-letter:uppercase"
 				role="alert"
 			>
 				{upload.error}
@@ -76,7 +82,7 @@
 					<Button
 						size="sm"
 						variant="outline"
-						class="[@media(pointer:coarse)]:h-11"
+						multiline
 						aria-label={m.media_retry_upload({ name })}
 						onclick={() => onRetry(upload.id)}
 					>
@@ -86,7 +92,7 @@
 				<Button
 					size="sm"
 					variant="ghost"
-					class="[@media(pointer:coarse)]:h-11"
+					multiline
 					aria-label={m.media_upload_remove({ name })}
 					onclick={() => onRemove(upload.id)}
 				>
@@ -106,8 +112,8 @@
 			<Button
 				variant="ghost"
 				size="icon-sm"
-				class="absolute end-1.5 top-1.5 rounded-full bg-background/90 shadow-sm hover:bg-background [@media(pointer:coarse)]:size-11"
-				aria-label={m.video_upload_cancel()}
+				class="absolute end-1.5 top-1.5 rounded-full bg-background/90 shadow-sm hover:bg-background"
+				aria-label={`${m.video_upload_cancel()}: ${name}`}
 				onclick={() => onRemove(upload.id)}
 			>
 				<ThemeIcon role="close" class="size-3.5" />

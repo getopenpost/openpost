@@ -2,6 +2,7 @@
 	import { listOptions } from '#lib/query/owner-inbox.ts';
 	import { tick, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
@@ -176,10 +177,7 @@
 									<span dir="auto" class="min-w-0 grow basis-36 truncate text-ui-start"
 										>{person.name}</span
 									>
-									{#if person.test}<span
-											class="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground"
-											>{m.owner_active_test()}</span
-										>{/if}
+									{#if person.test}<Badge tone="warning">{m.owner_active_test()}</Badge>{/if}
 									{#if !finding}
 										<span class="flex flex-wrap gap-x-2 text-xs">
 											{#if person.priority !== 'normal'}<span>{priorityLabel(person.priority)}</span

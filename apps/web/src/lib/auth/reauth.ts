@@ -9,6 +9,7 @@ import {
 } from '@openpost/query-catalog';
 import { queryClient } from '#lib/query/client.ts';
 import { auth } from '#lib/stores/auth.ts';
+import { readSessionStorage, removeSessionStorage } from '#lib/safe-storage.ts';
 
 const PENDING_ACTION_KEY = 'openpost_reauth_pending_action';
 const GRANTS_KEY = 'openpost_reauth_grants';
@@ -65,8 +66,14 @@ function readGrants(): StoredGrants {
 }
 
 function writeGrants(grants: StoredGrants) {
-	if (!browser) return;
-	sessionStorage.setItem(GRANTS_KEY, JSON.stringify(grants));
+	try {
+		sessionStorage.setItem(GRANTS_KEY, JSON.stringify(grants));
+		return true;
+	} catch {
+		// If consuming a grant cannot be persisted, do not hand it out again.
+		removeSessionStorage(GRANTS_KEY);
+		return false;
+	}
 }
 
 export function storeReauthGrant(action: string, grant: string) {
@@ -74,16 +81,14 @@ export function storeReauthGrant(action: string, grant: string) {
 	const grants = readGrants();
 	grants[action] = { grant, expiresAt: Date.now() + GRANT_MAX_AGE_MS };
 	writeGrants(grants);
-	sessionStorage.removeItem(PENDING_ACTION_KEY);
+	removeSessionStorage(PENDING_ACTION_KEY);
 }
 
 export function captureWebReauthGrant() {
 	if (!browser || !window.location.hash) return;
 	const fragment = new URLSearchParams(window.location.hash.slice(1));
 	const grant = fragment.get('reauth_grant');
-	const action = sessionStorage.getItem(PENDING_ACTION_KEY);
-	if (!grant || !action) return;
-	storeReauthGrant(action, grant);
+	if (grant === null) return;
 	fragment.delete('reauth_grant');
 	const nextHash = fragment.toString();
 	history.replaceState(
@@ -91,6 +96,8 @@ export function captureWebReauthGrant() {
 		'',
 		`${window.location.pathname}${window.location.search}${nextHash ? `#${nextHash}` : ''}`
 	);
+	const action = readSessionStorage(PENDING_ACTION_KEY);
+	if (action) storeReauthGrant(action, grant);
 }
 
 export function takeReauthGrant(action: string): string {
@@ -98,9 +105,9 @@ export function takeReauthGrant(action: string): string {
 	captureWebReauthGrant();
 	const grants = readGrants();
 	const stored = grants[action];
+	if (!stored) return '';
 	delete grants[action];
-	writeGrants(grants);
-	if (!stored || stored.expiresAt <= Date.now()) return '';
+	if (!writeGrants(grants) || stored.expiresAt <= Date.now()) return '';
 	return stored.grant;
 }
 
@@ -241,20 +248,13 @@ export async function acquireReauthGrant(
 	const identity = auth.captureIdentity();
 	if (!identity) return null;
 	const returned = takeReauthGrant(action);
-	if (returned) {
-		await auditedGrant(returned, identity);
-		return callerIsCurrent() && auth.isIdentityCurrent(identity) ? returned : null;
-	}
-	if (options.password) {
-		const grant = await passwordGrant(action, options.password);
-		await auditedGrant(grant, identity);
+	async function finish(grant: string, refreshSecurity = false) {
+		await auditedGrant(grant, identity, refreshSecurity);
 		return callerIsCurrent() && auth.isIdentityCurrent(identity) ? grant : null;
 	}
-	if (options.hasPasskey) {
-		const grant = await passkeyGrant(action);
-		await auditedGrant(grant, identity, true);
-		return callerIsCurrent() && auth.isIdentityCurrent(identity) ? grant : null;
-	}
+	if (returned) return finish(returned);
+	if (options.password) return finish(await passwordGrant(action, options.password));
+	if (options.hasPasskey) return finish(await passkeyGrant(action), true);
 	if (options.providerID) {
 		await startOIDCReauth(action, options.providerID, callerIsCurrent);
 		return null;

@@ -38,6 +38,9 @@
 	);
 	const moments = $derived(query.data?.pages.flatMap((page) => page.items) ?? []);
 
+	const currentMoment = $derived(
+		current && moments.find((moment) => (moment.conversation_id || moment.id) === current)?.id
+	);
 	function about(moment: PersonMoment) {
 		if (moment.post_title) return m.today_on_post({ post: moment.post_title });
 		if (moment.kind === 'message') return m.feedback_message();
@@ -52,8 +55,10 @@
 				{...props}
 				tabindex="-1"
 				datetime={value}
-				class="shrink-0 text-xs text-muted-foreground tabular-nums">{compactTime(value, now)}</time
+				class="shrink-0 text-xs text-muted-foreground tabular-nums"
 			>
+				{compactTime(value, now)}
+			</time>
 		{/snippet}
 	</Tip>
 {/snippet}
@@ -61,9 +66,9 @@
 {#snippet ours(text: string | undefined, at: string | undefined)}
 	<span class="flex items-start gap-2 text-sm leading-5 text-muted-foreground">
 		<ThemeIcon role="reply" class="mt-0.5 size-3.5 shrink-0" />
-		<span class="line-clamp-4 min-w-0 flex-1 text-ui-start wrap-anywhere" dir="auto"
-			><span class="sr-only">{m.preview_you()}: </span>{text || m.engagement_replied()}</span
-		>
+		<span class="line-clamp-4 min-w-0 flex-1 text-ui-start wrap-anywhere" dir="auto">
+			<span class="sr-only">{m.preview_you()}:</span>{text || m.engagement_replied()}
+		</span>
 		{#if at}{@render when(at)}{/if}
 	</span>
 {/snippet}
@@ -86,7 +91,7 @@
 {:else}
 	<ol data-testid="person-history">
 		{#each moments as moment (moment.id)}
-			{@const open = current === moment.id}
+			{@const open = currentMoment === moment.id}
 			<li class="border-b border-border/60 last:border-b-0">
 				<button
 					type="button"
@@ -104,15 +109,17 @@
 						<span class="flex items-baseline gap-2">
 							<span
 								class="min-w-0 flex-1 truncate text-ui-start text-xs text-muted-foreground"
-								dir="auto">{about(moment)}</span
+								dir="auto"
 							>
+								{about(moment)}
+							</span>
 							{@render when(moment.at)}
 						</span>
 						{#if moment.stars}<ReviewStars stars={moment.stars} class="text-sm leading-none" />{/if}
 						{#if moment.text.trim()}
-							<span class="line-clamp-4 text-ui-start text-sm leading-5 wrap-anywhere" dir="auto"
-								>{moment.text}</span
-							>
+							<span class="line-clamp-4 text-ui-start text-sm leading-5 wrap-anywhere" dir="auto">
+								{moment.text}
+							</span>
 						{:else if moment.attachments}
 							<span class="text-sm text-muted-foreground">{m.people_attachment()}</span>
 						{/if}
@@ -134,8 +141,9 @@
 				size="sm"
 				disabled={query.isFetchingNextPage}
 				onclick={() => void query.fetchNextPage()}
-				>{query.isFetchingNextPage ? m.common_loading() : m.engagement_load_older()}</Button
 			>
+				{query.isFetchingNextPage ? m.common_loading() : m.engagement_load_older()}
+			</Button>
 		</div>
 	{/if}
 {/if}

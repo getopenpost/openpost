@@ -134,6 +134,7 @@
 	let controller: AbortController | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let loadedKey = '';
+	let destroyed = false;
 	let saving = $state(false);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let savePromise: Promise<void> | undefined;
@@ -155,6 +156,10 @@
 		`openpost:ideate:${$auth.user?.id ?? ''}:${workspaceId}:${ideate.entry?.contextKey ?? 'navigation'}`
 	);
 	let requestFingerprint = '';
+	function inProgress(state?: PublicationBuild['state']) {
+		return state === 'queued' || state === 'building';
+	}
+
 	const active = $derived(
 		busy ||
 			recovering ||
@@ -199,8 +204,13 @@
 		const workspace = workspaceId;
 		const session = captureQueryMutationSession();
 		const key = loadedKey;
+		const sequence = ideate.sequence;
 		return () =>
-			key === loadedKey && workspace === workspaceId && queryMutationSessionIsCurrent(session);
+			!destroyed &&
+			sequence === ideate.sequence &&
+			key === loadedKey &&
+			workspace === workspaceId &&
+			queryMutationSessionIsCurrent(session);
 	}
 	/** A series is planned first; its posts are written once someone picks them. */
 	const readyLabel = $derived(
@@ -211,20 +221,23 @@
 	/** Tells someone who went on with other things that the work ended. */
 	function announce(failed?: { message: string; retry: () => void }) {
 		if (visible) return;
+		const current = scope();
 		if (failed) {
 			unseenFailure = true;
 			showToast(failed.message, 'error', {
 				actionLabel: m.common_retry(),
-				onAction: failed.retry,
+				onAction: () => {
+					if (current()) failed.retry();
+				},
 				duration: 10_000
 			});
 			return;
 		}
-		const entry = ideate.entry;
 		showToast(readyLabel, 'success', {
 			actionLabel: m.ideate_see_posts(),
-			onAction: () =>
-				ideate.show(ideate.entry?.contextKey === entry?.contextKey ? undefined : entry),
+			onAction: () => {
+				if (current()) ideate.show();
+			},
 			duration: 10_000
 		});
 	}
@@ -236,40 +249,48 @@
 			checkFailed = false;
 			error = '';
 		}
-		if (next.state === 'building' || next.state === 'queued') watching = next.id;
-		else if (watching === next.id) {
-			watching = '';
-			if (next.state === 'ready') announce();
-			if (next.state === 'failed')
-				announce({
-					message: m.ideate_posts_failed(),
-					retry: () => {
-						if (build?.id === next.id) void retry();
-					}
-				});
-		}
-		if (next.state === 'ready') {
-			options = next.result?.options ?? [];
-			editingIdea = false;
-			if (focusResults && visible) {
-				focusResults = false;
-				await tick();
-				resultsElement?.focus();
-			}
-		}
-		if (next.state === 'committed') return;
-		if (next.state === 'failed') error = next.error_message || m.compose_ai_build_failed();
-		if (next.state === 'building' || next.state === 'queued') {
+		if (inProgress(next.state)) {
+			watching = next.id;
 			timer = setTimeout(() => void poll(next.id, current), 1200);
+			return;
 		}
+		if (watching === next.id) announceResult(next);
+		if (next.state === 'failed') error = next.error_message || m.compose_ai_build_failed();
+		if (next.state === 'ready') await showOptions(next, current);
+	}
+
+	function announceResult(next: PublicationBuild) {
+		watching = '';
+		if (next.state === 'ready') announce();
+		if (next.state === 'failed')
+			announce({
+				message: m.ideate_posts_failed(),
+				retry: () => {
+					if (build?.id === next.id) void retry();
+				}
+			});
+	}
+
+	async function showOptions(next: PublicationBuild, current: () => boolean) {
+		options = next.result?.options ?? [];
+		editingIdea = false;
+		if (!focusResults || !visible) return;
+		focusResults = false;
+		await tick();
+		if (current() && visible) resultsElement?.focus();
 	}
 	async function poll(id: string, current: () => boolean) {
-		if (timer) clearTimeout(timer);
-		if (!controller || controller.signal.aborted) controller = new AbortController();
+		if (!current() || busy) return;
+		stopPolling();
+		controller = new AbortController();
+		const { signal } = controller;
+		const polling = () => current() && !signal.aborted;
 		try {
-			await receive(await getPublicationBuild(id, controller?.signal), current);
+			const next = await getPublicationBuild(id, signal);
+			signal.throwIfAborted();
+			await receive(next, current);
 		} catch (cause) {
-			if (!current() || isAbortError(cause)) return;
+			if (!polling() || isAbortError(cause)) return;
 			busy = false;
 			checkFailed = true;
 			error = toUserMessage(cause, m.compose_ai_check_build_failed());
@@ -282,25 +303,26 @@
 		options = options.map((item) => (item.id === option.id ? option : item));
 		pendingEdits.set(option.id, structuredClone(option));
 		persist();
-		if (saveTimer) clearTimeout(saveTimer);
+		clearTimeout(saveTimer);
+		const current = scope();
 		saveTimer = setTimeout(() => {
 			void flushEdits().catch((cause) => {
-				error = toUserMessage(cause, m.ideate_edit_save_failed());
+				if (current()) error = toUserMessage(cause, m.ideate_edit_save_failed());
 			});
 		}, 400);
 	}
 	async function flushEdits(): Promise<void> {
-		if (saveTimer) clearTimeout(saveTimer);
+		const current = scope();
+		clearTimeout(saveTimer);
 		if (savePromise) {
 			await savePromise;
-			if (pendingEdits.size) await flushEdits();
+			if (current() && pendingEdits.size) await flushEdits();
 			return;
 		}
 		if (!build) return;
 		if (recovery.length) await recoverEdits();
-		if (!pendingEdits.size) return;
+		if (!current() || !pendingEdits.size) return;
 		const id = build.id;
-		const current = scope();
 		saving = true;
 		savePromise = (async () => {
 			while (current() && build?.id === id && pendingEdits.size) {
@@ -319,45 +341,48 @@
 		try {
 			await savePromise;
 		} finally {
-			savePromise = undefined;
-			if (current()) saving = false;
+			if (current()) {
+				savePromise = undefined;
+				saving = false;
+			}
 		}
 	}
 
 	async function generate() {
-		if (
-			active ||
-			using ||
-			saving ||
-			uploading ||
-			discovering ||
-			!(idea.trim() || notes.trim() || links.trim() || assets.length) ||
-			accountIds.length === 0
-		)
-			return;
+		if (generateDisabled) return;
+		const current = scope();
+		busy = true;
 		try {
 			await flushEdits();
 		} catch (cause) {
+			if (!current()) return;
+			busy = false;
 			error = toUserMessage(cause, m.ideate_edit_save_failed());
 			return;
 		}
-		const regenerate =
-			build?.state === 'ready' || build?.state === 'committed' || build?.state === 'cancelled';
-		stopPolling();
-		const current = scope();
-		busy = true;
-		error = '';
-		unseenFailure = false;
-		if (ideate.entry?.used) ideate.entry = { ...ideate.entry, used: undefined };
-		options = [];
-		build = undefined;
-		restoringBuildId = undefined;
-		recovery = [];
-		editingIdea = true;
-		focusResults = true;
-		pendingEdits.clear();
-		savedVisuals.clear();
-		const request: PublicationBuildRequest = {
+		if (!current()) return;
+		const request = buildRequest();
+		startGeneration(request);
+		try {
+			const next = await createPublicationBuild(request, creationKey);
+			if (!current()) return;
+			loadedKey = `${workspaceId}:${ideate.sequence}:${next.id}`;
+			const nextCurrent = scope();
+			controller = new AbortController();
+			build = next;
+			if (ideate.entry) ideate.entry = { ...ideate.entry, buildId: next.id };
+			persist();
+			await receive(next, nextCurrent);
+		} catch (cause) {
+			if (current()) {
+				busy = false;
+				error = toUserMessage(cause, m.compose_ai_build_failed());
+			}
+		}
+	}
+
+	function buildRequest(): PublicationBuildRequest {
+		return {
 			workspace_id: workspaceId,
 			idea: idea.trim(),
 			option_count: seriesMode ? 0 : 4,
@@ -376,29 +401,30 @@
 			context_may_publish: contextMayPublish,
 			destination_policy: 'require_all'
 		};
+	}
+
+	function startGeneration(request: PublicationBuildRequest) {
+		const regenerate = build && ['ready', 'committed', 'cancelled'].includes(build.state);
+		stopPolling();
+		error = '';
+		unseenFailure = false;
+		if (ideate.entry) ideate.entry = { ...ideate.entry, used: undefined };
+		options = [];
+		build = undefined;
+		restoringBuildId = undefined;
+		recovery = [];
+		editingIdea = true;
+		focusResults = true;
+		pendingEdits.clear();
+		savedVisuals.clear();
 		const fingerprint = JSON.stringify(request);
 		if (!creationKey || fingerprint !== requestFingerprint || regenerate) {
 			creationKey = `ideate-${crypto.randomUUID()}`;
 			requestFingerprint = fingerprint;
 		}
 		persist();
-		try {
-			const next = await createPublicationBuild(request, creationKey);
-			if (!current()) return;
-			loadedKey = `${workspaceId}:${next.id}`;
-			const nextCurrent = scope();
-			controller = new AbortController();
-			build = next;
-			if (ideate.entry) ideate.entry = { ...ideate.entry, buildId: next.id };
-			persist();
-			await receive(next, nextCurrent);
-		} catch (cause) {
-			if (current()) {
-				busy = false;
-				error = toUserMessage(cause, m.compose_ai_build_failed());
-			}
-		}
 	}
+
 	async function upload(files: File[]) {
 		if (uploading || active || using) return;
 		const workspace = workspaceId;
@@ -490,12 +516,13 @@
 		persist();
 	}
 	async function openConnectDialog() {
+		const current = scope();
 		try {
 			ConnectDialog ??= (await import('#lib/components/compose/composer-connect-dialog.svelte'))
 				.default;
-			connectDialogOpen = true;
+			if (current()) connectDialogOpen = true;
 		} catch (cause) {
-			error = toUserMessage(cause, m.accounts_load_failed());
+			if (current()) error = toUserMessage(cause, m.accounts_load_failed());
 		}
 	}
 	async function useConnectedAccounts(ids: string[]) {
@@ -504,7 +531,7 @@
 		await Promise.all([accounts.refetch(), ideate.entry?.onAccountsConnected?.(ids)]);
 	}
 	async function retry() {
-		if (!build || busy) return;
+		if (build?.state !== 'failed' || busy) return;
 		const current = scope();
 		busy = true;
 		error = '';
@@ -519,13 +546,20 @@
 		}
 	}
 	async function cancel() {
-		if (!build || using) return;
+		if (busy || using || !build || !inProgress(build.state)) return;
 		const current = scope();
+		const id = build.id;
+		busy = true;
+		error = '';
 		stopPolling();
 		try {
-			await receive(await cancelPublicationBuild(build.id), current);
+			await receive(await cancelPublicationBuild(id), current);
 		} catch (cause) {
-			if (current()) error = toUserMessage(cause, m.compose_ai_build_failed());
+			if (!current()) return;
+			busy = false;
+			checkFailed = true;
+			error = toUserMessage(cause, m.compose_ai_build_failed());
+			timer = setTimeout(() => void poll(id, current), 1200);
 		}
 	}
 	function openAttachments() {
@@ -570,6 +604,7 @@
 					showToast(m.ideate_ideas_ready(), 'success', {
 						actionLabel: m.ideate_see_ideas(),
 						onAction: () => {
+							if (!current()) return;
 							remember('');
 							ideate.show();
 						},
@@ -620,11 +655,12 @@
 			restoringBuildId = id;
 			loadedKey = `${workspace}:${sequence}:${id ?? ''}`;
 			stopPolling();
-			if (saveTimer) clearTimeout(saveTimer);
+			clearTimeout(saveTimer);
 			pendingEdits.clear();
 			savedVisuals.clear();
-			busy = using = uploading = discovering = saving = seriesWorking = false;
-			mediaPickerOpen = false;
+			busy = using = uploading = discovering = saving = seriesWorking = recovering = false;
+			savePromise = undefined;
+			mediaPickerOpen = connectDialogOpen = focusResults = handoffAccountRecovery = false;
 			recovery = [];
 			creationKey = requestFingerprint = '';
 			build = undefined;
@@ -809,16 +845,18 @@
 	}
 
 	async function recoverEdits() {
-		if (!build || !recovery.length || recovering) return;
+		if (!build || recovering || !recovery.length) return;
 		recovering = true;
+		error = '';
 		const current = scope();
 		try {
-			while (recovery.length && current()) {
+			while (recovery.length) {
 				const item = recovery[0];
 				const next = await recoverPublicationOption(build.id, item.optionId, item.body);
 				if (!current()) return;
-				recovery = recovery.slice(1);
 				await receive(next, current);
+				if (!current()) return;
+				recovery = recovery.slice(1);
 				persist();
 			}
 		} catch (cause) {
@@ -845,15 +883,21 @@
 		untrack(persist);
 	});
 	onDestroy(() => {
+		destroyed = true;
 		stopPolling();
-		if (saveTimer) clearTimeout(saveTimer);
+		clearTimeout(saveTimer);
 	});
 </script>
 
 <svelte:document onvisibilitychange={() => (tabHidden = document.hidden)} />
 
 {#snippet content()}
-	<div class={['grid w-full max-w-6xl gap-6', variant === 'dialog' && 'mx-auto']}>
+	<div
+		class={[
+			'grid w-full max-w-6xl grid-cols-1 gap-6 wrap-anywhere',
+			variant === 'dialog' && 'mx-auto'
+		]}
+	>
 		{#if builderUnavailable}
 			<div class={['grid w-full max-w-2xl gap-2', variant === 'dialog' && 'mx-auto']}>
 				<EmptyState
@@ -871,8 +915,9 @@
 					target="_blank"
 					rel="noopener noreferrer"
 					class="justify-self-center text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-					>{m.workflows_fix_ai()}</a
 				>
+					{m.workflows_fix_ai()}
+				</a>
 			</div>
 		{:else}
 			{#if accounts.error}
@@ -884,15 +929,16 @@
 					{/snippet}
 				</InlineNotice>
 			{/if}
-			{#if editingIdea || !hasResults}<form
-					class={['grid w-full max-w-2xl gap-4', variant === 'dialog' && 'mx-auto']}
+			{#if editingIdea || !hasResults}
+				<form
+					class={['grid w-full max-w-2xl grid-cols-1 gap-4', variant === 'dialog' && 'mx-auto']}
 					onsubmit={(event) => {
 						event.preventDefault();
 						void generate();
 					}}
 				>
-					<label class="grid gap-2 text-sm font-medium"
-						>{m.ideate_idea_label()}<Textarea
+					<label class="grid gap-2 text-sm font-medium">
+						{m.ideate_idea_label()}<Textarea
 							bind:value={idea}
 							rows={4}
 							maxlength={20000}
@@ -905,8 +951,8 @@
 									void upload(files);
 								}
 							}}
-						/></label
-					>
+						/>
+					</label>
 					<div class="flex flex-wrap items-center gap-2">
 						<Button
 							type="button"
@@ -927,8 +973,10 @@
 								disabled={active || using || uploading || assets.length >= 10}
 								onclick={() => {
 									setAssets([...assets, ...missingAssets.slice(0, 10 - assets.length)]);
-								}}><ThemeIcon role="undo" class="size-4" />{m.compose_ai_media_use_source()}</Button
+								}}
 							>
+								<ThemeIcon role="undo" class="size-4" />{m.compose_ai_media_use_source()}
+							</Button>
 						{/if}
 						<Tip label={selectedAccounts.length ? '' : m.tip_choose_account_first()}>
 							{#snippet trigger(tipProps)}
@@ -937,12 +985,13 @@
 								<span
 									{...tipProps}
 									tabindex={!selectedAccounts.length ? 0 : undefined}
-									class="ms-auto inline-flex"
+									class="ms-auto inline-flex max-w-full min-w-0"
 								>
 									<Button
 										type="button"
 										variant="ghost"
 										size="sm"
+										multiline
 										class="ms-auto"
 										disabled={active || using || discovering || !selectedAccounts.length}
 										onclick={() => void discover()}
@@ -956,9 +1005,9 @@
 						</Tip>
 					</div>
 					{#if discoveryError}<InlineNotice tone="error" message={discoveryError} />{/if}
-					<span class="sr-only" role="status"
-						>{discovering ? m.compose_ai_finding_ideas() : ''}</span
-					>
+					<span class="sr-only" role="status">
+						{discovering ? m.compose_ai_finding_ideas() : ''}
+					</span>
 					{#if opportunities.length}
 						<div class="grid gap-2" role="group" aria-label={m.ideate_suggest()}>
 							{#each opportunities as opportunity (opportunity.id)}
@@ -973,9 +1022,9 @@
 									}}
 								>
 									<span class="font-medium">{opportunity.title}</span>
-									<span class="text-sm font-normal text-muted-foreground"
-										>{opportunity.why_it_fits}</span
-									>
+									<span class="text-sm font-normal text-muted-foreground">
+										{opportunity.why_it_fits}
+									</span>
 								</Button>
 							{/each}
 						</div>
@@ -1033,7 +1082,8 @@
 								type="button"
 								variant="outline"
 								size="sm"
-								class="justify-self-start [@media(pointer:coarse)]:h-11"
+								multiline
+								class="justify-self-start"
 								disabled={active || using}
 								onclick={() => void openConnectDialog()}
 								data-testid="ideate-connect-account"
@@ -1042,7 +1092,8 @@
 							</Button>
 						{:else if noAccounts}
 							<p class="text-sm text-muted-foreground">{m.compose_needs_connected_account()}</p>
-						{:else}<SocialSetControl
+						{:else}
+							<SocialSetControl
 								{workspaceId}
 								accounts={accounts.data ?? []}
 								selectedAccountIds={accountIds}
@@ -1065,7 +1116,8 @@
 									setId = '';
 									accountIds = [];
 								}}
-							/>{/if}
+							/>
+						{/if}
 					</div>
 					{#if !accountIds.length && !noAccounts && !accounts.isPending && !accounts.error}
 						<p class="text-sm text-muted-foreground">{m.compose_select_account()}</p>
@@ -1076,8 +1128,8 @@
 						class="border-t"
 					>
 						<div class="grid gap-3 pb-3">
-							<label class="grid gap-1.5 text-sm font-medium"
-								>{m.ideate_voice_profile()}<AppSelect
+							<label class="grid gap-1.5 text-sm font-medium">
+								{m.ideate_voice_profile()}<AppSelect
 									bind:value={voiceId}
 									options={[
 										{ value: '', label: m.ideate_voice_account_defaults() },
@@ -1088,94 +1140,109 @@
 									]}
 									disabled={active || using}
 									ariaLabel={m.ideate_voice_profile()}
-								/></label
-							><label class="grid gap-1.5 text-sm font-medium"
-								>{m.ideate_direction()}<Input
+								/>
+							</label><label class="grid gap-1.5 text-sm font-medium">
+								{m.ideate_direction()}<Input
 									bind:value={direction}
 									maxlength={500}
 									disabled={active || using}
 									placeholder={m.ideate_direction_placeholder()}
-								/></label
-							><label class="grid gap-1.5 text-sm font-medium"
-								>{m.compose_ai_context_notes()}<Textarea
+								/>
+							</label><label class="grid gap-1.5 text-sm font-medium">
+								{m.compose_ai_context_notes()}<Textarea
 									bind:value={notes}
 									maxlength={10000}
 									rows={3}
 									disabled={active || using}
-								/></label
-							><label class="grid gap-1.5 text-sm font-medium"
-								>{m.compose_ai_context_links()}<Textarea
+								/>
+							</label><label class="grid gap-1.5 text-sm font-medium">
+								{m.compose_ai_context_links()}<Textarea
 									bind:value={links}
 									rows={2}
 									disabled={active || using}
-								/></label
-							>
+								/>
+							</label>
 						</div>
 					</Disclosure>
 					<div
 						class="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between"
 					>
-						<label class="flex min-h-11 items-center gap-2 text-sm"
-							><Checkbox
-								bind:checked={seriesMode}
-								disabled={active || using}
-							/>{m.series_title()}</label
-						>
+						<label class="flex min-h-11 items-center gap-2 text-sm">
+							<Checkbox bind:checked={seriesMode} disabled={active || using} />{m.series_title()}
+						</label>
 						{#if generateDisabled && !hasInput && !active}
 							<Tip label={m.ideate_generate_needs_input()}>
 								{#snippet trigger(props)}
 									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 									<span {...props} tabindex="0" class="inline-flex sm:ms-auto">
-										<Button type="submit" class="w-full sm:min-w-40" disabled
-											>{active
+										<Button multiline type="submit" class="w-full sm:min-w-40" disabled>
+											{active
 												? m.ideate_generating()
 												: seriesMode
 													? m.series_plan()
-													: m.ideate_generate()}</Button
-										>
+													: m.ideate_generate()}
+										</Button>
 									</span>
 								{/snippet}
 							</Tip>
 						{:else}
-							<Button type="submit" class="sm:ms-auto sm:min-w-40" disabled={generateDisabled}
-								>{active
+							<Button
+								multiline
+								type="submit"
+								class="sm:ms-auto sm:min-w-40"
+								disabled={generateDisabled}
+							>
+								{active
 									? m.ideate_generating()
 									: seriesMode
 										? m.series_plan()
-										: m.ideate_generate()}</Button
-							>
+										: m.ideate_generate()}
+							</Button>
 						{/if}
 					</div>
-				</form>{:else}<div class="flex items-start justify-between gap-3">
-					<p class="line-clamp-2 text-sm text-muted-foreground">{idea}</p>
-					{#if !build?.series_origin}<Button
-							variant="ghost"
-							size="sm"
-							onclick={() => (editingIdea = true)}
-							disabled={using}>{m.common_edit()}</Button
-						>{/if}
-				</div>{/if}
-			{#if error}<InlineNotice tone="error" message={error}
-					>{#snippet actions()}{#if handoffAccountRecovery}<Button
+				</form>
+			{:else}
+				<div class="flex items-start justify-between gap-3">
+					<p class="line-clamp-2 min-w-0 text-ui-start text-sm text-muted-foreground" dir="auto">
+						{idea}
+					</p>
+					{#if !build?.series_origin}
+						<Button variant="ghost" size="sm" onclick={() => (editingIdea = true)} disabled={using}>
+							{m.common_edit()}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+			{#if error}
+				<InlineNotice tone="error" message={error}>
+					{#snippet actions()}
+						{#if handoffAccountRecovery}
+							<Button
 								variant="ghost"
 								size="sm"
 								href={resolveAppPath('/settings?tab=accounts')}
-								onclick={() => (ideate.open = false)}>{m.common_accounts()}</Button
-							>{:else if build?.state === 'failed'}<Button
-								variant="ghost"
-								size="sm"
-								onclick={() => void retry()}>{m.common_retry()}</Button
-							>{:else if restoringBuildId && !build}<Button
-								variant="ghost"
-								size="sm"
-								onclick={() => void retryRestore()}
-								disabled={busy}>{m.common_retry()}</Button
-							>{:else if recovery.length}<Button
+								onclick={() => (ideate.open = false)}
+							>
+								{m.common_accounts()}
+							</Button>
+						{:else if build?.state === 'failed'}
+							<Button variant="ghost" size="sm" onclick={() => void retry()}>
+								{m.common_retry()}
+							</Button>
+						{:else if restoringBuildId && !build}
+							<Button variant="ghost" size="sm" onclick={() => void retryRestore()} disabled={busy}>
+								{m.common_retry()}
+							</Button>
+						{:else if recovery.length}
+							<Button
 								variant="ghost"
 								size="sm"
 								onclick={() => void recoverEdits().catch(() => undefined)}
-								>{m.common_retry()}</Button
-							>{:else if pendingEdits.size > 0}<Button
+							>
+								{m.common_retry()}
+							</Button>
+						{:else if pendingEdits.size > 0}
+							<Button
 								variant="ghost"
 								size="sm"
 								onclick={() => {
@@ -1183,17 +1250,27 @@
 									void flushEdits().catch((cause) => {
 										error = toUserMessage(cause, m.ideate_edit_save_failed());
 									});
-								}}>{m.common_retry()}</Button
-							>{:else if build && active}<Button
+								}}
+							>
+								{m.common_retry()}
+							</Button>
+						{:else if build && active}
+							<Button
 								variant="ghost"
 								size="sm"
 								onclick={() => {
 									error = '';
 									void poll(build!.id, scope());
-								}}>{m.common_retry()}</Button
-							>{/if}{/snippet}</InlineNotice
-				>{/if}
-			{#if active}<div
+								}}
+							>
+								{m.common_retry()}
+							</Button>
+						{/if}
+					{/snippet}
+				</InlineNotice>
+			{/if}
+			{#if active}
+				<div
 					class={[
 						'flex w-full max-w-2xl items-center justify-between gap-3 rounded-lg border p-4',
 						variant === 'dialog' && 'mx-auto'
@@ -1203,31 +1280,44 @@
 						<p class="text-sm" role="status">{progress}</p>
 						<BackgroundHint inPage={variant === 'page'} />
 					</div>
-					{#if build}<Button variant="ghost" size="sm" onclick={() => void cancel()}
-							>{m.common_cancel()}</Button
-						>{/if}
-				</div>{/if}
-			{#if saving}<p class="text-sm text-muted-foreground" role="status">
+					{#if inProgress(build?.state)}
+						<Button variant="ghost" size="sm" disabled={busy} onclick={() => void cancel()}>
+							{m.common_cancel()}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+			{#if saving}
+				<p class="text-sm text-muted-foreground" role="status">
 					{m.ideate_saving_edits()}
-				</p>{/if}
-			{#if using}<p class="text-sm text-muted-foreground" role="status">
+				</p>
+			{/if}
+			{#if using}
+				<p class="text-sm text-muted-foreground" role="status">
 					{m.ideate_preparing_draft()}
-				</p>{/if}
+				</p>
+			{/if}
 			{#if options.length && ideate.entry?.apply}
-				<label class="flex min-h-11 items-center gap-2 text-sm"
-					><Switch bind:checked={separateDraft} />{m.ideate_separate_draft()}</label
-				>
+				<label class="flex min-h-11 items-center gap-2 text-sm">
+					<Switch
+						bind:checked={separateDraft}
+						disabled={using || active}
+					/>{m.ideate_separate_draft()}
+				</label>
 			{/if}
 			{#if build?.result?.series?.length}
-				{#key build.id}<SeriesResults
+				{#key build.id}
+					<SeriesResults
 						{build}
 						onUpdated={(next) => void receive(next, scope())}
 						onOpen={(id) => openContext({ workspaceId, contextKey: id, buildId: id })}
 						onWorking={(working) => (seriesWorking = working)}
 						onWritten={seriesWritten}
-					/>{/key}
+					/>
+				{/key}
 			{/if}
-			{#if build?.series_origin}<Button
+			{#if build?.series_origin}
+				<Button
 					variant="ghost"
 					onclick={async () => {
 						try {
@@ -1237,8 +1327,11 @@
 						} catch (cause) {
 							error = toUserMessage(cause, m.ideate_edit_save_failed());
 						}
-					}}>{m.series_back()}</Button
-				>{/if}
+					}}
+				>
+					{m.series_back()}
+				</Button>
+			{/if}
 
 			{#if options.length}
 				<PostOptions
@@ -1252,10 +1345,11 @@
 					onChange={changeOption}
 				/>
 			{/if}
-			{#if build?.state === 'committed'}<Button
-					href={resolveAppPath(`/publications/${build.publication_id}`)}
-					>{m.common_open_draft()}</Button
-				>{/if}
+			{#if build?.state === 'committed'}
+				<Button href={resolveAppPath(`/publications/${build.publication_id}`)}>
+					{m.common_open_draft()}
+				</Button>
+			{/if}
 		{/if}
 	</div>
 {/snippet}

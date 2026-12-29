@@ -107,6 +107,30 @@ describe('feedbackDiagnostics', () => {
 		]);
 	});
 
+	it('sanitizes legacy navigation, error names and request paths again after reload', async () => {
+		const timestamp = '2026-01-01T00:00:00.000Z';
+		sessionStorage.setItem(
+			'openpost.feedback-diagnostics',
+			JSON.stringify({
+				navigation: ['/calendar?private=query'],
+				failedRequests: [
+					{
+						method: 'GET',
+						path: '/api/v1/media?token=secret',
+						status: 500,
+						duration_ms: 2,
+						timestamp
+					}
+				],
+				errors: [{ name: 'person@example.org', message: 'private body', timestamp }]
+			})
+		);
+		const snap = (await freshTab()).snapshot('/today');
+		expect(snap.navigation).toEqual(['/calendar']);
+		expect(snap.failed_requests[0].path).toBe('/api/v1/media');
+		expect(snap.errors).toEqual([{ name: 'Error', message: 'Client operation failed', timestamp }]);
+	});
+
 	it('rejects stored trails with invalid element shapes', async () => {
 		const invalidTrails = [
 			{ navigation: [123], failedRequests: [], errors: [] },

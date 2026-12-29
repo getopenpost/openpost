@@ -1,18 +1,19 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		publicationReviewInboxQueryOptions,
 		todayQueryOptions,
 		workspaceAccountsQueryOptions,
-		workspaceSetupQueryOptions,
-		type Today
+		workspaceSetupQueryOptions
 	} from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { canReviewInWorkspace } from '#lib/app-navigation.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { shortDraftTitle } from '#lib/calendar/draft-plan.ts';
 	import { scheduleDraftAt } from '#lib/calendar/schedule-draft.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -86,12 +87,13 @@
 	});
 
 	let handledInvalidation = 0;
+	let refresh: Promise<void> | undefined;
 	$effect(() => {
 		const batch = ui.publicationInvalidations;
 		if (batch.revision === 0 || batch.revision === handledInvalidation) return;
 		handledInvalidation = batch.revision;
 		if (publicationInvalidationForWorkspace(batch, workspaceId))
-			void queryClient.invalidateQueries({ queryKey: options.queryKey, exact: true });
+			refresh = queryClient.invalidateQueries({ queryKey: options.queryKey, exact: true });
 	});
 
 	// A new day starts at midnight in the workspace, so the old one is read again then.
@@ -111,48 +113,31 @@
 		)
 	);
 
-	/** The card is in its new place before the server answers; a refusal puts it back. */
-	async function place(publication: Publication, at: string) {
-		await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
-		const edit = (posts: Publication[] | null | undefined) =>
-			(posts ?? []).map((post) =>
-				post.id === publication.id ? { ...post, scheduled_at: at } : post
-			);
-		const before = queryClient.getQueryData<Today>(options.queryKey);
-		if (!before) return;
-		const draft = before.drafts?.find(({ id }) => id === publication.id);
-		queryClient.setQueryData<Today>(options.queryKey, {
-			...before,
-			drafts: before.drafts?.filter(({ id }) => id !== publication.id),
-			days: (before.days ?? []).map((day) => {
-				const here =
-					Date.parse(at) >= Date.parse(day.starts_at) && Date.parse(at) < Date.parse(day.ends_at);
-				const posts = edit(day.posts);
-				return {
-					...day,
-					posts: draft && here ? [...posts, { ...draft, scheduled_at: at }] : posts
-				};
-			})
-		});
-	}
-
-	function move(publication: Publication, at: string, label: string) {
-		void place(publication, at);
+	// Both scheduling commands invalidate Today. Keep the preview until that read
+	// settles, but put a refused move back even if the network is down.
+	async function move(publication: Publication, at: string, label: string) {
 		const title =
-			publicationPreviewText(publication)
-				.slice(0, 60)
-				.replace(/[\s.!?…]+$/, '') || m.common_untitled_post();
-		void reschedulePost(
+			shortDraftTitle(publicationPreviewText(publication), 60) || m.common_untitled_post();
+		let refused = false;
+		await reschedulePost(
 			publication,
 			at,
 			today?.timezone ?? commands.timeZone,
-			m.calendar_rescheduled({ title, date: label })
+			m.calendar_rescheduled({ title, date: label }),
+			(problem) => {
+				refused = true;
+				showToast(problem, 'error');
+			}
 		);
+		if (refused) return;
+		await tick();
+		await refresh;
 	}
 
-	function placeDraft(draft: Publication, at: string, label: string) {
-		void place(draft, at);
-		void scheduleDraftAt(draft, at, label);
+	async function placeDraft(draft: Publication, at: string, label: string) {
+		await scheduleDraftAt(draft, at, label);
+		await tick();
+		await refresh;
 	}
 
 	const write = (date: string, time: string) =>
@@ -179,9 +164,9 @@
 		{:else if !today}
 			<InlineNotice tone="error" message={m.today_load_failed()}>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => void todayQuery.refetch()}
-						>{m.common_refresh()}</Button
-					>
+					<Button variant="outline" size="sm" onclick={() => void todayQuery.refetch()}>
+						{m.common_refresh()}
+					</Button>
 				{/snippet}
 			</InlineNotice>
 		{:else}

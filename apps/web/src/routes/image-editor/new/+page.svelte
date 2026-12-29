@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { goto } from '$app/navigation';
@@ -57,6 +57,9 @@
 	let presets = $state<ImageEditorPreset[]>([]);
 	let templates = $state.raw<ImageEditorTemplate[]>([]);
 	let creationSequence = 0;
+	let loadSequence = 0;
+	let sourceURL = '';
+	let sourceWorkspace = '';
 	let workspaceID = $derived(
 		page.url.searchParams.get('workspace') || workspaceCtx.currentWorkspace?.id || ''
 	);
@@ -89,11 +92,28 @@
 		);
 	}
 
-	onMount(() => {
-		void initialize();
+	$effect(() => {
+		if (sourceURL !== page.url.href) {
+			sourceURL = page.url.href;
+			sourceWorkspace = '';
+		}
+		const workspace = workspaceID;
+		if (workspace && !sourceWorkspace) sourceWorkspace = workspace;
+		creating = '';
+		untrack(() => void initialize());
+		return () => {
+			loadSequence++;
+			creationSequence++;
+		};
 	});
 
 	async function initialize(): Promise<void> {
+		const request = ++loadSequence;
+		const current = () => request === loadSequence;
+		if (templatesWorkspaceID !== workspaceID) {
+			templates = [];
+			templatesReady = false;
+		}
 		hydrateCachedState(workspaceID);
 		loading = !usableContent;
 		refreshing = usableContent;
@@ -103,63 +123,74 @@
 		const finishMetric = startImageEditorMetric('document_load');
 		let loadFailed = false;
 		try {
-			const configPromise = queryImageEditorConfig();
-			await workspaceCtx.initialize(page.url.searchParams.get('workspace') || undefined);
+			if (!workspaceID || workspaceCtx.currentWorkspace?.id !== workspaceID) {
+				await workspaceCtx.initialize(page.url.searchParams.get('workspace') || undefined, {
+					selectionIsCurrent: current
+				});
+			}
+			if (!current()) return;
 			const requestedWorkspaceID = workspaceID;
-			if (!requestedWorkspaceID) throw new Error(m.image_editor_open_failed());
-			hydrateCachedState(requestedWorkspaceID);
-			loading = !usableContent;
-			refreshing = usableContent;
-			const templatesPromise = queryImageEditorTemplates(requestedWorkspaceID);
+			if (!requestedWorkspaceID || requestedWorkspaceID !== workspaceCtx.currentWorkspace?.id)
+				throw new Error(m.image_editor_open_failed());
 			const [configResult, templatesResult] = await Promise.allSettled([
-				configPromise,
-				templatesPromise
+				queryImageEditorConfig(),
+				queryImageEditorTemplates(requestedWorkspaceID)
 			]);
-			let failure: unknown;
-			if (configResult.status === 'fulfilled') {
-				applyConfig(configResult.value);
-			} else {
-				failure = configResult.reason;
-			}
-			if (templatesResult.status === 'fulfilled') {
-				templates = templatesResult.value;
-				templatesReady = true;
-				templatesWorkspaceID = requestedWorkspaceID;
-			} else if (configResult.status !== 'fulfilled' || configResult.value.enabled) {
-				failure ??= templatesResult.reason;
-			}
-			if (failure) {
-				loadFailed = true;
-				const message = toUserMessage(failure, m.image_editor_open_failed());
-				if (usableContent) backgroundError = message;
-				else loadError = message;
-				return;
-			}
+			if (!current() || workspaceCtx.currentWorkspace?.id !== requestedWorkspaceID) return;
+			applyResults(configResult, templatesResult, requestedWorkspaceID);
 			loading = false;
 			refreshing = true;
-			if (sourceMediaID && workspaceID && enabled) {
-				await createFromSource();
-				return;
-			}
-			const requestedTemplate = page.url.searchParams.get('template');
-			const template = templates.find((candidate) => candidate.id === requestedTemplate);
-			if (template) {
-				await createTemplate(template);
-				return;
-			}
-			const requestedPreset = page.url.searchParams.get('preset');
-			if (requestedPreset && presets.some((preset) => preset.key === requestedPreset)) {
-				await createPreset(requestedPreset);
-			}
+			if (enabled && sourceWorkspace === requestedWorkspaceID) await createRequestedDesign();
 		} catch (cause) {
+			if (!current()) return;
 			loadFailed = true;
 			const message = toUserMessage(cause, m.image_editor_open_failed());
 			if (usableContent) backgroundError = message;
 			else loadError = message;
 		} finally {
 			finishMetric(loadFailed ? 'error' : 'success');
-			loading = false;
-			refreshing = false;
+			if (current()) {
+				loading = false;
+				refreshing = false;
+			}
+		}
+	}
+
+	function applyResults(
+		configResult: PromiseSettledResult<ImageEditorConfig>,
+		templatesResult: PromiseSettledResult<ImageEditorTemplate[]>,
+		requestedWorkspaceID: string
+	) {
+		let failure: unknown;
+		if (configResult.status === 'fulfilled') {
+			applyConfig(configResult.value);
+		} else {
+			failure = configResult.reason;
+		}
+		if (templatesResult.status === 'fulfilled') {
+			templates = templatesResult.value;
+			templatesReady = true;
+			templatesWorkspaceID = requestedWorkspaceID;
+		} else if (configResult.status !== 'fulfilled' || configResult.value.enabled) {
+			failure ??= templatesResult.reason;
+		}
+		if (failure) throw failure;
+	}
+
+	async function createRequestedDesign() {
+		if (sourceMediaID) {
+			await createFromSource();
+			return;
+		}
+		const requestedTemplate = page.url.searchParams.get('template');
+		const template = templates.find((candidate) => candidate.id === requestedTemplate);
+		if (template) {
+			await createTemplate(template);
+			return;
+		}
+		const requestedPreset = page.url.searchParams.get('preset');
+		if (requestedPreset && presets.some((preset) => preset.key === requestedPreset)) {
+			await createPreset(requestedPreset);
 		}
 	}
 
@@ -360,12 +391,12 @@
 		{#snippet back()}
 			<Button variant="ghost" size="sm" class="text-foreground" onclick={goBack}>
 				<ThemeIcon role="arrow-left" />
-				<span class="hidden sm:inline"
-					>{returnToken ? m.editor_back_to_post() : m.common_back()}</span
-				>
-				<span class="sr-only sm:hidden"
-					>{returnToken ? m.editor_back_to_post() : m.common_back()}</span
-				>
+				<span class="hidden sm:inline">
+					{returnToken ? m.editor_back_to_post() : m.common_back()}
+				</span>
+				<span class="sr-only sm:hidden">
+					{returnToken ? m.editor_back_to_post() : m.common_back()}
+				</span>
 			</Button>
 		{/snippet}
 		{#snippet actions()}
@@ -374,10 +405,11 @@
 				onclick={() => void createPreset('instagram-square')}
 				disabled={Boolean(creating) || loading || !enabled || !workspaceID}
 			>
-				{#if creating === 'instagram-square'}<ProtectedIcon
-						icon="loading"
-						class="animate-spin motion-reduce:animate-none"
-					/>{:else}<ThemeIcon role="add" />{/if}
+				{#if creating === 'instagram-square'}
+					<ProtectedIcon icon="loading" class="animate-spin motion-reduce:animate-none" />
+				{:else}
+					<ThemeIcon role="add" />
+				{/if}
 				{m.common_new_design()}
 			</Button>
 		{/snippet}
@@ -409,9 +441,9 @@
 			<div class="mx-auto max-w-lg rounded-2xl border bg-card p-8 text-center">
 				<ThemeIcon role="appearance" class="mx-auto mb-4 size-8 text-muted-foreground" />
 				<h2 class="text-xl font-semibold">{m.image_editor_not_enabled()}</h2>
-				<Button class="mt-5" onclick={() => goto(resolveAppPath('/media'))}
-					>{m.image_editor_return_media()}</Button
-				>
+				<Button class="mt-5" onclick={() => goto(resolveAppPath('/media'))}>
+					{m.image_editor_return_media()}
+				</Button>
 			</div>
 		{:else}
 			{#if refreshing}

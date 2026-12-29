@@ -142,7 +142,7 @@ describe('auth recovery-code verification', () => {
 		expect(current).toMatchObject({ isAuthenticated: false, user: null });
 	});
 
-	it('keeps the actor and asks to sign in again when a forced bootstrap reports an expired session', () => {
+	it('keeps the actor and asks to sign in again when a forced bootstrap reports an expired session', async () => {
 		const isolatedAuth = createAuthStore({
 			isBrowser: true,
 			getPasskeyAssertion: vi.fn(),
@@ -154,7 +154,7 @@ describe('auth recovery-code verification', () => {
 				getQueryState: vi.fn(),
 				invalidateQueries: vi.fn(),
 				clear: vi.fn(),
-				fetchQuery: vi.fn(),
+				fetchQuery: vi.fn().mockResolvedValue({ authenticated: false, user: null }),
 				setQueryData: vi.fn(),
 				setQueriesData: vi.fn()
 			},
@@ -199,6 +199,14 @@ describe('auth recovery-code verification', () => {
 			sessionExpired: true,
 			user: { id: user.id }
 		});
+		await isolatedAuth.initialize();
+		isolatedAuth.subscribe((state) => {
+			expect(state).toMatchObject({
+				isLoading: false,
+				sessionExpired: true,
+				user: { id: user.id }
+			});
+		})();
 	});
 
 	it('preserves a newer same-actor projection when an older workspace bootstrap resolves', () => {

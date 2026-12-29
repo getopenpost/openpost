@@ -5,6 +5,7 @@
 	Touch opens the viewer, which holds every action.
 -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import * as ContextMenu from '@openpost/ui/components/context-menu';
 	import { Button } from '@openpost/ui/components/button';
 	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
@@ -35,7 +36,7 @@
 		selected,
 		canEdit,
 		entries,
-		placeholder = '',
+		previewFile,
 		formatDate,
 		onOpen,
 		onSelect,
@@ -50,7 +51,7 @@
 		canEdit: boolean;
 		entries: ObjectMenuEntry[];
 		/** Local preview of a file just uploaded, until its stored picture loads. */
-		placeholder?: string;
+		previewFile?: File;
 		formatDate: (value: string) => string;
 		onOpen: (media: MediaItem) => void;
 		onSelect: (media: MediaItem, range: boolean) => void;
@@ -60,6 +61,18 @@
 	} = $props();
 
 	let menuOpen = $state(false);
+	let placeholder = $state('');
+	let missing = $state(false);
+
+	// The upload queue can finish before the stored thumbnail arrives.
+	function releasePreview() {
+		if (placeholder) URL.revokeObjectURL(placeholder);
+		placeholder = '';
+	}
+	onMount(() => {
+		if (previewFile) placeholder = URL.createObjectURL(previewFile);
+		return releasePreview;
+	});
 	const name = $derived(media.original_filename || media.alt_text || m.media_library_title());
 	const showMenu = $derived(!selecting && entries.length > 0);
 	const pictured = $derived(isVideo(media.mime_type) || isImage(media.mime_type));
@@ -92,7 +105,7 @@
 			(isVideo(media.mime_type) && media.analysis_status === 'failed')
 	);
 	/** Without a picture, or on its way out, the name is what identifies a tile. */
-	const alwaysNamed = $derived(trash || !pictured);
+	const alwaysNamed = $derived(trash || !pictured || missing);
 	const round =
 		'rounded-full bg-background/90 text-foreground shadow-sm hover:bg-background data-[state=open]:bg-background';
 	const onHover =
@@ -129,26 +142,32 @@
 				style:--ratio={pictured ? wallRatio(media.width, media.height) : 1}
 				style:background-image={placeholder ? `url("${placeholder}")` : undefined}
 				onkeydown={openMenuFromKeyboard}
+				onloadcapture={releasePreview}
 			>
 				{#if pictured}
 					<MediaThumbnail
 						item={media}
 						{still}
 						fallbackAlt={name}
+						onMissing={() => {
+							missing = true;
+							releasePreview();
+						}}
 						class={cn('size-full object-cover', trash && 'opacity-75')}
 					>
 						{#snippet noStill()}
-							{#if !trash && isVideo(media.mime_type) && media.processing_status === 'ready'}
+							{#if !trash && !missing && isVideo(media.mime_type) && media.processing_status === 'ready'}
 								<video
 									src={getAuthenticatedMediaURL(media.url)}
 									class="size-full object-cover"
 									muted
 									playsinline
 									preload="metadata"
+									onerror={() => (missing = true)}
 								></video>
-							{:else if trash}
+							{:else}
 								<div class="flex size-full items-center justify-center text-muted-foreground">
-									<ThemeIcon role="delete" class="size-8" />
+									<ThemeIcon role={trash ? 'delete' : 'video'} class="size-8" />
 								</div>
 							{/if}
 						{/snippet}
@@ -174,7 +193,7 @@
 					aria-pressed={selecting ? selected : undefined}
 				></button>
 
-				{#if processing}
+				{#if processing && !trash}
 					<div
 						class="absolute inset-x-2 bottom-2 z-[2] space-y-1.5 rounded-lg bg-background/90 p-2 text-xs font-medium shadow-sm"
 						aria-live="polite"
@@ -184,20 +203,20 @@
 						</p>
 						<ProgressMeter fraction={(media.processing_progress ?? 0) / 100} label={name} />
 					</div>
-				{:else if failed}
+				{:else if failed && !trash}
 					<div
 						class="absolute inset-x-2 bottom-2 z-[2] rounded-lg bg-background/95 p-2 text-xs shadow-sm"
 					>
-						<p class="line-clamp-2 font-medium text-destructive">
+						<p class="line-clamp-2 font-medium wrap-anywhere text-destructive">
 							{isVideo(media.mime_type)
 								? media.analysis_error || m.media_video_processing_failed()
 								: m.media_processing_failed()}
 						</p>
-						{#if canEdit && isVideo(media.mime_type)}
+						{#if canEdit && !trash && !selecting && isVideo(media.mime_type)}
 							<Button
 								variant="outline"
 								size="sm"
-								class="relative z-10 mt-2 [@media(pointer:coarse)]:h-11"
+								class="relative z-10 mt-2"
 								onclick={() => onRetry(media)}
 							>
 								{m.common_retry()}
@@ -208,8 +227,9 @@
 					{#if length && !alwaysNamed}
 						<span
 							class="pointer-events-none absolute end-2 bottom-2 z-[2] rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums group-hover/tile:opacity-0 group-has-focus-visible/tile:opacity-0 [@media(pointer:coarse)]:opacity-100!"
-							><span class="sr-only">{m.common_duration()} </span>{length}</span
 						>
+							<span class="sr-only">{m.common_duration()}</span>{length}
+						</span>
 					{/if}
 					<div
 						class={cn(
@@ -230,7 +250,7 @@
 						</p>
 						{#if trash && canEdit && !selecting}
 							<Button
-								class="pointer-events-auto mt-2 bg-background text-foreground hover:bg-background/90 [@media(pointer:coarse)]:h-11"
+								class="pointer-events-auto mt-2 bg-background text-foreground hover:bg-background/90"
 								variant="secondary"
 								size="sm"
 								aria-label={m.media_restore_named({ name })}

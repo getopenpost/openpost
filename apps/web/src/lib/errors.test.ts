@@ -156,3 +156,18 @@ describe('isAbortError', () => {
 		expect(isAbortError('AbortError')).toBe(false);
 	});
 });
+
+it('accepts an HTTP date but ignores malformed retry delays', () => {
+	const problem = (value: string) =>
+		apiProblem({
+			response: new Response(null, { status: 429, headers: { 'Retry-After': value } })
+		});
+	vi.useFakeTimers();
+	try {
+		vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+		expect(problem('Thu, 01 Jan 2026 00:01:30 GMT').retryAfterSeconds).toBe(90);
+		expect(problem('15seconds').retryAfterSeconds).toBeUndefined();
+	} finally {
+		vi.useRealTimers();
+	}
+});

@@ -343,6 +343,8 @@
 			return;
 		}
 		const sequence = ++requestSequence;
+		checkout = null;
+		paddleQuote = null;
 		checkoutState = 'loading';
 		error = '';
 		try {
@@ -387,6 +389,8 @@
 
 	async function loadBoundCheckout(attemptID: string) {
 		const sequence = ++requestSequence;
+		checkout = null;
+		paddleQuote = null;
 		checkoutState = 'loading';
 		error = '';
 		try {
@@ -453,6 +457,8 @@
 		checkoutWorkspaceID = workspaceCtx.currentWorkspace?.id ?? '';
 		checkoutOrganizationID = workspaceCtx.currentWorkspace?.organization_id ?? '';
 		const sequence = ++requestSequence;
+		checkout = null;
+		paddleQuote = null;
 		checkoutState = 'loading';
 		error = '';
 		checkoutConfigWarning = '';

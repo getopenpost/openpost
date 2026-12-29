@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { editableTarget, ignoreEditorKey } from '../keyboard.ts';
 	import { onFirstOpen } from '../on-first-open.svelte';
 	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -876,6 +877,16 @@
 				event.preventDefault();
 			}
 		};
+		const flushOnHide = () => {
+			if (!editor.canEdit || editor.floatingPixelSelection || !saveTimer || saveDrain) return;
+			if (editor.saveState === 'local' || editor.saveState === 'idle')
+				void saveNow(undefined, 'close');
+		};
+		const visibilityChanged = () => {
+			if (document.hidden) flushOnHide();
+		};
+		document.addEventListener('visibilitychange', visibilityChanged);
+		window.addEventListener('pagehide', flushOnHide);
 		window.addEventListener('beforeunload', beforeUnload);
 		return () => {
 			editorViewActive = false;
@@ -886,6 +897,8 @@
 			clearTimeout(previewTimer);
 			backgroundRemoval.dispose();
 			designChannel?.close();
+			document.removeEventListener('visibilitychange', visibilityChanged);
+			window.removeEventListener('pagehide', flushOnHide);
 			window.removeEventListener('beforeunload', beforeUnload);
 		};
 	});
@@ -1902,22 +1915,13 @@
 		);
 	}
 
-	function editableTarget(target: EventTarget | null): boolean {
-		return (
-			target instanceof HTMLInputElement ||
-			target instanceof HTMLTextAreaElement ||
-			target instanceof HTMLSelectElement ||
-			(target instanceof HTMLElement && target.isContentEditable)
-		);
-	}
-
 	function handleShortcut(event: KeyboardEvent): void {
+		if (ignoreEditorKey(event) || overlayWasOpen) return;
 		if (!guestMode && !feedbackPart.component && isFeedbackShortcut(event)) {
 			event.preventDefault();
 			openFeedback();
 			return;
 		}
-		if (event.defaultPrevented || overlayWasOpen) return;
 		if (editableTarget(event.target)) {
 			// Bold, italic and underline belong to the text being typed; other fields keep their keys.
 			if (!(event.target instanceof HTMLTextAreaElement)) return;
@@ -1929,33 +1933,26 @@
 			return;
 		}
 		const key = event.key.toLowerCase();
-		if (
-			editor.pixelSelection &&
-			['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)
-		) {
-			event.preventDefault();
-			const distance = event.shiftKey ? 10 : 1;
-			const deltaX = key === 'arrowleft' ? -distance : key === 'arrowright' ? distance : 0;
-			const deltaY = key === 'arrowup' ? -distance : key === 'arrowdown' ? distance : 0;
-			if (editor.floatingPixelSelection) {
-				editor.translateFloatingPixelSelection(deltaX, deltaY);
-				editor.finishFloatingPixelSelectionMove();
-			} else {
-				editor.movePixelSelection(editor.pixelSelection.data, deltaX, deltaY);
-			}
-			return;
-		}
-		if (
-			editor.selectedLayerIDs.length > 0 &&
-			['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)
-		) {
-			event.preventDefault();
-			const distance = event.shiftKey ? 10 : 1;
-			const deltaX = key === 'arrowleft' ? -distance : key === 'arrowright' ? distance : 0;
-			const deltaY = key === 'arrowup' ? -distance : key === 'arrowdown' ? distance : 0;
-			editor.nudgeSelected(deltaX, deltaY);
-			return;
-		}
+		if (nudgeSelection(event, key)) return;
+		handleLayerShortcut(event, key);
+	}
+
+	function nudgeSelection(event: KeyboardEvent, key: string): boolean {
+		if (!editor.pixelSelection && !editor.selectedLayerIDs.length) return false;
+		if (!['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) return false;
+		event.preventDefault();
+		const distance = event.shiftKey ? 10 : 1;
+		const deltaX = key === 'arrowleft' ? -distance : key === 'arrowright' ? distance : 0;
+		const deltaY = key === 'arrowup' ? -distance : key === 'arrowdown' ? distance : 0;
+		if (!editor.pixelSelection) editor.nudgeSelected(deltaX, deltaY);
+		else if (editor.floatingPixelSelection) {
+			editor.translateFloatingPixelSelection(deltaX, deltaY);
+			editor.finishFloatingPixelSelectionMove();
+		} else editor.movePixelSelection(editor.pixelSelection.data, deltaX, deltaY);
+		return true;
+	}
+
+	function handleLayerShortcut(event: KeyboardEvent, key: string): void {
 		if (
 			key === 'enter' &&
 			!event.metaKey &&
@@ -2631,7 +2628,9 @@
 	}));
 </script>
 
-<svelte:head><title>{editor.document?.title ?? initial.document.title}</title></svelte:head>
+<svelte:head>
+	<title>{editor.document?.title ?? initial.document.title}</title>
+</svelte:head>
 
 {#snippet toolGlyph(glyph: ToolGlyph)}
 	{#if glyph.kind === 'theme'}
@@ -2806,9 +2805,9 @@
 					class="max-w-40 xl:max-w-56"
 					contentClass="data-[state=closed]:hidden"
 				>
-					<Menubar.Item disabled={!editor.canEdit} onSelect={() => (titleRenaming = true)}
-						>{m.common_rename()}</Menubar.Item
-					>
+					<Menubar.Item disabled={!editor.canEdit} onSelect={() => (titleRenaming = true)}>
+						{m.common_rename()}
+					</Menubar.Item>
 
 					<Menubar.Separator />
 					{#each imageEditorCommandsForCategory('file').filter(commandVisible) as command (command.id)}
@@ -2844,8 +2843,9 @@
 										<Menubar.Sub>
 											<Menubar.SubTrigger
 												disabled={!editor.canEdit || !editor.selectedLayers.length}
-												>{m.image_editor_align()}</Menubar.SubTrigger
 											>
+												{m.image_editor_align()}
+											</Menubar.SubTrigger>
 											<Menubar.SubContent class="min-w-44">
 												{#each IMAGE_EDITOR_ALIGN_ACTIONS as action (action.id)}
 													{#if action.separatorBefore}<Menubar.Separator />{/if}
@@ -3065,8 +3065,10 @@
 							size="icon-sm"
 							class="[@media(pointer:coarse)]:size-11"
 							disabled
-							aria-label={m.common_undo()}><ThemeIcon role="undo" /></Button
+							aria-label={m.common_undo()}
 						>
+							<ThemeIcon role="undo" />
+						</Button>
 					</span>
 				{:else}
 					<Button
@@ -3076,8 +3078,10 @@
 						onclick={undoEditor}
 						aria-label={editor.undoLabel
 							? m.image_editor_undo_named({ name: editor.undoLabel })
-							: m.common_undo()}><ThemeIcon role="undo" /></Button
+							: m.common_undo()}
 					>
+						<ThemeIcon role="undo" />
+					</Button>
 				{/if}
 				{#if !editor.canRedo}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -3087,8 +3091,10 @@
 							size="icon-sm"
 							class="[@media(pointer:coarse)]:size-11"
 							disabled
-							aria-label={m.common_redo()}><ThemeIcon role="redo" /></Button
+							aria-label={m.common_redo()}
 						>
+							<ThemeIcon role="redo" />
+						</Button>
 					</span>
 				{:else}
 					<Button
@@ -3098,8 +3104,10 @@
 						onclick={redoEditor}
 						aria-label={editor.redoLabel
 							? m.image_editor_redo_named({ name: editor.redoLabel })
-							: m.common_redo()}><ThemeIcon role="redo" /></Button
+							: m.common_redo()}
 					>
+						<ThemeIcon role="redo" />
+					</Button>
 				{/if}
 				<DropdownMenu.Root onOpenChange={() => (compactMenuSection = null)}>
 					<DropdownMenu.Trigger>
@@ -3139,8 +3147,9 @@
 										class="[@media(pointer:coarse)]:min-h-11"
 										checked={commandChecked(command.id)}
 										onCheckedChange={(checked) => setCommandChecked(command.id, checked)}
-										>{commandLabel(command.id)}</DropdownMenu.CheckboxItem
 									>
+										{commandLabel(command.id)}
+									</DropdownMenu.CheckboxItem>
 								{:else}
 									<DropdownMenu.Item
 										class="[@media(pointer:coarse)]:min-h-11"
@@ -3149,10 +3158,11 @@
 										reason={commandDisabledReason(command.id) || undefined}
 									>
 										{commandMenuLabel(command.id)}
-										{#if commandShortcut(command.id)}<span
-												class="ms-auto text-xs text-muted-foreground"
-												>{commandShortcut(command.id)}</span
-											>{/if}
+										{#if commandShortcut(command.id)}
+											<span class="ms-auto text-xs text-muted-foreground">
+												{commandShortcut(command.id)}
+											</span>
+										{/if}
 									</DropdownMenu.Item>
 								{/if}
 							{/each}
@@ -3179,8 +3189,9 @@
 								<DropdownMenu.Item
 									class="[@media(pointer:coarse)]:min-h-11"
 									onSelect={() => executeEditorCommand('version_history')}
-									>{commandLabel('version_history')}</DropdownMenu.Item
 								>
+									{commandLabel('version_history')}
+								</DropdownMenu.Item>
 							{/if}
 							{#if $auth.user && editor.canEdit}
 								<DropdownMenu.Item
@@ -3203,13 +3214,16 @@
 							<DropdownMenu.Item
 								class="lg:hidden [@media(pointer:coarse)]:min-h-11"
 								onSelect={() => (mobileSheet = 'layers')}
-								>{m.image_editor_layers()}</DropdownMenu.Item
 							>
+								{m.image_editor_layers()}
+							</DropdownMenu.Item>
 
 							<DropdownMenu.Item
 								class="lg:hidden [@media(pointer:coarse)]:min-h-11"
-								onSelect={openProperties}>{m.common_properties()}</DropdownMenu.Item
+								onSelect={openProperties}
 							>
+								{m.common_properties()}
+							</DropdownMenu.Item>
 							{#if !guestMode}
 								<DropdownMenu.Item
 									class="[@media(pointer:coarse)]:min-h-11"
@@ -3241,9 +3255,9 @@
 					onclick={() => (pendingExport = returnToken ? 'attach' : 'default')}
 				>
 					<ThemeIcon role="download" class="size-3.5" />
-					<span class="hidden sm:inline"
-						>{#if returnToken}{attachLabel}{:else}{m.common_export()}{/if}</span
-					>
+					<span class="hidden sm:inline">
+						{#if returnToken}{attachLabel}{:else}{m.common_export()}{/if}
+					</span>
 				</Button>
 			</div>
 		{/snippet}
@@ -3270,9 +3284,9 @@
 		>
 			<span>{recoveryError || concurrentTabWarning}</span>
 			{#if concurrentTabWarning}
-				<Button variant="ghost" size="xs" onclick={() => (concurrentTabWarning = '')}
-					>{m.common_dismiss()}</Button
-				>
+				<Button variant="ghost" size="xs" onclick={() => (concurrentTabWarning = '')}>
+					{m.common_dismiss()}
+				</Button>
 			{/if}
 		</div>
 	{/if}
@@ -3319,16 +3333,18 @@
 				</Button>
 			{/if}
 
-			<Button variant="ghost" size="xs" onclick={() => (projectError = '')}
-				>{m.common_dismiss()}</Button
-			>
+			<Button variant="ghost" size="xs" onclick={() => (projectError = '')}>
+				{m.common_dismiss()}
+			</Button>
 		</div>
 	{/if}
 	{#if rasterBusy}
 		<InlineNotice message={m.image_editor_raster_busy()} class="rounded-none border-x-0 border-t-0">
-			{#snippet actions()}<Button variant="ghost" size="xs" onclick={() => rasterAbort?.abort()}
-					>{m.common_cancel()}</Button
-				>{/snippet}
+			{#snippet actions()}
+				<Button variant="ghost" size="xs" onclick={() => rasterAbort?.abort()}>
+					{m.common_cancel()}
+				</Button>
+			{/snippet}
 		</InlineNotice>
 	{/if}
 	{#if rasterError}
@@ -3347,9 +3363,9 @@
 		>
 			<span>{backgroundError}</span>
 
-			<Button variant="ghost" size="xs" onclick={() => (backgroundError = '')}
-				>{m.common_dismiss()}</Button
-			>
+			<Button variant="ghost" size="xs" onclick={() => (backgroundError = '')}>
+				{m.common_dismiss()}
+			</Button>
 		</div>
 	{/if}
 	{#if externalDropBusy}
@@ -3372,9 +3388,9 @@
 		>
 			<span>{externalDropError}</span>
 			<details class="max-w-full">
-				<summary class="cursor-pointer font-medium"
-					>{m.image_editor_import_failure_details()}</summary
-				>
+				<summary class="cursor-pointer font-medium">
+					{m.image_editor_import_failure_details()}
+				</summary>
 
 				<ul class="mt-1 max-h-24 max-w-[min(32rem,85vw)] space-y-0.5 overflow-auto text-start">
 					{#each externalImportItems.filter((item) => item.status === 'failed') as item (item.id)}
@@ -3403,8 +3419,10 @@
 					externalDropError = '';
 					externalDropRetry = null;
 					externalImportItems = [];
-				}}>{m.common_dismiss()}</Button
+				}}
 			>
+				{m.common_dismiss()}
+			</Button>
 		</div>
 	{/if}
 
@@ -3483,9 +3501,9 @@
 				>
 					<ThemeIcon role="refresh" class="size-3.5 motion-safe:animate-spin" />
 					<span>{backgroundProgress || m.image_editor_background_removing()}</span>
-					<Button variant="ghost" size="xs" onclick={() => backgroundRemoval.cancel()}
-						>{m.common_cancel()}</Button
-					>
+					<Button variant="ghost" size="xs" onclick={() => backgroundRemoval.cancel()}>
+						{m.common_cancel()}
+					</Button>
 				</div>
 			{/if}
 			{#if assetOverlayOpen && !focusedCanvas && activeEditorWorkspace === 'edit'}
@@ -3526,8 +3544,10 @@
 					size="icon-xs"
 					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
 					onclick={() => editor.stepZoom(-1)}
-					aria-label={m.common_zoom_out()}><ThemeIcon role="remove" /></Button
+					aria-label={m.common_zoom_out()}
 				>
+					<ThemeIcon role="remove" />
+				</Button>
 				<Button
 					variant="ghost"
 					size="icon-xs"
@@ -3542,8 +3562,10 @@
 					size="icon-xs"
 					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
 					onclick={() => editor.stepZoom(1)}
-					aria-label={m.common_zoom_in()}><ThemeIcon role="add" /></Button
+					aria-label={m.common_zoom_in()}
 				>
+					<ThemeIcon role="add" />
+				</Button>
 			</div>
 			{#if !focusedCanvas}
 				<div
@@ -3693,8 +3715,11 @@
 		<Button
 			variant="ghost"
 			class="h-12 w-16 shrink-0 snap-start flex-col gap-0 px-0 text-xs md:h-12"
-			onclick={() => (mobileSheet = 'assets')}><ThemeIcon role="layout" /> {m.common_add()}</Button
+			onclick={() => (mobileSheet = 'assets')}
 		>
+			<ThemeIcon role="layout" />
+			{m.common_add()}
+		</Button>
 
 		{#each railSlots as railSlot (railSlot.slot)}
 			{#if railSlot.slot === 'select' || railSlot.slot === 'draw' || railSlot.slot === 'view'}

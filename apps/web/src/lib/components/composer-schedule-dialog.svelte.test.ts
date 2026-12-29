@@ -205,3 +205,20 @@ it.each([
 	open({ scheduled, selectedDate: july21, selectedTime: '09:00', onClear: () => {} });
 	await expect.element(page.getByRole('button', { name: /^Clear/ })).toHaveTextContent(label);
 });
+
+it.each(['close', 'edit'])('abandons a pending next-slot submission on %s', async (action) => {
+	const slot = Promise.withResolvers<{ slot_time: string; message: string }>();
+	vi.mocked(schedulingQueryAPI.getNextPostingSlot).mockReturnValue(slot.promise);
+	const { onSchedule, saved } = open({ selectedDate: july21, selectedTime: '09:00' });
+	await typed.fill('next free slot');
+	await userEvent.keyboard('{Enter}');
+	await expect.element(page.getByRole('button', { name: 'Next free slot' })).toBeDisabled();
+	if (action === 'close') await userEvent.keyboard('{Escape}');
+	else await typed.fill('2099-07-22T09:00');
+	slot.resolve({ slot_time: '2099-07-21T11:30:00-04:00', message: '' });
+	await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(onSchedule).not.toHaveBeenCalled();
+	expect(saved()).toBe('2099-07-21 09:00');
+	if (action === 'edit') await expect.element(typed).toHaveValue('2099-07-22T09:00');
+});

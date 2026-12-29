@@ -9,6 +9,17 @@ afterEach(() => {
 });
 
 describe('web query transport', () => {
+	it('rejects cancelled reads even when a reused startup response ignores the signal', async () => {
+		const controller = new AbortController();
+		const request = vi.fn(async () => ({ data: ['previous workspace'], response: new Response() }));
+		const read = () => queryGET({ signal: controller.signal, fallback: 'Load failed', request });
+		const pending = read();
+		controller.abort();
+		await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+		await expect(read()).rejects.toMatchObject({ name: 'AbortError' });
+		expect(request).toHaveBeenCalledOnce();
+	});
+
 	it('passes the request signal through and returns typed data with response metadata', async () => {
 		const controller = new AbortController();
 		const response = new Response(null, {

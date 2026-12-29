@@ -555,7 +555,7 @@
 					><ThemeIcon role="calendar" class="size-4" />{m.plan_my_week()}</Button
 				>
 			{/if}
-			<div class="min-w-40 flex-1 sm:ms-auto sm:max-w-64">
+			<div class="max-w-full min-w-[min(10rem,100%)] flex-1 sm:ms-auto sm:max-w-64">
 				<Input
 					type="search"
 					bind:value={search}

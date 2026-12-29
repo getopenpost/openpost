@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { onDestroy } from 'svelte';
 	import type {
 		BezierControlPoints,
@@ -47,6 +48,8 @@
 	import { keyframeBlockedRanges } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import KeyframeContextMenuContent from '../keyframe-context-menu-content.svelte';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
+
+	const pointerDrag = createPointerDrag();
 	let {
 		item,
 		property,
@@ -450,22 +453,18 @@
 		return next;
 	}
 
-	function capturePointer(pointerId: number): void {
-		if (!svg) return;
-		try {
-			svg.setPointerCapture(pointerId);
-		} catch {
-			// Synthetic events and interrupted gestures may not own an active pointer.
-		}
-	}
-
 	function startKeyframeDrag(point: (typeof points)[number], event: PointerEvent): void {
-		if (event.button !== 0 || !svg) return;
+		if (event.button !== 0 || !svg || drag) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const selection = selectPoint(point, event);
 		const selected = points.filter((candidate) => selection.has(candidate.id));
-		capturePointer(event.pointerId);
+		pointerDrag.start(event, {
+			target: svg,
+			move: onPointerMove,
+			commit: onPointerUp,
+			cancel: onPointerCancel
+		});
 		drag = {
 			kind: 'keyframe',
 			pointerId: event.pointerId,
@@ -479,7 +478,7 @@
 	}
 
 	function startMarquee(event: PointerEvent): void {
-		if (event.button !== 0 || !svg) return;
+		if (event.button !== 0 || !svg || drag) return;
 		if (event.target instanceof Element && event.target.closest('[data-segment-easing]')) return;
 		const point = localPoint(event);
 		const mode: MarqueeMode = event.shiftKey
@@ -487,7 +486,12 @@
 			: event.ctrlKey || event.metaKey
 				? 'toggle'
 				: 'replace';
-		capturePointer(event.pointerId);
+		pointerDrag.start(event, {
+			target: svg,
+			move: onPointerMove,
+			commit: onPointerUp,
+			cancel: onPointerCancel
+		});
 		drag = {
 			kind: 'marquee',
 			pointerId: event.pointerId,
@@ -767,19 +771,8 @@
 		marquee = null;
 	}
 
-	function onPointerCancel(event: PointerEvent): void {
-		if (!drag || drag.pointerId !== event.pointerId) return;
-		drag = null;
-		lockedAxis = null;
-		previewValues = null;
-		previewBezierConfigs = null;
-		snapGuides = { frame: null, value: null };
-		marquee = null;
-		if (svg?.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
-	}
-
-	function onPointerCaptureLost(event: PointerEvent): void {
-		if (!drag || drag.pointerId !== event.pointerId) return;
+	function onPointerCancel(): void {
+		if (drag?.kind === 'marquee') setSelection(drag.base);
 		drag = null;
 		lockedAxis = null;
 		previewValues = null;
@@ -824,32 +817,27 @@
 	}
 
 	function onKeyDown(event: KeyboardEvent): void {
-		if (openContextMenuFromKeyboard(event)) return;
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.keyCode === 229 ||
+			openContextMenuFromKeyboard(event)
+		)
+			return;
 		const bindings = keyboardShortcuts.bindings;
-		// Escape first cancels active gestures
 		if (eventMatchesShortcut(event, bindings.GRAPH_CLEAR_SELECTION)) {
-			const hadDrag = drag !== null;
-			const hadPreview = previewValues !== null || previewBezierConfigs !== null;
-			if (hadDrag || hadPreview) {
-				event.preventDefault();
-				drag = null;
-				lockedAxis = null;
-				previewValues = null;
-				previewBezierConfigs = null;
-				snapGuides = { frame: null, value: null };
-				marquee = null;
-				return;
+			event.preventDefault();
+			if (drag) pointerDrag.cancel();
+			else if (previewValues || previewBezierConfigs) onPointerCancel();
+			else {
+				setSelection([]);
+				onselect(null);
 			}
+			return;
 		}
 		if (eventMatchesShortcut(event, bindings.GRAPH_SELECT_ALL)) {
 			event.preventDefault();
 			selectAllKeyframes();
-			return;
-		}
-		if (eventMatchesShortcut(event, bindings.GRAPH_CLEAR_SELECTION)) {
-			event.preventDefault();
-			setSelection([]);
-			onselect(null);
 			return;
 		}
 		if (editorDeleteModeForEvent(event, bindings) && selectedIds.size > 0) {
@@ -857,6 +845,11 @@
 			removeSelection();
 			return;
 		}
+		nudgeKeyframes(event);
+	}
+
+	function nudgeKeyframes(event: KeyboardEvent): void {
+		const bindings = keyboardShortcuts.bindings;
 		const isLeft =
 			eventMatchesShortcut(event, bindings.GRAPH_NUDGE_LEFT) ||
 			eventMatchesShortcut(event, bindings.GRAPH_NUDGE_LEFT_FAST);
@@ -869,8 +862,7 @@
 		const isDown =
 			eventMatchesShortcut(event, bindings.GRAPH_NUDGE_DOWN) ||
 			eventMatchesShortcut(event, bindings.GRAPH_NUDGE_DOWN_FAST);
-		const isArrow = isLeft || isRight || isUp || isDown;
-		if (!isArrow) return;
+		if (![isLeft, isRight, isUp, isDown].includes(true)) return;
 		if (colorProperty && (isUp || isDown)) return;
 		const selected = points.filter((point) => selectedIds.has(point.id));
 		if (selected.length === 0) return;
@@ -880,17 +872,22 @@
 			eventMatchesShortcut(event, bindings.GRAPH_NUDGE_RIGHT_FAST) ||
 			eventMatchesShortcut(event, bindings.GRAPH_NUDGE_UP_FAST) ||
 			eventMatchesShortcut(event, bindings.GRAPH_NUDGE_DOWN_FAST);
+		applyNudge(selected, Number(isRight) - Number(isLeft), Number(isUp) - Number(isDown), fast);
+	}
+
+	function applyNudge(selected: typeof points, dx: number, dy: number, fast: boolean): void {
 		const multiplier = fast ? 10 : 1;
 		const valueStep = 10 ** -range.decimals * multiplier;
 		const edits = selected.map(({ keyframe }) => ({
 			ref: keyframe,
-			frame: keyframe.frame + (isLeft ? -multiplier : isRight ? multiplier : 0),
-			value: keyframe.value + (isDown ? -valueStep : isUp ? valueStep : 0)
+			frame: keyframe.frame + dx * multiplier,
+			value: keyframe.value + dy * valueStep
 		}));
 		if (updateKeyframes(item.id, edits)) onedit();
 	}
 
 	function onPointKeyDown(point: (typeof points)[number], event: KeyboardEvent): void {
+		if (event.isComposing || event.keyCode === 229) return;
 		if (event.key === 'Enter' || event.key === ' ') {
 			event.preventDefault();
 			event.stopPropagation();
@@ -919,15 +916,43 @@
 		bezier: BezierControlPoints,
 		event: PointerEvent
 	): void {
-		if (!svg) return;
-		if (event.button !== 0) return;
+		if (!svg || drag || event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
-		capturePointer(event.pointerId);
+		pointerDrag.start(event, {
+			target: svg,
+			move: onPointerMove,
+			commit: onPointerUp,
+			cancel: onPointerCancel
+		});
 		const startPoint = graphPoint(start.frame, start.value, viewport);
 		const endPoint = graphPoint(end.frame, end.value, viewport);
 		const index = sortedDisplay.findIndex((keyframe) => keyframe.frame === start.frame);
 		const midPoint = handle === 'out' ? startPoint : endPoint;
+		const adjacent = adjacentHandle(index, handle, end, startPoint, endPoint, midPoint);
+		drag = {
+			kind: 'handle',
+			pointerId: event.pointerId,
+			start,
+			end,
+			handle,
+			initial: bezier,
+			startPoint,
+			endPoint,
+			midPoint,
+			adjacent
+		};
+		previewBezierConfigs = { [String(start.frame)]: bezier };
+	}
+
+	function adjacentHandle(
+		index: number,
+		handle: 'in' | 'out',
+		end: EditorKeyframe,
+		startPoint: HandleDrag['startPoint'],
+		endPoint: HandleDrag['endPoint'],
+		midPoint: HandleDrag['midPoint']
+	): HandleDrag['adjacent'] {
 		let adjacent: HandleDrag['adjacent'] = null;
 		if (handle === 'out') {
 			const previous = index > 0 ? sortedDisplay[index - 1] : undefined;
@@ -966,19 +991,7 @@
 				};
 			}
 		}
-		drag = {
-			kind: 'handle',
-			pointerId: event.pointerId,
-			start,
-			end,
-			handle,
-			initial: bezier,
-			startPoint,
-			endPoint,
-			midPoint,
-			adjacent
-		};
-		previewBezierConfigs = { [String(start.frame)]: bezier };
+		return adjacent;
 	}
 
 	function scrub(event: PointerEvent): void {
@@ -1027,10 +1040,6 @@
 						role="group"
 						aria-label={m.video_editor_keyframe_graph_canvas()}
 						onpointerdown={startMarquee}
-						onpointermove={onPointerMove}
-						onpointerup={onPointerUp}
-						onpointercancel={onPointerCancel}
-						onlostpointercapture={onPointerCaptureLost}
 					>
 						<rect {width} {height} style="fill: var(--video-editor-graph-bg)" />
 						<g aria-hidden="true" class="pointer-events-none">
@@ -1062,8 +1071,10 @@
 									text-anchor="middle"
 									style="fill: var(--video-editor-ruler-text)"
 									font-size="11"
-									font-family="monospace">{tick.frame}</text
+									font-family="monospace"
 								>
+									{tick.frame}
+								</text>
 							{/each}
 							{#each valueTicks as tick, index (index)}
 								<line
@@ -1080,8 +1091,10 @@
 									text-anchor="end"
 									style="fill: var(--video-editor-ruler-text)"
 									font-size="11"
-									font-family="monospace">{formatValue(tick.value)}</text
+									font-family="monospace"
 								>
+									{formatValue(tick.value)}
+								</text>
 							{/each}
 							{#each blockedRanges as blocked, index (`${blocked.start}:${blocked.end}:${index}`)}
 								{@const start = graphPoint(blocked.start, viewport.minValue, viewport).x}
@@ -1256,8 +1269,9 @@
 										style:fill="var(--video-editor-text)"
 										font-size="11"
 										class="pointer-events-none select-none"
-										>{label.length > 11 ? `${label.slice(0, 10)}…` : label}</text
 									>
+										{label.length > 11 ? `${label.slice(0, 10)}…` : label}
+									</text>
 								{/if}
 							</g>
 						{/each}

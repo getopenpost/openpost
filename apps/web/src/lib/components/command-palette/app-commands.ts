@@ -2,6 +2,11 @@ import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 import { goto } from '$app/navigation';
 import { setMode } from 'mode-watcher';
 import { showToast } from '#lib/toast.ts';
+import { isAbortError, toUserMessage } from '#lib/errors.ts';
+import {
+	captureQueryMutationSession,
+	queryMutationSessionIsCurrent
+} from '#lib/query/authorization-boundary.ts';
 import { resolveAppPath } from '#lib/app-path.ts';
 
 import { m } from '#lib/paraglide/messages.js';
@@ -42,13 +47,18 @@ function open(href: string) {
 
 export function createAppCommandProvider(context: AppCommandContext): CommandProvider {
 	async function switchWorkspace(workspace: Workspace) {
-		if (workspace.id === workspaceCtx.currentWorkspace?.id) return;
+		const from = workspaceCtx.currentWorkspace?.id;
+		if (workspace.id === from) return;
+		const session = captureQueryMutationSession();
 		if (
 			context.unsavedChanges &&
 			!(await context.unsavedChanges.confirmDiscard('workspace-switch'))
 		)
 			return;
-		await workspaceCtx.setWorkspace(workspace);
+		if (!queryMutationSessionIsCurrent(session) || workspaceCtx.currentWorkspace?.id !== from)
+			return;
+		const available = workspaceCtx.workspaces.find((candidate) => candidate.id === workspace.id);
+		if (available) await workspaceCtx.setWorkspace(available);
 	}
 
 	const createWorkflowDraft = workflowDraftCreation();
@@ -60,7 +70,8 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 			const workflow = await createWorkflowDraft(workspaceID);
 			await goto(resolveAppPath(`/workflows/${workflow.id}`));
 		} catch (cause) {
-			showToast(cause instanceof Error ? cause.message : m.workflows_operation_failed(), 'error');
+			if (!isAbortError(cause))
+				showToast(toUserMessage(cause, m.workflows_operation_failed()), 'error');
 		}
 	}
 

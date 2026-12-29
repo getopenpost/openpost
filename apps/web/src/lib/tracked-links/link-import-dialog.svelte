@@ -34,6 +34,7 @@
 	let created = $state(0);
 	let busy = $state(false);
 	let error = $state('');
+	let selection = 0;
 
 	const remaining = $derived(linksRemaining(library));
 	const pending = $derived((parsed?.links.length ?? 0) - created);
@@ -45,6 +46,7 @@
 	} satisfies Record<LinkImportProblem, () => string>;
 
 	function clear() {
+		selection++;
 		file = '';
 		parsed = undefined;
 		batches = [];
@@ -54,7 +56,11 @@
 	}
 
 	$effect(() => {
+		void workspaceId;
 		if (open) untrack(clear);
+		return () => {
+			selection++;
+		};
 	});
 
 	async function read(source: File) {
@@ -64,8 +70,16 @@
 			error = m.error_reason_too_large();
 			return;
 		}
-		const result = readLinkImport(await source.text());
-		if (file !== source.name) return;
+		const current = selection;
+		let text: string;
+		try {
+			text = await source.text();
+		} catch {
+			if (selection === current) error = m.error_reason_unreadable();
+			return;
+		}
+		if (selection !== current) return;
+		const result = readLinkImport(text);
 		if (result.missingDestination) {
 			error = m.links_import_columns();
 			return;
@@ -81,14 +95,16 @@
 
 	async function importLinks() {
 		if (busy || !parsed) return;
+		const current = selection;
 		await runScopedMutation({
 			context: created ? m.links_import_partial({ count: created }) : m.links_create_failed(),
-			isCurrent: () => open,
+			isCurrent: () => open && current === selection,
 			setBusy: (value) => (busy = value),
 			setError: (message) => (error = message),
 			run: async (scope) => {
 				while (batches[0] && scope.current()) {
 					await createLinks(workspaceId, batches[0].links, batches[0].id);
+					if (!scope.current()) return;
 					created += batches.shift()!.links.length;
 				}
 			},
@@ -136,13 +152,13 @@
 					<ul class="divide-y border-t text-sm">
 						{#each parsed.links.slice(0, SAMPLE_ROWS) as link, index (index)}
 							<li class="flex gap-3 py-2">
-								<span class="min-w-0 flex-1 truncate" dir="ltr"
-									>{destinationLabel(link.destination)}</span
-								>
+								<span class="min-w-0 flex-1 truncate" dir="ltr">
+									{destinationLabel(link.destination)}
+								</span>
 								{#if link.slug}
-									<span class="max-w-[45%] truncate text-muted-foreground" dir="ltr"
-										>/{link.slug}</span
-									>
+									<span class="max-w-[45%] truncate text-muted-foreground" dir="ltr">
+										/{link.slug}
+									</span>
 								{/if}
 							</li>
 						{/each}
@@ -175,9 +191,9 @@
 			{/if}
 		</div>
 		<Dialog.Footer>
-			<Button variant="outline" disabled={busy} onclick={() => (open = false)}
-				>{m.common_cancel()}</Button
-			>
+			<Button variant="outline" disabled={busy} onclick={() => (open = false)}>
+				{m.common_cancel()}
+			</Button>
 			<AsyncActionButton
 				intent="primary"
 				state={busy ? 'pending' : 'idle'}

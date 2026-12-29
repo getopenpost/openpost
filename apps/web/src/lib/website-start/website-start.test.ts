@@ -110,6 +110,30 @@ beforeEach(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 describe('reading a website', () => {
+	it('releases the response as soon as the server finishes the reading', async () => {
+		const cancel = vi.fn();
+		let end!: () => void;
+		answer = () =>
+			new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.enqueue(new TextEncoder().encode('{"type":"done"}\n'));
+						end = () => controller.close();
+					},
+					cancel
+				})
+			);
+		const start = new WebsiteStart('ws');
+		const reading = start.read('example.org');
+		try {
+			await vi.waitFor(() => expect(start.phase).toBe('ready'));
+			expect(cancel).toHaveBeenCalledOnce();
+		} finally {
+			if (!cancel.mock.calls.length) end();
+			await reading;
+		}
+	});
+
 	it('puts every finding in place and describes a measured voice in words', async () => {
 		const start = new WebsiteStart('ws-1');
 		await start.read('harbourlog.app');
@@ -193,7 +217,8 @@ describe('saving a website start', () => {
 			call.path === '/voice-profiles' && call.method === 'GET'
 				? json([voice({ examples: [{ text: 'Mine.' }] })])
 				: json({ id: 'saved' }, 200);
-		await websiteStartSaver('ws-1', start)();
+		const save = websiteStartSaver('ws-1', start);
+		await Promise.all([save(), save()]);
 		const written = calls.filter(
 			({ path, method }) => path.startsWith('/voice-profiles') && method !== 'GET'
 		);

@@ -111,6 +111,8 @@
 				>{m.common_refresh()}</Button
 			>{/if}
 	</div>
+	{#if error}<InlineNotice tone="error" message={error} />{/if}
+	{#if status}<p role="status">{status}</p>{/if}
 	{#if query.isError}
 		<InlineNotice tone="error" message={m.owner_billing_unavailable()} />
 	{:else if query.isPending}
@@ -144,8 +146,6 @@
 						· {money(Number(sub.amount), sub.currency)}{/if}
 				</p>
 			{/if}
-			{#if error}<InlineNotice tone="error" message={error} />{/if}
-			{#if status}<p role="status">{status}</p>{/if}
 			{#if sub.pending}
 				<InlineNotice tone="warning" message={m.owner_billing_pending()} />
 			{:else if reviewing}

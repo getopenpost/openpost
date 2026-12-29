@@ -26,7 +26,6 @@ it('updates the MCP address and CLI snippet for everyday, everything, and picked
 	await expect.element(urlInput).toHaveValue('https://app.openpo.st/mcp?tools=all');
 	await expect.element(snippetInput).toHaveValue('openpost-mcp --tools all');
 
-	await trigger.click();
 	await page.getByLabelText('Video').click();
 	await page.getByLabelText('Publishing').click();
 	await expect.element(urlInput).toHaveValue('https://app.openpo.st/mcp?tools=publishing,video');

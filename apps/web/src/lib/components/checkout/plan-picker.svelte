@@ -29,7 +29,7 @@
 	}
 </script>
 
-<fieldset class="space-y-3" {disabled} data-replay-words>
+<fieldset class="@container min-w-0 space-y-3" {disabled} data-replay-words>
 	<legend class="sr-only">{m.purchase_choice_heading()}</legend>
 	<div
 		class="segments grid grid-cols-2 rounded-lg bg-muted p-1"
@@ -41,8 +41,9 @@
 			<Button
 				variant="ghost"
 				size="sm"
+				multiline
 				class={[
-					'[@media(pointer:coarse)]:h-11',
+					'flex-wrap gap-y-0',
 					period === option ? 'hover:bg-transparent' : 'text-muted-foreground'
 				]}
 				aria-pressed={period === option}
@@ -51,8 +52,9 @@
 			>
 				{option === 'annual' ? m.settings_plan_yearly() : m.checkout_monthly()}
 				{#if option === 'annual'}
-					<span class="text-xs font-normal text-muted-foreground">{m.checkout_yearly_saving()}</span
-					>
+					<span class="text-xs font-normal text-muted-foreground">
+						{m.checkout_yearly_saving()}
+					</span>
 				{/if}
 			</Button>
 		{/each}
@@ -71,22 +73,26 @@
 		{#each planCatalog.plans as plan (plan.id)}
 			<label
 				class={[
-					'flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors',
+					'grid min-h-14 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2.5 wrap-anywhere transition-colors @min-[21rem]:grid-cols-[auto_minmax(0,1fr)_auto]',
 					planID === plan.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'
 				]}
 			>
 				<RadioGroup.Item value={plan.id} aria-label={plan.name} />
 				<span class="min-w-0 flex-1">
 					<span class="block text-sm font-medium">{plan.name}</span>
-					<span class="block text-xs/5 text-muted-foreground">{planFacts(plan.limits)}</span>
+					<span class="block text-ui-start text-xs/5 text-muted-foreground" dir="auto">
+						{planFacts(plan.limits)}
+					</span>
 				</span>
-				<span class="text-sm tabular-nums">
+				<span
+					class="col-start-2 text-ui-start text-sm tabular-nums @min-[21rem]:col-start-3"
+					dir="auto"
+				>
 					{formatMoney(period === 'annual' ? plan.annual_price_usd : plan.monthly_price_usd)}<span
 						class="text-muted-foreground"
-						>{period === 'annual'
-							? m.purchase_choice_per_year()
-							: m.settings_price_per_month()}</span
 					>
+						{period === 'annual' ? m.purchase_choice_per_year() : m.settings_price_per_month()}
+					</span>
 				</span>
 			</label>
 		{/each}

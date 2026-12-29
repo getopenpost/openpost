@@ -67,6 +67,52 @@ describe('notification inbox store', () => {
 		mocks.post.mockReset();
 	});
 
+	it('stops polling when cleared, even before the shell unmounts', async () => {
+		vi.useFakeTimers();
+		const store = createStore();
+		mocks.list.mockResolvedValue({
+			data: { items: [notification(1)], unread_count: 1, next_cursor: '' },
+			error: null
+		});
+		const stop = store.startAutoRefresh('workspace-a', 100);
+		try {
+			await vi.advanceTimersByTimeAsync(100);
+			expect(mocks.list).toHaveBeenCalledTimes(1);
+			store.clear();
+			await vi.advanceTimersByTimeAsync(250);
+			expect(mocks.list).toHaveBeenCalledTimes(1);
+			expect(store.snapshot('workspace-a').initialized).toBe(false);
+		} finally {
+			stop();
+			vi.useRealTimers();
+		}
+	});
+
+	it.each(['markRead', 'deleteNotifications'] as const)(
+		'fences %s while a previous read is being cancelled',
+		async (method) => {
+			const cache = new QueryClient({ defaultOptions: openPostQueryDefaults });
+			const store = new NotificationInboxStore(cache, queryAPI);
+			const pending = Promise.withResolvers<void>();
+			const cancelling = vi.spyOn(cache, 'cancelQueries').mockReturnValueOnce(pending.promise);
+			mocks.post.mockResolvedValueOnce({ error: null });
+			mocks.list.mockResolvedValue({
+				data: { items: [notification(1)], unread_count: 1, next_cursor: '' },
+				error: null
+			});
+			await store.ensureLoaded('workspace-a');
+			const mutation = store[method]('workspace-a', { all: true });
+			await vi.waitFor(() => expect(cancelling).toHaveBeenCalled());
+			store.clear();
+			await store.ensureLoaded('workspace-a');
+			pending.resolve();
+			expect(await mutation).toEqual({ ok: false });
+			expect(store.snapshot('workspace-a').unreadCount).toBe(1);
+			expect(store.snapshot('workspace-a').items).toHaveLength(1);
+			store.clear();
+		}
+	);
+
 	it('keeps one reactive cache per workspace for the bell and feed to share', async () => {
 		mocks.list.mockImplementation(async (_path, request) => {
 			const workspaceID = request.params.query.workspace_id;

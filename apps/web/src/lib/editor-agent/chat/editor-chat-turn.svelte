@@ -24,6 +24,7 @@
 	let blocked = $state('');
 
 	async function undo(): Promise<void> {
+		if (undoing || busy) return;
 		undoing = true;
 		blocked = '';
 		try {
@@ -53,7 +54,7 @@
 </script>
 
 <div class="flex flex-col gap-2" data-testid="editor-chat-turn">
-	<div class="ms-6 self-end rounded-lg bg-muted px-3 py-2">
+	<div class="ms-6 max-w-[calc(100%-1.5rem)] self-end rounded-lg bg-muted px-3 py-2">
 		<p class="text-sm break-words whitespace-pre-wrap" dir="auto">{turn.request}</p>
 		{#if turn.files.length}
 			<p class="mt-1 text-xs break-all text-muted-foreground" dir="auto">{turn.files.join(', ')}</p>

@@ -98,10 +98,9 @@
 </script>
 
 {#if loadError && (ideate.open || pageTarget)}
-	<InlineNotice tone="error" message={m.compose_ai_build_failed()}
-		>{#snippet actions()}<Button variant="ghost" onclick={load}>{m.common_retry()}</Button
-			>{/snippet}</InlineNotice
-	>
+	<InlineNotice tone="error" message={m.compose_ai_build_failed()}>
+		{#snippet actions()}<Button variant="ghost" onclick={load}>{m.common_retry()}</Button>{/snippet}
+	</InlineNotice>
 {/if}
 <div bind:this={hostSlot} class="contents"></div>
 {#if component && workspaceCtx.currentWorkspace?.can_edit}
@@ -111,13 +110,15 @@
 	</div>
 {/if}
 {#if !ideate.open && ideate.status !== 'idle' && !pageTarget}
-	<div class="fixed end-4 bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+1rem)] z-30">
-		<Button variant="secondary" onclick={() => ideate.show()}
-			>{ideate.status === 'working'
+	<div
+		class="fixed end-4 bottom-[calc(var(--mobile-bottom-nav-clearance,0px)+1rem)] z-30 max-w-[calc(100%-2rem)]"
+	>
+		<Button multiline variant="secondary" onclick={() => ideate.show()}>
+			{ideate.status === 'working'
 				? `${m.compose_write_with_ai()} · ${m.ideate_generating()}`
 				: ideate.status === 'failed'
 					? m.ideate_posts_failed()
-					: ideate.readyLabel}</Button
-		>
+					: ideate.readyLabel}
+		</Button>
 	</div>
 {/if}

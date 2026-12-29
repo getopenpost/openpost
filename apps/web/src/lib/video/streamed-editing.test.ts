@@ -2,10 +2,31 @@ import { expect, it, vi, describe } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { renderVideoEdit } from './editor';
 import { probeVideo } from './prepare';
-import { createStreamingWritableLifecycle, type StreamingFileWritable } from './stream-target';
+import {
+	createStreamingOutputTarget,
+	createStreamingWritableLifecycle,
+	type StreamingFileWritable
+} from './stream-target';
 import type { StreamTargetChunk } from 'mediabunny';
 
 describe('cancelling an edit', () => {
+	it('removes the empty partial when opening its writable fails', async () => {
+		const removeEntry = vi.fn(async () => {});
+		const directory = {
+			getDirectoryHandle: async () => directory,
+			getFileHandle: async () => ({
+				createWritable: async () => {
+					throw new Error('quota');
+				}
+			}),
+			removeEntry,
+			async *entries() {}
+		};
+		vi.stubGlobal('navigator', { storage: { getDirectory: async () => directory } });
+		await expect(createStreamingOutputTarget()).rejects.toThrow('quota');
+		expect(removeEntry).toHaveBeenCalledWith(expect.stringMatching(/^render-.*\.partial$/));
+	});
+
 	it('honors cancellation before inspecting a video file', async () => {
 		const controller = new AbortController();
 		controller.abort();
@@ -172,6 +193,23 @@ describe('writing the output', () => {
 	}
 
 	describe('streaming writable lifecycle', () => {
+		it('does not deliver a file cancelled while reading the closed output', async () => {
+			const controller = new AbortController();
+			const stored = deferred<File>();
+			const lifecycle = createStreamingWritableLifecycle(
+				createWritable(),
+				() => stored.promise,
+				async () => {},
+				controller.signal
+			);
+			await lifecycle.writable.getWriter().close();
+			const result = lifecycle.file('export.webm', 'video/webm');
+			await Promise.resolve();
+			controller.abort();
+			stored.resolve(new File(['ready'], 'video.webm'));
+			await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+		});
+
 		it('waits for close before exposing the completed file', async () => {
 			const close = deferred();
 			const stored = new File(['done'], 'stored.webm', { type: 'video/webm' });

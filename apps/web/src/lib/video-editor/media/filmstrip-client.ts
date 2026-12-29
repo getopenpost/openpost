@@ -108,6 +108,7 @@ class FilmstripCacheService {
 	private requestSeq = 0;
 	private lastMemoryCheckAt = 0;
 	private prewarmStarted = false;
+	private cancelPrewarm?: () => void;
 	private idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	private lastNotifyAt = new Map<string, number>();
 	private cacheVersions = new Map<string, number>();
@@ -133,14 +134,31 @@ class FilmstripCacheService {
 		try {
 			const worker = this.workerPool.acquireWorker();
 			const requestId = `warm-${++this.requestSeq}`;
-			const onMessage = (event: MessageEvent<FilmstripWorkerResponse>) => {
-				if (event.data.type !== 'warmed' || event.data.requestId !== requestId) return;
-				worker.removeEventListener('message', onMessage);
-				this.workerPool.releaseWorker(worker, { maxIdleWorkers: MAX_IDLE_WORKERS });
+			const controller = new AbortController();
+			const { signal } = controller;
+			const finish = (ready: boolean) => {
+				controller.abort();
+				clearTimeout(timer);
+				this.cancelPrewarm = undefined;
+				this.prewarmStarted = ready;
+				if (ready) this.workerPool.releaseWorker(worker, { maxIdleWorkers: MAX_IDLE_WORKERS });
+				else this.workerPool.terminateWorker(worker);
 			};
-			worker.addEventListener('message', onMessage);
+			const cancel = () => finish(false);
+			const timer = setTimeout(cancel, 15_000);
+			this.cancelPrewarm = cancel;
+			worker.addEventListener(
+				'message',
+				(event: MessageEvent<FilmstripWorkerResponse>) => {
+					if (event.data.type === 'warmed' && event.data.requestId === requestId) finish(true);
+				},
+				{ signal }
+			);
+			worker.addEventListener('error', cancel, { signal });
+			worker.addEventListener('messageerror', cancel, { signal });
 			worker.postMessage({ type: 'warm', requestId });
 		} catch {
+			this.cancelPrewarm?.();
 			this.prewarmStarted = false;
 		}
 	}
@@ -403,6 +421,7 @@ class FilmstripCacheService {
 		this.cancelExtractions.clear();
 		this.cancelRequested.clear();
 		this.persistedStores.clear();
+		this.cancelPrewarm?.();
 		this.workerPool.terminateAll();
 		this.prewarmStarted = false;
 	}

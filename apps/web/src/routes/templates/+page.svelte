@@ -6,7 +6,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -46,6 +46,11 @@
 
 	type TemplateKind = 'designs' | 'screenshots' | 'memes';
 	const KINDS: readonly TemplateKind[] = ['designs', 'screenshots', 'memes'];
+
+	let disposed = false;
+	onDestroy(() => {
+		disposed = true;
+	});
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const returnToken = $derived(page.url.searchParams.get('return_token') ?? '');
@@ -147,9 +152,10 @@
 		const expectedWorkspace = workspaceId;
 		try {
 			const design = await createScreenshotDesign(expectedWorkspace, document);
-			if (workspaceId === expectedWorkspace) await goto(editorURL(design.id));
+			if (!disposed && workspaceId === expectedWorkspace) await goto(editorURL(design.id));
 		} catch (cause) {
-			error = toUserMessage(cause, m.templates_save_failed());
+			if (!disposed && workspaceId === expectedWorkspace)
+				error = toUserMessage(cause, m.templates_save_failed());
 		} finally {
 			busy = '';
 		}
@@ -166,19 +172,21 @@
 				expectedWorkspace,
 				imageEditorTemplateName(template)
 			);
-			if (workspaceId === expectedWorkspace) {
+			if (!disposed && workspaceId === expectedWorkspace) {
 				await goto(resolveAppPath(`/image-editor/${design.id}`));
 			}
 		} catch (cause) {
-			error = toUserMessage(cause, m.image_editor_template_use_failed());
+			if (!disposed && workspaceId === expectedWorkspace)
+				error = toUserMessage(cause, m.image_editor_template_use_failed());
 		} finally {
 			busy = '';
 		}
 	}
 </script>
 
-<svelte:head><title>{m.common_templates()} · {appBranding.profile.display_name}</title></svelte:head
->
+<svelte:head>
+	<title>{m.common_templates()} · {appBranding.profile.display_name}</title>
+</svelte:head>
 <!-- Choosing a template opens it. The mark says so on hover and focus, and shows the wait. -->
 {#snippet useMark(waiting: boolean)}
 	<span
@@ -190,10 +198,9 @@
 		]}
 		aria-hidden="true"
 	>
-		{#if waiting}<ProtectedIcon
-				icon="loading"
-				class="size-4 animate-spin motion-reduce:animate-none"
-			/>{/if}
+		{#if waiting}
+			<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+		{/if}
 		{m.workflows_use_template()}
 	</span>
 {/snippet}
@@ -217,31 +224,39 @@
 		</Tabs>
 	{/snippet}
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
-	{#if designs.isError && !designs.data}<InlineNotice
-			tone="error"
-			message={toUserMessage(designs.error, m.templates_load_failed())}
-			>{#snippet actions()}<Button variant="outline" size="sm" onclick={() => designs.refetch()}
-					>{m.common_retry()}</Button
-				>{/snippet}</InlineNotice
-		>{:else}
+	{#if designs.isError && !designs.data}
+		<InlineNotice tone="error" message={toUserMessage(designs.error, m.templates_load_failed())}>
+			{#snippet actions()}
+				<Button variant="outline" size="sm" onclick={() => designs.refetch()}>
+					{m.common_retry()}
+				</Button>
+			{/snippet}
+		</InlineNotice>
+	{:else}
 		{#if !canEdit}<InlineNotice message={m.templates_read_only()} />{/if}
-		{#if mediaID}<section class="mb-6 space-y-3 rounded-md border p-4">
+		{#if mediaID}
+			<section class="mb-6 space-y-3 rounded-md border p-4">
 				<SectionHeading level={2} size="section">{m.templates_use_recipe()}</SectionHeading>
-				{#if recipe.isError && !recipe.data}<InlineNotice
-						tone="error"
-						message={m.templates_load_failed()}
-						>{#snippet actions()}<Button
-								variant="outline"
-								size="sm"
-								onclick={() => recipe.refetch()}>{m.common_retry()}</Button
-							>{/snippet}</InlineNotice
-					>{:else}<Button
+				{#if recipe.isError && !recipe.data}
+					<InlineNotice tone="error" message={m.templates_load_failed()}>
+						{#snippet actions()}
+							<Button variant="outline" size="sm" onclick={() => recipe.refetch()}>
+								{m.common_retry()}
+							</Button>
+						{/snippet}
+					</InlineNotice>
+				{:else}
+					<Button
 						disabled={Boolean(busy) || !canEdit || !recipe.data}
 						onclick={() => {
 							if (recipe.data) void create(recipe.data.document, 'recipe');
-						}}>{m.templates_use_recipe()}</Button
-					>{/if}
-			</section>{/if}
+						}}
+					>
+						{m.templates_use_recipe()}
+					</Button>
+				{/if}
+			</section>
+		{/if}
 
 		{#if kind !== 'designs' && savedDesigns.length > 0}
 			<section class="mb-8 space-y-3" aria-label={m.common_your_designs()}>
@@ -256,12 +271,13 @@
 								showAllDesigns = !showAllDesigns;
 								if (!showAllDesigns) offset = 0;
 							}}
-							>{showAllDesigns
+						>
+							{showAllDesigns
 								? m.links_show_less()
 								: m.templates_show_all({
 										count: designs.data?.total ?? savedDesigns.length
-									})}</Button
-						>
+									})}
+						</Button>
 					{/if}
 				</div>
 				<ul class="grid grid-cols-2 gap-x-3 gap-y-5 @3xl:grid-cols-4 @3xl:gap-x-5">
@@ -281,7 +297,8 @@
 									</span>
 								</span>
 							</a>
-							{#if canEdit}<Button
+							{#if canEdit}
+								<Button
 									variant="ghost"
 									size="icon-sm"
 									class="absolute end-0 bottom-0.5 transition-opacity focus-visible:opacity-100 motion-reduce:transition-none [@media(pointer:fine)]:opacity-0 [@media(pointer:fine)]:group-focus-within:opacity-100 [@media(pointer:fine)]:group-hover:opacity-100"
@@ -289,24 +306,33 @@
 									onclick={() => {
 										deleteID = design.id;
 										deleteOpen = true;
-									}}><ThemeIcon role="delete" class="size-4" /></Button
-								>{/if}
+									}}
+								>
+									<ThemeIcon role="delete" class="size-4" />
+								</Button>
+							{/if}
 						</li>
 					{/each}
 				</ul>
-				{#if showAllDesigns && (designs.data?.total ?? 0) > 40}<div class="flex justify-end gap-2">
+				{#if showAllDesigns && (designs.data?.total ?? 0) > 40}
+					<div class="flex justify-end gap-2">
 						<Button
 							variant="outline"
 							size="sm"
 							disabled={offset === 0}
-							onclick={() => (offset = Math.max(0, offset - 40))}>{m.common_previous()}</Button
-						><Button
+							onclick={() => (offset = Math.max(0, offset - 40))}
+						>
+							{m.common_previous()}
+						</Button><Button
 							variant="outline"
 							size="sm"
 							disabled={offset + 40 >= (designs.data?.total ?? 0)}
-							onclick={() => (offset += 40)}>{m.common_next()}</Button
+							onclick={() => (offset += 40)}
 						>
-					</div>{/if}
+							{m.common_next()}
+						</Button>
+					</div>
+				{/if}
 			</section>
 		{/if}
 
@@ -314,11 +340,11 @@
 			<section aria-label={m.media_designs()}>
 				{#if starterTemplates.isError && !starterTemplates.data}
 					<InlineNotice tone="error" message={m.image_editor_templates_load_failed()}>
-						{#snippet actions()}<Button
-								size="sm"
-								variant="outline"
-								onclick={() => void starterTemplates.refetch()}>{m.common_retry()}</Button
-							>{/snippet}
+						{#snippet actions()}
+							<Button size="sm" variant="outline" onclick={() => void starterTemplates.refetch()}>
+								{m.common_retry()}
+							</Button>
+						{/snippet}
 					</InlineNotice>
 				{/if}
 				<div
@@ -344,9 +370,9 @@
 								/>
 								{@render useMark(busy === template.id)}
 							</span>
-							<span class="mt-2 block text-sm font-medium wrap-anywhere" dir="auto"
-								>{imageEditorTemplateName(template)}</span
-							>
+							<span class="mt-2 block text-sm font-medium wrap-anywhere" dir="auto">
+								{imageEditorTemplateName(template)}
+							</span>
 						</button>
 					{/each}
 				</div>
@@ -386,9 +412,9 @@
 								</span>
 								{@render useMark(busy === document.template_id)}
 							</span>
-							<span class="mt-2 block text-sm font-medium wrap-anywhere"
-								>{templateName(document.template_id)}</span
-							>
+							<span class="mt-2 block text-sm font-medium wrap-anywhere">
+								{templateName(document.template_id)}
+							</span>
 						</button>
 					{/each}
 				</div>
@@ -396,12 +422,14 @@
 		{:else}
 			<section aria-label={m.common_meme()}>
 				<fieldset disabled={!canEdit || Boolean(busy)} class="min-w-0">
-					{#key workspaceId}<MemeBrowser
+					{#key workspaceId}
+						<MemeBrowser
 							{workspaceId}
 							language={getLocaleTag()}
 							onSelect={(template, captions, altText) =>
 								create(memeDocument(template, captions, altText), 'meme')}
-						/>{/key}
+						/>
+					{/key}
 				</fieldset>
 			</section>
 		{/if}

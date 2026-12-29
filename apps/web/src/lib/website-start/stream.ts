@@ -35,16 +35,20 @@ export async function readWebsite(
 		onEvent(event);
 	};
 	try {
-		for (;;) {
+		while (!ended) {
 			const { value, done } = await reader.read();
 			if (done) break;
 			buffer += value;
 			const lines = buffer.split('\n');
 			buffer = lines.pop() ?? '';
-			lines.forEach(handle);
+			for (const line of lines) {
+				handle(line);
+				if (ended) break;
+			}
 		}
-		handle(buffer);
+		if (!ended) handle(buffer);
 	} finally {
+		void reader.cancel().catch(() => undefined);
 		reader.releaseLock();
 	}
 	if (!ended) throw new Error('The website reading ended early.');

@@ -1,6 +1,7 @@
 <!-- One thing worth writing, from what the workspace already has. Never a list. -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { onDestroy } from 'svelte';
 	import type { Today } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -34,6 +35,10 @@
 
 	let turn = $state(0);
 	let busy = $state(false);
+	let disposed = false;
+	onDestroy(() => {
+		disposed = true;
+	});
 	let failure = $state('');
 	/** One key per idea, so a second press cannot make a second draft. */
 	const attempts = new Map<string, string>();
@@ -59,6 +64,7 @@
 		const note = (await queryClient.fetchQuery(notesQuery(workspaceId))).find(
 			({ id }) => id === chosen.id
 		);
+		if (!isCurrent()) return '';
 		if (!note) {
 			void goto(resolveAppPath('/ideas'));
 			return '';
@@ -70,7 +76,7 @@
 		if (chosen.kind === 'slot') return onwrite(chosen.date, chosen.time);
 		if (busy) return;
 		const session = captureQueryMutationSession();
-		const isCurrent = () => queryMutationSessionIsCurrent(session);
+		const isCurrent = () => !disposed && queryMutationSessionIsCurrent(session);
 		busy = true;
 		failure = '';
 		try {
@@ -104,7 +110,7 @@
 			{#if idea.kind === 'repeat'}
 				<PostPicture publication={idea.publication} class="size-14" />
 			{/if}
-			<div class="min-w-0 flex-1 basis-64">
+			<div class="min-w-0 flex-1 basis-[min(16rem,100%)]">
 				<p class="line-clamp-3 text-ui-start text-sm [overflow-wrap:anywhere]" dir="auto">
 					{idea.kind === 'slot'
 						? m.today_idea_slot()
@@ -117,20 +123,23 @@
 					<p class="text-xs text-destructive" role="alert">{failure}</p>
 				{/if}
 			</div>
-			<div class="flex gap-2">
+			<div class="flex max-w-full flex-wrap gap-2">
 				{#if all.length > 1}
 					<Button
 						variant="ghost"
 						size="sm"
+						disabled={busy}
 						onclick={() => {
 							turn += 1;
 							failure = '';
-						}}>{m.today_idea_another()}</Button
+						}}
 					>
+						{m.today_idea_another()}
+					</Button>
 				{/if}
-				<Button variant="outline" size="sm" disabled={busy} onclick={() => void write(idea)}
-					>{idea.kind === 'repeat' ? m.today_idea_repeat_action() : m.today_idea_write()}</Button
-				>
+				<Button variant="outline" size="sm" disabled={busy} onclick={() => void write(idea)}>
+					{idea.kind === 'repeat' ? m.today_idea_repeat_action() : m.today_idea_write()}
+				</Button>
 			</div>
 		</div>
 	</section>

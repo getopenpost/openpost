@@ -56,12 +56,23 @@ export function dailyValues(
 	formatDate: (date: string) => string
 ): DailyValue[] {
 	const points = trends?.[measure] ?? [];
-	const first = points[0];
-	const last = points.at(-1);
-	if (!first || !last) return [];
-	const known = new Map(points.map(({ date, value }) => [date, value]));
+	const known = new Map<string, number>();
+	let first = Infinity;
+	let last = -Infinity;
+	for (const { date, value } of points) {
+		const time = dayTime(date);
+		if (
+			!Number.isFinite(time) ||
+			date.length !== 10 ||
+			new Date(time).toISOString().slice(0, 10) !== date
+		)
+			continue;
+		first = Math.min(first, time);
+		last = Math.max(last, time);
+		if (Number.isFinite(value)) known.set(date, value);
+	}
 	const days: DailyValue[] = [];
-	for (let time = dayTime(first.date); time <= dayTime(last.date); time += DAY) {
+	for (let time = first; time <= last; time += DAY) {
 		const date = new Date(time).toISOString().slice(0, 10);
 		const value = known.get(date);
 		days.push({
@@ -165,7 +176,7 @@ export function accountDays(
 		const index = indexOf.get(point.date);
 		if (index === undefined) continue;
 		for (const item of point.items ?? []) {
-			if (!item.account_id) continue;
+			if (!item.account_id || !Number.isFinite(item.value)) continue;
 			const values = result.get(item.account_id) ?? days.map(() => 0);
 			values[index]! += item.value;
 			result.set(item.account_id, values);
@@ -208,6 +219,27 @@ function nameNetworks<T extends { platform: string; total: number }>(
 export type NetworkBar = { from: string; to: string; label: string; values: number[] };
 export type NetworkChart = { series: NetworkValue[]; bars: NetworkBar[] };
 
+function networkValues(
+	days: DailyValue[],
+	accounts: Map<string, number[]>,
+	platformOf: (accountId: string) => string | undefined
+) {
+	const networks = new Map<string, { platform: string; total: number; values: number[] }>();
+	for (const [id, values] of accounts) {
+		const platform = getPlatformKey(platformOf(id) ?? '');
+		if (!platform || platform === 'youtube') continue;
+		const network = networks.get(platform) ?? { platform, total: 0, values: days.map(() => 0) };
+		for (const [index, value] of values.entries()) {
+			if (index < days.length && Number.isFinite(value)) network.values[index]! += value;
+		}
+		networks.set(platform, network);
+	}
+	// A network that lost followers is as worth naming as one that gained them.
+	for (const network of networks.values())
+		network.total = network.values.reduce((sum, value) => sum + Math.abs(value), 0);
+	return networks;
+}
+
 /** The chart's days split between networks, joined into runs of `step` days. */
 export function networkChart(
 	days: DailyValue[],
@@ -221,18 +253,9 @@ export function networkChart(
 		whole: Omit<NetworkValue, 'platform'>;
 	}
 ): NetworkChart {
-	const { step, formatRange, otherLabel, whole } = options;
-	const networks = new Map<string, { platform: string; total: number; values: number[] }>();
-	for (const [id, values] of accounts) {
-		const platform = getPlatformKey(platformOf(id) ?? '');
-		if (!platform || platform === 'youtube') continue;
-		const network = networks.get(platform) ?? { platform, total: 0, values: days.map(() => 0) };
-		for (const [index, value] of values.entries()) network.values[index]! += value;
-		networks.set(platform, network);
-	}
-	// A network that lost followers is as worth naming as one that gained them.
-	for (const network of networks.values())
-		network.total = network.values.reduce((sum, value) => sum + Math.abs(value), 0);
+	const { formatRange, otherLabel, whole } = options;
+	const step = Number.isSafeInteger(options.step) && options.step > 0 ? options.step : 1;
+	const networks = networkValues(days, accounts, platformOf);
 	const named = networks.size
 		? nameNetworks([...networks.values()], otherLabel)
 		: [{ entry: { platform: '', ...whole }, members: [{ values: days.map((day) => day.value) }] }];
@@ -359,11 +382,15 @@ export function comparableAxes(chosen: NetworkProfile[]) {
 
 /** Each network's share of the best chosen network on each axis, from 0 to 1. */
 export function profileShares(chosen: NetworkProfile[], axes: readonly ProfileAxis[]) {
-	const best = axes.map((axis) => Math.max(0, ...chosen.map((network) => network[axis] ?? 0)));
+	const score = (network: NetworkProfile, axis: ProfileAxis) => {
+		const value = network[axis] ?? 0;
+		return Number.isFinite(value) && value > 0 ? value : 0;
+	};
+	const best = axes.map((axis) =>
+		chosen.reduce((max, network) => Math.max(max, score(network, axis)), 0)
+	);
 	return chosen.map((network) =>
-		axes.map((axis, index) =>
-			best[index]! > 0 ? Math.max(0, network[axis] ?? 0) / best[index]! : 0
-		)
+		axes.map((axis, index) => (best[index]! > 0 ? score(network, axis) / best[index]! : 0))
 	);
 }
 
@@ -376,7 +403,10 @@ export function postsByDay(posts: TimelinePost[], timezone: string): Map<string,
 	const days = new Map<string, TimelinePost[]>();
 	for (const post of posts) {
 		const date = workspaceDateKeyFromISO(post.published_at, timezone);
-		if (date) days.set(date, [...(days.get(date) ?? []), post]);
+		if (!date) continue;
+		const group = days.get(date);
+		if (group) group.push(post);
+		else days.set(date, [post]);
 	}
 	return days;
 }

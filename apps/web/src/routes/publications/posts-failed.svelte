@@ -60,8 +60,10 @@
 			variant="outline"
 			size="sm"
 			href={resolveAppPath(`/settings?tab=accounts&account_id=${encodeURIComponent(account)}`)}
-			aria-label={`${label}: ${name}`}>{label}</Button
+			aria-label={`${label}: ${name}`}
 		>
+			{label}
+		</Button>
 	{:else if fix === 'retry' || fix === 'edit'}
 		{@const label =
 			fix === 'retry' ? m.publication_delivery_retry() : m.publication_delivery_edit_retry()}
@@ -73,8 +75,10 @@
 			onclick={() => {
 				if (fix === 'edit') return void commands.editCopy(items[0].post);
 				for (const item of items) void commands.retry(item.post, item.destinations);
-			}}>{label}</Button
+			}}
 		>
+			{label}
+		</Button>
 	{/if}
 {/snippet}
 
@@ -86,7 +90,7 @@
 	<div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-3 text-sm">
 		<div class="min-w-0 flex-1 basis-60">
 			<p class="font-medium">{summary}</p>
-			{#if group.reason}<p class="text-muted-foreground">{group.reason}</p>{/if}
+			{#if group.reason}<p class="wrap-anywhere text-muted-foreground">{group.reason}</p>{/if}
 		</div>
 		{@render fixButton(group.fix, group.items, summary)}
 	</div>
@@ -114,12 +118,11 @@
 								<PostNetworks networks={[{ ...network, destinations: [destination] }]} />
 								<span class="line-clamp-8 min-w-0 pt-0.5 [overflow-wrap:anywhere] sm:line-clamp-2">
 									<!-- OpenPost sends this one again by itself, so red would ask for a fix nobody owes. -->
-									<span class={retry ? 'text-warning-foreground' : 'text-destructive'}
-										>{#if retry}<ThemeIcon
-												role="time"
-												class="me-1 inline size-3.5 align-[-0.15em]"
-											/>{/if}{destination.error_message || m.activity_unknown_failure()}</span
-									>
+									<span class={retry ? 'text-warning-foreground' : 'text-destructive'}>
+										{#if retry}
+											<ThemeIcon role="time" class="me-1 inline size-3.5 align-[-0.15em]" />
+										{/if}{destination.error_message || m.activity_unknown_failure()}
+									</span>
 									{#if network.destinations.length > 1 && destination.target_key}
 										<span>· {destination.target_key}</span>
 									{/if}
@@ -129,35 +132,27 @@
 						{/each}
 					{/each}
 					{#if live.length}
-						<span class="relative z-1 flex w-fit items-center gap-2">
+						<span class="relative z-1 flex max-w-full flex-wrap items-center gap-2 wrap-anywhere">
 							<PostNetworks networks={live} links />
-							<span
-								>{m.posts_live_on({
+							<span>
+								{m.posts_live_on({
 									networks: listNames(live.map(({ platform }) => getPlatformName(platform)))
-								})}</span
-							>
+								})}
+							</span>
 						</span>
 					{/if}
 					{#if fix}
-						<span class="relative z-1 mt-1 flex sm:hidden"
-							>{@render fixButton(
-								fix.fix,
-								[{ post, destinations: fix.destinations }],
-								post.words
-							)}</span
-						>
+						<span class="relative z-1 mt-1 flex sm:hidden">
+							{@render fixButton(fix.fix, [{ post, destinations: fix.destinations }], post.words)}
+						</span>
 					{/if}
 				</span>
 			{/snippet}
 			{#snippet trailing()}
 				{#if fix}
-					<span class="relative z-1 hidden sm:flex"
-						>{@render fixButton(
-							fix.fix,
-							[{ post, destinations: fix.destinations }],
-							post.words
-						)}</span
-					>
+					<span class="relative z-1 hidden sm:flex">
+						{@render fixButton(fix.fix, [{ post, destinations: fix.destinations }], post.words)}
+					</span>
 				{/if}
 			{/snippet}
 		</PostRow>

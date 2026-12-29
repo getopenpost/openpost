@@ -29,6 +29,45 @@ describe('browser-relay concurrent export_status wait', () => {
 		vi.unstubAllGlobals();
 	});
 
+	it('discards a leased request delivered after disconnect', async () => {
+		const poll = Promise.withResolvers<Response>();
+		const polling = Promise.withResolvers<void>();
+		vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+			if (url.includes('/next?')) {
+				polling.resolve();
+				return poll.promise;
+			}
+			return init?.method === 'POST'
+				? jsonResponse({ session: { id: 'sess-1' }, epoch: 'epoch-1' })
+				: jsonResponse({ ok: true });
+		});
+		const handle = vi.fn(async () => ({}));
+		const onSession = vi.fn();
+		const disconnect = connectEditorAgent({
+			workspaceID: 'ws-1',
+			projectID: 'proj-1',
+			kind: 'video',
+			handle,
+			onSession
+		});
+		await polling.promise;
+		disconnect();
+		onSession.mockClear();
+		poll.resolve(
+			jsonResponse({
+				request: {
+					id: 'old',
+					operation: 'video_edit',
+					arguments: {},
+					status: 'leased'
+				}
+			})
+		);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(handle).not.toHaveBeenCalled();
+		expect(onSession).not.toHaveBeenCalled();
+	});
+
 	it('answers export_cancel promptly while export_status is waiting and wakes the status call', async () => {
 		const exportJob = startEditorExport('proj-1', 'rev-1', (signal) => {
 			return new Promise((_resolve, reject) => {

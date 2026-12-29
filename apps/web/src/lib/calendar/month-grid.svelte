@@ -60,9 +60,12 @@
 						aria-pressed={on}
 						aria-label={m.plan_use_days({ day: formatDay(day.date, { weekday: 'long' }) })}
 						onclick={() => view.plan?.toggleWeekday(day)}
-						>{formatDay(day.date, { weekday: 'short' })}</button
 					>
-				{:else}{formatDay(day.date, { weekday: 'short' })}{/if}
+						{formatDay(day.date, { weekday: 'short' })}
+					</button>
+				{:else}
+					{formatDay(day.date, { weekday: 'short' })}
+				{/if}
 			</div>
 		{/each}
 	</div>
@@ -107,30 +110,32 @@
 						aria-current={day.today ? 'date' : undefined}
 						aria-label={m.calendar_view_day_posts({ count: items.length, date: dayName })}
 						onclick={(event) => openDay(event, day)}
-						><span
-							>{day.date.day === 1
-								? formatDay(day.date, { month: 'short', day: 'numeric' })
-								: day.date.day}</span
-						></button
 					>
+						<span>
+							{day.date.day === 1
+								? formatDay(day.date, { month: 'short', day: 'numeric' })
+								: day.date.day}
+						</span>
+					</button>
 					{#if planned && view.plan?.weekdayOn(day)}
 						<button
 							type="button"
 							class="add"
 							aria-pressed={!off}
 							aria-label={m.plan_use_day({ date: dayName })}
-							title={off ? m.plan_day_use() : m.plan_day_skip()}
 							onclick={() => view.plan?.toggleDay(day)}
-							><ThemeIcon role={off ? 'add' : 'close'} class="size-4" /></button
 						>
+							<ThemeIcon role={off ? 'add' : 'close'} class="size-4" />
+						</button>
 					{:else if view.canCreate && !planned && !day.past && (items.length || notes.length)}
 						<button
 							type="button"
 							class="add"
 							aria-label={`${m.common_create_post()} ${dayName}`}
 							onclick={() => view.create(day, view.slotsOn(day)[0])}
-							><ThemeIcon role="add" class="size-4" /></button
 						>
+							<ThemeIcon role="add" class="size-4" />
+						</button>
 					{/if}
 				</div>
 				<div class="grid min-w-0 gap-0.5">
@@ -140,8 +145,11 @@
 							class="relative z-1 min-w-0"
 							style:height={`${ROW_HEIGHT[fold.variant] - 2}px`}
 						>
-							{#if isGhost(entry)}<MoveGhost target={entry.target} />
-							{:else}<PostButton {view} item={entry} variant={fold.variant} class="h-full" />{/if}
+							{#if isGhost(entry)}
+								<MoveGhost target={entry.target} />
+							{:else}
+								<PostButton {view} item={entry} variant={fold.variant} class="h-full" />
+							{/if}
 						</div>
 					{/each}
 					<DayNote {view} notes={notes.slice(0, 1)} more={Math.max(0, notes.length - 1)} />
@@ -152,8 +160,9 @@
 						class="more"
 						aria-label={m.calendar_view_day_posts({ count: items.length, date: dayName })}
 						onclick={(event) => openDay(event, day)}
-						>{m.scratchpad_more_day({ count: hidden })}</button
 					>
+						{m.scratchpad_more_day({ count: hidden })}
+					</button>
 				{:else if offer && entries.length * ROW_HEIGHT[fold.variant] + LINE_ROW <= room}
 					<button
 						type="button"
@@ -164,11 +173,12 @@
 							idea: offer.words
 						})}
 						onclick={(event) => view.useOffer(offer, event.currentTarget)}
-						><ThemeIcon
+					>
+						<ThemeIcon
 							role={offer.kind === 'note' ? 'idea' : 'repeat'}
 							class="size-3.5 shrink-0"
-						/><span class="truncate" dir="auto">{offer.words}</span></button
-					>
+						/><span class="truncate" dir="auto">{offer.words}</span>
+					</button>
 				{:else if view.canCreate && !off && !day.past && !entries.length && !notes.length}
 					<button
 						type="button"
@@ -178,10 +188,11 @@
 						aria-label={`${m.common_create_post()} ${dayName}`}
 						onclick={(event) =>
 							slot ? view.fill(day, slot, event.currentTarget) : view.create(day)}
-						><ThemeIcon role="add" class="size-3.5" />{slot
-							? formatWallClockTime(slot)
-							: m.common_create_post()}</button
 					>
+						<ThemeIcon role="add" class="size-3.5" />{slot
+							? formatWallClockTime(slot)
+							: m.common_create_post()}
+					</button>
 				{/if}
 			</div>
 		{/each}

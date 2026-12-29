@@ -24,10 +24,14 @@ export async function renderPostVisual(
 	if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 	if (recipe.meme) {
 		const image = await memeGeneratorAPI.preview(memeInput(workspaceId, recipe.meme, signal));
+		signal?.throwIfAborted();
 		const url = memePreviewDataURL(image);
-		return { url, document: recipe, aspectRatio: await dataURLAspectRatio(url) };
+		const aspectRatio = await dataURLAspectRatio(url);
+		signal?.throwIfAborted();
+		return { url, document: recipe, aspectRatio };
 	}
 	const image = await previewScreenshot(workspaceId, recipe, 2, signal);
+	signal?.throwIfAborted();
 	return { url: image.url, document: recipe, aspectRatio: image.width / image.height };
 }
 
@@ -47,12 +51,20 @@ export function releasePostVisual(visual: PostVisual): void {
 export async function savePostVisual(
 	workspaceId: string,
 	visual: Pick<PostVisual, 'document'>,
-	altText: string
+	altText: string,
+	signal?: AbortSignal
 ): Promise<MediaUploadResult> {
-	if (workspaceCtx.currentWorkspace?.id !== workspaceId)
-		throw new Error(m.templates_workspace_changed());
+	function checkWorkspace() {
+		signal?.throwIfAborted();
+		if (workspaceCtx.currentWorkspace?.id !== workspaceId)
+			throw new Error(m.templates_workspace_changed());
+	}
+	checkWorkspace();
 	const design = await createScreenshotDesign(workspaceId, visual.document);
-	return exportScreenshotDesign(design.id, design.revision, altText);
+	checkWorkspace();
+	const media = await exportScreenshotDesign(design.id, design.revision, altText);
+	checkWorkspace();
+	return media;
 }
 
 export async function renderOptionMedia(
@@ -62,15 +74,20 @@ export async function renderOptionMedia(
 	signal?: AbortSignal
 ) {
 	const rendered: Array<{ account_id: string; media_id: string }> = [];
+	signal?.throwIfAborted();
 	for (const destination of option.destinations) {
 		const recipe = destination.media.document;
 		if (!recipe) continue;
 		const key = JSON.stringify(recipe);
 		let id = saved.get(key);
 		if (!id) {
-			signal?.throwIfAborted();
 			id = (
-				await savePostVisual(workspaceId, { document: recipe }, destination.media.alt_text ?? '')
+				await savePostVisual(
+					workspaceId,
+					{ document: recipe },
+					destination.media.alt_text ?? '',
+					signal
+				)
 			).id;
 			saved.set(key, id);
 		}

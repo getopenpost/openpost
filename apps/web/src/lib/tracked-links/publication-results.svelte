@@ -43,6 +43,7 @@
 	}));
 	const report = $derived(query.data);
 	const placements = $derived(report?.placements ?? []);
+	const links = $derived(new Map(report?.links.map((link) => [link.id, shortLabel(link)])));
 	// A link shared only across this post's accounts still counts toward its total.
 	// Servers without has_attributable_links fall back to exclusive placements.
 	const attributable = $derived(
@@ -52,8 +53,7 @@
 		return accountLabel(placement.account_id) || getPlatformName(placement.platform);
 	}
 	function placementURL(placement: TrackedLinkPlacement) {
-		const link = report?.links.find((item) => item.id === placement.link_id);
-		return link ? shortLabel(link) : '';
+		return links.get(placement.link_id) ?? '';
 	}
 </script>
 
@@ -72,9 +72,9 @@
 	{/if}
 	{#if placements.length}
 		<section aria-labelledby={`${uid}-placements`}>
-			<SectionHeading id={`${uid}-placements`} class="mb-2"
-				>{m.compose_ai_context_links()}</SectionHeading
-			>
+			<SectionHeading id={`${uid}-placements`} class="mb-2">
+				{m.compose_ai_context_links()}
+			</SectionHeading>
 			<ul class="divide-y border-y">
 				{#each placements as placement, index (`${placement.link_id}:${placement.account_id}:${index}`)}
 					<li>
@@ -87,18 +87,18 @@
 							<PlatformIcon platform={placement.platform} class="size-5 shrink-0" />
 							<span class="min-w-0 flex-1">
 								<span class="block truncate text-sm font-medium">{destination(placement)}</span>
-								<span class="block truncate text-xs text-muted-foreground"
-									><bdi>{placementURL(placement)}</bdi></span
-								>
+								<span class="block truncate text-xs text-muted-foreground">
+									<bdi>{placementURL(placement)}</bdi>
+								</span>
 							</span>
 							{#if placement.shared}
 								<Badge>{m.links_shared()}</Badge>
 							{:else}
-								<span class="text-sm font-medium tabular-nums"
-									>{report?.partial && placement.clicks === 0
+								<span class="text-sm font-medium tabular-nums">
+									{report?.partial && placement.clicks === 0
 										? NO_VALUE
-										: formatClicks(placement.clicks)}</span
-								>
+										: formatClicks(placement.clicks)}
+								</span>
 							{/if}
 							<ThemeIcon role="chevron-right" class="size-4 shrink-0 text-muted-foreground" />
 						</a>
@@ -114,9 +114,9 @@
 	<section class="flex flex-wrap items-center justify-between gap-3 border-y py-4">
 		<p class="text-sm">{m.links_untracked()}</p>
 		{#if onreuse}
-			<Button variant="outline" size="sm" disabled={reusing} onclick={onreuse}
-				>{m.links_use_in_new_post()}</Button
-			>
+			<Button variant="outline" size="sm" disabled={reusing} onclick={onreuse}>
+				{m.links_use_in_new_post()}
+			</Button>
 		{/if}
 	</section>
 {/if}

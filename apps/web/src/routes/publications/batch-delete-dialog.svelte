@@ -84,8 +84,9 @@
 			selection.retainOnly(
 				new Set(failed.filter((item) => item.status !== 404).map((item) => item.id))
 			);
+			const byId = new Map(targets.map((post) => [post.id, post]));
 			failures = failed.map(({ id, status, code, message }) => {
-				const post = targets.find((post) => post.id === id);
+				const post = byId.get(id);
 				const label = post && reviewPostLabel(post.publication.title, post.words);
 				return {
 					id,
@@ -105,9 +106,9 @@
 </script>
 
 {#if posts.length}
-	<Button size="sm" variant="destructive" class="max-sm:grow" bind:ref={trigger} onclick={ask}
-		>{m.common_delete()}</Button
-	>
+	<Button size="sm" variant="destructive" class="max-sm:grow" bind:ref={trigger} onclick={ask}>
+		{m.common_delete()}
+	</Button>
 {/if}
 <DestructiveConfirmDialog
 	bind:open
@@ -128,14 +129,16 @@
 	>
 		<ul class="mt-1 max-h-[25dvh] space-y-1 overflow-y-auto">
 			{#each failures as failure (failure.id)}
-				<li><strong><bdi>{failure.label}</bdi></strong> · {failure.reason}</li>
+				<li class="wrap-anywhere">
+					<strong><bdi>{failure.label}</bdi></strong> · {failure.reason}
+				</li>
 			{/each}
 		</ul>
 		{#snippet actions()}
 			{#if failures.every((failure) => failure.missing)}
-				<Button variant="ghost" size="sm" onclick={() => (failures = [])}
-					>{m.common_dismiss()}</Button
-				>
+				<Button variant="ghost" size="sm" onclick={() => (failures = [])}>
+					{m.common_dismiss()}
+				</Button>
 			{/if}
 		{/snippet}
 	</InlineNotice>

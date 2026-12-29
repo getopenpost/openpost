@@ -186,21 +186,21 @@
 	}}
 >
 	<Panel.Body class="gap-5 sm:grid-cols-2">
-		<label class="grid gap-1.5 text-sm font-medium"
-			>{m.media_sort_name()}<Input
+		<label class="grid gap-1.5 text-sm font-medium">
+			{m.media_sort_name()}<Input
 				bind:value={name}
 				maxlength={80}
 				required
 				disabled={!canEdit || busy}
-			/></label
-		>
-		<label class="grid gap-1.5 text-sm font-medium"
-			>{m.ideate_voice_language()}<Input
+			/>
+		</label>
+		<label class="grid gap-1.5 text-sm font-medium">
+			{m.ideate_voice_language()}<Input
 				bind:value={language}
 				placeholder={m.ideate_voice_language_auto()}
 				disabled={!canEdit || busy}
-			/></label
-		>
+			/>
+		</label>
 
 		<section class="grid min-w-0 gap-3 sm:col-span-2">
 			<div class="grid gap-0.5">
@@ -213,18 +213,24 @@
 						type="button"
 						variant="outline"
 						aria-expanded={picking}
+						multiline
 						disabled={busy || (!picking && examples.length >= 20)}
-						onclick={() => (picking = !picking)}>{m.voice_choose_published()}</Button
+						onclick={() => (picking = !picking)}
 					>
+						{m.voice_choose_published()}
+					</Button>
 					<Button
 						type="button"
 						variant="outline"
 						disabled={busy || examples.length >= 20}
+						multiline
 						onclick={() => {
 							picking = false;
 							examples.push({ text: '', platform: undefined, why_it_fits: '' });
-						}}>{m.ideate_voice_add_example()}</Button
+						}}
 					>
+						{m.ideate_voice_add_example()}
+					</Button>
 				</div>
 				{#if picking}
 					<VoicePublishedExamples
@@ -244,7 +250,8 @@
 						<label class="text-sm font-medium" for={'voice-example-' + i}>
 							{m.ideate_voice_example_number({ number: i + 1 })}
 							{#if example.platform}
-								· {getPlatformName(example.platform)}{/if}
+								· {getPlatformName(example.platform)}
+							{/if}
 						</label>
 						{#if canEdit}
 							<Button
@@ -253,8 +260,10 @@
 								size="sm"
 								disabled={busy}
 								aria-label={m.voice_remove_example({ number: i + 1 })}
-								onclick={() => examples.splice(i, 1)}>{m.common_remove()}</Button
+								onclick={() => examples.splice(i, 1)}
 							>
+								{m.common_remove()}
+							</Button>
 						{/if}
 					</div>
 					<Textarea
@@ -285,8 +294,8 @@
 			</div>
 			{#each corrections as edit, i (edit)}
 				<div class="grid min-w-0 gap-2 sm:grid-cols-2">
-					<label class="grid gap-1.5 text-sm font-medium"
-						>{m.voice_original()}
+					<label class="grid gap-1.5 text-sm font-medium">
+						{m.voice_original()}
 						<Textarea
 							bind:value={edit.original}
 							rows={2}
@@ -296,8 +305,8 @@
 							disabled={!canEdit || busy}
 						/>
 					</label>
-					<label class="grid gap-1.5 text-sm font-medium"
-						>{m.voice_preferred()}
+					<label class="grid gap-1.5 text-sm font-medium">
+						{m.voice_preferred()}
 						<Textarea
 							bind:value={edit.preferred}
 							rows={2}
@@ -309,7 +318,7 @@
 					</label>
 					<div class="flex flex-wrap items-center gap-2 sm:col-span-2">
 						<Input
-							class="min-w-44 flex-1"
+							class="min-w-0 flex-1 basis-44"
 							bind:value={edit.lesson}
 							maxlength={600}
 							aria-label={m.voice_lesson()}
@@ -323,8 +332,10 @@
 								size="sm"
 								disabled={busy}
 								aria-label={m.voice_remove_edit({ number: i + 1 })}
-								onclick={() => corrections.splice(i, 1)}>{m.common_remove()}</Button
+								onclick={() => corrections.splice(i, 1)}
 							>
+								{m.common_remove()}
+							</Button>
 						{/if}
 					</div>
 				</div>
@@ -332,54 +343,53 @@
 			{#if canEdit}
 				<Button
 					class="w-fit"
+					multiline
 					type="button"
 					variant="outline"
 					disabled={busy || corrections.length >= 20}
 					onclick={() => corrections.push({ original: '', preferred: '', lesson: '' })}
-					>{m.voice_add_preference()}</Button
 				>
+					{m.voice_add_preference()}
+				</Button>
 			{/if}
 		</section>
 		<Disclosure class="sm:col-span-2" summary={m.common_advanced()}>
 			<div class="grid gap-4 sm:grid-cols-2">
-				<label class="grid gap-1.5 text-sm font-medium sm:col-span-2"
-					>{m.ideate_voice_identity()}<Textarea
+				<label class="grid gap-1.5 text-sm font-medium sm:col-span-2">
+					{m.ideate_voice_identity()}<Textarea
 						bind:value={identity}
 						rows={2}
 						disabled={!canEdit || busy}
-					/></label
-				>
-				<label class="grid gap-1.5 text-sm font-medium sm:col-span-2"
-					>{m.ideate_voice_guidance()}<Textarea
+					/>
+				</label>
+				<label class="grid gap-1.5 text-sm font-medium sm:col-span-2">
+					{m.ideate_voice_guidance()}<Textarea
 						bind:value={guidance}
 						rows={3}
 						placeholder={m.ideate_voice_guidance_placeholder()}
 						disabled={!canEdit || busy}
-					/></label
-				>
-				<label class="grid gap-1.5 text-sm font-medium"
-					>{m.ideate_voice_humor()}<Input bind:value={humor} disabled={!canEdit || busy} /></label
-				>
-				<label class="grid gap-1.5 text-sm font-medium"
-					>{m.ideate_voice_formality()}<Input
-						bind:value={formality}
-						disabled={!canEdit || busy}
-					/></label
-				>
-				<label class="grid gap-1.5 text-sm font-medium"
-					>{m.ideate_voice_words()}<Textarea
+					/>
+				</label>
+				<label class="grid gap-1.5 text-sm font-medium">
+					{m.ideate_voice_humor()}<Input bind:value={humor} disabled={!canEdit || busy} />
+				</label>
+				<label class="grid gap-1.5 text-sm font-medium">
+					{m.ideate_voice_formality()}<Input bind:value={formality} disabled={!canEdit || busy} />
+				</label>
+				<label class="grid gap-1.5 text-sm font-medium">
+					{m.ideate_voice_words()}<Textarea
 						bind:value={vocabulary}
 						rows={3}
 						disabled={!canEdit || busy}
-					/></label
-				>
-				<label class="grid gap-1.5 text-sm font-medium"
-					>{m.ideate_voice_avoid()}<Textarea
+					/>
+				</label>
+				<label class="grid gap-1.5 text-sm font-medium">
+					{m.ideate_voice_avoid()}<Textarea
 						bind:value={avoidances}
 						rows={3}
 						disabled={!canEdit || busy}
-					/></label
-				>
+					/>
+				</label>
 			</div>
 		</Disclosure>
 		{#if profile?.is_default}
@@ -397,8 +407,8 @@
 	<Panel.Footer>
 		{#if error}<InlineNotice class="basis-full" tone="error" message={error} />{/if}
 		{@render cancel?.()}
-		<Button type="submit" disabled={!canEdit || busy || !name.trim() || invalid} aria-busy={busy}
-			>{profile ? m.common_save() : m.ideate_voice_create()}</Button
-		>
+		<Button type="submit" disabled={!canEdit || busy || !name.trim() || invalid} aria-busy={busy}>
+			{profile ? m.common_save() : m.ideate_voice_create()}
+		</Button>
 	</Panel.Footer>
 </form>

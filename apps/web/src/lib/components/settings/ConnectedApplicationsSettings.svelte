@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { runScopedMutation, throwIfProblem } from '#lib/query/run-mutation.ts';
+	import { settleQueryMutationSession } from '#lib/query/authorization-boundary.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		externalApplicationQueryKeys,
@@ -28,7 +31,11 @@
 		(installationsQuery.data ?? []).filter((installation) => installation.status === 'active')
 	);
 	let loading = $derived(installationsQuery.isPending);
-	let error = $derived(readQueryErrorMessage(installationsQuery.error) ?? '');
+	let error = $derived(
+		installationsQuery.error
+			? toUserMessage(installationsQuery.error, m.settings_panel_load_failed())
+			: ''
+	);
 	let pendingRevocation = $state<PendingRevocation | null>(null);
 	let confirmOpen = $state(false);
 
@@ -43,27 +50,28 @@
 		confirmOpen = true;
 	}
 
-	async function confirmRevocation() {
+	async function confirmRevocation(): Promise<DestructiveActionOutcome> {
 		if (!confirmOpen || !pendingRevocation) return { ok: false };
-		const request = pendingRevocation.workspaceID
-			? client.DELETE('/external-applications/installations/{id}/workspaces/{workspace_id}', {
-					params: {
-						path: {
-							id: pendingRevocation.installationID,
-							workspace_id: pendingRevocation.workspaceID
-						}
-					}
-				})
-			: client.DELETE('/external-applications/installations/{id}', {
-					params: { path: { id: pendingRevocation.installationID } }
+		const { installationID: id, workspaceID } = pendingRevocation;
+		return runScopedMutation({
+			context: m.settings_action_failed(),
+			run: async ({ session }) => {
+				const result = workspaceID
+					? await client.DELETE(
+							'/external-applications/installations/{id}/workspaces/{workspace_id}',
+							{ params: { path: { id, workspace_id: workspaceID } } }
+						)
+					: await client.DELETE('/external-applications/installations/{id}', {
+							params: { path: { id } }
+						});
+				settleQueryMutationSession(session, result.response);
+				throwIfProblem(result, m.settings_action_failed());
+				await queryClient.invalidateQueries({
+					queryKey: externalApplicationQueryKeys.installations(),
+					exact: true
 				});
-		const { error: apiError } = await request;
-		if (apiError) return { ok: false, message: apiError.detail ?? m.settings_action_failed() };
-		await queryClient.invalidateQueries({
-			queryKey: externalApplicationQueryKeys.installations(),
-			exact: true
+			}
 		});
-		return { ok: true };
 	}
 </script>
 
@@ -71,18 +79,19 @@
 	<SectionHeader title={m.settings_connected_apps()} />
 
 	{#if error}
-		<InlineNotice tone="error" message={error}>
+		<InlineNotice tone={installationsQuery.data ? 'warning' : 'error'} message={error}>
 			{#snippet actions()}
 				<Button variant="outline" size="sm" onclick={() => installationsQuery.refetch()}
 					>{m.common_retry()}</Button
 				>
 			{/snippet}
 		</InlineNotice>
-	{:else if loading}
+	{/if}
+	{#if loading}
 		<PageLoading layout="list" label={m.common_loading()} items={2} />
-	{:else if installations.length === 0}
+	{:else if installationsQuery.data && !installations.length}
 		<p class="text-sm text-muted-foreground">{m.settings_connected_apps_empty()}</p>
-	{:else}
+	{:else if installations.length}
 		<ul class="divide-y">
 			{#each installations as installation (installation.id)}
 				<li class="space-y-3 py-4 text-sm wrap-anywhere first:pt-0 last:pb-0">

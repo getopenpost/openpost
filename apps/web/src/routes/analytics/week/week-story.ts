@@ -3,7 +3,7 @@ import type { Week } from '@openpost/query-catalog';
 import { formatDay, formatDayRange } from '#lib/calendar/calendar-format.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { formatCount, formatRatio } from '#lib/format-number.ts';
+import { formatCount, formatRatio, NO_VALUE } from '#lib/format-number.ts';
 
 type DayCount = Week['sent'];
 export type PanelId =
@@ -36,11 +36,14 @@ export function grewMost(week: Week) {
 }
 
 export function formatSigned(value: number): string {
+	if (!Number.isFinite(value)) return NO_VALUE;
 	return new Intl.NumberFormat(getLocaleTag(), { signDisplay: 'exceptZero' }).format(value);
 }
 
 export function formatShare(part: number, whole: number): string {
-	return formatRatio(whole > 0 ? part / whole : 0);
+	if (whole <= 0 || !Number.isFinite(whole)) return NO_VALUE;
+	const ratio = part / whole;
+	return Number.isFinite(ratio) ? formatRatio(ratio) : NO_VALUE;
 }
 
 /** What a count is compared with, in words. A small count needs no percentage. */
@@ -50,12 +53,13 @@ export function comparison(
 	{ percent = false, format = formatCount } = {}
 ): string {
 	if (week.start === week.earliest) return m.week_first();
-	if (count.previous === undefined) return m.week_before_unmeasured();
+	if (count.previous === undefined || !Number.isFinite(count.previous))
+		return m.week_before_unmeasured();
 	const partial = week.days < 7;
 	const before = format(count.previous);
-	const ratio = count.value / count.previous;
+	const ratio = count.previous > 0 ? count.value / count.previous : undefined;
 	// Past ten times, a percentage says less than the two numbers.
-	if (!percent || count.previous === 0 || ratio >= 10)
+	if (!percent || ratio === undefined || !Number.isFinite(ratio) || ratio >= 10)
 		return partial
 			? m.week_before_same_days({ count: before })
 			: m.today_week_before({ count: before });

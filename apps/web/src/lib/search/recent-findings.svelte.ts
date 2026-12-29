@@ -7,9 +7,16 @@ import {
 } from '#lib/safe-storage.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { findingKey } from './findings.ts';
+import { findingKinds } from './labels.ts';
 
 const limit = 6;
-const opened = z.looseObject({ kind: z.string(), id: z.string(), title: z.string() });
+const opened = z.looseObject({
+	kind: z.enum(findingKinds),
+	id: z.string(),
+	title: z.string(),
+	occurred_at: z.string(),
+	excerpt: z.array(z.object({ text: z.string(), match: z.boolean().optional() }))
+});
 // This class writes the values from a Finding, so the check only has to guard other data.
 const saved = z.array(z.custom<Finding>((value) => opened.safeParse(value).success));
 
@@ -43,7 +50,7 @@ class RecentFindings {
 	#read(key: string): readonly Finding[] {
 		try {
 			const parsed = saved.safeParse(JSON.parse(readSessionStorage(key) ?? '[]'));
-			if (parsed.success) return parsed.data;
+			if (parsed.success) return parsed.data.slice(0, limit);
 		} catch {
 			// Fall through to forget it.
 		}

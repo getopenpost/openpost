@@ -16,14 +16,15 @@ type Publication = components['schemas']['PublicationResponse'];
 
 /** Sends the refused networks again, unchanged. True when at least one was queued. */
 export async function retryDestinations(
-	publication: Publication,
-	destinations: readonly Destination[]
+	publication: Pick<Publication, 'id' | 'workspace_id'>,
+	destinations: readonly Pick<Destination, 'social_account_id' | 'target_key'>[]
 ): Promise<boolean> {
 	const { id, workspace_id: workspaceId } = publication;
 	const session = captureQueryMutationSession();
 	let sent = false;
 	try {
 		for (const destination of destinations) {
+			if (!queryMutationSessionIsCurrent(session)) return false;
 			const { error } = await client.POST('/publications/{id}/renditions/{account_id}/retry', {
 				params: {
 					path: { id, account_id: destination.social_account_id },
@@ -43,6 +44,7 @@ export async function retryDestinations(
 		queryKey: openPostQueryKeys.publications.detail(workspaceId, id),
 		exact: true
 	});
+	if (!queryMutationSessionIsCurrent(session)) return false;
 	ui.invalidatePublications({ workspaceId, scopes: ['activity', 'calendar'] }, { immediate: true });
 	return true;
 }

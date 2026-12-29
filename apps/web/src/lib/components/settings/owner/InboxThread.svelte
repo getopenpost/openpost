@@ -3,6 +3,7 @@
 	import { threadOptions } from '#lib/query/owner-inbox.ts';
 	import { tick, untrack } from 'svelte';
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
+	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -13,6 +14,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { formatDateTime } from '#lib/relative-time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { KeptMap, keptText } from '#lib/kept-map.svelte.ts';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -50,8 +52,16 @@
 	let showReminder = $state(false);
 	let tab = $state('reply');
 	const privateNote = $derived(tab === 'note');
-	let reply = $state(untrack(() => draft));
-	let note = $state('');
+	// Unsent words stay when someone looks at another customer or reloads. The owner console
+	// belongs to no workspace, so its words are kept under its own name.
+	const kept = new KeptMap('owner', 'drafts', keptText, Boolean);
+	const words = (kind: 'reply' | 'note') => kept.get(`${kind}:${userId}`) ?? '';
+	const keep = (kind: 'reply' | 'note', text: string) => kept.set(`${kind}:${userId}`, text);
+	untrack(() => {
+		const unsent = words('reply');
+		if (draft && !unsent.includes(draft))
+			keep('reply', [unsent, draft].filter(Boolean).join('\n\n'));
+	});
 	// Each editor owns its retry key. Switching tabs cannot turn a note into a message.
 	type Pending = Partial<
 		Record<'reply' | 'note', components['schemas']['OwnerInboxWriteInputBody']>
@@ -121,7 +131,7 @@
 	async function submit() {
 		if (busy || !person || (!privateNote && !person.can_message)) return;
 		const kind = privateNote ? 'note' : 'reply';
-		const text = (privateNote ? note : reply).trim();
+		const text = words(kind).trim();
 		if (!text) {
 			error = m.owner_inbox_required();
 			return;
@@ -148,8 +158,7 @@
 			}
 			if (!result.response.ok) throw new Error();
 			delete pending[kind];
-			if (kind === 'note') note = '';
-			else reply = '';
+			keep(kind, '');
 			await thread.refetch();
 		} catch {
 			error = kind === 'note' ? m.owner_inbox_save_failed() : m.owner_inbox_send_failed();
@@ -167,10 +176,7 @@
 		{#if person}
 			<div class="min-w-0 grow basis-48">
 				<h3 dir="auto" class="text-ui-start font-medium">{person.name}</h3>
-				{#if person.test}<span
-						class="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground"
-						>{m.owner_active_test()}</span
-					>{/if}
+				{#if person.test}<Badge tone="warning">{m.owner_active_test()}</Badge>{/if}
 				{#if person.name !== person.email}<p
 						dir="auto"
 						class="text-ui-start text-xs text-muted-foreground"
@@ -361,7 +367,7 @@
 			<Textarea
 				rows={3}
 				dir="auto"
-				bind:value={note}
+				bind:value={() => words('note'), (text) => keep('note', text)}
 				disabled={busy}
 				aria-label={m.owner_inbox_note()}
 				placeholder={m.owner_inbox_note()}
@@ -370,7 +376,7 @@
 			<Textarea
 				rows={3}
 				dir="auto"
-				bind:value={reply}
+				bind:value={() => words('reply'), (text) => keep('reply', text)}
 				disabled={busy}
 				aria-label={m.owner_inbox_write()}
 				placeholder={m.owner_inbox_write()}

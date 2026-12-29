@@ -19,11 +19,14 @@
 	let error = $state('');
 	let downloading = $state<LinkQRFormat | ''>('');
 	let attempt = $state(0);
+	let active: AbortController | undefined;
 
 	$effect(() => {
 		void attempt;
 		if (!open || !link) return;
 		const controller = new AbortController();
+		active = controller;
+		downloading = '';
 		preview = '';
 		error = '';
 		getLinkQR(workspaceId, link.id, 'png', controller.signal)
@@ -34,7 +37,10 @@
 				if (controller.signal.aborted || isAbortError(cause)) return;
 				error = toUserMessage(cause, m.links_qr_failed());
 			});
-		return () => controller.abort();
+		return () => {
+			controller.abort();
+			active = undefined;
+		};
 	});
 
 	function dataURLBlob(url: string): Blob {
@@ -47,16 +53,18 @@
 
 	async function download(format: LinkQRFormat) {
 		const target = link;
-		if (!target || downloading) return;
+		if (!target || downloading || !active) return;
+		const { signal } = active;
 		downloading = format;
 		error = '';
 		try {
-			const url = await getLinkQR(workspaceId, target.id, format, new AbortController().signal);
+			const url = await getLinkQR(workspaceId, target.id, format, signal);
+			if (signal.aborted) return;
 			downloadBlob(dataURLBlob(url), `${target.slug || 'link'}-qr.${format}`);
 		} catch (cause) {
-			error = toUserMessage(cause, m.links_qr_failed());
+			if (!signal.aborted) error = toUserMessage(cause, m.links_qr_failed());
 		} finally {
-			downloading = '';
+			if (!signal.aborted) downloading = '';
 		}
 	}
 </script>
@@ -72,9 +80,9 @@
 				<InlineNotice tone="error" message={error}>
 					{#snippet actions()}
 						{#if !preview}
-							<Button size="sm" variant="outline" onclick={() => (attempt += 1)}
-								>{m.common_retry()}</Button
-							>
+							<Button size="sm" variant="outline" onclick={() => (attempt += 1)}>
+								{m.common_retry()}
+							</Button>
 						{/if}
 					{/snippet}
 				</InlineNotice>
@@ -83,15 +91,16 @@
 				<img
 					src={preview}
 					alt={m.links_qr_alt({ url: shortLabel(link) })}
-					class="mx-auto size-56 rounded-md border"
+					class="mx-auto aspect-square w-56 max-w-full rounded-md border"
 				/>
 			{:else if !error}
-				<Skeleton class="mx-auto size-56 rounded-md" />
+				<Skeleton class="mx-auto aspect-square w-56 max-w-full" />
 			{/if}
 			<p class="text-center text-sm break-all" dir="ltr">{shortLabel(link)}</p>
-			<div class="grid grid-cols-2 gap-2">
+			<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
 				{#each ['png', 'svg'] as const as format (format)}
 					<Button
+						multiline
 						variant="outline"
 						disabled={!preview || Boolean(downloading)}
 						onclick={() => download(format)}

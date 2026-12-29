@@ -112,6 +112,7 @@ export class NotificationInboxStore {
 	private observers = new Map<string, NotificationObserverEntry>();
 	private accountEpoch = 0;
 	private workspaceEpochs = new Map<string, number>();
+	private polling?: { workspaceID: string; stop: () => void };
 
 	constructor(
 		private cache: QueryClient = queryClient,
@@ -123,6 +124,7 @@ export class NotificationInboxStore {
 	}
 
 	clear(workspaceID?: string) {
+		if (!workspaceID || this.polling?.workspaceID === workspaceID) this.polling?.stop();
 		if (workspaceID) {
 			this.workspaceEpochs.set(workspaceID, this.workspaceEpoch(workspaceID) + 1);
 			this.destroyObserver(workspaceID);
@@ -179,7 +181,10 @@ export class NotificationInboxStore {
 
 	/** Reads the notices about AI work whose result the person has in front of them. */
 	async readAIWork(workspaceID: string, workID: string) {
+		const account = this.accountEpoch;
+		const workspace = this.workspaceEpoch(workspaceID);
 		await this.refresh(workspaceID, { background: true });
+		if (!this.isScopeCurrent(workspaceID, account, workspace)) return;
 		const ids = this.snapshot(workspaceID).items.flatMap((item) => {
 			if (item.read_at || item.type !== 'ai_work_finished') return [];
 			const data = parseAIWorkPayload(item.payload_json);
@@ -203,7 +208,7 @@ export class NotificationInboxStore {
 
 	async loadMore(workspaceID: string): Promise<NotificationMutationResult> {
 		if (!workspaceID || !this.snapshot(workspaceID).nextCursor) return { ok: true };
-		return this.settleQuery(this.observerFor(workspaceID).fetchNextPage());
+		return this.settleQuery(this.observerFor(workspaceID).fetchNextPage({ cancelRefetch: false }));
 	}
 
 	async markRead(
@@ -226,6 +231,7 @@ export class NotificationInboxStore {
 				queryKey: notificationQueryKeys.inbox(workspaceID, PAGE_SIZE),
 				exact: true
 			});
+			if (!this.isScopeCurrent(workspaceID, accountEpoch, workspaceEpoch)) return { ok: false };
 			const selected = new Set(input.ids ?? []);
 			const currentItems = this.snapshot(workspaceID).items;
 			if (input.all || currentItems.some((item) => !item.workspace_id && selected.has(item.id))) {
@@ -281,6 +287,7 @@ export class NotificationInboxStore {
 				queryKey: notificationQueryKeys.inbox(workspaceID, PAGE_SIZE),
 				exact: true
 			});
+			if (!this.isScopeCurrent(workspaceID, accountEpoch, workspaceEpoch)) return { ok: false };
 			const selected = new Set(input.ids ?? []);
 			const currentItems = this.snapshot(workspaceID).items;
 			if (input.all || currentItems.some((item) => !item.workspace_id && selected.has(item.id))) {
@@ -322,15 +329,22 @@ export class NotificationInboxStore {
 		intervalMilliseconds = NOTIFICATION_POLL_INTERVAL_MS
 	): () => void {
 		if (typeof window === 'undefined' || !workspaceID) return () => undefined;
+		this.polling?.stop();
 		const refreshWhenVisible = () => {
+			if (this.polling?.stop !== stop) return;
 			if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-				void this.refresh(workspaceID, { background: true });
+				void this.settleQuery(this.observerFor(workspaceID).refetch({ cancelRefetch: false }));
 			}
 		};
 		const interval = window.setInterval(refreshWhenVisible, intervalMilliseconds);
-		return () => {
+		const stop = () => {
+			if (this.polling?.stop !== stop) return;
 			window.clearInterval(interval);
+			this.polling = undefined;
+			this.destroyObserver(workspaceID);
 		};
+		this.polling = { workspaceID, stop };
+		return stop;
 	}
 
 	private observerFor(workspaceID: string): NotificationObserver {

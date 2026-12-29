@@ -72,3 +72,12 @@ describe('zooming the canvas', () => {
 		expect(editor.zoom).toBe(4);
 	});
 });
+
+it('does not jump when a third contact replaces a finger during a pinch', () => {
+	zoom.touchStart(touch(1, 100, 100));
+	zoom.touchStart(touch(2, 200, 100));
+	zoom.touchStart(touch(3, 380, 100));
+	zoom.touchEnd(touch(1, 100, 100));
+	zoom.touchMove(touch(3, 380, 100));
+	expect([editor.zoom, editor.panX, editor.panY]).toEqual([0.5, 10, -20]);
+});

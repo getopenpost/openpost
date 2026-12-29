@@ -272,7 +272,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			clearAccountState();
 			return;
 		}
-		update((state) => (state.sessionExpired ? state : { ...state, sessionExpired: true }));
+		update((state) => ({ ...state, isLoading: false, sessionExpired: true }));
 	};
 	const setAuthenticatedUser = (user: User | null) => {
 		if (!user) {

@@ -120,7 +120,8 @@
 	const hadSchedule = untrack(() => Boolean(selectedDate && onClear));
 	let text = $state('');
 	let submitError = $state('');
-	let findingSlot = $state(false);
+	let slotRequest = $state<symbol>();
+	const findingSlot = $derived(Boolean(slotRequest));
 	let confirming = $state(false);
 	const busy = $derived(submitting || confirming);
 	let pickerOpen = $state(false);
@@ -137,7 +138,10 @@
 	$effect(() => {
 		if (!open) return;
 		const timer = setInterval(() => (now = Date.now()), 15_000);
-		return () => clearInterval(timer);
+		return () => {
+			clearInterval(timer);
+			slotRequest = undefined;
+		};
 	});
 	const today = $derived(workspaceClock(timezone, new Date(now)).date);
 	const delayMinutes = $derived(
@@ -326,6 +330,7 @@
 	}
 
 	function pick(next: { date?: CalendarDate; time?: string }) {
+		slotRequest = undefined;
 		picked = next;
 		text = '';
 		submitError = '';
@@ -333,6 +338,7 @@
 	}
 
 	function type(value: string) {
+		slotRequest = undefined;
 		text = value;
 		submitError = '';
 		// The calendar follows what the text says.
@@ -355,12 +361,18 @@
 	const pickTime = (time: string) => pick({ date: day, time: time || undefined });
 
 	async function pickNextSlot(): Promise<boolean> {
-		if (findingSlot) return false;
+		if (!open || busy || findingSlot) return false;
 		let found = nextSlot;
 		if (!found) {
-			findingSlot = true;
+			// A pending Enter also submits. It belongs only to the choice that requested it.
+			const request = Symbol();
+			const workspace = workspaceId;
+			const publication = publicationId;
+			slotRequest = request;
 			const result = await nextSlotQuery.refetch();
-			findingSlot = false;
+			if (slotRequest !== request) return false;
+			slotRequest = undefined;
+			if (!open || workspace !== workspaceId || publication !== publicationId) return false;
 			found = nextSlotChoice(result.data, timezone);
 			if (!found) {
 				submitError = result.isError ? m.compose_next_free_slot_failed() : m.compose_no_free_slot();
@@ -381,6 +393,7 @@
 	}
 
 	async function confirm() {
+		if (!open || busy) return;
 		if (isNextSlotPhrase(text) && !nextSlot && !(await pickNextSlot())) return;
 		now = Date.now();
 		if (unread) {
@@ -434,10 +447,9 @@
 		disabled={busy}
 		{onclick}
 	>
-		{#if busy}<ProtectedIcon
-				icon="loading"
-				class="size-3.5 animate-spin motion-reduce:animate-none"
-			/>{/if}
+		{#if busy}
+			<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
+		{/if}
 		{label}
 	</Button>
 {/snippet}
@@ -454,8 +466,10 @@
 			}
 			leaving = action;
 			open = false;
-		}}>{label}</button
+		}}
 	>
+		{label}
+	</button>
 {/snippet}
 
 <Dialog.Root bind:open>
@@ -478,9 +492,9 @@
 		<Dialog.Header
 			class="shrink-0 flex-row flex-wrap items-baseline gap-x-3 gap-y-0 ps-4 pe-14 pt-4 pb-3 text-start sm:ps-5"
 		>
-			<Dialog.Title
-				>{mode === 'plan' ? m.calendar_plan_draft_title() : m.compose_schedule()}</Dialog.Title
-			>
+			<Dialog.Title>
+				{mode === 'plan' ? m.calendar_plan_draft_title() : m.compose_schedule()}
+			</Dialog.Title>
 			<Dialog.Description class="text-sm wrap-anywhere text-muted-foreground">
 				{m.compose_schedule_timezone({ timezone })}
 			</Dialog.Description>
@@ -616,8 +630,10 @@
 													onclick={() => {
 														pickTime(time);
 														pickerOpen = false;
-													}}>{formatWallClockTime(time)}</Button
+													}}
 												>
+													{formatWallClockTime(time)}
+												</Button>
 											{/each}
 										</div>
 									{/if}
@@ -631,9 +647,9 @@
 					{#if postsQuery.isError}
 						<div class="px-2">
 							<InlineNotice tone="error" message={m.calendar_failed_load()} />
-							<Button variant="ghost" size="sm" onclick={() => postsQuery.refetch()}
-								>{m.common_retry()}</Button
-							>
+							<Button variant="ghost" size="sm" onclick={() => postsQuery.refetch()}>
+								{m.common_retry()}
+							</Button>
 						</div>
 					{:else if postsQuery.data && freeTimes.ready && rows.length === 0}
 						<p class="px-2 py-2 text-muted-foreground">{m.compose_schedule_empty_day()}</p>
@@ -643,13 +659,15 @@
 							<li>
 								{#if row.post}
 									<div class="day-row">
-										<time datetime={row.at} class="text-muted-foreground tabular-nums"
-											>{formatClockTime(row.at, timezone)}</time
-										>
+										<time datetime={row.at} class="text-muted-foreground tabular-nums">
+											{formatClockTime(row.at, timezone)}
+										</time>
 										<span class="min-w-0 truncate">{row.post.title}</span>
-										{#if row.post.draft}<span class="ms-auto shrink-0 text-xs text-muted-foreground"
-												>{m.activity_status_draft()}</span
-											>{/if}
+										{#if row.post.draft}
+											<span class="ms-auto shrink-0 text-xs text-muted-foreground">
+												{m.activity_status_draft()}
+											</span>
+										{/if}
 									</div>
 								{:else}
 									<button
@@ -658,21 +676,21 @@
 										aria-pressed={row.chosen}
 										onclick={() => pickTime(row.time)}
 									>
-										<time datetime={row.at} class="tabular-nums"
-											>{formatWallClockTime(row.time)}</time
-										>
-										<span class="min-w-0 truncate"
-											>{row.chosen
+										<time datetime={row.at} class="tabular-nums">
+											{formatWallClockTime(row.time)}
+										</time>
+										<span class="min-w-0 truncate">
+											{row.chosen
 												? m.compose_schedule_this_post()
 												: row.well
 													? m.compose_schedule_good_time()
-													: m.compose_schedule_free_slot()}</span
-										>
-										{#if row.chosen}<ThemeIcon role="check" class="ms-auto size-4 shrink-0" />
-										{:else if row.well}<ThemeIcon
-												role="analytics"
-												class="ms-auto size-4 shrink-0 text-primary"
-											/>{/if}
+													: m.compose_schedule_free_slot()}
+										</span>
+										{#if row.chosen}
+											<ThemeIcon role="check" class="ms-auto size-4 shrink-0" />
+										{:else if row.well}
+											<ThemeIcon role="analytics" class="ms-auto size-4 shrink-0 text-primary" />
+										{/if}
 									</button>
 								{/if}
 							</li>
@@ -717,9 +735,9 @@
 						<span class="font-medium">{readback}</span>
 						<span class="text-muted-foreground">{distance}</span>
 					{:else}
-						<span class="text-muted-foreground"
-							>{unread ? m.compose_parse_time_failed() : m.compose_select_date_time()}</span
-						>
+						<span class="text-muted-foreground">
+							{unread ? m.compose_parse_time_failed() : m.compose_select_date_time()}
+						</span>
 					{/if}
 				</p>
 				{#if note && mode !== 'schedule'}
@@ -741,25 +759,27 @@
 						class="pointer-coarse:h-11"
 						disabled={busy}
 						onclick={clear}
-						>{scheduled ? m.compose_clear_schedule() : m.compose_clear_date()}</Button
 					>
+						{scheduled ? m.compose_clear_schedule() : m.compose_clear_date()}
+					</Button>
 				{/if}
 				<Button
 					type="button"
 					variant="ghost"
 					class="max-sm:hidden pointer-coarse:h-11"
-					onclick={() => (open = false)}>{m.common_cancel()}</Button
+					onclick={() => (open = false)}
 				>
+					{m.common_cancel()}
+				</Button>
 				<Button
 					type="button"
 					onclick={confirm}
 					class="max-sm:flex-1 pointer-coarse:h-11"
 					disabled={!canConfirm}
 				>
-					{#if busy}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{/if}
+					{#if busy}
+						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+					{/if}
 					{mode === 'plan' ? m.compose_schedule_save_plan() : (submitLabel ?? m.compose_schedule())}
 				</Button>
 			</div>

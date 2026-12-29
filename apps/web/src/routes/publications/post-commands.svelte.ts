@@ -1,4 +1,4 @@
-import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { SvelteSet } from 'svelte/reactivity';
 import { goto } from '$app/navigation';
 import { activityPublicationsQueryOptions } from '@openpost/query-catalog';
 import { resolveAppPath } from '#lib/app-path.ts';
@@ -49,9 +49,11 @@ export class PostCommands {
 	deleteOpen = $state(false);
 	/** Posts with a retry on its way to the server. */
 	readonly retrying = new SvelteSet<string>();
-	#duplicating = $state('');
+	readonly #duplicating = new SvelteSet<string>();
+	readonly #removing = new Set<string>();
+	#view = 0;
 	/** One key per post, so a second tap cannot make a second copy. */
-	readonly #copyKeys = new SvelteMap<string, string>();
+	readonly #copyKeys = new Map<string, string>();
 	readonly #onRetry: (post: PostItem) => void;
 
 	readonly canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
@@ -70,10 +72,22 @@ export class PostCommands {
 
 	/** Drops open questions about posts of a workspace that is no longer shown. */
 	reset() {
+		this.#view++;
+		this.deleting = null;
+		this.planning = null;
 		this.repeating = null;
 		this.rescheduling = null;
 		this.planOpen = false;
 		this.deleteOpen = false;
+	}
+
+	#currentView(workspaceId: string) {
+		const view = this.#view;
+		const session = captureQueryMutationSession();
+		return () =>
+			view === this.#view &&
+			workspaceId === workspaceCtx.currentWorkspace?.id &&
+			queryMutationSessionIsCurrent(session);
 	}
 
 	canReschedule = ({ publication }: PostItem) =>
@@ -88,7 +102,7 @@ export class PostCommands {
 			onRepeat: () => (this.repeating = publication),
 			onDuplicate: () =>
 				void (publication.status === 'failed' ? this.editCopy(post) : this.#duplicate(publication)),
-			duplicating: this.#duplicating === publication.id || this.retrying.has(publication.id),
+			duplicating: this.#duplicating.has(publication.id) || this.retrying.has(publication.id),
 			onCopyLink: () => void copyPublicationLink(publication),
 			onDelete: (event) => this.#requestDelete(event, publication),
 			extra: this.#extras(post)
@@ -155,19 +169,18 @@ export class PostCommands {
 	async planNewestDraft(): Promise<boolean> {
 		const workspaceId = workspaceCtx.currentWorkspace?.id;
 		if (!workspaceId || !this.canSchedule) return true;
-		const session = captureQueryMutationSession();
+		const current = this.#currentView(workspaceId);
 		try {
 			// The list does not promise an order, so read a few and pick the newest here.
 			const { items } = await queryClient.fetchQuery(
 				activityPublicationsQueryOptions(queryAPI, workspaceId, 'draft', { limit: 10 })
 			);
-			if (!queryMutationSessionIsCurrent(session)) return true;
+			if (!current()) return true;
 			const [newest] = mostRecentlyUpdated(items, 1);
 			if (newest) this.#plan(newest);
 			return Boolean(newest);
 		} catch (cause) {
-			if (queryMutationSessionIsCurrent(session))
-				showToast(toUserMessage(cause, m.activity_failed_posts()), 'error');
+			if (current()) showToast(toUserMessage(cause, m.activity_failed_posts()), 'error');
 			return true;
 		}
 	}
@@ -190,29 +203,34 @@ export class PostCommands {
 	}
 
 	async #duplicate(publication: Publication) {
-		if (this.#duplicating) return;
+		if (this.#duplicating.has(publication.id)) return;
+		const current = this.#currentView(publication.workspace_id);
 		const session = captureQueryMutationSession();
-		this.#duplicating = publication.id;
+		this.#duplicating.add(publication.id);
 		try {
 			const outcome = await duplicatePublicationAsDraft(publication, {
 				idempotencyKey: this.#copyKey(publication.id),
 				isCurrent: () => queryMutationSessionIsCurrent(session)
 			});
+			if (!current()) return;
 			if (outcome.status === 'failed') showToast(outcome.message, 'error');
 			if (outcome.status !== 'created') return;
 			this.#copyKeys.delete(publication.id);
 			showToast(m.publication_draft_created(), 'success', {
 				actionLabel: m.common_open_draft(),
-				onAction: () => void goto(postPath(outcome.draft.id))
+				onAction: () => {
+					if (current()) void goto(postPath(outcome.draft.id));
+				}
 			});
 		} finally {
-			this.#duplicating = '';
+			this.#duplicating.delete(publication.id);
 		}
 	}
 
 	/** A post the network refused cannot succeed unchanged: opens its corrected draft. */
 	async editCopy({ publication }: PostItem) {
 		if (this.retrying.has(publication.id)) return;
+		const current = this.#currentView(publication.workspace_id);
 		const session = captureQueryMutationSession();
 		this.retrying.add(publication.id);
 		try {
@@ -221,6 +239,7 @@ export class PostCommands {
 				isCurrent: () => queryMutationSessionIsCurrent(session),
 				failureMessage: m.publication_edit_retry_failed()
 			});
+			if (!current()) return;
 			if (outcome.status === 'failed') showToast(outcome.message, 'error');
 			if (outcome.status === 'created') await goto(postPath(outcome.draft.id));
 		} finally {
@@ -230,45 +249,60 @@ export class PostCommands {
 
 	async retry(post: PostItem, destinations: readonly Destination[]) {
 		if (this.retrying.has(post.id)) return;
+		const current = this.#currentView(post.publication.workspace_id);
 		this.retrying.add(post.id);
 		const sent = await retryDestinations(post.publication, destinations).finally(() =>
 			this.retrying.delete(post.id)
 		);
-		if (!sent) return;
+		if (!sent || !current()) return;
 		this.#onRetry(post);
 		showToast(m.activity_retry_queued(), 'success');
 	}
 
 	#requestDelete(event: MouseEvent, publication: Publication) {
-		this.deleting = publication;
+		if (this.#removing.has(publication.id)) return;
 		// Shift skips the question for drafts, as everywhere else.
 		void requestDestructiveAction(
 			{ shiftKey: event.shiftKey && publication.status === 'draft' },
-			() => (this.deleteOpen = true),
-			this.delete
+			() => {
+				this.deleting = publication;
+				this.deleteOpen = true;
+			},
+			() => this.#remove(publication)
 		);
 	}
 
 	/** The server keeps nothing of a deleted post, so this one asks first. */
 	delete = async (): Promise<DestructiveActionOutcome> => {
-		const target = this.deleting;
-		if (!target) return { ok: false };
+		return this.deleting ? this.#remove(this.deleting) : { ok: false };
+	};
+
+	async #remove(target: Publication): Promise<DestructiveActionOutcome> {
+		const current = this.#currentView(target.workspace_id);
 		const kind = publicationDeleteKind(target, this.canEdit);
+		if (!kind || !current() || this.#removing.has(target.id)) return { ok: false };
+		this.#removing.add(target.id);
 		try {
 			await createComposerPublicationClient(target.workspace_id).delete(target.id, target.revision);
 		} catch (cause) {
-			return { ok: false, message: toUserMessage(cause, m.day_posts_delete_failed()) };
+			return {
+				ok: false,
+				message: current() ? toUserMessage(cause, m.day_posts_delete_failed()) : undefined
+			};
+		} finally {
+			this.#removing.delete(target.id);
 		}
+		if (!current()) return { ok: false };
 		ui.invalidatePublications(
 			{ workspaceId: target.workspace_id, scopes: ['activity', 'calendar', 'drafts'] },
 			{ immediate: true }
 		);
-		this.deleting = null;
+		if (this.deleting === target) this.deleting = null;
 		return {
 			ok: true,
 			successMessage: kind === 'remove' ? m.publication_remove_success() : m.common_post_deleted()
 		};
-	};
+	}
 }
 
 async function copyReport(post: PostItem) {

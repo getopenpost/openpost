@@ -2193,7 +2193,7 @@
 									<button
 										type="button"
 										data-testid={`social-set-${set.id}`}
-										class="flex min-h-14 w-full min-w-0 items-center gap-4 rounded-lg px-3 text-start outline-none hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring"
+										class="flex min-h-14 w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-start outline-none hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring"
 										onclick={() => openSocialSet(set.id)}
 									>
 										<span class="flex min-w-0 flex-1 items-baseline gap-2">
@@ -2203,7 +2203,10 @@
 												>{/if}
 										</span>
 										<span class="sr-only">{accountCountLabel(members.length)}</span>
-										<span class="isolate flex shrink-0 items-center gap-1.5" aria-hidden="true">
+										<span
+											class="isolate flex max-w-full shrink-0 flex-wrap items-center gap-1.5"
+											aria-hidden="true"
+										>
 											{#each members.slice(0, 6) as account, index (account.id)}
 												<SocialAccountAvatar
 													name={accountDisplayName(account)}

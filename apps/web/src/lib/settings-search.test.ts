@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getSettingsDestinations } from './settings-navigation.ts';
-import { searchSettings } from './settings-search.ts';
+import { searchSettings, singleSettings } from './settings-search.ts';
 
 const everyone = {
 	instanceAdmin: false,
@@ -19,6 +19,27 @@ const viewer = getSettingsDestinations({
 });
 
 describe('searchSettings', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('finds app identity and only offers reports available on this instance', () => {
+		const admin = getSettingsDestinations({ ...everyone, workspace: null, instanceAdmin: true });
+		expect(searchSettings('app name', owner)[0]?.href).toBe(
+			'/settings?tab=branding#app-branding-name'
+		);
+		expect(searchSettings('app logo', owner)[0]?.href).toBe(
+			'/settings?tab=branding#app-branding-logo'
+		);
+		expect(searchSettings('app logo', viewer)).toEqual([]);
+		expect(searchSettings('AI spend', owner)).toEqual([]);
+		expect(searchSettings('AI spend', admin)[0]?.href).toBe('/settings?tab=instance#ai-spend');
+		expect(searchSettings('provider health', admin)).toEqual([]);
+		vi.stubGlobal('document', { querySelector: () => ({ content: 'cloud' }) });
+		expect(searchSettings('provider health', admin)[0]?.href).toBe(
+			'/settings?tab=instance#provider-health'
+		);
+		expect(singleSettings(admin).some((entry) => entry.target === 'provider-health')).toBe(true);
+	});
+
 	it('links to the setting itself and says which page it is on', () => {
 		expect(searchSettings('timezone', owner)[0]).toMatchObject({
 			label: 'Timezone',

@@ -61,7 +61,10 @@ export function departurePhase(publication: Publication, now: number): Departure
 	if (status === 'draft') return 'idle';
 	if (status === 'scheduled' && !(dueAt(publication) <= now + CLOCK_SLACK)) return 'idle';
 	const stages = (publication.renditions ?? []).map((item) => laneStage(item, now));
-	if (!stages.length) return status === 'published' ? 'live' : 'going';
+	if (!stages.length) {
+		if (status === 'failed') return 'attention';
+		return status === 'published' ? 'live' : 'going';
+	}
 	if (stages.some((stage) => ['waiting', 'uploading', 'posting', 'accepted'].includes(stage)))
 		return 'going';
 	if (stages.some((stage) => stage === 'failed' || stage === 'yours')) return 'attention';
@@ -78,9 +81,6 @@ export function liveCount(publication: Publication, now: number) {
 
 /** How soon to look again. Quick while it is being sent, slower the longer it waits. */
 export function followInterval(publication: Publication, now: number): number | false {
-	const retries = (publication.renditions ?? [])
-		.map((item) => Date.parse(failureRetryAt(item, now)))
-		.filter((at) => at > now);
 	switch (departurePhase(publication, now)) {
 		case 'going': {
 			const waited = now - (dueAt(publication) || now);
@@ -88,11 +88,15 @@ export function followInterval(publication: Publication, now: number): number | 
 			return waited < 60_000 ? 1_200 : 4_000;
 		}
 		case 'retrying':
-		case 'attention':
+		case 'attention': {
 			// Nothing changes before the next try, so wait for that instead of asking.
-			return retries.length
-				? Math.min(60_000, Math.max(2_500, Math.min(...retries) - now + 1_000))
-				: false;
+			let next = Infinity;
+			for (const item of publication.renditions ?? []) {
+				const at = Date.parse(failureRetryAt(item, now));
+				if (at > now && at < next) next = at;
+			}
+			return Number.isFinite(next) ? Math.min(60_000, Math.max(2_500, next - now + 1_000)) : false;
+		}
 		case 'idle':
 			return publication.status === 'scheduled' && dueAt(publication) - now < SOON ? 10_000 : false;
 		default:

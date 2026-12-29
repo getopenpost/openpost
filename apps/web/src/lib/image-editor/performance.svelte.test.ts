@@ -500,6 +500,21 @@ describe('Image Editor performance invariants and full-resolution safety', () =>
 			const mid2Y = rect.top + rect.height * 0.45;
 			const endX = rect.left + rect.width * 0.7;
 			const endY = rect.top + rect.height * 0.6;
+			const interrupted = {
+				bubbles: true,
+				button: 0,
+				pointerType: 'pen',
+				isPrimary: true,
+				pointerId: 6
+			};
+			surface.dispatchEvent(
+				new PointerEvent('pointerdown', { ...interrupted, clientX: startX, clientY: startY })
+			);
+			window.dispatchEvent(new Event('blur'));
+			surface.dispatchEvent(
+				new PointerEvent('pointerup', { ...interrupted, clientX: endX, clientY: endY })
+			);
+			expect(addStrokeSpy).not.toHaveBeenCalled();
 
 			surface.dispatchEvent(
 				new PointerEvent('pointerdown', {

@@ -133,3 +133,21 @@ it('ranks only comparable accounts and explains the rest on a phone', async () =
 	expect(reconnect?.querySelector('a')?.getAttribute('href')).toBe('/settings?tab=accounts');
 	expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 });
+
+it('scales a long history without spreading every account day into one call', async () => {
+	const values = new Map(
+		Array.from({ length: 400 }, (_, id) => [String(id), Array(365).fill(1)] as const)
+	);
+	const screen = await render(Networks, {
+		performance: [{ ...account('threads', 0), account_id: '0' }],
+		accounts: [],
+		values,
+		measure: 'followers',
+		measureLabel: 'Followers',
+		onselect: vi.fn(),
+		formatValue: String
+	});
+	await expect
+		.element(screen.getByTestId('analytics-account-performance'))
+		.toHaveTextContent('365');
+});

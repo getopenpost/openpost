@@ -12,7 +12,6 @@
 	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { triageCommand } from '#lib/inbox-triage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { peopleQueryAPI } from '#lib/query/people.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -20,7 +19,7 @@
 	import ConversationHeader from '../conversation-header.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
 	import InboxRetryNotice from '../inbox-retry-notice.svelte';
-	import { focusRow, inboxSelection, relativeClock } from '../inbox-shared.svelte.ts';
+	import { focusRow, inboxSelection, relativeClock, inboxCommand } from '../inbox-shared.svelte.ts';
 	import { momentPath } from '../people/inbox-person.svelte.ts';
 	import PersonHistory from '../people/person-history.svelte';
 	import { personNotes } from '../people/person-notes.svelte.ts';
@@ -70,11 +69,7 @@
 	}
 
 	function keys(event: KeyboardEvent) {
-		const target = event.target;
-		const command = triageCommand(
-			event,
-			(selector) => target instanceof Element && Boolean(target.closest(selector))
-		);
+		const command = inboxCommand(event);
 		if (command === 'next' || command === 'previous') {
 			const focused = document.activeElement
 				?.closest('[data-inbox-row]')
@@ -189,8 +184,9 @@
 										class="max-md:px-3.5 [@media(pointer:coarse)]:h-11"
 										aria-keyshortcuts="r"
 										href={resolveAppPath(answerPath(waiting))}
-										>{canEdit ? m.engagement_reply() : m.publication_menu_view()}</Button
 									>
+										{canEdit ? m.engagement_reply() : m.publication_menu_view()}
+									</Button>
 								{/if}
 							{/snippet}
 						</ConversationHeader>

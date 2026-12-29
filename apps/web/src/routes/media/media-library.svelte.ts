@@ -7,12 +7,11 @@
  * reset whenever the actor or Workspace changes, because they are derived from
  * that scope.
  */
-import { createQuery, keepPreviousData, type CreateQueryResult } from '@tanstack/svelte-query';
+import { createQuery, type CreateQueryResult } from '@tanstack/svelte-query';
 import { SvelteSet } from 'svelte/reactivity';
 import {
 	imageEditorConfigQueryOptions,
 	mediaListQueryOptions,
-	mediaQueryKeys,
 	mediaTagsQueryOptions,
 	type ImageEditorConfig,
 	type MediaListResult,
@@ -137,7 +136,10 @@ export class MediaLibrary {
 		return false;
 	});
 	/** Anchor for Shift-click range selection. */
-	#rangeAnchor = '';
+	#rangeAnchor = $derived.by(() => {
+		void this.selection;
+		return '';
+	});
 
 	readonly #filters = $derived.by(() => {
 		const d = this.discovery;
@@ -208,18 +210,10 @@ export class MediaLibrary {
 				...this.#filters,
 				offset: this.page * MEDIA_PAGE_SIZE
 			});
-			const workspacePrefix = JSON.stringify(mediaQueryKeys.lists(workspaceID)).slice(0, -1);
 			return {
 				...options,
-				// Keep the previous page on screen while the next one loads, but never
-				// across Workspaces.
-				placeholderData: (
-					previous: MediaListResult | undefined,
-					query?: { queryKey: readonly unknown[] }
-				) =>
-					query && JSON.stringify(query.queryKey).startsWith(workspacePrefix)
-						? keepPreviousData(previous)
-						: undefined,
+				// A different view can give the same row a different action (Trash vs Restore).
+				// Only render rows from this exact query, including during background refresh.
 				refetchInterval: (query: { state: { data?: MediaListResult } }) =>
 					!this.selecting &&
 					(query.state.data?.media ?? []).some(
@@ -322,7 +316,15 @@ export class MediaLibrary {
 		if (!saved?.actorID || saved.actorID !== actorID) return false;
 		if (!saved.workspaceID || saved.workspaceID !== this.workspaceID) return false;
 		const { actorID: _actor, workspaceID: _workspace, ...discovery } = saved;
-		this.discovery = { ...defaultMediaDiscovery(), ...discovery, tagIDs: [...discovery.tagIDs] };
+		clearTimeout(this.#searchTimer);
+		const appliedSearch = discovery.searchInput.trim();
+		this.discovery = {
+			...defaultMediaDiscovery(),
+			...discovery,
+			appliedSearch,
+			page: appliedSearch === discovery.appliedSearch ? discovery.page : 0,
+			tagIDs: [...discovery.tagIDs]
+		};
 		return true;
 	}
 
@@ -339,8 +341,8 @@ export class MediaLibrary {
 	/** Toggles one item; with `range`, selects every item between the anchor and this one. */
 	toggleSelected(mediaID: string, range = false): void {
 		this.selecting = true;
-		const anchorIndex = this.items.findIndex((item) => item.id === this.#rangeAnchor);
-		const index = this.items.findIndex((item) => item.id === mediaID);
+		const anchorIndex = range ? this.items.findIndex((item) => item.id === this.#rangeAnchor) : -1;
+		const index = range ? this.items.findIndex((item) => item.id === mediaID) : -1;
 		if (range && anchorIndex >= 0 && index >= 0) {
 			const [start, end] = anchorIndex < index ? [anchorIndex, index] : [index, anchorIndex];
 			for (const item of this.items.slice(start, end + 1)) this.selection.add(item.id);

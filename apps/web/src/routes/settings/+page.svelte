@@ -143,20 +143,16 @@
 	$effect(() => {
 		const tab = activeSettingsTab;
 		if (activeTabRedirect || showIndex) return;
-		for (const entry of [tab]) {
-			if (panels[entry] || pendingPanels.has(entry) || panelError) continue;
-			pendingPanels.add(entry);
-			void settingsPanelLoaders[entry]()
-				.then((module) => {
-					if (active) panels = { ...panels, [entry]: module };
-				})
-				.catch(() => {
-					if (active) panelFailure = { tab, message: m.settings_panel_load_failed() };
-				})
-				.finally(() => {
-					pendingPanels.delete(entry);
-				});
-		}
+		if (panels[tab] || pendingPanels.has(tab) || panelError) return;
+		pendingPanels.add(tab);
+		void settingsPanelLoaders[tab]()
+			.then((module) => {
+				if (active) panels = { ...panels, [tab]: module };
+			})
+			.catch(() => {
+				if (active) panelFailure = { tab, message: m.settings_panel_load_failed() };
+			})
+			.finally(() => pendingPanels.delete(tab));
 	});
 
 	const autosave = setSettingsAutosave(new SettingsAutosave());
@@ -204,7 +200,7 @@
 	let landedURL: unknown;
 	$effect(() => {
 		const url = page.url;
-		const id = page.url.searchParams.has('tab') ? decodeURIComponent(url.hash.slice(1)) : '';
+		const id = page.url.searchParams.has('tab') ? url.hash.slice(1) : '';
 		if (!id || settingsLoading || landedURL === url) return;
 		landedURL = url;
 		let tries = 0;
@@ -322,7 +318,7 @@
 						>
 					{/snippet}
 				</InlineNotice>
-			{:else if workspaceSettingsRequired && workspaceCtx.settingsError && activeSettingsTab !== 'audit'}
+			{:else if workspaceSettingsRequired && workspaceCtx.settingsError}
 				<InlineNotice tone="error" message={m.settings_workspace_load_failed()}>
 					{#snippet actions()}
 						<Button variant="outline" size="sm" onclick={() => void workspaceCtx.loadSettings()}>

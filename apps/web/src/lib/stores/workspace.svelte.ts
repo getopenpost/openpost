@@ -156,6 +156,8 @@ export class WorkspaceContext {
 	private bootstrapRequestGeneration = 0;
 	private settingsRequestSequence = 0;
 	private settingsSaveGeneration = 0;
+	// Each selection owns its confirmed writes. A declined switch keeps the same scope.
+	private confirmedSaves = new Map<keyof WorkspaceSettings, number>();
 	private workspaceSwitchRequestSequence = 0;
 	private workspaceSwitchGuardPending = false;
 	private stateEpoch = 0;
@@ -247,16 +249,21 @@ export class WorkspaceContext {
 		}
 	}
 
-	private clearWorkspaceState() {
-		clearImageEditorSessionCaches();
+	private clearSettings() {
+		this.confirmedSaves = new Map();
 		this.settingsRequestSequence += 1;
-		this.currentWorkspace = null;
 		this.settings = defaultWorkspaceSettings();
 		this.savedSettings = defaultWorkspaceSettings();
 		this.settingsLoading = false;
 		this.settingsError = '';
 		this.settingsBackgroundError = '';
 		this.settingsWorkspaceID = '';
+	}
+
+	private clearWorkspaceState() {
+		clearImageEditorSessionCaches();
+		this.currentWorkspace = null;
+		this.clearSettings();
 		if (this.browser) {
 			removeLocalStorage(STORAGE_KEY);
 		}
@@ -265,7 +272,6 @@ export class WorkspaceContext {
 	reset() {
 		this.stateEpoch += 1;
 		this.bootstrapRequestGeneration += 1;
-		this.settingsSaveGeneration += 1;
 		this.workspaceSwitchRequestSequence += 1;
 		this.workspaceSwitchGuardPending = false;
 		this.initializePromise = null;
@@ -439,12 +445,7 @@ export class WorkspaceContext {
 			this.currentWorkspace = workspace;
 			if (this.browser) writeLocalStorage(STORAGE_KEY, JSON.stringify(workspace));
 			if (workspace.sso_required && !workspace.sso_authenticated) {
-				this.settings = defaultWorkspaceSettings();
-				this.savedSettings = defaultWorkspaceSettings();
-				this.settingsLoading = false;
-				this.settingsError = '';
-				this.settingsBackgroundError = '';
-				this.settingsWorkspaceID = '';
+				this.clearSettings();
 				return true;
 			}
 			await this.loadSettings(workspace.id);
@@ -481,19 +482,10 @@ export class WorkspaceContext {
 				.then(({ clearRenderAheadWorkspace }) => clearRenderAheadWorkspace(current.id))
 				.catch(() => undefined);
 		}
+		this.clearSettings();
 		this.currentWorkspace = workspace;
-		if (this.browser) {
-			writeLocalStorage(STORAGE_KEY, JSON.stringify(workspace));
-		}
-		if (workspace.sso_required && !workspace.sso_authenticated) {
-			this.settings = defaultWorkspaceSettings();
-			this.savedSettings = defaultWorkspaceSettings();
-			this.settingsLoading = false;
-			this.settingsError = '';
-			this.settingsBackgroundError = '';
-			this.settingsWorkspaceID = '';
-			return true;
-		}
+		if (this.browser) writeLocalStorage(STORAGE_KEY, JSON.stringify(workspace));
+		if (workspace.sso_required && !workspace.sso_authenticated) return true;
 		await this.loadSettings(workspace.id);
 		return this.currentWorkspace?.id === workspace.id;
 	}
@@ -572,10 +564,7 @@ export class WorkspaceContext {
 				else this.settingsError = message;
 			} else if (e instanceof OpenPostQueryError && e.status === 401) {
 				queryClient.removeQueries({ queryKey: settingsKey, exact: true });
-				this.settings = defaultWorkspaceSettings();
-				this.savedSettings = defaultWorkspaceSettings();
-				this.settingsWorkspaceID = '';
-				this.settingsBackgroundError = '';
+				this.clearSettings();
 				this.settingsError = message;
 			} else if (cachedSettings) this.settingsBackgroundError = message;
 			else this.settingsError = message;
@@ -625,6 +614,43 @@ export class WorkspaceContext {
 		this.settings = cloneWorkspaceSettings(this.savedSettings);
 	}
 
+	private applyConfirmedSettings(
+		workspace: Workspace,
+		sent: Partial<WorkspaceSettings>,
+		before: WorkspaceSettings,
+		generation: number
+	) {
+		const confirmed: Partial<WorkspaceSettings> = {};
+		const accept = <K extends keyof WorkspaceSettings>(field: K) => {
+			const value = sent[field];
+			if (value === undefined || (this.confirmedSaves.get(field) ?? 0) > generation) return;
+			this.confirmedSaves.set(field, generation);
+			confirmed[field] = value;
+			// A later edit (even a revert) remains a draft against the new baseline.
+			if (this.settings[field] === before[field]) this.settings[field] = value;
+		};
+		// SAFETY: cloneWorkspaceSettings creates a record with exactly the editable settings keys.
+		for (const field of Object.keys(before) as (keyof WorkspaceSettings)[]) accept(field);
+		this.savedSettings = { ...this.savedSettings, ...confirmed };
+		const key = openPostBootstrapQueryKeys.workspaceSettings(workspace.id);
+		queryClient.setQueryData<LoadedWorkspaceSettings>(key, (cached) =>
+			cached ? { ...cached, ...confirmed } : undefined
+		);
+
+		const { name, avatar_url, color } = confirmed;
+		if (name === undefined && avatar_url === undefined && color === undefined) return;
+		const updated = {
+			...workspace,
+			name: name ?? workspace.name,
+			avatar_url: avatar_url ?? workspace.avatar_url,
+			color: color ?? workspace.color
+		};
+		this.currentWorkspace = updated;
+		this.workspaces = this.workspaces.map((item) => (item.id === workspace.id ? updated : item));
+		this.syncWorkspaceListCache();
+		if (this.browser) writeLocalStorage(STORAGE_KEY, JSON.stringify(updated));
+	}
+
 	async saveSettings(updates: Partial<WorkspaceSettings>) {
 		if (!this.currentWorkspace || !this.settingsReady) {
 			throw new WorkspaceContextError(
@@ -634,117 +660,53 @@ export class WorkspaceContext {
 		}
 		const stateEpoch = this.stateEpoch;
 		const workspaceID = this.currentWorkspace.id;
-		const workspaceSelectionRevision = this.workspaceSwitchRequestSequence;
-		const saveGeneration = ++this.settingsSaveGeneration;
-		const settingsKey = openPostBootstrapQueryKeys.workspaceSettings(workspaceID);
-		const canProjectSave = () =>
-			stateEpoch === this.stateEpoch &&
-			workspaceSelectionRevision === this.workspaceSwitchRequestSequence &&
-			saveGeneration === this.settingsSaveGeneration &&
-			this.currentWorkspace?.id === workspaceID;
+		const scope = this.confirmedSaves;
+		const generation = ++this.settingsSaveGeneration;
+		const before = cloneWorkspaceSettings(this.settings);
+		const sent = { ...updates };
+		const { error } = await client.PATCH('/workspaces/{id}/settings', {
+			params: { path: { id: workspaceID } },
+			body: sent
+		});
+		if (stateEpoch !== this.stateEpoch) return;
+		if (error) {
+			throw new WorkspaceContextError(
+				'save-settings',
+				error.detail || m.workspace_settings_save_failed(),
+				{ cause: error }
+			);
+		}
 
-		try {
-			const { error } = await client.PATCH('/workspaces/{id}/settings', {
-				params: { path: { id: workspaceID } },
-				body: updates
-			});
+		const settings = {
+			queryKey: openPostBootstrapQueryKeys.workspaceSettings(workspaceID),
+			exact: true
+		};
+		if (scope === this.confirmedSaves) {
+			// A GET already in flight can otherwise restore its older snapshot after this PATCH.
+			this.settingsRequestSequence++;
+			await queryClient.cancelQueries(settings);
 			if (stateEpoch !== this.stateEpoch) return;
-			if (error) {
-				throw new WorkspaceContextError(
-					'save-settings',
-					error.detail || m.workspace_settings_save_failed(),
-					{ cause: error }
-				);
+			if (scope === this.confirmedSaves && this.currentWorkspace?.id === workspaceID) {
+				if (sent.timezone !== undefined) sent.timezone = safeWorkspaceTimezone(sent.timezone);
+				this.applyConfirmedSettings(this.currentWorkspace, sent, before, generation);
 			}
-			const projectSave = canProjectSave();
-			const cachedSettings = queryClient.getQueryData<LoadedWorkspaceSettings>(settingsKey);
-			if (projectSave && cachedSettings) {
-				queryClient.setQueryData(settingsKey, {
-					...cachedSettings,
-					...updates,
-					timezone:
-						updates.timezone === undefined
-							? cachedSettings.timezone
-							: safeWorkspaceTimezone(updates.timezone)
-				});
-			}
-			const invalidations = [
+		}
+
+		const invalidations = [
+			queryClient.invalidateQueries({ ...settings, refetchType: 'none' }),
+			this.invalidateBootstrapCache()
+		];
+		if (sent.name !== undefined) {
+			invalidations.push(
 				queryClient.invalidateQueries({
-					queryKey: settingsKey,
+					queryKey: workspaceSettingsQueryKeys.setup(workspaceID),
 					exact: true,
 					refetchType: 'none'
-				}),
-				this.invalidateBootstrapCache()
-			];
-			if (updates.name !== undefined) {
-				invalidations.push(
-					queryClient.invalidateQueries({
-						queryKey: workspaceSettingsQueryKeys.setup(workspaceID),
-						exact: true,
-						refetchType: 'none'
-					})
-				);
-				queryClient.removeQueries({ queryKey: publicProfileQueryKeys.all() });
-			}
-			await Promise.all(invalidations);
-			if (!canProjectSave()) return;
-			this.workspaces = this.workspaces.map((workspace) => {
-				if (workspace.id !== workspaceID) return workspace;
-				const updated = { ...workspace };
-				if (updates.name !== undefined) updated.name = updates.name;
-				if (updates.avatar_url !== undefined) updated.avatar_url = updates.avatar_url;
-				if (updates.color !== undefined) updated.color = updates.color;
-				return updated;
-			});
-			this.syncWorkspaceListCache();
-
-			const currentWorkspace = this.currentWorkspace;
-			if (stateEpoch !== this.stateEpoch || currentWorkspace?.id !== workspaceID) return;
-
-			if (updates.timezone !== undefined) {
-				this.settings.timezone = safeWorkspaceTimezone(updates.timezone);
-			}
-			let updatedWorkspace = currentWorkspace;
-			if (updates.name !== undefined) {
-				this.settings.name = updates.name;
-				updatedWorkspace = { ...updatedWorkspace, name: updates.name };
-			}
-			if (updates.avatar_url !== undefined) {
-				this.settings.avatar_url = updates.avatar_url;
-				updatedWorkspace = {
-					...updatedWorkspace,
-					avatar_url: updates.avatar_url
-				};
-			}
-			if (updates.color !== undefined) {
-				this.settings.color = updates.color;
-				updatedWorkspace = { ...updatedWorkspace, color: updates.color };
-			}
-			if (updatedWorkspace !== currentWorkspace) {
-				this.currentWorkspace = updatedWorkspace;
-				if (this.browser) writeLocalStorage(STORAGE_KEY, JSON.stringify(updatedWorkspace));
-			}
-			if (updates.week_start !== undefined) this.settings.week_start = updates.week_start;
-			if (updates.random_delay_minutes !== undefined)
-				this.settings.random_delay_minutes = updates.random_delay_minutes;
-			if (updates.slot_start_hour !== undefined)
-				this.settings.slot_start_hour = updates.slot_start_hour;
-			if (updates.slot_end_hour !== undefined) this.settings.slot_end_hour = updates.slot_end_hour;
-			if (updates.slot_interval_minutes !== undefined)
-				this.settings.slot_interval_minutes = updates.slot_interval_minutes;
-
-			this.savedSettings = {
-				...this.savedSettings,
-				...updates
-			};
-			this.workspaces = this.workspaces.map((workspace) =>
-				workspace.id === workspaceID ? (this.currentWorkspace ?? workspace) : workspace
+				})
 			);
-			this.syncWorkspaceListCache();
-		} catch (e) {
-			console.error('Failed to save workspace settings:', e);
-			throw e;
+			queryClient.removeQueries({ queryKey: publicProfileQueryKeys.all() });
 		}
+		await Promise.all(invalidations);
 	}
 
 	async deleteWorkspace(

@@ -81,12 +81,16 @@ export async function readChatAnswer(
 			buffer += decoder.decode(value, { stream: !finished });
 			const lines = buffer.split('\n');
 			buffer = lines.pop() ?? '';
-			for (const line of lines) read(line);
+			for (const line of lines) {
+				read(line);
+				if (done) return answer;
+			}
 			if (finished) break;
 		}
 		read(buffer);
 	} finally {
 		reader.cancel().catch(() => {});
+		reader.releaseLock();
 	}
 	if (!done) throw new ChatError('offline');
 	return answer;

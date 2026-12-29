@@ -12,7 +12,8 @@
 	import SettingRow from '#lib/components/setting-row.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import AsyncActionButton from '#lib/components/async-action-button.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -20,12 +21,12 @@
 	import { postingSchedulesQueryOptions, schedulingQueryKeys } from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
 	import {
-		captureQueryMutationSession,
-		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
 	} from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { runScopedMutation, throwIfProblem } from '#lib/query/run-mutation.ts';
+	import { formatClockHour, formatWallClockTime } from '#lib/relative-time.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
@@ -51,14 +52,20 @@
 		new Intl.DateTimeFormat(getLocaleTag(), { weekday: 'long', timeZone: 'UTC' })
 	);
 	const autosave = getSettingsAutosave();
-	let saving = $state(false);
+	type ScheduleSettings = Pick<
+		typeof workspaceCtx.settings,
+		'random_delay_minutes' | 'slot_start_hour' | 'slot_end_hour' | 'slot_interval_minutes'
+	>;
+	// Changes the server does not have yet. They belong to one workspace and save one request at a
+	// time, because the store writes back what it sent and would undo a change made meanwhile.
+	let edits: Partial<ScheduleSettings> = {};
+	let editsWorkspaceID = '';
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
-	onDestroy(() => {
-		// Leaving right after a change still saves it.
-		if (saveTimer === undefined) return;
-		clearTimeout(saveTimer);
-		if (!timeRangeInvalid && !intervalError && workspaceCtx.settingsDirty) void saveSettings();
-	});
+	let saves = Promise.resolve(true);
+
+	// A workspace switch waits for the last change, also one made just before leaving this page.
+	const releaseSwitchGuard = workspaceCtx.registerWorkspaceSwitchGuard(finishEdits);
+	onDestroy(() => void finishEdits().finally(releaseSwitchGuard));
 	const hourFields = $derived([
 		{ key: 'slot_start_hour', id: 'start-time', label: m.settings_start_time() },
 		{ key: 'slot_end_hour', id: 'end-time', label: m.settings_end_time() }
@@ -69,21 +76,14 @@
 		return `±${minutes === 60 ? m.common_1_hour() : m.common_minutes({ minutes })}`;
 	}
 
-	const timeRangeInvalid = $derived(
-		workspaceCtx.settings.slot_start_hour > workspaceCtx.settings.slot_end_hour
-	);
+	const timeRangeInvalid = $derived(hoursReversed());
 	let loadedScheduleWorkspaceID = '';
 	let scheduleRequestSequence = 0;
 	let removeTimeDialogOpen = $state(false);
 	let pendingTimeRow = $state.raw<ScheduleRow | null>(null);
-	let scheduleMutationWorkspaceID = '';
-	let scheduleMutationSequence = 0;
-
-	interface ScheduleMutationView {
-		readonly session: QueryMutationSession;
-		readonly sequence: number;
-		readonly workspaceID: string;
-	}
+	let dialogWorkspaceID = '';
+	// Checkboxes whose change is on its way, with the value they will have.
+	const pendingCells = new SvelteMap<string, boolean>();
 
 	function notify(message: string, tone: 'success' | 'error' = 'success') {
 		showToast(message, tone);
@@ -93,32 +93,40 @@
 		return workspaceCtx.currentWorkspace?.id === workspaceID;
 	}
 
-	function captureScheduleMutationView(): ScheduleMutationView | undefined {
-		const workspaceID = workspaceCtx.currentWorkspace?.id;
-		if (!workspaceID) return undefined;
-		return {
-			session: captureQueryMutationSession(),
-			sequence: ++scheduleMutationSequence,
-			workspaceID
-		};
+	function settle(
+		session: QueryMutationSession,
+		result: { error?: unknown; response: Response }
+	): void {
+		settleQueryMutationSession(session, result.response);
+		throwIfProblem(result, m.settings_action_failed());
 	}
 
-	function scheduleMutationViewIsCurrent(view: ScheduleMutationView) {
-		return (
-			view.sequence === scheduleMutationSequence &&
-			isCurrentWorkspace(view.workspaceID) &&
-			queryMutationSessionIsCurrent(view.session)
-		);
-	}
-
-	async function reconcileScheduleMutation(view: ScheduleMutationView) {
-		const queryKey = schedulingQueryKeys.postingSchedules(view.workspaceID);
-		return reconcileQueryMutation(queryClient, view.session, {
-			cancel: [{ queryKey, exact: true }],
-			invalidate: [
-				{ queryKey, exact: true, refetchType: 'none' },
-				{ queryKey: schedulingQueryKeys.freePostingTimesRoot(view.workspaceID) }
-			]
+	/**
+	 * Runs one change to the posting times, then reads them again. A change that
+	 * failed part way still changed something, so the read follows either way.
+	 */
+	function changeTimes(
+		change: (workspaceID: string, session: QueryMutationSession) => Promise<void>
+	) {
+		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
+		return runScopedMutation({
+			context: m.settings_schedule_update_failed(),
+			isCurrent: () => isCurrentWorkspace(workspaceID),
+			run: async ({ session }) => {
+				try {
+					await change(workspaceID, session);
+				} finally {
+					const queryKey = schedulingQueryKeys.postingSchedules(workspaceID);
+					await reconcileQueryMutation(queryClient, session, {
+						cancel: [{ queryKey, exact: true }],
+						invalidate: [
+							{ queryKey, exact: true, refetchType: 'none' },
+							{ queryKey: schedulingQueryKeys.freePostingTimesRoot(workspaceID) }
+						]
+					});
+					await loadSchedules(workspaceID);
+				}
+			}
 		});
 	}
 
@@ -138,31 +146,67 @@
 	}
 
 	// Scheduling preferences save on their own shortly after each change.
-	function scheduleSave() {
+	function edit(change: Partial<ScheduleSettings>) {
+		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
+		if (editsWorkspaceID !== workspaceID) edits = {};
+		editsWorkspaceID = workspaceID;
+		Object.assign(edits, change);
+		Object.assign(workspaceCtx.settings, change);
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => {
-			saveTimer = undefined;
-			if (saving) scheduleSave();
-			else if (!timeRangeInvalid && !intervalError && workspaceCtx.settingsDirty)
-				void saveSettings();
-		}, 400);
+		saveTimer = setTimeout(() => void saveEdits(), 400);
 	}
 
-	async function saveSettings() {
-		saving = true;
-		const work = workspaceCtx.saveSettings({
-			random_delay_minutes: workspaceCtx.settings.random_delay_minutes,
-			slot_start_hour: workspaceCtx.settings.slot_start_hour,
-			slot_end_hour: workspaceCtx.settings.slot_end_hour,
-			slot_interval_minutes: workspaceCtx.settings.slot_interval_minutes
-		});
+	/** Saves the waiting changes once any save already running ends. False when they were refused. */
+	function saveEdits(): Promise<boolean> {
+		clearTimeout(saveTimer);
+		return (saves = saves.then(sendEdits));
+	}
+
+	async function sendEdits(): Promise<boolean> {
+		const workspaceID = editsWorkspaceID;
+		if (hoursReversed() || !Object.keys(edits).length || !isCurrentWorkspace(workspaceID))
+			return true;
+		const sent = edits;
+		edits = {};
 		try {
+			const work = workspaceCtx.saveSettings(sent);
 			await (autosave ? autosave.track(work) : work);
+			// The store skips this while a workspace switch is being decided.
+			if (isCurrentWorkspace(workspaceID))
+				workspaceCtx.savedSettings = { ...workspaceCtx.savedSettings, ...sent };
+			return true;
 		} catch (error) {
 			notify(toUserMessage(error, m.workspace_settings_save_failed()), 'error');
+			return false;
 		} finally {
-			saving = false;
+			if (isCurrentWorkspace(workspaceID)) showSavedAndEdited();
 		}
+	}
+
+	/** What the server has, with the changes still waiting on top. */
+	function showSavedAndEdited() {
+		const { random_delay_minutes, slot_start_hour, slot_end_hour, slot_interval_minutes } =
+			workspaceCtx.savedSettings;
+		Object.assign(
+			workspaceCtx.settings,
+			{ random_delay_minutes, slot_start_hour, slot_end_hour, slot_interval_minutes },
+			edits
+		);
+	}
+
+	// Read directly while leaving: a derived value no longer updates once its component is gone.
+	function hoursReversed() {
+		return workspaceCtx.settings.slot_start_hour > workspaceCtx.settings.slot_end_hour;
+	}
+
+	/** Hours left the wrong way round cannot be saved, so leaving drops them and saves the rest. */
+	function finishEdits(): Promise<boolean> {
+		if (hoursReversed()) {
+			delete edits.slot_start_hour;
+			delete edits.slot_end_hour;
+			showSavedAndEdited();
+		}
+		return saveEdits();
 	}
 
 	function parseDurationInput(input: string): number | null {
@@ -188,8 +232,7 @@
 		const parsed = parseDurationInput(value);
 		if (parsed !== null && parsed >= 1 && parsed <= 180) {
 			intervalError = '';
-			workspaceCtx.settings.slot_interval_minutes = parsed;
-			scheduleSave();
+			edit({ slot_interval_minutes: parsed });
 		} else {
 			intervalError = m.settings_interval_invalid();
 		}
@@ -307,23 +350,26 @@
 
 	async function createSchedule(
 		workspaceID: string,
+		session: QueryMutationSession,
 		dayOfWeek: number,
 		localHour: number,
 		localMinute: number
 	) {
-		const { error: err } = await client.POST('/posting-schedules', {
-			body: {
-				workspace_id: workspaceID,
-				local_day_of_week: dayOfWeek,
-				local_hour: localHour,
-				local_minute: localMinute,
-				day_of_week: 0,
-				utc_hour: 0,
-				utc_minute: 0,
-				label: ''
-			}
-		});
-		if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
+		settle(
+			session,
+			await client.POST('/posting-schedules', {
+				body: {
+					workspace_id: workspaceID,
+					local_day_of_week: dayOfWeek,
+					local_hour: localHour,
+					local_minute: localMinute,
+					day_of_week: 0,
+					utc_hour: 0,
+					utc_minute: 0,
+					label: ''
+				}
+			})
+		);
 	}
 
 	async function addTimeRow() {
@@ -336,106 +382,70 @@
 			newTimeError = m.settings_time_day_required();
 			return;
 		}
-		const workspaceID = workspaceCtx.currentWorkspace?.id;
-		if (!workspaceID || !workspaceCtx.settingsReady) {
+		if (!workspaceCtx.settingsReady) {
 			newTimeError = m.settings_workspace_load_failed();
 			return;
 		}
 		newTimeError = '';
-		try {
-			let added = false;
-			for (const day of newTimeDays) {
-				const exists = schedules.some(
+		const missingDays = newTimeDays.filter(
+			(day) =>
+				!schedules.some(
 					(schedule) =>
 						schedule.local_day_of_week === day &&
 						schedule.local_hour === parsed.hour &&
 						schedule.local_minute === parsed.minute
-				);
-				if (!exists) {
-					await createSchedule(workspaceID, day, parsed.hour, parsed.minute);
-					added = true;
-				}
-			}
-			if (isCurrentWorkspace(workspaceID)) {
-				await loadSchedules(workspaceID, true);
-				savedScheduleDraft = scheduleDraftSnapshot();
-				if (added) notify(m.settings_time_added());
-				else showToast(m.settings_time_already_exists());
-			}
-		} catch (e) {
-			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
+				)
+		);
+		if (missingDays.length === 0) {
+			savedScheduleDraft = scheduleDraftSnapshot();
+			showToast(m.settings_time_already_exists());
+			return;
 		}
+		const result = await changeTimes(async (workspaceID, session) => {
+			for (const day of missingDays)
+				await createSchedule(workspaceID, session, day, parsed.hour, parsed.minute);
+		});
+		if (result.ok) {
+			savedScheduleDraft = scheduleDraftSnapshot();
+			notify(m.settings_time_added());
+		} else if (result.current) notify(result.message, 'error');
 	}
 
-	async function deleteSchedule(id: string) {
-		const view = captureScheduleMutationView();
-		if (!view) return;
-		try {
-			const { error: err, response } = await client.DELETE('/posting-schedules/{id}', {
-				params: { path: { id } }
-			});
-			settleQueryMutationSession(view.session, response);
-			if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
-			const reconciled = await reconcileScheduleMutation(view);
-			if (!reconciled || !scheduleMutationViewIsCurrent(view)) return;
-			await loadSchedules(view.workspaceID);
-			if (!scheduleMutationViewIsCurrent(view)) return;
-			if (autosave) autosave.markSaved();
-			else notify(m.settings_time_removed());
-		} catch (e) {
-			if (!scheduleMutationViewIsCurrent(view)) return;
-			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
-		}
+	function cellKey(row: ScheduleRow, dayOfWeek: number) {
+		return [workspaceCtx.currentWorkspace?.id, row.key, dayOfWeek].join(':');
 	}
 
 	async function toggleScheduleCell(row: ScheduleRow, dayOfWeek: number) {
-		try {
-			const existing = row.days[dayOfWeek];
-			if (existing) {
-				await deleteSchedule(existing.id);
-				return;
-			}
-			const workspaceID = workspaceCtx.currentWorkspace?.id;
-			if (!workspaceID || !workspaceCtx.settingsReady) return;
-			await createSchedule(workspaceID, dayOfWeek, row.local_hour, row.local_minute);
-			if (isCurrentWorkspace(workspaceID)) {
-				await loadSchedules(workspaceID, true);
-				if (autosave) autosave.markSaved();
-				else notify(m.settings_time_added());
-			}
-		} catch (e) {
-			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
-		}
+		const key = cellKey(row, dayOfWeek);
+		if (pendingCells.has(key) || !workspaceCtx.settingsReady) return;
+		const existing = row.days[dayOfWeek];
+		pendingCells.set(key, !existing);
+		const result = await changeTimes(async (workspaceID, session) => {
+			if (!existing)
+				return createSchedule(workspaceID, session, dayOfWeek, row.local_hour, row.local_minute);
+			settle(
+				session,
+				await client.DELETE('/posting-schedules/{id}', { params: { path: { id: existing.id } } })
+			);
+		});
+		pendingCells.delete(key);
+		if (result.ok) {
+			if (autosave) autosave.markSaved();
+			else notify(existing ? m.settings_time_removed() : m.settings_time_added());
+		} else if (result.current) notify(result.message, 'error');
 	}
 
 	async function removeTimeRow(row: ScheduleRow): Promise<DestructiveActionOutcome> {
-		const view = captureScheduleMutationView();
-		if (!view) return { ok: false };
-		const targets = Object.values(row.days).filter((schedule): schedule is PostingSchedule =>
-			Boolean(schedule)
+		const ids = Object.values(row.days).flatMap((schedule) => (schedule ? [schedule.id] : []));
+		const result = await changeTimes(async (workspaceID, session) =>
+			settle(
+				session,
+				await client.POST('/posting-schedules/batch-delete', {
+					body: { workspace_id: workspaceID, ids }
+				})
+			)
 		);
-		let failure: unknown;
-		try {
-			const { error: err, response } = await client.POST('/posting-schedules/batch-delete', {
-				body: { workspace_id: view.workspaceID, ids: targets.map((schedule) => schedule.id) }
-			});
-			settleQueryMutationSession(view.session, response);
-			if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
-		} catch (error) {
-			failure = error;
-		}
-
-		const reconciled = await reconcileScheduleMutation(view);
-		if (!reconciled || !scheduleMutationViewIsCurrent(view)) return { ok: false };
-		await loadSchedules(view.workspaceID);
-		if (!scheduleMutationViewIsCurrent(view)) return { ok: false };
-		if (failure) {
-			return {
-				ok: false,
-				message: toUserMessage(failure, m.settings_schedule_update_failed())
-			};
-		}
-		return { ok: true, successMessage: m.settings_time_removed() };
+		return result.ok ? { ok: true, successMessage: m.settings_time_removed() } : result;
 	}
 
 	function toggleNewDay(dayOfWeek: number) {
@@ -459,59 +469,55 @@
 	}
 
 	async function generateSuggestedSchedule(): Promise<DestructiveActionOutcome> {
-		const workspaceID = workspaceCtx.currentWorkspace?.id;
-		if (!workspaceID || !workspaceCtx.settingsReady) return { ok: false };
+		if (generatingSchedule || !workspaceCtx.settingsReady) return { ok: false };
+		const count = suggestedPostsPerDay;
 		generatingSchedule = true;
-		try {
-			const { error: err } = await client.POST('/posting-schedules/suggest', {
-				body: {
-					workspace_id: workspaceID,
-					posts_per_day: suggestedPostsPerDay,
-					days: newTimeDays,
-					replace: true
-				}
-			});
-			if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
-			showSuggestSchedule = false;
-			if (isCurrentWorkspace(workspaceID)) {
-				await loadSchedules(workspaceID, true);
-				notify(
-					suggestedPostsPerDay === 1
-						? m.settings_schedule_generated_one()
-						: m.settings_schedule_generated({ count: suggestedPostsPerDay })
-				);
-			}
-			return { ok: true };
-		} catch (e) {
-			const message = toUserMessage(e, m.settings_schedule_update_failed());
-			if (!replaceConfirmOpen) notify(message, 'error');
-			return { ok: false, message };
-		} finally {
-			generatingSchedule = false;
+		const result = await changeTimes(async (workspaceID, session) =>
+			settle(
+				session,
+				await client.POST('/posting-schedules/suggest', {
+					body: {
+						workspace_id: workspaceID,
+						posts_per_day: count,
+						days: newTimeDays,
+						replace: true
+					}
+				})
+			)
+		);
+		generatingSchedule = false;
+		if (!result.ok) {
+			if (result.current && !replaceConfirmOpen) notify(result.message, 'error');
+			return result;
 		}
+		showSuggestSchedule = false;
+		savedScheduleDraft = scheduleDraftSnapshot();
+		notify(
+			count === 1 ? m.settings_schedule_generated_one() : m.settings_schedule_generated({ count })
+		);
+		return { ok: true };
 	}
 
 	function formatTime(hour: number, minute: number): string {
-		return new Date(Date.UTC(2024, 0, 1, hour, minute)).toLocaleTimeString(getLocaleTag(), {
-			hour: 'numeric',
-			minute: '2-digit',
-			timeZone: 'UTC'
-		});
+		return formatWallClockTime(`${hour}:${String(minute).padStart(2, '0')}`);
 	}
 
 	$effect(() => {
 		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
-		if (scheduleMutationWorkspaceID !== workspaceID) {
-			scheduleMutationWorkspaceID = workspaceID;
-			scheduleMutationSequence += 1;
+		if (dialogWorkspaceID !== workspaceID) {
+			dialogWorkspaceID = workspaceID;
 			pendingTimeRow = null;
 			removeTimeDialogOpen = false;
+			replaceConfirmOpen = false;
 		}
 		if (workspaceID && loadedScheduleWorkspaceID !== workspaceID) void loadSchedules(workspaceID);
 	});
 
 	$effect(() => {
-		intervalInput = String(workspaceCtx.settings.slot_interval_minutes);
+		const minutes = workspaceCtx.settings.slot_interval_minutes;
+		// Leave the field alone while it says the same thing another way, such as "1h".
+		if (untrack(() => parseDurationInput(intervalInput)) !== minutes)
+			intervalInput = String(minutes);
 		intervalError = '';
 	});
 
@@ -599,7 +605,7 @@ the parent's section rhythm because display: contents would drop it. -->
 		</div>
 
 		{#if showSuggestSchedule}
-			<div class="mb-5 rounded-lg border p-4">
+			<div class="mb-5 border-y py-4">
 				<div class="flex flex-wrap items-end justify-between gap-3">
 					<div class="space-y-2">
 						<label class="text-sm font-medium" for="posts-per-day"
@@ -672,11 +678,11 @@ the parent's section rhythm because display: contents would drop it. -->
 				headingLevel={3}
 			/>
 		{:else if scheduleDataReady}
-			<div class="divide-y rounded-lg border">
+			<div class="divide-y">
 				<div
-					class="hidden grid-cols-[8rem_1fr_3rem] items-center rounded-t-lg bg-muted/30 py-2 text-xs font-medium text-muted-foreground @min-[34rem]/schedule:grid"
+					class="hidden grid-cols-[8rem_1fr_3rem] items-center py-2 text-xs font-medium text-muted-foreground @min-[34rem]/schedule:grid"
 				>
-					<span class="ps-4">{m.batch_time()}</span>
+					<span>{m.batch_time()}</span>
 					<div class="grid grid-cols-7 text-center">
 						{#each dayOrder as dayIndex (dayIndex)}
 							<span>{localizedWeekday(dayIndex)}</span>
@@ -688,7 +694,7 @@ the parent's section rhythm because display: contents would drop it. -->
 					<div
 						class="grid grid-cols-[1fr_3rem] items-center py-1 @min-[34rem]/schedule:grid-cols-[8rem_1fr_3rem]"
 					>
-						<div class="min-w-0 ps-4 text-sm">
+						<div class="min-w-0 text-sm">
 							<div class="font-medium tabular-nums">{time}</div>
 							{#if row.label}
 								<div class="text-xs wrap-anywhere text-muted-foreground">{row.label}</div>
@@ -697,7 +703,7 @@ the parent's section rhythm because display: contents would drop it. -->
 						<div
 							role="group"
 							aria-label={time}
-							class="col-span-full row-start-2 grid grid-cols-4 px-2 pb-2 @min-[21rem]/schedule:grid-cols-7 @min-[34rem]/schedule:col-span-1 @min-[34rem]/schedule:row-auto @min-[34rem]/schedule:p-0"
+							class="col-span-full row-start-2 grid grid-cols-4 pb-2 @min-[21rem]/schedule:grid-cols-7 @min-[34rem]/schedule:col-span-1 @min-[34rem]/schedule:row-auto @min-[34rem]/schedule:pb-0"
 						>
 							{#each dayOrder as dayIndex (dayIndex)}
 								<label
@@ -705,8 +711,10 @@ the parent's section rhythm because display: contents would drop it. -->
 								>
 									<span class="@min-[34rem]/schedule:hidden">{localizedWeekday(dayIndex)}</span>
 									<Checkbox
-										checked={Boolean(row.days[dayIndex])}
-										onCheckedChange={() => toggleScheduleCell(row, dayIndex)}
+										bind:checked={
+											() => pendingCells.get(cellKey(row, dayIndex)) ?? Boolean(row.days[dayIndex]),
+											() => void toggleScheduleCell(row, dayIndex)
+										}
 										aria-label={m.settings_toggle_schedule_cell({
 											day: localizedWeekday(dayIndex, 'long'),
 											time
@@ -736,8 +744,7 @@ the parent's section rhythm because display: contents would drop it. -->
 				type="single"
 				value={String(workspaceCtx.settings.random_delay_minutes)}
 				onValueChange={(v: string) => {
-					workspaceCtx.settings.random_delay_minutes = Number(v);
-					scheduleSave();
+					edit({ random_delay_minutes: Number(v) });
 				}}
 			>
 				<Select.Trigger id="random-delay" class="w-full">
@@ -758,8 +765,7 @@ the parent's section rhythm because display: contents would drop it. -->
 				<Select.Root
 					value={String(workspaceCtx.settings[key])}
 					onValueChange={(v: string) => {
-						workspaceCtx.settings[key] = Number(v);
-						scheduleSave();
+						edit({ [key]: Number(v) });
 					}}
 				>
 					<Select.Trigger
@@ -768,11 +774,11 @@ the parent's section rhythm because display: contents would drop it. -->
 						aria-invalid={timeRangeInvalid}
 						aria-describedby="time-range-error"
 					>
-						{String(workspaceCtx.settings[key]).padStart(2, '0')}:00
+						{formatClockHour(workspaceCtx.settings[key])}
 					</Select.Trigger>
 					<Select.Content class="max-h-60 overflow-y-auto">
 						{#each Array.from({ length: 24 }, (_, i) => i) as hour (hour)}
-							<Select.Item value={String(hour)}>{String(hour).padStart(2, '0')}:00</Select.Item>
+							<Select.Item value={String(hour)}>{formatClockHour(hour)}</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>

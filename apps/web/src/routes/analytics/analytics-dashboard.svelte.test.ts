@@ -146,9 +146,12 @@ it('switches from combined measurements to one channel’s reported days and bac
 	const missing = { value: 0, measured: 0 };
 	vi.spyOn(queryAPI, 'listSocialSets').mockResolvedValue([]);
 	vi.spyOn(featureQueryAPI, 'listAccountFeatures').mockResolvedValue([]);
-	vi.spyOn(analyticsQueryAPI, 'getAnalyticsOverview').mockImplementation(
-		async (_, { accountIds }): Promise<AnalyticsOverview> => {
+	const pending = Promise.withResolvers<void>();
+	const read = vi
+		.spyOn(analyticsQueryAPI, 'getAnalyticsOverview')
+		.mockImplementation(async (_, { accountIds }): Promise<AnalyticsOverview> => {
 			const single = accountIds.length === 1 && accountIds[0] === 'channel';
+			if (single) await pending.promise;
 			const overview: Partial<AnalyticsOverview> = {
 				accounts,
 				content: [],
@@ -204,8 +207,7 @@ it('switches from combined measurements to one channel’s reported days and bac
 			};
 			// SAFETY: Fixture populates every Overview field read by AnalyticsDashboard and its children.
 			return overview as AnalyticsOverview;
-		}
-	);
+		});
 	const screen = await render(
 		AnalyticsDashboard,
 		{},
@@ -215,6 +217,10 @@ it('switches from combined measurements to one channel’s reported days and bac
 	await expect.element(combined).toHaveTextContent('88');
 	await screen.getByRole('button', { name: /Show only .*channel/i }).click();
 
+	await expect.poll(() => read.mock.calls.at(-1)?.[1].accountIds).toEqual(['channel']);
+	await expect.element(screen.getByTestId('composer-account-control')).toBeVisible();
+	expect(combined.elements()).toHaveLength(0);
+	pending.resolve();
 	await expect.element(screen.getByText('12,345')).toBeVisible();
 	const tabs = screen.getByRole('tab');
 	expect(

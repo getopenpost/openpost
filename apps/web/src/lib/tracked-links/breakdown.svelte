@@ -3,6 +3,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import SectionHeading from '#lib/components/section-heading.svelte';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TrackedLinkReport } from '#lib/query/tracked-links.ts';
@@ -25,13 +26,16 @@
 	const limit = 5;
 	let expanded = $state(false);
 	const rows = $derived(breakdownRows(report, dimension));
+	const byId = $derived(
+		dimension === 'link' ? new Map(report.links.map((link) => [link.id, link])) : undefined
+	);
 	const title = $derived(dimensionLabel(dimension));
 
 	// Missing hours in a sparse rollup have no clicks. Keep midnight through 23:00 in order.
 	const hourly = $derived.by(() => {
 		const counts = new Map(rows.map((row) => [Number(row.label), row.clicks]));
 		return Array.from({ length: 24 }, (_, hour) => ({
-			label: breakdownLabel('hour', String(hour), report.links),
+			label: breakdownLabel('hour', String(hour)),
 			clicks: counts.get(hour) ?? 0
 		}));
 	});
@@ -47,9 +51,9 @@
 	<div class="mb-2 flex items-center justify-between gap-2">
 		<SectionHeading id={uid} level={3}>{title}</SectionHeading>
 		{#if dimension === 'hour' && workspaceCtx.settingsReady}
-			<span class="text-end text-xs wrap-anywhere text-muted-foreground"
-				>{workspaceCtx.settings.timezone || 'UTC'}</span
-			>
+			<span class="text-end text-xs wrap-anywhere text-muted-foreground">
+				{workspaceCtx.settings.timezone || 'UTC'}
+			</span>
 		{:else if dimension !== 'hour'}
 			<span class="text-xs text-muted-foreground">{m.common_clicks()}</span>
 		{/if}
@@ -68,8 +72,8 @@
 	{:else}
 		<ol class="space-y-1">
 			{#each expanded ? rows : rows.slice(0, limit) as row (row.label)}
-				{@const label = breakdownLabel(dimension, row.label, report.links)}
-				{@const link = dimension === 'link' && report.links.find((item) => item.id === row.label)}
+				{@const link = byId?.get(row.label)}
+				{@const label = breakdownLabel(dimension, row.label, link)}
 				{@const share = report.clicks > 0 ? row.clicks / report.clicks : 0}
 				<li class="relative flex min-h-9 items-center gap-2 rounded-sm px-2.5 text-sm">
 					<span
@@ -98,21 +102,21 @@
 						<span class="relative flex"><SiteIcon {link} size="sm" /></span>
 						<a
 							class="relative min-w-0 flex-1 truncate font-medium underline-offset-4 hover:underline"
-							title={label}
 							href={resolveAppPath('/analytics/links/' + link.id)}
 						>
-							{#if link.title}<span class="block truncate"><bdi>{link.title}</bdi></span>{/if}
-							<bdi class={link.title ? 'block truncate text-xs text-muted-foreground' : ''}
-								>{label}</bdi
-							></a
-						>
+							{#if link.title}<TruncatedText text={link.title} />{/if}
+							<TruncatedText
+								text={label}
+								class={link.title ? 'text-xs text-muted-foreground' : ''}
+							/>
+						</a>
 					{:else}
-						<span class="relative min-w-0 flex-1 truncate" title={label}><bdi>{label}</bdi></span>
+						<TruncatedText class="relative flex-1" text={label} />
 					{/if}
 					<span class="relative font-semibold tabular-nums">{formatClicks(row.clicks)}</span>
-					<span class="relative min-w-[6ch] text-end text-xs text-muted-foreground tabular-nums"
-						>{formatRatio(share, { digits: 1 })}</span
-					>
+					<span class="relative min-w-[6ch] text-end text-xs text-muted-foreground tabular-nums">
+						{formatRatio(share, { digits: 1 })}
+					</span>
 				</li>
 			{/each}
 		</ol>

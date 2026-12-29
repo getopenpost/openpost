@@ -15,6 +15,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { client, type SocialAccount } from '#lib/api/client.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { shortDraftTitle } from '#lib/calendar/draft-plan.ts';
 	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import PostPicture from '#lib/components/post-picture.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
@@ -83,9 +84,13 @@
 	const sending = new SvelteMap<string, { person: WaitingPerson; jobId: string; text: string }>();
 	/** Replies the network refused after they left the list. */
 	const returned = new SvelteMap<string, WaitingPerson>();
-	const timers = new Set<ReturnType<typeof setTimeout>>();
+	const timers = new Map<string, ReturnType<typeof setTimeout>>();
 	let list = $state<HTMLElement>();
-	onDestroy(() => timers.forEach(clearTimeout));
+	let disposed = false;
+	onDestroy(() => {
+		disposed = true;
+		timers.forEach(clearTimeout);
+	});
 
 	const canEdit = $derived(commands.canEdit);
 	const found = $derived(
@@ -126,13 +131,15 @@
 	const count = $derived(waiting.length + more.failed + more.waiting + more.chats);
 
 	function settle(need: Need, text: string) {
+		if (disposed) return;
+		clearTimeout(timers.get(need.key));
 		const at = Math.max(
 			0,
 			rows.findIndex(({ key }) => key === need.key)
 		);
 		settled.set(need.key, { need, text, at });
 		const timer = setTimeout(async () => {
-			timers.delete(timer);
+			timers.delete(need.key);
 			const row = list?.querySelector(`[data-need="${CSS.escape(need.key)}"]`);
 			const next = row?.nextElementSibling ?? row?.previousElementSibling;
 			// The button that was pressed is gone, so the keyboard goes on with what follows.
@@ -142,7 +149,7 @@
 			await tick();
 			if (lost) next?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus();
 		}, CONFIRM);
-		timers.add(timer);
+		timers.set(need.key, timer);
 	}
 
 	async function act(need: Need, fallback: string, run: () => Promise<string | undefined>) {
@@ -230,6 +237,7 @@
 			.POST('/engagement/state', {
 				body: { workspace_id: workspaceId, ids: [person.id], read: true }
 			})
+			.catch(() => undefined)
 			.finally(() => {
 				void queryClient.invalidateQueries({
 					queryKey: inboxQueryKeys.engagementRoot(workspaceId),
@@ -248,6 +256,9 @@
 		sending.delete(id);
 		if (ok || !reply) return;
 		const key = `reply:${id}`;
+		// A fast refusal can arrive while the sent confirmation is still on screen.
+		clearTimeout(timers.get(key));
+		timers.delete(key);
 		words.set(id, reply.text);
 		returned.set(id, reply.person);
 		problems.set(key, m.inbox_reply_not_sent());
@@ -278,8 +289,10 @@
 		<a
 			href={postHref(post.id)}
 			class="line-clamp-1 text-ui-start text-sm font-medium [overflow-wrap:anywhere] hover:underline"
-			dir="auto">{post.words || m.common_untitled_post()}</a
+			dir="auto"
 		>
+			{post.words || m.common_untitled_post()}
+		</a>
 		<p class="line-clamp-2 text-sm [overflow-wrap:anywhere] {tone}">{detail}</p>
 		{#if time}<p class="text-xs text-muted-foreground tabular-nums">{time}</p>{/if}
 	</div>
@@ -298,29 +311,33 @@
 	)}
 	<PostNetworks networks={postNetworks(refused, accounts)} />
 	{#if fix?.fix === 'reconnect' || fix?.fix === 'review'}
-		<Button variant="outline" size="sm" href={accountHref(account)}
-			>{fix.fix === 'reconnect'
+		<Button variant="outline" size="sm" href={accountHref(account)}>
+			{fix.fix === 'reconnect'
 				? m.common_reconnect_account()
-				: m.publication_delivery_review_destination()}</Button
-		>
+				: m.publication_delivery_review_destination()}
+		</Button>
 	{:else if fix?.fix === 'retry'}
 		<Button
 			variant="outline"
 			size="sm"
 			disabled={busy.has(need.key)}
-			onclick={() => retry(need, post)}>{m.publication_delivery_retry()}</Button
+			onclick={() => retry(need, post)}
 		>
+			{m.publication_delivery_retry()}
+		</Button>
 	{:else if fix?.fix === 'edit'}
 		<Button
 			variant="outline"
 			size="sm"
 			disabled={commands.retrying.has(post.id)}
-			onclick={() => void commands.editCopy(post)}>{m.publication_delivery_edit_retry()}</Button
+			onclick={() => void commands.editCopy(post)}
 		>
+			{m.publication_delivery_edit_retry()}
+		</Button>
 	{/if}
 	<ObjectActionsMenu
 		label={m.publication_menu_actions_for({
-			title: (post.words || m.common_untitled_post()).slice(0, 40)
+			title: shortDraftTitle(post.words || m.common_untitled_post(), 40)
 		})}
 		entries={commands.menu(post)}
 		class="-me-2"
@@ -368,9 +385,9 @@
 					: m.today_account_stopped_reason({ platform })}
 			</p>
 		</div>
-		<Button variant="outline" size="sm" href={accountHref(account.id)}
-			>{m.common_reconnect_account()}</Button
-		>
+		<Button variant="outline" size="sm" href={accountHref(account.id)}>
+			{m.common_reconnect_account()}
+		</Button>
 	{:else if need.kind === 'blocked'}
 		{@render postRow(
 			need.post,
@@ -386,12 +403,14 @@
 				variant="outline"
 				size="sm"
 				disabled={busy.has(need.key)}
-				onclick={() => schedule(need)}>{m.compose_schedule()}</Button
+				onclick={() => schedule(need)}
 			>
+				{m.compose_schedule()}
+			</Button>
 		{:else}
-			<Button variant="outline" size="sm" href={postHref(need.post.id)}
-				>{m.publication_menu_view()}</Button
-			>
+			<Button variant="outline" size="sm" href={postHref(need.post.id)}>
+				{m.publication_menu_view()}
+			</Button>
 		{/if}
 	{:else}
 		{@const by = need.review.requested_by_name}
@@ -405,12 +424,12 @@
 				: ''
 		)}
 		{@render problem(need.key)}
-		<Button variant="ghost" size="sm" href={resolveAppPath('/review')}
-			>{m.publication_menu_view()}</Button
-		>
-		<Button variant="outline" size="sm" disabled={busy.has(need.key)} onclick={() => approve(need)}
-			>{m.cli_authorize_approve()}</Button
-		>
+		<Button variant="ghost" size="sm" href={resolveAppPath('/review')}>
+			{m.publication_menu_view()}
+		</Button>
+		<Button variant="outline" size="sm" disabled={busy.has(need.key)} onclick={() => approve(need)}>
+			{m.cli_authorize_approve()}
+		</Button>
 	{/if}
 {/snippet}
 
@@ -419,8 +438,9 @@
 		<a
 			href={resolveAppPath(href)}
 			class="flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-			>{text}<ThemeIcon role="chevron-right" class="size-4" /></a
 		>
+			{text}<ThemeIcon role="chevron-right" class="size-4" />
+		</a>
 	</li>
 {/snippet}
 
@@ -428,9 +448,12 @@
 	<h2 id="today-needs" class="mb-1 flex items-baseline gap-2 text-base font-semibold">
 		{m.today_needs_you()}
 		{#if count > 0}
-			<span class="text-sm font-normal text-muted-foreground tabular-nums" data-testid="today-count"
-				>{count}</span
+			<span
+				class="text-sm font-normal text-muted-foreground tabular-nums"
+				data-testid="today-count"
 			>
+				{count}
+			</span>
 		{/if}
 	</h2>
 	{#if count === 0 && settled.size === 0}

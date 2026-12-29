@@ -7,6 +7,30 @@ const excerpt = [
 	{ text: ' for cups', match: false }
 ];
 
+it('ignores hidden fields and uses the surrounding words to choose a textarea', () => {
+	const root = document.createElement('div');
+	root.innerHTML =
+		'<div inert><textarea>a second glaze for cups</textarea></div><textarea>one glaze</textarea><textarea>a second glaze for cups</textarea>';
+	document.body.append(root);
+	try {
+		expect(findText(root, 'glaze', 'a second glaze for cups')).toBe(root.lastElementChild);
+	} finally {
+		root.remove();
+	}
+});
+
+it('resolves repeated mentions when a line wraps inside the surrounding phrase', () => {
+	const root = document.createElement('div');
+	root.textContent = 'One glaze here. Then a\n  second glaze for cups.';
+	document.body.append(root);
+	try {
+		const match = findText(root, 'glaze', 'a second glaze for cups');
+		expect(match instanceof Range && match.startOffset).toBe(root.textContent.lastIndexOf('glaze'));
+	} finally {
+		root.remove();
+	}
+});
+
 it('finds the mention that was searched for, not the first one', () => {
 	const root = document.createElement('div');
 	root.innerHTML = '<p>One glaze here. Then a second glaze for cups.</p>';

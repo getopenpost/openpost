@@ -67,8 +67,9 @@
 		return media.mime_type;
 	}
 
+	const tagsById = $derived(new Map(tags.map((tag) => [tag.id, tag.name])));
 	function tagNames(media: MediaItem): string[] {
-		return media.tags.flatMap((id) => tags.find((tag) => tag.id === id)?.name ?? []);
+		return media.tags.flatMap((id) => tagsById.get(id) ?? []);
 	}
 
 	function sortState(column: 'name' | 'size' | 'date'): 'ascending' | 'descending' | 'none' {
@@ -114,7 +115,7 @@
 {/snippet}
 
 <div class="overflow-x-auto rounded-xl border">
-	<table class="w-full min-w-[44rem] table-fixed text-sm" data-testid="media-library-table">
+	<table class="w-full min-w-[59rem] table-fixed text-sm" data-testid="media-library-table">
 		<colgroup>
 			<col class="w-12" />
 			<col />
@@ -187,7 +188,7 @@
 								<td class="px-2">
 									<button
 										type="button"
-										class="block w-full min-w-0 rounded-sm text-start font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+										class="block min-h-11 w-full min-w-0 rounded-sm text-start font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 										aria-label={selecting
 											? selected
 												? m.media_deselect_item({ name })
@@ -199,35 +200,40 @@
 										<TruncatedText text={name} />
 									</button>
 								</td>
-								<td class="truncate px-2 text-muted-foreground">{typeLabel(media)}</td>
-								<td class="truncate px-2 text-muted-foreground"
-									><bdi>{formatSize(media.size)}</bdi></td
-								>
-								<td class="truncate px-2 text-muted-foreground">
-									{#if media.width && media.height}<bdi dir="ltr"
-											>{media.width} × {media.height}</bdi
-										>{:else}-{/if}
+								<td class="truncate px-2 text-muted-foreground tabular-nums">{typeLabel(media)}</td>
+								<td class="truncate px-2 text-muted-foreground tabular-nums">
+									<bdi>{formatSize(media.size)}</bdi>
 								</td>
-								<td class="truncate px-2 text-muted-foreground">
-									{#each tagNames(media) as tagName, index (tagName)}{#if index > 0},
-										{/if}<bdi>{tagName}</bdi>{:else}-{/each}
+								<td class="truncate px-2 text-muted-foreground tabular-nums">
+									{#if media.width && media.height}
+										<bdi dir="ltr">{media.width} × {media.height}</bdi>
+									{:else}
+										-
+									{/if}
 								</td>
-								<td class="truncate px-2 text-muted-foreground">
+								<td class="truncate px-2 text-muted-foreground tabular-nums">
+									{#each tagNames(media) as tagName, index (tagName)}
+										{#if index > 0}
+											,
+										{/if}<bdi>{tagName}</bdi>
+									{:else}
+										-
+									{/each}
+								</td>
+								<td class="truncate px-2 text-muted-foreground tabular-nums">
 									{media.usage_count > 0
 										? media.usage_count === 1
 											? m.media_used_in_one()
 											: m.media_used_in_many({ count: media.usage_count })
 										: NO_VALUE}
 								</td>
-								<td class="truncate px-2 text-muted-foreground">
-									<bdi
-										>{formatDate(
-											trash ? media.purge_after || media.created_at : media.created_at
-										)}</bdi
-									>
+								<td class="truncate px-2 text-muted-foreground tabular-nums">
+									<bdi>
+										{formatDate(trash ? media.purge_after || media.created_at : media.created_at)}
+									</bdi>
 								</td>
 								<td class="px-1 text-end">
-									{#if trash && canEdit}
+									{#if trash && canEdit && !selecting}
 										<Tip label={m.common_restore()}>
 											{#snippet trigger(tipProps)}
 												<Button

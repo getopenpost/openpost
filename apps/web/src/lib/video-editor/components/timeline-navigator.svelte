@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import {
 		resolveTimelineClipColors,
 		type TimelineClipColors
@@ -12,6 +13,8 @@
 		timelineNavigatorPan,
 		timelineNavigatorResize
 	} from '#lib/video-editor/timeline/timeline-viewport.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		timelineWidth,
@@ -149,7 +152,7 @@
 	}
 
 	function startDrag(event: PointerEvent, target: DragTarget): void {
-		if (event.button !== 0 || trackWidth <= 0) return;
+		if (event.button !== 0 || dragSnapshot || trackWidth <= 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		dragSnapshot = {
@@ -165,10 +168,11 @@
 			trackWidth
 		};
 		dragTarget = target;
-		window.addEventListener('pointermove', moveDrag);
-		window.addEventListener('pointerup', finishPointerDrag);
-		window.addEventListener('pointercancel', cancelPointerDrag);
-		window.addEventListener('keydown', onWindowKeydown);
+		pointerDrag.start(event, {
+			move: moveDrag,
+			commit: () => stopDrag(false),
+			cancel: () => stopDrag(true)
+		});
 	}
 
 	function moveDrag(event: PointerEvent): void {
@@ -222,24 +226,6 @@
 		dragPreview = null;
 		dragSnapshot = null;
 		dragTarget = null;
-		window.removeEventListener('pointermove', moveDrag);
-		window.removeEventListener('pointerup', finishPointerDrag);
-		window.removeEventListener('pointercancel', cancelPointerDrag);
-		window.removeEventListener('keydown', onWindowKeydown);
-	}
-
-	function finishPointerDrag(event: PointerEvent): void {
-		if (event.pointerId === dragSnapshot?.pointerId) stopDrag(false);
-	}
-
-	function cancelPointerDrag(event: PointerEvent): void {
-		if (event.pointerId === dragSnapshot?.pointerId) stopDrag(true);
-	}
-
-	function onWindowKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		stopDrag(true);
 	}
 
 	function clickTrack(event: MouseEvent): void {

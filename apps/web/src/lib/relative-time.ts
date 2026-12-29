@@ -14,6 +14,16 @@ function toDate(value: Instant | null | undefined): Date | undefined {
 	return Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1900 ? undefined : date;
 }
 
+function formatInstant(date: Date, options: Intl.DateTimeFormatOptions): string {
+	try {
+		return new Intl.DateTimeFormat(getLocaleTag(), options).format(date);
+	} catch (error) {
+		// An older browser may not know the Workspace time zone.
+		if (error instanceof RangeError) return '';
+		throw error;
+	}
+}
+
 /** Dates within about ten months read without their year. */
 function yearIfUnclear(date: Date, now: number): 'numeric' | undefined {
 	return Math.abs(now - date.getTime()) > 300 * DAY ? 'numeric' : undefined;
@@ -30,21 +40,21 @@ export function formatRelativeTime(
 	style: 'long' | 'narrow' = 'long'
 ): string {
 	const date = toDate(value);
-	if (!date) return '';
+	if (!date || !Number.isFinite(now)) return '';
 	const difference = date.getTime() - now;
 	const distance = Math.abs(difference);
 	if (distance < MINUTE) return m.notifications_time_just_now();
 	if (distance >= 7 * DAY) return formatDate(date, undefined, now);
-	const [size, unit] =
-		distance < HOUR
-			? ([MINUTE, 'minute'] as const)
-			: distance < DAY
-				? ([HOUR, 'hour'] as const)
-				: ([DAY, 'day'] as const);
-	return new Intl.RelativeTimeFormat(getLocaleTag(), {
+	const formatter = new Intl.RelativeTimeFormat(getLocaleTag(), {
 		style,
 		numeric: style === 'narrow' ? 'always' : 'auto'
-	}).format(Math.trunc(difference / size), unit);
+	});
+	if (distance < HOUR) return formatter.format(Math.trunc(difference / MINUTE), 'minute');
+	if (distance < DAY) return formatter.format(Math.trunc(difference / HOUR), 'hour');
+	// Day labels name calendar dates. Local midnights can be 23 or 25 hours apart.
+	const day = (value: Date) => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
+	const days = (day(date) - day(new Date(now))) / DAY;
+	return Math.abs(days) >= 7 ? formatDate(date, undefined, now) : formatter.format(days, 'day');
 }
 
 /** "Dec 28", with the year only when it is not obvious. */
@@ -55,12 +65,12 @@ export function formatDate(
 ): string {
 	const date = toDate(value);
 	return date
-		? new Intl.DateTimeFormat(getLocaleTag(), {
+		? formatInstant(date, {
 				month: 'short',
 				day: 'numeric',
 				year: yearIfUnclear(date, now),
 				timeZone
-			}).format(date)
+			})
 		: '';
 }
 
@@ -72,14 +82,14 @@ export function formatDateTime(
 ): string {
 	const date = toDate(value);
 	return date
-		? new Intl.DateTimeFormat(getLocaleTag(), {
+		? formatInstant(date, {
 				month: 'short',
 				day: 'numeric',
 				year: yearIfUnclear(date, now),
 				hour: 'numeric',
 				minute: '2-digit',
 				timeZone
-			}).format(date)
+			})
 		: '';
 }
 
@@ -91,31 +101,31 @@ export function formatWeekday(
 ): string {
 	const date = toDate(value);
 	return date
-		? new Intl.DateTimeFormat(getLocaleTag(), {
+		? formatInstant(date, {
 				weekday: 'short',
 				month: 'short',
 				day: 'numeric',
 				year: yearIfUnclear(date, now),
 				timeZone
-			}).format(date)
+			})
 		: '';
 }
 
 /** "Dec 28, 2026", for records such as tokens, invoices and members. */
 export function formatRecordDate(value: Instant | null | undefined): string {
 	const date = toDate(value);
-	return date ? new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium' }).format(date) : '';
+	return date ? formatInstant(date, { dateStyle: 'medium' }) : '';
 }
 
 /** "Dec 28, 2026, 9:00 AM", for records such as sessions, backups and the audit log. */
 export function formatRecordTime(value: Instant | null | undefined, timeZone?: string): string {
 	const date = toDate(value);
 	return date
-		? new Intl.DateTimeFormat(getLocaleTag(), {
+		? formatInstant(date, {
 				dateStyle: 'medium',
 				timeStyle: 'short',
 				timeZone
-			}).format(date)
+			})
 		: '';
 }
 
@@ -135,7 +145,7 @@ export function formatClockTime(value: Date | string, timeZone?: string): string
 	if (Number.isNaN(date.getTime())) return '';
 	const options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 	if (timeZone) options.timeZone = timeZone;
-	return new Intl.DateTimeFormat(getLocaleTag(), options).format(date);
+	return formatInstant(date, options);
 }
 
 /** Formats a wall-clock "HH:MM" string (for example "09:00" or "17:00") in the active locale. */
@@ -144,7 +154,7 @@ export function formatWallClockTime(hhmm: string): string {
 	if (!match) return hhmm;
 	const hours = Number(match[1]);
 	const minutes = Number(match[2]);
-	if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return hhmm;
+	if (hours > 23 || minutes > 59) return hhmm;
 	const anchor = new Date(Date.UTC(2026, 0, 1, hours, minutes));
 	return new Intl.DateTimeFormat(getLocaleTag(), {
 		hour: 'numeric',
@@ -155,6 +165,7 @@ export function formatWallClockTime(hhmm: string): string {
 
 /** Formats an integer hour (0..23) for calendar axes in the active locale. */
 export function formatClockHour(hour: number): string {
+	if (!Number.isInteger(hour) || hour < 0 || hour > 23) return '';
 	const anchor = new Date(Date.UTC(2026, 0, 1, hour, 0));
 	return new Intl.DateTimeFormat(getLocaleTag(), {
 		hour: 'numeric',

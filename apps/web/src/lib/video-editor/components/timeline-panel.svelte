@@ -29,6 +29,7 @@
 </script>
 
 <script lang="ts">
+	import { watchDragInterruption } from '../timeline/drag-interruption';
 	import { LazyPanel } from '#lib/components/editor-density/index.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -494,6 +495,7 @@
 		maxDuration: number;
 	} | null>(null);
 	let marquee = $state<{
+		pointerId: number;
 		startX: number;
 		startY: number;
 		currentX: number;
@@ -1010,6 +1012,7 @@
 		return Math.min(transitionResize.maxDuration, Math.max(2, raw));
 	}
 
+	let unwatchTransition: (() => void) | undefined;
 	function moveTransitionResize(event: PointerEvent): void {
 		if (!transitionResize || event.pointerId !== transitionResize.pointerId) return;
 		transitionResize.currentDuration = transitionDurationFromPointer(event.clientX);
@@ -1019,10 +1022,10 @@
 		if (!transitionResize) return;
 		const resize = transitionResize;
 		transitionResize = null;
+		unwatchTransition?.();
 		window.removeEventListener('pointermove', moveTransitionResize);
 		window.removeEventListener('pointerup', releaseTransitionResize);
 		window.removeEventListener('pointercancel', cancelTransitionResize);
-		window.removeEventListener('keydown', cancelTransitionResizeOnEscape);
 		if (
 			!cancelled &&
 			resize.currentDuration !== resize.initialDuration &&
@@ -1037,13 +1040,8 @@
 		finishTransitionResize();
 	}
 
-	function cancelTransitionResize(): void {
-		finishTransitionResize(true);
-	}
-
-	function cancelTransitionResizeOnEscape(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
+	function cancelTransitionResize(event?: PointerEvent): void {
+		if (event && event.pointerId !== transitionResize?.pointerId) return;
 		finishTransitionResize(true);
 	}
 
@@ -1070,10 +1068,11 @@
 			currentDuration: transition.durationInFrames,
 			maxDuration
 		};
+		unwatchTransition?.();
+		unwatchTransition = watchDragInterruption(cancelTransitionResize);
 		window.addEventListener('pointermove', moveTransitionResize);
 		window.addEventListener('pointerup', releaseTransitionResize);
 		window.addEventListener('pointercancel', cancelTransitionResize);
-		window.addEventListener('keydown', cancelTransitionResizeOnEscape);
 	}
 
 	function resizeTransitionWithKeyboard(
@@ -1219,6 +1218,7 @@
 		}, 90);
 	}
 
+	let unwatchRuler: (() => void) | undefined;
 	function moveRulerScrub(event: PointerEvent): void {
 		if (!rulerScrub || rulerScrub.pointerId !== event.pointerId) return;
 		if (rulerScrub.note) {
@@ -1240,6 +1240,7 @@
 		const { note } = rulerScrub;
 		if (!note) seekAndSkim(event.clientX);
 		rulerScrub = null;
+		unwatchRuler?.();
 		window.removeEventListener('pointermove', moveRulerScrub);
 		window.removeEventListener('pointerup', finishRulerScrub);
 		window.removeEventListener('pointercancel', cancelRulerScrub);
@@ -1258,6 +1259,7 @@
 			cancelAnimationFrame(animationFrame);
 		}
 		rulerScrub = null;
+		unwatchRuler?.();
 		window.removeEventListener('pointermove', moveRulerScrub);
 		window.removeEventListener('pointerup', finishRulerScrub);
 		window.removeEventListener('pointercancel', cancelRulerScrub);
@@ -1281,6 +1283,8 @@
 			animationFrame: null
 		};
 		if (!entry) seekAndSkim(event.clientX);
+		unwatchRuler?.();
+		unwatchRuler = watchDragInterruption(cancelRulerScrub);
 		window.addEventListener('pointermove', moveRulerScrub);
 		window.addEventListener('pointerup', finishRulerScrub);
 		window.addEventListener('pointercancel', cancelRulerScrub);
@@ -1316,6 +1320,7 @@
 		trackHeightResize.changed = true;
 	}
 
+	let unwatchTrackHeight: (() => void) | undefined;
 	function moveTrackHeightResize(event: PointerEvent): void {
 		if (!trackHeightResize || event.pointerId !== trackHeightResize.pointerId) return;
 		event.preventDefault();
@@ -1326,10 +1331,10 @@
 		if (!trackHeightResize) return;
 		document.body.style.cursor = trackHeightResize.bodyCursor;
 		document.body.style.userSelect = trackHeightResize.bodyUserSelect;
+		unwatchTrackHeight?.();
 		window.removeEventListener('pointermove', moveTrackHeightResize);
 		window.removeEventListener('pointerup', finishTrackHeightResize);
 		window.removeEventListener('pointercancel', cancelTrackHeightResize);
-		window.removeEventListener('keydown', onTrackHeightResizeKeydown);
 		trackHeightResize = null;
 	}
 
@@ -1358,12 +1363,6 @@
 		completeTrackHeightResize(true);
 	}
 
-	function onTrackHeightResizeKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		completeTrackHeightResize(true);
-	}
-
 	function startTrackHeightResize(event: PointerEvent, trackId: string): void {
 		if (event.button !== 0 || trackHeightResize) return;
 		clearHoverPreview();
@@ -1385,10 +1384,11 @@
 		};
 		document.body.style.cursor = 'row-resize';
 		document.body.style.userSelect = 'none';
+		unwatchTrackHeight?.();
+		unwatchTrackHeight = watchDragInterruption(cancelTrackHeightResize);
 		window.addEventListener('pointermove', moveTrackHeightResize);
 		window.addEventListener('pointerup', finishTrackHeightResize);
 		window.addEventListener('pointercancel', cancelTrackHeightResize);
-		window.addEventListener('keydown', onTrackHeightResizeKeydown);
 	}
 
 	function resetTrackHeight(event: MouseEvent, trackId: string): void {
@@ -1473,8 +1473,9 @@
 		marqueePreviewIdSet = nextSet;
 	}
 
+	let unwatchMarquee: (() => void) | undefined;
 	function onMarqueePointerMove(event: PointerEvent): void {
-		if (!marquee) return;
+		if (marquee?.pointerId !== event.pointerId) return;
 		marquee.latestClientX = event.clientX;
 		marquee.latestClientY = event.clientY;
 		if (marquee.rafId !== null) return;
@@ -1494,8 +1495,8 @@
 		});
 	}
 
-	function finishMarquee(): void {
-		if (!marquee) return;
+	function finishMarquee(event: PointerEvent): void {
+		if (marquee?.pointerId !== event.pointerId) return;
 		const completed = marquee;
 		if (completed.rafId !== null) cancelAnimationFrame(completed.rafId);
 		if (completed.active) {
@@ -1515,31 +1516,25 @@
 		}
 		marqueePreviewIdSet = null;
 		marquee = null;
+		unwatchMarquee?.();
 		window.removeEventListener('pointermove', onMarqueePointerMove);
 		window.removeEventListener('pointerup', finishMarquee);
 		window.removeEventListener('pointercancel', cancelMarquee);
-		window.removeEventListener('keydown', onMarqueeKeydown, true);
 	}
 
-	function cancelMarquee(): void {
-		if (!marquee) return;
+	function cancelMarquee(event?: PointerEvent): void {
+		if (!marquee || (event && marquee.pointerId !== event.pointerId)) return;
 		const previous = marquee;
 		if (previous.rafId !== null) cancelAnimationFrame(previous.rafId);
 		marqueePreviewIdSet = null;
 		marquee = null;
+		unwatchMarquee?.();
 		window.removeEventListener('pointermove', onMarqueePointerMove);
 		window.removeEventListener('pointerup', finishMarquee);
 		window.removeEventListener('pointercancel', cancelMarquee);
-		window.removeEventListener('keydown', onMarqueeKeydown, true);
 		editorSelection.itemIds = previous.baseIds;
 		editorSelection.itemId = previous.basePrimary;
 		editorSelection.transitionId = previous.baseTransition;
-	}
-	function onMarqueeKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		event.stopImmediatePropagation();
-		cancelMarquee();
 	}
 	function startMarquee(event: PointerEvent): void {
 		if (event.button !== 0 || drag || marquee) return;
@@ -1573,6 +1568,7 @@
 			});
 		}
 		marquee = {
+			pointerId: event.pointerId,
 			startX: event.clientX,
 			startY: event.clientY,
 			currentX: event.clientX,
@@ -1592,10 +1588,11 @@
 			rafId: null,
 			hitIds: []
 		};
+		unwatchMarquee?.();
+		unwatchMarquee = watchDragInterruption(cancelMarquee);
 		window.addEventListener('pointermove', onMarqueePointerMove);
 		window.addEventListener('pointerup', finishMarquee);
 		window.addEventListener('pointercancel', cancelMarquee);
-		window.addEventListener('keydown', onMarqueeKeydown, true);
 	}
 
 	// Only the track push tool shows availability; skip the per-item gaps otherwise.
@@ -2078,6 +2075,7 @@
 		window.addEventListener('pointerup', onPointerUp);
 		window.addEventListener('pointercancel', onPointerCancel);
 		window.addEventListener('blur', cancelClipDrag);
+		window.addEventListener('contextmenu', cancelClipDrag, true);
 		document.addEventListener('visibilitychange', onDragVisibilityChange);
 		window.addEventListener('keydown', onDragKeyDown);
 		window.addEventListener('keyup', onDragKeyUp);
@@ -2475,6 +2473,7 @@
 		window.removeEventListener('pointerup', onPointerUp);
 		window.removeEventListener('pointercancel', onPointerCancel);
 		window.removeEventListener('blur', cancelClipDrag);
+		window.removeEventListener('contextmenu', cancelClipDrag, true);
 		document.removeEventListener('visibilitychange', onDragVisibilityChange);
 		window.removeEventListener('keydown', onDragKeyDown);
 		window.removeEventListener('keyup', onDragKeyUp);
@@ -2910,7 +2909,7 @@
 		if (drag) finishDrag(true);
 		audio.finishAudioVolumeDrag(true);
 		if (transitionResize) finishTransitionResize(true);
-		if (marquee) finishMarquee();
+		if (marquee) cancelMarquee();
 		if (rulerScrub) cancelRulerScrub();
 		if (trackHeightResize) completeTrackHeightResize(true);
 		markers.completeMarkerDrag(true);
@@ -4101,7 +4100,11 @@
 					</div>
 				{/snippet}
 			</ContextMenu.Trigger>
+			<!-- Bits UI clicks the item under a released pointer, including the button that opened the menu. -->
 			<ContextMenu.Content
+				onpointerupcapture={(event: PointerEvent) => {
+					if (event.button !== 0) event.preventDefault();
+				}}
 				side="bottom"
 				class="video-editor-theme max-h-(--bits-context-menu-content-available-height) w-60 overflow-y-auto"
 			>

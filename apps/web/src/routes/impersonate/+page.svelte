@@ -16,47 +16,42 @@
 	let error = $state('');
 
 	onMount(() => {
-		void initializeAndConsume();
+		const params = new URLSearchParams(window.location.hash.slice(1));
+		const code = params.get('code')?.trim() ?? '';
+		window.history.replaceState(window.history.state, '', resolve('impersonate'));
+		const controller = new AbortController();
+		void consumeImpersonationLink(code, controller.signal);
+		return () => controller.abort();
 	});
 
-	async function initializeAndConsume() {
-		if (authState.isLoading) await auth.initialize({ optional: true });
-		await consumeImpersonationLink();
-	}
-
-	async function consumeImpersonationLink() {
-		const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-		const code = params.get('code')?.trim() ?? '';
-		window.history.replaceState(null, '', resolve('impersonate'));
-
-		if (authState.isAuthenticated) {
-			error = m.impersonation_private_window_required();
-			loading = false;
-			return;
-		}
-		if (!code) {
-			error = m.impersonation_link_missing();
-			loading = false;
-			return;
-		}
-
+	async function consumeImpersonationLink(code: string, signal: AbortSignal) {
 		try {
-			const result = await client.POST('/auth/impersonation', { body: { code } });
+			if (authState.isLoading) await auth.initialize({ optional: true });
+			if (signal.aborted) return;
+			if (authState.isAuthenticated) {
+				error = m.impersonation_private_window_required();
+				return;
+			}
+			if (!code) {
+				error = m.impersonation_link_missing();
+				return;
+			}
+			const result = await client.POST('/auth/impersonation', { body: { code }, signal });
+			if (signal.aborted) return;
 			if (result.error || !result.data) {
 				// The link works once, so a refusal always means asking for a new one.
 				const refused = result.response.status === 400 || result.response.status === 422;
 				error = refused
 					? m.impersonation_link_invalid()
 					: toUserMessage(apiProblem(result), m.impersonation_failed());
+				return;
 			}
+			window.location.replace(resolve('/'));
 		} catch (cause) {
-			error = toUserMessage(cause, m.impersonation_failed());
+			if (!signal.aborted) error = toUserMessage(cause, m.impersonation_failed());
+		} finally {
+			if (error) loading = false;
 		}
-		if (error) {
-			loading = false;
-			return;
-		}
-		window.location.replace(resolve('/'));
 	}
 </script>
 
@@ -78,9 +73,9 @@
 	{#if error}
 		<div class="space-y-4">
 			<InlineNotice tone="error" message={error} />
-			<Button variant="outline" class="w-full" href={resolve('/')}
-				>{m.auth_account_deleted_home()}</Button
-			>
+			<Button variant="outline" multiline class="w-full" href={resolve('/')}>
+				{m.auth_account_deleted_home()}
+			</Button>
 		</div>
 	{/if}
 </StandaloneShell>

@@ -36,29 +36,30 @@ export class EditorHistory<T, C = undefined> {
 	) {}
 
 	execute(current: T, command: EditorCommand<T, C>): T {
-		const before = this.clone(current);
 		const after = command.apply(this.clone(current));
-		this.executionChanged = !this.equal(before, after);
+		this.executionChanged = !this.equal(current, after);
 		if (!this.executionChanged) return current;
 		const now = Date.now();
 		const previous = this.undoStack.at(-1);
 		if (
 			command.coalesceKey &&
+			!this.canRedo &&
 			previous?.coalesceKey === command.coalesceKey &&
+			!previous.shared &&
 			now - previous.createdAt < 1000
 		) {
-			previous.after = after;
+			previous.after = this.clone(after);
 			if (command.context !== undefined) previous.afterContext = this.cloneContext(command.context);
 			previous.createdAt = now;
 			previous.estimatedBytes = this.entryBytes(previous.before, previous.after);
 		} else {
 			const entry: HistoryEntry<T, C> = {
 				label: command.label,
-				before,
-				after,
+				before: this.clone(current),
+				after: this.clone(after),
 				coalesceKey: command.coalesceKey,
 				createdAt: now,
-				estimatedBytes: this.entryBytes(before, after)
+				estimatedBytes: this.entryBytes(current, after)
 			};
 			if (command.context !== undefined) {
 				entry.beforeContext = this.cloneContext(command.context);
@@ -105,10 +106,12 @@ export class EditorHistory<T, C = undefined> {
 		afterContext?: C
 	): void {
 		if (before === after) return;
+		if (!Number.isFinite(estimatedBytes) || estimatedBytes < 0) estimatedBytes = this.maximumBytes;
 		const now = Date.now();
 		const previous = this.undoStack.at(-1);
 		if (
 			coalesceKey &&
+			!this.canRedo &&
 			previous?.shared &&
 			previous.coalesceKey === coalesceKey &&
 			now - previous.createdAt < 1000
@@ -203,13 +206,20 @@ export class EditorHistory<T, C = undefined> {
 	}
 
 	private entryBytes(before: T, after: T): number {
-		return Math.max(0, this.estimateBytes(before)) + Math.max(0, this.estimateBytes(after));
+		const size = Math.max(0, this.estimateBytes(before)) + Math.max(0, this.estimateBytes(after));
+		return Number.isFinite(size) ? size : this.maximumBytes;
 	}
 
 	private trim(): void {
-		while (this.undoStack.length > this.limit) this.undoStack.shift();
-		while (this.undoStack.length > 1 && this.estimatedSizeBytes > this.maximumBytes) {
-			this.undoStack.shift();
+		const limit = Math.max(0, Math.trunc(this.limit));
+		let start = this.undoStack.length;
+		let bytes = 0;
+		while (start > 0 && this.undoStack.length - start < limit) {
+			bytes += this.undoStack[start - 1].estimatedBytes;
+			// Keep the newest undo, even when a single gesture exceeds the budget.
+			if (start < this.undoStack.length && bytes > this.maximumBytes) break;
+			start -= 1;
 		}
+		if (start) this.undoStack.splice(0, start);
 	}
 }

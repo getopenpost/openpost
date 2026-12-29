@@ -111,6 +111,7 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 
 	async function register(): Promise<EditorAgentRegistration> {
 		const state = await currentState();
+		controller.signal.throwIfAborted();
 		return relayJSON<EditorAgentRegistration>(relayPath, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
@@ -124,6 +125,10 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 			}),
 			signal: controller.signal
 		});
+	}
+
+	function connected(registration: EditorAgentRegistration) {
+		return !controller.signal.aborted && current === registration;
 	}
 
 	async function processRequest(
@@ -144,6 +149,8 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 						{ signal: controller.signal }
 					).catch(() => {});
 				}, activeRequestHeartbeatMs);
+				const stopHeartbeat = () => clearInterval(heartbeat);
+				controller.signal.addEventListener('abort', stopHeartbeat, { once: true });
 				try {
 					const result = await connection.handle(request);
 					const after = (result as { [AFTER_RESPONSE]?: () => void })[AFTER_RESPONSE];
@@ -158,11 +165,14 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 						}
 					};
 				} finally {
-					clearInterval(heartbeat);
+					stopHeartbeat();
+					controller.signal.removeEventListener('abort', stopHeartbeat);
 				}
+				if (!connected(registration)) return;
 				processed.set(request.id, reply);
 			}
 			const state = await currentState();
+			if (!connected(registration)) return;
 			await relayJSON(`${base}/requests/${encodeURIComponent(request.id)}/response`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -173,10 +183,11 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 				}),
 				signal: controller.signal
 			});
+			if (!connected(registration)) return;
 			processed.delete(request.id);
 		} finally {
 			activeRequests = Math.max(0, activeRequests - 1);
-			if (activeRequests === 0 && !controller.signal.aborted) {
+			if (activeRequests === 0 && connected(registration)) {
 				connection.onStatus?.('connected');
 			}
 		}
@@ -198,7 +209,7 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 			{ signal: controller.signal }
 		);
 		const request = payload.request;
-		if (!request) return;
+		if (!request || controller.signal.aborted || handedOff) return;
 		if (concurrentWaitOperations.has(request.operation)) {
 			// Keep polling so export_cancel and other calls are not blocked behind a status wait.
 			void processRequest(registration, request).catch(() => {});
@@ -218,6 +229,10 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 		while (!controller.signal.aborted && !handedOff) {
 			try {
 				current = await register();
+				if (controller.signal.aborted) {
+					closeSession(current);
+					break;
+				}
 				connection.onSession?.(current.session.id);
 				connection.onStatus?.('connected');
 				while (!controller.signal.aborted && !handedOff) await poll(current);
@@ -225,16 +240,18 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 				if (controller.signal.aborted) break;
 				connection.onStatus?.('disconnected');
 				if (current) closeSession(current);
+				current = null;
 				await pause(1500, controller.signal);
 			} finally {
 				current = null;
 				processed.clear();
-				connection.onSession?.(null);
+				if (!controller.signal.aborted) connection.onSession?.(null);
 			}
 		}
 	})();
 
 	return () => {
+		if (controller.signal.aborted) return;
 		const registration = current;
 		controller.abort();
 		connection.onSession?.(null);

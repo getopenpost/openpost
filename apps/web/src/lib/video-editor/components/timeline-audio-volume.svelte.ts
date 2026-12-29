@@ -1,3 +1,4 @@
+import { watchDragInterruption } from '../timeline/drag-interruption';
 import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import {
 	AUDIO_VOLUME_DB_MAX,
@@ -86,7 +87,7 @@ export class TimelineAudioVolume {
 		window.removeEventListener('pointermove', this.onAudioVolumePointerMove);
 		window.removeEventListener('pointerup', this.onAudioVolumePointerUp);
 		window.removeEventListener('pointercancel', this.onAudioVolumePointerCancel);
-		window.removeEventListener('keydown', this.onAudioVolumeKeydown);
+		this.unwatch?.();
 		completed.target.removeEventListener(
 			'lostpointercapture',
 			this.onAudioVolumeLostPointerCapture
@@ -132,16 +133,13 @@ export class TimelineAudioVolume {
 	private onAudioVolumeLostPointerCapture = (event: PointerEvent): void => {
 		if (this.audioVolumeDrag?.pointerId === event.pointerId) this.finishAudioVolumeDrag(true);
 	};
-	private onAudioVolumeKeydown = (event: KeyboardEvent): void => {
-		if (event.key !== 'Escape' || !this.audioVolumeDrag) return;
-		event.preventDefault();
-		this.finishAudioVolumeDrag(true);
-	};
+	private unwatch?: () => void;
 	startAudioVolumeDrag(
 		event: PointerEvent & { currentTarget: HTMLButtonElement },
 		item: TimelineItem
 	): void {
 		if (
+			this.audioVolumeDrag ||
 			event.button !== 0 ||
 			item.type !== 'audio' ||
 			this.input.isEditToolActive() ||
@@ -175,7 +173,7 @@ export class TimelineAudioVolume {
 		window.addEventListener('pointermove', this.onAudioVolumePointerMove);
 		window.addEventListener('pointerup', this.onAudioVolumePointerUp);
 		window.addEventListener('pointercancel', this.onAudioVolumePointerCancel);
-		window.addEventListener('keydown', this.onAudioVolumeKeydown);
+		this.unwatch = watchDragInterruption(() => this.finishAudioVolumeDrag(true));
 	}
 	setAudioVolumeFromTimeline(item: TimelineItem, nextDb: number): void {
 		const before = captureSnapshot();

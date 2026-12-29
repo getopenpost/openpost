@@ -29,16 +29,20 @@ export function scrubGesture(read: () => ScrubGestureOptions): Attachment<HTMLEl
 		let drag: { pointerId: number; startX: number; startValue: number; moved: boolean } | null =
 			null;
 
-		function down(event: PointerEvent): void {
-			const options = read();
-			if (options.disabled || event.button !== 0 || !event.isPrimary) return;
-			if (options.ignore?.(event)) return;
-			event.preventDefault();
+		function capture(pointerId: number) {
 			try {
-				node.setPointerCapture(event.pointerId);
+				node.setPointerCapture(pointerId);
 			} catch {
 				// Capture is best-effort; moves inside the element still scrub.
 			}
+		}
+
+		function down(event: PointerEvent): void {
+			const options = read();
+			if (drag || options.disabled || event.button !== 0 || !event.isPrimary) return;
+			if (options.ignore?.(event)) return;
+			event.preventDefault();
+			capture(event.pointerId);
 			drag = {
 				pointerId: event.pointerId,
 				startX: event.clientX,
@@ -49,11 +53,12 @@ export function scrubGesture(read: () => ScrubGestureOptions): Attachment<HTMLEl
 
 		function move(event: PointerEvent): void {
 			if (!drag || drag.pointerId !== event.pointerId) return;
+			const options = read();
+			if (options.disabled) return cancel(event);
 			const distance = event.clientX - drag.startX;
 			const modifiers = { shift: event.shiftKey, alt: event.altKey };
 			if (!drag.moved && stepsFromPixels(distance, modifiers) === 0) return;
 			drag.moved = true;
-			const options = read();
 			options.onscrub(
 				scrubValue(drag.startValue, distance, options.step, modifiers, options.min, options.max)
 			);
@@ -61,6 +66,7 @@ export function scrubGesture(read: () => ScrubGestureOptions): Attachment<HTMLEl
 
 		function up(event: PointerEvent): void {
 			if (!drag || drag.pointerId !== event.pointerId) return;
+			if (read().disabled) return cancel(event);
 			const moved = drag.moved;
 			drag = null;
 			if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
@@ -78,11 +84,14 @@ export function scrubGesture(read: () => ScrubGestureOptions): Attachment<HTMLEl
 		node.addEventListener('pointermove', move);
 		node.addEventListener('pointerup', up);
 		node.addEventListener('pointercancel', cancel);
+		node.addEventListener('lostpointercapture', cancel);
 		return () => {
 			node.removeEventListener('pointerdown', down);
 			node.removeEventListener('pointermove', move);
 			node.removeEventListener('pointerup', up);
 			node.removeEventListener('pointercancel', cancel);
+			node.removeEventListener('lostpointercapture', cancel);
+			if (drag?.moved) read().oncancel();
 		};
 	};
 }

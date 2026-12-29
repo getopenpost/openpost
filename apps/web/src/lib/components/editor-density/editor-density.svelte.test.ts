@@ -104,6 +104,26 @@ describe('editor Slider', () => {
 		expect(gesture.oncommit).toHaveBeenCalledOnce();
 	});
 
+	it('keeps a held arrow active when Shift is released', async () => {
+		const { element, gesture } = await renderSlider();
+		element.focus();
+		await userEvent.keyboard('{Shift>}{ArrowUp>}{/Shift}');
+		const committedEarly = gesture.oncommit.mock.calls.length;
+		await userEvent.keyboard('{/ArrowUp}');
+		expect(committedEarly).toBe(0);
+		expect(gesture.oncommit).toHaveBeenCalledExactlyOnceWith(60);
+	});
+
+	it('cancels a preview when a slider becomes disabled mid-drag', async () => {
+		const { screen, element, gesture } = await renderSlider();
+		const { left, right } = element.getBoundingClientRect();
+		pointer(element, 'pointerdown', left);
+		await screen.rerender({ disabled: true });
+		pointer(element, 'pointerup', right);
+		expect(gesture.oncancel).toHaveBeenCalledOnce();
+		expect(gesture.oncommit).not.toHaveBeenCalled();
+	});
+
 	it('keeps its own keys from editor shortcuts but lets Undo through', async () => {
 		const { element } = await renderSlider();
 		const reached: string[] = [];
@@ -250,6 +270,44 @@ describe('ScrubField keyboard', () => {
 		expect(onValueChange).toHaveBeenLastCalledWith(20);
 		expect(onValueCancel).toHaveBeenCalled();
 	});
+});
+
+it('cancels a scrub on lost capture and ignores the late release', async () => {
+	const onValueCancel = vi.fn();
+	const onValueCommit = vi.fn();
+	const screen = await render(ScrubField, {
+		ariaLabel: 'Width',
+		value: 10,
+		onValueCancel,
+		onValueCommit
+	});
+	const input = screen.getByRole('textbox').element();
+	pointer(input, 'pointerdown', 10);
+	pointer(input, 'pointermove', 60);
+	pointer(input, 'lostpointercapture', 60);
+	pointer(input, 'pointerup', 60);
+	expect(onValueCancel).toHaveBeenCalledOnce();
+	expect(onValueCommit).not.toHaveBeenCalled();
+});
+
+it('starts mixed segments on the first enabled option and follows RTL arrows', async () => {
+	const onchange = vi.fn();
+	const screen = await render(SegmentedControl, {
+		label: 'Position',
+		value: null,
+		options: [
+			{ value: 'a', label: 'Before', disabled: true },
+			{ value: 'b', label: 'Middle' },
+			{ value: 'c', label: 'After' }
+		],
+		onchange
+	});
+	screen.getByRole('radiogroup').element().setAttribute('dir', 'rtl');
+	await userEvent.tab();
+	await expect.element(screen.getByRole('radio', { name: 'Middle' })).toHaveFocus();
+	await userEvent.keyboard('{ArrowLeft}');
+	expect(onchange).toHaveBeenCalledExactlyOnceWith('c');
+	await expect.element(screen.getByRole('radio', { name: 'After' })).toHaveFocus();
 });
 
 describe('ScrubField suffix', () => {

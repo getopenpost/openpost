@@ -73,7 +73,11 @@
 	let loadFailed = $state(false);
 
 	let active = true;
+	let loading = false;
+	let firstRequest = false;
 	async function load(): Promise<void> {
+		if (loading) return;
+		loading = true;
 		loadFailed = false;
 		// One panel per open project; the shells remount it when the project changes.
 		const chats = new KeptChats(workspaceID);
@@ -94,7 +98,9 @@
 						sessionID: () => sessionID,
 						style: () => style
 					}),
-				onChange: (turns) => chats.save(kind, projectID, turns),
+				onChange: (turns) => {
+					if (active) chats.save(kind, projectID, turns);
+				},
 				onPreferences: () => {
 					preferencesRevision += 1;
 					void queryClient.invalidateQueries({
@@ -102,29 +108,37 @@
 					});
 				}
 			});
-			if (kept.first) input = kept.first;
+			if (kept.first) {
+				input = kept.first;
+				firstRequest = true;
+			}
 		} catch {
 			loadFailed = active;
+		} finally {
+			loading = false;
 		}
 	}
-	onMount(() => void load());
+	onMount(() => {
+		conversation = null;
+		void load();
+	});
 	onDestroy(() => {
 		active = false;
 		conversation?.stop();
 	});
 
 	// A request written on the start page goes out as soon as the assistant can answer.
-	let sentFirst = false;
 	$effect(() => {
-		if (sentFirst || !conversation || !available) return;
-		sentFirst = true;
+		if (!open || !conversation || !available || !firstRequest) return;
+		firstRequest = false;
 		untrack(() => {
 			if (input.trim() && conversation?.turns.length === 0) void send();
 		});
 	});
 
 	$effect(() => {
-		if (open && available && !preferencesOpen) void tick().then(() => field?.focus());
+		if (!open) conversation?.stop();
+		else if (available && !preferencesOpen) field?.focus();
 	});
 
 	const selection = $derived.by(() => {
@@ -160,17 +174,26 @@
 
 	async function send(): Promise<void> {
 		if (!conversation || !canSend) return;
+		const chat = conversation;
+		const answering = Boolean(chat.question);
 		const request = input;
+		const files = attachments;
 		input = '';
 		commandsClosed = false;
 		const sent = attachments.flatMap(({ id, name, picture }) =>
 			id ? [{ id, name, picture }] : []
 		);
-		if (!conversation.question) attachments = [];
-		const done = conversation.send(request, { attachments: sent, selected: selection !== null });
+		if (!answering) attachments = [];
+		const done = chat.send(request, { attachments: sent, selected: selection !== null });
+		const turn = chat.turns.at(-1);
 		await tick();
 		log?.scrollTo({ top: log.scrollHeight });
 		await done;
+		if (!active || answering || chat.turns.at(-1) !== turn) return;
+		if (turn?.state === 'failed' && !turn.steps.length && !input && !attachments.length) {
+			input = request;
+			attachments = files;
+		}
 	}
 
 	async function attach(files: readonly File[]): Promise<void> {
@@ -214,7 +237,7 @@
 				highlighted = (highlighted + step + matches.length) % matches.length;
 				return;
 			}
-			if (event.key === 'Enter' || event.key === 'Tab') {
+			if (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) {
 				event.preventDefault();
 				choose(matches[highlighted] ?? matches[0]);
 				return;
@@ -275,7 +298,7 @@
 		<div
 			bind:this={log}
 			{@attach atEnd}
-			class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-3"
+			class="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-3 wrap-anywhere"
 			role="log"
 			aria-label={m.compose_ai_objective_conversation()}
 			aria-busy={busy}
@@ -287,7 +310,10 @@
 					canRetry={conversation.canRetry(turn)}
 					onreveal={(place) => editor?.reveal(place)}
 					onundo={() => conversation!.undo(turn)}
-					onretry={() => void conversation?.retry()}
+					onretry={() => {
+						if (input.trim() === turn.request && !attachments.length) input = '';
+						void conversation?.retry();
+					}}
 				/>
 			{:else}
 				<div class="mt-auto flex flex-col items-start gap-1">
@@ -311,7 +337,7 @@
 						{question.text}
 					</p>
 					<div class="flex flex-wrap gap-1.5">
-						{#each question.choices as choice (choice)}
+						{#each new Set(question.choices) as choice (choice)}
 							<Button
 								multiline
 								variant="outline"
@@ -319,7 +345,7 @@
 								class="max-w-full text-start"
 								onclick={() => question.answer(choice)}
 							>
-								<span dir="auto">{choice}</span>
+								<span class="min-w-0 wrap-anywhere" dir="auto">{choice}</span>
 							</Button>
 						{/each}
 					</div>
@@ -338,7 +364,7 @@
 					id="{uid}-requests"
 					role="listbox"
 					aria-label={m.editor_chat_requests()}
-					class="absolute inset-x-2 bottom-full z-10 mb-1 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+					class="absolute inset-x-2 bottom-full z-10 mb-1 max-h-[30dvh] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
 				>
 					{#each matches as entry, index (entry)}
 						<button
@@ -360,7 +386,7 @@
 				</div>
 			{/if}
 			{#if selection || attachments.length}
-				<ul class="mb-1.5 flex flex-wrap gap-1">
+				<ul class="mb-1.5 flex max-h-24 flex-wrap gap-1 overflow-y-auto">
 					{#if selection}
 						{@render chip(selection.label, () => (dismissed = selection.key))}
 					{/if}
@@ -406,7 +432,6 @@
 					size="icon-sm"
 					class="[@media(pointer:coarse)]:size-11"
 					aria-label={m.editor_chat_attach()}
-					title={m.editor_chat_attach()}
 					onclick={() => picker?.click()}
 				>
 					<ThemeIcon role="image-add" />

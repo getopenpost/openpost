@@ -12,10 +12,12 @@ import { apiProblem, toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	captureQueryMutationSession,
+	queryMutationSessionIsCurrent,
 	settleQueryMutationSession
 } from '#lib/query/authorization-boundary.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { KeptMap } from '#lib/kept-map.svelte.ts';
+import { pendingDrafts } from '../pending-drafts.ts';
 
 const draftNote = z.object({
 	text: z.string(),
@@ -23,11 +25,16 @@ const draftNote = z.object({
 	revision: z.number()
 });
 
+const noteDrafts = pendingDrafts((workspaceId: string) => ({
+	drafts: new KeptMap(workspaceId, 'people:notes', draftNote),
+	saving: new SvelteSet<string>(),
+	problems: new SvelteMap<string, string>()
+}));
+
 /** Notes being written. A draft is an open field, and it survives moving on and a reload. */
 export function personNotes(workspaceId: string) {
-	const drafts = new KeptMap(workspaceId, 'people:notes', draftNote);
-	const saving = new SvelteSet<string>();
-	const problems = new SvelteMap<string, string>();
+	const pending = noteDrafts(workspaceId);
+	const { drafts, saving, problems } = pending.state;
 	const people = peopleQueryKeys.all(workspaceId);
 
 	function apply(personId: string, note: PersonNote | undefined) {
@@ -59,7 +66,7 @@ export function personNotes(workspaceId: string) {
 		},
 		write(personId: string, text: string) {
 			const draft = drafts.get(personId);
-			if (draft) drafts.set(personId, { ...draft, text });
+			if (draft && !saving.has(personId)) drafts.set(personId, { ...draft, text });
 		},
 		cancel,
 		/** `latest` reads the person again after someone else turned out to have changed the note. */
@@ -72,6 +79,7 @@ export function personNotes(workspaceId: string) {
 				return true;
 			}
 			const session = captureQueryMutationSession();
+			const release = pending.retain();
 			saving.add(person.id);
 			problems.delete(person.id);
 			try {
@@ -81,9 +89,15 @@ export function personNotes(workspaceId: string) {
 				});
 				if (!settleQueryMutationSession(session, result.response)) return false;
 				if (result.response.status === 409) {
-					await queryClient.refetchQueries({ queryKey: people, type: 'active' });
+					await queryClient.invalidateQueries({ queryKey: people });
 					await tick();
-					const note = latest()?.note;
+					if (!queryMutationSessionIsCurrent(session)) return false;
+					const current = latest();
+					if (current?.id !== person.id) {
+						problems.set(person.id, m.people_note_failed());
+						return false;
+					}
+					const note = current.note;
 					drafts.set(person.id, { text: draft.text, revision: note?.revision ?? 0 });
 					problems.set(
 						person.id,
@@ -100,6 +114,7 @@ export function personNotes(workspaceId: string) {
 				return false;
 			} finally {
 				saving.delete(person.id);
+				release();
 			}
 		}
 	};

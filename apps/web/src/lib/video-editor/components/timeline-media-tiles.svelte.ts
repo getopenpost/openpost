@@ -102,6 +102,17 @@ interface FilmstripTileCacheEntry {
 	value: TimelineFilmstripRenderData;
 }
 
+function hasMissingTarget(
+	targets: Set<number>,
+	requested: Set<number>,
+	current?: FilmstripStateEntry
+): boolean {
+	for (const index of targets) {
+		if (!requested.has(index) && !current?.frameByIndex.has(index)) return true;
+	}
+	return false;
+}
+
 function buildFrameByIndex(frames: readonly FilmstripFrame[]): Map<number, FilmstripFrame> {
 	const map = new Map<number, FilmstripFrame>();
 	for (let i = 0; i < frames.length; i++) {
@@ -256,20 +267,18 @@ export class TimelineMediaTiles {
 			if (!media || !hasAudio || this.waveformUnsubscribers.has(mediaId)) continue;
 			nextWaveforms[mediaId] = { data: cachedWaveform(mediaId), failed: false };
 			addedAny = true;
-			this.waveformUnsubscribers.set(
-				mediaId,
-				subscribeWaveform(mediaId, (data) => {
-					this.setWaveformEntry(mediaId, { data, failed: false });
-				})
-			);
+			const unsubscribe = subscribeWaveform(mediaId, (data) => {
+				this.setWaveformEntry(mediaId, { data, failed: false });
+			});
+			this.waveformUnsubscribers.set(mediaId, unsubscribe);
 			void getWaveform(media, audioStreamIndex)
 				.then((data) => {
-					if (!this.waveformUnsubscribers.has(mediaId)) return;
+					if (this.waveformUnsubscribers.get(mediaId) !== unsubscribe) return;
 					if (this.waveforms[mediaId]?.data === data && !this.waveforms[mediaId]?.failed) return;
 					this.setWaveformEntry(mediaId, { data, failed: false });
 				})
 				.catch(() => {
-					if (!this.waveformUnsubscribers.has(mediaId)) return;
+					if (this.waveformUnsubscribers.get(mediaId) !== unsubscribe) return;
 					this.setWaveformEntry(mediaId, { data: null, failed: true });
 				});
 		}
@@ -510,76 +519,78 @@ export class TimelineMediaTiles {
 	): void {
 		const allowExtraction = editorSettings.extractFilmstrips;
 		for (const [mediaId, media] of visibleMedia) {
-			if (!this.filmstripUnsubscribers.has(mediaId)) {
-				this.setFilmstripEntry(mediaId, { frames: [], frameByIndex: new Map(), failed: false });
-				this.filmstripUnsubscribers.set(
-					mediaId,
-					filmstripCache.subscribe(mediaId, (filmstrip) => {
-						const prev = this.filmstrips[mediaId];
-						if (prev && prev.frames === filmstrip.frames && !prev.failed) return;
-						this.setFilmstripEntry(mediaId, {
-							frames: filmstrip.frames,
-							frameByIndex: buildFrameByIndex(filmstrip.frames),
-							failed: false
-						});
-					})
-				);
-			}
-
-			// Skip redundant getFilmstrip calls on scroll/zoom when every visible target
-			// index has already been loaded or requested for this media item.
-			const current = this.filmstrips[mediaId];
-			const targetSet = visibleTargets.get(mediaId);
-			const previous = this.requestedFilmstripTargets.get(mediaId);
-			const requested =
-				previous?.media === media &&
-				previous.allowExtraction === allowExtraction &&
-				performance.now() < previous.retryAt
-					? previous.targets
-					: undefined;
-			if (requested && targetSet) {
-				let hasNewTarget = false;
-				for (const index of targetSet) {
-					if (!current?.frameByIndex.has(index) && !requested.has(index)) {
-						hasNewTarget = true;
-						break;
-					}
-				}
-				if (!hasNewTarget) continue;
-			}
-
-			let nextRequested = requested;
-			if (!nextRequested) {
-				nextRequested = new Set<number>();
-				this.requestedFilmstripTargets.set(mediaId, {
-					media,
-					allowExtraction,
-					targets: nextRequested,
-					retryAt: Number.POSITIVE_INFINITY
-				});
-			}
-			if (targetSet) {
-				for (const index of targetSet) nextRequested.add(index);
-			}
-
-			filmstripCache
-				.getFilmstrip(media, {
-					targetFrameIndices: targetSet ? [...targetSet] : [],
-					allowExtraction
-				})
-				.catch((error: Error) => {
-					if (error instanceof DOMException && error.name === 'AbortError') return;
-					if (!this.filmstripUnsubscribers.has(mediaId)) return;
-					const failed = this.requestedFilmstripTargets.get(mediaId);
-					if (failed) failed.retryAt = performance.now() + FILMSTRIP_RETRY_MS;
-					const existing = this.filmstrips[mediaId];
-					this.setFilmstripEntry(mediaId, {
-						frames: existing?.frames ?? [],
-						frameByIndex: existing?.frameByIndex ?? new Map(),
-						failed: true
-					});
-				});
+			this.ensureFilmstripSubscription(mediaId);
+			this.requestFilmstripTargets(mediaId, media, visibleTargets.get(mediaId), allowExtraction);
 		}
+	}
+
+	private ensureFilmstripSubscription(mediaId: string): void {
+		if (!this.filmstripUnsubscribers.has(mediaId)) {
+			this.setFilmstripEntry(mediaId, { frames: [], frameByIndex: new Map(), failed: false });
+			this.filmstripUnsubscribers.set(
+				mediaId,
+				filmstripCache.subscribe(mediaId, (filmstrip) => {
+					const prev = this.filmstrips[mediaId];
+					if (prev && prev.frames === filmstrip.frames && !prev.failed) return;
+					this.setFilmstripEntry(mediaId, {
+						frames: filmstrip.frames,
+						frameByIndex: buildFrameByIndex(filmstrip.frames),
+						failed: false
+					});
+				})
+			);
+		}
+	}
+
+	private requestFilmstripTargets(
+		mediaId: string,
+		media: NonNullable<ReturnType<typeof mediaPool.get>>,
+		targetSet: Set<number> | undefined,
+		allowExtraction: boolean
+	): void {
+		// Skip redundant getFilmstrip calls on scroll/zoom when every visible target
+		// index has already been loaded or requested for this media item.
+		const current = this.filmstrips[mediaId];
+		const previous = this.requestedFilmstripTargets.get(mediaId);
+		const requested =
+			previous?.media === media &&
+			previous.allowExtraction === allowExtraction &&
+			performance.now() < previous.retryAt
+				? previous.targets
+				: undefined;
+		if (requested && targetSet && !hasMissingTarget(targetSet, requested, current)) return;
+
+		let nextRequested = requested;
+		if (!nextRequested) {
+			nextRequested = new Set<number>();
+			this.requestedFilmstripTargets.set(mediaId, {
+				media,
+				allowExtraction,
+				targets: nextRequested,
+				retryAt: Number.POSITIVE_INFINITY
+			});
+		}
+		if (targetSet) {
+			for (const index of targetSet) nextRequested.add(index);
+		}
+
+		filmstripCache
+			.getFilmstrip(media, {
+				targetFrameIndices: targetSet ? [...targetSet] : [],
+				allowExtraction
+			})
+			.catch((error: Error) => {
+				if (error instanceof DOMException && error.name === 'AbortError') return;
+				const failed = this.requestedFilmstripTargets.get(mediaId);
+				if (!failed || failed.targets !== nextRequested) return;
+				failed.retryAt = performance.now() + FILMSTRIP_RETRY_MS;
+				const existing = this.filmstrips[mediaId];
+				this.setFilmstripEntry(mediaId, {
+					frames: existing?.frames ?? [],
+					frameByIndex: existing?.frameByIndex ?? new Map(),
+					failed: true
+				});
+			});
 	}
 
 	/** Shared viewport span math for per-item tile computation. */
@@ -697,6 +708,11 @@ export class TimelineMediaTiles {
 			}
 			return;
 		}
+		const visibleAnimatedMedia = this.visibleAnimatedMedia();
+		this.subscribeAnimatedImages(visibleAnimatedMedia);
+	}
+
+	private visibleAnimatedMedia() {
 		const visibleAnimatedMedia = new Map<string, NonNullable<ReturnType<typeof mediaPool.get>>>();
 		for (const itemId of this.input.visibleItemIds()) {
 			const item = timelineStore.itemById.get(itemId);
@@ -706,6 +722,12 @@ export class TimelineMediaTiles {
 			// SAFETY: isAnimatedImageMedia just proved the entry exists.
 			visibleAnimatedMedia.set(item.mediaId, media!);
 		}
+		return visibleAnimatedMedia;
+	}
+
+	private subscribeAnimatedImages(
+		visibleAnimatedMedia: Map<string, NonNullable<ReturnType<typeof mediaPool.get>>>
+	) {
 		let removedAny = false;
 		const nextImages = { ...this.animatedImages };
 		for (const [mediaId, unsubscribe] of this.animatedImageUnsubscribers) {
@@ -727,8 +749,9 @@ export class TimelineMediaTiles {
 					})
 				);
 			}
+			const subscription = this.animatedImageUnsubscribers.get(mediaId);
 			void animatedImageCache.getAnimatedImage(media).catch(() => {
-				if (!this.animatedImageUnsubscribers.has(mediaId)) return;
+				if (this.animatedImageUnsubscribers.get(mediaId) !== subscription) return;
 				this.setAnimatedImageEntry(mediaId, { frames: null, failed: true });
 			});
 		}

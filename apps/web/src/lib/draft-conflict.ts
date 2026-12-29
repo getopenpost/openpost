@@ -43,8 +43,12 @@ interface DraftConflictMetadataInput {
 	changed_domains?: DraftConflictField;
 }
 
-function stringField(value: DraftConflictField): string | undefined {
-	return String(value) === value ? String(value) : undefined;
+function parseStringField(value: DraftConflictField): string | undefined {
+	return typeof value === 'string' ? value : undefined;
+}
+
+function isRevision(value: DraftConflictField): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 export function parseDraftConflict(value: unknown): DraftConflictProblem | null {
@@ -55,39 +59,39 @@ export function parseDraftConflict(value: unknown): DraftConflictProblem | null 
 	if (!problem.conflict || Object(problem.conflict) !== problem.conflict) return null;
 	// SAFETY: The conflict member is a non-null object and each returned field is checked below.
 	const conflict = problem.conflict as DraftConflictMetadataInput;
-	const aggregateID = stringField(conflict.aggregate_id);
-	const status = stringField(conflict.status);
+	const aggregateID = parseStringField(conflict.aggregate_id);
+	const status = parseStringField(conflict.status);
 	if (
 		(conflict.aggregate_type !== 'publication' && conflict.aggregate_type !== 'text_post') ||
 		!aggregateID ||
-		!Number.isFinite(conflict.expected_revision) ||
-		!Number.isFinite(conflict.current_revision) ||
+		!isRevision(conflict.expected_revision) ||
+		!isRevision(conflict.current_revision) ||
 		!status
 	) {
 		return null;
 	}
 	const changedDomains = Array.isArray(conflict.changed_domains)
 		? conflict.changed_domains
-				.map(stringField)
+				.map(parseStringField)
 				.filter((domain): domain is string => domain !== undefined)
 		: [];
 	const metadata: DraftConflictMetadata = {
 		aggregate_type: conflict.aggregate_type,
 		aggregate_id: aggregateID,
-		expected_revision: Number(conflict.expected_revision),
-		current_revision: Number(conflict.current_revision),
+		expected_revision: conflict.expected_revision,
+		current_revision: conflict.current_revision,
 		status,
 		changed_domains: changedDomains
 	};
-	const title = stringField(conflict.title);
-	const updatedAt = stringField(conflict.updated_at);
-	const changedByName = stringField(conflict.changed_by_name);
+	const title = parseStringField(conflict.title);
+	const updatedAt = parseStringField(conflict.updated_at);
+	const changedByName = parseStringField(conflict.changed_by_name);
 	if (title !== undefined) metadata.title = title;
 	if (updatedAt !== undefined) metadata.updated_at = updatedAt;
 	if (changedByName !== undefined) metadata.changed_by_name = changedByName;
 	return {
 		code: 'draft_revision_conflict',
-		detail: stringField(problem.detail) ?? 'This draft changed after the editor loaded it.',
+		detail: parseStringField(problem.detail) ?? 'This draft changed after the editor loaded it.',
 		conflict: metadata
 	};
 }

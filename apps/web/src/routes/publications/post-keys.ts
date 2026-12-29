@@ -20,14 +20,13 @@ export function focusedPost(): string {
  * post's own link. Returns the post `x` was pressed on.
  */
 export function handlePostKey(event: KeyboardEvent, root: HTMLElement): string {
+	if (event.defaultPrevented || event.isComposing) return '';
 	const target = event.target instanceof Element ? event.target : null;
 	const within = (selector: string) => Boolean(target?.closest(selector));
 	const current = target?.closest<HTMLElement>(POSTS);
-	if (event.key === 'x' && current && !event.metaKey && !event.ctrlKey && !event.altKey) {
-		return within('input, textarea, [role="menu"], [role="dialog"]')
-			? ''
-			: (current.dataset.postId ?? '');
-	}
+	if (current && !root.contains(current)) return '';
+	if (event.key === 'x' && current)
+		return canPick(event, within) ? (current.dataset.postId ?? '') : '';
 	const command = triageCommand(event, within);
 	if (command !== 'next' && command !== 'previous') return '';
 	// The arrows keep scrolling the page until a post is in hand.
@@ -40,4 +39,14 @@ export function handlePostKey(event: KeyboardEvent, root: HTMLElement): string {
 	next.focus({ preventScroll: true });
 	next.closest(POSTS)?.scrollIntoView({ block: 'nearest' });
 	return '';
+}
+
+function canPick(event: KeyboardEvent, within: (selector: string) => boolean) {
+	return (
+		!event.repeat &&
+		!event.metaKey &&
+		!event.ctrlKey &&
+		!event.altKey &&
+		!within('input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]')
+	);
 }

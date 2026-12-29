@@ -69,7 +69,7 @@
 </script>
 
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
@@ -94,6 +94,8 @@
 	} from '#lib/video-editor/timeline/fade-handles.ts';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import TimelineFloatingReadout from './timeline-floating-readout.svelte';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		item,
@@ -128,7 +130,6 @@
 		committed: boolean;
 		beforeSnapshot: ReturnType<typeof captureSnapshot>;
 		beforeItem: TimelineItem;
-		target: HTMLElement;
 	} | null = $state.raw(null);
 
 	let curveDrag: {
@@ -136,7 +137,6 @@
 		pointerId: number;
 		beforeSnapshot: ReturnType<typeof captureSnapshot>;
 		beforeItem: TimelineItem;
-		target: HTMLElement;
 	} | null = $state.raw(null);
 
 	const isAudio = $derived(supportsAudioFade(item));
@@ -394,20 +394,9 @@
 
 	function cleanupFadeDrag(): void {
 		if (!fadeDrag) return;
-		const completed = fadeDrag;
 		fadeDrag = null;
 		editing = null;
-		window.removeEventListener('pointermove', onFadePointerMove);
-		window.removeEventListener('pointerup', onFadePointerUp);
-		window.removeEventListener('pointercancel', onFadePointerCancel);
-		window.removeEventListener('keydown', onFadeKeyEscape);
-		completed.target.removeEventListener('lostpointercapture', onFadeLostCapture);
-		try {
-			if (completed.target.hasPointerCapture(completed.pointerId))
-				completed.target.releasePointerCapture(completed.pointerId);
-		} catch {
-			// synthetic events may not support capture
-		}
+		pointerDrag.cancel();
 	}
 
 	function restoreFade(handle: FadeHandle, beforeItem: TimelineItem): void {
@@ -469,22 +458,6 @@
 		finishFadeDrag(false);
 	}
 
-	function onFadePointerCancel(event: PointerEvent): void {
-		if (!fadeDrag || event.pointerId !== fadeDrag.pointerId) return;
-		finishFadeDrag(true);
-	}
-
-	function onFadeLostCapture(event: PointerEvent): void {
-		if (!fadeDrag || event.pointerId !== fadeDrag.pointerId) return;
-		finishFadeDrag(true);
-	}
-
-	function onFadeKeyEscape(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || !fadeDrag) return;
-		event.preventDefault();
-		finishFadeDrag(true);
-	}
-
 	function startFadePointerDown(
 		event: PointerEvent & { currentTarget: HTMLButtonElement },
 		handle: FadeHandle
@@ -492,7 +465,6 @@
 		if (event.button !== 0 || !canInteract || fadeDrag || curveDrag) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const target = event.currentTarget;
 		const before = captureSnapshot();
 		const beforeItem = timelineStore.itemById.get(item.id);
 		if (!beforeItem) return;
@@ -502,21 +474,15 @@
 			startClientX: event.clientX,
 			committed: false,
 			beforeSnapshot: before,
-			beforeItem: { ...beforeItem },
-			target
+			beforeItem: { ...beforeItem }
 		};
 		editing = handle;
 		hoveredFade = handle;
-		try {
-			target.setPointerCapture(event.pointerId);
-		} catch {
-			// ignore
-		}
-		target.addEventListener('lostpointercapture', onFadeLostCapture);
-		window.addEventListener('pointermove', onFadePointerMove);
-		window.addEventListener('pointerup', onFadePointerUp);
-		window.addEventListener('pointercancel', onFadePointerCancel);
-		window.addEventListener('keydown', onFadeKeyEscape);
+		pointerDrag.start(event, {
+			move: onFadePointerMove,
+			commit: onFadePointerUp,
+			cancel: () => finishFadeDrag(true)
+		});
 	}
 
 	function commitCurve(handle: FadeHandle, curve: number, curveX: number): void {
@@ -571,20 +537,9 @@
 
 	function cleanupCurveDrag(): void {
 		if (!curveDrag) return;
-		const completed = curveDrag;
 		curveDrag = null;
 		curveEditing = null;
-		window.removeEventListener('pointermove', onCurvePointerMove);
-		window.removeEventListener('pointerup', onCurvePointerUp);
-		window.removeEventListener('pointercancel', onCurvePointerCancel);
-		window.removeEventListener('keydown', onCurveKeyEscape);
-		completed.target.removeEventListener('lostpointercapture', onCurveLostCapture);
-		try {
-			if (completed.target.hasPointerCapture(completed.pointerId))
-				completed.target.releasePointerCapture(completed.pointerId);
-		} catch {
-			// ignore
-		}
+		pointerDrag.cancel();
 	}
 
 	function restoreCurve(handle: FadeHandle, beforeItem: TimelineItem): void {
@@ -628,22 +583,6 @@
 		finishCurveDrag(false);
 	}
 
-	function onCurvePointerCancel(event: PointerEvent): void {
-		if (!curveDrag || event.pointerId !== curveDrag.pointerId) return;
-		finishCurveDrag(true);
-	}
-
-	function onCurveLostCapture(event: PointerEvent): void {
-		if (!curveDrag || event.pointerId !== curveDrag.pointerId) return;
-		finishCurveDrag(true);
-	}
-
-	function onCurveKeyEscape(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || !curveDrag) return;
-		event.preventDefault();
-		finishCurveDrag(true);
-	}
-
 	function startCurvePointerDown(
 		event: PointerEvent & { currentTarget: HTMLButtonElement },
 		handle: FadeHandle
@@ -653,7 +592,6 @@
 		if (ratio <= 0) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const target = event.currentTarget;
 		const before = captureSnapshot();
 		const beforeItem = timelineStore.itemById.get(item.id);
 		if (!beforeItem) return;
@@ -661,21 +599,15 @@
 			handle,
 			pointerId: event.pointerId,
 			beforeSnapshot: before,
-			beforeItem: { ...beforeItem },
-			target
+			beforeItem: { ...beforeItem }
 		};
 		curveEditing = handle;
 		hoveredCurve = handle;
-		try {
-			target.setPointerCapture(event.pointerId);
-		} catch {
-			// ignore
-		}
-		target.addEventListener('lostpointercapture', onCurveLostCapture);
-		window.addEventListener('pointermove', onCurvePointerMove);
-		window.addEventListener('pointerup', onCurvePointerUp);
-		window.addEventListener('pointercancel', onCurvePointerCancel);
-		window.addEventListener('keydown', onCurveKeyEscape);
+		pointerDrag.start(event, {
+			move: onCurvePointerMove,
+			commit: onCurvePointerUp,
+			cancel: () => finishCurveDrag(true)
+		});
 		const next = computeCurve(event.clientX, event.clientY, handle);
 		commitCurve(handle, next.curve, next.curveX);
 	}
@@ -756,17 +688,6 @@
 		if (curveDrag) finishCurveDrag(true);
 	});
 
-	onDestroy(() => {
-		if (fadeDrag) {
-			restoreFade(fadeDrag.handle, fadeDrag.beforeItem);
-			cleanupFadeDrag();
-		}
-		if (curveDrag) {
-			restoreCurve(curveDrag.handle, curveDrag.beforeItem);
-			cleanupCurveDrag();
-		}
-	});
-
 	const handleTop = '-2px';
 	// Dead zone before a fade press becomes a fade drag (Kdenlive pattern): a press
 	// that never travels stays a no-op instead of stamping a fade under the cursor.
@@ -781,9 +702,9 @@
 		class="pointer-events-none absolute inset-0"
 	>
 		{#if isAudio}
-			<span class="sr-only" id={curveKeyboardHelpId}
-				>{m.video_editor_audio_fade_curve_keyboard()}</span
-			>
+			<span class="sr-only" id={curveKeyboardHelpId}>
+				{m.video_editor_audio_fade_curve_keyboard()}
+			</span>
 		{/if}
 		<!-- Envelope paths: always visible, not density-controlled -->
 		<svg

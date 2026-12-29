@@ -47,3 +47,17 @@ describe('parseDraftConflict', () => {
 		).toBeNull();
 	});
 });
+
+it('ignores malformed fields without coercing JSON objects and rejects fractional revisions', () => {
+	const conflict = {
+		aggregate_type: 'publication',
+		aggregate_id: 'one',
+		status: 'draft',
+		expected_revision: 1,
+		current_revision: 2,
+		changed_domains: [{ toString: null }, 'media']
+	};
+	const code = 'draft_revision_conflict';
+	expect(parseDraftConflict({ code, conflict })?.conflict.changed_domains).toEqual(['media']);
+	expect(parseDraftConflict({ code, conflict: { ...conflict, current_revision: 2.5 } })).toBeNull();
+});

@@ -270,3 +270,44 @@ it('keeps unmeasured numbers out of a profile instead of calling them zero', () 
 		[0.5, 1]
 	]);
 });
+
+it('ignores malformed readings while preserving the full range of out-of-order days', () => {
+	const points = {
+		visibility: [
+			trends.visibility[1],
+			{ date: '2026-03-29', value: Infinity, items: [item('a', 'x', NaN)] },
+			trends.visibility[0]
+		]
+	};
+	const days = dailyValues('visibility', points, String);
+	expect(days.map(({ value, measured }) => [value, measured])).toEqual([
+		[60, true],
+		[0, false],
+		[27, true]
+	]);
+	expect(accountDays('visibility', points, days).get('a')).toEqual([45, 0, 27]);
+});
+
+it('falls back to individual days for an invalid bucket size and skips nonfinite samples', () => {
+	const result = networkChart(threeDays, new Map([['a', [1, NaN, -2]]]), () => 'x', {
+		step: 0,
+		formatRange: runs,
+		otherLabel: 'Other',
+		whole: { label: 'Views', color: 'ink' }
+	});
+	expect(result.bars.map(({ values }) => values)).toEqual([[1], [0], [-2]]);
+});
+
+it('scales large profile lists without spreading arguments or poisoning valid values', () => {
+	const profile = {
+		platform: 'x',
+		visibility: 10,
+		engagement: null,
+		rate: null,
+		gained: null,
+		growth: null
+	};
+	const profiles = Array.from({ length: 140000 }, () => profile);
+	profiles[0] = { ...profile, visibility: Infinity };
+	expect(profileShares(profiles, ['visibility']).slice(0, 2)).toEqual([[0], [1]]);
+});

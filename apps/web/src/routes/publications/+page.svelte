@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -20,6 +20,7 @@
 	import ListSearch from '#lib/components/list-search.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
+	import { formatCompactCount } from '#lib/format-number.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { isPublicationListTab, publicationView } from '#lib/stores/publication-view.svelte.ts';
@@ -60,8 +61,11 @@
 	// Someone who picked a tab during this visit stays on it, even when it is empty.
 	let tabChosen = $state(false);
 	let landingTab = $state<ActivityTab>();
-	let lastBucketCounts = $state<ActivityBucketCounts>();
-	let searchQuery = $state('');
+	let lastBucketCounts = $state.raw<ActivityBucketCounts>();
+	let searchQuery = $derived.by(() => {
+		void workspaceId;
+		return '';
+	});
 	let now = $state(Date.now());
 	let listRoot = $state<HTMLElement>();
 
@@ -69,6 +73,8 @@
 	const searchTerm = $derived(searchQuery.trim());
 	const selection = new DraftSelection();
 	const commands = new PostCommands((post) => goingOut.follow(post));
+
+	onDestroy(() => commands.reset());
 
 	onMount(() => {
 		const clock = setInterval(() => (now = Date.now()), 15_000);
@@ -189,7 +195,7 @@
 	// Nothing written yet: the tabs and search have nothing behind them. Counts can trail the
 	// list, so a post that is already here always wins.
 	const noPosts = $derived(
-		loaded.length === 0 && Object.values(tabCounts).every((count) => count === 0)
+		!searchTerm && loaded.length === 0 && Object.values(tabCounts).every((count) => count === 0)
 	);
 	const gridPosts = $derived(
 		activeTab === 'scheduled'
@@ -229,7 +235,7 @@
 
 	function refresh() {
 		void postsQuery.refetch();
-		void accountsQuery.refetch();
+		if (!isConfinedApprover(workspaceCtx.currentWorkspace)) void accountsQuery.refetch();
 	}
 
 	async function keepFocus(id: string) {
@@ -281,7 +287,9 @@
 	<TabsTrigger {value} aria-label={label}>
 		{label}
 		{#if count && value !== 'published'}
-			<span class="font-normal text-muted-foreground tabular-nums" aria-hidden="true">{count}</span>
+			<span class="font-normal text-muted-foreground tabular-nums" aria-hidden="true">
+				{formatCompactCount(count)}
+			</span>
 		{/if}
 	</TabsTrigger>
 {/snippet}
@@ -340,15 +348,15 @@
 					class="gap-1.5"
 					href={resolve('settings') + '?tab=schedule#posting-schedule'}
 				>
-					<ThemeIcon role="time" class="size-4" /><span class="max-sm:sr-only"
-						>{m.settings_posting_schedule()}</span
-					>
+					<ThemeIcon role="time" class="size-4" /><span class="max-sm:sr-only">
+						{m.settings_posting_schedule()}
+					</span>
 				</Button>
 			{:else if activeTab === 'drafts' && commands.canEdit && loaded.length > 0 && !selection.active}
 				<Button variant="ghost" size="sm" class="gap-1.5" onclick={() => (selection.active = true)}>
-					<ThemeIcon role="check" class="size-4" /><span class="max-sm:sr-only"
-						>{m.batch_select()}</span
-					>
+					<ThemeIcon role="check" class="size-4" /><span class="max-sm:sr-only">
+						{m.batch_select()}
+					</span>
 				</Button>
 			{/if}
 		{/snippet}
@@ -391,8 +399,10 @@
 						variant="outline"
 						size="sm"
 						disabled={postsQuery.isFetching}
-						onclick={() => void postsQuery.fetchNextPage()}>{m.common_load_more()}</Button
+						onclick={() => void postsQuery.fetchNextPage()}
 					>
+						{m.common_load_more()}
+					</Button>
 				</div>
 			{/if}
 			{#if activeTab === 'failed'}<FailedJobs {workspaceId} />{/if}

@@ -22,7 +22,26 @@ import {
 	queryMutationSessionIsCurrent,
 	type QueryMutationSession
 } from '#lib/query/authorization-boundary.ts';
+import { triageCommand } from '#lib/inbox-triage.ts';
 import { formatRelativeTime } from '#lib/relative-time.ts';
+
+export function inboxCommand(event: KeyboardEvent) {
+	const target = event.target;
+	if (target instanceof HTMLElement && target.isContentEditable) return null;
+	if (
+		target instanceof Element &&
+		target.closest(
+			'[role="textbox"], [role="combobox"], [role="radiogroup"], [role="tablist"], dialog'
+		)
+	)
+		return null;
+	const command = triageCommand(
+		event,
+		(selector) => target instanceof Element && Boolean(target.closest(selector))
+	);
+	if (event.repeat && command !== 'next' && command !== 'previous') return null;
+	return command;
+}
 
 export const initialInboxFilters = {
 	platform: '',
@@ -299,13 +318,13 @@ export function inboxViewGuard(workspaceId: () => string, viewKey: () => string)
 				viewKey: viewKey()
 			};
 		},
-		isCurrent(view: InboxView) {
+		isMounted(view: InboxView) {
 			return (
-				mounted &&
-				view.workspaceID === workspaceId() &&
-				view.viewKey === viewKey() &&
-				queryMutationSessionIsCurrent(view.session)
+				mounted && view.workspaceID === workspaceId() && queryMutationSessionIsCurrent(view.session)
 			);
+		},
+		isCurrent(view: InboxView) {
+			return this.isMounted(view) && view.viewKey === viewKey();
 		}
 	};
 }

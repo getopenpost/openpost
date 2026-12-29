@@ -38,17 +38,13 @@ export function closeLayersOnBack(): void {
 	/** The document is being replaced. Moving through history now would cancel that load. */
 	let leaving = false;
 	let position: number | undefined;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-
 	const entries = () => page.state.layers ?? 0;
-	const settle = () => {
-		clearTimeout(timer);
-		timer = setTimeout(reconcile, SETTLE);
-	};
+	const updates = new LayerHistoryUpdates(reconcile);
+	const settle = () => updates.schedule();
 
 	function leave() {
 		leaving = true;
-		clearTimeout(timer);
+		updates.cancel();
 	}
 
 	function travel(delta: number) {
@@ -57,7 +53,7 @@ export function closeLayersOnBack(): void {
 	}
 
 	async function reconcile() {
-		if (!started || navigating || travelling || leaving) return;
+		if (!started || navigating || travelling || leaving) return false;
 		const from = position;
 		const here = historyPosition();
 		position = here?.index;
@@ -74,10 +70,11 @@ export function closeLayersOnBack(): void {
 				state: { ...page.state, layers: entries() + 1 },
 				shallow: true,
 				persistState: true
-			}).catch(() => {});
+			});
 			position = historyPosition()?.index;
-			settle();
+			return true;
 		}
+		return false;
 	}
 
 	provideBackToClose({
@@ -137,7 +134,7 @@ export function closeLayersOnBack(): void {
 			window.removeEventListener('beforeunload', leave);
 			window.removeEventListener('pagehide', leave);
 			window.removeEventListener('pageshow', onPageShow);
-			clearTimeout(timer);
+			updates.dispose();
 		};
 	});
 
@@ -164,5 +161,42 @@ export function closeLayersOnBack(): void {
 			}
 		}
 		settle();
+	}
+}
+
+// A successful shallow push may leave another open layer needing an entry.
+export class LayerHistoryUpdates {
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	private running = false;
+	private disposed = false;
+	// Explicit scheduling or cancellation during a push wins over its result.
+	private followUp: boolean | undefined;
+
+	constructor(private readonly reconcile: () => Promise<boolean>) {}
+
+	schedule() {
+		if (this.disposed) return;
+		if (this.running) {
+			this.followUp = true;
+			return;
+		}
+		clearTimeout(this.timer);
+		this.timer = setTimeout(async () => {
+			this.running = true;
+			this.followUp = undefined;
+			const more = await this.reconcile().catch(() => false);
+			this.running = false;
+			if (this.followUp ?? more) this.schedule();
+		}, SETTLE);
+	}
+
+	cancel() {
+		clearTimeout(this.timer);
+		this.followUp = false;
+	}
+
+	dispose() {
+		this.disposed = true;
+		this.cancel();
 	}
 }

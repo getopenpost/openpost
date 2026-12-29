@@ -47,8 +47,9 @@ export function failureGroups(posts: readonly PostItem[], now: number): FailureG
 				reason: destination.error_message ?? '',
 				items: []
 			};
-			const item = group.items.find((entry) => entry.post.id === post.id);
-			if (item) item.destinations.push(destination);
+			// Destinations for a post arrive together, so only the last entry can match.
+			const item = group.items.at(-1);
+			if (item?.post.id === post.id) item.destinations.push(destination);
 			else group.items.push({ post, destinations: [destination] });
 			groups.set(key, group);
 		}

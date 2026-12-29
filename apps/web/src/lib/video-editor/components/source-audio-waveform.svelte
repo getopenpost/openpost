@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { onDestroy } from 'svelte';
 	import { devicePixelRatio } from 'svelte/reactivity/window';
 	import { m } from '#lib/paraglide/messages.js';
@@ -14,6 +15,8 @@
 		sourceWaveformSeekTime,
 		formatSourceWaveformTime
 	} from '#lib/video-editor/preview/source-audio-waveform.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		media,
@@ -109,7 +112,8 @@
 	}
 
 	$effect(() => {
-		if (!canvas || !overview || !detail || width <= 0 || height <= 0) return;
+		if (!canvas || !overview || !detail || width <= 0 || height <= 0 || !(durationSeconds > 0))
+			return;
 		const context = prepareCanvas(canvas);
 		if (!context) return;
 		const token = themeTokens(canvas);
@@ -187,16 +191,9 @@
 	}
 
 	function pointerDown(event: PointerEvent): void {
-		if (!(event.currentTarget instanceof HTMLDivElement)) return;
+		if (event.button !== 0 || !(durationSeconds > 0)) return;
 		event.preventDefault();
-		event.currentTarget.setPointerCapture(event.pointerId);
-		seekFromPointer(event);
-	}
-
-	function pointerMove(event: PointerEvent): void {
-		if (!(event.currentTarget instanceof HTMLDivElement)) return;
-		if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-		event.preventDefault();
+		pointerDrag.start(event, { move: seekFromPointer });
 		seekFromPointer(event);
 	}
 
@@ -230,7 +227,6 @@
 	aria-valuenow={Math.max(0, Math.min(durationSeconds, currentTimeSeconds))}
 	aria-valuetext={formatSourceWaveformTime(currentTimeSeconds)}
 	onpointerdown={pointerDown}
-	onpointermove={pointerMove}
 	onkeydown={keydown}
 >
 	{#if waveform}

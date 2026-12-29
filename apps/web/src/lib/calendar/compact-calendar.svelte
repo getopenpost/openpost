@@ -39,10 +39,20 @@
 	let dates = $state<HTMLElement>();
 	let swipe: { id: number; x: number; y: number; at: number; moving: boolean } | null = null;
 	let swiped = false;
+	let settling: Animation | undefined;
+
+	function cancelSwipe() {
+		settling?.cancel();
+		swiped = Boolean(swipe?.moving);
+		swipe = null;
+		if (dates) dates.style.transform = '';
+	}
 
 	function swipeStart(event: PointerEvent) {
-		if (event.pointerType === 'mouse' || !event.isPrimary) return;
+		if (!event.isPrimary) return;
+		cancelSwipe();
 		swiped = false;
+		if (event.pointerType === 'mouse') return;
 		swipe = {
 			id: event.pointerId,
 			x: event.clientX,
@@ -75,7 +85,7 @@
 		const rtl = getComputedStyle(dates).direction === 'rtl';
 		if (turn) onpage(x < 0 !== rtl ? 1 : -1);
 		if (reducedMotion()) return;
-		dates.animate(
+		settling = dates.animate(
 			[
 				{ transform: `translateX(${turn ? -Math.sign(x) * 40 : x}px)`, opacity: turn ? 0 : 1 },
 				{ transform: 'none', opacity: 1 }
@@ -85,13 +95,20 @@
 	}
 </script>
 
+<svelte:window
+	onblur={cancelSwipe}
+	onkeydown={(event) => {
+		if (event.key === 'Escape' && swipe) cancelSwipe();
+	}}
+/>
+
 <section class="grid min-w-0 gap-4" aria-label={label}>
 	<div data-testid="calendar-date-picker" class="overflow-hidden">
 		<div class="grid grid-cols-7" aria-hidden="true">
 			{#each days.slice(0, 7) as day (day.key)}
-				<span class="pb-1 text-center text-xs font-medium text-muted-foreground"
-					>{formatDay(day.date, { weekday: 'short' })}</span
-				>
+				<span class="pb-1 text-center text-xs font-medium text-muted-foreground">
+					{formatDay(day.date, { weekday: 'short' })}
+				</span>
 			{/each}
 		</div>
 		<div
@@ -101,9 +118,14 @@
 			onpointerdown={swipeStart}
 			onpointermove={swipeMove}
 			onpointerup={swipeEnd}
-			onpointercancel={swipeEnd}
+			onpointercancel={(event) => {
+				if (event.pointerId === swipe?.id) cancelSwipe();
+			}}
+			onlostpointercapture={(event) => {
+				if (event.target === dates && event.pointerId === swipe?.id) cancelSwipe();
+			}}
 			onclickcapture={(event) => {
-				if (swiped) event.stopPropagation();
+				if (swiped && event.detail) event.stopPropagation();
 				swiped = false;
 			}}
 		>
@@ -129,10 +151,11 @@
 						{/each}
 						{#if notes.length && items.length < 3}<i data-state="draft"></i>{/if}
 					</span>
-					<span class="sr-only" id={`calendar-date-count-${day.key}`}
-						>{postCount(items.length)}{#if notes.length}
-							· {m.scratchpad_calendar_items({ count: notes.length })}{/if}</span
-					>
+					<span class="sr-only" id={`calendar-date-count-${day.key}`}>
+						{postCount(items.length)}{#if notes.length}
+							· {m.scratchpad_calendar_items({ count: notes.length })}
+						{/if}
+					</span>
 				</button>
 			{/each}
 		</div>
@@ -142,8 +165,8 @@
 		data-calendar-agenda-day={selected.key}
 		aria-label={longDay(selected)}
 	>
-		<div class="flex min-h-11 items-center justify-between gap-3">
-			<h2 class="min-w-0 text-base font-semibold">{longDay(selected)}</h2>
+		<div class="flex min-h-11 flex-wrap items-center justify-between gap-3">
+			<h2 class="min-w-0 text-base font-semibold wrap-anywhere">{longDay(selected)}</h2>
 			{#if view.canCreate && !selected.past}
 				<Button
 					variant="outline"

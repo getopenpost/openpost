@@ -41,12 +41,14 @@
 	}
 	.post-section[data-empty] {
 		flex-direction: row;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 0.25rem 0.75rem;
 		padding-block: 0.25rem;
 	}
 	.post-section-name {
 		display: flex;
+		max-width: 100%;
 		flex-shrink: 0;
 		flex-wrap: wrap;
 		align-items: baseline;

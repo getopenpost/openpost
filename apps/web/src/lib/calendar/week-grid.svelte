@@ -98,29 +98,31 @@
 							date: longDay(day)
 						})}
 						onclick={(event) => openDay(event, day)}
-						>{formatDay(day.date, { weekday: 'short' })}<span>{day.date.day}</span></button
 					>
+						{formatDay(day.date, { weekday: 'short' })}<span>{day.date.day}</span>
+					</button>
 					{#if planned}
 						<button
 							type="button"
 							class="add"
 							aria-pressed={!off}
 							aria-label={m.plan_use_day({ date: longDay(day) })}
-							title={off ? m.plan_day_use() : m.plan_day_skip()}
 							onclick={() =>
 								view.plan?.weekdayOn(day)
 									? view.plan.toggleDay(day)
 									: view.plan?.toggleWeekday(day)}
-							><ThemeIcon role={off ? 'add' : 'close'} class="size-4" /></button
 						>
+							<ThemeIcon role={off ? 'add' : 'close'} class="size-4" />
+						</button>
 					{:else if view.canCreate && !day.past}
 						<button
 							type="button"
 							class="add"
 							aria-label={`${m.common_create_post()} ${longDay(day)}`}
 							onclick={() => view.create(day, view.slotsOn(day)[0])}
-							><ThemeIcon role="add" class="size-4" /></button
 						>
+							<ThemeIcon role="add" class="size-4" />
+						</button>
 					{/if}
 				</div>
 				<DayNote {view} notes={notes.slice(0, 1)} more={Math.max(0, notes.length - 1)} />
@@ -188,11 +190,12 @@
 											idea: offer.words
 										})}
 										onclick={(event) => view.useOffer(offer, event.currentTarget)}
-										><ThemeIcon
+									>
+										<ThemeIcon
 											role={offer.kind === 'note' ? 'idea' : 'repeat'}
 											class="size-3.5 shrink-0"
-										/><span class="truncate" dir="auto">{offer.words}</span></button
-									>
+										/><span class="truncate" dir="auto">{offer.words}</span>
+									</button>
 								{:else}
 									<button
 										type="button"
@@ -202,9 +205,9 @@
 										aria-haspopup="menu"
 										aria-label={`${m.compose_schedule_free_slot()} ${longDay(day)} ${formatWallClockTime(slot)}`}
 										onclick={(event) => fill(event, day, slot)}
-										><ThemeIcon role="add" class="size-3" /><span>{formatWallClockTime(slot)}</span
-										></button
 									>
+										<ThemeIcon role="add" class="size-3" /><span>{formatWallClockTime(slot)}</span>
+									</button>
 								{/if}
 							{/if}
 						{/each}
@@ -217,8 +220,11 @@
 							style:inset-inline-start={`calc(${(lane / lanes) * 100}% + 2px)`}
 							style:width={`calc(${100 / lanes}% - 4px)`}
 						>
-							{#if isGhost(entry)}<MoveGhost target={entry.target} />
-							{:else}<PostButton {view} item={entry} variant="card" week class="h-full" />{/if}
+							{#if isGhost(entry)}
+								<MoveGhost target={entry.target} />
+							{:else}
+								<PostButton {view} item={entry} variant="card" week class="h-full" />
+							{/if}
 						</div>
 					{/each}
 					{#each folds as { top, hidden, lanes } (top)}
@@ -235,11 +241,11 @@
 								date: longDay(day)
 							})}
 							onclick={(event) => openDay(event, day)}
-							>{#if failed}<PostStateMark
-									state="failed"
-									class="me-1 inline size-3 align-[-1px]"
-								/>{/if}<span>{m.scratchpad_more_day({ count: hidden.length })}</span></button
 						>
+							{#if failed}
+								<PostStateMark state="failed" class="me-1 inline size-3 align-[-1px]" />
+							{/if}<span>{m.scratchpad_more_day({ count: hidden.length })}</span>
+						</button>
 					{/each}
 					{#if day.today}
 						<div

@@ -1,5 +1,6 @@
 <!-- Multi-item transform gizmo and compact canvas alignment controls. -->
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { onDestroy } from 'svelte';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { resolvedTransformForItem } from '#lib/video-editor/timeline/animated-properties.ts';
@@ -30,6 +31,8 @@
 		GroupTransformState,
 		Point
 	} from '#lib/video-editor/preview/group-transform.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	type GestureMode = 'move' | 'scale' | 'rotate';
 	interface PointerSample {
@@ -244,13 +247,6 @@
 		if (animationFrame === null) animationFrame = requestAnimationFrame(flushPointerSample);
 	}
 
-	function removeGestureListeners(): void {
-		window.removeEventListener('pointermove', pointerMove);
-		window.removeEventListener('pointerup', pointerUp);
-		window.removeEventListener('pointercancel', cancelGesture);
-		window.removeEventListener('keydown', gestureKeydown);
-	}
-
 	function clearGesture(): void {
 		if (animationFrame !== null) cancelAnimationFrame(animationFrame);
 		animationFrame = null;
@@ -258,7 +254,7 @@
 		gesture = null;
 		snapLines = [];
 		setDraft(null);
-		removeGestureListeners();
+		pointerDrag.cancel();
 	}
 
 	function selectItemAt(point: Point, transforms: ReadonlyMap<string, GroupTransform>): void {
@@ -289,12 +285,6 @@
 		clearGesture();
 	}
 
-	function gestureKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		cancelGesture();
-	}
-
 	function startGesture(event: PointerEvent, mode: GestureMode): void {
 		if (event.button !== 0 || gesture) return;
 		event.preventDefault();
@@ -307,10 +297,7 @@
 			moved: false,
 			latest: null
 		};
-		window.addEventListener('pointermove', pointerMove, { passive: false });
-		window.addEventListener('pointerup', pointerUp);
-		window.addEventListener('pointercancel', cancelGesture);
-		window.addEventListener('keydown', gestureKeydown);
+		pointerDrag.start(event, { move: pointerMove, commit: pointerUp, cancel: cancelGesture });
 	}
 
 	function commitImmediate(transforms: ReadonlyMap<string, GroupTransform>): void {

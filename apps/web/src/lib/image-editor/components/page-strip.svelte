@@ -97,6 +97,8 @@
 	}
 
 	function cancelReorder() {
+		endPageDrag();
+		externalDropPageID = '';
 		if (keyboardDraggingID) reorderAnnouncement = m.interaction_reorder_cancelled();
 		keyboardDraggingID = '';
 		previewOrder = null;
@@ -264,7 +266,12 @@
 	}
 </script>
 
-<svelte:window onblur={() => cancelReorder()} />
+<svelte:window onblur={cancelReorder} oncontextmenu={cancelReorder} />
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) cancelReorder();
+	}}
+/>
 
 <div class="flex size-full flex-col border-t bg-background" data-testid="image-editor-page-strip">
 	{#snippet pageGrid()}
@@ -333,9 +340,9 @@
 											<span
 												class="flex w-full shrink-0 items-center gap-1 border-t px-2 py-0.5 text-xs leading-4"
 											>
-												<span class="shrink-0 font-medium text-muted-foreground tabular-nums"
-													>{index + 1}</span
-												>
+												<span class="shrink-0 font-medium text-muted-foreground tabular-nums">
+													{index + 1}
+												</span>
 												<span class="min-w-0 flex-1 truncate">{pageTitle}</span>
 											</span>
 										</button>
@@ -391,9 +398,9 @@
 				<ThemeIcon role={expanded ? 'chevron-down' : 'chevron-up'} />
 			</Button>
 			<span class="text-sm font-semibold text-foreground">{m.image_editor_pages()}</span>
-			<span class="text-xs text-muted-foreground tabular-nums"
-				>{editor.document?.pages.length ?? 0}</span
-			>
+			<span class="text-xs text-muted-foreground tabular-nums">
+				{editor.document?.pages.length ?? 0}
+			</span>
 			{#if editingPageID === editor.activePageID}
 				<Input
 					size="xs"
@@ -428,8 +435,10 @@
 								variant="ghost"
 								size="icon-xs"
 								class="size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-								aria-label={m.common_more_actions()}><ThemeIcon role="more-horizontal" /></Button
+								aria-label={m.common_more_actions()}
 							>
+								<ThemeIcon role="more-horizontal" />
+							</Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-56" onCloseAutoFocus={keepRenaming}>
@@ -459,8 +468,10 @@
 		>
 			<span
 				class="min-w-0 flex-1 truncate text-center font-mono text-xs text-muted-foreground tabular-nums"
-				role="status">{activeIndex + 1}/{pages.length}</span
+				role="status"
 			>
+				{activeIndex + 1}/{pages.length}
+			</span>
 			{#if !compact}
 				{@render pageActions('size-6 [@media(pointer:coarse)]:size-11')}
 			{/if}
@@ -484,9 +495,9 @@
 {/if}
 
 <span id={hintID} class="sr-only">{m.interaction_reorder_hint()}</span>
-<span class="sr-only" role="status" aria-live="polite" aria-atomic="true"
-	>{reorderAnnouncement}</span
->
+<span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+	{reorderAnnouncement}
+</span>
 
 <style>
 	.page-grabbed {

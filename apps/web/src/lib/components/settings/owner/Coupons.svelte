@@ -93,6 +93,8 @@
 </script>
 
 <div class="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
+	{#if error}<InlineNotice tone="error" message={error} />{/if}
+	{#if outcome}<p role="status">{outcome}</p>{/if}
 	{#if list.isError}
 		<InlineNotice tone="error" message={m.owner_billing_unavailable()}>
 			{#snippet actions()}<Button variant="outline" onclick={refresh}>{m.common_retry()}</Button
@@ -114,8 +116,6 @@
 				</div>
 			{/if}
 		</div>
-		{#if error}<InlineNotice tone="error" message={error} />{/if}
-		{#if outcome}<p role="status">{outcome}</p>{/if}
 		{#if list.data.pending?.length}
 			<InlineNotice
 				tone="warning"

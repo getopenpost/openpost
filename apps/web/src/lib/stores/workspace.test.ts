@@ -634,6 +634,93 @@ describe('workspace settings state', () => {
 		).not.toMatchObject({ name: 'Late server save' });
 	});
 
+	it('keeps edits made during a save and discards to the confirmed values', async () => {
+		mocks.get.mockResolvedValueOnce({ data: settings('Europe/Lisbon'), error: null });
+		const save = deferred<{ error: null }>();
+		mocks.patch.mockReturnValueOnce(save.promise);
+		const context = new WorkspaceContext(true);
+		context.workspaces = [workspaceA];
+		await context.setWorkspace(workspaceA);
+		context.settings.name = '  Studio  ';
+		context.settings.slot_start_hour = 8;
+		const pending = context.saveSettings({
+			name: 'Studio',
+			slot_start_hour: 8,
+			timezone: 'Europe/Paris',
+			allow_review_links: true
+		});
+		context.settings.name = 'Studio Lisbon';
+		context.settings.slot_start_hour = 6;
+		save.resolve({ error: null });
+		await pending;
+
+		expect(context.settings).toMatchObject({
+			name: 'Studio Lisbon',
+			slot_start_hour: 6,
+			timezone: 'Europe/Paris',
+			allow_review_links: true
+		});
+		expect(context.settingsDirty).toBe(true);
+		expect(context.currentWorkspace?.name).toBe('Studio');
+		expect(context.workspaces[0].name).toBe('Studio');
+		expect(
+			queryClient.getQueryData(openPostBootstrapQueryKeys.workspaceSettings(workspaceA.id))
+		).toMatchObject({ name: 'Studio', slot_start_hour: 8 });
+		context.discardSettings();
+		expect(context.settings).toMatchObject({ name: 'Studio', slot_start_hour: 8 });
+		expect(context.settingsDirty).toBe(false);
+	});
+
+	it('reconciles overlapping saves per field even when a workspace switch is declined', async () => {
+		mocks.get.mockResolvedValueOnce({ data: settings('Europe/Lisbon'), error: null });
+		const first = deferred<{ error: null }>();
+		mocks.patch.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ error: null });
+		const context = new WorkspaceContext(true);
+		await context.setWorkspace(workspaceA);
+		context.registerWorkspaceSwitchGuard(() => false);
+		const pending = context.saveSettings({ name: 'First', week_start: 0 });
+		await context.saveSettings({ name: 'Second' });
+		expect(await context.setWorkspace(workspaceB)).toBe(false);
+		first.resolve({ error: null });
+		await pending;
+		expect(context.settings).toMatchObject({ name: 'Second', week_start: 0 });
+		expect(context.settingsDirty).toBe(false);
+	});
+
+	it('does not let a refresh started before a confirmed save overwrite it', async () => {
+		const refresh = deferred<{ data: ReturnType<typeof settings>; error: null }>();
+		mocks.get
+			.mockResolvedValueOnce({ data: settings('Europe/Lisbon'), error: null })
+			.mockReturnValueOnce(refresh.promise);
+		mocks.patch.mockResolvedValueOnce({ error: null });
+		const context = new WorkspaceContext(true);
+		await context.setWorkspace(workspaceA);
+		const queryKey = openPostBootstrapQueryKeys.workspaceSettings(workspaceA.id);
+		await queryClient.invalidateQueries({ queryKey });
+		const loading = context.loadSettings();
+		await context.saveSettings({ timezone: 'Europe/Paris' });
+		refresh.resolve({ data: settings('Europe/Lisbon'), error: null });
+		await loading;
+		expect(context.settings.timezone).toBe('Europe/Paris');
+		expect(context.settingsReady).toBe(true);
+		expect(queryClient.getQueryData(queryKey)).toMatchObject({ timezone: 'Europe/Paris' });
+	});
+
+	it('ignores a pending save if the same workspace becomes SSO locked', async () => {
+		mocks.get.mockResolvedValueOnce({ data: settings('Europe/Lisbon'), error: null });
+		const save = deferred<{ error: null }>();
+		mocks.patch.mockReturnValueOnce(save.promise);
+		const context = new WorkspaceContext(true);
+		await context.setWorkspace(workspaceA);
+		const pending = context.saveSettings({ name: 'Private name' });
+		await context.setWorkspace({ ...workspaceA, sso_required: true, sso_authenticated: false });
+		save.resolve({ error: null });
+		await pending;
+		expect(context.currentWorkspace?.name).toBe(workspaceA.name);
+		expect(context.settings.name).toBe('');
+		expect(context.settingsReady).toBe(false);
+	});
+
 	it('tracks settingsDirty accurately across edits, reverts, discard, and save', async () => {
 		mocks.get.mockResolvedValueOnce({
 			data: settings('Europe/Lisbon'),

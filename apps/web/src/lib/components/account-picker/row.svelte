@@ -61,7 +61,7 @@
 	const checkboxLabel = $derived(
 		platform ? `${name}, ${platformLabel || getPlatformName(platform)}` : name
 	);
-	const describedBy = $derived(issues.length > 0 ? issuesId : undefined);
+	const describedBy = $derived(issues.length || constraint ? issuesId : undefined);
 </script>
 
 <label
@@ -85,14 +85,16 @@
 		{#if issues.length > 0}
 			<ul
 				id={issuesId}
-				class="mt-1 space-y-0.5 ps-10 text-xs leading-snug break-words text-destructive"
+				class="mt-1 space-y-0.5 ps-10 text-xs leading-snug wrap-anywhere text-destructive"
 			>
-				{#each issues as issue (issue)}
+				{#each issues as issue, index (index)}
 					<li>{issue}</li>
 				{/each}
 			</ul>
 		{:else if constraint}
-			<p class="mt-1 ps-10 text-xs leading-5 break-words text-muted-foreground">{constraint}</p>
+			<p id={issuesId} class="mt-1 ps-10 text-xs leading-5 wrap-anywhere text-muted-foreground">
+				{constraint}
+			</p>
 		{/if}
 	</div>
 	{#if custom}

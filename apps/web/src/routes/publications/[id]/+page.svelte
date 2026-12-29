@@ -19,7 +19,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { loadPublicationDetail } from '#lib/api/performance-cache.ts';
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
@@ -70,7 +70,7 @@
 	let publication = $state.raw<Publication | null>(null);
 	let hasLoaded = $state(false);
 	let error = $state('');
-	let requestedPublicationKey = $state('');
+	let dismissing = $state(false);
 	let publicationRequestSequence = 0;
 	let historyOpen = $state(false);
 	let recoveryMessage = $state('');
@@ -113,8 +113,9 @@
 	}));
 	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
 	type Rendition = NonNullable<Publication['renditions']>[number];
+	const byAccount = $derived(new Map(accountsQuery.data?.map((account) => [account.id, account])));
 	function renditionAccount(rendition: Rendition) {
-		return accountsQuery.data?.find((account) => account.id === rendition.social_account_id);
+		return byAccount.get(rendition.social_account_id);
 	}
 	function renditionLabel(rendition: Rendition) {
 		const account = renditionAccount(rendition);
@@ -151,7 +152,8 @@
 	);
 	/** The Posts list's own retry and edit, so both places do exactly the same thing. */
 	const commands = new PostCommands(({ publication: sent }) => {
-		if (sent.id === publicationId) void loadPublication(sent.id, sent.workspace_id, true);
+		if (sent.id === publicationId && sent.workspace_id === publicationWorkspaceId)
+			void loadPublication(sent.id, sent.workspace_id, true);
 	});
 	const post = $derived(publication && postItem(publication));
 	const results = createQuery(() => ({
@@ -222,7 +224,13 @@
 	}));
 	$effect(() => {
 		const fresh = departureQuery.data;
-		if (fresh && departing && fresh.id === publicationId) publication = fresh;
+		if (
+			fresh &&
+			departing &&
+			fresh.id === publicationId &&
+			fresh.workspace_id === publicationWorkspaceId
+		)
+			publication = fresh;
 	});
 	$effect(() => {
 		const clock = setInterval(() => (now = Date.now()), 15_000);
@@ -256,6 +264,7 @@
 	async function copyDiagnosticReport() {
 		const current = publication;
 		if (!current) return;
+		const operation = captureDetailOperation(current.id, current.workspace_id);
 		try {
 			await writeClipboardText(
 				buildDeliveryReport(
@@ -268,9 +277,11 @@
 					(rendition) => renditionLabel(rendition) ?? rendition.platform
 				)
 			);
+			if (!detailViewIsCurrent(operation)) return;
 			recoveryFailed = false;
 			recoveryMessage = m.activity_report_copied();
 		} catch {
+			if (!detailViewIsCurrent(operation)) return;
 			recoveryFailed = true;
 			recoveryMessage = m.activity_report_copy_failed();
 		}
@@ -281,7 +292,12 @@
 		const target = pendingRemoval;
 		if (!target) return { ok: false };
 		const operation = captureDetailOperation(target.id, target.workspace_id);
-		await createComposerPublicationClient(target.workspace_id).delete(target.id, target.revision);
+		if (!canEdit || !detailViewIsCurrent(operation)) return { ok: false };
+		try {
+			await createComposerPublicationClient(target.workspace_id).delete(target.id, target.revision);
+		} catch (cause) {
+			return { ok: false, message: toUserMessage(cause, m.day_posts_delete_failed()) };
+		}
 		if (!detailViewIsCurrent(operation)) return { ok: true };
 		ui.invalidatePublications(
 			{ workspaceId: target.workspace_id, scopes: ['activity', 'calendar', 'drafts'] },
@@ -395,7 +411,9 @@
 
 	async function toggleFailureDismissal() {
 		const currentPublication = publication;
-		if (!currentPublication || currentPublication.status !== 'failed') return;
+		if (!currentPublication || currentPublication.status !== 'failed' || !canEdit || dismissing)
+			return;
+		dismissing = true;
 		const operation = captureDetailOperation(
 			currentPublication.id,
 			currentPublication.workspace_id
@@ -422,12 +440,14 @@
 				recoveryFailed = true;
 				recoveryMessage = m.activity_dismiss_failed_error();
 			}
+		} finally {
+			if (recoveryViewIsCurrent(operation, requestSequence)) dismissing = false;
 		}
 	}
 
 	async function copyAsDraft() {
 		const currentPublication = publication;
-		if (!currentPublication || copying) return;
+		if (!currentPublication || copying || commands.retrying.has(currentPublication.id)) return;
 		const operation = captureDetailOperation(
 			currentPublication.id,
 			currentPublication.workspace_id
@@ -461,22 +481,23 @@
 		if (!current) return [];
 		const extra: ObjectMenuEntry[] = [];
 		if (current.status === 'failed') {
-			extra.push(
-				{
-					kind: 'item',
-					id: 'copy-report',
-					label: m.activity_copy_report(),
-					icon: 'copy',
-					run: () => void copyDiagnosticReport()
-				},
-				{
+			extra.push({
+				kind: 'item',
+				id: 'copy-report',
+				label: m.activity_copy_report(),
+				icon: 'copy',
+				run: () => void copyDiagnosticReport()
+			});
+			if (canEdit)
+				extra.push({
 					kind: 'item',
 					id: 'toggle-dismissal',
+					disabled: dismissing,
+					reason: dismissing ? m.common_loading() : undefined,
 					label: current.failure_dismissed_at ? m.common_undo() : m.common_dismiss(),
 					icon: current.failure_dismissed_at ? 'refresh' : 'eye-off',
 					run: () => void toggleFailureDismissal()
-				}
-			);
+				});
 		}
 		extra.push({
 			kind: 'item',
@@ -491,7 +512,7 @@
 				repeatTarget = current;
 			},
 			onDuplicate: () => void copyAsDraft(),
-			duplicating: copying,
+			duplicating: copying || commands.retrying.has(current.id),
 			onCopyLink: () => void copyPublicationLink(current),
 			onDelete: () => {
 				pendingRemoval = current;
@@ -502,37 +523,40 @@
 	});
 
 	$effect(() => {
-		const requestKey = `${publicationWorkspaceId}:${publicationId}`;
-		if (publicationId && publicationWorkspaceId && requestKey !== requestedPublicationKey) {
+		const id = publicationId;
+		const workspaceId = publicationWorkspaceId;
+		void $auth.user?.id;
+		untrack(() => {
+			// SvelteKit reuses the page across IDs. Drop old controls before the next read.
 			operationScope.supersedeView();
-			recoveryRequestSequence += 1;
-			copyRequestSequence += 1;
-			recoveryMessage = '';
-			recoveryFailed = false;
-			copying = false;
-			copyError = '';
-			copyRequestKey = '';
-			requestedPublicationKey = requestKey;
-			loadPublication(publicationId, publicationWorkspaceId);
-		}
+			commands.reset();
+			publication = pendingRemoval = repeatTarget = null;
+			historyOpen = removeDialogOpen = hasLoaded = false;
+			departed = '';
+			error = recoveryMessage = copyError = copyRequestKey = '';
+			recoveryFailed = copying = dismissing = false;
+			if (id && workspaceId) void loadPublication(id, workspaceId);
+		});
 	});
 
 	onDestroy(() => {
 		publicationRequestSequence += 1;
 		recoveryRequestSequence += 1;
 		copyRequestSequence += 1;
+		commands.reset();
 		operationScope.destroy();
 	});
 </script>
 
 <svelte:head>
-	<title
-		>{publication
+	<title>
+		{publication
 			? readOnlyPublication
 				? m.publication_detail_title()
 				: m.publication_edit_title()
-			: m.publication_edit_loading_title()} - {m.common_openpost()}</title
-	>
+			: m.publication_edit_loading_title()}
+		- {m.common_openpost()}
+	</title>
 </svelte:head>
 
 {#if !hasLoaded || (error && !publication) || (publication && readOnlyPublication)}
@@ -552,7 +576,8 @@
 					publicationId={publication.id}
 					reviewState={publication.review_state}
 					onChanged={(next) => {
-						publication = next;
+						if (next.id === publicationId && next.workspace_id === publicationWorkspaceId)
+							publication = next;
 					}}
 				/>
 			{/if}
@@ -613,11 +638,11 @@
 						{#snippet next()}
 							{#if canEdit}
 								<Button
-									class="pointer-coarse:h-11"
 									href={newPostHref}
 									onclick={(event: MouseEvent) => followNewPostLink(event)}
-									>{m.common_new_post()}</Button
 								>
+									{m.common_new_post()}
+								</Button>
 							{/if}
 						{/snippet}
 					</DepartureView>
@@ -660,18 +685,19 @@
 								</div>
 							{/if}
 						{:else}
-							<div class="post-shown space-y-4">
+							<div class="post-shown min-w-0 space-y-4 wrap-anywhere">
 								{#each postBlocks as block, index (block.id)}
 									<div class={['max-w-prose', index > 0 && 'border-t pt-4']}>
-										{#if block.title && block.title !== publication.title}<h2 class="font-semibold">
+										{#if block.title && block.title !== publication.title}
+											<h2 class="font-semibold" dir="auto">
 												{block.title}
-											</h2>{/if}
-										{#if block.body}<p
-												class="leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap"
-												dir="auto"
-											>
+											</h2>
+										{/if}
+										{#if block.body}
+											<p class="leading-7 [overflow-wrap:anywhere] whitespace-pre-wrap" dir="auto">
 												{block.body}
-											</p>{/if}
+											</p>
+										{/if}
 									</div>
 								{/each}
 							</div>
@@ -748,15 +774,19 @@
 	</Sheet.Root>
 {/if}
 
-<DestructiveConfirmDialog
-	bind:open={removeDialogOpen}
-	title={removalKind === 'delete' ? m.day_posts_delete_confirm() : m.common_remove_from_openpost()}
-	description={removalKind === 'delete'
-		? m.day_posts_delete_body()
-		: m.publication_remove_description()}
-	confirmLabel={removalKind === 'delete' ? undefined : m.common_remove_from_openpost()}
-	onConfirm={removeLocalRecord}
-/>
+{#key publication?.id}
+	<DestructiveConfirmDialog
+		bind:open={removeDialogOpen}
+		title={removalKind === 'delete'
+			? m.day_posts_delete_confirm()
+			: m.common_remove_from_openpost()}
+		description={removalKind === 'delete'
+			? m.day_posts_delete_body()
+			: m.publication_remove_description()}
+		confirmLabel={removalKind === 'delete' ? undefined : m.common_remove_from_openpost()}
+		onConfirm={removeLocalRecord}
+	/>
+{/key}
 
 {#if repeatTarget && canEdit && repeatTarget.workspace_id === workspaceCtx.currentWorkspace?.id}
 	<RepeatPostDialog

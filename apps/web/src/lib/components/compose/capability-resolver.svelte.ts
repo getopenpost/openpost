@@ -88,6 +88,7 @@ export class ComposerCapabilityResolver {
 	private lastResolvedCapabilityStructureSnapshot = $state('');
 
 	private readonly destinationOptionsRequestSequences = new Map<string, number>();
+	private workspaceGeneration = 0;
 
 	private capabilityResolveRequestSequence = 0;
 
@@ -210,6 +211,13 @@ export class ComposerCapabilityResolver {
 		const abortController = new AbortController();
 		this.capabilityResolveAbortController = abortController;
 		const requestSequence = ++this.capabilityResolveRequestSequence;
+		const current = () =>
+			capabilityResponseApplies({
+				requestSequence,
+				currentRequestSequence: this.capabilityResolveRequestSequence,
+				requestedSnapshot: inputSnapshot,
+				currentSnapshot: this.capabilityInputSnapshot
+			});
 		this.capabilityResolveLoading = true;
 		try {
 			const {
@@ -222,15 +230,7 @@ export class ComposerCapabilityResolver {
 			});
 			// A failure can arrive without a body, so a missing answer counts as one.
 			if (resolveError || !data) throw apiProblem({ error: resolveError, response });
-			if (
-				!capabilityResponseApplies({
-					requestSequence,
-					currentRequestSequence: this.capabilityResolveRequestSequence,
-					requestedSnapshot: inputSnapshot,
-					currentSnapshot: this.capabilityInputSnapshot
-				})
-			)
-				return;
+			if (!current()) return;
 			this.clearFailure();
 			const resolvedAccounts = data.accounts ?? [];
 			this.resolvedCapabilities = Object.fromEntries(
@@ -266,8 +266,7 @@ export class ComposerCapabilityResolver {
 			this.host.refreshSavedTextCardPreviews();
 			void this.loadRequiredDestinationOptions();
 		} catch (resolveError) {
-			if (abortController.signal.aborted) return;
-			if (requestSequence !== this.capabilityResolveRequestSequence) return;
+			if (abortController.signal.aborted || !current()) return;
 			// Say it once per outage, so a dismissed message stays dismissed while it retries.
 			const alreadyRetrying = this.resolveFailure === 'retrying';
 			if (isTemporaryFailure(resolveError)) {
@@ -322,6 +321,7 @@ export class ComposerCapabilityResolver {
 	};
 
 	private loadRequiredDestinationOptions = async () => {
+		const generation = this.workspaceGeneration;
 		const accountsWithSources = this.host.selectedAccounts
 			.map((account) => ({
 				account,
@@ -340,6 +340,7 @@ export class ComposerCapabilityResolver {
 				const next = queue.shift();
 				if (!next) return;
 				for (const source of new Set(next.sources)) {
+					if (generation !== this.workspaceGeneration) return;
 					await this.loadDestinationOptions(next.account, false, source);
 				}
 			}
@@ -370,6 +371,10 @@ export class ComposerCapabilityResolver {
 			this.host.settingsForAccount(account)
 		);
 		const requestWorkspaceId = this.host.selectedWorkspaceId;
+		const generation = this.workspaceGeneration;
+		const sameWorkspace = () =>
+			generation === this.workspaceGeneration &&
+			requestWorkspaceId === this.host.selectedWorkspaceId;
 		if (!force && !search) {
 			sources = sources.filter(
 				(source) => this.destinationOptionsByAccount[account.id]?.[source] === undefined
@@ -383,6 +388,11 @@ export class ComposerCapabilityResolver {
 			this.destinationOptionsRequestSequences.set(key, sequence);
 			requestSequences.set(source, sequence);
 		}
+		const current = (source: string) =>
+			sameWorkspace() &&
+			this.destinationOptionsRequestSequences.get(
+				this.destinationOptionsSequenceKey(account.id, source)
+			) === requestSequences.get(source);
 		this.markDestinationOptionsLoading(account.id, 1);
 		this.destinationOptionsErrors = { ...this.destinationOptionsErrors, [account.id]: '' };
 		const region = getLocaleRegion();
@@ -424,12 +434,7 @@ export class ComposerCapabilityResolver {
 					return [source, data?.options ?? [], data?.next_cursor ?? ''] as const;
 				})
 			);
-			const applied = results.filter(
-				([source]) =>
-					this.destinationOptionsRequestSequences.get(
-						this.destinationOptionsSequenceKey(account.id, source)
-					) === requestSequences.get(source)
-			);
+			const applied = results.filter(([source]) => current(source));
 			if (applied.length === 0) return;
 			this.destinationOptionsByAccount = {
 				...this.destinationOptionsByAccount,
@@ -456,19 +461,13 @@ export class ComposerCapabilityResolver {
 				}
 			};
 		} catch (optionsError) {
-			const current = sources.some(
-				(source) =>
-					this.destinationOptionsRequestSequences.get(
-						this.destinationOptionsSequenceKey(account.id, source)
-					) === requestSequences.get(source)
-			);
-			if (!current) return;
+			if (!sources.some(current)) return;
 			this.destinationOptionsErrors = {
 				...this.destinationOptionsErrors,
 				[account.id]: toUserMessage(optionsError, m.compose_load_provider_options_failed())
 			};
 		} finally {
-			if (requestWorkspaceId === this.host.selectedWorkspaceId) {
+			if (sameWorkspace()) {
 				this.markDestinationOptionsLoading(account.id, -1);
 			}
 		}
@@ -496,6 +495,9 @@ export class ComposerCapabilityResolver {
 
 	/** Clears resolved answers and destination options that belong to the previous Workspace. */
 	resetForWorkspaceChange = () => {
+		this.invalidate();
+		this.dispose();
+		this.capabilityResolveLoading = false;
 		this.resolvedCapabilities = {};
 		this.destinationOptionsByAccount = {};
 		this.destinationOptionCursorsByAccount = {};
@@ -511,9 +513,12 @@ export class ComposerCapabilityResolver {
 
 	/** Cancels the pending debounce and request when the composer unmounts. */
 	dispose = () => {
+		this.workspaceGeneration++;
 		this.retry.reset();
 		if (this.capabilityResolveTimer) clearTimeout(this.capabilityResolveTimer);
+		this.capabilityResolveTimer = null;
 		this.capabilityResolveAbortController?.abort();
+		this.capabilityResolveAbortController = null;
 	};
 
 	constructor(host: CapabilityResolverHost) {

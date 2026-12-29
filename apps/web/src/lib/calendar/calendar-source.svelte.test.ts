@@ -79,11 +79,104 @@ function makeCalendarItem(publication: Publication): CalendarItem {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	ui.publicationInvalidations = { revision: 0, entries: [] };
 	workspaceCtx.workspaces = [];
 	queryClient.clear();
 });
 
 describe('CalendarSource reconciliation', () => {
+	it('keeps a confirmed move when an earlier calendar refresh finishes late', async () => {
+		workspaceCtx.workspaces = [workspace];
+		vi.spyOn(queryAPI, 'listAccounts').mockResolvedValue([]);
+		const initial = makePublication();
+		const at = '2026-09-11T12:15:00.000Z';
+		const updated = makePublication({ scheduled_at: at, revision: 2 });
+		const delayed = Promise.withResolvers<Publication[]>();
+		const list = vi
+			.spyOn(schedulingQueryAPI, 'listPublications')
+			.mockResolvedValueOnce([initial])
+			.mockReturnValueOnce(delayed.promise)
+			.mockResolvedValue([updated]);
+		vi.spyOn(client, 'PUT').mockResolvedValue({
+			data: updated,
+			error: undefined,
+			response: new Response()
+		});
+		const range = calendarRequestRange(
+			new CalendarDate(2026, 9, 1),
+			new CalendarDate(2026, 9, 30),
+			'UTC'
+		);
+		let source!: CalendarSource;
+		const cleanup = $effect.root(() => {
+			source = new CalendarSource({
+				range: () => range,
+				workspaceIds: () => ['ws-1'],
+				key: () => 'ws-1:2026-09',
+				timeZone: () => 'UTC',
+				formatInstant: (value) => value
+			});
+		});
+		try {
+			await vi.waitFor(() => expect(source.ready).toBe(true));
+			const refresh = source.load(true);
+			await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+			source.move(makeCalendarItem(initial), at);
+			await vi.waitFor(() => expect(source.saving.size).toBe(0));
+			delayed.resolve([initial]);
+			await refresh;
+			await vi.waitFor(() => expect(source.loading).toBe(false));
+			expect(source.error).toBe('');
+			expect(source.publications).toMatchObject([{ revision: 2, scheduled_at: at }]);
+			await source.load();
+			expect(source.publications).toMatchObject([{ revision: 2, scheduled_at: at }]);
+		} finally {
+			cleanup();
+		}
+	});
+
+	it('submits a sidebar draft once while its first drop is still saving', async () => {
+		workspaceCtx.workspaces = [workspace];
+		vi.spyOn(queryAPI, 'listAccounts').mockResolvedValue([]);
+		vi.spyOn(schedulingQueryAPI, 'listPublications').mockResolvedValue([]);
+		const planned = makePublication({ status: 'draft', revision: 2 });
+		const put = vi
+			.spyOn(client, 'PUT')
+			.mockResolvedValue({ data: planned, error: undefined, response: new Response() });
+		const range = calendarRequestRange(
+			new CalendarDate(2026, 9, 1),
+			new CalendarDate(2026, 9, 30),
+			'UTC'
+		);
+		let source!: CalendarSource;
+		const cleanup = $effect.root(() => {
+			source = new CalendarSource({
+				range: () => range,
+				workspaceIds: () => ['ws-1'],
+				key: () => 'ws-1:2026-09',
+				timeZone: () => 'UTC',
+				formatInstant: (value) => value
+			});
+		});
+		try {
+			await vi.waitFor(() => expect(source.ready).toBe(true));
+			const draft = {
+				id: planned.id,
+				workspaceId: 'ws-1',
+				revision: 1,
+				title: planned.title,
+				scheduledAt: ''
+			};
+			await Promise.all([
+				source.plan(draft, planned.scheduled_at!),
+				source.plan(draft, planned.scheduled_at!)
+			]);
+			expect(put).toHaveBeenCalledOnce();
+		} finally {
+			cleanup();
+		}
+	});
+
 	it('reconciles a moved post in place without refetching publications or accounts', async () => {
 		const initial = makePublication();
 		const movedAt = '2026-09-12T14:00:00.000Z';

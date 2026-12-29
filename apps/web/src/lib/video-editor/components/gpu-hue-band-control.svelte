@@ -6,8 +6,11 @@
 	through oncommit; keyboard arrows/Home/End/PageUp/PageDown commit directly.
 -->
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { hueBandGeometry, hueFromStripPosition } from '#lib/video-editor/effects/hue-band.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		center,
@@ -63,13 +66,14 @@
 	}
 
 	function handlePointerDown(event: PointerEvent): void {
-		if (disabled || dragging || !control) return;
+		if (event.button !== 0 || disabled || dragging || !control) return;
 		event.preventDefault();
-		try {
-			control.setPointerCapture(event.pointerId);
-		} catch {
-			// Window-level listeners are not needed: the button keeps receiving moves.
-		}
+		pointerDrag.start(event, {
+			target: control,
+			move: handlePointerMove,
+			commit: handlePointerUp,
+			cancel: handlePointerCancel
+		});
 		stripRect = control.getBoundingClientRect();
 		dragging = true;
 		dragStartCenter = center;
@@ -86,7 +90,7 @@
 	}
 
 	function handlePointerUp(event: PointerEvent): void {
-		if (disabled || !dragging) return;
+		if (disabled) return handlePointerCancel();
 		const next = hueFromClient(event.clientX);
 		cancelScheduledLive();
 		dragging = false;
@@ -131,9 +135,6 @@
 	aria-valuetext={`${Math.round(shownCenter)}°`}
 	class={`hue-band relative h-8 w-full touch-none overflow-hidden rounded-sm border border-[var(--video-editor-border)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-crosshair'}`}
 	onpointerdown={handlePointerDown}
-	onpointermove={handlePointerMove}
-	onpointerup={handlePointerUp}
-	onpointercancel={handlePointerCancel}
 	onkeydown={handleKeyDown}
 >
 	<span
@@ -153,9 +154,9 @@
 		aria-hidden="true"
 		style:left={`${geometry.centerPct}%`}
 	></span>
-	<span class="sr-only"
-		>{m.video_editor_qualifier_hue_value({ degrees: Math.round(shownCenter) })}</span
-	>
+	<span class="sr-only">
+		{m.video_editor_qualifier_hue_value({ degrees: Math.round(shownCenter) })}
+	</span>
 </button>
 
 <style>

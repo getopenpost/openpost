@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { imageEditorPublicTemplatesQueryOptions } from '@openpost/query-catalog';
@@ -23,6 +24,11 @@
 	import { showToast } from '#lib/toast.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+
+	let disposed = false;
+	onDestroy(() => {
+		disposed = true;
+	});
 
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
@@ -53,9 +59,11 @@
 				workspace,
 				imageEditorTemplateName(template)
 			);
-			if (workspace === workspaceID) await goto(resolveAppPath(`/image-editor/${design.id}`));
+			if (!disposed && workspace === workspaceID)
+				await goto(resolveAppPath(`/image-editor/${design.id}`));
 		} catch (cause) {
-			showToast(toUserMessage(cause, m.image_editor_template_use_failed()), 'error');
+			if (!disposed && workspace === workspaceID)
+				showToast(toUserMessage(cause, m.image_editor_template_use_failed()), 'error');
 		} finally {
 			starting = '';
 		}
@@ -122,9 +130,9 @@
 									</span>
 								{/if}
 							</span>
-							<span class="mt-2 block truncate text-sm font-medium" dir="auto"
-								>{imageEditorTemplateName(template)}</span
-							>
+							<span class="mt-2 block truncate text-sm font-medium" dir="auto">
+								{imageEditorTemplateName(template)}
+							</span>
 						</button>
 					</li>
 				{/each}
@@ -155,9 +163,9 @@
 						<span class="block overflow-hidden rounded-xl ring-1 ring-foreground/8">
 							<ToolPicture tool={tool.tool} />
 						</span>
-						<span class="mt-2.5 block text-base leading-6 font-semibold wrap-anywhere"
-							>{tool.title}</span
-						>
+						<span class="mt-2.5 block text-base leading-6 font-semibold wrap-anywhere">
+							{tool.title}
+						</span>
 					</a>
 				</li>
 			{/each}

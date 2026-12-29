@@ -8,6 +8,7 @@
 	and commit center/size atomically through `oncommitmany` (one undo step).
 -->
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		GpuParamSchema,
@@ -20,6 +21,8 @@
 	import { powerWindowBoundaryPoints } from '#lib/video-editor/preview/power-window-outline.ts';
 	import GpuParamControl from './gpu-param-control.svelte';
 	import AppSelect from '#lib/components/app-select.svelte';
+
+	const pointerDrag = createPointerDrag();
 
 	const WINDOW_KEYS = ['centerX', 'centerY', 'sizeX', 'sizeY', 'rotation', 'feather'] as const;
 	const MATTE_KEYS = ['showMask', 'invertMask'] as const;
@@ -98,16 +101,12 @@
 	type DragKind = 'center' | 'size';
 	let drag = $state<{ kind: DragKind; pointerId: number } | null>(null);
 
+	let surface = $state<SVGSVGElement>();
 	function svgPoint(event: PointerEvent): { x: number; y: number } | null {
-		// SAFETY: pointer handlers are attached to elements inside this SVG overlay, so
-		// currentTarget is either the root SVG or a graphics element owning one.
-		const svg =
-			event.currentTarget instanceof SVGSVGElement
-				? event.currentTarget
-				: (event.currentTarget as SVGGraphicsElement | null)?.ownerSVGElement;
+		const svg = surface;
 		if (!svg) return null;
 		const matrix = svg.getScreenCTM();
-		if (!matrix) return null;
+		if (!matrix || !surface?.clientWidth || !surface.clientHeight) return null;
 		const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
 		return {
 			x: Math.min(100, Math.max(0, point.x)),
@@ -116,12 +115,18 @@
 	}
 
 	function startDrag(event: PointerEvent, kind: DragKind): void {
-		if (disabled) return;
+		if (disabled || drag || event.button !== 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		drag = { kind, pointerId: event.pointerId };
-		// SAFETY: Svelte attaches this handler to an Element, so currentTarget is an Element.
-		(event.currentTarget as Element)?.setPointerCapture?.(event.pointerId);
+		pointerDrag.start(event, {
+			move: moveDrag,
+			commit: endDrag,
+			cancel() {
+				drag = null;
+				ondraft(null);
+			}
+		});
 	}
 
 	function moveDrag(event: PointerEvent): void {
@@ -164,12 +169,7 @@
 		viewBox="0 0 100 56.25"
 		role="application"
 		aria-label={`${effectLabel}: ${m.video_editor_power_window_gizmo()}`}
-		onpointermove={moveDrag}
-		onpointerup={endDrag}
-		onpointercancel={() => {
-			drag = null;
-			ondraft(null);
-		}}
+		bind:this={surface}
 	>
 		<polygon
 			points={pointsAttribute(outline.outer)}

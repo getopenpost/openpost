@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
 	import {
 		accountFeaturesQueryOptions,
@@ -120,8 +120,17 @@
 			limit: 50
 		})
 	);
-	const overview = $derived(combineAnalyticsPages(analyticsQuery.data?.pages ?? []));
-	const accounts = $derived(overview?.accounts ?? []);
+	// A sort change can reuse the same measurements. A different account or date range
+	// can only reuse the account picker until its own measurements arrive.
+	const reportScope = $derived(
+		JSON.stringify([currentWorkspaceID, queryAccountIDs, rangeDays, rangeFrom, rangeTo])
+	);
+	let loadedScope = $state('');
+	const changingReport = $derived(analyticsQuery.isPlaceholderData && loadedScope !== reportScope);
+	const overview = $derived(
+		changingReport ? null : combineAnalyticsPages(analyticsQuery.data?.pages ?? [])
+	);
+	const accounts = $derived(analyticsQuery.data?.pages[0]?.accounts ?? []);
 	const scopedAccounts = $derived(
 		accounts.filter(
 			(account) => queryAccountIDs.length === 0 || queryAccountIDs.includes(account.id)
@@ -138,6 +147,7 @@
 	let catalogWorkspaceID = $state('');
 	$effect(() => {
 		if (!overview || analyticsQuery.isPlaceholderData) return;
+		loadedScope = reportScope;
 		const workspaceID = currentWorkspaceID;
 		const history = (overview.performance ?? [])
 			.filter((item) => !accounts.some((account) => account.id === item.account_id))
@@ -290,17 +300,10 @@
 				? scopedAccounts[0]?.id
 				: undefined
 	);
-	// Placeholder pages can still describe the previously selected account.
 	const dailyReport = $derived(
 		singleAccountID && overview?.account_daily_report?.account_id === singleAccountID
 			? overview.account_daily_report
-			: analyticsQuery.isPlaceholderData &&
-				  singleAccountID &&
-				  filterAccounts.find((account) => account.id === singleAccountID)?.platform ===
-						'youtube' &&
-				  overview?.account_daily_report
-				? overview.account_daily_report
-				: undefined
+			: undefined
 	);
 	const hasMeasurements = $derived(
 		Boolean(dailyReport?.days.length) ||
@@ -312,7 +315,9 @@
 	const initialLoading = $derived(
 		Boolean(currentWorkspaceID) &&
 			!error &&
-			((analyticsQuery.isPending && !analyticsQuery.data) || initialFeatureReadPending)
+			(changingReport ||
+				(analyticsQuery.isPending && !analyticsQuery.data) ||
+				initialFeatureReadPending)
 	);
 	const analyticsAllDisabled = $derived(
 		(overview?.accounts?.length ?? 0) > 0 &&
@@ -385,10 +390,16 @@
 		});
 	});
 
+	let mounted = true;
+	onDestroy(() => {
+		mounted = false;
+	});
 	async function loadMoreContent() {
-		if (!overview?.content_next_cursor || loadingMore) return;
+		if (!overview?.content_next_cursor || loadingMore || analyticsQuery.isPlaceholderData) return;
+		const scope = reportScope;
+		const sort = sortMode;
 		const result = await analyticsQuery.fetchNextPage();
-		if (!result.isError) return;
+		if (!result.isError || !mounted || scope !== reportScope || sort !== sortMode) return;
 		toastTone = 'error';
 		toastMessage = m.analytics_load_more_failed();
 	}
@@ -436,6 +447,7 @@
 
 	function analyticsRefreshViewIsCurrent(view: AnalyticsRefreshView) {
 		return (
+			mounted &&
 			view.sequence === refreshSequence &&
 			view.workspaceID === currentWorkspaceID &&
 			queryMutationSessionIsCurrent(view.session)
@@ -507,6 +519,10 @@
 	) {
 		if (!canEdit || !currentWorkspaceID || repurposingReferenceKey) return;
 		const requestedWorkspaceID = currentWorkspaceID;
+		const scope = reportScope;
+		const session = captureQueryMutationSession();
+		const current = () =>
+			mounted && scope === reportScope && queryMutationSessionIsCurrent(session);
 		repurposingReferenceKey = key;
 		try {
 			const response = await client.POST('/analytics/repurpose', {
@@ -516,13 +532,13 @@
 					range: { days: rangeDays, from: rangeFrom || undefined, to: rangeTo || undefined }
 				}
 			});
+			if (!settleQueryMutationSession(session, response.response) || !current()) return;
 			if (response.error || !response.data) {
 				throw new OpenPostQueryError(m.analytics_repurpose_failed(), {
 					status: response.response.status,
 					detail: response.error?.detail
 				});
 			}
-			if (currentWorkspaceID !== requestedWorkspaceID) return;
 			// Nothing is saved until the person picks one of the posts it writes.
 			ideate.show({
 				workspaceId: requestedWorkspaceID,
@@ -535,7 +551,7 @@
 				}
 			});
 		} catch (cause) {
-			if (currentWorkspaceID !== requestedWorkspaceID) return;
+			if (!current()) return;
 			toastTone = 'error';
 			toastMessage = toUserMessage(cause, m.analytics_repurpose_failed());
 		} finally {
@@ -563,14 +579,14 @@
 		savingInspirationKey = key;
 		try {
 			const note = await saveReference(`analytics:${key}`, body);
-			if (currentWorkspaceID !== requestedWorkspaceID) return;
+			if (!mounted || currentWorkspaceID !== requestedWorkspaceID) return;
 			showToast(m.create_follow_saved(), 'success', {
 				actionLabel: m.create_follow_view(),
 				onAction: () => void goto(resolveAppPath(`/ideas#scratch-${note.id}`))
 			});
 		} catch (cause) {
 			if (cause instanceof DOMException && cause.name === 'AbortError') return;
-			if (currentWorkspaceID !== requestedWorkspaceID) return;
+			if (!mounted || currentWorkspaceID !== requestedWorkspaceID) return;
 			toastTone = 'error';
 			toastMessage = toUserMessage(cause, m.create_follow_failed());
 		} finally {
@@ -665,9 +681,9 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 {#snippet actions()}
 	{#if filterAccounts.length > 0}
 		<div class="flex min-w-0 flex-1 items-center gap-2 sm:justify-end">
-			<Button href={resolveAppPath('/analytics/week')} variant="outline" class="shrink-0"
-				>{m.week_title()}</Button
-			>
+			<Button href={resolveAppPath('/analytics/week')} variant="outline" class="shrink-0">
+				{m.week_title()}
+			</Button>
 			<div class="min-w-0">
 				<SocialSetControl
 					mode="filter"
@@ -720,6 +736,7 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 		<Button
 			variant="outline"
 			size="sm"
+			multiline
 			aria-haspopup="dialog"
 			data-testid="analytics-external-posts"
 			onclick={() => (externalPostsOpen = true)}
@@ -801,9 +818,9 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 			{#if showAnalyticsDisabledNotice}
 				<InlineNotice tone="warning" message={m.analytics_feature_disabled_notice()}>
 					{#snippet actions()}
-						<Button href="/settings?tab=accounts" variant="outline" size="sm"
-							>{m.feature_disabled_open_details()}</Button
-						>
+						<Button href="/settings?tab=accounts" variant="outline" size="sm">
+							{m.feature_disabled_open_details()}
+						</Button>
 					{/snippet}
 				</InlineNotice>
 			{/if}
@@ -929,11 +946,11 @@ FORM: Totals, the previous period, rankings and usual results come from the serv
 			{#if scopedAccounts.length > 0 && (dailyReport || hasMeasurements)}
 				<div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
 					{#if overview.last_synced_at && Date.parse(overview.last_synced_at) > 0}
-						<span
-							>{m.common_last_updated({
+						<span>
+							{m.common_last_updated({
 								date: formatDateTime(overview.last_synced_at, timezone)
-							})}</span
-						>
+							})}
+						</span>
 					{/if}
 					<Button
 						variant="ghost"

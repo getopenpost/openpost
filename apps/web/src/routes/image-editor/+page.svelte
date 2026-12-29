@@ -83,7 +83,10 @@
 			{ limit: 24, trashed: true }
 		)
 	);
-	const trashedDesignsQuery = createInfiniteQuery(() => trashedDesignsOptions);
+	const trashedDesignsQuery = createInfiniteQuery(() => ({
+		...trashedDesignsOptions,
+		enabled: trashOpen && trashedDesignsOptions.enabled
+	}));
 	const trashedDesigns = $derived(
 		workspaceID ? (trashedDesignsQuery.data?.pages.flatMap((page) => page.designs) ?? []) : []
 	);
@@ -167,14 +170,17 @@
 				: '')
 	);
 
-	let localDesignListMounted = false;
+	let mounted = false;
+	function canOpen(targetWorkspace: string) {
+		return mounted && (!targetWorkspace || workspaceID === targetWorkspace);
+	}
 	let localDesignLoadSequence = 0;
 	const heldLocalDesignIDs = new Set<string>();
 	onMount(() => {
-		localDesignListMounted = true;
+		mounted = true;
 		void loadLocalDesigns();
 		return () => {
-			localDesignListMounted = false;
+			mounted = false;
 			for (const id of heldLocalDesignIDs) releaseLocalImageEditorMediaForDesign(id);
 			heldLocalDesignIDs.clear();
 		};
@@ -186,7 +192,7 @@
 		localLoadError = '';
 		try {
 			const localDesigns = await listGuestImageEditorDesigns(localLimit);
-			if (!localDesignListMounted || sequence !== localDesignLoadSequence) {
+			if (!mounted || sequence !== localDesignLoadSequence) {
 				for (const design of localDesigns)
 					releaseUnretainedLocalImageEditorMediaForDesign(design.id);
 				return;
@@ -206,7 +212,7 @@
 			await Promise.all(
 				localDesigns.map((record) => warmGuestImageEditorPreviewMedia(record.document))
 			);
-			if (!localDesignListMounted || sequence !== localDesignLoadSequence) return;
+			if (!mounted || sequence !== localDesignLoadSequence) return;
 			recentDesigns = localDesigns;
 			trackPublicImageEditorEvent('image_editor_public_view', {
 				returning_guest: localDesigns.length > 0
@@ -240,7 +246,7 @@
 						height_px: preset.height_px
 					})
 				: await createGuestImageEditorDesign(preset, defaultTitle);
-			if (targetWorkspace && workspaceID !== targetWorkspace) return;
+			if (!canOpen(targetWorkspace)) return;
 			trackPublicImageEditorEvent('image_editor_design_started', {
 				entry: 'preset',
 				preset: preset.key
@@ -296,7 +302,7 @@
 			const design = targetWorkspace
 				? await instantiateImageEditorTemplate(template.id, targetWorkspace, templateName(template))
 				: await createGuestImageEditorDesignFromTemplate(template, templateName(template));
-			if (targetWorkspace && workspaceID !== targetWorkspace) return;
+			if (!canOpen(targetWorkspace)) return;
 			trackPublicImageEditorEvent('image_editor_design_started', {
 				entry: 'template',
 				template: template.id
@@ -324,10 +330,11 @@
 				file,
 				file.name.replace(/\.[^.]+$/u, '') || m.image_editor_untitled_design()
 			);
+			if (!canOpen(targetWorkspace)) return;
 			const design = targetWorkspace
 				? await migrateGuestImageEditorDesign(local.id, targetWorkspace, { discardLocal: true })
 				: local;
-			if (targetWorkspace && workspaceID !== targetWorkspace) return;
+			if (!canOpen(targetWorkspace)) return;
 			trackPublicImageEditorEvent('image_editor_design_started', { entry: 'image' });
 			await goto(resolveAppPath(`/image-editor/${design.id}`));
 		} catch (cause) {
@@ -408,12 +415,14 @@
 						</h2>
 					</div>
 				</div>
-				{#if localLoadError}<div class="mb-3" role="alert">
+				{#if localLoadError}
+					<div class="mb-3" role="alert">
 						<p class="text-sm text-destructive">{m.video_editor_local_only()}: {localLoadError}</p>
-						<Button variant="ghost" onclick={() => void loadLocalDesigns()}
-							>{m.common_retry()}</Button
-						>
-					</div>{/if}
+						<Button variant="ghost" onclick={() => void loadLocalDesigns()}>
+							{m.common_retry()}
+						</Button>
+					</div>
+				{/if}
 				{#if (localLoading || (workspaceID && cloudDesignsQuery.isPending)) && cloudDesigns.length + recentDesigns.length === 0}
 					<PageLoading layout="gallery" items={4} label={m.common_loading()} />
 				{/if}
@@ -452,13 +461,16 @@
 					{/each}
 				</div>
 
-				{#if workspaceID && cloudDesignsQuery.isError}<div class="mt-3" role="alert">
+				{#if workspaceID && cloudDesignsQuery.isError}
+					<div class="mt-3" role="alert">
 						<p class="text-sm text-destructive">{m.image_editor_cloud_designs_load_failed()}</p>
-						<Button variant="ghost" onclick={() => cloudDesignsQuery.refetch()}
-							>{m.common_retry()}</Button
-						>
-					</div>{/if}
-				{#if cloudDesignsQuery.hasNextPage || recentDesigns.length === localLimit}<Button
+						<Button variant="ghost" onclick={() => cloudDesignsQuery.refetch()}>
+							{m.common_retry()}
+						</Button>
+					</div>
+				{/if}
+				{#if cloudDesignsQuery.hasNextPage || recentDesigns.length === localLimit}
+					<Button
 						class="mt-4"
 						variant="outline"
 						disabled={cloudDesignsQuery.isFetchingNextPage || localLoading}
@@ -466,29 +478,32 @@
 							if (cloudDesignsQuery.hasNextPage) void cloudDesignsQuery.fetchNextPage();
 							localLimit += 12;
 							void loadLocalDesigns();
-						}}>{m.editors_load_more_designs()}</Button
-					>{/if}
+						}}
+					>
+						{m.editors_load_more_designs()}
+					</Button>
+				{/if}
 			</section>
 		{/if}
 	{/snippet}
 
 	<EditorStart title={m.editor_start_image_title()} bind:heading={pageHeading}>
 		{#snippet back()}
-			{#if authState.isAuthenticated}<Button
-					href={resolveAppPath('/studio')}
-					variant="ghost"
-					size="sm"
-					class="text-foreground"
-				>
+			{#if authState.isAuthenticated}
+				<Button href={resolveAppPath('/studio')} variant="ghost" size="sm" class="text-foreground">
 					<ThemeIcon role="chevron-left" class="size-4" />
 					<span class="hidden sm:inline">{m.editor_back_to_studio()}</span>
 					<span class="sr-only sm:hidden">{m.editor_back_to_studio()}</span>
-				</Button>{:else}<Button href="/login?redirect=%2Fimage-editor" variant="ghost" size="sm"
-					>{m.common_sign_in()}</Button
-				>{/if}
+				</Button>
+			{:else}
+				<Button href="/login?redirect=%2Fimage-editor" variant="ghost" size="sm">
+					{m.common_sign_in()}
+				</Button>
+			{/if}
 		{/snippet}
 		{#snippet actions()}
-			{#if workspaceID}<AppSelect
+			{#if workspaceID}
+				<AppSelect
 					value={storageMode}
 					ariaLabel={m.editor_storage_destination()}
 					onValueChange={(value) => (storageChoice = value as 'cloud' | 'local')}
@@ -497,16 +512,18 @@
 						{ value: 'local', label: m.common_this_device() }
 					]}
 					class="w-40 text-sm"
-				/>{/if}
+				/>
+			{/if}
 			<Button
 				variant="outline"
 				onclick={() => blankPreset && startPreset(blankPreset)}
 				disabled={Boolean(creating) || !enabled || !blankPreset}
 			>
-				{#if creating === blankPreset?.key}<ProtectedIcon
-						icon="loading"
-						class="animate-spin motion-reduce:animate-none"
-					/>{:else}<ThemeIcon role="add" />{/if}
+				{#if creating === blankPreset?.key}
+					<ProtectedIcon icon="loading" class="animate-spin motion-reduce:animate-none" />
+				{:else}
+					<ThemeIcon role="add" />
+				{/if}
 				{m.common_new_design()}
 			</Button>
 			<Button
@@ -558,9 +575,9 @@
 			{#if backgroundLoadError}
 				<InlineNotice tone="warning" message={backgroundLoadError} class="mt-10 max-w-3xl">
 					{#snippet actions()}
-						<Button size="sm" variant="outline" onclick={() => void retryLoad()}
-							>{m.common_retry()}</Button
-						>
+						<Button size="sm" variant="outline" onclick={() => void retryLoad()}>
+							{m.common_retry()}
+						</Button>
 					{/snippet}
 				</InlineNotice>
 			{/if}
@@ -591,14 +608,13 @@
 					size="sm"
 					class="-ms-2"
 					aria-expanded={trashOpen}
-					onclick={() => {
-						trashOpen = !trashOpen;
-						if (trashOpen && workspaceID) void reloadTrashedDesigns();
-					}}
+					onclick={() => (trashOpen = !trashOpen)}
 				>
 					<ThemeIcon
 						role="chevron-right"
-						class="size-4 transition-transform {trashOpen ? 'rotate-90' : ''}"
+						class="size-4 transition-transform motion-reduce:transition-none {trashOpen
+							? 'rotate-90'
+							: ''}"
 					/>
 					{m.common_trash()}
 				</Button>
@@ -606,40 +622,46 @@
 					{#if trashedDesigns.length === 0 && trashedDesignsQuery.isSuccess}
 						<p class="mt-1 text-sm text-muted-foreground">{m.common_trash_is_empty()}</p>
 					{/if}
-					{#if trashedDesignsQuery.isPending}<p
-							role="status"
-							class="mt-3 text-sm text-muted-foreground"
-						>
+					{#if trashedDesignsQuery.isPending}
+						<p role="status" class="mt-3 text-sm text-muted-foreground">
 							{m.common_loading()}
-						</p>{/if}
-					{#if trashedDesignsQuery.isError}<InlineNotice
-							tone="error"
-							message={m.image_editor_trash_load_failed()}
-						>
-							{#snippet actions()}<Button
-									variant="outline"
-									onclick={() => void trashedDesignsQuery.refetch()}>{m.common_retry()}</Button
-								>{/snippet}
-						</InlineNotice>{/if}
+						</p>
+					{/if}
+					{#if trashedDesignsQuery.isError}
+						<InlineNotice tone="error" message={m.image_editor_trash_load_failed()}>
+							{#snippet actions()}
+								<Button variant="outline" onclick={() => void trashedDesignsQuery.refetch()}>
+									{m.common_retry()}
+								</Button>
+							{/snippet}
+						</InlineNotice>
+					{/if}
 					<div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 						{#each trashedDesigns as design (design.id)}
 							<div class="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3">
 								<p class="min-w-0 flex-1 text-sm font-medium break-words">{design.title}</p>
-								{#if workspaceCtx.currentWorkspace?.can_edit}<Button
+								{#if workspaceCtx.currentWorkspace?.can_edit}
+									<Button
 										variant="outline"
 										disabled={Boolean(restoring)}
-										onclick={() => void restoreDesign(design.id)}>{m.common_restore()}</Button
-									>{/if}
+										onclick={() => void restoreDesign(design.id)}
+									>
+										{m.common_restore()}
+									</Button>
+								{/if}
 							</div>
 						{/each}
 					</div>
-					{#if trashedDesignsQuery.hasNextPage}<Button
+					{#if trashedDesignsQuery.hasNextPage}
+						<Button
 							class="mt-3"
 							variant="outline"
 							disabled={trashedDesignsQuery.isFetchingNextPage}
 							onclick={() => void trashedDesignsQuery.fetchNextPage()}
-							>{m.editors_load_more_designs()}</Button
-						>{/if}
+						>
+							{m.editors_load_more_designs()}
+						</Button>
+					{/if}
 				{/if}
 			</section>
 		{/if}

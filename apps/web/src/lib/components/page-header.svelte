@@ -61,7 +61,7 @@
 	{#if actions}
 		<div
 			data-slot="page-header-actions"
-			class="page-header-actions flex w-full shrink-0 flex-wrap items-center gap-2"
+			class="page-header-actions flex w-full max-w-full min-w-0 flex-wrap items-center gap-2"
 		>
 			{@render actions()}
 		</div>
@@ -85,6 +85,8 @@
 	}
 	.page-header-inline .page-header-actions {
 		width: auto;
+		max-width: 100%;
+		min-width: 0;
 		justify-content: flex-end;
 	}
 	/* The switch stays beside the title, so it holds its place from one view to the next. */

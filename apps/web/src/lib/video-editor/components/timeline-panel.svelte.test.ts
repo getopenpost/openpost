@@ -154,6 +154,17 @@ it.each([1280, 320])(
 				.getByRole('button', { name: /^Speech\. Press Enter/ })
 				.first()
 				.click({ button: 'right' });
+			// A menu can open under the pointer before the secondary button is released.
+			const repeat = page.getByRole('menuitem', { name: /^Repeat/ });
+			await expect.element(repeat).toBeVisible();
+			const repeatClick = vi.fn();
+			repeat.element().addEventListener('click', repeatClick);
+			repeat
+				.element()
+				.dispatchEvent(
+					new PointerEvent('pointerup', { button: 2, bubbles: true, cancelable: true })
+				);
+			expect(repeatClick).not.toHaveBeenCalled();
 			await page.getByRole('menuitem', { name: 'Link selected clips', exact: true }).click();
 			const relinkedGroupId = timelineStore.itemById.get(audio.id)?.linkedGroupId;
 			expect(relinkedGroupId).toBeTruthy();
@@ -821,6 +832,11 @@ it('keeps marker selection and ruler scrubbing available at a review tick', asyn
 	screen.container.style.cssText = 'width:1200px;height:400px;display:flex';
 	try {
 		const pin = screen.getByRole('button', { name: note.text });
+		const interrupted = { pointerId: 57, button: 0, bubbles: true };
+		pin.element().dispatchEvent(new PointerEvent('pointerdown', interrupted));
+		window.dispatchEvent(new Event('blur'));
+		window.dispatchEvent(new PointerEvent('pointerup', interrupted));
+		expect(openNotes).not.toHaveBeenCalled();
 		await pin.click();
 		expect(openNotes).toHaveBeenCalledOnce();
 		expect(reviewStore.selectedId).toBe(note.id);

@@ -10,6 +10,7 @@
 	import AppSelect from '#lib/components/app-select.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { memeGeneratorAPI, memePreviewDataURL } from '#lib/meme-generator/api.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -116,10 +117,6 @@
 		candidatePreviewController?.abort();
 	});
 
-	function isAbortError(cause: unknown): boolean {
-		return cause instanceof DOMException && cause.name === 'AbortError';
-	}
-
 	function mergeTemplates(current: MemeTemplate[], incoming: MemeTemplate[]): MemeTemplate[] {
 		const byID = Object.fromEntries(current.map((template) => [template.id, template]));
 		for (const template of incoming) byID[template.id] = template;
@@ -160,8 +157,8 @@
 			rendererConfigured = result.configured;
 			aiConfigured = result.ai_configured;
 		} catch (cause) {
-			if (isAbortError(cause)) return;
-			templatesError = cause instanceof Error ? cause.message : m.meme_generator_templates_failed();
+			if (controller.signal.aborted || isAbortError(cause)) return;
+			templatesError = toUserMessage(cause, m.meme_generator_templates_failed());
 		} finally {
 			if (templateController === controller) {
 				templatesLoading = false;
@@ -246,6 +243,7 @@
 	}
 
 	async function generateSuggestions(): Promise<void> {
+		if (suggestionsLoading) return;
 		const normalizedIdea = idea.trim();
 		if (!normalizedIdea) {
 			suggestionsError = m.meme_generator_required_idea();
@@ -273,9 +271,8 @@
 			suggestions = result.candidates;
 			void loadSuggestionPreviews(result.candidates);
 		} catch (cause) {
-			if (isAbortError(cause)) return;
-			suggestionsError =
-				cause instanceof Error ? cause.message : m.meme_generator_suggestions_failed();
+			if (controller.signal.aborted || isAbortError(cause)) return;
+			suggestionsError = toUserMessage(cause, m.meme_generator_suggestions_failed());
 		} finally {
 			if (suggestionController === controller) suggestionsLoading = false;
 		}
@@ -290,38 +287,17 @@
 		cancelCandidatePreviewLoads();
 		const controller = new AbortController();
 		candidatePreviewController = controller;
-		candidatePreviewStates = Object.fromEntries(
-			candidates.map((candidate) => [candidateKey(candidate), 'queued' as const])
-		);
+		candidatePreviewStates = {
+			...candidatePreviewStates,
+			...Object.fromEntries(
+				candidates.map((candidate) => [candidateKey(candidate), 'queued' as const])
+			)
+		};
 		try {
-			// Leave one server render slot free so a selected candidate can take over
-			// without the speculative cards rejecting each other.
+			// Leave a server render slot free for the selected candidate.
 			for (const candidate of candidates) {
 				if (controller.signal.aborted) break;
-				const key = candidateKey(candidate);
-				setCandidatePreviewState(key, 'loading');
-				try {
-					const result = await api.preview({
-						workspaceId,
-						templateId: candidate.template_id,
-						captions: candidate.caption_lines,
-						overlayMediaIds: [],
-						format: 'webp',
-						signal: controller.signal
-					});
-					if (!controller.signal.aborted && candidatePreviewController === controller) {
-						candidatePreviews = {
-							...candidatePreviews,
-							[key]: memePreviewDataURL(result)
-						};
-						setCandidatePreviewState(key, 'ready');
-					}
-				} catch (cause) {
-					if (controller.signal.aborted || isAbortError(cause)) break;
-					if (candidatePreviewController === controller) {
-						setCandidatePreviewState(key, 'failed');
-					}
-				}
+				await loadCandidatePreview(candidate, controller.signal);
 			}
 		} finally {
 			if (candidatePreviewController === controller) {
@@ -331,15 +307,7 @@
 		}
 	}
 
-	async function loadCandidatePreview(candidate: MemeSuggestionCandidate): Promise<void> {
-		const template = templateForCandidate(candidate);
-		if (!template) {
-			setCandidatePreviewState(candidateKey(candidate), 'failed');
-			return;
-		}
-		cancelCandidatePreviewLoads();
-		const controller = new AbortController();
-		candidatePreviewController = controller;
+	async function loadCandidatePreview(candidate: MemeSuggestionCandidate, signal: AbortSignal) {
 		const key = candidateKey(candidate);
 		setCandidatePreviewState(key, 'loading');
 		try {
@@ -349,19 +317,13 @@
 				captions: candidate.caption_lines,
 				overlayMediaIds: [],
 				format: 'webp',
-				signal: controller.signal
+				signal
 			});
-			if (controller.signal.aborted || candidatePreviewController !== controller) return;
-			const preview = memePreviewDataURL(result);
-			candidatePreviews = { ...candidatePreviews, [key]: preview };
+			if (signal.aborted) return;
+			candidatePreviews = { ...candidatePreviews, [key]: memePreviewDataURL(result) };
 			setCandidatePreviewState(key, 'ready');
-		} catch (cause) {
-			if (controller.signal.aborted || isAbortError(cause)) return;
-			if (candidatePreviewController === controller) {
-				setCandidatePreviewState(key, 'failed');
-			}
-		} finally {
-			if (candidatePreviewController === controller) candidatePreviewController = null;
+		} catch {
+			if (!signal.aborted) setCandidatePreviewState(key, 'failed');
 		}
 	}
 
@@ -372,30 +334,36 @@
 		await select(candidate.template, candidate.caption_lines, candidate.alt_text);
 	}
 	let selecting = $state(false);
+	let selectionError = $state('');
 	async function select(template: MemeTemplate, captions: string[], altText = ''): Promise<void> {
 		if (selecting) return;
 		selecting = true;
+		selectionError = '';
 		cancelCandidatePreviewLoads();
 		try {
 			await onSelect(template, captions, altText);
 		} catch (cause) {
-			templatesError = cause instanceof Error ? cause.message : m.templates_save_failed();
+			if (!isAbortError(cause)) selectionError = toUserMessage(cause, m.templates_save_failed());
 		} finally {
 			selecting = false;
 		}
 	}
 </script>
 
-<div class="meme-generator min-h-0 min-w-0 flex-1" style="container-type: inline-size;">
+{#snippet notices()}
 	{#if !rendererConfigured && !templatesLoading}
-		<InlineNotice tone="warning" message={m.meme_generator_renderer_unavailable()} class="m-3" />
+		<InlineNotice tone="warning" message={m.meme_generator_renderer_unavailable()} class="mb-3" />
 	{/if}
+	{#if selectionError}<InlineNotice tone="error" message={selectionError} class="mb-3" />{/if}
+{/snippet}
 
+<div class="meme-generator min-h-0 min-w-0 flex-1" style="container-type: inline-size;">
 	<div class="meme-workspace">
 		<section
 			class="meme-browser min-w-0 p-3 sm:p-4"
 			aria-label={m.meme_generator_templates_heading()}
 		>
+			{@render notices()}
 			<Tabs.Root bind:value={mode}>
 				<Tabs.List class="w-full justify-start">
 					<Tabs.Trigger value="ideas">
@@ -504,7 +472,7 @@
 											<Button
 												multiline
 												variant="ghost"
-												class="h-auto w-full min-w-0 items-stretch justify-start rounded-none p-2 text-start whitespace-normal md:h-auto"
+												class="w-full min-w-0 items-stretch justify-start rounded-none p-2 text-start whitespace-normal"
 												disabled={selecting || !rendererConfigured}
 												onclick={() => selectCandidate(candidate)}
 												aria-label={m.meme_generator_candidate_select({
@@ -533,9 +501,9 @@
 															</span>
 														{:else if previewState === 'queued' || previewState === 'loading'}
 															<Skeleton class="size-full" />
-															<span class="sr-only"
-																>{m.meme_generator_candidate_preview_loading()}</span
-															>
+															<span class="sr-only">
+																{m.meme_generator_candidate_preview_loading()}
+															</span>
 														{:else}
 															<span
 																class="grid size-full place-items-center gap-1 px-3 text-center text-xs leading-4 text-muted-foreground"
@@ -545,9 +513,9 @@
 															</span>
 														{/if}
 													</span>
-													<span class="mt-2 block truncate text-sm font-semibold"
-														>{template.name}</span
-													>
+													<span class="mt-2 block truncate text-sm font-semibold">
+														{template.name}
+													</span>
 													<span
 														class="mt-0.5 line-clamp-2 block text-xs leading-4 text-muted-foreground"
 													>
@@ -562,7 +530,7 @@
 														variant="ghost"
 														size="xs"
 														class="w-full"
-														onclick={() => void loadCandidatePreview(candidate)}
+														onclick={() => void loadSuggestionPreviews([candidate])}
 													>
 														<ThemeIcon role="refresh" />
 														{previewState === 'failed'
@@ -659,7 +627,7 @@
 								<Button
 									multiline
 									variant="ghost"
-									class="template-choice relative h-auto min-w-0 items-stretch justify-start overflow-hidden rounded-lg border border-border bg-card p-2 text-start whitespace-normal hover:border-primary/45 hover:bg-muted/35 md:h-auto"
+									class="template-choice relative min-w-0 items-stretch justify-start overflow-hidden rounded-lg border border-border bg-card p-2 text-start whitespace-normal hover:border-primary/45 hover:bg-muted/35"
 									disabled={selecting || !rendererConfigured}
 									onclick={() => selectTemplate(template)}
 									aria-label={m.meme_generator_template_select({
@@ -686,9 +654,9 @@
 											{/if}
 										</span>
 										<span class="mt-2 flex min-w-0 items-center gap-2">
-											<span class="min-w-0 flex-1 truncate text-sm font-semibold"
-												>{template.name}</span
-											>
+											<span class="min-w-0 flex-1 truncate text-sm font-semibold">
+												{template.name}
+											</span>
 											{#if template.animated}
 												<Badge>{m.meme_generator_animated()}</Badge>
 											{/if}

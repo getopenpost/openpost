@@ -34,7 +34,7 @@
 		const target = workspaceID;
 		const result = await client.PUT('/app-branding/{workspace_id}', {
 			params: { path: { workspace_id: target } },
-			body: { expected_revision: settings.revision, ...body }
+			body
 		});
 		throwIfProblem(result, m.app_branding_save_error());
 		const data = result.data;
@@ -63,14 +63,15 @@
 </script>
 
 {#if query.isError}
-	<InlineNotice tone="error" message={m.app_branding_load_error()}>
+	<InlineNotice tone={query.data ? 'warning' : 'error'} message={m.app_branding_load_error()}>
 		{#snippet actions()}
 			<Button variant="outline" size="sm" onclick={() => void query.refetch()}
 				>{m.common_retry()}</Button
 			>
 		{/snippet}
 	</InlineNotice>
-{:else if query.isPending}
+{/if}
+{#if query.isPending}
 	<PageLoading layout="sections" label={m.common_loading()} />
 {:else if query.data?.can_manage}
 	{@const settings = query.data}

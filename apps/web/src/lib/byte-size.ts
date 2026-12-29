@@ -50,7 +50,7 @@ export function formatBytes(bytes: number, opts?: FormatBytesOptions): string | 
 	if (!Number.isFinite(bytes) || bytes < 0) return undefined;
 	const base = opts?.base ?? 'iec';
 	const step = base === 'si' ? 1000 : 1024;
-	const locale = opts?.locale ?? Intl.NumberFormat().resolvedOptions().locale;
+	const locale = opts?.locale;
 	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
 	if (bytes < step) {
 		const whole = Math.round(bytes);
@@ -65,8 +65,10 @@ export function formatBytes(bytes: number, opts?: FormatBytesOptions): string | 
 		value /= step;
 		unit += 1;
 	}
+	const precision = opts?.maximumFractionDigits ?? 1;
 	const digits = new Intl.NumberFormat(locale, {
-		maximumFractionDigits: opts?.maximumFractionDigits ?? 1
+		maximumFractionDigits:
+			Number.isInteger(precision) && precision >= 0 && precision <= 100 ? precision : 1
 	}).format(value);
 	return `${digits} ${units[unit]}`;
 }

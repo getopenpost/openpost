@@ -5,7 +5,7 @@
 	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { PostItem } from './post-item.ts';
+	import { postLabel, type PostItem } from './post-item.ts';
 	import PostPicture from '#lib/components/post-picture.svelte';
 
 	interface Props {
@@ -67,8 +67,10 @@
 				class={[
 					'hidden w-[4.75rem] text-sm tabular-nums sm:block',
 					lead ? 'font-medium text-foreground' : 'text-muted-foreground'
-				]}>{time}</span
+				]}
 			>
+				{time}
+			</span>
 		{/if}
 	</div>
 {/snippet}
@@ -83,9 +85,9 @@
 {#snippet title()}
 	<span class="flex min-w-0 flex-1 flex-col">
 		{#if time || count}
-			<span class="text-xs font-normal text-muted-foreground tabular-nums sm:hidden"
-				>{[time, count].filter(Boolean).join(' · ')}</span
-			>
+			<span class="text-xs font-normal text-muted-foreground tabular-nums sm:hidden">
+				{[time, count].filter(Boolean).join(' · ')}
+			</span>
 		{/if}
 		<span
 			id={`${id}-words`}
@@ -94,8 +96,10 @@
 				lead && 'sm:text-base sm:leading-6',
 				!post.words && 'text-muted-foreground'
 			]}
-			dir="auto">{words}</span
+			dir="auto"
 		>
+			{words}
+		</span>
 	</span>
 	{#if count}
 		<span class="hidden shrink-0 text-xs font-normal text-muted-foreground sm:inline">{count}</span>
@@ -115,5 +119,5 @@
 	actions={picking ? undefined : actions}
 	trailing={end}
 	entries={picking ? undefined : entries}
-	menuLabel={m.publication_menu_actions_for({ title: words.slice(0, 40) })}
+	menuLabel={m.publication_menu_actions_for({ title: postLabel(words, 40) })}
 />

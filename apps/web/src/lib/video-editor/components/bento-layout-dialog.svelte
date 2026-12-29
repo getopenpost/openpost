@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import { Button } from '@openpost/ui/components/button';
@@ -44,6 +45,8 @@
 	} from '#lib/video-editor/timeline/bento-presets.ts';
 	import { focusPointFromCrop } from '#lib/video-editor/preview/on-canvas-tools.ts';
 	import LayoutPresetIcon from './layout-preset-icon.svelte';
+
+	const pointerDrag = createPointerDrag();
 
 	interface BuiltInPreset {
 		id: string;
@@ -508,6 +511,7 @@
 	}
 
 	function startFocusDrag(event: PointerEvent, slotId: string): void {
+		if (event.button !== 0) return;
 		activeSlotId = slotId;
 		const info = previewCells.get(slotId);
 		if (!info || info.fit !== 'fill' || !info.cropped) return;
@@ -525,14 +529,7 @@
 			// Dragging the picture right/down moves the focus point toward the left/top edge.
 			updateSlotFocus(slotId, { x: startFocus.x - dx, y: startFocus.y - dy });
 		};
-		const end = () => {
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', end);
-			window.removeEventListener('pointercancel', end);
-		};
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', end);
-		window.addEventListener('pointercancel', end);
+		pointerDrag.start(event, { move, cancel: () => updateSlotFocus(slotId, startFocus) });
 	}
 
 	function cellKeydown(event: KeyboardEvent, slotId: string): void {
@@ -719,8 +716,9 @@
 							{/if}
 							<span
 								class="relative max-w-full truncate rounded bg-black/60 px-1 py-0.5 text-[11px] leading-none text-white"
-								>{index + 1}. {slot.label}</span
 							>
+								{index + 1}. {slot.label}
+							</span>
 						</button>
 					{/each}
 				</div>
@@ -779,16 +777,19 @@
 										size="sm"
 										variant={demo === key ? 'secondary' : 'outline'}
 										aria-pressed={demo === key}
-										onclick={() => (selectedKey = 'demo:' + key)}>{demoLabels[index]!()}</Button
+										onclick={() => (selectedKey = 'demo:' + key)}
 									>
+										{demoLabels[index]!()}
+									</Button>
 								{/if}
 							{/each}
 						</div>
 						{#if pair.camera && (demo === 'round-camera' || demo === 'screen-camera')}
 							<label
 								class="flex min-h-9 items-center gap-2 text-xs [@media(pointer:coarse)]:min-h-11"
-								><Checkbox bind:checked={shrink} />{m.demo_shrink()}</label
 							>
+								<Checkbox bind:checked={shrink} />{m.demo_shrink()}
+							</label>
 						{/if}
 					</div>
 				{/if}

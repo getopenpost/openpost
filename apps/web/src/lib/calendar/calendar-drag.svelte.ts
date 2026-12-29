@@ -76,6 +76,7 @@ export class CalendarDrag {
 	#lastFrame = 0;
 	#scrollRest = 0;
 	#animation: Animation | null = null;
+	#clickGuard?: AbortController;
 
 	constructor(options: CalendarDragOptions) {
 		this.#options = options;
@@ -107,7 +108,17 @@ export class CalendarDrag {
 		const { signal } = stop;
 		window.addEventListener('pointermove', (move) => this.#move(move), { signal });
 		window.addEventListener('pointerup', (up) => this.#up(up), { signal });
-		window.addEventListener('pointercancel', () => this.cancel(), { signal });
+		const cancelPointer = (event: PointerEvent) => {
+			if (event.pointerId === press.pointerId) this.cancel();
+		};
+		window.addEventListener('pointercancel', cancelPointer, { signal });
+		source.addEventListener(
+			'lostpointercapture',
+			(event) => {
+				if (event.target === source) cancelPointer(event);
+			},
+			{ signal }
+		);
 		window.addEventListener('blur', () => this.cancel(), { signal });
 		window.addEventListener('keydown', (key) => this.#escape(key), { signal, capture: true });
 		// Once the post is lifted the finger moves it instead of the page.
@@ -157,6 +168,7 @@ export class CalendarDrag {
 
 	destroy(): void {
 		this.cancel(false);
+		this.#clickGuard?.abort();
 	}
 
 	#lift(press: Press): void {
@@ -167,11 +179,14 @@ export class CalendarDrag {
 		} catch {
 			// The pointer can be gone by the time a long press ends.
 		}
-		swallowNextClick();
+		this.#clickGuard?.abort();
+		this.#clickGuard = swallowNextClick(press.pointerId);
 		this.card = { item: press.item, width: press.source.offsetWidth };
 		this.item = press.item;
 		this.#lastFrame = performance.now();
-		void tick().then(() => this.#render(this.#lastFrame));
+		void tick().then(() => {
+			if (this.#press === press) this.#render(this.#lastFrame);
+		});
 	}
 
 	#move(event: PointerEvent): void {
@@ -209,7 +224,7 @@ export class CalendarDrag {
 	}
 
 	#escape(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || !this.item) return;
+		if (event.key !== 'Escape') return;
 		event.preventDefault();
 		event.stopPropagation();
 		this.cancel();
@@ -268,7 +283,10 @@ export class CalendarDrag {
 		if (press) {
 			clearTimeout(press.timer);
 			press.stop.abort();
+			if (press.source.hasPointerCapture(press.pointerId))
+				press.source.releasePointerCapture(press.pointerId);
 		}
+		this.#scrollRest = 0;
 		return press;
 	}
 
@@ -284,23 +302,34 @@ export class CalendarDrag {
 }
 
 /** Letting go of a lifted post ends in a click, also after Escape. That click opens nothing. */
-function swallowNextClick(): void {
+function swallowNextClick(pointerId: number): AbortController {
 	const stop = new AbortController();
 	const { signal } = stop;
 	window.addEventListener(
 		'click',
 		(event) => {
+			if (!event.detail) return;
 			event.preventDefault();
 			event.stopPropagation();
 			stop.abort();
 		},
 		{ capture: true, signal }
 	);
-	const release = () => setTimeout(() => stop.abort(), 50);
+	const release = (event: PointerEvent) => {
+		if (event.pointerId === pointerId) setTimeout(() => stop.abort(), 50);
+	};
 	// A new press is a click of its own.
-	window.addEventListener('pointerdown', () => stop.abort(), { capture: true, signal });
+	window.addEventListener(
+		'pointerdown',
+		(event) => {
+			if (event.isPrimary) stop.abort();
+		},
+		{ capture: true, signal }
+	);
+	window.addEventListener('blur', () => stop.abort(), { signal });
 	window.addEventListener('pointerup', release, { signal });
 	window.addEventListener('pointercancel', release, { signal });
+	return stop;
 }
 
 function isMoveKey(key: string): key is MoveKey {

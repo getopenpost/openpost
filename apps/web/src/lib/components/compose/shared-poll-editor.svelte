@@ -111,31 +111,39 @@
 		aria-label={m.compose_poll_title()}
 		data-testid="shared-poll-editor"
 	>
-		<div class="flex min-w-0 items-start gap-3">
-			<ThemeIcon role="poll" class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-			<div class="min-w-0 flex-1">
-				<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+		<div class="flex min-w-0 flex-wrap items-start gap-3">
+			<div class="flex min-w-0 flex-auto items-start gap-3">
+				<ThemeIcon role="poll" class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+				<div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 wrap-anywhere">
 					<h3 class="text-sm font-semibold">{m.compose_poll_title()}</h3>
 					<span class="text-xs text-muted-foreground">{summary}</span>
 				</div>
 			</div>
 			{#if !activeDestinationId}
-				<div class="flex shrink-0 items-center gap-1">
-					<Button variant="ghost" size="sm" onclick={() => onOpenChange(true)}
-						>{m.compose_poll_edit()}</Button
+				<div class="ms-auto flex min-w-0 items-center gap-1">
+					<Button
+						multiline
+						class="min-w-0 shrink wrap-anywhere"
+						variant="ghost"
+						size="sm"
+						onclick={() => onOpenChange(true)}
 					>
+						{m.compose_poll_edit()}
+					</Button>
 					<Button
 						variant="ghost"
 						size="icon-sm"
 						aria-label={m.compose_remove_poll()}
-						onclick={() => onChange(undefined)}><ThemeIcon role="close" class="size-4" /></Button
+						onclick={() => onChange(undefined)}
 					>
+						<ThemeIcon role="close" class="size-4" />
+					</Button>
 				</div>
 			{/if}
 		</div>
-		<p class="mt-1 ps-8 text-sm break-words">{content.question}</p>
-		<p class="mt-1 line-clamp-2 ps-8 text-xs break-words text-muted-foreground">
-			{content.options.map((option) => option.text).join(' · ')}
+		<p class="mt-1 ps-8 text-sm wrap-anywhere"><bdi>{content.question}</bdi></p>
+		<p class="mt-1 line-clamp-2 ps-8 text-xs wrap-anywhere text-muted-foreground">
+			<bdi>{content.options.map((option) => option.text).join(' · ')}</bdi>
 		</p>
 		{#if activeDestination}
 			<div class="mt-3">
@@ -153,17 +161,19 @@
 					<InlineNotice class="items-start">
 						<p>{m.compose_poll_review_accounts()}</p>
 						<div class="mt-1 flex flex-wrap gap-1">
-							{#each unresolved as destination (destination.id)}<Button
+							{#each unresolved as destination (destination.id)}
+								<Button
 									multiline
 									variant="ghost"
 									size="sm"
-									class="max-w-full justify-start whitespace-normal text-current hover:text-current"
+									class="max-w-full min-w-0 justify-start wrap-anywhere text-current hover:text-current"
 									onclick={() => onOpenDestination(destination.id)}
-									>{destination.label}<ThemeIcon
-										role="chevron-right"
-										class="size-3 shrink-0"
-									/></Button
-								>{/each}
+								>
+									<span dir="auto" class="min-w-0 text-ui-start">
+										{destination.label}
+									</span><ThemeIcon role="chevron-right" class="size-3 shrink-0" />
+								</Button>
+							{/each}
 						</div>
 					</InlineNotice>
 				</div>
@@ -178,25 +188,30 @@
 		class="pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md"
 		aria-describedby={undefined}
 	>
-		<Dialog.Header
-			><Dialog.Title>{value ? m.compose_poll_edit() : m.compose_add_poll()}</Dialog.Title
-			></Dialog.Header
-		>
-		{#if !value && creationAccountID}<p class="text-sm wrap-anywhere text-muted-foreground">
+		<Dialog.Header>
+			<Dialog.Title>{value ? m.compose_poll_edit() : m.compose_add_poll()}</Dialog.Title>
+		</Dialog.Header>
+		{#if !value && creationAccountID}
+			<p class="text-sm wrap-anywhere text-muted-foreground">
 				{destinations.find((item) => item.id === creationAccountID)?.label}
-			</p>{/if}
-		{#if draft}<PollContentFields
+			</p>
+		{/if}
+		{#if draft}
+			<PollContentFields
 				{body}
 				value={draft}
 				onChange={(content) => (draft = { ...draft!, ...content })}
-			/>{/if}
-		{#if !value && !creationAccountID && unsupported.length}<InlineNotice
+			/>
+		{/if}
+		{#if !value && !creationAccountID && unsupported.length}
+			<InlineNotice
 				size="compact"
 				class="wrap-anywhere"
 				message={m.compose_poll_unsupported_accounts({
 					accounts: unsupported.map((destination) => destination.label).join(', ')
 				})}
-			/>{/if}
+			/>
+		{/if}
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => onOpenChange(false)}>{m.common_cancel()}</Button>
 			<Button
@@ -204,8 +219,10 @@
 				onclick={() => {
 					onChange(draft);
 					onOpenChange(false);
-				}}>{value ? m.common_save() : m.compose_add_poll()}</Button
+				}}
 			>
+				{value ? m.common_save() : m.compose_add_poll()}
+			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

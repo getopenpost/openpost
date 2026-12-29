@@ -19,12 +19,12 @@ export class GoingOut {
 
 	constructor(workspaceId: () => string, posts: () => readonly PostItem[], now: () => number) {
 		$effect(() => {
-			const due = posts().filter((post) => isGoingOut(post, now()));
-			untrack(() => due.forEach((post) => this.follow(post)));
-		});
-		$effect(() => {
 			void workspaceId();
 			untrack(() => this.#followed.clear());
+		});
+		$effect(() => {
+			const due = posts().filter((post) => isGoingOut(post, now()));
+			untrack(() => due.forEach((post) => this.follow(post)));
 		});
 		// While they are listed here, the shell has nothing to add.
 		$effect(() => {

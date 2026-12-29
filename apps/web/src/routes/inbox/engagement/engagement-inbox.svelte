@@ -1,6 +1,5 @@
 <script lang="ts">
 	import PageLoading from '#lib/components/page-loading.svelte';
-	import { z } from 'zod';
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
 	import { page } from '$app/state';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
@@ -23,24 +22,27 @@
 	import type { components } from '#lib/api/types.js';
 	import { queryClient } from '#lib/query/client.ts';
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
-	import { settleQueryMutationSession } from '#lib/query/authorization-boundary.ts';
+	import {
+		queryMutationSessionIsCurrent,
+		settleQueryMutationSession
+	} from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { formatFullTimestamp } from '#lib/relative-time.ts';
-	import { replyCharacterLimit, triageCommand } from '#lib/inbox-triage.ts';
+	import { replyCharacterLimit } from '#lib/inbox-triage.ts';
 	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import CommentLabelFilter from './comment-label-filter.svelte';
-	import EngagementConversation, { type SentReply } from './engagement-conversation.svelte';
+	import EngagementConversation from './engagement-conversation.svelte';
 	import ReplyWatch from './reply-watch.svelte';
 	import { unresolvedReplyReason, type UnresolvedReply } from './unresolved-reply.ts';
 	import CommunicationsNavigation from '../communications-navigation.svelte';
 	import InboxActions from '../inbox-actions.svelte';
 	import InboxPanes from '../inbox-panes.svelte';
 	import InboxRow from '../inbox-row.svelte';
-	import { KeptMap, keptText } from '#lib/kept-map.svelte.ts';
+	import { engagementDrafts } from '../reply-drafts.ts';
 	import InboxShortcuts from '../inbox-shortcuts.svelte';
 	import InboxToolbar from '../inbox-toolbar.svelte';
 	import ReplyBar from '../reply-bar.svelte';
@@ -73,6 +75,7 @@
 		focusRow,
 		hasTimestamp,
 		inboxAccounts,
+		inboxCommand,
 		accountName,
 		reconnectToReply,
 		inboxRefresh,
@@ -152,26 +155,8 @@
 	let publicationQuerySearch = $state('');
 	let publicationFilter = $state(linkedPost);
 	let publicationPickerOpened = $state(false);
-	const sentReply: z.ZodType<SentReply> = z.object({
-		text: z.string(),
-		jobId: z.string().optional(),
-		platform: z.string().optional(),
-		state: z.enum(['sending', 'sent', 'failed'])
-	});
-	function keptMap<Value>(
-		name: string,
-		schema: z.ZodType<Value>,
-		keep?: (value: Value) => boolean
-	) {
-		return new KeptMap(
-			untrack(() => workspaceId),
-			`engagement:${name}`,
-			schema,
-			keep
-		);
-	}
-	/** Requests in flight by item, so one slow answer never holds up the next conversation. */
-	const busy = new SvelteSet<string>();
+	const pending = engagementDrafts(untrack(() => workspaceId));
+	const { busy, drafts, sentReplies, sendErrors, recovered } = pending.state;
 	let markingAll = $state(false);
 	let confirmItem = $state.raw<EngagementItem | null>(null);
 	let confirmScope = $state.raw<EngagementMutationScope | null>(null);
@@ -179,14 +164,7 @@
 	let confirmDialogOpen = $state(false);
 	const clock = relativeClock();
 	const canEdit = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
-	/** Words not sent yet, kept per conversation while the person moves around or the tab reloads. */
-	const drafts = keptMap('replies', keptText, (text) => Boolean(text.trim()));
-	/** A reply on its way is watched again after a reload, so a refusal still brings its words back. */
-	const sentReplies = keptMap('sending', sentReply, (reply) => reply.state === 'sending');
 	const answered = new Map<string, EngagementItem>();
-	const sendErrors = keptMap('not-sent', keptText);
-	/** The unsent reply, by job, whose words went back to the field. The thread leaves it out meanwhile. */
-	const recovered = keptMap('recovered', keptText);
 	/** Items changed here. They leave the list once they no longer fit the view. */
 	const touched = new SvelteSet<string>();
 	/** Changes on their way to the server. They win over a list that was read before they landed. */
@@ -496,7 +474,11 @@
 		};
 	}
 	const searchPublications = delayedSearch((query) => (publicationQuerySearch = query));
-	const searchInbox = delayedSearch((query) => (searchQuery = query));
+	const searchInbox = delayedSearch((query) => {
+		if (query === searchQuery) return;
+		searchQuery = query;
+		resetView();
+	});
 
 	/** A different list starts at its own top. */
 	function resetView() {
@@ -505,8 +487,8 @@
 	}
 
 	function changeFilters(next: InboxFilters) {
-		resetView();
 		if (next.search !== filters.search) searchInbox(next.search.trim());
+		else resetView();
 		mainFilters = followUpOnly ? { ...next, unreadOnly: mainFilters.unreadOnly } : next;
 	}
 
@@ -712,11 +694,12 @@
 				.catch(() => undefined);
 			if (result && !settleQueryMutationSession(view.session, result.response)) return false;
 			if (!result || result.error) {
-				if (!viewGuard.isCurrent(view)) return false;
+				if (!queryMutationSessionIsCurrent(view.session)) return false;
 				patchItem(view, item.id, before);
-				if (selection.id === item.id) selection.hold({ ...item, ...before });
+				if (viewGuard.isCurrent(view) && selection.id === item.id)
+					selection.hold({ ...item, ...before });
 				adjustUnread(view.workspaceID, 'unread_comments', -counted);
-				showToast(m.engagement_action_failed(), 'error');
+				if (viewGuard.isCurrent(view)) showToast(m.engagement_action_failed(), 'error');
 				return false;
 			}
 			if (state.read) void notificationInbox.reconcileInboxRead(view);
@@ -815,6 +798,12 @@
 		const identity = auth.captureIdentity();
 		if (!identity) return false;
 		const scope = captureEngagementMutationView(item.id);
+		function reportFailure(message: string) {
+			if (!announce || !queryMutationSessionIsCurrent(scope.session)) return;
+			if (action === 'reply') sendErrors.set(item.id, message);
+			else if (viewGuard.isCurrent(scope)) showToast(message, 'error');
+		}
+		const release = pending.retain();
 		const submittedReply = action === 'reply' ? (retried?.body ?? draftFor(item)) : '';
 		busy.add(item.id);
 		if (action === 'reply') sendErrors.delete(item.id);
@@ -842,14 +831,12 @@
 			});
 			if (!settleQueryMutationSession(scope.session, response)) return false;
 			if (apiError) {
-				if (announce && viewGuard.isCurrent(scope)) {
-					const reason = toUserMessage(
+				reportFailure(
+					toUserMessage(
 						{ ...apiError, status: response.status },
 						m.engagement_action_failed_on({ platform: getPlatformName(item.platform) })
-					);
-					if (action === 'reply') sendErrors.set(item.id, reason);
-					else showToast(reason, 'error');
-				}
+					)
+				);
 				return false;
 			}
 			operation.complete();
@@ -866,15 +853,16 @@
 				}));
 			}
 			if (action === 'reply') {
-				if (item.kind !== 'review') answered.set(item.id, item);
-				if (item.kind !== 'review')
+				if (item.kind !== 'review') {
+					answered.set(item.id, item);
 					sentReplies.set(item.id, {
 						text: submittedReply.trim(),
 						jobId: data?.job_id,
 						platform: item.platform,
 						state: 'sending'
 					});
-				if (drafts.get(item.id) === submittedReply || !drafts.has(item.id)) drafts.delete(item.id);
+				}
+				if (drafts.get(item.id) === submittedReply) drafts.delete(item.id);
 				recovered.delete(item.id);
 			}
 			if (action === 'like' || action === 'unlike') {
@@ -907,13 +895,11 @@
 			}
 			return true;
 		} catch {
-			if (announce && viewGuard.isCurrent(scope)) {
-				if (action === 'reply') sendErrors.set(item.id, m.inbox_reply_not_sent());
-				else showToast(m.engagement_action_failed(), 'error');
-			}
+			reportFailure(action === 'reply' ? m.inbox_reply_not_sent() : m.engagement_action_failed());
 			return false;
 		} finally {
 			busy.delete(item.id);
+			release();
 		}
 	}
 
@@ -926,6 +912,7 @@
 		const reply = sentReplies.get(id);
 		if (!reply) return;
 		if (sent) {
+			answered.delete(id);
 			sentReplies.set(id, { ...reply, state: 'sent' });
 			void queryClient.invalidateQueries({
 				queryKey: inboxQueryKeys.engagementDetail(workspaceId, id),
@@ -937,11 +924,12 @@
 			});
 			return;
 		}
+		const scope = captureEngagementMutationView(id);
 		const outcome = await queryClient
 			.fetchQuery({ ...engagementDetailQueryOptions(inboxQueryAPI, workspaceId, id), staleTime: 0 })
 			.then((fresh) => fresh.unresolved_reply)
 			.catch(() => undefined);
-		if (sentReplies.get(id)?.jobId !== reply.jobId) return;
+		if (!viewGuard.isMounted(scope) || sentReplies.get(id)?.jobId !== reply.jobId) return;
 		sentReplies.delete(id);
 		const known = outcome?.job_id === reply.jobId ? outcome : undefined;
 		const unconfirmed = known?.state === 'unconfirmed';
@@ -958,6 +946,7 @@
 			);
 		}
 		const item = items.find((entry) => entry.id === id) ?? answered.get(id);
+		answered.delete(id);
 		if (!item) return;
 		cleared = Math.max(0, cleared - 1);
 		void setState({ ...item, read_at: item.read_at || new Date().toISOString() }, { read: false });
@@ -1099,11 +1088,7 @@
 	}
 
 	function handleTriageKey(event: KeyboardEvent) {
-		const target = event.target;
-		const command = triageCommand(
-			event,
-			(selector) => target instanceof Element && Boolean(target.closest(selector))
-		);
+		const command = inboxCommand(event);
 		if (!command || confirmDialogOpen || shortcutsOpen) return;
 		if (command === 'help' || command === 'undo') {
 			event.preventDefault();
@@ -1298,9 +1283,9 @@
 		labelFiltered={Boolean(triageFilter)}
 	>
 		<div class="grid gap-1.5">
-			<label for="engagement-publication-filter" class="text-xs font-medium text-muted-foreground"
-				>{m.common_post()}</label
-			>
+			<label for="engagement-publication-filter" class="text-xs font-medium text-muted-foreground">
+				{m.common_post()}
+			</label>
 			<DestinationOptionCombobox
 				id="engagement-publication-filter"
 				value={publicationFilter}
@@ -1600,8 +1585,10 @@
 						<Button
 							href="/settings?tab=accounts&account_id={encodeURIComponent(reconnect.id)}"
 							variant="outline"
-							size="sm">{m.common_reconnect_account()}</Button
+							size="sm"
 						>
+							{m.common_reconnect_account()}
+						</Button>
 					{/if}
 					{#if item.provider_post_url && !hasTimestamp(item.deleted_at)}
 						<Button
@@ -1644,9 +1631,8 @@
 	{#if people.aside}
 		<PersonAside
 			{workspaceId}
-			person={people.aside}
+			person={people.person}
 			current={people.current}
-			leaving={people.leaving}
 			now={clock.ms}
 			onopen={people.openMoment}
 			onclose={people.close}

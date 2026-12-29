@@ -12,6 +12,7 @@
 	import WeekGrowth from './week-growth.svelte';
 	import WeekQuiet from './week-quiet.svelte';
 	import { comparison, streakEnds, weekDays, weekPanels, type PanelId } from './week-story.ts';
+	import { ownsNavigationKey } from '../metric-tabs.ts';
 	import { formatCount } from '#lib/format-number.ts';
 
 	let {
@@ -54,6 +55,7 @@
 	function show(next: number, instant = false) {
 		const id = panels[Math.min(Math.max(next, 0), panels.length - 1)];
 		if (!id || id === chosen) return;
+		clearTimeout(settling);
 		chosen = id;
 		align(instant || reducedMotion.current ? 'instant' : 'smooth');
 	}
@@ -69,6 +71,7 @@
 	// Another week can have other panels: the same fact stays in view when it has one.
 	$effect(() => {
 		void week;
+		clearTimeout(settling);
 		void tick().then(() => align('instant'));
 	});
 
@@ -83,11 +86,12 @@
 	});
 
 	const ownsArrows =
-		'input, textarea, select, [contenteditable="true"], [role="radiogroup"], [role="dialog"], [role="menu"], [role="listbox"], [data-dither-interactive]';
+		'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="tablist"], [role="slider"], [role="combobox"], [role="radiogroup"], [role="dialog"], [role="menu"], [role="listbox"], [data-dither-interactive]';
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (!ownsNavigationKey(event)) return;
 		const target = event.target instanceof Element ? event.target : null;
+		if (target && target !== document.body && !target.closest('[data-testid="week-recap"]')) return;
 		if (target?.closest(ownsArrows) || document.querySelector('[role="dialog"], [role="menu"]'))
 			return;
 		let next: number;
@@ -184,8 +188,10 @@
 			size="icon"
 			aria-label={m.common_previous()}
 			disabled={index === 0}
-			onclick={() => show(index - 1)}><ThemeIcon role="chevron-left" class="size-4" /></Button
+			onclick={() => show(index - 1)}
 		>
+			<ThemeIcon role="chevron-left" class="size-4" />
+		</Button>
 		<ol>
 			{#each panels as id, position (id)}
 				<li>
@@ -193,8 +199,10 @@
 						type="button"
 						aria-label={titles[id]()}
 						aria-current={position === index ? 'step' : undefined}
-						onclick={() => show(position)}><span></span></button
+						onclick={() => show(position)}
 					>
+						<span></span>
+					</button>
 				</li>
 			{/each}
 		</ol>
@@ -206,8 +214,10 @@
 			size="icon"
 			aria-label={m.common_next()}
 			disabled={index === panels.length - 1}
-			onclick={() => show(index + 1)}><ThemeIcon role="chevron-right" class="size-4" /></Button
+			onclick={() => show(index + 1)}
 		>
+			<ThemeIcon role="chevron-right" class="size-4" />
+		</Button>
 	</nav>
 	<p class="sr-only" aria-live="polite">{titles[panels[index] ?? 'sent']()}</p>
 </div>

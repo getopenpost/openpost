@@ -1,5 +1,16 @@
+export function ownsNavigationKey(event: KeyboardEvent) {
+	return (
+		!event.defaultPrevented &&
+		!event.isComposing &&
+		!event.altKey &&
+		!event.metaKey &&
+		!event.ctrlKey
+	);
+}
+
 /** Both chart selectors use the same roving focus, skipping unavailable measures. */
 export function navigateMetricTabs(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+	if (!ownsNavigationKey(event) || event.shiftKey) return;
 	const tab = event.currentTarget;
 	const list = tab.closest('[role="tablist"]');
 	if (!list) return;

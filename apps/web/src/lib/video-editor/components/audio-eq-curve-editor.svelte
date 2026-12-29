@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	/* oxlint-disable anti-slop/no-known-value-widening, anti-slop/require-safety-comment-for-type-assertion -- Typed EQ field descriptors build narrow patches from pointer and keyboard gestures. */
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -26,6 +27,8 @@
 		sampleAudioEqResponseCurve
 	} from '#lib/video-editor/audio/audio-eq.ts';
 	import type { AudioEqSettings, ResolvedAudioEqSettings } from '#lib/video-editor/audio/types.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	let {
 		settings,
@@ -288,11 +291,16 @@
 	}
 
 	function startDrag(handle: HandleDefinition, event: PointerEvent): void {
-		if (disabled || event.button !== 0) return;
+		if (disabled || drag || event.button !== 0) return;
 		const patch = patchForPointer(handle, event.clientX, event.clientY);
 		if (!patch) return;
 		event.preventDefault();
-		root.setPointerCapture?.(event.pointerId);
+		pointerDrag.start(event, {
+			target: root,
+			move: moveDrag,
+			commit: finishDrag,
+			cancel: cancelDrag
+		});
 		drag = { handleId: handle.id, pointerId: event.pointerId };
 		draft = patch;
 		onbegin();
@@ -311,16 +319,13 @@
 
 	function finishDrag(event: PointerEvent): void {
 		if (!drag || drag.pointerId !== event.pointerId) return;
-		root.releasePointerCapture?.(event.pointerId);
 		const patch = draft ?? {};
 		drag = null;
 		draft = null;
 		oncommit(patch);
 	}
 
-	function cancelDrag(event: PointerEvent): void {
-		if (!drag || drag.pointerId !== event.pointerId) return;
-		root.releasePointerCapture?.(event.pointerId);
+	function cancelDrag(): void {
 		drag = null;
 		draft = null;
 		oncancel();
@@ -388,14 +393,12 @@
 	data-editor-protected="audio-eq-curve"
 	role="group"
 	aria-label={m.video_editor_audio_eq_response()}
-	onpointermove={moveDrag}
-	onpointerup={finishDrag}
-	onpointercancel={cancelDrag}
 >
 	<span
 		class="pointer-events-none absolute end-2 top-2 text-xs text-[var(--video-editor-ruler-text)]"
-		>{m.video_editor_audio_eq_gain()}</span
 	>
+		{m.video_editor_audio_eq_gain()}
+	</span>
 	<svg
 		viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
 		preserveAspectRatio="none"
@@ -437,15 +440,18 @@
 	{#each GRID_LEVELS_DB as level (level)}
 		<span
 			class="pointer-events-none absolute start-1.5 -translate-y-1/2 text-xs leading-none text-[var(--video-editor-ruler-text)] tabular-nums"
-			style={`top: ${(displayDbToY(level) / HEIGHT) * 100}%`}>{level}</span
+			style={`top: ${(displayDbToY(level) / HEIGHT) * 100}%`}
 		>
+			{level}
+		</span>
 	{/each}
 	{#each LABEL_FREQUENCIES_HZ as frequencyHz (frequencyHz)}
 		<span
 			class="pointer-events-none absolute bottom-1 -translate-x-1/2 text-xs leading-none text-[var(--video-editor-ruler-text)] tabular-nums"
 			style={`left: ${(frequencyToX(frequencyHz) / WIDTH) * 100}%`}
-			>{formatFrequency(frequencyHz)}</span
 		>
+			{formatFrequency(frequencyHz)}
+		</span>
 	{/each}
 
 	{#if !disabled}

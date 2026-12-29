@@ -51,17 +51,15 @@
 	const formId = $props.id();
 
 	function keydown(event: KeyboardEvent) {
-		if (event.key === 'Escape' && !event.isComposing) {
+		if (event.defaultPrevented || event.isComposing) return;
+		if (event.key === 'Escape') {
 			event.preventDefault();
 			onescape();
 			return;
 		}
+		if (event.altKey || event.shiftKey || event.repeat) return;
 		const plainEnter =
-			enterSends &&
-			event.key === 'Enter' &&
-			!event.shiftKey &&
-			!event.isComposing &&
-			window.matchMedia('(pointer: fine)').matches;
+			enterSends && event.key === 'Enter' && window.matchMedia('(pointer: fine)').matches;
 		if (!plainEnter && !isSubmitShortcut(event)) return;
 		event.preventDefault();
 		if (canSend && !sending) onsend();
@@ -84,7 +82,10 @@
 			class="flex items-end gap-2"
 			onsubmit={(event) => {
 				event.preventDefault();
-				if (canSend && !sending) onsend();
+				if (canSend && !sending) {
+					event.currentTarget.querySelector('textarea')?.focus({ preventScroll: true });
+					onsend();
+				}
 			}}
 		>
 			<Textarea
@@ -119,14 +120,15 @@
 			{#if sending}
 				<span role="status">{m.messages_sending_status()}</span>
 			{:else}
-				{#if replyingAs}<span class="min-w-0 truncate"
-						>{m.engagement_replying_as({ account: replyingAs })}</span
-					>{/if}
+				{#if replyingAs}
+					<span class="min-w-0 truncate">{m.engagement_replying_as({ account: replyingAs })}</span>
+				{/if}
 				{#if note}<span>{note}</span>{/if}
 			{/if}
 			{#if count && value.trim()}
-				<span class={['ms-auto tabular-nums', over && 'font-medium text-destructive']}>{count}</span
-				>
+				<span class={['ms-auto tabular-nums', over && 'font-medium text-destructive']}>
+					{count}
+				</span>
 			{/if}
 		</p>
 	{/if}

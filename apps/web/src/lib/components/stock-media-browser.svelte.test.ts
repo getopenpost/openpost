@@ -62,3 +62,48 @@ it.each(['query', 'provider', 'type'])(
 		expect(submit.element()).toBeEnabled();
 	}
 );
+
+it('does not download an item resolved after the stock panel closes', async () => {
+	const asset = {
+		provider: 'pexels',
+		external_id: 'mountain',
+		title: 'Mountains',
+		kind: 'photo',
+		width: 1024,
+		height: 768,
+		creator_name: 'Alex',
+		creator_url: '',
+		attribution_text: '',
+		license_name: '',
+		license_url: '',
+		provider_url: '',
+		source_url: '',
+		thumbnail_url: ''
+	};
+	const pending = Promise.withResolvers<
+		typeof asset & { download_url: string; mime_type: string }
+	>();
+	const onSelect = vi.fn();
+	const panel = await render(StockMediaBrowser, {
+		onSelect,
+		services: {
+			listProviders: async () => [provider],
+			search: async () => ({ ...emptyPage, items: [asset], total: 1 }),
+			resolve: () => pending.promise
+		}
+	});
+	await page.getByRole('textbox', { name: 'Search stock media' }).fill('mountains');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('button', { name: 'Use', exact: true }).click();
+	await panel.unmount();
+	const download = vi.spyOn(window, 'fetch');
+	try {
+		const url = 'data:image/jpeg;base64,QQ==';
+		pending.resolve({ ...asset, download_url: url, mime_type: 'image/jpeg' });
+		await pending.promise;
+		expect(download).not.toHaveBeenCalledWith(url, expect.anything());
+		expect(onSelect).not.toHaveBeenCalled();
+	} finally {
+		download.mockRestore();
+	}
+});

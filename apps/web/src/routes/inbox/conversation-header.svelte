@@ -52,9 +52,9 @@
 	{/if}
 	<SocialAccountAvatar {name} {platform} {avatarUrl} class="shrink-0 max-[23rem]:hidden" />
 	<div class="ms-1 min-w-0 flex-1">
-		<h2 class="truncate text-sm leading-5 font-semibold"><bdi>{name}</bdi></h2>
-		<p class="truncate text-xs leading-4 text-muted-foreground">
-			{#if handle && handle !== name}<bdi>{handle}</bdi> ·&nbsp;{/if}{getPlatformName(platform)}
+		<h2 dir="auto" class="truncate text-ui-start text-sm leading-5 font-semibold">{name}</h2>
+		<p dir="auto" class="truncate text-ui-start text-xs leading-4 text-muted-foreground">
+			{#if handle && handle !== name}{handle} ·&nbsp;{/if}{getPlatformName(platform)}
 		</p>
 	</div>
 	<div class="flex shrink-0 items-center gap-1">
@@ -68,12 +68,14 @@
 						{...props}
 						variant="outline"
 						size="sm"
-						class="ms-1 max-md:px-3.5 [@media(pointer:coarse)]:h-11"
+						class="ms-1 max-[23rem]:min-w-11 max-[23rem]:px-2 min-[23rem]:max-md:px-3.5 [@media(pointer:coarse)]:min-h-11"
 						aria-keyshortcuts="e"
 						{disabled}
 						onclick={ondone}
 					>
-						<ThemeIcon role="check" class="size-4" />{m.common_done()}
+						<ThemeIcon role="check" class="size-4" /><span class="max-[23rem]:sr-only">
+							{m.common_done()}
+						</span>
 					</Button>
 				{/snippet}
 			</Tip>
@@ -81,11 +83,13 @@
 			<Button
 				variant="ghost"
 				size="sm"
-				class="ms-1 text-muted-foreground [@media(pointer:coarse)]:h-11"
+				class="ms-1 text-muted-foreground max-[23rem]:min-w-11 [@media(pointer:coarse)]:min-h-11"
 				{disabled}
 				onclick={onreopen}
 			>
-				<ThemeIcon role="mail" class="size-4" />{m.engagement_mark_unread()}
+				<ThemeIcon role="mail" class="size-4" /><span class="max-[23rem]:sr-only">
+					{m.engagement_mark_unread()}
+				</span>
 			</Button>
 		{/if}
 	</div>

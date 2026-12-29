@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyImageGradePixels } from './image-grade';
+import { applyImageGradePixels, editorColorGradeAdjustmentsToEffects } from './image-grade';
+import { defaultEditorColorWheels } from './model';
+import { curvePointInsertIndex, evaluateMonotoneCurve } from './curves';
 
 const neutralGrade = {
 	brightness: 0,
@@ -15,6 +17,36 @@ const neutralGrade = {
 };
 
 describe('versioned still-image color grade', () => {
+	it('keeps invalid controls out of the compositor and bounds valid ones', () => {
+		const effects = editorColorGradeAdjustmentsToEffects({
+			...neutralGrade,
+			exposure: Infinity,
+			contrast: -5,
+			saturation: NaN,
+			wheels: {
+				...defaultEditorColorWheels(),
+				gamma: NaN,
+				lift: -Infinity,
+				gain: 4,
+				offsetAmount: 2
+			}
+		});
+		expect(effects).toMatchObject([
+			{ effectId: 'gpu-contrast', params: { amount: 0 } },
+			{ effectId: 'gpu-color-wheels', params: { gamma: 1, lift: 0, gain: 4, offsetAmount: 1 } }
+		]);
+	});
+
+	it('rejects invalid insertions and produces a finite curve at a missing input', () => {
+		const points = [
+			{ x: 0, y: 0.25 },
+			{ x: 1, y: 1 }
+		];
+		expect(curvePointInsertIndex(points, { x: NaN, y: 0.2 })).toBeNull();
+		expect(curvePointInsertIndex(points, { x: 0.5, y: Infinity })).toBeNull();
+		expect(evaluateMonotoneCurve(points, NaN)).toBe(0.25);
+	});
+
 	it('matches the GPU shadows and highlights masks in the CPU fallback', () => {
 		const pixels = new Uint8ClampedArray([0, 0, 0, 17, 255, 255, 255, 23]);
 		applyImageGradePixels(pixels, {

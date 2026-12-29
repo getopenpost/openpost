@@ -380,6 +380,7 @@
 		});
 		return () => {
 			editorSession.pausePlayback();
+			editorSession.cancelLoad();
 			editorSession.stopAutosaveTimers();
 			void editorSession.flushAutosave().catch(() => undefined);
 		};

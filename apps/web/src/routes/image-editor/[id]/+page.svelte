@@ -49,6 +49,8 @@
 	let brandKit = $state.raw<ImageEditorBrandKit | null>(null);
 	let guestMode = $state(false);
 	let migrationBusy = $state(false);
+	let importFailed = $state(false);
+	let attemptedImport = '';
 	let loadRequest = 0;
 	let returnToken = $derived(page.url.searchParams.get('return_token') || '');
 	let cancelledReturnURL = $derived(
@@ -60,12 +62,17 @@
 	$effect(() => {
 		const designID = page.params.id ?? '';
 		const local = isLocalImageEditorDesignID(designID);
+		if (!local) void workspaceCtx.currentWorkspace?.id;
+		attemptedImport = '';
+		importFailed = false;
+		migrationBusy = false;
 		if (local) retainLocalImageEditorMediaForDesign(designID);
 		const request = ++loadRequest;
 		untrack(() => {
 			void initialize(designID, request);
 		});
 		return () => {
+			loadRequest++;
 			if (local) releaseLocalImageEditorMediaForDesign(designID);
 		};
 	});
@@ -74,8 +81,10 @@
 		const finishMetric = startImageEditorMetric('document_load');
 		error = '';
 		backgroundError = '';
-		guestMode = isLocalImageEditorDesignID(designID);
-		if (design?.id !== designID) {
+		const local = isLocalImageEditorDesignID(designID);
+		guestMode = local;
+		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
+		if (design?.id !== designID || (!local && design?.workspace_id !== workspaceID)) {
 			readOnlyReason = '';
 			brandKit = null;
 			design = null;
@@ -83,37 +92,20 @@
 		loading = !design;
 		refreshing = Boolean(design);
 		try {
-			if (!guestMode) hydrateCachedDesign(designID, workspaceCtx.currentWorkspace?.id ?? '');
+			if (!local && !workspaceID) {
+				await workspaceCtx.initialize();
+				if (request !== loadRequest || workspaceCtx.currentWorkspace) return;
+				throw new Error(m.image_editor_open_failed());
+			}
+			if (!local) hydrateCachedDesign(designID, workspaceID);
 			loading = !design;
 			refreshing = Boolean(design);
-			// Local documents remain editable offline without a server configuration request.
-			const configPromise =
-				guestMode && !navigator.onLine ? Promise.resolve(null) : queryImageEditorConfig();
-			if (!guestMode) await workspaceCtx.initialize();
-			const requestedWorkspaceID = workspaceCtx.currentWorkspace?.id ?? '';
-			if (!guestMode && !requestedWorkspaceID) throw new Error(m.image_editor_open_failed());
-			if (!guestMode && !design) {
-				hydrateCachedDesign(designID, requestedWorkspaceID);
-				loading = !design;
-				refreshing = Boolean(design);
-			}
-			const [config, response, initialBrand] = await Promise.all([
-				configPromise,
-				guestMode
-					? loadGuestImageEditorDesign(designID)
-					: queryImageEditorDesign(requestedWorkspaceID, designID),
-				guestMode ? Promise.resolve(null) : queryImageEditorBrandKit(requestedWorkspaceID)
-			]);
+			const [config, response, brand] = await readDesign(designID, workspaceID, local);
 			if (request !== loadRequest) return;
 			if (config) {
 				if (!config.enabled) throw new Error(m.image_editor_not_enabled());
 				applyImageEditorConfig(config);
 			}
-			const brand = guestMode
-				? null
-				: response.workspace_id === requestedWorkspaceID
-					? initialBrand
-					: await queryImageEditorBrandKit(response.workspace_id);
 			if (brand) await loadImageEditorBrandFonts(brand);
 			if (request !== loadRequest) return;
 			presentDesign(response, brand);
@@ -130,6 +122,14 @@
 				refreshing = false;
 			}
 		}
+	}
+
+	function readDesign(id: string, workspaceID: string, local: boolean) {
+		return Promise.all([
+			local && !navigator.onLine ? null : queryImageEditorConfig(),
+			local ? loadGuestImageEditorDesign(id) : queryImageEditorDesign(workspaceID, id),
+			local ? null : queryImageEditorBrandKit(workspaceID)
+		]);
 	}
 
 	function hydrateCachedDesign(designID: string, workspaceID: string): void {
@@ -169,22 +169,31 @@
 	}
 
 	function retryCurrentDesign(): void {
+		if (importFailed) {
+			void saveToOpenPost();
+			return;
+		}
 		const request = ++loadRequest;
 		void initialize(page.params.id ?? '', request);
 	}
 
 	$effect(() => {
+		if (page.url.searchParams.get('import') !== '1') {
+			attemptedImport = '';
+			return;
+		}
 		if (
 			!design ||
 			!guestMode ||
 			authState.isLoading ||
 			!authState.isAuthenticated ||
-			page.url.searchParams.get('import') !== '1' ||
+			attemptedImport === design.id ||
 			migrationBusy
 		) {
 			return;
 		}
-		void saveToOpenPost();
+		attemptedImport = design.id;
+		untrack(() => void saveToOpenPost());
 	});
 
 	async function saveToOpenPost(): Promise<void> {
@@ -200,18 +209,23 @@
 			);
 			return;
 		}
+		const request = loadRequest;
+		const localID = design.id;
 		migrationBusy = true;
+		importFailed = false;
 		error = '';
 		backgroundError = '';
 		try {
 			await workspaceCtx.initialize();
+			if (request !== loadRequest) return;
 			const workspaceID = workspaceCtx.currentWorkspace?.id;
 			if (!workspaceID) {
 				const returnURL = `${page.url.pathname}?import=1`;
 				await goto(resolveAppPath(`/onboarding?redirect=${encodeURIComponent(returnURL)}`));
 				return;
 			}
-			const migrated = await migrateGuestImageEditorDesign(design.id, workspaceID);
+			const migrated = await migrateGuestImageEditorDesign(localID, workspaceID);
+			if (request !== loadRequest || workspaceCtx.currentWorkspace?.id !== workspaceID) return;
 			if (!migrated.alreadyMigrated) {
 				trackPublicImageEditorEvent('image_editor_workspace_import_completed', {
 					source: 'editor'
@@ -219,9 +233,11 @@
 			}
 			await goto(resolveAppPath(`/image-editor/${migrated.id}`));
 		} catch (cause) {
+			if (request !== loadRequest) return;
+			importFailed = true;
 			backgroundError = toUserMessage(cause, m.image_editor_public_import_failed());
 		} finally {
-			migrationBusy = false;
+			if (request === loadRequest) migrationBusy = false;
 		}
 	}
 </script>

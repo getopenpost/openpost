@@ -1,7 +1,7 @@
 /**
  * Scrub, nudge and number formatting math for editor-density controls.
  *
- * Contract (shared by ScrubField, NumberControl, labels that scrub and Knob):
+ * Contract (shared by ScrubField, NumberControl and labels that scrub):
  * - Steps are counted from the pixel where the press started: 1 step per 4px.
  *   Returning the pointer to the press pixel restores the exact start value.
  * - Shift multiplies the stride x10, Alt/Option slows it to x0.1, for drags

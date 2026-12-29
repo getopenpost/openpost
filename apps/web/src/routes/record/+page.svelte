@@ -213,7 +213,7 @@
 		await Promise.all(
 			wanted.map(async (kind) => {
 				if (!(await deviceAllowed(kind)) || !mounted || !settingUp) return;
-				if (preflight.states[kind] === 'off') await openSource(kind);
+				if (selection[kind] && preflight.states[kind] === 'off') await openSource(kind);
 			})
 		);
 	}
@@ -463,7 +463,7 @@
 	});
 
 	function keydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || !counting || event.defaultPrevented) return;
+		if (event.key !== 'Escape' || !counting || event.defaultPrevented || event.isComposing) return;
 		event.preventDefault();
 		void cancelStart();
 	}
@@ -471,10 +471,9 @@
 
 <!-- The clock is in the tab title because people record in another tab or window. -->
 <svelte:head>
-	<title
-		>{recording ? `● ${elapsed} · ` : ''}{m.record_title()} · {appBranding.profile
-			.display_name}</title
-	>
+	<title>
+		{recording ? `● ${elapsed} · ` : ''}{m.record_title()} · {appBranding.profile.display_name}
+	</title>
 </svelte:head>
 <svelte:window onkeydown={keydown} />
 
@@ -502,8 +501,10 @@
 		variant="outline"
 		class="w-full"
 		disabled={preflight.states[kind] === 'asking'}
-		onclick={() => openSource(kind)}>{m.video_editor_convert_allow()}</Button
+		onclick={() => openSource(kind)}
 	>
+		{m.video_editor_convert_allow()}
+	</Button>
 {/snippet}
 
 {#snippet level(className: string)}
@@ -542,9 +543,9 @@
 					{#if cloudRepository}
 						<Button size="sm" onclick={saveUnsaved}>{m.common_save_to_openpost()}</Button>
 					{/if}
-					<Button size="sm" variant="outline" onclick={() => download(unsaved)}
-						>{m.common_download()}</Button
-					>
+					<Button size="sm" variant="outline" onclick={() => download(unsaved)}>
+						{m.common_download()}
+					</Button>
 					<Button size="sm" variant="ghost" onclick={removeUnsaved}>{m.common_remove()}</Button>
 				{/snippet}
 			</InlineNotice>
@@ -640,9 +641,9 @@
 									class="col-start-1 row-start-1 size-16 rounded-full bg-foreground/10 transition-transform duration-75 motion-reduce:transition-none"
 									style:transform={`scale(${1 + micLevel * 0.5})`}
 								></span>
-								<span class="col-start-1 row-start-1"
-									><ProtectedIcon icon="editor-voiceover" class="size-6" /></span
-								>
+								<span class="col-start-1 row-start-1">
+									<ProtectedIcon icon="editor-voiceover" class="size-6" />
+								</span>
 							</div>
 						{:else if !hasSelection}
 							<p class="p-4 text-sm text-muted-foreground">
@@ -661,9 +662,9 @@
 						})}
 					>
 						{#key recorder.countdownRemaining}
-							<span class="count text-8xl font-semibold tabular-nums" aria-hidden="true"
-								>{recorder.countdownRemaining}</span
-							>
+							<span class="count text-8xl font-semibold tabular-nums" aria-hidden="true">
+								{recorder.countdownRemaining}
+							</span>
 						{/key}
 					</div>
 				{:else if saving}
@@ -707,13 +708,17 @@
 							variant="outline"
 							href={resolveAppPath(
 								`/video-editor/${finished.projectId}?storage=cloud&workspace=edit&tool=hide`
-							)}>{m.motion_hide_area()}</Button
+							)}
 						>
+							{m.motion_hide_area()}
+						</Button>
 						<Button
 							href={resolveAppPath(
 								`/video-editor/${finished.projectId}?storage=cloud&workspace=edit`
-							)}>{m.editors_open_video()}</Button
+							)}
 						>
+							{m.editors_open_video()}
+						</Button>
 					{:else}
 						{@const files = finished.files}
 						{#if files[0]?.artifact.kind !== 'microphone' && !hidingRecording}
@@ -721,8 +726,10 @@
 								variant="outline"
 								onclick={() => {
 									hidingRecording = true;
-								}}>{m.motion_hide_area()}</Button
+								}}
 							>
+								{m.motion_hide_area()}
+							</Button>
 						{/if}
 						<Button variant="outline" onclick={() => download(files)}>
 							<ThemeIcon role="download" class="size-4" />{m.common_download()}
@@ -739,15 +746,15 @@
 					</span>
 					{#if includeMic}{@render level('w-20')}{/if}
 					{#if recordedBytes > 0}
-						<span class="text-sm text-muted-foreground tabular-nums"
-							>{formatBytes(recordedBytes)}</span
-						>
+						<span class="text-sm text-muted-foreground tabular-nums">
+							{formatBytes(recordedBytes)}
+						</span>
 					{/if}
 				</div>
 				<div class="flex gap-2">
-					<Button variant="ghost" onclick={() => (discardOpen = true)}
-						>{m.settings_backup_discard()}</Button
-					>
+					<Button variant="ghost" onclick={() => (discardOpen = true)}>
+						{m.settings_backup_discard()}
+					</Button>
 					<Button onclick={finish}>
 						<ProtectedIcon icon="editor-stop" class="size-4" />{m.record_stop_save()}
 					</Button>
@@ -774,11 +781,11 @@
 				>
 					{#snippet icon()}<ThemeIcon role="devices" />{/snippet}
 					{#snippet recover()}
-						{#if capabilities.hasDisplayMedia}<Button
-								size="sm"
-								variant="outline"
-								onclick={() => openSource('screen')}>{m.common_retry()}</Button
-							>{/if}
+						{#if capabilities.hasDisplayMedia}
+							<Button size="sm" variant="outline" onclick={() => openSource('screen')}>
+								{m.common_retry()}
+							</Button>
+						{/if}
 					{/snippet}
 					{#if preflight.streams.screen}
 						<div class="flex items-center justify-between gap-2">
@@ -787,9 +794,9 @@
 									? m.record_sharing_with_sound()
 									: m.record_sharing_silent()}
 							</span>
-							<Button size="sm" variant="outline" onclick={() => openSource('screen')}
-								>{m.purchase_choice_change()}</Button
-							>
+							<Button size="sm" variant="outline" onclick={() => openSource('screen')}>
+								{m.purchase_choice_change()}
+							</Button>
 						</div>
 					{/if}
 				</SourceTile>
@@ -802,15 +809,15 @@
 				>
 					{#snippet icon()}<ThemeIcon role="camera" />{/snippet}
 					{#snippet recover()}
-						{#if capabilities.hasUserMedia}<Button
-								size="sm"
-								variant="outline"
-								onclick={() => openSource('camera')}>{m.common_retry()}</Button
-							>{/if}
+						{#if capabilities.hasUserMedia}
+							<Button size="sm" variant="outline" onclick={() => openSource('camera')}>
+								{m.common_retry()}
+							</Button>
+						{/if}
 					{/snippet}
-					{#if preflight.states.camera === 'off' || preflight.states.camera === 'asking'}{@render allow(
-							'camera'
-						)}{:else}
+					{#if preflight.states.camera === 'off' || preflight.states.camera === 'asking'}
+						{@render allow('camera')}
+					{:else}
 						<AppSelect
 							value={cameraId}
 							ariaLabel={m.common_camera()}
@@ -841,15 +848,15 @@
 				>
 					{#snippet icon()}<ProtectedIcon icon="editor-voiceover" />{/snippet}
 					{#snippet recover()}
-						{#if capabilities.hasUserMedia}<Button
-								size="sm"
-								variant="outline"
-								onclick={() => openSource('microphone')}>{m.common_retry()}</Button
-							>{/if}
+						{#if capabilities.hasUserMedia}
+							<Button size="sm" variant="outline" onclick={() => openSource('microphone')}>
+								{m.common_retry()}
+							</Button>
+						{/if}
 					{/snippet}
-					{#if preflight.states.microphone === 'off' || preflight.states.microphone === 'asking'}{@render allow(
-							'microphone'
-						)}{:else}
+					{#if preflight.states.microphone === 'off' || preflight.states.microphone === 'asking'}
+						{@render allow('microphone')}
+					{:else}
 						<AppSelect
 							value={micId}
 							ariaLabel={m.common_microphone()}

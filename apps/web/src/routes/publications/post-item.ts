@@ -25,6 +25,15 @@ export interface PostItem {
 	destinations: Destination[];
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** Keep a bounded label without splitting the last emoji or combining character. */
+export function postLabel(words: string, limit: number) {
+	if (words.length <= limit) return words;
+	const last = graphemes.segment(words).containing(limit - 1);
+	return last ? words.slice(0, last.index + last.segment.length) : words;
+}
+
 export function postItem(publication: Publication): PostItem {
 	const segments = publication.segments ?? [];
 	return {

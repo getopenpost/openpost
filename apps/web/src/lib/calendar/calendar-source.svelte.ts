@@ -9,6 +9,10 @@ import { workspaceDateKeyFromISO } from '#lib/components/compose/schedule-timezo
 import { toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
+	publicationCalendarOccurrence,
+	publicationTentativeOccurrence
+} from '#lib/publication-calendar.ts';
+import {
 	activityBucketForStatus,
 	publicationInvalidationForWorkspace
 } from '#lib/publication-invalidation.ts';
@@ -55,6 +59,7 @@ export class CalendarSource {
 	#options: CalendarSourceOptions;
 	#loadedKey = $state('');
 	#request = 0;
+	#refreshing = false;
 	#handledInvalidation = 0;
 	/** Where posts were just put. A list read before the save must not move them back. */
 	#moves = new Map<string, string>();
@@ -90,6 +95,7 @@ export class CalendarSource {
 
 	async load(force = false): Promise<void> {
 		const request = ++this.#request;
+		this.#refreshing = false;
 		const key = this.#options.key();
 		const show = (publications: Publication[], accounts: Record<string, SocialAccount[]>) => {
 			this.publications = publications.map((publication) => {
@@ -134,7 +140,8 @@ export class CalendarSource {
 					workspaceIds.map(async (id) => [id, await loadWorkspaceAccounts(id, force)] as const)
 				)
 			]);
-			if (request === this.#request) show(posts.flat(), Object.fromEntries(accounts));
+			if (request === this.#request && key === this.#options.key())
+				show(posts.flat(), Object.fromEntries(accounts));
 		} catch (cause) {
 			if (request !== this.#request) return;
 			this.error =
@@ -222,7 +229,7 @@ export class CalendarSource {
 				),
 				activities: draft ? [] : [activityBucketForStatus(item.status, item.occursAt)]
 			});
-			this.#handledInvalidation = ui.publicationInvalidations.revision;
+			this.#acknowledgeChange();
 			// The server keeps no milliseconds; the way back compares with what was asked for.
 			if (inRange) {
 				this.publications = this.publications.map((current) =>
@@ -283,11 +290,13 @@ export class CalendarSource {
 
 	/** Shows a change to posts at once, before the list is read again. */
 	show(changed: readonly Publication[]): void {
-		for (const publication of changed)
-			if (!this.#replace(publication)) this.publications = [...this.publications, publication];
+		const byId = new Map(this.publications.map((publication) => [publication.id, publication]));
+		for (const publication of changed) byId.set(publication.id, publication);
+		this.publications = [...byId.values()];
 	}
 
 	async #date(draft: PlannableDraft, at: string): Promise<Publication | null> {
+		if (this.saving.has(draft.id)) return null;
 		const key = this.#options.key();
 		this.#setSaving(draft.id, true);
 		try {
@@ -296,7 +305,7 @@ export class CalendarSource {
 				const inRange = this.#reconcileRangeCache(draft.workspaceId, planned);
 				if (inRange) this.show([planned]);
 				else this.#remove(planned.id);
-				this.#handledInvalidation = ui.publicationInvalidations.revision;
+				this.#acknowledgeChange();
 			}
 			return planned;
 		} catch (cause) {
@@ -305,6 +314,12 @@ export class CalendarSource {
 		} finally {
 			this.#setSaving(draft.id, false);
 		}
+	}
+
+	#acknowledgeChange() {
+		// Let the invalidation replace a read already in flight. Its answer can predate the save.
+		if (!this.loading && !this.#refreshing)
+			this.#handledInvalidation = ui.publicationInvalidations.revision;
 	}
 
 	#calendarQueryOptions(workspaceId: string, range = this.#options.range()) {
@@ -332,7 +347,8 @@ export class CalendarSource {
 
 	async #reloadPublications(staleWorkspaces: string[]): Promise<void> {
 		// Without a finished load there is nothing to patch, and accounts are still to come.
-		if (this.loading || this.error || !this.ready) return this.load(true);
+		if (this.loading || this.#refreshing || this.error || !this.ready) return this.load(true);
+		this.#refreshing = true;
 		const request = ++this.#request;
 		const key = this.#options.key();
 		const range = this.#options.range();
@@ -344,13 +360,10 @@ export class CalendarSource {
 			);
 			if (request !== this.#request || key !== this.#options.key()) return;
 			const byWorkspace = new Map(reloaded);
+			const existing = Map.groupBy(this.publications, (publication) => publication.workspace_id);
 			const next = this.#options
 				.workspaceIds()
-				.flatMap(
-					(id) =>
-						byWorkspace.get(id) ??
-						this.publications.filter((publication) => publication.workspace_id === id)
-				);
+				.flatMap((id) => byWorkspace.get(id) ?? existing.get(id) ?? []);
 			this.publications = next.map((publication) => {
 				const at = this.#moves.get(publication.id);
 				return at ? { ...publication, scheduled_at: at } : publication;
@@ -361,6 +374,8 @@ export class CalendarSource {
 				cause instanceof WorkspaceContextError
 					? m.calendar_failed_load()
 					: toUserMessage(cause, m.calendar_failed_load());
+		} finally {
+			if (request === this.#request) this.#refreshing = false;
 		}
 	}
 
@@ -406,12 +421,7 @@ const sameInstant = (a: string | undefined, b: string) => Date.parse(a ?? '') ==
 
 function inCalendarRange(publication: Publication, range: Range): boolean {
 	const raw =
-		publication.status === 'published'
-			? publication.actual_run_at ||
-				publication.scheduled_at ||
-				publication.updated_at ||
-				publication.created_at
-			: publication.scheduled_at;
+		publicationCalendarOccurrence(publication) ?? publicationTentativeOccurrence(publication);
 	if (!raw) return false;
 	const at = Date.parse(raw);
 	return at >= Date.parse(range.from) && at < Date.parse(range.before);

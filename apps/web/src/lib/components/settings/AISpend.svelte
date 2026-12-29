@@ -10,7 +10,7 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { adminQueryAPI } from '#lib/query/admin.ts';
-	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { formatDate } from '#lib/relative-time.ts';
 
 	let { userID }: { userID: string } = $props();
@@ -109,7 +109,7 @@
 	}
 </script>
 
-<section aria-label={m.ai_spend_title()} class="@container min-w-0 space-y-3 text-sm">
+<section id="ai-spend" aria-label={m.ai_spend_title()} class="@container min-w-0 space-y-3 text-sm">
 	<SectionHeader title={m.ai_spend_title()}>
 		{#snippet actions()}
 			<Select.Root
@@ -151,7 +151,10 @@
 		</div>
 	{/if}
 	{#if spend.error}
-		<InlineNotice tone={report ? 'warning' : 'error'} message={readQueryErrorMessage(spend.error)}>
+		<InlineNotice
+			tone={report ? 'warning' : 'error'}
+			message={toUserMessage(spend.error, m.settings_panel_load_failed())}
+		>
 			{#snippet actions()}
 				<Button variant="outline" size="sm" onclick={() => spend.refetch()}
 					>{m.common_retry()}</Button

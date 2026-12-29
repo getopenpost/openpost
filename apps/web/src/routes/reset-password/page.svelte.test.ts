@@ -54,9 +54,11 @@ it('strips the token fragment, toggles password visibility, validates live rules
 
 	const mismatch = screen.getByText('Passwords do not match');
 	await expect.element(mismatch).toBeVisible();
+	await expect.element(confirmPassword).toHaveAttribute('aria-invalid', 'true');
 
 	await confirmPassword.fill('a strong passphrase');
 	await expect.element(mismatch).not.toBeInTheDocument();
+	await expect.element(confirmPassword).not.toHaveAttribute('aria-invalid', 'true');
 
 	await screen.getByRole('button', { name: 'Reset password' }).click();
 	await expect.element(screen.getByRole('heading', { name: 'Password reset' })).toBeVisible();

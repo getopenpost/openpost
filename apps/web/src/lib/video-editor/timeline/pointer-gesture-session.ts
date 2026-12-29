@@ -1,3 +1,5 @@
+import { watchDragInterruption } from './drag-interruption';
+
 export type PointerGestureEndReason =
 	| 'cancel'
 	| 'escape'
@@ -121,6 +123,14 @@ export function createPointerGestureSessionHost(
 			finished: false
 		};
 		active = session;
+		if (typeof window !== 'undefined' && options.eventTarget === window) {
+			session.cleanup.push(
+				watchDragInterruption(
+					() => finish(session, { cancel: 'cancel' }),
+					() => finish(session, { cancel: 'escape' })
+				)
+			);
+		}
 
 		const onMove = (event: Event) => {
 			if (!hasPointerId(event) || event.pointerId !== definition.pointerId) return;

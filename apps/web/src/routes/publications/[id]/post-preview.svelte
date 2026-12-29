@@ -22,10 +22,12 @@
 	const destinations = $derived(publication.renditions ?? []);
 	let picked = $state('');
 	const shown = $derived(destinations.find((item) => item.id === picked) ?? destinations[0]);
+	const platforms = $derived(Map.groupBy(destinations, (item) => item.platform));
 	const name = (destination: Destination) => {
 		const platform = getPlatformName(destination.platform);
-		const twins = destinations.filter((item) => item.platform === destination.platform);
-		return twins.length > 1 ? label(destination) || platform : platform;
+		return (platforms.get(destination.platform)?.length ?? 0) > 1
+			? label(destination) || platform
+			: platform;
 	};
 </script>
 

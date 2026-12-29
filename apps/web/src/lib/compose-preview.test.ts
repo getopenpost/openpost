@@ -318,3 +318,46 @@ describe('preview mention ranges', () => {
 		]);
 	});
 });
+
+it('keeps mention ranges on their selected label when appending a link trims the text', () => {
+	const model = buildComposerPreview({
+		account,
+		mode: 'post',
+		segments: [
+			{
+				id: 'one',
+				text: '  🚀 @alice  ',
+				mentions: [{ start: 5, end: 11 }],
+				settings: { url: 'https://example.com' }
+			}
+		]
+	});
+	const [segment] = model.segments;
+	expect(segment.text).toBe('🚀 @alice\nhttps://example.com');
+	expect(segment.mentions).toEqual([{ start: 3, end: 9 }]);
+});
+
+it('counts embedded byte order marks as authored characters when mapping selected mentions', () => {
+	const target = { provider: 'discord', kind: 'role', id: '123' } as const;
+	expect(
+		utf8MentionsToPreviewRanges('\uFEFF@Dev \uFEFF@Ops', [
+			{ start: 3, end: 7, text: '@Dev', target },
+			{ start: 11, end: 15, text: '@Ops', target }
+		])
+	).toEqual([
+		{ start: 1, end: 5 },
+		{ start: 7, end: 11 }
+	]);
+});
+
+it('resolves first-segment media only once and reuses the result for the overall preview', () => {
+	let calls = 0;
+	const model = buildComposerPreview({
+		account,
+		mode: 'post',
+		segments: [{ id: 'one', text: 'Hi', media: [{ id: 'image' }] }],
+		mediaURL: () => 'blob:preview-' + ++calls
+	});
+	expect(model.media[0].src).toBe(model.segments[0].media?.[0].src);
+	expect(calls).toBe(1);
+});

@@ -9,8 +9,12 @@ export function moveInto(node: HTMLElement, target: HTMLElement | undefined) {
 	node.before(anchor);
 	function place(next: HTMLElement | undefined) {
 		node.hidden = !next;
-		if (next) next.append(node);
-		else anchor.after(node);
+		if (!next) anchor.after(node);
+		else if (node.parentNode !== next) {
+			// A regular append blurs focused fields and resets embedded players.
+			if (next.moveBefore && next.isConnected && node.isConnected) next.moveBefore(node, null);
+			else next.append(node);
+		}
 	}
 	place(target);
 	return {

@@ -23,6 +23,7 @@
 	import { networkColor } from '#lib/network-colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationPreviewText } from '#lib/publication-preview.ts';
+	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
 	import {
 		destinationUrl,
 		firstCommentProblem,
@@ -87,7 +88,13 @@
 				state.data && state.data.status !== 'draft' ? followInterval(state.data, Date.now()) : 1_500
 		};
 	});
-	const publication = $derived(query.data?.id === publicationID ? query.data : initial);
+	const publication = $derived(
+		query.data?.id === publicationID
+			? query.data
+			: initial?.id === publicationID
+				? initial
+				: undefined
+	);
 	const destinations = $derived(publication?.renditions ?? []);
 
 	let now = $state(Date.now());
@@ -98,10 +105,14 @@
 	$effect(() => {
 		const id = publicationID;
 		const hide = untrack(() => departures.show(id));
+		let live = false;
+		$effect(() => {
+			live = publication?.id === id && phase === 'live';
+		});
 		return () => {
 			hide();
 			// Good news that was read here is not repeated in the shell.
-			if (untrack(() => phase) === 'live') departures.forget(id);
+			if (live) departures.forget(id);
 		};
 	});
 
@@ -117,11 +128,15 @@
 			: m.posts_going_out()
 	);
 
-	const opened = Date.now();
-	const slow = $derived(!settled && now - opened > 45_000);
+	const departure = $derived.by(() => {
+		void publicationID;
+		return { opened: Date.now(), copyKey: crypto.randomUUID() };
+	});
+	const slow = $derived(!settled && now - departure.opened > 45_000);
 
+	const accountsById = $derived(new Map(accounts.map((item) => [item.id, item])));
 	const label = (destination: Destination) => {
-		const account = accounts.find((item) => item.id === destination.social_account_id);
+		const account = accountsById.get(destination.social_account_id);
 		return (
 			formatSocialAccountName(account?.account_username, destination.platform, account?.alias) ||
 			destination.account?.display_name ||
@@ -129,7 +144,7 @@
 		);
 	};
 	const avatar = (destination: Destination) =>
-		accounts.find((item) => item.id === destination.social_account_id)?.account_avatar_url ||
+		accountsById.get(destination.social_account_id)?.account_avatar_url ||
 		destination.account?.avatar_url ||
 		'';
 	function stageLabel(stage: LaneStage, destination: Destination): string {
@@ -169,12 +184,12 @@
 	const shown = $derived(destinations.find((item) => item.id === picked) ?? destinations[0]);
 
 	let card = $state<HTMLElement>();
-	let watched = false;
+	let watched = '';
 	// One moment, only for a post that was seen leaving and is now live everywhere.
 	$effect(() => {
-		if (phase === 'going' && publication) watched = true;
-		else if (phase === 'live' && watched) {
-			watched = false;
+		if (phase === 'going' && publication) watched = publicationID;
+		else if (phase === 'live' && watched === publicationID) {
+			watched = '';
 			untrack(() => {
 				soundPreferences.play('success');
 				if (document.visibilityState === 'visible') launchPlane(card?.getBoundingClientRect());
@@ -191,14 +206,13 @@
 		);
 	}
 	let correcting = $state(false);
-	const copyKey = crypto.randomUUID();
 	async function correct() {
 		if (!publication || correcting) return;
 		correcting = true;
 		try {
 			const id = publication.id;
 			const outcome = await duplicatePublicationAsDraft(publication, {
-				idempotencyKey: copyKey,
+				idempotencyKey: departure.copyKey,
 				isCurrent: () => id === publicationID,
 				failureMessage: m.publication_edit_retry_failed()
 			});
@@ -248,8 +262,10 @@
 			href={resolveAppPath(
 				`/settings?tab=accounts&account_id=${encodeURIComponent(destination.social_account_id)}`
 			)}
-			aria-label={`${text}: ${name}`}>{text}</Button
+			aria-label={`${text}: ${name}`}
 		>
+			{text}
+		</Button>
 	{:else if kind === 'edit'}
 		<!-- The corrected copy takes every refused network, so it waits for the others. -->
 		<Button
@@ -259,8 +275,9 @@
 			disabled={correcting || !settled}
 			onclick={correct}
 			aria-label={`${m.publication_delivery_edit_retry()}: ${name}`}
-			>{m.publication_delivery_edit_retry()}</Button
 		>
+			{m.publication_delivery_edit_retry()}
+		</Button>
 	{:else if kind === 'retry'}
 		<Button
 			variant="outline"
@@ -269,8 +286,9 @@
 			disabled={retrying.has(destination.id)}
 			onclick={() => retry(destination)}
 			aria-label={`${m.publication_delivery_retry()}: ${name}`}
-			>{m.publication_delivery_retry()}</Button
 		>
+			{m.publication_delivery_retry()}
+		</Button>
 	{/if}
 {/snippet}
 
@@ -291,7 +309,11 @@
 						{publication}
 						{accounts}
 						only={shown.id}
-						time={momentLabel(publication.scheduled_at || publication.created_at, timeZone, now)}
+						time={momentLabel(
+							publicationCalendarOccurrence(publication) ?? publication.created_at,
+							timeZone,
+							now
+						)}
 					/>
 				</div>
 				<div class="brief">
@@ -330,8 +352,10 @@
 								class="pick"
 								aria-pressed={destination.id === shown?.id}
 								aria-label={m.departure_show_version({ name })}
-								onclick={() => (picked = destination.id)}><bdi>{name}</bdi></button
+								onclick={() => (picked = destination.id)}
 							>
+								<bdi>{name}</bdi>
+							</button>
 						{:else}
 							<p class="truncate text-sm font-medium"><bdi>{name}</bdi></p>
 						{/if}
@@ -359,16 +383,16 @@
 										destination.delivery?.terminal_reason ||
 										m.activity_unknown_failure()}
 									{#if retryAt}
-										<span class="text-muted-foreground"
-											>{m.posts_next_try({
+										<span class="text-muted-foreground">
+											{m.posts_next_try({
 												time: momentLabel(retryAt, timeZone, now),
 												when: timeUntil(retryAt, now)
-											})}</span
-										>
+											})}
+										</span>
 									{:else if recovery === 'manual_resolution'}
-										<span class="text-muted-foreground"
-											>{m.publication_delivery_manual_resolution_help()}</span
-										>
+										<span class="text-muted-foreground">
+											{m.publication_delivery_manual_resolution_help()}
+										</span>
 									{:else if recovery === 'reconcile'}
 										<span class="text-muted-foreground">{m.publication_delivery_reconcile()}</span>
 									{/if}

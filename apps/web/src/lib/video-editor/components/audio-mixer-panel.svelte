@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { createPointerDrag } from '#lib/video-editor/timeline/drag-interruption.ts';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { onDestroy, onMount } from 'svelte';
@@ -54,6 +55,8 @@
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { captureSourceTranscriptStorage } from '#lib/video-editor/workspace-fs/source-transcripts.ts';
 	import { isAbortError } from '#lib/errors.ts';
+
+	const pointerDrag = createPointerDrag();
 
 	type FaderTarget = { kind: 'track'; trackId: string } | { kind: 'master' };
 	interface FaderGesture {
@@ -287,7 +290,7 @@
 	}
 
 	function startFader(event: PointerEvent, target: FaderTarget): void {
-		if (gesture) cancelFader();
+		if (event.button !== 0 || gesture) return;
 		// SAFETY: startFader is bound to the fader element; currentTarget is that HTMLElement.
 		const element = event.currentTarget as HTMLElement;
 		const startDb = targetDb(target);
@@ -305,7 +308,7 @@
 			draftDb: startDb,
 			offsetPercent: distancePx <= 14 ? startPercent - pointerPercent : 0
 		};
-		element.setPointerCapture(event.pointerId);
+		pointerDrag.start(event, { move: moveFader, commit: finishFader, cancel: cancelFader });
 		queueFaderPointer(event.clientY);
 		event.preventDefault();
 	}
@@ -357,9 +360,6 @@
 		flushFaderFrame();
 		const finished = gesture;
 		gesture = null;
-		if (finished.element.hasPointerCapture(event.pointerId)) {
-			finished.element.releasePointerCapture(event.pointerId);
-		}
 		if (finished.target.kind === 'master') {
 			commitMasterVolume(finished.draftDb, finished.before);
 			setMixerMaster(finished.draftDb, timelineStore.masterMuted);
@@ -376,9 +376,6 @@
 		queuedPointerY = null;
 		const cancelled = gesture;
 		gesture = null;
-		if (cancelled.element.hasPointerCapture(cancelled.pointerId)) {
-			cancelled.element.releasePointerCapture(cancelled.pointerId);
-		}
 		setFaderVisual(cancelled.target, cancelled.startDb);
 		if (cancelled.target.kind === 'master') {
 			setMixerMaster(timelineStore.masterVolumeDb, timelineStore.masterMuted);
@@ -590,7 +587,7 @@
 		target: 'any',
 		enabled: () => gesture !== null || m.common_cancel(),
 		run: () => {
-			cancelFader();
+			pointerDrag.cancel();
 			return { ok: true };
 		}
 	});
@@ -693,8 +690,10 @@
 			{#each SCALE_MARKS as mark}
 				<span
 					class="absolute end-0 -translate-y-1/2 font-mono text-xs text-[var(--video-editor-muted)] tabular-nums"
-					style:bottom={`${mixerDbToFaderPercent(mark)}%`}>{mark}</span
+					style:bottom={`${mixerDbToFaderPercent(mark)}%`}
 				>
+					{mark}
+				</span>
 			{/each}
 		</div>
 
@@ -725,8 +724,10 @@
 							? m.video_editor_mixer_track_unsolo({ name: track.name })
 							: m.video_editor_mixer_track_solo({ name: track.name })}
 						disabled={locked}
-						onclick={() => updateTrackFlag(track.id, 'solo')}>S</button
+						onclick={() => updateTrackFlag(track.id, 'solo')}
 					>
+						S
+					</button>
 					<button
 						type="button"
 						class="channel-button"
@@ -736,8 +737,10 @@
 							? m.video_editor_mixer_track_unmute({ name: track.name })
 							: m.video_editor_mixer_track_mute({ name: track.name })}
 						disabled={locked}
-						onclick={() => updateTrackFlag(track.id, 'muted')}>M</button
+						onclick={() => updateTrackFlag(track.id, 'muted')}
 					>
+						M
+					</button>
 					<button
 						type="button"
 						class="channel-button px-1"
@@ -745,8 +748,10 @@
 						aria-pressed={eqOpen({ kind: 'track', trackId: track.id })}
 						aria-label={`${m.video_editor_audio_eq_title()}: ${track.name}`}
 						disabled={locked}
-						onclick={() => toggleEq({ kind: 'track', trackId: track.id })}>EQ</button
+						onclick={() => toggleEq({ kind: 'track', trackId: track.id })}
 					>
+						EQ
+					</button>
 				</div>
 				<div class="flex min-h-0 flex-1 justify-center gap-2">
 					{@render meterBars(track.id)}
@@ -762,10 +767,6 @@
 						aria-valuenow={db}
 						aria-valuetext={`${formatMixerDb(db)} dB`}
 						onpointerdown={(event) => startFader(event, target)}
-						onpointermove={moveFader}
-						onpointerup={finishFader}
-						onpointercancel={cancelFader}
-						onlostpointercapture={cancelFader}
 						ondblclick={() => resetFader(target)}
 						onkeydown={(event) => keyboardFader(event, target)}
 					>
@@ -808,16 +809,20 @@
 					aria-label={timelineStore.masterMuted
 						? m.video_editor_mixer_master_unmute()
 						: m.video_editor_mixer_master_mute()}
-					onclick={toggleMasterMute}>M</button
+					onclick={toggleMasterMute}
 				>
+					M
+				</button>
 				<button
 					type="button"
 					class="channel-button px-1"
 					data-active={eqIsActive(timelineStore.busAudioEq)}
 					aria-pressed={eqOpen({ kind: 'master' })}
 					aria-label={`${m.video_editor_audio_eq_title()}: ${m.video_editor_mixer_master()}`}
-					onclick={() => toggleEq({ kind: 'master' })}>EQ</button
+					onclick={() => toggleEq({ kind: 'master' })}
 				>
+					EQ
+				</button>
 			</div>
 			<div class="flex min-h-0 flex-1 justify-center gap-2">
 				{@render meterBars('master')}
@@ -832,10 +837,6 @@
 					aria-valuenow={timelineStore.masterVolumeDb}
 					aria-valuetext={`${formatMixerDb(timelineStore.masterVolumeDb)} dB`}
 					onpointerdown={(event) => startFader(event, MASTER_TARGET)}
-					onpointermove={moveFader}
-					onpointerup={finishFader}
-					onpointercancel={cancelFader}
-					onlostpointercapture={cancelFader}
 					ondblclick={() => resetFader(MASTER_TARGET)}
 					onkeydown={(event) => keyboardFader(event, MASTER_TARGET)}
 				>
@@ -849,9 +850,9 @@
 				</div>
 			</div>
 			<div class="flex items-center justify-center gap-1">
-				<span class="db-readout" data-fader-readout="master"
-					>{formatMixerDb(timelineStore.masterVolumeDb)}</span
-				>
+				<span class="db-readout" data-fader-readout="master">
+					{formatMixerDb(timelineStore.masterVolumeDb)}
+				</span>
 				<Tip label={m.video_editor_mixer_clipping()}>
 					{#snippet trigger(props)}
 						<span

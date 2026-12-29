@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/types.js';
 import { departurePhase, followInterval, laneStage, liveCount } from './departure.ts';
+import { departureHeading } from './departure-heading.ts';
 
 type Publication = components['schemas']['PublicationResponse'];
 type Destination = NonNullable<Publication['renditions']>[number];
@@ -40,6 +41,12 @@ describe('where a network stands', () => {
 });
 
 describe('where a post stands', () => {
+	it('settles terminal posts without a destination list', () => {
+		expect(departureHeading(post('published'), now)).toBe('Live');
+		expect(departurePhase(post('failed'), now)).toBe('attention');
+		expect(followInterval(post('failed'), now)).toBe(false);
+	});
+
 	const live = network('published', 'live');
 	const refused = network('failed', 'rejected');
 

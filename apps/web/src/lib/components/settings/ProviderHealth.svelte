@@ -86,7 +86,11 @@
 	{/if}
 {/snippet}
 
-<section aria-label={m.provider_health_title()} class="min-w-0 space-y-3 text-sm">
+<section
+	id="provider-health"
+	aria-label={m.provider_health_title()}
+	class="min-w-0 space-y-3 text-sm"
+>
 	<SectionHeader title={m.provider_health_title()}>
 		{#snippet actions()}
 			<Select.Root bind:value={hours}>

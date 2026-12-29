@@ -289,7 +289,7 @@
     },
     "packages/n8n-nodes-openpost": {
       "name": "@getopenpost/n8n-nodes-openpost",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "devDependencies": {
         "@n8n/node-cli": "0.44.3",
         "n8n-workflow": "2.35.3",
@@ -327,7 +327,7 @@
     },
     "packages/sdk": {
       "name": "@getopenpost/sdk",
-      "version": "0.13.0",
+      "version": "0.13.1",
       "devDependencies": {
         "@types/node": "^24.19.2",
         "typescript": "5.9.3",

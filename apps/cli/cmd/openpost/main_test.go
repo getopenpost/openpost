@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/openpost/cli/internal/api"
 	"github.com/openpost/cli/internal/commands"
@@ -104,5 +106,57 @@ func TestEditorExitCodesAndJSONErrors(t *testing.T) {
 				t.Fatalf("unexpected CLIError JSON: %+v", errObj)
 			}
 		})
+	}
+}
+
+func TestRunContextCancelsInFlightCommand(t *testing.T) {
+	started := make(chan struct{})
+	canceled := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/health" {
+			http.NotFound(w, r)
+			return
+		}
+		close(started)
+		<-r.Context().Done()
+		close(canceled)
+	}))
+	defer server.Close()
+
+	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
+	root := commands.NewRoot("test")
+	root.SetArgs([]string{"--instance", server.URL, "instance", "health"})
+	var stderr bytes.Buffer
+	root.SetErr(&stderr)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan int, 1)
+	go func() {
+		done <- runContext(ctx, root)
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for in-flight health request")
+	}
+
+	cancel()
+
+	select {
+	case code := <-done:
+		if code == api.ExitOK {
+			t.Fatalf("runContext returned %d after cancellation, want non-zero", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("runContext did not stop after context cancellation")
+	}
+
+	select {
+	case <-canceled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server request context was not canceled")
 	}
 }

@@ -12,10 +12,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -27,11 +30,18 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(run(commands.NewRoot(version)))
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := runContext(sigCtx, commands.NewRoot(version))
+	stop()
+	os.Exit(code)
 }
 
 func run(root *cobra.Command) int {
-	cmd, err := root.ExecuteC()
+	return runContext(context.Background(), root)
+}
+
+func runContext(ctx context.Context, root *cobra.Command) int {
+	cmd, err := root.ExecuteContextC(ctx)
 	if err == nil {
 		return api.ExitOK
 	}

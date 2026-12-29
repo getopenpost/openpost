@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -126,17 +127,26 @@ func newInstanceRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, ok := file.Profiles[args[0]]; !ok {
-				return fmt.Errorf("profile %q not found", args[0])
+			name := args[0]
+			if _, ok := file.Profiles[name]; !ok {
+				return fmt.Errorf("profile %q not found", name)
 			}
-			delete(file.Profiles, args[0])
-			if file.CurrentProfile == args[0] {
+			delete(file.Profiles, name)
+			if file.CurrentProfile == name {
 				file.CurrentProfile = ""
 			}
 			if err := config.Save(file); err != nil {
 				return err
 			}
-			printerFrom(cfg).Printf("Removed profile %q.", args[0])
+			keyringErr := auth.NewKeyringStore().Delete(name)
+			fileErr := auth.NewInsecureStore(cfg.CredentialPath).Delete(name)
+			if fileErr != nil {
+				return errors.Join(keyringErr, fileErr)
+			}
+			if keyringErr != nil {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not remove keyring credential for profile %q: %v\n", name, keyringErr)
+			}
+			printerFrom(cfg).Printf("Removed profile %q.", name)
 			return nil
 		},
 	}

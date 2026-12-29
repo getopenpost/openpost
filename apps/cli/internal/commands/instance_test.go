@@ -3,16 +3,21 @@ package commands
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/openpost/cli/internal/auth"
+	"github.com/openpost/cli/internal/config"
 )
 
 func TestInstanceHealthChecksLivenessAndReadiness(t *testing.T) {
@@ -238,4 +243,119 @@ func executeRootCaptureStdout(t *testing.T, args ...string) (string, error) {
 	root.SetArgs(args)
 	err := root.Execute()
 	return stdout.String(), err
+}
+
+func TestInstanceRemoveCleansUpCredentials(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("OPENPOST_CONFIG_DIR", cfgDir)
+	keyring.MockInit()
+
+	if err := config.Save(config.Config{
+		CurrentProfile: "staging",
+		Profiles: map[string]config.Profile{
+			"staging": {Instance: "https://staging.example.com"},
+			"prod":    {Instance: "https://prod.example.com"},
+		},
+	}); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+
+	credPath := filepath.Join(cfgDir, "credentials.json")
+	fileStore := auth.NewInsecureStore(credPath)
+	keyringStore := auth.NewKeyringStore()
+	for _, name := range []string{"staging", "prod"} {
+		if err := keyringStore.Set(name, "op_cli_kr_"+name); err != nil {
+			t.Fatalf("seed keyring %s: %v", name, err)
+		}
+		if err := fileStore.Set(name, "op_cli_file_"+name); err != nil {
+			t.Fatalf("seed file %s: %v", name, err)
+		}
+	}
+
+	var stdout, stderr bytes.Buffer
+	root := NewRoot("test")
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"instance", "remove", "staging"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("instance remove staging: %v", err)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("unexpected stderr = %q", stderr.String())
+	}
+
+	loaded, err := config.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if _, ok := loaded.Profiles["staging"]; ok {
+		t.Fatalf("staging profile still in config: %#v", loaded.Profiles)
+	}
+	if loaded.CurrentProfile != "" {
+		t.Fatalf("CurrentProfile = %q, want empty after removing active profile", loaded.CurrentProfile)
+	}
+	if _, ok := loaded.Profiles["prod"]; !ok {
+		t.Fatalf("prod profile was unexpectedly removed: %#v", loaded.Profiles)
+	}
+
+	if _, err := keyringStore.Get("staging"); err == nil {
+		t.Fatal("staging keyring token was not deleted")
+	}
+	if _, err := fileStore.Get("staging"); err == nil {
+		t.Fatal("staging file token was not deleted")
+	}
+	if tok, err := keyringStore.Get("prod"); err != nil || tok != "op_cli_kr_prod" {
+		t.Fatalf("prod keyring token = (%q, %v), want preserved", tok, err)
+	}
+	if tok, err := fileStore.Get("prod"); err != nil || tok != "op_cli_file_prod" {
+		t.Fatalf("prod file token = (%q, %v), want preserved", tok, err)
+	}
+}
+
+func TestInstanceRemoveSucceedsWithWarningWhenKeyringUnavailable(t *testing.T) {
+	cfgDir := t.TempDir()
+	t.Setenv("OPENPOST_CONFIG_DIR", cfgDir)
+
+	if err := config.Save(config.Config{
+		CurrentProfile: "staging",
+		Profiles: map[string]config.Profile{
+			"staging": {Instance: "https://staging.example.com"},
+		},
+	}); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+
+	credPath := filepath.Join(cfgDir, "credentials.json")
+	fileStore := auth.NewInsecureStore(credPath)
+	if err := fileStore.Set("staging", "op_cli_file_staging"); err != nil {
+		t.Fatalf("seed file token: %v", err)
+	}
+
+	keyring.MockInitWithError(errors.New("dbus unavailable"))
+
+	var stdout, stderr bytes.Buffer
+	root := NewRoot("test")
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs([]string{"instance", "remove", "staging"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("instance remove should not fail on unavailable keyring: %v", err)
+	}
+	if !strings.Contains(stdout.String(), `Removed profile "staging".`) {
+		t.Fatalf("stdout = %q, want removal confirmation", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "warning:") || !strings.Contains(stderr.String(), "dbus unavailable") {
+		t.Fatalf("stderr = %q, want keyring warning", stderr.String())
+	}
+
+	loaded, err := config.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if _, ok := loaded.Profiles["staging"]; ok {
+		t.Fatalf("staging profile still in config: %#v", loaded.Profiles)
+	}
+	if _, err := fileStore.Get("staging"); err == nil {
+		t.Fatal("staging file token was not deleted when keyring failed")
+	}
 }

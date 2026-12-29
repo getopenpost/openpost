@@ -3,6 +3,7 @@ package commands
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -134,10 +135,9 @@ func newAuthLogoutCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := auth.NewKeyringStore().Delete(cfg.ProfileName); err != nil {
-				return err
-			}
-			if err := auth.NewInsecureStore(cfg.CredentialPath).Delete(cfg.ProfileName); err != nil {
+			keyringErr := auth.NewKeyringStore().Delete(cfg.ProfileName)
+			fileErr := auth.NewInsecureStore(cfg.CredentialPath).Delete(cfg.ProfileName)
+			if err := errors.Join(keyringErr, fileErr); err != nil {
 				return err
 			}
 			printerFrom(cfg).Printf("Logged out profile %q.", cfg.ProfileName)

@@ -72,7 +72,7 @@ EXPOSE 8080
 # The start period covers a first start that initializes PostgreSQL or
 # imports a v7 SQLite database.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=2m --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/api/v1/health || exit 1
+    CMD wget --no-proxy --no-verbose --tries=1 --spider "http://localhost:${OPENPOST_PORT:-8080}/api/v1/health" || exit 1
 
 STOPSIGNAL SIGTERM
 

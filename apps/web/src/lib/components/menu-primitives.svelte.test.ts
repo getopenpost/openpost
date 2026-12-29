@@ -23,13 +23,15 @@ it('keeps a disabled item reachable with its reason announced and on hover, not 
 	// The reason describes the row; it is not part of the row's name.
 	await expect.element(publish).toHaveAccessibleName('Publish now');
 	await expect.element(publish).toHaveAccessibleDescription('Fix 2 issues to publish');
-	await expect.element(publish).toHaveAttribute('title', 'Fix 2 issues to publish');
+	await expect.element(publish).not.toHaveAttribute('title');
+	await expect.element(publish).toHaveAttribute('data-tooltip-trigger');
 	// Menus stay calm: the reason is never a visible second line, only announced.
 	const reason = screen.getByText('Fix 2 issues to publish').element();
 	expect(reason.getBoundingClientRect().width).toBeLessThanOrEqual(1);
 
 	await userEvent.keyboard('{ArrowDown}{ArrowDown}');
 	await expect.element(publish).toHaveFocus();
+	await expect.element(page.getByText('Fix 2 issues to publish').last()).toBeVisible();
 	await userEvent.keyboard('{Enter}');
 	expect(onPublish).not.toHaveBeenCalled();
 	await expect.element(publish).toBeVisible();
@@ -41,13 +43,15 @@ it('gives a disabled toggle row the same announced, hover-only reason and keeps 
 	await expect.element(toggle).toHaveAttribute('aria-disabled', 'true');
 	await expect.element(toggle).toHaveAccessibleName('Auto-publish');
 	await expect.element(toggle).toHaveAccessibleDescription('Connect a channel first');
-	await expect.element(toggle).toHaveAttribute('title', 'Connect a channel first');
+	await expect.element(toggle).not.toHaveAttribute('title');
+	await expect.element(toggle).toHaveAttribute('data-tooltip-trigger');
 	expect(
 		screen.getByText('Connect a channel first').element().getBoundingClientRect().width
 	).toBeLessThanOrEqual(1);
 
 	await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
 	await expect.element(toggle).toHaveFocus();
+	await expect.element(page.getByText('Connect a channel first').last()).toBeVisible();
 	await userEvent.keyboard('{Enter}');
 	expect(onToggle).not.toHaveBeenCalled();
 	await expect.element(toggle).toHaveAttribute('aria-checked', 'false');

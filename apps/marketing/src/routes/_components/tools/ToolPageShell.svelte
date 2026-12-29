@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { ArrowLeft, ArrowRight } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
-	import { Button } from '@openpost/ui/components/button';
+	import { captures } from '../../_captures';
+	import ThemeImage from '../ThemeImage.svelte';
+	import TrialButton from '../TrialButton.svelte';
 	import {
 		availableChannelCount,
 		managedSignupUrl,
@@ -10,7 +12,7 @@
 		getToolCategory,
 		type MarketingToolSlug
 	} from '../../_marketing';
-	import { previewTools } from '@openpost/social-images';
+	import { previewTools } from '@openpost/social-images/marketing';
 	import { toolArticles } from '../../tools/_articles';
 	let { slug, children }: { slug: MarketingToolSlug; children: Snippet } = $props();
 	const isPreview = $derived(
@@ -91,17 +93,16 @@
 					<p>
 						OpenPost queues posts for {availableChannelCount} networks, with no fees per network.
 					</p>
-					<Button variant="outline" href={managedSignupUrl}
-						>Start free trial <ArrowRight data-icon="inline-end" /></Button
-					>
+					<TrialButton href={managedSignupUrl}>Start free trial</TrialButton>
 					<small>{managedTrialNote}</small>
 				</div>
-				<img
+				<ThemeImage
 					class="promo-preview"
-					src="/assets/screenshots/calendar-dark.webp"
+					lightSrc={captures.calendar.light}
+					darkSrc={captures.calendar.dark}
 					alt="Scheduled posts in the OpenPost calendar"
-					width="1280"
-					height="800"
+					width={2880}
+					height={1920}
 					loading="lazy"
 				/>
 			</aside>
@@ -199,6 +200,8 @@
 		color: var(--marketing-mint-ink);
 	}
 	.promo-content {
+		position: relative;
+		z-index: 0;
 		padding: 28px;
 	}
 	.tool-promo h2 {
@@ -218,7 +221,7 @@
 		font-size: 13px;
 		line-height: 1.6;
 	}
-	.promo-preview {
+	.tool-promo :global(.promo-preview) {
 		display: block;
 		width: calc(100% - 28px);
 		height: auto;

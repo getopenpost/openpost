@@ -19,7 +19,7 @@
 		imageConversions,
 		previewTools,
 		mediaConversionTools
-	} from '@openpost/social-images';
+	} from '@openpost/social-images/marketing';
 	import { getTool } from '../../_marketing';
 
 	const slug = $derived.by(() => {

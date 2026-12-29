@@ -77,6 +77,7 @@
 			height={1512}
 			loading="eager"
 			fetchpriority="high"
+			data-hero-coast=""
 		/>
 	</div>
 	<div class="horizon"><span class="sun"></span></div>

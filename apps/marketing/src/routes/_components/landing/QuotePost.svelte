@@ -2,8 +2,10 @@
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import type { SocialProofQuote } from '../../_social-proof';
 	import PostizSocialLogo from '../PostizSocialLogo.svelte';
+	import { firstGrapheme } from './initial';
 
 	let { item }: { item: SocialProofQuote } = $props();
+	let failedAvatarSrc = $state<string | null>(null);
 
 	const source = $derived(
 		{
@@ -14,7 +16,14 @@
 		}[item.platform]
 	);
 
-	const initial = $derived(item.author.replace(/^u\//, '').charAt(0).toUpperCase());
+	const initial = $derived(firstGrapheme(item.author.replace(/^u\//, '')).toLocaleUpperCase());
+	const showAvatar = $derived(Boolean(item.avatar) && failedAvatarSrc !== item.avatar);
+
+	function handleBrokenAvatar(img: HTMLImageElement) {
+		if (img.complete && img.naturalWidth === 0) {
+			failedAvatarSrc = item.avatar ?? null;
+		}
+	}
 </script>
 
 <!-- One card for every source: the words, then who said them and a mark that links to where. -->
@@ -24,8 +33,17 @@
 </figure>
 
 {#snippet person()}
-	{#if item.avatar}
-		<img class="avatar" src={item.avatar} alt="" width="40" height="40" loading="lazy" />
+	{#if showAvatar}
+		<img
+			class="avatar"
+			src={item.avatar}
+			alt=""
+			width="40"
+			height="40"
+			loading="lazy"
+			{@attach handleBrokenAvatar}
+			onerror={() => (failedAvatarSrc = item.avatar ?? null)}
+		/>
 	{:else}
 		<span class="avatar" aria-hidden="true">{initial}</span>
 	{/if}

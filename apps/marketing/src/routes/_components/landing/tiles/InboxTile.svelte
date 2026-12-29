@@ -4,6 +4,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { live } from '../../motion/live';
 	import PostizSocialLogo from '../../PostizSocialLogo.svelte';
+	import { firstGrapheme } from '../initial';
 
 	/** Comments wait in one list. The top one gets its reply, leaves, and the next one moves up. */
 	const comments = [
@@ -106,7 +107,7 @@
 			onclick={() => pick(item)}
 		>
 			<span class="face" style:background={tints[item.index]}>
-				{comment.name.charAt(0)}<PostizSocialLogo platform={comment.platform} />
+				{firstGrapheme(comment.name)}<PostizSocialLogo platform={comment.platform} />
 			</span>
 			<div class="said">
 				<strong>{comment.name}</strong>

@@ -6,7 +6,7 @@
 		marketingAgentMarkdownUrl,
 		marketingTelemetryPath,
 		resolveMarketingSocial
-	} from '@openpost/social-images';
+	} from '@openpost/social-images/marketing';
 	import { ModeWatcher } from 'mode-watcher';
 	import { onMount } from 'svelte';
 	import { afterNavigate, onNavigate } from '$app/navigation';

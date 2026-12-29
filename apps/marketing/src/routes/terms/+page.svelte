@@ -1,27 +1,23 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import PageHero from '../_components/PageHero.svelte';
 	import { formatPolicyEffectiveDate, legalPolicy } from '@openpost/legal-policy';
 
 	const effectiveDate = formatPolicyEffectiveDate(legalPolicy.terms);
 </script>
 
-<header class="border-b py-14 sm:py-20">
-	<div class="reading-shell">
-		<p class="section-label">Legal</p>
-		<h1 class="mt-4 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-			Terms of Service
-		</h1>
-		<p class="mt-5 text-lg leading-8 text-muted-foreground">
-			Terms for the hosted OpenPost service. The open-source license governs self-hosted software.
-		</p>
+<div class="marketing-shell">
+	<PageHero
+		lead="Terms for the hosted OpenPost service. The open-source license governs self-hosted software."
+	>
+		{#snippet title()}Terms of Service{/snippet}
+		{#snippet actions()}
+			<a href={resolve('pricing')} class="focus-ring marketing-link">Pricing</a>
+		{/snippet}
+	</PageHero>
+</div>
 
-		<a href={resolve('pricing')} class="mt-5 inline-flex text-sm font-medium text-primary"
-			>Pricing</a
-		>
-	</div>
-</header>
-
-<section class="section-pad">
+<section class="section-pad border-t">
 	<article class="reading-shell prose dark:prose-invert">
 		<p><strong>Effective date:</strong> {effectiveDate}</p>
 		<p><strong>Policy version:</strong> {legalPolicy.terms.version}</p>

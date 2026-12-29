@@ -4,7 +4,7 @@ import {
 	browserExtensions,
 	marketingRouteManifest,
 	type MarketingRouteEntry
-} from '@openpost/social-images';
+} from '@openpost/social-images/marketing';
 import {
 	agentPublishingDocsUrl,
 	developerDocsUrl,

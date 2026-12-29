@@ -1,4 +1,8 @@
-import { browserExtensions, previewTools, type PreviewTool } from '@openpost/social-images';
+import {
+	browserExtensions,
+	previewTools,
+	type PreviewTool
+} from '@openpost/social-images/marketing';
 import type { MarketingToolSlug } from '../_marketing';
 import { mediaArticles } from './_media-articles';
 

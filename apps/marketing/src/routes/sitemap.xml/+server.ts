@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { marketingRouteManifest, marketingSiteUrl } from '@openpost/social-images';
+import { marketingRouteManifest, marketingSiteUrl } from '@openpost/social-images/marketing';
 
 export const prerender = true;
 

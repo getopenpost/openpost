@@ -13,6 +13,7 @@
 		loading = 'lazy',
 		decoding = 'async',
 		fetchpriority,
+		'data-hero-coast': dataHeroCoast,
 		class: className
 	}: {
 		lightSrc: string;
@@ -27,6 +28,7 @@
 		decoding?: 'async' | 'auto' | 'sync';
 		/** Set to 'high' on the one image that is the page's largest paint. */
 		fetchpriority?: 'high' | 'low' | 'auto';
+		'data-hero-coast'?: '' | true;
 		class?: string;
 	} = $props();
 
@@ -51,6 +53,7 @@
 		{loading}
 		{decoding}
 		{fetchpriority}
+		data-hero-coast={dataHeroCoast}
 		class={className}
 	/>
 </picture>

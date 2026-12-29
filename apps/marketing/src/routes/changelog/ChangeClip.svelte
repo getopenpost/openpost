@@ -100,7 +100,7 @@
 						onerror={() => (failed = true)}
 					></video>
 				{:else if Math.abs(current - i) === 1}
-					<img src={item.src.replace(/\.mp4$/, '.webp')} alt="" />
+					<img src={item.src.replace(/\.mp4$/, '.webp')} alt="" loading="lazy" decoding="async" />
 				{/if}
 			</div>
 		{/each}

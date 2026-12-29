@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowLeft, ArrowRight } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
-	import { browserExtensions, type BrowserExtension } from '@openpost/social-images';
+	import { browserExtensions, type BrowserExtension } from '@openpost/social-images/marketing';
 
 	let { extension }: { extension: BrowserExtension } = $props();
 	const other = $derived(browserExtensions.find((item) => item.slug !== extension.slug));

@@ -38,6 +38,8 @@ That short brief makes editing faster and gives each post a job.`;
 	const longestBlock = $derived(
 		Math.max(0, ...formatted.split(/\n{2,}/u).map((paragraph) => graphemeCount(paragraph)))
 	);
+	const formatCharacters = (count: number) =>
+		`${count.toLocaleString()} ${count === 1 ? 'character' : 'characters'}`;
 
 	async function copyResult() {
 		try {
@@ -163,14 +165,14 @@ That short brief makes editing faster and gives each post a job.`;
 				<p class="text-xs font-medium text-muted-foreground">Opening block</p>
 				<p class="mt-1 text-sm font-medium">
 					{firstBlock
-						? `${graphemeCount(firstBlock)} characters`
+						? formatCharacters(graphemeCount(firstBlock))
 						: 'Add a draft to check the opening.'}
 				</p>
 			</div>
 			<div class="rounded-xl border bg-background p-4">
 				<p class="text-xs font-medium text-muted-foreground">Longest block</p>
 				<p class="mt-1 text-sm font-medium">
-					{longestBlock > 0 ? `${longestBlock} characters` : 'No paragraph yet'}
+					{longestBlock > 0 ? formatCharacters(longestBlock) : 'No paragraph yet'}
 				</p>
 			</div>
 		</div>
@@ -179,7 +181,7 @@ That short brief makes editing faster and gives each post a job.`;
 			<p
 				class="mt-4 rounded-lg border border-destructive/30 bg-destructive/[0.04] p-3 text-sm text-destructive"
 			>
-				This draft is {characterCount - linkedInLimit} characters over LinkedIn's {linkedInLimit.toLocaleString()}-character
+				This draft is {formatCharacters(characterCount - linkedInLimit)} over LinkedIn's {linkedInLimit.toLocaleString()}-character
 				post limit.
 			</p>
 		{/if}

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { MarketingGuide } from '@openpost/social-images';
+	import type { MarketingGuide } from '@openpost/social-images/marketing';
 
 	/** Minutes to read the answer and every section at about 220 words a minute. */
 	export function readingMinutes(guide: MarketingGuide) {

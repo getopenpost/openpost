@@ -4,7 +4,7 @@ import {
 	mediaTools,
 	mediaConversionTools,
 	type MediaToolSlug
-} from '@openpost/social-images';
+} from '@openpost/social-images/marketing';
 import { mediaConversionGuide } from './_media-conversion-guides';
 
 const localPrivacy =

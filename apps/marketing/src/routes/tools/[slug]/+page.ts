@@ -1,4 +1,4 @@
-import { marketingPrerenderEntries } from '@openpost/social-images';
+import { marketingPrerenderEntries } from '@openpost/social-images/marketing';
 
 export const prerender = true;
 

@@ -22,7 +22,7 @@ import {
 	type ConversionAudioOptions,
 	type OutputFormat
 } from 'mediabunny';
-import type { MediaOutputFormat } from '@openpost/social-images';
+import type { MediaOutputFormat } from '@openpost/social-images/marketing';
 import { MEDIA_MAX_BYTES, OUTPUT_MAX_BYTES, mediaLimitLabel } from './local-media-limits';
 
 export { MEDIA_MAX_BYTES, OUTPUT_MAX_BYTES, mediaLimitLabel };

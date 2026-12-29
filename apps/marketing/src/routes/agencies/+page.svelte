@@ -23,6 +23,8 @@
 
 	const agencyPlan = plans.find((plan) => plan.id === 'agency') ?? plans[plans.length - 1];
 	const agencySignupUrl = `${appUrl}/register?plan=${agencyPlan.id}&billing_period=monthly`;
+	const plural = (count: string, singular: string, pluralForm = `${singular}s`) =>
+		Number(count.replaceAll(',', '')) === 1 ? singular : pluralForm;
 
 	// A capture shown at one region: x, y, w, h are fractions of the full image.
 	type Crop = {
@@ -140,11 +142,11 @@
 			.map(({ question, answer }) => ({ question, answer })),
 		{
 			question: 'Does my client need a paid account?',
-			answer: `No. They join their workspace as an Approver, using one of the ${agencyPlan.seats} seats in that workspace on the ${agencyPlan.name} plan. Pending invites count toward that limit too.`
+			answer: `No. They join their workspace as an Approver, using one of the ${agencyPlan.seats} ${plural(agencyPlan.seats, 'seat')} in that workspace on the ${agencyPlan.name} plan. Pending invites count toward that limit too.`
 		},
 		{
-			question: `What if I have more than ${agencyPlan.workspaces} clients?`,
-			answer: `${agencyPlan.name} includes ${agencyPlan.workspaces} workspaces. Message us before you buy if you need more.`
+			question: `What if I have more than ${agencyPlan.workspaces} ${plural(agencyPlan.workspaces, 'client')}?`,
+			answer: `${agencyPlan.name} includes ${agencyPlan.workspaces} ${plural(agencyPlan.workspaces, 'workspace')}. Message us before you buy if you need more.`
 		}
 	];
 </script>
@@ -185,8 +187,16 @@
 				<p class="hero-plan-name">{agencyPlan.name} plan</p>
 				<p class="hero-plan-price">{agencyPlan.price}<span>/month</span></p>
 				<ul>
-					<li><strong>{agencyPlan.workspaces}</strong> client workspaces</li>
-					<li><strong>{agencyPlan.seats}</strong> people in each</li>
+					<li>
+						<strong>{agencyPlan.workspaces}</strong> client {plural(
+							agencyPlan.workspaces,
+							'workspace'
+						)}
+					</li>
+					<li>
+						<strong>{agencyPlan.seats}</strong>
+						{plural(agencyPlan.seats, 'person', 'people')} in each
+					</li>
 					<li>Every feature in every workspace</li>
 				</ul>
 			</div>
@@ -358,8 +368,9 @@
 		<div class="plan-close" use:reveal>
 			<div class="plan-line" data-dither-panel use:ditherSurface>
 				<p class="plan-line-title">
-					{agencyPlan.name} is {agencyPlan.price}/month for {agencyPlan.workspaces} clients and {agencyPlan.seats}
-					people each.
+					{agencyPlan.name} is {agencyPlan.price}/month for {agencyPlan.workspaces}
+					{plural(agencyPlan.workspaces, 'client')} and {agencyPlan.seats}
+					{plural(agencyPlan.seats, 'person', 'people')} each.
 				</p>
 				<div class="plan-line-actions">
 					<TrialButton href={agencySignupUrl}>Start your free trial</TrialButton>

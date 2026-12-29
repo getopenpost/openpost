@@ -56,8 +56,7 @@
 		padding-block: clamp(4rem, 7vw, 6.5rem);
 	}
 
-	.section-label,
-	.eyebrow {
+	.section-label {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -68,17 +67,12 @@
 		color: var(--muted-foreground);
 	}
 
-	.section-label::before,
-	.eyebrow::before {
+	.section-label::before {
 		width: 0.42rem;
 		height: 0.42rem;
 		border-radius: 0.12rem;
 		background: currentColor;
 		content: '';
-	}
-
-	.text-pretty {
-		text-wrap: pretty;
 	}
 
 	.marketing-shell {
@@ -121,15 +115,6 @@
 	.marketing-title--compact {
 		max-width: 22ch;
 		font-size: clamp(2rem, 4vw, 3.5rem);
-	}
-
-	.marketing-heading {
-		max-width: 18ch;
-		font-size: clamp(2rem, 3.5vw, 3rem);
-		font-weight: 550;
-		line-height: 1;
-		letter-spacing: -0.038em;
-		text-wrap: balance;
 	}
 
 	.section-heading {
@@ -192,17 +177,6 @@
 
 	.marketing-link:hover {
 		text-decoration-color: currentColor;
-	}
-
-	.marketing-frame {
-		border: 1px solid var(--border);
-		background: color-mix(in oklch, var(--card) 92%, var(--background));
-		border-radius: 1.25rem;
-		box-shadow: 0 1.5rem 5rem color-mix(in oklch, var(--foreground) 7%, transparent);
-	}
-
-	.marketing-rule {
-		border-color: color-mix(in oklch, var(--border) 76%, transparent);
 	}
 
 	.reading-shell {

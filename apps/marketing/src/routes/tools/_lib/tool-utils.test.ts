@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { counterPlatforms, marketingRouteManifest, previewTools } from '@openpost/social-images';
+import {
+	counterPlatforms,
+	marketingRouteManifest,
+	previewTools
+} from '@openpost/social-images/marketing';
 import { toolArticles } from '../_articles';
 import {
 	COUNTER_PLATFORMS,

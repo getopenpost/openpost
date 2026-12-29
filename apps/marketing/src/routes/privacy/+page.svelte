@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import PageHero from '../_components/PageHero.svelte';
 	import {
 		formatLegalDate,
 		formatPolicyEffectiveDate,
@@ -33,34 +34,26 @@
 	}
 </script>
 
-<header class="border-b py-14 sm:py-20">
-	<div class="reading-shell">
-		<p class="section-label">Legal</p>
-		<h1 class="mt-4 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-			Privacy Policy
-		</h1>
-		<p class="mt-5 text-lg leading-8 text-muted-foreground">
-			What the hosted OpenPost service processes, why it does so, and the choices available to you.
-		</p>
-		<p class="mt-4 text-sm font-medium">
-			This policy is for people who use or evaluate the hosted OpenPost service.
-		</p>
-		<div class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
-			<a
-				href={resolve('security')}
-				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
-				>Security details</a
-			>
-			<a
-				href={resolve('trust')}
-				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
-				>Hosted service trust register</a
-			>
-		</div>
-	</div>
-</header>
+<div class="marketing-shell">
+	<PageHero>
+		{#snippet title()}Privacy Policy{/snippet}
+		{#snippet lead()}
+			<p>
+				What the hosted OpenPost service processes, why it does so, and the choices available to
+				you.
+			</p>
+			<p class="text-sm font-medium text-foreground">
+				This policy is for people who use or evaluate the hosted OpenPost service.
+			</p>
+		{/snippet}
+		{#snippet actions()}
+			<a href={resolve('security')} class="focus-ring marketing-link">Security details</a>
+			<a href={resolve('trust')} class="focus-ring marketing-link">Hosted service trust register</a>
+		{/snippet}
+	</PageHero>
+</div>
 
-<section class="section-pad">
+<section class="section-pad border-t">
 	<article class="reading-shell prose dark:prose-invert">
 		<p><strong>Effective date:</strong> {effectiveDate}</p>
 

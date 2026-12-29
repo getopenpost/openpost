@@ -16,7 +16,7 @@ const announceScripts = (paths: string[]) => `<script>
 				document.head.append(link);
 			}
 		};
-		const coast = document.querySelector('img[fetchpriority="high"]');
+		const coast = document.querySelector('img[data-hero-coast]');
 		if (!coast || coast.complete) announce();
 		else for (const type of ['load', 'error']) coast.addEventListener(type, announce, { once: true });
 	}

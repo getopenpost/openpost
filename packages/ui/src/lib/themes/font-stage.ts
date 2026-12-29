@@ -1,8 +1,4 @@
-import {
-  BUNDLED_THEME_FONTS,
-  BUNDLED_THEME_FONT_IDS,
-  type BundledThemeFont,
-} from "./bundled-fonts.js";
+import { bundledThemeFontByFamily } from "./bundled-fonts.js";
 import {
   THEME_TYPOGRAPHY_ROLE_KEYS,
   type ThemeFontFace,
@@ -32,19 +28,14 @@ export interface ThemeFontFaceHandle {
   load(): Promise<void>;
 }
 
+export type BundledThemeFontStylesheetLoader = (family: string) => Promise<void> | void;
+
 export interface ThemeFontEnvironment {
   loadBundled(entry: ThemeFontPlanEntry): Promise<boolean>;
   createUploaded(entry: ThemeFontPlanEntry): ThemeFontFaceHandle;
   add(face: ThemeFontFaceHandle): void;
   delete(face: ThemeFontFaceHandle): void;
 }
-
-const bundledByFamily = new Map<string, BundledThemeFont>(
-  BUNDLED_THEME_FONT_IDS.map((id) => {
-    const font = BUNDLED_THEME_FONTS[id];
-    return [font.family, font];
-  }),
-);
 
 function uploadedRuntimeFamily(theme: WebResolvedTheme, family: string): string {
   return `OpenPost Theme ${theme.source}:${theme.id}:${theme.revision}:${family}`;
@@ -68,7 +59,7 @@ export function createThemeFontPlan(theme: WebResolvedTheme): ThemeFontPlan | nu
 
   for (const role of THEME_TYPOGRAPHY_ROLE_KEYS) {
     const tokens = theme.manifest.typography[role];
-    const bundled = bundledByFamily.get(tokens.family);
+    const bundled = bundledThemeFontByFamily(tokens.family);
     if (bundled) {
       if (!bundled.weights.includes(tokens.weight)) return null;
       familyNames.set(tokens.family, tokens.family);
@@ -110,11 +101,28 @@ function cssFontName(name: string): string {
 export function themeFontEnvironmentForDocument(
   targetDocument: Document,
   FontFaceConstructor = targetDocument.defaultView?.FontFace,
+  loadBundledStylesheet?: BundledThemeFontStylesheetLoader,
 ): ThemeFontEnvironment | null {
   if (!FontFaceConstructor) return null;
   const handles = new WeakMap<ThemeFontFaceHandle, FontFace>();
+  const stylesheetLoads = new Map<string, Promise<void>>();
   return {
     async loadBundled(entry) {
+      if (loadBundledStylesheet) {
+        let pending = stylesheetLoads.get(entry.sourceFamily);
+        if (!pending) {
+          pending = Promise.resolve()
+            .then(() => loadBundledStylesheet(entry.sourceFamily))
+            .catch((error) => {
+              if (stylesheetLoads.get(entry.sourceFamily) === pending) {
+                stylesheetLoads.delete(entry.sourceFamily);
+              }
+              throw error;
+            });
+          stylesheetLoads.set(entry.sourceFamily, pending);
+        }
+        await pending;
+      }
       const faces = await targetDocument.fonts.load(
         `${entry.style} ${entry.weight} 1em ${cssFontName(entry.runtimeFamily)}`,
       );

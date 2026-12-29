@@ -22,6 +22,7 @@
 		type Scale,
 		type ValueFormat
 	} from './cartesian.js';
+	import { getUiMessages } from '../../messages.js';
 	import FillPattern from './fill-pattern.svelte';
 
 	/**
@@ -84,6 +85,7 @@
 		class?: string;
 	} = $props();
 
+	const messages = getUiMessages();
 	const fill = $derived(fillProp ?? themeFill());
 
 	// Share of the plot height each density band reaches below the line, and its
@@ -125,7 +127,7 @@
 	});
 	const toPath = $derived(curve === 'smooth' ? monotonePath : linearPath);
 	const summary = $derived(
-		summaryText ?? chartSummary({ data, kind: stack === 'none' ? 'Area chart' : 'Stacked area chart', series, x })
+		summaryText ?? chartSummary({ data, kind: stack === 'none' ? messages.chart_area() : messages.chart_stacked_area(), messages, series, x })
 	);
 	const readout = $derived(
 		stack !== 'percent'

@@ -292,7 +292,7 @@
 	const summary = $derived.by(() => {
 		if (summaryText) return summaryText;
 		const total = model.squares.reduce((sum, item) => sum + item.value, 0);
-		return `${mode === 'matrix' ? 'Heatmap' : 'Calendar heatmap'}: ${withUnit(total)}.`;
+		return messages[mode === 'matrix' ? 'chart_heatmap_summary' : 'chart_calendar_heatmap_summary'](withUnit(total));
 	});
 	const swatchPath = (bucket: number) => {
 		let path = '';
@@ -515,7 +515,7 @@
 	.axis {
 		fill: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: var(--dither-chart-label-size, 10px);
+		font-size: var(--dither-chart-label-size, var(--app-text-xs, 0.8125rem));
 	}
 	.backing {
 		fill: color-mix(in oklch, var(--foreground) 7%, transparent);
@@ -535,11 +535,13 @@
 		gap: 0.375rem;
 		color: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: var(--dither-chart-label-size, 10px);
+		font-size: var(--dither-chart-label-size, var(--app-text-xs, 0.8125rem));
 	}
 	.legend-swatches {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		justify-content: flex-end;
 		gap: 0.125rem;
 	}
 	.legend-swatch {
@@ -560,8 +562,17 @@
 	.legend-swatch.dim {
 		opacity: 0.35;
 	}
+	@media (pointer: coarse) {
+		button.legend-swatch {
+			display: grid;
+			min-width: 44px;
+			min-height: 44px;
+			place-items: center;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
-	.fade {
+		.fade,
+		.legend-swatch {
 			transition: none;
 		}
 	}

@@ -29,6 +29,7 @@
 		type NonEmpty,
 		type ValueFormat
 	} from './cartesian.js';
+	import { getUiMessages } from '../../messages.js';
 	import FillPattern from './fill-pattern.svelte';
 
 	/** Crisp lines with optional dithered range bands and point markers. Ported from dithercn. */
@@ -82,6 +83,7 @@
 		class?: string;
 	} = $props();
 
+	const messages = getUiMessages();
 	const fill = $derived(fillProp ?? themeFill());
 
 	const toPath = $derived(curve === 'smooth' ? monotonePath : linearPath);
@@ -99,7 +101,7 @@
 			{ zero }
 		)
 	);
-	const summary = $derived(summaryText ?? chartSummary({ data, kind: 'Line chart', series, x }));
+	const summary = $derived(summaryText ?? chartSummary({ data, kind: messages.chart_line(), messages, series, x }));
 	const readout = (datum: T) =>
 		series.map((entry, index) => {
 			const value = formatValue(readValue(datum, entry.value));

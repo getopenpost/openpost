@@ -1,15 +1,42 @@
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
+const reducedMotionListeners = new Set<(reduced: boolean) => void>();
+let sharedReducedQuery: MediaQueryList | null = null;
+let sharedReducedWindow: Window | null = null;
+
+const onSharedReducedChange = () => {
+  const matches = Boolean(sharedReducedQuery?.matches);
+  for (const listener of reducedMotionListeners) {
+    listener(matches);
+  }
+};
+
 /** Whether the visitor asked for reduced motion. `false` without a window. */
-export const prefersReducedMotion = (): boolean =>
-  typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION_QUERY).matches;
+export const prefersReducedMotion = (): boolean => {
+  if (typeof window === "undefined") return false;
+  if (sharedReducedQuery && sharedReducedWindow === window) {
+    return sharedReducedQuery.matches;
+  }
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+};
 
 /** Call `onChange` when the reduced-motion preference flips. Returns the unsubscribe function. */
 export const watchReducedMotion = (onChange: (reduced: boolean) => void): (() => void) => {
-  const query = window.matchMedia(REDUCED_MOTION_QUERY);
-  const listener = () => onChange(query.matches);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
+  reducedMotionListeners.add(onChange);
+  if (typeof window !== "undefined" && (!sharedReducedQuery || sharedReducedWindow !== window)) {
+    sharedReducedQuery?.removeEventListener("change", onSharedReducedChange);
+    sharedReducedWindow = window;
+    sharedReducedQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+    sharedReducedQuery.addEventListener("change", onSharedReducedChange);
+  }
+  return () => {
+    reducedMotionListeners.delete(onChange);
+    if (reducedMotionListeners.size === 0 && sharedReducedQuery) {
+      sharedReducedQuery.removeEventListener("change", onSharedReducedChange);
+      sharedReducedQuery = null;
+      sharedReducedWindow = null;
+    }
+  };
 };
 
 /**

@@ -249,7 +249,11 @@
 	const drawn = $derived(raster.side * cellSize);
 	const summary = $derived(
 		summaryText ??
-			`${mode === 'pie' ? 'Pie' : 'Donut'} chart of ${label}: ${formatValue(geometry.total)} in total across ${geometry.slices.length} slices.`
+			messages[mode === 'pie' ? 'chart_pie_summary' : 'chart_donut_summary']({
+				label,
+				slices: geometry.slices.length,
+				total: formatValue(geometry.total)
+			})
 	);
 	const centreDiameter = $derived(raster.inner * 2 * cellSize);
 	const valueText = $derived(formatValue(active?.value ?? geometry.total));
@@ -456,9 +460,8 @@
 		gap: 0.375rem;
 		color: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: var(--dither-chart-label-size, 10px);
-		letter-spacing: var(--dither-chart-tracking, 0.08em);
-		text-transform: var(--dither-chart-case, uppercase);
+		font-size: var(--dither-chart-label-size, var(--app-text-xs, 0.8125rem));
+		letter-spacing: var(--dither-chart-tracking, normal);
 	}
 	.truncate {
 		overflow: hidden;
@@ -485,7 +488,7 @@
 		inset-block-start: calc(100% + 0.375rem);
 		color: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: var(--dither-chart-label-size, 11px);
+		font-size: var(--dither-chart-label-size, var(--app-text-xs, 0.8125rem));
 		font-variant-numeric: tabular-nums;
 	}
 	.contents {
@@ -564,5 +567,15 @@
 		font-size: 0.8125rem;
 		text-align: end;
 		font-variant-numeric: tabular-nums;
+	}
+	@media (pointer: coarse) {
+		.legend-row.interactive {
+			min-height: 44px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.legend-row {
+			transition: none;
+		}
 	}
 </style>

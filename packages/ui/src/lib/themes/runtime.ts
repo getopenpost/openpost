@@ -18,6 +18,7 @@ import {
   createThemeFontPlan,
   stageThemeFontPlan,
   themeFontEnvironmentForDocument,
+  type BundledThemeFontStylesheetLoader,
   type ThemeFontPlan,
   type ThemeFontStage,
 } from "./font-stage.js";
@@ -522,18 +523,22 @@ function setBrowserSurfaceIn(targetDocument: Document | undefined, color: string
   };
 }
 
+export interface BrowserThemeRuntimeLoaderOptions {
+  loadBundledStylesheet?: BundledThemeFontStylesheetLoader;
+}
+
 export function createBrowserThemeRuntimeLoaders(
   targetDocument = "document" in globalThis ? globalThis.document : undefined,
+  options?: BrowserThemeRuntimeLoaderOptions,
 ): ThemeRuntimeLoaders {
   const targetWindow = targetDocument?.defaultView;
   const ImageClass: ImageConstructor | undefined =
     targetWindow?.Image ?? ("Image" in globalThis ? globalThis.Image : undefined);
+  const fontEnvironment = targetDocument
+    ? themeFontEnvironmentForDocument(targetDocument, undefined, options?.loadBundledStylesheet)
+    : null;
   return {
-    stageFonts: (plan) =>
-      stageThemeFontPlan(
-        plan,
-        targetDocument ? themeFontEnvironmentForDocument(targetDocument) : null,
-      ),
+    stageFonts: (plan) => stageThemeFontPlan(plan, fontEnvironment),
     loadAssets: (assets) => loadAssetsWith(assets, ImageClass),
     loadIconPack: defaultLoadIconPack,
     setBrowserSurface: (color) => setBrowserSurfaceIn(targetDocument, color),
@@ -541,6 +546,37 @@ export function createBrowserThemeRuntimeLoaders(
 }
 
 export const browserThemeRuntimeLoaders = createBrowserThemeRuntimeLoaders();
+
+function isPlainObject(value: unknown): value is object {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isEqualArray(left: readonly unknown[], right: readonly unknown[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (!isEqualManifestValue(left[index], right[index])) return false;
+  }
+  return true;
+}
+
+function isEqualObject(left: object, right: object): boolean {
+  const leftEntries = Object.entries(left);
+  const rightEntries = new Map(Object.entries(right));
+  if (leftEntries.length !== rightEntries.size) return false;
+  for (const [key, value] of leftEntries) {
+    if (!rightEntries.has(key) || !isEqualManifestValue(value, rightEntries.get(key))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isEqualManifestValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) return isEqualArray(left, right);
+  if (isPlainObject(left) && isPlainObject(right)) return isEqualObject(left, right);
+  return false;
+}
 
 /**
  * The compiled default manifest is validated by tests, so an exact copy of it
@@ -550,7 +586,7 @@ export const browserThemeRuntimeLoaders = createBrowserThemeRuntimeLoaders();
 async function hasSafeManifest(theme: WebResolvedTheme): Promise<boolean> {
   if (!hasThemeSchemeManifestShape(theme.manifest, theme.scheme)) return false;
   const builtIn = defaultTheme.schemes[theme.scheme];
-  if (builtIn && JSON.stringify(theme.manifest) === JSON.stringify(builtIn)) return true;
+  if (builtIn && isEqualManifestValue(theme.manifest, builtIn)) return true;
   try {
     const { isSafeThemeSchemeManifestValues } = await import("./validation.js");
     return isSafeThemeSchemeManifestValues(theme.manifest);

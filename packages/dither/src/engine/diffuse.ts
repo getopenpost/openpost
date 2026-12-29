@@ -87,17 +87,55 @@ const KERNELS = {
   ],
 } as const satisfies Record<DiffusionMethod, Kernel>;
 
-const nearest = (palette: ImagePalette, r: number, g: number, b: number) => {
+interface PreparedPalette {
+  readonly count: number;
+  readonly r: Float64Array;
+  readonly g: Float64Array;
+  readonly b: Float64Array;
+  readonly bytes: Uint8ClampedArray;
+}
+
+const preparePalette = (palette: ImagePalette): PreparedPalette => {
+  const count = palette.length;
+  const r = new Float64Array(count);
+  const g = new Float64Array(count);
+  const b = new Float64Array(count);
+  const bytes = new Uint8ClampedArray(count * 3);
+  for (let index = 0; index < count; index += 1) {
+    const color = palette[index]!;
+    const cr = color[0];
+    const cg = color[1];
+    const cb = color[2];
+    r[index] = cr;
+    g[index] = cg;
+    b[index] = cb;
+    const base = index * 3;
+    bytes[base] = cr * 255;
+    bytes[base + 1] = cg * 255;
+    bytes[base + 2] = cb * 255;
+  }
+  return { b, bytes, count, g, r };
+};
+
+const nearest = (prepared: PreparedPalette, r: number, g: number, b: number): number => {
+  const { count, r: pr, g: pg, b: pb } = prepared;
+  if (count === 2) {
+    const dr0 = r - pr[0]!;
+    const dg0 = g - pg[0]!;
+    const db0 = b - pb[0]!;
+    const d0 = 0.3 * dr0 * dr0 + 0.59 * dg0 * dg0 + 0.11 * db0 * db0;
+    const dr1 = r - pr[1]!;
+    const dg1 = g - pg[1]!;
+    const db1 = b - pb[1]!;
+    const d1 = 0.3 * dr1 * dr1 + 0.59 * dg1 * dg1 + 0.11 * db1 * db1;
+    return d1 < d0 ? 1 : 0;
+  }
   let best = 0;
   let bestDistance = Infinity;
-  for (let index = 0; index < palette.length; index += 1) {
-    const color = palette[index];
-    if (!color) {
-      continue;
-    }
-    const dr = r - color[0];
-    const dg = g - color[1];
-    const db = b - color[2];
+  for (let index = 0; index < count; index += 1) {
+    const dr = r - pr[index]!;
+    const dg = g - pg[index]!;
+    const db = b - pb[index]!;
     // Weighted towards green, as the eye is.
     const distance = 0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db;
     if (distance < bestDistance) {
@@ -106,13 +144,6 @@ const nearest = (palette: ImagePalette, r: number, g: number, b: number) => {
     }
   }
   return best;
-};
-
-const write = (out: Uint8ClampedArray, offset: number, color: PaletteColor, alpha: number) => {
-  out[offset] = color[0] * 255;
-  out[offset + 1] = color[1] * 255;
-  out[offset + 2] = color[2] * 255;
-  out[offset + 3] = alpha;
 };
 
 const ditherOrdered = (
@@ -124,53 +155,58 @@ const ditherOrdered = (
   const { data, width, height } = image;
   const out = new Uint8ClampedArray(data.length);
   const map = getThresholdMap(method);
+  const { size, thresholds } = map;
+  const sizeMask = size - 1;
+  const isPow2 = (size & sizeMask) === 0;
+  const prepared = preparePalette(palette);
+  const { bytes } = prepared;
   // Spread the threshold over one step between palette colours.
   const spread = 1 / (palette.length - 1);
+  let offset = 0;
   for (let y = 0; y < height; y += 1) {
+    const rowOffset = (isPow2 ? y & sizeMask : y % size) * size;
     for (let x = 0; x < width; x += 1) {
-      const offset = (y * width + x) * 4;
-      const threshold = map.thresholds[(y % map.size) * map.size + (x % map.size)] ?? 0.5;
+      const threshold = thresholds[rowOffset + (isPow2 ? x & sizeMask : x % size)] ?? 0.5;
       const shift = (0.5 - threshold) * spread + bias;
       const r = (data[offset] ?? 0) / 255 + shift;
       const g = (data[offset + 1] ?? 0) / 255 + shift;
       const b = (data[offset + 2] ?? 0) / 255 + shift;
-      const color = palette[nearest(palette, r, g, b)] ?? palette[0];
-      write(out, offset, color, data[offset + 3] ?? 255);
+      const base = nearest(prepared, r, g, b) * 3;
+      out[offset] = bytes[base]!;
+      out[offset + 1] = bytes[base + 1]!;
+      out[offset + 2] = bytes[base + 2]!;
+      out[offset + 3] = data[offset + 3] ?? 255;
+      offset += 4;
     }
   }
   return out;
 };
 
-/** Pass one pixel's rounding error on to its unvisited neighbours. */
-const spreadError = ({
-  error,
-  height,
-  kernel,
-  reverse,
-  width,
-  work,
-  x,
-  y,
-}: {
-  error: readonly [number, number, number];
-  height: number;
-  kernel: Kernel;
-  reverse: boolean;
-  width: number;
-  work: Float32Array;
-  x: number;
-  y: number;
-}) => {
-  for (const [dx, dy, weight] of kernel) {
-    const nx = reverse ? x - dx : x + dx;
-    const ny = y + dy;
+/** Pass one pixel's rounding error on to its unvisited neighbours without per-pixel allocations. */
+const spreadError = (
+  work: Float32Array,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  reverse: boolean,
+  kernel: Kernel,
+  er: number,
+  eg: number,
+  eb: number,
+) => {
+  for (let k = 0; k < kernel.length; k += 1) {
+    const tap = kernel[k]!;
+    const nx = reverse ? x - tap[0] : x + tap[0];
+    const ny = y + tap[1];
     if (nx < 0 || nx >= width || ny >= height) {
       continue;
     }
+    const weight = tap[2];
     const target = (ny * width + nx) * 3;
-    for (let channel = 0; channel < 3; channel += 1) {
-      work[target + channel] = (work[target + channel] ?? 0) + (error[channel] ?? 0) * weight;
-    }
+    work[target] = work[target]! + er * weight;
+    work[target + 1] = work[target + 1]! + eg * weight;
+    work[target + 2] = work[target + 2]! + eb * weight;
   }
 };
 
@@ -183,34 +219,47 @@ const ditherDiffusion = (
 ): Uint8ClampedArray<ArrayBuffer> => {
   const { data, width, height } = image;
   const out = new Uint8ClampedArray(data.length);
-  const work = new Float32Array(width * height * 3);
-  for (let index = 0; index < width * height; index += 1) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      work[index * 3 + channel] = (data[index * 4 + channel] ?? 0) / 255 + bias;
-    }
+  const pixelCount = width * height;
+  const work = new Float32Array(pixelCount * 3);
+  for (let src = 0, dst = 0; dst < work.length; src += 4, dst += 3) {
+    work[dst] = (data[src] ?? 0) / 255 + bias;
+    work[dst + 1] = (data[src + 1] ?? 0) / 255 + bias;
+    work[dst + 2] = (data[src + 2] ?? 0) / 255 + bias;
   }
 
+  const prepared = preparePalette(palette);
+  const { r: pr, g: pg, b: pb, bytes } = prepared;
+
   for (let y = 0; y < height; y += 1) {
-    const reverse = serpentine && y % 2 === 1;
+    const reverse = serpentine && (y & 1) === 1;
+    const rowStart = y * width;
     for (let step = 0; step < width; step += 1) {
       const x = reverse ? width - 1 - step : step;
-      const index = y * width + x;
-      const r = work[index * 3] ?? 0;
-      const g = work[index * 3 + 1] ?? 0;
-      const b = work[index * 3 + 2] ?? 0;
-      const color = palette[nearest(palette, r, g, b)] ?? palette[0];
-      write(out, index * 4, color, data[index * 4 + 3] ?? 255);
+      const index = rowStart + x;
+      const workIndex = index * 3;
+      const r = work[workIndex]!;
+      const g = work[workIndex + 1]!;
+      const b = work[workIndex + 2]!;
+      const best = nearest(prepared, r, g, b);
+      const byteBase = best * 3;
+      const outIndex = index * 4;
+      out[outIndex] = bytes[byteBase]!;
+      out[outIndex + 1] = bytes[byteBase + 1]!;
+      out[outIndex + 2] = bytes[byteBase + 2]!;
+      out[outIndex + 3] = data[outIndex + 3] ?? 255;
 
-      spreadError({
-        error: [r - color[0], g - color[1], b - color[2]],
-        height,
-        kernel,
-        reverse,
-        width,
+      spreadError(
         work,
+        width,
+        height,
         x,
         y,
-      });
+        reverse,
+        kernel,
+        r - pr[best]!,
+        g - pg[best]!,
+        b - pb[best]!,
+      );
     }
   }
   return out;

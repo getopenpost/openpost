@@ -19,6 +19,7 @@ const packLoaders = {
 export interface ThemeIconRegistry {
   loadPack(id: ThemeIconPackId): Promise<ThemeIconPack>;
   getIcon(pack: ThemeIconPackId, role: ThemeIconRole): ThemeIconData;
+  getLoadedIcon(pack: ThemeIconPackId, role: ThemeIconRole): ThemeIconData | undefined;
 }
 
 export function createThemeIconRegistry(
@@ -51,6 +52,9 @@ export function createThemeIconRegistry(
     },
     getIcon(pack, role) {
       return (loaded.get(pack) ?? fallback).icons[role];
+    },
+    getLoadedIcon(pack, role) {
+      return loaded.get(pack)?.icons[role];
     },
   };
 }
@@ -86,6 +90,13 @@ export function loadThemeIconPack(id: ThemeIconPackId): Promise<ThemeIconPack> {
 
 export function getThemeIcon(pack: ThemeIconPackId, role: ThemeIconRole): ThemeIconData {
   return registry.getIcon(pack, role);
+}
+
+export function getLoadedThemeIcon(
+  pack: ThemeIconPackId,
+  role: ThemeIconRole,
+): ThemeIconData | undefined {
+  return registry.getLoadedIcon(pack, role);
 }
 
 export async function loadThemeIcon(

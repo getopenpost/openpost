@@ -1,8 +1,104 @@
+<script module lang="ts">
+	import type { ThemeIconPackId, ThemeIconRole } from '../contracts.js';
+	import {
+		getThemeIconPackTracker,
+		readThemeIconPackFromElement,
+		type ThemeIconPackDocument,
+		type ThemeIconPackScopeElement
+	} from './pack-scope.js';
+
+	// Icons that point along the reading direction mirror in right-to-left
+	// text. style.css mirrors them with :dir(rtl), which follows the nearest
+	// dir attribute, so left-to-right regions such as timelines keep them.
+	const MIRRORED_ROLES: ReadonlySet<ThemeIconRole> = new Set([
+		'arrow-left',
+		'arrow-right',
+		'chevron-left',
+		'chevron-right',
+		'logout',
+		'redo',
+		'reply',
+		'send',
+		'undo'
+	]);
+
+	interface SharedPackBox {
+		pack: ThemeIconPackId;
+	}
+
+	interface RetainedScopeEntry {
+		box: SharedPackBox;
+		count: number;
+		stop: () => void;
+	}
+
+	let rootPack = $state<ThemeIconPackId>('lucide');
+	let nonRootThemeEpoch = $state(0);
+	let rootCount = 0;
+	let stopRoot: (() => void) | null = null;
+	let stopNonRoot: (() => void) | null = null;
+	const scopedEntries = new Map<ThemeIconPackScopeElement, RetainedScopeEntry>();
+
+	function retainRootPack(doc: ThemeIconPackDocument): () => void {
+		rootCount += 1;
+		if (rootCount === 1 && doc.documentElement) {
+			const tracker = getThemeIconPackTracker(doc);
+			rootPack = readThemeIconPackFromElement(doc.documentElement);
+			stopRoot = tracker.subscribeScope(doc.documentElement, (next) => {
+				rootPack = next;
+			});
+			stopNonRoot = tracker.subscribeNonRootThemeChange(() => {
+				nonRootThemeEpoch += 1;
+			});
+		}
+		let released = false;
+		return () => {
+			if (released) return;
+			released = true;
+			rootCount -= 1;
+			if (rootCount === 0) {
+				stopRoot?.();
+				stopRoot = null;
+				stopNonRoot?.();
+				stopNonRoot = null;
+			}
+		};
+	}
+
+	function retainScopedPack(
+		doc: ThemeIconPackDocument,
+		scope: ThemeIconPackScopeElement
+	): { box: SharedPackBox; release: () => void } {
+		let entry = scopedEntries.get(scope);
+		if (!entry) {
+			const box = $state<SharedPackBox>({ pack: readThemeIconPackFromElement(scope) });
+			const tracker = getThemeIconPackTracker(doc);
+			const stop = tracker.subscribeScope(scope, (next) => {
+				box.pack = next;
+			});
+			entry = { box, count: 0, stop };
+			scopedEntries.set(scope, entry);
+		}
+		entry.count += 1;
+		let released = false;
+		return {
+			box: entry.box,
+			release: () => {
+				if (released) return;
+				released = true;
+				entry.count -= 1;
+				if (entry.count === 0) {
+					entry.stop();
+					scopedEntries.delete(scope);
+				}
+			}
+		};
+	}
+</script>
+
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import type { SVGAttributes } from 'svelte/elements';
-	import { THEME_ICON_PACK_IDS, type ThemeIconPackId, type ThemeIconRole } from '../contracts.js';
-	import { getThemeIcon, loadThemeIcon } from './registry.js';
+	import { getLoadedThemeIcon, getThemeIcon, loadThemeIcon } from './registry.js';
 	import type { ThemeIconData } from './types.js';
 
 	type Props = Omit<SVGAttributes<SVGSVGElement>, 'role'> & {
@@ -20,68 +116,63 @@
 		height = '1em',
 		...restProps
 	}: Props = $props();
-	// Icons that point along the reading direction mirror in right-to-left
-	// text. style.css mirrors them with :dir(rtl), which follows the nearest
-	// dir attribute, so left-to-right regions such as timelines keep them.
-	const MIRRORED_ROLES: ReadonlySet<ThemeIconRole> = new Set([
-		'arrow-left',
-		'arrow-right',
-		'chevron-left',
-		'chevron-right',
-		'logout',
-		'redo',
-		'reply',
-		'send',
-		'undo'
-	]);
+
 	let element = $state<SVGSVGElement>();
-	let inheritedPack = $state<ThemeIconPackId>('lucide');
-	let loadedIcon = $state<ThemeIconData>();
-	let request = 0;
-	const selectedPack = $derived(pack ?? inheritedPack);
-	const icon = $derived(loadedIcon ?? getThemeIcon(selectedPack, role));
+	let scopedBox = $state<SharedPackBox>();
+	let asyncIcon = $state<{ pack: ThemeIconPackId; role: ThemeIconRole; data: ThemeIconData }>();
 
-	function isThemeIconPackId(value: string | null): value is ThemeIconPackId {
-		return value !== null && THEME_ICON_PACK_IDS.some((candidate) => candidate === value);
-	}
+	const activeScopePack = $derived(scopedBox ? scopedBox.pack : rootPack);
+	const selectedPack = $derived(pack ?? activeScopePack);
+	const syncIcon = $derived(getLoadedThemeIcon(selectedPack, role));
+	const icon = $derived(
+		syncIcon ??
+			(asyncIcon && asyncIcon.pack === selectedPack && asyncIcon.role === role
+				? asyncIcon.data
+				: getThemeIcon(selectedPack, role))
+	);
 
-	function themePackFromScope(): ThemeIconPackId {
-		const raw = element?.closest('[data-theme-icon-pack]')?.getAttribute('data-theme-icon-pack');
-		return raw && isThemeIconPackId(raw) ? raw : 'lucide';
-	}
-
-	onMount(() => {
-		if (pack) return;
-		inheritedPack = themePackFromScope();
-		const scope = element?.closest('[data-theme-icon-pack]') ?? document.documentElement;
-		const observer = new MutationObserver(() => {
-			inheritedPack = themePackFromScope();
-		});
-		observer.observe(scope, {
-			attributes: true,
-			attributeFilter: ['data-theme-icon-pack']
-		});
-		const handleThemeChange = () => {
-			inheritedPack = themePackFromScope();
-		};
-		document.addEventListener('openpost:themechange', handleThemeChange);
-		return () => {
-			observer.disconnect();
-			document.removeEventListener('openpost:themechange', handleThemeChange);
-		};
+	$effect(() => {
+		if (pack) {
+			scopedBox = undefined;
+			return;
+		}
+		// Re-resolve scope when a non-root preview ancestor dispatches openpost:themechange.
+		void nonRootThemeEpoch;
+		const el = element;
+		if (!el) return;
+		const doc = el.ownerDocument;
+		const ancestor = el.closest('[data-theme-icon-pack]');
+		if (!ancestor || ancestor === doc.documentElement) {
+			scopedBox = undefined;
+			return retainRootPack(doc);
+		}
+		const retained = retainScopedPack(doc, ancestor);
+		scopedBox = retained.box;
+		return retained.release;
 	});
 
 	$effect(() => {
-		const currentRequest = ++request;
-		loadedIcon = undefined;
-		loadThemeIcon(selectedPack, role).then(
+		if (syncIcon) return;
+		const targetPack = selectedPack;
+		const targetRole = role;
+		let cancelled = false;
+		loadThemeIcon(targetPack, targetRole).then(
 			(loaded) => {
-				if (currentRequest === request) loadedIcon = loaded;
+				if (!cancelled) asyncIcon = { pack: targetPack, role: targetRole, data: loaded };
 			},
 			() => {
-				if (currentRequest === request) loadedIcon = getThemeIcon('lucide', role);
+				if (!cancelled) {
+					asyncIcon = {
+						pack: targetPack,
+						role: targetRole,
+						data: getThemeIcon('lucide', targetRole)
+					};
+				}
 			}
 		);
+		return () => {
+			cancelled = true;
+		};
 	});
 </script>
 

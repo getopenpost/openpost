@@ -242,6 +242,9 @@ export function dragToDismiss({
       pointer?.abort();
       reopened.disconnect();
       cancelAnimationFrame(frame);
+      // A scrim can outlive its sheet; without this it stays faded the next time it opens.
+      leaving = false;
+      release();
     };
   };
 }

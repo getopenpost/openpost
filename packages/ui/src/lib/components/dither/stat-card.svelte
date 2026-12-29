@@ -347,6 +347,11 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	@media (prefers-reduced-motion: reduce) {
+		.interactive {
+			transition: none;
+		}
+	}
 	/* Three across a phone: the number, its change and the trend, without the words around them. */
 	@container (max-width: 11rem) {
 		.stat-copy,
@@ -355,7 +360,7 @@
 			padding: 0.625rem 0.625rem 0.25rem;
 		}
 		.stat-label {
-			font-size: 0.75rem;
+			font-size: var(--app-text-xs, 0.8125rem);
 		}
 		.stat-label :global(svg) {
 			display: none;
@@ -366,7 +371,7 @@
 		}
 		.stat-delta {
 			margin-top: 0;
-			font-size: 0.75rem;
+			font-size: var(--app-text-xs, 0.8125rem);
 		}
 		.stat-delta > .muted {
 			display: none;

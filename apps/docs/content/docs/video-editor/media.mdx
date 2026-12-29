@@ -4,30 +4,25 @@ description: Bring in files, find the right moment inside long footage, and fix 
 icon: FolderOpen
 ---
 
-Import footage, find a shot inside it, and pull short clips from a long recording, all in the **Media** panel, the first item on the left rail.
-
 ## Add files
 
-Select **Import media** and choose files. The arrow beside it has **More ways to add media**:
+Open **Media → Import media** for files. Its arrow opens **More ways to add media**.
 
-- **Files**: the same file picker.
-- **Folder**: imports every supported video, audio, image, and caption file inside a folder and its subfolders.
-- **Import from URL**: paste a direct link to a video, audio, image, GIF, SVG or Lottie file, such as `https://cdn.example.com/video.mp4`. Web pages and downloads that need a sign-in do not work.
-- **Record**: capture your screen, camera and microphone. See [Recorder](/video-editor/recorder).
+- **Folder** includes supported video, audio, images and captions in subfolders.
+- **Import from URL** accepts direct public video, audio, image, GIF, SVG and Lottie links such as `https://cdn.example.com/video.mp4`. Pages and sign-in links fail.
+- [Record](/video-editor/recorder) captures screen, camera and microphone.
 
-The panel has three tabs: **Media** for your files, **Scenes** to search inside footage, and **Generate** for AI voiceovers and music (see [AI tools](/video-editor/ai-tools)). A **Stock** tab appears when your OpenPost server has a stock media provider set up.
-
-To start from a video already in your workspace's Media library, open its menu there and choose **Edit in OpenPost Video Editor**.
+Use **Generate** for [AI voiceovers and music](/video-editor/ai-tools). **Stock** appears with a configured stock provider.
 
 ## Find and sort your media
 
-Use **Search media** to filter by name. The buttons beside it switch between **Grid view** and **Compact list view**, filter by type (**Video**, **Audio**, **Images**, **Animations**, **Other**) and sort by **Recently added**, **Recorded**, **Name**, **Duration** or **File size**. **Recorded** puts files in the order they were filmed, using the time saved inside each file. Files without one come last. Sequences in the project are listed below your media.
+Search by name, switch between grid and compact list, filter by type or sort by addition date, recording time, name, duration or size. **Recorded** places missing timestamps last. Project sequences appear below files.
 
-Select a card to see it. Select several cards and use **Place on timeline** in the selection bar to add them in order at once. Double-click a card, or press <Kbd>Enter</Kbd>, to open it in the source monitor, where you can mark the part you want before adding it. See [Edit on the timeline](/video-editor/timeline).
+Select a card to preview. Select several and choose **Place on timeline** for ordered placement. Double-click or press <Kbd>Enter</Kbd> to [mark a range](/video-editor/timeline) in the source monitor.
 
 ## Media card actions
 
-Select **…** on a card, or right-click it:
+Right-click a card or choose **…**.
 
 | Item                       | What it does                                                                                     |
 | -------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -43,47 +38,34 @@ Select **…** on a card, or right-click it:
 | **Enhance**                | Transcript, embedded subtitles, AI analysis for scene search, and preview proxy                  |
 | **Delete**                 | Removes it from the project                                                                      |
 
-A file with several audio tracks, such as a screen recording with mic and system sound on separate tracks, lists them all under **Media info**. Choose which one a clip plays with **Source track** in the inspector's Audio section.
+For separate microphone and system audio, check **Media info** and choose **Audio → Source track** in the inspector.
 
 ## Find a moment with Scenes
 
-**Scenes** lets you search inside your footage instead of scrubbing through it: "whiteboard", "laughing", "close-up of the product".
-
-1. Open **Scenes** and select **Analyze missing**. Analysis runs on your computer and downloads its model the first time.
-2. Type in the search box, such as "whiteboard" or a color. **Keyword** matches scene descriptions and labels exactly. **Semantic** matches by meaning and downloads its models the first time.
-3. Select a scene to preview it, then open its menu and choose **Add scene at playhead**, or drag it to the timeline.
-
-**Find a similar palette** in the same menu finds shots with matching colors, which helps when you cut between cameras. <Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>F</Kbd> opens Scenes from anywhere.
+1. Open **Scenes** with <Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>F</Kbd>. Choose **Analyze missing**. The first local analysis downloads a model.
+2. Search for "whiteboard" or a color. **Keyword** matches exact descriptions and labels. **Semantic** searches by meaning after another initial download.
+3. Preview a result and choose **Add scene at playhead** or drag it onto the timeline. **Find a similar palette** finds matching colors across shots.
 
 ## Pull clips from a long recording
 
-Turn a 40-minute podcast or webinar into short clips with **Find clips…**. It needs a project opened from a workspace.
+**Find clips…** requires a project opened from a workspace.
 
 <Steps>
-  <Step title="Open Find clips.">
-    On the recording's media card, open the menu and choose **Find clips…**. A side sheet opens. If
-    the recording has no transcript yet, select **Transcribe**.
+  <Step title="Choose Find clips… on the recording's card.">Select **Transcribe** if needed.</Step>
+  <Step title="Enter an optional Topic and choose Find clips.">
+    AI suggests up to three clips from the transcript. Preview them, adjust **Start** and **End**
+    and deselect unwanted clips.
   </Step>
-  <Step title="Find the clips.">
-    Optionally type a **Topic**, such as "the pricing story", then select **Find clips**. AI reads
-    the transcript and suggests up to three standalone clips.
-  </Step>
-  <Step title="Adjust and choose.">
-    Preview each suggestion, adjust its **Start** and **End**, and clear the ones you do not want.
-  </Step>
-  <Step title="Create them.">
-    Under **Add clips as**, choose **Sequences here** to keep them in this project, or **Separate
-    projects**. Then select **Create clips**.
+  <Step title="Choose how to save them.">
+    Under **Add clips as**, pick **Sequences here** or **Separate projects**, then **Create clips**.
   </Step>
 </Steps>
 
 ## Fix missing or slow media
 
-A chip at the top of the panel says when media needs attention, for example "2 media issues need attention." Select it to see each file and its fix.
+Select the issue count above the panel to identify files. For missing files or lost permissions, follow [Browser support and recovery](/video-editor/browser-and-recovery).
 
-- **A file is missing.** You moved or renamed it. Choose **Relink file…** and pick it again.
-- **The browser lost access.** Local projects need permission to read their files again after some restarts. Choose **Grant access**.
-- **Playback stutters on 4K or high frame rate footage.** The editor makes a lighter preview copy, called a proxy, for heavy files you put on the timeline. You can also make one yourself with **Enhance > Generate proxy**. Proxies only change the preview; exports always use the original.
+Heavy timeline footage gets a lighter preview automatically. For stuttering playback, try **Enhance → Generate proxy**. Exports always use originals.
 
 <WhatsNext>
   <Card

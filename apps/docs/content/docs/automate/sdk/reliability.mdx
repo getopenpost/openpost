@@ -6,12 +6,12 @@ icon: ShieldCheck
 
 <BeforeYouStart>
 
-- A configured client, as in [TypeScript SDK](/automate/sdk)
-- Somewhere to store a post ID, such as your job's output
+- A [configured SDK client](/automate/sdk)
+- The saved post ID so later runs can check delivery
 
 </BeforeYouStart>
 
-Publishing runs in background jobs, one for each account. Store the post ID, so a later process can check the post without creating it again.
+Use `posts.wait()` for all destinations.
 
 ```ts
 await openpost.posts.publishNow(post.id, post.revision);
@@ -19,11 +19,11 @@ const result = await openpost.posts.wait(post.id);
 console.log(result.status);
 ```
 
-`posts.wait()` follows every account. Use `jobs.wait()` for a single job, such as an Inbox reply. It throws `operation_failed` when that job fails, and never reruns the action that created it.
+For one job, such as an Inbox reply, use `jobs.wait()`. It throws `operation_failed` on failure and never repeats the action.
 
 ## Handle typed errors
 
-Use `error.code` for the SDK category and `error.problemCode` for the API’s specific reason. For example, a `422` response can have `code` set to `validation` and `problemCode` set to `validation_failed`. Inspect `error.details` for individual field errors.
+`error.code` identifies the SDK category, `error.problemCode` the API reason and `error.details` individual field errors. For example, HTTP `422` can pair `validation` with `validation_failed`.
 
 ```ts
 import { OpenPostError } from "@getopenpost/sdk";
@@ -44,26 +44,24 @@ try {
 }
 ```
 
-| Code               | Action                                                        |
-| ------------------ | ------------------------------------------------------------- |
-| `missing_config`   | Set the token, workspace, or instance                         |
-| `unauthorized`     | Replace an invalid, expired, or revoked token                 |
-| `forbidden`        | Check token scope, workspace binding, plan, and account state |
-| `conflict`         | Read the post again and reconcile its revision                |
-| `validation`       | Fix the request or the network's validation issues            |
-| `rate_limited`     | Wait for `retryAfterMs`                                       |
-| `operation_failed` | Read the job and the post's events                            |
+| Code                        | Action                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `missing_config`            | Set the token, workspace or instance.                                              |
+| `unauthorized`, `forbidden` | [Check credentials and access](/automate/api/reliability#handle-errors-by-status). |
+| `conflict`                  | Compare the latest post with your edit.                                            |
+| `validation`                | Fix request or provider errors.                                                    |
+| `rate_limited`              | Wait for `retryAfterMs`.                                                           |
+| `operation_failed`          | Read the job and post events.                                                      |
 
-Every error also carries a `disposition`: `never`, `after-delay`, `after-reconnect`, or `reconcile-first`. `reconcile-first` means the request may have run, so read the saved post before you try again.
+`disposition` indicates when to retry. Values are `never`, `after-delay`, `after-reconnect` and `reconcile-first`. For `reconcile-first`, [check saved state](/automate/api/reliability) before another write.
 
-<Callout type="warning" title="Retries can double-post">
-  The SDK retries one failed `GET` after a `429` or server error, and never retries a write. Replay
-  a write only after you read the saved post and see that the change is missing.
+<Callout type="warning" title="A lost reply can hide a successful write">
+  The SDK retries a failed `GET` once after a `429` or server error. It never retries writes.
 </Callout>
 
 ## Read the outcome per account
 
-A finished job covers one account. `summarizePost(post)` returns `complete`, `partial`, or `pending`, with one outcome per account. An outcome of `unknown` needs a read of the post or the network before any retry.
+`summarizePost(post)` returns `complete`, `partial` or `pending` and individual outcomes. For `unknown`, check the post or network before retrying.
 
 ```ts
 import { summarizePost } from "@getopenpost/sdk";

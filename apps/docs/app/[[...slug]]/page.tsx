@@ -46,6 +46,10 @@ const featureMarks: Record<string, string> = {
   "video-editor/recorder.mdx": docsPath("/assets/brand/features/recorder.svg"),
 };
 
+function markdownFile(path: string) {
+  return path.replace(/\.mdx?$/, ".md");
+}
+
 type Props = { params: Promise<{ slug?: string[] }> };
 export default async function Page({ params }: Props) {
   const { slug } = await params;
@@ -55,7 +59,7 @@ export default async function Page({ params }: Props) {
 
   const isHome = page.url === "/";
   const help = documentationHelp(page.url);
-  const markdownUrl = `/${page.path.replace(/\.mdx?$/, ".md")}`;
+  const markdownUrl = docsPath(markdownFile(page.path));
 
   return (
     <DocsPage
@@ -159,14 +163,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical,
       types: {
         "text/plain": [
-          { url: "/llms.txt", title: "OpenPost documentation index" },
-          { url: "/llms-full.txt", title: "OpenPost documentation" },
+          { url: `${docsSiteUrl}/llms.txt`, title: "OpenPost documentation index" },
+          { url: `${docsSiteUrl}/llms-full.txt`, title: "OpenPost documentation" },
         ],
         ...(!page.data._openapi
           ? {
               "text/markdown": [
-                { url: `/${page.path.replace(/\.mdx?$/, ".md")}`, title: page.data.title },
-                { url: "/sitemap.md", title: "Documentation Markdown sitemap" },
+                { url: `${docsSiteUrl}/${markdownFile(page.path)}`, title: page.data.title },
+                { url: `${docsSiteUrl}/sitemap.md`, title: "Documentation Markdown sitemap" },
               ],
             }
           : {}),

@@ -4,23 +4,19 @@ description: Export instantly without re-encoding or render with presets, captio
 icon: Upload
 ---
 
-Export the sequence as a video, audio file or image sequence, or send it to your workspace's Media library and open the post composer. Select **Export** in the header (or press <Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>E</Kbd>).
+Choose **Export** in the header or press <Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>E</Kbd>.
 
 ## Instant export vs full render
 
-The banner across the top of the export dialog tells you which export path applies before you start:
+Check the banner before starting. **Instant export** copies source audio and video without re-encoding. **Export** renders edits such as effects, transitions, grading, reframing and mixed formats. Eligible full-frame H.264 footage can still reuse original pictures across cuts or under text, captions, timers and images. HDR clips in a render and **Small file** exports require rendering.
 
-- **Instant export**: copies the original video and audio packets straight through with no re-encoding. Quality matches the source and export finishes in about a second.
-- **Export**: renders the video whenever you added text, effects, transitions, color changes, reframing, or clips in different formats. Where an H.264 clip fills the frame as recorded, the export copies its original pictures, also when you cut in the middle of the clip or put text, captions, a timer or an image on top. Those parts finish several times faster and keep their quality. HDR clips and the **Small file** preset are always rendered.
+Open **Details** for blockers and available fixes.
 
-While you pause editing, OpenPost prepares your export in the background with your last export settings. Opening the Export dialog prepares the rest at full speed. After a small change, only the parts you changed are rendered again, and the time estimate counts only what is left. To turn this off, open **Editor settings** > **General** and switch off **Prepare exports while I edit**.
+- **Make it instant** previews timing differences before snapping cuts to keyframes in one undoable edit.
+- **Use Standard**, **Use High**, **Use source size** or the suggested format or codec match output to footage.
+- **Show on timeline** locates the clip or overlay.
 
-When a cut, setting, or source prevents copying, open **Details** in the banner to see the exact reason and a one-click fix:
-
-- **Make it instant**: snaps blocked cuts to clean keyframe boundaries in one undoable edit (showing the time difference first).
-- **Use Standard** or **Use High**: picks a quality that keeps the original pictures, for example when **Draft** is selected or a 4K clip has a high bitrate.
-- **Use source size** or **Use** the source format or codec: matches the output settings to your footage.
-- **Show on timeline**: jumps straight to the clip or overlay that needs rendering.
+During pauses, OpenPost prepares exports using your last settings. Opening Export speeds preparation up. Small edits rerender changed sections. Estimates show remaining work. Disable **Prepare exports while I edit** in **Editor settings → General** to stop background preparation.
 
 ## Configure your export
 
@@ -31,33 +27,25 @@ When a cut, setting, or source prevents copying, open **Details** in the banner 
   caption="Choose range and preset, then export or use the file in a post."
 />
 
-- **Type**: **Video**, **Audio**, or **Frames** (PNG, JPEG, or WebP image sequence).
-- **Range**: **Whole timeline**, **In/Out** marks, or **Selected clips**. When In or Out is set, the export starts on **In/Out** and shows its length.
-- **File name**: updates its extension automatically when you change formats.
-- **Preset**: **Same as source** appears whenever instant export is available. Otherwise choose **Best quality**, **Recommended**, **Small file**, or **Vertical 1080 × 1920** (for Reels, Shorts and TikTok on vertical canvases). Each preset shows a short hint describing its target use.
-- **Change format**: pick a container (`MP4`, `MOV`, `WebM`, `MKV`), codec (`H.264`, `HEVC`, `VP9`, `AV1` when supported on this device), quality, and resolution. **4K** is offered for smaller projects too: text and shapes are drawn sharp at that size, and a sharper recording keeps its detail.
-- **Captions** (shown when your sequence has captions): **Burn in** (renders onto the picture), **SRT file**, **Embedded track**, or **Off**.
-- **Chapters** (shown when your sequence has named markers): ready to copy into a YouTube or podcast description.
+- **Type** offers **Video**, **Audio** or **Frames** in PNG, JPEG or WebP. File extensions follow format.
+- **Range** offers **Whole timeline**, **Selected clips** or **In/Out**, the default when either mark exists.
+- **Preset** offers **Same as source** for instant export. Other choices include **Best quality**, **Recommended**, **Small file** and **Vertical 1080 × 1920** on vertical canvases.
+- **Change format** controls container (`MP4`, `MOV`, `WebM`, `MKV`), supported codecs (`H.264`, `HEVC`, `VP9`, `AV1`), quality and resolution. **4K** preserves sharp text, shapes and high-resolution footage even in smaller projects.
+- For sequences with **Captions**, choose **Burn in**, **SRT file**, **Embedded track** or **Off**. Named markers supply **Chapters** to copy into descriptions.
 
-Open the **More export options** menu in the dialog to split an export into one file per marker section, or into fixed 10-, 30-, or 60-second chunks.
+**More export options** splits files at marker sections or every 10, 30 or 60 seconds.
 
 ## Follow progress and reuse exports
 
-Select **Export** to queue the job and close the dialog so you can keep editing. A progress pill appears beside **Export** in the header. When the file finishes, the toast reports which path ran and offers **Download**, **Use in a post**, and **Open**.
-
-Click the arrow beside **Export** in the header to open your export queue and previous exports for this project. From there you can cancel or retry running jobs, download finished files, or attach an earlier export to a post.
+Choose **Export** to queue the job and keep editing. Check header progress. The completion notice shows the export method and offers **Download**, **Use in a post** and **Open**. Use the arrow beside **Export** to cancel, retry or reuse previous files.
 
 ## Attach directly to a post
 
-Choose **Use in a post** in the export dialog (or on a finished export toast) to export with your chosen settings, upload the video to your workspace's Media library, and open the composer with the video attached.
-
-Project media stays private to the video project until you export with **Use in a post**. If **Use in a post** is unavailable, open the project from a workspace; you can still download the exported file to your computer.
+Choose **Use in a post** in the dialog or completion notice. OpenPost uploads the export to workspace Media and opens the composer with it attached. Source media stays in the project. Without workspace access, download the file or reopen the project from a workspace.
 
 ## If something goes wrong
 
-- **If an export pauses or stops after reloading the tab,** keep the tab open while rendering, then open the **Export** arrow menu to retry the saved job.
-- **If an option says your browser cannot encode that format,** open **Change format** and switch codec or container (for example, `H.264` in `MP4` or `VP9` in `WebM`).
-- **If instant export falls back to a full render,** open **Details** in the export banner to see which clip or cut blocked packet copying.
+Keep the tab open during rendering. After a reload, retry interrupted jobs from the queue. For unsupported formats, try `H.264` in `MP4` or `VP9` in `WebM` under **Change format**.
 
 <WhatsNext>
   <Card

@@ -4,21 +4,19 @@ description: Install OpenPost on your own server, confirm it is ready, and keep 
 icon: docker
 ---
 
-Docker Compose runs the app, background jobs, and PostgreSQL in one container. Media stays on local disk by default. You can also [use your own PostgreSQL](#use-your-own-postgresql) or choose [OpenPost Hosted](https://app.openpo.st) to skip server setup.
+The Docker image runs OpenPost, background jobs and PostgreSQL in one container with local media storage. [OpenPost Hosted](https://app.openpo.st) handles server setup for you.
 
 ## What you need
 
 <BeforeYouStart>
 
-- For Docker Compose, an `amd64` or `arm64` server with Docker and the Compose plugin. Docker selects the image for your architecture.
+- An `amd64` or `arm64` server with Docker and the Compose plugin
 - For a [release binary](/self-hosting/binary), a compatible machine and access to a PostgreSQL 17 server
 - For a public instance, a domain and an HTTPS [reverse proxy](/self-hosting/reverse-proxy) in front of port `8080`
 
 </BeforeYouStart>
 
-You can test locally first. Set the final public URLs before connecting social accounts so networks can verify callbacks and fetch media.
-
-If Claude Code, Codex, or another agent has shell access to your server, use this prompt to install OpenPost and check that it starts.
+For an agent with shell access to your server, use this install prompt.
 
 <AgentPrompt title="Hand this to an agent on your server">
 
@@ -58,9 +56,7 @@ EOF
 chmod 600 .env
 ```
 
-For a public instance, replace the URL with your HTTPS origin, for example `https://post.example.com`. OpenPost derives its public and media addresses from it.
-
-If you leave the two secrets out, OpenPost generates them on first start and stores them in `/data/secrets/instance.json`. Setting them yourself keeps them in `.env`, apart from the data volume, which makes them easier to back up.
+For a public instance, set `OPENPOST_APP_URL` to your HTTPS origin, such as `https://post.example.com`, before connecting accounts.
 
   </Step>
   <Step title="Start OpenPost.">
@@ -68,7 +64,7 @@ If you leave the two secrets out, OpenPost generates them on first start and sto
 <Tabs group="install">
   <Tab title="Docker Compose">
 
-Create `docker-compose.yml`:
+Save this as `docker-compose.yml`.
 
 ```yaml
 services:
@@ -84,18 +80,18 @@ services:
     stop_grace_period: 30s
 ```
 
-The container includes a health check and sets ownership of `/data` at startup. You can skip `chown`. Leave `OPENPOST_DATABASE_URL` unset to use the bundled PostgreSQL 17 in `/data/postgres`.
+The image checks its health and sets ownership of `/data` at startup. Skip `chown` and leave `OPENPOST_DATABASE_URL` unset for bundled PostgreSQL 17.
 
 ```sh
 docker compose up -d
 ```
 
-`latest` is fine for a first look. Pin a release tag for production, as described in [Move from a trial to production](#move-from-a-trial-to-production).
+Use `latest` for trials. [Pin a release tag](#move-from-a-trial-to-production) for production.
 
   </Tab>
   <Tab title="docker run">
 
-Use this to try OpenPost locally. It keeps data in a named volume:
+For a local trial, keep data in a named volume.
 
 ```sh
 docker volume create openpost_data
@@ -109,14 +105,14 @@ The image stores its bundled PostgreSQL in `/data/postgres` and media in `/data/
   </Tab>
   <Tab title="Binary">
 
-Download the asset for your system from [GitHub Releases](https://github.com/getopenpost/openpost/releases) into the same folder, then run it from there so it finds `.env`:
+[Download the binary](https://github.com/getopenpost/openpost/releases) for your system. Set `OPENPOST_DATABASE_URL` in `.env` to your PostgreSQL 17 server. Run the binary from the same folder as `.env`.
 
 ```sh
 chmod +x openpost-server-linux-amd64
 ./openpost-server-linux-amd64
 ```
 
-Use `openpost-server-darwin-arm64` on Apple Silicon. A release binary has no bundled database, so set `OPENPOST_DATABASE_URL` to a PostgreSQL 17 server in `.env` first. See [Install from a binary](/self-hosting/binary) to run it as a service.
+Use `openpost-server-darwin-arm64` on Apple Silicon. See [Install from a binary](/self-hosting/binary) to run it as a service.
 
   </Tab>
 </Tabs>
@@ -126,94 +122,31 @@ Use `openpost-server-darwin-arm64` on Apple Silicon. A release binary has no bun
 
 <Callout type="warning" title="Keep both secrets">
 
-Back up `.env` with your data. If OpenPost generated the secrets, back up `/data/secrets/instance.json` instead. Keep both values unchanged across restarts, upgrades, and restores.
-
-- `OPENPOST_ENCRYPTION_KEY` encrypts connected-account tokens and secrets saved in the app. If you lose it, those accounts and settings cannot be read and you must reconnect every account. A web-app restore is refused when the key differs.
-- `OPENPOST_JWT_SECRET` signs sign-in sessions and other signed links. If you lose it, everyone is signed out. Stored data is not affected.
+Back up `.env` with your data, or `/data/secrets/instance.json` if OpenPost generated the keys. Keep both [deployment secrets](/self-hosting/configuration#deployment-secrets) unchanged for upgrades and restores.
 
 </Callout>
 
 ## Check your installation
 
-<Steps>
-  <Step title="Check that the server is ready.">
-    Run `curl -fsS http://localhost:8080/api/v1/ready`. Look for `"status":"ready"` and
-    `"database":"ok"`. If either is missing, check the last 100 log lines with `docker compose logs
-    --tail=100 openpost` or `docker logs --tail=100 openpost`. See
-    [troubleshooting](/self-hosting/maintenance#troubleshoot).
-  </Step>
-  <Step title="Check it through your proxy.">
-    For a public instance, replace the domain in `https://post.example.com/api/v1/ready` with yours.
-    Check for the same response through your [HTTPS proxy](/self-hosting/reverse-proxy).
-  </Step>
-  <Step title="Create the first account.">
-    Open the app and register. The first account becomes the instance administrator. Create a
-    workspace, then [configure your social integrations](/self-hosting/integrations). You can also
-    [enable sign-in through Zernio](/self-hosting/integrations/zernio) for selected networks with
-    one workspace key in OpenPost or Docker Compose.
-  </Step>
-  <Step title="Publish a test post.">
-    Connect an account and [publish a test post](/guides/quickstart). Check the result in OpenPost
-    and on the social network.
-  </Step>
-</Steps>
+1. Run `curl -fsS http://localhost:8080/api/v1/ready`. Look for `"status":"ready"` and `"database":"ok"`. If either is missing, [check the logs](/self-hosting/maintenance#troubleshoot) with `docker compose logs --tail=100 openpost` or `docker logs --tail=100 openpost`.
+2. For a public instance, check for the same response at `https://post.example.com/api/v1/ready` using your domain.
+3. Register the first account to become the instance administrator. Create a workspace, [connect a social account](/self-hosting/integrations) and [publish a test post](/guides/quickstart). Check it in OpenPost and on the network.
 
-Public signup closes after the first account, and invitations still work. To keep it open, set `OPENPOST_DISABLE_REGISTRATIONS=false` and recreate the container with `docker compose up -d --force-recreate openpost`.
+Public signup then closes. Invitations still work. To keep signup open, set `OPENPOST_DISABLE_REGISTRATIONS=false` and run `docker compose up -d --force-recreate openpost`.
 
 ## Use your own PostgreSQL
 
-The bundled database suits a single server. To run PostgreSQL as its own service, or to use a managed one, set `OPENPOST_DATABASE_URL`. With Compose, add a `postgres:17-alpine` service and wait for it to be healthy:
-
-```yaml
-services:
-  openpost:
-    image: ghcr.io/getopenpost/openpost:latest
-    restart: unless-stopped
-    env_file: .env
-    ports:
-      - "8080:8080"
-    volumes:
-      - ./data:/data
-    environment:
-      OPENPOST_DATABASE_URL: postgres://openpost:${POSTGRES_PASSWORD}@postgres:5432/openpost
-    depends_on:
-      postgres:
-        condition: service_healthy
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: openpost
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: openpost
-    volumes:
-      - ./postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U openpost -d openpost"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-```
-
-Add a password to `.env`. A hex password needs no [URL escaping](/self-hosting/maintenance#the-database-url-is-rejected):
-
-```sh
-echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
-```
-
-For a managed PostgreSQL, create an empty database and a user that owns it, then set `OPENPOST_DATABASE_URL` to its connection string, with `?sslmode=require` if the provider needs TLS. OpenPost needs PostgreSQL 17 and creates the `citext`, `pg_trgm` and `unaccent` extensions itself. They ship with PostgreSQL, and the database owner can create them. Back this database up with `pg_dump` as well as the [instance backup](/self-hosting/maintenance).
+Set `OPENPOST_DATABASE_URL` for [managed PostgreSQL or a separate Compose service](/self-hosting/configuration#external-postgresql). Include the database in your [backups](/self-hosting/maintenance#back-up-external-postgresql-or-s3-storage).
 
 ## Move from a trial to production
 
-- Replace `latest` with a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) and record the tag with your backups.
-- If you started with `docker run`, switch to Docker Compose before you connect social accounts. Keep the same `.env` secrets, copy the data out of the `openpost_data` volume if you need it, and set `OPENPOST_APP_URL` to your final HTTPS origin.
-- [Back up and test a restore](/self-hosting/maintenance) of the database, media, deployment files and secrets before you rely on scheduled posts.
-- Set up [email delivery](/self-hosting/email) before you require email verification.
-- Upgrading from v7? Follow [Upgrade to v8](/self-hosting/upgrade-to-v8) instead of a fresh install.
+1. If you tried `docker run`, stop and rename the trial container before starting Compose. Keep the same `.env` secrets and copy any data you need from `openpost_data` to `./data` while PostgreSQL is stopped. Set `OPENPOST_APP_URL` to your final HTTPS origin before connecting accounts.
+2. Replace `latest` with a [release tag](https://github.com/getopenpost/openpost/releases). Record it with your backups and [test a restore](/self-hosting/maintenance#restore) before scheduling posts.
+3. Set up [email delivery](/self-hosting/email) before requiring email verification.
+
+For an existing installation, follow [Upgrade](/self-hosting/maintenance#upgrade) or [Upgrade from v7](/self-hosting/upgrade-to-v8).
 
 ## Choose a platform
-
-Use an existing platform if it already manages your server:
 
 | Platform                             | Installation method                        |
 | ------------------------------------ | ------------------------------------------ |
@@ -234,22 +167,7 @@ Change the published port, for example `"8090:8080"` in Compose or `-p 8090:8080
 </details>
 
 <WhatsNext>
-  <Card
-    href="/self-hosting/integrations"
-    icon="Plug"
-    title="Set up social integrations"
-    description="Create the provider apps your networks need."
-  />
-  <Card
-    href="/self-hosting/configuration"
-    icon="Settings"
-    title="Configure your instance"
-    description="URLs, storage, registration, AI, and email."
-  />
-  <Card
-    href="/self-hosting/maintenance"
-    icon="HardDrive"
-    title="Back up and upgrade"
-    description="Keep scheduled posts safe across releases."
-  />
+  <Card href="/self-hosting/integrations" title="Connect social accounts" icon="Plug" />
+  <Card href="/self-hosting/configuration" title="Configure your instance" icon="Settings" />
+  <Card href="/self-hosting/maintenance" title="Back up and upgrade" icon="HardDrive" />
 </WhatsNext>

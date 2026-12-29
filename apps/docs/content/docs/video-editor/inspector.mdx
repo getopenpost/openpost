@@ -4,66 +4,48 @@ description: Reframe, transform, crop, fade, blend, and change speed for one or 
 icon: SlidersHorizontal
 ---
 
-Adjust the selected clip in the inspector on the right. Changes preview live and commit as one undo step when you release the control.
+Select a clip and adjust it on the right. Changes preview live. Releasing a control creates one undo step.
 
 ## Read the inspector
 
-With nothing selected, the inspector shows the project's format, frame rate, and total length, plus **Change format…** to switch aspect ratios.
+Deselect everything to check format, frame rate and duration or **Change format…**. Select a clip to rename it, toggle visibility or open **…** for attributes, **Reset all**, **Save as style** and **Delete**.
 
-Select a clip to see its header and two tabs:
-
-- **Header**: clip icon, editable name, visibility switch, and **…** menu (**Copy attributes**, **Paste attributes**, **Reset all**, **Save as style**, **Delete**).
-- **Edit** (default): geometry, appearance, audio, effects, crop, speed, and clip-specific controls (such as text, shape, timer, or template fields).
-- **Animate**: text motion, motion presets, saved animations, and nested scenes. See [Animate with keyframes](/video-editor/animation).
-
-Essential sections open by default. Less common sections stay collapsed with a one-line summary (for example, `EQ · Custom` or `Noise reduction · On, 44%`). Expert controls sit under **Advanced** at the bottom.
+**Edit** shows clip settings, including text or template fields where applicable. [Animate](/video-editor/animation) offers text motion, presets, saved animations and nested scenes. Collapsed sections summarize current settings, such as `EQ · Custom` or `Noise reduction · On, 44%`. Expand a section or open **Advanced** for more controls.
 
 ## Use editor controls quickly
 
-Every numeric row shares the same gestures:
-
-- **Drag the slider** or **drag the label or number** horizontally to scrub smoothly.
-- Hold <Kbd>Shift</Kbd> while scrubbing or using arrow keys for 10x steps; hold <Kbd>Alt</Kbd> for 0.1x precision.
-- **Type a value** and press <Kbd>Enter</Kbd> to commit, or <Kbd>Esc</Kbd> to cancel.
-- **Double-click** a slider or number, or click its **Reset** arrow, to return to the default.
-- Click the **keyframe diamond** next to any animatable property to animate it over time.
+Drag a slider, label or number horizontally. Hold <Kbd>Shift</Kbd> for 10× steps or <Kbd>Alt</Kbd> for 0.1× precision, including with arrow keys. Press <Kbd>Enter</Kbd> to commit typed values or <Kbd>Esc</Kbd> to cancel. Double-click a slider or number or choose **Reset** for defaults. Select a diamond to add keyframes.
 
 ## Reframe and transform
 
-In **Frame**, adjust **Scale**, **Position** (X and Y), **Size** (W and H with aspect-ratio lock), and **Rotation**.
+In **Frame**, adjust **Scale**, **Position**, **Size** with optional aspect lock, and **Rotation**.
 
-When you place landscape footage into a vertical project (or switch a project's canvas shape), choose how clips fill the frame:
+- **Fit** keeps the entire picture.
+- **Fill** crops it to cover the canvas.
+- **Fit + blur** centers it above a muted, blurred copy.
 
-- **Fit**: keeps the entire picture inside the frame.
-- **Fill**: scales the clip to cover the whole frame, cropping the sides.
-- **Fit + blur**: keeps the whole clip centered and places a muted, blurred fill copy underneath it so there are no black bars.
+When orientations differ, choose **Fill frame** in the prompt or right-click for **Fill frame**, **Keep whole video** or **Fit with blur**.
 
-When a newly placed clip crosses orientation with the canvas, a prompt offers **Fill frame** right away, and stays visible until you act or dismiss it. You can also right-click any clip on the timeline to choose **Fill frame**, **Keep whole video**, or **Fit with blur**.
-
-To make a vertical version of a finished video, open the sequence menu at the top left of the timeline, choose **Duplicate**, then **Change format…** and **Fill frame** in the inspector. The original stays as it is, and small pictures such as a logo keep their size, corner and distance from the edges.
+For a vertical copy, choose **Duplicate** in the sequence menu, then **Change format…** and **Fill frame** in the inspector. Small overlays like logos keep their size, corner and margins.
 
 ## Appearance, crop, and speed
 
-- **Appearance**: set **Opacity**, **Blend mode**, **Corner radius**, **Fade in from black**, and **Fade out to black**.
-- **Crop media**: trim the top, bottom, left, or right edges of a video or image without changing its scale.
-- **Speed**: speed up or slow down a clip, shape a speed curve, or toggle **Reverse**. By default, later clips on the same track and sync-locked tracks ripple with the change, markers and contained overlays follow, fitting transitions stay intact, and transcript captions rebuild from source time. Turn on **Keep other clips in place** to leave following clips where they are; if a slow-down does not fit, the panel reports the slowest rate that fits.
-- **Effects**: manage effects stacked on the clip, reorder or bypass them, and open **Color page** for full color grading. See [Effects and transitions](/video-editor/effects-and-transitions) and [Color grading](/video-editor/color).
-- **Steady**: measure camera movement once per source to smooth handheld shake while leaving steady pans intact, or turn on **Keep still** for a locked tripod look. Drag **Strength** for a live preview, toggle **Show crop area** to inspect the automatic crop, and see inline notices if a clip is already steady or lacks enough detail.
-- **Follow object**: draw a box around a moving subject on the preview, pick any overlapping title, sticker, shape, or **Zoom to follow**, and press **Follow** to generate keyframes. Any frames where tracking lost the subject appear with a **Fix from here** button to redraw and continue.
-- **Hide an area**: draw a rectangle or ellipse to blur, pixelate, or cover a screen, plate, or face over a chosen time range, still or following the subject. If tracking loses the subject, the box stays where the subject was last seen and gets a little bigger, so check those moments before exporting. Select an area and press <Kbd>Delete</Kbd> or <Kbd>Backspace</Kbd> to remove it; the clip stays. Hiding changes the exported video; the original file in the project still shows everything.
-- **Advanced**: set the **Anchor point** for rotation and scaling, **Flip** horizontally or vertically, set a **Mask**, apply **Corner pin**, or attach the clip to a **Parent** layer.
+- **Appearance** controls opacity, blend mode, rounded corners and fades to or from black. **Crop media** trims edges without scaling.
+- **Speed** adjusts rate, curves and **Reverse**. Following clips on this track and sync-locked tracks move with the change. Markers and contained overlays follow, transitions stay if they fit and transcript captions rebuild. **Keep other clips in place** reports the slowest rate that fits when necessary.
+- Reorder or bypass [Effects](/video-editor/effects-and-transitions) or open the [Color page](/video-editor/color).
+- **Steady** measures each source once, smoothing shake while preserving pans. Try **Keep still** for a fixed view. Adjust **Strength**, check **Show crop area** and watch for insufficient detail or already steady footage.
+- **Follow object** tracks a boxed subject. Select an overlapping title, sticker, shape or **Zoom to follow**, then **Follow**. Redraw with **Fix from here** where tracking fails.
+- **Advanced** includes anchor point, flips, masks, corner pinning and parent layers.
+
+**Hide an area** blurs, pixelates or covers a rectangle or ellipse for a chosen interval. Keep it still or track a subject. Check every lost tracking point before exporting. The box expands at its last position. <Kbd>Delete</Kbd> or <Kbd>Backspace</Kbd> removes a selected area without deleting the clip. **The original file still shows everything.**
 
 ## Edit several clips at once
 
-Select multiple clips on the timeline (drag a marquee or <Kbd>Shift</Kbd>-click) to change shared settings in one pass. The top of the inspector reads **Showing settings shared by N clips**. Properties that differ across the selection display **Mixed**; editing a field updates every compatible clip in one undo step.
-
-To reuse adjustments on other clips later, open the inspector header's **…** menu and choose **Copy attributes**, select the target clips, and choose **Paste attributes**.
+Drag a selection box or <Kbd>Shift</Kbd>-click clips. **Mixed** marks different values. Changing a shared field updates compatible clips in one undo step. To reuse settings later, choose **… → Copy attributes**, select targets and **Paste attributes**.
 
 ## If something goes wrong
 
-- **If controls are grayed out,** the clip's track is locked. Unlock the track on the timeline header.
-- **If a clip looks clipped after resizing the canvas,** open **Frame** and select **Fit**, **Fill**, or **Fit + blur**.
-- **If you only want to copy color and not position,** grade on the [Color page](/video-editor/color) and use **Copy grade** and **Paste grade** there instead of **Copy attributes**.
+Unlock the track for disabled controls. For clipped edges, review **Frame** settings. To copy color alone, use **Copy grade** and **Paste grade** on the [Color page](/video-editor/color).
 
 <WhatsNext>
   <Card

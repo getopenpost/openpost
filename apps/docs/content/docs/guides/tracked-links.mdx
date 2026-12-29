@@ -6,38 +6,34 @@ icon: Link
 
 <BeforeYouStart>
 
-- You need permission to edit posts to create links. A workspace admin connects domains.
-- You need a shared link domain or a verified subdomain. If you run OpenPost yourself, [set up the link host](/self-hosting/reverse-proxy#serve-short-links) first.
+- Post editing access and a shared domain or verified subdomain. Workspace admins connect domains. When self-hosting, [set up the link host](/self-hosting/reverse-proxy#serve-short-links).
 
 </BeforeYouStart>
 
 ## Track a URL in a post
 
 <Steps>
-  <Step title="Paste a URL into your post.">
-    Choose **Track** in the prompt to use the workspace default. If you typed the URL or dismissed
-    the prompt, choose **Track links** below the text. Pasting alone creates nothing.
+  <Step title="Paste a URL and choose Track for the workspace default.">
+    Pasting alone creates nothing. For typed URLs or a dismissed prompt, choose **Track links**.
   </Step>
-  <Step title="Choose what to measure.">
-    If OpenPost offers **Review**, pick the URLs and accounts you want. Keep a separate short link
-    for each account to compare results. **Use one link for all accounts** gives you a combined
-    count. Check the preview for each account before publishing.
+  <Step title="Choose URLs and accounts if Review appears.">
+    Keep separate links to compare accounts or choose **Use one link for all accounts** for combined
+    clicks. Check each preview.
   </Step>
-  <Step title="Check the published post.">
-    Open **Posts → Published** and select the post. Under **Tracked link clicks**, pick a date
-    range. Look under **Referring sites** to see where visits came from.
+  <Step title="Open the post in Posts → Published.">
+    Choose dates under **Tracked link clicks** and check **Referring sites**.
   </Step>
 </Steps>
 
-The editor keeps the original URL. To stop tracking before publishing, select the tracked count and choose **Use original URL**. The short link stays in the library. Accounts with a separate video description or caption can keep the original address.
+The editor keeps the original address. Before publishing, select the tracked count and **Use original URL**. The short link remains in the library. Separate video descriptions or captions can retain original URLs.
 
 ## Read the numbers
 
-The numbers beside each account are the figures the social network reports for the post. A network can count clicks on other parts of the post. **Tracked link clicks** counts visits through OpenPost short URLs, including repeat visits. OpenPost filters known bots.
+Network clicks can include other parts of a post. **Tracked link clicks** counts short URL visits, including repeats, and filters known bots.
 
-A link shared across accounts on the same post counts once toward the post total. OpenPost can’t split those clicks by account. If several posts use the same link, its clicks appear in the link report and workspace total only.
+A shared link counts once toward a post's total without account breakdowns. Reuse across posts limits reporting to link and workspace totals.
 
-Open **Links → Clicks** for workspace totals or select one address under **Links → Library**. The download button exports the report as CSV. Daily totals cover up to 365 days. The total is compared with the period before it. Choose 7 or 30 days to see all available breakdowns together, including referring sites, countries, devices, browsers, operating systems and time of day. Some apps hide the referring site. Country depends on the server's location database.
+Open **Links → Clicks** for workspace totals or **Links → Library** for one address. Compare with the previous period or download CSV. Daily totals cover up to 365 days. Select 7 or 30 days for all breakdowns, including referral, country, device, browser, operating system and hour. Apps can hide referrers. Countries depend on the server's location database.
 
 <Callout>
   Older posts can show the network’s own numbers. OpenPost cannot recover visits to a URL that went
@@ -46,23 +42,23 @@ Open **Links → Clicks** for workspace totals or select one address under **Lin
 
 ## Find a short link
 
-Open **Links → Library**. **Standalone** shows links you created in the library or imported, including existing addresses from before OpenPost recorded where links came from. Choose **Post links** for links created while writing a post, or **All** to search both groups. Neither group expires automatically.
+In **Links → Library**, **Standalone** includes manually created, imported and older unclassified links. **Post links** were created in the composer. Search both with **All**. Neither expires automatically.
 
-Each link shows its destination and its clicks over the last 30 days. A note appears when a link is paused, split, about to change or set to expire. The icon comes from the destination site. OpenPost fetches it once and keeps a copy, so your browser never contacts that site. Sites without a usable icon get a letter.
+Check the destination, last 30 days of clicks and notices for pauses, splits, changes or expiry. OpenPost caches site icons so browsers avoid contacting destinations. A letter replaces missing icons.
 
 ## Make a link or QR code
 
-Open **Links**, paste an address and press Enter. For a name, tracking values, an expiry or your own ending, choose **New link** instead. Use the copy button beside a link to share it. For a flyer, open the link's actions, choose **QR code** and download PNG or SVG. Make a separate link for print if you want to count scans separately.
+In **Links**, paste an address and press Enter. Choose **New link** for names, tracking values, expiry or custom endings on your own domain. Copy the link or download a **QR code** as PNG or SVG. Use a separate print link to measure scans.
 
-Use **More options → Import CSV** to bring in a list with a `destination` or `url` column. Review skipped rows before importing. A custom ending requires your own domain.
+For bulk import, choose **More options → Import CSV**. Include a `destination` or `url` column and check skipped rows.
 
 Archiving keeps a link working. Pausing it or setting an expiry can stop visits from published posts. Once you request review or queue a post, its link destination stays locked.
 
 ## Connect a branded domain
 
-1. Open **Links → More options → Link domains**. Enter a subdomain you own, such as `go.example.com`, and choose **Add domain**.
-2. Select **Copy DNS records**. Add the CNAME and TXT records at your DNS provider, or send them to your administrator. The CNAME points traffic to OpenPost. The TXT record proves you own the subdomain. Keep both records in place. On Cloudflare, set the CNAME to **DNS only**.
-3. Select **Verify**. OpenPost checks DNS and sets up HTTPS automatically. If the records are still updating, wait a few minutes and try again. Choose **Make default** to use the domain for new links. Create a new link and check its address. Existing links keep their original domain.
+1. In **Links → More options → Link domains**, enter your subdomain, such as `go.example.com`, and choose **Add domain**.
+2. Choose **Copy DNS records**. Add and keep both records with your DNS provider. CNAME routes traffic and TXT verifies ownership. Set Cloudflare's CNAME to **DNS only**.
+3. Select **Verify** for DNS checks and automatic HTTPS. Retry after a few minutes if needed. **Make default** affects new links only. Create one to check its address.
 
 On Hosted, each workspace can have 10 active or pending branded domains and create 5,000 links per calendar month in UTC. The shared domain takes no slot. Disabling a domain frees a slot and stops every link on it.
 

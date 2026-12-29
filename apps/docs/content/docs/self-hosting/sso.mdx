@@ -4,12 +4,12 @@ description: Let people sign in with OIDC, Google, or a trusted proxy, and keep 
 icon: KeyRound
 ---
 
-An instance administrator turns on one sign-in method for the whole server. Organization administrators can then add their own OIDC providers and rules in **Settings → Organization → Single sign-on**. Passwords keep working unless an organization requires SSO.
+Choose an instance-wide sign-in method. Organizations can add [their own OIDC providers](#add-providers-per-organization). Passwords keep working unless the organization requires SSO.
 
 <BeforeYouStart>
 
 - An instance administrator account
-- `OPENPOST_PUBLIC_URL` set to your public HTTPS origin, because sign-in callbacks are built from it
+- [`OPENPOST_PUBLIC_URL`](/self-hosting/configuration#public-addresses) set to the HTTPS origin for sign-in callbacks
 - For OIDC, an identity provider that publishes OpenID discovery for its issuer URL
 
 </BeforeYouStart>
@@ -19,17 +19,13 @@ An instance administrator turns on one sign-in method for the whole server. Orga
 <Tabs group="sso">
   <Tab title="OIDC">
 
-<Steps>
-  <Step title="Register OpenPost with your identity provider.">
-
-Create a confidential web client and add this redirect URI, using your own domain:
+Create a confidential web client with your identity provider. Register this redirect URI using your domain.
 
 ```text
 https://post.example.com/api/v1/auth/oidc/instance/callback
 ```
 
-  </Step>
-  <Step title="Set the provider in your environment.">
+Set the issuer and client ID together, either in the environment or in **Settings → Instance → Configuration → Authentication**.
 
 ```dotenv
 OPENPOST_OIDC_ISSUER=https://id.example.com
@@ -38,11 +34,7 @@ OPENPOST_OIDC_CLIENT_SECRET=your-client-secret
 OPENPOST_OIDC_NAME=Company sign-in
 ```
 
-  </Step>
-  <Step title="Recreate OpenPost and sign out to test.">The login page shows a button named after `OPENPOST_OIDC_NAME`.</Step>
-</Steps>
-
-You can also enter these values in **Settings → Instance → Configuration → Authentication**. The issuer and client ID must be set together.
+[Recreate OpenPost](/self-hosting/configuration#how-configuration-works) and sign out. The login button should show `OPENPOST_OIDC_NAME`.
 
 | Variable                            | Default                    | Effect                                                                                                                                          |
 | ----------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,60 +47,44 @@ You can also enter these values in **Settings → Instance → Configuration →
   </Tab>
   <Tab title="Google">
 
-<Steps>
-  <Step title="Create a Google OAuth client.">
-
-In [Google Cloud Console](https://console.cloud.google.com/), create an **OAuth client ID** of type **Web application** and add this authorized redirect URI:
+In [Google Cloud Console](https://console.cloud.google.com/), create a **Web application** OAuth client ID. Register this authorized redirect URI using your domain.
 
 ```text
 https://post.example.com/api/v1/auth/oidc/google/callback
 ```
 
-  </Step>
-  <Step title="Set the client in your environment.">
+Set both variables. OpenPost refuses to start with just one.
 
 ```dotenv
 OPENPOST_AUTH_GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
 OPENPOST_AUTH_GOOGLE_CLIENT_SECRET=your-client-secret
 ```
 
-  </Step>
-  <Step title="Recreate OpenPost and test.">The login page offers Google. The server refuses to start if only one of the two values is set.</Step>
-</Steps>
-
-Google sign-in can create a new account on first use, requires a verified email, and never links to an existing account with the same email. It requests `openid profile email`.
+[Recreate OpenPost](/self-hosting/configuration#how-configuration-works) and check for Google on the login page. Google sign-in requests `openid profile email` and requires a verified email. It can create a new account on first use but never links an existing account by email.
 
   </Tab>
   <Tab title="Trusted proxy">
 
-Use this when a platform in front of OpenPost already signs people in. OpenPost trusts two headers from the proxy and creates each person's workspace on first access.
-
-<Steps>
-  <Step title="Set a shared secret.">
+If your proxy authenticates users, set a shared secret of at least 32 characters. OpenPost creates a workspace on first access.
 
 ```dotenv
 OPENPOST_PROXY_AUTH_SECRET=a-random-value-of-at-least-32-characters
 OPENPOST_PROXY_AUTH_WORKSPACE_NAME=Team workspace
 ```
 
-  </Step>
-  <Step title="Have the proxy add both headers.">
+Have the proxy set both headers.
 
 ```nginx
 proxy_set_header X-OpenPost-Proxy-User $trusted_user;
 proxy_set_header X-OpenPost-Proxy-Secret $openpost_proxy_secret;
 ```
 
-`X-OpenPost-Proxy-User` is a stable user ID or an email address. `X-OpenPost-Proxy-Secret` is the exact secret. The first person to arrive becomes instance administrator.
-
-  </Step>
-</Steps>
+Use a stable ID or email for `X-OpenPost-Proxy-User` and the exact secret for `X-OpenPost-Proxy-Secret`. The first person becomes instance administrator. This mode requires the `selfhost` edition. A wrong secret returns `401`.
 
 <Callout type="warning" title="Keep OpenPost private behind the proxy">
-  The proxy must delete any client-supplied copies of both headers before adding its own, and
-  clients must not reach OpenPost's port directly. Otherwise anyone can sign in as anyone. If your
-  proxy cannot guarantee this, use the built-in sign-in. This mode works only with the default
-  `selfhost` edition. A wrong secret returns `401`.
+  Strip both headers from incoming requests before setting them. Block direct access to OpenPost's
+  port. Otherwise anyone can impersonate a user. Use built-in sign-in if you can't enforce both
+  rules.
 </Callout>
 
   </Tab>
@@ -116,24 +92,26 @@ proxy_set_header X-OpenPost-Proxy-Secret $openpost_proxy_secret;
 
 ## Add providers per organization
 
-Organization administrators open **Settings → Organization → Single sign-on**. **Identity providers** takes an exact issuer URL, client ID and secret, scopes, claim names, and options such as **Create assigned users on first sign-in** and **Require a verified email**. After saving, copy the **Sign-in callback URL** and **Back-channel logout URL** into your identity provider. The issuer must use HTTPS on a public address, and Microsoft Entra needs a tenant-specific issuer.
+As an organization administrator, open **Settings → Organization → Single sign-on**.
 
-**Verified domains** sends people to the right provider by their email domain after you add a DNS TXT record. **Access policy** sets **SSO mode** to Disabled, Optional or Required, and controls local passwords and tokens.
+1. In **Identity providers**, enter the public HTTPS issuer URL, client ID, secret, scopes and claim names. Microsoft Entra needs a tenant-specific issuer. Review **Create assigned users on first sign-in** and **Require a verified email**.
+2. Save and copy the **Sign-in callback URL** and **Back-channel logout URL** to your identity provider.
+3. In **Verified domains**, add the DNS TXT record to route users by email domain.
+4. In **Access policy**, choose Disabled, Optional or Required for **SSO mode** and set the rules for local passwords and tokens. [Set up recovery](#keep-a-recovery-account) before requiring SSO.
 
 ## Keep a recovery account
 
 <Callout type="warning" title="Required SSO can lock you out">
-  With SSO mode set to Required, access depends on your identity provider. Configure a break-glass
-  account before you save.
+  If the identity provider goes offline, you need a recovery account to sign in.
 </Callout>
 
-Set `OPENPOST_SSO_BREAK_GLASS_EMAILS` to the emails of existing instance administrators who may bypass Required SSO in a browser session:
+List the existing instance administrators who can bypass Required SSO in a browser session in `OPENPOST_SSO_BREAK_GLASS_EMAILS`.
 
 ```dotenv
 OPENPOST_SSO_BREAK_GLASS_EMAILS=admin@example.com
 ```
 
-Each account needs a local password and two-factor authentication or a passkey, or OpenPost skips it. The list is applied at every start, and an account removed from it loses the bypass.
+Each administrator needs a local password and either two-factor authentication or a passkey. At startup, OpenPost skips ineligible accounts and revokes the bypass for anyone removed from the list.
 
 <details>
 <summary>Troubleshooting</summary>
@@ -145,22 +123,5 @@ Each account needs a local password and two-factor authentication or a passkey, 
 </details>
 
 <WhatsNext>
-  <Card
-    href="/self-hosting/settings-reference"
-    title="Settings reference"
-    description="Every setting an administrator can change."
-    icon="ListChecks"
-  />
-  <Card
-    href="/self-hosting/reverse-proxy"
-    title="Reverse proxy"
-    description="Forward headers and keep OpenPost private."
-    icon="ShieldCheck"
-  />
-  <Card
-    href="/self-hosting/configuration"
-    title="Configuration"
-    description="How environment and app settings combine."
-    icon="Settings2"
-  />
+  <Card href="/self-hosting/settings-reference" title="Authentication settings" icon="Settings2" />
 </WhatsNext>

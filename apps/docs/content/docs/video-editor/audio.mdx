@@ -8,73 +8,52 @@ Keep speech, music and sound effects on separate tracks so you can adjust each o
 
 ## Make a talking voice sound good in one step
 
-Select a talking-head or voiceover clip and open the **Audio** section in the inspector:
-
-1. Turn on **Enhance voice**. One switch applies a voice EQ preset, a compressor, noise reduction, and loudness normalization (-14 LUFS with a -1 dBTP limiter).
-2. Adjust **Strength** if you want a lighter touch.
-3. Fine-tune **Volume**, **Audio fade in**, and **Audio fade out** in the same section.
-
-Detailed **EQ** (with a pop-out graphic EQ window), **Audio effects**, **Noise reduction**, and **Pitch** sections sit collapsed below **Audio** whenever you want manual control.
+Select the voice clip and open **Audio** in the inspector. Enable **Enhance voice** for voice EQ, compression, noise reduction and normalization to -14 LUFS with a -1 dBTP limiter. Adjust **Strength**, **Volume**, **Audio fade in** and **Audio fade out**. Expand **EQ** for the graphic equalizer or adjust **Audio effects**, **Noise reduction** and **Pitch** manually.
 
 ## Lower music automatically under speech
 
-When you place a music track under a talk, you do not have to keyframe music volume by hand:
-
 <Steps>
-  <Step title="Select the music clip.">Select the music on the timeline.</Step>
-  <Step title="Turn on Lower under speech.">
-    In the inspector, switch on **Lower under speech**. The music dips by `-9 dB` while the clips
-    listed under **Lowered by** play.
+  <Step title="Select the music clip on the timeline." />
+  <Step title="Enable Lower under speech in the inspector.">
+    Music drops by `-9 dB` while clips under **Lowered by** play.
   </Step>
-  <Step title="Tune the dip.">
-    Open the section to change **Amount**, or switch off a clip that should not lower the music.
-  </Step>
+  <Step title="Adjust Amount.">Deselect clips that should leave music unchanged.</Step>
 </Steps>
 
-You can also start from the speech clip: **Lower other audio** holds the same setting, plus **Attack** (how fast music dips when speech begins) and **Release** (how smoothly it returns). There, every other track dips by default; switch off any track under **Only lower these tracks** that should stay steady.
+From a speech clip, **Lower other audio** controls how quickly music dips (**Attack**) and returns (**Release**). All other tracks dip by default. Exclude tracks under **Only lower these tracks**.
 
 ## Pick a source audio track
 
-If you imported a multi-track recording (such as a screen capture with microphone audio on track 1 and system audio on track 2), select the clip and pick which stream it plays with **Source track** in the inspector's **Audio** section. Waveforms, playback, transcription, and export all follow your choice.
+For multitrack files, select the clip and choose **Audio → Source track** to switch between microphone and system audio, for example. Waveforms, playback, transcription and exports follow this choice.
 
 ## Line up cameras and recorders by sound
 
-When several cameras, phones or recorders captured the same moment, let the editor line them up:
+Select at least two recordings of the same event and choose **Sync by sound**.
 
-1. In the **Media** panel, select two or more files and choose **Sync by sound**. The ones that match land at the playhead, each on its own track.
-2. Or select clips already on the timeline, right-click and choose **Sync by sound**. One clip stays where it is and the others move, along with anything linked to them. Clips on locked tracks never move.
+- In **Media**, matches land at the playhead on separate tracks.
+- On the timeline, right-click the selection. One clip stays put. Others move with linked items. Locked tracks stay fixed.
 
-The files do not all have to overlap. If a phone overlaps both cameras, all three line up. Progress shows at the top of the editor, where you can cancel. Your browser does the listening, and comparing the same files again is instant.
+One recording can connect two others by overlapping both. Analysis runs in the browser and reuses comparisons. Cancel from the progress indicator.
 
-The message at the end says how many clips lined up and how many were left alone. With two or more videos it also offers **Cut between cameras**, so you see one camera at a time and hear one sound; see [Cut between cameras](/video-editor/timeline#cut-between-cameras). A clip stays **unsure** when its sound repeats, such as a music loop, or is too faint to be certain. Place that one by hand.
-
-Picture moves in whole frames. For finer timing, select an audio clip and use **Shift sound (ms)** in the inspector's **Audio** section.
+Check the final count. Place **unsure** clips manually when sound repeats or is too quiet. With multiple videos, continue to [Cut between cameras](/video-editor/timeline#cut-between-cameras). Picture moves by whole frames. For finer adjustment use **Audio → Shift sound (ms)** on an audio clip.
 
 ## Balance tracks in the mixer
 
-Click **Mixer** in the timeline toolbar to open the track mixer below the preview. Every audio track and every video track that carries audio gets its own strip with a volume fader, pan, mute, solo, and a **Master** bus strip. Use **Solo** (`S`) on a track header or mixer strip to isolate one track while hunting for hum or clipping.
+Open **Mixer** in the timeline toolbar. Each track carrying sound has volume, pan, mute and solo beside the **Master** output. Use **Solo** (`S`) on a header or strip to isolate hum or clipping.
 
 ## Record a voiceover
 
-Click **Record voiceover** below the preview to narrate while watching your sequence play.
-
-1. Move the playhead where narration should begin and click **Record voiceover**.
-2. Pick your microphone if prompted, then record while the timeline plays silently or through headphones.
-3. Stop recording. The new audio clip lands in your project media and on the timeline, ready to trim or enhance.
+1. Position the playhead and choose **Record voiceover** below the preview.
+2. Choose a microphone if prompted. Mute playback or wear headphones while recording.
+3. Stop and check the new clip in project media and on the timeline.
 
 ## Cut and sync to music beats
 
-Right-click a music clip on the timeline (or open its menu) to find beat tools:
-
-- **Detect beats**: analyzes the track and draws beat markers on the timeline. Toggle beat markers on or off from the timeline toolbar.
-- **Cut on beats**: splits a clip on detected beats.
-- **Sync clips to beats**: aligns selected B-roll cuts to the rhythm of the music.
+Right-click music and choose **Detect beats**. Toggle markers in the toolbar. **Cut on beats** splits a clip at markers. **Sync clips to beats** aligns selected B-roll cuts to the rhythm.
 
 ## If something goes wrong
 
-- **If audio plays out of sync after moving video,** check **Linked selection** (<Kbd>Shift</Kbd>+<Kbd>L</Kbd>) in the timeline toolbar, or right-click the clip to re-link or align audio and video.
-- **If voiceover picks up your timeline playback,** wear headphones while recording or mute the preview speakers.
-- **If an imported video has no waveform,** check **Media info** on its card in the Media panel to confirm whether the file contains an audio stream.
+For sync problems, check **Linked selection** (<Kbd>Shift</Kbd>+<Kbd>L</Kbd>) or right-click to relink or align. If a waveform is missing, check **Media info** for an audio stream.
 
 <WhatsNext>
   <Card

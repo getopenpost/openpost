@@ -4,48 +4,29 @@ description: Crop photos, grade a layer or a whole page, add shadows, borders, m
 icon: SlidersHorizontal
 ---
 
-Make a phone photo look like it belongs next to your brand: crop it, warm it up, drop a shadow under your logo, or cut a product out of its background. Nothing here changes the original file in Media.
+Your original file stays unchanged in Media.
 
 ## Crop an image
 
 <Steps>
-  <Step title="Select an unlocked image layer and press C.">
-    Or choose **Crop** in the left rail, or **Edit** next to **Crop** in **Properties**.
+  <Step title="Select one unlocked image and press C.">
+    Or choose **Crop** in the rail or **Edit** beside **Crop** in Properties.
   </Step>
-  <Step title="Pick an aspect ratio, or keep Free.">
-    **Original**, **Square · 1:1**, **Portrait · 4:5**, **Landscape · 1.91:1**, **Story or Reel ·
-    9:16** or **Thumbnail · 16:9**. The orientation button swaps portrait and landscape.
+  <Step title="Choose an aspect ratio.">
+    Keep **Free** or choose Original, 1:1, 4:5, 1.91:1, 9:16 or 16:9. Use the orientation button to
+    swap width and height.
   </Step>
   <Step title="Frame the shot.">
-    In **Frame** mode, drag the crop box and its handles. In **Image** mode, drag the photo behind a
-    fixed box.
+    In **Frame**, drag the box and handles. In **Image**, drag the photo behind the fixed box.
   </Step>
-  <Step title="Choose Apply crop, or press Enter.">
-    <Kbd>Escape</Kbd> cancels. **Reset** in Properties brings back the whole image at any time.
+  <Step title="Choose Apply crop or press Enter.">
+    <Kbd>Escape</Kbd> cancels. **Reset** in Properties restores the whole image.
   </Step>
 </Steps>
 
 ## Grade a layer or a page
 
-The **Color** tab at the top of the editor turns the side panel into a grading workspace.
-
-<Steps>
-  <Step title="Choose Color in the top bar.">Choose **Edit** to go back to layout work.</Step>
-  <Step title="Choose what to grade.">
-    **Layers** grades the selected image layers. **Page** grades everything on the current page
-    together, which is how you give a carousel one consistent look.
-  </Step>
-  <Step title="Start from a quick look.">
-    **Original**, **Crisp**, **Warm**, **Cool** or **Mono**.
-  </Step>
-  <Step title="Fine-tune with the four tools.">
-    See the table below. Each slider has a **Reset**.
-  </Step>
-  <Step title="Compare Before and After.">
-    Switch the comparison toggle to **Before** to see the image without your grade, then back to
-    **After**.
-  </Step>
-</Steps>
+Open **Color**. Choose **Layers** for selected images or **Page** for the current page. Start with **Original**, **Crisp**, **Warm**, **Cool** or **Mono**. Adjust sliders, compare **Before** and **After**, or **Reset** individual controls. Return to layout with **Edit**.
 
 | Tool       | What it does                                                                                                                                                               |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,35 +39,21 @@ Quick looks and adjustments for one image are also under **Properties** in the *
 
 ## Add effects
 
-Select a layer and open **Effects** in **Properties**. What you can add depends on the layer type.
+Open **Properties → Effects**. Options depend on the layer.
 
-- **Blend mode**: **Normal**, **Multiply**, **Screen**, **Overlay**, **Darken**, **Lighten** or **Soft light**. Hover a mode for what it does. Multiply on a logo with a white box makes the white disappear.
-- **Border**: a color outline, placed **Inside**, **Center** or **Outside** the edge. On images, it follows the visible pixels, so a cut-out product gets a sticker outline.
-- **Drop shadow** and **Inner shadow**: start from **Soft**, **Lift** or **Glow**, then set color, opacity, blur, distance and angle.
-- **Mask**: show the layer through a **Rectangle**, **Rounded**, **Circle**, **Ellipse**, **Diamond** or **Inset** shape. **Mask radius** softens the corners. The image underneath stays whole.
-- **Opacity**: fade the layer.
+- Hover a **Blend mode** for details. **Multiply** hides a logo's white background. Use **Opacity** to fade the layer.
+- **Border** follows visible image pixels. Place it inside, centered or outside.
+- Start **Drop shadow** or **Inner shadow** with **Soft**, **Lift** or **Glow**. Tune color, opacity, blur, distance and angle.
+- **Mask** reveals a rectangle, rounded shape, circle, ellipse, diamond or inset without removing pixels. **Mask radius** softens corners.
+- On images, **Lens effect** adds Anamorphic flare, Starburst, Mist, Prism or Shaped bokeh. Set strength, highlight threshold, size, angle and rays or aperture blades.
 
-For an image, **Lens effect** adds light to bright spots: **Anamorphic flare**, **Starburst**, **Mist**, **Prism** or **Shaped bokeh**, with **Strength**, **Highlight threshold**, **Size**, **Angle** and rays or aperture blades.
-
-Like an effect combination? Save it as a [workspace effect preset](/image-editor/templates-and-brand#save-layer-effect-presets) and apply it to any layer in one click.
+Save combinations as [workspace presets](/image-editor/templates-and-brand#save-layer-effect-presets).
 
 ## Remove a background or cut out a subject
 
-Choose **Remove background** to replace the photo with a transparent cut-out. Choose **Cut out subject** to keep the photo and put the cut-out on a new layer directly above it, so you can place text or shapes between the two and make the subject stand in front of them.
-
-<Steps>
-  <Step title="Select an unlocked image layer.">
-    From Media, you can also open an image's menu and choose **Remove background**.
-  </Step>
-  <Step title="Choose Layer → Remove background or Layer → Cut out subject, or right-click the image.">
-    Progress shows over the canvas. The first time, your browser downloads the cut-out tool, which
-    can take a minute.
-  </Step>
-  <Step title="Check the edges.">
-    **Remove background** changes the layer. **Cut out subject** adds a layer named for the photo
-    plus "cutout" and selects it. A message offers **Undo** if it missed.
-  </Step>
-</Steps>
+1. Select an unlocked image. Right-click it or open **Layer**.
+2. Choose **Remove background** to replace the layer or **Cut out subject** to select a new transparent layer above it. Media also offers **Remove background**.
+3. Wait for the first browser download. For large images, **Use smaller copy** reduces memory needs. Check edges and choose **Undo** if necessary.
 
 <Screenshot
   src="/docs/assets/screenshots/image-background-removal-detail-light.webp"
@@ -95,18 +62,14 @@ Choose **Remove background** to replace the photo with a transparent cut-out. Ch
   caption="Both commands are in the Layer menu."
 />
 
-For a text-behind-subject look, choose **Cut out subject**, then add text and drag it below the cutout layer in **Layers**.
+For text behind a subject, place the text between the cutout and original in **Layers**. Clean edges with [Eraser or Magic eraser](/image-editor/paint-and-select).
 
-The cut-out runs in your browser, so the image isn't sent to a background-removal service. The result is saved as a new transparent PNG (in Media for workspace designs), and the original file stays as it was. For a very large image, OpenPost asks whether to **Use smaller copy** so your browser doesn't run out of memory.
-
-To clean up what's left, use the **Eraser** or **Magic eraser** in [Select and paint pixels](/image-editor/paint-and-select).
+Removal runs in your browser without sending images to a background-removal service. Workspace designs save the new transparent PNG in Media.
 
 <details>
 <summary>If color or effects don't apply</summary>
 
-- If the grading tools say to select something, select an image layer, or switch to **Page**.
-- If a message says some layers were skipped, they were locked or don't support that effect.
-- If **Crop**, **Remove background** or **Cut out subject** is greyed out, select one unlocked image layer. Animated GIF layers only support still-image tools after you export a frame as PNG.
+For grading, select an image or choose **Page**. Effects skip locked or unsupported layers. Crop and cutout tools need one unlocked image. For animated GIFs, export a frame as PNG first.
 
 </details>
 

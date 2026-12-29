@@ -19,6 +19,7 @@ import {
   FileCode,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { SearchShortcut } from "./search-shortcut";
 
 export function SectionNav() {
   const pathname = usePathname();
@@ -83,7 +84,7 @@ export function SectionNav() {
         <button type="button" className="docs-search" onClick={() => setOpenSearch(true)}>
           <Search size={17} />
           <span>Search documentation...</span>
-          <kbd>⌘ K</kbd>
+          <SearchShortcut />
         </button>
         <div className="docs-header-actions">
           <a href="https://github.com/getopenpost/openpost" className="docs-github">

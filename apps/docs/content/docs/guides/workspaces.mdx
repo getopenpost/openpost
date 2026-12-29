@@ -4,119 +4,90 @@ description: Create workspaces, invite people with a role, and have clients appr
 icon: PanelsTopLeft
 ---
 
-A workspace holds one brand's accounts, posts, media, schedule, and people. Use one per brand so a post never goes to the wrong account.
+Keep each brand's accounts, posts, media, schedule and members in its own workspace.
 
 ## Switch or create a workspace
 
-The workspace name at the top of the sidebar is the switcher. Open it to **Switch workspace**, **Create workspace**, or open **Workspace settings**. Everything you see belongs to the workspace shown there, so check it first when a post or account seems missing.
-
-To create one, choose **Create workspace**, enter a **Workspace name** such as "Acme" or "Personal", and confirm. It starts empty: connect its accounts in [Accounts](/guides/accounts).
+Use the sidebar workspace name to switch or open **Workspace settings**. If a post or account is missing, check here first. Choose **Create workspace**, enter a name, confirm and [connect accounts](/guides/accounts).
 
 ## Invite someone
 
 <Steps>
-  <Step title="Open Settings → Members.">
-    Admins can invite people. Everyone else sees the member list read-only.
-  </Step>
-  <Step title="Enter their email and choose a Role.">
-    The description under the role says what they will be able to do.
-  </Step>
+  <Step title="Open Settings → Members as an admin.">Other members have read-only access.</Step>
+  <Step title="Enter their email and choose a Role." />
   <Step title="Choose Send invite.">
-    OpenPost emails them a link, and shows the same link for you to copy. If email is not set up on
-    your server, send it yourself.
+    Copy and send the link yourself if your server lacks email.
   </Step>
 </Steps>
 
-They sign in or create an account with that email to accept. Opening the link again later is harmless: it says the invitation was already accepted and offers **Open workspace**.
+Invitees sign in or register with that email. Reopening an accepted invitation offers **Open workspace**.
 
-| Role         | What they can do                                                         |
-| ------------ | ------------------------------------------------------------------------ |
-| **Admin**    | Everything an editor can, plus members and workspace settings            |
-| **Editor**   | Write, schedule, and publish posts, and manage the workspace's content   |
-| **Approver** | Connect accounts and approve or reject posts, but not write or edit them |
-| **Viewer**   | See the workspace's posts, results, and settings without changing them   |
+| Role         | What they can do                                  |
+| ------------ | ------------------------------------------------- |
+| **Admin**    | Editor access plus members and workspace settings |
+| **Editor**   | Manage content, schedule and publish              |
+| **Approver** | Connect accounts and review posts without editing |
+| **Viewer**   | Read posts, results and settings                  |
 
-Only an instance admin who also administers the workspace can [connect a Slack bot](/self-hosting/integrations/slack#connect-a-slack-bot) or manage the [Zernio key, profile and allowed networks](/self-hosting/integrations/zernio). Members with permission to connect accounts can [sign in to enabled networks](/guides/accounts#sign-in-through-zernio) through Zernio.
+Workspace admins can [connect Slack bots](/self-hosting/integrations/slack#connect-a-slack-bot) and manage [Zernio credentials and networks](/self-hosting/integrations/zernio) from a signed-in browser. Authorized members can [connect enabled networks](/guides/accounts#sign-in-through-zernio).
 
 ## Manage members
 
-**Members** lists everyone with their role. Use **Search team** and the role and status filters on a large team. An admin can:
-
-- Change someone's role from the list.
-- **Deactivate** someone temporarily and **Reactivate** them later, or **Remove** them.
-- **Resend** a pending invitation or remove it from **Invitations**.
-- Check **Access history** to see who changed what access, and when.
-
-A workspace always needs at least one active admin, so make someone else admin before you change or remove the last one. Removing a member never deletes their posts.
+Use **Search team** or filter by role and status. Admins can change roles, **Deactivate**, **Reactivate** or **Remove** members, resend or remove invitations, and check **Access history**. Keep one active admin. Removing members preserves posts.
 
 ## Send a post to a client
 
-If you post on behalf of clients, they can approve each post before it goes out. Invite them with the **Approver** role first, or [send a link](#send-a-link-instead) that needs no account.
-
-On your own server, client review is off until you set `OPENPOST_CLIENT_REVIEWS_ENABLED=true`. See [configuration](/self-hosting/configuration#other-deployment-variables).
+Invite an **Approver** or [send a link](#send-a-link-instead). Self-hosted servers need [`OPENPOST_CLIENT_REVIEWS_ENABLED=true`](/self-hosting/configuration#other-deployment-variables).
 
 <Steps>
-  <Step title="Finish the post.">Text, accounts, media, and any per-account changes.</Step>
-  <Step title="Open Post settings and choose Send to client.">
-    It is the gear in the composer header. If you have more than one client, choose who it is for.
-    Add a **Note to the client** if it helps, and send.
+  <Step title="Finish the post and each account's version." />
+  <Step title="Choose Post settings → Send to client.">
+    Use the composer gear, choose the client, add an optional note and send.
   </Step>
-  <Step title="Wait for the decision.">
-    The post shows **Awaiting client approval**. The client gets a notification, reviews the exact
-    version you sent, and chooses **Approve** or **Ask for a change** with a short note. Open
-    **Client review** again to see their answer, or choose **Copy link** there to remind them. They
-    sign in to answer. They can play any video in the preview with sound before deciding.
+  <Step title="Check Client review.">
+    **Awaiting client approval** means the client still needs to decide. Choose **Copy link** to
+    remind them.
   </Step>
-  <Step title="Schedule or publish.">
-    Once it shows **Client approved**, schedule or publish it. Approval alone never publishes
-    anything.
+  <Step title="Schedule or publish after Client approved appears.">
+    Approval alone never publishes.
   </Step>
 </Steps>
 
-Editing the post after you send it needs a new approval. If it was already queued, the edit takes it out of the queue and back to a draft. The post keeps a history of every version sent and every decision. When a client asks for changes, their feedback shows in the composer the next time you open the post.
+Edits require fresh approval and return queued posts to drafts. The composer shows feedback. Post history keeps each submitted version and decision.
 
 ### Send several posts at once
 
-On **Posts**, choose **Select drafts**, tick the drafts for one client, and choose **Send to client**. Pick the client, add a note if it helps, and send. The client gets one notification and one email for the whole batch instead of one per post. Drafts that are already waiting on a client are left out.
+In **Posts → Select drafts**, select one client's drafts and choose **Send to client**. Choose the client, add an optional note and send. They receive one notification and email. Drafts already awaiting review are skipped.
 
 ### Send a link instead
 
-When a client should not need an account, choose **A link** in **Send to client**. It covers the post, or every draft you selected.
+Choose **Send to client → A link** for one post or a batch. Set expiry to 7, 14 or 30 days. Choose **Copy link** before closing. You only see it once.
 
-1. Choose how long it works: 7, 14, or 30 days.
-2. Choose **Copy link** and send it to your client yourself. OpenPost shows the link once, so copy it before you close the dialog.
+**Anyone with the link can approve.** Share privately. Clients enter an unverified name once, without signing in. They see only submitted versions, network previews and schedules in their timezone. They cannot edit, schedule or publish. Their decision names them, indicates link access and notifies you.
 
-Anyone who has the link can approve, so share it only with the people who should decide. The page shows only the versions you sent. It cannot edit, schedule, or publish anything, and it does not show your team or your other posts.
+Editing hides that post. Resend the new version on the same active link.
 
-Your client opens it on any device, sees each post as every network will show it, and when it goes out in their own time zone. They choose **Approve** or **Ask for a change**, and type their name the first time. OpenPost does not check that name. The decision shows in the app as "Approved by Marta, through a link", and the sender is notified as usual.
-
-If you edit a post after sending it, the page stops showing it until you send the new version. **Send to client** on that post offers the same link again, so your client does not need a new one.
-
-Links are listed under **Review links** on the **Review** page, with who made each one, when it was last opened, and the last answer. **Stop** ends a link at once. A link also ends when every post is approved, when it expires, or when the person who made it loses edit access. An ended link never works again. Decisions already made stay.
+In **Review → Review links**, check the creator, last visit and answer. **Stop** ends access immediately. Links also end after all approvals, expiry or loss of the creator's editing access. Ended links stay closed. Decisions stand.
 
 ### What the client sees
 
-Clients open **Review** in the sidebar. It lists every post waiting for them, in the order the posts go out, each shown as it was sent, with **Approve** and **Ask for a change**. A counter shows how many are done. **Approve all** approves everything in the list in one step.
-
-A post you edited after sending it is never approved by mistake. It is skipped and stays blocked until you send it again.
+Invited clients sign in and open **Review**. Posts appear in publishing order with a progress count. Clients can play videos with sound, choose **Approve** or **Ask for a change** with feedback, or use **Approve all**. Changed versions stay blocked until resent.
 
 ### Limit approvers to review
 
-By default an approver can read the workspace's drafts and media library and connect accounts. To keep them to review only, an admin opens **Settings → General** and turns on **Review-only approver access** under **Client review**.
-
-Approvers then see only the posts sent to them for review plus scheduled and published posts. They cannot open other drafts, open the media library, or connect accounts, and they stop getting notifications about the inbox, accounts, and failed posts. The server enforces this for the web app, API, CLI, and MCP alike. API and CLI tokens can turn the setting on but never off; turning it off needs an admin signed in to OpenPost.
+To hide unrelated drafts and media, enable **Settings → General → Client review → Review-only approver access**. Approvers see their reviews and scheduled and published posts. They lose account connection access and Inbox, account and failed-post alerts. Restrictions apply across web, API, CLI and MCP.
 
 ### Require client review for every post
 
-An admin can make review mandatory: open **Settings → General** and turn on **Require client review for every post** under **Client review**. From then on, no post can be scheduled, published, or retried until its client approves the current version. That includes posts created through the API, CLI, MCP, and Automations. Automatic reposts are turned off.
+Add an active approver first or publishing will stop. In **Settings → General → Client review**, enable **Require client review for every post**. Scheduling, publishing and retries require current approval, including API, CLI, MCP and Automations posts. Automatic reposts stop.
 
-Approval through a link does not count here unless you also turn on **Accept approval through a link**. It is off by default, because anyone who has a link can approve. While it is off, open links stop working and posts approved through one need a new approval.
+**Accept approval through a link** defaults off. While off under mandatory review, open links stop working and link approvals need replacement.
 
-Add an active approver before you turn it on, or nothing can publish. API and CLI tokens can turn the requirement on but never off; turning it off needs an admin signed in to OpenPost.
+API and CLI tokens can enable mandatory review and review-only access. Only a signed-in admin can disable them.
 
 ## Delete a workspace
 
-In **Settings → General**, an admin can choose **Delete workspace**. OpenPost lists what will be removed for good and what records it keeps, then asks you to type the workspace name and your password. You cannot delete an organization's last workspace; create another one first. Posts already on the networks stay there.
+Admins choose **Settings → General → Delete workspace**. Review permanent removals and retained records, then enter the workspace name and password. Create another workspace before deleting the organization's last one. Published posts stay online.
 
 <WhatsNext>
   <Card href="/guides/settings" title="Settings" description="Everything else you can change." />

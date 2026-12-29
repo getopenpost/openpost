@@ -4,8 +4,6 @@ description: Write one post for several accounts, then tune each account's versi
 icon: PenLine
 ---
 
-Write in **All** to update every account that shares the post. Customize an account to change only its version. For a launch, you could use a short opening on X, a longer story on LinkedIn, and a vertical card on Instagram.
-
 <BeforeYouStart>
 
 - At least one [connected account](/guides/accounts)
@@ -16,65 +14,44 @@ Write in **All** to update every account that shares the post. Customize an acco
 ## Write and choose accounts
 
 <Steps>
-  <Step title="Choose New post.">
-    The composer opens with your default Social Set, if you have one.
+  <Step title="Choose New post.">Your default Social Set opens if you have one.</Step>
+  <Step title="Pick accounts or a Social Set.">
+    Select each profile once, even if it appears twice. Changes in **All** reach every account with
+    shared content. Check **Format for** and [Zernio
+    formats](/self-hosting/integrations/zernio#what-you-can-publish).
   </Step>
-  <Step title="Pick the accounts.">
-    Open the account picker in the top corner. Select accounts one by one, choose **Select all**, or
-    pick a saved Social Set. Where available, **Format for** lets you choose a format such as an X
-    thread or an Instagram Story. Accounts marked **via Zernio** have their own [supported
-    formats](/self-hosting/integrations/zernio#what-you-can-publish). If the same profile appears
-    twice, select it only once.
-  </Step>
-  <Step title="Write in All.">
-    The preview on the right shows the post as it will look on one network. Switch it with the
-    account menu at the top of the preview, or hide it with the eye button.
-  </Step>
-  <Step title="Fix anything flagged.">
-    If a tab shows **1 issue**, check for a missing title, long text, or unsupported media. Open
-    **Check before publishing** beside the publish button and choose **Edit** next to an issue. For
-    long text, try **Shorten with AI**. It shows the cut in your text, and nothing changes until you
-    choose **Keep**.
+  <Step title="Write in All.">Switch networks in the preview or hide it with the eye button.</Step>
+  <Step title="Open Check before publishing.">
+    Choose **Edit** beside a warning. Review **Shorten with AI** changes before choosing **Keep**.
   </Step>
 </Steps>
 
-OpenPost saves as you type. When the header shows **Saved**, [schedule or publish the post](/guides/scheduling) or return to it later in **Posts → Drafts**. You can also show drafts in the sidebar.
-
-Paste a URL and choose **Track** to [measure clicks on the published post](/guides/tracked-links). The preview shows the short address while the editor keeps your original.
+After **Saved** appears, [schedule or publish](/guides/scheduling) or return through **Posts → Drafts**. Paste a URL and choose **Track** to [measure clicks](/guides/tracked-links). Only the preview shows the short address while editing.
 
 ## Rewrite a few words
 
-Select the words you want to change. A small bar appears beside them, or above the keyboard on a phone. To rewrite the paragraph you are in, press <Kbd>⌘ J</Kbd> (<Kbd>Ctrl J</Kbd> on Windows and Linux).
+With AI configured, select words or use <Kbd>⌘ J</Kbd> or <Kbd>Ctrl J</Kbd> for a paragraph. Choose **Shorter**, **Clearer**, **Punchier**, **Fix spelling** or **Tell it…**.
 
-1. Choose **Shorter**, **Clearer**, **Punchier** or **Fix spelling**. To ask for something else, choose **Tell it…** and write one line.
-2. Read the change in your text. Old words are struck through and new ones are tinted. If there are other versions, use the arrows to see them.
-3. Press <Kbd>Tab</Kbd> or choose **Keep**. Press <Kbd>Esc</Kbd> or choose **Put back** to leave the text as it was.
-
-The rewrite follows your workspace's voice and keeps links, mentions, hashtags, numbers and line breaks. **Tell it…** can change those if you ask. On an account's tab, only that account's version changes. After you keep a change, one undo brings the old words back.
-
-If the post is still too long, the bar shows how far over it is and for which network. The bar appears only when AI is set up on your server.
+Rewrites follow workspace voice and preserve links, mentions, hashtags, numbers and line breaks unless instructed otherwise. Check network limits and compare suggestions with the arrows. **Keep** or <Kbd>Tab</Kbd> accepts. **Put back** or <Kbd>Esc</Kbd> rejects. Undo restores accepted changes.
 
 ## Customize one account
 
-Open the account tab and turn off **Shared content** with the link button. Edit the text or media for that account. Other accounts keep their versions.
+Open the account tab and turn off **Shared content** to edit text or media independently. Turning it back on replaces both with **All**. Polls and links stay separate.
 
-- Turn **Shared content** back on to replace that account's text and media with the current version in **All**. Poll and link settings stay separate.
-- **Copy variant to…** copies this variant's text to other accounts.
-- **Apply media to…** reuses this version's media elsewhere.
-- **Platform settings** holds network-only options, such as a YouTube title, a Pinterest board, or the Instagram text card.
-- **Full preview** opens a larger preview of this version.
+Use **Copy variant to…** for text, **Apply media to…** for attachments and **Full preview** to inspect. **Platform settings** includes titles, boards and text cards.
 
-To invite an Instagram collaborator, enter their exact username in **Collaborators**. Eligible Facebook and Unified Login connections can look up professional accounts. Select the match or press Enter to add the username manually.
+<details>
+<summary>Instagram collaborators and Meta disclosures</summary>
 
-For a sponsored Instagram feed post, carousel or Reel, turn on **Paid partnership** in **Platform settings**. This option requires an Instagram account connected through Facebook Login.
+- Under **Collaborators**, enter the exact username and press Enter. Eligible Facebook and Unified Login connections can also find professional accounts.
+- Sponsored Instagram feed posts, carousels and Reels need Facebook Login for **Paid partnership**.
+- **AI-generated content** adds Meta's AI label to those Instagram formats with either login and to Facebook Reels. Zernio lacks this option.
 
-To disclose AI-generated content, turn on **AI-generated content** in **Platform settings**. Meta adds its AI info label to Instagram feed posts, carousels and Reels with either login method, and to Facebook Reels. Accounts marked **via Zernio** don't have this option.
+</details>
 
 ## Write a thread
 
-Choose **Add post** under the text, or press <Kbd>⌘ Enter</Kbd> (<Kbd>Ctrl Enter</Kbd> on Windows and Linux) while typing. Each post in the thread gets its own text, media, and poll. Drag the handle to reorder, or choose **Remove post**. A thread needs at least two posts with text or media.
-
-Check each account’s preview. OpenPost joins the posts into one for networks without threads.
+Choose **Add post** or press <Kbd>⌘ Enter</Kbd> or <Kbd>Ctrl Enter</Kbd>. Include at least two posts with text or media. Each can have a poll. Drag to reorder or choose **Remove post**. Check previews where networks combine threads into one post.
 
 <Screenshot
   src="/docs/assets/screenshots/main-light.webp"
@@ -85,76 +62,47 @@ Check each account’s preview. OpenPost joins the posts into one for networks w
 
 ## Add media
 
-Choose the image button under the text to open **Add media**:
+Open **Add media** with the image button below the text.
 
-| Source                    | What you get                                                           |
-| ------------------------- | ---------------------------------------------------------------------- |
-| **Device**                | Files from your computer, up to 10 at a time                           |
-| **Library**               | Anything already in [Media](/guides/media-library)                     |
-| **Camera**                | A new photo, on devices with a camera                                  |
-| **Stock media**           | Free stock photos and video                                            |
-| **Make a meme**           | A captioned meme from a template ([how](/guides/visuals#make-a-meme))  |
-| **Start from a template** | A chat, receipt, or status image ([how](/guides/screenshot-templates)) |
-| **Design an image**       | A new [Image Editor](/image-editor) design                             |
-| **Create video**          | A new [Video Editor](/video-editor) project                            |
+- Choose **Device** for up to ten files, **Library** for [Media](/guides/media-library), **Camera** or **Stock media**. You can also paste or drop images into the text.
+- Choose [Make a meme](/guides/visuals#make-a-meme), [Start from a template](/guides/screenshot-templates), [Design an image](/image-editor) or [Create video](/video-editor).
 
-Files attach in the order you add them; drag to reorder. You can paste or drop images straight into the text area too. Before you upload a single video, you can trim its ends and crop it, and OpenPost converts it in your browser if a selected network needs a different file. See [Media limits](/guides/media-limits) for what each network accepts.
+Drag to reorder. Browse images in **All** and check layouts per account. After **Edit**, **Replace image** keeps position and alt text. **Back to post** cancels.
 
-In **All**, select an image to see it in full. Use the arrows to browse multiple images. Open an account tab to check that network's layout.
-
-Choose **Edit** on a photo to open the Image Editor. **Replace image** puts the edited copy in the same position and keeps its alt text. **Back to post** leaves the attachment unchanged.
+Trim or crop a single video before upload. Your browser converts it when required by [network limits](/guides/media-limits).
 
 ### Choose a video cover
 
-Select a Facebook video or Reel, or an Instagram Reel, and open **Platform settings**. Choose an image from the post, upload one or select a frame and choose **Use this frame**. Repeat for each account that needs a cover.
-
-Facebook accepts JPEG or PNG files up to 10 MB. OpenPost applies the cover after Facebook publishes the video. If Facebook declines the cover after retries, the video stays live and a warning appears in the post history.
+For Facebook videos and Reels or Instagram Reels, open each account's **Platform settings**. Select a post image, upload one or choose **Use this frame**. Facebook accepts JPEG or PNG up to 10 MB after publication. If retries fail, the video stays live with a history warning.
 
 ### Publish a YouTube video in several languages
 
-On the YouTube account tab, open **Platform settings**. These options work for videos and Shorts on a direct YouTube connection.
+For direct YouTube videos and Shorts, open **Platform settings**.
 
-- For translated titles, enter the **Original language** code, such as `en`. Under **Translated titles and descriptions**, enter another language code, such as `pt-BR`, and choose **Add translation**. Enter the translated title and an optional description. Repeat for each language.
-- For subtitles, enter a language code and an optional display name under **Caption tracks**. Use **Upload captions** to select a timed VTT or SRT file up to 20 MB. Repeat for the next track.
+- Set **Original language** to a code like `en`. Under **Translated titles and descriptions**, enter another code like `pt-BR`, choose **Add translation**, then enter a title and optional description.
+- Under **Caption tracks**, enter the language code and optional name. **Upload captions** accepts timed VTT or SRT up to 20 MB.
 
-Choose **Done**. All languages belong to the same video. For a destination without caption tracks, burn the captions into the video before uploading it.
+Repeat per language and choose **Done**. Burn captions into videos for destinations without tracks.
 
 ## Add a poll
 
-Choose **Add poll** under the text. Enter a question and at least two options. Set the duration under **Voting closes after** and confirm with **Add poll**. You can add an introduction above the poll.
-
-Poll support varies by network. Choose a version for each account.
-
-- **Native poll** lets people vote on the network.
-- **Custom poll** gives this account different options.
-- **Text version** adds the question and numbered options as plain text.
-- **Post without poll** posts the text and media only.
-
-You can save the draft at any time. To publish, choose a version for every account.
+Choose **Add poll**, enter a question and two or more options, set **Voting closes after** and confirm. Before publishing, choose **Native poll** for network voting, **Custom poll** for different options, **Text version** for numbered choices or **Post without poll** per account.
 
 ## Mention people and company pages
 
-Type `@` in an account's version, followed by at least two letters, and choose a match. Bluesky finds people, Mastodon searches through your server, and LinkedIn finds a company page by its exact vanity name, such as `openpost`.
+Type `@` and two or more letters on an account tab. Choose a Bluesky person, a Mastodon result from your server or a LinkedIn company by exact vanity name, such as `openpost`.
 
-To mention the same person on every network, type `@` and the name in **All**, then choose **Add mention**. Check the **Mention name**, enter the handle on each network, and choose **Save and insert**. Next time, type `@` in **All** and pick the saved name. A network without a handle for that person gets the name as plain text.
-
-Editing inside a mention turns it back into plain text. Undo brings it back.
+In **All**, type `@` and a name, choose **Add mention**, enter network handles and choose **Save and insert**. Reuse it with `@`. Missing handles and edits inside mentions produce plain text. Undo restores the mention.
 
 ## More post settings
 
-The gear button in the header opens **Post settings**:
-
-- **Version history** shows earlier saves of this post.
-- **Copy as draft** makes an independent copy.
-- In **Repost settings**, choose **Use workspace rules**, **Do not repost**, or **Custom** [reposts](/workflows) for this post.
-- **Send to client** asks a client to approve it first. See [client review](/guides/workspaces#send-a-post-to-a-client).
+Open the gear for **Version history**, **Copy as draft**, [Repost settings](/workflows) or [Send to client](/guides/workspaces#send-a-post-to-a-client).
 
 ## If something goes wrong
 
-- **This draft changed elsewhere** means someone saved another version, possibly in another tab. Your edits are still open. Choose **Save edits as a copy** to keep both, **Reload saved draft** to discard your edits, or **Overwrite saved draft** to replace the other version.
-- **If you are signed out while typing,** a **Sign in to keep working** dialog opens on the same page. Sign in and your edits save.
-- **If the browser closed before a save,** reopen the composer. OpenPost restores the text and says **Restored text that hadn't saved yet.**
-- **If an account is missing from the picker,** check the workspace switcher at the top of the sidebar, then [Accounts](/guides/accounts).
+- **This draft changed elsewhere** offers **Save edits as a copy** to keep both, **Reload saved draft** to discard local edits or **Overwrite saved draft** to replace the other version.
+- Sign back in on the same page to save. Reopen after a crash to recover unsaved text.
+- Missing account? Check the workspace and [Accounts](/guides/accounts).
 
 <WhatsNext>
   <Card
@@ -162,11 +110,7 @@ The gear button in the header opens **Post settings**:
     title="Schedule posts"
     description="Queue it, pick a time, or plan the week."
   />
-  <Card
-    href="/guides/ideas"
-    title="Create with Scratchpad"
-    description="Start from a rough idea instead."
-  />
+  <Card href="/guides/ideas" title="Ideas" description="Start from a rough idea instead." />
   <Card
     href="/guides/visuals"
     title="Text cards and memes"

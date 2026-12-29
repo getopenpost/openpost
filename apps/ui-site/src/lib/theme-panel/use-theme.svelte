@@ -39,9 +39,16 @@
 
 	// Ready before the click, so the browser does not take the new tab for a pop-up.
 	$effect(() => {
-		if (!open) return;
+		link = '';
+		if (!open || carriesFonts) return;
 		let current = true;
-		void openPostLink(theme, origin, home?.themeID).then((next) => current && (link = next));
+		void openPostLink(theme, origin, home?.themeID)
+			.then((next) => {
+				if (current) link = next;
+			})
+			.catch(() => {
+				if (current) toast.error('Could not create a link. Download the theme instead.');
+			});
 		return () => (current = false);
 	});
 
@@ -114,6 +121,7 @@
 		{:else}
 			<Button
 				href={link || undefined}
+				disabled={!link}
 				target="_blank"
 				rel="noreferrer"
 				onclick={() => (open = false)}>Open {host}<ThemeIcon role="external-link" /></Button

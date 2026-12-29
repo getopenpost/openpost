@@ -29,6 +29,7 @@
 	import type { ThemeDensity, ThemeIconPackId } from '@openpost/ui/themes/contracts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { cssFontFamily } from '@openpost/ui/themes/index';
+	import { loadAllBundledFontStylesheets } from '@openpost/web/lib/themes/bundled-fonts.ts';
 	import { draft } from '#lib/theme/draft.svelte.ts';
 	import { worn } from '#lib/theme/worn.svelte.ts';
 	import { fontOptions } from './fonts.ts';
@@ -97,6 +98,10 @@
 
 	let note = $state('');
 	let ownFont = $state(false);
+
+	$effect(() => {
+		void loadAllBundledFontStylesheets().catch(() => undefined);
+	});
 
 	function told(asked: string, taken: boolean) {
 		if (!taken) note = 'Nothing can be read on that color, so it stays as it was.';

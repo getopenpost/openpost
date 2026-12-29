@@ -4,14 +4,7 @@ description: Connect a Discord channel with a webhook, a bot or Zernio.
 icon: discord
 ---
 
-<Callout type="tip" title="Skip the webhook or bot">
-  Send text or a photo to a channel without configuring a bot or webhook. [Connect through
-  Zernio](#connect-through-zernio).
-</Callout>
-
 ## Use a webhook or bot
-
-Choose a webhook for one fixed channel, with no developer app. Choose bot mode when a workspace needs to select channels in a Discord server. Bot mode needs a Discord developer application, OAuth setup and administrator readiness records.
 
 |                          | Webhook                          | Bot                                                      |
 | ------------------------ | -------------------------------- | -------------------------------------------------------- |
@@ -23,9 +16,8 @@ Choose a webhook for one fixed channel, with no developer app. Choose bot mode w
 
 <BeforeYouStart>
 
-- For a webhook: someone who can manage webhooks (`MANAGE_WEBHOOKS`) in the target channel
-- For the bot: `OPENPOST_APP_URL` set to your public HTTPS origin, a [Discord developer application](https://discord.com/developers/applications), and [administrator readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest)
-- For the bot: a person who can manage the target server to authorize it
+- A webhook requires **Manage Webhooks** (`MANAGE_WEBHOOKS`) in the target channel.
+- A bot requires a server manager to authorize it and an instance admin to [record readiness](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest).
 
 </BeforeYouStart>
 
@@ -42,7 +34,7 @@ Choose a webhook for one fixed channel, with no developer app. Choose bot mode w
   </Step>
 </Steps>
 
-Discord's [incoming webhook guide](https://docs.discord.com/developers/platform/webhooks) explains this one-way connection.
+See Discord's [incoming webhook guide](https://docs.discord.com/developers/platform/webhooks) and [webhook permissions and payloads](https://docs.discord.com/developers/resources/webhook).
 
 ### Configure the Discord app for bot mode
 
@@ -51,7 +43,7 @@ Discord's [incoming webhook guide](https://docs.discord.com/developers/platform/
     In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Copy its Application ID and Client Secret, then open **Bot** and create or reset the bot token. Keep the secret and token private.
   </Step>
   <Step title="Register the redirect.">
-    Under **OAuth2**, add this redirect, replacing the domain with your `OPENPOST_APP_URL` host:
+    In **OAuth2**, [register this redirect](/self-hosting/integrations#register-the-right-callback) with your `OPENPOST_APP_URL` origin.
 
 ```text
 https://post.example.com/api/v1/accounts/discord/callback
@@ -69,36 +61,24 @@ Discord's [bot setup guide](https://docs.discord.com/developers/quick-start/gett
 
 ### Save the credentials in OpenPost
 
-Webhooks need nothing here: the webhook URL goes into the connection dialog and is stored encrypted.
-
-For bot mode, the Settings form does not offer Discord, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+For a webhook, skip to [Connect and test](#connect-and-test). For a bot, [save the credentials as JSON](/self-hosting/integrations#save-your-provider-credentials) with `connection_mode` set to `bot`.
 
 ```dotenv
 OPENPOST_PROVIDER_APPS=[{"provider":"discord","connection_mode":"bot","client_id":"your-application-id","client_secret":"your-client-secret","bot_token":"your-bot-token"}]
 ```
 
-Replace the three values with your own. If you omit `redirect_uri`, OpenPost derives the callback above from `OPENPOST_APP_URL`. Recreate OpenPost with `docker compose up -d --force-recreate openpost`.
+Use the Application ID for `client_id`. If you set `redirect_uri`, match the OAuth2 redirect. For Compose, run `docker compose up -d --force-recreate openpost` before recording readiness.
 
 ### Connect and test
 
 <Tabs group="discord-mode">
   <Tab title="Webhook">
 
-<Steps>
-  <Step title="Open Accounts.">
-    Choose **Connect** beside Discord, then **Continue to Discord** if prompted.
-  </Step>
-  <Step title="Paste the complete webhook URL.">
-    Enter the **Webhook URL** and choose **Connect**. OpenPost checks the webhook and saves it
-    encrypted.
-  </Step>
-  <Step title="Publish a short message.">
-    Check the target channel and the post's result in OpenPost. Try an attachment only after text
-    delivery works.
-  </Step>
-</Steps>
+1. In **Accounts**, choose **Connect** beside Discord, then **Continue to Discord** if prompted.
+2. Paste the complete **Webhook URL** and choose **Connect**. OpenPost checks and encrypts the URL.
+3. Publish a short message. Check the result in OpenPost and in the channel before trying an attachment.
 
-Webhook posts go to the channel bound to that URL. OpenPost supports text, scheduled posts and up to 10 files per post, each up to 10 MiB. Discord may impose other limits. A webhook cannot read the channel or provide Inbox and analytics data.
+You can schedule text and up to 10 files per post, each up to 10 MiB. Discord may impose lower limits. Webhooks cannot read the channel or supply Inbox or analytics data.
 
   </Tab>
   <Tab title="Bot">
@@ -120,18 +100,14 @@ Webhook posts go to the channel bound to that URL. OpenPost supports text, sched
   </Step>
 </Steps>
 
-If an attachment fails, check the bot's **Attach Files** permission in that channel. Channel-specific overrides can remove permissions granted at installation.
-
   </Tab>
 </Tabs>
 
 ### Mentions and notifications
 
-Webhook connections never ping anyone: OpenPost sends `allowed_mentions: { "parse": [] }` for every webhook post.
+Webhooks never notify anyone. OpenPost sends `allowed_mentions: { "parse": [] }` on every webhook post.
 
-In bot mode, open the post's **Discord** tab and type `@` to see roles, `@everyone`, and `@here` the bot can ping. Type at least two characters after `@` to search for members. The mention goes where you type it. OpenPost publishes it as Discord's tag (`<@&role_id>`, `<@user_id>`) and lets Discord notify exactly the mentions you picked. A typed `@everyone` or `@here` stays silent even if you pick another broadcast in the same post. If you also use the legacy API settings below, their explicit permissions apply to typed tags.
-
-Suggestions include only what the bot can ping:
+For a bot, type `@` in the post's **Discord** tab to see roles, `@everyone` and `@here`. Add at least two characters to find a person. OpenPost inserts the Discord tag (`<@&role_id>` or `<@user_id>`) where you typed it. Only selected mentions notify people. A typed `@everyone` or `@here` stays silent even if you select the other broadcast, unless the [legacy API settings](#api) allow it.
 
 | Mention              | What the bot needs                                                                                                                |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -139,7 +115,7 @@ Suggestions include only what the bot can ping:
 | A person             | **Server Members Intent** on the bot ([setup](#configure-the-discord-app-for-bot-mode)).                                          |
 | `@everyone`, `@here` | **Mention @everyone, @here, and All Roles**. In Discord, open **Server Settings → Roles**, choose the bot's role, and turn it on. |
 
-Suggestions follow the server's role permissions. Before publishing, OpenPost checks the selected channel, including its permission overrides, and stops the post with a clear error if the bot can no longer ping a selected mention. Permission changes in Discord can take up to a minute to appear in OpenPost.
+Suggestions use server roles. OpenPost checks channel overrides before publishing and stops if the bot can no longer notify a selected mention. Permission changes can take a minute to appear.
 
 #### API
 
@@ -165,37 +141,12 @@ Paste the complete URL from Discord, including its token. OpenPost accepts Disco
 
 #### An attachment fails
 
-Retry with a smaller supported file. For any failed post, open its variant to see the provider error before retrying.
+Read the error on the failed variant. Check the bot's **Attach Files** permission and channel overrides, then try a smaller supported file.
 
 #### Bot mode is unavailable or a server is missing
 
-Compare the registered redirect with `OPENPOST_APP_URL`, then check the bot token, readiness records and the bot's channel permissions. If a server is not offered, confirm the bot was installed there and the connecting person can manage it.
+Check the [OAuth redirect](/self-hosting/integrations/troubleshooting#the-callback-url-is-rejected), bot token, readiness records and channel permissions. For a missing server, confirm the bot is installed there and you can manage it.
 
 ## Connect through Zernio
 
-In **Accounts**, choose **Connect** for Discord, then **Continue with Zernio**. Choose the channel you want to post to. Mentions in posts sent through Zernio won’t notify anyone.
-
-If the option is missing, ask your instance admin to [enable Discord for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
-
-<WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest"
-    title="Readiness records"
-    description="Approve bot apps for connection."
-    icon="ClipboardCheck"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
-</WhatsNext>
-
-Discord's [webhook API reference](https://docs.discord.com/developers/resources/webhook) describes webhook permissions and payloads.
+[Connect a Discord channel through Zernio](/self-hosting/integrations/zernio#connect-an-account) to send text, up to 10 images or GIFs, or one video. Mentions won’t notify anyone.

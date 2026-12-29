@@ -10,6 +10,7 @@
 		SelectRow,
 		SwitchRow
 	} from '@openpost/web/lib/components/editor-density/index.ts';
+	import { loadBundledFontStylesheet } from '@openpost/web/lib/themes/bundled-fonts.ts';
 
 	const fonts = ['Geist', 'Manrope', 'DM Sans', 'Playfair Display', 'Bebas Neue'];
 	const normal = { font: 'Playfair Display Variable', size: 32, align: 'start', color: '#ffffff' };
@@ -20,6 +21,10 @@
 
 	let text = $state({ ...normal });
 	let picture = $state({ brightness: 80, blur: 0, mirror: false });
+
+	$effect(() => {
+		void loadBundledFontStylesheet(text.font).catch(() => undefined);
+	});
 </script>
 
 {#snippet start()}<AlignStart class="size-3.5" />{/snippet}

@@ -6,9 +6,7 @@ icon: CirclePlay
 
 ## Create a project
 
-Open [Video Editor](https://app.openpo.st/video-editor). The project list has three actions at the top: **Import project**, **Quick trim** and **New video**.
-
-Pick a format card to create a project straight away. It opens in the editor, named after today's date.
+Open [Video Editor](https://app.openpo.st/video-editor). Pick a format card to start a project named with today's date. Choose **New video** to set a name and storage first.
 
 | Format               | Size        | Use it for                                    |
 | -------------------- | ----------- | --------------------------------------------- |
@@ -18,22 +16,14 @@ Pick a format card to create a project straight away. It opens in the editor, na
 | **Portrait**         | 1080 × 1350 | Instagram and LinkedIn feed posts             |
 | **Custom**           | You choose  | Any width from 320 to 7680 and height to 4320 |
 
-All presets run at 30 frames per second. **Custom** opens the **New video** dialog, where you also set the frame rate (24, 25, 30, 50 or 60) and can **Swap orientation**. To name the project and choose where it is saved before it opens, select **New video** instead.
-
-You can change the format later. With nothing selected in the editor, the inspector shows the project's format, frame rate and length, plus **Change format…**.
+Presets use 30 frames per second. **Custom** offers 24, 25, 30, 50 or 60 and **Swap orientation**. To switch later, deselect all clips and choose **Change format…** in the inspector.
 
 ## Choose where it is saved
 
-The **Save to** choice in **New video** appears when you work in an OpenPost workspace. The editor remembers your last choice.
+In a workspace, **New video → Save to** remembers your last choice.
 
-| Choice             | What happens                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| **OpenPost cloud** | The project and its media are saved to your workspace. Open it from any computer signed in to that workspace. |
-| **This device**    | The project and its media stay in a projects folder on this computer. Nothing is uploaded.                    |
-
-The first time you save to **This device**, the editor asks you to **Choose your projects folder**. Pick a folder you back up. If the browser later forgets that permission, it asks you to **Reconnect your projects folder**; the files are still there.
-
-To work on a cloud project without a connection, open its menu in the project list and choose **Keep available offline**. Its card then shows **Offline copy**. Choose **Remove offline copy** to free the space.
+- **OpenPost cloud** saves the project and media in your workspace for access from other computers. For disconnected editing, select **Keep available offline** from the project menu. Look for **Offline copy**. **Remove offline copy** frees space.
+- **This device** keeps files on this computer without uploading. Select **Choose folder** and pick one you back up. If permission expires, choose **Reconnect** and select that folder again.
 
 <Callout type="note">
   Media you import into a project belongs to that project. It only reaches your workspace's Media
@@ -43,39 +33,29 @@ To work on a cloud project without a connection, open its menu in the project li
 ## Bring in your footage
 
 <Steps>
-  <Step title="Import the files.">
-    In the empty frame, select **Choose files**, or drop files anywhere in the editor. They go to
-    the **Media** panel and onto the timeline in order. Later, add more with **Import media** in the
-    **Media** panel. The arrow beside it has **More ways to add media**: **Files**, **Import from
-    URL** and **Record**.
+  <Step title="Choose files or drop footage into the empty editor.">
+    Files appear in **Media** and on the timeline in order. For folders, URLs or recordings, see
+    [Import and organize media](/video-editor/media).
   </Step>
-  <Step title="Put a clip on the timeline.">
-    Select **+** on a media card to add it at the playhead. When a clip already starts there, the
-    new one goes after the last clip. Drag a card to choose an exact track and time. The first clip
-    you place zooms the timeline to fit.
-  </Step>
-  <Step title="Play it.">
-    Press <Kbd>Space</Kbd> to check picture and sound before you start cutting.
+  <Step title="Check picture and sound.">
+    Press <Kbd>Space</Kbd> to play the sequence. The timeline zooms to fit your first clip. Trims
+    and effects leave originals intact.
   </Step>
 </Steps>
 
-Video, audio, images, GIFs, SVGs, Lottie animations and subtitle files all import the same way. Your original files never change: trims, effects and grades only change how the project uses them. See [Media](/video-editor/media) for scenes, relinking and media info.
-
-Already have the video in your workspace's Media library? Open its menu there and choose **Edit in OpenPost Video Editor**. A new project opens with the video on the timeline.
+To start with a workspace video, choose **Edit in OpenPost Video Editor** in its Media library menu.
 
 ## Start the next video from this one
 
-Open the project menu and choose **Duplicate project**, then **Open**. Right-click a clip in the copy and choose **Replace media…** to put the new recording in its place. Position, effects, titles, transitions and hidden areas stay. A hidden area that followed something becomes a still box, so check it. Click zooms and **Steady** belong to the old recording, so turn them on again. The clip keeps its length unless the new file is shorter.
+Choose **Duplicate project → Open**. Right-click a copied clip and choose **Replace media…**. Position, effects, titles and transitions stay. A shorter source shortens the clip. Review hidden areas because tracked boxes become stationary. Reapply click zooms and **Steady** for the new recording.
 
 ## Manage your projects
 
-The project list has **Search projects**, filters for resolution, frame rate and storage (**Anywhere**, **Cloud**, **This device**), and a sort menu.
+Search, sort or filter by resolution, frame rate or storage. Right-click a card or open **More actions** to rename, duplicate or change settings.
 
-Open a card's **More actions** menu, or right-click the card, for **Open**, **Rename**, **Project settings**, **Duplicate**, **Keep available offline**, **Export project file**, **Move to OpenPost** and **Move to trash**.
-
-- **Export project file** saves a portable `.openpost.zip` with the project and its media. Bring it back on any computer with **Import project**, which needs a connected projects folder.
-- **Move to OpenPost** uploads a project from this device to your workspace.
-- **Move to trash** can be undone from the message that appears. The **Trash** link in the list keeps projects for 30 days, with **Restore**, **Delete forever** and **Empty trash**.
+- **Export project file** bundles project and media in a portable `.openpost.zip` file. **Import project** requires a connected projects folder.
+- **Move to OpenPost** uploads a device project to the workspace.
+- Undo **Move to trash** in the confirmation or **Restore** from **Trash** within 30 days. **Delete forever** and **Empty trash** are permanent.
 
 If a project will not open or a file is missing, see [Browser support and recovery](/video-editor/browser-and-recovery).
 

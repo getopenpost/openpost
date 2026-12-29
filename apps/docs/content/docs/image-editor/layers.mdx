@@ -4,59 +4,45 @@ description: Add photos, logos, text and shapes, then select, move, stack, group
 icon: Layers
 ---
 
-Each photo, logo, text box, shape or paint stroke on a page is a layer. Layers higher in the **Layers** list sit in front of the ones below. For typing and styling words, see [Text](/image-editor/text).
+Higher rows in **Layers** appear in front. Each photo, logo, [text box](/image-editor/text), shape or paint stroke has its own layer.
 
 ## Add content
 
-Choose **Add** (the plus at the top of the left rail). The panel has:
+Open **Add** on the left for text, rectangles, rounded rectangles, ellipses, lines and [brand assets](/image-editor/templates-and-brand). Choose **Upload**, **Stock**, **Camera** or search Media.
 
-- **Text** and four shapes: **Rectangle**, **Rounded**, **Ellipse** and **Line**.
-- **Brand**: your logos, brand text styles and **Apply brand**. See [Templates and brand](/image-editor/templates-and-brand).
-- **Upload** to choose image files from your device, **Stock** and **Camera**, plus your Media library with search and sorting.
-
-Click an image to add it, or drag it onto the page to place it exactly. You can also drop image files from your computer straight onto the canvas.
-
-The first large photo on an empty page fills it. Small images such as logos arrive at a quarter of the page width.
+Click an image to add it or drag from the panel or computer onto the canvas. The first large photo fills an empty page. Small images start at a quarter of page width.
 
 ## Replace a picture
 
-Double-click a picture and choose another one, or drop an image file on it. The new picture takes the same place, size, and effects. Dropping several files adds them as new layers, and so does dropping on a photo that covers the whole page.
+Double-click to choose a replacement or drop one file onto the picture. Position, size and effects stay. Dropping multiple files or dropping onto a full-page photo adds layers instead.
 
 ## Select layers
 
-- Click a layer on the canvas or its row in **Layers**.
-- <Kbd>⇧</Kbd>-click to add a layer to the selection or take it out.
-- <Kbd>⌥</Kbd>-click to reach a layer under another one. Keep clicking to cycle down the stack.
-- Press <Kbd>⌘ A</Kbd> to select every unlocked layer, and <Kbd>⌘ D</Kbd> to clear the selection.
+Click the canvas or a row in **Layers**. Transparent areas keep a selected image active. Click outside its box or use the list to reach behind it.
 
-Clicking a see-through part of a selected image keeps it selected. To pick the layer behind instead, click outside the selected image's box or use **Layers**.
+- <Kbd>⇧</Kbd>-click toggles a layer in the selection.
+- <Kbd>⌥</Kbd>-click cycles downward through stacked layers.
+- <Kbd>⌘ A</Kbd> selects unlocked layers. <Kbd>⌘ D</Kbd> clears.
 
 ## Use the tools beside the selection
 
-A small toolbar appears beside whatever you select, or at the top of the page area on a phone. It has the changes people make most: font, size and color for text; replace, remove background and crop for pictures; fill for shapes; group for several layers. **…** opens the full layer menu. **Properties** keeps the precise controls.
+The toolbar beside the selection, above it on phones, offers text styling, photo replacement, background removal, cropping, shape fills or grouping. Choose **…** for all actions or **Properties** for exact values.
 
 ## Move, resize and rotate
 
-Drag a layer to move it, and drag its handles to resize or rotate it. Hold <Kbd>⇧</Kbd> while rotating to snap to 15° steps. Arrow keys nudge by 1 pixel, and <Kbd>⇧</Kbd> + arrow by 10. <Kbd>⌥</Kbd>-drag leaves the original in place and moves a copy.
+Drag layers to move or handles to resize and rotate. Hold <Kbd>⇧</Kbd> for 15° rotation steps. Arrow keys move 1 pixel or 10 with <Kbd>⇧</Kbd>. <Kbd>⌥</Kbd>-drag moves a copy.
 
-For exact values, open **Transform** in **Properties**: position, size with **Lock aspect ratio**, **Rotation**, **Flip X** and **Flip Y**.
-
-Layers snap to the page, other layers and guides while you drag. When a layer sits at the same distance from its neighbors, short lines mark the equal gaps. Hold <Kbd>⌘</Kbd> to skip snapping for one drag, or turn it off with **View → Snap objects**.
+Set position, locked proportions, rotation and horizontal or vertical flips under **Properties → Transform**. Layers snap to pages, layers and guides. Lines mark equal gaps. Hold <Kbd>⌘</Kbd> to bypass snapping once or disable **View → Snap objects**.
 
 ## Stack, group and align
 
-- **Order.** Drag rows in **Layers**, or use **Layer → Bring to front**, **Bring forward**, **Send backward** and **Send to back**.
-- **Group.** Select two or more layers and press <Kbd>⌘ G</Kbd> so they move and resize together. <Kbd>⇧ ⌘ G</Kbd> ungroups. Right-click a layer to move it into or out of a group.
-- **Align.** The align row at the top of **Properties** works on any selection. One layer aligns to the page; several align and distribute against each other.
+- Drag rows or use **Layer** to move forward, backward, to front or to back.
+- Group two or more with <Kbd>⌘ G</Kbd>. <Kbd>⇧ ⌘ G</Kbd> ungroups. Right-click to move layers into or out of groups.
+- **Properties** aligns one layer to the page or aligns and distributes multiple layers relative to each other.
 
 ## Lock and hide
 
-Hover a row in **Layers** to see its eye and lock icons.
-
-- **Hide** (the eye, or <Kbd>⇧ ⌘ H</Kbd>) takes a layer out of view and out of exports without deleting it.
-- **Lock** (the padlock, or <Kbd>⇧ ⌘ L</Kbd>) stops a layer from being selected on the canvas, moved or changed. Everything inside a locked group is locked too.
-
-Hidden and locked layers keep their icon showing. Lock the background photo before arranging text over it, so it stops grabbing clicks.
+Hover a row to reveal the eye and lock. Active icons stay visible. **Hide** (<Kbd>⇧ ⌘ H</Kbd>) excludes a layer from view and export. **Lock** (<Kbd>⇧ ⌘ L</Kbd>) prevents canvas selection and editing, including group contents. Lock backgrounds before placing text.
 
 <Screenshot
   src="/docs/assets/screenshots/image-layers-detail-light.webp"
@@ -67,20 +53,17 @@ Hidden and locked layers keep their icon showing. Lock the background photo befo
 
 ## Change the selected layer
 
-**Properties** shows the controls for what you selected. When you select layers of different types, it shows only what they share.
+Mixed selections show shared **Properties** only. All layers have opacity, names and [effects](/image-editor/color-and-effects#add-effects).
 
-- **Images:** **Fit** (Cover, Contain or Stretch), **Fill page**, [crop](/image-editor/color-and-effects#crop-an-image), quick looks and adjustments, and **AI edit image**.
-- **Shapes:** shape type, **Fill** or **No fill**, **Stroke** and **Stroke width**, and **Corner radius** on rectangles.
-- **Every layer:** opacity, a name under **Layer**, and [effects](/image-editor/color-and-effects#add-effects) such as shadows and masks.
+- Images offer Cover, Contain and Stretch under **Fit**, plus **Fill page**, [crop](/image-editor/color-and-effects#crop-an-image), looks, adjustments and **AI edit image**.
+- Shapes offer type, fill, stroke and width. Rectangles also offer corner radius.
 
-Right-click any layer for a menu with cut, copy, paste, duplicate, arrange, align, hide, lock, rename and delete. Every change can be undone with <Kbd>⌘ Z</Kbd>.
+Right-click for clipboard, ordering, alignment and other actions. <Kbd>⌘ Z</Kbd> undoes changes.
 
 <details>
 <summary>If a layer won't move or change</summary>
 
-- If clicks select the layer behind it, the layer is locked or hidden. Unlock or show it in **Layers**.
-- If the layer menu items are greyed out, hover them to see why. Arrange commands need an unlocked layer, and **Group** needs at least two.
-- A page holds up to 500 layers. Merge or delete some before adding more.
+Check visibility and locks. Hover disabled commands for reasons. At 500 layers per page, merge or delete some before adding more.
 
 </details>
 

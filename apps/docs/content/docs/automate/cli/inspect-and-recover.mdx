@@ -6,12 +6,10 @@ icon: SearchCheck
 
 <BeforeYouStart>
 
-- The CLI signed in, as in [Command-line interface](/automate/cli)
-- The post ID from the create command
+- A [signed-in CLI](/automate/cli)
+- The saved post ID
 
 </BeforeYouStart>
-
-Read the saved post after every write:
 
 ```sh
 openpost post view <post-id> --json
@@ -19,13 +17,13 @@ openpost post events <post-id> --json
 openpost jobs list --json
 ```
 
-`scheduled`, `publishing`, and a queued job are not final results. Check every account's variant. A failed one includes the network's error.
+Read each variant's status and network error. [Check pending or uncertain delivery](/automate/api/reliability#follow-background-jobs) before retrying.
 
 ## Retry one account
 
 <Steps>
   <Step title="Fix the reported problem.">
-    Reconnect the account or edit the post, depending on the error.
+    Reconnect the account or correct the post as the error directs.
   </Step>
   <Step title="Retry only the failed account.">
 
@@ -34,23 +32,19 @@ openpost post retry <post-id> <account-id>
 ```
 
   </Step>
-  <Step title="Read the post and its events again.">
-    A successful queue response does not mean the network accepted the post.
-  </Step>
+  <Step title="Read the post and its events again to confirm delivery." />
 </Steps>
 
-<Callout type="warning" title="Retry the account, not the whole post">
-  Publishing the post again can post twice to accounts that already succeeded.
-</Callout>
-
 ## Delete a post or one account's variant
+
+Choose one command. Neither removes published content from the network.
 
 ```sh
 openpost post delete <post-id>
 openpost post delete-variant <post-id> <account-id> --confirm
 ```
 
-`post delete` removes a draft or scheduled post and asks first. `delete-variant` permanently removes one saved account variant and needs `--confirm`. Published posts stay on the network.
+`post delete` asks before removing a draft or scheduled post. `delete-variant` permanently removes one saved variant and requires `--confirm`.
 
 ## Read and answer comments
 
@@ -59,7 +53,7 @@ openpost post comments <variant-id>
 openpost post reply-comment <comment-id> --body "Thanks for asking."
 ```
 
-`<variant-id>` is the `id` of an account's variant in `post view`. `hide-comment` and `delete-comment` (which needs `--confirm`) moderate a comment. To reply to the post itself, use `post reply <variant-id>`. See the [reference](/automate/cli/reference) for every flag.
+Find `<variant-id>` in `post view`. Use `post reply <variant-id>` to reply to the post itself. For moderation, see [`hide-comment` and `delete-comment`](/automate/cli/reference). Deletion requires `--confirm`.
 
 ## Check the instance
 
@@ -71,9 +65,11 @@ openpost provider readiness --json
 openpost instance diagnostics --json
 ```
 
-`doctor` checks local configuration only and never contacts the instance. `instance diagnostics` makes a support snapshot without secrets. Add `--deployment docker`, `--provider <key>`, or `--logs-file <path>` when they apply. The deployment value is free text. The flag help suggests `docker`, `binary`, `nixos`, `cloud`, or `other`.
+`doctor` works offline. `instance diagnostics` creates a support snapshot without secrets. Add `--provider <key>`, `--logs-file <path>` or `--deployment docker`. Deployment accepts free text, including `binary`, `nixos`, `cloud` or `other`.
 
 ## Read and answer Inbox activity
+
+Use IDs from `inbox list`. Commands return JSON. Continue with `--cursor` and the previous `next_cursor`. State changes affect the workspace. `mark-read` covers every matching page.
 
 ```sh
 openpost inbox list --kind mention --limit 50
@@ -84,14 +80,10 @@ openpost inbox state ITEM_ID --archived
 openpost inbox act REVIEW_ID --action reply --message 'Thanks for your feedback' --operation-id review-reply-20261024
 ```
 
-Replace `ACCOUNT_ID`, `ITEM_ID`, and `REVIEW_ID` with IDs from `inbox list`. The commands return JSON. Pass `--cursor` with the previous response's `next_cursor` to continue a list. `mark-read` affects every matching unread item across all pages, and state changes are shared by the workspace.
-
-<Callout type="warning" title="Reuse the operation ID only for the same reply">
-  If a reply is interrupted, send the same `--operation-id` with the same text. A new ID can post
-  the reply twice. `--action delete_reply` removes only your reply, never the customer's review.
+<Callout type="warning" title="A new operation ID can duplicate a reply">
+  After an interruption, reuse the same `--operation-id` and text. `--action delete_reply` removes
+  only your reply. Check [Inbox permissions and moderation](/guides/inbox).
 </Callout>
-
-See the [Inbox guide](/guides/inbox) for network permissions and moderation.
 
 ## Give the CLI to an AI agent
 
@@ -100,9 +92,7 @@ mkdir -p ~/.agents/skills/openpost-cli
 curl -fsSL https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz | tar -xz -C ~/.agents/skills/openpost-cli
 ```
 
-If your assistant reads skills from another folder, such as `~/.claude/skills`, use that path in both commands.
-
-The `openpost-cli` skill teaches an assistant with terminal access to check context, pick a command, and read the result. If the assistant supports MCP, [MCP](/mcp) connects it to OpenPost directly.
+For a different skills folder, replace both paths with yours, such as `~/.claude/skills`. [Verify the skill](/mcp/skills#install-the-skill) or [connect through MCP](/mcp).
 
 <WhatsNext>
   <Card

@@ -4,35 +4,23 @@ description: Learn which settings live in your environment and which you can cha
 icon: Settings2
 ---
 
-OpenPost reads environment variables before it opens the database. Instance admins can manage other server settings, including [Zernio publishing](#zernio-publishing), in **Settings → Instance → Configuration**.
-
 ## How configuration works
 
-Keep deployment settings in `.env` or your secret store. After changing `.env`, recreate the Docker Compose container to load the new values. A restart keeps the previous environment.
+Use `.env` or a secret store for deployment settings. Recreate the container after editing `.env` to load the changes.
 
 ```sh
 docker compose up -d --force-recreate openpost
 ```
 
-Most variables also accept a `_FILE` companion, such as `OPENPOST_JWT_SECRET_FILE=/run/secrets/openpost-jwt-secret`, which reads the value from a mounted file. A direct variable wins over its `_FILE` companion, so leave the direct one unset. `META_GRAPH_API_VERSION` and `LINKEDIN_API_VERSION` are read directly and have no `_FILE` form.
+Most variables accept a mounted file, for example `OPENPOST_JWT_SECRET_FILE=/run/secrets/openpost-jwt-secret`. Leave the direct variable unset or it takes precedence. `META_GRAPH_API_VERSION` and `LINKEDIN_API_VERSION` have no `_FILE` form.
 
-Settings in **Instance → Configuration** follow this order, highest first:
+For **Settings → Instance → Configuration**, OpenPost checks saved values first, then the environment, then defaults. For [provider apps](#provider-apps), the environment wins. OpenPost encrypts saved values with `OPENPOST_ENCRYPTION_KEY` and hides secrets after saving. Restart to apply pending changes. Choose **Use environment or default** to remove an override.
 
-1. A value saved in **Settings → Instance → Configuration**. It overrides the environment.
-2. The environment variable or its `_FILE` companion.
-3. The built-in default.
-
-Saved values are encrypted with `OPENPOST_ENCRYPTION_KEY`, and secrets are never shown again. A saved change shows as pending until you restart the server. Choose **Use environment or default** on a setting to remove its override. The variables in the tables further down are deployment-owned: set them in the environment only.
-
-<Callout type="note">
-  Hosted-only settings, such as billing, the signup waitlist and per-workspace X cost limits, exist
-  only on OpenPost Hosted (`OPENPOST_EDITION=cloud`). Leave `OPENPOST_EDITION` at its default,
-  `selfhost`.
-</Callout>
+Leave `OPENPOST_EDITION` at `selfhost`. Billing, the signup waitlist and per-workspace X cost limits require OpenPost Hosted (`OPENPOST_EDITION=cloud`).
 
 ## Settings you can change in the app
 
-The full list, with every variable, default and description, is in the [settings reference](/self-hosting/settings-reference). The groups are:
+See the [settings reference](/self-hosting/settings-reference) for each variable and default.
 
 | Group             | What it covers                                                                                                                                 |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,7 +44,7 @@ The full list, with every variable, default and description, is in the [settings
 | `OPENPOST_ALLOWED_PRIVATE_CIDRS` | Empty                         | Private networks that outbound requests may reach, such as `10.7.7.0/24`. See the warning below.                                                                                |
 | `OPENPOST_PORT`                  | `8080`                        | The port the server listens on.                                                                                                                                                 |
 
-Use HTTPS for a public instance, and make sure your proxy forwards the app, `/api/v1/` and `/media/`. Set these URLs before registering provider callbacks. Changing the app URL later means updating callbacks in each provider portal and reconnecting accounts. Follow [reverse proxy setup](/self-hosting/reverse-proxy) before exposing the instance, including the optional short-link host variables (`OPENPOST_LINK_SHARED_HOST`, `OPENPOST_LINK_CNAME`, `OPENPOST_LINK_COUNTRY_DB` and `OPENPOST_LINK_STOP_SHARED_ISSUANCE`). [Provider integrations](/self-hosting/integrations) lists each provider's callback.
+Set up [HTTPS and forwarding](/self-hosting/reverse-proxy) for the app, `/api/v1/` and `/media/` before [registering callbacks](/self-hosting/integrations#register-the-right-callback). If the app URL changes, update the callbacks and reconnect accounts. For `OPENPOST_LINK_SHARED_HOST`, `OPENPOST_LINK_CNAME`, `OPENPOST_LINK_COUNTRY_DB` and `OPENPOST_LINK_STOP_SHARED_ISSUANCE`, see [Serve short links](/self-hosting/reverse-proxy#serve-short-links).
 
 <Callout type="warning" title="Private networks are open to every user">
   OpenPost refuses outbound requests to private and local addresses, so a URL a user enters cannot
@@ -67,19 +55,20 @@ Use HTTPS for a public instance, and make sure your proxy forwards the app, `/ap
 
 ## Deployment secrets
 
-Generate each secret separately:
+For a new install, use the first value for `OPENPOST_JWT_SECRET` and the second for `OPENPOST_ENCRYPTION_KEY`.
 
 ```sh
 openssl rand -base64 32
 openssl rand -base64 32
 ```
 
-Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to the second. When you leave them unset or empty, OpenPost generates both on first start and stores them in `/data/secrets/instance.json` (readable only by the OpenPost user), then reuses them. Values you set win when they are strong; the file is never rewritten to match them. A value shorter than 32 characters or copied from a published example counts as weak: OpenPost replaces it with a generated one and ignores it from then on (see [weak secrets from v7](/self-hosting/upgrade-to-v8#weak-secrets-from-v7)). OpenPost refuses to generate a new encryption key for a database whose data it cannot read, and refuses a generated key that does not match the key the database recorded. Set them explicitly when you migrate from v7 and keep the values you already use.
+OpenPost generates missing or weak secrets on first start and reuses them from `/data/secrets/instance.json`. Only the OpenPost user can read it. Strong environment values take precedence without updating the file. Values under 32 characters and published examples count as weak.
+
+For [v7 upgrades](/self-hosting/upgrade-to-v8#weak-secrets-from-v7), set the original values explicitly. OpenPost refuses to generate a replacement key for unreadable data or use a generated key that differs from the database record.
 
 <Callout type="warning" title="Keep both secrets stable">
-  Back up both secrets with your data and keep them the same across restarts and restores. Losing
-  the encryption key makes saved provider credentials, settings and other encrypted data unreadable.
-  Changing the JWT secret signs everyone out.
+  Back up both values with your data. Losing the encryption key makes accounts and settings
+  unreadable and blocks restores. Changing the JWT secret signs everyone out.
 </Callout>
 
 | Variable                             | Default            | Effect                                                                                                                                                  |
@@ -92,13 +81,13 @@ Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to th
 | `OPENPOST_PROXY_AUTH_SECRET`         | Empty              | Turns on [trusted proxy sign-in](/self-hosting/sso). At least 32 characters; self-hosted only.                                                          |
 | `OPENPOST_PROXY_AUTH_WORKSPACE_NAME` | `My Workspace`     | The name of the workspace created for each person who arrives through the proxy.                                                                        |
 
-A key file that is unreadable or empty stops start-up instead of falling back to another key. To rotate the encryption key, follow the [key rotation procedure](https://github.com/getopenpost/openpost/blob/main/docs/operations/encryption-key-rotation.md). It ends with the `openpost rotate-encryption-key` command, run with all web and worker processes stopped. Take a tested backup first.
+An empty or unreadable key file stops startup. Before [rotating the encryption key](https://github.com/getopenpost/openpost/blob/main/docs/operations/encryption-key-rotation.md), test your backup. Stop all web and worker processes before running `openpost rotate-encryption-key`.
 
-Public registration closes after the first account on a self-hosted instance, so the first administrator can always sign up. Set `OPENPOST_DISABLE_REGISTRATIONS=false` to keep it open; an empty value counts as unset. Invitations keep working, and so do accounts that your [single sign-on](/self-hosting/sso) provider creates at first sign-in, unless you set `true` explicitly.
+Registration closes after the first account. Set `OPENPOST_DISABLE_REGISTRATIONS=false` to keep it open. An empty value uses the default. Invitations still work. [Single sign-on](/self-hosting/sso) can create accounts at first sign-in unless you explicitly set `true`.
 
 ## Storage
 
-The [Compose setup](/self-hosting) stores the bundled PostgreSQL in `/data/postgres` and media in `/data/media` under its `./data` bind mount. The repository's `docker-compose.yml` and platform recipes use an `openpost_data` named volume for the same paths. Back up the storage your deployment actually uses. Do not persist only the database, because published media and draft attachments live in the media directory. Back up the database, media, Compose file and secrets as one [restore set](/self-hosting/maintenance). A release binary has no bundled database and needs `OPENPOST_DATABASE_URL`. Use `postgres://user:password@host:5432/database` and percent-encode special characters in the password; add `?sslmode=require` for TLS. The database needs the `citext`, `pg_trgm` and `unaccent` extensions, which its owner can create.
+The [install guide](/self-hosting) mounts `./data` at `/data`. The repository Compose file and platform recipes use the `openpost_data` volume. [Back up](/self-hosting/maintenance) the database, media, deployment files and secrets together.
 
 | Variable                        | Default                | Effect                                                                                                                            |
 | ------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -114,37 +103,66 @@ The [Compose setup](/self-hosting) stores the bundled PostgreSQL in `/data/postg
 | `OPENPOST_S3_PUBLIC_BASE_URL`   | Empty                  | The public base URL providers use to fetch media.                                                                                 |
 | `OPENPOST_S3_FORCE_PATH_STYLE`  | `false`                | Set `true` only if your object store needs path-style addressing.                                                                 |
 
-Migrate existing data before changing storage backends, because changing a setting does not move files or database records. `openpost check-config` validates your environment and prints the edition and drivers it found.
+Changing storage settings does not move data. Migrate files and records first. Run `openpost check-config` to validate the environment and see the edition and drivers.
+
+### External PostgreSQL
+
+Create an empty PostgreSQL 17 database. Its owner must be able to create `citext`, `pg_trgm` and `unaccent`. Set `OPENPOST_DATABASE_URL` to `postgres://user:password@host:5432/database`, percent-encoding special characters in the password. Add `?sslmode=require` for TLS. Release binaries require `OPENPOST_DATABASE_URL`. [Back up the database separately](/self-hosting/maintenance#back-up-external-postgresql-or-s3-storage) with `pg_dump`.
+
+<details>
+<summary>Run PostgreSQL as a separate Compose service</summary>
+
+Use this Compose file to wait for PostgreSQL to pass its health check before OpenPost starts.
+
+```yaml
+services:
+  openpost:
+    image: ghcr.io/getopenpost/openpost:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      OPENPOST_DATABASE_URL: postgres://openpost:${POSTGRES_PASSWORD}@postgres:5432/openpost
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: openpost
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: openpost
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openpost -d openpost"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+```
+
+Add a password to `.env` before starting Compose. A hex password needs no [URL escaping](/self-hosting/maintenance#the-database-url-is-rejected).
+
+```sh
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+```
+
+</details>
 
 ## Provider apps
 
-A provider app is the developer app that identifies your OpenPost instance to a social network. Follow [social integration setup](/self-hosting/integrations) for each network's credentials, callbacks and readiness records. You can supply the apps three ways. Environment-defined apps win over saved ones, and appear read-only in the app.
+[Save provider credentials](/self-hosting/integrations#save-your-provider-credentials) in Settings, `OPENPOST_PROVIDER_APPS` or `OPENPOST_PROVIDER_APPS_FILE`. Environment apps take precedence. Check the [callback format](/self-hosting/integrations#register-the-right-callback) and the network's guide for required fields.
 
-<Tabs group="provider-apps">
-  <Tab title="Settings form">
+Existing installations can keep these legacy variables.
 
-Sign in as the instance administrator, open **Settings → Instance → Configuration → Provider apps**, choose the provider, and enter its client ID, client secret and redirect URI. Save, then restart OpenPost. The form covers X, LinkedIn, Threads, Facebook Pages, Instagram (including direct login), YouTube, TikTok and Mastodon. Mastodon also needs the instance URL. Saved secrets are encrypted.
-
-  </Tab>
-  <Tab title="Environment JSON">
-
-Set `OPENPOST_PROVIDER_APPS`, or `OPENPOST_PROVIDER_APPS_FILE` with a mounted file, to a JSON array. For Compose with `env_file: .env`, put it on one line:
-
-```dotenv
-OPENPOST_PROVIDER_APPS='[{"provider":"linkedin","client_id":"YOUR_CLIENT_ID","client_secret":"YOUR_CLIENT_SECRET","redirect_uri":"https://post.example.com/api/v1/accounts/linkedin/callback"}]'
-```
-
-Replace the example values, and append other providers to the same array so one entry never replaces another. Use this method for Pinterest, Telegram, Google Business and Discord bot credentials, which the form does not offer. Keep `.env` private and out of Git.
-
-  </Tab>
-  <Tab title="Legacy variables">
-
-Older installs can keep `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_OAUTH2_CLIENT_ID`, `X_OAUTH2_CLIENT_SECRET` and `X_REDIRECT_URI` (aliases `TWITTER_*` for the OAuth 1.0a pair), `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and `LINKEDIN_REDIRECT_URI`, `THREADS_CLIENT_ID`, `THREADS_CLIENT_SECRET` and `THREADS_REDIRECT_URI`, and the JSON arrays `MASTODON_SERVERS` and `PIXELFED_SERVERS`. New installs should use the JSON array instead.
-
-  </Tab>
-</Tabs>
-
-When `redirect_uri` is omitted, OpenPost derives `OPENPOST_APP_URL` plus `/api/v1/accounts/PROVIDER/callback`. Mastodon and Pixelfed default to the out-of-band address `urn:ietf:wg:oauth:2.0:oob` (`MASTODON_REDIRECT_URI`). Bluesky, dev/null, PeerTube, Lemmy, PieFed and Discord webhooks need no app. Bluesky passwords and Discord webhook URLs belong in the workspace connection dialog, not here.
+- X uses `X_CLIENT_ID`, `X_CLIENT_SECRET` (also `TWITTER_*` for OAuth 1.0a), `X_OAUTH2_CLIENT_ID`, `X_OAUTH2_CLIENT_SECRET` and `X_REDIRECT_URI`.
+- LinkedIn uses `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and `LINKEDIN_REDIRECT_URI`.
+- Threads uses `THREADS_CLIENT_ID`, `THREADS_CLIENT_SECRET` and `THREADS_REDIRECT_URI`.
+- Mastodon and Pixelfed accept `MASTODON_SERVERS` and `PIXELFED_SERVERS` JSON arrays. `MASTODON_REDIRECT_URI` defaults to `urn:ietf:wg:oauth:2.0:oob`.
 
 | Variable                                   | Default                     | Effect                                                                                                                                                                                      |
 | ------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -167,7 +185,7 @@ Keep Zernio keys out of `OPENPOST_PROVIDER_APPS`.
 
 ## MCP tools
 
-The MCP endpoint lists every operation directly by default. Set `OPENPOST_MCP_MODE=search` to make `/mcp` use the compact search, query and execute surface, or `OPENPOST_MCP_MODE=both` to advertise both. The separate `/mcp/code` endpoint is always compact and needs no change. See [MCP endpoints and tools](/mcp/mcp-guide#choose-an-endpoint) before changing the default.
+`OPENPOST_MCP_MODE` controls `/mcp`. Keep `direct` (default), or set `OPENPOST_MCP_MODE=search` or `OPENPOST_MCP_MODE=both`. See [MCP modes and `/mcp/code`](/mcp/mcp-guide#self-hosted-tool-mode).
 
 ## Other deployment variables
 

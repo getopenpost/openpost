@@ -4,65 +4,45 @@ description: Edit with the built-in Assistant, generate voiceovers and music, se
 icon: Sparkles
 ---
 
-Most models run on your device, show their download size up front, and can be cancelled or removed anytime.
-
 ## Edit with the built-in Assistant
 
-On the Video Editor's start page, write what you want under **Describe what you want to make**. A new project opens in a fitting size and the Assistant starts on it.
+On the start page, **Describe what you want to make** opens a suitably sized project and starts the Assistant. In a project, choose **Assistant** beside the preview. Try "Cut the silences and add bold vertical captions" or "Add a lower third at 0:04 with my name and title."
 
-In an open project, select **Assistant** in the top right of the header. The chat opens beside the preview, and the editor stays usable. Ask for concrete jobs, such as:
+- Say "here" for the playhead or "this" for the selection. Remove the selection chip to address the whole project.
+- Paste, attach or drop images, video or audio into project media. Type `/` for suggestions or <Kbd>↑</Kbd> in an empty box for the previous request.
+- Select a completed step to inspect it. **Stop** keeps finished steps. **Undo** or <Kbd>⌘</Kbd>+<Kbd>Z</Kbd> reverses one request after you undo any later edits.
 
-- "Cut the silences and add bold vertical captions."
-- "Apply a warm look to the three talking clips and duck the music under my voice."
-- "Add a lower third at 0:04 with my name and title, sliding in with Overshoot."
-- "Reframe this talk for 9:16 Shorts with a blurred background."
-
-- **Say "this" or "here".** The Assistant knows what is selected and where the playhead is. The selection shows as a chip above the box. Remove the chip to talk about the whole project.
-- **Add files.** Attach, paste or drop pictures, video or sound. They are added to the project's media.
-- **Type /** for ideas that fit the selection. <Kbd>↑</Kbd> in an empty box brings back your last request.
-- **Check each step.** Changes appear under your request as they happen. Select one to go to its place in the editor.
-- **Undo** takes back everything one request changed. If you edited after it, undo your own edit first. <Kbd>⌘</Kbd>+<Kbd>Z</Kbd> works too.
-- **Stop** ends a request at once and keeps the finished steps.
-
-The Assistant asks before it removes more than half of the video. Its conversation stays in this browser tab, also after a reload. To start over, open **More options** and choose **New conversation**. Your saved rules and styles are there under **Preferences**.
-
-When an external MCP agent is connected to your open project, the header status chip shows that the agent is attached. See [Video editing with MCP](/mcp/mcp-guide/video-editing).
+The Assistant asks before removing more than half the video. Conversation history survives reloads in this tab. Choose **More options → New conversation** to reset it. Find rules and styles in **Preferences**. The header shows [connected MCP agents](/mcp/mcp-guide/video-editing).
 
 ## Leave notes for your agent
 
-Watch the video and write down what should change, instead of describing times and places in a chat.
-
 <Steps>
-  <Step title="Add a note.">
-    Press <Kbd>N</Kbd> where something should change and write it. Select **Circle a part** to click
-    a spot or drag a box on the picture.
+  <Step title="Add a note where the video needs a change.">
+    Press <Kbd>N</Kbd> and describe the edit. **Circle a part** marks a point or box.
   </Step>
-  <Step title="Tell your agent.">
-    A connected agent that asked for your approval reads the notes when you answer. Otherwise, ask
-    it or the Assistant to follow your notes.
+  <Step title="Ask the Assistant or agent to follow your notes.">
+    Agents awaiting approval read them when you answer **Approve** or **Ask for changes** in
+    **Notes**.
   </Step>
-  <Step title="Check the answers.">
-    Each note shows what was changed and is marked done. Reply or reopen it if it is not right yet.
-  </Step>
+  <Step title="Check completed notes.">Read what changed, reply or reopen.</Step>
 </Steps>
 
-When an agent asks for approval, **Notes** shows its question with **Approve** and **Ask for changes**. A note follows its moment when you cut or move clips. Notes are saved with the project and never appear in the exported video.
+Notes follow clips through cuts and moves. They save with the project and stay out of exports.
 
 ## Generate voiceovers and music
 
-Open **Media > Generate** on the left rail to create audio right inside your project:
+Open **Media → Generate**.
 
-- **Voiceover**: type a script (or select **Create voice** on any text clip in the inspector), pick a voice, and generate a narration clip directly into your project media. The panel shows the voice model size before the first download.
-- **Music**: describe a mood or background track (for example, "calm lo-fi beat for a product demo"), choose a length, and generate a royalty-free track locally. Because the music model is larger than 500 MB, the panel asks you to confirm before downloading it.
+- For **Voiceover**, enter a script or choose **Create voice** on a text clip. Pick a voice and generate narration in project media. Check the download size first.
+- For **Music**, describe the mood and set a length. Generation runs locally. Confirm the model download of over 500 MB.
 
 ## Search inside footage and find clips
 
-- **Media > Scenes**: run **Analyze missing** to index your footage on-device, then search by keyword, by meaning (**Semantic**), or by color (**Find a similar palette**). See [Import and organize media](/video-editor/media#find-a-moment-with-scenes).
-- **Find clips…**: open any long recording's card menu (**…**) and choose **Find clips…** to let AI read the transcript and suggest up to three standalone short clips, optionally focused on a topic you type.
+[Scenes](/video-editor/media#find-a-moment-with-scenes) searches local footage by keyword, meaning or color. [Find clips…](/video-editor/media#pull-clips-from-a-long-recording) suggests up to three excerpts from a transcript, optionally by topic.
 
 ## Enhance clips from the context menu
 
-Right-click a clip on the timeline (or open **Enhance** on a media card) for targeted enhancements:
+Right-click a timeline clip or open **Enhance** on a media card.
 
 | Action                      | What it does                                                                              |
 | --------------------------- | ----------------------------------------------------------------------------------------- |
@@ -75,13 +55,12 @@ Right-click a clip on the timeline (or open **Enhance** on a media card) for tar
 
 ## Manage downloaded models
 
-Open **Help > Editor settings** (<Kbd>⌘</Kbd>+<Kbd>,</Kbd>) and select **Models** to see every AI model cached on this device, its exact size, the total space used, and a **Remove** button for any model you no longer need.
+Open **Help → Editor settings** with <Kbd>⌘</Kbd>+<Kbd>,</Kbd> and select **Models**. Check individual and total sizes or choose **Remove**.
 
 ## If something goes wrong
 
-- **If a download is running in the background,** click the save status chip in the header to check progress or cancel it.
-- **If Assistant is unavailable,** its panel says why: your plan, your access, or a server without an AI provider. You can also [connect your own AI app](/mcp/mcp-guide/video-editing). Local tools (speech, voice, music, scenes, and clip enhancements) still work on your device without server AI.
-- **If a local model runs slowly,** close other heavy tabs or pick a smaller model in **Model and language** (for speech) or **Editor settings > Models**.
+- Check or cancel downloads from the header save status. For slow performance, close busy tabs or choose a smaller model under **Model and language** for speech or **Editor settings → Models**.
+- Check the Assistant panel for plan, access or server restrictions. Local speech, voice, music, scenes and enhancements work without server AI. You can also [connect your own AI app](/mcp/mcp-guide/video-editing).
 
 <WhatsNext>
   <Card

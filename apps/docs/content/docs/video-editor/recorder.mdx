@@ -4,62 +4,52 @@ description: Capture screen, camera, and microphone as separate synchronized tra
 icon: Video
 ---
 
-Recorder captures your screen, webcam and microphone as separate synchronized tracks, so you can reposition the camera bubble, crop the screen or clean up mic audio afterward.
-
 ## Start a recording
 
-You can launch Recorder in two ways:
-
-- **Inside a Video Editor project**: open the project menu and choose **Record**, or choose **More ways to add media > Record** in the **Media** panel. When you finish, the synchronized recording lands in your project media and **onto the timeline automatically** as one undoable step.
-- **Standalone**: open [Recorder](https://app.openpo.st/record) directly when you want to capture first. Stopping saves the recording to OpenPost as a video project, or downloads each track if you choose **This device** under **More options**.
+- In a project, choose **Record** in the project menu or **Media → More ways to add media → Record**. Synchronized tracks join project media and the timeline in one undoable step.
+- Open [Recorder](https://app.openpo.st/record) separately to save a new OpenPost project. Choose **More options → This device** to download each track instead.
 
 ## Configure sources and capture
 
 <Steps>
-  <Step title="Pick what to capture.">
-    Enable any combination of **Screen** (full screen, window, or browser tab with optional system
-    audio), **Camera**, and **Microphone**. On the Recorder page, **Choose what to share** shows
-    your screen before you start, next to your camera and a live microphone level.
+  <Step title="Choose Screen, Camera, Microphone or a combination.">
+    Share a screen, window or tab with optional system audio. In Recorder, **Choose what to share**
+    previews the screen beside your camera and microphone level.
   </Step>
-  <Step title="Choose quality and countdown.">
-    Set your resolution, frame rate and countdown. The countdown is 3 seconds unless you change it,
-    enough to switch windows.
+  <Step title="Set resolution, frame rate and countdown.">
+    The default countdown is three seconds.
   </Step>
-  <Step title="Record and monitor.">
-    Click **Start recording** and approve your browser's screen, camera, or microphone prompt.
-    During capture, Recorder shows elapsed time, recording size and a live microphone meter. The
-    Recorder page also keeps the time in its browser tab title.
+  <Step title="Choose Start recording and approve browser prompts.">
+    Monitor elapsed time, size and microphone level. The Recorder tab title also shows elapsed time.
   </Step>
-  <Step title="Stop and edit.">
-    Click **Stop and save**, or your browser's own **Stop sharing** button. In Video Editor, your
-    screen, camera, and mic tracks appear on the timeline synced and ready to trim,
-    picture-in-picture, or transcribe. On a finished standalone recording, choose **Hide an area**
-    to blur, pixelate, or cover a region on a time range before downloading or opening it in the
-    Video Editor. Hiding changes the exported video; the original recording stays unchanged.
+  <Step title="Choose Stop and save or the browser's Stop sharing.">
+    In Video Editor, trim, reposition or transcribe the synchronized tracks. For a standalone take,
+    use **Hide an area** to blur, pixelate or cover a region over time before downloading or
+    editing. The original still shows that area.
   </Step>
 </Steps>
 
 ## Follow clicks and speed up quiet parts
 
-Select a screen recording, open the **Zoom** section in the inspector, then select **Zoom on clicks**. You can also press <Kbd>⌘</Kbd>+<Kbd>K</Kbd> and type “zoom”. OpenPost finds the clicks, the typing, and the places that change, and adds a zoom for each. Close clicks share one zoom, and the picture holds still while someone types.
+Select a screen recording and choose **Zoom → Zoom on clicks** or press <Kbd>⌘</Kbd>+<Kbd>K</Kbd> and type "zoom". Nearby clicks share one zoom. The picture holds while typing.
 
-You can move, resize, or delete each zoom on the timeline. Select one and press <Kbd>Delete</Kbd> to remove it; the recording stays. Check them after a recording of another tab, window, or whole screen, because OpenPost reads those clicks from the picture and can miss one. When you record the OpenPost tab itself in Chrome or Edge, Recorder saves the exact clicks.
+Check detected clicks and visual changes. Chrome and Edge save exact clicks when recording the OpenPost tab itself. Other captures rely on the picture and may miss clicks. Move or resize zooms on the timeline. <Kbd>Delete</Kbd> removes a selected zoom and keeps the recording.
 
-Select **Speed up quiet parts** to play the parts where nothing moves and nobody talks at four times the speed. Later clips move up to close the gap, and a small **4×** sign shows over each fast part.
+**Speed up quiet parts** marks still, speechless sections **4×** and moves later clips to close gaps.
 
 ## Built-in crash safety
 
-Recorder writes chunks continuously to local scratch storage as you talk and stops automatically before disk space runs out. If a browser tab crashes, a camera disconnects, or a capture stream fails mid-take, every track already written stays recoverable so you do not lose the recording.
+Recorder continuously saves local chunks and stops before disk space runs out. After a tab crash, camera disconnect or stream failure, previously written tracks remain recoverable.
 
 ## Record a quick voiceover instead
 
-If you already have visuals on the timeline and only need narration, use the **Record voiceover** button under the Video Editor preview instead of opening the full Recorder. See [Mix audio](/video-editor/audio#record-a-voiceover).
+For narration over existing footage, [record a voiceover](/video-editor/audio#record-a-voiceover) below the preview.
 
 ## If something goes wrong
 
-- **If system audio is missing from a screen capture,** share a browser tab or full screen and tick **Share audio** in your browser's picker. Available audio capture options depend on your browser and operating system.
-- **If the browser blocks camera or microphone access,** follow the note under that device, then choose **Try again**. It names the setting to change in your browser or operating system.
-- **If free space gets low mid-recording,** stop and clear old scratch files or switch to a lower resolution before starting the next take.
+- For missing system audio, share a tab or full screen and check **Share audio** if your browser and operating system support it.
+- For blocked devices, follow the browser or system instructions below the device and choose **Try again**.
+- For low space, stop and clear old scratch files or reduce resolution before the next take.
 
 <WhatsNext>
   <Card

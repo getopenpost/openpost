@@ -4,20 +4,14 @@ description: Publish to TikTok with Login Kit and the Content Posting API, or us
 icon: tiktok
 ---
 
-<Callout type="tip" title="Skip the developer setup">
-  Publish an MP4 without setting up a TikTok developer app. [Connect through
-  Zernio](#connect-through-zernio).
-</Callout>
-
 ## Use TikTok Login Kit
 
-OpenPost connects a TikTok account through Login Kit. Direct Post publishes through TikTok's Content Posting API. Upload sends a video to the creator's TikTok inbox for completion there.
+**Direct Post** publishes through TikTok's Content Posting API. **Upload** sends a video to the creator's TikTok inbox to finish there.
 
 ### What you need
 
 <BeforeYouStart>
 
-- `OPENPOST_APP_URL` set to your instance's public HTTPS origin
 - `OPENPOST_MEDIA_URL` set to a public HTTPS media address that TikTok can fetch. For URL-based publishing, verify its domain or URL prefix in TikTok's developer portal
 - A [TikTok for Developers](https://developers.tiktok.com/) account and a TikTok account for testing. App review and Content Posting API access are separate from OAuth setup
 
@@ -25,12 +19,10 @@ OpenPost connects a TikTok account through Login Kit. Direct Post publishes thro
 
 <Callout type="warning" title="Check Direct Post eligibility first">
   TikTok's [Content Sharing
-  Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/) require Direct Post
-  apps to serve a broad audience. An app used only to publish to accounts you or your team manage is
-  not eligible for approval. A self-hosted app can qualify if its actual intended use meets TikTok's
-  requirements, since self-hosting alone does not decide eligibility. Unaudited Direct Post apps can
-  publish only with `SELF_ONLY` visibility, and their posting accounts must be private. Upload has
-  separate product and scope requirements.
+  Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/) require a broad
+  audience. Self-hosted apps can qualify, but tools used only for accounts you or your team manage
+  are ineligible. Unaudited Direct Post apps require private accounts and `SELF_ONLY` visibility.
+  Upload has separate product and scope requirements.
 </Callout>
 
 ### Configure the TikTok app
@@ -40,7 +32,7 @@ OpenPost connects a TikTok account through Login Kit. Direct Post publishes thro
     In [TikTok for Developers](https://developers.tiktok.com/apps/), create an app and add **Login Kit** and **Content Posting API**. TikTok calls the app's client ID a **Client Key**.
   </Step>
   <Step title="Register the redirect URI.">
-    In Login Kit, add this **Redirect URI**, using your own domain:
+    In Login Kit, [register this Redirect URI](/self-hosting/integrations#register-the-right-callback) with your `OPENPOST_APP_URL` origin.
 
 ```text
 https://post.example.com/api/v1/accounts/tiktok/callback
@@ -48,13 +40,16 @@ https://post.example.com/api/v1/accounts/tiktok/callback
 
   </Step>
   <Step title="Enable the posting modes you need.">
-    OpenPost requests `user.info.basic`, `video.publish` for Direct Post, and `video.upload` for inbox upload. Verify ownership of the media domain or URL prefix in the portal.
+    OpenPost requests `user.info.basic`, `video.publish` for Direct Post and `video.upload` for Upload. To drop one scope, disable its mode.
 
-    To use only one posting mode, turn the other off so OpenPost stops requesting its scope. Set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` to drop `video.upload` and offer only Direct Post, or `OPENPOST_DISABLE_TIKTOK_DIRECT_POST=true` to drop `video.publish` and offer only Upload. At least one mode must stay on. The composer then shows only the enabled mode, and posts saved with a turned-off mode can't be scheduled or published until you switch them. Reconnect existing TikTok accounts after changing the scopes.
+    - For Direct Post only, set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true`.
+    - For Upload only, set `OPENPOST_DISABLE_TIKTOK_DIRECT_POST=true`.
+
+    Keep at least one mode enabled. Reconnect after scope changes. The composer hides disabled modes. Switch any saved posts using them before scheduling or publishing.
 
   </Step>
   <Step title="Decide on the Display API scopes.">
-    For usernames, analytics and public video ID reconciliation, obtain `user.info.profile`, `user.info.stats` and `video.list`. Without approval, set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` so OpenPost requests only `user.info.basic` and the scopes of your enabled posting modes. Basic identity, including display name and avatar, still works.
+    Usernames, analytics and matching public video IDs require `user.info.profile`, `user.info.stats` and `video.list`. Without approval, set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` to request only basic identity and posting scopes. Display names and avatars still work.
   </Step>
   <Step title="Submit for review and copy the credentials.">
     Submit the app and its scopes where TikTok requires it. Copy the **Client Key** and **Client Secret** from the app settings.
@@ -65,25 +60,15 @@ TikTok documents [app registration](https://developers.tiktok.com/docs/en/gettin
 
 ### Save the credentials in OpenPost
 
-In **Settings → Instance → Configuration → Provider apps**, choose **TikTok** and enter the Client Key as the client ID and the Client Secret as the client secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "tiktok"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/tiktok/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
+[Save the TikTok credentials](/self-hosting/integrations#save-your-provider-credentials) using **Client Key** for `client_id` and **Client Secret** for `client_secret`. In `OPENPOST_PROVIDER_APPS`, use `"provider": "tiktok"` and the registered `redirect_uri`.
 
 ### Connect and test
 
-<Steps>
-  <Step title="Open Accounts and choose TikTok.">Grant the requested permissions.</Step>
-  <Step title="Post one video.">
-    Choose **Direct Post** to publish, or **Upload** to finish the video in TikTok. Confirm the
-    result in OpenPost and in the TikTok account.
-  </Step>
-  <Step title="Test photo posts separately.">
-    Only if your app has photo-post access. Photo posts use public HTTPS media URLs. An unaudited
-    TikTok client restricts Direct Post visibility to private even after a successful connection.
-  </Step>
-</Steps>
+In **Accounts**, choose **TikTok** and grant access. Test one video with **Direct Post** or **Upload** and check the result in OpenPost and TikTok. Test photos separately if your app has photo-post access. They need public HTTPS media URLs.
 
 ### Record the Direct Post audit demo
 
-TikTok's audit reviews a recorded demo of your posting flow against the Required UX Implementation section of the [Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/). The OpenPost composer covers that section for Direct Post:
+Record one continuous demo from sign-in through publishing. Show how the composer meets TikTok's [Required UX Implementation guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/).
 
 - The TikTok destination shows the creator's nickname from TikTok.
 - **Who can view this post** lists only the choices TikTok offers the creator, with no default.
@@ -94,7 +79,7 @@ TikTok's audit reviews a recorded demo of your posting flow against the Required
 - After posting, the composer says TikTok can take a few minutes to process the post.
 - When TikTok won't accept more posts from the creator, the destination asks them to try again later.
 
-Record one continuous demo that connects an account, completes these settings and publishes. If your app requests both `video.publish` and `video.upload`, show Upload as well, including the post arriving in the TikTok inbox. To leave Upload out of the review, set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` and reconnect before recording, so the demo requests only the scopes you submit.
+If you request both `video.publish` and `video.upload`, show Upload too, including the video arriving in the TikTok inbox. To omit Upload, set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` and reconnect before recording.
 
 ### Troubleshoot
 
@@ -104,11 +89,11 @@ TikTok limits how many posts each creator can make through the API, and how many
 
 #### OAuth fails
 
-Compare the Login Kit redirect URI with your saved `redirect_uri` and `OPENPOST_APP_URL` exactly. Check app status and requested scopes.
+Check app status, requested scopes and the [Login Kit redirect URI](/self-hosting/integrations/troubleshooting#the-callback-url-is-rejected).
 
 #### TikTok cannot fetch media
 
-Open a specific uploaded file URL under `OPENPOST_MEDIA_URL` from outside your network. Confirm HTTPS, and check that the URL falls under the verified domain or prefix.
+[Test the file URL](/self-hosting/integrations/troubleshooting#media-cannot-be-downloaded) under `OPENPOST_MEDIA_URL`. It must match TikTok's verified domain or URL prefix.
 
 #### Posting is denied or private
 
@@ -116,27 +101,4 @@ Check Content Posting API product access, the approved `video.publish` or `video
 
 ## Connect through Zernio
 
-In **Accounts**, choose **Connect** for TikTok, then **Continue with Zernio**. Sign in to TikTok. In the composer, add one MP4, choose the audience, review the video and confirm permission to publish.
-
-If the option is missing, ask your instance admin to [enable TikTok for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
-
-<WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/configuration#provider-apps"
-    title="Provider apps"
-    description="Save credentials and see which method wins."
-    icon="Settings2"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
-</WhatsNext>
+[Connect TikTok through Zernio](/self-hosting/integrations/zernio#connect-an-account) for one MP4 or a photo post with up to 35 images. Choose the audience, review the post and confirm permission to publish.

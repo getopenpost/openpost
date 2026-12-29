@@ -4,69 +4,50 @@ description: Read and answer comments, mentions, and Google reviews from every c
 icon: Inbox
 ---
 
-**Inbox** lists comments, mentions, and reviews from every connected account so you can answer them in one place. Direct messages have their own tab; see [Messages](/guides/messages).
-
 <BeforeYouStart>
 
-- **Inbox activity** turned on for each account you want to hear from. Open **Accounts**, then the account's **⋯ → Account details → Optional features**. See [Connect accounts](/guides/accounts#choose-what-openpost-may-do).
+- Enable [Inbox activity](/guides/accounts#choose-what-openpost-may-do) in **Accounts → ⋯ → Account details → Optional features**.
 
 </BeforeYouStart>
 
-On direct connections you can hide replies on X and like or unlike Bluesky replies. [Zernio](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) can also collect comments, Facebook reviews and Google Business reviews. The available actions depend on your permissions.
+Direct connections let you hide X replies and like or unlike Bluesky replies. [Zernio](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) can collect comments and Facebook and Google Business reviews. Actions depend on permissions.
 
 ## Find what needs an answer
 
-Open **Inbox** in the sidebar. The tabs split the work:
+**Public** combines **Comments**, **Mentions** and **Reviews**. **Incoming mention** marks tags on others' posts. Separate tabs open [Messages](/guides/messages) and [Regulars](#find-your-regulars).
 
-- **Public** shows comments, mentions, and reviews together. A mention of your account in someone else's post is marked **Incoming mention**.
-- **Comments** shows replies to your posts.
-- **Mentions** shows posts that tag your Bluesky, Mastodon or Threads account.
-- **Messages** opens [direct messages](/guides/messages).
-- **Reviews** shows Google Business reviews.
-- **Regulars** shows [the people who write most often](#find-your-regulars) on Bluesky, Mastodon and the other fediverse networks. It appears once you connect one.
+Switch **Unread** to **All** for read items. **Search inbox** matches text, names and handles. Filter by network, account or post. Comments share a post heading but keep each account's replies and original link where available.
 
-Inbox opens on **Unread**. Select **All** to include read items. Flag a comment, mention or review and choose **Follow-up** to return to it even after marking it as read. Comments on the same OpenPost post share a heading. Each account keeps its own replies and link to the original post when available. **Search inbox** matches the text and the author's name or handle. **Filters** narrows by **Network**, **Account**, or **Post**, and **Archived** shows what you archived.
-
-Read state is shared: when a teammate reads a comment, it is read for you too. **Mark all matching read** marks everything that matches your current filters, including items not loaded yet.
+Read status is shared. **Mark all read** covers everything matching your filters, including items you haven't loaded yet.
 
 ## See who you are answering
 
-This works on Bluesky, Mastodon, Pixelfed, PeerTube, Lemmy and PieFed. Facebook, Instagram, Threads, LinkedIn and TikTok do not allow an app to keep records about a person, so OpenPost leaves them out, along with networks whose rules do not clearly allow it.
+Conversation history covers Bluesky, Mastodon, Pixelfed, PeerTube, Lemmy and PieFed. Networks that restrict personal records or lack clear permission are excluded, including Facebook, Instagram, Threads, LinkedIn and TikTok.
 
-A line under the person's name says what you already know: how many comments and messages they sent, since when, and when you last answered. **First time here** marks someone who never wrote to this account before. When there is nothing to say, the line stays away.
+Below the name, look for **First time here** or counts, dates and your last answer. Select that line or press <Kbd>H</Kbd> for newest first. Counts include only collected activity on that network and exclude messages you cannot access.
 
-Choose the line, or press <Kbd>H</Kbd>, to see your history with them, newest first. Choose an entry to open it. On a wide screen the history stays beside the conversation while you go through the list.
-
-**Add a note** keeps one line about the person, such as an order or a preference. Everyone in the workspace can read it, and Editors and Admins can change it. It is never sent to the network. To remove a note, clear the text and save.
-
-OpenPost counts only what it collected, for one person on one network. It does not match people across networks. If you can't see direct messages, they are left out of the counts and the history.
+**Add a note** saves one line visible throughout the workspace and never sent to the network. Editors and admins can edit it or clear and save to remove it.
 
 ## Find your regulars
 
-**Regulars** lists the people who wrote on two or more different days, those with the most days first. Choose the last 30 days, the last 90 days or all time. Each row says how often they wrote, since when, and whether they wait for an answer. Choose a person to open their history.
+**Regulars** ranks people by distinct days they wrote, starting at two. Choose 30 days, 90 days or all time. Check who needs an answer and select a person for history.
 
 ## Follow up later
 
-Choose the clock beside a comment, mention or review to flag it for your team. Select **Follow-up** to find flagged items, including ones you’ve read. Choose the clock again to clear the flag. Marking an item read or archiving it keeps its flag.
+Toggle the clock to flag an item for your team. **Follow-up** keeps flagged items through reading and archiving.
 
 ## Reply to a comment
 
 <Steps>
-  <Step title="Select the comment.">
-    You see the original post and the replies above it, so you know what the person is answering.
-  </Step>
-  <Step title="Choose Reply.">
-    Check **Replying as**, which names the account the reply comes from.
-  </Step>
-  <Step title="Write and send.">
-    Choose **Send reply**, or press <Kbd>⌘ Enter</Kbd> (<Kbd>Ctrl Enter</Kbd>). Your reply appears
-    under the comment, first as sending and then as **Replied** once the network accepts it.
+  <Step title="Select a comment.">Read the original post and earlier replies.</Step>
+  <Step title="Choose Reply.">Check **Replying as** before writing a public answer.</Step>
+  <Step title="Choose Send reply or use the shortcut below.">
+    **Replied** confirms network acceptance. If refused, fix the saved text using the reason shown
+    and resend.
   </Step>
 </Steps>
 
-Replies are public on the network. If the network refuses one, Inbox keeps your text and the reason, so you can fix it and send again without retyping. Sending twice by accident does not post twice.
-
-Other actions depend on the network: **Like**, **Hide**, **Delete on** the network, and **Open post on** the network. **Archive** clears an item from your list without touching the network; **Undo** in the message brings it back, and so does **Restore** under **Archived**.
+Network actions include **Like**, **Hide**, **Delete on** and **Open post on**. **Archive** changes only Inbox. Choose **Undo** or **Archived → Restore** to bring it back.
 
 ## Work through the list with the keyboard
 
@@ -83,31 +64,23 @@ The letter keys work whenever you are not typing in a field.
 
 ## Mentions
 
-Mentions show posts by other people that tag one of your accounts, even if the post has nothing to do with OpenPost. They come from Bluesky, Mastodon, and Threads. If none arrive from an account you connected a while ago, reconnect it to grant the newer permission. Mastodon replies keep the original post's visibility.
+Bluesky, Mastodon and Threads support mentions. Reconnect older accounts for missing permissions. Mastodon replies retain the original visibility.
 
 ## Answer Google reviews
 
-**Reviews** lists feedback for your connected Google Business locations, including star-only and anonymous reviews. Each one shows **Rating** and **Your reply**, if you have one.
+Check **Rating** and **Your reply**, even for anonymous or star-only reviews. Google allows one owner reply up to 4096 bytes. Replying again replaces it. **Remove your reply** leaves the customer's review intact.
 
-Google allows one owner reply per review, up to 4096 bytes. Writing again replaces it, and **Remove your reply** deletes yours. You cannot delete the customer's review. After you reply, Google checks it first:
-
-- **Pending review**: Google is checking it.
-- **Approved**: it is public.
-- **Rejected**: Google refused it. Any policy reason Google gives is shown.
+**Pending review** means Google is checking. **Approved** replies are public. **Rejected** shows any policy reason Google provided.
 
 ## Keep it fresh
 
-Comments come from posts you publish with OpenPost, and comments from before you connected the account are not imported. Mentions and reviews start with those from the last 30 days.
+By default, comments come from OpenPost posts after connection. Where supported, enable **Include comments on posts outside OpenPost** in the account's optional features for recent comments on other posts. Mentions and reviews include the previous 30 days. **Refresh activity** requests an extra check. **Collection issues** identifies unavailable networks without hiding saved items.
 
-Inbox collects new activity in the background. **Refresh activity** asks for it now. If one network cannot be reached, **Collection issues** says which, and what you already have stays visible.
-
-Viewers and clients can read and refresh Inbox. Replying, archiving, and marking read need the Editor or Admin role.
+Viewers and clients with Inbox access can read and refresh. Replying, archiving and marking read require editor or admin access.
 
 ## If something goes wrong
 
-- **If an account's comments never appear,** check that **Inbox activity** is on for it, then reconnect if the option asks for a permission.
-- **If a reply shows a failure,** read the reason, fix it, and send again. Expired sign-ins need **Reconnect account**.
-- **If you want this in a script,** the API, CLI, and MCP tools read and answer the same Inbox. See [Developers](/automate).
+For missing comments or expired access, check **Inbox activity** and choose **Reconnect account** if prompted. For API, CLI and MCP access, see [Developers](/automate).
 
 <WhatsNext>
   <Card href="/guides/messages" title="Messages" description="Answer direct messages." />

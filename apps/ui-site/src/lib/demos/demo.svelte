@@ -1,6 +1,7 @@
 <script lang="ts">
-	import type { Component } from 'svelte';
+	import { onDestroy, type Component } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
+	import { toast } from 'svelte-sonner';
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import type { Code } from './registry.ts';
@@ -16,11 +17,26 @@
 	let { title, note, wide = false, Demo, code }: Props = $props();
 	let open = $state(false);
 	let copied = $state(false);
+	let reset: ReturnType<typeof setTimeout>;
+	let attempt = 0;
+
+	onDestroy(() => {
+		attempt++;
+		clearTimeout(reset);
+	});
 
 	async function copy() {
-		await navigator.clipboard.writeText(code.text);
-		copied = true;
-		setTimeout(() => (copied = false), 1600);
+		const current = ++attempt;
+		clearTimeout(reset);
+		copied = false;
+		try {
+			await navigator.clipboard.writeText(code.text);
+			if (current !== attempt) return;
+			copied = true;
+			reset = setTimeout(() => (copied = false), 1600);
+		} catch {
+			if (current === attempt) toast.error('Your browser did not allow copying.');
+		}
 	}
 </script>
 

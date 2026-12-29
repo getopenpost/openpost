@@ -67,12 +67,12 @@ Add the server to `MASTODON_SERVERS`, keeping the JSON on one line in `.env`:
 MASTODON_SERVERS=[{"name":"Team server","client_id":"your-client-id","client_secret":"your-client-secret","instance_url":"https://social.example"}]
 ```
 
-Replace the name, credentials and `instance_url`. Run `docker compose up -d --force-recreate openpost` to load the changed environment. You can also use an `OPENPOST_PROVIDER_APPS` entry with `"provider":"mastodon"` and `instance_url`.
+Replace the name, credentials and `instance_url`. Run `docker compose up -d --force-recreate openpost` to load the changed environment. You can also [save an `OPENPOST_PROVIDER_APPS` entry](/self-hosting/integrations#save-your-provider-credentials) with `"provider":"mastodon"` and `instance_url`.
 
   </Tab>
 </Tabs>
 
-Environment variables win over values saved in the form. See [provider apps](/self-hosting/configuration#provider-apps). If you change `MASTODON_REDIRECT_URI`, register that exact URI on the Mastodon app too. The default out-of-band flow needs no public callback.
+If you change `MASTODON_REDIRECT_URI`, [register the same URI](/self-hosting/integrations#register-the-right-callback) on the Mastodon app.
 
 ## Troubleshoot
 
@@ -93,22 +93,5 @@ Start the connection again and copy the new code. Check that the app's registere
 Check the `MASTODON_SERVERS` JSON, then the container logs after the restart.
 
 <WhatsNext>
-  <Card
-    href="/guides/publishing"
-    title="Publish a post"
-    description="Write once and send to every account."
-    icon="Send"
-  />
-  <Card
-    href="/self-hosting/configuration#provider-apps"
-    title="Provider apps"
-    description="Save credentials and see which method wins."
-    icon="Settings2"
-  />
-  <Card
-    href="/self-hosting/integrations/troubleshooting"
-    title="Fix a connection"
-    description="Callbacks, access and media errors."
-    icon="Unplug"
-  />
+  <Card href="/guides/publishing" title="Publish a post" icon="Send" />
 </WhatsNext>

@@ -4,8 +4,6 @@ description: See which posts and networks work, compare accounts, export the num
 icon: ChartNoAxesCombined
 ---
 
-Analytics shows every connected account's views, engagement, and followers on one page, with the posts behind each number one click away.
-
 <Screenshot
   src="/docs/assets/screenshots/analytics-detail-light.webp"
   darkSrc="/docs/assets/screenshots/analytics-detail-dark.webp"
@@ -13,116 +11,78 @@ Analytics shows every connected account's views, engagement, and followers on on
   caption="The daily chart. A tall bar is a day worth opening."
 />
 
-With [Zernio accounts](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features), ask a workspace admin to allow analytics on the workspace key. A post may appear before the network reports its metrics.
-
 <BeforeYouStart>
 
-- **Analytics** turned on for each account, under **Accounts → ⋯ → Account details → Optional features**. Collection starts then; earlier history depends on what the network shares.
+- Enable **Accounts → ⋯ → Account details → Optional features → Analytics**. Earlier history depends on network access. [Zernio](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) needs analytics enabled on the workspace key by an admin.
 
 </BeforeYouStart>
 
-To see visits to your own site, open **Links** or **Clicks**. Learn how to [track a URL and compare it with network clicks](/guides/tracked-links).
+For website visits, compare [tracked links and network clicks](/guides/tracked-links) in **Links** or **Clicks**.
 
 ## Track posts you published elsewhere
 
-When you connect an eligible account, OpenPost looks for posts from the last 90 days and keeps checking for new ones. Existing accounts keep their settings. X and Telegram require a separate choice.
+New eligible connections track up to 90 days plus new posts. Existing settings stay unchanged. X and Telegram require opt-in. Editors and admins can select an account under **Analytics → Include posts made elsewhere**.
 
-Open **Analytics → Include posts made elsewhere** and choose the account. Editors and admins can change what OpenPost tracks.
+- For one post, paste its original HTTPS permalink into **Add a post link** and choose **Add**. Checks continue after closing.
+- Under **What to include**, start now, look back 30, 90 or 365 days, or choose **All available and new posts**. **Off** keeps past results.
 
-- To track one post, paste its full HTTPS link into **Add a post link** and choose **Add**. OpenPost checks the account's published posts for a match. You can close the panel while it checks.
-- To find posts automatically, choose **What to include**. Start now, look back 30, 90 or 365 days, or choose **All available and new posts**. Select **Off** to stop checking and keep the results already collected.
-
-Reopen the panel to see how many posts have metrics and when OpenPost will check again. Large accounts can take several days to finish. OpenPost checks for recent posts about every three hours even while it works through older posts, subject to network limits. X has a separate schedule. If a link is missing, check the selected account and use the original post's permalink. A network can limit how far back OpenPost can see.
-
-Open **Past connections** under **By account** to see disconnected accounts. Their history still counts in your reports.
-
-Choose a reporting window that includes the original publication date. Look for **Outside OpenPost**. An older post's first reading sets its starting total. Daily gains start with the next reading. Tracking never edits or republishes a post. It works independently of the [Imported posts library](/guides/accounts#import-posts-you-published-elsewhere).
+Include the publication date in your report. Look for **Outside OpenPost**. Older posts show daily gains after a second reading. Tracking never edits or republishes posts and is independent of [Imported posts](/guides/accounts#import-posts-you-published-elsewhere).
 
 <details>
 <summary>Which accounts can track posts?</summary>
 
-Direct connections can track posts on Bluesky, Facebook Pages, Instagram, Lemmy, LinkedIn, Mastodon, PeerTube, PieFed, Pinterest, Pixelfed, Threads, TikTok and YouTube when the account grants both post reading and metrics access. Mastodon and Pixelfed include only public original posts. Select a direct LinkedIn personal profile to see daily totals across its posts when LinkedIn grants analytics access. Listing the individual posts requires separate approval from LinkedIn. Reconnecting cannot grant that approval.
+Direct connections need post and metrics access. Supported networks include Bluesky, Facebook Pages, Instagram, Lemmy, LinkedIn, Mastodon, PeerTube, PieFed, Pinterest, Pixelfed, Threads, TikTok and YouTube.
 
-For eligible Instagram accounts connected through Facebook Login, OpenPost checks active Stories while automatic tracking is on. It keeps publication times, IDs and metrics without downloading the Story. Checks stop after 24 hours. Older Stories cannot be recovered.
-
-For a direct X account on Cloud, enable Analytics in account settings first. Choose a history window and select **Enable paid reads**. X charges for timeline checks and metric updates. These reads share your monthly X budget with publishing. OpenPost stops when the next request would exceed the budget. Backfills check up to 20 posts per day. X tracking includes original posts and quotes. Replies, plain reposts and tracking by link are unavailable.
-
-Zernio connections can track eligible Facebook Pages, Instagram, Threads, Bluesky, TikTok, YouTube, Pinterest and LinkedIn Pages. The workspace key must allow analytics.
-
-For a direct Telegram channel, choose **New posts from now on**. OpenPost records new channel posts and shows reaction totals when the bot receives them. Telegram cannot supply earlier posts or look up a link. Group conversations stay private.
-
-Discord, Slack, Snapchat, Google Business Profile and WhatsApp Business do not support external post tracking. YouTube shows individual video results separately from cross-network comparisons.
+- Mastodon and Pixelfed track public originals only. Personal LinkedIn daily totals need analytics access. Individual posts require separate LinkedIn approval that reconnecting cannot grant.
+- With Facebook Login and automatic tracking, eligible Instagram Stories retain times, IDs and metrics only. Checks end after 24 hours. Expired Stories cannot be recovered.
+- Direct X on Cloud requires Analytics, a history window and **Enable paid reads**. Timeline and metric checks share publishing's monthly budget and stop before overspending. History covers up to 20 posts daily. Originals and quotes only. No link lookup.
+- Direct Telegram channels support **New posts from now on** and reactions received by the bot. No history, link lookup or groups.
+- Zernio supports eligible Facebook Pages, Instagram, Threads, Bluesky, TikTok, YouTube, Pinterest and LinkedIn Pages.
+- Discord, Slack, Snapchat, Google Business Profile and WhatsApp Business lack external tracking.
 
 </details>
 
 ## Read the page
 
-Open **Analytics** and pick a **Reporting window**: **Month to date**, **Last month**, **7 days**, **30 days**, **90 days**, **Last year**, **All time**, or a **Custom range**.
+Choose a **Reporting window**. Select a metric to compare with the preceding window when measured.
 
-**Views** and **Engagement** show the total for that window. **Followers** shows how many you gained or lost in it. Each is compared with the window before. Choose one to see it in the chart below. If the window before was not measured, no change is shown.
+- Hover or use arrow keys for daily network totals. Select a network to isolate it. Circles mark publishing days. Select a day to inspect posts. **Escape** releases it.
+- **Audience by network** shows current shares and changes. **Network profile** compares two or three networks against each measure's leader, omitting measures any network lacks.
+- **When your posts do best** needs ten measured posts. Hours use workspace time and compare against account norms. Check the sample size before choosing **Post at this time**. Admins can add hours to existing posting times.
+- **What worked** compares posts with at least five others from that account's last 90 days. Choose **Show all** with the post count for the rest.
+- Select a row under **By account** to filter. **Past connections** still count.
 
-- **Chart.** Each network is stacked in its own color. Point at a day, or use the arrow keys, to read each network and the day's total. Point at a name under the chart to single it out, or choose it to keep it. Each small circle is a day you published. The posts behind the day appear below; choose one to open it. Click a day to keep it, and press **Escape** to let it go.
-- **Audience by network.** Where your followers are now, with each network's share and what it gained or lost in the window.
-- **Network profile.** Two or three networks side by side on views, engagement, engagement rate, followers gained, and follower growth. Each side of the shape reaches the best network shown. A number one of them never reported is left out for all of them.
-- **When your posts do best.** Each hour of the week, compared with what the posting account usually gets, in the workspace timezone. It needs 10 posts with results in the window. Point at an hour to see how many posts are behind it, because one lucky post can fill a square. Choose an hour, then **Post at this time** to open a post planned for it. If the workspace has posting times, an admin can add the hour to them.
-- **What worked.** Your best posts for the window, each compared with that account's usual post over the last 90 days. The comparison needs at least five other posts. **Show all posts** lists the rest.
-- **By account.** One row per account, with its own small chart. Choose an account to narrow the whole page to it. An account without a number says why.
-
-Open a YouTube channel or video to see its figures. OpenPost leaves YouTube out of combined totals, trends, comparisons and rankings, including in exports.
+View YouTube separately by channel or video. Combined totals, trends, comparisons, rankings and their exports exclude YouTube.
 
 ## What the numbers mean
 
-- **Views** is how often your posts were shown. It uses each network's impressions where available, otherwise views. It counts repeat views, so it is not the number of people.
-- **Engagement** adds up likes, replies, reposts, and similar actions.
-- **Followers** is the net change for the whole account, not just posts from this period. It needs two readings, so an account's first day shows no change. After days without a reading, the next change says which day it counts from. Lost followers are drawn below zero.
-- A dash means the network did not report that number. It is not zero.
-
-A post sent to three accounts counts as one post with three destinations. Compare similar posts over similar periods before deciding a topic or time works better: a video and a text post are measured differently.
+**Views** counts impressions when available and views otherwise. Repeat views count. **Engagement** sums likes, replies, reposts and similar actions. **Followers** measures net account change between readings. After gaps, check the starting date. A dash means unreported. One post can have multiple destinations.
 
 ## Make another post from a winner
 
-On a post published through OpenPost in **What worked**, open **⋯** and choose **Repurpose**. OpenPost opens **Write with AI** with that post as the idea. Pick one of the posts it writes to create a draft. On the mobile app, **Repurpose in web app** continues in your browser.
+On an OpenPost post under **What worked**, choose **⋯ → Repurpose**. Pick a **Write with AI** suggestion to draft. On mobile, choose **Repurpose in web app**.
 
 ## Share a chart
 
-Choose a measure and date range, then select **Share chart**. Check the preview and choose **Download PNG**. On devices that support file sharing, **Share** opens your device’s share menu. OpenPost creates the image on your device.
-
-Charts only include networks with measurements for that measure. YouTube figures stay on individual channels and videos.
+Select a metric and dates, then **Share chart → Download PNG** or **Share** where supported. The device creates the image using measured networks only.
 
 ## Share your week
 
-Choose **Your week** in **Analytics** or **Today** to see last week one fact at a time: posts sent, times your posts were seen, your best post, the network that grew most, comments answered, and how many weeks in a row you posted. Swipe, use the arrow keys, or choose **Next**. Each number is next to the one from the week before. A number that was not measured is left out.
+Open **Your week** in Analytics or Today. Swipe, use arrows or choose **Next** to compare available results with the previous week. Date arrows change weeks using workspace time and week start.
 
-Use the arrows beside the dates for another week. Weeks follow the workspace's timezone and first day of the week.
-
-The last panel puts the week on one image in your workspace's theme.
-
-1. Choose a shape: **1:1**, **4:5**, or **16:9**.
-2. Turn off anything you want to keep to yourself, such as followers, or your name and logo.
-3. Choose **Post it** to open a new post with the image, its alt text, and a first line you can change. Nothing is published until you say so. You can also download or copy the image.
+On the final panel, choose **1:1**, **4:5** or **16:9**. Hide private figures or branding. Copy, download or choose **Post it** to draft with the image, alt text and an editable opening line.
 
 ## Export the numbers
 
-Choose **Export** to download the reporting window and accounts on the page.
-
-- **Format.** **CSV** for spreadsheets, **Excel (with charts)** for a ready-made report, or **JSON** for scripts.
-- **Group rows by** **Each post**, **Day**, **Week**, **Month**, **Account**, or **Platform**.
-
-Days follow the workspace timezone. Choose **Download**. A blank cell means the number is missing or cannot be added up, such as an average. It is not zero.
-
-Scripts can fetch other tables, such as daily trends, and pick columns through the API. See the [API reference](/api-reference).
+Choose **Export** for the filtered accounts and dates. Pick **CSV**, **Excel (with charts)** or **JSON**, group by post, day, week, month, account or platform and choose **Download**. Days use workspace time. Blank cells mark missing figures or values you cannot add, such as averages. The [API](/api-reference) offers more tables and column selection.
 
 ## Keep it up to date
 
-OpenPost collects results in the background, more often for new posts than old ones. **Last updated** at the bottom shows the latest collection, and **Refresh data** asks for another now. A network can still make it wait for a rate limit.
-
-Networks revise their numbers after publishing, so today's figure can differ from last week's report or from the network's own app.
+Check **Last updated** or choose **Refresh data**. New posts refresh more often. Networks can revise results and delay requests.
 
 ## If something goes wrong
 
-- **If an account shows no data,** check that **Analytics** is on for it. If the option asks for a permission, choose **Reconnect account**.
-- **If a published post shows nothing,** that does not mean it failed to publish. Check it in [Posts](/guides/posts).
-- **If a refresh leaves results unchanged,** check the next scan time under **Include posts made elsewhere**. OpenPost respects network rate limits and resumes automatically.
+Check Analytics permissions and **Reconnect account** if prompted. Verify delivery in [Posts](/guides/posts) while metrics catch up. **Include posts made elsewhere** shows progress and the next check. Recent posts usually refresh every three hours except on X. History can take days and network limits apply.
 
 <WhatsNext>
   <Card href="/guides/ideas" title="Ideas" description="Write more of what works." />

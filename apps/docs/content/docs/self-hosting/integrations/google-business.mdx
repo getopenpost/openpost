@@ -4,28 +4,20 @@ description: Connect a Google Business Profile location with Google OAuth or Zer
 icon: Store
 ---
 
-<Callout type="tip" title="Skip the developer setup">
-  Post a standard update without setting up a Google Cloud project. [Connect through
-  Zernio](#connect-through-zernio).
-</Callout>
-
 ## Connect through Google
 
-OpenPost connects Google Business Profile with Google OAuth, then publishes local posts to a location you choose and shows its reviews in Inbox. Google reviews every post after you send it, so a post stays pending until Google decides.
+Each connection covers one location. Google reviews posts before they go live. You can answer location reviews in **Inbox**.
 
 ### What you need
 
 <BeforeYouStart>
 
-- `OPENPOST_APP_URL` set to your instance's public HTTPS origin
 - A [Google Cloud project](https://console.cloud.google.com/) where you can configure OAuth
 - Google's approval to use the Business Profile APIs for that project
 - A Google account that manages a verified Business Profile location
 - Administrator [readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) for this provider
 
 </BeforeYouStart>
-
-OpenPost does not enable Google Business delivery until the app has Google API access and current live certification evidence.
 
 ### Configure Google Cloud
 
@@ -38,7 +30,7 @@ OpenPost does not enable Google Business delivery until the app has Google API a
   </Step>
   <Step title="Create the OAuth client.">
 
-Create an **OAuth client ID** of type **Web application** and add this **Authorized redirect URI**:
+Create a **Web application** OAuth client ID. [Register this callback](/self-hosting/integrations#register-the-right-callback) under **Authorized redirect URIs** using your `OPENPOST_APP_URL` origin.
 
 ```text
 https://post.example.com/api/v1/accounts/googlebusiness/callback
@@ -55,7 +47,7 @@ https://www.googleapis.com/auth/userinfo.email
 
 ### Save the app in OpenPost
 
-The provider ID is `googlebusiness`. The settings form does not offer it, so [save these credentials](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+[Save the OAuth client as JSON](/self-hosting/integrations#save-your-provider-credentials) in `OPENPOST_PROVIDER_APPS` with the ID `googlebusiness`.
 
 ```json
 [
@@ -67,8 +59,6 @@ The provider ID is `googlebusiness`. The settings form does not offer it, so [sa
   }
 ]
 ```
-
-Replace the domain and credentials. If you omit `redirect_uri`, OpenPost derives the same address from `OPENPOST_APP_URL`.
 
 ### Connect and test
 
@@ -89,9 +79,9 @@ Replace the domain and credentials. If you omit `redirect_uri`, OpenPost derives
   </Step>
 </Steps>
 
-Event and Offer posts add a name (58 characters at most), dates and times, and for offers a coupon code, redemption link and terms. A **Button** (Book, Order, Shop, Learn more, Sign up or Call) takes a **Button link**; Offer posts carry no button.
+For Events and Offers, enter a name of up to 58 characters, dates and times. Offers can include a coupon code, redemption link and terms. Other posts can include a **Button** and **Button link**. Choose Book, Order, Shop, Learn more, Sign up or Call.
 
-Reviews appear in Inbox under **Reviews**. You can reply there (4,096 UTF-8 bytes at most) or remove your reply. Google accepting a reply does not mean it has approved it for public display. Google offers no per-post insights, so post analytics are unavailable.
+In **Inbox → Reviews**, reply in up to 4,096 UTF-8 bytes or remove a reply. Google can accept a reply before approving it for display. Google reports analytics only for the location.
 
 ### Location analytics
 
@@ -103,13 +93,11 @@ Turn on **Analytics** under **Accounts → ⋯ → Account details → Optional 
 
 | Problem                     | Check                                                                                                                                    |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Redirect mismatch           | Compare the authorized redirect URI with your JSON and public `OPENPOST_APP_URL` exactly.                                                |
+| Redirect mismatch           | [Check the authorized redirect URI](/self-hosting/integrations/troubleshooting#the-callback-url-is-rejected).                            |
 | No location appears         | Confirm the Google account manages a verified location, and that Google granted the project Business Profile API access.                 |
 | Connection is unavailable   | Record the provider's [readiness evidence](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) as an administrator. |
 | Post stays pending or fails | Wait for Google's review. Check the reason on the post, then duplicate a rejected post to retry.                                         |
 
 ## Connect through Zernio
 
-In **Accounts**, choose **Connect** for Google Business Profile, then **Continue with Zernio**. Sign in with the Google account that manages the location. Check the location name before scheduling a text update or a post with one photo.
-
-If the option is missing, ask your instance admin to [enable Google Business Profile for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
+[Connect the location through Zernio](/self-hosting/integrations/zernio#connect-an-account) with its managing Google account. Check the location name before scheduling a standard text update or a post with one photo.

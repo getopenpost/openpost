@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 
@@ -798,6 +799,165 @@ func TestEditorExportStopsInTheBrowserWhenInterrupted(t *testing.T) {
 		}
 	default:
 		t.Fatal("the export kept running in the browser")
+	}
+}
+
+func TestEditorExportDownloadUsesSignalContext(t *testing.T) {
+	oldWait := ExportWaitSeconds
+	ExportWaitSeconds = 0
+	t.Cleanup(func() { ExportWaitSeconds = oldWait })
+
+	var cancelSignal context.CancelFunc
+	oldNotify := exportSignalNotifyContext
+	exportSignalNotifyContext = func(parent context.Context, _ ...os.Signal) (context.Context, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(parent)
+		cancelSignal = cancel
+		return ctx, cancel
+	}
+	t.Cleanup(func() { exportSignalNotifyContext = oldNotify })
+
+	downloadStarted := make(chan struct{})
+	downloadCanceled := make(chan struct{})
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/mcp":
+			var rpc struct {
+				ID any `json:"id"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&rpc)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      rpc.ID,
+				"result": map[string]any{
+					"content": []map[string]any{{"type": "text", "text": "ok"}},
+					"structuredContent": relayCompleted(map[string]any{
+						"export_id":  "exp_1",
+						"project_id": "proj_1",
+						"revision":   "rev-1",
+						"status":     "completed",
+						"progress":   1.0,
+						"result": map[string]any{
+							"media_id": "med_exp_slow",
+						},
+					}),
+				},
+			})
+		case "/media/med_exp_slow":
+			w.Header().Set("Content-Type", "video/mp4")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("partial-"))
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			close(downloadStarted)
+			<-r.Context().Done()
+			close(downloadCanceled)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
+	keyring.MockInit()
+	outDir := t.TempDir()
+	outPath := filepath.Join(outDir, "video.mp4")
+
+	root := NewRoot("test")
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"--instance", srv.URL, "--token", "op_cli_tok", "editor", "export", "-o", outPath})
+
+	errCh := make(chan error, 1)
+	go func() {
+		// Deliberately keep cmd.Context() uncanceled so only signal ctx cancels the download.
+		errCh <- root.ExecuteContext(context.Background())
+	}()
+
+	select {
+	case <-downloadStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for export download to start")
+	}
+
+	cancelSignal()
+
+	select {
+	case err := <-errCh:
+		if err == nil {
+			t.Fatal("expected error when export download is canceled by signal")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("export download did not abort after signal context cancellation")
+	}
+
+	select {
+	case <-downloadCanceled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not observe download request cancellation")
+	}
+
+	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
+		t.Fatalf("final output file should not exist after canceled download: %v", err)
+	}
+	if _, err := os.Stat(outPath + ".part"); !os.IsNotExist(err) {
+		t.Fatalf("partial output file should be cleaned up after canceled download: %v", err)
+	}
+}
+
+func TestWriteFileSafeAtomic(t *testing.T) {
+	dir := t.TempDir()
+	nested := filepath.Join(dir, "sub", "captions.srt")
+
+	if err := writeFileSafe(nested, []byte("first version")); err != nil {
+		t.Fatalf("writeFileSafe create: %v", err)
+	}
+	got, err := os.ReadFile(nested)
+	if err != nil || string(got) != "first version" {
+		t.Fatalf("read created file = (%q, %v), want first version", string(got), err)
+	}
+	info, err := os.Stat(nested)
+	if err != nil {
+		t.Fatalf("stat created file: %v", err)
+	}
+	if info.Mode().Perm() != 0o644 {
+		t.Fatalf("file mode = %o, want 0644", info.Mode().Perm())
+	}
+
+	if err := writeFileSafe(nested, []byte("second version")); err != nil {
+		t.Fatalf("writeFileSafe overwrite: %v", err)
+	}
+	got, err = os.ReadFile(nested)
+	if err != nil || string(got) != "second version" {
+		t.Fatalf("read overwritten file = (%q, %v), want second version", string(got), err)
+	}
+
+	entries, err := os.ReadDir(filepath.Dir(nested))
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "captions.srt" {
+		t.Fatalf("unexpected temp files left after writeFileSafe: %v", entries)
+	}
+
+	// Force rename failure by targeting an existing directory.
+	blockingDir := filepath.Join(dir, "existing-dir")
+	if err := os.Mkdir(blockingDir, 0o755); err != nil {
+		t.Fatalf("mkdir blockingDir: %v", err)
+	}
+	if err := writeFileSafe(blockingDir, []byte("should fail")); err == nil {
+		t.Fatal("writeFileSafe succeeded against a directory path, want error")
+	}
+	rootEntries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir root: %v", err)
+	}
+	for _, entry := range rootEntries {
+		if strings.HasPrefix(entry.Name(), ".openpost-") {
+			t.Fatalf("temp file left behind after failed writeFileSafe: %s", entry.Name())
+		}
 	}
 }
 

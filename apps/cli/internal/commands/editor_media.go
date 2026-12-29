@@ -25,6 +25,8 @@ import (
 // Tests can set this to 0 so export loops finish immediately.
 var ExportWaitSeconds = 5
 
+var exportSignalNotifyContext = signal.NotifyContext
+
 func newEditorFrameCmd(flags *editorFlags) *cobra.Command {
 	var (
 		outputPath string
@@ -369,7 +371,7 @@ openpost editor export --page page_1 -o cover.png`,
 			}
 
 			// Ctrl+C stops the export in the browser too, not only this command.
-			ctx, stopListening := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			ctx, stopListening := exportSignalNotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stopListening()
 
 			emitProgress(job)
@@ -430,7 +432,7 @@ openpost editor export --page page_1 -o cover.png`,
 				if err != nil {
 					return fmt.Errorf("create output file: %w", err)
 				}
-				n, dlErr := client.DownloadMedia(cmd.Context(), artifact.MediaID, f)
+				n, dlErr := client.DownloadMedia(ctx, artifact.MediaID, f)
 				closeErr := f.Close()
 				if dlErr != nil {
 					_ = os.Remove(tmpPath)

@@ -29,24 +29,30 @@ type Store interface {
 	Delete(profileName string) error
 }
 
+func useInsecureStorage(cfg *config.Runtime) bool {
+	return os.Getenv("OPENPOST_INSECURE_STORAGE") == "1" || hasFileToken(cfg.CredentialPath, cfg.ProfileName)
+}
+
 // NewStore uses the keyring unless the user selected file storage or the
 // profile already has a nonempty credential in the file store.
 func NewStore(cfg *config.Runtime) Store {
-	if os.Getenv("OPENPOST_INSECURE_STORAGE") == "1" || hasFileToken(cfg.CredentialPath, cfg.ProfileName) {
+	if useInsecureStorage(cfg) {
 		return NewInsecureStore(cfg.CredentialPath)
 	}
 	return NewKeyringStore()
 }
 
-// HasToken reports whether the active profile has a stored token in
-// ANY store. Used by `openpost auth status` to show a single source of
-// truth.
+// HasToken reports whether the active profile has a stored token in the
+// store that runtime API calls select via NewStore.
 func HasToken(cfg *config.Runtime) (storeName string, ok bool) {
-	if _, err := keyring.Get(keyringService, profileKey(cfg.ProfileName)); err == nil {
-		return "keyring", true
+	if useInsecureStorage(cfg) {
+		if hasFileToken(cfg.CredentialPath, cfg.ProfileName) {
+			return "file", true
+		}
+		return "", false
 	}
-	if hasFileToken(cfg.CredentialPath, cfg.ProfileName) {
-		return "file", true
+	if tok, err := keyring.Get(keyringService, profileKey(cfg.ProfileName)); err == nil && strings.TrimSpace(tok) != "" {
+		return "keyring", true
 	}
 	return "", false
 }
@@ -86,7 +92,7 @@ func (f *InsecureStore) Get(profileName string) (string, error) {
 		return "", err
 	}
 	tok, ok := creds.Profiles[profileName]
-	if !ok || tok == "" {
+	if !ok || strings.TrimSpace(tok) == "" {
 		return "", fmt.Errorf("no token in %s for profile %q", f.path, profileName)
 	}
 	return tok, nil
@@ -105,6 +111,9 @@ func (f *InsecureStore) Delete(profileName string) error {
 	creds, err := loadCreds(f.path)
 	if err != nil {
 		return err
+	}
+	if _, ok := creds.Profiles[profileName]; !ok {
+		return nil
 	}
 	delete(creds.Profiles, profileName)
 	return saveCreds(f.path, creds)

@@ -154,7 +154,7 @@ func readConfig(path string) (Config, error) {
 	return cfg, nil
 }
 
-// Save writes the config back to disk with 0600 perms. It does not
+// Save writes the config back to disk atomically with 0600 perms. It does not
 // touch the credential file. Use this from `instance add/use`,
 // `workspace use`, etc.
 func Save(cfg Config) error {
@@ -162,21 +162,44 @@ func Save(cfg Config) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	if cfg.Profiles == nil {
 		cfg.Profiles = map[string]Profile{}
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	tmp, err := os.CreateTemp(dir, ".config-*.toml.tmp")
 	if err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
-	if err := f.Chmod(0600); err != nil {
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
 		return err
 	}
-	return toml.NewEncoder(f).Encode(cfg)
+	if err := toml.NewEncoder(tmp).Encode(cfg); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 func envBool(key string) bool {

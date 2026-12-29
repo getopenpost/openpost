@@ -262,13 +262,14 @@ it.each([390, 1280])("restores keyboard focus after repeated menu opens at %ipx"
     const trigger = button("Actions");
     for (let i = 0; i < 3; i++) {
       await trigger.click();
-      await expect.element(page.getByRole("menu")).toBeVisible();
+      const menu = page.getByRole("menu");
+      await expect.element(menu).toBeVisible();
+      await expect.poll(() => menu.element().contains(document.activeElement)).toBe(true);
       await userEvent.keyboard("{End}");
       await expect.element(page.getByRole("menuitem", { name: "Copy" })).toHaveFocus();
       await userEvent.keyboard("{Escape}");
       await expect.element(trigger).toHaveFocus();
     }
-    await page.screenshot({ path: "../node_modules/ui-" + width + ".png" });
   } finally {
     document.documentElement.classList.remove("dark");
     await page.viewport(320, 780);

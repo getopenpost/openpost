@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -72,4 +73,41 @@ func TestMediaDeadlineLeavesAPICallsShort(t *testing.T) {
 		require.Greater(t, deadlines[index], time.Minute)
 		require.LessOrEqual(t, deadlines[index], 10*time.Minute)
 	}
+}
+
+func TestProviderRetainsStatusOnInterruptedErrorBody(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"120"}}, Body: io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))}, nil
+	})}
+	_, err := doRequestWithClient(t.Context(), client, "POST", "https://provider.test/publish", nil, nil)
+	var failure *HTTPError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, 429, failure.StatusCode)
+	require.Equal(t, 2*time.Minute, failure.RetryAfter)
+}
+
+func TestProviderRequestsCanReuseHeaders(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+	var types []string
+	httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		types = append(types, r.Header.Get("Content-Type"))
+		return jsonResponse(r, "{}"), nil
+	})}
+	headers := map[string]string{"Authorization": "Bearer test"}
+	const endpoint = "https://provider.test/api"
+	_, err := DoJSON(t.Context(), "POST", endpoint, nil, headers)
+	require.NoError(t, err)
+	_, err = DoFormURLEncoded(t.Context(), "POST", endpoint, nil, headers)
+	require.NoError(t, err)
+	_, err = DoMultipart(t.Context(), endpoint, "file", strings.NewReader("content"), "file.txt", nil, headers)
+	require.NoError(t, err)
+	_, err = DoFormURLEncodedValues(t.Context(), "POST", endpoint, nil, headers)
+	require.NoError(t, err)
+	require.Len(t, types, 4)
+	require.Equal(t, "application/json", types[0])
+	require.Equal(t, "application/x-www-form-urlencoded", types[1])
+	require.Contains(t, types[2], "multipart/form-data; boundary=")
+	require.Equal(t, "application/x-www-form-urlencoded", types[3])
+	require.Equal(t, map[string]string{"Authorization": "Bearer test"}, headers)
 }

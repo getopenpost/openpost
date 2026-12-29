@@ -221,15 +221,7 @@ func (a *PixabayAdapter) get(ctx context.Context, rawURL string, destination any
 	if err != nil {
 		return err
 	}
-	resp, err := Request(ctx, a.client, req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if err := json.NewDecoder(resp.Body).Decode(destination); err != nil {
-		return fmt.Errorf("%w: invalid Pixabay response", ErrUnavailable)
-	}
-	return nil
+	return requestJSON(ctx, a.client, req, destination, "Pixabay")
 }
 
 func normalizePixabayImage(item pixabayImage) Asset {

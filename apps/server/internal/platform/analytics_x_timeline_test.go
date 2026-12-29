@@ -11,7 +11,6 @@ import (
 
 func TestXAnalyticsTimelineFiltersOwnershipAndRetainsQuotes(t *testing.T) {
 	x := NewXAdapter("", "", "")
-	defer close(x.cleanupDone)
 	calls := 0
 	x.httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
@@ -46,7 +45,6 @@ func TestXAnalyticsTimelineFiltersOwnershipAndRetainsQuotes(t *testing.T) {
 
 func TestXAnalyticsTimelineDoesNotAdvanceOnUnverifiedPages(t *testing.T) {
 	x := NewXAdapter("", "", "")
-	defer close(x.cleanupDone)
 	for _, raw := range []string{
 		`{"meta":{"next_token":"ABC","result_count":0}}`,
 		`{"meta":{"result_count":7},"data":[]}`,
@@ -65,7 +63,6 @@ func TestXAnalyticsTimelineDoesNotAdvanceOnUnverifiedPages(t *testing.T) {
 
 func TestXAnalyticsRefreshChecksIDAuthorAndRepost(t *testing.T) {
 	x := NewXAdapter("", "", "")
-	defer close(x.cleanupDone)
 	for _, raw := range []string{
 		`{"id":"100","author_id":"999","public_metrics":{"like_count":1000}}`,
 		`{"id":"999","author_id":"123","public_metrics":{"like_count":1000}}`,

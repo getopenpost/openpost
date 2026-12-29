@@ -414,7 +414,7 @@ func loadWorkspaceNextSlot(
 	loc *time.Location,
 	randomDelayMinutes int,
 ) (*models.PostingSchedule, time.Time, bool, error) {
-	plan, err := loadPostingPlan(ctx, db, workspaceID, now, loc, randomDelayMinutes)
+	plan, err := loadPostingPlan(ctx, db, workspaceID, now, now.AddDate(0, 0, nextSlotSearchDays-1), loc, randomDelayMinutes)
 	if err != nil {
 		return nil, time.Time{}, plan.suggested, err
 	}

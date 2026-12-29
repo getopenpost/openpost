@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -234,6 +233,21 @@ func lockPublicationMutationTx(ctx context.Context, tx bun.Tx, publicationID str
 	return nil
 }
 
+// A review or tracked link check can join its public refusal with a
+// database or decoding error. Keep specific standalone validation messages.
+func publicationLifecycleMessage(err error) string {
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		switch {
+		case errors.Is(err, publicationauth.ErrReviewRequired):
+			return publicationauth.ErrReviewRequired.Error()
+		case errors.Is(err, publicationtracking.ErrUnavailable):
+			return publicationtracking.ErrUnavailable.Error()
+		}
+	}
+	return err.Error()
+}
+
 // publicationCategoryProblem keeps a categorized cause's own problem, such as
 // a workspace access denial, and otherwise names the category as the code.
 func publicationCategoryProblem(err error, category publicationservice.ErrorCategory, fallback string) *ErrorModel {
@@ -256,9 +270,9 @@ func publicationCategoryProblem(err error, category publicationservice.ErrorCate
 		return newProblem(http.StatusNotFound, code, err.Error())
 	case publicationservice.ErrorRevisionConflict, publicationservice.ErrorInvalidLifecycleState,
 		publicationservice.ErrorProviderReadiness:
-		return newProblem(http.StatusConflict, code, err.Error())
+		return newProblem(http.StatusConflict, code, publicationLifecycleMessage(err))
 	case publicationservice.ErrorTemporaryUnavailable:
-		return newProblem(http.StatusServiceUnavailable, code, fmt.Sprintf("%s: %v", fallback, err))
+		return newProblem(http.StatusServiceUnavailable, code, fallback)
 	}
 	return nil
 }
@@ -281,7 +295,7 @@ func publicationMutationHTTPError(err error, fallback string) error {
 	case errors.As(err, new(*providerreadiness.NotReadyError)):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, publicationauth.ErrReviewRequired), errors.Is(err, publicationtracking.ErrUnavailable):
-		return huma.Error409Conflict(err.Error())
+		return huma.Error409Conflict(publicationLifecycleMessage(err))
 	case errors.Is(err, errPublicationNotFound):
 		return huma.Error404NotFound(errPublicationNotFound.Error())
 	case errors.Is(err, errPublicationAlreadyProcessing):

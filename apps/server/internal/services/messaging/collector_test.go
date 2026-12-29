@@ -8,7 +8,62 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
+
+type collectionDeadlineCheck struct {
+	unbounded int
+}
+
+func (check *collectionDeadlineCheck) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	if _, ok := ctx.Deadline(); !ok {
+		check.unbounded++
+	}
+	return ctx
+}
+
+func (*collectionDeadlineCheck) AfterQuery(context.Context, *bun.QueryEvent) {}
+
+func TestCancelledCollectionBoundsCleanupAndReleasesLease(t *testing.T) {
+	t.Parallel()
+	s, db, account, _ := messagingFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.SetProvider(account.Platform, testProvider{fetch: func() (platform.FetchMessagesResult, error) {
+		cancel()
+		return platform.FetchMessagesResult{}, context.Canceled
+	}})
+	check := &collectionDeadlineCheck{}
+	db.AddQueryHook(check)
+	require.ErrorIs(t, s.HandleJob(ctx, JobTypeMessagesSync, `{"id":"account"}`), context.Canceled)
+	require.Zero(t, check.unbounded)
+	var owner string
+	require.NoError(t, db.NewRaw("SELECT lease_owner FROM message_event_checkpoints WHERE social_account_id=?", account.ID).Scan(t.Context(), &owner))
+	require.Empty(t, owner)
+}
+
+func TestBootstrapRechecksOptInBeforeSavingMessagesAndCursor(t *testing.T) {
+	t.Parallel()
+	s, db, account, _ := messagingFixture(t)
+	s.SetProvider(account.Platform, failingIncrementalProvider{
+		fetchEvents: func() (platform.FetchMessageEventsResult, error) {
+			return platform.FetchMessageEventsResult{Bootstrap: true, NextCursor: "head"}, nil
+		},
+		testProvider: testProvider{fetch: func() (platform.FetchMessagesResult, error) {
+			s.SetFeatureGate(nil)
+			return platform.FetchMessagesResult{NextCursor: "older", Conversations: []platform.ProviderConversation{{
+				ID: "remote-thread", Messages: []platform.ProviderMessage{{ID: "stale", Direction: "inbound", Body: "stale"}},
+			}}}, nil
+		}},
+	})
+	require.ErrorIs(t, s.HandleJob(t.Context(), JobTypeMessagesSync, `{"id":"account"}`), ErrMessagingOff)
+	var checkpoint eventCheckpoint
+	require.NoError(t, db.NewRaw("SELECT cursor, history_cursor, initialized FROM message_event_checkpoints WHERE social_account_id=?", account.ID).Scan(t.Context(), &checkpoint))
+	require.Empty(t, checkpoint)
+	count, err := db.NewSelect().Model((*models.DirectMessage)(nil)).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, count)
+}
 
 type pagedConnectionInbox struct {
 	platform.AnalyticsAdapter
@@ -44,6 +99,32 @@ func (p *pagedConnectionInbox) FetchMessageEvents(_ context.Context, _ string, r
 	default:
 		return platform.FetchMessageEventsResult{NextCursor: "caught-up"}, nil
 	}
+}
+
+type stuckEventProvider struct {
+	testProvider
+	calls int
+}
+
+func (p *stuckEventProvider) FetchMessageEvents(_ context.Context, _ string, req platform.FetchMessageEventsRequest) (platform.FetchMessageEventsResult, error) {
+	p.calls++
+	return platform.FetchMessageEventsResult{HasMore: true, NextCursor: req.Cursor}, nil
+}
+
+func TestCollectorStopsWhenEventsDoNotAdvance(t *testing.T) {
+	t.Parallel()
+	s, db, account, _ := messagingFixture(t)
+	inbox := &stuckEventProvider{}
+	s.SetProvider(account.Platform, inbox)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO message_event_checkpoints (social_account_id,cursor,initialized) VALUES (?, 'stuck', true)`, account.ID)
+	require.NoError(t, err)
+	err = s.HandleJob(t.Context(), JobTypeMessagesSync, `{"id":"account"}`)
+	require.ErrorContains(t, err, "cursor")
+	require.Equal(t, 1, inbox.calls)
+	state, err := s.states.load(t.Context(), account.ID)
+	require.NoError(t, err)
+	require.NotNil(t, state)
+	require.Equal(t, "failed", state.Status)
 }
 
 func TestZernioChangesArriveDuringConversationDiscovery(t *testing.T) {

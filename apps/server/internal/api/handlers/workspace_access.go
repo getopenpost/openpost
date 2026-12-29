@@ -38,6 +38,26 @@ func workspaceDecision(ctx context.Context, db bun.IDB, workspaceID, userID stri
 	return authorizer.Authorize(ctx, workspaceID, workspaceActor(ctx, userID), level)
 }
 
+func workspaceDecisions(ctx context.Context, db bun.IDB, workspaceIDs []string, userID string, level workspaceaccess.Level) (map[string]workspaceaccess.Decision, error) {
+	authorizer := workspaceaccess.NewAuthorizer(db)
+	if authority, ok := workspaceaccess.StoredAuthorityFromContext(ctx); ok {
+		decisions := make(map[string]workspaceaccess.Decision, len(workspaceIDs))
+		for _, workspaceID := range workspaceIDs {
+			if authority.UserID != userID || authority.WorkspaceID != workspaceID {
+				decisions[workspaceID] = workspaceaccess.Decision{Reason: "stored workspace scope does not match command"}
+				continue
+			}
+			decision, err := authorizer.AuthorizeStored(ctx, authority, level)
+			if err != nil {
+				return nil, err
+			}
+			decisions[workspaceID] = decision
+		}
+		return decisions, nil
+	}
+	return authorizer.AuthorizeMany(ctx, workspaceIDs, workspaceActor(ctx, userID), level)
+}
+
 // workspaceLevelDenials explains, per level, what the caller lacks.
 var workspaceLevelDenials = map[workspaceaccess.Level]string{
 	workspaceaccess.LevelRead:       errWorkspaceAccessDenied,

@@ -77,7 +77,6 @@ func (s *xTestServer) recorded() []xRecordedRequest {
 func newTestXAdapter(t *testing.T, server *xTestServer, oauth2 bool) *XAdapter {
 	t.Helper()
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "https://openpost.example/api/v1/accounts/x/callback")
-	t.Cleanup(func() { close(adapter.cleanupDone) })
 	adapter.apiBaseURL = server.server.URL
 	adapter.uploadBaseURL = server.server.URL
 	adapter.oauth2APIBaseURL = server.server.URL
@@ -100,7 +99,6 @@ const xTokenResponse = `{"token_type":"bearer","access_token":"x2-new-access","r
 
 func TestXOAuth2AuthorizationURLUsesPKCES256(t *testing.T) {
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "https://openpost.example/api/v1/accounts/x/callback")
-	defer close(adapter.cleanupDone)
 	adapter.SetOAuth2Client("oauth2-client", "oauth2-secret")
 
 	verifier, err := NewXOAuth2CodeVerifier()

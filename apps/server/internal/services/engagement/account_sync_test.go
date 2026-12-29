@@ -106,8 +106,13 @@ func TestMentionPermissionFailureSurvivesScheduledRefresh(t *testing.T) {
 	provider := &activityProvider{err: &platform.HTTPError{StatusCode: http.StatusForbidden}}
 	s.SetActivityProvider("bluesky", provider)
 	executeAccountActivity(t, s, accountActivityReceipt(t, s))
+	var before, after models.EngagementAccountSyncState
+	require.NoError(t, s.db.NewSelect().Model(&before).Where("feed = 'mentions'").Scan(ctx))
+	s.now = func() time.Time { return before.UpdatedAt.Add(time.Minute) }
 	_, err := s.RefreshWorkspace(ctx, Actor{UserID: "u"}, "w", false)
 	require.NoError(t, err)
+	require.NoError(t, s.db.NewSelect().Model(&after).Where("feed = 'mentions'").Scan(ctx))
+	require.Equal(t, before, after, "a sweep must not rewrite unchanged permission failures")
 	states, err := s.ListEngagementSyncStates(ctx, Actor{UserID: "u"}, "w")
 	require.NoError(t, err)
 	require.Len(t, states, 1)

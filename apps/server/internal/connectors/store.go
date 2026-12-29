@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
 
@@ -197,10 +198,7 @@ func (s *Store) FailConnection(ctx context.Context, sessionID, kind string) erro
 	if s == nil || s.db == nil {
 		return fmt.Errorf("connector store is unavailable")
 	}
-	kind = strings.TrimSpace(kind)
-	if len(kind) > 80 {
-		kind = kind[:80]
-	}
+	kind = textutil.TruncateUTF8Bytes(kind, 80)
 	if kind == "" {
 		kind = "connector_error"
 	}
@@ -513,9 +511,5 @@ func nextConnectorSlug(label string, used map[string]string) string {
 }
 
 func safeStatusDetail(value string) string {
-	value = strings.Join(strings.Fields(value), " ")
-	if len(value) > 240 {
-		value = value[:240]
-	}
-	return value
+	return textutil.TruncateUTF8Bytes(strings.Join(strings.Fields(value), " "), 240)
 }

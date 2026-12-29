@@ -21,6 +21,31 @@ func clockTimes(free []scheduleCandidate) []string {
 	return times
 }
 
+func TestPostingPlanBoundsTheCalendarReadAndKeepsAdjacentDelays(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	seedFKWorkspace(t, db, "studio", "", "author")
+	loc, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+	start := time.Date(2029, time.November, 4, 0, 0, 0, 0, loc)
+	end := start.AddDate(0, 0, 1)
+	for id, at := range map[string]time.Time{
+		"before": start.Add(-30 * time.Minute), "after": end.Add(30 * time.Minute),
+		"distant": end.AddDate(2, 0, 0),
+	} {
+		_, err = db.NewInsert().Model(&models.Publication{
+			ID: id, WorkspaceID: "studio", CreatedByID: "author", ContentProfile: models.ContentProfileShortText,
+			Status: models.PublicationStatusScheduled, ScheduledAt: at, CreatedAt: start, UpdatedAt: start,
+		}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	plan, err := loadPostingPlan(t.Context(), db, "studio", start, start, loc, 60)
+	require.NoError(t, err)
+	require.Len(t, plan.publications, 2)
+	require.True(t, isSlotOccupied(plan.publications, start, 60))
+	require.True(t, isSlotOccupied(plan.publications, end.Add(-time.Minute), 60))
+}
+
 func TestFreePostingTimesSkipAClockTimeThatDoesNotExist(t *testing.T) {
 	t.Parallel()
 	loc, err := time.LoadLocation("America/New_York")

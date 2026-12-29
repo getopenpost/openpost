@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"os"
 	"testing"
 
@@ -74,4 +75,29 @@ func TestMain(m *testing.M) {
 		return
 	}
 	os.Exit(m.Run())
+}
+
+func TestWorkerOutputLimitAppliesToStreamCopies(t *testing.T) {
+	output := &workerBuffer{remaining: 4}
+	// Hide WriterTo, as happens when os/exec copies from a pipe.
+	_, err := io.Copy(output, io.LimitReader(bytes.NewReader([]byte("12345")), 5))
+	require.ErrorIs(t, err, ErrCannotFit)
+	require.LessOrEqual(t, output.buf.Len(), 4)
+}
+
+func TestFitKeepsUnscaledPixelsCentered(t *testing.T) {
+	source := image.NewNRGBA(image.Rect(0, 0, 3, 2))
+	pixel := color.NRGBA{R: 170, G: 15, B: 61, A: 100}
+	source.SetNRGBA(1, 0, pixel)
+	var input bytes.Buffer
+	require.NoError(t, png.Encode(&input, source))
+	for _, size := range []int{3, 5} {
+		data, _, err := fit(t.Context(), input.Bytes(), Limits{MinWidth: size, AspectRatios: []string{"1:1"}})
+		require.NoError(t, err)
+		decoded, err := png.Decode(bytes.NewReader(data))
+		require.NoError(t, err)
+		require.Equal(t, image.Rect(0, 0, size, size), decoded.Bounds())
+		require.Equal(t, pixel, decoded.At(size/2, size/2-1))
+		require.Equal(t, color.NRGBA{}, decoded.At(0, size-1))
+	}
 }

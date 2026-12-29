@@ -53,18 +53,9 @@ func (s *Service) ProcessMetaReceipt(ctx context.Context, event providerinbox.Ev
 // RunTransports owns stream lifetimes, cancellation and joining. Durable account
 // leases keep one upstream stream across replicas; no job holds an open stream.
 func (s *Service) RunTransports(ctx context.Context, ingress *providerinbox.Service) {
-	type running struct {
-		cancel context.CancelFunc
-		done   chan struct{}
-	}
-	streams := map[string]running{}
+	streams := map[string]chan struct{}{}
 	var group sync.WaitGroup
-	defer func() {
-		for _, r := range streams {
-			r.cancel()
-		}
-		group.Wait()
-	}()
+	defer group.Wait()
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -72,27 +63,30 @@ func (s *Service) RunTransports(ctx context.Context, ingress *providerinbox.Serv
 		if err := s.db.NewSelect().Model(&accounts).Where("is_active=? AND platform=?", true, "mastodon").Scan(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("discover inbox streams: %v", err)
 		}
+		// Retire finished streams even if a disconnected account no longer
+		// appears in discovery. RunLeasedStream owns each connection's context.
+		for id, done := range streams {
+			select {
+			case <-done:
+				delete(streams, id)
+			default:
+			}
+		}
 		for _, account := range accounts {
-			if current, ok := streams[account.ID]; ok {
-				select {
-				case <-current.done:
-					delete(streams, account.ID)
-				default:
-					continue
-				}
+			if _, running := streams[account.ID]; running {
+				continue
 			}
 			adapter, ok := s.provider(account).(platform.MessageStreamAdapter)
 			if !ok || !s.isMessagingEnabled(ctx, account.ID) {
 				continue
 			}
-			streamCtx, cancel := context.WithCancel(ctx)
 			done := make(chan struct{})
-			streams[account.ID] = running{cancel, done}
+			streams[account.ID] = done
 			group.Add(1)
 			go func(account models.SocialAccount, adapter platform.MessageStreamAdapter) {
 				defer group.Done()
 				defer close(done)
-				s.runAccountStream(streamCtx, ingress, account, adapter)
+				s.runAccountStream(ctx, ingress, account, adapter)
 			}(account, adapter)
 		}
 		select {

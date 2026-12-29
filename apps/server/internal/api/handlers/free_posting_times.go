@@ -43,10 +43,9 @@ type postingPlan struct {
 	delayMinutes int
 }
 
-// loadPostingPlan reads the active posting schedule and every post that holds a
-// time from a day before since. A workspace without a schedule gets the
-// suggested daily times, so a first post can still be placed.
-func loadPostingPlan(ctx context.Context, db bun.IDB, workspaceID string, since time.Time, loc *time.Location, delayMinutes int) (postingPlan, error) {
+// loadPostingPlan reads the active schedule and the posts that can hold a slot
+// on the requested workspace-local days, inclusive.
+func loadPostingPlan(ctx context.Context, db bun.IDB, workspaceID string, first, last time.Time, loc *time.Location, delayMinutes int) (postingPlan, error) {
 	plan := postingPlan{loc: loc, delayMinutes: max(delayMinutes, 0)}
 	if err := db.NewSelect().
 		Model(&plan.schedules).
@@ -59,12 +58,17 @@ func loadPostingPlan(ctx context.Context, db bun.IDB, workspaceID string, since 
 	if plan.suggested {
 		plan.schedules = suggestedPostingSchedules(workspaceID)
 	}
+	// Match freeOn's calendar dates across clock changes. Both posts can
+	// move by up to an hour, including across either midnight.
+	const margin = 2 * time.Hour
+	start := time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, loc)
+	end := time.Date(last.Year(), last.Month(), last.Day()+1, 0, 0, 0, 0, loc)
 	if err := db.NewSelect().
 		Model(&plan.publications).
 		Column("id", "scheduled_at", "random_delay_explicit", "random_delay_minutes").
 		Where("workspace_id = ?", workspaceID).
 		Where("status IN (?)", bun.List(timeHoldingStatuses)).
-		Where("scheduled_at >= ?", since.UTC().Add(-24*time.Hour)).
+		Where("scheduled_at >= ? AND scheduled_at < ?", start.Add(-margin), end.Add(margin)).
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return plan, errors.New("failed to fetch scheduled publications")
 	}
@@ -182,7 +186,7 @@ func (h *PostingScheduleHandler) ListFreeTimes(api huma.API) {
 		if delay < 0 {
 			delay = workspace.RandomDelayMinutes
 		}
-		plan, err := loadPostingPlan(ctx, h.db, workspace.ID, from, loc, delay)
+		plan, err := loadPostingPlan(ctx, h.db, workspace.ID, from, to, loc, delay)
 		if err != nil {
 			return nil, huma.Error500InternalServerError(err.Error())
 		}

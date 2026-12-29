@@ -39,102 +39,130 @@ func (s *Service) ScheduleSweep(ctx context.Context, runAt time.Time) error {
 	return err
 }
 
+type repostSource struct {
+	RenditionID, PublicationID, WorkspaceID                     string
+	SourceAccountID, Platform, InstanceURL, CapabilityStateJSON string
+	RepostOverrideJSON                                          string
+	PublishedAt                                                 time.Time
+}
+
+// Read only the fields needed for admission. Provider writes reload the
+// accounts and recheck grants at execution time.
+func (s *Service) repostSources() *bun.SelectQuery {
+	return s.db.NewSelect().TableExpr("renditions AS r").
+		ColumnExpr("r.id AS rendition_id, r.publication_id, p.workspace_id, p.repost_override_json").
+		ColumnExpr("COALESCE(p.actual_run_at, r.updated_at) AS published_at").
+		ColumnExpr("a.id AS source_account_id, a.platform, a.instance_url, a.capability_state_json").
+		Join("JOIN publications AS p ON p.id = r.publication_id").
+		Join("JOIN social_accounts AS a ON a.id = r.social_account_id AND a.workspace_id = p.workspace_id").
+		Where("r.status = ? AND a.is_active AND a.publishing_connection_id IS NULL", models.RenditionStatusPublished)
+}
+
 // ScheduleForRendition snapshots the applicable rule as soon as publishing has
 // persisted the provider result. It is safe to call repeatedly.
-//
-//nolint:gocyclo
 func (s *Service) ScheduleForRendition(ctx context.Context, renditionID string) error {
-	var rendition models.Rendition
-	if err := s.db.NewSelect().Model(&rendition).Where("id = ? AND status = ?", renditionID, models.RenditionStatusPublished).Scan(ctx); err != nil {
+	var source repostSource
+	if err := s.repostSources().Where("r.id = ?", renditionID).Scan(ctx, &source); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
-		return fmt.Errorf("load repost source rendition: %w", err)
+		return fmt.Errorf("load repost source: %w", err)
 	}
-	var publication models.Publication
-	if err := s.db.NewSelect().Model(&publication).Where("id = ?", rendition.PublicationID).Scan(ctx); err != nil {
-		return fmt.Errorf("load repost source publication: %w", err)
-	}
-	var source models.SocialAccount
-	if err := s.db.NewSelect().Model(&source).Where("id = ? AND is_active = ?", rendition.SocialAccountID, true).Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return fmt.Errorf("load repost source account: %w", err)
-	}
-	if !SupportsPlatform(source.Platform) || s.repostAdapter(source) == nil {
-		return nil
-	}
+	return s.scheduleSource(ctx, source, make(map[string][]PolicyResponse), nil)
+}
 
-	type candidate struct {
-		policyID   string
-		policyName string
-		targetID   string
-		rule       Rule
-	}
-	candidates := make([]candidate, 0)
-	override := DecodeOverride(publication.RepostOverride)
+type repostCandidate struct {
+	policyID   string
+	policyName string
+	targetID   string
+	rule       Rule
+}
+
+func (s *Service) repostCandidates(ctx context.Context, source repostSource, policiesByWorkspace map[string][]PolicyResponse) ([]repostCandidate, error) {
+	candidates := make([]repostCandidate, 0)
+	override := DecodeOverride(source.RepostOverrideJSON)
 	switch override.Mode {
 	case ModeOff:
-		return nil
+		return nil, nil
 	case ModeCustom:
 		for _, targetID := range override.TargetAccountIDs {
-			candidates = append(candidates, candidate{targetID: targetID, rule: override.Rule})
+			candidates = append(candidates, repostCandidate{targetID: targetID, rule: override.Rule})
 		}
 	default:
-		policies, err := s.listPolicies(ctx, publication.WorkspaceID)
-		if err != nil {
-			return err
+		policies, ok := policiesByWorkspace[source.WorkspaceID]
+		if !ok {
+			var err error
+			policies, err = s.listPolicies(ctx, source.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			policiesByWorkspace[source.WorkspaceID] = policies
 		}
 		for _, policy := range policies {
-			if !policy.Enabled || (len(policy.SourceAccountIDs) > 0 && !containsID(policy.SourceAccountIDs, source.ID)) {
+			if !policy.Enabled || (len(policy.SourceAccountIDs) > 0 && !containsID(policy.SourceAccountIDs, source.SourceAccountID)) {
 				continue
 			}
 			for _, targetID := range policy.TargetAccountIDs {
-				candidates = append(candidates, candidate{
+				candidates = append(candidates, repostCandidate{
 					policyID: policy.ID, policyName: policy.Name, targetID: targetID, rule: policy.Rule,
 				})
 			}
 		}
 	}
+	return candidates, nil
+}
 
-	publishedAt := publication.ActualRunAt
-	if publishedAt.IsZero() {
-		publishedAt = rendition.UpdatedAt
+func (s *Service) scheduleSource(ctx context.Context, source repostSource, policiesByWorkspace map[string][]PolicyResponse, admitted map[string]bool) error {
+	account := models.SocialAccount{ID: source.SourceAccountID, Platform: source.Platform, InstanceURL: source.InstanceURL, CapabilityState: source.CapabilityStateJSON}
+	if !SupportsPlatform(source.Platform) || s.repostAdapter(account) == nil {
+		return nil
 	}
-	if publishedAt.IsZero() {
-		publishedAt = time.Now().UTC()
+
+	candidates, err := s.repostCandidates(ctx, source, policiesByWorkspace)
+	if err != nil {
+		return err
 	}
-	seenTargets := make(map[string]bool)
+	if admitted == nil {
+		admitted = make(map[string]bool)
+	}
+	var combined error
 	for _, item := range candidates {
-		if seenTargets[item.targetID] {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(combined, err)
+		}
+		if admitted[item.targetID] {
 			continue
 		}
-		seenTargets[item.targetID] = true
-		var target models.SocialAccount
-		if err := s.db.NewSelect().Model(&target).Where("id = ? AND is_active = ?", item.targetID, true).Scan(ctx); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				continue
-			}
-			return err
+		admitted[item.targetID] = true
+		target, err := s.repostTarget(ctx, source, item.targetID)
+		if err == nil && target != nil {
+			err = s.createExecution(ctx, source, *target, item.policyID, item.policyName, item.rule)
 		}
-		if target.Platform != source.Platform || s.repostAdapter(target) == nil {
-			continue
-		}
-		if target.WorkspaceID != publication.WorkspaceID {
-			granted, err := s.hasActiveGrant(ctx, publication.WorkspaceID, target.ID)
-			if err != nil {
-				return err
-			}
-			if !granted {
-				continue
-			}
-		}
-		if err := s.createExecution(ctx, publication, rendition, source, target, item.policyID, item.policyName, item.rule, publishedAt); err != nil {
-			return err
+		if err != nil {
+			combined = errors.Join(combined, err)
 		}
 	}
-	return nil
+	return combined
+}
+
+func (s *Service) repostTarget(ctx context.Context, source repostSource, targetID string) (*models.SocialAccount, error) {
+	var target models.SocialAccount
+	err := s.db.NewSelect().Model(&target).
+		Column("id", "workspace_id", "platform", "instance_url", "capability_state_json", "publishing_connection_id").
+		Where("id = ? AND is_active AND platform = ?", targetID, source.Platform).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil || s.repostAdapter(target) == nil {
+		return nil, err
+	}
+	if target.WorkspaceID != source.WorkspaceID {
+		granted, err := s.hasActiveGrant(ctx, source.WorkspaceID, target.ID)
+		if err != nil || !granted {
+			return nil, err
+		}
+	}
+	return &target, nil
 }
 
 func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error {
@@ -181,56 +209,116 @@ func (s *Service) MarkAmbiguousWrite(ctx context.Context, payload string) {
 	}
 }
 
+const sweepBatchSize = 200
+
 func (s *Service) handleSweep(ctx context.Context) error {
 	now := time.Now().UTC()
-	cutoff := now.Add(-maxEvaluationWindow)
-	var renditions []models.Rendition
-	if err := s.db.NewSelect().Model(&renditions).
-		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
-		Where("rendition.status = ?", models.RenditionStatusPublished).
-		Where("COALESCE(publication.actual_run_at, rendition.updated_at) >= ?", cutoff).
-		Where("COALESCE(publication.repost_override_json ->> 'mode', '') <> 'off'").
-		Where("publication.repost_override_json ->> 'mode' = 'custom' OR EXISTS (SELECT 1 FROM repost_policies AS policy WHERE policy.workspace_id = publication.workspace_id AND policy.enabled = ?)", true).
-		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("list repost sweep renditions: %w", err)
-	}
+	return errors.Join(
+		s.ScheduleSweep(ctx, now.Add(sweepInterval)),
+		s.sweepSources(ctx, now.Add(-maxEvaluationWindow)),
+		s.sweepDue(ctx, now),
+	)
+}
+
+func (s *Service) sweepSources(ctx context.Context, cutoff time.Time) error {
 	var combined error
-	for _, rendition := range renditions {
-		if err := s.ScheduleForRendition(ctx, rendition.ID); err != nil {
+	var cursor string
+	for {
+		var sources []repostSource
+		err := s.repostSources().
+			Where("r.id > ?", cursor).
+			Where("COALESCE(p.actual_run_at, r.updated_at) >= ?", cutoff).
+			Where("COALESCE(p.repost_override_json ->> 'mode', '') <> 'off'").
+			Where("p.repost_override_json ->> 'mode' = 'custom' OR EXISTS (SELECT 1 FROM repost_policies AS policy WHERE policy.workspace_id = p.workspace_id AND policy.enabled)").
+			OrderExpr("r.id ASC").Limit(sweepBatchSize).Scan(ctx, &sources)
+		if err != nil {
+			return errors.Join(combined, fmt.Errorf("list repost sweep renditions: %w", err))
+		}
+		if len(sources) == 0 {
+			return combined
+		}
+		if err := s.schedulePage(ctx, sources); err != nil {
 			combined = errors.Join(combined, err)
 		}
-	}
-	var due []models.RepostExecution
-	if err := s.db.NewSelect().Model(&due).
-		Where("status IN (?, ?) AND next_check_at IS NOT NULL AND next_check_at <= ?", StatusPending, StatusReady, now).
-		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		combined = errors.Join(combined, fmt.Errorf("list due reposts: %w", err))
-	}
-	for _, execution := range due {
-		jobType := JobTypeEvaluate
-		if execution.Status == StatusReady {
-			jobType = JobTypeExecute
+		if len(sources) < sweepBatchSize || ctx.Err() != nil {
+			return combined
 		}
-		if err := s.enqueueExecution(ctx, execution.ID, jobType, now); err != nil {
+		cursor = sources[len(sources)-1].RenditionID
+	}
+}
+
+func (s *Service) schedulePage(ctx context.Context, sources []repostSource) error {
+	ids := make([]string, len(sources))
+	for i := range sources {
+		ids[i] = sources[i].RenditionID
+	}
+	// Previously admitted targets keep their immutable snapshots. The unique
+	// constraint still handles a concurrent admission after this read.
+	var pairs []struct{ RenditionID, TargetAccountID string }
+	if err := s.db.NewSelect().Table("repost_executions").Column("rendition_id", "target_account_id").
+		Where("rendition_id IN (?)", bun.List(ids)).Scan(ctx, &pairs); err != nil {
+		return fmt.Errorf("load admitted repost targets: %w", err)
+	}
+	admitted := make(map[string]map[string]bool)
+	for _, pair := range pairs {
+		if admitted[pair.RenditionID] == nil {
+			admitted[pair.RenditionID] = make(map[string]bool)
+		}
+		admitted[pair.RenditionID][pair.TargetAccountID] = true
+	}
+	policies := make(map[string][]PolicyResponse)
+	var combined error
+	for _, source := range sources {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(combined, err)
+		}
+		if err := s.scheduleSource(ctx, source, policies, admitted[source.RenditionID]); err != nil {
 			combined = errors.Join(combined, err)
 		}
-	}
-	if err := s.ScheduleSweep(ctx, now.Add(sweepInterval)); err != nil {
-		combined = errors.Join(combined, err)
 	}
 	return combined
 }
 
+func (s *Service) sweepDue(ctx context.Context, now time.Time) error {
+	var combined error
+	var cursor string
+	for {
+		var due []struct{ ID, Status string }
+		if err := s.db.NewSelect().Table("repost_executions").Column("id", "status").
+			Where("id > ? AND status IN (?, ?) AND next_check_at <= ?", cursor, StatusPending, StatusReady, now).
+			Order("id ASC").Limit(sweepBatchSize).Scan(ctx, &due); err != nil {
+			return errors.Join(combined, fmt.Errorf("list due reposts: %w", err))
+		}
+		for _, execution := range due {
+			if err := ctx.Err(); err != nil {
+				return errors.Join(combined, err)
+			}
+			jobType := JobTypeEvaluate
+			if execution.Status == StatusReady {
+				jobType = JobTypeExecute
+			}
+			if err := s.enqueueExecution(ctx, execution.ID, jobType, now); err != nil {
+				combined = errors.Join(combined, err)
+			}
+		}
+		if len(due) < sweepBatchSize {
+			return combined
+		}
+		cursor = due[len(due)-1].ID
+	}
+}
+
 func (s *Service) createExecution(
 	ctx context.Context,
-	publication models.Publication,
-	rendition models.Rendition,
-	source models.SocialAccount,
+	source repostSource,
 	target models.SocialAccount,
 	policyID, policyName string,
 	rule Rule,
-	publishedAt time.Time,
 ) error {
+	publishedAt := source.PublishedAt
+	if publishedAt.IsZero() {
+		publishedAt = time.Now().UTC()
+	}
 	rule, err := NormalizeRule(rule)
 	if err != nil {
 		return err
@@ -250,10 +338,10 @@ func (s *Service) createExecution(
 	}
 	execution := &models.RepostExecution{
 		ID:               uuid.NewString(),
-		WorkspaceID:      publication.WorkspaceID,
-		PublicationID:    publication.ID,
-		RenditionID:      rendition.ID,
-		SourceAccountID:  source.ID,
+		WorkspaceID:      source.WorkspaceID,
+		PublicationID:    source.PublicationID,
+		RenditionID:      source.RenditionID,
+		SourceAccountID:  source.SourceAccountID,
 		TargetAccountID:  target.ID,
 		PolicyID:         policyID,
 		RuleSnapshotJSON: string(snapshot),

@@ -357,7 +357,21 @@ func (h *BillingHandler) handlePaddleWebhook(c echo.Context) error {
 	}
 	result, err := h.billing.AcceptPaddleWebhook(c.Request().Context(), body, c.Request().Header.Get("Paddle-Signature"))
 	if err != nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{fieldError: err.Error()})
+		// The billing service wraps verifier and payload failures without
+		// exported error types. Never forward a wrapped cause to the sender.
+		switch {
+		case strings.HasPrefix(err.Error(), "invalid Paddle webhook signature:"):
+			return c.JSON(http.StatusUnauthorized, map[string]string{fieldError: "invalid webhook signature"})
+		case strings.HasPrefix(err.Error(), "invalid webhook payload:"),
+			err.Error() == "webhook event_id and event_type are required",
+			err.Error() == "webhook occurred_at must be a valid RFC3339 timestamp":
+			return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "invalid webhook payload"})
+		case billing.IsConfigurationError(err):
+			return c.JSON(http.StatusServiceUnavailable, map[string]string{fieldError: "billing webhook unavailable"})
+		default:
+			log.Printf("failed to accept Paddle webhook (%T)", err)
+			return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to record webhook"})
+		}
 	}
 
 	return c.JSON(http.StatusOK, PaddleWebhookOutput{

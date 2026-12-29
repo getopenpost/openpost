@@ -371,9 +371,6 @@ func (o *OpenRouter) evaluateNativeDecisions(ctx context.Context, request Evalua
 	// A durable caller owns recovery. Do not repeat a potentially accepted request
 	// via SDK retries or HTTP 307/308 redirects.
 	reqOptions := []option.RequestOption{option.WithMaxRetries(0)}
-	if o.decisionHTTPClient != nil {
-		reqOptions = append(reqOptions, option.WithHTTPClient(o.decisionHTTPClient))
-	}
 	err := o.client.Post(ctx, "decisions", body, &rawBody, reqOptions...)
 	result := EvaluationResult{
 		RequestedModel: request.Model,
@@ -592,9 +589,6 @@ func (o *OpenRouter) evaluateWithStructuredChat(ctx context.Context, request Eva
 	var response openRouterChatCompletion
 	// A durable caller owns recovery, including requests accepted before a failure.
 	reqOptions := []option.RequestOption{option.WithMaxRetries(0), option.WithResponseBodyInto(&response)}
-	if o.decisionHTTPClient != nil {
-		reqOptions = append(reqOptions, option.WithHTTPClient(o.decisionHTTPClient))
-	}
 	_, err = o.client.Chat.Completions.New(ctx, params, reqOptions...)
 	result := EvaluationResult{
 		RequestedModel: request.Model,

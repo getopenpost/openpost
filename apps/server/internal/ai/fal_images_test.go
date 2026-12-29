@@ -104,3 +104,17 @@ func TestFalImageBillingMatchesReceiptAndNeverTreatsMissingEventsAsFree(t *testi
 		})
 	}
 }
+
+func TestFalLimitsStatusResponse(t *testing.T) {
+	previous := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	calls := 0
+	http.DefaultTransport = imageTransport(func(_ *http.Request) (*http.Response, error) {
+		calls++
+		return imageResponse(strings.Repeat(" ", (1<<20)+1) + `{"status":"COMPLETED"}`), nil
+	})
+	provider := NewFalImages("test-key")
+	_, err := provider.ImageStatus(t.Context(), "openai/gpt-image-2.5/flare/edit", "receipt")
+	require.Error(t, err)
+	require.Equal(t, 1, calls)
+}

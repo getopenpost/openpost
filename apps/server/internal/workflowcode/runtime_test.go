@@ -50,3 +50,16 @@ func TestEvaluateRejectsExcessConcurrentGuestsAndReleasesSlots(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, float64(1), value)
 }
+
+func TestEvaluatePreservesJSONKeys(t *testing.T) {
+	input := map[string]any{"__proto__": map[string]any{"label": "nested"}, "text": "quotes \" and newlines\n"}
+	value, err := Evaluate(t.Context(), `return input;`, input)
+	require.NoError(t, err)
+	require.Equal(t, input, value)
+}
+func TestEvaluateRespectsCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := Evaluate(ctx, `return 1;`, nil)
+	require.ErrorIs(t, err, context.Canceled)
+}

@@ -2,8 +2,9 @@ package platform
 
 import (
 	"bytes"
-
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -108,6 +109,7 @@ func TestTikTokFileUploadSendsTheChunksItDeclares(t *testing.T) {
 
 	const uploadURL = "https://open-upload.tiktokapis.com/video/?upload_id=1"
 	const videoSize = tiktokMaxChunkSize + 3
+	source := bytes.NewReader(make([]byte, videoSize))
 	var chunkSize, totalChunks int64
 	var puts []int64
 	var next int64
@@ -126,6 +128,9 @@ func TestTikTokFileUploadSendsTheChunksItDeclares(t *testing.T) {
 			chunkSize, totalChunks = body.SourceInfo.ChunkSize, body.SourceInfo.TotalChunkCount
 			return jsonResponse(req, `{"data":{"publish_id":"publish-1","upload_url":"`+uploadURL+`"},"error":{"code":"ok"}}`), nil
 		case uploadURL:
+			if len(puts) == 0 {
+				require.Equal(t, int64(videoSize)-chunkSize, int64(source.Len()), "read only the range being uploaded")
+			}
 			size, err := io.Copy(io.Discard, req.Body)
 			require.NoError(t, err)
 			require.Equal(t, fmt.Sprintf("bytes %d-%d/%d", next, next+size-1, videoSize), req.Header.Get("Content-Range"))
@@ -143,7 +148,7 @@ func TestTikTokFileUploadSendsTheChunksItDeclares(t *testing.T) {
 	publishID, err := NewTikTokAdapter("key", "secret", "https://app.example/callback").UploadMediaWithMetadata(t.Context(), "access", "open-1", UploadMediaRequest{
 		MimeType: "video/mp4",
 		Settings: map[string]interface{}{"content_posting_method": "MEDIA_UPLOAD"},
-		Reader:   bytes.NewReader(make([]byte, videoSize)),
+		Reader:   source, Size: videoSize,
 	})
 	require.NoError(t, err)
 	require.Equal(t, "publish-1", publishID)
@@ -458,5 +463,57 @@ func TestTikTokPublishReceiptDetectionAndCommentPostResolution(t *testing.T) {
 		postID, awaiting := ResolveTikTokCommentPostID(id, "")
 		require.Equal(t, id, postID, id)
 		require.False(t, awaiting, id)
+	}
+}
+
+func TestTikTokChecksWriteFenceBeforeEveryAttempt(t *testing.T) {
+	original, delay := httpClient, tiktokChunkRetryDelay
+	t.Cleanup(func() { httpClient, tiktokChunkRetryDelay = original, delay })
+	tiktokChunkRetryDelay = 0
+	for _, failAt := range []int{1, 2, 3} {
+		t.Run(fmt.Sprintf("write-%d", failAt), func(t *testing.T) {
+			calls, checks := 0, 0
+			httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if r.URL.String() == tiktokVideoInboxInitURL {
+					return jsonResponse(r, `{"data":{"publish_id":"upload","upload_url":"https://upload.example/file"}}`), nil
+				}
+				require.Equal(t, "https://upload.example/file", r.URL.String())
+				return jsonResponseWithStatus(r, 503, "{}"), nil
+			})}
+			denied := errors.New("lease lost")
+			_, err := NewTikTokAdapter("key", "secret", "").UploadMediaWithMetadata(t.Context(), "access", "account", UploadMediaRequest{
+				Reader: strings.NewReader("video"), Size: 5, MimeType: "video/mp4", Settings: map[string]any{"content_posting_method": "UPLOAD"},
+				BeforeWrite: func(context.Context) error {
+					checks++
+					if checks == failAt {
+						return denied
+					}
+					return nil
+				},
+			})
+			require.ErrorIs(t, err, denied)
+			require.Equal(t, failAt-1, calls)
+		})
+	}
+}
+
+func TestTikTokFileUploadRejectsInconsistentLengthBeforeFinalWrite(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+	for _, size := range []int64{4, 6, 4<<30 + 1} {
+		calls := 0
+		httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			require.Equal(t, tiktokVideoInboxInitURL, r.URL.String())
+			return jsonResponse(r, `{"data":{"publish_id":"upload","upload_url":"https://upload.example/file"}}`), nil
+		})}
+		_, err := NewTikTokAdapter("key", "secret", "").UploadMediaWithMetadata(t.Context(), "access", "account", UploadMediaRequest{
+			Reader: strings.NewReader("video"), Size: size, MimeType: "video/mp4", Settings: map[string]any{"content_posting_method": "UPLOAD"},
+		})
+		require.Error(t, err)
+		if size > 4<<30 {
+			require.Zero(t, calls)
+		}
 	}
 }

@@ -2,13 +2,17 @@ package stockmedia
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openpost/backend/internal/netguard"
 )
 
 var (
@@ -99,7 +103,13 @@ func (e *HTTPError) Error() string {
 func Request(ctx context.Context, client *http.Client, req *http.Request) (*http.Response, error) {
 	resp, err := client.Do(req.WithContext(ctx))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		// A url.Error includes the full request URL, including Pixabay's key.
+		for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+			if errors.Is(err, cause) {
+				return nil, fmt.Errorf("%w: %w", ErrUnavailable, cause)
+			}
+		}
+		return nil, ErrUnavailable
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return resp, nil
@@ -115,11 +125,39 @@ func Request(ctx context.Context, client *http.Client, req *http.Request) (*http
 	}
 }
 
-func Client(client *http.Client) *http.Client {
-	if client != nil {
-		return client
+const maxMetadataBytes = 4 << 20
+
+func requestJSON(ctx context.Context, client *http.Client, req *http.Request, destination any, provider string) error {
+	resp, err := Request(ctx, client, req)
+	if err != nil {
+		return err
 	}
-	return &http.Client{Timeout: 12 * time.Second}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMetadataBytes+1))
+	if err != nil || len(data) > maxMetadataBytes || json.Unmarshal(data, destination) != nil {
+		return fmt.Errorf("%w: invalid %s response", ErrUnavailable, provider)
+	}
+	return nil
+}
+
+var stockTransport = netguard.NewTransport(netguard.URLPolicy{Label: "stock provider", AllowedSchemes: []string{"https"}})
+
+func Client(base *http.Client) *http.Client {
+	client := http.Client{Timeout: 12 * time.Second, Transport: stockTransport}
+	if base != nil {
+		client = *base
+	}
+	previous := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := netguard.SameHostHTTPSRedirectPolicy(req, via, 9, true); err != nil {
+			return err
+		}
+		if previous != nil {
+			return previous(req, via)
+		}
+		return nil
+	}
+	return &client
 }
 
 func NormalizeQuery(query SearchQuery) (SearchQuery, error) {

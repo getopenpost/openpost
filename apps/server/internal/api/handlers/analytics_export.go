@@ -1,14 +1,12 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,14 +38,13 @@ type ExportAnalyticsInput struct {
 	Metrics     string `query:"metrics" doc:"Optional comma-separated post metric columns for posts and grouped reports. Defaults to every measured metric. Daily and accounts tables retain their fixed columns."`
 }
 
-type ExportAnalyticsOutput struct {
-	ContentType        string `header:"Content-Type"`
-	ContentDisposition string `header:"Content-Disposition"`
-	Body               []byte
-}
-
 func (h *AnalyticsHandler) registerExportRoute(api huma.API) {
-	binary := &huma.MediaType{Schema: &huma.Schema{Type: "string", Format: "binary"}}
+	binary := &huma.MediaType{Schema: &huma.Schema{
+		Type:       "string",
+		Format:     "binary",
+		Extensions: map[string]any{"contentMediaType": "application/octet-stream"},
+	}}
+	headerString := &huma.Param{Schema: &huma.Schema{Type: "string"}}
 	huma.Register(api, huma.Operation{
 		OperationID: "export-analytics",
 		Method:      http.MethodGet,
@@ -58,13 +55,20 @@ func (h *AnalyticsHandler) registerExportRoute(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 500},
 		Responses: map[string]*huma.Response{
-			"200": {Description: "Analytics export file", Content: map[string]*huma.MediaType{
-				"text/csv":         binary,
-				"application/json": binary,
-				"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": binary,
-			}},
+			"200": {
+				Description: "Analytics export file",
+				Headers: map[string]*huma.Param{
+					"Content-Disposition": headerString,
+					"Content-Type":        headerString,
+				},
+				Content: map[string]*huma.MediaType{
+					"text/csv":         binary,
+					"application/json": binary,
+					"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": binary,
+				},
+			},
 		},
-	}, func(ctx context.Context, input *ExportAnalyticsInput) (*ExportAnalyticsOutput, error) {
+	}, func(ctx context.Context, input *ExportAnalyticsInput) (*huma.StreamResponse, error) {
 		if err := h.requireWorkspaceAccess(ctx, input.WorkspaceID, false); err != nil {
 			return nil, err
 		}
@@ -75,7 +79,7 @@ func (h *AnalyticsHandler) registerExportRoute(api huma.API) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("timezone must be an IANA timezone such as Europe/Rome")
 		}
-		dataset, err := h.service.BuildExport(ctx, input.WorkspaceID, analyticsservice.ExportOptions{
+		prepared, err := h.service.PrepareExport(ctx, input.WorkspaceID, analyticsservice.ExportOptions{
 			From: input.From, To: input.To, Days: input.Days,
 			AccountID:  input.AccountID,
 			AccountIDs: splitList(input.AccountIDs),
@@ -94,31 +98,55 @@ func (h *AnalyticsHandler) registerExportRoute(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to build analytics export")
 		}
 
-		name := fmt.Sprintf("openpost-analytics-%s-%s_%s", dataset.GroupBy, dataset.From, dataset.To)
-		var (
-			body        []byte
-			contentType string
-		)
+		name := fmt.Sprintf("openpost-analytics-%s-%s_%s", prepared.GroupBy, prepared.From, prepared.To)
 		switch input.Format {
 		case analyticsExportXLSX:
-			body, err = analyticsExportWorkbook(dataset)
-			contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+			file, err := buildAnalyticsExportWorkbook(prepared.Dataset())
+			if err != nil {
+				return nil, huma.Error500InternalServerError("failed to encode analytics export")
+			}
+			disposition := fmt.Sprintf("attachment; filename=%q", name+"."+analyticsExportXLSX)
+			return &huma.StreamResponse{Body: func(hctx huma.Context) {
+				defer func() { _ = file.Close() }()
+				hctx.SetHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+				hctx.SetHeader("Content-Disposition", disposition)
+				hctx.SetStatus(http.StatusOK)
+				writer := hctx.BodyWriter()
+				_ = file.Write(writer)
+				if flusher, ok := writer.(http.Flusher); ok {
+					flusher.Flush()
+				}
+			}}, nil
 		case analyticsExportJSON:
-			body, err = json.MarshalIndent(analyticsExportSelection(dataset, input.Dataset), "", "  ")
-			contentType = "application/json"
+			body, err := json.MarshalIndent(prepared.Table(input.Dataset), "", "  ")
+			if err != nil {
+				return nil, huma.Error500InternalServerError("failed to encode analytics export")
+			}
+			disposition := fmt.Sprintf("attachment; filename=%q", name+"."+analyticsExportJSON)
+			return &huma.StreamResponse{Body: func(hctx huma.Context) {
+				hctx.SetHeader("Content-Type", "application/json")
+				hctx.SetHeader("Content-Disposition", disposition)
+				hctx.SetStatus(http.StatusOK)
+				writer := hctx.BodyWriter()
+				_, _ = writer.Write(body)
+				if flusher, ok := writer.(http.Flusher); ok {
+					flusher.Flush()
+				}
+			}}, nil
 		default:
-			input.Format = analyticsExportCSV
-			body, err = analyticsExportCSVBytes(analyticsExportSelection(dataset, input.Dataset))
-			contentType = "text/csv; charset=utf-8"
+			disposition := fmt.Sprintf("attachment; filename=%q", name+"."+analyticsExportCSV)
+			datasetName := input.Dataset
+			return &huma.StreamResponse{Body: func(hctx huma.Context) {
+				hctx.SetHeader("Content-Type", "text/csv; charset=utf-8")
+				hctx.SetHeader("Content-Disposition", disposition)
+				hctx.SetStatus(http.StatusOK)
+				writer := hctx.BodyWriter()
+				_ = prepared.WriteCSV(writer, datasetName, neutralizeSpreadsheetFormula)
+				if flusher, ok := writer.(http.Flusher); ok {
+					flusher.Flush()
+				}
+			}}, nil
 		}
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to encode analytics export")
-		}
-		return &ExportAnalyticsOutput{
-			ContentType:        contentType,
-			ContentDisposition: fmt.Sprintf("attachment; filename=%q", name+"."+input.Format),
-			Body:               body,
-		}, nil
 	})
 }
 
@@ -144,62 +172,48 @@ func splitList(value string) []string {
 	return result
 }
 
-func analyticsExportSelection(dataset analyticsservice.ExportDataset, name string) analyticsservice.ExportTable {
-	switch name {
-	case "posts":
-		return dataset.Posts
-	case "daily":
-		return dataset.Daily
-	case "accounts":
-		return dataset.Accounts
-	default:
-		return dataset.Grouped
+// isPlainExportHandle matches plain account handles such as @name (`^@[\w.\-]+$`).
+// Without parentheses or spaces they cannot form a formula, and an apostrophe
+// would corrupt a value people filter and join on.
+func isPlainExportHandle(value string) bool {
+	if len(value) < 2 || value[0] != '@' {
+		return false
 	}
-}
-
-// analyticsExportCSVBytes writes a UTF-8 BOM so Excel detects the encoding.
-// Text cells that a spreadsheet could read as a formula are prefixed with an
-// apostrophe, because post titles are user-controlled.
-func analyticsExportCSVBytes(table analyticsservice.ExportTable) ([]byte, error) {
-	var buffer bytes.Buffer
-	buffer.Write([]byte{0xEF, 0xBB, 0xBF})
-	writer := csv.NewWriter(&buffer)
-	if err := writer.Write(table.Columns); err != nil {
-		return nil, err
-	}
-	for _, row := range table.Rows {
-		record := make([]string, len(row))
-		for index, cell := range row {
-			switch value := cell.(type) {
-			case nil:
-			case string:
-				record[index] = neutralizeSpreadsheetFormula(value)
-			default:
-				record[index] = fmt.Sprint(value)
-			}
+	for i := 1; i < len(value); i++ {
+		b := value[i]
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '.' || b == '-' {
+			continue
 		}
-		if err := writer.Write(record); err != nil {
-			return nil, err
-		}
+		return false
 	}
-	writer.Flush()
-	return buffer.Bytes(), writer.Error()
+	return true
 }
-
-// analyticsExportHandle matches plain account handles such as @name. Without
-// parentheses or spaces they cannot form a formula, and an apostrophe would
-// corrupt a value people filter and join on.
-var analyticsExportHandle = regexp.MustCompile(`^@[\w.\-]+$`)
 
 func neutralizeSpreadsheetFormula(value string) string {
-	if analyticsExportHandle.MatchString(value) {
+	if len(value) == 0 {
 		return value
 	}
-	first, _ := utf8.DecodeRuneInString(value)
-	if strings.ContainsRune("=+-@\t\r\n＝＋－＠", first) {
-		return "'" + value
+	firstByte := value[0]
+	if firstByte < utf8.RuneSelf {
+		switch firstByte {
+		case '@':
+			if isPlainExportHandle(value) {
+				return value
+			}
+			return "'" + value
+		case '=', '+', '-', '\t', '\r', '\n':
+			return "'" + value
+		default:
+			return value
+		}
 	}
-	return value
+	first, _ := utf8.DecodeRuneInString(value)
+	switch first {
+	case '＝', '＋', '－', '＠':
+		return "'" + value
+	default:
+		return value
+	}
 }
 
 var analyticsExportGroupSheet = map[string]string{
@@ -210,9 +224,14 @@ var analyticsExportGroupSheet = map[string]string{
 	analyticsservice.ExportGroupAccount:  "ByAccount",
 }
 
-func analyticsExportWorkbook(dataset analyticsservice.ExportDataset) ([]byte, error) {
+func buildAnalyticsExportWorkbook(dataset analyticsservice.ExportDataset) (*excelize.File, error) {
 	file := excelize.NewFile()
-	defer func() { _ = file.Close() }()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = file.Close()
+		}
+	}()
 
 	header, err := file.NewStyle(&excelize.Style{
 		Font:      &excelize.Font{Bold: true, Color: "FFFFFF"},
@@ -245,7 +264,7 @@ func analyticsExportWorkbook(dataset analyticsservice.ExportDataset) ([]byte, er
 		{"Post values retain stored integer units, including milliseconds and basis points."},
 	}
 	for index, row := range rows {
-		cell, _ := excelize.CoordinatesToCellName(1, index+1)
+		cell := "A" + strconv.Itoa(index+1)
 		if err := file.SetSheetRow(summary, cell, &row); err != nil {
 			return nil, err
 		}
@@ -257,7 +276,7 @@ func analyticsExportWorkbook(dataset analyticsservice.ExportDataset) ([]byte, er
 		name  string
 		table analyticsservice.ExportTable
 	}
-	sheets := []sheet{}
+	sheets := make([]sheet, 0, 4)
 	if dataset.GroupBy != analyticsservice.ExportGroupPost {
 		sheets = append(sheets, sheet{analyticsExportGroupSheet[dataset.GroupBy], dataset.Grouped})
 	}
@@ -281,11 +300,8 @@ func analyticsExportWorkbook(dataset analyticsservice.ExportDataset) ([]byte, er
 		return nil, err
 	}
 
-	buffer, err := file.WriteToBuffer()
-	if err != nil {
-		return nil, err
-	}
-	return buffer.Bytes(), nil
+	ok = true
+	return file, nil
 }
 
 func writeExportSheet(file *excelize.File, name string, table analyticsservice.ExportTable, header int) error {
@@ -297,7 +313,7 @@ func writeExportSheet(file *excelize.File, name string, table analyticsservice.E
 		return err
 	}
 	for rowIndex, row := range table.Rows {
-		cell, _ := excelize.CoordinatesToCellName(1, rowIndex+2)
+		cell := "A" + strconv.Itoa(rowIndex+2)
 		if err := file.SetSheetRow(name, cell, &row); err != nil {
 			return err
 		}

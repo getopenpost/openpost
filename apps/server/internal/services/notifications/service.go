@@ -366,14 +366,40 @@ func (s *Service) listActiveMutes(ctx context.Context, db bun.IDB, userID, works
 		Order("ends_at ASC", "id ASC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	mutes := make([]Mute, 0, len(rows))
+	workspaceIDs := make([]string, 0, len(rows))
+	seenWorkspaces := make(map[string]struct{}, len(rows))
 	for _, row := range rows {
-		view, err := s.muteView(ctx, db, row)
-		if err != nil {
+		if MuteScope(row.Scope) == MuteScopeWorkspace && row.WorkspaceID != "" {
+			if _, seen := seenWorkspaces[row.WorkspaceID]; !seen {
+				seenWorkspaces[row.WorkspaceID] = struct{}{}
+				workspaceIDs = append(workspaceIDs, row.WorkspaceID)
+			}
+		}
+	}
+	workspaceNames := make(map[string]string, len(workspaceIDs))
+	if len(workspaceIDs) > 0 {
+		var workspaces []struct {
+			ID   string `bun:"id"`
+			Name string `bun:"name"`
+		}
+		if err := db.NewSelect().Model((*models.Workspace)(nil)).Column("id", "name").
+			Where("id IN (?)", bun.List(workspaceIDs)).
+			Where("EXISTS (SELECT 1 FROM workspace_members AS member WHERE member.workspace_id = workspace.id AND member.user_id = ? AND member.status = ?)", strings.TrimSpace(userID), models.WorkspaceMemberStatusActive).
+			Scan(ctx, &workspaces); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		if MuteScope(row.Scope) == MuteScopeWorkspace && view.WorkspaceName == "" {
-			continue
+		for _, ws := range workspaces {
+			workspaceNames[ws.ID] = ws.Name
+		}
+	}
+	mutes := make([]Mute, 0, len(rows))
+	for _, row := range rows {
+		view := Mute{ID: row.ID, Scope: MuteScope(row.Scope), WorkspaceID: row.WorkspaceID, StartsAt: row.StartsAt, EndsAt: row.EndsAt}
+		if MuteScope(row.Scope) == MuteScopeWorkspace {
+			view.WorkspaceName = workspaceNames[row.WorkspaceID]
+			if view.WorkspaceName == "" {
+				continue
+			}
 		}
 		mutes = append(mutes, view)
 	}

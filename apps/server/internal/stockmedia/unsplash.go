@@ -2,7 +2,6 @@ package stockmedia
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -125,7 +124,8 @@ func (a *UnsplashAdapter) TrackSelection(ctx context.Context, externalID string)
 	if err := a.get(ctx, unsplashAPIBase+"/photos/"+url.PathEscape(strings.TrimSpace(externalID)), &photo); err != nil {
 		return err
 	}
-	if SafeHTTPSURL(photo.Links.DownloadLocation) == "" {
+	location, err := url.Parse(photo.Links.DownloadLocation)
+	if err != nil || location.User != nil || location.Scheme+"://"+location.Host != unsplashAPIBase {
 		return ErrNotFound
 	}
 	var tracked any
@@ -139,15 +139,7 @@ func (a *UnsplashAdapter) get(ctx context.Context, rawURL string, destination an
 	}
 	req.Header.Set("Authorization", "Client-ID "+a.key)
 	req.Header.Set("Accept-Version", "v1")
-	resp, err := Request(ctx, a.client, req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if err := json.NewDecoder(resp.Body).Decode(destination); err != nil {
-		return fmt.Errorf("%w: invalid Unsplash response", ErrUnavailable)
-	}
-	return nil
+	return requestJSON(ctx, a.client, req, destination, "Unsplash")
 }
 
 func normalizeUnsplashPhoto(photo unsplashPhoto) Asset {

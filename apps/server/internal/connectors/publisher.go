@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/textutil"
 )
 
 type Publisher struct {
@@ -88,7 +88,7 @@ func publishResult(response PublishResponse, operationID string) (platform.Publi
 		result.RetrySafety = platform.PublishRetryNever
 	case "pending":
 		result.SubmissionState = platform.PublishSubmissionPending
-		result.ProviderState = safeProviderState(response.ProviderReference)
+		result.ProviderState = textutil.TruncateUTF8Bytes(response.ProviderReference, 128)
 		result.ProviderReference = operationID
 		result.RetrySafety = platform.PublishRetryReconcileOnly
 		result.ReconcileAfter = response.PollAfter()
@@ -110,14 +110,6 @@ func connectorPublishError(err error) error {
 	return &platform.HTTPError{
 		StatusCode: connectorErr.StatusCode,
 		Code:       code,
-		RetryAfter: time.Duration(connectorErr.Problem.RetryAfter) * time.Second,
+		RetryAfter: connectorErr.retryAfter,
 	}
-}
-
-func safeProviderState(value string) string {
-	value = strings.TrimSpace(value)
-	if len(value) > 128 {
-		value = value[:128]
-	}
-	return value
 }

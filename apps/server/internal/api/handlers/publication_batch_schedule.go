@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -72,7 +71,7 @@ func (h *PublicationHandler) previewBatchSchedule(ctx context.Context, input *Ba
 	}
 	var workspace models.Workspace
 	if err := h.db.NewSelect().Model(&workspace).Where("id = ?", input.Body.WorkspaceID).Scan(ctx); err != nil {
-		return nil, err
+		return nil, huma.Error500InternalServerError("failed to load workspace")
 	}
 	loc, err := time.LoadLocation(workspace.Timezone)
 	if err != nil {
@@ -89,7 +88,7 @@ func (h *PublicationHandler) previewBatchSchedule(ctx context.Context, input *Ba
 	var slots []models.PostingSchedule
 	if input.Body.UseSlots {
 		if err := h.db.NewSelect().Model(&slots).Where("workspace_id = ? AND is_active = ?", workspace.ID, true).Order("utc_hour", "utc_minute").Scan(ctx); err != nil {
-			return nil, err
+			return nil, huma.Error500InternalServerError("failed to load posting schedules")
 		}
 	}
 	dates := batchScheduleDates(start, end, input.Body.Hour, input.Body.Minute, input.Body.IntervalDays, input.Body.UseSlots, slots, time.Now())
@@ -116,6 +115,8 @@ func (h *PublicationHandler) previewBatchSchedule(ctx context.Context, input *Ba
 
 type batchScheduleSelection struct {
 	dates          []time.Time
+	held           map[time.Time]bool
+	heldSeries     map[batchSeriesDay]bool
 	reserved       map[int64]bool
 	seriesDates    map[string][]time.Time
 	plannedMonthly map[string]int64
@@ -123,19 +124,65 @@ type batchScheduleSelection struct {
 	location       *time.Location
 }
 
+type batchSeriesDay struct {
+	series string
+	day    string
+}
+
+// Only undated posts use this lookup. Read the preview window once, including
+// the whole first and last local days for series conflicts. Confirmation still
+// rechecks the chosen date under the workspace lock.
+func (s *batchScheduleSelection) loadHeldTimes(ctx context.Context, db bun.IDB, workspaceID string) error {
+	midnight := func(at time.Time) time.Time {
+		at = at.In(s.location)
+		return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, s.location)
+	}
+	start := midnight(s.dates[0])
+	end := midnight(s.dates[len(s.dates)-1]).AddDate(0, 0, 1)
+	rows, err := db.NewSelect().Model((*models.Publication)(nil)).
+		Column("scheduled_at", "status").
+		ColumnExpr(`CASE WHEN jsonb_typeof(metadata_json #> '{series,build_id}') = 'string'
+			THEN metadata_json #>> '{series,build_id}' ELSE '' END`).
+		Where("workspace_id = ? AND scheduled_at >= ? AND scheduled_at < ?", workspaceID, start, end).
+		Rows(ctx)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	s.held = make(map[time.Time]bool)
+	s.heldSeries = make(map[batchSeriesDay]bool)
+	for rows.Next() {
+		var at time.Time
+		var status, series string
+		if err := rows.Scan(&at, &status, &series); err != nil {
+			return err
+		}
+		if slices.Contains(timeHoldingStatuses, status) {
+			s.held[at.UTC()] = true
+		}
+		if series != "" {
+			s.heldSeries[batchSeriesDay{series, at.In(s.location).Format(time.DateOnly)}] = true
+		}
+	}
+	return rows.Err()
+}
+
 func (h *PublicationHandler) nextBatchScheduleDate(ctx context.Context, post *models.Publication, selection *batchScheduleSelection) (time.Time, error) {
+	if len(selection.dates) > 0 && selection.held == nil {
+		if err := selection.loadHeldTimes(ctx, h.db, post.WorkspaceID); err != nil {
+			return time.Time{}, huma.Error500InternalServerError("failed to load scheduled posts")
+		}
+	}
 	series := batchSeriesID(post.MetadataJSON)
 	for _, candidate := range selection.dates {
-		if selection.reserved[candidate.Unix()] || batchSeriesTooClose(selection.seriesDates[series], candidate, series != "") {
+		if selection.reserved[candidate.Unix()] || selection.held[candidate.UTC()] {
 			continue
 		}
-		conflict, err := h.batchScheduleConflict(ctx, h.db, post.WorkspaceID, post.ID, candidate)
-		if err != nil {
-			return time.Time{}, err
+		if series != "" && (selection.heldSeries[batchSeriesDay{series, candidate.Format(time.DateOnly)}] ||
+			batchSeriesTooClose(selection.seriesDates[series], candidate, true)) {
+			continue
 		}
-		if !conflict {
-			return candidate, nil
-		}
+		return candidate, nil
 	}
 	return time.Time{}, nil
 }
@@ -157,12 +204,12 @@ func (h *PublicationHandler) previewBatchScheduleItem(ctx context.Context, post 
 		item.ScheduledAt = at.UTC().Format(time.RFC3339)
 	}
 	if err := h.validateBatchPreviewDate(ctx, post, userID, at, selection); err != nil {
-		item.Error = err.Error()
+		item.Error = publicationMutationHTTPError(err, "failed to check the selected date").Error()
 	}
 	if item.Error == "" {
 		month := at.UTC().Format("2006-01")
 		if err := h.checkScheduledPublicationQuotaAmount(ctx, post.WorkspaceID, at, selection.plannedMonthly[month]+1); err != nil {
-			item.Error = err.Error()
+			item.Error = publicationMutationHTTPError(err, "failed to check the selected date").Error()
 		} else {
 			selection.plannedMonthly[month]++
 		}
@@ -179,15 +226,15 @@ func (h *PublicationHandler) validateBatchPreviewDate(ctx context.Context, post 
 	series := batchSeriesID(post.MetadataJSON)
 	switch {
 	case post.Status != models.PublicationStatusDraft:
-		return userMessageError("Only drafts can be scheduled in bulk. Remove posts that are already scheduled or published.")
+		return huma.Error409Conflict("Only drafts can be scheduled in bulk. Remove posts that are already scheduled or published.")
 	case at.IsZero():
-		return fmt.Errorf("no available date in this range")
+		return huma.Error409Conflict("no available date in this range")
 	case !at.After(time.Now()):
-		return fmt.Errorf("the saved date is in the past; edit this post first")
+		return huma.Error409Conflict("the saved date is in the past; edit this post first")
 	case at.In(selection.location).Format(time.DateOnly) < selection.start || at.In(selection.location).Format(time.DateOnly) > selection.end:
-		return fmt.Errorf("the saved date is outside this range; edit this post first")
+		return huma.Error409Conflict("the saved date is outside this range; edit this post first")
 	case selection.reserved[at.Unix()] || batchSeriesTooClose(selection.seriesDates[series], at.In(selection.location), series != ""):
-		return fmt.Errorf("this saved date overlaps the selection or another post in this series")
+		return huma.Error409Conflict("this saved date overlaps the selection or another post in this series")
 	}
 	return h.batchSchedulePreflight(ctx, post, userID, at)
 }
@@ -290,7 +337,7 @@ func (h *PublicationHandler) batchSchedulePreflight(ctx context.Context, post *m
 			return err
 		}
 		if review.IncludesSchedule {
-			return fmt.Errorf("the client approved specific timing; edit and resubmit this post first")
+			return huma.Error409Conflict("the client approved specific timing; edit and resubmit this post first")
 		}
 	}
 	var overrides int64
@@ -299,14 +346,14 @@ func (h *PublicationHandler) batchSchedulePreflight(ctx context.Context, post *m
 		return err
 	}
 	if overrides > 0 {
-		return fmt.Errorf("this post has destination-specific dates; schedule it individually")
+		return huma.Error409Conflict("this post has destination-specific dates; schedule it individually")
 	}
 	conflict, err := h.batchScheduleConflict(ctx, h.db, post.WorkspaceID, post.ID, at)
 	if err != nil {
 		return err
 	}
 	if conflict {
-		return fmt.Errorf("another post already uses this date")
+		return huma.Error409Conflict("another post already uses this date")
 	}
 	if err := h.publicationApplication().validateForEnqueue(ctx, userID, post.ID); err != nil {
 		return err

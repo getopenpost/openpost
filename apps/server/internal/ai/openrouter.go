@@ -57,12 +57,11 @@ type OpenRouterConfig struct {
 }
 
 type OpenRouter struct {
-	direct             bool
-	client             openai.Client
-	decisionHTTPClient HTTPClient
-	customEndpoint     bool
-	provider           string
-	requireZDR         bool
+	direct         bool
+	client         openai.Client
+	customEndpoint bool
+	provider       string
+	requireZDR     bool
 }
 
 // OpenRouter may return assistant content as either a string or an array of
@@ -126,31 +125,33 @@ func NewOpenRouter(config OpenRouterConfig) (*OpenRouter, error) {
 		option.WithRequestTimeout(timeout),
 		option.WithMaxRetries(maxRetries),
 		option.WithMaxRetryDelay(retryMax),
+		option.WithMiddleware(boundAIResponse),
 	}
 	if !config.CompatibleEndpoint {
 		options = append(options, option.WithHeader("HTTP-Referer", httpReferer), option.WithHeader("X-Title", title))
 	}
-	if config.HTTPClient != nil {
-		options = append(options, option.WithHTTPClient(config.HTTPClient))
+	client := config.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
-
-	var decisionHTTPClient HTTPClient
-	if config.HTTPClient == nil {
-		decisionHTTPClient = &http.Client{
-			Timeout: timeout,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
-	}
+	options = append(options, option.WithHTTPClient(client))
 
 	return &OpenRouter{
-		client:             openai.NewClient(options...),
-		decisionHTTPClient: decisionHTTPClient,
-		customEndpoint:     config.CompatibleEndpoint,
-		provider:           strings.TrimSpace(config.Provider),
-		requireZDR:         config.RequireZDR,
+		client:         openai.NewClient(options...),
+		customEndpoint: config.CompatibleEndpoint,
+		provider:       strings.TrimSpace(config.Provider),
+		requireZDR:     config.RequireZDR,
 	}, nil
+}
+
+// The SDK reads both completion and error bodies in full before decoding.
+// Keep the original close behavior and reject overflow even on chunked replies.
+func boundAIResponse(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+	resp, err := next(req)
+	if err == nil {
+		resp.Body = http.MaxBytesReader(nil, resp.Body, 8<<20)
+	}
+	return resp, err
 }
 
 func (o *OpenRouter) SupportsWebSearch() bool { return o.direct || !o.customEndpoint }

@@ -37,29 +37,24 @@ func (h *MediaHandler) listMedia(ctx context.Context, input *ListMediaInput) (*L
 		limit = 50
 	}
 
-	query, err := h.buildListMediaQuery(input)
+	var (
+		media []models.MediaAttachment
+		total int
+		err   error
+	)
+	if input.Filter == "used" || input.Filter == "unused" {
+		media, total, err = h.listMediaByUsage(ctx, input, limit)
+	} else {
+		media, total, err = h.listMediaDirect(ctx, input, limit)
+	}
 	if err != nil {
 		return nil, err
-	}
-
-	total64, err := query.Count(ctx)
-	total := int(total64)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to count media")
 	}
 	if total == 0 {
 		out := &ListMediaOutput{}
 		out.Body.Media = []MediaListItem{}
 		out.Body.Total = 0
 		return out, nil
-	}
-
-	query = h.applyListMediaSort(query, input.Sort)
-
-	var media []models.MediaAttachment
-	err = query.Limit(int64(limit)).Offset(int64(input.Offset)).Scan(ctx, &media)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to fetch media")
 	}
 
 	mediaIDs := make([]string, len(media))
@@ -83,7 +78,143 @@ func (h *MediaHandler) listMedia(ctx context.Context, input *ListMediaInput) (*L
 	return out, nil
 }
 
+type mediaListCountedRow struct {
+	bun.BaseModel `bun:"table:media_attachments,alias:media_attachment"`
+	models.MediaAttachment
+	TotalCount int `bun:"total_count,scanonly"`
+}
+
+func (h *MediaHandler) listMediaDirect(ctx context.Context, input *ListMediaInput, limit int) ([]models.MediaAttachment, int, error) {
+	query, err := h.buildListMediaQuery(input)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	total64, err := query.Count(ctx)
+	if err != nil {
+		return nil, 0, huma.Error500InternalServerError("failed to count media")
+	}
+	total := int(total64)
+	if total == 0 {
+		return nil, 0, nil
+	}
+
+	query = h.applyListMediaSort(query, input.Sort)
+
+	var media []models.MediaAttachment
+	if err := query.Limit(int64(limit)).Offset(int64(input.Offset)).Scan(ctx, &media); err != nil {
+		return nil, 0, huma.Error500InternalServerError("failed to fetch media")
+	}
+	return media, total, nil
+}
+
+// listMediaByUsage resolves referenced media IDs once per request in a
+// workspace-scoped CTE and returns both the sorted page and total count in a
+// single query via COUNT(*) OVER(), falling back to a count query only when an
+// explicit offset lands past the final matching row.
+func (h *MediaHandler) listMediaByUsage(ctx context.Context, input *ListMediaInput, limit int) ([]models.MediaAttachment, int, error) {
+	candidatesQuery, candidateIDsQuery, referencedQuery, err := h.buildListMediaUsageCTEs(input)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	var rows []mediaListCountedRow
+	outer := h.db.NewSelect().
+		With("candidates", candidatesQuery).
+		With("candidate_ids", candidateIDsQuery).
+		With("referenced_media", referencedQuery).
+		Model(&rows).
+		Column("media_attachment.*").
+		ColumnExpr("COUNT(*) OVER() AS total_count").
+		Join("JOIN candidates AS c ON c.media_id = media_attachment.id")
+	if input.Filter == "used" {
+		outer = outer.Join("JOIN referenced_media AS ref ON ref.media_id = c.media_id")
+	} else {
+		outer = outer.
+			Join("LEFT JOIN referenced_media AS ref ON ref.media_id = c.media_id").
+			Where("ref.media_id IS NULL")
+	}
+	outer = h.applyListMediaSort(outer, input.Sort).
+		Limit(int64(limit)).
+		Offset(int64(input.Offset))
+
+	if err := outer.Scan(ctx); err != nil {
+		return nil, 0, huma.Error500InternalServerError("failed to fetch media")
+	}
+	if len(rows) > 0 {
+		media := make([]models.MediaAttachment, len(rows))
+		for i := range rows {
+			media[i] = rows[i].MediaAttachment
+		}
+		return media, rows[0].TotalCount, nil
+	}
+	if input.Offset <= 0 {
+		return nil, 0, nil
+	}
+
+	// Offset landed past the end of the result set; resolve the true total.
+	countQuery := h.db.NewSelect().
+		With("candidates", candidatesQuery).
+		With("candidate_ids", candidateIDsQuery).
+		With("referenced_media", referencedQuery).
+		TableExpr("candidates AS c")
+	if input.Filter == "used" {
+		countQuery = countQuery.Join("JOIN referenced_media AS ref ON ref.media_id = c.media_id")
+	} else {
+		countQuery = countQuery.
+			Join("LEFT JOIN referenced_media AS ref ON ref.media_id = c.media_id").
+			Where("ref.media_id IS NULL")
+	}
+	total64, err := countQuery.Count(ctx)
+	if err != nil {
+		return nil, 0, huma.Error500InternalServerError("failed to count media")
+	}
+	return []models.MediaAttachment{}, int(total64), nil
+}
+
 func (h *MediaHandler) buildListMediaQuery(input *ListMediaInput) (*bun.SelectQuery, error) {
+	if input.Filter == "used" || input.Filter == "unused" {
+		candidatesQuery, candidateIDsQuery, referencedQuery, err := h.buildListMediaUsageCTEs(input)
+		if err != nil {
+			return nil, err
+		}
+		outer := h.db.NewSelect().
+			With("candidates", candidatesQuery).
+			With("candidate_ids", candidateIDsQuery).
+			With("referenced_media", referencedQuery).
+			Model(&models.MediaAttachment{}).
+			Join("JOIN candidates AS c ON c.media_id = media_attachment.id")
+		if input.Filter == "used" {
+			return outer.Join("JOIN referenced_media AS ref ON ref.media_id = c.media_id"), nil
+		}
+		return outer.
+			Join("LEFT JOIN referenced_media AS ref ON ref.media_id = c.media_id").
+			Where("ref.media_id IS NULL"), nil
+	}
+	query, err := h.buildListMediaBaseQuery(input)
+	if err != nil {
+		return nil, err
+	}
+	if input.Filter == "favorites" {
+		query = query.Where("is_favorite = ?", true)
+	}
+	return query, nil
+}
+
+func (h *MediaHandler) buildListMediaUsageCTEs(input *ListMediaInput) (*bun.SelectQuery, *bun.SelectQuery, *bun.RawQuery, error) {
+	candidatesQuery, err := h.buildListMediaBaseQuery(input)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	candidatesQuery = candidatesQuery.ColumnExpr("media_attachment.id AS media_id")
+	candidateIDsQuery := h.db.NewSelect().
+		TableExpr("candidates").
+		ColumnExpr("COALESCE(array_agg(media_id::text), '{}'::text[]) AS ids")
+	referencedQuery := h.db.NewRaw(mediaReferencedCTEQuery, input.WorkspaceID)
+	return candidatesQuery, candidateIDsQuery, referencedQuery, nil
+}
+
+func (h *MediaHandler) buildListMediaBaseQuery(input *ListMediaInput) (*bun.SelectQuery, error) {
 	query := h.db.NewSelect().Model(&models.MediaAttachment{}).
 		Where("workspace_id = ?", input.WorkspaceID)
 	query = excludeRetiredMediaReservations(query)
@@ -94,7 +225,7 @@ func (h *MediaHandler) buildListMediaQuery(input *ListMediaInput) (*bun.SelectQu
 	if err != nil {
 		return nil, err
 	}
-	query = applyListMediaFeatureFilter(query, input)
+	query = applyListMediaTagFilter(query, input)
 	return query, nil
 }
 
@@ -186,29 +317,121 @@ func applyListMediaDimensionFilter(query *bun.SelectQuery, input *ListMediaInput
 	return query, nil
 }
 
-var mediaUsedConditions = []string{
-	"EXISTS (SELECT 1 FROM publication_segment_media psm WHERE psm.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM rendition_segment_media rsm WHERE rsm.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM rendition_media rm WHERE rm.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM publication_assets pa WHERE pa.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM renditions r WHERE r.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(r.settings_json) && ARRAY[media_attachment.id]::text[])",
-	"EXISTS (SELECT 1 FROM publication_segments ps WHERE ps.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(ps.settings_json) && ARRAY[media_attachment.id]::text[])",
-	"EXISTS (SELECT 1 FROM rendition_segments rs WHERE rs.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(rs.settings_json) && ARRAY[media_attachment.id]::text[])",
-	"EXISTS (SELECT 1 FROM publication_segment_media psm WHERE psm.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(psm.settings_json) && ARRAY[media_attachment.id]::text[])",
-	"EXISTS (SELECT 1 FROM rendition_segment_media rsm WHERE rsm.settings_json <> '{}'::jsonb AND public.openpost_settings_media_refs(rsm.settings_json) && ARRAY[media_attachment.id]::text[])",
-	"EXISTS (SELECT 1 FROM design_media_references r JOIN design_documents d ON d.id = r.design_document_id WHERE r.media_id = media_attachment.id AND d.deleted_at IS NULL)",
-	"EXISTS (SELECT 1 FROM design_revision_media_references r JOIN design_revisions v ON v.id = r.revision_id JOIN design_documents d ON d.id = v.design_document_id WHERE r.media_id = media_attachment.id AND d.deleted_at IS NULL)",
-	"EXISTS (SELECT 1 FROM design_template_media_references r WHERE r.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM screenshot_template_media_references r WHERE r.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM screenshot_template_recipe_media_references r WHERE r.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM brand_fonts bf WHERE bf.media_id = media_attachment.id)",
-	"EXISTS (SELECT 1 FROM design_documents d WHERE d.cover_preview_media_id = media_attachment.id AND d.deleted_at IS NULL)",
-	"EXISTS (SELECT 1 FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.preview_media_id = media_attachment.id AND d.deleted_at IS NULL)",
-	"EXISTS (SELECT 1 FROM design_pages p JOIN design_documents d ON d.id = p.design_document_id WHERE p.latest_export_media_id = media_attachment.id AND d.deleted_at IS NULL)",
-	"EXISTS (SELECT 1 FROM design_templates t WHERE t.preview_media_id = media_attachment.id)",
-}
+// mediaReferencedCTEQuery collects the deduplicated set of candidate media IDs
+// referenced by any publication, rendition, settings JSONB, design, screenshot
+// template, or brand font row. Every branch stays scoped to the workspace's
+// candidates CTE (and workspace_id ?0 on workspace-indexed design tables) so
+// PostgreSQL uses the existing btree and partial GIN indexes once per query
+// instead of evaluating 19 correlated EXISTS subplans per row.
+const mediaReferencedCTEQuery = `
+	SELECT psm.media_id
+	FROM publication_segment_media psm
+	JOIN candidates c ON c.media_id = psm.media_id
+	UNION
+	SELECT rsm.media_id
+	FROM rendition_segment_media rsm
+	JOIN candidates c ON c.media_id = rsm.media_id
+	UNION
+	SELECT rm.media_id
+	FROM rendition_media rm
+	JOIN candidates c ON c.media_id = rm.media_id
+	UNION
+	SELECT pa.media_id
+	FROM publication_assets pa
+	JOIN candidates c ON c.media_id = pa.media_id
+	UNION
+	SELECT ref.media_id
+	FROM candidate_ids ci
+	JOIN renditions r
+	  ON cardinality(ci.ids) > 0
+	 AND r.settings_json <> '{}'::jsonb
+	 AND public.openpost_settings_media_refs(r.settings_json) && ci.ids
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(r.settings_json)) AS ref(media_id)
+	WHERE ref.media_id = ANY(ci.ids)
+	UNION
+	SELECT ref.media_id
+	FROM candidate_ids ci
+	JOIN publication_segments ps
+	  ON cardinality(ci.ids) > 0
+	 AND ps.settings_json <> '{}'::jsonb
+	 AND public.openpost_settings_media_refs(ps.settings_json) && ci.ids
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(ps.settings_json)) AS ref(media_id)
+	WHERE ref.media_id = ANY(ci.ids)
+	UNION
+	SELECT ref.media_id
+	FROM candidate_ids ci
+	JOIN rendition_segments rs
+	  ON cardinality(ci.ids) > 0
+	 AND rs.settings_json <> '{}'::jsonb
+	 AND public.openpost_settings_media_refs(rs.settings_json) && ci.ids
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(rs.settings_json)) AS ref(media_id)
+	WHERE ref.media_id = ANY(ci.ids)
+	UNION
+	SELECT ref.media_id
+	FROM candidate_ids ci
+	JOIN publication_segment_media psm
+	  ON cardinality(ci.ids) > 0
+	 AND psm.settings_json <> '{}'::jsonb
+	 AND public.openpost_settings_media_refs(psm.settings_json) && ci.ids
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(psm.settings_json)) AS ref(media_id)
+	WHERE ref.media_id = ANY(ci.ids)
+	UNION
+	SELECT ref.media_id
+	FROM candidate_ids ci
+	JOIN rendition_segment_media rsm
+	  ON cardinality(ci.ids) > 0
+	 AND rsm.settings_json <> '{}'::jsonb
+	 AND public.openpost_settings_media_refs(rsm.settings_json) && ci.ids
+	CROSS JOIN LATERAL unnest(public.openpost_settings_media_refs(rsm.settings_json)) AS ref(media_id)
+	WHERE ref.media_id = ANY(ci.ids)
+	UNION
+	SELECT r.media_id
+	FROM design_media_references r
+	JOIN candidates c ON c.media_id = r.media_id
+	JOIN design_documents d ON d.id = r.design_document_id
+	WHERE d.deleted_at IS NULL
+	UNION
+	SELECT r.media_id
+	FROM design_revision_media_references r
+	JOIN candidates c ON c.media_id = r.media_id
+	JOIN design_revisions v ON v.id = r.revision_id
+	JOIN design_documents d ON d.id = v.design_document_id
+	WHERE d.deleted_at IS NULL
+	UNION
+	SELECT r.media_id
+	FROM design_template_media_references r
+	JOIN candidates c ON c.media_id = r.media_id
+	UNION
+	SELECT r.media_id
+	FROM screenshot_template_media_references r
+	JOIN candidates c ON c.media_id = r.media_id
+	UNION
+	SELECT r.media_id
+	FROM screenshot_template_recipe_media_references r
+	JOIN candidates c ON c.media_id = r.media_id
+	UNION
+	SELECT bf.media_id
+	FROM brand_fonts bf
+	JOIN candidates c ON c.media_id = bf.media_id
+	UNION
+	SELECT d.cover_preview_media_id AS media_id
+	FROM design_documents d
+	JOIN candidates c ON c.media_id = d.cover_preview_media_id
+	WHERE d.workspace_id = ?0 AND d.deleted_at IS NULL AND d.cover_preview_media_id IS NOT NULL
+	UNION
+	SELECT ref.media_id
+	FROM design_pages p
+	JOIN design_documents d ON d.id = p.design_document_id
+	CROSS JOIN LATERAL (VALUES (p.preview_media_id), (p.latest_export_media_id)) AS ref(media_id)
+	JOIN candidates c ON c.media_id = ref.media_id
+	WHERE d.workspace_id = ?0 AND d.deleted_at IS NULL AND ref.media_id IS NOT NULL
+	UNION
+	SELECT t.preview_media_id AS media_id
+	FROM design_templates t
+	JOIN candidates c ON c.media_id = t.preview_media_id
+	WHERE t.workspace_id = ?0 AND t.preview_media_id IS NOT NULL`
 
-func applyListMediaFeatureFilter(query *bun.SelectQuery, input *ListMediaInput) *bun.SelectQuery {
+func applyListMediaTagFilter(query *bun.SelectQuery, input *ListMediaInput) *bun.SelectQuery {
 	tagIDs := uniqueMediaFilterValues(input.TagID, input.TagIDs)
 	for _, tagID := range tagIDs {
 		query = query.Where("EXISTS (SELECT 1 FROM media_tag_assignments mta WHERE mta.media_id = media_attachment.id AND mta.tag_id = ?)", tagID)
@@ -216,31 +439,21 @@ func applyListMediaFeatureFilter(query *bun.SelectQuery, input *ListMediaInput) 
 	if input.Untagged {
 		query = query.Where("NOT EXISTS (SELECT 1 FROM media_tag_assignments mta WHERE mta.media_id = media_attachment.id)")
 	}
-	switch input.Filter {
-	case "favorites":
-		query = query.Where("is_favorite = ?", true)
-	case "used":
-		query = query.Where("(" + strings.Join(mediaUsedConditions, " OR ") + ")")
-	case "unused":
-		for _, condition := range mediaUsedConditions {
-			query = query.Where("NOT " + condition)
-		}
-	}
 	return query
 }
 
 func (h *MediaHandler) applyListMediaSort(query *bun.SelectQuery, sort string) *bun.SelectQuery {
 	switch sort {
 	case "oldest":
-		query = query.OrderExpr("created_at ASC, id ASC")
+		query = query.OrderExpr("media_attachment.created_at ASC, media_attachment.id ASC")
 	case mediaSortSize:
-		query = query.OrderExpr("size DESC, id DESC")
+		query = query.OrderExpr("media_attachment.size DESC, media_attachment.id DESC")
 	case "name":
-		query = query.OrderExpr("LOWER(original_filename) ASC, id ASC")
+		query = query.OrderExpr("LOWER(media_attachment.original_filename) ASC, media_attachment.id ASC")
 	case "recently_used":
-		query = query.OrderExpr("COALESCE(last_used_at, created_at) DESC, id DESC")
+		query = query.OrderExpr("COALESCE(media_attachment.last_used_at, media_attachment.created_at) DESC, media_attachment.id DESC")
 	default:
-		query = query.OrderExpr("created_at DESC, id DESC")
+		query = query.OrderExpr("media_attachment.created_at DESC, media_attachment.id DESC")
 	}
 	return query
 }

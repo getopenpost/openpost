@@ -942,17 +942,18 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	case registered && definition.Recurrence > 0 && failure.retryable && job.Attempts >= job.MaxAttempts:
 		job.Status = jobStatusPending
 		job.Attempts = 0
-		job.RunAt = time.Now().UTC().Add(definition.Recurrence)
+		job.RunAt = time.Now().UTC().Add(max(definition.Recurrence, failure.retryAfter))
 	case !failure.retryable || job.Attempts >= job.MaxAttempts:
 		job.Status = jobStatusFailed
 	case job.Attempts <= len(definition.RetryDelays):
 		job.Status = jobStatusPending
-		job.RunAt = time.Now().UTC().Add(definition.RetryDelays[job.Attempts-1])
+		job.RunAt = time.Now().UTC().Add(max(definition.RetryDelays[job.Attempts-1], failure.retryAfter))
 	default:
 		job.Status = jobStatusPending
 		jitter := float64((time.Now().UnixNano()%401)-200) / 1000
 		backoff := deliveryfailure.RetryDelay(job.Attempts, failure.retryAfter, jitter)
-		job.RunAt = time.Now().Add(backoff).UTC()
+		// The backoff cap and negative jitter must not shorten a provider cooldown.
+		job.RunAt = time.Now().Add(max(backoff, failure.retryAfter)).UTC()
 	}
 	job.LastError = failure.message
 

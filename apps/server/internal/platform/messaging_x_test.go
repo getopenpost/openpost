@@ -43,7 +43,6 @@ func TestConfirmedXSendSurvivesQuotaObservationFailure(t *testing.T) {
 			httpClient = server.Client()
 			defer func() { httpClient = original }()
 			adapter := NewXAdapter("consumer", "secret", "")
-			defer close(adapter.cleanupDone)
 			adapter.apiBaseURL = server.URL
 			quota := &messagingQuotaProbe{observationError: errors.New("quota storage unavailable")}
 			adapter.SetMessagingQuotaGate(quota)

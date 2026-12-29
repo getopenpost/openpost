@@ -37,7 +37,6 @@ func TestXIncrementalCommentsSendSinceIDAndBoundedNextToken(t *testing.T) {
 	}))
 	defer server.Close()
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "")
-	defer close(adapter.cleanupDone)
 	adapter.apiBaseURL = server.URL
 
 	page, err := adapter.ListCommentPage(t.Context(), "access-token|access-secret", "account-1", "post-1", IncrementalCommentRequest{SinceID: "100", Limit: 25})
@@ -93,7 +92,6 @@ func TestXResumableProcessingStopsAtPersistedExpiry(t *testing.T) {
 	}))
 	defer server.Close()
 	adapter := NewXAdapter("", "", "")
-	defer close(adapter.cleanupDone)
 	adapter.uploadBaseURL = server.URL
 	state := ResumableMediaUploadState{ProviderMediaID: "media-1", Status: MediaUploadUploaded, OpaqueState: "processing", TotalBytes: 3, UploadedBytes: 3, SessionExpiresAt: time.Now().UTC().Add(200 * time.Millisecond)}
 	req := UploadMediaRequest{MimeType: "video/mp4", Size: 3, OpenReaderAt: func(int64) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("abc")), nil }}
@@ -111,7 +109,6 @@ func TestXPublicationMapsDeveloperCredits(t *testing.T) {
 	}))
 	defer server.Close()
 	adapter := NewXAdapter("", "", "")
-	defer close(adapter.cleanupDone)
 	adapter.apiBaseURL = server.URL
 	_, err := adapter.Publish(t.Context(), "access|secret", "account", &PublishRequest{Content: "Hello"})
 	var providerErr *HTTPError
@@ -147,7 +144,6 @@ func TestXResumableUploadReadsLazyStoredMedia(t *testing.T) {
 			}))
 			defer server.Close()
 			adapter := NewXAdapter("", "", "")
-			defer close(adapter.cleanupDone)
 			adapter.uploadBaseURL = server.URL
 			media := "stored-media"
 			var saved ResumableMediaUploadState
@@ -210,7 +206,6 @@ func TestXResolveTaggedUsernamesUsesBatchLookupAndNamesMissingHandle(t *testing.
 	}))
 	defer server.Close()
 	adapter := NewXAdapter("consumer-key", "consumer-secret", "")
-	defer close(adapter.cleanupDone)
 	adapter.apiBaseURL = server.URL
 
 	resolved, err := adapter.ResolveTaggedUsernames(t.Context(), "access-token|access-secret", []string{"@openposthq", "OtherUser"})
@@ -247,7 +242,6 @@ func TestXHideReplyRequiresProviderConfirmation(t *testing.T) {
 	}))
 	defer server.Close()
 	x := NewXAdapter("consumer-key", "consumer-secret", "")
-	defer close(x.cleanupDone)
 	x.apiBaseURL = server.URL
 	if !x.EngagementSupport().CanHide {
 		t.Fatal("missing reply moderation")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +53,13 @@ func TestStoreSavesConnectorAccountsAndBindingsAtomically(t *testing.T) {
 	var completed models.ConnectorConnectionSession
 	require.NoError(t, db.NewSelect().Model(&completed).Where("id = ?", session.ID).Scan(ctx))
 	require.Equal(t, "complete", completed.State)
+
+	failedSession, err := store.BeginConnection(ctx, "workspace-1", "directus-main", time.Hour)
+	require.NoError(t, err)
+	require.NoError(t, store.FailConnection(ctx, failedSession.ID, strings.Repeat("x", 79)+"☀"))
+	var failed models.ConnectorConnectionSession
+	require.NoError(t, db.NewSelect().Model(&failed).Where("id = ?", failedSession.ID).Scan(ctx))
+	require.Equal(t, strings.Repeat("x", 79), failed.ErrorKind)
 
 	// A failed binding write must roll back the account rows saved earlier in
 	// the same transaction instead of leaving a partial connector connection.

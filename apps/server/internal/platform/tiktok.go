@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -265,14 +266,37 @@ func (t *TikTokAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken
 	if !isVideoMime(req.MimeType) {
 		return "", fmt.Errorf("tiktok file upload supports video attachments only")
 	}
-	data, err := io.ReadAll(req.Reader)
-	if err != nil {
-		return "", fmt.Errorf("reading tiktok upload media: %w", err)
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
-	if len(data) == 0 {
+	reader, err := openMediaSource(req)
+	if err != nil {
+		return "", err
+	}
+	defer reader.Close()
+	req.Reader = tiktokVideoReader{ctx, reader}
+	// Stored media has a known size. Only spool unmeasured input, because
+	// TikTok requires the total and chunk plan before accepting the first byte.
+	if req.Size <= 0 {
+		file, err := os.CreateTemp("", "openpost-tiktok-*")
+		if err != nil {
+			return "", fmt.Errorf("creating tiktok upload file: %w", err)
+		}
+		defer os.Remove(file.Name())
+		defer file.Close()
+		req.Size, err = io.Copy(file, io.LimitReader(req.Reader, providerlimits.TikTokVideoMaxBytes+1))
+		if err != nil {
+			return "", fmt.Errorf("reading tiktok upload media: %w", err)
+		}
+		req.Reader = io.NewSectionReader(file, 0, req.Size)
+	}
+	if req.Size == 0 {
 		return "", fmt.Errorf("tiktok file upload requires non-empty media")
 	}
-	return t.uploadVideoFileToInbox(ctx, accessToken, req.MimeType, data)
+	if req.Size > providerlimits.TikTokVideoMaxBytes {
+		return "", fmt.Errorf("tiktok video exceeds upload size limit")
+	}
+	return t.uploadVideoFileToInbox(ctx, accessToken, req)
 }
 
 func (t *TikTokAdapter) Publish(ctx context.Context, accessToken, _ string, req *PublishRequest) (PublishResult, error) {
@@ -417,8 +441,20 @@ func (t *TikTokAdapter) publishInboxVideoFromURL(ctx context.Context, accessToke
 	return t.initInboxVideo(ctx, accessToken, payload, req)
 }
 
-func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken, mimeType string, data []byte) (string, error) {
-	videoSize := int64(len(data))
+type tiktokVideoReader struct {
+	ctx    context.Context
+	source io.Reader
+}
+
+func (r tiktokVideoReader) Read(data []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.source.Read(data)
+}
+
+func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken string, req UploadMediaRequest) (string, error) {
+	videoSize := req.Size
 	chunkSize, totalChunks := tiktokUploadChunks(videoSize)
 	payload := map[string]any{
 		"source_info": map[string]any{
@@ -429,6 +465,9 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken,
 		},
 	}
 
+	if err := checkUploadWrite(ctx, req); err != nil {
+		return "", err
+	}
 	publishID, uploadURL, err := t.initInboxVideoUpload(ctx, accessToken, payload)
 	if err != nil {
 		return "", err
@@ -442,13 +481,27 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken,
 		if index == totalChunks-1 {
 			end = videoSize
 		}
-		chunk := data[start:end]
+		// Keep the current range available for retries. Check EOF before
+		// sending the last range so a size mismatch cannot publish a prefix.
+		chunk := make([]byte, end-start)
+		if _, err := io.ReadFull(req.Reader, chunk); err != nil {
+			return "", fmt.Errorf("reading tiktok upload media: %w", err)
+		}
+		if end == videoSize {
+			var extra [1]byte
+			if _, err := io.ReadFull(req.Reader, extra[:]); err != io.EOF {
+				if err != nil {
+					return "", fmt.Errorf("checking tiktok upload length: %w", err)
+				}
+				return "", fmt.Errorf("tiktok video exceeds declared size")
+			}
+		}
 		headers := map[string]string{
-			headerContentType: mimeType,
+			headerContentType: req.MimeType,
 			"Content-Length":  strconv.FormatInt(int64(len(chunk)), 10),
 			"Content-Range":   fmt.Sprintf("bytes %d-%d/%d", start, end-1, videoSize),
 		}
-		if err := uploadTikTokChunk(ctx, uploadURL, chunk, headers); err != nil {
+		if err := uploadTikTokChunk(ctx, uploadURL, chunk, headers, req); err != nil {
 			return "", fmt.Errorf("tiktok video chunk upload: %w", err)
 		}
 	}
@@ -467,9 +520,12 @@ func (t *TikTokAdapter) uploadVideoFileToInbox(ctx context.Context, accessToken,
 // uploadTikTokChunk uploads one video byte range and retries transient 429,
 // 5xx, and transport failures using a fresh reader and identical Content-Range.
 // It never retries non-429 4xx responses or re-initializes the upload.
-func uploadTikTokChunk(ctx context.Context, uploadURL string, chunk []byte, headers map[string]string) error {
+func uploadTikTokChunk(ctx context.Context, uploadURL string, chunk []byte, headers map[string]string, req UploadMediaRequest) error {
 	var lastErr error
 	for attempt := range tiktokChunkUploadMaxAttempts {
+		if err := checkUploadWrite(ctx, req); err != nil {
+			return err
+		}
 		_, err := doMediaRequest(ctx, http.MethodPut, uploadURL, bytes.NewReader(chunk), headers)
 		if err == nil {
 			return nil
@@ -479,6 +535,10 @@ func uploadTikTokChunk(ctx context.Context, uploadURL string, chunk []byte, head
 			return err
 		}
 		delay := tiktokChunkRetryWait(err, attempt)
+		// Hand long cooldowns back to the durable job instead of retrying early.
+		if delay > tiktokChunkMaxRetryAfter {
+			return err
+		}
 		if delay > 0 {
 			timer := time.NewTimer(delay)
 			select {
@@ -506,9 +566,6 @@ func isRetryableTikTokChunkError(ctx context.Context, err error) bool {
 func tiktokChunkRetryWait(err error, attempt int) time.Duration {
 	var providerErr *HTTPError
 	if errors.As(err, &providerErr) && providerErr.RetryAfter > 0 {
-		if providerErr.RetryAfter > tiktokChunkMaxRetryAfter {
-			return tiktokChunkMaxRetryAfter
-		}
 		return providerErr.RetryAfter
 	}
 	if tiktokChunkRetryDelay <= 0 {

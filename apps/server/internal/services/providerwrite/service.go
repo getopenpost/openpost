@@ -230,7 +230,7 @@ func (s *Service) expireReconciliation(ctx context.Context, attempt *models.Prov
 	if err := s.persistAmbiguous(ctx, attempt, result, ErrReconciliationExpired); err != nil {
 		return platform.PublishResult{}, err
 	}
-	current, err := s.loadAttempt(context.WithoutCancel(ctx), attempt.ID)
+	current, err := s.loadAttempt(ctx, attempt.ID)
 	if err != nil {
 		return platform.PublishResult{}, err
 	}
@@ -273,7 +273,7 @@ func (s *Service) resume(ctx context.Context, attempt *models.ProviderWriteAttem
 	previousHTTPStatus := attempt.ErrorHTTPStatus
 	control := &Control{service: s, attempt: attempt, ctx: ctx}
 	result, resumeErr := resume(ctx, control, attempt.ProviderReference)
-	current, loadErr := s.loadAttempt(context.WithoutCancel(ctx), attempt.ID)
+	current, loadErr := s.loadAttempt(ctx, attempt.ID)
 	if loadErr != nil {
 		return platform.PublishResult{}, loadErr
 	}
@@ -332,7 +332,7 @@ func (s *Service) resumeDefiniteFailure(
 func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWriteAttempt, send SendFunc) (platform.PublishResult, error) {
 	control := &Control{service: s, attempt: attempt, ctx: ctx}
 	result, sendErr := send(platform.WithWriteKey(ctx, attempt.IdempotencyKey), control)
-	current, loadErr := s.loadAttempt(context.WithoutCancel(ctx), attempt.ID)
+	current, loadErr := s.loadAttempt(ctx, attempt.ID)
 	if loadErr != nil {
 		return platform.PublishResult{}, loadErr
 	}
@@ -673,6 +673,9 @@ func (s *Service) createNextAttempt(ctx context.Context, input Input, number int
 }
 
 func (s *Service) loadAttempt(ctx context.Context, id string) (*models.ProviderWriteAttempt, error) {
+	// Settlement must still observe an accepted write after the caller leaves.
+	ctx, cancel := DurableContext(ctx)
+	defer cancel()
 	var attempt models.ProviderWriteAttempt
 	if err := s.db.NewSelect().Model(&attempt).Where("id = ?", id).Scan(ctx); err != nil {
 		return nil, fmt.Errorf("reload provider write attempt: %w", err)

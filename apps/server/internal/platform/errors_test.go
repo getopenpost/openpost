@@ -3,6 +3,7 @@ package platform
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -48,6 +49,24 @@ func TestNewHTTPErrorRejectsUnsafeCodes(t *testing.T) {
 			require.ErrorAs(t, err, &providerErr)
 			require.Equal(t, test.wantCode, providerErr.Code)
 			require.Equal(t, test.wantSubcode, providerErr.Subcode)
+		})
+	}
+}
+
+func TestProviderCooldownDoesNotOverflow(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		headers http.Header
+		want    time.Duration
+	}{
+		{"delta seconds", http.Header{"Retry-After": {"9223372037"}}, time.Duration(1<<63 - 1)},
+		{"invalid sign", http.Header{"Retry-After": {"+30"}}, 0},
+		{"Meta minutes", http.Header{"X-Business-Use-Case-Usage": {`{"id":[{"estimated_time_to_regain_access":9223372036854775807}]}`}}, time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var failure *HTTPError
+			require.ErrorAs(t, NewHTTPError(429, tc.headers, nil), &failure)
+			require.Equal(t, tc.want, failure.RetryAfter)
 		})
 	}
 }

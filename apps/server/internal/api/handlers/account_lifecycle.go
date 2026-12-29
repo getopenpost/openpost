@@ -603,20 +603,22 @@ func (h *AccountLifecycleHandler) appendBillingBlockers(ctx context.Context, use
 	if err != nil {
 		return err
 	}
-	for _, organizationID := range organizationIDs {
-		active, err := h.db.NewSelect().Model((*models.BillingSubscription)(nil)).
-			Where("organization_id = ? AND status IN (?)", organizationID, bun.List(activeBillingStatuses)).
-			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-			Exists(ctx)
-		if err != nil {
-			return err
-		}
-		if active {
-			impact.Blockers = append(impact.Blockers, DeletionBlocker{
-				Code: "active_billing", OrganizationID: organizationID,
-				Message: "Cancel the active hosted subscription in the customer portal before deleting this account.",
-			})
-		}
+	if len(organizationIDs) == 0 {
+		return nil
+	}
+	var active []string
+	if err := h.db.NewSelect().Model((*models.BillingSubscription)(nil)).
+		Column("organization_id").Distinct().
+		Where("organization_id IN (?) AND status IN (?)", bun.List(organizationIDs), bun.List(activeBillingStatuses)).
+		Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
+		Scan(ctx, &active); err != nil {
+		return err
+	}
+	for _, organizationID := range active {
+		impact.Blockers = append(impact.Blockers, DeletionBlocker{
+			Code: "active_billing", OrganizationID: organizationID,
+			Message: "Cancel the active hosted subscription in the customer portal before deleting this account.",
+		})
 	}
 	return nil
 }
@@ -655,7 +657,7 @@ func (h *AccountLifecycleHandler) planInstanceAdminTransfer(ctx context.Context,
 
 func (h *AccountLifecycleHandler) organizationMemberships(ctx context.Context, userID string) ([]string, []string, error) {
 	var memberships []models.OrganizationMember
-	if err := h.db.NewSelect().Model(&memberships).Where("user_id = ?", userID).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := h.db.NewSelect().Model(&memberships).Column("organization_id", "role").Where("user_id = ?", userID).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, err
 	}
 	all := make([]string, 0, len(memberships))
@@ -688,31 +690,38 @@ func (h *AccountLifecycleHandler) planOrganizationDeletion(ctx context.Context, 
 		ownershipTransfers:      []DeletionOwnershipTransfer{},
 		blockers:                []DeletionBlocker{},
 	}
+	// One other member is enough to distinguish a shared organization and
+	// identify its successor. Keep the membership even if no successor exists.
 	var memberships []struct {
-		OrganizationID   string `bun:"organization_id"`
-		OrganizationName string `bun:"organization_name"`
-		Role             string `bun:"role"`
+		OrganizationID   string  `bun:"organization_id"`
+		OrganizationName string  `bun:"organization_name"`
+		Role             string  `bun:"role"`
+		SuccessorID      *string `bun:"successor_id"`
+		SuccessorEmail   *string `bun:"successor_email"`
 	}
 	if err := h.db.NewSelect().
 		TableExpr("organization_members AS om").
-		ColumnExpr("om.organization_id, o.name AS organization_name, om.role").
+		ColumnExpr("om.organization_id, o.name AS organization_name, om.role, successor.user_id AS successor_id, u.email AS successor_email").
 		Join("JOIN organizations AS o ON o.id = om.organization_id").
+		Join(`LEFT JOIN LATERAL (
+			SELECT candidate.user_id FROM organization_members AS candidate
+			WHERE candidate.organization_id = om.organization_id AND candidate.user_id <> om.user_id
+			ORDER BY CASE candidate.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+				candidate.created_at, candidate.user_id
+			LIMIT 1
+		) AS successor ON TRUE`).
+		Join("LEFT JOIN users AS u ON u.id = successor.user_id").
 		Where("om.user_id = ?", userID).
 		Order("om.organization_id ASC").
 		Scan(ctx, &memberships); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return plan, err
 	}
 	for _, membership := range memberships {
-		memberCount, err := h.db.NewSelect().Model((*models.OrganizationMember)(nil)).
-			Where("organization_id = ?", membership.OrganizationID).Count(ctx)
-		if err != nil {
-			return plan, err
-		}
-		if memberCount == 1 && membership.Role == models.OrganizationRoleOwner {
+		if membership.SuccessorID == nil && membership.Role == models.OrganizationRoleOwner {
 			plan.personalOrganizationIDs = append(plan.personalOrganizationIDs, membership.OrganizationID)
 			continue
 		}
-		if memberCount <= 1 {
+		if membership.SuccessorID == nil {
 			plan.blockers = append(plan.blockers, DeletionBlocker{
 				Code: "orphaned_organization_membership", OrganizationID: membership.OrganizationID,
 				Message: "Ask the instance operator to repair this organization membership before deleting the account.",
@@ -720,26 +729,14 @@ func (h *AccountLifecycleHandler) planOrganizationDeletion(ctx context.Context, 
 			continue
 		}
 
-		var successor struct {
-			UserID string `bun:"user_id"`
-			Email  string `bun:"email"`
+		if membership.SuccessorEmail == nil {
+			return plan, sql.ErrNoRows
 		}
-		if err := h.db.NewSelect().
-			TableExpr("organization_members AS om").
-			ColumnExpr("om.user_id, u.email").
-			Join("JOIN users AS u ON u.id = om.user_id").
-			Where("om.organization_id = ? AND om.user_id != ?", membership.OrganizationID, userID).
-			OrderExpr("CASE om.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END ASC").
-			OrderExpr("om.created_at ASC").
-			Limit(1).
-			Scan(ctx, &successor); err != nil {
-			return plan, err
-		}
-		plan.retainedSuccessors[membership.OrganizationID] = successor.UserID
+		plan.retainedSuccessors[membership.OrganizationID] = *membership.SuccessorID
 		if membership.Role == models.OrganizationRoleOwner {
 			plan.ownershipTransfers = append(plan.ownershipTransfers, DeletionOwnershipTransfer{
 				OrganizationID: membership.OrganizationID, OrganizationName: membership.OrganizationName,
-				SuccessorEmail: successor.Email,
+				SuccessorEmail: *membership.SuccessorEmail,
 			})
 		}
 	}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -140,4 +142,35 @@ func TestOpenRouterGenerateSendsPrivateMultimodalRequest(t *testing.T) {
 			"detail": "low",
 		},
 	}, content[2])
+}
+
+func TestOpenRouterBoundsCompletionBeforeDecoding(t *testing.T) {
+	client := &http.Client{Transport: imageTransport(func(*http.Request) (*http.Response, error) {
+		resp := imageResponse(strings.Repeat(" ", (8<<20)+1) + `{"choices":[{"message":{"content":"unexpected"}}]}`)
+		resp.Header.Set("Content-Type", "application/json")
+		return resp, nil
+	})}
+	generator, err := NewOpenRouter(OpenRouterConfig{APIKey: "test-key", HTTPClient: client})
+	require.NoError(t, err)
+	_, err = generator.Generate(t.Context(), GenerateRequest{Model: "model", UserPrompt: "hello"})
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrEmptyResponse)
+}
+
+func TestOpenRouterDoesNotReplayGenerationOnRedirect(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"unexpected"}}]}`))
+	}))
+	defer server.Close()
+	generator, err := NewOpenRouter(OpenRouterConfig{APIKey: "test-key", BaseURL: server.URL})
+	require.NoError(t, err)
+	_, err = generator.Generate(t.Context(), GenerateRequest{Model: "model", UserPrompt: "hello"})
+	require.Error(t, err)
+	require.Equal(t, int32(1), calls.Load())
 }

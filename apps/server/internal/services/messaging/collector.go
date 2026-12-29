@@ -12,7 +12,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/openpost/backend/internal/platform"
-	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/uptrace/bun"
 )
 
@@ -187,12 +186,18 @@ func (s *Service) syncIncremental(ctx context.Context, account models.SocialAcco
 
 func (s *Service) collectMessageEvents(ctx context.Context, account models.SocialAccount, incremental platform.IncrementalMessagingAdapter, token, cursor string, pages int) error {
 	for range pages {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		events, err := incremental.FetchMessageEvents(ctx, token, platform.FetchMessageEventsRequest{AccountID: account.AccountID, Cursor: cursor, Limit: 20})
 		if err != nil {
 			return err
 		}
 		if events.Bootstrap {
 			return errors.New("provider unexpectedly reset the message event log")
+		}
+		if events.HasMore && (events.NextCursor == "" || events.NextCursor == cursor) {
+			return errors.New("provider message event cursor did not advance")
 		}
 		if err = s.ApplyProviderEvents(ctx, account.ID, events); err != nil {
 			return err
@@ -225,7 +230,7 @@ func (s *Service) bootstrapMessageEvents(ctx context.Context, account models.Soc
 		return err
 	}
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
+		if err := s.lockSnapshotAccount(txCtx, tx, account); err != nil {
 			return err
 		}
 		if _, err := s.persistSnapshotWithDB(txCtx, tx, account, snapshot); err != nil {

@@ -127,3 +127,47 @@ func TestPixabayResolveReturnsTheOriginalPhoto(t *testing.T) {
 	require.Equal(t, 4000, resolved.Width)
 	require.Equal(t, 3000, resolved.Height)
 }
+
+func TestStockSearchBoundsMetadata(t *testing.T) {
+	body := strings.Repeat(" ", (4<<20)+1) + "{}"
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return response(body), nil })}
+	for _, adapter := range []Adapter{NewPexels("key", client), NewPixabay("key", client), NewUnsplash("key", client)} {
+		t.Run(adapter.Key(), func(t *testing.T) {
+			_, err := adapter.Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+			require.ErrorIs(t, err, ErrUnavailable)
+		})
+	}
+}
+
+func TestUnsplashSelectionKeepsCredentialsOnAPIOrigin(t *testing.T) {
+	var hosts []string
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		hosts = append(hosts, r.URL.Host)
+		return response(`{"links":{"download_location":"https://other.example/photos/id/download"}}`), nil
+	})}
+	err := NewUnsplash("key", client).TrackSelection(t.Context(), "id")
+	require.Error(t, err)
+	require.Equal(t, []string{"api.unsplash.com"}, hosts)
+}
+
+func TestStockSearchRejectsCrossOriginRedirect(t *testing.T) {
+	var calls int
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls > 1 {
+			return response("{}"), nil
+		}
+		return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"https://other.example/search"}}, Body: http.NoBody, Request: r}, nil
+	})}
+	_, err := NewPexels("key", client).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+	require.Error(t, err)
+	require.Equal(t, 1, calls)
+}
+
+func TestPixabaySearchRedactsKeyAndPreservesCancellation(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, context.Canceled })}
+	_, err := NewPixabay("pixabay-secret", client).Search(t.Context(), SearchQuery{Query: "desk", Kind: "photo"})
+	require.ErrorIs(t, err, ErrUnavailable)
+	require.NotContains(t, err.Error(), "pixabay-secret")
+	require.ErrorIs(t, err, context.Canceled)
+}

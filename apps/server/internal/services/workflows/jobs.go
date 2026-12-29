@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"strconv"
 	"time"
 
@@ -102,26 +101,40 @@ func (s *Service) sweep(ctx context.Context) error {
 }
 
 func (s *Service) expireApprovals(ctx context.Context, now time.Time) error {
-	if err := s.remindApprovals(ctx, now); err != nil {
-		log.Printf("Failed to send approval reminders: %v", err)
-	}
-	expiring := []runRecord{}
-	if err := s.db.NewSelect().Model(&expiring).
-		Column("id", "workspace_id", "workflow_id", "mode", "revision", "current_step_id", "results_json", "authority_json").
-		Where("state = ? AND created_at < ?", StateApproval, now.Add(-MaxRunAge)).Limit(100).Scan(ctx); err != nil {
-		return err
-	}
-	for _, run := range expiring {
-		expired, err := s.expireApprovalWait(ctx, run, now)
-		if err != nil {
-			log.Printf("Failed to expire approval run %s: %v", run.ID, err)
-			continue
+	combined := s.remindApprovals(ctx, now)
+	// Advance past failed rows as well. They remain parked for the next sweep.
+	var last runRecord
+	for {
+		var expiring []runRecord
+		query := s.db.NewSelect().Model(&expiring).
+			Column("id", "workspace_id", "workflow_id", "mode", "revision", "current_step_id", "created_at").
+			Where("state = ? AND created_at < ?", StateApproval, now.Add(-MaxRunAge)).
+			Order("created_at ASC", "id ASC").Limit(100)
+		if s.telemetry != nil {
+			query = query.Column("results_json", "authority_json")
 		}
-		if expired {
-			s.captureFinishedRun(ctx, run, StateFailed, len(decodeRunResults(run)))
+		if last.ID != "" {
+			query = query.Where("(created_at, id) > (?, ?)", last.CreatedAt, last.ID)
 		}
+		if err := query.Scan(ctx); err != nil {
+			return errors.Join(combined, err)
+		}
+		for _, run := range expiring {
+			if err := ctx.Err(); err != nil {
+				return errors.Join(combined, err)
+			}
+			expired, err := s.expireApprovalWait(ctx, run, now)
+			if err != nil {
+				combined = errors.Join(combined, fmt.Errorf("expire approval run %s: %w", run.ID, err))
+			} else if expired && s.telemetry != nil {
+				s.captureFinishedRun(ctx, run, StateFailed, len(decodeRunResults(run)))
+			}
+		}
+		if len(expiring) < 100 {
+			return combined
+		}
+		last = expiring[len(expiring)-1]
 	}
-	return nil
 }
 func (s *Service) poll(ctx context.Context, id string) error {
 	now := time.Now().UTC()

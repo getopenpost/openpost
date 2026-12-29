@@ -108,33 +108,81 @@ func (r appReadModel) profileForUser(ctx context.Context, user *models.User) *Us
 	return profile
 }
 
-// identityLinked says whether the account already signs in with the provider
-// its organization requires.
-func (r appReadModel) identityLinked(ctx context.Context, userID string, decision workspaceaccess.Decision) (bool, error) {
-	if !decision.SSORequired || decision.ProviderID == "" {
-		return true, nil
+// linkedIdentityProviders returns the set of required SSO providers the account
+// already signs in with, in a single query.
+func (r appReadModel) linkedIdentityProviders(ctx context.Context, userID string, providerIDs []string) (map[string]bool, error) {
+	linked := make(map[string]bool, len(providerIDs))
+	if len(providerIDs) == 0 {
+		return linked, nil
 	}
-	linked, err := r.db.NewSelect().Model((*models.UserIdentity)(nil)).
-		Where("user_id = ? AND provider_id = ?", userID, decision.ProviderID).
-		Exists(ctx)
+	var found []string
+	err := r.db.NewSelect().Model((*models.UserIdentity)(nil)).
+		ColumnExpr("DISTINCT provider_id").
+		Where("user_id = ? AND provider_id IN (?)", userID, bun.List(providerIDs)).
+		Scan(ctx, &found)
 	if err != nil {
-		return false, fmt.Errorf("%w: %v", errInspectWorkspaceSSOIdentity, err)
+		return nil, fmt.Errorf("%w: %v", errInspectWorkspaceSSOIdentity, err)
+	}
+	for _, providerID := range found {
+		linked[providerID] = true
 	}
 	return linked, nil
 }
 
+type workspaceListRow struct {
+	ID               string    `bun:"id"`
+	OrganizationID   string    `bun:"organization_id"`
+	OrganizationName string    `bun:"organization_name"`
+	Name             string    `bun:"name"`
+	AvatarURL        string    `bun:"avatar_url"`
+	Color            string    `bun:"color"`
+	Role             string    `bun:"role"`
+	OrganizationRole string    `bun:"organization_role"`
+	CreatedAt        time.Time `bun:"created_at"`
+}
+
 func (r appReadModel) workspaces(ctx context.Context, userID string) ([]WorkspaceResponse, error) {
-	var rows []struct {
-		ID               string    `bun:"id"`
-		OrganizationID   string    `bun:"organization_id"`
-		OrganizationName string    `bun:"organization_name"`
-		Name             string    `bun:"name"`
-		AvatarURL        string    `bun:"avatar_url"`
-		Color            string    `bun:"color"`
-		Role             string    `bun:"role"`
-		OrganizationRole string    `bun:"organization_role"`
-		CreatedAt        time.Time `bun:"created_at"`
+	rows, err := r.loadWorkspaceRows(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
+	if len(rows) == 0 {
+		return []WorkspaceResponse{}, nil
+	}
+
+	workspaceIDs := make([]string, len(rows))
+	for i, workspace := range rows {
+		workspaceIDs[i] = workspace.ID
+	}
+	// LevelReview is what every member holds, review-only approvers included,
+	// so a confined client still sees the workspace it reviews in.
+	decisions, err := workspaceDecisions(ctx, r.db, workspaceIDs, userID, workspaceaccess.LevelReview)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errEvaluateWorkspaceReadAccess, err)
+	}
+
+	hasToken := middleware.GetTokenID(ctx) != ""
+	visibleRows, visibleIDs, ssoProviderIDs := filterVisibleWorkspaceRows(rows, decisions, hasToken)
+
+	planMissingByWorkspace, err := workspaceaccess.PlanMissingByWorkspace(ctx, r.db, visibleIDs)
+	if err != nil {
+		return nil, err
+	}
+	linkedProviders, err := r.linkedIdentityProviders(ctx, userID, ssoProviderIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	workspaces := make([]WorkspaceResponse, 0, len(visibleRows))
+	for _, workspace := range visibleRows {
+		decision := decisions[workspace.ID]
+		workspaces = append(workspaces, buildWorkspaceResponse(workspace, decision, planMissingByWorkspace[workspace.ID], linkedProviders))
+	}
+	return workspaces, nil
+}
+
+func (r appReadModel) loadWorkspaceRows(ctx context.Context, userID string) ([]workspaceListRow, error) {
+	var rows []workspaceListRow
 	query := r.db.NewSelect().
 		TableExpr("workspaces AS w").
 		ColumnExpr("w.id, w.organization_id, w.name, w.avatar_url, w.color, w.created_at, wm.role").
@@ -150,50 +198,64 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 	if err := query.Order("organization_name ASC", "w.name ASC").Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
+	return rows, nil
+}
 
-	workspaces := make([]WorkspaceResponse, 0, len(rows))
+func filterVisibleWorkspaceRows(
+	rows []workspaceListRow,
+	decisions map[string]workspaceaccess.Decision,
+	hasToken bool,
+) ([]workspaceListRow, []string, []string) {
+	visibleRows := make([]workspaceListRow, 0, len(rows))
+	visibleIDs := make([]string, 0, len(rows))
+	var ssoProviderIDs []string
+	seenProviders := map[string]struct{}{}
 	for _, workspace := range rows {
-		// LevelReview is what every member holds, review-only approvers
-		// included, so a confined client still sees the workspace it reviews in.
-		decision, err := workspaceDecision(ctx, r.db, workspace.ID, userID, workspaceaccess.LevelReview)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", errEvaluateWorkspaceReadAccess, err)
-		}
-		if middleware.GetTokenID(ctx) != "" && !decision.Allowed {
+		decision := decisions[workspace.ID]
+		if hasToken && !decision.Allowed {
 			continue
 		}
-		planMissing, err := workspaceaccess.PlanMissing(ctx, r.db, workspace.ID)
-		if err != nil {
-			return nil, err
+		visibleRows = append(visibleRows, workspace)
+		visibleIDs = append(visibleIDs, workspace.ID)
+		if decision.SSORequired && decision.ProviderID != "" {
+			if _, ok := seenProviders[decision.ProviderID]; !ok {
+				seenProviders[decision.ProviderID] = struct{}{}
+				ssoProviderIDs = append(ssoProviderIDs, decision.ProviderID)
+			}
 		}
-		identityLinked, err := r.identityLinked(ctx, userID, decision)
-		if err != nil {
-			return nil, err
-		}
-		workspaces = append(workspaces, WorkspaceResponse{
-			WorkspaceID:          workspace.ID,
-			OrganizationID:       workspace.OrganizationID,
-			OrganizationName:     workspace.OrganizationName,
-			WorkspaceName:        workspace.Name,
-			AvatarURL:            workspace.AvatarURL,
-			Color:                normalizedWorkspaceColor(workspace.Color),
-			WorkspaceCreatedAt:   workspace.CreatedAt.Format(time.RFC3339),
-			Role:                 workspace.Role,
-			OrganizationRole:     workspace.OrganizationRole,
-			CanEdit:              decision.Allowed && (workspace.Role == models.WorkspaceRoleAdmin || workspace.Role == models.WorkspaceRoleEditor),
-			CanConnect:           decision.Allowed && !decision.ReviewOnly && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelConnect),
-			ReviewOnlyAccess:     decision.ReviewOnly,
-			ClientReviewsEnabled: config.ClientReviewsEnabled(),
-			CanApprove:           decision.Allowed && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelApprove),
-			PlanRequired:         planMissing,
-			SSORequired:          decision.SSORequired,
-			SSOAuthenticated:     decision.Allowed,
-			SSOProviderID:        decision.ProviderID,
-			SSOProviderName:      decision.ProviderName,
-			SSOIdentityLinked:    identityLinked,
-		})
 	}
-	return workspaces, nil
+	return visibleRows, visibleIDs, ssoProviderIDs
+}
+
+func buildWorkspaceResponse(
+	workspace workspaceListRow,
+	decision workspaceaccess.Decision,
+	planMissing bool,
+	linkedProviders map[string]bool,
+) WorkspaceResponse {
+	identityLinked := !decision.SSORequired || decision.ProviderID == "" || linkedProviders[decision.ProviderID]
+	return WorkspaceResponse{
+		WorkspaceID:          workspace.ID,
+		OrganizationID:       workspace.OrganizationID,
+		OrganizationName:     workspace.OrganizationName,
+		WorkspaceName:        workspace.Name,
+		AvatarURL:            workspace.AvatarURL,
+		Color:                normalizedWorkspaceColor(workspace.Color),
+		WorkspaceCreatedAt:   workspace.CreatedAt.Format(time.RFC3339),
+		Role:                 workspace.Role,
+		OrganizationRole:     workspace.OrganizationRole,
+		CanEdit:              decision.Allowed && (workspace.Role == models.WorkspaceRoleAdmin || workspace.Role == models.WorkspaceRoleEditor),
+		CanConnect:           decision.Allowed && !decision.ReviewOnly && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelConnect),
+		ReviewOnlyAccess:     decision.ReviewOnly,
+		ClientReviewsEnabled: config.ClientReviewsEnabled(),
+		CanApprove:           decision.Allowed && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelApprove),
+		PlanRequired:         planMissing,
+		SSORequired:          decision.SSORequired,
+		SSOAuthenticated:     decision.Allowed,
+		SSOProviderID:        decision.ProviderID,
+		SSOProviderName:      decision.ProviderName,
+		SSOIdentityLinked:    identityLinked,
+	}
 }
 
 func (r appReadModel) workspaceSettings(

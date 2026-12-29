@@ -223,6 +223,264 @@ func TestListMediaFilterUsedUnusedUntaggedAndRecentlyUsedSort(t *testing.T) {
 	require.Equal(t, "free-deleted-design", recentOut.Body.Media[1].ID)
 }
 
+func TestListMediaUsedUnusedPaginationDedupAndEmptyWorkspace(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := context.WithValue(t.Context(), middleware.UserIDKey, "user-1")
+	now := time.Date(2026, time.October, 2, 12, 0, 0, 0, time.UTC)
+
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'u@example.test', now())`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO workspaces (id, name, created_at) VALUES ('ws-1', 'WS 1', now()), ('ws-2', 'WS 2', now()), ('ws-empty', 'Empty', now())`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, status, created_at) VALUES ('ws-1', 'user-1', 'admin', 'active', now()), ('ws-2', 'user-1', 'admin', 'active', now()), ('ws-empty', 'user-1', 'admin', 'active', now())`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO social_accounts (id, workspace_id, slug, platform, account_id, access_token_encrypted, created_at) VALUES ('acc-1', 'ws-1', 'acc-1', 'x', 'ext-1', ''::bytea, now()), ('acc-2', 'ws-2', 'acc-2', 'x', 'ext-2', ''::bytea, now())`)
+	require.NoError(t, err)
+
+	// Seed 10 used media (including one referenced by multiple tables and settings) and 4 unused media in ws-1,
+	// plus used/unused media in ws-2 to verify tenant isolation.
+	usedIDs := []string{
+		"m-multi-ref",
+		"m-rend-setting",
+		"m-pseg-setting",
+		"m-rseg-setting",
+		"m-psm-setting",
+		"m-rsm-setting",
+		"m-design-cover",
+		"m-page-preview",
+		"m-page-export",
+		"m-tmpl-preview",
+	}
+	unusedIDs := []string{"m-free-1", "m-free-2", "m-free-3", "m-free-4"}
+	for i, id := range append(append([]string{}, usedIDs...), unusedIDs...) {
+		_, err = db.NewInsert().Model(&models.MediaAttachment{
+			ID: id, WorkspaceID: "ws-1", FilePath: id + ".png", FileHash: "h-" + id,
+			MimeType: "image/png", ProcessingStatus: "ready", Size: int64(100 + i*10),
+			OriginalFilename: fmt.Sprintf("%02d-%s.png", i, id), Source: "upload", AssetKind: "library",
+			RetentionClass: medialifecycle.RetentionLibrary, CreatedAt: now.Add(time.Duration(i) * time.Minute),
+		}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	_, err = db.NewInsert().Model(&[]models.MediaAttachment{
+		{ID: "ws2-used", WorkspaceID: "ws-2", FilePath: "w2u.png", FileHash: "hw2u", MimeType: "image/png", ProcessingStatus: "ready", AssetKind: "library", RetentionClass: medialifecycle.RetentionLibrary, CreatedAt: now},
+		{ID: "ws2-free", WorkspaceID: "ws-2", FilePath: "w2f.png", FileHash: "hw2f", MimeType: "image/png", ProcessingStatus: "ready", AssetKind: "library", RetentionClass: medialifecycle.RetentionLibrary, CreatedAt: now},
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	_, err = db.ExecContext(ctx, `INSERT INTO publications (id, workspace_id, created_by, title, source_text, source_content, status) VALUES ('pub-1', 'ws-1', 'user-1', 'P', 'B', 'B', 'draft'), ('pub-2', 'ws-2', 'user-1', 'P2', 'B2', 'B2', 'draft')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO publication_assets (publication_id, media_id, display_order) VALUES ('pub-1', 'm-multi-ref', 0), ('pub-2', 'ws2-used', 0)`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO publication_segments (id, publication_id, position, body, settings_json) VALUES ('pseg-1', 'pub-1', 0, 'B', '{"thumbnail_media_id":"m-pseg-setting"}')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO publication_segment_media (segment_id, media_id, role, display_order, settings_json) VALUES ('pseg-1', 'm-multi-ref', 'attachment', 0, '{"cover_media_id":"m-psm-setting"}')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO renditions (id, publication_id, social_account_id, target_key, platform, profile, status, settings_json) VALUES ('rend-1', 'pub-1', 'acc-1', 'x:1', 'x', 'short_text', 'draft', '{"cover_media_id":"m-rend-setting"}')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO rendition_media (rendition_id, media_id, display_order) VALUES ('rend-1', 'm-multi-ref', 0)`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO rendition_segments (id, rendition_id, publication_segment_id, position, body, status, settings_json) VALUES ('rseg-1', 'rend-1', 'pseg-1', 0, 'B', 'draft', '{"caption_tracks":[{"media_id":"m-rseg-setting"}]}')`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO rendition_segment_media (rendition_segment_id, media_id, role, display_order, settings_json) VALUES ('rseg-1', 'm-multi-ref', 'attachment', 0, '{"thumbnail_media_id":"m-rsm-setting"}')`)
+	require.NoError(t, err)
+
+	_, err = db.NewInsert().Model(&models.DesignDocument{
+		ID: "doc-1", WorkspaceID: "ws-1", CreatedByID: "user-1", Title: "D1", WidthPX: 100, HeightPX: 100, CoverPreviewMediaID: "m-design-cover",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.DesignPage{
+		ID: "page-1", DesignDocumentID: "doc-1", Name: "P1", DisplayOrder: 0, PreviewMediaID: "m-page-preview", LatestExportMediaID: "m-page-export",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.DesignTemplate{
+		ID: "tmpl-1", WorkspaceID: "ws-1", CreatedByID: "user-1", Name: "T1", PreviewMediaID: "m-tmpl-preview",
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	h := &MediaHandler{db: db, storage: newFakeDirectUploadStorage(), quota: entitlements.NewSelfHostedService(), usage: usage.NewService(db)}
+
+	// Verify pagination, deduplication, and all sort orders on used filter.
+	for _, sortKey := range []string{"", "oldest", "size", "name", "recently_used"} {
+		page1, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Filter: "used", Sort: sortKey, Limit: 4, Offset: 0})
+		require.NoError(t, err)
+		require.Equal(t, len(usedIDs), page1.Body.Total)
+		require.Len(t, page1.Body.Media, 4)
+
+		page2, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Filter: "used", Sort: sortKey, Limit: 4, Offset: 4})
+		require.NoError(t, err)
+		require.Equal(t, len(usedIDs), page2.Body.Total)
+		require.Len(t, page2.Body.Media, 4)
+
+		page3, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Filter: "used", Sort: sortKey, Limit: 4, Offset: 8})
+		require.NoError(t, err)
+		require.Equal(t, len(usedIDs), page3.Body.Total)
+		require.Len(t, page3.Body.Media, 2)
+
+		var collected []string
+		for _, page := range [][]MediaListItem{page1.Body.Media, page2.Body.Media, page3.Body.Media} {
+			for _, item := range page {
+				collected = append(collected, item.ID)
+			}
+		}
+		require.ElementsMatch(t, usedIDs, collected, "sort=%s must cover every used item without duplicates", sortKey)
+	}
+
+	// Offset past the end must still report the true total and return an empty slice.
+	pastEndUsed, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Filter: "used", Limit: 10, Offset: 50})
+	require.NoError(t, err)
+	require.Equal(t, len(usedIDs), pastEndUsed.Body.Total)
+	require.Empty(t, pastEndUsed.Body.Media)
+
+	pastEndUnused, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Filter: "unused", Limit: 10, Offset: 50})
+	require.NoError(t, err)
+	require.Equal(t, len(unusedIDs), pastEndUnused.Body.Total)
+	require.Empty(t, pastEndUnused.Body.Media)
+
+	// Empty workspace returns zero cleanly.
+	for _, filter := range []string{"used", "unused"} {
+		emptyOut, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-empty", Filter: filter, Limit: 50})
+		require.NoError(t, err)
+		require.Zero(t, emptyOut.Body.Total)
+		require.Empty(t, emptyOut.Body.Media)
+	}
+
+	// Workspace isolation for ws-2.
+	ws2Used, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-2", Filter: "used", Limit: 50})
+	require.NoError(t, err)
+	require.Equal(t, 1, ws2Used.Body.Total)
+	require.Equal(t, "ws2-used", ws2Used.Body.Media[0].ID)
+
+	ws2Unused, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-2", Filter: "unused", Limit: 50})
+	require.NoError(t, err)
+	require.Equal(t, 1, ws2Unused.Body.Total)
+	require.Equal(t, "ws2-free", ws2Unused.Body.Media[0].ID)
+
+	// Verify listMediaByUsage executes a single DB query for page + total count.
+	hook := &queryCounterHook{}
+	db.AddQueryHook(hook)
+	for _, filter := range []string{"used", "unused"} {
+		hook.count.Store(0)
+		media, total, err := h.listMediaByUsage(ctx, &ListMediaInput{WorkspaceID: "ws-1", Filter: filter, Limit: 4, Offset: 0}, 4)
+		require.NoError(t, err)
+		require.Len(t, media, 4)
+		require.Positive(t, total)
+		require.Equal(t, int64(1), hook.count.Load(), "listMediaByUsage(%s) must fetch page and total in 1 SQL query", filter)
+	}
+}
+
+func TestListMediaUsedUnusedQueryPlan(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	h := &MediaHandler{db: db}
+	for _, filter := range []string{"used", "unused"} {
+		q, err := h.buildListMediaQuery(&ListMediaInput{WorkspaceID: "ws-1", Filter: filter})
+		require.NoError(t, err)
+		var rows []models.MediaAttachment
+		err = q.Scan(t.Context(), &rows)
+		require.NoError(t, err, "SQL:\n%s", q.String())
+		var plan []string
+		err = db.NewRaw("EXPLAIN "+q.String()).Scan(t.Context(), &plan)
+		require.NoError(t, err, "SQL:\n%s", q.String())
+		for _, line := range plan {
+			require.NotContains(t, line, "SubPlan", "filter=%s must not use correlated SubPlans:\n%s", filter, fmt.Sprint(plan))
+		}
+	}
+}
+
+func BenchmarkListMediaFilterUsedUnused(b *testing.B) {
+	db := testdb.New(b)
+	ctx := context.WithValue(b.Context(), middleware.UserIDKey, "user-1")
+	now := time.Date(2026, time.October, 1, 12, 0, 0, 0, time.UTC)
+
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'u@example.test', now())`)
+	require.NoError(b, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO workspaces (id, name, created_at) VALUES ('ws-1', 'WS 1', now()), ('ws-2', 'WS 2', now())`)
+	require.NoError(b, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role, status, created_at) VALUES ('ws-1', 'user-1', 'admin', 'active', now())`)
+	require.NoError(b, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO social_accounts (id, workspace_id, slug, platform, account_id, access_token_encrypted, created_at) VALUES ('acc-1', 'ws-1', 'acc-1', 'x', 'ext-1', ''::bytea, now())`)
+	require.NoError(b, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO publications (id, workspace_id, created_by, title, source_text, source_content, status) VALUES ('pub-1', 'ws-1', 'user-1', 'P', 'B', 'B', 'draft')`)
+	require.NoError(b, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO publication_segments (id, publication_id, position, body) VALUES ('pseg-1', 'pub-1', 0, 'B')`)
+	require.NoError(b, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO renditions (id, publication_id, social_account_id, target_key, platform, profile, status) VALUES ('rend-1', 'pub-1', 'acc-1', 'x:1', 'x', 'short_text', 'draft')`)
+	require.NoError(b, err)
+
+	// Seed 400 media in ws-1 (200 used, 200 unused) and 600 media + 200 designs in ws-2 as multi-tenant noise.
+	mediaRows := make([]models.MediaAttachment, 0, 1000)
+	for i := range 400 {
+		id := fmt.Sprintf("ws1-m-%04d", i)
+		mediaRows = append(mediaRows, models.MediaAttachment{
+			ID: id, WorkspaceID: "ws-1", FilePath: id + ".png", FileHash: "h-" + id,
+			MimeType: "image/png", ProcessingStatus: "ready", Size: 1024,
+			OriginalFilename: id + ".png", Source: "upload", AssetKind: "library",
+			RetentionClass: medialifecycle.RetentionLibrary, CreatedAt: now.Add(time.Duration(i) * time.Second),
+		})
+	}
+	for i := range 600 {
+		id := fmt.Sprintf("ws2-m-%04d", i)
+		mediaRows = append(mediaRows, models.MediaAttachment{
+			ID: id, WorkspaceID: "ws-2", FilePath: id + ".png", FileHash: "h-" + id,
+			MimeType: "image/png", ProcessingStatus: "ready", Size: 1024,
+			OriginalFilename: id + ".png", Source: "upload", AssetKind: "library",
+			RetentionClass: medialifecycle.RetentionLibrary, CreatedAt: now.Add(time.Duration(i) * time.Second),
+		})
+	}
+	_, err = db.NewInsert().Model(&mediaRows).Exec(ctx)
+	require.NoError(b, err)
+
+	assets := make([]models.PublicationAsset, 0, 150)
+	for i := range 150 {
+		assets = append(assets, models.PublicationAsset{PublicationID: "pub-1", MediaID: fmt.Sprintf("ws1-m-%04d", i), DisplayOrder: i})
+	}
+	_, err = db.NewInsert().Model(&assets).Exec(ctx)
+	require.NoError(b, err)
+
+	rends := make([]models.Rendition, 0, 50)
+	for i := 150; i < 200; i++ {
+		rends = append(rends, models.Rendition{
+			ID: fmt.Sprintf("rend-s-%04d", i), PublicationID: "pub-1", SocialAccountID: "acc-1",
+			TargetKey: fmt.Sprintf("x:%d", i), Platform: "x", Profile: "short_text", Status: "draft",
+			SettingsJSON: fmt.Sprintf(`{"cover_media_id":"ws1-m-%04d"}`, i),
+		})
+	}
+	_, err = db.NewInsert().Model(&rends).Exec(ctx)
+	require.NoError(b, err)
+
+	noiseDocs := make([]models.DesignDocument, 0, 200)
+	for i := range 200 {
+		noiseDocs = append(noiseDocs, models.DesignDocument{
+			ID: fmt.Sprintf("ws2-doc-%04d", i), WorkspaceID: "ws-2", CreatedByID: "user-1",
+			Title: "Noise", WidthPX: 100, HeightPX: 100, CoverPreviewMediaID: fmt.Sprintf("ws2-m-%04d", i),
+		})
+	}
+	_, err = db.NewInsert().Model(&noiseDocs).Exec(ctx)
+	require.NoError(b, err)
+
+	_, err = db.ExecContext(ctx, `ANALYZE`)
+	require.NoError(b, err)
+
+	h := &MediaHandler{db: db, storage: newFakeDirectUploadStorage(), quota: entitlements.NewSelfHostedService(), usage: usage.NewService(db)}
+
+	for _, filter := range []string{"used", "unused"} {
+		b.Run("filter="+filter, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				out, err := h.listMedia(ctx, &ListMediaInput{WorkspaceID: "ws-1", Filter: filter, Limit: 50, Offset: 0})
+				if err != nil {
+					b.Fatal(err)
+				}
+				if out.Body.Total != 200 {
+					b.Fatalf("expected 200, got %d", out.Body.Total)
+				}
+			}
+		})
+	}
+}
+
 func TestBatchDeleteMediaRunsInOneTransactionPerWorkspace(t *testing.T) {
 	t.Parallel()
 	db := testdb.New(t)

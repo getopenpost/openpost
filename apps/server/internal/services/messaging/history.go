@@ -85,7 +85,10 @@ func (s *Service) persistHistoryPage(ctx context.Context, account models.SocialA
 		if !s.isMessagingEnabledWithDB(txCtx, tx, account.ID) {
 			return nil
 		}
-		active, err := tx.NewSelect().Model((*models.SocialAccount)(nil)).Where("id=? AND workspace_id=? AND is_active=?", account.ID, account.WorkspaceID, true).Exists(txCtx)
+		active, err := tx.NewSelect().Model((*models.SocialAccount)(nil)).
+			Join("JOIN conversations AS c ON c.social_account_id = social_account.id AND c.workspace_id = social_account.workspace_id").
+			Where("social_account.id=? AND social_account.workspace_id=? AND social_account.is_active", account.ID, account.WorkspaceID).
+			Where("c.id = ? AND c.remote_conversation_id = ?", c.ID, c.RemoteConversationID).Exists(txCtx)
 		if err != nil {
 			return err
 		}
@@ -103,8 +106,16 @@ func (s *Service) persistHistoryPage(ctx context.Context, account models.SocialA
 			return err
 		}
 		// History is not a new incoming event: retain its position and unread state.
-		for _, remote := range page.Messages {
-			if _, err := insertProviderMessage(txCtx, tx, account, c.ID, remote, s.now()); err != nil {
+		filtered, _, err := filterDeletedMessages(txCtx, tx, account.ID, platform.ProviderConversation{ID: c.RemoteConversationID, Messages: page.Messages})
+		if err != nil {
+			return err
+		}
+		stored, err := storedMessages(txCtx, tx, c.ID, filtered.Messages)
+		if err != nil {
+			return err
+		}
+		for _, remote := range filtered.Messages {
+			if _, err := insertProviderMessage(txCtx, tx, account, c.ID, stored, remote, s.now()); err != nil {
 				return err
 			}
 		}

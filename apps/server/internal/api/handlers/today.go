@@ -330,7 +330,7 @@ func (h *TodayHandler) dayRows(ctx context.Context, workspace models.Workspace, 
 	var plan postingPlan
 	if canEdit {
 		var err error
-		if plan, err = loadPostingPlan(ctx, h.db, workspace.ID, midnight(0), now.Location(), workspace.RandomDelayMinutes); err != nil {
+		if plan, err = loadPostingPlan(ctx, h.db, workspace.ID, midnight(0), midnight(1), now.Location(), workspace.RandomDelayMinutes); err != nil {
 			return [2][]models.Publication{}, nil, huma.Error500InternalServerError(err.Error())
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -460,3 +461,20 @@ func TestGoogleBusinessScheduleRejectsEndBeforeStart(t *testing.T) {
 
 // Keep context import used across platform test helpers if needed.
 var _ context.Context
+
+func TestTikTokChunkReturnsLongCooldownToQueue(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+	calls := 0
+	httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"90"}}, Body: http.NoBody, Request: r}, nil
+	})}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err := uploadTikTokChunk(ctx, "https://upload.tiktok.example/part", []byte("part"), nil, UploadMediaRequest{})
+	var failure *HTTPError
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, 90*time.Second, failure.RetryAfter)
+	require.Equal(t, 1, calls)
+}

@@ -223,6 +223,9 @@ func (s *Service) evaluateQueueReminderSubscriptionWithDB(ctx context.Context, d
 	horizon := s.now().Add(time.Duration(subscription.RunwayDays) * 24 * time.Hour)
 	lowRunway := snapshot.PendingCount == 0 || !snapshot.LatestRunAt.After(horizon)
 	if !lowRunway {
+		if !subscription.LowRunwayActive && !subscription.QueueEmptiedActive {
+			return nil
+		}
 		_, err = db.NewUpdate().Model((*models.UserWorkspaceQueueReminder)(nil)).
 			Set("low_runway_active = ?", false).
 			Set("queue_emptied_active = ?", false).

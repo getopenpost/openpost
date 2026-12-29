@@ -28,7 +28,21 @@ type FalImages struct {
 
 func NewFalImages(key string) *FalImages {
 	client := &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	return &FalImages{key: key, http: client, sdk: fal.New(fal.WithKey(key), fal.WithHTTPClient(client))}
+	sdkClient := *client
+	sdkClient.Transport = falMetadataTransport{http.DefaultTransport}
+	return &FalImages{key: key, http: client, sdk: fal.New(fal.WithKey(key), fal.WithHTTPClient(&sdkClient))}
+}
+
+// Bound metadata before the SDK buffers it. The separate CDN download
+// uses the larger image limit and never receives authorization headers.
+type falMetadataTransport struct{ http.RoundTripper }
+
+func (t falMetadataTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.RoundTripper.RoundTrip(req)
+	if err == nil {
+		resp.Body = http.MaxBytesReader(nil, resp.Body, 1<<20)
+	}
+	return resp, err
 }
 
 // The SDK retries transport failures, including POST. Paid submission must be

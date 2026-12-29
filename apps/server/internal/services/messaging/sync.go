@@ -56,12 +56,12 @@ func (s *Service) syncMessages(ctx context.Context, accountID string) (resultErr
 		return nil
 	}
 	defer func() {
-		delay := s.collectionCadence(context.WithoutCancel(ctx), account, 15*time.Minute)
-		if resultErr != nil {
-			delay = providerRetryDelay(resultErr, time.Minute)
-		}
 		finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
+		delay := providerRetryDelay(resultErr, time.Minute)
+		if resultErr == nil {
+			delay = s.collectionCadence(finalCtx, account, 15*time.Minute)
+		}
 		s.finishCollection(finalCtx, account.ID, owner, delay, resultErr != nil)
 	}()
 	if !s.isMessagingEnabled(ctx, account.ID) {
@@ -193,10 +193,33 @@ func (s *Service) collectMessages(ctx context.Context, account models.SocialAcco
 	return collected, nil
 }
 
+// A provider fetch runs outside the transaction. Recheck the account and
+// messaging opt-in before committing either a snapshot or a bootstrap cursor.
+func (s *Service) lockSnapshotAccount(ctx context.Context, tx bun.Tx, account models.SocialAccount) error {
+	if err := organizationguard.LockWorkspace(ctx, tx, account.WorkspaceID); err != nil {
+		return err
+	}
+	active, err := tx.NewSelect().Model((*models.SocialAccount)(nil)).
+		Where("id = ? AND workspace_id = ? AND is_active", account.ID, account.WorkspaceID).
+		Where("account_id = ? AND oauth_grant_id = ?", account.AccountID, account.OAuthGrantID).
+		Where("COALESCE(publishing_connection_id, '') = ? AND backend_account_id = ?", account.PublishingConnectionID, account.BackendAccountID).
+		Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrNotFound
+	}
+	if !s.isMessagingEnabledWithDB(ctx, tx, account.ID) {
+		return ErrMessagingOff
+	}
+	return nil
+}
+
 func (s *Service) persistSnapshot(ctx context.Context, account models.SocialAccount, snapshot platform.FetchMessagesResult) ([]receivedMessage, error) {
 	var received []receivedMessage
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if err := organizationguard.LockWorkspace(txCtx, tx, account.WorkspaceID); err != nil {
+		if err := s.lockSnapshotAccount(txCtx, tx, account); err != nil {
 			return err
 		}
 		var err error
@@ -245,17 +268,17 @@ func (s *Service) persistConversationWithDB(ctx context.Context, tx bun.IDB, acc
 		return nil, nil, err
 	}
 	newInbound := 0
+	stored, err := storedMessages(ctx, tx, conversationID, remote.Messages)
+	if err != nil {
+		return nil, nil, err
+	}
 	for _, rm := range remote.Messages {
-		inserted, err := insertProviderMessage(ctx, tx, account, conversationID, rm, now)
+		localID, err := insertProviderMessage(ctx, tx, account, conversationID, stored, rm, now)
 		if err != nil {
 			return nil, nil, err
 		}
-		if inserted {
+		if localID != "" {
 			changed = true
-			var localID string
-			if err = tx.NewSelect().Model((*models.DirectMessage)(nil)).Column("id").Where("conversation_id=? AND remote_message_id=?", conversationID, rm.ID).Scan(ctx, &localID); err != nil {
-				return nil, nil, err
-			}
 			changes = append(changes, inboxchanges.Change{Kind: "message", ConversationID: conversationID, MessageID: localID})
 			if rm.Direction == "inbound" {
 				newInbound++
@@ -341,27 +364,19 @@ func conversationSummaryChanged(existing models.Conversation, remote platform.Pr
 		!existing.MessagingWindowExpiresAt.Equal(remote.ReplyWindowExpiresAt)
 }
 
-func insertProviderMessage(ctx context.Context, db bun.IDB, account models.SocialAccount, conversationID string, remote platform.ProviderMessage, now time.Time) (bool, error) {
+// Only messages that passed the page's tombstone check reach this point.
+func insertProviderMessage(ctx context.Context, db bun.IDB, account models.SocialAccount, conversationID string, stored map[string]*models.DirectMessage, remote platform.ProviderMessage, now time.Time) (string, error) {
 	if remote.ID == "" {
-		return false, nil
+		return "", nil
 	}
-	var remoteConversationID string
-	if err := db.NewSelect().Model((*models.Conversation)(nil)).Column("remote_conversation_id").Where("id=? AND social_account_id=?", conversationID, account.ID).Scan(ctx, &remoteConversationID); err != nil {
-		return false, err
-	}
-	suppressed, err := providerMessageSuppressed(ctx, db, account.ID, remoteConversationID, remote.ID, remote.RemoteCreatedAt)
-	if err != nil || suppressed {
-		return false, err
-	}
-	stored, exists, err := findStoredMessage(ctx, db, conversationID, remote.ID)
-	if err != nil {
-		return false, err
-	}
-	attachments, _ := json.Marshal(remote.Attachments)
-	if exists {
+	if existing := stored[remote.ID]; existing != nil {
 		// An adapter that could not read a provider field stored the message
 		// without content. Fill it once the provider describes it.
-		return false, repairProviderMessage(ctx, db, stored, remote, string(attachments), now)
+		return "", repairProviderMessage(ctx, db, existing, remote, now)
+	}
+	attachments, err := json.Marshal(remote.Attachments)
+	if err != nil {
+		return "", err
 	}
 	status := "received"
 	if remote.Direction == "outbound" {
@@ -375,52 +390,55 @@ func insertProviderMessage(ctx context.Context, db bun.IDB, account models.Socia
 	}
 	result, err := db.NewInsert().Model(message).On("CONFLICT DO NOTHING").Exec(ctx)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	rows, err := result.RowsAffected()
-	if err != nil {
-		return false, err
+	if err != nil || rows == 0 {
+		return "", err
 	}
+	stored[remote.ID] = message
 	// Only seed a snapshot on first insertion. History fetched before a live
 	// reaction removal must not resurrect it after that removal commits.
-	if rows == 1 && remote.ReactionsKnown {
+	if remote.ReactionsKnown {
 		for _, reaction := range remote.Reactions {
 			if reaction.Deleted {
 				continue
 			}
 			if _, err = db.NewRaw(`INSERT INTO message_reactions(message_id,actor_remote_id,value) VALUES(?,?,?) ON CONFLICT DO NOTHING`, message.ID, reaction.ActorRemoteID, reaction.Value).Exec(ctx); err != nil {
-				return false, err
+				return "", err
 			}
 		}
 	}
-	return rows == 1, nil
+	return message.ID, nil
 }
 
-// findStoredMessage returns the locally stored copy of a provider message.
-func findStoredMessage(ctx context.Context, db bun.IDB, conversationID, remoteID string) (models.DirectMessage, bool, error) {
-	var stored models.DirectMessage
-	err := db.NewSelect().Model(&stored).
-		Column("id", "body", "attachments_json", "deleted_at", "remote_created_at").
-		Where("conversation_id = ? AND remote_message_id = ?", conversationID, remoteID).
-		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return models.DirectMessage{}, false, nil
+func storedMessages(ctx context.Context, db bun.IDB, conversationID string, messages []platform.ProviderMessage) (map[string]*models.DirectMessage, error) {
+	if len(messages) == 0 {
+		return nil, nil
 	}
-	if err != nil {
-		return models.DirectMessage{}, false, err
+	var rows []models.DirectMessage
+	if err := db.NewSelect().Model(&rows).
+		Column("id", "remote_message_id", "body", "attachments_json", "deleted_at", "remote_created_at").
+		Where("conversation_id = ? AND remote_message_id IN (?)", conversationID, bun.List(messageIDs(messages))).
+		Scan(ctx); err != nil {
+		return nil, err
 	}
-	return stored, true, nil
+	stored := make(map[string]*models.DirectMessage, len(messages))
+	for i := range rows {
+		stored[rows[i].RemoteMessageID] = &rows[i]
+	}
+	return stored, nil
 }
 
 // repairProviderMessage fills a stored message that the provider now describes
 // with content or a time it did not return when the message was first
 // collected. Only blank or untimed, not deleted rows change, so tombstones and
 // authored sends are never rewritten and a repair does not notify.
-func repairProviderMessage(ctx context.Context, db bun.IDB, stored models.DirectMessage, remote platform.ProviderMessage, attachments string, now time.Time) error {
+func repairProviderMessage(ctx context.Context, db bun.IDB, stored *models.DirectMessage, remote platform.ProviderMessage, now time.Time) error {
 	if !stored.DeletedAt.IsZero() {
 		return nil
 	}
-	restoreContent := storedMessageBlank(stored) && providerMessageHasContent(remote)
+	restoreContent := storedMessageBlank(*stored) && providerMessageHasContent(remote)
 	restoreTime := stored.RemoteCreatedAt.IsZero() && !remote.RemoteCreatedAt.IsZero()
 	if !restoreContent && !restoreTime {
 		return nil
@@ -429,11 +447,17 @@ func repairProviderMessage(ctx context.Context, db bun.IDB, stored models.Direct
 		Set("updated_at = ?", now).
 		Where("id = ? AND deleted_at IS NULL", stored.ID)
 	if restoreContent {
+		attachments, err := json.Marshal(remote.Attachments)
+		if err != nil {
+			return err
+		}
+		stored.Body, stored.AttachmentsJSON = remote.Body, string(attachments)
 		update = update.Set("body = ?", remote.Body).
-			Set("attachments_json = ?", attachments).
+			Set("attachments_json = ?", stored.AttachmentsJSON).
 			Where("body = '' AND attachments_json IN ('', '[]', 'null')")
 	}
 	if restoreTime {
+		stored.RemoteCreatedAt = remote.RemoteCreatedAt
 		update = update.Set("remote_created_at = ?", remote.RemoteCreatedAt)
 	}
 	_, err := update.Exec(ctx)

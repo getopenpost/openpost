@@ -236,24 +236,47 @@ func (h *ExternalApplicationHandler) listInstallations(ctx context.Context, _ *s
 		return nil, huma.Error500InternalServerError("failed to list connected applications")
 	}
 	out := make([]ExternalInstallationResponse, 0, len(installations))
+	if len(installations) == 0 {
+		return &ListExternalInstallationsOutput{Body: out}, nil
+	}
+	appIDs := make([]string, len(installations))
+	installationIDs := make([]string, len(installations))
+	for i, installation := range installations {
+		appIDs[i], installationIDs[i] = installation.ApplicationID, installation.ID
+	}
+	var apps []models.ExternalApplication
+	if err := h.db.NewSelect().Model(&apps).Column("id", "name").
+		Where("id IN (?)", bun.List(appIDs)).Scan(ctx); err != nil {
+		return nil, huma.Error500InternalServerError("failed to list connected applications")
+	}
+	names := make(map[string]string, len(apps))
+	for _, app := range apps {
+		names[app.ID] = app.Name
+	}
+	var grants []models.ExternalAppWorkspaceGrant
+	if err := h.db.NewSelect().Model(&grants).Column("installation_id", "workspace_id").
+		Where("installation_id IN (?) AND revoked_at IS NULL", bun.List(installationIDs)).
+		Order("workspace_id").Scan(ctx); err != nil {
+		return nil, huma.Error500InternalServerError("failed to list connected applications")
+	}
+	workspaces := make(map[string][]string, len(installations))
+	for _, grant := range grants {
+		workspaces[grant.InstallationID] = append(workspaces[grant.InstallationID], grant.WorkspaceID)
+	}
 	for _, installation := range installations {
-		var app models.ExternalApplication
-		if err := h.db.NewSelect().Model(&app).Where("id = ?", installation.ApplicationID).Scan(ctx); err != nil {
+		name, found := names[installation.ApplicationID]
+		if !found {
 			return nil, huma.Error500InternalServerError("failed to list connected applications")
 		}
-		var grants []models.ExternalAppWorkspaceGrant
-		if err := h.db.NewSelect().Model(&grants).Where("installation_id = ? AND revoked_at IS NULL", installation.ID).Scan(ctx); err != nil {
-			return nil, huma.Error500InternalServerError("failed to list connected applications")
-		}
-		workspaceIDs := make([]string, 0, len(grants))
-		for _, grant := range grants {
-			workspaceIDs = append(workspaceIDs, grant.WorkspaceID)
+		workspaceIDs := workspaces[installation.ID]
+		if workspaceIDs == nil {
+			workspaceIDs = []string{}
 		}
 		status := "active"
 		if !installation.RevokedAt.IsZero() {
 			status = "revoked"
 		}
-		out = append(out, ExternalInstallationResponse{ID: installation.ID, ApplicationID: app.ID, ApplicationName: app.Name, Scopes: installation.Scopes, Status: status, CreatedAt: installation.CreatedAt.UTC().Format(time.RFC3339), WorkspaceIDs: workspaceIDs})
+		out = append(out, ExternalInstallationResponse{ID: installation.ID, ApplicationID: installation.ApplicationID, ApplicationName: name, Scopes: installation.Scopes, Status: status, CreatedAt: installation.CreatedAt.UTC().Format(time.RFC3339), WorkspaceIDs: workspaceIDs})
 	}
 	return &ListExternalInstallationsOutput{Body: out}, nil
 }

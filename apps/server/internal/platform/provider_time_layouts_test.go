@@ -21,7 +21,6 @@ func TestNativePostAndMessageTimesSurviveProviderLayouts(t *testing.T) {
 		}))
 		defer server.Close()
 		adapter := NewXAdapter("consumer", "secret", "")
-		defer close(adapter.cleanupDone)
 		adapter.apiBaseURL = server.URL
 		result, err := adapter.FetchMessages(t.Context(), "access|secret", FetchMessagesRequest{AccountID: "111"})
 		require.NoError(t, err)

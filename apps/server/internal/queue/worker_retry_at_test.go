@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -103,4 +104,21 @@ func TestRetryTimeChangesOnlyTheRetriedDestination(t *testing.T) {
 	require.True(t, shown["segment-rendition-a"].Equal(persisted.RunAt.UTC()), "retried segment shows the job retry time")
 	require.True(t, shown["rendition-b"].Equal(shownRetryAt), "other destination keeps its own retry time")
 	require.True(t, shown["segment-rendition-b"].Equal(shownRetryAt), "other destination's segment keeps its own retry time")
+}
+
+func TestProviderCooldownIsMinimumEvenOnRecurringJobReset(t *testing.T) {
+	db := createTestDB(t)
+	worker := NewWorker(db, "cooldown", time.Second, Services{})
+	for _, attempts := range []int{2, 0} {
+		job := &models.Job{ID: fmt.Sprintf("check-%d", attempts), Type: jobregistry.TypeScheduledAccountCheck,
+			Payload: "{}", Status: jobStatusProcessing, LockedBy: worker.workerID, LeaseGeneration: 1,
+			Attempts: attempts, MaxAttempts: 3, RunAt: time.Now().UTC()}
+		_, err := db.NewInsert().Model(job).Exec(t.Context())
+		require.NoError(t, err)
+		earliest := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
+		worker.finishFailedJob(t.Context(), job, &platform.HTTPError{StatusCode: 429, RetryAfter: time.Hour})
+		saved := loadJob(t, db, job.ID)
+		require.Equal(t, jobStatusPending, saved.Status)
+		require.False(t, saved.RunAt.Before(earliest), "attempt %d rescheduled for %s before %s", attempts+1, saved.RunAt, earliest)
+	}
 }

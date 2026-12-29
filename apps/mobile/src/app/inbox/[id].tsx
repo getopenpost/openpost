@@ -1,3 +1,5 @@
+import { useReduceMotion } from "@/components/use-reduce-motion";
+import { selectionHaptic } from "@/lib/haptics";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Linking, View } from "react-native";
@@ -64,6 +66,7 @@ function ChatContent({
   conversationId: string;
 }) {
   const { colors, spacing, shape } = useNativeTheme().manifest;
+  const reduceMotion = useReduceMotion();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const focused = useIsFocused();
@@ -374,7 +377,10 @@ function ChatContent({
             title="New messages ↓"
             intent="ordinary"
             onPress={() => {
-              list.current?.scrollToOffset({ offset: 0, animated: true });
+              list.current?.scrollToOffset({
+                offset: 0,
+                animated: !reduceMotion,
+              });
               setNewMessages(false);
             }}
             style={{ alignSelf: "center", margin: 8 }}
@@ -425,10 +431,10 @@ function ChatContent({
                   composer.admissionBusy ||
                   !composer.draft.text.trim()
                 }
-                onPress={() => {
+                onPress={async () => {
                   nearLatest.current = true;
                   list.current?.scrollToOffset({ offset: 0, animated: false });
-                  void composer.submit();
+                  if (await composer.submit()) void selectionHaptic();
                 }}
               />
             </View>

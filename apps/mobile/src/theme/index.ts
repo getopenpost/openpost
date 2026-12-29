@@ -25,4 +25,3 @@ export {
   themePreviewPresentation,
 } from "./presentation";
 export * from "./runtime";
-export * from "./settings-context";

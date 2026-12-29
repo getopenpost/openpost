@@ -1,7 +1,8 @@
+import { PressableSurface } from "@/components/pressable-row";
 import type { TrackedLinkReport } from "@openpost/query-catalog";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { countLabel, metricNumber } from "@/components/analytics-results";
@@ -240,19 +241,18 @@ function PlacementRow({
     ? "Shared link, clicks not split by account or post"
     : countLabel(placement.clicks, "click", metricNumber);
   return (
-    <Pressable
+    <PressableSurface
       accessibilityRole="button"
       accessibilityLabel={[name, detail, result].join(", ")}
       accessibilityHint={hint}
       onPress={onPress}
-      style={({ pressed }) => ({
+      style={{
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.medium,
         minHeight: 56,
         paddingVertical: spacing.small,
-        opacity: pressed ? 0.65 : 1,
-      })}
+      }}
     >
       <AccountAvatar
         name={name}
@@ -267,9 +267,11 @@ function PlacementRow({
         {placement.shared ? <BodyText>{result}</BodyText> : null}
       </View>
       {placement.shared ? null : (
-        <Text style={[typography.labelLarge, { color: colors.onSurface }]}>{result}</Text>
+        <Text style={[typography.labelLarge, { color: colors.onSurface, maxWidth: "40%" }]}>
+          {result}
+        </Text>
       )}
-    </Pressable>
+    </PressableSurface>
   );
 }
 

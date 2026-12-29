@@ -1,13 +1,13 @@
 import { expect, mock, test } from "bun:test";
 
 mock.module("react-native-svg", () => ({ SvgXml: "SvgXml" }));
-mock.module("expo-symbols", () => ({ SymbolView: "SymbolView" }));
 mock.module("react-native", () => ({ Platform: { OS: "ios" }, useColorScheme: () => "light" }));
 
 const { NativeThemeIconGlyph } = await import("./theme-icon");
 const { ProtectedIcon } = await import("./protected-icon");
 const { createBuiltinThemeContract } = await import("../theme/builtins");
 const { resolveNativeThemeIcon } = await import("../theme/icons");
+const { resolveNativeProtectedIcon } = await import("../theme/protected-icons");
 
 const manifest = createBuiltinThemeContract({
   familyId: "dither-orange",
@@ -34,6 +34,26 @@ test("renders a labelled theme icon as an accessible image", () => {
     width: 20,
   });
   expect(icon.props.xml).toContain(selection.data.body);
+});
+
+test("renders a labelled protected icon as an accessible SVG image", () => {
+  const icon = ProtectedIcon({
+    label: "Upload warning",
+    role: "warning",
+    size: 18,
+    tintColor: "#ffffff",
+  });
+
+  expect(icon.props).toMatchObject({
+    accessibilityLabel: "Upload warning",
+    accessibilityRole: "image",
+    accessible: true,
+    color: "#ffffff",
+    height: 18,
+    importantForAccessibility: "yes",
+    width: 18,
+  });
+  expect(icon.props.xml).toContain(resolveNativeProtectedIcon("warning").body);
 });
 
 test("keeps decorative theme and protected icons out of the accessibility tree", () => {

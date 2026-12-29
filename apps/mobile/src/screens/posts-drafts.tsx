@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,19 +13,11 @@ import {
 } from "react-native";
 import { useShareIntentContext } from "expo-share-intent";
 
+import { ConfirmDrawer } from "@/components/confirm-drawer";
 import { DitherPanel } from "@/components/dither-panel";
-import { WorkspaceHeader } from "@/components/workspace-header";
 import { PublicationRow } from "@/components/publication-row";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import {
-  BodyText,
-  Button,
-  ContentTitle,
-  EmptyState,
-  IconButton,
-  Screen,
-  TextField,
-} from "@/components/ui";
+import { BodyText, Button, ContentTitle, EmptyState, IconButton, TextField } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { relativeTime } from "@/lib/format";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
@@ -40,7 +32,6 @@ import {
   prefetchPublicationEditor,
   usePublications,
   useWorkspaces,
-  useWorkspaceCapabilities,
 } from "@/lib/queries";
 import { getWorkspaceId } from "@/lib/api/token-store";
 import {
@@ -57,7 +48,7 @@ type CreateDraftRequest = {
   text: string;
 };
 
-export default function DraftsScreen({ navigation }: { navigation?: React.ReactNode } = {}) {
+export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
   const { fontScale } = useWindowDimensions();
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
@@ -74,7 +65,10 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
   const ideaInputRef = useRef<TextInput | null>(null);
   const drafts = usePublications("draft");
   const workspaces = useWorkspaces();
-  const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
+  const [replacement, setReplacement] = useState<{
+    image: PendingAttachment;
+    focus?: () => void;
+  } | null>(null);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
   const handledShare = useRef(false);
 
@@ -195,27 +189,14 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
       return;
     }
 
-    const commit = () => {
-      setImage(nextImage);
-      setCaptureError(null);
-      void selectionHaptic();
-    };
-
-    if (!image) {
-      commit();
-      focus?.();
+    if (image) {
+      setReplacement({ image: nextImage, focus });
       return;
     }
-
-    Alert.alert(
-      "Replace image?",
-      "Your current image will be removed.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Replace", style: "destructive", onPress: commit },
-      ],
-      { onDismiss: focus },
-    );
+    setImage(nextImage);
+    setCaptureError(null);
+    void selectionHaptic();
+    focus?.();
   }
 
   useEffect(() => {
@@ -285,11 +266,7 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
   const hasDraftData = drafts.data !== undefined;
 
   return (
-    <Screen>
-      <Stack.Screen options={{ headerShown: false }} />
-      <WorkspaceHeader />
-      {navigation}
-
+    <>
       <ScrollView
         contentContainerStyle={{
           gap: spacing.large,
@@ -425,7 +402,20 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
         {hasDraftData && drafts.fetchStatus === "paused" ? (
           <QueryNotice message="You are offline. Drafts may be out of date." offline />
         ) : null}
-        {list.length === 0 && hasDraftData ? <EmptyState title="No drafts yet" /> : null}
+        {list.length === 0 && hasDraftData ? (
+          <EmptyState
+            title="No drafts yet"
+            action={
+              canEdit
+                ? {
+                    label: "New post",
+                    icon: "add",
+                    onPress: () => ideaInputRef.current?.focus(),
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         <View>
           {list.map((draft) => (
             <PublicationRow
@@ -444,7 +434,21 @@ export default function DraftsScreen({ navigation }: { navigation?: React.ReactN
           ))}
         </View>
       </ScrollView>
-    </Screen>
+      <ConfirmDrawer
+        open={replacement !== null}
+        title="Replace image?"
+        body="Your current image will be removed."
+        confirmLabel="Replace"
+        onConfirm={() => {
+          if (replacement) setImage(replacement.image);
+          setCaptureError(null);
+        }}
+        onDismiss={() => {
+          setReplacement(null);
+          replacement?.focus?.();
+        }}
+      />
+    </>
   );
 }
 

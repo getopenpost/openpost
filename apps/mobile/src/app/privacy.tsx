@@ -2,28 +2,30 @@ import { Stack } from "expo-router";
 import { useState, useSyncExternalStore } from "react";
 import { ScrollView, View } from "react-native";
 import { BodyText, Screen, SectionHeader } from "@/components/ui";
-import { NativeText } from "@/components/native-text";
-import { DitherPressable } from "@/components/dither-pressable";
+import { RadioRow, RowGroup } from "@/components/pressable-row";
+import { errorHaptic } from "@/lib/haptics";
 import { nativeTelemetry } from "@/lib/telemetry";
 import { getServer, subscribeServer } from "@/lib/server";
 import { useNativeTheme } from "@/theme";
 
 export default function PrivacyScreen() {
   const server = useSyncExternalStore(subscribeServer, getServer);
-  const { colors, spacing, shape, typography } = useNativeTheme().manifest;
+  const { colors, spacing } = useNativeTheme().manifest;
   const choice = useSyncExternalStore(nativeTelemetry.subscribe, nativeTelemetry.getChoice);
   const available = useSyncExternalStore(nativeTelemetry.subscribe, nativeTelemetry.isAvailable);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"allow" | "off" | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function choose(next: "allow" | "off") {
-    setBusy(true);
+    if (pending) return;
+    setPending(next);
     setError(null);
     try {
       await nativeTelemetry.choose(next, server?.baseUrl ?? null);
     } catch {
       setError("Could not update analytics. Try again.");
+      void errorHaptic();
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
   return (
@@ -52,37 +54,21 @@ export default function PrivacyScreen() {
           {!available ? (
             <BodyText>This server is not currently providing app analytics.</BodyText>
           ) : null}
-          {(
-            [
-              ["off", "Decline"],
-              ["allow", "Allow analytics"],
-            ] as const
-          ).map(([value, label]) => (
-            <DitherPressable
-              key={value}
-              radius={shape.medium}
-              focusColor={colors.focus}
-              accessibilityRole="radio"
-              accessibilityLabel={choice === value ? `${label}, Selected` : label}
-              accessibilityState={{
-                checked: choice === value,
-                disabled: busy || (value === "allow" && !available),
-              }}
-              disabled={busy || (value === "allow" && !available)}
-              onPress={() => void choose(value)}
-              style={{
-                minHeight: 48,
-                justifyContent: "center",
-                paddingHorizontal: spacing.medium,
-                borderWidth: 1,
-                borderColor: choice === value ? colors.primary : colors.outline,
-              }}
-            >
-              <NativeText style={[typography.bodyLarge, { color: colors.onSurface }]}>
-                {choice === value ? `${label}, Selected` : label}
-              </NativeText>
-            </DitherPressable>
-          ))}
+          <RowGroup accessibilityLabel="App analytics" accessibilityRole="radiogroup">
+            <RadioRow
+              title="Decline"
+              selected={!pending && choice === "off"}
+              busy={pending === "off"}
+              onPress={() => void choose("off")}
+            />
+            <RadioRow
+              title="Allow analytics"
+              selected={!pending && choice === "allow"}
+              busy={pending === "allow"}
+              disabled={!available}
+              onPress={() => void choose("allow")}
+            />
+          </RowGroup>
           {error ? (
             <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
               {error}

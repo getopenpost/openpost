@@ -1,3 +1,5 @@
+import { ConfirmDrawer } from "@/components/confirm-drawer";
+import { PressableSurface } from "@/components/pressable-row";
 import { PublicationReviews } from "@/components/publication-reviews";
 import { PostLinkClicks } from "@/components/link-report";
 import { NativeText as Text } from "@/components/native-text";
@@ -7,16 +9,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import {
@@ -72,6 +65,7 @@ export default function PostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [pickerStep, setPickerStep] = useState<PickerStep | null>(null);
   const [newDate, setNewDate] = useState<Date | null>(null);
+  const [deleteRevision, setDeleteRevision] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const publication = usePublication(id, "live");
@@ -111,24 +105,21 @@ export default function PostScreen() {
     refresh: {
       activities: readonly PublicationActivity[];
       calendar?: boolean;
-      haptic?: boolean;
     },
-  ): Promise<boolean> {
+  ): Promise<void> {
     const scope = captureScope();
     setActionError(null);
     try {
       await action(scope);
-      if (refresh.haptic && scopeIsCurrent(scope)) void successHaptic();
+      if (scopeIsCurrent(scope)) void successHaptic();
     } catch (err) {
       if (scopeIsCurrent(scope)) {
         setActionError(err instanceof Error ? err.message : "Action failed");
         void errorHaptic();
       }
+    } finally {
       invalidate(scope, refresh);
-      return false;
     }
-    invalidate(scope, refresh);
-    return scopeIsCurrent(scope);
   }
 
   const pub = publication.data;
@@ -290,7 +281,7 @@ export default function PostScreen() {
                   borderBottomColor: colors.outlineVariant,
                 }}
               >
-                <Pressable
+                <PressableSurface
                   accessibilityRole="button"
                   accessibilityLabel={`${platform}, ${label}, ${rendition.status}`}
                   accessibilityState={{ expanded }}
@@ -312,7 +303,7 @@ export default function PostScreen() {
                     {label !== platform ? <BodyText>{platform}</BodyText> : null}
                   </View>
                   <StatusBadge status={rendition.status} />
-                </Pressable>
+                </PressableSurface>
                 {rendition.error_message ? (
                   <BodyText
                     selectable
@@ -440,7 +431,10 @@ export default function PostScreen() {
                             if (error)
                               throw new Error(await errorMessage(response, "Could not schedule"));
                           },
-                          { activities: ["draft", "scheduled"], calendar: true, haptic: true },
+                          {
+                            activities: ["draft", "scheduled"],
+                            calendar: true,
+                          },
                         )
                       }
                     />
@@ -477,7 +471,7 @@ export default function PostScreen() {
                           if (error)
                             throw new Error(await errorMessage(response, "Could not cancel"));
                         },
-                        { activities: ["draft", "scheduled"], calendar: true, haptic: true },
+                        { activities: ["draft", "scheduled"], calendar: true },
                       )
                     }
                   />
@@ -501,7 +495,7 @@ export default function PostScreen() {
                           if (error)
                             throw new Error(await errorMessage(response, "Could not retry"));
                         },
-                        { activities: ["failed", "scheduled"], calendar: true, haptic: true },
+                        { activities: ["failed", "scheduled"], calendar: true },
                       )
                     }
                   />
@@ -527,7 +521,7 @@ export default function PostScreen() {
                               await errorMessage(result.response, "Could not update failed post"),
                             );
                         },
-                        { activities: ["failed"], haptic: true },
+                        { activities: ["failed"] },
                       )
                     }
                   />
@@ -538,42 +532,7 @@ export default function PostScreen() {
                 <Button
                   title="Delete post"
                   intent="destructive"
-                  onPress={() =>
-                    Alert.alert("Delete post?", "This removes it from the queue permanently.", [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Delete",
-                        style: "destructive",
-                        onPress: () => {
-                          void (async () => {
-                            const deleted = await run(
-                              async (scope) => {
-                                const { error, response } = await api().DELETE(
-                                  "/publications/{id}",
-                                  {
-                                    params: {
-                                      path: { id: scope.publicationId },
-                                      query: {
-                                        confirm: true,
-                                        expected_revision: pub.revision!,
-                                      },
-                                    },
-                                  },
-                                );
-                                if (error)
-                                  throw new Error(await errorMessage(response, "Could not delete"));
-                              },
-                              {
-                                activities: [status === "scheduled" ? "scheduled" : "failed"],
-                                calendar: status === "scheduled",
-                              },
-                            );
-                            if (deleted) router.back();
-                          })();
-                        },
-                      },
-                    ])
-                  }
+                  onPress={() => setDeleteRevision(pub.revision ?? null)}
                 />
               ) : null}
 
@@ -614,6 +573,40 @@ export default function PostScreen() {
           </ContentSection>
         ) : null}
       </ScrollView>
+      <ConfirmDrawer
+        open={deleteRevision !== null}
+        title="Delete post?"
+        body="This removes it from the queue permanently."
+        confirmLabel="Delete"
+        errorMessage={actionError ?? "Could not delete the post. Try again."}
+        onDismiss={() => setDeleteRevision(null)}
+        onConfirm={async () => {
+          const scope = captureScope();
+          if (!canEdit || deleteRevision === null) throw new Error("Cannot delete this post.");
+          requireCurrentQuerySession(scope);
+          setActionError(null);
+          try {
+            const { error, response } = await api().DELETE("/publications/{id}", {
+              params: {
+                path: { id: scope.publicationId },
+                query: { confirm: true, expected_revision: deleteRevision },
+              },
+            });
+            if (error) throw new Error(await errorMessage(response, "Could not delete"));
+          } catch (cause) {
+            if (scopeIsCurrent(scope)) {
+              setActionError(cause instanceof Error ? cause.message : "Could not delete the post.");
+            }
+            throw cause;
+          } finally {
+            invalidate(scope, {
+              activities: ["scheduled", "failed"],
+              calendar: true,
+            });
+          }
+          if (scopeIsCurrent(scope)) router.back();
+        }}
+      />
     </Screen>
   );
 }

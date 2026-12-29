@@ -1,10 +1,11 @@
+import { useNativeTheme } from "@/theme";
 import { NativeText as Text } from "@/components/native-text";
 import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, View } from "react-native";
 
-import { BodyText, Button, ContentSection, Screen, useColors } from "@/components/ui";
+import { BodyText, Button, ContentSection, PageTitle, Screen } from "@/components/ui";
 import { Brand } from "@/components/brand";
 import { pollPairing, startPairing } from "@/lib/auth";
 import { getToken, subscribeToken } from "@/lib/api/token-store";
@@ -14,7 +15,7 @@ import { isAbortError, pairingAttemptAction, waitForPairingResult } from "@/lib/
 type Phase = "starting" | "waiting" | "approved" | "denied" | "expired" | "error";
 
 export default function PairScreen() {
-  const colors = useColors();
+  const { colors, typography } = useNativeTheme().manifest;
   const token = useSyncExternalStore(subscribeToken, getToken);
   const [phase, setPhase] = useState<Phase>("starting");
   const [userCode, setUserCode] = useState("");
@@ -112,7 +113,7 @@ export default function PairScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView contentContainerStyle={styles.content}>
         <Brand compact style={styles.brand} />
-        <Text style={[styles.title, { color: colors.onSurface }]}>{title}</Text>
+        <PageTitle>{title}</PageTitle>
         {phase !== "approved" ? (
           <BodyText style={styles.subtitle}>
             Approve this device from a browser where you are signed in. Organizations that use
@@ -131,7 +132,7 @@ export default function PairScreen() {
                   adjustsFontSizeToFit
                   minimumFontScale={0.55}
                   numberOfLines={1}
-                  style={[styles.code, { color: colors.onSurface }]}
+                  style={[typography.displayLarge, styles.code, { color: colors.onSurface }]}
                   selectable
                 >
                   {userCode}
@@ -202,11 +203,6 @@ const styles = StyleSheet.create({
   brand: {
     marginBottom: 28,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: "700",
-    letterSpacing: -0.5,
-  },
   subtitle: {
     paddingTop: 8,
     paddingBottom: 16,
@@ -216,9 +212,9 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   code: {
-    fontSize: 40,
-    fontWeight: "800",
-    letterSpacing: 6,
+    letterSpacing: 3,
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
   },
   center: {
     textAlign: "center",

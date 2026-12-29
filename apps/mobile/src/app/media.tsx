@@ -3,6 +3,7 @@ import { FlatList, RefreshControl, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { mediaListQueryOptions } from "@openpost/query-catalog";
 import { Screen, BodyText, Button, ContentTitle, EmptyState, TextField } from "@/components/ui";
+import { formatBytes } from "@/lib/format";
 import { MediaImage } from "@/components/media-image";
 import { Segments } from "@/components/segments";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
@@ -145,7 +146,7 @@ export default function MediaScreen() {
                 {item.original_filename || "Untitled media"}
               </ContentTitle>
               <BodyText>
-                {item.mime_type} · {Math.ceil(item.size / 1024)} KB
+                {[item.mime_type, formatBytes(item.size)].filter(Boolean).join(" · ")}
               </BodyText>
               {item.processing_status && item.processing_status !== "ready" ? (
                 <BodyText>{item.processing_status}</BodyText>

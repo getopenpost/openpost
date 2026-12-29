@@ -1,3 +1,5 @@
+import { ConfirmDrawer } from "@/components/confirm-drawer";
+import { PressableSurface } from "@/components/pressable-row";
 import { usePublicationComposer } from "@/lib/composer/use-publication-composer";
 import { AccountImageFit } from "@/components/account-image-fit";
 import { PostEditor } from "@/components/post-editor";
@@ -10,16 +12,7 @@ import { DestinationChooser } from "@/components/destination-chooser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { type ReactNode, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
 
 import {
   BodyText,
@@ -172,6 +165,7 @@ function Composer({
   const { statusMessage, celebrationTrigger } = generation;
   const { selectedNotices, readinessByAccount, readinessError, retryReadiness, attentionCount } =
     readiness;
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [destinationDrawerOpen, setDestinationDrawerOpen] = useState(false);
   const [scheduleDrawerOpen, setScheduleDrawerOpen] = useState(false);
   const [expandedAccount, setExpandedAccount] = useState<string | null>(null);
@@ -336,42 +330,37 @@ function Composer({
           hasDestinations={hasDestinations}
         />
         <ComposerAttachmentList attachments={draft.attachments} media={media} />
-        <Pressable
+        <PressableSurface
           accessibilityRole="button"
           accessibilityLabel="Choose Social Set and destinations"
           onPress={() => setDestinationDrawerOpen(true)}
         >
-          {({ pressed }) => (
-            <ContentSection
-              style={[
-                styles.settingCard,
-                {
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: colors.outlineVariant,
-                },
-                pressed && { opacity: 0.65 },
-              ]}
-            >
-              <View style={styles.settingIcon}>
-                <ThemeIcon role="account" size={22} tintColor={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.titleMedium, { color: colors.onSurface }]}>
-                  Social Set
-                </Text>
-                <BodyText numberOfLines={1}>
-                  {selectedSetLabel(
-                    socialSets.data ?? [],
-                    activeSocialSetId,
-                    selectedIds.length,
-                    attentionCount,
-                  )}
-                </BodyText>
-              </View>
-              <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
-            </ContentSection>
-          )}
-        </Pressable>
+          <ContentSection
+            style={[
+              styles.settingCard,
+              {
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: colors.outlineVariant,
+              },
+            ]}
+          >
+            <View style={styles.settingIcon}>
+              <ThemeIcon role="account" size={22} tintColor={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[typography.titleMedium, { color: colors.onSurface }]}>Social Set</Text>
+              <BodyText numberOfLines={1}>
+                {selectedSetLabel(
+                  socialSets.data ?? [],
+                  activeSocialSetId,
+                  selectedIds.length,
+                  attentionCount,
+                )}
+              </BodyText>
+            </View>
+            <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
+          </ContentSection>
+        </PressableSurface>
         <ComposerLinks
           draft={draft}
           accounts={accounts.data ?? []}
@@ -379,39 +368,34 @@ function Composer({
           disabled={delivery.pending !== null}
           onChooseAccounts={() => setDestinationDrawerOpen(true)}
         />
-        <Pressable
+        <PressableSurface
           accessibilityRole="button"
           accessibilityLabel="Choose a custom publishing time"
           onPress={() => setScheduleDrawerOpen(true)}
         >
-          {({ pressed }) => (
-            <ContentSection
-              style={[
-                styles.settingCard,
-                {
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: colors.outlineVariant,
-                },
-                pressed && { opacity: 0.65 },
-              ]}
-            >
-              <View style={styles.settingIcon}>
-                <ThemeIcon role="calendar" size={22} tintColor={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.titleMedium, { color: colors.onSurface }]}>
-                  Publish time
-                </Text>
-                <BodyText>
-                  {scheduledAt
-                    ? formatDateTime(scheduledAt.toISOString())
-                    : "Use the next open slot"}
-                </BodyText>
-              </View>
-              <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
-            </ContentSection>
-          )}
-        </Pressable>
+          <ContentSection
+            style={[
+              styles.settingCard,
+              {
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: colors.outlineVariant,
+              },
+            ]}
+          >
+            <View style={styles.settingIcon}>
+              <ThemeIcon role="calendar" size={22} tintColor={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[typography.titleMedium, { color: colors.onSurface }]}>
+                Publish time
+              </Text>
+              <BodyText>
+                {scheduledAt ? formatDateTime(scheduledAt.toISOString()) : "Use the next open slot"}
+              </BodyText>
+            </View>
+            <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
+          </ContentSection>
+        </PressableSurface>
 
         {renderPublishNotices()}
         {destinations.hasMessagingOnly ? (
@@ -430,17 +414,8 @@ function Composer({
           <Button
             title="Delete draft"
             intent="destructive"
-            onPress={() =>
-              Alert.alert("Delete draft?", "This cannot be undone.", [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Delete",
-                  style: "destructive",
-                  onPress: () => delivery.run("delete"),
-                },
-              ])
-            }
-            disabled={delivery.pending === "delete"}
+            onPress={() => setDeleteOpen(true)}
+            disabled={delivery.pending !== null}
           />
         </View>
       </ScrollView>
@@ -498,6 +473,15 @@ function Composer({
         </BottomDrawer>
       ) : null}
 
+      <ConfirmDrawer
+        open={deleteOpen}
+        title="Delete draft?"
+        body="This cannot be undone."
+        confirmLabel="Delete"
+        errorMessage={actionError ?? "Could not delete the draft. Try again."}
+        onConfirm={delivery.deleteDraft}
+        onDismiss={() => setDeleteOpen(false)}
+      />
       <ComposerScheduleDrawer
         open={scheduleDrawerOpen}
         onDismiss={() => setScheduleDrawerOpen(false)}
@@ -973,7 +957,7 @@ const styles = StyleSheet.create({
   },
   altField: {
     marginTop: 4,
-    minHeight: 40,
+    minHeight: 48,
   },
   thumbWrap: {
     width: 64,

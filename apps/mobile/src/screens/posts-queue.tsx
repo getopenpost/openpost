@@ -1,12 +1,12 @@
 import { NativeText as Text } from "@/components/native-text";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useState } from "react";
 import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { BodyText, Button, ContentSection, EmptyState, Screen, StatusBadge } from "@/components/ui";
+import { BodyText, Button, ContentSection, EmptyState, StatusBadge } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { formatDateTime, platformLabel, relativeTime } from "@/lib/format";
 import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
@@ -21,7 +21,7 @@ import {
   workspaceQueryScopeIsCurrent,
   type WorkspaceQueryScope,
 } from "@/lib/query-session";
-import { WorkspaceHeader } from "@/components/workspace-header";
+import { PressableSurface } from "@/components/pressable-row";
 import { PublicationRow } from "@/components/publication-row";
 import { useNativeTheme } from "@/theme";
 
@@ -39,7 +39,7 @@ type DismissedPublication = {
   scope: WorkspaceQueryScope;
 };
 
-export default function QueueScreen({ navigation }: { navigation?: React.ReactNode } = {}) {
+export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
   const queryClient = useQueryClient();
@@ -132,7 +132,10 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
       if (error) throw new Error(await errorMessage(response, "Could not restore failed post"));
     },
     onSuccess: (_, request) => {
-      if (scopeIsCurrent(request.scope)) setDismissed(null);
+      if (scopeIsCurrent(request.scope)) {
+        setDismissed(null);
+        void successHaptic();
+      }
       invalidate(request, ["failed"]);
     },
     onError: (err, request) => {
@@ -168,10 +171,7 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
   }
 
   return (
-    <Screen>
-      <Stack.Screen options={{ headerShown: false }} />
-      <WorkspaceHeader />
-      {navigation}
+    <>
       <ScrollView
         contentContainerStyle={{
           gap: spacing.large,
@@ -233,7 +233,19 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
               <QueueRow key={publication.id} publication={publication} />
             ))}
             {(scheduled.data?.length ?? 0) === 0 && hasScheduledData ? (
-              <EmptyState iconRole="queue" title="Nothing scheduled yet" />
+              <EmptyState
+                iconRole="queue"
+                title="Nothing scheduled yet"
+                action={
+                  canEdit
+                    ? {
+                        label: "New post",
+                        icon: "add",
+                        onPress: () => router.push("/drafts"),
+                      }
+                    : undefined
+                }
+              />
             ) : null}
           </Section>
         ) : null}
@@ -270,7 +282,7 @@ export default function QueueScreen({ navigation }: { navigation?: React.ReactNo
           />
         </View>
       ) : null}
-    </Screen>
+    </>
   );
 }
 
@@ -384,9 +396,8 @@ function FailedCard({
       onSwipeableOpen={onDismiss}
     >
       <ContentSection style={[styles.row, { gap: spacing.medium, paddingVertical: spacing.large }]}>
-        <Pressable
-          accessibilityRole="button"
-          style={{ flex: 1 }}
+        <PressableSurface
+          containerStyle={{ flex: 1, minWidth: 0 }}
           onPress={() =>
             router.push({
               pathname: "/publications/[id]",
@@ -407,7 +418,7 @@ function FailedCard({
             ))}
             <BodyText>{relativeTime(publication.updated_at)}</BodyText>
           </View>
-        </Pressable>
+        </PressableSurface>
         <View style={[styles.failedActions, { gap: spacing.extraSmall }]}>
           <Button
             title="Retry"

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { accountInitials, avatarImageSource } from "./avatar-source";
 
 const BASE = "https://app.example.com";
@@ -13,6 +13,34 @@ test("account monograms follow the shared avatar fallback rule", () => {
   expect(accountInitials("")).toBe("?");
   expect(accountInitials("   ")).toBe("?");
   expect(accountInitials("@@@")).toBe("?");
+});
+
+describe.each(["with Intl.Segmenter", "as on Hermes, without it"])("initials %s", (engine) => {
+  const Segmenter = Intl.Segmenter;
+  afterEach(() => {
+    Object.defineProperty(Intl, "Segmenter", { configurable: true, value: Segmenter });
+  });
+
+  test.each([
+    ["😀 Maya", "😀M"],
+    ["Maya 😀", "M😀"],
+    ["😀😎🎉", "😀😎"],
+    ["👩🏽‍💻 Studio", "👩🏽‍💻S"],
+    ["🇵🇹 Lisboa", "🇵🇹L"],
+    ["🇵🇹🇪🇸", "🇵🇹🇪🇸"],
+    ["❤️ Club", "❤️C"],
+    ["E\u0301lan Vital", "E\u0301V"],
+    ["李 小龙", "李小"],
+    ["𠮷野家", "𠮷野"],
+    ["محمد علي", "مع"],
+    ["@ 😀", "😀"],
+  ])("%s", (name, initials) => {
+    if (engine !== "with Intl.Segmenter") {
+      Object.defineProperty(Intl, "Segmenter", { configurable: true, value: undefined });
+    }
+    expect(accountInitials(name)).toBe(initials);
+    expect(accountInitials(name).isWellFormed()).toBe(true);
+  });
 });
 
 test("a server-relative /avatars/ avatar absolutizes with no credential attached", () => {

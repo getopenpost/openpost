@@ -37,6 +37,21 @@ const typescriptSourceRequest = (originModulePath, moduleName) => {
   return fs.existsSync(path.resolve(path.dirname(originModulePath), request)) ? request : null;
 };
 
+const defaultGetTransformOptions = config.transformer?.getTransformOptions;
+config.transformer = {
+  ...config.transformer,
+  getTransformOptions: async (...args) => {
+    const options = defaultGetTransformOptions ? await defaultGetTransformOptions(...args) : {};
+    return {
+      ...options,
+      transform: {
+        ...options?.transform,
+        inlineRequires: true,
+      },
+    };
+  },
+};
+
 config.watchFolders = workspaceSources;
 config.resolver.nodeModulesPaths = dependencyRoots;
 config.resolver.resolveRequest = (context, moduleName, platform) =>

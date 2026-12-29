@@ -1,7 +1,8 @@
+import { PressableSurface } from "@/components/pressable-row";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
 import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import { FlatList, RefreshControl, View } from "react-native";
 import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,7 +31,7 @@ import {
 import { lastSuccessfulSync } from "@/lib/inbox/refresh";
 import { useInboxRefresh } from "@/lib/inbox/use-refresh";
 import { useInboxUpdates } from "@/lib/inbox/lifecycle";
-import { relativeTime, platformLabel } from "@/lib/format";
+import { formatDateTime, relativeTime, platformLabel } from "@/lib/format";
 import { useNativeTheme } from "@/theme";
 import { captureApiRequestIdentity, apiRequestIdentityIsCurrent } from "@/lib/api/client";
 
@@ -334,7 +335,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
             ) : null}
             <BodyText style={[typography.labelMedium]}>
               {successfulAt
-                ? `Last synced ${new Date(successfulAt).toLocaleString()}. Network updates may arrive later.`
+                ? `Last synced ${formatDateTime(successfulAt)}. Network updates may arrive later.`
                 : "No sync recorded yet. Showing saved items."}
             </BodyText>
           </View>
@@ -386,7 +387,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
             void updateArchive(chat ? "chat" : "comment", item.id, !archived, !!item.archived_at);
           return (
             <SwipeableRow enabled={canEdit} actionLabel={actionLabel} onAction={toggleArchive}>
-              <Pressable
+              <PressableSurface
                 accessibilityRole="button"
                 accessibilityLabel={[
                   name,
@@ -406,13 +407,12 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
                   if (nativeEvent.actionName === "archive") toggleArchive();
                 }}
                 onPress={() => (chat ? openChat(item) : openComment(item))}
-                style={({ pressed }) => ({
+                style={{
                   flexDirection: "row",
                   gap: spacing.medium,
                   paddingHorizontal: spacing.large,
                   paddingVertical: spacing.medium,
-                  opacity: pressed ? 0.6 : 1,
-                })}
+                }}
               >
                 <AccountAvatar
                   name={name}
@@ -445,7 +445,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
                   ) : null}
                   <BodyText numberOfLines={1}>{context}</BodyText>
                 </View>
-              </Pressable>
+              </PressableSurface>
             </SwipeableRow>
           );
         }}

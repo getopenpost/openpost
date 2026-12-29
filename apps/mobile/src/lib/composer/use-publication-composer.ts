@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { takePendingAttachments } from "@/lib/share";
 import { publicationDestinations } from "@/lib/destination-selection";
-import { selectionHaptic } from "@/lib/haptics";
 import type { useAccounts, useSocialSets } from "@/lib/queries";
 import type { Publication } from "@/lib/query-cache";
 import { composerAttachments } from "./attachments";
@@ -43,7 +42,6 @@ export function usePublicationComposer({
 
   function applySocialSet(setId: string, ids: string[]) {
     markEditorDirty();
-    void selectionHaptic();
     draft.setSelectedAccounts(new Set(ids));
     draft.setSelectedSocialSetId(setId);
     draft.setSelectionTouched(true);

@@ -1,17 +1,17 @@
-import { DitherPressable } from "@/components/dither-pressable";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { NativeText } from "@/components/native-text";
 import { Brand } from "@/components/brand";
 import { WorkspaceAvatar } from "@/components/account-avatar";
+import { PressableSurface } from "@/components/pressable-row";
 import { ThemeIcon } from "@/components/theme-icon";
 import { WorkspaceMenu } from "@/components/workspace-menu";
 import { useWorkspaces, useWorkspaceId } from "@/lib/queries";
 import { useNativeTheme } from "@/theme";
 
 export function WorkspaceHeader({ children }: { children?: React.ReactNode }) {
-  const { colors, spacing, shape } = useNativeTheme().manifest;
+  const { colors, spacing, typography } = useNativeTheme().manifest;
   const workspaces = useWorkspaces();
   const workspaceId = useWorkspaceId();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -27,20 +27,11 @@ export function WorkspaceHeader({ children }: { children?: React.ReactNode }) {
         paddingVertical: spacing.extraSmall,
       }}
     >
-      <DitherPressable
-        radius={shape.medium}
-        focusColor={colors.focus}
-        accessibilityRole="button"
+      <PressableSurface
+        containerStyle={{ flex: 1 }}
         accessibilityLabel={`Open workspace menu${name ? `, ${name}` : ""}`}
         onPress={() => setMenuOpen(true)}
-        style={({ pressed }) => ({
-          flex: 1,
-          minHeight: 48,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.small,
-          opacity: pressed ? 0.6 : 1,
-        })}
+        style={{ flexDirection: "row", alignItems: "center", gap: spacing.small }}
       >
         <WorkspaceAvatar
           name={workspace?.name ?? ""}
@@ -50,12 +41,15 @@ export function WorkspaceHeader({ children }: { children?: React.ReactNode }) {
         />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Brand compact workspace />
-          <NativeText numberOfLines={1} style={{ color: colors.onSurfaceVariant, fontSize: 12 }}>
+          <NativeText
+            numberOfLines={1}
+            style={[typography.labelMedium, { color: colors.onSurfaceVariant }]}
+          >
             {name}
           </NativeText>
         </View>
         <ThemeIcon role="disclosure" size={14} tintColor={colors.onSurfaceVariant} />
-      </DitherPressable>
+      </PressableSurface>
       {children}
       {menuOpen ? (
         <WorkspaceMenu onClose={() => setMenuOpen(false)} workspaces={workspaces.data ?? []} />

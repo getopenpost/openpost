@@ -1,5 +1,5 @@
 import { NativeText as Text } from "@/components/native-text";
-import { forwardRef, useCallback, useMemo, useRef } from "react";
+import { forwardRef, isValidElement, useCallback, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -15,8 +15,7 @@ import { Image, type ImageContentFit } from "expo-image";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { DitherPressable } from "./dither-pressable";
-import { ProtectedIcon } from "./protected-icon";
-import type { NativeProtectedIconRole } from "@/theme/protected-icons";
+import { RoleIcon, type IconRole } from "./role-icon";
 import { nativeDitherActionMaterial } from "@/theme/action-material";
 
 import { STATUS_LABEL } from "@/lib/format";
@@ -38,7 +37,6 @@ import {
   type NativeActionIntent,
   type NativeColorRoles,
   type NativeIconRole,
-  NATIVE_ICON_ROLES,
   type NativeThemeAssetSlot,
   useNativeTheme,
   withAlpha,
@@ -187,7 +185,7 @@ export function Button({
   style,
 }: {
   title: string;
-  icon?: NativeProtectedIconRole | NativeIconRole;
+  icon?: IconRole;
   display?: "label" | "icon";
   onPress: () => void;
   intent?: NativeActionIntent;
@@ -269,17 +267,7 @@ export function Button({
               flexShrink: 1,
             }}
           >
-            {icon ? (
-              NATIVE_ICON_ROLES.includes(icon as NativeIconRole) ? (
-                <ThemeIcon role={icon as NativeIconRole} size={20} tintColor={contentColor} />
-              ) : (
-                <ProtectedIcon
-                  role={icon as NativeProtectedIconRole}
-                  size={20}
-                  tintColor={contentColor}
-                />
-              )
-            ) : null}
+            {icon ? <RoleIcon role={icon} size={20} tintColor={contentColor} /> : null}
             {display === "icon" && icon ? null : (
               <Text
                 style={[
@@ -371,11 +359,30 @@ function ThemeAsset({
   );
 }
 
+export interface EmptyStateAction {
+  icon?: IconRole;
+  /** Defaults to `ordinary`, because the screen usually has its own filled action. */
+  intent?: NativeActionIntent;
+  label: string;
+  onPress: () => void;
+}
+
+function isEmptyStateAction(
+  action: EmptyStateAction | React.ReactNode,
+): action is EmptyStateAction {
+  return (
+    typeof action === "object" && action !== null && !isValidElement(action) && "label" in action
+  );
+}
+
+/** Give it an `action` whenever the person can do something about the empty screen. */
 export function EmptyState({
+  action,
   body,
   iconRole = "drafts",
   title,
 }: {
+  action?: EmptyStateAction | React.ReactNode;
   body?: string;
   iconRole?: NativeIconRole;
   title: string;
@@ -419,6 +426,17 @@ export function EmptyState({
       ) : null}
       <ContentTitle style={styles.stateText}>{title}</ContentTitle>
       {body ? <BodyText style={styles.stateText}>{body}</BodyText> : null}
+      {isEmptyStateAction(action) ? (
+        <Button
+          title={action.label}
+          icon={action.icon}
+          intent={action.intent ?? "ordinary"}
+          onPress={action.onPress}
+          style={styles.stateAction}
+        />
+      ) : (
+        action
+      )}
     </View>
   );
 }
@@ -575,21 +593,9 @@ const styles = StyleSheet.create({
   stateText: {
     textAlign: "center",
   },
-  loadingPulse: {
-    height: 48,
-    width: 48,
-  },
-  loadingSkeleton: {
-    maxWidth: 360,
-    width: "100%",
-  },
-  skeletonLine: {
-    height: 18,
-    width: "62%",
-  },
-  skeletonBlock: {
-    height: 72,
-    width: "100%",
+  stateAction: {
+    marginTop: 8,
+    maxWidth: "100%",
   },
   emptyStateFallback: {
     alignItems: "center",

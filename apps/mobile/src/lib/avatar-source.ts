@@ -21,13 +21,40 @@ import { mediaImageSource, type MediaSource } from "./media-source";
 // (apps/web/src/lib/components/social-account-avatar.svelte): the first and
 // last word initials, or the first two characters of a single word.
 export function accountInitials(name: string): string {
-  const normalized = name.trim().replace(/^@+/, "");
+  const normalized = name.trim().replace(/^@+/, "").trim();
   if (!normalized) return "?";
-  const words = normalized.split(/\s+/).filter(Boolean);
-  if (words.length > 1) {
-    return `${words[0][0]}${words.at(-1)?.[0] ?? ""}`.toUpperCase();
+  const words = normalized.split(/\s+/);
+  const initials =
+    words.length > 1
+      ? [graphemes(words[0])[0], graphemes(words[words.length - 1])[0]]
+      : graphemes(normalized).slice(0, 2);
+  return initials.join("").toUpperCase();
+}
+
+const JOINS_PREVIOUS = /^[\p{Mark}\p{Emoji_Modifier}\u200d\u{e0020}-\u{e007f}]$/u;
+const REGIONAL_INDICATOR = /^\p{Regional_Indicator}$/u;
+
+/** Splits text into the characters a reader sees. Hermes has no Intl.Segmenter. */
+function graphemes(text: string): string[] {
+  if (typeof Intl.Segmenter === "function") {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    return Array.from(segmenter.segment(text), ({ segment }) => segment);
   }
-  return normalized.slice(0, 2).toUpperCase();
+  const clusters: string[] = [];
+  for (const character of Array.from(text)) {
+    const previous = clusters[clusters.length - 1];
+    if (
+      previous !== undefined &&
+      (JOINS_PREVIOUS.test(character) ||
+        previous.endsWith("\u200d") ||
+        (REGIONAL_INDICATOR.test(character) && REGIONAL_INDICATOR.test(previous)))
+    ) {
+      clusters[clusters.length - 1] = previous + character;
+    } else {
+      clusters.push(character);
+    }
+  }
+  return clusters;
 }
 
 export type AvatarSource = MediaSource & {

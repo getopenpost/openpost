@@ -1,18 +1,19 @@
 import { NativeText as Text } from "@/components/native-text";
-import { router, Stack } from "expo-router";
-import { useMemo, useState } from "react";
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { router } from "expo-router";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { DitherPressable } from "@/components/dither-pressable";
+import { useReduceMotion } from "@/components/use-reduce-motion";
+import { selectionHaptic } from "@/lib/haptics";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
-import { Button, ContentSection, ContentTitle, IconButton, Screen } from "@/components/ui";
-import { WorkspaceHeader } from "@/components/workspace-header";
+import { Button, ContentSection, ContentTitle, IconButton } from "@/components/ui";
 import { DitherPanel } from "@/components/dither-panel";
 import { PublicationRow } from "@/components/publication-row";
 import type { PublicationListItem } from "@/lib/queries";
@@ -35,7 +36,7 @@ function dateLabel(date: Date) {
   return date.toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" });
 }
 
-export default function CalendarScreen({ navigation }: { navigation?: React.ReactNode } = {}) {
+export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
   const theme = useNativeTheme();
   const { width, fontScale } = useWindowDimensions();
   const { colors, shape, spacing, typography } = theme.manifest;
@@ -51,6 +52,23 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
     [selectedDate],
   );
   const selectedDay = dayKey(selectedDate);
+
+  const reduceMotion = useReduceMotion();
+  const previousDay = useRef(selectedDay);
+  const highlight = useSharedValue(1);
+  useLayoutEffect(() => {
+    if (!reduceMotion && previousDay.current !== selectedDay) {
+      highlight.set(0);
+      highlight.set(withTiming(1, { duration: 150, easing: Easing.out(Easing.cubic) }));
+    } else {
+      highlight.set(1);
+    }
+    previousDay.current = selectedDay;
+  }, [highlight, reduceMotion, selectedDay]);
+  const highlightStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 0.9 + highlight.get() * 0.1 }],
+    opacity: 0.8 + highlight.get() * 0.2,
+  }));
 
   const monthStart = month;
   const monthEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
@@ -84,234 +102,245 @@ export default function CalendarScreen({ navigation }: { navigation?: React.Reac
   }
 
   return (
-    <Screen>
-      <Stack.Screen options={{ headerShown: false }} />
-      <WorkspaceHeader>
-        <IconButton label="Write a post" role="add" onPress={() => router.push("/drafts")} />
-      </WorkspaceHeader>
-      {navigation}
-
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingHorizontal: spacing.large,
-            paddingTop: spacing.small,
-            paddingBottom: spacing.doubleExtraLarge + spacing.large,
-          },
-        ]}
-        refreshControl={
-          <RefreshControl
-            refreshing={publications.isRefetching}
-            onRefresh={() => void publications.refetch()}
-            tintColor={colors.onSurfaceVariant}
-          />
-        }
-      >
-        <DelayedQueryPlaceholder
-          pending={coldPending}
-          shape="calendar"
-          offline={publications.fetchStatus === "paused"}
+    <ScrollView
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingHorizontal: spacing.large,
+          paddingTop: spacing.small,
+          paddingBottom: spacing.doubleExtraLarge + spacing.large,
+        },
+      ]}
+      refreshControl={
+        <RefreshControl
+          refreshing={publications.isRefetching}
+          onRefresh={() => void publications.refetch()}
+          tintColor={colors.onSurfaceVariant}
         />
-        {publications.isError && !hasData ? (
-          <InitialQueryError
-            title="Could not load calendar"
-            message={
-              publications.error instanceof Error
-                ? publications.error.message
-                : "Check your connection and try again."
-            }
-            retry={() => void publications.refetch()}
-          />
-        ) : null}
-        {publications.isError && hasData ? (
-          <QueryNotice
-            message="Could not refresh the calendar."
-            retry={() => void publications.refetch()}
-          />
-        ) : null}
-        {hasData && publications.fetchStatus === "paused" ? (
-          <QueryNotice message="You are offline. Calendar entries may be out of date." offline />
-        ) : null}
+      }
+    >
+      <DelayedQueryPlaceholder
+        pending={coldPending}
+        shape="calendar"
+        offline={publications.fetchStatus === "paused"}
+      />
+      {publications.isError && !hasData ? (
+        <InitialQueryError
+          title="Could not load calendar"
+          message={
+            publications.error instanceof Error
+              ? publications.error.message
+              : "Check your connection and try again."
+          }
+          retry={() => void publications.refetch()}
+        />
+      ) : null}
+      {publications.isError && hasData ? (
+        <QueryNotice
+          message="Could not refresh the calendar."
+          retry={() => void publications.refetch()}
+        />
+      ) : null}
+      {hasData && publications.fetchStatus === "paused" ? (
+        <QueryNotice message="You are offline. Calendar entries may be out of date." offline />
+      ) : null}
 
-        {hasData ? (
-          <>
-            <DitherPanel
-              style={{
-                marginHorizontal: narrow ? spacing.extraSmall - spacing.large : 0,
-                paddingHorizontal: narrow ? 0 : spacing.small,
-                paddingVertical: spacing.small,
-                gap: spacing.small,
-              }}
+      {hasData ? (
+        <>
+          <DitherPanel
+            style={{
+              marginHorizontal: narrow ? spacing.extraSmall - spacing.large : 0,
+              paddingHorizontal: narrow ? 0 : spacing.small,
+              paddingVertical: spacing.small,
+              gap: spacing.small,
+            }}
+          >
+            <View
+              style={[
+                styles.header,
+                narrow && { paddingHorizontal: spacing.small },
+                stackedMonthControls && {
+                  flexDirection: "column",
+                  alignItems: "flex-start",
+                  gap: spacing.small,
+                },
+              ]}
             >
-              <View
-                style={[
-                  styles.header,
-                  narrow && { paddingHorizontal: spacing.small },
-                  stackedMonthControls && {
-                    flexDirection: "column",
-                    alignItems: "flex-start",
-                    gap: spacing.small,
-                  },
-                ]}
-              >
-                <ContentTitle style={[styles.title, stackedMonthControls && { flex: 0 }]}>
-                  {month.toLocaleDateString("en", {
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </ContentTitle>
-                <View style={[styles.nav, { gap: spacing.extraSmall }]}>
-                  <IconButton
-                    label="Previous month"
-                    role="back"
-                    color={colors.primary}
-                    onPress={() => shiftMonth(-1)}
-                  />
-                  <Button
-                    title="Today"
-                    intent="ordinary"
-                    style={{ paddingHorizontal: spacing.medium }}
-                    onPress={() => setSelectedDate(new Date())}
-                  />
-                  <IconButton
-                    label="Next month"
-                    role="next"
-                    color={colors.primary}
-                    onPress={() => shiftMonth(1)}
-                  />
-                </View>
+              <ContentTitle style={[styles.title, stackedMonthControls && { flex: 0 }]}>
+                {month.toLocaleDateString("en", {
+                  month: "long",
+                  year: "numeric",
+                })}
+              </ContentTitle>
+              <View style={[styles.nav, { gap: spacing.extraSmall }]}>
+                <IconButton
+                  label="Previous month"
+                  role="back"
+                  color={colors.primary}
+                  onPress={() => shiftMonth(-1)}
+                />
+                <Button
+                  title="Today"
+                  intent="ordinary"
+                  style={{ paddingHorizontal: spacing.medium }}
+                  onPress={() => setSelectedDate(new Date())}
+                />
+                <IconButton
+                  label="Next month"
+                  role="next"
+                  color={colors.primary}
+                  onPress={() => shiftMonth(1)}
+                />
               </View>
+            </View>
 
-              <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
-                <View
-                  style={{
-                    flexGrow: 1,
-                    minWidth: gridMinWidth,
-                  }}
-                >
-                  <View style={styles.weekdays}>
-                    {WEEKDAYS.map(([shortLabel, label], index) => (
-                      <Text
-                        accessibilityLabel={label}
-                        key={`${shortLabel}-${index}`}
-                        style={[
-                          styles.weekday,
-                          typography.labelMedium,
-                          { color: colors.onSurfaceVariant },
-                        ]}
-                      >
-                        {shortLabel}
-                      </Text>
-                    ))}
-                  </View>
+            <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
+              <View
+                style={{
+                  flexGrow: 1,
+                  minWidth: gridMinWidth,
+                }}
+              >
+                <View style={styles.weekdays}>
+                  {WEEKDAYS.map(([shortLabel, label], index) => (
+                    <Text
+                      accessibilityLabel={label}
+                      key={`${shortLabel}-${index}`}
+                      style={[
+                        styles.weekday,
+                        typography.labelMedium,
+                        { color: colors.onSurfaceVariant },
+                      ]}
+                    >
+                      {shortLabel}
+                    </Text>
+                  ))}
+                </View>
 
-                  <View style={styles.grid}>
-                    {weeks.map((week, weekIndex) => (
-                      <View key={`week-${weekIndex}`} style={styles.weekRow}>
-                        {week.map((date, dayIndex) => {
-                          if (!date) {
-                            return (
-                              <View key={`blank-${weekIndex}-${dayIndex}`} style={styles.cell} />
-                            );
-                          }
-                          const key = dayKey(date);
-                          const items = byDay.get(key) ?? [];
-                          const isToday = key === today;
-                          const isSelected = key === selectedDay;
+                <View style={styles.grid}>
+                  {weeks.map((week, weekIndex) => (
+                    <View key={`week-${weekIndex}`} style={styles.weekRow}>
+                      {week.map((date, dayIndex) => {
+                        if (!date) {
                           return (
-                            <Pressable
-                              key={key}
-                              accessibilityRole="button"
-                              accessibilityLabel={`${isToday ? "Today, " : ""}${dateLabel(date)}. ${items.length === 1 ? "1 post" : `${items.length} posts`}`}
-                              accessibilityState={{ selected: isSelected }}
-                              onPress={() => setSelectedDate(date)}
-                              style={({ pressed }) => [styles.cell, pressed && { opacity: 0.6 }]}
-                            >
-                              <View
-                                style={[
-                                  styles.dayCircle,
-                                  { width: daySize, height: daySize, borderRadius: shape.full },
-                                  isSelected && {
-                                    backgroundColor: colors.primary,
+                            <View key={`blank-${weekIndex}-${dayIndex}`} style={styles.cell} />
+                          );
+                        }
+                        const key = dayKey(date);
+                        const items = byDay.get(key) ?? [];
+                        const isToday = key === today;
+                        const isSelected = key === selectedDay;
+                        return (
+                          <DitherPressable
+                            radius={shape.full}
+                            focusColor={colors.focus}
+                            key={key}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${isToday ? "Today, " : ""}${dateLabel(date)}. ${items.length === 1 ? "1 post" : `${items.length} posts`}`}
+                            accessibilityState={{ selected: isSelected }}
+                            onPress={() => {
+                              if (isSelected) return;
+                              void selectionHaptic();
+                              setSelectedDate(date);
+                            }}
+                            style={({ pressed }) => [styles.cell, pressed && { opacity: 0.6 }]}
+                          >
+                            <View
+                              style={[
+                                styles.dayCircle,
+                                {
+                                  width: daySize,
+                                  height: daySize,
+                                  borderRadius: shape.full,
+                                },
+                                !isSelected &&
+                                  isToday && {
+                                    borderWidth: 1.5,
+                                    borderColor: colors.primary,
                                   },
-                                  !isSelected &&
-                                    isToday && {
-                                      borderWidth: 1.5,
-                                      borderColor: colors.primary,
-                                    },
+                              ]}
+                            >
+                              {isSelected ? (
+                                <Animated.View
+                                  pointerEvents="none"
+                                  style={[
+                                    StyleSheet.absoluteFill,
+                                    { borderRadius: shape.full, backgroundColor: colors.primary },
+                                    highlightStyle,
+                                  ]}
+                                />
+                              ) : null}
+                              <Text
+                                style={[
+                                  typography.bodyMedium,
+                                  { color: colors.onSurface },
+                                  isSelected && typography.labelLarge,
+                                  isSelected && { color: colors.onPrimary },
                                 ]}
                               >
-                                <Text
+                                {date.getDate()}
+                              </Text>
+                            </View>
+                            <View style={styles.dots}>
+                              {items.slice(0, 3).map((item) => (
+                                <View
+                                  key={item.publication.id}
                                   style={[
-                                    typography.bodyMedium,
-                                    { color: colors.onSurface },
-                                    isSelected && typography.labelLarge,
-                                    isSelected && { color: colors.onPrimary },
+                                    styles.dot,
+                                    {
+                                      backgroundColor: statusColor(
+                                        item.publication.status,
+                                        colors.status,
+                                        colors.onSurfaceVariant,
+                                      ),
+                                    },
                                   ]}
-                                >
-                                  {date.getDate()}
-                                </Text>
-                              </View>
-                              <View style={styles.dots}>
-                                {items.slice(0, 3).map((item) => (
-                                  <View
-                                    key={item.publication.id}
-                                    style={[
-                                      styles.dot,
-                                      {
-                                        backgroundColor: statusColor(
-                                          item.publication.status,
-                                          colors.status,
-                                          colors.onSurfaceVariant,
-                                        ),
-                                      },
-                                    ]}
-                                  />
-                                ))}
-                              </View>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    ))}
-                  </View>
+                                />
+                              ))}
+                            </View>
+                          </DitherPressable>
+                        );
+                      })}
+                    </View>
+                  ))}
                 </View>
-              </ScrollView>
-            </DitherPanel>
-            <ContentSection>
-              <ContentTitle>{dateLabel(selectedDate)}</ContentTitle>
-              {selectedItems.length === 0 ? (
-                <View style={{ gap: spacing.medium, alignItems: "flex-start" }}>
-                  <Text style={[typography.bodyLarge, { color: colors.onSurfaceVariant }]}>
-                    Nothing planned.
-                  </Text>
+              </View>
+            </ScrollView>
+          </DitherPanel>
+          <ContentSection>
+            <ContentTitle>{dateLabel(selectedDate)}</ContentTitle>
+            {selectedItems.length === 0 ? (
+              <View style={{ gap: spacing.medium, alignItems: "flex-start" }}>
+                <Text style={[typography.bodyLarge, { color: colors.onSurfaceVariant }]}>
+                  Nothing planned.
+                </Text>
+                {canEdit ? (
                   <Button title="Write a post" onPress={() => router.push("/drafts")} />
-                </View>
-              ) : (
-                selectedItems.map((item) => (
-                  <PublicationRow
-                    key={item.publication.id}
-                    publication={item.publication}
-                    showStatus
-                    detail={item.time.toLocaleTimeString("en", {
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/publications/[id]",
-                        params: { id: item.publication.id },
-                      })
-                    }
-                  />
-                ))
-              )}
-            </ContentSection>
-          </>
-        ) : null}
-      </ScrollView>
-    </Screen>
+                ) : null}
+              </View>
+            ) : (
+              selectedItems.map((item) => (
+                <PublicationRow
+                  key={item.publication.id}
+                  publication={item.publication}
+                  showStatus
+                  detail={item.time.toLocaleTimeString("en", {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/publications/[id]",
+                      params: { id: item.publication.id },
+                    })
+                  }
+                />
+              ))
+            )}
+          </ContentSection>
+        </>
+      ) : null}
+    </ScrollView>
   );
 }
 
@@ -352,6 +381,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     paddingVertical: 3,
+    minWidth: 44,
     minHeight: 48,
   },
   dayCircle: {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   accountHandle,
   calendarOccurrence,
+  formatBytes,
   platformColor,
   platformKey,
   platformLabel,
@@ -78,6 +79,22 @@ test("connection labels preserve display names and instance-qualified platform n
   expect(accountHandle("Studio", "YouTube", "youtube")).toBe("Studio");
   expect(accountHandle("@studio", "YouTube", "youtube")).toBe("@studio");
   expect(platformLabel("mastodon:https://masto.pt")).toBe("Mastodon");
+});
+
+test.each([
+  [0, "0 B"],
+  [1, "1 B"],
+  [1023, "1023 B"],
+  [1024, "1 KB"],
+  [1536, "1.5 KB"],
+  [5 * 1024 * 1024, "5 MB"],
+  [1024 * 1024 - 1, "1 MB"],
+  [1.5 * 1024 ** 3, "1.5 GB"],
+  [2048 * 1024 ** 3, "2048 GB"],
+  [-1, ""],
+  [Number.NaN, ""],
+])("formats %p bytes as %p", (bytes, label) => {
+  expect(formatBytes(bytes)).toBe(label);
 });
 
 describe("calendarOccurrence", () => {

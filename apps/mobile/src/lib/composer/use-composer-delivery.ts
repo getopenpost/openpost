@@ -156,14 +156,14 @@ export function useComposerDelivery({
       invalidate(action, scope);
       if (!canUpdateScreen(scope)) return;
       setActionError(error.message);
-      void errorHaptic();
+      if (action !== "delete") void errorHaptic();
     },
     onSettled: () => {
       running.current = false;
     },
   });
 
-  function run(action: Action, onSlot?: (date: Date) => void) {
+  function run(action: Exclude<Action, "delete">, onSlot?: (date: Date) => void) {
     if (running.current) return;
     running.current = true;
     setActionError(null);
@@ -172,6 +172,12 @@ export function useComposerDelivery({
 
   return {
     run,
+    async deleteDraft() {
+      if (running.current) throw new Error("A post action is already running.");
+      running.current = true;
+      setActionError(null);
+      await mutation.mutateAsync({ action: "delete", scope: captureScope() });
+    },
     pending: mutation.isPending ? mutation.variables.action : null,
   };
 }

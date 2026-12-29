@@ -1,8 +1,10 @@
+import { ConfirmDrawer } from "@/components/confirm-drawer";
+import { selectionHaptic } from "@/lib/haptics";
 import { useCommentActions } from "@/lib/inbox/use-comment-actions";
 import { ReviewContext } from "@/components/inbox/review-context";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
 import { useRef, useState } from "react";
-import { Alert, Linking, ScrollView, View } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
 import { Stack, useLocalSearchParams, router } from "expo-router";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -13,7 +15,7 @@ import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
 import { MediaImage } from "@/components/media-image";
 import { orderedCommentAncestors } from "@/lib/inbox/ancestors";
 import { useWorkspaceId } from "@/lib/queries";
-import { platformLabel } from "@/lib/format";
+import { formatDateTime, platformLabel } from "@/lib/format";
 import { useNativeTheme } from "@/theme";
 
 export default function CommentScreen() {
@@ -312,6 +314,7 @@ function ModerationControls({
   comment: Comment;
   actions: Pick<
     CommentActions,
+    | "error"
     | "activityName"
     | "busy"
     | "moderation"
@@ -337,7 +340,27 @@ function ModerationControls({
     online,
   } = actions;
   const { spacing } = useNativeTheme().manifest;
+  const [confirm, setConfirm] = useState<"reply" | "comment" | null>(null);
   const compactAction = { minHeight: 44, paddingHorizontal: spacing.medium };
+  const removalDisabled =
+    busy ||
+    !online ||
+    !removal.ready ||
+    (reviewActive && !removalUncertain) ||
+    removal.operation?.state === "queued" ||
+    removal.operation?.state === "sending";
+
+  async function confirmAction() {
+    if (confirm === "reply") {
+      if (!comment.can_delete_reply || removalDisabled) throw new Error("Removal unavailable");
+      if (removal.operation?.state === "confirmed" || removal.operation?.state === "failed") {
+        await removal.startNewReply("");
+      }
+      if (!(await removal.submit())) throw new Error("Removal unconfirmed");
+    } else if (!comment.can_delete || busy || moderation.checking || !(await action("delete"))) {
+      throw new Error("Deletion unconfirmed");
+    }
+  }
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
       <Button
@@ -389,36 +412,8 @@ function ModerationControls({
             <Button
               title={removalUncertain ? "Retry reply removal safely" : "Remove your reply"}
               intent="destructive"
-              disabled={
-                busy ||
-                !online ||
-                !removal.ready ||
-                (reviewActive && !removalUncertain) ||
-                removal.operation?.state === "queued" ||
-                removal.operation?.state === "sending"
-              }
-              onPress={() =>
-                Alert.alert(
-                  "Remove your reply?",
-                  "Remove only your reply from Google. The customer review stays visible.",
-                  [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Remove reply",
-                      style: "destructive",
-                      onPress: () =>
-                        void (async () => {
-                          if (
-                            removal.operation?.state === "confirmed" ||
-                            removal.operation?.state === "failed"
-                          )
-                            await removal.startNewReply("");
-                          removal.submit();
-                        })(),
-                    },
-                  ],
-                )
-              }
+              disabled={removalDisabled}
+              onPress={() => setConfirm("reply")}
               style={compactAction}
             />
           ) : null}
@@ -427,25 +422,28 @@ function ModerationControls({
               title="Delete"
               intent="destructive"
               disabled={busy || moderation.checking}
-              onPress={() =>
-                Alert.alert(
-                  "Delete comment?",
-                  "This removes the comment from the network. This cannot be undone.",
-                  [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Delete",
-                      style: "destructive",
-                      onPress: () => void action("delete"),
-                    },
-                  ],
-                )
-              }
+              onPress={() => setConfirm("comment")}
               style={compactAction}
             />
           ) : null}
         </>
       ) : null}
+      <ConfirmDrawer
+        open={confirm !== null}
+        title={confirm === "reply" ? "Remove your reply?" : "Delete comment?"}
+        body={
+          confirm === "reply"
+            ? "Remove only your reply from Google. The customer review stays visible."
+            : "This removes the comment from the network. This cannot be undone."
+        }
+        confirmLabel={confirm === "reply" ? "Remove reply" : "Delete"}
+        errorMessage={
+          (confirm === "reply" ? removal.error : actions.error) ??
+          "Could not confirm this action. Check the thread before trying again."
+        }
+        onConfirm={confirmAction}
+        onDismiss={() => setConfirm(null)}
+      />
     </View>
   );
 }
@@ -472,7 +470,7 @@ function ReplyHistory({ history }: { history: CommentActions["reply"]["history"]
             <View key={receipt.operationId} style={{ gap: 6, paddingVertical: 8 }}>
               <ContentTitle>
                 {receipt.state === "confirmed" ? "Accepted reply" : "Failed reply"} ·{" "}
-                {new Date(receipt.createdAt).toLocaleString()}
+                {formatDateTime(receipt.createdAt)}
               </ContentTitle>
               <BodyText selectable>{receipt.body}</BodyText>
               {receipt.error ? <BodyText>{receipt.error}</BodyText> : null}
@@ -605,7 +603,9 @@ function PublicReplyComposer({
           intent="focal"
           loading={replyForm.sending}
           disabled={replyForm.disabled}
-          onPress={reply.submit}
+          onPress={async () => {
+            if (await reply.submit()) void selectionHaptic();
+          }}
         />
       </View>
     </View>

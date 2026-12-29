@@ -124,6 +124,7 @@ export function useChatComposer(
             : row,
         ),
       });
+      if (mounted.current && scope.current()) return response.id;
     } catch (cause) {
       if (cause instanceof InboxOfflineError && scope.canRestore()) {
         const restored = await restoreUnsentConversationSend(

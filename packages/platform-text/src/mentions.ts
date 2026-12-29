@@ -42,7 +42,7 @@ export interface MentionCandidate {
 }
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export function mentionTarget(value: unknown, allowProfile = true): MentionTarget | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -157,6 +157,7 @@ export function postTextForDestination(
   const bytes = encoder.encode(value.body);
   let body = "";
   let position = 0;
+  let outputBytes = 0;
   const mentions: TextMention[] = [];
   const origin = (text = "") => text.replace(/\/$/, "").toLowerCase();
   for (const span of input) {
@@ -171,9 +172,10 @@ export function postTextForDestination(
         : undefined;
     const text = mapping?.text ?? span.text;
     const target = span.target.provider === "workspace" ? mapping?.target : span.target;
-    const start = encoder.encode(body).length;
+    const start = outputBytes + span.start - position;
+    outputBytes = start + encoder.encode(text).length;
     body += text;
-    if (target) mentions.push({ start, end: encoder.encode(body).length, text, target });
+    if (target) mentions.push({ start, end: outputBytes, text, target });
     position = span.end;
   }
   body += decoder.decode(bytes.subarray(position));
@@ -238,7 +240,7 @@ export function remapMentionMetadata(
     const index = after.indexOf(span.text);
     if (
       index < 0 ||
-      after.indexOf(span.text, index + span.text.length) !== -1 ||
+      index !== after.lastIndexOf(span.text) ||
       before.indexOf(span.text) !== before.lastIndexOf(span.text)
     )
       throw new Error("mention_metadata_required");
@@ -246,6 +248,8 @@ export function remapMentionMetadata(
     spans.push({ ...span, start, end: start + encoder.encode(span.text).length });
   }
   spans.sort((a, b) => a.start - b.start);
+  if (spans.some((span, index) => index > 0 && span.start < spans[index - 1].end))
+    throw new Error("mention_metadata_required");
   return { version: 1, spans };
 }
 
@@ -254,19 +258,24 @@ export function joinPostText(values: readonly PostTextValue[]): PostTextValue {
   const spans: TextMention[] = [];
   let body = "";
   let annotated = false;
+  let offset = 0;
   for (const value of values) {
     annotated ||= value.mentions !== undefined;
     const text = value.body.trim();
     if (!text) continue;
     const prefix = encoder.encode(value.body.slice(0, value.body.indexOf(text))).length;
-    if (body) body += "\n\n";
-    const offset = encoder.encode(body).length;
+    if (body) {
+      body += "\n\n";
+      offset += 2;
+    }
+    const length = encoder.encode(text).length;
     for (const span of value.mentions ?? []) {
-      if (span.start < prefix || span.end > prefix + encoder.encode(text).length)
+      if (span.start < prefix || span.end > prefix + length)
         throw new Error("mention_metadata_required");
       spans.push({ ...span, start: offset + span.start - prefix, end: offset + span.end - prefix });
     }
     body += text;
+    offset += length;
   }
   if (spans.length > 50) throw new Error("mention_limit");
   return annotated ? { body, mentions: spans } : { body };

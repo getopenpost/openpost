@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +28,7 @@ function mockFetch(routes: Record<string, Response>): typeof fetch {
     const response = routes[String(url)];
     if (!response) return new Response("not found", { status: 404 });
     return response;
-  }) as unknown as typeof fetch;
+  });
 }
 
 describe("resolve", () => {
@@ -36,10 +44,8 @@ describe("resolve", () => {
   it("returns explicit binary paths without touching the network", async () => {
     vi.stubEnv("OPENPOST_CLI_BIN", "/usr/local/bin/openpost");
     expect(explicitBinaryPath("openpost-cli")).toBe("/usr/local/bin/openpost");
-    const fetch = vi.fn();
-    expect(await resolveBinaryPath({ fetch: fetch as unknown as typeof fetch })).toBe(
-      "/usr/local/bin/openpost",
-    );
+    const fetch = mockFetch({});
+    expect(await resolveBinaryPath({ fetch })).toBe("/usr/local/bin/openpost");
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -51,13 +57,13 @@ describe("resolve", () => {
       );
       const tag = openpost.releaseTag;
       expect(tag).toMatch(/^v\d+\.\d+\.\d+$/);
-      const releaseAssets: Record<string, string> = {
-        "linux-x64": "openpost-cli-linux-amd64",
-        "linux-arm64": "openpost-cli-linux-arm64",
-        "darwin-arm64": "openpost-cli-darwin-arm64",
-        "win32-x64": "openpost-cli-windows-amd64.exe",
-      };
-      const asset = releaseAssets[`${process.platform}-${process.arch}`];
+      const releaseAssets = new Map([
+        ["linux-x64", "openpost-cli-linux-amd64"],
+        ["linux-arm64", "openpost-cli-linux-arm64"],
+        ["darwin-arm64", "openpost-cli-darwin-arm64"],
+        ["win32-x64", "openpost-cli-windows-amd64.exe"],
+      ]);
+      const asset = releaseAssets.get(process.platform + "-" + process.arch);
       if (!asset)
         throw new Error(`No release asset fixture for ${process.platform}-${process.arch}`);
       const url = `https://github.com/getopenpost/openpost/releases/download/${tag}/${asset}`;
@@ -143,12 +149,12 @@ describe("resolve", () => {
     "replaces a cached binary with a %s checksum",
     async (checksum) => {
       const dir = mkdtempSync(path.join(tmpdir(), "openpost-cli-test-"));
-      const { writeFileSync } = await import("node:fs");
+
       try {
         const tag = "v0.0.9";
         const asset = assetName("openpost-cli", assetTarget());
         const cached = path.join(dir, tag, asset);
-        const { mkdirSync } = await import("node:fs");
+
         mkdirSync(path.dirname(cached), { recursive: true });
         writeFileSync(cached, new Uint8Array([9, 9, 9]));
         if (checksum === "mismatched") writeFileSync(`${cached}.hex`, `${BINARY_HEX}\n`);
@@ -190,6 +196,93 @@ describe("resolve", () => {
       ).rejects.toThrow(/exceeds/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("install integrity", () => {
+  const tag = "v1.2.3";
+  const asset = assetName("openpost-cli", assetTarget());
+  const url = downloadUrl(tag, asset);
+  function fixture() {
+    const cacheDir = mkdtempSync(path.join(tmpdir(), "openpost-cli-test-"));
+    const directory = path.join(cacheDir, tag);
+    mkdirSync(directory);
+    const destination = path.join(directory, asset);
+    const install = (checksum: Response) =>
+      resolveBinaryPath({
+        cacheDir,
+        releaseTag: tag,
+        fetch: mockFetch({
+          [url]: new Response(BINARY),
+          [url + ".sha256"]: checksum,
+        }),
+      });
+    return {
+      directory,
+      destination,
+      install,
+      cleanup: () => rmSync(cacheDir, { recursive: true, force: true }),
+    };
+  }
+
+  it("accepts binary-mode sha256sum records only for the requested file", () => {
+    expect(parseChecksum(BINARY_HEX + " *" + asset, asset)).toBe(BINARY_HEX);
+    expect(() => parseChecksum(BINARY_HEX + " *other", asset)).toThrow(/SHA-256/);
+  });
+
+  it("stops a chunked checksum response at the byte limit", async () => {
+    const { install, cleanup } = fixture();
+    const cancel = vi.fn();
+    let chunks = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (++chunks > 4) controller.close();
+        else controller.enqueue(new Uint8Array(64 * 1024));
+      },
+      cancel,
+    });
+    try {
+      await expect(install(new Response(stream))).rejects.toThrow(/exceeds/);
+      expect(cancel).toHaveBeenCalledOnce();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("does not bypass verification on a transient checksum failure", async () => {
+    const { install, cleanup } = fixture();
+    vi.stubEnv("OPENPOST_CLI_ALLOW_UNVERIFIED", "1");
+    try {
+      await expect(install(new Response(null, { status: 503 }))).rejects.toThrow(/503/);
+    } finally {
+      vi.unstubAllEnvs();
+      cleanup();
+    }
+  });
+
+  it("removes staged files if the install destination cannot be replaced", async () => {
+    const { directory, destination, install, cleanup } = fixture();
+    try {
+      mkdirSync(destination);
+      await expect(install(new Response(BINARY_HEX + "  " + asset))).rejects.toThrow();
+      expect(readdirSync(directory)).toEqual([asset]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a symlinked checksum sidecar", async () => {
+    const { destination, install, cleanup } = fixture();
+    try {
+      writeFileSync(destination, BINARY, { mode: 0o755 });
+      writeFileSync(destination + ".elsewhere", BINARY_HEX);
+      symlinkSync(destination + ".elsewhere", destination + ".hex");
+      await expect(install(new Response("0".repeat(64) + "  " + asset))).rejects.toThrow(
+        /Checksum mismatch/,
+      );
+    } finally {
+      cleanup();
     }
   });
 });

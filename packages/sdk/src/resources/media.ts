@@ -1,3 +1,4 @@
+import { sleep } from "../sleep.js";
 import { HttpClient } from "../client.js";
 import { OpenPostError, retryAfterMsFromHeaders } from "../errors.js";
 import { validatePage } from "../pagination.js";
@@ -164,31 +165,16 @@ function sliceBody(
   return file.slice(start, end);
 }
 
-function retryablePartError(error: unknown): boolean {
+function retryablePartError(error: unknown): error is OpenPostError {
   if (!(error instanceof OpenPostError)) return false;
-  if (error.code === "network" || error.code === "timeout") return true;
+  if (error.status === undefined) return error.code === "network" || error.code === "timeout";
   const status = error.status;
-  return status === 408 || status === 429 || (status !== undefined && status >= 500);
+  return status === 403 || status === 408 || status === 429 || status >= 500;
 }
 
 // The server answers 202 while a background job verifies a large upload.
 const COMPLETE_PENDING_TIMEOUT_MS = 20 * 60 * 1000;
 const COMPLETE_PENDING_DEFAULT_DELAY_MS = 2000;
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal?.reason);
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 /**
  * Media library. See {@link https://openpo.st/docs/automate/sdk/posts#upload-and-attach-media}.
@@ -238,24 +224,29 @@ export class Media {
    * @see {@link https://openpo.st/docs/automate/sdk/posts#upload-and-attach-media}
    */
   async upload(input: UploadMediaInput): Promise<MediaUploadResult> {
+    input.signal?.throwIfAborted();
     const size = HttpClient.sizeOf(input.file);
-    const sessionPayload = await this.http.post("/api/v1/media/upload-session", {
-      workspace_id: input.workspaceId,
-      filename: input.filename,
-      mime_type: input.mimeType,
-      size,
-      source: input.source ?? "upload",
-      asset_kind: input.assetKind ?? "library",
-      retention_class: input.retentionClass ?? "library",
-      ...(input.altText ? { alt_text: input.altText } : {}),
-      ...(input.tagId ? { tag_id: input.tagId } : {}),
-      ...(input.parentMediaId ? { parent_media_id: input.parentMediaId } : {}),
-      ...(input.designDocumentId ? { design_document_id: input.designDocumentId } : {}),
-      ...(input.designPageId ? { design_page_id: input.designPageId } : {}),
-      ...(input.projectAssetId ? { project_asset_id: input.projectAssetId } : {}),
-      ...(input.clientSha256 ? { client_sha256: input.clientSha256 } : {}),
-      accept_multipart: true,
-    });
+    const sessionPayload = await this.http.post(
+      "/api/v1/media/upload-session",
+      {
+        workspace_id: input.workspaceId,
+        filename: input.filename,
+        mime_type: input.mimeType,
+        size,
+        source: input.source ?? "upload",
+        asset_kind: input.assetKind ?? "library",
+        retention_class: input.retentionClass ?? "library",
+        alt_text: input.altText || undefined,
+        tag_id: input.tagId || undefined,
+        parent_media_id: input.parentMediaId || undefined,
+        design_document_id: input.designDocumentId || undefined,
+        design_page_id: input.designPageId || undefined,
+        project_asset_id: input.projectAssetId || undefined,
+        client_sha256: input.clientSha256 || undefined,
+        accept_multipart: true,
+      },
+      { signal: input.signal },
+    );
     const session = parseUploadSession(sessionPayload);
 
     if (session.deduped) {
@@ -280,7 +271,7 @@ export class Media {
     const external = target.startsWith("http");
     await this.http.putBytes(external ? target : this.http.buildUrl(target), input.file, {
       method: session.upload.method || "PUT",
-      headers: session.upload.headers ?? {},
+      headers: session.upload.headers,
       mimeType: input.mimeType,
       // Relative targets are OpenPost API routes behind bearer auth;
       // absolute targets are presigned storage URLs that must not see it.
@@ -301,10 +292,14 @@ export class Media {
     const deadline = Date.now() + COMPLETE_PENDING_TIMEOUT_MS;
     for (;;) {
       signal?.throwIfAborted();
-      const response = await this.http.postForResponse(completeUrl, {
-        workspace_id: workspaceId,
-        accept_pending: true,
-      });
+      const response = await this.http.postForResponse(
+        completeUrl,
+        {
+          workspace_id: workspaceId,
+          accept_pending: true,
+        },
+        signal,
+      );
       if (response.status !== 202) return response.body as MediaUploadResult;
       if (Date.now() >= deadline) {
         throw new OpenPostError("The upload is still being verified. Try again in a few minutes.", {
@@ -335,10 +330,14 @@ export class Media {
     const signed = new Map<number, Promise<SignedPart>>();
     const signBatch = (numbers: number[]): void => {
       const request = (async () => {
-        const response = (await this.http.post(mp.parts_url, {
-          workspace_id: input.workspaceId,
-          part_numbers: numbers,
-        })) as { parts?: SignedPart[] };
+        const response = (await this.http.post(
+          mp.parts_url,
+          {
+            workspace_id: input.workspaceId,
+            part_numbers: numbers,
+          },
+          { signal },
+        )) as { parts?: SignedPart[] };
         return new Map((response.parts ?? []).map((part) => [part.part_number, part]));
       })();
       for (const n of numbers) {
@@ -387,15 +386,15 @@ export class Media {
             auth: false,
             signal,
           });
+          signed.delete(n);
           sent += end - start;
           input.onProgress?.(size === 0 ? 1 : sent / size);
           return;
         } catch (error) {
           signal.throwIfAborted();
-          const expired = error instanceof OpenPostError && error.status === 403;
-          if (attempt >= PART_RETRIES || !(expired || retryablePartError(error))) throw error;
-          if (expired) refresh = true;
-          else await sleep(PART_RETRY_DELAY_MS * 2 ** attempt, signal);
+          if (attempt >= PART_RETRIES || !retryablePartError(error)) throw error;
+          if (error.status === 403) refresh = true;
+          else await sleep(error.retryAfterMs ?? PART_RETRY_DELAY_MS * 2 ** attempt, signal);
         }
       }
     };

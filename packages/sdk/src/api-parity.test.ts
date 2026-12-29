@@ -229,3 +229,30 @@ it("sends optional creation replay keys only in the header", async () => {
   expect(await requests[2]!.json()).toEqual(input);
   expect(new URL(requests[2]!.url).pathname).toBe("/api/v1/social-sets");
 });
+
+it("rejects unusable pages before returning misleading continuations", async () => {
+  const { sdk } = fixture(
+    Response.json({ items: [] }),
+    Response.json([], { headers: { "X-Has-More": "true", "X-Next-Offset": "5" } }),
+    Response.json([], { headers: { "X-Has-More": "true", "X-Next-Cursor": "stuck" } }),
+  );
+  await expect(sdk.jobs.listPage()).rejects.toMatchObject({ code: "validation" });
+  await expect(sdk.posts.listPage({ calendar_order: true, offset: 5 })).rejects.toMatchObject({
+    code: "validation",
+  });
+  await expect(sdk.jobs.listPage({ cursor: "stuck" })).rejects.toMatchObject({
+    code: "validation",
+  });
+});
+
+it("validates link paging before sending requests", async () => {
+  const { sdk, requests } = fixture();
+  await expect(sdk.links.list("ws", { offset: -1 })).rejects.toMatchObject({ code: "validation" });
+  await expect(sdk.links.list("ws", { limit: 201 })).rejects.toMatchObject({ code: "validation" });
+  expect(requests).toEqual([]);
+});
+
+it("never silently loses a malformed event continuation", async () => {
+  const { sdk } = fixture(Response.json([], { headers: { "X-Has-More": "true" } }));
+  await expect(sdk.posts.eventsPage("post")).rejects.toMatchObject({ code: "validation" });
+});

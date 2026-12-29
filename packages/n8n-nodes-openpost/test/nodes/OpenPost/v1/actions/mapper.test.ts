@@ -4,6 +4,7 @@ import {
   buildOpenPostRequest,
   findRequestMapper,
   shouldRetryOpenPost,
+  nextCursorFromHeaders,
 } from "../../../../../nodes/OpenPost/v1/actions/mapper";
 
 describe("OpenPost request mapper", () => {
@@ -44,7 +45,7 @@ describe("OpenPost request mapper", () => {
       content_profile: "default",
       creation_preset: "post",
       social_account_ids: ["acct-1", "acct-2"],
-      media: [{ id: "media-1" }],
+      media: [{ media_id: "media-1" }],
       goal: "announce",
     });
   });
@@ -144,4 +145,24 @@ test("tracked link creation carries the retry identity in the body", () => {
     links: [{ destination: "https://example.com/a?utm_source=n8n", tags: ["spring", "launch"] }],
   });
   expect(build("order-7").body).toMatchObject({ request_id: "order-7" });
+});
+
+test("does not replay unprotected writes when a response is lost", () => {
+  expect(shouldRetryOpenPost({ method: "PATCH", idempotency: "none" })).toBe(false);
+  expect(shouldRetryOpenPost({ method: "POST", idempotency: "optional", statusCode: 503 })).toBe(
+    false,
+  );
+  expect(shouldRetryOpenPost({ method: "GET", idempotency: "none" })).toBe(true);
+  expect(
+    shouldRetryOpenPost({
+      method: "GET",
+      idempotency: "none",
+      error: new DOMException("cancelled", "AbortError"),
+    }),
+  ).toBe(false);
+});
+
+test("ends pagination when the server explicitly reports no more results", () => {
+  expect(nextCursorFromHeaders({ "x-has-more": "false", "X-Next-Cursor": "old" })).toBe("");
+  expect(nextCursorFromHeaders({ "X-Has-More": "true", "X-Next-Cursor": ["a+b/="] })).toBe("a+b/=");
 });

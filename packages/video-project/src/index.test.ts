@@ -284,3 +284,130 @@ describe("portable Video Project contract", () => {
     expect(online.mock.calls[1]?.[0].batch.base_revision).toBe(2);
   });
 });
+
+it("keeps queued edits while another edit is being delivered, including concurrent additions", async () => {
+  let entries: PendingVideoProjectMutation[] = [];
+  const outbox = new VideoProjectMutationOutbox({
+    load: async () => structuredClone(entries),
+    save: async (next) => {
+      entries = next;
+    },
+  });
+  await outbox.enqueue(mutation("a"));
+  const seen: string[] = [];
+  await outbox.drain(async (entry) => {
+    seen.push(entry.batch.mutation_id + ":" + entry.batch.base_revision);
+    if (entry.batch.mutation_id === "a") {
+      await Promise.all([outbox.enqueue(mutation("b")), outbox.enqueue(mutation("c"))]);
+    }
+    return { outcome: "applied", revision: entry.batch.base_revision + 1 };
+  });
+  expect(seen).toEqual(["a:1", "b:2", "c:3"]);
+  expect(entries).toEqual([]);
+});
+
+it("retains newly queued work when in-flight delivery fails", async () => {
+  let entries: PendingVideoProjectMutation[] = [];
+  const outbox = new VideoProjectMutationOutbox({
+    load: async () => structuredClone(entries),
+    save: async (next) => {
+      entries = next;
+    },
+  });
+  await outbox.enqueue(mutation("a"));
+  await expect(
+    outbox.drain(async () => {
+      await outbox.enqueue(mutation("b"));
+      throw new Error("offline");
+    }),
+  ).rejects.toThrow("offline");
+  expect(entries).toEqual([{ ...mutation("a"), attempts: 1 }, mutation("b")]);
+});
+
+it("keeps nested ID changes in stable clip updates", () => {
+  const project = (id: string) => ({ timeline: { items: [{ id: "clip", effect: { id } }] } });
+  expect(videoProjectMutationOperations(project("warm"), project("cool"))).toEqual([
+    {
+      kind: "set",
+      target: "item:clip.effect.id",
+      path: "/timeline/items/0/effect/id",
+      value: "cool",
+    },
+  ]);
+});
+
+it("keeps invalid capture measurements out of single and multi-source timelines", () => {
+  const input = {
+    id: "clip",
+    name: "Clip",
+    fileName: "clip.mp4",
+    durationSeconds: NaN,
+    width: Infinity,
+    height: -1,
+    preparation: {
+      source_range: { start_seconds: NaN, end_seconds: Infinity },
+      crop: { x: 0.75, y: NaN, width: 0.75, height: -1 },
+      gain: NaN,
+    },
+  };
+  const single = createCapturedVideoProjectDocument(input);
+  const multi = createCapturedVideoProjectDocumentFromAssets({
+    ...input,
+    assets: [{ ...input, kind: "screen", startOffsetSeconds: Infinity }],
+  });
+  for (const project of [single, multi]) {
+    expect(project.duration).toBe(1);
+    expect(project.timeline.items).toMatchObject([
+      {
+        from: 0,
+        durationInFrames: 30,
+        sourceStart: 0,
+        sourceEnd: 30,
+        sourceDuration: 30,
+        volume: 1,
+        transform: { width: 480, height: 1080 },
+        crop: { top: 0, bottom: 0, left: 0.75, right: 0 },
+      },
+    ]);
+  }
+});
+
+it("ends a multi-source project at the final kept frame, including the clip offset", () => {
+  const result = createCapturedVideoProjectDocumentFromAssets({
+    id: "rec",
+    name: "rec",
+    assets: [
+      {
+        id: "screen",
+        kind: "screen",
+        fileName: "a",
+        durationSeconds: 12,
+        startOffsetSeconds: 0.5,
+        width: 1920,
+        height: 1080,
+        preparation: { source_range: { start_seconds: 3, end_seconds: 5 } },
+      },
+    ],
+  });
+  expect(result.duration).toBe(2.5);
+});
+
+it("keeps revision and retry identity scoped to the workspace", async () => {
+  let entries: PendingVideoProjectMutation[] = [];
+  const outbox = new VideoProjectMutationOutbox({
+    load: async () => structuredClone(entries),
+    save: async (next) => {
+      entries = next;
+    },
+  });
+  const second = mutation("a");
+  second.batch.workspace_id = "workspace-2";
+  await outbox.enqueue(mutation("a"));
+  await outbox.enqueue(second);
+  const seen: string[] = [];
+  await outbox.drain(async (entry) => {
+    seen.push(entry.batch.workspace_id + ":" + entry.batch.base_revision);
+    return { outcome: "applied", revision: 2 };
+  });
+  expect(seen).toEqual(["workspace-1:1", "workspace-2:1"]);
+});

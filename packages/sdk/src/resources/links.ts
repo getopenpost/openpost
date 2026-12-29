@@ -1,3 +1,4 @@
+import { validatePage } from "../pagination.js";
 import type { HttpClient } from "../client.js";
 import type {
   LinkDomain,
@@ -33,6 +34,7 @@ export class Links {
 
   /** Lists links with their 30-day clicks, the link domains, and the monthly allowance. */
   async list(workspaceId: string, query: ListLinksQuery = {}): Promise<TrackedLinkLibrary> {
+    validatePage(query);
     return (await this.http.get(linksPath(workspaceId), {
       query: { ...query },
     })) as TrackedLinkLibrary;

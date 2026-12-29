@@ -5,6 +5,7 @@ import {
   postTextForDestination,
   nativeMentionTarget,
   readMentionMetadata,
+  remapMentionMetadata,
   supportsAccountMentionLookup,
   type MentionTarget,
 } from "./mentions";
@@ -79,4 +80,52 @@ it("preserves the guild of a Discord broadcast and accepts legacy unscoped selec
   expect(mentionTarget(selected)).toEqual(selected);
   expect(mentionTarget({ ...legacy, authority: "https://discord.com" })).toBeNull();
   expect(mentionTarget({ ...selected, kind: "role", id: "555" })).toBeNull();
+});
+
+it("keeps literal byte order marks between selected mentions and rejects mismatched bytes", () => {
+  const target: MentionTarget = {
+    provider: "workspace",
+    kind: "profile",
+    id: "guest",
+    profiles: [{ provider: "x", text: "@x" }],
+  };
+  const role: MentionTarget = { provider: "discord", kind: "role", id: "123" };
+  const body = "@a\ufeff@b";
+  expect(
+    postTextForDestination(
+      {
+        body,
+        mentions: [
+          { start: 0, end: 2, text: "@a", target },
+          { start: 5, end: 7, text: "@b", target: role },
+        ],
+      },
+      "x",
+    ),
+  ).toEqual({ body: "@x\ufeff@b", mentions: [{ start: 5, end: 7, text: "@b", target: role }] });
+  expect(
+    readMentionMetadata(body, {
+      version: 1,
+      spans: [{ start: 2, end: 7, text: "@b", target: role }],
+    }),
+  ).toBeUndefined();
+});
+
+it("refuses ambiguous overlapping labels after a body-only rewrite", () => {
+  const target: MentionTarget = { provider: "discord", kind: "role", id: "123" };
+  expect(() =>
+    remapMentionMetadata("aba", "ababa", {
+      version: 1,
+      spans: [{ start: 0, end: 3, text: "aba", target }],
+    }),
+  ).toThrow("mention_metadata_required");
+  expect(() =>
+    remapMentionMetadata("abc bcd", "abcd", {
+      version: 1,
+      spans: [
+        { start: 0, end: 3, text: "abc", target },
+        { start: 4, end: 7, text: "bcd", target },
+      ],
+    }),
+  ).toThrow("mention_metadata_required");
 });

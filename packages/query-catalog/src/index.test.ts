@@ -2,17 +2,14 @@ import { MutationObserver, onlineManager, QueryClient, QueryObserver } from "@ta
 import { describe, expect, it, vi } from "vitest";
 import {
   activityPublicationsQueryOptions,
-  capabilityStaleTime,
+  activityPublicationsInfiniteQueryOptions,
+  failedJobsInfiniteQueryOptions,
   failedJobsQueryOptions,
-  isOpenPostActivityQueryKey,
-  isOpenPostDraftActivityQueryKey,
   liveQueryStaleTime,
   OpenPostQueryError,
   openPostQueryDefaults,
   openPostQueryKeys,
   openPostQueryPolicy,
-  openPostWorkspaceKey,
-  queryGarbageCollectionTime,
   publicationDetailQueryOptions,
   seedPublicationDetail,
   shouldRetryQuery,
@@ -20,7 +17,6 @@ import {
   type QueryPage,
   type QueryPageResult,
   queryStaleTime,
-  stableQueryStaleTime,
 } from "./index";
 
 describe("OpenPost query catalogue", () => {
@@ -265,4 +261,29 @@ describe("OpenPost query catalogue", () => {
       expect.objectContaining({ message: "refresh failed", status: 400 }),
     );
   });
+});
+
+it("keeps first-page results separate from infinite activity and failed job pages", async () => {
+  const client = new QueryClient();
+  const page = { items: [], total: 0, nextCursor: "" };
+  const api = { listActivityPublications: async () => page, listFailedJobs: async () => page };
+  const bounds = { limit: 40 };
+  try {
+    await client.fetchQuery(activityPublicationsQueryOptions(api, "ws", "draft", bounds));
+    await client.fetchQuery(failedJobsQueryOptions(api, "ws", bounds));
+    expect(
+      await client.fetchInfiniteQuery(
+        activityPublicationsInfiniteQueryOptions(api, "ws", "draft", bounds),
+      ),
+    ).toEqual({ pages: [page], pageParams: [""] });
+    expect(
+      await client.fetchInfiniteQuery(failedJobsInfiniteQueryOptions(api, "ws", bounds)),
+    ).toEqual({ pages: [page], pageParams: [""] });
+    await client.invalidateQueries({
+      queryKey: openPostQueryKeys.publications.activityAll("ws", "draft"),
+    });
+    expect(client.getQueryCache().findAll({ stale: true })).toHaveLength(2);
+  } finally {
+    client.clear();
+  }
 });

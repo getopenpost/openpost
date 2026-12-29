@@ -6,8 +6,10 @@ export const DEFAULT_PLATFORM_CHAR_LIMIT = 280;
 export const X_STANDARD_CHAR_LIMIT = 280;
 export const X_PREMIUM_CHAR_LIMIT = 25_000;
 const X_TRANSFORMED_URL_LENGTH = 23;
+// Only start a bare domain at the first label. Retrying every suffix of a
+// long dotted string makes invalid domains quadratic. The server also links email.
 const X_URL_PATTERN =
-  /(?:https?:\/\/|www\.)[^\s<>{}[\]"']+|(?<![@\p{L}\p{N}_])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}(?:[/?#][^\s<>{}[\]"']*)?/giu;
+  /(?:https?:\/\/|www\.)[^\s<>{}[\]"']+|(?:(?<![a-z0-9._%+-])[a-z0-9._%+-]+@|(?<![@\p{L}\p{N}_])(?<![\p{L}\p{N}]\.))(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}(?:[/?#][^\s<>{}[\]"']*)?/giu;
 const MASTODON_URL_LENGTH = 23;
 const MASTODON_URL_PATTERN = /https?:\/\/[^\s<>{}[\]"']+/giu;
 const MASTODON_REMOTE_MENTION_PATTERN = /(^|[^/\w])@([a-z0-9_]+)@[a-z0-9.-]+[a-z0-9]+/gi;
@@ -15,7 +17,7 @@ const MASTODON_REMOTE_MENTION_PATTERN = /(^|[^/\w])@([a-z0-9_]+)@[a-z0-9.-]+[a-z
 // twitter-text's validDomain Mastodon relies on to decide what is a link.
 const MASTODON_LINK_HOST =
   /^https?:\/\/(?:[^/?#@\s]*@)?[^/?#:\s]+\.(?:\p{L}{2,}|xn--[a-z0-9-]+)(?::\d+)?(?:[/?#]|$)/iu;
-const GRAPHEME_SEGMENTER = resolveGraphemeSegmenter();
+const encoder = new TextEncoder();
 const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
 const REGIONAL_INDICATOR_G = /\p{Regional_Indicator}/gu;
 
@@ -157,16 +159,18 @@ export const PLATFORM_LIMITS = {
 } satisfies Record<string, PlatformLimitDefinition>;
 
 export function countUTF8Bytes(text: string): number {
-  return new TextEncoder().encode(text).length;
+  return encoder.encode(text).length;
 }
 
 export function countPlatformText(platformKey: string, text: string): number {
-  if (platformKey === "youtube") return countUTF8Bytes(text.trim());
+  platformKey = platformKey.trim().toLowerCase();
+  if (platformKey === "youtube") return countUTF8Bytes(trimUnicodeSpace(text));
+  if (platformKey === "tiktok") return trimUnicodeSpace(text).length;
   if (platformKey === "threads") return countThreadsText(text);
-  if (platformKey === "tiktok") return text.trim().length;
-  if (platformKey === "bluesky") return graphemeSegments(text).length;
-  if (platformKey === "mastodon") return graphemeSegments(mastodonCountableText(text)).length;
-  if (platformKey !== "x") return Array.from(text).length;
+  if (platformKey === "bluesky") return countSegments(unicode15Graphemes(text));
+  if (platformKey === "mastodon")
+    return countSegments(unicode15Graphemes(mastodonCountableText(text)));
+  if (platformKey !== "x") return countSegments(text);
   const normalized = text.normalize("NFC");
 
   let length = 0;
@@ -180,6 +184,21 @@ export function countPlatformText(platformKey: string, text: string): number {
     cursor = start + matchedURL.length;
   }
   return length + xWeightedTextSegmentLength(normalized.slice(cursor));
+}
+
+// Go's strings.TrimSpace uses Unicode White_Space, which includes NEL and excludes BOM.
+function trimUnicodeSpace(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && /\p{White_Space}/u.test(text[start])) start++;
+  while (end > start && /\p{White_Space}/u.test(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+
+function countSegments(segments: Iterable<string>): number {
+  let count = 0;
+  for (const _ of segments) count++;
+  return count;
 }
 
 // Threads counts one per grapheme, except an emoji grapheme, which counts its
@@ -217,15 +236,25 @@ function mastodonCountableText(text: string): string {
     .replace(MASTODON_REMOTE_MENTION_PATTERN, "$1@$2");
 }
 
+function parenthesisBalance(url: string): number {
+  let balance = 0;
+  for (const character of url) {
+    if (character === "(") balance++;
+    if (character === ")") balance--;
+  }
+  return balance;
+}
+
 // Trailing punctuation is not part of a link, except a ")" that closes a "("
 // inside it, as in https://en.wikipedia.org/wiki/Foo_(bar).
 function linkEnd(url: string): number {
   let end = url.length;
+  let balance = url.includes(")") ? parenthesisBalance(url) : 0;
   while (end > 0) {
     const character = url[end - 1];
     if (character === ")") {
-      const body = url.slice(0, end);
-      if (body.split("(").length >= body.split(")").length) break;
+      if (balance >= 0) break;
+      balance++;
     } else if (!/[.,!?;:\]}]/u.test(character)) {
       break;
     }
@@ -236,28 +265,19 @@ function linkEnd(url: string): number {
 
 function xWeightedTextSegmentLength(text: string): number {
   let length = 0;
-  for (const cluster of graphemeSegments(text)) {
-    const codePoints = Array.from(cluster, (value) => value.codePointAt(0) ?? 0);
-    if (isXEmojiSequence(codePoints)) {
-      length += 2;
-      continue;
-    }
-    for (const codePoint of codePoints) length += xCodePointWeight(codePoint);
+  for (const cluster of unicode15Graphemes(text)) {
+    length += xClusterWeight(cluster);
   }
   return length;
 }
 
-function graphemeSegments(text: string): string[] {
-  if (GRAPHEME_SEGMENTER) {
-    return Array.from(GRAPHEME_SEGMENTER.segment(text), ({ segment }) => segment);
-  }
-  return Array.from(unicode15Graphemes(text));
-}
-
-function isXEmojiSequence(codePoints: number[]): boolean {
-  if (codePoints.length < 2) return false;
+function xClusterWeight(cluster: string): number {
+  const first = cluster.codePointAt(0)!;
+  if (cluster.length === (first > 0xffff ? 2 : 1)) return xCodePointWeight(first);
+  let length = 0;
   let regionalIndicators = 0;
-  for (const codePoint of codePoints) {
+  for (const character of cluster) {
+    const codePoint = character.codePointAt(0)!;
     if (
       codePoint === 0x200d ||
       codePoint === 0xfe0f ||
@@ -265,11 +285,12 @@ function isXEmojiSequence(codePoints: number[]): boolean {
       (codePoint >= 0x1f3fb && codePoint <= 0x1f3ff) ||
       (codePoint >= 0xe0020 && codePoint <= 0xe007f)
     ) {
-      return true;
+      return 2;
     }
     if (codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff) regionalIndicators += 1;
+    length += xCodePointWeight(codePoint);
   }
-  return regionalIndicators >= 2;
+  return regionalIndicators >= 2 ? 2 : length;
 }
 
 function xCodePointWeight(codePoint: number): number {
@@ -282,10 +303,4 @@ function xCodePointWeight(codePoint: number): number {
     return 1;
   }
   return 2;
-}
-
-function resolveGraphemeSegmenter(): Intl.Segmenter | null {
-  return typeof Intl.Segmenter === "function"
-    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
-    : null;
 }

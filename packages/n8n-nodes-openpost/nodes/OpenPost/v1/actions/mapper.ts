@@ -1,5 +1,6 @@
 import type { IDataObject, IHttpRequestOptions, INodeParameterResourceLocator } from "n8n-workflow";
 
+import type { OpenPostFullResponse } from "../errors";
 import { generatedActionRequestMappers } from "./generated/requestMappers";
 import { openPostApiUrl } from "../transport/url";
 
@@ -45,21 +46,8 @@ export function buildOpenPostRequest(input: {
       apiPath = apiPath.replace(`{${field.apiName}}`, encodeURIComponent(String(value)));
     } else if (field.location === "query") {
       qs[field.apiName] = value as IDataObject[string];
-    } else if (field.name === "advancedJson") {
-      Object.assign(body, parseJsonObject(value, field.name));
-    } else if (field.name === "variantsJson") {
-      body.renditions = parseJsonArray(value, field.name) as IDataObject[string];
-    } else if (field.name === "accountIds") {
-      body[field.apiName] = splitCommaList(value) as IDataObject[string];
-    } else if (field.name === "tags") {
-      body[field.apiName] = splitCommaList(value) as IDataObject[string];
-    } else if (field.name === "targetsJson") {
-      const targets = parseJsonArray(value, field.name);
-      if (targets.length > 0) body[field.apiName] = targets as IDataObject[string];
-    } else if (field.name === "mediaIds") {
-      body.media = splitCommaList(value).map((id) => ({ id })) as IDataObject[string];
     } else {
-      body[field.apiName] = value as IDataObject[string];
+      parseBodyField(body, field, value);
     }
   }
 
@@ -106,6 +94,31 @@ export function buildOpenPostRequest(input: {
   return { options, mapper: input.mapper };
 }
 
+function parseBodyField(body: IDataObject, field: RequestField, value: unknown) {
+  switch (field.name) {
+    case "advancedJson":
+      Object.assign(body, parseJsonObject(value, field.name));
+      return;
+    case "variantsJson":
+      body.renditions = parseJsonArray(value, field.name) as IDataObject[string];
+      return;
+    case "accountIds":
+    case "tags":
+      body[field.apiName] = splitCommaList(value);
+      return;
+    case "targetsJson": {
+      const targets = parseJsonArray(value, field.name);
+      if (targets.length > 0) body[field.apiName] = targets as IDataObject[string];
+      return;
+    }
+    case "mediaIds":
+      body.media = splitCommaList(value).map((media_id) => ({ media_id }));
+      return;
+    default:
+      body[field.apiName] = value as IDataObject[string];
+  }
+}
+
 export function extractResult(
   body: unknown,
   result: { body_path?: string; id_path?: string; job_id_path?: string },
@@ -120,10 +133,14 @@ export function extractResult(
 }
 
 export function nextCursorFromHeaders(
-  headers: Record<string, unknown> | undefined,
+  headers: OpenPostFullResponse["headers"],
   headerName = "X-Next-Cursor",
 ): string {
-  if (!headers) return "";
+  if (!headers || header(headers, "X-Has-More").toLowerCase() === "false") return "";
+  return header(headers, headerName);
+}
+
+function header(headers: NonNullable<OpenPostFullResponse["headers"]>, headerName: string) {
   const entry = Object.entries(headers).find(
     ([key]) => key.toLowerCase() === headerName.toLowerCase(),
   );
@@ -144,10 +161,13 @@ export function shouldRetryOpenPost(input: {
   error?: unknown;
   idempotency: string;
 }): boolean {
-  if (!input.statusCode) return true;
-  if (![429, 502, 503, 504].includes(input.statusCode)) return false;
-  if (["GET", "HEAD"].includes(input.method)) return true;
-  return ["required", "optional", "natural"].includes(input.idempotency);
+  if (input.error instanceof Error && ["AbortError", "CanceledError"].includes(input.error.name))
+    return false;
+  if (input.statusCode !== undefined && ![429, 502, 503, 504].includes(input.statusCode))
+    return false;
+  return (
+    ["GET", "HEAD"].includes(input.method) || ["required", "natural"].includes(input.idempotency)
+  );
 }
 
 export function idempotencyKey(

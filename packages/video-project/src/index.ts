@@ -108,26 +108,48 @@ function normalizedCropEdge(value: number): number {
   return Math.max(0, Math.min(1, Math.round(value * 1_000_000) / 1_000_000));
 }
 
-export function createCapturedVideoProjectDocument(input: CapturedVideoProjectInput) {
-  const createdAt = input.createdAt ?? Date.now();
-  const durationSeconds =
-    Number.isFinite(input.durationSeconds) && input.durationSeconds > 0
-      ? input.durationSeconds
-      : Math.max(1, input.preparation.source_range?.end_seconds ?? 1);
-  const sourceWidth = Number.isFinite(input.width) && input.width > 0 ? input.width : 1920;
-  const sourceHeight = Number.isFinite(input.height) && input.height > 0 ? input.height : 1080;
-  const sourceDuration = Math.max(1, Math.round(durationSeconds * CAPTURE_PROJECT_FPS));
-  const requestedStart = input.preparation.source_range?.start_seconds ?? 0;
-  const requestedEnd = input.preparation.source_range?.end_seconds ?? durationSeconds;
-  const sourceStart = Math.max(
-    0,
-    Math.min(sourceDuration - 1, Math.round(requestedStart * CAPTURE_PROJECT_FPS)),
-  );
+function positive(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function captureFrames(seconds: number | undefined, fallback: number): number {
+  const frames = Math.round((seconds ?? NaN) * CAPTURE_PROJECT_FPS);
+  return Number.isSafeInteger(frames) ? Math.max(0, frames) : fallback;
+}
+
+function captureTiming(input: Pick<CapturedVideoProjectInput, "durationSeconds" | "preparation">) {
+  const range = input.preparation.source_range;
+  const fallback = Math.max(CAPTURE_PROJECT_FPS, captureFrames(range?.end_seconds, 0));
+  const sourceDuration =
+    input.durationSeconds > 0
+      ? Math.max(1, captureFrames(input.durationSeconds, fallback))
+      : fallback;
+  const sourceStart = Math.min(sourceDuration - 1, captureFrames(range?.start_seconds, 0));
   const sourceEnd = Math.max(
     sourceStart + 1,
-    Math.min(sourceDuration, Math.round(requestedEnd * CAPTURE_PROJECT_FPS)),
+    Math.min(sourceDuration, captureFrames(range?.end_seconds, sourceDuration)),
   );
-  const crop = input.preparation.crop ?? { x: 0, y: 0, width: 1, height: 1 };
+  return { sourceDuration, sourceStart, sourceEnd };
+}
+
+function captureCrop({ crop }: ProjectAssetPreparation) {
+  const x = crop && crop.x > 0 && crop.x < 1 ? crop.x : 0;
+  const y = crop && crop.y > 0 && crop.y < 1 ? crop.y : 0;
+  const width = Math.min(1 - x, positive(crop?.width, 1));
+  const height = Math.min(1 - y, positive(crop?.height, 1));
+  return { x, y, width, height };
+}
+
+function captureVolume({ muted, gain }: ProjectAssetPreparation) {
+  return muted ? 0 : gain !== undefined && Number.isFinite(gain) ? Math.max(0, gain) : 1;
+}
+
+export function createCapturedVideoProjectDocument(input: CapturedVideoProjectInput) {
+  const createdAt = input.createdAt ?? Date.now();
+  const sourceWidth = positive(input.width, 1920);
+  const sourceHeight = positive(input.height, 1080);
+  const { sourceDuration, sourceStart, sourceEnd } = captureTiming(input);
+  const crop = captureCrop(input.preparation);
   const croppedWidth = Math.max(1, Math.round(sourceWidth * crop.width));
   const croppedHeight = Math.max(1, Math.round(sourceHeight * crop.height));
   const quarterTurn = input.preparation.rotation === 90 || input.preparation.rotation === 270;
@@ -207,7 +229,7 @@ export function createCapturedVideoProjectDocument(input: CapturedVideoProjectIn
             bottom: normalizedCropEdge(1 - crop.y - crop.height),
             left: normalizedCropEdge(crop.x),
           },
-          volume: input.preparation.muted ? 0 : (input.preparation.gain ?? 1),
+          volume: captureVolume(input.preparation),
         },
       ],
       transitions: [],
@@ -221,14 +243,19 @@ export function createCapturedVideoProjectDocumentFromAssets(
 ) {
   const createdAt = input.createdAt ?? Date.now();
   const visual = input.assets.find((asset) => asset.kind !== "microphone");
-  const canvasWidth = visual?.width && visual.width > 0 ? visual.width : 1920;
-  const canvasHeight = visual?.height && visual.height > 0 ? visual.height : 1080;
+  const canvasWidth = positive(visual?.width, 1920);
+  const canvasHeight = positive(visual?.height, 1080);
   const linkedGroupId = input.assets.length > 1 ? `recording-${input.id}` : undefined;
-  const duration = input.assets.reduce(
-    (maximum, asset) =>
-      Math.max(maximum, Math.max(0, asset.startOffsetSeconds) + Math.max(0, asset.durationSeconds)),
-    0,
-  );
+  const timing = input.assets.map((asset) => ({
+    ...captureTiming(asset),
+    from: captureFrames(asset.startOffsetSeconds, 0),
+  }));
+  const duration =
+    timing.reduce(
+      (maximum, { from, sourceStart, sourceEnd }) =>
+        Math.max(maximum, from + sourceEnd - sourceStart),
+      0,
+    ) / CAPTURE_PROJECT_FPS;
 
   const pointerTracks = input.assets
     .filter((asset) => asset.kind === "screen" && asset.pointerTrack)
@@ -267,26 +294,13 @@ export function createCapturedVideoProjectDocumentFromAssets(
           order: index,
         };
       }),
-      items: input.assets.map((asset) => {
-        const sourceDuration = Math.max(
-          1,
-          Math.round(Math.max(0, asset.durationSeconds) * CAPTURE_PROJECT_FPS),
-        );
-        const requestedStart = asset.preparation.source_range?.start_seconds ?? 0;
-        const requestedEnd = asset.preparation.source_range?.end_seconds ?? asset.durationSeconds;
-        const sourceStart = Math.max(
-          0,
-          Math.min(sourceDuration - 1, Math.round(requestedStart * CAPTURE_PROJECT_FPS)),
-        );
-        const sourceEnd = Math.max(
-          sourceStart + 1,
-          Math.min(sourceDuration, Math.round(requestedEnd * CAPTURE_PROJECT_FPS)),
-        );
+      items: input.assets.map((asset, index) => {
+        const { from, sourceDuration, sourceStart, sourceEnd } = timing[index]!;
         const audio = asset.kind === "microphone";
         const base = {
           id: `clip-${asset.id}`,
           trackId: `track-${asset.kind}-${asset.id}`,
-          from: Math.max(0, Math.round(asset.startOffsetSeconds * CAPTURE_PROJECT_FPS)),
+          from,
           durationInFrames: sourceEnd - sourceStart,
           label: asset.fileName,
           type: audio ? ("audio" as const) : ("video" as const),
@@ -296,17 +310,12 @@ export function createCapturedVideoProjectDocumentFromAssets(
           sourceEnd,
           sourceDuration,
           sourceFps: CAPTURE_PROJECT_FPS,
-          volume: asset.preparation.muted ? 0 : (asset.preparation.gain ?? 1),
+          volume: captureVolume(asset.preparation),
         };
         if (audio) return base;
-        const crop = asset.preparation.crop ?? {
-          x: 0,
-          y: 0,
-          width: 1,
-          height: 1,
-        };
-        const sourceWidth = asset.width > 0 ? asset.width : canvasWidth;
-        const sourceHeight = asset.height > 0 ? asset.height : canvasHeight;
+        const crop = captureCrop(asset.preparation);
+        const sourceWidth = positive(asset.width, canvasWidth);
+        const sourceHeight = positive(asset.height, canvasHeight);
         const croppedWidth = Math.max(1, Math.round(sourceWidth * crop.width));
         const croppedHeight = Math.max(1, Math.round(sourceHeight * crop.height));
         const demo =
@@ -481,7 +490,6 @@ function diffRecord(
 ): void {
   const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
   for (const key of [...keys].sort()) {
-    if (key === "id") continue;
     const before = previous[key];
     const after = next[key];
     if (isRecord(before) && isRecord(after)) {
@@ -499,7 +507,7 @@ function appendValueMutation(
   target: string,
   path: string,
 ): void {
-  if (sameJsonValue(previous, next)) return;
+  if (previous === next || sameJsonValue(previous, next)) return;
   if (next === undefined) {
     operations.push({ kind: "delete", target, path: path as `/${string}` });
     return;
@@ -543,11 +551,24 @@ export class VideoProjectMutationOutbox {
 
   constructor(private readonly storage: MutationOutboxStorage) {}
 
-  async enqueue(entry: PendingVideoProjectMutation): Promise<void> {
-    const current = await this.storage.load();
-    if (current.some((candidate) => candidate.batch.mutation_id === entry.batch.mutation_id))
-      return;
-    await this.storage.save([...current, entry]);
+  // Serialize storage transactions, never the network call between them.
+  private pendingStorage: Promise<void> = Promise.resolve();
+
+  private withStorage<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.pendingStorage.then(operation);
+    this.pendingStorage = result.then(
+      () => {},
+      () => {},
+    );
+    return result;
+  }
+
+  enqueue(entry: PendingVideoProjectMutation): Promise<void> {
+    return this.withStorage(async () => {
+      const current = await this.storage.load();
+      if (current.some((candidate) => sameMutation(candidate, entry))) return;
+      await this.storage.save([...current, entry]);
+    });
   }
 
   drain(
@@ -566,27 +587,46 @@ export class VideoProjectMutationOutbox {
   ): Promise<MutationDeliveryResult[]> {
     const results: MutationDeliveryResult[] = [];
     while (true) {
-      const [next, ...rest] = await this.storage.load();
+      const [next] = await this.withStorage(() => this.storage.load());
       if (!next) return results;
+      let result: MutationDeliveryResult;
       try {
-        const result = await deliver(next);
-        results.push(result);
-        const rebased =
-          result.outcome === "applied"
-            ? rest.map((entry) =>
-                entry.projectId === next.projectId
-                  ? {
-                      ...entry,
-                      batch: { ...entry.batch, base_revision: result.revision },
-                    }
-                  : entry,
-              )
-            : rest;
-        await this.storage.save(rebased);
+        result = await deliver(next);
       } catch (error) {
-        await this.storage.save([{ ...next, attempts: next.attempts + 1 }, ...rest]);
+        await this.settle(next);
         throw error;
       }
+      await this.settle(next, result);
+      results.push(result);
     }
   }
+
+  private settle(
+    next: PendingVideoProjectMutation,
+    result?: MutationDeliveryResult,
+  ): Promise<void> {
+    return this.withStorage(async () => {
+      const [first, ...rest] = await this.storage.load();
+      if (!first || !sameMutation(first, next)) return;
+      if (!result) {
+        await this.storage.save([{ ...first, attempts: first.attempts + 1 }, ...rest]);
+        return;
+      }
+      if (result.outcome === "applied") {
+        for (const [index, entry] of rest.entries()) {
+          if (sameProject(entry, next))
+            rest[index] = { ...entry, batch: { ...entry.batch, base_revision: result.revision } };
+        }
+      }
+      await this.storage.save(rest);
+    });
+  }
+}
+
+function sameProject(left: PendingVideoProjectMutation, right: PendingVideoProjectMutation) {
+  return left.projectId === right.projectId && left.batch.workspace_id === right.batch.workspace_id;
+}
+
+function sameMutation(left: PendingVideoProjectMutation, right: PendingVideoProjectMutation) {
+  return sameProject(left, right) && left.batch.mutation_id === right.batch.mutation_id;
 }

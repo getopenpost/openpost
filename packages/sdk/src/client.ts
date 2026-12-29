@@ -4,6 +4,7 @@ import {
   inferCode,
   retryAfterMsFromHeaders,
 } from "./errors.js";
+import { sleep } from "./sleep.js";
 import { SDK_VERSION } from "./version.js";
 
 /**
@@ -39,6 +40,8 @@ export function createHeaders({ idempotencyKey }: CreateOptions = {}): Record<st
 }
 
 interface RequestOptions {
+  /** Aborts the request, including any GET retry delay. */
+  signal?: AbortSignal | undefined;
   method?: string;
   path?: string;
   url?: string;
@@ -61,13 +64,8 @@ function env(name: string): string | undefined {
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function byteSize(body: Uint8Array | ArrayBuffer | Blob): number {
   if (body instanceof Blob) return body.size;
-  if (body instanceof Uint8Array) return body.byteLength;
   return body.byteLength;
 }
 
@@ -148,8 +146,9 @@ export class HttpClient {
   async postForResponse(
     path: string,
     body: unknown,
+    signal?: AbortSignal,
   ): Promise<{ status: number; headers: Headers; body: unknown }> {
-    const { response, parsed } = await this.send({ method: "POST", path, body });
+    const { response, parsed } = await this.send({ method: "POST", path, body, signal });
     return { status: response.status, headers: response.headers, body: parsed };
   }
 
@@ -246,11 +245,10 @@ export class HttpClient {
   ): Promise<void> {
     // Absolute storage targets are validated even without credentials: an
     // http: presigned URL would otherwise carry user bytes over cleartext.
-    if (url.startsWith("http")) this.requireSecureTarget(url);
+    this.requireSecureTarget(new URL(url, this.baseUrl).href);
     const headers: Record<string, string> = { ...(options.headers ?? {}) };
     if (options.auth) {
       this.requireSameOrigin(url);
-      this.requireSecureTarget(url);
       headers["Authorization"] = `Bearer ${this.requireToken()}`;
     }
     if (options.mimeType && !headers["Content-Type"]) headers["Content-Type"] = options.mimeType;
@@ -278,7 +276,11 @@ export class HttpClient {
     if (!response.ok) {
       throw new OpenPostError(
         `Upload failed with HTTP ${response.status}${responseText ? `: ${responseText.slice(0, 200)}` : ""}`,
-        { status: response.status, code: inferCode(response.status, responseText) },
+        {
+          status: response.status,
+          code: inferCode(response.status, responseText),
+          retryAfterMs: retryAfterMsFromHeaders(response.headers),
+        },
       );
     }
   }
@@ -323,11 +325,17 @@ export class HttpClient {
     try {
       const init: RequestInit = { method, headers };
       if (body !== undefined) init.body = body;
-      ({ response, text } = await this.fetchWithTimeout(url, init, async (response) => ({
-        response,
-        text: await response.text(),
-      })));
+      ({ response, text } = await this.fetchWithTimeout(
+        url,
+        init,
+        async (response) => ({
+          response,
+          text: await response.text(),
+        }),
+        options.signal,
+      ));
     } catch (error) {
+      options.signal?.throwIfAborted();
       if (error instanceof OpenPostError) throw error;
       throw new OpenPostError(`Network error: ${messageOf(error)}`, {
         code: "network",
@@ -335,21 +343,14 @@ export class HttpClient {
       });
     }
 
-    let parsed: unknown = null;
-    if (text) {
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = null;
-      }
-    }
+    const parsed = parseResponse(response, text);
 
     if (!response.ok) {
       const details = parsed ?? { status: response.status, body: text.slice(0, 300) };
       const code = inferCode(response.status, parsed);
       const retryAfterMs = retryAfterMsFromHeaders(response.headers);
       if (this.shouldRetry(response.status, attempt, method)) {
-        await sleep(retryAfterMs ?? (attempt === 0 ? 400 : 1200));
+        await sleep(retryAfterMs ?? 400, options.signal);
         return this.send(options, attempt + 1);
       }
       throw new OpenPostError(
@@ -379,14 +380,16 @@ export class HttpClient {
     consume: (response: Response) => Promise<T>,
     external?: AbortSignal,
   ): Promise<T> {
+    external?.throwIfAborted();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     const onExternal = () => controller.abort(external?.reason);
-    if (external?.aborted) controller.abort(external.reason);
-    else external?.addEventListener("abort", onExternal, { once: true });
+    external?.addEventListener("abort", onExternal, { once: true });
     try {
       const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
-      return await consume(response);
+      const result = await consume(response);
+      controller.signal.throwIfAborted();
+      return result;
     } catch (error) {
       if (controller.signal.aborted && !external?.aborted) {
         throw new OpenPostError(`Request timed out after ${this.timeoutMs}ms`, { code: "timeout" });
@@ -401,4 +404,19 @@ export class HttpClient {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+type JSONValue = string | number | boolean | null | JSONValue[] | { [key: string]: JSONValue };
+
+function parseResponse(response: Response, text: string): JSONValue {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    if (!response.ok) return null;
+    throw new OpenPostError("Expected a JSON response from OpenPost.", {
+      code: "network",
+      status: response.status,
+    });
+  }
 }

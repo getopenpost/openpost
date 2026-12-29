@@ -12,6 +12,21 @@ export type Inline =
 
 const SAFE_HREF = /^https?:\/\/[^\s<>"']+$/i;
 
+// Pair whole backtick runs of equal length. An unmatched run stays literal,
+// even when a shorter marker occurs later in the note.
+function codeDelimiters(source: string) {
+  const prior = new Map<number, number>();
+  const runs = new Map<number, { width: number; close?: number }>();
+  for (const match of source.matchAll(/`+/g)) {
+    const width = match[0].length;
+    const start = prior.get(width);
+    if (start !== undefined) runs.set(start, { width, close: match.index });
+    runs.set(match.index, { width });
+    prior.set(width, match.index);
+  }
+  return runs;
+}
+
 /**
  * Reads bold, inline code and links. Everything else, including HTML, stays literal text, and a
  * marker without its closing pair is kept as typed. Links keep only http(s) targets.
@@ -23,16 +38,23 @@ export function parseInline(source: string): Inline[] {
     if (text) tokens.push({ type: "text", text });
     text = "";
   };
+  const runs = codeDelimiters(source);
   let index = 0;
   while (index < source.length) {
-    const rest = source.slice(index);
-    const code = /^(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/.exec(rest);
-    if (code) {
+    const run = runs.get(index);
+    if (run) {
+      if (run.close === undefined) {
+        text += source.slice(index, index + run.width);
+        index += run.width;
+        continue;
+      }
       flush();
-      tokens.push({ type: "code", text: code[2].trim() || code[2] });
-      index += code[0].length;
+      const content = source.slice(index + run.width, run.close);
+      tokens.push({ type: "code", text: content.trim() || content });
+      index = run.close + run.width;
       continue;
     }
+    const rest = source.slice(index);
     const strong = /^\*\*(?!\s)([^*]+?)(?<!\s)\*\*/.exec(rest);
     if (strong) {
       flush();
@@ -40,7 +62,7 @@ export function parseInline(source: string): Inline[] {
       index += strong[0].length;
       continue;
     }
-    const link = /^\[([^\]\n]+)\]\(([^()\s]+)\)/.exec(rest);
+    const link = /^\[([^[\]\n]+)\]\(([^()\s]+)\)/.exec(rest);
     if (link) {
       flush();
       tokens.push(
@@ -203,13 +225,13 @@ function rank(kind: string) {
 
 /** Merge groups of the same kind and order them New, Improved, Fixed, then the rest. */
 function collect(entries: Array<{ kind: string; item: string }>): Group[] {
-  const groups: Group[] = [];
+  const groups = new Map<string, Group>();
   for (const { kind, item } of entries) {
-    let group = groups.find((candidate) => candidate.kind === kind);
-    if (!group) groups.push((group = { kind, items: [] }));
+    const group = groups.get(kind) ?? { kind, items: [] };
+    groups.set(kind, group);
     group.items.push(parseInline(item));
   }
-  return groups.sort((a, b) => rank(a.kind) - rank(b.kind));
+  return [...groups.values()].sort((a, b) => rank(a.kind) - rank(b.kind));
 }
 
 function count(groups: Group[]) {

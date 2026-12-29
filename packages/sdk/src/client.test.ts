@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HttpClient } from "./client";
-import { OpenPostError } from "./errors";
+import { OpenPostError, retryAfterMsFromHeaders } from "./errors";
 import { readFileSync } from "node:fs";
 const metadata = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 import { OpenPost } from "./index";
@@ -142,4 +142,89 @@ describe("HttpClient", () => {
     expect(outcome).toBeInstanceOf(OpenPostError);
     expect((outcome as OpenPostError).code).toBe("timeout");
   });
+});
+
+it("honors HTTP dates and rejects malformed Retry-After numbers", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const parse = (value: string) => retryAfterMsFromHeaders(new Headers({ "Retry-After": value }));
+    expect(parse("Thu, 01 Jan 2026 00:00:09 GMT")).toBe(9000);
+    expect(parse("Wed, 31 Dec 2025 23:59:59 GMT")).toBe(0);
+    expect(parse("120")).toBe(60000);
+    expect(parse("")).toBeUndefined();
+    expect(parse("0x10")).toBeUndefined();
+    expect(parse("-2")).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("cancels a GET during backoff without retrying", async () => {
+  const controller = new AbortController();
+  const fetch = vi.fn(
+    async () => new Response("busy", { status: 429, headers: { "retry-after": "1" } }),
+  );
+  const http = new HttpClient({ token: "t", fetch });
+  vi.useFakeTimers();
+  try {
+    const stop = new Error("stop");
+    const result = http.get("/api/v1/jobs", { signal: controller.signal }).catch((error) => error);
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort(stop);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await result).toBe(stop);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("applies the wait deadline to an in-flight retry before the first status arrives", async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi.fn(async () => new Response("busy", { status: 503 }));
+    const sdk = new OpenPost({ token: "t", fetch });
+    const result = sdk.jobs.wait("a", { timeoutMs: 100 }).catch((error) => error);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await result).toMatchObject({ code: "timeout" });
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("stops a post wait during the polling interval", async () => {
+  vi.useFakeTimers();
+  try {
+    const controller = new AbortController();
+    const fetch = vi.fn(async () => Response.json({ status: "pending" }));
+    const sdk = new OpenPost({ token: "t", fetch });
+    const stop = new Error("stop polling");
+    const result = sdk.posts
+      .wait("a", { signal: controller.signal, intervalMs: 500, timeoutMs: 1000 })
+      .catch((error) => error);
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort(stop);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await result).toBe(stop);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("rejects a successful HTML response instead of reporting an empty API result", async () => {
+  const http = new HttpClient({
+    token: "t",
+    fetch: async () => new Response("<html>sign in</html>"),
+  });
+  await expect(http.get("/api/v1/jobs")).rejects.toMatchObject({ status: 200, code: "network" });
+});
+
+it("reports an empty status response as an API error", async () => {
+  const sdk = new OpenPost({ token: "t", fetch: async () => new Response(null, { status: 204 }) });
+  await expect(sdk.jobs.wait("a")).rejects.toMatchObject({ code: "validation" });
 });

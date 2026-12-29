@@ -52,8 +52,8 @@ export class Posts {
   }
 
   /** Returns one post, including its `revision` and per-account `renditions`. */
-  async get(id: string): Promise<Post> {
-    return (await this.http.get(`/api/v1/publications/${encodeId(id)}`)) as Post;
+  async get(id: string, signal?: AbortSignal): Promise<Post> {
+    return (await this.http.get(`/api/v1/publications/${encodeId(id)}`, { signal })) as Post;
   }
 
   /**
@@ -186,7 +186,13 @@ export class Posts {
       `/api/v1/publications/${encodeId(id)}/events`,
       query,
     );
-    return cursorPage(body, headers);
+    const page = cursorPage<PostEvent>(body, headers);
+    if (page.has_more && (!page.next_cursor || page.next_cursor === query.cursor)) {
+      throw new OpenPostError("The events page did not return a usable cursor.", {
+        code: "validation",
+      });
+    }
+    return page;
   }
 
   /**
@@ -253,6 +259,6 @@ export class Posts {
    * @see {@link https://openpo.st/docs/automate/sdk/posts#read-the-outcome}
    */
   async wait(id: string, options: WaitOptions = {}): Promise<Post> {
-    return waitForPost(id, () => this.get(id), options);
+    return waitForPost(id, (signal) => this.get(id, signal), options);
   }
 }

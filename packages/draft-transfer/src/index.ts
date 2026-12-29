@@ -33,7 +33,7 @@ export const draftTransferSchema = z
     files: z
       .array(
         z.object({
-          file: z.custom<File>((value) => value instanceof File),
+          file: z.custom<File>((value) => globalThis.File !== undefined && value instanceof File),
           alt: z.string().max(10_000),
         }),
       )

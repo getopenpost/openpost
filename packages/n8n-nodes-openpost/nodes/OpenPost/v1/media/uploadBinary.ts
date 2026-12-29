@@ -1,9 +1,4 @@
-import type {
-  IDataObject,
-  IExecuteFunctions,
-  IHttpRequestOptions,
-  IN8nHttpFullResponse,
-} from "n8n-workflow";
+import type { IDataObject, IExecuteFunctions, IHttpRequestOptions } from "n8n-workflow";
 
 import { openPostApiRequest } from "../transport/openPostApiRequest";
 import { openPostApiUrl } from "../transport/url";
@@ -70,25 +65,10 @@ export async function uploadBinaryMedia(
   const upload = sessionBodyResult.upload;
   if (!upload?.url) throw new Error("OpenPost did not return an upload target.");
 
-  const completePath =
-    sessionBodyResult.complete_url ||
-    `/media/upload-session/${encodeURIComponent(sessionBodyResult.media_id)}/complete`;
-  const completeUrl = completePath.startsWith("http")
-    ? completePath
-    : openPostApiUrl(input.baseUrl, completePath.replace(/^\/api\/v1/, ""));
-  const parsedCompleteUrl = new URL(completeUrl);
-  const apiOrigin = new URL(openPostApiUrl(input.baseUrl, "/")).origin;
-  if (
-    parsedCompleteUrl.origin !== apiOrigin ||
-    parsedCompleteUrl.username ||
-    parsedCompleteUrl.password ||
-    !parsedCompleteUrl.pathname.startsWith("/api/v1/media/upload-session/") ||
-    !parsedCompleteUrl.pathname.endsWith("/complete") ||
-    parsedCompleteUrl.search ||
-    parsedCompleteUrl.hash
-  ) {
-    throw new Error("OpenPost returned an invalid upload completion URL.");
-  }
+  const apiOrigin = new URL(input.baseUrl).origin;
+  const completeUrl = completionUrl(sessionBodyResult, input.baseUrl, apiOrigin);
+  const signal = context.getExecutionCancelSignal?.();
+  signal?.throwIfAborted();
 
   // Local storage returns a path on the OpenPost origin, which needs the API
   // token; storage presigned URLs are absolute and must not receive it.
@@ -102,11 +82,12 @@ export async function uploadBinaryMedia(
     returnFullResponse: true,
     json: false,
     sendCredentialsOnCrossOriginRedirect: false,
+    abortSignal: signal,
   };
   if (uploadsToOpenPost) await openPostApiRequest(context, uploadOptions);
   else await context.helpers.httpRequest(uploadOptions);
 
-  const complete = (await openPostApiRequest(
+  const complete = await openPostApiRequest(
     context,
     {
       method: "POST",
@@ -119,7 +100,7 @@ export async function uploadBinaryMedia(
       returnFullResponse: true,
     },
     { idempotency: "natural" },
-  )) as IN8nHttpFullResponse;
+  );
   return complete.body;
 }
 
@@ -133,3 +114,30 @@ type MediaUploadSession = {
     headers: IDataObject;
   };
 };
+
+function completionUrl(
+  sessionBodyResult: MediaUploadSession,
+  baseUrl: string,
+  apiOrigin: string,
+): string {
+  const completePath =
+    sessionBodyResult.complete_url ||
+    `/media/upload-session/${encodeURIComponent(sessionBodyResult.media_id)}/complete`;
+  const completeUrl = completePath.startsWith("http")
+    ? completePath
+    : openPostApiUrl(baseUrl, completePath.replace(/^\/api\/v1/, ""));
+  const parsedCompleteUrl = new URL(completeUrl);
+  if (
+    parsedCompleteUrl.origin !== apiOrigin ||
+    parsedCompleteUrl.username ||
+    parsedCompleteUrl.password ||
+    !parsedCompleteUrl.pathname.startsWith("/api/v1/media/upload-session/") ||
+    !parsedCompleteUrl.pathname.endsWith("/complete") ||
+    parsedCompleteUrl.search ||
+    parsedCompleteUrl.hash
+  ) {
+    throw new Error("OpenPost returned an invalid upload completion URL.");
+  }
+
+  return completeUrl;
+}

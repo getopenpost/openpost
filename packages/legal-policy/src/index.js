@@ -12,7 +12,7 @@ export const securityAssurance = Object.freeze(securityAssuranceManifest);
 
 export function formatLegalDate(value, locale = "en-GB") {
   const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) {
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
     throw new Error(`invalid legal date ${value}`);
   }
   return new Intl.DateTimeFormat(locale, {

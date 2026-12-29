@@ -185,3 +185,51 @@ describe("media.upload multipart", () => {
     expect(h.completeBodies).toHaveLength(1);
   });
 });
+
+it("skips session creation when already cancelled", async () => {
+  const h = setup();
+  const stop = new Error("stop");
+  await expect(upload(h, { signal: AbortSignal.abort(stop) })).rejects.toBe(stop);
+  expect(h.fetch).not.toHaveBeenCalled();
+});
+
+it("forwards cancellation to an in-flight signing request and aborts the reserved session", async () => {
+  const controller = new AbortController();
+  const h = setup();
+  const stop = new Error("stop");
+  h.fetch.mockImplementationOnce(async () =>
+    json({
+      media_id: "m",
+      deduped: false,
+      complete_url: "/complete",
+      upload: {
+        mode: "multipart",
+        url: "/parts",
+        method: "POST",
+        multipart: {
+          part_count: 1,
+          part_size: 10,
+          parts_url: "/parts",
+          abort_url: "/api/v1/media/upload-session/s/abort",
+          max_parts_per_request: 1,
+        },
+      },
+    }),
+  );
+  let aborted = false;
+  h.fetch.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+    controller.abort(stop);
+    aborted = Boolean(init.signal?.aborted);
+    return json({ parts: [] });
+  });
+  await expect(upload(h, { signal: controller.signal })).rejects.toBe(stop);
+  expect(h.order).toEqual(["abort"]);
+  expect(aborted).toBe(true);
+});
+
+it("does not retry a payload rejected by storage", async () => {
+  const h = setup({ putStatus: () => 413 });
+  await expect(upload(h)).rejects.toMatchObject({ status: 413 });
+  expect(h.puts.get(1)).toBe(1);
+  expect(h.order).toEqual(["abort"]);
+});

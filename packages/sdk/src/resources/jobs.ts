@@ -20,8 +20,8 @@ export class Jobs {
   }
 
   /** Returns one job. */
-  async get(id: string): Promise<Job> {
-    return (await this.http.get(`/api/v1/jobs/${encodeURIComponent(id)}`)) as Job;
+  async get(id: string, signal?: AbortSignal): Promise<Job> {
+    return (await this.http.get(`/api/v1/jobs/${encodeURIComponent(id)}`, { signal })) as Job;
   }
 
   /**
@@ -40,6 +40,6 @@ export class Jobs {
    * @see {@link https://openpo.st/docs/automate/sdk/reliability}
    */
   async wait(id: string, options: WaitOptions = {}): Promise<Job> {
-    return waitForJob(id, () => this.get(id), options);
+    return waitForJob(id, (signal) => this.get(id, signal), options);
   }
 }

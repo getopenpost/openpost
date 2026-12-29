@@ -29,6 +29,26 @@
   "counts": [
     {
       "platform": "x",
+      "text": "person@sub.example.com",
+      "expected": 23
+    },
+    {
+      "platform": "bluesky",
+      "text": "क्ष",
+      "expected": 2
+    },
+    {
+      "platform": "youtube",
+      "text": "\u0085a\ufeff",
+      "expected": 4
+    },
+    {
+      "platform": "tiktok",
+      "text": "\u0085🥑\ufeff",
+      "expected": 3
+    },
+    {
+      "platform": "x",
       "text": "Hello, world!",
       "expected": 13
     },

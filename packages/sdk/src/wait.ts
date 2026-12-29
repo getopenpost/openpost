@@ -1,3 +1,4 @@
+import { sleep } from "./sleep.js";
 import { OpenPostError } from "./errors.js";
 import type { Job, Post, WaitOptions } from "./types.js";
 
@@ -29,35 +30,60 @@ function resolveWaitOptions(options: WaitOptions = {}): ResolvedWait {
 
 async function poll<T extends { status: string }>(
   subject: string,
-  read: () => Promise<T>,
+  read: (signal: AbortSignal) => Promise<T>,
   succeeded: string,
   options: WaitOptions,
 ): Promise<T> {
   const { timeoutMs, intervalMs } = resolveWaitOptions(options);
   const deadline = Date.now() + timeoutMs;
+  const controller = new AbortController();
+  const cancel = () => controller.abort(options.signal?.reason);
+  options.signal?.throwIfAborted();
+  options.signal?.addEventListener("abort", cancel, { once: true });
+  let current: T | undefined;
+  const expire = () =>
+    controller.abort(
+      new OpenPostError(
+        `Timed out waiting for ${subject}${current ? " (still " + current.status + ")" : ""}`,
+        { code: "timeout", details: current ? { status: current.status } : undefined },
+      ),
+    );
   // A zero timeout still permits one status check.
-  let current = await read();
-  while (current.status !== succeeded && current.status !== "failed") {
-    const remaining = deadline - Date.now();
-    if (remaining > 0) {
-      await new Promise((resolve) => setTimeout(resolve, Math.min(intervalMs, remaining)));
+  const timer =
+    timeoutMs > 0 && timeoutMs <= 2_147_483_647 ? setTimeout(expire, timeoutMs) : undefined;
+  try {
+    for (;;) {
+      current = await read(controller.signal);
+      controller.signal.throwIfAborted();
+      if (!current || !current.status) {
+        throw new OpenPostError("Missing status in the response.", { code: "validation" });
+      }
+      if (current.status === succeeded || current.status === "failed") return current;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) expire();
+      await sleep(Math.min(intervalMs, remaining, 2_147_483_647), controller.signal);
+      if (Date.now() >= deadline) expire();
+      controller.signal.throwIfAborted();
     }
-    if (Date.now() >= deadline) {
-      throw new OpenPostError(`Timed out waiting for ${subject} (still ${current.status})`, {
-        code: "timeout",
-        details: { status: current.status },
-      });
-    }
-    current = await read();
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", cancel);
   }
-  return current;
 }
 
-export function waitForPost(id: string, read: () => Promise<Post>, options: WaitOptions) {
+export function waitForPost(
+  id: string,
+  read: (signal: AbortSignal) => Promise<Post>,
+  options: WaitOptions,
+) {
   return poll(`post ${id}`, read, "published", options);
 }
 
-export async function waitForJob(id: string, read: () => Promise<Job>, options: WaitOptions) {
+export async function waitForJob(
+  id: string,
+  read: (signal: AbortSignal) => Promise<Job>,
+  options: WaitOptions,
+) {
   const job = await poll(`job ${id}`, read, "completed", options);
   if (job.status === "failed") {
     throw new OpenPostError(`Job ${id} failed${job.last_error ? `: ${job.last_error}` : ""}`, {

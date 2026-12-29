@@ -41,7 +41,10 @@ export function validatePage({ limit, offset, cursor }: PageQuery, maxLimit = 20
 }
 
 export function cursorPage<T>(body: unknown, headers: Headers): CursorPage<T> {
-  const items = (body ?? []) as T[];
+  if (body != null && !Array.isArray(body)) {
+    throw new OpenPostError("Expected a list in the page response.", { code: "validation" });
+  }
+  const items: T[] = body ?? [];
   const next = headers.get("X-Next-Cursor");
   const has_more = headers.get("X-Has-More") === "true";
   return next && has_more ? { items, has_more, next_cursor: next } : { items, has_more };
@@ -57,6 +60,16 @@ export async function listPage<T>(
   const page = cursorPage<T>(body, headers);
   const offset = Number(headers.get("X-Offset") ?? query.offset ?? 0);
   const next = headers.get("X-Next-Offset");
+  if (
+    page.has_more &&
+    (page.next_cursor
+      ? page.next_cursor === query.cursor
+      : !Number.isSafeInteger(Number(next)) || Number(next) <= offset)
+  ) {
+    throw new OpenPostError("The page did not return a usable continuation.", {
+      code: "validation",
+    });
+  }
   return {
     ...page,
     total: Number(headers.get("X-Total-Count") ?? page.items.length),

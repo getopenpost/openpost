@@ -12,6 +12,9 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+
+	textrender "github.com/go-text/render"
+	"github.com/go-text/typesetting/shaping"
 )
 
 const TemplateWidth = 540
@@ -56,16 +59,19 @@ var (
 func hex(v uint32) color.RGBA { return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 255} }
 
 type renderContext struct {
-	ctx     context.Context
-	scale   float64
-	pal     palette
-	faces   faceSet
-	images  ImageSource
-	cache   map[string]image.Image
-	ops     []func(*image.RGBA)
-	regions []Region
-	buf     *image.RGBA
-	size    float64 // template font size in CSS px
+	ctx       context.Context
+	scale     float64
+	pal       palette
+	faces     faceSet
+	images    ImageSource
+	cache     map[string]image.Image
+	ops       []func(*image.RGBA)
+	regions   []Region
+	buf       *image.RGBA
+	renderer  textrender.Renderer
+	segmenter shaping.Segmenter
+	shaper    shaping.HarfbuzzShaper
+	size      float64 // template font size in CSS px
 }
 
 func (rc *renderContext) add(op func(*image.RGBA)) { rc.ops = append(rc.ops, op) }
@@ -188,12 +194,17 @@ func outputHeight(frame string, content, scale float64) (int, error) {
 }
 
 func fill(canvas *image.RGBA, col color.RGBA) {
-	row := make([]uint8, canvas.Stride)
-	for x := 0; x < canvas.Rect.Dx(); x++ {
-		row[x*4], row[x*4+1], row[x*4+2], row[x*4+3] = col.R, col.G, col.B, 255
+	width := canvas.Rect.Dx()
+	height := canvas.Rect.Dy()
+	if width <= 0 || height <= 0 {
+		return
 	}
-	for y := 0; y < canvas.Rect.Dy(); y++ {
-		copy(canvas.Pix[y*canvas.Stride:], row)
+	row := canvas.Pix[:width*4]
+	for x := 0; x < width*4; x += 4 {
+		row[x], row[x+1], row[x+2], row[x+3] = col.R, col.G, col.B, 255
+	}
+	for y := 1; y < height; y++ {
+		copy(canvas.Pix[y*canvas.Stride:y*canvas.Stride+width*4], row)
 	}
 }
 

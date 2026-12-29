@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -853,9 +854,29 @@ type overviewCursor struct {
 }
 
 func overviewPopulationRevision(content []ContentOverview) string {
-	encoded, _ := json.Marshal(content)
-	digest := sha256.Sum256(encoded)
-	return hex.EncodeToString(digest[:])
+	h := sha256.New()
+	if content == nil {
+		_, _ = h.Write([]byte("null"))
+		return hex.EncodeToString(h.Sum(nil))
+	}
+	_, _ = h.Write([]byte{'['})
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	for i := range content {
+		if i > 0 {
+			_, _ = h.Write([]byte{','})
+		}
+		buf.Reset()
+		if err := enc.Encode(&content[i]); err == nil {
+			b := buf.Bytes()
+			if len(b) > 0 && b[len(b)-1] == '\n' {
+				b = b[:len(b)-1]
+			}
+			_, _ = h.Write(b)
+		}
+	}
+	_, _ = h.Write([]byte{']'})
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func combinedFollowerSeries(accounts []AccountOverview) []SeriesPoint {

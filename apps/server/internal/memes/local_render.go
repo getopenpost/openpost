@@ -77,23 +77,24 @@ func (p *BuiltinProvider) Render(ctx context.Context, request RenderRequest) (Re
 	height := clampBuiltinRenderHeight(request.Height)
 	extension := normalizeBuiltinExtension(request.Extension)
 	asset := selectBuiltinAsset(template, request.Styles, extension == "gif")
-	data, err := fs.ReadFile(p.files, "catalog/templates/"+template.ID+"/"+asset)
-	if err != nil {
-		return RenderedImage{}, &ProviderError{Kind: ErrorKindInvalidResponse, Operation: "render", Cause: err}
-	}
+	assetPath := "catalog/templates/" + template.ID + "/" + asset
 
 	var rendered []byte
 	var mimeType string
 	var renderedExtension string
 	if extension == "gif" && strings.HasSuffix(strings.ToLower(asset), ".gif") {
+		data, readErr := fs.ReadFile(p.files, assetPath)
+		if readErr != nil {
+			return RenderedImage{}, &ProviderError{Kind: ErrorKindInvalidResponse, Operation: "render", Cause: readErr}
+		}
 		rendered, err = p.renderBuiltinGIF(ctx, template, data, request.Text, overlays, height)
 		mimeType, renderedExtension = "image/gif", "gif"
 	} else {
-		background, decodeErr := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
-		if decodeErr != nil {
-			return RenderedImage{}, &ProviderError{Kind: ErrorKindInvalidResponse, Operation: "render", Cause: decodeErr}
+		canvas, baseErr := p.staticBaseCanvas(assetPath, height)
+		if baseErr != nil {
+			return RenderedImage{}, &ProviderError{Kind: ErrorKindInvalidResponse, Operation: "render", Cause: baseErr}
 		}
-		frame, renderErr := p.renderBuiltinFrame(ctx, template, background, request.Text, overlays, 1, height)
+		frame, renderErr := p.renderBuiltinCanvas(ctx, template, canvas, request.Text, overlays, 1)
 		if renderErr != nil {
 			return RenderedImage{}, renderErr
 		}
@@ -105,6 +106,74 @@ func (p *BuiltinProvider) Render(ctx context.Context, request RenderRequest) (Re
 	return RenderedImage{
 		Data: rendered, MIMEType: mimeType, Extension: renderedExtension, TemplateID: template.ID,
 	}, nil
+}
+
+type cachedStaticCanvas struct {
+	rgba  *image.RGBA
+	nrgba *image.NRGBA
+}
+
+func (c cachedStaticCanvas) clone() stddraw.Image {
+	if c.rgba != nil {
+		pix := make([]uint8, len(c.rgba.Pix))
+		copy(pix, c.rgba.Pix)
+		return &image.RGBA{Pix: pix, Stride: c.rgba.Stride, Rect: c.rgba.Rect}
+	}
+	pix := make([]uint8, len(c.nrgba.Pix))
+	copy(pix, c.nrgba.Pix)
+	return &image.NRGBA{Pix: pix, Stride: c.nrgba.Stride, Rect: c.nrgba.Rect}
+}
+
+func nrgbaToRenderCanvas(frame *image.NRGBA) stddraw.Image {
+	// An opaque NRGBA has identical byte layout to opaque RGBA (all A == 255),
+	// keeping image/draw compositing and image encoders on their RGBA fast paths.
+	if frame.Opaque() {
+		return &image.RGBA{Pix: frame.Pix, Stride: frame.Stride, Rect: frame.Rect}
+	}
+	return frame
+}
+
+func (p *BuiltinProvider) loadDecodedAsset(assetPath string) (image.Image, error) {
+	if cached, ok := p.decodedAssets.Load(assetPath); ok {
+		return cached.(image.Image), nil
+	}
+	data, err := fs.ReadFile(p.files, assetPath)
+	if err != nil {
+		return nil, err
+	}
+	decoded, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
+	if err != nil {
+		return nil, err
+	}
+	actual, _ := p.decodedAssets.LoadOrStore(assetPath, decoded)
+	return actual.(image.Image), nil
+}
+
+func (p *BuiltinProvider) staticBaseCanvas(assetPath string, height int) (stddraw.Image, error) {
+	if height <= 0 {
+		height = builtinRenderHeight
+	}
+	if height == builtinRenderHeight {
+		if cached, ok := p.resizedAssets.Load(assetPath); ok {
+			return cached.(cachedStaticCanvas).clone(), nil
+		}
+	}
+	background, err := p.loadDecodedAsset(assetPath)
+	if err != nil {
+		return nil, err
+	}
+	frame := imaging.Resize(background, 0, height, imaging.Lanczos)
+	if height == builtinRenderHeight {
+		var entry cachedStaticCanvas
+		if frame.Opaque() {
+			entry.rgba = &image.RGBA{Pix: frame.Pix, Stride: frame.Stride, Rect: frame.Rect}
+		} else {
+			entry.nrgba = frame
+		}
+		actual, _ := p.resizedAssets.LoadOrStore(assetPath, entry)
+		return actual.(cachedStaticCanvas).clone(), nil
+	}
+	return nrgbaToRenderCanvas(frame), nil
 }
 
 func decodeBuiltinOverlays(values []OverlayImage) ([]image.Image, error) {
@@ -162,7 +231,7 @@ func (p *BuiltinProvider) renderBuiltinFrame(
 	overlays []image.Image,
 	percent float64,
 	height int,
-) (*image.NRGBA, error) {
+) (stddraw.Image, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -170,7 +239,20 @@ func (p *BuiltinProvider) renderBuiltinFrame(
 		height = builtinRenderHeight
 	}
 	frame := imaging.Resize(background, 0, height, imaging.Lanczos)
-	canvas := imaging.Clone(frame)
+	return p.renderBuiltinCanvas(ctx, template, nrgbaToRenderCanvas(frame), lines, overlays, percent)
+}
+
+func (p *BuiltinProvider) renderBuiltinCanvas(
+	ctx context.Context,
+	template builtinTemplateManifest,
+	canvas stddraw.Image,
+	lines []string,
+	overlays []image.Image,
+	percent float64,
+) (stddraw.Image, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	for index, foreground := range overlays {
 		if index >= len(template.Overlay) {
 			break
@@ -206,7 +288,7 @@ func builtinFieldVisible(start, stop, percent float64) bool {
 	return start <= percent && (stop == 0 || percent < stop)
 }
 
-func compositeBuiltinOverlay(canvas *image.NRGBA, foreground image.Image, field builtinOverlayField) {
+func compositeBuiltinOverlay(canvas stddraw.Image, foreground image.Image, field builtinOverlayField) {
 	bounds := canvas.Bounds()
 	dimension := int(math.Min(float64(bounds.Dx())*field.Scale, float64(bounds.Dy())*field.Scale))
 	if dimension < 1 {
@@ -243,7 +325,7 @@ func compositeBuiltinOverlay(canvas *image.NRGBA, foreground image.Image, field 
 	stddraw.Draw(canvas, image.Rect(x, y, x+chip.Bounds().Dx(), y+chip.Bounds().Dy()), chip, chip.Bounds().Min, stddraw.Over)
 }
 
-func (p *BuiltinProvider) drawBuiltinCaption(canvas *image.NRGBA, field builtinTextField, value string) error {
+func (p *BuiltinProvider) drawBuiltinCaption(canvas stddraw.Image, field builtinTextField, value string) error {
 	width := int(float64(canvas.Bounds().Dx()) * field.ScaleX)
 	height := int(float64(canvas.Bounds().Dy()) * field.ScaleY)
 	if width < 1 || height < 1 {
@@ -269,12 +351,14 @@ func (p *BuiltinProvider) drawBuiltinCaption(canvas *image.NRGBA, field builtinT
 	rows := len(layout.lines)
 	yAdjust := builtinYAdjust(rows, isImpact)
 	metrics := layout.face.Metrics()
-	textBounds := measureBuiltinLines(layout.face, layout.lines, layout.size)
+	textBounds := layout.bounds
 	descender := builtinDescenderOffset(layout.lines[rows-1], textBounds.height)
 	offsetY := textBounds.top - strokeWidth - int(math.Round(
 		(float64(height)-float64(textBounds.bottom+strokeWidth)/yAdjust)/2,
 	)) + descender
 	spacing := builtinRowSpacing(offsetY, rows)
+	var scratch captionScratch
+	opaqueFill := opaque(fill)
 	for row, line := range layout.lines {
 		lineWidth := xfont.MeasureString(layout.face, line).Ceil()
 		x := builtinAlignX(width, lineWidth, field.Align)
@@ -287,8 +371,8 @@ func (p *BuiltinProvider) drawBuiltinCaption(canvas *image.NRGBA, field builtinT
 		if bounds.Empty() {
 			continue
 		}
-		rasterized := newCaptionLine(bounds)
-		drawBuiltinString(rasterized.glyphs, layout.face, line, x-bounds.Min.X, y-bounds.Min.Y, opaque(fill))
+		rasterized := scratch.line(bounds)
+		drawBuiltinString(rasterized.glyphs, layout.face, line, x-bounds.Min.X, y-bounds.Min.Y, opaqueFill)
 		rasterized.composite(layer, strokeWidth, strokeFill, fill)
 	}
 	var rendered image.Image = layer
@@ -346,13 +430,9 @@ func builtinStrokeForField(colorStr string, fontSize int) (int, color.NRGBA) {
 	}
 	if strings.HasPrefix(normalized, "#") {
 		stroke := color.NRGBA{R: 0, G: 0, B: 0, A: 255}
-		if len(normalized) >= 9 {
-			hex := strings.TrimPrefix(normalized, "#")
-			if len(hex) == 8 {
-				var a uint8
-				if _, err := fmt.Sscanf(hex[6:8], "%02x", &a); err == nil {
-					stroke.A = a
-				}
+		if len(normalized) == 9 {
+			if a, ok := parseHexByte(normalized[7:9]); ok {
+				stroke.A = a
 			}
 		}
 		return 1, stroke
@@ -369,9 +449,10 @@ func drawBuiltinString(target stddraw.Image, face xfont.Face, value string, x, b
 }
 
 type builtinCaptionLayout struct {
-	face  xfont.Face
-	lines []string
-	size  int
+	face   xfont.Face
+	lines  []string
+	size   int
+	bounds builtinLineBounds
 }
 
 type builtinLineBounds struct {
@@ -415,13 +496,15 @@ func fitBuiltinCaption(fontSource *sfnt.Font, value string, width, height, maxSi
 	if err != nil {
 		return builtinCaptionLayout{}, err
 	}
-	twoLines, err := fitBuiltinLines(fontSource, splitBuiltinCaptionTwo(value), width, height, maxSize)
-	if err != nil {
-		return builtinCaptionLayout{}, err
-	}
-	threeLines, err := fitBuiltinLines(fontSource, splitBuiltinCaptionThree(value), width, height, maxSize)
-	if err != nil {
-		return builtinCaptionLayout{}, err
+	twoSplit := splitBuiltinCaptionTwo(value)
+	var twoLines builtinCaptionLayout
+	if len(twoSplit) == 1 && twoSplit[0] == value {
+		twoLines = oneLine
+	} else {
+		twoLines, err = fitBuiltinLines(fontSource, twoSplit, width, height, maxSize)
+		if err != nil {
+			return builtinCaptionLayout{}, err
+		}
 	}
 
 	if oneLine.size == twoLines.size && twoLines.size <= 7 {
@@ -430,10 +513,15 @@ func fitBuiltinCaption(fontSource *sfnt.Font, value string, width, height, maxSi
 	if oneLine.size >= twoLines.size {
 		return oneLine, nil
 	}
-	if measureBuiltinLines(threeLines.face, threeLines.lines, threeLines.size).width >= int(float64(width)*0.60) {
+	threeLines, err := fitBuiltinLines(fontSource, splitBuiltinCaptionThree(value), width, height, maxSize)
+	if err != nil {
+		return builtinCaptionLayout{}, err
+	}
+	minWidth := int(float64(width) * 0.60)
+	if threeLines.bounds.width >= minWidth {
 		return threeLines, nil
 	}
-	if measureBuiltinLines(twoLines.face, twoLines.lines, twoLines.size).width >= int(float64(width)*0.60) {
+	if twoLines.bounds.width >= minWidth {
 		return twoLines, nil
 	}
 	return oneLine, nil
@@ -449,14 +537,14 @@ func fitBuiltinLines(fontSource *sfnt.Font, lines []string, width, height, maxSi
 		}
 		bounds := measureBuiltinLines(face, lines, size)
 		if bounds.width <= width-width/35 && bounds.height <= height-height/10 {
-			return builtinCaptionLayout{face: face, lines: lines, size: size}, nil
+			return builtinCaptionLayout{face: face, lines: lines, size: size, bounds: bounds}, nil
 		}
 	}
 	face, err := opentype.NewFace(fontSource, &opentype.FaceOptions{Size: 7, DPI: 72, Hinting: xfont.HintingFull})
 	if err != nil {
 		return builtinCaptionLayout{}, err
 	}
-	return builtinCaptionLayout{face: face, lines: lines, size: 7}, nil
+	return builtinCaptionLayout{face: face, lines: lines, size: 7, bounds: measureBuiltinLines(face, lines, 7)}, nil
 }
 
 func splitBuiltinCaptionTwo(value string) []string {
@@ -609,6 +697,31 @@ func mockBuiltinText(value string) string {
 	return string(out)
 }
 
+func parseHexNibble(b byte) (uint8, bool) {
+	switch {
+	case b >= '0' && b <= '9':
+		return b - '0', true
+	case b >= 'a' && b <= 'f':
+		return b - 'a' + 10, true
+	case b >= 'A' && b <= 'F':
+		return b - 'A' + 10, true
+	default:
+		return 0, false
+	}
+}
+
+func parseHexByte(s string) (uint8, bool) {
+	if len(s) != 2 {
+		return 0, false
+	}
+	hi, ok1 := parseHexNibble(s[0])
+	lo, ok2 := parseHexNibble(s[1])
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	return (hi << 4) | lo, true
+}
+
 func parseBuiltinColor(value string) color.NRGBA {
 	value = strings.TrimSpace(strings.ToLower(value))
 	if named, ok := colornames.Map[value]; ok {
@@ -616,19 +729,21 @@ func parseBuiltinColor(value string) color.NRGBA {
 	}
 	hex := strings.TrimPrefix(value, "#")
 	if len(hex) == 6 || len(hex) == 8 {
-		decoded := make([]byte, len(hex)/2)
-		for index := range decoded {
-			var parsed uint8
-			if _, err := fmt.Sscanf(hex[index*2:index*2+2], "%02x", &parsed); err != nil {
+		r, okR := parseHexByte(hex[0:2])
+		g, okG := parseHexByte(hex[2:4])
+		b, okB := parseHexByte(hex[4:6])
+		if !okR || !okG || !okB {
+			return color.NRGBA{R: 255, G: 255, B: 255, A: 255}
+		}
+		a := uint8(255)
+		if len(hex) == 8 {
+			var okA bool
+			a, okA = parseHexByte(hex[6:8])
+			if !okA {
 				return color.NRGBA{R: 255, G: 255, B: 255, A: 255}
 			}
-			decoded[index] = parsed
 		}
-		result := color.NRGBA{R: decoded[0], G: decoded[1], B: decoded[2], A: 255}
-		if len(decoded) == 4 {
-			result.A = decoded[3]
-		}
-		return result
+		return color.NRGBA{R: r, G: g, B: b, A: a}
 	}
 	return color.NRGBA{R: 255, G: 255, B: 255, A: 255}
 }

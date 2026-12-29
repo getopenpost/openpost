@@ -12,7 +12,6 @@ import (
 	"sync"
 	"unicode"
 
-	textrender "github.com/go-text/render"
 	"github.com/go-text/typesetting/di"
 	textfont "github.com/go-text/typesetting/font"
 	opentype "github.com/go-text/typesetting/font/opentype"
@@ -217,12 +216,10 @@ func (rc *renderContext) shape(spans []span, rtlAuto bool) *shapedText {
 
 func (rc *renderContext) shapePiece(text []rune, start, end int, st style, dir di.Direction) shaping.Line {
 	input := shaping.Input{Text: text, RunStart: start, RunEnd: end, Size: fixedSize(st.size, rc.scale), Direction: dir}
-	var segmenter shaping.Segmenter
-	var shaper shaping.HarfbuzzShaper
-	inputs := segmenter.Split(input, st.fm)
+	inputs := rc.segmenter.Split(input, st.fm)
 	runs := make(shaping.Line, 0, len(inputs))
 	for _, in := range inputs {
-		run := shaper.Shape(in)
+		run := rc.shaper.Shape(in)
 		textshaping.NormalizeFallbackSpaces(&run, text, st.fm[0], in.Size)
 		if st.spacing != 0 {
 			extra := fixedSize(st.spacing, rc.scale)
@@ -306,8 +303,7 @@ func (rc *renderContext) text(block *textBlock, x, y, boxWidth float64, how alig
 	scale := rc.scale
 	rc.add(func(canvas *image.RGBA) {
 		pad := int(0.5*block.size*scale) + 2
-		var renderer textrender.Renderer
-		renderer.PixScale = 1
+		rc.renderer.PixScale = 1
 		for i, line := range block.lines {
 			if len(line.runs) == 0 {
 				continue
@@ -327,9 +323,9 @@ func (rc *renderContext) text(block *textBlock, x, y, boxWidth float64, how alig
 			buf := rc.lineBuffer(width, height)
 			pen := pad
 			for r, run := range line.runs {
-				renderer.Color = line.colors[r]
-				renderer.FontSize = float32(run.Size) / 64
-				pen = renderer.DrawShapedRunAt(run, buf, pen, ascent)
+				rc.renderer.Color = line.colors[r]
+				rc.renderer.FontSize = float32(run.Size) / 64
+				pen = rc.renderer.DrawShapedRunAt(run, buf, pen, ascent)
 			}
 			dst := image.Rect(left-pad, baseline-ascent, left-pad+width, baseline-ascent+height)
 			draw.Draw(canvas, dst, buf, image.Point{}, draw.Over)

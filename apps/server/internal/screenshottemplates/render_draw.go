@@ -73,24 +73,59 @@ func paintShape(canvas *image.RGBA, bounds image.Rectangle, col color.RGBA, alph
 
 func paintRR(canvas *image.RGBA, s rr, col color.RGBA, alpha float64) {
 	bounds := s.bounds(canvas.Bounds())
+	if bounds.Empty() {
+		return
+	}
 	round := math.Max(math.Max(s.r[0], s.r[1]), math.Max(s.r[2], s.r[3]))
+	midStart := max(bounds.Min.X, int(math.Ceil(s.x0)))
+	midEnd := min(bounds.Max.X, int(math.Floor(s.x1)))
+	pix := canvas.Pix
 	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 		i := canvas.PixOffset(bounds.Min.X, y)
 		py := float64(y) + 0.5
-		band := round > 0 && (py < s.y0+round || py > s.y1-round)
+		if round > 0 && (py < s.y0+round || py > s.y1-round) {
+			for x := bounds.Min.X; x < bounds.Max.X; x, i = x+1, i+4 {
+				if c := s.cov(x, y) * alpha; c > 0 {
+					blendPixel(pix, i, col, c)
+				}
+			}
+			continue
+		}
 		ycov := clamp01(math.Min(float64(y+1), s.y1) - math.Max(float64(y), s.y0))
-		for x := bounds.Min.X; x < bounds.Max.X; x, i = x+1, i+4 {
-			var c float64
-			if band {
-				c = s.cov(x, y)
-			} else {
-				c = clamp01(math.Min(float64(x+1), s.x1)-math.Max(float64(x), s.x0)) * ycov
-			}
-			if c *= alpha; c > 0 {
-				blendPixel(canvas.Pix, i, col, c)
-			}
+		if ycov > 0 {
+			paintRRFlatRow(pix, i, bounds.Min.X, bounds.Max.X, midStart, midEnd, s.x0, s.x1, col, ycov*alpha)
 		}
 	}
+}
+
+func paintRRFlatRow(pix []uint8, i, minX, maxX, midStart, midEnd int, x0, x1 float64, col color.RGBA, rowAlpha float64) {
+	if midStart >= midEnd {
+		paintRRHorizontalSpan(pix, i, minX, maxX, x0, x1, col, rowAlpha)
+		return
+	}
+	i = paintRRHorizontalSpan(pix, i, minX, midStart, x0, x1, col, rowAlpha)
+	switch {
+	case rowAlpha >= 0.999:
+		for x := midStart; x < midEnd; x, i = x+1, i+4 {
+			pix[i], pix[i+1], pix[i+2], pix[i+3] = col.R, col.G, col.B, 255
+		}
+	case rowAlpha > 0:
+		for x := midStart; x < midEnd; x, i = x+1, i+4 {
+			blendPixel(pix, i, col, rowAlpha)
+		}
+	default:
+		i += (midEnd - midStart) * 4
+	}
+	paintRRHorizontalSpan(pix, i, midEnd, maxX, x0, x1, col, rowAlpha)
+}
+
+func paintRRHorizontalSpan(pix []uint8, i, startX, endX int, x0, x1 float64, col color.RGBA, rowAlpha float64) int {
+	for x := startX; x < endX; x, i = x+1, i+4 {
+		if c := clamp01(math.Min(float64(x+1), x1)-math.Max(float64(x), x0)) * rowAlpha; c > 0 {
+			blendPixel(pix, i, col, c)
+		}
+	}
+	return i
 }
 
 // segmentDistance is the distance from (px, py) to the segment a-b.
@@ -152,18 +187,26 @@ func paintImage(canvas *image.RGBA, img image.Image, box rr, fit fitMode) {
 		target = image.Rect((target.Dx()-w)/2, (target.Dy()-h)/2, (target.Dx()-w)/2+w, (target.Dy()-h)/2+h)
 	}
 	xdraw.BiLinear.Scale(tmp, target, img, src, xdraw.Over, nil)
+	srcPix := tmp.Pix
+	dstPix := canvas.Pix
 	for y := dr.Min.Y; y < dr.Max.Y; y++ {
-		for x := dr.Min.X; x < dr.Max.X; x++ {
+		s := tmp.PixOffset(dr.Min.X-full.Min.X, y-full.Min.Y)
+		d := canvas.PixOffset(dr.Min.X, y)
+		for x := dr.Min.X; x < dr.Max.X; x, s, d = x+1, s+4, d+4 {
 			c := box.cov(x, y)
 			if c <= 0 {
 				continue
 			}
-			s := tmp.PixOffset(x-full.Min.X, y-full.Min.Y)
-			d := canvas.PixOffset(x, y)
-			inv := 1 - float64(tmp.Pix[s+3])/255*c
-			for k := 0; k < 3; k++ {
-				canvas.Pix[d+k] = uint8(float64(canvas.Pix[d+k])*inv + float64(tmp.Pix[s+k])*c + 0.5)
+			if c == 1 && srcPix[s+3] == 255 {
+				dstPix[d] = srcPix[s]
+				dstPix[d+1] = srcPix[s+1]
+				dstPix[d+2] = srcPix[s+2]
+				continue
 			}
+			inv := 1 - float64(srcPix[s+3])/255*c
+			dstPix[d] = uint8(float64(dstPix[d])*inv + float64(srcPix[s])*c + 0.5)
+			dstPix[d+1] = uint8(float64(dstPix[d+1])*inv + float64(srcPix[s+1])*c + 0.5)
+			dstPix[d+2] = uint8(float64(dstPix[d+2])*inv + float64(srcPix[s+2])*c + 0.5)
 		}
 	}
 }

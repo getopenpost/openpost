@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ArrowRight } from '@lucide/svelte';
-	import { marketingGuides, type MarketingGuide } from '@openpost/social-images';
+	import { marketingGuides, type MarketingGuide } from '@openpost/social-images/marketing';
 	import DirectoryControls from '../_components/DirectoryControls.svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import PageHero from '../_components/PageHero.svelte';

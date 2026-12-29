@@ -146,10 +146,25 @@
 	@media (max-width: 600px) {
 		.view-picker {
 			display: flex;
-			flex-wrap: wrap;
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			overscroll-behavior-x: contain;
+			scroll-snap-type: x proximity;
+			scrollbar-width: none;
+			border-bottom: 1px solid var(--border);
+		}
+		.view-picker::-webkit-scrollbar {
+			display: none;
 		}
 		.view-picker button {
-			flex: 1 0 25%;
+			flex: 0 0 auto;
+			flex-direction: row;
+			gap: 6px;
+			min-width: 44px;
+			min-height: 44px;
+			padding: 10px 14px;
+			white-space: nowrap;
+			scroll-snap-align: start;
 		}
 		.view-picker img {
 			width: 20px;

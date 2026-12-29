@@ -2,10 +2,15 @@
   "name": "@openpost/social-images",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
+    },
+    "./marketing": {
+      "types": "./src/marketing.d.ts",
+      "default": "./src/marketing.js"
     }
   },
   "dependencies": {

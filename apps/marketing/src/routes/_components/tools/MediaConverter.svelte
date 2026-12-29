@@ -6,7 +6,7 @@
 		videoFormats,
 		type MediaConversionTool,
 		type MediaOutputFormat
-	} from '@openpost/social-images';
+	} from '@openpost/social-images/marketing';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';

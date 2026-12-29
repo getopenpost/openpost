@@ -1,4 +1,4 @@
-import type { MediaConversionTool, MediaOutputFormat } from '@openpost/social-images';
+import type { MediaConversionTool, MediaOutputFormat } from '@openpost/social-images/marketing';
 import {
 	MEDIA_MAX_BYTES,
 	OUTPUT_MAX_BYTES,

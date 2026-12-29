@@ -1,5 +1,10 @@
 import { planCatalog, purchaseTerms, selfHostedDeployment } from '@openpost/plan-catalog';
-import { browserExtensions, mediaTools, previewTools } from '@openpost/social-images';
+import {
+	browserExtensions,
+	mediaTools,
+	previewTools,
+	standaloneTools
+} from '@openpost/social-images/marketing';
 import { PLATFORM_LIMITS, X_PREMIUM_CHAR_LIMIT } from '@openpost/platform-text';
 import publicClaimManifest from '../../../../config/provider-certification/public-claims.json';
 
@@ -1014,51 +1019,11 @@ export const tools = [
 	...browserExtensions,
 	...previewTools,
 	...mediaTools,
-	{
-		slug: 'social-media-video-editor',
-		name: 'Social media video editor',
-		description: 'Cut clips and add captions in your browser, with no watermark.'
-	},
-	{
-		slug: 'social-media-image-editor',
-		name: 'Social media image editor',
-		description: 'Design a post graphic or carousel and export with no watermark.'
-	},
-	{
-		slug: 'multi-platform-character-counter',
-		name: 'Social media character counter',
-		description: 'See if your draft fits each network’s limit.'
-	},
-	{
-		slug: 'post-preview-generator',
-		name: 'Post preview generator',
-		description: 'See how your post and media look on each network before you publish.'
-	},
-	{
-		slug: 'thread-splitter',
-		name: 'Thread splitter',
-		description: 'Break a long draft into posts that fit your network’s limit.'
-	},
-	{
-		slug: 'fediverse-handle-checker',
-		name: 'Social handle checker',
-		description: 'Check a Bluesky or Mastodon handle before you post it.'
-	},
-	{
-		slug: 'linkedin-text-formatter',
-		name: 'LinkedIn text formatter',
-		description: 'Clean up spacing and bullets for LinkedIn.'
-	},
-	{
-		slug: 'best-time-to-post-calculator',
-		name: 'Timezone posting planner',
-		description: 'Map your weekly posting slots to your audience’s timezone.'
-	},
-	{
-		slug: 'utm-link-builder',
-		name: 'UTM link builder',
-		description: 'Tag a link with UTM parameters and copy it.'
-	}
+	...standaloneTools.map(({ slug, name, summary }) => ({
+		slug,
+		name,
+		description: summary
+	}))
 ] as const;
 
 export type MarketingToolSlug = (typeof tools)[number]['slug'];

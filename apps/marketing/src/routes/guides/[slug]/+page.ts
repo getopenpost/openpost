@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { marketingGuides, marketingPrerenderEntries } from '@openpost/social-images';
+import { marketingGuides, marketingPrerenderEntries } from '@openpost/social-images/marketing';
 import type { PageLoad } from './$types';
 
 export const prerender = true;

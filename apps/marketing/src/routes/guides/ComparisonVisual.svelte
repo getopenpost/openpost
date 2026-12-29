@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
 	import ThemeImage from '../_components/ThemeImage.svelte';
-	import type { MarketingGuide } from '@openpost/social-images';
+	import type { MarketingGuide } from '@openpost/social-images/marketing';
 	let { comparison }: { comparison: NonNullable<MarketingGuide['comparison']> } = $props();
 </script>
 
@@ -20,7 +20,8 @@
 				alt="OpenPost"
 				width={150}
 				height={40}
-				loading="eager"
+				loading="lazy"
+				decoding="async"
 			/>
 		</div>
 		<span>{comparison.category === 'Publishing' ? 'Create & publish' : 'Free browser editor'}</span>
@@ -28,7 +29,14 @@
 	<span class="versus">vs</span>
 	<div class="product">
 		<div class="mark" class:postiz={comparison.name === 'Postiz'}>
-			<img src={comparison.logo} alt={comparison.name} width="150" height="40" />
+			<img
+				src={comparison.logo}
+				alt={comparison.name}
+				width="150"
+				height="40"
+				loading="lazy"
+				decoding="async"
+			/>
 		</div>
 		<span>{comparison.name}</span>
 	</div>

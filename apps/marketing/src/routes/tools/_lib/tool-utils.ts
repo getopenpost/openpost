@@ -1,5 +1,5 @@
 import { countPlatformText, PLATFORM_LIMITS } from '@openpost/platform-text';
-import { counterPlatforms } from '@openpost/social-images';
+import { counterPlatforms } from '@openpost/social-images/marketing';
 
 export type PlatformKey =
 	| 'x'

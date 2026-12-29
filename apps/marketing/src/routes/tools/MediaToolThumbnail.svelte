@@ -14,7 +14,11 @@
 		SlidersHorizontal,
 		VolumeX
 	} from '@lucide/svelte';
-	import { imageConversions, imageFormats, mediaConversionTools } from '@openpost/social-images';
+	import {
+		imageConversions,
+		imageFormats,
+		mediaConversionTools
+	} from '@openpost/social-images/marketing';
 	import { ditherSurface } from '@openpost/dither';
 	let { slug }: { slug: string } = $props();
 	const image = $derived(imageConversions.find((tool) => tool.slug === slug));

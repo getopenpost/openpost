@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { marketingGuides } from '@openpost/social-images';
+	import { marketingGuides } from '@openpost/social-images/marketing';
 	import { Button } from '@openpost/ui/components/button';
 	import { ArrowRight, ArrowLeft } from '@lucide/svelte';
 	import HeroCoast from '../../_components/HeroCoast.svelte';

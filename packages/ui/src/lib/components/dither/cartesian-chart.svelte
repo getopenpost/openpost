@@ -549,7 +549,7 @@
 		direction: ltr;
 		fill: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: var(--dither-chart-label-size, 10px);
+		font-size: var(--dither-chart-label-size, var(--app-text-xs, 0.8125rem));
 		font-variant-numeric: tabular-nums;
 	}
 	.column {

@@ -1,6 +1,26 @@
 import { readDitherCell, subscribeToTheme } from "@openpost/dither/engine";
 import type { FillVariant } from "@openpost/dither/engine";
 import type { Attachment } from "svelte/attachments";
+import { createSubscriber } from "svelte/reactivity";
+
+/** One observer for every measured element, so a grid of cards resizes in a single callback. */
+const sizeListeners = new Map<Element, (size: DOMRectReadOnly) => void>();
+let sizeObserver: ResizeObserver | null = null;
+
+const observeSize = (node: Element, listener: (size: DOMRectReadOnly) => void) => {
+  sizeObserver ??= new ResizeObserver((entries) => {
+    for (const entry of entries) sizeListeners.get(entry.target)?.(entry.contentRect);
+  });
+  sizeListeners.set(node, listener);
+  sizeObserver.observe(node);
+  return () => {
+    sizeListeners.delete(node);
+    sizeObserver?.unobserve(node);
+    if (sizeListeners.size > 0) return;
+    sizeObserver?.disconnect();
+    sizeObserver = null;
+  };
+};
 
 /**
  * Reactive dither measurements shared by the chart components: the cell size
@@ -23,11 +43,10 @@ export class DitherMeasure {
       this.cell = this.#override() ?? readDitherCell(node);
     };
     read();
-    const observer = new ResizeObserver(([entry]) => {
-      this.width = Math.round(entry?.contentRect.width ?? 0);
-      this.height = Math.round(entry?.contentRect.height ?? 0);
+    const unobserve = observeSize(node, ({ width, height }) => {
+      this.width = Math.round(width);
+      this.height = Math.round(height);
     });
-    observer.observe(node);
     const unsubscribe = subscribeToTheme(read);
     $effect(() => {
       // A changed override re-reads without waiting for a theme change.
@@ -35,7 +54,7 @@ export class DitherMeasure {
       read();
     });
     return () => {
-      observer.disconnect();
+      unobserve();
       unsubscribe();
     };
   };
@@ -47,8 +66,8 @@ export const svgId = (id: string) => `d${id.replace(/[^a-zA-Z0-9]/g, "")}`;
 /** Round to one decimal so SVG paths stay short. */
 export const round1 = (value: number) => Math.round(value * 10) / 10;
 
-let decorationVersion = $state(0);
-let watchingDecoration = false;
+/** Counts the effects that read it: the first one subscribes and the last one to go unsubscribes. */
+const trackDecoration = createSubscriber(subscribeToTheme);
 
 const readDecoration = (): FillVariant => {
   const value = document.documentElement.getAttribute("data-theme-decoration");
@@ -58,17 +77,10 @@ const readDecoration = (): FillVariant => {
 /**
  * The fill a chart uses when the caller sets none: dithered under themes
  * whose decoration is `dither` (and outside themed apps), flat otherwise.
- * One shared observer bumps a version on theme switches; reading the
- * attribute itself never writes state, so this is safe inside `$derived`.
+ * Reading it never writes state, so this is safe inside `$derived`.
  */
 export const themeFill = (): FillVariant => {
   if (typeof document === "undefined") return "gradient";
-  if (!watchingDecoration) {
-    watchingDecoration = true;
-    subscribeToTheme(() => {
-      decorationVersion += 1;
-    });
-  }
-  void decorationVersion;
+  trackDecoration();
   return readDecoration();
 };

@@ -15,7 +15,7 @@
 	dir="ltr"
 	data-slot="command-shortcut"
 	class={cn(
-		'ms-auto text-[0.625rem] tracking-widest text-muted-foreground group-data-selected/command-item:text-foreground',
+		'ms-auto text-xs tracking-widest text-muted-foreground group-data-selected/command-item:text-foreground',
 		className
 	)}
 	{...restProps}

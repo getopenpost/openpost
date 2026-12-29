@@ -1,4 +1,5 @@
-import { ditherMask, ditherPath } from "./mask.js";
+import { LruCache } from "../lru.js";
+import { ditherMask, ditherPath, quantizeDitherLevel } from "./mask.js";
 import { getThresholdMap } from "./matrices.js";
 import type { DitherMatrix } from "./matrices.js";
 import { ditherRamp, fillTile } from "./style.js";
@@ -9,6 +10,9 @@ import type { FillEdge, FillVariant, StyleMap } from "./style.js";
  * a CSS mask for any element. Both are pure. `level` is the share of cells
  * inked, from 0 (none) to 1 (all).
  */
+
+const MAX_MASK_STYLE_CACHE = 128;
+const maskStyleCache = new LruCache<string, StyleMap>(MAX_MASK_STYLE_CACHE);
 
 export interface DitherMaskStyleOptions {
   /** Threshold matrix. Default `"bayer4"`. */
@@ -25,17 +29,25 @@ export const ditherMaskStyle = (
   level: number,
   { matrix = "bayer4", cell = "var(--dither-cell, 2px)" }: DitherMaskStyleOptions = {},
 ): StyleMap => {
-  const { size } = getThresholdMap(matrix);
+  const { size, steps } = getThresholdMap(matrix);
+  const bucket = quantizeDitherLevel(level, steps);
+  const key = `${matrix}:${bucket}:${typeof cell === "number" ? `n${cell}` : `s${cell}`}`;
+  const cached = maskStyleCache.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
   const image = ditherMask(level, { matrix });
   const tile = typeof cell === "number" ? `${size * cell}px` : `calc(${cell} * ${size})`;
-  return {
+  const style: StyleMap = Object.freeze({
     "-webkit-mask-image": image,
     "-webkit-mask-repeat": "repeat",
     "-webkit-mask-size": tile,
     "mask-image": image,
     "mask-repeat": "repeat",
     "mask-size": tile,
-  };
+  });
+  maskStyleCache.set(key, style);
+  return style;
 };
 
 /** Where a gradient fill's dense edge sits, in SVG user units. */
@@ -116,11 +128,21 @@ export const fillPatternSpec = ({
   });
   const width = tile.width * cell;
   const height = tile.height * cell;
-  const origin = {
-    bottom: { x: 0, y: ramp.at - height },
-    left: { x: ramp.at, y: 0 },
-    right: { x: ramp.at - width, y: 0 },
-    top: { x: 0, y: ramp.at },
-  }[ramp.edge];
-  return { cell, height, path: tile.path, width, ...origin };
+  let x = 0;
+  let y = 0;
+  switch (ramp.edge) {
+    case "bottom":
+      y = ramp.at - height;
+      break;
+    case "left":
+      x = ramp.at;
+      break;
+    case "right":
+      x = ramp.at - width;
+      break;
+    case "top":
+      y = ramp.at;
+      break;
+  }
+  return { cell, height, path: tile.path, width, x, y };
 };

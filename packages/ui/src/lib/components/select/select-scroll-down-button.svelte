@@ -14,7 +14,7 @@
 	bind:ref
 	data-slot="select-scroll-down-button"
 	class={cn(
-		"bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-3.5",
+		"bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [@media(pointer:coarse)]:min-h-11 [&_svg:not([class*='size-'])]:size-3.5",
 		className
 	)}
 	{...restProps}

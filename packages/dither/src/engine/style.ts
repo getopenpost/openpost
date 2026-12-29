@@ -1,3 +1,4 @@
+import { LruCache } from "../lru.js";
 import { getThresholdMap } from "./matrices.js";
 import type { DitherMatrix } from "./matrices.js";
 import { ditherMask } from "./mask.js";
@@ -8,11 +9,20 @@ import type { DitherColor, DitherColorName } from "./tokens.js";
 export type StyleMap = Readonly<Record<string, string>>;
 
 /** Serialise a `StyleMap` for a `style` attribute. */
-export const styleString = (...maps: (StyleMap | undefined)[]): string =>
-  maps
-    .flatMap((map) => (map ? Object.entries(map) : []))
-    .map(([name, value]) => `${name}: ${value}`)
-    .join("; ");
+export const styleString = (...maps: (StyleMap | undefined)[]): string => {
+  let out = "";
+  for (let index = 0; index < maps.length; index += 1) {
+    const map = maps[index];
+    if (!map) continue;
+    for (const name in map) {
+      if (!Object.hasOwn(map, name)) continue;
+      const value = map[name];
+      if (value === undefined) continue;
+      out = out ? `${out}; ${name}: ${value}` : `${name}: ${value}`;
+    }
+  }
+  return out;
+};
 
 /**
  * The style kit: fill variants, bloom and the default series palette.
@@ -118,7 +128,9 @@ export interface RampTile {
   path: string;
 }
 
-const rampCache = new Map<string, RampTile>();
+const MAX_RAMP_CACHE = 128;
+const rampCache = new LruCache<string, RampTile>(MAX_RAMP_CACHE);
+const rampUrlCache = new WeakMap<RampTile, string>();
 
 /**
  * A dithered ramp: coverage falls linearly from `from` at `edge` to `to`
@@ -134,14 +146,14 @@ export const ditherRamp = ({
   to,
   matrix = "bayer4",
 }: RampOptions): RampTile => {
-  const key = `${edge}:${length}:${extent}:${from}:${to}:${matrix}`;
+  const { size, thresholds } = getThresholdMap(matrix);
+  const fade = Math.max(1, Math.round(length));
+  const along = Math.ceil(Math.max(fade, extent) / size) * size;
+  const key = `${edge}:${fade}:${along}:${from}:${to}:${matrix}`;
   const cached = rampCache.get(key);
   if (cached !== undefined) {
     return cached;
   }
-  const { size, thresholds } = getThresholdMap(matrix);
-  const fade = Math.max(1, Math.round(length));
-  const along = Math.ceil(Math.max(fade, extent) / size) * size;
   const vertical = edge === "top" || edge === "bottom";
   const width = vertical ? size : along;
   const height = vertical ? along : size;
@@ -165,6 +177,18 @@ export const ditherRamp = ({
 const svgUrl = (width: number, height: number, path: string) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+};
+
+const DOTTED_MASK_URL = svgUrl(DOTTED.size, DOTTED.size, DOTTED.path);
+const HATCHED_MASK_URL = svgUrl(HATCHED.size, HATCHED.size, HATCHED.path);
+
+const rampMaskUrl = (ramp: RampTile): string => {
+  let url = rampUrlCache.get(ramp);
+  if (url === undefined) {
+    url = svgUrl(ramp.width, ramp.height, ramp.path);
+    rampUrlCache.set(ramp, url);
+  }
+  return url;
 };
 
 const EDGE_POSITION = {
@@ -220,8 +244,8 @@ export const fillStyle = (
     return { "background-color": backgroundColor };
   }
   if (variant === "dotted" || variant === "hatched") {
-    const { size, path } = fillTile(variant);
-    const image = svgUrl(size, size, path);
+    const { size } = fillTile(variant);
+    const image = variant === "dotted" ? DOTTED_MASK_URL : HATCHED_MASK_URL;
     const tile = times(cell, size);
     return {
       "-webkit-mask-image": image,
@@ -235,7 +259,7 @@ export const fillStyle = (
   // nest, so the union is exact where both are anchored to the same edge.
   const ramp = ditherRamp({ edge, from, length, matrix, to });
   const { size } = getThresholdMap(matrix);
-  const image = `${svgUrl(ramp.width, ramp.height, ramp.path)}, ${ditherMask(to, { matrix })}`;
+  const image = `${rampMaskUrl(ramp)}, ${ditherMask(to, { matrix })}`;
   const size2 = `${times(cell, ramp.width)} ${times(cell, ramp.height)}, ${times(cell, size)}`;
   const repeat = `${edge === "top" || edge === "bottom" ? "repeat-x" : "repeat-y"}, repeat`;
   const position = `${EDGE_POSITION[edge]}, ${EDGE_POSITION[edge]}`;

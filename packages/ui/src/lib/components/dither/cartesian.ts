@@ -5,6 +5,7 @@
  */
 import { SERIES_COLORS } from "@openpost/dither/engine";
 import type { DitherColor } from "@openpost/dither/engine";
+import type { UiMessages } from "../../messages.js";
 
 /** The keys of `T` whose values are assignable to `V`. */
 export type KeyOfType<T, V> = {
@@ -325,29 +326,29 @@ export const xLabelIndices = ({
   return shown;
 };
 
-/** "Revenue and Costs" / "Revenue, Costs and Refunds". */
-export const listLabels = (labels: readonly string[]) =>
-  labels.length < 2
-    ? (labels[0] ?? "")
-    : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1) ?? ""}`;
-
-/** "Area chart of Revenue and Costs, Jan to Dec." */
+/** "Area chart of Revenue and Costs, Jan to Dec.", in the words of the host's UI messages. */
 export const chartSummary = <T>({
   kind,
+  messages,
   series,
   data,
   x,
 }: {
   kind: string;
+  messages: Pick<UiMessages, "chart_series_list" | "chart_summary" | "chart_summary_range">;
   series: readonly { label: string }[];
   data: readonly T[];
   x: Accessor<T, string | number>;
 }) => {
   const [first] = data;
   const last = data.at(-1);
-  const range =
-    first === undefined || last === undefined
-      ? ""
-      : `, ${readLabel(first, x)} to ${readLabel(last, x)}`;
-  return `${kind} of ${listLabels(series.map((entry) => entry.label))}${range}.`;
+  const names = messages.chart_series_list(series.map((entry) => entry.label));
+  return first === undefined || last === undefined
+    ? messages.chart_summary({ kind, series: names })
+    : messages.chart_summary_range({
+        first: readLabel(first, x),
+        kind,
+        last: readLabel(last, x),
+        series: names,
+      });
 };

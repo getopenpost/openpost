@@ -72,7 +72,7 @@
 		bind:ref={overlay}
 		{...overlayProps}
 		data-slot="panel-overlay"
-		class="fixed inset-0 isolate z-50 bg-black/50 transition-opacity duration-(--theme-motion-entry-duration) ease-(--theme-easing) data-closed:pointer-events-none! data-closed:opacity-0 data-closed:duration-(--theme-motion-exit-duration) sm:bg-black/20 sm:dark:bg-black/30 starting:opacity-0"
+		class="fixed inset-0 isolate z-50 bg-scrim/83 transition-opacity duration-(--theme-motion-entry-duration) ease-(--theme-easing) data-closed:pointer-events-none! data-closed:opacity-0 data-closed:duration-(--theme-motion-exit-duration) sm:bg-scrim/33 sm:dark:bg-scrim/50 starting:opacity-0"
 	/>
 	<PanelPrimitive.Content
 		bind:ref

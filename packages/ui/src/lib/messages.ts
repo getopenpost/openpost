@@ -50,6 +50,25 @@ export type UiMessages = {
   chart_up_to: (value: string) => string;
   chart_more_than: (value: string) => string;
   chart_square_keyboard_help: () => string;
+  /** Joins series names, such as "Revenue, Costs and Refunds". */
+  chart_series_list: (labels: readonly string[]) => string;
+  chart_area: () => string;
+  chart_stacked_area: () => string;
+  chart_bar: () => string;
+  chart_stacked_bar: () => string;
+  chart_line: () => string;
+  chart_summary: (parts: { kind: string; series: string }) => string;
+  chart_summary_range: (parts: {
+    kind: string;
+    series: string;
+    first: string;
+    last: string;
+  }) => string;
+  chart_donut_summary: (parts: { label: string; total: string; slices: number }) => string;
+  chart_pie_summary: (parts: { label: string; total: string; slices: number }) => string;
+  chart_radar_summary: (parts: { series: string; axes: number; max: string }) => string;
+  chart_heatmap_summary: (total: string) => string;
+  chart_calendar_heatmap_summary: (total: string) => string;
 };
 const messagesKey = Symbol("openpost-ui-messages");
 const english: UiMessages = {
@@ -107,6 +126,26 @@ const english: UiMessages = {
   chart_more_than: (value) => `More than ${value}`,
   chart_square_keyboard_help: () =>
     "Use the arrow keys to move between squares, Home and End to jump to the first and last, Escape to clear.",
+  chart_series_list: (labels) =>
+    labels.length < 2
+      ? (labels[0] ?? "")
+      : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1) ?? ""}`,
+  chart_area: () => "Area chart",
+  chart_stacked_area: () => "Stacked area chart",
+  chart_bar: () => "Bar chart",
+  chart_stacked_bar: () => "Stacked bar chart",
+  chart_line: () => "Line chart",
+  chart_summary: ({ kind, series }) => `${kind} of ${series}.`,
+  chart_summary_range: ({ kind, series, first, last }) =>
+    `${kind} of ${series}, ${first} to ${last}.`,
+  chart_donut_summary: ({ label, total, slices }) =>
+    `Donut chart of ${label}: ${total} in total across ${slices} slices.`,
+  chart_pie_summary: ({ label, total, slices }) =>
+    `Pie chart of ${label}: ${total} in total across ${slices} slices.`,
+  chart_radar_summary: ({ series, axes, max }) =>
+    `Radar chart of ${series} across ${axes} axes, from 0 to ${max}.`,
+  chart_heatmap_summary: (total) => `Heatmap: ${total}.`,
+  chart_calendar_heatmap_summary: (total) => `Calendar heatmap: ${total}.`,
 };
 export function provideUiMessages(messages: Partial<UiMessages>) {
   setContext(messagesKey, { ...english, ...messages });

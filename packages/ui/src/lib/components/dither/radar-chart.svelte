@@ -18,7 +18,7 @@
 	import type { Bloom, DitherColor, DitherMatrix, FillVariant } from '@openpost/dither/engine';
 	import { getUiMessages } from '../../messages.js';
 	import BloomGroup from './bloom-group.svelte';
-	import { listLabels, snapToDevice } from './cartesian.js';
+	import { snapToDevice } from './cartesian.js';
 	import { ChartSpotlight, FramePointer, wrappingPosition } from './chart-interaction.svelte.js';
 	import { svgId, themeFill } from './dither-context.svelte.js';
 
@@ -266,7 +266,11 @@
 	const activeAxis = $derived(scrubbing ? axis : null);
 	const summary = $derived(
 		summaryText ??
-			`Radar chart of ${listLabels(series.map((entry) => entry.label))} across ${axes.length} axes, from 0 to ${formatValue(top)}.`
+			messages.chart_radar_summary({
+				axes: axes.length,
+				max: formatValue(top),
+				series: messages.chart_series_list(series.map((entry) => entry.label))
+			})
 	);
 	const rows = $derived(
 		shapes.map((shape) => ({
@@ -542,7 +546,7 @@
 	.axis-label {
 		fill: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: var(--dither-chart-label-size, 10px);
+		font-size: var(--dither-chart-label-size, var(--app-text-xs, 0.8125rem));
 		transition: fill 150ms;
 	}
 	.axis-label.active {

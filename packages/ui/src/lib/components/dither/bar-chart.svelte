@@ -21,6 +21,7 @@
 		type Scale,
 		type ValueFormat
 	} from './cartesian.js';
+	import { getUiMessages } from '../../messages.js';
 	import FillPattern from './fill-pattern.svelte';
 
 	/** How several series share a category. */
@@ -93,6 +94,7 @@
 		class?: string;
 	} = $props();
 
+	const messages = getUiMessages();
 	const fill = $derived(fillProp ?? themeFill());
 
 	/** Widest a single bar gets, so wide charts keep air between bars. */
@@ -128,7 +130,7 @@
 		return highlight >= 0 && highlight < totals.length ? highlight : null;
 	});
 	const summary = $derived(
-		summaryText ?? chartSummary({ data, kind: stacked ? 'Stacked bar chart' : 'Bar chart', series, x })
+		summaryText ?? chartSummary({ data, kind: stacked ? messages.chart_stacked_bar() : messages.chart_bar(), messages, series, x })
 	);
 	const readout = $derived(
 		layout !== 'percent'
@@ -358,7 +360,7 @@
 	.peak {
 		fill: var(--foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: var(--dither-chart-label-size, 10px);
+		font-size: var(--dither-chart-label-size, var(--app-text-xs, 0.8125rem));
 		font-weight: 500;
 		font-variant-numeric: tabular-nums;
 	}

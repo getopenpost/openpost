@@ -146,8 +146,31 @@ export const BUNDLED_THEME_FONT_FAMILIES = BUNDLED_THEME_FONT_IDS.map(
   (id) => BUNDLED_THEME_FONTS[id].family,
 );
 
+/** Default startup families statically loaded for initial paint (interface, code, wordmark). */
+export const DEFAULT_BUNDLED_THEME_FONT_IDS = [
+  "geist",
+  "geist-mono",
+  "manrope",
+] as const satisfies readonly BundledThemeFontId[];
+export type DefaultBundledThemeFontId = (typeof DEFAULT_BUNDLED_THEME_FONT_IDS)[number];
+
+export const DEFAULT_BUNDLED_THEME_FONT_FAMILIES = DEFAULT_BUNDLED_THEME_FONT_IDS.map(
+  (id) => BUNDLED_THEME_FONTS[id].family,
+);
+
+const bundledThemeFontsByFamily = new Map<string, BundledThemeFont>(
+  BUNDLED_THEME_FONT_IDS.map((id) => {
+    const font = BUNDLED_THEME_FONTS[id];
+    return [font.family, font];
+  }),
+);
+
 export function bundledThemeFont(id: BundledThemeFontId): BundledThemeFont {
   return BUNDLED_THEME_FONTS[id];
+}
+
+export function bundledThemeFontByFamily(family: string): BundledThemeFont | undefined {
+  return bundledThemeFontsByFamily.get(family);
 }
 
 export function isAvailableThemeFontFamily(

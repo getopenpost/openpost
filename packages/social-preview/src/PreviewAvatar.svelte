@@ -1,3 +1,10 @@
+<script module lang="ts">
+  const graphemes =
+    typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+      : undefined;
+</script>
+
 <script lang="ts">
   import type { PreviewIdentity } from "./model";
 
@@ -23,8 +30,9 @@
       .split(/\s+/u)
       .filter(Boolean)
       .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") || "OP",
+      .map((part) => graphemes?.segment(part).containing(0)?.segment ?? Array.from(part)[0])
+      .join("")
+      .toUpperCase() || "OP",
   );
   const showImage = $derived(
     Boolean(identity.avatarUrl) && failedUrl !== identity.avatarUrl,

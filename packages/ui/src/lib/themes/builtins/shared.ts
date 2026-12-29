@@ -19,7 +19,6 @@ import { protectedEditorTokens } from "../protected.js";
 
 const geist = bundledThemeFont("geist");
 const geistMono = bundledThemeFont("geist-mono");
-const sourceSerif = bundledThemeFont("source-serif-4");
 
 export const workshopTypography: ThemeTypographyTokens = {
   display: {

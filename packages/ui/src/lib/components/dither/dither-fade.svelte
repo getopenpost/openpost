@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	const BANDS = 16;
+	// Bands start closer together near the solid edge, so the fade eases out.
+	const BAND_STARTS = Array.from({ length: BANDS }, (_, index) => ((index + 0.5) / BANDS) ** (1 / 1.6) * 100);
+	const SIDES = { bottom: 0, left: 3, right: 2, top: 1 } as const;
+</script>
+
 <script lang="ts">
 	import { cssColor, ditherMaskStyle, styleString } from '@openpost/dither/engine';
 	import type { DitherColor, DitherMatrix } from '@openpost/dither/engine';
@@ -29,10 +36,6 @@
 		class?: string;
 	} = $props();
 
-	const BANDS = 16;
-	// Bands start closer together near the solid edge, so the fade eases out.
-	const BAND_STARTS = Array.from({ length: BANDS }, (_, index) => ((index + 0.5) / BANDS) ** (1 / 1.6) * 100);
-	const SIDES = { bottom: 0, left: 3, right: 2, top: 1 } as const;
 	const FIELD = `
 float field(vec2 uv, vec2 res, float t) {
   float s;
@@ -64,6 +67,17 @@ float field(vec2 uv, vec2 res, float t) {
 		if (side === 'left') return `inset(0 ${at} 0 0)`;
 		return `inset(0 0 0 ${at})`;
 	};
+	// The masks are the costly part, and neither a new colour nor a new side changes them.
+	const masks = $derived(
+		BAND_STARTS.map((_, index) =>
+			ditherMaskStyle((index + 1) / BANDS, { matrix, ...(cell === undefined ? {} : { cell }) })
+		)
+	);
+	const bands = $derived(
+		BAND_STARTS.map((start, index) =>
+			styleString(masks[index], { 'background-color': cssColor(color), 'clip-path': clipFrom(start) })
+		)
+	);
 </script>
 
 {#if animate}
@@ -78,14 +92,8 @@ float field(vec2 uv, vec2 res, float t) {
 	/>
 {:else}
 	<div aria-hidden="true" class="dither-fade {side} {className}" style={extent}>
-		{#each BAND_STARTS as start, index (start)}
-			<div
-				class="band"
-				style={styleString(
-					ditherMaskStyle((index + 1) / BANDS, { matrix, ...(cell === undefined ? {} : { cell }) }),
-					{ 'background-color': cssColor(color), 'clip-path': clipFrom(start) }
-				)}
-			></div>
+		{#each bands as style, index (index)}
+			<div class="band" {style}></div>
 		{/each}
 	</div>
 {/if}

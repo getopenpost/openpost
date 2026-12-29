@@ -73,7 +73,7 @@
 		bind:this={scrim}
 		aria-hidden="true"
 		data-slot="dropdown-menu-sheet-scrim"
-		class="pointer-events-none fixed inset-0 z-50 touch-none bg-black/40 opacity-0 transition-opacity duration-200 [&:has(+[data-layout=sheet][data-state=open])]:pointer-events-auto [&:has(+[data-layout=sheet][data-state=open])]:opacity-100"
+		class="pointer-events-none fixed inset-0 z-50 touch-none bg-scrim/67 opacity-0 transition-opacity duration-200 motion-reduce:transition-none [&:has(+[data-layout=sheet][data-state=open])]:pointer-events-auto [&:has(+[data-layout=sheet][data-state=open])]:opacity-100"
 		onpointerdown={() => (pressedScrim = true)}
 		onclick={() => {
 			if (pressedScrim && isOpen()) dismiss();

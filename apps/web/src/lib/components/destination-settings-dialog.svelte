@@ -1267,7 +1267,8 @@
 	</section>
 {/snippet}
 
-<Panel.Root bind:open>
+<!-- Every setting here applies as it changes, so only an upload in progress holds the panel. -->
+<Panel.Root bind:open onBeforeClose={() => !uploadingSettingKey}>
 	<Panel.Content
 		onOpenAutoFocus={(event) => {
 			if (!initialSetting) return;

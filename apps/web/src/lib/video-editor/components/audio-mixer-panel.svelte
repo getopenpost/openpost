@@ -15,6 +15,7 @@
 		setMixerMaster,
 		setMixerTrackPreviewGain
 	} from '#lib/video-editor/audio/audio-mixer.ts';
+	import type { StereoMeterLevels } from '#lib/video-editor/audio/audio-mixer-routing.ts';
 	import {
 		MIXER_MAX_DB,
 		MIXER_MIN_DB,
@@ -48,6 +49,7 @@
 	} from '#lib/video-editor/audio/mix-check.ts';
 	import { applyMixFixCommandsAtomic } from '#lib/video-editor/commands/mix-check-commands.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { voiceoverRecorder } from '#lib/video-editor/recorder/voiceover-recorder.svelte.ts';
 	import { createExportableSequences } from '#lib/video-editor/export/exportable-sequences.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { captureSourceTranscriptStorage } from '#lib/video-editor/workspace-fs/source-transcripts.ts';
@@ -64,8 +66,18 @@
 		offsetPercent: number;
 	}
 
+	interface MeterDomRefs {
+		leftFill?: HTMLElement;
+		rightFill?: HTMLElement;
+		leftPeak?: HTMLElement;
+		rightPeak?: HTMLElement;
+		clip?: HTMLElement;
+	}
+	type MeterRef = { key: string; slot: keyof MeterDomRefs };
+
 	const SCALE_MARKS = [12, 0, -12, -24, -36, -48, -60] as const;
 	const MASTER_TARGET = { kind: 'master' } as const;
+	const METER_SETTLE_EPSILON = 0.001;
 	let root = $state<HTMLElement | null>(null);
 	let gesture: FaderGesture | null = null;
 	let queuedPointerY: number | null = null;
@@ -73,6 +85,11 @@
 	let meterAnimationFrame: number | null = null;
 	let lastMeterPaint = 0;
 	const meterStates = new Map<string, MeterBallistics>();
+	const meterRefs = new Map<string, MeterDomRefs>();
+	const activeTrackIdSet = new Set<string>();
+	const metersActive = $derived(
+		editorSession.isPlaying || voiceoverRecorder.status === 'recording'
+	);
 	let mixTarget = $state<MixTargetPreset>('social');
 	let mixCheckResult = $state<MixCheckResult | null>(null);
 	let mixCheckError = $state<string | null>(null);
@@ -435,44 +452,134 @@
 		return eqTargetsEqual(eqWindow.target, target);
 	}
 
+	function bindMeterRef(node: HTMLElement, initial: MeterRef) {
+		let current = initial;
+		const attach = (target: MeterRef) => {
+			let entry = meterRefs.get(target.key);
+			if (!entry) {
+				entry = {};
+				meterRefs.set(target.key, entry);
+			}
+			entry[target.slot] = node;
+		};
+		const detach = (target: MeterRef) => {
+			const entry = meterRefs.get(target.key);
+			if (!entry || entry[target.slot] !== node) return;
+			delete entry[target.slot];
+			if (
+				!entry.leftFill &&
+				!entry.rightFill &&
+				!entry.leftPeak &&
+				!entry.rightPeak &&
+				!entry.clip
+			) {
+				meterRefs.delete(target.key);
+			}
+		};
+		attach(current);
+		return {
+			update(next: MeterRef) {
+				if (next.key === current.key && next.slot === current.slot) return;
+				detach(current);
+				current = next;
+				attach(current);
+			},
+			destroy() {
+				detach(current);
+			}
+		};
+	}
+
 	function paintMeter(key: string, state: MeterBallistics, now: number): void {
-		if (!root) return;
-		const escaped = CSS.escape(key);
-		for (const [channel, level, peak] of [
-			['left', state.left, state.peakLeft],
-			['right', state.right, state.peakRight]
-		] as const) {
-			const fill = root.querySelector<HTMLElement>(
-				`[data-meter-fill="${escaped}"][data-channel="${channel}"]`
-			);
-			const peakLine = root.querySelector<HTMLElement>(
-				`[data-meter-peak="${escaped}"][data-channel="${channel}"]`
-			);
-			if (fill) fill.style.height = `${meterLevelToPercent(level)}%`;
-			if (peakLine) peakLine.style.bottom = `${meterLevelToPercent(peak)}%`;
+		const refs = meterRefs.get(key);
+		if (!refs) return;
+		if (refs.leftFill) refs.leftFill.style.height = `${meterLevelToPercent(state.left)}%`;
+		if (refs.rightFill) refs.rightFill.style.height = `${meterLevelToPercent(state.right)}%`;
+		if (refs.leftPeak) refs.leftPeak.style.bottom = `${meterLevelToPercent(state.peakLeft)}%`;
+		if (refs.rightPeak) refs.rightPeak.style.bottom = `${meterLevelToPercent(state.peakRight)}%`;
+		if (refs.clip) refs.clip.dataset.active = String(state.clippedUntil > now);
+	}
+
+	function meterHasEnergy(state: MeterBallistics, now: number): boolean {
+		return (
+			state.left > METER_SETTLE_EPSILON ||
+			state.right > METER_SETTLE_EPSILON ||
+			state.peakLeft > METER_SETTLE_EPSILON ||
+			state.peakRight > METER_SETTLE_EPSILON ||
+			state.clippedUntil > now
+		);
+	}
+
+	function startMeterLoop(): void {
+		if (meterAnimationFrame !== null) return;
+		lastMeterPaint = 0;
+		meterAnimationFrame = requestAnimationFrame(meterFrame);
+	}
+
+	function stopMeterLoop(): void {
+		if (meterAnimationFrame === null) return;
+		cancelAnimationFrame(meterAnimationFrame);
+		meterAnimationFrame = null;
+	}
+
+	function stepMeter(key: string, now: number, levels?: StereoMeterLevels): MeterBallistics {
+		let state = meterStates.get(key);
+		if (!state) {
+			state = createMeterBallistics();
+			meterStates.set(key, state);
 		}
-		const clip = root.querySelector<HTMLElement>(`[data-meter-clip="${escaped}"]`);
-		if (clip) clip.dataset.active = String(state.clippedUntil > now);
+		advanceMeterBallistics(state, levels?.left ?? 0, levels?.right ?? 0, now);
+		paintMeter(key, state, now);
+		return state;
+	}
+
+	function stepTrackMeters(live: boolean, now: number): boolean {
+		activeTrackIdSet.clear();
+		if (live) {
+			for (const id of activeMixerTrackIds()) activeTrackIdSet.add(id);
+		}
+		let anyEnergy = false;
+		for (const { id } of audioTracks) {
+			const levels = activeTrackIdSet.has(id) ? readMixerTrackLevels(id) : undefined;
+			const state = stepMeter(id, now, levels);
+			if (!live && meterHasEnergy(state, now)) anyEnergy = true;
+		}
+		return anyEnergy;
 	}
 
 	function meterFrame(now: number): void {
-		meterAnimationFrame = requestAnimationFrame(meterFrame);
-		if (now - lastMeterPaint < 32) return;
-		lastMeterPaint = now;
-		const active = new Set(activeMixerTrackIds());
-		for (const track of audioTracks) {
-			const state = meterStates.get(track.id) ?? createMeterBallistics();
-			meterStates.set(track.id, state);
-			const levels = active.has(track.id) ? readMixerTrackLevels(track.id) : { left: 0, right: 0 };
-			advanceMeterBallistics(state, levels.left, levels.right, now);
-			paintMeter(track.id, state, now);
+		meterAnimationFrame = null;
+		if (lastMeterPaint > 0 && now - lastMeterPaint < 32) {
+			meterAnimationFrame = requestAnimationFrame(meterFrame);
+			return;
 		}
-		const masterState = meterStates.get('master') ?? createMeterBallistics();
-		meterStates.set('master', masterState);
-		const master = readMixerMasterLevels();
-		advanceMeterBallistics(masterState, master.left, master.right, now);
-		paintMeter('master', masterState, now);
+		lastMeterPaint = now;
+		const live = metersActive;
+		const tracksHaveEnergy = stepTrackMeters(live, now);
+		const master = stepMeter('master', now, live ? readMixerMasterLevels() : undefined);
+
+		if (live || tracksHaveEnergy || meterHasEnergy(master, now)) {
+			meterAnimationFrame = requestAnimationFrame(meterFrame);
+		} else {
+			for (const state of meterStates.values()) state.lastTime = 0;
+		}
 	}
+
+	$effect(() => {
+		if (metersActive) {
+			startMeterLoop();
+			return;
+		}
+		// When playback/recording pauses, keep a decay pass running only if any meter has energy.
+		const now = performance.now();
+		for (const state of meterStates.values()) {
+			if (meterHasEnergy(state, now)) {
+				startMeterLoop();
+				return;
+			}
+		}
+		stopMeterLoop();
+	});
 
 	// Escape cancels a fader drag wherever focus is (the EQ window owns its own Escape).
 	const cancelCommand = defineEditorCommand({
@@ -491,23 +598,38 @@
 	onMount(() => {
 		const unregister = editorCommands.register([cancelCommand]);
 		setMixerMaster(timelineStore.masterVolumeDb, timelineStore.masterMuted);
-		meterAnimationFrame = requestAnimationFrame(meterFrame);
 		return unregister;
 	});
 
 	onDestroy(() => {
 		cancelFader();
 		mixCheckController?.abort();
-		if (meterAnimationFrame !== null) cancelAnimationFrame(meterAnimationFrame);
+		stopMeterLoop();
 	});
 </script>
 
-<section
-	bind:this={root}
-	class="relative flex h-full flex-col border-y border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
-	aria-label={m.video_editor_mixer()}
-	data-audio-mixer
->
+{#snippet meterBars(key: string)}
+	<div class="flex w-3 gap-px" aria-hidden="true">
+		{#each ['left', 'right'] as const as channel}
+			<div class="meter-well">
+				<div
+					use:bindMeterRef={{ key, slot: `${channel}Fill` }}
+					data-meter-fill={key}
+					data-channel={channel}
+					class="meter-fill"
+				></div>
+				<div
+					use:bindMeterRef={{ key, slot: `${channel}Peak` }}
+					data-meter-peak={key}
+					data-channel={channel}
+					class="meter-peak"
+				></div>
+			</div>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet mixCheckBar()}
 	<div
 		class="editor-density flex min-h-7 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--video-editor-border)] px-2 py-1 text-xs"
 		data-mixer-check-bar
@@ -557,6 +679,15 @@
 			</button>
 		{/if}
 	</div>
+{/snippet}
+
+<section
+	bind:this={root}
+	class="relative flex h-full flex-col border-y border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
+	aria-label={m.video_editor_mixer()}
+	data-audio-mixer
+>
+	{@render mixCheckBar()}
 	<div class="flex min-h-0 min-w-0 flex-1 overflow-x-auto overscroll-x-contain px-2 py-2">
 		<div class="relative me-1 w-6 shrink-0" aria-hidden="true">
 			{#each SCALE_MARKS as mark}
@@ -618,14 +749,7 @@
 					>
 				</div>
 				<div class="flex min-h-0 flex-1 justify-center gap-2">
-					<div class="flex w-3 gap-px" aria-hidden="true">
-						{#each ['left', 'right'] as channel}
-							<div class="meter-well">
-								<div data-meter-fill={track.id} data-channel={channel} class="meter-fill"></div>
-								<div data-meter-peak={track.id} data-channel={channel} class="meter-peak"></div>
-							</div>
-						{/each}
-					</div>
+					{@render meterBars(track.id)}
 					<div
 						class="fader disabled:cursor-not-allowed disabled:opacity-40"
 						class:pointer-events-none={locked}
@@ -658,7 +782,12 @@
 					<span class="db-readout" data-fader-readout={track.id}>{formatMixerDb(db)}</span>
 					<Tip label={m.video_editor_mixer_clipping()}>
 						{#snippet trigger(props)}
-							<span {...props} class="clip-light" data-meter-clip={track.id} data-active="false"
+							<span
+								{...props}
+								use:bindMeterRef={{ key: track.id, slot: 'clip' }}
+								class="clip-light"
+								data-meter-clip={track.id}
+								data-active="false"
 							></span>
 						{/snippet}
 					</Tip>
@@ -691,14 +820,7 @@
 				>
 			</div>
 			<div class="flex min-h-0 flex-1 justify-center gap-2">
-				<div class="flex w-3 gap-px" aria-hidden="true">
-					{#each ['left', 'right'] as channel}
-						<div class="meter-well">
-							<div data-meter-fill="master" data-channel={channel} class="meter-fill"></div>
-							<div data-meter-peak="master" data-channel={channel} class="meter-peak"></div>
-						</div>
-					{/each}
-				</div>
+				{@render meterBars('master')}
 				<div
 					class="fader"
 					role="slider"
@@ -732,7 +854,13 @@
 				>
 				<Tip label={m.video_editor_mixer_clipping()}>
 					{#snippet trigger(props)}
-						<span {...props} class="clip-light" data-meter-clip="master" data-active="false"></span>
+						<span
+							{...props}
+							use:bindMeterRef={{ key: 'master', slot: 'clip' }}
+							class="clip-light"
+							data-meter-clip="master"
+							data-active="false"
+						></span>
 					{/snippet}
 				</Tip>
 			</div>

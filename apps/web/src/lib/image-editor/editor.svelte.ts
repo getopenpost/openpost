@@ -310,6 +310,7 @@ export class ImageEditorController {
 	}
 	set activePageID(value: string) {
 		if (value !== this.pageID) {
+			this.opacityPreview = null;
 			this.textRange = null;
 			this.animationTimeMs = 0;
 			this.animationFrameOverrides = {};
@@ -323,8 +324,10 @@ export class ImageEditorController {
 		if (
 			value.length !== this.layerIDs.length ||
 			value.some((id, index) => id !== this.layerIDs[index])
-		)
+		) {
 			this.textRange = null;
+			this.opacityPreview = null;
+		}
 		this.layerIDs = value;
 	}
 	textRange = $state.raw<{
@@ -2453,10 +2456,27 @@ export class ImageEditorController {
 		this.selectionAnchorID = candidate?.id ?? '';
 	}
 
+	/** A replacement keeps the layer ID. Only apply a late result to the original photo. */
+	commitCutout(
+		target: { designID: string; pageID: string; layerID: string; sourceMediaID: string },
+		mediaID: string,
+		keepOriginal: boolean
+	): boolean {
+		if (!mediaID || this.id !== target.designID || this.activePageID !== target.pageID)
+			return false;
+		const layer = this.activePage?.layers.find((item) => item.id === target.layerID);
+		if (!layer?.image || layer.image.animation || layer.image.media_id !== target.sourceMediaID)
+			return false;
+		if (keepOriginal) return this.addCutoutAbove(layer.id, mediaID) !== undefined;
+		const before = this.document;
+		this.updateLayer(layer.id, { image: { ...layer.image, media_id: mediaID } });
+		return this.document !== before;
+	}
+
 	/** Inserts a copy of an image layer showing `mediaID`, in place, directly above it. */
 	addCutoutAbove(layerID: string, mediaID: string): string | undefined {
 		const source = this.activePage?.layers.find((layer) => layer.id === layerID);
-		if (!source?.image) return undefined;
+		if (!source?.image || !this.canEdit || this.isLayerLocked(layerID)) return undefined;
 		const cutout: ImageEditorLayer = {
 			...structuredClone(source),
 			id: imageEditorID('layer'),
@@ -2978,8 +2998,26 @@ export class ImageEditorController {
 		return result;
 	}
 
+	/** Only the canvas and the slider see a drag. Pending saves keep the authored document. */
+	opacityPreview = $state<number | null>(null);
+	get canvasDocument(): ImageEditorDocument | null {
+		const opacity = this.opacityPreview;
+		if (opacity === null || !this.canEdit || !this.document) return this.document;
+		return imageEditorImmer.produce(this.document, (draft) => this.applyOpacity(draft, opacity));
+	}
+
+	private applyOpacity(document: ImageEditorDocument, opacity: number): void {
+		const page = document.pages.find((candidate) => candidate.id === this.activePageID);
+		if (!page) return;
+		const ids = new Set(this.selectedLayerIDs);
+		for (const layer of page.layers) {
+			if (ids.has(layer.id) && !layerIsEffectivelyLocked(layer, page.layers))
+				layer.opacity = Math.max(0, Math.min(1, opacity));
+		}
+	}
+
 	updateSelectedOpacity(opacity: number): ImageEditorPartialApplicationResult {
-		const ids = new SvelteSet(this.selectedLayerIDs);
+		this.opacityPreview = null;
 		const result: ImageEditorPartialApplicationResult = {
 			applied: 0,
 			skippedLocked: 0,
@@ -2989,16 +3027,8 @@ export class ImageEditorController {
 			if (this.isLayerLocked(layer.id)) result.skippedLocked += 1;
 			else result.applied += 1;
 		}
-		this.mutate(
-			m.image_editor_change_opacity(),
-			(document) => {
-				const page = document.pages.find((candidate) => candidate.id === this.activePageID);
-				for (const layer of page?.layers ?? []) {
-					if (ids.has(layer.id) && !layerIsEffectivelyLocked(layer, page?.layers ?? []))
-						layer.opacity = Math.max(0, Math.min(1, opacity));
-				}
-			},
-			`opacity:${[...ids].sort().join(',')}`
+		this.mutate(m.image_editor_change_opacity(), (document) =>
+			this.applyOpacity(document, opacity)
 		);
 		return result;
 	}

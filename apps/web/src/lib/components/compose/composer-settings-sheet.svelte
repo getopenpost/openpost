@@ -54,7 +54,8 @@
 	}
 </script>
 
-<Panel.Root bind:open>
+<!-- Every setting here applies as it changes, so only a copy in progress holds the panel. -->
+<Panel.Root bind:open onBeforeClose={() => !copyingDraft}>
 	<!-- A few short choices: the card is as tall as they are, up to the window. -->
 	<Panel.Content
 		size="sm"

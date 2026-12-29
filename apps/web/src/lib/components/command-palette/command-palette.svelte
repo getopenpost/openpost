@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Command as CommandPrimitive } from 'bits-ui';
 	import { MediaQuery } from 'svelte/reactivity';
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as Command from '@openpost/ui/components/command';
@@ -203,7 +202,7 @@
 			{@render label(item)}
 		{/if}
 		{#if item.shortcut}
-			<Command.Shortcut class="shrink-0 text-xs font-normal tracking-normal"
+			<Command.Shortcut class="shrink-0 text-xs font-normal"
 				>{formatShortcut(item.shortcut)}</Command.Shortcut
 			>
 		{:else}
@@ -240,8 +239,8 @@
 		onEscapeKeydown={(event) => {
 			if (commandPalette.planningDraft) leaveDraftPicker(event);
 		}}
-		overlayProps={{ class: 'bg-black/40 animate-none! transition-none!' }}
-		class="animate-none! gap-0 overflow-hidden bg-popover p-0 pt-[env(safe-area-inset-top)] shadow-xl transition-none! sm:top-[max(1rem,10dvh)] sm:w-[min(40rem,calc(100vw-2rem))] sm:max-w-none sm:translate-y-0 sm:pt-0 sm:[&_[data-slot=dialog-close]]:top-3"
+		overlayProps={{ class: 'bg-black/40 transition-none!' }}
+		class="gap-0 overflow-hidden bg-popover p-0 pt-[env(safe-area-inset-top)] shadow-xl transition-none! sm:top-[max(1rem,10dvh)] sm:w-[min(40rem,calc(100vw-2rem))] sm:max-w-none sm:translate-y-0 sm:pt-0 sm:[&_[data-slot=dialog-close]]:top-3"
 		style={`--keyboard-height: ${keyboardHeight}px`}
 		data-testid="command-palette"
 		onkeydowncapture={() => (moving = true)}
@@ -272,7 +271,7 @@
 			>
 				<!-- Share one listbox node so Bits can announce the active option. -->
 				{#snippet child({ props })}
-					<CommandPrimitive.Viewport {...props}>
+					<Command.Viewport {...props}>
 						{#if !found.active}
 							<Command.Empty class="py-8 text-sm text-muted-foreground">
 								{drafts.searching
@@ -309,7 +308,7 @@
 						>
 							{found.note}
 						</p>
-					</CommandPrimitive.Viewport>
+					</Command.Viewport>
 				{/snippet}
 			</Command.List>
 		</Command.Root>

@@ -8,6 +8,8 @@
 	import { Label } from '@openpost/ui/components/label';
 	import * as Collapsible from '@openpost/ui/components/collapsible';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SettingGroup from '#lib/components/setting-group.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
 	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
@@ -79,6 +81,13 @@
 		notice = message;
 	}
 
+	/** What failed, in the order acquireReauthGrant tries its methods. */
+	function reauthFailure() {
+		if (hasPasskey) return m.reauth_passkey_failed();
+		if (reauthProviderID) return m.reauth_identity_start_failed();
+		return m.reauth_no_method();
+	}
+
 	async function changePassword(event: SubmitEvent) {
 		event.preventDefault();
 		notice = '';
@@ -104,7 +113,7 @@
 					hasPasskey,
 					isCurrent: isCurrentRequest
 				}).catch((error: Error) => {
-					if (isCurrentRequest()) showError(error.message);
+					if (isCurrentRequest()) showError(toUserMessage(error, reauthFailure()));
 					return undefined;
 				});
 		if (!isCurrentRequest()) return;
@@ -165,7 +174,7 @@
 					hasPasskey,
 					isCurrent: isCurrentRequest
 				}).catch((error: Error) => {
-					if (isCurrentRequest()) showError(error.message);
+					if (isCurrentRequest()) showError(toUserMessage(error, reauthFailure()));
 					return undefined;
 				});
 		if (!isCurrentRequest()) return;
@@ -232,156 +241,151 @@
 	}
 </script>
 
-<section class="border-t pt-6">
-	<h3 class="text-base font-semibold">{m.settings_account_data()}</h3>
-
+<SettingGroup title={m.settings_account_data()}>
 	{#if notice}
-		<div class="pt-3">
+		<div class="py-3">
 			<InlineNotice tone={noticeTone} message={notice} />
 		</div>
 	{/if}
-
-	<div class="mt-1.5 divide-y">
-		<Collapsible.Root bind:open={passwordOpen}>
-			<Collapsible.Trigger
-				id="account-password"
-				class="group flex min-h-14 w-full items-center gap-3 rounded-md py-3 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-			>
-				<span class="min-w-0 flex-1">
-					<span class="block text-sm font-medium">
-						{hasPassword ? m.settings_change_password() : m.settings_set_password()}
-					</span>
+	<Collapsible.Root bind:open={passwordOpen}>
+		<Collapsible.Trigger
+			id="account-password"
+			class="group flex min-h-14 w-full items-center gap-3 rounded-md py-3 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		>
+			<span class="min-w-0 flex-1">
+				<span class="block text-sm font-medium">
+					{hasPassword ? m.settings_change_password() : m.settings_set_password()}
 				</span>
-				<ThemeIcon
-					role="chevron-down"
-					class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-				/>
-			</Collapsible.Trigger>
-			<Collapsible.Content>
-				<form onsubmit={changePassword} class="grid gap-3 pt-1 pb-5 sm:grid-cols-2">
-					{#if hasPassword}
-						<div class="space-y-2">
-							<Label for="account-current-password">{m.settings_current_password()}</Label>
-							<Input
-								id="account-current-password"
-								type="password"
-								bind:value={currentPassword}
-								autocomplete="current-password"
-								required
-							/>
-						</div>
-					{:else}
-						<p class="self-end text-sm text-muted-foreground">
-							{m.settings_step_up_body()}
-						</p>
-					{/if}
+			</span>
+			<ThemeIcon
+				role="chevron-down"
+				class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+			/>
+		</Collapsible.Trigger>
+		<Collapsible.Content>
+			<form onsubmit={changePassword} class="grid gap-3 pt-1 pb-5 sm:grid-cols-2">
+				{#if hasPassword}
 					<div class="space-y-2">
-						<Label for="account-new-password">{m.settings_new_password()}</Label>
+						<Label for="account-current-password">{m.settings_current_password()}</Label>
 						<Input
-							id="account-new-password"
+							id="account-current-password"
 							type="password"
-							bind:value={newPassword}
-							autocomplete="new-password"
-							minlength={12}
+							bind:value={currentPassword}
+							autocomplete="current-password"
 							required
 						/>
 					</div>
-					<div class="space-y-2">
-						<Label for="account-confirm-password">{m.settings_confirm_new_password()}</Label>
-						<Input
-							id="account-confirm-password"
-							type="password"
-							bind:value={confirmPassword}
-							autocomplete="new-password"
-							minlength={12}
-							required
-						/>
-					</div>
-					<div class="sm:col-span-2">
-						<Button type="submit" disabled={passwordBusy}>
-							{#if passwordBusy}<ProtectedIcon
-									icon="loading"
-									class="size-4 animate-spin motion-reduce:animate-none"
-								/>{/if}
-							{passwordBusy ? m.settings_change_password_loading() : m.settings_change_password()}
-						</Button>
-					</div>
-				</form>
-			</Collapsible.Content>
-		</Collapsible.Root>
-
-		<Collapsible.Root bind:open={exportOpen}>
-			<Collapsible.Trigger
-				id="account-export"
-				class="group flex min-h-14 w-full items-center gap-3 rounded-md py-3 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-			>
-				<span class="min-w-0 flex-1">
-					<span class="block text-sm font-medium">{m.settings_export_data()}</span>
-				</span>
-				<ThemeIcon
-					role="chevron-down"
-					class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-				/>
-			</Collapsible.Trigger>
-			<Collapsible.Content>
-				<form
-					onsubmit={exportData}
-					class="grid gap-3 pt-1 pb-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-				>
-					{#if hasPassword}
-						<div class="space-y-2">
-							<Label for="export-password">{m.settings_export_password()}</Label>
-							<Input
-								id="export-password"
-								type="password"
-								bind:value={exportPassword}
-								autocomplete="current-password"
-								required
-							/>
-						</div>
-					{:else}
-						<p class="self-end text-sm text-muted-foreground">
-							{m.settings_step_up_body()}
-						</p>
-					{/if}
-					<Button type="submit" variant="outline" disabled={exportBusy}>
-						{#if exportBusy}<ProtectedIcon
+				{:else}
+					<p class="self-end text-sm text-muted-foreground">
+						{m.settings_step_up_body()}
+					</p>
+				{/if}
+				<div class="space-y-2">
+					<Label for="account-new-password">{m.settings_new_password()}</Label>
+					<Input
+						id="account-new-password"
+						type="password"
+						bind:value={newPassword}
+						autocomplete="new-password"
+						minlength={12}
+						required
+					/>
+				</div>
+				<div class="space-y-2">
+					<Label for="account-confirm-password">{m.settings_confirm_new_password()}</Label>
+					<Input
+						id="account-confirm-password"
+						type="password"
+						bind:value={confirmPassword}
+						autocomplete="new-password"
+						minlength={12}
+						required
+					/>
+				</div>
+				<div class="sm:col-span-2">
+					<Button type="submit" disabled={passwordBusy}>
+						{#if passwordBusy}<ProtectedIcon
 								icon="loading"
 								class="size-4 animate-spin motion-reduce:animate-none"
 							/>{/if}
-						{exportBusy ? m.settings_export_loading() : m.settings_export_submit()}
+						{passwordBusy ? m.settings_change_password_loading() : m.settings_change_password()}
 					</Button>
-				</form>
-			</Collapsible.Content>
-		</Collapsible.Root>
+				</div>
+			</form>
+		</Collapsible.Content>
+	</Collapsible.Root>
 
-		<div
-			id="account-delete"
-			data-slot="setting-row"
-			class="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+	<Collapsible.Root bind:open={exportOpen}>
+		<Collapsible.Trigger
+			id="account-export"
+			class="group flex min-h-14 w-full items-center gap-3 rounded-md py-3 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 		>
-			<div class="min-w-0">
-				<h4 class="text-sm font-medium">{m.settings_delete_account()}</h4>
-				<p class="mt-1 max-w-prose text-sm text-muted-foreground">
-					{m.settings_delete_account_body()}
-				</p>
-			</div>
-			<Button
-				type="button"
-				variant="destructive"
-				class="shrink-0"
-				disabled={deletionBusy}
-				onclick={reviewDeletion}
+			<span class="min-w-0 flex-1">
+				<span class="block text-sm font-medium">{m.settings_export_data()}</span>
+			</span>
+			<ThemeIcon
+				role="chevron-down"
+				class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+			/>
+		</Collapsible.Trigger>
+		<Collapsible.Content>
+			<form
+				onsubmit={exportData}
+				class="grid gap-3 pt-1 pb-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
 			>
-				{#if deletionBusy}<ProtectedIcon
-						icon="loading"
-						class="size-4 animate-spin motion-reduce:animate-none"
-					/>{/if}
-				{deletionBusy ? m.settings_delete_loading() : m.settings_delete_review()}
-			</Button>
+				{#if hasPassword}
+					<div class="space-y-2">
+						<Label for="export-password">{m.settings_export_password()}</Label>
+						<Input
+							id="export-password"
+							type="password"
+							bind:value={exportPassword}
+							autocomplete="current-password"
+							required
+						/>
+					</div>
+				{:else}
+					<p class="self-end text-sm text-muted-foreground">
+						{m.settings_step_up_body()}
+					</p>
+				{/if}
+				<Button type="submit" variant="outline" disabled={exportBusy}>
+					{#if exportBusy}<ProtectedIcon
+							icon="loading"
+							class="size-4 animate-spin motion-reduce:animate-none"
+						/>{/if}
+					{exportBusy ? m.settings_export_loading() : m.settings_export_submit()}
+				</Button>
+			</form>
+		</Collapsible.Content>
+	</Collapsible.Root>
+
+	<div
+		id="account-delete"
+		data-slot="setting-row"
+		class="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+	>
+		<div class="min-w-0">
+			<h3 class="text-sm font-medium">{m.settings_delete_account()}</h3>
+			<p class="mt-1 max-w-prose text-sm text-muted-foreground">
+				{m.settings_delete_account_body()}
+			</p>
 		</div>
+		<Button
+			type="button"
+			variant="destructive"
+			class="shrink-0"
+			disabled={deletionBusy}
+			onclick={reviewDeletion}
+		>
+			{#if deletionBusy}<ProtectedIcon
+					icon="loading"
+					class="size-4 animate-spin motion-reduce:animate-none"
+				/>{/if}
+			{deletionBusy ? m.settings_delete_loading() : m.settings_delete_review()}
+		</Button>
 	</div>
-</section>
+</SettingGroup>
 
 {#if deletionImpact}
 	<DeleteAccountDialog

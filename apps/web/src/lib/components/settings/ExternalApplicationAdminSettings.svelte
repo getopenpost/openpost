@@ -17,6 +17,8 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingGroup from '#lib/components/setting-group.svelte';
+	import SettingRow from '#lib/components/setting-row.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { components } from '#lib/api/types.js';
@@ -137,13 +139,11 @@
 		</InlineNotice>
 	{/if}
 
-	<div class="grid gap-4 rounded-md border p-4 lg:grid-cols-2">
-		<div class="space-y-2">
-			<Label for="external-app-name">{m.settings_external_app_name()}</Label>
+	<SettingGroup>
+		<SettingRow for="external-app-name" label={m.settings_external_app_name()}>
 			<Input id="external-app-name" bind:value={name} placeholder="Content workflow" />
-		</div>
-		<div class="space-y-2">
-			<Label for="external-app-type">{m.settings_external_app_type()}</Label>
+		</SettingRow>
+		<SettingRow for="external-app-type" label={m.settings_external_app_type()}>
 			<Select.Root type="single" bind:value={clientType}>
 				<Select.Trigger id="external-app-type" class="w-full">
 					{clientType === 'public'
@@ -155,8 +155,8 @@
 					<Select.Item value="confidential">{m.settings_external_app_confidential()}</Select.Item>
 				</Select.Content>
 			</Select.Root>
-		</div>
-		<div class="space-y-2 lg:col-span-2">
+		</SettingRow>
+		<div class="space-y-2 py-4">
 			<Label for="external-app-redirects">{m.settings_external_app_redirects()}</Label>
 			<Textarea
 				id="external-app-redirects"
@@ -166,21 +166,23 @@
 			/>
 			<p class="text-xs text-muted-foreground">{m.settings_external_app_redirects_body()}</p>
 		</div>
-		<fieldset class="space-y-2 lg:col-span-2">
+		<fieldset class="space-y-2 py-4">
 			<legend class="text-sm font-medium">{m.settings_external_app_scopes()}</legend>
-			<div class="grid gap-2 sm:grid-cols-2">
+			<div class="grid gap-x-6 sm:grid-cols-2">
 				{#each scopeOptions as scope (scope)}
-					<Label class="flex min-h-9 items-center gap-2 rounded-md border px-3 font-mono text-xs">
+					<Label
+						class="flex min-h-9 min-w-0 items-center gap-2 font-mono text-xs [@media(pointer:coarse)]:min-h-11"
+					>
 						<Checkbox
 							checked={selectedScopes.includes(scope)}
 							onCheckedChange={() => toggleScope(scope)}
 						/>
-						{scope}
+						<span class="min-w-0 wrap-anywhere">{scope}</span>
 					</Label>
 				{/each}
 			</div>
 		</fieldset>
-		<div class="lg:col-span-2">
+		<div class="py-4">
 			<Button
 				onclick={registerApplication}
 				disabled={busy || !name.trim() || !redirectURIs.trim() || selectedScopes.length === 0}
@@ -188,30 +190,30 @@
 				{m.settings_external_app_register()}
 			</Button>
 		</div>
-	</div>
+	</SettingGroup>
 
-	<div class="mt-4">
+	<div class="border-t">
 		{#if loading}
-			<PageLoading layout="list" label={m.common_loading()} items={2} />
+			<div class="py-4">
+				<PageLoading layout="list" label={m.common_loading()} items={2} />
+			</div>
 		{:else if applications.length === 0}
-			<p class="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
+			<p class="py-4 text-sm text-muted-foreground">
 				{m.settings_external_apps_empty()}
 			</p>
 		{:else}
-			<div class="space-y-2">
+			<ul class="divide-y">
 				{#each applications as application (application.id)}
-					<div
-						class="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-start sm:justify-between"
-					>
+					<li class="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
 						<div class="min-w-0">
-							<p class="font-medium">{application.name}</p>
+							<p class="text-sm font-medium wrap-anywhere">{application.name}</p>
 							<p class="mt-1 font-mono text-xs break-all text-muted-foreground">
 								{application.client_id}
 							</p>
 							<p class="mt-1 text-xs text-muted-foreground">{application.client_type}</p>
 						</div>
 						{#if !application.revoked_at}
-							<div class="flex gap-2">
+							<div class="flex shrink-0 flex-wrap gap-2">
 								{#if application.client_type === 'confidential'}
 									<Button
 										variant="outline"
@@ -232,9 +234,9 @@
 								</Button>
 							</div>
 						{/if}
-					</div>
+					</li>
 				{/each}
-			</div>
+			</ul>
 		{/if}
 	</div>
 </div>

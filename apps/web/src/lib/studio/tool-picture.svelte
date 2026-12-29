@@ -260,7 +260,17 @@
 		box-shadow: 0 0 0 3px color-mix(in oklab, #e5352b 22%, transparent);
 	}
 
-	@media (prefers-reduced-motion: no-preference) {
+	@media (prefers-reduced-motion: reduce) {
+		.headline,
+		.program .next,
+		.playhead,
+		.cut,
+		.camera {
+			transition: none;
+		}
+	}
+
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
 		:global(a:is(:hover, :focus-visible)) .headline {
 			transform: translateY(6cqi);
 		}

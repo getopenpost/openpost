@@ -312,7 +312,7 @@
 			</div>
 			<div class="h-1 overflow-hidden rounded-full bg-[var(--video-editor-control)]">
 				<div
-					class="h-full rounded-full bg-[var(--video-editor-primary)] transition-[width]"
+					class="h-full rounded-full bg-[var(--video-editor-primary)] transition-[width] motion-reduce:transition-none"
 					style:width={`${activeProgress.progress.percent}%`}
 				></div>
 			</div>

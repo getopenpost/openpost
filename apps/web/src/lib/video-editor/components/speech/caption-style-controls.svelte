@@ -33,6 +33,7 @@
 		type CaptionStylePresetId
 	} from '#lib/video-editor/typography/caption-style-presets.ts';
 	import { captionStylePresetLabel } from '#lib/video-editor/typography/caption-style-i18n.ts';
+	import { loadBundledFontStylesheets } from '#lib/themes/bundled-fonts.ts';
 
 	let {
 		layers,
@@ -51,6 +52,12 @@
 			.filter((layer): layer is TimelineItem => layer !== undefined)
 	);
 	const primary = $derived(live[0]);
+	$effect(() => {
+		if (!primary) return;
+		void loadBundledFontStylesheets(
+			CAPTION_STYLE_PRESETS.map((preset) => preset.style.fontFamily)
+		).catch(() => undefined);
+	});
 	const locked = $derived(targetsLocked(live));
 	const transcriptSource = $derived(
 		primary?.captionSource?.type === 'transcript' ? primary.captionSource : undefined

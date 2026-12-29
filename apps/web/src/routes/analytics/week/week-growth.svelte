@@ -1,6 +1,7 @@
 <!-- The network that gained most followers, and how the others did beside it. -->
 <script lang="ts">
 	import type { Week } from '@openpost/query-catalog';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { networkSwatch } from '#lib/network-colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -42,14 +43,18 @@
 								<span class="truncate">{getPlatformName(platform)}</span>
 							</span>
 							<span class="font-semibold tabular-nums">{formatSigned(gained)}</span>
-							<span class="rail" title={formatCount(followers)}>
-								{#if gained > 0}
-									<span
-										style:inline-size="{(gained / most) * 100}%"
-										style:background={networkSwatch(platform)}
-									></span>
-								{/if}
-							</span>
+							<Tip label={formatCount(followers)}>
+								{#snippet trigger(props)}
+									<span {...props} class="rail">
+										{#if gained > 0}
+											<span
+												style:inline-size="{(gained / most) * 100}%"
+												style:background={networkSwatch(platform)}
+											></span>
+										{/if}
+									</span>
+								{/snippet}
+							</Tip>
 						</li>
 					{/each}
 				</ul>

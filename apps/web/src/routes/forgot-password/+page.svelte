@@ -147,13 +147,7 @@
 						required
 					/>
 				</div>
-				<Button
-					type="submit"
-					variant="focal"
-					multiline
-					class="min-h-[var(--theme-control-height)] w-full gap-2 py-2 [@media(pointer:coarse)]:min-h-11"
-					disabled={loading}
-				>
+				<Button type="submit" variant="focal" multiline class="w-full" disabled={loading}>
 					{#if loading}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"

@@ -237,7 +237,6 @@
 					size="icon-sm"
 					class="shrink-0 text-muted-foreground"
 					aria-label={`${m.publication_view_on_platform({ platform })}: ${name}`}
-					title={m.publication_view_on_platform({ platform })}
 				>
 					<ThemeIcon role="external-link" class="size-4" />
 				</Button>

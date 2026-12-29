@@ -1,3 +1,4 @@
+import { loadBundledFontStylesheet } from '#lib/themes/bundled-fonts.ts';
 import type { FabricModule } from './fabric-types';
 import { imageEditorTextFontFamily, loadImageEditorTextFont } from './fonts';
 import type { ImageEditorTextValue } from './types';
@@ -28,6 +29,9 @@ export class TextFontLoader {
 		const { fonts } = document;
 		if (!fonts) return;
 		const family = imageEditorTextFontFamily(text);
+		if (!text.font_asset_id) {
+			await loadBundledFontStylesheet(family).catch(() => undefined);
+		}
 		const face = `${text.font_style ?? 'normal'} ${text.font_weight} 16px "${family}"`;
 		if (this.ready.has(face)) return;
 		try {

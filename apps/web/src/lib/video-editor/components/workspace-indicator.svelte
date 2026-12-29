@@ -52,7 +52,7 @@
 							<span class="truncate">{gate.workspaceName}</span>
 							<ThemeIcon
 								role="chevron-down"
-								class={`size-3.5 shrink-0 text-[var(--video-editor-muted)] transition-transform ${open ? 'rotate-180' : ''}`}
+								class={`size-3.5 shrink-0 text-[var(--video-editor-muted)] transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
 							/>
 						</Button>
 					{/snippet}

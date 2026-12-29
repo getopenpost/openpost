@@ -2,7 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isSubmitShortcut } from '#lib/inbox-triage.ts';
-	import { formatShortcut } from '#lib/shortcuts.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -107,7 +106,6 @@
 				size="icon"
 				class="shrink-0 [@media(pointer:coarse)]:size-11"
 				aria-label={sendLabel}
-				title="{sendLabel} {formatShortcut('mod+enter')}"
 				aria-keyshortcuts="Meta+Enter Control+Enter"
 				disabled={!canSend || sending}
 			>

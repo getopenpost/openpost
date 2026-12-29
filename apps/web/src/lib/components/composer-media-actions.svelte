@@ -96,7 +96,7 @@
 		{:else}
 			<span
 				class={[
-					'rounded px-0.5 text-[0.625rem] leading-4 font-semibold',
+					'rounded px-0.5 text-xs leading-4 font-semibold',
 					altTexts.get(mediaId) ? 'bg-current/10' : 'border border-current/50'
 				]}>{m.compose_alt_short()}</span
 			>

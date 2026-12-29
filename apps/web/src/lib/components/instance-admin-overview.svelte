@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import InstanceAdminTrend from '#lib/components/instance-admin-trend.svelte';
@@ -29,7 +29,10 @@
 	const overview = $derived(authorizationError ? null : (overviewQuery.data ?? null));
 	const overviewLoading = $derived(!authorizationError && overviewQuery.isPending);
 	const overviewError = $derived(
-		authorizationError || readQueryErrorMessage(overviewQuery.error) || ''
+		authorizationError ||
+			(overviewQuery.error
+				? toUserMessage(overviewQuery.error, m.settings_panel_load_failed())
+				: '')
 	);
 	const reportInitialLoad = registerSettingsInitialLoad(
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.instanceOverview
@@ -40,7 +43,7 @@
 		const cause = overviewQuery.error;
 		if (!(cause instanceof OpenPostQueryError) || (cause.status !== 401 && cause.status !== 403))
 			return;
-		authorizationError = cause.message;
+		authorizationError = toUserMessage(cause, m.settings_panel_load_failed());
 		queryClient.removeQueries({
 			queryKey: adminQueryKeys.overview(),
 			exact: true

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import AppToast from '#lib/components/app-toast.svelte';
 	import { page } from '$app/state';
 	import {
 		SocialPreviewPage,
@@ -14,6 +14,7 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { previewLabels } from '#lib/preview-labels.ts';
 	import { channelName } from '#lib/preview-window.ts';
+	import { loadBundledFontStylesheet } from '#lib/themes/bundled-fonts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type PreviewChannelMessage =
@@ -33,6 +34,16 @@
 			? m.preview_window_title({ platform: platformNames[model.platform] })
 			: m.compose_preview()
 	);
+	$effect(() => {
+		if (
+			model?.platform === 'youtube' ||
+			model?.platform === 'googlebusiness' ||
+			model?.platform === 'linkedin' ||
+			model?.platform === 'instagram'
+		) {
+			void loadBundledFontStylesheet('Roboto').catch(() => undefined);
+		}
+	});
 
 	onMount(() => {
 		const token = page.url.searchParams.get('token');
@@ -75,47 +86,52 @@
 		>
 	</StandaloneShell>
 {:else if model}
-	<div
-		class="flex flex-wrap items-center justify-between gap-3 border-b bg-background px-3 py-2 text-foreground"
-	>
-		<strong class="text-sm">{pageTitle}</strong>
-		<div class="flex flex-wrap items-center gap-3">
-			<SegmentedControl
-				label={m.preview_width()}
-				value={String(previewWidth ?? 'fit')}
-				options={[
-					{ value: 'fit', label: m.preview_fit() },
-					...[320, 390, 768, 1200].map((width) => ({ value: String(width), label: `${width}px` }))
-				]}
-				onchange={(value) => (previewWidth = value === 'fit' ? null : Number(value))}
-			/>
-			<SegmentedControl
-				label={m.common_appearance()}
-				value={scheme}
-				options={[
-					{ value: 'system', label: m.sidebar_appearance_system() },
-					{ value: 'light', label: m.sidebar_appearance_light() },
-					{ value: 'dark', label: m.common_dark() }
-				] as const}
-				onchange={(value) => (scheme = value)}
-			/>
+	<div class="flex min-h-dvh min-w-0 flex-col">
+		<div
+			class="flex flex-wrap items-center justify-between gap-3 border-b bg-background px-3 py-2 text-foreground"
+		>
+			<strong class="text-sm wrap-anywhere">{pageTitle}</strong>
+			<div class="flex min-w-0 flex-wrap items-center gap-3">
+				<SegmentedControl
+					label={m.preview_width()}
+					value={String(previewWidth ?? 'fit')}
+					options={[
+						{ value: 'fit', label: m.preview_fit() },
+						...[320, 390, 768, 1200].map((width) => ({ value: String(width), label: `${width}px` }))
+					]}
+					onchange={(value) => (previewWidth = value === 'fit' ? null : Number(value))}
+				/>
+				<SegmentedControl
+					label={m.common_appearance()}
+					value={scheme}
+					options={[
+						{ value: 'system', label: m.sidebar_appearance_system() },
+						{ value: 'light', label: m.sidebar_appearance_light() },
+						{ value: 'dark', label: m.common_dark() }
+					] as const}
+					onchange={(value) => (scheme = value)}
+				/>
+			</div>
 		</div>
-	</div>
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can focus this scroll region to pan a preview wider than the window.) -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can focus this scroll region to pan a preview wider than the window.) -->
 
-	<div class="preview-stage" tabindex="0" role="region" aria-label={m.compose_preview()}>
-		<div class="preview-frame" style:width={previewWidth ? `${previewWidth}px` : '100%'}>
-			<SocialPreviewPage {model} {scheme} labels={previewLabels()} />
+		<div
+			class="flex min-w-0 flex-auto overflow-auto bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+			tabindex="0"
+			role="region"
+			aria-label={m.compose_preview()}
+		>
+			<div class="mx-auto shrink-0" style:width={previewWidth ? `${previewWidth}px` : '100%'}>
+				<SocialPreviewPage {model} {scheme} labels={previewLabels()} />
+			</div>
 		</div>
 	</div>
 	{#if !connected}
-		<div class="preview-disconnected" role="status">
-			<ThemeIcon role="plugin" />
-			<span>
-				<strong>{m.preview_sync_stopped()}</strong>
-				<small>{m.preview_sync_stopped_body()}</small>
-			</span>
-		</div>
+		<AppToast
+			tone="warning"
+			message={m.preview_sync_stopped()}
+			description={m.preview_sync_stopped_body()}
+		/>
 	{/if}
 {:else}
 	<div role="status" aria-live="polite">
@@ -126,58 +142,3 @@
 		/>
 	</div>
 {/if}
-
-<style>
-	.preview-stage {
-		min-height: calc(100dvh - 3.5rem);
-		overflow: auto;
-		background: var(--muted);
-	}
-	.preview-stage:focus-visible {
-		outline: 2px solid var(--ring);
-		outline-offset: -2px;
-	}
-	.preview-frame {
-		margin-inline: auto;
-		min-height: calc(100dvh - 3.5rem);
-	}
-	.preview-disconnected {
-		position: fixed;
-		z-index: 100;
-		inset-inline-end: 1rem;
-		bottom: 1rem;
-		display: flex;
-		max-width: min(24rem, calc(100vw - 2rem));
-		align-items: center;
-		gap: 0.65rem;
-		border: 1px solid var(--border);
-		border-radius: var(--theme-radius-md);
-		background: var(--popover);
-		color: var(--popover-foreground);
-		box-shadow: var(--theme-shadow-popover);
-		padding: 0.75rem 0.85rem;
-		font-family: var(--theme-font-sans);
-	}
-
-	.preview-disconnected > :global(svg) {
-		width: 1.1rem;
-		height: 1.1rem;
-		flex: 0 0 auto;
-		color: var(--muted-foreground);
-	}
-
-	.preview-disconnected span {
-		display: grid;
-		gap: 0.1rem;
-	}
-
-	.preview-disconnected strong {
-		font-size: 0.875rem;
-	}
-
-	.preview-disconnected small {
-		color: var(--muted-foreground);
-		font-size: 0.8125rem;
-		line-height: 1.35;
-	}
-</style>

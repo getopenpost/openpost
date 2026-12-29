@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+import { setLocale } from '#lib/paraglide/runtime.js';
 import {
+	formatCount,
 	growthRefreshPlacement,
 	selectInitialAccount,
 	syncErrorKind,
@@ -61,4 +63,14 @@ it('keeps the first search in the empty state until recommendations have been ge
 	expect(growthRefreshPlacement('queued', 0)).toBe('toolbar');
 	expect(growthRefreshPlacement('ok', 0)).toBe('empty');
 	expect(growthRefreshPlacement('ok', 2)).toBe('toolbar');
+});
+
+it('formats counts using the active locale by default and honors an explicit locale override', () => {
+	try {
+		setLocale('de', { reload: false });
+		expect(formatCount(12345)).toBe(new Intl.NumberFormat('de-DE').format(12345));
+		expect(formatCount(12345, 'en-US')).toBe(new Intl.NumberFormat('en-US').format(12345));
+	} finally {
+		setLocale('en', { reload: false });
+	}
 });

@@ -5,6 +5,9 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import PageContainer from '#lib/components/page-container.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
+	import { Skeleton } from '@openpost/ui/components/skeleton';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { instantiateImageEditorTemplate } from '#lib/image-editor/api.ts';
@@ -29,6 +32,15 @@
 		imageEditorPublicTemplatesQueryOptions<WebImageEditorQueryData>(imageEditorQueryAPI)
 	);
 	const templates = $derived<ImageEditorTemplate[]>(starters.data ?? []);
+
+	let previewAttempt = $state(0);
+	const preview = new OnDemand(
+		() => import('#lib/image-editor/components/template-preview.svelte'),
+		() => {
+			void previewAttempt;
+			return templates.length > 0;
+		}
+	);
 
 	let starting = $state('');
 	async function startTemplate(template: ImageEditorTemplate): Promise<void> {
@@ -66,14 +78,20 @@
 </svelte:head>
 
 {#snippet templatePicture(template: ImageEditorTemplate)}
-	{#await import('#lib/image-editor/components/template-preview.svelte') then { default: TemplatePreview }}
-		<TemplatePreview
+	{#if preview.component}
+		<preview.component
 			document={template.document}
 			label={imageEditorTemplateName(template)}
 			compact
 			cached
 		/>
-	{/await}
+	{:else if preview.failed}
+		<span class="grid size-full place-items-center bg-muted text-muted-foreground">
+			<ThemeIcon role="image" class="size-6" />
+		</span>
+	{:else}
+		<Skeleton class="size-full" />
+	{/if}
 {/snippet}
 
 {#snippet startFromTemplate()}
@@ -91,7 +109,7 @@
 							onclick={() => void startTemplate(template)}
 						>
 							<span
-								class="relative block aspect-4/3 overflow-hidden rounded-lg after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-foreground/8 after:transition-shadow after:ring-inset group-hover:after:ring-foreground/25"
+								class="relative block aspect-4/3 overflow-hidden rounded-lg after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-foreground/8 after:ring-inset group-hover:after:ring-foreground/25 motion-safe:after:transition-shadow"
 								aria-hidden="true"
 							>
 								{@render templatePicture(template)}
@@ -145,6 +163,15 @@
 			{/each}
 		</ul>
 
+		{#if preview.failed && !preview.component && templates.length > 0}
+			<InlineNotice tone="error" message={m.preview_load_failed()}>
+				{#snippet actions()}
+					<Button variant="outline" size="sm" onclick={() => previewAttempt++}>
+						{m.common_retry()}
+					</Button>
+				{/snippet}
+			</InlineNotice>
+		{/if}
 		{#if workspaceID}
 			{#key workspaceID}
 				<RecentWork workspaceId={workspaceID} empty={startFromTemplate} />

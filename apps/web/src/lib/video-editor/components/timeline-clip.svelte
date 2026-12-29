@@ -2,7 +2,10 @@
 	import { tick, untrack } from 'svelte';
 	import type { TimelineWaveformRenderData } from './timeline-media-tiles.svelte';
 	import { TIMELINE_WAVEFORM_HEIGHT } from '#lib/video-editor/timeline/waveform-render-window.ts';
-	import { canvasThemeVersion } from '#lib/video-editor/timeline/canvas-theme.ts';
+	import {
+		canvasThemeVersion,
+		resolveWaveformColor
+	} from '#lib/video-editor/timeline/canvas-theme.ts';
 
 	const CLIP_FILLS = new Set([
 		'video',
@@ -14,18 +17,6 @@
 		'adjustment',
 		'composition'
 	]);
-
-	let cachedWaveformColor = '';
-	let cachedWaveformTheme = -1;
-
-	function resolveWaveformColor(node: HTMLElement): string {
-		const theme = canvasThemeVersion();
-		if (cachedWaveformColor && cachedWaveformTheme === theme) return cachedWaveformColor;
-		const value = getComputedStyle(node).getPropertyValue('--video-editor-clip-label').trim();
-		cachedWaveformColor = value || '#ffffff';
-		cachedWaveformTheme = theme;
-		return cachedWaveformColor;
-	}
 
 	function drawWaveformCanvas(
 		canvas: HTMLCanvasElement,

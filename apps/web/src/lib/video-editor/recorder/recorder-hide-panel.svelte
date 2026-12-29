@@ -73,6 +73,7 @@
 	let areas = $state<HideArea[]>([]);
 	let selectedId = $state<string | null>(null);
 	let drawing = $state(false);
+	let activePointer: { id: number; target: HTMLButtonElement } | null = null;
 	let startPt = $state<{ x: number; y: number } | null>(null);
 	let endPt = $state<{ x: number; y: number } | null>(null);
 	let exporting = $state(false);
@@ -265,6 +266,20 @@
 		};
 	});
 
+	function resetDrawing(): void {
+		const pointer = activePointer;
+		activePointer = null;
+		drawing = false;
+		startPt = null;
+		endPt = null;
+		if (pointer?.target.hasPointerCapture(pointer.id))
+			pointer.target.releasePointerCapture(pointer.id);
+	}
+
+	function cancelPointer(event: PointerEvent): void {
+		if (event.pointerId === activePointer?.id) resetDrawing();
+	}
+
 	function addBox(box: NormalizedBox): void {
 		// Leave start/end unset so newly drawn areas cover the whole recording by default.
 		const created: HideArea = {
@@ -278,9 +293,7 @@
 		};
 		areas = [...areas, created];
 		selectedId = created.id;
-		drawing = false;
-		startPt = null;
-		endPt = null;
+		resetDrawing();
 	}
 
 	function patchArea(id: string, patch: Partial<HideArea>): void {
@@ -425,22 +438,21 @@
 	}
 
 	onDestroy(() => {
+		if (activePointer) resetDrawing();
 		stopFrameLoop();
 		abortController?.abort();
 	});
 
 	function onkeydown(event: KeyboardEvent): void {
 		if (event.key === 'Escape' && drawing) {
-			drawing = false;
-			startPt = null;
-			endPt = null;
+			resetDrawing();
 			event.preventDefault();
 			event.stopPropagation();
 		}
 	}
 </script>
 
-<svelte:window onkeydowncapture={onkeydown} />
+<svelte:window onkeydowncapture={onkeydown} onblur={resetDrawing} />
 
 <div
 	class="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3"
@@ -496,17 +508,23 @@
 				aria-label={m.motion_hide_draw_hint()}
 				onpointerdown={(event) => {
 					event.stopPropagation();
+					if (event.button !== 0 || activePointer) return;
+					event.currentTarget.setPointerCapture(event.pointerId);
+					activePointer = { id: event.pointerId, target: event.currentTarget };
 					measureStage();
 					const pt = pointerToUnit(event);
 					startPt = pt;
 					endPt = pt;
 				}}
 				onpointermove={(event) => {
-					if (!startPt) return;
+					if (event.pointerId !== activePointer?.id) return;
+					if (event.pointerType === 'mouse' && event.buttons === 0) return resetDrawing();
 					endPt = pointerToUnit(event);
 				}}
-				onpointerup={() => {
-					if (!startPt) return;
+				onpointercancel={cancelPointer}
+				onlostpointercapture={cancelPointer}
+				onpointerup={(event) => {
+					if (event.pointerId !== activePointer?.id || !startPt) return;
 					addBox(
 						draftBox ?? {
 							x: clamp01(startPt.x - 0.1),
@@ -517,7 +535,8 @@
 					);
 				}}
 				onclick={(event) => {
-					if (event.detail === 0) addBox({ x: 0.35, y: 0.35, width: 0.3, height: 0.3 });
+					if (event.detail === 0 && !activePointer)
+						addBox({ x: 0.35, y: 0.35, width: 0.3, height: 0.3 });
 				}}
 			>
 				{#if draftBox && draftStyle}
@@ -544,7 +563,8 @@
 				variant={drawing ? 'secondary' : 'outline'}
 				disabled={exporting}
 				onclick={() => {
-					drawing = !drawing;
+					if (drawing) resetDrawing();
+					else drawing = true;
 				}}
 			>
 				{m.motion_follow_draw_box()}

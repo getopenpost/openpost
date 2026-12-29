@@ -66,21 +66,39 @@
 			? toUserMessage(settingsQuery.error, m.notifications_queue_load_failed())
 			: ''
 	);
-	const dirty = $derived(
-		JSON.stringify({ lowRunwayEnabled, queueEmptiedEnabled, runwayDays }) !== savedSnapshot
-	);
+	const dirty = $derived(currentSnapshot() !== savedSnapshot);
 	const runwayValid = $derived(Number.isInteger(runwayDays) && runwayDays >= 1 && runwayDays <= 30);
 
-	onDestroy(() => clearTimeout(saveTimer));
+	onDestroy(() => {
+		// Leaving right after a change still saves it. While a save is in flight the timer keeps
+		// waiting for it, so the newer edits go last.
+		if (!saving) flushPendingSave();
+	});
+
+	function currentSnapshot() {
+		return JSON.stringify({ lowRunwayEnabled, queueEmptiedEnabled, runwayDays });
+	}
 
 	// Reminders save on their own shortly after each change.
 	function scheduleSave() {
 		clearTimeout(saveTimer);
+		saveTimer = undefined;
 		if (emailAvailable !== true) return;
 		saveTimer = setTimeout(() => {
+			// After the panel is left, the page may already show another workspace.
+			if (workspaceID !== mutationWorkspaceID) return;
 			if (saving) scheduleSave();
-			else if (dirty && runwayValid) void (autosave ? autosave.track(save()) : save());
+			else flushPendingSave();
 		}, 400);
+	}
+
+	// Compares directly instead of reading `dirty`, which stops updating once the panel is left.
+	function flushPendingSave() {
+		if (saveTimer === undefined) return;
+		clearTimeout(saveTimer);
+		saveTimer = undefined;
+		if (savedSnapshot && currentSnapshot() !== savedSnapshot && runwayValid)
+			void (autosave ? autosave.track(save()) : save());
 	}
 	const reportInitialLoad = registerSettingsInitialLoad(
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.queueReminders
@@ -91,6 +109,8 @@
 		const nextWorkspaceID = workspaceID;
 		if (nextWorkspaceID === mutationWorkspaceID) return;
 		untrack(() => {
+			// These edits belong to the workspace being left.
+			flushPendingSave();
 			mutationWorkspaceID = nextWorkspaceID;
 			viewRevision += 1;
 			saving = false;
@@ -110,13 +130,13 @@
 		lowRunwayEnabled = settings.low_runway_enabled;
 		queueEmptiedEnabled = settings.queue_emptied_enabled;
 		runwayDays = settings.runway_days;
-		savedSnapshot = JSON.stringify({ lowRunwayEnabled, queueEmptiedEnabled, runwayDays });
+		savedSnapshot = currentSnapshot();
 	}
 
 	async function save() {
 		const sequence = ++saveSequence;
 		const revision = viewRevision;
-		const targetWorkspaceID = workspaceID;
+		const targetWorkspaceID = mutationWorkspaceID;
 		const session = captureQueryMutationSession();
 		saving = true;
 		try {
@@ -155,8 +175,7 @@
 				runwayDays: data.runway_days
 			});
 			// Keep edits made while this request was in flight; they save next.
-			if (sent === JSON.stringify({ lowRunwayEnabled, queueEmptiedEnabled, runwayDays }))
-				applySettings(data);
+			if (sent === currentSnapshot()) applySettings(data);
 			else {
 				appliedSettings = data;
 				savedSnapshot = sent;
@@ -203,8 +222,8 @@
 			<p class="text-sm text-muted-foreground">{m.notifications_queue_inactive()}</p>
 		{/if}
 
-		<div class="divide-y rounded-lg border text-sm font-medium">
-			<div class="px-4">
+		<div class="divide-y">
+			<div>
 				<SettingSwitch
 					id="queue-low-runway"
 					label={m.notifications_queue_low_runway()}
@@ -216,7 +235,7 @@
 				{#if lowRunwayEnabled && emailAvailable === true}
 					<div class="pb-4">
 						<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-							<label class="font-normal" for="queue-runway-days">
+							<label class="text-sm" for="queue-runway-days">
 								{m.notifications_queue_runway_days()}
 							</label>
 							<Input
@@ -233,7 +252,7 @@
 						</div>
 						<FieldFeedback
 							id="queue-runway-days-help"
-							class="font-normal data-[visible=true]:mt-2"
+							class="data-[visible=true]:mt-2"
 							error={runwayValid ? '' : m.notifications_queue_runway_range()}
 							touched={true}
 						/>
@@ -243,7 +262,7 @@
 			<SettingSwitch
 				id="queue-emptied"
 				label={m.notifications_queue_emptied()}
-				class="min-h-14 px-4 py-2"
+				class="min-h-14 py-2"
 				bind:checked={queueEmptiedEnabled}
 				disabled={emailAvailable !== true}
 				onCheckedChange={scheduleSave}

@@ -1,5 +1,6 @@
 /* What the actions need from the browser: measured text, loaded fonts and rendered pixels. */
 import { openPostDesignFonts } from '#lib/design-fonts.ts';
+import { loadBundledFontStylesheets } from '#lib/themes/bundled-fonts.ts';
 import { hasRegisteredImageEditorTextFont, imageEditorTextFontFamily } from '../fonts';
 import { measureImageEditorText } from '../text-layout';
 import { withImageEditorScaledPageCanvas } from '../static-renderer';
@@ -17,6 +18,9 @@ export async function loadImageTextMeasurer(
 	>[]
 ): Promise<TextMeasurer> {
 	const fabric = await import('fabric');
+	await loadBundledFontStylesheets(
+		texts.filter((text) => !text.font_asset_id).map((text) => imageEditorTextFontFamily(text))
+	).catch(() => undefined);
 	const faces = new Set(
 		texts.map(
 			(text) =>

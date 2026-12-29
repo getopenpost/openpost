@@ -316,10 +316,10 @@
 		</p>
 	{:else if session}
 		<div class="space-y-5">
-			<div class="rounded-md border bg-muted/30 p-4">
-				<div class="text-base font-semibold wrap-anywhere">{session.client_name}</div>
+			<div class="rounded-md bg-muted/50 px-3 py-2.5 wrap-anywhere">
+				<bdi class="block text-ui-start text-sm font-medium">{session.client_name}</bdi>
 				{#if session.client_version || session.client_os}
-					<p class="mt-1 text-sm wrap-anywhere text-muted-foreground">
+					<p class="mt-0.5 text-xs text-muted-foreground">
 						{[session.client_version, systemName(session.client_os ?? '')]
 							.filter(Boolean)
 							.join(' · ')}
@@ -328,14 +328,16 @@
 			</div>
 
 			<div class="space-y-2">
-				<Label>{m.common_requested_access()}</Label>
-				<div class="flex flex-wrap gap-2">
+				<h2 id="requested-access" class="text-sm font-medium">{m.common_requested_access()}</h2>
+				<ul class="flex flex-wrap gap-2" aria-labelledby="requested-access">
 					{#each scopes as scope (scope)}
-						<Badge>{scope}</Badge>
+						<li class="min-w-0">
+							<Badge class="max-w-full wrap-anywhere whitespace-normal">{scope}</Badge>
+						</li>
 					{:else}
-						<Badge>{m.cli_authorize_default_scope()}</Badge>
+						<li><Badge>{m.cli_authorize_default_scope()}</Badge></li>
 					{/each}
-				</div>
+				</ul>
 			</div>
 
 			<div class="space-y-2">
@@ -351,16 +353,24 @@
 					onValueChange={(value) => (selectedWorkspaceID = value === '__all__' ? '' : value)}
 				>
 					<Select.Trigger id="cli-workspace-scope" class="w-full">
-						{selectedWorkspaceLabel}
+						<bdi class="min-w-0 truncate text-ui-start">{selectedWorkspaceLabel}</bdi>
 					</Select.Trigger>
 					<Select.Content>
 						{#each dependencies.workspace.workspaces as workspace (workspace.id)}
-							<Select.Item value={workspace.id}>{workspace.name}</Select.Item>
+							<Select.Item
+								value={workspace.id}
+								class="transition-colors duration-[160ms] ease-out motion-reduce:transition-none"
+								><bdi class="wrap-anywhere">{workspace.name}</bdi></Select.Item
+							>
 						{/each}
-						<Select.Item value="__all__">{m.common_all_workspaces()}</Select.Item>
+						<Select.Item
+							value="__all__"
+							class="transition-colors duration-[160ms] ease-out motion-reduce:transition-none"
+							>{m.common_all_workspaces()}</Select.Item
+						>
 					</Select.Content>
 				</Select.Root>
-				<p class="text-sm leading-6 text-muted-foreground">
+				<p class="text-sm/5 text-muted-foreground">
 					{selectedWorkspaceID
 						? m.cli_authorize_current_workspace_description()
 						: m.cli_authorize_all_workspaces_description()}

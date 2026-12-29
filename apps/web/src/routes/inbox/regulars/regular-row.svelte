@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Regular } from '@openpost/query-catalog';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatFullTimestamp } from '#lib/relative-time.ts';
@@ -41,12 +42,18 @@
 				>
 				<span class="sr-only">{getPlatformName(regular.platform)}</span>
 				{#if regular.last_at}
-					<time
-						datetime={regular.last_at}
-						title={formatFullTimestamp(regular.last_at)}
-						class="shrink-0 text-xs text-muted-foreground tabular-nums"
-						>{compactTime(regular.last_at, now)}</time
-					>
+					{@const time = regular.last_at}
+					<Tip label={formatFullTimestamp(time)}>
+						{#snippet trigger(props)}
+							<time
+								{...props}
+								tabindex="-1"
+								datetime={time}
+								class="shrink-0 text-xs text-muted-foreground tabular-nums"
+								>{compactTime(time, now)}</time
+							>
+						{/snippet}
+					</Tip>
 				{/if}
 			</span>
 			<span class="mt-0.5 flex items-start gap-2 text-xs leading-5 text-muted-foreground">

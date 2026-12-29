@@ -5,7 +5,9 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { getPlatformName } from '#lib/utils.ts';
-	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import ItemList from '#lib/components/item-list.svelte';
+	import ItemRow from '#lib/components/item-row.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -127,7 +129,7 @@
 
 <svelte:window onhashchange={openNewLink} />
 <svelte:head>
-	<title>{m.common_connect_an_account()} · OpenPost</title>
+	<title>{m.common_connect_an_account()} · {m.common_openpost()}</title>
 	<meta name="robots" content="noindex,nofollow" />
 	<meta name="referrer" content="no-referrer" />
 </svelte:head>
@@ -160,34 +162,38 @@
 				>
 			{/if}
 			{#if preview}
-				<div class="grid gap-2">
+				<ul class="divide-y divide-border/70">
 					{#each preview.platforms ?? [] as platform (platform)}
-						<Button
-							class="justify-start"
-							variant="outline"
-							disabled={busy}
-							onclick={() => void start(platform)}
-							><PlatformIcon {platform} class="size-5" />{getPlatformName(platform)}</Button
-						>
+						<li class="py-1">
+							<Button
+								class="w-full justify-start gap-3 text-start transition-colors duration-[160ms] ease-out focus-visible:bg-muted motion-reduce:transition-none"
+								variant="ghost"
+								multiline
+								disabled={busy}
+								onclick={() => void start(platform)}
+							>
+								<PlatformIcon {platform} class="size-5" />
+								<span class="min-w-0 flex-1 wrap-anywhere">{getPlatformName(platform)}</span>
+								<ThemeIcon role="chevron-right" class="size-4 text-muted-foreground" />
+							</Button>
+						</li>
 					{/each}
-				</div>
-				<p class="text-center text-sm text-muted-foreground">
+				</ul>
+				<p class="text-center text-xs text-muted-foreground tabular-nums">
 					{m.settings_expires()}
 					{formatDateTime(preview.expires_at)}
 				</p>
 			{:else if review}
-				<ul class="divide-y rounded-lg border px-3">
+				{@const platform = review.platform}
+				<ItemList>
 					{#each review.accounts ?? [] as account}
-						<li class="flex items-center gap-3 py-3">
-							<PlatformIcon platform={review.platform} class="size-5 shrink-0" />
-							<div class="min-w-0">
-								<strong class="block text-sm break-words" dir="auto">{account}</strong><span
-									class="text-sm text-muted-foreground">{getPlatformName(review.platform)}</span
-								>
-							</div>
-						</li>
+						<ItemRow>
+							{#snippet leading()}<PlatformIcon {platform} class="size-5" />{/snippet}
+							{#snippet title()}<bdi class="text-ui-start wrap-anywhere">{account}</bdi>{/snippet}
+							{#snippet detail()}{getPlatformName(platform)}{/snippet}
+						</ItemRow>
 					{/each}
-				</ul>
+				</ItemList>
 				<p class="text-sm leading-6 break-words">
 					{m.accounts_links_review({ workspace: review.workspace_name })}
 				</p>
@@ -199,7 +205,8 @@
 					>
 					<Button
 						variant="focal"
-						class="gap-2 max-sm:order-first"
+						multiline
+						class="max-sm:order-first"
 						disabled={busy}
 						onclick={() => void confirm()}
 					>

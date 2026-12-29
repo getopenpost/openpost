@@ -827,7 +827,7 @@
 
 		<!-- Handles container: density-controlled -->
 		<div
-			class="pointer-events-none absolute inset-0 z-[60] transition-opacity duration-150 {densityVisibilityClass}"
+			class="pointer-events-none absolute inset-0 z-[60] transition-opacity duration-150 motion-reduce:transition-none {densityVisibilityClass}"
 			data-fade-handles-container
 			hidden={!canInteract && !isAnyEditing}
 		>
@@ -844,7 +844,7 @@
 				bind:this={fadeInHandle}
 				type="button"
 				role="slider"
-				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeInPercent <=
+				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none motion-reduce:transition-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeInPercent <=
 				0
 					? 'translate-x-0'
 					: '-translate-x-1/2'} {densityPointerClass} opacity-100"
@@ -893,7 +893,7 @@
 				bind:this={fadeOutHandle}
 				type="button"
 				role="slider"
-				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeOutLeft >=
+				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none motion-reduce:transition-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeOutLeft >=
 				100
 					? '-translate-x-full'
 					: '-translate-x-1/2'} {densityPointerClass} opacity-100"
@@ -943,7 +943,7 @@
 					bind:this={curveInHandle}
 					type="button"
 					role="slider"
-					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
+					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none motion-reduce:transition-none {densityPointerClass} {curveEditing ===
 						'in' || hoveredCurve === 'in'
 						? 'opacity-100'
 						: 'opacity-0 group-hover/timeline-item:opacity-100'}"
@@ -995,7 +995,7 @@
 					bind:this={curveOutHandle}
 					type="button"
 					role="slider"
-					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
+					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none motion-reduce:transition-none {densityPointerClass} {curveEditing ===
 						'out' || hoveredCurve === 'out'
 						? 'opacity-100'
 						: 'opacity-0 group-hover/timeline-item:opacity-100'}"

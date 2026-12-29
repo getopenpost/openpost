@@ -30,6 +30,7 @@
 	import GrowthProfileCard from '#lib/components/growth-profile-card.svelte';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { Button } from '@openpost/ui/components/button';
+	import { Label } from '@openpost/ui/components/label';
 	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
@@ -593,7 +594,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.grow_find_people()} · {appBranding.profile.display_name}</title>
+	<title>{m.grow_find_people()} · {appBranding.title(m.common_openpost())}</title>
 </svelte:head>
 
 <PageContainer
@@ -619,11 +620,11 @@
 						platform={selectedAccount.platform}
 						avatarUrl={selectedAccount.account_avatar_url}
 						size="sm"
-						class="max-w-xs min-w-40 flex-1 text-sm"
+						class="max-w-xs min-w-[min(10rem,100%)] flex-1 text-sm"
 					/>
 				{:else}
-					<label for="grow-account-select" class="text-sm font-medium">{m.grow_for_label()}</label>
-					<div class="max-w-xs min-w-40 flex-1">
+					<Label for="grow-account-select" class="text-sm font-medium">{m.grow_for_label()}</Label>
+					<div class="max-w-xs min-w-[min(10rem,100%)] flex-1">
 						<Select.Root
 							type="single"
 							value={selectedAccountID ?? ''}
@@ -651,7 +652,10 @@
 							</Select.Trigger>
 							<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
 								{#each eligible as acc (acc.id)}
-									<Select.Item value={acc.id} class="min-h-12 py-2">
+									<Select.Item
+										value={acc.id}
+										class="transition-colors duration-[160ms] ease-out motion-reduce:transition-none"
+									>
 										<SocialAccountIdentity
 											name={accountName(acc)}
 											platform={acc.platform}
@@ -786,12 +790,12 @@
 
 		{#if showGrid}
 			<section
-				class="rounded-lg border bg-muted/20 p-3"
+				class="min-w-0 border-b border-border/70 pb-4"
 				aria-label={m.grow_controls_label()}
 				data-testid="grow-controls"
 			>
-				<div class="flex items-center justify-between gap-3">
-					<p class="text-sm font-medium tabular-nums" data-testid="grow-result-count">
+				<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+					<p class="text-sm font-medium wrap-anywhere tabular-nums" data-testid="grow-result-count">
 						{resultCountText}
 					</p>
 					{#if controlsActive && !filterEmpty}
@@ -802,9 +806,9 @@
 				</div>
 				<div class="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
 					<div class="min-w-0 space-y-1.5">
-						<label for="grow-view-select" class="text-xs font-medium text-muted-foreground">
+						<Label for="grow-view-select" class="text-muted-foreground">
 							{m.grow_view_label()}
-						</label>
+						</Label>
 						<Select.Root
 							type="single"
 							value={growthView}
@@ -830,9 +834,9 @@
 					</div>
 
 					<div class="min-w-0 space-y-1.5 sm:order-3">
-						<label for="grow-mutuals-select" class="text-xs font-medium text-muted-foreground">
+						<Label for="grow-mutuals-select" class="text-muted-foreground">
 							{m.grow_mutuals_label()}
-						</label>
+						</Label>
 						<Select.Root
 							type="single"
 							value={String(minimumMutuals)}
@@ -863,9 +867,9 @@
 					</div>
 
 					<div class="min-w-0 space-y-1.5 min-[360px]:col-span-2 sm:order-2 sm:col-span-1">
-						<label for="grow-sort-select" class="text-xs font-medium text-muted-foreground">
+						<Label for="grow-sort-select" class="text-muted-foreground">
 							{m.common_sort_by()}
-						</label>
+						</Label>
 						<Select.Root
 							type="single"
 							value={growthSort}

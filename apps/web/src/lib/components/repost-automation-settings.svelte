@@ -22,6 +22,7 @@
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
@@ -151,7 +152,7 @@
 			applySettings(data);
 		} catch (cause) {
 			if (id !== workspaceID) return;
-			loadError = cause instanceof Error ? cause.message : m.repost_load_failed();
+			loadError = toUserMessage(cause, m.repost_load_failed());
 		} finally {
 			if (id === workspaceID) loading = false;
 		}
@@ -195,7 +196,7 @@
 				}
 			});
 			settleQueryMutationSession(view.session, response);
-			if (error || !data) throw new Error(error?.detail || m.repost_save_failed());
+			if (error || !data) throw apiProblem({ error, response });
 			if (data.workspace_id !== view.workspaceID) throw new Error(m.repost_save_failed());
 			await reconcileQueryMutation(queryClient, view.session, {
 				cancel: [
@@ -213,7 +214,7 @@
 			showToast(m.repost_saved(), 'success');
 		} catch (cause) {
 			if (!repostMutationViewIsCurrent(view)) return;
-			saveError = cause instanceof Error ? cause.message : m.repost_save_failed();
+			saveError = toUserMessage(cause, m.repost_save_failed());
 		} finally {
 			if (view.sequence === mutationSequence) saving = false;
 		}
@@ -316,7 +317,10 @@
 			settleQueryMutationSession(view.session, response);
 			if (error) {
 				if (!repostMutationViewIsCurrent(view)) return { ok: false };
-				return { ok: false, message: error.detail || m.repost_revoke_failed() };
+				return {
+					ok: false,
+					message: toUserMessage(apiProblem({ error, response }), m.repost_revoke_failed())
+				};
 			}
 			const queryKey = schedulingQueryKeys.repostAutomation(view.workspaceID);
 			const reconciled = await reconcileQueryMutation(queryClient, view.session, {
@@ -332,7 +336,7 @@
 			if (!repostMutationViewIsCurrent(view)) return { ok: false };
 			return {
 				ok: false,
-				message: cause instanceof Error ? cause.message : m.repost_revoke_failed()
+				message: toUserMessage(cause, m.repost_revoke_failed())
 			};
 		}
 	}

@@ -25,7 +25,7 @@
 
 <!-- Dim only when a render takes noticeably long, so typing never flickers. -->
 <div
-	class="relative shrink-0 overflow-hidden ring-1 ring-border transition-opacity duration-150"
+	class="relative shrink-0 overflow-hidden ring-1 ring-border transition-opacity duration-150 motion-reduce:transition-none"
 	class:opacity-70={pending}
 	class:delay-300={pending}
 	style:width="{TEMPLATE_WIDTH}px"

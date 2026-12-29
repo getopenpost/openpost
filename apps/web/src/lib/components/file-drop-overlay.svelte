@@ -6,7 +6,7 @@
 </script>
 
 <div
-	class="pointer-events-none fixed inset-0 z-50 flex animate-in items-center justify-center bg-background/80 p-6 duration-150 fade-in-0"
+	class="pointer-events-none fixed inset-0 z-50 flex animate-in items-center justify-center bg-background/80 p-6 duration-150 fade-in-0 motion-reduce:animate-none"
 	aria-hidden="true"
 	data-testid="file-drop-overlay"
 >

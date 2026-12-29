@@ -1,5 +1,6 @@
 <script lang="ts">
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import RemoveMark from '#lib/components/remove-mark.svelte';
 	import type { ComposerWorkspaceSwitchState } from '#lib/composer/session.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Dialog from '@openpost/ui/components/dialog';
@@ -17,29 +18,36 @@
 	}
 
 	// Asks whether to save, discard, or keep editing before the Workspace changes.
-	let { state, editMode, onStay, onDiscard, onSave }: Props = $props();
+	let { state: request, editMode, onStay, onDiscard, onSave }: Props = $props();
+	let armed = $state(false);
+	$effect(() => {
+		if (!request) armed = false;
+	});
 
 	const actionClass =
 		'min-h-[var(--theme-control-height)] max-w-full py-1.5 [@media(pointer:coarse)]:min-h-11';
 </script>
 
 <Dialog.Root
-	open={state !== null}
+	open={request !== null}
 	onOpenChange={(open) => {
-		if (!open && state && !state.intent) onStay();
+		if (!open && request && !request.intent) onStay();
 	}}
 >
 	<Dialog.Content class="wrap-anywhere sm:max-w-lg" data-testid="composer-workspace-switch-dialog">
-		<Dialog.Header>
-			<Dialog.Title>{m.compose_workspace_switch_title()}</Dialog.Title>
-			<Dialog.Description>
-				{m.compose_workspace_switch_body({
-					workspace: state?.toWorkspaceName ?? ''
-				})}
-			</Dialog.Description>
-		</Dialog.Header>
-		{#if state?.error}
-			<InlineNotice tone="error" message={state.error} />
+		<div class="flex gap-4 max-sm:flex-col">
+			<RemoveMark kind="stop" {armed} pending={request?.intent === 'discard'} />
+			<Dialog.Header class="min-w-0 flex-1 pe-8">
+				<Dialog.Title>{m.compose_workspace_switch_title()}</Dialog.Title>
+				<Dialog.Description>
+					{m.compose_workspace_switch_body({
+						workspace: request?.toWorkspaceName ?? ''
+					})}
+				</Dialog.Description>
+			</Dialog.Header>
+		</div>
+		{#if request?.error}
+			<InlineNotice tone="error" message={request.error} />
 		{/if}
 		<Dialog.Footer>
 			<Button
@@ -48,7 +56,7 @@
 				type="button"
 				variant="outline"
 				onclick={onStay}
-				disabled={Boolean(state?.intent)}
+				disabled={Boolean(request?.intent)}
 			>
 				{m.compose_workspace_switch_stay()}
 			</Button>
@@ -58,7 +66,11 @@
 				type="button"
 				variant="destructive"
 				onclick={onDiscard}
-				disabled={Boolean(state?.intent)}
+				onpointerenter={() => (armed = true)}
+				onpointerleave={() => (armed = false)}
+				onfocus={() => (armed = true)}
+				onblur={() => (armed = false)}
+				disabled={Boolean(request?.intent)}
 			>
 				{m.compose_workspace_switch_discard()}
 			</Button>
@@ -67,10 +79,10 @@
 				class={actionClass}
 				type="button"
 				onclick={onSave}
-				disabled={Boolean(state?.intent)}
-				aria-busy={state?.intent === 'save'}
+				disabled={Boolean(request?.intent)}
+				aria-busy={request?.intent === 'save'}
 			>
-				{#if state?.intent === 'save'}
+				{#if request?.intent === 'save'}
 					<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 				{/if}
 				{editMode ? m.common_save_changes() : m.common_save_draft()}

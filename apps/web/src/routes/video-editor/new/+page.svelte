@@ -218,7 +218,7 @@
 		{:else if choosingFiles && !busy}
 			<section
 				class={[
-					'flex w-full max-w-lg flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-10 text-center transition-colors',
+					'flex w-full max-w-lg flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-10 text-center transition-colors motion-reduce:transition-none',
 					dragging
 						? 'border-[var(--video-editor-accent)] bg-[var(--video-editor-accent-faint)]'
 						: 'border-[var(--video-editor-border)]'

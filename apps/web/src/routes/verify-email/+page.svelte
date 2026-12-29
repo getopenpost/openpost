@@ -188,7 +188,7 @@
 					spellcheck={false}
 					dir="ltr"
 					pattern={'[0-9]{6}'}
-					class="ps-[calc(0.75rem+0.25em)] text-center font-mono text-lg tracking-[0.25em] [@media(pointer:coarse)]:text-lg"
+					class="ps-[calc(0.75rem+0.25em)] text-center font-mono tracking-[0.25em]"
 					disabled={isVerifying || isResending}
 					required
 				/>
@@ -198,7 +198,7 @@
 				type="submit"
 				variant="focal"
 				multiline
-				class="min-h-[var(--theme-control-height)] w-full gap-2 py-2 [@media(pointer:coarse)]:min-h-11"
+				class="w-full"
 				disabled={!canVerify || isVerifying || isResending}
 			>
 				{#if isVerifying}
@@ -214,7 +214,7 @@
 			type="button"
 			variant="link"
 			multiline
-			class="mt-2 w-full gap-2 py-2 disabled:bg-transparent"
+			class="mt-2 w-full disabled:bg-transparent"
 			disabled={isResending || isVerifying || resendSeconds > 0}
 			onclick={() => void resend()}
 		>
@@ -228,12 +228,7 @@
 			{/if}
 		</Button>
 
-		<Button
-			variant="ghost"
-			multiline
-			href={resolve('login')}
-			class="w-full py-2 text-muted-foreground"
-		>
+		<Button variant="ghost" multiline href={resolve('login')} class="w-full text-muted-foreground">
 			{m.auth_verify_email_back_to_login()}
 		</Button>
 	{/if}

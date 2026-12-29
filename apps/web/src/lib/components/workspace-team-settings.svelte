@@ -30,6 +30,7 @@
 		removeWorkspaceQueriesAfterAccessLoss,
 		workspaceSettingsQueryAPI
 	} from '#lib/query/workspace-settings.ts';
+	import { personInitials } from '#lib/workspace-initials.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { runScopedMutation, throwIfProblem } from '#lib/query/run-mutation.ts';
@@ -125,13 +126,6 @@
 	);
 	function isLastActiveAdmin(member: TeamMember) {
 		return member.role === 'admin' && member.status === 'active' && activeAdminCount <= 1;
-	}
-	function initials(value: string) {
-		const parts = value
-			.replace(/@.*/, '')
-			.split(/[\s._-]+/)
-			.filter(Boolean);
-		return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase();
 	}
 	const draftDirty = $derived(Boolean(inviteEmail.trim()) || inviteRole !== 'editor');
 	const normalizedSearch = $derived(search.trim().toLocaleLowerCase());
@@ -769,7 +763,7 @@
 	<Avatar.Root class="size-9 shrink-0">
 		{#if member.avatar_url}<Avatar.Image src={member.avatar_url} alt="" />{/if}
 		<Avatar.Fallback class="bg-muted text-xs font-medium text-muted-foreground">
-			{initials(member.display_name || member.email)}
+			{personInitials(member.display_name || member.email)}
 		</Avatar.Fallback>
 	</Avatar.Root>
 	<div class="min-w-0 flex-1">

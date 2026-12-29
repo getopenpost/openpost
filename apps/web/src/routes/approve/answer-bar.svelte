@@ -4,6 +4,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LinkAnswer } from './review-link.ts';
@@ -80,9 +81,7 @@
 	<form class="grid gap-3" onsubmit={submit} onkeydown={keys}>
 		{#if answering === 'changes_requested'}
 			<div class="grid gap-1.5">
-				<label for={`${uid}-note`} class="text-sm font-medium"
-					>{m.feedback_idea_placeholder()}</label
-				>
+				<Label for={`${uid}-note`} class="text-sm">{m.feedback_idea_placeholder()}</Label>
 				<Textarea
 					id={`${uid}-note`}
 					bind:ref={noteField}
@@ -97,7 +96,7 @@
 		{/if}
 		{#if needsName}
 			<div class="grid gap-1.5">
-				<label for={`${uid}-name`} class="text-sm font-medium">{m.settings_your_name()}</label>
+				<Label for={`${uid}-name`} class="text-sm">{m.settings_your_name()}</Label>
 				<Input
 					id={`${uid}-name`}
 					bind:ref={nameField}
@@ -113,7 +112,7 @@
 				</p>
 			</div>
 		{/if}
-		<div class="flex justify-end gap-2">
+		<div class="flex flex-wrap justify-end gap-2">
 			<Button type="button" variant="ghost" onclick={cancel} disabled={busy}
 				>{m.common_cancel()}</Button
 			>
@@ -128,12 +127,16 @@
 	</form>
 {:else}
 	<div class="flex flex-wrap gap-2">
-		<Button class="flex-1" onclick={() => void choose('approved')} disabled={busy}
-			>{approveLabel}</Button
+		<Button
+			multiline
+			class="max-w-full flex-1 wrap-anywhere"
+			onclick={() => void choose('approved')}
+			disabled={busy}>{approveLabel}</Button
 		>
 		{#if canAsk}
 			<Button
-				class="flex-1"
+				multiline
+				class="max-w-full flex-1 wrap-anywhere"
 				variant="outline"
 				onclick={() => void choose('changes_requested')}
 				disabled={busy}>{m.review_ask_change()}</Button
@@ -143,12 +146,8 @@
 	{#if name}
 		<p class="flex min-w-0 items-center justify-center gap-2 text-xs text-muted-foreground">
 			<bdi class="min-w-0 truncate">{m.approve_answering_as({ name })}</bdi>
-			<Button
-				variant="link"
-				size="sm"
-				class="h-auto min-h-6 p-0 text-xs"
-				onclick={() => void rename()}
-				disabled={busy}>{m.common_edit()}</Button
+			<Button variant="link" size="xs" onclick={() => void rename()} disabled={busy}
+				>{m.common_edit()}</Button
 			>
 		</p>
 	{/if}

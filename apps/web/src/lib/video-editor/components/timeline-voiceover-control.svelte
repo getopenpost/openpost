@@ -159,7 +159,8 @@
 						aria-valuenow={meterWidth}
 					>
 						<div
-							class="h-full rounded-full transition-[width] duration-75 {meterWidth > 85
+							class="h-full rounded-full transition-[width] duration-75 motion-reduce:transition-none {meterWidth >
+							85
 								? 'bg-[var(--video-editor-danger)]'
 								: 'bg-[var(--video-editor-accent-strong)]'}"
 							style:width={`${meterWidth}%`}

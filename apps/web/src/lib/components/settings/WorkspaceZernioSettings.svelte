@@ -56,18 +56,12 @@
 	</InlineNotice>
 {:else if admin}
 	<SectionHeader
-		class="rounded-xl border bg-background p-4"
 		headingLevel={3}
 		title={m.accounts_zernio_for_workspace({ workspace: workspace.name })}
 		description={m.accounts_zernio_description()}
 	>
 		{#snippet actions()}
-			<Button
-				variant="outline"
-				size="sm"
-				class="min-h-9 [@media(pointer:coarse)]:min-h-11"
-				onclick={() => (editor = auth.captureIdentity())}
-			>
+			<Button variant="outline" size="sm" onclick={() => (editor = auth.captureIdentity())}>
 				<ZernioMark />
 				{admin.zernio_configured || admin.zernio_server_key
 					? m.accounts_zernio_connect_manage()

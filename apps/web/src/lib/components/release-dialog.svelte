@@ -116,11 +116,12 @@
 								<li dir="auto" class="wrap-anywhere">
 									<span id={itemId}>{item.text}</span>
 									{#if item.demo}
-										<button
-											type="button"
+										<Button
+											variant="link"
+											size="xs"
 											aria-expanded={expanded}
 											aria-describedby={itemId}
-											class="inline-flex min-h-6 items-center gap-1 rounded-sm align-middle text-xs font-medium text-action-focal hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+											class="-my-1 px-0 align-middle [@media(pointer:coarse)]:my-0"
 											onclick={() => {
 												failed = false;
 												activeDemo = expanded ? undefined : itemId;
@@ -133,7 +134,7 @@
 												<ProtectedIcon icon="play" class="size-3.5" />
 												{m.release_play_demo()}
 											{/if}
-										</button>
+										</Button>
 										{#if expanded}
 											{#if failed}
 												<p role="status" class="mt-1 text-sm">

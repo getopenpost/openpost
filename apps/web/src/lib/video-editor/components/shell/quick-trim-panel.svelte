@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import '#lib/components/editor-density/editor-density.css';
 	import { Button } from '@openpost/ui/components/button';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
@@ -58,10 +59,11 @@
 
 <aside
 	id="video-editor-quick-trim-panel"
-	class="relative flex min-h-0 w-full min-w-0 flex-1 flex-col border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] lg:col-start-1 lg:row-start-1 lg:h-auto lg:border-e lg:border-b-0 {layout.leftFullColumn
+	class="editor-density relative flex min-h-0 w-full min-w-0 flex-1 flex-col border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] lg:col-start-1 lg:row-start-1 lg:h-auto lg:border-e lg:border-b-0 {layout.leftFullColumn
 		? 'lg:row-span-2'
 		: 'lg:row-span-1'}"
 	aria-labelledby="video-editor-quick-trim-title"
+	data-density="editor"
 	data-quick-trim-panel
 >
 	<header

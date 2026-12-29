@@ -11,6 +11,7 @@
 	import type { Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatFullTimestamp } from '#lib/relative-time.ts';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { compactTime } from './inbox-shared.svelte.ts';
 
@@ -124,7 +125,11 @@
 					]}
 				>
 					{#if time}
-						<time datetime={time} title={formatFullTimestamp(time)}>{compactTime(time, now)}</time>
+						<Tip label={formatFullTimestamp(time)}>
+							{#snippet trigger(props)}
+								<time {...props} datetime={time}>{compactTime(time, now)}</time>
+							{/snippet}
+						</Tip>
 					{/if}
 					{#if time && status}<span aria-hidden="true">·</span>{/if}
 					{#if status}<span role="status">{status}</span>{/if}

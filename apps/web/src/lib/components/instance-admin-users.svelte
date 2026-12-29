@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { toUserMessage } from '#lib/errors.ts';
-	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import {
@@ -130,7 +129,10 @@
 	const usersLoading = $derived(
 		!authorizationError && (usersQuery.isFetching || usersQuery.isPending)
 	);
-	const usersError = $derived(authorizationError || readQueryErrorMessage(usersQuery.error) || '');
+	const usersError = $derived(
+		authorizationError ||
+			(usersQuery.error ? toUserMessage(usersQuery.error, m.settings_panel_load_failed()) : '')
+	);
 	const reportInitialLoad = registerSettingsInitialLoad(
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.instanceUsers
 	);
@@ -301,7 +303,7 @@
 		const cause = usersQuery.error;
 		if (!(cause instanceof OpenPostQueryError) || (cause.status !== 401 && cause.status !== 403))
 			return;
-		authorizationError = cause.message;
+		authorizationError = toUserMessage(cause, m.settings_panel_load_failed());
 		impersonationRequestSequence += 1;
 		handleImpersonationDialogOpenChange(false);
 		queryClient.removeQueries({ queryKey: adminQueryKeys.usersRoot() });

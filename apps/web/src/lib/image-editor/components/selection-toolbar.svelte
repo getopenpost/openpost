@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import { Button } from '@openpost/ui/components/button';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
@@ -99,16 +100,22 @@
 {/snippet}
 
 {#snippet command(id: ImageEditorCommandID)}
-	<Button
-		variant="ghost"
-		size="xs"
-		class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:h-11"
-		disabled={!commands?.enabled(id)}
-		title={commands?.disabledReason(id) || undefined}
-		onclick={() => commands?.execute(id)}
-	>
-		{commands?.label(id)}
-	</Button>
+	{@const reason = commands?.disabledReason(id)}
+	<Tip label={reason ?? ''} disabled={!reason} side="top">
+		{#snippet trigger(props)}
+			<span {...props} class="inline-flex shrink-0">
+				<Button
+					variant="ghost"
+					size="xs"
+					class="h-8 px-2 [@media(pointer:coarse)]:h-11"
+					disabled={!commands?.enabled(id)}
+					onclick={() => commands?.execute(id)}
+				>
+					{commands?.label(id)}
+				</Button>
+			</span>
+		{/snippet}
+	</Tip>
 {/snippet}
 
 {#if editor.canEdit && layers.length > 0 && position}

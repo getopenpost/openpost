@@ -72,10 +72,7 @@
 	let emailAddress = $state('');
 	let digestTime = $state('09:00');
 	let digestTimezone = $state('UTC');
-	const dirty = $derived(
-		JSON.stringify({ preferences, digest_time: digestTime, digest_timezone: digestTimezone }) !==
-			savedSnapshot
-	);
+	const dirty = $derived(currentSnapshot() !== savedSnapshot);
 	const preferencesQuery = createQuery(
 		() => notificationPreferencesQueryOptions(notificationQueryAPI),
 		() => queryClient
@@ -107,7 +104,28 @@
 		});
 	});
 
-	onDestroy(() => clearTimeout(saveTimer));
+	onDestroy(() => {
+		// Leaving right after a change still saves it. While a save is in flight the timer keeps
+		// waiting for it, so the newer edits go last.
+		if (saveTimer === undefined || saving) return;
+		clearTimeout(saveTimer);
+		savePending();
+	});
+
+	function currentSnapshot() {
+		return JSON.stringify({
+			preferences,
+			digest_time: digestTime,
+			digest_timezone: digestTimezone
+		});
+	}
+
+	// Compares directly instead of reading `dirty`, which stops updating once the panel is left.
+	function savePending() {
+		saveTimer = undefined;
+		if (currentSnapshot() !== savedSnapshot && digestTime)
+			void (autosave ? autosave.track(save()) : save());
+	}
 
 	// Preferences save on their own shortly after each change, so a run of
 	// clicks becomes one request.
@@ -115,7 +133,7 @@
 		clearTimeout(saveTimer);
 		saveTimer = setTimeout(() => {
 			if (saving) scheduleSave();
-			else if (dirty && digestTime) void (autosave ? autosave.track(save()) : save());
+			else savePending();
 		}, 400);
 	}
 
@@ -234,11 +252,7 @@
 			});
 			if (!reconciled || !saveViewIsCurrent(view)) return;
 			// Keep edits made while this request was in flight; they save next.
-			if (
-				JSON.stringify(body) ===
-				JSON.stringify({ preferences, digest_time: digestTime, digest_timezone: digestTimezone })
-			)
-				applyPreferences(data);
+			if (JSON.stringify(body) === currentSnapshot()) applyPreferences(data);
 			else {
 				savedSnapshot = JSON.stringify(body);
 				scheduleSave();

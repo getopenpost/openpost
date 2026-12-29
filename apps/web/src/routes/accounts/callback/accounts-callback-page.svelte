@@ -10,6 +10,7 @@
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { Button } from '@openpost/ui/components/button';
+	import { Label } from '@openpost/ui/components/label';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -211,13 +212,11 @@
 >
 	{#if viewState === 'selection'}
 		<form class="space-y-5" onsubmit={(event) => event.preventDefault()}>
-			{#snippet optionCard(option: SelectionOption, multiple: boolean)}
-				<label
+			{#snippet optionRow(option: SelectionOption, multiple: boolean)}
+				<Label
 					class={[
-						'flex min-w-0 cursor-pointer gap-3 rounded-md border p-4 transition-colors',
-						isSelected(option.id)
-							? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-							: 'border-border hover:bg-muted/40'
+						'min-w-0 cursor-pointer items-start gap-3 rounded-md px-2 py-3 text-sm/5 font-normal transition-colors duration-[160ms] ease-out focus-within:bg-muted motion-reduce:transition-none',
+						isSelected(option.id) ? 'bg-primary/10' : 'hover:bg-muted/60'
 					]}
 				>
 					{#if multiple}
@@ -239,30 +238,30 @@
 							size="lg"
 						/>
 						{#if option.description}
-							<span class="block ps-[3.25rem] text-sm text-muted-foreground"
+							<span class="block ps-[3.25rem] text-xs wrap-anywhere text-muted-foreground"
 								>{option.description}</span
 							>
 						{/if}
 					</span>
-				</label>
+				</Label>
 			{/snippet}
 
-			<fieldset class="min-w-0 space-y-3" disabled={submitting}>
+			<fieldset class="min-w-0 space-y-1" disabled={submitting}>
 				<legend class="sr-only">{m.accounts_callback_available({ platform: platformName })}</legend>
 				{#if allowsMultiple}
 					{#each options as option (option.id)}
-						{@render optionCard(option, true)}
+						{@render optionRow(option, true)}
 					{/each}
 				{:else}
 					<RadioGroup.Root
-						class="grid-cols-[minmax(0,1fr)]"
+						class="grid-cols-[minmax(0,1fr)] gap-1"
 						bind:value={selectedId}
 						name="selection_id"
 						required
 						disabled={submitting}
 					>
 						{#each options as option (option.id)}
-							{@render optionCard(option, false)}
+							{@render optionRow(option, false)}
 						{/each}
 					</RadioGroup.Root>
 				{/if}
@@ -278,6 +277,7 @@
 				>
 				<Button
 					variant="focal"
+					multiline
 					onclick={completeSelection}
 					disabled={submitting || selectedCount === 0}
 				>

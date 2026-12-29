@@ -13,6 +13,7 @@
 	import Editor from '#lib/workflows/editor.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
@@ -44,8 +45,9 @@
 			startInRuns={page.url.searchParams.get('view') === 'runs'}
 		/>{/key}
 {:else}<PageContainer title={m.nav_automations()} loading={loading && !error}
-		>{#if error}<InlineNotice tone="error" message={String(error)} />{/if}<Button
-			variant="outline"
-			href="/workflows">{m.workflows_back()}</Button
+		>{#if error}<InlineNotice
+				tone="error"
+				message={toUserMessage(error, m.workflows_load_failed())}
+			/>{/if}<Button variant="outline" href="/workflows">{m.workflows_back()}</Button
 		></PageContainer
 	>{/if}

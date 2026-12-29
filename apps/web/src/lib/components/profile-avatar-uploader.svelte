@@ -309,9 +309,10 @@
 					</div>
 				</div>
 			{:else}
-				<button
-					type="button"
-					class="flex min-h-52 w-full flex-col items-center justify-center rounded-xl border border-dashed bg-muted/15 px-5 text-center hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring"
+				<Button
+					variant="ghost"
+					multiline
+					class="min-h-52 w-full flex-col gap-0 rounded-xl border-dashed border-border px-5 text-center font-normal"
 					onclick={() => fileInput?.click()}
 				>
 					<span
@@ -320,7 +321,7 @@
 					>
 					<span class="font-medium">{m.avatar_upload_title()}</span>
 					<span class="mt-1 text-sm text-muted-foreground">{m.avatar_upload_limits()}</span>
-				</button>
+				</Button>
 			{/if}
 			<Input
 				bind:ref={fileInput}

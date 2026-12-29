@@ -3,6 +3,7 @@
 	import { getPlatformName } from '#lib/utils.ts';
 	import { formatFullTimestamp } from '#lib/relative-time.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ReviewStars from './review-stars.svelte';
 	import { swipeRow, type SwipeSide } from './swipe-row.svelte.ts';
@@ -102,11 +103,17 @@
 					dir="auto">{name}</span
 				>
 				<span class="sr-only">{getPlatformName(platform)}</span>
-				<time
-					datetime={time}
-					title={formatFullTimestamp(time)}
-					class="shrink-0 text-xs text-muted-foreground tabular-nums">{compactTime(time, now)}</time
-				>
+				<Tip label={formatFullTimestamp(time)}>
+					{#snippet trigger(props)}
+						<time
+							{...props}
+							tabindex="-1"
+							datetime={time}
+							class="shrink-0 text-xs text-muted-foreground tabular-nums"
+							>{compactTime(time, now)}</time
+						>
+					{/snippet}
+				</Tip>
 			</span>
 			<span class="mt-0.5 flex items-start gap-2">
 				<span

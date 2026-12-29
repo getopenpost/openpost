@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { loadBundledFontStylesheet } from '#lib/themes/bundled-fonts.ts';
 	import { selectedClipPosterUrl } from './gallery/selected-clip-poster';
 
 	let {
@@ -23,6 +24,12 @@
 
 	let backdrop = $state<string | null>(null);
 	let request = 0;
+
+	$effect(() => {
+		if (kind === 'quote') {
+			void loadBundledFontStylesheet('Playfair Display Variable').catch(() => undefined);
+		}
+	});
 
 	$effect(() => {
 		if (!active) {

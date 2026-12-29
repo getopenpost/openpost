@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as Panel from '@openpost/ui/components/panel';
@@ -12,6 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClicks, linksRemaining } from '#lib/tracked-links/format.ts';
 	import { emptyUTM } from '#lib/tracked-links/utm.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import {
 		linksAreClickable,
 		taggedDestination,
@@ -77,6 +78,17 @@
 	const remaining = $derived(linksRemaining(tracking.library ?? undefined));
 	const taggedPreview = $derived(chosenRows[0] ? taggedDestination(chosenRows[0].url, utm) : '');
 
+	// The composer keeps the ticked links and accounts. What someone typed here lives only in this panel.
+	const changes = getOptionalUnsavedChanges();
+	const changesKey = `composer-links-${uid}`;
+	const dirty = $derived([campaign, ...Object.values(utm)].some((value) => value.trim()));
+	$effect(() => changes?.set(changesKey, dirty, m.links_unsaved_new()));
+	onDestroy(() => changes?.clear(changesKey));
+	function mayClose() {
+		if (tracking.busy) return false;
+		return dirty && changes ? changes.confirmDiscard('navigation', changesKey) : true;
+	}
+
 	/** One entry per short URL, with every account that uses it. */
 	function trackedIn(row: LinkRow) {
 		const groups: { link: ComposerTrackedLink; links: ComposerTrackedLink[]; names: string[] }[] =
@@ -119,6 +131,7 @@
 
 <Panel.Root
 	open={target !== null}
+	onBeforeClose={mayClose}
 	onOpenChange={(open) => {
 		if (!open) tracking.dialog = null;
 	}}
@@ -388,11 +401,13 @@
 				<InlineNotice class="basis-full" tone="error" size="compact" message={tracking.error} />
 			{/if}
 			{#if restored}
-				<Button
-					bind:ref={doneButton}
-					variant={count ? 'outline' : 'default'}
-					onclick={() => (tracking.dialog = null)}>{m.common_done()}</Button
-				>
+				<Panel.Close>
+					{#snippet child({ props })}
+						<Button {...props} bind:ref={doneButton} variant={count ? 'outline' : 'default'}
+							>{m.common_done()}</Button
+						>
+					{/snippet}
+				</Panel.Close>
 			{/if}
 			{#if openRows.length > 0 && tracking.domains.length > 0 && accounts.length > 0 && (count > 0 || !restored)}
 				<Button disabled={disabled || tracking.busy || count === 0} onclick={() => void track()}>

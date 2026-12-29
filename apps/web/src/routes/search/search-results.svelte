@@ -159,7 +159,7 @@
 		{ value: 'best', label: m.grow_sort_best_match() },
 		{ value: 'newest', label: m.common_newest() }
 	];
-	const selectClass = 'h-9 w-auto max-w-44 shrink-0 text-sm [@media(pointer:coarse)]:h-11';
+	const selectClass = 'w-auto max-w-44 shrink-0';
 
 	let container = $state<HTMLElement | null>(null);
 	const field = () => container?.querySelector<HTMLInputElement>('input[type="search"]');
@@ -199,7 +199,7 @@
 </script>
 
 <svelte:head>
-	<title>{asked || m.common_search()} · {appBranding.profile.display_name}</title>
+	<title>{asked || m.common_search()} · {appBranding.title(m.common_openpost())}</title>
 </svelte:head>
 
 {#snippet rows(results: readonly Finding[])}
@@ -221,7 +221,6 @@
 					choose({ text: '' });
 					field()?.focus();
 				}}
-				class="[&_input]:h-11 [&_input]:text-base"
 			/>
 			<div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
 				<div class="hidden lg:block">
@@ -325,7 +324,6 @@
 									<Button
 										variant="ghost"
 										size="sm"
-										class="[@media(pointer:coarse)]:min-h-11"
 										aria-describedby={`search-${group.kind}`}
 										onclick={() => choose({ kind: group.kind })}
 										>{m.search_all_of_kind({

@@ -8,6 +8,7 @@
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
 	import { Button } from '@openpost/ui/components/button';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -45,11 +46,16 @@
 </script>
 
 {#snippet when(value: string)}
-	<time
-		datetime={value}
-		title={formatFullTimestamp(value)}
-		class="shrink-0 text-xs text-muted-foreground tabular-nums">{compactTime(value, now)}</time
-	>
+	<Tip label={formatFullTimestamp(value)}>
+		{#snippet trigger(props)}
+			<time
+				{...props}
+				tabindex="-1"
+				datetime={value}
+				class="shrink-0 text-xs text-muted-foreground tabular-nums">{compactTime(value, now)}</time
+			>
+		{/snippet}
+	</Tip>
 {/snippet}
 
 {#snippet ours(text: string | undefined, at: string | undefined)}

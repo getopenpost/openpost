@@ -37,7 +37,6 @@
 			variant="ghost"
 			size="icon-sm"
 			aria-label={label}
-			title={label}
 			onclick={() => (open = true)}><ThemeIcon role="image-add" class="size-3.5" /></Button
 		>{:else}
 		<Button

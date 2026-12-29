@@ -263,6 +263,9 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
+		.motion-tile {
+			transition: none;
+		}
 		.motion-tile .card {
 			animation: none !important;
 		}

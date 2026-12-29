@@ -223,13 +223,14 @@
 			<ul class="flex max-h-96 min-w-0 flex-wrap content-start gap-2 overflow-y-auto border-t pt-4">
 				{#each tags as tag (tag.id)}
 					<li class="tag" aria-current={editing?.id === tag.id ? 'true' : undefined}>
-						<button
-							type="button"
-							class="flex min-w-0 items-center gap-2 rounded-s-full ps-3 pe-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+						<Button
+							variant="ghost"
+							size="sm"
+							multiline
+							class="min-w-0 shrink justify-start gap-2 rounded-s-full rounded-e-md ps-3 pe-1 text-start"
 							disabled={saving}
 							onclick={(event) => edit(tag, event.currentTarget)}
 							aria-label={`${m.common_rename()} ${tag.name}`}
-							title={m.common_rename()}
 						>
 							<span class="text-sm font-medium wrap-anywhere" dir="auto">
 								{editing?.id === tag.id ? editing.name || tag.name : tag.name}
@@ -239,16 +240,17 @@
 									{m.media_tag_assets({ count: tag.item_count })}
 								</span>
 							{/if}
-						</button>
-						<button
-							type="button"
-							class="grid w-8 shrink-0 place-items-center rounded-e-full text-muted-foreground outline-none hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(pointer:coarse)]:w-11"
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							class="self-center rounded-full text-muted-foreground hover:text-destructive"
 							disabled={saving}
 							onclick={() => requestDelete(tag)}
 							aria-label={m.templates_delete_named({ name: tag.name })}
 						>
-							<ThemeIcon role="close" class="size-3.5" />
-						</button>
+							<ThemeIcon role="close" />
+						</Button>
 					</li>
 				{/each}
 				{#if ghost}

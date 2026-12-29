@@ -22,6 +22,8 @@
 	import { authConfigurationQueryOptions } from '@openpost/query-catalog';
 	import { authQueryAPI } from '#lib/query/auth.ts';
 
+	const legalLinkClass =
+		'rounded-sm font-medium text-action-link underline-offset-4 transition-colors duration-[160ms] ease-out hover:text-action-link-hover hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none';
 	let acceptedLegal = $state(false);
 	let loading = $state(false);
 	let error = $state('');
@@ -119,32 +121,34 @@
 	{/if}
 
 	<form onsubmit={submit} class="space-y-4" data-replay-words>
-		<div class="flex items-start gap-3 rounded-md border p-3">
+		<Label
+			for="legal-acceptance"
+			class="cursor-pointer items-start gap-3 rounded-md px-2 py-3 text-sm/5 font-normal transition-colors duration-[160ms] ease-out focus-within:bg-muted hover:bg-muted/60 motion-reduce:transition-none"
+		>
 			<Checkbox id="legal-acceptance" bind:checked={acceptedLegal} required />
-			<Label for="legal-acceptance" class="block min-w-0 flex-1 text-sm leading-5 font-normal">
+			<span class="min-w-0 flex-1 wrap-anywhere">
 				{m.auth_register_legal_prefix()}
 				<a
 					href={authConfiguration?.terms_url}
 					target="_blank"
 					rel="noreferrer"
-					class="font-medium text-primary underline-offset-4 hover:underline"
-					>{m.public_home_terms()}</a
+					class={legalLinkClass}>{m.public_home_terms()}</a
 				>
 				{m.auth_register_legal_join()}
 				<a
 					href={authConfiguration?.privacy_url}
 					target="_blank"
 					rel="noreferrer"
-					class="font-medium text-primary underline-offset-4 hover:underline"
-					>{m.public_home_privacy()}</a
+					class={legalLinkClass}>{m.public_home_privacy()}</a
 				>.
-			</Label>
-		</div>
+			</span>
+		</Label>
 
 		<Button
 			type="submit"
 			variant="focal"
-			class="w-full gap-2"
+			multiline
+			class="w-full"
 			disabled={loading || configurationLoading || !authConfiguration?.legal_acceptance_required}
 		>
 			{#if loading}<ProtectedIcon

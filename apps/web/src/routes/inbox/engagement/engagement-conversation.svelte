@@ -154,7 +154,6 @@
 			aria-label={followUp ? m.engagement_follow_up_clear() : m.engagement_follow_up_flag()}
 			aria-keyshortcuts="f"
 			aria-pressed={followUp}
-			title={followUp ? m.engagement_follow_up_clear() : m.engagement_follow_up_flag()}
 			disabled={paused || !canEdit}
 			data-testid={`engagement-follow-up-${item.id}`}
 			onclick={(event) => {

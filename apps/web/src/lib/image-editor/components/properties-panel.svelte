@@ -193,6 +193,13 @@
 		editor.updateTransform(layer.id, { [key]: value });
 	}
 
+	$effect(() => {
+		if (transformOpen)
+			return () => {
+				editor.opacityPreview = null;
+			};
+	});
+
 	function updateSelectedOpacityPercent(percent: number): void {
 		const result = editor.updateSelectedOpacity(percent / 100);
 		applicationFeedback = partialApplicationMessage(result);
@@ -794,7 +801,7 @@
 											</span>
 											<ThemeIcon
 												role="chevron-down"
-												class="size-3.5 transition-transform data-[open=true]:rotate-180"
+												class="size-3.5 transition-transform data-[open=true]:rotate-180 motion-reduce:transition-none"
 												data-open={cropOpen}
 											/>
 										</button>
@@ -872,7 +879,7 @@
 											<span class="min-w-0 flex-1">{m.image_editor_adjustments()}</span>
 											<ThemeIcon
 												role="chevron-down"
-												class={`size-3.5 transition-transform ${adjustmentsOpen ? 'rotate-180' : ''}`}
+												class={`size-3.5 transition-transform motion-reduce:transition-none ${adjustmentsOpen ? 'rotate-180' : ''}`}
 											/>
 										</button>
 									{/snippet}
@@ -942,7 +949,7 @@
 								{/if}
 								<ThemeIcon
 									role="chevron-down"
-									class={`size-3.5 text-muted-foreground transition-transform ${transformOpen ? 'rotate-180' : ''}`}
+									class={`size-3.5 text-muted-foreground transition-transform motion-reduce:transition-none ${transformOpen ? 'rotate-180' : ''}`}
 								/>
 							</button>
 						{/snippet}
@@ -1004,12 +1011,15 @@
 									valueWidth="calc(4rem - 1ch)"
 									label={mixedOpacity.mixed
 										? m.image_editor_opacity_mixed()
-										: m.image_editor_opacity({ value: Math.round(layer.opacity * 100) })}
-									value={layer.opacity * 100}
+										: m.image_editor_opacity({
+												value: Math.round((editor.opacityPreview ?? layer.opacity) * 100)
+											})}
+									value={(editor.opacityPreview ?? layer.opacity) * 100}
 									precision={0}
 									suffix="%"
 									disabled={!editor.canEdit || selectionLocked}
-									onValueChange={updateSelectedOpacityPercent}
+									onValueChange={(percent) => (editor.opacityPreview = percent / 100)}
+									onValueCancel={() => (editor.opacityPreview = null)}
 									onValueCommit={updateSelectedOpacityPercent}
 								/>
 							</ControlRow>
@@ -1030,7 +1040,7 @@
 								</span>
 								<ThemeIcon
 									role="chevron-down"
-									class={`size-3.5 text-muted-foreground transition-transform ${layerActionsOpen ? 'rotate-180' : ''}`}
+									class={`size-3.5 text-muted-foreground transition-transform motion-reduce:transition-none ${layerActionsOpen ? 'rotate-180' : ''}`}
 								/>
 							</button>
 						{/snippet}

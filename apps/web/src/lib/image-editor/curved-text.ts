@@ -1,6 +1,7 @@
 import type { IText, Path } from 'fabric';
 import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 import { registeredEditorFontSources } from '#lib/editor-fonts.ts';
+import { loadBundledFontStylesheet } from '#lib/themes/bundled-fonts.ts';
 import { imageEditorTextFontFamily, loadImageEditorTextFont } from './fonts';
 import { textGraphemes, textRunStyleAt } from './text-runs';
 import type { ImageEditorTextValue } from './types';
@@ -41,6 +42,7 @@ async function fontCSS(text: ImageEditorTextValue): Promise<string> {
 		const source = getAuthenticatedMediaURL(`/media/${encodeURIComponent(text.font_asset_id)}`);
 		return `@font-face{font-family:${JSON.stringify(family)};src:url("${await embeddedFont(source)}");font-weight:${text.font_weight};font-style:${text.font_style}}`;
 	}
+	await loadBundledFontStylesheet(family).catch(() => undefined);
 	const registered = await Promise.all(
 		registeredEditorFontSources(family).map(
 			async (face) =>

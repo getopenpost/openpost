@@ -31,6 +31,9 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
+	const choiceClass =
+		'min-h-11 min-w-0 cursor-pointer rounded-md px-2 py-2 text-sm/5 font-normal wrap-anywhere hover:bg-muted/60 focus-within:bg-muted transition-colors duration-[160ms] ease-out motion-reduce:transition-none';
+
 	interface AuthorizationAuthState {
 		user: { id: string } | null;
 		isLoading: boolean;
@@ -403,24 +406,26 @@
 		</div>
 	{:else}
 		<div class="space-y-5">
-			<div class="rounded-md border bg-muted/30 p-4">
-				<div class="text-base font-semibold">{clientLabel}</div>
+			<div class="rounded-md bg-muted/50 px-3 py-2.5 wrap-anywhere">
+				<bdi class="block text-ui-start text-sm font-medium">{clientLabel}</bdi>
 				{#if redirectHost}
-					<p class="mt-1 text-sm text-muted-foreground">
+					<p class="mt-0.5 text-xs text-muted-foreground">
 						{m.oauth_authorize_redirects_to({ host: redirectHost })}
 					</p>
 				{/if}
 			</div>
 
 			<div class="space-y-2">
-				<p class="text-sm font-medium">{m.common_requested_access()}</p>
-				<div class="flex flex-wrap gap-2">
+				<h2 id="requested-access" class="text-sm font-medium">{m.common_requested_access()}</h2>
+				<ul class="flex flex-wrap gap-2" aria-labelledby="requested-access">
 					{#each scopes as scope (scope)}
-						<Badge>{scope}</Badge>
+						<li class="min-w-0">
+							<Badge class="max-w-full wrap-anywhere whitespace-normal">{scope}</Badge>
+						</li>
 					{:else}
-						<Badge>mcp:full</Badge>
+						<li><Badge>mcp:full</Badge></li>
 					{/each}
-				</div>
+				</ul>
 			</div>
 
 			<InlineNotice
@@ -435,11 +440,11 @@
 			/>
 
 			{#if isExternalApplication}
-				<div class="space-y-3">
-					<div class="flex items-center justify-between gap-3">
+				<div class="min-w-0 divide-y divide-border/70">
+					<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-2">
 						<p class="text-sm font-medium">{m.common_workspace_access()}</p>
 						{#if eligibleWorkspaces.length > 1}
-							<Label class="flex min-h-11 items-center gap-2 text-sm font-normal">
+							<Label class={choiceClass}>
 								<Checkbox
 									checked={eligibleWorkspaces.length > 0 &&
 										selectedWorkspaceIDs.length === eligibleWorkspaces.length}
@@ -450,16 +455,16 @@
 						{/if}
 					</div>
 					{#each eligibleWorkspaces as workspace (workspace.id)}
-						<div class="rounded-md border p-3">
-							<Label class="-my-3 flex min-h-11 items-center gap-3 font-medium">
+						<div class="min-w-0 py-1">
+							<Label class={[choiceClass, 'font-medium']}>
 								<Checkbox
 									checked={selectedWorkspaceIDs.includes(workspace.id)}
 									onCheckedChange={() => toggleWorkspace(workspace.id)}
 								/>
-								<span class="min-w-0 truncate" dir="auto">{workspace.name}</span>
+								<bdi class="min-w-0 text-ui-start">{workspace.name}</bdi>
 							</Label>
 							{#if selectedWorkspaceIDs.includes(workspace.id)}
-								<div class="mt-3 border-t ps-7 pt-1">
+								<div class="min-w-0 ps-6">
 									{#if accountLoadingByWorkspace[workspace.id]}
 										<ProtectedIcon
 											icon="loading"
@@ -480,7 +485,7 @@
 											{/snippet}
 										</InlineNotice>
 									{/if}
-									<Label class="flex min-h-11 items-center gap-2 text-sm font-normal">
+									<Label class={choiceClass}>
 										<Checkbox
 											checked={allCurrentAccounts[workspace.id] === true}
 											onCheckedChange={(checked) =>
@@ -490,7 +495,7 @@
 									</Label>
 									{#if !allCurrentAccounts[workspace.id]}
 										{#each accountsByWorkspace[workspace.id] ?? [] as account (account.id)}
-											<Label class="flex min-h-11 items-center gap-2 text-sm font-normal">
+											<Label class={choiceClass}>
 												<Checkbox
 													checked={(selectedAccountIDs[workspace.id] ?? []).includes(account.id)}
 													onCheckedChange={() => toggleAccount(workspace.id, account.id)}
@@ -501,12 +506,16 @@
 													avatarUrl={account.account_avatar_url}
 													size="sm"
 												/>
-												<span class="min-w-0 truncate" dir="auto"
-													>{account.account_username || getPlatformName(account.platform)}</span
-												>
-												<span class="shrink-0 text-muted-foreground"
-													>{getPlatformName(account.platform)}</span
-												>
+												<span class="grid min-w-0 gap-0.5">
+													<bdi class="text-ui-start"
+														>{account.account_username || getPlatformName(account.platform)}</bdi
+													>
+													{#if account.account_username}
+														<span class="text-xs text-muted-foreground"
+															>{getPlatformName(account.platform)}</span
+														>
+													{/if}
+												</span>
 											</Label>
 										{/each}
 									{/if}
@@ -519,17 +528,22 @@
 				</div>
 			{:else}
 				<div class="space-y-2">
-					<p class="text-sm font-medium">{m.common_workspace_access()}</p>
+					<Label for="oauth-workspace-scope">{m.common_workspace_access()}</Label>
 					<Select.Root
 						type="single"
 						value={oauthWorkspaceScope}
 						onValueChange={(value) => value && (oauthWorkspaceScope = value)}
 					>
-						<Select.Trigger class="w-full">{selectedOAuthWorkspaceScope.label}</Select.Trigger>
+						<Select.Trigger id="oauth-workspace-scope" class="w-full">
+							<span class="min-w-0 truncate">{selectedOAuthWorkspaceScope.label}</span>
+						</Select.Trigger>
 						<Select.Content>
 							{#each oauthWorkspaceOptions as option (option.value)}
-								<Select.Item value={option.value}>
-									<div class="flex flex-col gap-0.5 text-start">
+								<Select.Item
+									value={option.value}
+									class="transition-colors duration-[160ms] ease-out motion-reduce:transition-none"
+								>
+									<div class="flex min-w-0 flex-col gap-0.5 text-start wrap-anywhere">
 										<span>{option.label}</span>
 										<span class="text-xs text-muted-foreground">{option.description}</span>
 									</div>
@@ -543,7 +557,8 @@
 			<div class="flex flex-col gap-2 sm:flex-row">
 				<Button
 					variant="focal"
-					class="w-full gap-2 sm:order-last sm:flex-1"
+					multiline
+					class="w-full sm:order-last sm:flex-1"
 					onclick={() => submit(true)}
 					disabled={submitting ||
 						externalRequestLoading ||
@@ -563,7 +578,8 @@
 				</Button>
 				<Button
 					variant="outline"
-					class="w-full gap-2 sm:flex-1"
+					multiline
+					class="w-full sm:flex-1"
 					onclick={() => submit(false)}
 					disabled={submitting || !canDeny}
 				>

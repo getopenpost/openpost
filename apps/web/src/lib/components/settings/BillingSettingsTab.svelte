@@ -73,11 +73,7 @@
 	);
 	const billingStatusLoading = $derived(Boolean(workspaceID) && billingQuery.isPending);
 	const billingLoadError = $derived(
-		billingQuery.error
-			? billingQuery.error instanceof Error
-				? billingQuery.error.message
-				: m.settings_billing_load_failed()
-			: ''
+		billingQuery.error ? toUserMessage(billingQuery.error, m.settings_billing_load_failed()) : ''
 	);
 	const reportInitialLoad = registerSettingsInitialLoad(SETTINGS_INITIAL_LOAD_PARTICIPANT.billing);
 	$effect(() => reportInitialLoad(billingStatusLoading));
@@ -496,7 +492,7 @@
 			</InlineNotice>
 		{/if}
 
-		<div class="mb-4 rounded-lg border bg-muted/20 p-4" data-testid="billing-plan-usage">
+		<div class="pb-6" data-testid="billing-plan-usage">
 			<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
 				<div class="min-w-0">
 					<p class="text-xs font-medium text-muted-foreground">{m.settings_current_plan()}</p>
@@ -579,7 +575,7 @@
 			</div>
 		</div>
 
-		<div class="mb-4 rounded-lg border bg-background p-4" data-testid="billing-provider-boundary">
+		<div class="border-t py-6" data-testid="billing-provider-boundary">
 			<div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
 				<h3 class="font-semibold">{m.settings_paddle_manages()}</h3>
 				{#if billingStatus.billing_contact_email}
@@ -640,10 +636,7 @@
 	{/if}
 
 	{#if providerCosts.length}
-		<div
-			class="mb-4 space-y-6 rounded-lg border bg-background p-4"
-			data-testid="provider-cost-usage"
-		>
+		<div class="space-y-6 border-t py-6" data-testid="provider-cost-usage">
 			{#each providerCosts as providerCost (providerCost.provider)}
 				<div class="min-w-0">
 					<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -778,7 +771,10 @@
 		{#each billingPlans as plan (plan.id)}
 			{@const current = isCurrentPlan(plan.id, shownPeriod)}
 			<article
-				class={`flex flex-col rounded-lg border p-4 ${plan.featured ? 'border-primary bg-primary/5 shadow-sm' : 'bg-background'}`}
+				class={[
+					'flex flex-col rounded-lg border p-4',
+					plan.featured ? 'border-primary bg-primary/5' : 'border-transparent bg-muted/40'
+				]}
 			>
 				<div class="flex items-baseline justify-between gap-3">
 					<h3 class="font-semibold">{plan.name}</h3>

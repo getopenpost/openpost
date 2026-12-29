@@ -12,7 +12,7 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import PageMenuItems from './page-menu-items.svelte';
 	import TemplatePreview from './template-preview.svelte';
-	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
+	import { onFirstOpen } from '../on-first-open.svelte';
 	import { imageEditorPageDimensions } from '../page-dimensions';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SelectionPoint } from '../selection';
@@ -45,6 +45,11 @@
 	let pageNameDraft = $state('');
 	let pageNameInput = $state<HTMLInputElement | null>(null);
 	let resizePageOpen = $state(false);
+	const resizePart = onFirstOpen(
+		() => import('./image-editor-resize-dialog.svelte'),
+		() => resizePageOpen,
+		() => (resizePageOpen = false)
+	);
 	let strip = $state<HTMLDivElement>();
 	function focusPage(id: string) {
 		void tick().then(() =>
@@ -261,10 +266,7 @@
 
 <svelte:window onblur={() => cancelReorder()} />
 
-<div
-	class="flex size-full flex-col border-t bg-background/95 backdrop-blur"
-	data-testid="image-editor-page-strip"
->
+<div class="flex size-full flex-col border-t bg-background" data-testid="image-editor-page-strip">
 	{#snippet pageGrid()}
 		{#if editor.document}
 			{@const gridDocument = editor.document}
@@ -477,7 +479,9 @@
 	{/if}
 </div>
 
-<ImageEditorResizeDialog bind:open={resizePageOpen} scope="page" />
+{#if resizePart.component}
+	<resizePart.component bind:open={resizePageOpen} scope="page" />
+{/if}
 
 <span id={hintID} class="sr-only">{m.interaction_reorder_hint()}</span>
 <span class="sr-only" role="status" aria-live="polite" aria-atomic="true"

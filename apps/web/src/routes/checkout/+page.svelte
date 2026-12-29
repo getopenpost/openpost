@@ -699,11 +699,8 @@
 
 {#snippet settingsLink()}
 	{#if checkoutMode === 'attempt' && workspace}
-		<Button
-			variant="ghost"
-			size="sm"
-			class="[@media(pointer:coarse)]:h-11"
-			href={resolveAppPath('/settings?tab=profile')}>{m.common_settings()}</Button
+		<Button variant="ghost" size="sm" href={resolveAppPath('/settings?tab=profile')}
+			>{m.common_settings()}</Button
 		>
 	{/if}
 {/snippet}
@@ -777,7 +774,7 @@
 
 	{#if settled}
 		<main class="mx-auto w-full max-w-lg px-4 py-12 sm:py-20">
-			<Card class="shadow-sm">
+			<Card>
 				<CardContent
 					class="flex flex-col items-center gap-6 px-6 py-10 text-center sm:px-10 sm:py-12"
 				>

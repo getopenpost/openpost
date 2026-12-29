@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import '#lib/components/editor-density/editor-density.css';
 	import { onMount, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { m } from '#lib/paraglide/messages.js';
@@ -528,7 +529,7 @@
 <!-- Panels follow the document direction; time-based surfaces (timeline,
 	ruler, transport, preview) stay left to right, as in every NLE. -->
 <div
-	class="video-editor-theme flex h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
+	class="video-editor-theme editor-density flex h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 	data-agent-status={shell.agent.state}
 >
 	<EditorTopBar {agentSessionId} {loadChatEditor} />

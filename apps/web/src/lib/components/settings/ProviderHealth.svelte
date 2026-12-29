@@ -2,6 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { providerHealthQueryOptions, OpenPostQueryError } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import * as Select from '@openpost/ui/components/select';
 	import { adminQueryAPI } from '#lib/query/admin.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -73,12 +74,13 @@
 
 {#snippet timestamp(value?: string | null)}
 	{#if value}
-		<time
-			datetime={value}
-			title={formatFullTimestamp(value)}
-			aria-label={formatFullTimestamp(value)}
-			>{formatRelativeTime(value, Date.parse(report?.as_of ?? ''))}</time
-		>
+		<Tip label={formatFullTimestamp(value)}>
+			{#snippet trigger(tipProps)}
+				<time {...tipProps} tabindex="-1" datetime={value} aria-label={formatFullTimestamp(value)}
+					>{formatRelativeTime(value, Date.parse(report?.as_of ?? ''))}</time
+				>
+			{/snippet}
+		</Tip>
 	{:else}
 		{m.links_unknown()}
 	{/if}
@@ -123,9 +125,9 @@
 		<PageLoading layout="list" label={m.common_loading()} items={2} />
 	{:else if report}
 		<p class="text-muted-foreground">{m.provider_health_guide()}</p>
-		<div class="divide-y rounded-lg border">
+		<div class="divide-y">
 			{#each visible as n (n.provider)}
-				<div class="space-y-3 p-3">
+				<div class="space-y-3 py-4">
 					<div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
 						<h3 class="font-semibold">{name(n.provider)}</h3>
 						<span class="text-xs text-muted-foreground"
@@ -183,7 +185,7 @@
 					{/if}
 				</div>
 			{:else}
-				<p class="p-3 text-muted-foreground">{m.provider_health_empty()}</p>
+				<p class="py-3 text-muted-foreground">{m.provider_health_empty()}</p>
 			{/each}
 		</div>
 		{#if provider === 'all' || provider === 'x'}

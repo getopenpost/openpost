@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Tip } from '@openpost/ui/components/tooltip';
-	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import AISpend from './AISpend.svelte';
@@ -37,7 +37,10 @@
 		active && Boolean(userID) && !authorizationError && updateStatusQuery.isPending
 	);
 	const error = $derived(
-		authorizationError || readQueryErrorMessage(updateStatusQuery.error) || ''
+		authorizationError ||
+			(updateStatusQuery.error
+				? toUserMessage(updateStatusQuery.error, m.settings_panel_load_failed())
+				: '')
 	);
 	const reportInitialLoad = registerSettingsInitialLoad(
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.instanceStatus
@@ -48,7 +51,7 @@
 		const cause = updateStatusQuery.error;
 		if (!(cause instanceof OpenPostQueryError) || (cause.status !== 401 && cause.status !== 403))
 			return;
-		authorizationError = cause.message;
+		authorizationError = toUserMessage(cause, m.settings_panel_load_failed());
 		queryClient.removeQueries({
 			queryKey: adminQueryKeys.updateStatus(),
 			exact: true

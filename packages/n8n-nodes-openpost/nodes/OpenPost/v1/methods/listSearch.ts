@@ -1,5 +1,6 @@
 import type { IDataObject, ILoadOptionsFunctions, INodeListSearchResult } from "n8n-workflow";
 
+import { nextCursorFromHeaders } from "../actions/mapper";
 import { openPostApiUrl } from "../transport/url";
 
 type SearchItem = {
@@ -17,7 +18,7 @@ export const listSearch = {
     this: ILoadOptionsFunctions,
     filter?: string,
   ): Promise<INodeListSearchResult> {
-    const items = await requestList.call(this, "/workspaces", {}, "");
+    const items = await requestList.call(this, "/workspaces", {});
     return toResults(items, filter, (item) => String(item.name ?? item.id ?? ""));
   },
 
@@ -30,7 +31,6 @@ export const listSearch = {
       this,
       "/accounts",
       workspaceId ? { workspace_id: workspaceId } : {},
-      "",
     );
     return toResults(items, filter, (item) =>
       [item.platform, item.account_username || item.slug || item.id].filter(Boolean).join(" - "),
@@ -52,7 +52,7 @@ export const listSearch = {
       ...toResults(Array.isArray(response.body) ? response.body : [], filter, (item) =>
         String(item.title || item.id || ""),
       ),
-      paginationToken: header(response.headers, "X-Next-Cursor") || undefined,
+      paginationToken: nextCursorFromHeaders(response.headers) || undefined,
     };
   },
 
@@ -65,7 +65,6 @@ export const listSearch = {
       this,
       "/social-sets",
       workspaceId ? { workspace_id: workspaceId } : {},
-      "",
     );
     return toResults(items, filter, (item) => String(item.name ?? item.id ?? ""));
   },
@@ -102,11 +101,9 @@ async function requestList(
   this: ILoadOptionsFunctions,
   apiPath: string,
   qs: IDataObject,
-  bodyPath: string,
 ): Promise<SearchItem[]> {
   const response = await requestFull.call(this, apiPath, qs);
-  const body = bodyPath ? getPath(response.body, bodyPath) : response.body;
-  return Array.isArray(body) ? (body as SearchItem[]) : [];
+  return Array.isArray(response.body) ? response.body : [];
 }
 
 async function requestFull(this: ILoadOptionsFunctions, apiPath: string, qs: IDataObject) {
@@ -144,13 +141,6 @@ function currentLocatorValue(value: unknown): string {
   if (value && typeof value === "object" && "value" in value)
     return String((value as { value?: unknown }).value ?? "");
   return String(value ?? "");
-}
-
-function header(headers: Record<string, unknown> | undefined, name: string): string {
-  if (!headers) return "";
-  const entry = Object.entries(headers).find(([key]) => key.toLowerCase() === name.toLowerCase());
-  if (!entry) return "";
-  return Array.isArray(entry[1]) ? String(entry[1][0] ?? "") : String(entry[1] ?? "");
 }
 
 function getPath(value: unknown, bodyPath: string): unknown {

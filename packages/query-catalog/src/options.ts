@@ -112,16 +112,10 @@ export function activityPublicationsInfiniteQueryOptions(
     ...(search ? { search } : {}),
     ...(page.accountId ? { accountId: page.accountId } : {}),
   };
-  const queryKey = openPostQueryKeys.publications.activity(
-    workspaceId,
-    bucket,
-    {
-      limit: page.limit,
-      cursor: "",
-    },
-    search,
-    page.accountId,
-  );
+  const queryKey = [
+    ...openPostQueryKeys.publications.activity(workspaceId, bucket, page, search, page.accountId),
+    "infinite",
+  ] as const;
   return {
     ...openPostQueryPolicy(
       bucket === "scheduled" || bucket === "failed" ? liveQueryStaleTime : queryStaleTime,
@@ -217,10 +211,7 @@ export function failedJobsInfiniteQueryOptions(
   workspaceId: string,
   page: Pick<QueryPage, "limit">,
 ) {
-  const queryKey = openPostQueryKeys.jobs.failedPage(workspaceId, {
-    limit: page.limit,
-    cursor: "",
-  });
+  const queryKey = [...openPostQueryKeys.jobs.failedPage(workspaceId, page), "infinite"] as const;
   return {
     ...openPostQueryPolicy(liveQueryStaleTime),
     refetchOnWindowFocus: true,

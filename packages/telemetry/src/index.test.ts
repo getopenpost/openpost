@@ -1037,3 +1037,73 @@ describe("installConsoleErrorBridge", () => {
     expect(original).toHaveBeenCalledTimes(2);
   });
 });
+
+it("treats a malformed consent cookie as undecided", () => {
+  vi.stubGlobal("document", { cookie: "openpost_analytics=%ZZ" });
+  const sdk = fakeSDK();
+  const subject = new BrowserTelemetry(sdk, () => true);
+  subject.configure(configuredApp);
+  expect(subject.preferenceStatus()).toBe("undecided");
+  expect(sdk.init).not.toHaveBeenCalled();
+});
+
+it("declines consent and clears accessible storage when cookies and localStorage are blocked", () => {
+  const removeItem = vi.fn();
+  const blocked = () => {
+    throw new DOMException("blocked", "SecurityError");
+  };
+  vi.stubGlobal("document", Object.defineProperty({}, "cookie", { get: blocked, set: blocked }));
+  vi.stubGlobal("window", {
+    location: { protocol: "https:", hostname: "app.openpo.st" },
+    get localStorage() {
+      return blocked();
+    },
+    sessionStorage: { removeItem },
+  });
+  const sdk = fakeSDK();
+  const subject = new BrowserTelemetry(sdk, () => true);
+  subject.configure(configuredApp);
+  subject.setPreference("off");
+  expect(subject.preferenceStatus()).toBe("off");
+  expect(sdk.init).not.toHaveBeenCalled();
+  expect(removeItem).toHaveBeenCalledWith("ph_phc_test_posthog");
+});
+
+it("does not let a failed SDK initialization or identity read interrupt the app", () => {
+  const { subject, sdk } = telemetry();
+  sdk.register.mockImplementationOnce(() => {
+    throw new Error("storage");
+  });
+  expect(() => subject.configure(configuredApp)).not.toThrow();
+  expect(settings(sdk).before_send({ event: "example", properties: {} })).toBeNull();
+  const active = configuredTelemetry();
+  active.sdk.get_property.mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  expect(() => active.subject.resetIdentity()).not.toThrow();
+  expect(active.sdk.reset).toHaveBeenCalledOnce();
+});
+
+it("keeps a decline effective when the browser silently drops the preference write", () => {
+  const reload = vi.fn();
+  const storage = { removeItem: vi.fn() };
+  vi.stubGlobal("window", {
+    location: { protocol: "https:", hostname: "app.openpo.st", reload },
+    localStorage: storage,
+    sessionStorage: storage,
+  });
+  vi.stubGlobal("document", {
+    get cookie() {
+      return "openpost_analytics=v2:persistent";
+    },
+    set cookie(_value: string) {},
+  });
+  const sdk = fakeSDK();
+  const subject = new BrowserTelemetry(sdk, () => true);
+  subject.configure(configuredApp);
+  subject.setPreference("off");
+  expect(sdk.opt_out_capturing).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+  expect(subject.preferenceStatus()).toBe("off");
+  expect(settings(sdk).before_send({ event: "example", properties: {} })).toBeNull();
+});

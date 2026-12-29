@@ -155,7 +155,7 @@ function countSectionItems(body) {
 
 function splitReleaseInput(markdown) {
   const startMarker = "## [Unreleased]";
-  const start = markdown.indexOf(startMarker);
+  const start = markdown.search(/^## \[Unreleased\][ \t]*\r?$/mu);
   if (start < 0) throw new Error("CHANGELOG.md is missing [Unreleased]");
   const bodyStart = start + startMarker.length;
   const nextSectionOffset = markdown.slice(bodyStart).search(/\n## \[/u);
@@ -191,17 +191,36 @@ function assembleCarriedBody(carriedSections, unreleasedBody, targetLines) {
   return pendingBody ? mergePendingBodyIntoReleaseBody(targetBody, pendingBody) : targetBody;
 }
 
-export function prepareReleaseChangelog(markdown, tag, releaseDate, options = {}) {
+function mergePreparedRelease(before, normalizedTag, releaseDate, unreleasedBody, afterUnreleased) {
+  const headerEnd = afterUnreleased.indexOf("\n");
+  const releaseBodyStart = headerEnd < 0 ? afterUnreleased.length : headerEnd + 1;
+  const followingSectionOffset = afterUnreleased.slice(releaseBodyStart).search(/\n## \[/u);
+  const releaseBodyEnd =
+    followingSectionOffset < 0 ? afterUnreleased.length : releaseBodyStart + followingSectionOffset;
+  const releaseBody = afterUnreleased.slice(releaseBodyStart, releaseBodyEnd);
+  const followingSections = afterUnreleased.slice(releaseBodyEnd).replace(/^\n+/u, "").trimEnd();
+  const mergedBody = mergePendingBodyIntoReleaseBody(releaseBody, unreleasedBody);
+  const tail = followingSections ? `\n\n${followingSections}` : "";
+  return `${before}## [Unreleased]\n\n## [${normalizedTag}] - ${releaseDate}\n\n${mergedBody}${tail}\n`;
+}
+
+function validateRelease(tag, releaseDate) {
   const normalizedTag = String(tag).trim().replace(/^v/u, "");
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.test(normalizedTag)) {
+  if (!stableVersionPattern.test(normalizedTag)) {
     throw new Error(`expected a stable release tag, received ${JSON.stringify(tag)}`);
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/u.test(releaseDate)) {
+  const date = new Date(String(releaseDate) + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== releaseDate) {
     throw new Error(
       `expected a release date in YYYY-MM-DD form, received ${JSON.stringify(releaseDate)}`,
     );
   }
 
+  return normalizedTag;
+}
+
+export function prepareReleaseChangelog(markdown, tag, releaseDate, options = {}) {
+  const normalizedTag = validateRelease(tag, releaseDate);
   const { startMarker, before, afterUnreleased, unreleasedBody, itemCount } =
     splitReleaseInput(markdown);
   const publishedTag = String(options?.publishedTag ?? "")
@@ -228,18 +247,13 @@ export function prepareReleaseChangelog(markdown, tag, releaseDate, options = {}
   const nextSection = sectionPattern.exec(afterUnreleased.split(/\r?\n/u, 1)[0] ?? "");
   if (nextSection?.[1] === normalizedTag) {
     if (itemCount === 0) return markdown;
-    const headerEnd = afterUnreleased.indexOf("\n");
-    const releaseBodyStart = headerEnd < 0 ? afterUnreleased.length : headerEnd + 1;
-    const followingSectionOffset = afterUnreleased.slice(releaseBodyStart).search(/\n## \[/u);
-    const releaseBodyEnd =
-      followingSectionOffset < 0
-        ? afterUnreleased.length
-        : releaseBodyStart + followingSectionOffset;
-    const releaseBody = afterUnreleased.slice(releaseBodyStart, releaseBodyEnd);
-    const followingSections = afterUnreleased.slice(releaseBodyEnd).replace(/^\n+/u, "").trimEnd();
-    const mergedBody = mergePendingBodyIntoReleaseBody(releaseBody, unreleasedBody);
-    const tail = followingSections ? `\n\n${followingSections}` : "";
-    return `${before}## [Unreleased]\n\n## [${normalizedTag}] - ${releaseDate}\n\n${mergedBody}${tail}\n`;
+    return mergePreparedRelease(
+      before,
+      normalizedTag,
+      releaseDate,
+      unreleasedBody,
+      afterUnreleased,
+    );
   }
 
   if (itemCount === 0) {

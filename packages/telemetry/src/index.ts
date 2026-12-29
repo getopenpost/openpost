@@ -263,45 +263,52 @@ export class BrowserTelemetry {
       return;
     }
 
-    this.sdk.init(config.projectToken!.trim(), {
-      api_host: stripTrailingSlashes(config.apiHost!.trim()),
-      ...(config.uiHost?.trim() ? { ui_host: stripTrailingSlashes(config.uiHost.trim()) } : {}),
-      autocapture: false,
-      capture_pageview: false,
-      capture_pageleave: true,
-      capture_heatmaps: false,
-      capture_dead_clicks: false,
-      capture_performance: {
-        network_timing: false,
-        web_vitals: true,
-        web_vitals_allowed_metrics: ["CLS", "FCP", "INP", "LCP"],
-        web_vitals_attribution: false,
-      },
-      before_send: (event: BrowserCaptureEvent | null) => this.sanitizeBrowserEvent(event),
-      capture_exceptions: false,
-      // updateRecording() turns this on for the few pages that may be recorded.
-      disable_session_recording: true,
-      session_recording: replayOptions(),
-      disable_surveys: true,
-      enable_recording_console_log: false,
-      logs: { captureConsoleLogs: false },
-      disable_capture_url_hashes: true,
-      opt_out_useragent_filter: false,
-      cross_subdomain_cookie: preference === "persistent",
-      cookieWinsOnConflict: preference === "persistent",
-      persistence: preference === "persistent" ? "localStorage+cookie" : "memory",
-      ...(preference === "cookieless" ? { cookieless_mode: "always" } : {}),
-      // The recursive sanitizeSDKProperties() pass below is the primary
-      // removal layer for advertising/click identifiers. This SDK-level
-      // denylist is defense in depth for properties the sanitizer cannot
-      // reshape (for example SDK-registered super-properties applied
-      // after before_send).
-      property_denylist: clickIdentifierDenylist,
-      person_profiles:
-        preference === "persistent" && config.surface === "app" ? "identified_only" : "never",
-      respect_dnt: true,
-    });
-    this.sdk.register(this.deploymentProperties(config, preference));
+    try {
+      this.sdk.init(config.projectToken!.trim(), {
+        api_host: stripTrailingSlashes(config.apiHost!.trim()),
+        ...(config.uiHost?.trim() ? { ui_host: stripTrailingSlashes(config.uiHost.trim()) } : {}),
+        autocapture: false,
+        capture_pageview: false,
+        capture_pageleave: true,
+        capture_heatmaps: false,
+        capture_dead_clicks: false,
+        capture_performance: {
+          network_timing: false,
+          web_vitals: true,
+          web_vitals_allowed_metrics: ["CLS", "FCP", "INP", "LCP"],
+          web_vitals_attribution: false,
+        },
+        before_send: (event: BrowserCaptureEvent | null) => this.sanitizeBrowserEvent(event),
+        capture_exceptions: false,
+        // updateRecording() turns this on for the few pages that may be recorded.
+        disable_session_recording: true,
+        session_recording: replayOptions(),
+        disable_surveys: true,
+        enable_recording_console_log: false,
+        logs: { captureConsoleLogs: false },
+        disable_capture_url_hashes: true,
+        opt_out_useragent_filter: false,
+        cross_subdomain_cookie: preference === "persistent",
+        cookieWinsOnConflict: preference === "persistent",
+        persistence: preference === "persistent" ? "localStorage+cookie" : "memory",
+        ...(preference === "cookieless" ? { cookieless_mode: "always" } : {}),
+        // The recursive sanitizeSDKProperties() pass below is the primary
+        // removal layer for advertising/click identifiers. This SDK-level
+        // denylist is defense in depth for properties the sanitizer cannot
+        // reshape (for example SDK-registered super-properties applied
+        // after before_send).
+        property_denylist: clickIdentifierDenylist,
+        person_profiles:
+          preference === "persistent" && config.surface === "app" ? "identified_only" : "never",
+        respect_dnt: true,
+      });
+      this.sdk.register(this.deploymentProperties(config, preference));
+    } catch {
+      this.disabled = true;
+      this.clearPendingCapture();
+      this.stopSDKCapture();
+      return;
+    }
     this.configured = true;
     this.disabled = false;
 
@@ -345,12 +352,12 @@ export class BrowserTelemetry {
   capturePageView(pathname: string, _title?: string): void {
     if (typeof window === "undefined") return;
     const path = cleanPath(pathname);
-    this.requestedPagePath = pathname;
+    this.requestedPagePath = path;
     this.rememberRouteTemplate(cleanPath(window.location.pathname), path);
     if (this.disabled) return;
     if (!this.configured) {
       if (this.canQueueCapture() && this.pendingPageViews.length < maxPendingEvents) {
-        this.pendingPageViews.push(pathname);
+        this.pendingPageViews.push(path);
       }
       return;
     }
@@ -488,7 +495,11 @@ export class BrowserTelemetry {
   // The app clears identity on every visit without a session. Someone who never
   // signed in keeps the ID the public site gave them, or their source is lost.
   private isAnonymousVisitor(): boolean {
-    return this.configured && this.loadedSDK?.get_property?.("$user_state") === "anonymous";
+    try {
+      return this.configured && this.loadedSDK?.get_property?.("$user_state") === "anonymous";
+    } catch {
+      return false;
+    }
   }
 
   private deploymentProperties(
@@ -576,7 +587,8 @@ export class BrowserTelemetry {
         this.preferenceStore.clearSDKState(this.config.projectToken.trim());
       }
       this.setPreferenceStatus(nextPreference);
-      this.preferenceStore.reload();
+      // Reloading a stale consent cookie would immediately undo a decline.
+      if (this.preferenceStore.read() === nextPreference) this.preferenceStore.reload();
       return;
     }
 
@@ -785,13 +797,19 @@ function readBrowserTelemetryChoice(): {
   preference: TelemetryPreference;
 } | null {
   if (typeof document === "undefined") return null;
-  const encoded = document.cookie
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${telemetryPreferenceCookie}=`))
-    ?.slice(telemetryPreferenceCookie.length + 1);
-  if (!encoded) return null;
-  const value = decodeURIComponent(encoded);
+  let value: string;
+  try {
+    const encoded = document.cookie
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${telemetryPreferenceCookie}=`))
+      ?.slice(telemetryPreferenceCookie.length + 1);
+    if (!encoded) return null;
+    value = decodeURIComponent(encoded);
+  } catch {
+    // A blocked cookie jar or malformed escape sequence grants no consent.
+    return null;
+  }
   const [version, preference, ...extra] = value.split(":");
   if (
     version === undefined ||
@@ -813,7 +831,15 @@ function writeBrowserTelemetryPreference(preference: TelemetryPreference): void 
   ];
   if (window.location.protocol === "https:") attributes.push("Secure");
   if (isOpenPostHostedHostname(window.location.hostname)) attributes.push("Domain=.openpo.st");
-  document.cookie = attributes.join("; ");
+  writeCookie(attributes);
+}
+
+function writeCookie(attributes: string[]): void {
+  try {
+    document.cookie = attributes.join("; ");
+  } catch {
+    // A browser may disable cookies. Declining must still stop capture in memory.
+  }
 }
 
 function browserPrivacySignalEnabled(): boolean {
@@ -831,15 +857,14 @@ function browserPrivacySignalEnabled(): boolean {
 function clearBrowserSDKState(projectToken: string): void {
   if (!projectToken) return;
   const keys = [`ph_${projectToken}_posthog`, `__ph_opt_in_out_${projectToken}`];
-  try {
-    for (const key of keys) {
-      window.localStorage.removeItem(key);
-      window.sessionStorage.removeItem(key);
-    }
-  } catch {
-    // Storage can be unavailable under strict browser policies. Cookie cleanup still applies.
-  }
   for (const key of keys) {
+    for (const storage of ["localStorage", "sessionStorage"] as const) {
+      try {
+        window[storage].removeItem(key);
+      } catch {
+        // Each store can be blocked independently.
+      }
+    }
     const cookieAttributes = [
       `${key}=`,
       "Path=/",
@@ -847,9 +872,9 @@ function clearBrowserSDKState(projectToken: string): void {
       "SameSite=Lax",
       ...(window.location.protocol === "https:" ? ["Secure"] : []),
     ];
-    document.cookie = cookieAttributes.join("; ");
+    writeCookie(cookieAttributes);
     if (isOpenPostHostedHostname(window.location.hostname)) {
-      document.cookie = [...cookieAttributes, "Domain=.openpo.st"].join("; ");
+      writeCookie([...cookieAttributes, "Domain=.openpo.st"]);
     }
   }
 }

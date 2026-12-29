@@ -52,30 +52,28 @@ export function errorMessageFromBody(body: unknown, fallback: string): string {
 /**
  * Maps an HTTP status to an {@link OpenPostErrorCode}. 400 and 422 map to `validation`; unmapped statuses map to `network`.
  */
-export function inferCode(status: number | undefined, body: unknown): OpenPostErrorCode {
+export function inferCode(status: number | undefined, _body: unknown): OpenPostErrorCode {
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 409) return "conflict";
-  if (status === 422) return "validation";
-  if (status === 400) {
-    if (isRecord(body) && Array.isArray(body["issues"])) return "validation";
-    return "validation";
-  }
+  if (status === 400 || status === 422) return "validation";
   if (status === 429) return "rate_limited";
   if (status !== undefined && status >= 500) return "server";
   return "network";
 }
 
 /**
- * Parses a `Retry-After` header in seconds into milliseconds, capped at 60 seconds. Returns `undefined` when absent or invalid.
+ * Parses a `Retry-After` delay or HTTP date into milliseconds, capped at 60 seconds. Returns `undefined` when absent or invalid.
  */
 export function retryAfterMsFromHeaders(headers: Headers): number | undefined {
   const retryAfter = headers.get("retry-after");
   if (retryAfter === null) return undefined;
-  const seconds = Number(retryAfter);
-  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
-  return Math.min(seconds, 60) * 1000;
+  if (/^\d+$/.test(retryAfter)) return Math.min(Number(retryAfter), 60) * 1000;
+  // Date.parse also accepts malformed numeric delays such as "-1" as dates.
+  if (!/^[a-z]{3,9}[ ,]/i.test(retryAfter)) return undefined;
+  const date = Date.parse(retryAfter);
+  return Number.isFinite(date) ? Math.min(60_000, Math.max(0, date - Date.now())) : undefined;
 }
 
 /**

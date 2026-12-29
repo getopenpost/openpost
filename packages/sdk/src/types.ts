@@ -671,6 +671,8 @@ export interface Workspace {
 
 /** Polling bounds for `jobs.wait` and `posts.wait`. */
 export interface WaitOptions {
+  /** Cancel polling, including an active status request or retry delay. */
+  signal?: AbortSignal;
   /** Give up after this many milliseconds with a `timeout` error. Default 120000. */
   timeoutMs?: number;
   /** Delay between polls in milliseconds. Default 3000. */

@@ -3,6 +3,8 @@ import { NodeApiError, NodeOperationError } from "n8n-workflow";
 
 export type OpenPostFullResponse = {
   body?: unknown;
+  data?: unknown;
+  status?: number;
   headers?: Record<string, unknown>;
   statusCode?: number;
   statusMessage?: string;
@@ -19,25 +21,30 @@ export function requestIdFromHeaders(headers: Record<string, unknown> | undefine
 
 export function formatOpenPostError(error: unknown): string {
   const response = errorResponse(error);
-  const body = response?.body;
+  const body = response?.body ?? response?.data;
   const requestId = requestIdFromHeaders(response?.headers);
-  const status = response?.statusCode ? `HTTP ${response.statusCode}` : "OpenPost request failed";
+  const code = response?.statusCode ?? response?.status;
+  const status = code ? `HTTP ${code}` : "OpenPost request failed";
   const detail =
-    body && typeof body === "object" && "detail" in body
-      ? String((body as { detail?: unknown }).detail ?? "")
-      : "";
-  const title =
-    body && typeof body === "object" && "title" in body
-      ? String((body as { title?: unknown }).title ?? "")
-      : "";
-  const message = detail || title || (error instanceof Error ? error.message : String(error));
-  return requestId ? `${status}: ${message} (X-Request-ID: ${requestId})` : `${status}: ${message}`;
+    parseResponseMessage(body) ||
+    (error instanceof Error ? error.message : typeof error === "string" ? error : "");
+  const message = detail ? `${status}: ${detail}` : status;
+  return requestId ? `${message} (X-Request-ID: ${requestId})` : message;
+}
+
+function parseResponseMessage(body: unknown): string {
+  if (typeof body === "string") return body.trim().slice(0, 300);
+  if (!body || typeof body !== "object") return "";
+  if ("detail" in body && typeof body.detail === "string" && body.detail) return body.detail;
+  if ("title" in body && typeof body.title === "string") return body.title;
+  return "";
 }
 
 export function toOpenPostNodeError(
   node: INode,
   error: unknown,
 ): NodeApiError | NodeOperationError {
+  if (error instanceof NodeApiError || error instanceof NodeOperationError) return error;
   const response = errorResponse(error);
   if (response) {
     return new NodeApiError(node, response as never, { message: formatOpenPostError(error) });
@@ -45,7 +52,7 @@ export function toOpenPostNodeError(
   return new NodeOperationError(node, formatOpenPostError(error));
 }
 
-function errorResponse(error: unknown): OpenPostFullResponse | undefined {
+export function errorResponse(error: unknown): OpenPostFullResponse | undefined {
   if (!error || typeof error !== "object") return undefined;
   const candidate = error as {
     response?: OpenPostFullResponse;

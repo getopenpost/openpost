@@ -267,3 +267,28 @@ test("merges stacked unshipped sections without duplicating groups", () => {
   );
   assert.deepEqual(validateChangelog(carried), []);
 });
+
+test("prepares only the actual Unreleased heading and accepts CRLF", () => {
+  const input = "See ## [Unreleased] below.\n\n" + sample.replaceAll("\n", "\r\n");
+  const result = prepareReleaseChangelog(input, "v1.2.4", "2026-07-28");
+  assert.equal(
+    parseChangelog(result).filter((section) => section.label === "Unreleased").length,
+    1,
+  );
+  assert.equal(releaseNotesForTag(result, "v1.2.4"), "## Changed\n\n- Shared one control system.");
+});
+
+test("rejects impossible release dates and retains leap days", () => {
+  assert.throws(() => prepareReleaseChangelog(sample, "v1.2.4", "2025-02-29"), /release date/);
+  assert.match(prepareReleaseChangelog(sample, "v1.2.4", "2028-02-29"), /2028-02-29/);
+});
+
+test("merges late fragments without losing earlier releases on CRLF input", () => {
+  const first = prepareReleaseChangelog(sample, "v1.2.4", "2026-07-28");
+  const pending = first
+    .replace("## [Unreleased]", "## [Unreleased]\n\n### Fixed\n\n- Late.")
+    .replaceAll("\n", "\r\n");
+  const result = prepareReleaseChangelog(pending, "v1.2.4", "2026-07-28");
+  assert.deepEqual(validateChangelog(result), []);
+  assert.equal(releaseNotesForTag(result, "v1.2.3"), "## Fixed\n\n- Repaired the release.");
+});

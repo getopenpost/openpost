@@ -328,6 +328,8 @@ export interface ShortcutEventData {
 	metaKey?: boolean;
 	altKey?: boolean;
 	shiftKey?: boolean;
+	isComposing?: boolean;
+	getModifierState?(key: string): boolean;
 }
 
 export interface BrowserShortcutConflict {
@@ -385,7 +387,7 @@ export function hasShortcutPrimaryToken(binding: string): boolean {
 }
 
 function isShortcutId(value: string): value is EditorShortcutId {
-	return value in DEFAULT_EDITOR_SHORTCUTS;
+	return Object.hasOwn(DEFAULT_EDITOR_SHORTCUTS, value);
 }
 
 export function sanitizeShortcutOverrides(
@@ -413,13 +415,28 @@ export function resolveEditorShortcuts(overrides: EditorShortcutOverrideMap = {}
 	};
 }
 
+function isTextInput(event: ShortcutEventData): boolean {
+	return Boolean(
+		event.isComposing ||
+		event.key === 'Process' ||
+		event.key === 'Dead' ||
+		event.getModifierState?.('AltGraph')
+	);
+}
+
 export function shortcutPrimaryToken(event: ShortcutEventData): string | null {
+	if (isTextInput(event)) return null;
+	return primaryToken(event);
+}
+
+function primaryToken(event: ShortcutEventData): string | null {
 	const code = event.code ?? '';
 	const codeToken = CODE_TOKENS.get(code);
 	if (codeToken) return codeToken;
 	if (code.startsWith('Key') && code.length === 4) return code.slice(3).toLowerCase();
 	if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
 	if (code.startsWith('Numpad') && code.length === 7) return code.slice(6);
+	if (event.key === ' ') return 'space';
 	const key = normalizeToken(event.key ?? '');
 	if (!key || MODIFIER_SET.has(key)) return null;
 	if (key.length === 1 && /^[a-z0-9]$/.test(key)) return key;
@@ -427,11 +444,12 @@ export function shortcutPrimaryToken(event: ShortcutEventData): string | null {
 }
 
 export function shortcutBindingFromEvent(event: ShortcutEventData): string | null {
+	if (isTextInput(event)) return null;
 	const tokens: string[] = [];
 	if (event.ctrlKey || event.metaKey) tokens.push('mod');
 	if (event.altKey) tokens.push('alt');
 	if (event.shiftKey) tokens.push('shift');
-	const primary = shortcutPrimaryToken(event);
+	const primary = primaryToken(event);
 	if (primary) tokens.push(primary);
 	return tokens.length > 0 ? normalizeShortcutBinding(tokens.join('+')) : null;
 }

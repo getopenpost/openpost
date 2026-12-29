@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { chmod, lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createReadStream, readFileSync } from "node:fs";
+import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { assetName, assetTarget, checksumName } from "./platform.js";
@@ -17,6 +17,7 @@ export interface ResolveOptions {
 // Release binaries are tens of megabytes. Anything far larger is either the
 // wrong asset or hostile; refuse it before buffering the whole body.
 const MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024;
+const MAX_CHECKSUM_BYTES = 64 * 1024;
 
 const RELEASE_TAG_PATTERN = /^v\d+\.\d+\.\d+$/;
 
@@ -27,7 +28,7 @@ function env(name: string): string | undefined {
 
 export function releaseTag(options: ResolveOptions = {}): string {
   const tag = options.releaseTag ?? env("OPENPOST_CLI_TAG") ?? defaultReleaseTag();
-  if (!RELEASE_TAG_PATTERN.test(tag)) {
+  if (!isReleaseTag(tag)) {
     throw new Error(
       `Refusing to resolve OpenPost CLI release ${JSON.stringify(tag)}: ` +
         `expected a release tag like v4.35.0.`,
@@ -41,12 +42,16 @@ export function defaultReleaseTag(): string {
   // wrapper picks up a newer CLI. Tests assert the pin looks like a release.
   const manifest = readManifest();
   const tag = manifest?.openpost?.releaseTag;
-  if (typeof tag !== "string" || !RELEASE_TAG_PATTERN.test(tag)) {
+  if (!isReleaseTag(tag)) {
     throw new Error(
       `packages/cli/package.json must pin openpost.releaseTag to a release tag (got ${JSON.stringify(tag)}).`,
     );
   }
   return tag;
+}
+
+function isReleaseTag(tag: unknown): tag is string {
+  return typeof tag === "string" && RELEASE_TAG_PATTERN.test(tag);
 }
 
 function readManifest(): { openpost?: { releaseTag?: unknown } } | undefined {
@@ -128,16 +133,15 @@ export async function resolveBinaryPath(options: ResolveOptions = {}): Promise<s
 // of executing a stranger's bytes.
 async function verifiedCacheHit(destination: string): Promise<boolean> {
   try {
-    const entry = await lstat(destination);
-    if (!entry.isFile()) return false;
-    const sidecar = await readFile(`${destination}.hex`, "utf8").catch(() => null);
-    if (sidecar === null) return false;
+    const [entry, record] = await Promise.all([lstat(destination), lstat(`${destination}.hex`)]);
+    if (!entry.isFile() || !entry.size || entry.size > MAX_DOWNLOAD_BYTES) return false;
+    if (!record.isFile() || record.size > MAX_CHECKSUM_BYTES) return false;
+    const sidecar = await readFile(`${destination}.hex`, "utf8");
     const expected = sidecar.trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(expected)) return false;
-    const actual = createHash("sha256")
-      .update(await readFile(destination))
-      .digest("hex");
-    return actual === expected;
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(destination)) hash.update(chunk);
+    return hash.digest("hex") === expected;
   } catch {
     return false;
   }
@@ -156,20 +160,30 @@ async function downloadVerified(
 ): Promise<void> {
   const assetResponse = await fetchImpl(assetUrl);
   if (!assetResponse.ok) {
+    await assetResponse.body?.cancel();
     throw new Error(
       `Download failed with HTTP ${assetResponse.status} for ${assetUrl}. ` +
         `Set OPENPOST_CLI_TAG to a release that ships this asset, ` +
         `or point OPENPOST_CLI_BIN at a local binary.`,
     );
   }
-  const bytes = await readBounded(assetResponse, assetUrl);
+  await writeExecutable(destination, assetResponse, assetUrl, () =>
+    expectedChecksum(fetchImpl, checksumUrl, assetUrl, asset),
+  );
+}
 
+async function expectedChecksum(
+  fetchImpl: typeof fetch,
+  checksumUrl: string,
+  assetUrl: string,
+  asset: string,
+) {
   const checksumResponse = await fetchImpl(checksumUrl);
   if (!checksumResponse.ok) {
-    if (allowUnverified()) {
+    await checksumResponse.body?.cancel();
+    if (checksumResponse.status === 404 && allowUnverified()) {
       warnUnverified(assetUrl);
-      await writeExecutable(destination, bytes, null);
-      return;
+      return null;
     }
     throw new Error(
       `Release asset ${checksumUrl} is missing (HTTP ${checksumResponse.status}). ` +
@@ -177,38 +191,42 @@ async function downloadVerified(
         `when you trust this network path, or use a newer release.`,
     );
   }
-  const expected = parseChecksum(await checksumResponse.text(), asset);
-  const actual = createHash("sha256").update(bytes).digest("hex");
-  if (actual !== expected) {
-    throw new Error(`Checksum mismatch for ${assetUrl}: expected ${expected}, got ${actual}.`);
-  }
-  await writeExecutable(destination, bytes, expected);
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of readBounded(checksumResponse, checksumUrl, MAX_CHECKSUM_BYTES))
+    chunks.push(chunk);
+  return parseChecksum(Buffer.concat(chunks).toString("utf8"), asset);
 }
 
-async function readBounded(response: Response, assetUrl: string): Promise<Uint8Array> {
+async function* readBounded(
+  response: Response,
+  assetUrl: string,
+  limit: number,
+  hash?: ReturnType<typeof createHash>,
+) {
   const declared = response.headers.get("content-length");
-  if (declared !== null) {
-    const size = Number(declared);
-    if (!Number.isFinite(size) || size < 0 || size > MAX_DOWNLOAD_BYTES) {
-      throw new Error(
-        `Refusing to download ${assetUrl}: declared size ${declared} exceeds the ${MAX_DOWNLOAD_BYTES}-byte limit.`,
-      );
-    }
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > MAX_DOWNLOAD_BYTES) {
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
+    await response.body?.cancel();
     throw new Error(
-      `Refusing to install ${assetUrl}: downloaded ${bytes.byteLength} bytes exceeds the ${MAX_DOWNLOAD_BYTES}-byte limit.`,
+      `Refusing to download ${assetUrl}: declared size ${declared} exceeds the ${limit}-byte limit.`,
     );
   }
-  return bytes;
+  let total = 0;
+  if (response.body)
+    for await (const chunk of response.body) {
+      total += chunk.byteLength;
+      if (total > limit)
+        throw new Error(`Download of ${assetUrl} exceeds the ${limit}-byte limit.`);
+      hash?.update(chunk);
+      yield chunk;
+    }
+  if (!total) throw new Error(`Empty download for ${assetUrl}.`);
 }
 
 export function parseChecksum(body: string, asset: string): string {
   // sha256sum format: "<hex><space><space|*><filename>". The filename must
   // name this asset so a checksum file for another binary cannot validate it.
   for (const line of body.split("\n")) {
-    const match = /^([a-fA-F0-9]{64})\s+(\S+)\s*$/.exec(line.trim());
+    const match = /^([a-fA-F0-9]{64})\s+\*?(\S+)$/.exec(line.trim());
     if (match?.[1] && match[2] === asset) return match[1].toLowerCase();
   }
   throw new Error(`Checksum file did not contain a SHA-256 digest for ${asset}.`);
@@ -216,18 +234,33 @@ export function parseChecksum(body: string, asset: string): string {
 
 async function writeExecutable(
   destination: string,
-  bytes: Uint8Array,
-  expectedHex: string | null,
+  response: Response,
+  assetUrl: string,
+  checksum: () => Promise<string | null>,
 ): Promise<void> {
   await mkdir(path.dirname(destination), { recursive: true });
   // Write to a sibling temp file and rename into place so a concurrent or
-  // interrupted install never leaves a truncated binary behind. The mode is
-  // set at creation so the executable bit never passes through a window
-  // where the file is world-writable.
+  // interrupted install never leaves a truncated binary behind. Keep it private
+  // and non-executable until checksum verification succeeds.
   const staging = `${destination}.${randomBytes(8).toString("hex")}.tmp`;
-  const mode = process.platform === "win32" ? 0o666 : 0o755;
-  await writeFile(staging, bytes, { mode });
-  if (expectedHex !== null) await writeFile(`${staging}.hex`, `${expectedHex}\n`, { mode: 0o600 });
-  await rename(staging, destination);
-  if (expectedHex !== null) await rename(`${staging}.hex`, `${destination}.hex`);
+  const hash = createHash("sha256");
+  try {
+    await writeFile(staging, readBounded(response, assetUrl, MAX_DOWNLOAD_BYTES, hash), {
+      mode: 0o600,
+      flag: "wx",
+    });
+    const expectedHex = await checksum();
+    const actual = hash.digest("hex");
+    if (expectedHex !== null && actual !== expectedHex) {
+      throw new Error(`Checksum mismatch for ${assetUrl}: expected ${expectedHex}, got ${actual}.`);
+    }
+    if (expectedHex !== null)
+      await writeFile(`${staging}.hex`, `${expectedHex}\n`, { mode: 0o600, flag: "wx" });
+    if (process.platform !== "win32") await chmod(staging, 0o755);
+    await rename(staging, destination);
+    if (expectedHex !== null) await rename(`${staging}.hex`, `${destination}.hex`);
+    else await rm(`${destination}.hex`, { force: true });
+  } finally {
+    await Promise.all([rm(staging, { force: true }), rm(`${staging}.hex`, { force: true })]);
+  }
 }

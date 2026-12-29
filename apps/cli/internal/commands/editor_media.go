@@ -345,7 +345,7 @@ openpost editor export --page page_1 -o cover.png`,
 			}
 
 			showProgress := !cfg.AsJSON && !cfg.Quiet
-			isTTY := stderrIsTerminal()
+			isTTY := isTerminal(cmd.ErrOrStderr())
 			lastLine := ""
 			emitProgress := func(j *api.EditorExportJob) {
 				if !showProgress {
@@ -427,11 +427,11 @@ openpost editor export --page page_1 -o cover.png`,
 				if err := ensureParentDir(outputPath); err != nil {
 					return err
 				}
-				tmpPath := outputPath + ".part"
-				f, err := os.Create(tmpPath)
+				f, err := os.CreateTemp(filepath.Dir(outputPath), ".openpost-*.part")
 				if err != nil {
 					return fmt.Errorf("create output file: %w", err)
 				}
+				tmpPath := f.Name()
 				n, dlErr := client.DownloadMedia(ctx, artifact.MediaID, f)
 				closeErr := f.Close()
 				if dlErr != nil {

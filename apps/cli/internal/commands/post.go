@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"cmp"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strconv"
@@ -64,11 +63,11 @@ func newPostCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			content, err := contentFromFlags(flags.content, flags.file)
+			content, err := contentFromFlags(cmd, flags.content, flags.file)
 			if err != nil {
 				return err
 			}
-			segments, err := readOptionalPublicationSegments(flags.segmentsFile)
+			segments, err := readOptionalPublicationSegments(cmd, flags.segmentsFile)
 			if err != nil {
 				return err
 			}
@@ -83,7 +82,7 @@ func newPostCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirmNaturalSchedule(cfg.Yes, scheduledAt, label); err != nil {
+			if err := confirmNaturalSchedule(cmd, cfg, scheduledAt, label); err != nil {
 				return err
 			}
 			mediaIDs, err := resolveMedia(cmd, client, workspaceID, flags.media, flags.mediaAlt)
@@ -246,7 +245,7 @@ func newPostUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			segments, err := readOptionalPublicationSegments(flags.segmentsFile)
+			segments, err := readOptionalPublicationSegments(cmd, flags.segmentsFile)
 			if err != nil {
 				return err
 			}
@@ -261,7 +260,7 @@ func newPostUpdateCmd() *cobra.Command {
 			}
 			changed := len(segments) > 0 || in.Title != nil || in.ContentProfile != nil || in.SourceURL != nil || in.RandomDelayMinutes != nil
 			if cmd.Flags().Changed("content") || cmd.Flags().Changed("file") {
-				text, err := contentFromFlags(flags.content, flags.file)
+				text, err := contentFromFlags(cmd, flags.content, flags.file)
 				if err != nil {
 					return err
 				}
@@ -293,7 +292,7 @@ func newPostUpdateCmd() *cobra.Command {
 					if t == nil {
 						return fmt.Errorf("--schedule must resolve to a future time or draft")
 					}
-					if err := confirmNaturalSchedule(cfg.Yes, t, label); err != nil {
+					if err := confirmNaturalSchedule(cmd, cfg, t, label); err != nil {
 						return err
 					}
 					in.ScheduledAt = t
@@ -354,7 +353,7 @@ func newPostDeleteCmd() *cobra.Command {
 			}
 			ok := confirm
 			if !ok {
-				ok, err = confirmMutation(cfg, fmt.Sprintf("Delete post %s?", args[0]))
+				ok, err = confirmMutation(cmd, cfg, fmt.Sprintf("Delete post %s?", args[0]))
 				if err != nil {
 					return err
 				}
@@ -408,7 +407,7 @@ func newPostBatchDeleteCmd() *cobra.Command {
 				if len(posts) == 1 {
 					prompt = fmt.Sprintf("Permanently delete post %s in %s?", posts[0].ID, workspaceID)
 				}
-				ok, err := confirmMutation(cfg, prompt)
+				ok, err := confirmMutation(cmd, cfg, prompt)
 				if err != nil {
 					return err
 				}
@@ -457,17 +456,11 @@ func postRuntime(cmd *cobra.Command) (*config.Runtime, *api.Client, string, *api
 	return cfg, client, workspaceID, settings, err
 }
 
-func contentFromFlags(content, file string) (string, error) {
+func contentFromFlags(cmd *cobra.Command, content, file string) (string, error) {
 	if file == "" {
 		return content, nil
 	}
-	var data []byte
-	var err error
-	if file == "-" {
-		data, err = io.ReadAll(os.Stdin)
-	} else {
-		data, err = os.ReadFile(file)
-	}
+	data, err := readFileOrStdin(cmd, file)
 	if err != nil {
 		return "", err
 	}
@@ -516,12 +509,15 @@ func isNextSlotSchedule(raw string) bool {
 	}
 }
 
-func confirmNaturalSchedule(skip bool, t *time.Time, source string) error {
-	if skip || t == nil || source != "natural" {
+func confirmNaturalSchedule(cmd *cobra.Command, cfg *config.Runtime, t *time.Time, source string) error {
+	if cfg.Yes || t == nil || source != "natural" {
 		return nil
 	}
-	fmt.Fprintf(os.Stderr, "Schedule for %s? [Y/n] ", t.Format("Jan 02 2006 15:04 MST"))
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if cfg.AsJSON {
+		return api.NewCLIError(api.ExitUsage, "confirmation_required", "--yes is required to confirm a natural-language schedule when using --json", "Use an RFC3339 timestamp to specify an exact time.")
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "Schedule for %s? [Y/n] ", t.Format("Jan 02 2006 15:04 MST"))
+	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 	answer := strings.ToLower(strings.TrimSpace(line))
 	if err != nil && answer == "" {
 		return err

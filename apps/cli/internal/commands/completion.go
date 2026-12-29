@@ -1,6 +1,10 @@
 package commands
 
-import "github.com/spf13/cobra"
+import (
+	"bytes"
+
+	"github.com/spf13/cobra"
+)
 
 func newCompletionCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -46,17 +50,29 @@ PowerShell:
 		Args:                  cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		ValidArgs:             []string{"bash", "zsh", "fish", "powershell"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := runtimeFrom(cmd)
+			if err != nil {
+				return err
+			}
+			var script bytes.Buffer
+			out := cmd.OutOrStdout()
+			if cfg.AsJSON {
+				out = &script
+			}
 			switch args[0] {
 			case "bash":
-				return cmd.Root().GenBashCompletion(cmd.OutOrStdout())
+				err = cmd.Root().GenBashCompletion(out)
 			case "zsh":
-				return cmd.Root().GenZshCompletion(cmd.OutOrStdout())
+				err = cmd.Root().GenZshCompletion(out)
 			case "fish":
-				return cmd.Root().GenFishCompletion(cmd.OutOrStdout(), true)
+				err = cmd.Root().GenFishCompletion(out, true)
 			case "powershell":
-				return cmd.Root().GenPowerShellCompletionWithDesc(cmd.OutOrStdout())
+				err = cmd.Root().GenPowerShellCompletionWithDesc(out)
 			}
-			return nil
+			if err != nil || !cfg.AsJSON {
+				return err
+			}
+			return printerFrom(cfg).PrintJSON(map[string]string{"shell": args[0], "script": script.String()})
 		},
 	}
 	return cmd

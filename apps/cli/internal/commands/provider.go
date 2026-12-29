@@ -179,7 +179,7 @@ func newProviderResolveCmd() *cobra.Command {
 		Long:  "Resolve publishing capabilities without creating a post. Supply the JSON request for POST /api/v1/capabilities/resolve, including account_ids from the active workspace and ordered segments. The server may query providers.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			data, err := contentFromFlags("", file)
+			data, err := contentFromFlags(cmd, "", file)
 			if err != nil {
 				return err
 			}

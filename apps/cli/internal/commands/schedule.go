@@ -151,7 +151,7 @@ func newScheduleSuggestCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ok, err := confirmMutation(cfg, fmt.Sprintf("Create %d posting schedule slots?", postsPerDay*7))
+			ok, err := confirmMutation(cmd, cfg, fmt.Sprintf("Create %d posting schedule slots?", postsPerDay*7))
 			if err != nil {
 				return err
 			}

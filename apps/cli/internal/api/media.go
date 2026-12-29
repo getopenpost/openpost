@@ -246,6 +246,9 @@ func (c *Client) completeUpload(ctx context.Context, completeURL, workspaceID st
 func completePendingDelay(header string) time.Duration {
 	delay := completePendingDefaultDelay
 	if seconds, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && seconds > 0 {
+		if int64(seconds) > int64(completePendingMaxDelay/time.Second) {
+			return completePendingMaxDelay
+		}
 		delay = time.Duration(seconds) * time.Second
 	}
 	return min(delay, completePendingMaxDelay)
@@ -330,8 +333,8 @@ func (c *Client) putBody(ctx context.Context, method, rawURL string, headers map
 		return fmt.Errorf("media upload failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= http.StatusMultipleChoices {
-		respBody, readErr := io.ReadAll(resp.Body)
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		respBody, readErr := transport.ReadResponse(resp)
 		if readErr != nil {
 			return fmt.Errorf("media upload failed: HTTP %d (read response: %w)", resp.StatusCode, readErr)
 		}
@@ -441,9 +444,8 @@ func (c *Client) uploadMultipart(ctx context.Context, workspaceID string, target
 				if c.UploadProgress != nil {
 					errMu.Lock()
 					sent += length
-					done := sent
+					c.UploadProgress(sent, size)
 					errMu.Unlock()
-					c.UploadProgress(done, size)
 				}
 			}
 		}()

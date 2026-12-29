@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -864,6 +865,9 @@ func TestEditorExportDownloadUsesSignalContext(t *testing.T) {
 	keyring.MockInit()
 	outDir := t.TempDir()
 	outPath := filepath.Join(outDir, "video.mp4")
+	if err := os.WriteFile(outPath+".part", []byte("other download"), 0600); err != nil {
+		t.Fatal(err)
+	}
 
 	root := NewRoot("test")
 	root.SetOut(io.Discard)
@@ -902,8 +906,11 @@ func TestEditorExportDownloadUsesSignalContext(t *testing.T) {
 	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
 		t.Fatalf("final output file should not exist after canceled download: %v", err)
 	}
-	if _, err := os.Stat(outPath + ".part"); !os.IsNotExist(err) {
-		t.Fatalf("partial output file should be cleaned up after canceled download: %v", err)
+	if data, err := os.ReadFile(outPath + ".part"); err != nil || string(data) != "other download" {
+		t.Fatalf("unrelated partial download changed: %q, %v", data, err)
+	}
+	if files, err := os.ReadDir(outDir); err != nil || len(files) != 1 {
+		t.Fatalf("unexpected files after cancellation: %v, %v", files, err)
 	}
 }
 
@@ -1193,5 +1200,48 @@ func TestParseEditorTime(t *testing.T) {
 		if err != nil || val != tc.wantVal || isFrm != tc.wantFrm {
 			t.Errorf("parseEditorTime(%q) = (%v, %v, %v), want (%v, %v, nil)", tc.in, val, isFrm, err, tc.wantVal, tc.wantFrm)
 		}
+	}
+}
+
+func TestEditorImageCommandsAll(t *testing.T) {
+	relay := &fakeEditorRelay{handler: func(tool string, args map[string]any) (any, []map[string]any, error) {
+		offset, _ := args["offset"].(float64)
+		if tool != "editor_reference" || args["editor_kind"] != "image" || args["kind"] != "action" || args["limit"] != float64(1) || offset > 1 {
+			return nil, nil, errors.New("unexpected reference query")
+		}
+		name := "move"
+		if offset == 1 {
+			name = "rotate"
+		}
+		return map[string]any{"total": 2, "has_more": offset == 0, "offset": offset, "entries": []any{map[string]any{"name": name, "description": "original"}}}, nil, nil
+	}}
+	srv := newFakeEditorServer(t, relay)
+	defer srv.Close()
+	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "--json", "editor", "commands", "--kind", "image", "--limit", "1", "--all")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Entries []struct{ Name, Description string }
+		HasMore bool `json:"has_more"`
+		Offset  int
+	}
+	if json.Unmarshal([]byte(out), &result) != nil || len(result.Entries) != 2 || result.Entries[0].Name != "move" || result.Entries[1].Name != "rotate" || result.Entries[1].Description != "original" || result.HasMore || result.Offset != 0 {
+		t.Fatalf("incomplete catalog: %s", out)
+	}
+}
+
+func TestEditorJSONDryRunFailure(t *testing.T) {
+	relay := &fakeEditorRelay{handler: func(tool string, _ map[string]any) (any, []map[string]any, error) {
+		if tool != "video_edit" {
+			return nil, nil, errors.New("unexpected tool")
+		}
+		return relayCompleted(map[string]any{"results": []any{map[string]any{"valid": false, "problems": []string{"bad shader"}}}}), nil, nil
+	}}
+	srv := newFakeEditorServer(t, relay)
+	defer srv.Close()
+	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "--json", "editor", "run", "definition.test", "--dry-run")
+	if api.ExitCodeFor(err) != api.ExitConflict || !json.Valid([]byte(out)) || !strings.Contains(out, "bad shader") {
+		t.Fatalf("expected JSON diagnostics with exit 5, got %q and %v", out, err)
 	}
 }

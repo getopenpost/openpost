@@ -1,13 +1,12 @@
 package commands
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
+
 	"os"
 	"strconv"
 	"strings"
@@ -159,22 +158,13 @@ func linksToCreate(cmd *cobra.Command, args []string, file string, link api.Link
 		return nil, err
 	}
 	var links []api.LinkInput
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&links); err != nil {
+	if err := decodeStrictJSON(data, &links); err != nil {
 		return nil, fmt.Errorf("read links: expected a JSON array of links: %w", err)
 	}
 	if len(links) < 1 || len(links) > 100 {
 		return nil, fmt.Errorf("a batch needs 1 to 100 links")
 	}
 	return links, nil
-}
-
-func readFileOrStdin(cmd *cobra.Command, path string) ([]byte, error) {
-	if path == "-" {
-		return io.ReadAll(cmd.InOrStdin())
-	}
-	return os.ReadFile(path)
 }
 
 func newLinkUpdateCmd() *cobra.Command {
@@ -367,7 +357,7 @@ func newLinkDomainActionCmd(action, short string) *cobra.Command {
 		}
 		printer := printerFrom(cfg)
 		if action == "disable" {
-			ok, err := confirmMutation(cfg, fmt.Sprintf("Disable %s and stop all of its links?", args[0]))
+			ok, err := confirmMutation(cmd, cfg, fmt.Sprintf("Disable %s and stop all of its links?", args[0]))
 			if err != nil {
 				return err
 			}

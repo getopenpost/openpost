@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -189,5 +191,24 @@ func TestAPIClientDoesNotForwardCredentialsThroughRedirects(t *testing.T) {
 	}
 	if forwarded {
 		t.Fatal("redirect target was contacted with credentials")
+	}
+}
+
+func TestHTTPErrorBodyBounded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(strings.Repeat("x", 1<<20)))
+	}))
+	defer srv.Close()
+	client := New(srv.URL, "")
+	var problem *Error
+	err := client.GetJSON(t.Context(), "/api/v1/health", nil)
+	if !errors.As(err, &problem) || problem.StatusCode != 502 || len(problem.Message) == 0 || len(problem.Message) > 65536 {
+		t.Fatal("expected a bounded HTTP 502 diagnostic")
+	}
+	_, err = client.CallMCPTool(t.Context(), "editor_sessions", nil)
+	var cliErr *CLIError
+	if !errors.As(err, &cliErr) || cliErr.HTTPCode != 502 || len(cliErr.Message) > 65600 {
+		t.Fatal("expected a bounded MCP diagnostic")
 	}
 }

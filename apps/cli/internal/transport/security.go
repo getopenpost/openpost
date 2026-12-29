@@ -2,6 +2,7 @@ package transport
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,16 @@ func ValidateURL(u *url.URL) error {
 		return nil
 	}
 	return fmt.Errorf("remote server connections require HTTPS")
+}
+
+// ReadResponse bounds diagnostics from proxies and API failures without
+// truncating successful responses such as editor previews.
+func ReadResponse(resp *http.Response) ([]byte, error) {
+	var body io.Reader = resp.Body
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body = io.LimitReader(body, 64<<10)
+	}
+	return io.ReadAll(body)
 }
 
 func NoRedirect(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }

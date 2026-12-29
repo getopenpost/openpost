@@ -59,7 +59,7 @@ func newPostVariantsCmd() *cobra.Command {
 			if strings.TrimSpace(file) == "" {
 				return fmt.Errorf("--file is required")
 			}
-			payload, err := contentFromFlags("", file)
+			payload, err := contentFromFlags(cmd, "", file)
 			if err != nil {
 				return err
 			}
@@ -89,8 +89,8 @@ func newPostVariantsCmd() *cobra.Command {
 	return cmd
 }
 
-func replyContent(body, file string) (string, error) {
-	content, err := contentFromFlags(body, file)
+func replyContent(cmd *cobra.Command, body, file string) (string, error) {
+	content, err := contentFromFlags(cmd, body, file)
 	if err == nil && strings.TrimSpace(content) == "" {
 		return "", fmt.Errorf("--body or --file is required")
 	}
@@ -104,7 +104,7 @@ func newPostReplyCmd() *cobra.Command {
 		Short: "Queue an explicit reply to a published variant",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			content, err := replyContent(body, file)
+			content, err := replyContent(cmd, body, file)
 			if err != nil {
 				return err
 			}
@@ -187,7 +187,7 @@ func newPostScheduleCmd() *cobra.Command {
 			if scheduledAt == nil {
 				return fmt.Errorf("--at is required")
 			}
-			if err := confirmNaturalSchedule(cfg.Yes, scheduledAt, label); err != nil {
+			if err := confirmNaturalSchedule(cmd, cfg, scheduledAt, label); err != nil {
 				return err
 			}
 			current, err := client.GetPublication(cmd.Context(), args[0])
@@ -357,7 +357,7 @@ func newPostReplyCommentCmd() *cobra.Command {
 		Short: "Reply to a provider comment",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			content, err := replyContent(body, file)
+			content, err := replyContent(cmd, body, file)
 			if err != nil {
 				return err
 			}
@@ -586,18 +586,16 @@ func commentActions(comment api.Comment) string {
 	return strings.Join(actions, ",")
 }
 
-func readOptionalPublicationSegments(file string) ([]api.PublicationSegmentInput, error) {
+func readOptionalPublicationSegments(cmd *cobra.Command, file string) ([]api.PublicationSegmentInput, error) {
 	if file == "" {
 		return nil, nil
 	}
-	payload, err := contentFromFlags("", file)
+	payload, err := contentFromFlags(cmd, "", file)
 	if err != nil {
 		return nil, err
 	}
 	var segments []api.PublicationSegmentInput
-	decoder := json.NewDecoder(strings.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&segments); err != nil {
+	if err := decodeStrictJSON([]byte(payload), &segments); err != nil {
 		return nil, fmt.Errorf("decode post segments: %w", err)
 	}
 	if len(segments) == 0 {

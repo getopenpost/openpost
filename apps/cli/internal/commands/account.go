@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -119,7 +119,7 @@ func newAccountDisconnectCmd() *cobra.Command {
 				return err
 			}
 			accountID := args[0]
-			ok, err := confirmMutation(cfg, fmt.Sprintf("Disconnect account %s?", accountID))
+			ok, err := confirmMutation(cmd, cfg, fmt.Sprintf("Disconnect account %s?", accountID))
 			if err != nil {
 				return err
 			}
@@ -161,10 +161,13 @@ func emptyAccountsMessage(platform, instance string) string {
 	return message + "."
 }
 
-func confirm(prompt string) (bool, error) {
-	fmt.Fprintf(os.Stderr, "%s [y/N] ", prompt)
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil {
+func confirm(cmd *cobra.Command, prompt string) (bool, error) {
+	fmt.Fprintf(cmd.ErrOrStderr(), "%s [y/N] ", prompt)
+	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if err == io.EOF && strings.TrimSpace(line) == "" {
+		return false, api.NewCLIError(api.ExitUsage, "confirmation_required", "no confirmation on stdin", "Pass --yes to confirm this action.")
+	}
+	if err != nil && err != io.EOF {
 		return false, err
 	}
 	switch strings.ToLower(strings.TrimSpace(line)) {

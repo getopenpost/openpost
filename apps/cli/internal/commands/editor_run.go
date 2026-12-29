@@ -29,6 +29,9 @@ func newEditorCommandsCmd(flags *editorFlags) *cobra.Command {
 		Short: "List editor commands with arguments and descriptions",
 		Long:  "Read the live command catalog from the connected editor, filtered by optional search words.",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if kind != "image" && kind != "video" {
+				return api.NewCLIError(api.ExitUsage, "invalid_kind", "--kind must be video or image", "")
+			}
 			if limit < 1 || limit > 50 {
 				return api.NewCLIError(api.ExitUsage, "invalid_limit", "--limit must be from 1 to 50", "")
 			}
@@ -41,7 +44,7 @@ func newEditorCommandsCmd(flags *editorFlags) *cobra.Command {
 			}
 			query := strings.Join(args, " ")
 			if kind == "image" {
-				raw, err := client.ListEditorReferenceEntries(cmd.Context(), target, "image", "action", query, offset, limit)
+				raw, err := imageActions(cmd, client, target, query, offset, limit, all)
 				if err != nil {
 					return err
 				}
@@ -81,17 +84,20 @@ func newEditorCommandsCmd(flags *editorFlags) *cobra.Command {
 			}
 			if all && page.HasMore {
 				collected := append([]api.EditorCommandEntry{}, page.Commands...)
-				nextOffset := offset + len(page.Commands)
 				for page.HasMore {
+					if len(page.Commands) == 0 {
+						return fmt.Errorf("editor returned an empty page with more commands pending")
+					}
+					nextOffset := offset + len(collected)
 					next, err := client.ListEditorCommands(cmd.Context(), target, query, nextOffset, limit)
 					if err != nil {
 						return err
 					}
-					if len(next.Commands) == 0 {
-						break
+					if next.Offset != nextOffset || len(next.Commands) == 0 {
+						return fmt.Errorf("editor returned an invalid continuation at offset %d", nextOffset)
 					}
 					collected = append(collected, next.Commands...)
-					nextOffset += len(next.Commands)
+
 					page = next
 				}
 				page.Commands = collected
@@ -149,6 +155,49 @@ func newEditorCommandsCmd(flags *editorFlags) *cobra.Command {
 	cmd.Flags().BoolVar(&full, "full", false, "print full descriptions and JSON argument schemas")
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("video", "image"))
 	return cmd
+}
+
+// Keep the full reference metadata and per-action fields in --json mode.
+func imageActions(cmd *cobra.Command, client *api.Client, target api.EditorTarget, query string, offset, limit int, all bool) (json.RawMessage, error) {
+	var first map[string]json.RawMessage
+	var entries []json.RawMessage
+	for {
+		next := offset + len(entries)
+		raw, err := client.ListEditorReferenceEntries(cmd.Context(), target, "image", "action", query, next, limit)
+		if err != nil || !all {
+			return raw, err
+		}
+		var page struct {
+			Entries []json.RawMessage `json:"entries"`
+			Offset  int               `json:"offset"`
+			HasMore bool              `json:"has_more"`
+		}
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return nil, fmt.Errorf("decode image actions: %w", err)
+		}
+		if first == nil {
+			if !page.HasMore {
+				return raw, nil
+			}
+			if err := json.Unmarshal(raw, &first); err != nil {
+				return nil, err
+			}
+		}
+		if page.Offset != next || len(page.Entries) == 0 {
+			return nil, fmt.Errorf("editor returned an invalid image action page at offset %d", next)
+		}
+		entries = append(entries, page.Entries...)
+		if !page.HasMore {
+			break
+		}
+	}
+	data, err := json.Marshal(entries)
+	if err != nil {
+		return nil, err
+	}
+	first["entries"] = data
+	first["has_more"] = json.RawMessage("false")
+	return json.Marshal(first)
 }
 
 func newEditorRunCmd(flags *editorFlags) *cobra.Command {
@@ -245,8 +294,12 @@ openpost --json editor run clip.speed --itemId clip_1 --rate 1.5`,
 			}
 
 			tool := api.MCPToolVideoEdit
-			if strings.EqualFold(editorKind, "image") {
+			switch strings.ToLower(editorKind) {
+			case "image":
 				tool = api.MCPToolImageEdit
+			case "", "video":
+			default:
+				return api.NewCLIError(api.ExitUsage, "invalid_kind", "--kind must be video or image", "")
 			}
 			return executeEditorActions(cmd, cfg, client, target, tool, actions, requestID, dryRun)
 		},
@@ -292,7 +345,9 @@ func executeEditorActions(
 func printEditorEditResult(cfg *config.Runtime, raw json.RawMessage, dryRun bool) error {
 	p := printerFrom(cfg)
 	if cfg.AsJSON {
-		return p.PrintJSON(raw)
+		if err := p.PrintJSON(raw); err != nil || !dryRun {
+			return err
+		}
 	}
 	var res struct {
 		Status         string           `json:"status"`
@@ -302,18 +357,25 @@ func printEditorEditResult(cfg *config.Runtime, raw json.RawMessage, dryRun bool
 		Results        []map[string]any `json:"results"`
 	}
 	if err := json.Unmarshal(raw, &res); err != nil {
-		p.Printf("%s", string(raw))
+		if !cfg.AsJSON {
+			p.Printf("%s", string(raw))
+		}
 		return nil
 	}
 
-	// Check whether a dry-run definition.test returned valid: false.
-	if dryRun && len(res.Results) == 1 {
-		if valid, ok := res.Results[0]["valid"].(bool); ok && !valid {
-			printProblems(p, res.Results[0]["problems"])
-			return api.NewCLIError(api.ExitConflict, "invalid_definition", "dry-run validation found problems", "Fix the reported lines and test again.")
+	if dryRun {
+		for _, result := range res.Results {
+			if valid, ok := result["valid"].(bool); ok && !valid {
+				if !cfg.AsJSON {
+					printProblems(p, result["problems"])
+				}
+				return api.NewCLIError(api.ExitConflict, "invalid_definition", "dry-run validation found problems", "Fix the reported lines and test again.")
+			}
 		}
 	}
-
+	if cfg.AsJSON {
+		return nil
+	}
 	status := res.Status
 	if status == "" {
 		status = "ok"

@@ -8,6 +8,8 @@ const web = createRequire(new URL("../../apps/web/package.json", import.meta.url
 const { default: tailwindcss } = await import(web.resolve("@tailwindcss/vite"));
 const { playwright } = await import(web.resolve("@vitest/browser-playwright"));
 
+const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+
 export default defineConfig({
   plugins: [svelte(), tailwindcss()],
   test: {
@@ -16,7 +18,12 @@ export default defineConfig({
       enabled: true,
       headless: true,
       screenshotFailures: false,
-      provider: playwright({ contextOptions: { hasTouch: true, reducedMotion: "reduce" } }),
+      provider: playwright({
+        launchOptions: chromiumExecutablePath
+          ? { executablePath: chromiumExecutablePath }
+          : undefined,
+        contextOptions: { hasTouch: true, reducedMotion: "reduce" },
+      }),
       instances: [{ browser: "chromium" }],
       viewport: { width: 320, height: 780 },
     },

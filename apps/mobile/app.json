@@ -34,6 +34,7 @@
       "expo-router",
       "expo-share-intent",
       "./plugins/with-android-release-signing",
+      "./plugins/with-android-apk-optimization",
       [
         "expo-image-picker",
         {

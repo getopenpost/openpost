@@ -169,6 +169,9 @@ test("keeps status and media-control glyphs outside organization packs", () => {
   ] as const) {
     expect(NATIVE_PROTECTED_ICON_ROLES).toContain(role);
     expect(NATIVE_ICON_ROLES as readonly string[]).not.toContain(role);
+    const glyph = resolveNativeProtectedIcon(role);
+    expect(glyph.viewBox, role).toBe("0 0 24 24");
+    expect(glyph.body, role).toContain("currentColor");
   }
   const warning = resolveNativeProtectedIcon("warning");
   for (const pack of PACKS) {

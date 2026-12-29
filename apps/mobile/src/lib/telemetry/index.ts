@@ -1,24 +1,26 @@
 import { getServer, subscribeServer } from "../server";
 import { getTokenMutationRevision, subscribeToken } from "../api/token-store";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { NativeTelemetryController } from "./controller";
 import { nativeErrorKind, sanitizeNativeProperties } from "./sanitize";
 import app from "../../../app.json";
 
-function preferenceKey(server: string) {
+async function preferenceKey(server: string) {
+  const [{ sha256 }, { bytesToHex }] = await Promise.all([
+    import("@noble/hashes/sha2.js"),
+    import("@noble/hashes/utils.js"),
+  ]);
   return `openpost.analytics.${bytesToHex(sha256(new TextEncoder().encode(server)))}`;
 }
 
 export const nativeTelemetry = new NativeTelemetryController(
   {
     async read(server) {
-      const store = await import("expo-secure-store");
-      return store.getItemAsync(preferenceKey(server));
+      const [store, key] = await Promise.all([import("expo-secure-store"), preferenceKey(server)]);
+      return store.getItemAsync(key);
     },
     async write(server, choice) {
-      const store = await import("expo-secure-store");
-      await store.setItemAsync(preferenceKey(server), choice);
+      const [store, key] = await Promise.all([import("expo-secure-store"), preferenceKey(server)]);
+      await store.setItemAsync(key, choice);
     },
   },
   async (config, current) => {

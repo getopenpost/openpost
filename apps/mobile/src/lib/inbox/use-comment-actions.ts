@@ -115,6 +115,7 @@ export function useCommentActions(workspaceId: string, id: string, focused: bool
       if (!receipt.job_id) throw new Error("The server did not confirm a durable action receipt.");
       setModerationJobId(receipt.job_id);
       setNotice("Action queued. Waiting for network confirmation.");
+      return receipt.job_id;
     } catch (cause) {
       if (mounted.current && apiRequestIdentityIsCurrent(identity))
         setError(

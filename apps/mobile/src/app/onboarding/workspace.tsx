@@ -1,24 +1,15 @@
-import { NativeText as Text } from "@/components/native-text";
+import { PressableRow, RowGroup } from "@/components/pressable-row";
 import * as WebBrowser from "expo-web-browser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet } from "react-native";
 
-import {
-  BodyText,
-  Button,
-  ContentSection,
-  ContentTitle,
-  PageTitle,
-  Screen,
-  SectionHeader,
-} from "@/components/ui";
+import { BodyText, Button, ContentSection, ContentTitle, PageTitle, Screen } from "@/components/ui";
 import { Brand } from "@/components/brand";
 import { WorkspaceAvatar } from "@/components/account-avatar";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { getWorkspaceId } from "@/lib/api/token-store";
 import { destinationState, workspaceEmptyState } from "@/lib/first-use";
-import { selectionHaptic } from "@/lib/haptics";
 import { useWorkspaces } from "@/lib/queries";
 import { getServer } from "@/lib/server";
 import {
@@ -34,7 +25,7 @@ import {
 
 export default function WorkspaceScreen() {
   const theme = useNativeTheme();
-  const { colors, typography } = theme.manifest;
+  const { colors } = theme.manifest;
   const { from, mode } = useLocalSearchParams<{
     from?: string;
     mode?: string;
@@ -160,47 +151,33 @@ export default function WorkspaceScreen() {
         ) : null}
 
         {list.length > 1 || (switching && list.length > 0) ? (
-          <>
-            <SectionHeader label="Your workspaces" />
-            <ContentSection style={styles.list}>
-              {list.map((workspace, index) => (
-                <Pressable
-                  key={workspace.id}
-                  accessibilityRole="button"
-                  accessibilityState={{ busy: selection.selected === workspace.id }}
-                  disabled={selection.selected !== null}
-                  onPress={() => {
-                    void selectionHaptic();
-                    void finish(workspace.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.row,
-                    index > 0 && {
-                      borderTopWidth: StyleSheet.hairlineWidth,
-                      borderTopColor: colors.outlineVariant,
-                    },
-                    pressed && { opacity: 0.5 },
-                  ]}
-                >
+          <RowGroup title="Your workspaces">
+            {list.map((workspace) => (
+              <PressableRow
+                key={workspace.id}
+                title={workspace.name}
+                accessibilityState={{
+                  busy: selection.selected === workspace.id,
+                }}
+                disabled={selection.selected !== null}
+                haptic="selection"
+                onPress={() => void finish(workspace.id)}
+                leading={
                   <WorkspaceAvatar
                     name={workspace.name}
                     avatarUrl={workspace.avatar_url}
                     color={workspace.color}
                     size={32}
                   />
-                  <Text
-                    style={[typography.bodyLarge, { color: colors.onSurface, flex: 1 }]}
-                    numberOfLines={2}
-                  >
-                    {workspace.name}
-                  </Text>
-                  {selection.selected === workspace.id ? (
+                }
+                trailing={
+                  selection.selected === workspace.id ? (
                     <ActivityIndicator color={colors.primary} />
-                  ) : null}
-                </Pressable>
-              ))}
-            </ContentSection>
-          </>
+                  ) : null
+                }
+              />
+            ))}
+          </RowGroup>
         ) : null}
 
         {!switching ? (
@@ -232,17 +209,6 @@ const styles = StyleSheet.create({
   cancel: {
     alignSelf: "flex-start",
     marginBottom: 8,
-  },
-  list: {
-    paddingVertical: 4,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    minHeight: 48,
-    paddingHorizontal: 12,
   },
   emptyState: {
     gap: 6,

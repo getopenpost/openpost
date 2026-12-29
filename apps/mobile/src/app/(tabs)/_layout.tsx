@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { inboxSummaryQueryOptions } from "@openpost/query-catalog";
 import { mobileInboxAPI } from "@/lib/inbox/api";
@@ -19,11 +21,27 @@ function NativeTabLayout() {
   const colors = useColors();
   const workspaceId = useWorkspaceId() ?? "";
   const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
-  const summary = useQuery({
+  const [isForeground, setIsForeground] = useState(() => AppState.currentState === "active");
+  const appStateRef = useRef(AppState.currentState);
+  const { data: summaryData, refetch: refetchSummary } = useQuery({
     ...inboxSummaryQueryOptions(mobileInboxAPI, workspaceId),
-    refetchInterval: 60_000,
+    refetchInterval: isForeground ? 60_000 : false,
   });
-  const unread = (summary.data?.unread_conversations ?? 0) + (summary.data?.unread_comments ?? 0);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const wasActive = appStateRef.current === "active";
+      appStateRef.current = nextState;
+      const active = nextState === "active";
+      setIsForeground(active);
+      if (active && !wasActive && workspaceId) {
+        void refetchSummary();
+      }
+    });
+    return () => subscription.remove();
+  }, [workspaceId, refetchSummary]);
+
+  const unread = (summaryData?.unread_conversations ?? 0) + (summaryData?.unread_comments ?? 0);
   const theme = useNativeTheme();
   const drafts = resolveNativeThemeNavigationIcon(theme.manifest, "drafts");
   const inbox = resolveNativeThemeNavigationIcon(theme.manifest, "inbox");

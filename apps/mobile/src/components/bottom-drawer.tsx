@@ -7,7 +7,7 @@ import {
   useEffect,
   type PropsWithChildren,
 } from "react";
-import { ModalBottomSheet } from "@swmansion/react-native-bottom-sheet";
+import { ModalBottomSheet, programmatic } from "@swmansion/react-native-bottom-sheet";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import {
   KeyboardAwareScrollView,
@@ -27,12 +27,25 @@ export function useDrawerInputSpace() {
   return useContext(drawerInputSpace);
 }
 
+/**
+ * `compact` sizes the sheet to its content, up to the full height, for short
+ * menus, filters and confirmations. Leave it off for search, forms and lists
+ * that load while the sheet is open.
+ */
 export function BottomDrawer({
   children,
+  closeButton = true,
+  compact = false,
+  dismissible = true,
   onDismiss,
   open,
   title,
 }: PropsWithChildren<{
+  /** Turn off only when the content has its own cancel button. */
+  closeButton?: boolean;
+  compact?: boolean;
+  /** Turn off while an action is running, so a drag or outside press cannot hide its result. */
+  dismissible?: boolean;
   onDismiss: () => void;
   open: boolean;
   title: string;
@@ -46,7 +59,7 @@ export function BottomDrawer({
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const fullHeight = useWindowDimensions().height * 0.9;
   const restingBottomPadding = Math.max(spacing.extraLarge, insets.bottom + spacing.medium);
   const { height: keyboardTranslation } = useReanimatedKeyboardAnimation();
   const keyboardPaddingStyle = useAnimatedStyle(() => ({
@@ -57,7 +70,7 @@ export function BottomDrawer({
     <ModalBottomSheet
       nativeOverlay
       animateContentHeight={false}
-      detents={[0, height * 0.9]}
+      detents={[dismissible ? 0 : programmatic(0), compact ? "content" : fullHeight]}
       index={open ? 1 : 0}
       onIndexChange={(index) => {
         if (index === 0) onDismiss();
@@ -76,7 +89,13 @@ export function BottomDrawer({
         />
       }
     >
-      <Animated.View style={[styles.drawer, { height: height * 0.9 }, keyboardPaddingStyle]}>
+      <Animated.View
+        style={[
+          styles.drawer,
+          compact ? { maxHeight: fullHeight } : { flex: 1, height: fullHeight },
+          keyboardPaddingStyle,
+        ]}
+      >
         <View
           style={[
             styles.handle,
@@ -95,7 +114,9 @@ export function BottomDrawer({
           >
             {title}
           </Text>
-          <IconButton label="Close" role="close" onPress={onDismiss} />
+          {closeButton && dismissible ? (
+            <IconButton label="Close" role="close" onPress={onDismiss} />
+          ) : null}
         </View>
         <drawerInputSpace.Provider value={setInputSpace}>
           <KeyboardAwareScrollView
@@ -106,7 +127,7 @@ export function BottomDrawer({
             keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            style={styles.scroll}
+            style={compact ? styles.compactScroll : styles.scroll}
           >
             {children}
           </KeyboardAwareScrollView>
@@ -117,8 +138,11 @@ export function BottomDrawer({
 }
 
 const styles = StyleSheet.create({
+  compactScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   drawer: {
-    flex: 1,
     overflow: "hidden",
   },
   handle: {

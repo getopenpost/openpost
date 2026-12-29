@@ -215,3 +215,22 @@ export function dayKey(date: Date): string {
     date.getDate(),
   ).padStart(2, "0")}`;
 }
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
+
+/**
+ * File sizes with the same rule as the web owner `apps/web/src/lib/byte-size.ts`:
+ * steps of 1024, whole bytes, then at most one decimal ("5 MB", "1.5 GB").
+ * An unknown size returns an empty string so a caller can leave it out.
+ */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
+  let value = Math.round(bytes);
+  let unit = 0;
+  // Compare the rounded value, so 1,048,575 bytes reads "1 MB" and never "1024 KB".
+  while (unit < BYTE_UNITS.length - 1 && Math.round(value * 10) / 10 >= 1024) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${Math.round(value * 10) / 10} ${BYTE_UNITS[unit]}`;
+}

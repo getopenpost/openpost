@@ -171,11 +171,12 @@ export class PublicReplySession {
       const receipt = await this.dependencies.admit(body, operation.operationId);
       if (!receipt.job_id) throw new Error("The server did not confirm a durable reply receipt.");
       if (!this.current()) return;
-      await this.persist({
+      const queued = await this.persist({
         ready: true,
         text: body,
         operation: { ...operation, state: "queued", jobId: receipt.job_id },
       });
+      if (queued && this.current()) return receipt.job_id;
     } catch (error) {
       if (!this.current()) return;
       await this.persist({

@@ -63,9 +63,7 @@ function useReplyIntent(
     setText: (text: string) => {
       void session.setText(text);
     },
-    submit: () => {
-      void session.submit();
-    },
+    submit: () => session.submit(),
     startNewReply: (text?: string) => session.startNewReply(text),
   };
 }

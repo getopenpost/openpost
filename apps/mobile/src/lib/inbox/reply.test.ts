@@ -311,14 +311,14 @@ test("owner reply removal survives lost admission and restart with one durable i
     });
   const first = create();
   await first.restore();
-  await first.submit();
+  expect(await first.submit()).toBeUndefined();
   expect(disk.sends[0]?.state).toBe("ambiguous");
   const reopened = create();
   await reopened.restore();
   lost = false;
-  await reopened.submit();
+  expect(await reopened.submit()).toBe("removal-receipt");
   expect(requests).toEqual([operationId, operationId]);
   await reopened.observe({ id: "removal-receipt", status: "completed" });
-  await reopened.submit();
+  expect(await reopened.submit()).toBeUndefined();
   expect(requests).toHaveLength(2);
 });

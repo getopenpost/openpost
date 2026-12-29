@@ -1,61 +1,69 @@
 import { router } from "expo-router";
 import { ScrollView } from "react-native";
-import { Screen, Button } from "@/components/ui";
+import { PressableRow, RowGroup } from "@/components/pressable-row";
+import { Screen } from "@/components/ui";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { useWorkspaceCapabilities } from "@/lib/queries";
 import { useNativeTheme } from "@/theme";
+
 export default function MoreScreen() {
   const canEdit = useWorkspaceCapabilities()?.can_edit;
   const { spacing } = useNativeTheme().manifest;
   return (
     <Screen>
       <WorkspaceHeader />
-      <ScrollView contentContainerStyle={{ padding: spacing.large, gap: 12 }}>
-        {canEdit ? (
-          <Button
-            title="Ideas"
-            icon="drafts"
-            intent="ordinary"
-            onPress={() => router.push("/scratchpad")}
+      <ScrollView contentContainerStyle={{ padding: spacing.large, gap: spacing.extraLarge }}>
+        <RowGroup title="Content">
+          {canEdit ? (
+            <PressableRow
+              chevron
+              icon="drafts"
+              title="Ideas"
+              onPress={() => router.push("/scratchpad")}
+            />
+          ) : null}
+          <PressableRow
+            chevron
+            icon="sparkles"
+            title="Write with AI"
+            onPress={() => router.push("/ideate")}
           />
-        ) : null}
-        <Button
-          title="Analytics"
-          icon="analytics"
-          intent="ordinary"
-          onPress={() => router.push("/analytics")}
-        />
-        <Button title="Links" icon="link" intent="ordinary" onPress={() => router.push("/links")} />
-        <Button
-          title="Media"
-          icon="gallery"
-          intent="ordinary"
-          onPress={() => router.push("/media")}
-        />
-        <Button
-          title="Video Projects"
-          icon="videoProjects"
-          intent="ordinary"
-          onPress={() => router.push("/projects")}
-        />
-        <Button
-          title="Write with AI"
-          icon="sparkles"
-          intent="ordinary"
-          onPress={() => router.push("/ideate")}
-        />
-        <Button
-          title="Appearance"
-          icon="settings"
-          intent="ordinary"
-          onPress={() => router.push("/appearance")}
-        />
-        <Button
-          title="Privacy"
-          icon="account"
-          intent="ordinary"
-          onPress={() => router.push("/privacy")}
-        />
+          <PressableRow
+            chevron
+            icon="gallery"
+            title="Media"
+            onPress={() => router.push("/media")}
+          />
+          <PressableRow
+            chevron
+            icon="videoProjects"
+            title="Video Projects"
+            onPress={() => router.push("/projects")}
+          />
+          <PressableRow chevron icon="link" title="Links" onPress={() => router.push("/links")} />
+        </RowGroup>
+        <RowGroup title="Insights">
+          <PressableRow
+            chevron
+            icon="analytics"
+            title="Analytics"
+            onPress={() => router.push("/analytics")}
+          />
+        </RowGroup>
+        <RowGroup title="App">
+          <PressableRow
+            chevron
+            icon="settings"
+            title="Appearance"
+            onPress={() => router.push("/appearance")}
+          />
+          <PressableRow
+            chevron
+            icon="info"
+            title="Privacy"
+            onPress={() => router.push("/privacy")}
+          />
+        </RowGroup>
       </ScrollView>
     </Screen>
   );

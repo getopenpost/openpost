@@ -1,12 +1,14 @@
-import { NativeText as Text } from "@/components/native-text";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 
 import {
   BodyText,
   Button,
   ContentSection,
+  ContentTitle,
+  PageTitle,
   Screen,
   SectionHeader,
   TextField,
@@ -64,75 +66,71 @@ export default function ServerScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      <KeyboardAwareScrollView
+        bottomOffset={18}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Brand style={styles.brand} />
-          <Text style={[styles.title, { color: colors.onSurface }]}>Sign in to OpenPost</Text>
-          <BodyText style={styles.subtitle}>Choose where to sign in.</BodyText>
+        <Brand style={styles.brand} />
+        <PageTitle>Sign in to OpenPost</PageTitle>
+        <BodyText style={styles.subtitle}>Choose where to sign in.</BodyText>
 
-          <ContentSection style={styles.hostedCard}>
-            <Text style={[styles.hostedTitle, { color: colors.onSurface }]}>OpenPost Hosted</Text>
-            <BodyText>Managed at {HOSTED_URL.replace("https://", "")}</BodyText>
-            <Button
-              title="Continue to sign in"
-              intent="focal"
-              disabled={busy !== null}
-              loading={busy === "hosted"}
-              onPress={() => void choose(HOSTED_URL, "hosted")}
-              style={styles.hostedButton}
-            />
-          </ContentSection>
-
-          {error ? (
-            <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-              {error}
-            </BodyText>
-          ) : null}
-
+        <ContentSection style={styles.hostedCard}>
+          <ContentTitle>OpenPost Hosted</ContentTitle>
+          <BodyText>Managed at {HOSTED_URL.replace("https://", "")}</BodyText>
           <Button
-            title={showSelfHosted ? "Hide self-hosted setup" : "Connect a self-hosted server"}
-            intent="quiet"
-            accessibilityHint={`${showSelfHosted ? "Hides" : "Shows"} the self-hosted server address field`}
-            accessibilityState={{ expanded: showSelfHosted }}
+            title="Continue to sign in"
+            intent="focal"
             disabled={busy !== null}
-            onPress={() => setShowSelfHosted((current) => !current)}
+            loading={busy === "hosted"}
+            onPress={() => void choose(HOSTED_URL, "hosted")}
+            style={styles.hostedButton}
           />
+        </ContentSection>
 
-          {showSelfHosted ? (
-            <>
-              <SectionHeader label="Your server" />
-              <TextField
-                value={url}
-                onChangeText={setUrl}
-                accessibilityLabel="Self-hosted server address"
-                placeholder="openpost.example.com"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                returnKeyType="done"
-                onSubmitEditing={() => void choose(url, "custom")}
-              />
-              <BodyText>Use the HTTPS address for your OpenPost server.</BodyText>
-              <ProxyHeadersEditor
-                headers={headers}
-                onChange={setHeaders}
-                disabled={busy !== null}
-              />
-              <Button
-                title="Connect to server"
-                intent="ordinary"
-                disabled={busy !== null || url.trim().length === 0}
-                loading={busy === "custom"}
-                onPress={() => void choose(url, "custom")}
-                style={styles.connectButton}
-              />
-            </>
-          ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        {error ? (
+          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+            {error}
+          </BodyText>
+        ) : null}
+
+        <Button
+          title={showSelfHosted ? "Hide self-hosted setup" : "Connect a self-hosted server"}
+          intent="quiet"
+          accessibilityHint={`${showSelfHosted ? "Hides" : "Shows"} the self-hosted server address field`}
+          accessibilityState={{ expanded: showSelfHosted }}
+          disabled={busy !== null}
+          onPress={() => setShowSelfHosted((current) => !current)}
+        />
+
+        {showSelfHosted ? (
+          <>
+            <SectionHeader label="Your server" />
+            <TextField
+              value={url}
+              onChangeText={setUrl}
+              accessibilityLabel="Self-hosted server address"
+              placeholder="openpost.example.com"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              returnKeyType="done"
+              onSubmitEditing={() => void choose(url, "custom")}
+            />
+            <BodyText>Use the HTTPS address for your OpenPost server.</BodyText>
+            <ProxyHeadersEditor headers={headers} onChange={setHeaders} disabled={busy !== null} />
+            <Button
+              title="Connect to server"
+              intent="ordinary"
+              disabled={busy !== null || url.trim().length === 0}
+              loading={busy === "custom"}
+              onPress={() => void choose(url, "custom")}
+              style={styles.connectButton}
+            />
+          </>
+        ) : null}
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }
@@ -147,20 +145,11 @@ const styles = StyleSheet.create({
   brand: {
     marginBottom: 28,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: "700",
-    letterSpacing: -0.5,
-  },
   subtitle: {
     marginBottom: 16,
   },
   hostedCard: {
     gap: 4,
-  },
-  hostedTitle: {
-    fontSize: 17,
-    fontWeight: "600",
   },
   hostedButton: {
     marginTop: 12,

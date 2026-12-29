@@ -1,5 +1,6 @@
+import { PressableSurface } from "@/components/pressable-row";
 import { useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { NativeText as Text } from "@/components/native-text";
@@ -140,15 +141,14 @@ function DestinationChooserLayout({
           keyboardShouldPersistTaps="handled"
         >
           {catalog.sets.map((set) => (
-            <Pressable
+            <PressableSurface
+              haptic="selection"
               key={set.id}
               accessibilityRole="button"
               accessibilityState={{ selected: activeSetId === set.id }}
-              hitSlop={8}
               onPress={() => onApplySet(set.id, applySocialSetSelection(set.accounts ?? []))}
-              style={({ pressed }) => [
+              style={[
                 styles.chip,
-                pressed && { opacity: 0.6 },
                 {
                   backgroundColor:
                     activeSetId === set.id ? withAlpha(colors.primary, 0.15) : colors.surface,
@@ -166,7 +166,7 @@ function DestinationChooserLayout({
               >
                 {set.name ?? "Social Set"}
               </Text>
-            </Pressable>
+            </PressableSurface>
           ))}
         </ScrollView>
       ) : null}
@@ -242,7 +242,8 @@ function DestinationChooserLayout({
           ) : null}
           {unavailable.map((destination) => (
             <View key={destination.accountId}>
-              <Pressable
+              <PressableSurface
+                haptic="selection"
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: true }}
                 accessibilityLabel={
@@ -251,13 +252,11 @@ function DestinationChooserLayout({
                     : "Unavailable destination. Remove from this post."
                 }
                 onPress={() => onToggle(destination.accountId)}
-                style={({ pressed }) => [
+                style={[
                   styles.accountRow,
                   {
-                    backgroundColor: colors.background,
-                    borderColor: colors.primary,
+                    borderBottomColor: colors.outlineVariant,
                   },
-                  pressed && { opacity: 0.65 },
                 ]}
               >
                 <View
@@ -283,7 +282,7 @@ function DestinationChooserLayout({
                       : "Messages only. Tap to remove this account."}
                   </BodyText>
                 </View>
-              </Pressable>
+              </PressableSurface>
             </View>
           ))}
         </View>
@@ -320,16 +319,17 @@ function DestinationAccountRow({
         style={[
           styles.accountRow,
           {
-            backgroundColor: colors.background,
-            borderColor: selected ? colors.primary : colors.outlineVariant,
+            borderBottomColor: colors.outlineVariant,
           },
         ]}
       >
-        <Pressable
+        <PressableSurface
+          haptic="selection"
           accessibilityRole="checkbox"
           accessibilityState={{ checked: selected }}
           onPress={onToggle}
-          style={({ pressed }) => [styles.accountSelection, pressed && { opacity: 0.65 }]}
+          containerStyle={{ flex: 1, minWidth: 0 }}
+          style={styles.accountSelection}
         >
           <View
             style={[
@@ -362,7 +362,7 @@ function DestinationAccountRow({
             </BodyText>
             {note}
           </View>
-        </Pressable>
+        </PressableSurface>
         {action}
       </View>
       {expanded}
@@ -404,13 +404,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     minHeight: 52,
   },
   accountSelection: {
-    flex: 1,
     minHeight: 52,
     paddingVertical: 8,
     flexDirection: "row",

@@ -1,5 +1,4 @@
 import type { NativeThemeScheme, NativeThemeSnapshot } from "./contract";
-import type { NativeThemeChoice } from "./settings-context";
 
 export function themeAvailabilityMessage(
   source: NativeThemeSnapshot["source"],
@@ -23,14 +22,4 @@ export function themeAvailabilityMessage(
     return "Workshop is shown while this workspace theme changes.";
   }
   return "Workshop replaced a theme that could not be applied safely.";
-}
-
-export function themeChoiceDescription(
-  choice: NativeThemeChoice,
-  effectiveScheme: NativeThemeScheme,
-): string {
-  if (!choice.supportedSchemes.includes(effectiveScheme)) {
-    return `Uses Workshop in ${effectiveScheme} mode.`;
-  }
-  return choice.description ?? "Ready for this workspace.";
 }

@@ -28,6 +28,7 @@ export function ModalBottomSheet({
     </Modal>
   ) : null;
 }
+export const programmatic = (value: number | "content") => ({ value, programmatic: true });
 export const KeyboardAwareScrollView = forwardRef<ScrollView, ComponentProps<typeof ScrollView>>(
   (props, ref) => {
     const scroll = useRef<ScrollView>(null);

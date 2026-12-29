@@ -663,12 +663,97 @@ function validNativeFontUrl(
   }
 }
 
+const HEX_3_RE = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i;
+const HEX_4_RE = /^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])$/i;
+const HEX_6_RE = /^#[0-9a-f]{6}$/i;
+const HEX_8_RE = /^#[0-9a-f]{8}$/i;
+const CSS_NUM_PATTERN = "[+-]?(?:\\d+\\.?\\d*|\\.\\d+)";
+const RGB_COMMA_RE = new RegExp(
+  `^rgba?\\(\\s*(${CSS_NUM_PATTERN}%?)\\s*,\\s*(${CSS_NUM_PATTERN}%?)\\s*,\\s*(${CSS_NUM_PATTERN}%?)(?:\\s*,\\s*(${CSS_NUM_PATTERN}%?))?\\s*\\)$`,
+  "i",
+);
+const RGB_SPACE_RE = new RegExp(
+  `^rgba?\\(\\s*(${CSS_NUM_PATTERN}%?)\\s+(${CSS_NUM_PATTERN}%?)\\s+(${CSS_NUM_PATTERN}%?)(?:\\s*\\/\\s*(${CSS_NUM_PATTERN}%?))?\\s*\\)$`,
+  "i",
+);
+
+function hexByte(value: number): string {
+  const clamped = Math.min(255, Math.max(0, Math.round(value)));
+  return clamped.toString(16).padStart(2, "0");
+}
+
+function parseRgbChannel(token: string): number | null {
+  const isPercent = token.endsWith("%");
+  const numeric = Number(isPercent ? token.slice(0, -1) : token);
+  if (!Number.isFinite(numeric)) return null;
+  return isPercent ? (numeric / 100) * 255 : numeric;
+}
+
+function parseAlphaChannel(token: string | undefined): number | null {
+  if (token === undefined) return 255;
+  const isPercent = token.endsWith("%");
+  const numeric = Number(isPercent ? token.slice(0, -1) : token);
+  if (!Number.isFinite(numeric)) return null;
+  return isPercent ? (numeric / 100) * 255 : numeric * 255;
+}
+
+export function fastNativeColor(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed.length === 11 && trimmed.toLowerCase() === "transparent") return "#00000000";
+
+  if (trimmed.charCodeAt(0) === 35 /* '#' */) {
+    if (HEX_6_RE.test(trimmed)) return `${trimmed.toLowerCase()}ff`;
+    if (HEX_8_RE.test(trimmed)) return trimmed.toLowerCase();
+    const hex3 = HEX_3_RE.exec(trimmed);
+    if (hex3) {
+      return `#${hex3[1]}${hex3[1]}${hex3[2]}${hex3[2]}${hex3[3]}${hex3[3]}ff`.toLowerCase();
+    }
+    const hex4 = HEX_4_RE.exec(trimmed);
+    if (hex4) {
+      return `#${hex4[1]}${hex4[1]}${hex4[2]}${hex4[2]}${hex4[3]}${hex4[3]}${hex4[4]}${hex4[4]}`.toLowerCase();
+    }
+    return null;
+  }
+
+  const first = trimmed.charCodeAt(0);
+  if (first === 114 /* 'r' */ || first === 82 /* 'R' */) {
+    const commaMatch = RGB_COMMA_RE.exec(trimmed);
+    if (commaMatch) {
+      const p1 = commaMatch[1]!.endsWith("%");
+      const p2 = commaMatch[2]!.endsWith("%");
+      const p3 = commaMatch[3]!.endsWith("%");
+      // Legacy comma syntax forbids mixing numbers and percentages across RGB channels.
+      if (p1 !== p2 || p2 !== p3) return null;
+      const r = parseRgbChannel(commaMatch[1]!);
+      const g = parseRgbChannel(commaMatch[2]!);
+      const b = parseRgbChannel(commaMatch[3]!);
+      const a = parseAlphaChannel(commaMatch[4]);
+      if (r === null || g === null || b === null || a === null) return null;
+      return `#${hexByte(r)}${hexByte(g)}${hexByte(b)}${hexByte(a)}`;
+    }
+    const spaceMatch = RGB_SPACE_RE.exec(trimmed);
+    if (spaceMatch) {
+      const r = parseRgbChannel(spaceMatch[1]!);
+      const g = parseRgbChannel(spaceMatch[2]!);
+      const b = parseRgbChannel(spaceMatch[3]!);
+      const a = parseAlphaChannel(spaceMatch[4]);
+      if (r === null || g === null || b === null || a === null) return null;
+      return `#${hexByte(r)}${hexByte(g)}${hexByte(b)}${hexByte(a)}`;
+    }
+  }
+
+  return null;
+}
+
 function nativeColor(value: unknown): string {
   if (typeof value !== "string") return "";
+  const fast = fastNativeColor(value);
+  if (fast !== null) return fast;
   const converted = resolveCssColor(value, { format: "hexAlpha" });
   if (typeof converted !== "string") return "";
-  if (/^#[0-9a-f]{6}$/i.test(converted)) return `${converted.toLowerCase()}ff`;
-  return /^#[0-9a-f]{8}$/i.test(converted) ? converted.toLowerCase() : "";
+  if (HEX_6_RE.test(converted)) return `${converted.toLowerCase()}ff`;
+  return HEX_8_RE.test(converted) ? converted.toLowerCase() : "";
 }
 
 function cssPixels(value: unknown): number | null {

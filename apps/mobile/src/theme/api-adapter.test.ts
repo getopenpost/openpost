@@ -1,6 +1,11 @@
+import { resolve as resolveCssColor } from "@asamuzakjp/css-color";
 import { describe, expect, test } from "bun:test";
 
-import { adaptResolvedThemeResponse, type ApiResolvedThemeResponse } from "./api-adapter";
+import {
+  adaptResolvedThemeResponse,
+  fastNativeColor,
+  type ApiResolvedThemeResponse,
+} from "./api-adapter";
 import { nativeThemeRuntimeFontFamily } from "./font-family";
 
 describe("resolved theme API adapter", () => {
@@ -253,6 +258,41 @@ describe("resolved theme API adapter", () => {
       depth: 5,
       depthColor: manifest.colors.shadow,
     });
+  });
+
+  test("fast-path color parser matches @asamuzakjp/css-color for hex, rgb, rgba, and transparent", () => {
+    const fastCases = [
+      "#abc",
+      "#ABCD",
+      "#B74C05",
+      "#1a151285",
+      "transparent",
+      "TRANSPARENT",
+      "rgb(255, 128, 0)",
+      "rgba(26, 21, 18, 0.52)",
+      "rgb(100%, 50%, 0%)",
+      "rgba(100%, 50%, 0%, 50%)",
+      "rgb(255 128 0 / 0.5)",
+      "rgb(255 128 0 / 50%)",
+      "rgb(300, -10, 128)",
+    ];
+    for (const input of fastCases) {
+      const expectedRaw = resolveCssColor(input, { format: "hexAlpha" });
+      const expected =
+        typeof expectedRaw === "string" && expectedRaw.length === 7
+          ? `${expectedRaw.toLowerCase()}ff`
+          : typeof expectedRaw === "string"
+            ? expectedRaw.toLowerCase()
+            : "";
+      expect(fastNativeColor(input), input).toBe(expected);
+    }
+
+    // Complex CSS Color 4 expressions defer cleanly to the full CSS color parser.
+    expect(fastNativeColor("oklch(0.55 0.155 45)")).toBeNull();
+    expect(
+      fastNativeColor("color-mix(in oklch, oklch(0.55 0.155 45) 90%, oklch(0.2 0.01 50))"),
+    ).toBeNull();
+    expect(fastNativeColor("rgb(255, 50%, 0)")).toBeNull();
   });
 });
 

@@ -1,9 +1,17 @@
-import { NativeText as Text } from "@/components/native-text";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 
-import { BodyText, Button, ContentSection, Screen, TextField, useColors } from "@/components/ui";
+import {
+  BodyText,
+  Button,
+  ContentSection,
+  PageTitle,
+  Screen,
+  TextField,
+  useColors,
+} from "@/components/ui";
 import { Brand } from "@/components/brand";
 import { login, verifyTotp } from "@/lib/auth";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
@@ -79,99 +87,99 @@ export default function LoginScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      <KeyboardAwareScrollView
+        bottomOffset={18}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Brand compact style={styles.brand} />
-          <Text style={[styles.title, { color: colors.onSurface }]}>Sign in</Text>
-          <BodyText style={styles.subtitle}>
-            {mfaToken
-              ? "Enter the 6-digit code from your authenticator app."
-              : "Use your OpenPost account."}
-          </BodyText>
+        <Brand compact style={styles.brand} />
+        <PageTitle>Sign in</PageTitle>
+        <BodyText style={styles.subtitle}>
+          {mfaToken
+            ? "Enter the 6-digit code from your authenticator app."
+            : "Use your OpenPost account."}
+        </BodyText>
 
-          {mfaToken ? (
+        {mfaToken ? (
+          <TextField
+            value={totpCode}
+            onChangeText={setTotpCode}
+            accessibilityLabel="Authenticator code"
+            placeholder="123456"
+            keyboardType="number-pad"
+            textContentType="oneTimeCode"
+            maxLength={6}
+            autoFocus
+            onSubmitEditing={() => void submit()}
+          />
+        ) : (
+          <>
             <TextField
-              value={totpCode}
-              onChangeText={setTotpCode}
-              accessibilityLabel="Authenticator code"
-              placeholder="123456"
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              maxLength={6}
-              autoFocus
+              value={email}
+              onChangeText={setEmail}
+              accessibilityLabel="Email"
+              placeholder="Email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              autoComplete="email"
+            />
+            <TextField
+              value={password}
+              onChangeText={setPassword}
+              accessibilityLabel="Password"
+              placeholder="Password"
+              secureTextEntry
+              textContentType="password"
+              autoComplete="password"
               onSubmitEditing={() => void submit()}
             />
-          ) : (
-            <>
-              <TextField
-                value={email}
-                onChangeText={setEmail}
-                accessibilityLabel="Email"
-                placeholder="Email"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
-              />
-              <TextField
-                value={password}
-                onChangeText={setPassword}
-                accessibilityLabel="Password"
-                placeholder="Password"
-                secureTextEntry
-                textContentType="password"
-                autoComplete="password"
-                onSubmitEditing={() => void submit()}
-              />
-            </>
-          )}
+          </>
+        )}
 
-          {error ? (
-            <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
-              {error}
-            </BodyText>
-          ) : null}
+        {error ? (
+          <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
+            {error}
+          </BodyText>
+        ) : null}
 
+        <Button
+          title="Continue"
+          intent="focal"
+          onPress={() => void submit()}
+          disabled={busy || (mfaToken ? totpCode.length !== 6 : !email || !password)}
+          loading={busy}
+          style={styles.continue}
+        />
+
+        <ContentSection style={styles.pairCard}>
+          <BodyText>Using single sign-on? Pair this device with a browser instead.</BodyText>
           <Button
-            title="Continue"
-            intent="focal"
-            onPress={() => void submit()}
-            disabled={busy || (mfaToken ? totpCode.length !== 6 : !email || !password)}
-            loading={busy}
-            style={styles.continue}
-          />
-
-          <ContentSection style={styles.pairCard}>
-            <BodyText>Using single sign-on? Pair this device with a browser instead.</BodyText>
-            <Button
-              title="Pair with browser"
-              intent="ordinary"
-              onPress={() => router.push("/onboarding/pair")}
-              disabled={busy}
-              style={{ marginTop: 10 }}
-            />
-          </ContentSection>
-
-          {server && !server.isHosted ? (
-            <Button
-              title="Edit proxy headers"
-              intent="quiet"
-              disabled={busy}
-              onPress={() => router.push("/proxy-headers")}
-            />
-          ) : null}
-          <Button
-            title="Use a different server"
-            intent="quiet"
-            onPress={() => void chooseAnotherServer()}
+            title="Pair with browser"
+            intent="ordinary"
+            onPress={() => router.push("/onboarding/pair")}
             disabled={busy}
+            style={{ marginTop: 10 }}
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </ContentSection>
+
+        {server && !server.isHosted ? (
+          <Button
+            title="Edit proxy headers"
+            intent="quiet"
+            disabled={busy}
+            onPress={() => router.push("/proxy-headers")}
+          />
+        ) : null}
+        <Button
+          title="Use a different server"
+          intent="quiet"
+          onPress={() => void chooseAnotherServer()}
+          disabled={busy}
+        />
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }
@@ -185,11 +193,6 @@ const styles = StyleSheet.create({
   },
   brand: {
     marginBottom: 28,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: "700",
-    letterSpacing: -0.5,
   },
   subtitle: {
     marginBottom: 12,

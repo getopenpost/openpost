@@ -1,5 +1,6 @@
+import { PressableSurface } from "@/components/pressable-row";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { BottomDrawer } from "@/components/bottom-drawer";
@@ -13,7 +14,7 @@ import { BodyText, Button } from "@/components/ui";
 import { workspaceScopeIsCurrent } from "@/lib/composer/scope";
 import type { ComposerDraft } from "@/lib/composer/use-composer-draft";
 import { accountHandle, platformKey, platformLabel } from "@/lib/format";
-import { errorHaptic, selectionHaptic, successHaptic } from "@/lib/haptics";
+import { errorHaptic, successHaptic } from "@/lib/haptics";
 import { useLinkLibrary, type MobileAccount } from "@/lib/queries";
 import {
   anchoredLinksForSource,
@@ -65,17 +66,20 @@ export function ComposerLinks(props: Props) {
       : "Count clicks with short links";
   return (
     <>
-      <Pressable
+      <PressableSurface
         accessibilityRole="button"
         accessibilityLabel={`Link clicks. ${summary}`}
         disabled={disabled}
         onPress={() => (accountIds.length ? setOpen(true) : onChooseAccounts())}
-        style={({ pressed }) => [
+        containerStyle={{
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.outlineVariant,
+        }}
+        style={[
           styles.entry,
           {
-            borderBottomColor: colors.outlineVariant,
             paddingVertical: spacing.medium,
-            opacity: pressed || disabled ? 0.65 : 1,
+            opacity: disabled ? 0.65 : 1,
           },
         ]}
       >
@@ -87,7 +91,7 @@ export function ComposerLinks(props: Props) {
           <BodyText numberOfLines={1}>{summary}</BodyText>
         </View>
         <ThemeIcon role="disclosure" size={20} tintColor={colors.onSurfaceVariant} />
-      </Pressable>
+      </PressableSurface>
       {open ? <TrackLinksDrawer {...props} onDismiss={() => setOpen(false)} /> : null}
     </>
   );
@@ -212,7 +216,8 @@ function TrackLinksDrawer({
             const checked = picker && isPicked(row, accountId);
             return (
               <View key={accountId}>
-                <Pressable
+                <PressableSurface
+                  haptic="selection"
                   accessibilityRole={picker ? "checkbox" : "text"}
                   accessibilityLabel={
                     link ? `${name}, ${platform}, tracked` : `Track for ${name}, ${platform}`
@@ -220,16 +225,12 @@ function TrackLinksDrawer({
                   accessibilityState={picker ? { checked, disabled: locked } : undefined}
                   disabled={!picker || locked}
                   onPress={() => {
-                    void selectionHaptic();
                     setChoices((current) => ({
                       ...current,
                       [choiceKey(row, accountId)]: !checked,
                     }));
                   }}
-                  style={({ pressed }) => [
-                    styles.account,
-                    { gap: spacing.medium, opacity: pressed ? 0.65 : 1 },
-                  ]}
+                  style={[styles.account, { gap: spacing.medium }]}
                 >
                   <AccountAvatar
                     name={name}
@@ -262,7 +263,7 @@ function TrackLinksDrawer({
                       ) : null}
                     </View>
                   ) : null}
-                </Pressable>
+                </PressableSurface>
                 {link ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}>
                     <CopyLinkButton url={link.short_url} />
@@ -331,7 +332,6 @@ function TrackLinksDrawer({
 const styles = StyleSheet.create({
   entry: {
     alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 12,
     minHeight: 68,

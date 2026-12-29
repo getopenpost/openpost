@@ -1,12 +1,15 @@
 import { View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useShareIntentContext } from "expo-share-intent";
 import DraftsScreen from "@/screens/posts-drafts";
 import CalendarScreen from "@/screens/posts-calendar";
 import QueueScreen from "@/screens/posts-queue";
+import { Screen, IconButton } from "@/components/ui";
+import { WorkspaceHeader } from "@/components/workspace-header";
+import { useNativeTheme } from "@/theme";
 import { Segments } from "@/components/segments";
 import { useRememberedView } from "@/lib/use-remembered-view";
-import { useWorkspaceId } from "@/lib/queries";
+import { useWorkspaceCapabilities, useWorkspaceId } from "@/lib/queries";
 
 const POSTS_VIEWS = ["drafts", "calendar", "queue"] as const;
 type PostsView = (typeof POSTS_VIEWS)[number];
@@ -22,27 +25,42 @@ export default function PostsScreen() {
     key: `posts-view-${workspaceId ?? "default"}`,
   });
   const view = hasShareIntent ? "drafts" : isPostsView(params.view) ? params.view : remembered;
-  const navigation = (
-    <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-      <Segments
-        values={[
-          { value: "drafts", label: "Drafts" },
-          { value: "calendar", label: "Calendar" },
-          { value: "queue", label: "Queue" },
-        ]}
-        selected={view}
-        onSelect={(value) => {
-          rememberView(value);
-          router.setParams({ view: value });
+  const { spacing } = useNativeTheme().manifest;
+  const canEdit = Boolean(useWorkspaceCapabilities()?.can_edit);
+  return (
+    <Screen>
+      <Stack.Screen options={{ headerShown: false }} />
+      <WorkspaceHeader>
+        {view === "calendar" && canEdit ? (
+          <IconButton label="Write a post" role="add" onPress={() => router.push("/drafts")} />
+        ) : null}
+      </WorkspaceHeader>
+      <View
+        style={{
+          paddingHorizontal: spacing.large,
+          paddingVertical: spacing.small,
         }}
-      />
-    </View>
-  );
-  return view === "calendar" ? (
-    <CalendarScreen navigation={navigation} />
-  ) : view === "queue" ? (
-    <QueueScreen navigation={navigation} />
-  ) : (
-    <DraftsScreen navigation={navigation} />
+      >
+        <Segments
+          values={[
+            { value: "drafts", label: "Drafts" },
+            { value: "calendar", label: "Calendar" },
+            { value: "queue", label: "Queue" },
+          ]}
+          selected={view}
+          onSelect={(value) => {
+            rememberView(value);
+            router.setParams({ view: value });
+          }}
+        />
+      </View>
+      {view === "calendar" ? (
+        <CalendarScreen canEdit={canEdit} />
+      ) : view === "queue" ? (
+        <QueueScreen canEdit={canEdit} />
+      ) : (
+        <DraftsScreen canEdit={canEdit} />
+      )}
+    </Screen>
   );
 }

@@ -1,5 +1,7 @@
+import { ConfirmDrawer } from "@/components/confirm-drawer";
+import { PressableSurface } from "@/components/pressable-row";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Alert, FlatList, Platform, Pressable, View } from "react-native";
+import { FlatList, Platform, StyleSheet, type TextInput, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
@@ -51,6 +53,8 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
   const queryClient = useQueryClient();
   const items = useQuery(scratchpadOptions(workspaceId));
   const list = useRef<FlatList<ScratchpadItem>>(null);
+  const note = useRef<TextInput>(null);
+  const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
   const [selected, setSelected] = useState<ScratchpadItem>();
   const [input, setInput] = useState(() => {
     const source = takeScratchpadEntry(workspaceId, entry);
@@ -101,10 +105,7 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
 
   function discard(proceed: () => void) {
     if (!dirty) return proceed();
-    Alert.alert("Discard unsaved changes?", undefined, [
-      { text: "Keep writing", style: "cancel" },
-      { text: "Discard", style: "destructive", onPress: proceed },
-    ]);
+    setPendingDiscard(() => proceed);
   }
   usePreventRemove(dirty || busy, ({ data }) => {
     if (!busy) discard(() => navigation.dispatch(data.action));
@@ -204,6 +205,7 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
           <BodyText>{input.media_ids.length} reference files</BodyText>
         ) : null}
         <TextField
+          ref={note}
           multiline
           accessibilityLabel="Your note"
           placeholder={sourceOpen ? "What caught your eye?" : "Write a thought…"}
@@ -344,51 +346,80 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
     </View>
   );
   return (
-    <FlatList
-      ref={list}
-      data={matches}
-      keyboardShouldPersistTaps="handled"
-      keyExtractor={(item) => item.id}
-      onRefresh={() => void items.refetch()}
-      refreshing={items.isRefetching}
-      contentContainerStyle={{ padding: spacing.large, gap: spacing.medium }}
-      ListHeaderComponent={editor}
-      ListEmptyComponent={
-        items.data ? <EmptyState title={term ? "No matches" : "Save your first thought"} /> : null
-      }
-      renderItem={({ item }) => (
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => discard(() => select(item))}
-          style={({ pressed }) => ({
-            minHeight: 44,
-            gap: spacing.small,
-            borderTopWidth: 1,
-            borderColor: colors.outlineVariant,
-            paddingTop: spacing.medium,
-            opacity: pressed ? 0.65 : 1,
-          })}
-        >
-          <BodyText style={{ color: colors.onSurfaceVariant }}>
-            {[
-              item.planned_date,
-              item.publication_id ? "Linked post" : item.draft_text ? "Draft text" : "",
-              item.source_author ||
-                item.source_url ||
-                (item.source_excerpt || item.media_ids?.length ? "Inspiration" : "Note"),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </BodyText>
-          {item.source_excerpt ? (
-            <BodyText numberOfLines={3}>“{item.source_excerpt}”</BodyText>
-          ) : null}
-          {item.text || item.draft_text ? (
-            <BodyText numberOfLines={4}>{item.text || item.draft_text}</BodyText>
-          ) : null}
-        </Pressable>
-      )}
-    />
+    <>
+      <FlatList
+        ref={list}
+        data={matches}
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(item) => item.id}
+        onRefresh={() => void items.refetch()}
+        refreshing={items.isRefetching}
+        contentContainerStyle={{ padding: spacing.large, gap: spacing.medium }}
+        ListHeaderComponent={editor}
+        ListEmptyComponent={
+          items.data ? (
+            <EmptyState
+              title={term ? "No matches" : "Save your first thought"}
+              action={
+                term
+                  ? { label: "Clear search", onPress: () => setSearch("") }
+                  : !busy && !dirty
+                    ? {
+                        label: "Write a note",
+                        icon: "add",
+                        onPress: () => {
+                          list.current?.scrollToOffset({
+                            offset: 0,
+                            animated: false,
+                          });
+                          note.current?.focus();
+                        },
+                      }
+                    : undefined
+              }
+            />
+          ) : null
+        }
+        renderItem={({ item }) => (
+          <PressableSurface
+            haptic="selection"
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => discard(() => select(item))}
+            containerStyle={{
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.outlineVariant,
+            }}
+            style={{ gap: spacing.small, paddingTop: spacing.medium }}
+          >
+            <BodyText style={{ color: colors.onSurfaceVariant }}>
+              {[
+                item.planned_date,
+                item.publication_id ? "Linked post" : item.draft_text ? "Draft text" : "",
+                item.source_author ||
+                  item.source_url ||
+                  (item.source_excerpt || item.media_ids?.length ? "Inspiration" : "Note"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </BodyText>
+            {item.source_excerpt ? (
+              <BodyText numberOfLines={3}>“{item.source_excerpt}”</BodyText>
+            ) : null}
+            {item.text || item.draft_text ? (
+              <BodyText numberOfLines={4}>{item.text || item.draft_text}</BodyText>
+            ) : null}
+          </PressableSurface>
+        )}
+      />
+      <ConfirmDrawer
+        open={pendingDiscard !== null}
+        title="Discard unsaved changes?"
+        cancelLabel="Keep writing"
+        confirmLabel="Discard"
+        onConfirm={() => pendingDiscard?.()}
+        onDismiss={() => setPendingDiscard(null)}
+      />
+    </>
   );
 }

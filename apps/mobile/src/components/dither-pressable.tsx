@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  View,
-  type PressableProps,
-} from "react-native";
+import { Animated, Easing, Pressable, StyleSheet, View, type PressableProps } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { useReducedMotion } from "react-native-reanimated";
 import { DITHER_BUTTON_OPACITY, gradientSvg } from "@openpost/dither/paint";
+import { useReduceMotion } from "./use-reduce-motion";
 
 const INTERACTION_STEPS = 16;
 const PRESS_INTENSITY = 1.5;
@@ -30,15 +22,7 @@ export function DitherPressable({
   textureOpacity?: number;
   focusColor: string;
 }) {
-  const initialReducedMotion = useReducedMotion();
-  const [reducedMotion, setReducedMotion] = useState(initialReducedMotion);
-  useEffect(() => {
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReducedMotion,
-    );
-    return () => subscription.remove();
-  }, []);
+  const reducedMotion = useReduceMotion();
   const [progress] = useState(() => new Animated.Value(0));
   const [step, setStep] = useState(0);
   const [height, setHeight] = useState(0);
@@ -73,6 +57,8 @@ export function DitherPressable({
   }, [progress]);
 
   function settle() {
+    // Untextured rows have nothing to redraw between states.
+    if (!ink) return;
     const { hovered, focused, pressed } = interaction.current;
     const target = props.disabled ? 0 : pressed ? PRESS_INTENSITY : hovered || focused ? 1 : 0;
     progress.stopAnimation();

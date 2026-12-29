@@ -31,7 +31,7 @@ import { Segments } from "@/components/segments";
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentTitle, EmptyState, Screen } from "@/components/ui";
 import { DestinationChooser } from "@/components/destination-chooser";
-import { accountHandle, platformLabel } from "@/lib/format";
+import { accountHandle, formatDateTime, platformLabel } from "@/lib/format";
 import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
 import { useNativeTheme } from "@/theme";
 
@@ -117,7 +117,7 @@ function AnalyticsDashboard() {
             selectedAccount
               ? `${platformLabel(selectedAccount.platform)} · ${accountHandle(selectedAccount.username, platformLabel(selectedAccount.platform), selectedAccount.platform)}${selectedAccount.status === "inactive" ? " · Inactive" : ""}`
               : accountIds.length
-                ? `${accountIds.length} accounts`
+                ? countLabel(accountIds.length, "account")
                 : "All accounts"
           }
           intent="quiet"
@@ -237,9 +237,7 @@ function AnalyticsDashboard() {
               />
             ) : null}
             {overview.last_synced_at ? (
-              <BodyText>
-                Last synced {new Date(overview.last_synced_at).toLocaleString("en")}
-              </BodyText>
+              <BodyText>Last synced {formatDateTime(overview.last_synced_at)}</BodyText>
             ) : (
               <BodyText>Results use saved platform data.</BodyText>
             )}
@@ -457,7 +455,6 @@ function AnalyticsTrends({
   const stacked =
     (width - spacing.large * 2) / metrics.length < typography.labelLarge.fontSize * fontScale * 7.5;
   const delta = overview.summary.followers?.delta;
-  const change = delta == null ? "" : `${delta > 0 ? "+" : ""}${metricNumber(delta)}`;
   const measured = overview.summary[trend]?.measured ?? 0;
   const coverage =
     trend === "followers"
@@ -479,63 +476,26 @@ function AnalyticsTrends({
           {countLabel(overview.summary.published, "published variant")}
         </BodyText>
       </View>
-      <View accessibilityRole="tablist" style={{ flexDirection: stacked ? "column" : "row" }}>
-        {metrics.map((metric) => {
-          const selected = metric === trend;
-          const label = metric[0].toUpperCase() + metric.slice(1);
+      <Segments<Trend>
+        variant="underline"
+        stacked={stacked}
+        accessibilityHint="Show daily changes"
+        values={metrics.map((metric) => {
           const summary = overview.summary[metric];
-          const value = summary?.measured ? metricNumber(summary.value) : undefined;
-          return (
-            <DitherPressable
-              key={metric}
-              radius={0}
-              focusColor={colors.focus}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              accessibilityLabel={label}
-              accessibilityValue={{ text: value ?? "No data" }}
-              accessibilityHint="Show daily changes"
-              onPress={() => onSelect(metric)}
-              style={({ pressed }) => ({
-                flex: stacked ? undefined : 1,
-                flexDirection: stacked ? "row" : "column",
-                justifyContent: stacked ? "space-between" : "center",
-                paddingHorizontal: stacked ? spacing.small : 0,
-                alignItems: "center",
-                flexWrap: stacked ? "wrap" : "nowrap",
-                paddingVertical: spacing.small,
-                gap: spacing.extraSmall,
-                minHeight: 48,
-                borderBottomWidth: 2,
-                borderBottomColor: selected ? colors.primary : colors.outlineVariant,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <Text
-                style={[
-                  typography.labelLarge,
-                  { color: selected ? colors.onSurface : colors.onSurfaceVariant },
-                ]}
-              >
-                {label}
-              </Text>
-              <Text
-                style={[
-                  stacked ? typography.titleMedium : typography.headlineLarge,
-                  { color: colors.onSurface, fontVariant: ["tabular-nums"] },
-                ]}
-              >
-                {value ?? "–"}
-              </Text>
-            </DitherPressable>
-          );
+          return {
+            value: metric,
+            label: metric[0].toUpperCase() + metric.slice(1),
+            detail: summary?.measured ? metricNumber(summary.value) : null,
+          };
         })}
-      </View>
+        selected={trend}
+        onSelect={onSelect}
+      />
       <TrendChart
         points={overview.trends[trend] ?? []}
         metric={trend}
         measured={measured > 0}
-        change={trend === "followers" ? change : ""}
+        delta={trend === "followers" ? delta : null}
       />
       <View
         style={{
@@ -571,19 +531,22 @@ function TrendChart({
   points,
   measured,
   metric,
-  change,
+  delta,
 }: {
-  change: string;
+  delta?: number | null;
   metric: Trend;
   points: NonNullable<AnalyticsOverview["trends"]["visibility"]>;
   measured: boolean;
 }) {
   const { spacing } = useNativeTheme().manifest;
+  const change = delta == null ? "" : `${delta > 0 ? "+" : ""}${metricNumber(delta)}`;
   if (!measured || !points.length)
     return (
       <BodyText>
-        {change && measured ? `${change} followers overall. ` : ""}No daily {metric} data in this
-        period.
+        {delta != null && measured
+          ? `${change} ${Math.abs(delta) === 1 ? "follower" : "followers"} overall. `
+          : ""}
+        No daily {metric === "followers" ? "follower" : metric} data in this period.
       </BodyText>
     );
   return (

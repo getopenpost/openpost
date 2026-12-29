@@ -9,7 +9,7 @@ import { getServer, subscribeServer } from "@/lib/server";
 import { getToken, subscribeToken } from "@/lib/api/token-store";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { useColors } from "@/components/ui";
+import { type NativeTextRole, useNativeTheme } from "@/theme";
 
 export function Brand({
   compact = false,
@@ -20,7 +20,7 @@ export function Brand({
   workspace?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const colors = useColors();
+  const { colors, typography } = useNativeTheme().manifest;
   const workspaceId = useWorkspaceId();
   const server = useSyncExternalStore(subscribeServer, getServer);
   const token = useSyncExternalStore(subscribeToken, getToken);
@@ -72,12 +72,26 @@ export function Brand({
       <Text
         numberOfLines={compact ? 1 : undefined}
         maxFontSizeMultiplier={compact ? 1.5 : undefined}
-        style={[styles.wordmark, compact && styles.wordmarkCompact, { color: colors.onSurface }]}
+        style={[
+          styles.wordmark,
+          compact ? compactWordmark(typography.titleLarge) : typography.titleLarge,
+          { color: colors.onSurface },
+        ]}
       >
         {profile.display_name}
       </Text>
     </View>
   );
+}
+
+/** The title role at three quarters, so the name sits level with the 28-point mark. */
+function compactWordmark(title: NativeTextRole): NativeTextRole {
+  return {
+    ...title,
+    fontSize: title.fontSize * 0.75,
+    letterSpacing: title.letterSpacing * 0.75,
+    lineHeight: title.lineHeight * 0.75,
+  };
 }
 
 const styles = StyleSheet.create({
@@ -87,12 +101,7 @@ const styles = StyleSheet.create({
     gap: 12,
     flexShrink: 1,
   },
-  wordmarkCompact: { fontSize: 18, lineHeight: 24 },
   wordmark: {
     flexShrink: 1,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: "700",
-    letterSpacing: -0.5,
   },
 });

@@ -1,7 +1,8 @@
+import { PressableSurface } from "@/components/pressable-row";
 import type { TrackedLink } from "@openpost/query-catalog";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import { countLabel, metricNumber } from "@/components/analytics-results";
 import { BottomDrawer } from "@/components/bottom-drawer";
@@ -94,7 +95,7 @@ function Links() {
               <LinkReport accounts={accounts.data ?? []} />
             ) : (
               <>
-                {canEdit ? (
+                {canEdit && (!library || library.links.length > 0 || q) ? (
                   <Button
                     title="New link"
                     icon="add"
@@ -140,10 +141,19 @@ function Links() {
                   <EmptyState
                     iconRole="link"
                     title={q ? "No matching links" : "No links yet"}
-                    body={
-                      q || !canEdit
-                        ? undefined
-                        : "Create one here, or track a link while writing a post."
+                    action={
+                      q
+                        ? {
+                            label: "Clear search",
+                            onPress: () => setSearch(""),
+                          }
+                        : canEdit
+                          ? {
+                              label: "New link",
+                              icon: "add",
+                              onPress: () => setCreating(true),
+                            }
+                          : undefined
                     }
                   />
                 ) : null}
@@ -184,23 +194,24 @@ function LinkRow({ link }: { link: TrackedLink }) {
   const clicks = countLabel(link.clicks, "click", metricNumber);
   const state = STATE_LABEL[linkState(link)];
   return (
-    <Pressable
+    <PressableSurface
       accessibilityRole="button"
       accessibilityLabel={[name, link.destination, `${clicks} in 30 days`, state]
         .filter(Boolean)
         .join(", ")}
       accessibilityHint="Opens the click report"
       onPress={() => router.push({ pathname: "/links/[id]", params: { id: link.id } })}
-      style={({ pressed }) => ({
+      containerStyle={{
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.outlineVariant,
+      }}
+      style={{
         flexDirection: "row",
         alignItems: "center",
         gap: spacing.medium,
         minHeight: 64,
         paddingVertical: spacing.small,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: colors.outlineVariant,
-        opacity: pressed ? 0.65 : 1,
-      })}
+      }}
     >
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={[typography.titleMedium, { color: colors.onSurface }]}>
@@ -208,11 +219,11 @@ function LinkRow({ link }: { link: TrackedLink }) {
         </Text>
         <BodyText numberOfLines={1}>{shortLinkLabel(link.destination)}</BodyText>
       </View>
-      <View style={{ alignItems: "flex-end" }}>
+      <View style={{ alignItems: "flex-end", maxWidth: "45%" }}>
         <Text style={[typography.labelLarge, { color: colors.onSurface }]}>{clicks}</Text>
         <BodyText>{state || "30 days"}</BodyText>
       </View>
-    </Pressable>
+    </PressableSurface>
   );
 }
 

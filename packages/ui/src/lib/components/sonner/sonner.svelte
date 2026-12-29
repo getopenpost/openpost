@@ -1,9 +1,6 @@
 <script lang="ts">
-  import {
-    Toaster as SonnerToaster,
-    toast,
-    type ToasterProps as SonnerProps,
-  } from "svelte-sonner";
+  import { Toaster as SonnerToaster, toast, type ToasterProps as SonnerProps } from "svelte-sonner";
+  import { onDestroy } from "svelte";
   import { mode } from "mode-watcher";
   import { ProtectedIcon, ThemeIcon } from "../../themes/icons/index.js";
 
@@ -21,6 +18,7 @@
   let rest: ReturnType<typeof setTimeout> | undefined;
   let place = "";
   let resting = false;
+  onDestroy(() => clearTimeout(rest));
 
   /**
    * Sonner stops the clock of every message while a pointer is over them, and has no end for it:
@@ -105,6 +103,11 @@
   :global([data-sonner-toast][data-styled="true"]) {
     padding: 0.625rem 0.75rem;
     box-shadow: var(--theme-shadow-popover);
+  }
+
+  :global([data-sonner-toast][data-styled="true"] [data-content]) {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   :global([data-sonner-toast][data-styled="true"]) :global([data-title]) {

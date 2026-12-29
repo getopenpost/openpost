@@ -87,26 +87,44 @@ export const niceScale = (
   values: readonly number[],
   { zero = true, count = 4 }: { zero?: boolean; count?: number } = {},
 ): Scale => {
-  const finite = values.filter((value) => Number.isFinite(value));
-  const floor = zero ? [0] : [];
-  const low = finite.length > 0 ? Math.min(...floor, ...finite) : 0;
-  const high = finite.length > 0 ? Math.max(...floor, ...finite) : 1;
+  let low = Infinity;
+  let high = -Infinity;
+  for (const value of values) {
+    if (!Number.isFinite(value)) continue;
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  if (low === Infinity) {
+    low = 0;
+    high = 1;
+  }
+  if (zero) {
+    low = Math.min(0, low);
+    high = Math.max(0, high);
+  }
   const span = high - low || Math.abs(high) || 1;
   const raw = span / count;
   const magnitude = 10 ** Math.floor(Math.log10(raw));
   const step = (NICE_STEPS.find((candidate) => candidate * magnitude >= raw) ?? 10) * magnitude;
   const min = Math.floor(low / step) * step;
   const max = Math.ceil(high / step) * step;
+  // Rounding an extreme bound can overflow, or a step can be too small to advance.
+  if (!Number.isFinite(max - min) || min + step === min || max + step === max) {
+    return { min: low, max: high, ticks: low === high ? [low] : [low, high] };
+  }
   const ticks: number[] = [];
-  for (let tick = min; tick <= max + step / 2; tick += step)
-    ticks.push(Number(tick.toPrecision(12)));
+  const intervals = Math.round((max - min) / step);
+  for (let index = 0; index <= intervals; index++) {
+    const tick = Number((min + index * step).toPrecision(12));
+    if (Number.isFinite(tick) && tick !== ticks.at(-1)) ticks.push(tick);
+  }
   return { max, min, ticks };
 };
 
 /** A y domain for stacked gains and losses. A loss far smaller than the gains takes only its own room. */
 export const stackScale = (gains: readonly number[], losses: readonly number[]): Scale => {
   const scale = niceScale(gains);
-  const low = Math.min(0, ...losses);
+  const low = losses.reduce((min, value) => Math.min(min, value), 0);
   const step = (scale.ticks[1] ?? scale.max) - (scale.ticks[0] ?? 0);
   return -low < step / 2 ? { ...scale, min: low } : niceScale([...gains, ...losses]);
 };
@@ -214,6 +232,14 @@ export interface ReadoutDetail {
   total?: { label: string; value: string };
 }
 
+/** Halve both ends before subtracting if the full range overflows. */
+export function fraction(value: number, low: number, high: number): number {
+  const span = high - low;
+  return Number.isFinite(span)
+    ? (value - low) / (span || 1)
+    : (value / 2 - low / 2) / (high / 2 - low / 2);
+}
+
 const AXIS_FONT_WIDTH = 6.1;
 export const DIMMED = 0.18;
 
@@ -251,9 +277,8 @@ export const layoutPlot = ({
     layout === "band"
       ? plot.left + band * (index + 0.5)
       : plot.left + (count === 1 ? plotWidth / 2 : band * index);
-  const span = scale.max - scale.min || 1;
   const yAt = (value: number) =>
-    plot.bottom - ((value - scale.min) / span) * (plot.bottom - plot.top);
+    plot.bottom - fraction(value, scale.min, scale.max) * (plot.bottom - plot.top);
   return { band, plot, plotWidth, tickLabels, xAt, yAt };
 };
 
@@ -299,7 +324,10 @@ export const xLabelIndices = ({
   const shown = new Set<number>();
   if (count === 0) return shown;
   const widths = Array.from({ length: count }, (_, index) => widthOf(index));
-  const spacing = Math.max(LABEL_SPACING, Math.max(...widths) + LABEL_GAP);
+  const spacing = Math.max(
+    LABEL_SPACING,
+    widths.reduce((max, width) => Math.max(max, width), 0) + LABEL_GAP,
+  );
   const every = Math.ceil(count / Math.max(1, Math.floor(plotWidth / spacing)));
   const box = (index: number) => {
     const x = xAt(index);

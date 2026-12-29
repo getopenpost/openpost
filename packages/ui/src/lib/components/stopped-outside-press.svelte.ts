@@ -7,34 +7,49 @@
  * pressing somewhere else.
  *
  * Root wrappers call this. While the layer is open, a primary press outside
- * every floating layer and dialog that never reached the document closes it.
+ * floating layers and unrelated dialogs that never reached the document closes it.
  * Presses that do reach the document are left to bits-ui.
  */
 
-type Layer = { close: () => void };
+import { getContext, setContext } from "svelte";
+
+type Dialog = () => HTMLElement | null;
+const host = Symbol("dialog");
+export const provideLayerDialog = (dialog: Dialog) => setContext(host, dialog);
+
+type Layer = { close: () => void; dialog?: Dialog };
 
 const layers = new Set<Layer>();
-const outsideLayers =
-  '[data-bits-floating-content-wrapper], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+const pending = new Map<PointerEvent, ReturnType<typeof setTimeout>>();
 
-let pending: { event: PointerEvent; layers: Layer[]; reached: boolean } | null = null;
+function isOutside(target: EventTarget | null): target is Element {
+  return (
+    target instanceof Element &&
+    !target.closest('[data-bits-floating-content-wrapper], [role="menu"], [role="listbox"]')
+  );
+}
 
 function onCapture(event: PointerEvent): void {
-  if (event.button !== 0 || layers.size === 0) return;
+  if (event.button !== 0 || (event.pointerType === "touch" && !event.isPrimary)) return;
   const target = event.target;
-  if (!(target instanceof Element) || target.closest(outsideLayers)) return;
-  const press = { event, layers: [...layers], reached: false };
-  pending = press;
-  // Runs once the whole dispatch is over, after bits-ui would have seen it.
-  setTimeout(() => {
-    if (pending === press) pending = null;
-    if (press.reached) return;
-    for (const layer of press.layers) if (layers.has(layer)) layer.close();
-  });
+  if (!isOutside(target)) return;
+  // A canvas inside the dialog that owns the menu is outside the menu.
+  // Leave presses in a different dialog (such as a confirmation) alone.
+  const dialog = target.closest('[role="dialog"], [role="alertdialog"]');
+  const outside = [...layers].filter((layer) => !dialog || layer.dialog?.() === dialog);
+  if (!outside.length) return;
+  pending.set(
+    event,
+    setTimeout(() => {
+      pending.delete(event);
+      for (const layer of outside) if (layers.has(layer)) layer.close();
+    }),
+  );
 }
 
 function onBubble(event: PointerEvent): void {
-  if (pending?.event === event) pending.reached = true;
+  clearTimeout(pending.get(event));
+  pending.delete(event);
 }
 
 function listen(on: boolean): void {
@@ -42,15 +57,18 @@ function listen(on: boolean): void {
     window.addEventListener("pointerdown", onCapture, true);
     document.addEventListener("pointerdown", onBubble);
   } else {
+    for (const timer of pending.values()) clearTimeout(timer);
+    pending.clear();
     window.removeEventListener("pointerdown", onCapture, true);
     document.removeEventListener("pointerdown", onBubble);
   }
 }
 
 export function closeOnStoppedOutsidePress(isOpen: () => boolean, close: () => void): void {
+  const dialog = getContext<Dialog | undefined>(host);
   $effect(() => {
     if (!isOpen()) return;
-    const layer: Layer = { close };
+    const layer: Layer = { close, dialog };
     if (layers.size === 0) listen(true);
     layers.add(layer);
     return () => {

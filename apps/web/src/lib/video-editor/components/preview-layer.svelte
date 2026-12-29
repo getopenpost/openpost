@@ -204,7 +204,7 @@
 	let shuttleScheduler: ReturnType<typeof createReverseShuttleScheduler> | null = null;
 	let shuttleGainNode: GainNode | null = null;
 	let detachShuttle: (() => void) | null = null;
-	let syncVideoFrame = $state<(() => void) | null>(null);
+	let syncVideoFrame = $state.raw<(() => void) | null>(null);
 	let videoRevision = $state(0);
 	let hdrCanvas = $state<HTMLCanvasElement | null>(null);
 	let hdrRevision = $state(0);
@@ -216,7 +216,7 @@
 	let proxyFallbackGeneration = 0;
 	let proxyFallbackTimer: ReturnType<typeof setTimeout> | null = null;
 	let proxyFallbackTarget = 0;
-	let reverseConform = $state<ReverseConformResult | null>(null);
+	let reverseConform = $state.raw<ReverseConformResult | null>(null);
 	let reverseConformUrl = $state<string | null>(null);
 	let imageElement = $state<HTMLImageElement | null>(null);
 	let decodedImageElement = $state<HTMLImageElement | null>(null);
@@ -224,7 +224,7 @@
 	const isAnimatedImageItem = $derived(
 		item.type === 'image' && isAnimatedImageMedia(mediaPool.get(item.mediaId ?? ''))
 	);
-	let animatedFrames = $state<AnimatedImageFrames | null>(null);
+	let animatedFrames = $state.raw<AnimatedImageFrames | null>(null);
 	let animatedRevision = $state(0);
 	let rasterCanvas = $state<HTMLCanvasElement | null>(null);
 	let gpuCanvas = $state<HTMLCanvasElement | null>(null);
@@ -234,15 +234,19 @@
 	);
 	const nestedControlOverrides = $derived(item.compositionControlOverrides);
 	let lottieCanvas = $state<HTMLCanvasElement | null>(null);
-	let lottieRenderer = $state<LottieRenderer | null>(null);
-	let lottieBytes = $state<Uint8Array | null>(null);
-	let lottieSpec = $state<LottieRenderSpec | null>(null);
+	let lottieRenderer = $state.raw<LottieRenderer | null>(null);
+	let lottieBytes = $state.raw<Uint8Array | null>(null);
+	let lottieSpec = $state.raw<LottieRenderSpec | null>(null);
 	let lottieReadyRevision = $state(0);
 	let lottieRevision = $state(0);
 	let sharedGpu = $state.raw<ReturnType<typeof acquireSharedGpuCompositor>>(null);
 	let rasterRevision = $state(0);
 	let compositionRevision = $state(0);
-	let renderCompositionFrame = $state<((frame: number) => void) | null>(null);
+	interface NestedCompositionController {
+		render(frame: number): void;
+		applyItems(items: TimelineItem[]): void;
+	}
+	let compositionController = $state.raw<NestedCompositionController | null>(null);
 	let lastRasterCanvas: HTMLCanvasElement | null = null;
 	let lastRasterKey = '';
 	let lastRasterResolved: TimelineItem | null = null;
@@ -1193,10 +1197,13 @@
 		if (!compositionId || !canvas || !editorSession.project) return;
 		const composition = sequenceStore.compositionById.get(compositionId);
 		if (!composition) return;
+		// Read overrides untracked here so editing control overrides updates items
+		// in place via the separate effect below instead of tearing down decoders.
+		const initialOverrides = untrack(() => nestedControlOverrides);
 		const compositionItems = applyCompositionControlOverrides(
 			composition.items,
 			composition.compositionControls,
-			nestedControlOverrides
+			initialOverrides
 		);
 		const projectSnapshot = {
 			...editorSession.project,
@@ -1222,6 +1229,7 @@
 		let request = 0;
 		let rendering = false;
 		let requestedFrame = 0;
+		let pendingItems: TimelineItem[] | null = null;
 		const draw = async (frame: number) => {
 			requestedFrame = frame;
 			request++;
@@ -1230,6 +1238,11 @@
 			try {
 				while (!disposed) {
 					const revision = request;
+					if (pendingItems !== null) {
+						const nextItems = pendingItems;
+						pendingItems = null;
+						renderer.updateItems(nextItems);
+					}
 					let source: OffscreenCanvas;
 					try {
 						source = await renderer.render(requestedFrame);
@@ -1240,7 +1253,7 @@
 						return;
 					}
 					if (disposed) return;
-					// Seek and playback updates replace the pending frame while decode is busy.
+					// Seek, playback, or override updates replace the pending frame while decode is busy.
 					if (revision !== request) continue;
 					const context = canvas.getContext('2d');
 					if (!context) return;
@@ -1254,11 +1267,19 @@
 				rendering = false;
 			}
 		};
+		const controller: NestedCompositionController = {
+			render: (frame) => void draw(frame),
+			applyItems: (items) => {
+				pendingItems = items;
+				const frame = untrack(() => nestedSourceFrame);
+				if (frame !== null) void draw(frame);
+			}
+		};
 		void import('#lib/video-editor/media/render-export.ts')
 			.then(({ TimelineFrameRenderer: FrameRenderer }) => {
 				if (disposed) return;
 				renderer = new FrameRenderer(projectSnapshot, compositionSize);
-				renderCompositionFrame = (frame) => void draw(frame);
+				compositionController = controller;
 				const initialFrame = untrack(() => nestedSourceFrame);
 				if (initialFrame !== null) void draw(initialFrame);
 			})
@@ -1267,16 +1288,31 @@
 			});
 		return () => {
 			disposed = true;
-			if (renderCompositionFrame) renderCompositionFrame = null;
+			if (compositionController === controller) compositionController = null;
 			renderer?.dispose();
 			renderer = null;
 		};
 	});
 
 	$effect(() => {
+		const controller = compositionController;
+		const compositionId = nestedCompositionId;
+		const overrides = nestedControlOverrides;
+		if (!controller || !compositionId) return;
+		const composition = untrack(() => sequenceStore.compositionById.get(compositionId));
+		if (!composition) return;
+		const updatedItems = applyCompositionControlOverrides(
+			composition.items,
+			composition.compositionControls,
+			overrides
+		);
+		controller.applyItems(updatedItems);
+	});
+
+	$effect(() => {
 		const frame = nestedSourceFrame;
-		const render = renderCompositionFrame;
-		if (frame !== null) render?.(frame);
+		const controller = compositionController;
+		if (frame !== null) controller?.render(frame);
 	});
 
 	$effect(() => {

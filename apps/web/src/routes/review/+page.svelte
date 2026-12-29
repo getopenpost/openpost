@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import ItemList from '#lib/components/item-list.svelte';
+	import ItemRow from '#lib/components/item-row.svelte';
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -230,7 +233,9 @@
 	}
 </script>
 
-<svelte:head><title>{m.nav_review()}</title></svelte:head>
+<svelte:head>
+	<title>{m.nav_review()} · {appBranding.title(m.common_openpost())}</title>
+</svelte:head>
 
 {#snippet requestDetails(review: PublicationReview)}
 	<div class="grid min-w-0 gap-1 wrap-anywhere">
@@ -262,7 +267,10 @@
 			{@render requestDetails(sharedRequest)}
 		</div>
 	{/if}
-	<ul class="min-w-0 divide-y" aria-describedby={sharedRequest ? 'review-request' : undefined}>
+	<ItemList
+		class="min-w-0 divide-y"
+		aria-describedby={sharedRequest ? 'review-request' : undefined}
+	>
 		{#each items as review (review.id)}
 			{@const answer = answers.get(review.id)}
 			{@const canDecide = canApprove(review)}
@@ -288,7 +296,7 @@
 				</div>
 			</li>
 		{/each}
-	</ul>
+	</ItemList>
 	{#if inbox.data?.has_more}
 		<p class="text-sm text-muted-foreground">{m.review_inbox_has_more()}</p>
 	{/if}
@@ -345,11 +353,17 @@
 				{#if links.error}
 					<InlineNotice tone="error" message={m.review_links_load_failed()} />
 				{:else if links.data?.length}
-					<ul class="divide-y border-y">
+					<ItemList>
 						{#each links.data as link (link.id)}
-							<li class="py-3"><ReviewLinkRow {workspaceId} {link} /></li>
+							<ItemRow>
+								{#snippet title()}
+									<div class="w-full min-w-0 font-normal">
+										<ReviewLinkRow {workspaceId} {link} />
+									</div>
+								{/snippet}
+							</ItemRow>
 						{/each}
-					</ul>
+					</ItemList>
 				{:else if !links.isPending}
 					<p class="text-sm text-muted-foreground">{m.review_links_empty()}</p>
 				{/if}

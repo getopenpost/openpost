@@ -1,5 +1,8 @@
 <script lang="ts">
-	import { canvasThemeVersion } from '#lib/video-editor/timeline/canvas-theme.ts';
+	import {
+		resolveTimelineClipColors,
+		type TimelineClipColors
+	} from '#lib/video-editor/timeline/canvas-theme.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
@@ -81,27 +84,8 @@
 	);
 	const overviewBuckets = $derived(buildTimelineDensityBuckets(items, 256));
 	let overviewCanvas = $state<HTMLCanvasElement | null>(null);
-	let cachedTheme = -1;
-	let cachedClipColors: { audio: string; text: string; image: string; video: string } | null = null;
 
-	function resolveClipColors(node: HTMLElement) {
-		const theme = canvasThemeVersion();
-		if (cachedClipColors && cachedTheme === theme) return cachedClipColors;
-		const style = getComputedStyle(node);
-		cachedClipColors = {
-			audio: style.getPropertyValue('--video-editor-clip-audio').trim() || '#3b82f6',
-			text: style.getPropertyValue('--video-editor-clip-text').trim() || '#a855f7',
-			image: style.getPropertyValue('--video-editor-clip-image').trim() || '#10b981',
-			video: style.getPropertyValue('--video-editor-clip-video').trim() || '#f97316'
-		};
-		cachedTheme = theme;
-		return cachedClipColors;
-	}
-
-	function bucketColorFor(
-		colors: { audio: string; text: string; image: string; video: string },
-		type: TimelineItem['type']
-	): string {
+	function bucketColorFor(colors: TimelineClipColors, type: TimelineItem['type']): string {
 		switch (type) {
 			case 'audio':
 				return colors.audio;
@@ -111,6 +95,8 @@
 			case 'image':
 			case 'shape':
 				return colors.image;
+			case 'adjustment':
+				return colors.adjustment;
 			default:
 				return colors.video;
 		}
@@ -129,7 +115,7 @@
 		if (!ctx) return;
 		ctx.clearRect(0, 0, width, height);
 		if (buckets.length === 0) return;
-		const colors = resolveClipColors(canvas);
+		const colors = resolveTimelineClipColors(canvas);
 		ctx.globalAlpha = 0.5;
 		let lastColor = '';
 		for (let i = 0; i < buckets.length; i++) {

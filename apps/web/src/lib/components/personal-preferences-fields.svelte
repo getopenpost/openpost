@@ -58,7 +58,7 @@
 			{#each modes as mode (mode.value)}
 				<Button
 					class={[
-						'min-h-8 flex-1 px-2 [@media(pointer:coarse)]:min-h-11',
+						'flex-1 px-2',
 						userPrefersMode.current === mode.value
 							? 'text-foreground hover:bg-transparent'
 							: 'text-muted-foreground'

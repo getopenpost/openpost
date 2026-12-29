@@ -81,7 +81,7 @@
 	>
 {/if}
 <Dialog.Root {open} onOpenChange={changeOpen}>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content mobileLayout="sheet" class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.accounts_links_title()}</Dialog.Title>
 			<Dialog.Description>{m.accounts_links_intro()}</Dialog.Description>

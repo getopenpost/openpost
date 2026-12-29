@@ -20,6 +20,7 @@
 	import ProfileAvatarUploader from '#lib/components/profile-avatar-uploader.svelte';
 	import { runScopedMutation, throwIfProblem } from '#lib/query/run-mutation.ts';
 	import { buildProfileUpdateBody, usernameProblem } from '#lib/settings/settings-data.ts';
+	import { personInitials } from '#lib/workspace-initials.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -96,21 +97,13 @@
 				return '';
 		}
 	});
-	const profileInitials = $derived(initials(profileDisplayName || profileEmail || 'OP'));
+	const profileInitials = $derived(personInitials(profileDisplayName || profileEmail || 'OP'));
 	const previewUsername = $derived(
 		usernameError ? savedProfileUsername : profileUsername.trim().replace(/^@/, '').toLowerCase()
 	);
 	const previewName = $derived(
 		(profileVisibleFields.includes('display_name') && profileDisplayName.trim()) || previewUsername
 	);
-
-	function initials(value: string) {
-		const parts = value
-			.replace(/@.*/, '')
-			.split(/[\s._-]+/)
-			.filter(Boolean);
-		return (parts[0]?.[0] ?? 'O').toUpperCase() + (parts[1]?.[0] ?? '').toUpperCase();
-	}
 
 	function sortedValues(values: readonly string[] | undefined) {
 		return [...(values ?? [])].sort().join('\u0000');
@@ -536,7 +529,7 @@
 								<Avatar.Image src={profileAvatarURL} alt="" class="object-cover" />
 							{/if}
 							<Avatar.Fallback class="text-sm font-semibold text-muted-foreground">
-								{initials(previewName)}
+								{personInitials(previewName)}
 							</Avatar.Fallback>
 						</Avatar.Root>
 						<div class="min-w-0 text-sm">

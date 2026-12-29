@@ -159,7 +159,7 @@
 	// Long libraries skip layout and paint for offscreen rows; marquee hit tests
 	// still see each row's reserved box.
 	const LONG_MEDIA_LIST = 200;
-	let recoveryBusyIds = $state<Set<string>>(new Set());
+	let recoveryBusyIds = $state.raw<Set<string>>(new Set());
 	const sourceIssuesByMediaId = $derived(
 		new Map(mediaRecovery.sourceIssues.map((issue) => [issue.mediaId, issue]))
 	);
@@ -169,9 +169,9 @@
 	let query = $state('');
 	let filter = $state<MediaLibraryFilter>('all');
 	let sort = $state<MediaLibrarySort>('added');
-	let selectedMediaIds = $state<Set<string>>(new Set());
+	let selectedMediaIds = $state.raw<Set<string>>(new Set());
 	let selectionAnchorId = $state<string | null>(null);
-	let selectedSequenceIds = $state<Set<string>>(new Set());
+	let selectedSequenceIds = $state.raw<Set<string>>(new Set());
 	let sequenceSelectionAnchorId = $state<string | null>(null);
 	let sequenceThumbnailUrls = $state<Record<string, string>>({});
 	let sequenceThumbnailGeneration = 0;
@@ -269,19 +269,51 @@
 	const showHealthChip = $derived(hasMediaHealthIssues(healthCounts));
 
 	$effect(() => {
-		const availableIds = new Set(visibleMedia.map((media) => media.id));
-		if ([...selectedMediaIds].every((id) => availableIds.has(id))) return;
-		selectedMediaIds = new Set([...selectedMediaIds].filter((id) => availableIds.has(id)));
-		if (selectionAnchorId && !availableIds.has(selectionAnchorId)) selectionAnchorId = null;
+		const selected = selectedMediaIds;
+		const anchor = selectionAnchorId;
+		if (selected.size === 0 && !anchor) return;
+		const media = visibleMedia;
+		const availableIds = new Set<string>();
+		for (let i = 0; i < media.length; i++) availableIds.add(media[i]!.id);
+		let hasStale = false;
+		for (const id of selected) {
+			if (!availableIds.has(id)) {
+				hasStale = true;
+				break;
+			}
+		}
+		if (hasStale) {
+			const next = new Set<string>();
+			for (const id of selected) {
+				if (availableIds.has(id)) next.add(id);
+			}
+			selectedMediaIds = next;
+		}
+		if (anchor && !availableIds.has(anchor)) selectionAnchorId = null;
 	});
 
 	$effect(() => {
-		const availableIds = new Set(sequenceStore.compositions.map((sequence) => sequence.id));
-		if ([...selectedSequenceIds].every((id) => availableIds.has(id))) return;
-		selectedSequenceIds = new Set([...selectedSequenceIds].filter((id) => availableIds.has(id)));
-		if (sequenceSelectionAnchorId && !availableIds.has(sequenceSelectionAnchorId)) {
-			sequenceSelectionAnchorId = null;
+		const selected = selectedSequenceIds;
+		const anchor = sequenceSelectionAnchorId;
+		if (selected.size === 0 && !anchor) return;
+		const compositions = sequenceStore.compositions;
+		const availableIds = new Set<string>();
+		for (let i = 0; i < compositions.length; i++) availableIds.add(compositions[i]!.id);
+		let hasStale = false;
+		for (const id of selected) {
+			if (!availableIds.has(id)) {
+				hasStale = true;
+				break;
+			}
 		}
+		if (hasStale) {
+			const next = new Set<string>();
+			for (const id of selected) {
+				if (availableIds.has(id)) next.add(id);
+			}
+			selectedSequenceIds = next;
+		}
+		if (anchor && !availableIds.has(anchor)) sequenceSelectionAnchorId = null;
 	});
 
 	function clearMediaSelection(): void {

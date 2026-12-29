@@ -58,7 +58,7 @@
 			{tab.label}
 			{#if tab.count}
 				<span
-					class="ms-1.5 min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-[10px] leading-none font-semibold text-primary-foreground tabular-nums"
+					class="ms-1.5 min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-xs leading-none font-semibold text-primary-foreground tabular-nums"
 					aria-hidden="true">{formatUnreadBadge(tab.count)}</span
 				>
 			{/if}

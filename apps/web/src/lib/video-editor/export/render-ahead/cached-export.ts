@@ -46,7 +46,11 @@ import type { SegmentPlanContext } from '../../media/segment-plan';
 import { prepareDamageJob, type DamageJob } from '../../media/damage-job';
 import { ENCODER_INPUT, prepareSplices } from '../../media/splice-job';
 import { encodesFromMemory } from '../../media/video-picture-composer';
-import { pageFontFaces, type TextFontFace } from '../../typography/text-fonts.svelte';
+import {
+	loadProjectBundledTextFonts,
+	pageFontFaces,
+	type TextFontFace
+} from '../../typography/text-fonts.svelte';
 import { StreamJoiner } from '../avc/stream-joiner';
 import { defaultAudioCodecFor, isVideoContainer, type VideoContainer } from '../container-formats';
 import { estimateExportSeconds } from '../export-fixes';
@@ -120,6 +124,7 @@ export async function prepareExportPiecePlan(
 	const { project, media, settings, quality, totalFrames } = input;
 	const fps = project.metadata.fps;
 	const pieces = input.pieces ?? [{ firstFrame: 0, frameCount: totalFrames }];
+	if (!input.fonts && globalThis.document) await loadProjectBundledTextFonts(project);
 	const fonts = input.fonts ?? (globalThis.document ? pageFontFaces() : []);
 	const hardware =
 		settings.hardwareEncode !== undefined

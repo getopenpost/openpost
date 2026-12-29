@@ -4,6 +4,7 @@
 	import type { Person } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
+	import { Tip } from '@openpost/ui/components/tooltip';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PersonNotes } from './person-notes.svelte.ts';
@@ -18,6 +19,7 @@
 	const problem = $derived(notes.problem(person.id));
 	let row = $state<HTMLElement>();
 	let field = $state<HTMLInputElement | null>(null);
+	let clamped = $state(false);
 
 	async function done() {
 		await tick();
@@ -81,7 +83,6 @@
 				type="button"
 				data-note-open
 				class="flex w-full min-w-0 items-start gap-2 rounded-sm py-1 text-start text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
-				title={m.scratchpad_edit()}
 				onclick={() => notes.begin(person)}
 			>
 				{@render words(person.note.text)}
@@ -97,7 +98,6 @@
 			size="sm"
 			data-note-open
 			class="-me-2 text-muted-foreground"
-			title={m.people_note_add()}
 			onclick={() => notes.begin(person)}
 			><ThemeIcon role="edit" class="size-3.5" /><span class="@max-[32rem]:sr-only"
 				>{m.people_note_add()}</span
@@ -108,7 +108,16 @@
 
 {#snippet words(text: string)}
 	<ThemeIcon role="edit" class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-	<span class="line-clamp-2 min-w-0 flex-1 text-ui-start wrap-anywhere" dir="auto" title={text}
-		>{text}</span
-	>
+	<Tip label={text} disabled={!clamped}>
+		{#snippet trigger(props)}
+			<span
+				{...props}
+				tabindex="-1"
+				class="line-clamp-2 min-w-0 flex-1 text-ui-start wrap-anywhere"
+				dir="auto"
+				onpointerover={({ currentTarget }) =>
+					(clamped = currentTarget.scrollHeight > currentTarget.clientHeight)}>{text}</span
+			>
+		{/snippet}
+	</Tip>
 {/snippet}

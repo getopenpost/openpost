@@ -2,7 +2,7 @@ import { abortError, throwIfAborted } from '#lib/errors.ts';
 import { isProfilingEnabled } from '#lib/performance/profiling.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
-import { pageFontFaces } from '../typography/text-fonts.svelte';
+import { loadProjectBundledTextFonts, pageFontFaces } from '../typography/text-fonts.svelte';
 import { exportStorageRoot } from '../workspace-fs/export-storage';
 import { ensureAudioEncoder } from './audio-encoders';
 import { audioPacketRanges } from './audio-ranges';
@@ -469,6 +469,7 @@ export function workerSegmentEncoder(
 ): VideoSegmentEncoder {
 	const openWorker = segmentWorkerOpener(workspaceRoot, dependencies);
 	return async function* (job) {
+		if (globalThis.document) await loadProjectBundledTextFonts(job.project);
 		const media = job.media ?? dependencies.media();
 		const { plan, baseSettings, workerSettings, onTiming } = await resolveExportWorkerPlan(
 			{ ...job, media },

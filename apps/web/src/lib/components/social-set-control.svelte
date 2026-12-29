@@ -5,7 +5,6 @@
 	import { openPostQueryKeys } from '@openpost/query-catalog';
 	import { queryClient } from '#lib/query/client.ts';
 	import type { components } from '#lib/api/types.js';
-	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import InlineNotice from './inline-notice.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
@@ -102,6 +101,14 @@
 	});
 	let pendingCustomAccount = $state<SocialAccount | null>(null);
 	let customAccountConfirmOpen = $state(false);
+	const customAccountConfirmPart = new OnDemand(
+		() => import('./destructive-confirm-dialog.svelte'),
+		() => customAccountConfirmOpen,
+		() => {
+			customAccountConfirmOpen = false;
+			pendingCustomAccount = null;
+		}
+	);
 	let loadSequence = 0;
 
 	const selectedAccounts = $derived(
@@ -485,15 +492,17 @@
 	</Popover.Root>
 </div>
 
-<DestructiveConfirmDialog
-	bind:open={customAccountConfirmOpen}
-	title={m.compose_remove_custom_account_title({
-		account: pendingCustomAccount ? destinationAccountLabel(pendingCustomAccount) : ''
-	})}
-	description={m.compose_remove_custom_account_body()}
-	confirmLabel={m.compose_remove_custom_account_confirm()}
-	onConfirm={confirmCustomAccountRemoval}
-/>
+{#if customAccountConfirmPart.component}
+	<customAccountConfirmPart.component
+		bind:open={customAccountConfirmOpen}
+		title={m.compose_remove_custom_account_title({
+			account: pendingCustomAccount ? destinationAccountLabel(pendingCustomAccount) : ''
+		})}
+		description={m.compose_remove_custom_account_body()}
+		confirmLabel={m.compose_remove_custom_account_confirm()}
+		onConfirm={confirmCustomAccountRemoval}
+	/>
+{/if}
 
 {#if mode !== 'filter' && panelPart.component}
 	<panelPart.component

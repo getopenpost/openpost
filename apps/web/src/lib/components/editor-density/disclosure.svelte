@@ -40,7 +40,10 @@
 		>
 			<ThemeIcon
 				role="chevron-down"
-				class={cn('size-3 shrink-0 transition-transform', open && '-rotate-180')}
+				class={cn(
+					'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+					open && '-rotate-180'
+				)}
 			/>
 			<span class="truncate text-xs font-medium">{label}</span>
 			{#if !open && summary}

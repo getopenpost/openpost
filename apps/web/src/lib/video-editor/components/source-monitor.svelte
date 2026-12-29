@@ -497,6 +497,7 @@
 		sourcePlaybackRate = 1;
 		sourceShuttleActive = false;
 		cancelAnimationFrame(animationFrame);
+		animationFrame = 0;
 		if (mediaElement) mediaElement.playbackRate = 1;
 		if (proxyAudioElement) proxyAudioElement.playbackRate = 1;
 		mediaElement?.pause();
@@ -505,6 +506,7 @@
 	}
 
 	function customPlaybackFrame(now: number): void {
+		animationFrame = 0;
 		if (!playing) return;
 		const next =
 			playbackStartFrame + ((now - playbackStartedAt) / 1000) * sourceFps * sourcePlaybackRate;
@@ -611,6 +613,7 @@
 		playbackStartFrame = currentFrame;
 		playbackStartedAt = performance.now();
 		if (needsCustomAudio) startCustomAudio(currentFrame / sourceFps);
+		cancelAnimationFrame(animationFrame);
 		animationFrame = requestAnimationFrame(customPlaybackFrame);
 	}
 

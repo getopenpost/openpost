@@ -43,7 +43,10 @@ function open(href: string) {
 export function createAppCommandProvider(context: AppCommandContext): CommandProvider {
 	async function switchWorkspace(workspace: Workspace) {
 		if (workspace.id === workspaceCtx.currentWorkspace?.id) return;
-		if (context.unsavedChanges && !context.unsavedChanges.confirmDiscard('workspace-switch'))
+		if (
+			context.unsavedChanges &&
+			!(await context.unsavedChanges.confirmDiscard('workspace-switch'))
+		)
 			return;
 		await workspaceCtx.setWorkspace(workspace);
 	}

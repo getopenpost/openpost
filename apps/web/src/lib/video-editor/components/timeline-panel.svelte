@@ -2077,6 +2077,8 @@
 		window.addEventListener('pointermove', onPointerMove);
 		window.addEventListener('pointerup', onPointerUp);
 		window.addEventListener('pointercancel', onPointerCancel);
+		window.addEventListener('blur', cancelClipDrag);
+		document.addEventListener('visibilitychange', onDragVisibilityChange);
 		window.addEventListener('keydown', onDragKeyDown);
 		window.addEventListener('keyup', onDragKeyUp);
 	}
@@ -2087,6 +2089,7 @@
 
 	function onPointerMove(event: PointerEvent): void {
 		if (!drag || event.pointerId !== drag.pointerId) return;
+		if (event.pointerType === 'mouse' && event.buttons === 0) return cancelClipDrag();
 		drag.latestClientX = event.clientX;
 		drag.latestClientY = event.clientY;
 		if (drag.rafId !== null) return;
@@ -2471,6 +2474,8 @@
 		window.removeEventListener('pointermove', onPointerMove);
 		window.removeEventListener('pointerup', onPointerUp);
 		window.removeEventListener('pointercancel', onPointerCancel);
+		window.removeEventListener('blur', cancelClipDrag);
+		document.removeEventListener('visibilitychange', onDragVisibilityChange);
 		window.removeEventListener('keydown', onDragKeyDown);
 		window.removeEventListener('keyup', onDragKeyUp);
 	}
@@ -2488,7 +2493,15 @@
 	}
 
 	function onPointerCancel(event: PointerEvent): void {
-		if (drag && event.pointerId === drag.pointerId) finishDrag(true);
+		if (drag && event.pointerId === drag.pointerId) cancelClipDrag();
+	}
+
+	function cancelClipDrag(): void {
+		finishDrag(true);
+	}
+
+	function onDragVisibilityChange(): void {
+		if (document.hidden) cancelClipDrag();
 	}
 
 	function setRippleMode(enabled: boolean): void {

@@ -129,6 +129,7 @@
 		escapeKeydownBehavior={pending ? 'ignore' : 'close'}
 		interactOutsideBehavior={pending ? 'ignore' : 'close'}
 		showCloseButton={false}
+		mobileLayout="sheet"
 		class="sm:max-w-md"
 	>
 		<Dialog.Header>

@@ -99,7 +99,7 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content mobileLayout="sheet" class="sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>
 				{created ? m.settings_instance_create_account_created() : m.common_create_account()}

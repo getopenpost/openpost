@@ -3,6 +3,9 @@
 	were sent, answer each one, and leave. Nothing here calls the signed-in API.
 -->
 <script lang="ts">
+	import ItemList from '#lib/components/item-list.svelte';
+	import ItemRow from '#lib/components/item-row.svelte';
+	import { workspaceInitials } from '#lib/workspace-initials.ts';
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fly, fade } from 'svelte/transition';
@@ -188,7 +191,7 @@
 <svelte:window onhashchange={openNewLink} onfocus={refresh} />
 <svelte:document onvisibilitychange={refresh} />
 <svelte:head>
-	<title>{m.approve_page_title()}</title>
+	<title>{m.approve_page_title()} · {m.common_openpost()}</title>
 	<meta name="robots" content="noindex,nofollow" />
 	<meta name="referrer" content="no-referrer" />
 </svelte:head>
@@ -245,7 +248,7 @@
 				{#if page.workspace?.avatar_url}
 					<Avatar.Image src={page.workspace.avatar_url} alt="" class="rounded-md" />
 				{/if}
-				<Avatar.Fallback class="rounded-md">{[...workspace][0]?.toUpperCase()}</Avatar.Fallback>
+				<Avatar.Fallback class="rounded-md">{workspaceInitials(workspace)}</Avatar.Fallback>
 			</Avatar.Root>
 			<h1 class="min-w-0 flex-1 text-lg/6 font-semibold text-pretty wrap-anywhere">
 				{m.approve_title({ workspace })}
@@ -259,23 +262,22 @@
 						<h2 bind:this={heading} tabindex="-1" class="text-base font-medium outline-none">
 							{m.common_all_posts()}
 						</h2>
-						<ul class="mt-3 divide-y border-y">
+						<ItemList class="mt-3">
 							{#each items as item (item.post_id)}
-								<li>
-									<button
-										type="button"
-										class="flex min-h-14 w-full min-w-0 items-center gap-3 rounded-sm py-3 text-start transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-										onclick={() => void show('post', item.post_id)}
-									>
+								<ItemRow
+									class="transition-colors duration-[160ms] ease-out motion-reduce:transition-none"
+									onclick={() => void show('post', item.post_id)}
+								>
+									{#snippet title()}
 										<span
 											class="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 @xl:flex-row @xl:items-center"
 										>
 											<span class="grid min-w-0 gap-0.5 @xl:flex-1">
-												<bdi class="line-clamp-2 text-ui-start font-medium wrap-anywhere" dir="auto"
-													>{postLabel(item) || m.approve_state_updating()}</bdi
-												>
+												<bdi class="line-clamp-2 text-ui-start wrap-anywhere" dir="auto">
+													{postLabel(item) || m.approve_state_updating()}
+												</bdi>
 												<span
-													class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground"
+													class="flex flex-wrap items-center gap-x-2 text-xs font-normal text-muted-foreground tabular-nums"
 												>
 													{#each item.post?.renditions ?? [] as rendition (rendition.id)}
 														<PlatformIcon platform={rendition.platform} class="size-3.5" />
@@ -286,17 +288,19 @@
 											{#if item.post}
 												<span
 													class={[
-														'shrink-0 text-sm',
+														'text-xs font-normal wrap-anywhere',
 														item.state === 'approved' ? 'text-primary' : 'text-muted-foreground'
 													]}>{stateLabel(item)}</span
 												>
 											{/if}
 										</span>
-										<ThemeIcon role="chevron-right" class="size-4 shrink-0 text-muted-foreground" />
-									</button>
-								</li>
+									{/snippet}
+									{#snippet trailing()}
+										<ThemeIcon role="chevron-right" class="size-4" />
+									{/snippet}
+								</ItemRow>
 							{/each}
-						</ul>
+						</ItemList>
 					{:else}
 						<ApprovePost
 							item={current}

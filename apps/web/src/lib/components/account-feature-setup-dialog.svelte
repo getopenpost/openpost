@@ -9,7 +9,7 @@
 		workspaceAccountsQueryOptions
 	} from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
-	import * as Dialog from '@openpost/ui/components/dialog';
+	import * as Panel from '@openpost/ui/components/panel';
 	import { client, type SocialAccount } from '#lib/api/client.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { queryClient } from '#lib/query/client.ts';
@@ -191,9 +191,7 @@
 	}
 
 	function handleOpenChange(nextOpen: boolean) {
-		if (!nextOpen && !saving) {
-			finish();
-		}
+		if (!nextOpen) finish();
 	}
 
 	function formatExternalSaveError(
@@ -341,19 +339,20 @@
 	}
 </script>
 
-<Dialog.Root {open} onOpenChange={handleOpenChange}>
-	<Dialog.Content data-testid="account-feature-setup-dialog">
-		<Dialog.Header>
-			<Dialog.Title>{m.account_setup_dialog_title()}</Dialog.Title>
-			<Dialog.Description>
-				{manyAccounts
-					? m.account_setup_dialog_description_many()
-					: m.account_setup_dialog_description()}
-			</Dialog.Description>
-		</Dialog.Header>
-
-		<form class="flex min-w-0 flex-col gap-4" onsubmit={saveChoices}>
-			<div class="max-h-[max(16rem,calc(100dvh-15rem))] space-y-4 overflow-y-auto">
+<Panel.Root {open} onBeforeClose={() => !saving} onOpenChange={handleOpenChange}>
+	<!-- As tall as the accounts need, up to the window. -->
+	<Panel.Content
+		class="sm:bottom-auto sm:max-h-[calc(100dvh-1.5rem)]"
+		data-testid="account-feature-setup-dialog"
+	>
+		<Panel.Header
+			title={m.account_setup_dialog_title()}
+			description={manyAccounts
+				? m.account_setup_dialog_description_many()
+				: m.account_setup_dialog_description()}
+		/>
+		<form class="contents" onsubmit={saveChoices}>
+			<Panel.Body>
 				{#each groups as group (group.accountId)}
 					{@const account = accountMap.get(group.accountId)}
 					<div class="space-y-3">
@@ -380,25 +379,24 @@
 						/>
 					</div>
 				{/each}
-			</div>
-
-			{#if error}
-				<InlineNotice
-					tone="error"
-					message={error}
-					dismissLabel={m.common_dismiss()}
-					onDismiss={() => (error = '')}
-				/>
-			{/if}
-
-			<Dialog.Footer>
+			</Panel.Body>
+			<Panel.Footer>
+				{#if error}
+					<InlineNotice
+						class="basis-full"
+						tone="error"
+						message={error}
+						dismissLabel={m.common_dismiss()}
+						onDismiss={() => (error = '')}
+					/>
+				{/if}
 				<Button variant="outline" type="button" disabled={saving} onclick={() => finish()}>
 					{featuresSavedInSession ? m.common_close() : m.account_setup_dialog_skip()}
 				</Button>
 				<Button type="submit" disabled={saving}>
 					{saving ? m.common_saving() : m.common_save()}
 				</Button>
-			</Dialog.Footer>
+			</Panel.Footer>
 		</form>
-	</Dialog.Content>
-</Dialog.Root>
+	</Panel.Content>
+</Panel.Root>

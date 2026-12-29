@@ -1,35 +1,10 @@
 <script module lang="ts">
-	import { canvasThemeVersion } from '#lib/video-editor/timeline/canvas-theme.ts';
+	import {
+		resolveTimelineClipColors,
+		type TimelineClipColors
+	} from '#lib/video-editor/timeline/canvas-theme.ts';
 
-	interface DensityColors {
-		audio: string;
-		text: string;
-		image: string;
-		adjustment: string;
-		video: string;
-		accent: string;
-	}
-
-	let cachedTheme = -1;
-	let cachedColors: DensityColors | null = null;
-
-	function resolveDensityColors(node: HTMLElement): DensityColors {
-		const theme = canvasThemeVersion();
-		if (cachedColors && cachedTheme === theme) return cachedColors;
-		const style = getComputedStyle(node);
-		cachedColors = {
-			audio: style.getPropertyValue('--video-editor-clip-audio').trim() || '#3b82f6',
-			text: style.getPropertyValue('--video-editor-clip-text').trim() || '#a855f7',
-			image: style.getPropertyValue('--video-editor-clip-image').trim() || '#10b981',
-			adjustment: style.getPropertyValue('--video-editor-clip-adjustment').trim() || '#eab308',
-			video: style.getPropertyValue('--video-editor-clip-video').trim() || '#f97316',
-			accent: style.getPropertyValue('--video-editor-accent-strong').trim() || '#ffffff'
-		};
-		cachedTheme = theme;
-		return cachedColors;
-	}
-
-	function fillForType(colors: DensityColors, type: string): string {
+	function fillForType(colors: TimelineClipColors, type: string): string {
 		switch (type) {
 			case 'audio':
 				return colors.audio;
@@ -81,6 +56,23 @@
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	const selectedIds = $derived(new Set(selectedItemIds));
+	// Precompute bucket selection flags so scrolling/resizing stays O(1) per bucket.
+	const selectedBucketFlags = $derived.by(() => {
+		if (selectedIds.size === 0 || buckets.length === 0) return null;
+		const flags = new Uint8Array(buckets.length);
+		let anySelected = false;
+		for (let i = 0; i < buckets.length; i++) {
+			const items = buckets[i]!.items;
+			for (let j = 0; j < items.length; j++) {
+				if (selectedIds.has(items[j]!.id)) {
+					flags[i] = 1;
+					anySelected = true;
+					break;
+				}
+			}
+		}
+		return anySelected ? flags : null;
+	});
 	const canvasWidth = $derived(
 		Math.max(1, Math.round((viewportWidth > 0 ? viewportWidth : 1440) - headerWidth))
 	);
@@ -135,7 +127,7 @@
 		ctx.clearRect(0, 0, width, height);
 		if (buckets.length === 0) return;
 
-		const colors = resolveDensityColors(el);
+		const colors = resolveTimelineClipColors(el);
 		const padY = 4;
 		const barH = Math.max(2, height - padY * 2);
 		ctx.globalAlpha = locked ? 0.45 : 0.72;
@@ -154,13 +146,14 @@
 			ctx.fillRect(x, padY, w, barH);
 		}
 
-		if (selectedIds.size > 0) {
+		const selectedFlags = selectedBucketFlags;
+		if (selectedFlags) {
 			ctx.globalAlpha = 1;
 			ctx.strokeStyle = colors.accent;
 			ctx.lineWidth = 1;
 			for (let i = 0; i < buckets.length; i++) {
+				if (!selectedFlags[i]) continue;
 				const bucket = buckets[i]!;
-				if (!bucket.items.some((item) => selectedIds.has(item.id))) continue;
 				const x = bucket.from * pxPerFrame - scrollLeft;
 				const w = Math.max(2, bucket.durationInFrames * pxPerFrame);
 				if (x + w < 0 || x > width) continue;

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { onFirstOpen } from '../on-first-open.svelte';
+	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { feedbackLabel, openFeedback } from '#lib/feedback-label.ts';
 	import { downloadBlob } from '@openpost/editor-shared/download-blob';
 	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
@@ -9,10 +12,8 @@
 	import { registerCommandProvider } from '#lib/components/command-palette/palette-store.svelte.ts';
 	import { createImageEditorCommandProvider } from '#lib/components/command-palette/image-editor-commands.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import * as Dialog from '@openpost/ui/components/dialog';
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import * as Menubar from '@openpost/ui/components/menubar';
-	import * as Sheet from '@openpost/ui/components/sheet';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -26,10 +27,8 @@
 	import EditorHeader from '#lib/components/editor-header.svelte';
 	import EditorTitleInput from '#lib/components/editor-title-input.svelte';
 	import EditorWorkspaceTabs from '#lib/components/editor-workspace-tabs.svelte';
-	import FeedbackDialog from '#lib/components/feedback-dialog.svelte';
-	import ImageEditorGuideDialog from './image-editor-guide-dialog.svelte';
-	import EditorChat from '#lib/editor-agent/chat/editor-chat.svelte';
-	import ImageAIStudio from './image-ai-studio.svelte';
+	import { KeptChats } from '#lib/editor-agent/chat/kept.ts';
+	import ImageAITrigger from './image-ai-trigger.svelte';
 	let imageAIStudioOpen = $state(false);
 	let assistantOpen = $state(false);
 	/** Either one covers the lower half on phones, so the design moves up. */
@@ -38,12 +37,8 @@
 		openFor: (operation: 'generate' | 'edit' | 'fill') => void;
 		openStudio: () => void;
 	}>();
-	import ImageEditorVersionsDialogs from './image-editor-versions-dialogs.svelte';
-	import ImageEditorExportDialog from './image-editor-export-dialog.svelte';
 	import { apiErrorStatus, imageEditorImportErrorMessage } from './image-editor-errors';
 	import { isAbortError } from '#lib/errors.ts';
-	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
-	import ImageEditorMagicResizeDialog from './image-editor-magic-resize-dialog.svelte';
 
 	import { auth } from '#lib/stores/auth.ts';
 	import { Input } from '@openpost/ui/components/input';
@@ -409,6 +404,8 @@
 	$effect(() => {
 		const overlayOpen = Boolean(
 			mobileSheet ||
+			pendingVersion ||
+			pendingExport ||
 			backgroundOptimizeDialogOpen ||
 			historyDialogOpen ||
 			checkpointDialogOpen ||
@@ -442,6 +439,98 @@
 	let backgroundOptimizeDialogOpen = $state(false);
 	let backgroundKeepOriginal = false;
 	let mobileSheet = $state<'assets' | 'layers' | 'properties' | null>(null);
+	let pendingVersion = $state<'history' | 'template' | null>(null);
+	let pendingExport = $state<'attach' | 'default' | null>(null);
+	function editWithAI() {
+		mobileSheet = null;
+		imageAIStudio?.openFor('edit');
+	}
+
+	const chatPart = onFirstOpen(
+		() => import('#lib/editor-agent/chat/editor-chat.svelte'),
+		() => assistantOpen,
+		() => (assistantOpen = false)
+	);
+	$effect(() => {
+		if (guestMode || !editor.canEdit || !editor.id || !editor.workspaceID) return;
+		// Studio can hand off a prompt before the assistant has mounted.
+		if (new KeptChats(editor.workspaceID).read('image', editor.id).first) assistantOpen = true;
+	});
+	const sheetsPart = onFirstOpen(
+		() => import('./image-editor-sheets.svelte'),
+		() => mobileSheet !== null,
+		() => {
+			if (mobileSheet === 'assets') closeAddPanel();
+			mobileSheet = null;
+		}
+	);
+	const optimizePart = onFirstOpen(
+		() => import('./image-editor-optimize-dialog.svelte'),
+		() => backgroundOptimizeDialogOpen,
+		() => (backgroundOptimizeDialogOpen = false)
+	);
+	const versionsPart = onFirstOpen(
+		() => import('./image-editor-versions-dialogs.svelte'),
+		() => pendingVersion !== null || checkpointDialogOpen,
+		() => {
+			pendingVersion = null;
+			checkpointDialogOpen = false;
+		}
+	);
+	const resizePart = onFirstOpen(
+		() => import('./image-editor-resize-dialog.svelte'),
+		() => resizeDialogOpen,
+		() => (resizeDialogOpen = false)
+	);
+	const magicResizePart = onFirstOpen(
+		() => import('./image-editor-magic-resize-dialog.svelte'),
+		() => !guestMode && magicResizeDialogOpen,
+		() => (magicResizeDialogOpen = false)
+	);
+	const guidePart = onFirstOpen(
+		() => import('./image-editor-guide-dialog.svelte'),
+		() => guideDialogOpen,
+		() => (guideDialogOpen = false)
+	);
+	const exportPart = onFirstOpen(
+		() => import('./image-editor-export-dialog.svelte'),
+		() => pendingExport !== null,
+		() => (pendingExport = null)
+	);
+	const helpPart = onFirstOpen(
+		() => import('./image-editor-help-dialog.svelte'),
+		() => helpDialogOpen,
+		() => (helpDialogOpen = false)
+	);
+	const feedbackPart = onFirstOpen(
+		() => import('#lib/components/feedback-dialog.svelte'),
+		() => !guestMode && ui.isFeedbackOpen,
+		() => ui.closeFeedback()
+	);
+	const conflictPart = onFirstOpen(
+		() => import('./image-editor-conflict-dialog.svelte'),
+		() => conflictDialogOpen,
+		() => (conflictDialogOpen = false)
+	);
+
+	// The first click must run the same initialization as every later open.
+	$effect(() => {
+		if (!pendingVersion || !versionsDialogs) return;
+		const action = pendingVersion;
+		const dialogs = versionsDialogs;
+		pendingVersion = null;
+		untrack(
+			() => void (action === 'history' ? dialogs.openHistory() : dialogs.openTemplateDialog())
+		);
+	});
+	$effect(() => {
+		if (!pendingExport || !exportDialog) return;
+		const mode = pendingExport;
+		const dialog = exportDialog;
+		pendingExport = null;
+		untrack(() => dialog.openExport(mode === 'attach' ? 'attach' : undefined));
+	});
+
 	let assetOverlayOpen = $state(false);
 	let assetOverlayTrigger = $state<HTMLButtonElement | null>(null);
 
@@ -544,6 +633,7 @@
 	let panelResize:
 		| {
 				panel: 'inspector' | 'layers' | 'pages';
+				pointerId: number;
 				startX: number;
 				startY: number;
 				startSize: number;
@@ -912,7 +1002,7 @@
 	}
 
 	function startPanelResize(event: PointerEvent, panel: 'inspector' | 'layers' | 'pages'): void {
-		if (event.button !== 0) return;
+		if (event.button !== 0 || panelResize) return;
 		const handle = event.currentTarget;
 		if (!(handle instanceof HTMLElement)) return;
 		handle.focus();
@@ -922,6 +1012,7 @@
 		}
 		panelResize = {
 			panel,
+			pointerId: event.pointerId,
 			startX: event.clientX,
 			startY: event.clientY,
 			startSize:
@@ -934,7 +1025,8 @@
 	}
 
 	function resizePanels(event: PointerEvent): void {
-		if (!panelResize) return;
+		if (!panelResize || event.pointerId !== panelResize.pointerId) return;
+		if (event.pointerType === 'mouse' && event.buttons === 0) return stopPanelResize();
 		if (panelResize.panel === 'inspector') {
 			// The inspector sits at the inline end, so dragging toward the start widens it.
 			const towardStart = (event.clientX - panelResize.startX) * (rtlChrome() ? -1 : 1);
@@ -963,8 +1055,8 @@
 		}
 	}
 
-	function stopPanelResize(): void {
-		if (!panelResize) return;
+	function stopPanelResize(event?: PointerEvent): void {
+		if (!panelResize || (event && event.pointerId !== panelResize.pointerId)) return;
 		panelResize = undefined;
 		storePanelLayout();
 	}
@@ -1820,6 +1912,11 @@
 	}
 
 	function handleShortcut(event: KeyboardEvent): void {
+		if (!guestMode && !feedbackPart.component && isFeedbackShortcut(event)) {
+			event.preventDefault();
+			openFeedback();
+			return;
+		}
 		if (event.defaultPrevented || overlayWasOpen) return;
 		if (editableTarget(event.target)) {
 			// Bold, italic and underline belong to the text being typed; other fields keep their keys.
@@ -1894,14 +1991,14 @@
 	const commandHandlers = {
 		save: () => void saveNow(),
 		save_to_openpost: () => void saveToOpenPost(),
-		version_history: () => void versionsDialogs?.openHistory(),
+		version_history: () => (pendingVersion = 'history'),
 		create_checkpoint: () => (checkpointDialogOpen = true),
-		save_template: () => void versionsDialogs?.openTemplateDialog(),
+		save_template: () => (pendingVersion = 'template'),
 		resize_design: () => (resizeDialogOpen = true),
 		resize_into_copies: () => (magicResizeDialogOpen = true),
 		export_project: () => void exportProject(),
 		import_project: () => projectFileInput?.click(),
-		export_design: () => exportDialog?.openExport(),
+		export_design: () => (pendingExport = 'default'),
 		undo: undoEditor,
 		redo: redoEditor,
 		duplicate: () =>
@@ -1979,14 +2076,6 @@
 	});
 
 	const compactCommands = imageEditorCommandsForCompactMenu();
-	const shortcutHelpGroups = (['file', 'edit', 'layer', 'select', 'view', 'tools'] as const)
-		.map((category) => ({
-			category,
-			commands: imageEditorCommandsForCategory(category).filter(
-				(command) => command.shortcuts.length > 0
-			)
-		}))
-		.filter((group) => group.commands.length > 0);
 
 	function commandEnabled(id: ImageEditorCommandID): boolean {
 		if (isRasterCommand(id))
@@ -2421,6 +2510,35 @@
 		editor.selectedLayers.find((layer) => layer.image && !editor.isLayerLocked(layer.id))
 	);
 
+	type CutoutTarget = EditorMutationView & Parameters<ImageEditorController['commitCutout']>[0];
+
+	function offerBackgroundOptimization(target: CutoutTarget, keepOriginal: boolean): void {
+		if (
+			!editorMutationViewIsCurrent(target) ||
+			editor.activePageID !== target.pageID ||
+			selectedImage?.id !== target.layerID ||
+			selectedImage.image?.media_id !== target.sourceMediaID
+		)
+			return;
+		backgroundKeepOriginal = keepOriginal;
+		backgroundOptimizeDialogOpen = true;
+	}
+
+	function applyBackgroundRemoval(
+		target: CutoutTarget,
+		mediaID: string,
+		keepOriginal: boolean
+	): void {
+		if (!editorMutationViewIsCurrent(target) || !editor.commitCutout(target, mediaID, keepOriginal))
+			throw new Error(m.image_editor_raster_stale());
+		editor.refreshMediaLibrary();
+		statusAnnouncement = m.image_editor_background_done();
+		showToast(m.image_editor_background_done(), 'success', {
+			actionLabel: m.common_undo(),
+			onAction: undoEditor
+		});
+	}
+
 	/** With keepOriginal, the cutout becomes a new layer above the untouched photo. */
 	async function removeBackground(optimizeLarge = false, keepOriginal = false): Promise<void> {
 		const layer = selectedImage;
@@ -2430,17 +2548,23 @@
 			statusAnnouncement = backgroundError;
 			return;
 		}
+		const target = {
+			...captureEditorMutationView(),
+			pageID: editor.activePageID,
+			layerID: layer.id,
+			sourceMediaID: layer.image.media_id
+		};
 		backgroundBusy = true;
 		const finishMetric = startImageEditorMetric('background_removal');
 		backgroundError = '';
 		backgroundProgress = m.image_editor_background_loading();
 		try {
 			const mediaID = await cutOutImageSubject({
-				mediaID: layer.image.media_id,
+				mediaID: target.sourceMediaID,
 				name: layer.name,
-				workspaceID: editor.workspaceID,
-				designID: editor.id,
-				designPageID: editor.activePageID,
+				workspaceID: target.workspaceID,
+				designID: target.designID,
+				designPageID: target.pageID,
 				sourceWidth: layer.image.intrinsic_pending ? 0 : layer.image.source_width,
 				sourceHeight: layer.image.intrinsic_pending ? 0 : layer.image.source_height,
 				guestMode,
@@ -2458,25 +2582,15 @@
 						? `${m.image_editor_background_preparing()} ${Math.round(progress.progress * 100)}%`
 						: m.image_editor_background_removing())
 			});
-			editor.refreshMediaLibrary();
-			if (keepOriginal) editor.addCutoutAbove(layer.id, mediaID);
-			else
-				editor.updateLayer(layer.id, {
-					image: { ...layer.image, media_id: mediaID }
-				});
-			statusAnnouncement = m.image_editor_background_done();
-			showToast(m.image_editor_background_done(), 'success', {
-				actionLabel: m.common_undo(),
-				onAction: undoEditor
-			});
+			applyBackgroundRemoval(target, mediaID, keepOriginal);
 			finishMetric();
 		} catch (cause) {
 			if (cause instanceof ImageEditorCutoutTooLargeError) {
-				backgroundKeepOriginal = keepOriginal;
-				backgroundOptimizeDialogOpen = true;
+				offerBackgroundOptimization(target, keepOriginal);
 				return;
 			}
 			finishMetric('error');
+			if (!editorMutationViewIsCurrent(target)) return;
 			backgroundError = imageEditorErrorMessage(cause) ?? m.image_editor_background_failed();
 			statusAnnouncement = backgroundError;
 		} finally {
@@ -2636,9 +2750,15 @@
 <svelte:window
 	onkeydown={handleShortcut}
 	onresize={handleWindowResize}
+	onblur={() => stopPanelResize()}
 	onpointermove={resizePanels}
 	onpointerup={stopPanelResize}
 	onpointercancel={stopPanelResize}
+/>
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.hidden) stopPanelResize();
+	}}
 />
 
 <div
@@ -2860,7 +2980,7 @@
 		{/snippet}
 		{#snippet actions()}
 			{#if $auth.user && editor.canEdit}
-				<ImageAIStudio
+				<ImageAITrigger
 					bind:this={imageAIStudio}
 					bind:open={imageAIStudioOpen}
 					{guestMode}
@@ -2868,15 +2988,44 @@
 				/>
 			{/if}
 			{#if !guestMode && editor.canEdit}
-				<EditorChat
-					workspaceID={editor.workspaceID}
-					projectID={editor.id}
-					kind="image"
-					sessionID={agentSessionID}
-					agentWorking={agentConnectionStatus === 'working'}
-					bind:open={assistantOpen}
-					loadEditor={loadChatEditor}
-				/>
+				{#if chatPart.component}
+					<chatPart.component
+						workspaceID={editor.workspaceID}
+						projectID={editor.id}
+						kind="image"
+						sessionID={agentSessionID}
+						agentWorking={agentConnectionStatus === 'working'}
+						bind:open={assistantOpen}
+						loadEditor={loadChatEditor}
+					/>
+				{:else}
+					<Tip
+						label={m.video_editor_agent_assistant()}
+						hint={agentConnectionStatus === 'working'
+							? m.editor_agent_status_working()
+							: m.video_editor_assistant_hint()}
+					>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon-sm"
+								class="relative shrink-0 [@media(pointer:coarse)]:size-11"
+								aria-label={m.video_editor_agent_assistant()}
+								aria-busy={assistantOpen}
+								onclick={() => (assistantOpen = true)}
+							>
+								<ThemeIcon role="assistant" />
+								{#if agentConnectionStatus === 'working'}
+									<span
+										class="absolute end-1.5 bottom-1.5 size-1.5 rounded-full bg-success-foreground motion-safe:animate-pulse"
+										aria-hidden="true"
+									></span>
+								{/if}
+							</Button>
+						{/snippet}
+					</Tip>
+				{/if}
 			{/if}
 			<IconTooltip label={editor.saveMessage || saveStateIconLabel()}>
 				{#snippet trigger(props)}
@@ -3089,7 +3238,7 @@
 					size="sm"
 					class="max-sm:w-8 max-sm:px-0"
 					aria-label={returnToken ? attachLabel : m.common_export()}
-					onclick={() => exportDialog?.openExport(returnToken ? 'attach' : undefined)}
+					onclick={() => (pendingExport = returnToken ? 'attach' : 'default')}
 				>
 					<ThemeIcon role="download" class="size-3.5" />
 					<span class="hidden sm:inline"
@@ -3370,7 +3519,7 @@
 					? 'bottom-3'
 					: pagesExpanded
 						? 'bottom-[9.5rem] lg:bottom-[calc(var(--image-editor-pages-height)_+_0.75rem)]'
-						: 'bottom-14 lg:bottom-12'} z-10 flex items-center gap-0.5 rounded-lg border border-border/80 bg-background/92 p-1 shadow-sm backdrop-blur-xs"
+						: 'bottom-14 lg:bottom-12'} z-10 flex items-center gap-0.5 rounded-lg border border-border/80 bg-background/95 p-1 shadow-sm"
 			>
 				<Button
 					variant="ghost"
@@ -3473,12 +3622,7 @@
 				></div>
 				<div class="min-h-0 min-w-0 overflow-hidden">
 					<PropertiesPanel
-						onAIEdit={$auth.user && editor.canEdit
-							? () => {
-									mobileSheet = null;
-									imageAIStudio?.openFor('edit');
-								}
-							: undefined}
+						onAIEdit={$auth.user && editor.canEdit ? editWithAI : undefined}
 						onOpenMedia={openBackgroundMediaPicker}
 						colorWorkspace={activeEditorWorkspace === 'color'}
 					/>
@@ -3490,12 +3634,7 @@
 				class="image-editor-mobile-color min-h-0 min-w-0 overflow-hidden border-t bg-card lg:hidden"
 			>
 				<PropertiesPanel
-					onAIEdit={$auth.user && editor.canEdit
-						? () => {
-								mobileSheet = null;
-								imageAIStudio?.openFor('edit');
-							}
-						: undefined}
+					onAIEdit={$auth.user && editor.canEdit ? editWithAI : undefined}
 					onOpenMedia={openBackgroundMediaPicker}
 					onOpenLayers={() => (mobileSheet = 'layers')}
 					colorWorkspace
@@ -3604,235 +3743,89 @@
 	</nav>
 </div>
 
-<Sheet.Root
-	open={mobileSheet === 'properties'}
-	onOpenChange={(open) => {
-		if (open) return;
-		mobileSheet = null;
-	}}
->
-	<Sheet.Content
-		side="bottom"
-		modal={false}
-		showCloseButton={false}
-		data-density="editor"
-		class="max-h-[62dvh] w-full! rounded-t-2xl p-0"
-	>
-		<Sheet.Header class="sr-only">
-			<Sheet.Title>{m.common_properties()}</Sheet.Title>
-			<Sheet.Description>{m.image_editor_editing_controls()}</Sheet.Description>
-		</Sheet.Header>
-		<div class="relative max-h-[62dvh] overflow-y-auto">
-			<Sheet.Close>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant="ghost"
-						size="icon-sm"
-						class="absolute end-1 top-0.5 z-20 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:size-11"
-						aria-label={m.common_close()}
-					>
-						<ThemeIcon role="close" />
-					</Button>
-				{/snippet}
-			</Sheet.Close>
-			<PropertiesPanel
-				onAIEdit={$auth.user && editor.canEdit
-					? () => {
-							mobileSheet = null;
-							imageAIStudio?.openFor('edit');
-						}
-					: undefined}
-				onOpenMedia={openBackgroundMediaPicker}
-				colorWorkspace={activeEditorWorkspace === 'color'}
-			/>
-		</div>
-	</Sheet.Content>
-</Sheet.Root>
-<Sheet.Root
-	open={mobileSheet === 'assets' || mobileSheet === 'layers'}
-	onOpenChange={(open) => {
-		if (open) return;
-		closeAddPanel();
-		mobileSheet = null;
-	}}
->
-	<Sheet.Content
-		side={mobileSheet === 'layers' ? 'right' : 'bottom'}
-		onCloseAutoFocus={(event) => {
-			// Text added from the sheet is being typed; focus stays with it.
-			if (editor.textEditing) event.preventDefault();
+{#if sheetsPart.component}
+	<sheetsPart.component
+		bind:mobileSheet
+		{guestMode}
+		onAIEdit={$auth.user && editor.canEdit ? editWithAI : undefined}
+		onOpenMedia={openBackgroundMediaPicker}
+		colorWorkspace={activeEditorWorkspace === 'color'}
+		{closeAddPanel}
+		{addChosenFiles}
+	/>
+{/if}
+{#if optimizePart.component}
+	<optimizePart.component
+		bind:open={backgroundOptimizeDialogOpen}
+		oncontinue={() => void removeBackground(true, backgroundKeepOriginal)}
+	/>
+{/if}
+{#if versionsPart.component}
+	<versionsPart.component
+		bind:this={versionsDialogs}
+		{guestMode}
+		bind:historyOpen={historyDialogOpen}
+		bind:checkpointOpen={checkpointDialogOpen}
+		bind:templateOpen={templateDialogOpen}
+		coverPreviewMediaID={() => coverPreviewMediaID}
+		saveNow={() => saveNow()}
+		captureMutationView={captureEditorMutationView}
+		mutationViewIsCurrent={editorMutationViewIsCurrent}
+		onconflict={openConflictRecovery}
+		onrestored={(response) => (coverPreviewMediaID = response.cover_preview_media_id ?? '')}
+		onannounce={(message) => (statusAnnouncement = message)}
+	/>
+{/if}
+{#if resizePart.component}
+	<resizePart.component bind:open={resizeDialogOpen} />
+{/if}
+{#if !guestMode && magicResizePart.component}
+	<magicResizePart.component bind:open={magicResizeDialogOpen} saveNow={() => saveNow()} />
+{/if}
+{#if guidePart.component}
+	<guidePart.component bind:open={guideDialogOpen} />
+{/if}
+{#if exportPart.component}
+	<exportPart.component
+		bind:this={exportDialog}
+		bind:open={exportDialogOpen}
+		{guestMode}
+		{returnToken}
+		{coverHandoff}
+		{replaceImage}
+		{attachLabel}
+		isViewActive={() => editorViewActive}
+		{saveNow}
+		captureMutationView={captureEditorMutationView}
+		mutationViewIsCurrent={editorMutationViewIsCurrent}
+		onexported={(message) => {
+			suppressSavedAnnouncementUntil = Date.now() + 5_000;
+			statusAnnouncement = message;
 		}}
-		showCloseButton={false}
-		data-density="editor"
-		class={mobileSheet === 'layers'
-			? 'h-dvh! w-full! p-0 sm:max-w-sm!'
-			: 'max-h-[62dvh] w-full! rounded-t-2xl p-0'}
-	>
-		<Sheet.Header class="sr-only">
-			<Sheet.Title
-				>{mobileSheet === 'assets' ? m.common_add() : m.image_editor_layers()}</Sheet.Title
-			>
-			<Sheet.Description>{m.image_editor_editing_controls()}</Sheet.Description>
-		</Sheet.Header>
-		<div
-			class={mobileSheet === 'layers'
-				? 'relative h-full'
-				: 'relative max-h-[62dvh] overflow-y-auto'}
-		>
-			<Sheet.Close>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant="ghost"
-						size="icon-sm"
-						class="absolute end-1 top-0.5 z-20 [@media(pointer:coarse)]:top-0 [@media(pointer:coarse)]:size-11"
-						aria-label={m.common_close()}
-					>
-						<ThemeIcon role="close" />
-					</Button>
-				{/snippet}
-			</Sheet.Close>
-			{#if mobileSheet === 'assets'}
-				<div class="h-[70dvh]">
-					<AssetPanel
-						{guestMode}
-						onclose={closeAddPanel}
-						onfiles={addChosenFiles}
-						ondone={closeAddPanel}
-					/>
-				</div>
-			{:else if mobileSheet === 'layers'}
-				<LayerTree reserveEndSpace />
-			{/if}
-		</div>
-	</Sheet.Content>
-</Sheet.Root>
-
-<Dialog.Root bind:open={backgroundOptimizeDialogOpen}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>{m.image_editor_optimize_title()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_optimize_body()}</Dialog.Description>
-		</Dialog.Header>
-		<Dialog.Footer>
-			<Button variant="outline" onclick={() => (backgroundOptimizeDialogOpen = false)}
-				>{m.common_cancel()}</Button
-			>
-
-			<Button
-				onclick={() => {
-					backgroundOptimizeDialogOpen = false;
-					void removeBackground(true, backgroundKeepOriginal);
-				}}>{m.image_editor_optimize_continue()}</Button
-			>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
-
-<ImageEditorVersionsDialogs
-	bind:this={versionsDialogs}
-	{guestMode}
-	bind:historyOpen={historyDialogOpen}
-	bind:checkpointOpen={checkpointDialogOpen}
-	bind:templateOpen={templateDialogOpen}
-	coverPreviewMediaID={() => coverPreviewMediaID}
-	saveNow={() => saveNow()}
-	captureMutationView={captureEditorMutationView}
-	mutationViewIsCurrent={editorMutationViewIsCurrent}
-	onconflict={openConflictRecovery}
-	onrestored={(response) => (coverPreviewMediaID = response.cover_preview_media_id ?? '')}
-	onannounce={(message) => (statusAnnouncement = message)}
-/>
-
-<ImageEditorResizeDialog bind:open={resizeDialogOpen} />
-{#if !guestMode}
-	<ImageEditorMagicResizeDialog bind:open={magicResizeDialogOpen} saveNow={() => saveNow()} />
+		onannounce={(message) => (statusAnnouncement = message)}
+		onsaveguest={saveToOpenPost}
+	/>
 {/if}
-
-<ImageEditorGuideDialog bind:open={guideDialogOpen} />
-
-<ImageEditorExportDialog
-	bind:this={exportDialog}
-	bind:open={exportDialogOpen}
-	{guestMode}
-	{returnToken}
-	{coverHandoff}
-	{replaceImage}
-	{attachLabel}
-	isViewActive={() => editorViewActive}
-	{saveNow}
-	captureMutationView={captureEditorMutationView}
-	mutationViewIsCurrent={editorMutationViewIsCurrent}
-	onexported={(message) => {
-		suppressSavedAnnouncementUntil = Date.now() + 5_000;
-		statusAnnouncement = message;
-	}}
-	onannounce={(message) => (statusAnnouncement = message)}
-	onsaveguest={saveToOpenPost}
-/>
-
-<Dialog.Root bind:open={helpDialogOpen}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>{m.image_editor_help_title()}</Dialog.Title>
-		</Dialog.Header>
-		<ul class="list-disc space-y-2 ps-5 text-sm">
-			<li>{m.image_editor_help_add()}</li>
-			<li>{m.image_editor_help_select()}</li>
-			<li>{m.image_editor_help_export()}</li>
-		</ul>
-		<div class="rounded-lg bg-muted p-3 text-sm">
-			<p class="font-medium">{m.common_keyboard_shortcuts()}</p>
-			<div class="mt-2 grid max-h-72 gap-3 overflow-y-auto">
-				{#each shortcutHelpGroups as group (group.category)}
-					<section>
-						<h3 class="text-xs font-medium">{commandCategoryLabel(group.category)}</h3>
-						<dl class="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-							{#each group.commands as command (command.id)}
-								<dt class="text-muted-foreground">{commandLabel(command.id)}</dt>
-								<dd class="text-end font-mono text-xs" dir="ltr">{commandShortcut(command.id)}</dd>
-							{/each}
-						</dl>
-					</section>
-				{/each}
-			</div>
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
-{#if !guestMode}
-	<FeedbackDialog />
+{#if helpPart.component}
+	<helpPart.component
+		bind:open={helpDialogOpen}
+		{commandCategoryLabel}
+		{commandLabel}
+		{commandShortcut}
+	/>
 {/if}
-
-<Dialog.Root bind:open={conflictDialogOpen}>
-	<Dialog.Content>
-		<Dialog.Header>
-			<Dialog.Title>{m.image_editor_conflict_title()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_conflict_body()}</Dialog.Description>
-		</Dialog.Header>
-		<p class="text-sm text-muted-foreground">
-			{m.image_editor_conflict_reload_preserves_copy()}
-		</p>
-		{#if conflictError}
-			<p class="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm" role="alert">
-				{conflictError}
-			</p>
-		{/if}
-		<div class="grid gap-2">
-			<Button onclick={reloadServerVersion} disabled={conflictBusy}>
-				{conflictBusy ? m.image_editor_conflict_preserving() : m.image_editor_reload_server()}
-			</Button>
-
-			<Button variant="outline" onclick={saveConflictAsCopy} disabled={conflictBusy}
-				>{m.image_editor_save_copy()}</Button
-			>
-
-			<Button variant="ghost" disabled={conflictBusy} onclick={() => (conflictDialogOpen = false)}
-				>{m.image_editor_continue_local()}</Button
-			>
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+{#if !guestMode && feedbackPart.component}
+	<feedbackPart.component />
+{/if}
+{#if conflictPart.component}
+	<conflictPart.component
+		bind:open={conflictDialogOpen}
+		{conflictError}
+		{conflictBusy}
+		{reloadServerVersion}
+		{saveConflictAsCopy}
+	/>
+{/if}
 
 <style>
 	.image-editor-theme {
@@ -3860,6 +3853,12 @@
 		height: 1px;
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		.image-editor-resize-handle::after {
+			transition: none;
+		}
+	}
+
 	@media (hover: hover) and (pointer: fine) {
 		.image-editor-resize-handle:hover::after {
 			background: var(--primary);
@@ -3881,7 +3880,9 @@
 				minmax(0, min(60%, calc(42% + var(--image-editor-mobile-pages-height))))
 				minmax(0, 1fr);
 		}
+	}
 
+	@media (pointer: coarse) {
 		.image-editor-theme :global(button) {
 			min-width: 2.75rem;
 			min-height: 2.75rem;

@@ -159,10 +159,16 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		editor.load(empty);
 		editor.addImage({ id: 'photo', width: 1600, height: 1067, name: 'Photo' });
 		const photo = editor.selectedLayers[0];
+		const target = {
+			designID: 'design',
+			pageID: 'page',
+			layerID: photo.id,
+			sourceMediaID: 'photo'
+		};
 		editor.updateTransform(photo.id, { x: -70, y: 1, width: 2021, height: 1349 });
 		editor.addImage({ id: 'logo', width: 512, height: 512, name: 'Logo' });
 
-		editor.addCutoutAbove(photo.id, 'photo-cutout');
+		expect(editor.commitCutout(target, 'photo-cutout', true)).toBe(true);
 
 		const layers = editor.activePage!.layers;
 		expect(layers.map((item) => item.image?.media_id)).toEqual(['photo', 'photo-cutout', 'logo']);
@@ -177,6 +183,68 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 			'logo'
 		]);
 	});
+
+	it.each(['locked', 'read-only'])('refuses a cutout when the photo becomes %s', (reason) => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.addImage({ id: 'photo', width: 800, height: 600 });
+		const [id] = editor.selectedLayerIDs;
+		if (reason === 'locked') editor.updateLayer(id, { locked: true });
+		else editor.canEdit = false;
+		const before = editor.document;
+
+		expect(editor.addCutoutAbove(id, 'cutout')).toBeUndefined();
+		expect(editor.document).toBe(before);
+		expect(editor.selectedLayerIDs).toEqual([id]);
+	});
+
+	it('applies background removal to the original photo with its latest crop and properties', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.addImage({ id: 'photo', width: 800, height: 600 });
+		const [layerID] = editor.selectedLayerIDs;
+		const target = { designID: 'design', pageID: 'page', layerID, sourceMediaID: 'photo' };
+		const crop = { x: 0.25, y: 0, width: 0.5, height: 1 };
+		editor.applyImageCrop(layerID, crop);
+		editor.updateLayer(layerID, { opacity: 0.45 });
+		editor.addImage({ id: 'logo', width: 100, height: 100 });
+		const before = editor.document;
+
+		expect(editor.commitCutout(target, 'cutout', false)).toBe(true);
+		expect(editor.activePage!.layers.find((item) => item.id === layerID)).toMatchObject({
+			image: { media_id: 'cutout', crop },
+			opacity: 0.45
+		});
+		expect(editor.selectedLayers[0].image?.media_id).toBe('logo');
+		editor.undo();
+		expect(editor.document).toEqual(before);
+	});
+
+	it.each(['replaced', 'deleted', 'locked', 'read-only', 'another page', 'another design'])(
+		'discards a late background removal result after a change to the target (%s)',
+		(change) => {
+			const editor = new ImageEditorController();
+			editor.load(response());
+			editor.addImage({ id: 'photo', width: 800, height: 600 });
+			const [layerID] = editor.selectedLayerIDs;
+			const target = { designID: 'design', pageID: 'page', layerID, sourceMediaID: 'photo' };
+			if (change === 'replaced')
+				editor.replaceImage(layerID, { id: 'new', width: 800, height: 600 });
+			if (change === 'deleted') editor.deleteSelected();
+			if (change === 'locked') editor.updateLayer(layerID, { locked: true });
+			if (change === 'read-only') editor.canEdit = false;
+			if (change === 'another page') editor.addPage();
+			if (change === 'another design')
+				editor.load({ ...response(), id: 'other', document: editor.document! });
+			const before = editor.document;
+			const selection = [...editor.selectedLayerIDs];
+
+			expect(editor.commitCutout(target, 'cutout', false)).toBe(false);
+			expect(editor.commitCutout(target, 'cutout', true)).toBe(false);
+			expect(editor.document).toBe(before);
+			expect(editor.selectedLayerIDs).toEqual(selection);
+		}
+	);
 
 	it('toggles bold across text layers as one undo step and leaves locked text alone', () => {
 		const editor = new ImageEditorController();
@@ -350,6 +418,32 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		expect(editor.panX).toBe(8);
 		expect(editor.panY).toBe(12);
 	});
+	it('keeps consecutive opacity drags separate in history', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.selectLayer('front');
+		let saves = 0;
+		editor.onChange(() => saves++);
+		const original = editor.document;
+		editor.opacityPreview = 0.9;
+		editor.opacityPreview = 0.7;
+		expect(editor.canvasDocument!.pages[0].layers[2].opacity).toBe(0.7);
+		expect(editor.document).toBe(original);
+		expect(saves).toBe(0);
+		editor.updateSelectedOpacity(0.7);
+		expect(saves).toBe(1);
+		expect(editor.canvasDocument).toBe(editor.document);
+		editor.opacityPreview = 0.2;
+		editor.opacityPreview = null;
+		expect(editor.canvasDocument!.pages[0].layers[2].opacity).toBe(0.7);
+		expect(saves).toBe(1);
+		editor.updateSelectedOpacity(0.3);
+		editor.undo();
+		expect(editor.selectedLayers[0].opacity).toBe(0.7);
+		editor.undo();
+		expect(editor.selectedLayers[0].opacity).toBe(1);
+	});
+
 	it('commits a multi-layer image adjustment gesture as one undo step', () => {
 		const editor = new ImageEditorController();
 		editor.load(response());

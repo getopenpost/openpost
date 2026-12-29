@@ -507,23 +507,25 @@
 {/snippet}
 
 {#snippet level(className: string)}
-	{@const percent = Math.round(micLevel * 100)}
+	{@const clampedLevel = Number.isFinite(micLevel) ? Math.min(1, Math.max(0, micLevel)) : 0}
+	{@const percent = Math.round(clampedLevel * 100)}
 	<div
 		role="meter"
 		data-editor-protected="input-meter"
 		aria-label={m.video_editor_voiceover_input_level()}
-		aria-valuemin="0"
-		aria-valuemax="100"
+		aria-valuemin={0}
+		aria-valuemax={100}
 		aria-valuenow={percent}
 		aria-valuetext={`${percent}%`}
 		class={['h-1.5 overflow-hidden rounded-full bg-muted', className]}
 	>
+		<span class="sr-only">{percent}%</span>
 		<div
 			class={[
-				'h-full origin-left rounded-full transition-transform duration-75',
+				'h-full origin-left rounded-full transition-transform duration-75 motion-reduce:transition-none',
 				percent > 85 ? 'bg-destructive' : 'bg-success'
 			]}
-			style:transform={`scaleX(${micLevel})`}
+			style:transform={`scaleX(${clampedLevel})`}
 		></div>
 	</div>
 {/snippet}
@@ -619,7 +621,7 @@
 								class={[
 									'-scale-x-100 object-cover',
 									includeScreen
-										? 'absolute end-3 bottom-3 aspect-square w-1/5 min-w-16 rounded-xl shadow-lg ring-1 ring-white/20'
+										? 'absolute end-3 bottom-3 aspect-square w-1/5 min-w-16 rounded-xl shadow-lg ring-1 ring-[var(--video-editor-overlay-border)]'
 										: 'absolute inset-0 size-full'
 								]}
 								playsinline
@@ -635,7 +637,7 @@
 						{:else if includeMic && !includeCamera}
 							<div class="grid size-24 place-items-center rounded-full" aria-hidden="true">
 								<span
-									class="col-start-1 row-start-1 size-16 rounded-full bg-foreground/10 transition-transform duration-75"
+									class="col-start-1 row-start-1 size-16 rounded-full bg-foreground/10 transition-transform duration-75 motion-reduce:transition-none"
 									style:transform={`scale(${1 + micLevel * 0.5})`}
 								></span>
 								<span class="col-start-1 row-start-1"
@@ -652,7 +654,7 @@
 
 				{#if counting}
 					<div
-						class="absolute inset-0 grid place-items-center bg-black/55 text-white"
+						class="absolute inset-0 grid place-items-center bg-[color-mix(in_oklch,var(--video-editor-canvas)_60%,transparent)] text-[var(--video-editor-overlay-text)]"
 						role="status"
 						aria-label={m.video_editor_record_countdown_active({
 							seconds: recorder.countdownRemaining ?? 0
@@ -666,7 +668,7 @@
 					</div>
 				{:else if saving}
 					<div
-						class="absolute inset-0 grid place-items-center bg-black/65 p-4 text-center text-sm text-white"
+						class="absolute inset-0 grid place-items-center bg-[color-mix(in_oklch,var(--video-editor-canvas)_72%,transparent)] p-4 text-center text-sm text-[var(--video-editor-overlay-text)]"
 						role="status"
 					>
 						<span class="flex items-center gap-2">

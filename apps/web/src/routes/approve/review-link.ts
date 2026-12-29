@@ -1,5 +1,8 @@
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
+import { getLocalTimeZone } from '@internationalized/date';
+import { formatDateTime, formatFullTimestamp } from '#lib/relative-time.ts';
+import { getTimezoneLabel } from '#lib/settings/settings-data.ts';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { UserFacingError } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -108,17 +111,11 @@ export function versionKey(item: LinkItem) {
 
 /** The reader's own clock, with its zone in words, so nobody has to ask whose 10:00 it is. */
 export function outgoingTime(value: string | undefined, zone: 'long' | 'short' = 'long') {
-	if (!value) return m.review_timing_later();
-	const date = new Date(value);
-	return new Intl.DateTimeFormat(getLocaleTag(), {
-		weekday: zone,
-		day: 'numeric',
-		month: zone,
-		year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-		hour: 'numeric',
-		minute: '2-digit',
-		timeZoneName: zone === 'long' ? 'long' : undefined
-	}).format(date);
+	const date = zone === 'short' ? formatDateTime(value) : formatFullTimestamp(value);
+	if (!date) return m.review_timing_later();
+	return zone === 'short'
+		? date
+		: `${date} · ${getTimezoneLabel(getLocalTimeZone(), getLocaleTag())}`;
 }
 
 export function postLabel(item: LinkItem) {

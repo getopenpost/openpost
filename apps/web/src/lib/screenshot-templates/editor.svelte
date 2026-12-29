@@ -16,7 +16,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
-	import { EditorHistory } from '#lib/editor-history.ts';
+	import { ScreenshotDraft } from './draft.svelte';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { editorHandoffReturnURL } from '#lib/editor-handoff.ts';
 	import { completeImageEditorReturnToken } from '#lib/image-editor/api.ts';
@@ -62,13 +62,10 @@
 		onCopy?: (design: ScreenshotDesign) => void;
 		memeAPI?: MemeGeneratorAPI;
 	} = $props();
-	let memePreview = $state('');
-	let memePreviewError = $state('');
-	let memePreviewLoading = $state(false);
-	let previewRetry = $state(0);
 	const initial = untrack(() => design);
-	let doc = $state.raw<ScreenshotDocument>(initial.document);
-	let saved = $state(JSON.stringify(initial.document));
+	const draft = new ScreenshotDraft(initial.document);
+	const doc = $derived(draft.current.document);
+	const dirty = $derived(draft.dirty);
 	let revision = $state(initial.revision);
 	let saving = $state(false);
 	let busy = $state(false);
@@ -81,22 +78,31 @@
 	let activeRegion = $state('');
 	const narrowScreen = new MediaQuery('(max-width: 1023px)');
 	const viewportIsNarrow = $derived(narrowScreen.current);
-	let historyVersion = $state(0);
-	const history = new EditorHistory<ScreenshotDocument>((value) => structuredClone(value));
-	const dirty = $derived(JSON.stringify(doc) !== saved);
-	const canUndo = $derived(historyVersion >= 0 && history.canUndo);
-	const canRedo = $derived(historyVersion >= 0 && history.canRedo);
+	const canUndo = $derived(draft.canUndo);
+	const canRedo = $derived(draft.canRedo);
 	const canEdit = $derived(
 		design.can_edit && workspaceCtx.currentWorkspace?.id === design.workspace_id
 	);
 	let viewportWidth = $state(600);
-	// LivePreview always renders the newest requested key, so the document
-	// recorded with that key is the one to send.
-	let requested: { key: string; document: ScreenshotDocument } | null = null;
+	// LivePreview calls the renderer with the latest requested snapshot.
+	let requested = draft.current;
 	const preview = new LivePreview<ScreenshotPreviewImage>((key, signal) => {
-		if (!requested || requested.key !== key) throw new Error(m.preview_load_failed());
+		if (requested.key !== key) throw new Error(m.preview_load_failed());
 		return previewScreenshot(initial.workspace_id, requested.document, EXPORT_SCALE, signal);
 	});
+	const memePreview = new LivePreview<string>(
+		async (key, signal) => {
+			const meme = requested.document.meme;
+			if (requested.key !== key || !meme) throw new Error(m.meme_generator_preview_failed());
+			return memePreviewDataURL(
+				await memeAPI.preview({
+					...memeInput(initial.workspace_id, meme, signal),
+					format: 'webp'
+				})
+			);
+		},
+		{ minIntervalMs: 320 }
+	);
 	let savePromise: Promise<void> | undefined;
 	let mounted = true;
 	const exportController = new AbortController();
@@ -115,7 +121,7 @@
 	);
 	let lastExport:
 		| {
-				documentJSON: string;
+				key: string;
 				revision: number;
 				mediaID: string;
 				media: MediaUploadResult;
@@ -123,58 +129,24 @@
 		| undefined;
 
 	$effect(() => {
-		if (doc.meme) {
-			preview.request(null);
-			return;
-		}
-		const key = JSON.stringify({ workspace: initial.workspace_id, document: doc });
-		requested = { key, document: doc };
-		preview.request(key);
+		requested = draft.current;
+		const target = doc.meme ? memePreview : preview;
+		untrack(() => target.request(requested.key));
 	});
-	$effect(() => {
-		const meme = doc.meme;
-		void previewRetry;
-		if (!meme) return;
-		const controller = new AbortController();
-		memePreviewLoading = true;
-		memePreviewError = '';
-		const timer = setTimeout(async () => {
-			try {
-				const result = await memeAPI.preview({
-					...memeInput(initial.workspace_id, meme, controller.signal),
-					format: 'webp'
-				});
-				if (!controller.signal.aborted) memePreview = memePreviewDataURL(result);
-			} catch (cause) {
-				if (!controller.signal.aborted)
-					memePreviewError =
-						cause instanceof Error ? cause.message : m.meme_generator_preview_failed();
-			} finally {
-				if (!controller.signal.aborted) memePreviewLoading = false;
-			}
-		}, 320);
-		return () => {
-			clearTimeout(timer);
-			controller.abort();
-		};
-	});
-	const exportUnavailable = $derived(!!doc.meme && (!!memePreviewError || !memePreview));
+	const exportUnavailable = $derived(!!doc.meme && (!!memePreview.error || !memePreview.current));
 
 	function update(next: ScreenshotDocument, key?: string) {
-		if (!canEdit || busy) return;
-		history.checkpointShared(m.templates_edit(), doc, next, JSON.stringify(next).length * 2, key);
-		doc = next;
-		historyVersion++;
+		if (canEdit && !busy) draft.update(next, key);
 	}
 	function undo() {
-		if (!canEdit || busy) return;
-		doc = history.undo(doc);
-		historyVersion++;
+		if (!canEdit || busy || !canUndo) return;
+		(doc.meme ? memePreview : preview).cancel();
+		draft.undo();
 	}
 	function redo() {
-		if (!canEdit || busy) return;
-		doc = history.redo(doc);
-		historyVersion++;
+		if (!canEdit || busy || !canRedo) return;
+		(doc.meme ? memePreview : preview).cancel();
+		draft.redo();
 	}
 	function failure(cause: unknown, retry: () => Promise<void> = save) {
 		retryAction = retry;
@@ -196,16 +168,16 @@
 		saving = true;
 		error = '';
 		savePromise = (async () => {
-			while (mounted && JSON.stringify(doc) !== saved) {
-				const snapshot = doc;
+			while (mounted && draft.dirty && canEdit) {
+				const snapshot = draft.current;
 				const response = await saveScreenshotDesign(
 					initial.workspace_id,
 					initial.id,
 					revision,
-					snapshot
+					snapshot.document
 				);
 				revision = response.revision;
-				saved = JSON.stringify(snapshot);
+				draft.saved = snapshot;
 			}
 		})();
 		try {
@@ -219,33 +191,23 @@
 		}
 	}
 	$effect(() => {
-		const current = doc;
-		if (!canEdit || error || !dirty || busy) return;
+		void draft.current;
+		if (!canEdit || error || !dirty || busy || saving) return;
 		const timer = setTimeout(() => {
-			void current;
 			void save().catch(() => {});
 		}, 650);
 		return () => clearTimeout(timer);
 	});
-	onMount(() =>
-		workspaceCtx.registerWorkspaceSwitchGuard(async () => {
-			if (busy) return false;
-			try {
-				await save();
-				return !dirty;
-			} catch {
-				return false;
-			}
-		})
-	);
+	onMount(() => workspaceCtx.registerWorkspaceSwitchGuard(flush));
 	onDestroy(() => {
 		mounted = false;
 		preview.dispose();
+		memePreview.dispose();
 		exportController.abort();
 	});
 	beforeNavigate((navigation) => {
 		if (navigation.shallow && navigation.type === 'goto') return;
-		if (!dirty && !busy) return;
+		if (!dirty && !busy && !saving) return;
 		if (navigation.willUnload) {
 			navigation.cancel();
 			return;
@@ -265,12 +227,11 @@
 		error = '';
 		try {
 			const next = await createScreenshotDesign(initial.workspace_id, doc);
+			draft.saved = draft.current;
 			if (onCopy) {
-				saved = JSON.stringify(doc);
 				onCopy(next);
 				return;
 			}
-			saved = JSON.stringify(doc);
 			busy = false;
 			await goto(
 				resolveAppPath(
@@ -293,7 +254,7 @@
 			if (canEdit) await save();
 			await tick();
 			const snapshot = doc;
-			const snapshotJSON = JSON.stringify(snapshot);
+			const key = draft.current.key;
 			if (destination === 'download' && !snapshot.meme) {
 				// Downloads need no saved media, so viewers can download too.
 				const image = await previewScreenshot(
@@ -309,7 +270,7 @@
 				return;
 			}
 			if (!canEdit) throw new Error(m.image_editor_read_only());
-			if (lastExport?.documentJSON !== snapshotJSON || lastExport.revision !== revision) {
+			if (lastExport?.key !== key || lastExport.revision !== revision) {
 				const media = snapshot.meme
 					? (
 							await memeAPI.render({
@@ -321,7 +282,7 @@
 							})
 						).media
 					: await exportScreenshotDesign(initial.id, revision);
-				lastExport = { documentJSON: snapshotJSON, revision, mediaID: media.id, media };
+				lastExport = { key, revision, mediaID: media.id, media };
 			}
 			if (!mounted || !lastExport || workspaceCtx.currentWorkspace?.id !== initial.workspace_id)
 				return;
@@ -647,21 +608,21 @@
 				{#if doc.meme}
 					<div
 						class="flex h-full flex-col items-center justify-center gap-3 p-3 lg:p-6"
-						aria-busy={memePreviewLoading}
+						aria-busy={memePreview.pending}
 					>
-						{#if memePreviewError}<InlineNotice tone="error" message={memePreviewError}
-								>{#snippet actions()}<Button variant="outline" onclick={() => previewRetry++}
+						{#if memePreview.error}<InlineNotice tone="error" message={memePreview.error.message}
+								>{#snippet actions()}<Button variant="outline" onclick={() => memePreview.retry()}
 										>{m.common_retry()}</Button
 									>{/snippet}</InlineNotice
 							>{/if}
-						{#if memePreview}<img
-								src={memePreview}
+						{#if memePreview.current}<img
+								src={memePreview.current}
 								alt={doc.meme.alt_text || doc.title}
 								class={[
-									'min-h-0 max-w-full object-contain transition-opacity duration-150',
-									memePreviewLoading && 'opacity-70 delay-300'
+									'min-h-0 max-w-full object-contain transition-opacity duration-150 motion-reduce:transition-none',
+									memePreview.pending && 'opacity-70 delay-300'
 								]}
-							/>{:else if !memePreviewError}<Skeleton class="aspect-square h-full max-h-96" />{/if}
+							/>{:else if !memePreview.error}<Skeleton class="aspect-square h-full max-h-96" />{/if}
 					</div>
 				{:else}
 					<div bind:clientWidth={viewportWidth} class="flex flex-col items-center pb-5">

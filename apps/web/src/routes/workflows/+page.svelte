@@ -114,8 +114,7 @@
 					}
 				})
 				.catch((cause) => {
-					if (page.url.href === href)
-						error = cause instanceof Error ? cause.message : m.workflows_load_failed();
+					if (page.url.href === href) error = toUserMessage(cause, m.workflows_load_failed());
 				});
 		});
 	});

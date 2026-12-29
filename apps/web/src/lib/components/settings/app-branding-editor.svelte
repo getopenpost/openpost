@@ -16,7 +16,7 @@
 	} from '@openpost/query-catalog';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
-	import { toUserMessage } from '#lib/errors.ts';
+	import { toUserMessage, UserFacingError } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '@openpost/ui/components/button';
 	import SettingSwitch from '#lib/components/setting-switch.svelte';
@@ -99,16 +99,15 @@
 		error = '';
 		try {
 			if (file.size > 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
-				throw new Error(m.app_branding_image_help());
+				throw new UserFacingError(m.app_branding_image_help());
 			const data = await readImage(file);
 			const { width, height } = await imageSize(data);
-			if (width !== height || width > 2048) throw new Error(m.app_branding_image_help());
+			if (width !== height || width > 2048) throw new UserFacingError(m.app_branding_image_help());
 			if (current !== upload) return;
 			logo = { content_base64: data.slice(data.indexOf(',') + 1) };
 			logoPreview = data;
 		} catch (cause) {
-			if (current === upload)
-				error = cause instanceof Error ? cause.message : m.app_branding_image_error();
+			if (current === upload) error = toUserMessage(cause, m.app_branding_image_error());
 		} finally {
 			if (current === upload) reading = false;
 		}

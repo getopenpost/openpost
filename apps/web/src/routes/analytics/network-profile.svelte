@@ -1,6 +1,8 @@
 <!-- What each network is good at. A number a network never reported leaves the comparison. -->
 <script lang="ts">
 	import { RadarChart, type RadarSeries } from '@openpost/ui/components/dither';
+	import { Tip } from '@openpost/ui/components/tooltip';
+	import { mergeProps } from 'bits-ui';
 	import {
 		comparableAxes,
 		profileAxes,
@@ -82,23 +84,28 @@
 		{#each networks as { platform } (platform)}
 			{@const on = chosen.some((network) => network.platform === platform)}
 			{@const last = on && chosen.length < 3}
-			<button
-				type="button"
-				class="chip"
-				aria-pressed={on}
-				aria-disabled={last || undefined}
-				title={last ? m.analytics_profile_keep_two() : undefined}
-				style:--network={networkSwatch(platform)}
-				onclick={() => toggle(platform)}
-				onpointerenter={() => (pointed = platform)}
-				onpointerleave={() => (pointed = '')}
-				onfocus={() => (pointed = platform)}
-				onblur={() => (pointed = '')}
-			>
-				<span class="swatch" aria-hidden="true"></span>
-				<PlatformIcon {platform} class="size-3.5 shrink-0" />
-				{getPlatformName(platform)}
-			</button>
+			<Tip label={m.analytics_profile_keep_two()} disabled={!last}>
+				{#snippet trigger(props)}
+					<button
+						{...mergeProps(props, {
+							onclick: () => toggle(platform),
+							onpointerenter: () => (pointed = platform),
+							onpointerleave: () => (pointed = ''),
+							onfocus: () => (pointed = platform),
+							onblur: () => (pointed = '')
+						})}
+						type="button"
+						class="chip"
+						aria-pressed={on}
+						aria-disabled={last || undefined}
+						style:--network={networkSwatch(platform)}
+					>
+						<span class="swatch" aria-hidden="true"></span>
+						<PlatformIcon {platform} class="size-3.5 shrink-0" />
+						{getPlatformName(platform)}
+					</button>
+				{/snippet}
+			</Tip>
 		{/each}
 	</div>
 	<div class="flex flex-1 flex-col items-center justify-center pt-2">

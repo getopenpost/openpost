@@ -3,6 +3,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import * as Avatar from '@openpost/ui/components/avatar';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { personInitials } from '#lib/workspace-initials.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getPlatformName, getPlatformKey } from '#lib/utils.ts';
@@ -167,7 +168,7 @@
 						<Avatar.Fallback
 							class="rounded-full bg-muted text-xs font-medium text-muted-foreground"
 						>
-							{(mu.DisplayName || mu.Handle || '?').slice(0, 1).toUpperCase()}
+							{personInitials(mu.DisplayName || mu.Handle || '', 1)}
 						</Avatar.Fallback>
 					</Avatar.Root>
 				{/each}

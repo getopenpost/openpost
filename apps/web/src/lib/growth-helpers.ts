@@ -1,4 +1,6 @@
 import type { components } from '#lib/api/types.js';
+import { formatCount as formatLocaleCount } from '#lib/format-number.ts';
+import { getLocaleTag } from '#lib/i18n.ts';
 import { getPlatformKey } from '#lib/utils.ts';
 
 export type RecommendationView = components['schemas']['RecommendationView'];
@@ -41,11 +43,14 @@ export function getAccountByID(accounts: SocialAccount[], id: string): SocialAcc
 	return accounts.find((a) => a.id === id);
 }
 
-export function formatCount(value: number, locale = 'en-US'): string {
-	return new Intl.NumberFormat(locale).format(value);
+export function formatCount(value: number, locale?: string): string {
+	return locale ? new Intl.NumberFormat(locale).format(value) : formatLocaleCount(value);
 }
 
-export function formatLastUpdated(dateStr: string | null | undefined, locale = 'en-US'): string {
+export function formatLastUpdated(
+	dateStr: string | null | undefined,
+	locale = getLocaleTag()
+): string {
 	if (!dateStr) return '';
 	try {
 		const d = new Date(dateStr);
@@ -250,7 +255,7 @@ export function mapReasonChips(rec: RecommendationView, translate: TranslateFn):
 export function formatMutualCopy(
 	rec: RecommendationView,
 	translate: TranslateFn,
-	locale = 'en-US'
+	locale = getLocaleTag()
 ): string | null {
 	const mutuals = rec.mutuals ?? [];
 	if (mutuals.length === 0 || rec.mutual_count === 0) return null;

@@ -4,6 +4,7 @@
 	import type { PublicationReview } from '@openpost/query-catalog';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
+	import { Label } from '@openpost/ui/components/label';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
@@ -86,9 +87,7 @@
 				send();
 			}}
 		>
-			<label for={`${uid}-change`} class="text-sm font-medium"
-				>{m.feedback_idea_placeholder()}</label
-			>
+			<Label for={`${uid}-change`} class="text-sm">{m.feedback_idea_placeholder()}</Label>
 			<Textarea
 				id={`${uid}-change`}
 				bind:ref={field}
@@ -108,31 +107,25 @@
 					}
 				}}
 			/>
-			<div class="flex justify-end gap-2">
-				<Button
-					type="button"
-					variant="ghost"
-					class="min-h-9 [@media(pointer:coarse)]:min-h-11"
-					onclick={() => void cancel()}
-					{disabled}>{m.common_cancel()}</Button
+			<div class="flex flex-wrap justify-end gap-2">
+				<Button type="button" variant="ghost" onclick={() => void cancel()} {disabled}
+					>{m.common_cancel()}</Button
 				>
-				<Button
-					type="submit"
-					class="min-h-9 [@media(pointer:coarse)]:min-h-11"
-					disabled={disabled || !feedback.trim()}>{m.messages_send()}</Button
-				>
+				<Button type="submit" disabled={disabled || !feedback.trim()}>{m.messages_send()}</Button>
 			</div>
 		</form>
 	{:else}
 		<div class="flex flex-wrap gap-2" role="group" aria-label={review.snapshot.title || undefined}>
 			<Button
-				class="min-h-9 flex-1 [@media(pointer:coarse)]:min-h-11"
+				multiline
+				class="max-w-full flex-1 wrap-anywhere"
 				onclick={() => decide('approved')}
 				{disabled}>{m.cli_authorize_approve()}</Button
 			>
 			<Button
 				bind:ref={askButton}
-				class="min-h-9 flex-1 [@media(pointer:coarse)]:min-h-11"
+				multiline
+				class="max-w-full flex-1 wrap-anywhere"
 				variant="outline"
 				onclick={() => void ask()}
 				{disabled}>{m.review_ask_change()}</Button

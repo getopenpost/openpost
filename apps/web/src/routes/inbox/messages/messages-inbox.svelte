@@ -1202,7 +1202,6 @@
 				aria-label={followUpLabel}
 				aria-keyshortcuts="f"
 				aria-pressed={flagged}
-				title={followUpLabel}
 				disabled={!canEdit}
 				onclick={() => toggleFollowUp(conversation)}
 			>

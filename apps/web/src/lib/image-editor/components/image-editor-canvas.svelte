@@ -486,9 +486,10 @@
 	});
 
 	$effect(() => {
-		const document = editor.document;
-		const page = editor.activePage;
-		const draggingPreview = editor.colorPreviewActive || editor.effectPreviewActive;
+		const document = editor.canvasDocument;
+		const page = document?.pages.find((candidate) => candidate.id === editor.activePageID);
+		const draggingPreview =
+			editor.opacityPreview !== null || editor.colorPreviewActive || editor.effectPreviewActive;
 		const animation = {
 			timeMs: editor.animationTimeMs,
 			frameOverrides: editor.animationFrameOverrides
@@ -1830,7 +1831,7 @@
 			data-testid="image-editor-media-drop-target"
 		>
 			<span
-				class="max-w-[calc(100%-2rem)] rounded-full border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_90%,transparent)] px-3 py-1 text-center text-xs font-semibold text-[var(--editor-text)] shadow-xl backdrop-blur"
+				class="max-w-[calc(100%-2rem)] rounded-full border border-[var(--editor-border)] bg-[var(--editor-canvas)] px-3 py-1 text-center text-xs font-semibold text-[var(--editor-text)] shadow-xl"
 			>
 				{drop.replacing ? m.image_editor_drop_to_replace() : m.image_editor_drop_to_place()}
 			</span>
@@ -1858,7 +1859,7 @@
 		{/if}
 		{#if editor.activeTool === 'crop' && crop.layer}
 			<div
-				class="absolute bottom-3 left-1/2 z-30 flex max-h-[calc(100%-1.5rem)] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-between gap-0.5 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] p-1 text-[var(--editor-text)] shadow-lg backdrop-blur sm:top-3 sm:bottom-auto [&>*]:shrink-0"
+				class="absolute bottom-3 left-1/2 z-30 flex max-h-[calc(100%-1.5rem)] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-between gap-0.5 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[var(--editor-canvas)] p-1 text-[var(--editor-text)] shadow-lg sm:top-3 sm:bottom-auto [&>*]:shrink-0"
 				data-testid="image-editor-crop-options"
 			>
 				<span class="hidden px-1 text-xs font-medium sm:inline">{m.image_editor_crop()}</span>
@@ -1952,7 +1953,7 @@
 		{/if}
 		{#if editor.activeTool === 'text' && !editor.textEditing}
 			<p
-				class="pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] px-2.5 py-1.5 text-xs text-[var(--editor-text)] shadow-lg"
+				class="pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-[var(--editor-border)] bg-[var(--editor-canvas)] px-2.5 py-1.5 text-xs text-[var(--editor-text)] shadow-lg"
 				role="status"
 			>
 				{m.image_editor_text_hint()}
@@ -1960,7 +1961,7 @@
 		{/if}
 		{#if isPixelTool(editor.activeTool)}
 			<div
-				class="absolute bottom-3 left-1/2 z-30 flex max-h-[calc(100%-1.5rem)] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-start gap-0.5 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[color-mix(in_oklch,var(--editor-canvas)_88%,transparent)] p-1 text-[var(--editor-text)] shadow-lg backdrop-blur sm:top-3 sm:bottom-auto [&>*]:max-w-full [&>*]:shrink-0 [@media(pointer:coarse)]:[&_button]:min-h-11 [@media(pointer:coarse)]:[&_button]:min-w-11"
+				class="absolute bottom-3 left-1/2 z-30 flex max-h-[calc(100%-1.5rem)] w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-start gap-0.5 overflow-y-auto rounded-lg border border-[var(--editor-border)] bg-[var(--editor-canvas)] p-1 text-[var(--editor-text)] shadow-lg sm:top-3 sm:bottom-auto [&>*]:max-w-full [&>*]:shrink-0 [@media(pointer:coarse)]:[&_button]:min-h-11 [@media(pointer:coarse)]:[&_button]:min-w-11"
 				data-testid="image-editor-selection-options"
 			>
 				{#if editor.activeTool === 'polygonal_lasso' && polygonalSelection}

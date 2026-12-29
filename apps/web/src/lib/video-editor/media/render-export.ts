@@ -343,19 +343,19 @@ export class TimelineFrameRenderer {
 	private readonly height: number;
 	private readonly backgroundColor: string | null;
 	private readonly fps: number;
-	private readonly orderedItems: TimelineItem[];
-	private readonly activeIndex: ActiveItemsIndex;
-	private readonly transitions: PreparedTransition[];
-	private readonly itemsById: Map<string, TimelineItem>;
-	private readonly motionContext: AnimatedItemMotionContext;
+	private orderedItems!: TimelineItem[];
+	private activeIndex!: ActiveItemsIndex;
+	private transitions!: PreparedTransition[];
+	private itemsById!: Map<string, TimelineItem>;
+	private motionContext!: AnimatedItemMotionContext;
 	private readonly burnSubtitles: boolean;
 	private readonly trackOrderById: Map<string, number>;
 	private readonly maskTrackIndex: ShapeMaskTrackIndex;
-	private readonly adjustmentLayers: AdjustmentLayerScope[];
+	private adjustmentLayers!: AdjustmentLayerScope[];
 	private readonly videoTracks = new Map<string, Promise<InputVideoTrack | null>>();
 	private readonly decoders = new Map<string, ResilientVideoFrameDecoder>();
 	private readonly activeDecoders = new Set<string>();
-	private readonly decoding: Map<string, { key: string; end: number }>;
+	private decoding!: Map<string, { key: string; end: number }>;
 	private readonly imageCache = new Map<string, Promise<ImageBitmap>>();
 	private readonly inputs: Input[] = [];
 	private stackCompositor: CanvasStackCompositor | null = null;
@@ -423,18 +423,37 @@ export class TimelineFrameRenderer {
 		this.fps = project.metadata.fps;
 		this.itemRasterizer = new ItemRasterizer(this.width, this.height, this.fps);
 		const items = project.timeline?.items ?? [];
-		this.motionContext = {
-			fps: this.fps,
-			frameWidth: project.metadata.width,
-			frameHeight: project.metadata.height,
-			items,
-			itemById: new Map(items.map((item) => [item.id, item]))
-		};
 		const tracks = project.timeline?.tracks ?? [];
 		this.trackOrderById = new Map(tracks.map((track) => [track.id, track.order]));
 		this.maskTrackIndex = buildShapeMaskTrackIndex(tracks);
-		this.adjustmentLayers = collectAdjustmentLayers(items, tracks);
 		this.burnSubtitles = options.burnSubtitles ?? true;
+		this.applyItems(items);
+	}
+
+	/**
+	 * Replaces the authored item list (for example when nested composition control
+	 * overrides change) while keeping GPU contexts, video decoders, and caches warm.
+	 */
+	updateItems(items: TimelineItem[]): void {
+		this.applyItems(items);
+		for (const entry of this.gpuRasters.values()) {
+			entry.canvas.width = 0;
+			entry.canvas.height = 0;
+		}
+		this.gpuRasters.clear();
+		this.resetIncremental();
+	}
+
+	private applyItems(items: TimelineItem[]): void {
+		const tracks = this.project.timeline?.tracks ?? [];
+		this.motionContext = {
+			fps: this.fps,
+			frameWidth: this.project.metadata.width,
+			frameHeight: this.project.metadata.height,
+			items,
+			itemById: new Map(items.map((item) => [item.id, item]))
+		};
+		this.adjustmentLayers = collectAdjustmentLayers(items, tracks);
 		this.orderedItems = paintOrder(items, tracks).filter(
 			(item) =>
 				item.type === 'video' ||
@@ -448,7 +467,10 @@ export class TimelineFrameRenderer {
 		);
 		this.itemsById = new Map(this.orderedItems.map((item) => [item.id, item]));
 		this.activeIndex = new ActiveItemsIndex(this.orderedItems);
-		this.transitions = prepareTransitionBlends(project.timeline?.transitions ?? [], this.itemsById);
+		this.transitions = prepareTransitionBlends(
+			this.project.timeline?.transitions ?? [],
+			this.itemsById
+		);
 		this.decoding = this.planDecoding();
 	}
 

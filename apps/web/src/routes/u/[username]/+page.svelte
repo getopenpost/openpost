@@ -21,6 +21,9 @@
 	import { authQueryAPI } from '#lib/query/auth.ts';
 	import { publicProfileQueryAPI } from '#lib/query/public-profiles.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import { fromDate, getLocalTimeZone, toCalendarDate } from '@internationalized/date';
+	import { formatDay } from '#lib/calendar/calendar-format.ts';
+	import { workspaceInitials } from '#lib/workspace-initials.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatCompactCount } from '#lib/format-number.ts';
 
@@ -75,15 +78,7 @@
 	const showsActivity = $derived(visibleFields.includes('activity') && hasPublishingStats);
 	const showsPlatforms = $derived(visibleFields.includes('platforms'));
 	const showsWorkspaces = $derived(visibleFields.includes('workspaces'));
-	const initials = $derived.by(() => {
-		const source = profile?.display_name || profile?.username || 'OP';
-		return source
-			.split(/[\s._-]+/)
-			.filter(Boolean)
-			.slice(0, 2)
-			.map((part) => part[0]?.toUpperCase())
-			.join('');
-	});
+	const initials = $derived(workspaceInitials(profile?.display_name || profile?.username || 'OP'));
 	let avatarFailed = $state(false);
 
 	function postsLabel(count: number): string {
@@ -99,11 +94,8 @@
 	}
 
 	function formatJoined(value: string): string {
-		return m.public_profile_joined({
-			date: new Intl.DateTimeFormat(getLocaleTag(), { month: 'long', year: 'numeric' }).format(
-				new Date(value)
-			)
-		});
+		const joined = toCalendarDate(fromDate(new Date(value), getLocalTimeZone()));
+		return m.public_profile_joined({ date: formatDay(joined, { month: 'long', year: 'numeric' }) });
 	}
 
 	function formatPlan(planID: string): string {
@@ -116,7 +108,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} - {appBranding.profile.display_name}</title>
+	<title>{title} · {appBranding.title(m.common_openpost())}</title>
 	<meta
 		name="description"
 		content={profile ? m.public_profile_meta_named({ name: profileName }) : m.public_profile_meta()}
@@ -413,7 +405,7 @@
 		border: 1px solid var(--border);
 		border-radius: 999px;
 		padding: 0.05rem 0.45rem;
-		font-size: 0.75rem;
+		font-size: 0.8125rem;
 		line-height: 1.35rem;
 		color: var(--foreground);
 	}

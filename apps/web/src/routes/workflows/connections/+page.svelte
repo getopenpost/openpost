@@ -19,6 +19,7 @@
 	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
 	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
 	import Choice from '#lib/workflows/choice.svelte';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
@@ -140,7 +141,10 @@
 		{/if}
 	{/snippet}
 	{#snippet navigation()}<AutomationsNavigation active="connections" />{/snippet}
-	{#if query.error}<InlineNotice tone="error" message={String(query.error)} />{/if}
+	{#if query.error}<InlineNotice
+			tone="error"
+			message={toUserMessage(query.error, m.workflows_load_failed())}
+		/>{/if}
 
 	{#if query.data?.length}<Input
 			class="mb-4 max-w-xs"

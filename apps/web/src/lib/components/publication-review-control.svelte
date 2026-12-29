@@ -268,7 +268,7 @@
 	>
 {/if}
 <Dialog.Root bind:open>
-	<Dialog.Content class="flex flex-col gap-5 overflow-y-auto sm:max-w-md">
+	<Dialog.Content mobileLayout="sheet" class="flex flex-col gap-5 overflow-y-auto sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.common_client_review()}</Dialog.Title>
 			{#if showForm}

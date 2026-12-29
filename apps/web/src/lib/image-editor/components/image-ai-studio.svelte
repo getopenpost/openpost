@@ -2,8 +2,8 @@
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { OpenPostQueryError } from '@openpost/query-catalog';
+	import { createQuery, type CreateQueryResult } from '@tanstack/svelte-query';
+	import { OpenPostQueryError, type ImageGenerationConfig } from '@openpost/query-catalog';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
@@ -15,7 +15,6 @@
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { queryMediaMetadata } from '#lib/query/media.ts';
 	import {
-		imageGenerationConfigQuery,
 		imageGenerationHistoryQuery,
 		createImageGeneration,
 		type ImageGenerationRequest,
@@ -24,15 +23,21 @@
 	import { prepareImageAIRequest, applyImageAIResult } from '../ai-images';
 	import { useImageEditor } from '../editor.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import IconTooltip from './icon-tooltip.svelte';
 
 	let {
 		open = $bindable(false),
+		operation = $bindable(),
+		config,
 		guestMode = false,
 		onSaveToOpenPost
-	}: { open?: boolean; guestMode?: boolean; onSaveToOpenPost?: () => Promise<void> } = $props();
+	}: {
+		open?: boolean;
+		operation: ImageGenerationRequest['operation'];
+		config: CreateQueryResult<ImageGenerationConfig, unknown>;
+		guestMode?: boolean;
+		onSaveToOpenPost?: () => Promise<void>;
+	} = $props();
 	const editor = useImageEditor();
-	let operation = $state<ImageGenerationRequest['operation']>('generate');
 	let prompt = $state('');
 	let model = $state<ImageGenerationRequest['model']>('gpt-image-2.5-flare');
 	let quality = $state<ImageGenerationRequest['quality']>('high');
@@ -54,11 +59,6 @@
 		Boolean(selectedLayer?.image && !editor.isLayerLocked(selectedLayer.id))
 	);
 	const hasSelection = $derived(Boolean(editor.pixelSelection?.data.some(Boolean)));
-	const config = createQuery(() => ({
-		...imageGenerationConfigQuery(actorId),
-		enabled: !guestMode && Boolean(actorId)
-	}));
-	const unavailable = $derived(!guestMode && Boolean(config.data) && !config.data?.available);
 	const history = createQuery(() => ({
 		...imageGenerationHistoryQuery(editor.workspaceID, actorId, editor.id),
 		enabled: open && Boolean(editor.workspaceID && actorId),
@@ -113,13 +113,6 @@
 		{ value: 'transparent', label: m.common_transparent() }
 	]);
 
-	export function openFor(next: ImageGenerationRequest['operation']) {
-		operation = next;
-		open = true;
-	}
-	export function openStudio() {
-		openFor(hasSelection ? 'fill' : canEditImage ? 'edit' : 'generate');
-	}
 	function stateLabel(run: ImageGenerationRun) {
 		if (run.state === 'completed') return m.image_ai_ready();
 		if (run.state === 'failed') return m.image_ai_status_failed();
@@ -218,34 +211,6 @@
 	}
 </script>
 
-<IconTooltip label={unavailable ? m.image_ai_unconfigured() : m.image_ai_title()}>
-	{#snippet trigger(props)}
-		{#if unavailable}
-			<span {...props} class="hidden sm:inline-flex">
-				<Button
-					variant="ghost"
-					size="sm"
-					disabled
-					class="shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-					aria-label={`${m.image_ai_title()}: ${m.image_ai_unconfigured()}`}
-				>
-					<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
-				</Button>
-			</span>
-		{:else}
-			<Button
-				{...props}
-				variant={open ? 'secondary' : 'ghost'}
-				size="sm"
-				class="hidden shrink-0 px-2 sm:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-				onclick={openStudio}
-				aria-label={m.image_ai_title()}
-			>
-				<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
-			</Button>
-		{/if}
-	{/snippet}
-</IconTooltip>
 <Sheet.Root bind:open>
 	{#if open}
 		<Sheet.Portal>

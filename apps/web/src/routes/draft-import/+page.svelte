@@ -16,6 +16,7 @@
 	import { z } from 'zod';
 
 	let failed = $state(false);
+	const title = $derived(failed ? m.tool_draft_failed_title() : m.tool_draft_opening());
 	const token = $derived(page.url.searchParams.get('token') ?? '');
 	function openComposer() {
 		const destination = `/?tool_draft=${encodeURIComponent(token)}`;
@@ -88,14 +89,13 @@
 	});
 </script>
 
-<svelte:head
-	><title>{m.tool_draft_opening()} | {appBranding.profile.display_name}</title><meta
-		name="robots"
-		content="noindex"
-	/></svelte:head
->
+<svelte:head>
+	<title>{title} · {appBranding.title(m.common_openpost())}</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
+
 <StandaloneShell
-	title={failed ? m.tool_draft_failed_title() : m.tool_draft_opening()}
+	{title}
 	description={failed ? m.tool_draft_transfer_failed() : undefined}
 	loading={!failed}
 	loadingLabel={m.tool_draft_opening()}

@@ -423,12 +423,7 @@
 					current: authState.user?.email ?? ''
 				})}
 			/>
-			<Button
-				variant="focal"
-				multiline
-				class="min-h-[var(--theme-control-height)] w-full py-2 [@media(pointer:coarse)]:min-h-11"
-				onclick={() => void useAnotherAccount()}
-			>
+			<Button variant="focal" multiline class="w-full" onclick={() => void useAnotherAccount()}>
 				{m.session_expired_other_account()}
 			</Button>
 		</div>
@@ -440,11 +435,8 @@
 			{@render detail(m.common_email(), preview.email)}
 			{@render detail(m.settings_role(), invitationRoleLabel(preview.role))}
 		</dl>
-		<Button
-			variant="focal"
-			multiline
-			class="min-h-[var(--theme-control-height)] w-full py-2 [@media(pointer:coarse)]:min-h-11"
-			href={authHref('/register')}>{m.common_create_account()}</Button
+		<Button variant="focal" multiline class="w-full" href={authHref('/register')}
+			>{m.common_create_account()}</Button
 		>
 		<div
 			class="mt-2 flex flex-wrap items-center justify-center gap-x-1 text-sm text-muted-foreground"

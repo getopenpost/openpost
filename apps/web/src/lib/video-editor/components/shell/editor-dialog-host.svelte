@@ -4,7 +4,6 @@
 -->
 <script lang="ts">
 	import { openFeedback } from '#lib/feedback-label.ts';
-	import { onMount } from 'svelte';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { isFeedbackShortcut } from '#lib/shortcuts.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -15,40 +14,89 @@
 	import type { Project } from '#lib/video-editor/project/types.ts';
 	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
+	import { LazyDialog } from '#lib/video-editor/shell/lazy-dialog.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
 	import type { EmbeddedSubtitleInsertResult } from '#lib/video-editor/media/embedded-subtitle-service.ts';
+	import LazyDialogFallback from './lazy-dialog-fallback.svelte';
 
 	const shell = getEditorShell();
 	const { dialogs } = shell;
 	const projectId = $derived(shell.env.projectId);
-	// Dialogs opened by other stores load on their first open and stay mounted.
-	let recoveryLoaded = false;
-	let feedbackLoaded = false;
-	const recoveryRequested = $derived((recoveryLoaded ||= mediaRecovery.open));
-	const feedbackRequested = $derived((feedbackLoaded ||= ui.isFeedbackOpen));
+
+	// Fetch shortcut-driven dialogs while the editor is idle so Shift+/ and Mod+,
+	// open immediately; all other dialogs download on first open and recover cleanly on failure.
+	const settingsPart = new LazyDialog(
+		() => import('../editor-settings-dialog.svelte'),
+		() => dialogs.settingsOpen,
+		{ close: () => (dialogs.settingsOpen = false), prefetchOnIdle: true }
+	);
+	const shortcutsPart = new LazyDialog(
+		() => import('../keyboard-shortcuts-dialog.svelte'),
+		() => dialogs.shortcutsOpen,
+		{ close: () => (dialogs.shortcutsOpen = false), prefetchOnIdle: true }
+	);
+	const projectSettingsPart = new LazyDialog(
+		() => import('../project-settings-dialog.svelte'),
+		() => dialogs.projectSettingsOpen,
+		{ close: () => (dialogs.projectSettingsOpen = false) }
+	);
+	const historyPart = new LazyDialog(
+		() => import('../cloud-project-history.svelte'),
+		() => dialogs.historyOpen && shell.env.cloudStorage && Boolean(workspaceCtx.currentWorkspace),
+		{ close: () => (dialogs.historyOpen = false) }
+	);
+	const recoveryPart = new LazyDialog(
+		() => import('../media-recovery-dialog.svelte'),
+		() => mediaRecovery.open,
+		{ close: () => mediaRecovery.workOffline() }
+	);
+	const embeddedSubtitlesPart = new LazyDialog(
+		() => import('../embedded-subtitle-picker.svelte'),
+		() => dialogs.embeddedSubtitlesOpen,
+		{ close: () => (dialogs.embeddedSubtitlesOpen = false) }
+	);
+	const recordingPart = new LazyDialog(
+		() => import('../recording-dialog.svelte'),
+		() => dialogs.recordingOpen,
+		{ close: () => (dialogs.recordingOpen = false) }
+	);
+	const findClipsPart = new LazyDialog(
+		() => import('../find-clips-sheet.svelte'),
+		() => dialogs.findClipsOpen,
+		{ close: () => (dialogs.findClipsOpen = false) }
+	);
+	const unsupportedAudioPart = new LazyDialog(
+		() => import('../unsupported-audio-import-dialog.svelte'),
+		() => dialogs.unsupportedAudioRequest !== null,
+		{ close: () => dialogs.resolveUnsupportedAudioDecision('cancel') }
+	);
+	const feedbackPart = new LazyDialog(
+		() => import('#lib/components/feedback-dialog.svelte'),
+		() => ui.isFeedbackOpen,
+		{ close: () => ui.closeFeedback() }
+	);
+
+	const lazyParts = [
+		settingsPart,
+		shortcutsPart,
+		projectSettingsPart,
+		historyPart,
+		recoveryPart,
+		embeddedSubtitlesPart,
+		recordingPart,
+		findClipsPart,
+		unsupportedAudioPart,
+		feedbackPart
+	];
+	const activeFallback = $derived(lazyParts.find((part) => part.fallbackOpen) ?? null);
 
 	// The feedback dialog owns its shortcut once loaded; this loads it.
 	function onFeedbackShortcut(event: KeyboardEvent) {
-		if (!isFeedbackShortcut(event)) return;
+		if (feedbackPart.component || !isFeedbackShortcut(event)) return;
 		event.preventDefault();
 		openFeedback();
 	}
-
-	// Fetch the dialogs opened from shortcuts while the editor is idle, so
-	// Shift+/ and Mod+, open at once instead of after a module load.
-	onMount(() => {
-		const prefetch = () => {
-			void import('../keyboard-shortcuts-dialog.svelte');
-			void import('../editor-settings-dialog.svelte');
-		};
-		if (!globalThis.requestIdleCallback) {
-			const id = setTimeout(prefetch, 2000);
-			return () => clearTimeout(id);
-		}
-		const id = globalThis.requestIdleCallback(prefetch, { timeout: 5000 });
-		return () => globalThis.cancelIdleCallback(id);
-	});
 
 	function onSubtitlesInserted(result: EmbeddedSubtitleInsertResult): void {
 		if (result.itemIds.length === 0) {
@@ -60,94 +108,84 @@
 	}
 </script>
 
-{#if dialogs.loaded('settings')}
-	{#await import('../editor-settings-dialog.svelte') then { default: EditorSettingsDialog }}
-		<EditorSettingsDialog bind:open={dialogs.settingsOpen} bind:section={dialogs.settingsSection} />
-	{/await}
+{#if settingsPart.component}
+	<settingsPart.component bind:open={dialogs.settingsOpen} bind:section={dialogs.settingsSection} />
 {/if}
 
-{#if dialogs.loaded('shortcuts')}
-	{#await import('../keyboard-shortcuts-dialog.svelte') then { default: KeyboardShortcutsDialog }}
-		<KeyboardShortcutsDialog bind:open={dialogs.shortcutsOpen} />
-	{/await}
+{#if shortcutsPart.component}
+	<shortcutsPart.component bind:open={dialogs.shortcutsOpen} />
 {/if}
 
-{#if dialogs.loaded('projectSettings')}
-	{#await import('../project-settings-dialog.svelte') then { default: ProjectSettingsDialog }}
-		<ProjectSettingsDialog
-			bind:open={dialogs.projectSettingsOpen}
-			target={{ kind: 'open' }}
-			onsaved={shell.scheduleAutosave}
-		/>
-	{/await}
+{#if projectSettingsPart.component}
+	<projectSettingsPart.component
+		bind:open={dialogs.projectSettingsOpen}
+		target={{ kind: 'open' }}
+		onsaved={shell.scheduleAutosave}
+	/>
 {/if}
 
-{#if dialogs.loaded('history') && shell.env.cloudStorage && workspaceCtx.currentWorkspace}
-	{#await import('../cloud-project-history.svelte') then { default: CloudProjectHistory }}
-		<CloudProjectHistory
-			bind:open={dialogs.historyOpen}
-			{projectId}
-			workspaceId={workspaceCtx.currentWorkspace.id}
-			onreload={() => editorSession.load(projectId, workspaceCtx.currentWorkspace?.id ?? '')}
-		/>
-	{/await}
+{#if historyPart.component && shell.env.cloudStorage && workspaceCtx.currentWorkspace}
+	<historyPart.component
+		bind:open={dialogs.historyOpen}
+		{projectId}
+		workspaceId={workspaceCtx.currentWorkspace.id}
+		onreload={() => editorSession.load(projectId, workspaceCtx.currentWorkspace?.id ?? '')}
+	/>
 {/if}
 
-{#if recoveryRequested}
-	{#await import('../media-recovery-dialog.svelte') then { default: MediaRecoveryDialog }}
-		<MediaRecoveryDialog onedit={shell.scheduleAutosave} />
-	{/await}
+{#if recoveryPart.component}
+	<recoveryPart.component onedit={shell.scheduleAutosave} />
 {/if}
 
-{#if dialogs.loaded('embeddedSubtitles')}
-	{#await import('../embedded-subtitle-picker.svelte') then { default: EmbeddedSubtitlePicker }}
-		<EmbeddedSubtitlePicker
-			media={dialogs.embeddedSubtitleMedia}
-			bind:open={dialogs.embeddedSubtitlesOpen}
-			canvasWidth={sequenceStore.activeWidth}
-			canvasHeight={sequenceStore.activeHeight}
-			oninsert={onSubtitlesInserted}
-		/>
-	{/await}
+{#if embeddedSubtitlesPart.component}
+	<embeddedSubtitlesPart.component
+		media={dialogs.embeddedSubtitleMedia}
+		bind:open={dialogs.embeddedSubtitlesOpen}
+		canvasWidth={sequenceStore.activeWidth}
+		canvasHeight={sequenceStore.activeHeight}
+		oninsert={onSubtitlesInserted}
+	/>
 {/if}
 
-{#if dialogs.loaded('recording')}
-	{#await import('../recording-dialog.svelte') then { default: RecordingDialog }}
-		<RecordingDialog
-			open={dialogs.recordingOpen}
-			{projectId}
-			importRuntime={shell.env.cloudStorage && workspaceCtx.currentWorkspace
-				? createCloudRecordingImportRuntime(
-						new CloudVideoProjectRepository<Project>(workspaceCtx.currentWorkspace.id)
-					)
-				: undefined}
-			onopenchange={(open) => (dialogs.recordingOpen = open)}
-			oninserted={shell.onRecordingInserted}
-		/>
-	{/await}
+{#if recordingPart.component}
+	<recordingPart.component
+		open={dialogs.recordingOpen}
+		{projectId}
+		importRuntime={shell.env.cloudStorage && workspaceCtx.currentWorkspace
+			? createCloudRecordingImportRuntime(
+					new CloudVideoProjectRepository<Project>(workspaceCtx.currentWorkspace.id)
+				)
+			: undefined}
+		onopenchange={(open) => (dialogs.recordingOpen = open)}
+		oninserted={shell.onRecordingInserted}
+	/>
 {/if}
 
-{#if dialogs.loaded('findClips')}
-	{#await import('../find-clips-sheet.svelte') then { default: FindClipsSheet }}
-		<FindClipsSheet media={dialogs.findClipsMedia} bind:open={dialogs.findClipsOpen} />
-	{/await}
+{#if findClipsPart.component}
+	<findClipsPart.component media={dialogs.findClipsMedia} bind:open={dialogs.findClipsOpen} />
 {/if}
 
-{#if dialogs.loaded('unsupportedAudio')}
-	{#await import('../unsupported-audio-import-dialog.svelte') then { default: UnsupportedAudioImportDialog }}
-		<UnsupportedAudioImportDialog
-			open={dialogs.unsupportedAudioRequest !== null}
-			fileName={dialogs.unsupportedAudioRequest?.fileName ?? ''}
-			codec={dialogs.unsupportedAudioRequest?.codec ?? ''}
-			ondecision={(decision) => dialogs.resolveUnsupportedAudioDecision(decision)}
-		/>
-	{/await}
+{#if unsupportedAudioPart.component}
+	<unsupportedAudioPart.component
+		open={dialogs.unsupportedAudioRequest !== null}
+		fileName={dialogs.unsupportedAudioRequest?.fileName ?? ''}
+		codec={dialogs.unsupportedAudioRequest?.codec ?? ''}
+		ondecision={(decision) => dialogs.resolveUnsupportedAudioDecision(decision)}
+	/>
 {/if}
 
 <svelte:window onkeydown={onFeedbackShortcut} />
 
-{#if feedbackRequested}
-	{#await import('#lib/components/feedback-dialog.svelte') then { default: FeedbackDialog }}
-		<FeedbackDialog />
-	{/await}
+{#if feedbackPart.component}
+	<feedbackPart.component />
+{/if}
+
+{#if activeFallback}
+	<LazyDialogFallback
+		open={activeFallback.fallbackOpen}
+		loading={activeFallback.loading}
+		error={activeFallback.error}
+		onretry={() => activeFallback.retry()}
+		ondismiss={() => activeFallback.dismiss()}
+	/>
 {/if}

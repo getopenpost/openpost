@@ -125,8 +125,8 @@
 	let subtitleMode = $state<SubtitleMode>('burn');
 	let sequenceDestination = $state<'zip' | 'directory'>('zip');
 	let formatOpen = $state(false);
-	let codecSupport = $state<Partial<Record<VideoCodec, boolean>>>({});
-	let audioEncoderSupport = $state<Record<string, boolean>>({});
+	let codecSupport = $state.raw<Partial<Record<VideoCodec, boolean>>>({});
+	let audioEncoderSupport = $state.raw<Record<string, boolean>>({});
 	let webpSupported = $state<boolean | undefined>(undefined);
 	let instantSources = $state.raw<ReadonlyMap<string, ProbedSourceInfo> | null>(null);
 	let readiness = $state.raw<RenderAheadReadiness | null>(null);
@@ -840,7 +840,7 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class="video-editor-theme !flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-xl border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)] shadow-2xl sm:max-w-[720px]"
+		class="video-editor-theme editor-density !flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-xl border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)] shadow-2xl sm:max-w-[720px]"
 		data-density="editor"
 		data-export-dialog
 	>
@@ -948,7 +948,7 @@
 										aria-checked={activeOutcome === outcome}
 										data-export-outcome={outcome}
 										class={[
-											'flex min-h-9 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-start text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
+											'flex min-h-9 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-start text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)] motion-reduce:transition-none',
 											outcome === 'source' && 'min-[22.5rem]:col-span-2',
 											activeOutcome === outcome
 												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)] text-[var(--video-editor-text)]'

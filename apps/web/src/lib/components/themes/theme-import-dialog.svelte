@@ -278,7 +278,7 @@
 </script>
 
 <Dialog.Root bind:open={() => open, (next) => (next ? (open = true) : close())}>
-	<Dialog.Content class="sm:max-w-md" data-testid="theme-import">
+	<Dialog.Content mobileLayout="sheet" class="sm:max-w-md" data-testid="theme-import">
 		{#if incoming}
 			{@const { theme } = incoming.file}
 			<Dialog.Header>
@@ -394,9 +394,10 @@
 				data-testid="theme-import-file"
 				onchange={(event) => takeFile(event.currentTarget.files?.[0])}
 			/>
-			<button
-				type="button"
-				class="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border px-4 py-8 text-sm transition-colors hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			<Button
+				variant="ghost"
+				multiline
+				class="w-full flex-col rounded-lg border-dashed border-border px-4 py-8 font-normal hover:border-foreground/40"
 				onclick={() => input?.click()}
 				ondragover={(event) => event.preventDefault()}
 				ondrop={(event) => {
@@ -406,7 +407,7 @@
 			>
 				<ThemeIcon role="upload" class="size-4 text-muted-foreground" />
 				{m.theme_import_choose()}
-			</button>
+			</Button>
 			<form
 				class="grid gap-1.5"
 				onsubmit={(event) => {

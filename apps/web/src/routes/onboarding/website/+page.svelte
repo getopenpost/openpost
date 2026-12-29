@@ -125,7 +125,7 @@
 			const target = destination();
 			start = null;
 			await goto(resolveAppPath(target));
-			showToast(drafts ? m.website_start_saved() : m.image_editor_saved(), 'success');
+			showToast(drafts ? m.website_start_saved() : m.compose_changes_saved(), 'success');
 		} catch (cause) {
 			saveError = toUserMessage(cause, m.website_start_save_failed());
 		} finally {
@@ -200,12 +200,18 @@
 	</StandaloneShell>
 {:else}
 	{@const reading = start.phase === 'reading'}
-	<div class="flex min-h-dvh flex-col">
+	<div class="flex min-h-dvh flex-col bg-background text-foreground">
 		<header
 			class="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2 max-xl:pe-20 sm:px-6 max-xl:sm:pe-20"
 		>
 			<Logo width={36} height={28} />
-			<Button variant="ghost" onclick={() => void leave()} disabled={saving}>
+			<Button
+				variant="ghost"
+				multiline
+				class="min-w-0 shrink wrap-anywhere"
+				onclick={() => void leave()}
+				disabled={saving}
+			>
 				{fromBrand ? m.common_cancel() : m.website_start_without()}
 			</Button>
 		</header>
@@ -213,7 +219,7 @@
 			class="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-10 sm:px-6 lg:pt-8"
 			aria-busy={reading}
 		>
-			<h1 class="text-2xl/8 font-semibold tracking-tight text-balance wrap-anywhere">
+			<h1 data-theme-type="title" data-app-title class="text-balance wrap-anywhere">
 				{reading ? m.website_start_reading({ host: start.host }) : m.website_start_heading()}
 			</h1>
 			<p class="mt-1 mb-6 min-h-5 text-sm/5 text-muted-foreground lg:mb-8" role="status">

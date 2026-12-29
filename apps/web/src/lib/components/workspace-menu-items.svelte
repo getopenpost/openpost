@@ -76,7 +76,7 @@
 			<bdi>{workspace.name}</bdi>
 		</span>
 		{#if current}
-			<ThemeIcon role="check" class="size-4 text-primary" />
+			<ThemeIcon role="check" class="size-4 shrink-0 text-primary" />
 		{/if}
 	</DropdownMenu.Item>
 {/each}
@@ -90,13 +90,13 @@
 {/if}
 {#if onCreate}
 	<DropdownMenu.Item class={touchSize ? 'min-h-11' : ''} onSelect={createWorkspace}>
-		<ThemeIcon role="add" class="size-4 text-muted-foreground" />
+		<ThemeIcon role="add" class="size-4 shrink-0 text-muted-foreground" />
 		{m.common_create_workspace()}
 	</DropdownMenu.Item>
 {/if}
 {#if showSettings}
 	<DropdownMenu.Item class={touchSize ? 'min-h-11' : ''} onSelect={openWorkspaceSettings}>
-		<ThemeIcon role="settings" class="size-4 text-muted-foreground" />
+		<ThemeIcon role="settings" class="size-4 shrink-0 text-muted-foreground" />
 		{m.common_workspace_settings()}
 	</DropdownMenu.Item>
 {/if}

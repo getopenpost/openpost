@@ -87,12 +87,11 @@
 	});
 </script>
 
-<svelte:head
-	><title>{m.x_messaging_title()} | {appBranding.profile.display_name}</title><meta
-		name="referrer"
-		content="no-referrer"
-	/></svelte:head
->
+<svelte:head>
+	<title>{m.x_messaging_title()} · {appBranding.title(m.common_openpost())}</title>
+	<meta name="referrer" content="no-referrer" />
+</svelte:head>
+
 {#snippet successIcon()}
 	<ProtectedIcon icon="success" class="size-6 text-success-foreground" />
 {/snippet}

@@ -58,7 +58,7 @@
 {#snippet row(props: Record<string, unknown> = {})}
 	<li
 		{...props}
-		class="group relative -mx-3 flex min-h-14 items-center gap-3 rounded-md px-3 py-2.5 hover:bg-muted/60 [&+li]:before:absolute [&+li]:before:inset-x-3 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border"
+		class="group relative -mx-3 flex min-h-14 items-center gap-3 rounded-md px-3 py-2.5 transition-colors duration-[160ms] ease-out hover:bg-muted/60 motion-reduce:transition-none [&+li]:before:absolute [&+li]:before:inset-x-3 [&+li]:before:top-0 [&+li]:before:h-px [&+li]:before:bg-border"
 		data-finding={finding.kind}
 		data-finding-id={finding.id}
 	>
@@ -76,7 +76,6 @@
 				<ObjectActionsMenu
 					label={m.publication_menu_actions_for({ title: finding.title.slice(0, 40) })}
 					{entries}
-					class="[@media(pointer:coarse)]:size-11"
 				/>
 			</div>
 		{/if}

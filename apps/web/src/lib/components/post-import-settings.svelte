@@ -139,7 +139,6 @@
 				type="button"
 				variant="outline"
 				size="sm"
-				class="min-h-9 [@media(pointer:coarse)]:min-h-11"
 				disabled={loadingMore}
 				onclick={() => void loadMore()}
 			>
@@ -161,7 +160,6 @@
 				type="button"
 				variant={data.enabled ? 'outline' : 'default'}
 				size="sm"
-				class="min-h-9 [@media(pointer:coarse)]:min-h-11"
 				disabled={saving || !canEdit || (!data.enabled && !data.supported)}
 				onclick={() => void setEnabled(!data.enabled)}
 			>

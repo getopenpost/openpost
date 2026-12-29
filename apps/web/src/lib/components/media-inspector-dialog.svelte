@@ -337,19 +337,20 @@
 								{#if tag}
 									<span
 										class="inline-flex h-8 max-w-full items-center rounded-full bg-muted ps-3 text-xs font-medium {canEdit
-											? 'pe-1'
+											? 'pe-0.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pe-0'
 											: 'pe-3'}"
 									>
 										<bdi class="truncate">{tag.name}</bdi>
 										{#if canEdit}
-											<button
-												type="button"
-												class="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+											<Button
+												variant="ghost"
+												size="icon-xs"
+												class="rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
 												aria-label={m.media_upload_remove({ name: tag.name })}
 												onclick={() => void onToggleTag(media!.id, tagID, false)}
 											>
-												<ThemeIcon role="close" class="size-3" />
-											</button>
+												<ThemeIcon role="close" />
+											</Button>
 										{/if}
 									</span>
 								{/if}

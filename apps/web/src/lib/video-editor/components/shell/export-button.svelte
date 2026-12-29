@@ -17,6 +17,7 @@
 	import { showCustomToast, showToast } from '#lib/toast.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
+	import { LazyDialog } from '#lib/video-editor/shell/lazy-dialog.svelte.ts';
 	import { renderQueueRunner } from '../../export/render-queue-runner';
 	import { renderQueueStore, type RenderQueueJob } from '../../export/render-queue-store';
 	import RenderQueueController from '../render-queue-controller.svelte';
@@ -24,6 +25,7 @@
 	import SavedExportsPanel from '../saved-exports-panel.svelte';
 	import CheckVideoSection from '../export/check-video-section.svelte';
 	import ExportDoneToast from '../export/export-done-toast.svelte';
+	import LazyDialogFallback from './lazy-dialog-fallback.svelte';
 	import { downloadSavedExport, openSavedExport, postSavedExport } from '../export/export-actions';
 	import { jobPathText, jobSettingsText, jobStatusText } from '../export/export-job-text';
 
@@ -31,21 +33,32 @@
 	const { dialogs } = shell;
 	const project = $derived(shell.env.project);
 	const renderProject = $derived(shell.renderTarget);
-	const loadExportDialog = () => import('../export/export-dialog.svelte');
 
 	let exportDialog = $state<{
 		openExportDialog(intent: 'download' | 'post'): void;
 		closeExportDialog(): void;
 	}>();
-	let handledExportRequest = 0;
+	let handledExportRequest = $state(0);
 	let handledCloseRequest = 0;
-	// Opening another editor dialog closes this one.
+	const exportDialogPart = new LazyDialog(
+		() => import('../export/export-dialog.svelte'),
+		() => dialogs.exportRequest > handledExportRequest,
+		{
+			close: () => {
+				handledExportRequest = dialogs.exportRequest;
+			}
+		}
+	);
+	// Opening another editor dialog closes this one (or cancels a pending load).
 	$effect(() => {
 		const request = dialogs.exportCloseRequest;
-		const dialog = exportDialog;
-		if (!dialog || request === handledCloseRequest) return;
+		if (request === handledCloseRequest) return;
 		handledCloseRequest = request;
-		untrack(() => dialog.closeExportDialog());
+		if (!exportDialog) {
+			handledExportRequest = dialogs.exportRequest;
+			return;
+		}
+		untrack(() => exportDialog?.closeExportDialog());
 	});
 	// The dialog module loads on the first request; open it once it has mounted.
 	$effect(() => {
@@ -180,7 +193,7 @@
 					aria-hidden="true"
 				>
 					<span
-						class="absolute inset-y-0 start-0 rounded-full bg-[var(--video-editor-accent)] transition-[width] duration-200"
+						class="absolute inset-y-0 start-0 rounded-full bg-[var(--video-editor-accent)] transition-[width] duration-200 motion-reduce:transition-none"
 						style:width={`${Math.round(rendering.progress * 100)}%`}
 					></span>
 				</span>
@@ -206,8 +219,8 @@
 			class="rounded-e-none px-2.5 [@media(pointer:coarse)]:h-9"
 			disabled={!project}
 			aria-label={m.common_export()}
-			onpointerenter={() => void loadExportDialog()}
-			onfocus={() => void loadExportDialog()}
+			onpointerenter={() => exportDialogPart.prefetch()}
+			onfocus={() => exportDialogPart.prefetch()}
 			onclick={() => shell.run('project.export')}
 		>
 			<ThemeIcon role="download" />
@@ -359,8 +372,14 @@
 	</div>
 </div>
 
-{#if dialogs.loaded('export')}
-	{#await loadExportDialog() then { default: ExportDialog }}
-		<ExportDialog bind:this={exportDialog} {project} />
-	{/await}
+{#if exportDialogPart.component}
+	<exportDialogPart.component bind:this={exportDialog} {project} />
+{:else if exportDialogPart.fallbackOpen}
+	<LazyDialogFallback
+		open={exportDialogPart.fallbackOpen}
+		loading={exportDialogPart.loading}
+		error={exportDialogPart.error}
+		onretry={() => exportDialogPart.retry()}
+		ondismiss={() => exportDialogPart.dismiss()}
+	/>
 {/if}

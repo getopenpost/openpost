@@ -10,6 +10,7 @@ export class KeyboardInset {
   watch(content: () => HTMLElement | null): () => void {
     const view = window.visualViewport;
     if (!view) return () => {};
+    let frame = 0;
     const read = () => {
       const covered = window.innerHeight - view.height - view.offsetTop;
       // Browser bars come and go within a smaller range, and pinch zoom is not a keyboard.
@@ -17,8 +18,10 @@ export class KeyboardInset {
       const changed = next !== this.inset;
       this.inset = next;
       this.visible = Math.round(view.height);
-      if (!changed || !next) return;
-      requestAnimationFrame(() => {
+      if (!changed) return;
+      cancelAnimationFrame(frame);
+      if (!next) return;
+      frame = requestAnimationFrame(() => {
         const field = document.activeElement;
         if (field && content()?.contains(field)) field.scrollIntoView({ block: "nearest" });
       });
@@ -27,6 +30,7 @@ export class KeyboardInset {
     view.addEventListener("resize", read);
     view.addEventListener("scroll", read);
     return () => {
+      cancelAnimationFrame(frame);
       view.removeEventListener("resize", read);
       view.removeEventListener("scroll", read);
       this.inset = 0;

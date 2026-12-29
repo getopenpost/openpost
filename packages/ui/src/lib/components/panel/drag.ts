@@ -37,6 +37,7 @@ export function dragToDismiss({
 }: DragOptions): Attachment<HTMLElement> {
   return (node) => {
     let offset = 0;
+    let grabbed = false;
     let pulled = 0;
     let startY = 0;
     let height = 1;
@@ -56,6 +57,7 @@ export function dragToDismiss({
         element?.style.removeProperty("transform");
         element?.style.removeProperty("opacity");
       }
+      grabbed = false;
       offset = 0;
     };
 
@@ -63,6 +65,7 @@ export function dragToDismiss({
     const grab = (y: number) => {
       cancelAnimationFrame(frame);
       frame = 0;
+      grabbed = true;
       height = node.offsetHeight || 1;
       const current = new DOMMatrix(getComputedStyle(node).transform).m42;
       node.style.transition = "none";
@@ -133,9 +136,23 @@ export function dragToDismiss({
       else settle(velocity);
     };
 
-    // Reopened before the exit finished: come back from where it is.
+    let pointer: AbortController | undefined;
+    let touch: { x: number; y: number; dragging: boolean } | undefined;
+
+    function interrupt() {
+      pointer?.abort();
+      pointer = undefined;
+      touch = undefined;
+      if (leaving || !grabbed) return;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      release();
+    }
+
     const reopened = new MutationObserver(() => {
-      if (!leaving || node.dataset.state !== "open") return;
+      if (node.dataset.state !== "open") return interrupt();
+      // Reopened before the exit finished: come back from where it is.
+      if (!leaving) return;
       leaving = false;
       grab(0);
       settle(0);
@@ -146,23 +163,26 @@ export function dragToDismiss({
     const { signal } = listeners;
     const ready = () => enabled() && node.dataset.state === "open";
 
-    let pointer: AbortController | undefined;
+    const isGrip = (target: EventTarget | null): target is Element => {
+      if (!(target instanceof Element) || target.closest(CONTROL)) return false;
+      const grip = target.closest(GRIP);
+      return !!grip && node.contains(grip);
+    };
     const onPointerDown = (event: PointerEvent) => {
-      if (!ready() || !event.isPrimary || event.button !== 0 || !(event.target instanceof Element))
-        return;
-      const grip = event.target.closest(GRIP);
-      if (!grip || !node.contains(grip) || event.target.closest(CONTROL)) return;
+      if (!ready() || !event.isPrimary || event.button !== 0 || !isGrip(event.target)) return;
       const id = event.pointerId;
       const from = event.clientY;
       let dragging = frame !== 0;
       if (dragging) grab(from);
       pointer?.abort();
       const press = (pointer = new AbortController());
-      const during = { signal: press.signal };
+      const during = { signal: press.signal, capture: true };
+      if (event.isTrusted) event.target.setPointerCapture(id);
       window.addEventListener(
         "pointermove",
         (move) => {
           if (move.pointerId !== id) return;
+          if (!ready()) return interrupt();
           if (!dragging) {
             if (Math.abs(move.clientY - from) < 4) return;
             dragging = true;
@@ -175,15 +195,17 @@ export function dragToDismiss({
       const end = (up: PointerEvent) => {
         if (up.pointerId !== id) return;
         press.abort();
+        pointer = undefined;
+        if (!ready()) return interrupt();
         if (!dragging) return;
         if (up.type === "pointerup") drop(up.timeStamp);
         else settle(0);
       };
       window.addEventListener("pointerup", end, during);
       window.addEventListener("pointercancel", end, during);
+      window.addEventListener("lostpointercapture", end, during);
     };
 
-    let touch: { x: number; y: number; dragging: boolean } | undefined;
     const canPull = (target: Element) => {
       if (target.closest('[data-panel-no-drag], input[type="range"], [role="slider"]'))
         return false;
@@ -225,6 +247,7 @@ export function dragToDismiss({
       drag(point.clientY, event.timeStamp);
     };
     const onTouchEnd = (event: TouchEvent) => {
+      if (!ready()) return interrupt();
       if (touch?.dragging) {
         if (event.type === "touchend") drop(event.timeStamp);
         else settle(0);
@@ -232,6 +255,7 @@ export function dragToDismiss({
       touch = undefined;
     };
 
+    window.addEventListener("blur", interrupt, { signal });
     node.addEventListener("pointerdown", onPointerDown, { signal });
     node.addEventListener("touchstart", onTouchStart, { signal, passive: true });
     node.addEventListener("touchmove", onTouchMove, { signal, passive: false });

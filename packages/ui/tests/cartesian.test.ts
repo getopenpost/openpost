@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   labelAnchor,
   layoutPlot,
+  niceScale,
   stackScale,
   stackSpans,
   xLabelIndices,
@@ -138,4 +139,26 @@ test("a loss far smaller than the gains does not claim a whole step of the axis"
   expect(stackScale([160, 80], [0, -1]).ticks[0]).toBe(0);
   expect(stackScale([0, 10], [-40, 0]).min).toBeLessThanOrEqual(-40);
   expect(stackScale([0], [-3]).ticks).toContain(0);
+});
+
+test("scales a long history without spreading samples into function arguments", () => {
+  const values = Array.from({ length: 250000 }, (_, index) => index % 101);
+  expect(niceScale(values)).toEqual({ min: 0, max: 100, ticks: [0, 25, 50, 75, 100] });
+});
+
+test("extreme opposite readings still project onto the ends and midpoint of the plot", () => {
+  const scale = niceScale([-Number.MAX_VALUE, Number.MAX_VALUE]);
+  const { plot, yAt } = layoutPlot({
+    axes: false,
+    count: 3,
+    formatTick: String,
+    height: 105,
+    layout: "point",
+    measureLabel: () => 0,
+    scale,
+    width: 200,
+  });
+  expect(yAt(Number.MAX_VALUE)).toBe(plot.top);
+  expect(yAt(-Number.MAX_VALUE)).toBe(plot.bottom);
+  expect(yAt(0)).toBe(54);
 });

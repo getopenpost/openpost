@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 export interface FeedbackFailedRequest {
 	method: string;
 	path: string;
@@ -32,21 +30,101 @@ export interface FeedbackDiagnosticsSnapshot {
 // still reaches the report. It never leaves the browser unless they opt in.
 const STORAGE_KEY = 'openpost.feedback-diagnostics';
 
-const storedTrailSchema = z.object({
-	navigation: z.array(z.string()),
-	failedRequests: z.array(
-		z.object({
-			method: z.string(),
-			path: z.string(),
-			status: z.number(),
-			duration_ms: z.number(),
-			timestamp: z.string()
-		})
-	),
-	errors: z.array(z.object({ name: z.string(), message: z.string(), timestamp: z.string() }))
-});
+interface StoredTrail {
+	navigation: string[];
+	failedRequests: FeedbackFailedRequest[];
+	errors: FeedbackClientError[];
+}
 
-type StoredTrail = z.infer<typeof storedTrailSchema>;
+function isPlainObject(value: unknown): value is object {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseStringField(raw: unknown, key: string): string | null {
+	if (!isPlainObject(raw)) return null;
+	const value: unknown = Object.getOwnPropertyDescriptor(raw, key)?.value;
+	return typeof value === 'string' ? value : null;
+}
+
+function parseFiniteField(raw: unknown, key: string): number | null {
+	if (!isPlainObject(raw)) return null;
+	const value: unknown = Object.getOwnPropertyDescriptor(raw, key)?.value;
+	return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function parseFailedRequest(raw: unknown): FeedbackFailedRequest | null {
+	const method = parseStringField(raw, 'method');
+	const path = parseStringField(raw, 'path');
+	const status = parseFiniteField(raw, 'status');
+	const duration_ms = parseFiniteField(raw, 'duration_ms');
+	const timestamp = parseStringField(raw, 'timestamp');
+	if (
+		method === null ||
+		path === null ||
+		status === null ||
+		duration_ms === null ||
+		timestamp === null
+	) {
+		return null;
+	}
+	return { method, path, status, duration_ms, timestamp };
+}
+
+function parseClientError(raw: unknown): FeedbackClientError | null {
+	const name = parseStringField(raw, 'name');
+	const message = parseStringField(raw, 'message');
+	const timestamp = parseStringField(raw, 'timestamp');
+	if (name === null || message === null || timestamp === null) return null;
+	return { name, message, timestamp };
+}
+
+function parseStringList(raw: unknown): string[] | null {
+	if (!Array.isArray(raw)) return null;
+	const items: string[] = [];
+	for (const item of raw) {
+		if (typeof item !== 'string') return null;
+		items.push(item);
+	}
+	return items;
+}
+
+function parseFailedRequestList(raw: unknown): FeedbackFailedRequest[] | null {
+	if (!Array.isArray(raw)) return null;
+	const items: FeedbackFailedRequest[] = [];
+	for (const item of raw) {
+		const parsed = parseFailedRequest(item);
+		if (!parsed) return null;
+		items.push(parsed);
+	}
+	return items;
+}
+
+function parseClientErrorList(raw: unknown): FeedbackClientError[] | null {
+	if (!Array.isArray(raw)) return null;
+	const items: FeedbackClientError[] = [];
+	for (const item of raw) {
+		const parsed = parseClientError(item);
+		if (!parsed) return null;
+		items.push(parsed);
+	}
+	return items;
+}
+
+function parseStoredTrail(raw: unknown): StoredTrail | null {
+	if (
+		!isPlainObject(raw) ||
+		!('navigation' in raw) ||
+		!('failedRequests' in raw) ||
+		!('errors' in raw)
+	) {
+		return null;
+	}
+	const navigation = parseStringList(raw.navigation);
+	const failedRequests = parseFailedRequestList(raw.failedRequests);
+	const errors = parseClientErrorList(raw.errors);
+	if (!navigation || !failedRequests || !errors) return null;
+	return { navigation, failedRequests, errors };
+}
 
 class FeedbackDiagnostics {
 	private navigation: string[] = [];
@@ -148,9 +226,8 @@ class FeedbackDiagnostics {
 		try {
 			const raw = sessionStorage.getItem(STORAGE_KEY);
 			if (!raw) return;
-			const parsed = storedTrailSchema.safeParse(JSON.parse(raw));
-			if (!parsed.success) return;
-			const stored = parsed.data;
+			const stored = parseStoredTrail(JSON.parse(raw));
+			if (!stored) return;
 			// Anything recorded before initialize() is newer than the stored trail.
 			this.navigation = [...stored.navigation, ...this.navigation].slice(-10);
 			this.failedRequests = [...stored.failedRequests, ...this.failedRequests].slice(-15);

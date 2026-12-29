@@ -122,9 +122,9 @@
 			source: manifest.revision.startsWith('builtin-') ? 'builtin' : 'organization',
 			requestedScheme: effectiveScheme,
 			scheme: effectiveScheme,
-			manifest: structuredClone(manifest.schemes[effectiveScheme]!),
-			fonts: structuredClone(manifest.fonts),
-			assets: structuredClone(manifest.assets)
+			manifest: manifest.schemes[effectiveScheme]!,
+			fonts: manifest.fonts,
+			assets: manifest.assets
 		};
 	}
 </script>

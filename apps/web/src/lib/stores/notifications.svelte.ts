@@ -6,7 +6,6 @@ import {
 	type NotificationQueryAPI
 } from '@openpost/query-catalog';
 import { InfiniteQueryObserver, type InfiniteData, type QueryClient } from '@tanstack/svelte-query';
-import { z } from 'zod';
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import type { QueryMutationSession } from '#lib/query/authorization-boundary.ts';
@@ -49,9 +48,43 @@ interface NotificationObserverEntry {
 }
 
 const PAGE_SIZE = 30;
-const messagePayload = z.object({ conversation_id: z.string() });
-const aiWorkPayload = z.object({ work_id: z.string(), series_id: z.string().optional() });
 export const NOTIFICATION_POLL_INTERVAL_MS = 30_000;
+
+function isPlainObject(value: unknown): value is object {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseMessagePayload(raw: string): { conversation_id: string } | null {
+	try {
+		const value: unknown = JSON.parse(raw);
+		if (
+			!isPlainObject(value) ||
+			!('conversation_id' in value) ||
+			typeof value.conversation_id !== 'string'
+		) {
+			return null;
+		}
+		return { conversation_id: value.conversation_id };
+	} catch {
+		return null;
+	}
+}
+
+function parseAIWorkPayload(raw: string): { work_id: string; series_id?: string } | null {
+	try {
+		const value: unknown = JSON.parse(raw);
+		if (!isPlainObject(value) || !('work_id' in value) || typeof value.work_id !== 'string') {
+			return null;
+		}
+		if (!('series_id' in value) || value.series_id === undefined) {
+			return { work_id: value.work_id };
+		}
+		if (typeof value.series_id !== 'string') return null;
+		return { work_id: value.work_id, series_id: value.series_id };
+	} catch {
+		return null;
+	}
+}
 
 const EMPTY_INBOX: NotificationInboxSnapshot = Object.freeze({
 	items: [],
@@ -137,12 +170,8 @@ export class NotificationInboxStore {
 			if (item.read_at) continue;
 			remaining--;
 			if (item.type !== 'new_message' || item.workspace_id !== workspaceID) continue;
-			try {
-				const payload = messagePayload.safeParse(JSON.parse(item.payload_json));
-				if (payload.data?.conversation_id === conversationID) return true;
-			} catch {
-				continue;
-			}
+			const payload = parseMessagePayload(item.payload_json);
+			if (payload?.conversation_id === conversationID) return true;
 		}
 		// Unloaded alerts can still match. Only the server decides which ones to acknowledge.
 		return remaining > 0;
@@ -153,12 +182,8 @@ export class NotificationInboxStore {
 		await this.refresh(workspaceID, { background: true });
 		const ids = this.snapshot(workspaceID).items.flatMap((item) => {
 			if (item.read_at || item.type !== 'ai_work_finished') return [];
-			try {
-				const { data } = aiWorkPayload.safeParse(JSON.parse(item.payload_json));
-				return data?.work_id === workID || data?.series_id === workID ? [item.id] : [];
-			} catch {
-				return [];
-			}
+			const data = parseAIWorkPayload(item.payload_json);
+			return data?.work_id === workID || data?.series_id === workID ? [item.id] : [];
 		});
 		if (ids.length) await this.markRead(workspaceID, { ids });
 	}

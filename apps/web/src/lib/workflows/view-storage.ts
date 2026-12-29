@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 import { z } from 'zod';
 
 const positionsSchema = z.record(
@@ -11,11 +12,15 @@ function storageKey(workspaceID: string, workflowID: string): string {
 	return `openpost-workflow-canvas-v1:${JSON.stringify([workspaceID, workflowID])}`;
 }
 
-export function readCanvasPositions(workspaceID: string, workflowID: string): CanvasPositions {
-	if (!browser || !workspaceID || !workflowID) return {};
+export function readCanvasPositions(
+	workspaceID: string,
+	workflowID: string,
+	inBrowser = browser
+): CanvasPositions {
+	if (!inBrowser || !workspaceID || !workflowID) return {};
+	const value = readLocalStorage(storageKey(workspaceID, workflowID));
+	if (!value) return {};
 	try {
-		const value = localStorage.getItem(storageKey(workspaceID, workflowID));
-		if (!value) return {};
 		const parsed = positionsSchema.safeParse(JSON.parse(value));
 		return parsed.success ? parsed.data : {};
 	} catch {
@@ -26,16 +31,15 @@ export function readCanvasPositions(workspaceID: string, workflowID: string): Ca
 export function writeCanvasPositions(
 	workspaceID: string,
 	workflowID: string,
-	positions: CanvasPositions
+	positions: CanvasPositions,
+	inBrowser = browser
 ): boolean {
-	if (!browser || !workspaceID || !workflowID) return false;
-	try {
-		localStorage.setItem(storageKey(workspaceID, workflowID), JSON.stringify(positions));
-		return true;
-	} catch {
-		// A blocked browser store must not prevent editing or local undo.
-		return false;
-	}
+	if (!inBrowser || !workspaceID || !workflowID) return false;
+	const key = storageKey(workspaceID, workflowID);
+	const serialized = JSON.stringify(positions);
+	writeLocalStorage(key, serialized);
+	// Confirm the write stuck; a blocked or full browser store leaves the key absent or stale.
+	return readLocalStorage(key) === serialized;
 }
 
 const PANES_KEY = 'openpost-workflow-step-panes';
@@ -49,20 +53,19 @@ const panesSchema = z.object({
 export type StepPanes = z.infer<typeof panesSchema>;
 export const DEFAULT_PANES: StepPanes = { input: 0.29, output: 0.31, trigger: 0.5 };
 
-export function readStepPanes(): StepPanes {
-	if (!browser) return DEFAULT_PANES;
+export function readStepPanes(inBrowser = browser): StepPanes {
+	if (!inBrowser) return DEFAULT_PANES;
+	const raw = readLocalStorage(PANES_KEY);
+	if (!raw) return DEFAULT_PANES;
 	try {
-		return panesSchema.parse(JSON.parse(localStorage.getItem(PANES_KEY) ?? ''));
+		const parsed = panesSchema.safeParse(JSON.parse(raw));
+		return parsed.success ? parsed.data : DEFAULT_PANES;
 	} catch {
 		return DEFAULT_PANES;
 	}
 }
 
-export function writeStepPanes(panes: StepPanes): void {
-	if (!browser) return;
-	try {
-		localStorage.setItem(PANES_KEY, JSON.stringify(panes));
-	} catch {
-		// A blocked browser store only loses the widths.
-	}
+export function writeStepPanes(panes: StepPanes, inBrowser = browser): void {
+	if (!inBrowser) return;
+	writeLocalStorage(PANES_KEY, JSON.stringify(panes));
 }

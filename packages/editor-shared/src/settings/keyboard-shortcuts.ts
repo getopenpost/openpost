@@ -3,7 +3,6 @@
  * Binding normalization and preset migration follow FreeCut's MIT-licensed
  * hotkey configuration while the command set stays tied to OpenPost actions.
  */
-import { z } from 'zod';
 
 export const DEFAULT_EDITOR_SHORTCUTS = {
 	PLAY_PAUSE: 'space',
@@ -613,21 +612,106 @@ export function formatShortcutBindingWithLabels(
 export const SHORTCUT_PRESET_SCHEMA = 'openpost-video-editor-shortcuts';
 export const SHORTCUT_PRESET_VERSION = 1;
 
-const presetCommandSchema = z.object({
-	id: z.string().optional(),
-	key: z.string().optional(),
-	binding: z.string().optional(),
-	shortcut: z.string().optional()
-});
+interface ParsedPresetCommand {
+	id?: string;
+	key?: string;
+	binding?: string;
+	shortcut?: string;
+}
 
-export const shortcutOverrideRecordSchema = z.record(z.string(), z.string());
+interface ParsedPreset {
+	schema?: string;
+	version?: number;
+	overrides?: Record<string, string>;
+	commands?: ParsedPresetCommand[];
+}
 
-const presetSchema = z.object({
-	schema: z.string().optional(),
-	version: z.number().optional(),
-	overrides: shortcutOverrideRecordSchema.optional(),
-	commands: z.array(presetCommandSchema).optional()
-});
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseStringRecord(value: unknown): Record<string, string> | null {
+	if (!isPlainRecord(value)) return null;
+	const out: Record<string, string> = {};
+	for (const [key, entry] of Object.entries(value)) {
+		if (typeof entry !== 'string') return null;
+		out[key] = entry;
+	}
+	return out;
+}
+
+function parseOptionalString(value: unknown): { ok: true; value?: string } | { ok: false } {
+	if (value === undefined) return { ok: true };
+	return typeof value === 'string' ? { ok: true, value } : { ok: false };
+}
+
+function parsePresetCommand(value: unknown): ParsedPresetCommand | null {
+	if (!isPlainRecord(value)) return null;
+	const id = parseOptionalString(value.id);
+	const key = parseOptionalString(value.key);
+	const binding = parseOptionalString(value.binding);
+	const shortcut = parseOptionalString(value.shortcut);
+	if (!id.ok || !key.ok || !binding.ok || !shortcut.ok) return null;
+	return { id: id.value, key: key.value, binding: binding.value, shortcut: shortcut.value };
+}
+
+function parseOptionalVersion(value: unknown): { ok: true; value?: number } | { ok: false } {
+	if (value === undefined) return { ok: true };
+	return typeof value === 'number' && Number.isFinite(value) ? { ok: true, value } : { ok: false };
+}
+
+function parseOptionalOverrides(
+	value: unknown
+): { ok: true; value?: Record<string, string> } | { ok: false } {
+	if (value === undefined) return { ok: true };
+	const parsed = parseStringRecord(value);
+	return parsed ? { ok: true, value: parsed } : { ok: false };
+}
+
+function parsePresetCommands(
+	value: unknown
+): { ok: true; value?: ParsedPresetCommand[] } | { ok: false } {
+	if (value === undefined) return { ok: true };
+	if (!Array.isArray(value)) return { ok: false };
+	const commands: ParsedPresetCommand[] = [];
+	for (const item of value) {
+		const parsedCommand = parsePresetCommand(item);
+		if (!parsedCommand) return { ok: false };
+		commands.push(parsedCommand);
+	}
+	return { ok: true, value: commands };
+}
+
+function parsePresetObject(value: unknown): ParsedPreset | null {
+	if (!isPlainRecord(value)) return null;
+	const schema = parseOptionalString(value.schema);
+	const version = parseOptionalVersion(value.version);
+	const overrides = parseOptionalOverrides(value.overrides);
+	const commands = parsePresetCommands(value.commands);
+	if (!schema.ok || !version.ok || !overrides.ok || !commands.ok) return null;
+	return {
+		schema: schema.value,
+		version: version.value,
+		overrides: overrides.value,
+		commands: commands.value
+	};
+}
+
+export const shortcutOverrideRecordSchema = {
+	parse(value: unknown): Record<string, string> {
+		const parsed = parseStringRecord(value);
+		if (!parsed) throw new Error('Invalid shortcut override record');
+		return parsed;
+	},
+	safeParse(
+		value: unknown
+	): { success: true; data: Record<string, string> } | { success: false; error: Error } {
+		const parsed = parseStringRecord(value);
+		return parsed
+			? { success: true, data: parsed }
+			: { success: false, error: new Error('Invalid shortcut override record') };
+	}
+};
 
 export type ShortcutPresetJson =
 	| null
@@ -687,9 +771,8 @@ export function createShortcutPreset(
 export function parseShortcutPreset(
 	value: ShortcutPresetJson | ShortcutPresetDocument
 ): ShortcutPresetImport {
-	const parsed = presetSchema.safeParse(value);
-	if (!parsed.success) throw new Error('Invalid shortcut preset');
-	const source = parsed.data;
+	const source = parsePresetObject(value);
+	if (!source) throw new Error('Invalid shortcut preset');
 	const raw: Record<string, string> = {};
 	let ignoredCount = 0;
 	if (source.overrides) Object.assign(raw, source.overrides);

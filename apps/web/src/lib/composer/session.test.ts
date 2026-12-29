@@ -564,4 +564,87 @@ describe('ComposerSession', () => {
 			currentRevision: 4
 		});
 	});
+
+	it('shares a frozen immutable snapshot reference across reads without cloning', async () => {
+		const issue = {
+			code: 'unsupported_setting',
+			fallback_message: 'Original issue',
+			message: 'Original issue',
+			severity: 'error',
+			scope: 'rendition',
+			scope_id: 'account-1'
+		};
+		const refusal = new ComposerClientError('invalid', issue.message);
+		refusal.issues = [issue];
+		const session = sessionWith({
+			create: async (workspaceId) => publication(1, workspaceId),
+			schedule: async () => {
+				throw refusal;
+			}
+		});
+
+		const initial = session.snapshot;
+		expect(session.snapshot).toBe(initial);
+		expect(Object.isFrozen(initial)).toBe(true);
+		expect(Object.isFrozen(initial.validationIssues)).toBe(true);
+		expect(Object.isFrozen(initial.delivery)).toBe(true);
+
+		session.edit(draft('Check immutability'));
+		const afterEdit = session.snapshot;
+		expect(afterEdit).not.toBe(initial);
+		expect(session.snapshot).toBe(afterEdit);
+
+		await expect(session.schedule()).rejects.toBe(refusal);
+		const afterRefusal = session.snapshot;
+		expect(Object.isFrozen(afterRefusal)).toBe(true);
+		expect(Object.isFrozen(afterRefusal.validationIssues)).toBe(true);
+		// Mutating the caller's issue array/object afterwards does not corrupt session state.
+		issue.message = 'Mutated externally';
+		refusal.issues.push({ ...issue, code: 'extra' });
+		expect(session.snapshot.validationIssues).toHaveLength(1);
+		expect(session.snapshot.validationIssues[0]?.message).toBe('Original issue');
+	});
+
+	it('bounds consumed editor return tokens by evicting the oldest entries past 256', async () => {
+		const session = sessionWith({
+			create: async (workspaceId) => publication(1, workspaceId)
+		});
+		session.edit(draft('Long-running session'));
+		await session.save();
+
+		for (let i = 1; i <= 257; i += 1) {
+			session.acceptEditorHandoff({
+				workspaceId: 'workspace-1',
+				publicationId: 'publication-1',
+				revision: i,
+				returnToken: `token-${i}`
+			});
+		}
+
+		// Tokens 2..257 remain rejected, while token-1 was evicted when the 257th token arrived.
+		expect(() =>
+			session.acceptEditorHandoff({
+				workspaceId: 'workspace-1',
+				publicationId: 'publication-1',
+				revision: 258,
+				returnToken: 'token-2'
+			})
+		).toThrow('editor_return_already_used');
+		expect(() =>
+			session.acceptEditorHandoff({
+				workspaceId: 'workspace-1',
+				publicationId: 'publication-1',
+				revision: 258,
+				returnToken: 'token-257'
+			})
+		).toThrow('editor_return_already_used');
+		expect(
+			session.acceptEditorHandoff({
+				workspaceId: 'workspace-1',
+				publicationId: 'publication-1',
+				revision: 258,
+				returnToken: 'token-1'
+			}).returnToken
+		).toBe('token-1');
+	});
 });

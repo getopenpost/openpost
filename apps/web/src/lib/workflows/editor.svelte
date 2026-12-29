@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { z } from 'zod';
-	import { stringify } from 'safe-stable-stringify';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -97,16 +96,105 @@
 	function authoredDraft({ name, description, definition }: Workflow) {
 		return { name, description, definition: structuredClone(definition) };
 	}
-	let doc = $state.raw(untrack(() => authoredDraft(initial)));
+	type AuthoredDraft = ReturnType<typeof authoredDraft>;
+	type HistoryEntry = {
+		doc: AuthoredDraft;
+		positions: CanvasPositions;
+		selectedID: string;
+	};
+	function isPlainObject(value: unknown): value is object {
+		return typeof value === 'object' && value !== null && !Array.isArray(value);
+	}
+	function isEqualArray(a: readonly unknown[], b: readonly unknown[]): boolean {
+		if (a.length !== b.length) return false;
+		return a.every((item, index) => isEqualValue(item, b[index]));
+	}
+	function isEqualObject(a: unknown, b: unknown): boolean {
+		if (!isPlainObject(a) || !isPlainObject(b)) return false;
+		const aEntries = Object.entries(a).filter(([, value]) => value !== undefined);
+		const bMap = new Map(Object.entries(b).filter(([, value]) => value !== undefined));
+		if (aEntries.length !== bMap.size) return false;
+		return aEntries.every(([key, value]) => bMap.has(key) && isEqualValue(value, bMap.get(key)));
+	}
+	function isEqualValue(a: unknown, b: unknown): boolean {
+		if (a === b || (Number.isNaN(a) && Number.isNaN(b))) return true;
+		if (Array.isArray(a) || Array.isArray(b)) {
+			return Array.isArray(a) && Array.isArray(b) && isEqualArray(a, b);
+		}
+		return isEqualObject(a, b);
+	}
+	function clonePositions(value: CanvasPositions): CanvasPositions {
+		const copy: CanvasPositions = {};
+		for (const [id, point] of Object.entries(value)) {
+			copy[id] = { x: point.x, y: point.y };
+		}
+		return copy;
+	}
+	function positionsEqual(a: CanvasPositions, b: CanvasPositions): boolean {
+		if (a === b) return true;
+		const aKeys = Object.keys(a);
+		const bKeys = Object.keys(b);
+		if (aKeys.length !== bKeys.length) return false;
+		for (const key of aKeys) {
+			const aPos = a[key];
+			const bPos = b[key];
+			if (!bPos || aPos.x !== bPos.x || aPos.y !== bPos.y) return false;
+		}
+		return true;
+	}
+	const initialDoc = untrack(() => authoredDraft(initial));
+	let doc = $state.raw<AuthoredDraft>(initialDoc);
+	let savedDoc = $state.raw<AuthoredDraft>(initialDoc);
+	let savedToken = '0';
+	let docTokenSeq = 0;
+	const tokenByDoc = new WeakMap<AuthoredDraft, string>();
+	tokenByDoc.set(initialDoc, savedToken);
+	let cachedTokenDoc: AuthoredDraft | undefined;
+	let cachedTokenBaseline: AuthoredDraft | undefined;
+	let cachedTokenSaved = '';
+	let cachedTokenValue = '';
+	let lastPersisted: { token: string; draft: AuthoredDraft } | undefined;
+	function readDraftToken(): string {
+		const current = doc;
+		const baseline = savedDoc;
+		if (
+			current === cachedTokenDoc &&
+			baseline === cachedTokenBaseline &&
+			savedToken === cachedTokenSaved
+		) {
+			return cachedTokenValue;
+		}
+		let token: string;
+		if (current === baseline || isEqualValue(current, baseline)) {
+			token = savedToken;
+		} else {
+			let existing = tokenByDoc.get(current);
+			if (!existing) {
+				existing = String(++docTokenSeq);
+				tokenByDoc.set(current, existing);
+			}
+			token = existing;
+		}
+		cachedTokenDoc = current;
+		cachedTokenBaseline = baseline;
+		cachedTokenSaved = savedToken;
+		cachedTokenValue = token;
+		return token;
+	}
 	const draftSave = new DraftSaveSession<Workflow>({
-		initial: untrack(() => JSON.stringify(doc)),
-		read: () => JSON.stringify(doc),
-		persist: (snapshot) =>
-			saveWorkflow(initial.workspace_id, initial.id, {
-				...JSON.parse(snapshot),
+		initial: savedToken,
+		read: readDraftToken,
+		persist: (snapshot) => {
+			const draft = doc;
+			lastPersisted = { token: snapshot, draft };
+			return saveWorkflow(initial.workspace_id, initial.id, {
+				...draft,
 				expected_revision: record.revision
-			}),
-		onSaved: (next) => {
+			});
+		},
+		onSaved: (next, snapshot) => {
+			if (lastPersisted?.token === snapshot) savedDoc = lastPersisted.draft;
+			savedToken = snapshot;
 			record = next;
 			error = '';
 		},
@@ -133,8 +221,8 @@
 		if (workspaceCtx.currentWorkspace?.id !== initial.workspace_id) return;
 		layoutStored = writeCanvasPositions(initial.workspace_id, record.id, positions);
 	});
-	let history = $state.raw<string[]>([]),
-		future = $state.raw<string[]>([]);
+	let history = $state.raw<HistoryEntry[]>([]),
+		future = $state.raw<HistoryEntry[]>([]);
 	const sourceKind = $derived(doc.definition.source.kind);
 	let sample = $derived(JSON.stringify(exampleSource(sourceKind), null, 2));
 	let sampleRejected = $state(false);
@@ -281,14 +369,13 @@
 			const tested = testConfiguration(testedStep);
 
 			return (
-				stringify(current) !== stringify(tested) ||
-				Boolean(context && stringify(inputData) !== stringify(context.data))
+				!isEqualValue(current, tested) || Boolean(context && !isEqualValue(inputData, context.data))
 			);
 		}
 
 		return (
-			stringify(doc.definition) !== stringify(context?.definition ?? resultRun.definition) ||
-			stringify(parsedSample.value) !== stringify(context?.data.source ?? resultRun.source)
+			!isEqualValue(doc.definition, context?.definition ?? resultRun.definition) ||
+			!isEqualValue(parsedSample.value, context?.data.source ?? resultRun.source)
 		);
 	});
 	const issues = $derived(workflowIssues(doc.definition, inputData.source));
@@ -435,41 +522,40 @@
 		...workflowRunSummariesQueryOptions(workflowQueryAPI, initial.workspace_id, initial.id),
 		enabled: Boolean(initial.workspace_id && panel === 'runs')
 	}));
-	function snapshot() {
-		return JSON.stringify({ doc, positions, selectedID });
+	function snapshot(): HistoryEntry {
+		return { doc, positions: clonePositions(positions), selectedID };
 	}
-	function restore(value: string) {
-		const restored = JSON.parse(value);
-		doc = restored.doc;
-		positions = restored.positions;
-		selectedID = restored.selectedID;
+	function restore(entry: HistoryEntry) {
+		doc = entry.doc;
+		positions = clonePositions(entry.positions);
+		selectedID = entry.selectedID;
 		if (selectedID !== 'source' && !findStep(doc.definition.steps, selectedID)) {
 			selectedID = 'source';
 			inspector = false;
 		}
 	}
-	function remember(previous: string) {
+	function remember(previous: HistoryEntry) {
 		history = [...history.slice(-49), previous];
 		future = [];
 	}
 	function change(edit: (next: typeof doc) => void) {
 		if (!canAdmin) return;
-		const previous = snapshot();
+		const previousSelectedID = selectedID;
 		const next = structuredClone(doc);
 		edit(next);
-		if (JSON.stringify(next) === JSON.stringify(doc)) return;
-		remember(previous);
+		if (isEqualValue(next, doc)) return;
+		remember({ doc, positions: clonePositions(positions), selectedID: previousSelectedID });
 		doc = next;
 	}
 	function moveNodes(next: typeof positions) {
 		if (
 			!canAdmin ||
 			workspaceCtx.currentWorkspace?.id !== initial.workspace_id ||
-			JSON.stringify(next) === JSON.stringify(positions)
+			positionsEqual(next, positions)
 		)
 			return;
 		remember(snapshot());
-		positions = next;
+		positions = clonePositions(next);
 	}
 	function undo() {
 		if (!canAdmin || !history.length) return;
@@ -664,9 +750,14 @@
 				initial.id,
 				new AbortController().signal
 			);
+			const nextDoc = authoredDraft(latest);
+			const nextToken = String(++docTokenSeq);
+			tokenByDoc.set(nextDoc, nextToken);
 			record = latest;
-			doc = authoredDraft(latest);
-			draftSave.reset(JSON.stringify(doc));
+			doc = nextDoc;
+			savedDoc = nextDoc;
+			savedToken = nextToken;
+			draftSave.reset(nextToken);
 			history = [];
 			future = [];
 			error = '';

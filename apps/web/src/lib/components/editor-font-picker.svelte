@@ -7,6 +7,10 @@
 	import { openPostDesignFonts } from '#lib/design-fonts.ts';
 	import type { EditorBrandFont } from '#lib/editor-fonts.ts';
 	import {
+		loadAllBundledFontStylesheets,
+		loadBundledFontStylesheet
+	} from '#lib/themes/bundled-fonts.ts';
+	import {
 		type EditorFontSelection,
 		useEditorFontCatalog
 	} from '#lib/components/editor-font-context.ts';
@@ -61,6 +65,14 @@
 			value
 	);
 	const selectedLabel = $derived(selectedBrandFont?.family || selectedDesignFont?.label || value);
+	$effect(() => {
+		if (!selectedBrandFont && selectedFamily) {
+			void loadBundledFontStylesheet(selectedFamily).catch(() => undefined);
+		}
+	});
+	$effect(() => {
+		if (open) void loadAllBundledFontStylesheets().catch(() => undefined);
+	});
 	function brandFontIsSelected(font: EditorBrandFont): boolean {
 		return (
 			value === font.family ||

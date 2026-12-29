@@ -81,7 +81,7 @@
 	>
 		<div
 			data-keyboard-collapse
-			class="sticky top-0 z-30 grid min-h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
+			class="sticky top-0 z-30 grid min-h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center border-b bg-background px-4 pt-[env(safe-area-inset-top)] md:hidden"
 		>
 			<MobileWorkspaceSwitcher />
 			{#if isHostedEdition()}

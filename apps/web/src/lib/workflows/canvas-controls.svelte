@@ -10,7 +10,7 @@
 <!-- On phones the run bar takes the bottom edge, so zoom sits above it. -->
 <Panel position="bottom-left" class="max-sm:mb-20!">
 	<div
-		class="inline-flex items-center gap-0.5 rounded-lg border bg-card/95 p-0.5 shadow-xs backdrop-blur-sm"
+		class="inline-flex items-center gap-0.5 rounded-lg border bg-card p-0.5 shadow-xs"
 		role="group"
 		aria-label={m.common_zoom()}
 	>

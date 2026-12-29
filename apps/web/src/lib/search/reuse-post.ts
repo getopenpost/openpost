@@ -5,7 +5,10 @@ import { toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { ideate } from '#lib/post-builder/ideate.svelte.ts';
 import { publicationPreviewText } from '#lib/publication-preview.ts';
-import { duplicatePublicationAsDraft } from '#lib/publications/post-actions.ts';
+import {
+	duplicatePublicationAsDraft,
+	type DuplicateOutcome
+} from '#lib/publications/post-actions.ts';
 import { queryAPI } from '#lib/query/api.ts';
 import {
 	captureQueryMutationSession,
@@ -17,25 +20,70 @@ import { showToast } from '#lib/toast.ts';
 const readPost = (workspaceId: string, id: string) =>
 	queryClient.fetchQuery(publicationDetailQueryOptions(queryAPI, workspaceId, id));
 
+type ReusablePublication = Awaited<ReturnType<typeof readPost>>;
+
+export interface PostAgainDependencies {
+	readPost: (workspaceId: string, id: string) => Promise<ReusablePublication>;
+	duplicatePublicationAsDraft: (
+		publication: ReusablePublication,
+		options: { idempotencyKey: string; isCurrent: () => boolean }
+	) => Promise<DuplicateOutcome>;
+	goto: (url: string) => Promise<void>;
+	showToast: (message: string, type: 'error') => void;
+	captureSession: () => () => boolean;
+}
+
+const defaultPostAgainDeps: PostAgainDependencies = {
+	readPost,
+	duplicatePublicationAsDraft,
+	goto: (url) => goto(url),
+	showToast: (message, type) => showToast(message, type),
+	captureSession: () => {
+		const session = captureQueryMutationSession();
+		return () => queryMutationSessionIsCurrent(session);
+	}
+};
+
+const MAX_COPIES = 100;
+
 /** One key per post, so a second press opens the same copy. */
 const copies = new Map<string, string>();
 
+function copyKeyFor(id: string): string {
+	const existing = copies.get(id);
+	if (existing !== undefined) {
+		copies.delete(id);
+		copies.set(id, existing);
+		return existing;
+	}
+	const created = crypto.randomUUID();
+	copies.set(id, created);
+	if (copies.size > MAX_COPIES) {
+		const oldest = copies.keys().next().value;
+		if (oldest !== undefined) copies.delete(oldest);
+	}
+	return created;
+}
+
 /** Opens a draft with the post's words, pictures and accounts, ready for a new time. */
-export async function postAgain(workspaceId: string, id: string) {
-	const session = captureQueryMutationSession();
-	const isCurrent = () => queryMutationSessionIsCurrent(session);
-	const idempotencyKey = copies.get(id) ?? crypto.randomUUID();
-	copies.set(id, idempotencyKey);
+export async function postAgain(
+	workspaceId: string,
+	id: string,
+	overrides?: Partial<PostAgainDependencies>
+) {
+	const deps: PostAgainDependencies = { ...defaultPostAgainDeps, ...overrides };
+	const isCurrent = deps.captureSession();
+	const idempotencyKey = copyKeyFor(id);
 	try {
-		const outcome = await duplicatePublicationAsDraft(await readPost(workspaceId, id), {
+		const outcome = await deps.duplicatePublicationAsDraft(await deps.readPost(workspaceId, id), {
 			idempotencyKey,
 			isCurrent
 		});
-		if (outcome.status === 'failed') showToast(outcome.message, 'error');
+		if (outcome.status === 'failed') deps.showToast(outcome.message, 'error');
 		if (outcome.status === 'created')
-			await goto(resolveAppPath(`/publications/${encodeURIComponent(outcome.draft.id)}`));
+			await deps.goto(resolveAppPath(`/publications/${encodeURIComponent(outcome.draft.id)}`));
 	} catch (cause) {
-		if (isCurrent()) showToast(toUserMessage(cause, m.publication_copy_failed()), 'error');
+		if (isCurrent()) deps.showToast(toUserMessage(cause, m.publication_copy_failed()), 'error');
 	}
 }
 

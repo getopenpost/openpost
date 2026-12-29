@@ -22,7 +22,6 @@
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { prefetchDraftComposerData } from '#lib/api/performance-cache.ts';
 	import type { components } from '#lib/api/types.js';
-	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import { auth } from '#lib/stores/auth.ts';
@@ -63,6 +62,11 @@
 	let drafts = $state.raw<PlannerDraft[]>([]);
 	let draftsError = $state('');
 	let deleteDraftDialogOpen = $state(false);
+	const deleteDraftDialogPart = new OnDemand(
+		() => import('#lib/components/destructive-confirm-dialog.svelte'),
+		() => deleteDraftDialogOpen,
+		() => (deleteDraftDialogOpen = false)
+	);
 	let draftPendingDelete = $state<PlannerDraft | null>(null);
 	let deletingDraftId = $state('');
 	let draftDeleteReturnFocus = $state<HTMLElement | null>(null);
@@ -507,12 +511,14 @@
 	/>
 {/if}
 
-<DestructiveConfirmDialog
-	bind:open={deleteDraftDialogOpen}
-	title={m.common_delete_this_draft()}
-	description={m.compose_delete_draft_body()}
-	onConfirm={deleteDraft}
-/>
+{#if deleteDraftDialogPart.component}
+	<deleteDraftDialogPart.component
+		bind:open={deleteDraftDialogOpen}
+		title={m.common_delete_this_draft()}
+		description={m.compose_delete_draft_body()}
+		onConfirm={deleteDraft}
+	/>
+{/if}
 
 <style>
 	/* Only whole rows: a row is 2.75rem with a 0.125rem gap, and the last one has no gap. */

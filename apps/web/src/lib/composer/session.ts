@@ -210,6 +210,35 @@ export interface ComposerSessionSnapshot {
 	workspaceSwitch: ComposerWorkspaceSwitchState | null;
 }
 
+const MAX_CONSUMED_EDITOR_RETURN_TOKENS = 256;
+const EMPTY_VALIDATION_ISSUES: ValidationIssue[] = [];
+Object.freeze(EMPTY_VALIDATION_ISSUES);
+const EMPTY_DELIVERY: DeliveryOutcome[] = [];
+Object.freeze(EMPTY_DELIVERY);
+
+function cloneFrozenArray<T>(items: T[], empty: T[]): T[] {
+	if (items.length === 0) return empty;
+	const copy = structuredClone(items);
+	Object.freeze(copy);
+	return copy;
+}
+
+function createInitialSnapshot(workspaceId: string): Readonly<ComposerSessionSnapshot> {
+	return Object.freeze({
+		workspaceId,
+		publicationId: null,
+		revision: null,
+		status: null,
+		phase: 'idle' as const,
+		dirty: false,
+		conflict: null,
+		validationIssues: EMPTY_VALIDATION_ISSUES,
+		delivery: EMPTY_DELIVERY,
+		error: null,
+		workspaceSwitch: null
+	});
+}
+
 export class ComposerSession {
 	readonly workspaceId: string;
 	readonly #client: ComposerPublicationClient;
@@ -226,34 +255,22 @@ export class ComposerSession {
 		adapters: ComposerWorkspaceSwitchAdapters;
 	} | null = null;
 	#consumedEditorReturnTokens = new Set<string>();
-	#snapshot: ComposerSessionSnapshot;
+	#snapshot: Readonly<ComposerSessionSnapshot>;
 	#listeners = new Set<(snapshot: Readonly<ComposerSessionSnapshot>) => void>();
 
 	constructor(options: { workspaceId: string; client: ComposerPublicationClient }) {
 		this.workspaceId = options.workspaceId;
 		this.#client = options.client;
-		this.#snapshot = {
-			workspaceId: options.workspaceId,
-			publicationId: null,
-			revision: null,
-			status: null,
-			phase: 'idle',
-			dirty: false,
-			conflict: null,
-			validationIssues: [],
-			delivery: [],
-			error: null,
-			workspaceSwitch: null
-		};
+		this.#snapshot = createInitialSnapshot(options.workspaceId);
 	}
 
 	get snapshot(): Readonly<ComposerSessionSnapshot> {
-		return structuredClone(this.#snapshot);
+		return this.#snapshot;
 	}
 
 	subscribe(listener: (snapshot: Readonly<ComposerSessionSnapshot>) => void): () => void {
 		this.#listeners.add(listener);
-		listener(this.snapshot);
+		listener(this.#snapshot);
 		return () => this.#listeners.delete(listener);
 	}
 
@@ -424,7 +441,7 @@ export class ComposerSession {
 		if (!Number.isInteger(binding.revision) || binding.revision < 1) {
 			throw new ComposerSessionError('editor_return_revision_invalid');
 		}
-		this.#consumedEditorReturnTokens.add(binding.returnToken);
+		this.#recordConsumedEditorReturnToken(binding.returnToken);
 		this.#patch({ revision: binding.revision, conflict: null, error: null });
 		return { ...binding };
 	}
@@ -549,19 +566,7 @@ export class ComposerSession {
 		this.#draft = null;
 		this.#draftVersion += 1;
 		this.#unansweredCreate = null;
-		this.#snapshot = {
-			workspaceId: this.workspaceId,
-			publicationId: null,
-			revision: null,
-			status: null,
-			phase: 'idle',
-			dirty: false,
-			conflict: null,
-			validationIssues: [],
-			delivery: [],
-			error: null,
-			workspaceSwitch: null
-		};
+		this.#snapshot = createInitialSnapshot(this.workspaceId);
 		this.#notify();
 	}
 
@@ -713,13 +718,51 @@ export class ComposerSession {
 		this.#patch(patch);
 	}
 
+	#recordConsumedEditorReturnToken(token: string): void {
+		this.#consumedEditorReturnTokens.add(token);
+		while (this.#consumedEditorReturnTokens.size > MAX_CONSUMED_EDITOR_RETURN_TOKENS) {
+			const oldest = this.#consumedEditorReturnTokens.values().next().value;
+			if (oldest === undefined) break;
+			this.#consumedEditorReturnTokens.delete(oldest);
+		}
+	}
+
 	#patch(patch: Partial<ComposerSessionSnapshot>): void {
-		this.#snapshot = { ...this.#snapshot, ...patch };
+		const prev = this.#snapshot;
+		const conflict =
+			'conflict' in patch
+				? patch.conflict
+					? Object.freeze({ ...patch.conflict })
+					: null
+				: prev.conflict;
+		const workspaceSwitch =
+			'workspaceSwitch' in patch
+				? patch.workspaceSwitch
+					? Object.freeze({ ...patch.workspaceSwitch })
+					: null
+				: prev.workspaceSwitch;
+		const validationIssues =
+			patch.validationIssues !== undefined
+				? cloneFrozenArray(patch.validationIssues, EMPTY_VALIDATION_ISSUES)
+				: prev.validationIssues;
+		const delivery =
+			patch.delivery !== undefined
+				? cloneFrozenArray(patch.delivery, EMPTY_DELIVERY)
+				: prev.delivery;
+		this.#snapshot = Object.freeze({
+			...prev,
+			...patch,
+			conflict,
+			workspaceSwitch,
+			validationIssues,
+			delivery
+		});
 		this.#notify();
 	}
 
 	#notify(): void {
-		const snapshot = this.snapshot;
+		if (this.#listeners.size === 0) return;
+		const snapshot = this.#snapshot;
 		for (const listener of this.#listeners) listener(snapshot);
 	}
 }

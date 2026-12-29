@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -29,11 +29,9 @@
 	const days = $derived(open ? groupNotificationsByDay(unreadItems) : []);
 
 	$effect(() => {
-		const currentWorkspace = workspaceId;
+		void workspaceId;
 		open = false;
 		error = '';
-		if (!currentWorkspace) return;
-		untrack(() => void notificationInbox.ensureLoaded(currentWorkspace));
 	});
 
 	async function markRead(input: { ids?: string[]; all?: boolean }) {
@@ -101,7 +99,14 @@
 	}
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root
+	bind:open
+	onOpenChange={(nextOpen) => {
+		if (nextOpen && workspaceId && !inbox.initialized && !inbox.loading && !inbox.error) {
+			void notificationInbox.ensureLoaded(workspaceId);
+		}
+	}}
+>
 	<Popover.Trigger
 		class="inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
 		aria-label={m.notifications_bell_label({ count: unreadCount })}

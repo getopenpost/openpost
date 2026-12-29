@@ -633,4 +633,108 @@ describe('workspace settings state', () => {
 			queryClient.getQueryData(openPostBootstrapQueryKeys.workspaceSettings(workspaceA.id))
 		).not.toMatchObject({ name: 'Late server save' });
 	});
+
+	it('tracks settingsDirty accurately across edits, reverts, discard, and save', async () => {
+		mocks.get.mockResolvedValueOnce({
+			data: settings('Europe/Lisbon'),
+			error: null
+		});
+		mocks.patch.mockResolvedValueOnce({
+			data: null,
+			error: null,
+			response: new Response(null, { status: 204 })
+		});
+		const context = new WorkspaceContext(true);
+		await context.setWorkspace(workspaceA);
+
+		expect(context.settingsDirty).toBe(false);
+
+		context.settings.timezone = 'Europe/Paris';
+		expect(context.settingsDirty).toBe(true);
+
+		context.settings.timezone = 'Europe/Lisbon';
+		expect(context.settingsDirty).toBe(false);
+
+		context.settings.require_client_review = true;
+		context.settings.slot_interval_minutes = 15;
+		expect(context.settingsDirty).toBe(true);
+
+		context.discardSettings();
+		expect(context.settingsDirty).toBe(false);
+		expect(context.settings.require_client_review).toBe(false);
+		expect(context.settings.slot_interval_minutes).toBe(30);
+
+		context.settings.name = 'Renamed Workspace';
+		expect(context.settingsDirty).toBe(true);
+		await context.saveSettings({ name: 'Renamed Workspace' });
+		expect(context.settingsDirty).toBe(false);
+	});
+
+	it('tolerates SecurityError from blocked localStorage across workspace lifecycle operations', async () => {
+		const securityError = () => {
+			throw new DOMException('The operation is insecure.', 'SecurityError');
+		};
+		vi.stubGlobal('localStorage', {
+			getItem: securityError,
+			setItem: securityError,
+			removeItem: securityError,
+			clear: securityError,
+			key: securityError,
+			length: 0
+		});
+		mocks.get.mockImplementation((path: string) => {
+			if (path === '/app/bootstrap') {
+				return Promise.resolve({
+					data: bootstrap([workspaceA, workspaceB], workspaceA.id, settings('Europe/Lisbon')),
+					error: null,
+					response: new Response(null, { status: 200 })
+				});
+			}
+			if (path === '/workspaces/{id}/settings') {
+				return Promise.resolve({
+					data: settings('Europe/Paris'),
+					error: null,
+					response: new Response(null, { status: 200 })
+				});
+			}
+			throw new Error(`Unexpected GET ${path}`);
+		});
+		mocks.patch.mockResolvedValueOnce({
+			data: null,
+			error: null,
+			response: new Response(null, { status: 204 })
+		});
+
+		const context = new WorkspaceContext(true);
+		expect(() => context.preferredWorkspaceID()).not.toThrow();
+		expect(context.preferredWorkspaceID()).toBeUndefined();
+
+		await expect(context.initialize()).resolves.toBeUndefined();
+		expect(context.currentWorkspace?.id).toBe(workspaceA.id);
+
+		await expect(context.setWorkspace(workspaceB)).resolves.toBe(true);
+		expect(context.currentWorkspace?.id).toBe(workspaceB.id);
+
+		await expect(context.saveSettings({ name: 'Private Mode Workspace' })).resolves.toBeUndefined();
+		expect(context.currentWorkspace?.name).toBe('Private Mode Workspace');
+
+		expect(() => context.reset()).not.toThrow();
+		expect(context.currentWorkspace).toBeNull();
+
+		// Also tolerate environments where reading globalThis.localStorage itself throws SecurityError.
+		const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+		Object.defineProperty(globalThis, 'localStorage', {
+			configurable: true,
+			get: securityError
+		});
+		try {
+			expect(context.preferredWorkspaceID()).toBeUndefined();
+			await expect(context.setWorkspace(workspaceA)).resolves.toBe(true);
+			expect(() => context.reset()).not.toThrow();
+		} finally {
+			if (originalDescriptor) {
+				Object.defineProperty(globalThis, 'localStorage', originalDescriptor);
+			}
+		}
+	});
 });

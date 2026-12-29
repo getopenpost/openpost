@@ -32,7 +32,12 @@ const chromiumExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 const runRealMusicModel = process.env.VITE_OPENPOST_REAL_MUSIC_TEST === '1';
 // Use Chromium's supported GPU backends. Forcing experimental WebGPU on a
 // software-only runner can lose unrelated Canvas2D and WebGL contexts.
-const browserArgs: string[] = [];
+// On macOS, Metal-accelerated 2D canvas rounds premultiplied alpha by ±1/255
+// differently from offscreen CPU Skia, breaking exact pixel-digest parity
+// between live DOM canvases and static exports; keep 2D canvas on CPU while
+// leaving WebGL/WebGPU intact.
+const browserArgs: string[] =
+	process.platform === 'darwin' ? ['--disable-accelerated-2d-canvas'] : [];
 const deviceScaleSessions = new WeakMap<Page, CDPSession>();
 const browserTestFiles = ['src/**/*.svelte.{test,spec}.{js,ts}'];
 const dialogTestFiles = [

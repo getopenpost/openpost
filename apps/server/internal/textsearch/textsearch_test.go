@@ -30,7 +30,10 @@ func TestMatchesFoldsAccentsAndCaseAndTreatsWordsAsPrefixes(t *testing.T) {
 		"launc", "Summer-lau", "bru", // every word is a prefix
 		`"creme brulee"`, `"brûlée launch"`, // phrases keep word order
 		"party plan", "plan party", // words match anywhere
-		"party -dinner", "dinner or plan", // web-search exclusion and or
+		"party -dinner", `party -"dinner plan"`, "dinner or plan", // web-search exclusion and or
+		"or plan", "plan or", "dinner or or plan", // dangling or redundant OR
+		"party - plan",  // standalone minus does not negate the next word
+		`"creme brulee`, // unbalanced quotes never error
 	} {
 		require.True(t, matches(document, search), "%q should match", search)
 	}
@@ -38,16 +41,21 @@ func TestMatchesFoldsAccentsAndCaseAndTreatsWordsAsPrefixes(t *testing.T) {
 		"aunch",           // not a word prefix
 		`"brulee creme"`,  // phrase order matters
 		"party -launch",   // exclusion removes the row
-		"party dinner",    // every word must match
-		"!!!", "   ", "-", // no searchable words matches nothing
+		`-"creme brulee"`, // excluded phrase removes the row
+		`"dinner or plan"`,
+		"party dinner",                                 // every word must match
+		"!!!", "   ", "-", "or", `""`, `'''\&|!():*<>`, // no searchable words matches nothing
+		strings.Repeat("a", 2100), // oversized tokens are ignored safely
 	} {
 		require.False(t, matches(document, search), "%q should not match", search)
 	}
 }
 
 // The words of every language OpenPost ships in. The bundled server runs in the
-// C locale, where the database itself knows only ASCII letters, so both have to
-// agree. The Go side has to agree too, because it quotes what PostgreSQL found.
+// C locale, where the database itself knows only ASCII letters, and macOS libc
+// en_US.UTF-8 drops CJK and Arabic tokens in PostgreSQL's built-in parser, so
+// every supported locale has to agree. The Go side has to agree too, because it
+// quotes what PostgreSQL found.
 func TestMatchesEveryShippedLanguageInEveryLocale(t *testing.T) {
 	cases := []struct {
 		document, search string
@@ -81,8 +89,36 @@ func TestMatchesEveryShippedLanguageInEveryLocale(t *testing.T) {
 		{"pricing", "ricing", false},
 		{"Price of glaze", "price rise", false}, // every word must be there
 	}
-	for name, db := range map[string]*bun.DB{"default locale": testdb.New(t), "C locale": newCLocaleDatabase(t)} {
+	sqlOnlyCases := []struct {
+		document, search string
+		want             bool
+	}{
+		{"価格を上げる理由。新しい値段", "価格 -上げる", false},
+		{"価格を上げる理由。新しい値段", "価格 -存在", true},
+		{"価格を上げる理由", "価格 -由", false},
+		{"価格を上げる理由。新しい値段", "存在 or 値段", true},
+		{"価格を上げる理由。新しい値段", `"価格を上げる"`, true},
+		{"価格を上げる理由。新しい値段", "価格。値段", true},
+		{"価格-値段", "価格-値段", true},
+		{"価格iPhone", "価格iPhone", true},
+		{"iPhone価格表", "iPhone価格表", true},
+		{"launch 上げる", `"launch" 上げる`, true},
+		{"أسعار التسعير الجديد، والمنتج", "اسعار -المنتج", false},
+	}
+	databases := map[string]*bun.DB{
+		"default locale": testdb.New(t),
+		"C locale":       newLocaleDatabase(t, "c", "libc", "C"),
+	}
+	if enUS := availableLibcLocale(t, "en_US.UTF-8", "en_US.utf8"); enUS != "" {
+		databases["libc "+enUS] = newLocaleDatabase(t, "en_us", "libc", enUS)
+	}
+	for name, db := range databases {
 		for _, test := range cases {
+			var matched bool
+			require.NoError(t, db.NewRaw("SELECT "+textsearch.Matches("?::text"), test.document, test.search).Scan(t.Context(), &matched))
+			require.Equal(t, test.want, matched, "%s: %q in %q", name, test.search, test.document)
+		}
+		for _, test := range sqlOnlyCases {
 			var matched bool
 			require.NoError(t, db.NewRaw("SELECT "+textsearch.Matches("?::text"), test.document, test.search).Scan(t.Context(), &matched))
 			require.Equal(t, test.want, matched, "%s: %q in %q", name, test.search, test.document)
@@ -93,11 +129,30 @@ func TestMatchesEveryShippedLanguageInEveryLocale(t *testing.T) {
 	}
 }
 
-func newCLocaleDatabase(t *testing.T) *bun.DB {
+func availableLibcLocale(t *testing.T, candidates ...string) string {
 	t.Helper()
 	admin := testdb.Open(t, testdb.AdminURL(t))
-	name := fmt.Sprintf("openpost_c_locale_%d", os.Getpid())
-	_, err := admin.ExecContext(t.Context(), "CREATE DATABASE "+name+" TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C'")
+	for _, candidate := range candidates {
+		var exists bool
+		require.NoError(t, admin.NewRaw(
+			"SELECT EXISTS (SELECT 1 FROM pg_collation WHERE collprovider = 'c' AND collctype = ? AND collcollate = ?)",
+			candidate, candidate,
+		).Scan(t.Context(), &exists))
+		if exists {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func newLocaleDatabase(t *testing.T, label, provider, locale string) *bun.DB {
+	t.Helper()
+	admin := testdb.Open(t, testdb.AdminURL(t))
+	name := fmt.Sprintf("openpost_%s_locale_%d", label, os.Getpid())
+	_, err := admin.ExecContext(t.Context(), fmt.Sprintf(
+		"CREATE DATABASE %s TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER %s LOCALE '%s'",
+		name, provider, strings.ReplaceAll(locale, "'", "''"),
+	))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, err := admin.ExecContext(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)")

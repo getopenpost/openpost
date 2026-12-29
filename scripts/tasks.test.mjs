@@ -253,6 +253,41 @@ test("startup checks the listener before creating a database and leaves PID reco
   assert.equal(readFileSync(pid, "utf8"), "stale");
 });
 
+test("test PostgreSQL initializes a deterministic UTF8 C-locale cluster", (t) => {
+  const { bin, tool, env } = postgresTools(t);
+  tool("initdb", `printf '%s\n' "$@" > "$DEVENV_ROOT/initdb.args"`);
+  tool("createdb", "exit 0");
+  tool(
+    "pg_ctl",
+    `case "$*" in
+    *status) exit 3 ;;
+    *start) exit 0 ;;
+  esac`,
+  );
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--no-env-file",
+      "-e",
+      'import {ensureTestPostgres} from "./scripts/test-postgres.mjs"; ensureTestPostgres({root: process.env.DEVENV_ROOT})',
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...env,
+        DEVENV_ROOT: bin,
+        READY_STATUS: "2",
+        SERVER_DIRECTORY: checkoutTestPostgresDir(bin),
+      },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const args = readFileSync(path.join(bin, "initdb.args"), "utf8").trim().split("\n");
+  assert.ok(args.includes("--encoding=UTF8"), args.join(" "));
+  assert.ok(args.includes("--locale=C"), args.join(" "));
+});
+
 test("ui-site scope is wired for dev, format, lint, check, test, and build", () => {
   const lint = resolvePlan("lint", "ui-site");
   assert.deepEqual(lint.phases[0][0].steps[0].argv, [

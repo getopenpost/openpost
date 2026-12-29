@@ -98,11 +98,15 @@ func (h *MediaHandler) buildListMediaQuery(input *ListMediaInput) (*bun.SelectQu
 	return query, nil
 }
 
-// excludeRetiredMediaReservations hides upload reservations retired after a
-// dedupe or a rejected file. They stay in the table as tombstones until the
-// lifecycle sweep, but they never held usable media.
+// excludeRetiredMediaReservations hides unfinalized direct upload reservations
+// (pending:% rows still uploading, processing, or retired after a dedupe or
+// rejected file). They stay in the table until finalized or swept, but they
+// never hold usable library media.
 func excludeRetiredMediaReservations(query *bun.SelectQuery) *bun.SelectQuery {
-	return query.Where("NOT (file_hash LIKE ? AND processing_status = ?)", "pending:%", mediaFailedStatus)
+	return query.Where(
+		"NOT (COALESCE(file_hash, '') LIKE ? AND COALESCE(processing_status, '') IN (?, ?, ?))",
+		"pending:%", mediaUploadingStatus, mediaProcessingStatus, mediaFailedStatus,
+	)
 }
 
 func applyListMediaLifecycleFilter(query *bun.SelectQuery, input *ListMediaInput) *bun.SelectQuery {

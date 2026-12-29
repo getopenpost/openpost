@@ -163,6 +163,13 @@ func (o *OpenRouter) Generate(ctx context.Context, request GenerateRequest) (Gen
 		if request.ReasoningEffort == ReasoningEffortMinimal {
 			request.ReasoningEffort = ReasoningEffortLow
 		}
+		if requestHasVideo(request) {
+			prepared, err := o.prepareDirectVideoRequest(ctx, request)
+			if err != nil {
+				return GenerateResult{}, err
+			}
+			request = prepared
+		}
 	}
 	response, err := o.complete(ctx, request, false)
 	if err != nil && o.customEndpoint && request.ResponseSchema != nil && rejectsRequestShape(openRouterStatusCode(err)) {

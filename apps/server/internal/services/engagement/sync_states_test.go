@@ -1,6 +1,7 @@
 package engagement
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -85,4 +86,57 @@ func TestPlatformRefusalOfOnePostDoesNotAskToReconnect(t *testing.T) {
 			require.Equal(t, tt.code, code)
 		}
 	}
+}
+
+type recordingCommentProvider struct {
+	moderationProvider
+	postIDs []string
+}
+
+func (p *recordingCommentProvider) ListComments(_ context.Context, _, _, postID string) ([]platform.Comment, error) {
+	p.postIDs = append(p.postIDs, postID)
+	return nil, nil
+}
+
+func TestTikTokPublishReceiptDefersCommentSyncUntilVideoIDResolved(t *testing.T) {
+	t.Parallel()
+	s := admissionTestService(t)
+	s.tokenSource = moderationTokens{}
+	provider := &recordingCommentProvider{}
+	s.SetProvider("tiktok", provider)
+	ctx := t.Context()
+
+	_, err := s.db.NewUpdate().Model((*models.SocialAccount)(nil)).
+		Set("platform = 'tiktok'").
+		Where("id = 'a'").
+		Exec(ctx)
+	require.NoError(t, err)
+	_, err = s.db.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("platform = 'tiktok'").
+		Set("external_id = 'v_pub_url~v2.7724443096917985319'").
+		Set("external_url = ''").
+		Where("id = 'r'").
+		Exec(ctx)
+	require.NoError(t, err)
+
+	// Without a resolved video URL, sync records pending/awaiting_provider_id and never calls ListComments.
+	require.NoError(t, s.syncEngagement(ctx, "r"))
+	require.Empty(t, provider.postIDs)
+	var state models.EngagementSyncState
+	require.NoError(t, s.db.NewSelect().Model(&state).Where("rendition_id = 'r'").Scan(ctx))
+	require.Equal(t, "pending", state.Status)
+	require.Equal(t, "awaiting_provider_id", state.ErrorCode)
+	require.True(t, state.NextSyncAt.After(s.now()))
+
+	// Once a TikTok video permalink is stored, sync extracts the numeric video ID and collects comments.
+	_, err = s.db.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("external_url = 'https://www.tiktok.com/@clipparz6/video/7481234567890123456'").
+		Where("id = 'r'").
+		Exec(ctx)
+	require.NoError(t, err)
+	require.NoError(t, s.syncEngagement(ctx, "r"))
+	require.Equal(t, []string{"7481234567890123456"}, provider.postIDs)
+	require.NoError(t, s.db.NewSelect().Model(&state).Where("rendition_id = 'r'").Scan(ctx))
+	require.Equal(t, "ok", state.Status)
+	require.Empty(t, state.ErrorCode)
 }

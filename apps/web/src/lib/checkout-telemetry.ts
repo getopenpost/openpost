@@ -12,6 +12,12 @@ export function trackCheckout(
 	capture: typeof captureTelemetryEvent = captureTelemetryEvent
 ) {
 	let opened = false;
+	let submitted = false;
+
+	function markOpened() {
+		if (!opened) capture('billing checkout opened', choice());
+		opened = true;
+	}
 
 	function failed(errorKind: CheckoutErrorKind) {
 		capture('billing checkout failed', { ...choice(), error_kind: errorKind });
@@ -20,17 +26,31 @@ export function trackCheckout(
 	function paddleEvent(name: string | undefined) {
 		switch (name) {
 			case 'checkout.loaded':
-				// Paddle loads the form again for another color scheme or after a retry.
-				if (!opened) capture('billing checkout opened', choice());
-				opened = true;
+			case 'checkout.updated':
+				// Paddle loads the form again for another color scheme or after a retry,
+				// and some inline sessions emit checkout.updated without checkout.loaded.
+				markOpened();
 				return;
 			case 'checkout.payment.initiated':
+				markOpened();
 				capture('billing checkout payment submitted', choice());
+				submitted = true;
+				return;
+			case 'checkout.completed':
+				// Zero-due trials and express wallets can complete without firing
+				// checkout.payment.initiated. Record the submission once if missed.
+				markOpened();
+				if (!submitted) {
+					capture('billing checkout payment submitted', choice());
+					submitted = true;
+				}
 				return;
 			case 'checkout.payment.failed':
+				submitted = false;
 				failed('payment_declined');
 				return;
 			case 'checkout.payment.error':
+				submitted = false;
 				failed('payment_error');
 				return;
 			case 'checkout.error':

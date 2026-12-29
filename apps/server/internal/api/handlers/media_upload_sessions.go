@@ -670,14 +670,17 @@ func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media model
 
 	file, err := h.storage.Open(ctx, filepath.Base(media.FilePath))
 	if err != nil {
-		return inspection, huma.Error500InternalServerError("failed to access uploaded media")
+		if errors.Is(err, fs.ErrNotExist) {
+			return inspection, huma.Error400BadRequest("The uploaded file could not be found. Start the upload again.")
+		}
+		return inspection, huma.Error503ServiceUnavailable("OpenPost couldn’t access the uploaded file. Try again.")
 	}
 	defer file.Close()
 
 	if media.Size <= MaxBufferedMediaUploadBytes {
 		content, readErr := io.ReadAll(io.LimitReader(file, sizeLimit+1))
 		if readErr != nil {
-			return inspection, huma.Error500InternalServerError("failed to read uploaded media")
+			return inspection, huma.Error503ServiceUnavailable("OpenPost couldn’t read the uploaded file. Try again.")
 		}
 		inspection.Content = content
 		inspection.Size = int64(len(content))
@@ -715,7 +718,7 @@ func (h *MediaHandler) recordedDirectUploadInspection(media models.MediaAttachme
 func directUploadVerificationError(err error, sizeLimit int64) error {
 	var validation *mediauploadverify.ValidationError
 	if !errors.As(err, &validation) {
-		return huma.Error500InternalServerError("failed to read uploaded media")
+		return huma.Error503ServiceUnavailable("OpenPost couldn’t read the uploaded file. Try again.")
 	}
 	switch validation.Code {
 	case mediauploadverify.CodeEmpty:

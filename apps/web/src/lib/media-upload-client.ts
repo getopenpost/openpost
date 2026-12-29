@@ -210,6 +210,25 @@ export async function withUploadRetry<T>(fn: () => Promise<T>, signal?: AbortSig
 	throw lastError;
 }
 
+async function fetchWithUploadRetry(
+	fn: () => Promise<Response>,
+	signal?: AbortSignal
+): Promise<Response> {
+	for (let attempt = 0; attempt <= MAX_UPLOAD_RETRIES; attempt++) {
+		const response = await withUploadRetry(fn, signal);
+		if (!TRANSIENT_STATUSES.has(response.status) || attempt >= MAX_UPLOAD_RETRIES) {
+			return response;
+		}
+		const retryAfter = response.headers.get('Retry-After');
+		const delayMs = retryAfter
+			? Math.min(retryAfterMilliseconds(retryAfter), 10_000)
+			: RETRY_BASE_DELAY_MS * Math.pow(2, attempt);
+		await abortableDelay(delayMs, signal);
+	}
+	// Unreachable: the loop returns on attempt === MAX_UPLOAD_RETRIES.
+	return fn();
+}
+
 export function directUploadSupportedFromStorageResponse(
 	value: StorageCapabilityResponse
 ): boolean {
@@ -290,18 +309,21 @@ async function uploadViaDirectSession(
 	signal?: AbortSignal
 ): Promise<MediaUploadResult> {
 	onProgress?.({ stage: 'uploading', fraction: 0, message: 'Starting upload' });
-	const sessionResp = await withUploadRetry(() =>
-		fetch(apiURL('/media/upload-session'), {
+	const sessionIdempotencyKey = crypto.randomUUID();
+	const sessionResp = await fetchWithUploadRetry(() => {
+		const headers = apiHeaders(true);
+		headers.set('Idempotency-Key', sessionIdempotencyKey);
+		return fetch(apiURL('/media/upload-session'), {
 			method: 'POST',
 			credentials: 'include',
-			headers: apiHeaders(true),
+			headers,
 			signal,
 			body: JSON.stringify({
 				...createUploadSessionBody(workspaceId, file, altText, metadata),
 				accept_multipart: true
 			})
-		})
-	);
+		});
+	}, signal);
 	if (!sessionResp.ok) {
 		throw await uploadErrorFromResponse(sessionResp, 'Failed to create upload session');
 	}
@@ -330,48 +352,59 @@ async function uploadViaDirectSession(
 		};
 		return dedupedResult;
 	}
-	if (session.upload.mode === 'multipart' && session.upload.multipart) {
-		await uploadMultipartParts(workspaceId, file, session.upload.multipart, onProgress, signal);
-	} else {
-		const uploadRequest = directUploadRequestPolicy(
-			session.upload.url,
-			session.upload.headers ?? {},
-			apiHeaders(false)
-		);
-		const uploadHeaders = uploadRequest.headers;
-		if (!uploadHeaders.has('Content-Type') && file.type) {
-			uploadHeaders.set('Content-Type', file.type);
+	const isMultipart = session.upload.mode === 'multipart' && Boolean(session.upload.multipart);
+	const abortURL = `/media/upload-session/${encodeURIComponent(session.media_id)}/abort`;
+	let completed = false;
+	try {
+		if (isMultipart && session.upload.multipart) {
+			await uploadMultipartParts(workspaceId, file, session.upload.multipart, onProgress, signal);
+		} else {
+			const uploadRequest = directUploadRequestPolicy(
+				session.upload.url,
+				session.upload.headers ?? {},
+				apiHeaders(false)
+			);
+			const uploadHeaders = uploadRequest.headers;
+			if (!uploadHeaders.has('Content-Type') && file.type) {
+				uploadHeaders.set('Content-Type', file.type);
+			}
+			await withUploadRetry(() =>
+				putBlobWithProgress(
+					uploadRequest.isExternal ? session.upload.url : apiURL(session.upload.url),
+					session.upload.method || 'PUT',
+					uploadHeaders,
+					file,
+					uploadRequest.withCredentials,
+					(fraction) =>
+						onProgress?.({
+							stage: 'uploading',
+							fraction,
+							message: 'Uploading video'
+						}),
+					signal
+				)
+			);
 		}
-		await withUploadRetry(() =>
-			putBlobWithProgress(
-				uploadRequest.isExternal ? session.upload.url : apiURL(session.upload.url),
-				session.upload.method || 'PUT',
-				uploadHeaders,
-				file,
-				uploadRequest.withCredentials,
-				(fraction) =>
-					onProgress?.({
-						stage: 'uploading',
-						fraction,
-						message: 'Uploading video'
-					}),
-				signal
-			)
-		);
-	}
 
-	onProgress?.({
-		stage: 'finalizing',
-		fraction: 0,
-		message: 'Finalizing upload',
-		indeterminate: true
-	});
-	const completeResp = await completeUploadSession(session.complete_url, workspaceId, signal);
-	if (!completeResp.ok) {
-		throw await uploadErrorFromResponse(completeResp, 'Failed to finalize media upload');
+		onProgress?.({
+			stage: 'finalizing',
+			fraction: 0,
+			message: 'Finalizing upload',
+			indeterminate: true
+		});
+		const completeResp = await completeUploadSession(session.complete_url, workspaceId, signal);
+		if (!completeResp.ok) {
+			throw await uploadErrorFromResponse(completeResp, 'Failed to finalize media upload');
+		}
+		completed = true;
+		const result = parseMediaUploadResult(await completeResp.json());
+		return waitForVideoProcessing(workspaceId, result, onProgress, signal);
+	} catch (error) {
+		if (!completed && !isMultipart) {
+			await abortMultipartUpload(workspaceId, abortURL);
+		}
+		throw error;
 	}
-	const result = parseMediaUploadResult(await completeResp.json());
-	return waitForVideoProcessing(workspaceId, result, onProgress, signal);
 }
 
 /**
@@ -385,7 +418,7 @@ export async function completeUploadSession(
 ): Promise<Response> {
 	const deadline = Date.now() + COMPLETE_PENDING_TIMEOUT_MS;
 	for (;;) {
-		const response = await withUploadRetry(
+		const response = await fetchWithUploadRetry(
 			() =>
 				fetch(apiURL(completeURL), {
 					method: 'POST',

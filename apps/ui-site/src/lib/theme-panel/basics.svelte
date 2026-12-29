@@ -97,6 +97,7 @@
 	const mode = $derived(theme.supportedSchemes.length > 1 ? 'both' : theme.supportedSchemes[0]);
 
 	let note = $state('');
+	let invalid = $state(false);
 	let ownFont = $state(false);
 
 	$effect(() => {
@@ -104,13 +105,19 @@
 	});
 
 	function told(asked: string, taken: boolean) {
+		invalid = false;
 		if (!taken) note = 'Nothing can be read on that color, so it stays as it was.';
 		else note = brand === asked ? '' : 'Moved to the nearest shade that can be read.';
 	}
 
 	function typed(event: Event & { currentTarget: HTMLInputElement }) {
 		const color = parseHexColor(event.currentTarget.value);
-		if (color) told(color, draft.change(applyThemeBrandColor(theme, color)));
+		if (!color) {
+			invalid = true;
+			note = 'Enter a hex color, like #AA3800.';
+			return;
+		}
+		told(color, draft.change(applyThemeBrandColor(theme, color)));
 		event.currentTarget.value = brand.toUpperCase();
 	}
 </script>
@@ -121,7 +128,7 @@
 	</h3>
 {/snippet}
 
-<div class="flex flex-col gap-6 p-4">
+<div class="@container flex flex-col gap-6 p-4">
 	<section class="flex flex-col gap-2.5">
 		<div>
 			{@render heading('Preset')}
@@ -129,7 +136,7 @@
 				Sets fonts, corners, spacing and buttons together. Your color stays.
 			</p>
 		</div>
-		<div class="grid grid-cols-3 gap-2">
+		<div class="grid grid-cols-3 gap-2 @max-[16rem]:grid-cols-2 @max-[11rem]:grid-cols-1">
 			<Tiles
 				label="Preset"
 				value={themeStyle(theme)}
@@ -148,17 +155,21 @@
 							class="text-2xl/none"
 							style:font-family={cssFontFamily(typography.title.family, typography.title.fallbacks)}
 							style:font-weight={typography.title.weight}
-							style:letter-spacing={typography.title.tracking}>Aa</span
+							style:letter-spacing={typography.title.tracking}
 						>
+							Aa
+						</span>
 						<span
-							class="h-5 w-8"
+							class="h-5 w-8 min-w-0"
 							style:border-radius={components.button === 'pill' ? '999px' : shape.radiusMd}
 							style:background={colors.actionFocal}
 							data-dither-button={components.button === 'dither' ? 'always' : undefined}
 							use:ditherSurface={{ kind: 'button', enabled: components.button === 'dither' }}
 						></span>
 					</span>
-					<span class="block border-t border-border bg-card px-2 py-1.5 text-start">{name}</span>
+					<span class="block border-t border-border bg-card px-1.5 py-1.5 text-start wrap-anywhere">
+						{name}
+					</span>
 				{/snippet}
 			</Tiles>
 			<button
@@ -179,35 +190,59 @@
 				color={brand}
 				change={applyThemeBrandColor}
 				onchanged={told}
-				class="size-9"
+				class="size-9 pointer-coarse:size-11"
 			/>
 			<Input
-				class="h-9 w-24 shrink-0 font-mono text-sm uppercase"
+				class="w-24 shrink-0 font-mono uppercase"
+				dir="ltr"
+				aria-invalid={invalid || undefined}
+				aria-describedby={note ? 'color-feedback' : undefined}
+				oninput={() => {
+					invalid = false;
+					note = '';
+				}}
+				onkeydown={(event) => {
+					if (event.key === 'Enter') event.currentTarget.blur();
+					if (event.key === 'Escape' && event.currentTarget.value !== brand.toUpperCase()) {
+						event.stopPropagation();
+						event.currentTarget.value = brand.toUpperCase();
+						invalid = false;
+						note = '';
+					}
+				}}
 				value={brand.toUpperCase()}
 				aria-label="Brand color, hex"
 				spellcheck="false"
 				autocomplete="off"
 				onchange={typed}
 			/>
-			<div class="flex flex-1 justify-between gap-1 ps-1.5 pointer-coarse:ps-0">
+			<div
+				class="flex flex-1 basis-36 flex-wrap justify-between gap-1 ps-1.5 pointer-coarse:basis-full pointer-coarse:gap-0 pointer-coarse:ps-0"
+			>
 				{#each presets as preset (preset.id)}
 					<Tip label={preset.name}>
 						{#snippet trigger(props)}
 							<button
 								{...props}
 								type="button"
-								class="size-5 rounded-full ring-1 ring-foreground/15 ring-inset focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-								style:background={preset.color}
+								class="grid size-5 place-items-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-11"
 								aria-label={preset.name}
 								onclick={() =>
 									told(preset.color, draft.change(applyThemeBrandColor(theme, preset.color)))}
-							></button>
+							>
+								<span
+									class="size-5 rounded-full ring-1 ring-foreground/15 ring-inset"
+									style:background={preset.color}
+								></span>
+							</button>
 						{/snippet}
 					</Tip>
 				{/each}
 			</div>
 		</div>
-		{#if note}<p class="text-xs text-muted-foreground" role="status">{note}</p>{/if}
+		{#if note}
+			<p id="color-feedback" class="text-xs text-muted-foreground" role="status">{note}</p>
+		{/if}
 	</section>
 
 	<section class="flex flex-col gap-2.5">
@@ -216,7 +251,7 @@
 			label="Background"
 			value={background}
 			options={backgrounds}
-			class="grid grid-cols-6 gap-2"
+			class="grid grid-cols-6 gap-2 @max-[17rem]:grid-cols-3 @max-[9rem]:grid-cols-2 pointer-coarse:gap-1"
 			onchoose={(id) => draft.change(applyThemeBackground(theme, id))}
 		>
 			{#snippet tile({ id })}
@@ -274,7 +309,7 @@
 			label="Corners"
 			value={themeCorners(theme)}
 			options={corners}
-			class="grid grid-cols-4 gap-2"
+			class="grid grid-cols-4 gap-2 @max-[13rem]:grid-cols-2"
 			onchoose={(id) => draft.change(applyThemeCorners(theme, id))}
 		>
 			{#snippet tile({ id })}
@@ -292,6 +327,7 @@
 		{@render heading('Spacing')}
 		<SegmentedControl
 			fill
+			class="@max-[16rem]:flex-wrap @max-[16rem]:[&>button]:min-w-fit"
 			label="Spacing"
 			value={themeDensity(theme) ?? ''}
 			options={densities}
@@ -305,7 +341,7 @@
 			label="Icons"
 			value={theme.iconPack}
 			options={packs}
-			class="grid grid-cols-5 gap-2"
+			class="grid grid-cols-5 gap-2 @max-[16rem]:grid-cols-3 @max-[11rem]:grid-cols-2"
 			onchoose={(iconPack) => draft.change({ ...theme, iconPack })}
 		>
 			{#snippet tile({ id })}
@@ -322,6 +358,7 @@
 		{@render heading('Light and dark')}
 		<SegmentedControl
 			fill
+			class="@max-[16rem]:flex-wrap @max-[16rem]:[&>button]:min-w-fit"
 			label="Light and dark"
 			value={mode ?? ''}
 			options={modes}

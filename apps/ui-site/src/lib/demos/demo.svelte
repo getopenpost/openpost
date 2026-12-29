@@ -48,16 +48,16 @@
 	<div class="overflow-hidden rounded-lg border border-border">
 		<div
 			class={[
-				'flex min-h-40 bg-background p-6 sm:p-10',
-				wide ? 'flex-col' : 'flex-wrap items-center justify-center gap-3'
+				'flex min-h-40 overflow-x-auto bg-background px-[min(1.5rem,8%)] py-6 sm:px-[min(2.5rem,8%)] sm:py-10',
+				wide ? 'flex-col' : 'flex-wrap items-center justify-center-safe gap-3'
 			]}
 		>
 			<Demo />
 		</div>
-		<div class="flex items-center gap-1 border-t border-border bg-muted/40 px-2 py-1">
-			<Button variant="ghost" size="sm" aria-expanded={open} onclick={() => (open = !open)}
-				>{open ? 'Hide code' : 'Show code'}</Button
-			>
+		<div class="flex flex-wrap items-center gap-1 border-t border-border bg-muted/40 px-2 py-1">
+			<Button variant="ghost" size="sm" aria-expanded={open} onclick={() => (open = !open)}>
+				{open ? 'Hide code' : 'Show code'}
+			</Button>
 			<Button variant="ghost" size="sm" class="ms-auto" onclick={copy}>
 				{#if copied}<Check />Copied{:else}<Copy />Copy{/if}
 			</Button>

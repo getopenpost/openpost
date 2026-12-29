@@ -6,7 +6,7 @@ The default is GPT Image 2.5 Flare; the shared server catalogue also exposes Sun
 
 ## Paid dispatch and recovery
 
-Admission stores the immutable request, authority and job in one transaction. A lease fences each worker advancement. The worker revalidates edit authority before dispatch and before importing its result. Dispatch records an `editor_ai_calls` row with provider `fal` and the image operation.
+Admission stores the immutable request, authority and job in one transaction. A lease fences each worker advancement. The worker revalidates edit authority before dispatch and before importing its result. Dispatch records the provider and image operation in `editor_ai_calls`.
 
 Direct OpenAI jobs pin the Images endpoint at admission. One POST returns pixels and usage together. The worker stages that response through BlobStorage while Media import is pending, then removes it after the run ends. Recovery can finish the import without a second paid POST. A lost response without a staged result stays unknown. The ledger prices text input, image input and output separately and leaves missing usage unpriced.
 
@@ -24,6 +24,8 @@ Query keys include actor, Workspace and project. The panel resumes saved history
 
 ## Configuration and migration
 
-Set `FAL_KEY` or `FAL_KEY_FILE` on both web and worker roles. A key needs inference and billing-event access. Migration 155 adds the image run table and provider/operation attribution to the existing usage ledger. Existing calls retain `openrouter` and `assistant` defaults. Hosted must migrate before starting web and worker. Rollback leaves the additive schema in place; keep the new worker available to finish accepted paid requests before removing the configuration.
+Configure both web and worker roles for the selected provider. For fal, set `FAL_KEY` or `FAL_KEY_FILE` with inference and billing-event access. Direct OpenAI requires `OPENAI_API_KEY` or `OPENAI_API_KEY_FILE`.
+
+The [v7 baseline](backend.md#schema-and-upgrades) includes `image_generation_runs` and provider and operation fields on the usage ledger (v7 migration 155). Existing calls retain `openrouter` and `assistant` defaults. Migrate before starting Hosted web and worker processes. During rollback, retain the schema and keep the worker and its credentials available until it finishes accepted paid requests.
 
 Provider contracts were checked against the official [Flare generation](https://fal.ai/models/openai/gpt-image-2.5/flare/text-to-image/api), [editing](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api), [queue](https://fal.ai/docs/documentation/model-apis/inference/queue) and [billing](https://fal.ai/docs/platform-apis/v1/models/billing-events) documentation on 2026-10-11. The source/mask/result workflow also follows the explicit inputs and output review seen in [ComfyUI's OpenAI image nodes](https://docs.comfy.org/tutorials/api-nodes/openai/gpt-image-1). No reference UI code was copied.

@@ -329,14 +329,22 @@ export const inboxSamples: Samples = {
 	},
 	'/inbox/changes': {
 		// The real address answers when something happens. Here nothing does, so it stays quiet.
-		get: ({ query }) =>
-			new Promise((resolve) =>
-				setTimeout(
-					() =>
-						resolve({ changes: [], conversations: [], messages: [], cursor: '1', reset: false }),
-					query.get('cursor') ? 25_000 : 0
-				)
-			)
+		get: async ({ query, signal }) => {
+			if (query.get('cursor')) {
+				await new Promise<void>((resolve, reject) => {
+					const timer = setTimeout(() => {
+						signal.removeEventListener('abort', cancel);
+						resolve();
+					}, 25_000);
+					function cancel() {
+						clearTimeout(timer);
+						reject(signal.reason);
+					}
+					signal.addEventListener('abort', cancel, { once: true });
+				});
+			}
+			return { changes: [], conversations: [], messages: [], cursor: '1', reset: false };
+		}
 	},
 	'/inbox/activity': { post: null },
 	'/engagement': {

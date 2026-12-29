@@ -4,30 +4,27 @@ description: Manage OpenPost as a Dockge stack from the canonical Compose file, 
 icon: dockge
 ---
 
-Dockge keeps the stack's Compose file and `.env` on the host, so the supplied [`deploy/dockge/compose.yaml`](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml) also works with the Docker Compose CLI. The image supports x86_64 and ARM64 hosts.
-
 ## What you need
 
 <BeforeYouStart>
 
-- Dockge connected to a Docker host. Its default stacks folder is `/opt/stacks`.
-- Two independent [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
-- A public HTTPS address before you connect social accounts
+- Dockge connected to an x86_64 or ARM64 Docker host
+- Two [deployment secrets](/self-hosting/configuration#deployment-secrets). Run `openssl rand -base64 32` twice.
 
 </BeforeYouStart>
 
 ## Create the stack
 
 <Steps>
-  <Step title="Create the stack.">
-    Choose **Create Stack** and name it `openpost`. Names accept lowercase letters, numbers, underscores and hyphens.
+  <Step title="Choose Create Stack.">
+    Name it `openpost`. Names allow lowercase letters, numbers, underscores and hyphens. Dockge uses `/opt/stacks` by default.
   </Step>
-  <Step title="Paste the Compose file.">
-    Paste [`deploy/dockge/compose.yaml`](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml) into the stack editor.
+  <Step title="Paste the Compose file into the stack editor.">
+    Use [`deploy/dockge/compose.yaml`](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml).
   </Step>
-  <Step title="Fill in the stack .env.">
+  <Step title="Edit the stack's .env file.">
 
-Add one line per `${...}` variable to the stack's `.env`, not to a shared `global.env`:
+Give each `${...}` variable its own line. Keep secrets out of `global.env`.
 
 ```dotenv
 OPENPOST_APP_URL=http://localhost:8080
@@ -35,36 +32,23 @@ OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
 OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 ```
 
-Use the address you open OpenPost at. For a public instance, use your HTTPS origin. See [public addresses](/self-hosting/configuration#public-addresses).
+Use the URL you open in your browser. For [public access](/self-hosting/configuration#public-addresses), use HTTPS. To [use external PostgreSQL](/self-hosting#use-your-own-postgresql), add `OPENPOST_DATABASE_URL` here.
 
   </Step>
   <Step title="Deploy the stack.">
-    Dockge stores its files under `/opt/stacks/openpost/` by default. The stack stores its bundled PostgreSQL 17 and media in the `openpost_data` volume. To use a separate PostgreSQL 17 database instead, add `OPENPOST_DATABASE_URL` to the stack's `.env`. See [use your own PostgreSQL](/self-hosting#use-your-own-postgresql).
+    Dockge saves `compose.yaml` and `.env` under `/opt/stacks/openpost/` by default. The [stack](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml) also works with Docker Compose CLI. PostgreSQL 17 and media live in `openpost_data`.
   </Step>
 </Steps>
-
-<Callout type="warning" title="Keep both secrets">
-  Back up the stack's `.env` outside the host. Without `OPENPOST_ENCRYPTION_KEY`, connected accounts
-  cannot be read after a restore.
-</Callout>
 
 ## Check your installation
 
-<Steps>
-  <Step title="Check readiness.">
-    Run `curl -fsS http://localhost:8080/api/v1/ready`, or use your public address. Expect
-    `"status":"ready"` and `"database":"ok"`. If it fails, read the stack logs.
-  </Step>
-  <Step title="Create the first account.">
-    Open the app and register. It becomes the instance administrator. Put a [reverse
-    proxy](/self-hosting/reverse-proxy) in front before you connect social accounts, and set
-    `OPENPOST_TRUSTED_PROXY_CIDRS` to the address it connects from.
-  </Step>
-</Steps>
+Run `curl -fsS http://localhost:8080/api/v1/ready` or use your public URL. Expect `"status":"ready"` and `"database":"ok"`. Check the stack logs on failure.
+
+Register the first administrator. Before connecting social accounts, set up an [HTTPS reverse proxy](/self-hosting/reverse-proxy) and put its address in `OPENPOST_TRUSTED_PROXY_CIDRS`.
 
 ## Upgrade and back up
 
-Pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) before production use. Back up the `openpost_data` volume and your environment settings before you change the tag and redeploy. Also keep `compose.yaml` and `.env` from the stack folder. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores. A rollback can need the database backup that matches the previous image.
+Pin a [release tag](https://github.com/getopenpost/openpost/releases) for production. Before changing tags and redeploying, [back up](/self-hosting/maintenance) `openpost_data`, `compose.yaml` and `.env` off the host. Without `OPENPOST_ENCRYPTION_KEY`, restored accounts are unreadable.
 
 <WhatsNext>
   <Card

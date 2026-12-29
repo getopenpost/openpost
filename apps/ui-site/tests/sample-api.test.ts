@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { installSampleApi } from '../src/lib/samples/api.ts';
+import { inboxSamples } from '../src/lib/samples/inbox.ts';
+import { mediaSamples } from '../src/lib/samples/media.ts';
+import { publicationSamples } from '../src/lib/samples/publications.ts';
 
 const origin = 'https://ui.example';
 const reached: string[] = [];
@@ -26,7 +29,9 @@ beforeAll(() => {
 					usage: [{ id: params.id, kind: 'post', label: 'Post' }]
 				})
 			}
-		}
+		},
+		inboxSamples,
+		publicationSamples
 	]);
 });
 afterAll(() => void Object.assign(globalThis, before));
@@ -61,6 +66,29 @@ describe('the sample API', () => {
 		expect((await response.json()).detail).toContain('sample page');
 	});
 
+	test('refuses malformed and missing ids without a rejected fetch', async () => {
+		for (const path of ['/media/%ZZ/usage', '/publications/missing']) {
+			expect((await call(path)).status).toBe(409);
+		}
+		expect(reached).toEqual([]);
+	});
+
+	test('honors cancellation before a sample request can run', async () => {
+		const signal = AbortSignal.abort();
+		await expect(window.fetch(`${origin}/api/v1/media/tags`, { signal })).rejects.toMatchObject({
+			name: 'AbortError'
+		});
+	});
+
+	test('leaving the inbox cancels the outstanding long poll', async () => {
+		const controller = new AbortController();
+		const pending = window.fetch(`${origin}/api/v1/inbox/changes?cursor=1`, {
+			signal: controller.signal
+		});
+		controller.abort();
+		await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+	}, 1000);
+
 	test('keeps every API request in the browser, known or not', async () => {
 		await call('/media/tags');
 		expect((await call('/unknown')).status).toBe(409);
@@ -74,4 +102,16 @@ describe('the sample API', () => {
 		await window.fetch(`${origin}/samples/cup.webp`);
 		expect(reached).toEqual([elsewhere, `${origin}/samples/cup.webp`]);
 	});
+});
+
+test('media usage lists the posts counted in the library', async () => {
+	installSampleApi([mediaSamples]);
+	const { media } = await (await call('/media?search=green-cup-morning')).json();
+	const [cup] = media;
+	const { count, usage } = await (await call(`/media/${encodeURIComponent(cup.id)}/usage`)).json();
+	expect(count).toBe(cup.usage_count);
+	expect(usage).toHaveLength(count);
+	expect(usage).toContainEqual(
+		expect.objectContaining({ kind: 'publication', publication_id: 'sample-post-moss-restock' })
+	);
 });

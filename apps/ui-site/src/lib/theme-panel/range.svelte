@@ -26,17 +26,20 @@
 	}: Props = $props();
 </script>
 
-<div class="grid min-h-9 grid-cols-[1fr_8rem_3rem] items-center gap-2 text-sm">
-	<span class="truncate">{label}</span>
-	<Slider
-		{value}
-		{min}
-		{max}
-		{step}
-		ariaLabel={label}
-		ariaValueText={format(value)}
-		onValueChange={(next) => draft.drag(label, (from) => change(from, next))}
-		onValueCommit={() => draft.drop()}
-	/>
-	<span class="text-end text-xs text-muted-foreground tabular-nums">{format(value)}</span>
+<div class="grid min-h-9 grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 py-1 text-sm">
+	<span>{label}</span>
+	<span dir="ltr" class="text-xs text-muted-foreground tabular-nums">{format(value)}</span>
+	<div class="col-span-2">
+		<Slider
+			{value}
+			{min}
+			{max}
+			{step}
+			ariaLabel={label}
+			ariaValueText={format(value)}
+			onValueChange={(next) => draft.drag(label, (from) => change(from, next))}
+			onValueCommit={() => draft.drop()}
+			onValueCancel={() => draft.drop()}
+		/>
+	</div>
 </div>

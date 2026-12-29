@@ -4,7 +4,7 @@ This page is for Android users installing OpenPost and connecting it to OpenPost
 
 ## Install from a release
 
-Official GitHub releases publish this APK:
+Releases with mobile changes include the signed APK. Other releases link to the latest mobile build in their release notes.
 
 ```text
 openpost-app-android.apk
@@ -65,6 +65,6 @@ See `apps/mobile/README.md` in the source tree for the full emulator, package in
 
 ## Release safety
 
-Candidate CI builds an unsigned universal APK and keeps its SHA-256 digest. The tag release workflow downloads that exact artifact, signs it with the project release key, verifies the package and signer, and only then publishes `openpost-app-android.apk`.
+When mobile inputs change, candidate CI builds an unsigned universal APK and keeps its SHA-256 digest. The tag release workflow downloads that exact artifact, signs it with the project release key, verifies the package and signer, and only then publishes `openpost-app-android.apk`.
 
 CI also uploads a separate debug-signed preview APK. Its artifact name includes `preview`, and it never enters the release workflow.

@@ -37,6 +37,6 @@ The Fabric adapter applies the effect after grading and blur, before crop, masks
 
 ## Verify changes
 
-Use the configured frontend Vitest projects for `commands.test.ts` and `portable-project.test.ts`, which round-trips animated image frames through local projects. The `image editor animation` block in `tests/app/image-editor.spec.ts` covers touch GIF edits that persist across reload and download as an animated GIF, at 390 px and 320 px in both schemes.
+Run the frontend Vitest tests in `apps/web/src/lib/image-editor/`. `commands.test.ts` checks keyboard handling and `document-transfer.test.ts` checks that local projects preserve animated image frames. The `image editor animation` block in `tests/app/image-editor.spec.ts` covers touch GIF edits that persist across reload and download as an animated GIF, at 390 px and 320 px in both schemes.
 
 The keyboard owner falls back to physical `KeyA` through `KeyZ` positions only for unmodified non-Latin tool keys. Typed Latin keys retain their layout mapping. Ctrl/Cmd, Alt, composition and dead keys keep their existing behavior. Input fields and Fabric text editing remain guarded by the shell's editable-target check.

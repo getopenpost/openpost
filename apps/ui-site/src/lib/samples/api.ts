@@ -19,6 +19,7 @@ export interface SampleRequest {
 	/** The values in place of `{id}` and the like. */
 	params: Record<string, string>;
 	query: URLSearchParams;
+	signal: AbortSignal;
 	json: <Body extends components['schemas'][keyof components['schemas']]>() => Promise<Body>;
 }
 
@@ -90,20 +91,36 @@ export function installSampleApi(samples: Samples[]): void {
 	const network = window.fetch.bind(window);
 
 	window.fetch = async (input, init) => {
-		const request = new Request(input, init);
-		const url = new URL(request.url);
+		const url = new URL(input instanceof Request ? input.url : input, location.href);
 		if (url.origin !== location.origin || !url.pathname.startsWith('/api/v1/'))
 			return network(input, init);
 
+		const request = new Request(input, init);
+		const { signal } = request;
+		signal.throwIfAborted();
 		const path = url.pathname.slice('/api/v1'.length);
 		for (const { pattern, names, answers } of routes) {
 			const match = pattern.exec(path);
 			const answer = answers.get(request.method.toLowerCase());
 			if (!match || !answer) continue;
-			const params = Object.fromEntries(
-				names.map((name, index) => [name, decodeURIComponent(match[index + 1])])
-			);
-			return answer({ params, query: url.searchParams, json: () => request.json() });
+			try {
+				const params = Object.fromEntries(
+					names.map((name, index) => [name, decodeURIComponent(match[index + 1])])
+				);
+				const response = await answer({
+					params,
+					query: url.searchParams,
+					signal,
+					json: () => request.json()
+				});
+				signal.throwIfAborted();
+				return response;
+			} catch (error) {
+				signal.throwIfAborted();
+				// A stale link or invalid request gets the same response as a missing sample.
+				if (import.meta.env.DEV) console.warn('Could not answer sample request', error);
+				return refusal();
+			}
 		}
 		if (import.meta.env.DEV) console.warn(`No sample for ${request.method} ${path}${url.search}`);
 		return refusal();

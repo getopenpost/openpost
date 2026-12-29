@@ -1,18 +1,12 @@
 # Frontend
 
-The frontend is a SvelteKit app using Svelte 5 runes, TailwindCSS, Paraglide for i18n, and typed API access generated from the backend OpenAPI spec.
+The web app uses SvelteKit, Svelte 5 runes, Tailwind CSS and Paraglide. Use the typed client generated from the backend OpenAPI contract. Keep the static adapter output compatible with the [Go embed](architecture.md#static-sveltekit-in-one-go-binary).
 
-This page is for contributors changing the web app or its shared marketing controls.
+## Shared controls
 
-## Expectations
+Import controls directly from `@openpost/ui/components/<name>` in web and marketing. Add or change controls in `packages/ui/src/lib/components/`. Keep visible native `input`, `select` and `textarea` elements inside the shared primitives.
 
-- Refresh canonical product screenshots when a change alters a captured surface; see [Product screenshots](screenshots.md).
-
-- Use standard Svelte 5 runes
-- Keep API calls typed
-- Preserve adapter-static output because the backend embeds the built assets
-- Import shared controls directly from `@openpost/ui/components/<name>` in both web and marketing. Add or change the control in `packages/ui/src/lib/components/`.
-- Do not add visible native `input`, `select`, or `textarea` elements outside the shared primitives
+Check [product screenshots](screenshots.md) when a change affects a captured screen.
 
 ## Browser baseline
 
@@ -31,8 +25,9 @@ that an older parser rejects before the catch executes.
 
 ## Useful commands
 
+Run `bun dev` for local work. Stop it before building the frontend in the same checkout because the translation layouts differ.
+
 ```bash
-bun dev
 bun run check -- frontend
 bun run lint -- frontend
 bun run test -- frontend

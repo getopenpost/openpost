@@ -15,7 +15,7 @@
 
 	let { path, title, class: className }: Props = $props();
 	let frame = $state<HTMLIFrameElement>();
-	let ready = $state(false);
+	let ready = $state(0);
 
 	function tell(message: ToFrame) {
 		frame?.contentWindow?.postMessage(message, location.origin);
@@ -24,7 +24,7 @@
 	function receive(event: MessageEvent) {
 		const message = readMessage<FromFrame>(event, frame?.contentWindow);
 		if (message?.type === 'openpost-ui:ready') {
-			ready = true;
+			ready++;
 			tell({ type: 'openpost-ui:open', path });
 		}
 		if (message?.type === 'openpost-ui:scheme') setMode(message.scheme);

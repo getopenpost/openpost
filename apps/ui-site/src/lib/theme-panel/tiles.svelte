@@ -19,11 +19,19 @@
 	const rove = $derived(options.some(({ id }) => id === value) ? value : options[0]?.id);
 
 	function move(event: KeyboardEvent & { currentTarget: HTMLElement }) {
-		const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
-		if (!forward && event.key !== 'ArrowLeft' && event.key !== 'ArrowUp') return;
+		const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+		const at = options.findIndex(({ id }) => id === event.currentTarget.dataset.choice);
+		const position = new Map([
+			['ArrowRight', at + (rtl ? -1 : 1)],
+			['ArrowLeft', at + (rtl ? 1 : -1)],
+			['ArrowUp', at - 1],
+			['ArrowDown', at + 1],
+			['Home', 0],
+			['End', options.length - 1]
+		]).get(event.key);
+		if (position === undefined) return;
 		event.preventDefault();
-		const at = options.findIndex(({ id }) => id === rove);
-		const next = options.at((at + (forward ? 1 : -1) + options.length) % options.length)!;
+		const next = options[(position + options.length) % options.length];
 		onchoose(next.id);
 		event.currentTarget
 			.closest('[role=radiogroup]')
@@ -43,7 +51,7 @@
 			tabindex={option.id === rove ? 0 : -1}
 			data-choice={option.id}
 			class={[
-				'min-w-0 overflow-hidden rounded-md border text-xs transition-[color,border-color,box-shadow] outline-none hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring',
+				'min-w-0 overflow-hidden rounded-md border text-xs transition-[color,border-color,box-shadow] outline-none hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:min-h-11',
 				checked
 					? 'border-foreground text-foreground ring-1 ring-foreground'
 					: 'border-border text-muted-foreground'

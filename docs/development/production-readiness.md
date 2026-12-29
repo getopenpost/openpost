@@ -1,21 +1,12 @@
 # Production Architecture and Checks
 
-OpenPost uses one product core for the Hosted service and self-hosted deployments. This page records the current architecture and the checks needed before a release or public campaign.
-
-## Product and public sites
-
-- **OpenPost** is the product name.
-- The official operated product is the **Hosted service**.
-- `openpo.st` is the marketing site.
-- `openpo.st/docs` is the docs site.
-- `app.openpo.st` is the Hosted service.
-- The self-hosted server uses the same AGPL application code.
+Hosted and self-hosted OpenPost share the same AGPL application code. Marketing runs at `openpo.st`, documentation at `openpo.st/docs` and the Hosted app at `app.openpo.st`.
 
 ## Shared architecture
 
 - `OPENPOST_EDITION=selfhost|cloud` selects the server mode.
 - Self-hosted mode uses PostgreSQL and local media by default.
-- Cloud mode requires S3-compatible media storage, and Paddle billing settings.
+- Cloud mode requires S3-compatible media storage and Paddle billing settings.
 - Durable database jobs handle publishing, media work, token refresh, analytics, comments, and inbox updates that must survive a restart.
 - The built SvelteKit app is embedded in the Go server.
 
@@ -28,11 +19,11 @@ Keep production secrets, social app keys, monitoring, backups, and private opera
 - Limits cover workspaces, members, social accounts, posts, media, schedules, and provider writes.
 - Self-hosted mode has permissive defaults unless the operator changes them.
 - The Hosted service creates one workspace before checkout. See the [canonical pricing page](https://openpo.st/pricing) for current plan and trial terms; an active or trialing membership is required to connect social accounts, upload media, schedule, or publish.
-- The public prices and limits live in `apps/marketing/src/routes/_marketing.ts`.
+- The [plan catalogue](../../packages/plan-catalog/src/catalog.json) owns public prices and limits.
 
 ## Social networks
 
-The current publishing adapters are X, Mastodon, Bluesky, LinkedIn, Threads, Facebook, Instagram, TikTok, YouTube, and Discord.
+Check the [adapter registry](../../apps/server/internal/platform/registry.go) for implemented providers and the [provider readiness rules](../reference/operations/provider-launch-matrix.md) for what each connection can publish.
 
 - Bluesky and Discord need no shared server app keys.
 - Mastodon can use set server apps or create an app for a public server during connection.
@@ -65,16 +56,16 @@ Analytics, comments, and inbox reads use optional adapter interfaces. They do no
 ## Public copy and docs
 
 - `CHANGELOG.md` is the source for the public changelog and GitHub release notes.
-- Marketing includes product, platform, pricing, security, self-hosting, trust, changelog, and free-tool pages.
+- Marketing covers the product, platforms, pricing, security, trust, changelog and free tools. Self-hosting setup belongs in the documentation.
 - The sitemap must include every current public page, platform guide, and tool.
 - User docs explain the product. Self-hosting docs explain server work. Developer docs explain the code and contracts.
 - Keep claims about access, limits, app review, and live tests with the relevant social network page.
 
 ### Agent-readable public content
 
-The marketing production build generates a `.md` representation for every static product, pricing, platform-index, tool-index, browser-tool, FAQ, security, trust, self-hosting, developer, about, contact, changelog, and legal page. The documentation build generates one for every ordinary maintained page. Canonical HTML advertises each available representation, the discovery index, and the changelog Atom feed; sitemaps list only canonical HTML pages.
+The marketing route manifest owns titles, descriptions, canonical URLs, representation groups and discovery classes. The build emits Markdown for routes marked `static`. The documentation build does the same for eligible pages in its catalogue. Canonical HTML advertises the available representations, discovery index and changelog Atom feed. Sitemaps list canonical HTML only.
 
-The marketing route manifest owns stable page titles, descriptions, canonical URLs, representation groups, and discovery classes. The marketing `llms.txt` states when OpenPost is and is not a fit, prioritizes the product overview, features, pricing, platform index, FAQ, security, trust, self-hosting path, developer entry point, operator identity, contact route, and documentation, then links directly to the OpenAPI contract, CLI, MCP, and agent-assisted workflow. The browser-tool index is optional, and platform detail pages appear in their own optional section. Changelog and legal representations remain available at explicit `.md` URLs but are not listed in `llms.txt`.
+Marketing `llms.txt` describes when to use OpenPost, lists primary and optional pages by discovery class and links to the API, CLI and MCP guides. Unlisted routes can still have explicit Markdown URLs.
 
 The marketing and documentation origins use `robots.txt` and a `Content-Signal` response header to allow public-content search, AI input, and model training. The directives stay inside the wildcard user-agent group and use only fields supported by the current Content Signals policy. Cloudflare managed robots and verified-bot rules can replace or block that origin policy, so live acceptance must verify the final response and representative search, training, and user-action crawler identities after each policy change. This permission covers public marketing and documentation content only and does not expose authenticated application data.
 
@@ -82,7 +73,7 @@ Every marketing page emits one JSON-LD graph that joins its canonical page to th
 
 The generated documentation catalogue is the checked-in contract shared by both public builds. It derives each page's title and concise description from the maintained Markdown and records its canonical route, representation policy, discovery class, and full-corpus membership. `bun run check -- social-images` rejects drift through the root verification interface. An ordinary documentation prose change runs documentation checks only; a catalogue change runs both public surfaces.
 
-The documentation `llms.txt` links to explicit Markdown entry points for the user guide, providers, CLI, MCP, installation, self-hosting, configuration, operations, API, and development. It links to the API guide and authoritative OpenAPI JSON rather than converting the OpenAPI operation catalogue. MCP discovery remains MCP and JSON-RPC. The API-reference page keeps its interactive viewer but also maintains useful no-JavaScript guidance and a direct OpenAPI JSON link. The generated Nix module include expands into the page representation during the owning build.
+The documentation `llms.txt` groups Markdown entry points by user guide, editor, automation, developer tools, AI assistants, self-hosting and API. It links to the API guide and OpenAPI JSON. The [HTTP API reference](api-reference.md) is generated separately from the contract.
 
 The marketing build also publishes the owner-declared integration inventory,
 an RFC 9727 API catalog, a byte-identical OpenAPI document, the current
@@ -95,7 +86,7 @@ unregistered `sitemap` relation.
 OpenPost publishes the complete `openpost-cli` Agent Skill as a deterministic
 archive. The Agent Skills index uses the current draft schema and includes the
 archive's SHA-256 digest. The build regenerates both files from
-`skills/openpost-cli`, so a skill change cannot leave a stale digest. The ARD
+`.agents/skills/openpost-cli`, so a skill change cannot leave a stale digest. The ARD
 manifest points to that archive, the OpenAPI document, and the MCP Server Card.
 
 Authentication metadata stays on `app.openpo.st`, the origin that protects the
@@ -122,7 +113,7 @@ This content covers public product and operating information only. Do not add au
 
 1. Update behavior, generated contracts, tests, and public docs together.
 2. Run `bun run doctor` before broad or release work.
-3. Run scoped root checks while editing, then `bun run verify`.
+3. Run scoped root checks while editing. Use `bun run verify` when you need local production builds.
 4. For visible changes, run the related app, docs, or marketing browser suite at desktop and phone widths.
-5. Before a public campaign, complete the [Launch Verification Matrix](https://openpo.st/docs/self-hosting/maintenance) for each account and format.
+5. Before a public campaign, complete the [provider launch checks](../reference/operations/provider-launch-matrix.md) for each account and format.
 6. For a production release, follow [Releases and Versioning](releases.md) and verify the workflow, release, deployed revision, and public readiness.

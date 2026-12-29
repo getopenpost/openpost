@@ -7,8 +7,8 @@ full: true
 
 <BeforeYouStart>
 
-- A developer token from **Settings → You → Developer access**, or a signed-in CLI profile
-- Access to the workspace you want to automate
+- A signed-in CLI profile or a token from **Settings → You → Developer access**
+- Workspace access
 
 </BeforeYouStart>
 
@@ -19,13 +19,13 @@ full: true
     href="/automate/sdk"
     icon="Braces"
     title="TypeScript SDK"
-    description="Use JavaScript or TypeScript on Node.js, Bun, or Cloudflare Workers."
+    description="JavaScript or TypeScript on Node.js, Bun or Cloudflare Workers."
   />
   <Card
     href="/automate/api"
     icon="Globe"
     title="HTTP API"
-    description="Send requests in any language, even for operations the SDK lacks."
+    description="All operations in any language."
   />
   <Card
     href="/automate/cli"
@@ -37,30 +37,25 @@ full: true
     href="/automate/n8n"
     icon="Boxes"
     title="n8n workflows"
-    description="Start a visual workflow with an n8n timer or webhook."
+    description="Visual workflows with timers or webhooks."
   />
 </Cards>
 
-All four use the app's workspace permissions and publishing jobs.
+All four respect workspace permissions.
 
 ## Your first integration
 
 <Steps>
-  <Step title="List your workspaces.">
-    Check that the response includes your workspace and copy its ID.
-  </Step>
-  <Step title="Create an unpublished draft.">
-    Open **Posts → Drafts** and check the text and accounts.
-  </Step>
+  <Step title="List workspaces and copy your workspace ID." />
+  <Step title="Create a draft.">Check its text and accounts in **Posts → Drafts**.</Step>
   <Step title="Schedule or publish, then check each destination.">
-    Publishing runs in the background. A successful request alone does not confirm delivery.
+    Publishing runs in the background. An accepted request alone cannot confirm delivery.
   </Step>
 </Steps>
 
 <Callout type="warning" title="Prevent duplicate posts">
-  Read the retry rules for [the SDK](/automate/sdk/reliability), [the HTTP
-  API](/automate/api/reliability), or [n8n](/automate/n8n/reliability). Check whether the first
-  write succeeded before retrying.
+  Check whether the first write succeeded before retrying with [the SDK](/automate/sdk/reliability),
+  [the HTTP API](/automate/api/reliability) or [n8n](/automate/n8n/reliability).
 </Callout>
 
 ## More ways to build
@@ -70,7 +65,7 @@ All four use the app's workspace permissions and publishing jobs.
     href="/api-reference"
     icon="FileCode"
     title="API reference"
-    description="Every HTTP operation, with its request and response."
+    description="HTTP requests and responses."
   />
   <Card
     href="/workflows"

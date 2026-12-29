@@ -1,8 +1,6 @@
 # Contributing
 
-This page is for contributors preparing a change to OpenPost.
-
-Start with the [development setup](setup.md), then run the smallest relevant root gates while working and `bun run verify` before a pull request.
+Start with [development setup](setup.md), then run the [checks for your change](testing.md). Use `bun run preflight` for a broad check and `bun run verify` when a high-risk change needs local production builds.
 
 ## Project rules
 
@@ -10,8 +8,8 @@ Start with the [development setup](setup.md), then run the smallest relevant roo
 - Keep provider API behavior in `apps/server/internal/platform/` and preserve the shared adapter contract.
 - Regenerate OpenAPI, TypeScript, CLI, and translation artifacts from their sources instead of editing generated files.
 - Preserve the static SvelteKit build embedded in the Go binary.
-- Add notable behavior, configuration, compatibility, migration, and operator changes to `CHANGELOG.md` under `Unreleased`. It is the canonical source for the public changelog and release notes.
-- Use the shared Shadcn-svelte form primitives in both the app and marketing site. `bun run check -- ui-consistency` rejects visible native form controls outside the shared implementations.
+- Document notable behavior, configuration, compatibility, migration and operator changes in a [changelog fragment](../changes/README.md). Release notes combine fragments with `Unreleased` in `CHANGELOG.md`.
+- Use the shared `@openpost/ui` form primitives in both the app and marketing site. `bun run check -- ui-consistency` rejects visible native form controls outside the shared implementations.
 - Never commit credentials, provider tokens, local dotenv files, or production data.
 
 Repository-specific architecture and agent guidance live in [`AGENTS.md`](https://github.com/getopenpost/openpost/blob/main/AGENTS.md). The [contributor guide](https://github.com/getopenpost/openpost/blob/main/.github/CONTRIBUTING.md) contains the short setup and pull-request checklist.

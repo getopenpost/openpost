@@ -8,6 +8,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { ThemeFontFace } from '@openpost/ui/themes/contracts';
 	import type { ThemeFileFont } from '@openpost/ui/themes/transfer';
+	import { BUNDLED_THEME_FONTS, BUNDLED_THEME_FONT_IDS } from '@openpost/ui/themes/bundled-fonts';
 	import { draft } from '#lib/theme/draft.svelte.ts';
 	import { guessFont, readFontFile, type FontFileGuess } from './font-files.ts';
 	import { weightName } from './weights.ts';
@@ -27,29 +28,56 @@
 	let problem = $state('');
 	let input = $state<HTMLInputElement | null>(null);
 
+	let session = 0;
+	let pending = $state(0);
+
+	function reset() {
+		session++;
+		pending = 0;
+		chosen = [];
+		family = '';
+		licensed = false;
+		problem = '';
+	}
+
 	const upright = $derived(chosen.some(({ style }) => style === 'normal'));
 
 	async function read(files: FileList | null | undefined) {
+		const current = session;
+		const batch = Array.from(files ?? []);
+		if (input) input.value = '';
 		problem = '';
-		for (const file of files ?? []) {
+		pending++;
+		for (const file of batch) {
 			try {
 				const data = await readFontFile(file);
+				if (current !== session) return;
 				const guess = guessFont(file.name);
 				chosen = [
 					...chosen.filter(({ name }) => name !== file.name),
 					{ ...guess, name: file.name, data }
 				];
-				family ||= guess.family;
+				family ||= guess.family.slice(0, 80);
 			} catch (error) {
+				if (current !== session) return;
 				problem = error instanceof Error ? error.message : 'This font could not be read.';
 			}
 		}
-		if (input) input.value = '';
+		pending--;
 	}
 
 	function add(event: SubmitEvent) {
 		event.preventDefault();
+		if (pending || !upright || !licensed) return;
 		const name = family.trim();
+		if (!/^[a-zA-Z0-9 _.,:'-]{1,80}$/.test(name)) {
+			problem = 'Use a font name with Latin letters, numbers or spaces.';
+			return;
+		}
+		if (BUNDLED_THEME_FONT_IDS.some((id) => BUNDLED_THEME_FONTS[id].family === name)) {
+			problem = 'That name belongs to a built-in font. Choose another name.';
+			return;
+		}
 		const faces: ThemeFontFace[] = [];
 		const files: ThemeFileFont[] = [];
 		for (const { weights, style, data } of chosen)
@@ -74,19 +102,17 @@
 		const theme = { ...draft.theme, fonts: [...others, ...faces] };
 		draft.addFonts(applyThemeFonts(theme, { heading: name, body: name }), files);
 		open = false;
-		chosen = [];
-		family = '';
-		licensed = false;
+		reset();
 	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open onOpenChange={reset}>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>Add your own font</Dialog.Title>
-			<Dialog.Description
-				>Choose WOFF2 files, up to 2 MB each. Add bold and italic together.</Dialog.Description
-			>
+			<Dialog.Description>
+				Choose WOFF2 files, up to 2 MB each. Add bold and italic together.
+			</Dialog.Description>
 		</Dialog.Header>
 		<form class="flex flex-col gap-4" onsubmit={add}>
 			<input
@@ -97,9 +123,11 @@
 				hidden
 				onchange={(event) => read(event.currentTarget.files)}
 			/>
-			<button
+			<Button
+				variant="ghost"
+				multiline
 				type="button"
-				class="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border px-4 py-6 text-sm hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				class="flex-col rounded-lg border-dashed border-border px-4 py-6 hover:border-foreground/40"
 				onclick={() => input?.click()}
 				ondragover={(event) => event.preventDefault()}
 				ondrop={(event) => {
@@ -109,24 +137,25 @@
 			>
 				<ThemeIcon role="upload" class="size-4 text-muted-foreground" />
 				Choose or drop files
-			</button>
+			</Button>
 			{#if chosen.length > 0}
 				<ul class="flex flex-col gap-1 text-sm">
 					{#each chosen as file (file.name)}
 						<li class="flex items-center gap-2">
 							<span class="min-w-0 flex-1 truncate">{file.name}</span>
-							<span class="shrink-0 text-xs text-muted-foreground"
-								>{file.weights.length > 1
+							<span class="shrink-0 text-xs text-muted-foreground">
+								{file.weights.length > 1
 									? 'All weights'
-									: weightName(file.weights[0]!)}{file.style === 'italic' ? ' italic' : ''}</span
-							>
+									: weightName(file.weights[0]!)}{file.style === 'italic' ? ' italic' : ''}
+							</span>
 							<Button
 								variant="ghost"
 								size="icon-xs"
 								aria-label="Remove {file.name}"
 								onclick={() => (chosen = chosen.filter((other) => other !== file))}
-								><ThemeIcon role="close" /></Button
 							>
+								<ThemeIcon role="close" />
+							</Button>
 						</li>
 					{/each}
 				</ul>
@@ -140,13 +169,15 @@
 				</label>
 			{/if}
 			{#if problem || (chosen.length > 0 && !upright)}
-				<p class="text-sm text-destructive" role="alert">
+				<p class="text-sm wrap-anywhere text-destructive" role="alert">
 					{problem || 'Add an upright file too. Italic cannot stand alone.'}
 				</p>
 			{/if}
 			<Dialog.Footer>
 				<Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-				<Button type="submit" disabled={!upright || !family.trim() || !licensed}>Add font</Button>
+				<Button type="submit" disabled={pending > 0 || !upright || !family.trim() || !licensed}>
+					Add font
+				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

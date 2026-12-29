@@ -7,6 +7,12 @@ test.each([
 	['openpost.example.com', 'https://openpost.example.com'],
 	[' https://openpost.example.com:8443/settings?tab=theme ', 'https://openpost.example.com:8443'],
 	['localhost:8080', 'http://localhost:8080'],
+	['localhost.example.org', 'https://localhost.example.org'],
+	['127.0.0.1:8080', 'http://127.0.0.1:8080'],
+	['https://openpost.example.com@wrong.example', undefined],
+	['https:/missing-slash.example', undefined],
+	['//missing-protocol.example', undefined],
+	['mailto:person@example.com', undefined],
 	['javascript:alert(1)', undefined],
 	['ftp://example.com', undefined],
 	['', undefined]

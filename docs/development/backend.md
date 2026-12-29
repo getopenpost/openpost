@@ -1,26 +1,21 @@
 # Backend
 
-The backend uses Echo for HTTP handling, Huma for OpenAPI generation, and Bun ORM for database access. PostgreSQL is the only supported database; set `OPENPOST_DATABASE_URL`.
+The Go server in `apps/server` uses Echo for HTTP, Huma for OpenAPI and Bun ORM for persistence. PostgreSQL is the only supported database. Wire dependencies in `cmd/openpost/main.go`. Handlers validate requests, services enforce product rules and `internal/platform/` owns provider API calls.
 
-This page is for contributors changing server code, storage behavior, or HTTP boundaries.
+## Schema and upgrades
 
-## Layering
+Set `OPENPOST_DATABASE_URL` for a standalone binary. The official image starts PostgreSQL 17 under `/data/postgres` when the URL is unset. Run `migrate` once before starting separate Hosted `web` and `worker` processes. Self-hosted `all` migrates on startup.
 
-- Handlers
-- Services
-- Database/models
+Add an ordered SQL file to [the schema directory](../../apps/server/internal/database/schema/) for each change. Each file runs once in its own transaction. Keep shipped files immutable and allow the previous release to run on the new schema during rollout and rollback.
 
-## Expectations
-
-- Platform logic must stay inside `internal/platform/`
-- Prefer Bun ORM over raw SQL for normal queries
-- Use dependency injection patterns from `main.go`
+- Fresh installations start with [the v7.43.2 baseline](../../apps/server/internal/database/schema/0001_v7_baseline.sql). Older v7 migration numbers in feature guides refer to that history.
+- [The v7 catch-up migration](../../apps/server/internal/database/schema/0003_v7_catch_up.sql) applies missing v7 changes to existing PostgreSQL databases. The SQLite importer copies v7 data into the baseline and applies missing data changes. See [Upgrade to v8](https://openpo.st/docs/self-hosting/upgrade-to-v8) for supported versions and backups.
 
 ## Database reads
 
-- Bun writes argument values into the SQL text, so every value makes a new statement. `database.Open` therefore runs Bun queries unprepared; preparing them cost a round trip and never paid back.
+- Prefer Bun ORM for ordinary queries. Bun writes values into the SQL text, so `database.Open` runs those queries unprepared to avoid preparing a different statement for each set of values.
 - A fixed statement that runs on nearly every request (session, membership, plan checks) goes through `database.QueryPrepared`, `ScanPrepared` or `SelectPrepared` with `$1` parameters. Use Bun for everything else.
-- PgBouncer in transaction mode cannot keep prepared statements. `default_query_exec_mode=exec` or `statement_cache_capacity=0` in the database URL turns them off everywhere.
+- If a connection pool cannot preserve prepared statements, set `default_query_exec_mode=exec` or `statement_cache_capacity=0` in the database URL to disable them.
 - Round trips cost more than most queries here. Load a list's related rows in one query per table, never one per row, and join facts that a request always needs together.
 - Sweeps read each account once and write only what changed. A sweep that rewrites unchanged rows costs WAL and vacuum on every pass.
 - Authorization is never cached. Make the check cheap instead.

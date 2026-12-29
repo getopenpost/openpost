@@ -74,8 +74,8 @@ function titleScore(title: string, terms: readonly string[]) {
 }
 
 /** A heading, or the summary above the first heading, that has every word. */
-function leadMatches(snippets: readonly SearchResult[], terms: readonly string[]) {
-  return snippets.some(
+function matchingLead<T extends SearchResult>(snippets: readonly T[], terms: readonly string[]) {
+  return snippets.find(
     ({ type, url, content }) =>
       (type === "heading" || !url.includes("#")) && matchCount(content, terms) === terms.length,
   );
@@ -103,7 +103,11 @@ export function rankSearchResults<T extends SearchResult>(
   for (const group of groups) {
     if (!tag) group.score += demotion(group.page.url);
     group.score -= titleScore(group.page.content, terms);
-    if (terms.length > 0 && leadMatches(group.snippets, terms)) group.score -= LEAD_MATCH;
+    const lead = terms.length > 0 && matchingLead(group.snippets, terms);
+    if (lead) {
+      group.score -= LEAD_MATCH;
+      if (group.page.type === "page") group.snippets = [lead];
+    }
   }
   return groups
     .map((group, index) => ({ ...group, index }))

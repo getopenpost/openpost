@@ -58,8 +58,9 @@ reduced-motion stills and their optimized WebP versions as well:
 timeout 600 bun run capture:product-screenshots
 ```
 
-That command also updates the shared public asset copies. Inspect the generated
-stills alongside the demos before committing them.
+That command also updates the shared public asset copies. Inspect the stills
+alongside the demos. Leave local screenshots uncommitted and use the
+[refresh workflow](screenshots.md#scheduled-drift-check) for the final stills.
 
 Keep the editor demos side by side where space allows and let them wrap on phones. Each demo uses one still-image
 source with only `(prefers-reduced-motion: reduce)`. GitHub rewrites color-scheme

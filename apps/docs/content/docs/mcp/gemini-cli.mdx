@@ -7,16 +7,13 @@ icon: gemini
 <BeforeYouStart>
 
 - Gemini CLI installed
-- An OpenPost account with access to the workspace you want to use
 
 </BeforeYouStart>
 
 ## Configure the server
 
 <Steps>
-  <Step title="Merge the server entry.">
-
-Add this to `~/.gemini/settings.json`:
+  <Step title="Configure Streamable HTTP.">
 
 ```json
 {
@@ -29,29 +26,22 @@ Add this to `~/.gemini/settings.json`:
 }
 ```
 
-Use `httpUrl` for Streamable HTTP. Gemini's `url` field selects SSE, which is a different transport.
+In `~/.gemini/settings.json`, use `httpUrl`. Gemini's `url` selects SSE.
 
   </Step>
-  <Step title="Authorize.">
-
-Restart Gemini CLI and run:
+  <Step title="Restart Gemini CLI and authorize OpenPost.">
 
 ```text
 /mcp auth openpost
 ```
 
-Complete the browser consent.
+Approve access in your browser, then ask Gemini to list your workspace's connected accounts.
 
-  </Step>
-  <Step title="Check the connection.">
-    Ask, "List my OpenPost workspaces," then name your workspace and request its connected accounts.
   </Step>
 </Steps>
 
 ## If it does not connect
 
-**The login expired.** Run `/mcp auth openpost` again.
+Run `/mcp auth openpost` again if access expires. The browser callback must reach the Gemini CLI host. For remote shells or private instances, try the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance).
 
-**The browser callback fails.** The callback must reach the machine running Gemini CLI. For a remote shell or private instance, consider the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance).
-
-See [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/) for authentication and transport settings.
+See [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/).

@@ -4,40 +4,41 @@ description: Find a post, a reply, a note, a link or a picture from a few words 
 icon: Search
 ---
 
-Press `⌘K` (`Ctrl+K` on Windows and Linux) or choose **Search or jump to** in the sidebar. On a phone, tap the magnifying glass beside the bell. Type two letters or more. Commands come first, then what your workspace holds:
+Choose **Search or jump to…** in the sidebar. Keyboard shortcuts are `⌘K` on Mac and `Ctrl+K` on Windows and Linux. On phones, tap the magnifying glass beside the bell.
 
-- **Posts**, with their thread parts and the text each network got.
-- **Replies and messages**, by what someone wrote or by their name.
-- **Notes**, with saved sources and the draft you wrote from them.
-- **Links**, by title, campaign, tag, address or destination.
-- **Media**, by name, description or tag.
-- **Accounts**, by name or handle.
+Recent results opened in this tab appear first. Type at least two letters for commands followed by workspace matches.
 
-Choose a result to open it where the words are. They stay marked until you press a key or scroll. Before you type, the list shows what you opened last from a search in this tab.
+- **Posts** include thread parts and network versions.
+- **Replies and messages** match names or text.
+- **Notes** include saved sources and resulting drafts.
+- **Links** match titles, campaigns, tags, addresses or destinations.
+- **Media** matches names, descriptions or tags.
+- **Accounts** match names or handles.
+
+Open a result to jump to the match. Highlights stay until you scroll or press a key.
 
 ## Type less
 
-- You can stop halfway through a word. `caf` finds "café".
-- Accents and capitals do not matter.
-- Every word has to be there. Put words in quotes to keep them together: `"spring launch"`.
-- Put a minus in front of a word to leave it out: `launch -draft`.
-- If nothing matches, OpenPost shows close spellings and says so.
+- Prefixes work regardless of case or accents. `caf` finds "café".
+- Every word must match. Quote exact phrases like `"spring launch"`.
+- Exclude words with a minus sign, like `launch -draft`.
+- If nothing matches, OpenPost labels close spellings.
 
 ## See everything that matches
 
-Choose **See all results** at the end of the list. Pick one kind of result, a network or a period, and sort by **Best match** or **Newest**. The address keeps your search, so you can bookmark it or send it to a teammate.
+Choose **See all results** below the list. Filter by kind, network or period. Sort by **Best match** or **Newest**. Bookmark or share the search URL with teammates.
 
-With a keyboard, press <Kbd>↓</Kbd> to go from the search field through the results, <Kbd>Enter</Kbd> to open one and <Kbd>/</Kbd> to go back to the field.
+Press <Kbd>↓</Kbd> to browse results, <Kbd>Enter</Kbd> to open one and <Kbd>/</Kbd> to return to search.
 
 ## Use an old post again
 
-A published post shows its best number. Open its menu on the results page to:
+Published results show each post's best metric. Both menu actions reuse its accounts.
 
-- **Write a follow-up.** Opens the post builder with the old post as its starting point, for the same accounts. It needs [writing help](/self-hosting/ai).
-- **Post again.** Opens a new draft with the same words, pictures and accounts. Nothing is published until you schedule it.
+- **Write a follow-up** starts the post builder with the original post. Requires [writing help](/self-hosting/ai).
+- **Post again** copies text and images into a draft. Schedule it to publish.
 
 ## Who finds what
 
-Search shows only what you can already open in this workspace. Notes need permission to edit. A client who only reviews posts does not have this search.
+Search respects workspace permissions. Notes require edit access. Review-only clients can't search.
 
-You can also search from the [command line](/automate/cli/reference) with `openpost search`, or through an agent with [`search_workspace`](/mcp/mcp-guide/tool-reference#search_workspace).
+Use [`openpost search`](/automate/cli/reference) from the command line or [`search_workspace`](/mcp/mcp-guide/tool-reference#search_workspace) through an agent.

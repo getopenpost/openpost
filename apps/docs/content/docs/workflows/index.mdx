@@ -16,8 +16,8 @@ full: true
 
 <BeforeYouStart>
 
-- A workspace with at least one connected account
-- Permission to edit the workspace, plus admin access to activate a workflow
+- A workspace with a connected account
+- Edit access to build, admin access to activate
 
 </BeforeYouStart>
 
@@ -27,22 +27,22 @@ full: true
   <Card
     href="/workflows/first-workflow"
     title="Draft a release announcement"
-    description="Use the GitHub release template to create a draft for review."
+    description="Send a GitHub release draft for review."
   />
   <Card
     href="/workflows/triggers"
     title="Choose a trigger"
-    description="A release, a feed item, a timer, or a post event."
+    description="Releases, feed items, timers or post events."
   />
   <Card
     href="/workflows/testing"
     title="Test a workflow"
-    description="Preview with sample data or test a node with a real request."
+    description="Preview sample data or test a live request."
   />
   <Card
     href="/workflows/review-and-schedule"
     title="Review and schedule"
-    description="Approve posts before they go out."
+    description="Approve posts before publishing."
   />
 </Journey>
 
@@ -52,14 +52,14 @@ full: true
   <FeatureTile
     href="/workflows/editor"
     icon="Workflow"
-    title="Build on the canvas"
+    title="Canvas"
     description="Add, connect, and arrange steps."
   />
   <FeatureTile
     href="/workflows/variables"
     icon="Variable"
     title="Variables"
-    description="Pass one step's output to the next."
+    description="Pass outputs between steps."
   />
   <FeatureTile
     href="/workflows/ai"
@@ -71,7 +71,7 @@ full: true
     href="/workflows/connections"
     icon="Plug"
     title="Connections"
-    description="Call other APIs with saved keys."
+    description="Call APIs with saved keys."
   />
   <FeatureTile
     href="/workflows/runs"
@@ -83,7 +83,7 @@ full: true
     href="/workflows/reposts"
     mark="/docs/assets/brand/features/repost.svg"
     title="Reposts"
-    description="Repost after a delay or when a post meets a goal."
+    description="Set delays or engagement goals."
   />
 </FeatureTiles>
 
@@ -93,17 +93,17 @@ full: true
   <Card
     href="/workflows/examples/feed-digest"
     title="Weekly feed digest"
-    description="Collect a week of articles into one post."
+    description="Combine articles in one post."
   />
   <Card
     href="/workflows/examples/relevant-releases"
     title="Share only relevant releases"
-    description="Use AI to check releases against your criteria."
+    description="Check criteria with AI."
   />
   <Card
     href="/workflows/examples/api-to-post"
     title="API response to post"
-    description="Choose which response fields to include in a draft."
+    description="Draft from selected fields."
   />
   <Card
     href="/workflows/examples/comment-playbook"
@@ -112,4 +112,4 @@ full: true
   />
 </Cards>
 
-To automate from outside OpenPost, use the [SDK, API, CLI, or n8n](/automate).
+[Automate externally with the SDK, API, CLI or n8n](/automate).

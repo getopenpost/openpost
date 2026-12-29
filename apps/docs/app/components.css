@@ -577,7 +577,7 @@
 
 /* Feature tiles: compact, mark beside the text. */
 .op-feature-tiles {
-  grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
   gap: 0.6rem;
 }
 .op-feature-tiles .op-card {

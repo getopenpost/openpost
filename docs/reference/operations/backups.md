@@ -1,6 +1,6 @@
 # Backups
 
-This page is for Hosted service and self-hosted operators planning backup and restore work.
+Back up the database, media and secrets together. Restore them in isolation before relying on a backup.
 
 ## Hosted service boundary
 
@@ -65,11 +65,15 @@ docker compose stop openpost
 
 ### Database and media
 
-Archive the whole `/data` folder (or the `openpost_data` volume) with your usual tool, for example:
+The default Compose file mounts the named volume `openpost_data` at `/data`. With OpenPost stopped, use the image's `tar` to archive that volume, including generated secrets. The one-off container mounts the same volume without starting PostgreSQL.
 
 ```bash
-tar -czf openpost-data-$(date +%Y%m%d).tar.gz data/
+umask 077
+docker compose run --rm --no-deps -T --entrypoint tar openpost \
+  -czf - -C / data > "openpost-data-$(date +%Y%m%d).tar.gz"
 ```
+
+If you bind-mounted `./data` instead, you can archive it directly with `tar -czf openpost-data-$(date +%Y%m%d).tar.gz data/`.
 
 ### Secrets
 
@@ -108,7 +112,7 @@ sudo systemctl start openpost
 ## External Postgres deployments
 
 For external Postgres, including hosted or cloud-mode deployments, back up Postgres with the database tools
-provided by your host. A plain `pg_dump` is portable and easy to restore:
+provided by your host. Use a custom-format dump for `pg_restore`.
 
 ```bash
 pg_dump "$OPENPOST_DATABASE_URL" \
@@ -190,14 +194,14 @@ dropped after validation. Non-sensitive machine-readable evidence is stored on t
 
 ### Example restore
 
-For a `/data` archive, stop the container, extract the archive into an empty folder or volume, put the original `.env` back, and start the container:
+Stop OpenPost with `docker compose stop openpost`. Restore into a fresh Compose project with an empty volume, using the original Compose file and matching image. For a bind mount, replace the `docker compose run` step with `tar -xzf openpost-data-20260518.tar.gz` in the directory containing the empty `data/` folder. Start OpenPost only after extraction succeeds.
 
 ```bash
-docker compose stop openpost
-tar -xzf openpost-data-20260518.tar.gz
 cp openpost-env-backup-20260518 .env
 chmod 600 .env
-docker compose up -d openpost
+docker compose run --rm --no-deps -T --entrypoint tar openpost \
+  -xzf - -C / < openpost-data-20260518.tar.gz &&
+  docker compose up -d openpost
 ```
 
 For an external Postgres, create an empty PostgreSQL 17 database, run `pg_restore --dbname "$NEW_DATABASE_URL" openpost-postgres-20260518.dump`, restore the media directory and `.env`, then start OpenPost.

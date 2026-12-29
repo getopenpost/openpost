@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PostEditor from '@openpost/ui/components/post-editor.svelte';
+	import PostEditor from '@openpost/ui/components/post-editor';
 	import type { MentionCandidate, PostTextValue } from '@openpost/platform-text/mentions';
 
 	const people: MentionCandidate[] = ['Tile Press', 'Ticket Office', 'Tiny Bindery'].map(

@@ -11,6 +11,12 @@ test("endpoint documents preserve shared and recursive schemas without shipping 
     paths: {
       "/people/{id}": {
         parameters: [{ $ref: "#/components/parameters/id" }],
+        patch: {
+          requestBody: {
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Update" } } },
+          },
+          responses: { "204": { description: "Updated" } },
+        },
         get: {
           responses: {
             "200": {
@@ -33,6 +39,7 @@ test("endpoint documents preserve shared and recursive schemas without shipping 
             manager: { $ref: "#/components/schemas/Person" },
           },
         },
+        Update: { type: "object", properties: { age: { type: "integer" } } },
         Unrelated: { type: "object", properties: { large: { type: "string" } } },
       },
     },
@@ -47,6 +54,9 @@ test("endpoint documents preserve shared and recursive schemas without shipping 
   expect(serialized.security).toEqual([{ bearer: [] }]);
   expect(serialized.components.securitySchemes.bearer.scheme).toBe("bearer");
   expect(serialized.components.schemas.Unrelated).toBeUndefined();
+  expect(serialized.paths["/people/{id}"].patch).toBeUndefined();
+  expect(serialized.components.schemas.Update).toBeUndefined();
+  expect(contract.paths?.["/people/{id}"]?.patch).toBeDefined();
   expect(serialized.paths["/unrelated"]).toBeUndefined();
   expect(contract.paths?.["/unrelated"]).toBeDefined();
 });

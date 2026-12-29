@@ -1,31 +1,13 @@
 import { defaultTheme } from '@openpost/ui/themes/builtins/default';
 import type { ThemeManifest } from '@openpost/ui/themes/contracts';
 import { themeSchemeIsReadable } from '@openpost/ui/themes/builder';
-import {
-	readThemeFile,
-	writeThemeFile,
-	type ThemeFile,
-	type ThemeFileFont
-} from '@openpost/ui/themes/transfer';
+import { writeThemeFile, type ThemeFile, type ThemeFileFont } from '@openpost/ui/themes/transfer';
+
+import { readShelf } from './shelf.ts';
+import type { ThemeHome } from './links.ts';
 
 const KEY = 'openpost-ui-theme';
 const STEPS = 100;
-
-/** The workspace theme being edited, when OpenPost sent it here. */
-export interface ThemeHome {
-	origin: string;
-	themeID: string;
-}
-
-interface Kept {
-	file: string;
-	start: string;
-	home?: ThemeHome;
-}
-interface Shelf {
-	open: number;
-	themes: Kept[];
-}
 
 const firstTheme: ThemeManifest = {
 	...defaultTheme,
@@ -51,16 +33,16 @@ interface Drag {
 }
 
 /** One of the themes someone keeps here. */
-interface Work {
+interface Work extends ThemeFile {
 	/** Tells themes apart while the site is open. */
 	key: string;
-	theme: ThemeManifest;
 	/** What Start over returns to. */
 	start: ThemeManifest;
 	home?: ThemeHome;
 }
 
-const begun = (theme: ThemeManifest, home?: ThemeHome): Work => ({
+const begun = (theme: ThemeManifest, home?: ThemeHome, fonts: ThemeFileFont[] = []): Work => ({
+	fonts,
 	key: crypto.randomUUID(),
 	theme,
 	start: theme,
@@ -72,15 +54,15 @@ const begun = (theme: ThemeManifest, home?: ThemeHome): Work => ({
  * and every reader sees a finished theme.
  */
 class ThemeDraft {
-	/** Files for the fonts someone added themselves. */
-	fonts = $state.raw<ThemeFileFont[]>([]);
-
 	#themes = $state.raw<Work[]>([begun(firstTheme)]);
 	#at = $state(0);
 	#work = $derived(this.#themes[this.#at]!);
 	#past = $state.raw<Work[]>([]);
 	#future = $state.raw<Work[]>([]);
 	#drag: Drag | undefined;
+
+	/** Files for the fonts someone added themselves. */
+	fonts = $derived(this.#work.fonts);
 
 	theme = $derived(this.#work.theme);
 	key = $derived(this.#work.key);
@@ -128,6 +110,7 @@ class ThemeDraft {
 		if (!previous) return;
 		this.#future = [...this.#future, this.#work];
 		this.#past = this.#past.slice(0, -1);
+		this.drop();
 		this.#put(previous);
 	}
 
@@ -136,6 +119,7 @@ class ThemeDraft {
 		if (!next) return;
 		this.#past = [...this.#past, this.#work];
 		this.#future = this.#future.slice(0, -1);
+		this.drop();
 		this.#put(next);
 	}
 
@@ -145,13 +129,12 @@ class ThemeDraft {
 
 	/** Adds a theme and opens it. One that came from the same place before is brought up to date. */
 	open(file: ThemeFile, home?: ThemeHome): void {
-		this.fonts = [...this.fonts, ...file.fonts];
 		const known = this.#themes.find(
 			(work) => home && work.home?.themeID === home.themeID && work.home.origin === home.origin
 		);
-		if (!known) return this.#add(begun(file.theme, home));
+		if (!known) return this.#add(begun(file.theme, home, file.fonts));
 		this.choose(known.key);
-		this.#step({ ...known, theme: file.theme, start: file.theme });
+		this.#step({ ...known, ...file, start: file.theme });
 	}
 
 	choose(key: string): void {
@@ -164,7 +147,9 @@ class ThemeDraft {
 	}
 
 	duplicate(): void {
-		this.#add(begun({ ...this.theme, name: this.#freeName(this.theme.name) }));
+		this.#add(
+			begun({ ...this.theme, name: this.#freeName(this.theme.name) }, undefined, this.file().fonts)
+		);
 	}
 
 	/** Takes the open theme away and hands back what returns it. The last one stays. */
@@ -175,15 +160,11 @@ class ThemeDraft {
 	}
 
 	addFonts(theme: ThemeManifest, fonts: ThemeFileFont[]): void {
-		this.fonts = [...this.fonts, ...fonts];
-		this.change(theme);
+		if (isReadable(theme)) this.#step({ ...this.#work, theme, fonts: [...this.fonts, ...fonts] });
 	}
 
 	file(): ThemeFile {
-		return this.#withFonts(this.theme);
-	}
-
-	#withFonts(theme: ThemeManifest): ThemeFile {
+		const theme = this.theme;
 		const used = new Set(theme.fonts.map(({ id }) => id));
 		return { theme, fonts: this.fonts.filter(({ id }) => used.has(id)) };
 	}
@@ -193,7 +174,14 @@ class ThemeDraft {
 		const stem = name.replace(/ \d+$/, '');
 		const taken = new Set(this.#themes.map(({ theme }) => theme.name));
 		let next = stem;
-		for (let count = 2; taken.has(next); count += 1) next = `${stem} ${count}`;
+		for (let count = 2; taken.has(next); count += 1) {
+			const suffix = ` ${count}`;
+			next =
+				[...stem]
+					.slice(0, 80 - suffix.length)
+					.join('')
+					.trimEnd() + suffix;
+		}
 		return next;
 	}
 
@@ -215,11 +203,14 @@ class ThemeDraft {
 	}
 
 	keep(): void {
-		const kept: Shelf = {
+		const kept = {
 			open: this.#at,
-			themes: this.#themes.map(({ theme, start, home }) => ({
-				file: writeThemeFile(this.#withFonts(theme)),
-				start: writeThemeFile({ theme: start, fonts: [] }),
+			themes: this.#themes.map(({ theme, start, home, fonts }) => ({
+				file: writeThemeFile({ theme, fonts }),
+				start: writeThemeFile({
+					theme: start,
+					fonts: fonts.filter((font) => !theme.fonts.some((face) => face.id === font.id))
+				}),
 				home
 			}))
 		};
@@ -232,23 +223,14 @@ class ThemeDraft {
 
 	restore(): void {
 		try {
-			// SAFETY: Only this class writes this key, and every theme in it is read through `readThemeFile`.
-			const kept = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Shelf | Kept | null;
-			if (!kept) return;
-			// The site's first version kept a single theme.
-			const { open, themes } = 'themes' in kept ? kept : { open: 0, themes: [kept] };
-			const files = themes.map(({ file }) => readThemeFile(file));
-			this.fonts = files.flatMap(({ fonts }) => fonts);
-			this.#turn(
-				themes.map(({ start, home }, index) => ({
-					...begun(files[index]!.theme, home),
-					start: readThemeFile(start).theme
-				})),
-				open
-			);
+			const { open, themes } = readShelf(localStorage.getItem(KEY) ?? 'null');
+			if (themes.length)
+				this.#turn(
+					themes.map((work) => ({ ...work, key: crypto.randomUUID() })),
+					open
+				);
 		} catch {
-			// A theme an older version of this site kept, and this one cannot read.
-			localStorage.removeItem(KEY);
+			// Storage may be unavailable in this tab.
 		}
 	}
 

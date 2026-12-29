@@ -32,7 +32,7 @@ warning or badge.
 
 Cloud deployments keep production provider identity and public-claim rules at all times. They enforce missing approval, runtime-control, local-test, live-test, and recorded OAuth-scope evidence as operational blockers only when `OPENPOST_PROVIDER_CERTIFICATION_ENFORCED=true`. The flag defaults to `false` so an evidence rollout cannot disable configured providers or migrated active accounts. Explicit provider disables, missing configuration, revoked or invalid grants, and provider policy restrictions still block operations.
 
-Inspect the running server with:
+Select a workspace with `openpost workspace use <name-or-id>` or pass `--workspace` when checking readiness.
 
 ```sh
 openpost provider readiness
@@ -72,8 +72,7 @@ provider app, account, format, or policy mode is currently live-certified.
 
 ## Recording certification evidence
 
-Migration 077 creates immutable approval-review, certification-run,
-certification-check, and runtime-control ledgers. The database rejects updates
+The PostgreSQL baseline in `apps/server/internal/database/schema/0001_v7_baseline.sql` defines the approval-review, certification-run, certification-check and runtime-control ledgers. The database rejects updates
 and deletes. Records contain normalized outcomes and
 one-way fingerprints only; never store a token, raw provider response, provider
 URL, account ID, or operator identity in this ledger.

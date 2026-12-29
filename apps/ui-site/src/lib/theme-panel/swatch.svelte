@@ -38,10 +38,8 @@
 		if (waiting === undefined) return;
 		const asked = waiting;
 		waiting = undefined;
-		onchanged?.(
-			asked,
-			draft.drag(label, (from) => change(from, asked))
-		);
+		const taken = draft.drag(label, (from) => change(from, asked));
+		onchanged?.(asked, taken);
 	}
 
 	$effect(() => () => cancelAnimationFrame(frame));
@@ -70,8 +68,10 @@
 				class="grid size-full place-items-center rounded-sm border-[3px] text-sm/none font-semibold"
 				style:background={on}
 				style:color
-				style:border-color={border ? color : 'transparent'}>{border ? '' : 'A'}</span
+				style:border-color={border ? color : 'transparent'}
 			>
+				{border ? '' : 'A'}
+			</span>
 		</span>
 	{/if}
 </span>

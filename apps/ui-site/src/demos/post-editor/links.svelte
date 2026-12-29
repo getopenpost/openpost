@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PostEditor from '@openpost/ui/components/post-editor.svelte';
+	import PostEditor from '@openpost/ui/components/post-editor';
 	import type { PostTextValue } from '@openpost/platform-text/mentions';
 
 	let post = $state.raw<PostTextValue>({

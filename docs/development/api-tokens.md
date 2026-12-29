@@ -37,7 +37,7 @@ A workspace-bound token can use workspace-owned resources only in that exact wor
 
 If an organization requires SSO, its token policy can deny app tokens or require a one-workspace boundary. Creating a token for that workspace requires a current browser-session assurance from one of the organization's approved identity providers. The token inherits that provider and assurance time, cannot use organization-level resources, and is rejected after the configured assurance age.
 
-Migration 084 changes older organization-wide token policies to workspace-scoped mode. It does not auto-bind existing unbound credentials; those tokens can no longer access required-SSO resources. Revoke them and issue one assured token per required workspace, or choose the deny policy.
+The `scoped` token policy does not bind existing credentials to a workspace. Unbound tokens cannot access resources that require SSO. Revoke them and issue one assured token per required workspace, or choose `deny`.
 
 The browser CLI approval page lets the user choose a workspace or all workspaces. The backend verifies current membership before saving a bound approval. CLI and MCP approval endpoints require a signed-in browser session, so an existing bearer token cannot authorize a new credential. See the [CLI guide](https://openpo.st/docs/automate/cli) for the CLI device flow.
 

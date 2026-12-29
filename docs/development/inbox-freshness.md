@@ -46,12 +46,14 @@ A definite pre-send failure may be retried through the dedicated retry endpoint.
 
 ## Verify and operate
 
-Migrations 165 through 169 are additive. Run migration once before separate Hosted web and worker roles. Self-hosted `all` follows the existing automatic migration policy. Downgrading binaries requires stopping new Inbox workers and explicit paid subscriptions first; keep the additive tables and unreconciled provider-write/cost records.
+The [v7 baseline](backend.md#schema-and-upgrades) includes the Inbox tables and columns from v7 migrations 165 through 169. Before downgrading, stop new Inbox workers and explicit paid subscriptions. Keep the tables and any unreconciled provider writes and costs.
 
 The focused tests cover request replay, echo races, unread/archive behavior, stale reaction snapshots, credential revocation, foreground coalescing, queue separation, and PostgreSQL commit ordering. Run them in Devenv:
 
 ```sh
-devenv shell -- bash -c 'cd apps/server && go test ./internal/services/messaging ./internal/services/engagement ./internal/services/inboxchanges ./internal/services/providerinbox ./internal/services/oauth2messaging ./internal/queue ./internal/services/encryptionrotation'
+bun run test -- backend ./internal/services/messaging ./internal/services/engagement \
+  ./internal/services/inboxchanges ./internal/services/providerinbox \
+  ./internal/services/oauth2messaging ./internal/queue ./internal/services/encryptionrotation
 ```
 
-Set `OPENPOST_TEST_POSTGRES_URL` to a disposable local PostgreSQL database for tests that create isolated temporary schemas. Native screenshots use the maintained sample entry and flow in `apps/mobile/tests/screenshots/`; they prove rendering and interaction with sample data, not a live provider round trip. Mobile push notifications and encrypted XChat are outside this implementation.
+The [root test runner](testing.md) prepares PostgreSQL and isolates tests in separate databases. Native screenshots use the sample flow in `apps/mobile/tests/screenshots/`. They cover rendering and interaction with sample data. Live provider calls need separate verification. Mobile push notifications and encrypted XChat are outside this implementation.

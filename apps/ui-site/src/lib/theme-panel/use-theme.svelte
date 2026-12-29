@@ -24,6 +24,8 @@
 	let address = $state('');
 	let wrongAddress = $state(false);
 	let link = $state('');
+	let manual = $state('');
+	let attempt = 0;
 
 	const theme = $derived(draft.theme);
 	const home = $derived(draft.home);
@@ -33,12 +35,15 @@
 
 	$effect(() => {
 		if (!open) return;
+		wrongAddress = false;
 		server = ownServer();
 		changing = false;
 	});
 
 	// Ready before the click, so the browser does not take the new tab for a pop-up.
 	$effect(() => {
+		attempt++;
+		manual = '';
 		link = '';
 		if (!open || carriesFonts) return;
 		let current = true;
@@ -69,11 +74,19 @@
 	}
 
 	async function copy() {
+		const current = ++attempt;
+		let url = '';
 		try {
-			await navigator.clipboard.writeText(await shareLink(theme));
+			url = await shareLink(theme);
+			if (current !== attempt) return;
+			await navigator.clipboard.writeText(url);
+			if (current !== attempt) return;
+			manual = '';
 			toast.success('Link copied');
 		} catch {
-			toast.error('Your browser did not allow copying.');
+			if (current !== attempt) return;
+			if (url) manual = url;
+			else toast.error('Could not create a link. Download the theme instead.');
 		}
 	}
 
@@ -116,20 +129,37 @@
 				variant="outline"
 				href="{origin}/settings?tab=appearance"
 				target="_blank"
-				rel="noreferrer">Open settings<ThemeIcon role="external-link" /></Button
+				rel="noreferrer"
 			>
+				Open settings<ThemeIcon role="external-link" />
+			</Button>
 		{:else}
 			<Button
 				href={link || undefined}
 				disabled={!link}
 				target="_blank"
 				rel="noreferrer"
-				onclick={() => (open = false)}>Open {host}<ThemeIcon role="external-link" /></Button
+				class="max-w-full min-w-0"
+				onclick={() => (open = false)}
 			>
-			<div class="grid grid-cols-2 gap-2">
+				<span class="truncate">Open <bdi>{host}</bdi></span><ThemeIcon role="external-link" />
+			</Button>
+			<div class="flex flex-wrap gap-2 [&>button]:flex-1">
 				<Button variant="outline" onclick={copy}><ThemeIcon role="link" />Copy link</Button>
 				<Button variant="outline" onclick={download}><ThemeIcon role="download" />Download</Button>
 			</div>
+			{#if manual}
+				<div class="grid min-w-0 gap-1.5">
+					<Label for="manual-link">Copy this link manually</Label>
+					<Input
+						id="manual-link"
+						dir="ltr"
+						readonly
+						value={manual}
+						onfocus={(event) => event.currentTarget.select()}
+					/>
+				</div>
+			{/if}
 		{/if}
 
 		{#if !home}
@@ -159,10 +189,13 @@
 					size="sm"
 					class="justify-self-start px-0 text-muted-foreground"
 					onclick={() => {
-						address = server === HOSTED ? '' : new URL(server).host;
+						wrongAddress = false;
+						address = server === HOSTED ? '' : server;
 						changing = true;
-					}}>{server === HOSTED ? 'I run my own OpenPost' : 'Use another server'}</Button
+					}}
 				>
+					{server === HOSTED ? 'I run my own OpenPost' : 'Use another server'}
+				</Button>
 			{/if}
 		{/if}
 	</Dialog.Content>

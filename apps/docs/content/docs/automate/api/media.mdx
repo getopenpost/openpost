@@ -6,12 +6,12 @@ icon: ImageUp
 
 <BeforeYouStart>
 
-- A token with **REST API read and change** access, as in [HTTP API](/automate/api)
-- Your workspace ID, a local file, and `curl` and `jq`
+- A token with **REST API read and change** access from [HTTP API](/automate/api)
+- Your workspace ID, a local file, `curl` and `jq`
 
 </BeforeYouStart>
 
-An upload takes three requests: create a session, send the bytes, complete the session. If the workspace already has identical ready media, the first response has `deduped: true`: use its `media_id` and skip the other two. In JavaScript, [`media.upload()`](/automate/sdk/posts#upload-and-attach-media) runs all three.
+In JavaScript, [`media.upload()`](/automate/sdk/posts#upload-and-attach-media) handles the upload. For Bash, replace the example workspace ID, filename, MIME type, size in bytes and alt text. Use a new idempotency key for each file.
 
 <Steps>
   <Step title="Create a session.">
@@ -36,15 +36,15 @@ MEDIA_ID="$(printf '%s' "$SESSION_JSON" | jq -r '.media_id')"
 DEDUPED="$(printf '%s' "$SESSION_JSON" | jq -r '.deduped')"
 ```
 
-The response includes `media_id`, `deduped`, `complete_url`, and an `upload` object with a method, URL, and headers. The following steps only run when `DEDUPED` is `false`.
+Check `deduped` in the [session response](/api-reference/media/create-media-upload-session). If `deduped: true`, reuse the existing `media_id` and skip the next two steps. When `DEDUPED` is `false`, continue with `upload` and `complete_url`.
 
   </Step>
   <Step title="Send the bytes.">
 
-Use the exact method and headers from `upload`. A relative target is an OpenPost endpoint and needs your bearer token. An absolute target is external storage.
+Use the method and headers from `upload`. Add your bearer token only for a relative OpenPost URL.
 
 <Callout type="warning" title="Never send your token to external storage">
-  Send an absolute target only the headers OpenPost returned for it.
+  For an absolute URL, send only the headers OpenPost returned.
 </Callout>
 
 ```bash
@@ -87,9 +87,7 @@ fi
 ```
 
   </Step>
-  <Step title="Complete the session.">
-
-Completion starts validation and media processing.
+  <Step title="Complete the session to start validation and processing.">
 
 ```bash
 if [ "$DEDUPED" = "false" ]; then
@@ -103,32 +101,28 @@ if [ "$DEDUPED" = "false" ]; then
 fi
 ```
 
-Use the completion response's `id` in Publication or Rendition media fields.
-
-<Callout title="Files larger than 5 GB">
-  Storage accepts one request of at most 5 GB. For a larger file, send `accept_multipart: true` when
-  you create the session. When `upload.mode` is `multipart`, upload the file in the parts that
-  `upload.multipart` describes: sign them with `parts_url`, `PUT` each part to its signed URL, then
-  complete the session. The SDK and CLI do this for you.
-</Callout>
-
-<Callout title="Completing a large file">
-  OpenPost reads the whole stored file to verify it, which can take minutes for a large video. Send
-  `"accept_pending": true` with the completion request. For a file larger than 512 MiB, the server
-  then answers `202` with a `Retry-After` header and verifies the file in the background. Repeat the
-  same request after that many seconds until it returns `200` with the media. Without the flag, the
-  request waits for verification, and a proxy in front of the server may time it out. The SDK, CLI
-  and apps send the flag for you.
-</Callout>
-
-The [create upload session reference](/api-reference/media/create-media-upload-session) has the exact request and response schemas.
+Use the returned `id` in the Publication or Rendition media fields.
 
   </Step>
 </Steps>
 
+<details>
+<summary>Files larger than 5 GB</summary>
+
+Storage accepts up to 5 GB per request. For larger files, include `accept_multipart: true` when creating the session. If `upload.mode` is `multipart`, follow `upload.multipart`, sign parts with `parts_url` and `PUT` each part to its signed URL before completing the session. The SDK and CLI handle this automatically.
+
+</details>
+
+<details>
+<summary>Completing a large file</summary>
+
+OpenPost reads the entire file to verify it. To avoid proxy timeouts, include `"accept_pending": true` in the completion request. For files over 512 MiB, OpenPost returns `202` while it verifies the file. Wait the number of seconds in `Retry-After` and repeat the same request until `200` returns the media. The SDK, CLI and apps send this flag by default.
+
+</details>
+
 ## Fit an image to a destination
 
-After uploading an image, call `POST /api/v1/media/{id}/prepare-image` with a connected `account_id`, its explicit `output_profile` from [capability resolution](/api-reference/capabilities/resolve-publishing-capabilities), and any destination `settings` used for that resolution. The account and image must belong to the same workspace, and the caller needs editor access. A scoped API token needs `media:write`.
+Call `POST /api/v1/media/{id}/prepare-image` with the connected `account_id`, the explicit `output_profile` from [capability resolution](/api-reference/capabilities/resolve-publishing-capabilities) and the same destination `settings`. The image and account must share a workspace. You need editor access and, for scoped tokens, `media:write`.
 
 ```json
 {
@@ -138,9 +132,9 @@ After uploading an image, call `POST /api/v1/media/{id}/prepare-image` with a co
 }
 ```
 
-OpenPost pads and downscales the image to the account's limits without cropping, and may re-encode it to fit formats and byte limits. JPEG padding is white; PNG and WebP keep transparent padding. Animated images are rejected. An image that cannot fit returns an error.
+OpenPost pads or downscales without cropping and may re-encode to meet format and size limits. JPEG padding is white. PNG and WebP padding is transparent. Animated images and images that cannot fit return an error.
 
-The response has `status: "ready"` and a separate `media` object with its ID, `width`, `height`, and `parent_media_id`. Attach the returned ID explicitly: the original asset and existing posts are unchanged. Repeating the request reuses a matching copy. Validate the complete post separately before publishing.
+A successful response includes `status: "ready"` and a separate `media` object with its ID, `width`, `height` and `parent_media_id`. Attach the new ID and validate the post before publishing. The original and existing posts stay unchanged. Repeat requests reuse the matching copy.
 
 <WhatsNext>
   <Card

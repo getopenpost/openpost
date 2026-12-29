@@ -6,68 +6,52 @@ icon: Workflow
 
 <BeforeYouStart>
 
-- The OpenPost node installed and an **OpenPost API** credential, as in [n8n workflows](/automate/n8n)
-- A token with **REST API read and change** access, limited to one workspace
+- [Install the node and add an OpenPost API credential](/automate/n8n)
+- Limit the token to one workspace with **REST API read and change** access
 
 </BeforeYouStart>
 
-Creating a post does not schedule or publish it.
-
 <Steps>
-  <Step title="Start with input.">
-    Use a Schedule Trigger for a recurring workflow, a Webhook for event-driven input, or any node
-    that returns content. Keep one intended post per input item.
+  <Step title="Send one item per post.">
+    Start with a Schedule Trigger, a Webhook or any node that returns content.
   </Step>
-  <Step title="Create a draft.">
-    Add an OpenPost node and choose **Post → Create**. Map the workspace, internal title, content
-    profile, source text, and accounts from the incoming item. Leave the first run unpublished, then
-    open the draft in **Posts** and check its accounts, text, media, and settings. The package
-    includes a `create-draft` example. Replace its placeholder workspace and account IDs before you
-    run it.
+  <Step title="Choose Post → Create.">
+    Map the workspace, internal title, content profile, source text and accounts. If you use the
+    `create-draft` example, replace its workspace and account IDs first. Run this step alone and
+    check the unpublished draft in **Posts**, including media and account settings.
   </Step>
-  <Step title="Validate it.">
-    Add **Post → Validate** with the new post's ID. Stop the workflow or route the item for review
-    when it returns issues. Validate again at publish time, because account settings can change
-    after an earlier draft passed.
+  <Step title="Pass the post ID to Post → Validate.">
+    Stop or route issues for review. Validate again before publishing in case account settings
+    changed.
   </Step>
-  <Step title="Schedule or publish.">
-    Add **Post → Schedule** or **Post → Publish Now**, and pass the revision from the latest create,
-    update, or Set Variants result. Scheduling uses the saved `scheduled_at`. To use a workspace
-    slot, run **Posting Schedule → Get Next Available Slot** and update the post first.
+  <Step title="Choose Post → Schedule or Post → Publish Now.">
+    Scheduling uses the saved `scheduled_at`. For a workspace slot, run **Posting Schedule → Get
+    Next Available Slot** and update the post first. Pass the latest revision from Create, Update or
+    Set Variants to the publishing step.
   </Step>
-  <Step title="Check the result.">
-    Use **Post → Get** until the post's status is `published` or `failed`, then read each account's
-    outcome. Each account is sent by its own job, so one can finish while another still waits for
-    its network. Keep the post ID in the workflow output.
+  <Step title="Keep the post ID and poll Post → Get.">
+    Wait for `published` or `failed`, then check each account. Accounts finish independently.
   </Step>
 </Steps>
 
 ## Upload media
 
-Use **Media → Upload Binary** when an earlier node returns an image or video as binary data.
+To reuse a file, choose **Media → Get Many**. For a new image or video, choose **Media → Upload Binary**.
 
 <Steps>
-  <Step title="Select the workspace." />
-  <Step title="Set the binary property name.">
-    Use the property that holds the file, such as `data`.
+  <Step title="Select the workspace and enter the binary property name.">
+    Use the input field that holds the file, such as `data`.
   </Step>
-  <Step title="Add alt text.">
-    Do this for images and video when the source does not supply it.
-  </Step>
-  <Step title="Run the node and keep the returned media ID.">
-    Map that ID into the post's or variant's media field.
-  </Step>
+  <Step title="Add missing alt text and run the node." />
+  <Step title="Map the returned media ID to the post or variant." />
 </Steps>
 
-The node runs the full upload. A finished upload can still need processing, and quota, file type, and network limits are checked afterward. If OpenPost already holds identical media, the node returns it and uploads nothing.
+The node reuses identical files. New uploads may still need processing and checks for quota, file type and network limits.
 
-<Callout type="note" title="Self-hosted storage receives the token">
-  With local storage, which is the default for self-hosting, the upload target is an OpenPost
-  address and the node sends your credential to it. With cloud storage, the target is another host.
-  The node sends it only the headers OpenPost returned, never your token.
+<Callout title="Where your credential goes">
+  The node sends your token to OpenPost for local storage, the self-hosted default. Cloud storage
+  receives only the headers OpenPost returns for the upload.
 </Callout>
-
-Use **Media → Get Many** to pick an existing library item instead of uploading another copy.
 
 <WhatsNext>
   <Card

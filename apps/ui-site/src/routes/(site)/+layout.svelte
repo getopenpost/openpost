@@ -66,9 +66,19 @@
 
 	$effect(() => {
 		if (!restored) return;
-		void draft.theme;
-		const timer = setTimeout(() => untrack(() => draft.keep()), 250);
-		return () => clearTimeout(timer);
+		void draft.all;
+		void draft.key;
+		const save = () => {
+			clearTimeout(timer);
+			window.removeEventListener('pagehide', save);
+			untrack(() => draft.keep());
+		};
+		const timer = setTimeout(save, 250);
+		window.addEventListener('pagehide', save);
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener('pagehide', save);
+		};
 	});
 
 	function shortcuts(event: KeyboardEvent) {
@@ -90,6 +100,12 @@
 <Toaster position="bottom-center" />
 
 <Tooltip.Provider>
+	<a
+		href="#main-content"
+		class="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:p-3 focus:ring-2 focus:ring-ring"
+	>
+		Skip to content
+	</a>
 	<Sidebar.Provider bind:open={sidebarOpen} class="bg-background text-foreground">
 		<Sidebar.Root>
 			<div class="flex h-14 shrink-0 items-center px-4"><Logo /></div>
@@ -97,7 +113,9 @@
 		</Sidebar.Root>
 
 		<div class="flex min-w-0 flex-1 flex-col">
-			<header class="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
+			<header
+				class="@container flex h-14 shrink-0 items-center gap-1 border-b border-border px-[min(0.75rem,4%)]"
+			>
 				<Sidebar.Trigger size="icon"><PanelLeft /></Sidebar.Trigger>
 				{@render toolbar.controls?.()}
 				<div class="ms-auto flex shrink-0 items-center gap-1">
@@ -113,18 +131,24 @@
 					<Button
 						variant={beside.current ? 'ghost' : 'outline'}
 						size={beside.current ? 'icon' : 'default'}
-						aria-label={beside.current ? 'Toggle theme panel' : undefined}
+						aria-label={beside.current ? 'Toggle theme panel' : 'Theme'}
+						class={beside.current ? undefined : '@max-[16rem]:w-11 @max-[16rem]:px-0'}
 						aria-expanded={panel.open}
 						aria-controls="theme-panel"
 						onclick={() => (panel.open = !panel.open)}
 					>
-						{#if beside.current}<PanelRight />{:else}<Palette />Theme{/if}
+						{#if beside.current}
+							<PanelRight />
+						{:else}
+							<Palette /><span class="@max-[16rem]:hidden">Theme</span>
+						{/if}
 					</Button>
 				</div>
 			</header>
 			<main
 				class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
 				id="main-content"
+				tabindex="-1"
 			>
 				{@render children()}
 			</main>
@@ -134,7 +158,7 @@
 			<aside
 				id="theme-panel"
 				aria-label="Theme"
-				class="flex w-84 shrink-0 flex-col border-s border-border bg-card"
+				class="flex w-84 max-w-[32vw] shrink-0 flex-col border-s border-border bg-card"
 			>
 				<ThemePanel />
 			</aside>

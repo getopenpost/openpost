@@ -80,7 +80,7 @@ Rules to keep:
 
 ## Upgrade and rollback
 
-Migration 158 is additive. `OPENPOST_CLIENT_REVIEWS_ENABLED` defaults to false and controls admission of new review requests, not enforcement of existing reviews.
+The [v7 baseline](backend.md#schema-and-upgrades) includes `publication_reviews` from v7 migration 158. `OPENPOST_CLIENT_REVIEWS_ENABLED` defaults to false. It controls new review requests. Existing reviews remain enforceable when it is off.
 
 1. Keep review admission disabled while migrating and upgrading.
 2. Drain and replace every old web process, worker and `all` process that can author or publish posts. Do not enable reviews during a mixed-version rollout.

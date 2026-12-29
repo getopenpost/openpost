@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Linking, ScrollView, View } from "react-native";
 
+import { usePendingAction } from "@/lib/use-pending-action";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { LinkReport } from "@/components/link-report";
 import { BodyText, Button, PageTitle, Screen } from "@/components/ui";
@@ -28,6 +29,7 @@ function LinkDetail({ id }: { id: string }) {
   // The report's default period shares this cache entry.
   const link = useLinkReport({ link_id: id }).data?.links.find((item) => item.id === id);
   const state = link && STATE_NOTE[linkState(link)];
+  const { pending, run } = usePendingAction();
   const [openError, setOpenError] = useState(false);
   return (
     <Screen safeTop={false}>
@@ -46,9 +48,7 @@ function LinkDetail({ id }: { id: string }) {
                 {shortLinkLabel(link.short_url)}
               </BodyText>
             ) : null}
-            <BodyText selectable numberOfLines={3}>
-              {link.destination}
-            </BodyText>
+            <BodyText selectable>{link.destination}</BodyText>
             {state ? <BodyText>{state}</BodyText> : null}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: spacing.small }}>
               <CopyLinkButton url={link.short_url} intent="primary" style={{ flexGrow: 1 }} />
@@ -56,11 +56,15 @@ function LinkDetail({ id }: { id: string }) {
                 title="Open destination"
                 intent="ordinary"
                 style={{ flexGrow: 1 }}
-                onPress={() => {
-                  setOpenError(false);
-                  // Opening the destination directly keeps this visit out of the clicks.
-                  void Linking.openURL(link.destination).catch(() => setOpenError(true));
-                }}
+                accessibilityRole="link"
+                loading={pending}
+                onPress={() =>
+                  void run(async () => {
+                    setOpenError(false);
+                    // Opening the destination directly keeps this visit out of the clicks.
+                    await Linking.openURL(link.destination).catch(() => setOpenError(true));
+                  })
+                }
               />
             </View>
             {openError ? (

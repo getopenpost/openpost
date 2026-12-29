@@ -1,6 +1,7 @@
 import * as WebBrowser from "expo-web-browser";
 import { router, Stack } from "expo-router";
-import { useEffect } from "react";
+import { usePendingAction } from "@/lib/use-pending-action";
+import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 
 import { Brand } from "@/components/brand";
@@ -13,6 +14,8 @@ import { getServer } from "@/lib/server";
 export default function DestinationScreen() {
   const workspaceId = useWorkspaceId();
   const server = getServer();
+  const { pending, run } = usePendingAction();
+  const [openFailed, setOpenFailed] = useState(false);
   const accounts = useAccounts(Boolean(workspaceId));
   const state = !server
     ? null
@@ -78,8 +81,23 @@ export default function DestinationScreen() {
                 title={state.actions[0].label}
                 intent="focal"
                 accessibilityRole="link"
-                onPress={() => void WebBrowser.openBrowserAsync(state.actions[0].url)}
+                loading={pending}
+                onPress={() =>
+                  void run(async () => {
+                    setOpenFailed(false);
+                    try {
+                      await WebBrowser.openBrowserAsync(state.actions[0].url);
+                    } catch {
+                      setOpenFailed(true);
+                    }
+                  })
+                }
               />
+              {openFailed ? (
+                <BodyText accessibilityRole="alert">
+                  Could not open account settings. Try again.
+                </BodyText>
+              ) : null}
               <Button
                 title={state.actions[1].label}
                 intent="ordinary"

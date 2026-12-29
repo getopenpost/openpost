@@ -1,4 +1,4 @@
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { FormScrollView } from "@/components/form-scroll-view";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet } from "react-native";
@@ -66,12 +66,7 @@ export default function ServerScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ headerShown: false }} />
-      <KeyboardAwareScrollView
-        bottomOffset={18}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
-      >
+      <FormScrollView contentContainerStyle={styles.content}>
         <Brand style={styles.brand} />
         <PageTitle>Sign in to OpenPost</PageTitle>
         <BodyText style={styles.subtitle}>Choose where to sign in.</BodyText>
@@ -130,7 +125,7 @@ export default function ServerScreen() {
             />
           </>
         ) : null}
-      </KeyboardAwareScrollView>
+      </FormScrollView>
     </Screen>
   );
 }

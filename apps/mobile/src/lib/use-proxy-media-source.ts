@@ -11,7 +11,7 @@ export function useProxyMediaSource(
 } {
   const reportError = useEffectEvent(() => onError?.());
   const protectedByProxy = hasProxyMediaHeaders(source);
-  const key = JSON.stringify(source);
+  const key = protectedByProxy ? JSON.stringify(source) : null;
   const [identity, setIdentity] = useState({ key, generation: 0 });
   let generation = identity.generation;
   if (identity.key !== key) {

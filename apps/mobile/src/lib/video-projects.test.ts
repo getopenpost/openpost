@@ -87,7 +87,10 @@ describe("mobile video capture persistence and upload", () => {
     await commitTokenForIdentity("mobile-token", captureApiRequestIdentity());
     let uploadError: unknown;
     try {
-      await syncPendingVideoCaptures("workspace-1");
+      await Promise.all([
+        syncPendingVideoCaptures("workspace-1"),
+        syncPendingVideoCaptures("workspace-1"),
+      ]);
     } catch (error) {
       uploadError = error;
     }
@@ -99,6 +102,17 @@ describe("mobile video capture persistence and upload", () => {
     ]);
     expect(uploadError).toBeInstanceOf(Error);
     expect(await pendingVideoCaptureCount("workspace-1")).toBe(1);
+  });
+
+  test("concurrent saves keep both offline captures", async () => {
+    const asset = { uri: "file:///incoming.mp4", width: 640, height: 480 };
+    files.set(asset.uri, "clip");
+    await Promise.all([
+      queueVideoCapture("workspace-1", asset, {}),
+      queueVideoCapture("workspace-2", asset, {}),
+    ]);
+    expect(await pendingVideoCaptureCount("workspace-1")).toBe(1);
+    expect(await pendingVideoCaptureCount("workspace-2")).toBe(1);
   });
 
   test("does not replace an unreadable capture queue when adding a capture", async () => {

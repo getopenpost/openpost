@@ -19,6 +19,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { queryClient } from "@/lib/query-client";
 import { nativeTelemetry } from "@/lib/telemetry";
+import { useReduceMotion } from "@/components/use-reduce-motion";
 import { NativeTelemetryRuntime } from "@/components/native-telemetry-runtime";
 import { configureNativeQueryLifecycle } from "@/lib/query-lifecycle";
 import { getQueryActorRevision, subscribeQueryActor } from "@/lib/query-session";
@@ -160,7 +161,7 @@ function useSessionReady() {
   }, [identity, result.state.status]);
 
   const state = result.identity === identity ? result.state : { status: "loading" as const };
-  return { state, reload, signedIn: Boolean(server && token), hydrated };
+  return { state, reload, hydrated };
 }
 
 export default function RootLayout() {
@@ -223,6 +224,7 @@ export default function RootLayout() {
 }
 
 function ThemedApplication() {
+  const reduceMotion = useReduceMotion();
   const theme = useNativeTheme();
   const server = useSyncExternalStore(subscribeServer, getServer);
   const token = useSyncExternalStore(subscribeToken, getToken);
@@ -242,7 +244,7 @@ function ThemedApplication() {
   return (
     <ThemeProvider value={navigationTheme}>
       <StatusBar style={theme.effectiveScheme === "dark" ? "light" : "dark"} />
-      <Stack>
+      <Stack screenOptions={reduceMotion ? { animation: "none" } : undefined}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="analytics" options={{ title: "Analytics", headerBackTitle: "Back" }} />

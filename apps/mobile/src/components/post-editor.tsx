@@ -1,7 +1,8 @@
 import { useMentionSession } from "@/lib/use-mention-session";
 import { useNativePostInput } from "@/lib/use-native-post-input";
 import { useEffect } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { PressableRow } from "./pressable-row";
+import { ScrollView, View } from "react-native";
 import { useDrawerInputSpace } from "@/components/bottom-drawer";
 import { EnrichedTextInput } from "react-native-enriched-html";
 import { type PostTextValue } from "@openpost/platform-text/mentions";
@@ -52,9 +53,9 @@ export function PostEditor({
     });
   const error = editorError ?? session.error;
   useEffect(() => {
-    if (!showingSuggestions) reserveInputSpace(0);
+    if (!showingSuggestions || disabled) return;
     return () => reserveInputSpace(0);
-  }, [showingSuggestions, reserveInputSpace]);
+  }, [showingSuggestions, disabled, reserveInputSpace]);
   return (
     <View style={{ gap: spacing.extraSmall }}>
       <EnrichedTextInput
@@ -103,7 +104,7 @@ export function PostEditor({
           {editorError}
         </BodyText>
       ) : null}
-      {showingSuggestions ? (
+      {showingSuggestions && !disabled ? (
         <View
           onLayout={(event) => reserveInputSpace(event.nativeEvent.layout.height)}
           accessibilityLabel="Mention suggestions"
@@ -134,22 +135,16 @@ export function PostEditor({
             keyboardShouldPersistTaps="handled"
           >
             {candidates.map((candidate) => (
-              <Pressable
+              <PressableRow
                 key={candidate.target.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${candidate.label}, ${candidate.detail}`}
+                title={candidate.label}
+                detail={candidate.detail || undefined}
+                tone="link"
+                haptic="selection"
                 onPress={() => {
                   if (insertMention(candidate)) setQuery(null);
                 }}
-                style={({ pressed }) => ({
-                  minHeight: 44,
-                  paddingVertical: spacing.small,
-                  opacity: pressed ? 0.65 : 1,
-                })}
-              >
-                <BodyText style={{ color: colors.primary }}>{candidate.label}</BodyText>
-                {candidate.detail ? <BodyText>{candidate.detail}</BodyText> : null}
-              </Pressable>
+              />
             ))}
           </ScrollView>
           <Button title="Dismiss suggestions" intent="quiet" onPress={() => setQuery(null)} />

@@ -14,6 +14,7 @@ import {
 import { Image, type ImageContentFit } from "expo-image";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
+import { useReduceMotion } from "./use-reduce-motion";
 import { DitherPressable } from "./dither-pressable";
 import { RoleIcon, type IconRole } from "./role-icon";
 import { nativeDitherActionMaterial } from "@/theme/action-material";
@@ -181,6 +182,7 @@ export function Button({
   loading = false,
   accessibilityRole = "button",
   accessibilityHint,
+  accessibilityLabel,
   accessibilityState,
   style,
 }: {
@@ -193,13 +195,14 @@ export function Button({
   loading?: boolean;
   accessibilityRole?: React.ComponentProps<typeof Pressable>["accessibilityRole"];
   accessibilityHint?: string;
+  accessibilityLabel?: string;
   accessibilityState?: React.ComponentProps<typeof Pressable>["accessibilityState"];
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useNativeTheme();
   const presentation = actionPresentation(theme.manifest, intent);
   const quiet = intent === "quiet" || intent === "link";
-  const inactive = disabled || loading;
+  const inactive = Boolean(disabled || loading);
   const material = useMemo(
     () =>
       nativeDitherActionMaterial(presentation, theme.manifest.colors.background, {
@@ -207,6 +210,7 @@ export function Button({
       }),
     [presentation, theme.manifest.colors.background, theme.manifest.colors.focus],
   );
+  const reduced = useReduceMotion();
   const hasDepth = !inactive && presentation.depth > 0;
   return (
     <DitherPressable
@@ -215,7 +219,7 @@ export function Button({
       textureOpacity={material?.opacity}
       focusColor={material?.focus ?? theme.manifest.colors.focus}
       accessibilityRole={accessibilityRole}
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityHint={accessibilityHint}
       accessibilityState={{
         ...accessibilityState,
@@ -244,7 +248,8 @@ export function Button({
           paddingHorizontal:
             display === "icon" ? theme.manifest.spacing.medium : theme.manifest.spacing.large,
           paddingVertical: theme.manifest.spacing.small,
-          transform: pressed && hasDepth ? [{ translateY: presentation.depth }] : undefined,
+          transform:
+            pressed && hasDepth && !reduced ? [{ translateY: presentation.depth }] : undefined,
         },
         style,
       ]}
@@ -301,6 +306,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
   const theme = useNativeTheme();
   const { colors, typography } = theme.manifest;
   const presentation = inputPresentation(theme.manifest);
+  const { fontScale } = useWindowDimensions();
   const inputRef = useRef<TextInput | null>(null);
   useAndroidImageKeyboard(inputRef, imageKeyboard);
   const setInputRef = useCallback(
@@ -329,6 +335,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
           paddingHorizontal: theme.manifest.spacing.medium,
         },
         style,
+        process.env.EXPO_OS === "ios" && fontScale > 1 && { lineHeight: undefined },
       ]}
     />
   );
@@ -442,11 +449,13 @@ export function EmptyState({
 }
 
 export function IconButton({
+  disabled = false,
   label,
   role,
   onPress,
   color,
 }: {
+  disabled?: boolean;
   label: string;
   role: NativeIconRole;
   onPress: () => void;
@@ -472,6 +481,8 @@ export function IconButton({
       focusColor={material?.focus ?? theme.manifest.colors.focus}
       accessibilityRole="button"
       accessibilityLabel={label}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       hitSlop={4}
       onPressIn={() => void pressHaptic()}
       onPress={onPress}
@@ -507,7 +518,7 @@ export function StatusBadge({ status }: { status: string }) {
       ]}
     >
       <View style={[styles.badgeDot, { backgroundColor: color }]} />
-      <Text style={[theme.manifest.typography.labelMedium, { color }]}>
+      <Text style={[theme.manifest.typography.labelMedium, { color, flexShrink: 1 }]}>
         {STATUS_LABEL[status] ?? status}
       </Text>
     </View>
@@ -535,6 +546,7 @@ const styles = StyleSheet.create({
     shadowOffset: { height: 4, width: 0 },
   },
   button: {
+    maxWidth: "100%",
     alignItems: "center",
     justifyContent: "center",
     minHeight: NATIVE_CONTROL_METRICS.buttonMinHeight,
@@ -550,6 +562,7 @@ const styles = StyleSheet.create({
     width: NATIVE_CONTROL_METRICS.iconButtonSize,
   },
   badge: {
+    maxWidth: "100%",
     alignItems: "center",
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -569,7 +582,7 @@ const styles = StyleSheet.create({
   },
   sidebarDecoration: {
     bottom: 0,
-    left: 0,
+    start: 0,
     opacity: 0.96,
     position: "absolute",
     top: 0,

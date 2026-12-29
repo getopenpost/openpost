@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { View } from "react-native";
+import { useRef, useState } from "react";
+import { View, type TextInput } from "react-native";
 import { BodyText, Button, TextField } from "./ui";
 import type { ServerHeader } from "@/lib/server-headers";
 
@@ -15,6 +15,10 @@ export function ProxyHeadersEditor({
   expanded?: boolean;
 }) {
   const [open, setOpen] = useState(expanded);
+  const [keys, setKeys] = useState(() => headers.map((_, index) => index));
+  const nextKey = useRef(headers.length);
+  const values = useRef(new Map<number, TextInput>());
+  const [focusKey, setFocusKey] = useState<number | null>(null);
   function edit(index: number, field: keyof ServerHeader, value: string) {
     onChange(headers.map((header, i) => (i === index ? { ...header, [field]: value } : header)));
   }
@@ -34,10 +38,15 @@ export function ProxyHeadersEditor({
             and sent only to your server.
           </BodyText>
           {headers.map((header, index) => (
-            <View key={index} style={{ gap: 8 }}>
+            <View key={keys[index]} style={{ gap: 8 }}>
               <TextField
                 accessibilityLabel={`Header ${index + 1} name`}
                 placeholder="Header name"
+                autoFocus={focusKey === keys[index]}
+                onFocus={() => setFocusKey(null)}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => values.current.get(keys[index])?.focus()}
                 value={header.name}
                 onChangeText={(value) => edit(index, "name", value)}
                 autoCapitalize="none"
@@ -47,6 +56,12 @@ export function ProxyHeadersEditor({
               <TextField
                 accessibilityLabel={`Header ${index + 1} value`}
                 placeholder="Header value"
+                ref={(field) => {
+                  if (field) values.current.set(keys[index], field);
+                  else values.current.delete(keys[index]);
+                }}
+                autoComplete="off"
+                returnKeyType="done"
                 value={header.value}
                 onChangeText={(value) => edit(index, "value", value)}
                 autoCapitalize="none"
@@ -58,7 +73,10 @@ export function ProxyHeadersEditor({
                 title={`Remove header ${index + 1}`}
                 intent="quiet"
                 disabled={disabled}
-                onPress={() => onChange(headers.filter((_, i) => i !== index))}
+                onPress={() => {
+                  setKeys(keys.filter((_, i) => i !== index));
+                  onChange(headers.filter((_, i) => i !== index));
+                }}
               />
             </View>
           ))}
@@ -66,7 +84,12 @@ export function ProxyHeadersEditor({
             title="Add header"
             intent="ordinary"
             disabled={disabled}
-            onPress={() => onChange([...headers, { name: "", value: "" }])}
+            onPress={() => {
+              const key = nextKey.current++;
+              setKeys([...keys, key]);
+              setFocusKey(key);
+              onChange([...headers, { name: "", value: "" }]);
+            }}
           />
         </>
       ) : null}

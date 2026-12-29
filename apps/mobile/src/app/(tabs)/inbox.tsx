@@ -1,9 +1,10 @@
 import { PressableSurface } from "@/components/pressable-row";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { FlatList, RefreshControl, View } from "react-native";
-import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import { SwipeAction } from "@/components/swipe-action";
+import { usePendingAction } from "@/lib/use-pending-action";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
   conversationsQueryOptions,
@@ -54,7 +55,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
   const [kind, setKind] = useState<"" | "comment" | "mention" | "review">("");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const [bulkReading, setBulkReading] = useState(false);
+  const { pending: bulkReading, run: runMarkAll } = usePendingAction();
   const [bulkNotice, setBulkNotice] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [undo, setUndo] = useState<{
@@ -62,7 +63,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
     id: string;
     archived: boolean;
   } | null>(null);
-  const [archiving, setArchiving] = useState<string | null>(null);
+  const { pending: archiving, run: runArchive } = usePendingAction();
   const { select: selectRememberedView, value: view } = useRememberedView({
     allowedValues: INBOX_VIEWS,
     key: `inbox-view-${workspaceId}`,
@@ -89,16 +90,22 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
     enabled: !!workspaceId && view === "comments",
   });
   const activeQuery = view === "chats" ? chats : comments;
-  const chatItems = [
-    ...new Map(
-      chats.data?.pages.flatMap((page) => page.items ?? []).map((row) => [row.id, row]) ?? [],
-    ).values(),
-  ];
-  const commentItems = [
-    ...new Map(
-      comments.data?.pages.flatMap((page) => page.items ?? []).map((row) => [row.id, row]) ?? [],
-    ).values(),
-  ];
+  const chatItems = useMemo(
+    () => [
+      ...new Map(
+        chats.data?.pages.flatMap((page) => page.items ?? []).map((row) => [row.id, row]) ?? [],
+      ).values(),
+    ],
+    [chats.data],
+  );
+  const commentItems = useMemo(
+    () => [
+      ...new Map(
+        comments.data?.pages.flatMap((page) => page.items ?? []).map((row) => [row.id, row]) ?? [],
+      ).values(),
+    ],
+    [comments.data],
+  );
   const syncStates =
     view === "chats" ? chats.data?.pages[0]?.sync_states : comments.data?.pages[0]?.sync_states;
   const syncIssue = syncStates?.find(
@@ -116,41 +123,37 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
       return lastSuccessfulSync(loaded.data?.pages[0]?.sync_states, accountId);
     },
   });
-  async function updateArchive(
-    kind: "chat" | "comment",
-    id: string,
-    archived: boolean,
-    previous: boolean | null,
-  ) {
-    if (!canEdit || archiving) return;
-    const identity = captureApiRequestIdentity();
-    setArchiving(id);
-    setError(null);
-    try {
-      if (kind === "chat") await setConversationState(workspaceId, id, { archived }, canEdit);
-      else await setCommentState(workspaceId, id, { archived }, canEdit);
-      if (!apiRequestIdentityIsCurrent(identity)) return;
-      setUndo(previous === null ? null : { kind, id, archived: previous });
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey:
-            kind === "chat"
-              ? inboxQueryKeys.conversationsRoot(workspaceId)
-              : inboxQueryKeys.engagementRoot(workspaceId),
-        }),
-        queryClient.invalidateQueries({ queryKey: inboxQueryKeys.summary(workspaceId) }),
-      ]);
-    } catch (cause) {
-      if (apiRequestIdentityIsCurrent(identity))
-        setError(cause instanceof Error ? cause.message : "Could not update Inbox");
-    } finally {
-      if (apiRequestIdentityIsCurrent(identity)) setArchiving(null);
-    }
-  }
+  const updateArchive = useCallback(
+    (kind: "chat" | "comment", id: string, archived: boolean, previous: boolean | null) => {
+      if (!canEdit) return;
+      void runArchive(async () => {
+        const identity = captureApiRequestIdentity();
+        setError(null);
+        try {
+          if (kind === "chat") await setConversationState(workspaceId, id, { archived }, canEdit);
+          else await setCommentState(workspaceId, id, { archived }, canEdit);
+          if (!apiRequestIdentityIsCurrent(identity)) return;
+          setUndo(previous === null ? null : { kind, id, archived: previous });
+          await Promise.all([
+            queryClient.invalidateQueries({
+              queryKey:
+                kind === "chat"
+                  ? inboxQueryKeys.conversationsRoot(workspaceId)
+                  : inboxQueryKeys.engagementRoot(workspaceId),
+            }),
+            queryClient.invalidateQueries({ queryKey: inboxQueryKeys.summary(workspaceId) }),
+          ]);
+        } catch (cause) {
+          if (apiRequestIdentityIsCurrent(identity))
+            setError(cause instanceof Error ? cause.message : "Could not update Inbox");
+        }
+      });
+    },
+    [canEdit, queryClient, runArchive, workspaceId],
+  );
   async function markAllRead() {
     if (!canEdit || bulkReading || !workspaceId) return;
     const identity = captureApiRequestIdentity();
-    setBulkReading(true);
     setError(null);
     setBulkNotice("");
     try {
@@ -167,20 +170,109 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
     } catch (cause) {
       if (apiRequestIdentityIsCurrent(identity))
         setError(cause instanceof Error ? cause.message : "Could not mark comments read");
-    } finally {
-      if (apiRequestIdentityIsCurrent(identity)) setBulkReading(false);
     }
   }
-  function accountName(id: string) {
-    const account = accounts.data?.find((account) => account.id === id);
-    return account?.alias || account?.account_username || "Connected account";
-  }
-  function openChat(chat: Conversation) {
-    router.push({ pathname: "/inbox/[id]", params: { id: chat.id } });
-  }
-  function openComment(comment: Comment) {
-    router.push({ pathname: "/inbox/comment/[id]", params: { id: comment.id } });
-  }
+  const names = useMemo(
+    () =>
+      new Map(
+        accounts.data?.map((account) => [account.id, account.alias || account.account_username]),
+      ),
+    [accounts.data],
+  );
+  const renderItem = useCallback(
+    ({ item }: { item: Conversation | Comment }) => {
+      const chat = "counterpart_name" in item;
+      const name = chat
+        ? item.counterpart_name || item.counterpart_handle || "Conversation"
+        : activityAuthor(item);
+      const time = relativeTime(
+        chat ? item.last_message_at : item.remote_created_at || item.created_at,
+      );
+      const account = names.get(item.social_account_id) || "Connected account";
+      const context = chat ? account : activityContext(item);
+      const body = chat
+        ? item.last_message_preview || "No messages"
+        : item.body || (item.kind === "review" ? "Rating without written feedback" : "");
+      const unread = chat ? item.unread_count > 0 : !item.read_at;
+      const archived = chat ? filter === "archived" : !!item.archived_at;
+      const actionLabel = archived ? "Reopen" : "Archive";
+      const toggleArchive = () =>
+        void updateArchive(chat ? "chat" : "comment", item.id, !archived, !!item.archived_at);
+      return (
+        <SwipeAction enabled={canEdit && !archiving} label={actionLabel} onAction={toggleArchive}>
+          <PressableSurface
+            accessibilityRole="button"
+            accessibilityLabel={[
+              name,
+              unread && (chat ? `${item.unread_count} unread` : "unread"),
+              time,
+              platformLabel(item.platform),
+              `received by ${account}`,
+              body,
+              !chat && context,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            accessibilityActions={
+              canEdit && !archiving ? [{ name: "archive", label: actionLabel }] : undefined
+            }
+            onAccessibilityAction={({ nativeEvent }) => {
+              if (nativeEvent.actionName === "archive") toggleArchive();
+            }}
+            onPress={() => (chat ? openChat(item) : openComment(item))}
+            style={{
+              flexDirection: "row",
+              gap: spacing.medium,
+              paddingHorizontal: spacing.large,
+              paddingVertical: spacing.medium,
+            }}
+          >
+            <AccountAvatar
+              name={name}
+              platform={item.platform}
+              avatarUrl={chat ? item.counterpart_avatar_url : item.author_avatar_url}
+              size={44}
+            />
+            <View style={{ flex: 1, gap: spacing.extraSmall }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  columnGap: spacing.small,
+                }}
+              >
+                <ContentTitle
+                  numberOfLines={2}
+                  style={{ flexGrow: 1, flexShrink: 1, flexBasis: 112 }}
+                >
+                  {name}
+                </ContentTitle>
+                {unread ? <UnreadBadge count={chat ? item.unread_count : undefined} /> : null}
+                <BodyText style={typography.labelMedium}>{time}</BodyText>
+              </View>
+              {body ? (
+                <BodyText numberOfLines={2} style={unread ? { color: colors.onSurface } : null}>
+                  {body}
+                </BodyText>
+              ) : null}
+              <BodyText numberOfLines={1}>{context}</BodyText>
+            </View>
+          </PressableSurface>
+        </SwipeAction>
+      );
+    },
+    [
+      names,
+      archiving,
+      canEdit,
+      colors.onSurface,
+      filter,
+      spacing,
+      typography.labelMedium,
+      updateArchive,
+    ],
+  );
   const header = (
     <View
       style={{ gap: spacing.small, paddingHorizontal: spacing.large, paddingBottom: spacing.small }}
@@ -248,7 +340,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
             title="Mark all matching as read"
             intent="ordinary"
             loading={bulkReading}
-            onPress={() => void markAllRead()}
+            onPress={() => void runMarkAll(markAllRead)}
           />
           <BodyText accessibilityLiveRegion="polite">
             {bulkNotice || "This marks items as read for everyone in this Workspace."}
@@ -307,7 +399,6 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
       <FlatList<Conversation | Comment>
         key={view}
         data={view === "chats" ? chatItems : commentItems}
-        keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
         ItemSeparatorComponent={InboxDivider}
         keyboardShouldPersistTaps="handled"
@@ -367,88 +458,7 @@ function InboxContent({ workspaceId }: { workspaceId: string }) {
             />
           ) : null
         }
-        renderItem={({ item }) => {
-          const chat = "counterpart_name" in item;
-          const name = chat
-            ? item.counterpart_name || item.counterpart_handle || "Conversation"
-            : activityAuthor(item);
-          const time = relativeTime(
-            chat ? item.last_message_at : item.remote_created_at || item.created_at,
-          );
-          const account = accountName(item.social_account_id);
-          const context = chat ? account : activityContext(item);
-          const body = chat
-            ? item.last_message_preview || "No messages"
-            : item.body || (item.kind === "review" ? "Rating without written feedback" : "");
-          const unread = chat ? item.unread_count > 0 : !item.read_at;
-          const archived = chat ? filter === "archived" : !!item.archived_at;
-          const actionLabel = archived ? "Reopen" : "Archive";
-          const toggleArchive = () =>
-            void updateArchive(chat ? "chat" : "comment", item.id, !archived, !!item.archived_at);
-          return (
-            <SwipeableRow enabled={canEdit} actionLabel={actionLabel} onAction={toggleArchive}>
-              <PressableSurface
-                accessibilityRole="button"
-                accessibilityLabel={[
-                  name,
-                  unread && (chat ? `${item.unread_count} unread` : "unread"),
-                  time,
-                  platformLabel(item.platform),
-                  `received by ${account}`,
-                  body,
-                  !chat && context,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-                accessibilityActions={
-                  canEdit ? [{ name: "archive", label: actionLabel }] : undefined
-                }
-                onAccessibilityAction={({ nativeEvent }) => {
-                  if (nativeEvent.actionName === "archive") toggleArchive();
-                }}
-                onPress={() => (chat ? openChat(item) : openComment(item))}
-                style={{
-                  flexDirection: "row",
-                  gap: spacing.medium,
-                  paddingHorizontal: spacing.large,
-                  paddingVertical: spacing.medium,
-                }}
-              >
-                <AccountAvatar
-                  name={name}
-                  platform={item.platform}
-                  avatarUrl={chat ? item.counterpart_avatar_url : item.author_avatar_url}
-                  size={44}
-                />
-                <View style={{ flex: 1, gap: spacing.extraSmall }}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      flexWrap: "wrap",
-                      columnGap: spacing.small,
-                    }}
-                  >
-                    <ContentTitle
-                      numberOfLines={2}
-                      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 112 }}
-                    >
-                      {name}
-                    </ContentTitle>
-                    {unread ? <UnreadBadge count={chat ? item.unread_count : undefined} /> : null}
-                    <BodyText style={typography.labelMedium}>{time}</BodyText>
-                  </View>
-                  {body ? (
-                    <BodyText numberOfLines={2} style={unread ? { color: colors.onSurface } : null}>
-                      {body}
-                    </BodyText>
-                  ) : null}
-                  <BodyText numberOfLines={1}>{context}</BodyText>
-                </View>
-              </PressableSurface>
-            </SwipeableRow>
-          );
-        }}
+        renderItem={renderItem}
       />
     </Screen>
   );
@@ -480,47 +490,6 @@ function UnreadBadge({ count }: { count?: number }) {
   );
 }
 
-function SwipeableRow({
-  actionLabel,
-  children,
-  enabled,
-  onAction,
-}: {
-  actionLabel: string;
-  children: React.ReactNode;
-  enabled: boolean;
-  onAction: () => void;
-}) {
-  const { colors, shape, spacing, typography } = useNativeTheme().manifest;
-  if (!enabled) return <>{children}</>;
-  return (
-    <Swipeable
-      friction={1.6}
-      overshootRight={false}
-      rightThreshold={72}
-      renderRightActions={() => (
-        <View
-          style={{
-            alignItems: "flex-start",
-            backgroundColor: colors.secondaryContainer,
-            borderRadius: shape.medium,
-            justifyContent: "center",
-            paddingHorizontal: spacing.large,
-            width: 112,
-          }}
-        >
-          <Text style={[typography.labelLarge, { color: colors.onSecondaryContainer }]}>
-            {actionLabel}
-          </Text>
-        </View>
-      )}
-      onSwipeableOpen={onAction}
-    >
-      {children}
-    </Swipeable>
-  );
-}
-
 function activityContext(item: Comment) {
   if (item.kind === "review")
     return `Business review${item.subject?.review?.stars == null ? "" : ` · ${item.subject.review.stars}/5`}`;
@@ -532,4 +501,11 @@ function activityAuthor(item: Comment): string {
   return item.subject?.review?.anonymous
     ? "Anonymous reviewer"
     : item.author_name || item.author_handle || "Unknown author";
+}
+
+function openChat(chat: Conversation) {
+  router.push({ pathname: "/inbox/[id]", params: { id: chat.id } });
+}
+function openComment(comment: Comment) {
+  router.push({ pathname: "/inbox/comment/[id]", params: { id: comment.id } });
 }

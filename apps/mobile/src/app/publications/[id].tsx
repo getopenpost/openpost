@@ -1,3 +1,4 @@
+import { FormScrollView } from "@/components/form-scroll-view";
 import { ConfirmDrawer } from "@/components/confirm-drawer";
 import { PressableSurface } from "@/components/pressable-row";
 import { PublicationReviews } from "@/components/publication-reviews";
@@ -9,7 +10,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, StyleSheet, View } from "react-native";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import {
@@ -205,7 +206,7 @@ export default function PostScreen() {
           headerBackTitle: "Back",
         }}
       />
-      <ScrollView
+      <FormScrollView
         contentContainerStyle={{
           gap: spacing.large,
           padding: spacing.large,
@@ -572,7 +573,7 @@ export default function PostScreen() {
             ) : null}
           </ContentSection>
         ) : null}
-      </ScrollView>
+      </FormScrollView>
       <ConfirmDrawer
         open={deleteRevision !== null}
         title="Delete post?"

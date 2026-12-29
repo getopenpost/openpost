@@ -64,8 +64,8 @@ export function AnalyticsAccountPerformance({
                 platform={account.platform}
                 avatarUrl={account.avatar_url}
               />
-              <View style={{ flex: 1 }}>
-                <ContentTitle>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <ContentTitle selectable>
                   {accountHandle(
                     account.username,
                     platformLabel(account.platform),
@@ -99,7 +99,7 @@ export function AnalyticsAccountPerformance({
             {(overview.accounts?.length ?? 0) > 1 ? (
               <Button
                 title="Show only this account"
-                accessibilityHint={`Show results only for ${account.username} on ${platformLabel(account.platform)}`}
+                accessibilityLabel={`Show results only for ${account.username} on ${platformLabel(account.platform)}`}
                 intent="quiet"
                 onPress={() => onSelect(account.account_id)}
               />
@@ -146,7 +146,7 @@ export function AnalyticsPostResult({
       </BodyText>
       <Button
         title="View results"
-        accessibilityHint={`Open results for ${title}`}
+        accessibilityLabel={`View results for ${title}`}
         intent="quiet"
         onPress={() => onInspect(post)}
       />

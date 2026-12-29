@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
+import { Animated, Easing, StyleSheet, View } from "react-native";
 
+import { useReduceMotion } from "./use-reduce-motion";
 import { useNativeTheme } from "@/theme";
 
 const DURATION_MS = 900;
@@ -19,39 +20,42 @@ const PARTICLES = Array.from({ length: 24 }, (_, index) => {
 export function CelebrationBurst({ trigger }: { trigger: number }) {
   const palette = useNativeTheme().manifest.decoration.celebration;
   const [progress] = useState(() => new Animated.Value(0));
+  const reduceMotion = useReduceMotion();
   const previousTrigger = useRef(0);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (trigger <= previousTrigger.current) return;
-    previousTrigger.current = trigger;
-    let cancelled = false;
-
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
-      if (cancelled || reduceMotion) return;
-      progress.stopAnimation();
-      progress.setValue(0);
-      setVisible(true);
-      Animated.timing(progress, {
-        duration: DURATION_MS,
-        easing: Easing.out(Easing.cubic),
-        toValue: 1,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished && !cancelled) setVisible(false);
-      });
+    if (reduceMotion || trigger <= previousTrigger.current) {
+      previousTrigger.current = trigger;
+      setVisible(false);
+      return;
+    }
+    progress.setValue(0);
+    setVisible(true);
+    const animation = Animated.timing(progress, {
+      duration: DURATION_MS,
+      easing: Easing.out(Easing.cubic),
+      toValue: 1,
+      useNativeDriver: true,
     });
+    animation.start(({ finished }) => {
+      if (finished) {
+        previousTrigger.current = trigger;
+        setVisible(false);
+      }
+    });
+    return () => progress.stopAnimation();
+  }, [progress, trigger, reduceMotion]);
 
-    return () => {
-      cancelled = true;
-      progress.stopAnimation();
-    };
-  }, [progress, trigger]);
-
-  if (!visible) return null;
+  if (!visible || reduceMotion) return null;
 
   return (
-    <View pointerEvents="none" style={styles.overlay} accessibilityElementsHidden>
+    <View
+      pointerEvents="none"
+      style={styles.overlay}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       {PARTICLES.map((particle, index) => (
         <Animated.View
           key={index}

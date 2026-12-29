@@ -1,5 +1,12 @@
 import { Image, type ImageProps } from "expo-image";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { type StyleProp, type ViewStyle, View } from "react-native";
 import { getToken, getTokenMutationRevision, subscribeToken } from "@/lib/api/token-store";
 import { getServer, getServerMutationRevision, subscribeServer } from "@/lib/server";
@@ -25,18 +32,29 @@ export function MediaImage({ uri, size = "original", onError, ...props }: MediaI
   if (attempt.key !== target) {
     setAttempt({ key: target, index: 0, missing: false });
   }
-  const candidates = mediaPreviewCandidates(uri, size, baseUrl, token, server?.headers);
+  const candidates = useMemo(
+    () => mediaPreviewCandidates(uri, size, baseUrl, token, server?.headers),
+    [uri, size, baseUrl, token, server?.headers],
+  );
   const source = candidates[Math.min(attempt.index, candidates.length - 1)] ?? { uri };
 
+  const active = useRef<typeof attempt | null>(null);
+  useLayoutEffect(() => {
+    active.current = attempt;
+    return () => {
+      active.current = null;
+    };
+  }, [attempt]);
   const handleError = useCallback(() => {
-    if (attempt.missing) return;
+    if (attempt.missing || active.current !== attempt) return;
+    active.current = null;
     if (attempt.index < candidates.length - 1) {
       setAttempt((current) => ({ ...current, index: current.index + 1 }));
       return;
     }
     setAttempt((current) => ({ ...current, missing: true }));
     onError?.();
-  }, [attempt.index, attempt.missing, candidates.length, onError]);
+  }, [attempt, candidates.length, onError]);
   const proxy = useProxyMediaSource(source, handleError);
 
   if (attempt.missing || !proxy.source) {
@@ -60,7 +78,7 @@ export function MediaImage({ uri, size = "original", onError, ...props }: MediaI
       source={proxy.source}
       // Protected previews must not enter the disk cache.
       cachePolicy="none"
-      recyclingKey={source.uri}
+      recyclingKey={proxy.source.uri}
       onError={handleError}
     />
   );

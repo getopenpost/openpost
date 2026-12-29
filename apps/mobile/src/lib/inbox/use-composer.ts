@@ -64,114 +64,118 @@ export function useChatComposer(
       );
   }, [messages, ready, update]); // update reads the latest draft to preserve text typed during refresh.
 
-  async function submit(existing?: PendingSend) {
-    if (!ready || admitting.current || !scope.current() || !getInboxOnline()) return;
-    const body = existing?.body ?? current.current.text.trim();
-    if (!body) return;
-    const send: PendingSend = {
-      ...existing,
-      operationId: existing?.operationId ?? newInboxOperationId(),
-      body,
-      createdAt: existing?.createdAt ?? new Date().toISOString(),
-      state: "sending",
-      error: undefined,
-    };
-    if (inFlight.current.has(send.operationId)) return;
-    inFlight.current.add(send.operationId);
-    setError(null);
-    const before = current.current;
-    try {
-      // A crash before dispatch leaves an unconfirmed operation, with the same UUID on retry.
-      admitting.current = true;
-      setAdmissionBusy(true);
-      const saved = await update(
-        {
-          text: existing ? before.text : "",
-          sends: [...before.sends.filter((row) => row.operationId !== send.operationId), send],
-        },
-        {
-          eligible: () => mounted.current && scope.current() && getInboxOnline(),
-          rollback: before,
-        },
-      );
-      if (!saved) {
-        current.current = before;
-        if (mounted.current && scope.current()) setDraft(before);
-        return;
-      }
-      if (!scope.current()) return;
-      const response = await sendMessage(workspaceId, conversationId, body, send.operationId);
-      if (!scope.current()) return;
-      reconcileInboxChanges(queryClient, workspaceId, {
-        cursor: "",
-        reset: false,
-        changes: [
+  const submit = useCallback(
+    async (existing?: PendingSend) => {
+      if (!ready || admitting.current || !scope.current() || !getInboxOnline()) return;
+      const body = existing?.body ?? current.current.text.trim();
+      if (!body) return;
+      const send: PendingSend = {
+        ...existing,
+        operationId: existing?.operationId ?? newInboxOperationId(),
+        body,
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+        state: "sending",
+        error: undefined,
+      };
+      if (inFlight.current.has(send.operationId)) return;
+      inFlight.current.add(send.operationId);
+      setError(null);
+      const before = current.current;
+      try {
+        // A crash before dispatch leaves an unconfirmed operation, with the same UUID on retry.
+        admitting.current = true;
+        setAdmissionBusy(true);
+        const saved = await update(
           {
-            revision: 0,
-            kind: "message",
-            conversation_id: conversationId,
-            message_id: response.id,
+            text: existing ? before.text : "",
+            sends: [...before.sends.filter((row) => row.operationId !== send.operationId), send],
           },
-        ],
-        messages: [response],
-      });
-      if (!mounted.current) return;
-      await update({
-        ...current.current,
-        sends: current.current.sends.map((row) =>
-          row.operationId === send.operationId
-            ? { ...row, serverId: response.id, state: "queued", error: undefined }
-            : row,
-        ),
-      });
-      if (mounted.current && scope.current()) return response.id;
-    } catch (cause) {
-      if (cause instanceof InboxOfflineError && scope.canRestore()) {
-        const restored = await restoreUnsentConversationSend(
-          scope,
-          conversationId,
-          send,
-          existing,
-        ).catch(() => {
-          if (mounted.current && scope.current())
-            setError("Could not restore the unsent draft. Reopen this chat before retrying.");
-          return undefined;
-        });
-        if (mounted.current && scope.current()) {
-          if (restored) {
-            current.current = restored;
-            setDraft(restored);
-          }
-          setError(cause.message);
+          {
+            eligible: () => mounted.current && scope.current() && getInboxOnline(),
+            rollback: before,
+          },
+        );
+        if (!saved) {
+          current.current = before;
+          if (mounted.current && scope.current()) setDraft(before);
+          return;
         }
-        return;
-      }
-      if (mounted.current && scope.current()) {
-        const message = cause instanceof Error ? cause.message : "Delivery could not be confirmed.";
-        const state =
-          cause instanceof OpenPostQueryError &&
-          cause.status !== undefined &&
-          cause.status >= 400 &&
-          cause.status < 500 &&
-          ![408, 425].includes(cause.status)
-            ? "failed"
-            : "ambiguous";
+        if (!scope.current()) return;
+        const response = await sendMessage(workspaceId, conversationId, body, send.operationId);
+        if (!scope.current()) return;
+        reconcileInboxChanges(queryClient, workspaceId, {
+          cursor: "",
+          reset: false,
+          changes: [
+            {
+              revision: 0,
+              kind: "message",
+              conversation_id: conversationId,
+              message_id: response.id,
+            },
+          ],
+          messages: [response],
+        });
+        if (!mounted.current) return;
         await update({
           ...current.current,
           sends: current.current.sends.map((row) =>
-            row.operationId === send.operationId ? { ...row, state, error: message } : row,
+            row.operationId === send.operationId
+              ? { ...row, serverId: response.id, state: "queued", error: undefined }
+              : row,
           ),
-        }).catch(() => {
-          if (mounted.current)
-            setError("Could not save the send result. Reopen this chat before retrying.");
         });
+        if (mounted.current && scope.current()) return response.id;
+      } catch (cause) {
+        if (cause instanceof InboxOfflineError && scope.canRestore()) {
+          const restored = await restoreUnsentConversationSend(
+            scope,
+            conversationId,
+            send,
+            existing,
+          ).catch(() => {
+            if (mounted.current && scope.current())
+              setError("Could not restore the unsent draft. Reopen this chat before retrying.");
+            return undefined;
+          });
+          if (mounted.current && scope.current()) {
+            if (restored) {
+              current.current = restored;
+              setDraft(restored);
+            }
+            setError(cause.message);
+          }
+          return;
+        }
+        if (mounted.current && scope.current()) {
+          const message =
+            cause instanceof Error ? cause.message : "Delivery could not be confirmed.";
+          const state =
+            cause instanceof OpenPostQueryError &&
+            cause.status !== undefined &&
+            cause.status >= 400 &&
+            cause.status < 500 &&
+            ![408, 425].includes(cause.status)
+              ? "failed"
+              : "ambiguous";
+          await update({
+            ...current.current,
+            sends: current.current.sends.map((row) =>
+              row.operationId === send.operationId ? { ...row, state, error: message } : row,
+            ),
+          }).catch(() => {
+            if (mounted.current)
+              setError("Could not save the send result. Reopen this chat before retrying.");
+          });
+        }
+      } finally {
+        admitting.current = false;
+        if (mounted.current) setAdmissionBusy(false);
+        inFlight.current.delete(send.operationId);
       }
-    } finally {
-      admitting.current = false;
-      if (mounted.current) setAdmissionBusy(false);
-      inFlight.current.delete(send.operationId);
-    }
-  }
+    },
+    [ready, scope, conversationId, workspaceId, queryClient, update],
+  );
   return {
     draft,
     ready,

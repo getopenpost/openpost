@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { View, type LayoutRectangle } from "react-native";
+import { I18nManager, View, type LayoutRectangle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -215,7 +215,8 @@ function SlidingIndicator({
         {
           backgroundColor: color,
           borderRadius: radius,
-          left: 0,
+          // onLayout returns a physical x; anchor the translation at the physical left.
+          ...(I18nManager?.isRTL ? { end: 0 } : { start: 0 }),
           position: "absolute",
           top: 0,
         },

@@ -1,12 +1,18 @@
 import { gradientSvg } from "@openpost/dither/paint";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
 import { useNativeTheme } from "@/theme";
 
 /** Static material uses the same two-pixel Bayer cells as web and native actions. */
-function DitherTexture({ color, radius = 0 }: { color: string; radius?: number }) {
+const DitherTexture = memo(function DitherTexture({
+  color,
+  radius = 0,
+}: {
+  color: string;
+  radius?: number;
+}) {
   const [height, setHeight] = useState(0);
   const xml = useMemo(() => {
     if (!height) return "";
@@ -30,7 +36,7 @@ function DitherTexture({ color, radius = 0 }: { color: string; radius?: number }
       {xml ? <SvgXml xml={xml} width="100%" height={height} /> : null}
     </View>
   );
-}
+});
 
 /** Reserve this material for capture, writing, or a single chart, not every content row. */
 export function DitherPanel({ style, children, ...props }: React.ComponentProps<typeof View>) {

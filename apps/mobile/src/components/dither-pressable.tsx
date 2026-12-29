@@ -47,14 +47,16 @@ export function DitherPressable({
   );
 
   useEffect(() => {
+    if (!ink) return;
     const subscription = progress.addListener(({ value }) =>
       setStep(Math.round((value * INTERACTION_STEPS) / PRESS_INTENSITY)),
     );
+    progress.setValue(0);
     return () => {
       progress.stopAnimation();
       progress.removeListener(subscription);
     };
-  }, [progress]);
+  }, [progress, ink]);
 
   function settle() {
     // Untextured rows have nothing to redraw between states.

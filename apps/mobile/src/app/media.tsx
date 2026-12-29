@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
-import { mediaListQueryOptions } from "@openpost/query-catalog";
+import { mediaListQueryOptions, type MediaListItem } from "@openpost/query-catalog";
 import { Screen, BodyText, Button, ContentTitle, EmptyState, TextField } from "@/components/ui";
 import { formatBytes } from "@/lib/format";
 import { MediaImage } from "@/components/media-image";
@@ -28,7 +28,7 @@ export default function MediaScreen() {
   );
   const hasMediaData = media.data !== undefined;
   return (
-    <Screen>
+    <Screen safeTop={false}>
       <View style={{ paddingHorizontal: spacing.large, paddingBottom: 12, gap: 12 }}>
         <TextField
           accessibilityLabel="Search media library"
@@ -55,7 +55,6 @@ export default function MediaScreen() {
       </View>
       <FlatList
         data={media.data?.media ?? []}
-        keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingHorizontal: spacing.large, paddingBottom: 32, gap: 12 }}
         refreshControl={
           <RefreshControl
@@ -120,41 +119,50 @@ export default function MediaScreen() {
             ) : null}
           </View>
         }
-        renderItem={({ item }) => (
-          <View
-            style={{
-              flexDirection: "row",
-              gap: 12,
-              alignItems: "center",
-              minHeight: 88,
-              borderBottomWidth: 1,
-              borderBottomColor: colors.outlineVariant,
-              paddingBottom: 12,
-            }}
-          >
-            {item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/") ? (
-              <MediaImage
-                uri={item.url}
-                size="sm"
-                accessibilityLabel={item.alt_text || item.original_filename}
-                contentFit="cover"
-                style={{ width: 76, height: 76, borderRadius: 10 }}
-              />
-            ) : null}
-            <View style={{ flex: 1, gap: 6 }}>
-              <ContentTitle numberOfLines={2}>
-                {item.original_filename || "Untitled media"}
-              </ContentTitle>
-              <BodyText>
-                {[item.mime_type, formatBytes(item.size)].filter(Boolean).join(" · ")}
-              </BodyText>
-              {item.processing_status && item.processing_status !== "ready" ? (
-                <BodyText>{item.processing_status}</BodyText>
-              ) : null}
-            </View>
-          </View>
-        )}
+        renderItem={renderMedia}
+        keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
+        keyboardShouldPersistTaps="handled"
       />
     </Screen>
+  );
+}
+
+function renderMedia({ item }: { item: MediaListItem }) {
+  return <MediaRow item={item} />;
+}
+
+function MediaRow({ item }: { item: MediaListItem }) {
+  const { colors } = useNativeTheme().manifest;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        gap: 12,
+        alignItems: "center",
+        minHeight: 88,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.outlineVariant,
+        paddingBottom: 12,
+      }}
+    >
+      {item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/") ? (
+        <MediaImage
+          uri={item.url}
+          size="sm"
+          accessibilityLabel={item.alt_text || item.original_filename}
+          contentFit="cover"
+          style={{ width: 76, height: 76, borderRadius: 10 }}
+        />
+      ) : null}
+      <View style={{ flex: 1, gap: 6 }}>
+        <ContentTitle ellipsizeMode="middle" numberOfLines={1}>
+          {item.original_filename || "Untitled media"}
+        </ContentTitle>
+        <BodyText>{[item.mime_type, formatBytes(item.size)].filter(Boolean).join(" · ")}</BodyText>
+        {item.processing_status && item.processing_status !== "ready" ? (
+          <BodyText>{item.processing_status}</BodyText>
+        ) : null}
+      </View>
+    </View>
   );
 }

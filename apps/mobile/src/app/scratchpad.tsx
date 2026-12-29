@@ -1,6 +1,6 @@
 import { ConfirmDrawer } from "@/components/confirm-drawer";
 import { PressableSurface } from "@/components/pressable-row";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FlatList, Platform, StyleSheet, type TextInput, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
@@ -90,36 +90,46 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
     gap: spacing.small,
   } as const;
   const term = search.trim().toLowerCase();
-  const matches = (items.data ?? []).filter(
-    (item) =>
-      !term ||
-      [
-        item.text,
-        item.draft_text,
-        item.source_author,
-        item.source_url,
-        item.source_excerpt,
-        item.planned_date,
-      ].some((value) => value.toLowerCase().includes(term)),
+  const matches = useMemo(
+    () =>
+      (items.data ?? []).filter(
+        (item) =>
+          !term ||
+          [
+            item.text,
+            item.draft_text,
+            item.source_author,
+            item.source_url,
+            item.source_excerpt,
+            item.planned_date,
+          ].some((value) => value.toLowerCase().includes(term)),
+      ),
+    [items.data, term],
   );
 
-  function discard(proceed: () => void) {
-    if (!dirty) return proceed();
-    setPendingDiscard(() => proceed);
-  }
+  const discard = useCallback(
+    (proceed: () => void) => {
+      if (!dirty) return proceed();
+      setPendingDiscard(() => proceed);
+    },
+    [dirty],
+  );
   usePreventRemove(dirty || busy, ({ data }) => {
     if (!busy) discard(() => navigation.dispatch(data.action));
   });
 
-  function select(item?: ScratchpadItem) {
-    setSelected(item);
-    setInput(scratchpadInput(workspaceId, item));
-    setSourceOpen(!!(item?.source_url || item?.source_author || item?.source_excerpt));
-    setDraftOpen(!!item?.draft_text);
-    setPicking(false);
-    setError("");
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  }
+  const select = useCallback(
+    (item?: ScratchpadItem) => {
+      setSelected(item);
+      setInput(scratchpadInput(workspaceId, item));
+      setSourceOpen(!!(item?.source_url || item?.source_author || item?.source_excerpt));
+      setDraftOpen(!!item?.draft_text);
+      setPicking(false);
+      setError("");
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+    },
+    [workspaceId],
+  );
   function change(patch: Partial<ScratchpadInput>) {
     setInput((previous) => ({ ...previous, ...patch }));
     setError("");
@@ -345,13 +355,55 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
       <DelayedQueryPlaceholder pending={items.isPending} shape="list" />
     </View>
   );
+  const renderItem = useCallback(
+    ({ item }: { item: ScratchpadItem }) => (
+      <PressableSurface
+        haptic="selection"
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={() => discard(() => select(item))}
+        containerStyle={{
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.outlineVariant,
+        }}
+        style={{ gap: spacing.small, paddingTop: spacing.medium }}
+      >
+        <BodyText style={{ color: colors.onSurfaceVariant }}>
+          {[
+            item.planned_date,
+            item.publication_id ? "Linked post" : item.draft_text ? "Draft text" : "",
+            item.source_author ||
+              item.source_url ||
+              (item.source_excerpt || item.media_ids?.length ? "Inspiration" : "Note"),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </BodyText>
+        {item.source_excerpt ? (
+          <BodyText numberOfLines={3}>“{item.source_excerpt}”</BodyText>
+        ) : null}
+        {item.text || item.draft_text ? (
+          <BodyText numberOfLines={4}>{item.text || item.draft_text}</BodyText>
+        ) : null}
+      </PressableSurface>
+    ),
+    [
+      busy,
+      colors.onSurfaceVariant,
+      colors.outlineVariant,
+      discard,
+      select,
+      spacing.medium,
+      spacing.small,
+    ],
+  );
   return (
     <>
       <FlatList
         ref={list}
         data={matches}
         keyboardShouldPersistTaps="handled"
-        keyExtractor={(item) => item.id}
+        keyboardDismissMode={process.env.EXPO_OS === "ios" ? "interactive" : "on-drag"}
         onRefresh={() => void items.refetch()}
         refreshing={items.isRefetching}
         contentContainerStyle={{ padding: spacing.large, gap: spacing.medium }}
@@ -380,37 +432,7 @@ function Scratchpad({ workspaceId }: { workspaceId: string }) {
             />
           ) : null
         }
-        renderItem={({ item }) => (
-          <PressableSurface
-            haptic="selection"
-            accessibilityRole="button"
-            disabled={busy}
-            onPress={() => discard(() => select(item))}
-            containerStyle={{
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderColor: colors.outlineVariant,
-            }}
-            style={{ gap: spacing.small, paddingTop: spacing.medium }}
-          >
-            <BodyText style={{ color: colors.onSurfaceVariant }}>
-              {[
-                item.planned_date,
-                item.publication_id ? "Linked post" : item.draft_text ? "Draft text" : "",
-                item.source_author ||
-                  item.source_url ||
-                  (item.source_excerpt || item.media_ids?.length ? "Inspiration" : "Note"),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </BodyText>
-            {item.source_excerpt ? (
-              <BodyText numberOfLines={3}>“{item.source_excerpt}”</BodyText>
-            ) : null}
-            {item.text || item.draft_text ? (
-              <BodyText numberOfLines={4}>{item.text || item.draft_text}</BodyText>
-            ) : null}
-          </PressableSurface>
-        )}
+        renderItem={renderItem}
       />
       <ConfirmDrawer
         open={pendingDiscard !== null}

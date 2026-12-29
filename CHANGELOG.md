@@ -4,6 +4,38 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.49.0] - 2026-12-29
+
+### Fixed
+
+- Pressing Ctrl+C or sending SIGTERM now cancels CLI commands, including long editor export downloads, and cleans up partial staging files.
+- Saving the CLI configuration writes through a temporary file and atomic rename instead of truncating the existing file in place.
+- `openpost auth logout` and `openpost instance remove` clear both keyring and file credentials even if one store fails, and `openpost auth status` uses the same token lookup order as authenticated commands.
+- CLI commands bound HTTP error reads, keep `--json` stdout strictly parseable, handle piped stdin reliably, paginate editor lists cleanly, and preserve exit codes across concurrent uploads.
+- The Docker container healthcheck follows `OPENPOST_PORT` and bypasses configured HTTP proxies so custom-port and proxied self-hosted instances report healthy status accurately.
+- Full-text search tokenizes CJK, Arabic, and other non-Latin scripts consistently regardless of the PostgreSQL server locale.
+- Mobile avatars with emoji or non-Latin names show the full first character instead of a broken glyph.
+- Mobile inbox badge polling pauses while the app is in the background instead of running on an active timer.
+- Mobile forms keep inputs visible above the keyboard, prevent duplicate submissions and concurrent offline video upload races, respect reduced-motion changes during celebrations, and fit narrow RTL screens cleanly.
+- The TypeScript SDK and n8n node honor cancellation signals, polling deadlines, retry delays, and non-idempotent retry safety while validating attachments and malformed responses.
+- Shared text counting fixes Unicode parity, mention offsets, email counting, and quadratic URL processing; query caches keep finite and infinite pages separate; video project normalization preserves concurrent edits; keyboard shortcuts handle IME and AltGraph input; and telemetry handles blocked storage cleanly.
+- Shared panels, dialogs, popovers, sliders, and menus cleanly recover from interrupted drags, stale discard confirmations, and nested dismissal while restoring focus reliably.
+- The calendar component no longer crashes on duplicate weekday keys, charts handle invalid geometry and extreme ranges cleanly, and long button/badge labels wrap without overflowing narrow RTL screens.
+- Leaving Notification preferences, Queue reminders, Schedule settings, or owner reply/email forms with pending edits now saves or prompts instead of silently dropping changes, and concurrent workspace or branding saves no longer overwrite newer edits or write to the wrong workspace.
+- Switching workspaces from the command palette now waits for the unsaved-changes confirmation and rechecks access before navigating away.
+- Rapidly switching threads, filters, dates, accounts, or plans across Inbox, Analytics, Publications, Media, Today, Calendar, Composer, and Checkout no longer flashes stale responses, triggers duplicate submissions, or uncovers an outdated Paddle price event; large Analytics datasets no longer overflow the call stack.
+- Cancelling or losing focus during Recorder hide-box/stream actions, Video Editor timeline drags, Image Editor strokes/pinch/panel resizes, Workflow canvas drags, or Media reorders no longer leaves interactions stuck or leaks camera/screen/microphone streams; Image Editor and Screenshot Templates flush pending autosaves when hidden.
+- Blocked browser storage no longer crashes workspace loading, inbox sends, workflow views, or editor recovery; avatars with emoji or non-Latin names no longer split characters; narrow 320px RTL and 200% enlarged-text layouts no longer overflow or clip primary actions.
+
+### Changed
+
+- The mobile app uses shared grouped rows, animated segmented controls, haptic press feedback, and confirmation drawers instead of system alerts across Posts, Inbox, Media, Analytics, Scratchpad, More, shared content, and onboarding.
+- Release Android APKs enable R8 shrinking, resource shrinking, English resource filtering, and mobile ARM ABIs, while deferring non-critical startup work for faster launch and smaller downloads.
+- Older account, approval, review, onboarding, search, profile, and settings screens now match the rest of the web app with hairline sections, shared dialogs and sheets, keyboard focus states, and reduced-motion support.
+- Menus, selects, and popovers open from their trigger control, and phone-width dialogs adapt cleanly into sheets.
+- Startup loads only the default theme fonts, defers occasional dialogs and editors until opened, and cuts idle work across themes, icons, and dithered surfaces.
+- Settings search now indexes App name, App logo, AI spend, and Hosted provider health.
+
 ## [9.48.1] - 2026-12-29
 
 ### Fixed

@@ -131,7 +131,17 @@ function startTestPostgres(directory, port, env, runTool, quiet) {
     writeFileSync(passwordFile, "openpost\n");
     try {
       if (!quiet) console.log(`Initializing local test PostgreSQL on port ${port}...`);
-      runTool(["initdb", "-U", "openpost", "--pwfile", passwordFile, "-D", directory]);
+      runTool([
+        "initdb",
+        "-U",
+        "openpost",
+        "--pwfile",
+        passwordFile,
+        "--encoding=UTF8",
+        "--locale=C",
+        "-D",
+        directory,
+      ]);
     } finally {
       rmSync(passwordFile, { force: true });
     }

@@ -181,7 +181,7 @@ func (s *Service) ProcessPendingZernio(ctx context.Context, instanceKeyFingerpri
 	if err := s.db.NewSelect().
 		Model(&candidates).
 		Where("processed_at IS NULL AND next_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)", now, now).
-		Order("next_attempt_at ASC, created_at ASC").
+		Order("next_attempt_at ASC", "created_at ASC").
 		Limit(int64(limit)).
 		Scan(ctx); err != nil {
 		return 0, err

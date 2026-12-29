@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -94,6 +95,37 @@ func tiktokShareIdentity(rawURL string) []string {
 		return []string{id}
 	}
 	return nil
+}
+
+// IsTikTokPublishReceipt reports whether externalID is a TikTok Content Posting
+// API publish receipt (such as "v_pub_url~v2.7724443096917985319" or
+// "p_inbox_url~v2.123") rather than a published numeric TikTok video ID.
+func IsTikTokPublishReceipt(externalID string) bool {
+	trimmed := strings.TrimSpace(externalID)
+	if trimmed == "" || !strings.Contains(trimmed, "~") {
+		return false
+	}
+	for _, prefix := range []string{"v_pub_", "v_inbox_", "p_pub_", "p_inbox_"} {
+		if strings.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// ResolveTikTokCommentPostID returns a commentable TikTok video ID from a
+// rendition's stored external ID and URL. When only a TikTok publish receipt is
+// stored without a numeric video ID in the permalink yet, awaitingVideoID is
+// true so callers avoid querying comment endpoints with an unresolvable ID.
+func ResolveTikTokCommentPostID(externalID, externalURL string) (postID string, awaitingVideoID bool) {
+	trimmedID := strings.TrimSpace(externalID)
+	if !IsTikTokPublishReceipt(trimmedID) {
+		return trimmedID, false
+	}
+	if aliases := tiktokShareIdentity(externalURL); len(aliases) > 0 {
+		return aliases[0], false
+	}
+	return "", true
 }
 
 func nativeTikTokReadError(code string) error {

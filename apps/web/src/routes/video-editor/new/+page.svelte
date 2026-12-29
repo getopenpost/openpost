@@ -2,7 +2,11 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { CloudVideoProjectRepository } from '#lib/video-editor/cloud/project-repository.ts';
+	import {
+		CloudCreationDenied,
+		CloudVideoProjectRepository,
+		cloudCreationBlock
+	} from '#lib/video-editor/cloud/project-repository.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -42,11 +46,24 @@
 			quickTrim
 		};
 	});
+	let cloudDenied = $state.raw<CloudCreationDenied>();
+	const cloudBlock = $derived(cloudCreationBlock(workspaceCtx.currentWorkspace, cloudDenied));
+	const cloudWorkspaceId = $derived(
+		workspaceCtx.currentWorkspace?.id && !cloudBlock ? workspaceCtx.currentWorkspace.id : undefined
+	);
+	const workspaceSettled = $derived(
+		!workspaceCtx.loading || Boolean(workspaceCtx.currentWorkspace)
+	);
 	const storageReady = $derived(
-		Boolean(workspaceCtx.currentWorkspace?.id) || gate.state === 'ready'
+		Boolean(cloudWorkspaceId) || (workspaceSettled && gate.state === 'ready')
 	);
 	/** Quick trim asks for files first, unless the Composer already handed one over. */
 	const choosingFiles = $derived(request.quickTrim && !request.source);
+	const checkoutHref = $derived(
+		resolveAppPath(
+			`/checkout?redirect=${encodeURIComponent(`${page.url.pathname}${page.url.search}`)}`
+		)
+	);
 
 	$effect(() => {
 		if (!storageReady || choosingFiles || attemptedRequest === request.key) return;
@@ -67,7 +84,7 @@
 		try {
 			const project = createBlankProject(request.name);
 			if (request.quickTrim) project.snapCutsToKeyframes = true;
-			const workspaceId = workspaceCtx.currentWorkspace?.id;
+			const workspaceId = cloudWorkspaceId;
 			if (workspaceId) {
 				const repository = new CloudVideoProjectRepository(workspaceId);
 				await repository.createWithId(project.id, project.name, project);
@@ -76,6 +93,11 @@
 				replaceState: true
 			});
 		} catch (cause) {
+			if (cause instanceof CloudCreationDenied) {
+				cloudDenied = cause;
+				attemptedRequest = '';
+				return;
+			}
 			error = toUserMessage(cause, m.video_editor_create_failed());
 		}
 	}
@@ -88,19 +110,29 @@
 		busy = true;
 		importing = { name: media[0]!.name, progress: 0.02 };
 		error = '';
+		const seed = {
+			name: media[0]!.name.replace(/\.[^.]+$/u, '') || request.name,
+			sources: media.map((file) => ({ file })),
+			snapCutsToKeyframes: true,
+			// Quick trim cuts one source; several files open in the full editor.
+			quickTrim: media.length === 1,
+			onProgress: (progress: number) =>
+				(importing.progress = Math.max(importing.progress, progress))
+		};
 		try {
-			const workspaceId = workspaceCtx.currentWorkspace?.id;
-			const result = await createSeededProject(
-				{
-					name: media[0]!.name.replace(/\.[^.]+$/u, '') || request.name,
-					sources: media.map((file) => ({ file })),
-					snapCutsToKeyframes: true,
-					// Quick trim cuts one source; several files open in the full editor.
-					quickTrim: media.length === 1,
-					onProgress: (progress) => (importing.progress = Math.max(importing.progress, progress))
-				},
-				workspaceId
-			);
+			const workspaceId = cloudWorkspaceId;
+			let result;
+			try {
+				result = await createSeededProject(seed, workspaceId);
+			} catch (cause) {
+				if (!(cause instanceof CloudCreationDenied)) throw cause;
+				cloudDenied = cause;
+				if (gate.state !== 'ready') {
+					busy = false;
+					return;
+				}
+				result = await createSeededProject(seed, undefined);
+			}
 			await goto(editorHref(result.projectId, result.storage === 'cloud', null), {
 				replaceState: true
 			});
@@ -160,8 +192,29 @@
 	/>
 
 	<main class="flex flex-1 flex-col items-center justify-center px-4 py-10">
-		{#if !storageReady}
-			<WorkspaceGatePanel {gate} />
+		{#if !workspaceSettled}
+			<PageLoading label={m.editors_loading()} />
+		{:else if !storageReady}
+			<div class="flex w-full max-w-md flex-col items-center gap-4">
+				{#if cloudBlock}
+					<InlineNotice size="compact" class="w-full">
+						{cloudBlock === 'plan'
+							? m.video_editor_cloud_plan_required()
+							: m.video_editor_cloud_edit_required()}
+						{#snippet actions()}
+							{#if cloudBlock === 'plan' && workspaceCtx.currentWorkspace?.organization_role !== 'member'}
+								<Button
+									size="sm"
+									class="pointer-coarse:min-h-11"
+									variant="outline"
+									href={checkoutHref}>{m.settings_choose_plan()}</Button
+								>
+							{/if}
+						{/snippet}
+					</InlineNotice>
+				{/if}
+				<WorkspaceGatePanel {gate} />
+			</div>
 		{:else if choosingFiles && !busy}
 			<section
 				class={[

@@ -54,7 +54,15 @@ func (h *MCPHandler) listRenditionComments(ctx context.Context, userID string, a
 	if strings.TrimSpace(rendition.ExternalID) == "" {
 		return nil, &mcpError{Code: -32602, Message: "variant has no provider post ID"}
 	}
-	comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, rendition.ExternalID)
+	commentPostID := rendition.ExternalID
+	if account.Platform == "tiktok" {
+		resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, rendition.ExternalURL)
+		if awaitingVideoID {
+			return nil, &mcpError{Code: -32603, Message: "TikTok has not assigned a video ID to this post yet"}
+		}
+		commentPostID = resolvedPostID
+	}
+	comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, commentPostID)
 	truncated := errors.Is(err, platform.ErrCommentThreadTruncated) && len(comments) > 0
 	if err != nil && !truncated {
 		if errors.Is(err, platform.ErrUnsupportedCommentAction) {

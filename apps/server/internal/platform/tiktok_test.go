@@ -433,3 +433,30 @@ func TestTikTokCreatorInfoPostingLimitAsksToTryLater(t *testing.T) {
 		})
 	}
 }
+
+func TestTikTokPublishReceiptDetectionAndCommentPostResolution(t *testing.T) {
+	t.Parallel()
+	for _, receipt := range []string{
+		"v_pub_url~v2.7724443096917985319",
+		"v_pub_file~v2-1.1234",
+		"v_inbox_file~v2.999",
+		"p_pub_url~v2.456",
+		"p_inbox_url~v2.123",
+	} {
+		require.True(t, IsTikTokPublishReceipt(receipt), receipt)
+		postID, awaiting := ResolveTikTokCommentPostID(receipt, "")
+		require.Empty(t, postID, receipt)
+		require.True(t, awaiting, receipt)
+
+		resolvedID, awaiting := ResolveTikTokCommentPostID(receipt, "https://www.tiktok.com/@creator/video/7481234567890123456?is_from_webapp=1")
+		require.Equal(t, "7481234567890123456", resolvedID, receipt)
+		require.False(t, awaiting, receipt)
+	}
+
+	for _, id := range []string{"7481234567890123456", "post", "v_pub_no_tilde", ""} {
+		require.False(t, IsTikTokPublishReceipt(id), id)
+		postID, awaiting := ResolveTikTokCommentPostID(id, "")
+		require.Equal(t, id, postID, id)
+		require.False(t, awaiting, id)
+	}
+}

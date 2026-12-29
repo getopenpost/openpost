@@ -768,3 +768,12 @@ func TestCommentRepliesHasMoreAndThreadBudgetTruncation(t *testing.T) {
 		require.Nil(t, comments)
 	})
 }
+
+func TestTikTokPublishReceiptRejectedBeforeCommentRequest(t *testing.T) {
+	t.Parallel()
+	// Zero HTTP exchanges registered: any outbound request fails the test.
+	f := mockAccount(t, "tiktok")
+	comments, err := f.ListComments(t.Context(), "", "user", "v_pub_url~v2.7724443096917985319")
+	require.ErrorIs(t, err, platform.ErrUnsupportedCommentAction)
+	require.Nil(t, comments)
+}

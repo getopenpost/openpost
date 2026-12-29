@@ -151,7 +151,15 @@ func (h *CommentHandler) listRenditionComments(api huma.API) {
 		if strings.TrimSpace(rendition.ExternalID) == "" {
 			return nil, huma.Error400BadRequest("rendition has no provider post ID")
 		}
-		comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, rendition.ExternalID)
+		commentPostID := rendition.ExternalID
+		if account.Platform == "tiktok" {
+			resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, rendition.ExternalURL)
+			if awaitingVideoID {
+				return nil, huma.NewError(http.StatusConflict, "TikTok has not assigned a video ID to this post yet")
+			}
+			commentPostID = resolvedPostID
+		}
+		comments, err := commenter.ListComments(ctx, accessToken, account.AccountID, commentPostID)
 		if err != nil && (!errors.Is(err, platform.ErrCommentThreadTruncated) || len(comments) == 0) {
 			return nil, commentProviderError("list provider comments", err)
 		}

@@ -253,6 +253,9 @@ func (f *Features) ListComments(ctx context.Context, _ string, account, post str
 	if account != f.user || !f.EngagementSupport().Enabled || !socialIdentifier.MatchString(post) {
 		return nil, ErrForbidden
 	}
+	if f.network == "tiktok" && platform.IsTikTokPublishReceipt(post) {
+		return nil, platform.ErrUnsupportedCommentAction
+	}
 	thread := commentThread{features: f, post: post, seen: make(map[string]bool), budget: 32}
 	if err := thread.list(ctx, ""); err != nil {
 		return nil, err

@@ -418,6 +418,19 @@ func (s *Service) syncEngagement(ctx context.Context, renditionID string) error 
 		return s.recordState(ctx, rendition.ID, account, "permission_required", "authentication", "Reconnect this account to resume engagement collection.", true, 24*time.Hour, 0)
 	}
 	s.resolveAndStoreContentURL(ctx, commenter, token, account, &rendition)
+	commentPostID := rendition.ExternalID
+	if account.Platform == "tiktok" {
+		resolvedPostID, awaitingVideoID := platform.ResolveTikTokCommentPostID(rendition.ExternalID, rendition.ExternalURL)
+		if awaitingVideoID {
+			publishedAt := firstNonZeroTime(rendition.UpdatedAt, rendition.CreatedAt)
+			cadence := 6 * time.Hour
+			if !publishedAt.IsZero() && s.now().Sub(publishedAt) >= 24*time.Hour {
+				cadence = 24 * time.Hour
+			}
+			return s.recordState(ctx, rendition.ID, account, "pending", "awaiting_provider_id", "Waiting for TikTok to assign a video ID before collecting replies.", false, cadence, 0)
+		}
+		commentPostID = resolvedPostID
+	}
 	if account.Platform == "x" && account.PublishingConnectionID == "" {
 		if incremental, ok := commenter.(platform.IncrementalCommentAdapter); ok {
 			return s.syncXEngagement(ctx, incremental, token, rendition, account)
@@ -443,7 +456,7 @@ func (s *Service) syncEngagement(ctx context.Context, renditionID string) error 
 			return s.reserveZernioCommentRead(ctx, account)
 		})
 	}
-	comments, err := commenter.ListComments(listCtx, token, account.AccountID, rendition.ExternalID)
+	comments, err := commenter.ListComments(listCtx, token, account.AccountID, commentPostID)
 	if err != nil && (!errors.Is(err, platform.ErrCommentThreadTruncated) || len(comments) == 0) {
 		return s.recordReadFailure(ctx, rendition.ID, account, err, readFailureOptions{backfillComplete: true})
 	}

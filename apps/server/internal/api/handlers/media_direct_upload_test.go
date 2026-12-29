@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"io"
@@ -160,6 +161,7 @@ type fakeDirectUploadStorage struct {
 	deleted   []string
 	lastInput mediastore.DirectUploadInput
 	sessions  int
+	openErr   error
 }
 
 func newFakeDirectUploadStorage() *fakeDirectUploadStorage {
@@ -190,6 +192,9 @@ func (s *fakeDirectUploadStorage) GetURL(id string) string {
 }
 
 func (s *fakeDirectUploadStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
+	if s.openErr != nil {
+		return nil, s.openErr
+	}
 	data, ok := s.objects[id]
 	if !ok {
 		return nil, os.ErrNotExist
@@ -857,4 +862,56 @@ func TestTimedCaptionUpload(t *testing.T) {
 		require.NoError(t, srv.db.NewSelect().Model(&media).Where("id = ?", id).Scan(t.Context()))
 		require.Equal(t, c.want, media.MimeType)
 	}
+}
+
+func TestDirectUploadCompletionStorageErrorsAndLibraryVisibility(t *testing.T) {
+	t.Parallel()
+	storage := newFakeDirectUploadStorage()
+	srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+
+	// 1. An unfinalized pending reservation in "processing" status must stay hidden from the library.
+	pendingID := srv.createUploadSession(t, "stuck.mp4", "video/mp4", 12)
+	_, err := srv.db.NewUpdate().Model((*models.MediaAttachment)(nil)).
+		Set("processing_status = ?", mediaProcessingStatus).
+		Where("id = ?", pendingID).
+		Exec(t.Context())
+	require.NoError(t, err)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/media?workspace_id=ws-1", nil)
+	req.Header.Set("Authorization", "Bearer web-token")
+	listResp := httptest.NewRecorder()
+	srv.echo.ServeHTTP(listResp, req)
+	require.Equal(t, http.StatusOK, listResp.Code, listResp.Body.String())
+	var listed struct {
+		Media []MediaMetadataItem `json:"media"`
+	}
+	require.NoError(t, json.Unmarshal(listResp.Body.Bytes(), &listed))
+	require.Empty(t, listed.Media)
+
+	inLibraryCount, err := srv.db.NewSelect().Model((*models.MediaAttachment)(nil)).
+		Where("workspace_id = ?", "ws-1").
+		Where(medialifecycle.InLibrary).
+		Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, inLibraryCount)
+
+	// 2. Completing an upload whose object never reached storage returns 400 and retires the reservation.
+	missingResp := srv.postJSON(t, "/api/v1/media/upload-session/"+pendingID+"/complete", map[string]any{"workspace_id": "ws-1"})
+	require.Equal(t, http.StatusBadRequest, missingResp.Code, missingResp.Body.String())
+	retired := loadUploadRow(t, srv, pendingID)
+	require.Equal(t, mediaFailedStatus, retired.ProcessingStatus)
+
+	// 3. A transient storage read error returns 503 without retiring the upload, so a retry succeeds.
+	retryID := srv.createUploadSession(t, "retry.txt", "text/plain", 12)
+	storage.objects[retryID+".txt"] = []byte("hello direct")
+	storage.openErr = errors.New("temporary s3 timeout")
+	transientResp := srv.postJSON(t, "/api/v1/media/upload-session/"+retryID+"/complete", map[string]any{"workspace_id": "ws-1"})
+	require.Equal(t, http.StatusServiceUnavailable, transientResp.Code, transientResp.Body.String())
+	stillPending := loadUploadRow(t, srv, retryID)
+	require.Equal(t, mediaProcessingStatus, stillPending.ProcessingStatus)
+	require.NotEqual(t, mediaFailedStatus, stillPending.ProcessingStatus)
+
+	storage.openErr = nil
+	okResp := srv.postJSON(t, "/api/v1/media/upload-session/"+retryID+"/complete", map[string]any{"workspace_id": "ws-1"})
+	require.Equal(t, http.StatusOK, okResp.Code, okResp.Body.String())
 }

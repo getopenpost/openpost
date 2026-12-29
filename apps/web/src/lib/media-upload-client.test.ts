@@ -519,4 +519,85 @@ describe('S3 multipart direct upload', () => {
 		expect(abortCalls).toBe(1);
 		expect(completeCalls).toBe(0);
 	});
+
+	it('retries transient HTTP 500/503 responses on complete and sends Idempotency-Key on session creation', async () => {
+		let completeAttempts = 0;
+		let sessionKey: string | null = null;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				if (url.endsWith('/media/upload-session')) {
+					sessionKey = new Headers(init?.headers).get('Idempotency-Key');
+					return Response.json({
+						media_id: 'm1',
+						deduped: false,
+						complete_url: `${API}/complete`,
+						upload: {
+							method: 'PUT',
+							mode: 'single',
+							url: 'https://bucket.example/m1',
+							headers: { 'Content-Type': 'video/mp4' },
+							expires_at: '2026-09-05T00:00:00Z',
+							object_key: 'm1.mp4'
+						}
+					});
+				}
+				if (url === `${API}/complete`) {
+					completeAttempts++;
+					if (completeAttempts === 1) {
+						return new Response('temporary outage', { status: 503 });
+					}
+					if (completeAttempts === 2) {
+						return new Response('internal error', { status: 500 });
+					}
+					return Response.json({
+						id: 'm1',
+						url: '/media/m1',
+						mime_type: 'video/mp4'
+					});
+				}
+				throw new Error(`unexpected fetch ${url}`);
+			})
+		);
+
+		const result = await upload();
+		expect(result.id).toBe('m1');
+		expect(sessionKey).toBeTruthy();
+		expect(completeAttempts).toBe(3);
+	});
+
+	it('aborts the single-PUT upload session when the storage PUT fails fatally', async () => {
+		let singleAbortCalls = 0;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL) => {
+				const url = String(input);
+				if (url.endsWith('/media/upload-session')) {
+					return Response.json({
+						media_id: 'm1',
+						deduped: false,
+						complete_url: `${API}/complete`,
+						upload: {
+							method: 'PUT',
+							mode: 'single',
+							url: 'https://bucket.example/m1',
+							headers: { 'Content-Type': 'video/mp4' },
+							expires_at: '2026-09-05T00:00:00Z',
+							object_key: 'm1.mp4'
+						}
+					});
+				}
+				if (url === `${API}/abort`) {
+					singleAbortCalls++;
+					return new Response(null, { status: 204 });
+				}
+				throw new Error(`unexpected fetch ${url}`);
+			})
+		);
+		FakeXHR.handler = () => 400;
+
+		await expect(upload()).rejects.toMatchObject({ status: 400 });
+		expect(singleAbortCalls).toBe(1);
+	});
 });

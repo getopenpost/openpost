@@ -32,4 +32,24 @@ describe('checkout telemetry', () => {
 			['billing checkout payment submitted', { plan_id: 'team', billing_period: 'annual' }]
 		]);
 	});
+
+	it('captures opened and payment submitted when Paddle skips checkout.loaded or payment.initiated', () => {
+		const sent: unknown[] = [];
+		const checkout = trackCheckout(
+			() => ({ plan_id: 'founder', billing_period: 'monthly' }),
+			(...event: unknown[]) => {
+				sent.push(event);
+			}
+		);
+		checkout.paddleEvent('checkout.updated');
+		checkout.paddleEvent('checkout.completed');
+		// Duplicate completion does not emit again.
+		checkout.paddleEvent('checkout.completed');
+
+		const founder = { plan_id: 'founder', billing_period: 'monthly' };
+		expect(sent).toEqual([
+			['billing checkout opened', founder],
+			['billing checkout payment submitted', founder]
+		]);
+	});
 });

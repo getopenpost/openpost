@@ -67,7 +67,7 @@
 
 <nav
 	data-slot="mobile-bottom-nav"
-	class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/96 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+	class="fixed inset-x-0 bottom-0 z-30 border-t bg-background px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] md:hidden"
 	aria-label={m.sidebar_primary_navigation()}
 >
 	<ul class="grid min-h-[calc(var(--mobile-bottom-nav-height)-0.6rem)] grid-flow-col gap-0.5">

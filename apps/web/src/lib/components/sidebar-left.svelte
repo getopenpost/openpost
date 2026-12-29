@@ -12,7 +12,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { workspaceInitials } from '#lib/workspace-initials.ts';
+	import { personInitials, workspaceInitials } from '#lib/workspace-initials.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { followNewPostLink, newPostHref } from '#lib/new-post-link.ts';
@@ -35,7 +35,7 @@
 	import SidebarUpNext from './sidebar-up-next.svelte';
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
 	import WorkspaceMenuItems from './workspace-menu-items.svelte';
-	import CreateWorkspaceDialog from './create-workspace-dialog.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import type { Workspace } from '#lib/api/client.ts';
 	import NotificationBell from './notification-bell.svelte';
@@ -49,6 +49,11 @@
 
 	let authState = $derived($auth);
 	let createWorkspaceOpen = $state(false);
+	const createWorkspaceDialogPart = new OnDemand(
+		() => import('./create-workspace-dialog.svelte'),
+		() => createWorkspaceOpen,
+		() => (createWorkspaceOpen = false)
+	);
 	let profileMenuOpen = $state(false);
 	const sidebar = Sidebar.useSidebar();
 	const currentPath = $derived(page.url.pathname);
@@ -66,7 +71,9 @@
 		authState.user?.display_name || authState.user?.email?.split('@')[0] || m.common_untitled_user()
 	);
 	const userAvatarURL = $derived(authState.user?.avatar_url ?? '');
-	const userInitials = $derived(initials(userDisplayName || authState.user?.email || 'User'));
+	const userInitials = $derived(
+		personInitials(authState.user?.display_name || authState.user?.email || userDisplayName)
+	);
 	const withPresentation = (item: PrimaryNavigationItem) => ({
 		...item,
 		label: navigationLabel(item.id),
@@ -94,14 +101,6 @@
 				? sidebarPreferences.draftsOnCalendar
 				: sidebarPreferences.draftsVisible)
 	);
-
-	function initials(value: string) {
-		const parts = value
-			.replace(/@.*/, '')
-			.split(/[\s._-]+/)
-			.filter(Boolean);
-		return ((parts[0]?.[0] ?? 'O') + (parts[1]?.[0] ?? '')).toUpperCase();
-	}
 
 	function workspaceAvatarURL(workspace: Workspace | null | undefined) {
 		return getAuthenticatedMediaURL(workspace?.avatar_url.trim() ?? '');
@@ -416,4 +415,6 @@
 	<Sidebar.Rail />
 </Sidebar.Root>
 
-<CreateWorkspaceDialog bind:open={createWorkspaceOpen} />
+{#if createWorkspaceDialogPart.component}
+	<createWorkspaceDialogPart.component bind:open={createWorkspaceOpen} />
+{/if}

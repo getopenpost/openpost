@@ -23,7 +23,6 @@ import { getPasskeyAssertion } from '#lib/auth/webauthn.ts';
 import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { clearImageEditorSessionCaches } from '#lib/image-editor/session-caches.ts';
-import { purgeCloudVideoProjectDeviceData } from '#lib/video-editor/cloud/device-data.ts';
 import { ApiProblem, apiProblem, toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -589,7 +588,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			}
 		},
 		clearLocal() {
-			purgeCloudVideoProjectDeviceData();
+			void purgeCloudVideoProjectDeviceData();
 			// Loaded on demand so signed-out pages never download draft storage.
 			void import('#lib/composer/unsaved-draft-storage.ts')
 				.then(({ purgeUnsavedDrafts }) => purgeUnsavedDrafts())
@@ -609,12 +608,12 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 		},
 		/** The person chose the sign-in page over signing in again in place. */
 		endExpiredSession() {
-			purgeCloudVideoProjectDeviceData();
+			void purgeCloudVideoProjectDeviceData();
 			clearAccountState();
 		},
 		setUser(user: User | null) {
 			if (!user) {
-				purgeCloudVideoProjectDeviceData();
+				void purgeCloudVideoProjectDeviceData();
 				clearAccountState();
 				return;
 			}
@@ -802,4 +801,15 @@ function emailVerificationResult(data: {
 		emailVerificationEmail: data.email_verification_email,
 		emailDeliveryStatus: data.email_delivery_status
 	};
+}
+
+/** Loaded on demand so startup and signed-out pages never download video-editor cloud storage. */
+async function purgeCloudVideoProjectDeviceData(): Promise<void> {
+	try {
+		const { purgeCloudVideoProjectDeviceData: purge } =
+			await import('#lib/video-editor/cloud/device-data.ts');
+		purge();
+	} catch {
+		// Device cleanup is best-effort and must not block sign-out.
+	}
 }

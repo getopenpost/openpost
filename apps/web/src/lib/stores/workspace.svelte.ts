@@ -24,6 +24,7 @@ import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
 import { clearImageEditorSessionCaches } from '#lib/image-editor/session-caches.ts';
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 
 export type WorkspaceContextErrorCode =
 	| 'load-workspaces'
@@ -86,6 +87,40 @@ function defaultWorkspaceSettings(): WorkspaceSettings {
 	};
 }
 
+function cloneWorkspaceSettings(source: WorkspaceSettings): WorkspaceSettings {
+	return {
+		name: source.name,
+		avatar_url: source.avatar_url,
+		color: source.color,
+		timezone: source.timezone,
+		week_start: source.week_start,
+		random_delay_minutes: source.random_delay_minutes,
+		slot_start_hour: source.slot_start_hour,
+		slot_end_hour: source.slot_end_hour,
+		slot_interval_minutes: source.slot_interval_minutes,
+		require_client_review: source.require_client_review,
+		allow_review_links: source.allow_review_links,
+		approver_review_only: source.approver_review_only
+	};
+}
+
+function workspaceSettingsEqual(a: WorkspaceSettings, b: WorkspaceSettings): boolean {
+	return (
+		a.name === b.name &&
+		a.avatar_url === b.avatar_url &&
+		a.color === b.color &&
+		a.timezone === b.timezone &&
+		a.week_start === b.week_start &&
+		a.random_delay_minutes === b.random_delay_minutes &&
+		a.slot_start_hour === b.slot_start_hour &&
+		a.slot_end_hour === b.slot_end_hour &&
+		a.slot_interval_minutes === b.slot_interval_minutes &&
+		a.require_client_review === b.require_client_review &&
+		a.allow_review_links === b.allow_review_links &&
+		a.approver_review_only === b.approver_review_only
+	);
+}
+
 function safeWorkspaceTimezone(value: string | null | undefined): string {
 	const timezone = value?.trim() || 'UTC';
 	try {
@@ -129,7 +164,7 @@ export class WorkspaceContext {
 	currentWorkspace = $state<Workspace | null>(null);
 	workspaces = $state<Workspace[]>([]);
 	settings = $state<WorkspaceSettings>(defaultWorkspaceSettings());
-	savedSettings = $state<WorkspaceSettings>(defaultWorkspaceSettings());
+	savedSettings = $state.raw<WorkspaceSettings>(defaultWorkspaceSettings());
 	settingsLoading = $state(false);
 	settingsError = $state('');
 	settingsBackgroundError = $state('');
@@ -146,9 +181,7 @@ export class WorkspaceContext {
 	}
 
 	get settingsDirty() {
-		return (
-			this.settingsReady && JSON.stringify(this.settings) !== JSON.stringify(this.savedSettings)
-		);
+		return this.settingsReady && !workspaceSettingsEqual(this.settings, this.savedSettings);
 	}
 
 	async initialize(
@@ -205,7 +238,7 @@ export class WorkspaceContext {
 
 	private storedWorkspace(): Workspace | null {
 		if (!this.browser) return null;
-		const stored = localStorage.getItem(STORAGE_KEY);
+		const stored = readLocalStorage(STORAGE_KEY);
 		if (!stored) return null;
 		try {
 			return JSON.parse(stored);
@@ -225,7 +258,7 @@ export class WorkspaceContext {
 		this.settingsBackgroundError = '';
 		this.settingsWorkspaceID = '';
 		if (this.browser) {
-			localStorage.removeItem(STORAGE_KEY);
+			removeLocalStorage(STORAGE_KEY);
 		}
 	}
 
@@ -327,7 +360,7 @@ export class WorkspaceContext {
 			if (refreshedCurrentWorkspace) {
 				this.currentWorkspace = refreshedCurrentWorkspace;
 				if (this.browser) {
-					localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshedCurrentWorkspace));
+					writeLocalStorage(STORAGE_KEY, JSON.stringify(refreshedCurrentWorkspace));
 				}
 			} else if (currentWorkspace) {
 				this.clearWorkspaceState();
@@ -404,7 +437,7 @@ export class WorkspaceContext {
 		const current = this.currentWorkspace;
 		if (current?.id === workspace.id) {
 			this.currentWorkspace = workspace;
-			if (this.browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+			if (this.browser) writeLocalStorage(STORAGE_KEY, JSON.stringify(workspace));
 			if (workspace.sso_required && !workspace.sso_authenticated) {
 				this.settings = defaultWorkspaceSettings();
 				this.savedSettings = defaultWorkspaceSettings();
@@ -450,7 +483,7 @@ export class WorkspaceContext {
 		}
 		this.currentWorkspace = workspace;
 		if (this.browser) {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+			writeLocalStorage(STORAGE_KEY, JSON.stringify(workspace));
 		}
 		if (workspace.sso_required && !workspace.sso_authenticated) {
 			this.settings = defaultWorkspaceSettings();
@@ -576,7 +609,7 @@ export class WorkspaceContext {
 			approver_review_only: data.approver_review_only ?? false
 		};
 		this.settings = loadedSettings;
-		this.savedSettings = structuredClone(loadedSettings);
+		this.savedSettings = cloneWorkspaceSettings(loadedSettings);
 		this.settingsWorkspaceID = workspaceID;
 		this.currentWorkspace = {
 			...currentWorkspace,
@@ -584,12 +617,12 @@ export class WorkspaceContext {
 			avatar_url: data.avatar_url || '',
 			color: data.color || '#f97316'
 		};
-		if (this.browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(this.currentWorkspace));
+		if (this.browser) writeLocalStorage(STORAGE_KEY, JSON.stringify(this.currentWorkspace));
 	}
 
 	/** Put the edited settings back to what the server last confirmed. */
 	discardSettings() {
-		this.settings = structuredClone($state.snapshot(this.savedSettings));
+		this.settings = cloneWorkspaceSettings(this.savedSettings);
 	}
 
 	async saveSettings(updates: Partial<WorkspaceSettings>) {
@@ -689,7 +722,7 @@ export class WorkspaceContext {
 			}
 			if (updatedWorkspace !== currentWorkspace) {
 				this.currentWorkspace = updatedWorkspace;
-				if (this.browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedWorkspace));
+				if (this.browser) writeLocalStorage(STORAGE_KEY, JSON.stringify(updatedWorkspace));
 			}
 			if (updates.week_start !== undefined) this.settings.week_start = updates.week_start;
 			if (updates.random_delay_minutes !== undefined)
@@ -702,7 +735,7 @@ export class WorkspaceContext {
 
 			this.savedSettings = {
 				...this.savedSettings,
-				...structuredClone(updates)
+				...updates
 			};
 			this.workspaces = this.workspaces.map((workspace) =>
 				workspace.id === workspaceID ? (this.currentWorkspace ?? workspace) : workspace

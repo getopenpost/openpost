@@ -129,7 +129,8 @@ const svelteKitPlugins = (
 							options: {
 								cacheName: 'openpost-image-editor-models-1.7.0',
 								expiration: {
-									maxEntries: 32,
+									// Matches the 22 shipped content-addressed chunks (isnet_quint8 + CPU/WebGPU runtimes).
+									maxEntries: 22,
 									maxAgeSeconds: 365 * 24 * 60 * 60
 								},
 								cacheableResponse: { statuses: [200] }

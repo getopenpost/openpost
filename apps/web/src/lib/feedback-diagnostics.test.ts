@@ -56,4 +56,87 @@ describe('feedbackDiagnostics', () => {
 
 		expect(diagnostics.problemCount()).toBe(0);
 	});
+
+	it('restores valid navigation, failed requests, and errors while stripping extra keys', async () => {
+		sessionStorage.setItem(
+			'openpost.feedback-diagnostics',
+			JSON.stringify({
+				navigation: ['/today', '/calendar'],
+				failedRequests: [
+					{
+						method: 'GET',
+						path: '/api/v1/workspaces',
+						status: 500,
+						duration_ms: 42,
+						timestamp: '2026-01-01T00:00:00.000Z',
+						extra: 'strip-me'
+					}
+				],
+				errors: [
+					{
+						name: 'TypeError',
+						message: 'Client operation failed',
+						timestamp: '2026-01-01T00:00:01.000Z',
+						extra: 'strip-me'
+					}
+				],
+				extra: true
+			})
+		);
+
+		const diagnostics = await freshTab();
+		const snap = diagnostics.snapshot('/settings');
+
+		expect(diagnostics.problemCount()).toBe(2);
+		expect(snap.navigation).toEqual(['/today', '/calendar']);
+		expect(snap.failed_requests).toEqual([
+			{
+				method: 'GET',
+				path: '/api/v1/workspaces',
+				status: 500,
+				duration_ms: 42,
+				timestamp: '2026-01-01T00:00:00.000Z'
+			}
+		]);
+		expect(snap.errors).toEqual([
+			{
+				name: 'TypeError',
+				message: 'Client operation failed',
+				timestamp: '2026-01-01T00:00:01.000Z'
+			}
+		]);
+	});
+
+	it('rejects stored trails with invalid element shapes', async () => {
+		const invalidTrails = [
+			{ navigation: [123], failedRequests: [], errors: [] },
+			{
+				navigation: [],
+				failedRequests: [
+					{
+						method: 'GET',
+						path: '/api/v1/x',
+						status: '500',
+						duration_ms: 1,
+						timestamp: 't'
+					}
+				],
+				errors: []
+			},
+			{
+				navigation: [],
+				failedRequests: [],
+				errors: [{ name: 'Error', message: 42, timestamp: 't' }]
+			},
+			{ navigation: [] },
+			[]
+		];
+
+		for (const payload of invalidTrails) {
+			sessionStorage.setItem('openpost.feedback-diagnostics', JSON.stringify(payload));
+			const diagnostics = await freshTab();
+			expect(diagnostics.problemCount()).toBe(0);
+			expect(diagnostics.snapshot('/today').navigation).toEqual([]);
+		}
+	});
 });

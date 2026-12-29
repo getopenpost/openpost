@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { WebThemeRuntime } from '@openpost/ui/themes/runtime';
+	import type { WebThemeRuntime } from '@openpost/ui/themes/runtime';
 	import type { ThemeScheme, WebResolvedTheme } from '@openpost/ui/themes/contracts';
 	import { resolveDefaultTheme } from '@openpost/ui/themes/default-theme';
+	import { createWebThemeRuntime } from '#lib/themes/bundled-fonts.ts';
 	import {
 		forgetStartTheme,
 		releaseStartTheme,
@@ -17,7 +18,7 @@
 		workspaceId = '',
 		pending = false,
 		trying = false,
-		runtime = new WebThemeRuntime()
+		runtime = createWebThemeRuntime()
 	}: {
 		active: boolean;
 		scheme: ThemeScheme;

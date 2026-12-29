@@ -42,11 +42,10 @@
       "vite": false,
     },
     "apps/marketing": {
-      "entry": ["src/routes/**/+*.{js,ts,svelte}!", "functions/**/*.{js,jsx,ts,tsx}!"],
+      "entry": ["src/routes/**/+*.{js,ts,svelte}!"],
       "project": [
         "src/**/*.{js,ts,svelte}!",
         "!src/**/*.{test,spec}.{js,ts,svelte}!",
-        "functions/**/*.{js,jsx,ts,tsx}!",
         "scripts/**/*.{js,mjs,ts}",
       ],
       // See the frontend workspace note: route roots are explicit and the

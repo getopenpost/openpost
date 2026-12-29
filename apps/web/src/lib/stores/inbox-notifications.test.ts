@@ -103,6 +103,52 @@ describe('notifications after an Inbox read or reply', () => {
 		post.mockRestore();
 	});
 
+	it('ignores malformed and wrong-type notification payloads when checking messages or AI work', async () => {
+		const { store, listNotifications } = bell();
+		const base = {
+			workspace_id: 'a',
+			user_id: 'user',
+			title: 'Notice',
+			body: '',
+			created_at: '2026-01-01T10:00:00Z',
+			href: '/inbox'
+		};
+		listNotifications.mockResolvedValue({
+			items: [
+				{ ...base, id: 'msg-bad-json', type: 'new_message', payload_json: '{bad' },
+				{ ...base, id: 'msg-array', type: 'new_message', payload_json: '["conv-1"]' },
+				{ ...base, id: 'msg-null', type: 'new_message', payload_json: 'null' },
+				{ ...base, id: 'msg-num', type: 'new_message', payload_json: '{"conversation_id":123}' },
+				{ ...base, id: 'ai-bad-json', type: 'ai_work_finished', payload_json: '{bad' },
+				{
+					...base,
+					id: 'ai-bad-series',
+					type: 'ai_work_finished',
+					payload_json: JSON.stringify({ work_id: 'series', series_id: null })
+				},
+				{
+					...base,
+					id: 'ai-num-work',
+					type: 'ai_work_finished',
+					payload_json: JSON.stringify({ work_id: 123, series_id: 'series' })
+				}
+			],
+			unread_count: 7
+		});
+		const post = vi.spyOn(client, 'POST').mockResolvedValue({
+			data: undefined,
+			response: new Response()
+		});
+		try {
+			await store.ensureLoaded('a');
+			expect(store.mayHaveUnreadMessage('a', 'conv-1')).toBe(false);
+			await store.readAIWork('a', 'series');
+			expect(post).not.toHaveBeenCalled();
+		} finally {
+			post.mockRestore();
+		}
+	});
+
 	it('leaves the active Workspace subscribed when an older Workspace finishes', async () => {
 		const { store, listNotifications } = bell();
 		await store.ensureLoaded('a');

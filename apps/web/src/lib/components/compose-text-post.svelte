@@ -51,7 +51,6 @@
 	} from '@openpost/social-preview/model';
 	import type { Snippet } from 'svelte';
 	import type { PreparedToolDraft } from '#lib/composer/tool-draft-storage.ts';
-	import SharedPollEditor from './compose/shared-poll-editor.svelte';
 	import {
 		readSharedPoll,
 		resolvePollPreview,
@@ -225,9 +224,7 @@
 	import AppSelect from './app-select.svelte';
 	import { toUserMessage, UserFacingError } from '#lib/errors.ts';
 	import { destinationMediaRequirement } from './compose/destination-media';
-	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
-	import DraftConflictDialog from './draft-conflict-dialog.svelte';
 	import { clearEditorHandoff, type ComposerRecoverySnapshot } from '#lib/editor-handoff.ts';
 	import {
 		parseComposerHandoffPayload,
@@ -280,9 +277,7 @@
 	import { ComposerEditorHandoff } from './compose/editor-handoff.svelte';
 	import { ComposerCapabilityResolver } from './compose/capability-resolver.svelte';
 	import * as Sheet from '@openpost/ui/components/sheet';
-	import WorkspaceSwitchDialog from './compose/workspace-switch-dialog.svelte';
 	import { ComposerDestinationAction } from './compose/destination-action.svelte';
-	import DestinationActionDialog from './compose/destination-action-dialog.svelte';
 	import { ComposerAIBuilder } from './compose/ai-builder.svelte';
 	import AIStrategySummary from './compose/ai-strategy-summary.svelte';
 	import type {
@@ -604,6 +599,11 @@
 	});
 	let isDeleting = $state(false);
 	let showDeleteConfirm = $state(false);
+	const deleteConfirmDialogPart = new OnDemand(
+		() => import('./destructive-confirm-dialog.svelte'),
+		() => showDeleteConfirm,
+		() => (showDeleteConfirm = false)
+	);
 	let error = $state('');
 	// The last failed draft save. Only this error clears when a later save works; one about
 	// something the person asked for stays until they act on it.
@@ -618,6 +618,11 @@
 	let activationPublicationID = $state('');
 	let draftConflict = $state<DraftConflictProblem | null>(null);
 	let conflictDialogOpen = $state(false);
+	const conflictDialogPart = new OnDemand(
+		() => import('./draft-conflict-dialog.svelte'),
+		() => conflictDialogOpen,
+		() => (conflictDialogOpen = false)
+	);
 	let linkUrl = $state('');
 	/** A prompt opened from Prompts, shown above the editor until dismissed. */
 	let writingPrompt = $state.raw<PendingPrompt | null>(null);
@@ -628,6 +633,11 @@
 		() => (composerSettingsOpen = false)
 	);
 	let pollEditorPostKey = $state<string | null>(null);
+	const sharedPollEditorPart = new OnDemand(
+		() => import('./compose/shared-poll-editor.svelte'),
+		() => Boolean(pollEditorPostKey) || posts.some((post) => Boolean(post.poll)),
+		() => (pollEditorPostKey = null)
+	);
 	let sidePreviewVisible = $state(sidePreviewWanted());
 	const wideLayout = new MediaQuery(SIDE_PREVIEW_WIDTH);
 
@@ -670,6 +680,11 @@
 	let scheduleNotice = $state('');
 	let advancingStaleSchedule = false;
 	let workspaceSwitchState = $state.raw<ComposerWorkspaceSwitchState | null>(null);
+	const workspaceSwitchDialogPart = new OnDemand(
+		() => import('./compose/workspace-switch-dialog.svelte'),
+		() => workspaceSwitchState !== null,
+		() => stayInComposerWorkspace()
+	);
 	let leaveEditorForWorkspaceID = '';
 	let accountLoadError = $state('');
 	let accountsWorkspaceId = $state('');
@@ -733,6 +748,11 @@
 	};
 	const editorHandoff = new ComposerEditorHandoff(composer, composerMedia);
 	const destinationActions = new ComposerDestinationAction(composer);
+	const destinationActionDialogPart = new OnDemand(
+		() => import('./compose/destination-action-dialog.svelte'),
+		() => destinationActions.destinationActionOpen,
+		() => (destinationActions.destinationActionOpen = false)
+	);
 
 	let settingsByAccount = $state<Record<string, ComposerSettings>>({});
 	let captionMentionsByAccount = $state<
@@ -5658,46 +5678,48 @@
 {/if}
 
 {#snippet sharedPollControl(post: PostItem, i: number, presentation: 'summary' | 'dialog')}
-	<SharedPollEditor
-		{presentation}
-		creationAccountID={pollCreationAccountID}
-		value={post.poll}
-		body={post.content}
-		destinations={selectedAccounts.map((account) => ({
-			id: account.id,
-			label: accountContextLabel(account),
-			fields: visibleSettings(account),
-			body: getVariantContent(account.id, post.key) ?? post.content,
-			error: sharedPollError(post, account)
-		}))}
-		onChange={(poll) => updateSharedPoll(post, poll)}
-		activeDestinationId={activeVariantAccountId}
-		open={pollEditorPostKey === post.key}
-		onOpenChange={(open) => (pollEditorPostKey = open ? post.key : null)}
-		onOpenDestination={(id) => {
-			activeVariantAccountId = id;
-			activePostIndex = i;
-		}}
-		onLegacySettings={(id) => {
-			activePostIndex = i;
-			const account = selectedAccounts.find((item) => item.id === id);
-			if (account) capabilityResolver.openDestinationSettings(account);
-		}}
-		onCustomizeText={(id) => {
-			activeVariantAccountId = id;
-			activePostIndex = i;
-			unsyncAccount(id);
-			const account = selectedAccounts.find((item) => item.id === id);
-			if (account && post.poll?.destinations[id]?.mode === 'text') {
-				const text = pollProjection(post, account, false).body;
-				handleVariantChange(id, i, text);
-				updateSharedPoll(post, {
-					...post.poll,
-					destinations: { ...post.poll.destinations, [id]: { mode: 'omit' } }
-				});
-			}
-		}}
-	/>
+	{#if sharedPollEditorPart.component}
+		<sharedPollEditorPart.component
+			{presentation}
+			creationAccountID={pollCreationAccountID}
+			value={post.poll}
+			body={post.content}
+			destinations={selectedAccounts.map((account) => ({
+				id: account.id,
+				label: accountContextLabel(account),
+				fields: visibleSettings(account),
+				body: getVariantContent(account.id, post.key) ?? post.content,
+				error: sharedPollError(post, account)
+			}))}
+			onChange={(poll) => updateSharedPoll(post, poll)}
+			activeDestinationId={activeVariantAccountId}
+			open={pollEditorPostKey === post.key}
+			onOpenChange={(open) => (pollEditorPostKey = open ? post.key : null)}
+			onOpenDestination={(id) => {
+				activeVariantAccountId = id;
+				activePostIndex = i;
+			}}
+			onLegacySettings={(id) => {
+				activePostIndex = i;
+				const account = selectedAccounts.find((item) => item.id === id);
+				if (account) capabilityResolver.openDestinationSettings(account);
+			}}
+			onCustomizeText={(id) => {
+				activeVariantAccountId = id;
+				activePostIndex = i;
+				unsyncAccount(id);
+				const account = selectedAccounts.find((item) => item.id === id);
+				if (account && post.poll?.destinations[id]?.mode === 'text') {
+					const text = pollProjection(post, account, false).body;
+					handleVariantChange(id, i, text);
+					updateSharedPoll(post, {
+						...post.poll,
+						destinations: { ...post.poll.destinations, [id]: { mode: 'omit' } }
+					});
+				}
+			}}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet nativePostMedia(
@@ -7025,7 +7047,7 @@
 	</div>
 	{#if phoneLayout.current && !deliveryPublicationID}
 		<div
-			class="sticky bottom-(--mobile-bottom-nav-clearance,0px) z-20 shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
+			class="sticky bottom-(--mobile-bottom-nav-clearance,0px) z-20 shrink-0 border-t bg-background px-3 py-2"
 			data-slot="mobile-action-bar"
 			data-testid="mobile-composer-action-bar"
 		>
@@ -7091,13 +7113,15 @@
 	<requirementReviewPart.component {ai} />
 {/if}
 
-<DestinationActionDialog
-	action={destinationActions}
-	accounts={selectedAccounts}
-	activeAccountId={activeVariantAccountId}
-	uploadsPending={hasPendingPasteMediaUploads}
-	{accountLabel}
-/>
+{#if destinationActionDialogPart.component}
+	<destinationActionDialogPart.component
+		action={destinationActions}
+		accounts={selectedAccounts}
+		activeAccountId={activeVariantAccountId}
+		uploadsPending={hasPendingPasteMediaUploads}
+		{accountLabel}
+	/>
+{/if}
 
 {#if settingsSheetPart.component}
 	<settingsSheetPart.component
@@ -7294,28 +7318,34 @@
 	{/await}
 {/if}
 
-<WorkspaceSwitchDialog
-	state={workspaceSwitchState}
-	editMode={isEditMode}
-	onStay={stayInComposerWorkspace}
-	onDiscard={discardBeforeWorkspaceSwitch}
-	onSave={saveBeforeWorkspaceSwitch}
-/>
+{#if workspaceSwitchDialogPart.component}
+	<workspaceSwitchDialogPart.component
+		state={workspaceSwitchState}
+		editMode={isEditMode}
+		onStay={stayInComposerWorkspace}
+		onDiscard={discardBeforeWorkspaceSwitch}
+		onSave={saveBeforeWorkspaceSwitch}
+	/>
+{/if}
 
-<DestructiveConfirmDialog
-	bind:open={showDeleteConfirm}
-	title={scheduledDelete?.title ?? m.common_delete_this_draft()}
-	description={scheduledDelete?.description ?? m.compose_delete_draft_body()}
-	onConfirm={deleteDraft}
-/>
+{#if deleteConfirmDialogPart.component}
+	<deleteConfirmDialogPart.component
+		bind:open={showDeleteConfirm}
+		title={scheduledDelete?.title ?? m.common_delete_this_draft()}
+		description={scheduledDelete?.description ?? m.compose_delete_draft_body()}
+		onConfirm={deleteDraft}
+	/>
+{/if}
 
-<DraftConflictDialog
-	bind:open={conflictDialogOpen}
-	conflict={draftConflict}
-	onReload={reloadSavedTextDraft}
-	onSaveCopy={saveConflictedTextDraftAsCopy}
-	onOverwrite={overwriteSavedTextDraft}
-/>
+{#if conflictDialogPart.component}
+	<conflictDialogPart.component
+		bind:open={conflictDialogOpen}
+		conflict={draftConflict}
+		onReload={reloadSavedTextDraft}
+		onSaveCopy={saveConflictedTextDraftAsCopy}
+		onOverwrite={overwriteSavedTextDraft}
+	/>
+{/if}
 
 <style>
 	.destination-tabs-scrollbar {

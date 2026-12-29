@@ -27,6 +27,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { previewLabels } from '#lib/preview-labels.ts';
 	import { linkPreviewQuery } from '#lib/query/link-previews.ts';
+	import { loadBundledFontStylesheet } from '#lib/themes/bundled-fonts.ts';
 
 	let {
 		model,
@@ -53,6 +54,16 @@
 	});
 	const labels = $derived(previewLabels());
 	let failed = $state(false);
+	$effect(() => {
+		if (
+			model.platform === 'youtube' ||
+			model.platform === 'googlebusiness' ||
+			model.platform === 'linkedin' ||
+			model.platform === 'instagram'
+		) {
+			void loadBundledFontStylesheet('Roboto').catch(() => undefined);
+		}
+	});
 	onMount(() => {
 		loadPreview().catch(() => (failed = true));
 	});

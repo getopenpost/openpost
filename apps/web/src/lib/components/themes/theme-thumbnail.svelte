@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
 	import { cssFontFamily, type ThemeSchemeManifest } from '@openpost/ui/themes/index';
+	import { loadBundledFontStylesheets } from '#lib/themes/bundled-fonts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -19,6 +20,12 @@
 	const recipe = $derived(preview?.components);
 	const title = $derived(preview?.typography.title);
 	const body = $derived(preview?.typography.body);
+	$effect(() => {
+		const families = [title?.family, body?.family].filter((family): family is string =>
+			Boolean(family)
+		);
+		if (families.length > 0) void loadBundledFontStylesheets(families).catch(() => undefined);
+	});
 	const small = $derived(`calc(${shape?.radiusSm ?? '0.375rem'} * 0.45)`);
 	const buttonRadius = $derived(recipe?.button === 'pill' ? '999px' : small);
 	const lifted = $derived(recipe?.card === 'lifted');

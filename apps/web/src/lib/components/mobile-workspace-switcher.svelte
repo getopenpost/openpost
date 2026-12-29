@@ -4,10 +4,15 @@
 	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import WorkspaceMenuItems from './workspace-menu-items.svelte';
-	import CreateWorkspaceDialog from './create-workspace-dialog.svelte';
+	import { OnDemand } from '#lib/on-demand.svelte.ts';
 
 	let open = $state(false);
 	let createWorkspaceOpen = $state(false);
+	const createWorkspaceDialogPart = new OnDemand(
+		() => import('./create-workspace-dialog.svelte'),
+		() => createWorkspaceOpen,
+		() => (createWorkspaceOpen = false)
+	);
 	const name = $derived(workspaceCtx.currentWorkspace?.name ?? '');
 </script>
 
@@ -35,4 +40,6 @@
 		/>
 	</DropdownMenu.SheetContent>
 </DropdownMenu.Root>
-<CreateWorkspaceDialog bind:open={createWorkspaceOpen} />
+{#if createWorkspaceDialogPart.component}
+	<createWorkspaceDialogPart.component bind:open={createWorkspaceOpen} />
+{/if}

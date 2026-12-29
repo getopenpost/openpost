@@ -1,6 +1,5 @@
 import { browser } from '$app/env';
 import type { PlayOptions, SoundName, ThemeName } from 'cuelume';
-import { z } from 'zod';
 const STORAGE_KEY = 'openpost:interface-sounds';
 
 export const INTERFACE_SOUND_THEMES = ['signature', 'velvet', 'crisp'] as const;
@@ -25,12 +24,30 @@ export const DEFAULT_INTERFACE_SOUND_SETTINGS: InterfaceSoundSettings = {
 	theme: 'signature'
 };
 
-const storedSettingsSchema = z.object({
-	version: z.literal(1).optional(),
-	enabled: z.boolean(),
-	volume: z.number(),
-	theme: z.enum(INTERFACE_SOUND_THEMES)
-});
+function isPlainObject(value: unknown): value is object {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isInterfaceSoundTheme(value: unknown): value is InterfaceSoundTheme {
+	return typeof value === 'string' && INTERFACE_SOUND_THEMES.some((entry) => entry === value);
+}
+
+function isSupportedVersion(raw: unknown): boolean {
+	if (!isPlainObject(raw) || !('version' in raw)) return true;
+	return raw.version === undefined || raw.version === 1;
+}
+
+function parseStoredSettings(raw: unknown): InterfaceSoundSettings | null {
+	if (!isPlainObject(raw) || !isSupportedVersion(raw)) return null;
+	const enabled: unknown = Object.getOwnPropertyDescriptor(raw, 'enabled')?.value;
+	const volume: unknown = Object.getOwnPropertyDescriptor(raw, 'volume')?.value;
+	const theme: unknown = Object.getOwnPropertyDescriptor(raw, 'theme')?.value;
+	if (typeof enabled !== 'boolean' || typeof volume !== 'number' || !Number.isFinite(volume)) {
+		return null;
+	}
+	if (!isInterfaceSoundTheme(theme)) return null;
+	return { enabled, volume: clampVolume(volume), theme };
+}
 
 // Each OpenPost sound theme is one cuelume material; tokens name interface jobs.
 const THEME_MATERIALS = {
@@ -118,13 +135,11 @@ export function parseInterfaceSoundSettings(value: string | null): InterfaceSoun
 	}
 	if (!value) return { ...DEFAULT_INTERFACE_SOUND_SETTINGS };
 	try {
-		const parsed = storedSettingsSchema.safeParse(JSON.parse(value));
-		if (!parsed.success) return { ...DEFAULT_INTERFACE_SOUND_SETTINGS };
-		return {
-			enabled: parsed.data.enabled,
-			volume: clampVolume(parsed.data.volume),
-			theme: parsed.data.theme
-		};
+		return (
+			parseStoredSettings(JSON.parse(value)) ?? {
+				...DEFAULT_INTERFACE_SOUND_SETTINGS
+			}
+		);
 	} catch {
 		return { ...DEFAULT_INTERFACE_SOUND_SETTINGS };
 	}
@@ -135,7 +150,10 @@ export function interfaceSoundCue(
 	theme: InterfaceSoundTheme
 ): InterfaceSoundCue {
 	const cue = TOKEN_CUES[token];
-	return { name: cue.name, options: { ...cue.options, theme: THEME_MATERIALS[theme] } };
+	return {
+		name: cue.name,
+		options: { ...cue.options, theme: THEME_MATERIALS[theme] }
+	};
 }
 
 export function createSoundPreferences(

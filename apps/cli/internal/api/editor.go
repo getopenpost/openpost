@@ -320,7 +320,7 @@ func (c *Client) CallMCPTool(ctx context.Context, tool string, args map[string]a
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := transport.ReadResponse(resp)
 	if err != nil {
 		return nil, fmt.Errorf("read MCP response: %w", err)
 	}

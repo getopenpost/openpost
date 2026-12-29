@@ -69,8 +69,7 @@ func newWorkspaceUseCmd() *cobra.Command {
 			}); err != nil {
 				return err
 			}
-			printerFrom(cfg).Printf("Using workspace %q.", ws.Name)
-			return nil
+			return printerFrom(cfg).Resultf(ws, "Using workspace %q.", ws.Name)
 		},
 	}
 }

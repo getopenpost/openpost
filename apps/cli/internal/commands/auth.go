@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -55,9 +55,9 @@ func newAuthLoginCmd() *cobra.Command {
 			var token string
 			var expiresAt time.Time
 			if withToken {
-				token, err = readTokenFromStdin()
+				token, err = readTokenFromStdin(cmd.InOrStdin())
 			} else {
-				token, expiresAt, err = runDeviceLogin(cmd.Context(), instance, !noBrowser && !device, p)
+				token, expiresAt, err = runDeviceLogin(cmd.Context(), instance, !noBrowser && !device, cmd.ErrOrStderr())
 			}
 			if err != nil {
 				return err
@@ -140,8 +140,7 @@ func newAuthLogoutCmd() *cobra.Command {
 			if err := errors.Join(keyringErr, fileErr); err != nil {
 				return err
 			}
-			printerFrom(cfg).Printf("Logged out profile %q.", cfg.ProfileName)
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"profile": cfg.ProfileName, "status": "logged_out"}, "Logged out profile %q.", cfg.ProfileName)
 		},
 	}
 }
@@ -189,15 +188,14 @@ func newAuthTokenCmd() *cobra.Command {
 			if err := client.RevokeAPIToken(cmd.Context(), args[0]); err != nil {
 				return err
 			}
-			printerFrom(cfg).Printf("Revoked token %s.", args[0])
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"id": args[0], "status": "revoked"}, "Revoked token %s.", args[0])
 		},
 	})
 	return cmd
 }
 
-func readTokenFromStdin() (string, error) {
-	scanner := bufio.NewScanner(os.Stdin)
+func readTokenFromStdin(in io.Reader) (string, error) {
+	scanner := bufio.NewScanner(in)
 	if !scanner.Scan() {
 		if err := scanner.Err(); err != nil {
 			return "", err
@@ -211,7 +209,7 @@ func readTokenFromStdin() (string, error) {
 	return token, nil
 }
 
-func runDeviceLogin(ctx context.Context, instance string, open bool, p interface{ Printf(string, ...any) }) (string, time.Time, error) {
+func runDeviceLogin(ctx context.Context, instance string, open bool, prompt io.Writer) (string, time.Time, error) {
 	client := api.New(instance, "")
 	start, err := client.StartCLIAuth(ctx, api.CLIAuthStartInput{
 		ClientName:      "openpost CLI",
@@ -222,7 +220,7 @@ func runDeviceLogin(ctx context.Context, instance string, open bool, p interface
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	p.Printf("Open %s and enter code %s.", start.VerificationURL, start.UserCode)
+	fmt.Fprintf(prompt, "Open %s and enter code %s.\n", start.VerificationURL, start.UserCode)
 	if open {
 		_ = openURL(ctx, start.VerificationURL)
 	}
@@ -276,7 +274,11 @@ func openURL(ctx context.Context, rawURL string) error {
 	default:
 		cmd = exec.CommandContext(ctx, "xdg-open", rawURL)
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }
 
 func tokenTime(t *time.Time, missing string) string {

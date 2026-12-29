@@ -132,7 +132,7 @@ func (p *Proxy) forward(ctx context.Context, frame []byte) ([]byte, error) {
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(resp.Body)
+	body, err := transport.ReadResponse(resp)
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}

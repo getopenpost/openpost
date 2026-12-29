@@ -74,7 +74,7 @@ func newThreadCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := confirmNaturalSchedule(cfg.Yes, scheduledAt, label); err != nil {
+			if err := confirmNaturalSchedule(cmd, cfg, scheduledAt, label); err != nil {
 				return err
 			}
 			publicationSegments := make([]api.PublicationSegmentInput, 0, len(segments))

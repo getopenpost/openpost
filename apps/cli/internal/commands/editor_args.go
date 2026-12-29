@@ -29,7 +29,6 @@ type parsedPassthrough struct {
 	KnownBools  map[string]bool
 	Extra       map[string]any
 	InputJSON   string
-	OutputJSON  bool
 	Session     string
 	Project     string
 	Revision    string
@@ -177,7 +176,6 @@ func parsePassthroughArgs(
 			if hasEq {
 				if b, err := strconv.ParseBool(eqVal); err == nil {
 					cfg.AsJSON = b
-					out.OutputJSON = b
 				} else {
 					out.InputJSON = eqVal
 				}
@@ -189,7 +187,6 @@ func parsePassthroughArgs(
 				continue
 			}
 			cfg.AsJSON = true
-			out.OutputJSON = true
 			continue
 		}
 

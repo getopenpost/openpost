@@ -367,7 +367,7 @@ func newEditorDefinitionsRemoveCmd(flags *editorFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ok, err := confirmMutation(cfg, fmt.Sprintf("Remove definition %s from the gallery?", args[0]))
+			ok, err := confirmMutation(cmd, cfg, fmt.Sprintf("Remove definition %s from the gallery?", args[0]))
 			if err != nil {
 				return err
 			}

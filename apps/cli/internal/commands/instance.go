@@ -48,8 +48,7 @@ func newInstanceAddCmd() *cobra.Command {
 			}); err != nil {
 				return err
 			}
-			printerFrom(cfg).Printf("Saved instance profile %q.", name)
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"profile": name, "status": "saved"}, "Saved instance profile %q.", name)
 		},
 	}
 }
@@ -107,8 +106,7 @@ func newInstanceUseCmd() *cobra.Command {
 			if err := config.Save(file); err != nil {
 				return err
 			}
-			printerFrom(cfg).Printf("Using profile %q.", args[0])
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"profile": args[0], "status": "active"}, "Using profile %q.", args[0])
 		},
 	}
 }
@@ -146,8 +144,7 @@ func newInstanceRemoveCmd() *cobra.Command {
 			if keyringErr != nil {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not remove keyring credential for profile %q: %v\n", name, keyringErr)
 			}
-			printerFrom(cfg).Printf("Removed profile %q.", name)
-			return nil
+			return printerFrom(cfg).Resultf(map[string]string{"profile": name, "status": "removed"}, "Removed profile %q.", name)
 		},
 	}
 }

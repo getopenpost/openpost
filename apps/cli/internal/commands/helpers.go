@@ -1,8 +1,12 @@
 package commands
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -12,6 +16,25 @@ import (
 	"github.com/openpost/cli/internal/config"
 	"github.com/openpost/cli/internal/output"
 )
+
+func readFileOrStdin(cmd *cobra.Command, path string) ([]byte, error) {
+	if path == "-" {
+		return io.ReadAll(cmd.InOrStdin())
+	}
+	return os.ReadFile(path)
+}
+
+func decodeStrictJSON(data []byte, out any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(out); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		return fmt.Errorf("expected a single JSON value")
+	}
+	return nil
+}
 
 func runtimeFrom(cmd *cobra.Command) (*config.Runtime, error) {
 	cfg := config.FromCommand(cmd)
@@ -109,14 +132,14 @@ func activeWorkspaceID(ctx context.Context, cfg *config.Runtime, client *api.Cli
 	return resolveWorkspaceID(ctx, client, cfg.Workspace)
 }
 
-func confirmMutation(cfg *config.Runtime, prompt string) (bool, error) {
+func confirmMutation(cmd *cobra.Command, cfg *config.Runtime, prompt string) (bool, error) {
 	if cfg.Yes {
 		return true, nil
 	}
 	if cfg.AsJSON {
 		return false, fmt.Errorf("--yes is required for this action when using --json")
 	}
-	return confirm(prompt)
+	return confirm(cmd, prompt)
 }
 
 func newConfirmedDeleteCmd(
@@ -134,7 +157,7 @@ func newConfirmedDeleteCmd(
 			if err != nil {
 				return err
 			}
-			ok, err := confirmMutation(cfg, fmt.Sprintf("Delete %s %s?", noun, args[0]))
+			ok, err := confirmMutation(cmd, cfg, fmt.Sprintf("Delete %s %s?", noun, args[0]))
 			if err != nil {
 				return err
 			}

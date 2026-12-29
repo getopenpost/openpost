@@ -2,6 +2,9 @@
 package commands
 
 import (
+	"bytes"
+	"encoding/json"
+
 	"github.com/spf13/cobra"
 
 	"github.com/openpost/cli/internal/api"
@@ -30,7 +33,27 @@ func NewRoot(version string) *cobra.Command {
 			return nil
 		},
 	}
-	root.SetVersionTemplate("openpost {{.Version}}\n")
+	// Cobra renders --version and help before PersistentPreRunE loads config.
+	root.SetVersionTemplate(`{{if .Flags.GetBool "json"}}{"version":"{{js .Version}}"}{{else}}openpost {{.Version}}{{end}}` + "\n")
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		cfg := config.FromCommand(cmd)
+		if !flags.AsJSON && (cfg == nil || !cfg.AsJSON) {
+			help(cmd, args)
+			return
+		}
+		var buf bytes.Buffer
+		out := cmd.OutOrStdout()
+		cmd.SetOut(&buf)
+		help(cmd, args)
+		cmd.SetOut(out)
+		if err := json.NewEncoder(out).Encode(map[string]string{"help": buf.String()}); err != nil {
+			cmd.PrintErrln(err)
+		}
+	})
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return api.NewCLIError(api.ExitUsage, "invalid_flag", err.Error(), "")
+	})
 
 	pf := root.PersistentFlags()
 	pf.StringVar(&flags.Profile, "profile", "", "profile name from config (default: $OPENPOST_PROFILE or 'default')")

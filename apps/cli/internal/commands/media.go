@@ -3,6 +3,7 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -142,11 +143,11 @@ func newMediaUploadCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !cfg.AsJSON && !cfg.Quiet && stderrIsTerminal() {
+			if !cfg.AsJSON && !cfg.Quiet && isTerminal(cmd.ErrOrStderr()) {
 				client.UploadProgress = func(sent, total int64) {
-					fmt.Fprintf(os.Stderr, "\rUploading %d%%", sent*100/max(total, 1))
+					fmt.Fprintf(cmd.ErrOrStderr(), "\rUploading %d%%", sent*100/max(total, 1))
 					if sent >= total {
-						fmt.Fprintln(os.Stderr)
+						fmt.Fprintln(cmd.ErrOrStderr())
 					}
 				}
 			}
@@ -232,7 +233,7 @@ func newMediaPrepareCmd() *cobra.Command {
 		}
 		input := api.PrepareMediaImageInput{AccountID: ids[0], OutputProfile: format, AltText: changedFlag(cmd, "alt", alt)}
 		if strings.TrimSpace(settingsFile) != "" {
-			data, err := contentFromFlags("", settingsFile)
+			data, err := contentFromFlags(cmd, "", settingsFile)
 			if err != nil {
 				return err
 			}
@@ -255,8 +256,11 @@ func newMediaPrepareCmd() *cobra.Command {
 	return cmd
 }
 
-// stderrIsTerminal keeps progress lines out of redirected and scripted output.
-func stderrIsTerminal() bool {
-	info, err := os.Stderr.Stat()
+func isTerminal(out io.Writer) bool {
+	file, ok := out.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }

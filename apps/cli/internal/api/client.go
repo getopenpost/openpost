@@ -149,7 +149,7 @@ func (c *Client) send(ctx context.Context, method, path string, body any, out an
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := transport.ReadResponse(resp)
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}

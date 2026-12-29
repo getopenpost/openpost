@@ -169,8 +169,15 @@ func (h *MCPOAuthHandler) authorizationServerMetadata(c echo.Context) error {
 	return c.JSON(http.StatusOK, metadata)
 }
 
+func parseOAuthForm(c echo.Context) error {
+	request := c.Request()
+	// Match the bound on OAuth registration, including chunked requests.
+	request.Body = http.MaxBytesReader(c.Response().Writer, request.Body, 64*1024)
+	return request.ParseForm()
+}
+
 func (h *MCPOAuthHandler) token(c echo.Context) error {
-	if err := c.Request().ParseForm(); err != nil {
+	if err := parseOAuthForm(c); err != nil {
 		return h.oauthError(c, http.StatusBadRequest, "invalid_request", "Invalid form body")
 	}
 	grantType := c.FormValue("grant_type")
@@ -245,7 +252,7 @@ func (h *MCPOAuthHandler) externalApplicationToken(c echo.Context, grantType str
 }
 
 func (h *MCPOAuthHandler) revoke(c echo.Context) error {
-	if err := c.Request().ParseForm(); err != nil {
+	if err := parseOAuthForm(c); err != nil {
 		return h.oauthError(c, http.StatusBadRequest, "invalid_request", "Invalid form body")
 	}
 	if h.service != nil {

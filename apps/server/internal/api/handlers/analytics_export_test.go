@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -120,4 +121,96 @@ func TestAnalyticsExportIncludesEveryPageOfContent(t *testing.T) {
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(response.Body.String(), string([]byte{0xEF, 0xBB, 0xBF})))).ReadAll()
 	require.NoError(t, err)
 	require.Len(t, rows, 1+2+130, "header, the two seeded posts, and every extra output past the first 100-row page")
+}
+
+func TestAnalyticsExportStreamingParityHeadersAndErrors(t *testing.T) {
+	t.Parallel()
+	e := newAnalyticsExportServer(t)
+
+	// Invalid timezone returns 400 Problem Details before writing export headers.
+	badTZ := exportRequest(t, e, "format=csv&timezone=Not/A_Zone")
+	require.Equal(t, http.StatusBadRequest, badTZ.Code)
+	require.Empty(t, badTZ.Header().Get("Content-Disposition"))
+
+	// Invalid range returns 400.
+	badRange := exportRequest(t, e, "format=csv&from=2026-10-10&to=2026-10-01")
+	require.Equal(t, http.StatusBadRequest, badRange.Code)
+
+	// CSV streams with UTF-8 BOM, attachment filename, formula neutralization, and preserved @handle.
+	csvResp := exportRequest(t, e, "format=csv&dataset=posts")
+	require.Equal(t, http.StatusOK, csvResp.Code)
+	require.Equal(t, "text/csv; charset=utf-8", csvResp.Header().Get("Content-Type"))
+	require.Contains(t, csvResp.Header().Get("Content-Disposition"), "attachment; filename=")
+	require.True(t, bytes.HasPrefix(csvResp.Body.Bytes(), []byte{0xEF, 0xBB, 0xBF}), "CSV must start with UTF-8 BOM")
+	records, err := csv.NewReader(bytes.NewReader(csvResp.Body.Bytes()[3:])).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, records, 3)
+	// Find the neutralized formula row and confirm @person handle is preserved.
+	foundFormula := false
+	for _, rec := range records[1:] {
+		if strings.Contains(rec[1], "HYPERLINK") {
+			foundFormula = true
+			require.Equal(t, "'=HYPERLINK(\"http://evil\")", rec[1])
+			require.Equal(t, "@person", rec[3], "plain handles must remain unprefixed")
+		}
+	}
+	require.True(t, foundFormula)
+
+	// JSON export returns exact ExportTable JSON and Content-Disposition.
+	jsonResp := exportRequest(t, e, "format=json&dataset=accounts")
+	require.Equal(t, http.StatusOK, jsonResp.Code)
+	require.Equal(t, "application/json", jsonResp.Header().Get("Content-Type"))
+	require.Contains(t, jsonResp.Header().Get("Content-Disposition"), ".json")
+	var table analyticsservice.ExportTable
+	require.NoError(t, json.Unmarshal(jsonResp.Body.Bytes(), &table))
+	require.Equal(t, []string{"Platform", "Account", "Status", "Followers", "Follower change", "Last synced"}, table.Columns)
+	require.Len(t, table.Rows, 2)
+}
+
+func TestNeutralizeSpreadsheetFormulaEdgeCases(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"normal title", "normal title"},
+		{"@person", "@person"},
+		{"@user.name_1-2", "@user.name_1-2"},
+		{"@", "'@"},
+		{"@SUM(1,2)", "'@SUM(1,2)"},
+		{"@handle with space", "'@handle with space"},
+		{"=HYPERLINK(\"http://evil\")", "'=HYPERLINK(\"http://evil\")"},
+		{"+1+1", "'+1+1"},
+		{"-cmd", "'-cmd"},
+		{"\tindented", "'\tindented"},
+		{"\rleading", "'\rleading"},
+		{"\nleading", "'\nleading"},
+		{"＝SUM(1)", "'＝SUM(1)"},
+		{"＋1", "'＋1"},
+		{"－1", "'－1"},
+		{"＠evil", "'＠evil"},
+		{"café launch", "café launch"},
+	}
+	for _, tc := range cases {
+		require.Equal(t, tc.want, neutralizeSpreadsheetFormula(tc.in), "input=%q", tc.in)
+	}
+}
+
+func BenchmarkNeutralizeSpreadsheetFormula(b *testing.B) {
+	inputs := []string{
+		"Post title #1 with regular text",
+		"@founder",
+		"https://x.com/founder/status/1234567890",
+		"short_text",
+		"=HYPERLINK(\"https://example.test/1\")",
+		"2026-10-15 12:00",
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		for _, in := range inputs {
+			_ = neutralizeSpreadsheetFormula(in)
+		}
+	}
 }

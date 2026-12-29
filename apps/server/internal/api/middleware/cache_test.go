@@ -9,6 +9,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOAuthCredentialsAreNeverStored(t *testing.T) {
+	t.Parallel()
+	e := echo.New()
+	e.Use(PrivateResponsesByDefault())
+	for _, path := range []string{"/oauth/token", "/oauth/register"} {
+		e.POST(path, func(c echo.Context) error { return c.JSON(http.StatusOK, map[string]string{"value": "credential"}) })
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, nil))
+		require.Equal(t, http.StatusOK, recorder.Code)
+		require.Contains(t, recorder.Header().Get(echo.HeaderCacheControl), "no-store", path)
+		require.Equal(t, "no-cache", recorder.Header().Get("Pragma"), path)
+	}
+}
+
 func TestCallerDependentResponsesArePrivateUnlessTheHandlerChooses(t *testing.T) {
 	t.Parallel()
 	e := echo.New()

@@ -52,6 +52,18 @@ func TestMediaAnswersByteRangesForVideoPlayback(t *testing.T) {
 	require.Equal(t, http.StatusRequestedRangeNotSatisfiable, get("bytes=20-30").Code)
 }
 
+func TestMediaHeadDoesNotCopyStreamingObject(t *testing.T) {
+	t.Parallel()
+	storage := &recordingCaptionStorage{}
+	storage.objects = map[string][]byte{"clip.mp4": []byte("0123456789")}
+	srv := newMediaReadTestServer(t, storage)
+	response := mediaRead{method: http.MethodHead, bearer: "web-token"}.serve(t, srv)
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Equal(t, "video/mp4", response.Header().Get("Content-Type"))
+	require.Equal(t, []string{"clip.mp4"}, storage.openedKeys())
+	require.Empty(t, response.Body.Bytes())
+}
+
 type unreachableMediaStore struct{ *mediastore.LocalStorage }
 
 func (unreachableMediaStore) OpenSeeker(context.Context, string) (io.ReadSeekCloser, error) {

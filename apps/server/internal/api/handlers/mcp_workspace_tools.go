@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type mcpWorkspace struct {
@@ -38,14 +39,18 @@ func (h *MCPHandler) listWorkspaces(ctx context.Context, userID string) (any, *m
 		return nil, &mcpError{Code: -32603, Message: "failed to list workspaces"}
 	}
 
+	rowWorkspaceIDs := make([]string, len(rows))
+	for i, row := range rows {
+		rowWorkspaceIDs[i] = row.ID
+	}
+	decisions, accessErr := workspaceDecisions(ctx, h.db, rowWorkspaceIDs, userID, workspaceaccess.LevelRead)
+	if accessErr != nil {
+		return nil, &mcpError{Code: -32603, Message: "failed to check workspace access"}
+	}
 	workspaces := make([]mcpWorkspace, 0, len(rows))
 	names := make([]string, 0, len(rows))
 	for _, row := range rows {
-		allowed, accessErr := workspaceReadAllowed(ctx, h.db, row.ID, userID)
-		if accessErr != nil {
-			return nil, &mcpError{Code: -32603, Message: "failed to check workspace access"}
-		}
-		if !allowed {
+		if !decisions[row.ID].Allowed {
 			continue
 		}
 		workspaces = append(workspaces, mcpWorkspace{

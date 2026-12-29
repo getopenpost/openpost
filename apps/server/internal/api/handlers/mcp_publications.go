@@ -365,7 +365,7 @@ func publicationMutationMCPError(err error, fallback string) *mcpError {
 		case publicationservice.ErrorInvalidInput, publicationservice.ErrorAccessDenied,
 			publicationservice.ErrorNotFound, publicationservice.ErrorRevisionConflict,
 			publicationservice.ErrorInvalidLifecycleState, publicationservice.ErrorProviderReadiness:
-			return &mcpError{Code: mcpCodeInvalidParams, Kind: string(category), Message: err.Error()}
+			return &mcpError{Code: mcpCodeInvalidParams, Kind: string(category), Message: publicationLifecycleMessage(err)}
 		case publicationservice.ErrorTemporaryUnavailable:
 			return &mcpError{Code: mcpCodeInternal, Kind: string(category), Message: fallback}
 		}

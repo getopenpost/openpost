@@ -424,6 +424,32 @@ func TestMemeSuggestionsAnswerWithinTheirDeadline(t *testing.T) {
 
 var _ mediastore.BlobStorage = (*mediaMemoryStorage)(nil)
 
+func TestMemeOverlayLookupBatchesOrderedImages(t *testing.T) {
+	t.Parallel()
+	srv := newMemeHandlerTestServer(t, nil)
+	image, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+	require.NoError(t, err)
+	for _, id := range []string{"a", "b"} {
+		data := bytes.Clone(image)
+		data[13] = id[0] // Vary the first palette color.
+		_, err = srv.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: "ws-1", FilePath: id + ".gif",
+			FileHash: id, MimeType: "image/gif", ProcessingStatus: mediaReadyStatus, Size: int64(len(data)), Width: 1, Height: 1}).Exec(t.Context())
+		require.NoError(t, err)
+		srv.storage.objects[id+".gif"] = data
+	}
+	counter := &countingQueryHook{}
+	srv.db.AddQueryHook(counter)
+	images, err := srv.handler.loadOverlayImages(t.Context(), "ws-1", []string{"b", "a", "b"})
+	require.NoError(t, err)
+	require.Len(t, images, 3)
+	require.Equal(t, srv.storage.objects["b.gif"], images[0].Data)
+	require.Equal(t, srv.storage.objects["a.gif"], images[1].Data)
+	require.Equal(t, images[0].Data, images[2].Data)
+	require.Equal(t, int32(1), counter.queries.Load())
+	_, err = srv.handler.loadOverlayImages(t.Context(), "other", []string{"a"})
+	require.Error(t, err)
+}
+
 func TestMemeRenderRetainsGIFOverlayAndParent(t *testing.T) {
 	t.Parallel()
 	srv := newMemeHandlerTestServer(t, nil)

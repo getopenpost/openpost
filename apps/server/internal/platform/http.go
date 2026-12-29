@@ -162,14 +162,15 @@ func sendProviderRequest(ctx context.Context, client *http.Client, method, url s
 	defer resp.Body.Close()
 
 	respBody, err := readProviderBody(resp)
+	// A truncated or oversized error document cannot undo the HTTP refusal.
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return respBody, resp.Header, NewHTTPError(resp.StatusCode, resp.Header, respBody)
+	}
 	if err != nil {
 		if isResponseTooLarge(err) {
 			return nil, nil, err
 		}
 		return nil, nil, fmt.Errorf("reading response: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return respBody, resp.Header, NewHTTPError(resp.StatusCode, resp.Header, respBody)
 	}
 	return respBody, resp.Header, nil
 }
@@ -231,13 +232,24 @@ func jsonRequestBody(payload any, headers map[string]string) (io.Reader, map[str
 		}
 		body = bytes.NewReader(data)
 	}
-	if headers == nil {
-		headers = make(map[string]string)
+	return body, withContentType(headers, contentTypeJSON, false), nil
+}
+
+// Headers may be reused across requests. A multipart boundary belongs to
+// exactly one body, while JSON and form encodings allow a caller override.
+func withContentType(headers map[string]string, value string, replace bool) map[string]string {
+	result := make(map[string]string, len(headers)+1)
+	for key, v := range headers {
+		if strings.EqualFold(key, headerContentType) {
+			if !replace {
+				return headers
+			}
+			continue
+		}
+		result[key] = v
 	}
-	if _, ok := headers[headerContentType]; !ok {
-		headers[headerContentType] = contentTypeJSON
-	}
-	return body, headers, nil
+	result[headerContentType] = value
+	return result
 }
 
 // DoBearerJSON executes a JSON request with bearer auth and decodes the response.
@@ -282,22 +294,14 @@ func DoMultipart(ctx context.Context, url string, fieldName string, reader io.Re
 		return nil, fmt.Errorf("closing multipart writer: %w", err)
 	}
 
-	if headers == nil {
-		headers = make(map[string]string)
-	}
-	headers[headerContentType] = writer.FormDataContentType()
+	headers = withContentType(headers, writer.FormDataContentType(), true)
 
 	return doMediaRequest(ctx, "POST", url, &buf, headers)
 }
 
 // DoFormURLEncoded encodes values as application/x-www-form-urlencoded and calls DoRequest.
 func DoFormURLEncoded(ctx context.Context, method, url string, values map[string]string, headers map[string]string) ([]byte, error) {
-	if headers == nil {
-		headers = make(map[string]string)
-	}
-	if _, ok := headers[headerContentType]; !ok {
-		headers[headerContentType] = contentTypeForm
-	}
+	headers = withContentType(headers, contentTypeForm, false)
 
 	body := encodeFormValues(values)
 	return DoRequest(ctx, method, url, bytes.NewReader(body), headers)
@@ -305,12 +309,7 @@ func DoFormURLEncoded(ctx context.Context, method, url string, values map[string
 
 // DoFormURLEncodedValues encodes url.Values (supports duplicate keys) and calls DoRequest.
 func DoFormURLEncodedValues(ctx context.Context, method, url string, values url.Values, headers map[string]string) ([]byte, error) {
-	if headers == nil {
-		headers = make(map[string]string)
-	}
-	if _, ok := headers[headerContentType]; !ok {
-		headers[headerContentType] = contentTypeForm
-	}
+	headers = withContentType(headers, contentTypeForm, false)
 
 	return DoRequest(ctx, method, url, strings.NewReader(values.Encode()), headers)
 }

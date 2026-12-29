@@ -1,11 +1,15 @@
 package analytics
 
 import (
+	"bufio"
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // IANA zones must resolve on hosts without a system zoneinfo database.
@@ -94,17 +98,36 @@ func NormalizeExportGroupBy(value string) (string, error) {
 	}
 }
 
-func (s *Service) BuildExport(ctx context.Context, workspaceID string, options ExportOptions) (ExportDataset, error) {
+// PreparedExport holds the filtered source rows for an analytics export so CSV
+// can stream directly to an io.Writer without materializing intermediate
+// [][]any tables or building unrelated datasets.
+type PreparedExport struct {
+	GeneratedAt time.Time
+	Timezone    string
+	RangeDays   int
+	From        string
+	To          string
+	GroupBy     string
+	Metrics     []string
+
+	content  []ContentOverview
+	trends   TrendSeries
+	accounts []AccountOverview
+	scope    exportScope
+	location *time.Location
+}
+
+func (s *Service) PrepareExport(ctx context.Context, workspaceID string, options ExportOptions) (*PreparedExport, error) {
 	groupBy, err := NormalizeExportGroupBy(options.GroupBy)
 	if err != nil {
-		return ExportDataset{}, err
+		return nil, err
 	}
 	location := options.Location
 	if location == nil {
 		location = time.UTC
 	}
 	accountIDs := normalizedOverviewAccountIDs(options.AccountID, options.AccountIDs)
-	scope := exportScope{accounts: map[string]bool{}, platforms: map[string]bool{}}
+	scope := exportScope{accounts: make(map[string]bool, len(accountIDs)), platforms: make(map[string]bool, len(options.Platforms))}
 	for _, id := range accountIDs {
 		scope.accounts[id] = true
 	}
@@ -115,7 +138,7 @@ func (s *Service) BuildExport(ctx context.Context, workspaceID string, options E
 	}
 	requested, err := normalizeExportMetrics(options.Metrics)
 	if err != nil {
-		return ExportDataset{}, err
+		return nil, err
 	}
 
 	// One unpaged pass keeps the export complete without rebuilding the
@@ -124,13 +147,13 @@ func (s *Service) BuildExport(ctx context.Context, workspaceID string, options E
 		From: options.From, To: options.To, AccountIDs: accountIDs, Sort: "newest", Unpaged: true,
 	})
 	if err != nil {
-		return ExportDataset{}, err
+		return nil, err
 	}
 	workspaceLocation, err := s.workspaceLocation(ctx, workspaceID)
 	if err != nil {
-		return ExportDataset{}, err
+		return nil, err
 	}
-	content := filterExportContent(append([]ContentOverview(nil), overview.Content...), scope)
+	content := filterExportContent(overview.Content, scope)
 	sort.SliceStable(content, func(i, j int) bool { return content[i].PublishedAt.Before(content[j].PublishedAt) })
 
 	metrics := requested
@@ -138,7 +161,7 @@ func (s *Service) BuildExport(ctx context.Context, workspaceID string, options E
 		metrics = measuredContentMetrics(content)
 	}
 
-	dataset := ExportDataset{
+	return &PreparedExport{
 		GeneratedAt: overview.GeneratedAt.In(location),
 		Timezone:    location.String(),
 		RangeDays:   overview.RangeDays,
@@ -146,30 +169,111 @@ func (s *Service) BuildExport(ctx context.Context, workspaceID string, options E
 		To:          overview.RangeEnd.Add(-time.Nanosecond).In(workspaceLocation).Format("2006-01-02"),
 		GroupBy:     groupBy,
 		Metrics:     metrics,
-		Posts:       exportPostsTable(content, metrics, location),
-		Daily:       exportDailyTable(overview.Trends, scope),
-		Accounts:    exportAccountsTable(overview.Accounts, scope, location),
+		content:     content,
+		trends:      overview.Trends,
+		accounts:    overview.Accounts,
+		scope:       scope,
+		location:    location,
+	}, nil
+}
+
+func (s *Service) BuildExport(ctx context.Context, workspaceID string, options ExportOptions) (ExportDataset, error) {
+	prepared, err := s.PrepareExport(ctx, workspaceID, options)
+	if err != nil {
+		return ExportDataset{}, err
 	}
-	if groupBy == ExportGroupPost {
+	return prepared.Dataset(), nil
+}
+
+func (p *PreparedExport) Dataset() ExportDataset {
+	dataset := ExportDataset{
+		GeneratedAt: p.GeneratedAt,
+		Timezone:    p.Timezone,
+		RangeDays:   p.RangeDays,
+		From:        p.From,
+		To:          p.To,
+		GroupBy:     p.GroupBy,
+		Metrics:     p.Metrics,
+		Posts:       exportPostsTable(p.content, p.Metrics, p.location),
+		Daily:       exportDailyTable(p.trends, p.scope),
+		Accounts:    exportAccountsTable(p.accounts, p.scope, p.location),
+	}
+	if p.GroupBy == ExportGroupPost {
 		dataset.Grouped = dataset.Posts
 	} else {
-		dataset.Grouped = exportGroupedTable(content, metrics, groupBy, location)
+		dataset.Grouped = exportGroupedTable(p.content, p.Metrics, p.GroupBy, p.location)
 	}
-	return dataset, nil
+	return dataset
+}
+
+// Table materializes only the requested export table without allocating the
+// other three datasets.
+func (p *PreparedExport) Table(name string) ExportTable {
+	switch name {
+	case "posts":
+		return exportPostsTable(p.content, p.Metrics, p.location)
+	case "daily":
+		return exportDailyTable(p.trends, p.scope)
+	case "accounts":
+		return exportAccountsTable(p.accounts, p.scope, p.location)
+	default:
+		if p.GroupBy == ExportGroupPost {
+			return exportPostsTable(p.content, p.Metrics, p.location)
+		}
+		return exportGroupedTable(p.content, p.Metrics, p.GroupBy, p.location)
+	}
+}
+
+// WriteCSV streams the selected dataset directly to w with a UTF-8 BOM,
+// reusing one row slice and formatting typed values without intermediate
+// [][]any allocation or full-file buffering.
+func (p *PreparedExport) WriteCSV(w io.Writer, datasetName string, formatString func(string) string) error {
+	if formatString == nil {
+		formatString = func(value string) string { return value }
+	}
+	bw := bufio.NewWriterSize(w, 32*1024)
+	if _, err := bw.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
+		return err
+	}
+	cw := csv.NewWriter(bw)
+
+	var err error
+	switch datasetName {
+	case "posts":
+		err = writePostsCSV(cw, p.content, p.Metrics, p.location, formatString)
+	case "daily":
+		err = writeDailyCSV(cw, p.trends, p.scope, formatString)
+	case "accounts":
+		err = writeAccountsCSV(cw, p.accounts, p.scope, p.location, formatString)
+	default:
+		if p.GroupBy == ExportGroupPost {
+			err = writePostsCSV(cw, p.content, p.Metrics, p.location, formatString)
+		} else {
+			err = writeGroupedCSV(cw, p.content, p.Metrics, p.GroupBy, p.location, formatString)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		return err
+	}
+	return bw.Flush()
 }
 
 // ExportMetricLabel turns a provider metric key into a column title.
 func ExportMetricLabel(key string) string {
-	words := strings.Split(strings.ReplaceAll(key, "_", " "), " ")
-	if len(words) > 0 && words[0] != "" {
-		words[0] = strings.ToUpper(words[0][:1]) + words[0][1:]
+	label := strings.ReplaceAll(key, "_", " ")
+	if len(label) > 0 && label[0] != ' ' {
+		return strings.ToUpper(label[:1]) + label[1:]
 	}
-	return strings.Join(words, " ")
+	return label
 }
 
 func normalizeExportMetrics(values []string) ([]string, error) {
-	seen := map[string]bool{}
-	result := []string{}
+	seen := make(map[string]bool, len(values))
+	result := make([]string, 0, len(values))
 	for _, value := range values {
 		value = strings.ToLower(strings.TrimSpace(value))
 		if value == "" || seen[value] {
@@ -195,12 +299,16 @@ func (scope exportScope) includes(accountID, platformName string) bool {
 }
 
 func filterExportContent(content []ContentOverview, scope exportScope) []ContentOverview {
+	if len(scope.accounts) == 0 && len(scope.platforms) == 0 {
+		return content
+	}
 	filtered := content[:0]
 	for _, item := range content {
 		if scope.includes(item.AccountID, item.Platform) {
 			filtered = append(filtered, item)
 		}
 	}
+	clear(content[len(filtered):])
 	return filtered
 }
 
@@ -217,7 +325,7 @@ func measuredContentMetrics(content []ContentOverview) []string {
 			present[key] = true
 		}
 	}
-	metrics := []string{}
+	metrics := make([]string, 0, len(present))
 	for _, key := range exportMetricOrder {
 		if present[key] {
 			metrics = append(metrics, key)
@@ -240,12 +348,59 @@ func exportMetricColumns(metrics []string) []string {
 	return columns
 }
 
+func exportPostsColumns(metrics []string) []string {
+	columns := make([]string, 0, 8+len(metrics))
+	columns = append(columns, "Published at", "Title", "Platform", "Account", "Format", "URL", "Engagement")
+	columns = append(columns, exportMetricColumns(metrics)...)
+	columns = append(columns, "Last fetched at (UTC)")
+	return columns
+}
+
+func writePostsCSV(cw *csv.Writer, content []ContentOverview, metrics []string, location *time.Location, formatString func(string) string) error {
+	columns := exportPostsColumns(metrics)
+	if err := cw.Write(columns); err != nil {
+		return err
+	}
+	record := make([]string, len(columns))
+	for i := range content {
+		item := &content[i]
+		record[0] = formatString(item.PublishedAt.In(location).Format("2006-01-02 15:04"))
+		record[1] = formatString(textutil.FirstNonEmptyRaw(item.Title, item.Excerpt))
+		record[2] = formatString(item.Platform)
+		record[3] = formatString(item.Username)
+		record[4] = formatString(item.ContentProfile)
+		record[5] = formatString(item.ExternalURL)
+		if engagement, ok := exportEngagementInt(*item); ok {
+			record[6] = strconv.FormatInt(engagement, 10)
+		} else {
+			record[6] = ""
+		}
+		for mIdx, key := range metrics {
+			if value, ok := exportContentMetricInt(*item, key); ok {
+				record[7+mIdx] = strconv.FormatInt(value, 10)
+			} else {
+				record[7+mIdx] = ""
+			}
+		}
+		if item.CollectedAt.IsZero() {
+			record[7+len(metrics)] = ""
+		} else {
+			record[7+len(metrics)] = formatString(item.CollectedAt.UTC().Format(time.RFC3339Nano))
+		}
+		if err := cw.Write(record); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func exportPostsTable(content []ContentOverview, metrics []string, location *time.Location) ExportTable {
 	table := ExportTable{
-		Columns: append(append([]string{"Published at", "Title", "Platform", "Account", "Format", "URL", "Engagement"}, exportMetricColumns(metrics)...), "Last fetched at (UTC)"),
-		Rows:    [][]any{},
+		Columns: exportPostsColumns(metrics),
+		Rows:    make([][]any, 0, len(content)),
 	}
-	for _, item := range content {
+	for i := range content {
+		item := content[i]
 		row := make([]any, 0, 8+len(metrics))
 		row = append(row,
 			item.PublishedAt.In(location).Format("2006-01-02 15:04"),
@@ -268,9 +423,9 @@ func exportFetchedAt(at time.Time) any {
 	return at.UTC().Format(time.RFC3339Nano)
 }
 
-func exportEngagement(item ContentOverview) any {
+func exportEngagementInt(item ContentOverview) (int64, bool) {
 	if item.Platform == "youtube" || item.MetricAvailability != "available" {
-		return nil
+		return 0, false
 	}
 	var total int64
 	measured := false
@@ -282,10 +437,14 @@ func exportEngagement(item ContentOverview) any {
 			measured = true
 		}
 	}
-	if !measured {
-		return nil
+	return total, measured
+}
+
+func exportEngagement(item ContentOverview) any {
+	if total, ok := exportEngagementInt(item); ok {
+		return total
 	}
-	return total
+	return nil
 }
 
 func exportMetricValue(values platform.AnalyticsValues, key string) any {
@@ -295,14 +454,22 @@ func exportMetricValue(values platform.AnalyticsValues, key string) any {
 	return nil
 }
 
-func exportContentMetricValue(item ContentOverview, key string) any {
+func exportContentMetricInt(item ContentOverview, key string) (int64, bool) {
 	if key == "visibility" {
 		if item.Visibility != nil {
-			return item.Visibility.Value
+			return item.Visibility.Value, true
 		}
-		return nil
+		return 0, false
 	}
-	return exportMetricValue(item.Metrics, key)
+	value, ok := item.Metrics[key]
+	return value, ok
+}
+
+func exportContentMetricValue(item ContentOverview, key string) any {
+	if value, ok := exportContentMetricInt(item, key); ok {
+		return value
+	}
+	return nil
 }
 
 type exportBucket struct {
@@ -336,7 +503,7 @@ func (bucket *exportBucket) includeContent(item ContentOverview, metrics []strin
 	if item.Platform == "youtube" {
 		return
 	}
-	if engagement, ok := exportEngagement(item).(int64); ok {
+	if engagement, ok := exportEngagementInt(item); ok {
 		bucket.engagement += engagement
 		bucket.measuredEng = true
 	}
@@ -355,13 +522,35 @@ func (bucket *exportBucket) includeContent(item ContentOverview, metrics []strin
 	}
 }
 
-func exportGroupedTable(content []ContentOverview, metrics []string, groupBy string, location *time.Location) ExportTable {
+func exportGroupedColumns(metrics []string, groupBy string) []string {
+	var title string
+	switch groupBy {
+	case ExportGroupDay:
+		title = "Day"
+	case ExportGroupWeek:
+		title = "Week starting"
+	case ExportGroupMonth:
+		title = "Month"
+	case ExportGroupPlatform:
+		title = "Platform"
+	default:
+		title = "Account"
+	}
+	columns := make([]string, 0, 4+len(metrics))
+	columns = append(columns, title, "Posts", "Engagement")
+	columns = append(columns, exportMetricColumns(metrics)...)
+	columns = append(columns, "Oldest fetch at (UTC)")
+	return columns
+}
+
+func buildExportGroupedBuckets(content []ContentOverview, metrics []string, groupBy string, location *time.Location) []*exportBucket {
 	buckets := map[string]*exportBucket{}
-	for _, item := range content {
+	for i := range content {
+		item := content[i]
 		key, label := exportGroupKey(item, groupBy, location)
 		bucket := buckets[key]
 		if bucket == nil {
-			bucket = &exportBucket{key: key, label: label, metrics: map[string]int64{}, oldestFetch: item.CollectedAt}
+			bucket = &exportBucket{key: key, label: label, metrics: make(map[string]int64, len(metrics)), oldestFetch: item.CollectedAt}
 			buckets[key] = bucket
 		}
 		bucket.includeContent(item, metrics)
@@ -381,17 +570,52 @@ func exportGroupedTable(content []ContentOverview, metrics []string, groupBy str
 	default:
 		sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].key < ordered[j].key })
 	}
+	return ordered
+}
 
-	title := map[string]string{
-		ExportGroupDay: "Day", ExportGroupWeek: "Week starting", ExportGroupMonth: "Month",
-		ExportGroupPlatform: "Platform", ExportGroupAccount: "Account",
-	}[groupBy]
+func writeGroupedCSV(cw *csv.Writer, content []ContentOverview, metrics []string, groupBy string, location *time.Location, formatString func(string) string) error {
+	columns := exportGroupedColumns(metrics, groupBy)
+	if err := cw.Write(columns); err != nil {
+		return err
+	}
+	ordered := buildExportGroupedBuckets(content, metrics, groupBy, location)
+	record := make([]string, len(columns))
+	for _, bucket := range ordered {
+		record[0] = formatString(bucket.label)
+		record[1] = strconv.Itoa(bucket.posts)
+		if bucket.measuredEng {
+			record[2] = strconv.FormatInt(bucket.engagement, 10)
+		} else {
+			record[2] = ""
+		}
+		for mIdx, metric := range metrics {
+			if value, ok := bucket.metrics[metric]; ok {
+				record[3+mIdx] = strconv.FormatInt(value, 10)
+			} else {
+				record[3+mIdx] = ""
+			}
+		}
+		if bucket.unknownFetch || bucket.oldestFetch.IsZero() {
+			record[3+len(metrics)] = ""
+		} else {
+			record[3+len(metrics)] = formatString(bucket.oldestFetch.UTC().Format(time.RFC3339Nano))
+		}
+		if err := cw.Write(record); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func exportGroupedTable(content []ContentOverview, metrics []string, groupBy string, location *time.Location) ExportTable {
+	ordered := buildExportGroupedBuckets(content, metrics, groupBy, location)
 	table := ExportTable{
-		Columns: append(append([]string{title, "Posts", "Engagement"}, exportMetricColumns(metrics)...), "Oldest fetch at (UTC)"),
-		Rows:    [][]any{},
+		Columns: exportGroupedColumns(metrics, groupBy),
+		Rows:    make([][]any, 0, len(ordered)),
 	}
 	for _, bucket := range ordered {
-		row := []any{bucket.label, bucket.posts, nil}
+		row := make([]any, 0, 4+len(metrics))
+		row = append(row, bucket.label, bucket.posts, nil)
 		if bucket.measuredEng {
 			row[2] = bucket.engagement
 		}
@@ -430,16 +654,14 @@ func exportGroupKey(item ContentOverview, groupBy string, location *time.Locatio
 	}
 }
 
-// exportDailyTable merges the daily trend series on calendar day. Trend
-// days are the Workspace-local days the dashboard charts use, so they do not
-// shift with the export timezone.
-func exportDailyTable(trends TrendSeries, scope exportScope) ExportTable {
-	type day struct {
-		followers, engagement, views, visibility             int64
-		hasFollowers, hasEngagement, hasViews, hasVisibility bool
-	}
-	days := map[string]*day{}
-	add := func(points []DailyBreakdownPoint, apply func(*day, int64)) {
+type exportDailyDay struct {
+	followers, engagement, views, visibility             int64
+	hasFollowers, hasEngagement, hasViews, hasVisibility bool
+}
+
+func buildExportDailyDays(trends TrendSeries, scope exportScope) ([]string, map[string]*exportDailyDay) {
+	days := map[string]*exportDailyDay{}
+	add := func(points []DailyBreakdownPoint, apply func(*exportDailyDay, int64)) {
 		for _, point := range points {
 			var value int64
 			measured := false
@@ -455,23 +677,72 @@ func exportDailyTable(trends TrendSeries, scope exportScope) ExportTable {
 
 			entry := days[point.Date]
 			if entry == nil {
-				entry = &day{}
+				entry = &exportDailyDay{}
 				days[point.Date] = entry
 			}
 			apply(entry, value)
 		}
 	}
-	add(trends.Followers, func(d *day, v int64) { d.followers, d.hasFollowers = v, true })
-	add(trends.Engagement, func(d *day, v int64) { d.engagement, d.hasEngagement = v, true })
-	add(trends.Views, func(d *day, v int64) { d.views, d.hasViews = v, true })
-	add(trends.Visibility, func(d *day, v int64) { d.visibility, d.hasVisibility = v, true })
+	add(trends.Followers, func(d *exportDailyDay, v int64) { d.followers, d.hasFollowers = v, true })
+	add(trends.Engagement, func(d *exportDailyDay, v int64) { d.engagement, d.hasEngagement = v, true })
+	add(trends.Views, func(d *exportDailyDay, v int64) { d.views, d.hasViews = v, true })
+	add(trends.Visibility, func(d *exportDailyDay, v int64) { d.visibility, d.hasVisibility = v, true })
 
 	dates := make([]string, 0, len(days))
 	for date := range days {
 		dates = append(dates, date)
 	}
 	sort.Strings(dates)
-	table := ExportTable{Columns: []string{"Date", "Follower change", "Engagement", "Views", "Visibility"}, Rows: [][]any{}}
+	return dates, days
+}
+
+var exportDailyColumns = []string{"Date", "Follower change", "Engagement", "Views", "Visibility"}
+
+func writeDailyCSV(cw *csv.Writer, trends TrendSeries, scope exportScope, formatString func(string) string) error {
+	if err := cw.Write(exportDailyColumns); err != nil {
+		return err
+	}
+	dates, days := buildExportDailyDays(trends, scope)
+	record := make([]string, len(exportDailyColumns))
+	for _, date := range dates {
+		entry := days[date]
+		record[0] = formatString(date)
+		if entry.hasFollowers {
+			record[1] = strconv.FormatInt(entry.followers, 10)
+		} else {
+			record[1] = ""
+		}
+		if entry.hasEngagement {
+			record[2] = strconv.FormatInt(entry.engagement, 10)
+		} else {
+			record[2] = ""
+		}
+		if entry.hasViews {
+			record[3] = strconv.FormatInt(entry.views, 10)
+		} else {
+			record[3] = ""
+		}
+		if entry.hasVisibility {
+			record[4] = strconv.FormatInt(entry.visibility, 10)
+		} else {
+			record[4] = ""
+		}
+		if err := cw.Write(record); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// exportDailyTable merges the daily trend series on calendar day. Trend
+// days are the Workspace-local days the dashboard charts use, so they do not
+// shift with the export timezone.
+func exportDailyTable(trends TrendSeries, scope exportScope) ExportTable {
+	dates, days := buildExportDailyDays(trends, scope)
+	table := ExportTable{
+		Columns: append([]string(nil), exportDailyColumns...),
+		Rows:    make([][]any, 0, len(dates)),
+	}
 	for _, date := range dates {
 		entry := days[date]
 		row := []any{date, nil, nil, nil, nil}
@@ -492,10 +763,47 @@ func exportDailyTable(trends TrendSeries, scope exportScope) ExportTable {
 	return table
 }
 
+var exportAccountColumns = []string{"Platform", "Account", "Status", "Followers", "Follower change", "Last synced"}
+
+func writeAccountsCSV(cw *csv.Writer, accounts []AccountOverview, scope exportScope, location *time.Location, formatString func(string) string) error {
+	if err := cw.Write(exportAccountColumns); err != nil {
+		return err
+	}
+	record := make([]string, len(exportAccountColumns))
+	for i := range accounts {
+		account := &accounts[i]
+		if !scope.includes(account.ID, account.Platform) {
+			continue
+		}
+		record[0] = formatString(account.Platform)
+		record[1] = formatString(account.Username)
+		record[2] = formatString(account.Status)
+		if followers, ok := account.Metrics[platform.MetricFollowers]; ok {
+			record[3] = strconv.FormatInt(followers, 10)
+		} else {
+			record[3] = ""
+		}
+		if account.FollowerDelta != nil {
+			record[4] = strconv.FormatInt(*account.FollowerDelta, 10)
+		} else {
+			record[4] = ""
+		}
+		if !account.LastSyncedAt.IsZero() {
+			record[5] = formatString(account.LastSyncedAt.In(location).Format("2006-01-02 15:04"))
+		} else {
+			record[5] = ""
+		}
+		if err := cw.Write(record); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func exportAccountsTable(accounts []AccountOverview, scope exportScope, location *time.Location) ExportTable {
 	table := ExportTable{
-		Columns: []string{"Platform", "Account", "Status", "Followers", "Follower change", "Last synced"},
-		Rows:    [][]any{},
+		Columns: append([]string(nil), exportAccountColumns...),
+		Rows:    make([][]any, 0, len(accounts)),
 	}
 	for _, account := range accounts {
 		if !scope.includes(account.ID, account.Platform) {

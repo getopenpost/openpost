@@ -111,6 +111,43 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 	})
 }
 
+func TestDeletionPlanBatchesOrganizationsAndPrioritizesAdmins(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := t.Context()
+	seedHandlerUsers(t, db, "owner", "admin", "member")
+	now := time.Now().UTC()
+	for _, id := range []string{"shared", "solo", "orphan"} {
+		_, err := db.NewInsert().Model(&models.Organization{ID: id, Name: id, CreatedByID: "owner"}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	_, err := db.NewInsert().Model(&[]models.OrganizationMember{
+		{OrganizationID: "shared", UserID: "owner", Role: models.OrganizationRoleOwner},
+		{OrganizationID: "shared", UserID: "member", Role: models.OrganizationRoleMember, CreatedAt: now.Add(-time.Hour)},
+		{OrganizationID: "shared", UserID: "admin", Role: models.OrganizationRoleAdmin, CreatedAt: now},
+		{OrganizationID: "solo", UserID: "owner", Role: models.OrganizationRoleOwner},
+		{OrganizationID: "orphan", UserID: "owner", Role: models.OrganizationRoleMember},
+	}).Exec(ctx)
+	require.NoError(t, err)
+	handler := NewAccountLifecycleHandler(db, nil, nil, nil)
+	counter := &countingQueryHook{}
+	db.AddQueryHook(counter)
+	plan, err := handler.planOrganizationDeletion(ctx, "owner")
+	require.NoError(t, err)
+	require.Equal(t, []string{"solo"}, plan.personalOrganizationIDs)
+	require.Equal(t, map[string]string{"shared": "admin"}, plan.retainedSuccessors)
+	require.Len(t, plan.ownershipTransfers, 1)
+	require.Equal(t, "admin@example.test", plan.ownershipTransfers[0].SuccessorEmail)
+	require.Len(t, plan.blockers, 1)
+	require.Equal(t, "orphan", plan.blockers[0].OrganizationID)
+	planQueries := counter.queries.Swap(0)
+	impact := AccountDeletionImpact{}
+	require.NoError(t, handler.appendBillingBlockers(ctx, "owner", &impact))
+	require.Empty(t, impact.Blockers)
+	require.LessOrEqual(t, counter.queries.Load(), int32(2))
+	require.LessOrEqual(t, planQueries, int32(2))
+}
+
 func TestAccountDeletionPreviewsOwnershipTransferAndBlocksActiveBilling(t *testing.T) {
 	t.Parallel()
 

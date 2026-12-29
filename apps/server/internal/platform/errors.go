@@ -60,7 +60,7 @@ func (e *HTTPError) Error() string {
 
 func NewHTTPError(statusCode int, headers http.Header, responseBody []byte) error {
 	code, subcode, traceID := providerErrorMetadata(responseBody)
-	retryAfter := parseRetryAfter(headers.Get("Retry-After"), time.Now().UTC())
+	retryAfter := ParseRetryAfter(headers.Get("Retry-After"), time.Now().UTC())
 	if metaDelay := parseMetaUsageRetryAfter(headers); metaDelay > retryAfter {
 		retryAfter = metaDelay
 	}
@@ -399,12 +399,18 @@ var metaMediaRejectedMessages = map[string]string{
 	"36003":   instagramImageShapeMessage,
 }
 
-func parseRetryAfter(value string, now time.Time) time.Duration {
+// ParseRetryAfter accepts an HTTP date or unsigned delta seconds. Saturate
+// large delays just as time.Time.Sub does for dates outside duration range.
+func ParseRetryAfter(value string, now time.Time) time.Duration {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return 0
 	}
-	if seconds, err := strconv.Atoi(value); err == nil && seconds >= 0 {
+	if seconds, err := strconv.ParseUint(value, 10, 64); err == nil || errors.Is(err, strconv.ErrRange) {
+		const longest = time.Duration(1<<63 - 1)
+		if seconds > uint64(longest/time.Second) {
+			return longest
+		}
 		return time.Duration(seconds) * time.Second
 	}
 	if retryAt, err := http.ParseTime(value); err == nil && retryAt.After(now) {
@@ -443,11 +449,7 @@ func parseMetaUsageRetryAfter(headers http.Header) time.Duration {
 	if maxMinutes <= 0 {
 		return 0
 	}
-	delay := time.Duration(maxMinutes) * time.Minute
-	if delay > maxMetaUsageRetryAfter {
-		return maxMetaUsageRetryAfter
-	}
-	return delay
+	return time.Duration(min(maxMinutes, int(maxMetaUsageRetryAfter/time.Minute))) * time.Minute
 }
 
 // OAuth steps a connection failure can name without exposing provider text.

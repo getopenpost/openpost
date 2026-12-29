@@ -2,12 +2,10 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"reflect"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -81,58 +79,28 @@ func (h *WebsiteStartHandler) read(ctx context.Context, input *ReadWebsiteInput)
 		response.SetHeader("Cache-Control", "no-store")
 		response.SetHeader("X-Accel-Buffering", "no")
 		response.SetStatus(http.StatusOK)
-		h.stream(response, websitestart.Input{WorkspaceID: input.Body.WorkspaceID, UserID: userID, URL: input.Body.URL})
+		streamEvents(response, websiteStartHeartbeat,
+			websitestart.Event{Type: websitestart.EventStarted}, websitestart.Event{Type: websitestart.EventHeartbeat},
+			func(ctx context.Context, emit func(websitestart.Event)) *websitestart.Event {
+				err := h.reader.Read(ctx, websitestart.Input{WorkspaceID: input.Body.WorkspaceID, UserID: userID, URL: input.Body.URL}, emit)
+				return websiteReadResult(err)
+			})
 	}}, nil
 }
 
-func (h *WebsiteStartHandler) stream(response huma.Context, input websitestart.Input) {
-	writer := response.BodyWriter()
-	flusher, _ := writer.(http.Flusher)
-	var lock sync.Mutex
-	emit := func(event websitestart.Event) {
-		encoded, err := json.Marshal(event)
-		if err != nil {
-			return
-		}
-		lock.Lock()
-		defer lock.Unlock()
-		// A failed write means the person left. The request context stops the reading.
-		_, _ = writer.Write(append(encoded, '\n'))
-		if flusher != nil {
-			flusher.Flush()
-		}
-	}
-	emit(websitestart.Event{Type: websitestart.EventStarted})
-
-	finished := make(chan struct{})
-	var heartbeat sync.WaitGroup
-	heartbeat.Go(func() {
-		ticker := time.NewTicker(websiteStartHeartbeat)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-finished:
-				return
-			case <-ticker.C:
-				emit(websitestart.Event{Type: websitestart.EventHeartbeat})
-			}
-		}
-	})
-	defer heartbeat.Wait()
-	defer close(finished)
-
-	err := h.reader.Read(response.Context(), input, emit)
+func websiteReadResult(err error) *websitestart.Event {
 	var failure *websitestart.ReadError
 	switch {
 	case err == nil:
-		emit(websitestart.Event{Type: websitestart.EventDone})
+		return &websitestart.Event{Type: websitestart.EventDone}
 	case errors.Is(err, context.Canceled):
+		return nil
 	case errors.As(err, &failure):
-		emit(websitestart.Event{Type: websitestart.EventError, Code: failure.Code})
+		return &websitestart.Event{Type: websitestart.EventError, Code: failure.Code}
 	case errors.Is(err, context.DeadlineExceeded):
-		emit(websitestart.Event{Type: websitestart.EventError, Code: websitestart.FailureTimeout})
+		return &websitestart.Event{Type: websitestart.EventError, Code: websitestart.FailureTimeout}
 	default:
 		log.Printf("website reading failed (%T)", err)
-		emit(websitestart.Event{Type: websitestart.EventError, Code: websitestart.FailureUnavailable})
+		return &websitestart.Event{Type: websitestart.EventError, Code: websitestart.FailureUnavailable}
 	}
 }

@@ -9,8 +9,9 @@ import (
 	"context"
 	"fmt"
 	"image"
-	_ "image/gif" // register GIF decoding for bounded profile photos
-	_ "image/png" // register PNG decoding for bounded profile photos
+	_ "image/gif"  // register GIF decoding for bounded profile photos
+	_ "image/jpeg" // register JPEG decoding for bounded profile photos
+	_ "image/png"  // register PNG decoding for bounded profile photos
 	"io"
 	"net/http"
 	"net/url"
@@ -45,13 +46,17 @@ type Result struct {
 // before any network call.
 func Fetch(ctx context.Context, rawURL string, bounds Bounds) (Result, error) {
 	label, timeout, maxBytes := resolveBounds(bounds)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	policy := netguard.URLPolicy{Label: label, AllowedSchemes: []string{"https"}, Resolver: bounds.Resolver}
 	remote, err := validatedPhotoURL(ctx, rawURL, label, policy)
 	if err != nil {
 		return Result{}, err
 	}
-	client, restore := photoClient(bounds, timeout, policy, label)
-	defer restore()
+	client := photoClient(bounds.Client, policy, label)
+	if bounds.Client == nil {
+		defer client.CloseIdleConnections()
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, remote.String(), nil)
 	if err != nil {
@@ -110,31 +115,31 @@ func validatedPhotoURL(ctx context.Context, rawURL, label string, policy netguar
 	return remote, nil
 }
 
-// photoClient installs the redirect policy on the caller's client, or on a
-// fresh netguard client when the caller supplies none. The returned function
-// restores the previous policy so a shared client keeps its own behaviour.
-func photoClient(bounds Bounds, timeout time.Duration, policy netguard.URLPolicy, label string) (*http.Client, func()) {
-	client := bounds.Client
-	if client == nil {
-		client = netguard.NewHTTPClient(timeout, policy)
+// Keep redirect policy local to the fetch even when callers share a client.
+func photoClient(base *http.Client, policy netguard.URLPolicy, label string) *http.Client {
+	var client http.Client
+	if base != nil {
+		client = *base
+	} else {
+		client.Transport = netguard.NewTransport(policy)
 	}
-	previousCheckRedirect := client.CheckRedirect
+	previous := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("%s redirect limit exceeded", label)
+		}
 		if req.URL.User != nil {
 			return fmt.Errorf("%s redirect must not include credentials", label)
 		}
 		if err := netguard.ValidateURL(req.Context(), req.URL, policy); err != nil {
 			return err
 		}
-		if previousCheckRedirect != nil {
-			return previousCheckRedirect(req, via)
-		}
-		if len(via) >= 10 {
-			return fmt.Errorf("%s redirect limit exceeded", label)
+		if previous != nil {
+			return previous(req, via)
 		}
 		return nil
 	}
-	return client, func() { client.CheckRedirect = previousCheckRedirect }
+	return &client
 }
 
 func checkPixelBounds(data []byte, label string, maxPixels int64) error {

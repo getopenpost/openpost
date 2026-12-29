@@ -39,7 +39,9 @@ func TestJournalRollbackBatchReplayAndWorkspaceFence(t *testing.T) {
 	for i := range changes {
 		changes[i] = inboxchanges.Change{Kind: "message", ConversationID: "c", MessageID: fmt.Sprint(i)}
 	}
+	before := db.DBStats().Queries
 	require.NoError(t, db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return inboxchanges.Append(ctx, tx, "w", changes...) }))
+	require.LessOrEqual(t, db.DBStats().Queries-before, uint32(9), "append a whole page without one insert per change")
 	page, err := inboxchanges.Read(ctx, db, "w", start.Cursor)
 	require.NoError(t, err)
 	require.Len(t, page.Changes, 200)

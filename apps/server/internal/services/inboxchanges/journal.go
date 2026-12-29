@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +44,12 @@ type cursor struct {
 	Revision  int64  `json:"r"`
 }
 
+type journalRow struct {
+	bun.BaseModel `bun:"table:inbox_changes"`
+	WorkspaceID   string
+	Change
+}
+
 // Append must run in the same transaction as the visible state change. Updating
 // the head serializes writers until commit, including PostgreSQL writers. A
 // sequence or timestamp alone would let a reader skip a late-committing change.
@@ -51,19 +58,26 @@ func Append(ctx context.Context, tx bun.IDB, workspaceID string, changes ...Chan
 	if len(changes) == 0 {
 		return nil
 	}
-	if _, err := tx.NewRaw(`INSERT INTO inbox_heads (workspace_id, revision) VALUES (?, 0) ON CONFLICT (workspace_id) DO NOTHING`, workspaceID).Exec(ctx); err != nil {
-		return err
-	}
-	var revision int64
-	if err := tx.NewRaw(`UPDATE inbox_heads SET revision = revision + ? WHERE workspace_id = ? RETURNING revision`, len(changes), workspaceID).Scan(ctx, &revision); err != nil {
-		return err
-	}
-	first := revision - int64(len(changes)) + 1
-	for i, c := range changes {
+	for _, c := range changes {
 		if c.Kind != "conversation" && c.Kind != "message" && c.Kind != "engagement" {
 			return fmt.Errorf("invalid inbox change kind")
 		}
-		if _, err := tx.NewRaw(`INSERT INTO inbox_changes (workspace_id,revision,kind,conversation_id,message_id,engagement_id,deleted) VALUES (?,?,?,?,?,?,?)`, workspaceID, first+int64(i), c.Kind, c.ConversationID, c.MessageID, c.EngagementID, c.Deleted).Exec(ctx); err != nil {
+	}
+	var revision int64
+	if err := tx.NewRaw(`INSERT INTO inbox_heads (workspace_id, revision) VALUES (?, ?)
+		ON CONFLICT (workspace_id) DO UPDATE SET revision = inbox_heads.revision + EXCLUDED.revision
+		RETURNING revision`, workspaceID, len(changes)).Scan(ctx, &revision); err != nil {
+		return err
+	}
+	first := revision - int64(len(changes)) + 1
+	for batch := range slices.Chunk(changes, 500) {
+		rows := make([]journalRow, len(batch))
+		for i, change := range batch {
+			change.Revision = first
+			rows[i] = journalRow{WorkspaceID: workspaceID, Change: change}
+			first++
+		}
+		if _, err := tx.NewInsert().Model(&rows).Exec(ctx); err != nil {
 			return err
 		}
 	}

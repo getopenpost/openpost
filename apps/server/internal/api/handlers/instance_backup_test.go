@@ -87,6 +87,15 @@ func TestInstanceBackupRequiresBrowserSessionAdmin(t *testing.T) {
 	})
 }
 
+func TestInstanceBackupBoundsRestoreConfirmation(t *testing.T) {
+	t.Parallel()
+	server := newInstanceBackupTestServer(t, true, browserSessionTestAuthenticator())
+	body := []byte(`{"extra":"` + strings.Repeat("x", 70<<10) + `","confirm":"restore"}`)
+	response := server.do(t, http.MethodPost, "/api/v1/admin/backup/restore/confirm", body, "application/json")
+	require.Equal(t, http.StatusRequestEntityTooLarge, response.Code, response.Body.String())
+	require.Zero(t, server.restarts.Load())
+}
+
 func TestInstanceBackupExportAndStagedRestore(t *testing.T) {
 	server := newInstanceBackupTestServer(t, true, browserSessionTestAuthenticator())
 

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -252,49 +251,17 @@ func (h *EditorAgentAssistantHandler) run(ctx context.Context, input *editorAssi
 		hctx.SetHeader("Cache-Control", "no-cache")
 		hctx.SetHeader("X-Accel-Buffering", "no")
 		hctx.SetStatus(http.StatusOK)
-		writer := hctx.BodyWriter()
-		flusher, _ := writer.(http.Flusher)
-		var mu sync.Mutex
-		emit := func(event editorAssistantEvent) {
-			line, err := json.Marshal(event)
-			if err != nil {
-				return
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			// A failed write means the client is gone; the request context cancels the answer.
-			_, _ = writer.Write(append(line, '\n'))
-			if flusher != nil {
-				flusher.Flush()
-			}
-		}
-		emit(editorAssistantEvent{Type: "started"})
-		stop := make(chan struct{})
-		stopped := make(chan struct{})
-		go func() {
-			defer close(stopped)
-			ticker := time.NewTicker(editorAssistantHeartbeatInterval)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-stop:
-					return
-				case <-ticker.C:
-					emit(editorAssistantEvent{Type: "heartbeat"})
-				}
-			}
-		}()
-		defer func() {
-			close(stop)
-			<-stopped
-		}()
-		h.answer(hctx.Context(), input, request, userID, emit)
+		streamEvents(hctx, editorAssistantHeartbeatInterval,
+			editorAssistantEvent{Type: "started"}, editorAssistantEvent{Type: "heartbeat"},
+			func(ctx context.Context, emit func(editorAssistantEvent)) *editorAssistantEvent {
+				return h.answer(ctx, input, request, userID, emit)
+			})
 	}}, nil
 }
 
 // answer runs one model turn, answers the calls that need no editor and hands
 // the rest to the browser.
-func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorAssistantInput, request ai.ChatRequest, userID string, emit func(editorAssistantEvent)) {
+func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorAssistantInput, request ai.ChatRequest, userID string, emit func(editorAssistantEvent)) *editorAssistantEvent {
 	usage := aiusage.NewService(h.db)
 	step := input.step()
 	identity := aiusage.EditorIdentity{Operation: input.Body.EditorKind + "_assistant", WorkspaceID: input.Body.WorkspaceID, UserID: userID, ProjectID: input.Body.ProjectID, RunID: input.Body.TurnID, Step: step}
@@ -303,15 +270,13 @@ func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorA
 	})
 	if err != nil {
 		log.Printf("editor assistant generation failed (%T)", err)
-		emit(editorAssistantEvent{Type: "error", Status: http.StatusBadGateway, Detail: "Hosted editor assistant failed"})
-		return
+		return &editorAssistantEvent{Type: "error", Status: http.StatusBadGateway, Detail: "Hosted editor assistant failed"}
 	}
 	done := editorAssistantEvent{Type: "done", Next: "answer", Model: result.Model, InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens}
 	message := &editorAssistantMessage{Role: "assistant", Content: result.Text, ToolCalls: result.ToolCalls, Reasoning: result.Reasoning}
 	if len(result.ToolCalls) == 0 {
 		emit(editorAssistantEvent{Type: "message", Message: message})
-		emit(done)
-		return
+		return &done
 	}
 
 	var browser, server []editorAssistantCall
@@ -344,5 +309,5 @@ func (h *EditorAgentAssistantHandler) answer(ctx context.Context, input *editorA
 		emit(event)
 	}
 	done.Next = "tools"
-	emit(done)
+	return &done
 }

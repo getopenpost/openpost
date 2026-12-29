@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -11,8 +12,79 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/publicationauth"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
+	"github.com/openpost/backend/internal/services/publicationtracking"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPublicationMutationErrorsHideInternalCauses(t *testing.T) {
+	t.Parallel()
+	private := errors.New("private database detail")
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, private), http.StatusServiceUnavailable},
+		{errors.Join(publicationauth.ErrReviewRequired, private), http.StatusConflict},
+		{publicationApplicationError(errors.Join(publicationauth.ErrReviewRequired, private)), http.StatusConflict},
+		{publicationApplicationError(errors.Join(publicationtracking.ErrUnavailable, private)), http.StatusConflict},
+	} {
+		err := publicationMutationHTTPError(tc.err, "failed to schedule post")
+		var problem huma.StatusError
+		require.ErrorAs(t, err, &problem)
+		require.Equal(t, tc.status, problem.GetStatus())
+		assert.NotContains(t, err.Error(), private.Error())
+		assert.NotContains(t, publicationMutationMCPError(tc.err, "failed to schedule post").Message, private.Error())
+	}
+}
+
+func TestBatchScheduleSearchBatchesOccupiedDates(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	h := srv.handler.publicationHandler()
+	ctx := t.Context()
+	start := time.Now().UTC().Truncate(24 * time.Hour).Add(34 * time.Hour)
+	selection := &batchScheduleSelection{location: time.UTC}
+	for day := range 5 {
+		at := start.AddDate(0, 0, day)
+		selection.dates = append(selection.dates, at)
+		if day == 4 {
+			break
+		}
+		_, err := h.publicationApplication().Create(ctx, "user-1", CreatePublicationBody{
+			WorkspaceID: "ws-1", SourceText: "Reserved", SocialAccountIDs: []string{"account-1"}, ScheduledAt: &at,
+		})
+		require.NoError(t, err)
+	}
+	draft, err := h.publicationApplication().Create(ctx, "user-1", CreatePublicationBody{
+		WorkspaceID: "ws-1", SourceText: "Next", SocialAccountIDs: []string{"account-1"},
+	})
+	require.NoError(t, err)
+	post, err := h.loadPublicationForEdit(ctx, draft.ID, "user-1")
+	require.NoError(t, err)
+	counter := &countingQueryHook{}
+	srv.db.AddQueryHook(counter)
+	at, err := h.nextBatchScheduleDate(ctx, post, selection)
+	require.NoError(t, err)
+	require.Equal(t, start.AddDate(0, 0, 4), at)
+	require.LessOrEqual(t, counter.queries.Load(), int32(1))
+}
+
+func TestBatchSchedulePreviewKeepsStorageErrorsPrivate(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	h := srv.handler.publicationHandler()
+	at := time.Now().UTC().Add(24 * time.Hour)
+	post := &models.Publication{ID: "missing", Status: models.PublicationStatusDraft, ScheduledAt: at}
+	item, err := h.previewBatchScheduleItem(t.Context(), post, "user-1", &batchScheduleSelection{
+		location: time.UTC, start: at.Format(time.DateOnly), end: at.Format(time.DateOnly),
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, item.Error)
+	require.NotContains(t, item.Error, "sql:")
+}
 
 func TestBatchSchedulePreviewExplainsMissingProviderSetup(t *testing.T) {
 	t.Parallel()

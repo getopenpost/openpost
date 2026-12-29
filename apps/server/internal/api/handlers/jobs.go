@@ -443,12 +443,19 @@ func (h *JobHandler) filterAccessibleMemberWorkspaces(
 	members []models.WorkspaceMember,
 ) (map[string]bool, error) {
 	allowed := make(map[string]bool, len(members))
+	if len(members) == 0 {
+		return allowed, nil
+	}
+	workspaceIDs := make([]string, len(members))
+	for i, member := range members {
+		workspaceIDs[i] = member.WorkspaceID
+	}
+	decisions, err := workspaceDecisions(ctx, h.db, workspaceIDs, userID, workspaceaccess.LevelRead)
+	if err != nil {
+		return nil, err
+	}
 	for _, member := range members {
-		workspaceAllowed, err := workspaceReadAllowed(ctx, h.db, member.WorkspaceID, userID)
-		if err != nil {
-			return nil, err
-		}
-		if workspaceAllowed {
+		if decisions[member.WorkspaceID].Allowed {
 			allowed[member.WorkspaceID] = true
 		}
 	}

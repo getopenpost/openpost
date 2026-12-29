@@ -124,6 +124,23 @@ func PlanMissing(ctx context.Context, db bun.IDB, workspaceID string) (bool, err
 	return !covered, err
 }
 
+// PlanMissingByWorkspace reports which of the requested Hosted workspaces lack
+// a covering plan, in a single query.
+func PlanMissingByWorkspace(ctx context.Context, db bun.IDB, workspaceIDs []string) (map[string]bool, error) {
+	missing := make(map[string]bool, len(workspaceIDs))
+	if !plansRequired.Load() || len(workspaceIDs) == 0 {
+		return missing, nil
+	}
+	covered, err := entitlements.WorkspacesWithPlan(ctx, db, workspaceIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range workspaceIDs {
+		missing[id] = !covered[id]
+	}
+	return missing, nil
+}
+
 func levelNeedsPlan(level Level) bool {
 	return level == LevelEdit || level == LevelConnect
 }
@@ -238,6 +255,189 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 	}
 	decision.Allowed = true
 	return decision, nil
+}
+
+// AuthorizeMany evaluates Workspace access across multiple workspaces in a
+// bounded number of queries, returning identical Decisions to calling Authorize
+// per workspace.
+func (a Authorizer) AuthorizeMany(ctx context.Context, workspaceIDs []string, actor ActorFacts, level Level) (map[string]Decision, error) {
+	actor = normalizeActor(actor)
+	level = normalizeLevel(level)
+
+	uniqueIDs := uniqueTrimmedWorkspaceIDs(workspaceIDs)
+	decisions := make(map[string]Decision, len(uniqueIDs))
+	if len(uniqueIDs) == 0 {
+		return decisions, nil
+	}
+	if len(uniqueIDs) == 1 {
+		decision, err := a.Authorize(ctx, uniqueIDs[0], actor, level)
+		if err != nil {
+			return nil, err
+		}
+		decisions[uniqueIDs[0]] = decision
+		return decisions, nil
+	}
+	if actor.UserID == "" {
+		for _, id := range uniqueIDs {
+			decisions[id] = Decision{Level: level, Reason: "workspace access denied"}
+		}
+		return decisions, nil
+	}
+
+	eligible := filterCredentialScopeWorkspaces(uniqueIDs, actor, level, decisions)
+	if len(eligible) == 0 {
+		return decisions, nil
+	}
+
+	needsPlan := levelNeedsPlan(level)
+	effectiveLevel := level
+	if actor.ExternalInstallationID != "" {
+		var err error
+		eligible, err = a.filterExternalInstallationGrants(ctx, eligible, actor, level, decisions)
+		if err != nil || len(eligible) == 0 {
+			return decisions, err
+		}
+		effectiveLevel = LevelAdminister
+	}
+
+	planCheckIDs, err := a.evaluateMembershipDecisions(ctx, eligible, actor, effectiveLevel, needsPlan, decisions)
+	if err != nil || len(planCheckIDs) == 0 {
+		return decisions, err
+	}
+	return decisions, a.applyPlanDecisions(ctx, planCheckIDs, decisions)
+}
+
+func uniqueTrimmedWorkspaceIDs(workspaceIDs []string) []string {
+	uniqueIDs := make([]string, 0, len(workspaceIDs))
+	seen := make(map[string]struct{}, len(workspaceIDs))
+	for _, rawID := range workspaceIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		uniqueIDs = append(uniqueIDs, id)
+	}
+	return uniqueIDs
+}
+
+func filterCredentialScopeWorkspaces(ids []string, actor ActorFacts, level Level, decisions map[string]Decision) []string {
+	if actor.CredentialWorkspaceID == "" {
+		return ids
+	}
+	eligible := make([]string, 0, 1)
+	for _, id := range ids {
+		if actor.CredentialWorkspaceID != id {
+			decisions[id] = Decision{Level: level, Reason: "credential is bound to another workspace"}
+			continue
+		}
+		eligible = append(eligible, id)
+	}
+	return eligible
+}
+
+func (a Authorizer) filterExternalInstallationGrants(
+	ctx context.Context,
+	eligible []string,
+	actor ActorFacts,
+	level Level,
+	decisions map[string]Decision,
+) ([]string, error) {
+	var grantedIDs []string
+	err := a.db.NewSelect().
+		TableExpr("external_app_workspace_grants AS workspace_grant").
+		ColumnExpr("DISTINCT workspace_grant.workspace_id").
+		Join("JOIN external_app_installations AS installation ON installation.id = workspace_grant.installation_id").
+		Where("workspace_grant.installation_id = ? AND workspace_grant.workspace_id IN (?)", actor.ExternalInstallationID, bun.List(eligible)).
+		Where("installation.sponsor_user_id = ?", actor.UserID).
+		Where("installation.revoked_at IS NULL AND workspace_grant.revoked_at IS NULL").
+		Scan(ctx, &grantedIDs)
+	if err != nil {
+		return nil, err
+	}
+	granted := make(map[string]struct{}, len(grantedIDs))
+	for _, id := range grantedIDs {
+		granted[id] = struct{}{}
+	}
+	nextEligible := make([]string, 0, len(grantedIDs))
+	for _, id := range eligible {
+		if _, ok := granted[id]; !ok {
+			decisions[id] = Decision{Level: level, Reason: "external application is not granted this workspace"}
+			continue
+		}
+		nextEligible = append(nextEligible, id)
+	}
+	return nextEligible, nil
+}
+
+func (a Authorizer) evaluateMembershipDecisions(
+	ctx context.Context,
+	eligible []string,
+	actor ActorFacts,
+	effectiveLevel Level,
+	needsPlan bool,
+	decisions map[string]Decision,
+) ([]string, error) {
+	memberships, err := identity.LoadWorkspaceMemberships(ctx, a.db, eligible, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	var planCheckIDs []string
+	for _, id := range eligible {
+		decision := Decision{Level: effectiveLevel}
+		member, ok := memberships[id]
+		if !ok {
+			decision.Reason = "active workspace membership required"
+			decisions[id] = decision
+			continue
+		}
+		decision.Role = member.Role
+		decision.ReviewOnly = member.Role == models.WorkspaceRoleApprover && member.ApproverReviewOnly
+		if !memberHoldsLevel(member.Role, effectiveLevel, decision.ReviewOnly) {
+			decision.Reason = "workspace role does not allow this action"
+			decisions[id] = decision
+			continue
+		}
+		identityDecision, err := member.EvaluateAccess(ctx, a.db, actor.UserID, actor.SessionID, actor.TokenID)
+		if err != nil {
+			return nil, err
+		}
+		applyIdentityDecision(&decision, identityDecision)
+		if !identityDecision.Allowed {
+			decision.Reason = textutil.FirstNonEmpty(identityDecision.Reason, "credential does not satisfy organization policy")
+			decisions[id] = decision
+			continue
+		}
+		if needsPlan {
+			decisions[id] = decision
+			planCheckIDs = append(planCheckIDs, id)
+			continue
+		}
+		decision.Allowed = true
+		decisions[id] = decision
+	}
+	return planCheckIDs, nil
+}
+
+func (a Authorizer) applyPlanDecisions(ctx context.Context, planCheckIDs []string, decisions map[string]Decision) error {
+	missingByWorkspace, err := PlanMissingByWorkspace(ctx, a.db, planCheckIDs)
+	if err != nil {
+		return err
+	}
+	for _, id := range planCheckIDs {
+		decision := decisions[id]
+		missing := missingByWorkspace[id]
+		decision.PlanMissing = missing
+		decision.Allowed = !missing
+		if missing {
+			decision.Reason = "this workspace needs a plan"
+		}
+		decisions[id] = decision
+	}
+	return nil
 }
 
 // AuthorizeStored verifies the exact persisted Workspace scope and current

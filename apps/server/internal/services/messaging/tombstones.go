@@ -43,27 +43,58 @@ func providerConversationDeletedAt(ctx context.Context, db bun.IDB, accountID, c
 	return deletedAt, err
 }
 
-func prepareProviderConversation(ctx context.Context, db bun.IDB, account models.SocialAccount, remote platform.ProviderConversation) (platform.ProviderConversation, bool, error) {
-	deletedAt, err := providerConversationDeletedAt(ctx, db, account.ID, remote.ID)
+func messageIDs(messages []platform.ProviderMessage) []string {
+	ids := make([]string, len(messages), len(messages)+1)
+	for i := range messages {
+		ids[i] = messages[i].ID
+	}
+	return ids
+}
+
+// The workspace lock keeps deletions and page ingestion serialized. Check only
+// the IDs in this page, including its preview, after applying any deletions.
+func filterDeletedMessages(ctx context.Context, db bun.IDB, accountID string, remote platform.ProviderConversation) (platform.ProviderConversation, bool, error) {
+	deletedAt, err := providerConversationDeletedAt(ctx, db, accountID, remote.ID)
 	if err != nil {
 		return remote, false, err
 	}
+	ids := append(messageIDs(remote.Messages), remote.LastRemoteMessageID)
+	var deleted []string
+	if err := db.NewRaw(`SELECT remote_message_id FROM provider_message_tombstones
+		WHERE social_account_id=? AND (remote_conversation_id='' OR remote_conversation_id=?)
+		AND remote_message_id IN (?)`, accountID, remote.ID, bun.List(ids)).Scan(ctx, &deleted); err != nil {
+		return remote, false, err
+	}
+	if len(deleted) == 0 && deletedAt.IsZero() {
+		return remote, false, nil
+	}
+	blocked := make(map[string]bool, len(deleted))
+	for _, id := range deleted {
+		blocked[id] = true
+	}
+	suppressed := func(id string, at time.Time) bool {
+		return blocked[id] || (!deletedAt.IsZero() && !at.Truncate(time.Microsecond).After(deletedAt))
+	}
 	messages := make([]platform.ProviderMessage, 0, len(remote.Messages))
-	suppressed := false
 	for _, message := range remote.Messages {
-		blocked, err := providerMessageSuppressed(ctx, db, account.ID, remote.ID, message.ID, message.RemoteCreatedAt)
-		if err != nil {
-			return remote, false, err
+		if !suppressed(message.ID, message.RemoteCreatedAt) {
+			messages = append(messages, message)
 		}
-		if blocked {
-			suppressed = true
-			continue
-		}
-		messages = append(messages, message)
+	}
+	if suppressed(remote.LastRemoteMessageID, remote.LastMessageAt) || (len(messages) < len(remote.Messages) && remote.LastRemoteMessageID == "") {
+		remote.LastMessagePreview = ""
 	}
 	remote.Messages = messages
-	if !deletedAt.IsZero() {
-		if len(messages) == 0 {
+	return remote, !deletedAt.IsZero(), nil
+}
+
+func prepareProviderConversation(ctx context.Context, db bun.IDB, account models.SocialAccount, remote platform.ProviderConversation) (platform.ProviderConversation, bool, error) {
+	remote, deleted, err := filterDeletedMessages(ctx, db, account.ID, remote)
+	if err != nil {
+		return remote, false, err
+	}
+	if deleted {
+		if len(remote.Messages) == 0 {
 			return remote, false, nil
 		}
 		// Metadata alone cannot reopen a remotely deleted conversation. Every
@@ -72,19 +103,7 @@ func prepareProviderConversation(ctx context.Context, db bun.IDB, account models
 			return remote, false, err
 		}
 	}
-	remote, err = suppressDeletedPreview(ctx, db, account.ID, remote, suppressed)
-	return remote, true, err
-}
-
-func suppressDeletedPreview(ctx context.Context, db bun.IDB, accountID string, remote platform.ProviderConversation, suppressedMessages bool) (platform.ProviderConversation, error) {
-	blocked, err := providerMessageSuppressed(ctx, db, accountID, remote.ID, remote.LastRemoteMessageID, remote.LastMessageAt)
-	if err != nil {
-		return remote, err
-	}
-	if blocked || (suppressedMessages && remote.LastRemoteMessageID == "") {
-		remote.LastMessagePreview = ""
-	}
-	return remote, nil
+	return remote, true, nil
 }
 
 func clearDeletedMessagePreviews(ctx context.Context, db bun.IDB, accountID string, deleted platform.DeletedProviderMessage) ([]inboxchanges.Change, error) {

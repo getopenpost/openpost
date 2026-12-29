@@ -8,9 +8,11 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/platform"
 	"github.com/stretchr/testify/require"
 )
 
@@ -97,4 +99,50 @@ func newPrivateTestClient(t *testing.T, rawURL string) *Client {
 	})
 	require.NoError(t, err)
 	return client
+}
+
+func TestConnectorBoundsInitialLookup(t *testing.T) {
+	var deadline time.Time
+	_, err := NewClient(InstallationConfig{ID: "test", BearerToken: "test-key", Endpoint: EndpointConfig{Mode: TransportPublicHTTPS, BaseURL: "https://connector.example"}}, ClientOptions{Timeout: time.Second, Resolver: resolverFunc(func(ctx context.Context, _ string) ([]net.IPAddr, error) {
+		deadline, _ = ctx.Deadline()
+		return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
+	})})
+	require.NoError(t, err)
+	require.False(t, deadline.IsZero())
+	require.LessOrEqual(t, time.Until(deadline), time.Second)
+}
+
+func TestConnectorKeepsStatusAndLongestCooldown(t *testing.T) {
+	for _, test := range []struct {
+		name, body string
+		delay      time.Duration
+	}{
+		{"html", "<html>slow down</html>", time.Minute},
+		{"oversize", strings.Repeat("x", (1<<20)+1), time.Minute},
+		{"problem", `{"retry_after":90,"status":401}`, 90 * time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Retry-After", "60")
+				w.WriteHeader(429)
+				_, _ = w.Write([]byte(test.body))
+			}))
+			defer server.Close()
+			_, err := newPrivateTestClient(t, server.URL).Operation(t.Context(), "operation")
+			var failure *platform.HTTPError
+			require.ErrorAs(t, connectorPublishError(err), &failure)
+			require.Equal(t, 429, failure.StatusCode)
+			require.Equal(t, test.delay, failure.RetryAfter)
+			var provider *HTTPError
+			require.ErrorAs(t, err, &provider)
+			require.Equal(t, 429, provider.Problem.Status)
+		})
+	}
+}
+
+func TestConnectorKeepsWholeCharacters(t *testing.T) {
+	state, err := publishResult(PublishResponse{Status: "pending", ProviderReference: strings.Repeat("x", 127) + "☀"}, "receipt")
+	require.NoError(t, err)
+	require.Equal(t, strings.Repeat("x", 127), state.ProviderState)
+	require.Equal(t, strings.Repeat("x", 239), safeStatusDetail(strings.Repeat("x", 239)+"☀"))
 }

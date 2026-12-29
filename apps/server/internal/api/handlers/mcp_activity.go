@@ -122,13 +122,20 @@ func (h *MCPActivityHandler) accessibleWorkspaceIDs(
 		return nil, huma.Error500InternalServerError("failed to list workspace access")
 	}
 
+	if len(members) == 0 {
+		return []string{}, nil
+	}
+	memberWorkspaceIDs := make([]string, len(members))
+	for i, member := range members {
+		memberWorkspaceIDs[i] = member.WorkspaceID
+	}
+	decisions, err := workspaceDecisions(ctx, h.db, memberWorkspaceIDs, userID, workspaceaccess.LevelRead)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to check workspace access")
+	}
 	workspaceIDs := make([]string, 0, len(members))
 	for _, member := range members {
-		allowed, err := workspaceReadAllowed(ctx, h.db, member.WorkspaceID, userID)
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to check workspace access")
-		}
-		if allowed {
+		if decisions[member.WorkspaceID].Allowed {
 			workspaceIDs = append(workspaceIDs, member.WorkspaceID)
 		}
 	}

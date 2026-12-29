@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -287,6 +288,56 @@ func TestSnapshotDeletesOldMessageAndKeepsRetainedNeighbor(t *testing.T) {
 	var preview string
 	require.NoError(t, db.NewRaw("SELECT last_message_preview FROM conversations WHERE id='conversation'").Scan(ctx, &preview))
 	require.Empty(t, preview)
+}
+
+func TestCollectionRejectsSnapshotAfterDisconnect(t *testing.T) {
+	t.Parallel()
+	s, db, account, _ := messagingFixture(t)
+	ctx := t.Context()
+	s.SetProvider(account.Platform, testProvider{fetch: func() (platform.FetchMessagesResult, error) {
+		_, err := db.ExecContext(ctx, "UPDATE social_accounts SET is_active=false WHERE id=?", account.ID)
+		require.NoError(t, err)
+		return platform.FetchMessagesResult{NextCursor: "older", Conversations: []platform.ProviderConversation{{
+			ID: "remote-thread", Messages: []platform.ProviderMessage{{ID: "stale", Direction: "inbound", Body: "stale"}},
+		}}}, nil
+	}})
+	err := s.HandleJob(ctx, JobTypeMessagesSync, `{"id":"account"}`)
+	count, countErr := db.NewSelect().Model((*models.DirectMessage)(nil)).Count(ctx)
+	require.NoError(t, countErr)
+	require.Zero(t, count)
+	require.ErrorIs(t, err, ErrNotFound)
+	state, err := s.states.load(ctx, account.ID)
+	require.NoError(t, err)
+	require.Nil(t, state)
+}
+
+func TestSnapshotReplayReadsConversationOncePerPage(t *testing.T) {
+	t.Parallel()
+	s, db, account, _ := messagingFixture(t)
+	ctx := t.Context()
+	now := s.now().Truncate(time.Microsecond)
+	page := platform.ProviderConversation{ID: "remote-thread", LastMessageAt: now, LastRemoteMessageID: "gone", LastMessagePreview: "private"}
+	for i := range 50 {
+		page.Messages = append(page.Messages, platform.ProviderMessage{ID: fmt.Sprint(i), Direction: "inbound", Body: "ok", RemoteCreatedAt: now})
+	}
+	page.Messages = append(page.Messages, platform.ProviderMessage{ID: "gone", Direction: "inbound", Body: "private", RemoteCreatedAt: now})
+	require.NoError(t, s.ApplyProviderEvents(ctx, account.ID, platform.FetchMessageEventsResult{
+		DeletedMessages: []platform.DeletedProviderMessage{{MessageID: "gone"}, {ConversationID: "another", MessageID: "1"}},
+		Conversations:   []platform.ProviderConversation{page},
+	}))
+	replay := func(page platform.ProviderConversation) uint32 {
+		t.Helper()
+		before := db.DBStats().Queries
+		require.NoError(t, s.ApplyProviderEvents(ctx, account.ID, platform.FetchMessageEventsResult{Conversations: []platform.ProviderConversation{page}}))
+		return db.DBStats().Queries - before
+	}
+	short := page
+	short.Messages = page.Messages[:1]
+	require.Equal(t, replay(short), replay(page), "replay reads should not scale with the number of messages")
+	var conversation models.Conversation
+	require.NoError(t, db.NewSelect().Model(&conversation).Where("id='conversation'").Scan(ctx))
+	require.Empty(t, conversation.LastMessagePreview)
+	require.Equal(t, 50, conversation.UnreadCount)
 }
 
 func TestConnectionForegroundCadence(t *testing.T) {

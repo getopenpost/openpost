@@ -194,6 +194,75 @@ func LoadWorkspaceMembership(ctx context.Context, db bun.IDB, workspaceID, userI
 	return membership, err
 }
 
+// LoadWorkspaceMemberships loads active workspace memberships, workspace
+// metadata, and organization SSO policies for all requested workspaces in a
+// single query.
+func LoadWorkspaceMemberships(ctx context.Context, db bun.IDB, workspaceIDs []string, userID string) (map[string]WorkspaceMembership, error) {
+	result := make(map[string]WorkspaceMembership, len(workspaceIDs))
+	if len(workspaceIDs) == 0 {
+		return result, nil
+	}
+	var rows []struct {
+		WorkspaceID            string         `bun:"workspace_id"`
+		Role                   string         `bun:"role"`
+		ResolvedWorkspaceID    string         `bun:"resolved_workspace_id"`
+		OrganizationID         string         `bun:"organization_id"`
+		ApproverReviewOnly     bool           `bun:"approver_review_only"`
+		Mode                   sql.NullString `bun:"mode"`
+		ProviderIDs            sql.NullString `bun:"provider_ids"`
+		AssuranceMaxAgeSeconds sql.NullInt64  `bun:"assurance_max_age_seconds"`
+		PasswordLoginAllowed   sql.NullBool   `bun:"password_login_allowed"`
+		APITokenMode           sql.NullString `bun:"api_token_mode"`
+		MaxTokenLifetime       sql.NullInt64  `bun:"max_token_lifetime_seconds"`
+		RequireTokenReauth     sql.NullBool   `bun:"require_token_reauth"`
+	}
+	err := db.NewSelect().
+		TableExpr("workspace_members AS member").
+		ColumnExpr("member.workspace_id, member.role").
+		ColumnExpr("COALESCE(workspace.id, '') AS resolved_workspace_id").
+		ColumnExpr("COALESCE(workspace.organization_id, '') AS organization_id").
+		ColumnExpr("COALESCE(workspace.approver_review_only, false) AS approver_review_only").
+		ColumnExpr("policy.mode, policy.provider_ids::text AS provider_ids, policy.assurance_max_age_seconds, policy.password_login_allowed, policy.api_token_mode, policy.max_token_lifetime_seconds, policy.require_token_reauth").
+		Join("LEFT JOIN workspaces AS workspace ON workspace.id = member.workspace_id").
+		Join("LEFT JOIN organization_sso_policies AS policy ON policy.organization_id = btrim(workspace.organization_id)").
+		Where("member.workspace_id IN (?) AND member.user_id = ? AND member.status = ?", bun.List(workspaceIDs), userID, models.WorkspaceMemberStatusActive).
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		membership := WorkspaceMembership{
+			Role:               row.Role,
+			ApproverReviewOnly: row.ApproverReviewOnly,
+			workspace: models.Workspace{
+				ID:             row.ResolvedWorkspaceID,
+				OrganizationID: row.OrganizationID,
+			},
+		}
+		organizationID := strings.TrimSpace(row.OrganizationID)
+		if !row.Mode.Valid {
+			membership.policy = DefaultPolicy(organizationID)
+		} else {
+			var policyErr error
+			membership.policy, policyErr = policyFromModel(models.OrganizationSSOPolicy{
+				OrganizationID:          organizationID,
+				Mode:                    row.Mode.String,
+				ProviderIDs:             row.ProviderIDs.String,
+				AssuranceMaxAgeSeconds:  int(row.AssuranceMaxAgeSeconds.Int64),
+				PasswordLoginAllowed:    row.PasswordLoginAllowed.Bool,
+				APITokenMode:            row.APITokenMode.String,
+				MaxTokenLifetimeSeconds: int(row.MaxTokenLifetime.Int64),
+				RequireTokenReauth:      row.RequireTokenReauth.Bool,
+			})
+			if policyErr != nil {
+				return nil, policyErr
+			}
+		}
+		result[row.WorkspaceID] = membership
+	}
+	return result, nil
+}
+
 // EvaluateAccess applies the organization's SSO policy to this member's
 // credential.
 func (m WorkspaceMembership) EvaluateAccess(ctx context.Context, db bun.IDB, userID, sessionID, tokenID string) (WorkspaceAccessDecision, error) {

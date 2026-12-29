@@ -2,8 +2,10 @@ package avatarfetch
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,4 +72,41 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (fn roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return fn(req)
+}
+
+func TestFetchUsesPrivateRedirectPolicyAndBoundsRedirects(t *testing.T) {
+	var calls int
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return nil }}
+	client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if calls > 10 {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("photo"))}, nil
+		}
+		return &http.Response{StatusCode: 302, Header: http.Header{"Location": {"https://cdn.example/again"}}, Body: http.NoBody, Request: req}, nil
+	})
+	_, err := Fetch(t.Context(), "https://cdn.example/start", Bounds{Resolver: publicResolver(), Client: client})
+	require.ErrorContains(t, err, "redirect limit")
+	require.Equal(t, 10, calls)
+}
+
+func TestFetchDoesNotMutateSharedClient(t *testing.T) {
+	client := &http.Client{}
+	client.Transport = roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		require.Nil(t, client.CheckRedirect)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("photo"))}, nil
+	})
+	result, err := Fetch(t.Context(), "https://cdn.example/photo", Bounds{Resolver: publicResolver(), Client: client})
+	require.NoError(t, err)
+	require.Equal(t, []byte("photo"), result.Data)
+}
+
+func TestFetchTimeoutIncludesNameResolution(t *testing.T) {
+	resolver := resolverFunc(func(ctx context.Context, _ string) ([]net.IPAddr, error) {
+		deadline, ok := ctx.Deadline()
+		require.True(t, ok)
+		require.LessOrEqual(t, time.Until(deadline), time.Second)
+		return nil, context.DeadlineExceeded
+	})
+	_, err := Fetch(t.Context(), "https://cdn.example/photo", Bounds{Resolver: resolver, Timeout: time.Second})
+	require.Error(t, err)
 }

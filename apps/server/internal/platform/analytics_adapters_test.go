@@ -212,7 +212,6 @@ func TestXAnalyticsUsesPublicMetricsAndKeepsMetricKindsDistinct(t *testing.T) {
 	defer server.Close()
 
 	adapter := NewXAdapter("consumer", "secret", "")
-	defer close(adapter.cleanupDone)
 	adapter.apiBaseURL = server.URL
 
 	account, err := adapter.FetchAccountAnalytics(context.Background(), "access|secret", AccountAnalyticsRequest{AccountID: "user"})

@@ -31,6 +31,17 @@ func runtimeConfig() wazero.RuntimeConfig {
 }
 
 func Evaluate(ctx context.Context, code string, input any) (any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	value, err := evaluate(ctx, code, input)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return value, err
+}
+
+func evaluate(ctx context.Context, code string, input any) (any, error) {
 	select {
 	case guests <- struct{}{}:
 		defer func() { <-guests }()
@@ -63,7 +74,12 @@ func Evaluate(ctx context.Context, code string, input any) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("JavaScript engine could not start: %w", err)
 	}
-	source := "delete globalThis.std; delete globalThis.os; JSON.stringify((function(){const result = (function(input){\"use strict\";\n" + code + "\n})(" + string(data) + "); if (result && typeof result.then === \"function\") throw new Error(\"Return a JSON value synchronously; asynchronous code is not supported\"); return result;})())"
+	// Parse input as JSON so keys such as "__proto__" stay ordinary data.
+	quoted, err := json.Marshal(string(data))
+	if err != nil {
+		return nil, err
+	}
+	source := "delete globalThis.std; delete globalThis.os; JSON.stringify((function(){const result = (function(input){\"use strict\";\n" + code + "\n})(JSON.parse(" + string(quoted) + ")); if (result && typeof result.then === \"function\") throw new Error(\"Return a JSON value synchronously; asynchronous code is not supported\"); return result;})())"
 	return (guest{ctx: ctx, module: module}).evaluate(source)
 }
 

@@ -1166,19 +1166,17 @@ func (h *WorkspaceHandler) ListWorkspaces(api huma.API) {
 				Where("installation_id = ? AND revoked_at IS NULL", installationID).Scan(ctx); err != nil {
 				return nil, huma.Error500InternalServerError("failed to apply external application workspace grants")
 			}
-			allowed := make(map[string]struct{}, len(grants))
-			for _, grant := range grants {
-				ok, accessErr := workspaceAdminAllowed(ctx, h.db, grant.WorkspaceID, userID)
-				if accessErr != nil {
-					return nil, huma.Error500InternalServerError("failed to apply external application workspace grants")
-				}
-				if ok {
-					allowed[grant.WorkspaceID] = struct{}{}
-				}
+			grantIDs := make([]string, len(grants))
+			for i, grant := range grants {
+				grantIDs[i] = grant.WorkspaceID
+			}
+			decisions, accessErr := workspaceDecisions(ctx, h.db, grantIDs, userID, workspaceaccess.LevelAdminister)
+			if accessErr != nil {
+				return nil, huma.Error500InternalServerError("failed to apply external application workspace grants")
 			}
 			filtered := workspaces[:0]
 			for _, workspace := range workspaces {
-				if _, ok := allowed[workspace.WorkspaceID]; ok {
+				if decisions[workspace.WorkspaceID].Allowed {
 					filtered = append(filtered, workspace)
 				}
 			}

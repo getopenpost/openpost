@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -18,7 +19,11 @@ import (
 	"github.com/uptrace/bun"
 )
 
-const maxAvatarBytes = 4 * 1024 * 1024
+const (
+	maxAvatarBytes = 4 * 1024 * 1024
+	// Allow multipart framing while bounding all parts, including unused fields.
+	maxAvatarRequestBytes = maxAvatarBytes + 64*1024
+)
 
 type ProfileHandler struct {
 	db      *bun.DB
@@ -67,7 +72,12 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 		return writeProblem(c, http.StatusInternalServerError, "", "avatar storage is not configured")
 	}
 	userID := c.Get(string(middleware.UserIDKey)).(string)
+	request := c.Request()
+	request.Body = http.MaxBytesReader(c.Response().Writer, request.Body, maxAvatarRequestBytes)
 	fileHeader, err := c.FormFile("file")
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+		return writeProblem(c, http.StatusRequestEntityTooLarge, "", "avatar must be 4MB or smaller")
+	}
 	if err != nil {
 		return writeProblem(c, http.StatusBadRequest, "", "file is required")
 	}

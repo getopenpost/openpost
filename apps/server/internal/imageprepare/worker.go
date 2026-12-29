@@ -64,7 +64,7 @@ func Prepare(ctx context.Context, input []byte, limits Limits) (*Prepared, error
 		}
 		return nil, ErrCannotFit
 	}
-	reader := bytes.NewReader(output.Bytes())
+	reader := bytes.NewReader(output.buf.Bytes())
 	var result workerResult
 	if err := readWorkerHeader(reader, &result); err != nil {
 		return nil, ErrCannotFit
@@ -188,8 +188,9 @@ func readWorkerHeader(input io.Reader, value any) error {
 	return json.Unmarshal(data, value)
 }
 
+// Do not embed bytes.Buffer. Its ReadFrom would let io.Copy bypass Write.
 type workerBuffer struct {
-	bytes.Buffer
+	buf       bytes.Buffer
 	remaining int
 }
 
@@ -198,5 +199,5 @@ func (w *workerBuffer) Write(data []byte) (int, error) {
 		return 0, ErrCannotFit
 	}
 	w.remaining -= len(data)
-	return w.Buffer.Write(data)
+	return w.buf.Write(data)
 }

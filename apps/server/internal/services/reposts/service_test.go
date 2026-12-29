@@ -117,6 +117,41 @@ func TestSettingsPreservesDisconnectedSourceRestriction(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestSweepSkipsPreviouslyAdmittedTargetsInBulk(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, s, _, _ := preparedRepostExecution(t, []Stage{{DelaySeconds: 1800}}, time.Now().UTC(), 3600)
+	sweep := func() uint32 {
+		t.Helper()
+		before := db.DBStats().Queries
+		require.NoError(t, s.sweepSources(ctx, time.Now().UTC().Add(-30*24*time.Hour)))
+		return db.DBStats().Queries - before
+	}
+	single := sweep()
+	var rendition models.Rendition
+	require.NoError(t, db.NewSelect().Model(&rendition).Where("id = 'rendition-1'").Scan(ctx))
+	for i := range 12 {
+		rendition.ID = fmt.Sprintf("another-%d", i)
+		rendition.TargetKey = rendition.ID
+		rendition.ExternalID = rendition.ID
+		require.NoError(t, insertModels(ctx, db, &rendition))
+	}
+	sweep()
+	count, err := db.NewSelect().Model((*models.RepostExecution)(nil)).Count(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 13, count)
+	require.Equal(t, single, sweep(), "already admitted targets should cost one page of reads")
+
+	// A new target on the same publication must remain discoverable.
+	_, err = db.ExecContext(ctx, `UPDATE publications SET repost_override_json = jsonb_set(repost_override_json,
+		'{target_account_ids}', '["target","source"]') WHERE id = 'publication-1'`)
+	require.NoError(t, err)
+	sweep()
+	count, err = db.NewSelect().Model((*models.RepostExecution)(nil)).Where("target_account_id = 'source'").Count(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 13, count)
+}
+
 func TestSweepRespectsOverridesAndKeepsAdmittedStagesOnPause(t *testing.T) {
 	ctx := t.Context()
 	published := time.Now().UTC().Add(-15 * time.Minute).Truncate(time.Second)

@@ -150,6 +150,9 @@ func (h *MediaHandler) serveStoredObject(c echo.Context, key, contentType string
 		return storedObjectError(c, err, missing)
 	}
 	defer file.Close()
+	if c.Request().Method == http.MethodHead {
+		return c.NoContent(http.StatusOK)
+	}
 	return c.Stream(http.StatusOK, contentType, file)
 }
 

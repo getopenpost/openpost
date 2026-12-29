@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"context"
 	"errors"
 	"net/http"
 )
@@ -19,7 +20,9 @@ func refusesApp(status int) bool {
 // statusRecorder keeps the response status for clients that only return it
 // inside an error string.
 type statusRecorder struct {
+	ctx    context.Context
 	base   http.RoundTripper
+	header http.Header
 	status int
 }
 
@@ -28,9 +31,25 @@ func (r *statusRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	resp, err := base.RoundTrip(req)
+	// oauth1 creates background requests and reads the entire response.
+	resp, err := base.RoundTrip(req.WithContext(r.ctx))
 	if resp != nil {
 		r.status = resp.StatusCode
+		r.header = resp.Header
+		if resp.Body != nil {
+			resp.Body = http.MaxBytesReader(nil, resp.Body, 64<<10)
+		}
 	}
 	return resp, err
+}
+
+// The library includes the raw response in its error, potentially exposing tokens.
+func (r *statusRecorder) failure() error {
+	if err := r.ctx.Err(); err != nil {
+		return err
+	}
+	if r.status >= 300 {
+		return NewHTTPError(r.status, r.header, nil)
+	}
+	return errors.New("authorization response unavailable")
 }

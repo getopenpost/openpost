@@ -30,8 +30,8 @@ type XAdapter struct {
 	requestStore          XRequestStore
 	messagingQuota        XMessagingQuotaGate
 	messagingQuotaPending sync.Map
-	requestMeta           sync.Map
-	cleanupDone           chan struct{}
+	requestMu             sync.Mutex
+	requestMeta           map[string]*pendingXRequest
 	// OAuth 2.0 client of the same X app; see x_oauth2.go.
 	oauth2ClientID     string
 	oauth2ClientSecret string
@@ -84,16 +84,13 @@ type XRequestMeta struct {
 }
 
 func NewXAdapter(clientID, clientSecret, redirectURI string) *XAdapter {
-	x := &XAdapter{
+	return &XAdapter{
 		consumerKey:    clientID,
 		consumerSecret: clientSecret,
 		redirectURI:    redirectURI,
 		apiBaseURL:     xDefaultAPIBaseURL,
 		uploadBaseURL:  xDefaultUploadBaseURL,
-		cleanupDone:    make(chan struct{}),
 	}
-	go x.cleanupLoop()
-	return x
 }
 
 func (x *XAdapter) AuthorizationGrantDescriptor() AuthorizationGrantDescriptor {
@@ -115,32 +112,49 @@ func (x *XAdapter) SetRequestStore(store XRequestStore) {
 	x.requestStore = store
 }
 
-func (x *XAdapter) cleanupLoop() {
-	ticker := time.NewTicker(5 * time.Minute)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-x.cleanupDone:
-			return
-		case <-ticker.C:
-			x.purgeOldEntries()
-		}
-	}
+type pendingXRequest struct {
+	meta   XRequestMeta
+	expiry *time.Timer
 }
 
-func (x *XAdapter) purgeOldEntries() {
-	now := time.Now()
-
-	x.requestMeta.Range(func(key, value any) bool {
-		meta, ok := value.(XRequestMeta)
-		if !ok {
-			return true
+// Only pending OAuth 1 callbacks need a timer. An idle adapter should not
+// retain a goroutine or keep an abandoned registry alive.
+func (x *XAdapter) rememberRequest(token string, meta XRequestMeta) {
+	x.requestMu.Lock()
+	defer x.requestMu.Unlock()
+	if x.requestMeta == nil {
+		x.requestMeta = make(map[string]*pendingXRequest)
+	}
+	if previous := x.requestMeta[token]; previous != nil {
+		previous.expiry.Stop()
+	}
+	pending := &pendingXRequest{meta: meta}
+	pending.expiry = time.AfterFunc(time.Until(meta.CreatedAt.Add(XOAuthRequestLifetime)), func() {
+		x.requestMu.Lock()
+		defer x.requestMu.Unlock()
+		if x.requestMeta[token] == pending {
+			delete(x.requestMeta, token)
 		}
-		if now.Sub(meta.CreatedAt) > XOAuthRequestLifetime {
-			x.requestMeta.Delete(key)
-		}
-		return true
 	})
+	x.requestMeta[token] = pending
+}
+
+func (x *XAdapter) pendingRequest(token string, consume bool) (XRequestMeta, bool) {
+	x.requestMu.Lock()
+	defer x.requestMu.Unlock()
+	pending := x.requestMeta[token]
+	if pending == nil {
+		return XRequestMeta{}, false
+	}
+	expired := time.Since(pending.meta.CreatedAt) >= XOAuthRequestLifetime
+	if consume || expired {
+		delete(x.requestMeta, token)
+		pending.expiry.Stop()
+	}
+	if expired {
+		return XRequestMeta{}, false
+	}
+	return pending.meta, true
 }
 
 func (x *XAdapter) GenerateAuthURL(state string) (string, map[string]string) {
@@ -155,32 +169,35 @@ func (x *XAdapter) GenerateAuthURLWithError(userID, workspaceID string) (string,
 	return x.GenerateAuthURLWithIntent(userID, workspaceID, "production")
 }
 
-func (x *XAdapter) GenerateAuthURLWithIntent(userID, workspaceID, executionIntent string) (string, error) {
-	callback := x.redirectURI
-
-	config := oauth1.Config{
+func (x *XAdapter) signInConfig(ctx context.Context) (oauth1.Config, *statusRecorder) {
+	client := httpClient
+	if x.httpClient != nil {
+		client = x.httpClient
+	}
+	recorder := &statusRecorder{base: client.Transport, ctx: ctx}
+	return oauth1.Config{
 		ConsumerKey:    x.consumerKey,
 		ConsumerSecret: x.consumerSecret,
-		CallbackURL:    callback,
+		CallbackURL:    x.redirectURI,
 		Endpoint: oauth1.Endpoint{
 			RequestTokenURL: "https://api.twitter.com/oauth/request_token",
 			AuthorizeURL:    "https://api.twitter.com/oauth/authorize",
 			AccessTokenURL:  "https://api.twitter.com/oauth/access_token",
 		},
-	}
+		HTTPClient: &http.Client{Transport: recorder, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	}, recorder
+}
 
-	recorder := &statusRecorder{}
-	if x.httpClient != nil {
-		recorder.base = x.httpClient.Transport
-	}
-	config.HTTPClient = &http.Client{Transport: recorder, Timeout: xSignInTimeout}
-
+func (x *XAdapter) GenerateAuthURLWithIntent(userID, workspaceID, executionIntent string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), xSignInTimeout)
+	defer cancel()
+	config, recorder := x.signInConfig(ctx)
 	requestToken, requestSecret, err := config.RequestToken()
 	if err != nil {
 		if refusesApp(recorder.status) {
-			return "", fmt.Errorf("x oauth1 request token failed: %w: %w", ErrAppRefused, err)
+			return "", fmt.Errorf("x oauth1 request token failed: %w: %w", ErrAppRefused, recorder.failure())
 		}
-		return "", fmt.Errorf("x oauth1 request token failed: %w", err)
+		return "", fmt.Errorf("x oauth1 request token failed: %w", recorder.failure())
 	}
 	meta := XRequestMeta{
 		Secret:          requestSecret,
@@ -194,7 +211,7 @@ func (x *XAdapter) GenerateAuthURLWithIntent(userID, workspaceID, executionInten
 			return "", fmt.Errorf("x oauth1 request token persist failed: %w", saveErr)
 		}
 	} else {
-		x.requestMeta.Store(requestToken, meta)
+		x.rememberRequest(requestToken, meta)
 	}
 
 	authURL, err := config.AuthorizationURL(requestToken)
@@ -217,16 +234,11 @@ func (x *XAdapter) GetRequestMetaForRequestToken(requestToken string) (XRequestM
 			return XRequestMeta{}, false
 		}
 		// Re-store for subsequent token exchange call in same request path.
-		x.requestMeta.Store(requestToken, meta)
+		x.rememberRequest(requestToken, meta)
 		return meta, true
 	}
 
-	metaRaw, ok := x.requestMeta.Load(requestToken)
-	if !ok {
-		return XRequestMeta{}, false
-	}
-	meta := metaRaw.(XRequestMeta)
-	return meta, true
+	return x.pendingRequest(requestToken, false)
 }
 
 func (x *XAdapter) ExchangeCode(ctx context.Context, code string, extra map[string]string) (*TokenResult, error) {
@@ -239,52 +251,30 @@ func (x *XAdapter) ExchangeCode(ctx context.Context, code string, extra map[stri
 		return nil, fmt.Errorf("missing oauth_token or oauth_verifier for X token exchange")
 	}
 
-	var (
-		meta XRequestMeta
-		ok   bool
-	)
-
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var meta XRequestMeta
+	var ok bool
 	if x.requestStore != nil {
-		consumed, found, err := x.requestStore.Consume(oauthToken, XOAuthRequestLifetime)
+		var err error
+		meta, ok, err = x.requestStore.Consume(oauthToken, XOAuthRequestLifetime)
 		if err != nil {
 			return nil, fmt.Errorf("x oauth1 request token lookup failed: %w", err)
 		}
-		if found {
-			meta = consumed
-			ok = true
-		} else if metaRaw, found := x.requestMeta.Load(oauthToken); found {
-			meta = metaRaw.(XRequestMeta)
-			x.requestMeta.Delete(oauthToken)
-			ok = true
-		}
-	} else {
-		metaRaw, found := x.requestMeta.Load(oauthToken)
-		if !found {
-			return nil, fmt.Errorf("missing request token secret for oauth_token")
-		}
-		meta = metaRaw.(XRequestMeta)
-		x.requestMeta.Delete(oauthToken)
-		ok = true
 	}
-
+	if !ok {
+		meta, ok = x.pendingRequest(oauthToken, true)
+	}
 	if !ok {
 		return nil, fmt.Errorf("missing request token secret for oauth_token")
 	}
-	requestSecret := meta.Secret
-
-	config := oauth1.Config{
-		ConsumerKey:    x.consumerKey,
-		ConsumerSecret: x.consumerSecret,
-		Endpoint: oauth1.Endpoint{
-			RequestTokenURL: "https://api.twitter.com/oauth/request_token",
-			AuthorizeURL:    "https://api.twitter.com/oauth/authorize",
-			AccessTokenURL:  "https://api.twitter.com/oauth/access_token",
-		},
-	}
-
-	accessToken, accessSecret, err := config.AccessToken(oauthToken, requestSecret, oauthVerifier)
+	ctx, cancel := context.WithTimeout(ctx, xSignInTimeout)
+	defer cancel()
+	config, recorder := x.signInConfig(ctx)
+	accessToken, accessSecret, err := config.AccessToken(oauthToken, meta.Secret, oauthVerifier)
 	if err != nil {
-		return nil, fmt.Errorf("x oauth1 access token exchange failed: %w", err)
+		return nil, fmt.Errorf("x oauth1 access token exchange failed: %w", recorder.failure())
 	}
 
 	combined := accessToken + "|" + accessSecret

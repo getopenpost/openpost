@@ -176,6 +176,7 @@ func (s *Service) prepareActivityState(ctx context.Context, account models.Socia
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		stored := state
 		if activityGrantChanged(state, authority) {
 			state.Generation = uuid.NewString()
 			state.Cursor, state.CycleStartedAt, state.PendingWatermark = "", time.Time{}, time.Time{}
@@ -193,6 +194,9 @@ func (s *Service) prepareActivityState(ctx context.Context, account models.Socia
 		}
 		if !hasScopes {
 			state.Status, state.ErrorCode, state.ErrorMessage = "permission_required", "missing_scope", "Reconnect this account and grant access to this activity feed."
+		}
+		if state == stored {
+			return nil
 		}
 		state.UpdatedAt = s.now()
 		_, err = tx.NewInsert().Model(&state).On("CONFLICT (social_account_id,feed) DO UPDATE").

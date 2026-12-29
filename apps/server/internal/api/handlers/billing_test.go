@@ -299,6 +299,32 @@ func TestPaddleWebhookRouteRejectsOversizedBodies(t *testing.T) {
 	require.Zero(t, events)
 }
 
+func TestPaddleWebhookDistinguishesConfigurationAndPayloadFailures(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	srv := newBillingHandlerTestServer(t, "route-secret", now)
+	for _, body := range []string{`{`, `{}`, `{"event_id":"evt","event_type":"customer.updated"}`} {
+		response := srv.postWebhook(t, []byte(body), signedPaddleWebhook(t, "route-secret", now, []byte(body)))
+		require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+	}
+	unconfigured := newBillingHandlerTestServer(t, "", now)
+	response := unconfigured.postWebhook(t, []byte("{}"), "")
+	require.Equal(t, http.StatusServiceUnavailable, response.Code)
+	require.NotContains(t, response.Body.String(), "OPENPOST_")
+}
+
+func TestPaddleWebhookRouteRedactsStorageFailure(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	const secret = "route-secret"
+	srv := newBillingHandlerTestServer(t, secret, now)
+	failRowsWith(t, srv.db, "billing_webhook_events", "BEFORE INSERT", "", "private storage detail")
+	body := []byte(`{"event_id":"evt-route","event_type":"subscription.updated","occurred_at":"2026-08-09T12:00:00Z"}`)
+	response := srv.postWebhook(t, body, signedPaddleWebhook(t, secret, now, body))
+	require.NotContains(t, response.Body.String(), "private storage detail")
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
 func TestPaddleWebhookRouteRejectsInvalidSignature(t *testing.T) {
 	t.Parallel()
 

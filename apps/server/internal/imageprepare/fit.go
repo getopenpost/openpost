@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"math"
@@ -66,7 +67,12 @@ func fit(ctx context.Context, input []byte, limits Limits) ([]byte, string, erro
 		}
 		scale := math.Min(1, math.Min(float64(cw)/float64(w), float64(ch)/float64(h)))
 		resized := imaging.Resize(source, max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale)), imaging.Lanczos)
-		canvas := imaging.PasteCenter(imaging.New(cw, ch, color.NRGBA{}), resized)
+		canvas := resized
+		if resized.Rect.Dx() != cw || resized.Rect.Dy() != ch {
+			canvas = image.NewNRGBA(image.Rect(0, 0, cw, ch))
+			offset := image.Pt(cw/2-resized.Rect.Dx()/2, ch/2-resized.Rect.Dy()/2)
+			draw.Draw(canvas, resized.Rect.Add(offset), resized, resized.Rect.Min, draw.Src)
+		}
 		data, mime, err := encodeFittedCanvas(ctx, canvas, limits.AllowedMIMEs, maxBytes)
 		if err != nil || data != nil {
 			return data, mime, err

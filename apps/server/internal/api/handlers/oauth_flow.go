@@ -256,6 +256,12 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	return resp, nil
 }
 
+type xSignInAdapter interface {
+	OAuth2Enabled() bool
+	OAuth2AuthorizationURL(state, codeVerifier string) string
+	GenerateAuthURLWithIntent(userID, workspaceID, executionIntent string) (string, error)
+}
+
 func (h *OAuthHandler) generateXAuthURL(
 	ctx context.Context,
 	input *GetAuthURLInput,
@@ -263,7 +269,7 @@ func (h *OAuthHandler) generateXAuthURL(
 	adapter platform.Adapter,
 	intent providerreadiness.ExecutionIntent,
 ) (*GetAuthURLOutput, error) {
-	xAdapter, ok := adapter.(*platform.XAdapter)
+	xAdapter, ok := adapter.(xSignInAdapter)
 	if !ok {
 		return nil, huma.Error500InternalServerError("x adapter type mismatch")
 	}
@@ -290,7 +296,7 @@ func (h *OAuthHandler) generateXOAuth2AuthURL(
 	ctx context.Context,
 	input *GetAuthURLInput,
 	userID string,
-	xAdapter *platform.XAdapter,
+	xAdapter xSignInAdapter,
 	intent providerreadiness.ExecutionIntent,
 ) (*GetAuthURLOutput, error) {
 	verifier, err := platform.NewXOAuth2CodeVerifier()

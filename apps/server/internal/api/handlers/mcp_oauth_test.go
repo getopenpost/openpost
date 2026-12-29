@@ -342,6 +342,18 @@ func tokenPrefix(t *testing.T, token string) string {
 	return parts[2]
 }
 
+func TestMCPOAuthBoundsTokenForms(t *testing.T) {
+	t.Parallel()
+	srv := newMCPOAuthTestServer(t)
+	for _, path := range []string{"/oauth/token", "/oauth/revoke"} {
+		t.Run(path, func(t *testing.T) {
+			response := srv.form(t, path, url.Values{"extra": {strings.Repeat("a", 70<<10)}})
+			require.Equal(t, http.StatusBadRequest, response.Code, path)
+			require.Contains(t, response.Body.String(), "invalid_request", path)
+		})
+	}
+}
+
 func TestMCPOAuthRevokeWorksWithoutExternalApplications(t *testing.T) {
 	t.Parallel()
 	srv := newMCPOAuthTestServer(t)

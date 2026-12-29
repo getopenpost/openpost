@@ -176,7 +176,7 @@ func (r slackResponse) analyticsError(headers http.Header, err error, ts string)
 	// codes, never a provider-supplied diagnostic or the original response.
 	switch r.Error {
 	case "ratelimited", "rate_limited":
-		return &AnalyticsError{Status: AnalyticsStatusRateLimited, Code: "slack_rate_limited", RetryAfter: parseRetryAfter(headers.Get("Retry-After"), time.Now())}
+		return &AnalyticsError{Status: AnalyticsStatusRateLimited, Code: "slack_rate_limited", RetryAfter: ParseRetryAfter(headers.Get("Retry-After"), time.Now())}
 	case "missing_scope":
 		if ts != "" {
 			return NewAnalyticsError(AnalyticsStatusPermissionRequired, slackReactionsScope)

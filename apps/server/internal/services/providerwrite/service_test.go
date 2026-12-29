@@ -16,6 +16,46 @@ import (
 	"github.com/uptrace/bun"
 )
 
+type settlementQueries struct {
+	started bool
+	count   int
+	bounded bool
+}
+
+func (q *settlementQueries) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	if q.started {
+		q.count++
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > 5*time.Second || ctx.Err() != nil {
+			q.bounded = false
+		}
+	}
+	return ctx
+}
+
+func (*settlementQueries) AfterQuery(context.Context, *bun.QueryEvent) {}
+
+func TestCancelledSendSettlesAcceptanceWithBoundedQueries(t *testing.T) {
+	db := newProviderWriteTestDB(t)
+	queries := &settlementQueries{bounded: true}
+	db.AddQueryHook(queries)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	input := providerWriteTestInput(t, "cancelled-after-send")
+	result, err := New(db).Execute(ctx, input, func(_ context.Context, control *Control) (platform.PublishResult, error) {
+		require.NoError(t, control.Begin(platform.PublishResult{ProviderState: "create_post", RetrySafety: platform.PublishRetryNever}))
+		cancel()
+		queries.started = true
+		return platform.AcceptedPublishResult("accepted"), nil
+	}, nil)
+	queries.started = false
+	require.NoError(t, err)
+	require.Equal(t, "accepted", result.ExternalID)
+	require.Equal(t, StatusAccepted, latestProviderWriteAttempt(t, db, input.OperationID).Status)
+	require.Positive(t, queries.count)
+	require.True(t, queries.bounded, "every settlement query needs a live, bounded context")
+}
+
 func TestAcceptedCheckpointPreventsReplayAfterLocalFailure(t *testing.T) {
 	db := newProviderWriteTestDB(t)
 	service := New(db)

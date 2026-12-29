@@ -75,7 +75,7 @@ func (h *InstanceBackupHandler) RegisterRoutes(e *echo.Echo) {
 	e.GET("/api/v1/admin/backup", h.status, auth)
 	e.GET("/api/v1/admin/backup/export", h.export, auth)
 	e.POST("/api/v1/admin/backup/restore/upload", h.upload, echoMiddleware.BodyLimit("64G"), auth)
-	e.POST("/api/v1/admin/backup/restore/confirm", h.confirm, auth)
+	e.POST("/api/v1/admin/backup/restore/confirm", h.confirm, auth, echoMiddleware.BodyLimit("64K"))
 	e.DELETE("/api/v1/admin/backup/restore/pending", h.cancel, auth)
 	e.DELETE("/api/v1/admin/backup/restore-points/:name", h.deleteRestorePoint, auth)
 }

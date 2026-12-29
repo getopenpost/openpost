@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/netguard"
+	"github.com/openpost/backend/internal/platform"
 )
 
 const maxResponseBytes = 1 << 20
@@ -108,7 +109,9 @@ func NewClient(installation InstallationConfig, options ClientOptions) (*Client,
 		policy := netguard.URLPolicy{
 			Label: "connector endpoint", AllowedSchemes: []string{"https"}, Resolver: options.Resolver,
 		}
-		if err := netguard.ValidateURL(context.Background(), baseURL, policy); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		if err := netguard.ValidateURL(ctx, baseURL, policy); err != nil {
 			return nil, err
 		}
 		transport = netguard.NewTransport(policy)
@@ -248,16 +251,14 @@ func (c *Client) doJSON(ctx context.Context, method, path string, input, output 
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return connectorResponseError(response, raw, err)
+	}
 	if err != nil {
 		return fmt.Errorf("read connector response: %w", err)
 	}
 	if len(raw) > maxResponseBytes {
 		return fmt.Errorf("connector response exceeds %d bytes", maxResponseBytes)
-	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		problem := Problem{Status: response.StatusCode}
-		_ = json.Unmarshal(raw, &problem)
-		return &HTTPError{StatusCode: response.StatusCode, Problem: problem}
 	}
 	if output == nil {
 		return nil
@@ -269,6 +270,22 @@ func (c *Client) doJSON(ctx context.Context, method, path string, input, output 
 		return fmt.Errorf("decode connector response: %w", err)
 	}
 	return nil
+}
+
+// Even an unreadable problem document cannot override the HTTP status
+// or the server's minimum wait.
+func connectorResponseError(response *http.Response, raw []byte, readErr error) error {
+	var problem Problem
+	if readErr == nil && len(raw) <= maxResponseBytes {
+		if err := json.Unmarshal(raw, &problem); err != nil {
+			problem = Problem{}
+		}
+	}
+	problem.Status = response.StatusCode
+	now := time.Now()
+	headerDelay := platform.ParseRetryAfter(response.Header.Get("Retry-After"), now)
+	problemDelay := platform.ParseRetryAfter(strconv.Itoa(problem.RetryAfter), now)
+	return &HTTPError{StatusCode: response.StatusCode, Problem: problem, retryAfter: max(headerDelay, problemDelay)}
 }
 
 func validateConnectionResponse(response ConnectionResponse) error {

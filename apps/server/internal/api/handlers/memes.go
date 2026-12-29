@@ -988,22 +988,31 @@ func (h *MemeHandler) loadOverlayImages(ctx context.Context, workspaceID string,
 	if h.db == nil || h.mediaStorage == nil {
 		return nil, huma.Error503ServiceUnavailable("media storage is not configured for meme overlays")
 	}
-	result := make([]memes.OverlayImage, 0, len(mediaIDs))
-	var declaredTotalBytes int64
-	var loadedTotalBytes int64
-	for _, rawID := range mediaIDs {
-		mediaID := strings.TrimSpace(rawID)
-		if mediaID == "" || utf8.RuneCountInString(mediaID) > 80 || hasMemeControl(mediaID, false) {
+	ids := make([]string, len(mediaIDs))
+	for i, rawID := range mediaIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" || utf8.RuneCountInString(id) > 80 || hasMemeControl(id, false) {
 			return nil, huma.Error400BadRequest("overlay media ID is invalid")
 		}
-		var media models.MediaAttachment
-		if err := h.db.NewSelect().Model(&media).
-			Where("id = ? AND workspace_id = ?", mediaID, workspaceID).
-			Scan(ctx); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, huma.Error404NotFound("overlay media not found")
-			}
-			return nil, huma.Error500InternalServerError("failed to load overlay media")
+		ids[i] = id
+	}
+	var images []models.MediaAttachment
+	if err := h.db.NewSelect().Model(&images).
+		Column("id", "file_path", "asset_kind", "mime_type", "trashed_at", "processing_status", "size", "width", "height").
+		Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids)).Scan(ctx); err != nil {
+		return nil, huma.Error500InternalServerError("failed to load overlay media")
+	}
+	byID := make(map[string]*models.MediaAttachment, len(images))
+	for i := range images {
+		byID[images[i].ID] = &images[i]
+	}
+	result := make([]memes.OverlayImage, 0, len(ids))
+	var declaredTotalBytes int64
+	var loadedTotalBytes int64
+	for _, id := range ids {
+		media := byID[id]
+		if media == nil {
+			return nil, huma.Error404NotFound("overlay media not found")
 		}
 		if media.AssetKind != "library" {
 			return nil, huma.Error400BadRequest("overlay images must be in the Media library")

@@ -82,6 +82,7 @@ type Problem struct {
 type HTTPError struct {
 	StatusCode int
 	Problem    Problem
+	retryAfter time.Duration
 }
 
 func (e *HTTPError) Error() string {

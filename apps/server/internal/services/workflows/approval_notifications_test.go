@@ -265,13 +265,32 @@ func TestExpiryBatchIsNotStoppedByOneRun(t *testing.T) {
  CREATE TRIGGER reject_one_expiry BEFORE UPDATE OF state ON workflow_runs FOR EACH ROW
  WHEN (OLD.id = '%s' AND NEW.state = 'failed') EXECUTE FUNCTION reject_one_expiry()`, first.ID))
 	require.NoError(t, err)
-	require.NoError(t, s.sweep(t.Context()))
+	require.ErrorContains(t, s.sweep(t.Context()), "expiry unavailable")
 
 	stored := storedRun(t, s, second.ID)
 	require.Equal(t, StateFailed, stored.State)
 	require.Len(t, noticesInState(t, s, "approver", "expired"), 1)
 	blocked := storedRun(t, s, first.ID)
 	require.Equal(t, StateApproval, blocked.State)
+}
+
+func TestExpirySweepReachesPastFirstPage(t *testing.T) {
+	t.Parallel()
+	s, actor := approvalTestService(t)
+	original := storedRun(t, s, parkApproval(t, s, actor).ID)
+	s.SetNotificationService(nil)
+	original.CreatedAt = time.Now().UTC().Add(-MaxRunAge - time.Hour)
+	records := make([]runRecord, 101)
+	for i := range records {
+		records[i] = original
+		records[i].ID = fmt.Sprintf("expired-%03d", i)
+	}
+	_, err := s.db.NewInsert().Model(&records).Exec(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, s.sweep(t.Context()))
+	count, err := s.db.NewSelect().Model((*runRecord)(nil)).Where("state = ?", StateFailed).Count(t.Context())
+	require.NoError(t, err)
+	require.EqualValues(t, len(records), count)
 }
 
 func TestExpireApprovalWaitRequiresTheCurrentRevision(t *testing.T) {

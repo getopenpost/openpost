@@ -7,16 +7,15 @@ icon: opencode
 <BeforeYouStart>
 
 - OpenCode installed
-- An OpenPost account with access to the workspace you want to use
 
 </BeforeYouStart>
 
 ## Configure the server
 
 <Steps>
-  <Step title="Merge the server entry.">
+  <Step title="Edit the OpenCode configuration.">
 
-Add this to your OpenCode configuration, such as `opencode.json`:
+In `opencode.json`, add `openpost` under `mcp`.
 
 ```json
 {
@@ -29,30 +28,19 @@ Add this to your OpenCode configuration, such as `opencode.json`:
 }
 ```
 
-The server name goes directly under `mcp`.
-
   </Step>
-  <Step title="Sign in and list the server.">
+  <Step title="Authorize OpenPost and check the server list.">
 
 ```sh
 opencode mcp auth openpost
 opencode mcp list
 ```
 
-Complete OpenPost's consent with read-only access for reviews or full access for changes.
+Choose [read-only or full access](/mcp/mcp-guide#choose-a-scope), then start a session and ask for your workspace's schedule.
 
-  </Step>
-  <Step title="Check the connection.">
-    Start a session and ask, "List my OpenPost workspaces," then request the schedule for a named workspace.
   </Step>
 </Steps>
 
 ## If it does not connect
 
-**Authentication fails.** Run `opencode mcp debug openpost` to investigate.
-
-**The login expired.** Run `opencode mcp auth openpost` again.
-
-**The server is unreachable.** Check that the URL ends in `/mcp` and is reachable from the machine running OpenCode.
-
-See [OpenCode MCP configuration](https://dev.opencode.ai/docs/mcp-servers/) for the current schema.
+Run `opencode mcp debug openpost` to diagnose sign-in failures or `opencode mcp auth openpost` to renew access. Check that the [configured URL](https://dev.opencode.ai/docs/mcp-servers/) ends in `/mcp` and works from the OpenCode host.

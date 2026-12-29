@@ -1,23 +1,12 @@
 # Public-site artifact delivery
 
-Marketing owns `/` and documentation owns `/docs`. The public artifact contract
-job composes their canonical outputs, builds only a missing component, and seals
-one candidate before running the independent rebuild and route proofs. Successful
-main pushes and complete stable-tag qualification retain `public-site-qualified-SHA-ATTEMPT` for 90 days.
+The `public-site` CI job builds marketing and documentation together, then composes them at `/` and `/docs`. On pushes to `main`, CI seals the candidate as `public-site-qualified-SHA-ATTEMPT` and retains it for 90 days. A separate job checks reproducibility when public inputs change or the push history is uncertain. Scheduled and manual CI always run that proof.
 
-The public-site delivery workflow consumes that exact artifact after successful
-main or stable-tag CI whose source is on main. It checks repository, workflow, event, source, producer attempt and
-configuration identity. Partial reruns may reuse a prior successful producer;
-a newer failed producer cannot be hidden by an older artifact. A CI run without a
-public candidate has nothing to deploy.
+After a successful run, `Public site delivery` checks the repository, workflow, event, source, producer attempt and configuration. The source must be on `main`. Partial reruns can reuse a successful producer unless a newer attempt failed. A run without a public candidate has nothing to deploy.
 
-Release bookkeeping changes only `CHANGELOG.md` and consumed fragments, so CI
-skips it. Delivery builds that exact recording commit through the existing public
-build graph, preserving revision metadata. Recording-only pushes check all output
-contracts once; independent forced rebuilds remain in core CI and manual
-qualification, where compiler or generator changes can occur. Mixed code/content pushes use CI's
-producer instead. Delivery builds do not restore shared Actions caches. Within a
-build, the generated OpenAPI, media limits and CLI reference share a
+Pushes limited to `CHANGELOG.md` and `docs/changes/` skip CI. A push that changes `CHANGELOG.md` triggers delivery directly. When the entire push is bookkeeping, delivery builds the exact recording commit and checks the output contracts once. Fragment-only pushes do not trigger delivery. Mixed pushes use the CI candidate. Delivery builds do not restore shared Actions caches.
+
+Within a build, the generated OpenAPI, media limits and CLI reference share a
 content-addressed cache that validates every restored output. Generator source,
 configuration, module inputs, toolchain and actual Go/embed dependencies invalidate
 it. Deployment run IDs and revisions do not enter these version-independent
@@ -37,18 +26,9 @@ automatic Git builds after cutover so hosting uploads CI's bytes without rebuild
 Cloudflare documents this workflow for existing
 [Git-integrated projects](https://developers.cloudflare.com/pages/configuration/git-integration/).
 
-Dispatch `Public site delivery` on main with `delivery=preview` to qualify and
-upload an immutable preview. `delivery=production` publishes those same retained
-bytes to the production branch. `delivery=retain` only retains them. The consumer
-verifies all file hashes and never installs or compiles the product. HTTP proof
-checks representative marketing, docs, changelog, discovery and asset boundaries;
-it does not download thousands of unchanged assets. Use the existing
-`public-deployment-proof.mjs` operational acceptance for full header, redirect and
-Cloudflare deployment metadata proof.
+Dispatch `Public site delivery` on `main` with `delivery=retain`, `preview` or `production`. Without rollback inputs, each dispatch builds and qualifies a new candidate. To deploy the exact bytes from a preview, first check its revision against production. Reuse its [retained artifact](#rollback) only when you intend to bypass the normal ancestry check. The deploy job verifies all file hashes before upload. Its HTTP checks sample marketing, docs, changelog, discovery and assets. Use [the deployment proof](../operations/cloudflare-edge-plan.md) to check headers, redirects and Cloudflare deployment metadata.
 
-Production delivery rejects an artifact older than, or unrelated to, the current
-production revision. Delivery runs serialize. An explicit rollback bypasses the
-ancestry check but preserves all integrity and configuration checks.
+Production delivery requires the current production commit or its exact Git tree to appear in the candidate's history. Delivery runs serialize. An explicit rollback bypasses that ancestry check but preserves integrity and configuration checks.
 
 ## Rollback
 
@@ -62,10 +42,4 @@ Rollback restores the original content, including its changelog.
 
 ## Release scheduling
 
-When tag CI cannot reuse completed qualification, its plan enables all core gates.
-A separate job then cancels only active main push CI for the identical SHA in the
-same workflow. Stable tag CI owns the replacement public candidate and delivery
-accepts it only after successful complete qualification and a main-ancestry check.
-Prerelease tags do not cancel main work. PRs, other sources, manual audits and unrelated workflows remain
-independent. Tag qualification remains complete; this removes competition between
-two copies of the same work rather than reducing coverage.
+The [release workflow](releases.md) requires successful `main` CI for the exact tagged SHA. Creating a tag does not launch a second CI run or cancel the original one. Each `main` push keeps its own run so it can qualify that revision independently.

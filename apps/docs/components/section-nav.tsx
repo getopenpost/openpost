@@ -59,8 +59,9 @@ export function SectionNav() {
     if (!nav) return;
     const update = () => {
       const end = nav.scrollWidth - nav.clientWidth;
-      nav.dataset.overflowStart = String(nav.scrollLeft > 4);
-      nav.dataset.overflowEnd = String(end - nav.scrollLeft > 4);
+      const offset = Math.abs(nav.scrollLeft);
+      nav.dataset.overflowStart = String(offset > 4);
+      nav.dataset.overflowEnd = String(end - offset > 4);
     };
     update();
     nav.addEventListener("scroll", update, { passive: true });

@@ -4,8 +4,8 @@
 	import * as Card from '@openpost/ui/components/card';
 </script>
 
-<Card.Root class="w-full max-w-xs">
-	<Card.Header>
+<Card.Root class="@container w-full max-w-xs">
+	<Card.Header class="@max-[15rem]:flex @max-[15rem]:flex-col">
 		<Card.Title>Autumn sale</Card.Title>
 		<Card.Description>5 posts, 13 to 24 October</Card.Description>
 		<Card.Action><Badge tone="success">Running</Badge></Card.Action>
@@ -14,5 +14,5 @@
 		<p class="text-2xl font-semibold tabular-nums">12,840</p>
 		<p class="text-muted-foreground">views so far</p>
 	</Card.Content>
-	<Card.Footer><Button variant="outline" size="sm">Open campaign</Button></Card.Footer>
+	<Card.Footer><Button variant="outline" size="sm" multiline>Open campaign</Button></Card.Footer>
 </Card.Root>

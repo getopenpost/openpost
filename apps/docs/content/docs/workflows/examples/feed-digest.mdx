@@ -4,16 +4,15 @@ description: Collect several feed articles into one draft for review.
 icon: Rss
 ---
 
-Open **Automations → Start from a template**. Use **Round up the week’s articles** to collect several articles into one post.
+Under **Automations → Start from a template**, choose **Round up the week’s articles**.
 
-1. Open the interval trigger. The template runs every seven days; change the interval if needed. It is an interval from activation, not a particular weekday and clock time.
-2. Open **Read RSS feed** and enter the public HTTPS URL of the RSS or Atom feed.
-3. Open **Limit items** and choose how many items to keep. The template keeps five in the feed's returned order.
-4. Open **JavaScript**. The supplied code joins each item's title and link into a digest. Leave it as supplied for your first run.
-5. Open **Create draft** and choose the destination accounts. Its post text comes from the JavaScript step.
-6. Test the feed node to inspect real items, then run a preview of the workflow. Confirm the links and length suit your selected channels.
-7. Publish the workflow. Open **Runs** when a draft is waiting for review.
+1. Enter the public HTTPS **Feed URL** for RSS or Atom. Select accounts under **Post to**, then choose **Create workflow**.
+2. **On a schedule** defaults to every seven days from activation. Adjust the interval here. There's no fixed weekday or time.
+3. Check **Read RSS feed** and **Limit items**. Keep the first five articles in feed order or change the limit.
+4. Keep the supplied **JavaScript** for your first run. It joins titles and links for **Create draft**.
+5. Test the feed step with real items. Preview the workflow and check links and length per channel.
+6. Choose **Publish workflow**. Open **Runs** to review drafts.
 
-This template reads the feed's current items on each run. It does not remember which articles appeared in a previous digest. Use the RSS trigger template if you want one draft per new item.
+Articles can repeat because each run reads current items independently. For one draft per new item, use the RSS trigger template.
 
-See [Review and schedule posts](/workflows/review-and-schedule) to send the approved draft.
+[Review and schedule the approved draft](/workflows/review-and-schedule).

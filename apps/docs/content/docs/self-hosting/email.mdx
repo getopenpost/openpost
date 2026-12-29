@@ -4,22 +4,22 @@ description: Connect SMTP, Resend or Cloudflare so your instance can send passwo
 icon: Mail
 ---
 
-A self-hosted instance starts without email. Add a provider before you depend on password resets, workspace invitations, email notifications or required signup verification.
-
 <BeforeYouStart>
 
-- A sender address on a domain you control, such as `no-reply@example.com`
-- Credentials from one provider: SMTP login details, a Resend API key or a Cloudflare API token
-- Instance administrator access, or access to the server's `.env` file
+- A sender address on your domain, such as `no-reply@example.com`
+- SMTP credentials, a Resend API key or a Cloudflare API token
+- Instance administrator access or permission to edit `.env`
 
 </BeforeYouStart>
 
 ## Choose a provider
 
+Self-hosted email is off by default. Edit `.env` or open **Settings → Instance → Configuration → Email**. [Settings saved in the app](/self-hosting/settings-reference) override environment values.
+
 <Tabs group="email-provider">
   <Tab title="SMTP">
 
-Get the host, port, login and TLS mode from your mail provider:
+Use your provider's host, port, login and TLS mode.
 
 ```dotenv
 OPENPOST_EMAIL_PROVIDER=smtp
@@ -31,12 +31,14 @@ OPENPOST_EMAIL_FROM="OpenPost <no-reply@example.com>"
 OPENPOST_SMTP_TLS_MODE=starttls
 ```
 
-Port `587` and `starttls` are the defaults. Use port `465` with `OPENPOST_SMTP_TLS_MODE=tls` when your provider uses implicit TLS. OpenPost refuses unencrypted SMTP (`none`) to any host except loopback. If the certificate is issued for a different name than the host, set `OPENPOST_SMTP_SERVER_NAME` to the name on the certificate. A username needs a password.
+Port `587` with `starttls` is the default. For implicit TLS, use `465` with `OPENPOST_SMTP_TLS_MODE=tls`. Only loopback hosts allow unencrypted SMTP (`none`).
+
+If the certificate names a different host, set `OPENPOST_SMTP_SERVER_NAME` to the certificate name. A username requires a password.
 
   </Tab>
   <Tab title="Resend">
 
-Verify a sending domain in [Resend](https://resend.com/docs/dashboard/domains/introduction), then create a key with [Sending access](https://resend.com/docs/dashboard/api-keys/introduction). Use a sender on the verified domain:
+[Verify your domain](https://resend.com/docs/dashboard/domains/introduction), use a sender on that domain and create a key with [Sending access](https://resend.com/docs/dashboard/api-keys/introduction).
 
 ```dotenv
 OPENPOST_EMAIL_PROVIDER=resend
@@ -47,7 +49,7 @@ OPENPOST_RESEND_API_KEY=your-resend-key
   </Tab>
   <Tab title="Cloudflare">
 
-Onboard your domain in [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/get-started/send-emails/) and create an API token with Email Sending permission. OpenPost uses the Cloudflare REST API, so it needs the account ID and the token:
+Set up [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/get-started/send-emails/) for your domain. Use the account ID and a token with Email Sending permission.
 
 ```dotenv
 OPENPOST_EMAIL_PROVIDER=cloudflare
@@ -59,39 +61,34 @@ OPENPOST_CLOUDFLARE_EMAIL_API_TOKEN=your-api-token
   </Tab>
 </Tabs>
 
-`OPENPOST_EMAIL_FROM` is required whenever a provider is set. Keep secrets such as `OPENPOST_SMTP_PASSWORD` out of Git, or use the `_FILE` form described in [configuration](/self-hosting/configuration).
-
-You can also set all of these in **Settings → Instance → Configuration → Email** as the instance administrator. Values saved there override the environment, and a change needs a restart. See the [settings reference](/self-hosting/settings-reference) for every email setting.
+All providers require `OPENPOST_EMAIL_FROM`. Keep `OPENPOST_SMTP_PASSWORD` and other secrets out of Git. [Configuration](/self-hosting/configuration) covers `_FILE` variables.
 
 ## Verify delivery
 
 <Steps>
   <Step title="Apply the settings.">
-    After editing `.env`, run `docker compose up -d --force-recreate openpost`. A plain restart
-    keeps the old environment. After saving in Settings, restart OpenPost.
+    After editing `.env`, run `docker compose up -d --force-recreate openpost`. A restart keeps the
+    old environment. For changes saved in Settings, restart OpenPost.
   </Step>
-  <Step title="Send a test message.">
-    Invite a test address to a workspace, or request a password reset for an account you control.
-    Check the inbox, the spam folder and your mail provider's delivery log.
+  <Step title="Send a workspace invitation or password reset to yourself.">
+    Check your inbox, spam folder and provider's delivery log.
   </Step>
-  <Step title="Require verification only after delivery works.">
-    Set `OPENPOST_EMAIL_VERIFICATION_REQUIRED=true`, or turn on **Require email verification** in
-    the same Settings page, then apply it again. New password accounts must then enter a six-digit
-    code sent to their address before they can sign in.
+  <Step title="Require verification only after the test succeeds.">
+    Set `OPENPOST_EMAIL_VERIFICATION_REQUIRED=true` or enable **Require email verification** in
+    Settings. Apply the change again. New password accounts need a six-digit email code to sign in.
   </Step>
 </Steps>
 
-<Callout type="warning" title="Do not require verification before mail works">
-  With verification required and no working provider, new password accounts cannot finish signing
-  up.
+<Callout type="warning" title="Failed delivery blocks signup">
+  If mail stops working, new password accounts cannot complete required verification.
 </Callout>
 
-If mail does not arrive, run `docker compose logs --tail=100 openpost`, then check the sender verification at your provider, the credentials, the SMTP TLS mode and the recipient's spam folder. A missing field is reported at startup, for example `OPENPOST_SMTP_HOST is required for the SMTP email provider`.
+For missing mail, check sender verification, credentials and SMTP TLS mode. Run `docker compose logs --tail=100 openpost` to find startup errors such as `OPENPOST_SMTP_HOST is required for the SMTP email provider`.
 
 <details>
 <summary>Delivery status callbacks for invitations</summary>
 
-OpenPost can record whether a workspace invitation was delivered. Set `OPENPOST_EMAIL_DELIVERY_WEBHOOK_SECRET`, then send `POST /api/v1/email/delivery/webhook` with a JSON body and the header `OpenPost-Signature: v1=<hex>`. The value is the lowercase hex HMAC-SHA256 of the raw body, keyed with that secret. Without the secret the endpoint answers `503`; a wrong signature gets `401`.
+Set `OPENPOST_EMAIL_DELIVERY_WEBHOOK_SECRET` and send JSON to `POST /api/v1/email/delivery/webhook`. In `OpenPost-Signature: v1=<hex>`, use the lowercase hex HMAC-SHA256 of the raw body keyed with that secret. A missing secret returns `503` and an invalid signature returns `401`.
 
 </details>
 

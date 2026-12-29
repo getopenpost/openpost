@@ -7,37 +7,32 @@ icon: claude
 <BeforeYouStart>
 
 - Claude Desktop installed
-- An OpenPost account with access to the workspace you want to use
-- For the local bridge: `openpost-mcp` installed and signed in, as in [Connect a self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance)
 
 </BeforeYouStart>
-
-Use the remote connector for Hosted. Use the local bridge when only your computer can reach your instance.
 
 ## Add OpenPost
 
 <Tabs group="mcp-config">
   <Tab title="Remote connector">
 
-<Steps>
-  <Step title="Add a custom connector.">
-    Open **Settings > Connectors** and add a custom connector named `OpenPost` with the URL `https://app.openpo.st/mcp`. See [Claude web](/mcp/claude) for organization setup.
-  </Step>
-  <Step title="Sign in and enable it.">
-    Complete browser sign-in and enable the connector in the conversation.
-  </Step>
-</Steps>
+Use this for Hosted or a public HTTPS server. Claude's cloud cannot reach `localhost`.
 
-Remote connectors run from Claude's cloud, so they cannot reach `localhost`.
+<Steps>
+  <Step title="Open Settings → Connectors.">
+    Add a custom connector named `OpenPost` with the URL `https://app.openpo.st/mcp`. For
+    organization setup, see [Claude web](/mcp/claude).
+  </Step>
+  <Step title="Sign in through your browser and enable the connector in the conversation." />
+</Steps>
 
   </Tab>
   <Tab title="Local bridge">
 
 <Steps>
-  <Step title="Open the config file.">
-    In Claude Desktop, open **Settings > Developer > Edit Config**.
+  <Step title="Connect a private instance.">
+    [Install `openpost-mcp` and sign in](/mcp/mcp-guide#connect-a-self-hosted-instance) with the `local` profile.
   </Step>
-  <Step title="Merge the bridge entry.">
+  <Step title="Open Settings → Developer → Edit Config and add the bridge.">
 
 ```json
 {
@@ -50,12 +45,8 @@ Remote connectors run from Claude's cloud, so they cannot reach `localhost`.
 }
 ```
 
-Use the absolute path from `command -v openpost-mcp` as `command` if Claude Desktop cannot find it.
-
   </Step>
-  <Step title="Restart Claude Desktop.">
-    Quit and reopen the app fully after saving.
-  </Step>
+  <Step title="Save, quit Claude Desktop and reopen it." />
 </Steps>
 
   </Tab>
@@ -63,12 +54,10 @@ Use the absolute path from `command -v openpost-mcp` as `command` if Claude Desk
 
 ## Check the connection
 
-Ask, "List my OpenPost workspaces." Then name one and ask for its schedule without making changes.
+Ask Claude to list your OpenPost workspaces and show one schedule without changing it.
 
 ## If it does not connect
 
-**The bridge fails to authenticate or is not found.** If not found, put the absolute path from `command -v openpost-mcp` in `command`. For authentication, sign in again with the `local` profile from the same computer account that runs Claude Desktop.
+If Claude cannot find the bridge, set `command` to the path from `command -v openpost-mcp`. If authentication fails, sign in again as the user running Claude Desktop.
 
-**The remote connector cannot reach a private server.** Use the local bridge, or give OpenPost a public HTTPS address.
-
-Using another Claude client? See [Claude web](/mcp/claude) or [Claude Code](/mcp/claude-code). See [local MCP setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers) for desktop configuration details.
+[Local MCP setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers) · [Claude web](/mcp/claude) · [Claude Code](/mcp/claude-code)

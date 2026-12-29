@@ -4,26 +4,24 @@ description: Generate text, choose a branch with AI, and inspect recorded usage.
 icon: Sparkles
 ---
 
-Add **AI text** to generate text, or **AI decision** to choose a branch.
-
-If AI is unavailable on your self-hosted instance, [configure an AI provider](/self-hosting/ai) first.
+Self-hosting without AI? [Configure a provider](/self-hosting/ai).
 
 ## Generate text
 
-1. Add **AI text** and write the **User message**.
-2. Optionally add a **System message** for tone or output instructions.
-3. Pass its text output to a later step.
+1. Enter a **User message** in **AI text**.
+2. Optionally set tone or format in **System message**.
+3. Pass the text to another step.
 
-The **Write a draft with AI** recipe connects generation to draft creation and review. **AI draft** uses your configured AI Builder to create the post.
+**Write a draft with AI** connects generation, drafting and review. **Build draft with AI** uses your configured AI Builder.
 
 ## Choose a branch
 
-Write the criteria in **AI decision**. Jev returns a probability between 0 and 1. The Yes path runs at 0.5 or above; otherwise the No path runs. It returns no written explanation.
+Enter criteria in **AI decision**. The configured model (Jev by default on OpenRouter) returns a probability from 0 to 1 without explanation. **Yes** runs at 0.5 or above, **No** below.
 
-[Test the node](/workflows/testing) against inputs you would accept and reject. Preview decisions are examples. Keep review before scheduling because real decisions can be wrong.
+[Test](/workflows/testing) examples you would accept and reject. Previews simulate decisions. Review before scheduling.
 
 ## Check usage
 
-Expand an AI step in **Runs** to see tokens and provider-reported cost. Node tests make real AI calls and count toward usage; previews do not.
+Expand a step in **Runs** for tokens and provider-reported costs. Node tests count real calls toward usage. Previews don't.
 
-There is no workflow spending cap. Missing cost does not mean a call was free. Check a few runs before enabling frequent triggers.
+Workflows have no spending cap. Unpriced calls may incur charges. Check several runs before increasing frequency.

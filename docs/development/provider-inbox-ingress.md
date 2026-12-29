@@ -59,10 +59,10 @@ The official [Bluesky log lexicon](https://github.com/bluesky-social/social-app/
 
 ## Verify the adapters and persistence
 
-Run the provider and database suites in the project environment:
+Run the provider and database suites from the repository root.
 
 ```sh
-devenv shell -- bash -c 'cd apps/server && go test ./internal/platform ./internal/services/providerinbox ./internal/database'
+bun run test -- backend ./internal/platform ./internal/services/providerinbox ./internal/database
 ```
 
-`providerinbox` tests need `OPENPOST_TEST_POSTGRES_URL` set to a disposable local PostgreSQL database. They run in isolated temporary schemas and drop those schemas on completion. No live provider account is required.
+The [test runner](testing.md) prepares PostgreSQL and isolates tests in separate databases. No live provider account is required.

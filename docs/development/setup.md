@@ -5,7 +5,7 @@ Devenv or put Node.js 24, Go and PostgreSQL 17 (including the server tools) on
 your PATH. The server's `go.mod` sets the required Go version. The root commands
 default to `GOTOOLCHAIN=auto` so Go can fetch it.
 
-For frontend, marketing or docs work with just Git, Bun and Node.js, use
+For web, marketing, UI site or docs work with just Git, Bun and Node.js, use
 [scoped setup](#prepare-a-single-site) instead.
 
 ```bash
@@ -22,7 +22,7 @@ app and database. Run `bun dev` again to reopen the same data.
 
 The first run installs locked dependencies. To prepare for tests or refresh
 dependencies after switching branches, run `bun run setup`. It also generates
-translations, synchronizes both SvelteKit apps and installs Playwright Chromium.
+translations, syncs the web app, marketing and UI site with SvelteKit and installs Playwright Chromium.
 Use `bun run doctor` to check the tool paths and browser installation.
 
 The default pair uses local storage, its own database and its own signing and
@@ -41,6 +41,7 @@ These scopes skip Go, PostgreSQL and the Chromium download.
 | ------------------------- | ----------------------------------------------------------- |
 | `bun run setup frontend`  | Generate translations and sync the app with SvelteKit.      |
 | `bun run setup marketing` | Generate translations and sync the marketing site.          |
+| `bun run setup ui-site`   | Generate translations and sync the UI site.                 |
 | `bun run setup docs`      | Prepare documentation from the checked-in OpenAPI contract. |
 
 Use the same scope with `bun run doctor` to check your tools or `bun dev` to
@@ -99,13 +100,12 @@ bun run release -- plan
 
 The `format`, `format:check`, `lint`, `check`, `test`, and `build` commands
 accept one optional scope after `--`: `frontend`, `backend`, `cli`, `marketing`,
-or `docs`. For example, use
+`ui-site` or `docs`. For example, use
 `bun run check -- frontend` while changing the app. Omit the scope for the
 complete repository gate. Use `bun run test -- e2e` or `e2e-app`
 for browser suites. Focused repository policies use
 `bun run check -- <policy>`, such as `bun run check -- contracts`.
-The release subcommands are `plan`, `preflight`, `check`, `check-full`, `status`,
-`prepare`, `promote`, and `prod`; see [Releases and Versioning](releases.md).
+Use `bun run release -- plan` to preview a release. Other subcommands are `preflight`, `status`, `ship` (alias `prod`), `watch` and `failures`. See [Releases and Versioning](releases.md).
 
 Turbo keeps its task cache in `.turbo/cache` inside each checkout. Finite root
 tasks delete entries untouched for 14 days.
@@ -116,22 +116,14 @@ before Go packaging, and generated SvelteKit, Go embed, and Android trees share
 those files when the filesystem supports hard links. CI keeps its Turbo cache
 ephemeral because exact-run source-map uploads must still execute, and jobs that
 do not build the application omit the large editor trees from their partial
-checkout. Use `docker-cache-status` and `docker-cache-prune` to inspect Docker
-storage and bound unused BuildKit cache without deleting images, containers, or
-volumes. Local backend builds reuse the content-addressed Go cache; clean CI
-runners still compile the release candidate from their exact checkout.
+checkout. Local builds reuse the Go compilation cache. CI compiles release binaries from the candidate revision.
 Development runs, tests, vulnerability scans, and lint use the `dev` build tag
 so embedded frontend assets do not accumulate there.
-On a 16 GiB Mac, set Docker Desktop to 10 GB memory and 4 GB swap before local
-release-image builds; release preflight rejects a macOS Docker VM below the
-verified memory floor.
 
 Entering Devenv installs tracked pre-commit and pre-push gates. They check the
 relevant changed files for whitespace, conflict markers, formatting, Svelte
 parse errors, Go formatting, shell syntax, and Nix syntax. They do not run
-tests or production builds. Run `bun run preflight` before a release.
-Use `bun run verify` for a high-risk change that needs local production builds,
-and rely on tag CI for the complete qualification.
+tests or production builds. Use `bun run preflight` for broad checks and `bun run verify` when a high-risk change needs local production builds. For a release, `bun run release -- preflight` checks the candidate locally. CI qualifies the exact revision on `main` before tagging.
 
 `bun run build` prepares generated documentation inputs, builds the app and
 sites, packages the frontend for the Go embed, and builds the backend and CLI.

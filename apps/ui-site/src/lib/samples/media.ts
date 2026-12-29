@@ -4,10 +4,14 @@ import { allPictures, at, pictureByID, workspaceID, type Picture, type Schemas }
 
 const favorites = new Set(allPictures.slice(0, 2).map(({ id }) => id));
 
-function item(picture: Picture): Schemas['MediaListItem'] {
-	const uses = [...publications.values()].filter((post) =>
-		post.media?.some(({ id }) => id === picture.id)
+function postsUsing(mediaID: string) {
+	return [...publications.values()].filter((post) =>
+		post.segments?.some((part) => part.media?.some(({ id }) => id === mediaID))
 	);
+}
+
+function item(picture: Picture): Schemas['MediaListItem'] {
+	const uses = postsUsing(picture.id);
 	return {
 		id: picture.id,
 		workspace_id: workspaceID,
@@ -114,5 +118,18 @@ export const mediaSamples: Samples = {
 			return { is_favorite };
 		}
 	},
-	'/media/{id}/usage': { get: { count: 0, usage: [] } }
+	'/media/{id}/usage': {
+		get: ({ params }) => {
+			const usage = postsUsing(params.id).map((post) => ({
+				kind: 'publication',
+				id: post.id,
+				publication_id: post.id,
+				label: post.title || 'Post',
+				content: post.source_text,
+				status: post.status,
+				scheduled_at: post.scheduled_at
+			}));
+			return { count: usage.length, usage };
+		}
+	}
 };

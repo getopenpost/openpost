@@ -109,8 +109,7 @@ Changing storage settings does not move data. Migrate files and records first. R
 
 Create an empty PostgreSQL 17 database. Its owner must be able to create `citext`, `pg_trgm` and `unaccent`. Set `OPENPOST_DATABASE_URL` to `postgres://user:password@host:5432/database`, percent-encoding special characters in the password. Add `?sslmode=require` for TLS. Release binaries require `OPENPOST_DATABASE_URL`. [Back up the database separately](/self-hosting/maintenance#back-up-external-postgresql-or-s3-storage) with `pg_dump`.
 
-<details>
-<summary>Run PostgreSQL as a separate Compose service</summary>
+#### Run PostgreSQL as a separate Compose service
 
 Use this Compose file to wait for PostgreSQL to pass its health check before OpenPost starts.
 
@@ -150,8 +149,6 @@ Add a password to `.env` before starting Compose. A hex password needs no [URL e
 ```sh
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
 ```
-
-</details>
 
 ## Provider apps
 

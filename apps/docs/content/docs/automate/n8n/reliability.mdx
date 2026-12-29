@@ -6,36 +6,31 @@ icon: ShieldCheck
 
 ## Idempotency keys
 
-Every write action sends an `Idempotency-Key`. Leave the **Idempotency Key** field empty and the node builds one from the n8n execution ID, the action, and the item's position. Use your own value when the same input must always map to one post, for example an ID from your source system.
-
-Reuse a key only for the same action with the same input. A different payload under a used key returns a conflict.
+Each write sends an `Idempotency-Key`. By default, n8n combines the execution ID, action and item position. Reuse a key only for the same action and input. Changing the payload causes a conflict.
 
 <Callout type="warning" title="A new execution can create a second draft">
-  The automatic key includes the execution ID. Retries inside one execution are safe. Re-running the
-  whole workflow from the start gets new keys and can create the post again. Set your own key, or
-  resume from the saved post ID.
+  Retries within one execution reuse the key. For reruns, set **Idempotency Key** to a stable source
+  ID for that action or resume from the saved post ID.
 </Callout>
 
 ## Automatic retries
 
-The node retries up to three attempts when no response arrives, and on `429`, `502`, `503`, and `504`. It retries a write only when the action sends an idempotency key, which every write action does. Revision conflicts are not transient. Read the post again, then keep the other person's change, apply yours, or stop for review.
+The node makes up to three attempts for a missing response or `429`, `502`, `503` or `504`. Writes use the same key on retry.
+
+For a revision conflict, read the post again. Keep the existing edit, apply your change or stop for review.
 
 ## Multiple items
 
-An output item stays linked to the input item that produced it. Turn on continue-on-fail only when later nodes can tell error items apart and handle them safely.
+Each output links to its input. Enable continue-on-fail only if later nodes can identify and handle error items.
 
 ## Diagnose a failed item
 
-Errors include the OpenPost `X-Request-ID` when the server returns one. Store it with the n8n execution ID, and never log the token or the full credential.
+Save the n8n execution ID and any `X-Request-ID` OpenPost returns. Never log the token or credential.
 
 <Steps>
-  <Step title="Read the post.">Use **Post → Get** and check each account's status and error.</Step>
-  <Step title="Read its events.">
-    Use **Post → Get Events** for the network's error and the attempt history.
-  </Step>
-  <Step title="Retry only what failed.">
-    Run **Post → Retry Failed Variants** after you fix the reported problem.
-  </Step>
+  <Step title="Check each account's status and error with Post → Get." />
+  <Step title="Read the network error and attempt history in Post → Get Events." />
+  <Step title="Fix the cause, then run Post → Retry Failed Variants." />
 </Steps>
 
 <WhatsNext>

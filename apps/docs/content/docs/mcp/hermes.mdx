@@ -6,17 +6,16 @@ icon: hermes
 
 <BeforeYouStart>
 
-- Hermes installed. A desktop app, CLI, or messaging gateway must read the same configuration and credentials.
-- An OpenPost account with access to the workspace you want to use
+- Hermes installed. Its desktop app, CLI and gateway must share configuration and credentials.
 
 </BeforeYouStart>
 
 ## Configure and sign in
 
 <Steps>
-  <Step title="Merge the server entry.">
+  <Step title="Add the OAuth server.">
 
-Add this to `~/.hermes/config.yaml`:
+Add this entry to `~/.hermes/config.yaml`.
 
 ```yaml
 mcp_servers:
@@ -26,27 +25,23 @@ mcp_servers:
 ```
 
   </Step>
-  <Step title="Authenticate and test.">
+  <Step title="Sign in and test the connection.">
 
 ```sh
 hermes mcp login openpost
 hermes mcp test openpost
 ```
 
-Complete the browser consent. Choose read-only access for inspection or full access for changes. Restart the agent session or use `/reload-mcp` to refresh its tools.
+Choose [read-only or full access](/mcp/mcp-guide#choose-a-scope) in your browser.
 
   </Step>
-  <Step title="Check the connection.">
-    Ask, "List my OpenPost workspaces," then name one and request its scheduled posts.
+  <Step title="Refresh the tools.">
+    Restart the session or run `/reload-mcp`, then ask Hermes for your scheduled posts.
   </Step>
 </Steps>
 
 ## If it does not connect
 
-**Hermes does not see the tools.** Run `hermes mcp test openpost` again and check whether the server is enabled.
-
-**The gateway cannot find credentials.** Authenticate as the operating-system user running the gateway.
-
-**Sign-in fails on SSH or a headless host.** Follow Hermes' [remote OAuth guide](https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh) to complete the browser callback.
-
-See [Hermes MCP configuration](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp).
+- **Missing tools.** Check that [the server is enabled](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp) and rerun `hermes mcp test openpost`.
+- **Missing credentials.** Sign in as the user running the gateway.
+- **SSH or headless sign-in.** Follow the [remote OAuth guide](https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh) for the browser callback.

@@ -4,30 +4,32 @@ description: Run OpenPost from a release binary that serves the app and processe
 icon: SquareTerminal
 ---
 
-Release binaries include the web app, the API and the worker. They do not include a database, so you run PostgreSQL 17 yourself. Use one when you want to run OpenPost without a container runtime, or use the Docker image to get a bundled PostgreSQL. Releases cover Linux x86_64, macOS Apple Silicon and Windows x86_64.
-
 ## What you need
 
 <BeforeYouStart>
 
-- A PostgreSQL 17 database that you own, with `citext`, `pg_trgm` and `unaccent` available (see [use your own PostgreSQL](/self-hosting#use-your-own-postgresql))
-- Stable, private paths for the media folder and the `.env` file
-- A domain and an HTTPS [reverse proxy](/self-hosting/reverse-proxy) before you connect social accounts
-- `ffmpeg` on the `PATH` for video poster frames and Bluesky GIF conversion. The Docker image already includes it.
+- [PostgreSQL 17](/self-hosting#use-your-own-postgresql) with `citext`, `pg_trgm` and `unaccent` available. The binary includes the app, API and worker. You supply the database.
+- Private, persistent paths for media and `.env`
+- A domain and an HTTPS [reverse proxy](/self-hosting/reverse-proxy) before connecting social accounts
+- `ffmpeg` on the `PATH` for video poster frames and Bluesky GIF conversion
 
 </BeforeYouStart>
 
 ## Install OpenPost
 
 <Steps>
-  <Step title="Download the release asset for your system.">
-    Get it from [GitHub Releases](https://github.com/getopenpost/openpost/releases):
-    `openpost-server-linux-amd64`, `openpost-server-darwin-arm64` or
-    `openpost-server-windows-amd64.exe`.
-  </Step>
-  <Step title="Create a private .env.">
+  <Step title="Download your binary from GitHub Releases.">
 
-Generate two independent secrets and write the file beside the binary. Replace `social.example.com` with your domain and `YOUR_DB_PASSWORD` with the database password, percent-encoded if it has special characters.
+| System              | [Release asset](https://github.com/getopenpost/openpost/releases) |
+| ------------------- | ----------------------------------------------------------------- |
+| Linux x86_64        | `openpost-server-linux-amd64`                                     |
+| macOS Apple Silicon | `openpost-server-darwin-arm64`                                    |
+| Windows x86_64      | `openpost-server-windows-amd64.exe`                               |
+
+  </Step>
+  <Step title="Create a private .env beside the binary.">
+
+Replace `social.example.com` with your domain and `YOUR_DB_PASSWORD` with your database password. Percent-encode special characters in the password.
 
 ```sh
 umask 077
@@ -41,16 +43,19 @@ OPENPOST_ENCRYPTION_KEY=$(openssl rand -hex 32)
 EOF
 ```
 
-<Callout type="warning" title="Keep both secrets">
-  Back up `.env` with your data. Without `OPENPOST_ENCRYPTION_KEY`, connected accounts and saved
-  settings cannot be read. A changed `OPENPOST_JWT_SECRET` signs everyone out.
+<Callout type="warning" title="Back up both deployment secrets">
+  Keep `.env` with your backups. Losing `OPENPOST_ENCRYPTION_KEY` makes accounts and settings
+  unreadable. Changing `OPENPOST_JWT_SECRET` signs everyone out. See [deployment
+  secrets](/self-hosting/configuration#deployment-secrets).
 </Callout>
 
   </Step>
-  <Step title="Prepare the folders and the binary.">
+  <Step title="Prepare the media folder and binary.">
 
 <Tabs group="os">
   <Tab title="Linux and macOS">
+
+On macOS, substitute `openpost-server-darwin-arm64` in the rename command. For systemd, use the [service user and folders](#run-it-as-a-service).
 
 ```sh
 sudo mkdir -p /var/lib/openpost/media
@@ -59,8 +64,6 @@ mv ./openpost-server-linux-amd64 ./openpost
 chmod +x ./openpost
 ```
 
-On macOS Apple Silicon, rename `openpost-server-darwin-arm64` instead. For a systemd service, create the service user and folders first (see [Run it as a service](#run-it-as-a-service)).
-
   </Tab>
   <Tab title="Windows">
 
@@ -68,7 +71,7 @@ On macOS Apple Silicon, rename `openpost-server-darwin-arm64` instead. For a sys
 New-Item -ItemType Directory -Force C:\OpenPost, C:\OpenPost\media
 ```
 
-Keep the binary and `.env` in `C:\OpenPost`, and use Windows paths in `.env`:
+Place the binary and `.env` in `C:\OpenPost`. Set the Windows media path in `.env`.
 
 ```dotenv
 OPENPOST_MEDIA_PATH=C:\OpenPost\media
@@ -78,32 +81,28 @@ OPENPOST_MEDIA_PATH=C:\OpenPost\media
 </Tabs>
 
   </Step>
-  <Step title="Start OpenPost from the folder that contains .env.">
-
-OpenPost reads `.env` from its working directory. With no argument it applies database migrations, serves HTTP and processes background jobs.
+  <Step title="Start OpenPost in the directory containing .env.">
 
 ```sh
 ./openpost
 ```
 
-On Windows, run `.\openpost-server-windows-amd64.exe` in `C:\OpenPost`.
+On Windows, run `.\openpost-server-windows-amd64.exe` in `C:\OpenPost`. With no arguments, OpenPost migrates the database, serves HTTP and runs background jobs.
 
   </Step>
-  <Step title="Check that it is ready.">
-    Run `curl -fsS http://localhost:8080/api/v1/ready`. Expect `"status":"ready"` and
-    `"database":"ok"`. Then put your reverse proxy in front of port `8080`, open the app and create
-    the first account. It becomes the instance administrator.
+  <Step title="Check readiness.">
+    Run `curl -fsS http://localhost:8080/api/v1/ready`. Once you see `"status":"ready"` and `"database":"ok"`, proxy port `8080` and register the first administrator.
   </Step>
 </Steps>
 
-Larger deployments can run `./openpost migrate` once, then start `./openpost web` and `./openpost worker` as separate processes from the same release and configuration. Those two roles only verify the schema, so run `migrate` first after every upgrade.
+For separate processes, run `./openpost migrate` once per upgrade before starting `./openpost web` and `./openpost worker`. Both check the schema and need the same release and configuration.
 
 ## Run it as a service
 
 <Tabs group="os">
   <Tab title="Linux and macOS">
 
-On Linux, run it under systemd so it starts again after a reboot. Create a service user and move the files:
+On Linux, create a systemd service user and move the files.
 
 ```sh
 sudo useradd --system --home-dir /opt/openpost openpost
@@ -112,7 +111,7 @@ sudo mv openpost .env /opt/openpost/
 sudo chown -R openpost:openpost /opt/openpost /var/lib/openpost
 ```
 
-Save this as `/etc/systemd/system/openpost.service`:
+Save this unit as `/etc/systemd/system/openpost.service`.
 
 ```ini
 [Unit]
@@ -133,6 +132,8 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
+Enable the service at boot and check its status.
+
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now openpost
@@ -144,32 +145,30 @@ On macOS, use `launchd` or a process supervisor with the same working directory.
   </Tab>
   <Tab title="Windows">
 
-Use a service wrapper such as NSSM or WinSW, or a Task Scheduler entry that starts at boot. For NSSM:
+Use NSSM, WinSW or a Task Scheduler entry at boot. For NSSM, set these fields.
 
-- **Application:** `C:\OpenPost\openpost-server-windows-amd64.exe`
-- **Startup directory:** `C:\OpenPost`
-- **Service account:** a dedicated local user with read access to `C:\OpenPost` and write access to `C:\OpenPost\media`
+- **Application** `C:\OpenPost\openpost-server-windows-amd64.exe`
+- **Startup directory** `C:\OpenPost`
+- **Service account** A dedicated local user with read access to `C:\OpenPost` and write access to `C:\OpenPost\media`
 
-If your wrapper does not load `.env`, set the same `OPENPOST_*` values as service environment variables.
+If the wrapper skips `.env`, set its `OPENPOST_*` values in the service environment.
 
   </Tab>
 </Tabs>
 
 ## Upgrade and back up
 
-Back up the database (with `pg_dump`), media folder and `.env` together first. The [maintenance guide](/self-hosting/maintenance) has the steps.
+[Back up](/self-hosting/maintenance) the database with `pg_dump` and save the media folder and `.env` alongside it. Rollback may require the previous database backup.
 
 <Steps>
   <Step title="Stop the service.">On Linux, run `sudo systemctl stop openpost`.</Step>
-  <Step title="Replace the binary with the new release asset.">
-    Keep its ownership and execute permission.
-  </Step>
-  <Step title="Start the service and check readiness.">
+  <Step title="Replace the binary, preserving ownership and execute permission." />
+  <Step title="Restart and check readiness.">
     Run `sudo systemctl start openpost`, then `curl -fsS http://localhost:8080/api/v1/ready`.
   </Step>
 </Steps>
 
-A rollback may also need the backup made for the previous version, because database migrations are not always backward compatible. Upgrading from a v7 binary with SQLite? Set `OPENPOST_DATABASE_PATH` to the old file once so it imports into PostgreSQL. See [Upgrade to v8](/self-hosting/upgrade-to-v8).
+For [v7 upgrades](/self-hosting/upgrade-to-v8), set `OPENPOST_DATABASE_PATH` once to import the old SQLite file into PostgreSQL.
 
 <WhatsNext>
   <Card

@@ -6,15 +6,14 @@ icon: openclaw
 
 <BeforeYouStart>
 
-- OpenClaw installed on the machine that runs your agent
-- An OpenPost account with access to the workspace you want to use
+- OpenClaw installed on the agent host
 
 </BeforeYouStart>
 
 ## Add and authorize
 
 <Steps>
-  <Step title="Register the server.">
+  <Step title="Register the server on the agent host.">
 
 ```sh
 openclaw mcp set openpost \
@@ -22,32 +21,28 @@ openclaw mcp set openpost \
 ```
 
   </Step>
-  <Step title="Sign in.">
+  <Step title="Sign in where the agent or gateway stores its configuration.">
 
 ```sh
 openclaw mcp login openpost
 ```
 
-Complete the sign-in instructions printed by OpenClaw. Choose read-only access to inspect posts, or full access to let the agent change them.
+Follow the prompts to grant [read-only or full access](/mcp/mcp-guide#choose-a-scope).
 
   </Step>
-  <Step title="Check the connection.">
+  <Step title="Test the connection.">
 
 ```sh
 openclaw mcp doctor --probe
 ```
 
-Restart your active agent or gateway to refresh its tool list. Ask, "List my OpenPost workspaces," then name one and ask for this week's schedule without changing anything.
+Restart the agent or gateway to refresh its tools.
 
   </Step>
 </Steps>
 
 ## If it does not connect
 
-**`mcp set` is unavailable.** Check your installed OpenClaw version against the current CLI guide.
-
-**The authorization expired.** Run `openclaw mcp login openpost` again. For a remote gateway, finish login on the host that stores the gateway's configuration.
-
-**A self-hosted URL is unreachable.** It must be reachable from the OpenClaw host. A gateway running elsewhere cannot use `localhost` to reach your laptop.
-
-See [OpenClaw MCP commands](https://docs.openclaw.ai/cli/mcp).
+- **Missing `mcp set`.** Check your version against [OpenClaw MCP commands](https://docs.openclaw.ai/cli/mcp).
+- **Expired login.** Rerun `openclaw mcp login openpost`.
+- **Unreachable server.** Use an address the gateway can reach. Its `localhost` points to the gateway host.

@@ -31,7 +31,7 @@
 {#snippet center()}<AlignCenter class="size-3.5" />{/snippet}
 {#snippet end()}<AlignEnd class="size-3.5" />{/snippet}
 
-<div class="flex flex-wrap items-start justify-center gap-6">
+<div class="flex min-w-60 flex-wrap items-start justify-center gap-6">
 	<div class="relative aspect-4/5 w-70 max-w-full overflow-hidden rounded-lg">
 		<img
 			src="/samples/clay.webp"

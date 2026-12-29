@@ -7,15 +7,13 @@ fixtures, fixed clock, 1440×960 at 2x, dark and light) by
 
 ## Refreshing after a UI change
 
-Run the full pipeline from the repository root:
+For local review, run the full pipeline from the repository root.
 
 ```sh
 bun run capture:product-screenshots
 ```
 
-This re-captures, optimizes to WebP, and syncs copies to the docs, marketing,
-and app surfaces. Commit the changed images in the same PR as the UI change
-after inspecting them. A broken locator fails the capture. A clipped label can still pass.
+This captures the images, optimizes them to WebP and syncs public copies. Inspect changed images under `assets/screenshots/` for clipping and stale content. Fix broken locators in the capture spec alongside the UI. Leave local captures uncommitted. The [refresh workflow](#scheduled-drift-check) produces the images for review and merge.
 
 ## Refresh the README thread
 
@@ -42,20 +40,9 @@ Reference both schemes with the `Screenshot` component, beside the step it helps
 
 Then list both files in the `docs` surface in `scripts/asset-surfaces.ts` and run `bun scripts/sync-assets.mjs`. The sync fails when the surface lists an image no page references, so remove the entries when a page drops an image. For a new subject, add a capture to `tests/capture/product-screenshots.spec.ts` instead of committing a hand-taken image, so the next capture run refreshes it.
 
-## Checklist for editor UI PRs
-
-- Run the capture command above.
-- Inspect every changed image under `assets/screenshots/`.
-- Commit updated shots in the same PR; never land a visible editor change with
-  stale guide screenshots.
-- If a capture fails on a locator, update the capture alongside the UI — the
-  locator is the tripwire that keeps the shot honest.
-
 ## Scheduled drift check
 
-The `Product screenshots refresh` workflow re-captures weekly and opens a
-review PR when images drift. It never commits to `main` directly. Merge its PR
-only after reviewing the images. The refresh requires the openpost-bot GitHub App credentials.
+Dispatch `Product screenshots refresh` after a captured surface changes or wait for its weekly run. It uses the openpost-bot GitHub App to open a review PR when images change. Review the images before merging.
 
 ## Native mobile README gallery
 

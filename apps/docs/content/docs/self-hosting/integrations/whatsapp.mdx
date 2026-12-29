@@ -4,11 +4,11 @@ description: Reply to existing WhatsApp Business conversations through Zernio.
 icon: whatsapp
 ---
 
-Use WhatsApp Business for customer replies. It appears in **Messages** and stays out of the post composer and Social Sets.
+WhatsApp Business appears only in **Messages**, outside the composer and Social Sets.
 
-1. Ask your admin to [enable WhatsApp](/self-hosting/integrations/zernio) and allow read and write access to **Messages** on the key.
-2. In **Accounts**, choose **Connect** for **WhatsApp**. If your workspace uses its own key, choose **Continue with Zernio**. Complete [WhatsApp signup](https://docs.zernio.com/platforms/whatsapp) and select the business number. OpenPost verifies it when you return.
-3. Open **Accounts → ⋯ → Account details → Optional features** for that number and turn on **Direct messages**.
-4. In [Messages](/guides/messages), open a conversation and reply with text.
+1. Ask your admin to [enable WhatsApp](/self-hosting/integrations/zernio) and grant the key read and write access to **Messages**.
+2. In **Accounts**, choose **Connect** for **WhatsApp**. For a workspace key, choose **Continue with Zernio**. Complete [WhatsApp signup](https://docs.zernio.com/platforms/whatsapp) and select the business number. OpenPost verifies it on return.
+3. For that number, enable **Direct messages** under **Accounts → ⋯ → Account details → Optional features**.
+4. In [Messages](/guides/messages), reply with text within 24 hours of the customer's last message.
 
-A customer message opens a 24-hour service window. If the window has closed or OpenPost cannot verify the last incoming message, wait for the customer to write again or use an approved template in WhatsApp Business. OpenPost does not send templates, broadcasts or unsolicited first messages.
+If the window closes or OpenPost cannot verify the last incoming message, wait for the customer to write again or use an approved template in WhatsApp Business. OpenPost cannot send templates, broadcasts or unsolicited first messages.

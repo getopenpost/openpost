@@ -6,35 +6,25 @@ icon: devin
 
 <BeforeYouStart>
 
-- Permission to configure integrations for your Devin organization
-- An OpenPost account with access to the workspace you want to use
-- A public HTTPS endpoint: `https://app.openpo.st/mcp`, or your own origin followed by `/mcp`
+- Permission to manage integrations in your Devin organization
 
 </BeforeYouStart>
 
 ## Add OpenPost
 
 <Steps>
-  <Step title="Add your own server.">
-    Open **Settings > MCP Marketplace > Add Your Own**.
+  <Step title="Open Settings → MCP Marketplace → Add Your Own." />
+  <Step title="Select HTTP as the transport.">
+    Name the server `OpenPost`. Enter `https://app.openpo.st/mcp` or your public HTTPS origin
+    followed by `/mcp`.
   </Step>
-  <Step title="Enter the connection.">
-    Name the server `OpenPost`, select **HTTP** transport, and enter `https://app.openpo.st/mcp`.
+  <Step title="Select OAuth, save and start a Devin session.">
+    Sign in to OpenPost when prompted. Choose [read-only or full
+    access](/mcp/mcp-guide#choose-a-scope).
   </Step>
-  <Step title="Choose OAuth.">
-    Select **OAuth**, save, and start a Devin session. Complete OpenPost's sign-in when prompted. Choose read-only access to inspect posts and accounts, or full access when Devin needs to prepare, schedule, or publish content.
-  </Step>
-  <Step title="Check the connection.">
-    Ask, "List my OpenPost workspaces," then name a workspace and request its scheduled posts. Try a draft before a publishing request: "Prepare a draft about this release. Leave it unpublished."
-  </Step>
+  <Step title="Ask Devin to show the scheduled posts for your workspace." />
 </Steps>
 
 ## If it does not connect
 
-**Devin cannot reach the server.** Cloud Devin must reach your server over public HTTPS. It cannot reach `localhost` on your laptop.
-
-**The server shows as disconnected.** Check the server's HTTP transport, connection status, and authorization in the MCP settings.
-
-**The wrong URL.** Devin's own MCP server exposes Devin to other clients. It is a different integration; the URL you enter here must be OpenPost's endpoint.
-
-See [Devin's MCP marketplace guide](https://docs.devin.ai/work-with-devin/mcp).
+Check HTTP transport and authorization in [Devin's MCP Marketplace](https://docs.devin.ai/work-with-devin/mcp). Enter OpenPost's endpoint here. Devin's own MCP URL lets other clients call Devin. Cloud Devin cannot reach `localhost` on your laptop.

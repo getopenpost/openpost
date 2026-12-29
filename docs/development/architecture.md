@@ -1,7 +1,5 @@
 # Architecture
 
-This page is for contributors changing OpenPost's system boundaries.
-
 ## Frontend
 
 - SvelteKit
@@ -24,7 +22,7 @@ Handlers authenticate and validate request boundaries, services own product rule
 
 ## Background jobs
 
-Publishing and other durable work flows through a database-backed jobs table.
+The database-backed [job queue](background-jobs.md) handles publishing and other work that must survive a restart.
 
 ## Media
 

@@ -1,6 +1,11 @@
 import { readThemeCode, writeThemeCode, type ThemeFile } from '@openpost/ui/themes/transfer';
 import type { ThemeManifest } from '@openpost/ui/themes/contracts';
-import type { ThemeHome } from './draft.svelte.ts';
+
+/** The workspace theme being edited, when OpenPost sent it here. */
+export interface ThemeHome {
+	origin: string;
+	themeID: string;
+}
 
 export const HOSTED = 'https://app.openpo.st';
 const SERVER = 'openpost-ui-server';
@@ -26,17 +31,25 @@ export function rememberServer(origin: string): void {
 /** `openpost.example.com/settings` as the origin of a web page, or nothing when it is not one. */
 export function webOrigin(address: string): string | undefined {
 	const trimmed = address.trim();
-	if (!trimmed) return undefined;
-	const local = /^(localhost|127\.|\[::1\])/.test(trimmed);
-	const full = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)
-		? trimmed
-		: `${local ? 'http' : 'https'}://${trimmed}`;
+	if (!trimmed || /[\\\r\n\t]/.test(trimmed)) return undefined;
+	const explicit = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed);
+	const full = explicit ? trimmed : `https://${trimmed}`;
+	if (!/^https?:\/\/[^/]/i.test(full)) return undefined;
 	try {
-		const { origin, protocol } = new URL(full);
-		return protocol === 'https:' || protocol === 'http:' ? origin : undefined;
+		const url = new URL(full);
+		if (url.username || url.password || (!explicit && /^[a-z]+:\//i.test(trimmed)))
+			return undefined;
+		if (!explicit && /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(url.hostname))
+			url.protocol = 'http:';
+		return url.origin;
 	} catch {
 		return undefined;
 	}
+}
+
+export function themeHome(address: string | null, themeID: string | null): ThemeHome | undefined {
+	const origin = address && webOrigin(address);
+	return origin && themeID && themeName.test(themeID) ? { origin, themeID } : undefined;
 }
 
 /** Opens Settings, Theme in OpenPost with this theme ready to be added. */
@@ -62,7 +75,5 @@ export async function readHash(
 	const code = sent.get('theme');
 	if (!code) return undefined;
 	const file = await readThemeCode(code);
-	const origin = webOrigin(sent.get('from') ?? '');
-	const themeID = sent.get('id') ?? '';
-	return { file, home: origin && themeName.test(themeID) ? { origin, themeID } : undefined };
+	return { file, home: themeHome(sent.get('from'), sent.get('id')) };
 }

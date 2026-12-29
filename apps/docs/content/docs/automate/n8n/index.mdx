@@ -6,39 +6,38 @@ icon: Boxes
 
 <BeforeYouStart>
 
-- An n8n instance on Node.js 22.22 or newer, with permission to install community nodes
-- An OpenPost account, Hosted or self-hosted
+- n8n on Node.js 22.22 or newer and permission to install community nodes
+- A Hosted or self-hosted OpenPost account
 
 </BeforeYouStart>
 
-`@getopenpost/n8n-nodes-openpost` lets n8n create OpenPost content. It has no OpenPost trigger, so start from n8n's Schedule Trigger, Webhook, or another trigger.
-
 <Steps>
-  <Step title="Install the node.">
-    In n8n, open **Settings > Community nodes**, select **Install**, and enter the package name:
+  <Step title="Install the node in n8n.">
+
+Open **Settings > Community nodes**, select **Install** and enter the package name.
 
 ```text
 @getopenpost/n8n-nodes-openpost
 ```
 
   </Step>
-  <Step title="Create a developer token in OpenPost.">
-    Open **Settings → You → Developer access**. For a workflow that creates or changes content, choose **REST API read and change** and limit the token to one workspace. Name it after the workflow or n8n instance so you can revoke it later. See [token expiry](/automate/api#choose-token-expiry).
+  <Step title="Create a token in OpenPost.">
+    In **Settings → You → Developer access**, name the token after the workflow and choose its [expiry](/automate/api#choose-token-expiry). For writes, select **REST API read and change**. Limit access to one workspace.
   </Step>
-  <Step title="Add an OpenPost API credential in n8n.">
-    Set **Base URL** to `https://app.openpo.st`, or the public address of your self-hosted instance. Do not add `/api` or `/api/v1`. Paste the token into **API Token**.
+  <Step title="Create an OpenPost API credential in n8n.">
+    Set **Base URL** to `https://app.openpo.st` or your self-hosted address without `/api` or `/api/v1`. Paste the token into **API Token**.
   </Step>
-  <Step title="Run a read-only test.">
-    Import the package's `list-workspaces` example, select the credential, and run it. The items show the workspaces the token can open. A workspace-bound token cannot write to another workspace, even if an earlier node passes its ID.
+  <Step title="Test read access.">
+    Import `list-workspaces`, select your credential and run it. Check for your workspace in the results. Passing another workspace ID cannot extend the token's access.
   </Step>
 </Steps>
 
-<Callout type="note" title="n8n in Docker">
-  Inside the n8n container, `localhost` is the container. Use the OpenPost Compose service name when
-  both share a network, or `host.docker.internal` when OpenPost runs on the host.
+<Callout title="n8n in Docker">
+  `localhost` points to the n8n container. Use the OpenPost service name on a shared Compose network
+  or `host.docker.internal` for OpenPost on the host.
 </Callout>
 
-The node covers these resources: Account, Job, Media, Post, Posting Schedule, Social Set, and Workspace. The package version is independent of the OpenPost app version.
+The node supports Account, Job, Media, Post, Posting Schedule, Social Set, Tracked Link and Workspace. It has no trigger of its own. The package and app have separate version numbers.
 
 <WhatsNext>
   <Card

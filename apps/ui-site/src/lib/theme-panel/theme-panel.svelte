@@ -20,6 +20,13 @@
 	let importing = $state(false);
 
 	let renaming = $state(false);
+	let resets = $state(0);
+
+	function startOver() {
+		draft.startOver();
+		// Reset unfinished edits too, even if the saved color hasn't changed.
+		resets++;
+	}
 
 	function remove() {
 		const { name } = draft.theme;
@@ -48,26 +55,34 @@
 {#snippet action(role: ThemeIconRole, label: string, run: () => void, disabled = false)}
 	<Tip {label}>
 		{#snippet trigger(props)}
-			<Button {...props} variant="ghost" size="icon-sm" aria-label={label} {disabled} onclick={run}
-				><ThemeIcon {role} /></Button
+			<Button
+				{...props}
+				variant="ghost"
+				size="icon-sm"
+				class="max-w-[44px]"
+				aria-label={label}
+				{disabled}
+				onclick={run}
 			>
+				<ThemeIcon {role} />
+			</Button>
 		{/snippet}
 	</Tip>
 {/snippet}
 
-<div class="flex shrink-0 flex-col gap-3 border-b border-border px-4 pt-2.5 pb-3">
+<div class="flex shrink-0 flex-col gap-3 border-b border-border px-[min(1rem,5%)] pt-2.5 pb-3">
 	<div class="flex items-center gap-0.5">
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="ghost" class="-ms-2 min-w-0 shrink justify-start px-2">
+					<Button {...props} variant="ghost" class="-ms-2 min-w-0 shrink justify-start gap-1 px-2">
 						{@render dot(draft.theme)}
 						<span class="truncate" dir="auto">{draft.theme.name}</span>
 						<ThemeIcon role="chevron-down" class="text-muted-foreground" />
 					</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
-			<DropdownMenu.Content align="start" class="min-w-56">
+			<DropdownMenu.Content align="start" class="max-w-[calc(100vw-1rem)] min-w-56">
 				<DropdownMenu.Label>Your themes</DropdownMenu.Label>
 				<DropdownMenu.RadioGroup value={draft.key} onValueChange={(key) => draft.choose(key)}>
 					{#each draft.all as { key, theme } (key)}
@@ -78,12 +93,12 @@
 					{/each}
 				</DropdownMenu.RadioGroup>
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item onSelect={() => draft.create()}
-					><ThemeIcon role="add" />New theme</DropdownMenu.Item
-				>
-				<DropdownMenu.Item onSelect={() => (importing = true)}
-					><ThemeIcon role="upload" />Import a theme</DropdownMenu.Item
-				>
+				<DropdownMenu.Item onSelect={() => draft.create()}>
+					<ThemeIcon role="add" />New theme
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => (importing = true)}>
+					<ThemeIcon role="upload" />Import a theme
+				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<span class="flex-1"></span>
@@ -92,34 +107,37 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="ghost" size="icon-sm" aria-label="More"
-						><ThemeIcon role="more-horizontal" /></Button
-					>
+					<Button {...props} variant="ghost" size="icon-sm" class="max-w-[44px]" aria-label="More">
+						<ThemeIcon role="more-horizontal" />
+					</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end">
-				<DropdownMenu.Item onSelect={() => (renaming = true)}
-					><ThemeIcon role="edit" />Rename</DropdownMenu.Item
-				>
-				<DropdownMenu.Item onSelect={() => draft.duplicate()}
-					><ThemeIcon role="copy" />Duplicate</DropdownMenu.Item
-				>
-				<DropdownMenu.Item onSelect={copyCss}
-					><ThemeIcon role="code" />Copy CSS variables</DropdownMenu.Item
-				>
+				<DropdownMenu.Item onSelect={() => (renaming = true)}>
+					<ThemeIcon role="edit" />Rename
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => draft.duplicate()}>
+					<ThemeIcon role="copy" />Duplicate
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={copyCss}>
+					<ThemeIcon role="code" />Copy CSS variables
+				</DropdownMenu.Item>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item
 					disabled={!draft.changed}
 					reason="Nothing has changed yet"
-					onSelect={() => draft.startOver()}
-					><ThemeIcon role="history" />Start over</DropdownMenu.Item
+					onSelect={startOver}
 				>
+					<ThemeIcon role="history" />Start over
+				</DropdownMenu.Item>
 				<DropdownMenu.Item
 					variant="destructive"
 					disabled={draft.all.length < 2}
 					reason="This is your only theme"
-					onSelect={remove}><ThemeIcon role="delete" />Delete</DropdownMenu.Item
+					onSelect={remove}
 				>
+					<ThemeIcon role="delete" />Delete
+				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</div>
@@ -136,13 +154,15 @@
 </div>
 
 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-	{#if panel.tab === 'basics'}<Basics />{:else}<Details />{/if}
+	{#key `${draft.key}:${resets}`}
+		{#if panel.tab === 'basics'}<Basics />{:else}<Details />{/if}
+	{/key}
 </div>
 
 <div class="shrink-0 border-t border-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-	<Button class="w-full" onclick={() => (using = true)}
-		>{draft.home ? 'Save to OpenPost' : 'Use in OpenPost'}</Button
-	>
+	<Button class="w-full" multiline onclick={() => (using = true)}>
+		{draft.home ? 'Save to OpenPost' : 'Use in OpenPost'}
+	</Button>
 </div>
 
 <UseTheme bind:open={using} />

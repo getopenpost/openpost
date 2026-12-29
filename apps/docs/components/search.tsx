@@ -38,6 +38,7 @@ const popularResults: SearchResult[] = popularPages.map(({ url, title }) => ({
 
 export default function Search(props: SharedProps) {
   const [tag, setTag] = useState<string>();
+  const returnFocus = useRef<HTMLElement | null>(null);
   const client = useMemo(() => {
     // Search deep, so a guide that mentions the subject once can still be
     // ranked, and leave the words that carry no meaning out of the lookup.
@@ -56,26 +57,56 @@ export default function Search(props: SharedProps) {
   });
   const lastMeasured = useRef<string | null>(null);
   useEffect(() => {
-    if (!search.trim() || query.isLoading || !Array.isArray(query.data)) return;
+    if (!search.trim() || query.isLoading || query.error || !Array.isArray(query.data)) return;
     const key = `${tag ?? ""}\u0000${search}`;
     if (lastMeasured.current === key) return;
     lastMeasured.current = key;
     captureTelemetryEvent("docs search used", {
       result_count: query.data.length,
     });
-  }, [search, tag, query.isLoading, query.data]);
+  }, [search, tag, query.isLoading, query.error, query.data]);
   const results = useMemo(
     () =>
-      Array.isArray(query.data)
+      !query.isLoading && !query.error && Array.isArray(query.data)
         ? rankSearchResults(query.data as SearchResult[], search, tag)
-        : query.data,
-    [query.data, search, tag],
+        : null,
+    [query.data, query.isLoading, query.error, search, tag],
   );
   const showPopular = !search.trim();
   return (
-    <SearchDialog {...props} search={search} onSearchChange={setSearch} isLoading={query.isLoading}>
-      <SearchDialogOverlay />
-      <SearchDialogContent className="docs-search-dialog">
+    <SearchDialog
+      {...props}
+      search={search}
+      onSearchChange={setSearch}
+      onSelect={() => {
+        returnFocus.current = null;
+      }}
+      isLoading={query.isLoading}
+      error={query.isLoading || showPopular ? undefined : query.error}
+    >
+      <SearchDialogOverlay className="docs-search-overlay" />
+      <SearchDialogContent
+        className="docs-search-dialog"
+        onOpenAutoFocus={() => {
+          // A quick reopen can precede Radix restoring focus to the original trigger.
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active !== document.body)
+            returnFocus.current = active;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (document.activeElement === document.body) {
+            returnFocus.current?.focus({ preventScroll: true });
+            returnFocus.current = null;
+          }
+        }}
+        onKeyDown={(event) => {
+          // Fumadocs selects the active result on window keydown. Let buttons
+          // and links receive their native Enter action instead.
+          if (event.key === "Enter" && (event.target as Element).closest("a, button"))
+            event.stopPropagation();
+        }}
+      >
         <SearchDialogHeader>
           <SearchDialogInput placeholder="Search OpenPost docs..." />
           <SearchDialogClose />
@@ -98,7 +129,7 @@ export default function Search(props: SharedProps) {
         </TagsList>
         {showPopular && <p className="docs-search-hint">Popular pages</p>}
         <SearchDialogList
-          items={showPopular ? popularResults : results !== "empty" ? (results ?? null) : null}
+          items={showPopular ? popularResults : results}
           Empty={() => (
             <div role="status" className="docs-search-empty">
               <p>No results for “{search.trim()}”.</p>

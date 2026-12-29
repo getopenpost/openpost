@@ -26,7 +26,7 @@
 </svelte:head>
 
 {#snippet controls()}
-	<div class="hidden gap-1 md:flex" role="group" aria-label="Preview width">
+	<div class="hidden gap-1 md:@min-[16rem]:flex" role="group" aria-label="Preview width">
 		{#each widths as { id, name, Icon } (id)}
 			<Tip label={name}>
 				{#snippet trigger(props)}
@@ -37,8 +37,10 @@
 						class="aria-pressed:bg-muted aria-pressed:text-foreground"
 						aria-label={name}
 						aria-pressed={width === id}
-						onclick={() => (width = id)}><Icon /></Button
+						onclick={() => (width = id)}
 					>
+						<Icon />
+					</Button>
 				{/snippet}
 			</Tip>
 		{/each}

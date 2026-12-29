@@ -4,10 +4,6 @@ description: Find the architecture, setup, API, frontend, backend, testing, cont
 
 # Developer Docs
 
-Use these docs when you are changing OpenPost itself: backend routes, platform adapters, frontend components, generated clients, MCP tools, billing infrastructure, database migrations, tests, or release behavior.
-
-Developer docs are separate from user-facing docs and self-hosting docs. They can assume repository access, local toolchains, and willingness to run checks.
-
 ## Start here
 
 - [Development Setup](setup.md) gets the repo, frontend, backend, and docs running locally.
@@ -19,7 +15,7 @@ Developer docs are separate from user-facing docs and self-hosting docs. They ca
 ## Backend and API
 
 - [Backend](backend.md) covers Go backend conventions.
-- [API Reference](api-reference.md) renders the generated OpenAPI spec.
+- [API Reference](api-reference.md) links to the operation pages and OpenAPI contract.
 - [API Tokens](api-tokens.md) documents one-time secrets, expiry, scopes, workspace boundaries, and revocation.
 - [Roles and Permissions](roles-and-permissions.md) is the capability matrix for organization and workspace roles and where each is enforced.
 - [External Applications](external-applications.md) documents delegated OAuth, workspace and account consent, rotating credentials, and signed webhooks.

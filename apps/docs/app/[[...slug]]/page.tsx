@@ -59,7 +59,8 @@ export default async function Page({ params }: Props) {
 
   const isHome = page.url === "/";
   const help = documentationHelp(page.url);
-  const markdownUrl = docsPath(markdownFile(page.path));
+  // Fumadocs adds the base path to its link. The copy button fetches the URL directly.
+  const markdownPath = `/${markdownFile(page.path)}`;
 
   return (
     <DocsPage
@@ -94,10 +95,12 @@ export default async function Page({ params }: Props) {
           <DocsDescription>{page.data.description}</DocsDescription>
           {!page.data._openapi && (
             <div className="page-actions">
-              <MarkdownCopyButton markdownUrl={markdownUrl}>Copy page</MarkdownCopyButton>
+              <MarkdownCopyButton markdownUrl={docsPath(markdownPath)}>
+                Copy page
+              </MarkdownCopyButton>
               <PageOptions
                 aria-label="Open page options"
-                markdownUrl={markdownUrl}
+                markdownUrl={markdownPath}
                 githubUrl={`https://github.com/getopenpost/openpost/edit/main/apps/docs/content/docs/${page.path}`}
               >
                 Ask AI

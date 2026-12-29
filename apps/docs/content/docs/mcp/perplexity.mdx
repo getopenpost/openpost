@@ -6,38 +6,27 @@ icon: perplexity
 
 <BeforeYouStart>
 
-- A Perplexity account with custom remote connectors enabled (an organization administrator may control which connectors you can add)
-- An OpenPost account with access to the workspace you want to use
+- A Perplexity account with [custom remote connectors](https://www.perplexity.ai/changelog/what-we-shipped---march-13-2026) enabled
 
 </BeforeYouStart>
 
 ## Add the remote connector
 
 <Steps>
-  <Step title="Open the connector settings.">
-    Open **Account Settings > Connectors**.
+  <Step title="Open Account Settings → Connectors.">
+    Choose **Custom connector**, then **Remote**. Name it `OpenPost` and enter
+    `https://app.openpo.st/mcp`.
   </Step>
-  <Step title="Add a remote connector.">
-    Add a **Custom connector** and choose **Remote**. Name it `OpenPost` and enter `https://app.openpo.st/mcp`.
+  <Step title="Select OAuth and sign in to OpenPost.">
+    Choose [read-only or full access](/mcp/mcp-guide#choose-a-scope).
   </Step>
-  <Step title="Sign in with OAuth.">
-    Select OAuth and complete the OpenPost sign-in. Choose read-only access for reviews or full access for changes.
-  </Step>
-  <Step title="Check the connection.">
-    Enable the connector for your conversation or Computer workflow. Ask, "List my OpenPost workspaces," then request the schedule for a named workspace without changing anything.
+  <Step title="Enable OpenPost for this conversation or Computer workflow.">
+    Ask for your workspace's schedule.
   </Step>
 </Steps>
 
-If your connector configuration uses a bearer header instead, create a developer token with `mcp:read` or `mcp:full` under **Settings → You → Developer access** and enter it in the connector's authentication settings, not in a conversation.
+For a bearer header, create a `mcp:read` or `mcp:full` token in **Settings → You → Developer access**. Enter it only in the connector's authentication settings. Never paste it into chat.
 
 ## If it does not connect
 
-**The custom connector option is missing.** Check that your account exposes custom remote connectors.
-
-**The tools are not available in a chat.** Enable the connector for this conversation.
-
-**Authorization expired.** Reconnect the connector.
-
-**A self-hosted server does not respond.** It needs a publicly reachable HTTPS URL. Perplexity's cloud cannot reach your laptop's `localhost`.
-
-See [Perplexity's remote connector announcement](https://www.perplexity.ai/changelog/what-we-shipped---march-13-2026).
+Ask your administrator to allow custom connectors if the option is missing. Reconnect if access expires. Self-hosted instances need public HTTPS because Perplexity cannot reach your laptop's `localhost`.

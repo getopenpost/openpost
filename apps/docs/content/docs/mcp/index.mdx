@@ -8,21 +8,20 @@ full: true
 <BeforeYouStart>
 
 - An OpenPost workspace
-- An assistant that supports MCP, or a terminal for the CLI
+- An MCP client or a terminal for the CLI
 
 </BeforeYouStart>
 
 ## Connect in three steps
 
 <Steps>
-  <Step title="Open the setup guide for your assistant below." />
-  <Step title="Sign in and choose what it may do.">
-    For MCP, request `mcp:read` to review schedules. OAuth defaults to `mcp:full` if you omit the
-    scope. Full access also allows edits, drafts, and publishing within your permissions.
+  <Step title="Choose your assistant below and follow its setup guide." />
+  <Step title="Choose a workspace and permissions.">
+    Request `mcp:read` for reviews. OAuth defaults to `mcp:full` if you omit the scope. Full access
+    allows drafting, scheduling and publishing within your permissions.
   </Step>
-  <Step title="Check the connection.">
-    Ask the assistant to list your workspaces and review one schedule without changes. If you grant
-    write access, ask for an unpublished draft and check it in OpenPost before scheduling.
+  <Step title="Ask the assistant to list your workspaces.">
+    Pick one and compare its schedule with OpenPost. Test writes with an unpublished draft.
   </Step>
 </Steps>
 
@@ -84,16 +83,18 @@ full: true
   <FeatureTile href="/mcp/hermes" mark="/docs/clients/hermes.png" title="Hermes Agent" />
 </FeatureTiles>
 
-- On Hosted, use `https://app.openpo.st/mcp` for everyday tools plus on-demand search. Add `?tools=all` to list every tool directly, `?tools=video,publishing` to add specific groups, or use `https://app.openpo.st/mcp/code` for the compact routing tools only.
-- You can pick the tool groups and copy the matching address or bridge command under **Settings > You > Developer access**.
-- For a [self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance), use your public HTTPS origin or the local bridge for a private instance. Cloud connectors cannot reach `localhost` or a private network address.
-
 ## Choose a connection
 
-| Connection                    | You need                               | Use it for                                   |
-| ----------------------------- | -------------------------------------- | -------------------------------------------- |
-| [MCP](/mcp/mcp-guide)         | Remote HTTP MCP or a local MCP command | OpenPost tools inside a conversation         |
-| [OpenPost skill](/mcp/skills) | Agent Skills and terminal access       | OpenPost instructions for a coding assistant |
-| [CLI](/automate/cli)          | Terminal access                        | Scripts, CI, and exact command sequences     |
+| Connection                    | Requirements                       | Use                              |
+| ----------------------------- | ---------------------------------- | -------------------------------- |
+| [MCP](/mcp/mcp-guide)         | Remote HTTP or a local MCP command | Use OpenPost tools in chat       |
+| [OpenPost skill](/mcp/skills) | Agent Skills and a terminal        | Teach a coding assistant the CLI |
+| [CLI](/automate/cli)          | A terminal                         | Scripts and CI jobs              |
 
-The skill teaches a coding assistant to use the CLI. Skip it when MCP already works. Building an application instead? Use the [SDK](/automate/sdk) or the [HTTP API](/automate/api).
+In **Settings > You > Developer access**, choose tool groups and copy the URL or bridge command.
+
+- `https://app.openpo.st/mcp` lists everyday tools and supports search. Append `?tools=video,publishing` for specific groups or `?tools=all` for every tool.
+- `https://app.openpo.st/mcp/code` lists only compact tools.
+- For a [self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance), use public HTTPS or a local bridge. Cloud connectors cannot reach `localhost` or private addresses.
+
+For applications, use the [SDK](/automate/sdk) or [HTTP API](/automate/api).

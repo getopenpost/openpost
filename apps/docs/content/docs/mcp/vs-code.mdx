@@ -6,20 +6,19 @@ icon: vscode
 
 <BeforeYouStart>
 
-- VS Code with Copilot agent chat available
-- An OpenPost account with access to the workspace you want to use
+- VS Code with Copilot agent chat
 
 </BeforeYouStart>
 
 ## Add the server
 
 <Steps>
-  <Step title="Add an HTTP server.">
-    Open the Command Palette and run **MCP: Add Server**. Choose **HTTP**, enter `https://app.openpo.st/mcp`, and name the server `openpost`. Choose user configuration to use it across projects, or workspace configuration for this project.
+  <Step title="Run MCP: Add Server in the Command Palette.">
+    Select **HTTP**, enter `https://app.openpo.st/mcp` and name the server `openpost`. Choose user configuration for all projects or workspace configuration for this one.
   </Step>
-  <Step title="Review the configuration.">
+  <Step title="Check the workspace configuration.">
 
-A workspace `.vscode/mcp.json` looks like this:
+In `.vscode/mcp.json`, put `openpost` under `servers`. VS Code does not use `mcpServers`.
 
 ```json
 {
@@ -32,21 +31,12 @@ A workspace `.vscode/mcp.json` looks like this:
 }
 ```
 
-The top-level key is `servers`, not `mcpServers`.
-
   </Step>
-  <Step title="Start the server and sign in.">
-    Start the server from its configuration and complete the OpenPost sign-in. Select read-only access for a first connection.
-  </Step>
-  <Step title="Check the connection.">
-    In agent chat, enable the OpenPost tools and ask, "List my OpenPost workspaces."
+  <Step title="Start the server from its configuration and sign in.">
+    Choose [read-only access](/mcp/mcp-guide#choose-a-scope) for a first test. Enable OpenPost in [GitHub Copilot](/mcp/github-copilot) agent chat and ask for your workspaces.
   </Step>
 </Steps>
 
 ## If it does not connect
 
-**Tools are missing.** Use **MCP: List Servers** to inspect the server status and output. Check that the current chat has the tools enabled.
-
-**Authorization expired.** Sign in again.
-
-Using Copilot chat? See [GitHub Copilot](/mcp/github-copilot). See [VS Code MCP setup](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
+Run **MCP: List Servers** to inspect [server status and output](https://code.visualstudio.com/docs/agent-customization/mcp-servers). Sign in again if access expired, then check the current chat's enabled tools.

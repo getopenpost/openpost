@@ -4,7 +4,7 @@ description: Add steps, branch paths, and save drafts on the workflow canvas.
 icon: Blocks
 ---
 
-Open a workflow and select a node to configure it. Changes save automatically; **Saved** confirms it. Resolve any edit conflict before continuing.
+**Saved** confirms autosave. Resolve edit conflicts before continuing.
 
 <Screenshot
   src="/docs/assets/screenshots/workflows-node-light.webp"
@@ -15,55 +15,53 @@ Open a workflow and select a node to configure it. Changes save automatically; *
 
 ## Add and arrange steps
 
-- Select **Add step**, a node's plus button, or drag its output dot to empty space.
-- Select **Recipes** to insert connected steps, such as AI writing with review or review with scheduling. You can edit each inserted step.
-- Select **Organize** to tidy the canvas without changing execution order.
-- Right-click a node, or focus it and press Shift+F10, to configure, duplicate, delete, or add a step after it.
-- Rename a step at the top of its settings.
+- Choose **Add step**, click a node's plus or drag its output dot into empty space.
+- **Recipes** adds editable, connected steps for AI drafting with review or scheduling after review.
+- **Organize** rearranges the canvas without changing execution order.
+- Right-click a node or press Shift+F10 on it to configure, duplicate, delete or insert after it.
+- Rename steps at the top of their settings.
 
 ## Work on a step
 
-Select a step to open it. Press Esc to go back to the canvas.
+Select a step to configure it. Esc returns to the canvas.
 
-- **Input** lists the values from the trigger and earlier steps. [Press or drag a value](/workflows/variables) to use it in a setting.
-- The settings are in the middle. **Preview with current data** shows the text with its values filled in.
-- **Output** shows what the step gave, when it ran, and how long it took.
+- **Input** shows trigger data and earlier outputs. [Press or drag a value](/workflows/variables) into a setting.
+- In the middle, **Preview with current data** fills in variables.
+- **Output** shows results, timestamps and duration.
 
-Select **Test this step** to run only that step. Steps that change posts, wait, or read metrics have **Run preview** instead, which runs the whole workflow with sample outputs. Each step keeps its last result, so test steps in order to fill the next step's input.
+The top bar links adjacent steps and branch paths. Empty paths show **Add step**.
 
-The bar at the top shows the steps before and after. Select one to move to it. A branch shows a path for each choice, and **Add step** where a path has no next step.
+Drag dividers to resize panes. Narrow windows combine input and output. On phones, switch between **Input**, **Settings** and **Output**.
 
-Drag the lines between the panes to resize them. In a narrow window, input and output share one pane. On a phone, switch between **Input**, **Settings**, and **Output**.
+Set examples in the trigger or **Test data**. Admins can run one step with **Test this step**. Test in order to reuse saved results as inputs. For post changes, waits and metrics, **Run preview** simulates the workflow with sample outputs.
 
-To change the example the workflow is tested with, open the trigger or select **Test data** on the canvas.
-
-Publish again to apply draft changes to future automatic runs. Existing runs keep the definition they started with.
+**Publish changes** updates future automatic runs. Existing runs keep their original steps.
 
 ## Measure clicks
 
-Use **Create tracked link** for a short address. Insert the step's `short_url` output into the post text. **Add UTM tags** adds campaign parameters without shortening the URL.
+Insert `short_url` from **Create tracked link** into the post. **Add UTM tags** adds campaign parameters without shortening URLs.
 
-Use **Read link clicks** with a link ID for that address or leave both IDs empty for workspace totals. Use a post ID for links [tracked in the composer](/guides/tracked-links). Check the `partial` output before branching on a click count.
+For **Read link clicks**, supply a link ID, a post ID for [links tracked in the composer](/guides/tracked-links), or neither for workspace totals. Check `partial` before branching on clicks.
 
 ## Branches
 
-Conditions and AI decisions choose a Yes or No path, then continue with the following step. A step can use source data and earlier outputs on its own path. Missing data fails the step.
+Conditions and AI decisions take **Yes** or **No**, then continue. Steps use source data and earlier outputs on their path. Missing data fails the step.
 
-Text equality is exact. Number and boolean comparisons accept values such as `10` and `true`. **Contains** ignores case. Numeric comparisons require finite numbers.
+Text equality is exact. **Contains text** ignores case. Comparisons accept finite numbers like `10` and booleans like `true`.
 
 ## Keyboard shortcuts
 
-| Action                   | Shortcut               |
-| ------------------------ | ---------------------- |
-| Open a focused node      | Enter                  |
-| Test the open step       | Ctrl+Enter             |
-| Go to the step before    | Alt+Left               |
-| Go to the step after     | Alt+Right              |
-| Close the open step      | Esc                    |
-| Undo                     | Ctrl+Z                 |
-| Redo                     | Ctrl+Shift+Z or Ctrl+Y |
-| Save                     | Ctrl+S                 |
-| Duplicate a focused node | Ctrl+D                 |
-| Delete a focused node    | Delete or Backspace    |
+| Action                 | Shortcut               |
+| ---------------------- | ---------------------- |
+| Open focused node      | Enter                  |
+| Test open step         | Ctrl+Enter             |
+| Previous step          | Alt+Left               |
+| Next step              | Alt+Right              |
+| Close step             | Esc                    |
+| Undo                   | Ctrl+Z                 |
+| Redo                   | Ctrl+Shift+Z or Ctrl+Y |
+| Save                   | Ctrl+S                 |
+| Duplicate focused node | Ctrl+D                 |
+| Delete focused node    | Delete or Backspace    |
 
-On macOS, use Command instead of Ctrl and Option instead of Alt. Inside a text field, undo and redo affect that field, and on macOS Option with an arrow key moves the cursor by a word.
+On macOS, use Command for Ctrl and Option for Alt. In text fields, undo and redo affect only that field. Option+Arrow moves by word on macOS.

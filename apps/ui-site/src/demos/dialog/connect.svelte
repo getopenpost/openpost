@@ -14,8 +14,18 @@
 	function connect(event: SubmitEvent) {
 		event.preventDefault();
 		busy = true;
-		setTimeout(() => (open = busy = false), 1800);
 	}
+
+	$effect(() => {
+		if (!open) {
+			busy = false;
+			password = '';
+			return;
+		}
+		if (!busy) return;
+		const timer = setTimeout(() => (open = false), 1800);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <Dialog.Root bind:open>
@@ -29,7 +39,7 @@
 		<ConnectStage platform="bluesky" progress={filled} {busy} />
 		<Dialog.Header>
 			<Dialog.Title>Connect Bluesky</Dialog.Title>
-			<Dialog.Description>Use an app password, not your main one.</Dialog.Description>
+			<Dialog.Description>Try a sample handle and password. Nothing is sent.</Dialog.Description>
 		</Dialog.Header>
 		<form class="grid gap-4" onsubmit={connect}>
 			<div class="grid gap-2">

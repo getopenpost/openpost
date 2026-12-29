@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import ExamplePage from '#lib/frame/example-page.svelte';
 	import { appPage } from '#lib/frame/pages.ts';
+
+	const load = appPage('/')!;
 </script>
 
-<!-- The site says which page to open. Only the app's own `/` stays on this route, as both have an empty path. -->
-{#if page.url.pathname === '/'}
-	{#await appPage('/')?.() then module}
-		{#if module}<module.default />{/if}
-	{/await}
-{/if}
+<!-- The frame first waits for the site to name the page. -->
+{#if page.url.pathname === '/'}<ExamplePage {load} />{/if}

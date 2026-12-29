@@ -87,3 +87,17 @@ test("cards and callouts are indexed as words, not as component source", () => {
     "Run `openpost post list` when a < b",
   );
 });
+
+test("show the heading that earned the page its rank", () => {
+  const title = page("/guides/posts", "Publish a post");
+  const heading = {
+    ...text("/guides/posts#scheduled", "Schedule posts"),
+    type: "heading" as const,
+  };
+  expect(
+    rankSearchResults(
+      [title, text("/guides/posts#edit", "Edit a draft"), heading],
+      "schedule posts",
+    ),
+  ).toEqual([title, heading]);
+});

@@ -4,15 +4,13 @@ description: Deploy OpenPost as a Dokploy Compose service, route your domain to 
 icon: dokploy
 ---
 
-Dokploy runs OpenPost from the supplied [`deploy/dokploy/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/dokploy/docker-compose.yml) as a Compose service. The image supports x86_64 and ARM64 servers.
-
 ## What you need
 
 <BeforeYouStart>
 
-- A Dokploy server and project
+- A Dokploy project on an x86_64 or ARM64 server
 - A domain pointed at the server, such as `post.example.com`
-- Two independent [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
+- Two [deployment secrets](/self-hosting/configuration#deployment-secrets). Run `openssl rand -base64 32` twice.
 
 </BeforeYouStart>
 
@@ -20,12 +18,9 @@ Dokploy runs OpenPost from the supplied [`deploy/dokploy/docker-compose.yml`](ht
 
 <Steps>
   <Step title="Create a Compose service.">
-    In Dokploy, create a **Compose** service.
-  </Step>
-  <Step title="Paste the Compose file.">
     Paste [`deploy/dokploy/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/dokploy/docker-compose.yml) into the Compose definition.
   </Step>
-  <Step title="Add the environment variables.">
+  <Step title="Set the service environment variables.">
 
 ```dotenv
 OPENPOST_APP_URL=https://post.example.com
@@ -34,47 +29,32 @@ OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 OPENPOST_TRUSTED_PROXY_CIDRS=YOUR_PROXY_ADDRESS/32
 ```
 
-Replace `post.example.com` with your domain. See [public addresses](/self-hosting/configuration#public-addresses).
+Use your [public domain](/self-hosting/configuration#public-addresses) in place of `post.example.com`. Run `docker network inspect dokploy-network` to find the `dokploy-traefik` address on `dokploy-network`. Enter it in `OPENPOST_TRUSTED_PROXY_CIDRS` to [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
 
-Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the address of Dokploy's proxy, the `dokploy-traefik` container, on the `dokploy-network` network. `docker network inspect dokploy-network` shows it. Without it OpenPost sees plain `http` and rejects browser writes. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
+The `openpost_data` volume stores PostgreSQL 17 and media. For [external PostgreSQL](/self-hosting#use-your-own-postgresql), set `OPENPOST_DATABASE_URL` in Dokploy.
 
   </Step>
-  <Step title="Add the domain.">
-    Add your domain, pointing at port `8080`.
-  </Step>
-  <Step title="Deploy.">
-    The service stores its bundled PostgreSQL 17 and media in the `openpost_data` volume. To use a separate PostgreSQL 17 database instead, set `OPENPOST_DATABASE_URL` in Dokploy's environment variables. See [use your own PostgreSQL](/self-hosting#use-your-own-postgresql).
+  <Step title="Add your domain.">
+    Point it at port `8080` and deploy.
   </Step>
 </Steps>
-
-<Callout type="warning" title="Keep both secrets">
-  Back up `OPENPOST_ENCRYPTION_KEY` and `OPENPOST_JWT_SECRET` outside Dokploy. Without the
-  encryption key, connected accounts cannot be read after a restore.
-</Callout>
 
 ## Check your installation
 
-<Steps>
-  <Step title="Check readiness.">
-    Run `curl -fsS https://post.example.com/api/v1/ready`. Expect `"status":"ready"` and
-    `"database":"ok"`. If it fails, read the service logs.
-  </Step>
-  <Step title="Create the first account.">
-    Open the app and register. It becomes the instance administrator. Public signup closes after the
-    first account.
-  </Step>
-</Steps>
+Run `curl -fsS https://post.example.com/api/v1/ready`. Expect `"status":"ready"` and `"database":"ok"`. On failure, check the service logs.
+
+Register in OpenPost. The first account becomes administrator and public signup closes.
 
 <details>
 <summary>Sign-in is rejected behind Dokploy's proxy</summary>
 
-OpenPost ignores forwarded schemes until it trusts the proxy that sends them, so a browser write can fail with `cross-site session request rejected`. Check that `OPENPOST_TRUSTED_PROXY_CIDRS` contains the address Dokploy's proxy connects from, then redeploy. The proxy container's address can change when it is recreated; trust the whole network only when it holds nothing but the proxy and OpenPost. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
+A recreated `dokploy-traefik` container may have a new address. If OpenPost sees `http` and reports `cross-site session request rejected`, [check the proxy address](/self-hosting/reverse-proxy#trust-the-proxy), update `OPENPOST_TRUSTED_PROXY_CIDRS` and redeploy. Trust the entire network only if it contains just the proxy and OpenPost.
 
 </details>
 
 ## Upgrade and back up
 
-Pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) before production use. Back up the `openpost_data` volume and your environment settings before you change the tag and redeploy. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores. A rollback can need the database backup that matches the previous image.
+Pin a [release tag](https://github.com/getopenpost/openpost/releases) in the [Compose file](https://github.com/getopenpost/openpost/blob/main/deploy/dokploy/docker-compose.yml) before production use. [Back up](/self-hosting/maintenance) `openpost_data` and the service environment outside Dokploy before changing tags and redeploying. Keep both secrets to restore connected accounts.
 
 <WhatsNext>
   <Card

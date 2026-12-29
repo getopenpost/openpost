@@ -63,8 +63,10 @@
 										{...props}
 										href={link.href}
 										aria-current={page.url.pathname === link.href ? 'page' : undefined}
-										onclick={() => sidebar.setOpenMobile(false)}>{link.name}</a
+										onclick={() => sidebar.setOpenMobile(false)}
 									>
+										{link.name}
+									</a>
 								{/snippet}
 							</Sidebar.MenuButton>
 						</Sidebar.MenuItem>
@@ -73,6 +75,8 @@
 			</Sidebar.GroupContent>
 		</Sidebar.Group>
 	{:else}
-		<p class="px-4 text-sm text-muted-foreground">Nothing is called “{query.trim()}”.</p>
+		<p role="status" class="px-4 text-sm wrap-anywhere text-muted-foreground">
+			No matches for “<bdi>{query.trim()}</bdi>”.
+		</p>
 	{/each}
 </Sidebar.Content>

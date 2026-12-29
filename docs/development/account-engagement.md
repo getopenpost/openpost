@@ -36,12 +36,12 @@ independently of review update timestamps, after listing pages, at most two
 reviews per job. Read reconciliation can record an accepted write after the
 initiating actor loses edit permission; fresh writes still require permission.
 
-Migrations 171 and 172 preserve existing comment foreign keys and dependent receipts.
-Native object identities deduplicate Bluesky comments and mention notifications
-without replacing existing item IDs or opaque reply references.
-PostgreSQL drops the Rendition non-null constraint.
-Migration 173 adds a stable job lease generation. Acquiring a job increments it;
-heartbeats update only the liveness timestamp. Provider fences and local review
-commits compare the acquisition generation, including when retry counters reset.
-Both fresh chains and upgrades are covered by migration tests; PostgreSQL tests
-use `OPENPOST_TEST_POSTGRES_URL` with an isolated schema.
+The [v7 schema](backend.md#schema-and-upgrades) added account activity and native
+identity in migrations 171 and 172. A Rendition is optional. Native identities
+deduplicate Bluesky comments and mention notifications while preserving item IDs,
+opaque reply references, comment foreign keys and receipts.
+
+The job lease generation (v7 migration 173) increments on acquisition.
+Heartbeats update only the liveness timestamp. Provider fences and local review
+commits compare the acquisition generation, even when retry counters reset.
+[PostgreSQL tests](testing.md) use an isolated database per test.

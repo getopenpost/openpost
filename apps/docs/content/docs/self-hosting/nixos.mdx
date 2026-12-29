@@ -4,28 +4,23 @@ description: Run OpenPost on NixOS as a Podman service from the maintained modul
 icon: nixos
 ---
 
-The maintained NixOS module runs OpenPost as a Podman container, stores its bundled PostgreSQL and media under `/var/lib/openpost/data`, and mounts secrets from sops-nix. It publishes the app on `127.0.0.1:8090`, so you bring your own reverse proxy. The image supports `linux/amd64` and `linux/arm64`, and Podman selects the native one.
-
 ## What you need
 
 <BeforeYouStart>
 
-- NixOS with Podman and [sops-nix](https://github.com/Mic92/sops-nix) set up
-- A domain for the public address. The module derives the public and media URLs from it.
-- A [reverse proxy](/self-hosting/reverse-proxy) you manage
-- A release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases)
+- NixOS with [sops-nix](https://github.com/Mic92/sops-nix) and Podman. Podman selects `linux/amd64` or `linux/arm64` automatically.
+- A domain for the public and media URLs and a [reverse proxy](/self-hosting/reverse-proxy)
+- A [release tag](https://github.com/getopenpost/openpost/releases)
 
 </BeforeYouStart>
 
 ## Configure the module
 
 <Steps>
-  <Step title="Import the module.">
-    Add the [module source](https://github.com/rodrgds/nix-config/blob/main/modules/services/openpost/default.nix) and its adjacent [`runtime-contract.json`](https://github.com/rodrgds/nix-config/blob/main/modules/services/openpost/runtime-contract.json) to your NixOS configuration. The [generated module reference](https://github.com/getopenpost/openpost/blob/main/docs/reference/nix-module.md) contains the complete source.
+  <Step title="Import the module into your NixOS configuration.">
+    Keep [the module](https://github.com/rodrgds/nix-config/blob/main/modules/services/openpost/default.nix) and [`runtime-contract.json`](https://github.com/rodrgds/nix-config/blob/main/modules/services/openpost/runtime-contract.json) together. See the [full module source](https://github.com/getopenpost/openpost/blob/main/docs/reference/nix-module.md).
   </Step>
-  <Step title="Enable it.">
-
-Set your domain, timezone and a pinned image:
+  <Step title="Set your domain, timezone and image tag.">
 
 ```nix
 vps.openpost = {
@@ -37,42 +32,26 @@ vps.openpost = {
 };
 ```
 
-Replace `RELEASE_TAG` with the version you intend to run. `extraEnvironment`, `extraEnvironmentFiles` and `extraOptions` cover settings the module does not declare.
+Replace `RELEASE_TAG` with your version. Use `extraEnvironment`, `extraEnvironmentFiles` or `extraOptions` for additional [configuration](/self-hosting/configuration).
 
   </Step>
-  <Step title="Add the secrets.">
-    Define the sops secrets the module declares, starting with `openpost_jwt_secret` and `openpost_encryption_key`. The module writes each as a `0400` file under `/run/secrets/openpost_*` and passes the matching `*_FILE` setting to the container. Keep provider, AI, email and storage credentials in the same boundary.
+  <Step title="Define the module's secrets in sops-nix.">
+    Start with `openpost_jwt_secret` and `openpost_encryption_key`. Keep provider, AI, email and storage credentials in sops too. The module mounts `0400` files under `/run/secrets/openpost_*` and sets the matching `*_FILE` variables.
   </Step>
-  <Step title="Switch.">
-    Run your normal NixOS switch.
-  </Step>
+  <Step title="Apply your NixOS configuration with your usual switch command." />
 </Steps>
-
-<Callout type="warning" title="Keep both secrets">
-  Back up the sops source for `openpost_encryption_key` and `openpost_jwt_secret`. Without the
-  encryption key, connected accounts cannot be read after a restore.
-</Callout>
 
 ## Check your installation
 
-<Steps>
-  <Step title="Point the proxy at OpenPost.">
-    Send your domain to `127.0.0.1:8090` and keep the original host and scheme. If sign-in is
-    rejected, set `OPENPOST_TRUSTED_PROXY_CIDRS` through `extraEnvironment` to the address the proxy
-    connects from. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
-  </Step>
-  <Step title="Check readiness.">
-    Run `curl -fsS https://post.example.com/api/v1/ready` after each switch. Expect
-    `"status":"ready"` and `"database":"ok"`.
-  </Step>
-  <Step title="Create the first account.">
-    Open the app and register. It becomes the instance administrator.
-  </Step>
-</Steps>
+Point the proxy at `127.0.0.1:8090` and preserve the original host and scheme. If sign-in fails, [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy) by setting `OPENPOST_TRUSTED_PROXY_CIDRS` to its address in `extraEnvironment`.
+
+After each switch, run `curl -fsS https://post.example.com/api/v1/ready`. Expect `"status":"ready"` and `"database":"ok"`. On first install, register the administrator account.
 
 ## Upgrade and back up
 
-Stop the container, back up `/var/lib/openpost/data` with the encrypted sops source and record the image tag. The bundled PostgreSQL is only consistent on disk when it is not running. Keep backups private and off the host. To upgrade, change the image tag and run your normal switch. A rollback may also need the data backup made for the previous version. The [maintenance guide](/self-hosting/maintenance) has the details.
+Stop the Podman container before copying PostgreSQL and media from `/var/lib/openpost/data`. Keep a private [backup](/self-hosting/maintenance) off the host with the encrypted sops source and image tag. Losing the encryption key makes connected accounts unreadable.
+
+Change the image tag and switch. Rollback may require the matching data backup.
 
 <WhatsNext>
   <Card

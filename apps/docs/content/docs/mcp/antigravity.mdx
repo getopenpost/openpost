@@ -6,24 +6,20 @@ icon: antigravity
 
 <BeforeYouStart>
 
-- Antigravity installed
-- An OpenPost account with access to the workspace you want to use
-- The `openpost-mcp` bridge installed and signed in with the `local` profile, for Hosted or a self-hosted instance your computer can reach
+- Antigravity installed on a computer that can reach OpenPost
 
 </BeforeYouStart>
-
-The bridge avoids remote-authentication differences between Antigravity surfaces.
 
 ## Add the bridge
 
 <Steps>
-  <Step title="Install and authenticate.">
-    Follow [the local bridge setup](/mcp/mcp-guide#connect-a-self-hosted-instance) to install `openpost-mcp` and sign in with the `local` profile. Use your Hosted or self-hosted origin during login.
+  <Step title="Set up the local bridge.">
+    [Install `openpost-mcp`](/mcp/mcp-guide#connect-a-self-hosted-instance) and sign in to Hosted or your own instance with the `local` profile.
   </Step>
   <Step title="Open the MCP configuration.">
-    Open **Settings > Customizations > Open MCP Config**, or **MCP Servers > Manage > View raw config** in the IDE.
+    Choose **Settings > Customizations > Open MCP Config** or, in the IDE, **MCP Servers > Manage > View raw config**.
   </Step>
-  <Step title="Merge the bridge entry.">
+  <Step title="Add OpenPost to the configuration.">
 
 ```json
 {
@@ -36,18 +32,14 @@ The bridge avoids remote-authentication differences between Antigravity surfaces
 }
 ```
 
-Save and refresh the MCP servers, or restart the app.
-
   </Step>
-  <Step title="Check the connection.">
-    Ask, "List my OpenPost workspaces," then name one and request its schedule without making changes.
+  <Step title="Save and refresh the MCP servers.">
+    Restart Antigravity if needed, then ask it to list your OpenPost workspaces.
   </Step>
 </Steps>
 
 ## If it does not connect
 
-**Antigravity cannot find the command.** Use the full path from `command -v openpost-mcp` as `command`.
+If Antigravity cannot find the bridge, set `command` to the path from `command -v openpost-mcp`. Run the bridge as the user who signed in with the `local` profile.
 
-**Authentication fails.** Sign in again with the same profile. The bridge must run as the user who saved those credentials.
-
-See Google's [Antigravity setup guide](https://codelabs.developers.google.com/getting-started-google-antigravity) for the MCP configuration controls.
+Google's [Antigravity setup guide](https://codelabs.developers.google.com/getting-started-google-antigravity) shows the MCP controls.

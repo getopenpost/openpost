@@ -1,16 +1,5 @@
----
-aside: false
-description: Explore the OpenPost HTTP API in the rendered reference or use its authoritative OpenAPI JSON contract.
----
+# API reference
 
-# API Reference
+Use the [HTTP API reference](https://openpo.st/docs/api-reference) to check paths, request and response shapes, and authentication for each operation. Private operations require credentials, and workspace operations also check access to the selected workspace. Serve production traffic over HTTPS.
 
-OpenPost exposes one HTTP API for the web app, CLI, MCP server, and external automation. The API uses JSON and requires an authenticated session or API token for private operations. Production deployments should serve it over HTTPS. Workspace-scoped operations also require access to the selected Workspace.
-
-Use the interactive viewer below to browse operations, request and response shapes, and authentication requirements. For code generation, validation, or another machine client, use the [authoritative OpenAPI JSON](https://openpo.st/docs/openapi.json) generated from the server routes.
-
-The OpenAPI JSON is the contract. This page provides navigation and context; it does not copy the full operation catalogue into the documentation corpus.
-
-<ClientOnly>
-	<OASpec hideBranding />
-</ClientOnly>
+Huma generates the [OpenAPI contract](../../apps/web/openapi.json) from server routes. Use it for local code generation and validation, or download the [published JSON](https://openpo.st/openapi.json). The docs build generates the operation pages from the same contract.

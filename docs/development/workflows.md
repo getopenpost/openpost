@@ -74,7 +74,7 @@ AI text and decision calls record workspace, user, workflow, run, step, configur
 
 ## Schema and recovery
 
-Migration 145 adds workflow definitions, runs, admitted events, and encrypted connections. Migration 146 adds credential host metadata, external effect receipts, and AI usage. Both are additive. Before rolling back to a binary without workflow execution, pause the workflows and cancel or finish outstanding runs. Retain the tables for recovery and inspection. A worker running old code cannot resume new workflow jobs.
+The [v7 baseline](backend.md#schema-and-upgrades) includes workflow definitions, runs, admitted events and encrypted connections (v7 migration 145), plus credential host metadata, external effect receipts and AI usage (146). Before rolling back to a binary without workflow execution, pause the workflows and cancel or finish outstanding runs. Retain the tables for recovery and inspection. A worker running old code cannot resume new workflow jobs.
 
 The editor lives at `/workflows` and `/workflows/[id]`. Reads use the shared query catalogue and workspace cache boundaries. The REST API uses Huma contracts. Scoped API credentials receive explicit read/write operation policy; the connector catalogue does not automatically expose these operations in external automation adapters.
 
@@ -102,7 +102,7 @@ Inbox exposes compact stored automation summaries and loads full reply text only
 
 Signed Instagram comment receipts may hydrate media not authored in OpenPost through the Instagram adapter, then persist it under the current canonical account/grant fence. No synthetic Publication is created. The post picker includes published/scheduled native Publications and imported Instagram inventory. No private reply establishes a new normal messaging window or enables follow-up DMs. New provider-specific interaction triggers require their own canonical ingestion and native action owner before appearing in discovery.
 
-Migration 175 adds reply receipts, private-recipient uniqueness, opt-outs and takeover timestamps. Stop comment workflows before downgrading and retain the additive data for recovery.
+The baseline also includes reply receipts, private-recipient uniqueness, opt-outs and takeover timestamps from v7 migration 175. Stop comment workflows before downgrading and retain the additive data for recovery.
 
 ## AI Router
 

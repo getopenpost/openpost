@@ -169,8 +169,7 @@ bun scripts/cloudflare-edge-plan.mjs rollback \
 The rollback file contains only phases that the prepared operation would
 change. Before any write, the command checks that every phase still matches its
 captured applied state. It checks each phase's version again immediately before
-restoring it. Any later
-operator change stops rollback instead of overwriting that work. If a phase did
+restoring it. Rollback stops if another operator has changed the rules. If a phase did
 not exist before apply, rollback restores an empty phase entry point. Inspect
 again and retain the before, after, rollback, command output, and
 exact repository revision in the private operator record.
@@ -192,26 +191,29 @@ rollback window, with automatic production builds disabled.
 
 ## Explicit surface deployment proof
 
-The public Pages project uses repository Git-backed delivery. Let that
-integration build the reviewed `main` revision. Do not upload a second local
-build over it. After the production deployment finishes, build the same composed
-artifact locally and save the read-only Pages deployment list:
+Use the production deployment for the reviewed `main` revision. When
+`OPENPOST_PUBLIC_SITE_DELIVERY_ENABLED=true`, the [delivery workflow](../../.github/workflows/public-site-delivery.yml)
+promotes the qualified Pages artifact. Otherwise check the configured Git
+integration. Do not overwrite the deployment with a local upload. Once it
+finishes, build the same revision locally and save the deployment list.
 
-```sh
+```bash
 bun run build -- public-site
 bunx wrangler pages deployment list --project-name openpost-marketing --environment production --json > /tmp/openpost-marketing-deployments.json
 
 reviewed_revision="$(git rev-parse HEAD)"
 reviewed_source="${reviewed_revision:0:7}"
 marketing_deployment_id="$(
-  jq -r --arg source "$reviewed_source" \
+  jq -er --arg source "$reviewed_source" \
     'map(select(.Source == $source))[0].Id' \
     /tmp/openpost-marketing-deployments.json
-)"
+)" || exit 1
 curl --fail --silent --show-error \
-  --header "Authorization: Bearer $OPENPOST_CLOUDFLARE_PAGES_API_TOKEN" \
+  --header @- \
   "https://api.cloudflare.com/client/v4/accounts/$OPENPOST_CLOUDFLARE_ACCOUNT_ID/pages/projects/openpost-marketing/deployments/$marketing_deployment_id" \
-  > /tmp/openpost-marketing-deployment.json
+  > /tmp/openpost-marketing-deployment.json <<EOF
+Authorization: Bearer $OPENPOST_CLOUDFLARE_PAGES_API_TOKEN
+EOF
 ```
 
 The list output contains only an abbreviated source reference. The deployment

@@ -12,23 +12,34 @@
 	let problem = $state('');
 	let input = $state<HTMLInputElement | null>(null);
 
-	async function take(source: string) {
+	let attempt = 0;
+
+	function reset() {
+		attempt++;
+		problem = '';
+	}
+
+	async function take(source: string | File | undefined) {
+		if (!source) return;
+		reset();
+		const current = attempt;
+		if (input) input.value = '';
 		try {
-			draft.open(await readThemeText(source));
+			if (source instanceof File && source.size > 12 * 1024 * 1024)
+				throw new ThemeFileError('too-large', 'This theme file is larger than 12 MB.');
+			const read = await readThemeText(source instanceof File ? await source.text() : source);
+			if (current !== attempt || !open) return;
+			draft.open(read);
 			open = false;
 			text = '';
 		} catch (error) {
+			if (current !== attempt || !open) return;
 			problem = error instanceof ThemeFileError ? error.message : 'This theme could not be read.';
 		}
 	}
-
-	async function takeFile(file: File | undefined) {
-		if (file) await take(await file.text());
-		if (input) input.value = '';
-	}
 </script>
 
-<Dialog.Root bind:open onOpenChange={() => (problem = '')}>
+<Dialog.Root bind:open onOpenChange={reset}>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>Import a theme</Dialog.Title>
@@ -39,21 +50,23 @@
 			type="file"
 			accept=".json,application/json"
 			hidden
-			onchange={(event) => takeFile(event.currentTarget.files?.[0])}
+			onchange={(event) => take(event.currentTarget.files?.[0])}
 		/>
-		<button
+		<Button
+			variant="ghost"
+			multiline
 			type="button"
-			class="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border px-4 py-6 text-sm hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			class="flex-col rounded-lg border-dashed border-border px-4 py-6 hover:border-foreground/40"
 			onclick={() => input?.click()}
 			ondragover={(event) => event.preventDefault()}
 			ondrop={(event) => {
 				event.preventDefault();
-				void takeFile(event.dataTransfer?.files[0]);
+				void take(event.dataTransfer?.files[0]);
 			}}
 		>
 			<ThemeIcon role="upload" class="size-4 text-muted-foreground" />
 			Choose or drop a theme file
-		</button>
+		</Button>
 		<form
 			class="grid gap-1.5"
 			onsubmit={(event) => {
@@ -69,7 +82,7 @@
 					autocomplete="off"
 					spellcheck="false"
 					bind:value={text}
-					oninput={() => (problem = '')}
+					oninput={reset}
 				/>
 				<Button type="submit" variant="outline" disabled={!text.trim()}>Import</Button>
 			</div>

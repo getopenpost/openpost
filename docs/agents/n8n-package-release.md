@@ -14,7 +14,7 @@ Every publishable change under `packages/n8n-nodes-openpost/` must increase its 
 
 Version admission ignores only the compiler-excluded `test/**` files, so test-only edits do not require a new version. Every other path under the package still requires an increase, including build configuration, `README.md`, and the production side of a rename. The payload check rejects `dist/test/**`, so a compiled test cannot ship even when an import or stale output produces it.
 
-The app's `v*` release workflow publishes n8n independently alongside deployment. The workflow packs the n8n package and checks npm:
+When n8n changes, the `v*` release workflow runs `publish-n8n` alongside deployment. It packs the package and checks npm.
 
 1. An absent version publishes once through npm trusted publishing.
 2. An existing version with the same tarball integrity is safe to reuse.

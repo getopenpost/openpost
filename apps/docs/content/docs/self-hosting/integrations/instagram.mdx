@@ -138,8 +138,7 @@ See Meta's [Page-linked account requirements](https://developers.facebook.com/do
 
 To publish to a [Facebook Page](/self-hosting/integrations/facebook) with the same Meta app, add **Facebook Pages** separately. Register both callbacks in Meta. The Instagram configuration ID belongs only on the Instagram entry.
 
-<details>
-<summary>JSON entries for each login method</summary>
+#### JSON entries for each login method
 
 For Unified Login, keep `config_id` in quotes in `OPENPOST_PROVIDER_APPS`.
 
@@ -168,8 +167,6 @@ For direct Instagram Login, use this entry with the credentials from Instagram A
   "redirect_uri": "https://post.example.com/api/v1/accounts/instagram/callback"
 }
 ```
-
-</details>
 
 A locked form means the environment supplies that login method. Edit its entry or remove it and restart before using the form.
 

@@ -1,21 +1,6 @@
 # Platform Adapters
 
-This page is for contributors adding or changing a provider adapter.
-
-Provider integrations live under `apps/server/internal/platform/`.
-
-## Current adapters
-
-- `x.go`
-- `mastodon.go`
-- `bluesky.go`
-- `linkedin.go`
-- `threads.go`
-- `facebook.go`
-- `instagram.go`
-- `tiktok.go`
-- `youtube.go`
-- `discord.go`
+Provider integrations live in `apps/server/internal/platform/`. See [the adapter registry](../../apps/server/internal/platform/registry.go) for the current provider builders and instance-specific adapters. Server startup calls `platform.BuildAdapterRegistry` with the configured provider applications.
 
 Publishing uses the base `platform.Adapter`. Other features use optional interfaces:
 
@@ -70,7 +55,7 @@ Pending selections preserve both access-token and refresh-token expiry. The auth
 
 ## Saved authorization grants
 
-Migration 073 owns the `oauth_grants` table and backfills every legacy account credential without decrypting or rewriting its ciphertext. `social_accounts.oauth_grant_id` links destinations to the grant; legacy account token columns remain only for rolling-upgrade compatibility and are cleared by the migration and all current writes.
+`oauth_grants` holds the encrypted credentials. `social_accounts.oauth_grant_id` links each destination to its grant. The legacy account token columns remain for compatibility. Keep them empty on writes and read credentials from the grant.
 
 The grant records the workspace, provider, provider project, authorizing subject, instance, execution mode, scopes, both expiries, token type and version, consent and validation state, non-secret authorization evidence, refresh lease state, and revocation metadata. `AccountSaver` reuses a grant only when its normalized workspace/provider/project/subject/instance/execution authority matches the new connection. A destination reauthorized under another authority moves to a new grant without rotating credentials for its siblings.
 
@@ -96,12 +81,12 @@ Provider copy that must appear verbatim goes in `Capability.Notices`, placed nex
 
 ## Adding a new platform
 
-- [ ] Create `internal/platform/newplatform.go`
+- [ ] Add the provider under `apps/server/internal/platform/`
 - [ ] Implement the publishing adapter
 - [ ] Add only the optional analytics, comment, inbox, or account-selection interfaces the platform supports
 - [ ] Implement `AccountSelectionAdapter` if OAuth needs page, account, or channel selection
 - [ ] Implement `AuthorizationGrantDescriber` with a stable non-secret project ID and execution mode
-- [ ] Register the provider in backend startup
+- [ ] Register the adapter in `registry.go` and wire its configuration into server startup
 - [ ] Add env vars to `.env.example`
 - [ ] Add the frontend connect flow
 - [ ] Add the platform icon

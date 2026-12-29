@@ -13,6 +13,28 @@
 			// Opens in the theme being made. lib/theme/start.ts keeps it. The example frames dress themselves.
 			(() => {
 				const root = document.documentElement;
+				// ModeWatcher and the app frame read storage during module initialization.
+				// Give this document temporary storage when the browser denies access.
+				for (const key of ['localStorage', 'sessionStorage']) {
+					try {
+						window[key].getItem('mode-watcher-mode');
+					} catch {
+						const values = new Map();
+						Object.defineProperty(window, key, {
+							configurable: true,
+							value: {
+								get length() {
+									return values.size;
+								},
+								key: (index) => [...values.keys()][index] ?? null,
+								getItem: (name) => values.get(name) ?? null,
+								setItem: (name, value) => values.set(name, String(value)),
+								removeItem: (name) => values.delete(name),
+								clear: () => values.clear()
+							}
+						});
+					}
+				}
 				let mode, start;
 				try {
 					mode = localStorage.getItem('mode-watcher-mode');
@@ -24,10 +46,13 @@
 				root.classList.toggle('dark', dark);
 				root.style.colorScheme = dark ? 'dark' : 'light';
 				const worn = start?.[dark ? 'dark' : 'light'];
-				if (!worn || location.pathname.startsWith('/frame')) return;
+				if (!worn?.variables || !worn.attributes || location.pathname.startsWith('/frame')) return;
 				for (const [name, value] of Object.entries(worn.variables))
-					root.style.setProperty(name, value);
-				for (const [name, value] of Object.entries(worn.attributes)) root.setAttribute(name, value);
+					if (name.startsWith('--') && typeof value === 'string')
+						root.style.setProperty(name, value);
+				for (const [name, value] of Object.entries(worn.attributes))
+					if (/^data-theme-[a-z0-9-]+$/.test(name) && typeof value === 'string')
+						root.setAttribute(name, value);
 			})();
 		</script>
 		%sveltekit.head%

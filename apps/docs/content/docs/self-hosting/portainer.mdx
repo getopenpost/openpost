@@ -4,30 +4,27 @@ description: Deploy OpenPost as a Portainer stack with its settings entered in t
 icon: portainer
 ---
 
-Portainer deploys OpenPost as a [stack](https://docs.portainer.io/user/docker/stacks/add) from the supplied [`deploy/portainer/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/portainer/docker-compose.yml). The image supports x86_64 and ARM64 Docker hosts.
-
 ## What you need
 
 <BeforeYouStart>
 
-- A Portainer environment on a Docker Standalone host
-- Two independent [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
-- A public HTTPS address before you connect social accounts
+- Portainer on an x86_64 or ARM64 Docker Standalone host
+- Two [deployment secrets](/self-hosting/configuration#deployment-secrets). Run `openssl rand -base64 32` twice.
 
 </BeforeYouStart>
 
 ## Deploy
 
 <Steps>
-  <Step title="Add a stack.">
-    Open **Stacks → Add stack** and name it `openpost`.
+  <Step title="Open Stacks → Add stack.">
+    Name the [stack](https://docs.portainer.io/user/docker/stacks/add) `openpost`.
   </Step>
   <Step title="Add the Compose file.">
-    Paste it into **Web editor**, upload it, or select **Git repository** with the path `deploy/portainer/docker-compose.yml`.
+    Upload [`deploy/portainer/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/portainer/docker-compose.yml), paste it into **Web editor** or enter that path under **Git repository**.
   </Step>
-  <Step title="Add the environment variables.">
+  <Step title="Set the environment variables.">
 
-Under **Environment variables**, add these. Use **Load variables from .env file** if you keep them in a file.
+Enter the values under **Environment variables** or choose **Load variables from .env file**.
 
 ```dotenv
 OPENPOST_APP_URL=http://localhost:8080
@@ -35,36 +32,23 @@ OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
 OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 ```
 
-Use the address you open OpenPost at. For a public instance, use your HTTPS origin. See [public addresses](/self-hosting/configuration#public-addresses).
+Set `OPENPOST_APP_URL` to your browser's address for OpenPost. Use HTTPS for [public access](/self-hosting/configuration#public-addresses).
 
   </Step>
-  <Step title="Deploy the stack.">
-    Select **Deploy the stack**. The stack stores its bundled PostgreSQL 17 and media in the `openpost_data` volume. To use a separate PostgreSQL 17 database instead, add `OPENPOST_DATABASE_URL` under **Environment variables**. See [use your own PostgreSQL](/self-hosting#use-your-own-postgresql).
+  <Step title="Choose storage and select Deploy the stack.">
+    `openpost_data` holds PostgreSQL 17 and media by default. For [external PostgreSQL](/self-hosting#use-your-own-postgresql), add `OPENPOST_DATABASE_URL` under **Environment variables** before deploying.
   </Step>
 </Steps>
-
-<Callout type="warning" title="Keep both secrets">
-  Back up `OPENPOST_ENCRYPTION_KEY` and `OPENPOST_JWT_SECRET` outside Portainer. Without the
-  encryption key, connected accounts cannot be read after a restore.
-</Callout>
 
 ## Check your installation
 
-<Steps>
-  <Step title="Check readiness.">
-    Run `curl -fsS http://localhost:8080/api/v1/ready`, or use your public address. Expect
-    `"status":"ready"` and `"database":"ok"`. If it fails, read the stack logs.
-  </Step>
-  <Step title="Create the first account.">
-    Open the app and register. It becomes the instance administrator. Put a [reverse
-    proxy](/self-hosting/reverse-proxy) in front before you connect social accounts, and set
-    `OPENPOST_TRUSTED_PROXY_CIDRS` to the address it connects from.
-  </Step>
-</Steps>
+Run `curl -fsS http://localhost:8080/api/v1/ready` or use your public URL. Expect `"status":"ready"` and `"database":"ok"`. If either check fails, open the stack logs.
+
+Register the first administrator. Before connecting social accounts, configure an [HTTPS reverse proxy](/self-hosting/reverse-proxy) and set `OPENPOST_TRUSTED_PROXY_CIDRS` to its address.
 
 ## Upgrade and back up
 
-Pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) before production use. Back up the `openpost_data` volume and your environment settings before you change the tag and redeploy. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores. A rollback can need the database backup that matches the previous image.
+Pin a [release tag](https://github.com/getopenpost/openpost/releases) for production. Before changing tags and redeploying, [back up](/self-hosting/maintenance) `openpost_data` and the stack environment outside Portainer. Keep both secrets to restore connected accounts.
 
 <WhatsNext>
   <Card

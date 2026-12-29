@@ -4,12 +4,10 @@ description: Get ranked suggestions of people worth following on Bluesky and Mas
 icon: UserSearch
 ---
 
-**Find people** suggests accounts to follow on Bluesky and Mastodon, based on who your accounts already follow and who follows them, and says why each was suggested.
-
 <BeforeYouStart>
 
-- A connected Bluesky or Mastodon account. Other networks do not offer this.
-- **Grow** turned on for that account, under **Accounts → ⋯ → Account details → Optional features**
+- A connected account on Bluesky or Mastodon
+- **Grow** enabled under **Accounts → ⋯ → Account details → Optional features**
 
 </BeforeYouStart>
 
@@ -17,49 +15,42 @@ icon: UserSearch
 
 <Steps>
   <Step title="Open Inbox and choose Find people.">
-    It sits beside the search box at the top of Inbox.
+    Look beside search or under **More actions** on small screens.
   </Step>
-  <Step title="Pick the account.">
-    Under **For**, choose the account you want to grow. **Last updated** shows when its suggestions
-    were refreshed.
-  </Step>
-  <Step title="Narrow the list.">
-    Use **Show** to see **All recommendations**, or choose **Follows you** to see only people who
-    already follow you. Set **Minimum mutuals** to see only people your network already knows, and
-    **Sort by** **Best match**, **Most mutuals**, or **Follow-back potential**.
+  <Step title="Choose an account under For.">**Last updated** shows the refresh time.</Step>
+  <Step title="Filter and sort.">
+    Set **Show** to **All** or **Follows you**. Filter by **Minimum mutuals**. Under **Sort by**,
+    choose **Best match**, **Most mutuals**, or **Follow-back potential**.
   </Step>
   <Step title="Follow or skip.">
-    Each card shows who already follows them, their follower count, and the reason they are
-    suggested. Choose **Follow**, **Open profile** to read more first, or **Not interested** to hide
-    them.
+    Check mutuals, follower count and reasons. Open their profile, choose **Follow** or dismiss with
+    the close button.
   </Step>
 </Steps>
 
-A follow shows **Following** once the network confirms it, or **Requested** for a locked account.
+**Following** confirms success. **Requested** means a locked account must approve.
 
 ## Why someone is suggested
 
-| Reason                                   | What it means                                  |
-| ---------------------------------------- | ---------------------------------------------- |
-| **Follows you**                          | They already follow you.                       |
-| **Friends of friends**                   | People you follow also follow them.            |
-| **12 mutuals**                           | How many of the people you follow follow them. |
-| **Popular on this server**               | Mastodon only: widely followed on your server. |
-| **Similar to people you follow**         | They resemble accounts you already follow.     |
-| **Suggested by Bluesky** or **Mastodon** | The network itself recommends them.            |
+Suggestions reflect who you follow, your followers and network recommendations.
+
+| Reason                                                | Meaning                                  |
+| ----------------------------------------------------- | ---------------------------------------- |
+| **Follows you**                                       | Already a follower.                      |
+| **Friends of friends**                                | Accounts you follow also follow them.    |
+| **12 mutuals**                                        | 12 accounts you follow also follow them. |
+| **Popular on this server**                            | Widely followed on your Mastodon server. |
+| **Similar to people you follow**                      | Resembles accounts you follow.           |
+| **Suggested by Bluesky** or **Suggested by Mastodon** | The network recommends them.             |
 
 ## If something goes wrong
 
-- **If the list is empty,** check that **Grow** is on for the account and choose **Refresh**. A new account with few follows has little to go on.
-- **If Find people says it works with Bluesky and Mastodon,** you selected another network. Pick a Bluesky or Mastodon account under **For**.
-- **If filters hide everything,** choose **Reset filters**.
+- Empty list? Check **Grow**, then **Refresh**. New accounts with few follows may see fewer suggestions.
+- Unsupported network? Select Bluesky or Mastodon under **For**.
+- No matches? Choose **Reset filters**.
 
 <WhatsNext>
-  <Card href="/guides/inbox" title="Inbox" description="Reply when they answer." />
-  <Card href="/guides/analytics" title="Analytics" description="Watch your followers grow." />
-  <Card
-    href="/guides/accounts"
-    title="Connect accounts"
-    description="Add a Bluesky or Mastodon account."
-  />
+  <Card href="/guides/inbox" title="Inbox" description="Reply to comments." />
+  <Card href="/guides/analytics" title="Analytics" description="Track follower growth." />
+  <Card href="/guides/accounts" title="Connect accounts" description="Add Bluesky or Mastodon." />
 </WhatsNext>

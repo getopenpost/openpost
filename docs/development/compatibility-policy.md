@@ -1,7 +1,5 @@
 # API and schema compatibility
 
-This page is for contributors deprecating or removing public API and stored-data contracts.
-
 OpenPost does not remove a public API or stored-data contract because repository search reports no caller. API-token clients, older CLI versions, MCP bridges, and automation tools can use a route without appearing in the current source tree.
 
 [`config/compatibility-surfaces.json`](https://github.com/getopenpost/openpost/blob/main/config/compatibility-surfaces.json) is the machine-checked retirement registry. It records the owner, exact introduction commit and release, current decision, replacement, migration path, notice state, normalized route evidence, consumer review, and earliest removal facts for each candidate.
@@ -23,21 +21,21 @@ The request log's `route` and `consumer` fields provide low-cardinality evidence
 
 ## Current decisions
 
-The Post compatibility surfaces are removed. Publication and Rendition are the only active authoring aggregates; historical migration files and immutable `legacy_post` / `legacy_post_variant` records exist only while upgrading old databases. The remaining retained and deprecated surfaces below are the `media_cleanup_days` workspace-settings field and a few retained provider, organization, billing, auth, and prompt routes.
+Publication and Rendition are the only active authoring aggregates. The table tracks decisions for HTTP routes and schema fields.
 
-| Surface                                                                             | Decision  | Reason                                                                                                                                                           |
-| ----------------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Post routes, Post draft routes, Post variant routes, and the Post schedule overview | Removed   | Publication is the only authoring aggregate. No browser or HTTP compatibility route remains. See [Post to Publication migration](post-publication-migration.md). |
-| `GET /accounts/mastodon/servers`                                                    | Retain    | The provider catalogue must prove configured and dynamic Mastodon instance parity first.                                                                         |
-| `GET /accounts/{account_id}/destination-options`                                    | Retain    | The approved n8n v0.1 contract reserves this selector; implement and migrate it to the paged option route before deprecation.                                    |
-| `GET /organizations` and `GET /organizations/{id}/team`                             | Retain    | Organization identity, billing, and membership are not equivalent to workspace access.                                                                           |
-| Workspace-context and organization-path billing routes                              | Retain    | The app and CLI use the generic routes while organization routes remain part of the admin contract. BILL-003 and BILL-004 must choose one final boundary first.  |
-| `POST /auth/oidc/{provider_id}/logout`                                              | Retain    | It is the active local-session revocation and optional provider logout contract.                                                                                 |
-| `/prompts` routes                                                                   | Retain    | The Writing prompts page and text-and-thread composer are maintained consumers.                                                                                  |
-| Publication request `intent` aliases                                                | Retain    | `creation_preset` is preferred, but no formal alias sunset has started and external clients may still send `intent`.                                             |
-| `POST /publication-builds/{id}/commit`                                              | Deprecate | Committing one chosen alternative through `/options/{option_id}/commit` replaces the whole-build handoff, which no first-party client calls.                     |
-| `GET /diagnostics/config`                                                           | Deprecate | `GET /diagnostics/public-config` returns the same switch without credentials and is what the app reads.                                                          |
-| Workspace-settings `media_cleanup_days`                                             | Deprecate | The lifecycle is fixed; the compatibility field remains until the announced 90-day, two-stable-release, and consumer-evidence gates pass.                        |
+| Surface                                                                             | Decision  | Reason                                                                                                                                                          |
+| ----------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Post routes, Post draft routes, Post variant routes, and the Post schedule overview | Removed   | The browser redirects `/posts` to `/publications`. The legacy HTTP API is gone. See [Post to Publication migration](post-publication-migration.md).             |
+| `GET /accounts/mastodon/servers`                                                    | Retain    | The provider catalogue must prove configured and dynamic Mastodon instance parity first.                                                                        |
+| `GET /accounts/{account_id}/destination-options`                                    | Retain    | The approved n8n v0.1 contract reserves this selector; implement and migrate it to the paged option route before deprecation.                                   |
+| `GET /organizations` and `GET /organizations/{id}/team`                             | Retain    | Organization identity, billing, and membership are not equivalent to workspace access.                                                                          |
+| Workspace-context and organization-path billing routes                              | Retain    | The app and CLI use the generic routes while organization routes remain part of the admin contract. BILL-003 and BILL-004 must choose one final boundary first. |
+| `POST /auth/oidc/{provider_id}/logout`                                              | Retain    | It is the active local-session revocation and optional provider logout contract.                                                                                |
+| `/prompts` routes                                                                   | Retain    | The Writing prompts page and text-and-thread composer are maintained consumers.                                                                                 |
+| Publication request `intent` aliases                                                | Retain    | `creation_preset` is preferred, but no formal alias sunset has started and external clients may still send `intent`.                                            |
+| `POST /publication-builds/{id}/commit`                                              | Deprecate | Committing one chosen alternative through `/options/{option_id}/commit` replaces the whole-build handoff, which no first-party client calls.                    |
+| `GET /diagnostics/config`                                                           | Deprecate | `GET /diagnostics/public-config` returns the same switch without credentials and is what the app reads.                                                         |
+| Workspace-settings `media_cleanup_days`                                             | Deprecate | The lifecycle is fixed; the compatibility field remains until the announced 90-day, two-stable-release, and consumer-evidence gates pass.                       |
 
 ## Changing the registry
 

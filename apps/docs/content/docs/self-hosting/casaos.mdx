@@ -4,58 +4,38 @@ description: Import OpenPost as a CasaOS customized app, set your device address
 icon: casaos
 ---
 
-The supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml) imports as a CasaOS customized app. The image supports x86_64 and ARM64 devices.
-
 ## What you need
 
 <BeforeYouStart>
 
-- A CasaOS device with the App Store available
-- Its local IP address. The Compose file uses `10.0.0.1` as an example.
-- A public HTTPS address before you connect social accounts
+- An x86_64 or ARM64 CasaOS device with the App Store and a known local IP address
+- Public HTTPS before connecting social accounts
 
 </BeforeYouStart>
 
 ## Import the app
 
 <Steps>
-  <Step title="Download the Compose file.">
-    Get
-    [`deploy/casaos/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml).
+  <Step title="Download the CasaOS Compose file.">
+    In
+    [`deploy/casaos/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml),
+    replace `10.0.0.1` in `OPENPOST_APP_URL` with the device's IP address.
   </Step>
-  <Step title="Set your device address.">
-    Replace `10.0.0.1` with your device's IP address in `OPENPOST_APP_URL`.
+  <Step title="Import the file.">
+    In the App Store, choose **"+" → Install a customized app → Import** and paste the edited file.
   </Step>
-  <Step title="Import it in CasaOS.">
-    Open the App Store, choose **"+" → Install a customized app → Import**, and paste the edited
-    file.
-  </Step>
-  <Step title="Install the app.">
-    Check the image, port `8080` and the `openpost_data` volume, then install.
+  <Step title="Review the app settings.">
+    Check the image, port `8080` and `openpost_data` volume, then install.
   </Step>
 </Steps>
-
-<Callout type="warning" title="Back up the data volume">
-  OpenPost generates its two secrets on first start and stores them in the `openpost_data` volume.
-  Without the encryption key, connected accounts cannot be read after a restore, so back the volume
-  up and keep the backup private. Stop the app first, because the bundled PostgreSQL is only
-  consistent when it is not running.
-</Callout>
 
 ## Check your installation
 
-<Steps>
-  <Step title="Check readiness.">
-    Run `curl -fsS http://<your-device-ip>:8080/api/v1/ready`. Expect `"status":"ready"` and `"database":"ok"`.
-  </Step>
-  <Step title="Create the first account.">
-    Open `http://<your-device-ip>:8080` and register. It becomes the instance administrator.
-  </Step>
-</Steps>
+Run `curl -fsS http://<your-device-ip>:8080/api/v1/ready`. Once you see `"status":"ready"` and `"database":"ok"`, register at `http://<your-device-ip>:8080`. The first account becomes administrator.
 
 ## Before you connect providers
 
-Replace the local URL in `OPENPOST_APP_URL` with your [public HTTPS address](/self-hosting/reverse-proxy) and import the updated definition. Keep the `openpost_data` volume. Then check readiness through the public address:
+Set `OPENPOST_APP_URL` to your [public HTTPS address](/self-hosting/reverse-proxy). Reimport the file with the same `openpost_data` volume and check the public URL.
 
 ```sh
 curl -fsS https://post.example.com/api/v1/ready
@@ -63,7 +43,13 @@ curl -fsS https://post.example.com/api/v1/ready
 
 ## Upgrade and back up
 
-Pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases). Before you import an updated definition, stop OpenPost and back up `openpost_data` together with the edited Compose file. Keep the backup private and off the device. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores, including a matching database backup if you roll back.
+<Callout type="warning" title="Stop OpenPost before copying the volume">
+  `openpost_data` holds PostgreSQL and both [deployment
+  secrets](/self-hosting/configuration#deployment-secrets) generated at first start. Losing the
+  encryption key makes connected accounts unreadable.
+</Callout>
+
+[Back up the volume](/self-hosting/maintenance) and edited [Compose file](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml) privately off the device. Pin the image to a [release tag](https://github.com/getopenpost/openpost/releases) and reimport.
 
 <WhatsNext>
   <Card

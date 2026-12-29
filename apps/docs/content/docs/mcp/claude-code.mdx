@@ -7,14 +7,13 @@ icon: claude
 <BeforeYouStart>
 
 - Claude Code installed
-- An OpenPost account with access to the workspace you want to use
 
 </BeforeYouStart>
 
 ## Add the server
 
 <Steps>
-  <Step title="Add OpenPost.">
+  <Step title="Choose one connection for all projects.">
 
 <Tabs group="mcp-config">
   <Tab title="Remote server">
@@ -23,39 +22,28 @@ icon: claude
 claude mcp add --transport http --scope user openpost https://app.openpo.st/mcp
 ```
 
-User scope makes OpenPost available in all your projects.
-
-For a self-hosted server, replace the Hosted origin with your server's HTTPS origin and keep `/mcp`.
+For self-hosting, substitute your HTTPS origin and keep `/mcp`.
 
   </Tab>
   <Tab title="Local bridge">
 
-Install and sign in to the bridge first, as in [Connect a self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance), then add it:
+[Install and sign in to the bridge](/mcp/mcp-guide#connect-a-self-hosted-instance) before adding it.
 
 ```sh
 claude mcp add --scope user openpost -- openpost-mcp --profile local
 ```
 
-Use one connection for `openpost`, not both.
-
   </Tab>
 </Tabs>
 
   </Step>
-  <Step title="Sign in.">
-    Start Claude Code, run `/mcp`, select `openpost`, and complete browser sign-in.
-  </Step>
-  <Step title="Check the connection.">
-    Run `/mcp` to inspect the connection. Ask, "List my OpenPost workspaces," then name a workspace and ask Claude to review its schedule without making changes.
+  <Step title="Check the server in Claude Code.">
+    Run `/mcp` and select `openpost`. For a remote server, complete browser sign-in. Ask Claude to list your workspaces.
   </Step>
 </Steps>
 
 ## If it does not connect
 
-**Authentication expired.** Use `/mcp` to reconnect.
+Keep only one server named `openpost`. Reconnect with `/mcp` if authorization expires. For a missing bridge, use the absolute path from `command -v openpost-mcp`.
 
-**The bridge is not found.** Configure its absolute executable path from `command -v openpost-mcp`.
-
-**Both connections exist.** Remove one so only a single server is named `openpost`.
-
-Using another Claude client? See [Claude web](/mcp/claude) or [Claude Desktop](/mcp/claude-desktop). See [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
+[Claude Code MCP documentation](https://code.claude.com/docs/en/mcp) · [Claude web](/mcp/claude) · [Claude Desktop](/mcp/claude-desktop)

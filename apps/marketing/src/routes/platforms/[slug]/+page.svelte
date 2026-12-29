@@ -49,9 +49,7 @@
 				<TrialButton href={managedSignupUrl} variant="focal">Start your free trial</TrialButton>
 				<p class="trial-note">{managedTrialNote}</p>
 				{#if platform.managedCertificationState === 'exact_claims_current'}
-					<p class="trial-note">
-						Checked live for {platform.certifiedOutputProfiles.join(', ')}.
-					</p>
+					<p class="trial-note">Checked live for {platform.certifiedOutputProfiles.join(', ')}.</p>
 				{/if}
 			</div>
 			<figure class="channel-example" data-agent-exclude>
@@ -106,17 +104,17 @@
 		<section class="ideas-section">
 			<h2>Three things worth posting this week</h2>
 			<ul>
-				{#each story.ideas as idea (idea)}<li>
-						<ArrowRight size={20} aria-hidden="true" />{idea}
-					</li>{/each}
+				{#each story.ideas as idea (idea)}
+					<li><ArrowRight size={20} aria-hidden="true" />{idea}</li>
+				{/each}
 			</ul>
 		</section>
 		<section class="channel-faq" aria-labelledby="channel-questions">
 			<div>
 				<h2 id="channel-questions">Before you connect<br />{platform.name}</h2>
-				<a href={platform.docsUrl} class="focus-ring text-link" data-sveltekit-reload
-					>How to connect your account <ArrowRight size={16} /></a
-				>
+				<a href={platform.docsUrl} class="focus-ring text-link" data-sveltekit-reload>
+					How to connect your account <ArrowRight size={16} />
+				</a>
 			</div>
 			<div class="faq-list">
 				<details open>
@@ -127,9 +125,9 @@
 					<summary class="focus-ring">Which {platform.name} formats does OpenPost support?</summary>
 					<p>OpenPost supports these formats, subject to what your connected account allows.</p>
 					<ul>
-						{#each platform.formats as format (format.name)}<li>
-								<strong>{format.name}</strong>: {withThousands(format.media)}
-							</li>{/each}
+						{#each platform.formats as format (format.name)}
+							<li><strong>{format.name}</strong>: {withThousands(format.media)}</li>
+						{/each}
 					</ul>
 				</details>
 				<details>
@@ -357,7 +355,7 @@
 		display: grid;
 		gap: 10px;
 		margin-top: 12px;
-		padding-left: 1.1em;
+		padding-inline-start: 1.1em;
 		list-style: disc;
 		font-size: 16px;
 		line-height: 1.55;

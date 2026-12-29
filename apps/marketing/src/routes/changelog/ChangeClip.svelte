@@ -51,13 +51,13 @@
 <dialog class="demo-viewer" closedby="any" {@attach open} aria-label="Release demos" {onclose}>
 	<div class="toolbar">
 		{#if demos.length > 1}
-			<button class="focus-ring" type="button" aria-label="Previous demo" onclick={() => step(-1)}
-				><ChevronLeft size={20} aria-hidden="true" /></button
-			>
+			<button class="focus-ring" type="button" aria-label="Previous demo" onclick={() => step(-1)}>
+				<ChevronLeft size={20} aria-hidden="true" />
+			</button>
 			<span class="position">{current + 1}/{demos.length}</span>
-			<button class="focus-ring" type="button" aria-label="Next demo" onclick={() => step(1)}
-				><ChevronRight size={20} aria-hidden="true" /></button
-			>
+			<button class="focus-ring" type="button" aria-label="Next demo" onclick={() => step(1)}>
+				<ChevronRight size={20} aria-hidden="true" />
+			</button>
 		{/if}
 		<a
 			class="focus-ring"
@@ -65,8 +65,9 @@
 			target="_blank"
 			rel="noopener noreferrer"
 			aria-label="Open demo in a new tab"
-			title="Open demo in a new tab"><ExternalLink size={18} aria-hidden="true" /></a
 		>
+			<ExternalLink size={18} aria-hidden="true" />
+		</a>
 		<form method="dialog">
 			<button class="focus-ring" aria-label="Close demo"><X size={20} aria-hidden="true" /></button>
 		</form>
@@ -83,9 +84,9 @@
 				{#if i === current && failed}
 					<div class="error">
 						<p role="status">Couldn’t load demo.</p>
-						<button type="button" class="focus-ring" onclick={() => (failed = false)}
-							><RotateCw size={16} aria-hidden="true" />Retry demo</button
-						>
+						<button type="button" class="focus-ring" onclick={() => (failed = false)}>
+							<RotateCw size={16} aria-hidden="true" />Retry demo
+						</button>
 					</div>
 				{:else if i === current}
 					<video

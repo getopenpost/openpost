@@ -444,40 +444,44 @@
 					<Input id="preview-handle" bind:value={handle} class="h-11" maxlength={100} />
 				</label>
 			</div>
-			<label class="grid gap-2 text-sm font-medium" for="preview-avatar"
-				>Avatar URL<Input
+			<label class="grid gap-2 text-sm font-medium" for="preview-avatar">
+				Avatar URL<Input
 					id="preview-avatar"
 					type="url"
 					class="h-11"
 					bind:value={avatarUrl}
 					placeholder="https://example.com/avatar.jpg"
-				/></label
-			>
-			<label class="flex min-h-11 items-center gap-3 text-sm font-medium"
-				><Checkbox bind:checked={verified} />Verified badge</label
-			>
+				/>
+			</label>
+			<label class="flex min-h-11 items-center gap-3 text-sm font-medium">
+				<Checkbox bind:checked={verified} />Verified badge
+			</label>
 			<label class="grid gap-2 text-sm font-medium" for="preview-context">
 				{isFacebookVideo ? 'Video description' : 'Community, channel, or subtitle'}
-				{#if isFacebookVideo}<Textarea
+				{#if isFacebookVideo}
+					<Textarea
 						id="preview-context"
 						class="min-h-24 p-3 leading-6"
 						bind:value={subtitle}
 						placeholder="Describe your video"
-					/>{:else}<Input
+					/>
+				{:else}
+					<Input
 						id="preview-context"
 						class="h-11"
 						bind:value={subtitle}
 						placeholder="Optional context"
-					/>{/if}
+					/>
+				{/if}
 			</label>
-			<label class="grid gap-2 text-sm font-medium" for="preview-location"
-				>Location<Input
+			<label class="grid gap-2 text-sm font-medium" for="preview-location">
+				Location<Input
 					id="preview-location"
 					class="h-11"
 					bind:value={location}
 					placeholder="Optional location"
-				/></label
-			>
+				/>
+			</label>
 		</section>
 
 		{#if selectedPlatform === 'googlebusiness'}
@@ -499,56 +503,52 @@
 				</div>
 				{#if business.topic !== 'standard'}
 					<div class="grid gap-4 sm:grid-cols-2">
-						<label for="business-start" class="grid gap-2 text-sm font-medium"
-							>Start date<Input
+						<label for="business-start" class="grid gap-2 text-sm font-medium">
+							Start date<Input
 								id="business-start"
 								type="date"
 								class="h-11"
 								bind:value={business.startDate}
-							/></label
-						><label for="business-end" class="grid gap-2 text-sm font-medium"
-							>End date<Input
+							/>
+						</label><label for="business-end" class="grid gap-2 text-sm font-medium">
+							End date<Input
 								id="business-end"
 								type="date"
 								class="h-11"
 								bind:value={business.endDate}
-							/></label
-						>
+							/>
+						</label>
 					</div>
 				{/if}
 				{#if business.topic === 'event'}
 					<div class="grid gap-4 sm:grid-cols-2">
-						<label for="business-start-time" class="grid gap-2 text-sm font-medium"
-							>Start time<Input
+						<label for="business-start-time" class="grid gap-2 text-sm font-medium">
+							Start time<Input
 								id="business-start-time"
 								type="time"
 								class="h-11"
 								bind:value={business.startTime}
-							/></label
-						><label for="business-end-time" class="grid gap-2 text-sm font-medium"
-							>End time<Input
+							/>
+						</label><label for="business-end-time" class="grid gap-2 text-sm font-medium">
+							End time<Input
 								id="business-end-time"
 								type="time"
 								class="h-11"
 								bind:value={business.endTime}
-							/></label
-						>
+							/>
+						</label>
 					</div>
 				{/if}
 				{#if business.topic === 'offer'}
-					<label for="business-coupon" class="grid gap-2 text-sm font-medium"
-						>Coupon code<Input
-							id="business-coupon"
-							class="h-11"
-							bind:value={business.couponCode}
-						/></label
-					><label for="business-terms" class="grid gap-2 text-sm font-medium"
-						>Offer terms<Textarea
+					<label for="business-coupon" class="grid gap-2 text-sm font-medium">
+						Coupon code<Input id="business-coupon" class="h-11" bind:value={business.couponCode} />
+					</label><label for="business-terms" class="grid gap-2 text-sm font-medium">
+						Offer terms<Textarea
 							id="business-terms"
 							class="min-h-20 p-3"
 							bind:value={business.terms}
-						/></label
-					>
+						/>
+					</label>
 				{/if}
 				<div class="grid gap-2">
 					<label for="business-action" class="text-sm font-medium">Button</label><AppSelect
@@ -570,14 +570,16 @@
 								value === 'none' ? undefined : (value as PreviewBusinessPost['action']))}
 					/>
 				</div>
-				{#if business.action}<label for="business-action-url" class="grid gap-2 text-sm font-medium"
-						>Button URL<Input
+				{#if business.action}
+					<label for="business-action-url" class="grid gap-2 text-sm font-medium">
+						Button URL<Input
 							id="business-action-url"
 							type="url"
 							class="h-11"
 							bind:value={business.actionUrl}
-						/></label
-					>{/if}
+						/>
+					</label>
+				{/if}
 			</section>
 		{/if}
 
@@ -603,21 +605,16 @@
 							placeholder="One option per line"
 						/>
 					</label>
-					{#if parsedPollOptions.length > pollLimit}<p
-							role="alert"
-							class="text-sm text-destructive"
-						>
-							This poll has {parsedPollOptions.length} options. Remove {parsedPollOptions.length -
-								pollLimit} to meet the {pollLimit}-option preview limit. All options remain visible
-							for editing.
-						</p>{/if}
-					<label class="grid gap-2 text-sm font-medium" for="preview-poll-duration"
-						>Poll duration<Input
-							id="preview-poll-duration"
-							class="h-11"
-							bind:value={pollDuration}
-						/></label
-					>
+					{#if parsedPollOptions.length > pollLimit}
+						<p role="alert" class="text-sm text-destructive">
+							This poll has {parsedPollOptions.length} options. Remove
+							{parsedPollOptions.length - pollLimit} to meet the {pollLimit}-option preview limit.
+							All options remain visible for editing.
+						</p>
+					{/if}
+					<label class="grid gap-2 text-sm font-medium" for="preview-poll-duration">
+						Poll duration<Input id="preview-poll-duration" class="h-11" bind:value={pollDuration} />
+					</label>
 				{/if}
 			</section>
 		{/if}
@@ -669,24 +666,24 @@
 							placeholder="https://example.com/article"
 						/>
 					</label>
-					<label class="grid gap-2 text-sm font-medium" for="preview-card-title"
-						>Card title<Input id="preview-card-title" class="h-11" bind:value={cardTitle} /></label
-					>
-					<label class="grid gap-2 text-sm font-medium" for="preview-card-description"
-						>{cardKind === 'quote' ? 'Quoted text' : 'Card description'}<Textarea
+					<label class="grid gap-2 text-sm font-medium" for="preview-card-title">
+						Card title<Input id="preview-card-title" class="h-11" bind:value={cardTitle} />
+					</label>
+					<label class="grid gap-2 text-sm font-medium" for="preview-card-description">
+						{cardKind === 'quote' ? 'Quoted text' : 'Card description'}<Textarea
 							id="preview-card-description"
 							class="min-h-20 p-3"
 							bind:value={cardDescription}
-						/></label
-					>
-					<label class="grid gap-2 text-sm font-medium" for="preview-card-image"
-						>Card image URL<Input
+						/>
+					</label>
+					<label class="grid gap-2 text-sm font-medium" for="preview-card-image">
+						Card image URL<Input
 							id="preview-card-image"
 							type="url"
 							class="h-11"
 							bind:value={cardImage}
-						/></label
-					>
+						/>
+					</label>
 					<p class="text-xs leading-5 text-muted-foreground">
 						Enter the card details yourself. This tool does not fetch page metadata.
 					</p>
@@ -698,7 +695,8 @@
 			<div>
 				<h3 id="preview-media-options" class="text-sm font-semibold">Media</h3>
 				<p class="mt-1 text-xs leading-5 text-muted-foreground">
-					This preview accepts {mediaHint}. {capability.maxImages === undefined
+					This preview accepts {mediaHint}.
+					{capability.maxImages === undefined
 						? 'Image count is a tool limit; network or server limits may differ.'
 						: ''}
 				</p>
@@ -724,12 +722,14 @@
 					Choose local media
 				</Button>
 				<p class="mt-2 text-xs leading-5 text-muted-foreground">Files stay in this browser.</p>
-				{#if mediaLoading}<p role="status" class="mt-2 text-xs text-muted-foreground">
-						Checking local images…
-					</p>{/if}
-				{#if mediaError}<p role="alert" class="mt-2 text-sm text-destructive">
+				{#if mediaLoading}
+					<p role="status" class="mt-2 text-xs text-muted-foreground">Checking local images…</p>
+				{/if}
+				{#if mediaError}
+					<p role="alert" class="mt-2 text-sm text-destructive">
 						{mediaError}
-					</p>{/if}
+					</p>
+				{/if}
 				{#if localMedia.length > 0}
 					<ul class="mt-2 grid gap-1">
 						{#each localMedia as media, index (media.id)}
@@ -742,16 +742,20 @@
 										class="shrink-0"
 										aria-label={`Move ${media.name} earlier`}
 										disabled={index === 0}
-										onclick={() => moveMedia(index, -1)}><ArrowUp class="size-4" /></Button
+										onclick={() => moveMedia(index, -1)}
 									>
+										<ArrowUp class="size-4" />
+									</Button>
 									<Button
 										variant="ghost"
 										size="icon"
 										class="shrink-0"
 										aria-label={`Move ${media.name} later`}
 										disabled={index === localMedia.length - 1}
-										onclick={() => moveMedia(index, 1)}><ArrowDown class="size-4" /></Button
+										onclick={() => moveMedia(index, 1)}
 									>
+										<ArrowDown class="size-4" />
+									</Button>
 									<button
 										type="button"
 										class="focus-ring grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground"
@@ -761,14 +765,14 @@
 										<Trash2 class="size-4" />
 									</button>
 								</div>
-								<label class="grid gap-2" for={`media-alt-${index}`}
-									>Alt text for this item<Input
+								<label class="grid gap-2" for={`media-alt-${index}`}>
+									Alt text for this item<Input
 										id={`media-alt-${index}`}
 										class="h-11"
 										bind:value={media.alt}
 										placeholder="Use the shared alt text, or add a description"
-									/></label
-								>
+									/>
+								</label>
 							</li>
 						{/each}
 					</ul>
@@ -881,16 +885,17 @@
 					/>
 				</label>
 			{/if}
-			{#if selectionWarning}<p role="alert" class="text-sm leading-5 text-destructive">
+			{#if selectionWarning}
+				<p role="alert" class="text-sm leading-5 text-destructive">
 					{selectionWarning}
-				</p>{/if}
-			{#if pollEnabled && pollSupported && parsedPollOptions.length > pollLimit}<p
-					role="status"
-					class="text-sm leading-5 text-destructive"
-				>
+				</p>
+			{/if}
+			{#if pollEnabled && pollSupported && parsedPollOptions.length > pollLimit}
+				<p role="status" class="text-sm leading-5 text-destructive">
 					The poll exceeds the {pollLimit}-option preview limit. Edit Post details to remove extra
 					options.
-				</p>{/if}
+				</p>
+			{/if}
 
 			{#if selectedFormat === 'thread'}
 				<p class="text-xs leading-5 text-muted-foreground">
@@ -952,15 +957,16 @@
 			Text, selected files, links and polls continue into your draft. Set the destination format and
 			other preview details in OpenPost.
 		</p>
-		{#if publicMediaUrl.trim()}<p class="mt-2 text-sm text-muted-foreground">
+		{#if publicMediaUrl.trim()}
+			<p class="mt-2 text-sm text-muted-foreground">
 				Replace the public media URL with a local file to continue this draft.
-			</p>{/if}
-		{#if pollTransferInvalid && parsedPollOptions.length <= pollLimit}<p
-				role="alert"
-				class="mt-2 text-sm text-destructive"
-			>
+			</p>
+		{/if}
+		{#if pollTransferInvalid && parsedPollOptions.length <= pollLimit}
+			<p role="alert" class="mt-2 text-sm text-destructive">
 				Check the poll options and use a duration such as "1 day", between 5 minutes and 14 days.
-			</p>{/if}
+			</p>
+		{/if}
 	</section>
 
 	<section
@@ -1029,16 +1035,17 @@
 			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll a wide preview.) -->
 			<div
-				class="w-full min-w-0 overflow-x-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring"
+				class="relative w-full min-w-0 overflow-x-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring"
 				role="region"
 				aria-label="Scrollable social preview"
 				tabindex="0"
 			>
 				<div style:width={`${previewWidth}px`} class="mx-auto min-h-96" data-preview-viewport>
-					{#if previewMode === 'page'}<SocialPreviewPage
-							model={previewModel}
-							scheme={previewScheme}
-						/>{:else}<SocialPreview model={previewModel} scheme={previewScheme} />{/if}
+					{#if previewMode === 'page'}
+						<SocialPreviewPage model={previewModel} scheme={previewScheme} />
+					{:else}
+						<SocialPreview model={previewModel} scheme={previewScheme} />
+					{/if}
 				</div>
 			</div>
 		</div>
@@ -1051,7 +1058,7 @@
 		class="w-full! gap-0 p-0 sm:max-w-xl!"
 		aria-describedby="preview-options-description"
 	>
-		<Sheet.Header class="border-b px-5 py-5 pr-16 text-left sm:px-6">
+		<Sheet.Header class="border-b px-5 py-5 pe-16 text-start sm:px-6">
 			<Sheet.Title>Preview options</Sheet.Title>
 			<Sheet.Description id="preview-options-description">
 				Add destination-specific context without changing the preview workspace.

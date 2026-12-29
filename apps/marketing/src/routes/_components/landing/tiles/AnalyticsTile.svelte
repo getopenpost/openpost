@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { ditherSurface } from '@openpost/dither';
 	import { live } from '../../motion/live';
 
@@ -28,9 +29,9 @@
 
 	$effect(() => {
 		const goal = amount;
-		const from = rolling;
+		const from = untrack(() => rolling);
 		if (goal === from) return;
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (!active) {
 			rolling = goal;
 			return;
 		}
@@ -44,13 +45,22 @@
 	});
 
 	let played = false;
+	let active = $state(false);
+	let entrance = 0;
 	function play(visible: boolean) {
 		clearInterval(timer);
-		if (!visible) return;
+		active = visible;
+		cancelAnimationFrame(entrance);
+		if (!visible) {
+			grown = true;
+			return;
+		}
 		if (!played) {
 			played = true;
 			grown = false;
-			requestAnimationFrame(() => requestAnimationFrame(() => (grown = true)));
+			entrance = requestAnimationFrame(() => {
+				entrance = requestAnimationFrame(() => (grown = true));
+			});
 		}
 		if (!touched) timer = setInterval(() => (chosen = (chosen + 1) % measures.length), 3200);
 	}
@@ -76,22 +86,21 @@
 	<div class="top">
 		<p>
 			<strong>{rolling.toLocaleString('en')}</strong>
-			<span
-				>{pointed === undefined
-					? 'on your best day'
-					: `on 12/${String(day + 1).padStart(2, '0')}`}</span
-			>
+			<span>
+				{pointed === undefined ? 'on your best day' : `on 12/${String(day + 1).padStart(2, '0')}`}
+			</span>
 		</p>
 		<div class="measures" role="group" aria-label="Sample measure">
 			{#each measures as item, index (item.name)}
-				<button type="button" aria-pressed={chosen === index} onclick={() => choose(index)}
-					>{item.name}</button
-				>
+				<button type="button" aria-pressed={chosen === index} onclick={() => choose(index)}>
+					{item.name}
+				</button>
 			{/each}
 		</div>
 	</div>
 	<div
 		class="bars"
+		dir="ltr"
 		class:grown
 		role="presentation"
 		use:ditherSurface={{ direction: 'up' }}

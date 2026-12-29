@@ -21,16 +21,26 @@
 		disabled?: boolean;
 	} = $props();
 	let busy = $state(false);
-	let failure = $state('');
+	let failure = $derived.by(() => {
+		void draft;
+		return '';
+	});
 	let cleanup = () => {};
 	onDestroy(() => cleanup());
 
+	function transferMessage() {
+		return draft.parts.some((part) => part.length > draftTransferLimits.partCharacters)
+			? `Shorten each post to ${draftTransferLimits.partCharacters.toLocaleString('en-US')} characters or fewer.`
+			: `This draft could not transfer. Keep at most ${draftTransferLimits.parts} parts and ${draftTransferLimits.fileBytes / 1_000_000} MB of files, then try again.`;
+	}
+
 	function continueDraft() {
+		if (busy) return;
 		cleanup();
 		failure = '';
 		const parsed = draftTransferSchema.safeParse($state.snapshot(draft));
 		if (!parsed.success) {
-			failure = `This draft could not transfer. Keep at most ${draftTransferLimits.parts} parts and ${draftTransferLimits.fileBytes / 1_000_000} MB of files, then try again.`;
+			failure = transferMessage();
 			return;
 		}
 		const token = crypto.randomUUID();
@@ -74,7 +84,7 @@
 </script>
 
 <div class="mt-5 border-t pt-5" data-agent-exclude="draft-action">
-	<Button onclick={continueDraft} disabled={disabled || busy} class="min-h-11">
+	<Button onclick={continueDraft} disabled={disabled || busy} multiline class="min-h-11 max-w-full">
 		{busy ? 'Opening your draft…' : label}<ArrowRight data-icon="inline-end" />
 	</Button>
 	<p class="mt-2 text-sm leading-6 text-muted-foreground">

@@ -148,11 +148,13 @@
 			phase = 'File ready.';
 		} catch (reason) {
 			candidate?.dispose();
-			if (current === version)
+			if (current === version) {
+				phase = '';
 				error =
 					reason instanceof Error
 						? reason.message
 						: 'This file could not be read. Try another file.';
+			}
 		} finally {
 			if (current === version) busy = false;
 		}
@@ -206,8 +208,10 @@
 						phase = `Converting… ${Math.round(progress)}%`;
 					}
 				);
-				outputInfo = await inspectConvertedMedia(blob);
 				controller.signal.throwIfAborted();
+				const converted = await inspectConvertedMedia(blob);
+				controller.signal.throwIfAborted();
+				outputInfo = converted;
 				if (destroyed) return;
 				result = blob;
 				resultURL = outputURL.set(blob).url;
@@ -222,6 +226,7 @@
 							? reason.message
 							: 'Conversion failed. Try another format or codec.';
 			} finally {
+				if (error) phase = '';
 				busy = false;
 				operation = null;
 			}
@@ -235,7 +240,7 @@
 		link.href = resultURL;
 		link.download = outputName;
 		link.click();
-		phase = `Downloaded ${outputName}.`;
+		phase = `Download started for ${outputName}.`;
 	}
 
 	$effect(() => {
@@ -271,7 +276,13 @@
 	});
 	$effect(() => {
 		void [format, videoCodec, audioCodec, videoBitrate, audioBitrate, height];
-		clearResult();
+		untrack(() => {
+			clearResult();
+			if (file && !busy) {
+				phase = '';
+				error = '';
+			}
+		});
 	});
 	onDestroy(() => {
 		destroyed = true;
@@ -307,13 +318,14 @@
 			}}
 		>
 			<FileUp size={28} aria-hidden="true" />
-			<span
-				>Drop or choose {tool.input
+			<span>
+				Drop or choose
+				{tool.input
 					? aFile(tool.input)
 					: audioOnly && tool.mode !== 'extract'
 						? 'an audio file'
-						: 'a video or audio file'}</span
-			>
+						: 'a video or audio file'}
+			</span>
 			<small>Up to {mediaLimitLabel(MEDIA_MAX_BYTES)}. Processing stays on your device.</small>
 		</Button>
 		<Input
@@ -332,17 +344,15 @@
 		/>
 	{:else if info}
 		<div class="file-summary">
-			<strong>{file.name}</strong><span
-				>{mediaBytes(file.size)} · {info.format} · {info.duration.toFixed(2)} seconds</span
-			>
+			<strong dir="auto">{file.name}</strong><span>
+				{mediaBytes(file.size)} · {info.format} · {info.duration.toFixed(2)} seconds
+			</span>
 		</div>
 		<dl class="tracks" aria-label="Source media information">
 			{#each info.tracks as track, i (i)}
 				<div>
 					<dt>{track.type}</dt>
-					<dd>
-						{mediaCodecLabel(track.codec)}{track.detail ? ` · ${track.detail}` : ''}
-					</dd>
+					<dd>{mediaCodecLabel(track.codec)}{track.detail ? ` · ${track.detail}` : ''}</dd>
 				</div>
 			{/each}
 		</dl>
@@ -433,29 +443,31 @@
 			</fieldset>
 			<p class="hint">
 				Uses the primary {audioOnly ? 'audio track' : 'video and audio tracks'}. Subtitles,
-				attachments and extra tracks are omitted. Output is held in browser memory, up to {mediaLimitLabel(
-					OUTPUT_MAX_BYTES
-				)}.
+				attachments and extra tracks are omitted. Output is held in browser memory, up to
+				{mediaLimitLabel(OUTPUT_MAX_BYTES)}.
 			</p>
 			{#if checking}<p class="hint" role="status">Checking available encoders…</p>{/if}
 			<div class="actions">
-				<Button onclick={convert} disabled={busy || checking}
-					>{tool.mode === 'mute'
+				<Button onclick={convert} disabled={busy || checking}>
+					{tool.mode === 'mute'
 						? 'Remove audio'
 						: tool.mode === 'compress'
 							? 'Compress video'
-							: 'Convert file'}</Button
-				>
-				{#if operation}<Button variant="outline" onclick={() => operation?.abort()}>Cancel</Button
-					>{/if}
-				{#if result}<Button variant="outline" onclick={download}
-						><Download data-icon="inline-start" />Download {format.toUpperCase()}</Button
-					>{/if}
+							: 'Convert file'}
+				</Button>
+				{#if operation}
+					<Button variant="outline" onclick={() => operation?.abort()}>Cancel</Button>
+				{/if}
+				{#if result}
+					<Button variant="outline" onclick={download}>
+						<Download data-icon="inline-start" />Download {format.toUpperCase()}
+					</Button>
+				{/if}
 			</div>
 			{#if operation}<ProgressMeter fraction={progress / 100} label="Conversion progress" />{/if}
 			{#if result && outputInfo}
 				<div class="result">
-					<strong>{outputName}</strong>
+					<strong dir="auto">{outputName}</strong>
 					<p>
 						{mediaBytes(result.size)} · {outputInfo.duration.toFixed(2)} seconds{result.size <
 						file.size
@@ -465,20 +477,19 @@
 					<p>
 						{outputInfo.tracks.map((track) => mediaCodecLabel(track.codec)).join(' + ')}
 					</p>
-					{#if audioOnly}<audio controls src={resultURL} aria-label="Converted audio preview"
-						></audio>
-					{:else if format === 'mp4' || format === 'webm' || format === 'mov'}<video
-							controls
-							playsinline
-							src={resultURL}
-							aria-label="Converted video preview"><track kind="captions" /></video
-						>{/if}
+					{#if audioOnly}
+						<audio controls src={resultURL} aria-label="Converted audio preview"></audio>
+					{:else if format === 'mp4' || format === 'webm' || format === 'mov'}
+						<video controls playsinline src={resultURL} aria-label="Converted video preview">
+							<track kind="captions" />
+						</video>
+					{/if}
 				</div>
 			{/if}
 		{/if}
-		<Button variant="ghost" onclick={reset} disabled={busy}
-			><RotateCcw data-icon="inline-start" />Choose another file</Button
-		>
+		<Button variant="ghost" onclick={reset} disabled={busy}>
+			<RotateCcw data-icon="inline-start" />Choose another file
+		</Button>
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<p class="status" role="status">{error ? '' : phase}</p>
@@ -579,6 +590,10 @@
 		color: var(--destructive);
 		font-size: 13px;
 		overflow-wrap: anywhere;
+	}
+	.status {
+		overflow-wrap: anywhere;
+		font-variant-numeric: tabular-nums;
 	}
 	.status:empty {
 		display: none;

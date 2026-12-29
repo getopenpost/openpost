@@ -7,6 +7,7 @@ import {
 import { toolArticles } from '../_articles';
 import {
 	COUNTER_PLATFORMS,
+	buildPostingPlan,
 	describeLookupFailure,
 	formatLinkedInText,
 	parseSocialHandle,
@@ -14,6 +15,24 @@ import {
 	splitSmartThread,
 	wordCount
 } from './tool-utils';
+
+describe('posting planner', () => {
+	const options = {
+		audienceTimezone: 'UTC',
+		localTimezone: 'UTC',
+		days: [1],
+		windowStart: '09:00',
+		windowEnd: '09:01'
+	};
+
+	it('requires a valid count and enough distinct minutes to schedule every post', () => {
+		expect(buildPostingPlan({ ...options, postsPerWeek: 3 })).toEqual([]);
+		expect(buildPostingPlan({ ...options, postsPerWeek: 1.5 })).toEqual([]);
+		expect(
+			buildPostingPlan({ ...options, postsPerWeek: 2 }).map((slot) => slot.audienceTime)
+		).toEqual(['09:00', '09:01']);
+	});
+});
 
 describe('public text tools', () => {
 	it('uses the publishing count rules for platform text', () => {

@@ -31,15 +31,16 @@
 		<div class="counter-toolbar">
 			<label for="character-counter-input">Your post</label>
 			<div>
-				<Button type="button" size="sm" variant="ghost" onclick={() => (draft = example)}
-					><Sparkles data-icon="inline-start" />Example</Button
-				><Button type="button" size="sm" variant="ghost" onclick={() => (draft = '')}
-					><RotateCcw data-icon="inline-start" />Clear</Button
-				>
+				<Button type="button" size="sm" variant="ghost" onclick={() => (draft = example)}>
+					<Sparkles data-icon="inline-start" />Example
+				</Button><Button type="button" size="sm" variant="ghost" onclick={() => (draft = '')}>
+					<RotateCcw data-icon="inline-start" />Clear
+				</Button>
 			</div>
 		</div>
 		<Textarea
 			id="character-counter-input"
+			dir="auto"
 			bind:value={draft}
 			class="min-h-60 p-4 text-base leading-7 md:text-base"
 			placeholder="Paste or write a social post..."
@@ -74,9 +75,9 @@
 					<div class="count-label">
 						<PlatformGlyph platform={platform.key} class="size-4" />
 						<h3>{platform.name}</h3>
-						<span class:over={remaining < 0}
-							>{platform.count.toLocaleString()} / {platform.limit.toLocaleString()}</span
-						>
+						<span class:over={remaining < 0}>
+							{platform.count.toLocaleString()} / {platform.limit.toLocaleString()}
+						</span>
 					</div>
 					<div
 						class="meter"
@@ -85,6 +86,7 @@
 						aria-valuemin="0"
 						aria-valuemax={platform.limit}
 						aria-valuenow={Math.min(platform.count, platform.limit)}
+						aria-valuetext={`${platform.count} of ${platform.limit}${remaining < 0 ? `, ${-remaining} over` : ''}`}
 					>
 						<span
 							class:over={remaining < 0}
@@ -171,7 +173,7 @@
 	.count-label > span {
 		font-size: 11px;
 		color: var(--muted-foreground);
-		margin-left: auto;
+		margin-inline-start: auto;
 		font-variant-numeric: tabular-nums;
 	}
 	.meter {

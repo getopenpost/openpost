@@ -215,7 +215,7 @@
 	.illustrated :global(.tool-arrow) {
 		display: block;
 		position: absolute;
-		right: 20px;
+		inset-inline-end: 20px;
 		top: 198px;
 	}
 	@media (min-width: 1000px) {

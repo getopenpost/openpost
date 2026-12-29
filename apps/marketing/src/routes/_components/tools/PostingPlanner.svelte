@@ -1,13 +1,15 @@
 <script lang="ts">
-	import { CalendarDays, Check, ClipboardCopy, Download, Info } from '@lucide/svelte';
+	import { CopyFeedback } from './copy-feedback.svelte';
+	import { CalendarDays, Check, ClipboardCopy, Download } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import {
 		TIMEZONES,
+		MAX_POSTS_PER_WEEK,
+		validWeeklyPostCount,
 		WEEKDAYS,
 		buildPostingPlan,
-		copyToClipboard,
 		downloadText,
 		postingPlanCsv
 	} from '../../tools/_lib/tool-utils';
@@ -28,11 +30,7 @@
 	let postsPerWeek = $state(3);
 	let windowStart = $state('09:00');
 	let windowEnd = $state('17:00');
-	let copied = $state(false);
-	const MAX_POSTS_PER_WEEK = 14;
-	const validPostCount = $derived(
-		Number.isInteger(postsPerWeek) && postsPerWeek >= 1 && postsPerWeek <= MAX_POSTS_PER_WEEK
-	);
+	const validPostCount = $derived(validWeeklyPostCount(postsPerWeek));
 
 	const slots = $derived(
 		validPostCount
@@ -46,7 +44,7 @@
 				})
 			: []
 	);
-	const validWindow = $derived(windowEnd > windowStart);
+	const validWindow = $derived(Boolean(windowStart && windowEnd && windowEnd > windowStart));
 	const adjustedSlotCount = $derived(slots.filter((slot) => slot.adjustedForTimezone).length);
 
 	function toggleDay(day: number) {
@@ -55,15 +53,7 @@
 			: [...selectedDays, day];
 	}
 
-	async function copyPlan() {
-		try {
-			await copyToClipboard(postingPlanCsv(slots, audienceTimezone, localTimezone));
-			copied = true;
-			window.setTimeout(() => (copied = false), 2200);
-		} catch {
-			copied = false;
-		}
-	}
+	const clipboard = new CopyFeedback(() => slots);
 
 	function exportPlan() {
 		downloadText(
@@ -174,12 +164,14 @@
 					size="sm"
 					variant="outline"
 					disabled={slots.length === 0}
-					onclick={copyPlan}
+					onclick={() => clipboard.copy(postingPlanCsv(slots, audienceTimezone, localTimezone))}
 				>
-					{#if copied}<Check data-icon="inline-start" />{:else}<ClipboardCopy
-							data-icon="inline-start"
-						/>{/if}
-					{copied ? 'Copied' : 'Copy CSV'}
+					{#if clipboard.copied}
+						<Check data-icon="inline-start" />
+					{:else}
+						<ClipboardCopy data-icon="inline-start" />
+					{/if}
+					{clipboard.copied ? 'Copied' : 'Copy CSV'}
 				</Button>
 				<Button
 					type="button"
@@ -193,19 +185,15 @@
 				</Button>
 			</div>
 		</div>
+		{#if clipboard.failed}
+			<p role="alert" class="mt-3 text-sm text-destructive">
+				Couldn’t copy the CSV. Download the file instead.
+			</p>
+		{/if}
 		<p class="sr-only" aria-live="polite">
-			{copied ? 'Posting plan copied as CSV.' : ''}
+			{clipboard.copied ? 'Posting plan copied as CSV.' : ''}
 		</p>
 
-		<div
-			class="mt-5 flex gap-3 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 text-sm leading-6"
-		>
-			<Info class="mt-0.5 size-4 shrink-0 text-primary" />
-			<p>
-				Start with these even posting times, then compare them with your own reach, replies, and
-				results.
-			</p>
-		</div>
 		{#if adjustedSlotCount > 0}
 			<div
 				class="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-4 text-sm leading-6"
@@ -228,14 +216,19 @@
 			</div>
 		{:else if !validWindow}
 			<div
+				role="status"
 				class="mt-5 rounded-xl border border-destructive/30 bg-destructive/[0.04] p-4 text-sm text-destructive"
 			>
-				The end of the audience window must be later than the start.
+				Choose a start time and a later end time.
 			</div>
 		{:else if selectedDays.length === 0}
-			<div class="mt-5 rounded-xl border border-dashed bg-muted/15 p-8 text-center">
+			<div role="status" class="mt-5 rounded-xl border border-dashed bg-muted/15 p-8 text-center">
 				<p class="font-medium">Choose at least one publishing day.</p>
 			</div>
+		{:else if slots.length === 0}
+			<p role="status" class="mt-5 text-sm text-destructive">
+				Some posts would share a time. Widen the time window, add a day, or choose fewer posts.
+			</p>
 		{:else}
 			<div class="mt-5 overflow-hidden rounded-xl border">
 				<div
@@ -252,7 +245,7 @@
 						>
 							<p class="font-semibold">{slot.dayLabel}</p>
 							<p class="text-sm">
-								<span class="mr-2 text-xs text-muted-foreground sm:hidden">Audience</span>
+								<span class="me-2 text-xs text-muted-foreground sm:hidden">Audience</span>
 								<span class="font-mono">{slot.audienceTime}</span>
 								{#if slot.adjustedForTimezone}
 									<span class="mt-1 block text-xs text-amber-500">
@@ -261,7 +254,7 @@
 								{/if}
 							</p>
 							<p class="text-sm">
-								<span class="mr-2 text-xs text-muted-foreground sm:hidden">Local</span>
+								<span class="me-2 text-xs text-muted-foreground sm:hidden">Local</span>
 								<span class="font-mono">{slot.localTime}</span>
 							</p>
 						</li>
@@ -269,10 +262,8 @@
 				</ol>
 			</div>
 			<p class="mt-3 text-xs leading-5 text-muted-foreground">
-				Audience times use {audienceTimezone.replaceAll('_', ' ')}. Local results use {localTimezone.replaceAll(
-					'_',
-					' '
-				)}.
+				Audience times use {audienceTimezone.replaceAll('_', ' ')}. Local results use
+				{localTimezone.replaceAll('_', ' ')}.
 			</p>
 		{/if}
 	</section>

@@ -166,7 +166,6 @@
 					<a
 						bind:this={tiles[index]}
 						href={resolve(`platforms/${platform.slug}`)}
-						title={platform.name}
 						draggable="false"
 					>
 						<span class="sr-only">{platform.name} publishing guide</span>

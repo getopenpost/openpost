@@ -241,6 +241,12 @@
 		transform var(--marketing-reveal-duration) var(--marketing-ease-out) var(--reveal-delay, 0ms);
 }
 
+[data-reveal]:focus-within {
+	opacity: 1;
+	transform: none;
+	transition: none;
+}
+
 /*
  * Page entrance. Plays only on a full page load (`html.landing`, set in app.html and
  * cleared after the first in-site navigation), item by item through --enter-index.
@@ -385,11 +391,11 @@ html.landing .enter.enter-solid {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	[data-reveal='pending'] {
-		transform: none;
-	}
+	[data-reveal='pending'],
 	[data-reveal='in'] {
-		transition: opacity 200ms ease;
+		opacity: 1;
+		transform: none;
+		transition: none;
 	}
 	html.landing .enter {
 		animation: marketing-enter-fade 200ms ease both;

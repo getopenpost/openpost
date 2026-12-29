@@ -113,23 +113,34 @@ function graphemes(value: string): string[] {
 }
 
 export function graphemeCount(value: string): number {
-	return graphemes(value).length;
+	let count = 0;
+	const normalized = value.normalize('NFC');
+	for (const _ of graphemeSegmenter?.segment(normalized) ?? normalized) count++;
+	return count;
 }
 
 export function platformTextCount(value: string, platform: PlatformKey): number {
 	return countPlatformText(platform, value);
 }
 
+const wordSegmenter = Intl.Segmenter
+	? new Intl.Segmenter(undefined, { granularity: 'word' })
+	: null;
+const sentenceSegmenter = Intl.Segmenter
+	? new Intl.Segmenter(undefined, { granularity: 'sentence' })
+	: null;
+
 const linkPattern =
-	/(?:https?:\/\/|www\.)[^\s<>{}[\]"']+|(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}\/[^\s<>{}[\]"']*/giu;
+	/(?:https?:\/\/|www\.)[^\s<>{}[\]"']+|(?<![\p{L}\p{N}.-])(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}\/[^\s<>{}[\]"']*/giu;
 
 /** Counts words the way a reader does: a link is one word, however long. */
 export function wordCount(value: string): number {
 	const text = value.replace(linkPattern, ' link ');
 	if (!text.trim()) return 0;
-	if (Intl.Segmenter) {
-		const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
-		return Array.from(segmenter.segment(text)).filter((part) => part.isWordLike).length;
+	if (wordSegmenter) {
+		let count = 0;
+		for (const part of wordSegmenter.segment(text)) if (part.isWordLike) count++;
+		return count;
 	}
 	return text.trim().split(/\s+/u).length;
 }
@@ -140,12 +151,11 @@ export function wordCount(value: string): number {
  * characters: the segmenter alone also stops at the "?" in a link.
  */
 function sentenceSegments(value: string): string[] {
-	if (!Intl.Segmenter) {
+	if (!sentenceSegmenter) {
 		return value.match(/[\s\S]+?(?:[.!?]+\s+|[。！？]+|$)/gu) ?? [value];
 	}
-	const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 	const sentences: string[] = [];
-	for (const { segment } of segmenter.segment(value)) {
+	for (const { segment } of sentenceSegmenter.segment(value)) {
 		const previous = sentences.at(-1);
 		if (previous === undefined || /(?:\s|[。！？][」』”’）]*)$/u.test(previous)) {
 			sentences.push(segment);
@@ -473,10 +483,14 @@ export async function copyToClipboard(value: string): Promise<void> {
 	textarea.style.position = 'fixed';
 	textarea.style.opacity = '0';
 	document.body.append(textarea);
-	textarea.select();
-	const copied = document.execCommand('copy');
-	textarea.remove();
-	if (!copied) throw new Error('Clipboard access is unavailable.');
+	const previous = document.activeElement;
+	try {
+		textarea.select();
+		if (!document.execCommand('copy')) throw new Error('Clipboard access is unavailable.');
+	} finally {
+		textarea.remove();
+		if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+	}
 }
 
 export const TIMEZONES = [
@@ -595,7 +609,9 @@ function nextMonday(reference: Date): Date {
 	return date;
 }
 
-export function buildPostingPlan(input: {
+export const MAX_POSTS_PER_WEEK = 14;
+
+interface PostingPlanInput {
 	audienceTimezone: string;
 	localTimezone: string;
 	days: number[];
@@ -603,27 +619,75 @@ export function buildPostingPlan(input: {
 	windowStart: string;
 	windowEnd: string;
 	reference?: Date;
-}): PostingSlot[] {
-	const days = [...input.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
-	if (days.length === 0 || input.postsPerWeek < 1) return [];
-	const start = minutesFromTime(input.windowStart);
-	const end = minutesFromTime(input.windowEnd);
-	if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return [];
+}
 
+export function validWeeklyPostCount(count: number) {
+	return Number.isInteger(count) && count >= 1 && count <= MAX_POSTS_PER_WEEK;
+}
+
+function allocatePosts(days: number[], count: number) {
 	const allocations = new Map<number, number>();
 	const assignedDays =
-		input.postsPerWeek <= days.length
-			? input.postsPerWeek === 1
+		count <= days.length
+			? count === 1
 				? [days[Math.floor((days.length - 1) / 2)]]
 				: Array.from(
-						{ length: input.postsPerWeek },
-						(_, index) => days[Math.round((index * (days.length - 1)) / (input.postsPerWeek - 1))]
+						{ length: count },
+						(_, index) => days[Math.round((index * (days.length - 1)) / (count - 1))]
 					)
-			: Array.from({ length: input.postsPerWeek }, (_, index) => days[index % days.length]);
+			: Array.from({ length: count }, (_, index) => days[index % days.length]);
 	for (const day of assignedDays) {
 		allocations.set(day, (allocations.get(day) ?? 0) + 1);
 	}
 
+	return allocations;
+}
+
+function postingSlot(
+	input: PostingPlanInput,
+	date: Date,
+	day: number,
+	minutes: number
+): PostingSlot {
+	const requestedAudienceTime = timeFromMinutes(minutes);
+	const instant = zonedWallTimeToInstant(date, requestedAudienceTime, input.audienceTimezone);
+	const actualAudience = partsInZone(instant, input.audienceTimezone);
+	const adjustedForTimezone =
+		actualAudience.year !== date.getUTCFullYear() ||
+		actualAudience.month !== date.getUTCMonth() + 1 ||
+		actualAudience.day !== date.getUTCDate() ||
+		actualAudience.hour * 60 + actualAudience.minute !== minutes;
+	const audienceTime = timeFromMinutes(actualAudience.hour * 60 + actualAudience.minute);
+	const dayLabel = new Intl.DateTimeFormat('en-GB', {
+		timeZone: input.audienceTimezone,
+		weekday: 'long'
+	}).format(instant);
+	const localTime = new Intl.DateTimeFormat('en-GB', {
+		timeZone: input.localTimezone,
+		weekday: 'short',
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23'
+	}).format(instant);
+	return {
+		day,
+		dayLabel,
+		audienceTime,
+		localTime,
+		iso: instant.toISOString(),
+		adjustedForTimezone,
+		requestedAudienceTime: adjustedForTimezone ? requestedAudienceTime : undefined
+	};
+}
+
+export function buildPostingPlan(input: PostingPlanInput): PostingSlot[] {
+	const days = [...new Set(input.days)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+	if (!days.length || !validWeeklyPostCount(input.postsPerWeek)) return [];
+	const start = minutesFromTime(input.windowStart);
+	const end = minutesFromTime(input.windowEnd);
+	if (!(end > start) || input.postsPerWeek > days.length * (end - start + 1)) return [];
+
+	const allocations = allocatePosts(days, input.postsPerWeek);
 	const weekStart = nextMonday(input.reference ?? new Date());
 	const output: PostingSlot[] = [];
 	for (const day of days) {
@@ -632,38 +696,16 @@ export function buildPostingPlan(input: {
 		const date = new Date(weekStart);
 		date.setUTCDate(weekStart.getUTCDate() + ((day + 6) % 7));
 		for (let position = 0; position < count; position += 1) {
-			const minutes = Math.round(start + ((end - start) * (position + 1)) / (count + 1));
-			const requestedAudienceTime = timeFromMinutes(minutes);
-			const instant = zonedWallTimeToInstant(date, requestedAudienceTime, input.audienceTimezone);
-			const actualAudience = partsInZone(instant, input.audienceTimezone);
-			const adjustedForTimezone =
-				actualAudience.year !== date.getUTCFullYear() ||
-				actualAudience.month !== date.getUTCMonth() + 1 ||
-				actualAudience.day !== date.getUTCDate() ||
-				actualAudience.hour * 60 + actualAudience.minute !== minutes;
-			const audienceTime = timeFromMinutes(actualAudience.hour * 60 + actualAudience.minute);
-			const dayLabel = new Intl.DateTimeFormat('en-GB', {
-				timeZone: input.audienceTimezone,
-				weekday: 'long'
-			}).format(instant);
-			const localTime = new Intl.DateTimeFormat('en-GB', {
-				timeZone: input.localTimezone,
-				weekday: 'short',
-				hour: '2-digit',
-				minute: '2-digit',
-				hourCycle: 'h23'
-			}).format(instant);
-			output.push({
-				day,
-				dayLabel,
-				audienceTime,
-				localTime,
-				iso: instant.toISOString(),
-				adjustedForTimezone,
-				requestedAudienceTime: adjustedForTimezone ? requestedAudienceTime : undefined
-			});
+			// Include the endpoints when there are too few interior minutes.
+			const minutes =
+				count >= end - start
+					? start + position
+					: Math.round(start + ((end - start) * (position + 1)) / (count + 1));
+			output.push(postingSlot(input, date, day, minutes));
 		}
 	}
+	// A daylight-saving jump can also map two wall times to the same instant.
+	if (new Set(output.map((slot) => slot.iso)).size !== output.length) return [];
 	return output.sort((a, b) => a.iso.localeCompare(b.iso));
 }
 

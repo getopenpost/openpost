@@ -121,9 +121,9 @@
 									{#if highlight.displayDate}<span>{highlight.displayDate}</span>{/if}
 								</span>
 								<span class="highlight-text">{@render inline(highlight.text, false)}</span>
-								<span class="highlight-more"
-									>Read the release <ArrowRight aria-hidden="true" /></span
-								>
+								<span class="highlight-more">
+									Read the release <ArrowRight aria-hidden="true" />
+								</span>
 							</a>
 						</li>
 					{/each}
@@ -192,10 +192,10 @@
 									<details class="operator">
 										<summary class="operator-title focus-ring">
 											<span>For self-hosters and developers</span>
-											<span class="operator-count"
-												>{entry.operatorTotal}
-												{entry.operatorTotal === 1 ? 'note' : 'notes'}</span
-											>
+											<span class="operator-count">
+												{entry.operatorTotal}
+												{entry.operatorTotal === 1 ? 'note' : 'notes'}
+											</span>
 											<ChevronDown class="chevron" aria-hidden="true" />
 										</summary>
 										<div class="operator-body">
@@ -230,13 +230,15 @@
 
 {#snippet inline(tokens: Inline[], links = true)}
 	{#each tokens as token, index (index)}
-		{#if token.type === 'code'}<code>{token.text}</code>{:else if token.type === 'strong'}<strong
-				>{token.text}</strong
-			>{:else if token.type === 'link' && links}<a
-				class="focus-ring"
-				href={token.href}
-				rel="noreferrer">{token.text}</a
-			>{:else}{token.text}{/if}
+		{#if token.type === 'code'}
+			<code>{token.text}</code>
+		{:else if token.type === 'strong'}
+			<strong>{token.text}</strong>
+		{:else if token.type === 'link' && links}
+			<a class="focus-ring" href={token.href} rel="noreferrer">{token.text}</a>
+		{:else}
+			{token.text}
+		{/if}
 	{/each}
 {/snippet}
 
@@ -261,8 +263,9 @@
 								aria-label={'Play demo: ' + (entry.demos[i]?.title ?? plainText(item.slice(0, -1)))}
 								aria-haspopup="dialog"
 								onclick={(event) => openDemo(event, entry, i)}
-								><Play size={14} fill="currentColor" aria-hidden="true" /></a
 							>
+								<Play size={14} fill="currentColor" aria-hidden="true" />
+							</a>
 						{/if}
 					</li>
 				{/each}
@@ -477,19 +480,19 @@
 		.jump ul {
 			display: grid;
 			gap: 0.125rem;
-			border-left: 1px solid var(--border);
+			border-inline-start: 1px solid var(--border);
 		}
 		.jump a {
 			display: block;
 			padding: 0.4rem 0 0.4rem 1rem;
-			margin-left: -1px;
-			border-left: 1px solid transparent;
+			margin-inline-start: -1px;
+			border-inline-start: 1px solid transparent;
 			color: var(--muted-foreground);
 			font-size: 0.9375rem;
 		}
 		.jump a:hover {
 			color: var(--foreground);
-			border-left-color: var(--foreground);
+			border-inline-start-color: var(--foreground);
 		}
 	}
 	.release-list {
@@ -717,7 +720,7 @@
 	.operator-title :global(.chevron) {
 		width: 1rem;
 		height: 1rem;
-		margin-left: auto;
+		margin-inline-start: auto;
 		color: var(--muted-foreground);
 		transition: transform var(--theme-duration-normal) var(--marketing-ease-out);
 	}

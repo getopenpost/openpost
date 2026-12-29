@@ -1,21 +1,14 @@
 <script lang="ts">
+	import { CopyFeedback } from './copy-feedback.svelte';
 	import { Check, ClipboardCopy, Link2 } from '@lucide/svelte';
-	import { onDestroy } from 'svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import { copyToClipboard } from '../../tools/_lib/tool-utils';
-
-	type CopyState = 'idle' | 'copied' | 'failed';
-
 	let destination = $state('');
 	let source = $state('');
 	let medium = $state('social');
 	let campaign = $state('');
 	let term = $state('');
 	let content = $state('');
-	let copiedUrl = $state('');
-	let failedUrl = $state('');
-	let copyResetTimer: number | undefined;
 	const sourcePresets = [
 		{ label: 'Instagram', source: 'instagram', medium: 'social' },
 		{ label: 'LinkedIn', source: 'linkedin', medium: 'social' },
@@ -54,39 +47,12 @@
 
 		return { url: url.toString(), error: '' };
 	});
-	const copyState = $derived<CopyState>(
-		result.url && result.url === copiedUrl
-			? 'copied'
-			: result.url && result.url === failedUrl
-				? 'failed'
-				: 'idle'
-	);
-
-	async function copyLink() {
-		if (!result.url) return;
-		const url = result.url;
-		if (copyResetTimer !== undefined) window.clearTimeout(copyResetTimer);
-		try {
-			await copyToClipboard(url);
-			copiedUrl = url;
-			failedUrl = '';
-			copyResetTimer = window.setTimeout(() => {
-				if (copiedUrl === url) copiedUrl = '';
-			}, 2200);
-		} catch {
-			copiedUrl = '';
-			failedUrl = url;
-		}
-	}
+	const clipboard = new CopyFeedback(() => result.url);
 
 	function applySourcePreset(preset: (typeof sourcePresets)[number]) {
 		source = preset.source;
 		medium = preset.medium;
 	}
-
-	onDestroy(() => {
-		if (copyResetTimer !== undefined) window.clearTimeout(copyResetTimer);
-	});
 </script>
 
 <div class="mt-8 grid gap-5 xl:grid-cols-[minmax(21rem,0.9fr)_minmax(0,1.1fr)]">
@@ -174,8 +140,14 @@
 					Existing query details and the page anchor are kept.
 				</p>
 			</div>
-			<Button type="button" size="sm" variant="outline" disabled={!result.url} onclick={copyLink}>
-				{#if copyState === 'copied'}
+			<Button
+				type="button"
+				size="sm"
+				variant="outline"
+				disabled={!result.url}
+				onclick={() => clipboard.copy(result.url)}
+			>
+				{#if clipboard.copied}
 					<Check data-icon="inline-start" />
 					Copied
 				{:else}
@@ -198,12 +170,11 @@
 		{#if result.error}
 			<p class="mt-3 text-sm text-destructive" role="alert">{result.error}</p>
 		{/if}
-		<p class="sr-only" aria-live="polite">
-			{copyState === 'copied'
-				? 'Campaign link copied.'
-				: copyState === 'failed'
-					? 'The campaign link could not be copied.'
-					: ''}
-		</p>
+		{#if clipboard.failed}
+			<p role="alert" class="mt-3 text-sm text-destructive">
+				Couldn’t copy the link. Select and copy it manually.
+			</p>
+		{/if}
+		<p class="sr-only" aria-live="polite">{clipboard.copied ? 'Campaign link copied.' : ''}</p>
 	</section>
 </div>

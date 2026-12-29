@@ -3,15 +3,31 @@
  * decoration runs only under that attribute, so nothing animates off screen.
  */
 export function live(node: HTMLElement, onChange?: (live: boolean) => void) {
+	let running = false;
+	return observeVisibility(node, (visible, reduced) => {
+		const next = visible && !reduced;
+		if (next === running) return;
+		running = next;
+		onChange?.(running);
+	});
+}
+
+/** Explicit playback can opt into motion while visible, even with reduced motion. */
+export function observeVisibility(
+	node: HTMLElement,
+	onChange: (visible: boolean, reduced: boolean) => void
+) {
 	const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 	let onScreen = false;
-	let current = false;
+	let current: boolean | undefined;
+	let calm: boolean | undefined;
 	const settle = () => {
-		const next = onScreen && !reduced.matches && document.visibilityState === 'visible';
-		if (next === current) return;
+		const next = onScreen && document.visibilityState === 'visible';
+		if (next === current && calm === reduced.matches) return;
+		calm = reduced.matches;
 		current = next;
-		node.toggleAttribute('data-live', next);
-		onChange?.(next);
+		node.toggleAttribute('data-live', next && !calm);
+		onChange(next, calm);
 	};
 	const observer = new IntersectionObserver(
 		([entry]) => {
@@ -28,7 +44,8 @@ export function live(node: HTMLElement, onChange?: (live: boolean) => void) {
 			observer.disconnect();
 			reduced.removeEventListener('change', settle);
 			document.removeEventListener('visibilitychange', settle);
-			if (current) onChange?.(false);
+			node.removeAttribute('data-live');
+			if (current) onChange(false, reduced.matches);
 		}
 	};
 }

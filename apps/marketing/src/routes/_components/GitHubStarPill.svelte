@@ -61,13 +61,14 @@
 		: count
 			? `OpenPost on GitHub, ${count} stars`
 			: 'Star OpenPost on GitHub'}
-	title="OpenPost on GitHub"
 	data-testid={label ? undefined : 'github-star-pill'}
 >
 	<Github class="size-3.5" aria-hidden="true" />
 	{#if label}
 		<span>{label}</span>
-		{#if count}<span>{count}<span class="sr-only"> stars</span></span>{/if}
+		{#if count}
+			<span>{count}<span class="sr-only">stars</span></span>
+		{/if}
 	{:else}
 		<!-- Holds the count's width while it loads; "Star" stands in if it never arrives. -->
 		<span class="count">{count ?? (loaded ? 'Star' : '')}</span>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CopyFeedback } from './copy-feedback.svelte';
 	import { onDestroy } from 'svelte';
 	import { Check, Clipboard, Download, LoaderCircle, RotateCcw, X } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
@@ -23,7 +24,6 @@
 	let error = $state('');
 	let progress = $state<BackgroundRemovalProgress>({ stage: '', progress: 0 });
 	let comparison = $state(50);
-	let copied = $state(false);
 	let requestVersion = 0;
 	let destroyed = false;
 
@@ -52,7 +52,6 @@
 		resultUrl = '';
 		resultBlob = undefined;
 		progress = { stage: '', progress: 0 };
-		copied = false;
 	}
 
 	function reset() {
@@ -150,16 +149,7 @@
 		link.click();
 	}
 
-	async function copyResult() {
-		if (!resultBlob || !('ClipboardItem' in globalThis)) return;
-		try {
-			await navigator.clipboard.write([new ClipboardItem({ 'image/png': resultBlob })]);
-			copied = true;
-			window.setTimeout(() => (copied = false), 2000);
-		} catch {
-			error = 'Your browser did not allow copying. Download the PNG instead.';
-		}
-	}
+	const clipboard = new CopyFeedback(() => resultBlob);
 
 	onDestroy(() => {
 		destroyed = true;
@@ -192,8 +182,10 @@
 					class="icon-button focus-ring"
 					type="button"
 					aria-label="Choose another image"
-					onclick={reset}><X size={18} /></button
+					onclick={reset}
 				>
+					<X size={18} />
+				</button>
 			</div>
 
 			<div class="preview" class:is-processing={phase === 'processing'}>
@@ -225,26 +217,15 @@
 				{/if}
 			</div>
 
-			<div class="actions">
-				{#if phase === 'complete'}
-					<Button onclick={download}><Download data-icon="inline-start" /> Download PNG</Button>
-					<Button
-						variant="outline"
-						onclick={copyResult}
-						disabled={typeof ClipboardItem === 'undefined'}
-					>
-						{#if copied}<Check data-icon="inline-start" /> Copied{:else}<Clipboard
-								data-icon="inline-start"
-							/> Copy PNG{/if}
-					</Button>
-					<Button variant="ghost" onclick={() => void removeBackground()}
-						><RotateCcw data-icon="inline-start" /> Try again</Button
-					>
-				{/if}
-			</div>
+			{@render resultActions()}
 		</div>
 	{/if}
 
+	{#if clipboard.failed}
+		<p role="alert" class="mt-3 text-sm text-destructive">
+			Couldn’t copy the image. Download the PNG instead.
+		</p>
+	{/if}
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
@@ -252,6 +233,32 @@
 		The first image downloads up to 70 MB of model files. Later images reuse them.
 	</p>
 </div>
+
+{#snippet resultActions()}
+	<div class="actions">
+		{#if phase === 'complete'}
+			<Button onclick={download}><Download data-icon="inline-start" /> Download PNG</Button>
+			<Button
+				variant="outline"
+				onclick={() => resultBlob && clipboard.copy(resultBlob)}
+				disabled={typeof ClipboardItem === 'undefined'}
+			>
+				{#if clipboard.copied}
+					<Check data-icon="inline-start" /> Copied
+				{:else}
+					<Clipboard data-icon="inline-start" /> Copy PNG
+				{/if}
+			</Button>
+			<p class="sr-only" aria-live="polite">{clipboard.copied}</p>
+		{/if}
+		{#if phase !== 'processing'}
+			<Button variant={phase === 'complete' ? 'ghost' : 'default'} onclick={removeBackground}>
+				<RotateCcw data-icon="inline-start" />
+				{phase === 'ready' ? 'Remove background' : 'Try again'}
+			</Button>
+		{/if}
+	</div>
+{/snippet}
 
 <style>
 	.background-remover {
@@ -289,8 +296,8 @@
 	}
 	.icon-button {
 		display: grid;
-		width: 36px;
-		height: 36px;
+		width: 44px;
+		height: 44px;
 		flex: 0 0 auto;
 		place-items: center;
 		border: 1px solid var(--border);
@@ -335,7 +342,7 @@
 		backdrop-filter: blur(8px);
 		text-align: center;
 	}
-	:global(.spinner) {
+	.progress-card :global(.spinner) {
 		animation: spin 1s linear infinite;
 		color: var(--primary);
 	}
@@ -384,7 +391,7 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		:global(.spinner) {
+		.progress-card :global(.spinner) {
 			animation: none;
 		}
 		.progress-track span {

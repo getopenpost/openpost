@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { prefersReducedMotion } from '@openpost/dither/engine';
 	import { Slider } from '@openpost/ui/components/slider';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
-	import { onMount } from 'svelte';
-	import { live } from '../../motion/live';
+	import { onDestroy } from 'svelte';
+	import { observeVisibility } from '../../motion/live';
 
 	/**
 	 * The Video Editor with a sample cut on it. Everything on screen follows from `time`, so the
@@ -38,7 +37,7 @@
 	let playing = $state(true);
 	let onScreen = $state(false);
 	/** With reduced motion nothing starts by itself, and the Play button still plays. */
-	let calm = $state(false);
+	let calm = false;
 	let resume: ReturnType<typeof setTimeout> | undefined;
 	const share = (seconds: number) => (seconds / LENGTH) * 100;
 	const ease = (t: number) => t * t * (3 - 2 * t);
@@ -68,7 +67,7 @@
 	);
 
 	$effect(() => {
-		if (!playing || !(onScreen || calm)) return;
+		if (!playing || !onScreen) return;
 		let before = performance.now();
 		let frame = requestAnimationFrame(function tick(now) {
 			time = (time + Math.min(0.1, (now - before) / 1000)) % LENGTH;
@@ -77,11 +76,16 @@
 		});
 		return () => cancelAnimationFrame(frame);
 	});
-	onMount(() => {
-		calm = prefersReducedMotion();
-		if (calm) playing = false;
-		return () => clearTimeout(resume);
-	});
+	function visibility(visible: boolean, reduced: boolean) {
+		onScreen = visible;
+		if (reduced && !calm) {
+			clearTimeout(resume);
+			resume = undefined;
+			playing = false;
+		}
+		calm = reduced;
+	}
+	onDestroy(() => clearTimeout(resume));
 
 	/** Dragging takes over. The cut plays on a moment after the hand leaves. */
 	function scrub() {
@@ -101,7 +105,7 @@
 	}
 </script>
 
-<div class="editor" dir="ltr" use:live={(visible) => (onScreen = visible)}>
+<div class="editor" dir="ltr" use:observeVisibility={visibility}>
 	<div class="preview">
 		{#each clips as clip, index (clip.name)}
 			<div class="shot" style={look(index)}>
@@ -110,19 +114,20 @@
 		{/each}
 		<p class="caption" aria-hidden="true">
 			{#if line}
-				{#each line.words as word, index (word)}<span class:said={index === spoken}>{word}</span
-					>{' '}{/each}
+				{#each line.words as word, index (word)}
+					<span class:said={index === spoken}>{word}</span>{' '}
+				{/each}
 			{/if}
 		</p>
 	</div>
 	<div class="timeline">
 		<div class="bar">
 			<button type="button" onclick={toggle} aria-label={playing ? 'Pause sample' : 'Play sample'}>
-				{#if playing}<Pause size={18} fill="currentColor" aria-hidden="true" />{:else}<Play
-						size={18}
-						fill="currentColor"
-						aria-hidden="true"
-					/>{/if}
+				{#if playing}
+					<Pause size={18} fill="currentColor" aria-hidden="true" />
+				{:else}
+					<Play size={18} fill="currentColor" aria-hidden="true" />
+				{/if}
 			</button>
 			<span class="stamp">{stamp}</span>
 			<span class="total">/ 0:09.0</span>
@@ -133,8 +138,10 @@
 					<span
 						class:now={item === line}
 						style:left="{share(item.from)}%"
-						style:width="{share(item.to - item.from)}%">{item.words.join(' ')}</span
+						style:width="{share(item.to - item.from)}%"
 					>
+						{item.words.join(' ')}
+					</span>
 				{/each}
 			</div>
 			<div class="track film" aria-hidden="true">
@@ -143,15 +150,18 @@
 						style:left="{share(clip.from)}%"
 						style:width="{share(clip.to - clip.from)}%"
 						style:background-image="url('/assets/marketing/{clip.art}.webp')"
-						><b>{clip.name}</b></span
 					>
+						<b>{clip.name}</b>
+					</span>
 				{/each}
 			</div>
 			<div class="track sound" aria-hidden="true">
-				{#each wave as loud, index (index)}<i
+				{#each wave as loud, index (index)}
+					<i
 						class:past={(index / wave.length) * LENGTH < time}
 						style:height="{(loud * 100).toFixed(1)}%"
-					></i>{/each}
+					></i>
+				{/each}
 			</div>
 			<span class="playhead" aria-hidden="true"></span>
 			<Slider

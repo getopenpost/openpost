@@ -50,11 +50,11 @@
 			<ul>
 				{#each faqCategories as category (category.id)}
 					<li>
-						<a class="focus-ring" href={`#${category.id}`}
-							>{category.label}<span class="topic-count"
-								>{faqs.filter((faq) => faq.category === category.id).length}</span
-							></a
-						>
+						<a class="focus-ring" href={`#${category.id}`}>
+							{category.label}<span class="topic-count">
+								{faqs.filter((faq) => faq.category === category.id).length}
+							</span>
+						</a>
 					</li>
 				{/each}
 			</ul>
@@ -103,9 +103,11 @@
 											rel={isExternal(item.learnMore.href) ? 'noreferrer' : undefined}
 										>
 											{item.learnMore.label}
-											{#if isExternal(item.learnMore.href)}<ExternalLink
-													aria-hidden="true"
-												/>{:else}<ArrowRight aria-hidden="true" />{/if}
+											{#if isExternal(item.learnMore.href)}
+												<ExternalLink aria-hidden="true" />
+											{:else}
+												<ArrowRight aria-hidden="true" />
+											{/if}
 										</a>
 									</div>
 								</details>
@@ -115,11 +117,11 @@
 				{/each}
 				{#if terms.length && !matchCount}
 					<div class="no-match">
-						<h3>Nothing matched “{query.trim()}”</h3>
+						<h3>No matching questions</h3>
 						<p>Try another word, or ask us below.</p>
-						<button class="focus-ring" type="button" onclick={() => (query = '')}
-							>Show all questions</button
-						>
+						<button class="focus-ring" type="button" onclick={() => (query = '')}>
+							Show all questions
+						</button>
 					</div>
 				{/if}
 			</div>
@@ -231,8 +233,8 @@
 			position: sticky;
 			top: 6rem;
 			align-self: start;
-			padding-left: 1.25rem;
-			border-left: 1px solid var(--border);
+			padding-inline-start: 1.25rem;
+			border-inline-start: 1px solid var(--border);
 		}
 
 		.faq-index ul {
@@ -270,7 +272,7 @@
 	.faq-search > :global(svg) {
 		position: absolute;
 		top: 0.95rem;
-		left: 1rem;
+		inset-inline-start: 1rem;
 		width: 1.125rem;
 		height: 1.125rem;
 		color: var(--muted-foreground);
@@ -307,8 +309,8 @@
 	}
 
 	.topic-count {
-		margin-left: auto;
-		padding-left: 0.625rem;
+		margin-inline-start: auto;
+		padding-inline-start: 0.625rem;
 		font-size: 0.8125rem;
 		font-variant-numeric: tabular-nums;
 		opacity: 0.7;

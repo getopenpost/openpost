@@ -57,7 +57,6 @@
 		target="_blank"
 		rel="noreferrer"
 		aria-label={`${source.action}: quote by ${item.author}`}
-		title={source.action}
 	>
 		{#if item.platform === 'reddit'}
 			<svg class="reddit-mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -138,7 +137,7 @@
 		place-items: center;
 		width: 44px;
 		height: 44px;
-		margin-right: -10px;
+		margin-inline-end: -10px;
 		border-radius: 10px;
 		transition: background-color var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
 	}

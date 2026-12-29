@@ -187,8 +187,9 @@
 			/>
 			<span
 				class="hidden font-brand text-[15px] leading-none font-semibold tracking-[-0.02em] min-[360px]:inline"
-				>OpenPost</span
 			>
+				OpenPost
+			</span>
 		</a>
 		<GitHubStarPill class="@max-[40rem]/header:hidden" />
 
@@ -241,12 +242,12 @@
 													<PlatformGlyph platform={platform.slug} class="size-[18px]" />
 												</span>
 												<span class="min-w-0 flex-1">
-													<span class="block text-sm font-semibold text-foreground"
-														>{platform.name}</span
-													>
-													<span class="block truncate text-[13px] text-muted-foreground"
-														>{platform.tag}</span
-													>
+													<span class="block text-sm font-semibold text-foreground">
+														{platform.name}
+													</span>
+													<span class="block truncate text-[13px] text-muted-foreground">
+														{platform.tag}
+													</span>
 												</span>
 											</NavigationMenu.Link>
 										</li>
@@ -288,12 +289,12 @@
 													<tool.Icon class="size-4" aria-hidden="true" />
 												</span>
 												<span>
-													<span class="block text-sm font-semibold text-foreground"
-														>{tool.name}</span
-													>
-													<span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground"
-														>{tool.description}</span
-													>
+													<span class="block text-sm font-semibold text-foreground">
+														{tool.name}
+													</span>
+													<span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground">
+														{tool.description}
+													</span>
 												</span>
 											</span>
 										</NavigationMenu.Link>
@@ -333,7 +334,7 @@
 					>
 						Resources
 					</NavigationMenu.Trigger>
-					<NavigationMenu.Content class="resource-menu right-0 left-auto p-2">
+					<NavigationMenu.Content class="resource-menu start-auto end-0 p-2">
 						<div class="grid grid-cols-2 gap-2">
 							{#each resourceGroups as group (group.label)}
 								<div>
@@ -357,12 +358,12 @@
 														/>
 													{/if}
 													<span class="min-w-0">
-														<span class="block text-sm font-semibold text-foreground"
-															>{item.label}</span
-														>
-														<span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground"
-															>{resourceDescriptions.get(item.href)}</span
-														>
+														<span class="block text-sm font-semibold text-foreground">
+															{item.label}
+														</span>
+														<span class="mt-0.5 block text-[13px] leading-5 text-muted-foreground">
+															{resourceDescriptions.get(item.href)}
+														</span>
 													</span>
 												</NavigationMenu.Link>
 											</li>
@@ -384,7 +385,6 @@
 					rel="noreferrer"
 					class="focus-ring inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
 					aria-label="OpenPost on Discord"
-					title="OpenPost on Discord"
 				>
 					<PlatformIcon platform="discord" class="size-[18px]" />
 				</a>
@@ -404,9 +404,10 @@
 			<a
 				href={`${appUrl}/login`}
 				class="focus-ring hidden min-h-10 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground @5xl/header:inline-flex @min-[68rem]/header:px-3"
-				>Sign in</a
 			>
-			<Button href={managedSignupUrl} size="lg" class="nav-cta ml-1">
+				Sign in
+			</a>
+			<Button href={managedSignupUrl} size="lg" class="nav-cta ms-1">
 				Start free trial
 				<ArrowRight data-icon="inline-end" class="hidden @min-[40rem]/header:block" />
 			</Button>
@@ -487,7 +488,7 @@
 							type="button"
 							variant="ghost"
 							size="icon"
-							class="ml-auto"
+							class="ms-auto"
 							aria-label={mode.current === 'dark' ? 'Use light theme' : 'Use dark theme'}
 							disabled={!hydrated}
 							onclick={toggleMode}
@@ -495,9 +496,9 @@
 							{#if mode.current === 'dark'}<Sun />{:else}<Moon />{/if}
 						</Button>
 					</div>
-					<Button href={`${appUrl}/login`} variant="outline" class="h-12 w-full text-base"
-						>Sign in</Button
-					>
+					<Button href={`${appUrl}/login`} variant="outline" class="h-12 w-full text-base">
+						Sign in
+					</Button>
 				</div>
 			</div>
 		</nav>

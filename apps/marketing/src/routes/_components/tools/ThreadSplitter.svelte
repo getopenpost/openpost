@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { CopyFeedback } from './copy-feedback.svelte';
 	import { Check, Clipboard, ClipboardCopy, RotateCcw, Sparkles } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
@@ -8,7 +9,6 @@
 	import DraftNextAction from './DraftNextAction.svelte';
 	import {
 		THREAD_PLATFORMS,
-		copyToClipboard,
 		graphemeCount,
 		splitSmartThread,
 		wordCount,
@@ -22,7 +22,6 @@ Then turn that idea into a short series: explain the problem, share the method, 
 	let draft = $state(example);
 	let platform = $state<PlatformKey>('x');
 	let numbering = $state(true);
-	let copied = $state('');
 
 	const selectedPlatform = $derived(
 		THREAD_PLATFORMS.find((item) => item.key === platform) ?? THREAD_PLATFORMS[0]
@@ -31,17 +30,7 @@ Then turn that idea into a short series: explain the problem, share the method, 
 	const sourceCharacters = $derived(graphemeCount(draft));
 	const sourceWords = $derived(wordCount(draft));
 
-	async function copy(value: string, label: string) {
-		try {
-			await copyToClipboard(value);
-			copied = label;
-		} catch {
-			copied = 'Clipboard unavailable';
-		}
-		window.setTimeout(() => {
-			copied = '';
-		}, 2200);
-	}
+	const clipboard = new CopyFeedback(() => parts);
 </script>
 
 <div class="mt-8 grid min-w-0 gap-5 lg:grid-cols-[minmax(20rem,0.84fr)_minmax(0,1.16fr)]">
@@ -98,6 +87,7 @@ Then turn that idea into a short series: explain the problem, share the method, 
 		<label for="thread-source" class="sr-only">Text to split into a thread</label>
 		<Textarea
 			id="thread-source"
+			dir="auto"
 			bind:value={draft}
 			class="mt-4 min-h-80 p-4 text-base leading-7 md:text-base"
 			placeholder="Paste a draft, article excerpt, or notes..."
@@ -145,9 +135,10 @@ Then turn that idea into a short series: explain the problem, share the method, 
 				size="sm"
 				variant="outline"
 				disabled={parts.length === 0}
-				onclick={() => copy(parts.map((part) => part.text).join('\n\n---\n\n'), 'Thread copied')}
+				onclick={() =>
+					clipboard.copy(parts.map((part) => part.text).join('\n\n---\n\n'), 'Thread copied')}
 			>
-				{#if copied === 'Thread copied'}
+				{#if clipboard.copied === 'Thread copied'}
 					<Check data-icon="inline-start" />
 				{:else}
 					<ClipboardCopy data-icon="inline-start" />
@@ -156,7 +147,12 @@ Then turn that idea into a short series: explain the problem, share the method, 
 			</Button>
 		</div>
 
-		<p class="sr-only" aria-live="polite">{copied}</p>
+		{#if clipboard.failed}
+			<p role="alert" class="mt-3 text-sm text-destructive">
+				Couldn’t copy the text. Select and copy it manually.
+			</p>
+		{/if}
+		<p class="sr-only" aria-live="polite">{clipboard.copied}</p>
 		{#if parts.length === 0}
 			<div
 				class="mt-5 grid min-h-64 place-items-center rounded-xl border border-dashed bg-muted/15 p-8 text-center"
@@ -171,7 +167,7 @@ Then turn that idea into a short series: explain the problem, share the method, 
 			<ol class="mt-5 grid min-w-0 gap-3">
 				{#each parts as part, index (`${index}-${part.text}`)}
 					<li class="min-w-0 rounded-xl border bg-background p-4">
-						<div class="flex items-center justify-between gap-3">
+						<div class="flex flex-wrap items-center justify-between gap-3">
 							<p class="text-sm font-semibold">Part {index + 1}</p>
 							<div class="flex items-center gap-3">
 								<span
@@ -187,9 +183,9 @@ Then turn that idea into a short series: explain the problem, share the method, 
 									size="icon-sm"
 									variant="ghost"
 									aria-label={`Copy part ${index + 1}`}
-									onclick={() => copy(part.text, `Part ${index + 1} copied`)}
+									onclick={() => clipboard.copy(part.text, `Part ${index + 1} copied`)}
 								>
-									{#if copied === `Part ${index + 1} copied`}
+									{#if clipboard.copied === `Part ${index + 1} copied`}
 										<Check />
 									{:else}
 										<ClipboardCopy />
@@ -197,7 +193,10 @@ Then turn that idea into a short series: explain the problem, share the method, 
 								</Button>
 							</div>
 						</div>
-						<p class="mt-3 min-w-0 text-[0.94rem] leading-6 break-words whitespace-pre-wrap">
+						<p
+							dir="auto"
+							class="mt-3 min-w-0 text-[0.94rem] leading-6 break-words whitespace-pre-wrap"
+						>
 							{part.text}
 						</p>
 					</li>

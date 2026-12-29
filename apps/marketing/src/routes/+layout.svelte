@@ -176,7 +176,7 @@
 
 <a
 	href="#main-content"
-	class="sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:block focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-lg"
+	class="sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:block focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-foreground focus:shadow-lg"
 >
 	Skip to content
 </a>

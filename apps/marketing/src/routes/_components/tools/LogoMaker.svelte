@@ -44,7 +44,7 @@
 	let statusMessage = $state('');
 	let previewElement = $state<SVGSVGElement>();
 	let generation = 0;
-	const activeUrls = new Set<string>();
+	const activeUrls = new Map<string, number | undefined>();
 	const matchingIcons = $derived(searchLogoIcons(iconSearch));
 	let visibleCount = $state(LOGO_ICON_BATCH_SIZE);
 	let iconList = $state<HTMLDivElement>();
@@ -127,17 +127,20 @@
 	}
 	function downloadBlob(blob: Blob, filename: string): void {
 		const url = URL.createObjectURL(blob);
-		activeUrls.add(url);
 		const link = document.createElement('a');
 		link.href = url;
 		link.download = filename;
 		link.click();
-		window.setTimeout(() => {
-			URL.revokeObjectURL(url);
-			activeUrls.delete(url);
-		}, 30_000);
+		activeUrls.set(
+			url,
+			window.setTimeout(() => {
+				URL.revokeObjectURL(url);
+				activeUrls.delete(url);
+			}, 30_000)
+		);
 	}
 	function downloadSvg(): void {
+		if (exportState === 'working') return;
 		try {
 			downloadBlob(
 				new Blob([currentSvg()], { type: 'image/svg+xml;charset=utf-8' }),
@@ -152,7 +155,7 @@
 	}
 	async function renderPng(svg: string, size: ExportSize): Promise<Blob> {
 		const sourceUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-		activeUrls.add(sourceUrl);
+		activeUrls.set(sourceUrl, undefined);
 		try {
 			const image = new Image();
 			image.decoding = 'async';
@@ -208,7 +211,10 @@
 	}
 	onDestroy(() => {
 		generation += 1;
-		for (const url of activeUrls) URL.revokeObjectURL(url);
+		for (const [url, timer] of activeUrls) {
+			window.clearTimeout(timer);
+			URL.revokeObjectURL(url);
+		}
 		activeUrls.clear();
 	});
 </script>
@@ -236,25 +242,37 @@
 							exportSize = nextSize;
 							markChanged();
 						}}
-					/><Button type="button" variant="outline" onclick={downloadSvg} disabled={!iconReady}
-						><Download data-icon="inline-start" />SVG</Button
-					><Button
+					/><Button
+						type="button"
+						variant="outline"
+						onclick={downloadSvg}
+						disabled={!iconReady || exportState === 'working'}
+					>
+						<Download data-icon="inline-start" />SVG
+					</Button><Button
 						type="button"
 						onclick={() => exportPng('download')}
 						disabled={!iconReady}
 						aria-disabled={exportState === 'working'}
-						class="aria-disabled:opacity-50"><Download data-icon="inline-start" />PNG</Button
-					>{#if canCopyPng}<Button
+						class="aria-disabled:opacity-50"
+					>
+						<Download data-icon="inline-start" />PNG
+					</Button>{#if canCopyPng}
+						<Button
 							type="button"
 							variant="outline"
 							onclick={() => exportPng('copy')}
 							disabled={!iconReady}
 							aria-disabled={exportState === 'working'}
 							class="aria-disabled:opacity-50"
-							>{#if exportState === 'done' && statusMessage === 'PNG copied.'}<Check
-									data-icon="inline-start"
-								/>{:else}<Clipboard data-icon="inline-start" />{/if}Copy PNG</Button
-						>{/if}
+						>
+							{#if exportState === 'done' && statusMessage === 'PNG copied.'}
+								<Check data-icon="inline-start" />
+							{:else}
+								<Clipboard data-icon="inline-start" />
+							{/if}Copy PNG
+						</Button>
+					{/if}
 				</div>
 			</div>
 			<div
@@ -266,25 +284,29 @@
 					viewBox="0 0 100 100"
 					aria-label="Logo preview"
 				>
-					<defs
-						>{#if design.background.kind === 'gradient'}<linearGradient
+					<defs>
+						{#if design.background.kind === 'gradient'}
+							<linearGradient
 								id="logo-background"
 								x1={`${50 - gradient.x}%`}
 								y1={`${50 - gradient.y}%`}
 								x2={`${50 + gradient.x}%`}
 								y2={`${50 + gradient.y}%`}
-								><stop
+							>
+								<stop
 									stop-color={design.background.from}
 									stop-opacity={(design.background.fromOpacity ?? 100) / 100}
-								></stop><stop
+								></stop>
+								<stop
 									offset="1"
 									stop-color={design.background.to}
 									stop-opacity={(design.background.toOpacity ?? 100) / 100}
 								></stop>
 							</linearGradient>
-						{/if}{#if design.shadow}
-							<filter id="logo-shadow" x="-30%" y="-30%" width="160%" height="160%"
-								><feDropShadow
+						{/if}
+						{#if design.shadow}
+							<filter id="logo-shadow" x="-30%" y="-30%" width="160%" height="160%">
+								<feDropShadow
 									dx="0"
 									dy="2.5"
 									stdDeviation="3"
@@ -339,63 +361,72 @@
 				<fieldset>
 					<legend class="text-sm font-medium">Preset</legend>
 					<div class="mt-2 grid grid-cols-3 gap-2">
-						{#each logoPresets as preset (preset.name)}<Button
+						{#each logoPresets as preset (preset.name)}
+							<Button
 								type="button"
 								variant="outline"
 								class="min-w-0 px-2"
-								onclick={() => applyPreset(preset.design)}>{preset.name}</Button
-							>{/each}
+								onclick={() => applyPreset(preset.design)}
+							>
+								{preset.name}
+							</Button>
+						{/each}
 					</div>
 				</fieldset>
 				<fieldset>
-					<legend class="text-sm font-medium">Icon</legend><label class="relative mt-2 block"
-						><span class="sr-only">Search icons</span><Search
-							class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+					<legend class="text-sm font-medium">Icon</legend>
+					<label class="relative mt-2 block">
+						<span class="sr-only">Search icons</span><Search
+							class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
 							aria-hidden="true"
 						/><Input
 							bind:value={iconSearch}
 							placeholder={`Search ${logoIcons.length.toLocaleString()} Lucide icons`}
-							class="h-11 pl-9"
-						/></label
-					>
+							class="h-11 ps-9"
+						/>
+					</label>
 					<div
 						bind:this={iconList}
 						aria-label="Icon collection"
-						class="mt-2 grid max-h-44 grid-cols-5 gap-2 overflow-y-auto pr-1"
+						class="mt-2 grid max-h-44 grid-cols-5 gap-2 overflow-y-auto pe-1"
 						onscroll={(event) => {
 							const node = event.currentTarget;
 							if (node.scrollHeight - node.scrollTop - node.clientHeight < 100)
 								visibleCount = Math.min(matchingIcons.length, visibleCount + LOGO_ICON_BATCH_SIZE);
 						}}
 					>
-						{#each matchingIcons.slice(0, visibleCount) as icon (icon.value)}<button
+						{#each matchingIcons.slice(0, visibleCount) as icon (icon.value)}
+							<button
 								type="button"
 								class="focus-ring grid min-h-11 place-items-center rounded-md border bg-background hover:bg-muted"
 								class:border-primary={design.icon === icon.value}
 								class:text-primary={design.icon === icon.value}
 								aria-label={icon.label}
 								aria-pressed={design.icon === icon.value}
-								title={icon.label}
 								onclick={() => {
 									design.icon = icon.value;
 									markChanged();
 								}}
-								>{#await icon.load()}<Skeleton
-										class="size-5"
-										aria-hidden="true"
-									/>{:then module}{@const Icon = module.default}<Icon
-										class="size-5"
-										aria-hidden="true"
-									/>{:catch}<span class="text-xs">Failed</span>{/await}</button
-							>{:else}<p class="col-span-5 py-3 text-sm text-muted-foreground">
-								No icons match.
-							</p>{/each}
+							>
+								{#await icon.load()}
+									<Skeleton class="size-5" aria-hidden="true" />
+								{:then module}
+									{@const Icon = module.default}<Icon class="size-5" aria-hidden="true" />
+								{:catch}
+									<span class="text-xs">Failed</span>
+								{/await}
+							</button>
+						{:else}
+							<p class="col-span-5 py-3 text-sm text-muted-foreground">No icons match.</p>
+						{/each}
 					</div>
 					<p class="mt-2 text-xs text-muted-foreground" aria-live="polite">
 						{matchingIcons.length.toLocaleString()} icons{#if visibleCount < matchingIcons.length}
-							· Scroll for more{/if}
+							· Scroll for more
+						{/if}
 					</p>
-					{#if visibleCount < matchingIcons.length}<Button
+					{#if visibleCount < matchingIcons.length}
+						<Button
 							type="button"
 							variant="ghost"
 							class="mt-1 w-full"
@@ -403,8 +434,10 @@
 								(visibleCount = Math.min(
 									matchingIcons.length,
 									visibleCount + LOGO_ICON_BATCH_SIZE
-								))}>Load more icons</Button
+								))}
 						>
+							Load more icons
+						</Button>
 					{/if}
 
 					{#if iconError}
@@ -445,58 +478,63 @@
 						}}
 					/>
 				</div>
-				<label class="flex min-h-11 items-center gap-3 text-sm"
-					><Checkbox
+				<label class="flex min-h-11 items-center gap-3 text-sm">
+					<Checkbox
 						checked={design.fillColor === 'none'}
 						onCheckedChange={(checked) => {
 							design.fillColor = checked ? 'none' : design.iconColor;
 							markChanged();
 						}}
-					/>Outline only</label
-				>
+					/>Outline only
+				</label>
 				<div class="grid gap-3">
-					<label class="grid gap-1 text-sm font-medium"
-						>Icon size <span class="font-normal text-muted-foreground">{design.iconSize}%</span
-						><Slider
+					<label class="grid gap-1 text-sm font-medium">
+						Icon size
+						<span class="font-normal text-muted-foreground">{design.iconSize}%</span><Slider
 							bind:value={design.iconSize}
 							min={20}
 							max={90}
 							ariaLabel="Icon size"
 							onValueChange={markChanged}
-						/></label
-					><label class="grid gap-1 text-sm font-medium"
-						>Rotation <span class="font-normal text-muted-foreground">{design.rotation}°</span
-						><Slider
+						/>
+					</label><label class="grid gap-1 text-sm font-medium">
+						Rotation
+						<span class="font-normal text-muted-foreground">{design.rotation}°</span><Slider
 							bind:value={design.rotation}
 							min={-180}
 							max={180}
 							ariaLabel="Icon rotation"
 							onValueChange={markChanged}
-						/></label
-					><label class="grid gap-1 text-sm font-medium"
-						>Stroke <span class="font-normal text-muted-foreground">{design.strokeWidth}</span
-						><Slider
+						/>
+					</label><label class="grid gap-1 text-sm font-medium">
+						Stroke
+						<span class="font-normal text-muted-foreground">{design.strokeWidth}</span><Slider
 							bind:value={design.strokeWidth}
 							min={0.5}
 							max={4}
 							step={0.1}
 							ariaLabel="Stroke width"
 							onValueChange={markChanged}
-						/></label
-					>
+						/>
+					</label>
 				</div>
 				<fieldset>
 					<legend class="text-sm font-medium">Background</legend>
 					<div class="mt-2 grid grid-cols-3 gap-2">
-						{#each backgroundKinds as kind}<Button
+						{#each backgroundKinds as kind}
+							<Button
 								type="button"
 								variant={design.background.kind === kind ? 'default' : 'outline'}
 								class="min-w-0 px-2 capitalize"
 								aria-pressed={design.background.kind === kind}
-								onclick={() => setBackground(kind)}>{kind}</Button
-							>{/each}
+								onclick={() => setBackground(kind)}
+							>
+								{kind}
+							</Button>
+						{/each}
 					</div>
-					{#if design.background.kind === 'solid'}<div class="mt-3">
+					{#if design.background.kind === 'solid'}
+						<div class="mt-3">
 							<ColorPicker
 								label="Background color"
 								value={design.background.color}
@@ -508,9 +546,10 @@
 								{brandColors}
 								onChange={(value) => setBackgroundColor('color', value)}
 							/>
-						</div>{/if}{#if design.background.kind === 'gradient'}<div
-							class="mt-3 grid grid-cols-2 gap-3"
-						>
+						</div>
+					{/if}
+					{#if design.background.kind === 'gradient'}
+						<div class="mt-3 grid grid-cols-2 gap-3">
 							<ColorPicker
 								label="Gradient start"
 								value={design.background.from}
@@ -533,31 +572,32 @@
 								onChange={(value) => setBackgroundColor('to', value)}
 							/>
 						</div>
-						<label class="mt-3 grid gap-1 text-sm font-medium"
-							>Gradient angle <span class="font-normal text-muted-foreground"
-								>{design.background.angle}°</span
-							><Slider
+						<label class="mt-3 grid gap-1 text-sm font-medium">
+							Gradient angle
+							<span class="font-normal text-muted-foreground">
+								{design.background.angle}°
+							</span><Slider
 								bind:value={design.background.angle}
 								min={0}
 								max={360}
 								ariaLabel="Gradient angle"
 								onValueChange={markChanged}
-							/></label
-						>{/if}
+							/>
+						</label>
+					{/if}
 				</fieldset>
 				<div class="grid gap-3">
-					<label class="grid gap-1 text-sm font-medium"
-						>Corner radius <span class="font-normal text-muted-foreground"
-							>{design.cornerRadius}%</span
-						><Slider
+					<label class="grid gap-1 text-sm font-medium">
+						Corner radius
+						<span class="font-normal text-muted-foreground">{design.cornerRadius}%</span><Slider
 							bind:value={design.cornerRadius}
 							min={0}
 							max={50}
 							ariaLabel="Corner radius"
 							onValueChange={markChanged}
-						/></label
-					><label class="grid gap-1 text-sm font-medium"
-						>Padding <span class="font-normal text-muted-foreground">{design.padding}%</span><Slider
+						/>
+					</label><label class="grid gap-1 text-sm font-medium">
+						Padding <span class="font-normal text-muted-foreground">{design.padding}%</span><Slider
 							bind:value={design.padding}
 							min={0}
 							max={40}

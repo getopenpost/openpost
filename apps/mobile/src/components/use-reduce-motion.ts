@@ -1,14 +1,33 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { AccessibilityInfo } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
-/** Reanimated reads the setting once at launch; this also follows changes made while the app runs. */
+let reduced: boolean | undefined;
+const listeners = new Set<() => void>();
+let subscription: ReturnType<typeof AccessibilityInfo.addEventListener> | undefined;
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  subscription ??= AccessibilityInfo.addEventListener("reduceMotionChanged", (next) => {
+    reduced = next;
+    for (const notify of listeners) notify();
+  });
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      subscription?.remove();
+      subscription = undefined;
+      reduced = undefined;
+    }
+  };
+}
+
+function snapshot() {
+  return reduced;
+}
+
+/** One native listener also gives newly mounted rows the latest setting. */
 export function useReduceMotion(): boolean {
   const atLaunch = useReducedMotion();
-  const [reduced, setReduced] = useState(atLaunch);
-  useEffect(() => {
-    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
-    return () => subscription.remove();
-  }, []);
-  return reduced;
+  return useSyncExternalStore(subscribe, snapshot, snapshot) ?? atLaunch;
 }

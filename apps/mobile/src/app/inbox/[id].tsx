@@ -1,7 +1,7 @@
 import { useReduceMotion } from "@/components/use-reduce-motion";
 import { selectionHaptic } from "@/lib/haptics";
 import { InboxSessionBoundary } from "@/components/inbox/session-boundary";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Linking, View } from "react-native";
 import { Stack, useLocalSearchParams, router } from "expo-router";
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation";
@@ -178,15 +178,20 @@ function ChatContent({
       setHistoryBusy(false);
     }
   }
-  async function retryServer(messageId: string) {
-    if (!canSend || !getInboxOnline()) return;
-    try {
-      await retryMessage(workspaceId, conversationId, messageId);
-      await history.refetch();
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "Could not retry this message");
-    }
-  }
+  const { refetch: refetchHistory } = history;
+  const { submit } = composer;
+  const retryServer = useCallback(
+    async (messageId: string) => {
+      if (!canSend || !getInboxOnline()) return;
+      try {
+        await retryMessage(workspaceId, conversationId, messageId);
+        await refetchHistory();
+      } catch (cause) {
+        setActionError(cause instanceof Error ? cause.message : "Could not retry this message");
+      }
+    },
+    [canSend, workspaceId, conversationId, refetchHistory],
+  );
   const rows: ChatRow[] = useMemo(() => {
     const flat: (DirectMessage | PendingSend)[] = [...composer.draft.sends].reverse();
     flat.push(...messages);
@@ -216,6 +221,23 @@ function ChatContent({
       };
     });
   }, [composer.draft.sends, messages]);
+  const renderItem = useCallback(
+    ({ item }: { item: ChatRow }) => (
+      <MessageBubble
+        message={item.message}
+        timeLabel={item.timeLabel}
+        retry={
+          canSend
+            ? () => {
+                if ("operationId" in item.message) void submit(item.message);
+                else void retryServer(item.message.id);
+              }
+            : undefined
+        }
+      />
+    ),
+    [canSend, retryServer, submit],
+  );
   const headRowKey = rows[0]?.key;
   // Pending sends swap for stored messages and keyboard changes still animate
   // the container around those swaps; MVCP alone can leave the newest row
@@ -307,7 +329,6 @@ function ChatContent({
           ref={list}
           inverted
           data={rows}
-          keyExtractor={(row) => row.key}
           maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
           onScroll={({ nativeEvent }) => {
             nearLatest.current = nativeEvent.contentOffset.y < 80;
@@ -357,20 +378,7 @@ function ChatContent({
               </View>
             ) : null
           }
-          renderItem={({ item }) => (
-            <MessageBubble
-              message={item.message}
-              timeLabel={item.timeLabel}
-              retry={
-                canSend
-                  ? () => {
-                      if ("operationId" in item.message) void composer.submit(item.message);
-                      else void retryServer(item.message.id);
-                    }
-                  : undefined
-              }
-            />
-          )}
+          renderItem={renderItem}
         />
         {newMessages ? (
           <Button

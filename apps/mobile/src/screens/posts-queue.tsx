@@ -1,9 +1,9 @@
 import { NativeText as Text } from "@/components/native-text";
 import { router } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useState } from "react";
-import Swipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import { SwipeAction } from "@/components/swipe-action";
 
 import { DelayedQueryPlaceholder, InitialQueryError, QueryNotice } from "@/components/query-state";
 import { BodyText, Button, ContentSection, EmptyState, StatusBadge } from "@/components/ui";
@@ -209,6 +209,11 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
               <FailedCard
                 key={publication.id}
                 publication={publication}
+                canEdit={canEdit}
+                dismissing={
+                  dismissFailed.isPending &&
+                  dismissFailed.variables?.publicationId === publication.id
+                }
                 onRetry={() => retryFailed.mutate(mutationRequest(publication.id))}
                 onDismiss={() =>
                   dismissFailed.mutate({
@@ -241,7 +246,7 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
                     ? {
                         label: "New post",
                         icon: "add",
-                        onPress: () => router.push("/drafts"),
+                        onPress: () => router.setParams({ view: "drafts", compose: "1" }),
                       }
                     : undefined
                 }
@@ -250,7 +255,7 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
           </Section>
         ) : null}
       </ScrollView>
-      {dismissed && scopeIsCurrent(dismissed.scope) ? (
+      {canEdit && dismissed && scopeIsCurrent(dismissed.scope) ? (
         <View
           style={[
             styles.undoBar,
@@ -258,9 +263,9 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
               backgroundColor: colors.onSurface,
               borderRadius: shape.medium,
               bottom: spacing.large,
-              left: spacing.extraLarge,
-              paddingLeft: spacing.large,
-              right: spacing.extraLarge,
+              start: spacing.extraLarge,
+              paddingStart: spacing.large,
+              end: spacing.extraLarge,
             },
           ]}
           accessibilityRole="alert"
@@ -270,7 +275,7 @@ export default function QueueScreen({ canEdit }: { canEdit: boolean }) {
           </Text>
           <Button
             title="Undo"
-            intent="quiet"
+            intent="ordinary"
             onPress={() =>
               restoreFailed.mutate({
                 publicationId: dismissed.publication.id,
@@ -358,16 +363,22 @@ function QueueRow({ publication }: { publication: PublicationListItem }) {
 function FailedCard({
   publication,
   onRetry,
+  canEdit,
+  dismissing,
   onDismiss,
   pending,
 }: {
   publication: PublicationListItem;
+  canEdit: boolean;
+  dismissing: boolean;
   onRetry: () => void;
   onDismiss: () => void;
   pending: boolean;
 }) {
   const theme = useNativeTheme();
-  const { colors, shape, spacing, typography } = theme.manifest;
+  const { colors, spacing, typography } = theme.manifest;
+  const { width, fontScale } = useWindowDimensions();
+  const stack = width < 360 || fontScale >= 1.4;
   const errors = (publication.renditions ?? [])
     .filter((rendition) => rendition.status === "failed")
     .map((rendition) => ({
@@ -375,29 +386,18 @@ function FailedCard({
       message: rendition.error_message,
     }));
   return (
-    <Swipeable
-      friction={1.6}
-      leftThreshold={72}
-      overshootLeft={false}
-      renderLeftActions={() => (
-        <View
-          style={[
-            styles.swipeAction,
-            {
-              backgroundColor: colors.success,
-              borderRadius: shape.medium,
-              paddingHorizontal: spacing.extraLarge,
-            },
-          ]}
-        >
-          <Text style={[typography.labelLarge, { color: colors.onSuccess }]}>Dismiss</Text>
-        </View>
-      )}
-      onSwipeableOpen={onDismiss}
+    <SwipeAction
+      edge="start"
+      tone="success"
+      label="Dismiss"
+      enabled={canEdit && !pending && !dismissing}
+      onAction={onDismiss}
     >
-      <ContentSection style={[styles.row, { gap: spacing.medium, paddingVertical: spacing.large }]}>
+      <ContentSection
+        style={[!stack && styles.row, { gap: spacing.medium, paddingVertical: spacing.large }]}
+      >
         <PressableSurface
-          containerStyle={{ flex: 1, minWidth: 0 }}
+          containerStyle={stack ? undefined : { flex: 1, minWidth: 0 }}
           onPress={() =>
             router.push({
               pathname: "/publications/[id]",
@@ -419,19 +419,27 @@ function FailedCard({
             <BodyText>{relativeTime(publication.updated_at)}</BodyText>
           </View>
         </PressableSurface>
-        <View style={[styles.failedActions, { gap: spacing.extraSmall }]}>
-          <Button
-            title="Retry"
-            intent="ordinary"
-            onPress={onRetry}
-            disabled={pending}
-            loading={pending}
-            style={styles.retryButton}
-          />
-          <Button title="Dismiss" intent="quiet" onPress={onDismiss} />
-        </View>
+        {canEdit ? (
+          <View style={[stack && styles.inlineActions, { gap: spacing.extraSmall }]}>
+            <Button
+              title="Retry"
+              intent="ordinary"
+              onPress={onRetry}
+              disabled={pending || dismissing}
+              loading={pending}
+              style={styles.retryButton}
+            />
+            <Button
+              title="Dismiss"
+              intent="quiet"
+              onPress={onDismiss}
+              disabled={pending}
+              loading={dismissing}
+            />
+          </View>
+        ) : null}
       </ContentSection>
-    </Swipeable>
+    </SwipeAction>
   );
 }
 
@@ -451,14 +459,7 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: 12,
   },
-  failedActions: {
-    alignItems: "stretch",
-  },
-  swipeAction: {
-    alignItems: "flex-start",
-    justifyContent: "center",
-    width: 112,
-  },
+  inlineActions: { flexDirection: "row", flexWrap: "wrap" },
   undoBar: {
     alignItems: "center",
     flexDirection: "row",

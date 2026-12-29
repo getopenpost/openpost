@@ -6,5 +6,7 @@ import { Redirect } from "expo-router";
  * bar settles on Posts while the composer takes focus.
  */
 export default function NewScreen() {
-  return <Redirect href={{ pathname: "/(tabs)/posts", params: { view: "drafts" } }} />;
+  return (
+    <Redirect href={{ pathname: "/(tabs)/posts", params: { view: "drafts", compose: "1" } }} />
+  );
 }

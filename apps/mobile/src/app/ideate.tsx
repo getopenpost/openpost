@@ -1,11 +1,13 @@
+import { FormScrollView } from "@/components/form-scroll-view";
 import { useIdeateBuild } from "@/lib/ideate/use-ideate-build";
 import { takeScratchpadEntry } from "@/lib/scratchpad";
 import { useState } from "react";
-import { ActivityIndicator, ScrollView, Switch, View } from "react-native";
+import { ActivityIndicator, Switch, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { BodyText, Button, Card, ContentTitle, Screen, TextField } from "@/components/ui";
 import { DelayedQueryPlaceholder, InitialQueryError } from "@/components/query-state";
 import { BottomDrawer } from "@/components/bottom-drawer";
+import { RadioRow, RowGroup } from "@/components/pressable-row";
 import { DestinationChooser } from "@/components/destination-chooser";
 import { IdeateOption } from "@/components/ideate-option";
 import { useWorkspaceId, useWorkspaceCapabilities } from "@/lib/queries";
@@ -18,14 +20,14 @@ export default function IdeateScreen() {
   const workspace = useWorkspaceCapabilities();
   if (!workspace?.can_edit)
     return (
-      <Screen>
+      <Screen safeTop={false}>
         <BodyText>This Workspace is read-only for your role.</BodyText>
       </Screen>
     );
   return workspaceId ? (
     <IdeateWorkspace key={workspaceId} workspaceId={workspaceId} />
   ) : (
-    <Screen>
+    <Screen safeTop={false}>
       <BodyText>Select a Workspace first.</BodyText>
     </Screen>
   );
@@ -78,7 +80,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
     openDraft,
     cancelBuild,
     retryBuild,
-  } = useIdeateBuild(workspaceId, entry && "idea" in entry ? entry : params);
+  } = useIdeateBuild(workspaceId, entry && "idea" in entry ? { ...params, ...entry } : params);
   const [contextOpen, setContextOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [destinationsOpen, setDestinationsOpen] = useState(false);
@@ -99,13 +101,13 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
           headerBackTitle: "Back",
         }}
       />
-      <ScrollView
+      <FormScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
           padding: spacing.large,
           gap: spacing.large,
           paddingBottom: spacing.extraLarge,
         }}
-        keyboardShouldPersistTaps="handled"
       >
         {error ? (
           <BodyText accessibilityRole="alert" style={{ color: colors.error }}>
@@ -183,9 +185,13 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
                     gap: spacing.small,
                   }}
                 >
-                  <BodyText style={{ flex: 1 }}>{asset.name}</BodyText>
+                  <BodyText selectable style={{ flex: 1 }}>
+                    {asset.name}
+                  </BodyText>
                   <Button
                     title={`Remove ${asset.name}`}
+                    display="icon"
+                    icon="delete"
                     intent="quiet"
                     onPress={() =>
                       setAssets((previous) => previous.filter((item) => item.id !== asset.id))
@@ -202,6 +208,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
                 >
                   <BodyText style={{ flex: 1 }}>May appear in a post</BodyText>
                   <Switch
+                    hitSlop={8}
                     accessibilityLabel={`Allow ${asset.name} in a post`}
                     disabled={disabled}
                     value={asset.mayPublish}
@@ -252,7 +259,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
               disabled={
                 disabled || !idea.trim() || !accountIds.length || accounts.isError || sets.isError
               }
-              loading={busy}
+              loading={busy && !selectingId && !running}
             />
           </View>
         ) : (
@@ -269,7 +276,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
             <Button
               title="Edit idea"
               intent="quiet"
-              style={{ width: 112 }}
+              style={{ maxWidth: "48%" }}
               onPress={() => setEditingBuildId(build?.id ?? null)}
               disabled={disabled}
             />
@@ -296,14 +303,18 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
           </Card>
         ) : null}
         {build?.state === "committed" && build.publication_id ? (
-          <Button title="Open draft" onPress={() => openDraft(build.publication_id!)} />
+          <Button
+            title="Open draft"
+            disabled={busy}
+            onPress={() => openDraft(build.publication_id!)}
+          />
         ) : null}
         {options.length ? (
           <View style={{ gap: spacing.large }}>
             <BodyText>Choose a post. You can edit it before publishing.</BodyText>
             {options.map((option) => (
               <IdeateOption
-                key={option.id}
+                key={`${buildId}:${option.id}`}
                 workspaceId={workspaceId}
                 option={option}
                 selecting={selectingId === option.id}
@@ -314,7 +325,7 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
             ))}
           </View>
         ) : null}
-      </ScrollView>
+      </FormScrollView>
       <BottomDrawer
         open={destinationsOpen}
         title="Social Set"
@@ -341,27 +352,27 @@ function IdeateWorkspace({ workspaceId }: { workspaceId: string }) {
         />
       </BottomDrawer>
       <BottomDrawer open={voiceOpen} title="Voice" onDismiss={() => setVoiceOpen(false)}>
-        <View style={{ gap: spacing.small }}>
-          <Button
+        <RowGroup accessibilityRole="radiogroup" accessibilityLabel="Voice">
+          <RadioRow
             title="Account defaults"
-            intent="ordinary"
+            selected={!voiceId}
             onPress={() => {
               setVoiceId("");
               setVoiceOpen(false);
             }}
           />
           {(voices.data ?? []).map((voice) => (
-            <Button
+            <RadioRow
               key={voice.id}
               title={voice.name}
-              intent="ordinary"
+              selected={voice.id === voiceId}
               onPress={() => {
                 setVoiceId(voice.id);
                 setVoiceOpen(false);
               }}
             />
           ))}
-        </View>
+        </RowGroup>
       </BottomDrawer>
     </Screen>
   );

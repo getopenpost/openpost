@@ -90,9 +90,18 @@ export function NativeTelemetryRuntime({ ready }: { ready: boolean }) {
             failed = false;
             return;
           } catch {
+            if (controller.signal.aborted) return;
             failed = true;
             if (attempt < 2)
-              await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+              await new Promise<void>((resolve) => {
+                const done = () => {
+                  clearTimeout(timer);
+                  controller.signal.removeEventListener("abort", done);
+                  resolve();
+                };
+                const timer = setTimeout(done, 1000 * (attempt + 1));
+                controller.signal.addEventListener("abort", done);
+              });
           }
         }
       } finally {

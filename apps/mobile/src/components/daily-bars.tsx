@@ -1,5 +1,5 @@
 import { gradientSvg } from "@openpost/dither/paint";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
@@ -27,19 +27,23 @@ export function DailyBars({
 }) {
   const { colors, typography, spacing, decoration } = useNativeTheme().manifest;
   const [chartWidth, setChartWidth] = useState(0);
-  const values = points.map((point) => point.value);
+  const values = useMemo(() => points.map((point) => point.value), [points]);
   const maximum = Math.max(0, ...values);
   const minimum = Math.min(0, ...values);
-  const chart = trendBars(values, chartWidth, chartHeight);
-  const strip = gradientSvg({ length: chartHeight, kind: "button", ink: colors.onSurface });
-  const chartColor = decoration.celebration[0];
-  const bars = chart.bars
-    .map(
-      (bar) =>
-        `<rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="${chartColor}"/><rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="url(#bars)" opacity="0.16"/>`,
-    )
-    .join("");
-  const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${chartHeight}"><defs><pattern id="bars" width="8" height="${chartHeight}" patternUnits="userSpaceOnUse">${strip}</pattern></defs>${bars}<line x1="0" y1="${chart.baseline}" x2="${chartWidth}" y2="${chart.baseline}" stroke="${colors.outlineVariant}"/></svg>`;
+  const xml = useMemo(() => {
+    if (!chartWidth || !values.length) return "";
+    const chart = trendBars(values, chartWidth, chartHeight);
+    const strip = gradientSvg({ length: chartHeight, kind: "button", ink: colors.onSurface });
+    const chartColor = decoration.celebration[0];
+    const bars = chart.bars
+      .map(
+        (bar) =>
+          `<rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="${chartColor}"/><rect x="${bar.x}" y="${bar.y}" width="${bar.width}" height="${bar.height}" rx="1.5" fill="url(#bars)" opacity="0.16"/>`,
+      )
+      .join("");
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${chartHeight}"><defs><pattern id="bars" width="8" height="${chartHeight}" patternUnits="userSpaceOnUse">${strip}</pattern></defs>${bars}<line x1="0" y1="${chart.baseline}" x2="${chartWidth}" y2="${chart.baseline}" stroke="${colors.outlineVariant}"/></svg>`;
+  }, [chartWidth, colors.onSurface, colors.outlineVariant, decoration.celebration, values]);
+  if (!points.length) return null;
   const caption = [typography.labelMedium, { color: colors.onSurfaceVariant }];
   return (
     <View
@@ -58,6 +62,7 @@ export function DailyBars({
       <View
         style={{
           flexDirection: "row",
+          direction: "ltr",
           justifyContent: "space-between",
           flexWrap: "wrap",
           gap: spacing.small,

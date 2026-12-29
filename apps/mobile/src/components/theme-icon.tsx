@@ -1,3 +1,4 @@
+import { I18nManager } from "react-native";
 import { SvgXml, type SvgProps } from "react-native-svg";
 
 import type { NativeIconRole } from "@/theme/contract";
@@ -28,6 +29,13 @@ export function ThemeIcon({ label, role, size = 24, tintColor, ...props }: Theme
   return (
     <NativeThemeIconGlyph
       {...props}
+      style={[
+        props.style,
+        I18nManager?.isRTL &&
+          (role === "back" || role === "next" || role === "disclosure") && {
+            transform: [{ scaleX: -1 }],
+          },
+      ]}
       color={tintColor ?? theme.manifest.colors.onSurface}
       label={label}
       selection={selection}

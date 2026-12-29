@@ -15,6 +15,7 @@ function Pressable({ children }: { children: (state: { pressed: boolean }) => Re
 
 mock.module("react-native", () => ({
   AccessibilityInfo: {
+    isReduceMotionEnabled: async () => reduceMotion,
     addEventListener: (_: string, listener: (reduced: boolean) => void) => {
       motionListeners.add(listener);
       return { remove: () => motionListeners.delete(listener) };
@@ -22,7 +23,11 @@ mock.module("react-native", () => ({
   },
   ActivityIndicator: "ActivityIndicator",
   Animated: {
+    View: "Animated.View",
     Value: class {
+      interpolate() {
+        return 0;
+      }
       addListener() {}
       removeListener() {}
       setValue() {}
@@ -84,6 +89,9 @@ mock.module("@/lib/haptics", () => ({
   successHaptic: async () => void haptics.push("success"),
 }));
 
+const { MediaImage } = await import("./media-image");
+const { CelebrationBurst } = await import("./celebration-burst");
+const { DailyBars } = await import("./daily-bars");
 const { BottomDrawer } = await import("./bottom-drawer");
 const { ConfirmDrawer } = await import("./confirm-drawer");
 const { PressableRow, RadioRow, RowGroup } = await import("./pressable-row");
@@ -161,6 +169,19 @@ test("a row never scales once reduced motion is on, even when it changes mid-ses
   await press(pressable(root, "Media"));
   expect(timings).toEqual([]);
   expect(haptics).toEqual(["press"]);
+});
+
+test("controls mounted after a motion change respect the current setting", async () => {
+  await render(<PressableRow title="First" onPress={() => {}} />);
+  await act(async () => motionListeners.forEach((listener) => listener(true)));
+  const root = await render(
+    <>
+      <PressableRow title="First" onPress={() => {}} />
+      <PressableRow title="New" onPress={() => {}} />
+    </>,
+  );
+  await press(pressable(root, "New"));
+  expect(timings).toEqual([]);
 });
 
 test("a choice exposes its state only through the radio role", async () => {
@@ -258,7 +279,12 @@ test("a confirmation stays open while it runs, reports failure, then closes on s
       onDismiss={onDismiss}
     />,
   );
-  await press(pressable(root, "Delete"));
+  const confirm = pressable(root, "Delete").props.onPress;
+  await act(async () => {
+    confirm();
+    confirm();
+  });
+  expect(attempts).toHaveLength(1);
   expect(sheet(root).props.detents[0]).toEqual({ programmatic: true, value: 0 });
   expect(pressable(root, "Cancel").props.disabled).toBe(true);
 
@@ -282,4 +308,33 @@ test("an empty state offers its next action", async () => {
   );
   await press(pressable(root, "New link"));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test("turning on reduced motion stops an active celebration without replaying it", async () => {
+  const root = await render(<CelebrationBurst trigger={1} />);
+  expect(root.children.length).toBeGreaterThan(0);
+  await act(async () => motionListeners.forEach((listener) => listener(true)));
+  expect(root.children).toHaveLength(0);
+  await act(async () => motionListeners.forEach((listener) => listener(false)));
+  expect(root.children).toHaveLength(0);
+  await render(<CelebrationBurst trigger={2} />);
+  expect(root.children.length).toBeGreaterThan(0);
+});
+
+test("a recycled preview ignores a late failure from the previous image", async () => {
+  const onError = mock();
+  const root = await render(<MediaImage uri="file:///old.png" onError={onError} />);
+  const image = () => root.find((node) => (node.type as unknown) === "Image");
+  const failOld = image().props.onError;
+  await render(<MediaImage uri="file:///new.png" onError={onError} />);
+  await act(async () => failOld());
+  expect(onError).not.toHaveBeenCalled();
+  expect(image().props.source.uri).toBe("file:///new.png");
+  await act(async () => image().props.onError());
+  expect(onError).toHaveBeenCalledTimes(1);
+});
+
+test("an empty daily series has no invented date or value", async () => {
+  const root = await render(<DailyBars points={[]} label="Clicks" />);
+  expect(root.children).toHaveLength(0);
 });

@@ -315,7 +315,10 @@ export default function CalendarScreen({ canEdit }: { canEdit: boolean }) {
                   Nothing planned.
                 </Text>
                 {canEdit ? (
-                  <Button title="Write a post" onPress={() => router.push("/drafts")} />
+                  <Button
+                    title="Write a post"
+                    onPress={() => router.setParams({ view: "drafts", compose: "1" })}
+                  />
                 ) : null}
               </View>
             ) : (

@@ -7,26 +7,20 @@ import {
   createCapturedVideoProjectDocument,
   type ProjectAssetPreparation,
 } from "@openpost/video-project";
+import { videoProjectQueryKeys } from "@openpost/query-catalog";
 import {
-  videoProjectSummariesQueryOptions,
-  videoProjectQueryKeys,
-  type VideoProjectSummary,
-} from "@openpost/query-catalog";
-
+  captureWorkspaceQueryScope,
+  requireCurrentQueryActor,
+  type WorkspaceQueryScope,
+} from "./query-session";
 import { api, errorMessage } from "./api/client";
 import { uploadSessionFile } from "./media";
-import { mobileQueryAPI } from "./query-api";
 import { queryClient } from "./query-client";
 import { videoProjectUploadAvailability } from "./video-project-upload-policy";
 import { getAllowCellularVideoUploads } from "./video-project-upload-preferences";
 
 const CAPTURE_QUEUE_DIRECTORY = `${FileSystem.documentDirectory ?? ""}video-project-captures`;
 const CAPTURE_QUEUE_FILE = `${CAPTURE_QUEUE_DIRECTORY}/queue.json`;
-
-export type MobileVideoProject = Pick<
-  VideoProjectSummary,
-  "id" | "name" | "sync_status" | "attention_reason" | "updated_at"
->;
 
 export type VideoCaptureAsset = {
   uri: string;
@@ -54,6 +48,18 @@ type PendingCapture = {
   queuedAt: number;
 };
 
+// Saves, upload completions and sign-out share one file across all Workspaces.
+// Keep network waits outside the file transaction so offline saves can proceed.
+let queueTail = Promise.resolve();
+function withQueue<T>(operation: () => Promise<T>): Promise<T> {
+  const result = queueTail.then(operation);
+  queueTail = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
 async function readQueue(): Promise<PendingCapture[]> {
   const info = await FileSystem.getInfoAsync(CAPTURE_QUEUE_FILE);
   if (!info.exists) return [];
@@ -76,52 +82,52 @@ async function writeQueue(queue: PendingCapture[]): Promise<void> {
   await FileSystem.writeAsStringAsync(CAPTURE_QUEUE_FILE, JSON.stringify(queue));
 }
 
-export async function listMobileVideoProjects(workspaceId: string): Promise<MobileVideoProject[]> {
-  return queryClient.fetchQuery(videoProjectSummariesQueryOptions(mobileQueryAPI, workspaceId));
-}
-
 export async function queueVideoCapture(
   workspaceId: string,
   asset: VideoCaptureAsset,
   preparation: ProjectAssetPreparation,
 ): Promise<void> {
-  const queue = await readQueue();
-  const id = `capture-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  await FileSystem.makeDirectoryAsync(CAPTURE_QUEUE_DIRECTORY, { intermediates: true });
-  const extension = asset.fileName?.split(".").pop() || "mp4";
-  const uri = `${CAPTURE_QUEUE_DIRECTORY}/${id}.${extension}`;
-  await FileSystem.copyAsync({ from: asset.uri, to: uri });
-  const info = await FileSystem.getInfoAsync(uri);
-  if (!info.exists || typeof info.size !== "number" || info.size <= 0) {
-    throw new Error("The captured video could not be read");
-  }
-  const contentHash = await fileSHA256(uri);
-  await writeQueue([
-    ...queue,
-    {
-      id,
-      workspaceId,
-      name: asset.fileName?.replace(/\.[^.]+$/, "") || "Mobile capture",
-      uri,
-      filename: asset.fileName || `${id}.${extension}`,
-      mimeType: asset.mimeType || "video/mp4",
-      size: info.size,
-      sha256: contentHash,
-      durationSeconds: Math.max(0, (asset.duration ?? 0) / 1000),
-      width: asset.width,
-      height: asset.height,
-      preparation,
-      queuedAt: Date.now(),
-    },
-  ]);
+  const scope = captureWorkspaceQueryScope(workspaceId);
+  return withQueue(async () => {
+    requireCurrentQueryActor(scope);
+    const queue = await readQueue();
+    const id = `capture-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    await FileSystem.makeDirectoryAsync(CAPTURE_QUEUE_DIRECTORY, { intermediates: true });
+    const extension = asset.fileName?.split(".").pop() || "mp4";
+    const uri = `${CAPTURE_QUEUE_DIRECTORY}/${id}.${extension}`;
+    await FileSystem.copyAsync({ from: asset.uri, to: uri });
+    const info = await FileSystem.getInfoAsync(uri);
+    if (!info.exists || typeof info.size !== "number" || info.size <= 0) {
+      throw new Error("The captured video could not be read");
+    }
+    const contentHash = await fileSHA256(uri);
+    await writeQueue([
+      ...queue,
+      {
+        id,
+        workspaceId,
+        name: asset.fileName?.replace(/\.[^.]+$/, "") || "Mobile capture",
+        uri,
+        filename: asset.fileName || `${id}.${extension}`,
+        mimeType: asset.mimeType || "video/mp4",
+        size: info.size,
+        sha256: contentHash,
+        durationSeconds: Math.max(0, (asset.duration ?? 0) / 1000),
+        width: asset.width,
+        height: asset.height,
+        preparation,
+        queuedAt: Date.now(),
+      },
+    ]);
+  });
 }
 
 export async function pendingVideoCaptureCount(workspaceId: string): Promise<number> {
-  return (await readQueue()).filter((entry) => entry.workspaceId === workspaceId).length;
+  return (await withQueue(readQueue)).filter((entry) => entry.workspaceId === workspaceId).length;
 }
 
 export async function purgeVideoProjectDeviceData(): Promise<void> {
-  await FileSystem.deleteAsync(CAPTURE_QUEUE_DIRECTORY, { idempotent: true });
+  await withQueue(() => FileSystem.deleteAsync(CAPTURE_QUEUE_DIRECTORY, { idempotent: true }));
 }
 
 class VideoProjectUploadDeferredError extends Error {
@@ -135,32 +141,50 @@ class VideoProjectUploadDeferredError extends Error {
   }
 }
 
-export async function syncPendingVideoCaptures(
+const uploads = new Map<string, Promise<number>>();
+
+export function syncPendingVideoCaptures(
   workspaceId: string,
   networkState?: Network.NetworkState,
 ): Promise<number> {
+  const scope = captureWorkspaceQueryScope(workspaceId);
+  const key = `${scope.actorRevision}:${workspaceId}`;
+  const pending = uploads.get(key);
+  if (pending) return pending;
+  const upload = uploadPending(scope, networkState).finally(() => uploads.delete(key));
+  uploads.set(key, upload);
+  return upload;
+}
+
+async function uploadPending(
+  scope: WorkspaceQueryScope,
+  networkState?: Network.NetworkState,
+): Promise<number> {
+  const { workspaceId } = scope;
   const network = networkState ?? (await Network.getNetworkStateAsync());
   const availability = videoProjectUploadAvailability(
     network,
     await getAllowCellularVideoUploads(),
   );
   if (availability !== "allowed") throw new VideoProjectUploadDeferredError(availability);
-  const queue = await readQueue();
-  const remaining = [...queue];
+  const queue = await withQueue(readQueue);
   let synced = 0;
   for (const capture of queue) {
     if (capture.workspaceId !== workspaceId) continue;
+    requireCurrentQueryActor(scope);
     await uploadCapture(capture);
-    const index = remaining.findIndex((entry) => entry.id === capture.id);
-    if (index >= 0) remaining.splice(index, 1);
-    await writeQueue(remaining);
-    await FileSystem.deleteAsync(capture.uri, { idempotent: true });
+    await withQueue(async () => {
+      requireCurrentQueryActor(scope);
+      const current = await readQueue();
+      await writeQueue(current.filter((entry) => entry.id !== capture.id));
+      await FileSystem.deleteAsync(capture.uri, { idempotent: true });
+    });
     synced += 1;
   }
   if (synced > 0) {
     await queryClient.invalidateQueries({
       queryKey: videoProjectQueryKeys.lists(workspaceId),
-      refetchType: "none",
+      refetchType: "active",
     });
   }
   return synced;

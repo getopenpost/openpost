@@ -17,7 +17,7 @@ function isPostsView(value: unknown): value is PostsView {
   return (POSTS_VIEWS as readonly string[]).includes(value as string);
 }
 export default function PostsScreen() {
-  const params = useLocalSearchParams<{ view?: string }>();
+  const params = useLocalSearchParams<{ view?: string; compose?: string }>();
   const workspaceId = useWorkspaceId();
   const { hasShareIntent } = useShareIntentContext();
   const { value: remembered, select: rememberView } = useRememberedView({
@@ -32,7 +32,11 @@ export default function PostsScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <WorkspaceHeader>
         {view === "calendar" && canEdit ? (
-          <IconButton label="Write a post" role="add" onPress={() => router.push("/drafts")} />
+          <IconButton
+            label="Write a post"
+            role="add"
+            onPress={() => router.setParams({ view: "drafts", compose: "1" })}
+          />
         ) : null}
       </WorkspaceHeader>
       <View
@@ -50,7 +54,7 @@ export default function PostsScreen() {
           selected={view}
           onSelect={(value) => {
             rememberView(value);
-            router.setParams({ view: value });
+            router.setParams({ view: value, compose: undefined });
           }}
         />
       </View>
@@ -59,7 +63,7 @@ export default function PostsScreen() {
       ) : view === "queue" ? (
         <QueueScreen canEdit={canEdit} />
       ) : (
-        <DraftsScreen canEdit={canEdit} />
+        <DraftsScreen key={workspaceId} canEdit={canEdit} compose={params.compose === "1"} />
       )}
     </Screen>
   );

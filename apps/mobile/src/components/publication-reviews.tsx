@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,6 +21,7 @@ import {
   workspaceQueryScopeIsCurrent,
 } from "@/lib/query-session";
 import { formatDateTime, platformLabel } from "@/lib/format";
+import { usePendingAction } from "@/lib/use-pending-action";
 import { useNativeTheme } from "@/theme";
 import { BodyText, Button, SectionHeader, TextField } from "./ui";
 import { QueryNotice } from "./query-state";
@@ -59,8 +60,11 @@ export function PublicationReviews({ publication }: { publication: Publication }
     ),
   );
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState("");
-  const [busy, setBusy] = useState(false);
+  const latest = reviews.data?.[0];
+  const version = latest && `${latest.id}:${latest.epoch}`;
+  const [note, setNote] = useState({ version, text: "" });
+  const feedback = note.version === version ? note.text : "";
+  const { pending: busy, run } = usePendingAction();
   const [error, setError] = useState("");
   const mounted = useRef(true);
   useEffect(() => {
@@ -69,7 +73,6 @@ export function PublicationReviews({ publication }: { publication: Publication }
       mounted.current = false;
     };
   }, []);
-  const latest = reviews.data?.[0];
   const canDecide = Boolean(
     workspace?.can_approve &&
     workspace.id === publication.workspace_id &&
@@ -84,7 +87,6 @@ export function PublicationReviews({ publication }: { publication: Publication }
     const scope = captureWorkspaceQueryScope(publication.workspace_id);
     const current = () => mounted.current && workspaceQueryScopeIsCurrent(scope, getWorkspaceId());
     if (!current()) return;
-    setBusy(true);
     setError("");
     try {
       requireCurrentQuerySession(scope);
@@ -95,7 +97,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
       if (result.error)
         throw new Error(await errorMessage(result.response, "Could not save the review"));
       if (!current()) return;
-      setFeedback("");
+      setNote({ version, text: "" });
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: publicationReviewKeys.list(publication.workspace_id, publication.id),
@@ -109,8 +111,6 @@ export function PublicationReviews({ publication }: { publication: Publication }
       ]);
     } catch (cause) {
       if (current()) setError(cause instanceof Error ? cause.message : "Could not save the review");
-    } finally {
-      if (current()) setBusy(false);
     }
   }
   return (
@@ -144,6 +144,7 @@ export function PublicationReviews({ publication }: { publication: Publication }
               <Button
                 title={visible ? "Hide submitted version" : "Inspect submitted version"}
                 intent="quiet"
+                accessibilityState={{ expanded: visible }}
                 onPress={() => setExpanded(visible ? null : review.id)}
               />
             )}
@@ -157,19 +158,19 @@ export function PublicationReviews({ publication }: { publication: Publication }
                   maxLength={4000}
                   editable={!busy}
                   value={feedback}
-                  onChangeText={setFeedback}
+                  onChangeText={(text) => setNote({ version, text })}
                 />
                 <Button
                   title="Approve this version"
                   intent="primary"
                   disabled={busy || reviews.isFetching}
-                  onPress={() => void decide("approved")}
+                  onPress={() => void run(() => decide("approved"))}
                 />
                 <Button
                   title="Request changes"
                   intent="ordinary"
                   disabled={busy || reviews.isFetching || !feedback.trim()}
-                  onPress={() => void decide("changes_requested")}
+                  onPress={() => void run(() => decide("changes_requested"))}
                 />
               </>
             ) : null}
@@ -179,15 +180,16 @@ export function PublicationReviews({ publication }: { publication: Publication }
     </View>
   );
 }
-function ReviewSnapshot({ publication }: { publication: Publication }) {
+const ReviewSnapshot = memo(function ReviewSnapshot({ publication }: { publication: Publication }) {
   const { spacing } = useNativeTheme().manifest;
   const accounts = useAccounts();
+  const byId = new Map(accounts.data?.map((account) => [account.id, account]));
   return (
     <View style={{ gap: spacing.medium }}>
       {(publication.renditions ?? []).map((rendition) => (
         <View key={rendition.id} style={{ gap: spacing.small }}>
           <SectionHeader
-            label={`${accounts.data?.find((account) => account.id === rendition.social_account_id)?.alias || accounts.data?.find((account) => account.id === rendition.social_account_id)?.account_username || rendition.social_account_id} · ${platformLabel(rendition.platform)}`}
+            label={`${byId.get(rendition.social_account_id)?.alias || byId.get(rendition.social_account_id)?.account_username || rendition.social_account_id} · ${platformLabel(rendition.platform)}`}
           />
           {rendition.target_key && rendition.target_key !== rendition.platform ? (
             <BodyText selectable>{rendition.target_key}</BodyText>
@@ -239,4 +241,4 @@ function ReviewSnapshot({ publication }: { publication: Publication }) {
       ))}
     </View>
   );
-}
+});

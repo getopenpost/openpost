@@ -1,3 +1,4 @@
+import { FormScrollView } from "@/components/form-scroll-view";
 import { NativeText as Text } from "@/components/native-text";
 import type * as ImagePicker from "expo-image-picker";
 import { pickMedia } from "@/lib/media-picker";
@@ -13,7 +14,7 @@ import { WorkspaceHeader } from "@/components/workspace-header";
 import { DitherPanel } from "@/components/dither-panel";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { RefreshControl, StyleSheet, Switch, View } from "react-native";
 
 import {
   BodyText,
@@ -24,29 +25,39 @@ import {
   Screen,
   TextField,
 } from "@/components/ui";
-import { getWorkspaceId } from "@/lib/api/token-store";
+import { useQuery } from "@tanstack/react-query";
+import { videoProjectSummariesQueryOptions } from "@openpost/query-catalog";
+import { mobileQueryAPI } from "@/lib/query-api";
+import { useWorkspaceId } from "@/lib/queries";
+import { usePendingAction } from "@/lib/use-pending-action";
+import { DelayedQueryPlaceholder, QueryNotice } from "@/components/query-state";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
 import {
   getAllowCellularVideoUploads,
   setAllowCellularVideoUploads,
 } from "@/lib/video-project-upload-preferences";
 import {
-  listMobileVideoProjects,
   pendingVideoCaptureCount,
   queueVideoCapture,
   syncPendingVideoCaptures,
-  type MobileVideoProject,
   type VideoCaptureAsset,
 } from "@/lib/video-projects";
 import { useNativeTheme } from "@/theme";
 
 export default function VideoProjectsScreen() {
+  const workspaceId = useWorkspaceId();
+  return workspaceId ? <WorkspaceProjects key={workspaceId} workspaceId={workspaceId} /> : null;
+}
+
+function WorkspaceProjects({ workspaceId }: { workspaceId: string }) {
   const theme = useNativeTheme();
   const { colors, spacing, typography } = theme.manifest;
-  const [projects, setProjects] = useState<MobileVideoProject[]>([]);
+  const projects = useQuery(videoProjectSummariesQueryOptions(mobileQueryAPI, workspaceId));
   const [pending, setPending] = useState(0);
   const [allowCellularUploads, setAllowCellularUploads] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, run } = usePendingAction();
+  const preference = usePendingAction();
+  const pause = usePendingAction();
   const [message, setMessage] = useState<string | null>(null);
   const [selectedAsset, setSelectedAsset] = useState<VideoCaptureAsset | null>(null);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -63,7 +74,8 @@ export default function VideoProjectsScreen() {
   const [recording, setRecording] = useState(false);
   const [recordingPaused, setRecordingPaused] = useState(false);
   const [pauseSupported, setPauseSupported] = useState(false);
-  const resumeInFlight = useRef(false);
+  const recordingId = useRef(0);
+  const focusRevision = useRef(0);
   const [trimStart, setTrimStart] = useState("0");
   const [trimEnd, setTrimEnd] = useState("0");
   const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
@@ -71,59 +83,63 @@ export default function VideoProjectsScreen() {
   const [muted, setMuted] = useState(false);
   const [gain, setGain] = useState("1");
   const [coverFrame, setCoverFrame] = useState("0");
-  const workspaceId = getWorkspaceId();
-
-  const refresh = useCallback(async () => {
-    if (!workspaceId) return;
-    setBusy(true);
+  const [operation, setOperation] = useState<"save" | "upload" | null>(null);
+  const [preferenceReady, setPreferenceReady] = useState(false);
+  const refreshPending = useCallback(async () => {
     try {
-      const [nextProjects, queued] = await Promise.all([
-        listMobileVideoProjects(workspaceId),
-        pendingVideoCaptureCount(workspaceId),
-      ]);
-      setProjects(nextProjects);
-      setPending(queued);
-      setMessage(null);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not load Video Projects");
-    } finally {
-      setBusy(false);
+      setPending(await pendingVideoCaptureCount(workspaceId));
+    } catch {
+      setMessage("Could not read the videos saved on this device.");
     }
   }, [workspaceId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void refresh();
-      void getAllowCellularVideoUploads().then(setAllowCellularUploads);
-    }, [refresh]),
-  );
-
   const resumePendingUploads = useCallback(
-    async (networkState?: Network.NetworkState) => {
-      if (!workspaceId || resumeInFlight.current) return;
-      resumeInFlight.current = true;
+    async (state?: Network.NetworkState) => {
       try {
-        const count = await syncPendingVideoCaptures(workspaceId, networkState);
-        if (count > 0) await refresh();
+        await syncPendingVideoCaptures(workspaceId, state);
       } catch {
-        // Offline and Wi-Fi policy pauses are expected. The queue stays durable.
+        // The manual upload action explains network and Wi-Fi policy failures.
       } finally {
-        resumeInFlight.current = false;
+        await refreshPending();
       }
     },
-    [refresh, workspaceId],
+    [refreshPending, workspaceId],
   );
 
   useEffect(() => {
-    const initialResume = setTimeout(() => void resumePendingUploads(), 0);
-    const subscription = Network.addNetworkStateListener((state) => {
-      void resumePendingUploads(state);
-    });
+    let active = true;
+    void getAllowCellularVideoUploads().then(
+      (value) => {
+        if (active) {
+          setAllowCellularUploads(value);
+          setPreferenceReady(true);
+        }
+      },
+      () => {
+        if (active) setMessage("Could not check the cellular upload setting.");
+      },
+    );
     return () => {
-      clearTimeout(initialResume);
-      subscription.remove();
+      active = false;
     };
-  }, [allowCellularUploads, resumePendingUploads]);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPending();
+      void resumePendingUploads();
+      const subscription = Network.addNetworkStateListener(
+        (state) => void resumePendingUploads(state),
+      );
+      return () => {
+        focusRevision.current++;
+        subscription.remove();
+        camera.current?.stopRecording();
+        setCameraReady(false);
+        setCameraOpen(false);
+      };
+    }, [refreshPending, resumePendingUploads]),
+  );
 
   async function changeCellularUploadPolicy(value: boolean) {
     setAllowCellularUploads(value);
@@ -136,49 +152,57 @@ export default function VideoProjectsScreen() {
     }
   }
 
+  function prepare(asset: VideoCaptureAsset, silent: boolean) {
+    setSelectedAsset(asset);
+    setTrimStart("0");
+    setTrimEnd(String(Math.max(0, (asset.duration ?? 0) / 1000)));
+    setRotation(0);
+    setCrop("full");
+    setMuted(silent);
+    setGain("1");
+    setCoverFrame("0");
+    setMessage(null);
+  }
+
   async function chooseVideo() {
-    if (!workspaceId || busy) return;
-    setBusy(true);
     try {
       const result = await pickMedia({ source: "library", mediaTypes: ["videos"] });
       const asset = result.canceled ? undefined : result.assets[0];
       if (!asset) return;
-      setSelectedAsset(asset);
-      setTrimStart("0");
-      setTrimEnd(String(Math.max(0, (asset.duration ?? 0) / 1000)));
-      setRotation(0);
-      setCrop("full");
-      setMuted(false);
-      setGain("1");
-      setCoverFrame("0");
-      setMessage(null);
+      prepare(asset, false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not open this video");
       void errorHaptic();
-    } finally {
-      setBusy(false);
     }
   }
 
   async function openCamera() {
-    if (busy) return;
-    const cameraAccess = cameraPermission?.granted
-      ? cameraPermission
-      : await requestCameraPermission();
-    if (!cameraAccess.granted) {
-      setMessage("Camera access is required to record video.");
-      return;
+    const revision = focusRevision.current;
+    try {
+      const cameraAccess = cameraPermission?.granted
+        ? cameraPermission
+        : await requestCameraPermission();
+      if (revision !== focusRevision.current) return;
+      if (!cameraAccess.granted) {
+        setMessage("Camera access is required to record video.");
+        return;
+      }
+      if (microphoneEnabled && !microphonePermission?.granted) {
+        const microphoneAccess = await requestMicrophonePermission();
+        if (revision !== focusRevision.current) return;
+        if (!microphoneAccess.granted) setMicrophoneEnabled(false);
+      }
+      setCameraReady(false);
+      setCameraOpen(true);
+      setMessage(null);
+    } catch {
+      setMessage("Could not request camera access. Check your device settings.");
     }
-    if (microphoneEnabled && !microphonePermission?.granted) {
-      const microphoneAccess = await requestMicrophonePermission();
-      if (!microphoneAccess.granted) setMicrophoneEnabled(false);
-    }
-    setCameraOpen(true);
-    setMessage(null);
   }
 
   async function startRecording() {
     if (!camera.current || !cameraReady || recording) return;
+    recordingId.current++;
     recordingStartedAt.current = Date.now();
     pausedAt.current = 0;
     pausedDuration.current = 0;
@@ -194,26 +218,23 @@ export default function VideoProjectsScreen() {
         endedAt - recordingStartedAt.current - pausedDuration.current - paused,
       );
       const size = videoDimensions(videoQuality);
-      setSelectedAsset({
-        uri: result.uri,
-        fileName: `recording-${recordingStartedAt.current}.mp4`,
-        mimeType: "video/mp4",
-        duration: durationMs,
-        width: size.width,
-        height: size.height,
-      });
-      setTrimStart("0");
-      setTrimEnd(String(durationMs / 1_000));
-      setRotation(0);
-      setCrop("full");
-      setMuted(!microphoneEnabled);
-      setGain("1");
-      setCoverFrame("0");
+      prepare(
+        {
+          uri: result.uri,
+          fileName: `recording-${recordingStartedAt.current}.mp4`,
+          mimeType: "video/mp4",
+          duration: durationMs,
+          width: size.width,
+          height: size.height,
+        },
+        !microphoneEnabled,
+      );
       setCameraOpen(false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not record video");
       void errorHaptic();
     } finally {
+      recordingId.current++;
       setRecording(false);
       setRecordingPaused(false);
     }
@@ -226,7 +247,14 @@ export default function VideoProjectsScreen() {
   async function toggleRecordingPause() {
     if (!camera.current || !recording || !pauseSupported) return;
     const now = Date.now();
-    await camera.current.toggleRecordingAsync();
+    const id = recordingId.current;
+    try {
+      await camera.current.toggleRecordingAsync();
+    } catch {
+      if (id === recordingId.current) setMessage("Could not pause or resume recording.");
+      return;
+    }
+    if (id !== recordingId.current) return;
     if (recordingPaused) {
       pausedDuration.current += now - pausedAt.current;
       pausedAt.current = 0;
@@ -237,11 +265,11 @@ export default function VideoProjectsScreen() {
   }
 
   async function savePreparedVideo() {
-    if (!workspaceId || !selectedAsset || busy) return;
-    const start = Number(trimStart);
-    const end = Number(trimEnd);
-    const audioGain = Number(gain);
-    const cover = Number(coverFrame);
+    if (!selectedAsset) return;
+    const start = decimal(trimStart);
+    const end = decimal(trimEnd);
+    const audioGain = decimal(gain);
+    const cover = decimal(coverFrame);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
       setMessage("Choose a trim end after the trim start.");
       return;
@@ -254,8 +282,8 @@ export default function VideoProjectsScreen() {
       setMessage("Cover frame must be inside the selected trim range.");
       return;
     }
-    setBusy(true);
     try {
+      setOperation("save");
       const cropRecipe = cropForMode(selectedAsset, crop);
       await queueVideoCapture(workspaceId, selectedAsset, {
         source_range: { start_seconds: start, end_seconds: end },
@@ -266,29 +294,26 @@ export default function VideoProjectsScreen() {
         cover_frame_seconds: cover,
       });
       setSelectedAsset(null);
-      setPending(await pendingVideoCaptureCount(workspaceId));
+      await refreshPending();
       setMessage("Saved on this device. Upload it now or keep working offline.");
       void successHaptic();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save this video");
       void errorHaptic();
     } finally {
-      setBusy(false);
+      setOperation(null);
     }
   }
 
   async function syncNow() {
-    if (!workspaceId || busy) return;
-    setBusy(true);
+    setOperation("upload");
     try {
       const count = await syncPendingVideoCaptures(workspaceId);
       setMessage(
         count > 0 ? `${count} capture${count === 1 ? "" : "s"} uploaded.` : "Everything is synced.",
       );
       void successHaptic();
-      await refresh();
     } catch (error) {
-      setPending(await pendingVideoCaptureCount(workspaceId));
       setMessage(
         error instanceof Error
           ? error.message
@@ -296,7 +321,8 @@ export default function VideoProjectsScreen() {
       );
       void errorHaptic();
     } finally {
-      setBusy(false);
+      setOperation(null);
+      await refreshPending();
     }
   }
 
@@ -304,14 +330,22 @@ export default function VideoProjectsScreen() {
     <Screen safeTop={false}>
       <Stack.Screen options={{ title: "Video Projects", headerBackTitle: "More" }} />
       <WorkspaceHeader />
-      <ScrollView
+      <FormScrollView
         contentContainerStyle={{
           gap: spacing.large,
           paddingHorizontal: spacing.large,
           paddingTop: spacing.small,
           paddingBottom: spacing.extraLarge,
         }}
-        refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={projects.isRefetching}
+            onRefresh={() => {
+              void projects.refetch();
+              void refreshPending();
+            }}
+          />
+        }
       >
         <DitherPanel>
           <View style={styles.actions}>
@@ -319,17 +353,17 @@ export default function VideoProjectsScreen() {
               title="Record video"
               icon="video"
               intent="focal"
-              style={{ flex: 1 }}
-              onPress={() => void openCamera()}
-              disabled={busy}
+              style={styles.captureAction}
+              onPress={() => void run(openCamera)}
+              disabled={busy || cameraOpen || recording}
             />
             <Button
               title="Import video"
               icon="gallery"
-              style={{ flex: 1 }}
+              style={styles.captureAction}
               intent="ordinary"
-              onPress={() => void chooseVideo()}
-              disabled={busy}
+              onPress={() => void run(chooseVideo)}
+              disabled={busy || cameraOpen || recording}
             />
           </View>
           {cameraOpen ? (
@@ -348,21 +382,29 @@ export default function VideoProjectsScreen() {
                       camera.current?.getSupportedFeatures().toggleRecordingAsyncAvailable ?? false,
                     );
                   }}
-                  onMountError={(event) => setMessage(event.message)}
+                  onMountError={(event) => {
+                    setCameraReady(false);
+                    setMessage(event.message);
+                  }}
                 />
               </View>
               <View style={styles.actions}>
                 <Button
                   title={cameraFacing === "back" ? "Use front camera" : "Use back camera"}
                   intent="ordinary"
-                  onPress={() => setCameraFacing(cameraFacing === "back" ? "front" : "back")}
+                  onPress={() => {
+                    setCameraReady(false);
+                    setCameraFacing(cameraFacing === "back" ? "front" : "back");
+                  }}
                   disabled={recording}
                 />
                 <Button
                   title={microphoneEnabled ? "Microphone on" : "Microphone off"}
                   intent={microphoneEnabled ? "primary" : "ordinary"}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: microphoneEnabled }}
                   onPress={() => setMicrophoneEnabled(!microphoneEnabled)}
-                  disabled={recording}
+                  disabled={recording || !microphonePermission?.granted}
                 />
               </View>
               <BodyText>Recording quality</BodyText>
@@ -371,6 +413,7 @@ export default function VideoProjectsScreen() {
                   <Button
                     key={quality}
                     title={quality}
+                    accessibilityState={{ selected: videoQuality === quality }}
                     intent={videoQuality === quality ? "primary" : "ordinary"}
                     onPress={() => setVideoQuality(quality)}
                     disabled={recording}
@@ -382,9 +425,10 @@ export default function VideoProjectsScreen() {
                   <>
                     {pauseSupported ? (
                       <Button
+                        disabled={pause.pending}
                         title={recordingPaused ? "Resume" : "Pause"}
                         intent="ordinary"
-                        onPress={() => void toggleRecordingPause()}
+                        onPress={() => void pause.run(toggleRecordingPause)}
                       />
                     ) : null}
                     <Button title="Stop recording" onPress={stopRecording} />
@@ -393,7 +437,7 @@ export default function VideoProjectsScreen() {
                   <>
                     <Button
                       title="Start recording"
-                      onPress={() => void startRecording()}
+                      onPress={() => void run(startRecording)}
                       disabled={!cameraReady}
                     />
                     <Button title="Cancel" intent="ordinary" onPress={() => setCameraOpen(false)} />
@@ -402,13 +446,14 @@ export default function VideoProjectsScreen() {
               </View>
             </View>
           ) : null}
-          {selectedAsset ? (
+          {selectedAsset && !cameraOpen ? (
             <View style={{ gap: spacing.medium }}>
               <ContentTitle>{selectedAsset.fileName || "Selected video"}</ContentTitle>
               <View style={styles.actions}>
                 <View style={styles.field}>
                   <BodyText>Trim start, seconds</BodyText>
                   <TextField
+                    editable={!busy}
                     value={trimStart}
                     onChangeText={setTrimStart}
                     keyboardType="decimal-pad"
@@ -418,6 +463,7 @@ export default function VideoProjectsScreen() {
                 <View style={styles.field}>
                   <BodyText>Trim end, seconds</BodyText>
                   <TextField
+                    editable={!busy}
                     value={trimEnd}
                     onChangeText={setTrimEnd}
                     keyboardType="decimal-pad"
@@ -431,6 +477,8 @@ export default function VideoProjectsScreen() {
                   <Button
                     key={value}
                     title={value === "full" ? "Full frame" : value}
+                    disabled={busy}
+                    accessibilityState={{ selected: crop === value }}
                     intent={crop === value ? "primary" : "ordinary"}
                     onPress={() => setCrop(value)}
                   />
@@ -442,6 +490,8 @@ export default function VideoProjectsScreen() {
                   <Button
                     key={value}
                     title={`${value}°`}
+                    disabled={busy}
+                    accessibilityState={{ selected: rotation === value }}
                     intent={rotation === value ? "primary" : "ordinary"}
                     onPress={() => setRotation(value)}
                   />
@@ -454,17 +504,24 @@ export default function VideoProjectsScreen() {
                     value={gain}
                     onChangeText={setGain}
                     keyboardType="decimal-pad"
-                    editable={!muted}
+                    editable={!muted && !busy}
                     accessibilityLabel="Audio volume"
                   />
                 </View>
                 <View style={styles.switchRow}>
                   <BodyText>Mute audio</BodyText>
-                  <Switch value={muted} onValueChange={setMuted} accessibilityLabel="Mute audio" />
+                  <Switch
+                    hitSlop={8}
+                    disabled={busy}
+                    value={muted}
+                    onValueChange={setMuted}
+                    accessibilityLabel="Mute audio"
+                  />
                 </View>
                 <View style={styles.field}>
                   <BodyText>Cover frame, seconds</BodyText>
                   <TextField
+                    editable={!busy}
                     value={coverFrame}
                     onChangeText={setCoverFrame}
                     keyboardType="decimal-pad"
@@ -474,23 +531,29 @@ export default function VideoProjectsScreen() {
               </View>
               <Button
                 title="Save prepared footage"
-                onPress={() => void savePreparedVideo()}
-                loading={busy}
+                onPress={() => void run(savePreparedVideo)}
+                disabled={busy}
+                loading={operation === "save"}
               />
             </View>
           ) : null}
           {pending > 0 ? (
             <Button
               title={`Upload ${pending} pending`}
-              onPress={() => void syncNow()}
-              loading={busy}
+              loading={operation === "upload"}
+              onPress={() => void run(syncNow)}
+              disabled={busy}
             />
           ) : null}
           <View style={styles.switchRow}>
             <BodyText style={{ flex: 1 }}>Upload over cellular</BodyText>
             <Switch
+              hitSlop={8}
+              disabled={preference.pending || !preferenceReady}
               value={allowCellularUploads}
-              onValueChange={(value) => void changeCellularUploadPolicy(value)}
+              onValueChange={(value) =>
+                void preference.run(() => changeCellularUploadPolicy(value))
+              }
               accessibilityLabel="Upload large videos over cellular"
             />
           </View>
@@ -504,7 +567,17 @@ export default function VideoProjectsScreen() {
           </Text>
         ) : null}
         <ContentTitle>Recent projects</ContentTitle>
-        {projects.length === 0 ? (
+        <DelayedQueryPlaceholder
+          pending={projects.isPending}
+          offline={projects.fetchStatus === "paused"}
+        />
+        {projects.isError ? (
+          <QueryNotice
+            message="Could not load recent projects."
+            retry={() => void projects.refetch()}
+          />
+        ) : null}
+        {projects.data?.length === 0 ? (
           <EmptyState
             iconRole="videoProjects"
             title="No cloud projects yet"
@@ -512,7 +585,7 @@ export default function VideoProjectsScreen() {
           />
         ) : (
           <View style={{ gap: spacing.small }}>
-            {projects.map((project) => (
+            {projects.data?.map((project) => (
               <ContentSection
                 key={project.id}
                 style={{
@@ -531,9 +604,13 @@ export default function VideoProjectsScreen() {
             ))}
           </View>
         )}
-      </ScrollView>
+      </FormScrollView>
     </Screen>
   );
+}
+
+function decimal(input: string) {
+  return input.trim() ? Number(input.replace(",", ".")) : Number.NaN;
 }
 
 function cropForMode(asset: ImagePicker.ImagePickerAsset, mode: "full" | "square" | "vertical") {
@@ -551,10 +628,13 @@ function cropForMode(asset: ImagePicker.ImagePickerAsset, mode: "full" | "square
 }
 
 const styles = StyleSheet.create({
+  captureAction: { flexBasis: 144, flexGrow: 1, flexShrink: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   cameraFrame: { aspectRatio: 16 / 9, overflow: "hidden", borderRadius: 12 },
   field: { flex: 1, minWidth: 140, gap: 6 },
   switchRow: {
+    flexWrap: "wrap",
+    maxWidth: "100%",
     minHeight: 48,
     flexDirection: "row",
     alignItems: "center",

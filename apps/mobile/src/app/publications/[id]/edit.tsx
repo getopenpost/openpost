@@ -1,3 +1,4 @@
+import { FormScrollView } from "@/components/form-scroll-view";
 import { ConfirmDrawer } from "@/components/confirm-drawer";
 import { PressableSurface } from "@/components/pressable-row";
 import { usePublicationComposer } from "@/lib/composer/use-publication-composer";
@@ -12,7 +13,7 @@ import { DestinationChooser } from "@/components/destination-chooser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { type ReactNode, useState } from "react";
-import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, StyleSheet, View } from "react-native";
 
 import {
   BodyText,
@@ -265,7 +266,7 @@ function Composer({
         />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <FormScrollView contentContainerStyle={styles.content}>
         {(snapshot.renditions ?? []).flatMap((rendition) =>
           (rendition.segments ?? []).flatMap((segment) => {
             const requirement = attachmentRequirement(segment.settings);
@@ -418,7 +419,7 @@ function Composer({
             disabled={delivery.pending !== null}
           />
         </View>
-      </ScrollView>
+      </FormScrollView>
       {!isScheduled ? (
         <View
           style={[
@@ -911,6 +912,7 @@ const styles = StyleSheet.create({
     paddingTop: 72,
   },
   modalHeader: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

@@ -9,7 +9,7 @@
 // adjacent text already names the account or workspace.
 
 import { Image } from "expo-image";
-import { useState, useSyncExternalStore } from "react";
+import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { NativeText } from "@/components/native-text";
@@ -28,23 +28,44 @@ export interface AccountAvatarProps {
   testID?: string;
 }
 
-export function AccountAvatar({
+export interface WorkspaceAvatarProps {
+  name: string;
+  avatarUrl?: string | null;
+  color?: string | null;
+  size?: number;
+  testID?: string;
+}
+
+export function AccountAvatar({ size = 36, ...props }: AccountAvatarProps) {
+  return <Avatar {...props} size={size} />;
+}
+
+export function WorkspaceAvatar({ size = 32, ...props }: WorkspaceAvatarProps) {
+  return <Avatar {...props} size={size} />;
+}
+
+const Avatar = memo(function Avatar({
   name,
   platform,
   avatarUrl,
-  size = 36,
+  color,
+  size,
   testID,
-}: AccountAvatarProps) {
+}: WorkspaceAvatarProps & { platform?: string; size: number }) {
   const { colors, typography } = useNativeTheme().manifest;
   const server = useSyncExternalStore(subscribeServer, getServer);
   const token = useSyncExternalStore(subscribeToken, getToken);
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  const source = avatarUrl
-    ? avatarImageSource(avatarUrl, server?.baseUrl ?? "", token, server?.headers)
-    : null;
-  const sourceKey = JSON.stringify(source);
+  const source = useMemo(
+    () =>
+      avatarUrl
+        ? avatarImageSource(avatarUrl, server?.baseUrl ?? "", token, server?.headers)
+        : null,
+    [avatarUrl, server, token],
+  );
+  const [failed, setFailed] = useState<typeof source>();
+  const ring = color ? { borderWidth: 2, borderColor: color } : null;
   const proxy = useProxyMediaSource(source);
-  const showImage = Boolean(proxy.source) && !proxy.failed && failedKey !== sourceKey;
+  const showImage = Boolean(proxy.source) && !proxy.failed && failed !== source;
   const badgeSize = Math.max(14, Math.round(size * 0.45));
   return (
     <View
@@ -52,21 +73,22 @@ export function AccountAvatar({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       testID={testID}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, flexShrink: 0 }}
     >
       {showImage ? (
         <Image
           source={proxy.source!}
           // Public avatars are cacheable; only credentialed previews opt out.
-          cachePolicy={source?.headers ? "none" : "memory-disk"}
+          cachePolicy={source?.cacheable ? "memory-disk" : "none"}
           recyclingKey={proxy.source!.uri}
           contentFit="cover"
-          onError={() => setFailedKey(sourceKey)}
-          style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
+          onError={() => setFailed(source)}
+          style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }, ring]}
         />
       ) : (
         <View
           style={{
+            ...ring,
             width: size,
             height: size,
             borderRadius: size / 2,
@@ -76,10 +98,14 @@ export function AccountAvatar({
           }}
         >
           <NativeText
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            maxFontSizeMultiplier={1}
             style={[
               typography.labelLarge,
               {
                 color: colors.onSecondaryContainer,
+                lineHeight: undefined,
                 fontSize: Math.round(size * 0.36),
               },
             ]}
@@ -88,11 +114,11 @@ export function AccountAvatar({
           </NativeText>
         </View>
       )}
-      {platformIconSupportsBadge(platform) && (
+      {platform && platformIconSupportsBadge(platform) ? (
         <View
           style={{
             position: "absolute",
-            right: -2,
+            end: -2,
             bottom: -2,
             width: badgeSize,
             height: badgeSize,
@@ -106,78 +132,7 @@ export function AccountAvatar({
         >
           <PlatformIcon platform={platform} size={badgeSize - 6} />
         </View>
-      )}
+      ) : null}
     </View>
   );
-}
-
-export interface WorkspaceAvatarProps {
-  name: string;
-  avatarUrl?: string | null;
-  color?: string | null;
-  size?: number;
-  testID?: string;
-}
-
-export function WorkspaceAvatar({
-  name,
-  avatarUrl,
-  color,
-  size = 32,
-  testID,
-}: WorkspaceAvatarProps) {
-  const { colors, typography } = useNativeTheme().manifest;
-  const server = useSyncExternalStore(subscribeServer, getServer);
-  const token = useSyncExternalStore(subscribeToken, getToken);
-  const [failedKey, setFailedKey] = useState<string | null>(null);
-  const source = avatarUrl
-    ? avatarImageSource(avatarUrl, server?.baseUrl ?? "", token, server?.headers)
-    : null;
-  const sourceKey = JSON.stringify(source);
-  const proxy = useProxyMediaSource(source);
-  const showImage = Boolean(proxy.source) && !proxy.failed && failedKey !== sourceKey;
-  const ring = color ? { borderWidth: 2, borderColor: color } : null;
-  return (
-    <View
-      accessible={false}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      testID={testID}
-      style={{ width: size, height: size }}
-    >
-      {showImage ? (
-        <Image
-          source={proxy.source!}
-          cachePolicy={source?.headers ? "none" : "memory-disk"}
-          recyclingKey={proxy.source!.uri}
-          contentFit="cover"
-          onError={() => setFailedKey(sourceKey)}
-          style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }, ring]}
-        />
-      ) : (
-        <View
-          style={{
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: colors.secondaryContainer,
-          }}
-        >
-          <NativeText
-            style={[
-              typography.labelLarge,
-              {
-                color: colors.onSecondaryContainer,
-                fontSize: Math.round(size * 0.36),
-              },
-            ]}
-          >
-            {accountInitials(name)}
-          </NativeText>
-        </View>
-      )}
-    </View>
-  );
-}
+});

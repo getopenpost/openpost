@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { BottomDrawer } from "@/components/bottom-drawer";
 import { BodyText, Button } from "@/components/ui";
 import { errorHaptic, successHaptic } from "@/lib/haptics";
+import { usePendingAction } from "@/lib/use-pending-action";
 import { useNativeTheme } from "@/theme";
 
 /**
@@ -33,7 +34,7 @@ export function ConfirmDrawer({
   title: string;
 }) {
   const { colors, spacing } = useNativeTheme().manifest;
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, run } = usePendingAction();
   const [failed, setFailed] = useState(false);
 
   function dismiss() {
@@ -42,8 +43,6 @@ export function ConfirmDrawer({
   }
 
   async function confirm() {
-    if (busy) return;
-    setBusy(true);
     setFailed(false);
     try {
       await onConfirm();
@@ -51,8 +50,6 @@ export function ConfirmDrawer({
       setFailed(true);
       void errorHaptic();
       return;
-    } finally {
-      setBusy(false);
     }
     void successHaptic();
     onDismiss();
@@ -78,7 +75,7 @@ export function ConfirmDrawer({
           title={confirmLabel}
           intent={intent}
           loading={busy}
-          onPress={() => void confirm()}
+          onPress={() => void run(confirm)}
         />
         <Button title={cancelLabel} intent="quiet" disabled={busy} onPress={dismiss} />
       </View>

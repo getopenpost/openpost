@@ -1,3 +1,4 @@
+import { ScrollView } from "react-native";
 import { Redirect } from "expo-router";
 import { useLaunchSession } from "@/lib/launch-session";
 import { InitialQueryError, LaunchPlaceholder } from "../query-state";
@@ -10,11 +11,13 @@ export function InboxSessionBoundary({ children }: { children: React.ReactNode }
   if (launch.state.status === "error")
     return (
       <Screen>
-        <InitialQueryError
-          title="Could not open Inbox"
-          message={launch.state.error.message}
-          retry={launch.reload}
-        />
+        <ScrollView contentContainerStyle={{ padding: 20 }}>
+          <InitialQueryError
+            title="Could not open Inbox"
+            message={launch.state.error.message}
+            retry={launch.reload}
+          />
+        </ScrollView>
       </Screen>
     );
   if (!launch.state.session.signedIn) return <Redirect href="/" />;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { BodyText, Button, Card, Screen } from "./ui";
 import { Brand } from "./brand";
@@ -37,10 +37,10 @@ function DelayedPlaceholderContent({
 export function LaunchPlaceholder({ pending, offline }: { pending: boolean; offline: boolean }) {
   return (
     <Screen>
-      <View style={styles.launchContent}>
+      <ScrollView contentContainerStyle={styles.launchContent}>
         <Brand compact workspace style={styles.brand} />
         <DelayedQueryPlaceholder pending={pending} shape="launch" offline={offline} />
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
@@ -60,7 +60,12 @@ export function QueryNotice({
       accessibilityLiveRegion="polite"
       style={[styles.notice, offline && { backgroundColor: colors.secondaryContainer }]}
     >
-      <BodyText accessibilityRole={offline ? undefined : "alert"}>{message}</BodyText>
+      <BodyText
+        accessibilityRole={offline ? undefined : "alert"}
+        style={offline ? { color: colors.onSecondaryContainer } : undefined}
+      >
+        {message}
+      </BodyText>
       {retry ? (
         <Button title="Try again" intent="ordinary" onPress={retry} style={styles.retry} />
       ) : null}
@@ -103,6 +108,8 @@ function QueryPlaceholder({ shape, offline }: { shape: QueryPlaceholderShape; of
   if (shape === "calendar") {
     return (
       <View
+        accessible
+        accessibilityState={{ busy: true }}
         accessibilityRole="progressbar"
         accessibilityLabel={offline ? "Waiting for a connection" : "Loading content"}
         style={styles.placeholder}
@@ -157,6 +164,8 @@ function QueryPlaceholder({ shape, offline }: { shape: QueryPlaceholderShape; of
   const cardCount = shape === "detail" ? 2 : 3;
   return (
     <View
+      accessible
+      accessibilityState={{ busy: true }}
       accessibilityRole="progressbar"
       accessibilityLabel={offline ? "Waiting for a connection" : "Loading content"}
       style={styles.placeholder}
@@ -211,7 +220,8 @@ function useDelayedVisibility(): boolean {
 
 const styles = StyleSheet.create({
   launchContent: {
-    flex: 1,
+    flexGrow: 1,
+    paddingBottom: 40,
     paddingHorizontal: 20,
     paddingTop: 40,
   },

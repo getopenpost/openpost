@@ -11,6 +11,7 @@ import { mediaImageSource } from "@/lib/media-source";
 import { captureApiRequestIdentity, apiRequestIdentityIsCurrent } from "@/lib/api/client";
 import { useProxyMediaSource } from "@/lib/use-proxy-media-source";
 import { downloadProxyMedia, hasProxyMediaHeaders, type TemporaryMedia } from "@/lib/proxy-media";
+import { usePendingAction } from "@/lib/use-pending-action";
 import { BodyText, Button } from "./ui";
 import { QueryNotice } from "./query-state";
 import { MediaImage } from "./media-image";
@@ -26,7 +27,10 @@ export function ReviewAttachment({ media }: { media: Media }) {
         uri={media.url}
         accessibilityLabel={media.alt_text || "Submitted image"}
         contentFit="contain"
-        style={{ width: "100%", aspectRatio: media.height ? media.width / media.height : 1 }}
+        style={{
+          width: "100%",
+          aspectRatio: media.width > 0 && media.height > 0 ? media.width / media.height : 1,
+        }}
       />
     );
   if (media.mime_type.startsWith("video/") || media.mime_type.startsWith("audio/"))
@@ -60,7 +64,8 @@ function PlayableAttachment({
         <OpenAttachment media={media} source={source} />
       </View>
     );
-  if (!proxy.source) return <BodyText>Loading attachment…</BodyText>;
+  if (!proxy.source)
+    return <BodyText accessibilityRole="progressbar">Loading attachment…</BodyText>;
   return <ReadyPlayableAttachment media={media} source={proxy.source} />;
 }
 function ReadyPlayableAttachment({
@@ -82,7 +87,10 @@ function ReadyPlayableAttachment({
           player={player}
           nativeControls
           contentFit="contain"
-          style={{ width: "100%", aspectRatio: media.height ? media.width / media.height : 16 / 9 }}
+          style={{
+            width: "100%",
+            aspectRatio: media.width > 0 && media.height > 0 ? media.width / media.height : 16 / 9,
+          }}
         />
       ) : (
         <Button
@@ -111,7 +119,7 @@ function OpenAttachment({
   media: Media;
   source: { uri: string; headers?: Record<string, string> };
 }) {
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, run } = usePendingAction();
   const [error, setError] = useState("");
   const active = useRef<FileSystem.DownloadResumable | null>(null);
   const mounted = useRef(true);
@@ -121,21 +129,20 @@ function OpenAttachment({
     mounted.current = true;
     return () => {
       mounted.current = false;
-      void active.current?.cancelAsync();
+      void active.current?.cancelAsync().catch(() => undefined);
       activeAbort.current?.abort();
     };
   }, [source.uri, sourceHeadersKey]);
   async function open() {
-    if (busy) return;
     const identity = captureApiRequestIdentity();
     const current = () => mounted.current && apiRequestIdentityIsCurrent(identity);
-    setBusy(true);
     setError("");
     let local: string | undefined;
     let temporary: TemporaryMedia | undefined;
     try {
       if (!(await Sharing.isAvailableAsync()))
         throw new Error("Opening files is unavailable on this device");
+      if (!current()) return;
       if (source.uri.startsWith("file://")) {
         await Sharing.shareAsync(source.uri, {
           mimeType: media.mime_type,
@@ -176,7 +183,6 @@ function OpenAttachment({
       activeAbort.current = null;
       temporary?.dispose();
       if (local) await FileSystem.deleteAsync(local, { idempotent: true }).catch(() => undefined);
-      if (current()) setBusy(false);
     }
   }
   return (
@@ -184,8 +190,8 @@ function OpenAttachment({
       <Button
         title={busy ? "Opening attachment…" : `Open ${media.original_filename || "attachment"}`}
         intent="quiet"
-        disabled={busy}
-        onPress={() => void open()}
+        loading={busy}
+        onPress={() => void run(open)}
       />
       {error ? <QueryNotice message={error} /> : null}
     </View>

@@ -23,7 +23,7 @@ import { invalidatePublicationData } from "@/lib/query-cache";
 import { MAX_MOBILE_ATTACHMENT_COUNT, uploadAttachment, type PendingAttachment } from "@/lib/media";
 import { takePendingAttachments } from "@/lib/share";
 
-type IdeateEntry = { idea?: string; build?: string; attachments?: string };
+type IdeateEntry = { idea?: string; scratchpad?: string; build?: string; attachments?: string };
 
 export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
   const queryClient = useQueryClient();
@@ -34,7 +34,7 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
   const storageKey = useMemo(() => ideateStorageKey(workspaceId), [workspaceId]);
   const [buildId, setBuildId] = useState(params.build ?? "");
   const [restoring, setRestoring] = useState(
-    !(params.build || params.idea || params.attachments === "1"),
+    !(params.build || params.idea || params.scratchpad || params.attachments === "1"),
   );
   const [idea, setIdea] = useState(params.idea ?? "");
   const [notes, setNotes] = useState("");
@@ -70,12 +70,13 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     selectable: accountIds,
   } = publicationDestinations(accounts.data, sets.data, selected, socialSetId, undefined, "none");
   const summarySetName = sets.data?.find((set) => set.id === activeSetId)?.name;
-  const disabled = busy || uploading || running || restoring;
+  const disabled =
+    busy || uploading || running || restoring || Boolean(buildId && buildQuery.isPending);
   const options = build?.state === "ready" ? (build.result?.options ?? []) : [];
 
   useEffect(() => {
     let active = true;
-    if (params.idea || params.build || params.attachments === "1") return;
+    if (params.idea || params.build || params.scratchpad || params.attachments === "1") return;
     void readIdeateBuild(storageKey)
       .then((id) => {
         if (active && id) setBuildId(id);
@@ -89,7 +90,7 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
     return () => {
       active = false;
     };
-  }, [params.idea, params.build, params.attachments, storageKey]);
+  }, [params.idea, params.build, params.scratchpad, params.attachments, storageKey]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -157,7 +158,8 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
   }
 
   async function attach(files?: PendingAttachment[]) {
-    if (disabled && !files) return;
+    if (mutation.current || (disabled && !files)) return;
+    mutation.current = true;
     const identity = captureApiRequestIdentity();
     const current = () => mounted.current && apiRequestIdentityIsCurrent(identity);
     setUploading(true);
@@ -177,12 +179,17 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
         if (!current()) return;
         const id = await uploadAttachment(file, { workspaceId });
         if (!current()) return;
-        setAssets((previous) => [...previous, { id, name: file.filename, mayPublish: false }]);
+        setAssets((previous) =>
+          previous.some((item) => item.id === id)
+            ? previous
+            : [...previous, { id, name: file.filename, mayPublish: false }],
+        );
       }
     } catch (cause) {
       if (current())
         setError(cause instanceof Error ? cause.message : "Could not attach this file.");
     } finally {
+      mutation.current = false;
       if (current()) setUploading(false);
     }
   }
@@ -248,13 +255,16 @@ export function useIdeateBuild(workspaceId: string, params: IdeateEntry) {
       const result = await service.commit(build.id, build.revision, option, media, signal);
       if (!current()) return;
       void recordNativeFirstComposition("content_mode");
-      await accept(await service.get(workspaceId, build.id, signal));
+      const committed = await service.get(workspaceId, build.id, signal);
+      if (!current()) return;
+      await accept(committed);
       if (!current()) return;
       await invalidatePublicationData(queryClient, {
         workspaceId,
         publicationId: result.publication_id,
         activities: ["draft"],
       });
+      if (!current()) return;
       await prefetchPublicationEditor(queryClient, workspaceId, result.publication_id);
       if (current()) openDraft(result.publication_id);
     });

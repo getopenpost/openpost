@@ -1,5 +1,5 @@
 import { Redirect, router } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { useSyncExternalStore } from "react";
 
 import { InitialQueryError, LaunchPlaceholder } from "@/components/query-state";
@@ -35,7 +35,7 @@ export default function Gate() {
   if (launch.state.status === "error") {
     return (
       <Screen>
-        <View style={styles.content}>
+        <ScrollView contentContainerStyle={styles.content}>
           <Brand compact style={styles.brand} />
           <InitialQueryError
             title="Could not start OpenPost"
@@ -50,7 +50,7 @@ export default function Gate() {
                 : undefined
             }
           />
-        </View>
+        </ScrollView>
       </Screen>
     );
   }
@@ -70,7 +70,7 @@ export default function Gate() {
 
   return (
     <Screen>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <Brand compact style={styles.brand} />
         <InitialQueryError
           title="Could not check accounts"
@@ -89,14 +89,15 @@ export default function Gate() {
               }),
           }}
         />
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
-    flex: 1,
+    flexGrow: 1,
+    paddingBottom: 40,
     paddingHorizontal: 20,
     paddingTop: 40,
   },

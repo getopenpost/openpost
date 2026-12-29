@@ -3,7 +3,6 @@ import { api, errorMessage } from "../api/client";
 
 export type RenderedVisual = { document: ScreenshotDocument };
 export type TemplatePreview = { base64: string; width: number; height: number };
-export type ExportVisual = () => Promise<RenderedVisual>;
 
 export async function previewMeme(
   workspaceId: string,

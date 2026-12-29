@@ -25,9 +25,9 @@ export function ReviewContext({ review }: { review: components["schemas"]["Revie
           {reply.policy_violation ? <BodyText>Policy: {reply.policy_violation}</BodyText> : null}
         </>
       ) : null}
-      <BodyText>
-        Google accepting a reply does not mean it has approved it for public display.
-      </BodyText>
+      {reply?.state === "PENDING" ? (
+        <BodyText>Google reviews replies before showing them publicly.</BodyText>
+      ) : null}
     </View>
   );
 }

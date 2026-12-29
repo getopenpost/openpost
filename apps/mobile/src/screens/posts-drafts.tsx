@@ -1,18 +1,14 @@
+import { FormScrollView } from "@/components/form-scroll-view";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { RefreshControl, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useShareIntentContext } from "expo-share-intent";
 
+import { usePendingAction } from "@/lib/use-pending-action";
+import { BottomDrawer } from "@/components/bottom-drawer";
+import { PressableRow, RowGroup } from "@/components/pressable-row";
 import { ConfirmDrawer } from "@/components/confirm-drawer";
 import { DitherPanel } from "@/components/dither-panel";
 import { PublicationRow } from "@/components/publication-row";
@@ -48,7 +44,7 @@ type CreateDraftRequest = {
   text: string;
 };
 
-export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
+export default function DraftsScreen({ canEdit, compose }: { canEdit: boolean; compose: boolean }) {
   const { fontScale } = useWindowDimensions();
   const theme = useNativeTheme();
   const { colors, shape, spacing, typography } = theme.manifest;
@@ -71,6 +67,27 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
   } | null>(null);
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
   const handledShare = useRef(false);
+  const { pending, run } = usePendingAction();
+  const sharedText = [shareIntent.text?.trim(), shareIntent.webUrl?.trim()]
+    .filter(Boolean)
+    .join("\n\n");
+  const shareChoice =
+    hasShareIntent &&
+    canEdit &&
+    Boolean(workspaces.data?.length) &&
+    !shareIntent.files?.length &&
+    Boolean(sharedText);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!compose || !canEdit || hasShareIntent) return;
+      const frame = requestAnimationFrame(() => {
+        ideaInputRef.current?.focus();
+        router.setParams({ compose: undefined });
+      });
+      return () => cancelAnimationFrame(frame);
+    }, [compose, canEdit, hasShareIntent]),
+  );
 
   const createDraft = useMutation({
     onMutate: ({ scope }: CreateDraftRequest) =>
@@ -120,7 +137,10 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
       stashPendingAttachments(image ? [image] : []);
       router.push({
         pathname: "/ideate",
-        params: { idea: text, attachments: image ? "1" : undefined },
+        params: {
+          scratchpad: sendScratchpadEntry(currentWorkspaceId(), { idea: text }),
+          attachments: image ? "1" : undefined,
+        },
       });
       return;
     }
@@ -199,75 +219,49 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
     focus?.();
   }
 
+  async function makeSharedDraft() {
+    const scope = captureWorkspaceQueryScope(currentWorkspaceId());
+    resetShareIntent();
+    try {
+      const { publication: draft } = await createDraft.mutateAsync({
+        scope,
+        text: sharedText,
+      });
+      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
+      void successHaptic();
+      void prefetchPublicationEditor(queryClient, scope.workspaceId, draft.id);
+      router.push({
+        pathname: "/publications/[id]/edit",
+        params: { id: draft.id, celebrate: "1" },
+      });
+    } catch {
+      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
+      setCaptureError("Could not create a draft from the shared content");
+      void errorHaptic();
+    }
+  }
+
+  const importSharedFiles = useEffectEvent(() => {
+    stashSharedFiles(shareIntent.files ?? []);
+    void run(makeSharedDraft);
+  });
+  const busy = pending || createDraft.isPending;
   useEffect(() => {
     if (!hasShareIntent) {
       handledShare.current = false;
       return;
     }
-    if (handledShare.current) return;
-    if (!canEdit || !workspaces.data?.[0]?.id) return;
+    if (handledShare.current || !canEdit || !workspaces.data?.length || busy || shareChoice) return;
     handledShare.current = true;
-
-    const parts = [shareIntent.text?.trim(), shareIntent.webUrl?.trim()].filter(Boolean);
-    const sharedText = parts.join("\n\n");
-    const files = shareIntent.files ?? [];
-    if (files.length > 0) stashSharedFiles(files);
-
-    resetShareIntent();
-    const scope = captureWorkspaceQueryScope(currentWorkspaceId());
-    const makeDraft = async () => {
-      if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-      try {
-        const { publication: draft } = await createDraft.mutateAsync({
-          scope,
-          text: sharedText,
-        });
-        if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-        void successHaptic();
-        void prefetchPublicationEditor(queryClient, scope.workspaceId, draft.id);
-        router.push({
-          pathname: "/publications/[id]/edit",
-          params: { id: draft.id, celebrate: "1" },
-        });
-      } catch {
-        if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-        setCaptureError("Could not create a draft from the shared content");
-        void errorHaptic();
-      }
-    };
-    if (files.length || !sharedText) {
-      void makeDraft();
-      return;
-    }
-    const source = sharedSource(shareIntent.text ?? "", shareIntent.webUrl ?? "");
-    Alert.alert("Save shared content", "In Ideas, the source stays separate from your writing.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Create draft", onPress: () => void makeDraft() },
-      {
-        text: "Ideas",
-        onPress: () => {
-          if (!workspaceQueryScopeIsCurrent(scope, getWorkspaceId())) return;
-          const entry = sendScratchpadEntry(scope.workspaceId, source);
-          router.push({ pathname: "/scratchpad", params: { entry } });
-        },
-      },
-    ]);
-  }, [
-    hasShareIntent,
-    shareIntent,
-    resetShareIntent,
-    workspaces.data,
-    createDraft,
-    queryClient,
-    canEdit,
-  ]);
+    importSharedFiles();
+  }, [hasShareIntent, canEdit, workspaces.data, busy, shareChoice]);
 
   const list = drafts.data ?? [];
   const hasDraftData = drafts.data !== undefined;
 
   return (
     <>
-      <ScrollView
+      <FormScrollView
         contentContainerStyle={{
           gap: spacing.large,
           paddingHorizontal: spacing.large,
@@ -287,6 +281,7 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
             <TextField
               ref={ideaInputRef}
               value={idea}
+              editable={!busy}
               onChangeText={setIdea}
               accessibilityLabel="Draft idea"
               placeholder="What are you building?"
@@ -331,6 +326,7 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
                   label={`Remove ${image.filename}`}
                   role="delete"
                   color={colors.error}
+                  disabled={busy}
                   onPress={() => setImage(null)}
                 />
               </View>
@@ -340,16 +336,16 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
                 icon="gallery"
                 title={image ? "Replace image" : "Add image"}
                 intent="ordinary"
-                disabled={createDraft.isPending}
-                onPress={() => void pickImage()}
+                disabled={busy}
+                onPress={() => void run(() => pickImage())}
                 style={captureButton}
               />
               <Button
                 title="Camera"
                 icon="camera"
                 intent="ordinary"
-                disabled={createDraft.isPending}
-                onPress={() => void pickImage("camera")}
+                disabled={busy}
+                onPress={() => void run(() => pickImage("camera"))}
                 style={captureButton}
               />
             </View>
@@ -363,17 +359,17 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
                 title="Write with AI"
                 icon="sparkles"
                 intent="focal"
-                onPress={() => void quickCapture(true)}
-                disabled={createDraft.isPending}
-                loading={createDraft.isPending}
+                onPress={() => void run(() => quickCapture(true))}
+                disabled={busy}
                 style={captureButton}
               />
               <Button
                 title="Write post"
                 intent="ordinary"
                 style={captureButton}
-                onPress={() => void quickCapture(false)}
-                disabled={createDraft.isPending || (idea.trim().length === 0 && !image)}
+                onPress={() => void run(() => quickCapture(false))}
+                loading={createDraft.isPending}
+                disabled={busy || (idea.trim().length === 0 && !image)}
               />
             </View>
           </DitherPanel>
@@ -433,7 +429,32 @@ export default function DraftsScreen({ canEdit }: { canEdit: boolean }) {
             />
           ))}
         </View>
-      </ScrollView>
+      </FormScrollView>
+      {shareChoice ? (
+        <BottomDrawer compact open title="Save shared content" onDismiss={resetShareIntent}>
+          <RowGroup>
+            <PressableRow
+              title="Create draft"
+              icon="drafts"
+              disabled={busy}
+              onPress={() => {
+                void run(makeSharedDraft);
+              }}
+            />
+            <PressableRow
+              title="Open in Ideas"
+              detail="Keep the source separate from your writing."
+              disabled={busy}
+              onPress={() => {
+                const source = sharedSource(shareIntent.text ?? "", shareIntent.webUrl ?? "");
+                const entry = sendScratchpadEntry(currentWorkspaceId(), source);
+                resetShareIntent();
+                router.push({ pathname: "/scratchpad", params: { entry } });
+              }}
+            />
+          </RowGroup>
+        </BottomDrawer>
+      ) : null}
       <ConfirmDrawer
         open={replacement !== null}
         title="Replace image?"

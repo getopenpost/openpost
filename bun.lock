@@ -29,7 +29,7 @@
         "knip": "6.44.1",
         "parse5": "8.1.1",
         "sharp": "0.35.5",
-        "tar": "8.0.5",
+        "tar": "8.2.3",
         "turbo": "^2.11.10",
         "zod": "4.6.7",
       },
@@ -249,7 +249,7 @@
     },
     "packages/cli": {
       "name": "@getopenpost/cli",
-      "version": "0.2.29",
+      "version": "0.2.39",
       "bin": {
         "openpost": "./bin/openpost.js",
         "openpost-mcp": "./bin/openpost-mcp.js",
@@ -456,7 +456,7 @@
     "sharp": "0.35.5",
     "source-map-js": "1.2.2",
     "svelte": "5.57.3",
-    "tar": "8.0.5",
+    "tar": "8.2.3",
     "terser": "5.51.4",
     "undici": "7.30.1",
     "vite": "8.3.7",
@@ -3420,7 +3420,7 @@
 
     "tapable": ["tapable@2.3.3", "", {}, "sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A=="],
 
-    "tar": ["tar@8.0.5", "", {}, "sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w=="],
+    "tar": ["tar@8.2.3", "", {}, "sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ=="],
 
     "tar-fs": ["tar-fs@2.1.5", "", { "dependencies": { "chownr": "1.1.4", "mkdirp-classic": "0.5.3", "pump": "3.0.4", "tar-stream": "2.2.0" } }, "sha512-OboTd8mmMhZDNPV+UjQcK9yKAatXu2aJ+r1w4im1Otd4M4fl2hwvdoXUxIYHFTHWK/3y3FarBP70v3vwmGlOxw=="],
 

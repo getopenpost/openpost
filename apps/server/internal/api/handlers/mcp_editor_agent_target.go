@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -121,7 +122,7 @@ func (h *MCPHandler) fillEditorAgentTarget(ctx context.Context, relay *editorage
 		return &mcpError{Code: -32603, Message: "could not list editor sessions"}
 	}
 	sessions = filterEditorSessionsByProject(sessions, operation, projectID)
-	if rpcErr := editorAgentTargetProblem(sessions, needsSession); rpcErr != nil {
+	if rpcErr := editorAgentTargetProblem(sessions, needsSession, h.publicURL, operation, args); rpcErr != nil {
 		return rpcErr
 	}
 	target := newestEditorSession(sessions)
@@ -150,10 +151,39 @@ func (h *MCPHandler) openEditorsForFiltered(ctx context.Context, relay *editorag
 	}), nil
 }
 
+// editorOpenLink returns the direct URL (or path when publicURL is empty) to open
+// the requested editor or project in a browser tab.
+func editorOpenLink(publicURL, operation string, args map[string]any) string {
+	origin := strings.TrimRight(strings.TrimSpace(publicURL), "/")
+	projectID, _ := args["project_id"].(string)
+	projectID = strings.TrimSpace(projectID)
+	suffix := ""
+	if projectID != "" {
+		suffix = "/" + url.PathEscape(projectID)
+	}
+	kind := editorAgentInferredKind(args)
+	videoOK := kind == "video" || (kind == "" && editorAgentKindCompatible(operation, "video"))
+	imageOK := kind == "image" || (kind == "" && editorAgentKindCompatible(operation, "image"))
+	videoURL := origin + "/video-editor" + suffix
+	imageURL := origin + "/image-editor" + suffix
+	switch {
+	case videoOK && !imageOK:
+		return videoURL
+	case imageOK && !videoOK:
+		return imageURL
+	default:
+		return videoURL + " or " + imageURL
+	}
+}
+
 // editorAgentTargetProblem explains why the open editors do not name one target.
-func editorAgentTargetProblem(sessions []editoragent.Session, needsSession bool) *mcpError {
+func editorAgentTargetProblem(sessions []editoragent.Session, needsSession bool, publicURL, operation string, args map[string]any) *mcpError {
 	if len(sessions) == 0 {
-		return &mcpError{Code: -32602, Message: "no open editor found; ask the user to open the project in the OpenPost editor and keep that browser tab open. If the editor asks to reconnect a folder, only they can click Reconnect"}
+		openLink := editorOpenLink(publicURL, operation, args)
+		return &mcpError{
+			Code:    -32602,
+			Message: fmt.Sprintf("no open editor found; ask the user to open %s in the OpenPost editor and keep that browser tab open. If the editor asks to reconnect a folder, only they can click Reconnect", openLink),
+		}
 	}
 	if !needsSession {
 		if slices.ContainsFunc(sessions, func(session editoragent.Session) bool { return session.WorkspaceID != sessions[0].WorkspaceID }) {

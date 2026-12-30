@@ -27,6 +27,7 @@ func (e2eProjectionAuthenticator) AuthenticateBearer(_ context.Context, token st
 }
 
 func TestE2EDeliveryProjectionPersistsAuthorizedStateAndRejectsOutsiders(t *testing.T) {
+	t.Parallel()
 	db := testdb.New(t)
 	var err error
 	seedFKWorkspace(t, db, "workspace-1", "", "owner-1", "viewer-1")

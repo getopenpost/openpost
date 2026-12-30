@@ -14,11 +14,11 @@ export default defineConfig({
   outputDir: `${root}/test-results/docs`,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // CI retries a failed test once so a single timing flake cannot fail the
-  // run; the GitHub reporter still annotates every flaky test. The nightly
-  // qualification run rejects flakes so they keep getting fixed.
-  retries: process.env.CI ? 1 : 0,
-  failOnFlakyTests: process.env.GITHUB_EVENT_NAME === "schedule",
+  // Docs E2E is deterministic across CI runs; keep retries disabled by default
+  // so flakes surface immediately instead of being hidden.
+  retries: Number(process.env.OPENPOST_DOCS_E2E_RETRIES ?? 0),
+  failOnFlakyTests: !!process.env.CI,
+  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: `${root}/playwright-report` }]]
     : "list",

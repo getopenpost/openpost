@@ -311,6 +311,9 @@ test.describe("mfa recovery", () => {
 
   async function clearSession(page: Page) {
     await page.waitForLoadState("networkidle");
+    // Leave the active SPA page before clearing cookies so an in-flight
+    // background request cannot trigger a competing redirect to /login.
+    await page.goto("about:blank");
     await page.context().clearCookies();
   }
 

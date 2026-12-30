@@ -73,7 +73,7 @@ test.beforeAll(async () => {
     "-f",
     "lavfi",
     "-i",
-    "testsrc2=size=1280x720:rate=30:duration=2",
+    "testsrc2=size=1280x720:rate=30:duration=8",
     "-c:v",
     "libx264",
     "-preset",
@@ -204,12 +204,18 @@ test("blocked and corrupt sources do not produce partial downloads", async ({ pa
 });
 
 test("cancelling a conversion leaves the source ready for another attempt", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/tools/video-compressor");
   await dismissTelemetryConsent(page);
   await page.getByLabel("Choose a media file").setInputFiles(join(fixtures, "large.mp4"));
-  await page.getByRole("button", { name: "Compress video", exact: true }).click();
+  const compressButton = page.getByRole("button", { name: "Compress video", exact: true });
+  await expect(compressButton).toBeEnabled();
+  // Keep the action row centered well below the sticky marketing header so
+  // clicking Cancel right after starting cannot be intercepted by the navbar.
+  await compressButton.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await compressButton.click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Conversion cancelled" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Compress video", exact: true })).toBeEnabled();
+  await expect(compressButton).toBeEnabled();
   await expect(page.getByRole("button", { name: /^Download / })).toHaveCount(0);
 });

@@ -163,7 +163,13 @@ func TestReferenceFindsACommandLookedUpAsAnAction(t *testing.T) {
 	session := openEditor(t, relay, "user", "film", "video")
 	leased := make(chan *editoragent.Request, 1)
 	go func() {
-		request, err := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
+		var (
+			request *editoragent.Request
+			err     error
+		)
+		for request == nil && err == nil && t.Context().Err() == nil {
+			request, err = relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 10*time.Second)
+		}
 		if err == nil && request != nil {
 			err = relay.Respond(t.Context(), session.ID, "user", session.Epoch, request.ID, json.RawMessage(`{"commands":[{"id":"timeline.assemble"}]}`), json.RawMessage(`{}`), nil)
 		}

@@ -710,10 +710,12 @@ describe("docsInputKey", () => {
         /Unknown local Go dependency/u,
       );
 
-      // Local module replacement in go.mod -> must throw.
+      // Local module replacement in go.mod (unquoted and quoted) -> must throw.
       const serverGoMod = path.join(root, "apps/server/go.mod");
       const originalGoMod = await readFile(serverGoMod, "utf8");
       await writeFile(serverGoMod, `${originalGoMod}\nreplace example.com/ext => ../ext\n`);
+      await assert.rejects(docsInputKey(root, cleanEnv, { runCommand: stub }), /unknown inputs/u);
+      await writeFile(serverGoMod, `${originalGoMod}\nreplace example.com/ext => "./ext"\n`);
       await assert.rejects(docsInputKey(root, cleanEnv, { runCommand: stub }), /unknown inputs/u);
       await writeFile(serverGoMod, originalGoMod);
 

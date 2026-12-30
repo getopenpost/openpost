@@ -1010,6 +1010,108 @@ export class RenderAheadPieceStore {
 		}
 	}
 
+	/**
+	 * Batch readiness check for many video segments: opens the project directory and lists its
+	 * entries once instead of issuing thousands of parallel OPFS IPC lookups on long timelines.
+	 */
+	async hasVideoSegments(
+		scope: string,
+		projectId: string,
+		checks: ReadonlyArray<{ hash: string; expectedEncoderConfigKey?: string }>
+	): Promise<boolean[]> {
+		if (checks.length === 0) return [];
+		const results = new Array<boolean>(checks.length).fill(false);
+		const unresolved: Array<{
+			index: number;
+			fileName: string;
+			expectedEncoderConfigKey?: string;
+		}> = [];
+		for (let i = 0; i < checks.length; i++) {
+			const check = checks[i]!;
+			const fileName = videoFileName(check.hash);
+			const inFlight = this.inFlightWrites.get(this.inFlightKey(scope, projectId, fileName));
+			if (inFlight && inFlight.kind === 'video') {
+				results[i] =
+					!check.expectedEncoderConfigKey ||
+					!inFlight.encoderConfigKey ||
+					inFlight.encoderConfigKey === check.expectedEncoderConfigKey;
+				continue;
+			}
+			unresolved.push({
+				index: i,
+				fileName,
+				expectedEncoderConfigKey: check.expectedEncoderConfigKey
+			});
+		}
+		if (unresolved.length === 0) return results;
+
+		const manifest = await this.loadManifest();
+		const projKey = projectManifestKey(scope, projectId);
+		const projectEntries = manifest.projects[projKey]?.entries;
+		const dir = await this.projectDir(scope, projectId, false);
+		if (!dir) return results;
+
+		let diskFiles: Map<string, PieceStoreFileHandle | null> | null = null;
+		if (dir.entries) {
+			diskFiles = new Map();
+			try {
+				for await (const [name, handle] of dir.entries()) {
+					diskFiles.set(name, isFileHandle(handle) ? handle : null);
+				}
+			} catch {
+				diskFiles = null;
+			}
+		}
+
+		for (const item of unresolved) {
+			const entry = projectEntries?.[item.fileName];
+			if (entry) {
+				if (
+					entry.rendererVersion !== RENDER_AHEAD_VERSION ||
+					entry.appVersion !== this.appVersion
+				) {
+					continue;
+				}
+				if (
+					item.expectedEncoderConfigKey &&
+					entry.encoderConfigKey &&
+					entry.encoderConfigKey !== item.expectedEncoderConfigKey
+				) {
+					continue;
+				}
+				if (diskFiles) {
+					results[item.index] = diskFiles.has(item.fileName);
+				} else {
+					try {
+						await dir.getFileHandle(item.fileName);
+						results[item.index] = true;
+					} catch {
+						results[item.index] = false;
+					}
+				}
+				continue;
+			}
+			if (diskFiles) {
+				const handle = diskFiles.get(item.fileName);
+				if (!handle) continue;
+				try {
+					const file = await handle.getFile();
+					results[item.index] = file.size > HEADER_PREFIX_BYTES;
+				} catch {
+					results[item.index] = false;
+				}
+			} else {
+				try {
+					const file = await (await dir.getFileHandle(item.fileName)).getFile();
+					results[item.index] = file.size > HEADER_PREFIX_BYTES;
+				} catch {
+					results[item.index] = false;
+				}
+			}
+		}
+		return results;
+	}
+
 	/** Check whether a cached audio mix exists without reading its packets. */
 	async hasAudio(scope: string, projectId: string, hash: string): Promise<boolean> {
 		const fileName = audioFileName(hash);

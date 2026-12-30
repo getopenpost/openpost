@@ -323,7 +323,10 @@ describe('piece store binary codec, corruption recovery, budget eviction, and sc
 
 	it('never keeps a segment whose text was drawn without its font', async () => {
 		const { store } = makeMemoryStore();
-		const segment = { ...makeEncodedSegment(0, 0, 60, 30, 64), fallbackFonts: true };
+		const segment = {
+			...makeEncodedSegment(0, 0, 60, 30, 64),
+			fallbackFonts: true
+		};
 		const saved = await store.writeVideoSegment({
 			scope: 'local',
 			projectId: 'proj-a',
@@ -1259,7 +1262,11 @@ describe('environment guards and idle/dialog controller', () => {
 		});
 		await store.writeAudio('local', project.id, 'audio-hash-1', [
 			{
-				decoderConfig: { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2 },
+				decoderConfig: {
+					codec: 'mp4a.40.2',
+					sampleRate: 48000,
+					numberOfChannels: 2
+				},
 				packets: [{ data: new Uint8Array([1, 2, 3, 4]), timestamp: 0, duration: 0.02 }]
 			}
 		]);
@@ -1385,6 +1392,64 @@ describe('environment guards and idle/dialog controller', () => {
 			restore();
 			clearHardwareExportProbeCache();
 			resetDirectVideoEncoderCachesForTests();
+		}
+	});
+
+	it('batch-checks video segment readiness across in-flight, manifest, cross-tab disk, and missing entries', async () => {
+		const { root, store } = makeMemoryStore();
+		const otherTab = makeMemoryStore({ root }).store;
+
+		// Write h1 through store (manifest + disk), h2 through another tab (disk only), h3 deferred in RAM.
+		await store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'h1',
+			segment: makeEncodedSegment(0, 0, 60),
+			firstFrame: 0,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			encoderConfigKey: 'cfg-a'
+		});
+		await otherTab.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'h2',
+			segment: makeEncodedSegment(1, 60, 60),
+			firstFrame: 60,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			encoderConfigKey: 'cfg-a'
+		});
+		store.beginExportWriteBatch();
+		const deferred = store.writeVideoSegment({
+			scope: 'local',
+			projectId: 'proj-batch',
+			hash: 'h3',
+			segment: makeEncodedSegment(2, 120, 60),
+			firstFrame: 120,
+			frameCount: 60,
+			fps: 30,
+			raw: true,
+			kind: 'encode',
+			encoderConfigKey: 'cfg-a'
+		});
+		try {
+			const flags = await store.hasVideoSegments('local', 'proj-batch', [
+				{ hash: 'h1', expectedEncoderConfigKey: 'cfg-a' },
+				{ hash: 'h1', expectedEncoderConfigKey: 'cfg-wrong' },
+				{ hash: 'h2', expectedEncoderConfigKey: 'cfg-a' },
+				{ hash: 'h3', expectedEncoderConfigKey: 'cfg-a' },
+				{ hash: 'h3', expectedEncoderConfigKey: 'cfg-wrong' },
+				{ hash: 'h-missing', expectedEncoderConfigKey: 'cfg-a' }
+			]);
+			expect(flags).toEqual([true, false, true, true, false, false]);
+		} finally {
+			store.endExportWriteBatch(0);
+			await deferred;
 		}
 	});
 });

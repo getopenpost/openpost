@@ -10,7 +10,7 @@ import type { SourceTranscript } from '../workspace-fs/source-transcripts';
 const mockTranscribeCutWindows = vi.fn();
 const mockTranscribePcmChunks = vi.fn();
 const mockResolveMediaBlob = vi.fn(
-	async () => new File(['audio'], 'talk.mp4', { type: 'video/mp4' })
+	async (..._args: unknown[]) => new File(['audio'], 'talk.mp4', { type: 'video/mp4' })
 );
 
 vi.mock('./engine/transcriber', async (importOriginal) => {
@@ -39,7 +39,7 @@ import { transcriptionService } from './transcription-service.svelte';
 
 const media: MediaMetadata = {
 	id: 'talk',
-	storageType: 'local',
+	storageType: 'cloud',
 	fileName: 'talk.mp4',
 	fileSize: 12345,
 	fileLastModified: 1700000000,
@@ -83,8 +83,8 @@ function setupProject(clips: TimelineItem[], words: SourceTranscript['words']) {
 	timelineStore.setAll({ fps: 30, tracks, items: clips });
 	mediaPool.upsert(media, 'ready');
 	const stored: SourceTranscript = {
+		schemaVersion: 1,
 		mediaId: 'talk',
-		sourceFileName: media.fileName,
 		sourceFileSize: media.fileSize,
 		model: 'parakeet-tdt-v3',
 		language: 'pt',
@@ -92,8 +92,8 @@ function setupProject(clips: TimelineItem[], words: SourceTranscript['words']) {
 		resolvedModel: 'parakeet-tdt-v3',
 		words,
 		coveredRanges: [{ start: 0, end: 120 }],
-		createdAt: '2026-01-01T00:00:00.000Z',
-		updatedAt: '2026-01-01T00:00:00.000Z'
+		createdAt: 1_700_000_000_000,
+		updatedAt: 1_700_000_000_000
 	};
 	vi.spyOn(transcriptionService, 'storedTranscript').mockReturnValue(stored);
 }

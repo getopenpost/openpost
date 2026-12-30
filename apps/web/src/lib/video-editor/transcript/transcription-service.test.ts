@@ -193,3 +193,126 @@ it('reuses quiet ranges streamed from the decoder without a second audio analysi
 		mediaPool.remove(media.id);
 	}
 });
+
+describe('long-recording checkpoint and resume', () => {
+	const longMedia = {
+		id: 'lecture',
+		fileName: 'lecture.mp4',
+		mimeType: 'video/mp4',
+		fileSize: 999,
+		duration: 3600,
+		tags: []
+	} as unknown as MediaMetadata;
+	const selection = {
+		model: 'parakeet-tdt-v3',
+		language: 'pt',
+		quantization: 'hybrid'
+	} as const;
+
+	it('resumes a partially covered source transcript from the missing tail with overlap', async () => {
+		const storage: SourceTranscriptStorage = { kind: 'local', root: null };
+		let stored: SourceTranscript | null = {
+			schemaVersion: 1,
+			mediaId: 'lecture',
+			sourceFileSize: 999,
+			model: selection.model,
+			language: selection.language,
+			quantization: selection.quantization,
+			resolvedModel: selection.model,
+			words: [
+				{ text: 'inicio', startSeconds: 1, endSeconds: 1.5 },
+				{ text: 'meio', startSeconds: 1799, endSeconds: 1799.6 }
+			],
+			coveredRanges: [{ start: 0, end: 1800 }],
+			speechRanges: [{ start: 0, end: 1800 }],
+			createdAt: 1_700_000_000_000,
+			updatedAt: 1_700_000_000_000
+		};
+		const calls: Array<{ start?: number; end?: number }> = [];
+		const service = new TranscriptionService({
+			resolveSource: async () => new Blob(['audio']),
+			transcribe: async (_file, opts) => {
+				calls.push({ start: opts.sourceStartSeconds, end: opts.sourceEndSeconds });
+				const offset = opts.sourceStartSeconds ?? 0;
+				return [
+					{ text: 'meio', startSeconds: 1799 - offset, endSeconds: 1799.6 - offset },
+					{ text: 'fim', startSeconds: 3500 - offset, endSeconds: 3500.6 - offset }
+				];
+			},
+			getSourceTranscript: async () => stored,
+			saveSourceTranscript: async (input) =>
+				(stored = { ...input, mediaId: 'lecture' } as unknown as SourceTranscript),
+			deleteSourceTranscript: async () => {},
+			getStorage: () => storage,
+			detectQuietRanges: async () => []
+		});
+		mediaPool.upsert(longMedia, 'ready');
+		try {
+			const result = await service.enqueueMedia('lecture', selection);
+			expect(calls).toEqual([{ start: 1798, end: 3600 }]);
+			expect(result.words.map((w) => w.text)).toEqual(['inicio', 'meio', 'fim']);
+			expect(result.coveredRanges).toEqual([{ start: 0, end: 3600 }]);
+		} finally {
+			service.reset();
+			mediaPool.remove('lecture');
+		}
+	});
+
+	it('checkpoints long runs periodically while active and stops saving once cancelled', async () => {
+		const storage: SourceTranscriptStorage = { kind: 'local', root: null };
+		let stored: SourceTranscript | null = null;
+		const saves: Array<{ covered: Array<{ start: number; end: number }>; words: number }> = [];
+		const waitGate = Promise.withResolvers<void>();
+		let nowMs = 1_000;
+		const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => nowMs);
+
+		const service = new TranscriptionService({
+			resolveSource: async () => new Blob(['audio']),
+			transcribe: async (_file, opts) => {
+				nowMs += 20_000;
+				opts.onSegment?.({
+					text: 'parte um',
+					start: 10,
+					end: 90,
+					words: [
+						{ text: 'parte', start: 10, end: 11 },
+						{ text: 'um', start: 89, end: 90 }
+					]
+				});
+				await waitGate.promise;
+				nowMs += 20_000;
+				opts.onSegment?.({
+					text: 'tarde',
+					start: 180,
+					end: 200,
+					words: [{ text: 'tarde', start: 180, end: 200 }]
+				});
+				throw new DOMException('Transcription cancelled', 'AbortError');
+			},
+			getSourceTranscript: async () => stored,
+			saveSourceTranscript: async (input) => {
+				if (input.signal?.aborted) throw new DOMException('Transcription cancelled', 'AbortError');
+				saves.push({ covered: input.coveredRanges ?? [], words: input.words.length });
+				return (stored = { ...input, mediaId: 'lecture' } as unknown as SourceTranscript);
+			},
+			deleteSourceTranscript: async () => {},
+			getStorage: () => storage,
+			detectQuietRanges: async () => []
+		});
+		mediaPool.upsert(longMedia, 'ready');
+		const promise = service.enqueueMedia('lecture', selection).catch((err: Error) => err);
+		try {
+			await expect.poll(() => saves.length).toBe(1);
+			expect(saves[0]).toEqual({ covered: [{ start: 0, end: 90 }], words: 2 });
+			service.cancelForMedia('lecture');
+			waitGate.resolve();
+			expect(await promise).toMatchObject({ name: 'AbortError' });
+			expect(saves).toHaveLength(1);
+		} finally {
+			nowSpy.mockRestore();
+			waitGate.resolve();
+			service.reset();
+			mediaPool.remove('lecture');
+		}
+	});
+});

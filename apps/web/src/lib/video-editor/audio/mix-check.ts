@@ -733,6 +733,7 @@ function nextStep(check: {
 	withinTarget: boolean;
 	issues: readonly MixIssue[];
 	expectedLufs: number | null;
+	targetLufs: number;
 	speechFound: boolean;
 }): string {
 	if (check.commands.length > 0) {
@@ -740,7 +741,15 @@ function nextStep(check: {
 			check.expectedLufs === null
 				? ''
 				: `, which brings the mix to about ${round(check.expectedLufs, 1)} LUFS`;
-		return `Send commands in one video_edit${level}.`;
+		const short =
+			check.expectedLufs !== null &&
+			check.expectedLufs < check.targetLufs - TARGET_TOLERANCE_LU &&
+			!check.speechFound;
+		return `Send commands in one video_edit${level}.${
+			short
+				? ' That is still too quiet. If someone speaks here, run speech.transcribe and check again instead: a known voice can reach the target.'
+				: ''
+		}`;
 	}
 	const has = (kind: MixIssue['kind']) => check.issues.some((issue) => issue.kind === kind);
 	if (has('silent_channel') || has('both_silent'))
@@ -900,9 +909,11 @@ export async function checkSequenceMix(
 		unmeasured.push('speech_vs_music (no simultaneous speech and music tracks detected)');
 	}
 
-	// With anything else playing, the quiet moments say nothing about the room.
+	// With anything else playing, or no voice at all, the quiet moments say nothing about the room.
 	const roomNoiseDb =
-		roomBelowVoiceDb !== null && classified.speech.length === entries.length
+		roomBelowVoiceDb !== null &&
+		integratedLufs !== null &&
+		classified.speech.length === entries.length
 			? round(roomBelowVoiceDb, 1)
 			: null;
 	if (roomNoiseDb !== null) measured.push('room_noise');
@@ -1222,6 +1233,7 @@ export async function checkSequenceMix(
 			withinTarget,
 			issues: issueDetails,
 			expectedLufs,
+			targetLufs,
 			speechFound: classified.speech.length > 0
 		}),
 		measured,

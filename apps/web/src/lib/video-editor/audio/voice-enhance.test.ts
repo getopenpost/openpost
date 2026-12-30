@@ -130,6 +130,12 @@ function largestDifference(left: Float32Array, right: Float32Array): number {
 }
 
 const recording = talk();
+let whole: Promise<Float32Array> | undefined;
+/** The whole recording enhanced. Rendered once, because several tests listen to it. */
+function enhancedRecording(): Promise<Float32Array> {
+	register(recording);
+	return (whole ??= exported([clip(0, 0, SECONDS)]));
+}
 
 beforeEach(forgetVoiceProfiles);
 afterEach(() => {
@@ -137,27 +143,25 @@ afterEach(() => {
 	for (const url of urls.splice(0)) URL.revokeObjectURL(url);
 });
 
-describe('Enhance voice', () => {
+// Each test renders real audio, which a busy machine does slowly.
+describe('Enhance voice', { timeout: 20_000 }, () => {
 	it('reaches -14 LUFS under -1 dBTP by itself and evens out the sentences', async () => {
-		register(recording);
-		const raw = await exported([clip(0, 0, SECONDS, false)]);
-		const output = await exported([clip(0, 0, SECONDS)]);
+		const output = await enhancedRecording();
 
-		expect(measure(raw).lufs).toBeLessThan(-25);
+		expect(measure(recording).lufs).toBeLessThan(-25);
 		expect(Math.abs(measure(output).lufs + 14)).toBeLessThan(1);
 		expect(measure(output).truePeak).toBeLessThanOrEqual(-0.9);
 		const apart = (samples: Float32Array) =>
 			Math.abs(db(power(samples, 8, 11)) - db(power(samples, 12, 15)));
-		expect(apart(raw)).toBeGreaterThan(5);
+		expect(apart(recording)).toBeGreaterThan(5);
 		expect(apart(output)).toBeLessThan(4);
 	});
 
 	it('lowers the room under the voice and never gates it', async () => {
-		register(recording);
 		const below = (samples: Float32Array) =>
 			db(power(samples, 8, 15)) - db(power(samples, 11.4, 11.9));
-		const raw = below(await exported([clip(0, 0, SECONDS, false)]));
-		const enhanced = below(await exported([clip(0, 0, SECONDS)]));
+		const raw = below(recording);
+		const enhanced = below(await enhancedRecording());
 
 		expect(enhanced - raw).toBeGreaterThan(5);
 		expect(enhanced - raw).toBeLessThan(14);
@@ -189,10 +193,10 @@ describe('Enhance voice', () => {
 
 	it('sounds the same whether a recording is one clip or cut into pieces', async () => {
 		register(recording);
-		const whole = await exported([clip(0, 0, 12)]);
+		const uncut = await exported([clip(0, 0, 12)]);
 		const pieces = await exported([clip(0, 0, 3.4), clip(3.4, 3.4, 8.2), clip(8.2, 8.2, 12)]);
 		// Peaks are near 0.9, so this is 50 dB under the voice. A chain that starts over is at 0.03.
-		expect(largestDifference(whole, pieces)).toBeLessThan(0.003);
+		expect(largestDifference(uncut, pieces)).toBeLessThan(0.003);
 	});
 
 	it('makes no step where a cut joins two places in the middle of a sound', async () => {
@@ -218,8 +222,7 @@ describe('Enhance voice', () => {
 		};
 		burst(11.5, 0.001, 0.08); // alone in a pause
 		burst(11.98, 0.004, 0.08); // a "t": the vowel follows 20 ms later
-		register(recording);
-		const clean = await exported([clip(0, 0, SECONDS)]);
+		const clean = await enhancedRecording();
 		mediaPool.clear();
 		forgetVoiceProfiles();
 		register(withBursts);
@@ -256,7 +259,7 @@ describe('Enhance voice', () => {
 	});
 });
 
-describe('Check mix on a voice', () => {
+describe('Check mix on a voice', { timeout: 20_000 }, () => {
 	const project = (item: TimelineItem, masterVolumeDb = 0): Project => ({
 		id: 'p',
 		name: 'Talk',
@@ -284,6 +287,29 @@ describe('Check mix on a voice', () => {
 		expect(after).toMatchObject({ within_target: true, commands: [] });
 		expect(after.next_step).toContain('Nothing to do');
 		expect(after.room_noise_db_below_voice! - before.room_noise_db_below_voice!).toBeGreaterThan(5);
+	});
+
+	it('names the way to the target when nobody knows yet that this is a voice', async () => {
+		// One loud knock leaves the voice no room to be turned up.
+		const knocked = recording.slice();
+		for (let index = 0; index < 960; index++)
+			knocked[17 * RATE + index]! += 0.7 * Math.sin((Math.PI * index) / 160);
+		register(knocked);
+		mediaPool.upsert({ ...mediaPool.get('talk')!, fileName: 'take.wav' }, 'ready');
+		const item = { ...clip(0, 0, SECONDS, false), label: 'Take' };
+		const unnamed = project(item);
+		unnamed.timeline!.tracks = [{ ...track, name: 'A1' }];
+		const check = await checkSequenceMix(unnamed);
+		expect(check.within_target).toBe(false);
+		expect(check.next_step).toContain('speech.transcribe');
+	});
+
+	it('hears no room noise in a muted microphone', async () => {
+		const random = randomNumbers(5);
+		register(Float32Array.from({ length: 12 * RATE }, () => random() * 1e-4));
+		const item = clip(0, 0, 12, false);
+		const check = await checkSequenceMix(project(item), { speechItemIds: [item.id] });
+		expect(check).toMatchObject({ room_noise_db_below_voice: null, commands: [] });
 	});
 
 	it('takes back a master boost that clips the voice', async () => {

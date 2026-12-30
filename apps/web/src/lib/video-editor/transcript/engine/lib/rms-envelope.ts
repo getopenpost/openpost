@@ -3,6 +3,8 @@ import {
 	detectSilentRanges,
 	type AudioSilenceRange
 } from '@openpost/editor-shared/audio';
+import { subtractSourceRanges } from '../../source-transcript-model';
+import { quietRanges, soundLevels } from '../../sound-levels';
 
 const LEVEL_WINDOW_MS = 20;
 
@@ -122,6 +124,18 @@ export class RmsEnvelopeCollector {
 			start: range.start + startOffsetSeconds,
 			end: range.end + startOffsetSeconds
 		}));
+	}
+
+	/** Every stretch with a voice in it, also between short rests, in source seconds. */
+	sounds(startOffsetSeconds = 0): AudioSilenceRange[] {
+		if (this.filledInWindow > 0) this.emitWindow();
+		const step = LEVEL_WINDOW_MS / 1000;
+		const at = (seconds: number) => seconds + startOffsetSeconds;
+		const quiet = quietRanges(soundLevels(Float32Array.from(this.levels), step));
+		return subtractSourceRanges(
+			[{ start: at(0), end: at(this.levels.length * step) }],
+			quiet.map(({ start, end }) => ({ start: at(start), end: at(end) }))
+		);
 	}
 
 	private emitWindow(): void {

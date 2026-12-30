@@ -26,6 +26,8 @@ import {
 	transcriptWordsByMedia
 } from '../transcript/timeline-transcript.svelte';
 import { createCanvasTextMeasurer, type TextMeasurer } from '../typography/text-measurer';
+import { recordingLevels } from '../transcript/recording-levels.svelte';
+import { isQuietAt } from '../transcript/sound-levels';
 import { defineEditorCommand } from './types';
 
 /** Measures sound and black edges only when the sequence holds clips to measure. */
@@ -146,6 +148,10 @@ export function runLiveTimelineCheck(options?: {
 		mediaEntries,
 		offlineMediaIds,
 		transcriptWordsByMedia: words,
+		isQuietAt: (mediaId, seconds) => {
+			const levels = recordingLevels(mediaId);
+			return levels && isQuietAt(levels, seconds);
+		},
 		sourceSilencesByMedia: measurements.sourceSilencesByMedia,
 		sourceLoudnessByMedia: measurements.sourceLoudnessByMedia,
 		clipBlackEdgesByItem: measurements.clipBlackEdgesByItem,

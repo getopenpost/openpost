@@ -147,6 +147,8 @@ export interface TimelineCheckInput {
 	offlineMediaIds?: ReadonlySet<string>;
 	transcriptWordsByMedia?: ReadonlyMap<string, readonly TranscriptWord[]>;
 	sourceSilencesByMedia?: ReadonlyMap<string, readonly SourceRange[]>;
+	/** Whether nobody speaks at a source second. Undefined where the sound was not measured. */
+	isQuietAt?: (mediaId: string, seconds: number) => boolean | undefined;
 	sourceLoudnessByMedia?: ReadonlyMap<string, number>;
 	clipBlackEdgesByItem?: ReadonlyMap<string, { start: boolean; end: boolean }>;
 	checks?: readonly TimelineCheckId[];
@@ -1129,7 +1131,13 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 				if (!span) continue;
 				const locked = isTrackEffectivelyLocked(item.trackId, input.tracks);
 
-				const startHit = findMidWordHit(indexed, span.start, limits.mid_word_margin_seconds);
+				// Written word times run on into the quiet beside a word. A cut there takes nothing.
+				const midWord = (seconds: number) =>
+					input.isQuietAt?.(item.mediaId!, seconds)
+						? undefined
+						: findMidWordHit(indexed, seconds, limits.mid_word_margin_seconds);
+
+				const startHit = midWord(span.start);
 				if (startHit) {
 					const desiredFrame = sourceSecondsToTimelineFrame(item, startHit.startSeconds, fps);
 					const safeFrame = desiredFrame !== null ? Math.max(0, Math.round(desiredFrame)) : null;
@@ -1162,7 +1170,7 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 					);
 				}
 
-				const endHit = findMidWordHit(indexed, span.end, limits.mid_word_margin_seconds);
+				const endHit = midWord(span.end);
 				if (endHit) {
 					const desiredFrame = sourceSecondsToTimelineFrame(item, endHit.endSeconds, fps);
 					const safeFrame = desiredFrame !== null ? Math.max(0, Math.round(desiredFrame)) : null;

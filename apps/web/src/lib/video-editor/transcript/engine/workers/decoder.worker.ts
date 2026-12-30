@@ -289,7 +289,8 @@ async function run(
 		if (!rmsCollector) return;
 		self.postMessage({
 			type: 'quiet-ranges',
-			ranges: rmsCollector.quietRanges(sourceStart, duration)
+			ranges: rmsCollector.quietRanges(sourceStart, duration),
+			sounds: rmsCollector.sounds(sourceStart)
 		});
 	};
 

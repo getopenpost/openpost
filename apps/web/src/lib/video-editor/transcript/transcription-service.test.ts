@@ -148,7 +148,7 @@ it('leaves out what a speech model writes for a sound it cannot spell', () => {
 	expect(words.map(({ text }) => text)).toEqual(['The', 'oven.']);
 });
 
-it('reuses quiet ranges streamed from the decoder without a second audio analysis pass', async () => {
+it('times words from the quiet and the sounds heard while decoding, without a second pass', async () => {
 	const storage: SourceTranscriptStorage = { kind: 'local', root: null };
 	let stored: SourceTranscript | null = null;
 	const media = {
@@ -161,11 +161,24 @@ it('reuses quiet ranges streamed from the decoder without a second audio analysi
 	} as unknown as MediaMetadata;
 	const transcribe = vi.fn(async (_file: File, opts: Record<string, unknown>) => {
 		const onQuiet = opts.onQuietRanges as
-			| ((ranges: Array<{ start: number; end: number }>) => void)
+			| ((
+					ranges: Array<{ start: number; end: number }>,
+					sounds: Array<{ start: number; end: number }>
+			  ) => void)
 			| undefined;
 		expect(onQuiet).toBeTypeOf('function');
-		onQuiet?.([{ start: 2, end: 10 }]);
-		return [{ text: 'ola', startSeconds: 0.5, endSeconds: 1.2 }];
+		onQuiet?.(
+			[{ start: 2, end: 10 }],
+			[
+				{ start: 0.6, end: 1.1 },
+				{ start: 1.4, end: 1.9 }
+			]
+		);
+		return [
+			{ text: 'ola', startSeconds: 0.5, endSeconds: 1.2 },
+			// Written into the rest before its sound.
+			{ text: 'mundo', startSeconds: 1.2, endSeconds: 1.36 }
+		];
 	});
 	const service = new TranscriptionService({
 		resolveSource: async () => new Blob(['audio']),
@@ -187,6 +200,10 @@ it('reuses quiet ranges streamed from the decoder without a second audio analysi
 		expect(result.speechRanges).toEqual([
 			{ start: 0, end: 2 },
 			{ start: 10, end: 12 }
+		]);
+		expect(result.words).toMatchObject([
+			{ text: 'ola', startSeconds: 0.6, endSeconds: 1.1 },
+			{ text: 'mundo', startSeconds: 1.4, endSeconds: 1.9 }
 		]);
 	} finally {
 		service.reset();

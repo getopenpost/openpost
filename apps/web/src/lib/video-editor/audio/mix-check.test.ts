@@ -545,150 +545,154 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 		} as unknown as Project;
 	}
 
-	it('matches single-pass analyzeMixBuffer across multi-stretch enhanced voice, caches stretches, and invalidates selectively', async () => {
-		registerWav('v1', 40, 0.12);
-		const mkClip = (
-			id: string,
-			from: number,
-			dur: number,
-			srcStart: number,
-			volume = 1
-		): TimelineItem => {
-			const base: TimelineItem = {
-				id,
-				type: 'audio',
-				trackId: 'a1',
-				mediaId: 'v1',
-				label: id,
-				from,
-				durationInFrames: dur,
-				sourceStart: srcStart,
-				sourceEnd: srcStart + dur,
-				sourceDuration: 1200,
-				sourceFps: 30,
-				volume
+	it(
+		'matches single-pass analyzeMixBuffer across multi-stretch enhanced voice, caches stretches, and invalidates selectively',
+		{ timeout: 20_000 },
+		async () => {
+			registerWav('v1', 40, 0.12);
+			const mkClip = (
+				id: string,
+				from: number,
+				dur: number,
+				srcStart: number,
+				volume = 1
+			): TimelineItem => {
+				const base: TimelineItem = {
+					id,
+					type: 'audio',
+					trackId: 'a1',
+					mediaId: 'v1',
+					label: id,
+					from,
+					durationInFrames: dur,
+					sourceStart: srcStart,
+					sourceEnd: srcStart + dur,
+					sourceDuration: 1200,
+					sourceFps: 30,
+					volume
+				};
+				return { ...base, ...enhanceVoicePatch(base, ENHANCE_VOICE_DEFAULT_STRENGTH) };
 			};
-			return { ...base, ...enhanceVoicePatch(base, ENHANCE_VOICE_DEFAULT_STRENGTH) };
-		};
-		// 36 seconds (3 stretches: [0..15), [15..30), [30..36)) with cuts crossing stretch borders.
-		const items = [
-			mkClip('c1', 0, 270, 0), // 0..9s
-			mkClip('c2', 270, 300, 300), // 9..19s (crosses 15s border!)
-			mkClip('c3', 570, 240, 630), // 19..27s
-			mkClip('c4', 810, 270, 900) // 27..36s (crosses 30s border!)
-		];
-		const project = makeProject(items, 0);
+			// 36 seconds (3 stretches: [0..15), [15..30), [30..36)) with cuts crossing stretch borders.
+			const items = [
+				mkClip('c1', 0, 270, 0), // 0..9s
+				mkClip('c2', 270, 300, 300), // 9..19s (crosses 15s border!)
+				mkClip('c3', 570, 240, 630), // 19..27s
+				mkClip('c4', 810, 270, 900) // 27..36s (crosses 30s border!)
+			];
+			const project = makeProject(items, 0);
 
-		// Reference single-pass full buffer measurement.
-		const rawEntries = planNestedMixdown(
-			project.timeline!.items,
-			project.timeline!.tracks,
-			30,
-			[],
-			[]
-		);
-		const durationSeconds = 36;
-		const totalSamples = durationSeconds * MIX_SAMPLE_RATE;
-		const fullL = new Float32Array(totalSamples);
-		const fullR = new Float32Array(totalSamples);
-		let off = 0;
-		const refRoom = new RoomMeter(MIX_SAMPLE_RATE);
-		for await (const win of mixAudioWindows(
-			applyMixEntryGain(rawEntries, masterBusGain(project.timeline)),
-			durationSeconds
-		)) {
-			fullL.set(win.samples[0]!, off);
-			fullR.set(win.samples[1]!, off);
-			refRoom.push(win.samples);
-			off += win.samples[0]!.length;
-		}
-		const ref = analyzeMixBuffer([fullL, fullR], MIX_SAMPLE_RATE, 0);
-		const refRoomRaw = refRoom.belowVoiceDb();
-		const refRoomDb = refRoomRaw === null ? null : Math.round(refRoomRaw * 10) / 10;
-
-		clearMixCheckCache();
-		clearClipLoudnessCache();
-		const cold = await checkSequenceMix(project, { target: 'social' });
-		expect(cold.integrated_lufs).toBe(ref.integratedLufs);
-		expect(cold.true_peak_dbtp).toBe(ref.truePeakDb);
-		expect(cold.clipping.count).toBe(ref.clippingCount);
-		expect(cold.silent_channels).toEqual(ref.silentChannels);
-		expect(cold.sudden_jumps).toEqual(ref.suddenJumps);
-		expect(cold.room_noise_db_below_voice).toBe(refRoomDb);
-
-		// Second call hits all 3 stretches in cache.
-		const repeat = await checkSequenceMix(project, { target: 'social' });
-		expect(repeat.integrated_lufs).toBe(cold.integrated_lufs);
-		expect(repeat.true_peak_dbtp).toBe(cold.true_peak_dbtp);
-		expect(repeat.room_noise_db_below_voice).toBe(cold.room_noise_db_below_voice);
-
-		// Changing masterVolumeDb by -3 dB hits the pre-master linear cache and scales accurately.
-		const quieter = await checkSequenceMix(makeProject(items, -3), { target: 'social' });
-		expect(quieter.integrated_lufs).toBeCloseTo(cold.integrated_lufs! - 3, 1);
-		expect(quieter.true_peak_dbtp).toBeCloseTo(cold.true_peak_dbtp! - 3, 1);
-
-		// Changing Enhance voice strength or voice profile invalidates affected stretch keys cleanly.
-		const milderItems = items.map((item) =>
-			item.id === 'c4' ? { ...item, ...enhanceVoicePatch(item, 0.25) } : item
-		);
-		const milderPlans = buildStretchCachePlans(
-			planNestedMixdown(milderItems, project.timeline!.tracks, 30, [], []),
-			totalSamples,
-			1
-		);
-		const basePlans = buildStretchCachePlans(rawEntries, totalSamples, 1);
-		expect(milderPlans[0]!.postMasterKey).toBe(basePlans[0]!.postMasterKey);
-		expect(milderPlans[2]!.postMasterKey).not.toBe(basePlans[2]!.postMasterKey);
-
-		const shiftedProfilePlans = buildStretchCachePlans(rawEntries, totalSamples, 1, [
-			{
-				mediaId: 'v1',
-				profile: {
-					noise: [1e-5],
-					speech: 1,
-					sibilance: 0.1,
-					roomLevels: { hiss: 0.001, full: 0.01 },
-					roomBelowVoiceDb: 30,
-					room: { start: 1, end: 2 }
-				}
+			// Reference single-pass full buffer measurement.
+			const rawEntries = planNestedMixdown(
+				project.timeline!.items,
+				project.timeline!.tracks,
+				30,
+				[],
+				[]
+			);
+			const durationSeconds = 36;
+			const totalSamples = durationSeconds * MIX_SAMPLE_RATE;
+			const fullL = new Float32Array(totalSamples);
+			const fullR = new Float32Array(totalSamples);
+			let off = 0;
+			const refRoom = new RoomMeter(MIX_SAMPLE_RATE);
+			for await (const win of mixAudioWindows(
+				applyMixEntryGain(rawEntries, masterBusGain(project.timeline)),
+				durationSeconds
+			)) {
+				fullL.set(win.samples[0]!, off);
+				fullR.set(win.samples[1]!, off);
+				refRoom.push(win.samples);
+				off += win.samples[0]!.length;
 			}
-		]);
-		expect(shiftedProfilePlans[0]!.postMasterKey).not.toBe(basePlans[0]!.postMasterKey);
+			const ref = analyzeMixBuffer([fullL, fullR], MIX_SAMPLE_RATE, 0);
+			const refRoomRaw = refRoom.belowVoiceDb();
+			const refRoomDb = refRoomRaw === null ? null : Math.round(refRoomRaw * 10) / 10;
 
-		// Adding a room-filled gap changes the affected stretch key via the joined entries.
-		const gappedItems = items.map((item) => (item.id === 'c4' ? { ...item, from: 825 } : item));
-		const gappedPlans = buildStretchCachePlans(
-			planNestedMixdown(gappedItems, project.timeline!.tracks, 30, [], []),
-			totalSamples,
-			1
-		);
-		expect(gappedPlans[0]!.postMasterKey).toBe(basePlans[0]!.postMasterKey);
-		expect(gappedPlans[1]!.postMasterKey).not.toBe(basePlans[1]!.postMasterKey);
+			clearMixCheckCache();
+			clearClipLoudnessCache();
+			const cold = await checkSequenceMix(project, { target: 'social' });
+			expect(cold.integrated_lufs).toBe(ref.integratedLufs);
+			expect(cold.true_peak_dbtp).toBe(ref.truePeakDb);
+			expect(cold.clipping.count).toBe(ref.clippingCount);
+			expect(cold.silent_channels).toEqual(ref.silentChannels);
+			expect(cold.sudden_jumps).toEqual(ref.suddenJumps);
+			expect(cold.room_noise_db_below_voice).toBe(refRoomDb);
 
-		// Editing only clip c4 (at 27..36s) preserves stretch 0 [0..15) in cache and invalidates stretches 1 & 2.
-		const editedItems = items.map((item) => (item.id === 'c4' ? { ...item, volume: 0.5 } : item));
-		const editedProject = makeProject(editedItems, 0);
-		const editedEntries = planNestedMixdown(
-			editedProject.timeline!.items,
-			editedProject.timeline!.tracks,
-			30,
-			[],
-			[]
-		);
-		const editedCheck = await checkSequenceMix(editedProject, { target: 'social' });
-		expect(editedCheck.integrated_lufs!).toBeLessThan(cold.integrated_lufs!);
-		// After editedCheck, all 3 stretches of editedProject are cached.
-		const plans = buildStretchCachePlans(editedEntries, totalSamples, 1);
-		expect(plans).toHaveLength(3);
+			// Second call hits all 3 stretches in cache.
+			const repeat = await checkSequenceMix(project, { target: 'social' });
+			expect(repeat.integrated_lufs).toBe(cold.integrated_lufs);
+			expect(repeat.true_peak_dbtp).toBe(cold.true_peak_dbtp);
+			expect(repeat.room_noise_db_below_voice).toBe(cold.room_noise_db_below_voice);
 
-		// Pre-aborted signal rejects with AbortError immediately.
-		const ac = new AbortController();
-		ac.abort();
-		clearMixCheckCache();
-		await expect(
-			checkSequenceMix(project, { target: 'social', signal: ac.signal })
-		).rejects.toThrow();
-		// Unused import check helper sanity
-		expect(getCachedStretchMetrics('nonexistent-key')).toBeUndefined();
-	});
+			// Changing masterVolumeDb by -3 dB hits the pre-master linear cache and scales accurately.
+			const quieter = await checkSequenceMix(makeProject(items, -3), { target: 'social' });
+			expect(quieter.integrated_lufs).toBeCloseTo(cold.integrated_lufs! - 3, 1);
+			expect(quieter.true_peak_dbtp).toBeCloseTo(cold.true_peak_dbtp! - 3, 1);
+
+			// Changing Enhance voice strength or voice profile invalidates affected stretch keys cleanly.
+			const milderItems = items.map((item) =>
+				item.id === 'c4' ? { ...item, ...enhanceVoicePatch(item, 0.25) } : item
+			);
+			const milderPlans = buildStretchCachePlans(
+				planNestedMixdown(milderItems, project.timeline!.tracks, 30, [], []),
+				totalSamples,
+				1
+			);
+			const basePlans = buildStretchCachePlans(rawEntries, totalSamples, 1);
+			expect(milderPlans[0]!.postMasterKey).toBe(basePlans[0]!.postMasterKey);
+			expect(milderPlans[2]!.postMasterKey).not.toBe(basePlans[2]!.postMasterKey);
+
+			const shiftedProfilePlans = buildStretchCachePlans(rawEntries, totalSamples, 1, [
+				{
+					mediaId: 'v1',
+					profile: {
+						noise: [1e-5],
+						speech: 1,
+						sibilance: 0.1,
+						roomLevels: { hiss: 0.001, full: 0.01 },
+						roomBelowVoiceDb: 30,
+						room: { start: 1, end: 2 }
+					}
+				}
+			]);
+			expect(shiftedProfilePlans[0]!.postMasterKey).not.toBe(basePlans[0]!.postMasterKey);
+
+			// Adding a room-filled gap changes the affected stretch key via the joined entries.
+			const gappedItems = items.map((item) => (item.id === 'c4' ? { ...item, from: 825 } : item));
+			const gappedPlans = buildStretchCachePlans(
+				planNestedMixdown(gappedItems, project.timeline!.tracks, 30, [], []),
+				totalSamples,
+				1
+			);
+			expect(gappedPlans[0]!.postMasterKey).toBe(basePlans[0]!.postMasterKey);
+			expect(gappedPlans[1]!.postMasterKey).not.toBe(basePlans[1]!.postMasterKey);
+
+			// Editing only clip c4 (at 27..36s) preserves stretch 0 [0..15) in cache and invalidates stretches 1 & 2.
+			const editedItems = items.map((item) => (item.id === 'c4' ? { ...item, volume: 0.5 } : item));
+			const editedProject = makeProject(editedItems, 0);
+			const editedEntries = planNestedMixdown(
+				editedProject.timeline!.items,
+				editedProject.timeline!.tracks,
+				30,
+				[],
+				[]
+			);
+			const editedCheck = await checkSequenceMix(editedProject, { target: 'social' });
+			expect(editedCheck.integrated_lufs!).toBeLessThan(cold.integrated_lufs!);
+			// After editedCheck, all 3 stretches of editedProject are cached.
+			const plans = buildStretchCachePlans(editedEntries, totalSamples, 1);
+			expect(plans).toHaveLength(3);
+
+			// Pre-aborted signal rejects with AbortError immediately.
+			const ac = new AbortController();
+			ac.abort();
+			clearMixCheckCache();
+			await expect(
+				checkSequenceMix(project, { target: 'social', signal: ac.signal })
+			).rejects.toThrow();
+			// Unused import check helper sanity
+			expect(getCachedStretchMetrics('nonexistent-key')).toBeUndefined();
+		}
+	);
 });

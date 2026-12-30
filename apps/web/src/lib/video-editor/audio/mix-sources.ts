@@ -355,21 +355,23 @@ export class MixSourceReader {
 		let decodedEnd = start;
 		let buffers: Float32Array[] | null = null;
 
-		const ensureCapacity = (needed: number): void => {
-			if (!buffers) {
+		const ensureCapacity = (current: Float32Array[] | null, needed: number): Float32Array[] => {
+			if (!current) {
 				const estimatedFrames = Math.max(
 					needed,
 					Math.ceil(samplePosition(end - start, sampleRate)) + 64
 				);
-				buffers = Array.from({ length: channelCount }, () => new Float32Array(estimatedFrames));
-			} else if (needed > buffers[0]!.length) {
-				const nextCapacity = Math.max(buffers[0]!.length * 2, needed);
-				buffers = buffers.map((buf) => {
+				return Array.from({ length: channelCount }, () => new Float32Array(estimatedFrames));
+			}
+			if (needed > current[0]!.length) {
+				const nextCapacity = Math.max(current[0]!.length * 2, needed);
+				return current.map((buf) => {
 					const grown = new Float32Array(nextCapacity);
 					grown.set(buf.subarray(0, totalFrames));
 					return grown;
 				});
 			}
+			return current;
 		};
 
 		// First serve any overlap with already-decoded recent packets (exact same frameAt math).
@@ -405,9 +407,9 @@ export class MixSourceReader {
 						frameOffset
 					) - frameOffset;
 				if (frames > 0) {
-					ensureCapacity(totalFrames + frames);
+					buffers = ensureCapacity(buffers, totalFrames + frames);
 					for (let c = 0; c < channelCount; c++) {
-						buffers![c]!.set(
+						buffers[c]!.set(
 							pkt.channels[c]!.subarray(frameOffset, frameOffset + frames),
 							totalFrames
 						);
@@ -461,9 +463,9 @@ export class MixSourceReader {
 				const frameOffset = frameAt(sample, Math.max(streamCursor, sample.timestamp), 0);
 				const frames = frameAt(sample, Math.min(end, sampleEnd), frameOffset) - frameOffset;
 				if (frames > 0) {
-					ensureCapacity(totalFrames + frames);
+					buffers = ensureCapacity(buffers, totalFrames + frames);
 					for (let planeIndex = 0; planeIndex < channelCount; planeIndex++) {
-						sample.copyTo(buffers![planeIndex]!.subarray(totalFrames, totalFrames + frames), {
+						sample.copyTo(buffers[planeIndex]!.subarray(totalFrames, totalFrames + frames), {
 							format: 'f32-planar',
 							planeIndex,
 							frameOffset,

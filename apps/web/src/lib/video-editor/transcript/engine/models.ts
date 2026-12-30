@@ -113,3 +113,17 @@ export function resolveTranscriptionEngine(
 	}
 	return { engine: 'parakeet', model };
 }
+
+/**
+ * The model for an agent that names none. The agent reads and cuts by these words, and on a
+ * Portuguese lecture Whisper Base got most opening sentences wrong and took five times as long as
+ * Parakeet. A model the person chose themselves stays.
+ */
+export function agentTranscriptionModel(
+	chosen: TranscriptionModel,
+	language: string | undefined
+): TranscriptionModel {
+	if (chosen !== DEFAULT_TRANSCRIPTION_MODEL || !language) return chosen;
+	const { engine } = resolveTranscriptionEngine('parakeet-tdt-v3', language);
+	return engine === 'parakeet' ? 'parakeet-tdt-v3' : chosen;
+}

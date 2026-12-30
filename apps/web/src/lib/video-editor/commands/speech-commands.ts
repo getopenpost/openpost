@@ -15,7 +15,7 @@ import { editorSettings } from '../settings/editor-settings.svelte';
 import { editorSession } from '../editor.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { CAPTION_STYLE_PRESETS } from '../typography/caption-style-presets';
-import { TRANSCRIPTION_MODEL_OPTIONS } from '../transcript/engine/models';
+import { agentTranscriptionModel, TRANSCRIPTION_MODEL_OPTIONS } from '../transcript/engine/models';
 import { CLEANUP_SENSITIVITIES, type CleanupSensitivity } from '../transcript/speech-cleanup';
 import {
 	SHORTENED_PAUSE_SECONDS,
@@ -166,14 +166,14 @@ export const speechCommands = [
 		label: m.video_editor_speech_transcribe,
 		scope: 'global',
 		description:
-			'Transcribe spoken words locally for itemIds or scope (clip or timeline, default timeline) using Whisper. Optional model, ISO language (empty auto-detects), captions (also create caption layers) and force (re-run). Returns every word with its number.',
+			'Transcribe spoken words locally for itemIds or scope (clip or timeline, default timeline). Name the ISO language: it picks the best model, up to 1.2 GB to download the first time. captions also creates caption layers, force runs again. Returns every word with its number.',
 		keywords: ['voice', 'speech to text', 'whisper', 'stt', 'transcript', 'subtitles'],
 		args: z.object({
 			...scopeShape,
 			model: z
 				.enum(TRANSCRIPTION_MODEL_OPTIONS.map((option) => option.value))
 				.optional()
-				.describe('Whisper model size; defaults to editor setting'),
+				.describe('Best one for the language when left out'),
 			language: z
 				.string()
 				.max(8)
@@ -191,10 +191,13 @@ export const speechCommands = [
 		enabled: (_ctx, args) => scopeClips(args).length > 0 || m.video_editor_speech_no_clips(),
 		run: async (ctx, args) => {
 			const language = args.language ?? editorSettings.defaultTranscriptionLanguage;
+			const usual = editorSettings.defaultTranscriptionModel;
 			const outcome = await transcribeSpeech({
 				clipIds: scopeClips(args),
 				selection: {
-					model: args.model ?? editorSettings.defaultTranscriptionModel,
+					model:
+						args.model ??
+						(ctx.source === 'agent' ? agentTranscriptionModel(usual, language) : usual),
 					language: language || undefined,
 					quantization: editorSettings.defaultTranscriptionQuantization
 				},

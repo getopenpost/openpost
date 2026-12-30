@@ -4,7 +4,7 @@
  */
 import { downmixToOutputChannels } from './sample-rate-converter';
 import type { MixEntry } from '../media/mix-types';
-import { MixSources } from './mix-sources';
+import type { MixSources } from './mix-sources';
 import { joinVoiceCuts } from './voice-cuts';
 import { voiceProfileOf } from './voice-profile';
 import { VOICE_LOOKAHEAD_SECONDS, VoiceStage, voiceStageStart } from './voice-stage';
@@ -14,21 +14,28 @@ const RANGE_STEP_SECONDS = 4;
 const READ_SECONDS = 5;
 const KEEP_OPEN_MS = 60_000;
 
-let shared: { sources: MixSources; users: number; timer?: ReturnType<typeof setTimeout> } | null =
-	null;
+let shared: {
+	/** Decoding is heavy code that opening the editor should not wait for. */
+	sources: Promise<MixSources>;
+	users: number;
+	timer?: ReturnType<typeof setTimeout>;
+} | null = null;
 
 /** Clips mount one after another and usually play the same file, which stays open meanwhile. */
 async function withSources<T>(use: (sources: MixSources) => Promise<T>): Promise<T> {
-	const open = (shared ??= { sources: new MixSources(), users: 0 });
+	const open = (shared ??= {
+		sources: import('./mix-sources').then(({ MixSources }) => new MixSources()),
+		users: 0
+	});
 	clearTimeout(open.timer);
 	open.users++;
 	try {
-		return await use(open.sources);
+		return await use(await open.sources);
 	} finally {
 		if (--open.users === 0)
 			open.timer = setTimeout(() => {
 				if (shared === open) shared = null;
-				void open.sources.dispose();
+				void open.sources.then((sources) => sources.dispose());
 			}, KEEP_OPEN_MS);
 	}
 }

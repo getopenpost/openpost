@@ -430,3 +430,138 @@ export function noiseReductionChannelHops(
 	store<f64>(statePtr, hasFloor ? 1.0 : 0.0);
 	store<f64>(statePtr + 8, persistentFloor);
 }
+
+/**
+ * Initialize 1024-sample half-shifted sine window `sin(pi * (i + 0.5) / 1024)` (8192 bytes)
+ * used by VoiceSpectrum's 50%-overlap STFT.
+ */
+export function voiceSpectrumInitSineWindow(sineWinPtr: usize): void {
+	const piOverN: f64 = Math.PI / 1024.0;
+	for (let i: i32 = 0; i < FFT_SIZE; i++) {
+		store<f64>(sineWinPtr + (<usize>i << 3), Math.sin(piOverN * (<f64>i + 0.5)));
+	}
+}
+
+/**
+ * Forward 1024-point packed stereo (or mono) sine-windowed STFT frame + band power accumulation.
+ * Leaves complex spectrum in `buf1Ptr` (natural order) for `voiceSpectrumFrameInv`.
+ */
+export function voiceSpectrumFrameFwd(
+	inLeftPtr: usize,
+	inRightPtr: usize,
+	isStereo: i32,
+	frameStart: i32,
+	bitrevPtr: usize,
+	sineWinPtr: usize,
+	twFwdPtr: usize,
+	bandOfBinPtr: usize,
+	bandCount: i32,
+	powersOutPtr: usize,
+	buf1Ptr: usize
+): void {
+	const inOff = <usize>frameStart << 2;
+	if (isStereo != 0) {
+		for (let i: i32 = 0; i < FFT_SIZE; i++) {
+			const w = load<f64>(sineWinPtr + (<usize>i << 3));
+			const rev = <usize>load<i32>(bitrevPtr + (<usize>i << 2)) << 4;
+			const pIn = inOff + (<usize>i << 2);
+			const l = <f64>load<f32>(inLeftPtr + pIn) * w;
+			const r = <f64>load<f32>(inRightPtr + pIn) * w;
+			v128.store(buf1Ptr + rev, f64x2(l, r));
+		}
+	} else {
+		for (let i: i32 = 0; i < FFT_SIZE; i++) {
+			const w = load<f64>(sineWinPtr + (<usize>i << 3));
+			const rev = <usize>load<i32>(bitrevPtr + (<usize>i << 2)) << 4;
+			const l = <f64>load<f32>(inLeftPtr + inOff + (<usize>i << 2)) * w;
+			v128.store(buf1Ptr + rev, f64x2(l, 0.0));
+		}
+	}
+
+	fft1024Simd(buf1Ptr, twFwdPtr, false);
+
+	for (let b: i32 = 0; b < bandCount; b++) {
+		store<f64>(powersOutPtr + (<usize>b << 3), 0.0);
+	}
+
+	const scale: f64 = isStereo != 0 ? 0.5 : 1.0;
+	for (let bin: i32 = 0; bin <= HOP_SIZE; bin++) {
+		const z = v128.load(buf1Ptr + (<usize>bin << 4));
+		const z2 = f64x2.mul(z, z);
+		const mirror = bin == 0 ? 0 : FFT_SIZE - bin;
+		const m = v128.load(buf1Ptr + (<usize>mirror << 4));
+		const m2 = f64x2.mul(m, m);
+		const s = f64x2.add(z2, m2);
+		const energy = (f64x2.extract_lane(s, 0) + f64x2.extract_lane(s, 1)) * scale;
+		const bandPtr = powersOutPtr + (<usize>load<i32>(bandOfBinPtr + (<usize>bin << 2)) << 3);
+		store<f64>(bandPtr, load<f64>(bandPtr) + energy);
+	}
+}
+
+/**
+ * Apply interpolated per-band gains to `buf1Ptr`, run inverse 1024-point SIMD FFT into `buf2Ptr`,
+ * apply sine window, and overlap-add into `outLeftPtr`/`outRightPtr` keeping `f64` overlap state.
+ */
+export function voiceSpectrumFrameInv(
+	outLeftPtr: usize,
+	outRightPtr: usize,
+	isStereo: i32,
+	frameStart: i32,
+	bitrevPtr: usize,
+	sineWinPtr: usize,
+	twInvPtr: usize,
+	lowerPtr: usize,
+	sharePtr: usize,
+	bandsInPtr: usize,
+	ovLeftPtr: usize,
+	ovRightPtr: usize,
+	buf1Ptr: usize,
+	buf2Ptr: usize
+): void {
+	for (let bin: i32 = 0; bin <= HOP_SIZE; bin++) {
+		const low = load<i32>(lowerPtr + (<usize>bin << 2));
+		const share = load<f64>(sharePtr + (<usize>bin << 3));
+		const b0 = load<f64>(bandsInPtr + (<usize>low << 3));
+		const b1 = load<f64>(bandsInPtr + (<usize>(low + 1) << 3));
+		const gain = (b0 * (1.0 - share) + b1 * share) * INV_FFT_SIZE;
+		const vGain = f64x2.splat(gain);
+		const rk = <usize>load<i32>(bitrevPtr + (<usize>bin << 2)) << 4;
+		v128.store(buf2Ptr + rk, f64x2.mul(v128.load(buf1Ptr + (<usize>bin << 4)), vGain));
+		if (bin > 0 && bin < HOP_SIZE) {
+			const mir = FFT_SIZE - bin;
+			const rm = <usize>load<i32>(bitrevPtr + (<usize>mir << 2)) << 4;
+			v128.store(buf2Ptr + rm, f64x2.mul(v128.load(buf1Ptr + (<usize>mir << 4)), vGain));
+		}
+	}
+
+	fft1024Simd(buf2Ptr, twInvPtr, true);
+
+	const outOff = <usize>frameStart << 2;
+	if (isStereo != 0) {
+		for (let i: i32 = 0; i < HOP_SIZE; i++) {
+			const pOv = <usize>i << 3;
+			const pOut = outOff + (<usize>i << 2);
+			const wLo = f64x2.splat(load<f64>(sineWinPtr + pOv));
+			const wHi = f64x2.splat(load<f64>(sineWinPtr + (<usize>(i + HOP_SIZE) << 3)));
+			const zLo = f64x2.mul(v128.load(buf2Ptr + (<usize>i << 4)), wLo);
+			const zHi = f64x2.mul(v128.load(buf2Ptr + (<usize>(i + HOP_SIZE) << 4)), wHi);
+			const ov = f64x2(load<f64>(ovLeftPtr + pOv), load<f64>(ovRightPtr + pOv));
+			const sum = f64x2.add(ov, zLo);
+			store<f32>(outLeftPtr + pOut, <f32>f64x2.extract_lane(sum, 0));
+			store<f32>(outRightPtr + pOut, <f32>f64x2.extract_lane(sum, 1));
+			store<f64>(ovLeftPtr + pOv, f64x2.extract_lane(zHi, 0));
+			store<f64>(ovRightPtr + pOv, f64x2.extract_lane(zHi, 1));
+		}
+	} else {
+		for (let i: i32 = 0; i < HOP_SIZE; i++) {
+			const pOv = <usize>i << 3;
+			const pOut = outOff + (<usize>i << 2);
+			const wLo = load<f64>(sineWinPtr + pOv);
+			const wHi = load<f64>(sineWinPtr + (<usize>(i + HOP_SIZE) << 3));
+			const sLo = load<f64>(buf2Ptr + (<usize>i << 4)) * wLo;
+			const sHi = load<f64>(buf2Ptr + (<usize>(i + HOP_SIZE) << 4)) * wHi;
+			store<f32>(outLeftPtr + pOut, <f32>(load<f64>(ovLeftPtr + pOv) + sLo));
+			store<f64>(ovLeftPtr + pOv, sHi);
+		}
+	}
+}

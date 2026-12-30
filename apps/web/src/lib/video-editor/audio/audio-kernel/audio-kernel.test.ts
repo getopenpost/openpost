@@ -6,6 +6,9 @@ import { StreamingAudioEffectChain, normalizeAudioEffects } from '../audio-effec
 import { StreamingNoiseReduction, resolveNoiseReductionSettings } from '../audio-noise-reduction';
 import { LoudnessMeter, LoudnessNormalizer, TruePeakLimiter } from '../loudness';
 import { ENHANCE_VOICE_DEFAULT_STRENGTH, enhanceVoicePatch } from '../voice-enhance';
+import { describeVoice } from '../voice-profile';
+import { VoiceSpectrum } from '../voice-spectrum';
+import { VoiceStage } from '../voice-stage';
 
 const RATE = 48_000;
 /** -90 dBFS sample-error threshold required across all accelerated DSP paths. */
@@ -173,5 +176,76 @@ describe('audio-kernel WebAssembly SIMD parity', () => {
 		new TruePeakLimiter(RATE, 2).processInPlace([loudL, loudR]);
 		expect(maxDiff(loudMono, loudL)).toBeLessThan(1e-6);
 		expect(maxDiff(loudL, loudR)).toBe(0);
+	});
+
+	it('matches pure-JS VoiceSpectrum and VoiceStage within -120 dBFS across stereo, mono, and irregular chunks', () => {
+		const [left, right] = makeSpeechLikeStereo(3.0);
+		const profile = describeVoice([{ startSeconds: 0, samples: left }], RATE)!;
+		expect(profile).toBeDefined();
+
+		const chunkSizes = [733, 4096, 17_777, 511, 65_000, 100_000];
+		for (const channels of [[left, right], [left]] as Float32Array[][]) {
+			const runSpectrum = (useWasm: boolean) => {
+				const spec = new VoiceSpectrum(channels.length, RATE, 257);
+				const bands = new Float64Array(spec.bandCount);
+				const out = channels.map(() => new Float32Array(left.length));
+				let pos = 0;
+				let outPos = 0;
+				let ci = 0;
+				const gains = (powers: Float64Array) => {
+					for (let b = 0; b < bands.length; b++) {
+						bands[b] = 0.25 + 0.75 * Math.min(1, powers[b]! / (powers[b]! + 1e-4));
+					}
+					return bands;
+				};
+				while (pos < left.length) {
+					const len = Math.min(chunkSizes[ci++ % chunkSizes.length]!, left.length - pos);
+					const isLast = pos + len >= left.length;
+					const slice = channels.map((ch) => ch.subarray(pos, pos + len));
+					const chunk = useWasm
+						? spec.process(slice, isLast, gains)
+						: spec.process(slice, isLast, gains, false);
+					for (let c = 0; c < channels.length; c++) out[c]!.set(chunk[c]!, outPos);
+					outPos += chunk[0]!.length;
+					pos += len;
+				}
+				expect(outPos).toBe(left.length);
+				return out;
+			};
+
+			const wasmOut = runSpectrum(true);
+			const jsOut = runSpectrum(false);
+			for (let c = 0; c < channels.length; c++) {
+				expect(maxDiff(wasmOut[c]!, jsOut[c]!)).toBeLessThan(1e-6);
+			}
+		}
+
+		// Also verify VoiceStage chunk-boundary continuity under WASM VoiceSpectrum.
+		const runStage = (chunkSize: number) => {
+			const stage = new VoiceStage(2, RATE, profile, 0.7, {
+				inputStart: 0,
+				outputStart: RATE,
+				outputEnd: left.length
+			});
+			const outL = new Float32Array(left.length - RATE);
+			const outR = new Float32Array(right.length - RATE);
+			let outPos = 0;
+			for (let off = 0; off < left.length; off += chunkSize) {
+				const end = Math.min(left.length, off + chunkSize);
+				const chunk = stage.process(
+					[left.subarray(off, end), right.subarray(off, end)],
+					end >= left.length
+				);
+				outL.set(chunk[0]!, outPos);
+				outR.set(chunk[1]!, outPos);
+				outPos += chunk[0]!.length;
+			}
+			expect(outPos).toBe(left.length - RATE);
+			return [outL, outR] as const;
+		};
+		const [wholeL, wholeR] = runStage(left.length);
+		const [chunkL, chunkR] = runStage(3_999);
+		expect(maxDiff(wholeL, chunkL)).toBeLessThan(1e-6);
+		expect(maxDiff(wholeR, chunkR)).toBeLessThan(1e-6);
 	});
 });

@@ -5,6 +5,8 @@ import adapter from '@sveltejs/adapter-static';
 import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { parse as parseSvelte } from 'svelte/compiler';
+import ts from 'typescript';
 import { defineConfig, type Plugin } from 'vite';
 import { postHogSourceMaps } from '../../scripts/posthog-source-maps.ts';
 
@@ -13,6 +15,7 @@ import { postHogSourceMaps } from '../../scripts/posthog-source-maps.ts';
 // `generate:i18n` is the single writer; marketing only reads web's lib
 // components through its #lib/* subpath import.
 const sourceMaps = postHogSourceMaps('marketing');
+const logoGlobSpecifier = '../../../../../../node_modules/@lucide/svelte/dist/icons/*.svelte';
 
 let cachedLucideState: { iconSubpaths: Map<string, string>; ssrLogoIconMap: string } | undefined;
 
@@ -43,6 +46,172 @@ function getLucideState() {
 	return cachedLucideState;
 }
 
+function lineIndentAt(source: string, offset: number): string {
+	const lineStart = source.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+	const match = /^[ \t]*/u.exec(source.slice(lineStart, offset));
+	return match ? match[0] : '';
+}
+
+function isLogoIconGlobCall(node: ts.Node): node is ts.CallExpression {
+	if (!ts.isCallExpression(node) || node.arguments.length !== 1) return false;
+	const [argument] = node.arguments;
+	if (!ts.isStringLiteralLike(argument) || argument.text !== logoGlobSpecifier) return false;
+	if (!ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== 'glob') {
+		return false;
+	}
+	const target = node.expression.expression;
+	return (
+		ts.isMetaProperty(target) &&
+		target.keywordToken === ts.SyntaxKind.ImportKeyword &&
+		target.name.text === 'meta'
+	);
+}
+
+function rewriteScriptSlice(
+	slice: string,
+	baseOffset: number,
+	fullCode: string,
+	fileName: string,
+	{
+		isSsrLogoIcons,
+		iconSubpaths,
+		ssrLogoIconMap
+	}: {
+		isSsrLogoIcons: boolean;
+		iconSubpaths: Map<string, string>;
+		ssrLogoIconMap: string;
+	}
+): Array<{ start: number; end: number; replacement: string }> {
+	const scriptKind =
+		fileName.endsWith('.ts') || fileName.endsWith('.mts') || fileName.endsWith('.cts')
+			? ts.ScriptKind.TS
+			: fileName.endsWith('.svelte')
+				? ts.ScriptKind.TS
+				: ts.ScriptKind.JS;
+	const sourceFile = ts.createSourceFile(
+		fileName,
+		slice,
+		ts.ScriptTarget.Latest,
+		false,
+		scriptKind
+	);
+	const edits: Array<{ start: number; end: number; replacement: string }> = [];
+
+	if (isSsrLogoIcons) {
+		const visit = (node: ts.Node) => {
+			if (isLogoIconGlobCall(node)) {
+				edits.push({
+					start: baseOffset + node.getStart(sourceFile),
+					end: baseOffset + node.getEnd(),
+					replacement: ssrLogoIconMap
+				});
+				return;
+			}
+			ts.forEachChild(node, visit);
+		};
+		visit(sourceFile);
+	}
+
+	for (const statement of sourceFile.statements) {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
+			continue;
+		}
+		const specifier = statement.moduleSpecifier.text;
+		if (specifier !== '@lucide/svelte' && specifier !== '@lucide/svelte/icons') continue;
+		const clause = statement.importClause;
+		if (!clause || clause.isTypeOnly || clause.name) continue;
+		if (!clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) continue;
+
+		const direct: string[] = [];
+		const remaining: string[] = [];
+		for (const element of clause.namedBindings.elements) {
+			if (element.isTypeOnly) {
+				const original = element.propertyName
+					? `${element.propertyName.text} as ${element.name.text}`
+					: element.name.text;
+				remaining.push(`type ${original}`);
+				continue;
+			}
+			const importedName = (element.propertyName ?? element.name).text;
+			const subpath = iconSubpaths.get(importedName);
+			if (subpath) {
+				direct.push(`import ${element.name.text} from ${JSON.stringify(subpath)};`);
+			} else {
+				remaining.push(
+					element.propertyName
+						? `${element.propertyName.text} as ${element.name.text}`
+						: element.name.text
+				);
+			}
+		}
+		if (direct.length === 0) continue;
+		if (remaining.length > 0) {
+			direct.push(`import { ${remaining.join(', ')} } from ${JSON.stringify(specifier)};`);
+		}
+		const start = baseOffset + statement.getStart(sourceFile);
+		const end = baseOffset + statement.getEnd();
+		const indent = lineIndentAt(fullCode, start);
+		edits.push({
+			start,
+			end,
+			replacement: direct.map((line, index) => (index === 0 ? line : `${indent}${line}`)).join('\n')
+		});
+	}
+
+	return edits;
+}
+
+export function rewriteLucideSource(
+	code: string,
+	id: string,
+	{ isSsr = false }: { isSsr?: boolean } = {}
+): string | null {
+	if (!code.includes('@lucide/svelte')) return null;
+	const cleanId = id.split('?', 1)[0].replaceAll('\\', '/');
+	const ranges: Array<{ start: number; end: number }> = [];
+
+	if (cleanId.endsWith('.svelte')) {
+		const ast = parseSvelte(code, { modern: true });
+		for (const block of [ast.module, ast.instance]) {
+			if (!block) continue;
+			const afterAttributes = block.attributes.reduce(
+				(maxEnd, attribute) => Math.max(maxEnd, attribute.end),
+				block.start
+			);
+			const openTagEnd = code.indexOf('>', afterAttributes);
+			const closeTagStart = code.slice(block.start, block.end).search(/<\/script\s*>$/iu);
+			if (openTagEnd !== -1 && closeTagStart !== -1) {
+				const contentStart = openTagEnd + 1;
+				const contentEnd = block.start + closeTagStart;
+				if (contentStart < contentEnd) ranges.push({ start: contentStart, end: contentEnd });
+			}
+		}
+	} else if (/\.(?:[cm]?[jt]s)$/u.test(cleanId)) {
+		ranges.push({ start: 0, end: code.length });
+	} else {
+		return null;
+	}
+
+	if (ranges.length === 0) return null;
+	const { iconSubpaths, ssrLogoIconMap } = getLucideState();
+	const isSsrLogoIcons = isSsr && cleanId.endsWith('/logo-icons.ts');
+	const edits = ranges.flatMap(({ start, end }) =>
+		rewriteScriptSlice(code.slice(start, end), start, code, cleanId, {
+			isSsrLogoIcons,
+			iconSubpaths,
+			ssrLogoIconMap
+		})
+	);
+	if (edits.length === 0) return null;
+
+	edits.sort((left, right) => right.start - left.start);
+	let rewritten = code;
+	for (const { start, end, replacement } of edits) {
+		rewritten = `${rewritten.slice(0, start)}${replacement}${rewritten.slice(end)}`;
+	}
+	return rewritten;
+}
+
 // Rewrites `@lucide/svelte` barrel imports to exact icon subpaths (avoiding
 // ~1,760 JS barrel/alias modules in both SSR and client builds) and stubs the
 // LogoMaker SSR-only icon glob whose pending `{#await}` tiles never resolve
@@ -50,10 +219,6 @@ function getLucideState() {
 // unrelated modules (including worker bundles), and the client bundle still
 // compiles every lazy icon unchanged.
 function lucideBuildOptimizations(): Plugin {
-	const barrelImport =
-		/(^|\n)([ \t]*)import\s*\{([^}]+)\}\s*from\s*(['"])@lucide\/svelte(?:\/icons)?\4\s*;?/gu;
-	const logoGlobPattern =
-		/import\.meta\.glob(?:<[^>]+>)?\(\s*['"]\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/node_modules\/@lucide\/svelte\/dist\/icons\/\*\.svelte['"]\s*\)/u;
 	return {
 		name: 'openpost-lucide-build-optimizations',
 		apply: 'build',
@@ -64,43 +229,10 @@ function lucideBuildOptimizations(): Plugin {
 				code: /@lucide\/svelte/
 			},
 			handler(code, id) {
-				const { iconSubpaths, ssrLogoIconMap } = getLucideState();
-				const normalizedId = id.replaceAll('\\', '/');
-				if (
-					this.environment?.name === 'ssr' &&
-					normalizedId.endsWith('/logo-icons.ts') &&
-					logoGlobPattern.test(code)
-				) {
-					return { code: code.replace(logoGlobPattern, ssrLogoIconMap), map: null };
-				}
-				let changed = false;
-				const rewritten = code.replace(
-					barrelImport,
-					(statement, leading: string, indent: string, specifiers: string) => {
-						const direct: string[] = [];
-						const remaining: string[] = [];
-						for (const raw of specifiers.split(',')) {
-							const trimmed = raw.trim();
-							if (!trimmed) continue;
-							const match = /^([A-Za-z0-9_$]+)(?:\s+as\s+([A-Za-z0-9_$]+))?$/u.exec(trimmed);
-							const subpath = match ? iconSubpaths.get(match[1]) : undefined;
-							if (match && subpath) {
-								direct.push(
-									`${indent}import ${match[2] ?? match[1]} from ${JSON.stringify(subpath)};`
-								);
-							} else {
-								remaining.push(trimmed);
-							}
-						}
-						if (direct.length === 0) return statement;
-						changed = true;
-						if (remaining.length > 0) {
-							direct.push(`${indent}import { ${remaining.join(', ')} } from '@lucide/svelte';`);
-						}
-						return `${leading}${direct.join('\n')}`;
-					}
-				);
-				return changed ? { code: rewritten, map: null } : null;
+				const rewritten = rewriteLucideSource(code, id, {
+					isSsr: this.environment?.name === 'ssr'
+				});
+				return rewritten ? { code: rewritten, map: null } : null;
 			}
 		}
 	};

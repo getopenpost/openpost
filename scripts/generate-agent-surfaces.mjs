@@ -954,30 +954,9 @@ function validateRepresentationLinks(
 }
 
 function decodeHTMLAttribute(value) {
-  if (!value.includes("&")) return value;
+  if (!value || !value.includes("&")) return value;
   const fragment = parseFragment(`<a v="${value.replaceAll('"', "&quot;")}"></a>`);
   return attribute(fragment.childNodes[0], "v") ?? value;
-}
-
-function extractHeadHTML(html) {
-  const openStart = html.indexOf("<head");
-  if (openStart !== -1) {
-    const openEnd = html.indexOf(">", openStart + 5);
-    const closeStart = openEnd !== -1 ? html.indexOf("</head>", openEnd + 1) : -1;
-    if (openEnd !== -1 && closeStart !== -1) {
-      const nextChar = html.charCodeAt(openStart + 5);
-      if (
-        nextChar === 62 ||
-        nextChar === 32 ||
-        nextChar === 9 ||
-        nextChar === 10 ||
-        nextChar === 13
-      ) {
-        return html.slice(openStart, closeStart + 7);
-      }
-    }
-  }
-  return undefined;
 }
 
 function stripIgnoredRawTagBodies(html) {
@@ -995,54 +974,126 @@ function parseMarketingHTML(html) {
   return parse(stripIgnoredRawTagBodies(html));
 }
 
+function extractHTMLInspectionWithParse5(html, { needHeadLinks = false } = {}) {
+  const document = parse(html);
+  const head = needHeadLinks ? element(document, "head") : undefined;
+  const headLinks = head
+    ? descendants(head)
+        .filter((node) => node.tagName === "link")
+        .map((node) => ({
+          rel: attribute(node, "rel"),
+          type: attribute(node, "type"),
+          href: attribute(node, "href"),
+        }))
+    : undefined;
+  return { fragments: htmlFragments(document), headLinks };
+}
+
 function extractHTMLInspection(html, { needHeadLinks = false } = {}) {
   if (typeof HTMLRewriter !== "function") {
-    const document = parse(html);
-    const head = needHeadLinks ? element(document, "head") : undefined;
-    const headLinks = head
-      ? descendants(head)
-          .filter((node) => node.tagName === "link")
-          .map((node) => ({
-            rel: attribute(node, "rel"),
-            type: attribute(node, "type"),
-            href: attribute(node, "href"),
-          }))
-      : undefined;
-    return { fragments: htmlFragments(document), headLinks };
+    return extractHTMLInspectionWithParse5(html, { needHeadLinks });
   }
 
   const fragments = new Set();
-  let inTemplate = 0;
-  new HTMLRewriter()
+  const headLinks = needHeadLinks ? [] : undefined;
+  // Track HTML vs foreign (SVG/MathML) namespaces so HTML `<template>` contents
+  // stay excluded (matching parse5's `childNodes` walk) while `<template>`'s own
+  // `id` and foreign `<svg><template>` / `<math><template>` descendants are kept.
+  const namespaceStack = ["html"];
+  let htmlTemplateDepth = 0;
+  let headDepth = 0;
+  let sawHead = false;
+  let fallbackToParse5 = false;
+
+  const rewriter = new HTMLRewriter()
+    .on("svg", {
+      element(el) {
+        if (!el.selfClosing) {
+          namespaceStack.push("svg");
+          el.onEndTag(() => {
+            namespaceStack.pop();
+          });
+        }
+      },
+    })
+    .on("math", {
+      element(el) {
+        if (!el.selfClosing) {
+          namespaceStack.push("math");
+          el.onEndTag(() => {
+            namespaceStack.pop();
+          });
+        }
+      },
+    })
+    .on("foreignobject", {
+      element(el) {
+        if (namespaceStack[namespaceStack.length - 1] === "svg" && !el.selfClosing) {
+          namespaceStack.push("html");
+          el.onEndTag(() => {
+            namespaceStack.pop();
+          });
+        }
+      },
+    })
     .on("template", {
       element(el) {
-        inTemplate += 1;
-        el.onEndTag(() => {
-          inTemplate -= 1;
-        });
+        // Capture `<template id="...">` itself before entering template contents.
+        if (htmlTemplateDepth === 0) {
+          const id = el.getAttribute("id");
+          if (id) fragments.add(decodeHTMLAttribute(id));
+        }
+        if (namespaceStack[namespaceStack.length - 1] === "html") {
+          if (el.selfClosing) {
+            // HTML `<template />` is not void per HTML5; defer to parse5.
+            fallbackToParse5 = true;
+          } else {
+            htmlTemplateDepth += 1;
+            el.onEndTag(() => {
+              htmlTemplateDepth -= 1;
+            });
+          }
+        }
       },
     })
     .on("[id]", {
       element(el) {
-        if (inTemplate > 0) return;
+        if (el.tagName.toLowerCase() === "template" || htmlTemplateDepth > 0) return;
         const id = el.getAttribute("id");
         if (id) fragments.add(decodeHTMLAttribute(id));
       },
-    })
-    .transform(html);
+    });
 
-  let headLinks;
   if (needHeadLinks) {
-    const headSlice = extractHeadHTML(html);
-    const headDocument = parse(headSlice ?? html);
-    const head = element(headDocument, "head");
-    headLinks = descendants(head)
-      .filter((node) => node.tagName === "link")
-      .map((node) => ({
-        rel: attribute(node, "rel"),
-        type: attribute(node, "type"),
-        href: attribute(node, "href"),
-      }));
+    rewriter
+      .on("head", {
+        element(el) {
+          sawHead = true;
+          if (el.selfClosing) {
+            fallbackToParse5 = true;
+            return;
+          }
+          headDepth += 1;
+          el.onEndTag(() => {
+            headDepth -= 1;
+          });
+        },
+      })
+      .on("link", {
+        element(el) {
+          if (headDepth === 0 || htmlTemplateDepth > 0) return;
+          headLinks.push({
+            rel: decodeHTMLAttribute(el.getAttribute("rel")) ?? undefined,
+            type: decodeHTMLAttribute(el.getAttribute("type")) ?? undefined,
+            href: decodeHTMLAttribute(el.getAttribute("href")) ?? undefined,
+          });
+        },
+      });
+  }
+
+  rewriter.transform(html);
+  if (fallbackToParse5 || (needHeadLinks && (!sawHead || headDepth !== 0))) {
+    return extractHTMLInspectionWithParse5(html, { needHeadLinks });
   }
   return { fragments, headLinks };
 }

@@ -46,6 +46,8 @@ export type AddPausesResult =
 	| { ok: true; pauses: PlacedPause[] }
 	| { ok: false; code: 'no-words' | 'nothing-changed'; message?: string };
 
+/** Nobody hears a pause grow by less than this, but everybody sees the footage it borrows flash by. */
+const LEAST_ADDED_SECONDS = 0.15;
 const NEIGHBOURS = 3;
 
 function between(words: readonly TranscriptSourceWord[], point: PausePoint): string | undefined {
@@ -122,13 +124,11 @@ export async function addPauses(choices: readonly PauseChoice[]): Promise<AddPau
 			// Two pauses in one gap are one, the longest.
 			const frames = Math.max(
 				0,
-				...choices.map((choice) =>
-					Math.round(
-						choice.longerBySeconds === undefined
-							? (choice.seconds ?? 0) * fps - now
-							: choice.longerBySeconds * fps
-					)
-				)
+				...choices.map((choice) => {
+					if (choice.longerBySeconds !== undefined) return Math.round(choice.longerBySeconds * fps);
+					const missing = Math.round((choice.seconds ?? 0) * fps - now);
+					return missing < LEAST_ADDED_SECONDS * fps ? 0 : missing;
+				})
 			);
 			return { frame, point, frames, heard: now + frames };
 		});

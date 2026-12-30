@@ -102,7 +102,7 @@ const pauseKeepShape = z
 	])
 	.optional()
 	.describe(
-		`Seconds of quiet left per pause: one number, or {inside, sentence, topic}; default ${PAUSE_PACE.inside} inside a sentence, ${PAUSE_PACE.sentence} after one, ${PAUSE_PACE.topic} at a new topic`
+		`Seconds of quiet left per pause: one number, or {inside, sentence, topic}; default ${PAUSE_PACE.inside} inside a sentence, ${PAUSE_PACE.sentence} after one, ${PAUSE_PACE.topic} at a new topic. 0.2 is a fast pace; never under 0.1`
 	);
 
 function pauseKeepOf(value: z.infer<typeof pauseKeepShape>): PauseKeep | undefined {
@@ -407,7 +407,12 @@ export const speechCommands = [
 			if (named?.ok === false) return commandFailure('no-words', named.message);
 			const words = named?.words ?? findSpeechWords(scopeWords(args), args);
 			if (words.length === 0)
-				return commandFailure('no-words', m.video_editor_speech_reason_no_words());
+				return commandFailure(
+					'no-words',
+					args.startSeconds === undefined && args.endSeconds === undefined
+						? m.video_editor_speech_reason_no_words()
+						: 'No words there. range.extract cuts any stretch, by startFrame and endFrame.'
+				);
 			const { result, joins } = withNewJoins(() => removeSpeechWords(words));
 			if (result.removedCount === 0)
 				return commandFailure('locked', m.video_editor_transcript_cut_unavailable());

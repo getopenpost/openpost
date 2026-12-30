@@ -25,6 +25,9 @@ export interface PausePace {
  */
 export const PAUSE_PACE: PausePace = { inside: 0.3, sentence: 0.35, topic: 1.2 };
 
+/** With less than this between them two words run together, and the start of the second is lost. */
+const LEAST_KEPT_SECONDS = 0.1;
+
 /** Quiet left before the first and after the last word. */
 const LEAD_IN_SECONDS = 0.2;
 const LEAD_OUT_SECONDS = 0.3;
@@ -359,7 +362,7 @@ export function keptFrames(pause: SpeechPause, keep: number | PausePace = PAUSE_
 		typeof keep === 'number'
 			? keep
 			: { ...keep, start: LEAD_IN_SECONDS, end: LEAD_OUT_SECONDS }[pause.place];
-	return Math.max(0, Math.round(seconds * pause.fps));
+	return Math.round(Math.max(LEAST_KEPT_SECONDS, seconds) * pause.fps);
 }
 
 export function isLonger(pause: SpeechPause, keep: number): boolean {

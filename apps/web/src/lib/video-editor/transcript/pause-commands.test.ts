@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createDefaultTracks } from '../project/defaults';
+import { runLiveTimelineCheck } from '../commands/check-commands';
 import { editorCommands } from '../commands/registry';
 import { speechCommands } from '../commands/speech-commands';
 import type { EditorCommandArguments } from '../commands/types';
@@ -261,4 +262,48 @@ it('pages what differs at the cuts, and listens again only after an edit', async
 	await run('speech.removeWords', { words: '5' });
 	await run('speech.checkCuts');
 	expect(checkCuts).toHaveBeenCalledTimes(2);
+});
+
+it('never glues two words together, however short a pause is asked for', async () => {
+	lecture();
+	await run('speech.shortenPauses', { keepSeconds: 0 });
+	const left = heardPauses();
+	expect(left).toHaveLength(7);
+	for (const pause of left) expect(pause).toBeGreaterThanOrEqual(0.09);
+	for (const pause of left) expect(pause).toBeLessThanOrEqual(0.17);
+});
+
+const midWordCuts = () => runLiveTimelineCheck({ checks: ['mid_word_cut'] }).findings.length;
+
+it('calls a cut in the quiet beside a word clean, wherever the transcript says the word ends', async () => {
+	lecture();
+	await run('speech.shortenPauses');
+	expect(pieces().length).toBeGreaterThan(5);
+	expect(midWordCuts()).toBe(0);
+
+	// One in the sound of a word is still found.
+	lecture();
+	const [whole] = pieces();
+	timelineStore._setItems([
+		{ ...whole!, durationInFrames: 342, sourceEnd: 342 },
+		{ ...whole!, id: 'rest', from: 342, durationInFrames: 240, sourceStart: 360 }
+	]);
+	expect(midWordCuts()).toBe(1);
+});
+
+it('leaves a pause that is almost long enough, because a flash of other footage shows', async () => {
+	lecture();
+	// 0.6 s are quiet after "liga" already.
+	await run('speech.addPauses', { pauses: [{ afterWord: 3, seconds: 0.7 }] });
+	expect(pieces()).toHaveLength(1);
+	await run('speech.addPauses', { pauses: [{ afterWord: 3, seconds: 1 }] });
+	expect(pieces().length).toBeGreaterThan(1);
+});
+
+it('says how to cut a sound that has no words', async () => {
+	lecture();
+	expect(await run('speech.removeWords', { startSeconds: 15, endSeconds: 16 })).toMatchObject({
+		ok: false,
+		message: expect.stringContaining('range.extract')
+	});
 });

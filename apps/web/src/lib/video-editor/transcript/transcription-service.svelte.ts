@@ -156,6 +156,17 @@ interface SourceTranscriptionTarget {
 	reject: (error: Error) => void;
 }
 
+/** Minimum job window length before periodic mid-run checkpoints are written. */
+const CHECKPOINT_MIN_WINDOW_SECONDS = 120;
+/** Minimum newly covered media seconds between periodic checkpoints. */
+const CHECKPOINT_INTERVAL_AUDIO_SECONDS = 60;
+/** Minimum wall-clock time between periodic checkpoints. */
+const CHECKPOINT_INTERVAL_WALL_MS = 15_000;
+/** Pre-roll overlap when resuming a partial transcript so boundary words stay intact. */
+const RESUME_OVERLAP_SECONDS = 2;
+/** Uncovered slivers shorter than this are rounding noise and do not trigger re-transcription. */
+const RESUME_MIN_GAP_SECONDS = 0.5;
+
 interface QueuedTranscriptionJob {
 	id: string;
 	requestKey: string;
@@ -164,6 +175,7 @@ interface QueuedTranscriptionJob {
 	selection: TranscriptionSelection;
 	sourceStartSeconds: number;
 	sourceEndSeconds: number;
+	force: boolean;
 	/** Audio stream the clip plays; the primary stream when absent. */
 	audioStreamIndex?: number;
 	controller: AbortController;
@@ -441,7 +453,11 @@ export class TranscriptionService {
 		return promise;
 	}
 
-	enqueueMedia(mediaId: string, selection: TranscriptionSelection): Promise<SourceTranscript> {
+	enqueueMedia(
+		mediaId: string,
+		selection: TranscriptionSelection,
+		options: { force?: boolean } = {}
+	): Promise<SourceTranscript> {
 		const media = mediaPool.get(mediaId);
 		if (!media)
 			return Promise.reject(new UserFacingError(m.video_editor_transcribe_select_media()));
@@ -462,7 +478,15 @@ export class TranscriptionService {
 		let job = this.jobsByRequestKey.get(key);
 		const isNewJob = job === undefined;
 		if (!job) {
-			job = this.createJob(media, selection, sourceStartSeconds, sourceEndSeconds, key);
+			job = this.createJob(
+				media,
+				selection,
+				sourceStartSeconds,
+				sourceEndSeconds,
+				key,
+				undefined,
+				options.force === true
+			);
 			this.jobsByRequestKey.set(key, job);
 		}
 		const target = this.createSourceTarget(job);
@@ -585,7 +609,16 @@ export class TranscriptionService {
 			this.recordCoverage(item.id, coverage);
 			return { sourceItemId: item.id, subtitleItemId, coverage };
 		}
-		return this.enqueueUncached(item, media, source, jobWindow, selection, key, captions);
+		return this.enqueueUncached(
+			item,
+			media,
+			source,
+			jobWindow,
+			selection,
+			key,
+			captions,
+			options.force === true
+		);
 	}
 
 	private clearPendingClipEnqueue(itemId: string, promise: Promise<TranscriptionResult>): void {
@@ -601,7 +634,8 @@ export class TranscriptionService {
 		jobWindow: SourceRange,
 		selection: TranscriptionSelection,
 		key: string,
-		captions: boolean
+		captions: boolean,
+		force: boolean
 	): Promise<TranscriptionResult> {
 		const currentTarget = this.targetByItemId.get(item.id);
 		if (currentTarget) {
@@ -618,7 +652,8 @@ export class TranscriptionService {
 				jobWindow.start,
 				jobWindow.end,
 				key,
-				item.audioStreamIndex
+				item.audioStreamIndex,
+				force
 			);
 			this.jobsByRequestKey.set(key, job);
 		}
@@ -654,7 +689,8 @@ export class TranscriptionService {
 		sourceStartSeconds: number,
 		sourceEndSeconds: number,
 		key: string,
-		audioStreamIndex?: number
+		audioStreamIndex?: number,
+		force = false
 	): QueuedTranscriptionJob {
 		return {
 			id: crypto.randomUUID(),
@@ -664,6 +700,7 @@ export class TranscriptionService {
 			selection,
 			sourceStartSeconds,
 			sourceEndSeconds,
+			force,
 			audioStreamIndex,
 			controller: new AbortController(),
 			status: 'queued',
@@ -822,88 +859,260 @@ export class TranscriptionService {
 			);
 		}
 		try {
+			const generation = this.resetGeneration;
+			const window = { start: job.sourceStartSeconds, end: job.sourceEndSeconds };
+			const windowDuration = Math.max(0, window.end - window.start);
+
+			// Resume partially checkpointed transcripts automatically when not forced.
+			let existingPartial: SourceTranscript | null = null;
+			let spansToTranscribe: SourceRange[] = [window];
+			if (!job.force && job.audioStreamIndex === undefined && windowDuration > 0) {
+				try {
+					const stored = await this.dependencies.getSourceTranscript(job.media.id, job.storage);
+					if (job.controller.signal.aborted || generation !== this.resetGeneration) {
+						throw abortError('Transcription cancelled');
+					}
+					if (
+						stored &&
+						sourceTranscriptMatchesMedia(stored, job.media) &&
+						sourceTranscriptMatchesSelection(stored, job.selection) &&
+						stored.coveredRanges &&
+						stored.coveredRanges.length > 0
+					) {
+						const missing = subtractSourceRanges([window], stored.coveredRanges).filter(
+							(range) => range.end - range.start >= RESUME_MIN_GAP_SECONDS
+						);
+						if (missing.length === 0) {
+							const cachedWords = wordsInSourceWindow(stored.words, window.start, window.end);
+							const cachedSpeech = stored.speechRanges
+								? intersectSourceRanges(stored.speechRanges, [window])
+								: null;
+							await this.finishJob(job, undefined, cachedWords, cachedSpeech);
+							return;
+						}
+						const alreadyCovered = intersectSourceRanges(stored.coveredRanges, [window]).reduce(
+							(sum, range) => sum + (range.end - range.start),
+							0
+						);
+						if (alreadyCovered >= RESUME_MIN_GAP_SECONDS) {
+							existingPartial = stored;
+							spansToTranscribe = missing;
+						}
+					}
+				} catch (error) {
+					if (isAbortError(error)) throw error;
+				}
+			}
+
 			const blob = await this.dependencies.resolveSource(job.media);
-			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
+			if (job.controller.signal.aborted || generation !== this.resetGeneration) {
+				throw abortError('Transcription cancelled');
+			}
 			const file =
 				blob instanceof File
 					? blob
 					: new File([blob], job.media.fileName, {
 							type: blob.type || job.media.mimeType
 						});
+
 			const useDefaultQuiet =
 				!this.dependencies.detectQuietRanges ||
 				this.dependencies.detectQuietRanges === DEFAULT_DEPENDENCIES.detectQuietRanges;
-			let streamedQuietRanges: SourceRange[] | null = null;
-			const run = (model = job.selection.model): Promise<TranscriptWord[]> => {
-				const opts: TranscribeOptions & {
-					onQuietRanges?: (ranges: SourceRange[]) => void;
-				} = {
-					...job.selection,
-					model,
-					sourceStartSeconds: job.sourceStartSeconds,
-					sourceEndSeconds: job.sourceEndSeconds,
-					audioTrackIndex: job.audioStreamIndex,
-					signal: job.controller.signal,
-					onProgress: (progress) => this.publishProgress(job, progress),
-					onRuntimeInfo: (runtime) => {
-						if (!runtime.backend) return;
-						job.backend = runtime.backend;
-						for (const target of job.targets.values()) {
-							this.updateTargetView(target, { backend: runtime.backend });
-						}
-					},
-					onFallback: (fallback) => this.publishFallback(job, fallback),
-					...(useDefaultQuiet && {
-						onQuietRanges: (ranges: SourceRange[]) => {
-							streamedQuietRanges = ranges;
-						}
-					})
+			const enableCheckpoints = windowDuration >= CHECKPOINT_MIN_WINDOW_SECONDS;
+
+			const missingSecondsTotal = spansToTranscribe.reduce(
+				(sum, span) => sum + Math.max(0, span.end - span.start),
+				0
+			);
+			const preCoveredFraction =
+				windowDuration > 0 && existingPartial
+					? Math.max(0, Math.min(1, (windowDuration - missingSecondsTotal) / windowDuration))
+					: 0;
+			let completedMissingSeconds = 0;
+
+			let allWords: TranscriptWord[] = existingPartial
+				? wordsInSourceWindow(existingPartial.words, window.start, window.end)
+				: [];
+			let allSpeechRanges: SourceRange[] | null = existingPartial?.speechRanges
+				? intersectSourceRanges(existingPartial.speechRanges, [window])
+				: null;
+
+			for (let spanIdx = 0; spanIdx < spansToTranscribe.length; spanIdx += 1) {
+				const missingSpan = spansToTranscribe[spanIdx]!;
+				const runStart =
+					existingPartial && missingSpan.start > window.start
+						? Math.max(window.start, missingSpan.start - RESUME_OVERLAP_SECONDS)
+						: missingSpan.start;
+				const runEnd = missingSpan.end;
+				const spanLen = Math.max(0, missingSpan.end - missingSpan.start);
+				const spanBaseFraction =
+					windowDuration > 0 ? preCoveredFraction + completedMissingSeconds / windowDuration : 0;
+				const spanWeight = windowDuration > 0 ? spanLen / windowDuration : 1;
+
+				let streamedQuietRanges: SourceRange[] | null = null;
+				const spanStreamedWords: TranscriptWord[] = [];
+				let lastCheckpointAudio = runStart;
+				let lastCheckpointWall = performance.now();
+				let checkpointChain: Promise<void> = Promise.resolve();
+
+				const scaleProgress = (progress: TranscribeProgress): TranscribeProgress => {
+					if (!existingPartial && spansToTranscribe.length === 1) return progress;
+					if (progress.stage !== 'transcribing' && progress.stage !== 'decoding') return progress;
+					if (progress.indeterminate) return progress;
+					return {
+						...progress,
+						progress: Math.min(1, spanBaseFraction + progress.progress * spanWeight)
+					};
 				};
-				// SAFETY: transcribeSource forwards optional engine callbacks directly to BrowserTranscriber.
-				return this.dependencies.transcribe(file, opts as TranscribeOptions);
-			};
-			let words: TranscriptWord[];
-			try {
-				words = await run();
-			} catch (error) {
-				if (
-					job.selection.model !== 'whisper-large' ||
-					job.controller.signal.aborted ||
-					!isTranscriptionOutOfMemoryError(error)
-				) {
-					throw error;
-				}
-				this.publishFallback(job, {
-					engine: 'whisper',
-					model: 'whisper-small',
-					fallbackReason: 'out-of-memory'
-				});
-				this.publishProgress(job, {
-					stage: 'preparing',
-					progress: 0,
-					restarted: true
-				});
-				words = await run('whisper-small');
-			}
-			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
-			const window = { start: job.sourceStartSeconds, end: job.sourceEndSeconds };
-			let speech: SourceRange[] | null = null;
-			if (streamedQuietRanges !== null) {
-				speech = speechInWindow(window, streamedQuietRanges);
-			} else {
+
+				const run = (model = job.selection.model): Promise<TranscriptWord[]> => {
+					const opts: TranscribeOptions & {
+						onQuietRanges?: (ranges: SourceRange[]) => void;
+					} = {
+						...job.selection,
+						model,
+						sourceStartSeconds: runStart,
+						sourceEndSeconds: runEnd,
+						audioTrackIndex: job.audioStreamIndex,
+						signal: job.controller.signal,
+						onProgress: (progress) => this.publishProgress(job, scaleProgress(progress)),
+						onRuntimeInfo: (runtime) => {
+							if (!runtime.backend) return;
+							job.backend = runtime.backend;
+							for (const target of job.targets.values()) {
+								this.updateTargetView(target, { backend: runtime.backend });
+							}
+						},
+						onFallback: (fallback) => this.publishFallback(job, fallback),
+						...(useDefaultQuiet && {
+							onQuietRanges: (ranges: SourceRange[]) => {
+								streamedQuietRanges = ranges;
+							}
+						}),
+						...(enableCheckpoints && {
+							onSegment: (segment) => {
+								if (job.controller.signal.aborted || generation !== this.resetGeneration) return;
+								for (const w of segment.words ?? []) {
+									spanStreamedWords.push({
+										text: w.text,
+										startSeconds: w.start + runStart,
+										endSeconds: w.end + runStart
+									});
+								}
+								const coveredEnd = Math.min(runEnd, segment.end + runStart);
+								const now = performance.now();
+								if (
+									coveredEnd - lastCheckpointAudio >= CHECKPOINT_INTERVAL_AUDIO_SECONDS &&
+									now - lastCheckpointWall >= CHECKPOINT_INTERVAL_WALL_MS
+								) {
+									lastCheckpointAudio = coveredEnd;
+									lastCheckpointWall = now;
+									const checkpointWindow = { start: runStart, end: coveredEnd };
+									const snapshotWords = normalizeTranscriptWords(spanStreamedWords);
+									checkpointChain = checkpointChain.then(async () => {
+										if (job.controller.signal.aborted || generation !== this.resetGeneration) {
+											return;
+										}
+										await this.saveWindow(job, checkpointWindow, snapshotWords, null).catch(
+											() => undefined
+										);
+									});
+								}
+							}
+						})
+					};
+					// SAFETY: transcribeSource forwards optional engine callbacks directly to BrowserTranscriber.
+					return this.dependencies.transcribe(file, opts as TranscribeOptions);
+				};
+
+				let spanWords: TranscriptWord[];
 				try {
-					const quiet = await (this.dependencies.detectQuietRanges ?? detectQuietRanges)(
-						file,
-						job.controller.signal
-					);
-					speech = speechInWindow(window, quiet);
+					spanWords = await run();
 				} catch (error) {
-					// Coverage is a check, not a step the transcript depends on.
-					if (isAbortError(error)) throw error;
+					if (
+						job.selection.model !== 'whisper-large' ||
+						job.controller.signal.aborted ||
+						!isTranscriptionOutOfMemoryError(error)
+					) {
+						throw error;
+					}
+					this.publishFallback(job, {
+						engine: 'whisper',
+						model: 'whisper-small',
+						fallbackReason: 'out-of-memory'
+					});
+					this.publishProgress(job, {
+						stage: 'preparing',
+						progress: 0,
+						restarted: true
+					});
+					spanWords = await run('whisper-small');
 				}
+				await checkpointChain;
+				if (job.controller.signal.aborted || generation !== this.resetGeneration) {
+					throw abortError('Transcription cancelled');
+				}
+
+				const spanRange = { start: runStart, end: runEnd };
+				let spanSpeech: SourceRange[] | null = null;
+				if (streamedQuietRanges !== null) {
+					spanSpeech = speechInWindow(spanRange, streamedQuietRanges);
+				} else {
+					try {
+						const quiet = await (this.dependencies.detectQuietRanges ?? detectQuietRanges)(
+							file,
+							job.controller.signal
+						);
+						spanSpeech = speechInWindow(spanRange, quiet);
+					} catch (error) {
+						// Coverage is a check, not a step the transcript depends on.
+						if (isAbortError(error)) throw error;
+					}
+				}
+				if (job.controller.signal.aborted || generation !== this.resetGeneration) {
+					throw abortError('Transcription cancelled');
+				}
+
+				const normalizedSpanWords = normalizeTranscriptWords(spanWords);
+				if (spansToTranscribe.length === 1 && !existingPartial) {
+					allWords = normalizedSpanWords;
+					allSpeechRanges = spanSpeech;
+				} else {
+					const mediaSpanWords = fitWordsToSpeech(
+						normalizedSpanWords.map((word) => ({
+							...word,
+							startSeconds: word.startSeconds + runStart,
+							endSeconds: word.endSeconds + runStart
+						})),
+						spanSpeech ?? []
+					);
+					const existingMediaWords = allWords.map((word) => ({
+						...word,
+						startSeconds: word.startSeconds + window.start,
+						endSeconds: word.endSeconds + window.start
+					}));
+					const mergedSpan = mergeTranscriptWindow(
+						{ words: existingMediaWords, coveredRanges: [] },
+						spanRange,
+						mediaSpanWords
+					);
+					allWords = wordsInSourceWindow(mergedSpan.words, window.start, window.end);
+					if (spanSpeech || allSpeechRanges) {
+						const keptSpeech = allSpeechRanges
+							? subtractSourceRanges(allSpeechRanges, [spanRange])
+							: [];
+						allSpeechRanges = mergeSourceRanges([...keptSpeech, ...(spanSpeech ?? [])]);
+					}
+					if (spanIdx < spansToTranscribe.length - 1) {
+						await this.saveWindow(job, spanRange, mediaSpanWords, spanSpeech).catch((err) => {
+							if (isAbortError(err)) throw err;
+						});
+					}
+				}
+				completedMissingSeconds += spanLen;
 			}
-			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
-			await this.finishJob(job, undefined, normalizeTranscriptWords(words), speech);
+
+			await this.finishJob(job, undefined, normalizeTranscriptWords(allWords), allSpeechRanges);
 		} catch (error) {
 			await this.finishJob(job, error instanceof Error ? error : new Error(String(error)));
 		}

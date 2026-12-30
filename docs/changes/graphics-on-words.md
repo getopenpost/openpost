@@ -1,7 +1,11 @@
 ### Added
 
-- **Graphics on spoken words:** Agents can place a diagram or title while numbered words are spoken and time each part to a word, wherever your cuts moved them.
+- **Voice for the whole video:** agents can turn on Enhance voice for every clip that speaks in one step, without touching the music.
 
-### Improved
+### Changed
 
-- **Voice for the whole video:** Agents can turn on Enhance voice for every clip that speaks in one step, without touching the music.
+- Agents can place a title or template at the moment a word is spoken, wherever your cuts moved it.
+
+### Fixed
+
+- Rounded shapes in templates made by agents keep their outline at the corners, and text no longer gets cut off when its box is too low.

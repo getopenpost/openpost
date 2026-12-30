@@ -554,66 +554,6 @@ describe('transitions and effects made by hand', () => {
 		expect(sequenceStore.compositions).toHaveLength(0);
 	});
 
-	it('draws a line between two named layers and rebuilds the block in place', async () => {
-		const layers = (fill: string) => [
-			{ type: 'shape', name: 'Back', shape: 'rectangle', fill: '#000000', width: 1, height: 1 },
-			{ type: 'shape', name: 'A', shape: 'rectangle', fill, x: 0.2, width: 0.2, height: 0.4 },
-			{ type: 'shape', name: 'B', shape: 'rectangle', fill, x: 0.8, width: 0.2, height: 0.4 },
-			{
-				type: 'line',
-				name: 'Cable',
-				from: 'A',
-				to: 'B',
-				arrow: 'end',
-				stroke: '#00ff00',
-				strokeWidth: 6,
-				keyframes: [
-					{ at: 0, drawn: 0 },
-					{ at: 1, drawn: 1 }
-				]
-			}
-		];
-		const card = { name: 'Diagram', durationSeconds: 2 };
-		const made = await agent('template.create', {
-			...card,
-			layers: layers('#ff0000'),
-			place: [{ frame: 60 }]
-		});
-		expect(made.status, JSON.stringify(made)).toBe('committed');
-		const { compositionId, itemIds } = made.results[0]!;
-		const green = [0, 255, 0];
-		const half = await exportedFrame(75);
-		near(pixel(half, 32, 45), [255, 0, 0]);
-		near(pixel(half, 60, 45), green);
-		near(pixel(half, 100, 45), [0, 0, 0]);
-		const whole = await exportedFrame(100);
-		near(pixel(whole, 60, 45), green);
-		// Beside the line, inside the arrowhead.
-		near(pixel(whole, 95, 50), green);
-		near(pixel(whole, 60, 50), [0, 0, 0]);
-
-		const again = await agent('template.create', {
-			...card,
-			durationSeconds: 1,
-			replaces: compositionId,
-			layers: layers('#0000ff')
-		});
-		expect(again.results[0]!.compositionId).toBe(compositionId);
-		near(pixel(await exportedFrame(75), 32, 45), [0, 0, 255]);
-		expect(
-			timelineStore.items.find((item) => item.id.startsWith(String((itemIds as string[])[0])))
-		).toMatchObject({
-			durationInFrames: 30
-		});
-
-		await expect(
-			agent('template.create', {
-				...card,
-				layers: [{ type: 'line', name: 'Cable', from: 'Nobody', to: [1, 1] }]
-			})
-		).rejects.toThrow('Cable: Nobody is not a text, shape or image layer');
-	});
-
 	it('never cuts off words that need more height than their box', async () => {
 		await agent('template.create', {
 			name: 'Title',

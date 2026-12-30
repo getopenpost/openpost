@@ -55,6 +55,10 @@ export function setStoredTimelineCheckMeasurements(
 	storedMeasurements = measurements;
 }
 
+export function storedClipBlackEdges(): ReadonlyMap<string, ClipBlackEdges> {
+	return storedMeasurements?.clipBlackEdgesByKey ?? new Map();
+}
+
 export function clearLoadedTimelineCheckMeasurements(): void {
 	storedMeasurements = null;
 }

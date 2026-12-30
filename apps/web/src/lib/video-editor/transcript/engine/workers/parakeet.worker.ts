@@ -6,6 +6,7 @@ import {
 } from '../parakeet-model';
 import { transcriptionDownloadBytes } from '../../../local-ai/model-manifest';
 import type { EngineTranscriptWord, PCMChunk } from '@openpost/editor-shared/transcript';
+import { tokenWords } from '../lib/token-words';
 import { installTranscriptionWorker, postMain } from './transcription-worker';
 
 import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../../local-ai/model-files';
@@ -337,21 +338,11 @@ async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]>
 	}
 
 	// 4. Group BPE tokens into words; timestamps are chunk-relative -> offset to absolute.
-	const words: EngineTranscriptWord[] = [];
-	let current: EngineTranscriptWord | null = null;
-	for (let i = 0; i < tokens.length; i++) {
-		const piece = idToToken.get(tokens[i]!) ?? '';
-		const start = chunk.timestamp + timestamps[i]! * SEC_PER_FRAME;
-		const end = chunk.timestamp + (timestamps[i]! + durations[i]!) * SEC_PER_FRAME;
-		if (piece.startsWith(' ') || current === null) {
-			if (current) words.push(current);
-			current = { text: piece.trim(), start, end };
-		} else {
-			current.text += piece.trim();
-			current.end = end;
-		}
-	}
-	if (current) words.push(current);
-
-	return words.filter((word) => word.text.length > 0);
+	return tokenWords(
+		tokens.map((token, i) => ({
+			text: idToToken.get(token) ?? '',
+			start: chunk.timestamp + timestamps[i]! * SEC_PER_FRAME,
+			end: chunk.timestamp + (timestamps[i]! + durations[i]!) * SEC_PER_FRAME
+		}))
+	);
 }

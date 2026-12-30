@@ -196,6 +196,35 @@ describe('timeline.check audio and black-edge measurement integration', () => {
 		expect(report.skipped).toHaveLength(0);
 	});
 
+	it('needs no measurement to compare pieces of one recording', () => {
+		const piece = (id: string, from: number, volume: number): TimelineItem => ({
+			id,
+			type: 'video',
+			trackId: 'v1',
+			mediaId: 'm-talk',
+			label: 'Talk',
+			from,
+			durationInFrames: 90,
+			sourceStart: from * 2,
+			sourceEnd: from * 2 + 90,
+			sourceDuration: 3000,
+			sourceFps: 30,
+			volume
+		});
+		const report = checkTimeline({
+			items: [piece('a', 0, 1), piece('b', 90, 1), piece('c', 180, 0.1)],
+			tracks,
+			fps: 30,
+			canvasWidth: 1920,
+			canvasHeight: 1080,
+			mediaEntries: new Map([['m-talk', makeEntry(makeMedia('m-talk'))]]),
+			sourceLoudnessByMedia: new Map(),
+			checks: ['volume_jumps']
+		});
+		expect(report.skipped).toEqual([]);
+		expect(report.findings.map((finding) => finding.item_ids)).toEqual([['b', 'c']]);
+	});
+
 	it('invalidates cached black-edge measurements after trim, slip, media replace, or project clear', () => {
 		const media = makeMedia('m-edge', { contentHash: 'hash-v1' });
 		const mediaEntries = new Map<string, MediaPoolEntry>([['m-edge', makeEntry(media)]]);

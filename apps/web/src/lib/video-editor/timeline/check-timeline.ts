@@ -1170,17 +1170,19 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 				if (next.from - (prev.from + prev.durationInFrames) > maxNeighborGapFrames) continue;
 				const gainDbA = linearGainToDb(prev.volume ?? 1);
 				const gainDbB = linearGainToDb(next.volume ?? 1);
+				// Pieces of one recording share its level; only what the edit changed can jump.
+				const sameRecording = prev.mediaId !== undefined && prev.mediaId === next.mediaId;
 				const measuredA =
 					prev.audioLoudness?.measuredLufs ??
 					(prev.mediaId ? input.sourceLoudnessByMedia?.get(prev.mediaId) : undefined);
 				const measuredB =
 					next.audioLoudness?.measuredLufs ??
 					(next.mediaId ? input.sourceLoudnessByMedia?.get(next.mediaId) : undefined);
-				if (input.sourceLoudnessByMedia) {
+				if (input.sourceLoudnessByMedia && !sameRecording) {
 					if (measuredA === undefined && prev.mediaId) unmeasuredLoudnessMedia.add(prev.mediaId);
 					if (measuredB === undefined && next.mediaId) unmeasuredLoudnessMedia.add(next.mediaId);
 				}
-				const bothMeasured = measuredA !== undefined && measuredB !== undefined;
+				const bothMeasured = !sameRecording && measuredA !== undefined && measuredB !== undefined;
 				const levelA = bothMeasured ? measuredA + gainDbA : gainDbA;
 				const levelB = bothMeasured ? measuredB + gainDbB : gainDbB;
 				const delta = levelB - levelA;
@@ -1539,7 +1541,7 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 				if (unmeasuredBlackClips > 0) {
 					skipped.push({
 						check: 'black_frames',
-						reason: `${unmeasuredBlackClips} clip${unmeasuredBlackClips === 1 ? ' was' : 's were'} not checked for black frames (not measured yet or too expensive)`,
+						reason: `${unmeasuredBlackClips} clip${unmeasuredBlackClips === 1 ? ' was' : 's were'} not checked for black frames yet, check again to continue`,
 						untranscribed_count: 0
 					});
 				}

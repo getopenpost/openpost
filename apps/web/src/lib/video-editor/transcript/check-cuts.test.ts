@@ -6,36 +6,16 @@ import { editorSession } from '../editor.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { SourceTranscript } from '../workspace-fs/source-transcripts';
-
-const mockTranscribeCutWindows = vi.fn();
-const mockTranscribePcmChunks = vi.fn();
-const mockResolveMediaBlob = vi.fn(
-	async (..._args: unknown[]) => new File(['audio'], 'talk.mp4', { type: 'video/mp4' })
-);
-
-vi.mock('./engine/transcriber', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./engine/transcriber')>();
-	return {
-		...actual,
-		transcribeCutWindows: (...args: unknown[]) => mockTranscribeCutWindows(...args),
-		transcribePcmChunks: (...args: unknown[]) => mockTranscribePcmChunks(...args)
-	};
-});
-
-vi.mock('../media/resolve-media-blob', () => ({
-	resolveMediaBlob: (...args: unknown[]) => mockResolveMediaBlob(...args)
-}));
-
-vi.mock('./timeline-transcript.svelte', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('./timeline-transcript.svelte')>();
-	return {
-		...actual,
-		loadTimelineTranscripts: async () => undefined
-	};
-});
-
-import { checkCuts, clearCutCheckCache } from './check-cuts';
+import { CutChecker } from './check-cuts';
+import type { FastCutWindowPlan } from './engine/lib/cut-audio-mix';
 import { transcriptionService } from './transcription-service.svelte';
+
+const hearWindows = vi.fn();
+const speech = {
+	readMedia: async () => new File(['audio'], 'talk.mp4', { type: 'video/mp4' }),
+	hearWindows,
+	hearChunks: vi.fn()
+};
 
 const media: MediaMetadata = {
 	id: 'talk',
@@ -96,12 +76,11 @@ function setupProject(clips: TimelineItem[], words: SourceTranscript['words']) {
 		updatedAt: 1_700_000_000_000
 	};
 	vi.spyOn(transcriptionService, 'storedTranscript').mockReturnValue(stored);
+	vi.spyOn(transcriptionService, 'hydrateSourceTranscript').mockResolvedValue(stored);
 }
 
 afterEach(() => {
-	clearCutCheckCache();
-	mockTranscribeCutWindows.mockReset();
-	mockTranscribePcmChunks.mockReset();
+	hearWindows.mockReset();
 	editorSession.project = null;
 	mediaPool.clear();
 	timelineStore.__resetForTesting();
@@ -110,6 +89,7 @@ afterEach(() => {
 
 describe('checkCuts caching and window reuse', () => {
 	it('reuses cached cut results on unchanged repeat and across ripple edits', async () => {
+		const checker = new CutChecker(speech);
 		const sourceWords = [
 			{ text: 'um', startSeconds: 1.0, endSeconds: 1.4 },
 			{ text: 'dois', startSeconds: 1.6, endSeconds: 2.0 },
@@ -125,7 +105,7 @@ describe('checkCuts caching and window reuse', () => {
 		]);
 		setupProject(initialClips, sourceWords);
 
-		mockTranscribeCutWindows.mockImplementation(
+		hearWindows.mockImplementation(
 			async (_files, windows: Array<{ window: { start: number; end: number } }>) => {
 				// Return expected words inside whichever timeline windows were requested.
 				const timelineWords = [
@@ -142,14 +122,14 @@ describe('checkCuts caching and window reuse', () => {
 			}
 		);
 
-		const first = await checkCuts();
+		const first = await checker.check();
 		expect(first.ok).toBe(true);
-		expect(mockTranscribeCutWindows).toHaveBeenCalledTimes(1);
+		expect(hearWindows).toHaveBeenCalledTimes(1);
 
 		// Repeat unchanged: 100% cache hit, zero ASR calls!
-		const second = await checkCuts();
+		const second = await checker.check();
 		expect(second).toEqual(first);
-		expect(mockTranscribeCutWindows).toHaveBeenCalledTimes(1);
+		expect(hearWindows).toHaveBeenCalledTimes(1);
 
 		// Ripple-trim c1 shorter by 2 seconds: c2 and c3 shift earlier by 2 s.
 		// The cut between c2 and c3 (now at 22 s instead of 24 s) is completely unchanged relative
@@ -161,12 +141,10 @@ describe('checkCuts caching and window reuse', () => {
 		]);
 		setupProject(rippledClips, sourceWords);
 
-		const third = await checkCuts();
+		const third = await checker.check();
 		expect(third.ok).toBe(true);
-		expect(mockTranscribeCutWindows).toHaveBeenCalledTimes(2);
-		const requestedWindows = mockTranscribeCutWindows.mock.calls[1]![1] as Array<{
-			window: { start: number; end: number };
-		}>;
+		expect(hearWindows).toHaveBeenCalledTimes(2);
+		const requestedWindows: FastCutWindowPlan[] = hearWindows.mock.calls[1]![1];
 		// The unchanged cut at 22 s (and end at 34 s) must NOT be re-transcribed!
 		expect(requestedWindows.some((w) => w.window.start <= 22 && w.window.end >= 22)).toBe(false);
 		expect(requestedWindows.some((w) => w.window.start <= 10 && w.window.end >= 10)).toBe(true);

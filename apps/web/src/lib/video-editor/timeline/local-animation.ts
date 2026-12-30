@@ -24,9 +24,11 @@ function editAnimation(item: TimelineItem, edit: TrackEdit): Animation {
 	const patch: Animation = {};
 	if (item.keyframes) {
 		const keyframes: ItemKeyframes = {};
-		for (const [property, track] of Object.entries(item.keyframes))
+		for (const [property, track] of Object.entries(item.keyframes)) {
+			if (!track) continue;
 			// SAFETY: ItemKeyframes only permits KeyframeProperty keys.
-			if (track) keyframes[property as KeyframeProperty] = edit.scalar(track);
+			keyframes[property as KeyframeProperty] = edit.scalar(track);
+		}
 		patch.keyframes = keyframes;
 	}
 	if (item.vectorKeyframes) {

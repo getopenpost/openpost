@@ -152,15 +152,12 @@ function buildStretchKeyPayload(
 		? Math.max(0, stretchStartSample - MIX_CHECK_PREROLL_SAMPLES) / MIX_SAMPLE_RATE
 		: stretchStartSeconds;
 
-	const relevantDucks: Array<Record<string, unknown>> = [];
-	for (const w of duckWindows) {
-		if (
-			w.endSeconds + w.releaseSeconds <= prerollStartSeconds ||
-			w.startSeconds >= stretchEndSeconds
-		) {
-			continue;
-		}
-		relevantDucks.push({
+	const relevantDucks = duckWindows
+		.filter(
+			(w) =>
+				w.endSeconds + w.releaseSeconds > prerollStartSeconds && w.startSeconds < stretchEndSeconds
+		)
+		.map((w) => ({
 			i: w.itemId,
 			s: roundKeyTime(w.startSeconds - stretchStartSeconds),
 			e: roundKeyTime(w.endSeconds - stretchStartSeconds),
@@ -168,54 +165,58 @@ function buildStretchKeyPayload(
 			a: w.attackSeconds,
 			r: w.releaseSeconds,
 			t: w.targetTrackIds ?? null
-		});
-	}
+		}));
 	const hasDucks = relevantDucks.length > 0;
 
-	const serializedEntries = overlapping.map(({ entry, mediaKey, voiceProfile }) => ({
-		m: mediaKey,
-		st: entry.audioStreamIndex ?? null,
-		tn: entry.tone ?? null,
-		w: roundKeyTime(entry.whenSeconds - stretchStartSeconds),
-		d: entry.durationSeconds,
-		o: entry.sourceOffsetSeconds,
-		r: entry.playbackRate,
-		rc: entry.playbackRateCurve ?? null,
-		ws: entry.sourceWindowStartSeconds ?? null,
-		we: entry.sourceWindowEndSeconds ?? null,
-		p: entry.pitchShiftSemitones,
-		rev: entry.reversed,
-		eq: entry.audioEqStages,
-		fx: entry.audioEffects,
-		nr: entry.noiseReduction ?? null,
-		vc: entry.voice ?? null,
-		vp: entry.voice ? voiceProfile : null,
-		l: entry.loudness
-			? {
-					t: entry.loudness.targetLufs,
-					c: entry.loudness.ceilingDb,
-					r: entry.loudness.recordingLufs ?? null
-				}
-			: null,
-		g: entry.gainPoints.map((pt) => [roundKeyTime(pt.whenSeconds - stretchStartSeconds), pt.value]),
-		tr: entry.transitionGainSpans.map((sp) => ({
-			s: roundKeyTime(sp.startSeconds - stretchStartSeconds),
-			d: sp.durationSeconds,
-			i: sp.isIncoming,
-			dip: sp.dipToSilence,
-			pp: sp.progressPoints?.map((pt) => [
+	const serializedEntries = overlapping.map(({ entry, mediaKey, voiceProfile }) => {
+		const sound = {
+			m: mediaKey,
+			st: entry.audioStreamIndex ?? null,
+			tn: entry.tone ?? null,
+			w: roundKeyTime(entry.whenSeconds - stretchStartSeconds),
+			d: entry.durationSeconds,
+			o: entry.sourceOffsetSeconds,
+			r: entry.playbackRate,
+			rc: entry.playbackRateCurve ?? null,
+			ws: entry.sourceWindowStartSeconds ?? null,
+			we: entry.sourceWindowEndSeconds ?? null,
+			p: entry.pitchShiftSemitones,
+			rev: entry.reversed,
+			eq: entry.audioEqStages,
+			fx: entry.audioEffects,
+			nr: entry.noiseReduction ?? null,
+			vc: entry.voice ?? null,
+			vp: entry.voice ? voiceProfile : null,
+			l: entry.loudness
+				? {
+						t: entry.loudness.targetLufs,
+						c: entry.loudness.ceilingDb,
+						r: entry.loudness.recordingLufs ?? null
+					}
+				: null,
+			g: entry.gainPoints.map((pt) => [
 				roundKeyTime(pt.whenSeconds - stretchStartSeconds),
-				pt.progress
-			])
-		})),
-		...(hasDucks
-			? {
-					id: entry.itemId,
-					tid: entry.trackId ?? null,
-					ta: entry.duckTrackAliases ?? null
-				}
-			: {})
-	}));
+				pt.value
+			]),
+			tr: entry.transitionGainSpans.map((sp) => ({
+				s: roundKeyTime(sp.startSeconds - stretchStartSeconds),
+				d: sp.durationSeconds,
+				i: sp.isIncoming,
+				dip: sp.dipToSilence,
+				pp: sp.progressPoints?.map((pt) => [
+					roundKeyTime(pt.whenSeconds - stretchStartSeconds),
+					pt.progress
+				])
+			}))
+		};
+		if (!hasDucks) return sound;
+		return {
+			...sound,
+			id: entry.itemId,
+			tid: entry.trackId ?? null,
+			ta: entry.duckTrackAliases ?? null
+		};
+	});
 
 	return JSON.stringify({
 		v: 2,

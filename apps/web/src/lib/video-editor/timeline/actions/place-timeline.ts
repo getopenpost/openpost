@@ -218,7 +218,7 @@ class SimTrackIndex {
 	add(item: SimulatedItem, keepSorted = true): void {
 		if (item.type === 'adjustment' || item.type === 'controller') return;
 		const map = item.type === 'audio' ? this.audioByTrack : this.exclusiveByTrack;
-		let bucket = map.get(item.trackId);
+		const bucket = map.get(item.trackId);
 		if (!bucket) {
 			map.set(item.trackId, { items: [item], maxDuration: item.durationInFrames });
 			return;
@@ -268,6 +268,11 @@ class SimTrackIndex {
 	}
 }
 
+interface OpenTrackPlan {
+	track: TimelineTrack;
+	created: boolean;
+}
+
 function planOpenTrackIndexed(options: {
 	tracks: readonly TimelineTrack[];
 	index: SimTrackIndex;
@@ -277,7 +282,7 @@ function planOpenTrackIndexed(options: {
 	label: string;
 	preferredTrackId?: string;
 	createId: () => string;
-}): { track: TimelineTrack; created: boolean } {
+}): OpenTrackPlan {
 	const sameKind = stackedMediaTracks(options.tracks).filter(
 		(track) => (track.kind === 'audio') === (options.kind === 'audio')
 	);

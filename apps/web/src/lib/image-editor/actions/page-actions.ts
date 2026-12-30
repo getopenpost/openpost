@@ -31,10 +31,13 @@ export function requirePageRoom(context: ImageActionContext, added: number): voi
 		);
 }
 
-export function copiedPageSummary(page: ImageEditorPage): {
+interface CopiedPage {
 	id: string;
+	/** The id of each layer by its name. */
 	layers: Record<string, string>;
-} {
+}
+
+export function copiedPageSummary(page: ImageEditorPage): CopiedPage {
 	const counts = new Map<string, number>();
 	const layers: Record<string, string> = {};
 	for (const layer of page.layers) {

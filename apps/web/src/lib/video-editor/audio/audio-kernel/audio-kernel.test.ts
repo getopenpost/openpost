@@ -60,7 +60,8 @@ describe('audio-kernel WebAssembly SIMD parity', () => {
 		const nr = resolveNoiseReductionSettings(patch);
 		const chunkSizes = [733, 4096, 20_000, 111, 50_000, 100_000];
 
-		for (const channels of [[left, right], [left]] as Float32Array[][]) {
+		const layouts: Float32Array[][] = [[left, right], [left]];
+		for (const channels of layouts) {
 			const jsProc = new StreamingNoiseReduction(channels.length, RATE, nr);
 			const wasmState = createNoiseReductionWasm(channels.length, RATE, nr.amount)!;
 			expect(wasmState).not.toBeNull();
@@ -184,7 +185,8 @@ describe('audio-kernel WebAssembly SIMD parity', () => {
 		expect(profile).toBeDefined();
 
 		const chunkSizes = [733, 4096, 17_777, 511, 65_000, 100_000];
-		for (const channels of [[left, right], [left]] as Float32Array[][]) {
+		const layouts: Float32Array[][] = [[left, right], [left]];
+		for (const channels of layouts) {
 			const runSpectrum = (useWasm: boolean) => {
 				const spec = new VoiceSpectrum(channels.length, RATE, 257);
 				const bands = new Float64Array(spec.bandCount);

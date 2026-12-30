@@ -29,6 +29,7 @@ import {
 import { quietRanges, type SoundLevels } from './sound-levels';
 import {
 	isLonger,
+	isPace,
 	keptFrames,
 	narrowedPause,
 	PAUSE_PACE,
@@ -276,7 +277,7 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 		words: input.words,
 		quiet,
 		levels: input.levels,
-		topicSeconds: typeof input.pauseKeep === 'object' ? input.pauseKeep.topic : undefined
+		topicSeconds: isPace(input.pauseKeep) ? input.pauseKeep.topic : undefined
 	});
 	for (const [index, pause] of pauses.entries())
 		for (const { sourceItemId, start, end } of pause.parts)

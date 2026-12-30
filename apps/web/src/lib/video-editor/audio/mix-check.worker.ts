@@ -115,7 +115,7 @@ function respond(message: MixCheckWorkerResponse, transfer: Transferable[] = [])
 
 self.onmessage = async (event: MessageEvent<MixCheckWorkerRequest>) => {
 	const message = event.data;
-	if (!message || typeof message.requestId !== 'string') return;
+	if (!message?.requestId) return;
 	if (message.type === 'cancel') {
 		activeRequests.get(message.requestId)?.abort();
 		return;

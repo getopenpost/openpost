@@ -277,16 +277,18 @@ function rewriteCabacSliceHeader(
 	return out;
 }
 
+interface GopHeaders {
+	parsed: ParsedGopPacket[];
+	gopSps: SequenceParameters;
+	gopPps: PictureParameters;
+}
+
 /** Header-only pass over a closed GOP to build the exact source reference DAG and POCs. */
 function parseGopHeaders(
 	joiner: StreamJoiner,
 	input: number,
 	gopPackets: readonly CodedPacket[]
-): {
-	parsed: ParsedGopPacket[];
-	gopSps: SequenceParameters;
-	gopPps: PictureParameters;
-} {
+): GopHeaders {
 	if (gopPackets.length === 0) throw new StreamJoinError('Smart head has no packets.');
 	const joinInput = joiner.inputs[input]!;
 	const parsed: ParsedGopPacket[] = [];

@@ -138,11 +138,13 @@ export function clearClipLoudnessCache(): void {
 	enhancedVoiceCache.clear();
 }
 
+interface StereoPeaks {
+	leftPeak: number;
+	rightPeak: number;
+}
+
 /** Scan stereo peak magnitudes with WASM SIMD when available. */
-export function scanStereoPeaks(
-	left: Float32Array,
-	right: Float32Array
-): { leftPeak: number; rightPeak: number } {
+export function scanStereoPeaks(left: Float32Array, right: Float32Array): StereoPeaks {
 	const frames = Math.min(left.length, right.length);
 	if (frames === 0) return { leftPeak: 0, rightPeak: 0 };
 	const rt = getAudioKernel();
@@ -1262,12 +1264,17 @@ function canFastStartEntry(entry: MixEntry): boolean {
 	);
 }
 
+interface RangeStream {
+	streamEntry: MixEntry;
+	streamStartSample: number;
+}
+
 function buildStreamEntryForRange(
 	entry: MixEntry,
 	entryStartSample: number,
 	origTargetFrames: number,
 	rangeStartSample: number
-): { streamEntry: MixEntry; streamStartSample: number } {
+): RangeStream {
 	const skipSamples = rangeStartSample - entryStartSample;
 	if (skipSamples <= 0 || !canFastStartEntry(entry)) {
 		return { streamEntry: entry, streamStartSample: entryStartSample };

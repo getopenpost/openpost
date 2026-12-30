@@ -10,12 +10,12 @@ import { commandFailure, defineEditorCommand } from './types';
 /** Programs pad or trim the end of a file a little. More than this moves every word. */
 const LENGTH_SLACK_SECONDS = 0.5;
 
-const REFUSED: Record<Extract<MediaVersionResult, { ok: false }>['reason'], string> = {
+const REFUSED = {
 	unused: 'No clip on this timeline plays that recording.',
 	locked: 'A clip of that recording is on a locked track.',
 	'camera-group': 'That recording is in a camera group, which keeps its own files.',
 	silent: 'That recording has no sound to replace.'
-};
+} satisfies Record<Extract<MediaVersionResult, { ok: false }>['reason'], string>;
 
 export const useMediaVersionCommand = defineEditorCommand({
 	id: 'media.useVersion',

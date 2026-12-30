@@ -191,7 +191,7 @@ class AssemblyTrackPlanner {
 					: null;
 		if (!map) return;
 		const span: OccupiedSpan = { from, end: from + durationInFrames };
-		let bucket = map.get(trackId);
+		const bucket = map.get(trackId);
 		if (!bucket) {
 			map.set(trackId, { spans: [span], maxDur: durationInFrames });
 			return;

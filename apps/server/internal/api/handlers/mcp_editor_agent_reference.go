@@ -359,28 +359,8 @@ func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragen
 		return nil, &mcpError{Code: -32602, Message: "editor_kind must be video or image"}
 	}
 	entryKind, _ := args["kind"].(string)
-	offset, limit, query := editorReferencePage(args)
 	if entryKind == "command" {
-		if session, _ := args["session_id"].(string); session == "" {
-			return nil, &mcpError{Code: -32602, Message: "kind command needs an open editor: it lists the commands it can run"}
-		}
-		request := map[string]any{
-			"workspace_id": workspaceID, "session_id": args["session_id"], "query": query, "offset": offset, "limit": limit,
-		}
-		if detail, ok := args["detail"]; ok {
-			request["detail"] = detail
-		} else if fromOpenPostCLI(ctx) {
-			// It turns the schemas into flags.
-			request["detail"] = "full"
-		}
-		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "editor_commands", request)
-		if rpcErr != nil || fromOpenPostCLI(ctx) {
-			return reply, rpcErr
-		}
-		if detail, _ := request["detail"].(string); detail == "full" {
-			return compactEditorCommandsReply(reply), nil
-		}
-		return reply, nil
+		return h.editorCommandsReference(ctx, relay, workspaceID, userID, args)
 	}
 	var openKinds []string
 	if editorKind == "" {
@@ -389,29 +369,37 @@ func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragen
 			editorKind = openKinds[0]
 		}
 	}
-	if editorKind == "" && entryKind == "" && query == "" && offset == 0 {
-		if openKinds == nil {
-			openKinds = []string{}
+	if offset, _, query := editorReferencePage(args); entryKind == "" && query == "" && offset == 0 {
+		if editorKind == "" {
+			return editorReferenceChoices(openKinds), nil
 		}
-		return editorAgentToolResult(map[string]any{
-			"editor_kinds":      []string{"video", "image"},
-			"open_editor_kinds": openKinds,
-			"message":           "Pass editor_kind \"video\" or \"image\" to read that editor's reference.",
-			"commands":          "Editor commands (the main editing surface) are listed with kind command.",
-		}), nil
+		if editorKind == "image" && !fromOpenPostCLI(ctx) {
+			return imageEditorStart(), nil
+		}
 	}
-	if editorKind == "image" && entryKind == "" && query == "" && offset == 0 && !fromOpenPostCLI(ctx) {
-		return imageEditorStart(), nil
+	return h.searchEditorReference(ctx, relay, workspaceID, userID, args, editorKind, openKinds)
+}
+
+// editorReferenceChoices tells which editors there are when nothing says which one is meant.
+func editorReferenceChoices(openKinds []string) map[string]any {
+	if openKinds == nil {
+		openKinds = []string{}
 	}
-	var matches []map[string]any
+	return editorAgentToolResult(map[string]any{
+		"editor_kinds":      []string{"video", "image"},
+		"open_editor_kinds": openKinds,
+		"message":           "Pass editor_kind \"video\" or \"image\" to read that editor's reference.",
+		"commands":          "Editor commands (the main editing surface) are listed with kind command.",
+	})
+}
+
+// searchEditorReference lists the entries that match, of one editor or of both.
+func (h *MCPHandler) searchEditorReference(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any, editorKind string, openKinds []string) (any, *mcpError) {
+	entryKind, _ := args["kind"].(string)
+	offset, limit, query := editorReferencePage(args)
+	matches := editorReferenceMatches(editorKind, entryKind, query)
 	if editorKind == "" {
 		matches = editorReferenceMatchesAnyKind(entryKind, query)
-	} else {
-		matches = editorReferenceMatches(editorKind, entryKind, query)
-	}
-	counts := map[string]int{}
-	for _, entry := range matches {
-		counts[entry["kind"].(string)]++
 	}
 	// Agents call commands actions too, because the edit tools take both.
 	if len(matches) == 0 && query != "" && entryKind == "action" {
@@ -421,20 +409,54 @@ func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragen
 			return h.editorAgentReference(ctx, relay, workspaceID, userID, commands)
 		}
 	}
+	result := editorReferencePageResult(matches, offset, limit)
+	result["editor_kind"], result["kind"], result["query"] = editorKind, entryKind, query
+	if editorKind == "" {
+		result["editor_kinds"] = []string{"video", "image"}
+		result["open_editor_kinds"] = openKinds
+	}
+	return editorAgentToolResult(result), nil
+}
+
+// editorReferencePageResult is one page of the matching reference entries.
+func editorReferencePageResult(matches []map[string]any, offset, limit int) map[string]any {
+	counts := map[string]int{}
+	for _, entry := range matches {
+		counts[entry["kind"].(string)]++
+	}
 	end := min(offset+limit, len(matches))
 	page := []map[string]any{}
 	if offset < len(matches) {
 		page = matches[offset:end]
 	}
-	result := map[string]any{
-		"editor_kind": editorKind, "kind": entryKind, "query": query,
+	return map[string]any{
 		"total": len(matches), "counts": counts, "offset": offset, "has_more": end < len(matches),
-		"entries": page,
+		"entries":  page,
+		"commands": "Editor commands (the main editing surface) are listed with kind command.",
 	}
-	if editorKind == "" {
-		result["editor_kinds"] = []string{"video", "image"}
-		result["open_editor_kinds"] = openKinds
+}
+
+// editorCommandsReference asks the open editor for the commands it can run.
+func (h *MCPHandler) editorCommandsReference(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
+	if session, _ := args["session_id"].(string); session == "" {
+		return nil, &mcpError{Code: -32602, Message: "kind command needs an open editor: it lists the commands it can run"}
 	}
-	result["commands"] = "Editor commands (the main editing surface) are listed with kind command."
-	return editorAgentToolResult(result), nil
+	offset, limit, query := editorReferencePage(args)
+	request := map[string]any{
+		"workspace_id": workspaceID, "session_id": args["session_id"], "query": query, "offset": offset, "limit": limit,
+	}
+	if detail, ok := args["detail"]; ok {
+		request["detail"] = detail
+	} else if fromOpenPostCLI(ctx) {
+		// It turns the schemas into flags.
+		request["detail"] = "full"
+	}
+	reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "editor_commands", request)
+	if rpcErr != nil || fromOpenPostCLI(ctx) {
+		return reply, rpcErr
+	}
+	if detail, _ := request["detail"].(string); detail == "full" {
+		return compactEditorCommandsReply(reply), nil
+	}
+	return reply, nil
 }

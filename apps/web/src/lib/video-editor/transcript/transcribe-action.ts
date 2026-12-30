@@ -27,8 +27,7 @@ import {
 } from './clip-caption-cues';
 import { type TranscriptWord } from './cues';
 import { wordsInSourceWindow } from './source-transcript-model';
-import { BrowserTranscriber } from './engine/transcriber';
-import type { TranscribeOptions } from '@openpost/editor-shared/transcript';
+import { BrowserTranscriber, type EngineTranscribeOptions } from './engine/transcriber';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
 
@@ -112,7 +111,7 @@ function sourceStillMatches(
 /** Transcribe an explicit source window without requiring a timeline item. */
 export async function transcribeSource(
 	file: File,
-	options: TranscribeOptions = {}
+	options: EngineTranscribeOptions = {}
 ): Promise<TranscriptWord[]> {
 	const transcriber = new BrowserTranscriber();
 	const segments = await transcriber.transcribe(file, options).collect();

@@ -91,24 +91,29 @@ describe('splitTimelineItem', () => {
 	});
 
 	it('plays the entrance of a title once, and its exit once', () => {
+		const motion = {
+			unit: 'word',
+			durationFrames: 10,
+			staggerFrames: 2,
+			intensity: 1,
+			order: 'forward',
+			easing: 'ease-out',
+			seed: 0
+		} as const;
 		const title: TimelineItem = {
 			...clip,
 			type: 'text',
 			text: 'Title',
 			textMotion: {
 				in: {
-					presetId: 'fade-up',
-					unit: 'word',
-					durationFrames: 10,
-					staggerFrames: 2
+					...motion,
+					presetId: 'fade-up'
 				},
 				out: {
-					presetId: 'fade-down',
-					unit: 'word',
-					durationFrames: 10,
-					staggerFrames: 2
+					...motion,
+					presetId: 'fade-down'
 				}
-			} as TimelineItem['textMotion']
+			}
 		};
 		const { left, right } = splitTimelineItem(title, 50, 30)!;
 		expect(left.textMotion).toEqual({ in: title.textMotion!.in });

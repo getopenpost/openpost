@@ -204,6 +204,7 @@ export class ParakeetGreedyDecoder<TTensor extends DisposableTensor> {
 				});
 				steps += 1;
 
+				// SAFETY: The decoder's `outputs` tensor is float32 by the model's signature.
 				const logits = out.outputs.data as Float32Array;
 				const token = argmaxRange(logits, 0, vocabSize);
 				const step = argmaxRange(logits, vocabSize, logits.length) - vocabSize;

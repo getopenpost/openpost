@@ -32,6 +32,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { applyMixEntryGain, masterBusGain, planNestedMixdown } from '../media/render-plan';
+import { createBlankProject } from '../project/defaults';
 import type { Project, TimelineItem, TimelineTrack } from '../project/types';
 import type { MixEntry } from '../media/render-plan';
 
@@ -529,16 +530,11 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 			solo: false,
 			volume: 1
 		};
+		const blank = createBlankProject('Mix Test');
 		return {
+			...blank,
 			id: 'proj-mix-test',
-			metadata: {
-				name: 'Mix Test',
-				fps: 30,
-				width: 1920,
-				height: 1080,
-				createdAt: 0,
-				updatedAt: 0
-			},
+			metadata: { ...blank.metadata, fps: 30 },
 			timeline: {
 				tracks: [track],
 				items,
@@ -546,7 +542,7 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 				compositions: [],
 				masterVolumeDb
 			}
-		} as unknown as Project;
+		};
 	}
 
 	it(

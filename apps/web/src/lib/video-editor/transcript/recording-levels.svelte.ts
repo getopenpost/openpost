@@ -38,17 +38,39 @@ export function levelsPending(mediaId: string): boolean {
 
 const STORE = 'recording-levels';
 
+/** Where a recording is measured, and where its levels are kept. */
+interface LevelsSource {
+	measure: (media: MediaMetadata) => ReturnType<typeof measureAudioLevels>;
+	read: typeof readOpfsBlob;
+	write: typeof writeOpfsBlob;
+	remove: typeof removeOpfsEntry;
+}
+
+const browser: LevelsSource = {
+	measure: async (media) => measureAudioLevels(await resolveMediaBlob(media)),
+	read: readOpfsBlob,
+	write: writeOpfsBlob,
+	remove: removeOpfsEntry
+};
+
 /** Seconds per level, then the levels, of the file as it is now. */
-async function storedLevels(media: MediaMetadata): Promise<SoundLevels | null> {
-	const blob = await readOpfsBlob(STORE, media.id, mediaMeasurementFingerprint(media));
+async function storedLevels(
+	media: MediaMetadata,
+	source: LevelsSource
+): Promise<SoundLevels | null> {
+	const blob = await source.read(STORE, media.id, mediaMeasurementFingerprint(media));
 	if (!blob || blob.size < 12 || blob.size % 4 !== 0) return null;
 	const [step] = new Float64Array(await blob.slice(0, 8).arrayBuffer());
 	return step! > 0 ? soundLevels(new Float32Array(await blob.slice(8).arrayBuffer()), step!) : null;
 }
 
-async function storeLevels(media: MediaMetadata, levels: Float32Array, step: number) {
-	await removeOpfsEntry(STORE, media.id);
-	await writeOpfsBlob(
+async function storeLevels(
+	media: MediaMetadata,
+	{ levels, step }: Awaited<ReturnType<LevelsSource['measure']>>,
+	source: LevelsSource
+) {
+	await source.remove(STORE, media.id);
+	await source.write(
 		STORE,
 		media.id,
 		mediaMeasurementFingerprint(media),
@@ -57,7 +79,10 @@ async function storeLevels(media: MediaMetadata, levels: Float32Array, step: num
 }
 
 /** Measure the recordings that have no levels yet. Concurrent callers share one decode. */
-export async function loadRecordingLevels(mediaIds: Iterable<string>): Promise<void> {
+export async function loadRecordingLevels(
+	mediaIds: Iterable<string>,
+	source: LevelsSource = browser
+): Promise<void> {
 	await Promise.all(
 		[...new Set(mediaIds)].map((mediaId) => {
 			const media = mediaPool.get(mediaId);
@@ -67,12 +92,12 @@ export async function loadRecordingLevels(mediaIds: Iterable<string>): Promise<v
 			const job = (async () => {
 				let levels: SoundLevels | null = null;
 				try {
-					levels = await storedLevels(media).catch(() => null);
+					levels = await storedLevels(media, source).catch(() => null);
 					if (!levels) {
-						const heard = await measureAudioLevels(await resolveMediaBlob(media));
+						const heard = await source.measure(media);
 						levels = soundLevels(heard.levels, heard.step);
 						// Without storage the next session measures again.
-						void storeLevels(media, heard.levels, heard.step).catch(() => undefined);
+						void storeLevels(media, heard, source).catch(() => undefined);
 					}
 				} catch (error) {
 					if (isAbortError(error)) return;

@@ -1,19 +1,10 @@
 import type { EngineTranscriptWord } from '@openpost/editor-shared/transcript';
-import {
-	ParakeetGreedyDecoder,
-	type DisposableTensor,
-	type ParakeetVocab
-} from '../lib/parakeet-decode';
+import { ParakeetGreedyDecoder, type ParakeetVocab } from '../lib/parakeet-decode';
 
 type OrtWasmModule = typeof import('onnxruntime-web/wasm');
 
-interface OrtWasmSessionLike {
-	run(
-		feeds: Record<string, DisposableTensor>,
-		fetches?: readonly string[]
-	): Promise<Record<string, DisposableTensor>>;
-	release(): Promise<void>;
-}
+type OrtTensor = InstanceType<OrtWasmModule['Tensor']>;
+type OrtSession = Awaited<ReturnType<OrtWasmModule['InferenceSession']['create']>>;
 
 /** Request only the tensors greedy TDT decoding reads, skipping TopK/LogSumExp subgraphs. */
 const DECODER_FETCHES = ['outputs', 'output_states_1', 'output_states_2'] as const;
@@ -44,8 +35,8 @@ type WorkerResponse =
 	| { type: 'error'; id?: number; message: string };
 
 let ortPromise: Promise<OrtWasmModule> | null = null;
-let session: OrtWasmSessionLike | null = null;
-let greedy: ParakeetGreedyDecoder<DisposableTensor> | null = null;
+let session: OrtSession | null = null;
+let greedy: ParakeetGreedyDecoder<OrtTensor> | null = null;
 let vocab: ParakeetVocab | null = null;
 
 function getOrt(wasmUrl?: string): Promise<OrtWasmModule> {
@@ -74,20 +65,16 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 				blankIdx: msg.blankIdx
 			};
 			if (!session) {
-				// SAFETY: ORT InferenceSession supports 2-arg run(feeds, fetches) at runtime.
-				session = (await ort.InferenceSession.create(new Uint8Array(msg.decoderBytes), {
+				session = await ort.InferenceSession.create(new Uint8Array(msg.decoderBytes), {
 					executionProviders: ['wasm'],
 					graphOptimizationLevel: 'all'
-				})) as unknown as OrtWasmSessionLike;
-				greedy = new ParakeetGreedyDecoder<DisposableTensor>({
+				});
+				greedy = new ParakeetGreedyDecoder<OrtTensor>({
 					createFloat32(data, dims) {
-						// SAFETY: ORT Tensor matches DisposableTensor contract at runtime.
-						return new ort.Tensor('float32', data, dims) as unknown as DisposableTensor;
+						return new ort.Tensor('float32', data, dims);
 					},
 					createInt32(data, dims) {
-						// SAFETY: ORT Tensor accepts Int32Array + dims at runtime; narrow local .d.ts omits 'int32'.
-						const tensor: unknown = Reflect.construct(ort.Tensor, ['int32', data, dims]);
-						return tensor as DisposableTensor;
+						return new ort.Tensor('int32', data, dims);
 					},
 					async runStep(feeds) {
 						if (!session) throw new Error('Decoder session is not ready');

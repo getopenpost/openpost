@@ -3,7 +3,11 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { mediaPool } from '../media/pool.svelte';
 import { createDefaultTracks } from '../project/defaults';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import type { SourceTranscript, SourceTranscriptStorage } from '../workspace-fs/source-transcripts';
+import type {
+	SaveSourceTranscriptInput,
+	SourceTranscript,
+	SourceTranscriptStorage
+} from '../workspace-fs/source-transcripts';
 import { normalizeTranscriptWords } from './source-transcript-model';
 import {
 	canTranscribeMedia,
@@ -12,6 +16,37 @@ import {
 	TranscriptionService,
 	type TranscriptionServiceDependencies
 } from './transcription-service.svelte';
+
+const recording = (id: string, duration: number): MediaMetadata => ({
+	id,
+	storageType: 'handle',
+	fileName: `${id}.mp4`,
+	fileSize: 999,
+	mimeType: 'video/mp4',
+	duration,
+	width: 1920,
+	height: 1080,
+	fps: 30,
+	codec: 'avc',
+	bitrate: 0,
+	tags: []
+});
+
+/** What the store keeps of a saved transcript. */
+const savedTranscript = (input: SaveSourceTranscriptInput): SourceTranscript => ({
+	schemaVersion: 1,
+	mediaId: input.media.id,
+	sourceFileSize: input.media.fileSize,
+	model: input.selection.model,
+	language: input.selection.language,
+	quantization: input.selection.quantization,
+	resolvedModel: input.resolvedModel,
+	words: input.words,
+	coveredRanges: input.coveredRanges,
+	speechRanges: input.speechRanges,
+	createdAt: input.createdAt ?? 1_700_000_000_000,
+	updatedAt: 1_700_000_000_000
+});
 
 describe('source transcription eligibility', () => {
 	it('accepts audio and video whose audio facts are unknown or supported', () => {
@@ -45,14 +80,7 @@ describe('source transcription eligibility', () => {
 });
 
 describe('a recording cut into many pieces', () => {
-	const media = {
-		id: 'talk',
-		fileName: 'talk.mp4',
-		mimeType: 'video/mp4',
-		fileSize: 1,
-		duration: 600,
-		tags: []
-	} as unknown as MediaMetadata;
+	const media = recording('talk', 600);
 	const pieces = Array.from({ length: 30 }, (_, index) => ({
 		id: `piece-${index}`,
 		type: 'video' as const,
@@ -93,8 +121,7 @@ describe('a recording cut into many pieces', () => {
 			resolveSource: async () => new Blob(['sound']),
 			transcribe,
 			getSourceTranscript: async () => stored,
-			saveSourceTranscript: async (input) =>
-				(stored = { ...input, mediaId: 'talk' } as unknown as SourceTranscript),
+			saveSourceTranscript: async (input) => (stored = savedTranscript(input)),
 			deleteSourceTranscript: async () => {},
 			getStorage: () => storage,
 			getCanvas: () => ({ width: 1920, height: 1080 }),
@@ -151,23 +178,10 @@ it('leaves out what a speech model writes for a sound it cannot spell', () => {
 it('times words from the quiet and the sounds heard while decoding, without a second pass', async () => {
 	const storage: SourceTranscriptStorage = { kind: 'local', root: null };
 	let stored: SourceTranscript | null = null;
-	const media = {
-		id: 'streamed-quiet',
-		fileName: 'streamed.mp4',
-		mimeType: 'video/mp4',
-		fileSize: 123,
-		duration: 12,
-		tags: []
-	} as unknown as MediaMetadata;
-	const transcribe = vi.fn(async (_file: File, opts: Record<string, unknown>) => {
-		const onQuiet = opts.onQuietRanges as
-			| ((
-					ranges: Array<{ start: number; end: number }>,
-					sounds: Array<{ start: number; end: number }>
-			  ) => void)
-			| undefined;
-		expect(onQuiet).toBeTypeOf('function');
-		onQuiet?.(
+	const media = recording('streamed-quiet', 12);
+	const transcribe: TranscriptionServiceDependencies['transcribe'] = async (_file, options) => {
+		expect(options.onQuietRanges).toBeTypeOf('function');
+		options.onQuietRanges?.(
 			[{ start: 2, end: 10 }],
 			[
 				{ start: 0.6, end: 1.1 },
@@ -179,14 +193,12 @@ it('times words from the quiet and the sounds heard while decoding, without a se
 			// Written into the rest before its sound.
 			{ text: 'mundo', startSeconds: 1.2, endSeconds: 1.36 }
 		];
-	});
+	};
 	const service = new TranscriptionService({
 		resolveSource: async () => new Blob(['audio']),
-		// SAFETY: Mock accepts extended options forwarded by TranscriptionService.
-		transcribe: transcribe as unknown as TranscriptionServiceDependencies['transcribe'],
+		transcribe,
 		getSourceTranscript: async () => stored,
-		saveSourceTranscript: async (input) =>
-			(stored = { ...input, mediaId: media.id } as unknown as SourceTranscript),
+		saveSourceTranscript: async (input) => (stored = savedTranscript(input)),
 		deleteSourceTranscript: async () => {},
 		getStorage: () => storage
 	});
@@ -212,14 +224,7 @@ it('times words from the quiet and the sounds heard while decoding, without a se
 });
 
 describe('long-recording checkpoint and resume', () => {
-	const longMedia = {
-		id: 'lecture',
-		fileName: 'lecture.mp4',
-		mimeType: 'video/mp4',
-		fileSize: 999,
-		duration: 3600,
-		tags: []
-	} as unknown as MediaMetadata;
+	const longMedia = recording('lecture', 3600);
 	const selection = {
 		model: 'parakeet-tdt-v3',
 		language: 'pt',
@@ -257,8 +262,7 @@ describe('long-recording checkpoint and resume', () => {
 				];
 			},
 			getSourceTranscript: async () => stored,
-			saveSourceTranscript: async (input) =>
-				(stored = { ...input, mediaId: 'lecture' } as unknown as SourceTranscript),
+			saveSourceTranscript: async (input) => (stored = savedTranscript(input)),
 			deleteSourceTranscript: async () => {},
 			getStorage: () => storage,
 			detectQuietRanges: async () => []
@@ -310,7 +314,7 @@ describe('long-recording checkpoint and resume', () => {
 			saveSourceTranscript: async (input) => {
 				if (input.signal?.aborted) throw new DOMException('Transcription cancelled', 'AbortError');
 				saves.push({ covered: input.coveredRanges ?? [], words: input.words.length });
-				return (stored = { ...input, mediaId: 'lecture' } as unknown as SourceTranscript);
+				return (stored = savedTranscript(input));
 			},
 			deleteSourceTranscript: async () => {},
 			getStorage: () => storage,

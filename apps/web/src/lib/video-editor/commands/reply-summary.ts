@@ -19,7 +19,7 @@ export function summarizeIds(
 		omitEmpty?: boolean;
 		inspectHint?: string;
 	}
-): Record<string, unknown> {
+) {
 	const maxFull = options.maxFull ?? 12;
 	if (ids.length === 0 && options.omitEmpty) return {};
 	if (ids.length <= maxFull) return { [options.listKey]: ids };
@@ -45,7 +45,7 @@ export function summarizeRecords<T>(
 		omitEmpty?: boolean;
 		inspectHint?: string;
 	}
-): Record<string, unknown> {
+) {
 	const maxFull = options.maxFull ?? 12;
 	if (items.length === 0 && options.omitEmpty) return {};
 	if (items.length <= maxFull) return { [options.listKey]: items };

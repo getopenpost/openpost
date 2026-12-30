@@ -390,9 +390,10 @@ it.each([
 ])('picks the best speech model for %s, with WebGPU %s', async (language, webgpu, model) => {
 	vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: webgpu ? {} : undefined });
 	const enqueue = vi.spyOn(transcriptionService, 'enqueue').mockResolvedValue({
-		transcript,
+		sourceItemId: 'talk',
+		subtitleItemId: null,
 		coverage: null
-	} as never);
+	});
 	await edit({ kind: 'speech.transcribe', args: { language } });
 	expect(enqueue.mock.calls.map(([, selection]) => selection.model)).toEqual([model]);
 	await edit({ kind: 'speech.transcribe', args: { language, model: 'whisper-small' } });

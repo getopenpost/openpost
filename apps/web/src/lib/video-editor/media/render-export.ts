@@ -575,22 +575,9 @@ export class TimelineFrameRenderer {
 			inTransition.add(transition.fromItemId);
 			inTransition.add(transition.toItemId);
 		}
-		const planned = new Map<
-			string,
-			{
-				key: string;
-				end: number;
-				clips?: TimelineItem[];
-				maxSequentialGapSeconds?: number;
-			}
-		>();
+		const planned = new Map<string, DecoderRun>();
 		for (const [key, items] of sharing) {
-			let run: {
-				key: string;
-				end: number;
-				clips?: TimelineItem[];
-				maxSequentialGapSeconds?: number;
-			} = { key, end: -Infinity };
+			let run: DecoderRun = { key, end: -Infinity };
 			for (const item of items.sort((left, right) => left.from - right.from)) {
 				if (item.from > run.end) run = { key, end: -Infinity };
 				const end = Math.max(item.from + item.durationInFrames, ends.get(item.id) ?? 0);
@@ -2300,6 +2287,13 @@ async function writeSegments(
 		}
 	}
 	return encoded;
+}
+
+interface DecoderRun {
+	key: string;
+	end: number;
+	clips?: TimelineItem[];
+	maxSequentialGapSeconds?: number;
 }
 
 interface VideoTrackWriter {

@@ -144,6 +144,11 @@ export function isEditable(video: ProbedVideoStream, description: Uint8Array): b
 	});
 }
 
+/** Whether the browser decodes pictures itself, which makes long mid-GOP cuts quick. */
+export function hasVideoDecoder(): boolean {
+	return typeof VideoDecoder !== 'undefined';
+}
+
 /** Whether mid-GOP cuts can decode an I/P ancestor chain into a fresh IDR (includes plain CABAC B-frame streams). */
 export function isSmartHeadSupported(description: Uint8Array): boolean {
 	const { sps, pps } = parseAvcC(description);
@@ -219,7 +224,7 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 	}
 	if (copyable.length === 0) return null;
 	// Check whether any stretch qualifies before loading WASM and probing the video encoder.
-	const hasVideoDecoder = typeof VideoDecoder !== 'undefined';
+	const browserDecodes = hasVideoDecoder();
 	const provisional = new Map<string, SpliceSource>();
 	for (const [index, { mediaId, video, description, nonRef }] of copyable.entries()) {
 		const canSmartHead = isSmartHeadSupported(description);
@@ -228,8 +233,8 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 			editable: isEditable(video, description),
 			canSmartHead,
 			maxSmartHeadDistance:
-				canSmartHead && hasVideoDecoder ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
-			smartHeadAnyFrame: canSmartHead && hasVideoDecoder,
+				canSmartHead && browserDecodes ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
+			smartHeadAnyFrame: canSmartHead && browserDecodes,
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts,
@@ -265,8 +270,8 @@ export async function prepareSplices(input: SpliceJobInput): Promise<SpliceJob |
 			editable: isEditable(video, description),
 			canSmartHead,
 			maxSmartHeadDistance:
-				canSmartHead && hasVideoDecoder ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
-			smartHeadAnyFrame: canSmartHead && hasVideoDecoder,
+				canSmartHead && browserDecodes ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
+			smartHeadAnyFrame: canSmartHead && browserDecodes,
 			times: video.packetTimes,
 			keyframes: video.keyframes,
 			closedCuts: video.closedCuts,

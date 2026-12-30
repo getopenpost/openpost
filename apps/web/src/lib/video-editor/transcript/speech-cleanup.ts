@@ -10,18 +10,20 @@ const HESITATIONS = ['ah', 'eh', 'hm', 'hmm', 'mhm', 'mm', 'mmm', 'uh', 'uhm', '
  * Hesitations as each language writes them. `um`, `em` and `er` are fillers in English and
  * ordinary words elsewhere: Portuguese `um` is "a", `em` is "in", and German `er` is "he".
  */
-const LANGUAGE_FILLERS: Readonly<Record<string, readonly string[]>> = {
-	en: ['em', 'er', 'erm', 'um'],
-	de: ['äh', 'ähm', 'öh', 'öhm'],
-	es: ['em', 'ehm'],
-	fr: ['euh', 'heu'],
-	it: ['ehm', 'uhm'],
-	nl: ['ehm', 'euh'],
-	pt: ['ahn', 'hã', 'hum', 'ãh'],
-	sv: ['äh', 'öh', 'öhm']
-};
+const LANGUAGE_FILLERS = new Map(
+	Object.entries({
+		en: ['em', 'er', 'erm', 'um'],
+		de: ['äh', 'ähm', 'öh', 'öhm'],
+		es: ['em', 'ehm'],
+		fr: ['euh', 'heu'],
+		it: ['ehm', 'uhm'],
+		nl: ['ehm', 'euh'],
+		pt: ['ahn', 'hã', 'hum', 'ãh'],
+		sv: ['äh', 'öh', 'öhm']
+	})
+);
 
-const SIMPLE_FILLERS = [...HESITATIONS, ...LANGUAGE_FILLERS.en!];
+const SIMPLE_FILLERS = [...HESITATIONS, ...LANGUAGE_FILLERS.get('en')!];
 
 /** Everyday English words that are not words in the other languages we transcribe. */
 const ENGLISH_WORDS = new Set(
@@ -50,7 +52,7 @@ export function fillerSettingsFor(
 	if (spoken === 'en') return settings;
 	return {
 		...settings,
-		fillerWords: [...HESITATIONS, ...(LANGUAGE_FILLERS[spoken ?? ''] ?? [])],
+		fillerWords: [...HESITATIONS, ...(LANGUAGE_FILLERS.get(spoken ?? '') ?? [])],
 		fillerPhrases: []
 	};
 }

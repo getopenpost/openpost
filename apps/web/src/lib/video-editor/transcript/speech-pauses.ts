@@ -356,12 +356,16 @@ export function narrowedPause(pause: SpeechPause, span: Interval): SpeechPause {
 	};
 }
 
+/** Whether pauses keep a length by their place instead of one length everywhere. */
+export function isPace(keep: number | PausePace | undefined): keep is PausePace {
+	return typeof keep === 'object';
+}
+
 /** Frames of a pause that stay, for one length everywhere or a pace. */
 export function keptFrames(pause: SpeechPause, keep: number | PausePace = PAUSE_PACE): number {
-	const seconds =
-		typeof keep === 'number'
-			? keep
-			: { ...keep, start: LEAD_IN_SECONDS, end: LEAD_OUT_SECONDS }[pause.place];
+	const seconds = isPace(keep)
+		? { ...keep, start: LEAD_IN_SECONDS, end: LEAD_OUT_SECONDS }[pause.place]
+		: keep;
 	return Math.round(Math.max(LEAST_KEPT_SECONDS, seconds) * pause.fps);
 }
 

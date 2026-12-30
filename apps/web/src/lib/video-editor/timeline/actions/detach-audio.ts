@@ -53,11 +53,13 @@ export function soundTrackFor(trackId: string, name: string, order: number): Tim
 export const nextTrackOrder = () =>
 	Math.max(-1, ...timelineStore.tracks.map((track) => track.order)) + 1;
 
+interface SeparatedSound {
+	video: TimelineItem;
+	audio: TimelineItem;
+}
+
 /** A video without its sound, and the clip that plays that sound on another track. */
-export function separatedSound(
-	item: TimelineItem,
-	trackId: string
-): { video: TimelineItem; audio: TimelineItem } {
+export function separatedSound(item: TimelineItem, trackId: string): SeparatedSound {
 	const linkedGroupId = item.linkedGroupId ?? crypto.randomUUID();
 	const originId = item.originId ?? item.id;
 	const source = snapshotTimelineState(item);

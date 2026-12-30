@@ -326,10 +326,8 @@ function serializeCanonical(value: unknown): string | undefined {
 	if (type === 'boolean') return value ? 'true' : 'false';
 	if (type !== 'object') return undefined;
 
-	const maybeToJSON = value as { toJSON?: unknown };
-	if (typeof maybeToJSON.toJSON === 'function') {
-		return serializeCanonical((maybeToJSON.toJSON as () => unknown)());
-	}
+	const { toJSON } = value as { toJSON?: unknown };
+	if (typeof toJSON === 'function') return serializeCanonical(toJSON.call(value));
 	if (Array.isArray(value)) {
 		const parts = new Array<string>(value.length);
 		for (let i = 0; i < value.length; i++) {

@@ -318,8 +318,8 @@ describe('Check mix on a voice', { timeout: 20_000 }, () => {
 		const check = await checkSequenceMix(project(item, 3), { speechItemIds: [item.id] });
 		expect(check.within_target).toBe(false);
 		const [command] = check.commands;
-		expect(command?.kind).toBe('audio.masterVolume');
-		const { volumeDb } = command!.args as { volumeDb: number };
+		if (command?.kind !== 'audio.masterVolume') throw new Error(`Got ${command?.kind}`);
+		const { volumeDb } = command.args;
 		expect(
 			await checkSequenceMix(project(item, volumeDb), { speechItemIds: [item.id] })
 		).toMatchObject({ within_target: true });

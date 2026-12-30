@@ -1078,6 +1078,33 @@ describe('environment guards and idle/dialog controller', () => {
 		expect(stats.projects[0]?.count).toBe(2);
 	});
 
+	it('keeps every piece of an export far larger than the RAM queue', async () => {
+		const { store } = makeMemoryStore({ maxPendingWriteBytes: 16_000 });
+		store.beginExportWriteBatch();
+		const saves: Array<Promise<boolean>> = [];
+		for (let index = 0; index < 40; index += 1) {
+			saves.push(
+				store.writeVideoSegment({
+					scope: 'local',
+					projectId: 'proj-long',
+					hash: `long-${index}`,
+					segment: makeEncodedSegment(index, index * 30, 30, 30, 500),
+					firstFrame: index * 30,
+					frameCount: 30,
+					fps: 30,
+					raw: true,
+					kind: 'encode',
+					runId: 'run-long'
+				})
+			);
+			expect(store.queuedWriteBytes).toBeLessThanOrEqual(16_000);
+			// Making the next piece takes longer than writing this one.
+			await new Promise((resolve) => setTimeout(resolve, 1));
+		}
+		store.endExportWriteBatch(0);
+		expect(await Promise.all(saves)).toEqual(saves.map(() => true));
+	});
+
 	it('preserves damage modes in stable pieces and caches already-joined damage segments without re-joining', async () => {
 		const project = makeProject([makeVideo('a', 0, 600)]);
 		const planned = planStableVideoSegments(

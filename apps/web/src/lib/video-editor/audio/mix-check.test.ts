@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { createFloat32WavBlob } from '../local-ai/audio';
 import {
 	analyzeMixBuffer,
@@ -24,6 +24,10 @@ import {
 	trackVolumeCommand
 } from '../commands/mix-check-commands';
 import { editorCommands } from '../commands/registry';
+import {
+	acquireTranscriptionWorker,
+	releaseTranscriptionWorker
+} from '../transcript/engine/lib/transcription-worker-pool';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
@@ -695,4 +699,28 @@ describe('stretch-cached checkSequenceMix parity and invalidation', () => {
 			expect(getCachedStretchMetrics('nonexistent-key')).toBeUndefined();
 		}
 	);
+});
+
+it('frees a speech model that only waits before it measures the mix', async () => {
+	const terminate = vi.fn();
+	vi.stubGlobal(
+		'Worker',
+		class {
+			terminate = terminate;
+		}
+	);
+	acquireTranscriptionWorker('parakeet');
+	releaseTranscriptionWorker('parakeet');
+	vi.unstubAllGlobals();
+	const empty: Project = {
+		id: 'empty',
+		name: '',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration: 0,
+		metadata: { width: 1920, height: 1080, fps: 30 }
+	};
+	await checkSequenceMix(empty);
+	expect(terminate).toHaveBeenCalledOnce();
 });

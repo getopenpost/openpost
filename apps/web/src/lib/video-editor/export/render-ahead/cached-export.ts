@@ -51,7 +51,7 @@ import {
 	pageFontFaces,
 	type TextFontFace
 } from '../../typography/text-fonts.svelte';
-import { StreamJoiner } from '../avc/stream-joiner';
+import { JOIN_NUMBERS, StreamJoiner } from '../avc/stream-joiner';
 import { defaultAudioCodecFor, isVideoContainer, type VideoContainer } from '../container-formats';
 import { estimateExportSeconds } from '../export-fixes';
 import { exportSpeedFactor } from '../export-speed';
@@ -87,6 +87,8 @@ export interface PreparedExportPieces {
 	segments: VideoSegment[];
 	workCosts: number[];
 	hashes: string[];
+	/** What `createJoinState` gets for each piece. */
+	joinNumbers: number[];
 	hardware: boolean;
 	fromMemory: boolean;
 	encoderConfigKey: string | undefined;
@@ -221,6 +223,7 @@ export async function prepareExportPiecePlan(
 		segments,
 		workCosts,
 		hashes,
+		joinNumbers: pieceJoinNumbers(hashes),
 		hardware,
 		fromMemory,
 		encoderConfigKey,
@@ -234,13 +237,32 @@ function segmentEndsWithKey(segment: EncodedVideoSegment): boolean {
 	return segment.packets.at(-1)?.type === 'key';
 }
 
+/** A number near `wanted` that gives other picture ids than the pieces before and after it. */
+function joinNumberBeside(wanted: number, before?: number, after?: number): number {
+	let number = wanted % JOIN_NUMBERS;
+	while (number === before || number === after) number = (number + 1) % JOIN_NUMBERS;
+	return number;
+}
+
+/**
+ * Numbers that follow from what a piece shows, not from its place. A stored piece keeps its number,
+ * so an edit that moves it must not make its new neighbours take the same one.
+ */
+function pieceJoinNumbers(hashes: readonly string[]): number[] {
+	const numbers: number[] = [];
+	for (const hash of hashes)
+		numbers.push(joinNumberBeside(Number.parseInt(hash.slice(-6), 16) || 0, numbers.at(-1)));
+	return numbers;
+}
+
 function finalizeSegmentForStream(
 	decoded: DecodedCachedVideoSegment,
 	segment: VideoSegment,
 	joiner: StreamJoiner | null,
 	join: readonly Uint8Array[] | undefined,
 	prevEndedWithKey: boolean,
-	prevJoinedIndex: number | undefined
+	prevJoinNumber: number | undefined,
+	joinNumber: number
 ): EncodedVideoSegment | null {
 	if (decoded.raw) {
 		if (!joiner || !join) return decoded.segment;
@@ -248,7 +270,7 @@ function finalizeSegmentForStream(
 			return null;
 		}
 		try {
-			return joinEncodedSegment(decoded.segment, joiner, join);
+			return joinEncodedSegment(decoded.segment, joiner, join, joinNumber);
 		} catch {
 			return null;
 		}
@@ -261,7 +283,7 @@ function finalizeSegmentForStream(
 		prevEndedWithKey &&
 		decoded.segment.packets[0]?.type === 'key' &&
 		decoded.joinedIndex !== undefined &&
-		decoded.joinedIndex === prevJoinedIndex
+		decoded.joinedIndex % JOIN_NUMBERS === prevJoinNumber
 	) {
 		return null;
 	}
@@ -320,7 +342,8 @@ export function createCachedSegmentEncoder(
 				encoderDescription: execution?.encoderDescription
 			});
 			const fps = job.project.metadata.fps;
-			const { segments, workCosts, hashes, joiner, join, encoderConfigKey, hardware } = plan;
+			const { segments, workCosts, hashes, joinNumbers, joiner, join, encoderConfigKey, hardware } =
+				plan;
 			const projectId = job.project.id;
 
 			// Check readiness without loading packet payloads into RAM up front.
@@ -368,7 +391,7 @@ export function createCachedSegmentEncoder(
 				missingSegments.push({
 					...segments[i]!,
 					index: missingSegments.length,
-					joinIndex: i
+					joinIndex: joinNumbers[i]!
 				});
 				missingCosts.push(workCosts[i]!);
 			}
@@ -397,7 +420,8 @@ export function createCachedSegmentEncoder(
 			const saveRendered = (
 				origIndex: number,
 				segment: VideoSegment,
-				encoded: EncodedVideoSegment
+				encoded: EncodedVideoSegment,
+				joinNumber: number
 			): void => {
 				const isRaw = isRawSegment(segment, encoded);
 				// Non-blocking save: bounded to 64 MiB pending in RAM inside the piece store and never
@@ -413,7 +437,7 @@ export function createCachedSegmentEncoder(
 						fps,
 						raw: isRaw,
 						kind: segment.splice && encoded.joined ? 'splice' : 'encode',
-						joinedIndex: isRaw ? undefined : origIndex,
+						joinedIndex: isRaw ? undefined : joinNumber,
 						encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
 						hardware,
 						runId
@@ -421,11 +445,17 @@ export function createCachedSegmentEncoder(
 					.catch(() => false);
 			};
 
+			let prevEndedWithKey = false;
+			let prevJoinNumber: number | undefined;
+			const joinNumberFor = (origIndex: number): number =>
+				joinNumberBeside(joinNumbers[origIndex]!, prevJoinNumber, joinNumbers[origIndex + 1]);
+
 			const encodeOneFallback = async (
 				origIndex: number,
 				segment: VideoSegment
 			): Promise<EncodedVideoSegment> => {
 				let singleFrames = 0;
+				const joinNumber = joinNumberFor(origIndex);
 				const fallbackSettings = execution?.workerSettings
 					? { ...execution.workerSettings(0), deferJoin: true }
 					: { ...activeSettings, deferJoin: true };
@@ -434,7 +464,7 @@ export function createCachedSegmentEncoder(
 					media,
 					settings: fallbackSettings,
 					planned: {
-						segments: [{ ...segment, index: 0, joinIndex: origIndex }],
+						segments: [{ ...segment, index: 0, joinIndex: joinNumber }],
 						workCosts: [workCosts[origIndex]!]
 					},
 					onTiming: execution?.onTiming,
@@ -451,9 +481,9 @@ export function createCachedSegmentEncoder(
 					options.openWorker
 				)) {
 					const remapped: EncodedVideoSegment = { ...raw, index: origIndex };
-					saveRendered(origIndex, segment, remapped);
+					saveRendered(origIndex, segment, remapped, joinNumber);
 					if (isRawSegment(segment, remapped) && joiner && join) {
-						return joinEncodedSegment(remapped, joiner, join);
+						return joinEncodedSegment(remapped, joiner, join, joinNumber);
 					}
 					return remapped;
 				}
@@ -509,8 +539,6 @@ export function createCachedSegmentEncoder(
 			}
 
 			let streamConfigKey: string | null = null;
-			let prevEndedWithKey = false;
-			let prevJoinedIndex: number | undefined;
 			// Keep up to 2 ready OPFS segment reads in flight ahead of the muxer so disk I/O overlaps
 			// with MP4 packet writing without buffering the entire video in RAM.
 			const READ_AHEAD_WINDOW = 2;
@@ -541,6 +569,20 @@ export function createCachedSegmentEncoder(
 					throwIfAborted(job.signal, 'Render cancelled');
 					const segment = segments[origIndex]!;
 					let yielded: EncodedVideoSegment | null = null;
+					const joinNumber = joinNumberFor(origIndex);
+					let usedJoinNumber = joinNumber;
+					/** The new piece as it goes into the stream, or null when its ids would repeat. */
+					const placeRendered = (rendered: EncodedVideoSegment): EncodedVideoSegment | null => {
+						const planned = joinNumbers[origIndex]!;
+						saveRendered(origIndex, segment, rendered, planned);
+						if (isRawSegment(segment, rendered))
+							return joiner && join
+								? joinEncodedSegment(rendered, joiner, join, joinNumber)
+								: rendered;
+						if (planned === prevJoinNumber && prevEndedWithKey) return null;
+						usedJoinNumber = planned;
+						return rendered;
+					};
 
 					if (readyFlags[origIndex]) {
 						const readPromise =
@@ -565,7 +607,8 @@ export function createCachedSegmentEncoder(
 								joiner,
 								join,
 								prevEndedWithKey,
-								prevJoinedIndex
+								prevJoinNumber,
+								joinNumber
 							);
 							if (candidate) {
 								const cfgKey = decoderConfigKey(candidate.decoderConfig);
@@ -574,14 +617,14 @@ export function createCachedSegmentEncoder(
 									cachedFramesDone += segment.frameCount;
 									options.onCachedFrames?.(segment.frameCount);
 									reportProgress();
-									prevJoinedIndex = decoded.raw ? origIndex : decoded.joinedIndex;
+									if (!decoded.raw && decoded.joinedIndex !== undefined)
+										usedJoinNumber = decoded.joinedIndex % JOIN_NUMBERS;
 								}
 							}
 						}
 						if (!yielded) {
 							// Damaged, evicted, or incompatible encoder setup: render fresh right now.
 							yielded = await encodeOneFallback(origIndex, segment);
-							prevJoinedIndex = origIndex;
 						}
 					} else if (claimedByOrigIndex.has(origIndex)) {
 						const rawSeg = await claimedByOrigIndex.get(origIndex)!;
@@ -592,16 +635,11 @@ export function createCachedSegmentEncoder(
 								...rawSeg,
 								index: origIndex
 							};
-							saveRendered(origIndex, segment, remapped);
-							const isRaw = isRawSegment(segment, remapped);
-							yielded =
-								isRaw && joiner && join ? joinEncodedSegment(remapped, joiner, join) : remapped;
+							yielded = placeRendered(remapped);
 							missingFramesDone += segment.frameCount;
 							reportProgress();
-						} else {
-							yielded = await encodeOneFallback(origIndex, segment);
 						}
-						prevJoinedIndex = origIndex;
+						yielded ??= await encodeOneFallback(origIndex, segment);
 					} else {
 						const expectedOrig = missingOrigIndices[nextMissingCursor];
 						if (!nextMissingPromise || expectedOrig !== origIndex) {
@@ -617,10 +655,7 @@ export function createCachedSegmentEncoder(
 							...step.value,
 							index: origIndex
 						};
-						saveRendered(origIndex, segment, rawSeg);
-						const isRaw = isRawSegment(segment, rawSeg);
-						yielded = isRaw && joiner && join ? joinEncodedSegment(rawSeg, joiner, join) : rawSeg;
-						prevJoinedIndex = origIndex;
+						yielded = placeRendered(rawSeg) ?? (await encodeOneFallback(origIndex, segment));
 					}
 
 					const config = decoderConfigKey(yielded.decoderConfig);
@@ -630,6 +665,7 @@ export function createCachedSegmentEncoder(
 						throw new Error('WORKER_RUNTIME_ERROR:encoder-settings-differ');
 					}
 					prevEndedWithKey = segmentEndsWithKey(yielded);
+					prevJoinNumber = usedJoinNumber;
 					yield yielded;
 				}
 			} finally {

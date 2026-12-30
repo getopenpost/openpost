@@ -2233,11 +2233,12 @@ export class TimelineSegmentRenderer {
 export function joinEncodedSegment(
 	segment: EncodedVideoSegment,
 	joiner: StreamJoiner,
-	join: readonly Uint8Array[]
+	join: readonly Uint8Array[],
+	joinNumber = segment.index
 ): EncodedVideoSegment {
 	if (!sameBytes(descriptionBytes(segment.decoderConfig), join[ENCODER_INPUT]!))
 		throw new Error(`${SPLICE_FAILED}encoder-settings-differ`);
-	const state = createJoinState(segment.index);
+	const state = createJoinState(joinNumber);
 	try {
 		return {
 			...segment,

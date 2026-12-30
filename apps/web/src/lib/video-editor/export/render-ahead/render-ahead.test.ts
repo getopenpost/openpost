@@ -19,7 +19,7 @@ import {
 	estimateRemainingExportSeconds,
 	prepareExportPiecePlan
 } from './cached-export';
-import { StreamJoiner } from '../avc/stream-joiner';
+import { createJoinState, StreamJoiner } from '../avc/stream-joiner';
 import { partialEncoderDescription } from '../avc/partial-encoder';
 import { joinedDecoderConfig } from '../../media/splice-job';
 
@@ -1204,6 +1204,91 @@ describe('environment guards and idle/dialog controller', () => {
 		expect(workerCalls).toBe(1);
 		expect(secondRun).toHaveLength(1);
 		expect(secondRun[0]?.packets).toHaveLength(1);
+	});
+
+	it('reuses the pieces after an edit that adds one before them, and never repeats a picture id', async () => {
+		const desc = partialEncoderDescription(1920, 1080);
+		const join = [desc, desc];
+		const joinedConfig = joinedDecoderConfig(new StreamJoiner(join));
+		const { store } = makeMemoryStore();
+		let rendered = 0;
+		const encoder = createCachedSegmentEncoder({
+			workspaceId: 'ws-shift',
+			quality: 'high',
+			store,
+			media: () => [],
+			limitsFor: () => ({ total: 1, encoding: 1 }),
+			openWorker: (_job, onEvent) => {
+				queueMicrotask(() => onEvent({ type: 'segment-ready' }));
+				return {
+					encode(segment) {
+						rendered += 1;
+						// The joiner has 128 picture ids to give to a piece.
+						const id = createJoinState(segment.joinIndex).segment % 128;
+						queueMicrotask(() =>
+							onEvent({
+								type: 'segment-encoded',
+								segment: {
+									index: segment.index,
+									encodedFrames: 2,
+									joined: true,
+									decoderConfig: joinedConfig,
+									packets: [
+										{
+											data: new Uint8Array(new ArrayBuffer(32)).fill(id),
+											type: 'key',
+											timestamp: segment.firstFrame / 30,
+											duration: 1 / 30
+										}
+									]
+								}
+							})
+						);
+					},
+					terminate() {}
+				};
+			}
+		});
+		const exportClips = async (sources: number[]) => {
+			const clips = sources.map((source, i) => makeVideo(`c${source}`, i * 60, 60, source));
+			const ids: number[] = [];
+			for await (const piece of encoder({
+				project: makeProject(clips),
+				settings: {
+					format: 'mp4',
+					codec: 'avc',
+					bitrate: 4_000_000,
+					width: 1920,
+					height: 1080,
+					startFrame: 0,
+					burnSubtitles: true,
+					quality: 'high',
+					join,
+					partialInput: 1,
+					hardwareEncode: false
+				},
+				pieces: clips.map((clip) => ({
+					firstFrame: clip.from,
+					frameCount: 60,
+					damage: 'static' as const
+				})),
+				totalFrames: clips.length * 60,
+				onProgress: () => undefined
+			}))
+				ids.push(piece.packets[0]!.data[0]!);
+			await store.flush();
+			expect(ids.filter((id, i) => id === ids[i - 1])).toEqual([]);
+			return ids.length;
+		};
+
+		const sources = Array.from({ length: 200 }, (_, i) => 1_000 + i * 90);
+		expect(await exportClips(sources)).toBe(200);
+		expect(rendered).toBe(200);
+
+		rendered = 0;
+		expect(await exportClips([...sources.slice(0, 3), 90_000, ...sources.slice(3)])).toBe(201);
+		// The new piece, and at most one neighbour whose picture id it happened to take.
+		expect(rendered).toBeLessThanOrEqual(2);
 	});
 
 	it('separates hardware and software piece keys and clears only hardware pieces on runtime failure', async () => {

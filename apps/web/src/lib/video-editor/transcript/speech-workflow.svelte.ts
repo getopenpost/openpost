@@ -13,6 +13,7 @@ import { analyzeAudioBlob } from '@openpost/editor-shared/audio';
 import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
+import { editorSettings } from '../settings/editor-settings.svelte';
 import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { mediaPool } from '../media/pool.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
@@ -31,6 +32,7 @@ import {
 import { buildCuesFromWords } from './cues';
 import { keepPiecesSelected } from './keep-pieces-selected';
 import { formatSrt, formatVtt, type CaptionFileFormat } from './srt';
+import { levelsPending, loadRecordingLevels, recordingLevels } from './recording-levels.svelte';
 import { recordingAnalysisItemIds } from './recording-review';
 import {
 	cleanupCuts,
@@ -38,6 +40,7 @@ import {
 	speechCleanupCandidates,
 	type CleanupPauseMethod,
 	type CleanupSensitivity,
+	type PauseKeep,
 	type SpeechCleanupCandidate,
 	type SpeechCleanupCandidates
 } from './speech-cleanup-candidates';
@@ -47,7 +50,10 @@ import {
 	keepCaptionWordsAsTranscript,
 	loadTimelineTranscripts,
 	timelineTranscript,
-	transcriptCuts,
+	quietCuts,
+	removeTranscriptWords,
+	transcriptCutSeconds,
+	spokenRanges,
 	transcriptWordsByMedia,
 	type TranscriptSourceWord
 } from './timeline-transcript.svelte';
@@ -61,6 +67,9 @@ import {
 	transcriptionService,
 	type TranscriptionJobView
 } from './transcription-service.svelte';
+import { outerCuts, type PausePart } from './speech-pauses';
+import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
+import type { TranscriptCuts } from './transcript-edit-model';
 import {
 	transcriptJoins,
 	transcriptLines,
@@ -252,7 +261,11 @@ export async function transcribeSpeech(options: {
 		} else if (isAbortError(result.reason)) aborted = true;
 		else failure ??= result;
 	}
-	if (transcribed > 0) editorSession.scheduleAutosave();
+	if (transcribed > 0) {
+		editorSession.scheduleAutosave();
+		// Cleaning up usually comes next and needs them.
+		void loadRecordingLevels(ids.map(mediaIdOf));
+	}
 	if (transcribed === 0 && failure)
 		return {
 			ok: false,
@@ -268,6 +281,8 @@ export async function transcribeSpeech(options: {
 /** Quiet audio per media file and pause method, from a decode the panel or a command asked for. */
 let analyzedQuiet = $state.raw<Record<string, SourceRange[] | 'failed'>>({});
 const quietAnalyses = new Map<string, Promise<void>>();
+/** Cuts land on whole frames, so what they leave starts about here. */
+const TOUCHING_SECONDS = 0.1;
 const signalQuietCache = new WeakMap<object, { duration: number; ranges: SourceRange[] }>();
 
 const quietKey = (mediaId: string, method: CleanupPauseMethod) => `${method}:${mediaId}`;
@@ -307,14 +322,15 @@ export function pauseAnalysisFailed(
 	return false;
 }
 
-/** Measure quiet audio for media that has none yet. Concurrent callers share one decode. */
+/** Measure the sound of media that was not measured yet. Concurrent callers share one decode. */
 export async function analyzeQuietRanges(
 	mediaIds: Iterable<string>,
 	method: CleanupPauseMethod,
 	signal?: AbortSignal
 ): Promise<void> {
-	const pending: Promise<void>[] = [];
-	for (const mediaId of new Set(mediaIds)) {
+	const ids = new Set(mediaIds);
+	const pending: Promise<void>[] = [loadRecordingLevels(ids)];
+	for (const mediaId of ids) {
 		const key = quietKey(mediaId, method);
 		if (quietRangesFor(mediaId, method) || analyzedQuiet[key] === 'failed') continue;
 		let analysis = quietAnalyses.get(key);
@@ -326,7 +342,8 @@ export async function analyzeQuietRanges(
 					const ranges = await analyzeAudioBlob(await resolveMediaBlob(media), {
 						mode: method,
 						autoThresholds: true,
-						minSilenceMs: 400,
+						// Pauses found by loudness get exact ones from the levels of the recording.
+						minSilenceMs: method === 'signal' ? 400 : 100,
 						minAudioMs: 80,
 						paddingStartMs: 0,
 						paddingEndMs: 0,
@@ -398,7 +415,8 @@ let speechCleanupCache: {
 	clipIds: readonly string[];
 	sensitivity: CleanupSensitivity;
 	method: CleanupPauseMethod;
-	quietSnapshot: ReadonlyArray<readonly [string, readonly SourceRange[] | undefined]>;
+	soundSnapshot: readonly unknown[];
+	pauseKeep: PauseKeep | undefined;
 	result: SpeechCleanupCandidates;
 } | null = null;
 
@@ -407,16 +425,21 @@ export function speechCleanup(
 	words: readonly TranscriptSourceWord[],
 	clipIds: readonly string[],
 	sensitivity: CleanupSensitivity,
-	method: CleanupPauseMethod
+	method: CleanupPauseMethod,
+	pauseKeep?: PauseKeep
 ): SpeechCleanupCandidates {
 	const items = timelineStore.items;
 	const tracks = timelineStore.tracks;
 	const fps = timelineStore.fps;
 	const mediaIds = new Set<string>();
 	for (let i = 0; i < words.length; i += 1) mediaIds.add(words[i]!.mediaId);
-	const quietSnapshot = [...mediaIds].map(
-		(mediaId) => [mediaId, quietRangesFor(mediaId, method)] as const
-	);
+	const levels = (mediaId: string) => (method === 'signal' ? recordingLevels(mediaId) : undefined);
+	const soundSnapshot = [...mediaIds].flatMap((mediaId) => [
+		mediaId,
+		quietRangesFor(mediaId, method),
+		levels(mediaId),
+		levelsPending(mediaId)
+	]);
 	const itemsView = audioView(items);
 	if (
 		speechCleanupCache &&
@@ -427,11 +450,9 @@ export function speechCleanup(
 		speechCleanupCache.fps === fps &&
 		speechCleanupCache.sensitivity === sensitivity &&
 		speechCleanupCache.method === method &&
-		speechCleanupCache.quietSnapshot.length === quietSnapshot.length &&
-		speechCleanupCache.quietSnapshot.every(
-			([id, ranges], index) =>
-				id === quietSnapshot[index]![0] && ranges === quietSnapshot[index]![1]
-		) &&
+		speechCleanupCache.pauseKeep === pauseKeep &&
+		speechCleanupCache.soundSnapshot.length === soundSnapshot.length &&
+		speechCleanupCache.soundSnapshot.every((part, index) => part === soundSnapshot[index]) &&
 		sameAudioCleanupItems(speechCleanupCache.items, itemsView)
 	) {
 		return speechCleanupCache.result;
@@ -443,6 +464,9 @@ export function speechCleanup(
 		words,
 		clipIds,
 		quietRanges: (mediaId) => quietRangesFor(mediaId, method),
+		levels,
+		levelsPending: (mediaId) => method === 'signal' && levelsPending(mediaId),
+		pauseKeep,
 		language: (mediaId) => transcriptionService.storedTranscript(mediaId)?.language,
 		sensitivity
 	});
@@ -454,7 +478,8 @@ export function speechCleanup(
 		clipIds: [...clipIds],
 		sensitivity,
 		method,
-		quietSnapshot,
+		soundSnapshot,
+		pauseKeep,
 		result
 	};
 	return result;
@@ -465,30 +490,190 @@ export interface SpeechCutResult {
 	removedCount: number;
 }
 
+interface RecordingPart extends SourceRange {
+	mediaId?: string;
+}
+
+function sourceParts({ mediaId, parts }: SpeechCleanupCandidate): RecordingPart[] {
+	return parts.map(({ start, end }) => ({ start, end, mediaId }));
+}
+
+/** Whether any of both plays the same moment of a recording, or the one right beside it. */
+function meets(left: readonly RecordingPart[], right: readonly RecordingPart[]): boolean {
+	return left.some((one) =>
+		right.some(
+			(other) =>
+				one.mediaId === other.mediaId &&
+				one.start < other.end + TOUCHING_SECONDS &&
+				one.end > other.start - TOUCHING_SECONDS
+		)
+	);
+}
+
+function currentCleanup(keep: PauseKeep | undefined): SpeechCleanupCandidates {
+	const clips = speechScopeClipIds('timeline');
+	const { speechCleanupMethod: method } = editorSettings;
+	return speechCleanup(timelineTranscript(clips), clips, 'balanced', method, keep);
+}
+
+/** What clips play now, to find the same speech again after cuts. */
+export function playedParts(clipIds: readonly string[]): RecordingPart[] {
+	return clipIds.flatMap((id) => {
+		const clip = timelineStore.itemById.get(id);
+		const span = clip && getItemSourceSpanSeconds(clip, timelineStore.fps);
+		return span ? [{ ...span, mediaId: clip.mediaId }] : [];
+	});
+}
+
+const LISTED_PAUSES = 5;
+
+/** Pauses in those parts that are still longer than asked, for a reply that hides nothing. */
+export function longerPauses(keep: PauseKeep | undefined, played: readonly RecordingPart[]) {
+	const { pause, held } = currentCleanup(keep);
+	const mediaId = (part: PausePart) => timelineStore.itemById.get(part.sourceItemId)?.mediaId;
+	const long = [...pause.flatMap((candidate) => candidate.pause ?? []), ...held]
+		.filter((one) => {
+			const parts = one.parts.map((part) => ({ ...part, mediaId: mediaId(part) }));
+			return meets(parts, played);
+		})
+		.map((one) => ({ at: one.from / one.fps, seconds: (one.to - one.from) / one.fps }))
+		.sort((left, right) => right.seconds - left.seconds);
+	if (long.length === 0) return {};
+	return {
+		longer_pauses: {
+			count: long.length,
+			longest: Math.round(long[0]!.seconds * 100) / 100,
+			at: long.slice(0, LISTED_PAUSES).map(({ at }) => Math.round(at * 10) / 10),
+			why: 'A word is written there or another recording speaks, so nothing was cut.'
+		}
+	};
+}
+
+/** Playback seconds the cuts remove. */
+function secondsOf(cuts: TranscriptCuts): number {
+	return cleanupCutSeconds(
+		timelineStore.items,
+		timelineStore.fps,
+		Object.entries(cuts).flatMap(([sourceItemId, list]) =>
+			list.map((range) => ({ ...range, sourceItemId, kind: 'retake' as const }))
+		)
+	);
+}
+
+/** Whether the first and the last word of the cut are among those that go. */
+function outerWordsGoing(going: ReadonlySet<string>) {
+	const all = timelineTranscript(speechScopeClipIds('timeline')).filter((word) =>
+		recordingLevels(word.mediaId)
+	);
+	return {
+		start: !!all[0] && going.has(all[0].id),
+		end: !!all.at(-1) && going.has(all.at(-1)!.id)
+	};
+}
+
+/** When the first or the last words went, so does all beside them but a short lead. */
+function trimOuterQuiet(gone: { start: boolean; end: boolean }): number {
+	let seconds = 0;
+	for (const side of ['start', 'end'] as const) {
+		if (!gone[side]) continue;
+		const clips = speechScopeClipIds('timeline').flatMap(
+			(id) => timelineStore.itemById.get(id) ?? []
+		);
+		const cuts: TranscriptCuts = {};
+		for (const { sourceItemId, start, end } of outerCuts(
+			clips,
+			currentCleanup(undefined).heard,
+			side
+		))
+			(cuts[sourceItemId] ??= []).push({ start, end });
+		seconds += secondsOf(cuts);
+		removeTranscriptItemRanges(cuts);
+	}
+	return seconds;
+}
+
 /**
- * Cut every candidate, and any words named beside them, as one undoable edit. Pauses keep
- * `pauseKeepSeconds` of quiet; fillers, repeats and named words go entirely.
+ * Cut words, as one undoable edit. When the first or the last ones go, so does the quiet beside
+ * them, down to a short lead.
+ */
+export function removeSpeechWords(words: readonly TranscriptSourceWord[]): SpeechCutResult {
+	return execute('REMOVE_TRANSCRIPT_WORDS', () => {
+		const seconds = transcriptCutSeconds(words);
+		const outer = outerWordsGoing(new Set(words.map((word) => word.id)));
+		if (removeTranscriptWords(words).removedItemCount === 0)
+			return { removedSeconds: 0, removedCount: 0 };
+		return { removedSeconds: seconds + trimOuterQuiet(outer), removedCount: words.length };
+	});
+}
+
+/** What a cleanup cuts beside its candidates, and how. */
+export interface SpeechCleanupPlan {
+	/** Seconds of quiet that stay in a pause. */
+	pauseKeep?: PauseKeep;
+	/** Words that go too. */
+	words?: readonly TranscriptSourceWord[];
+	/** Pauses that stay as they are. */
+	leave?: readonly SpeechCleanupCandidate[];
+}
+
+/**
+ * Cut every candidate, and any words named beside them, as one undoable edit. Fillers, repeats and
+ * named words go entirely. Their cuts join pauses, so pauses are measured after them.
  */
 export function applySpeechCleanup(
 	candidates: readonly SpeechCleanupCandidate[],
-	pauseKeepSeconds?: number,
-	words: readonly TranscriptSourceWord[] = []
+	{ pauseKeep, words = [], leave = [] }: SpeechCleanupPlan = {}
 ): SpeechCutResult {
-	const cuts = cleanupCuts(candidates, pauseKeepSeconds);
-	if (words.length > 0)
-		for (const [sourceItemId, ranges] of Object.entries(transcriptCuts(words)))
-			cuts.push(...ranges.map((range) => ({ ...range, sourceItemId, kind: 'retake' as const })));
-	if (cuts.length === 0) return { removedSeconds: 0, removedCount: 0 };
-	const removedSeconds = cleanupCutSeconds(timelineStore.items, timelineStore.fps, cuts);
-	const ranges: Record<string, SourceRange[]> = {};
-	for (const cut of cuts)
-		(ranges[cut.sourceItemId] ??= []).push({ start: cut.start, end: cut.end });
-	const result = keepPiecesSelected(() =>
-		execute('CLEAN_UP_SPEECH', () => removeTranscriptItemRanges(ranges))
+	const spoken = candidates.filter((candidate) => !candidate.pause);
+	const pauses = candidates.filter((candidate) => candidate.pause);
+	const total: SpeechCutResult = { removedSeconds: 0, removedCount: 0 };
+	const cut = (ranges: TranscriptCuts) => {
+		const seconds = secondsOf(ranges);
+		const result = removeTranscriptItemRanges(ranges);
+		if (result.removedItemCount === 0) return false;
+		total.removedSeconds += seconds;
+		total.removedCount += result.removedRangeCount;
+		return true;
+	};
+	const ranges = (chosen: readonly SpeechCleanupCandidate[]) => {
+		const byClip: TranscriptCuts = {};
+		for (const { sourceItemId, start, end } of cleanupCuts(chosen, pauseKeep))
+			(byClip[sourceItemId] ??= []).push({ start, end });
+		return byClip;
+	};
+	return keepPiecesSelected(() =>
+		execute('CLEAN_UP_SPEECH', () => {
+			const going = ranges(spoken);
+			for (const [clip, more] of Object.entries(spokenRanges(words)))
+				(going[clip] ??= []).push(...more);
+			const goingIds = new Set([
+				...words.map((word) => word.id),
+				...spoken.flatMap((candidate) => candidate.wordIds)
+			]);
+			const spokenCuts = quietCuts(going, goingIds);
+			const removed = Object.entries(spokenCuts).flatMap(([id, list]) =>
+				list.map((range) => ({ ...range, mediaId: timelineStore.itemById.get(id)?.mediaId }))
+			);
+			const outer = outerWordsGoing(goingIds);
+			if (!cut(spokenCuts)) {
+				cut(ranges(pauses));
+				return total;
+			}
+			total.removedSeconds += trimOuterQuiet(outer);
+			if (pauses.length === 0 && pauseKeep === undefined) return total;
+			const chosen = [...pauses.flatMap(sourceParts), ...removed];
+			const left = leave.flatMap(sourceParts);
+			cut(
+				ranges(
+					currentCleanup(pauseKeep).pause.filter((pause) => {
+						const parts = sourceParts(pause);
+						return meets(parts, chosen) && !meets(parts, left);
+					})
+				)
+			);
+			return total;
+		})
 	);
-	return result.removedItemCount > 0
-		? { removedSeconds, removedCount: result.removedRangeCount }
-		: { removedSeconds: 0, removedCount: 0 };
 }
 
 function normalizedToken(text: string): string {

@@ -9,6 +9,8 @@ import { insertTime, type AddedPause } from '../timeline/insert-time';
 import type { SourceRange } from '../timeline/source-range';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { heardPause } from './heard-pause';
+import { recordingLevels } from './recording-levels.svelte';
+import { quietRanges } from './sound-levels';
 import { pausePoint, type PausePoint } from './pause-point';
 import { subtractSourceRanges, type TranscriptSourceWord } from './source-transcript-model';
 import {
@@ -84,11 +86,18 @@ export async function addPauses(choices: readonly PauseChoice[]): Promise<AddPau
 	const recordings = [...mediaWords.keys()].filter((id) => mediaPool.get(id)?.hasAudio !== false);
 	const method = editorSettings.speechCleanupMethod;
 	await analyzeQuietRanges(recordings, method);
+	// The same measure of quiet that shortening pauses uses, so both agree on a pause's length.
+	const measuredQuiet = new Map(
+		recordings.map((mediaId) => {
+			const levels = method === 'signal' ? recordingLevels(mediaId) : undefined;
+			return [mediaId, levels ? quietRanges(levels) : (quietRangesFor(mediaId, method) ?? [])];
+		})
+	);
 	const quiet = new Map<string, SourceRange[]>(
 		recordings.map((mediaId) => [
 			mediaId,
 			subtractSourceRanges(
-				quietRangesFor(mediaId, method) ?? [],
+				measuredQuiet.get(mediaId)!,
 				mediaWords.get(mediaId)!.map((word) => ({ start: word.startSeconds, end: word.endSeconds }))
 			)
 		])
@@ -100,7 +109,7 @@ export async function addPauses(choices: readonly PauseChoice[]): Promise<AddPau
 		.map(([frame, { point, choices }]) => {
 			const measured = heardPause({
 				clips: spoken,
-				quiet: (mediaId) => quietRangesFor(mediaId, method),
+				quiet: (mediaId) => measuredQuiet.get(mediaId),
 				frame,
 				fps
 			});

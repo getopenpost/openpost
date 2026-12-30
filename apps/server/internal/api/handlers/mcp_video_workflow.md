@@ -5,7 +5,7 @@ The video is open in the person's editor. The editor does the basic work: transc
 Names with a dot are `video_edit` commands, written out below. Send everything a step needs in one call: the actions run in order, slow ones included. Names with an underscore are tools; one that is not in your list runs through `query_operation` or `execute_operation`.
 
 1. **Start.** `editor_context` shows the project, its canvas, the files in its folder and the rules they saved. Find that same folder on your disk, usually the one you were started in: every file you make goes there.
-2. **Cut.** Import the footage, place it and `speech.transcribe` it, naming the language. Every word gets a number. `speech.suggestCleanup` shows sentences they said more than once: every take, which stays and why. The last complete one is usually right. One `speech.cleanup` then cuts all that is sure, pauses included, and the takes you name in `remove`. Read what is left with `transcript_inspect` and remove what does not belong. `joins` shows what is now said across each cut. Then run `timeline.check` and `speech.checkCuts`, which listens to the result and names words a cut damaged.
+2. **Cut.** Import the footage, place it and `speech.transcribe` it, naming the language. Every word gets a number. `speech.suggestCleanup` shows sentences they said more than once: every take, which stays and why. The last complete one is usually right. One `speech.cleanup` then cuts all that is sure, pauses included, and the takes you name in `remove`. Read what is left with `transcript_inspect` and remove what does not belong. `joins` shows what is now said across each cut. Then run `timeline.check` and `speech.checkCuts`, which listens to the result and gives a fix for each damaged cut.
 3. **Sound.** Enhance the voice, add a pause after an idea that needs a moment, then run `audio.checkMix` and send the fixes it returns. Ask them to look, stage `cut`. Graphics are timed to words, so this comes first.
 4. **Stills.** For each moment a picture explains better than a face, make one still. One line or one number is a card beside the person. A list, a chart or a comparison gets half the picture. It is a PNG with a transparent background, as large as the canvas, saved as `graphics/<name>.png`. Import them and place each on its words. Ask them to look, stage `storyboard`. A still is quick to change, an animation is not.
 5. **Animate.** Make each approved still move, for as long as its clip lasts: a video with a transparent background, same size and frame rate as the project, saved as `graphics/<name>.webm`. Import them and put each in its still's clip with `clip.replaceMedia`. Ask them to look, stage `final`.
@@ -22,7 +22,7 @@ media.importFolder {paths: ["webcam.mp4"]}
 timeline.place {overlap: "above", entries: [{media: "webcam.mp4", at: 0}, {media: "graphics/price.png", words: "40-52", track: "V2"}]}
 speech.transcribe {language: "pt"}
 speech.suggestCleanup {}
-speech.cleanup {remove: "20-24, 90-97", keep: "50-58", pauseKeepSeconds: 0.45}
+speech.cleanup {remove: "20-24, 90-97", keep: "50-58"}
 speech.removeWords {words: "20-24, 31"}
 speech.correctWords {words: "36-37", text: "twelve dollars"}
 timeline.check {}

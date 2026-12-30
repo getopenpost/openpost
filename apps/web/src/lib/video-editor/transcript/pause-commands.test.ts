@@ -1,0 +1,196 @@
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { createDefaultTracks } from '../project/defaults';
+import { editorCommands } from '../commands/registry';
+import { speechCommands } from '../commands/speech-commands';
+import type { EditorCommandArguments } from '../commands/types';
+import { commandHistory } from '../timeline/commands/command-store.svelte';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { __setRecordingLevelsForTesting } from './recording-levels.svelte';
+import { soundLevels } from './sound-levels';
+import { transcriptionService } from './transcription-service.svelte';
+import type { SourceTranscript } from '../workspace-fs/source-transcripts';
+
+const FPS = 30;
+const ROOM = 0.0006;
+const VOICE = 0.1;
+
+let unregister: () => void;
+beforeAll(() => {
+	unregister = editorCommands.register(speechCommands);
+});
+afterAll(() => unregister());
+afterEach(() => {
+	vi.restoreAllMocks();
+	timelineStore.__resetForTesting();
+	__setRecordingLevelsForTesting('talk', null);
+});
+
+let loudness = new Float32Array(0);
+
+/** A recording with its transcript, in which each word sounds from `heard` to `until`. */
+function talk(
+	seconds: number,
+	words: ReadonlyArray<{ text: string; at: [number, number]; heard?: [number, number] }>
+) {
+	timelineStore.setAll({
+		fps: FPS,
+		tracks: createDefaultTracks(),
+		items: [
+			{
+				id: 'clip',
+				type: 'video',
+				trackId: 'track-video-main',
+				mediaId: 'talk',
+				label: 'Talk',
+				from: 0,
+				durationInFrames: seconds * FPS,
+				sourceFps: FPS,
+				sourceStart: 0,
+				sourceEnd: seconds * FPS,
+				sourceDuration: seconds * FPS
+			}
+		]
+	});
+	// SAFETY: cutting words reads only the recording's id and its words.
+	const transcript = {
+		schemaVersion: 1,
+		mediaId: 'talk',
+		words: words.map(({ text, at: [startSeconds, endSeconds] }) => ({
+			text,
+			startSeconds,
+			endSeconds
+		}))
+	} as SourceTranscript;
+	vi.spyOn(transcriptionService, 'hydrateSourceTranscript').mockResolvedValue(transcript);
+	vi.spyOn(transcriptionService, 'storedTranscript').mockReturnValue(transcript);
+	loudness = new Float32Array(seconds * 100).fill(ROOM);
+	for (const { at, heard = at } of words)
+		loudness.fill(VOICE, Math.round(heard[0] * 100), Math.round(heard[1] * 100));
+	__setRecordingLevelsForTesting('talk', soundLevels(loudness, 0.01));
+	commandHistory.clearHistory();
+}
+
+const pieces = () =>
+	timelineStore.items
+		.filter((item) => item.type === 'video')
+		.toSorted((left, right) => left.from - right.from);
+
+/** Lengths of the quiet anyone hears between the sounds of the cut, the ends left out. */
+function heardPauses(): number[] {
+	const loud = pieces().flatMap((item) =>
+		Array.from({ length: item.durationInFrames }, (_, frame) => {
+			const at = Math.round(((item.sourceStart! + frame + 0.5) / FPS) * 100);
+			return loudness[at]! > VOICE / 2;
+		})
+	);
+	const quiet: number[] = [];
+	let since = -1;
+	for (const [frame, isLoud] of loud.entries()) {
+		if (!isLoud) continue;
+		if (since >= 0 && frame - since > 1) quiet.push((frame - since - 1) / FPS);
+		since = frame;
+	}
+	return quiet;
+}
+
+const run = (id: string, args: EditorCommandArguments = {}) => editorCommands.invoke(id, args);
+
+const lecture = () =>
+	talk(20, [
+		// The first word claims the 1.4 s of quiet after it.
+		{ text: 'A', at: [1, 3.4], heard: [1, 2] },
+		{ text: 'rede', at: [3.4, 4] },
+		{ text: 'liga', at: [4.5, 5.2] },
+		{ text: 'dois', at: [5.8, 7] },
+		{ text: 'erro', at: [7.6, 8] },
+		{ text: 'pontos.', at: [8.6, 9.6] },
+		{ text: 'Fica', at: [10.8, 12] },
+		{ text: 'assim.', at: [12.4, 13] }
+	]);
+
+it('leaves no pause longer than asked, wherever the transcript says the words end', async () => {
+	lecture();
+	const before = heardPauses();
+	expect(before.filter((pause) => pause > 0.3)).toHaveLength(7);
+	const result = await run('speech.shortenPauses', { keepSeconds: 0.25 });
+	expect(result).toMatchObject({ ok: true, changed: true, undoable: true });
+	expect(result).not.toHaveProperty('longer_pauses');
+	const after = heardPauses();
+	expect(after).toHaveLength(before.length);
+	for (const pause of after) {
+		expect(pause).toBeGreaterThan(0.2);
+		expect(pause).toBeLessThan(0.31);
+	}
+	expect(await run('speech.shortenPauses', { keepSeconds: 0.25 })).toMatchObject({
+		changed: false
+	});
+});
+
+it('leaves nothing to shorten after a cleanup that also removes words, in one undo step', async () => {
+	lecture();
+	expect(await run('speech.cleanup', { remove: '5' })).toMatchObject({ ok: true, changed: true });
+	const after = heardPauses();
+	expect(after).toHaveLength(6);
+	// Where "erro" was, its two pauses are one now.
+	for (const pause of after) expect(pause).toBeLessThan(0.42);
+	expect(await run('speech.suggestCleanup')).toMatchObject({
+		sure: { pauses: { count: 0, seconds: 0 } }
+	});
+	expect(Math.min(...pieces().map((item) => item.durationInFrames))).toBeGreaterThan(3);
+	commandHistory.undo();
+	expect(pieces()).toHaveLength(1);
+});
+
+it('gives a new topic its longer rest, and leaves it there the next time', async () => {
+	talk(40, [
+		{ text: 'Isto', at: [1, 24] },
+		{ text: 'chega', at: [24, 25] },
+		{ text: 'Agora', at: [28, 29] },
+		{ text: 'outra', at: [30, 38] }
+	]);
+	expect(await run('speech.shortenPauses')).not.toHaveProperty('longer_pauses');
+	const paced = heardPauses();
+	expect(paced).toEqual([expect.closeTo(1.2, 1), expect.closeTo(0.3, 1)]);
+	await run('speech.shortenPauses');
+	expect(heardPauses()).toEqual(paced);
+});
+
+it('takes a length for each place, and shortens only the pauses that were picked', async () => {
+	lecture();
+	await run('speech.shortenPauses', { keepSeconds: { inside: 0.1, sentence: 0.8 } });
+	const paced = heardPauses();
+	expect(paced.filter((pause) => pause > 0.5)).toEqual([expect.closeTo(0.8, 1)]);
+	expect(paced.filter((pause) => pause < 0.17)).toHaveLength(6);
+
+	lecture();
+	const { pauses } = (await run('speech.suggestCleanup', { kinds: ['pause'] })) as unknown as {
+		pauses: string[];
+	};
+	const id = pauses.at(-3)!.split(' | ').at(-1)!;
+	await run('speech.cleanup', { candidateIds: [id] });
+	expect(heardPauses().filter((pause) => pause < 0.42)).toHaveLength(2);
+});
+
+it('cuts the last words with the quiet beside them, and leaves short leads', async () => {
+	lecture();
+	await run('speech.removeWords', { words: '7-8' });
+	const last = pieces().at(-1)!;
+	expect(last.sourceEnd! / FPS).toBeCloseTo(9.9, 1);
+	await run('speech.removeWords', { words: '1' });
+	expect(pieces()[0]!.sourceStart! / FPS).toBeCloseTo(3.2, 1);
+	expect(pieces()).toHaveLength(1);
+});
+
+it.each([5.5, 5.74])('cuts at the dip when the kept word is written until %s s', async (until) => {
+	// The removed word sounds 0.18 s before its written time.
+	talk(12, [
+		{ text: 'dados', at: [5.44, until], heard: [4, 5.56] },
+		{ text: 'então', at: [5.84, 6.4], heard: [5.66, 6.4] },
+		{ text: 'seguem', at: [6.8, 9] }
+	]);
+	await run('speech.removeWords', { words: '2' });
+	const [left, right] = pieces();
+	expect(left!.sourceEnd! / FPS).toBeGreaterThanOrEqual(5.56);
+	expect(left!.sourceEnd! / FPS).toBeLessThan(5.67);
+	expect(right!.sourceStart! / FPS).toBeGreaterThan(6.39);
+});

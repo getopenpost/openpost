@@ -33,21 +33,6 @@ export interface TranscriptCoverage {
 	complete: boolean;
 }
 
-export interface PauseSettings {
-	minSilenceMs: number;
-	/** Kept after the last word before a pause. */
-	paddingStartMs: number;
-	/** Kept before the first word after a pause. */
-	paddingEndMs: number;
-}
-
-export interface PauseCandidates {
-	/** Quiet audio between words, safe to shorten or remove. */
-	pauses: SourceRange[];
-	/** Transcript gaps where the audio has speech: never a pause, offer transcribing again. */
-	untranscribedSpeech: SourceRange[];
-}
-
 /** Speech in a window is everything the audio signal did not find quiet. */
 export function speechInWindow(
 	window: SourceRange,
@@ -127,33 +112,6 @@ export function transcriptCoverage(input: {
 	};
 }
 
-interface TranscriptGaps {
-	/** Gaps shrunk by the padding kept next to speech, at least the minimum pause long. */
-	padded: SourceRange[];
-	/** Every gap between words inside the spans. */
-	raw: SourceRange[];
-}
-
-/** Gaps between words inside the clip spans, keeping the requested padding next to speech. */
-function transcriptGaps(
-	wordRanges: readonly SourceRange[],
-	spans: readonly SourceRange[],
-	settings: PauseSettings
-): TranscriptGaps {
-	const speech = mergeSourceRanges(wordRanges, 0.04);
-	const minSilence = Math.max(0, settings.minSilenceMs) / 1000;
-	const keepAfter = Math.max(0, settings.paddingStartMs) / 1000;
-	const keepBefore = Math.max(0, settings.paddingEndMs) / 1000;
-	const raw = subtractSourceRanges(spans, speech);
-	const padded = raw
-		.map((gap) => ({
-			start: gap.start + (speech.some((word) => word.end === gap.start) ? keepAfter : 0),
-			end: gap.end - (speech.some((word) => word.start === gap.end) ? keepBefore : 0)
-		}))
-		.filter((gap) => gap.end - gap.start >= minSilence);
-	return { padded, raw };
-}
-
 /**
  * Coverage of a stored transcript inside one source window, or null when the audio was never
  * analyzed. Only the transcribed parts of the window count.
@@ -172,31 +130,4 @@ export function storedTranscriptCoverage(
 		speechRanges: intersectSourceRanges(transcript.speechRanges, transcribed),
 		wordRanges: transcript.words.map((word) => ({ start: word.startSeconds, end: word.endSeconds }))
 	});
-}
-
-/**
- * Pause candidates for one media file: quiet audio intersected with transcript gaps. Without a
- * transcript the audio evidence alone decides. A transcript gap is never a pause on its own.
- */
-export function detectPauseCandidates(input: {
-	/** Quiet ranges from the audio signal or speech model, already padded and thresholded. */
-	quietRanges: readonly SourceRange[];
-	/** Transcript words of this media, in source seconds. Empty when there is no transcript. */
-	wordRanges: readonly SourceRange[];
-	/** Source spans of the clips under review. */
-	spans: readonly SourceRange[];
-	settings: PauseSettings;
-}): PauseCandidates {
-	const quiet = intersectSourceRanges(input.quietRanges, input.spans);
-	if (input.wordRanges.length === 0) return { pauses: quiet, untranscribedSpeech: [] };
-	const gaps = transcriptGaps(input.wordRanges, input.spans, input.settings);
-	const minSilence = Math.max(0, input.settings.minSilenceMs) / 1000;
-	return {
-		pauses: intersectSourceRanges(quiet, gaps.padded).filter(
-			(range) => range.end - range.start >= minSilence
-		),
-		untranscribedSpeech: subtractSourceRanges(gaps.raw, input.quietRanges).filter(
-			(range) => range.end - range.start >= MIN_UNCOVERED_SPEECH_SECONDS
-		)
-	};
 }

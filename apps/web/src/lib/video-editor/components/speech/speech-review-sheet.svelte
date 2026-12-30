@@ -24,7 +24,6 @@
 	import {
 		cleanupCuts,
 		cleanupCutSeconds,
-		SHORTENED_PAUSE_SECONDS,
 		SPEECH_CLEANUP_KINDS,
 		type SpeechCleanupCandidate,
 		type SpeechCleanupCandidates,
@@ -54,7 +53,7 @@
 		sensitivityDraft ??
 			Math.max(0, CLEANUP_SENSITIVITIES.indexOf(editorSettings.speechCleanupSensitivity))
 	);
-	const pauseKeep = $derived(pauseMode === 'shorten' ? SHORTENED_PAUSE_SECONDS : 0);
+	const pauseKeep = $derived(pauseMode === 'shorten' ? undefined : 0);
 
 	const needsPick = (kind: SpeechCleanupKind) => kind === 'repeat' || kind === 'sound';
 
@@ -130,7 +129,7 @@
 			const result = await editorCommands.invoke('speech.cleanup', {
 				...scopeArgs,
 				candidateIds: chosen.map((candidate) => candidate.id),
-				pauseKeepSeconds: pauseKeep
+				...(pauseKeep !== undefined && { pauseKeepSeconds: pauseKeep })
 			});
 			if (result.ok) open = false;
 		} finally {
@@ -148,9 +147,9 @@
 	>
 		<Sheet.Header class="border-b border-[var(--video-editor-border)] px-4 py-3 pe-12">
 			<div class="flex items-center gap-2">
-				<Sheet.Title class="min-w-0 flex-1 text-base"
-					>{m.video_editor_speech_review_title()}</Sheet.Title
-				>
+				<Sheet.Title class="min-w-0 flex-1 text-base">
+					{m.video_editor_speech_review_title()}
+				</Sheet.Title>
 				<Popover.Root>
 					<Popover.Trigger>
 						{#snippet child({ props })}
@@ -161,8 +160,9 @@
 										size="icon-xs"
 										variant="ghost"
 										aria-label={m.video_editor_speech_method()}
-										><ThemeIcon role="settings" class="size-4" /></Button
 									>
+										<ThemeIcon role="settings" class="size-4" />
+									</Button>
 								{/snippet}
 							</Tip>
 						{/snippet}
@@ -206,16 +206,16 @@
 						);
 					}}
 				/>
-				<span class="w-20 shrink-0 truncate text-end text-xs text-[var(--video-editor-muted)]"
-					>{sensitivityLabel(CLEANUP_SENSITIVITIES[sensitivityIndex]!)}</span
-				>
+				<span class="w-20 shrink-0 truncate text-end text-xs text-[var(--video-editor-muted)]">
+					{sensitivityLabel(CLEANUP_SENSITIVITIES[sensitivityIndex]!)}
+				</span>
 			</ControlRow>
 			{#if cleanup.pause.length > 0}
 				<SegmentedRow
 					label={m.video_editor_speech_pauses()}
 					value={pauseMode}
 					options={[
-						{ value: 'shorten', label: m.video_editor_speech_pause_shorten() },
+						{ value: 'shorten', label: m.video_editor_speech_pause_keep_short() },
 						{ value: 'remove', label: m.common_remove() }
 					]}
 					onchange={(value) => (pauseMode = value)}
@@ -248,12 +248,12 @@
 										aria-label={rowLabel(candidate)}
 										onCheckedChange={(on) => toggle(candidate, on === true)}
 									/>
-									<span class="min-w-0 flex-1 truncate text-xs" dir="auto"
-										>{rowLabel(candidate)}</span
-									>
-									<span class="shrink-0 text-xs text-[var(--video-editor-muted)] tabular-nums"
-										>{formatSpeechTime(candidate.timelineFrame)}</span
-									>
+									<span class="min-w-0 flex-1 truncate text-xs" dir="auto">
+										{rowLabel(candidate)}
+									</span>
+									<span class="shrink-0 text-xs text-[var(--video-editor-muted)] tabular-nums">
+										{formatSpeechTime(candidate.timelineFrame)}
+									</span>
 									<Button
 										size="icon-xs"
 										variant="ghost"
@@ -276,11 +276,11 @@
 				{m.common_selected({ count: chosen.length })}
 			</span>
 			<Button size="sm" variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button size="sm" disabled={chosen.length === 0 || applying} onclick={() => void apply()}
-				>{m.video_editor_speech_remove_seconds({
+			<Button size="sm" disabled={chosen.length === 0 || applying} onclick={() => void apply()}>
+				{m.video_editor_speech_remove_seconds({
 					duration: formatSpeechSeconds(chosenSeconds)
-				})}</Button
-			>
+				})}
+			</Button>
 		</div>
 	</Sheet.Content>
 </Sheet.Root>

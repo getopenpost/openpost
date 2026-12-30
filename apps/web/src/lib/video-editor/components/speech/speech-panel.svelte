@@ -526,7 +526,7 @@
 									onclick={() => applyChip(highlight!)}
 								>
 									{highlight === 'pause'
-										? m.video_editor_speech_shorten_pauses()
+										? m.video_editor_speech_shorten_all_pauses()
 										: m.video_editor_speech_remove_action_seconds({
 												action:
 													highlight === 'filler'

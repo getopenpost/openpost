@@ -123,7 +123,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', '!apps/server/**/*_test.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
           restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -643,13 +643,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', '!apps/server/**/*_test.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
           restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
       - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', '!apps/server/**/*_test.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
           restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
       # One Turbo graph builds marketing and documentation in parallel, then
       # composes the public site. Pushes use the production analytics
@@ -743,7 +743,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', '!apps/server/**/*_test.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
+          key: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/server/go.mod', 'apps/server/go.sum', 'apps/server/internal/api/handlers/**', 'apps/server/internal/database/schema/*.sql', 'apps/server/internal/memes/**', '!apps/server/**/*_test.go', 'apps/server/internal/services/themes/*.json', 'apps/server/internal/workflowcode/qjs.wasm', 'apps/cli/**/*.go', '!apps/cli/**/*_test.go', 'apps/cli/go.mod', 'apps/cli/go.sum', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs', '.oxfmtrc.json', 'apps/web/.oxfmtrc.json') }}
           restore-keys: docs-inputs-v3-${{ runner.os }}-${{ runner.arch }}-
       - id: artifacts
         env:

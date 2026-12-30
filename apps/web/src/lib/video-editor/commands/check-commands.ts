@@ -21,12 +21,12 @@ import {
 	type TimelineCheckMeasurements
 } from '../timeline/check-measurements-state';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { loadRecordingLevels, recordingLevels } from '../transcript/recording-levels.svelte';
 import {
 	loadTimelineTranscripts,
 	transcriptWordsByMedia
 } from '../transcript/timeline-transcript.svelte';
 import { createCanvasTextMeasurer, type TextMeasurer } from '../typography/text-measurer';
-import { recordingLevels } from '../transcript/recording-levels.svelte';
 import { isQuietAt } from '../transcript/sound-levels';
 import { defineEditorCommand } from './types';
 
@@ -176,6 +176,10 @@ export const checkTimelineCommand = defineEditorCommand({
 			loadTimelineTranscripts(),
 			loadTimelineCheckMeasurements({ includeBlackEdges })
 		]);
+		if (!args.checks || args.checks.includes('mid_word_cut'))
+			await loadRecordingLevels(
+				transcriptWordsByMedia(timelineStore.items, timelineStore.fps).keys()
+			);
 	},
 	run: (_ctx, args) => {
 		const report = runLiveTimelineCheck({

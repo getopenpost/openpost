@@ -3,6 +3,7 @@ import { createDefaultTracks } from '../project/defaults';
 import { runLiveTimelineCheck } from '../commands/check-commands';
 import { editorCommands } from '../commands/registry';
 import { speechCommands } from '../commands/speech-commands';
+import { timelineCommands } from '../commands/timeline-commands';
 import type { EditorCommandArguments } from '../commands/types';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -22,7 +23,7 @@ const VOICE = 0.1;
 
 let unregister: () => void;
 beforeAll(() => {
-	unregister = editorCommands.register(speechCommands);
+	unregister = editorCommands.register([...speechCommands, ...timelineCommands]);
 });
 afterAll(() => unregister());
 afterEach(() => {
@@ -236,6 +237,58 @@ it('sums up the joins and the pauses of a long edit', async () => {
 		pause_count: 15,
 		unchanged_count: 15
 	});
+});
+
+it('gives the repairs of several cuts in an order that can be sent as it is', async () => {
+	// A piece of a removed word is left at the start of the second and of the third clip.
+	talk(12, [
+		{ text: 'um', at: [1, 2] },
+		{ text: 'dois', at: [4, 5] },
+		{ text: 'tres', at: [8, 9] }
+	]);
+	loudness.fill(VOICE, 300, 340);
+	loudness.fill(VOICE, 700, 740);
+	__setRecordingLevelsForTesting('talk', soundLevels(loudness, 0.01));
+	const [clip] = timelineStore.items;
+	const part = (id: string, from: number, start: number, end: number) => ({
+		...clip!,
+		id,
+		from: from * FPS,
+		durationInFrames: Math.round((end - start) * FPS),
+		sourceStart: start * FPS,
+		sourceEnd: end * FPS
+	});
+	timelineStore.setAll({
+		fps: FPS,
+		tracks: createDefaultTracks(),
+		items: [part('a', 0, 0.5, 2.5), part('b', 2, 3.2, 5.2), part('c', 4, 7.2, 9.2)]
+	});
+	checkCuts.mockReset().mockResolvedValue({
+		ok: true,
+		cuts: 2,
+		words: 3,
+		differences: [
+			{ atSeconds: 2, expected: '[] dois', heard: '[o] dois' },
+			// The same cut again, which one repair settles.
+			{ atSeconds: 2.1, expected: '[dois]', heard: '[do dois]' },
+			{ atSeconds: 4, expected: '[] tres', heard: '[o] tres' }
+		]
+	});
+	const { differences, next_step } = (await run('speech.checkCuts')) as unknown as {
+		differences: Array<{ fix?: { command: string; args: EditorCommandArguments } }>;
+		next_step: string;
+	};
+	expect(next_step).toContain('in this order');
+	const fixes = differences.flatMap(({ fix }) => fix ?? []);
+	expect(fixes.map(({ args }) => args.itemId)).toEqual(['c', 'b']);
+	for (const { command, args } of fixes)
+		expect(await editorCommands.invoke(command, args)).toMatchObject({ ok: true });
+	// Both pieces ended 0.2 s into their clip; 0.02 s of quiet stays before the word side.
+	expect(pieces().map((item) => [item.id, item.sourceStart, item.from])).toEqual([
+		['a', 15, 0],
+		['b', 103, 60],
+		['c', 223, 113]
+	]);
 });
 
 it('pages what differs at the cuts, and listens again only after an edit', async () => {

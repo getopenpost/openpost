@@ -101,10 +101,16 @@ export function forEachWordInSourceSpan(
 	}
 }
 
+/** What a speech model writes for a sound outside its vocabulary, sometimes thousands in a row. */
+const UNKNOWN_TOKEN = /<unk>/g;
+
 /** Whisper emits words with a leading space. Stored text is trimmed and never empty. */
 export function normalizeTranscriptWords(words: readonly TranscriptWord[]): TranscriptWord[] {
 	return words
-		.map((word) => ({ ...word, text: word.text.replace(/\s+/g, ' ').trim() }))
+		.map((word) => ({
+			...word,
+			text: word.text.replace(UNKNOWN_TOKEN, '').replace(/\s+/g, ' ').trim()
+		}))
 		.filter(
 			(word) =>
 				word.text &&

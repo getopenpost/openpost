@@ -4,6 +4,7 @@ import { mediaPool } from '../media/pool.svelte';
 import { createDefaultTracks } from '../project/defaults';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { SourceTranscript, SourceTranscriptStorage } from '../workspace-fs/source-transcripts';
+import { normalizeTranscriptWords } from './source-transcript-model';
 import {
 	canTranscribeMedia,
 	recordingsWorthOnePass,
@@ -130,4 +131,18 @@ describe('a recording cut into many pieces', () => {
 			timelineStore.__resetForTesting();
 		}
 	});
+});
+
+it('leaves out what a speech model writes for a sound it cannot spell', () => {
+	const word = (text: string, startSeconds: number) => ({
+		text,
+		startSeconds,
+		endSeconds: startSeconds + 0.4
+	});
+	const words = normalizeTranscriptWords([
+		word('The', 1),
+		word('<unk>'.repeat(500), 2),
+		word('oven<unk>.', 3)
+	]);
+	expect(words.map(({ text }) => text)).toEqual(['The', 'oven.']);
 });

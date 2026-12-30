@@ -51,6 +51,22 @@ This batch adds a title, fades it in and marks the demo. Later actions can refer
 }
 ```
 
+## Edit a recording of someone speaking
+
+The editor transcribes, cuts, cleans the voice, checks and exports by itself. The assistant needs no other program for that. Diagrams, animations and other graphics can come from any tool: the assistant saves them as files in the project folder and places them.
+
+| Step                    | Commands                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| Read what was said      | `speech.transcribe` with the language, for example `{ "language": "pt" }`                      |
+| Keep the last good take | `speech.removeWords` with word numbers, `speech.removeRepeats`                                 |
+| Tighten it              | `speech.shortenPauses`, `speech.suggestCleanup`, `speech.cleanup`                              |
+| Hear the cuts           | `timeline.check`, then `speech.checkCuts`, which listens to the result and names damaged words |
+| Clean the voice         | `audio.enhanceVoice` with `{ "scope": "timeline", "enabled": true }`                           |
+| Give an idea room       | `speech.addPauses` after a word. The picture keeps moving and the room sound stays             |
+| Check the sound         | `audio.checkMix` measures loudness, peaks and jumps, and returns the fixes                     |
+
+Always name the language. The first transcription downloads a speech model of up to 1.2 GB to the browser. The recording stays on the computer.
+
 ## Place many exact clips and check the edit
 
 `timeline.place` places 1 to 400 clips in one undo step. The muted V2 clip starts one second before the V1 clip ends.

@@ -7,25 +7,66 @@ export interface TrackGapClosePlan {
 }
 
 function sortedTrackItems(items: readonly TimelineItem[], trackId: string): TimelineItem[] {
-	return items
-		.filter((item) => item.trackId === trackId)
-		.toSorted(
+	const trackItems: TimelineItem[] = [];
+	let sorted = true;
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
+		if (item.trackId !== trackId) continue;
+		if (trackItems.length > 0) {
+			const prev = trackItems[trackItems.length - 1]!;
+			if (
+				item.from < prev.from ||
+				(item.from === prev.from && item.durationInFrames > prev.durationInFrames)
+			) {
+				sorted = false;
+			}
+		}
+		trackItems.push(item);
+	}
+	if (!sorted) {
+		trackItems.sort(
 			(left, right) => left.from - right.from || right.durationInFrames - left.durationInFrames
 		);
+	}
+	return trackItems;
 }
 
-export function trackGaps(items: readonly TimelineItem[], trackId: string): TimeInterval[] {
+function gapsFromSortedTrackItems(sorted: readonly TimelineItem[]): TimeInterval[] {
 	const gaps: TimeInterval[] = [];
 	let occupiedThrough = 0;
 
-	for (const item of sortedTrackItems(items, trackId)) {
+	for (let i = 0; i < sorted.length; i++) {
+		const item = sorted[i]!;
 		const start = Math.max(0, Math.round(item.from));
 		const end = Math.max(start, start + Math.round(item.durationInFrames));
 		if (start > occupiedThrough) gaps.push({ start: occupiedThrough, end: start });
-		occupiedThrough = Math.max(occupiedThrough, end);
+		if (end > occupiedThrough) occupiedThrough = end;
 	}
 
 	return gaps;
+}
+
+function gapAtFrameFromSorted(sorted: readonly TimelineItem[], frame: number): TimeInterval | null {
+	const targetFrame = Math.max(0, Math.round(frame));
+	let occupiedThrough = 0;
+	for (let i = 0; i < sorted.length; i++) {
+		const item = sorted[i]!;
+		const start = Math.max(0, Math.round(item.from));
+		const end = Math.max(start, start + Math.round(item.durationInFrames));
+		if (start > occupiedThrough) {
+			if (targetFrame >= occupiedThrough && targetFrame < start) {
+				return { start: occupiedThrough, end: start };
+			}
+			if (occupiedThrough > targetFrame) return null;
+		}
+		if (end > occupiedThrough) occupiedThrough = end;
+		if (occupiedThrough > targetFrame) return null;
+	}
+	return null;
+}
+
+export function trackGaps(items: readonly TimelineItem[], trackId: string): TimeInterval[] {
+	return gapsFromSortedTrackItems(sortedTrackItems(items, trackId));
 }
 
 export function findTrackGapAtFrame(
@@ -33,11 +74,7 @@ export function findTrackGapAtFrame(
 	trackId: string,
 	frame: number
 ): TimeInterval | null {
-	const targetFrame = Math.max(0, Math.round(frame));
-	return (
-		trackGaps(items, trackId).find((gap) => targetFrame >= gap.start && targetFrame < gap.end) ??
-		null
-	);
+	return gapAtFrameFromSorted(sortedTrackItems(items, trackId), frame);
 }
 
 export function buildTrackGapClosePlan(
@@ -45,20 +82,30 @@ export function buildTrackGapClosePlan(
 	trackId: string,
 	frame?: number
 ): TrackGapClosePlan | null {
+	const sorted = sortedTrackItems(items, trackId);
+	if (sorted.length === 0) return null;
 	const intervals =
 		frame === undefined
-			? trackGaps(items, trackId)
-			: [findTrackGapAtFrame(items, trackId, frame)].filter(
-					(gap): gap is TimeInterval => gap !== null
-				);
+			? gapsFromSortedTrackItems(sorted)
+			: (() => {
+					const found = gapAtFrameFromSorted(sorted, frame);
+					return found ? [found] : [];
+				})();
 	if (intervals.length === 0) return null;
 
-	const updates = sortedTrackItems(items, trackId).flatMap((item) => {
-		const shift = intervals
-			.filter((gap) => gap.end <= item.from)
-			.reduce((total, gap) => total + gap.end - gap.start, 0);
-		return shift > 0 ? [{ id: item.id, from: Math.max(0, item.from - shift) }] : [];
-	});
+	const updates: Array<{ id: string; from: number }> = [];
+	let gapIndex = 0;
+	let cumulativeShift = 0;
+	for (let i = 0; i < sorted.length; i++) {
+		const item = sorted[i]!;
+		while (gapIndex < intervals.length && intervals[gapIndex]!.end <= item.from) {
+			cumulativeShift += intervals[gapIndex]!.end - intervals[gapIndex]!.start;
+			gapIndex++;
+		}
+		if (cumulativeShift > 0) {
+			updates.push({ id: item.id, from: Math.max(0, item.from - cumulativeShift) });
+		}
+	}
 	return updates.length > 0 ? { intervals, updates } : null;
 }
 

@@ -39,7 +39,7 @@ func TestMCPVideoWorkflowNamesOnlyRealToolsAndCommands(t *testing.T) {
 
 	// The commands that are written out, with the arguments the page gives them.
 	written := regexp.MustCompile(`(?m)^([a-z]+\.[A-Za-z]+) (\{.*\})$`).FindAllStringSubmatch(mcpVideoWorkflow, -1)
-	require.Len(t, written, 13)
+	require.Len(t, written, 18)
 	for _, line := range written {
 		require.Contains(t, commands, line[1])
 		for _, argument := range regexp.MustCompile(`([A-Za-z]+): `).FindAllStringSubmatch(line[2], -1) {

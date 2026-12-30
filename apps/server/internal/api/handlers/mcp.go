@@ -745,7 +745,7 @@ func (h *MCPHandler) mcpInstructions(scope string, mode mcpToolMode) string {
 	if mcpScopeIsReadOnly(scope) {
 		return base + " This connection is read-only: mutation operations are hidden from discovery and rejected by the server."
 	}
-	return base + ` To make or edit a video, first read the one-page workflow: editor_reference {"kind": "recipe", "query": "make a video together"}.` +
+	return base + ` To make or edit a video, first read the one-page workflow: editor_reference {"kind": "recipe", "query": "make a video together"}. The Video Editor transcribes, cuts, cleans the voice, checks and exports by itself, so use it for those instead of other programs or scripts.` +
 		" Ask for approval before state-changing or publishing actions."
 }
 

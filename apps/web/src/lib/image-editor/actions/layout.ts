@@ -244,10 +244,17 @@ const PHONE_WIDTH = 375;
 const PHONE_MINIMUM = 9;
 /** Letters this small on a video thumbnail are 8 pixels high in a list, where nobody reads them. */
 const THUMBNAIL_MINIMUM = 60;
+/** On a video thumbnail, capitals this share of its height still read clearly at 168 pixels wide (~11 px caps). */
+export const THUMBNAIL_CAPITALS = 0.12;
 
 /** Video thumbnails are the one format people see far smaller than it is made. */
 export function isVideoThumbnail(page: Size): boolean {
 	return page.width === 1280 && page.height === 720;
+}
+
+/** Default title font size on a video thumbnail, matching design.check's small_headline bar. */
+export function thumbnailHeadlineSize(page: Size): number {
+	return Math.ceil((page.height * THUMBNAIL_CAPITALS) / 0.65);
 }
 
 /** The width of a video thumbnail on a home page, and in the list beside a video. */

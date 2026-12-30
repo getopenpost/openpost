@@ -49,6 +49,7 @@ export function soundLevels(levels: Float32Array, step: number): SoundLevels {
 	return { step, db, quietDb, loudDb };
 }
 
+const FRAME_SECONDS = 1 / 30;
 /** A gap shorter than this between two sounds is part of speaking. */
 const MIN_QUIET_SECONDS = 0.05;
 
@@ -67,6 +68,15 @@ export function quietRanges(levels: SoundLevels, minSeconds = MIN_QUIET_SECONDS)
 		start = -1;
 	}
 	return ranges;
+}
+
+/** Whether nobody speaks at a moment, give or take the frame a cut is rounded to. */
+export function isQuietAt({ db, step, quietDb }: SoundLevels, seconds: number): boolean {
+	const at = Math.round(seconds / step);
+	const around = Math.round(FRAME_SECONDS / 2 / step);
+	for (let index = at - around; index <= at + around; index += 1)
+		if ((db[index] ?? -100) <= quietDb) return true;
+	return false;
 }
 
 /** The loudest moment of a stretch. */

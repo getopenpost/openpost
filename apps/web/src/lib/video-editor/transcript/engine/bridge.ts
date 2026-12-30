@@ -19,13 +19,15 @@ import {
 	releaseTranscriptionWorker
 } from './lib/transcription-worker-pool';
 
-type DecoderMainMessage = MainThreadMessage | { type: 'quiet-ranges'; ranges: SourceRange[] };
+type DecoderMainMessage =
+	| MainThreadMessage
+	| { type: 'quiet-ranges'; ranges: SourceRange[]; sounds: SourceRange[] };
 
 export interface TranscriptionBridgeCallbacks {
 	onSegment: (segment: TranscriptSegment) => void;
 	onProgress: (event: TranscribeProgress) => void;
 	onRuntimeInfo: (info: TranscribeRuntimeInfo) => void;
-	onQuietRanges?: (ranges: SourceRange[]) => void;
+	onQuietRanges?: (ranges: SourceRange[], sounds: SourceRange[]) => void;
 	onDone: () => void;
 	onError: (message: string) => void;
 }
@@ -170,7 +172,7 @@ export class TranscriptionBridge {
 					quantization
 				});
 			} else if (data.type === 'quiet-ranges') {
-				this.callbacks.onQuietRanges?.(data.ranges);
+				this.callbacks.onQuietRanges?.(data.ranges, data.sounds);
 			} else if (data.type === 'progress') {
 				this.callbacks.onProgress(data.event);
 			} else if (data.type === 'error') {

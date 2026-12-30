@@ -51,6 +51,7 @@ import {
 	transcriptCoverage,
 	type TranscriptCoverage
 } from './speech-coverage';
+import { wordsOnSounds } from './word-sounds';
 import { editorSession } from '../editor.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
@@ -936,6 +937,7 @@ export class TranscriptionService {
 			let allSpeechRanges: SourceRange[] | null = existingPartial?.speechRanges
 				? intersectSourceRanges(existingPartial.speechRanges, [window])
 				: null;
+			const allSounds: SourceRange[] = [];
 
 			for (let spanIdx = 0; spanIdx < spansToTranscribe.length; spanIdx += 1) {
 				const missingSpan = spansToTranscribe[spanIdx]!;
@@ -950,6 +952,7 @@ export class TranscriptionService {
 				const spanWeight = windowDuration > 0 ? spanLen / windowDuration : 1;
 
 				let streamedQuietRanges: SourceRange[] | null = null;
+				let spanSounds: SourceRange[] = [];
 				const spanStreamedWords: TranscriptWord[] = [];
 				let lastCheckpointAudio = runStart;
 				let lastCheckpointWall = performance.now();
@@ -967,7 +970,7 @@ export class TranscriptionService {
 
 				const run = (model = job.selection.model): Promise<TranscriptWord[]> => {
 					const opts: TranscribeOptions & {
-						onQuietRanges?: (ranges: SourceRange[]) => void;
+						onQuietRanges?: (ranges: SourceRange[], sounds: SourceRange[]) => void;
 					} = {
 						...job.selection,
 						model,
@@ -985,8 +988,9 @@ export class TranscriptionService {
 						},
 						onFallback: (fallback) => this.publishFallback(job, fallback),
 						...(useDefaultQuiet && {
-							onQuietRanges: (ranges: SourceRange[]) => {
+							onQuietRanges: (ranges: SourceRange[], sounds: SourceRange[]) => {
 								streamedQuietRanges = ranges;
+								spanSounds = sounds;
 							}
 						}),
 						...(enableCheckpoints && {
@@ -1073,18 +1077,22 @@ export class TranscriptionService {
 					throw abortError('Transcription cancelled');
 				}
 
+				allSounds.push(...spanSounds);
 				const normalizedSpanWords = normalizeTranscriptWords(spanWords);
 				if (spansToTranscribe.length === 1 && !existingPartial) {
 					allWords = normalizedSpanWords;
 					allSpeechRanges = spanSpeech;
 				} else {
-					const mediaSpanWords = fitWordsToSpeech(
-						normalizedSpanWords.map((word) => ({
-							...word,
-							startSeconds: word.startSeconds + runStart,
-							endSeconds: word.endSeconds + runStart
-						})),
-						spanSpeech ?? []
+					const mediaSpanWords = wordsOnSounds(
+						fitWordsToSpeech(
+							normalizedSpanWords.map((word) => ({
+								...word,
+								startSeconds: word.startSeconds + runStart,
+								endSeconds: word.endSeconds + runStart
+							})),
+							spanSpeech ?? []
+						),
+						spanSounds
 					);
 					const existingMediaWords = allWords.map((word) => ({
 						...word,
@@ -1112,7 +1120,13 @@ export class TranscriptionService {
 				completedMissingSeconds += spanLen;
 			}
 
-			await this.finishJob(job, undefined, normalizeTranscriptWords(allWords), allSpeechRanges);
+			await this.finishJob(
+				job,
+				undefined,
+				normalizeTranscriptWords(allWords),
+				allSpeechRanges,
+				allSounds
+			);
 		} catch (error) {
 			await this.finishJob(job, error instanceof Error ? error : new Error(String(error)));
 		}
@@ -1170,7 +1184,8 @@ export class TranscriptionService {
 		job: QueuedTranscriptionJob,
 		error?: Error,
 		windowWords?: TranscriptWord[],
-		speech: SourceRange[] | null = null
+		speech: SourceRange[] | null = null,
+		sounds: readonly SourceRange[] = []
 	): Promise<void> {
 		if (this.jobsByRequestKey.get(job.requestKey)?.id !== job.id) return;
 		this.jobsByRequestKey.delete(job.requestKey);
@@ -1181,13 +1196,16 @@ export class TranscriptionService {
 		}
 		const window = { start: job.sourceStartSeconds, end: job.sourceEndSeconds };
 		// Engines time words from the start of the decoded window; transcripts use media time.
-		const words = fitWordsToSpeech(
-			(windowWords ?? []).map((word) => ({
-				...word,
-				startSeconds: word.startSeconds + window.start,
-				endSeconds: word.endSeconds + window.start
-			})),
-			speech ?? []
+		const words = wordsOnSounds(
+			fitWordsToSpeech(
+				(windowWords ?? []).map((word) => ({
+					...word,
+					startSeconds: word.startSeconds + window.start,
+					endSeconds: word.endSeconds + window.start
+				})),
+				speech ?? []
+			),
+			sounds
 		);
 		let mediaWords = words;
 		if (!resultError) {

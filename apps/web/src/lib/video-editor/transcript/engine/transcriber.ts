@@ -11,8 +11,8 @@ import type { SourceRange } from '../../timeline/source-range';
 import type { FastCutWindowPlan } from './lib/cut-audio-mix';
 
 export interface EngineTranscribeOptions extends TranscribeOptions {
-	/** Optional callback receiving 20 ms signal-envelope quiet ranges computed during decode. */
-	onQuietRanges?: (ranges: SourceRange[]) => void;
+	/** The long quiet ranges and every separate sound, measured during decode in source seconds. */
+	onQuietRanges?: (ranges: SourceRange[], sounds: SourceRange[]) => void;
 }
 
 export class BrowserTranscriber {

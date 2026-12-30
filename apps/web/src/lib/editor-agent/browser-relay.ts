@@ -50,10 +50,39 @@ const activeRequestHeartbeatMs = 10_000;
 /** The server holds an idle poll this long and answers as soon as a request is queued. */
 const longPollMs = 25_000;
 /**
- * Read-only wait operations that may run alongside the main request loop so
- * follow-up calls like `export_cancel` are leased and answered immediately.
+ * Read-only and cancellation operations that may run concurrently while a slow
+ * command (such as transcription, mix check, or cut check) is in flight so
+ * inspection and progress lookups never wait behind the active job.
  */
-const concurrentWaitOperations = new Set(['export_status', 'review_inspect']);
+const concurrentReadOperations = new Set([
+	'editor_context',
+	'editor_commands',
+	'editor_history_inspect',
+	'timeline_inspect',
+	'item_inspect',
+	'transcript_inspect',
+	'review_inspect',
+	'export_status',
+	'export_cancel',
+	'media_library',
+	'media_inspect',
+	'media_search',
+	'media_analysis_status',
+	'media_analysis_cancel',
+	'scene_inspect',
+	'scene_search',
+	'scene_analysis_status',
+	'scene_analysis_cancel',
+	'preview_render',
+	'preview_storyboard',
+	'preview_audio',
+	'project_list',
+	'library_search',
+	'library_inspect',
+	'image_inspect',
+	'style_capture'
+]);
+const tabSwitchOperations = new Set(['project_open', 'project_create']);
 /**
  * Identifies this page load. When the tab opens another project it registers
  * with the same id, so it keeps its relay session and the agent's queued requests.
@@ -96,6 +125,7 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 	let current: EditorAgentRegistration | null = null;
 	let handedOff = false;
 	let activeRequests = 0;
+	let mutationQueue: Promise<void> = Promise.resolve();
 	const processed = new Map<
 		string,
 		{ result: Record<string, unknown>; error: Record<string, unknown> }
@@ -133,7 +163,8 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 
 	async function processRequest(
 		registration: EditorAgentRegistration,
-		request: EditorAgentRequest
+		request: EditorAgentRequest,
+		waitBeforeRun?: Promise<void>
 	): Promise<void> {
 		const base = `${relayPath}/${encodeURIComponent(registration.session.id)}`;
 		const epoch = encodeURIComponent(registration.epoch);
@@ -152,6 +183,8 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 				const stopHeartbeat = () => clearInterval(heartbeat);
 				controller.signal.addEventListener('abort', stopHeartbeat, { once: true });
 				try {
+					if (waitBeforeRun) await waitBeforeRun;
+					if (!connected(registration)) return;
 					const result = await connection.handle(request);
 					const after = (result as { [AFTER_RESPONSE]?: () => void })[AFTER_RESPONSE];
 					if (typeof after === 'function') afterResponse = after;
@@ -210,12 +243,20 @@ export function connectEditorAgent(connection: EditorAgentConnection): () => voi
 		);
 		const request = payload.request;
 		if (!request || controller.signal.aborted || handedOff) return;
-		if (concurrentWaitOperations.has(request.operation)) {
-			// Keep polling so export_cancel and other calls are not blocked behind a status wait.
+		if (concurrentReadOperations.has(request.operation)) {
+			// Answer read-only and cancellation calls immediately without blocking behind slow jobs.
 			void processRequest(registration, request).catch(() => {});
 			return;
 		}
-		await processRequest(registration, request);
+		// Serialize mutating/slow operations on mutationQueue while keeping the poll loop
+		// open so read-only calls like editor_context, timeline_inspect and preview_storyboard
+		// stay responsive during transcription, mix checks and cut checks.
+		const previous = mutationQueue;
+		const run = processRequest(registration, request, previous).catch(() => {});
+		mutationQueue = run;
+		if (tabSwitchOperations.has(request.operation)) {
+			await run;
+		}
 	}
 
 	function closeSession(registration: EditorAgentRegistration): void {
@@ -277,16 +318,39 @@ export function wantsEverything(detail: unknown): boolean {
 	return detail === 'full';
 }
 
+function serializeCanonical(value: unknown): string | undefined {
+	if (value === null) return 'null';
+	const type = typeof value;
+	if (type === 'string') return JSON.stringify(value);
+	if (type === 'number') return Number.isFinite(value) ? String(value) : 'null';
+	if (type === 'boolean') return value ? 'true' : 'false';
+	if (type !== 'object') return undefined;
+
+	const maybeToJSON = value as { toJSON?: unknown };
+	if (typeof maybeToJSON.toJSON === 'function') {
+		return serializeCanonical((maybeToJSON.toJSON as () => unknown)());
+	}
+	if (Array.isArray(value)) {
+		const parts = new Array<string>(value.length);
+		for (let i = 0; i < value.length; i++) {
+			const serialized = serializeCanonical(value[i]);
+			parts[i] = serialized === undefined ? 'null' : serialized;
+		}
+		return `[${parts.join(',')}]`;
+	}
+	const record = value as Record<string, unknown>;
+	const keys = Object.keys(record).sort();
+	const parts: string[] = [];
+	for (let i = 0; i < keys.length; i++) {
+		const key = keys[i]!;
+		const serialized = serializeCanonical(record[key]);
+		if (serialized !== undefined) parts.push(`${JSON.stringify(key)}:${serialized}`);
+	}
+	return `{${parts.join(',')}}`;
+}
+
 export function editorCanonicalJSON(value: unknown): string {
-	return JSON.stringify(value, (_key, entry) =>
-		entry && typeof entry === 'object' && !Array.isArray(entry)
-			? Object.fromEntries(
-					Object.entries(entry).sort(([left], [right]) =>
-						left < right ? -1 : left > right ? 1 : 0
-					)
-				)
-			: entry
-	);
+	return serializeCanonical(value) as string;
 }
 
 export async function editorAuthoredRevision(document: unknown): Promise<string> {

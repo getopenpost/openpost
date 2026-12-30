@@ -93,6 +93,7 @@ import {
 } from './video-inspect.svelte';
 import { buildTimelineInspectResult } from './timeline-inspect';
 import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+import { mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
 import {
 	captureSourceTranscriptStorage,
 	getSourceTranscript,
@@ -187,6 +188,113 @@ interface AgentChange {
 	requestID: string;
 	before: string;
 	after: string;
+}
+
+const MAX_RECENT_AGENT_JOBS = 5;
+const TRACKED_JOB_OPERATIONS = new Set([
+	'video_edit',
+	'export_start',
+	'audio_analyze',
+	'media_analyze',
+	'media_parts',
+	'media_overview',
+	'scene_analyze'
+]);
+
+interface TrackedAgentJob {
+	request_id: string;
+	project_id: string;
+	operation: string;
+	command: string;
+	status: 'running' | 'completed' | 'failed';
+	started_at: string;
+	finished_at?: string;
+	error?: string;
+}
+
+const runningAgentJobs = new Map<string, TrackedAgentJob>();
+const recentAgentJobs: TrackedAgentJob[] = [];
+
+function describeJobCommand(request: EditorAgentRequest): string {
+	if (request.operation === 'video_edit' && Array.isArray(request.arguments.actions)) {
+		const kinds = request.arguments.actions
+			.map((entry) =>
+				entry && typeof entry === 'object' && typeof (entry as { kind?: unknown }).kind === 'string'
+					? (entry as { kind: string }).kind
+					: null
+			)
+			.filter((kind): kind is string => Boolean(kind));
+		if (kinds.length === 1) return kinds[0]!;
+		if (kinds.length > 1) {
+			const head = kinds.slice(0, 3).join(', ');
+			return kinds.length > 3 ? `${head} (+${kinds.length - 3} more)` : head;
+		}
+	}
+	return request.operation;
+}
+
+function updateRunningJobCommand(requestID: string, command: string): void {
+	const job = runningAgentJobs.get(requestID);
+	if (job) job.command = command;
+}
+
+function activeMediaTaskProgress(): { stage?: string; progress?: number } {
+	const task = mediaTasks.list.find((entry) => entry.status === 'running') ?? mediaTasks.list[0];
+	if (!task) return {};
+	return {
+		...(task.stage && { stage: task.stage }),
+		...(task.progress !== null && { progress: Math.round(task.progress * 100) / 100 })
+	};
+}
+
+function agentJobsOverview(projectID: string): Record<string, unknown> {
+	const taskProgress = activeMediaTaskProgress();
+	const running = [...runningAgentJobs.values()]
+		.filter((job) => job.project_id === projectID)
+		.map(({ project_id: _pid, ...job }) => ({
+			...job,
+			...taskProgress
+		}));
+	const recent = recentAgentJobs
+		.filter((job) => job.project_id === projectID)
+		.map(({ project_id: _pid, ...job }) => job);
+	if (running.length === 0 && recent.length === 0) return {};
+	return {
+		...(running.length > 0 && { running_jobs: running }),
+		...(recent.length > 0 && { recent_jobs: recent })
+	};
+}
+
+function recordTrackedJobStart(request: EditorAgentRequest, projectID: string): boolean {
+	if (!TRACKED_JOB_OPERATIONS.has(request.operation)) return false;
+	runningAgentJobs.set(request.id, {
+		request_id: request.id,
+		project_id: projectID,
+		operation: request.operation,
+		command: describeJobCommand(request),
+		status: 'running',
+		started_at: new Date().toISOString()
+	});
+	return true;
+}
+
+function recordTrackedJobFinish(
+	requestID: string,
+	status: 'completed' | 'failed',
+	error?: string
+): void {
+	const job = runningAgentJobs.get(requestID);
+	if (!job) return;
+	runningAgentJobs.delete(requestID);
+	recentAgentJobs.unshift({
+		...job,
+		status,
+		finished_at: new Date().toISOString(),
+		...(error && { error })
+	});
+	if (recentAgentJobs.length > MAX_RECENT_AGENT_JOBS) {
+		recentAgentJobs.length = MAX_RECENT_AGENT_JOBS;
+	}
 }
 
 let latestAgentChange: AgentChange | null = null;
@@ -1332,6 +1440,13 @@ async function runVideoBatch(requestID: string, rawActions: unknown): Promise<Ba
 	};
 
 	for (const actions of batchSteps(planned, refs)) {
+		const stepKinds = actions.map((entry) => entry.action.kind).join(', ');
+		if (planned.length > 1) {
+			updateRunningJobCommand(
+				requestID,
+				`step ${results.length + 1}/${planned.length}: ${stepKinds}`
+			);
+		}
 		try {
 			results.push(...(await runStep(actions)));
 		} catch (error) {
@@ -1599,6 +1714,31 @@ export async function handleVideoAgentRequest(
 	if (projectResult) return projectResult;
 	if (!editorSession.project || editorSession.loading)
 		throw new EditorAgentOperationError('editor_unavailable', 'Video project is still loading');
+	const trackedProjectID = editorSession.project.id;
+	const tracked = recordTrackedJobStart(incoming, trackedProjectID);
+	try {
+		const result = await executeVideoAgentRequest(incoming, context);
+		if (tracked) recordTrackedJobFinish(incoming.id, 'completed');
+		return result;
+	} catch (error) {
+		if (tracked) {
+			recordTrackedJobFinish(
+				incoming.id,
+				'failed',
+				error instanceof Error ? error.message : String(error)
+			);
+		}
+		throw error;
+	}
+}
+
+async function executeVideoAgentRequest(
+	incoming: EditorAgentRequest,
+	context: VideoAgentContext = {}
+): Promise<Record<string, unknown>> {
+	const { revealItem, importAsset, workspaceID } = context;
+	if (!editorSession.project || editorSession.loading)
+		throw new EditorAgentOperationError('editor_unavailable', 'Video project is still loading');
 	const known = authoredState();
 	const seen = await videoAgentRevision();
 	const changedFiles = showsVideo(incoming) ? await refreshChangedMediaForAgent(known) : null;
@@ -1635,6 +1775,7 @@ export async function handleVideoAgentRequest(
 							? 'pending'
 							: 'saved',
 				review: reviewSummary(),
+				...agentJobsOverview(editorSession.project.id),
 				...(await folderOverview(context))
 			};
 		case 'editor_history_inspect': {
@@ -1912,6 +2053,16 @@ export async function handleVideoAgentRequest(
 						signal,
 						onProgress: (value) => progress(value.progress, value.phase)
 					});
+					const folderName =
+						context.storage === 'local'
+							? (() => {
+									try {
+										return connectedFolder().name;
+									} catch {
+										return undefined;
+									}
+								})()
+							: undefined;
 					const result = {
 						project_id: projectID,
 						sequence_id: activeID ?? 'root',
@@ -1919,6 +2070,14 @@ export async function handleVideoAgentRequest(
 						destination,
 						file_name: artifact.fileName,
 						saved_path: artifact.relPath,
+						...(folderName && {
+							folder: folderName,
+							saved_location: `${folderName}/${artifact.relPath}`
+						}),
+						...(!folderName &&
+							destination === 'project' && {
+								saved_location: `browser project storage: ${artifact.relPath}`
+							}),
 						file_size: artifact.blob.size,
 						storage: 'video_project_exports',
 						render_path: artifact.renderPath,
@@ -2029,21 +2188,21 @@ export async function handleVideoAgentRequest(
 				after_revision: nextRevision
 			};
 		}
-		case 'timeline_inspect':
-			return $state.snapshot(
-				buildTimelineInspectResult({
-					projectId: editorSession.project.id,
-					revision,
-					sequenceId: sequenceStore.activeSequenceId ?? 'root',
-					fps: timelineStore.fps,
-					tracks: timelineStore.tracks,
-					stackedTrackSummaries: stackedTracks(),
-					items: timelineStore.items,
-					transitions: transitionsStore.list,
-					markers: timelineStore.markers,
-					args: request.arguments
-				})
-			);
+		case 'timeline_inspect': {
+			const built = buildTimelineInspectResult({
+				projectId: editorSession.project.id,
+				revision,
+				sequenceId: sequenceStore.activeSequenceId ?? 'root',
+				fps: timelineStore.fps,
+				tracks: timelineStore.tracks,
+				stackedTrackSummaries: stackedTracks(),
+				items: timelineStore.items,
+				transitions: transitionsStore.list,
+				markers: timelineStore.markers,
+				args: request.arguments
+			});
+			return request.arguments.item_id ? $state.snapshot(built) : built;
+		}
 		case 'item_inspect': {
 			const itemID = exactString(request.arguments.item_id, 'item_id');
 			const frame =
@@ -2062,6 +2221,7 @@ export async function handleVideoAgentRequest(
 			if (limit < 1 || limit > most) invalid(`limit must be from 1 to ${most}`);
 			return inspectVideoTranscript({
 				itemId: args.item_id === undefined ? undefined : exactString(args.item_id, 'item_id'),
+				words: args.words === undefined ? undefined : exactString(args.words, 'words'),
 				offset,
 				limit,
 				full

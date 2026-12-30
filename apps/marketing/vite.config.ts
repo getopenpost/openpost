@@ -38,10 +38,11 @@ function getLucideState() {
 		}
 	}
 	const keys = readdirSync(path.join(lucideDist, 'icons'))
-		.filter((name) => name.endsWith('.svelte'))
+		.filter((name) => /^[a-z0-9-]+\.svelte$/u.test(name))
 		.sort()
 		.map((name) => `../../../../../../node_modules/@lucide/svelte/dist/icons/${name}`);
-	const ssrLogoIconMap = `(() => { const pending = new Promise(() => {}); const load = () => pending; return Object.fromEntries(${JSON.stringify(keys)}.map((k) => [k, load])); })()`;
+	const serializedKeys = JSON.stringify(keys).replaceAll('<', '\\u003c');
+	const ssrLogoIconMap = `(() => { const pending = new Promise(() => {}); const load = () => pending; return Object.fromEntries(${serializedKeys}.map((k) => [k, load])); })()`;
 	cachedLucideState = { iconSubpaths, ssrLogoIconMap };
 	return cachedLucideState;
 }

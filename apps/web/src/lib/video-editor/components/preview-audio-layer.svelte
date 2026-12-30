@@ -1,5 +1,6 @@
 <!-- Audio-bearing preview layer synchronized to the editor clock. -->
 <script lang="ts">
+	import { loudnessAnalysis } from '../audio/loudness-analysis.svelte';
 	import { untrack } from 'svelte';
 	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -127,12 +128,11 @@
 	);
 	const audioEffectsForPreview = $derived(getAudioEffects(item));
 	const noiseReductionSettings = $derived(resolveNoiseReductionSettings(item));
-	// The last measurement keeps preview close while a changed chain is measured again.
 	const previewLoudness = $derived(
 		item.audioLoudness
 			? {
 					gainDb: loudnessNormalizationGainDb(
-						item.audioLoudness.measuredLufs ?? Number.NaN,
+						loudnessAnalysis.levelOf(item),
 						item.audioLoudness.targetLufs
 					),
 					ceilingDb: item.audioLoudness.ceilingDb

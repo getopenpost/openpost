@@ -15,6 +15,7 @@ import { isNoiseReductionActive, StreamingNoiseReduction } from './audio-noise-r
 import { isMicroSpeed, MicroSpeed, needsTimeStretch } from './micro-speed';
 import { StreamingTimeStretch } from './process-audio';
 import { LoudnessMeter, LoudnessNormalizer, loudnessNormalizationGainDb } from './loudness';
+import { combinedLoudness, type LoudnessPiece } from './recording-loudness';
 import { AbsolutePhaseResampler, downmixToOutputChannels } from './sample-rate-converter';
 import { transitionGainAtProgress } from './transition-crossfade';
 
@@ -276,6 +277,7 @@ function addToMix(
 async function* streamEntryAudio(
 	entry: MixEntry,
 	sources: MixSources,
+	recordings: RecordingLevels,
 	signal?: AbortSignal,
 	diagnostics?: AudioMixDiagnostics
 ): AsyncGenerator<Float32Array[]> {
@@ -284,7 +286,7 @@ async function* streamEntryAudio(
 		yield* streamEntryChain(entry, sources, signal, diagnostics);
 		return;
 	}
-	const measured = loudness.measuredLufs ?? (await integratedLoudness(entry, sources, signal));
+	const measured = loudness.recordingLufs ?? (await recordings.of(loudness.recording));
 	const normalizer = new LoudnessNormalizer(
 		MIX_SAMPLE_RATE,
 		MIX_CHANNELS,
@@ -295,6 +297,37 @@ async function* streamEntryAudio(
 		yield normalizer.process(chunk);
 	}
 	yield normalizer.process([], true);
+}
+
+/** Measures what is still unmeasured of a recording, once, when its first piece plays. */
+class RecordingLevels {
+	private readonly levels = new Map<string, Promise<number>>();
+
+	constructor(
+		private readonly entries: readonly MixEntry[],
+		private readonly sources: MixSources,
+		private readonly signal?: AbortSignal
+	) {}
+
+	of(recording: string): Promise<number> {
+		let level = this.levels.get(recording);
+		if (!level) {
+			level = this.measure(recording);
+			this.levels.set(recording, level);
+		}
+		return level;
+	}
+
+	private async measure(recording: string): Promise<number> {
+		const pieces: LoudnessPiece[] = [];
+		for (const entry of this.entries) {
+			if (entry.loudness?.recording !== recording) continue;
+			const lufs =
+				entry.loudness.measuredLufs ?? (await integratedLoudness(entry, this.sources, this.signal));
+			pieces.push({ lufs, seconds: entry.durationSeconds });
+		}
+		return combinedLoudness(pieces);
+	}
 }
 
 /**
@@ -625,6 +658,7 @@ export async function* mixAudioWindows(
 			})
 	);
 	const sources = new MixSources();
+	const recordings = new RecordingLevels(entries, sources, signal);
 	try {
 		for (let windowStart = 0; windowStart < totalSamples; windowStart += MIX_WINDOW_SAMPLES) {
 			throwIfAborted(signal, 'Export cancelled.');
@@ -639,7 +673,7 @@ export async function* mixAudioWindows(
 					const endSample = Math.min(windowEnd, current.endSample);
 					if (endSample <= startSample) return null;
 					current.reader ??= new EntryAudioReader(
-						streamEntryAudio(current.entry, sources, signal, diagnostics)
+						streamEntryAudio(current.entry, sources, recordings, signal, diagnostics)
 					);
 					const entryOffset = startSample - current.startSample;
 					if (current.reader.position < entryOffset) {

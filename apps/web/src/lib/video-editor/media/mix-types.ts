@@ -14,6 +14,10 @@ export interface MixEntryLoudness {
 	/** Stored measurement of this exact chain; export measures again when absent. */
 	measuredLufs?: number;
 	key: string;
+	/** Entries with the same recording share one gain. */
+	recording: string;
+	/** Loudness of the whole recording on the timeline, once enough of it is measured. */
+	recordingLufs?: number;
 }
 
 /** A generated sine beep, played instead of a media source. */

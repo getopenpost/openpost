@@ -24,6 +24,32 @@ function eqKey(settings: AudioEqSettings | null | undefined) {
 	return settings && settings.enabled !== false ? resolveAudioEqSettings(settings) : null;
 }
 
+/** Clips with the same key are pieces of one recording that go through the same processing. */
+export function itemRecordingKey(item: TimelineItem): string {
+	let key = recordingKeys.get(item);
+	if (key === undefined) {
+		key = recordingKeyOf(item);
+		recordingKeys.set(item, key);
+	}
+	return key;
+}
+
+/** Timeline items are immutable, so a clip keeps its key until an edit replaces it. */
+const recordingKeys = new WeakMap<TimelineItem, string>();
+
+function recordingKeyOf(item: TimelineItem): string {
+	return fnv1a(
+		JSON.stringify([
+			item.mediaId,
+			item.audioStreamIndex ?? null,
+			getAudioPitchShiftSemitones(item),
+			eqKey(getAudioEqSettings(item)),
+			normalizeAudioEffects(item.audioEffects),
+			resolveNoiseReductionSettings(item)
+		])
+	);
+}
+
 export function itemLoudnessKey(
 	item: TimelineItem,
 	trackEq?: AudioEqSettings | null,

@@ -58,7 +58,8 @@ import type { ResolvedAudioEqSettings } from '../audio/types';
 import type { AudioEffect } from '../audio/audio-effects';
 import { normalizeAudioEffects } from '../audio/audio-effects';
 import { mixerDbToGain } from '../audio/mixer-utils';
-import { itemLoudnessKey } from '../audio/loudness-key';
+import { itemLoudnessKey, itemRecordingKey } from '../audio/loudness-key';
+import { recordingLoudness } from '../audio/recording-loudness';
 import {
 	normalizeAudioDucking,
 	type AudioDuckingSettings,
@@ -209,6 +210,15 @@ function planSequenceMixdown(
 		if (group) group.push(candidate);
 		else linkedAudioByGroup.set(candidate.linkedGroupId, [candidate]);
 	}
+	const loudnessKey = (item: TimelineItem) =>
+		itemLoudnessKey(item, trackById.get(item.trackId)?.audioEq, busAudioEq);
+	const recordingLevels = recordingLoudness(
+		items.filter((item) => !item.disabled),
+		(item) =>
+			item.audioLoudness?.measuredKey === loudnessKey(item)
+				? item.audioLoudness.measuredLufs
+				: undefined
+	);
 	const entries: MixEntry[] = [];
 	for (const item of items) {
 		if (item.disabled) continue;
@@ -317,7 +327,7 @@ function planSequenceMixdown(
 			),
 			audioEffects: normalizeAudioEffects(item.audioEffects),
 			noiseReduction: resolveNoiseReductionSettings(item),
-			loudness: mixEntryLoudness(item, track.audioEq, busAudioEq),
+			loudness: mixEntryLoudness(item, loudnessKey(item), recordingLevels.get(item.id)),
 			reversed: item.isReversed === true,
 			durationSeconds: (endFrame - startFrame) / fps,
 			gainPoints: previewGainPoints.map((point) => ({
@@ -334,17 +344,18 @@ function planSequenceMixdown(
 
 function mixEntryLoudness(
 	item: TimelineItem,
-	trackEq: AudioEqSettings | undefined,
-	busEq: AudioEqSettings | null | undefined
+	key: string,
+	recordingLufs: number | undefined
 ): MixEntryLoudness | undefined {
 	const settings = item.audioLoudness;
 	if (!settings) return undefined;
-	const key = itemLoudnessKey(item, trackEq, busEq);
 	return {
 		targetLufs: settings.targetLufs,
 		ceilingDb: settings.ceilingDb,
 		measuredLufs: settings.measuredKey === key ? settings.measuredLufs : undefined,
-		key
+		key,
+		recording: itemRecordingKey(item),
+		recordingLufs
 	};
 }
 
@@ -548,7 +559,9 @@ export function planNestedMixdown(
 				// The wrapper's EQ and timing change the chain; export measures it again.
 				loudness: entry.loudness && {
 					...entry.loudness,
-					measuredLufs: undefined
+					measuredLufs: undefined,
+					recording: `${wrapper.id}/${entry.loudness.recording}`,
+					recordingLufs: undefined
 				},
 				ducking: namespacedDucking,
 				duckStartSeconds,

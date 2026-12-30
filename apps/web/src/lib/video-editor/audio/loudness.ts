@@ -15,8 +15,11 @@
 
 export const LOUDNESS_TARGET_LUFS = -14;
 export const TRUE_PEAK_CEILING_DB = -1;
-/** Largest boost normalization applies, so near-silent clips do not turn into noise. */
-const LOUDNESS_MAX_GAIN_DB = 20;
+/**
+ * Largest boost normalization applies, so a recording of a silent room does not turn into noise.
+ * Voices recorded without any processing sit as low as -40 LUFS.
+ */
+const LOUDNESS_MAX_GAIN_DB = 30;
 
 const ABSOLUTE_GATE_LUFS = -70;
 const RELATIVE_GATE_LU = -10;

@@ -144,8 +144,12 @@ async function giveFolder(page, folder) {
   const data = { items: [], files: [folder], dragOperationsMask: 1 };
   for (const type of ["dragEnter", "dragOver", "drop"])
     await session.send("Input.dispatchDragEvent", { type, x: 10, y: 10, data });
-  const permission = await page.evaluate(() => window.droppedFolder);
-  if (permission !== "granted") throw new Error(`Chromium did not allow writing to ${folder}.`);
+  // Chromium never answers for folders it protects, such as the ones in ~/.cache.
+  const permission = await page.evaluate(() =>
+    Promise.race([window.droppedFolder, new Promise((resolve) => setTimeout(resolve, 10_000))]),
+  );
+  if (permission !== "granted")
+    throw new Error(`Chromium did not open ${folder}. Hidden and system folders are not allowed.`);
 }
 
 function useGivenFolder() {
@@ -164,20 +168,29 @@ function useGivenFolder() {
   });
 }
 
+// The editor remembers the last folder, so another one takes "Choose a different folder".
+async function chooseFolder(area) {
+  await area.getByRole("button", { name: /^Choose (a different )?folder$/ }).click();
+}
+
 async function openProject(page, account, folder) {
+  const ready = page.locator("[data-document-menu]");
   const saved = account.projects[folder];
   if (saved) {
     await page.goto(`${origin}/video-editor/${saved}`);
+    const other = page.getByRole("button", { name: "Choose a different folder" });
+    await ready.or(other).first().waitFor({ timeout: 120_000 });
+    if (await other.isVisible()) await chooseFolder(page);
   } else {
     await page.goto(`${origin}/video-editor`);
     await page.getByRole("button", { name: "New video", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "New video" });
     await dialog.getByRole("radio", { name: "This device" }).check();
     await dialog.locator("input[type=text], input:not([type])").first().fill(path.basename(folder));
-    await dialog.getByRole("button", { name: "Choose folder" }).click();
+    await chooseFolder(dialog);
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
   }
-  await page.locator("[data-document-menu]").waitFor({ timeout: 120_000 });
+  await ready.waitFor({ timeout: 120_000 });
   account.projects[folder] = new URL(page.url()).pathname.split("/").at(-1);
   saveAccount(account);
 }

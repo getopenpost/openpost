@@ -126,7 +126,12 @@ export interface MixCheckOptions {
 const JUMP_STEP_SECONDS = 0.5;
 const JUMP_STEPS = 5; // 5 * 100 ms = 0.5 s windows
 const JUMP_THRESHOLD_LU = 8;
+/** Speech is judged by its loudest moments over this many windows, so a pause is not a jump. */
+const JUMP_SIDE_WINDOWS = 6;
+const MIN_JUMP_SIDE_WINDOWS = 4;
 const ACTIVE_JUMP_FLOOR_LUFS = -48;
+/** This far below the loudest passages is the room, not something people listen to. */
+const ROOM_BELOW_LOUDEST_LU = 24;
 const SILENT_CHANNEL_PEAK = 1e-3; // -60 dBFS
 const CHANNEL_IMBALANCE_DB = 40;
 const MAX_EVENTS = 25;
@@ -344,33 +349,39 @@ export async function classifySpeechAndMusic(
 	return { speech, music, speechItemIds, musicTrackIds, hasUnclassifiedOverlap };
 }
 
-/** Detect sudden jumps of >= 8 LU between consecutive 0.5 s active loudness windows. */
+/**
+ * Places where the sound turns at least 8 LU louder or quieter and stays there. Both sides are
+ * the loudest half second within three seconds, both must be more than room sound.
+ */
 export function findSuddenLoudnessJumps(
 	levels500ms: readonly number[],
 	startSeconds: number
 ): MixLoudnessJump[] {
+	const active = levels500ms.filter(Number.isFinite).toSorted((left, right) => left - right);
+	const loudest = active[Math.floor(active.length * 0.95)] ?? -Infinity;
+	const floor = Math.max(ACTIVE_JUMP_FLOOR_LUFS, loudest - ROOM_BELOW_LOUDEST_LU);
 	const jumps: MixLoudnessJump[] = [];
-	for (let index = 1; index < levels500ms.length; index++) {
-		const previous = levels500ms[index - 1]!;
-		const current = levels500ms[index]!;
-		if (
-			!Number.isFinite(previous) ||
-			!Number.isFinite(current) ||
-			previous < ACTIVE_JUMP_FLOOR_LUFS ||
-			current < ACTIVE_JUMP_FLOOR_LUFS
-		) {
-			continue;
-		}
-		const delta = current - previous;
-		if (Math.abs(delta) >= JUMP_THRESHOLD_LU) {
-			jumps.push({
-				time_seconds: round(startSeconds + index * JUMP_STEP_SECONDS, 2),
-				from_lufs: round(previous, 1),
-				to_lufs: round(current, 1),
-				delta_lu: round(delta, 1)
-			});
-			if (jumps.length >= MAX_EVENTS) break;
-		}
+	let previousIndex = -1;
+	const last = levels500ms.length - MIN_JUMP_SIDE_WINDOWS;
+	for (let index = MIN_JUMP_SIDE_WINDOWS; index <= last; index += 1) {
+		const before = Math.max(...levels500ms.slice(Math.max(0, index - JUMP_SIDE_WINDOWS), index));
+		const after = Math.max(...levels500ms.slice(index, index + JUMP_SIDE_WINDOWS));
+		const delta = after - before;
+		if (before < floor || after < floor || !(Math.abs(delta) >= JUMP_THRESHOLD_LU)) continue;
+		const jump = {
+			time_seconds: round(startSeconds + index * JUMP_STEP_SECONDS, 2),
+			from_lufs: round(before, 1),
+			to_lufs: round(after, 1),
+			delta_lu: round(delta, 1)
+		};
+		// Neighbouring windows see the same change. It gets louder at the last of them, where the
+		// loud sound begins, and quieter at the first, where the loud sound has ended.
+		const same = previousIndex === index - 1 && jumps.at(-1)!.delta_lu * delta > 0;
+		previousIndex = index;
+		if (same && delta > 0) jumps[jumps.length - 1] = jump;
+		if (same) continue;
+		if (jumps.length >= MAX_EVENTS) break;
+		jumps.push(jump);
 	}
 	return jumps;
 }

@@ -532,3 +532,101 @@ describe('copied pages return layer ids', () => {
 		expect(copyTitle.text?.text).toBe('Resized');
 	});
 });
+
+describe('gradient.style and text.fonts', () => {
+	it('edits an existing gradient in place without replacing the layer', async () => {
+		const added = await run([
+			{
+				kind: 'gradient.add',
+				args: {
+					name: 'Glow',
+					gradient: { type: 'radial', colors: ['#3b82f644', '#0a132400'], angle: 90 },
+					x: 100,
+					y: 200,
+					width: 500,
+					height: 300
+				}
+			}
+		]);
+		expect(added.problems).toEqual([]);
+		const glowID = String(added.results[0]!.id);
+		const beforeIndex = layers().findIndex((layer) => layer.id === glowID);
+
+		const styled = await run([
+			{
+				kind: 'gradient.style',
+				args: {
+					layer_ids: [glowID],
+					colors: ['#ffffff88', '#1d4ed800'],
+					angle: 45,
+					opacity: 0.75
+				}
+			}
+		]);
+		expect(styled.problems).toEqual([]);
+		expect(layers().findIndex((layer) => layer.id === glowID)).toBe(beforeIndex);
+		const updated = layers().find((layer) => layer.id === glowID)!;
+		expect(updated.opacity).toBe(0.75);
+		expect(updated.paint?.gradient?.type).toBe('radial');
+		expect(updated.paint?.gradient?.stops).toEqual([
+			{ offset: 0, color: '#ffffff88' },
+			{ offset: 1, color: '#1d4ed800' }
+		]);
+		// Rejects non-gradient layers.
+		const bad = await run([
+			{ kind: 'gradient.style', args: { layer_ids: ['Title'], opacity: 0.5 } }
+		]);
+		expect(bad.status).toBe('invalid');
+	});
+
+	it('lists bundled and workspace fonts with short filtered replies', async () => {
+		editor.setBrandKit({
+			id: 'kit',
+			workspace_id: 'workspace',
+			name: 'Brand',
+			exists: true,
+			can_edit: true,
+			revision: 1,
+			colors: [],
+			text_styles: [],
+			logos: [],
+			backgrounds: [],
+			effect_presets: [],
+			fonts: [
+				{
+					id: 'f1',
+					media_id: 'm1',
+					family: 'Acme Sans',
+					weight: 400,
+					style: 'normal'
+				},
+				{
+					id: 'f2',
+					media_id: 'm2',
+					family: 'Acme Sans',
+					weight: 700,
+					style: 'normal'
+				}
+			]
+		});
+		const all = await run([{ kind: 'text.fonts', args: {} }]);
+		expect(all.problems).toEqual([]);
+		const res = all.results[0]!;
+		expect(res.brand).toEqual(['Acme Sans (400, 700)']);
+		expect(res.bundled).toEqual(
+			expect.arrayContaining(['Manrope (sans)', 'Playfair Display (serif)'])
+		);
+		expect(JSON.stringify(res).length).toBeLessThan(1200);
+
+		const filtered = await run([{ kind: 'text.fonts', args: { query: 'serif' } }]);
+		expect(filtered.results[0]!.brand).toEqual([]);
+		expect(filtered.results[0]!.bundled).toEqual(
+			expect.arrayContaining(['Playfair Display (serif)', 'Georgia (serif)'])
+		);
+		expect(filtered.results[0]!.bundled).not.toContain('Manrope (sans)');
+
+		const brandOnly = await run([{ kind: 'text.fonts', args: { category: 'brand' } }]);
+		expect(brandOnly.results[0]!.brand).toEqual(['Acme Sans (400, 700)']);
+		expect(brandOnly.results[0]!.bundled).toEqual([]);
+	});
+});

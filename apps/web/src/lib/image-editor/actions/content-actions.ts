@@ -11,6 +11,8 @@ import {
 	validImageEditorAnimation
 } from '../animation';
 import { cutOutImageSubject } from '../cutout';
+import { availableImageEditorFonts } from '../fonts';
+import { orientImageEditorGradient } from '../gradient';
 import { DEFAULT_LENS_EFFECT } from '../lens-effects';
 import { readImageEditorGif } from '../gif-client';
 import { imageEditorPageBackground } from '../document';
@@ -24,6 +26,7 @@ import {
 	cornerArgs,
 	emphasisArg,
 	emphasizedText,
+	gradientColorsArg,
 	gradientLayerSchema,
 	imageLayerSchema,
 	layerMask,
@@ -319,6 +322,26 @@ export const contentActions = [
 		}
 	}),
 	imageAction({
+		id: 'text.fonts',
+		description:
+			'List fonts usable in this design: bundled fonts plus Workspace brand fonts. Read only; filter by query or category (sans, serif, mono, brand).',
+		keywords: ['fonts', 'list fonts', 'typeface', 'font family', 'brand fonts', 'available fonts'],
+		args: z.strictObject({
+			query: z.string().trim().max(80).optional().describe('Filter by font name or category.'),
+			category: z
+				.enum(['sans', 'serif', 'mono', 'brand'])
+				.optional()
+				.describe('Narrow to sans, serif, mono or brand (Workspace fonts).')
+		}),
+		run(context, { query, category }) {
+			const { brand, bundled } = availableImageEditorFonts(context.editor.brandKit?.fonts ?? [], {
+				query,
+				category
+			});
+			return { count: brand.length + bundled.length, brand, bundled };
+		}
+	}),
+	imageAction({
 		id: 'shape.add',
 		description:
 			'Add a rectangle, rounded_rectangle, ellipse or line. Use layer.order to put it behind text. Example args: {"kind":"rounded_rectangle","fill":"#111827","opacity":0.8,"at":"bottom","width":"84%","height":300}.',
@@ -376,6 +399,61 @@ export const contentActions = [
 		run(context, { page_id, ...args }) {
 			const page = findPage(context, page_id);
 			return addBuilt(context, page, buildGradient(context, buildTarget(context, page), args));
+		}
+	}),
+	imageAction({
+		id: 'gradient.style',
+		description:
+			'Change the colours, type, angle or opacity of gradient layers in place without deleting them. Omitted fields stay unchanged.',
+		keywords: ['edit gradient', 'recolor gradient', 'gradient colors', 'gradient angle', 'fade'],
+		args: z.strictObject({
+			layer_ids: layerIDsArg,
+			type: z.enum(['linear', 'radial', 'angle', 'reflected', 'diamond']).optional(),
+			colors: gradientColorsArg.optional(),
+			angle: z
+				.number()
+				.min(-360)
+				.max(360)
+				.optional()
+				.describe('Direction in degrees: 0 left to right, 90 top to bottom.'),
+			opacity: z.number().min(0).max(1).optional()
+		}),
+		run(context, { layer_ids, type, colors, angle, opacity }) {
+			if ([type, colors, angle, opacity].every((value) => value === undefined))
+				invalidAction('gradient.style needs type, colors, angle or opacity');
+			const targets = editableLayers(context, layer_ids);
+			for (const target of targets) {
+				const paint = target.layer.paint;
+				if (!paint || paint.kind !== 'gradient' || !paint.gradient)
+					return invalidAction(`${target.layer.id} is not a gradient layer`);
+				const existing = paint.gradient;
+				const nextStops = colors
+					? colors.map((entry, index) =>
+							entry instanceof Object
+								? { offset: entry.at, color: resolveColor(context, entry.color) }
+								: { offset: index / (colors.length - 1), color: resolveColor(context, entry) }
+						)
+					: existing.stops;
+				const nextType = type ?? existing.type;
+				const currentAngle = Math.atan2(
+					existing.end.y - existing.start.y,
+					existing.end.x - existing.start.x
+				);
+				const nextGradient =
+					angle !== undefined || type !== undefined
+						? orientImageEditorGradient(
+								{ ...existing, type: nextType, stops: nextStops },
+								paint.source_width,
+								paint.source_height,
+								angle !== undefined ? (angle * Math.PI) / 180 : currentAngle
+							)
+						: { ...existing, stops: nextStops };
+				changeLayer(context, target, {
+					...(opacity !== undefined && { opacity }),
+					paint: { ...paint, gradient: nextGradient }
+				});
+			}
+			return { ids: targets.map(({ layer }) => layer.id) };
 		}
 	}),
 	imageAction({

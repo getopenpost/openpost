@@ -677,13 +677,15 @@ export function buildFigure(
 	return { layer };
 }
 
+export const gradientColorsArg = z
+	.array(z.union([colorArg, z.strictObject({ color: colorArg, at: z.number().min(0).max(1) })]))
+	.min(2)
+	.max(32)
+	.describe('Two or more colours in order, or {"color","at"} with at from 0 to 1.');
+
 const gradientArg = z.strictObject({
 	type: z.enum(['linear', 'radial', 'angle', 'reflected', 'diamond']).default('linear'),
-	colors: z
-		.array(z.union([colorArg, z.strictObject({ color: colorArg, at: z.number().min(0).max(1) })]))
-		.min(2)
-		.max(32)
-		.describe('Two or more colours in order, or {"color","at"} with at from 0 to 1.'),
+	colors: gradientColorsArg,
 	angle: z
 		.number()
 		.min(-360)

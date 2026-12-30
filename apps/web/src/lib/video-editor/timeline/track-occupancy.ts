@@ -7,32 +7,80 @@ export type TimelineOccupancyItem = Pick<
 	'id' | 'trackId' | 'from' | 'durationInFrames' | 'type'
 >;
 
+interface IndexedTrackOccupancy {
+	items: TimelineOccupancyItem[];
+	maximumEnds: number[];
+}
+
 interface OccupancyIndex {
+	length: number;
 	byId: Map<string, TimelineOccupancyItem>;
-	exclusiveByTrack: Map<string, TimelineOccupancyItem[]>;
+	exclusiveByTrack: Map<string, IndexedTrackOccupancy>;
+	audioByTrack: Map<string, IndexedTrackOccupancy>;
 }
 
 const occupancyIndexCache = new WeakMap<readonly TimelineOccupancyItem[], OccupancyIndex>();
 
+function buildTrackOccupancy(items: TimelineOccupancyItem[]): IndexedTrackOccupancy {
+	items.sort((left, right) => left.from - right.from);
+	const maximumEnds = new Array<number>(items.length);
+	let maximumEnd = Number.NEGATIVE_INFINITY;
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
+		maximumEnd = Math.max(maximumEnd, item.from + item.durationInFrames);
+		maximumEnds[i] = maximumEnd;
+	}
+	return { items, maximumEnds };
+}
+
 function getOccupancyIndex(items: readonly TimelineOccupancyItem[]): OccupancyIndex {
 	let cached = occupancyIndexCache.get(items);
-	if (cached) return cached;
+	if (cached && cached.length === items.length) return cached;
 	const byId = new Map<string, TimelineOccupancyItem>();
-	const exclusiveByTrack = new Map<string, TimelineOccupancyItem[]>();
+	const exclusiveRaw = new Map<string, TimelineOccupancyItem[]>();
+	const audioRaw = new Map<string, TimelineOccupancyItem[]>();
 	for (let i = 0; i < items.length; i++) {
 		const item = items[i]!;
 		byId.set(item.id, item);
-		if (!exclusivelyOccupiesTrack(item)) continue;
-		const list = exclusiveByTrack.get(item.trackId);
-		if (list) list.push(item);
-		else exclusiveByTrack.set(item.trackId, [item]);
+		if (exclusivelyOccupiesTrack(item)) {
+			const list = exclusiveRaw.get(item.trackId);
+			if (list) list.push(item);
+			else exclusiveRaw.set(item.trackId, [item]);
+		} else if (item.type === 'audio') {
+			const list = audioRaw.get(item.trackId);
+			if (list) list.push(item);
+			else audioRaw.set(item.trackId, [item]);
+		}
 	}
-	for (const list of exclusiveByTrack.values()) {
-		list.sort((left, right) => left.from - right.from);
+	const exclusiveByTrack = new Map<string, IndexedTrackOccupancy>();
+	for (const [trackId, list] of exclusiveRaw) {
+		exclusiveByTrack.set(trackId, buildTrackOccupancy(list));
 	}
-	cached = { byId, exclusiveByTrack };
+	const audioByTrack = new Map<string, IndexedTrackOccupancy>();
+	for (const [trackId, list] of audioRaw) {
+		audioByTrack.set(trackId, buildTrackOccupancy(list));
+	}
+	cached = { length: items.length, byId, exclusiveByTrack, audioByTrack };
 	occupancyIndexCache.set(items, cached);
 	return cached;
+}
+
+function indexedTrackHasOverlap(
+	track: IndexedTrackOccupancy | undefined,
+	from: number,
+	durationInFrames: number,
+	ignoredItemIds: ReadonlySet<string>
+): boolean {
+	if (!track || track.items.length === 0 || durationInFrames <= 0) return false;
+	const end = from + durationInFrames;
+	const first = firstBoundaryAfter(track.maximumEnds, from);
+	for (let i = first; i < track.items.length; i++) {
+		const item = track.items[i]!;
+		if (item.from >= end) break;
+		if (ignoredItemIds.has(item.id)) continue;
+		if (item.from + item.durationInFrames > from) return true;
+	}
+	return false;
 }
 
 /** Audio mixes, adjustments stack, and transform controllers do not exclusively occupy a track. */
@@ -58,14 +106,13 @@ export function trackRangeIsOpen(
 	itemType: TimelineItemKind,
 	ignoredItemIds: ReadonlySet<string> = new Set()
 ): boolean {
-	const candidate = { from, durationInFrames, type: itemType };
-	if (!exclusivelyOccupiesTrack(candidate)) return true;
-	return items.every(
-		(item) =>
-			item.trackId !== trackId ||
-			ignoredItemIds.has(item.id) ||
-			!exclusivelyOccupiesTrack(item) ||
-			!timelineRangesOverlap(candidate, item)
+	if (!exclusivelyOccupiesTrack({ type: itemType })) return true;
+	const index = getOccupancyIndex(items);
+	return !indexedTrackHasOverlap(
+		index.exclusiveByTrack.get(trackId),
+		from,
+		durationInFrames,
+		ignoredItemIds
 	);
 }
 
@@ -115,6 +162,7 @@ export function planOpenTrackForRange(options: {
 			(track) => !track.locked && (track.visible !== false || track.id === options.preferredTrackId)
 		);
 	const preferred = preferredIndex >= 0 ? outward[preferredIndex] : undefined;
+	const index = getOccupancyIndex(options.items);
 	const occupiedOrders =
 		options.stacking && options.kind === 'video'
 			? options.tracks
@@ -122,12 +170,11 @@ export function planOpenTrackForRange(options: {
 						(track) =>
 							track.kind === 'video' &&
 							track.visible &&
-							options.items.some(
-								(item) =>
-									item.trackId === track.id &&
-									!ignoredItemIds.has(item.id) &&
-									exclusivelyOccupiesTrack(item) &&
-									timelineRangesOverlap(options, item)
+							indexedTrackHasOverlap(
+								index.exclusiveByTrack.get(track.id),
+								options.from,
+								options.durationInFrames,
+								ignoredItemIds
 							)
 					)
 					.map((track) => track.order)
@@ -135,19 +182,17 @@ export function planOpenTrackForRange(options: {
 	// Audio may overlap on a track, but placement prefers a free audio range.
 	const rangeIsFree = (trackId: string) =>
 		options.itemType === 'audio'
-			? options.items.every(
-					(item) =>
-						item.trackId !== trackId ||
-						ignoredItemIds.has(item.id) ||
-						item.type !== 'audio' ||
-						!timelineRangesOverlap(options, item)
-				)
-			: trackRangeIsOpen(
-					options.items,
-					trackId,
+			? !indexedTrackHasOverlap(
+					index.audioByTrack.get(trackId),
 					options.from,
 					options.durationInFrames,
-					options.itemType,
+					ignoredItemIds
+				)
+			: !exclusivelyOccupiesTrack({ type: options.itemType }) ||
+				!indexedTrackHasOverlap(
+					index.exclusiveByTrack.get(trackId),
+					options.from,
+					options.durationInFrames,
 					ignoredItemIds
 				);
 	const open = candidates.find(
@@ -207,7 +252,7 @@ export function clampMoveDeltaToTrackGaps(
 	const forward = delta > 0;
 	const boundariesByTrack = new Map<string, number[]>();
 	for (const trackId of touchedTrackIds) {
-		const trackItems = index.exclusiveByTrack.get(trackId);
+		const trackItems = index.exclusiveByTrack.get(trackId)?.items;
 		if (!trackItems) continue;
 		const boundaries: number[] = [];
 		for (let i = 0; i < trackItems.length; i++) {
@@ -338,7 +383,7 @@ export function updatesIntroduceExclusiveTrackOverlap(
 	const tracks = new Map<string, { items: TimelineOccupancyItem[]; maximumEnds: number[] }>();
 	for (const trackId of touchedTrackIds) {
 		const list: TimelineOccupancyItem[] = [];
-		const baseItems = index.exclusiveByTrack.get(trackId);
+		const baseItems = index.exclusiveByTrack.get(trackId)?.items;
 		if (baseItems) {
 			for (let i = 0; i < baseItems.length; i++) {
 				const item = baseItems[i]!;

@@ -12,9 +12,12 @@ import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte.ts';
 import { transcriptionService } from '../transcript/transcription-service.svelte.ts';
 import type { SourceTranscript } from '../workspace-fs/source-transcripts.ts';
+import { inspectorCommands } from './inspector-commands.ts';
 import { placeTimelineCommand } from './place-commands.ts';
+import { projectCommands } from './project-commands.ts';
 import { editorCommands } from './registry.ts';
 import { speechCommands } from './speech-commands.ts';
+import { createTemplateCommand } from './template-create-command.ts';
 
 const FPS = 30;
 const SPOKEN = 'So the the pro plan costs nine dollars a month. That is it for now.'.split(' ');
@@ -52,7 +55,12 @@ function media(id: string, fileName: string, duration: number): MediaMetadata {
 let unregister: () => void;
 
 beforeEach(() => {
-	unregister = editorCommands.register([...speechCommands, placeTimelineCommand]);
+	unregister = editorCommands.register([
+		...speechCommands,
+		placeTimelineCommand,
+		createTemplateCommand,
+		...projectCommands.filter(({ id }) => id === 'template.place')
+	]);
 	const tracks = createDefaultTracks();
 	const seconds = SPOKEN.length / 2;
 	const items: TimelineItem[] = [
@@ -220,6 +228,108 @@ it('says what is wrong with a placement on words', async () => {
 		/words already says when/
 	);
 	expect(timelineStore.items).toHaveLength(1);
+});
+
+it('times a diagram by the words it explains, where the cuts moved them', async () => {
+	const box = { type: 'shape', shape: 'rectangle', fill: '#ffffff' };
+	const receipt = await edit(
+		{ kind: 'speech.removeWords', args: { words: '2' } },
+		{
+			kind: 'template.create',
+			args: {
+				name: 'Plan',
+				words: '4-10',
+				layers: [
+					{ ...box, name: 'Card' },
+					{
+						...box,
+						name: 'Price',
+						start: 'w6',
+						end: 'w8+0.3',
+						keyframes: [
+							{ at: 'w7', opacity: 0 },
+							{ at: 'w7+0.2', opacity: 1 }
+						]
+					}
+				]
+			}
+		}
+	);
+	expect(receipt.status).toBe('committed');
+	const removed =
+		SPOKEN.length * 15 -
+		timelineStore.items
+			.filter((item) => item.mediaId === 'take')
+			.reduce((sum, item) => sum + item.durationInFrames, 0);
+	const placed = timelineStore.items.find((item) => item.type === 'composition')!;
+	// Words 4 to 10 are spoken from 1.5 s to 4.9 s of the recording, word 6 at 2.5 s.
+	expect(placed).toMatchObject({ from: 45 - removed, durationInFrames: 102 });
+	const price = sequenceStore.compositionById
+		.get(placed.compositionId!)!
+		.items.find(({ label }) => label === 'Price');
+	expect(price).toMatchObject({ from: 30, durationInFrames: 39 });
+	expect(price!.keyframes!.opacity!.frames).toEqual([15, 21]);
+});
+
+it('rebuilds a diagram on the same words without placing it twice', async () => {
+	const plan = {
+		name: 'Plan',
+		words: '4-10',
+		layers: [{ type: 'shape', shape: 'rectangle', name: 'Card', fill: '#ffffff' }]
+	};
+	const made = await edit({ kind: 'template.create', args: plan });
+	expect(made.status).toBe('committed');
+	const compositionId = sequenceStore.compositions[0]!.id;
+	await edit({ kind: 'template.create', args: { ...plan, replaces: compositionId } });
+	expect(timelineStore.items.filter((item) => item.type === 'composition')).toHaveLength(1);
+	await edit({ kind: 'template.place', args: { compositionId, words: '12' } });
+	expect(
+		timelineStore.items.filter((item) => item.type === 'composition').map(({ from }) => from)
+	).toEqual([45, 165]);
+});
+
+it('says what is wrong with a diagram on words', async () => {
+	const create = (args: Record<string, unknown>) =>
+		edit({
+			kind: 'template.create',
+			args: {
+				name: 'Plan',
+				layers: [{ type: 'shape', shape: 'rectangle', name: 'Card', start: 'w3' }],
+				...args
+			}
+		});
+	await expect(create({ words: '90' })).rejects.toThrow(/No word .* number 90/);
+	await expect(create({ words: '4-10' })).rejects.toThrow(/w3 is spoken before the block starts/);
+	await expect(create({ durationSeconds: 3 })).rejects.toThrow(/w3 needs words/);
+	await expect(create({ layers: [{ type: 'text', name: 'A', text: 'A' }] })).rejects.toThrow(
+		/durationSeconds or words/
+	);
+	expect(timelineStore.items).toHaveLength(1);
+});
+
+it('improves every voice clip at once and leaves the music alone', async () => {
+	const remove = editorCommands.register(inspectorCommands);
+	const music = {
+		...timelineStore.items[0]!,
+		id: 'music',
+		type: 'audio' as const,
+		trackId: 'track-audio-main',
+		mediaId: 'price'
+	};
+	timelineStore.setAll({
+		fps: FPS,
+		tracks: timelineStore.tracks,
+		items: [...timelineStore.items, music]
+	});
+	await edit({ kind: 'speech.removeWords', args: { words: '6-8' } });
+	await edit({ kind: 'audio.enhanceVoice', args: { scope: 'timeline', enabled: true } });
+	const enhanced = (mediaId: string) =>
+		timelineStore.items
+			.filter((item) => item.mediaId === mediaId)
+			.map((item) => item.audioEnhanceVoice !== undefined);
+	expect(enhanced('take')).toEqual([true, true]);
+	expect(enhanced('price')).not.toContain(true);
+	remove();
 });
 
 // An agent reads every reply again in each later request, so a few long ones made a video cost

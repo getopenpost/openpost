@@ -340,7 +340,7 @@ export const speechCommands = [
 		label: m.video_editor_speech_add_pause,
 		scope: 'global',
 		description:
-			'Add pauses after a word (its number) or near atSeconds, never inside a word; times are from before the edit. The recording shows its own quiet moments with room sound, music plays on, graphics stay up and the rest moves later on all tracks. Add them after your cuts, since shortenPauses removes them.',
+			'Add pauses after a word (its number) or near atSeconds, never inside a word; times are from before the edit. The recording shows its own quiet moments with room sound, music and graphics go on, the rest moves later. Add them after your cuts: shortenPauses removes them.',
 		keywords: [
 			'pause',
 			'breathing room',
@@ -413,7 +413,7 @@ export const speechCommands = [
 		label: m.video_editor_speech_review,
 		scope: 'global',
 		description:
-			'Read-only scan of transcribed clips (itemIds or scope, default timeline) for fillers, pauses, repeats and sounds: parts you can hear but the transcript has no word for, such as hesitations, breaths or a missed word, with the words around them in text. kinds picks which to list. Pass chosen ids to speech.cleanup.',
+			'Read-only scan of transcribed clips (itemIds or scope, default timeline) for fillers, pauses, repeats and sounds: heard parts without a word, such as hesitations, breaths or a missed word, with the words around them. kinds picks which to list. Pass chosen ids to speech.cleanup.',
 		keywords: [
 			'review',
 			'find fillers',

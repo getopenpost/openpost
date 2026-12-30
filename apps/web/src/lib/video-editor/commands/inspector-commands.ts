@@ -15,6 +15,7 @@ import {
 	type ItemAttributesResult
 } from '../timeline/actions/item-attributes';
 import { setEnhanceVoice } from '../timeline/actions/voice-enhance';
+import { loadNumberedWords, voiceClipIds } from '../transcript/speech-workflow.svelte';
 import { commandFailure, defineEditorCommand } from './types';
 
 const itemIds = z.array(z.string().min(1)).optional();
@@ -113,7 +114,7 @@ const enhanceVoiceCommand = defineEditorCommand({
 	label: m.video_editor_enhance_voice,
 	scope: 'timeline',
 	description:
-		'Turn Enhance voice on or off for audio or video itemIds with optional strength (0 to 1, default current or 0.6). Pass linked audio clip ids when audio is separate; later clips do not move.',
+		'Turn Enhance voice on or off: scope timeline for every clip with transcribed speech, or itemIds (the linked audio clips when audio is separate).',
 	keywords: [
 		'speech',
 		'vocal',
@@ -126,18 +127,20 @@ const enhanceVoiceCommand = defineEditorCommand({
 		'audio'
 	],
 	args: z.object({
-		itemIds: itemIds.describe('Audio or video clip ids to enhance'),
+		itemIds,
+		scope: z.literal('timeline').optional(),
 		enabled: z.boolean(),
-		strength: z
-			.number()
-			.min(0)
-			.max(1)
-			.optional()
-			.describe('Voice clarity strength 0 to 1; default 0.6')
+		strength: z.number().min(0).max(1).optional().describe('Default 0.6')
 	}),
-	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	enabled: (_ctx, args) => args.scope === 'timeline' || needsSelection(args.itemIds),
+	prepare: async ({ scope }) => {
+		if (scope) await loadNumberedWords();
+	},
 	run: (_ctx, args) => {
-		const result = setEnhanceVoice(targets(args.itemIds), {
+		const ids = args.scope && !args.itemIds ? voiceClipIds() : targets(args.itemIds);
+		if (args.scope && ids.length === 0)
+			return commandFailure('no-speech', m.video_editor_speech_reason_no_transcript());
+		const result = setEnhanceVoice(ids, {
 			enabled: args.enabled,
 			strength: args.strength
 		});

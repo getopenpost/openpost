@@ -1,4 +1,9 @@
 import type { TimelineItem } from '../project/types';
+import {
+	AUDIO_KERNEL_BLOCK_FRAMES,
+	AUDIO_KERNEL_LAYOUT,
+	getAudioKernel
+} from './audio-kernel/kernel';
 
 export const AUDIO_EFFECT_TYPES = [
 	'compressor',
@@ -491,9 +496,38 @@ class OfflineCompressor {
 		this.releaseCoeff = Math.exp(-1 / (Math.max(1, params.releaseMs) * 0.001 * sampleRate));
 	}
 
-	processChannel(samples: Float32Array): Float32Array {
-		const out = new Float32Array(samples.length);
-		for (let i = 0; i < samples.length; i++) {
+	processChannel(samples: Float32Array, applyClamp = false): Float32Array {
+		const frames = samples.length;
+		if (frames === 0) return new Float32Array(0);
+		const rt = getAudioKernel();
+		if (rt) {
+			const out = new Float32Array(frames);
+			const { exports: k, f32 } = rt;
+			const inIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L >> 2;
+			const clampFlag = applyClamp ? 1 : 0;
+			for (let offset = 0; offset < frames; offset += AUDIO_KERNEL_BLOCK_FRAMES) {
+				const count = Math.min(AUDIO_KERNEL_BLOCK_FRAMES, frames - offset);
+				f32.set(samples.subarray(offset, offset + count), inIdx);
+				this.envelopeDb = k.compressorProcessChannel(
+					AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L,
+					count,
+					this.thresholdDb,
+					this.ratio,
+					this.kneeDb,
+					this.makeupGain,
+					this.mix,
+					this.attackCoeff,
+					this.releaseCoeff,
+					this.envelopeDb,
+					clampFlag,
+					AUDIO_KERNEL_LAYOUT.SCRATCH_WORK
+				);
+				out.set(f32.subarray(inIdx, inIdx + count), offset);
+			}
+			return out;
+		}
+		const out = new Float32Array(frames);
+		for (let i = 0; i < frames; i++) {
 			const input = samples[i] ?? 0;
 			const inputDb = gainToDb(Math.abs(input) + 1e-9);
 			const coeff = inputDb > this.envelopeDb ? this.attackCoeff : this.releaseCoeff;
@@ -506,8 +540,16 @@ class OfflineCompressor {
 					gainReductionDb = ((1 - 1 / this.ratio) * kneeOver * kneeOver) / (2 * this.kneeDb);
 				} else gainReductionDb = over * (1 - 1 / this.ratio);
 			}
-			const compressed = input * dbToGain(-gainReductionDb) * this.makeupGain;
-			out[i] = input * (1 - this.mix) + compressed * this.mix;
+			const compressed =
+				gainReductionDb === 0
+					? input * this.makeupGain
+					: input * dbToGain(-gainReductionDb) * this.makeupGain;
+			let sample = input * (1 - this.mix) + compressed * this.mix;
+			if (applyClamp) {
+				if (!Number.isFinite(sample)) sample = 0;
+				else if (sample > 1.2 || sample < -1.2) sample = Math.tanh(sample);
+			}
+			out[i] = sample;
 		}
 		return out;
 	}
@@ -772,8 +814,8 @@ class PerChannelCompressor {
 			() => new OfflineCompressor(params, sampleRate)
 		);
 	}
-	process(channels: Float32Array[]): Float32Array[] {
-		return channels.map((ch, idx) => this.processors[idx]!.processChannel(ch));
+	process(channels: Float32Array[], applyClamp = false): Float32Array[] {
+		return channels.map((ch, idx) => this.processors[idx]!.processChannel(ch, applyClamp));
 	}
 }
 
@@ -844,10 +886,11 @@ export class StreamingAudioEffectChain {
 	process(channels: Float32Array[]): Float32Array[] {
 		let out = channels;
 		for (const { effect, entry } of this.chain) {
+			if (entry.kind === 'compressor') {
+				out = entry.impl.process(out, true);
+				continue;
+			}
 			switch (entry.kind) {
-				case 'compressor':
-					out = entry.impl.process(out);
-					break;
 				case 'pan':
 					// SAFETY: chain entry kind 'pan' guarantees effect is PanEffect
 					out = applyPanOffline(out, (effect as PanEffect).pan);

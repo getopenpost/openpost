@@ -212,6 +212,25 @@ function isTranscribableClip(item: TimelineItem): boolean {
 	return (item.type === 'video' || item.type === 'audio') && Boolean(item.mediaId);
 }
 
+/** The clips without the pictures whose sound comes from another file, which has the words. */
+export function withoutReplacedSound(items: readonly TimelineItem[]): readonly TimelineItem[] {
+	const silent = items.filter(
+		(item) => item.type === 'video' && item.audioDetached && item.linkedGroupId
+	);
+	if (silent.length === 0) return items;
+	const sounds = new Map<string, string>();
+	for (const item of items)
+		if (item.type === 'audio' && item.linkedGroupId && item.mediaId)
+			sounds.set(item.linkedGroupId, item.mediaId);
+	const replaced = new Set(
+		silent.filter((item) => {
+			const sound = sounds.get(item.linkedGroupId!);
+			return sound !== undefined && sound !== item.mediaId;
+		})
+	);
+	return replaced.size > 0 ? items.filter((item) => !replaced.has(item)) : items;
+}
+
 /**
  * Words of every clip in scope, in timeline order. Linked video and audio halves of the same
  * recording produce each word once, through the first of them. `scope` holds clip ids; caption

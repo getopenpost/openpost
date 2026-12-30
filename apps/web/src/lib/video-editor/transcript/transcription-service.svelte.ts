@@ -371,6 +371,32 @@ export class TranscriptionService {
 		return transcript;
 	}
 
+	/** Give another version of a recording its words, which are spoken at the same moments. */
+	async shareTranscript(mediaId: string, versionId: string): Promise<void> {
+		const media = mediaPool.get(mediaId);
+		const version = mediaPool.get(versionId);
+		if (!media || !version || mediaId === versionId) return;
+		const current = this.storedTranscript(mediaId) ?? (await this.loadSourceTranscript(media));
+		if (!current || this.storedTranscript(versionId)) return;
+		if (await this.loadSourceTranscript(version)) return;
+		const generation = this.resetGeneration;
+		const transcript = await this.dependencies.saveSourceTranscript({
+			media: version,
+			selection: {
+				model: current.model,
+				language: current.language,
+				quantization: current.quantization
+			},
+			resolvedModel: current.resolvedModel,
+			words: current.words,
+			coveredRanges: current.coveredRanges ?? [{ start: 0, end: Math.max(0, media.duration) }],
+			speechRanges: current.speechRanges,
+			storage: this.captureStorage()
+		});
+		if (generation === this.resetGeneration)
+			this.setSourceTranscriptEntry(versionId, { status: 'ready', transcript });
+	}
+
 	queuePosition(viewId: string): number | null {
 		const index = this.pending.findIndex((job) => job.targets.has(viewId));
 		return index < 0 ? null : index + 1;

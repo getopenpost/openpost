@@ -1,6 +1,6 @@
 # Make a video together
 
-The video is open in the person's editor. The editor does the basic work: transcribing, cutting, pauses, voice, checking and export. Do not use other programs or scripts for those. Graphics come from any tool the person likes, as files. They look, leave notes and approve there. What they ask for wins over this page: skip steps they don't need.
+The video is open in the person's editor. Start there for transcribing, cutting, pauses, voice, checking and export: it is quicker, and they can change it by hand. Your own tools, such as ffmpeg, are welcome too, and graphics come from any tool. They look, leave notes and approve there. What they ask for wins over this page: skip steps they don't need.
 
 Names with a dot are `video_edit` commands, written out below. Send all a step needs in one call: actions run in order, slow ones too. Names with an underscore are tools; one that is not in your list runs through `query_operation` or `execute_operation`.
 
@@ -36,7 +36,7 @@ review.request {stage: "cut", message: "<what to look at>"}
 review.reply {noteId: "<note>", text: "<what you changed>"}
 ```
 
-Word numbers stay the same after a cut. `at` takes seconds instead of `words`. For any other command, `search_operations` gives this line.
+Word numbers stay the same after a cut. `at` takes seconds instead of `words`. For a recording you cleaned or graded elsewhere, `media.useVersion` with `media` and `version` keeps every cut. For any other command, `search_operations` gives this line.
 
 ## Graphics
 
@@ -54,8 +54,6 @@ To give a graphic half of a 1920 wide picture, move the person aside in their cl
 item.crop {itemId: "<clip>", left: 0.25, right: 0.25}
 item.transform {itemId: "<clip>", transform: {x: -480}}
 ```
-
-To show a graphic only inside a shape, put `shape.add` on the track above it, then `mask.set` with `appliesTo` `next_layer`.
 
 ## More versions
 

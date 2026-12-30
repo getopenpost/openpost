@@ -201,6 +201,16 @@ async function resolveVisibleHandle(
 	return current;
 }
 
+/** What another program wrote down, such as subtitles or a cut list. */
+export async function readFolderText(path: string): Promise<string> {
+	const handle = await resolveVisibleHandle(connectedFolder(), parseVisiblePath(path, false), path);
+	if (handle.kind !== 'file')
+		throw new UserFacingError(m.video_editor_folder_file_missing({ path }));
+	// SAFETY: a handle whose kind is "file" is a file handle.
+	const file = await (handle as FileSystemFileHandle).getFile();
+	return file.text();
+}
+
 interface ReadyMediaIndex {
 	bySourcePath: Map<string, MediaMetadata>;
 	handlesByName: Map<string, MediaMetadata[]>;

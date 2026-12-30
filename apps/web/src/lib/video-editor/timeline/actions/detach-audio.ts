@@ -28,69 +28,88 @@ export function canDetachAudio(item: TimelineItem): boolean {
 	return Boolean(media?.hasAudio || media?.audioCodec);
 }
 
-/** Separate the source without changing its sound or making edit links own audio playback. */
-export function detachAudio(itemId: string): string | null {
-	const item = timelineStore.itemById.get(itemId);
-	if (!item || !canDetachAudio(item)) return null;
+/** An empty sound track that plays like the track of a video, below all others. */
+export function soundTrackFor(trackId: string, name: string, order: number): TimelineTrack | null {
 	const sourceTrack = effectiveMediaTracks(timelineStore.tracks).find(
-		(track) => track.id === item.trackId
+		(track) => track.id === trackId
 	);
 	if (!sourceTrack) return null;
-	return execute('DETACH_AUDIO', () => {
-		const linkedGroupId = item.linkedGroupId ?? crypto.randomUUID();
-		const originId = item.originId ?? item.id;
-		const track: TimelineTrack = {
-			id: crypto.randomUUID(),
-			name: item.label,
-			kind: 'audio',
-			height: 72,
-			order: Math.max(-1, ...timelineStore.tracks.map((track) => track.order)) + 1,
-			locked: false,
-			syncLock: sourceTrack.syncLock,
-			visible: sourceTrack.visible,
-			muted: sourceTrack.muted,
-			solo: sourceTrack.solo,
-			volume: sourceTrack.volume,
-			audioEq: snapshotTimelineState(sourceTrack.audioEq)
-		};
-		const source = snapshotTimelineState(item);
-		const audioFields = Object.fromEntries(
-			Object.entries(source).filter(
-				([key]) =>
-					SHARED_AUDIO_FIELDS.has(key) || (key.startsWith('audio') && key !== 'audioDetached')
-			)
-		);
-		const audio: TimelineItem = {
+	return {
+		id: crypto.randomUUID(),
+		name,
+		kind: 'audio',
+		height: 72,
+		order,
+		locked: false,
+		syncLock: sourceTrack.syncLock,
+		visible: sourceTrack.visible,
+		muted: sourceTrack.muted,
+		solo: sourceTrack.solo,
+		volume: sourceTrack.volume,
+		audioEq: snapshotTimelineState(sourceTrack.audioEq)
+	};
+}
+
+export const nextTrackOrder = () =>
+	Math.max(-1, ...timelineStore.tracks.map((track) => track.order)) + 1;
+
+/** A video without its sound, and the clip that plays that sound on another track. */
+export function separatedSound(
+	item: TimelineItem,
+	trackId: string
+): { video: TimelineItem; audio: TimelineItem } {
+	const linkedGroupId = item.linkedGroupId ?? crypto.randomUUID();
+	const originId = item.originId ?? item.id;
+	const source = snapshotTimelineState(item);
+	const audioFields = Object.fromEntries(
+		Object.entries(source).filter(
+			([key]) =>
+				SHARED_AUDIO_FIELDS.has(key) || (key.startsWith('audio') && key !== 'audioDetached')
+		)
+	);
+	return {
+		video: { ...item, originId, linkedGroupId, audioDetached: true },
+		audio: {
 			...audioFields,
 			id: crypto.randomUUID(),
 			type: 'audio',
 			label: item.label,
-			trackId: track.id,
+			trackId,
 			from: item.from,
 			durationInFrames: item.durationInFrames,
 			originId,
 			linkedGroupId,
 			keyframes: source.keyframes?.volume ? { volume: source.keyframes.volume } : undefined
-		};
+		}
+	};
+}
+
+/** Music that got quieter under a video's sound does so under the track the sound moved to. */
+export function duckingUnder(item: TimelineItem, from: string, to: string): TimelineItem {
+	if (!item.audioDucking?.targetTrackIds?.includes(from)) return item;
+	return {
+		...item,
+		audioDucking: {
+			...item.audioDucking,
+			targetTrackIds: [...item.audioDucking.targetTrackIds, to]
+		}
+	};
+}
+
+/** Separate the source without changing its sound or making edit links own audio playback. */
+export function detachAudio(itemId: string): string | null {
+	const item = timelineStore.itemById.get(itemId);
+	if (!item || !canDetachAudio(item)) return null;
+	const track = soundTrackFor(item.trackId, item.label, nextTrackOrder());
+	if (!track) return null;
+	return execute('DETACH_AUDIO', () => {
+		const { video, audio } = separatedSound(item, track.id);
 		timelineStore._setTracks([...timelineStore.tracks, track]);
 		timelineStore._setItems(
 			[
-				...timelineStore.items.map((candidate) =>
-					candidate.id === itemId
-						? { ...candidate, originId, linkedGroupId, audioDetached: true }
-						: candidate
-				),
+				...timelineStore.items.map((candidate) => (candidate.id === itemId ? video : candidate)),
 				audio
-			].map((candidate) => {
-				if (!candidate.audioDucking?.targetTrackIds?.includes(item.trackId)) return candidate;
-				return {
-					...candidate,
-					audioDucking: {
-						...candidate.audioDucking,
-						targetTrackIds: [...candidate.audioDucking.targetTrackIds, track.id]
-					}
-				};
-			})
+			].map((candidate) => duckingUnder(candidate, item.trackId, track.id))
 		);
 		return audio.id;
 	});

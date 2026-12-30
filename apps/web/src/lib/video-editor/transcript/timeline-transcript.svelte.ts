@@ -25,6 +25,7 @@ import {
 	correctSourceWords,
 	mergeSourceRanges,
 	timelineTranscriptWords,
+	withoutReplacedSound,
 	wordsInSourceWindow,
 	type TranscriptSourceWord
 } from './source-transcript-model';
@@ -129,6 +130,8 @@ function sameTranscriptTimingItems(
 			a.speed !== b.speed ||
 			a.isReversed !== b.isReversed ||
 			a.originId !== b.originId ||
+			a.audioDetached !== b.audioDetached ||
+			a.linkedGroupId !== b.linkedGroupId ||
 			a.cues !== b.cues ||
 			a.captionSource !== b.captionSource ||
 			!sameSpeedRamp(a.speedRamp, b.speedRamp)
@@ -246,7 +249,12 @@ export function timelineTranscript(scope?: readonly string[]): TranscriptSourceW
 	) {
 		return timelineTranscriptCache.result;
 	}
-	const result = timelineTranscriptWords(items, wordsByMedia, fps, scope);
+	const result = timelineTranscriptWords(
+		scope ? items : withoutReplacedSound(items),
+		wordsByMedia,
+		fps,
+		scope
+	);
 	timelineTranscriptCache = {
 		items,
 		fps,
@@ -393,7 +401,7 @@ export function timelineDeletedWordGaps(): DeletedWordGap[] {
 	) {
 		return deletedWordGapsCache.result;
 	}
-	const result = deletedWordGaps(items, wordsByMedia, fps);
+	const result = deletedWordGaps(withoutReplacedSound(items), wordsByMedia, fps);
 	deletedWordGapsCache = { items, fps, wordsByMedia, result };
 	return result;
 }

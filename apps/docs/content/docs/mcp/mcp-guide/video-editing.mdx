@@ -53,7 +53,7 @@ This batch adds a title, fades it in and marks the demo. Later actions can refer
 
 ## Edit a recording of someone speaking
 
-The editor transcribes, cuts, cleans the voice, checks and exports by itself. The assistant needs no other program for that. Diagrams, animations and other graphics can come from any tool: the assistant saves them as files in the project folder and places them.
+The editor transcribes, cuts, cleans the voice, checks and exports by itself, so the assistant does not need other programs for that. It can still use them. Diagrams, animations and other graphics can come from any tool: the assistant saves them as files in the project folder and places them.
 
 | Step                    | Commands                                                                                       |
 | ----------------------- | ---------------------------------------------------------------------------------------------- |
@@ -64,6 +64,19 @@ The editor transcribes, cuts, cleans the voice, checks and exports by itself. Th
 | Clean the voice         | `audio.enhanceVoice` with `{ "scope": "timeline", "enabled": true }`                           |
 | Give an idea room       | `speech.addPauses` after a word. The picture keeps moving and the room sound stays             |
 | Check the sound         | `audio.checkMix` measures loudness, peaks and jumps, and returns the fixes                     |
+
+To clean or grade a recording in another program, such as ffmpeg, save the result in the project folder, import it and call `media.useVersion`. Every cut keeps its moment and its words. A sound file replaces only the sound. The new file must be as long as the recording.
+
+```json
+{
+  "actions": [
+    { "kind": "media.importFolder", "args": { "paths": ["talk-clean.wav"] } },
+    { "kind": "media.useVersion", "args": { "media": "talk.mp4", "version": "talk-clean.wav" } }
+  ]
+}
+```
+
+`captions.import_srt` and `cutList.import` also take the `path` of a file in that folder.
 
 Always name the language. The first transcription downloads a speech model of up to 1.2 GB to the browser. The recording stays on the computer.
 

@@ -8,21 +8,25 @@ import {
 	ONNX_MODEL_CACHE_NAME,
 	transcriptionDownloadBytes
 } from '../../../local-ai/model-manifest';
-import type { EngineTranscriptWord, PCMChunk } from '@openpost/editor-shared/transcript';
+import type {
+	EngineTranscriptWord,
+	PCMChunk,
+	TranscriptionWorkerMessage
+} from '@openpost/editor-shared/transcript';
+import { getChunkStartProgress, transcribingProgressEvent } from '../lib/chunk-progress';
+import { RecentWordFilter } from '../pcm-transcription-queue';
 import {
 	ParakeetGreedyDecoder,
 	transposeEncoderItem,
 	type DisposableTensor,
 	type ParakeetVocab
 } from '../lib/parakeet-decode';
-import { installTranscriptionWorker, postMain } from './transcription-worker';
+import { postMain } from './transcription-worker';
 import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../../local-ai/model-files';
 
-// Parakeet Ultra (Moondream / NVIDIA, CC BY 4.0) on-device ASR. Clean-room ORT-web pipeline
-// (nemo128 log-mel preprocessor -> FastConformer encoder -> token-and-duration greedy
-// decode -> BPE detokenize), authored from the published onnx-asr algorithm. The encoder
-// runs on WebGPU (fp16) while the tiny autoregressive joint runs on WASM/CPU. Implements the
-// same worker message protocol as whisper.worker.ts so the Bridge can drive either engine.
+// Parakeet Ultra (Moondream / NVIDIA, CC BY 4.0) on-device ASR.
+// nemo128 log-mel preprocessor -> WebGPU FastConformer encoder -> overlapped pool of
+// lightweight WASM decoder workers -> chronological reorder + overlap dedupe.
 
 const logger = console;
 
@@ -54,19 +58,76 @@ type OrtSession = Awaited<ReturnType<OrtModule['InferenceSession']['create']>> &
 	): Promise<Record<string, OrtTensor>>;
 };
 
+type ParakeetControlMessage = TranscriptionWorkerMessage | { type: 'cancel' };
+type DecoderWorkerResponse =
+	| { type: 'ready' }
+	| { type: 'decoded'; id: number; words: EngineTranscriptWord[]; steps: number; ms: number }
+	| { type: 'error'; id?: number; message: string };
+
+interface DecoderSlot {
+	worker: Worker;
+	busy: boolean;
+}
+
+interface PendingDecode {
+	generation: number;
+	seq: number;
+	chunk: PCMChunk;
+	transposed: Float32Array;
+	D: number;
+	frames: number;
+}
+
 let ortPromise: Promise<OrtModule> | null = null;
+let wasmDecoderUrlPromise: Promise<string | undefined> | null = null;
 let preproc: OrtSession | null = null;
 let encoder: OrtSession | null = null;
-let decoder: OrtSession | null = null;
-let greedy: ParakeetGreedyDecoder<DisposableTensor> | null = null;
+let fallbackDecoder: OrtSession | null = null;
+let fallbackGreedy: ParakeetGreedyDecoder<DisposableTensor> | null = null;
+let decoderPool: DecoderSlot[] = [];
 let vocab: ParakeetVocab | null = null;
 let activeBackend: 'webgpu' | 'wasm' = 'wasm';
 
-installTranscriptionWorker({
-	name: 'Parakeet',
-	initialize: initPipeline,
-	transcribe: transcribeChunk,
-	join: (words) => words.join(' ').trim()
+// Job & overlapped pipeline state.
+let port: MessagePort | undefined;
+let ready = false;
+let paused = false;
+let initialization = Promise.resolve();
+let jobGeneration = 0;
+let nextSeq = 0;
+let nextEmitSeq = 0;
+let inFlightChunks = 0;
+let encoderBusy = false;
+let nextDecodeId = 1;
+const pendingChunks: Array<{ seq: number; chunk: PCMChunk }> = [];
+const decodeQueue: PendingDecode[] = [];
+const inflightDecodes = new Map<
+	number,
+	{ slot: DecoderSlot; generation: number; seq: number; chunk: PCMChunk }
+>();
+const completedBySeq = new Map<number, { chunk: PCMChunk; words: EngineTranscriptWord[] }>();
+const recentWords = new RecentWordFilter();
+
+function reportError(message: string): void {
+	postMain({ type: 'error', message });
+}
+
+function reportDepth(): void {
+	port?.postMessage(pendingChunks.length + inFlightChunks);
+}
+
+self.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
+	reportError(
+		event.reason instanceof Error
+			? `${event.reason.name}: ${event.reason.message}`
+			: String(event.reason)
+	);
+	event.preventDefault();
+});
+self.addEventListener('error', (event: ErrorEvent) => {
+	reportError(
+		event.message || (event.error instanceof Error ? event.error.message : 'Worker error')
+	);
 });
 
 function getOrt(): Promise<OrtModule> {
@@ -77,6 +138,15 @@ function getOrt(): Promise<OrtModule> {
 		});
 	}
 	return ortPromise;
+}
+
+function getWasmDecoderUrl(): Promise<string | undefined> {
+	if (!wasmDecoderUrlPromise) {
+		wasmDecoderUrlPromise = import('onnxruntime-web/ort-wasm-simd-threaded.wasm?url')
+			.then((mod) => mod.default)
+			.catch(() => undefined);
+	}
+	return wasmDecoderUrlPromise;
 }
 
 async function openModelCache(): Promise<Cache | null> {
@@ -92,7 +162,6 @@ function canRetryStatus(status: number): boolean {
 	return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
-/** Stream into a single pre-allocated buffer when Content-Length is known, avoiding 2x peak RAM. */
 async function streamSingleBuffer(
 	response: Response,
 	onBytes: (received: number, total: number, fromCache: boolean) => void,
@@ -144,16 +213,8 @@ async function streamSingleBuffer(
 	return merged;
 }
 
-type ModelSourceHandle = {
-	source: string | Uint8Array | null;
-	release: () => void;
-};
+type ModelSourceHandle = { source: string | Uint8Array | null; release: () => void };
 
-/**
- * Acquire a large ONNX file without holding duplicate gigabyte JS buffers:
- * cache hits stream through a disk-backed Blob URL; cache misses fill one buffer,
- * persist to Cache Storage, and re-open as a Blob URL before session creation.
- */
 async function acquireLargeModelSource(
 	url: string,
 	onBytes: (received: number, total: number, fromCache: boolean) => void
@@ -258,12 +319,10 @@ async function loadVocab(): Promise<ParakeetVocab> {
 		const token = line.slice(0, sep);
 		const id = Number(line.slice(sep + 1));
 		if (!Number.isFinite(id)) continue;
-		idToToken.set(id, token.replace(/▁/g, ' ')); // ▁ -> space
+		idToToken.set(id, token.replace(/▁/g, ' '));
 		if (token === '<blk>') blankIdx = id;
 	}
-	if (blankIdx < 0) {
-		throw new Error('Parakeet vocab is missing the <blk> token');
-	}
+	if (blankIdx < 0) throw new Error('Parakeet vocab is missing the <blk> token');
 	return { idToToken, vocabSize: idToToken.size, blankIdx };
 }
 
@@ -274,18 +333,11 @@ function sessionOptions(backend: 'webgpu' | 'wasm') {
 	};
 }
 
-/**
- * Aggregates byte progress across every model file so the bar tracks the whole transfer.
- * Totals are seeded up front from `APPROX_FILE_BYTES`: were the denominator to grow as each
- * transfer began, the fraction would lurch backward, and `mergeTranscriptionProgress` would
- * discard those events as non-monotonic, freezing the bar for the rest of the download.
- */
 class DownloadProgress {
 	private readonly totals = new Map<string, number>();
 	private readonly loaded = new Map<string, number>();
 	private sawNetwork = false;
 
-	/** `restarted` marks a transfer opened after `preparing` began. See the fp16 fallback. */
 	constructor(
 		files: string[],
 		private readonly restarted = false
@@ -324,8 +376,77 @@ class DownloadProgress {
 	}
 }
 
+async function initDecoderPool(
+	decoderBytes: ArrayBuffer,
+	loadedVocab: ParakeetVocab
+): Promise<void> {
+	if (decoderPool.length > 0 || typeof Worker === 'undefined') return;
+	const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+	const count = Math.max(2, Math.min(4, Math.floor(cores / 2)));
+	const wasmUrl = await getWasmDecoderUrl();
+	const vocabEntries = [...loadedVocab.idToToken.entries()];
+	const created: DecoderSlot[] = [];
+	try {
+		await Promise.all(
+			Array.from({ length: count }, async () => {
+				const worker = new Worker(new URL('./parakeet-decoder.worker.ts', import.meta.url), {
+					type: 'module'
+				});
+				const slot: DecoderSlot = { worker, busy: false };
+				created.push(slot);
+				await new Promise<void>((resolve, reject) => {
+					const onMsg = (event: MessageEvent<DecoderWorkerResponse>) => {
+						const msg = event.data;
+						if (msg.type === 'ready') {
+							worker.removeEventListener('message', onMsg);
+							worker.removeEventListener('error', onErr);
+							resolve();
+						} else if (msg.type === 'error') {
+							worker.removeEventListener('message', onMsg);
+							worker.removeEventListener('error', onErr);
+							reject(new Error(msg.message));
+						}
+					};
+					const onErr = (err: ErrorEvent) => {
+						worker.removeEventListener('message', onMsg);
+						worker.removeEventListener('error', onErr);
+						reject(new Error(err.message || 'Decoder worker init failed'));
+					};
+					worker.addEventListener('message', onMsg);
+					worker.addEventListener('error', onErr);
+					const copy = decoderBytes.slice(0);
+					worker.postMessage(
+						{
+							type: 'init',
+							decoderBytes: copy,
+							vocabEntries,
+							vocabSize: loadedVocab.vocabSize,
+							blankIdx: loadedVocab.blankIdx,
+							wasmUrl
+						},
+						[copy]
+					);
+				});
+				worker.onmessage = (event: MessageEvent<DecoderWorkerResponse>) =>
+					handleDecoderMessage(slot, event.data);
+				worker.onerror = (event: ErrorEvent) =>
+					handleDecoderCrash(slot, event.message || 'Parakeet decoder worker crashed');
+			})
+		);
+		decoderPool = created;
+	} catch (error) {
+		logger.warn(
+			`Parallel decoder pool unavailable, falling back to in-worker decoder: ${error instanceof Error ? error.message : String(error)}`
+		);
+		for (const slot of created) slot.worker.terminate();
+		decoderPool = [];
+	}
+}
+
 async function initPipeline(): Promise<void> {
-	if (!decoder) await loadModel();
+	if (!encoder || (decoderPool.length === 0 && !fallbackGreedy)) {
+		await loadModel();
+	}
 	postMain({
 		type: 'runtime',
 		info: { backend: activeBackend, estimatedBytes: ESTIMATED_BYTES[activeBackend] }
@@ -334,14 +455,16 @@ async function initPipeline(): Promise<void> {
 
 async function loadModel(): Promise<void> {
 	postMain({ type: 'progress', event: { stage: 'downloading', progress: 0 } });
-	const ort = await getOrt();
-	vocab = await loadVocab();
+	const [ort, loadedVocab, preferredBackend] = await Promise.all([
+		getOrt(),
+		loadVocab(),
+		selectParakeetBackend()
+	]);
+	vocab = loadedVocab;
 
-	// The heavy encoder prefers WebGPU (fp16) and falls back to the int8 WASM encoder.
-	const webgpuAvailable = (await selectParakeetBackend()) === 'webgpu';
+	const webgpuAvailable = preferredBackend === 'webgpu';
 	const encoderFile = webgpuAvailable ? ENCODER_FP16 : ENCODER_INT8;
 
-	// Pass 1: fetch every weight file under a single aggregate byte counter.
 	const download = new DownloadProgress([PREPROCESSOR, encoderFile, DECODER_INT8]);
 	const preprocBytes = await fetchOnnxModelBytes(
 		`${HF_BASE}/${PREPROCESSOR}`,
@@ -356,8 +479,9 @@ async function loadModel(): Promise<void> {
 		download.track(DECODER_INT8)
 	);
 
-	// Pass 2: compile sessions and release the large encoder handle immediately afterward.
 	postMain({ type: 'progress', event: { stage: 'preparing', progress: 0 } });
+
+	const decoderPoolInit = initDecoderPool(decoderBytes, loadedVocab);
 
 	// SAFETY: ORT InferenceSession supports 2-arg run(feeds, fetches) at runtime.
 	preproc = (await ort.InferenceSession.create(
@@ -412,97 +536,322 @@ async function loadModel(): Promise<void> {
 		}
 	}
 
-	// SAFETY: ORT InferenceSession supports 2-arg run(feeds, fetches) at runtime.
-	decoder = (await ort.InferenceSession.create(
-		new Uint8Array(decoderBytes),
-		sessionOptions('wasm')
-	)) as OrtSession;
-
-	greedy = new ParakeetGreedyDecoder<DisposableTensor>({
-		createFloat32(data, dims) {
-			// SAFETY: ORT Tensor matches DisposableTensor contract at runtime.
-			return new ort.Tensor('float32', data, dims) as unknown as DisposableTensor;
-		},
-		createInt32(data, dims) {
-			// SAFETY: Narrow local onnxruntime-web.d.ts omits int32 constructor overload.
-			const tensor: unknown = Reflect.construct(ort.Tensor, [data, dims]);
-			if (!(tensor instanceof ort.Tensor)) {
-				throw new Error('ORT failed to construct an int32 tensor.');
+	await decoderPoolInit;
+	if (decoderPool.length === 0) {
+		// SAFETY: ORT InferenceSession supports 2-arg run(feeds, fetches) at runtime.
+		fallbackDecoder = (await ort.InferenceSession.create(
+			new Uint8Array(decoderBytes),
+			sessionOptions('wasm')
+		)) as OrtSession;
+		fallbackGreedy = new ParakeetGreedyDecoder<DisposableTensor>({
+			createFloat32(data, dims) {
+				// SAFETY: ORT Tensor matches DisposableTensor contract at runtime.
+				return new ort.Tensor('float32', data, dims) as unknown as DisposableTensor;
+			},
+			createInt32(data, dims) {
+				// SAFETY: Narrow local onnxruntime-web.d.ts omits int32 constructor overload.
+				const tensor: unknown = Reflect.construct(ort.Tensor, [data, dims]);
+				if (!(tensor instanceof ort.Tensor)) {
+					throw new Error('ORT failed to construct an int32 tensor.');
+				}
+				return tensor as unknown as DisposableTensor;
+			},
+			async runStep(feeds) {
+				if (!fallbackDecoder) throw new Error('Parakeet decoder is not ready');
+				// SAFETY: Fetches skip unused TopK and LogSumExp subgraphs.
+				const out = await fallbackDecoder.run(
+					feeds as unknown as Record<string, OrtTensor>,
+					DECODER_FETCHES
+				);
+				return {
+					outputs: out.outputs! as unknown as DisposableTensor,
+					output_states_1: out.output_states_1! as unknown as DisposableTensor,
+					output_states_2: out.output_states_2! as unknown as DisposableTensor
+				};
 			}
-			return tensor as unknown as DisposableTensor;
-		},
-		async runStep(feeds) {
-			if (!decoder) throw new Error('Parakeet decoder is not ready');
-			// SAFETY: Feeds match Parakeet decoder_joint inputs; fetches skip unused TopK/LSE subgraphs.
-			const out = await decoder.run(feeds as unknown as Record<string, OrtTensor>, DECODER_FETCHES);
-			return {
-				outputs: out.outputs! as unknown as DisposableTensor,
-				output_states_1: out.output_states_1! as unknown as DisposableTensor,
-				output_states_2: out.output_states_2! as unknown as DisposableTensor
-			};
-		}
-	});
+		});
+	}
 
 	activeBackend = encoderBackend;
 }
 
-function f32(ort: OrtModule, data: Float32Array, dims: number[]): OrtTensor {
-	return new ort.Tensor('float32', data, dims) as OrtTensor;
-}
-function i64(ort: OrtModule, values: number[], dims: number[]): OrtTensor {
-	return new ort.Tensor(
-		'int64',
-		BigInt64Array.from(values.map((v) => BigInt(v))),
-		dims
-	) as OrtTensor;
+function resetJobState(): void {
+	jobGeneration += 1;
+	pendingChunks.length = 0;
+	decodeQueue.length = 0;
+	completedBySeq.clear();
+	nextSeq = 0;
+	nextEmitSeq = 0;
+	inFlightChunks = 0;
+	paused = false;
+	recentWords.reset();
 }
 
-async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]> {
-	if (!preproc || !encoder || !greedy || !vocab) throw new Error('Parakeet is not ready');
-	const ort = await getOrt();
+function completeChunk(
+	generation: number,
+	seq: number,
+	chunk: PCMChunk,
+	words: EngineTranscriptWord[]
+): void {
+	if (generation !== jobGeneration) return;
+	inFlightChunks = Math.max(0, inFlightChunks - 1);
+	reportDepth();
+	completedBySeq.set(seq, { chunk, words });
 
-	// 1. Log-mel features: waveforms [1,N] + waveforms_lens [1] -> features [1,128,T].
-	const waveTensor = f32(ort, chunk.samples, [1, chunk.samples.length]);
-	const waveLenTensor = i64(ort, [chunk.samples.length], [1]);
-	let preOut: Record<string, OrtTensor>;
-	try {
-		preOut = await preproc.run({ waveforms: waveTensor, waveforms_lens: waveLenTensor });
-	} finally {
-		waveTensor.dispose?.();
-		waveLenTensor.dispose?.();
+	while (completedBySeq.has(nextEmitSeq)) {
+		const item = completedBySeq.get(nextEmitSeq)!;
+		completedBySeq.delete(nextEmitSeq);
+		nextEmitSeq += 1;
+		if (item.chunk.samples.length > 0) {
+			const accepted = recentWords.accept(item.words);
+			const first = accepted[0];
+			const last = accepted.at(-1);
+			if (first && last) {
+				postMain({
+					type: 'segment',
+					segment: {
+						text: accepted
+							.map((word) => word.text)
+							.join(' ')
+							.trim(),
+						start: first.start,
+						end: last.end,
+						words: accepted
+					}
+				});
+			}
+		}
+		postMain({ type: 'progress', event: transcribingProgressEvent(item.chunk) });
+		if (item.chunk.final) {
+			postMain({ type: 'done' });
+		}
+	}
+	schedulePipeline();
+}
+
+function handleDecoderMessage(slot: DecoderSlot, msg: DecoderWorkerResponse): void {
+	if (msg.type === 'ready') return;
+	if (msg.type === 'error') {
+		slot.busy = false;
+		const inflight = msg.id !== undefined ? inflightDecodes.get(msg.id) : undefined;
+		if (msg.id !== undefined) inflightDecodes.delete(msg.id);
+		if (!inflight || inflight.generation === jobGeneration) reportError(msg.message);
+		dispatchDecoders();
+		schedulePipeline();
+		return;
+	}
+	if (msg.type === 'decoded') {
+		slot.busy = false;
+		const inflight = inflightDecodes.get(msg.id);
+		inflightDecodes.delete(msg.id);
+		if (inflight && inflight.generation === jobGeneration) {
+			completeChunk(inflight.generation, inflight.seq, inflight.chunk, msg.words);
+		}
+		dispatchDecoders();
+	}
+}
+
+function handleDecoderCrash(slot: DecoderSlot, message: string): void {
+	slot.busy = false;
+	for (const [id, entry] of inflightDecodes) {
+		if (entry.slot === slot) {
+			inflightDecodes.delete(id);
+			if (entry.generation === jobGeneration) reportError(message);
+		}
+	}
+}
+
+function dispatchDecoders(): void {
+	while (decodeQueue.length > 0) {
+		const task = decodeQueue[0]!;
+		if (task.generation !== jobGeneration) {
+			decodeQueue.shift();
+			continue;
+		}
+		const idleSlot = decoderPool.find((slot) => !slot.busy);
+		if (!idleSlot) break;
+		decodeQueue.shift();
+		idleSlot.busy = true;
+		const id = nextDecodeId++;
+		inflightDecodes.set(id, {
+			slot: idleSlot,
+			generation: task.generation,
+			seq: task.seq,
+			chunk: task.chunk
+		});
+		idleSlot.worker.postMessage(
+			{
+				type: 'decode',
+				id,
+				transposed: task.transposed,
+				D: task.D,
+				frames: task.frames,
+				timestamp: task.chunk.timestamp
+			},
+			[task.transposed.buffer]
+		);
+	}
+}
+
+function schedulePipeline(): void {
+	if (!ready || paused || encoderBusy || pendingChunks.length === 0) return;
+	// Empty chunks (silence skip progress or final marker) bypass encoder immediately.
+	if (pendingChunks[0]!.chunk.samples.length === 0) {
+		const empty = pendingChunks.shift()!;
+		inFlightChunks += 1;
+		completeChunk(jobGeneration, empty.seq, empty.chunk, []);
+		return;
+	}
+	// Bound queued encoder outputs ahead of CPU decoder workers.
+	if (
+		decoderPool.length > 0 &&
+		decodeQueue.length + inflightDecodes.size >= decoderPool.length * 2
+	) {
+		return;
+	}
+	void encodeNextChunk();
+}
+
+async function encodeNextChunk(): Promise<void> {
+	if (!ready || paused || encoderBusy || !preproc || !encoder || !vocab) return;
+	const next = pendingChunks.shift();
+	if (!next) return;
+	const generation = jobGeneration;
+	encoderBusy = true;
+	inFlightChunks += 1;
+	reportDepth();
+
+	const startProgress = getChunkStartProgress(next.chunk);
+	if (startProgress !== null) {
+		postMain({ type: 'progress', event: { stage: 'transcribing', progress: startProgress } });
 	}
 
-	// 2. Encoder: audio_signal [1,128,T] + length [1] -> outputs [1,D,T'] + encoded_lengths.
-	const features = preOut.features!;
-	const featuresLens = preOut.features_lens!;
-	let encOut: Record<string, OrtTensor>;
 	try {
-		encOut = await encoder.run({ audio_signal: features, length: featuresLens });
-	} finally {
-		features.dispose?.();
-		featuresLens.dispose?.();
-	}
+		const ort = await getOrt();
+		const waveTensor = new ort.Tensor('float32', next.chunk.samples, [
+			1,
+			next.chunk.samples.length
+		]) as OrtTensor;
+		const waveLenTensor = new ort.Tensor(
+			'int64',
+			BigInt64Array.from([BigInt(next.chunk.samples.length)]),
+			[1]
+		) as OrtTensor;
+		let preOut: Record<string, OrtTensor>;
+		try {
+			preOut = await preproc.run({ waveforms: waveTensor, waveforms_lens: waveLenTensor });
+		} finally {
+			waveTensor.dispose?.();
+			waveLenTensor.dispose?.();
+		}
 
-	const encoded = encOut.outputs!;
-	const encodedLengths = encOut.encoded_lengths!;
-	let transposed: Float32Array;
-	let D = 0;
-	let frames = 0;
-	try {
-		const encDims = encoded.dims;
-		D = encDims[1] ?? 0;
-		const T = encDims[2] ?? 0;
-		// SAFETY: Encoder output data is Float32Array and lengths is BigInt64Array.
-		const encData = encoded.data as Float32Array;
-		const lenData = encodedLengths.data as BigInt64Array;
-		frames = Math.min(Number(lenData[0] ?? T), T);
-		transposed = transposeEncoderItem(encData, 0, D, T, frames);
-	} finally {
-		encoded.dispose?.();
-		encodedLengths.dispose?.();
-	}
+		const features = preOut.features!;
+		const featuresLens = preOut.features_lens!;
+		let encOut: Record<string, OrtTensor>;
+		try {
+			encOut = await encoder.run({ audio_signal: features, length: featuresLens });
+		} finally {
+			features.dispose?.();
+			featuresLens.dispose?.();
+		}
 
-	// 3. Greedy token-and-duration decode over contiguous encoder frames.
-	const { words } = await greedy.decodeTransposed(transposed, D, frames, chunk.timestamp, vocab);
-	return words;
+		const encoded = encOut.outputs!;
+		const encodedLengths = encOut.encoded_lengths!;
+		let transposed: Float32Array;
+		let D = 0;
+		let frames = 0;
+		try {
+			const encDims = encoded.dims;
+			D = encDims[1] ?? 0;
+			const T = encDims[2] ?? 0;
+			// SAFETY: Encoder output data is Float32Array and lengths is BigInt64Array.
+			const encData = encoded.data as Float32Array;
+			const lenData = encodedLengths.data as BigInt64Array;
+			frames = Math.min(Number(lenData[0] ?? T), T);
+			transposed = transposeEncoderItem(encData, 0, D, T, frames);
+		} finally {
+			encoded.dispose?.();
+			encodedLengths.dispose?.();
+		}
+
+		if (generation !== jobGeneration) return;
+		if (frames <= 0 || D <= 0) {
+			completeChunk(generation, next.seq, next.chunk, []);
+			return;
+		}
+
+		if (decoderPool.length > 0) {
+			decodeQueue.push({
+				generation,
+				seq: next.seq,
+				chunk: next.chunk,
+				transposed,
+				D,
+				frames
+			});
+			dispatchDecoders();
+		} else if (fallbackGreedy) {
+			const { words } = await fallbackGreedy.decodeTransposed(
+				transposed,
+				D,
+				frames,
+				next.chunk.timestamp,
+				vocab,
+				() => generation !== jobGeneration
+			);
+			completeChunk(generation, next.seq, next.chunk, words);
+		}
+	} catch (error) {
+		if (generation === jobGeneration) {
+			reportError(error instanceof Error ? error.message : String(error));
+		}
+	} finally {
+		encoderBusy = false;
+		schedulePipeline();
+	}
 }
+
+self.onmessage = ({ data }: MessageEvent<ParakeetControlMessage>) => {
+	switch (data.type) {
+		case 'port':
+			port?.close();
+			port = data.port;
+			port.onmessage = (event: MessageEvent<PCMChunk>) => {
+				pendingChunks.push({ seq: nextSeq++, chunk: event.data });
+				reportDepth();
+				schedulePipeline();
+			};
+			break;
+		case 'init':
+			ready = false;
+			resetJobState();
+			initialization = initialization.then(async () => {
+				try {
+					await initPipeline();
+				} catch (error) {
+					reportError(
+						`Failed to initialize Parakeet model: ${error instanceof Error ? error.message : String(error)}`
+					);
+					return;
+				}
+				ready = true;
+				postMain({ type: 'progress', event: { stage: 'preparing', progress: 1 } });
+				postMain({ type: 'ready' });
+				schedulePipeline();
+			});
+			break;
+		case 'pause':
+			paused = true;
+			break;
+		case 'resume':
+			if (!paused) return;
+			paused = false;
+			schedulePipeline();
+			break;
+		case 'cancel':
+			resetJobState();
+			port?.close();
+			port = undefined;
+			break;
+	}
+};

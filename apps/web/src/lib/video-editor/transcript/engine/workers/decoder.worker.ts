@@ -2,11 +2,13 @@ import { ALL_FORMATS, AudioSampleSink, BlobSource, EncodedPacketSink, Input } fr
 import { Chunker } from '../lib/chunker';
 import { RmsEnvelopeCollector } from '../lib/rms-envelope';
 import { SpeechAudio } from '../lib/speech-audio';
+import { SpeechChunker } from '../lib/speech-chunker';
 import { postMain } from './transcription-worker';
-import type { PCMChunk } from '@openpost/editor-shared/transcript';
+import type { PCMChunk, TranscriptionEngine } from '@openpost/editor-shared/transcript';
 import { ensureAc3DecoderForCodec, isAc3AudioCodec } from '@openpost/editor-shared/media';
 
 const HOLE_SECONDS = 0.05;
+const BACKPRESSURE_LIMIT = 8;
 
 let port: MessagePort | null = null;
 let transcriptionQueueSize = 0;
@@ -23,6 +25,7 @@ type DecoderWorkerMessage =
 	| {
 			type: 'init';
 			file: File;
+			engine?: TranscriptionEngine;
 			collectQuietRanges?: boolean;
 			audioTrackIndex?: number;
 			sourceStartSeconds?: number;
@@ -36,7 +39,7 @@ self.onmessage = async (event: MessageEvent<DecoderWorkerMessage>) => {
 		port = message.port;
 		port.onmessage = (portEvent: MessageEvent<number>) => {
 			transcriptionQueueSize = portEvent.data;
-			if (transcriptionQueueSize < 3 && transcriptionQueueWaiter) {
+			if (transcriptionQueueSize < BACKPRESSURE_LIMIT && transcriptionQueueWaiter) {
 				transcriptionQueueWaiter();
 				transcriptionQueueWaiter = null;
 			}
@@ -72,6 +75,7 @@ self.onmessage = async (event: MessageEvent<DecoderWorkerMessage>) => {
 				message.sourceStartSeconds ?? 0,
 				message.sourceEndSeconds,
 				message.audioTrackIndex,
+				message.engine ?? 'whisper',
 				message.collectQuietRanges === true
 			);
 		} catch (error) {
@@ -168,6 +172,7 @@ async function run(
 	requestedStart: number,
 	requestedEnd?: number,
 	audioTrackIndex?: number,
+	engine: TranscriptionEngine = 'whisper',
 	collectQuietRanges = false
 ): Promise<void> {
 	const input = new Input({
@@ -194,10 +199,22 @@ async function run(
 	const sourceStart = Math.min(Math.max(0, requestedStart), mediaDuration);
 	const sourceEnd = Math.min(Math.max(sourceStart, requestedEnd ?? mediaDuration), mediaDuration);
 	const duration = sourceEnd - sourceStart;
-	const chunker = new Chunker((chunk: PCMChunk) => {
+	const emitChunk = (chunk: PCMChunk) => {
 		if (!port) return;
 		port.postMessage(chunk, [chunk.samples.buffer]);
-	}, duration);
+	};
+	const chunker =
+		engine === 'parakeet'
+			? new SpeechChunker(emitChunk, duration, {
+					onSkipProgress: (seconds) =>
+						emitChunk({
+							samples: new Float32Array(0),
+							timestamp: seconds,
+							final: false,
+							totalDuration: duration
+						})
+				})
+			: new Chunker(emitChunk, duration);
 	const speech = new SpeechAudio(sourceStart, (samples) => chunker.push(samples));
 	const rmsCollector = collectQuietRanges ? new RmsEnvelopeCollector() : null;
 	const downmixer = new ChannelDownmixer();
@@ -247,7 +264,7 @@ async function run(
 			for await (const sample of new AudioSampleSink(audioTrack).samples(sourceStart, sourceEnd)) {
 				try {
 					if (paused) await awaitResume();
-					while (transcriptionQueueSize >= 3) {
+					while (transcriptionQueueSize >= BACKPRESSURE_LIMIT) {
 						await new Promise<void>((resolve) => (transcriptionQueueWaiter = resolve));
 					}
 					const channels: Float32Array[] = [];
@@ -387,9 +404,9 @@ async function run(
 				await awaitResume();
 			}
 
-			while (decoder.decodeQueueSize > 10 || transcriptionQueueSize >= 3) {
+			while (decoder.decodeQueueSize > 16 || transcriptionQueueSize >= BACKPRESSURE_LIMIT) {
 				await new Promise<void>((resolve) => {
-					if (decoder.decodeQueueSize > 10) {
+					if (decoder.decodeQueueSize > 16) {
 						decoder.addEventListener('dequeue', () => resolve(), { once: true });
 					} else {
 						transcriptionQueueWaiter = resolve;

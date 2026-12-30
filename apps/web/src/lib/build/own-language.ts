@@ -10,6 +10,7 @@ const translatedLine = /^\tif \(locale === "([\w-]+)"\) return (.+)$/gm;
 const message =
 	/^(.*?)^((?:export )?const ([\w$]+) =\s*)\(\((i|inputs)( = \{\})?, options = \{\}\) => \{\n(?:\tvoid inputs;\n)?\tconst locale = [^\n]+\n((?:\tif \(locale === [^\n]+\n)*)\treturn (.+)\n\}\);(.*)$/ms;
 const usesEnglish = Symbol('English');
+const withoutMap = { mappings: '' } as const;
 const text = /^\s*\((.*)\)\s*$/;
 
 interface Message {
@@ -138,9 +139,12 @@ export function translated(position, inputs) {
 			if (id.startsWith(`\0${languageModule}/`))
 				return (await (work ??= split())).languages.get(id.slice(languageModule.length + 2));
 		},
-		async transform(_, id, options) {
-			if (!building || options?.ssr) return;
+		async transform(source, id, options) {
+			if (options?.ssr) return;
 			const name = generated.exec(id.replaceAll('\\', '/'))?.[1];
+			// The dev server puts source maps in the files. For these that is hundreds of megabytes,
+			// which the page and each of its workers hold for as long as they live.
+			if (!building) return name ? { code: source, map: withoutMap } : undefined;
 			const code = name && (await (work ??= split())).code.get(name);
 			if (code) return { code, map: null };
 		}

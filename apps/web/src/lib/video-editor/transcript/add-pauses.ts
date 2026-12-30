@@ -1,0 +1,117 @@
+/** Adds pauses to the sequence: finds the gaps between words and commits one undoable edit. */
+import { mediaPool } from '../media/pool.svelte';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { editorSettings } from '../settings/editor-settings.svelte';
+import { transitionsStore } from '../timeline/actions/transitions-store.svelte';
+import { pruneInvalidTransitions } from '../timeline/actions/transitions.svelte';
+import { execute } from '../timeline/commands/command-store.svelte';
+import { insertTime, type AddedPause } from '../timeline/insert-time';
+import type { SourceRange } from '../timeline/source-range';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { pausePoint, type PausePoint } from './pause-point';
+import { subtractSourceRanges, type TranscriptSourceWord } from './source-transcript-model';
+import {
+	analyzeQuietRanges,
+	loadNumberedWords,
+	numberedWords,
+	quietRangesFor
+} from './speech-workflow.svelte';
+import { timelineTranscript, transcriptWordsByMedia } from './timeline-transcript.svelte';
+
+export interface PauseChoice {
+	seconds: number;
+	/** Number of the word the pause follows. */
+	afterWord?: string;
+	atSeconds?: number;
+}
+
+export interface PlacedPause extends AddedPause {
+	/** The words around it, `… on this | Now the next`. */
+	between?: string;
+}
+
+export type AddPausesResult =
+	| { ok: true; pauses: PlacedPause[] }
+	| { ok: false; code: 'no-words' | 'nothing-changed'; message?: string };
+
+const NEIGHBOURS = 3;
+
+function between(words: readonly TranscriptSourceWord[], point: PausePoint): string | undefined {
+	if (!point.after && !point.before) return undefined;
+	const index = point.after ? words.indexOf(point.after) + 1 : 0;
+	const text = (part: readonly TranscriptSourceWord[]) => part.map((word) => word.text).join(' ');
+	return `${text(words.slice(Math.max(0, index - NEIGHBOURS), index))} | ${text(words.slice(index, index + NEIGHBOURS))}`;
+}
+
+export async function addPauses(choices: readonly PauseChoice[]): Promise<AddPausesResult> {
+	await loadNumberedWords();
+	const { fps } = timelineStore;
+	const words = timelineTranscript().toSorted(
+		(left, right) => left.timelineStartFrame - right.timelineStartFrame
+	);
+	const speaking = new Set(words.map((word) => word.sourceItemId));
+	const cuts = [
+		...new Set(
+			timelineStore.items
+				.filter((item) => speaking.has(item.id))
+				.flatMap((item) => [item.from, item.from + item.durationInFrames])
+		)
+	];
+	const placed = new Map<number, { frames: number; point: PausePoint }>();
+	for (const choice of choices) {
+		let at: number | TranscriptSourceWord = (choice.atSeconds ?? 0) * fps;
+		if (choice.afterWord !== undefined) {
+			const named = numberedWords(choice.afterWord);
+			if (!named.ok) return { ok: false, code: 'no-words', message: named.message };
+			at = named.words.at(-1)!;
+		}
+		const point = pausePoint({ words, cuts, at, fps });
+		const frames = Math.round(choice.seconds * fps);
+		// Two pauses in one gap are one longer pause.
+		const same = placed.get(point.frame);
+		placed.set(point.frame, { point, frames: frames + (same?.frames ?? 0) });
+	}
+
+	const mediaWords = transcriptWordsByMedia();
+	const recordings = [...mediaWords.keys()].filter((id) => mediaPool.get(id)?.hasAudio !== false);
+	const method = editorSettings.speechCleanupMethod;
+	await analyzeQuietRanges(recordings, method);
+	const quiet = new Map<string, SourceRange[]>(
+		recordings.map((mediaId) => [
+			mediaId,
+			subtractSourceRanges(
+				quietRangesFor(mediaId, method) ?? [],
+				mediaWords.get(mediaId)!.map((word) => ({ start: word.startSeconds, end: word.endSeconds }))
+			)
+		])
+	);
+
+	const added = execute('ADD_PAUSES', () => {
+		const result = insertTime({
+			items: timelineStore.items,
+			tracks: timelineStore.tracks,
+			transitions: transitionsStore.list,
+			markers: timelineStore.markers,
+			compositions: sequenceStore.compositions,
+			fps,
+			pauses: [...placed].map(([frame, { frames }]) => ({ frame, frames })),
+			quiet: (mediaId) => quiet.get(mediaId)
+		});
+		if (result.items.every((item) => timelineStore.itemById.get(item.id) === item)) return null;
+		for (const composition of result.compositions) sequenceStore.addComposition(composition);
+		timelineStore._setItems(result.items);
+		timelineStore._setMarkers(result.markers);
+		transitionsStore.setAll(result.transitions);
+		pruneInvalidTransitions();
+		return result.pauses;
+	});
+	if (!added) return { ok: false, code: 'nothing-changed' };
+	const points = [...placed].toSorted(([left], [right]) => left - right);
+	return {
+		ok: true,
+		pauses: added.map((pause, index) => {
+			const text = between(words, points[index]![1].point);
+			return { ...pause, ...(text && { between: text }) };
+		})
+	};
+}

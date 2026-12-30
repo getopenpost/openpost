@@ -4,13 +4,15 @@
  */
 import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
-import { findMissingFolderMediaMatches } from '../media/resolve-media-ref';
+import { mediaTimelineKind } from '../media/media-drop-placement';
+import { findMissingFolderMediaMatches, resolveProjectMediaRef } from '../media/resolve-media-ref';
 import {
 	MAX_PLACE_ENTRIES,
 	placeTimeline,
 	type PlaceEntryInput,
 	type PlaceProblem
 } from '../timeline/actions/place-timeline';
+import { cueParts } from '../timeline/place-cues';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { loadNumberedWords, spokenFrames } from '../transcript/speech-workflow.svelte';
 import { commandFailure, defineEditorCommand } from './types';
@@ -67,8 +69,19 @@ const placeEntrySchema = z.strictObject({
 		.min(1)
 		.optional()
 		.describe(
-			'Show it while these words are spoken, by number, such as "40-52". Replaces at and seconds; with seconds it only sets the start.'
+			'Show it while these words are spoken, by number, such as "40-52". Replaces at and seconds; with seconds it only sets the start. A shorter video waits on its last picture.'
 		),
+	cues: z
+		.array(
+			z.strictObject({
+				seconds: z.number().min(0).describe('Moment in the file'),
+				word: z.union([z.number().int().min(0), z.string().min(1)]).describe('Number of the word')
+			})
+		)
+		.min(1)
+		.max(60)
+		.optional()
+		.describe('Moments of a video that must land on a word; the parts between them are fitted'),
 	in: z.number().min(0).optional().describe('Source start in seconds (default 0)'),
 	out: z.number().positive().optional().describe('Source end in seconds (instead of seconds)'),
 	seconds: z
@@ -113,28 +126,104 @@ type PlaceArgs = z.infer<typeof placeArgs>;
 const preparedFolderMatches = new WeakMap<PlaceArgs, Map<string, string[]>>();
 const MAX_REPORTED_PROBLEMS = 25;
 
-/** Turns `words` into the frames they are spoken at, which cuts may have moved. */
-function placeOnWords(entries: PlaceArgs['entries']) {
+interface SpokenPlan {
+	entries: PlaceEntryInput[];
+	/** For each planned entry, the one it was asked for in. */
+	origins: number[];
+	/** Asked entries that became one clip per part, and the seconds each waits for the speech. */
+	fitted: Map<number, number>;
+	problems: PlaceProblem[];
+}
+
+/** Turns `words` and `cues` into the frames they are spoken at, which cuts may have moved. */
+function placeOnWords(
+	entries: PlaceArgs['entries'],
+	folderMatches: ReadonlyMap<string, string[]> | undefined
+): SpokenPlan {
 	const { fps } = timelineStore;
-	const problems: PlaceProblem[] = [];
-	const placed = entries.map(({ words: choice, ...entry }, index): PlaceEntryInput => {
-		if (choice === undefined) return entry;
-		if (entry.at !== undefined || entry.out !== undefined) {
-			problems.push({ index, message: 'words already says when; leave out at and out' });
-			return entry;
+	const plan: SpokenPlan = { entries: [], origins: [], fitted: new Map(), problems: [] };
+	const place = (index: number, entry: PlaceEntryInput) => {
+		plan.entries.push(entry);
+		plan.origins.push(index);
+	};
+	for (const [index, { words, cues, ...entry }] of entries.entries()) {
+		const refuse = (message: string) => plan.problems.push({ index, message });
+		if (words === undefined && cues === undefined) {
+			place(index, entry);
+			continue;
 		}
-		const spoken = spokenFrames(choice);
-		if (!spoken.ok) {
-			problems.push({ index, message: spoken.message });
-			return entry;
+		if (entry.at !== undefined || (words !== undefined && !cues && entry.out !== undefined)) {
+			refuse('words already says when; leave out at and out');
+			continue;
 		}
-		return {
-			...entry,
-			at: { frames: spoken.start },
-			seconds: entry.seconds ?? (spoken.end - spoken.start) / fps
-		};
-	});
-	return { entries: placed, problems };
+		const range = words === undefined ? undefined : spokenFrames(words);
+		if (range?.ok === false) {
+			refuse(range.message);
+			continue;
+		}
+		const media = resolveProjectMediaRef(entry.media, folderMatches).media;
+		const moves = media !== null && mediaTimelineKind(media) === 'video' && media.duration > 0;
+		const seconds = range && (range.end - range.start) / fps;
+		const start = entry.in ?? 0;
+		const short = moves && seconds !== undefined && start + seconds > media.duration + 0.05;
+		if (!cues && (!short || entry.seconds !== undefined || entry.rate !== undefined)) {
+			place(index, {
+				...entry,
+				at: { frames: range!.start },
+				seconds: entry.seconds ?? seconds
+			});
+			continue;
+		}
+		if (!moves) {
+			// An unknown file is reported with the other problems of the plan.
+			if (media) refuse('cues are for videos; a still has no moments');
+			else place(index, { ...entry, at: 0 });
+			continue;
+		}
+		if (entry.rate !== undefined || entry.seconds !== undefined) {
+			refuse('cues set the pace; leave out rate and seconds');
+			continue;
+		}
+		const spoken = (cues ?? []).map((cue) => ({ ...cue, at: spokenFrames(String(cue.word)) }));
+		const unknown = spoken.find((cue) => !cue.at.ok)?.at;
+		if (unknown?.ok === false) {
+			refuse(unknown.message);
+			continue;
+		}
+		const fit = cueParts({
+			cues: spoken.flatMap(({ seconds, at }) => (at.ok ? [{ seconds, frame: at.start }] : [])),
+			in: start,
+			out: Math.min(entry.out ?? media.duration, media.duration),
+			range: range && { from: range.start, to: range.end },
+			fps
+		});
+		if (!fit.ok) {
+			refuse(fit.message);
+			continue;
+		}
+		const { fade_in, fade_out, out: _out, ...rest } = entry;
+		for (const [position, part] of fit.parts.entries())
+			place(index, {
+				...rest,
+				in: part.in,
+				seconds: part.durationInFrames / fps,
+				rate: part.rate,
+				at: { frames: part.from },
+				...(position === 0 && { fade_in }),
+				...(position === fit.parts.length - 1 && { fade_out })
+			});
+		const waiting = fit.parts.filter((part) => part.waits);
+		plan.fitted.set(
+			index,
+			waiting.reduce((sum, part) => sum + part.durationInFrames / fps, 0)
+		);
+	}
+	if (plan.entries.length > MAX_PLACE_ENTRIES)
+		plan.problems.push({
+			index: entries.length - 1,
+			message: `cues make ${plan.entries.length} clips; send at most ${MAX_PLACE_ENTRIES} in one action`
+		});
+	return plan;
 }
 
 function invalidPlan(problems: readonly PlaceProblem[]) {
@@ -153,34 +242,53 @@ export const placeTimelineCommand = defineEditorCommand({
 	label: m.video_editor_command_place,
 	scope: 'timeline',
 	description:
-		'Place 1 to 400 clips in one undo step, each at a time or while numbered words are spoken (words: "40-52"), on a track, with a source range. overlap defaults to error on named tracks; above stacks onto free tracks. Use timeline.assemble for clips in a row with music.',
-	keywords: ['bulk', 'insert', 'stack', 'broll', 'multitrack', 'cuts'],
+		'Place 1 to 400 clips in one undo step, each at a time or while numbered words are spoken (words: "40-52"), on a track, with a source range. cues puts moments of a video on words. overlap defaults to error on named tracks; above stacks onto free tracks. For clips in a row use timeline.assemble.',
+	keywords: [
+		'bulk',
+		'insert',
+		'stack',
+		'broll',
+		'multitrack',
+		'cuts',
+		'sync',
+		'graphics',
+		'timing'
+	],
 	args: placeArgs,
 	prepare: async (args) => {
-		if (args.entries.some((entry) => entry.words)) await loadNumberedWords();
+		if (args.entries.some((entry) => entry.words || entry.cues)) await loadNumberedWords();
 		const matches = await findMissingFolderMediaMatches(args.entries.map((entry) => entry.media));
 		if (matches.size > 0) preparedFolderMatches.set(args, matches);
 	},
 	run: (_ctx, args) => {
-		const { entries, problems } = placeOnWords(args.entries);
-		if (problems.length > 0) return invalidPlan(problems);
-		const result = placeTimeline({
-			entries,
-			overlap: args.overlap,
-			folderMatches: preparedFolderMatches.get(args)
-		});
-		if (!result.ok) return invalidPlan(result.problems);
+		const folderMatches = preparedFolderMatches.get(args);
+		const plan = placeOnWords(args.entries, folderMatches);
+		if (plan.problems.length > 0) return invalidPlan(plan.problems);
+		const result = placeTimeline({ entries: plan.entries, overlap: args.overlap, folderMatches });
+		if (!result.ok)
+			return invalidPlan(
+				result.problems.map(({ index, message }) => ({ index: plan.origins[index]!, message }))
+			);
+		const placed = Map.groupBy(result.entries, (_entry, index) => plan.origins[index]!);
 		return {
 			ok: true as const,
 			changed: true,
 			itemIds: result.itemIds,
-			entries: result.entries.map(({ id, name, start, end, track }) => ({
-				id,
-				name,
-				start,
-				end,
-				track
-			}))
+			entries: [...placed].map(([origin, parts]) => {
+				const { id, name, start, track } = parts[0]!;
+				const waits = plan.fitted.get(origin);
+				return {
+					id,
+					name,
+					start,
+					end: parts.at(-1)!.end,
+					track,
+					...(waits !== undefined && {
+						clips: parts.length,
+						waits_seconds: Math.round(waits * 10) / 10
+					})
+				};
+			})
 		};
 	}
 });

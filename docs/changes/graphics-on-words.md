@@ -1,6 +1,7 @@
 ### Added
 
 - **Voice for the whole video:** agents can turn on Enhance voice for every clip that speaks in one step, without touching the music.
+- **Graphics that follow what you say:** agents can put any moment of an animation on the word it belongs to. The editor fits the parts in between and lets a picture wait while you are still talking.
 
 ### Changed
 

@@ -103,6 +103,21 @@ Always name the language. The first transcription downloads a speech model of up
 }
 ```
 
+A clip can also follow the speech. `words` shows it while those words are spoken, and `cues` puts moments of a finished animation on the words they belong to:
+
+```json
+{
+  "media": "graphics/price.webm",
+  "words": "40-52",
+  "cues": [
+    { "seconds": 1.2, "word": 43 },
+    { "seconds": 4.4, "word": 49 }
+  ]
+}
+```
+
+Between two moments the animation plays a little slower or faster. If you talk for longer, its last picture waits for the next word. Make each part settle before the next moment, so that nothing is moving while it waits.
+
 Run `timeline.check` or choose **Check video** in the Export menu. Review gaps, audio jumps, caption drift and black edges. Check the finished sequence with `preview_render`, `preview_storyboard` or `preview_audio`.
 
 <Callout type="warning" title="Check cuts and hidden areas">

@@ -4,15 +4,17 @@ import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-// A healthy batch finishes well within this window. A batch that outlives the
-// watchdog is hung, usually on one file that never settles; fail fast and name
-// it instead of letting the CI job time out without a culprit.
-const batchTimeoutMs = Number(process.env.OPENPOST_COMPONENT_BATCH_TIMEOUT_MS ?? 300_000);
+// A batch is killed if no file finishes for `idleTimeoutMs` (hung test) or if
+// the whole process exceeds `batchTimeoutMs` (hard cap safely inside CI's 15m
+// job timeout). Resetting the idle timer as files finish avoids killing healthy
+// large batches while still failing fast on a hung file and naming the culprit.
+const idleTimeoutMs = Number(process.env.OPENPOST_COMPONENT_IDLE_TIMEOUT_MS ?? 180_000);
+const batchTimeoutMs = Number(process.env.OPENPOST_COMPONENT_BATCH_TIMEOUT_MS ?? 540_000);
 // On CI and explicit shards, keep concurrency at 1 so heavy WebCodecs/GPU tests
 // (such as recording-import and property-equivalence) never contend for CPU
 // across two Chromium processes and hit per-test timeouts. Instead, eliminate
-// cold Vite+Chromium startups by raising the component batch size to 50 (one
-// component batch + one isolated routes batch per 4-way shard).
+// cold Vite+Chromium startups by raising the component batch size to 60 (one
+// component batch + one isolated routes batch per 4-way shard, with headroom).
 function resolveBatchConcurrency(shard) {
 	if (process.env.OPENPOST_COMPONENT_BATCH_CONCURRENCY !== undefined) {
 		return Number(process.env.OPENPOST_COMPONENT_BATCH_CONCURRENCY);
@@ -24,7 +26,7 @@ function resolveComponentBatchSize(shard) {
 	if (process.env.OPENPOST_COMPONENT_BATCH_SIZE !== undefined) {
 		return Number(process.env.OPENPOST_COMPONENT_BATCH_SIZE);
 	}
-	return process.env.CI || shard ? 50 : 30;
+	return process.env.CI || shard ? 60 : 30;
 }
 
 // Estimated cold Vite + Chromium startup weight (seconds) used when ordering
@@ -47,6 +49,7 @@ export const HEAVY_FILE_WEIGHTS = Object.freeze({
 	'src/lib/components/post-builder/ideate-host.svelte.test.ts': 7.3,
 	'src/lib/components/ui/panel/panel.svelte.test.ts': 6.7,
 	'src/lib/video-editor/components/preview-cut.svelte.test.ts': 6.3,
+	'src/lib/video-editor/components/preview-transcript.production.svelte.test.ts': 6.0,
 	'src/lib/video-editor/media/export-audio.svelte.test.ts': 5.8,
 	'src/lib/video-editor/media/folder-media.svelte.test.ts': 5.3,
 	'src/lib/components/destination-settings-dialog.svelte.test.ts': 5.2,
@@ -272,13 +275,6 @@ function browserRun(vitest, files, suite, slot) {
 			env: childEnv
 		}
 	);
-	const observe = (target) => (chunk) => {
-		target.write(chunk);
-		for (const match of String(chunk).matchAll(/src\/\S+?\.svelte\.(?:test|spec)\.(?:js|ts)/g)) {
-			lastSeen = match[0];
-			if (fileSet.has(lastSeen)) finished.add(lastSeen);
-		}
-	};
 	const stop = () => {
 		try {
 			process.kill(-child.pid, 'SIGKILL');
@@ -286,31 +282,53 @@ function browserRun(vitest, files, suite, slot) {
 			child.kill('SIGKILL');
 		}
 	};
-	// Detached children miss the terminal's interrupt; forward it.
-	process.once('SIGINT', stop).once('SIGTERM', stop);
-	child.stdout.on('data', observe(process.stdout));
-	child.stderr.on('data', observe(process.stderr));
-
 	return new Promise((resolveRun, rejectRun) => {
-		let hung = false;
-		const watchdog = setTimeout(() => {
-			hung = true;
+		let hungReason = null;
+		let idleWatchdog;
+		const armIdleWatchdog = () => {
+			clearTimeout(idleWatchdog);
+			idleWatchdog = setTimeout(() => {
+				hungReason = `made no progress for ${idleTimeoutMs / 1000}s`;
+				stop();
+			}, idleTimeoutMs);
+		};
+		const hardWatchdog = setTimeout(() => {
+			hungReason = `exceeded hard cap ${batchTimeoutMs / 1000}s`;
 			stop();
 		}, batchTimeoutMs);
-		child.on('error', (error) => {
-			clearTimeout(watchdog);
+		armIdleWatchdog();
+
+		const observe = (target) => (chunk) => {
+			target.write(chunk);
+			const before = finished.size;
+			for (const match of String(chunk).matchAll(/src\/\S+?\.svelte\.(?:test|spec)\.(?:js|ts)/g)) {
+				lastSeen = match[0];
+				if (fileSet.has(lastSeen)) finished.add(lastSeen);
+			}
+			if (finished.size > before) armIdleWatchdog();
+		};
+		// Detached children miss the terminal's interrupt; forward it.
+		process.once('SIGINT', stop).once('SIGTERM', stop);
+		child.stdout.on('data', observe(process.stdout));
+		child.stderr.on('data', observe(process.stderr));
+
+		const clearTimers = () => {
+			clearTimeout(idleWatchdog);
+			clearTimeout(hardWatchdog);
 			process.off('SIGINT', stop).off('SIGTERM', stop);
+		};
+		child.on('error', (error) => {
+			clearTimers();
 			rejectRun(error);
 		});
 		child.on('close', (status, signal) => {
-			clearTimeout(watchdog);
-			process.off('SIGINT', stop).off('SIGTERM', stop);
-			if (hung) {
+			clearTimers();
+			if (hungReason) {
 				const unfinished = files.filter((file) => !finished.has(file));
 				rejectRun(
 					new Error(
 						[
-							`${suite} batch exceeded ${batchTimeoutMs / 1000}s and was killed.`,
+							`${suite} batch ${hungReason} and was killed.`,
 							`Unfinished files:\n  ${unfinished.join('\n  ')}`,
 							...(lastSeen ? [`Last file reported: ${lastSeen}`] : []),
 							`Batch:\n  ${files.join('\n  ')}`

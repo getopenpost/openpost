@@ -261,8 +261,8 @@ test.describe("screenshot templates", () => {
         if ((await item.getAttribute("aria-pressed")) !== "true") {
           await item.click();
         }
-        await expect(item).toHaveAttribute("aria-pressed", "true");
-        await expect(add).toBeEnabled();
+        await expect(item).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+        await expect(add).toBeEnabled({ timeout: 1000 });
       }).toPass();
       await add.click();
       await expect(dialog).toHaveCount(0);

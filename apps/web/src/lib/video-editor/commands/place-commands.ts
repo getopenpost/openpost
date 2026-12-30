@@ -15,6 +15,7 @@ import {
 import { cueParts } from '../timeline/place-cues';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { loadNumberedWords, spokenFrames } from '../transcript/speech-workflow.svelte';
+import { TIMELINE_INSPECT_HINT } from './reply-summary';
 import { commandFailure, defineEditorCommand } from './types';
 
 const mediaRef = z
@@ -242,7 +243,7 @@ export const placeTimelineCommand = defineEditorCommand({
 	label: m.video_editor_command_place,
 	scope: 'timeline',
 	description:
-		'Place 1 to 400 clips in one undo step, each at a time or while numbered words are spoken (words: "40-52"), on a track, with a source range. cues puts moments of a video on words. overlap defaults to error on named tracks; above stacks onto free tracks. For clips in a row use timeline.assemble.',
+		'Place 1 to 2000 clips in one undo step, each at a time or while numbered words are spoken (words: "40-52"), on a track, with a source range. cues puts moments of a video on words. overlap defaults to error on named tracks; above stacks onto free tracks. For clips in a row use timeline.assemble.',
 	keywords: [
 		'bulk',
 		'insert',
@@ -270,25 +271,37 @@ export const placeTimelineCommand = defineEditorCommand({
 				result.problems.map(({ index, message }) => ({ index: plan.origins[index]!, message }))
 			);
 		const placed = Map.groupBy(result.entries, (_entry, index) => plan.origins[index]!);
+		const compactEntries = [...placed].map(([origin, parts]) => {
+			const { id, name, start, track } = parts[0]!;
+			const waits = plan.fitted.get(origin);
+			return {
+				id,
+				name,
+				start,
+				end: parts.at(-1)!.end,
+				track,
+				...(waits !== undefined && {
+					clips: parts.length,
+					waits_seconds: Math.round(waits * 10) / 10
+				})
+			};
+		});
+		if (compactEntries.length <= 15) {
+			return {
+				ok: true as const,
+				changed: true,
+				itemIds: result.itemIds,
+				entries: compactEntries
+			};
+		}
 		return {
 			ok: true as const,
 			changed: true,
-			itemIds: result.itemIds,
-			entries: [...placed].map(([origin, parts]) => {
-				const { id, name, start, track } = parts[0]!;
-				const waits = plan.fitted.get(origin);
-				return {
-					id,
-					name,
-					start,
-					end: parts.at(-1)!.end,
-					track,
-					...(waits !== undefined && {
-						clips: parts.length,
-						waits_seconds: Math.round(waits * 10) / 10
-					})
-				};
-			})
+			count: compactEntries.length,
+			tracks: [...new Set(compactEntries.map((entry) => entry.track))],
+			firstEntries: compactEntries.slice(0, 3),
+			lastEntries: compactEntries.slice(-2),
+			inspect: TIMELINE_INSPECT_HINT
 		};
 	}
 });

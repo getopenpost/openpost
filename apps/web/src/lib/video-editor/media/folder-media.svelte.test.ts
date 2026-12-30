@@ -29,6 +29,9 @@ import { createProject, updateProject } from '../workspace-fs/projects';
 import { findFolderMediaMatches, importFolderFiles, listFolderMedia } from './folder-media';
 import { MAX_FALLBACK_COPY_BYTES } from './folder-organize';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
+import { contentCommands } from '../commands/content-commands';
+import { cutCommands } from '../commands/cut-commands';
+import { mediaAnalysisCommands } from '../commands/media-analysis-commands';
 import { placeTimelineCommand } from '../commands/place-commands';
 import { reviewCommands } from '../commands/review-commands';
 import { mediaRecovery } from './media-recovery.svelte';
@@ -579,6 +582,64 @@ describe('agent connected-folder commands via video_edit', () => {
 
 		expect((await runSingleCommand('media.organizeFolder', { moves })).completed).toBe(true);
 		expect(await fileExists('audio/voice.wav')).toBe(true);
+	});
+
+	it('takes a recording, subtitles and a cut list that other programs saved in the folder', async () => {
+		const unregister = editorCommands.register([
+			...contentCommands,
+			...cutCommands,
+			...mediaAnalysisCommands
+		]);
+		try {
+			await writeFile('talk.wav', wavBytes(4));
+			await writeFile('out/talk-clean.wav', wavBytes(3.99, 16_000));
+			await writeFile('out/half.wav', wavBytes(2));
+			await writeFile('out/cuts.csv', 'start,end\n0.5,1.5\n2,3.5\n');
+			await writeFile('out/talk.vtt', 'WEBVTT\n\n00:00.500 --> 00:01.500\nOlá a todos\n');
+			const folder = await importFolderFiles(project.id, {
+				paths: ['talk.wav', 'out/talk-clean.wav', 'out/half.wav']
+			});
+			trackMediaIds(folder.imported.map((entry) => entry.media_id));
+
+			await runSingleCommand('cutList.import', {
+				path: 'out/cuts.csv',
+				format: 'csv-seconds',
+				mediaId: folder.imported.find((entry) => entry.path === 'talk.wav')!.media_id
+			});
+			const moments = () =>
+				timelineStore.items
+					.filter((item) => item.type === 'audio')
+					.map((item) => [item.label, item.from, item.sourceStart! / item.sourceFps!]);
+			expect(moments()).toEqual([
+				['talk.wav', 0, 0.5],
+				['talk.wav', 30, 2]
+			]);
+
+			const refused = await expectRejected('media.useVersion', {
+				media: 'talk.wav',
+				version: 'out/half.wav'
+			});
+			expect(refused.message).toContain('2.0 s shorter');
+			await runSingleCommand('media.useVersion', {
+				media: 'talk.wav',
+				version: 'out/talk-clean.wav'
+			});
+			expect(moments()).toEqual([
+				['talk-clean.wav', 0, 0.5],
+				['talk-clean.wav', 30, 2]
+			]);
+
+			const { itemId } = await runSingleCommand('captions.import_srt', { path: 'out/talk.vtt' });
+			const captions = timelineStore.items.find((item) => item.id === itemId)!;
+			expect(captions.label).toBe('talk');
+			expect(captions.cues!.map((cue) => cue.text)).toEqual(['Olá a todos']);
+			for (const kind of ['captions.import_srt', 'cutList.import'])
+				expect((await expectRejected(kind, { path: 'out/gone.srt' })).message).toContain(
+					'out/gone.srt'
+				);
+		} finally {
+			unregister();
+		}
 	});
 
 	it('continues a long folder import when the same call is repeated', async () => {

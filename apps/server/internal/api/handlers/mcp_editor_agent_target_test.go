@@ -356,3 +356,37 @@ func TestOnlyTheCLIReadsWholeCommandSchemas(t *testing.T) {
 		t.Fatalf("the CLI asked for %s", asked)
 	}
 }
+
+func TestNoOpenEditorErrorIncludesDirectLink(t *testing.T) {
+	t.Parallel()
+	db := workflowHandlerDB(t)
+	relay := editoragent.NewRelay(db)
+	handler := &MCPHandler{db: db}
+	handler.SetPublicURL("https://app.openpost.test/")
+
+	rpcErr := handler.fillEditorAgentTarget(t.Context(), relay, "user", "timeline_inspect", map[string]any{"project_id": "proj-123"})
+	if rpcErr == nil || !strings.Contains(rpcErr.Message, "no open editor found") || !strings.Contains(rpcErr.Message, "https://app.openpost.test/video-editor/proj-123") {
+		t.Fatalf("video project error = %v", rpcErr)
+	}
+
+	rpcErr = handler.fillEditorAgentTarget(t.Context(), relay, "user", "timeline_inspect", map[string]any{})
+	if rpcErr == nil || !strings.Contains(rpcErr.Message, "https://app.openpost.test/video-editor") {
+		t.Fatalf("video editor error = %v", rpcErr)
+	}
+
+	rpcErr = handler.fillEditorAgentTarget(t.Context(), relay, "user", "image_inspect", map[string]any{"project_id": "img-9"})
+	if rpcErr == nil || !strings.Contains(rpcErr.Message, "https://app.openpost.test/image-editor/img-9") {
+		t.Fatalf("image project error = %v", rpcErr)
+	}
+
+	rpcErr = handler.fillEditorAgentTarget(t.Context(), relay, "user", "editor_context", map[string]any{})
+	if rpcErr == nil || !strings.Contains(rpcErr.Message, "https://app.openpost.test/video-editor") || !strings.Contains(rpcErr.Message, "https://app.openpost.test/image-editor") {
+		t.Fatalf("ambiguous editor error = %v", rpcErr)
+	}
+
+	// Without a publicURL configured, fall back to a relative route path.
+	relative := (&MCPHandler{db: db}).fillEditorAgentTarget(t.Context(), relay, "user", "timeline_inspect", map[string]any{"project_id": "proj-123"})
+	if relative == nil || !strings.Contains(relative.Message, "/video-editor/proj-123") {
+		t.Fatalf("relative error = %v", relative)
+	}
+}

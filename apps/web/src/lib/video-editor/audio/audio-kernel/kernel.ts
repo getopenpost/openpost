@@ -17,6 +17,36 @@ export type AudioKernelExports = {
 		twFwdPtr: number,
 		twInvPtr: number
 	): void;
+	voiceSpectrumInitSineWindow(sineWinPtr: number): void;
+	voiceSpectrumFrameFwd(
+		inLeftPtr: number,
+		inRightPtr: number,
+		isStereo: number,
+		frameStart: number,
+		bitrevPtr: number,
+		sineWinPtr: number,
+		twFwdPtr: number,
+		bandOfBinPtr: number,
+		bandCount: number,
+		powersOutPtr: number,
+		buf1Ptr: number
+	): void;
+	voiceSpectrumFrameInv(
+		outLeftPtr: number,
+		outRightPtr: number,
+		isStereo: number,
+		frameStart: number,
+		bitrevPtr: number,
+		sineWinPtr: number,
+		twInvPtr: number,
+		lowerPtr: number,
+		sharePtr: number,
+		bandsInPtr: number,
+		ovLeftPtr: number,
+		ovRightPtr: number,
+		buf1Ptr: number,
+		buf2Ptr: number
+	): void;
 	noiseReductionStereoHops(
 		inLeftPtr: number,
 		inRightPtr: number,
@@ -155,7 +185,8 @@ export const AUDIO_KERNEL_LAYOUT = {
 	SCRATCH_IN_L: 245_760,
 	SCRATCH_IN_R: 516_096,
 	SCRATCH_OUT_L: 786_432,
-	SCRATCH_OUT_R: 1_056_768
+	SCRATCH_OUT_R: 1_056_768,
+	SINE_WIN: 1_327_104
 } as const;
 
 export interface AudioKernelRuntime {
@@ -289,6 +320,7 @@ export function getAudioKernel(): AudioKernelRuntime | null {
 			AUDIO_KERNEL_LAYOUT.TW_FWD,
 			AUDIO_KERNEL_LAYOUT.TW_INV
 		);
+		exports.voiceSpectrumInitSineWindow(AUDIO_KERNEL_LAYOUT.SINE_WIN);
 		const truePeakL1Norm = initTruePeakTaps(f64, AUDIO_KERNEL_LAYOUT.TP_TAPS);
 		threadRuntime = { exports, memory, f32, f64, i32, truePeakL1Norm };
 	} catch {

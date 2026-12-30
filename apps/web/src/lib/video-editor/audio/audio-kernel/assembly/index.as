@@ -7,7 +7,10 @@
 export {
 	noiseReductionInitTables,
 	noiseReductionStereoHops,
-	noiseReductionChannelHops
+	noiseReductionChannelHops,
+	voiceSpectrumInitSineWindow,
+	voiceSpectrumFrameFwd,
+	voiceSpectrumFrameInv
 } from './fft';
 export {
 	kWeightMeterStereo,

@@ -2,6 +2,23 @@
  * Short spectrum frames of a voice, grouped into bands about as wide as the ear hears them.
  * Two channels share one transform, so a stereo file costs what a mono one does.
  */
+import {
+	AUDIO_KERNEL_LAYOUT,
+	getAudioKernel,
+	type AudioKernelRuntime
+} from './audio-kernel/kernel';
+
+/** Max 512-sample hops processed per WASM scratch block (~1.28 s at 48 kHz). */
+const MAX_WASM_HOPS = 120;
+const VS_BUF1 = AUDIO_KERNEL_LAYOUT.SCRATCH_WORK;
+const VS_BUF2 = AUDIO_KERNEL_LAYOUT.SCRATCH_WORK + 16_384;
+const VS_OV_L = AUDIO_KERNEL_LAYOUT.SCRATCH_WORK + 32_768;
+const VS_OV_R = AUDIO_KERNEL_LAYOUT.SCRATCH_WORK + 36_864;
+const VS_POWERS = AUDIO_KERNEL_LAYOUT.SCRATCH_WORK + 40_960;
+const VS_BANDS = AUDIO_KERNEL_LAYOUT.SCRATCH_WORK + 41_216;
+const VS_BAND_OF_BIN = AUDIO_KERNEL_LAYOUT.SCRATCH_STATE;
+const VS_LOWER = AUDIO_KERNEL_LAYOUT.SCRATCH_STATE + 2_112;
+const VS_SHARE = AUDIO_KERNEL_LAYOUT.SCRATCH_STATE + 4_224;
 
 /** Hz where bands end. Gains move smoothly from one band's middle to the next. */
 const BAND_EDGES = [
@@ -141,12 +158,14 @@ export class VoiceSpectrum {
 	readonly hop: number;
 	readonly bandCount = BAND_EDGES.length + 1;
 	private readonly size: number;
-	private readonly transform: Transform;
+	private transform: Transform | null = null;
 	private readonly window: Float64Array;
 	/** For each bin, the lower of the two bands it lies between and its share of the upper one. */
 	private readonly lower: Uint8Array;
+	private readonly lowerI32: Int32Array;
 	private readonly share: Float64Array;
 	private readonly bandOfBin: Uint8Array;
+	private readonly bandOfBinI32: Int32Array;
 	private readonly sibilant: boolean[];
 	private readonly weights: Float64Array;
 	private readonly real: Float64Array;
@@ -165,7 +184,6 @@ export class VoiceSpectrum {
 		const size = voiceFrameSize(sampleRate);
 		this.size = size;
 		this.hop = size / 2;
-		this.transform = new Transform(size);
 		this.window = Float64Array.from({ length: size }, (_, i) =>
 			Math.sin((Math.PI * (i + 0.5)) / size)
 		);
@@ -176,15 +194,19 @@ export class VoiceSpectrum {
 		);
 		const bins = this.hop + 1;
 		this.lower = new Uint8Array(bins);
+		this.lowerI32 = new Int32Array(bins);
 		this.share = new Float64Array(bins);
 		this.bandOfBin = new Uint8Array(bins);
+		this.bandOfBinI32 = new Int32Array(bins);
 		for (let bin = 0; bin < bins; bin++) {
 			const hz = (bin * sampleRate) / size;
 			let band = 0;
 			while (band < this.bandCount - 1 && hz >= edges[band + 1]!) band++;
 			this.bandOfBin[bin] = band;
+			this.bandOfBinI32[bin] = band;
 			const low = Math.max(0, Math.min(this.bandCount - 2, hz < middles[band]! ? band - 1 : band));
 			this.lower[bin] = low;
+			this.lowerI32[bin] = low;
 			this.share[bin] = Math.max(
 				0,
 				Math.min(1, (hz - middles[low]!) / (middles[low + 1]! - middles[low]!))
@@ -222,7 +244,8 @@ export class VoiceSpectrum {
 	process(
 		channels: readonly Float32Array[],
 		isLast: boolean,
-		gains: (powers: Float64Array) => Float64Array
+		gains: (powers: Float64Array) => Float64Array,
+		useWasm = true
 	): Float32Array[] {
 		const { hop, size } = this;
 		const kept = this.input[0]!.length;
@@ -239,11 +262,103 @@ export class VoiceSpectrum {
 			return joined;
 		});
 		const output = input.map(() => new Float32Array(frames * hop));
-		for (let frame = 0; frame < frames; frame++) this.frame(input, output, frame * hop, gains);
+		if (frames > 0) {
+			const rt =
+				useWasm && size === 1024 && (this.channelCount === 1 || this.channelCount === 2)
+					? getAudioKernel()
+					: null;
+			if (rt) {
+				this.processFramesWasm(rt, input, output, frames, gains);
+			} else {
+				this.transform ??= new Transform(size);
+				for (let frame = 0; frame < frames; frame++) this.frame(input, output, frame * hop, gains);
+			}
+		}
 		this.input = input.map((channel) => channel.slice(frames * hop));
 		const skipped = Math.min(this.lead, frames * hop);
 		this.lead -= skipped;
 		return output.map((channel) => channel.subarray(skipped, isLast ? total : undefined));
+	}
+
+	private processFramesWasm(
+		rt: AudioKernelRuntime,
+		input: readonly Float32Array[],
+		output: readonly Float32Array[],
+		frames: number,
+		gains: (powers: Float64Array) => Float64Array
+	): void {
+		const { hop, bandCount } = this;
+		const isStereo = this.channelCount === 2 ? 1 : 0;
+		const { exports, f32, f64, i32 } = rt;
+		i32.set(this.bandOfBinI32, VS_BAND_OF_BIN >> 2);
+		i32.set(this.lowerI32, VS_LOWER >> 2);
+		f64.set(this.share, VS_SHARE >> 3);
+		f64.set(this.overlap[0]!, VS_OV_L >> 3);
+		if (isStereo) f64.set(this.overlap[1]!, VS_OV_R >> 3);
+
+		const inLIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L >> 2;
+		const inRIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_IN_R >> 2;
+		const outLIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_OUT_L >> 2;
+		const outRIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_OUT_R >> 2;
+		const powersBase = VS_POWERS >> 3;
+		const bandsBase = VS_BANDS >> 3;
+		const powersView = f64.subarray(powersBase, powersBase + bandCount);
+		const inL = input[0]!;
+		const inR = isStereo ? input[1]! : inL;
+		const outL = output[0]!;
+		const outR = isStereo ? output[1]! : outL;
+
+		let done = 0;
+		while (done < frames) {
+			const batch = Math.min(MAX_WASM_HOPS, frames - done);
+			const sampleOffset = done * hop;
+			const inLen = (batch + 1) * hop;
+			const outLen = batch * hop;
+			f32.set(inL.subarray(sampleOffset, sampleOffset + inLen), inLIdx);
+			if (isStereo) f32.set(inR.subarray(sampleOffset, sampleOffset + inLen), inRIdx);
+
+			for (let f = 0; f < batch; f++) {
+				const frameStart = f * hop;
+				exports.voiceSpectrumFrameFwd(
+					AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L,
+					AUDIO_KERNEL_LAYOUT.SCRATCH_IN_R,
+					isStereo,
+					frameStart,
+					AUDIO_KERNEL_LAYOUT.BITREV,
+					AUDIO_KERNEL_LAYOUT.SINE_WIN,
+					AUDIO_KERNEL_LAYOUT.TW_FWD,
+					VS_BAND_OF_BIN,
+					bandCount,
+					VS_POWERS,
+					VS_BUF1
+				);
+				const bands = gains(powersView);
+				f64.set(bands, bandsBase);
+				exports.voiceSpectrumFrameInv(
+					AUDIO_KERNEL_LAYOUT.SCRATCH_OUT_L,
+					AUDIO_KERNEL_LAYOUT.SCRATCH_OUT_R,
+					isStereo,
+					frameStart,
+					AUDIO_KERNEL_LAYOUT.BITREV,
+					AUDIO_KERNEL_LAYOUT.SINE_WIN,
+					AUDIO_KERNEL_LAYOUT.TW_INV,
+					VS_LOWER,
+					VS_SHARE,
+					VS_BANDS,
+					VS_OV_L,
+					VS_OV_R,
+					VS_BUF1,
+					VS_BUF2
+				);
+			}
+
+			outL.set(f32.subarray(outLIdx, outLIdx + outLen), sampleOffset);
+			if (isStereo) outR.set(f32.subarray(outRIdx, outRIdx + outLen), sampleOffset);
+			done += batch;
+		}
+
+		this.overlap[0]!.set(f64.subarray(VS_OV_L >> 3, (VS_OV_L >> 3) + hop));
+		if (isStereo) this.overlap[1]!.set(f64.subarray(VS_OV_R >> 3, (VS_OV_R >> 3) + hop));
 	}
 
 	private frame(
@@ -259,7 +374,7 @@ export class VoiceSpectrum {
 			real[i] = first[start + i]! * window[i]!;
 			imag[i] = second ? second[start + i]! * window[i]! : 0;
 		}
-		this.transform.run(real, imag);
+		this.transform!.run(real, imag);
 		powers.fill(0);
 		const scale = 1 / (this.channelCount > 1 ? 2 : 1);
 		for (let bin = 0; bin <= hop; bin++) {
@@ -280,7 +395,7 @@ export class VoiceSpectrum {
 				imag[size - bin]! *= gain;
 			}
 		}
-		this.transform.run(imag, real);
+		this.transform!.run(imag, real);
 		for (let channel = 0; channel < output.length; channel++) {
 			const samples = channel === 0 ? real : imag;
 			const out = output[channel]!;

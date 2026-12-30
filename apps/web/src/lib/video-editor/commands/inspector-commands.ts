@@ -147,6 +147,7 @@ const enhanceVoiceCommand = defineEditorCommand({
 		if (result.status === 'applied' || result.status === 'removed') {
 			return { ok: true as const, ...result, changed: true };
 		}
+		if (result.status === 'unchanged') return { ok: true as const, ...result, changed: false };
 		if (result.status === 'locked')
 			return commandFailure('locked', m.video_editor_inspector_locked());
 		return commandFailure(result.status, result.status, { silent: true });

@@ -9,6 +9,7 @@ import { createDefaultTracks } from '../project/defaults.ts';
 import type { Project, TimelineItem } from '../project/types.ts';
 import { sequenceStore } from '../sequences/sequence-store.svelte.ts';
 import { commandHistory } from '../timeline/commands/command-store.svelte.ts';
+import { checkTimeline } from '../timeline/check-timeline.ts';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte.ts';
 import { transcriptionService } from '../transcript/transcription-service.svelte.ts';
 import type { SourceTranscript } from '../workspace-fs/source-transcripts.ts';
@@ -307,6 +308,32 @@ it('says what is wrong with a diagram on words', async () => {
 	expect(timelineStore.items).toHaveLength(1);
 });
 
+it('reports a leftover of a cut in which nothing is said, but not a short word', () => {
+	const piece = (id: string, from: number, sourceStart: number, frames: number) => ({
+		...timelineStore.items[0]!,
+		id,
+		from,
+		durationInFrames: frames,
+		sourceStart,
+		sourceEnd: sourceStart + frames
+	});
+	// Word 3 is spoken from frame 30 to 42, the quiet after it lasts until frame 45.
+	const report = checkTimeline({
+		items: [piece('quiet', 0, 42, 3), piece('word', 3, 60, 12), piece('rest', 15, 90, 90)],
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		canvasWidth: 1920,
+		canvasHeight: 1080,
+		mediaEntries: new Map(),
+		transcriptWordsByMedia: new Map([['take', transcript.words]]),
+		checks: ['short_clips'],
+		limits: { min_clip_frames: 1 }
+	});
+	expect(report.findings.map(({ item_ids, fix }) => [item_ids, fix?.command])).toEqual([
+		[['quiet'], 'clip.rippleDelete']
+	]);
+});
+
 it('improves every voice clip at once and leaves the music alone', async () => {
 	const remove = editorCommands.register(inspectorCommands);
 	const music = {
@@ -329,6 +356,12 @@ it('improves every voice clip at once and leaves the music alone', async () => {
 			.map((item) => item.audioEnhanceVoice !== undefined);
 	expect(enhanced('take')).toEqual([true, true]);
 	expect(enhanced('price')).not.toContain(true);
+	// Already on is no reason to stop the actions after it.
+	const again = await edit(
+		{ kind: 'audio.enhanceVoice', args: { scope: 'timeline', enabled: true } },
+		{ kind: 'speech.removeWords', args: { words: '1' } }
+	);
+	expect(again.status).toBe('committed');
 	remove();
 });
 

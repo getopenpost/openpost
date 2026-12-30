@@ -56,39 +56,75 @@ function hasDistinctMarketingBuildEnvironment(environment = process.env) {
   return Object.entries(translated).some(([key, value]) => environment[key] !== value);
 }
 
-async function runPublicBuilds(root, { force = false } = {}) {
+async function readTurboPublicBuildPlan(root) {
+  const turboPlanDirectory = await mkdtemp(path.join(os.tmpdir(), "openpost-turbo-plan-"));
+  const turboPlanPath = path.join(turboPlanDirectory, "plan.json");
+  try {
+    const turboDryRun = Bun.spawn({
+      cmd: [
+        path.join(root, "node_modules", ".bin", "turbo"),
+        "run",
+        "build",
+        "--dry=json",
+        "--filter=@openpost/site",
+        "--filter=@openpost/docs",
+      ],
+      cwd: root,
+      stdout: Bun.file(turboPlanPath),
+      stderr: "pipe",
+    });
+    const [turboExitCode, turboStderr] = await Promise.all([
+      turboDryRun.exited,
+      new Response(turboDryRun.stderr).text(),
+    ]);
+    assert.equal(turboExitCode, 0, turboStderr);
+    return JSON.parse(await readFile(turboPlanPath, "utf8"));
+  } finally {
+    await rm(turboPlanDirectory, { recursive: true, force: true });
+  }
+}
+
+async function runPublicBuilds(root, { force = false, turboPlan } = {}) {
   const turboBinary = path.join(root, "node_modules", ".bin", "turbo");
   // Forced cold rebuild proofs must bypass cached reads and avoid writing
   // throwaway multi-hundred-MB `out/**` + `dist/**` archives to `.turbo/cache`.
   const cacheFlags = force ? ["--cache=local:,remote:"] : [];
 
-  // Build shared workspace packages (@openpost/dither, @openpost/ui) once in
-  // parallel with documentation inputs so marketing and docs builds can run
-  // concurrently afterwards without racing on shared package output directories.
-  await Promise.all([
-    (async () => {
-      await runCommand(root, "bun", ["scripts/sync-docs-external.mjs"]);
-      await runCommand(root, "bun", ["scripts/sync-docs-openapi.mjs"]);
-    })(),
-    runCommand(root, turboBinary, ["run", "build", ...cacheFlags, "--filter=@openpost/ui"]),
-  ]);
-  await runCommand(root, turboBinary, [
-    "run",
-    "check",
-    ...cacheFlags,
-    "--filter=@openpost/social-images",
-  ]);
+  await runCommand(root, "bun", ["scripts/sync-docs-external.mjs"]);
+  await runCommand(root, "bun", ["scripts/sync-docs-openapi.mjs"]);
+  await runCommand(root, "bun", ["scripts/social-images/catalog.mjs", "--check"]);
 
   if (!hasDistinctMarketingBuildEnvironment()) {
     await runCommand(root, turboBinary, [
       "run",
       "build",
-      "--only",
       ...cacheFlags,
       "--filter=@openpost/docs",
       "--filter=@openpost/site",
     ]);
     return;
+  }
+
+  // Distinct PR marketing/docs environments cannot share one Turbo invocation,
+  // so derive every upstream task from Turbo's own graph (never hardcoding
+  // package names and never pulling in excluded packages like `@openpost/web`)
+  // and execute upstream dependencies once before running both builds in parallel.
+  const plan = turboPlan ?? (await readTurboPublicBuildPlan(root));
+  const surfaceTasks = new Set(["@openpost/docs#build", "@openpost/site#build"]);
+  const upstreamByTask = new Map();
+  for (const task of plan.tasks) {
+    if (surfaceTasks.has(task.taskId) || task.command === "<NONEXISTENT>") continue;
+    const packages = upstreamByTask.get(task.task) ?? [];
+    if (!packages.includes(task.package)) packages.push(task.package);
+    upstreamByTask.set(task.task, packages);
+  }
+  for (const [taskName, packages] of upstreamByTask) {
+    await runCommand(root, turboBinary, [
+      "run",
+      taskName,
+      ...cacheFlags,
+      ...packages.map((pkg) => `--filter=${pkg}`),
+    ]);
   }
 
   await Promise.all([
@@ -108,8 +144,8 @@ async function runPublicBuilds(root, { force = false } = {}) {
   ]);
 }
 
-function ensureProductionBuilds(root) {
-  productionBuildPromise ??= runPublicBuilds(root, { force: false });
+function ensureProductionBuilds(root, turboPlan) {
+  productionBuildPromise ??= runPublicBuilds(root, { force: false, turboPlan });
   return productionBuildPromise;
 }
 
@@ -334,7 +370,7 @@ function stripIgnoredFrameworkScripts(html) {
     .on("script", {
       element(el) {
         const src = el.getAttribute("src") ?? "";
-        if (src) {
+        if (src || el.selfClosing) {
           state = null;
           return;
         }
@@ -373,6 +409,53 @@ function stripIgnoredFrameworkScripts(html) {
     .transform(html);
 }
 
+function hasNoindexRobotsMeta(html) {
+  const checkWithParse5 = () => {
+    const head = documentDescendants(parse(html)).find((node) => node.tagName === "head");
+    return documentDescendants(head ?? { childNodes: [] }).some((node) => {
+      if (node.tagName !== "meta") return false;
+      const name = documentAttribute(node, "name")?.toLowerCase();
+      const content = documentAttribute(node, "content") ?? "";
+      return name === "robots" && /\bnoindex\b/iu.test(content);
+    });
+  };
+  if (typeof HTMLRewriter !== "function") return checkWithParse5();
+
+  let headDepth = 0;
+  let sawHead = false;
+  let fallback = false;
+  let hasNoindex = false;
+  new HTMLRewriter()
+    .on("head", {
+      element(el) {
+        sawHead = true;
+        if (el.selfClosing) {
+          fallback = true;
+          return;
+        }
+        headDepth += 1;
+        el.onEndTag(() => {
+          headDepth -= 1;
+        });
+      },
+    })
+    .on("template", {
+      element() {
+        if (headDepth > 0) fallback = true;
+      },
+    })
+    .on("meta", {
+      element(el) {
+        if (headDepth === 0) return;
+        const name = el.getAttribute("name")?.toLowerCase();
+        const content = el.getAttribute("content") ?? "";
+        if (name === "robots" && /\bnoindex\b/iu.test(content)) hasNoindex = true;
+      },
+    })
+    .transform(html);
+  return fallback || !sawHead || headDepth !== 0 ? checkWithParse5() : hasNoindex;
+}
+
 function parseForHTMLContract(html) {
   return parse(stripIgnoredFrameworkScripts(html));
 }
@@ -394,7 +477,7 @@ test("semantic HTML determinism retains maintained documents and ignores only fr
     <link rel="stylesheet" href="/maintained.css">
     <style>.notice { color: red; }</style>
     <script type="application/ld+json">{"name":"OpenPost"}</script>
-  </head><body data-v-owner="maintained"><!-- maintained note --><!--license--><!--[owner note]--><!-- <script>self.__next_f.push([1,"kept comment"])</script> --><template><p>Maintained fallback</p></template><span style="color: red">Maintained style</span></body></html>`;
+  </head><body data-v-owner="maintained"><!-- maintained note --><!--license--><!--[owner note]--><!-- <script>self.__next_f.push([1,"kept comment"])</script> --><svg><script /><g id="svg-ok"></g></svg><template><p>Maintained fallback</p></template><span style="color: red">Maintained style</span></body></html>`;
   for (const [kind, changed] of [
     ["linked stylesheet", maintained.replace("/maintained.css", "/changed.css")],
     ["inline style", maintained.replace("color: red", "color: blue")],
@@ -441,6 +524,18 @@ test("semantic HTML determinism retains maintained documents and ignores only fr
     <script>window.__VP_HASH_MAP__={"index.md":"B"}</script>`;
   assert.deepEqual(normalize(frameworkBuildB), normalize(frameworkBuildA));
   assert.deepEqual(normalize(frameworkBuildA), deterministicSemanticHTML(parse(frameworkBuildA)));
+  assert.equal(
+    hasNoindexRobotsMeta(
+      '<!doctype html><html><!-- <head></head> --><head><title>Using </head> tags</title><meta name="robots" content="noindex"></head><body></body></html>',
+    ),
+    true,
+  );
+  assert.equal(
+    hasNoindexRobotsMeta(
+      '<!doctype html><html><head><title>Using </head> tags</title></head><body><meta name="robots" content="noindex"></body></html>',
+    ),
+    false,
+  );
 });
 
 function documentDescendants(node) {
@@ -1422,37 +1517,85 @@ test("projection validation rejects unsafe or incomplete production contracts", 
   );
 });
 
+test("HTML fragment and head discovery extraction match HTML5 template, SVG, and title/comment rules", async () => {
+  const directory = await fixtureDirectory();
+  const sourcePath = path.join(directory, "guide.mdx");
+  const discoveryHTMLPath = path.join(directory, "guide.html");
+  await writeFile(
+    discoveryHTMLPath,
+    `<!doctype html>
+<html>
+<!-- <head></head> -->
+<head>
+  <title>Using </head> tags</title>
+  <meta name="description" content="Literal </head> inside meta">
+  <script>const tag = "</head>";</script>
+  <link rel="alternate" type="text/markdown" href="https://openpo.st/docs/guide.md">
+  <link rel="alternate" type="text/plain" href="https://openpo.st/docs/llms.txt">
+</head>
+<body>
+  <template id="tpl"><div id="inside"></div></template>
+  <template id="outer"><template id="inner"><div id="deep"></div></template></template>
+  <svg><template /><g id="after"></g></svg>
+  <svg><template id="stpl"><g id="sinside"></g></template></svg>
+</body>
+</html>`,
+  );
+
+  const runWithBody = async (body) => {
+    await writeFile(sourcePath, `# Guide\n\n${body}\n`);
+    await generateAgentSurface({
+      surface: "documentation",
+      outputDirectory: directory,
+      pages: [
+        {
+          sourcePath,
+          discoveryHTMLPath,
+          outputPath: "guide.md",
+          canonical: "https://openpo.st/docs/guide",
+          title: "Guide",
+          description: "Inspect HTML5 fragment and head rules.",
+        },
+      ],
+      knownCanonicalURLs: ["https://openpo.st/docs/guide"],
+      fragmentSources: [
+        { canonical: "https://openpo.st/docs/guide", sourcePath: discoveryHTMLPath },
+      ],
+      discovery: {
+        title: "Documentation",
+        description: "Public documentation.",
+        links: [
+          {
+            title: "Guide",
+            description: "Inspect HTML5 fragment and head rules.",
+            url: "https://openpo.st/docs/guide.md",
+          },
+        ],
+      },
+    });
+  };
+
+  // Own `<template id>`, nested outer `<template id>`, post-`<svg><template />` IDs,
+  // and foreign `<svg><template>` children must all resolve; `<head>` discovery links
+  // after comments and literal `</head>` in `<title>`/`<meta>`/`<script>` must be found.
+  await runWithBody(
+    "[tpl](#tpl) [outer](#outer) [after](#after) [stpl](#stpl) [sinside](#sinside)",
+  );
+
+  for (const hiddenFragment of ["#inside", "#inner", "#deep"]) {
+    await assert.rejects(
+      runWithBody(`[hidden](${hiddenFragment})`),
+      new RegExp(`broken internal fragment ${hiddenFragment}`, "u"),
+    );
+  }
+});
+
 test(
   "both production builds emit canonical homepage artifacts and discovery",
   { timeout: productionBuildTestTimeoutMs },
   async () => {
     const root = path.resolve(import.meta.dirname, "../..");
-    const turboPlanDirectory = await mkdtemp(path.join(os.tmpdir(), "openpost-turbo-plan-"));
-    const turboPlanPath = path.join(turboPlanDirectory, "plan.json");
-    let turboPlan;
-    try {
-      const turboDryRun = Bun.spawn({
-        cmd: [
-          path.join(root, "node_modules", ".bin", "turbo"),
-          "run",
-          "build",
-          "--dry=json",
-          "--filter=@openpost/site",
-          "--filter=@openpost/docs",
-        ],
-        cwd: root,
-        stdout: Bun.file(turboPlanPath),
-        stderr: "pipe",
-      });
-      const [turboExitCode, turboStderr] = await Promise.all([
-        turboDryRun.exited,
-        new Response(turboDryRun.stderr).text(),
-      ]);
-      assert.equal(turboExitCode, 0, turboStderr);
-      turboPlan = JSON.parse(await readFile(turboPlanPath, "utf8"));
-    } finally {
-      await rm(turboPlanDirectory, { recursive: true, force: true });
-    }
+    const turboPlan = await readTurboPublicBuildPlan(root);
     const plannedTasks = new Map(turboPlan.tasks.map((task) => [task.taskId, task]));
     const publicBuilds = [
       ["marketing", "@openpost/site#build", "dist/**"],
@@ -1477,7 +1620,7 @@ test(
     if (prebuiltProductionArtifacts) {
       await requirePrebuiltProductionArtifacts(root);
     } else {
-      await ensureProductionBuilds(root);
+      await ensureProductionBuilds(root, turboPlan);
     }
 
     for (const [surface, headersPath, canonicalPaths, plainTextPaths] of [
@@ -1763,9 +1906,7 @@ test(
     const docsHTML = await filesWithSuffix(docsDirectory, ".html");
     const indexableFlags = await mapWithConcurrency(docsHTML, 32, async (file) => {
       const html = await readFile(path.join(docsDirectory, file), "utf8");
-      const headEnd = html.indexOf("</head>");
-      const header = headEnd !== -1 ? html.slice(0, headEnd + 7) : html;
-      return !/<meta[^>]+name="robots"[^>]+content="[^"]*\bnoindex\b/iu.test(header);
+      return !hasNoindexRobotsMeta(html);
     });
     const indexableDocsHTML = docsHTML.filter((_, index) => indexableFlags[index]);
     const docsHomePath = path.join(docsDirectory, "index.html");
@@ -1959,7 +2100,7 @@ test(
     });
     await rm(appConfig, { force: true });
     try {
-      await runPublicBuilds(root, { force: true });
+      await runPublicBuilds(root, { force: true, turboPlan });
     } finally {
       if (previousConfig) await writeFile(appConfig, previousConfig);
     }

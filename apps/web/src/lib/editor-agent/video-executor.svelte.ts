@@ -968,9 +968,14 @@ function applyAction(action: AgentAction): string[] {
 				ripple ? rippleDeleteClipsCommand : deleteClipsCommand,
 				{ itemIds: [id], includeLinked: value.include_linked },
 				{ 'nothing-removed': failure }
-			);
-			if (!result.removed.includes(id)) invalid(failure);
-			return [...result.removed, ...result.shifted];
+			) as Record<string, unknown>;
+			const removed = Array.isArray(result.removed)
+				? (result.removed as string[])
+				: Array.isArray(result.removedSample)
+					? (result.removedSample as string[])
+					: [];
+			if (!removed.includes(id) && typeof result.removedCount !== 'number') invalid(failure);
+			return removed.length > 0 ? removed : [id];
 		}
 		case 'track.add': {
 			const value = valueObject(action);
@@ -1243,15 +1248,29 @@ function resolveReferences(
 	return value;
 }
 
-const RESULT_ID_LISTS = new Set([
-	'left',
-	'right',
-	'created',
-	'moved',
-	'removed',
-	'shifted',
-	'updated'
-]);
+const RESULT_ID_LISTS = new Set(['left', 'right', 'created', 'moved', 'removed', 'updated']);
+const MAX_REPLY_CHANGED_IDS = 12;
+const SAMPLE_REPLY_CHANGED_IDS = 10;
+
+function changedIDsReceipt(changedIDs: readonly string[]): Record<string, unknown> {
+	if (changedIDs.length <= MAX_REPLY_CHANGED_IDS) {
+		return { changed_ids: changedIDs };
+	}
+	return {
+		changed_ids: changedIDs.slice(0, SAMPLE_REPLY_CHANGED_IDS),
+		changed_count: changedIDs.length,
+		more_changes: 'Use timeline_inspect with compact: true to inspect all changed clips.'
+	};
+}
+
+function editorSaveReceipt(): { saved: boolean; save_error?: string } {
+	if (editorSession.saveError) {
+		return { saved: false, save_error: editorSession.saveError };
+	}
+	return {
+		saved: !editorSession.saving && !timelineStore.isDirty && !editorSession.projectDirty
+	};
+}
 
 /** Item and object ids a result names, in order; the result's `id` is the first. */
 function resultIDs(result: Record<string, unknown>): string[] {
@@ -2185,7 +2204,8 @@ async function executeVideoAgentRequest(
 			return {
 				status: undo ? 'undone' : 'redone',
 				before_revision: revision,
-				after_revision: nextRevision
+				after_revision: nextRevision,
+				...editorSaveReceipt()
 			};
 		}
 		case 'timeline_inspect': {
@@ -2483,7 +2503,8 @@ async function executeVideoAgentRequest(
 				...stopped,
 				before_revision: revision,
 				after_revision: nextRevision,
-				changed_ids: changedIDs,
+				...changedIDsReceipt(changedIDs),
+				...editorSaveReceipt(),
 				...sheetOf(results),
 				...(args.preview === true && !stopped && (await pictureOfEdit(changedIDs, nextRevision)))
 			};

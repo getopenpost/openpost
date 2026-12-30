@@ -17,6 +17,7 @@ import {
 import { loudnessAnalysis } from '../audio/loudness-analysis.svelte';
 import { setEnhanceVoice } from '../timeline/actions/voice-enhance';
 import { loadNumberedWords, voiceClipIds } from '../transcript/speech-workflow.svelte';
+import { summarizeIds } from './reply-summary';
 import { commandFailure, defineEditorCommand } from './types';
 
 const itemIds = z.array(z.string().min(1)).optional();
@@ -32,7 +33,19 @@ function needsSelection(ids: readonly string[] | undefined): true | string {
 function attributesResult(result: ItemAttributesResult, notice?: string) {
 	switch (result.status) {
 		case 'changed':
-			return { ok: true as const, itemIds: result.itemIds, changed: true, notice };
+			return {
+				ok: true as const,
+				...summarizeIds(result.itemIds, {
+					listKey: 'itemIds',
+					countKey: 'itemCount',
+					sampleKey: 'itemSample',
+					maxFull: 12,
+					head: 5,
+					tail: 3
+				}),
+				changed: true,
+				notice
+			};
 		case 'locked':
 			return commandFailure('locked', m.video_editor_inspector_locked());
 		case 'incompatible':

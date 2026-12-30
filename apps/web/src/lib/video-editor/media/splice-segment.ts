@@ -1,16 +1,23 @@
 /** Copies one stretch of a clip into the export, with what is on top put into its pictures. */
-import { throwIfAborted } from '@openpost/editor-shared/abort';
+import { isAbortError, throwIfAborted } from '@openpost/editor-shared/abort';
 import { EncodedPacketSink, type EncodedPacket, type InputVideoTrack } from 'mediabunny';
 import { nalType, packetNals } from '../export/avc/bits';
 import { GopSplicer, type SplicePicture } from '../export/avc/gop-splicer';
-import { releasePlanes } from '../export/avc/picture';
-import { decodeSmartHead, encodeSourceIdr, type CodedPacket } from '../export/avc/smart-head';
+import { createPlanes, releasePlanes, type Planes } from '../export/avc/picture';
+import {
+	buildSmartHeadBridgePackets,
+	decodeBridgePlanesInWasm,
+	planSmartHeadBridge,
+	type CodedPacket,
+	type SmartHeadBridgePlan
+} from '../export/avc/smart-head';
 import {
 	createJoinState,
 	StreamJoinError,
 	type JoinState,
 	type StreamJoiner
 } from '../export/avc/stream-joiner';
+import type { SequenceParameters } from '../export/avc/stream-types';
 import { ToneTranscoder } from '../export/avc/tone-transcoder';
 import type { SpliceGroup, SpliceStretch } from '../export/splice-plan';
 import type { PicturePatch } from './planar-picture';
@@ -45,9 +52,61 @@ interface GroupSplicer {
 	release(): void;
 }
 
+interface BridgeDecoderSlot {
+	key: string;
+	decoder: VideoDecoder;
+	onFrame: ((frame: VideoFrame) => void) | null;
+	onError: ((error: DOMException) => void) | null;
+}
+
+function copyPlaneWithCrop(
+	src: Uint8Array,
+	srcOffset: number,
+	srcW: number,
+	srcH: number,
+	dst: Uint8Array,
+	dstW: number,
+	dstH: number,
+	cropLeft: number,
+	cropTop: number
+): void {
+	if (cropLeft === 0 && cropTop === 0 && srcW === dstW) {
+		const activeBytes = srcW * srcH;
+		dst.set(src.subarray(srcOffset, srcOffset + activeBytes), 0);
+		if (srcH < dstH) {
+			const lastRow = src.subarray(srcOffset + (srcH - 1) * srcW, srcOffset + activeBytes);
+			for (let y = srcH; y < dstH; y++) dst.set(lastRow, y * dstW);
+		}
+		return;
+	}
+	const cropRightStart = cropLeft + srcW;
+	for (let y = 0; y < srcH; y++) {
+		const srcRowStart = srcOffset + y * srcW;
+		const dstRowStart = (cropTop + y) * dstW;
+		const row = src.subarray(srcRowStart, srcRowStart + srcW);
+		dst.set(row, dstRowStart + cropLeft);
+		if (cropLeft > 0) dst.fill(row[0]!, dstRowStart, dstRowStart + cropLeft);
+		if (cropRightStart < dstW) {
+			dst.fill(row[srcW - 1]!, dstRowStart + cropRightStart, dstRowStart + dstW);
+		}
+	}
+	if (cropTop > 0) {
+		const firstRow = dst.subarray(cropTop * dstW, (cropTop + 1) * dstW);
+		for (let y = 0; y < cropTop; y++) dst.set(firstRow, y * dstW);
+	}
+	const bottomStart = cropTop + srcH;
+	if (bottomStart < dstH) {
+		const lastRow = dst.subarray((bottomStart - 1) * dstW, bottomStart * dstW);
+		for (let y = bottomStart; y < dstH; y++) dst.set(lastRow, y * dstW);
+	}
+}
+
 export class SegmentSplicer {
 	/** It holds a group of decoded pictures, so only the one in use is kept. */
 	private current: { key: string; splicer: GroupSplicer } | null = null;
+	private bridgeDecoder: BridgeDecoderSlot | null = null;
+	private readonly decoderConfigs = new Map<string, Promise<VideoDecoderConfig | null>>();
+	private copyScratch: Uint8Array<ArrayBuffer> | null = null;
 
 	constructor(
 		private readonly joiner: StreamJoiner,
@@ -69,33 +128,35 @@ export class SegmentSplicer {
 		const state = createJoinState(segment.joinIndex ?? segment.index);
 		const packets: EncodedVideoSegment['packets'] = [];
 		let frame = segment.firstFrame;
-		for await (const { group, coded } of this.readGroups(stretch)) {
+		let encodedFrames = 0;
+		for await (const { group, coded, track } of this.readGroups(stretch)) {
 			throwIfAborted(signal, 'Render cancelled');
 			let spliced: Uint8Array[];
 			let pictures: SplicePicture[] = [];
 			let outputFrames: number[];
-			if (group.smartHead) {
+			if (group.smartHead || group.smartTail) {
 				const patchesByFrame = await this.collectPatches(group, stretch, frame, signal);
 				throwIfAborted(signal, 'Render cancelled');
-				const head = decodeSmartHead(joiner, stretch.input, coded, group.start);
+				const plan = planSmartHeadBridge(joiner, stretch.input, coded, group.start, {
+					endTime: group.smartTail?.endTime
+				});
+				const planesByIdx = await this.decodeBridgePlanes(
+					stretch.mediaId,
+					track,
+					stretch.input,
+					coded,
+					plan,
+					signal
+				);
 				try {
-					const idr = encodeSourceIdr(
-						head.planes,
-						head.sps,
-						head.pps,
-						head.header,
-						joiner.inputs[stretch.input]!.lengthSize
-					);
-					const arrangedSynth = arrangeGroupPictures(
-						group.advances,
-						[{ data: idr, timestamp: head.timestamp }, ...head.tailPackets],
-						patchesByFrame
-					);
+					const synthPackets = buildSmartHeadBridgePackets(plan, planesByIdx);
+					const arrangedSynth = arrangeGroupPictures(group.advances, synthPackets, patchesByFrame);
 					pictures = arrangedSynth.pictures;
 					outputFrames = arrangedSynth.outputFrames;
 					spliced = splicer.splice(pictures, state);
+					encodedFrames += plan.intraCount;
 				} finally {
-					releasePlanes(head.planes);
+					for (const planes of planesByIdx.values()) releasePlanes(planes);
 				}
 			} else {
 				const arranged = await this.pictures(group, coded, stretch, frame, signal);
@@ -119,7 +180,7 @@ export class SegmentSplicer {
 		}
 		return {
 			index: segment.index,
-			encodedFrames: 0,
+			encodedFrames,
 			joined: true,
 			decoderConfig: joinedDecoderConfig(joiner),
 			packets
@@ -130,13 +191,234 @@ export class SegmentSplicer {
 	release(): void {
 		this.current?.splicer.release();
 		this.current = null;
+		this.closeBridgeDecoder();
+		this.copyScratch = null;
+		this.decoderConfigs.clear();
+	}
+
+	private closeBridgeDecoder(): void {
+		if (!this.bridgeDecoder) return;
+		this.bridgeDecoder.onFrame = null;
+		this.bridgeDecoder.onError = null;
+		try {
+			if (this.bridgeDecoder.decoder.state !== 'closed') {
+				this.bridgeDecoder.decoder.close();
+			}
+		} catch {
+			// Ignore close errors on an already errored decoder.
+		}
+		this.bridgeDecoder = null;
+	}
+
+	private decoderConfigFor(
+		mediaId: string,
+		track: InputVideoTrack
+	): Promise<VideoDecoderConfig | null> {
+		let pending = this.decoderConfigs.get(mediaId);
+		if (!pending) {
+			pending = track.getDecoderConfig().catch(() => null);
+			this.decoderConfigs.set(mediaId, pending);
+		}
+		return pending;
+	}
+
+	private acquireBridgeDecoder(mediaId: string, config: VideoDecoderConfig): BridgeDecoderSlot {
+		if (
+			this.bridgeDecoder &&
+			this.bridgeDecoder.key === mediaId &&
+			this.bridgeDecoder.decoder.state === 'configured'
+		) {
+			return this.bridgeDecoder;
+		}
+		this.closeBridgeDecoder();
+		const slot: BridgeDecoderSlot = {
+			key: mediaId,
+			onFrame: null,
+			onError: null,
+			decoder: new VideoDecoder({
+				output: (frame) => {
+					if (slot.onFrame) slot.onFrame(frame);
+					else frame.close();
+				},
+				error: (error) => {
+					slot.onError?.(error);
+				}
+			})
+		};
+		slot.decoder.configure({
+			...config,
+			hardwareAcceleration: 'prefer-software'
+		});
+		this.bridgeDecoder = slot;
+		return slot;
+	}
+
+	private async copyFrameToPlanes(frame: VideoFrame, sps: SequenceParameters): Promise<Planes> {
+		if (frame.format !== 'I420') {
+			throw new StreamJoinError(`Smart head decoder returned unsupported format ${frame.format}.`);
+		}
+		const codedW = sps.mbWidth * 16;
+		const codedH = sps.mbHeight * 16;
+		const visibleW = codedW - sps.crop.left - sps.crop.right;
+		const visibleH = codedH - sps.crop.top - sps.crop.bottom;
+		const fx = frame.visibleRect?.x ?? 0;
+		const fy = frame.visibleRect?.y ?? 0;
+		const fw = frame.visibleRect?.width ?? frame.codedWidth;
+		const fh = frame.visibleRect?.height ?? frame.codedHeight;
+		if (fw !== visibleW || fh !== visibleH || (visibleW & 1) !== 0 || (visibleH & 1) !== 0) {
+			throw new StreamJoinError('Smart head decoded frame size does not match SPS dimensions.');
+		}
+		const cw = visibleW >> 1;
+		const ch = visibleH >> 1;
+		const yBytes = visibleW * visibleH;
+		const uvBytes = cw * ch;
+		const totalBytes = yBytes + uvBytes * 2;
+		if (!this.copyScratch || this.copyScratch.byteLength < totalBytes) {
+			this.copyScratch = new Uint8Array(new ArrayBuffer(totalBytes));
+		}
+		const scratch = this.copyScratch;
+		await frame.copyTo(scratch.subarray(0, totalBytes), {
+			rect: { x: fx, y: fy, width: visibleW, height: visibleH },
+			layout: [
+				{ offset: 0, stride: visibleW },
+				{ offset: yBytes, stride: cw },
+				{ offset: yBytes + uvBytes, stride: cw }
+			]
+		});
+		const planes = createPlanes(sps.mbWidth, sps.mbHeight);
+		try {
+			copyPlaneWithCrop(
+				scratch,
+				0,
+				visibleW,
+				visibleH,
+				planes.y,
+				codedW,
+				codedH,
+				sps.crop.left,
+				sps.crop.top
+			);
+			copyPlaneWithCrop(
+				scratch,
+				yBytes,
+				cw,
+				ch,
+				planes.u,
+				codedW >> 1,
+				codedH >> 1,
+				sps.crop.left >> 1,
+				sps.crop.top >> 1
+			);
+			copyPlaneWithCrop(
+				scratch,
+				yBytes + uvBytes,
+				cw,
+				ch,
+				planes.v,
+				codedW >> 1,
+				codedH >> 1,
+				sps.crop.left >> 1,
+				sps.crop.top >> 1
+			);
+			return planes;
+		} catch (error) {
+			releasePlanes(planes);
+			throw error;
+		}
+	}
+
+	private async decodeBridgePlanesWithWebCodecs(
+		mediaId: string,
+		track: InputVideoTrack,
+		coded: readonly CodedPacket[],
+		plan: SmartHeadBridgePlan,
+		signal?: AbortSignal
+	): Promise<Map<number, Planes>> {
+		const config = await this.decoderConfigFor(mediaId, track);
+		if (!config) throw new StreamJoinError('Source track has no decoder configuration.');
+		const slot = this.acquireBridgeDecoder(mediaId, config);
+		const wanted = new Set(plan.encodeSourceIndices);
+		const captured = new Map<number, VideoFrame>();
+		let decodeError: DOMException | null = null;
+		slot.onFrame = (frame) => {
+			const srcIdx = frame.timestamp;
+			if (!wanted.has(srcIdx) || captured.has(srcIdx)) {
+				frame.close();
+				return;
+			}
+			captured.set(srcIdx, frame);
+		};
+		slot.onError = (error) => {
+			decodeError ??= error;
+		};
+		const planesByIdx = new Map<number, Planes>();
+		try {
+			for (let k = 0; k < plan.decodeFeedIndices.length; k++) {
+				throwIfAborted(signal, 'Render cancelled');
+				if (decodeError) throw decodeError;
+				const srcIdx = plan.decodeFeedIndices[k]!;
+				slot.decoder.decode(
+					new EncodedVideoChunk({
+						type: k === 0 ? 'key' : 'delta',
+						timestamp: srcIdx,
+						data: coded[srcIdx]!.data
+					})
+				);
+			}
+			await slot.decoder.flush();
+			throwIfAborted(signal, 'Render cancelled');
+			if (decodeError) throw decodeError;
+			if (captured.size !== wanted.size) {
+				throw new StreamJoinError('Smart head decoder did not emit all bridge pictures.');
+			}
+			for (const srcIdx of plan.encodeSourceIndices) {
+				throwIfAborted(signal, 'Render cancelled');
+				const vf = captured.get(srcIdx)!;
+				captured.delete(srcIdx);
+				try {
+					planesByIdx.set(srcIdx, await this.copyFrameToPlanes(vf, plan.sps));
+				} finally {
+					vf.close();
+				}
+			}
+			return planesByIdx;
+		} catch (error) {
+			for (const planes of planesByIdx.values()) releasePlanes(planes);
+			this.closeBridgeDecoder();
+			if (isAbortError(error)) throw error;
+			if (error instanceof StreamJoinError) throw error;
+			throw new StreamJoinError(
+				`Smart head decode failed: ${error instanceof Error ? error.message : String(error)}`
+			);
+		} finally {
+			slot.onFrame = null;
+			slot.onError = null;
+			for (const vf of captured.values()) vf.close();
+			captured.clear();
+		}
+	}
+
+	private async decodeBridgePlanes(
+		mediaId: string,
+		track: InputVideoTrack,
+		input: number,
+		coded: readonly CodedPacket[],
+		plan: SmartHeadBridgePlan,
+		signal?: AbortSignal
+	): Promise<Map<number, Planes>> {
+		if (plan.encodeSourceIndices.length === 0) return new Map();
+		if (typeof VideoDecoder !== 'undefined') {
+			return this.decodeBridgePlanesWithWebCodecs(mediaId, track, coded, plan, signal);
+		}
+		return decodeBridgePlanesInWasm(this.joiner, input, coded, plan);
 	}
 
 	/** The one place that decides how the pictures of a stretch are changed. */
 	private splicerFor({ input, tone }: SpliceStretch): GroupSplicer {
 		const key = JSON.stringify([input, tone]);
 		if (this.current?.key !== key) {
-			this.release();
+			this.current?.splicer.release();
+			this.current = null;
 			const splicer = tone
 				? new ToneTranscoder(this.joiner, input, tone)
 				: new GopSplicer(this.joiner, input);
@@ -146,11 +428,11 @@ export class SegmentSplicer {
 	}
 
 	/** The coded pictures each group shows. Those after its last shown one are left behind. */
-	private async *readGroups({
-		mediaId,
-		input,
-		groups
-	}: SpliceStretch): AsyncGenerator<{ group: SpliceGroup; coded: CodedPacket[] }> {
+	private async *readGroups({ mediaId, input, groups }: SpliceStretch): AsyncGenerator<{
+		group: SpliceGroup;
+		coded: CodedPacket[];
+		track: InputVideoTrack;
+	}> {
 		const track = await this.reader.videoTrack(mediaId);
 		if (!track) throw new StreamJoinError('The source has no video.');
 		const sink = new EncodedPacketSink(track);
@@ -172,7 +454,7 @@ export class SegmentSplicer {
 					const starts = Math.abs(packet.timestamp - keyTime) <= TIME_TOLERANCE;
 					if (!starts || !isIdr(packet, lengthSize))
 						throw new StreamJoinError('A group does not start with an IDR picture.');
-				} else if (group.smartHead && isIdr(packet, lengthSize)) {
+				} else if ((group.smartHead || group.smartTail) && isIdr(packet, lengthSize)) {
 					throw new StreamJoinError(
 						'Smart head group hit the next IDR before collecting all frames.'
 					);
@@ -188,9 +470,12 @@ export class SegmentSplicer {
 				}
 				coded.push(packet);
 				const wanted = group.advances.filter(Boolean).length;
-				if (!group.smartHead || packet.timestamp >= group.start - TIME_TOLERANCE) keptCount++;
+				const inRange =
+					(!group.smartHead || packet.timestamp >= group.start - TIME_TOLERANCE) &&
+					(!group.smartTail || packet.timestamp <= group.smartTail.endTime + TIME_TOLERANCE);
+				if (inRange) keptCount++;
 				if (keptCount < wanted) continue;
-				yield { group, coded };
+				yield { group, coded, track };
 				coded = [];
 				keptCount = 0;
 				index++;

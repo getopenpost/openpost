@@ -5,7 +5,13 @@ import refsUrl from '../fixtures/avc-smart-head-refs.264?url';
 import { annexBNals, joinNals, nalType } from './bits.ts';
 import { GopSplicer } from './gop-splicer.ts';
 import { buildAvcC, parseAvcC } from './parameter-sets.ts';
-import { rewriteSmartHeadGroup, type CodedPacket } from './smart-head.ts';
+import { createPlanes, releasePlanes, type Planes } from './picture.ts';
+import {
+	buildSmartHeadBridgePackets,
+	planSmartHeadBridge,
+	rewriteSmartHeadGroup,
+	type CodedPacket
+} from './smart-head.ts';
 import { createJoinState, StreamJoiner, StreamJoinError } from './stream-joiner.ts';
 
 // A moving gradient at 160x128 and 30 fps from x264, one keyframe, `b-adapt=0:b-pyramid=none`.
@@ -143,5 +149,118 @@ describe('smart-head', () => {
 		const { description, packets } = await load(refsUrl);
 		const joiner = new StreamJoiner([description]);
 		expect(() => rewriteSmartHeadGroup(joiner, 0, packets, 10 / FPS)).toThrow(StreamJoinError);
+	});
+
+	it('bridges multi-reference P cuts, B-frame cuts, and smart tails with exact frames and high PSNR', async () => {
+		const verifyBridge = async (stream: Stream, cut: number, endInclusive?: number) => {
+			const joiner = new StreamJoiner([stream.description]);
+			const endTime = endInclusive !== undefined ? endInclusive / FPS : undefined;
+			const plan = planSmartHeadBridge(joiner, 0, stream.packets, cut / FPS, {
+				endTime
+			});
+			expect(plan.intraCount).toBeGreaterThan(0);
+
+			// Decode only `plan.decodeFeedIndices` with WebCodecs VideoDecoder (same path as SegmentSplicer).
+			const wanted = new Set(plan.encodeSourceIndices);
+			const captured = new Map<number, VideoFrame>();
+			let failure: DOMException | null = null;
+			const decoder = new VideoDecoder({
+				output: (frame) => {
+					if (wanted.has(frame.timestamp) && !captured.has(frame.timestamp)) {
+						captured.set(frame.timestamp, frame);
+					} else {
+						frame.close();
+					}
+				},
+				error: (error) => (failure = error)
+			});
+			const hex = [...stream.description.subarray(1, 4)].map((b) =>
+				b.toString(16).padStart(2, '0')
+			);
+			decoder.configure({
+				codec: `avc1.${hex.join('')}`,
+				description: stream.description.slice(),
+				hardwareAcceleration: 'prefer-software'
+			});
+			for (let k = 0; k < plan.decodeFeedIndices.length; k++) {
+				const srcIdx = plan.decodeFeedIndices[k]!;
+				decoder.decode(
+					new EncodedVideoChunk({
+						type: k === 0 ? 'key' : 'delta',
+						timestamp: srcIdx,
+						data: stream.packets[srcIdx]!.data.slice()
+					})
+				);
+			}
+			await decoder.flush();
+			expect(failure).toBeNull();
+			decoder.close();
+
+			const width = plan.sps.mbWidth * 16;
+			const height = plan.sps.mbHeight * 16;
+			const luma = width * height;
+			const planesByIdx = new Map<number, Planes>();
+			const splicer = new GopSplicer(joiner, 0);
+			try {
+				for (const srcIdx of plan.encodeSourceIndices) {
+					const frame = captured.get(srcIdx)!;
+					const bytes = new Uint8Array(luma * 1.5);
+					await frame.copyTo(bytes, {
+						rect: { x: 0, y: 0, width, height },
+						layout: [
+							{ offset: 0, stride: width },
+							{ offset: luma, stride: width / 2 },
+							{ offset: luma * 1.25, stride: width / 2 }
+						]
+					});
+					frame.close();
+					const planes = createPlanes(plan.sps.mbWidth, plan.sps.mbHeight);
+					planes.y.set(bytes.subarray(0, luma));
+					planes.u.set(bytes.subarray(luma, luma * 1.25));
+					planes.v.set(bytes.subarray(luma * 1.25));
+					planesByIdx.set(srcIdx, planes);
+				}
+				const bridged = buildSmartHeadBridgePackets(plan, planesByIdx);
+				const coded = splicer.splice(
+					bridged.map(({ data }) => ({
+						packet: data,
+						grayscale: false,
+						patches: []
+					})),
+					createJoinState()
+				);
+				const source = await decode(stream.description, stream.packets);
+				const output = await decode(
+					joiner.description,
+					coded.map((data, index) => ({
+						data,
+						timestamp: bridged[index]!.timestamp
+					}))
+				);
+				const expectedCount =
+					(endInclusive !== undefined ? endInclusive + 1 : stream.packets.length) - cut;
+				expect(output).toHaveLength(expectedCount);
+				for (const [index, [y, u, v]] of output.entries()) {
+					const [wantedY, wantedU, wantedV] = source[cut + index]!;
+					expect(psnr(y!, wantedY!), `Y of picture ${index}`).toBeGreaterThan(36);
+					expect(psnr(u!, wantedU!), `U of picture ${index}`).toBeGreaterThan(38);
+					expect(psnr(v!, wantedV!), `V of picture ${index}`).toBeGreaterThan(38);
+				}
+			} finally {
+				for (const planes of planesByIdx.values()) releasePlanes(planes);
+				splicer.release();
+			}
+		};
+
+		// Multi-ref P stream (4 refs): bridges the 4 ref slots and copies the rest verbatim.
+		await verifyBridge(await load(refsUrl), 10);
+		// B-frame stream starting on B1 (frame 7) and B2 (frame 8) of a 3-frame mini-GOP.
+		const bStream = await load(bUrl, 2, 31);
+		await verifyBridge(bStream, 7);
+		await verifyBridge(bStream, 8);
+		// Smart tail only (starts on IDR 0, ends on trailing B frame 22 without emitting P frame 24).
+		await verifyBridge(bStream, 0, 22);
+		// Combined B-frame smart head + trailing B-frame smart tail.
+		await verifyBridge(bStream, 7, 23);
 	});
 });

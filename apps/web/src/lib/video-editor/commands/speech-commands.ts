@@ -21,7 +21,7 @@ import {
 	cleanupCuts,
 	cleanupCutSeconds,
 	isSureCut,
-	SHORTENED_PAUSE_SECONDS,
+	type PauseKeep,
 	type SpeechCleanupCandidate,
 	type SpeechCleanupCandidates,
 	SPEECH_CLEANUP_KINDS,
@@ -31,10 +31,8 @@ import {
 import {
 	correctTranscript,
 	loadTimelineTranscripts,
-	removeTranscriptWords,
 	restoreDeletedWords,
-	timelineTranscript,
-	transcriptCutSeconds
+	timelineTranscript
 } from '../transcript/timeline-transcript.svelte';
 import {
 	analyzeQuietRanges,
@@ -46,6 +44,9 @@ import {
 	numberedTakes,
 	numberedTranscript,
 	numberedWords,
+	longerPauses,
+	playedParts,
+	removeSpeechWords,
 	sequenceSeconds,
 	setSpeechCaptions,
 	speechCaptionFile,
@@ -58,6 +59,10 @@ import {
 	withNewJoins,
 	type SpeechCutResult
 } from '../transcript/speech-workflow.svelte';
+import { PAUSE_PACE } from '../transcript/speech-pauses';
+import type { CutDifference } from '../transcript/cut-differences';
+import { cutFix } from '../transcript/cut-fixes';
+import { loadRecordingLevels, recordingLevels } from '../transcript/recording-levels.svelte';
 import { addPauses } from '../transcript/add-pauses';
 import { formatMediaDuration } from '../media/library-view';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
@@ -81,6 +86,25 @@ const sensitivity = z
 	.enum(CLEANUP_SENSITIVITIES)
 	.optional()
 	.describe('Detection sensitivity; defaults to editor setting');
+
+const keptSeconds = z.number().min(0).max(2);
+const pauseKeepShape = z
+	.union([
+		keptSeconds,
+		z.object({
+			inside: keptSeconds.optional(),
+			sentence: keptSeconds.optional(),
+			topic: keptSeconds.optional()
+		})
+	])
+	.optional()
+	.describe(
+		`Seconds of quiet left per pause: one number, or {inside, sentence, topic}; default ${PAUSE_PACE.inside} inside a sentence, ${PAUSE_PACE.sentence} after one, ${PAUSE_PACE.topic} at a new topic`
+	);
+
+function pauseKeepOf(value: z.infer<typeof pauseKeepShape>): PauseKeep | undefined {
+	return typeof value === 'object' ? { ...PAUSE_PACE, ...value } : value;
+}
 
 function scopeClips(args: { itemIds?: readonly string[]; scope?: 'clip' | 'timeline' }): string[] {
 	return args.itemIds
@@ -130,14 +154,21 @@ function cutResult(
 async function suggestions(
 	args: { itemIds?: readonly string[]; scope?: 'clip' | 'timeline' },
 	level: CleanupSensitivity | undefined,
-	withPauses: boolean
+	withPauses: boolean,
+	pauseKeep?: PauseKeep
 ) {
 	const clips = scopeClips(args);
 	await loadTimelineTranscripts();
 	const words = timelineTranscript(clips);
 	const method = editorSettings.speechCleanupMethod;
 	if (withPauses) await analyzeQuietRanges(new Set(words.map((word) => word.mediaId)), method);
-	return speechCleanup(words, clips, level ?? editorSettings.speechCleanupSensitivity, method);
+	return speechCleanup(
+		words,
+		clips,
+		level ?? editorSettings.speechCleanupSensitivity,
+		method,
+		pauseKeep
+	);
 }
 
 const roundSeconds = (seconds: number) => Math.round(seconds * 10) / 10;
@@ -152,15 +183,43 @@ function openChoices(repeats: readonly SpeechCleanupCandidate[]) {
 
 /** How many cuts of a kind need no choice, and the time they take. */
 function sureTotals(found: SpeechCleanupCandidates, kind: SpeechCutKind) {
-	// A pause that was already shortened is still a pause, with nothing left to cut.
-	const sure = found[kind].filter(
-		(candidate) => isSureCut(candidate) && cleanupCuts([candidate]).length > 0
-	);
+	const sure = found[kind].filter(isSureCut);
 	return {
 		count: sure.length,
 		seconds: roundSeconds(
 			cleanupCutSeconds(timelineStore.items, timelineStore.fps, cleanupCuts(sure))
 		)
+	};
+}
+
+/** Differences where the sound is damaged get their repair; the others are set apart. */
+async function withCutFixes<T extends { differences: readonly CutDifference[] }>(checked: T) {
+	const { fps } = timelineStore;
+	const clipIds = speechScopeClipIds('timeline');
+	const transcript = timelineTranscript(clipIds);
+	await loadRecordingLevels(transcript.map((word) => word.mediaId));
+	const words = Map.groupBy(transcript, (word) => word.sourceItemId);
+	const clips = clipIds.flatMap((id) => timelineStore.itemById.get(id) ?? []);
+	const judged = checked.differences.map((difference) => ({
+		...difference,
+		fix: cutFix({
+			atSeconds: difference.atSeconds,
+			clips,
+			fps,
+			words: (id) => words.get(id) ?? [],
+			levels: recordingLevels
+		})
+	}));
+	const measured = transcript.every((word) => recordingLevels(word.mediaId));
+	const misheard = judged
+		.filter(({ fix }) => measured && !fix)
+		.map(({ fix: _fix, ...rest }) => rest);
+	return {
+		...checked,
+		differences: judged
+			.filter(({ fix }) => fix || !measured)
+			.map(({ fix, ...rest }) => (fix ? { ...rest, fix } : rest)),
+		...(misheard.length > 0 && { likely_misheard: misheard })
 	};
 }
 
@@ -301,7 +360,10 @@ export const speechCommands = [
 			endSeconds: z.number().positive().optional().describe('Timeline range end in seconds')
 		}),
 		// Agents may cut before any panel has loaded the transcripts.
-		prepare: (args) => (args.words ? loadNumberedWords() : loadTimelineTranscripts()),
+		prepare: async (args) => {
+			await (args.words ? loadNumberedWords() : loadTimelineTranscripts());
+			await loadRecordingLevels(timelineTranscript().map((word) => word.mediaId));
+		},
 		enabled: (_ctx, args) => needsWords(args),
 		run: (_ctx, args) => {
 			const named = args.words ? numberedWords(args.words, scopeClips(args)) : null;
@@ -309,11 +371,10 @@ export const speechCommands = [
 			const words = named?.words ?? findSpeechWords(scopeWords(args), args);
 			if (words.length === 0)
 				return commandFailure('no-words', m.video_editor_speech_reason_no_words());
-			const seconds = transcriptCutSeconds(words);
-			const { result, joins } = withNewJoins(() => removeTranscriptWords(words));
-			if (result.removedItemCount === 0)
+			const { result, joins } = withNewJoins(() => removeSpeechWords(words));
+			if (result.removedCount === 0)
 				return commandFailure('locked', m.video_editor_transcript_cut_unavailable());
-			const cut = cutResult({ removedSeconds: seconds, removedCount: words.length });
+			const cut = cutResult(result);
 			return cut.ok ? { ...cut, joins } : cut;
 		}
 	}),
@@ -371,25 +432,23 @@ export const speechCommands = [
 	),
 	defineEditorCommand({
 		id: 'speech.shortenPauses',
-		label: m.video_editor_speech_shorten_pauses,
+		label: m.video_editor_speech_shorten_all_pauses,
 		scope: 'global',
 		description:
-			'Automatically shorten silent pauses between words in itemIds or scope (default timeline) down to keepSeconds (default 0.3; 0 removes completely), rippling later clips left. Requires transcripts; returns removedSeconds and removedCount.',
+			'Shorten every pause heard, also across cuts, to keepSeconds; by default a new topic keeps a longer rest. longer_pauses lists any it had to leave.',
 		keywords: ['silence', 'dead air', 'gaps', 'breath', 'cut', 'trim silence', 'ripple'],
 		args: z.object({
 			...scopeShape,
 			sensitivity,
-			keepSeconds: z
-				.number()
-				.min(0)
-				.max(2)
-				.default(SHORTENED_PAUSE_SECONDS)
-				.describe('Silence kept per pause in seconds; 0 removes completely, default 0.3')
+			keepSeconds: pauseKeepShape
 		}),
 		enabled: (_ctx, args) => needsWords(args),
 		run: async (_ctx, args) => {
-			const found = await suggestions(args, args.sensitivity, true);
-			return cutResult(applySpeechCleanup(found.pause, args.keepSeconds));
+			const pauseKeep = pauseKeepOf(args.keepSeconds);
+			const found = await suggestions(args, args.sensitivity, true, pauseKeep);
+			const played = playedParts(scopeClips(args));
+			const result = cutResult(applySpeechCleanup(found.pause, { pauseKeep }));
+			return result.ok ? { ...result, ...longerPauses(pauseKeep, played) } : result;
 		}
 	}),
 	defineEditorCommand({
@@ -546,12 +605,7 @@ export const speechCommands = [
 				.min(1)
 				.optional()
 				.describe('Ids from speech.suggestCleanup kinds lists; cuts only these'),
-			pauseKeepSeconds: z
-				.number()
-				.min(0)
-				.max(2)
-				.default(SHORTENED_PAUSE_SECONDS)
-				.describe('Seconds kept in each shortened pause; default 0.3')
+			pauseKeepSeconds: pauseKeepShape
 		}),
 		enabled: (_ctx, args) => needsWords(args),
 		run: async (_ctx, args) => {
@@ -561,7 +615,8 @@ export const speechCommands = [
 			if (removed?.ok === false) return commandFailure('no-words', removed.message);
 			const kept = args.keep ? numberedWords(args.keep, clips) : null;
 			if (kept?.ok === false) return commandFailure('no-words', kept.message);
-			const found = await suggestions(args, args.sensitivity, true);
+			const pauseKeep = pauseKeepOf(args.pauseKeepSeconds);
+			const found = await suggestions(args, args.sensitivity, true, pauseKeep);
 			const ids = args.candidateIds && new Set(args.candidateIds);
 			const going = new Set(removed?.words.map((word) => word.id));
 			const staying = new Set(kept?.words.map((word) => word.id));
@@ -572,8 +627,15 @@ export const speechCommands = [
 				.flatMap((kind) => found[kind])
 				.filter((candidate) => (ids ? ids.has(candidate.id) : isSureCut(candidate)))
 				.filter((candidate) => !candidate.wordIds.some((id) => staying.has(id)));
+			const picked = new Set(chosen);
+			const withPauses = !ids && kinds.includes('pause');
+			const played = playedParts(clips);
 			const result = cutResult(
-				applySpeechCleanup(chosen, args.pauseKeepSeconds, removed?.words ?? [])
+				applySpeechCleanup(chosen, {
+					pauseKeep: withPauses ? (pauseKeep ?? PAUSE_PACE) : pauseKeep,
+					words: removed?.words,
+					leave: withPauses ? [] : found.pause.filter((pause) => !picked.has(pause))
+				})
 			);
 			if (!result.ok || ids) return result;
 			const open = found.repeat.filter(
@@ -581,7 +643,11 @@ export const speechCommands = [
 					!repeat.wordIds.some((id) => staying.has(id)) &&
 					!repeat.wordIds.every((id) => going.has(id))
 			);
-			return { ...result, ...openChoices(open) };
+			return {
+				...result,
+				...openChoices(open),
+				...(withPauses && longerPauses(pauseKeep, played))
+			};
 		}
 	}),
 	defineEditorCommand({
@@ -589,7 +655,7 @@ export const speechCommands = [
 		label: m.video_editor_speech_check_cuts,
 		scope: 'global',
 		description:
-			'Read-only: listen again to the recording as cut now and list words beside a cut that are not heard as transcribed; differences are in [brackets].',
+			'Read-only: listen again to the recording as cut now. differences are words damaged at a cut, in [brackets], each with a ready fix; in likely_misheard the sound is whole.',
 		keywords: ['verify', 'listen', 'clipped words', 'review cuts', 'compare', 'proof'],
 		args: z.object({
 			startSeconds: z.number().nonnegative().optional(),
@@ -602,7 +668,8 @@ export const speechCommands = [
 			const result = await checkCuts(args);
 			if (!result.ok)
 				return commandFailure(result.code, m.video_editor_speech_reason_no_transcript());
-			const { ok: _ok, ...found } = result;
+			const { ok: _ok, ...checked } = result;
+			const found = await withCutFixes(checked);
 			return {
 				ok: true,
 				...found,

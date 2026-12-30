@@ -14,7 +14,7 @@ export interface RecordingReviewRange {
 	kind: 'pause' | 'filler' | 'retake' | 'sound';
 }
 
-type Interval = { start: number; end: number };
+export type Interval = { start: number; end: number };
 
 const NO_GROUP_ITEMS: TimelineItem[] = [];
 
@@ -130,7 +130,12 @@ function sourceBoundary(item: TimelineItem, frame: number, fps: number): number 
 	);
 }
 
-function sourceInterval(item: TimelineItem, interval: Interval, fps: number): Interval | null {
+/** The source range a clip plays during timeline frames, or null when it has no exact one. */
+export function sourceInterval(
+	item: TimelineItem,
+	interval: Interval,
+	fps: number
+): Interval | null {
 	const first = sourceBoundary(item, interval.start, fps);
 	const last = sourceBoundary(item, interval.end, fps);
 	const result = { start: Math.min(first, last), end: Math.max(first, last) };
@@ -249,6 +254,15 @@ export function protectRecordingRanges<T extends RecordingReviewRange>(
 		if (!owners.length || (range.kind !== 'pause' && owners.length > 1)) continue;
 		const mapped = timelineRange(item, range, fps);
 		if (!mapped) continue;
+		// Its own quiet is what found the pause, so nothing else has to agree.
+		if (
+			range.kind === 'pause' &&
+			owners.length === 1 &&
+			sameAudioSourceInGroup(owners[0]!, item, group)
+		) {
+			result.push(range);
+			continue;
+		}
 		let safe = [mapped];
 		if (range.kind === 'pause') {
 			for (const owner of owners) {

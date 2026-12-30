@@ -13,7 +13,7 @@ import {
 	removeTranscriptItemRanges,
 	restoreRemovedSourceRange
 } from '../timeline/actions/range-removal';
-import { speechCleanupCandidates, cleanupCutRange } from './speech-cleanup-candidates';
+import { cleanupCuts, speechCleanupCandidates } from './speech-cleanup-candidates';
 import {
 	CAPTION_STYLE_PRESETS,
 	defaultCaptionStylePresetFor,
@@ -168,8 +168,8 @@ it('suggests pauses only where the audio is quiet and shortens them to 0.3 s', (
 	const pause = candidates.pause[0]!;
 	expect(pause.start).toBeCloseTo(1.5, 2);
 	expect(pause.end).toBeCloseTo(3.9, 2);
-	const cut = cleanupCutRange(pause)!;
-	expect(cut.end - cut.start).toBeCloseTo(pause.end - pause.start - 0.3, 5);
+	const [cut] = cleanupCuts([pause], 0.3);
+	expect(cut!.end - cut!.start).toBeCloseTo(pause.end - pause.start - 0.3, 5);
 	const unknown = speechCleanupCandidates({
 		items: timelineStore.items,
 		tracks: timelineStore.tracks,
@@ -241,7 +241,7 @@ it('leaves no silent scrap where a shortened pause meets an earlier cut', async 
 		],
 		sensitivity: 'balanced'
 	});
-	applySpeechCleanup(pause);
+	applySpeechCleanup(pause, { pauseKeep: 0.3 });
 	const pieces = timelineStore.items
 		.filter((item) => item.type === 'video')
 		.map((item) => [item.sourceStart! / FPS, item.sourceEnd! / FPS]);
@@ -577,7 +577,11 @@ it('offers to cut clips that earlier cuts left without any words', async () => {
 		{ start: 0, end: 4 },
 		{ start: 4.5, end: 7.5 }
 	]);
-	expect(silent.pause.map(({ sourceItemId, start, end }) => [sourceItemId, start, end])).toEqual([
+	// One wait before the first word, across the cut.
+	expect(silent.pause).toHaveLength(1);
+	expect(
+		silent.pause[0]!.parts.map(({ sourceItemId, start, end }) => [sourceItemId, start, end])
+	).toEqual([
 		[lead!.id, 0, 4],
 		[expect.any(String), 4.5, 7.5]
 	]);

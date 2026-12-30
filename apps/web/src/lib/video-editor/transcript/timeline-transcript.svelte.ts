@@ -18,6 +18,7 @@ import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { SourceRange } from '../timeline/source-range';
 import type { TranscriptWord } from './cues';
+import { quietCutRanges } from './cut-edges';
 import { deletedWordGaps, skippedSourceRanges, type DeletedWordGap } from './deleted-words';
 import {
 	captionDerivedSourceWords,
@@ -33,6 +34,7 @@ import {
 	resyncTranscriptCaptions,
 	transcriptionSourceWindow
 } from './transcribe-action';
+import { recordingLevels } from './recording-levels.svelte';
 import { selectedRecordingDuration } from './recording-review';
 import { buildTranscriptSelectionRanges, type TranscriptCuts } from './transcript-edit-model';
 import { transcriptionService } from './transcription-service.svelte';
@@ -312,9 +314,8 @@ export async function keepCaptionWordsAsTranscript(mediaIds: Iterable<string>): 
 	}
 }
 
-/** Source ranges, per clip, that cutting the words removes. */
-export function transcriptCuts(words: readonly TranscriptSourceWord[]): TranscriptCuts {
-	const clips = [...new Set(words.map((word) => word.sourceItemId))];
+/** Source times of clip ends that touch an earlier cut. */
+function cutClipEdges(): Map<string, Partial<SourceRange>> {
 	const edges = new Map<string, Partial<SourceRange>>();
 	for (const { left, right, leftSpan, rightSpan } of skippedSourceRanges(
 		timelineStore.items,
@@ -323,7 +324,41 @@ export function transcriptCuts(words: readonly TranscriptSourceWord[]): Transcri
 		edges.set(left.id, { ...edges.get(left.id), end: leftSpan.end });
 		edges.set(right.id, { ...edges.get(right.id), start: rightSpan.start });
 	}
-	return buildTranscriptSelectionRanges(words, timelineTranscript(clips), edges);
+	return edges;
+}
+
+/**
+ * The same cuts with their edges at quiet spots, where the sound of the recording is known.
+ * @param removed ids of the words that go
+ */
+export function quietCuts(cuts: TranscriptCuts, removed: ReadonlySet<string>): TranscriptCuts {
+	const clips = Object.keys(cuts);
+	const edges = cutClipEdges();
+	const kept = Map.groupBy(
+		timelineTranscript(clips).filter((word) => !removed.has(word.id)),
+		(word) => word.sourceItemId
+	);
+	return Object.fromEntries(
+		Object.entries(cuts).map(([id, ranges]) => {
+			const mediaId = timelineStore.itemById.get(id)?.mediaId;
+			const levels = mediaId ? recordingLevels(mediaId) : undefined;
+			return [
+				id,
+				levels ? quietCutRanges(ranges, kept.get(id) ?? [], edges.get(id) ?? {}, levels) : ranges
+			];
+		})
+	);
+}
+
+/** Source ranges, per clip, that the transcript gives the words. */
+export function spokenRanges(words: readonly TranscriptSourceWord[]): TranscriptCuts {
+	const clips = [...new Set(words.map((word) => word.sourceItemId))];
+	return buildTranscriptSelectionRanges(words, timelineTranscript(clips), cutClipEdges());
+}
+
+/** Source ranges, per clip, that cutting the words removes. */
+function transcriptCuts(words: readonly TranscriptSourceWord[]): TranscriptCuts {
+	return quietCuts(spokenRanges(words), new Set(words.map((word) => word.id)));
 }
 
 /** Playback seconds that cutting the words removes, with the pauses between neighbours. */

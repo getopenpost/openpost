@@ -29,7 +29,7 @@ func imageEditorStart() map[string]any {
 	}
 	return editorAgentToolResult(map[string]any{
 		"editor_kind": "image", "guides": guides, "recipes": recipes,
-		"commands": "design.compose, design.fill, design.copies, design.check; page.add, page.background; text.add, text.set, text.style, text.fit, text.emphasis; image.add, image.replace, image.crop, image.fit; shape.add, gradient.add; layer.transform, layer.align, layer.distribute, layer.order, layer.effects, layer.set, layer.delete; background.remove; grade.set",
+		"commands": "design.compose, design.fill, design.copies, design.check; page.add, page.duplicate, page.background; text.add, text.set, text.style, text.fit, text.emphasis, text.fonts; image.add, image.replace, image.crop, image.fit; shape.add, gradient.add, gradient.style; layer.transform, layer.align, layer.distribute, layer.order, layer.effects, layer.set, layer.delete; background.remove; grade.set",
 		"more":     "Read the arguments of commands by name, several at once: {editor_kind: \"image\", kind: \"command\", query: \"design.compose text.style\"}. Other words search all commands. kind \"operation\" or \"guide\" lists the rest",
 	})
 }

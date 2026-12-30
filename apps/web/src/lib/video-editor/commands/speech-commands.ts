@@ -152,7 +152,10 @@ function openChoices(repeats: readonly SpeechCleanupCandidate[]) {
 
 /** How many cuts of a kind need no choice, and the time they take. */
 function sureTotals(found: SpeechCleanupCandidates, kind: SpeechCutKind) {
-	const sure = found[kind].filter(isSureCut);
+	// A pause that was already shortened is still a pause, with nothing left to cut.
+	const sure = found[kind].filter(
+		(candidate) => isSureCut(candidate) && cleanupCuts([candidate]).length > 0
+	);
 	return {
 		count: sure.length,
 		seconds: roundSeconds(

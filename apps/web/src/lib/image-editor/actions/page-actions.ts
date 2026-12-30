@@ -31,6 +31,20 @@ export function requirePageRoom(context: ImageActionContext, added: number): voi
 		);
 }
 
+export function copiedPageSummary(page: ImageEditorPage): {
+	id: string;
+	layers: Record<string, string>;
+} {
+	const counts = new Map<string, number>();
+	const layers: Record<string, string> = {};
+	for (const layer of page.layers) {
+		const seen = (counts.get(layer.name) ?? 0) + 1;
+		counts.set(layer.name, seen);
+		layers[seen === 1 ? layer.name : `${layer.name} #${seen}`] = layer.id;
+	}
+	return { id: page.id, layers };
+}
+
 export const resizeModeArg = z
 	.enum(['smart', 'fit', 'fill', 'stretch'])
 	.describe(
@@ -77,12 +91,13 @@ export const pageActions = [
 	}),
 	imageAction({
 		id: 'page.duplicate',
-		description: 'Copy pages. Each copy follows its page. Returns the ids of the copies.',
+		description:
+			'Copy pages. Each copy follows its page. Returns each copy id and its layer name -> id map.',
 		keywords: ['copy page', 'clone slide', 'duplicate slide'],
 		args: z.strictObject({ page_ids: pageIDsArg }),
 		run(context, { page_ids }) {
 			requirePageRoom(context, page_ids.length);
-			const ids = page_ids.map((id) => {
+			const copies = page_ids.map((id) => {
 				const page = findPage(context, id);
 				const size = pageSize(context, page);
 				const copy: ImageEditorPage = {
@@ -93,10 +108,13 @@ export const pageActions = [
 				context.editor.mutate('Duplicate page', (draft) => {
 					draft.pages.splice(draft.pages.findIndex((entry) => entry.id === page.id) + 1, 0, copy);
 				});
-				return copy.id;
+				return copy;
 			});
-			context.show(ids[0]!);
-			return { ids };
+			context.show(copies[0]!.id);
+			return {
+				ids: copies.map((page) => page.id),
+				pages: copies.map(copiedPageSummary)
+			};
 		}
 	}),
 	imageAction({

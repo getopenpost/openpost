@@ -129,6 +129,64 @@ interface SmartPlacement {
 	scale: number;
 }
 
+interface Bounds {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+/** Layers within this share of the shorter side move and scale as one group in smart resize. */
+const SMART_GROUP_PROXIMITY = 0.05;
+
+function layerBounds(transform: ImageEditorTransform): Bounds {
+	if (!transform.rotation) {
+		return {
+			x: transform.x,
+			y: transform.y,
+			width: transform.width,
+			height: transform.height
+		};
+	}
+	const radians = (transform.rotation * Math.PI) / 180;
+	const cosine = Math.cos(radians);
+	const sine = Math.sin(radians);
+	const corners = [
+		[0, 0],
+		[transform.width, 0],
+		[transform.width, transform.height],
+		[0, transform.height]
+	].map(([cx, cy]) => ({
+		x: transform.x + cx! * cosine - cy! * sine,
+		y: transform.y + cx! * sine + cy! * cosine
+	}));
+	const minX = Math.min(...corners.map((corner) => corner.x));
+	const minY = Math.min(...corners.map((corner) => corner.y));
+	return {
+		x: minX,
+		y: minY,
+		width: Math.max(...corners.map((corner) => corner.x)) - minX,
+		height: Math.max(...corners.map((corner) => corner.y)) - minY
+	};
+}
+
+function unionBounds(boxes: Bounds[]): Bounds {
+	const minX = Math.min(...boxes.map((box) => box.x));
+	const minY = Math.min(...boxes.map((box) => box.y));
+	return {
+		x: minX,
+		y: minY,
+		width: Math.max(...boxes.map((box) => box.x + box.width)) - minX,
+		height: Math.max(...boxes.map((box) => box.y + box.height)) - minY
+	};
+}
+
+function boundsDistance(left: Bounds, right: Bounds): number {
+	const gapX = Math.max(0, left.x - (right.x + right.width), right.x - (left.x + left.width));
+	const gapY = Math.max(0, left.y - (right.y + right.height), right.y - (left.y + left.height));
+	return Math.hypot(gapX, gapY);
+}
+
 /** A layer that fills roughly the whole page and should refill the new page. */
 function isImageEditorBackgroundLayer(
 	layer: ImageEditorLayer,
@@ -143,8 +201,9 @@ function isImageEditorBackgroundLayer(
 }
 
 /**
- * Smart layout: backgrounds grow to cover the new page around the same center, everything else keeps its size
- * relative to the short side and stays anchored to its nearest edge per axis.
+ * Smart layout: backgrounds grow to cover the new page around the same center; touching,
+ * overlapping or nearby layers stay grouped together and scale by the short side anchored
+ * to their nearest edge per axis.
  */
 function smartResizePage(
 	page: ImageEditorPage,
@@ -163,15 +222,61 @@ function smartResizePage(
 		}
 		return current;
 	};
+	const rootMembers = new Map<string, ImageEditorLayer[]>();
+	for (const layer of page.layers) {
+		const root = rootOf(layer);
+		const members = rootMembers.get(root.id);
+		if (members) members.push(layer);
+		else rootMembers.set(root.id, [layer]);
+	}
 	const placements = new Map<string, SmartPlacement | 'background'>();
+	const groupable: { id: string; bounds: Bounds }[] = [];
 	for (const layer of page.layers) {
 		if (rootOf(layer) !== layer) continue;
-		placements.set(
-			layer.id,
-			isImageEditorBackgroundLayer(layer, size)
-				? 'background'
-				: smartPlacement(layer.transform, size, options, scale)
-		);
+		if (isImageEditorBackgroundLayer(layer, size)) {
+			placements.set(layer.id, 'background');
+			continue;
+		}
+		const members = rootMembers.get(layer.id) ?? [layer];
+		const visible = members.filter((entry) => entry.visible);
+		if (!layer.visible || visible.length === 0) {
+			placements.set(layer.id, smartPlacement(layer.transform, size, options, scale));
+			continue;
+		}
+		groupable.push({
+			id: layer.id,
+			bounds: unionBounds(visible.map((entry) => layerBounds(entry.transform)))
+		});
+	}
+	const proximity = Math.min(size.width, size.height) * SMART_GROUP_PROXIMITY;
+	const parent = groupable.map((_, index) => index);
+	const find = (index: number): number => {
+		while (parent[index] !== index) {
+			parent[index] = parent[parent[index]!]!;
+			index = parent[index]!;
+		}
+		return index;
+	};
+	for (let i = 0; i < groupable.length; i++) {
+		for (let j = i + 1; j < groupable.length; j++) {
+			if (boundsDistance(groupable[i]!.bounds, groupable[j]!.bounds) <= proximity) {
+				const leftRoot = find(i);
+				const rightRoot = find(j);
+				if (leftRoot !== rightRoot) parent[rightRoot] = leftRoot;
+			}
+		}
+	}
+	const clusters = new Map<number, { id: string; bounds: Bounds }[]>();
+	for (let i = 0; i < groupable.length; i++) {
+		const root = find(i);
+		const entries = clusters.get(root);
+		if (entries) entries.push(groupable[i]!);
+		else clusters.set(root, [groupable[i]!]);
+	}
+	for (const cluster of clusters.values()) {
+		const groupBounds = unionBounds(cluster.map((entry) => entry.bounds));
+		const placement = smartPlacement(groupBounds, size, options, scale);
+		for (const entry of cluster) placements.set(entry.id, placement);
 	}
 	const stretchGeometry = resizeGeometry(
 		{ width_px: size.width, height_px: size.height },
@@ -234,7 +339,7 @@ function smartResizePage(
 }
 
 function smartPlacement(
-	transform: ImageEditorTransform,
+	transform: Bounds,
 	size: { width: number; height: number },
 	options: ImageEditorResizeOptions,
 	baseScale: number

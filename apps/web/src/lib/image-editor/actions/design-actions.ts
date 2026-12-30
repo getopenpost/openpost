@@ -23,7 +23,7 @@ import { resolveColor, resolveFont, resolveMedia } from './build';
 import { isBlankDesign, resolveSize } from './compose';
 import { replacePicture } from './content-actions';
 import { contentArea, fitTextToBox, readableFontSize, transformBounds, type Box } from './layout';
-import { requirePageRoom, resizeModeArg } from './page-actions';
+import { copiedPageSummary, requirePageRoom, resizeModeArg } from './page-actions';
 import { findLayer, findPages, openDocument, pageSize, withSelection } from './targets';
 import {
 	colorArg,
@@ -470,7 +470,7 @@ export const designActions = [
 	imageAction({
 		id: 'design.copies',
 		description:
-			'Make this design in other sizes and keep the original. as "designs" creates one new design per format; as "pages" adds the pages here. Example args: {"formats":["instagram-square","story-reel-slide","x-landscape"]}.',
+			'Make this design in other sizes and keep the original. as "designs" creates one new design per format; as "pages" adds pages here and returns their ids and layer maps. Example args: {"formats":["instagram-square","story-reel-slide","x-landscape"]}.',
 		keywords: [
 			'resize for platforms',
 			'repurpose',
@@ -495,7 +495,7 @@ export const designActions = [
 			}));
 			if (as === 'pages') {
 				requirePageRoom(context, ids.length * sizes.length);
-				const added: string[] = [];
+				const added: ImageEditorPage[] = [];
 				for (const { width, height, name } of sizes) {
 					const before = new Set(openDocument(context).pages.map((page) => page.id));
 					const result = resizeImageEditorPagesAsCopies(openDocument(context), ids, {
@@ -508,12 +508,14 @@ export const designActions = [
 					editor.mutate('Resize into copies', (draft) => {
 						draft.pages = result.document.pages;
 					});
-					added.push(
-						...openDocument(context).pages.flatMap((page) => (before.has(page.id) ? [] : [page.id]))
-					);
+					added.push(...openDocument(context).pages.filter((page) => !before.has(page.id)));
 				}
-				context.show(added[0]!);
-				return { id: added[0], page_ids: added };
+				context.show(added[0]!.id);
+				return {
+					id: added[0]!.id,
+					page_ids: added.map((page) => page.id),
+					pages: added.map(copiedPageSummary)
+				};
 			}
 			requireWorkspace(context);
 			context.after(async () => {

@@ -49,9 +49,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # Plan only reads the release-surface manifest, planning scripts, and
+          # workspace package manifests; git ls-files reads the full index.
           sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
+            /.github/actions/setup/
+            /package.json
+            /config/release-surfaces.json
+            /scripts/ci-plan.mjs
+            /scripts/release-surfaces.mjs
+            /scripts/published-release-tag.mjs
+            /packages/*/package.json
+            /apps/*/package.json
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
@@ -101,18 +109,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Fallow and the secret scan compare changed files against a base.
+          # Secret scan and changelog checks inspect commit history without
+          # downloading historical blobs for unchanged files.
           fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup
         with:
           go: "true"
           node: "true"
+          bun-cache-save: "true"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
-          restore-keys: docs-inputs-v2-${{ runner.os }}-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          key: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
+          restore-keys: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/aot
+          key: aot-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'scripts/aot-tool.mjs') }}
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/aot
           key: aot-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'bun.lock', 'scripts/aot-tool.mjs') }}
@@ -240,8 +257,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
+            /.github/actions/setup/
+            /package.json
+            /go.work
+            /go.work.sum
+            /scripts/
+            /apps/server/
+            /apps/cli/
+            /apps/web/openapi.json
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
@@ -299,16 +322,12 @@ jobs:
         shard: ${{ fromJSON(github.event_name == 'schedule' && '["1/4","2/4","3/4","4/4"]' || '["1/2","2/2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           go: "true"
           install: "false"
           media: "true"
+          media-cache-save: ${{ startsWith(matrix.shard, '1/') && 'true' || 'false' }}
       - env:
           OPENPOST_GO_TEST_SHARD: ${{ matrix.shard != 'all' && matrix.shard || '' }}
           OPENPOST_GO_TEST_RACE: ${{ github.event_name == 'schedule' && '1' || '' }}
@@ -354,8 +373,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
+            /.github/actions/setup/
+            /package.json
+            /apps/server/
+            /apps/cli/go.sum
+            /scripts/test-hosted-data-plane.sh
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
@@ -406,6 +428,7 @@ jobs:
           node: "true"
           bun-cache-save: "false"
           chromium: ${{ matrix.shard == 'unit' && 'shell' || 'full' }}
+          chromium-cache-save: ${{ (matrix.shard == 'unit' || startsWith(matrix.shard, '1/')) && 'true' || 'false' }}
       - working-directory: apps/web
         run: |
           bun run sync
@@ -592,11 +615,18 @@ jobs:
           go: "true"
           node: "true"
           bun-cache-save: "false"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
-          restore-keys: docs-inputs-v2-${{ runner.os }}-
+          key: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
+          restore-keys: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/docs-inputs
+          key: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
+          restore-keys: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-
       # One Turbo graph builds marketing and documentation in parallel, then
       # composes the public site. Pushes use the production analytics
       # configuration; pull requests use the local fixture so the browser
@@ -697,8 +727,8 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/docs-inputs
-          key: docs-inputs-v2-${{ runner.os }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
-          restore-keys: docs-inputs-v2-${{ runner.os }}-
+          key: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/server/**/*.go', 'apps/cli/**/*.go', 'scripts/sync-docs-openapi.mjs', 'scripts/docs-input-cache.mjs') }}
+          restore-keys: docs-inputs-v2-${{ runner.os }}-${{ runner.arch }}-
       - id: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -763,11 +793,6 @@ jobs:
         suite: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
@@ -840,11 +865,6 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
@@ -898,11 +918,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
@@ -947,11 +962,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           bun-cache-save: "false"
@@ -1034,19 +1044,21 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            /*
-            !/apps/web/static/image-editor-models/
-          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
         with:
           install: "false"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: mobile-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock') }}
-          restore-keys: mobile-${{ runner.os }}-
+          key: mobile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock') }}
+          restore-keys: mobile-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: mobile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock') }}
+          restore-keys: mobile-${{ runner.os }}-${{ runner.arch }}-
       - name: Install and check the standalone mobile app
         working-directory: apps/mobile
         run: |
@@ -1096,19 +1108,26 @@ jobs:
             cmake;3.22.1
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
           cache-cleanup: on-success
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
-          key: mobile-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock') }}
-          restore-keys: mobile-${{ runner.os }}-
+          key: mobile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock') }}
+          restore-keys: mobile-${{ runner.os }}-${{ runner.arch }}-
       - run: timeout 180 bash scripts/ci-setup-tools.sh ccache
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/openpost-ccache
-          key: android-ccache-ndk27-v2-${{ runner.os }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/app.json') }}
-          restore-keys: android-ccache-ndk27-v2-${{ runner.os }}-
+          key: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/app.json') }}
+          restore-keys: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-
+      - if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/openpost-ccache
+          key: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/mobile/bun.lock', 'apps/mobile/app.json') }}
+          restore-keys: android-ccache-ndk27-v2-${{ runner.os }}-${{ runner.arch }}-
       - run: echo "CCACHE_DIR=${RUNNER_TEMP}/openpost-ccache" >> "$GITHUB_ENV"
       - name: Install the standalone mobile app and check its release identity
         working-directory: apps/mobile
@@ -1226,7 +1245,7 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
             COMMIT=${{ github.sha }}
           cache-from: type=gha,scope=openpost-production-${{ matrix.arch }}
-          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=openpost-production-{0}', matrix.arch) || '' }}
+          cache-to: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope=openpost-production-{0}', matrix.arch) || '' }}
       - name: Smoke the candidate once
         shell: bash
         run: |

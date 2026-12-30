@@ -166,7 +166,7 @@ export function rewriteLucideSource(
 	id: string,
 	{ isSsr = false }: { isSsr?: boolean } = {}
 ): string | null {
-	if (!code.includes('@lucide/svelte')) return null;
+	if (!code.includes('@lucide/svelte') || /[?&](?:raw|url|inline)(?:&|$)/u.test(id)) return null;
 	const cleanId = id.split('?', 1)[0].replaceAll('\\', '/');
 	const ranges: Array<{ start: number; end: number }> = [];
 

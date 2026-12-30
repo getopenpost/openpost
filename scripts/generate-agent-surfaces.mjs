@@ -1068,13 +1068,14 @@ function extractHTMLInspection(html, { needHeadLinks = false } = {}) {
     rewriter
       .on("head", {
         element(el) {
-          sawHead = true;
-          if (el.selfClosing) {
+          if (sawHead || el.selfClosing || namespaceStack[namespaceStack.length - 1] !== "html") {
             fallbackToParse5 = true;
             return;
           }
+          sawHead = true;
           headDepth += 1;
-          el.onEndTag(() => {
+          el.onEndTag((end) => {
+            if (end.name.toLowerCase() !== "head") fallbackToParse5 = true;
             headDepth -= 1;
           });
         },

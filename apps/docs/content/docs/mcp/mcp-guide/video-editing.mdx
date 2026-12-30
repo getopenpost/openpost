@@ -67,6 +67,12 @@ The editor transcribes, cuts, cleans the voice, checks and exports by itself, so
 
 To clean or grade a recording in another program, such as ffmpeg, save the result in the project folder, import it and call `media.useVersion`. Every cut keeps its moment and its words. A sound file replaces only the sound. The new file must be as long as the recording.
 
+```bash
+ffmpeg -i talk.mp4 -vn -af "aresample=async=1:first_pts=0,highpass=f=80,afftdn" talk-clean.wav
+```
+
+`first_pts=0` keeps the sound in step when it starts later than the picture.
+
 ```json
 {
   "actions": [

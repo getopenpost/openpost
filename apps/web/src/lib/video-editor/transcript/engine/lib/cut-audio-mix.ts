@@ -41,6 +41,11 @@ export function isFastCutEntry(entry: MixEntry): boolean {
 	return true;
 }
 
+interface CutWindowExtraction {
+	fast: FastCutWindowPlan[];
+	fallback: TimelineAudioWindow[];
+}
+
 /**
  * Partition requested timeline audio windows into fast-path direct 16 kHz plans vs fallback windows
  * that require the full `mixAudioWindows` chain (e.g., reversed, sped-up, or ducked clips).
@@ -48,7 +53,7 @@ export function isFastCutEntry(entry: MixEntry): boolean {
 export function planCutWindowExtraction(
 	windows: readonly TimelineAudioWindow[],
 	entries: readonly MixEntry[]
-): { fast: FastCutWindowPlan[]; fallback: TimelineAudioWindow[] } {
+): CutWindowExtraction {
 	const fast: FastCutWindowPlan[] = [];
 	const fallback: TimelineAudioWindow[] = [];
 

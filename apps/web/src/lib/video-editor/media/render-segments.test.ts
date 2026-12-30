@@ -1286,16 +1286,17 @@ describe('video segments', () => {
 	});
 
 	it('re-dispatches failed copy-only splice segments to an encoding worker and terminates idle copy workers early', async () => {
-		const workers: Array<{
+		interface WorkerRecord {
 			index: number;
 			asked: VideoSegment[];
 			terminated: boolean;
 			emit: (event: SegmentWorkerEvent) => void;
-		}> = [];
+		}
+		const workers: WorkerRecord[] = [];
 		const open: OpenSegmentWorker = (_job, emit, workerIndex = 0) => {
-			const record = {
+			const record: WorkerRecord = {
 				index: workerIndex,
-				asked: [] as VideoSegment[],
+				asked: [],
 				terminated: false,
 				emit
 			};

@@ -229,7 +229,10 @@ function longerComposition(
 	return longer;
 }
 
-type Carried = 'moved' | 'kept' | 'carried' | 'slowed';
+interface CarriedItems {
+	items: TimelineItem[];
+	change: 'moved' | 'kept' | 'carried' | 'slowed';
+}
 
 /** One clip with `frames` added at sequence frame `at`; a clip that is over by then is unchanged. */
 function carryThrough(
@@ -238,7 +241,7 @@ function carryThrough(
 	frames: number,
 	context: Context,
 	shared: Map<string, SubComposition>
-): { items: TimelineItem[]; change: Carried } {
+): CarriedItems {
 	const { fps } = context;
 	if (item.from >= at)
 		return {

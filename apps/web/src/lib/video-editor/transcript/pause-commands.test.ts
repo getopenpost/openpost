@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- Each test names the reply fields of the one command it runs. */
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createDefaultTracks } from '../project/defaults';
 import { runLiveTimelineCheck } from '../commands/check-commands';
@@ -7,15 +8,15 @@ import { timelineCommands } from '../commands/timeline-commands';
 import type { EditorCommandArguments } from '../commands/types';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { cutChecker, type CheckCutsResult } from './check-cuts';
 import { __setRecordingLevelsForTesting } from './recording-levels.svelte';
 import { soundLevels } from './sound-levels';
 import { timelineTranscript } from './timeline-transcript.svelte';
 import { transcriptionService } from './transcription-service.svelte';
 import type { SourceTranscript } from '../workspace-fs/source-transcripts';
 
-const { checkCuts } = vi.hoisted(() => ({ checkCuts: vi.fn() }));
-// Listening needs a speech model; what the command makes of the answer is tested here.
-vi.mock('./check-cuts', () => ({ checkCuts }));
+/** Listening needs a speech model; what the command makes of the answer is tested here. */
+const hear = (result: CheckCutsResult) => vi.spyOn(cutChecker, 'check').mockResolvedValue(result);
 
 const FPS = 30;
 const ROOM = 0.0006;
@@ -263,7 +264,7 @@ it('gives the repairs of several cuts in an order that can be sent as it is', as
 		tracks: createDefaultTracks(),
 		items: [part('a', 0, 0.5, 2.5), part('b', 2, 3.2, 5.2), part('c', 4, 7.2, 9.2)]
 	});
-	checkCuts.mockReset().mockResolvedValue({
+	hear({
 		ok: true,
 		cuts: 2,
 		words: 3,
@@ -298,7 +299,7 @@ it('pages what differs at the cuts, and listens again only after an edit', async
 		expected: `[palavra${index}]`,
 		heard: 'palavras'
 	}));
-	checkCuts.mockReset().mockResolvedValue({ ok: true, cuts: 30, words: 60, differences: heard });
+	const checkCuts = hear({ ok: true, cuts: 30, words: 60, differences: heard });
 	const seen: unknown[] = [];
 	let offset: number | undefined = 0;
 	while (offset !== undefined) {

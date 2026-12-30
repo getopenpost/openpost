@@ -15,6 +15,10 @@ export interface PausePoint {
 	before?: TranscriptSourceWord;
 }
 
+function isWord(at: number | TranscriptSourceWord): at is TranscriptSourceWord {
+	return typeof at === 'object';
+}
+
 export function pausePoint(input: {
 	/** Words in timeline order. */
 	words: readonly TranscriptSourceWord[];
@@ -27,21 +31,16 @@ export function pausePoint(input: {
 	const { words, at, fps } = input;
 	const middle = (word: TranscriptSourceWord) =>
 		(word.timelineStartFrame + word.timelineEndFrame) / 2;
-	const index =
-		typeof at === 'number'
-			? words.findLastIndex((word) => middle(word) < at)
-			: words.findIndex((word) => word.id === at.id);
+	const index = isWord(at)
+		? words.findIndex((word) => word.id === at.id)
+		: words.findLastIndex((word) => middle(word) < at);
 	const after = words[index];
 	const before = words[index + 1];
-	if (!after && !before) return { frame: typeof at === 'number' ? Math.max(0, Math.round(at)) : 0 };
+	if (!after && !before) return { frame: isWord(at) ? 0 : Math.max(0, Math.round(at)) };
 	const start = after?.timelineEndFrame ?? 0;
 	const stop = Math.max(start, before?.timelineStartFrame ?? start);
-	const wanted =
-		typeof at === 'number'
-			? Math.min(stop, Math.max(start, at))
-			: before
-				? (start + stop) / 2
-				: start;
+	const besideWord = before ? (start + stop) / 2 : start;
+	const wanted = isWord(at) ? besideWord : Math.min(stop, Math.max(start, at));
 	const drift = Math.round(DRIFT_SECONDS * fps);
 	const cut = input.cuts
 		.filter((frame) => frame >= start - drift && frame <= stop + drift && frame > 0)

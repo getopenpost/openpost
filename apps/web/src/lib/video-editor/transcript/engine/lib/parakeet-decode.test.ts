@@ -85,7 +85,7 @@ describe('ParakeetGreedyDecoder', () => {
 			createFloat32: (data, dims) => new FakeTensor(data, dims),
 			createInt32: (data, dims) => new FakeTensor(data, dims),
 			async runStep(feeds) {
-				seenTargets.push((feeds.targets.data as Int32Array)[0]!);
+				seenTargets.push(feeds.targets.data[0]!);
 				const entry = script[call++] ?? { token: 3, dur: 1 };
 				const logits = new Float32Array(vocab.vocabSize + 5).fill(-5);
 				logits[entry.token] = 10;

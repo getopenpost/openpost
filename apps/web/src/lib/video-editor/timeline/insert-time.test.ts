@@ -277,7 +277,7 @@ describe('insertTime', () => {
 				clip('b', 'V1', [30, 40], { source: [85, 95] }),
 				clip('captions', 'V2', [0, 30], {
 					type: 'subtitle',
-					captionSource: { type: 'transcript', clipId: 'a', mediaId: 'talk' } as never,
+					captionSource: { type: 'transcript', clipId: 'a', mediaId: 'talk' },
 					cues: [
 						{ id: 'one', text: 'One', startFrame: 0, endFrame: 60 },
 						{ id: 'two', text: 'Two', startFrame: 700, endFrame: 760 }

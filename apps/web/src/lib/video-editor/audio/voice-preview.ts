@@ -53,7 +53,7 @@ export interface VoicePreviewRange {
 export function voicePreviewRange(
 	startSeconds: number,
 	endSeconds: number
-): { start: number; end: number } {
+): Pick<VoicePreviewRange, 'start' | 'end'> {
 	return {
 		start: Math.max(0, Math.floor(startSeconds / RANGE_STEP_SECONDS) * RANGE_STEP_SECONDS),
 		end: Math.ceil(endSeconds / RANGE_STEP_SECONDS) * RANGE_STEP_SECONDS

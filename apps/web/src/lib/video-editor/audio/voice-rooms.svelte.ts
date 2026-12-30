@@ -13,7 +13,11 @@ import { voiceStageSettings } from './voice-enhance';
 const SETTLE_MS = 250;
 const NONE: MixEntry[] = [];
 
-export function previewVoiceRooms(): { readonly entries: MixEntry[] } {
+interface VoiceRooms {
+	readonly entries: MixEntry[];
+}
+
+export function previewVoiceRooms(): VoiceRooms {
 	let entries = $state.raw(NONE);
 	$effect(() => {
 		const { items, tracks, fps, busAudioEq } = timelineStore;

@@ -7,25 +7,18 @@ import {
 	recordingLevels
 } from './recording-levels.svelte';
 
-const { files, measureAudioLevels } = vi.hoisted(() => ({
-	files: new Map<string, Map<string, Blob>>(),
-	measureAudioLevels: vi.fn()
-}));
-vi.mock('../media/opfs-cache', () => ({
-	readOpfsBlob: async (_kind: string, key: string, name: string) =>
-		files.get(key)?.get(name) ?? null,
-	writeOpfsBlob: async (_kind: string, key: string, name: string, blob: Blob) => {
+const files = new Map<string, Map<string, Blob>>();
+const measure = vi.fn();
+const source = {
+	measure,
+	read: async (_kind: string, key: string, name: string) => files.get(key)?.get(name) ?? null,
+	write: async (_kind: string, key: string, name: string, blob: Blob) => {
 		files.set(key, new Map(files.get(key)).set(name, blob));
 	},
-	removeOpfsEntry: async (_kind: string, key: string) => {
+	remove: async (_kind: string, key: string) => {
 		files.delete(key);
 	}
-}));
-vi.mock('@openpost/editor-shared/audio', async (original) => ({
-	...(await original<typeof import('@openpost/editor-shared/audio')>()),
-	measureAudioLevels
-}));
-vi.mock('../media/resolve-media-blob', () => ({ resolveMediaBlob: async () => new Blob(['x']) }));
+};
 
 const recording = (fileLastModified: number): MediaMetadata => ({
 	id: 'talk',
@@ -51,22 +44,22 @@ afterEach(() => {
 
 it('measures a recording once, also across sessions, and again when its file changes', async () => {
 	const levels = new Float32Array(100).fill(0.001).fill(0.1, 20, 60);
-	measureAudioLevels.mockResolvedValue({ step: 0.01, levels });
+	measure.mockResolvedValue({ step: 0.01, levels });
 	mediaPool.loadAll([recording(1)]);
-	await loadRecordingLevels(['talk']);
+	await loadRecordingLevels(['talk'], source);
 	const first = recordingLevels('talk')!;
 	expect(first.db[40]).toBeCloseTo(-20);
 	await vi.waitFor(() => expect(files.size).toBe(1));
 
 	// A new session starts without what the last one held in memory.
 	__setRecordingLevelsForTesting('talk', null);
-	await loadRecordingLevels(['talk']);
+	await loadRecordingLevels(['talk'], source);
 	expect(recordingLevels('talk')).toEqual(first);
-	expect(measureAudioLevels).toHaveBeenCalledOnce();
+	expect(measure).toHaveBeenCalledOnce();
 
 	__setRecordingLevelsForTesting('talk', null);
 	mediaPool.clear();
 	mediaPool.loadAll([recording(2)]);
-	await loadRecordingLevels(['talk']);
-	expect(measureAudioLevels).toHaveBeenCalledTimes(2);
+	await loadRecordingLevels(['talk'], source);
+	expect(measure).toHaveBeenCalledTimes(2);
 });

@@ -37,11 +37,8 @@ let paused = false;
 let pauseWaiter: (() => void) | null = null;
 let startDecoding: (() => void) | null = null;
 
-type DecoderWorkerMessage =
-	| { type: 'port'; port: MessagePort }
-	| { type: 'pause' }
-	| { type: 'decode' }
-	| { type: 'resume' }
+/** What a job decodes: one recording, or the sound around the cuts of a timeline. */
+export type DecoderInitMessage =
 	| {
 			type: 'init';
 			file: File;
@@ -54,9 +51,16 @@ type DecoderWorkerMessage =
 	| {
 			type: 'init-cut-windows';
 			files: Record<string, File>;
-			windows: FastCutWindowPlan[];
+			windows: readonly FastCutWindowPlan[];
 			totalDuration: number;
 	  };
+
+type DecoderWorkerMessage =
+	| { type: 'port'; port: MessagePort }
+	| { type: 'pause' }
+	| { type: 'decode' }
+	| { type: 'resume' }
+	| DecoderInitMessage;
 
 self.onmessage = async (event: MessageEvent<DecoderWorkerMessage>) => {
 	const message = event.data;

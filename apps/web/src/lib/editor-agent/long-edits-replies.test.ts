@@ -107,6 +107,7 @@ beforeEach(() => {
 		{ width: 1920, height: 1080, fps: FPS }
 	);
 	mediaPool.loadAll([RAW_MEDIA, GFX_MEDIA]);
+	// oxlint-disable-next-line anti-slop/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- The shell is a large class; these are the fields its commands read here.
 	const fakeShell = {
 		env: { project: editorSession.project, cloudStorage: false, workspaceId: undefined },
 		layout: { quickTrim: false, theaterActive: false, theaterMode: false },
@@ -470,7 +471,7 @@ describe('long-edits MCP replies and controls', () => {
 			m: { c: 0, b: new Date('2026-01-01T00:00:00.000Z'), a: [] }
 		};
 		const reference = JSON.stringify(sample, (_key, entry) =>
-			entry && typeof entry === 'object' && !Array.isArray(entry)
+			entry instanceof Object && !Array.isArray(entry)
 				? Object.fromEntries(
 						Object.entries(entry).sort(([left], [right]) =>
 							left < right ? -1 : left > right ? 1 : 0

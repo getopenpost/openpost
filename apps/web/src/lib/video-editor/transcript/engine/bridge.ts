@@ -12,6 +12,7 @@ import {
 } from '@openpost/editor-shared/transcript';
 import type { SourceRange } from '../../timeline/source-range';
 import type { FastCutWindowPlan } from './lib/cut-audio-mix';
+import type { DecoderInitMessage } from './workers/decoder.worker';
 import {
 	acquireTranscriptionWorker,
 	disposeTranscriptionWorker,
@@ -141,7 +142,7 @@ export class TranscriptionBridge {
 	}
 
 	private startWithDecoderMessage(
-		decoderInit: Record<string, unknown>,
+		decoderInit: DecoderInitMessage,
 		model: TranscriptionModel,
 		language: string | undefined,
 		quantization: TranscriptionQuantization,

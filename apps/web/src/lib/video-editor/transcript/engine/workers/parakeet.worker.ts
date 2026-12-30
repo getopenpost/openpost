@@ -18,7 +18,6 @@ import { RecentWordFilter } from '../pcm-transcription-queue';
 import {
 	ParakeetGreedyDecoder,
 	transposeEncoderItem,
-	type DisposableTensor,
 	type ParakeetVocab
 } from '../lib/parakeet-decode';
 import { postMain } from './transcription-worker';
@@ -50,13 +49,8 @@ const ESTIMATED_BYTES = {
 const APPROX_FILE_BYTES_BY_NAME = new Map(Object.entries(PARAKEET_FILE_BYTES));
 
 type OrtModule = typeof import('onnxruntime-web');
-type OrtTensor = InstanceType<OrtModule['Tensor']> & { dispose?: () => void };
-type OrtSession = Awaited<ReturnType<OrtModule['InferenceSession']['create']>> & {
-	run(
-		feeds: Record<string, OrtTensor>,
-		fetches?: readonly string[]
-	): Promise<Record<string, OrtTensor>>;
-};
+type OrtTensor = InstanceType<OrtModule['Tensor']>;
+type OrtSession = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>;
 
 type ParakeetControlMessage = TranscriptionWorkerMessage | { type: 'cancel' };
 type DecoderWorkerResponse =
@@ -83,7 +77,7 @@ let wasmDecoderUrlPromise: Promise<string | undefined> | null = null;
 let preproc: OrtSession | null = null;
 let encoder: OrtSession | null = null;
 let fallbackDecoder: OrtSession | null = null;
-let fallbackGreedy: ParakeetGreedyDecoder<DisposableTensor> | null = null;
+let fallbackGreedy: ParakeetGreedyDecoder<OrtTensor> | null = null;
 let decoderPool: DecoderSlot[] = [];
 let vocab: ParakeetVocab | null = null;
 let activeBackend: 'webgpu' | 'wasm' = 'wasm';
@@ -381,7 +375,7 @@ async function initDecoderPool(
 	loadedVocab: ParakeetVocab
 ): Promise<void> {
 	if (decoderPool.length > 0 || typeof Worker === 'undefined') return;
-	const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+	const cores = navigator.hardwareConcurrency || 4;
 	const count = Math.max(2, Math.min(4, Math.floor(cores / 2)));
 	const wasmUrl = await getWasmDecoderUrl();
 	const vocabEntries = [...loadedVocab.idToToken.entries()];
@@ -543,30 +537,21 @@ async function loadModel(): Promise<void> {
 			new Uint8Array(decoderBytes),
 			sessionOptions('wasm')
 		)) as OrtSession;
-		fallbackGreedy = new ParakeetGreedyDecoder<DisposableTensor>({
+		fallbackGreedy = new ParakeetGreedyDecoder<OrtTensor>({
 			createFloat32(data, dims) {
-				// SAFETY: ORT Tensor matches DisposableTensor contract at runtime.
-				return new ort.Tensor('float32', data, dims) as unknown as DisposableTensor;
+				return new ort.Tensor('float32', data, dims);
 			},
 			createInt32(data, dims) {
-				// SAFETY: Narrow local onnxruntime-web.d.ts omits int32 constructor overload.
-				const tensor: unknown = Reflect.construct(ort.Tensor, [data, dims]);
-				if (!(tensor instanceof ort.Tensor)) {
-					throw new Error('ORT failed to construct an int32 tensor.');
-				}
-				return tensor as unknown as DisposableTensor;
+				return new ort.Tensor('int32', data, dims);
 			},
 			async runStep(feeds) {
 				if (!fallbackDecoder) throw new Error('Parakeet decoder is not ready');
-				// SAFETY: Fetches skip unused TopK and LogSumExp subgraphs.
-				const out = await fallbackDecoder.run(
-					feeds as unknown as Record<string, OrtTensor>,
-					DECODER_FETCHES
-				);
+				// Fetches skip unused TopK and LogSumExp subgraphs.
+				const out = await fallbackDecoder.run(feeds, DECODER_FETCHES);
 				return {
-					outputs: out.outputs! as unknown as DisposableTensor,
-					output_states_1: out.output_states_1! as unknown as DisposableTensor,
-					output_states_2: out.output_states_2! as unknown as DisposableTensor
+					outputs: out.outputs!,
+					output_states_1: out.output_states_1!,
+					output_states_2: out.output_states_2!
 				};
 			}
 		});
@@ -731,12 +716,12 @@ async function encodeNextChunk(): Promise<void> {
 		const waveTensor = new ort.Tensor('float32', next.chunk.samples, [
 			1,
 			next.chunk.samples.length
-		]) as OrtTensor;
+		]);
 		const waveLenTensor = new ort.Tensor(
 			'int64',
 			BigInt64Array.from([BigInt(next.chunk.samples.length)]),
 			[1]
-		) as OrtTensor;
+		);
 		let preOut: Record<string, OrtTensor>;
 		try {
 			preOut = await preproc.run({ waveforms: waveTensor, waveforms_lens: waveLenTensor });
@@ -764,8 +749,9 @@ async function encodeNextChunk(): Promise<void> {
 			const encDims = encoded.dims;
 			D = encDims[1] ?? 0;
 			const T = encDims[2] ?? 0;
-			// SAFETY: Encoder output data is Float32Array and lengths is BigInt64Array.
+			// SAFETY: The encoder's `outputs` tensor is float32 by the model's signature.
 			const encData = encoded.data as Float32Array;
+			// SAFETY: The encoder's `encoded_lengths` tensor is int64 by the model's signature.
 			const lenData = encodedLengths.data as BigInt64Array;
 			frames = Math.min(Number(lenData[0] ?? T), T);
 			transposed = transposeEncoderItem(encData, 0, D, T, frames);

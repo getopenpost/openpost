@@ -105,7 +105,7 @@ const pauseKeepShape = z
 		`Seconds of quiet left per pause: one number, or {inside, sentence, topic}; default ${PAUSE_PACE.inside} inside a sentence, ${PAUSE_PACE.sentence} after one, ${PAUSE_PACE.topic} at a new topic. 0.2 is a fast pace; never under 0.1`
 	);
 
-function pauseKeepOf(value: z.infer<typeof pauseKeepShape>): PauseKeep | undefined {
+function parsePauseKeep(value: z.infer<typeof pauseKeepShape>): PauseKeep | undefined {
 	return typeof value === 'object' ? { ...PAUSE_PACE, ...value } : value;
 }
 
@@ -267,8 +267,8 @@ async function checkedCuts(range: { startSeconds?: number; endSeconds?: number }
 	if (lastCutCheck && of.every((value, index) => value === lastCutCheck!.of[index]))
 		return { ok: true as const, found: lastCutCheck.found };
 	// Mixing sound is heavy code that opening the editor should not wait for.
-	const { checkCuts } = await import('../transcript/check-cuts');
-	const result = await checkCuts(range);
+	const { cutChecker } = await import('../transcript/check-cuts');
+	const result = await cutChecker.check(range);
 	if (!result.ok) return result;
 	const { cuts, words, differences } = result;
 	const found = await withCutFixes({ cuts, words, differences });
@@ -513,7 +513,7 @@ export const speechCommands = [
 		}),
 		enabled: (_ctx, args) => needsWords(args),
 		run: async (_ctx, args) => {
-			const pauseKeep = pauseKeepOf(args.keepSeconds);
+			const pauseKeep = parsePauseKeep(args.keepSeconds);
 			const found = await suggestions(args, args.sensitivity, true, pauseKeep);
 			const played = playedParts(scopeClips(args));
 			const result = cutResult(applySpeechCleanup(found.pause, { pauseKeep }));
@@ -694,7 +694,7 @@ export const speechCommands = [
 			if (removed?.ok === false) return commandFailure('no-words', removed.message);
 			const kept = args.keep ? numberedWords(args.keep, clips) : null;
 			if (kept?.ok === false) return commandFailure('no-words', kept.message);
-			const pauseKeep = pauseKeepOf(args.pauseKeepSeconds);
+			const pauseKeep = parsePauseKeep(args.pauseKeepSeconds);
 			const found = await suggestions(args, args.sensitivity, true, pauseKeep);
 			const ids = args.candidateIds && new Set(args.candidateIds);
 			const going = new Set(removed?.words.map((word) => word.id));

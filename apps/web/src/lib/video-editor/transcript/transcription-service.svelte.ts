@@ -19,7 +19,6 @@ import { m } from '#lib/paraglide/messages.js';
 import type { TranscriptWord } from './cues';
 import type {
 	ResolvedTranscriptionEngine,
-	TranscribeOptions,
 	TranscribeProgress,
 	TranscriptionSelection
 } from '@openpost/editor-shared/transcript';
@@ -33,6 +32,7 @@ import {
 } from './transcribe-action';
 import { isTranscriptionOutOfMemoryError } from './transcription-errors';
 import { DEFAULT_TRANSCRIPTION_MODEL } from './engine/models';
+import type { EngineTranscribeOptions } from './engine/transcriber';
 import { analyzeAudioBlob } from '@openpost/editor-shared/audio';
 import type { SourceRange } from '../timeline/source-range';
 import {
@@ -79,7 +79,7 @@ export interface TranscriptionResult {
 
 export interface TranscriptionServiceDependencies {
 	resolveSource: (media: MediaMetadata) => Promise<Blob>;
-	transcribe: (file: File, options: TranscribeOptions) => Promise<TranscriptWord[]>;
+	transcribe: (file: File, options: EngineTranscribeOptions) => Promise<TranscriptWord[]>;
 	getSourceTranscript: typeof getSourceTranscript;
 	saveSourceTranscript: typeof saveSourceTranscript;
 	deleteSourceTranscript: typeof deleteSourceTranscript;
@@ -995,9 +995,7 @@ export class TranscriptionService {
 				};
 
 				const run = (model = job.selection.model): Promise<TranscriptWord[]> => {
-					const opts: TranscribeOptions & {
-						onQuietRanges?: (ranges: SourceRange[], sounds: SourceRange[]) => void;
-					} = {
+					const opts: EngineTranscribeOptions = {
 						...job.selection,
 						model,
 						sourceStartSeconds: runStart,
@@ -1052,7 +1050,7 @@ export class TranscriptionService {
 						})
 					};
 					// SAFETY: transcribeSource forwards optional engine callbacks directly to BrowserTranscriber.
-					return this.dependencies.transcribe(file, opts as TranscribeOptions);
+					return this.dependencies.transcribe(file, opts);
 				};
 
 				let spanWords: TranscriptWord[];

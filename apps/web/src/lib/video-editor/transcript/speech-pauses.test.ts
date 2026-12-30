@@ -269,14 +269,15 @@ describe('speechPauses', () => {
 			36,
 			starts.map((from, index): Sound => [from, quiet[index]?.[0] ?? 36])
 		);
-		for (const spoken of [
+		const transcripts: Array<Array<[string, number, number]>> = [
 			[
 				['um', 0.3, 1.8],
 				['dois', 26.4, 29.15],
 				['três', 30.96, 36]
-			] as Array<[string, number, number]>,
+			],
 			[]
-		]) {
+		];
+		for (const spoken of transcripts) {
 			const pauses = between(pausesOf(sound, spoken));
 			expect(pauses).toHaveLength(quiet.length);
 			for (const [index, [from, to]] of quiet.entries()) {

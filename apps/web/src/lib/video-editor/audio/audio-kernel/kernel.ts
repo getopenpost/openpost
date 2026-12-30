@@ -278,10 +278,7 @@ let threadRuntime: AudioKernelRuntime | null | undefined;
 
 function compileModule(): WebAssembly.Module | null {
 	if (compiledModule !== undefined) return compiledModule;
-	if (typeof WebAssembly === 'undefined') {
-		compiledModule = null;
-		return null;
-	}
+	// Without WebAssembly this throws too, and the callers fall back to JavaScript.
 	try {
 		compiledModule = new WebAssembly.Module(decodeBase64(AUDIO_KERNEL));
 	} catch {

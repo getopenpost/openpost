@@ -23,10 +23,16 @@ function shortFontCategory(category: OpenPostDesignFont['category']): 'sans' | '
  * Lists the fonts usable in the Image Editor from the same sources as the font
  * picker: the Workspace brand kit fonts plus the bundled openPostDesignFonts.
  */
+/** Font names an agent can use, brand fonts first. */
+export interface AvailableFonts {
+	brand: string[];
+	bundled: string[];
+}
+
 export function availableImageEditorFonts(
 	brandFonts: readonly EditorBrandFont[],
 	filter: { query?: string; category?: ImageEditorFontCategory } = {}
-): { brand: string[]; bundled: string[] } {
+): AvailableFonts {
 	const needle = filter.query?.trim().toLowerCase() ?? '';
 	const category = filter.category;
 

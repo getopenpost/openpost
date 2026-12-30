@@ -74,10 +74,13 @@ function isMostlyInsideSortedRanges(
 	return covered / duration >= SILENCE_COVERAGE_REMOVAL_THRESHOLD;
 }
 
-function buildShiftPrefix(intervals: readonly TimeInterval[]): {
+/** Removed intervals, and the frames removed before each of them. */
+interface ShiftTable {
 	intervals: readonly TimeInterval[];
 	prefix: number[];
-} {
+}
+
+function buildShiftPrefix(intervals: readonly TimeInterval[]): ShiftTable {
 	const prefix = new Array<number>(intervals.length + 1);
 	prefix[0] = 0;
 	for (let i = 0; i < intervals.length; i++) {
@@ -86,10 +89,7 @@ function buildShiftPrefix(intervals: readonly TimeInterval[]): {
 	return { intervals, prefix };
 }
 
-function shiftAtFrame(
-	table: { intervals: readonly TimeInterval[]; prefix: number[] } | undefined,
-	frame: number
-): number {
+function shiftAtFrame(table: ShiftTable | undefined, frame: number): number {
 	if (!table || table.intervals.length === 0) return 0;
 	// Count intervals with interval.end <= frame via binary search.
 	const { intervals, prefix } = table;
@@ -103,6 +103,11 @@ function shiftAtFrame(
 	return prefix[lo]!;
 }
 
+interface SplitPieces {
+	pieces: TimelineItem[];
+	splits: number;
+}
+
 /** Split one item at sorted interior frame boundaries purely in memory. */
 function splitItemAtFramesInMemory(
 	item: TimelineItem,
@@ -110,7 +115,7 @@ function splitItemAtFramesInMemory(
 	fps: number,
 	captionOps: Array<{ left: TimelineItem; right: TimelineItem; frame: number }>,
 	screenOps: Array<{ oldId: string; rightId: string; frame: number }>
-): { pieces: TimelineItem[]; splits: number } {
+): SplitPieces {
 	const itemEnd = item.from + item.durationInFrames;
 	// Find first boundary strictly inside (item.from, itemEnd)
 	let lo = 0;

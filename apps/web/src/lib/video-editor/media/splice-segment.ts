@@ -21,7 +21,7 @@ import type { SequenceParameters } from '../export/avc/stream-types';
 import { ToneTranscoder } from '../export/avc/tone-transcoder';
 import type { SpliceGroup, SpliceStretch } from '../export/splice-plan';
 import type { PicturePatch } from './planar-picture';
-import { joinedDecoderConfig } from './splice-job';
+import { hasVideoDecoder, joinedDecoderConfig } from './splice-job';
 import type { EncodedVideoSegment, VideoSegment } from './render-segments';
 
 /** Where the pictures and what covers them come from. */
@@ -407,7 +407,7 @@ export class SegmentSplicer {
 		signal?: AbortSignal
 	): Promise<Map<number, Planes>> {
 		if (plan.encodeSourceIndices.length === 0) return new Map();
-		if (typeof VideoDecoder !== 'undefined') {
+		if (hasVideoDecoder()) {
 			return this.decodeBridgePlanesWithWebCodecs(mediaId, track, coded, plan, signal);
 		}
 		return decodeBridgePlanesInWasm(this.joiner, input, coded, plan);

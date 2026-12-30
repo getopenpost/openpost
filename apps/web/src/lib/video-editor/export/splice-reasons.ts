@@ -15,6 +15,7 @@ import {
 	transitionBlendsAtFrame
 } from '../media/render-plan';
 import {
+	hasVideoDecoder,
 	isEditable,
 	isSmartHeadSupported,
 	maxSpliceBitrate,
@@ -337,14 +338,14 @@ export function diagnoseSplices(input: SpliceDiagnosisInput): SpliceDiagnosis {
 			}
 		}
 		const canSmartHead = isSmartHeadSupported(probed.description);
-		const hasVideoDecoder = typeof VideoDecoder !== 'undefined';
+		const browserDecodes = hasVideoDecoder();
 		spliceSources.set(mediaId, {
 			input: nextInput++,
 			editable,
 			canSmartHead,
 			maxSmartHeadDistance:
-				canSmartHead && hasVideoDecoder ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
-			smartHeadAnyFrame: canSmartHead && hasVideoDecoder,
+				canSmartHead && browserDecodes ? WEBCODECS_SMART_HEAD_DISTANCE : undefined,
+			smartHeadAnyFrame: canSmartHead && browserDecodes,
 			times: probed.packetTimes,
 			keyframes: probed.keyframes,
 			closedCuts: probed.closedCuts

@@ -39,7 +39,7 @@ interface PooledWorker {
 const pool: PooledWorker[] = [];
 
 export function mixCheckWorkerLimit(): number {
-	const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+	const cores = globalThis.navigator?.hardwareConcurrency || 4;
 	return Math.min(MAX_POOL_WORKERS, Math.max(2, Math.floor(cores / 2)));
 }
 

@@ -185,7 +185,7 @@ function checkPlace(entry: TextBox, page: Size, others: TextBox[]) {
 	};
 }
 
-/** Larger letters, when they fit their box and the page and touch no other text. */
+/** Larger letters, when they fit the page and touch no other text. text.style makes the box taller. */
 function growFix(
 	entry: TextBox,
 	size: number,
@@ -196,12 +196,8 @@ function growFix(
 	if (entry.locked) return undefined;
 	const { layer, text, box } = entry;
 	const grown = { ...text, font_size: size };
-	const measured = measure(grown, layer.transform.width);
-	if (
-		measured.width > layer.transform.width + 0.5 ||
-		measured.height > layer.transform.height + 0.5
-	)
-		return undefined;
+	// A word that is wider than its box would stick out.
+	if (measure(grown, layer.transform.width).width > layer.transform.width + 0.5) return undefined;
 	const next = visibleBox({ ...layer, text: grown }, measure);
 	const move = moveInside(next, contentArea(page, 0));
 	const safe =

@@ -97,7 +97,11 @@ function check(layers: ImageEditorLayer[], options: CheckedPage = {}) {
 	return checkImageDesign(document, {
 		// Letters are half as wide as their size, capitals fill 70% of a line of 1.2.
 		measure: (value, width) => ({
-			width,
+			// Like the real one: a word that cannot break makes its box wider.
+			width: Math.max(
+				width,
+				...value.text.split(/\s+/).map((word) => word.length * value.font_size * 0.5)
+			),
 			height: value.font_size * 1.2,
 			ink: Math.min(width, value.text.length * value.font_size * 0.5),
 			lines: 1,
@@ -225,17 +229,14 @@ describe('design.check', () => {
 		const small = [text('How all the nets do it now', 80, at(64, 100, 1150, 96))];
 		const found = await check(small, thumbnail);
 		expect(found.map(({ code }) => code).toSorted()).toEqual(['many_words', 'small_headline']);
-		// The box is 96px tall, so a larger size does not fit and must not be offered as a fix.
-		const smallHeadline = found.find(({ code }) => code === 'small_headline')!;
-		expect(smallHeadline.fix).toBeUndefined();
-		// When the box has room, a safe size fix is offered.
-		const roomy = await check([text('Networks', 80, at(64, 100, 1150, 200))], thumbnail);
-		expect(roomy).toContainEqual(
-			expect.objectContaining({
-				code: 'small_headline',
-				fix: { kind: 'text.style', args: expect.objectContaining({ layer_ids: ['Networks'] }) }
-			})
-		);
+		const fixOf = (checks: typeof found) =>
+			checks.find(({ code }) => code === 'small_headline')!.fix;
+		// The box grows down with its text, so only the width can stop larger letters.
+		// Capitals of 12% of 720 pixels, at the 0.7 of the font size this test draws them.
+		const larger = { kind: 'text.style', args: { size: 124 } };
+		expect(fixOf(found)).toMatchObject(larger);
+		const narrow = await check([text('Networks', 80, at(64, 100, 400, 96))], thumbnail);
+		expect(fixOf(narrow)).toBeUndefined();
 		// A 141px headline is already readable at 168px wide and must not be flagged.
 		expect(await codes([text('Networks', 141, at(64, 100, 1100, 170))], thumbnail)).toEqual([]);
 		expect(await codes([text('Networks', 160, at(64, 100, 1100, 192))], thumbnail)).toEqual([]);

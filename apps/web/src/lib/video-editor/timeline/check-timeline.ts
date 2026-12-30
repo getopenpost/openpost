@@ -486,21 +486,154 @@ function mergeFrameRanges(ranges: Array<[number, number]>): Array<[number, numbe
 	return merged;
 }
 
-/** A piece of a cut recording between two cuts, or a cut and an end, without a word in it. */
-function isWordlessLeftover(item: TimelineItem, input: TimelineCheckInput): boolean {
-	const words = item.mediaId && input.transcriptWordsByMedia?.get(item.mediaId);
-	const span = getItemSourceSpanSeconds(item, input.fps);
-	if (!words || words.length === 0 || !span) return false;
-	if (words.some((word) => word.endSeconds > span.start && word.startSeconds < span.end))
-		return false;
-	return input.items.some(
-		(other) =>
-			other.id !== item.id &&
-			other.trackId === item.trackId &&
-			other.mediaId === item.mediaId &&
-			(other.from === item.from + item.durationInFrames ||
-				other.from + other.durationInFrames === item.from)
+interface IndexedWords {
+	words: readonly TranscriptWord[];
+	maxEnds: number[];
+}
+
+interface IndexedRanges {
+	ranges: readonly SourceRange[];
+	maxEnds: number[];
+}
+
+function buildIndexedWords(words: readonly TranscriptWord[]): IndexedWords {
+	let sorted = true;
+	for (let i = 1; i < words.length; i++) {
+		if (words[i]!.startSeconds < words[i - 1]!.startSeconds) {
+			sorted = false;
+			break;
+		}
+	}
+	const list = sorted ? words : words.toSorted((a, b) => a.startSeconds - b.startSeconds);
+	const maxEnds = new Array<number>(list.length);
+	let maxEnd = Number.NEGATIVE_INFINITY;
+	for (let i = 0; i < list.length; i++) {
+		const end = list[i]!.endSeconds;
+		if (end > maxEnd) maxEnd = end;
+		maxEnds[i] = maxEnd;
+	}
+	return { words: list, maxEnds };
+}
+
+function buildIndexedRanges(ranges: readonly SourceRange[]): IndexedRanges {
+	let sorted = true;
+	for (let i = 1; i < ranges.length; i++) {
+		if (ranges[i]!.start < ranges[i - 1]!.start) {
+			sorted = false;
+			break;
+		}
+	}
+	const list = sorted ? ranges : ranges.toSorted((a, b) => a.start - b.start);
+	const maxEnds = new Array<number>(list.length);
+	let maxEnd = Number.NEGATIVE_INFINITY;
+	for (let i = 0; i < list.length; i++) {
+		const end = list[i]!.end;
+		if (end > maxEnd) maxEnd = end;
+		maxEnds[i] = maxEnd;
+	}
+	return { ranges: list, maxEnds };
+}
+
+function firstMaxEndAfter(maxEnds: readonly number[], value: number): number {
+	let lo = 0;
+	let hi = maxEnds.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (maxEnds[mid]! <= value) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+
+function wordOverlapsSpan(indexed: IndexedWords, start: number, end: number): boolean {
+	for (let i = firstMaxEndAfter(indexed.maxEnds, start); i < indexed.words.length; i++) {
+		const word = indexed.words[i]!;
+		if (word.startSeconds >= end) break;
+		if (word.endSeconds > start) return true;
+	}
+	return false;
+}
+
+function findMidWordHit(
+	indexed: IndexedWords,
+	moment: number,
+	margin: number
+): TranscriptWord | undefined {
+	for (let i = firstMaxEndAfter(indexed.maxEnds, moment + margin); i < indexed.words.length; i++) {
+		const word = indexed.words[i]!;
+		if (word.startSeconds + margin >= moment) break;
+		if (moment < word.endSeconds - margin) return word;
+	}
+	return undefined;
+}
+
+const SOURCE_CONTINUITY_TOLERANCE_FRAMES = 2;
+const PAUSE_FILLER_WORD_MARGIN_SECONDS = 0.06;
+
+function sourceContinuous(left: TimelineItem, right: TimelineItem): boolean {
+	if (Boolean(left.isReversed) !== Boolean(right.isReversed)) return false;
+	if (left.sourceEnd === undefined || right.sourceStart === undefined) return false;
+	return Math.abs(right.sourceStart - left.sourceEnd) <= SOURCE_CONTINUITY_TOLERANCE_FRAMES;
+}
+
+function continuesSameRecording(
+	item: TimelineItem,
+	prev: TimelineItem | undefined,
+	next: TimelineItem | undefined
+): boolean {
+	if (prev && sourceContinuous(prev, item)) return true;
+	if (next && sourceContinuous(item, next)) return true;
+	return false;
+}
+
+/**
+ * A clip inserted by `speech.addPauses` sits between two clips of the same
+ * recording with no words and either bridges a clean split, borrows quiet
+ * footage from elsewhere, or sits padded away from neighbouring words.
+ */
+function isIntentionalPauseFiller(
+	item: TimelineItem,
+	span: { start: number; end: number },
+	prev: TimelineItem | undefined,
+	next: TimelineItem | undefined,
+	indexedWords: IndexedWords,
+	minClipFrames: number
+): boolean {
+	if (!prev || !next || item.durationInFrames < minClipFrames) return false;
+	if (sourceContinuous(prev, next)) return true;
+	if (
+		item.sourceStart !== undefined &&
+		item.sourceEnd !== undefined &&
+		prev.sourceEnd !== undefined &&
+		next.sourceStart !== undefined &&
+		(item.sourceStart < prev.sourceEnd - SOURCE_CONTINUITY_TOLERANCE_FRAMES ||
+			item.sourceEnd > next.sourceStart + SOURCE_CONTINUITY_TOLERANCE_FRAMES)
+	) {
+		return true;
+	}
+	return !wordOverlapsSpan(
+		indexedWords,
+		span.start - PAUSE_FILLER_WORD_MARGIN_SECONDS,
+		span.end + PAUSE_FILLER_WORD_MARGIN_SECONDS
 	);
+}
+
+/** A piece of a cut recording between two cuts, or a cut and an end, without a word in it. */
+function isWordlessLeftover(
+	item: TimelineItem,
+	fps: number,
+	wordsIndexByMedia: ReadonlyMap<string, IndexedWords>,
+	prev: TimelineItem | undefined,
+	next: TimelineItem | undefined,
+	minClipFrames: number
+): boolean {
+	if (!prev && !next) return false;
+	const indexed = item.mediaId ? wordsIndexByMedia.get(item.mediaId) : undefined;
+	const span = getItemSourceSpanSeconds(item, fps);
+	if (!indexed || indexed.words.length === 0 || !span) return false;
+	if (wordOverlapsSpan(indexed, span.start, span.end)) return false;
+	if (isIntentionalPauseFiller(item, span, prev, next, indexed, minClipFrames)) return false;
+	return true;
 }
 
 /** Run the selected quality checks over a sequence snapshot without mutating state. */
@@ -537,6 +670,46 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 		if (input.canCloseGap) return input.canCloseGap(trackId, frame);
 		return true;
 	};
+
+	const wordsIndexByMedia = new Map<string, IndexedWords>();
+	if (input.transcriptWordsByMedia) {
+		for (const [mediaId, list] of input.transcriptWordsByMedia) {
+			if (list.length > 0) wordsIndexByMedia.set(mediaId, buildIndexedWords(list));
+		}
+	}
+	const silencesIndexByMedia = new Map<string, IndexedRanges>();
+	if (input.sourceSilencesByMedia) {
+		for (const [mediaId, list] of input.sourceSilencesByMedia) {
+			if (list.length > 0) silencesIndexByMedia.set(mediaId, buildIndexedRanges(list));
+		}
+	}
+
+	// Precompute immediately touching same-track same-media neighbours in O(N log N).
+	const prevSameMediaById = new Map<string, TimelineItem>();
+	const nextSameMediaById = new Map<string, TimelineItem>();
+	if (enabledChecks.has('short_clips')) {
+		const byTrackMedia = new Map<string, TimelineItem[]>();
+		for (let i = 0; i < input.items.length; i++) {
+			const item = input.items[i]!;
+			if (!item.mediaId || item.disabled) continue;
+			const key = `${item.trackId}\0${item.mediaId}`;
+			const list = byTrackMedia.get(key);
+			if (list) list.push(item);
+			else byTrackMedia.set(key, [item]);
+		}
+		for (const list of byTrackMedia.values()) {
+			if (list.length < 2) continue;
+			list.sort((a, b) => a.from - b.from);
+			for (let i = 0; i < list.length - 1; i++) {
+				const left = list[i]!;
+				const right = list[i + 1]!;
+				if (left.from + left.durationInFrames === right.from) {
+					nextSameMediaById.set(left.id, right);
+					prevSameMediaById.set(right.id, left);
+				}
+			}
+		}
+	}
 
 	const audibleClips = input.items.filter((item) =>
 		isAudibleItem(item, trackMap, input.mediaEntries, soloActive)
@@ -582,7 +755,18 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 	if (enabledChecks.has('short_clips')) {
 		for (const item of input.items) {
 			if (item.disabled || item.type === 'adjustment' || item.type === 'controller') continue;
-			const minFrames = isWordlessLeftover(item, input)
+			const prev = prevSameMediaById.get(item.id);
+			const next = nextSameMediaById.get(item.id);
+			// Skip clips that continue the same recording across a cut without jumping in source.
+			if (continuesSameRecording(item, prev, next)) continue;
+			const minFrames = isWordlessLeftover(
+				item,
+				fps,
+				wordsIndexByMedia,
+				prev,
+				next,
+				limits.min_clip_frames
+			)
 				? Math.max(limits.min_clip_frames, Math.round(fps / 2))
 				: limits.min_clip_frames;
 			if (item.durationInFrames < minFrames) {
@@ -666,11 +850,13 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 			}
 		}
 
+		textRegions.sort((a, b) => a.from - b.from);
 		const reportedTextPairs = new Set<string>();
 		for (let i = 0; i < textRegions.length; i++) {
 			const a = textRegions[i]!;
 			for (let j = i + 1; j < textRegions.length; j++) {
 				const b = textRegions[j]!;
+				if (b.from >= a.end) break;
 				if (a.item.id === b.item.id) continue;
 				const overlapStart = Math.max(a.from, b.from);
 				const overlapEnd = Math.min(a.end, b.end);
@@ -726,51 +912,64 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 		}
 
 		// Flag opaque, unmasked pictures stacked above a text/caption item covering >= 15% of its real area.
-		const pictureItems = input.items.filter(
-			(item) => isVisibleItem(item) && isOpaqueCoveringPicture(item)
-		);
-		const shapeMasks = input.items.filter(
-			(item) => isVisibleItem(item) && item.type === 'shape' && item.isMask === true
-		);
-		const reportedCoverPairs = new Set<string>();
-		for (const region of textRegions) {
-			for (const pic of pictureItems) {
-				const picOrder = trackOrderIndex.get(pic.trackId) ?? 0;
-				// Smaller order index means higher in the visual stack (draws on top).
-				if (picOrder >= region.order) continue;
-				const overlapStart = Math.max(region.from, pic.from);
-				const overlapEnd = Math.min(region.end, pic.from + pic.durationInFrames);
-				if (overlapEnd <= overlapStart) continue;
+		if (textRegions.length > 0) {
+			const pictureItems = input.items
+				.filter((item) => isVisibleItem(item) && isOpaqueCoveringPicture(item))
+				.toSorted((a, b) => a.from - b.from);
+			const picMaxEnds = new Array<number>(pictureItems.length);
+			let picMaxEnd = Number.NEGATIVE_INFINITY;
+			for (let i = 0; i < pictureItems.length; i++) {
+				const end = pictureItems[i]!.from + pictureItems[i]!.durationInFrames;
+				if (end > picMaxEnd) picMaxEnd = end;
+				picMaxEnds[i] = picMaxEnd;
+			}
+			const shapeMasks = input.items.filter(
+				(item) => isVisibleItem(item) && item.type === 'shape' && item.isMask === true
+			);
+			const reportedCoverPairs = new Set<string>();
+			for (const region of textRegions) {
+				for (let p = firstMaxEndAfter(picMaxEnds, region.from); p < pictureItems.length; p++) {
+					const pic = pictureItems[p]!;
+					if (pic.from >= region.end) break;
+					const picOrder = trackOrderIndex.get(pic.trackId) ?? 0;
+					// Smaller order index means higher in the visual stack (draws on top).
+					if (picOrder >= region.order) continue;
+					const overlapStart = Math.max(region.from, pic.from);
+					const overlapEnd = Math.min(region.end, pic.from + pic.durationInFrames);
+					if (overlapEnd <= overlapStart) continue;
 
-				const activeMasks = shapeMasks.filter(
-					(mask) => mask.from < overlapEnd && mask.from + mask.durationInFrames > overlapStart
-				);
-				if (
-					activeMasks.length > 0 &&
-					shapeMasksForTrack(activeMasks, pic.trackId, maskTrackIndex).length > 0
-				) {
-					continue;
+					if (shapeMasks.length > 0) {
+						const activeMasks = shapeMasks.filter(
+							(mask) => mask.from < overlapEnd && mask.from + mask.durationInFrames > overlapStart
+						);
+						if (
+							activeMasks.length > 0 &&
+							shapeMasksForTrack(activeMasks, pic.trackId, maskTrackIndex).length > 0
+						) {
+							continue;
+						}
+					}
+
+					const picRect = pictureVisibleRect(
+						pic,
+						input.canvasWidth,
+						input.canvasHeight,
+						pic.mediaId ? input.mediaEntries.get(pic.mediaId)?.media : undefined
+					);
+					const overlapArea = rectIntersectionArea(region.rect, picRect);
+					if (overlapArea / region.area < MIN_TEXT_COVER_RATIO) continue;
+
+					const key = `${pic.id}:${region.item.id}`;
+					if (reportedCoverPairs.has(key)) continue;
+					reportedCoverPairs.add(key);
+					findings.push(
+						makeFinding(fps, 'text_overlap', overlapStart, [pic.id, region.item.id], {
+							kind: 'text_covered',
+							cover: pic.label,
+							text: region.item.label
+						})
+					);
 				}
-
-				const picRect = pictureVisibleRect(
-					pic,
-					input.canvasWidth,
-					input.canvasHeight,
-					pic.mediaId ? input.mediaEntries.get(pic.mediaId)?.media : undefined
-				);
-				const overlapArea = rectIntersectionArea(region.rect, picRect);
-				if (overlapArea / region.area < MIN_TEXT_COVER_RATIO) continue;
-
-				const key = `${pic.id}:${region.item.id}`;
-				if (reportedCoverPairs.has(key)) continue;
-				reportedCoverPairs.add(key);
-				findings.push(
-					makeFinding(fps, 'text_overlap', overlapStart, [pic.id, region.item.id], {
-						kind: 'text_covered',
-						cover: pic.label,
-						text: region.item.label
-					})
-				);
 			}
 		}
 	}
@@ -921,20 +1120,16 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 				untranscribed_count: untranscribedAudibleCount
 			});
 		}
-		if (input.transcriptWordsByMedia) {
+		if (wordsIndexByMedia.size > 0) {
 			for (const item of audibleClips) {
 				if (!item.mediaId) continue;
-				const words = input.transcriptWordsByMedia.get(item.mediaId);
-				if (!words || words.length === 0) continue;
+				const indexed = wordsIndexByMedia.get(item.mediaId);
+				if (!indexed || indexed.words.length === 0) continue;
 				const span = getItemSourceSpanSeconds(item, fps);
 				if (!span) continue;
 				const locked = isTrackEffectivelyLocked(item.trackId, input.tracks);
 
-				const startHit = words.find(
-					(word) =>
-						word.startSeconds + limits.mid_word_margin_seconds < span.start &&
-						span.start < word.endSeconds - limits.mid_word_margin_seconds
-				);
+				const startHit = findMidWordHit(indexed, span.start, limits.mid_word_margin_seconds);
 				if (startHit) {
 					const desiredFrame = sourceSecondsToTimelineFrame(item, startHit.startSeconds, fps);
 					const safeFrame = desiredFrame !== null ? Math.max(0, Math.round(desiredFrame)) : null;
@@ -967,11 +1162,7 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 					);
 				}
 
-				const endHit = words.find(
-					(word) =>
-						word.startSeconds + limits.mid_word_margin_seconds < span.end &&
-						span.end < word.endSeconds - limits.mid_word_margin_seconds
-				);
+				const endHit = findMidWordHit(indexed, span.end, limits.mid_word_margin_seconds);
 				if (endHit) {
 					const desiredFrame = sourceSecondsToTimelineFrame(item, endHit.endSeconds, fps);
 					const safeFrame = desiredFrame !== null ? Math.max(0, Math.round(desiredFrame)) : null;
@@ -1027,36 +1218,51 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 			}
 		}
 
-		const transcribedSpeakingClips = audibleClips.filter((item) => {
-			const words = wordsByItem.get(item.id);
-			return Boolean(words && words.length > 0);
-		});
+		const transcribedSpeakingClips = audibleClips
+			.filter((item) => {
+				const words = wordsByItem.get(item.id);
+				return Boolean(words && words.length > 0);
+			})
+			.toSorted((a, b) => a.from - b.from);
 
 		for (let i = 0; i < transcribedSpeakingClips.length; i++) {
 			const a = transcribedSpeakingClips[i]!;
+			const aEnd = a.from + a.durationInFrames;
 			const wordsA = wordsByItem.get(a.id)!;
 			for (let j = i + 1; j < transcribedSpeakingClips.length; j++) {
 				const b = transcribedSpeakingClips[j]!;
+				if (b.from >= aEnd) break;
 				if (a.linkedGroupId && a.linkedGroupId === b.linkedGroupId) continue;
 				const overlapStart = Math.max(a.from, b.from);
-				const overlapEnd = Math.min(a.from + a.durationInFrames, b.from + b.durationInFrames);
+				const overlapEnd = Math.min(aEnd, b.from + b.durationInFrames);
 				if (overlapEnd <= overlapStart) continue;
 
 				const wordsB = wordsByItem.get(b.id)!;
 				let conflictFrame = -1;
 				let conflictFrames = 0;
-				for (const [aStart, aEnd] of wordsA) {
-					if (aEnd <= overlapStart || aStart >= overlapEnd) continue;
-					for (const [bStart, bEnd] of wordsB) {
-						const s = Math.max(aStart, bStart);
-						const e = Math.min(aEnd, bEnd);
-						if (e > s) {
-							conflictFrame = s;
-							conflictFrames = e - s;
-							break;
-						}
+				let ia = 0;
+				let ib = 0;
+				while (ia < wordsA.length && ib < wordsB.length) {
+					const [aStart, aWordEnd] = wordsA[ia]!;
+					const [bStart, bWordEnd] = wordsB[ib]!;
+					if (aWordEnd <= overlapStart) {
+						ia++;
+						continue;
 					}
-					if (conflictFrame >= 0) break;
+					if (bWordEnd <= overlapStart) {
+						ib++;
+						continue;
+					}
+					if (aStart >= overlapEnd || bStart >= overlapEnd) break;
+					const s = Math.max(aStart, bStart);
+					const e = Math.min(aWordEnd, bWordEnd);
+					if (e > s) {
+						conflictFrame = s;
+						conflictFrames = e - s;
+						break;
+					}
+					if (aWordEnd <= bWordEnd) ia++;
+					else ib++;
 				}
 				if (conflictFrame < 0) continue;
 
@@ -1103,8 +1309,8 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 					item.audioLoudness?.measuredLufs ??
 					(item.mediaId ? input.sourceLoudnessByMedia?.get(item.mediaId) : undefined);
 				if (lufs !== undefined && lufs <= -60) continue;
-				const silences = item.mediaId ? input.sourceSilencesByMedia?.get(item.mediaId) : undefined;
-				if (!silences || silences.length === 0) {
+				const indexedSilences = item.mediaId ? silencesIndexByMedia.get(item.mediaId) : undefined;
+				if (!indexedSilences || indexedSilences.ranges.length === 0) {
 					coveredRanges.push([item.from, item.from + item.durationInFrames]);
 					continue;
 				}
@@ -1115,8 +1321,11 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 				}
 				let cursor = item.from;
 				const itemEnd = item.from + item.durationInFrames;
-				for (const quiet of silences) {
-					if (quiet.end <= span.start || quiet.start >= span.end) continue;
+				const firstSilence = firstMaxEndAfter(indexedSilences.maxEnds, span.start);
+				for (let s = firstSilence; s < indexedSilences.ranges.length; s++) {
+					const quiet = indexedSilences.ranges[s]!;
+					if (quiet.start >= span.end) break;
+					if (quiet.end <= span.start) continue;
 					const qStart = sourceSecondsToTimelineFrame(item, Math.max(span.start, quiet.start), fps);
 					const qEnd = sourceSecondsToTimelineFrame(item, Math.min(span.end, quiet.end), fps);
 					if (qStart === null || qEnd === null) continue;
@@ -1137,36 +1346,45 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 			}
 			if (cursor < totalEnd) silentIntervals.push([cursor, totalEnd]);
 
-			for (const [start, end] of silentIntervals) {
-				if (end - start < minSilenceFrames) continue;
-				const relatedIds = input.items
-					.filter(
-						(item) => !item.disabled && item.from < end && item.from + item.durationInFrames > start
-					)
-					.map((item) => item.id);
-				const canFixGap = Boolean(mainVideoTrack && canClose(mainVideoTrack.id, start));
-				const matchesMainGap =
-					canFixGap &&
-					mainVideoTrack &&
-					!input.items.some(
-						(item) =>
-							item.trackId === mainVideoTrack.id &&
-							!item.disabled &&
-							item.from < end &&
-							item.from + item.durationInFrames > start
+			const qualifyingSilences = silentIntervals.filter(
+				([start, end]) => end - start >= minSilenceFrames
+			);
+			if (qualifyingSilences.length > 0) {
+				const activeSorted = input.items
+					.filter((item) => !item.disabled)
+					.toSorted((a, b) => a.from - b.from);
+				const activeMaxEnds = new Array<number>(activeSorted.length);
+				let maxItemEnd = Number.NEGATIVE_INFINITY;
+				for (let i = 0; i < activeSorted.length; i++) {
+					const end = activeSorted[i]!.from + activeSorted[i]!.durationInFrames;
+					if (end > maxItemEnd) maxItemEnd = end;
+					activeMaxEnds[i] = maxItemEnd;
+				}
+				for (const [start, end] of qualifyingSilences) {
+					const relatedIds: string[] = [];
+					let hasMainOverlap = false;
+					for (let i = firstMaxEndAfter(activeMaxEnds, start); i < activeSorted.length; i++) {
+						const item = activeSorted[i]!;
+						if (item.from >= end) break;
+						if (item.from + item.durationInFrames <= start) continue;
+						relatedIds.push(item.id);
+						if (mainVideoTrack && item.trackId === mainVideoTrack.id) hasMainOverlap = true;
+					}
+					const matchesMainGap =
+						Boolean(mainVideoTrack) && !hasMainOverlap && canClose(mainVideoTrack!.id, start);
+					findings.push(
+						makeFinding(
+							fps,
+							'silent_stretches',
+							start,
+							relatedIds,
+							{ kind: 'silent_stretches', seconds: ((end - start) / fps).toFixed(2) },
+							matchesMainGap && mainVideoTrack
+								? { command: 'gap.close', args: { frame: start, trackId: mainVideoTrack.id } }
+								: undefined
+						)
 					);
-				findings.push(
-					makeFinding(
-						fps,
-						'silent_stretches',
-						start,
-						relatedIds,
-						{ kind: 'silent_stretches', seconds: ((end - start) / fps).toFixed(2) },
-						matchesMainGap && mainVideoTrack
-							? { command: 'gap.close', args: { frame: start, trackId: mainVideoTrack.id } }
-							: undefined
-					)
-				);
+				}
 			}
 		}
 	}

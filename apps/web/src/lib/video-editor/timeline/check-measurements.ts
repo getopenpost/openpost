@@ -44,7 +44,7 @@ export {
 };
 
 /** How long one check reads frames; the next check goes on where this one stopped. */
-const EDGE_READ_BUDGET_MS = 4000;
+const EDGE_READ_BUDGET_MS = 1000;
 /** A cloud file is downloaded whole before a frame can be read; a local one is not. */
 const MAX_CLOUD_FILE_BYTES = 250 * 1024 * 1024;
 const EDGE_FRAME_MAX_EDGE = 48;
@@ -122,6 +122,7 @@ export async function loadTimelineCheckMeasurements(options?: {
 	fps?: number;
 	mediaEntries?: ReadonlyMap<string, MediaPoolEntry>;
 	offlineMediaIds?: ReadonlySet<string>;
+	includeBlackEdges?: boolean;
 }): Promise<TimelineCheckMeasurements> {
 	const items = options?.items ?? timelineStore.items;
 	const tracks = options?.tracks ?? timelineStore.tracks;
@@ -188,66 +189,74 @@ export async function loadTimelineCheckMeasurements(options?: {
 	);
 
 	// 2. Check visible video clips for black start/end frames from cache first, then frame reads.
-	const visibleTrackIds = new Set(
-		effectiveMediaTracks(tracks)
-			.filter((track) => track.visible !== false)
-			.map((track) => track.id)
-	);
-	const unread = new Map<
-		string,
-		{ media: MediaMetadata; clips: Array<{ key: string; first: number; last: number }> }
-	>();
+	if (options?.includeBlackEdges !== false) {
+		const visibleTrackIds = new Set(
+			effectiveMediaTracks(tracks)
+				.filter((track) => track.visible !== false)
+				.map((track) => track.id)
+		);
+		const unread = new Map<
+			string,
+			{ media: MediaMetadata; clips: Array<{ key: string; first: number; last: number }> }
+		>();
 
-	for (const item of items) {
-		if (item.disabled || item.type !== 'video' || !item.mediaId) continue;
-		if (!visibleTrackIds.has(item.trackId)) continue;
-		const entry = mediaEntries.get(item.mediaId);
-		const media = entry?.media;
-		if (!media || entry?.status === 'failed' || offlineMediaIds.has(media.id)) continue;
+		for (const item of items) {
+			if (item.disabled || item.type !== 'video' || !item.mediaId) continue;
+			if (!visibleTrackIds.has(item.trackId)) continue;
+			const entry = mediaEntries.get(item.mediaId);
+			const media = entry?.media;
+			if (!media || entry?.status === 'failed' || offlineMediaIds.has(media.id)) continue;
 
-		const span = getItemSourceSpanSeconds(item, fps);
-		const edgeKey = clipBlackEdgeCacheKey(item, media, fps);
-		if (!span || !edgeKey) continue;
-		if (clipBlackEdgesByKey.has(edgeKey)) continue;
+			const span = getItemSourceSpanSeconds(item, fps);
+			const edgeKey = clipBlackEdgeCacheKey(item, media, fps);
+			if (!span || !edgeKey) continue;
+			if (clipBlackEdgesByKey.has(edgeKey)) continue;
 
-		const probe = probeByMedia.get(media.id);
-		const coversStart = span.start <= SOURCE_EDGE_TOLERANCE_SECONDS;
-		const coversEnd =
-			media.duration > 0 && media.duration - span.end <= SOURCE_EDGE_TOLERANCE_SECONDS;
-		if (probe && probe.blackStart !== null && probe.blackEnd !== null && coversStart && coversEnd) {
-			clipBlackEdgesByKey.set(edgeKey, {
-				start: item.isReversed ? probe.blackEnd : probe.blackStart,
-				end: item.isReversed ? probe.blackStart : probe.blackEnd
+			const probe = probeByMedia.get(media.id);
+			const coversStart = span.start <= SOURCE_EDGE_TOLERANCE_SECONDS;
+			const coversEnd =
+				media.duration > 0 && media.duration - span.end <= SOURCE_EDGE_TOLERANCE_SECONDS;
+			if (
+				probe &&
+				probe.blackStart !== null &&
+				probe.blackEnd !== null &&
+				coversStart &&
+				coversEnd
+			) {
+				clipBlackEdgesByKey.set(edgeKey, {
+					start: item.isReversed ? probe.blackEnd : probe.blackStart,
+					end: item.isReversed ? probe.blackStart : probe.blackEnd
+				});
+				continue;
+			}
+
+			const last = Math.max(span.start, span.end - 1 / fps);
+			const wanted = unread.get(media.id) ?? { media, clips: [] };
+			wanted.clips.push({
+				key: edgeKey,
+				first: item.isReversed ? last : span.start,
+				last: item.isReversed ? span.start : last
 			});
-			continue;
+			unread.set(media.id, wanted);
 		}
 
-		const last = Math.max(span.start, span.end - 1 / fps);
-		const wanted = unread.get(media.id) ?? { media, clips: [] };
-		wanted.clips.push({
-			key: edgeKey,
-			first: item.isReversed ? last : span.start,
-			last: item.isReversed ? span.start : last
-		});
-		unread.set(media.id, wanted);
-	}
-
-	const deadline = performance.now() + EDGE_READ_BUDGET_MS;
-	for (const { media, clips } of unread.values()) {
-		if (performance.now() > deadline) break;
-		const blackAt = new Map<number, boolean>();
-		try {
-			const times = clips.flatMap((clip) => [clip.first, clip.last]);
-			for await (const { time, black } of readBlackness(media, times, deadline))
-				blackAt.set(time, black);
-		} catch {
-			// A file that cannot be read is reported as not checked.
-		}
-		for (const clip of clips) {
-			const start = blackAt.get(clip.first);
-			const end = blackAt.get(clip.last);
-			if (start !== undefined && end !== undefined)
-				clipBlackEdgesByKey.set(clip.key, { start, end });
+		const deadline = performance.now() + EDGE_READ_BUDGET_MS;
+		for (const { media, clips } of unread.values()) {
+			if (performance.now() > deadline) break;
+			const blackAt = new Map<number, boolean>();
+			try {
+				const times = clips.flatMap((clip) => [clip.first, clip.last]);
+				for await (const { time, black } of readBlackness(media, times, deadline))
+					blackAt.set(time, black);
+			} catch {
+				// A file that cannot be read is reported as not checked.
+			}
+			for (const clip of clips) {
+				const start = blackAt.get(clip.first);
+				const end = blackAt.get(clip.last);
+				if (start !== undefined && end !== undefined)
+					clipBlackEdgesByKey.set(clip.key, { start, end });
+			}
 		}
 	}
 

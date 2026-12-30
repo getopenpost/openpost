@@ -20,7 +20,8 @@ import { CLEANUP_SENSITIVITIES, type CleanupSensitivity } from '../transcript/sp
 import {
 	SHORTENED_PAUSE_SECONDS,
 	type SpeechCleanupCandidate,
-	type SpeechCleanupKind
+	SPEECH_CLEANUP_KINDS,
+	type SpeechCutKind
 } from '../transcript/speech-cleanup-candidates';
 import {
 	correctTranscript,
@@ -128,12 +129,12 @@ async function suggestions(
 	const words = timelineTranscript(clips);
 	const method = editorSettings.speechCleanupMethod;
 	if (withPauses) await analyzeQuietRanges(new Set(words.map((word) => word.mediaId)), method);
-	return speechCleanup(words, level ?? editorSettings.speechCleanupSensitivity, method);
+	return speechCleanup(words, clips, level ?? editorSettings.speechCleanupSensitivity, method);
 }
 
 function cleanupKindCommand(
 	id: string,
-	kind: Exclude<SpeechCleanupKind, 'pause'>,
+	kind: Exclude<SpeechCutKind, 'pause'>,
 	label: () => string,
 	description: string,
 	keywords: readonly string[]
@@ -302,7 +303,7 @@ export const speechCommands = [
 		'speech.removeFillers',
 		'filler',
 		m.video_editor_speech_remove_fillers,
-		'Automatically find and cut filler words (such as um, uh, like) in itemIds or scope (default timeline) at optional sensitivity, rippling later clips left to close gaps. Requires transcripts; use speech.suggestCleanup to preview first.',
+		'Automatically find and cut filler sounds of the spoken language (such as um and uh in English) in itemIds or scope (default timeline) at optional sensitivity, rippling later clips left to close gaps. Requires transcripts; use speech.suggestCleanup to preview first.',
 		['um', 'uh', 'like', 'clean speech', 'cut', 'ripple']
 	),
 	defineEditorCommand({
@@ -340,9 +341,21 @@ export const speechCommands = [
 		label: m.video_editor_speech_review,
 		scope: 'global',
 		description:
-			'Read-only scan of transcribed clips (itemIds or scope, default timeline) returning filler, pause and repeat cleanup candidates with id, kind, sourceItemId, start/end seconds, text and timelineSeconds. Pass chosen ids to speech.cleanup.',
-		keywords: ['review', 'find fillers', 'find silences', 'find pauses', 'audit speech'],
-		args: z.object({ ...scopeShape, sensitivity }),
+			'Read-only scan of transcribed clips (itemIds or scope, default timeline) for fillers, pauses, repeats and sounds: parts you can hear but the transcript has no word for, such as hesitations, breaths or a missed word, with the words around them in text. kinds picks which to list. Pass chosen ids to speech.cleanup.',
+		keywords: [
+			'review',
+			'find fillers',
+			'find silences',
+			'find pauses',
+			'audit speech',
+			'hesitations',
+			'stutter'
+		],
+		args: z.object({
+			...scopeShape,
+			sensitivity,
+			kinds: z.array(z.enum(SPEECH_CLEANUP_KINDS)).min(1).optional()
+		}),
 		run: async (_ctx, args) => {
 			const found = await suggestions(args, args.sensitivity, true);
 			const list = (items: readonly SpeechCleanupCandidate[]) =>
@@ -355,11 +368,13 @@ export const speechCommands = [
 					text,
 					timelineSeconds: timelineFrame / timelineStore.fps
 				}));
+			const wanted = new Set(args.kinds ?? SPEECH_CLEANUP_KINDS);
 			return {
 				ok: true,
-				fillers: list(found.filler),
-				pauses: list(found.pause),
-				repeats: list(found.repeat)
+				...(wanted.has('filler') && { fillers: list(found.filler) }),
+				...(wanted.has('pause') && { pauses: list(found.pause) }),
+				...(wanted.has('repeat') && { repeats: list(found.repeat) }),
+				...(wanted.has('sound') && { sounds: list(found.sound) })
 			};
 		}
 	}),
@@ -388,7 +403,7 @@ export const speechCommands = [
 		run: async (_ctx, args) => {
 			const found = await suggestions(args, args.sensitivity, true);
 			const ids = new Set(args.candidateIds);
-			const chosen = [...found.filler, ...found.pause, ...found.repeat].filter((candidate) =>
+			const chosen = SPEECH_CLEANUP_KINDS.flatMap((kind) => found[kind]).filter((candidate) =>
 				ids.has(candidate.id)
 			);
 			return cutResult(applySpeechCleanup(chosen, args.pauseKeepSeconds));

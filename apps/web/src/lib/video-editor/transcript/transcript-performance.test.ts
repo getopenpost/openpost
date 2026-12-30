@@ -170,6 +170,7 @@ describe('transcript performance invariants', () => {
 			fps: 30,
 			words,
 			quietRanges: () => [],
+			language: () => 'en',
 			sensitivity: 'balanced'
 		});
 		expect(candidates.filler.length).toBeGreaterThan(0);
@@ -307,13 +308,13 @@ describe('transcript performance invariants', () => {
 			expect(secondQuiet).toBe(firstQuiet);
 
 			const words = timelineTranscript(['c-sig']);
-			const firstCleanup = speechCleanup(words, 'balanced', 'signal');
+			const firstCleanup = speechCleanup(words, [], 'balanced', 'signal');
 
 			// Visual-only edit must reuse the exact cached cleanup result
 			timelineStore._updateItems([{ id: 'c-sig', patch: { transform: { x: 24 } } }]);
 			const nextWords = timelineTranscript(['c-sig']);
 			expect(nextWords).toBe(words);
-			expect(speechCleanup(nextWords, 'balanced', 'signal')).toBe(firstCleanup);
+			expect(speechCleanup(nextWords, [], 'balanced', 'signal')).toBe(firstCleanup);
 		} finally {
 			spy.mockRestore();
 			mediaPool.clear();

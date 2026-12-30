@@ -493,3 +493,85 @@ it('puts an answer in a paragraph of its own, but not a breath inside a sentence
 	]);
 	expect(speechPlainText(timelineTranscript(), FPS)).toBe('How many?\n\nAbout fifty loaves.');
 });
+
+function cleanupOf(
+	quiet: Array<{ start: number; end: number }>,
+	language?: string,
+	clipIds = speechScopeClipIds('timeline')
+) {
+	return speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		clipIds,
+		quietRanges: () => quiet,
+		language: () => language,
+		sensitivity: 'aggressive'
+	});
+}
+
+it.each([
+	['pt', 'ligados por um cabo em cinco camadas uh até ao fim', ['uh']],
+	[undefined, 'ligados por um cabo em cinco camadas uh até ao fim', ['uh']],
+	['de', 'er baut um zwei uhr äh das haus', ['äh']],
+	['en', 'and um we send it er over the cable', ['um', 'er']],
+	[undefined, 'and um we send it over the cable', ['um']]
+])('knows filler sounds from words in %s: %s', (language, text, fillers) => {
+	talk(
+		text
+			.split(' ')
+			.map((word, index): [string, number, number] => [word, index * 0.5, index * 0.5 + 0.3])
+	);
+	expect(cleanupOf([], language).filler.map((candidate) => candidate.text)).toEqual(fillers);
+});
+
+it('lists a sound between words that the transcript has no word for, and leaves the pause', () => {
+	talk([
+		['a', 0, 0.5],
+		['fibra', 0.5, 1],
+		['também', 6, 7],
+		['pode', 7, 12]
+	]);
+	// "eee" from 2 to 3.4 s, and a click too short to matter at 4.5 s.
+	const { sound, pause } = cleanupOf([
+		{ start: 1, end: 2 },
+		{ start: 3.4, end: 4.5 },
+		{ start: 4.6, end: 6 }
+	]);
+	expect(sound.map(({ start, end, text }) => [start, end, text])).toEqual([
+		[2, 3.4, 'fibra … também']
+	]);
+	expect(pause.map(({ start, end }) => [start, end])).toEqual([
+		[1, 2],
+		[3.4, 4.5],
+		[4.6, 6]
+	]);
+});
+
+it('offers to cut clips that earlier cuts left without any words', async () => {
+	talk([
+		['Olá', 4, 4.5],
+		['bom', 7.5, 8],
+		['dia', 8, 12]
+	]);
+	expect((await run('speech.removeWords', { text: 'Olá' })).ok).toBe(true);
+	const [lead] = timelineStore.items.filter((item) => item.type === 'video');
+	const silent = cleanupOf([
+		{ start: 0, end: 4 },
+		{ start: 4.5, end: 7.5 }
+	]);
+	expect(silent.pause.map(({ sourceItemId, start, end }) => [sourceItemId, start, end])).toEqual([
+		[lead!.id, 0, 4],
+		[expect.any(String), 4.5, 7.5]
+	]);
+	// A noise in the lead-in takes the whole clip, because nothing is said in it.
+	const noisy = cleanupOf([
+		{ start: 0, end: 2 },
+		{ start: 3, end: 4 },
+		{ start: 4.5, end: 7.5 }
+	]);
+	expect(noisy.sound.map(({ start, end }) => [start, end])).toEqual([[0, 4]]);
+	applySpeechCleanup(noisy.sound);
+	expect(timelineStore.items.some((item) => item.id === lead!.id)).toBe(false);
+});

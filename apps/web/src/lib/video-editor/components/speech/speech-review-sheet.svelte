@@ -1,6 +1,6 @@
 <!--
-	Review sheet for speech cleanup: every suggestion grouped as Fillers, Pauses and Repeats,
-	one sensitivity slider, and the pause method behind the settings icon. Applying runs
+	Review sheet for speech cleanup: every suggestion grouped as Fillers, Pauses, Repeats and
+	Sounds without words, one sensitivity slider, and the pause method behind the settings icon. Applying runs
 	`speech.cleanup` with the checked suggestions, one undoable edit.
 -->
 <script lang="ts">
@@ -43,8 +43,8 @@
 	} = $props();
 
 	let unchecked = $state.raw<ReadonlySet<string>>(new Set());
-	/** Repeated starts are never cut unless someone picks them: the better take is a judgment. */
-	let checkedRepeats = $state.raw<ReadonlySet<string>>(new Set());
+	/** Repeats and sounds are never cut unless someone picks them: both take a listen. */
+	let picked = $state.raw<ReadonlySet<string>>(new Set());
 	let pauseMode = $state<'shorten' | 'remove'>('shorten');
 	let applying = $state(false);
 
@@ -56,10 +56,10 @@
 	);
 	const pauseKeep = $derived(pauseMode === 'shorten' ? SHORTENED_PAUSE_SECONDS : 0);
 
+	const needsPick = (kind: SpeechCleanupKind) => kind === 'repeat' || kind === 'sound';
+
 	function isChecked(candidate: SpeechCleanupCandidate): boolean {
-		return candidate.kind === 'repeat'
-			? checkedRepeats.has(candidate.id)
-			: !unchecked.has(candidate.id);
+		return needsPick(candidate.kind) ? picked.has(candidate.id) : !unchecked.has(candidate.id);
 	}
 
 	const chosen = $derived(SPEECH_CLEANUP_KINDS.flatMap((kind) => cleanup[kind].filter(isChecked)));
@@ -68,11 +68,11 @@
 	);
 
 	function toggle(candidate: SpeechCleanupCandidate, on: boolean): void {
-		if (candidate.kind === 'repeat') {
-			const next = new Set(checkedRepeats);
+		if (needsPick(candidate.kind)) {
+			const next = new Set(picked);
 			if (on) next.add(candidate.id);
 			else next.delete(candidate.id);
-			checkedRepeats = next;
+			picked = next;
 			return;
 		}
 		const next = new Set(unchecked);
@@ -88,6 +88,7 @@
 	function groupLabel(kind: SpeechCleanupKind): string {
 		if (kind === 'filler') return m.video_editor_speech_fillers();
 		if (kind === 'pause') return m.video_editor_speech_pauses();
+		if (kind === 'sound') return m.video_editor_speech_sounds();
 		return m.video_editor_speech_repeats();
 	}
 
@@ -98,11 +99,11 @@
 	}
 
 	function rowLabel(candidate: SpeechCleanupCandidate): string {
-		return candidate.kind === 'pause'
-			? m.video_editor_speech_pause_seconds({
-					duration: formatSpeechSeconds(candidate.end - candidate.start)
-				})
-			: candidate.text;
+		const duration = formatSpeechSeconds(candidate.end - candidate.start);
+		if (candidate.kind === 'pause') return m.video_editor_speech_pause_seconds({ duration });
+		if (candidate.kind === 'sound')
+			return m.video_editor_speech_sound_seconds({ duration, words: candidate.text }).trim();
+		return candidate.text;
 	}
 
 	/** Play the suggestion with a little context on both sides. */

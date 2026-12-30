@@ -11,7 +11,7 @@ export interface RecordingReviewRange {
 	sourceItemId: string;
 	start: number;
 	end: number;
-	kind: 'pause' | 'filler' | 'retake';
+	kind: 'pause' | 'filler' | 'retake' | 'sound';
 }
 
 type Interval = { start: number; end: number };

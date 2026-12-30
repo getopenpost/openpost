@@ -3,23 +3,57 @@ import type { TranscriptSourceWord } from './source-transcript-model';
 
 export type { TranscriptSourceWord } from './source-transcript-model';
 
-const SIMPLE_FILLERS = [
-	'ah',
-	'eh',
-	'em',
-	'erm',
-	'er',
-	'hm',
-	'hmm',
-	'mhm',
-	'mm',
-	'mmm',
-	'uh',
-	'uhh',
-	'um',
-	'uhm',
-	'umm'
-] as const;
+/** Hesitations that are a word in none of the languages people transcribe. */
+const HESITATIONS = ['ah', 'eh', 'hm', 'hmm', 'mhm', 'mm', 'mmm', 'uh', 'uhm', 'umm'] as const;
+
+/**
+ * Hesitations as each language writes them. `um`, `em` and `er` are fillers in English and
+ * ordinary words elsewhere: Portuguese `um` is "a", `em` is "in", and German `er` is "he".
+ */
+const LANGUAGE_FILLERS: Readonly<Record<string, readonly string[]>> = {
+	en: ['em', 'er', 'erm', 'um'],
+	de: ['äh', 'ähm', 'öh', 'öhm'],
+	es: ['em', 'ehm'],
+	fr: ['euh', 'heu'],
+	it: ['ehm', 'uhm'],
+	nl: ['ehm', 'euh'],
+	pt: ['ahn', 'hã', 'hum', 'ãh'],
+	sv: ['äh', 'öh', 'öhm']
+};
+
+const SIMPLE_FILLERS = [...HESITATIONS, ...LANGUAGE_FILLERS.en!];
+
+/** Everyday English words that are not words in the other languages we transcribe. */
+const ENGLISH_WORDS = new Set(
+	'the and that this you your with are they what have from it would there'.split(' ')
+);
+const ENGLISH_SHARE = 0.04;
+
+/** The transcript's language, or English when an unlabelled one reads like it. */
+function spokenLanguage(
+	language: string | undefined,
+	words: readonly TranscriptSourceWord[]
+): string | undefined {
+	const code = language?.trim().toLowerCase().split('-')[0];
+	if (code && code !== 'auto') return code;
+	const english = words.filter((word) => ENGLISH_WORDS.has(normalizeWord(word.text))).length;
+	return words.length > 0 && english / words.length >= ENGLISH_SHARE ? 'en' : undefined;
+}
+
+/** `settings` hold the English lists; other languages keep only sounds that are not words. */
+export function fillerSettingsFor(
+	settings: FillerRemovalSettings,
+	language: string | undefined,
+	words: readonly TranscriptSourceWord[]
+): FillerRemovalSettings {
+	const spoken = spokenLanguage(language, words);
+	if (spoken === 'en') return settings;
+	return {
+		...settings,
+		fillerWords: [...HESITATIONS, ...(LANGUAGE_FILLERS[spoken ?? ''] ?? [])],
+		fillerPhrases: []
+	};
+}
 
 const PHRASE_FILLERS = ['you know', 'i mean', 'kind of', 'sort of', 'you see'] as const;
 
@@ -104,7 +138,8 @@ function normalizeWord(text: string): string {
 function canonicalFillerWord(text: string): string {
 	const normalized = normalizeWord(text);
 	if (/^u+h+$/.test(normalized)) return 'uh';
-	if (/^u+m+$/.test(normalized)) return 'um';
+	// A stretched "umm" is a hesitation everywhere, a plain "um" only in English.
+	if (/^u+m+$/.test(normalized)) return normalized === 'um' ? 'um' : 'umm';
 	if (/^u+h+m+$/.test(normalized)) return 'uhm';
 	if (/^a+h+$/.test(normalized)) return 'ah';
 	if (/^h+m+$/.test(normalized)) return 'hmm';

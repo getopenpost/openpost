@@ -262,6 +262,8 @@ export default defineConfig(({ command, isSsrBuild }) => {
 				// Imported lazily by the video editor; discovering it mid-run reloads the
 				// browser tests and hangs their batch.
 				'onnxruntime-web',
+				// Only a worker imports this one, so the scanner never sees it.
+				'onnxruntime-web/wasm',
 				// Imported lazily by telemetry, for the same reason.
 				'posthog-js/dist/posthog-recorder',
 				'@lucide/svelte/icons/align-left',

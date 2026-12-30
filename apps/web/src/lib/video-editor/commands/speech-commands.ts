@@ -53,7 +53,6 @@ import {
 	type SpeechCutResult
 } from '../transcript/speech-workflow.svelte';
 import { addPauses } from '../transcript/add-pauses';
-import { checkCuts } from '../transcript/check-cuts';
 import { formatMediaDuration } from '../media/library-view';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
 
@@ -497,6 +496,8 @@ export const speechCommands = [
 		}),
 		enabled: () => needsWords({}),
 		run: async (_ctx, args) => {
+			// Mixing sound is heavy code that opening the editor should not wait for.
+			const { checkCuts } = await import('../transcript/check-cuts');
 			const result = await checkCuts(args);
 			if (!result.ok)
 				return commandFailure(result.code, m.video_editor_speech_reason_no_transcript());

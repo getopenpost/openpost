@@ -16,16 +16,18 @@ import {
   renderOriginVaryHeaders,
 } from "../../scripts/generate-agent-surfaces.mjs";
 
-async function runRootTask(root, arguments_, environment = {}) {
+async function runCommand(root, command, arguments_, environment = {}) {
   await new Promise((resolve, reject) => {
-    const child = spawn("bun", ["run", ...arguments_], {
+    const child = spawn(command, arguments_, {
       cwd: root,
       env: { ...process.env, ...environment },
       stdio: "inherit",
     });
     child.once("error", reject);
     child.once("exit", (code) =>
-      code === 0 ? resolve() : reject(new Error(`bun run ${arguments_.join(" ")} exited ${code}`)),
+      code === 0
+        ? resolve()
+        : reject(new Error(`${command} ${arguments_.join(" ")} exited ${code}`)),
     );
   });
 }
@@ -49,13 +51,65 @@ function marketingBuildEnvironment(environment = process.env) {
   return translated;
 }
 
+function hasDistinctMarketingBuildEnvironment(environment = process.env) {
+  const translated = marketingBuildEnvironment(environment);
+  return Object.entries(translated).some(([key, value]) => environment[key] !== value);
+}
+
+async function runPublicBuilds(root, { force = false } = {}) {
+  const turboBinary = path.join(root, "node_modules", ".bin", "turbo");
+  // Forced cold rebuild proofs must bypass cached reads and avoid writing
+  // throwaway multi-hundred-MB `out/**` + `dist/**` archives to `.turbo/cache`.
+  const cacheFlags = force ? ["--cache=local:,remote:"] : [];
+
+  // Build shared workspace packages (@openpost/dither, @openpost/ui) once in
+  // parallel with documentation inputs so marketing and docs builds can run
+  // concurrently afterwards without racing on shared package output directories.
+  await Promise.all([
+    (async () => {
+      await runCommand(root, "bun", ["scripts/sync-docs-external.mjs"]);
+      await runCommand(root, "bun", ["scripts/sync-docs-openapi.mjs"]);
+    })(),
+    runCommand(root, turboBinary, ["run", "build", ...cacheFlags, "--filter=@openpost/ui"]),
+  ]);
+  await runCommand(root, turboBinary, [
+    "run",
+    "check",
+    ...cacheFlags,
+    "--filter=@openpost/social-images",
+  ]);
+
+  if (!hasDistinctMarketingBuildEnvironment()) {
+    await runCommand(root, turboBinary, [
+      "run",
+      "build",
+      "--only",
+      ...cacheFlags,
+      "--filter=@openpost/docs",
+      "--filter=@openpost/site",
+    ]);
+    return;
+  }
+
+  await Promise.all([
+    runCommand(root, turboBinary, [
+      "run",
+      "build",
+      "--only",
+      ...cacheFlags,
+      "--filter=@openpost/docs",
+    ]),
+    runCommand(
+      root,
+      turboBinary,
+      ["run", "build", "--only", ...cacheFlags, "--filter=@openpost/site"],
+      marketingBuildEnvironment(),
+    ),
+  ]);
+}
+
 function ensureProductionBuilds(root) {
-  productionBuildPromise ??= (async () => {
-    // Canonical graph dependencies normally restore these artifacts first.
-    // Keep direct invocation useful too, without bypassing the build cache.
-    await runRootTask(root, ["build", "--", "marketing"], marketingBuildEnvironment());
-    await runRootTask(root, ["build", "--", "docs"]);
-  })();
+  productionBuildPromise ??= runPublicBuilds(root, { force: false });
   return productionBuildPromise;
 }
 
@@ -254,30 +308,103 @@ function deterministicSemanticHTML(node) {
   };
 }
 
+async function mapWithConcurrency(items, concurrency, fn) {
+  if (items.length === 0) return [];
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  async function worker() {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await fn(items[index], index);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
+
+// Next.js static export HTML carries ~650 KiB of RSC payload scripts per page
+// that `deterministicSemanticHTML` and `productionHTMLContract` ignore. Strip
+// only those framework runtime script bodies via Bun's native HTML5 tokenizer
+// before handing the document to parse5 while keeping maintained scripts intact.
+function stripIgnoredFrameworkScripts(html) {
+  if (typeof HTMLRewriter !== "function") return html;
+  let state = null;
+  return new HTMLRewriter()
+    .on("script", {
+      element(el) {
+        const src = el.getAttribute("src") ?? "";
+        if (src) {
+          state = null;
+          return;
+        }
+        state = { decided: false, ignored: false, buffered: "" };
+        el.onEndTag(() => {
+          state = null;
+        });
+      },
+      text(chunk) {
+        if (!state) return;
+        if (state.ignored) {
+          chunk.remove();
+          return;
+        }
+        if (state.decided) return;
+        state.buffered += chunk.text;
+        const trimmed = state.buffered.trimStart();
+        if (
+          /^(?:self\.__next_f\.push\(|\(globalThis\["TURBOPACK"\]|window\.__VP_HASH_MAP__=)/u.test(
+            trimmed,
+          )
+        ) {
+          state.decided = true;
+          state.ignored = true;
+          chunk.replace("self.__next_f", { html: true });
+          return;
+        }
+        if (trimmed.length >= 40 || chunk.lastInTextNode) {
+          state.decided = true;
+          if (state.buffered !== chunk.text) chunk.replace(state.buffered, { html: true });
+        } else {
+          chunk.remove();
+        }
+      },
+    })
+    .transform(html);
+}
+
+function parseForHTMLContract(html) {
+  return parse(stripIgnoredFrameworkScripts(html));
+}
+
 async function semanticHTMLSnapshot(directory, relativePaths) {
   return new Map(
-    await Promise.all(
-      relativePaths.map(async (relativePath) => {
-        const document = parse(await readFile(path.join(directory, relativePath), "utf8"));
-        return [relativePath, deterministicSemanticHTML(document)];
-      }),
-    ),
+    await mapWithConcurrency(relativePaths, 16, async (relativePath) => {
+      const document = parseForHTMLContract(
+        await readFile(path.join(directory, relativePath), "utf8"),
+      );
+      return [relativePath, deterministicSemanticHTML(document)];
+    }),
   );
 }
 
 test("semantic HTML determinism retains maintained documents and ignores only framework runtime hashes", () => {
-  const normalize = (source) => deterministicSemanticHTML(parse(source));
+  const normalize = (source) => deterministicSemanticHTML(parseForHTMLContract(source));
   const maintained = `<!doctype html><html><head>
     <link rel="stylesheet" href="/maintained.css">
     <style>.notice { color: red; }</style>
     <script type="application/ld+json">{"name":"OpenPost"}</script>
-  </head><body data-v-owner="maintained"><!-- maintained note --><!--license--><!--[owner note]--><template><p>Maintained fallback</p></template><span style="color: red">Maintained style</span></body></html>`;
+  </head><body data-v-owner="maintained"><!-- maintained note --><!--license--><!--[owner note]--><!-- <script>self.__next_f.push([1,"kept comment"])</script> --><template><p>Maintained fallback</p></template><span style="color: red">Maintained style</span></body></html>`;
   for (const [kind, changed] of [
     ["linked stylesheet", maintained.replace("/maintained.css", "/changed.css")],
     ["inline style", maintained.replace("color: red", "color: blue")],
     ["inline style attribute", maintained.replace('style="color: red"', 'style="color: blue"')],
     ["JSON-LD", maintained.replace('"OpenPost"', '"Changed"')],
     ["maintained comment", maintained.replace("maintained note", "changed note")],
+    [
+      "comment containing framework script text",
+      maintained.replace("kept comment", "changed comment"),
+    ],
     ["seven-character comment", maintained.replace("license", "credits")],
     ["bracketed comment", maintained.replace("owner note", "reviewed note")],
     ["maintained data attribute", maintained.replace("data-v-owner", "data-v-reviewer")],
@@ -313,6 +440,7 @@ test("semantic HTML determinism retains maintained documents and ignores only fr
     <script src="/assets/app.B.js"></script>
     <script>window.__VP_HASH_MAP__={"index.md":"B"}</script>`;
   assert.deepEqual(normalize(frameworkBuildB), normalize(frameworkBuildA));
+  assert.deepEqual(normalize(frameworkBuildA), deterministicSemanticHTML(parse(frameworkBuildA)));
 });
 
 function documentDescendants(node) {
@@ -343,10 +471,13 @@ function documentText(node) {
 }
 
 function productionHTMLContract(
-  source,
+  sourceOrDocument,
   { canonical, description: expectedDescription, title, home = false },
 ) {
-  const document = parse(source);
+  const document =
+    typeof sourceOrDocument === "string"
+      ? parseForHTMLContract(sourceOrDocument)
+      : sourceOrDocument;
   const nodes = documentDescendants(document);
   const head = nodes.find((node) => node.tagName === "head");
   const headNodes = documentDescendants(head);
@@ -1464,59 +1595,62 @@ test(
       "sitemap.xml",
       ...expectedMarketingMarkdown,
     ]);
-    const firstMarketingHTML = await semanticHTMLSnapshot(
-      marketingDirectory,
-      expectedMarketingHTML,
+    const firstMarketingHTML = new Map(
+      await mapWithConcurrency(marketingRouteManifest, 16, async (route) => {
+        const outputPath = route.path === "/" ? "index.md" : `${route.path.slice(1)}.md`;
+        const htmlPath = route.path === "/" ? "index.html" : `${route.path.slice(1)}.html`;
+        const [html, markdown] = await Promise.all([
+          readFile(path.join(marketingDirectory, htmlPath), "utf8"),
+          readFile(path.join(marketingDirectory, outputPath), "utf8"),
+        ]);
+        const document = parseForHTMLContract(html);
+        const semantic = deterministicSemanticHTML(document);
+        const { headNodes } = productionHTMLContract(document, {
+          canonical: route.canonical,
+          description: route.description,
+          title: route.title,
+        });
+        const guide = {
+          "/platforms/googlebusiness": ["google-business", /location/i],
+          "/platforms/pinterest": ["pinterest", /board/i],
+          "/platforms/snapchat": ["snapchat", /self-hosted/i],
+        }[route.path];
+        if (guide) {
+          const [slug, requirement] = guide;
+          assert.match(markdown, requirement);
+          assert.ok(markdown.includes(`https://openpo.st/docs/self-hosting/integrations/${slug}`));
+        }
+        assert.ok(
+          headNodes.some(
+            (node) =>
+              node.tagName === "link" &&
+              documentAttribute(node, "rel") === "alternate" &&
+              documentAttribute(node, "type") === "text/markdown" &&
+              documentAttribute(node, "href") === new URL(outputPath, "https://openpo.st/").href,
+          ),
+          `${route.canonical} must advertise its explicit Markdown artifact`,
+        );
+        assert.ok(
+          markdown.split("\n").includes(`Title: ${route.title}`),
+          `${route.canonical} must keep its canonical title in Markdown metadata`,
+        );
+        assert.ok(markdown.includes(`\nDescription: ${route.description}\n`));
+        assert.match(
+          markdown,
+          new RegExp(`^Canonical: ${route.canonical.replaceAll(".", "\\.")}/?$`, "m"),
+        );
+        assert.equal((markdown.match(/^# /gm) ?? []).length, 1);
+        assert.ok(Buffer.byteLength(markdown, "utf8") <= 256 * 1024);
+        assert.ok(markdownPlainText(markdown).length >= 300);
+        assert.doesNotMatch(
+          markdownOutsideFences(markdown),
+          /<script|data-sveltekit|__sveltekit|<!--@include:|^:::[ \t]/imu,
+        );
+        assert.doesNotMatch(markdown, /Navigation noise|https:\/\/app\.openpo\.st/u);
+        assert.doesNotMatch(markdownOutsideFences(markdown), /\]\((?:\/|\.\.\/|\.\/)/u);
+        return [htmlPath, semantic];
+      }),
     );
-    for (const route of marketingRouteManifest) {
-      const outputPath = route.path === "/" ? "index.md" : `${route.path.slice(1)}.md`;
-      const htmlPath = route.path === "/" ? "index.html" : `${route.path.slice(1)}.html`;
-      const html = await readFile(path.join(marketingDirectory, htmlPath), "utf8");
-      const markdown = await readFile(path.join(marketingDirectory, outputPath), "utf8");
-      const { headNodes } = productionHTMLContract(html, {
-        canonical: route.canonical,
-        description: route.description,
-        title: route.title,
-      });
-      const guide = {
-        "/platforms/googlebusiness": ["google-business", /location/i],
-        "/platforms/pinterest": ["pinterest", /board/i],
-        "/platforms/snapchat": ["snapchat", /self-hosted/i],
-      }[route.path];
-      if (guide) {
-        const [slug, requirement] = guide;
-        assert.match(markdown, requirement);
-        assert.ok(markdown.includes(`https://openpo.st/docs/self-hosting/integrations/${slug}`));
-      }
-      assert.ok(
-        headNodes.some(
-          (node) =>
-            node.tagName === "link" &&
-            documentAttribute(node, "rel") === "alternate" &&
-            documentAttribute(node, "type") === "text/markdown" &&
-            documentAttribute(node, "href") === new URL(outputPath, "https://openpo.st/").href,
-        ),
-        `${route.canonical} must advertise its explicit Markdown artifact`,
-      );
-      assert.ok(
-        markdown.split("\n").includes(`Title: ${route.title}`),
-        `${route.canonical} must keep its canonical title in Markdown metadata`,
-      );
-      assert.ok(markdown.includes(`\nDescription: ${route.description}\n`));
-      assert.match(
-        markdown,
-        new RegExp(`^Canonical: ${route.canonical.replaceAll(".", "\\.")}/?$`, "m"),
-      );
-      assert.equal((markdown.match(/^# /gm) ?? []).length, 1);
-      assert.ok(Buffer.byteLength(markdown, "utf8") <= 256 * 1024);
-      assert.ok(markdownPlainText(markdown).length >= 300);
-      assert.doesNotMatch(
-        markdownOutsideFences(markdown),
-        /<script|data-sveltekit|__sveltekit|<!--@include:|^:::[ \t]/imu,
-      );
-      assert.doesNotMatch(markdown, /Navigation noise|https:\/\/app\.openpo\.st/u);
-      assert.doesNotMatch(markdownOutsideFences(markdown), /\]\((?:\/|\.\.\/|\.\/)/u);
-    }
 
     const staticRoutes = marketingRouteManifest.filter(
       (entry) => entry.agentRepresentation === "static",
@@ -1627,13 +1761,13 @@ test(
       "every catalogue-owned documentation route must have one Markdown artifact and no stale alias",
     );
     const docsHTML = await filesWithSuffix(docsDirectory, ".html");
-    const indexableDocsHTML = [];
-    for (const file of docsHTML) {
+    const indexableFlags = await mapWithConcurrency(docsHTML, 32, async (file) => {
       const html = await readFile(path.join(docsDirectory, file), "utf8");
-      if (!/<meta[^>]+name="robots"[^>]+content="[^"]*\bnoindex\b/iu.test(html)) {
-        indexableDocsHTML.push(file);
-      }
-    }
+      const headEnd = html.indexOf("</head>");
+      const header = headEnd !== -1 ? html.slice(0, headEnd + 7) : html;
+      return !/<meta[^>]+name="robots"[^>]+content="[^"]*\bnoindex\b/iu.test(header);
+    });
+    const indexableDocsHTML = docsHTML.filter((_, index) => indexableFlags[index]);
     const docsHomePath = path.join(docsDirectory, "index.html");
     const docsHomeHTML = await readFile(docsHomePath, "utf8");
     // The pinned Bun test runner can lose piped child diagnostics.
@@ -1690,53 +1824,51 @@ test(
       "sitemap.xml",
       ...expectedDocsMarkdown,
     ]);
-    const firstDocsHTML = await semanticHTMLSnapshot(docsDirectory, expectedDocsHTML);
-    for (const entry of ordinaryDocs) {
-      const html = await readFile(
-        path.join(
-          docsDirectory,
-          entry.route === "/" ? "index.html" : `${entry.route.slice(1)}.html`,
-        ),
-        "utf8",
-      );
-      const markdown = await readFile(
-        path.join(docsDirectory, entry.page.replace(/\.mdx$/, ".md")),
-        "utf8",
-      );
-      productionHTMLContract(html, {
-        canonical: entry.canonical,
-        description: entry.description,
-        title: `${entry.socialTitle} | OpenPost Docs`,
-        home: entry.page === "index.mdx",
-      });
-      assert.ok(
-        html.includes(
-          `rel="alternate" type="text/markdown" href="${new URL(entry.page.replace(/\.mdx$/, ".md"), "https://openpo.st/docs/").href}"`,
-        ),
-      );
-      assert.match(
-        html,
-        /rel="alternate" type="text\/plain" href="https:\/\/openpo\.st\/docs\/llms-full\.txt"/u,
-      );
-      assert.match(
-        html,
-        /rel="alternate" type="text\/plain" href="https:\/\/openpo\.st\/docs\/llms\.txt"/u,
-      );
-      assert.ok(markdown.includes(`\nTitle: ${entry.socialTitle}\n`));
-      assert.ok(markdown.includes(`\nDescription: ${entry.description}\n`));
-      assert.ok(markdown.includes(`\nCanonical: ${entry.canonical}\n`));
-      assert.ok(markdown.includes(`\n# ${entry.socialTitle}\n`));
-      assert.equal((markdownOutsideFences(markdown).match(/^# /gmu) ?? []).length, 1);
-      assert.ok(markdownPlainText(markdown).length >= 300);
-      if (!entry.agentRepresentation.sizeException) {
-        assert.ok(Buffer.byteLength(markdown, "utf8") <= 256 * 1024);
-      }
-      assert.doesNotMatch(markdownOutsideFences(markdown), /\]\((?:\/|\.\.\/|\.\/)/u);
-      assert.doesNotMatch(
-        markdownOutsideFences(markdown),
-        /<script|data-sveltekit|__sveltekit|<!--@include:|^:::[ \t]/imu,
-      );
-    }
+    const firstDocsHTML = new Map(
+      await mapWithConcurrency(ordinaryDocs, 16, async (entry) => {
+        const htmlPath = entry.route === "/" ? "index.html" : `${entry.route.slice(1)}.html`;
+        const [html, markdown] = await Promise.all([
+          readFile(path.join(docsDirectory, htmlPath), "utf8"),
+          readFile(path.join(docsDirectory, entry.page.replace(/\.mdx$/, ".md")), "utf8"),
+        ]);
+        const document = parseForHTMLContract(html);
+        const semantic = deterministicSemanticHTML(document);
+        productionHTMLContract(document, {
+          canonical: entry.canonical,
+          description: entry.description,
+          title: `${entry.socialTitle} | OpenPost Docs`,
+          home: entry.page === "index.mdx",
+        });
+        assert.ok(
+          html.includes(
+            `rel="alternate" type="text/markdown" href="${new URL(entry.page.replace(/\.mdx$/, ".md"), "https://openpo.st/docs/").href}"`,
+          ),
+        );
+        assert.match(
+          html,
+          /rel="alternate" type="text\/plain" href="https:\/\/openpo\.st\/docs\/llms-full\.txt"/u,
+        );
+        assert.match(
+          html,
+          /rel="alternate" type="text\/plain" href="https:\/\/openpo\.st\/docs\/llms\.txt"/u,
+        );
+        assert.ok(markdown.includes(`\nTitle: ${entry.socialTitle}\n`));
+        assert.ok(markdown.includes(`\nDescription: ${entry.description}\n`));
+        assert.ok(markdown.includes(`\nCanonical: ${entry.canonical}\n`));
+        assert.ok(markdown.includes(`\n# ${entry.socialTitle}\n`));
+        assert.equal((markdownOutsideFences(markdown).match(/^# /gmu) ?? []).length, 1);
+        assert.ok(markdownPlainText(markdown).length >= 300);
+        if (!entry.agentRepresentation.sizeException) {
+          assert.ok(Buffer.byteLength(markdown, "utf8") <= 256 * 1024);
+        }
+        assert.doesNotMatch(markdownOutsideFences(markdown), /\]\((?:\/|\.\.\/|\.\/)/u);
+        assert.doesNotMatch(
+          markdownOutsideFences(markdown),
+          /<script|data-sveltekit|__sveltekit|<!--@include:|^:::[ \t]/imu,
+        );
+        return [htmlPath, semantic];
+      }),
+    );
 
     for (const [key, title] of [
       ["user-guide", "User guide"],
@@ -1818,28 +1950,26 @@ test(
       return;
 
     // Marketing must build independently of generated application configuration.
-    // Run forced cold rebuilds sequentially so shared package builds
-    // (@openpost/dither, @openpost/ui) never race on their output directories.
+    // Shared package prerequisites (@openpost/dither, @openpost/ui,
+    // @openpost/social-images) are built once before forcing both surface
+    // builds in parallel so they never race on shared package outputs.
     const appConfig = path.join(root, "apps/web/.svelte-kit/tsconfig.json");
     const previousConfig = await readFile(appConfig).catch((error) => {
       if (error.code !== "ENOENT") throw error;
     });
     await rm(appConfig, { force: true });
     try {
-      await runRootTask(root, ["build", "--", "docs"], { TURBO_FORCE: "true" });
-      await runRootTask(root, ["build", "--", "marketing"], {
-        TURBO_FORCE: "true",
-        ...marketingBuildEnvironment(),
-      });
+      await runPublicBuilds(root, { force: true });
     } finally {
       if (previousConfig) await writeFile(appConfig, previousConfig);
     }
-    await assertArtifactSnapshot(docsDirectory, firstDocsSurface);
-    assert.deepEqual(await semanticHTMLSnapshot(docsDirectory, expectedDocsHTML), firstDocsHTML);
-    await assertArtifactSnapshot(marketingDirectory, firstMarketingSurface);
-    assert.deepEqual(
-      await semanticHTMLSnapshot(marketingDirectory, expectedMarketingHTML),
-      firstMarketingHTML,
-    );
+    const [rebuiltDocsHTML, rebuiltMarketingHTML] = await Promise.all([
+      semanticHTMLSnapshot(docsDirectory, expectedDocsHTML),
+      semanticHTMLSnapshot(marketingDirectory, expectedMarketingHTML),
+      assertArtifactSnapshot(docsDirectory, firstDocsSurface),
+      assertArtifactSnapshot(marketingDirectory, firstMarketingSurface),
+    ]);
+    assert.deepEqual(rebuiltDocsHTML, firstDocsHTML);
+    assert.deepEqual(rebuiltMarketingHTML, firstMarketingHTML);
   },
 );

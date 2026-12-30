@@ -10,6 +10,7 @@ import { normalizeAudioEffects } from './audio-effects';
 import { resolveNoiseReductionSettings } from './audio-noise-reduction';
 import { getAudioPitchShiftSemitones } from './audio-pitch';
 import type { AudioEqSettings } from './types';
+import { voiceStageSettings } from './voice-enhance';
 
 function fnv1a(text: string): string {
 	let hash = 0x811c9dc5;
@@ -38,6 +39,7 @@ export function itemRecordingKey(item: TimelineItem): string {
 const recordingKeys = new WeakMap<TimelineItem, string>();
 
 function recordingKeyOf(item: TimelineItem): string {
+	const voice = voiceStageSettings(item);
 	return fnv1a(
 		JSON.stringify([
 			item.mediaId,
@@ -45,7 +47,8 @@ function recordingKeyOf(item: TimelineItem): string {
 			getAudioPitchShiftSemitones(item),
 			eqKey(getAudioEqSettings(item)),
 			normalizeAudioEffects(item.audioEffects),
-			resolveNoiseReductionSettings(item)
+			resolveNoiseReductionSettings(item),
+			...(voice ? [voice] : [])
 		])
 	);
 }
@@ -55,6 +58,17 @@ export function itemLoudnessKey(
 	trackEq?: AudioEqSettings | null,
 	busEq?: AudioEqSettings | null
 ): string {
+	// An enhanced voice has one level for the whole recording, whatever part a clip plays.
+	if (voiceStageSettings(item))
+		return fnv1a(
+			JSON.stringify([
+				itemRecordingKey(item),
+				eqKey(trackEq),
+				eqKey(busEq),
+				item.audioLoudness?.targetLufs,
+				item.audioLoudness?.ceilingDb
+			])
+		);
 	return fnv1a(
 		JSON.stringify([
 			item.mediaId,

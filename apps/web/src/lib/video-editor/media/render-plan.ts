@@ -59,6 +59,7 @@ import type { AudioEffect } from '../audio/audio-effects';
 import { normalizeAudioEffects } from '../audio/audio-effects';
 import { mixerDbToGain } from '../audio/mixer-utils';
 import { itemLoudnessKey, itemRecordingKey } from '../audio/loudness-key';
+import { voiceStageSettings } from '../audio/voice-enhance';
 import { recordingLoudness } from '../audio/recording-loudness';
 import {
 	normalizeAudioDucking,
@@ -327,6 +328,7 @@ function planSequenceMixdown(
 			),
 			audioEffects: normalizeAudioEffects(item.audioEffects),
 			noiseReduction: resolveNoiseReductionSettings(item),
+			voice: voiceStageSettings(item),
 			loudness: mixEntryLoudness(item, loudnessKey(item), recordingLevels.get(item.id)),
 			reversed: item.isReversed === true,
 			durationSeconds: (endFrame - startFrame) / fps,

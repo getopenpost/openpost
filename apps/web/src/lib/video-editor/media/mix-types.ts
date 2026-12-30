@@ -60,6 +60,8 @@ export interface MixEntry {
 	audioEffects: AudioEffect[];
 	/** Per-clip noise reduction applied before time-stretch and EQ. */
 	noiseReduction?: ResolvedAudioNoiseReductionSettings;
+	/** Enhance voice's own stage, before everything else in the clip chain. */
+	voice?: { strength: number };
 	/** Loudness normalization at the end of the clip chain (Enhance voice). */
 	loudness?: MixEntryLoudness;
 	/** Read the source window backward while keeping timeline time forward. */

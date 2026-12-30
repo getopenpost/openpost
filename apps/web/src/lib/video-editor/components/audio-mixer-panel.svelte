@@ -126,6 +126,11 @@
 				return m.video_editor_mixer_issue_both_silent();
 			case 'sudden_jumps':
 				return m.video_editor_mixer_issue_sudden_jumps({ count: String(issue.count) });
+			case 'room_noise':
+				return m.video_editor_mixer_issue_room_noise({
+					diff: issue.belowVoiceDb.toFixed(0),
+					margin: String(issue.recommendedDb)
+				});
 			case 'music_too_loud':
 				return m.video_editor_mixer_issue_music_too_loud({
 					diff: issue.differenceDb.toFixed(1),

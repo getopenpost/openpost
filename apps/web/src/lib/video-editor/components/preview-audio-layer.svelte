@@ -38,6 +38,8 @@
 	} from '#lib/video-editor/audio/preview-processing.ts';
 	import { resolveNoiseReductionSettings } from '#lib/video-editor/audio/audio-noise-reduction.ts';
 	import { loudnessNormalizationGainDb } from '#lib/video-editor/audio/loudness.ts';
+	import { voiceStageSettings } from '#lib/video-editor/audio/voice-enhance.ts';
+	import { voicePreviewAudio, voicePreviewRange } from '#lib/video-editor/audio/voice-preview.ts';
 	import { prepareNoiseReducedPreviewAudio } from '#lib/video-editor/audio/audio-noise-reduction-preview.ts';
 	import {
 		createPreviewClipAudioGraph,
@@ -139,6 +141,19 @@
 				}
 			: null
 	);
+	const voiceRange = $derived.by(() => {
+		const settings = voiceStageSettings(item);
+		if (!settings || !item.mediaId) return undefined;
+		const [start, end] = [item.from, item.from + item.durationInFrames]
+			.map((frame) => frameToSourceSeconds(item, frame, editorSession.fps))
+			.toSorted((left, right) => left - right);
+		return {
+			mediaId: item.mediaId,
+			audioStreamIndex: item.audioStreamIndex,
+			strength: settings.strength,
+			...voicePreviewRange(start!, end!)
+		};
+	});
 	const processingSignature = $derived(
 		JSON.stringify({
 			speed: item.speed ?? 1,
@@ -150,7 +165,8 @@
 				timelineStore.busAudioEq
 			),
 			effects: audioEffectsForPreview,
-			noiseReduction: noiseReductionSettings
+			noiseReduction: noiseReductionSettings,
+			voice: voiceRange
 		})
 	);
 	const baseVolume = $derived(
@@ -391,6 +407,7 @@
 			eqStages: ResolvedAudioEqSettings[];
 			effects: AudioEffect[];
 			noiseReduction: import('#lib/video-editor/audio/audio-noise-reduction.ts').ResolvedAudioNoiseReductionSettings;
+			voice?: import('#lib/video-editor/audio/voice-preview.ts').VoicePreviewRange;
 		};
 		if (!sourceUrl || !shouldProcess) {
 			processedNode?.port.postMessage({ type: 'set-playing', playing: false });
@@ -422,9 +439,14 @@
 		const previewAbort = new AbortController();
 		void Promise.all([
 			ensureSoundTouchPreviewWorkletLoaded(context),
-			decodedPreviewAudio(sourceUrl, audioCodec)
+			settings.voice
+				? voicePreviewAudio(settings.voice, previewAbort.signal)
+				: decodedPreviewAudio(sourceUrl, audioCodec).then((buffer) => ({
+						buffer,
+						startSeconds: 0
+					}))
 		])
-			.then(async ([loaded, decoded]) => {
+			.then(async ([loaded, { buffer: decoded, startSeconds }]) => {
 				if (!loaded || stale || previewAbort.signal.aborted) return;
 				const bufferForPreview = await prepareNoiseReducedPreviewAudio(
 					decoded,
@@ -446,7 +468,7 @@
 				node.port.postMessage(
 					{
 						type: 'append-source',
-						startFrame: 0,
+						startFrame: Math.round(startSeconds * prepared.sampleRate),
 						leftChannel: prepared.leftChannel.buffer,
 						rightChannel: prepared.rightChannel.buffer,
 						frameCount: prepared.frameCount,

@@ -89,7 +89,7 @@ export const checkMixCommand = defineEditorCommand({
 	label: m.video_editor_mixer_check_mix,
 	scope: 'timeline',
 	description:
-		'Measure the rendered sequence mix (LUFS, true peak, clipping, jumps, silent channels, speech vs music) against social (-14 LUFS) or broadcast (-23 LUFS) targets and return fix commands. Read-only.',
+		'Measure the finished mix (LUFS, true peak, clipping, jumps, silent channels, speech vs music, room noise in pauses) against social (-14 LUFS) or broadcast (-23 LUFS). Returns the commands that fix it, and next_step says what to do or that nothing is needed. Read-only.',
 	keywords: [
 		'mix',
 		'loudness',
@@ -172,6 +172,7 @@ export async function applyMixFixCommandsAtomic(
 				failedReason = step.kind;
 				return false;
 			}
+			await cmd.prepare?.(step.args);
 			const result = await cmd.run({ source: 'menu' }, step.args);
 			if (!result.ok) {
 				failedReason = result.message || step.kind;

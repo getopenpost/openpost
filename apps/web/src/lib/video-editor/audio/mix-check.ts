@@ -17,6 +17,7 @@ import {
 	type MixEntry
 } from '../media/render-plan';
 import type { Project, TimelineItem, TimelineTrack } from '../project/types';
+import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import {
 	getSourceTranscript,
 	sourceTranscriptMatchesMedia,
@@ -24,8 +25,13 @@ import {
 } from '../workspace-fs/source-transcripts';
 import { MIX_CHANNELS, MIX_SAMPLE_RATE, mixAudioWindows } from './bounded-audio-mixer';
 import { LoudnessMeter } from './loudness';
+import { RoomMeter } from './room-meter';
 import { MIXER_MAX_DB, MIXER_MIN_DB, mixerDbToGain, mixerGainToDb } from './mixer-utils';
-import { ENHANCE_VOICE_DEFAULT_STRENGTH, enhanceVoicePatch } from './voice-enhance';
+import {
+	ENHANCE_VOICE_DEFAULT_STRENGTH,
+	enhanceVoicePatch,
+	voiceStageSettings
+} from './voice-enhance';
 
 export type MixTargetPreset = 'social' | 'broadcast';
 
@@ -63,6 +69,7 @@ export type MixIssue =
 	| { kind: 'silent_channel'; channel: 'left' | 'right' }
 	| { kind: 'both_silent' }
 	| { kind: 'sudden_jumps'; count: number; thresholdLu: number }
+	| { kind: 'room_noise'; belowVoiceDb: number; recommendedDb: number }
 	| {
 			kind: 'music_too_loud';
 			musicLufs: number;
@@ -81,7 +88,7 @@ export type MixFixCommand =
 	  }
 	| {
 			kind: 'audio.enhanceVoice';
-			args: { itemIds: string[]; enabled: boolean };
+			args: { scope?: 'timeline'; itemIds?: string[]; enabled: boolean };
 			reason: string;
 	  };
 
@@ -105,9 +112,13 @@ export interface MixCheckResult {
 	sudden_jumps: MixLoudnessJump[];
 	silent_channels: Array<'left' | 'right'>;
 	speech_vs_music: SpeechVsMusicMeasure;
+	/** How far the pauses lie under the voice, where only a voice plays. */
+	room_noise_db_below_voice: number | null;
 	issues: string[];
 	issue_details: MixIssue[];
 	commands: MixFixCommand[];
+	/** What to do now, also when that is nothing. */
+	next_step: string;
 	measured: string[];
 	unmeasured: string[];
 }
@@ -139,6 +150,8 @@ const RECOMMENDED_SPEECH_MARGIN_DB = 12;
 const MIN_SPEECH_MARGIN_DB = 8;
 const MAX_SPEECH_MARGIN_DB = 24;
 const TARGET_TOLERANCE_LU = 1.0;
+/** Room noise closer to the voice than this is plainly heard in the pauses. */
+const MIN_ROOM_BELOW_VOICE_DB = 33;
 
 const SPEECH_NAME_RE = /\b(voice|speech|dialog|dialogue|narrat|mic|host|vocal|interview|talk)\b/i;
 const MUSIC_NAME_RE = /\b(music|bgm|bed|song|beat|score|soundtrack|theme|instrumental|ost)\b/i;
@@ -201,6 +214,8 @@ export interface ClassifiedEntries {
 	music: MixEntry[];
 	speechItemIds: string[];
 	musicTrackIds: string[];
+	/** Every speech clip has a transcript, so `scope: "timeline"` finds them all. */
+	allTranscribed: boolean;
 	hasUnclassifiedOverlap: boolean;
 }
 
@@ -346,7 +361,15 @@ export async function classifySpeechAndMusic(
 		}
 	}
 
-	return { speech, music, speechItemIds, musicTrackIds, hasUnclassifiedOverlap };
+	return {
+		speech,
+		music,
+		speechItemIds,
+		musicTrackIds,
+		allTranscribed:
+			speech.length > 0 && speech.every((entry) => transcriptCache.get(entry.mediaId)),
+		hasUnclassifiedOverlap
+	};
 }
 
 /**
@@ -508,6 +531,7 @@ interface RawMixMeasurement {
 	clippingEvents: MixClippingEvent[];
 	suddenJumps: MixLoudnessJump[];
 	silentChannels: Array<'left' | 'right'>;
+	roomBelowVoiceDb: number | null;
 }
 
 async function measureProjectRange(
@@ -548,11 +572,13 @@ async function measureProjectRange(
 			maxOverPeak: 0,
 			clippingEvents: [],
 			suddenJumps: [],
-			silentChannels: ['left', 'right']
+			silentChannels: ['left', 'right'],
+			roomBelowVoiceDb: null
 		};
 	}
 
 	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS, { truePeak: true });
+	const room = new RoomMeter(MIX_SAMPLE_RATE);
 	let clippingCount = 0;
 	let maxOverPeak = 0;
 	const clippingEvents: MixClippingEvent[] = [];
@@ -575,6 +601,7 @@ async function measureProjectRange(
 		}
 	})) {
 		meter.push(samples);
+		room.push(samples);
 		const left = samples[0]!;
 		const right = samples[1] ?? left;
 		for (let i = 0; i < left.length; i++) {
@@ -613,12 +640,17 @@ async function measureProjectRange(
 		maxOverPeak,
 		clippingEvents,
 		suddenJumps,
-		silentChannels
+		silentChannels,
+		roomBelowVoiceDb: room.belowVoiceDb()
 	};
 }
 
 /** Apply non-master fix commands to a shallow clone of `project` so master volume is computed from the post-fix mix. */
-function simulatePreMasterFixes(project: Project, commands: readonly MixFixCommand[]): Project {
+function simulatePreMasterFixes(
+	project: Project,
+	commands: readonly MixFixCommand[],
+	voiceIds: readonly string[]
+): Project {
 	const timeline = project.timeline;
 	if (!timeline) return project;
 	let tracks = timeline.tracks.map((track) => ({ ...track }));
@@ -648,10 +680,16 @@ function simulatePreMasterFixes(project: Project, commands: readonly MixFixComma
 				track.id === cmd.args.trackId ? { ...track, volume: gain } : track
 			);
 		} else if (cmd.kind === 'audio.enhanceVoice' && cmd.args.enabled) {
-			const idSet = new Set(cmd.args.itemIds);
+			const idSet = new Set(cmd.args.itemIds ?? voiceIds);
 			items = items.map((item) =>
 				idSet.has(item.id)
-					? { ...item, ...enhanceVoicePatch(item, ENHANCE_VOICE_DEFAULT_STRENGTH) }
+					? {
+							...item,
+							...enhanceVoicePatch(
+								item,
+								item.audioEnhanceVoice?.strength ?? ENHANCE_VOICE_DEFAULT_STRENGTH
+							)
+						}
 					: item
 			);
 		}
@@ -683,9 +721,37 @@ export function formatMixIssueEnglish(issue: MixIssue): string {
 			return 'Both stereo channels are silent in the checked range.';
 		case 'sudden_jumps':
 			return `${issue.count} sudden loudness jump(s) of ${issue.thresholdLu} LU or more.`;
+		case 'room_noise':
+			return `Room noise in the pauses is ${issue.belowVoiceDb} dB below the voice; aim for ${issue.recommendedDb} dB or more.`;
 		case 'music_too_loud':
 			return `Music (${issue.musicLufs} LUFS) is only ${issue.differenceDb} dB below speech (${issue.speechLufs} LUFS); aim for ${issue.recommendedMarginDb} dB.`;
 	}
+}
+
+function nextStep(check: {
+	commands: readonly MixFixCommand[];
+	withinTarget: boolean;
+	issues: readonly MixIssue[];
+	expectedLufs: number | null;
+	speechFound: boolean;
+}): string {
+	if (check.commands.length > 0) {
+		const level =
+			check.expectedLufs === null
+				? ''
+				: `, which brings the mix to about ${round(check.expectedLufs, 1)} LUFS`;
+		return `Send commands in one video_edit${level}.`;
+	}
+	const has = (kind: MixIssue['kind']) => check.issues.some((issue) => issue.kind === kind);
+	if (has('silent_channel') || has('both_silent'))
+		return 'No command fixes a silent channel: look at the sound of the clips themselves.';
+	if (has('loudness_below'))
+		return check.speechFound
+			? 'Its loudest moments leave no room for more volume. Lower those clips, or keep the level: the voice itself is fine.'
+			: 'Its loudest moments leave no room for more volume. If someone speaks here, run speech.transcribe, then check again.';
+	if (has('sudden_jumps'))
+		return 'The level is right. Look at sudden_jumps: change the volume of a clip there only if the jump is not meant.';
+	return check.withinTarget ? 'Nothing to do: this mix is ready.' : 'Look at issues.';
 }
 
 /** Measure the rendered audio mix of an entire sequence or frame range without modifying project state. */
@@ -739,9 +805,11 @@ export async function checkSequenceMix(
 				overlap_seconds: 0,
 				recommended_margin_db: RECOMMENDED_SPEECH_MARGIN_DB
 			},
+			room_noise_db_below_voice: null,
 			issues: ['No audible audio clips in the checked range.'],
 			issue_details: [{ kind: 'both_silent' }],
 			commands: [],
+			next_step: 'Nothing plays here. Check for muted tracks, disabled clips or a wrong range.',
 			measured: ['range_audio_presence'],
 			unmeasured: [
 				'integrated_lufs (no audio in range)',
@@ -759,7 +827,8 @@ export async function checkSequenceMix(
 		maxOverPeak,
 		clippingEvents,
 		suddenJumps,
-		silentChannels
+		silentChannels,
+		roomBelowVoiceDb
 	} = initial;
 
 	const peakClipping = truePeakDb !== null && truePeakDb > -0.1;
@@ -830,6 +899,13 @@ export async function checkSequenceMix(
 	} else {
 		unmeasured.push('speech_vs_music (no simultaneous speech and music tracks detected)');
 	}
+
+	// With anything else playing, the quiet moments say nothing about the room.
+	const roomNoiseDb =
+		roomBelowVoiceDb !== null && classified.speech.length === entries.length
+			? round(roomBelowVoiceDb, 1)
+			: null;
+	if (roomNoiseDb !== null) measured.push('room_noise');
 
 	const issueDetails: MixIssue[] = [];
 	const preMasterCommands: MixFixCommand[] = [];
@@ -925,33 +1001,51 @@ export async function checkSequenceMix(
 		}
 	}
 
-	// Fix 2 (speech-only enhanceVoice when peaks or master ceiling block reaching target).
-	if (integratedLufs !== null && lufsDelta !== null && classified.speechItemIds.length > 0) {
+	// Fix 2: Enhance voice, where only it can reach the target or quieten the room.
+	const voiceItems = classified.speechItemIds.flatMap((id) => {
+		const item = items.find((candidate) => candidate.id === id);
+		return item ? [item] : [];
+	});
+	const locked = (item: TimelineItem) => isTrackEffectivelyLocked(item.trackId, tracks);
+	const enhanceable = voiceItems.filter((item) => !voiceStageSettings(item) && !locked(item));
+	const noisyRoom = roomNoiseDb !== null && roomNoiseDb < MIN_ROOM_BELOW_VOICE_DB;
+	if (enhanceable.length > 0) {
 		const effectivePeakDb =
 			maxOverPeak > 1 ? Math.max(truePeakDb ?? 0, gainToDb(maxOverPeak)) : (truePeakDb ?? -90);
-		const maxSafeBoostDb = maxTruePeakDb - effectivePeakDb;
-		const masterHeadroomDb = MIXER_MAX_DB - currentMasterDb;
-		const needsSpeechNormalization =
+		const boostDb = Math.min(maxTruePeakDb - effectivePeakDb, MIXER_MAX_DB - currentMasterDb);
+		const tooQuiet =
+			lufsDelta !== null &&
 			lufsDelta > TARGET_TOLERANCE_LU &&
-			(lufsDelta > maxSafeBoostDb + 1.5 || lufsDelta > masterHeadroomDb + 0.5);
-		if (needsSpeechNormalization) {
-			const unenhancedSpeech = classified.speechItemIds.filter((id) => {
-				const item = items.find((candidate) => candidate.id === id);
-				return item && (item.audioEnhanceVoice?.strength ?? 0) <= 0;
+			lufsDelta > boostDb + TARGET_TOLERANCE_LU;
+		if (noisyRoom) {
+			issueDetails.push({
+				kind: 'room_noise',
+				belowVoiceDb: roomNoiseDb,
+				recommendedDb: MIN_ROOM_BELOW_VOICE_DB
 			});
-			if (unenhancedSpeech.length > 0) {
-				preMasterCommands.push({
-					kind: 'audio.enhanceVoice',
-					args: { itemIds: unenhancedSpeech, enabled: true },
-					reason: `Enable Enhance voice on speech clips so the mix can reach ${targetLufs} LUFS cleanly`
-				});
-			}
+		}
+		if (tooQuiet || noisyRoom) {
+			const everyVoice = classified.allTranscribed && !voiceItems.some(locked);
+			preMasterCommands.push({
+				kind: 'audio.enhanceVoice',
+				args: {
+					...(everyVoice
+						? { scope: 'timeline' as const }
+						: { itemIds: enhanceable.map((item) => item.id) }),
+					enabled: true
+				},
+				reason: noisyRoom
+					? 'Lower the room noise and bring the voice to an even level'
+					: `Bring the voice to an even level, so the mix can reach ${targetLufs} LUFS without clipping`
+			});
 		}
 	}
 
 	// Re-measure after simulating pre-master fixes so masterVolume reflects the changed mix.
 	const preMasterProject =
-		preMasterCommands.length > 0 ? simulatePreMasterFixes(project, preMasterCommands) : project;
+		preMasterCommands.length > 0
+			? simulatePreMasterFixes(project, preMasterCommands, classified.speechItemIds)
+			: project;
 	let postFix =
 		preMasterCommands.length > 0
 			? await measureProjectRange(preMasterProject, startSeconds, endSeconds, options.signal)
@@ -988,6 +1082,7 @@ export async function checkSequenceMix(
 	const postTruePeak = postFix.truePeakDb;
 	const postMaxOver = postFix.maxOverPeak;
 	const postDelta = postLufs === null ? null : round(targetLufs - postLufs, 1);
+	let expectedLufs = postLufs;
 
 	if (postLufs !== null && postDelta !== null) {
 		const effectivePeakDb =
@@ -1036,7 +1131,7 @@ export async function checkSequenceMix(
 					};
 					commands.push(trackCmd);
 					const afterTrack = await measureProjectRange(
-						simulatePreMasterFixes(project, commands),
+						simulatePreMasterFixes(project, commands, classified.speechItemIds),
 						startSeconds,
 						endSeconds,
 						options.signal
@@ -1052,6 +1147,7 @@ export async function checkSequenceMix(
 							Math.max(MIXER_MIN_DB, Math.min(MIXER_MAX_DB, currentMasterDb + safeRemaining)),
 							1
 						);
+						expectedLufs = afterTrack.integratedLufs + (nextMaster - currentMasterDb);
 						if (Math.abs(nextMaster - currentMasterDb) >= 0.5) {
 							commands.push({
 								kind: 'audio.masterVolume',
@@ -1075,6 +1171,7 @@ export async function checkSequenceMix(
 			(Math.abs(desiredDeltaDb) >= 0.5 || referenceMasterDb !== currentMasterDb) &&
 			Math.abs(targetMasterDb - currentMasterDb) >= 0.5
 		) {
+			expectedLufs = postLufs + (targetMasterDb - referenceMasterDb);
 			commands.push({
 				kind: 'audio.masterVolume',
 				args: { volumeDb: targetMasterDb },
@@ -1116,9 +1213,17 @@ export async function checkSequenceMix(
 		sudden_jumps: suddenJumps,
 		silent_channels: silentChannels,
 		speech_vs_music: speechVsMusic,
+		room_noise_db_below_voice: roomNoiseDb,
 		issues,
 		issue_details: issueDetails,
 		commands,
+		next_step: nextStep({
+			commands,
+			withinTarget,
+			issues: issueDetails,
+			expectedLufs,
+			speechFound: classified.speech.length > 0
+		}),
 		measured,
 		unmeasured
 	};

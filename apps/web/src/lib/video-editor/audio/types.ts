@@ -121,4 +121,9 @@ export interface AudioLoudnessSettings {
 export interface AudioEnhanceVoiceSettings {
 	/** 0 to 1. */
 	strength: number;
+	/**
+	 * 2 for the chain that listens to the recording. Clips saved before it keep the sound they had
+	 * until someone turns Enhance voice on again.
+	 */
+	version?: 2;
 }

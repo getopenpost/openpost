@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { commitsInRange, releaseCommitsMissingFragments } from "./changelog-coverage.mjs";
@@ -536,18 +537,40 @@ async function ship() {
     }
     phase(`Running local release checks since ${publishedTag}`);
     // Release notes only read CHANGELOG.md, docs/changes/, and GitHub releases,
-    // so validate them concurrently with local checks before pushing.
-    const releaseNotesPromise = runBufferedAsync(["bun", "scripts/release-notes.mjs", tag]);
+    // so validate them concurrently with local checks before pushing. Redirect
+    // stderr to a temp file (no open pipes) so synchronous local checks never
+    // risk pipe-buffer deadlock, and preserve warnings even on exit 0.
+    const releaseNotesStderrPath = path.join(
+      os.tmpdir(),
+      `openpost-release-notes-${process.pid}-${Date.now()}.stderr`,
+    );
+    const releaseNotesChild = Bun.spawn(["bun", "scripts/release-notes.mjs", tag], {
+      cwd: root,
+      env: { ...process.env, GH_REPO: repository },
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: Bun.file(releaseNotesStderrPath),
+    });
     try {
       await runLocalReleaseChecks(publishedTag);
+      const releaseNotesExitCode = await releaseNotesChild.exited;
+      const releaseNotesStderr = readFileSync(releaseNotesStderrPath, "utf8");
+      if (releaseNotesStderr.length > 0) process.stderr.write(releaseNotesStderr);
+      if (releaseNotesExitCode !== 0) {
+        throw new Error(`release-notes exited with ${releaseNotesExitCode}`);
+      }
     } catch (error) {
-      releaseNotesPromise.catch(() => {});
+      if (releaseNotesChild.exitCode === null) {
+        try {
+          releaseNotesChild.kill();
+          await releaseNotesChild.exited;
+        } catch {
+          // Process may have exited between checking exitCode and kill().
+        }
+      }
       throw error;
-    }
-    const releaseNotes = await releaseNotesPromise;
-    if (releaseNotes.exitCode !== 0) {
-      if (releaseNotes.stderr.length > 0) process.stderr.write(releaseNotes.stderr);
-      throw new Error(`release-notes exited with ${releaseNotes.exitCode}`);
+    } finally {
+      rmSync(releaseNotesStderrPath, { force: true });
     }
 
     if (ahead > 0) {

@@ -17,9 +17,15 @@ retry_delay_seconds="${OPENPOST_RELEASE_ASSET_RETRY_DELAY_SECONDS:-3}"
   exit 2
 }
 
-upload_timeout_seconds="${OPENPOST_RELEASE_ASSET_UPLOAD_TIMEOUT_SECONDS:-600}"
+upload_timeout_seconds="${OPENPOST_RELEASE_ASSET_UPLOAD_TIMEOUT_SECONDS:-360}"
 [[ "$upload_timeout_seconds" =~ ^[1-9][0-9]*$ ]] || {
   echo "OPENPOST_RELEASE_ASSET_UPLOAD_TIMEOUT_SECONDS must be a positive integer." >&2
+  exit 2
+}
+
+total_budget_seconds="${OPENPOST_RELEASE_ASSET_TOTAL_BUDGET_SECONDS:-760}"
+[[ "$total_budget_seconds" =~ ^[1-9][0-9]*$ ]] || {
+  echo "OPENPOST_RELEASE_ASSET_TOTAL_BUDGET_SECONDS must be a positive integer." >&2
   exit 2
 }
 
@@ -29,17 +35,23 @@ upload_concurrency="${OPENPOST_RELEASE_ASSET_CONCURRENCY:-4}"
   exit 2
 }
 
-speed_limit_bytes="${OPENPOST_RELEASE_ASSET_SPEED_LIMIT_BYTES:-3145728}"
+speed_limit_bytes="${OPENPOST_RELEASE_ASSET_SPEED_LIMIT_BYTES:-8388608}"
 [[ "$speed_limit_bytes" =~ ^[0-9]+$ ]] || {
   echo "OPENPOST_RELEASE_ASSET_SPEED_LIMIT_BYTES must be a non-negative integer." >&2
   exit 2
 }
 
-speed_time_seconds="${OPENPOST_RELEASE_ASSET_SPEED_TIME_SECONDS:-20}"
+speed_time_explicit=0
+if [[ -n "${OPENPOST_RELEASE_ASSET_SPEED_TIME_SECONDS:-}" ]]; then
+  speed_time_explicit=1
+fi
+speed_time_seconds="${OPENPOST_RELEASE_ASSET_SPEED_TIME_SECONDS:-30}"
 [[ "$speed_time_seconds" =~ ^[1-9][0-9]*$ ]] || {
   echo "OPENPOST_RELEASE_ASSET_SPEED_TIME_SECONDS must be a positive integer." >&2
   exit 2
 }
+
+max_attempts=4
 
 for asset in "$@"; do
   if [[ ! -f "$asset" || ! -r "$asset" ]]; then
@@ -53,8 +65,15 @@ for asset in "$@"; do
   fi
 done
 
+umask 077
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/openpost-release-upload.XXXXXX")"
 trap 'rm -rf "$work_dir"' EXIT
+
+curl_cfg="${work_dir}/curl.cfg"
+escaped_token="${GH_TOKEN//\\/\\\\}"
+escaped_token="${escaped_token//\"/\\\"}"
+printf 'header = "Authorization: Bearer %s"\n' "$escaped_token" > "$curl_cfg"
+chmod 0600 "$curl_cfg"
 
 expected_prefix=$'true\tfalse\t'"$GITHUB_REF_NAME"$'\t'
 release_id=""
@@ -139,51 +158,79 @@ clobber_existing_assets() {
   rm -f "$ids_file"
 }
 
+# Retry ladder (4 attempts, strictly bounded by total_budget_seconds=760s so
+# worst-case upload + backoff fits inside build-binaries' 15-minute job timeout):
+# - Attempt 1: 8 MiB/s floor over 30s, max_time=170s (> 600 MiB / 8 MiB/s + 90s).
+# - Attempt 2: 5 MiB/s floor over 40s, max_time=215s (> 600 MiB / 5 MiB/s + 90s).
+# - Attempts 3-4: speed-limit disabled, max_time=360s (capped by remaining
+#   budget) so sustained global slowdowns and >40s HTTP 201 finalization pauses
+#   complete cleanly without aborting.
 attempt_max_time_for() {
   local attempt="$1"
+  local remaining="$2"
   local cap="$upload_timeout_seconds"
-  if [[ "$attempt" -le 2 && "$cap" -gt 240 ]]; then
-    cap=240
-  elif [[ "$attempt" -eq 3 && "$cap" -gt 420 ]]; then
-    cap=420
+  if [[ "$attempt" -eq 1 && "$cap" -gt 170 ]]; then
+    cap=170
+  elif [[ "$attempt" -eq 2 && "$cap" -gt 215 ]]; then
+    cap=215
+  fi
+  if [[ "$cap" -gt "$remaining" ]]; then
+    cap="$remaining"
   fi
   printf '%s' "$cap"
 }
 
 attempt_speed_limit_for() {
   local attempt="$1"
-  if [[ "$speed_limit_bytes" -eq 0 ]]; then
+  if [[ "$speed_limit_bytes" -eq 0 || "$attempt" -ge 3 ]]; then
     printf '0'
     return
   fi
   local limit="$speed_limit_bytes"
   if [[ "$attempt" -eq 2 ]]; then
-    limit=$((speed_limit_bytes / 2))
-  elif [[ "$attempt" -eq 3 ]]; then
-    limit=$((speed_limit_bytes / 4))
-  elif [[ "$attempt" -ge 4 ]]; then
-    # Relax throughput floor on late attempts so a genuine global slowdown on
-    # uploads.github.com still completes while dead sockets still abort.
-    limit=$((speed_limit_bytes / 48))
-    if [[ "$limit" -gt 65536 ]]; then
-      limit=65536
+    limit=$((speed_limit_bytes * 5 / 8))
+    if [[ "$limit" -lt 1 ]]; then
+      limit=1
     fi
-  fi
-  if [[ "$limit" -lt 1 ]]; then
-    limit=1
   fi
   printf '%s' "$limit"
 }
 
+attempt_speed_time_for() {
+  local attempt="$1"
+  if [[ "$attempt" -eq 2 && "$speed_time_explicit" -eq 0 ]]; then
+    printf '%s' "$((speed_time_seconds + 10))"
+    return
+  fi
+  printf '%s' "$speed_time_seconds"
+}
+
 upload_single_asset() {
   local file="$1"
-  local asset_name file_size encoded_name upload_url attempt
+  local asset_name file_size encoded_name upload_url attempt asset_started
   asset_name="$(basename -- "$file")"
   file_size="$(wc -c < "$file" | tr -d '[:space:]')"
   encoded_name="$(jq -rn --arg v "$asset_name" '$v | @uri')"
   upload_url="${upload_base}?name=${encoded_name}"
+  asset_started="$(date +%s)"
 
-  for attempt in $(seq 1 5); do
+  for attempt in $(seq 1 "$max_attempts"); do
+    local now elapsed remaining min_attempt_budget
+    now="$(date +%s)"
+    elapsed=$((now - asset_started))
+    remaining=$((total_budget_seconds - elapsed))
+    min_attempt_budget=60
+    if [[ "$upload_timeout_seconds" -lt "$min_attempt_budget" ]]; then
+      min_attempt_budget=1
+    fi
+    if [[ "$attempt" -gt 1 && "$remaining" -lt "$min_attempt_budget" ]]; then
+      echo "Release asset upload exhausted ${total_budget_seconds}s budget after ${elapsed}s before attempt ${attempt}/${max_attempts}: ${asset_name}" >&2
+      return 1
+    fi
+    if [[ "$remaining" -lt 1 ]]; then
+      remaining=1
+    fi
+
     local assets_file response_file err_file
     response_file="$(mktemp "${work_dir}/resp.XXXXXX")"
     err_file="$(mktemp "${work_dir}/err.XXXXXX")"
@@ -193,10 +240,10 @@ upload_single_asset() {
     else
       assets_file="$(mktemp "${work_dir}/assets.XXXXXX")"
       if ! gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets?per_page=100" > "$assets_file" 2>"$err_file"; then
-        echo "Failed to list release assets before retrying ${asset_name} (attempt ${attempt}/5): $(cat "$err_file")" >&2
+        echo "Failed to list release assets before retrying ${asset_name} (attempt ${attempt}/${max_attempts}): $(cat "$err_file")" >&2
         rm -f "$assets_file" "$response_file" "$err_file"
-        if [[ "$attempt" -eq 5 ]]; then
-          echo "Release asset upload failed after 5 attempts: ${asset_name}" >&2
+        if [[ "$attempt" -eq "$max_attempts" ]]; then
+          echo "Release asset upload failed after ${max_attempts} attempts: ${asset_name}" >&2
           return 1
         fi
         sleep $((attempt * retry_delay_seconds))
@@ -205,11 +252,11 @@ upload_single_asset() {
     fi
 
     if ! clobber_existing_assets "$asset_name" "$assets_file"; then
-      echo "Failed to remove existing release asset ${asset_name} (attempt ${attempt}/5)." >&2
+      echo "Failed to remove existing release asset ${asset_name} (attempt ${attempt}/${max_attempts})." >&2
       [[ "$attempt" -gt 1 ]] && rm -f "$assets_file"
       rm -f "$response_file" "$err_file"
-      if [[ "$attempt" -eq 5 ]]; then
-        echo "Release asset upload failed after 5 attempts: ${asset_name}" >&2
+      if [[ "$attempt" -eq "$max_attempts" ]]; then
+        echo "Release asset upload failed after ${max_attempts} attempts: ${asset_name}" >&2
         return 1
       fi
       sleep $((attempt * retry_delay_seconds))
@@ -217,23 +264,26 @@ upload_single_asset() {
     fi
     [[ "$attempt" -gt 1 ]] && rm -f "$assets_file"
 
-    local max_time speed_limit
-    max_time="$(attempt_max_time_for "$attempt")"
+    local max_time speed_limit speed_time
+    max_time="$(attempt_max_time_for "$attempt" "$remaining")"
     speed_limit="$(attempt_speed_limit_for "$attempt")"
+    speed_time="$(attempt_speed_time_for "$attempt")"
 
-    # Use HTTP/1.1 streaming (-T) with adaptive low-speed abort: Go/HTTP2
-    # uploads to uploads.github.com occasionally stall onto ~1-2 MB/s paths for
-    # 5-7 minutes without erroring, whereas reconnecting over HTTP/1.1 restores
-    # 20-35 MB/s immediately.
+    # Use HTTP/1.1 streaming (-T) with adaptive low-speed abort on early
+    # attempts and an unfloored fallback on late attempts: Go/HTTP2 uploads to
+    # uploads.github.com occasionally stall onto ~1-2 MB/s paths for 5-7
+    # minutes without erroring, whereas reconnecting over HTTP/1.1 restores
+    # 15-35 MB/s immediately.
     local curl_args=(
       --http1.1
+      --globoff
       --silent
       --show-error
       --connect-timeout 15
       --max-time "$max_time"
+      -K "$curl_cfg"
       -X POST
       -H "Accept: application/vnd.github+json"
-      -H "Authorization: Bearer ${GH_TOKEN}"
       -H "X-GitHub-Api-Version: 2022-11-28"
       -H "Content-Type: application/octet-stream"
       -H "Expect:"
@@ -242,7 +292,7 @@ upload_single_asset() {
       --write-out '%{http_code}\t%{size_upload}\t%{speed_upload}\t%{time_total}'
     )
     if [[ "$speed_limit" -gt 0 ]]; then
-      curl_args+=(--speed-limit "$speed_limit" --speed-time "$speed_time_seconds")
+      curl_args+=(--speed-limit "$speed_limit" --speed-time "$speed_time")
     fi
 
     local curl_status=0
@@ -258,30 +308,40 @@ upload_single_asset() {
           "$response_file" >/dev/null 2>&1; then
         local speed_mb
         speed_mb="$(awk -v bps="${speed_bps:-0}" 'BEGIN { printf "%.1f", bps / 1048576 }')"
-        echo "Uploaded ${asset_name} (${file_size} bytes in ${elapsed_s}s, ${speed_mb} MiB/s, attempt ${attempt}/5)."
+        echo "Uploaded ${asset_name} (${file_size} bytes in ${elapsed_s}s, ${speed_mb} MiB/s, attempt ${attempt}/${max_attempts})."
         rm -f "$response_file" "$err_file"
         return 0
       fi
-      echo "Release asset upload returned unexpected response for ${asset_name} (HTTP ${http_code:-unknown}, attempt ${attempt}/5): $(head -c 500 "$response_file")" >&2
+      echo "Release asset upload returned unexpected response for ${asset_name} (HTTP ${http_code:-unknown}, attempt ${attempt}/${max_attempts}): $(head -c 500 "$response_file")" >&2
     else
       local err_text
       err_text="$(tr '\n' ' ' < "$err_file")"
       if [[ "$curl_status" -eq 28 ]]; then
-        echo "Release asset upload timed out or stalled for ${asset_name} (attempt ${attempt}/5, max=${max_time}s, min_speed=${speed_limit}B/s/${speed_time_seconds}s): ${err_text}" >&2
+        echo "Release asset upload timed out or stalled for ${asset_name} (attempt ${attempt}/${max_attempts}, max=${max_time}s, min_speed=${speed_limit}B/s/${speed_time}s): ${err_text}" >&2
       else
-        echo "Release asset upload failed for ${asset_name} (curl exit ${curl_status}, attempt ${attempt}/5): ${err_text}" >&2
+        echo "Release asset upload failed for ${asset_name} (curl exit ${curl_status}, attempt ${attempt}/${max_attempts}): ${err_text}" >&2
       fi
     fi
 
     rm -f "$response_file" "$err_file"
 
-    if [[ "$attempt" -eq 5 ]]; then
-      echo "Release asset upload failed after 5 attempts: ${asset_name}" >&2
+    if [[ "$attempt" -eq "$max_attempts" ]]; then
+      echo "Release asset upload failed after ${max_attempts} attempts: ${asset_name}" >&2
       return 1
     fi
 
-    echo "Retrying release asset upload for ${asset_name} (${attempt}/5)." >&2
-    sleep $((attempt * retry_delay_seconds))
+    local backoff_seconds now_after elapsed_after remaining_after
+    backoff_seconds=$((attempt * retry_delay_seconds))
+    now_after="$(date +%s)"
+    elapsed_after=$((now_after - asset_started))
+    remaining_after=$((total_budget_seconds - elapsed_after - backoff_seconds))
+    if [[ "$remaining_after" -lt "$min_attempt_budget" ]]; then
+      echo "Release asset upload exhausted ${total_budget_seconds}s budget after ${elapsed_after}s (attempt ${attempt}/${max_attempts}): ${asset_name}" >&2
+      return 1
+    fi
+
+    echo "Retrying release asset upload for ${asset_name} (${attempt}/${max_attempts})." >&2
+    sleep "$backoff_seconds"
   done
 }
 

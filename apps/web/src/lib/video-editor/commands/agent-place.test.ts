@@ -1036,7 +1036,7 @@ describe('timeline_inspect scaling', () => {
 			id: crypto.randomUUID(),
 			operation: 'timeline_inspect',
 			status: 'running',
-			arguments: { project_id: editorSession.project!.id, compact: true }
+			arguments: { project_id: editorSession.project!.id, compact: true, limit: 300 }
 		});
 		// SAFETY: compact timeline_inspect returns items as string[] per the MCP contract.
 		const compactItems = compact.items as string[];

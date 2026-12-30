@@ -81,4 +81,65 @@ describe('agentPreflightRecord', () => {
 			export_options: { quality: 'high' }
 		});
 	});
+
+	it('stays short on an edit with hundreds of cuts, and does not offer to move them all', () => {
+		const clips = Array.from({ length: 700 }, (_, index) => `clip-${index}`);
+		const result: PreflightExportResult = {
+			canExport: true,
+			pending: false,
+			exportPath: 'render',
+			predictedRenderPath: 'worker',
+			estimatedDurationSeconds: 1400,
+			checks: [],
+			estimatedFileSizeBytes: 8_000_000,
+			range: { startFrame: 0, endFrame: 42_000, frameCount: 42_000 },
+			plan: {
+				kind: 'render',
+				format: 'mp4',
+				parts: [],
+				audioPlan: {
+					mode: 'encode',
+					reasons: clips.map((id, index) => ({
+						code: 'edited-audio',
+						itemIds: [id],
+						frame: index * 60
+					}))
+				},
+				blockers: clips.map((id, index) => ({
+					code: 'keyframe',
+					itemIds: [id],
+					frame: index * 60,
+					fix: {
+						kind: 'snap-cut',
+						itemId: id,
+						edge: 'start',
+						previous: { sourceSeconds: index * 10, deltaFrames: -30, deltaSeconds: -1 }
+					}
+				})),
+				startFrame: 0,
+				endFrame: 42_000,
+				durationSeconds: 1400,
+				frameRate: 30,
+				rotation: 0,
+				subtitleMode: 'none',
+				reencodedSeconds: 1400,
+				estimatedBytes: 8_000_000
+			},
+			splice: {
+				totalFrames: 42_000,
+				keptFrames: 37_800,
+				keptShare: 0.9,
+				refusals: [{ code: 'source-h264-profile', itemIds: clips }]
+			}
+		};
+
+		const record = agentPreflightRecord(result);
+		expect(JSON.stringify(record).length).toBeLessThan(3000);
+		expect(record.blockers).toMatchObject([
+			{ code: 'keyframe', frame: 0, count: 700, item_count: 700 }
+		]);
+		expect(record.audio_reencoded_because).toMatchObject([{ code: 'edited-audio', count: 700 }]);
+		expect(record.fixes).toEqual([]);
+		expect(record.reencoded_seconds).toBeCloseTo(140);
+	});
 });

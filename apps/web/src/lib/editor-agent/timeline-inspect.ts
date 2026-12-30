@@ -22,7 +22,7 @@ import { EditorAgentOperationError } from './browser-relay';
 const MAX_FULL_LIMIT = 100;
 const MAX_COMPACT_LIMIT = 500;
 const DEFAULT_FULL_LIMIT = 25;
-const DEFAULT_COMPACT_LIMIT = 300;
+const DEFAULT_COMPACT_LIMIT = 240;
 
 const inspectArgsSchema = z.object({
 	compact: z.boolean().optional(),

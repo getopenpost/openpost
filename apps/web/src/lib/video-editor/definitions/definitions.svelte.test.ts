@@ -601,7 +601,7 @@ describe('transitions and effects made by hand', () => {
 		expect(again.results[0]!.compositionId).toBe(compositionId);
 		near(pixel(await exportedFrame(75), 32, 45), [0, 0, 255]);
 		expect(
-			timelineStore.items.find((item) => item.id.startsWith(String(itemIds[0])))
+			timelineStore.items.find((item) => item.id.startsWith(String((itemIds as string[])[0])))
 		).toMatchObject({
 			durationInFrames: 30
 		});

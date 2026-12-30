@@ -485,3 +485,50 @@ describe('exact text layout', () => {
 		expect(problems).toHaveLength(1);
 	});
 });
+
+describe('copied pages return layer ids', () => {
+	it('returns compact page id and layer name to id map from page.duplicate and design.copies', async () => {
+		const [first] = editor.document!.pages;
+		const dup = await run([
+			{ kind: 'page.duplicate', ref: 'dup', args: { page_ids: [first!.id] } },
+			{ kind: 'text.set', args: { layer_id: '$dup.pages[0].layers.Title', text: 'Duplicated' } }
+		]);
+		expect(dup.problems).toEqual([]);
+		const duplicatedPage = editor.document!.pages[1]!;
+		const dupTitle = duplicatedPage.layers.find((layer) => layer.name === 'Title')!;
+		const dupLocked = duplicatedPage.layers.find((layer) => layer.name === 'Locked')!;
+		expect(dup.results[0]).toMatchObject({
+			ids: [duplicatedPage.id],
+			pages: [
+				{
+					id: duplicatedPage.id,
+					layers: { Title: dupTitle.id, Locked: dupLocked.id }
+				}
+			]
+		});
+		expect(dupTitle.text?.text).toBe('Duplicated');
+
+		const copied = await run([
+			{
+				kind: 'design.copies',
+				ref: 'sq',
+				args: { formats: ['x-landscape'], page_ids: [first!.id], as: 'pages' }
+			},
+			{ kind: 'text.set', args: { layer_id: '$sq.pages[0].layers.Title', text: 'Resized' } }
+		]);
+		expect(copied.problems).toEqual([]);
+		const copiedPage = editor.document!.pages[1]!;
+		const copyTitle = copiedPage.layers.find((layer) => layer.name === 'Title')!;
+		const copyLocked = copiedPage.layers.find((layer) => layer.name === 'Locked')!;
+		expect(copied.results[0]).toMatchObject({
+			page_ids: [copiedPage.id],
+			pages: [
+				{
+					id: copiedPage.id,
+					layers: { Title: copyTitle.id, Locked: copyLocked.id }
+				}
+			]
+		});
+		expect(copyTitle.text?.text).toBe('Resized');
+	});
+});

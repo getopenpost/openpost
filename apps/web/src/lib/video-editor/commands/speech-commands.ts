@@ -52,6 +52,7 @@ import {
 	withNewJoins,
 	type SpeechCutResult
 } from '../transcript/speech-workflow.svelte';
+import { addPauses } from '../transcript/add-pauses';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
 
 const scopeShape = {
@@ -327,6 +328,72 @@ export const speechCommands = [
 		run: async (_ctx, args) => {
 			const found = await suggestions(args, args.sensitivity, true);
 			return cutResult(applySpeechCleanup(found.pause, args.keepSeconds));
+		}
+	}),
+	defineEditorCommand({
+		id: 'speech.addPauses',
+		label: m.video_editor_speech_add_pause,
+		scope: 'global',
+		description:
+			'Add pauses after a word (its number) or near atSeconds, never inside a word; times are from before the edit. The recording shows its own quiet moments with room sound, music plays on, graphics stay up and the rest moves later on all tracks. Add them after your cuts, since shortenPauses removes them.',
+		keywords: [
+			'pause',
+			'breathing room',
+			'slow down',
+			'wait',
+			'hold',
+			'insert time',
+			'insert gap',
+			'silence',
+			'pacing',
+			'ripple'
+		],
+		args: z.object({
+			pauses: z
+				.array(
+					z.object({
+						afterWord: z
+							.union([z.number().int().positive(), z.string().min(1)])
+							.optional()
+							.describe('Number of the word before the pause'),
+						atSeconds: z.number().nonnegative().optional().describe('Timeline seconds'),
+						seconds: z.number().min(0.1).max(30).describe('Length of the pause')
+					})
+				)
+				.min(1)
+				.max(500)
+				.optional()
+		}),
+		run: async (_ctx, args) => {
+			const result = await addPauses(
+				args.pauses?.map(({ afterWord, ...pause }) => ({
+					...pause,
+					...(afterWord !== undefined && { afterWord: String(afterWord) })
+				})) ?? [{ atSeconds: timelineStore.currentFrame / timelineStore.fps, seconds: 1 }]
+			);
+			if (!result.ok)
+				return commandFailure(
+					result.code,
+					result.message ?? m.video_editor_speech_nothing_to_pause()
+				);
+			const { fps } = timelineStore;
+			const added = result.pauses.reduce((sum, pause) => sum + pause.frames, 0) / fps;
+			return {
+				ok: true,
+				changed: true,
+				undoable: true,
+				tone: 'success',
+				notice: m.video_editor_speech_added({ duration: formatSpeechSeconds(added) }),
+				addedSeconds: added,
+				seconds: sequenceSeconds(),
+				pauses: result.pauses.map(({ frame, frames, carried, slowed, ...pause }) => ({
+					atSeconds: Math.round((frame / fps) * 100) / 100,
+					seconds: frames / fps,
+					...pause,
+					...(carried.length > 0 && { stayed_up: carried }),
+					...(slowed.length > 0 && { slowed })
+				}))
+			};
 		}
 	}),
 	cleanupKindCommand(

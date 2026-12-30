@@ -183,9 +183,9 @@
 			candidate.wordIds.forEach((id, index) => {
 				const last = candidate.wordIds.length - 1;
 				byWord.set(id, {
-					kind: candidate.kind,
+					kind: highlight,
 					edge:
-						candidate.kind !== 'repeat'
+						highlight !== 'repeat'
 							? null
 							: index === 0 && index === last
 								? 'both'

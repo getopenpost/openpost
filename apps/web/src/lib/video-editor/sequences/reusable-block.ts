@@ -164,7 +164,7 @@ export function resizeReusableBlock(itemId: string, seconds: number): boolean {
 				...item,
 				from,
 				durationInFrames: mapFrame(item.from + item.durationInFrames) - from,
-				...mapAnimationFrames(item, (frames) => frames.map(mapLocal))
+				...mapAnimationFrames(item, mapLocal)
 			};
 		});
 		copy.durationInFrames = duration;

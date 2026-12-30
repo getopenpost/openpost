@@ -31,6 +31,25 @@ encryption keys. To use your own database, keys or storage, run `bun dev backend
 without executing it. Keep credentials there and leave that file untracked.
 Register provider OAuth callbacks for the URL printed by the frontend.
 
+## Edit a video with an agent
+
+`bun run editor <folder>` opens the Video Editor from this checkout with that
+folder connected, so an agent can edit the footage in it. It starts `bun dev`
+if it is not running, creates a local account, and gives the folder read and
+write access in a browser profile of its own under `.devenv/state/editor/`.
+Opening the same folder again returns to the same project. Add `--headless` to
+work without a window.
+
+Call any MCP tool in the open editor from another terminal:
+
+```bash
+bun run editor call editor_context
+bun run editor call video_edit '{"actions": [{"kind": "timeline.check", "args": {}}]}'
+```
+
+The command prints the MCP address and the file that holds its token. Both work
+only on this computer.
+
 ## Prepare a single site
 
 From a fresh checkout, linked worktree or cloud agent, choose one command.

@@ -29,6 +29,7 @@
     "check:n8n": "bun scripts/tasks.mjs check n8n-package",
     "compile:tools": "bun scripts/aot-tool.mjs --warm",
     "dev": "bun scripts/tasks.mjs dev",
+    "editor": "bun scripts/local-editor.mjs",
     "doctor": "bun scripts/tasks.mjs doctor",
     "setup": "bun scripts/tasks.mjs setup",
     "format": "bun scripts/tasks.mjs format",

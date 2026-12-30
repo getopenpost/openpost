@@ -177,11 +177,21 @@ async function suggestions(
 const roundSeconds = (seconds: number) => Math.round(seconds * 10) / 10;
 
 /** What a choice still open looks like, for the replies of commands that leave it alone. */
-function openChoices(repeats: readonly SpeechCleanupCandidate[]) {
+function openChoices(
+	repeats: readonly SpeechCleanupCandidate[],
+	sounds: readonly SpeechCleanupCandidate[] = []
+) {
 	const open = repeats.filter((repeat) => !isSureCut(repeat)).length;
-	return open > 0
-		? { undecided: open, next_step: 'speech.suggestCleanup lists the repeats that need a choice.' }
-		: {};
+	const steps = [
+		open > 0 && 'speech.suggestCleanup lists the repeats that need a choice.',
+		sounds.length > 0 &&
+			'speech.suggestCleanup {kinds: ["sound"]} lists voice nobody could write down, often a false start; cut one with candidateIds.'
+	].filter((step) => step !== false);
+	return {
+		...(open > 0 && { undecided: open }),
+		...(sounds.length > 0 && { sounds_without_words: sounds.length }),
+		...(steps.length > 0 && { next_step: steps.join(' ') })
+	};
 }
 
 /** How many cuts of a kind need no choice, and the time they take. */
@@ -706,7 +716,10 @@ export const speechCommands = [
 			);
 			return {
 				...result,
-				...openChoices(open),
+				...openChoices(
+					open,
+					found.sound.filter((sound) => !picked.has(sound))
+				),
 				...(withPauses && longerPauses(pauseKeep, played))
 			};
 		}

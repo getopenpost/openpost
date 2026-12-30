@@ -41,6 +41,7 @@ import {
 	type StretchBounds
 } from './mix-check-cache';
 import { measureStretchesParallel, resolveEntriesRecordingLevelsParallel } from './mix-check-pool';
+import { freeIdleTranscriptionWorkers } from '../transcript/engine/lib/transcription-worker-pool';
 import { samplePosition } from './mix-sources';
 import { roomBelowVoiceDbFromBlocks } from './room-meter';
 import { MIXER_MAX_DB, MIXER_MIN_DB, mixerDbToGain, mixerGainToDb } from './mixer-utils';
@@ -871,6 +872,8 @@ export async function checkSequenceMix(
 	project: Project,
 	options: MixCheckOptions = {}
 ): Promise<MixCheckResult> {
+	// Measuring takes a worker per two cores. A speech model that only waits would sit beside them.
+	freeIdleTranscriptionWorkers();
 	const fps = project.metadata.fps;
 	const timeline = project.timeline;
 	const items = timeline?.items ?? [];

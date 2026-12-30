@@ -636,6 +636,8 @@ interface PendingTouch {
 }
 
 const DEFERRED_EXPORT_FLUSH_DELAY_MS = 80;
+/** Share of the RAM cap that may wait during an export before it is written out. */
+const EXPORT_FLUSH_SHARE = 0.25;
 const TOUCH_FLUSH_DELAY_MS = 250;
 
 export class RenderAheadPieceStore {
@@ -1347,9 +1349,9 @@ export class RenderAheadPieceStore {
 	}
 
 	/**
-	 * Defer OPFS disk flushes while an active export is writing its output file so cold exports
-	 * never contend with slow-disk fsyncs. Queued pieces remain immediately readable in RAM
-	 * (within the 64 MiB pending cap) and flush in one batched manifest update once export ends.
+	 * Collect pieces while an export is writing its output file, so that a short one never waits
+	 * for the disk. Queued pieces are readable in RAM at once. They are written in batches: when
+	 * the queue fills, and once the export ends.
 	 */
 	beginExportWriteBatch(): void {
 		this.exportBatchDepth += 1;
@@ -1392,7 +1394,7 @@ export class RenderAheadPieceStore {
 		};
 		this.pendingWriteBytes += approxBytes;
 		this.inFlightWrites.set(cacheKey, entry);
-		return new Promise<boolean>((resolve) => {
+		const saved = new Promise<boolean>((resolve) => {
 			this.deferredWrites.push({
 				scope,
 				projectId,
@@ -1406,6 +1408,10 @@ export class RenderAheadPieceStore {
 				resolve
 			});
 		});
+		// A long export makes far more than fits in RAM. Waiting for its end would drop the rest.
+		if (this.pendingWriteBytes >= this.maxPendingWriteBytes * EXPORT_FLUSH_SHARE)
+			this.enqueueDeferredFlush();
+		return saved;
 	}
 
 	private scheduleDeferredFlush(delayMs: number): void {

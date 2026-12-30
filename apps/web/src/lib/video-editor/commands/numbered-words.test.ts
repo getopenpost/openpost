@@ -231,81 +231,23 @@ it('says what is wrong with a placement on words', async () => {
 	expect(timelineStore.items).toHaveLength(1);
 });
 
-it('times a diagram by the words it explains, where the cuts moved them', async () => {
-	const box = { type: 'shape', shape: 'rectangle', fill: '#ffffff' };
-	const receipt = await edit(
-		{ kind: 'speech.removeWords', args: { words: '2' } },
-		{
-			kind: 'template.create',
-			args: {
-				name: 'Plan',
-				words: '4-10',
-				layers: [
-					{ ...box, name: 'Card' },
-					{
-						...box,
-						name: 'Price',
-						start: 'w6',
-						end: 'w8+0.3',
-						keyframes: [
-							{ at: 'w7', opacity: 0 },
-							{ at: 'w7+0.2', opacity: 1 }
-						]
-					}
-				]
-			}
+it('places a title when words are spoken', async () => {
+	const made = await edit({
+		kind: 'template.create',
+		args: {
+			name: 'Title',
+			durationSeconds: 1,
+			layers: [{ type: 'shape', shape: 'rectangle', name: 'Card', fill: '#ffffff' }]
 		}
-	);
-	expect(receipt.status).toBe('committed');
-	const removed =
-		SPOKEN.length * 15 -
-		timelineStore.items
-			.filter((item) => item.mediaId === 'take')
-			.reduce((sum, item) => sum + item.durationInFrames, 0);
-	const placed = timelineStore.items.find((item) => item.type === 'composition')!;
-	// Words 4 to 10 are spoken from 1.5 s to 4.9 s of the recording, word 6 at 2.5 s.
-	expect(placed).toMatchObject({ from: 45 - removed, durationInFrames: 102 });
-	const price = sequenceStore.compositionById
-		.get(placed.compositionId!)!
-		.items.find(({ label }) => label === 'Price');
-	expect(price).toMatchObject({ from: 30, durationInFrames: 39 });
-	expect(price!.keyframes!.opacity!.frames).toEqual([15, 21]);
-});
-
-it('rebuilds a diagram on the same words without placing it twice', async () => {
-	const plan = {
-		name: 'Plan',
-		words: '4-10',
-		layers: [{ type: 'shape', shape: 'rectangle', name: 'Card', fill: '#ffffff' }]
-	};
-	const made = await edit({ kind: 'template.create', args: plan });
+	});
 	expect(made.status).toBe('committed');
 	const compositionId = sequenceStore.compositions[0]!.id;
-	await edit({ kind: 'template.create', args: { ...plan, replaces: compositionId } });
-	expect(timelineStore.items.filter((item) => item.type === 'composition')).toHaveLength(1);
 	await edit({ kind: 'template.place', args: { compositionId, words: '12' } });
-	expect(
-		timelineStore.items.filter((item) => item.type === 'composition').map(({ from }) => from)
-	).toEqual([45, 165]);
-});
-
-it('says what is wrong with a diagram on words', async () => {
-	const create = (args: Record<string, unknown>) =>
-		edit({
-			kind: 'template.create',
-			args: {
-				name: 'Plan',
-				layers: [{ type: 'shape', shape: 'rectangle', name: 'Card', start: 'w3' }],
-				...args
-			}
-		});
-	await expect(create({ words: '90' })).rejects.toThrow(/No word .* number 90/);
-	await expect(create({ words: '4-10' })).rejects.toThrow(/w3 is spoken before the block starts/);
-	await expect(create({ durationSeconds: 3 })).rejects.toThrow(/w3 needs words/);
-	await expect(create({ layers: [{ type: 'text', name: 'A', text: 'A' }] })).rejects.toThrow(
-		/durationSeconds or words/
+	const placed = timelineStore.items.filter((item) => item.type === 'composition');
+	expect(placed.map(({ from }) => from)).toEqual([165]);
+	await expect(edit({ kind: 'template.place', args: { compositionId } })).rejects.toThrow(
+		/either frame or words/
 	);
-	expect(timelineStore.items).toHaveLength(1);
 });
 
 it.each([

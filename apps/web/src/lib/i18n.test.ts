@@ -48,6 +48,24 @@ describe('Polish locale formatting', () => {
 	});
 });
 
+describe('Dutch locale formatting', () => {
+	it('formats Dutch with Dutch month names, Dutch separators and the Dutch region', () => {
+		const locale = getLocaleTag('nl');
+		expect(localeLabels.nl).toBe('Nederlands');
+		expect(getLocaleRegion('nl')).toBe('NL');
+		expect(getTextDirection('nl')).toBe('ltr');
+		expect(new Intl.NumberFormat(locale).format(12345.6)).toBe('12.345,6');
+		expect(
+			new Intl.DateTimeFormat(locale, {
+				day: 'numeric',
+				month: 'long',
+				timeZone: 'UTC'
+			}).format(new Date('2026-10-14T12:00:00Z'))
+		).toBe('14 oktober');
+		expect(offlineTranslations.nl[2]).toBe('Opnieuw proberen');
+	});
+});
+
 it('offers Slovak and formats publication dates for Slovakia', () => {
 	expect(localeLabels.sk).toBe('Slovenčina');
 	expect(getLocaleRegion('sk')).toBe('SK');

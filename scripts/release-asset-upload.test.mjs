@@ -428,10 +428,74 @@ test("parallel multi-asset upload fails closed when any asset fails permanently"
     });
 
     assert.equal(result.status, 1);
-    assert.equal(badAttempts, 5);
-    assert.match(result.stderr, /failed after 5 attempts: openpost-mcp-linux-amd64/u);
+    assert.equal(badAttempts, 4);
+    assert.match(result.stderr, /failed after 4 attempts: openpost-mcp-linux-amd64/u);
   } finally {
     await server.close();
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test(
+  "a slow post-upload HTTP 201 finalization pause longer than early speed-time succeeds on the unfloored fallback attempt",
+  { timeout: 25_000 },
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), "openpost-release-upload-"));
+    const file = join(directory, "openpost-server-linux-amd64");
+    writeFileSync(file, "f".repeat(8192));
+
+    const assets = [];
+    const deletedIds = [];
+    let attempts = 0;
+    const server = await startUploadServer((req, res) => {
+      if (handleApiRoutes(req, res, assets, deletedIds)) return;
+      attempts += 1;
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        // Simulate uploads.github.com accepting 100% of bytes immediately and
+        // pausing 2.5s (longer than early speed_time=1s) before returning 201.
+        // Attempts 1-2 abort via --speed-limit; attempt 3 disables speed-limit
+        // and finishes cleanly.
+        const timer = setTimeout(() => {
+          if (res.writableEnded || res.destroyed) return;
+          res.writeHead(201, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              id: 900 + attempts,
+              name: "openpost-server-linux-amd64",
+              state: "uploaded",
+              size: body.length,
+            }),
+          );
+        }, 2_500);
+        res.on("close", () => clearTimeout(timer));
+      });
+    });
+
+    try {
+      writeFakeGh(directory, { baseUrl: server.baseUrl });
+      const result = await runUploadScript([file], {
+        GH_TOKEN: "test-token",
+        GITHUB_REF_NAME: "v9.9.9",
+        GITHUB_REPOSITORY: "openpost/test",
+        OPENPOST_RELEASE_ASSET_RETRY_DELAY_SECONDS: "0",
+        OPENPOST_RELEASE_ASSET_UPLOAD_TIMEOUT_SECONDS: "10",
+        OPENPOST_RELEASE_ASSET_SPEED_LIMIT_BYTES: "100000",
+        OPENPOST_RELEASE_ASSET_SPEED_TIME_SECONDS: "1",
+        PATH: `${directory}:${process.env.PATH}`,
+      });
+
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(attempts, 3);
+      assert.match(
+        result.stdout,
+        /Uploaded openpost-server-linux-amd64 \(8192 bytes.*attempt 3\/4\)/u,
+      );
+    } finally {
+      await server.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);

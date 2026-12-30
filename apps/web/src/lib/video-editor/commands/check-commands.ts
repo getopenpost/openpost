@@ -33,6 +33,7 @@ import { defineEditorCommand } from './types';
 /** Measures sound and black edges only when the sequence holds clips to measure. */
 export async function loadTimelineCheckMeasurements(options?: {
 	includeBlackEdges?: boolean;
+	edgeReadMs?: number;
 }): Promise<TimelineCheckMeasurements> {
 	const hasCheckableMedia = timelineStore.items.some(
 		(item) =>
@@ -48,7 +49,7 @@ export async function loadTimelineCheckMeasurements(options?: {
 		};
 	}
 	const mod = await import('../timeline/check-measurements');
-	return mod.loadTimelineCheckMeasurements({ includeBlackEdges: options?.includeBlackEdges });
+	return mod.loadTimelineCheckMeasurements(options);
 }
 
 const checkIdSchema = z.enum(TIMELINE_CHECK_IDS);
@@ -65,6 +66,8 @@ const limitsSchema = z.strictObject({
 	mid_word_margin_seconds: z.number().min(0).max(0.5).optional()
 });
 
+/** One longer look costs an agent less than asking again for every second of reading. */
+const EDGE_READ_MS = 10_000;
 const DEFAULT_CHECK_LIMIT = 7;
 const MAX_CHECK_LIMIT = 100;
 
@@ -174,7 +177,7 @@ export const checkTimelineCommand = defineEditorCommand({
 		const includeBlackEdges = !args.checks || args.checks.includes('black_frames');
 		await Promise.all([
 			loadTimelineTranscripts(),
-			loadTimelineCheckMeasurements({ includeBlackEdges })
+			loadTimelineCheckMeasurements({ includeBlackEdges, edgeReadMs: EDGE_READ_MS })
 		]);
 		if (!args.checks || args.checks.includes('mid_word_cut'))
 			await loadRecordingLevels(

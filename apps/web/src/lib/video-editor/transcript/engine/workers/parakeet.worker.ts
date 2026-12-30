@@ -4,20 +4,25 @@ import {
 	PARAKEET_FILE_BYTES,
 	selectParakeetBackend
 } from '../parakeet-model';
-import { transcriptionDownloadBytes } from '../../../local-ai/model-manifest';
+import {
+	ONNX_MODEL_CACHE_NAME,
+	transcriptionDownloadBytes
+} from '../../../local-ai/model-manifest';
 import type { EngineTranscriptWord, PCMChunk } from '@openpost/editor-shared/transcript';
-import { tokenWords } from '../lib/token-words';
+import {
+	ParakeetGreedyDecoder,
+	transposeEncoderItem,
+	type DisposableTensor,
+	type ParakeetVocab
+} from '../lib/parakeet-decode';
 import { installTranscriptionWorker, postMain } from './transcription-worker';
-
 import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../../local-ai/model-files';
 
 // Parakeet Ultra (Moondream / NVIDIA, CC BY 4.0) on-device ASR. Clean-room ORT-web pipeline
 // (nemo128 log-mel preprocessor -> FastConformer encoder -> token-and-duration greedy
 // decode -> BPE detokenize), authored from the published onnx-asr algorithm. The encoder
-// runs on WebGPU (fp16) while the tiny autoregressive joint runs on WASM/CPU. The joint
-// has hundreds of sequential steps per span and per-step GPU dispatch sync dominates, so
-// keeping it on CPU is ~7x faster overall (measured). Implements the same worker message
-// protocol as whisper.worker.ts so the Bridge can drive either engine.
+// runs on WebGPU (fp16) while the tiny autoregressive joint runs on WASM/CPU. Implements the
+// same worker message protocol as whisper.worker.ts so the Bridge can drive either engine.
 
 const logger = console;
 
@@ -30,10 +35,9 @@ const {
 	vocabulary: VOCAB_FILE
 } = PARAKEET_FILES;
 
-const SUBSAMPLING = 8;
-const SEC_PER_FRAME = 0.01 * SUBSAMPLING; // 80ms per encoder frame
-const MAX_TOKENS_PER_STEP = 10;
-const STATE_SHAPE = [2, 1, 640] as const; // [pred_rnn_layers, batch, pred_hidden]
+/** Fetch only the tensors greedy TDT decode reads, skipping TopK and LogSumExp outputs. */
+const DECODER_FETCHES = ['outputs', 'output_states_1', 'output_states_2'] as const;
+const MODEL_FETCH_RETRY_DELAYS_MS = [0, 500] as const;
 
 const ESTIMATED_BYTES = {
 	webgpu: transcriptionDownloadBytes('parakeet-tdt-v3', 'hybrid', 'webgpu'),
@@ -42,15 +46,20 @@ const ESTIMATED_BYTES = {
 const APPROX_FILE_BYTES_BY_NAME = new Map(Object.entries(PARAKEET_FILE_BYTES));
 
 type OrtModule = typeof import('onnxruntime-web');
-type OrtTensor = InstanceType<OrtModule['Tensor']>;
-type OrtSession = Awaited<ReturnType<OrtModule['InferenceSession']['create']>>;
-type OrtTensorMap = Record<string, OrtTensor>;
+type OrtTensor = InstanceType<OrtModule['Tensor']> & { dispose?: () => void };
+type OrtSession = Awaited<ReturnType<OrtModule['InferenceSession']['create']>> & {
+	run(
+		feeds: Record<string, OrtTensor>,
+		fetches?: readonly string[]
+	): Promise<Record<string, OrtTensor>>;
+};
 
 let ortPromise: Promise<OrtModule> | null = null;
 let preproc: OrtSession | null = null;
 let encoder: OrtSession | null = null;
 let decoder: OrtSession | null = null;
-let vocab: { idToToken: Map<number, string>; vocabSize: number; blankIdx: number } | null = null;
+let greedy: ParakeetGreedyDecoder<DisposableTensor> | null = null;
+let vocab: ParakeetVocab | null = null;
 let activeBackend: 'webgpu' | 'wasm' = 'wasm';
 
 installTranscriptionWorker({
@@ -70,7 +79,174 @@ function getOrt(): Promise<OrtModule> {
 	return ortPromise;
 }
 
-async function loadVocab(): Promise<NonNullable<typeof vocab>> {
+async function openModelCache(): Promise<Cache | null> {
+	if (!('caches' in globalThis)) return null;
+	try {
+		return await caches.open(ONNX_MODEL_CACHE_NAME);
+	} catch {
+		return null;
+	}
+}
+
+function canRetryStatus(status: number): boolean {
+	return status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+/** Stream into a single pre-allocated buffer when Content-Length is known, avoiding 2x peak RAM. */
+async function streamSingleBuffer(
+	response: Response,
+	onBytes: (received: number, total: number, fromCache: boolean) => void,
+	fromCache: boolean
+): Promise<Uint8Array> {
+	const total = Number(response.headers.get('content-length')) || 0;
+	if (!response.body) {
+		const buf = new Uint8Array(await response.arrayBuffer());
+		onBytes(buf.byteLength, total || buf.byteLength, fromCache);
+		return buf;
+	}
+	const reader = response.body.getReader();
+	if (total > 0) {
+		const out = new Uint8Array(total);
+		let offset = 0;
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (offset + value.byteLength <= out.byteLength) {
+				out.set(value, offset);
+				offset += value.byteLength;
+			} else {
+				const grown = new Uint8Array(offset + value.byteLength);
+				grown.set(out.subarray(0, offset), 0);
+				grown.set(value, offset);
+				offset += value.byteLength;
+				onBytes(offset, offset, fromCache);
+				return grown;
+			}
+			onBytes(offset, total, fromCache);
+		}
+		return offset === total ? out : out.subarray(0, offset);
+	}
+	const chunks: Uint8Array[] = [];
+	let received = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		chunks.push(value);
+		received += value.byteLength;
+		onBytes(received, total, fromCache);
+	}
+	const merged = new Uint8Array(received);
+	let offset = 0;
+	for (const chunk of chunks) {
+		merged.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return merged;
+}
+
+type ModelSourceHandle = {
+	source: string | Uint8Array | null;
+	release: () => void;
+};
+
+/**
+ * Acquire a large ONNX file without holding duplicate gigabyte JS buffers:
+ * cache hits stream through a disk-backed Blob URL; cache misses fill one buffer,
+ * persist to Cache Storage, and re-open as a Blob URL before session creation.
+ */
+async function acquireLargeModelSource(
+	url: string,
+	onBytes: (received: number, total: number, fromCache: boolean) => void
+): Promise<ModelSourceHandle> {
+	const cache = await openModelCache();
+	const cached = await cache?.match(url).catch(() => undefined);
+	if (cached) {
+		const blob = await cached.blob();
+		onBytes(blob.size, blob.size, true);
+		const blobUrl = URL.createObjectURL(blob);
+		const handle: ModelSourceHandle = {
+			source: blobUrl,
+			release: () => {
+				URL.revokeObjectURL(blobUrl);
+				handle.source = null;
+			}
+		};
+		return handle;
+	}
+
+	let lastError: unknown;
+	let downloaded: { bytes: Uint8Array; contentType: string } | null = null;
+	for (let attempt = 0; attempt <= MODEL_FETCH_RETRY_DELAYS_MS.length; attempt += 1) {
+		try {
+			const response = await fetch(url);
+			if (!response.ok) {
+				const err = new Error(
+					`Failed to fetch ${new URL(url).pathname.split('/').at(-1) ?? 'model asset'} (${response.status})`
+				);
+				if (!canRetryStatus(response.status)) throw err;
+				throw err;
+			}
+			downloaded = {
+				bytes: await streamSingleBuffer(response, onBytes, false),
+				contentType: response.headers.get('content-type') ?? 'application/octet-stream'
+			};
+			break;
+		} catch (error) {
+			lastError = error;
+			const delay = MODEL_FETCH_RETRY_DELAYS_MS[attempt];
+			if (delay === undefined) break;
+			if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+		}
+	}
+	if (!downloaded) {
+		const detail = lastError instanceof Error ? lastError.message : String(lastError);
+		throw new Error(`Model download failed: ${detail}`, { cause: lastError });
+	}
+	if (cache) {
+		// SAFETY: Copy slice to standalone ArrayBuffer for Cache Storage persistence.
+		const body = downloaded.bytes.buffer.slice(
+			downloaded.bytes.byteOffset,
+			downloaded.bytes.byteOffset + downloaded.bytes.byteLength
+		) as ArrayBuffer;
+		const stored = await cache
+			.put(
+				url,
+				new Response(body, {
+					headers: {
+						'content-type': downloaded.contentType,
+						'content-length': String(downloaded.bytes.byteLength)
+					}
+				})
+			)
+			.then(() => true)
+			.catch(() => false);
+		if (stored) {
+			const reread = await cache.match(url).catch(() => undefined);
+			if (reread) {
+				const blob = await reread.blob();
+				downloaded = null;
+				const blobUrl = URL.createObjectURL(blob);
+				const handle: ModelSourceHandle = {
+					source: blobUrl,
+					release: () => {
+						URL.revokeObjectURL(blobUrl);
+						handle.source = null;
+					}
+				};
+				return handle;
+			}
+		}
+	}
+	const handle: ModelSourceHandle = {
+		source: downloaded.bytes,
+		release: () => {
+			handle.source = null;
+		}
+	};
+	return handle;
+}
+
+async function loadVocab(): Promise<ParakeetVocab> {
 	const text = await fetchOnnxModelText(`${HF_BASE}/${VOCAB_FILE}`);
 	const idToToken = new Map<number, string>();
 	let blankIdx = -1;
@@ -165,15 +341,13 @@ async function loadModel(): Promise<void> {
 	const webgpuAvailable = (await selectParakeetBackend()) === 'webgpu';
 	const encoderFile = webgpuAvailable ? ENCODER_FP16 : ENCODER_INT8;
 
-	// Pass 1: fetch every weight file under a single aggregate byte counter. Compiling each
-	// session as its bytes land would interleave `preparing` between downloads, and the
-	// monotonic merge would then drop every `downloading` event that followed.
+	// Pass 1: fetch every weight file under a single aggregate byte counter.
 	const download = new DownloadProgress([PREPROCESSOR, encoderFile, DECODER_INT8]);
 	const preprocBytes = await fetchOnnxModelBytes(
 		`${HF_BASE}/${PREPROCESSOR}`,
 		download.track(PREPROCESSOR)
 	);
-	const encoderBytes = await fetchOnnxModelBytes(
+	const encoderHandle = await acquireLargeModelSource(
 		`${HF_BASE}/${encoderFile}`,
 		download.track(encoderFile)
 	);
@@ -182,167 +356,153 @@ async function loadModel(): Promise<void> {
 		download.track(DECODER_INT8)
 	);
 
-	// Pass 2: compile. ORT reports no progress here and the fp16 encoder costs ~20 s on
-	// WebGPU, so the UI renders `preparing` as an indeterminate bar rather than a stalled one.
+	// Pass 2: compile sessions and release the large encoder handle immediately afterward.
 	postMain({ type: 'progress', event: { stage: 'preparing', progress: 0 } });
 
-	// Preprocessor + autoregressive joint always run on WASM (tiny graphs, no per-step GPU sync).
-	preproc = await ort.InferenceSession.create(new Uint8Array(preprocBytes), sessionOptions('wasm'));
+	// SAFETY: ORT InferenceSession supports 2-arg run(feeds, fetches) at runtime.
+	preproc = (await ort.InferenceSession.create(
+		new Uint8Array(preprocBytes),
+		sessionOptions('wasm')
+	)) as OrtSession;
 
 	let encoderBackend: 'webgpu' | 'wasm' = 'wasm';
-	if (webgpuAvailable) {
-		try {
-			encoder = await ort.InferenceSession.create(
-				new Uint8Array(encoderBytes),
-				sessionOptions('webgpu')
-			);
-			encoderBackend = 'webgpu';
-		} catch (error) {
-			logger.warn(
-				`WebGPU encoder init failed, falling back to WASM int8: ${error instanceof Error ? error.message : String(error)}`
-			);
-			encoder = null;
+	try {
+		if (webgpuAvailable) {
+			try {
+				// SAFETY: ORT InferenceSession accepts Blob URLs and supports 2-arg run at runtime.
+				encoder = (await ort.InferenceSession.create(
+					encoderHandle.source!,
+					sessionOptions('webgpu')
+				)) as OrtSession;
+				encoderBackend = 'webgpu';
+			} catch (error) {
+				logger.warn(
+					`WebGPU encoder init failed, falling back to WASM int8: ${error instanceof Error ? error.message : String(error)}`
+				);
+				encoder = null;
+			}
+		} else {
+			// SAFETY: ORT InferenceSession accepts Blob URLs and supports 2-arg run at runtime.
+			encoder = (await ort.InferenceSession.create(
+				encoderHandle.source!,
+				sessionOptions('wasm')
+			)) as OrtSession;
+			encoderBackend = 'wasm';
 		}
+	} finally {
+		encoderHandle.release();
 	}
-	let fallbackBytes = encoderBytes;
+
 	if (!encoder && webgpuAvailable) {
-		// Rare: WebGPU rejected the fp16 graph, so the int8 encoder must still be fetched. That
-		// is a real ~749 MB transfer, so hand the bar back to `downloading` with its own byte
-		// counter. Parking on the indeterminate `preparing` would hide a multi-minute download.
 		const fallbackDownload = new DownloadProgress([ENCODER_INT8], true);
-		fallbackBytes = await fetchOnnxModelBytes(
+		const fallbackHandle = await acquireLargeModelSource(
 			`${HF_BASE}/${ENCODER_INT8}`,
 			fallbackDownload.track(ENCODER_INT8)
 		);
 		postMain({ type: 'progress', event: { stage: 'preparing', progress: 0 } });
-	}
-	if (!encoder) {
-		encoder = await ort.InferenceSession.create(
-			new Uint8Array(fallbackBytes),
-			sessionOptions('wasm')
-		);
-		encoderBackend = 'wasm';
+		try {
+			// SAFETY: ORT InferenceSession accepts Blob URLs and supports 2-arg run at runtime.
+			encoder = (await ort.InferenceSession.create(
+				fallbackHandle.source!,
+				sessionOptions('wasm')
+			)) as OrtSession;
+			encoderBackend = 'wasm';
+		} finally {
+			fallbackHandle.release();
+		}
 	}
 
-	decoder = await ort.InferenceSession.create(new Uint8Array(decoderBytes), sessionOptions('wasm'));
+	// SAFETY: ORT InferenceSession supports 2-arg run(feeds, fetches) at runtime.
+	decoder = (await ort.InferenceSession.create(
+		new Uint8Array(decoderBytes),
+		sessionOptions('wasm')
+	)) as OrtSession;
+
+	greedy = new ParakeetGreedyDecoder<DisposableTensor>({
+		createFloat32(data, dims) {
+			// SAFETY: ORT Tensor matches DisposableTensor contract at runtime.
+			return new ort.Tensor('float32', data, dims) as unknown as DisposableTensor;
+		},
+		createInt32(data, dims) {
+			// SAFETY: Narrow local onnxruntime-web.d.ts omits int32 constructor overload.
+			const tensor: unknown = Reflect.construct(ort.Tensor, [data, dims]);
+			if (!(tensor instanceof ort.Tensor)) {
+				throw new Error('ORT failed to construct an int32 tensor.');
+			}
+			return tensor as unknown as DisposableTensor;
+		},
+		async runStep(feeds) {
+			if (!decoder) throw new Error('Parakeet decoder is not ready');
+			// SAFETY: Feeds match Parakeet decoder_joint inputs; fetches skip unused TopK/LSE subgraphs.
+			const out = await decoder.run(feeds as unknown as Record<string, OrtTensor>, DECODER_FETCHES);
+			return {
+				outputs: out.outputs! as unknown as DisposableTensor,
+				output_states_1: out.output_states_1! as unknown as DisposableTensor,
+				output_states_2: out.output_states_2! as unknown as DisposableTensor
+			};
+		}
+	});
 
 	activeBackend = encoderBackend;
 }
 
 function f32(ort: OrtModule, data: Float32Array, dims: number[]): OrtTensor {
-	return new ort.Tensor('float32', data, dims);
-}
-function i32(ort: OrtModule, values: number[], dims: number[]): OrtTensor {
-	const tensor: unknown = Reflect.construct(ort.Tensor, [Int32Array.from(values), dims]);
-	if (!(tensor instanceof ort.Tensor)) {
-		throw new Error('ORT failed to construct an int32 tensor.');
-	}
-	return tensor;
+	return new ort.Tensor('float32', data, dims) as OrtTensor;
 }
 function i64(ort: OrtModule, values: number[], dims: number[]): OrtTensor {
-	return new ort.Tensor('int64', BigInt64Array.from(values.map((v) => BigInt(v))), dims);
-}
-function zeroState(ort: OrtModule): [OrtTensor, OrtTensor] {
-	const size = STATE_SHAPE[0] * STATE_SHAPE[1] * STATE_SHAPE[2];
-	return [
-		new ort.Tensor('float32', new Float32Array(size), [...STATE_SHAPE]),
-		new ort.Tensor('float32', new Float32Array(size), [...STATE_SHAPE])
-	];
-}
-
-function argmax(arr: ArrayLike<number>, start: number, end: number): number {
-	let best = start;
-	let bestVal = arr[start] ?? Number.NEGATIVE_INFINITY;
-	for (let i = start + 1; i < end; i++) {
-		const v = arr[i] ?? Number.NEGATIVE_INFINITY;
-		if (v > bestVal) {
-			bestVal = v;
-			best = i;
-		}
-	}
-	return best;
+	return new ort.Tensor(
+		'int64',
+		BigInt64Array.from(values.map((v) => BigInt(v))),
+		dims
+	) as OrtTensor;
 }
 
 async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]> {
-	if (!preproc || !encoder || !decoder || !vocab) throw new Error('Parakeet is not ready');
+	if (!preproc || !encoder || !greedy || !vocab) throw new Error('Parakeet is not ready');
 	const ort = await getOrt();
 
 	// 1. Log-mel features: waveforms [1,N] + waveforms_lens [1] -> features [1,128,T].
-	// SAFETY: ORT session run returns named tensors; preprocessor graph guarantees 'features' and matching lens.
-	const preOut = (await preproc.run({
-		waveforms: f32(ort, chunk.samples, [1, chunk.samples.length]),
-		waveforms_lens: i64(ort, [chunk.samples.length], [1])
-	})) as OrtTensorMap;
-
-	// 2. Encoder: audio_signal [1,128,T] + length [1] -> outputs [1,D,T'] + encoded_lengths.
-	// SAFETY: Encoder graph returns 'outputs' and 'encoded_lengths'; checked against Parakeet ONNX spec.
-	const encOut = (await encoder.run({
-		audio_signal: preOut.features!,
-		length: preOut.features_lens!
-	})) as OrtTensorMap;
-	const encoded = encOut.outputs!;
-	// SAFETY: Tensor dims is readonly number[] from ORT; spread creates mutable copy to read D/T.
-	const encDims = [...encoded.dims];
-	const D = encDims[1] ?? 0;
-	const T = encDims[2] ?? 0;
-	// SAFETY: Encoder output data is Float32Array per fp16/int8 graph; decoder expects Float32.
-	const encData = encoded.data as Float32Array;
-	// SAFETY: encoded_lengths data is int64 encoded as BigInt64Array in ORT WASM backend.
-	const lenData = encOut.encoded_lengths!.data as BigInt64Array;
-	const frames = Math.min(Number(lenData[0] ?? T), T);
-
-	// 3. Greedy token-and-duration decode over encoder frames.
-	const { idToToken, vocabSize, blankIdx } = vocab;
-	const tokens: number[] = [];
-	const timestamps: number[] = [];
-	/** Frames each token lasts, as the model predicts; its end is what a cut after a word relies on. */
-	const durations: number[] = [];
-	let state = zeroState(ort);
-	const frameBuf = new Float32Array(D);
-
-	let t = 0;
-	let emitted = 0;
-	while (t < frames) {
-		for (let d = 0; d < D; d++) frameBuf[d] = encData[d * T + t] ?? 0;
-		const lastToken = tokens.length ? tokens[tokens.length - 1]! : blankIdx;
-
-		// SAFETY: Decoder joint returns 'outputs' logits plus next state tensors per Parakeet spec.
-		const out = (await decoder.run({
-			encoder_outputs: f32(ort, frameBuf.slice(), [1, D, 1]),
-			targets: i32(ort, [lastToken], [1, 1]),
-			target_length: i32(ort, [1], [1]),
-			input_states_1: state[0],
-			input_states_2: state[1]
-		})) as OrtTensorMap;
-
-		// SAFETY: Joint logits are Float32Array with vocabSize + maxDuration entries; argmax reads both regions.
-		const logits = out.outputs!.data as Float32Array;
-		const token = argmax(logits, 0, vocabSize);
-		const step = argmax(logits, vocabSize, logits.length) - vocabSize;
-
-		if (token !== blankIdx) {
-			state = [out.output_states_1!, out.output_states_2!];
-			tokens.push(token);
-			timestamps.push(t);
-			durations.push(Math.max(1, step));
-			emitted++;
-		}
-
-		if (step > 0) {
-			t += step;
-			emitted = 0;
-		} else if (token === blankIdx || emitted === MAX_TOKENS_PER_STEP) {
-			t += 1;
-			emitted = 0;
-		}
+	const waveTensor = f32(ort, chunk.samples, [1, chunk.samples.length]);
+	const waveLenTensor = i64(ort, [chunk.samples.length], [1]);
+	let preOut: Record<string, OrtTensor>;
+	try {
+		preOut = await preproc.run({ waveforms: waveTensor, waveforms_lens: waveLenTensor });
+	} finally {
+		waveTensor.dispose?.();
+		waveLenTensor.dispose?.();
 	}
 
-	// 4. Group BPE tokens into words; timestamps are chunk-relative -> offset to absolute.
-	return tokenWords(
-		tokens.map((token, i) => ({
-			text: idToToken.get(token) ?? '',
-			start: chunk.timestamp + timestamps[i]! * SEC_PER_FRAME,
-			end: chunk.timestamp + (timestamps[i]! + durations[i]!) * SEC_PER_FRAME
-		}))
-	);
+	// 2. Encoder: audio_signal [1,128,T] + length [1] -> outputs [1,D,T'] + encoded_lengths.
+	const features = preOut.features!;
+	const featuresLens = preOut.features_lens!;
+	let encOut: Record<string, OrtTensor>;
+	try {
+		encOut = await encoder.run({ audio_signal: features, length: featuresLens });
+	} finally {
+		features.dispose?.();
+		featuresLens.dispose?.();
+	}
+
+	const encoded = encOut.outputs!;
+	const encodedLengths = encOut.encoded_lengths!;
+	let transposed: Float32Array;
+	let D = 0;
+	let frames = 0;
+	try {
+		const encDims = encoded.dims;
+		D = encDims[1] ?? 0;
+		const T = encDims[2] ?? 0;
+		// SAFETY: Encoder output data is Float32Array and lengths is BigInt64Array.
+		const encData = encoded.data as Float32Array;
+		const lenData = encodedLengths.data as BigInt64Array;
+		frames = Math.min(Number(lenData[0] ?? T), T);
+		transposed = transposeEncoderItem(encData, 0, D, T, frames);
+	} finally {
+		encoded.dispose?.();
+		encodedLengths.dispose?.();
+	}
+
+	// 3. Greedy token-and-duration decode over contiguous encoder frames.
+	const { words } = await greedy.decodeTransposed(transposed, D, frames, chunk.timestamp, vocab);
+	return words;
 }

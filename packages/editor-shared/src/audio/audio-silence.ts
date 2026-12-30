@@ -50,6 +50,10 @@ const DEFAULT_PADDING_MS = 100;
 const DEFAULT_SMOOTHING_MS = 0;
 const DEFAULT_WINDOW_MS = 20;
 const DB_FLOOR = -100;
+/** Below this a microphone is off or gated: it says nothing about how quiet the room is. */
+const MUTED_DB = -78;
+/** Quiet is at least this far under loud speech, so a gated recording keeps its soft words. */
+const SPEECH_RANGE_DB = 30;
 
 function dbToAmplitude(db: number): number {
 	return 10 ** (db / 20);
@@ -159,12 +163,18 @@ function estimateSilenceThresholds(
 
 	const windowMs = clampNumber(options.windowMs, DEFAULT_WINDOW_MS, 1);
 	const smoothingMs = clampNumber(options.smoothingMs, DEFAULT_SMOOTHING_MS, 0);
-	const levelsDb = collectWindowLevels(audioBuffer, windowMs, smoothingMs)
+	const allLevelsDb = collectWindowLevels(audioBuffer, windowMs, smoothingMs)
 		.map((level) => amplitudeToDb(level.rms))
 		.toSorted((left, right) => left - right);
+	const heardDb = allLevelsDb.filter((level) => level > MUTED_DB);
+	const muted = heardDb.length > 0 && heardDb.length < allLevelsDb.length;
+	const levelsDb = muted ? heardDb : allLevelsDb;
 	const noiseFloor = quantile(levelsDb, 0.2);
 	const typicalAudio = quantile(levelsDb, 0.65);
-	const silenceThresholdDb = clamp(noiseFloor + 4, -80, -20);
+	const quietest = muted
+		? Math.min(noiseFloor + 4, quantile(levelsDb, 0.95) - SPEECH_RANGE_DB)
+		: noiseFloor + 4;
+	const silenceThresholdDb = clamp(quietest, -80, -20);
 	const audioThresholdDb = clamp(
 		Math.max(silenceThresholdDb + 6, typicalAudio - 6),
 		silenceThresholdDb + 3,

@@ -2,6 +2,7 @@ import { describe, expect, it, afterEach } from 'vitest';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { MediaPoolEntry } from '../media/pool.svelte';
 import type { TimelineItem, TimelineTrack } from '../project/types';
+import { isQuietAt, soundLevels } from '../transcript/sound-levels';
 import { checkTimeline } from './check-timeline';
 import {
 	clearLoadedTimelineCheckMeasurements,
@@ -194,6 +195,42 @@ describe('timeline.check audio and black-edge measurement integration', () => {
 		expect(jump).toBeDefined();
 		expect(jump!.details).toMatchObject({ kind: 'volume_jumps', deltaDb: '-14.0' });
 		expect(report.skipped).toHaveLength(0);
+	});
+
+	it('calls a cut mid-word only where the sound goes on across it', () => {
+		// The word is written from 1 s to 3 s and heard from 1 s to 2 s.
+		const heard = new Float32Array(1000).fill(0.0006).fill(0.1, 100, 200).fill(0.1, 500, 900);
+		const levels = soundLevels(heard, 0.01);
+		const until = (seconds: number) =>
+			checkTimeline({
+				items: [
+					{
+						id: 'clip',
+						type: 'video',
+						trackId: 'v1',
+						mediaId: 'm-a',
+						label: 'Talk',
+						from: 0,
+						durationInFrames: seconds * 30,
+						sourceStart: 0,
+						sourceEnd: seconds * 30,
+						sourceDuration: 300,
+						sourceFps: 30
+					}
+				],
+				tracks,
+				fps: 30,
+				canvasWidth: 1920,
+				canvasHeight: 1080,
+				mediaEntries: new Map([['m-a', makeEntry(makeMedia('m-a'))]]),
+				transcriptWordsByMedia: new Map([
+					['m-a', [{ text: 'palavra', startSeconds: 1, endSeconds: 3 }]]
+				]),
+				isQuietAt: (_mediaId, seconds) => isQuietAt(levels, seconds),
+				checks: ['mid_word_cut']
+			}).count;
+		expect(until(1.5)).toBe(1);
+		expect(until(2.5)).toBe(0);
 	});
 
 	it('needs no measurement to compare pieces of one recording', () => {

@@ -229,11 +229,19 @@ async function withCutFixes({ differences, ...checked }: HeardCuts) {
 	const misheard = judged
 		.filter(({ fix }) => measured && !fix)
 		.map(({ fix: _fix, ...rest }) => rest);
+	const repaired = new Set<string>();
 	return {
 		...checked,
+		// From the end, so that no repair moves the cut of the next one.
 		differences: judged
 			.filter(({ fix }) => fix || !measured)
-			.map(({ fix, ...rest }) => (fix ? { ...rest, fix } : rest)),
+			.toSorted((left, right) => right.atSeconds - left.atSeconds)
+			.map(({ fix, ...rest }) => {
+				const edge = fix && `${fix.args.itemId}:${fix.args.edge}`;
+				if (!edge || repaired.has(edge)) return rest;
+				repaired.add(edge);
+				return { ...rest, fix };
+			}),
 		misheard
 	};
 }
@@ -756,12 +764,16 @@ export const speechCommands = [
 				}),
 				...(more && { next_offset: next }),
 				differences: differences.slice(offset, next),
+				...(differences.length > 1 && {
+					next_step: 'Send all fixes in one call, in this order: the last cut first.'
+				}),
 				...(misheardPage.length > 0 && { likely_misheard: misheardPage }),
 				tone: differences.length > 0 ? ('info' as const) : ('success' as const),
 				notice:
 					differences.length > 0
 						? m.video_editor_speech_cuts_differ({
 								times: differences
+									.toReversed()
 									.slice(0, CUTS_IN_NOTICE)
 									.map((difference) => formatMediaDuration(difference.atSeconds))
 									.join(', ')

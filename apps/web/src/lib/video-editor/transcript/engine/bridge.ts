@@ -134,6 +134,7 @@ export class TranscriptionBridge {
 		decoder.postMessage({
 			type: 'init',
 			file,
+			engine,
 			collectQuietRanges: Boolean(this.callbacks.onQuietRanges),
 			sourceStartSeconds,
 			sourceEndSeconds,

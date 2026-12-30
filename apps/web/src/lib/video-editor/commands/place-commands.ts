@@ -70,7 +70,7 @@ const placeEntrySchema = z.strictObject({
 		.min(1)
 		.optional()
 		.describe(
-			'Show it while these words are spoken, by number, such as "40-52". Replaces at and seconds; with seconds it only sets the start. A shorter video waits on its last picture.'
+			'Show it while these words are spoken, by number, such as "40-52". Replaces at and seconds; with seconds it only sets the start. A shorter video waits on its last picture. It stays until the next one on its track when that starts within a second.'
 		),
 	cues: z
 		.array(
@@ -127,6 +127,9 @@ type PlaceArgs = z.infer<typeof placeArgs>;
 const preparedFolderMatches = new WeakMap<PlaceArgs, Map<string, string[]>>();
 const MAX_REPORTED_PROBLEMS = 25;
 
+/** Between two graphics the footage under them would only flash by. */
+const FLASH_SECONDS = 1;
+
 interface SpokenPlan {
 	entries: PlaceEntryInput[];
 	/** For each planned entry, the one it was asked for in. */
@@ -147,6 +150,19 @@ function placeOnWords(
 		plan.entries.push(entry);
 		plan.origins.push(index);
 	};
+	const spans = entries.map(({ words, track }) => {
+		const range = words === undefined ? undefined : spokenFrames(words);
+		return range?.ok ? { start: range.start, end: range.end, track } : null;
+	});
+	const until = (index: number) => {
+		const { end, start, track } = spans[index]!;
+		const next = Math.min(
+			...spans.flatMap((span) =>
+				span && span.track === track && span.start > start ? [span.start] : []
+			)
+		);
+		return next > end && next - end < FLASH_SECONDS * fps ? next : end;
+	};
 	for (const [index, { words, cues, ...entry }] of entries.entries()) {
 		const refuse = (message: string) => plan.problems.push({ index, message });
 		if (words === undefined && cues === undefined) {
@@ -157,11 +173,12 @@ function placeOnWords(
 			refuse('words already says when; leave out at and out');
 			continue;
 		}
-		const range = words === undefined ? undefined : spokenFrames(words);
-		if (range?.ok === false) {
-			refuse(range.message);
+		const spokenRange = words === undefined ? undefined : spokenFrames(words);
+		if (spokenRange?.ok === false) {
+			refuse(spokenRange.message);
 			continue;
 		}
+		const range = spokenRange && { start: spokenRange.start, end: until(index) };
 		const media = resolveProjectMediaRef(entry.media, folderMatches).media;
 		const moves = media !== null && mediaTimelineKind(media) === 'video' && media.duration > 0;
 		const seconds = range && (range.end - range.start) / fps;

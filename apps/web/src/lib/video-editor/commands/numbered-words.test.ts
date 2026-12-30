@@ -302,6 +302,27 @@ describe('a graphic that follows the speech', () => {
 		expect(clips.map((clip) => clip.fadeOut ?? 0)).toEqual([...clips.slice(1).map(() => 0), 0.2]);
 	});
 
+	it('stays until the next graphic on its track when that one starts within a second', async () => {
+		// Words 1-2 end at 0.9 s, 4 starts at 1.5 s. Words 4-5 end at 2.4 s, 9 starts at 4 s.
+		await edit({
+			kind: 'timeline.place',
+			args: {
+				entries: [
+					{ media: 'price.mp4', words: '1-2', track: 'V2' },
+					{ media: 'price.mp4', words: '4-5', track: 'V2' },
+					{ media: 'price.mp4', words: '9', track: 'V2' }
+				]
+			}
+		});
+		const parts = graphic();
+		const [first, second, third] = parts;
+		expect(parts).toHaveLength(3);
+		expect(first).toMatchObject({ from: 0, end: 45 });
+		expect(second!.from).toBe(45);
+		expect(second!.end).toBeLessThan(80);
+		expect(third!.from).toBe(120);
+	});
+
 	it('says which moment cannot land', async () => {
 		const cue = (seconds: number, word: number) => ({ seconds, word });
 		await expect(place({ cues: [cue(3, 5), cue(1, 9)] })).rejects.toThrow(

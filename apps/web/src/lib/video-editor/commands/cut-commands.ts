@@ -36,6 +36,7 @@ import { resolvePreviewCaptureFrame } from '../preview/capture-frame';
 import { timelinePreviewScrub } from '../preview/timeline-preview-scrub';
 import type { Project, TimelineItem } from '../project/types';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
+import { summarizeIds, summarizeRecords } from './reply-summary';
 import { syncLockCutNotice } from './sync-lock-notice';
 import { commandFailure, defineEditorCommand } from './types';
 import { get } from 'svelte/store';
@@ -92,7 +93,16 @@ const extractInOutCommand = defineEditorCommand({
 				tone: 'info'
 			});
 		return {
-			...result,
+			ok: true as const,
+			frame: result.frame,
+			...summarizeIds(result.removed, {
+				listKey: 'removed',
+				countKey: 'removedCount',
+				sampleKey: 'removedSample',
+				maxFull: 12,
+				head: 5,
+				tail: 3
+			}),
 			changed: true,
 			sound: 'delete' as const,
 			notice: m.video_editor_extract_done({
@@ -252,7 +262,16 @@ const closeGapCommand = defineEditorCommand({
 			ok: true,
 			changed: true,
 			trackId,
-			syncLockCuts,
+			...summarizeRecords(syncLockCuts, {
+				listKey: 'syncLockCuts',
+				countKey: 'syncLockCutCount',
+				headKey: 'firstSyncLockCuts',
+				tailKey: 'lastSyncLockCuts',
+				maxFull: 8,
+				head: 3,
+				tail: 2,
+				omitEmpty: true
+			}),
 			...(notice && { notice, tone: 'info' as const, undoable: true })
 		};
 	}

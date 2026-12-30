@@ -164,6 +164,29 @@ interface VoiceSource {
 
 /** Results by recording. Media keep their id for as long as their content is the same. */
 const profiles = new Map<string, VoiceProfile | null>();
+const inFlightProfiles = new Map<string, Promise<VoiceProfile | undefined>>();
+
+export function voiceProfileCacheKey(
+	mediaId: string,
+	audioStreamIndex: number | undefined
+): string {
+	return `${mediaId}\u0000${audioStreamIndex ?? ''}`;
+}
+
+export function getCachedVoiceProfile(
+	mediaId: string,
+	audioStreamIndex?: number
+): VoiceProfile | null | undefined {
+	return profiles.get(voiceProfileCacheKey(mediaId, audioStreamIndex));
+}
+
+export function seedVoiceProfile(
+	mediaId: string,
+	audioStreamIndex: number | undefined,
+	profile: VoiceProfile | null
+): void {
+	profiles.set(voiceProfileCacheKey(mediaId, audioStreamIndex), profile);
+}
 
 /** Listens to a recording once; later calls answer from memory. */
 export async function voiceProfileOf(
@@ -171,31 +194,42 @@ export async function voiceProfileOf(
 	audioStreamIndex: number | undefined,
 	open: () => Promise<VoiceSource>
 ): Promise<VoiceProfile | undefined> {
-	const key = `${mediaId}\u0000${audioStreamIndex ?? ''}`;
+	const key = voiceProfileCacheKey(mediaId, audioStreamIndex);
 	const known = profiles.get(key);
 	if (known !== undefined) return known ?? undefined;
-	const source = await open();
-	try {
-		const moments: ListenedMoment[] = [];
-		let sampleRate = 0;
-		for (const { start, end } of listeningMoments(await source.duration())) {
-			const decoded = await source.read(start, end, end);
-			if (!decoded.channels[0]?.length) continue;
-			sampleRate = decoded.sampleRate;
-			const [left, right] = downmixToOutputChannels(decoded.channels, 2);
-			moments.push({
-				startSeconds: start,
-				samples: left!.map((sample, index) => (sample + right![index]!) / 2)
-			});
+	const pending = inFlightProfiles.get(key);
+	if (pending) return pending;
+	const task = (async () => {
+		const source = await open();
+		try {
+			const moments: ListenedMoment[] = [];
+			let sampleRate = 0;
+			for (const { start, end } of listeningMoments(await source.duration())) {
+				const decoded = await source.read(start, end, end);
+				if (!decoded.channels[0]?.length) continue;
+				sampleRate = decoded.sampleRate;
+				const [left, right] = downmixToOutputChannels(decoded.channels, 2);
+				moments.push({
+					startSeconds: start,
+					samples: left!.map((sample, index) => (sample + right![index]!) / 2)
+				});
+			}
+			const profile = moments.length > 0 ? describeVoice(moments, sampleRate) : undefined;
+			profiles.set(key, profile ?? null);
+			return profile;
+		} finally {
+			await source.close();
 		}
-		const profile = moments.length > 0 ? describeVoice(moments, sampleRate) : undefined;
-		profiles.set(key, profile ?? null);
-		return profile;
+	})();
+	inFlightProfiles.set(key, task);
+	try {
+		return await task;
 	} finally {
-		await source.close();
+		if (inFlightProfiles.get(key) === task) inFlightProfiles.delete(key);
 	}
 }
 
 export function forgetVoiceProfiles(): void {
 	profiles.clear();
+	inFlightProfiles.clear();
 }

@@ -47,6 +47,14 @@ bun run editor call editor_context
 bun run editor call video_edit '{"actions": [{"kind": "timeline.check", "args": {}}]}'
 ```
 
+`bun run editor image [title]` opens an Image Editor design instead, as another
+tab when an editor is running. The same title returns to the same design. Put
+pictures from this computer in its media library, then use them by file name:
+
+```bash
+bun run editor upload diagram.png photo.jpg
+```
+
 The command prints the MCP address and the file that holds its token. Both work
 only on this computer.
 

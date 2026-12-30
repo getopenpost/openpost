@@ -1,6 +1,6 @@
 // Opens the Video Editor from this checkout with one folder of footage in it,
-// ready for an agent: the current code, a local account, folder access and a
-// project. See docs/development/setup.md.
+// or the Image Editor with a design, ready for an agent: the current code, a
+// local account, folder access and a project. See docs/development/setup.md.
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
@@ -22,6 +22,10 @@ const profile = path.join(stateDirectory, "profile");
 const accountFile = path.join(stateDirectory, "account.json");
 const usage = `Usage:
   bun run editor <folder> [--headless]     open a project on that folder
+  bun run editor image [title] [--headless]
+                                           open an image design, as a tab of the editor
+                                           that runs already or in a browser of its own
+  bun run editor upload <files...>         put pictures in the media library of that account
   bun run editor call <tool> [json | -]    call an OpenPost MCP tool in it`;
 
 const readJSON = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined);
@@ -195,12 +199,7 @@ async function openProject(page, account, folder) {
   saveAccount(account);
 }
 
-async function open(folderArgument, headless) {
-  const folder = realpathSync(folderArgument);
-  if (!statSync(folder).isDirectory()) throw new Error(`${folder} is not a folder.`);
-  await startServer();
-  const account = await localAccount();
-  allowFolder(folder);
+async function launch(account, headless) {
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     headless: false,
@@ -217,14 +216,10 @@ async function open(folderArgument, headless) {
       "--disable-background-timer-throttling",
       "--disable-backgrounding-occluded-windows",
       "--disable-renderer-backgrounding",
-      ...(process.env.OPENPOST_EDITOR_DEBUG_PORT
-        ? [`--remote-debugging-port=${process.env.OPENPOST_EDITOR_DEBUG_PORT}`]
-        : []),
+      // `bun run editor image` adds its tab through this port, on this machine only.
+      `--remote-debugging-port=${process.env.OPENPOST_EDITOR_DEBUG_PORT || 0}`,
     ],
   });
-  const page = context.pages()[0] ?? (await context.newPage());
-  page.on("pageerror", (error) => console.error(`Page error: ${error.message}`));
-  page.on("crash", () => console.error("The editor tab crashed."));
   await context.addCookies([
     {
       name: "openpost_session",
@@ -234,6 +229,32 @@ async function open(folderArgument, headless) {
       sameSite: "Lax",
     },
   ]);
+  return context;
+}
+
+function reportProblems(page) {
+  page.on("pageerror", (error) => console.error(`Page error: ${error.message}`));
+  page.on("crash", () => console.error("The editor tab crashed."));
+}
+
+/** Keeps the browser open until someone closes it or stops this script. */
+async function untilClosed(context) {
+  await new Promise((resolve) => {
+    context.on("close", resolve);
+    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, resolve);
+  });
+  await context.close().catch(() => {});
+}
+
+async function open(folderArgument, headless) {
+  const folder = realpathSync(folderArgument);
+  if (!statSync(folder).isDirectory()) throw new Error(`${folder} is not a folder.`);
+  await startServer();
+  const account = await localAccount();
+  allowFolder(folder);
+  const context = await launch(account, headless);
+  const page = context.pages()[0] ?? (await context.newPage());
+  reportProblems(page);
   await context.addInitScript(useGivenFolder);
   await giveFolder(page, folder);
   await openProject(page, account, folder);
@@ -247,16 +268,80 @@ Project: ${page.url()}
 Graphics card: ${graphics === "none" ? "not available, transcription will be slow" : graphics}
 MCP server: ${origin}/mcp, with the token in ${path.relative(root, accountFile)}
 Editor ready. Ctrl-C closes it.`);
-  await new Promise((resolve) => {
-    context.on("close", resolve);
-    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, resolve);
-  });
-  await context.close().catch(() => {});
+  await untilClosed(context);
 }
 
-async function call(name, input = "{}") {
+/** The browser of an editor that runs already, or undefined. */
+async function runningBrowser() {
+  const file = path.join(profile, "DevToolsActivePort");
+  if (!existsSync(file)) return undefined;
+  const [port] = readFileSync(file, "utf8").split("\n");
+  // The file outlives a browser that was killed.
+  return chromium
+    .connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 5000 })
+    .catch(() => undefined);
+}
+
+async function openImage(title, headless) {
+  await startServer();
+  const account = await localAccount();
+  const designs = (account.designs ??= {});
+  if (!designs[title]) {
+    const design = await post(
+      "/api/v1/image-editor/designs",
+      {
+        workspace_id: account.workspace,
+        title,
+        preset_key: "youtube-thumbnail",
+        width_px: 0,
+        height_px: 0,
+      },
+      account.session,
+    );
+    designs[title] = design.id;
+    saveAccount(account);
+  }
+  const running = await runningBrowser();
+  const context = running?.contexts()[0] ?? (await launch(account, headless));
+  const page = running
+    ? await context.newPage()
+    : (context.pages()[0] ?? (await context.newPage()));
+  reportProblems(page);
+  const stage = page.locator('[data-testid="image-editor-stage"]').first();
+  // Vite prepares its modules on the first visit, and a page that asked too early stays empty.
+  for (let attempt = 1; ; attempt++) {
+    await page.goto(`${origin}/image-editor/${designs[title]}`, { waitUntil: "commit" });
+    const opened = await stage.waitFor({ timeout: 45_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (opened) break;
+    if (attempt === 3) throw new Error("The design did not open. The messages above may say why.");
+  }
+  console.log(`
+Design: ${page.url()}
+MCP server: ${origin}/mcp, with the token in ${path.relative(root, accountFile)}
+Editor ready.${running ? " It is a tab of the editor that runs already." : " Ctrl-C closes it."}`);
+  if (running) await running.close();
+  else await untilClosed(context);
+}
+
+async function upload(files) {
+  if (!files.length) throw new Error(usage);
+  for (const file of files)
+    await call(
+      "upload_media_base64",
+      JSON.stringify({
+        filename: path.basename(file),
+        content_base64: readFileSync(file).toString("base64"),
+      }),
+      (result) => `${result.media.id}  ${path.basename(file)}`,
+    );
+}
+
+async function call(name, input = "{}", show = JSON.stringify) {
   const account = readJSON(accountFile);
-  if (!name || !account) throw new Error(`Open a folder first.\n${usage}`);
+  if (!name || !account) throw new Error(`Open an editor first.\n${usage}`);
   const args = JSON.parse(input === "-" ? readFileSync(0, "utf8") : input);
   const reply = await post(
     "/mcp",
@@ -268,15 +353,24 @@ async function call(name, input = "{}") {
     },
     account.token,
   );
-  console.log(JSON.stringify(reply.error ?? reply.result.structuredContent ?? reply.result));
-  if (reply.error || reply.result.isError) process.exitCode = 1;
+  const failed = Boolean(reply.error || reply.result.isError);
+  const result = reply.error ?? reply.result.structuredContent ?? reply.result;
+  console.log(failed ? JSON.stringify(result) : show(result));
+  if (failed) process.exitCode = 1;
 }
 
 const [first, ...rest] = process.argv.slice(2);
 try {
   if (!first || first === "--help") console.log(usage);
   else if (first === "call") await call(...rest);
-  else {
+  else if (first === "upload") await upload(rest);
+  else if (first === "image") {
+    await openImage(
+      rest.find((entry) => !entry.startsWith("--")) ?? "Thumbnail",
+      rest.includes("--headless"),
+    );
+    process.exit(0);
+  } else {
     await open(first, rest.includes("--headless"));
     process.exit(0);
   }

@@ -10,9 +10,11 @@ import type {
 	WorkerVideoSegmentsStart
 } from './render-export-worker.types';
 import type { TextFontFace } from '../typography/text-fonts.svelte';
-import type { VideoSegment } from './render-segments';
+import { SPLICE_FALLBACK_TO_ENCODER, type VideoSegment } from './render-segments';
 
-type WorkerGlobalWithWindow = typeof globalThis & { window?: typeof globalThis };
+type WorkerGlobalWithWindow = typeof globalThis & {
+	window?: typeof globalThis;
+};
 // SAFETY: dedicated-worker globalThis accepts the optional compatibility alias declared above.
 const workerGlobal = globalThis as WorkerGlobalWithWindow;
 if (workerGlobal.window === undefined) {
@@ -186,7 +188,17 @@ async function serveSegments(
 						},
 						encoded.packets.map((packet) => packet.data.buffer)
 					),
-				(error) => respondError(requestId, error)
+				(error) => {
+					if (error instanceof Error && error.message.startsWith(SPLICE_FALLBACK_TO_ENCODER)) {
+						respond({
+							type: 'segment-splice-fallback',
+							requestId,
+							segmentIndex: segment.index
+						});
+						return;
+					}
+					respondError(requestId, error);
+				}
 			);
 	});
 	respond({ type: 'segment-ready', requestId });
@@ -253,7 +265,11 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 			.then(({ runHardwareProbeInCurrentThread }) => runHardwareProbeInCurrentThread(message.input))
 			.then(
 				(capabilities) =>
-					respond({ type: 'hardware-probe-result', requestId: message.requestId, capabilities }),
+					respond({
+						type: 'hardware-probe-result',
+						requestId: message.requestId,
+						capabilities
+					}),
 				(error) => respondError(message.requestId, error)
 			);
 		return;

@@ -69,9 +69,34 @@ interface StableAnalysis {
 	maxWarmUp: number;
 	outputWeight: number;
 	primary: readonly FrameInterval[];
+	primaryPrefixMaxEnd: readonly number[];
 	primaryEdges: ReadonlySet<number>;
 	videos: readonly PreparedClip[];
+	videosPrefixMaxEnd: readonly number[];
 	transitions: readonly FrameInterval[];
+	transitionsPrefixMaxEnd: readonly number[];
+}
+
+function upperBound<T>(arr: readonly T[], value: number, keyOf: (item: T) => number): number {
+	let lo = 0;
+	let hi = arr.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (keyOf(arr[mid]!) < value) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo;
+}
+
+function buildPrefixMaxEnd<T>(arr: readonly T[], endOf: (item: T) => number): number[] {
+	const out = new Array<number>(arr.length);
+	let maxEnd = -Infinity;
+	for (let i = 0; i < arr.length; i++) {
+		const end = endOf(arr[i]!);
+		if (end > maxEnd) maxEnd = end;
+		out[i] = maxEnd;
+	}
+	return out;
 }
 
 function sourceFpsOf(item: TimelineItem, media: MediaMetadata | undefined, fps: number): number {
@@ -191,16 +216,24 @@ function analyzeForStablePieces(context: SegmentPlanContext): StableAnalysis {
 		maxWarmUp,
 		outputWeight,
 		primary,
+		primaryPrefixMaxEnd: buildPrefixMaxEnd(primary, (interval) => interval.end),
 		primaryEdges,
 		videos,
-		transitions
+		videosPrefixMaxEnd: buildPrefixMaxEnd(videos, (clip) => clip.end),
+		transitions,
+		transitionsPrefixMaxEnd: buildPrefixMaxEnd(transitions, (interval) => interval.end)
 	};
 }
 
-function inAnyInterval(intervals: readonly FrameInterval[], frame: number): boolean {
-	for (const interval of intervals) {
-		if (interval.start > frame) break;
-		if (frame < interval.end) return true;
+function inAnyInterval(
+	intervals: readonly FrameInterval[],
+	prefixMaxEnd: readonly number[],
+	frame: number
+): boolean {
+	const stop = upperBound(intervals, frame + 1, (interval) => interval.start);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (prefixMaxEnd[i]! <= frame) break;
+		if (frame < intervals[i]!.end) return true;
 	}
 	return false;
 }
@@ -209,14 +242,15 @@ function isSceneCutAt(analysis: StableAnalysis, timelineFrame: number): boolean 
 	if (timelineFrame <= 0) return false;
 	if (!analysis.primaryEdges.has(timelineFrame)) return false;
 	if (
-		inAnyInterval(analysis.transitions, timelineFrame) ||
-		inAnyInterval(analysis.transitions, timelineFrame - 1)
+		inAnyInterval(analysis.transitions, analysis.transitionsPrefixMaxEnd, timelineFrame) ||
+		inAnyInterval(analysis.transitions, analysis.transitionsPrefixMaxEnd, timelineFrame - 1)
 	) {
 		return false;
 	}
-	for (const clip of analysis.primary) {
-		if (clip.start >= timelineFrame) break;
-		if (clip.end > timelineFrame) return false;
+	const stop = upperBound(analysis.primary, timelineFrame, (interval) => interval.start);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (analysis.primaryPrefixMaxEnd[i]! <= timelineFrame) break;
+		if (analysis.primary[i]!.end > timelineFrame) return false;
 	}
 	return true;
 }
@@ -235,12 +269,14 @@ function estimateSegmentWork(
 	frameCount: number,
 	warmUpFrames: number
 ): number {
-	const { startFrame, outputWeight, videos } = analysis;
+	const { startFrame, outputWeight, videos, videosPrefixMaxEnd } = analysis;
 	const tStart = startFrame + firstFrame - warmUpFrames;
 	const tEnd = startFrame + firstFrame + frameCount;
 	let work = (frameCount + warmUpFrames) * outputWeight;
-	for (const clip of videos) {
-		if (clip.from >= tEnd) break;
+	const stop = upperBound(videos, tEnd, (clip) => clip.from);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (videosPrefixMaxEnd[i]! <= tStart) break;
+		const clip = videos[i]!;
 		if (clip.end <= tStart) continue;
 		const overlap = Math.min(tEnd, clip.end) - Math.max(tStart, clip.from);
 		if (overlap > 0) work += overlap * clip.pixelWeight * 0.7;
@@ -303,9 +339,13 @@ function anchorVideosForScene(
 	tSceneStart: number,
 	tSceneEnd: number
 ): PreparedClip[] {
-	const overlapping = analysis.videos.filter(
-		(clip) => clip.plainForward && clip.keyframes && clip.from < tSceneEnd && clip.end > tSceneStart
-	);
+	const overlapping: PreparedClip[] = [];
+	const stop = upperBound(analysis.videos, tSceneEnd, (clip) => clip.from);
+	for (let i = stop - 1; i >= 0; i--) {
+		if (analysis.videosPrefixMaxEnd[i]! <= tSceneStart) break;
+		const clip = analysis.videos[i]!;
+		if (clip.plainForward && clip.keyframes && clip.end > tSceneStart) overlapping.push(clip);
+	}
 	if (overlapping.length <= 1) return overlapping;
 	// Keep clips that are not completely covered in time by an equal-or-heavier earlier anchor.
 	const anchors: PreparedClip[] = [];
@@ -367,8 +407,8 @@ function subdivideScene(
 			if (
 				cutFrame <= tSceneStart + minFrames ||
 				cutFrame >= tSceneEnd - minFrames ||
-				inAnyInterval(transitions, cutFrame) ||
-				inAnyInterval(transitions, cutFrame - 1)
+				inAnyInterval(transitions, analysis.transitionsPrefixMaxEnd, cutFrame) ||
+				inAnyInterval(transitions, analysis.transitionsPrefixMaxEnd, cutFrame - 1)
 			) {
 				continue;
 			}
@@ -547,8 +587,9 @@ export function planStableVideoSegments(
 
 		// Split at every hard scene cut strictly inside the piece.
 		const sceneBoundaries = [tPieceStart];
-		for (const edge of sortedPrimaryEdges) {
-			if (edge <= tPieceStart) continue;
+		let edgeIdx = upperBound(sortedPrimaryEdges, tPieceStart + 1, (edge) => edge);
+		for (; edgeIdx < sortedPrimaryEdges.length; edgeIdx++) {
+			const edge = sortedPrimaryEdges[edgeIdx]!;
 			if (edge >= tPieceEnd) break;
 			if (isSceneCutAt(analysis, edge)) sceneBoundaries.push(edge);
 		}

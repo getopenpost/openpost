@@ -77,7 +77,7 @@ import { renderAheadScopeForWorkspace } from './version';
 const MIX_AUDIO_BITRATE = 192_000;
 const HASH_CHUNK_SIZE = 4;
 const HASH_SLICE_BUDGET_MS = 12;
-const MAX_COLLECTED_AUDIO_BYTES = 32 * 1024 * 1024; // 32 MiB
+const MAX_COLLECTED_AUDIO_BYTES = 16 * 1024 * 1024; // 16 MiB
 
 function yieldToMainThread(): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, 0));
@@ -326,10 +326,13 @@ export function createCachedSegmentEncoder(
 			// Check readiness without loading packet payloads into RAM up front.
 			const expectedKeyFor = (segment: VideoSegment): string | undefined =>
 				segment.splice || segment.damage ? undefined : encoderConfigKey;
-			const readyFlags = await Promise.all(
-				segments.map((segment, idx) =>
-					store.hasVideoSegment(scope, projectId, hashes[idx]!, expectedKeyFor(segment))
-				)
+			const readyFlags = await store.hasVideoSegments(
+				scope,
+				projectId,
+				segments.map((segment, idx) => ({
+					hash: hashes[idx]!,
+					expectedEncoderConfigKey: expectedKeyFor(segment)
+				}))
 			);
 
 			const missingHashSet = new Set<string>();
@@ -409,7 +412,7 @@ export function createCachedSegmentEncoder(
 						frameCount: segment.frameCount,
 						fps,
 						raw: isRaw,
-						kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
+						kind: segment.splice && encoded.joined ? 'splice' : 'encode',
 						joinedIndex: isRaw ? undefined : origIndex,
 						encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
 						hardware,
@@ -939,15 +942,14 @@ export async function inspectRenderAheadReadiness(
 		encoderDescription
 	});
 
-	const readyFlags = await Promise.all(
-		piecePlan.segments.map((segment, idx) =>
-			store.hasVideoSegment(
-				scope,
-				input.project.id,
-				piecePlan.hashes[idx]!,
+	const readyFlags = await store.hasVideoSegments(
+		scope,
+		input.project.id,
+		piecePlan.segments.map((segment, idx) => ({
+			hash: piecePlan.hashes[idx]!,
+			expectedEncoderConfigKey:
 				segment.splice || segment.damage ? undefined : piecePlan.encoderConfigKey
-			)
-		)
+		}))
 	);
 
 	let readyPieces = 0;

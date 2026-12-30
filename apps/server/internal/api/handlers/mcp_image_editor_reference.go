@@ -40,7 +40,7 @@ func imageEditorReferenceGuides() []map[string]any {
 			"image_edit takes up to 50 actions {kind, args}, kept as one undo step. All problems are reported together and nothing changes until the list is valid; dry_run checks it without changing anything",
 			"Refer to earlier results: \"$1.id\" is the id action 1 made, \"$2.ids[0]\" one of several, and with ref \"card\" also \"$card.id\"",
 			"Commands find layers by id, or by name when one layer has it; with page_id left out they use the page on screen",
-			"background.remove and image.generate are slow: the reply may say pending, so read editor_work_status with the request id",
+			"background.remove and image.generate are slow: the reply may say pending, so read editor_job_status with the request id",
 			"The original actions with target_id and value still work and are listed with kind action; prefer the commands",
 		}},
 		{"name": "layout", "rules": []string{
@@ -71,10 +71,10 @@ func imageEditorReferenceRecipes() []map[string]any {
 			"image_edit with one design.compose: format, a shared background or one per page, and pages with their layers",
 			"Send back the fix of each finding in checks you agree with",
 			"preview_render {all_pages: true} and look at every page",
-			"export_start {format: \"png\", all_pages: true}, then export_status until it completes; files has the media_id of each page",
+			"export_start {format: \"png\", all_pages: true}, then editor_job_status until it completes; files has the media_id of each page",
 		}},
 		{"name": "Make one card per row", "steps": []string{
-			"Design one page and name the layers that change, or find a template with library_search",
+			"Design one page and name the layers that change, or find a template with library_read",
 			"image_edit design.fill {rows: [{Title: \"Monday\", Photo: \"monday.jpg\"}, ...]}, with template for a template; up to 35 pages, or 50 rows as separate designs with as \"designs\"",
 			"Read does_not_fit in the result and shorten those texts, then preview_render {all_pages: true}",
 		}},
@@ -90,7 +90,7 @@ func imageEditorReferenceRecipes() []map[string]any {
 		{"name": "Correct a design", "steps": []string{
 			"image_inspect {view: \"compact\"}",
 			"One image_edit with every change and preview true",
-			"editor_history_undo if the result is wrong; repeat it to go further back",
+			"editor_history {action: \"undo\"} if the result is wrong; repeat it to go further back",
 		}},
 	}
 }

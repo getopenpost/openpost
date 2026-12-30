@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/base64"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -445,4 +446,63 @@ func TestEditorReferenceFullSchemaDeduplicatesWithDefs(t *testing.T) {
 	for _, mustKeep := range []string{"Hex colour", "drop_shadow", "blend_mode", "gradient", "fill_page", "margin"} {
 		require.Contains(t, string(compactWire), mustKeep)
 	}
+}
+
+func TestImageRecipesDescriptionsAndSearchMetadataMatchRealTools(t *testing.T) {
+	t.Parallel()
+
+	// 1. export_start and preview_render work for both Video and Image Editors.
+	for _, opName := range []string{"export_start", "preview_render"} {
+		def, ok := mcpOperationByName(opName)
+		require.True(t, ok, "%s must be registered", opName)
+		doc := mcpOperationSearchDoc(def, true, false)
+		require.NotEqual(t, "video", doc["editor"], "%s works in both editors, not video only", opName)
+		require.NotContains(t, doc["description"].(string), "Requires an open Video Editor tab.", opName)
+	}
+
+	// 2. Every MCP tool name mentioned in image guides, image recipes, and image command descriptions exists in the public catalog.
+	publicOps := map[string]bool{}
+	for _, op := range mcpOperationCatalog() {
+		publicOps[stringValue(op.Descriptor["name"])] = true
+	}
+	fieldNames := map[string]bool{
+		"all_pages": true, "aspect_ratio": true, "blend_mode": true, "can_undo_agent_change": true,
+		"canvas_only": true, "center_x": true, "center_y": true, "column_span": true,
+		"does_not_fit": true, "download_url": true, "drop_shadow": true, "dry_run": true,
+		"editor_kind": true, "expected_revision": true, "export_format": true, "export_id": true,
+		"fill_page": true, "flip_x": true, "flip_y": true, "frame_ms": true, "from_page_id": true,
+		"group_id": true, "inner_shadow": true, "item_id": true, "keep_original": true,
+		"keep_ratio": true, "layer_id": true, "layer_ids": true, "left_of": true, "letter_spacing": true,
+		"line_height": true, "matte_color": true, "max_size": true, "media_id": true, "min_size": true,
+		"move_x": true, "move_y": true, "one_tab_many_projects": true, "page_id": true, "page_ids": true,
+		"project_id": true, "request_id": true, "right_of": true, "rounded_rectangle": true,
+		"row_span": true, "session_id": true, "similar_to": true, "soft_light": true, "target_id": true,
+		"text_style": true, "text_styles": true, "thumbnail_media_id": true, "to_pages": true,
+		"workspace_id": true, "workspace_media": true,
+	}
+	snake := regexp.MustCompile(`\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b`)
+
+	checkText := func(source, text string) {
+		for _, token := range snake.FindAllString(text, -1) {
+			if fieldNames[token] {
+				continue
+			}
+			require.True(t, publicOps[token], "%s mentions unknown or non-public MCP tool %q", source, token)
+		}
+	}
+
+	for _, guide := range imageEditorReferenceGuides() {
+		raw, _ := json.Marshal(guide["rules"])
+		checkText("image guide "+guide["name"].(string), string(raw))
+	}
+	for _, recipe := range editorReferenceRecipes("image") {
+		raw, _ := json.Marshal(recipe["steps"])
+		checkText("image recipe "+recipe["name"].(string), string(raw))
+	}
+	_, imageCommands := mcpEmbeddedEditorCatalogs()
+	for _, cmd := range imageCommands {
+		checkText("image command "+cmd.ID, cmd.Description)
+	}
+	projectCreateDesc, _ := json.Marshal(mcpProjectCreateTool().Descriptor["inputSchema"])
+	checkText("project_create schema", string(projectCreateDesc))
 }

@@ -8,6 +8,8 @@ on:
     paths-ignore: ["CHANGELOG.md", "docs/changes/**"]
   pull_request:
     branches: [main]
+    # Marking a draft PR ready for review must re-run CI with the full matrix.
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "23 3 * * *"
   workflow_dispatch:
@@ -438,10 +440,10 @@ jobs:
           else
             bun run test:browser ${{ matrix.shard }}
           fi
-      # The component shards exercise development Svelte. Reuse one full
-      # Chromium installation for the production-only preview regressions.
+      # The component shards exercise development Svelte. Reuse the lightest
+      # full Chromium shard for the production-only preview regressions.
       - name: Test production preview playback and timeline edits
-        if: startsWith(matrix.shard, '1/')
+        if: startsWith(matrix.shard, '4/')
         working-directory: apps/web
         run: bun run test:production
       - if: failure() && matrix.shard != 'unit'
@@ -477,7 +479,8 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: bun run build -- frontend
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-public-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/server/cmd/openpost/public
@@ -490,7 +493,7 @@ jobs:
   e2e-server:
     name: Application browser server
     needs: plan
-    if: needs.plan.outputs.application == 'true'
+    if: needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -520,12 +523,13 @@ jobs:
           retention-days: 3
 
   # Release tags only read caches saved on main, never from previous tags.
-  # Warm the cross-compile Go build caches off the critical path on main pushes
-  # so release.yml restores exact hits for darwin-arm64, windows-amd64, and CLI.
+  # Warm the cross-compile Go build caches after e2e-server on main pushes so
+  # Wave 1 stays under the 20-runner free concurrency cap and these jobs inherit
+  # e2e-server's fresh module cache when go.sum changes.
   warm-release-caches:
     name: Warm release Go caches (${{ matrix.scope }})
-    needs: plan
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.plan.outputs.application == 'true' || needs.plan.outputs.backend == 'true' || needs.plan.outputs.cli == 'true')
+    needs: [plan, e2e-server]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.plan.outputs.application == 'true' || needs.plan.outputs.backend == 'true' || needs.plan.outputs.cli == 'true') && (needs.e2e-server.result == 'success' || needs.e2e-server.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -591,7 +595,7 @@ jobs:
   public-site:
     name: Public artifact contract
     needs: plan
-    if: needs.plan.outputs.marketing == 'true' || needs.plan.outputs.documentation == 'true' || needs.plan.outputs.application == 'true' || needs.plan.outputs.mode != 'filtered'
+    if: needs.plan.outputs.marketing == 'true' || needs.plan.outputs.documentation == 'true' || needs.plan.outputs.mode != 'filtered' || (needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -637,7 +641,8 @@ jobs:
           VITE_POSTHOG_API_HOST: ${{ env.OPENPOST_MARKETING_POSTHOG_API_HOST }}
           VITE_POSTHOG_UI_HOST: ${{ env.OPENPOST_MARKETING_POSTHOG_UI_HOST }}
         run: bun run build -- public-site
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: marketing-static-${{ github.sha }}-${{ github.run_attempt }}
           path: apps/marketing/dist
@@ -645,7 +650,7 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 14
-      - if: needs.plan.outputs.public_proof == 'true'
+      - if: needs.plan.outputs.public_proof == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-static-${{ github.sha }}-${{ github.run_attempt }}
@@ -654,7 +659,7 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 3
-      - if: needs.plan.outputs.documentation == 'true'
+      - if: needs.plan.outputs.documentation == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: public-site-${{ github.sha }}-${{ github.run_attempt }}
@@ -697,7 +702,7 @@ jobs:
   public-site-proof:
     name: Public artifact rebuild proof
     needs: [plan, public-site]
-    if: needs.plan.outputs.public_proof == 'true'
+    if: needs.plan.outputs.public_proof == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -760,7 +765,7 @@ jobs:
   browser-app:
     name: Application browser suite (${{ matrix.suite }})
     needs: [plan, frontend-build, e2e-server]
-    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' }}
     permissions:
       actions: read
       contents: read
@@ -837,7 +842,7 @@ jobs:
   browser-handoff:
     name: Application tool handoff suite
     needs: [plan, frontend-build, e2e-server, public-site]
-    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' && needs.public-site.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.outputs.application == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.frontend-build.result == 'success' && needs.e2e-server.result == 'success' && needs.public-site.result == 'success' }}
     permissions:
       actions: read
       contents: read
@@ -913,7 +918,7 @@ jobs:
   browser-marketing:
     name: Marketing browser suite
     needs: [plan, public-site]
-    if: needs.plan.outputs.marketing == 'true'
+    if: needs.plan.outputs.marketing == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -957,7 +962,7 @@ jobs:
   browser-docs:
     name: Documentation browser suite
     needs: [plan, public-site]
-    if: needs.plan.outputs.documentation == 'true'
+    if: needs.plan.outputs.documentation == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -1177,7 +1182,7 @@ jobs:
   image:
     name: Production image (linux/${{ matrix.arch }})
     needs: [plan, frontend-build]
-    if: needs.plan.outputs.image == 'true'
+    if: needs.plan.outputs.image == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:

@@ -52,12 +52,14 @@ function registerFontsOnce(
 
 async function warmWorker(fonts: readonly TextFontFace[]): Promise<void> {
 	try {
-		const [{ warmPlanarKernel }, { registerFontFaces }] = await Promise.all([
+		const [{ warmPlanarKernel }, { warmAudioKernel }, { registerFontFaces }] = await Promise.all([
 			import('./planar-kernel/kernel'),
+			import('../audio/audio-kernel/kernel'),
 			import('../typography/text-fonts.svelte'),
 			import('./render-export')
 		]);
 		warmPlanarKernel();
+		warmAudioKernel();
 		registerFontsOnce(fonts, registerFontFaces);
 		try {
 			new OffscreenCanvas(16, 16).getContext('2d')?.measureText('Hg');
@@ -206,21 +208,30 @@ async function serveSegments(
 
 /** Mix and encode the sound, one part ahead of what the page has written, until it is done. */
 async function encodeAudio({ requestId, job }: WorkerAudioStart): Promise<void> {
-	const { encodeMixedAudio } = await import('./export-audio');
-	const { signal } = new AbortController();
+	const [{ encodeMixedAudio }, { warmAudioKernel }] = await Promise.all([
+		import('./export-audio'),
+		import('../audio/audio-kernel/kernel')
+	]);
+	warmAudioKernel();
+	const controller = new AbortController();
+	activeRequests.set(requestId, controller);
 	let batchId = 0;
 	let written = Promise.resolve();
-	for await (const part of encodeMixedAudio(job)) {
+	try {
+		for await (const part of encodeMixedAudio(job, controller.signal)) {
+			await written;
+			written = waitForBatchAck(requestId, batchId, controller.signal);
+			respond(
+				{ type: 'audio-part', requestId, batchId, part },
+				part.packets.map((packet) => packet.data.buffer)
+			);
+			batchId += 1;
+		}
 		await written;
-		written = waitForBatchAck(requestId, batchId, signal);
-		respond(
-			{ type: 'audio-part', requestId, batchId, part },
-			part.packets.map((packet) => packet.data.buffer)
-		);
-		batchId += 1;
+		respond({ type: 'audio-complete', requestId });
+	} finally {
+		activeRequests.delete(requestId);
 	}
-	await written;
-	respond({ type: 'audio-complete', requestId });
 }
 
 async function closeProject(requestId: string): Promise<void> {

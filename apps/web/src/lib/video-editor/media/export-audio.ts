@@ -18,7 +18,13 @@ import {
 	type InputAudioTrack
 } from 'mediabunny';
 import { throwIfAborted } from '@openpost/editor-shared/abort';
-import { MIX_CHANNELS, MIX_SAMPLE_RATE, mixAudioWindows } from '../audio/bounded-audio-mixer';
+import {
+	MIX_CHANNELS,
+	MIX_SAMPLE_RATE,
+	mixAudioSampleRange,
+	seedSerializedVoiceProfiles,
+	type SerializedVoiceProfile
+} from '../audio/bounded-audio-mixer';
 import { samplePosition } from '../audio/mix-sources';
 import {
 	AAC_FRAME_SAMPLES,
@@ -32,7 +38,6 @@ import {
 	parseAacFrameWindow,
 	planAudioSplice,
 	refineSpliceBoundaries,
-	sliceEntriesForWindow,
 	sourceKey,
 	type AacFrameWindowInfo,
 	type AudioSplicePiece,
@@ -58,6 +63,10 @@ export interface AudioEncodeJob {
 	bitrate?: number;
 	/** Make only these packets. AAC from the bundled encoder only. */
 	range?: AudioPacketRange;
+	/** Pre-computed enhanced-voice profiles (seeded in workers before mixing). */
+	voiceProfiles?: SerializedVoiceProfile[];
+	/** True when `joinVoiceCuts` has already been applied to `entries`. */
+	cutsAlreadyJoined?: boolean;
 }
 
 export interface EncodedAudioPart {
@@ -168,7 +177,15 @@ async function* encodeInOnePass(
 	try {
 		await encoder.start();
 		let firstSample = 0;
-		for await (const { samples } of mixAudioWindows(job.entries, job.durationSeconds, signal)) {
+		const totalSamples = Math.ceil(samplePosition(job.durationSeconds, MIX_SAMPLE_RATE));
+		for await (const { samples } of mixAudioSampleRange(
+			job.entries,
+			0,
+			totalSamples,
+			signal,
+			undefined,
+			{ totalSamples, cutsAlreadyJoined: job.cutsAlreadyJoined }
+		)) {
 			await encoder.add(samples, firstSample, signal);
 			firstSample += samples[0]!.length;
 			yield part();
@@ -215,7 +232,15 @@ async function* encodeAacDirect(
 		return part;
 	};
 
-	for await (const { samples } of mixAudioWindows(job.entries, job.durationSeconds, signal)) {
+	const totalSamples = Math.ceil(samplePosition(job.durationSeconds, MIX_SAMPLE_RATE));
+	for await (const { samples } of mixAudioSampleRange(
+		job.entries,
+		0,
+		totalSamples,
+		signal,
+		undefined,
+		{ totalSamples, cutsAlreadyJoined: job.cutsAlreadyJoined }
+	)) {
 		throwIfAborted(signal, 'Export cancelled.');
 		const length = samples[0]!.length;
 		let offset = 0;
@@ -399,14 +424,14 @@ async function prefetchBoundaryWindows(
 	return cache;
 }
 
-/** Encode one splice-edge segment with exact MDCT overlap and window-shape continuity. */
-async function encodeSpliceEdge(
+/** Encode one splice-edge segment with exact MDCT overlap, stateful continuity, and bounded RAM. */
+async function* encodeSpliceEdge(
 	piece: EncodeSplicePiece,
 	job: AudioEncodeJob,
 	totalSamples: number,
 	totalPackets: number,
 	signal?: AbortSignal
-): Promise<EncodedAudioPart['packets']> {
+): AsyncGenerator<EncodedAudioPart['packets']> {
 	const numRealBlocks = totalPackets - 1;
 	const warmPackets =
 		piece.firstPacket === 0 ? 0 : Math.min(piece.firstPacket, SPLICE_WARMUP_PACKETS);
@@ -416,12 +441,7 @@ async function encodeSpliceEdge(
 
 	const startSample = startBlock * AAC_FRAME_SAMPLES;
 	const endSample = Math.min(totalSamples, endBlock * AAC_FRAME_SAMPLES);
-	const windowDuration = Math.max(0, endSample - startSample) / MIX_SAMPLE_RATE;
-	const sliced = sliceEntriesForWindow(
-		job.entries,
-		startSample / MIX_SAMPLE_RATE,
-		endSample / MIX_SAMPLE_RATE
-	);
+	const neededPackets = piece.endPacket - piece.firstPacket;
 
 	const encoder = new AacLcEncoder({
 		sampleRate: MIX_SAMPLE_RATE,
@@ -444,19 +464,40 @@ async function encodeSpliceEdge(
 		return undefined;
 	};
 
-	const rawPackets: Uint8Array<ArrayBuffer>[] = [];
 	const pending = [new Float32Array(AAC_FRAME_SAMPLES), new Float32Array(AAC_FRAME_SAMPLES)];
 	let pendingFrames = 0;
 	let blockCursor = startBlock;
+	let emittedRaw = 0;
+	let emittedOut = 0;
+	let batch: EncodedAudioPart['packets'] = [];
+
+	const acceptPacket = (pkt: Uint8Array<ArrayBuffer>): void => {
+		const rawIndex = emittedRaw++;
+		if (rawIndex < warmPackets || emittedOut >= neededPackets) return;
+		const outputIndex = piece.firstPacket + emittedOut;
+		emittedOut++;
+		batch.push({
+			data: pkt,
+			timestamp: outputIndex * AAC_PACKET_DURATION,
+			duration: AAC_PACKET_DURATION
+		});
+	};
 
 	const feedBlock = (planes: readonly Float32Array[], offset: number): void => {
 		const pkt = encoder.encodeBlock(planes, offset, hintForOutputPacket(blockCursor));
 		blockCursor++;
-		if (pkt) rawPackets.push(pkt);
+		if (pkt) acceptPacket(pkt);
 	};
 
-	if (sliced.length > 0 && windowDuration > 0) {
-		for await (const { samples } of mixAudioWindows(sliced, windowDuration, signal)) {
+	if (job.entries.length > 0 && endSample > startSample) {
+		for await (const { samples } of mixAudioSampleRange(
+			job.entries,
+			startSample,
+			endSample,
+			signal,
+			undefined,
+			{ totalSamples, cutsAlreadyJoined: job.cutsAlreadyJoined }
+		)) {
 			throwIfAborted(signal, 'Export cancelled.');
 			const length = samples[0]!.length;
 			let offset = 0;
@@ -469,11 +510,19 @@ async function encodeSpliceEdge(
 				if (pendingFrames === AAC_FRAME_SAMPLES) {
 					feedBlock(pending, 0);
 					pendingFrames = 0;
+					if (batch.length >= PART_PACKETS) {
+						yield batch;
+						batch = [];
+					}
 				}
 			}
 			while (offset + AAC_FRAME_SAMPLES <= length) {
 				feedBlock(samples, offset);
 				offset += AAC_FRAME_SAMPLES;
+				if (batch.length >= PART_PACKETS) {
+					yield batch;
+					batch = [];
+				}
 			}
 			if (offset < length) {
 				const rem = length - offset;
@@ -491,28 +540,23 @@ async function encodeSpliceEdge(
 	}
 	// If the window ended in silence past the last entry, pad remaining blocks with silence.
 	const zeros = [new Float32Array(AAC_FRAME_SAMPLES), new Float32Array(AAC_FRAME_SAMPLES)];
-	while (blockCursor < endBlock) feedBlock(zeros, 0);
-
-	if (atEof) {
-		for (const pkt of encoder.flush(hintForOutputPacket(totalPackets - 1))) rawPackets.push(pkt);
-	} else {
-		// One extra lookahead block ensures output packet `endPacket - 1` has been emitted.
-		while (rawPackets.length < warmPackets + (piece.endPacket - piece.firstPacket)) {
-			feedBlock(zeros, 0);
+	while (blockCursor < endBlock) {
+		feedBlock(zeros, 0);
+		if (batch.length >= PART_PACKETS) {
+			yield batch;
+			batch = [];
 		}
 	}
 
-	const count = piece.endPacket - piece.firstPacket;
-	const out: EncodedAudioPart['packets'] = [];
-	for (let i = 0; i < count; i++) {
-		const outputIndex = piece.firstPacket + i;
-		out.push({
-			data: rawPackets[warmPackets + i]!,
-			timestamp: outputIndex * AAC_PACKET_DURATION,
-			duration: AAC_PACKET_DURATION
-		});
+	if (atEof) {
+		for (const pkt of encoder.flush(hintForOutputPacket(totalPackets - 1))) acceptPacket(pkt);
+	} else {
+		// One extra lookahead block ensures output packet `endPacket - 1` has been emitted.
+		while (emittedOut < neededPackets) {
+			feedBlock(zeros, 0);
+		}
 	}
-	return out;
+	if (batch.length > 0) yield batch;
 }
 
 /** Stream copied and encoded splice pieces in order, yielding bounded parts. */
@@ -538,9 +582,8 @@ async function* executeAacSplice(
 	for (const piece of pieces) {
 		throwIfAborted(signal, 'Export cancelled.');
 		if (piece.kind === 'encode') {
-			const encoded = await encodeSpliceEdge(piece, job, totalSamples, totalPackets, signal);
-			for (let offset = 0; offset < encoded.length; offset += PART_PACKETS) {
-				yield emit(encoded.slice(offset, offset + PART_PACKETS));
+			for await (const batch of encodeSpliceEdge(piece, job, totalSamples, totalPackets, signal)) {
+				yield emit(batch);
 			}
 			continue;
 		}
@@ -583,6 +626,7 @@ export async function* encodeMixedAudio(
 	job: AudioEncodeJob,
 	signal?: AbortSignal
 ): AsyncGenerator<EncodedAudioPart> {
+	seedSerializedVoiceProfiles(job.voiceProfiles);
 	if (
 		job.codec === 'aac' &&
 		job.entries.length > 0 &&

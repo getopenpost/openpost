@@ -3,6 +3,10 @@ import { isProfilingEnabled } from '#lib/performance/profiling.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
 import { loadProjectBundledTextFonts, pageFontFaces } from '../typography/text-fonts.svelte';
+import { isAudioEqStageActive } from '../audio/audio-eq';
+import { isNoiseReductionActive } from '../audio/audio-noise-reduction';
+import { prepareVoiceMix } from '../audio/bounded-audio-mixer';
+import { resolveEntriesRecordingLevelsParallel } from '../audio/mix-check-pool';
 import { exportStorageRoot } from '../workspace-fs/export-storage';
 import { ensureAudioEncoder } from './audio-encoders';
 import { audioPacketRanges } from './audio-ranges';
@@ -55,8 +59,10 @@ export interface RenderExecutionDependencies {
 	) => Promise<ImageSequenceResult>;
 }
 
-/** With fewer cores the picture takes longer than the sound. */
-const MIN_CORES_FOR_TWO_SOUND_WORKERS = 8;
+/** Minimum cores before splitting audio export across multiple workers. */
+const MIN_CORES_FOR_PARALLEL_SOUND = 4;
+const MAX_AUDIO_EXPORT_WORKERS = 8;
+const AUDIO_EXPORT_MIN_RANGE_SECONDS = 30;
 
 export const defaultRenderExecutionDependencies: RenderExecutionDependencies = {
 	workerAvailable: () => typeof Worker !== 'undefined',
@@ -331,24 +337,65 @@ export function workerAudioEncoder(
 ): AudioEncoder {
 	const encode = oneWorkerAudioEncoder(project, workspaceRoot, dependencies);
 	return async function* (job, signal) {
-		const cores = navigator.hardwareConcurrency;
-		const splits =
-			cores >= MIN_CORES_FOR_TWO_SOUND_WORKERS && (await ensureAudioEncoder(job.codec));
-		const workerCount = 2;
-		const ranges = splits ? audioPacketRanges(job.entries, job.durationSeconds, workerCount) : [];
+		// Resolve enhanced-voice profiles + cut joins and any missing per-recording loudness ONCE
+		// so every range worker skips Pass 1 and shares identical room fill and cut crossfades.
+		const hasEnhancedVoice = job.entries.some((entry) => entry.voice !== undefined);
+		const { entries: joinedEntries, voiceProfiles } = hasEnhancedVoice
+			? await prepareVoiceMix(job.entries, signal)
+			: { entries: job.entries, voiceProfiles: undefined };
+		const needsLoudnessResolution = joinedEntries.some(
+			(entry) => entry.loudness && entry.loudness.recordingLufs === undefined
+		);
+		const resolvedEntries = needsLoudnessResolution
+			? await resolveEntriesRecordingLevelsParallel(joinedEntries, signal, voiceProfiles)
+			: joinedEntries;
+		const resolvedJob: AudioEncodeJob =
+			resolvedEntries === job.entries && !hasEnhancedVoice
+				? job
+				: {
+						...job,
+						entries: resolvedEntries,
+						voiceProfiles,
+						cutsAlreadyJoined: hasEnhancedVoice || job.cutsAlreadyJoined
+					};
+
+		const cores = navigator.hardwareConcurrency || 4;
+		const hasVoiceProcessing = resolvedEntries.some(
+			(entry) =>
+				Boolean(entry.voice) ||
+				Boolean(entry.loudness) ||
+				isNoiseReductionActive(entry.noiseReduction) ||
+				entry.audioEqStages.some(isAudioEqStageActive) ||
+				entry.audioEffects.length > 0
+		);
+		const bundledAac = await ensureAudioEncoder(resolvedJob.codec);
+		const canSplit =
+			resolvedJob.codec === 'aac' &&
+			cores >= MIN_CORES_FOR_PARALLEL_SOUND &&
+			(bundledAac || hasVoiceProcessing);
+		const workerCount = Math.min(MAX_AUDIO_EXPORT_WORKERS, Math.max(2, Math.floor(cores / 2)));
+		const ranges = canSplit
+			? audioPacketRanges(resolvedEntries, resolvedJob.durationSeconds, workerCount, {
+					minRangeSeconds: AUDIO_EXPORT_MIN_RANGE_SECONDS
+				})
+			: [];
 		if (ranges.length < 2) {
-			yield* encode(job, signal);
+			yield* encode(resolvedJob, signal);
 			return;
 		}
 		const ending = new AbortController();
 		const stop = signal ? AbortSignal.any([signal, ending.signal]) : ending.signal;
-		const [first, ...later] = ranges.map((range) => encode({ ...job, range }, stop));
-		// Encoded sound is small, so later ranges wait here instead of holding up their worker.
-		const waiting = later.map(collect);
-		for (const parts of waiting) parts.catch(() => undefined);
+		const [first, ...later] = ranges.map((range) => encode({ ...resolvedJob, range }, stop));
+		// Encoded AAC is ~24 KB/s, so later ranges finish in parallel and release as each is muxed.
+		const waiting: Array<Promise<EncodedAudioPart[]> | null> = later.map(collect);
+		for (const parts of waiting) parts?.catch(() => undefined);
 		try {
 			yield* first!;
-			for (const parts of waiting) yield* await parts;
+			for (let i = 0; i < waiting.length; i++) {
+				const parts = await waiting[i]!;
+				waiting[i] = null;
+				yield* parts;
+			}
 		} finally {
 			ending.abort();
 		}

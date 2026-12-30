@@ -1,5 +1,6 @@
 /** Splits the sound of a long export into packet ranges that separate workers mix and encode. */
 import { isAudioEqStageActive } from '../audio/audio-eq';
+import { getAudioEffectTailSeconds } from '../audio/audio-effects';
 import { isNoiseReductionActive } from '../audio/audio-noise-reduction';
 import { MIX_SAMPLE_RATE } from '../audio/bounded-audio-mixer';
 import { samplePosition } from '../audio/mix-sources';
@@ -15,8 +16,16 @@ export interface AudioPacketRange {
 	endPacket: number;
 }
 
+export interface AudioPacketRangeOptions {
+	/** Shortest range worth splitting onto another worker (defaults to 60 s). */
+	minRangeSeconds?: number;
+	/** Max seconds of an overlapping stateful clip to preroll from its true start (defaults to 15 s). */
+	maxStatefulPrerollSeconds?: number;
+}
+
 /** A range shorter than this is not worth another worker. */
 const MIN_RANGE_SECONDS = 60;
+const DEFAULT_MAX_STATEFUL_PREROLL_SECONDS = 15;
 /** Ducking and effects of a clip reach a little past its end. */
 const BORDER_MARGIN_SECONDS = 5;
 /** How far from an even share a border may lie. */
@@ -29,21 +38,75 @@ const RESAMPLING_PERIOD = 960;
 /** Both sides of a border use this window shape (KBD), or their halves would not add up. */
 const BORDER_WINDOW_SHAPE = 1;
 
-/** Whether a clip's sound from this sample on is the same when nothing before it was processed. */
-function startsAt(entry: MixEntry, sample: number): boolean {
-	const skipped = sample - samplePosition(entry.whenSeconds, MIX_SAMPLE_RATE);
+function isSimpleUnityClip(entry: MixEntry): boolean {
 	return (
-		(entry.tone ? Number.isInteger(skipped) : skipped % RESAMPLING_PERIOD === 0) &&
 		entry.playbackRate === 1 &&
 		!entry.playbackRateCurve?.length &&
 		entry.pitchShiftSemitones === 0 &&
 		!entry.reversed &&
+		!entry.ducking
+	);
+}
+
+function isStatelessClip(entry: MixEntry): boolean {
+	return (
+		!entry.voice &&
 		!entry.loudness &&
 		!isNoiseReductionActive(entry.noiseReduction) &&
-		!entry.ducking &&
 		!entry.audioEqStages.some(isAudioEqStageActive) &&
 		entry.audioEffects.length === 0
 	);
+}
+
+/**
+ * Evaluate whether `entry` can cleanly start at `sample` (the warmup boundary of a new range).
+ * Returns `-1` when the boundary is disallowed, `0` when no stateful preroll is required, or the
+ * positive preroll sample count needed to warm a crossing stateful clip from its true start.
+ */
+function entryBoundaryPreroll(
+	entry: MixEntry,
+	sample: number,
+	seconds: number,
+	maxStatefulPrerollSamples: number
+): number {
+	if (!isSimpleUnityClip(entry)) {
+		return entry.whenSeconds > seconds + BORDER_MARGIN_SECONDS ||
+			entry.whenSeconds + entry.durationSeconds < seconds - BORDER_MARGIN_SECONDS
+			? 0
+			: -1;
+	}
+
+	const entryStartSample = Math.floor(samplePosition(entry.whenSeconds, MIX_SAMPLE_RATE));
+	const tailSamples = Math.ceil(
+		samplePosition(getAudioEffectTailSeconds(entry.audioEffects), MIX_SAMPLE_RATE)
+	);
+	const entryEndSample =
+		entryStartSample +
+		Math.ceil(samplePosition(entry.durationSeconds, MIX_SAMPLE_RATE)) +
+		tailSamples;
+
+	if (entryEndSample <= sample || entryStartSample >= sample) {
+		return 0;
+	}
+
+	if (isStatelessClip(entry)) {
+		const skipped = sample - samplePosition(entry.whenSeconds, MIX_SAMPLE_RATE);
+		return (entry.tone ? Number.isInteger(skipped) : skipped % RESAMPLING_PERIOD === 0) ? 0 : -1;
+	}
+
+	// Stateful clip (voice / EQ / NR / effects / loudness) crossing the border: allowed when its
+	// recording loudness is already known and we can run it within the preroll budget. Position-
+	// invariant Enhance voice v2 clips (without legacy NR or stateful effects) only need 2 s warmup.
+	if (entry.loudness && entry.loudness.recordingLufs === undefined) return -1;
+	const preroll = sample - entryStartSample;
+	if (
+		entry.voice &&
+		!isNoiseReductionActive(entry.noiseReduction) &&
+		entry.audioEffects.length === 0
+	) {
+		return Math.min(preroll, Math.round(2 * MIX_SAMPLE_RATE));
+	}
+	return preroll >= 0 && preroll <= maxStatefulPrerollSamples ? preroll : -1;
 }
 
 /** The packets of the whole sound. The encoder is one packet behind its input. */
@@ -56,29 +119,53 @@ export function audioPacketCount(durationSeconds: number): number {
 export function audioPacketRanges(
 	entries: readonly MixEntry[],
 	durationSeconds: number,
-	count: number
+	count: number,
+	options?: AudioPacketRangeOptions
 ): AudioPacketRange[] {
 	const packets = audioPacketCount(durationSeconds);
-	const most = Math.max(1, Math.min(count, Math.floor(durationSeconds / MIN_RANGE_SECONDS)));
-	const canStart = (packet: number): boolean => {
+	const minRangeSeconds = Math.max(1, options?.minRangeSeconds ?? MIN_RANGE_SECONDS);
+	const maxStatefulPrerollSamples = Math.max(
+		0,
+		Math.round(
+			(options?.maxStatefulPrerollSeconds ?? DEFAULT_MAX_STATEFUL_PREROLL_SECONDS) * MIX_SAMPLE_RATE
+		)
+	);
+	const most = Math.max(1, Math.min(count, Math.floor(durationSeconds / minRangeSeconds)));
+
+	const borderPreroll = (packet: number): number => {
 		// The range's encoder starts a few packets early to settle.
 		const sample = (packet - SPLICE_WARMUP_PACKETS) * AAC_FRAME_SAMPLES;
+		if (sample < 0) return -1;
 		const seconds = sample / MIX_SAMPLE_RATE;
-		return entries.every(
-			(entry) =>
-				entry.whenSeconds > seconds + BORDER_MARGIN_SECONDS ||
-				entry.whenSeconds + entry.durationSeconds < seconds - BORDER_MARGIN_SECONDS ||
-				startsAt(entry, sample)
-		);
+		let totalPreroll = 0;
+		for (const entry of entries) {
+			const preroll = entryBoundaryPreroll(entry, sample, seconds, maxStatefulPrerollSamples);
+			if (preroll < 0) return -1;
+			totalPreroll += preroll;
+		}
+		return totalPreroll;
 	};
+
 	const borders: number[] = [];
 	for (let index = 1; index < most; index++) {
 		const even = Math.round((packets * index) / most);
-		const last = even + Math.floor((packets / most) * BORDER_SEARCH_SHARE);
+		const last = Math.min(packets - 1, even + Math.floor((packets / most) * BORDER_SEARCH_SHARE));
+		let bestPacket = -1;
+		let bestPreroll = Number.POSITIVE_INFINITY;
 		for (let packet = even; packet < last; packet++) {
-			if (!canStart(packet)) continue;
-			borders.push(packet);
-			break;
+			const preroll = borderPreroll(packet);
+			if (preroll < 0) continue;
+			if (preroll === 0) {
+				bestPacket = packet;
+				break;
+			}
+			if (preroll < bestPreroll) {
+				bestPreroll = preroll;
+				bestPacket = packet;
+			}
+		}
+		if (bestPacket >= 0 && (borders.length === 0 || bestPacket > borders[borders.length - 1]!)) {
+			borders.push(bestPacket);
 		}
 	}
 	return [0, ...borders].map((firstPacket, index) => ({

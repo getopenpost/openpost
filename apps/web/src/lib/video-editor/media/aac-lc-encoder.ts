@@ -866,9 +866,24 @@ export class AacLcEncoder {
 		const prevShortWin = this.prevWindowShape === SHAPE_KBD ? KBD_HALF_128 : SINE_HALF_128;
 		const currShortWin = winShape === SHAPE_KBD ? KBD_HALF_128 : SINE_HALF_128;
 
+		// Detect identical L/R frames (dual-mono voice/podcast in stereo timeline) to halve MDCT & psy work.
+		let stereoIdentical = false;
+		if (this.numberOfChannels === 2) {
+			const pcmL = this.channels[0]!.pcm;
+			const pcmR = this.channels[1]!.pcm;
+			stereoIdentical = true;
+			for (let i = 0; i < 2048; i++) {
+				if (pcmL[i] !== pcmR[i]) {
+					stereoIdentical = false;
+					break;
+				}
+			}
+		}
+
 		// 1. Window + MDCT per channel
 		const xw = this.xw;
-		for (let ch = 0; ch < this.numberOfChannels; ch++) {
+		const mdctChannels = stereoIdentical ? 1 : this.numberOfChannels;
+		for (let ch = 0; ch < mdctChannels; ch++) {
 			const state = this.channels[ch]!;
 			const pcm = state.pcm;
 			if (winSeq === WINDOW_EIGHT_SHORT) {
@@ -912,13 +927,14 @@ export class AacLcEncoder {
 			for (let w = 0; w < 8; w++) {
 				let e = 0;
 				const off = w << 7;
-				for (let ch = 0; ch < this.numberOfChannels; ch++) {
+				for (let ch = 0; ch < mdctChannels; ch++) {
 					const sp = this.channels[ch]!.spec;
 					for (let i = 0; i < 128; i++) {
 						const v = sp[off + i]!;
 						e += v * v;
 					}
 				}
+				if (stereoIdentical) e *= 2;
 				eWin[w] = e + 1;
 			}
 			numGroups = 1;
@@ -948,53 +964,61 @@ export class AacLcEncoder {
 		// 3. M/S stereo decision per (group, sfb)
 		let msMaskPresent = 0;
 		if (this.numberOfChannels === 2) {
-			const spL = this.channels[0]!.spec;
-			const spR = this.channels[1]!.spec;
-			let msOnCount = 0;
-			let msTotal = 0;
-			for (let g = 0; g < numGroups; g++) {
-				const gStart = this.groupStarts[g]!;
-				const gLen = this.groupLens[g]!;
-				for (let sfb = 0; sfb < maxSfb; sfb++) {
-					const bStart = swb[sfb]!;
-					const bEnd = swb[sfb + 1]!;
-					let normLR = 0;
-					let normMS = 0;
-					for (let w = 0; w < gLen; w++) {
-						const off = (gStart + w) * winStride;
-						for (let i = bStart; i < bEnd; i++) {
-							const l = spL[off + i]!;
-							const r = spR[off + i]!;
-							const m = (l + r) * 0.5;
-							const s = (l - r) * 0.5;
-							normLR += (l < 0 ? -l : l) + (r < 0 ? -r : r);
-							normMS += (m < 0 ? -m : m) + (s < 0 ? -s : s);
-						}
-					}
-					const useMs = normMS < normLR * 0.94 ? 1 : 0;
-					this.msUsed[g * maxSfb + sfb] = useMs;
-					if (useMs) {
-						msOnCount++;
+			if (stereoIdentical) {
+				// M = (L + L)/2 = L (already in spec[0]), S = 0 across all bands (ms_mask_present = 2).
+				msMaskPresent = 2;
+				this.msUsed.fill(1, 0, numGroups * maxSfb);
+				this.channels[1]!.spec.fill(0);
+			} else {
+				const spL = this.channels[0]!.spec;
+				const spR = this.channels[1]!.spec;
+				let msOnCount = 0;
+				let msTotal = 0;
+				for (let g = 0; g < numGroups; g++) {
+					const gStart = this.groupStarts[g]!;
+					const gLen = this.groupLens[g]!;
+					for (let sfb = 0; sfb < maxSfb; sfb++) {
+						const bStart = swb[sfb]!;
+						const bEnd = swb[sfb + 1]!;
+						let normLR = 0;
+						let normMS = 0;
 						for (let w = 0; w < gLen; w++) {
 							const off = (gStart + w) * winStride;
 							for (let i = bStart; i < bEnd; i++) {
 								const l = spL[off + i]!;
 								const r = spR[off + i]!;
-								spL[off + i] = (l + r) * 0.5;
-								spR[off + i] = (l - r) * 0.5;
+								const m = (l + r) * 0.5;
+								const s = (l - r) * 0.5;
+								normLR += (l < 0 ? -l : l) + (r < 0 ? -r : r);
+								normMS += (m < 0 ? -m : m) + (s < 0 ? -s : s);
 							}
 						}
+						const useMs = normMS < normLR * 0.94 ? 1 : 0;
+						this.msUsed[g * maxSfb + sfb] = useMs;
+						if (useMs) {
+							msOnCount++;
+							for (let w = 0; w < gLen; w++) {
+								const off = (gStart + w) * winStride;
+								for (let i = bStart; i < bEnd; i++) {
+									const l = spL[off + i]!;
+									const r = spR[off + i]!;
+									spL[off + i] = (l + r) * 0.5;
+									spR[off + i] = (l - r) * 0.5;
+								}
+							}
+						}
+						msTotal++;
 					}
-					msTotal++;
 				}
+				msMaskPresent = msOnCount === 0 ? 0 : msOnCount === msTotal ? 2 : 1;
 			}
-			msMaskPresent = msOnCount === 0 ? 0 : msOnCount === msTotal ? 2 : 1;
 		}
 
 		// 4. Psychoacoustic band thresholds + x^(3/4) precompute + closed-form relative scalefactors
 		let totalComplexity = 0;
+		const totalBandSlots = numGroups * maxSfb;
 		// First pass: band energy, sqrtSum, maxAbs, bandMinSf, and per-channel spreading
-		for (let ch = 0; ch < this.numberOfChannels; ch++) {
+		for (let ch = 0; ch < mdctChannels; ch++) {
 			const state = this.channels[ch]!;
 			const sp = state.spec;
 			const x34 = state.x34;
@@ -1030,13 +1054,22 @@ export class AacLcEncoder {
 				}
 			}
 		}
+		if (stereoIdentical) {
+			const side = this.channels[1]!;
+			side.bandEnergy.fill(0, 0, totalBandSlots);
+			side.bandSqrtSum.fill(0, 0, totalBandSlots);
+			side.bandMaxAbs.fill(0, 0, totalBandSlots);
+			side.bandMinSf.fill(MIN_SF, 0, totalBandSlots);
+			side.sfRel.fill(32000, 0, totalBandSlots);
+			if (!isEightShort) side.prevLongEnergy.fill(0, 0, maxSfb);
+		}
 
 		// Second pass: spreading + joint M/S threshold + closed-form equal-NMR scalefactors
 		const usePreEchoGuard = winSeq === WINDOW_ONLY_LONG && this.prevWindowSeq === WINDOW_ONLY_LONG;
 		for (let g = 0; g < numGroups; g++) {
 			const gLen = this.groupLens[g]!;
 			const gOff = g * maxSfb;
-			for (let ch = 0; ch < this.numberOfChannels; ch++) {
+			for (let ch = 0; ch < mdctChannels; ch++) {
 				const state = this.channels[ch]!;
 				const dst = ch === 0 ? this.spread : this.spreadR;
 				dst[0] = state.bandEnergy[gOff]!;
@@ -1064,7 +1097,7 @@ export class AacLcEncoder {
 			}
 			// For M/S bands, L = M+S and R = M-S share additive distortion D_M + D_S,
 			// so matching M and S thresholds prevents a quiet Side channel from stealing bits from Mid.
-			if (this.numberOfChannels === 2 && msMaskPresent !== 0) {
+			if (!stereoIdentical && this.numberOfChannels === 2 && msMaskPresent !== 0) {
 				for (let sfb = 0; sfb < maxSfb; sfb++) {
 					if (this.msUsed[gOff + sfb]) {
 						const joint = Math.max(this.spread[sfb]!, this.spreadR[sfb]!);
@@ -1073,7 +1106,7 @@ export class AacLcEncoder {
 					}
 				}
 			}
-			for (let ch = 0; ch < this.numberOfChannels; ch++) {
+			for (let ch = 0; ch < mdctChannels; ch++) {
 				const state = this.channels[ch]!;
 				const thrArr = ch === 0 ? this.spread : this.spreadR;
 				let minRel = 10000;

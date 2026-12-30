@@ -5,15 +5,21 @@ import type {
 	TranscriptSegment,
 	TranscribeOptions
 } from '@openpost/editor-shared/transcript';
+import type { SourceRange } from '../../timeline/source-range';
+
+export interface EngineTranscribeOptions extends TranscribeOptions {
+	/** Optional callback receiving 20 ms signal-envelope quiet ranges computed during decode. */
+	onQuietRanges?: (ranges: SourceRange[]) => void;
+}
 
 export class BrowserTranscriber {
-	private readonly defaults: TranscribeOptions;
+	private readonly defaults: EngineTranscribeOptions;
 
-	constructor(defaults: TranscribeOptions = {}) {
+	constructor(defaults: EngineTranscribeOptions = {}) {
 		this.defaults = defaults;
 	}
 
-	transcribe(file: File, options: TranscribeOptions = {}): TranscriptionJob {
+	transcribe(file: File, options: EngineTranscribeOptions = {}): TranscriptionJob {
 		return new TranscriptionJob(file, { ...this.defaults, ...options });
 	}
 }
@@ -21,7 +27,7 @@ export class BrowserTranscriber {
 export class TranscriptionJob implements AsyncIterable<TranscriptSegment> {
 	readonly resolved: ResolvedTranscriptionEngine;
 	private readonly file: File;
-	private readonly options: TranscribeOptions;
+	private readonly options: EngineTranscribeOptions;
 	private readonly queue: TranscriptSegment[] = [];
 	private bridge: TranscriptionBridge | null = null;
 	private wake: (() => void) | null = null;
@@ -30,7 +36,7 @@ export class TranscriptionJob implements AsyncIterable<TranscriptSegment> {
 	private started = false;
 	private abortCleanup: (() => void) | null = null;
 
-	constructor(file: File, options: TranscribeOptions) {
+	constructor(file: File, options: EngineTranscribeOptions) {
 		this.file = file;
 		this.options = options;
 		this.resolved = resolveTranscriptionEngine(
@@ -83,6 +89,7 @@ export class TranscriptionJob implements AsyncIterable<TranscriptSegment> {
 			},
 			onProgress: (event) => this.options.onProgress?.(event),
 			onRuntimeInfo: (info) => this.options.onRuntimeInfo?.(info),
+			...(this.options.onQuietRanges && { onQuietRanges: this.options.onQuietRanges }),
 			onDone: () => {
 				this.done = true;
 				this.cleanup();

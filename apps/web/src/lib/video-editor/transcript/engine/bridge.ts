@@ -11,6 +11,7 @@ import type {
 	TranscriptionQuantization,
 	TranscriptSegment
 } from '@openpost/editor-shared/transcript';
+import type { SourceRange } from '../../timeline/source-range';
 import {
 	acquireTranscriptionWorker,
 	disposeTranscriptionWorker,
@@ -18,10 +19,13 @@ import {
 	releaseTranscriptionWorker
 } from './lib/transcription-worker-pool';
 
+type DecoderMainMessage = MainThreadMessage | { type: 'quiet-ranges'; ranges: SourceRange[] };
+
 export interface TranscriptionBridgeCallbacks {
 	onSegment: (segment: TranscriptSegment) => void;
 	onProgress: (event: TranscribeProgress) => void;
 	onRuntimeInfo: (info: TranscribeRuntimeInfo) => void;
+	onQuietRanges?: (ranges: SourceRange[]) => void;
 	onDone: () => void;
 	onError: (message: string) => void;
 }
@@ -94,7 +98,7 @@ export class TranscriptionBridge {
 			this.finish(false);
 		});
 
-		decoder.onmessage = (event: MessageEvent<MainThreadMessage>): void => {
+		decoder.onmessage = (event: MessageEvent<DecoderMainMessage>): void => {
 			if (this.ended) return;
 			if (event.data.type === 'audio-ready') {
 				engineWorker.postMessage({
@@ -103,6 +107,8 @@ export class TranscriptionBridge {
 					language: language || undefined,
 					quantization
 				});
+			} else if (event.data.type === 'quiet-ranges') {
+				this.callbacks.onQuietRanges?.(event.data.ranges);
 			} else if (event.data.type === 'progress') this.callbacks.onProgress(event.data.event);
 			else if (event.data.type === 'error') {
 				this.callbacks.onError(
@@ -128,6 +134,7 @@ export class TranscriptionBridge {
 		decoder.postMessage({
 			type: 'init',
 			file,
+			collectQuietRanges: Boolean(this.callbacks.onQuietRanges),
 			sourceStartSeconds,
 			sourceEndSeconds,
 			audioTrackIndex

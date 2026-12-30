@@ -9,7 +9,8 @@ import {
 	canTranscribeMedia,
 	recordingsWorthOnePass,
 	sourceTranscriptionBlocker,
-	TranscriptionService
+	TranscriptionService,
+	type TranscriptionServiceDependencies
 } from './transcription-service.svelte';
 
 describe('source transcription eligibility', () => {
@@ -145,4 +146,50 @@ it('leaves out what a speech model writes for a sound it cannot spell', () => {
 		word('oven<unk>.', 3)
 	]);
 	expect(words.map(({ text }) => text)).toEqual(['The', 'oven.']);
+});
+
+it('reuses quiet ranges streamed from the decoder without a second audio analysis pass', async () => {
+	const storage: SourceTranscriptStorage = { kind: 'local', root: null };
+	let stored: SourceTranscript | null = null;
+	const media = {
+		id: 'streamed-quiet',
+		fileName: 'streamed.mp4',
+		mimeType: 'video/mp4',
+		fileSize: 123,
+		duration: 12,
+		tags: []
+	} as unknown as MediaMetadata;
+	const transcribe = vi.fn(async (_file: File, opts: Record<string, unknown>) => {
+		const onQuiet = opts.onQuietRanges as
+			| ((ranges: Array<{ start: number; end: number }>) => void)
+			| undefined;
+		expect(onQuiet).toBeTypeOf('function');
+		onQuiet?.([{ start: 2, end: 10 }]);
+		return [{ text: 'ola', startSeconds: 0.5, endSeconds: 1.2 }];
+	});
+	const service = new TranscriptionService({
+		resolveSource: async () => new Blob(['audio']),
+		// SAFETY: Mock accepts extended options forwarded by TranscriptionService.
+		transcribe: transcribe as unknown as TranscriptionServiceDependencies['transcribe'],
+		getSourceTranscript: async () => stored,
+		saveSourceTranscript: async (input) =>
+			(stored = { ...input, mediaId: media.id } as unknown as SourceTranscript),
+		deleteSourceTranscript: async () => {},
+		getStorage: () => storage
+	});
+	mediaPool.upsert(media, 'ready');
+	try {
+		const result = await service.enqueueMedia(media.id, {
+			model: 'parakeet-tdt-v3',
+			language: 'pt',
+			quantization: 'hybrid'
+		});
+		expect(result.speechRanges).toEqual([
+			{ start: 0, end: 2 },
+			{ start: 10, end: 12 }
+		]);
+	} finally {
+		service.reset();
+		mediaPool.remove(media.id);
+	}
 });

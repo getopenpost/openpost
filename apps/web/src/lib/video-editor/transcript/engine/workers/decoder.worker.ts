@@ -1,10 +1,12 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, EncodedPacketSink, Input } from 'mediabunny';
 import { Chunker } from '../lib/chunker';
+import { RmsEnvelopeCollector } from '../lib/rms-envelope';
 import { SpeechAudio } from '../lib/speech-audio';
-import { downmixToMono } from '@openpost/editor-shared/transcript';
 import { postMain } from './transcription-worker';
 import type { PCMChunk } from '@openpost/editor-shared/transcript';
 import { ensureAc3DecoderForCodec, isAc3AudioCodec } from '@openpost/editor-shared/media';
+
+const HOLE_SECONDS = 0.05;
 
 let port: MessagePort | null = null;
 let transcriptionQueueSize = 0;
@@ -21,6 +23,7 @@ type DecoderWorkerMessage =
 	| {
 			type: 'init';
 			file: File;
+			collectQuietRanges?: boolean;
 			audioTrackIndex?: number;
 			sourceStartSeconds?: number;
 			sourceEndSeconds?: number;
@@ -68,7 +71,8 @@ self.onmessage = async (event: MessageEvent<DecoderWorkerMessage>) => {
 				message.file,
 				message.sourceStartSeconds ?? 0,
 				message.sourceEndSeconds,
-				message.audioTrackIndex
+				message.audioTrackIndex,
+				message.collectQuietRanges === true
 			);
 		} catch (error) {
 			postMain({
@@ -86,11 +90,85 @@ function awaitResume(): Promise<void> {
 	});
 }
 
+/**
+ * Reusable planar scratch buffers + mono downmix preserving opposite-phase stereo protection
+ * (matching `downmixToMono` in `@openpost/editor-shared/transcript`).
+ */
+class ChannelDownmixer {
+	private planes: Float32Array[] = [];
+	private mono = new Float32Array(0);
+	private energies = new Float64Array(0);
+
+	getPlane(channelIndex: number, length: number): Float32Array {
+		let buf = this.planes[channelIndex];
+		if (!buf || buf.length < length) {
+			buf = new Float32Array(length);
+			this.planes[channelIndex] = buf;
+		}
+		return buf.subarray(0, length);
+	}
+
+	downmix(channels: readonly Float32Array[], length: number): Float32Array {
+		const count = channels.length;
+		if (count === 0 || length === 0) return new Float32Array(0);
+		if (count === 1) return channels[0]!.subarray(0, length);
+		if (this.mono.length < length) this.mono = new Float32Array(length);
+		const mono = this.mono.subarray(0, length);
+		if (this.energies.length < count) this.energies = new Float64Array(count);
+
+		if (count === 2) {
+			const c0 = channels[0]!;
+			const c1 = channels[1]!;
+			let e0 = 0;
+			let e1 = 0;
+			let eMix = 0;
+			for (let i = 0; i < length; i += 1) {
+				const s0 = c0[i]!;
+				const s1 = c1[i]!;
+				const m = (s0 + s1) * 0.5;
+				mono[i] = m;
+				e0 += s0 * s0;
+				e1 += s1 * s1;
+				eMix += m * m;
+			}
+			const strongestEnergy = e0 >= e1 ? e0 : e1;
+			return eMix * 4 < strongestEnergy * 0.01 ? (e0 >= e1 ? c0 : c1).subarray(0, length) : mono;
+		}
+
+		for (let ch = 0; ch < count; ch += 1) this.energies[ch] = 0;
+		const invCount = 1 / count;
+		let eMix = 0;
+		for (let i = 0; i < length; i += 1) {
+			let sum = 0;
+			for (let ch = 0; ch < count; ch += 1) {
+				const s = channels[ch]![i]!;
+				sum += s;
+				this.energies[ch]! += s * s;
+			}
+			const m = sum * invCount;
+			mono[i] = m;
+			eMix += m * m;
+		}
+		let strongest = 0;
+		let strongestEnergy = this.energies[0]!;
+		for (let ch = 1; ch < count; ch += 1) {
+			if (this.energies[ch]! > strongestEnergy) {
+				strongestEnergy = this.energies[ch]!;
+				strongest = ch;
+			}
+		}
+		return eMix * count * count < strongestEnergy * 0.01
+			? channels[strongest]!.subarray(0, length)
+			: mono;
+	}
+}
+
 async function run(
 	file: File,
 	requestedStart: number,
 	requestedEnd?: number,
-	audioTrackIndex?: number
+	audioTrackIndex?: number,
+	collectQuietRanges = false
 ): Promise<void> {
 	const input = new Input({
 		formats: ALL_FORMATS,
@@ -121,6 +199,44 @@ async function run(
 		port.postMessage(chunk, [chunk.samples.buffer]);
 	}, duration);
 	const speech = new SpeechAudio(sourceStart, (samples) => chunker.push(samples));
+	const rmsCollector = collectQuietRanges ? new RmsEnvelopeCollector() : null;
+	const downmixer = new ChannelDownmixer();
+
+	let rmsRate = 0;
+	let rmsPlaced = 0;
+	const feedRms = (channels: readonly Float32Array[], sampleRate: number, timestamp: number) => {
+		if (!rmsCollector) return;
+		if (rmsRate === 0) rmsRate = sampleRate;
+		const length = channels[0]?.length ?? 0;
+		if (length === 0) return;
+		const ahead = Math.round((timestamp - sourceStart) * rmsRate) - rmsPlaced;
+		if (rmsPlaced === 0 && ahead < 0) {
+			const skip = Math.min(length, -ahead);
+			const remaining = length - skip;
+			if (remaining > 0) {
+				rmsCollector.pushChannels(
+					channels.map((ch) => ch.subarray(skip, length)),
+					rmsRate,
+					remaining
+				);
+				rmsPlaced += remaining;
+			}
+			return;
+		}
+		if ((rmsPlaced === 0 || ahead > HOLE_SECONDS * rmsRate) && ahead > 0) {
+			rmsCollector.pushSilence(ahead, rmsRate);
+			rmsPlaced += ahead;
+		}
+		rmsCollector.pushChannels(channels, rmsRate, length);
+		rmsPlaced += length;
+	};
+	const emitQuietRanges = () => {
+		if (!rmsCollector) return;
+		self.postMessage({
+			type: 'quiet-ranges',
+			ranges: rmsCollector.quietRanges(sourceStart, duration)
+		});
+	};
 
 	// MediaBunny reads PCM by itself, so a WAV file works in browsers without WebCodecs.
 	const plainPcm = !globalThis.AudioDecoder && audioTrack.codec?.startsWith('pcm-');
@@ -136,11 +252,16 @@ async function run(
 					}
 					const channels: Float32Array[] = [];
 					for (let channel = 0; channel < sample.numberOfChannels; channel += 1) {
-						const plane = new Float32Array(sample.numberOfFrames);
+						const plane = downmixer.getPlane(channel, sample.numberOfFrames);
 						sample.copyTo(plane, { format: 'f32-planar', planeIndex: channel });
 						channels.push(plane);
 					}
-					speech.push(downmixToMono(channels), sample.sampleRate, sample.timestamp);
+					feedRms(channels, sample.sampleRate, sample.timestamp);
+					speech.push(
+						downmixer.downmix(channels, sample.numberOfFrames),
+						sample.sampleRate,
+						sample.timestamp
+					);
 					if (duration > 0) {
 						const progress = Math.min(Math.max(0, sample.timestamp - sourceStart) / duration, 1);
 						const pct = Math.floor(progress * 100);
@@ -154,6 +275,7 @@ async function run(
 				}
 			}
 			speech.flush();
+			emitQuietRanges();
 			chunker.flush();
 			postMain({ type: 'progress', event: { stage: 'decoding', progress: 1 } });
 			return;
@@ -178,6 +300,7 @@ async function run(
 		throw new Error(`Audio codec is not supported by this browser (${decoderConfig.codec})`);
 	}
 
+	let interleavedScratch = new Float32Array(0);
 	const decoder = new globalThis.AudioDecoder({
 		output(audioData: AudioData) {
 			try {
@@ -185,51 +308,54 @@ async function run(
 				const numFrames = audioData.numberOfFrames;
 				const { sampleRate } = audioData;
 				const timestamp = audioData.timestamp / 1_000_000;
-				const planeSize = audioData.allocationSize({
-					format: 'f32-planar',
-					planeIndex: 0
-				});
-				const plane0 = new Float32Array(planeSize / 4);
-				audioData.copyTo(plane0, { format: 'f32-planar', planeIndex: 0 });
+				const plane0Floats = audioData.allocationSize({ format: 'f32-planar', planeIndex: 0 }) / 4;
 
-				const channels: Float32Array[] = [plane0];
-				for (let channelIndex = 1; channelIndex < numChannels; channelIndex++) {
-					try {
-						const channelSize = audioData.allocationSize({
-							format: 'f32-planar',
-							planeIndex: channelIndex
-						});
-						const channelBuffer = new Float32Array(channelSize / 4);
-						audioData.copyTo(channelBuffer, {
-							format: 'f32-planar',
-							planeIndex: channelIndex
-						});
-						channels.push(channelBuffer);
-					} catch {
-						break;
+				let channels: Float32Array[];
+				if (plane0Floats === numFrames) {
+					const plane0 = downmixer.getPlane(0, numFrames);
+					audioData.copyTo(plane0, { format: 'f32-planar', planeIndex: 0 });
+					channels = [plane0];
+					for (let ch = 1; ch < numChannels; ch += 1) {
+						try {
+							const plane = downmixer.getPlane(ch, numFrames);
+							audioData.copyTo(plane, { format: 'f32-planar', planeIndex: ch });
+							channels.push(plane);
+						} catch {
+							break;
+						}
+					}
+				} else {
+					if (interleavedScratch.length < plane0Floats) {
+						interleavedScratch = new Float32Array(plane0Floats);
+					}
+					const view = interleavedScratch.subarray(0, plane0Floats);
+					audioData.copyTo(view, { format: 'f32-planar', planeIndex: 0 });
+					channels = Array.from({ length: numChannels }, (_, ch) =>
+						downmixer.getPlane(ch, numFrames)
+					);
+					for (let frame = 0; frame < numFrames; frame += 1) {
+						const base = frame * numChannels;
+						for (let ch = 0; ch < numChannels; ch += 1) {
+							channels[ch]![frame] = view[base + ch] ?? 0;
+						}
 					}
 				}
 
 				audioData.close();
 
-				let mono: Float32Array;
-				if (channels.length === numChannels) {
-					mono = downmixToMono(channels);
-				} else {
-					const deinterleaved = Array.from(
-						{ length: numChannels },
-						() => new Float32Array(numFrames)
-					);
-					for (let frameIndex = 0; frameIndex < numFrames; frameIndex++) {
-						for (let channelIndex = 0; channelIndex < numChannels; channelIndex++) {
-							deinterleaved[channelIndex]![frameIndex] =
-								plane0[frameIndex * numChannels + channelIndex] ?? 0;
+				if (channels.length !== numChannels) {
+					const plane0 = channels[0]!;
+					channels = Array.from({ length: numChannels }, () => new Float32Array(numFrames));
+					for (let frame = 0; frame < numFrames; frame += 1) {
+						const base = frame * numChannels;
+						for (let ch = 0; ch < numChannels; ch += 1) {
+							channels[ch]![frame] = plane0[base + ch] ?? 0;
 						}
 					}
-					mono = downmixToMono(deinterleaved);
 				}
 
-				speech.push(mono, sampleRate, timestamp);
+				feedRms(channels, sampleRate, timestamp);
+				speech.push(downmixer.downmix(channels, numFrames), sampleRate, timestamp);
 			} catch (error) {
 				postMain({
 					type: 'error',
@@ -286,6 +412,7 @@ async function run(
 		await decoder.flush();
 		decoder.close();
 		speech.flush();
+		emitQuietRanges();
 		chunker.flush();
 		postMain({ type: 'progress', event: { stage: 'decoding', progress: 1 } });
 	} finally {

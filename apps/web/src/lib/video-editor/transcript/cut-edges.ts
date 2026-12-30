@@ -14,6 +14,8 @@ const WORD_EARLY_SECONDS = 0.35;
 const WORD_LATE_SECONDS = 0.45;
 /** A cut never takes more than the outer two thirds of a kept word's written time. */
 const WORD_SHARE = 0.35;
+/** Or less than this much of it: the times of a very short word are the least exact. */
+const LEAST_WORD_SECONDS = 0.1;
 /** A shorter rest without words beside another cut goes too. */
 const SCRAP_SECONDS = 0.15;
 /** Quiet this long is a rest between words; a shorter dip can be a "t" or a "p" inside one. */
@@ -111,6 +113,8 @@ export function quietCutRanges(
 	levels: SoundLevels
 ): SourceRange[] {
 	const middle = ({ start, end }: SourceRange) => (start + end) / 2;
+	const keptLength = ({ start, end }: SourceRange) =>
+		Math.max((end - start) * WORD_SHARE, Math.min(end - start, LEAST_WORD_SECONDS));
 	const words = kept.toSorted((left, right) => left.start - right.start);
 	return ranges.flatMap((range) => {
 		const before = words.findLast((word) => middle(word) < middle(range));
@@ -118,13 +122,13 @@ export function quietCutRanges(
 		let { start, end } = range;
 		if (before)
 			start = Math.max(
-				before.start + (before.end - before.start) * WORD_SHARE,
+				before.start + keptLength(before),
 				cutEdge(levels, before.end, range.start, 'before')
 			);
 		else if (span.start !== undefined && start - span.start < SCRAP_SECONDS) start = span.start;
 		if (after)
 			end = Math.min(
-				after.end - (after.end - after.start) * WORD_SHARE,
+				after.end - keptLength(after),
 				cutEdge(levels, after.start, range.end, 'after')
 			);
 		else if (span.end !== undefined && span.end - end < SCRAP_SECONDS) end = span.end;

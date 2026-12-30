@@ -8,6 +8,7 @@ import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { __setRecordingLevelsForTesting } from './recording-levels.svelte';
 import { soundLevels } from './sound-levels';
+import { timelineTranscript } from './timeline-transcript.svelte';
 import { transcriptionService } from './transcription-service.svelte';
 import type { SourceTranscript } from '../workspace-fs/source-transcripts';
 
@@ -35,7 +36,8 @@ let loudness = new Float32Array(0);
 /** A recording with its transcript, in which each word sounds from `heard` to `until`. */
 function talk(
 	seconds: number,
-	words: ReadonlyArray<{ text: string; at: [number, number]; heard?: [number, number] }>
+	words: ReadonlyArray<{ text: string; at: [number, number]; heard?: [number, number] }>,
+	speechRanges?: SourceTranscript['speechRanges']
 ) {
 	timelineStore.setAll({
 		fps: FPS,
@@ -60,6 +62,7 @@ function talk(
 	const transcript = {
 		schemaVersion: 1,
 		mediaId: 'talk',
+		...(speechRanges && { speechRanges, coveredRanges: [{ start: 0, end: seconds }] }),
 		words: words.map(({ text, at: [startSeconds, endSeconds] }) => ({
 			text,
 			startSeconds,
@@ -306,4 +309,43 @@ it('says how to cut a sound that has no words', async () => {
 		ok: false,
 		message: expect.stringContaining('range.extract')
 	});
+});
+
+it('points to voice without words after a cleanup, which is often a false start', async () => {
+	talk(
+		12,
+		[
+			{ text: 'Vamos', at: [1, 1.6] },
+			{ text: 'medir.', at: [1.8, 2.6] },
+			{ text: 'Agora', at: [8, 8.6] },
+			{ text: 'sim.', at: [8.8, 9.4] }
+		],
+		[
+			{ start: 1, end: 2.6 },
+			{ start: 5, end: 6.4 },
+			{ start: 8, end: 9.4 }
+		]
+	);
+	loudness.fill(VOICE, 500, 640);
+	__setRecordingLevelsForTesting('talk', soundLevels(loudness, 0.01));
+	expect(await run('speech.cleanup')).toMatchObject({
+		ok: true,
+		sounds_without_words: 1,
+		next_step: expect.stringContaining('kinds: ["sound"]')
+	});
+	lecture();
+	expect(await run('speech.cleanup')).not.toHaveProperty('sounds_without_words');
+});
+
+it('keeps a very short word when the word after it goes', async () => {
+	talk(6, [
+		{ text: 'Ora', at: [1.88, 1.96], heard: [1.7, 1.96] },
+		{ text: 'boas,', at: [2.12, 2.46], heard: [1.96, 2.46] },
+		{ text: 'começamos.', at: [4.2, 5] }
+	]);
+	// The voice drops inside the written time, but never goes quiet.
+	loudness.fill(VOICE / 10, 186, 192);
+	__setRecordingLevelsForTesting('talk', soundLevels(loudness, 0.01));
+	expect(await run('speech.removeWords', { words: '2' })).toMatchObject({ removedCount: 1 });
+	expect(timelineTranscript().map((word) => word.text)).toEqual(['Ora', 'começamos.']);
 });

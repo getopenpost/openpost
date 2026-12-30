@@ -1,6 +1,10 @@
+### Added
+
+- **Update a cut list without starting over:** when an agent sends a new list of cuts, unchanged clips keep their effects and sound settings, and graphics move with the moment they belong to.
+
 ### Changed
 
-- **Faster long edits in the Video Editor and MCP:** bulk assembly, placement, range removal, sync-lock ripple, pause insertion, gap closing, and timeline checks scale to multi-hour edits with thousands of clips without blocking the browser tab.
-- **Incremental `timeline.assemble` replace:** `mode: "replace"` preserves unchanged clip ids and settings while re-anchoring upper-track graphics and markers onto their source moments in one undo step, and supports up to 5,000 segments per call.
-- **Compact agent replies and paged checks:** edit replies summarize large shifted/changed clip lists with counts, samples, and `timeline_inspect` hints instead of repeating thousands of ids; `timeline.check` pages findings with `counts_by_check`, `offset`, and `limit`, and skips continuous cuts and intentional `speech.addPauses` fillers in `short_clips`.
-- **Responsive reads during slow jobs and explicit saves:** read-only MCP calls run concurrently while slow commands execute, `editor_context` lists running and recent jobs with `request_id` and progress, `project.save` saves on demand and edit replies report `saved`, `transcript_inspect` accepts `words` for compact word timings, export replies include the target folder, and `"no open editor found"` errors include the direct editor link.
+- **Faster work on long videos:** a two hour edit with thousands of cuts now opens in about 4 seconds instead of 36, and cutting, placing clips and checking the video no longer freeze the editor.
+- Agents can look at the timeline and see running jobs while a slow job such as transcription is still busy.
+- Agents get short answers on long edits instead of lists with thousands of clips.
+- When no editor is open, agents get the link to open the right project.

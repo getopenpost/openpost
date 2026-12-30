@@ -3,6 +3,11 @@ import type {
 	AudioNoiseReductionSettings,
 	ResolvedAudioNoiseReductionSettings
 } from './types';
+import {
+	createNoiseReductionWasm,
+	processNoiseReductionWasm,
+	type NoiseReductionWasmState
+} from './audio-kernel/noise-reduction-wasm';
 
 export type {
 	AudioNoiseReductionFieldSource,
@@ -153,6 +158,7 @@ export class StreamingNoiseReduction {
 	private overlap: Float32Array[];
 	private totalInput = 0;
 	private totalEmitted = 0;
+	private readonly wasm: NoiseReductionWasmState | null;
 
 	constructor(
 		channelCount: number,
@@ -167,6 +173,7 @@ export class StreamingNoiseReduction {
 		this.floorGain = 0.02 + (1 - normalized) * 0.12;
 		this.prevGain = new Float64Array(BIN_COUNT);
 		this.prevGain.fill(1);
+		this.wasm = createNoiseReductionWasm(this.channelCount, sampleRate, this.amount);
 		this.inChunks = Array.from({ length: this.channelCount }, () => []);
 		this.inOffsets = Array.from({ length: this.channelCount }, () => 0);
 		this.inLengths = Array.from({ length: this.channelCount }, () => 0);
@@ -319,6 +326,7 @@ export class StreamingNoiseReduction {
 	}
 
 	process(channels: Float32Array[], isLast = false, signal?: AbortSignal): Float32Array[] {
+		if (this.wasm) return processNoiseReductionWasm(this.wasm, channels, isLast, signal);
 		throwIfAborted(signal);
 		const inputLen = channels[0]?.length ?? 0;
 

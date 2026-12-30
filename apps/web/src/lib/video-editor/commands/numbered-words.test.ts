@@ -232,6 +232,90 @@ it('says what is wrong with a placement on words', async () => {
 	expect(timelineStore.items).toHaveLength(1);
 });
 
+describe('a graphic that follows the speech', () => {
+	const place = (entry: Record<string, unknown>) =>
+		edit({ kind: 'timeline.place', args: { entries: [{ media: 'price.mp4', ...entry }] } });
+	/** The clips of the graphic in order: start, length, source second and speed. */
+	const graphic = () =>
+		timelineStore.items
+			.filter((item) => item.mediaId === 'price')
+			.sort((a, b) => a.from - b.from)
+			.map((item) => ({
+				from: item.from,
+				end: item.from + item.durationInFrames,
+				source: Math.round(((item.sourceStart ?? 0) / FPS) * 10) / 10,
+				speed: item.speed ?? 1,
+				trackId: item.trackId
+			}));
+
+	it('puts the moments of a file on their words, wherever cuts moved them', async () => {
+		await edit({ kind: 'speech.removeWords', args: { words: '2' } });
+		const removed =
+			SPOKEN.length * 15 -
+			timelineStore.items.reduce((sum, item) => sum + item.durationInFrames, 0);
+		const receipt = await place({
+			out: 4,
+			cues: [
+				{ seconds: 1, word: 5 },
+				{ seconds: 3, word: 13 }
+			]
+		});
+		// Word 5 starts at 2 s of the recording and word 13 at 6 s.
+		const [five, thirteen] = [60 - removed, 180 - removed];
+		const parts = graphic();
+		expect(parts.find(({ from }) => from === five)).toMatchObject({ source: 1 });
+		expect(parts.find(({ from }) => from === thirteen)).toMatchObject({ source: 3, speed: 1 });
+		// It starts at its own pace before the first word and ends a second after the last.
+		expect(parts[0]).toMatchObject({ from: five - 30, source: 0, speed: 1 });
+		expect(parts.at(-1)!.end).toBe(thirteen + 30);
+		for (const [index, part] of parts.entries()) {
+			expect(part.from).toBe(index === 0 ? five - 30 : parts[index - 1]!.end);
+			expect(part.trackId).toBe(parts[0]!.trackId);
+		}
+		// Two seconds of the file in four of speech: it moves near its own pace, then waits.
+		const between = parts.filter(({ from }) => from >= five && from < thirteen);
+		expect(between).toHaveLength(2);
+		expect(between[0]!.speed).toBeGreaterThan(0.75);
+		expect(between[1]!.speed).toBeCloseTo(0.1, 5);
+
+		expect(receipt).toMatchObject({
+			results: [{ entries: [{ name: 'price.mp4', clips: 4 }] }]
+		});
+		expect(timelineStore.items.filter((item) => item.type === 'audio')).toEqual([]);
+		commandHistory.undo();
+		expect(graphic()).toEqual([]);
+	});
+
+	it('lets a short video wait on its last picture until the words end', async () => {
+		mediaPool.loadAll([media('take', 'take.mp4', 7.5), media('price', 'price.mp4', 1)]);
+		await place({ words: '3-10', fade_in: 0.1, fade_out: 0.2 });
+		const parts = graphic();
+		// Words 3 to 10 are spoken from 1 s to 4.9 s.
+		expect(parts[0]).toMatchObject({ from: 30, source: 0 });
+		expect(parts.at(-1)!.end).toBe(147);
+		expect(parts.at(-1)!.speed).toBeCloseTo(0.1, 5);
+		const clips = timelineStore.items
+			.filter((item) => item.mediaId === 'price')
+			.sort((a, b) => a.from - b.from);
+		// Only the ends of the graphic fade, not the places where its clips meet.
+		expect(clips.map((clip) => clip.fadeIn ?? 0)).toEqual([0.1, ...clips.slice(1).map(() => 0)]);
+		expect(clips.map((clip) => clip.fadeOut ?? 0)).toEqual([...clips.slice(1).map(() => 0), 0.2]);
+	});
+
+	it('says which moment cannot land', async () => {
+		const cue = (seconds: number, word: number) => ({ seconds, word });
+		await expect(place({ cues: [cue(3, 5), cue(1, 9)] })).rejects.toThrow(
+			/entries\[0\]: cue 1s must come after cue 3s/
+		);
+		await expect(place({ cues: [cue(0, 5), cue(30, 6)] })).rejects.toThrow(/too close together/);
+		await expect(place({ cues: [cue(61, 5)] })).rejects.toThrow(/not in the part that plays/);
+		await expect(place({ cues: [cue(1, 90)] })).rejects.toThrow(/number 90/);
+		await expect(place({ words: '3-6', cues: [cue(1, 9)] })).rejects.toThrow(/not among words/);
+		await expect(place({ cues: [cue(1, 5)], rate: 2 })).rejects.toThrow(/leave out rate/);
+		expect(timelineStore.items).toHaveLength(1);
+	});
+});
+
 it('places a title when words are spoken', async () => {
 	const made = await edit({
 		kind: 'template.create',

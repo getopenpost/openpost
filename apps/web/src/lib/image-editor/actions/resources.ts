@@ -81,7 +81,7 @@ async function findMediaByName(workspaceID: string, name: string): Promise<Found
 					.slice(0, 6)
 					.map((item) => `${item.id} "${item.original_filename}"`)
 					.join(', ')}`
-			: `Picture "${name}" is unavailable in this Workspace`
+			: `Picture "${name}" is not in the media library. Upload a file on this computer with "openpost media upload <file>" in a shell, or a public link with upload_media_from_url`
 	);
 }
 

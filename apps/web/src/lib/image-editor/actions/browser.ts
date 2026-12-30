@@ -5,10 +5,10 @@ import { hasRegisteredImageEditorTextFont, imageEditorTextFontFamily } from '../
 import { measureImageEditorText } from '../text-layout';
 import { withImageEditorScaledPageCanvas } from '../static-renderer';
 import type { ImageEditorDocument, ImageEditorPage, ImageEditorTextValue } from '../types';
-import { checkImageDesign, type Backdrop, type DesignCheck } from './check';
+import { checkImageDesign, type PagePixels, type DesignCheck } from './check';
 import type { TextMeasurer } from './types';
 
-const BACKDROP_MAX_EDGE = 360;
+const CHECK_MAX_EDGE = 360;
 
 /** Loads fonts before measuring; an unloaded font would measure as its fallback. */
 export async function loadImageTextMeasurer(
@@ -45,15 +45,15 @@ function fontMissing(text: ImageEditorTextValue): boolean {
 	return !openPostDesignFonts.some((font) => font.family === text.font_family);
 }
 
-async function renderBackdrop(
+async function drawSmall(
 	document: ImageEditorDocument,
 	page: ImageEditorPage,
 	signal?: AbortSignal
-): Promise<Backdrop | null> {
+): Promise<PagePixels | null> {
 	return await withImageEditorScaledPageCanvas(
 		document,
 		page,
-		BACKDROP_MAX_EDGE,
+		CHECK_MAX_EDGE,
 		(canvas) => {
 			const context = canvas.getContext('2d');
 			if (!context || canvas.width <= 0 || canvas.height <= 0) return null;
@@ -79,6 +79,6 @@ export async function checkOpenImageDesign(
 		measure,
 		fontMissing,
 		// A page whose picture is missing cannot be drawn; the other checks still count.
-		backdrop: (copy, page, stepSignal) => renderBackdrop(copy, page, stepSignal).catch(() => null)
+		draw: (copy, page, stepSignal) => drawSmall(copy, page, stepSignal).catch(() => null)
 	});
 }

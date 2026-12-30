@@ -38,6 +38,9 @@ interface MeasuredText {
 	height: number;
 	/** The widest line, without the empty rest of the box. */
 	ink: number;
+	lines: number;
+	/** The rows from the top of the highest letter to the bottom of the lowest one. */
+	letters: () => { top: number; bottom: number };
 }
 
 export type TextMeasurer = (text: ImageEditorTextValue, width: number) => MeasuredText;

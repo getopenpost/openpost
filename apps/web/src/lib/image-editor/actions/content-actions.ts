@@ -38,8 +38,15 @@ import {
 	type BuildTarget,
 	type BuiltLayer
 } from './build';
-import { describeLayer, pageBoxes } from './compose';
-import { fitTextToBox, focusCrop, phoneMinimumFontSize, resolveLength, type Size } from './layout';
+import { describeLayer, describeLayers, pageBoxes } from './compose';
+import {
+	fitTextToBox,
+	focusCrop,
+	growTextToBox,
+	readableFontSize,
+	resolveLength,
+	type Size
+} from './layout';
 import { changeLayer, editableLayers, findPage, pageSize, withSelection } from './targets';
 import {
 	colorArg,
@@ -63,13 +70,13 @@ function buildTarget(context: ImageActionContext, page: ImageEditorPage): BuildT
 		page,
 		size: pageSize(context, page),
 		ink: solid ? readableInk(context, backgroundTone(page)) : '#ffffff',
-		boxOf: pageBoxes(page)
+		boxOf: pageBoxes(page, context.measure)
 	};
 }
 
 function addBuilt(context: ImageActionContext, page: ImageEditorPage, built: BuiltLayer) {
 	withSelection(context, page, [], () => context.editor.addLayer(built.layer, page.id));
-	return describeLayer(built);
+	return describeLayer(built, context.measure);
 }
 
 function imageTarget(context: ImageActionContext, id: string) {
@@ -190,7 +197,7 @@ export const contentActions = [
 			let fits = true;
 			if (fit === 'shrink') {
 				const minimum = Math.min(
-					phoneMinimumFontSize(pageSize(context, page)),
+					readableFontSize(pageSize(context, page)),
 					next.layer.text!.font_size
 				);
 				const fitted = fitTextToBox(next.layer.text!, box, minimum, context.measure);
@@ -198,7 +205,7 @@ export const contentActions = [
 				changeLayer(context, next, { text: { ...next.layer.text!, font_size: fitted.fontSize } });
 			}
 			fitTextHeight(context, current(context, target!));
-			return { ...describeLayer({ layer: current(context, target!).layer, fits }) };
+			return describeLayer({ layer: current(context, target!).layer, fits }, context.measure);
 		}
 	}),
 	imageAction({
@@ -245,7 +252,8 @@ export const contentActions = [
 				});
 				fitTextHeight(context, current(context, target));
 			}
-			return { ids: targets.map(({ layer }) => layer.id) };
+			const ids = targets.map(({ layer }) => layer.id);
+			return { ids, layers: describeLayers(context, ids) };
 		}
 	}),
 	imageAction({
@@ -286,11 +294,13 @@ export const contentActions = [
 				const size = pageSize(context, target.page);
 				const box = buildBox(target, size, width, height);
 				const text = target.layer.text!;
-				const largest = max_size ?? text.font_size;
+				// Words on one line stay on one line; a paragraph may break elsewhere.
+				const keepLines = context.measure(text, box.width).lines === text.text.split('\n').length;
+				const largest = max_size ?? growTextToBox(text, box, keepLines, context.measure).fontSize;
 				const fitted = fitTextToBox(
 					{ ...text, font_size: largest },
 					box,
-					Math.min(min_size ?? phoneMinimumFontSize(size), largest),
+					Math.min(min_size ?? readableFontSize(size), largest),
 					context.measure
 				);
 				changeLayer(context, target, { text: { ...text, font_size: fitted.fontSize } });
@@ -300,7 +310,10 @@ export const contentActions = [
 						height: Math.ceil(fitted.height)
 					})
 				);
-				return describeLayer({ layer: current(context, target).layer, fits: fitted.fits });
+				return describeLayer(
+					{ layer: current(context, target).layer, fits: fitted.fits },
+					context.measure
+				);
 			});
 			return { ids: layers.map((layer) => String(layer.id)), layers };
 		}
@@ -385,7 +398,8 @@ export const contentActions = [
 		run(context, { layer_id, media, focus }) {
 			const { target } = imageTarget(context, layer_id);
 			replacePicture(context, target, media, focus);
-			return { id: target.layer.id };
+			const { id } = target.layer;
+			return { id, layers: describeLayers(context, [id]) };
 		}
 	}),
 	imageAction({

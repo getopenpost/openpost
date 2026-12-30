@@ -22,13 +22,7 @@ import { checkOpenImageDesign } from './browser';
 import { resolveColor, resolveFont, resolveMedia } from './build';
 import { isBlankDesign, resolveSize } from './compose';
 import { replacePicture } from './content-actions';
-import {
-	contentArea,
-	fitTextToBox,
-	phoneMinimumFontSize,
-	transformBounds,
-	type Box
-} from './layout';
+import { contentArea, fitTextToBox, readableFontSize, transformBounds, type Box } from './layout';
 import { requirePageRoom, resizeModeArg } from './page-actions';
 import { findLayer, findPages, openDocument, pageSize, withSelection } from './targets';
 import {
@@ -159,7 +153,7 @@ function fillPages(
 				: fitTextToBox(
 						text,
 						{ width, height: roomBelow(page, layer.id, size) },
-						Math.min(phoneMinimumFontSize(size), text.font_size),
+						Math.min(readableFontSize(size), text.font_size),
 						context.measure
 					);
 			if (!fitted.fits) crowded.push(layer.id);

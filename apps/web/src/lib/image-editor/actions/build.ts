@@ -27,8 +27,9 @@ import {
 	boxTransform,
 	containSize,
 	fitTextToBox,
+	growTextToBox,
 	focusCrop,
-	phoneMinimumFontSize,
+	readableFontSize,
 	placeLayer,
 	resolveLength,
 	type Box,
@@ -141,7 +142,7 @@ const ROLE_STYLE = {
 function roleFontSize(role: TextRole, page: Size): number {
 	// A wide page is shown as wide as a tall one on a phone, so width decides, held back by height.
 	const reading = Math.min(page.width, page.height * 1.25);
-	return Math.max(Math.round(reading * ROLE_STYLE[role].share), phoneMinimumFontSize(page));
+	return Math.max(Math.round(reading * ROLE_STYLE[role].share), readableFontSize(page));
 }
 
 const curveArg = z.strictObject({
@@ -190,7 +191,8 @@ export const textStyleArgs = {
 	outline: z
 		.strictObject({ color: colorArg, width: z.number().min(0).max(100) })
 		.nullable()
-		.optional(),
+		.optional()
+		.describe('Covers the edges of the letters and thins them. border goes around them.'),
 	shadow: z
 		.strictObject({
 			color: colorArg,
@@ -334,12 +336,15 @@ export const effectArgs = {
 		})
 		.nullable()
 		.optional()
-		.describe('Line that follows the outline of the layer; null removes it.')
+		.describe(
+			'Line that follows the shape of the layer, around the letters of a text; null removes it.'
+		)
 } as const;
 const effectsSchema = z.strictObject({ blend_mode: lookArgs.blend_mode, ...effectArgs });
 
 export function changedEffects(
 	context: ImageActionContext,
+	type: ImageEditorLayer['type'],
 	current: ImageEditorLayerEffects | undefined,
 	change: z.output<typeof effectsSchema>
 ): ImageEditorLayerEffects {
@@ -356,7 +361,13 @@ export function changedEffects(
 	}
 	if (change.border === null) delete next.stroke;
 	else if (change.border) {
-		const effect = { ...DEFAULT_STROKE_EFFECT, ...next.stroke, ...definedOnly(change.border) };
+		const effect = {
+			...DEFAULT_STROKE_EFFECT,
+			// Inside the letters it would leave thin, ragged words.
+			...(type === 'text' && { position: 'outside' as const }),
+			...next.stroke,
+			...definedOnly(change.border)
+		};
 		next.stroke = { ...effect, color: resolveColor(context, effect.color).slice(0, 7) };
 	}
 	return next;
@@ -388,7 +399,7 @@ function baseLayer(
 		opacity: args.opacity ?? 1,
 		transform: boxTransform(box, args.rotation),
 		effects: hasEffects(args)
-			? changedEffects(context, undefined, {
+			? changedEffects(context, type, undefined, {
 					blend_mode: args.blend_mode,
 					drop_shadow: args.drop_shadow,
 					inner_shadow: args.inner_shadow,
@@ -405,9 +416,11 @@ export const textLayerArgs = {
 	...textStyleArgs,
 	emphasis: emphasisArg.optional(),
 	fit: z
-		.enum(['shrink', 'none'])
+		.enum(['shrink', 'fill', 'none'])
 		.optional()
-		.describe('shrink (default) makes the text smaller until it fits its box or the page margins.'),
+		.describe(
+			'shrink (default) makes the text smaller until it fits its box or the page margins; fill makes it as large as the box allows, on one line unless height is given.'
+		),
 	min_size: z
 		.number()
 		.min(1)
@@ -463,19 +476,22 @@ export function buildText(
 	if (args.emphasis) text = emphasizedText(context, text, args.emphasis);
 	const curved = Boolean(text.curve && text.curve.type !== 'none');
 	let fits = true;
-	const minimum = Math.min(args.min_size ?? phoneMinimumFontSize(target.size), text.font_size);
+	const minimum = Math.min(args.min_size ?? readableFontSize(target.size), text.font_size);
 	const box = placeLayer(
 		target.size,
 		args,
 		(room, asked) => {
 			if (curved)
 				return { width: room.width, height: asked.height ? room.height : text.font_size * 3 };
-			const fitted = fitTextToBox(
-				text,
-				room,
-				args.fit === 'none' ? text.font_size : minimum,
-				context.measure
-			);
+			const fitted =
+				args.fit === 'fill'
+					? growTextToBox(text, room, !asked.height, context.measure)
+					: fitTextToBox(
+							text,
+							room,
+							args.fit === 'none' ? text.font_size : minimum,
+							context.measure
+						);
 			text = { ...text, font_size: fitted.fontSize };
 			fits = fitted.fits;
 			return { width: fitted.width, height: fitted.height };
@@ -487,6 +503,12 @@ export function buildText(
 		const room = resolveLength(args.height, target.size.height);
 		if (args.y !== undefined || args.below !== undefined)
 			box.y += Math.max(0, room - box.height) * (args.at ? anchorShares(at).y : 0);
+	}
+	// The gap to another layer counts from the letters, not from the empty top of their line.
+	if (!curved && (args.below !== undefined || args.above !== undefined)) {
+		const { top, bottom } = context.measure(text, box.width).letters();
+		if (args.below !== undefined) box.y -= top;
+		else box.y += box.height - bottom;
 	}
 	const firstLine =
 		args.text

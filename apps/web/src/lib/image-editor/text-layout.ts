@@ -44,6 +44,9 @@ export function applyTextRuns(target: EditableFabricText, value: ImageEditorText
 	target.initDimensions();
 }
 
+/** Fabric keeps this share of a line's height under its baseline. */
+const BELOW_BASELINE = 0.222;
+
 /** Lays text out as the canvas does. `width` grows when one word is wider than the box. */
 export function measureImageEditorText(
 	fabric: Pick<FabricModule, 'Textbox'>,
@@ -53,7 +56,35 @@ export function measureImageEditorText(
 	const box = new fabric.Textbox(text.text, { width, ...textStyle(text) });
 	if (isEditableFabricText(box)) applyTextRuns(box, text);
 	const lines = box.textLines.map((_, index) => box.getLineWidth(index));
-	return { width: box.width, height: box.calcTextHeight(), ink: Math.max(0, ...lines) };
+	return {
+		width: box.width,
+		height: box.calcTextHeight(),
+		ink: Math.max(0, ...lines),
+		lines: lines.length,
+		letters: () => letterRows(box, text)
+	};
+}
+
+/** The rows the letters themselves take, without the empty space a line keeps over and under them. */
+function letterRows(box: InstanceType<FabricModule['Textbox']>, text: ImageEditorTextValue) {
+	const all = { top: 0, bottom: box.calcTextHeight() };
+	const context = globalThis.document.createElement('canvas').getContext('2d');
+	if (!context) return all;
+	context.font = `${text.font_style} ${text.font_weight} ${text.font_size}px "${imageEditorTextFontFamily(text)}"`;
+	let start = 0;
+	let top = Infinity;
+	let bottom = -Infinity;
+	for (const [index, line] of box.textLines.entries()) {
+		const height = box.getHeightOfLine(index);
+		if (line.trim()) {
+			const baseline = start + (height / text.line_height) * (1 - BELOW_BASELINE);
+			const letters = context.measureText(line);
+			top = Math.min(top, baseline - letters.actualBoundingBoxAscent);
+			bottom = Math.max(bottom, baseline + letters.actualBoundingBoxDescent);
+		}
+		start += height;
+	}
+	return top < bottom ? { top, bottom } : all;
 }
 
 export function curvedTextContent(text: string): string {

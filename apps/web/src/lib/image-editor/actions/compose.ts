@@ -24,20 +24,22 @@ import {
 } from './build';
 import {
 	contentArea,
-	phoneMinimumFontSize,
+	readableFontSize,
 	resolveLength,
 	transformBounds,
+	visibleBox,
 	type Box,
 	type Size
 } from './layout';
-import { openDocument, pageSize, findPage } from './targets';
+import { findLayer, findPage, openDocument, pageSize } from './targets';
 import {
 	formatArg,
 	imageAction,
 	invalidAction,
 	lengthArg,
 	type ImageActionContext,
-	type ImageActionResult
+	type ImageActionResult,
+	type TextMeasurer
 } from './types';
 
 export const newLayerSchema = z.union([
@@ -219,7 +221,10 @@ function buildLayer(context: ImageActionContext, target: BuildTarget, args: NewL
 	return buildFigure(context, target, args);
 }
 
-export function pageBoxes(page: ImageEditorPage): (reference: string) => Box {
+export function pageBoxes(
+	page: ImageEditorPage,
+	measure: TextMeasurer
+): (reference: string) => Box {
 	return (reference) => {
 		const layer = page.layers.find(
 			(candidate) =>
@@ -229,7 +234,7 @@ export function pageBoxes(page: ImageEditorPage): (reference: string) => Box {
 			return invalidAction(
 				`Layer "${reference}" is not on this page yet; layers so far: ${page.layers.map((entry) => entry.name).join(', ') || 'none'}`
 			);
-		return transformBounds(layer.transform);
+		return visibleBox(layer, measure);
 	};
 }
 
@@ -259,12 +264,20 @@ function buildStack(
 			// SAFETY: every kind of layer accepts at and margin.
 			const placed = { ...layer, at, margin: layout.margin } as NewLayer;
 			if ('text' in placed) {
-				const full = buildText(context, target, { ...placed, fit: 'none' });
-				const minimum = placed.min_size ?? phoneMinimumFontSize(size);
+				const full = buildText(context, target, {
+					...placed,
+					fit: placed.fit === 'fill' ? 'fill' : 'none'
+				});
+				const minimum = placed.min_size ?? readableFontSize(size);
 				const authored = full.layer.text!.font_size;
 				const scaled = Math.max(Math.min(minimum, authored), Math.floor(authored * textScale));
 				if (placed.fit === 'none') return full;
-				return buildText(context, target, { ...placed, size: scaled, min_size: minimum });
+				return buildText(context, target, {
+					...placed,
+					fit: 'shrink',
+					size: scaled,
+					min_size: minimum
+				});
 			}
 			if ('media' in placed && placed.height === undefined && pictureScale < 1) {
 				const full = buildImage(context, target, placed).layer.transform;
@@ -305,16 +318,25 @@ function buildStack(
 	return result;
 }
 
-export function describeLayer(built: BuiltLayer) {
+export function describeLayer(built: BuiltLayer, measure: TextMeasurer) {
 	const { layer, fits } = built;
 	const { x, y, width, height } = layer.transform;
+	const letters = layer.text && visibleBox(layer, measure);
 	return {
 		id: layer.id,
 		name: layer.name,
 		box: [x, y, width, height],
-		...(layer.text && { size: layer.text.font_size }),
+		...(letters && {
+			letters: [letters.x, letters.y, letters.width, letters.height].map(Math.round),
+			size: layer.text!.font_size
+		}),
 		...(fits === false && { fits: false })
 	};
+}
+
+/** Where layers ended up, so the next edit needs no look at the design. */
+export function describeLayers(context: ImageActionContext, ids: string[]) {
+	return ids.map((id) => describeLayer({ layer: findLayer(context, id).layer }, context.measure));
 }
 
 /** Fills a page with layers and returns what became of each. */
@@ -324,7 +346,7 @@ export function composeLayers(
 	layers: NewLayer[],
 	layout: StackLayout
 ): Record<string, unknown>[] {
-	const build: BuildTarget = { ...target, boxOf: pageBoxes(target.page) };
+	const build: BuildTarget = { ...target, boxOf: pageBoxes(target.page, context.measure) };
 	const stacked = buildStack(
 		context,
 		build,
@@ -336,7 +358,7 @@ export function composeLayers(
 		const placed = { margin: layout.margin, ...args } as NewLayer;
 		const built = stacked.get(args) ?? buildLayer(context, build, placed);
 		target.page.layers.push(built.layer);
-		return describeLayer(built);
+		return describeLayer(built, context.measure);
 	});
 }
 

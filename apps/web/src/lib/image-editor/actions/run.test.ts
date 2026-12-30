@@ -28,7 +28,9 @@ const measure: TextMeasurer = (text, width) => {
 	return {
 		width: Math.max(width, widest),
 		height: lines * text.font_size * text.line_height,
-		ink: widest
+		ink: widest,
+		lines,
+		letters: () => ({ top: 0, bottom: lines * text.font_size * text.line_height })
 	};
 };
 const picture = (id: string, width: number, height: number): [string, ImageActionMedia] => [
@@ -397,5 +399,89 @@ describe('the image commands', () => {
 		);
 		expect(named('Locked').transform.x + named('Locked').transform.width).toBe(1040);
 		expect(pages[0]!.layers.some((layer) => layer.paint?.color === '#000000')).toBe(true);
+	});
+});
+
+describe('exact text layout', () => {
+	const named = (name: string) => layers().find((layer) => layer.name === name)!;
+
+	it('makes words fill their box, larger as well as smaller', async () => {
+		const outcome = await run([
+			{ kind: 'layer.delete', args: { layer_ids: ['Title'] } },
+			// Five letters of half their size across 1000 pixels: 400.
+			{
+				kind: 'text.add',
+				args: { text: 'Hello', name: 'Big', x: 0, y: 0, width: 1000, fit: 'fill' }
+			},
+			// The height decides here: one line of 1.2 in 120 pixels is 100.
+			{
+				kind: 'text.add',
+				args: {
+					text: 'Hello',
+					name: 'Low',
+					x: 0,
+					y: 600,
+					width: 1000,
+					height: 120,
+					line_height: 1.2,
+					fit: 'fill'
+				}
+			}
+		]);
+		expect(outcome.problems).toEqual([]);
+		expect(named('Big').text!.font_size).toBe(400);
+		expect(named('Low').text!.font_size).toBe(100);
+	});
+
+	it('grows and shrinks existing words to a box, and keeps a limit that is asked for', async () => {
+		await run([{ kind: 'text.fit', args: { layer_ids: ['Title'], width: 500, height: 300 } }]);
+		expect(named('Title').text!.font_size).toBe(200);
+		await run([{ kind: 'text.fit', args: { layer_ids: ['Title'], width: 500, max_size: 90 } }]);
+		expect(named('Title').text!.font_size).toBe(90);
+	});
+
+	it('lines up letters instead of boxes and says where they are', async () => {
+		// Hello is 200 wide in a box of 880, so centred letters start at 440.
+		const outcome = await run([
+			{
+				kind: 'layer.align',
+				args: { layer_ids: ['Title'], alignment: 'center_x', to: 'page', by: 'letters' }
+			}
+		]);
+		expect(named('Title').transform.x).toBe(440);
+		expect(outcome.results[0]).toMatchObject({
+			layers: [{ name: 'Title', letters: [440, 100, 200, 96] }]
+		});
+	});
+
+	it('puts a border around letters and inside pictures', async () => {
+		await run([
+			{ kind: 'image.add', args: { media: 'wide', name: 'Photo', border: { color: 'white' } } },
+			{
+				kind: 'layer.effects',
+				args: { layer_ids: ['Title'], border: { color: 'white', width: 8 } }
+			}
+		]);
+		expect(named('Title').effects?.stroke).toMatchObject({ position: 'outside', width: 8 });
+		expect(named('Photo').effects?.stroke?.position).not.toBe('outside');
+	});
+
+	it('puts an exact gap between layers', async () => {
+		await run([
+			{
+				kind: 'shape.add',
+				args: { kind: 'rectangle', name: 'Bar', x: 0, y: 500, width: 100, height: 20 }
+			},
+			{
+				kind: 'layer.distribute',
+				args: { layer_ids: ['Title', 'Bar'], axis: 'vertical', gap: 24 }
+			}
+		]);
+		// The words are 96 high and start at 100.
+		expect(named('Bar').transform.y).toBe(220);
+		const { problems } = await run([
+			{ kind: 'layer.distribute', args: { layer_ids: ['Title', 'Bar'], axis: 'vertical' } }
+		]);
+		expect(problems).toHaveLength(1);
 	});
 });

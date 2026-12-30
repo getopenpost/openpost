@@ -213,3 +213,19 @@ func TestPendingEditorReplySaysHowToWait(t *testing.T) {
 	require.Equal(t, "editor_work_status", operation)
 	require.Equal(t, map[string]any{"request_id": "req_slow", "wait_seconds": float64(50)}, args)
 }
+
+func TestImageReferenceStartsSmallAndNamesTheNextStep(t *testing.T) {
+	page := editorReferenceResult(t, map[string]any{"editor_kind": "image"})
+	encoded, _ := json.Marshal(page)
+	if len(encoded) > 10*1024 {
+		t.Fatalf("first page is %d bytes, want a page an agent can afford", len(encoded))
+	}
+	if _, ok := page["recipes"].(map[string]any)["Make a video thumbnail"]; !ok {
+		t.Fatalf("no thumbnail steps in %s", encoded)
+	}
+	// The schemas it leaves out stay one call away.
+	operations := editorReferenceResult(t, map[string]any{"editor_kind": "image", "kind": "operation", "query": "export_start"})
+	if len(operations["entries"].([]map[string]any)) == 0 {
+		t.Fatal("export_start is not in the image reference")
+	}
+}

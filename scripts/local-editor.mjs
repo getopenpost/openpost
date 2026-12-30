@@ -234,6 +234,10 @@ async function launch(account, headless) {
 
 function reportProblems(page) {
   page.on("pageerror", (error) => console.error(`Page error: ${error.message}`));
+  // The page shows people a plain sentence and keeps the cause for its console.
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error(`Page console: ${message.text().slice(0, 1000)}`);
+  });
   page.on("crash", () => console.error("The editor tab crashed."));
 }
 

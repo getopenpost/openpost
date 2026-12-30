@@ -1,5 +1,12 @@
 package handlers
 
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+)
+
 // imageEditorPresetKeys names the network formats designs can be made in.
 func imageEditorPresetKeys() []string {
 	keys := make([]string, 0, len(imageEditorPresets))
@@ -86,4 +93,408 @@ func imageEditorReferenceRecipes() []map[string]any {
 			"editor_history_undo if the result is wrong; repeat it to go further back",
 		}},
 	}
+}
+
+// compactEditorCommandsReply hoists repeated subschemas and shared property groups
+// in a detail:"full" editor_commands reply into $defs so agents do not pay for the
+// same Color, Length, Place, Look or Background schema over and over.
+func compactEditorCommandsReply(wrapped any) any {
+	envelope, ok := wrapped.(map[string]any)
+	if !ok {
+		return wrapped
+	}
+	structured, ok := envelope["structuredContent"].(map[string]any)
+	if !ok {
+		return wrapped
+	}
+	rawReq, ok := structured["request"]
+	if !ok {
+		return wrapped
+	}
+	reqBytes, err := json.Marshal(rawReq)
+	if err != nil {
+		return wrapped
+	}
+	var req map[string]any
+	if err := json.Unmarshal(reqBytes, &req); err != nil {
+		return wrapped
+	}
+	result, ok := req["result"].(map[string]any)
+	if !ok {
+		return wrapped
+	}
+	rawCommands, ok := result["commands"].([]any)
+	if !ok || len(rawCommands) == 0 {
+		return wrapped
+	}
+	schemas := make([]map[string]any, 0, len(rawCommands))
+	for _, item := range rawCommands {
+		cmd, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if schema, ok := cmd["args_schema"].(map[string]any); ok {
+			schemas = append(schemas, schema)
+		}
+	}
+	if len(schemas) == 0 {
+		return wrapped
+	}
+	defs := factorCommandSchemaDefs(schemas)
+	if len(defs) == 0 {
+		return wrapped
+	}
+	if len(schemas) == 1 {
+		schemas[0]["$defs"] = defs
+	} else {
+		result["$defs"] = defs
+	}
+	return editorAgentToolResult(map[string]any{"request": req})
+}
+
+const minHoistedSchemaBytes = 55
+
+// factorCommandSchemaDefs factors shared optional property sets (such as Place,
+// Look and PageLayout) into $defs via allOf first, then hoists remaining repeated
+// subschemas bottom-up (never hoisting raw "properties" maps) so every $ref is
+// valid JSON Schema and single-use wrapper $defs are never created.
+func factorCommandSchemaDefs(roots []map[string]any) map[string]any {
+	defs := map[string]any{}
+	usedNames := map[string]bool{}
+	allocName := func(hint string) string {
+		base := schemaDefName(hint)
+		name := base
+		for n := 2; usedNames[name]; n++ {
+			name = fmt.Sprintf("%s%d", base, n)
+		}
+		usedNames[name] = true
+		return name
+	}
+
+	// Pass 1: hoist shared optional property sets (e.g. Place, Look, PageLayout) via allOf.
+	// Doing this first eliminates 4x repetition of Place/Look across layer union branches
+	// without creating one-off $defs for fields that only occur inside those groups.
+	type objNode struct {
+		obj      map[string]any
+		props    map[string]any
+		required map[string]bool
+	}
+	var objects []objNode
+	var collectObjects func(node any)
+	collectObjects = func(node any) {
+		switch typed := node.(type) {
+		case map[string]any:
+			if props, ok := typed["properties"].(map[string]any); ok && len(props) >= 3 {
+				req := map[string]bool{}
+				if list, ok := typed["required"].([]any); ok {
+					for _, item := range list {
+						if s, ok := item.(string); ok {
+							req[s] = true
+						}
+					}
+				}
+				objects = append(objects, objNode{obj: typed, props: props, required: req})
+			}
+			for _, key := range sortedMapKeys(typed) {
+				if key == "$defs" {
+					continue
+				}
+				collectObjects(typed[key])
+			}
+		case []any:
+			for _, elem := range typed {
+				collectObjects(elem)
+			}
+		}
+	}
+	for _, root := range roots {
+		collectObjects(root)
+	}
+
+	type propEntry struct {
+		key string
+		val any
+	}
+	propOwners := map[string][]int{}
+	propSamples := map[string]propEntry{}
+	for idx, entry := range objects {
+		for _, key := range sortedMapKeys(entry.props) {
+			if entry.required[key] {
+				continue
+			}
+			sig := key + "=" + canonicalSchemaJSON(entry.props[key])
+			propOwners[sig] = append(propOwners[sig], idx)
+			if _, ok := propSamples[sig]; !ok {
+				propSamples[sig] = propEntry{key: key, val: entry.props[key]}
+			}
+		}
+	}
+
+	byOwnerSet := map[string][]propEntry{}
+	ownerLists := map[string][]int{}
+	for _, sig := range sortedMapKeys(propOwners) {
+		owners := propOwners[sig]
+		if len(owners) < 2 {
+			continue
+		}
+		var b strings.Builder
+		for i, id := range owners {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			fmt.Fprintf(&b, "%d", id)
+		}
+		setKey := b.String()
+		byOwnerSet[setKey] = append(byOwnerSet[setKey], propSamples[sig])
+		ownerLists[setKey] = owners
+	}
+
+	for _, setKey := range sortedMapKeys(byOwnerSet) {
+		entries := byOwnerSet[setKey]
+		if len(entries) < 3 {
+			continue
+		}
+		groupProps := map[string]any{}
+		for _, entry := range entries {
+			groupProps[entry.key] = cloneSchemaValue(entry.val)
+		}
+		if len(canonicalSchemaJSON(groupProps)) < 120 {
+			continue
+		}
+		name := allocName(propertyGroupName(groupProps))
+		defs[name] = map[string]any{"type": "object", "properties": groupProps}
+		ref := map[string]any{"$ref": "#/$defs/" + name}
+		for _, idx := range ownerLists[setKey] {
+			target := objects[idx]
+			for _, entry := range entries {
+				delete(target.props, entry.key)
+			}
+			allOf, _ := target.obj["allOf"].([]any)
+			target.obj["allOf"] = append(allOf, ref)
+			if ap, ok := target.obj["additionalProperties"].(bool); ok && !ap {
+				delete(target.obj, "additionalProperties")
+				target.obj["unevaluatedProperties"] = false
+			}
+		}
+	}
+
+	// Pass 2: bottom-up hoisting of remaining repeated JSON Schema nodes across roots and defs.
+	// Never treat a "properties" dictionary itself as a hoistable schema node.
+	for range 5 {
+		counts := map[string]int{}
+		hints := map[string]string{}
+		samples := map[string]map[string]any{}
+		var countWalk func(node any, keyHint string, hoistable bool)
+		countWalk = func(node any, keyHint string, hoistable bool) {
+			switch typed := node.(type) {
+			case map[string]any:
+				if hoistable && !isRefOnly(typed) {
+					if sig := canonicalSchemaJSON(typed); len(sig) >= minHoistedSchemaBytes {
+						counts[sig]++
+						if _, ok := samples[sig]; !ok {
+							samples[sig] = typed
+							hints[sig] = keyHint
+						}
+					}
+				}
+				for _, key := range sortedMapKeys(typed) {
+					if key == "$defs" {
+						continue
+					}
+					if key == "properties" {
+						if propMap, ok := typed[key].(map[string]any); ok {
+							for _, propName := range sortedMapKeys(propMap) {
+								countWalk(propMap[propName], propName, true)
+							}
+						}
+						continue
+					}
+					nextHint := key
+					if key == "items" || key == "anyOf" || key == "oneOf" || key == "allOf" {
+						nextHint = keyHint
+					}
+					countWalk(typed[key], nextHint, true)
+				}
+			case []any:
+				for _, elem := range typed {
+					countWalk(elem, keyHint, true)
+				}
+			}
+		}
+		for _, root := range roots {
+			countWalk(root, "", false)
+		}
+		for _, defName := range sortedMapKeys(defs) {
+			countWalk(defs[defName], defName, false)
+		}
+
+		// Pick repeated schemas that contain no other repeated subschema so inner types hoist first.
+		var repeatedHasNested func(node any, isSelf bool) bool
+		repeatedHasNested = func(node any, isSelf bool) bool {
+			switch typed := node.(type) {
+			case map[string]any:
+				if !isSelf && !isRefOnly(typed) {
+					if sig := canonicalSchemaJSON(typed); counts[sig] >= 2 {
+						return true
+					}
+				}
+				for _, key := range sortedMapKeys(typed) {
+					if key == "properties" {
+						if propMap, ok := typed[key].(map[string]any); ok {
+							for _, propName := range sortedMapKeys(propMap) {
+								if repeatedHasNested(propMap[propName], false) {
+									return true
+								}
+							}
+						}
+						continue
+					}
+					if repeatedHasNested(typed[key], false) {
+						return true
+					}
+				}
+			case []any:
+				for _, elem := range typed {
+					if repeatedHasNested(elem, false) {
+						return true
+					}
+				}
+			}
+			return false
+		}
+
+		hoist := map[string]string{}
+		for _, sig := range sortedMapKeys(counts) {
+			if counts[sig] < 2 {
+				continue
+			}
+			if repeatedHasNested(samples[sig], true) {
+				continue
+			}
+			name := allocName(hints[sig])
+			defs[name] = cloneSchemaValue(samples[sig])
+			hoist[sig] = "#/$defs/" + name
+		}
+		if len(hoist) == 0 {
+			break
+		}
+
+		var replaceWalk func(node any, replaceable bool) any
+		replaceWalk = func(node any, replaceable bool) any {
+			switch typed := node.(type) {
+			case map[string]any:
+				if replaceable && !isRefOnly(typed) {
+					if ref, ok := hoist[canonicalSchemaJSON(typed)]; ok {
+						return map[string]any{"$ref": ref}
+					}
+				}
+				for key, value := range typed {
+					if key == "$defs" {
+						continue
+					}
+					if key == "properties" {
+						if propMap, ok := value.(map[string]any); ok {
+							for propName, propVal := range propMap {
+								propMap[propName] = replaceWalk(propVal, true)
+							}
+						}
+						continue
+					}
+					typed[key] = replaceWalk(value, true)
+				}
+				return typed
+			case []any:
+				for i, elem := range typed {
+					typed[i] = replaceWalk(elem, true)
+				}
+				return typed
+			default:
+				return node
+			}
+		}
+		for _, root := range roots {
+			replaceWalk(root, false)
+		}
+		for _, defName := range sortedMapKeys(defs) {
+			if _, newlyHoisted := hoist[canonicalSchemaJSON(defs[defName])]; newlyHoisted {
+				continue
+			}
+			replaceWalk(defs[defName], false)
+		}
+	}
+
+	return defs
+}
+
+func isRefOnly(m map[string]any) bool {
+	if len(m) != 1 {
+		return false
+	}
+	_, ok := m["$ref"]
+	return ok
+}
+
+func canonicalSchemaJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func cloneSchemaValue(v any) any {
+	b, _ := json.Marshal(v)
+	var out any
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+func sortedMapKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func schemaDefName(hint string) string {
+	switch strings.ToLower(hint) {
+	case "", "item", "items":
+		return "Shared"
+	case "x", "y", "width", "height", "margin", "gap":
+		return "Length"
+	case "fill", "color", "matte_color":
+		return "Color"
+	case "drop_shadow", "inner_shadow":
+		return "DropShadow"
+	}
+	var out strings.Builder
+	for _, part := range strings.FieldsFunc(hint, func(r rune) bool { return r == '_' || r == '-' || r == ' ' }) {
+		if part == "" {
+			continue
+		}
+		out.WriteString(strings.ToUpper(part[:1]))
+		out.WriteString(part[1:])
+	}
+	if out.Len() == 0 {
+		return "Shared"
+	}
+	return out.String()
+}
+
+func propertyGroupName(props map[string]any) string {
+	if _, hasAt := props["at"]; hasAt {
+		if _, hasFill := props["fill_page"]; hasFill {
+			return "Place"
+		}
+	}
+	if _, hasOpacity := props["opacity"]; hasOpacity {
+		if _, hasBlend := props["blend_mode"]; hasBlend {
+			return "Look"
+		}
+	}
+	if _, hasBg := props["background"]; hasBg {
+		if _, hasAlign := props["align"]; hasAlign {
+			return "PageLayout"
+		}
+	}
+	return "SharedProps"
 }

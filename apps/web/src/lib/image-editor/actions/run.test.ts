@@ -4,6 +4,7 @@ import { ImageEditorController } from '../editor.svelte';
 import { imageEditorPageDimensions } from '../page-dimensions';
 import { readImageAction } from '#lib/editor-agent/image-legacy-actions.ts';
 import { imageActions } from './registry';
+import { checkImageDesign } from './check';
 import { runImageActions, type RequestedAction } from './run';
 import type { ImageActionMedia, ImageActionResources, TextMeasurer } from './types';
 
@@ -39,16 +40,18 @@ const picture = (id: string, width: number, height: number): [string, ImageActio
 ];
 const resources: ImageActionResources = {
 	media: new Map([picture('wide', 2000, 1000), picture('tall', 1000, 2000)]),
-	formats: [['story-reel-slide', 1080, 1920] as const, ['x-landscape', 1600, 900] as const].map(
-		([key, width_px, height_px]) => ({
-			key,
-			name: key,
-			width_px,
-			height_px,
-			default_format: 'png' as const,
-			profiles: []
-		})
-	),
+	formats: [
+		['story-reel-slide', 1080, 1920] as const,
+		['x-landscape', 1600, 900] as const,
+		['youtube-thumbnail', 1280, 720] as const
+	].map(([key, width_px, height_px]) => ({
+		key,
+		name: key,
+		width_px,
+		height_px,
+		default_format: 'png' as const,
+		profiles: []
+	})),
 	templates: []
 };
 
@@ -271,6 +274,37 @@ describe('design.compose', () => {
 			}
 		]);
 		expect(outcome.results[0]!.does_not_fit).toHaveLength(1);
+	});
+
+	it('chooses a thumbnail title size that agrees with design.check', async () => {
+		const outcome = await run([
+			{
+				kind: 'design.compose',
+				args: {
+					format: 'youtube-thumbnail',
+					mode: 'replace',
+					pages: [
+						{
+							background: '#0a1324',
+							layers: [{ text: 'COMPUTER NETWORKS', role: 'title', name: 'Headline' }]
+						}
+					]
+				}
+			}
+		]);
+		expect(outcome.problems).toEqual([]);
+		const found = await checkImageDesign(editor.document!, {
+			measure: (value, width) => ({
+				...measure(value, width),
+				letters: () => ({
+					top: value.font_size * 0.2,
+					bottom: value.font_size * 0.9
+				})
+			}),
+			fontMissing: () => false,
+			draw: async () => null
+		});
+		expect(found.map((entry) => entry.code)).not.toContain('small_headline');
 	});
 });
 

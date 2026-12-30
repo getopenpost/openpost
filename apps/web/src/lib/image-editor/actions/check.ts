@@ -20,6 +20,7 @@ import {
 	isVideoThumbnail,
 	readableFontSize,
 	sharedArea,
+	THUMBNAIL_CAPITALS,
 	THUMBNAIL_COVERS,
 	transformBounds,
 	visibleBox,
@@ -86,8 +87,6 @@ const STORY_BOTTOM = 0.17;
 const EDGE_SHARE = 0.025;
 /** Text at least this share of the page width is a headline, which needs less contrast. */
 const HEADLINE_SHARE = 0.05;
-/** On a video thumbnail, capitals this share of its height still read in a list. */
-const THUMBNAIL_CAPITALS = 0.15;
 const THUMBNAIL_WORDS = 5;
 /** A layer this large is scenery: parts of it may leave the page or lie under a corner. */
 const SCENERY_SHARE = 0.25;
@@ -186,7 +185,7 @@ function checkPlace(entry: TextBox, page: Size, others: TextBox[]) {
 	};
 }
 
-/** Larger letters, when they still fit the page and touch no other text. */
+/** Larger letters, when they fit their box and the page and touch no other text. */
 function growFix(
 	entry: TextBox,
 	size: number,
@@ -196,7 +195,14 @@ function growFix(
 ) {
 	if (entry.locked) return undefined;
 	const { layer, text, box } = entry;
-	const next = visibleBox({ ...layer, text: { ...text, font_size: size } }, measure);
+	const grown = { ...text, font_size: size };
+	const measured = measure(grown, layer.transform.width);
+	if (
+		measured.width > layer.transform.width + 0.5 ||
+		measured.height > layer.transform.height + 0.5
+	)
+		return undefined;
+	const next = visibleBox({ ...layer, text: grown }, measure);
 	const move = moveInside(next, contentArea(page, 0));
 	const safe =
 		move?.x === 0 &&

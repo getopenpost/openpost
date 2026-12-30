@@ -225,6 +225,19 @@ describe('design.check', () => {
 		const small = [text('How all the nets do it now', 80, at(64, 100, 1150, 96))];
 		const found = await check(small, thumbnail);
 		expect(found.map(({ code }) => code).toSorted()).toEqual(['many_words', 'small_headline']);
+		// The box is 96px tall, so a larger size does not fit and must not be offered as a fix.
+		const smallHeadline = found.find(({ code }) => code === 'small_headline')!;
+		expect(smallHeadline.fix).toBeUndefined();
+		// When the box has room, a safe size fix is offered.
+		const roomy = await check([text('Networks', 80, at(64, 100, 1150, 200))], thumbnail);
+		expect(roomy).toContainEqual(
+			expect.objectContaining({
+				code: 'small_headline',
+				fix: { kind: 'text.style', args: expect.objectContaining({ layer_ids: ['Networks'] }) }
+			})
+		);
+		// A 141px headline is already readable at 168px wide and must not be flagged.
+		expect(await codes([text('Networks', 141, at(64, 100, 1100, 170))], thumbnail)).toEqual([]);
 		expect(await codes([text('Networks', 160, at(64, 100, 1100, 192))], thumbnail)).toEqual([]);
 		expect(await codes([text('Tiny', 40, at(64, 100, 1100, 48))], thumbnail)).toContainEqual([
 			'small_text',

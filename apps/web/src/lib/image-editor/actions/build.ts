@@ -29,9 +29,11 @@ import {
 	fitTextToBox,
 	growTextToBox,
 	focusCrop,
+	isVideoThumbnail,
 	readableFontSize,
 	placeLayer,
 	resolveLength,
+	thumbnailHeadlineSize,
 	type Box,
 	type Size
 } from './layout';
@@ -140,6 +142,7 @@ const ROLE_STYLE = {
 } satisfies Record<TextRole, { share: number; weight: number; line: number }>;
 
 function roleFontSize(role: TextRole, page: Size): number {
+	if (role === 'title' && isVideoThumbnail(page)) return thumbnailHeadlineSize(page);
 	// A wide page is shown as wide as a tall one on a phone, so width decides, held back by height.
 	const reading = Math.min(page.width, page.height * 1.25);
 	return Math.max(Math.round(reading * ROLE_STYLE[role].share), readableFontSize(page));

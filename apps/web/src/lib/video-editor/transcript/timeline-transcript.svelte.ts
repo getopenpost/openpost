@@ -312,7 +312,8 @@ export async function keepCaptionWordsAsTranscript(mediaIds: Iterable<string>): 
 	}
 }
 
-function transcriptCuts(words: readonly TranscriptSourceWord[]): TranscriptCuts {
+/** Source ranges, per clip, that cutting the words removes. */
+export function transcriptCuts(words: readonly TranscriptSourceWord[]): TranscriptCuts {
 	const clips = [...new Set(words.map((word) => word.sourceItemId))];
 	const edges = new Map<string, Partial<SourceRange>>();
 	for (const { left, right, leftSpan, rightSpan } of skippedSourceRanges(

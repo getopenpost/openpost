@@ -18,9 +18,14 @@ import { CAPTION_STYLE_PRESETS } from '../typography/caption-style-presets';
 import { agentTranscriptionModel, TRANSCRIPTION_MODEL_OPTIONS } from '../transcript/engine/models';
 import { CLEANUP_SENSITIVITIES, type CleanupSensitivity } from '../transcript/speech-cleanup';
 import {
+	cleanupCuts,
+	cleanupCutSeconds,
+	isSureCut,
 	SHORTENED_PAUSE_SECONDS,
 	type SpeechCleanupCandidate,
+	type SpeechCleanupCandidates,
 	SPEECH_CLEANUP_KINDS,
+	SPEECH_CUT_KINDS,
 	type SpeechCutKind
 } from '../transcript/speech-cleanup-candidates';
 import {
@@ -38,6 +43,7 @@ import {
 	findSpeechWords,
 	formatSpeechSeconds,
 	loadNumberedWords,
+	numberedTakes,
 	numberedTranscript,
 	numberedWords,
 	sequenceSeconds,
@@ -134,6 +140,34 @@ async function suggestions(
 	return speechCleanup(words, clips, level ?? editorSettings.speechCleanupSensitivity, method);
 }
 
+const roundSeconds = (seconds: number) => Math.round(seconds * 10) / 10;
+
+/** What a choice still open looks like, for the replies of commands that leave it alone. */
+function openChoices(repeats: readonly SpeechCleanupCandidate[]) {
+	const open = repeats.filter((repeat) => !isSureCut(repeat)).length;
+	return open > 0
+		? { undecided: open, next_step: 'speech.suggestCleanup lists the repeats that need a choice.' }
+		: {};
+}
+
+/** How many cuts of a kind need no choice, and the time they take. */
+function sureTotals(found: SpeechCleanupCandidates, kind: SpeechCutKind) {
+	const sure = found[kind].filter(isSureCut);
+	return {
+		count: sure.length,
+		seconds: roundSeconds(
+			cleanupCutSeconds(timelineStore.items, timelineStore.fps, cleanupCuts(sure))
+		)
+	};
+}
+
+/** `12.3-14.5 | words | id`, one line per filler, pause or sound. */
+function cleanupLine({ id, kind, start, end, text, timelineFrame }: SpeechCleanupCandidate) {
+	const from = timelineFrame / timelineStore.fps;
+	const time = `${from.toFixed(1)}-${(from + end - start).toFixed(1)}`;
+	return [time, ...(kind === 'pause' ? [] : [text]), id].join(' | ');
+}
+
 function cleanupKindCommand(
 	id: string,
 	kind: Exclude<SpeechCutKind, 'pause'>,
@@ -151,10 +185,28 @@ function cleanupKindCommand(
 		enabled: (_ctx, args) => needsWords(args),
 		run: async (_ctx, args) => {
 			const found = await suggestions(args, args.sensitivity, false);
-			return cutResult(applySpeechCleanup(found[kind]));
+			const result = cutResult(applySpeechCleanup(found[kind].filter(isSureCut)));
+			return result.ok && kind === 'repeat' ? { ...result, ...openChoices(found.repeat) } : result;
 		}
 	});
 }
+
+/** A short recording is answered whole; a long one starts with its repeats, not with its text. */
+const TRANSCRIBED_WORDS = 500;
+const TRANSCRIBED_SAMPLE_WORDS = 100;
+
+function transcribedWords(clipIds: readonly string[]) {
+	const whole = numberedTranscript({ clipIds, limit: TRANSCRIBED_WORDS });
+	if (whole.next_offset === undefined) return whole;
+	return {
+		...numberedTranscript({ clipIds, limit: TRANSCRIBED_SAMPLE_WORDS }),
+		next_step:
+			'speech.suggestCleanup first: it finds sentences said more than once. Read what is left with transcript_inspect.'
+	};
+}
+
+/** Takes and lines one reply lists. */
+const CLEANUP_PAGE = 25;
 
 /** Times named in the notice; agents get the whole list. */
 const CUTS_IN_NOTICE = 5;
@@ -165,7 +217,7 @@ export const speechCommands = [
 		label: m.video_editor_speech_transcribe,
 		scope: 'global',
 		description:
-			'Transcribe spoken words locally for itemIds or scope (clip or timeline, default timeline). Name the ISO language: it picks the best model, up to 1.2 GB to download the first time. captions also creates caption layers, force runs again. Returns every word with its number.',
+			'Transcribe spoken words locally for itemIds or scope (clip or timeline, default timeline). Name the ISO language: it picks the best model, up to 1.2 GB to download the first time. captions also creates caption layers, force runs again. Returns the first words with their numbers.',
 		keywords: ['voice', 'speech to text', 'whisper', 'stt', 'transcript', 'subtitles'],
 		args: z.object({
 			...scopeShape,
@@ -211,7 +263,7 @@ export const speechCommands = [
 			// Missing speech is never reported as success; the panel shows the same notice.
 			return {
 				ok: true,
-				...(ctx.source === 'agent' && numberedTranscript({ clipIds: scopeClips(args) })),
+				...(ctx.source === 'agent' && transcribedWords(scopeClips(args))),
 				transcribed: outcome.transcribed,
 				missingSeconds: outcome.missingSeconds,
 				changed: true,
@@ -407,7 +459,7 @@ export const speechCommands = [
 		'speech.removeRepeats',
 		'repeat',
 		m.video_editor_speech_remove_repeats,
-		'Automatically find and cut repeated words or false starts in itemIds or scope (default timeline) at optional sensitivity, rippling later clips left. Requires transcripts; use speech.suggestCleanup to review candidates first.',
+		'Cut every take that is surely said again later, in itemIds or scope (default timeline). The last complete take stays. Doubtful ones stay too, counted in undecided: speech.suggestCleanup shows them.',
 		['retakes', 'stutter', 'false start', 'duplicate takes', 'cut', 'ripple']
 	),
 	defineEditorCommand({
@@ -415,12 +467,14 @@ export const speechCommands = [
 		label: m.video_editor_speech_review,
 		scope: 'global',
 		description:
-			'Read-only scan of transcribed clips (itemIds or scope, default timeline) for fillers, pauses, repeats and sounds: heard parts without a word, such as hesitations, breaths or a missed word, with the words around them. kinds picks which to list. Pass chosen ids to speech.cleanup.',
+			'Read-only. What speech.cleanup surely cuts, and each doubtful repeat: its takes with word numbers, which stays and why. kinds lists every cut of a kind instead; sound is a heard part without a word.',
 		keywords: [
 			'review',
 			'find fillers',
 			'find silences',
 			'find pauses',
+			'find repeats',
+			'takes',
 			'audit speech',
 			'hesitations',
 			'stutter'
@@ -428,27 +482,45 @@ export const speechCommands = [
 		args: z.object({
 			...scopeShape,
 			sensitivity,
-			kinds: z.array(z.enum(SPEECH_CLEANUP_KINDS)).min(1).optional()
+			kinds: z.array(z.enum(SPEECH_CLEANUP_KINDS)).min(1).optional(),
+			offset: z.number().int().nonnegative().default(0),
+			limit: z.number().int().min(1).max(100).default(CLEANUP_PAGE)
 		}),
 		run: async (_ctx, args) => {
+			await loadNumberedWords();
 			const found = await suggestions(args, args.sensitivity, true);
-			const list = (items: readonly SpeechCleanupCandidate[]) =>
-				items.map(({ id, kind, sourceItemId, start, end, text, timelineFrame }) => ({
-					id,
-					kind,
-					sourceItemId,
-					start,
-					end,
-					text,
-					timelineSeconds: timelineFrame / timelineStore.fps
-				}));
-			const wanted = new Set(args.kinds ?? SPEECH_CLEANUP_KINDS);
+			const wanted = new Set(args.kinds ?? []);
+			const groups =
+				args.kinds && !wanted.has('repeat')
+					? []
+					: numberedTakes(found.repeat, scopeWords(args), wanted.has('repeat'));
+			const lists = {
+				takes: groups.map(({ doubtful: _doubtful, ...group }) => group),
+				fillers: wanted.has('filler') ? found.filler.map(cleanupLine) : [],
+				pauses: wanted.has('pause') ? found.pause.map(cleanupLine) : [],
+				sounds: wanted.has('sound') ? found.sound.map(cleanupLine) : []
+			};
+			const end = args.offset + args.limit;
+			const longest = Math.max(...Object.values(lists).map((list) => list.length));
 			return {
 				ok: true,
-				...(wanted.has('filler') && { fillers: list(found.filler) }),
-				...(wanted.has('pause') && { pauses: list(found.pause) }),
-				...(wanted.has('repeat') && { repeats: list(found.repeat) }),
-				...(wanted.has('sound') && { sounds: list(found.sound) })
+				sure: {
+					fillers: sureTotals(found, 'filler'),
+					pauses: sureTotals(found, 'pause'),
+					repeats: sureTotals(found, 'repeat')
+				},
+				undecided: found.repeat.filter((repeat) => !isSureCut(repeat)).length,
+				sounds_without_words: found.sound.length,
+				...Object.fromEntries(
+					Object.entries(lists)
+						.filter(([, list]) => list.length > 0)
+						.map(([name, list]) => [name, list.slice(args.offset, end)])
+				),
+				...(end < longest && { next_offset: end }),
+				...(groups.some((group) => group.doubtful) && {
+					next_step:
+						'Read each take. Then one speech.cleanup cuts all that is sure: put the numbers of the other takes that go in remove, and of any that must stay in keep.'
+				})
 			};
 		}
 	}),
@@ -457,15 +529,19 @@ export const speechCommands = [
 		label: m.video_editor_speech_review,
 		scope: 'global',
 		description:
-			'Cut specific candidateIds returned by speech.suggestCleanup (with optional pauseKeepSeconds, default 0.3) from itemIds or scope (default timeline), rippling later clips left. Returns removedSeconds and removedCount.',
-		keywords: ['apply', 'cut', 'fillers', 'pauses', 'repeats', 'silence', 'ripple'],
+			'Cut all sure fillers, pauses and repeats in one edit, plus the word numbers in remove; those in keep stay. To use an earlier take, keep it and remove the later one. kinds or candidateIds cuts only those.',
+		keywords: ['apply', 'cut', 'fillers', 'pauses', 'repeats', 'takes', 'silence', 'ripple'],
 		args: z.object({
 			...scopeShape,
 			sensitivity,
+			kinds: z.array(z.enum(SPEECH_CUT_KINDS)).min(1).optional(),
+			remove: wordNumbers.optional(),
+			keep: wordNumbers.optional(),
 			candidateIds: z
 				.array(z.string().min(1))
 				.min(1)
-				.describe('Candidate ids returned by speech.suggestCleanup'),
+				.optional()
+				.describe('Ids from speech.suggestCleanup kinds lists; cuts only these'),
 			pauseKeepSeconds: z
 				.number()
 				.min(0)
@@ -475,12 +551,33 @@ export const speechCommands = [
 		}),
 		enabled: (_ctx, args) => needsWords(args),
 		run: async (_ctx, args) => {
+			if (args.remove || args.keep) await loadNumberedWords();
+			const clips = scopeClips(args);
+			const removed = args.remove ? numberedWords(args.remove, clips) : null;
+			if (removed?.ok === false) return commandFailure('no-words', removed.message);
+			const kept = args.keep ? numberedWords(args.keep, clips) : null;
+			if (kept?.ok === false) return commandFailure('no-words', kept.message);
 			const found = await suggestions(args, args.sensitivity, true);
-			const ids = new Set(args.candidateIds);
-			const chosen = SPEECH_CLEANUP_KINDS.flatMap((kind) => found[kind]).filter((candidate) =>
-				ids.has(candidate.id)
+			const ids = args.candidateIds && new Set(args.candidateIds);
+			const going = new Set(removed?.words.map((word) => word.id));
+			const staying = new Set(kept?.words.map((word) => word.id));
+			const both = removed?.words.find((word) => staying.has(word.id));
+			if (both) return commandFailure('conflict', `Word ${both.number} is in remove and in keep.`);
+			const kinds = ids ? SPEECH_CLEANUP_KINDS : (args.kinds ?? SPEECH_CUT_KINDS);
+			const chosen = kinds
+				.flatMap((kind) => found[kind])
+				.filter((candidate) => (ids ? ids.has(candidate.id) : isSureCut(candidate)))
+				.filter((candidate) => !candidate.wordIds.some((id) => staying.has(id)));
+			const result = cutResult(
+				applySpeechCleanup(chosen, args.pauseKeepSeconds, removed?.words ?? [])
 			);
-			return cutResult(applySpeechCleanup(chosen, args.pauseKeepSeconds));
+			if (!result.ok || ids) return result;
+			const open = found.repeat.filter(
+				(repeat) =>
+					!repeat.wordIds.some((id) => staying.has(id)) &&
+					!repeat.wordIds.every((id) => going.has(id))
+			);
+			return { ...result, ...openChoices(open) };
 		}
 	}),
 	defineEditorCommand({

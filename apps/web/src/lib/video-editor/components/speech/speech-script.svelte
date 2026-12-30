@@ -35,10 +35,11 @@
 		type DeletedWordGap,
 		type TranscriptSourceWord
 	} from '../../transcript/timeline-transcript.svelte';
-	import type {
-		SpeechCleanupCandidate,
-		SpeechCleanupCandidates,
-		SpeechCutKind
+	import {
+		isSureCut,
+		type SpeechCleanupCandidate,
+		type SpeechCleanupCandidates,
+		type SpeechCutKind
 	} from '../../transcript/speech-cleanup-candidates';
 	import {
 		formatSpeechSeconds,
@@ -175,7 +176,7 @@
 		>();
 		const pauses = new Map<number, SpeechCleanupCandidate>();
 		if (!highlight || !cleanup) return { byWord, pauses };
-		for (const candidate of cleanup[highlight]) {
+		for (const candidate of cleanup[highlight].filter(isSureCut)) {
 			if (candidate.kind === 'pause') {
 				pauses.set(wordIndexAtFrame(candidate.timelineFrame), candidate);
 				continue;

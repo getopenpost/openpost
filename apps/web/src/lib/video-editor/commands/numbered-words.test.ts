@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type -- MCP receipts are JSON records checked against the contract. */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { withShortIDs } from '#lib/editor-agent/short-ids.svelte.ts';
 import { handleVideoAgentRequest } from '#lib/editor-agent/video-executor.svelte.ts';
@@ -344,4 +345,108 @@ it('keeps the replies every video needs short', async () => {
 	const entries = [{ media: 'price.mp4', words: '6-8' }];
 	expect(await editSize({ kind: 'timeline.place', args: { entries } })).toBeLessThan(450);
 	expect(await size('editor_commands', { query: 'speech' })).toBeLessThan(4_500);
+});
+
+describe('repeats', () => {
+	const SAID =
+		'The baker opens at dawn. The baker opens at dawn every day. The old oven burns oak wood. The old oven burns pine wood. Bread is ready.'.split(
+			' '
+		);
+
+	beforeEach(() => {
+		// SAFETY: reading words by number uses only the recording's id and its words.
+		const takes = {
+			schemaVersion: 1,
+			mediaId: 'take',
+			speechRanges: [{ start: 0, end: 60 }],
+			words: SAID.map((text, index) => ({
+				text,
+				startSeconds: index / 2,
+				endSeconds: index / 2 + 0.4
+			}))
+		} as SourceTranscript;
+		vi.mocked(transcriptionService.hydrateSourceTranscript).mockResolvedValue(takes);
+		vi.mocked(transcriptionService.storedTranscript).mockImplementation((mediaId) =>
+			mediaId === 'take' ? takes : undefined
+		);
+		const frames = SAID.length * 15;
+		const [talk] = timelineStore.items;
+		timelineStore.setAll({
+			fps: FPS,
+			tracks: timelineStore.tracks,
+			items: [{ ...talk!, durationInFrames: frames, sourceEnd: frames, sourceDuration: frames }]
+		});
+	});
+
+	const spokenNow = async () =>
+		z
+			.array(z.string())
+			.parse((await ask('transcript_inspect')).words)
+			.flatMap((line) => line.split(' | ')[1]!.split(' '))
+			.map((word) => word.split(':')[1])
+			.join(' ');
+
+	it('shows the takes that need a choice side by side, with their word numbers', async () => {
+		const receipt = await edit({ kind: 'speech.suggestCleanup', args: {} });
+		expect(receipt.results).toMatchObject([
+			{
+				sure: { repeats: { count: 1 } },
+				undecided: 1,
+				takes: [
+					{
+						at: 6,
+						goes: ['13-18 The old oven burns oak wood. (only said here: oak)'],
+						stays: '19-24 The old oven burns pine wood.'
+					}
+				]
+			}
+		]);
+	});
+
+	it('cuts what is sure and leaves the doubtful take', async () => {
+		const receipt = await edit({ kind: 'speech.removeRepeats', args: {} });
+		expect(receipt.results).toMatchObject([{ removedCount: 1, undecided: 1 }]);
+		expect(await spokenNow()).toBe(SAID.slice(5).join(' '));
+	});
+
+	it('takes the choices of an agent in one edit', async () => {
+		const receipt = await edit({
+			kind: 'speech.cleanup',
+			args: { keep: '1-5', remove: '6-11, 13-18' }
+		});
+		expect(receipt.status).toBe('committed');
+		expect(receipt.results).toEqual([
+			expect.not.objectContaining({ undecided: expect.anything() })
+		]);
+		expect(await spokenNow()).toBe(
+			'The baker opens at dawn. day. The old oven burns pine wood. Bread is ready.'
+		);
+		commandHistory.undo();
+		expect(await spokenNow()).toBe(SAID.join(' '));
+	});
+
+	it('refuses a word that should both stay and go', async () => {
+		await expect(
+			edit({ kind: 'speech.cleanup', args: { keep: '1-5', remove: '5-6' } })
+		).rejects.toThrow(/Word 5 is in remove and in keep/);
+	});
+});
+
+it('answers a long transcription with a sample and what to do next', async () => {
+	const words = Array.from({ length: 1_200 }, (_, index) => ({
+		text: `word${index}`,
+		startSeconds: index / 100,
+		endSeconds: index / 100 + 0.008
+	}));
+	vi.mocked(transcriptionService.storedTranscript).mockImplementation((mediaId) =>
+		mediaId === 'take' ? { ...transcript, words } : undefined
+	);
+	// SAFETY: the command reads only the coverage of a finished job.
+	const finished = { transcript, coverage: null } as never;
+	vi.spyOn(transcriptionService, 'enqueue').mockResolvedValue(finished);
+	const receipt = await edit({ kind: 'speech.transcribe', args: { language: 'pt' } });
+	expect(receipt.results).toMatchObject([
+		{ next_step: expect.stringMatching(/speech\.suggestCleanup/) }
+	]);
+	expect(JSON.stringify(receipt.results).length).toBeLessThan(3_000);
 });

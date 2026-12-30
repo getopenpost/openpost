@@ -20,6 +20,8 @@
 	} from '#lib/video-editor/audio/audio-pitch.ts';
 	import { isAudioEqStageActive } from '#lib/video-editor/audio/audio-eq.ts';
 	import { isNoiseReductionActive } from '#lib/video-editor/audio/audio-noise-reduction.ts';
+	import { voicePreviewAudio, voicePreviewRange } from '#lib/video-editor/audio/voice-preview.ts';
+	import { loudnessNormalizationGainDb } from '#lib/video-editor/audio/loudness.ts';
 	import { prepareNoiseReducedPreviewAudio } from '#lib/video-editor/audio/audio-noise-reduction-preview.ts';
 	import { hasActiveAudioEffects } from '#lib/video-editor/audio/audio-effects.ts';
 	import {
@@ -100,7 +102,32 @@
 			entry.audioEqStages.some(isAudioEqStageActive) ||
 			hasActiveAudioEffects(entry.audioEffects) ||
 			isNoiseReductionActive(entry.noiseReduction) ||
+			entry.voice !== undefined ||
 			isAc3AudioCodec(audioCodec)
+	);
+
+	const voiceRange = $derived.by(() => {
+		if (!entry.voice) return undefined;
+		const [start, end] = [entry.whenSeconds, entry.whenSeconds + entry.durationSeconds]
+			.map((time) => mixEntrySourceTimeAtTime(entry, time))
+			.toSorted((left, right) => left - right);
+		return {
+			mediaId: entry.mediaId,
+			audioStreamIndex: entry.audioStreamIndex,
+			strength: entry.voice.strength,
+			...voicePreviewRange(start!, end!)
+		};
+	});
+	const voiceLevel = $derived(
+		entry.voice && entry.loudness
+			? {
+					gainDb: loudnessNormalizationGainDb(
+						entry.loudness.recordingLufs ?? entry.loudness.measuredLufs ?? Number.NaN,
+						entry.loudness.targetLufs
+					),
+					ceilingDb: entry.loudness.ceilingDb
+				}
+			: null
 	);
 
 	// Gain/timing edits update the existing source; only processing choices rebuild it.
@@ -110,7 +137,9 @@
 			pitchShiftSemitones: entry.pitchShiftSemitones,
 			audioEqStages: entry.audioEqStages,
 			audioEffects: entry.audioEffects,
-			noiseReduction: entry.noiseReduction
+			noiseReduction: entry.noiseReduction,
+			voice: voiceRange,
+			loudness: voiceLevel
 		})
 	);
 
@@ -254,13 +283,14 @@
 		const settings = JSON.parse(processingSignature) as Pick<
 			MixEntry,
 			'playbackRate' | 'pitchShiftSemitones' | 'audioEqStages' | 'audioEffects' | 'noiseReduction'
-		>;
+		> & { voice?: typeof voiceRange; loudness: typeof voiceLevel };
 		if (!sourceUrl || !needsProcessing) return;
 		let stale = false;
 		const context = previewAudioContext();
 		const graph = createPreviewClipAudioGraph({
 			eqStageCount: Math.max(1, settings.audioEqStages.length),
 			effects: settings.audioEffects,
+			loudness: settings.loudness,
 			outputNode: null
 		});
 		if (!graph) return;
@@ -269,9 +299,14 @@
 		const previewAbort = new AbortController();
 		void Promise.all([
 			ensureSoundTouchPreviewWorkletLoaded(context),
-			decodedPreviewAudio(sourceUrl, audioCodec)
+			settings.voice
+				? voicePreviewAudio(settings.voice, previewAbort.signal)
+				: decodedPreviewAudio(sourceUrl, audioCodec).then((buffer) => ({
+						buffer,
+						startSeconds: 0
+					}))
 		])
-			.then(async ([loaded, decoded]) => {
+			.then(async ([loaded, { buffer: decoded, startSeconds }]) => {
 				if (!loaded || stale) return;
 				const filtered = await prepareNoiseReducedPreviewAudio(
 					decoded,
@@ -290,7 +325,7 @@
 				node.port.postMessage(
 					{
 						type: 'append-source',
-						startFrame: 0,
+						startFrame: Math.round(startSeconds * prepared.sampleRate),
 						leftChannel: prepared.leftChannel.buffer,
 						rightChannel: prepared.rightChannel.buffer,
 						frameCount: prepared.frameCount,

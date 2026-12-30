@@ -9,9 +9,12 @@
  */
 import { planMixdown } from '../media/render-plan';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import type { MixEntry } from '../media/mix-types';
 import type { TimelineItem } from '../project/types';
+import type { EnhancedVoiceMeasure } from './bounded-audio-mixer';
 import { itemLoudnessKey } from './loudness-key';
 import { recordingLoudness } from './recording-loudness';
+import { voiceStageSettings } from './voice-enhance';
 import { isAbortError } from '#lib/errors.ts';
 
 const DEBOUNCE_MS = 600;
@@ -23,6 +26,8 @@ interface PendingMeasurement {
 }
 
 const pending = new Map<string, PendingMeasurement>();
+/** What was measured of each enhanced recording, by key. All its clips take the one result. */
+const voices = new Map<string, Promise<EnhancedVoiceMeasure | null>>();
 let measuring = $state(0);
 
 function currentKey(itemId: string): string | null {
@@ -32,7 +37,7 @@ function currentKey(itemId: string): string | null {
 	return itemLoudnessKey(item, track?.audioEq, timelineStore.busAudioEq);
 }
 
-async function measure(itemId: string, key: string, signal: AbortSignal): Promise<number | null> {
+function measuredEntry(itemId: string, key: string): MixEntry | null {
 	const item = timelineStore.itemById.get(itemId);
 	const track = timelineStore.tracks.find((candidate) => candidate.id === item?.trackId);
 	if (!item || !track) return null;
@@ -44,9 +49,57 @@ async function measure(itemId: string, key: string, signal: AbortSignal): Promis
 		[],
 		timelineStore.busAudioEq
 	);
-	if (!entry || entry.loudness?.key !== key) return null;
+	return entry && entry.loudness?.key === key ? entry : null;
+}
+
+async function measure(itemId: string, key: string, signal: AbortSignal): Promise<number | null> {
+	const entry = measuredEntry(itemId, key);
+	if (!entry) return null;
 	const { measureMixEntryLoudness } = await import('./bounded-audio-mixer');
 	return measureMixEntryLoudness(entry, signal);
+}
+
+/** One measurement for every clip of an enhanced recording, stored on all of them at once. */
+function measureVoice(itemId: string, key: string): Promise<EnhancedVoiceMeasure | null> {
+	const known = voices.get(key);
+	if (known) return known;
+	measuring++;
+	const voice = (async () => {
+		const entry = measuredEntry(itemId, key);
+		if (!entry) return null;
+		const { measureEnhancedVoice } = await import('./bounded-audio-mixer');
+		return measureEnhancedVoice(entry);
+	})()
+		.catch((error) => {
+			console.warn('Voice loudness could not be measured.', error);
+			return null;
+		})
+		.finally(() => measuring--);
+	voices.set(key, voice);
+	void voice.then((measured) => {
+		if (!measured) voices.delete(key);
+	});
+	return voice;
+}
+
+/** Gives every clip of the recording the measured level. */
+function storeVoiceLevel(key: string, lufs: number): void {
+	const updates = timelineStore.items.flatMap((item) =>
+		item.audioLoudness &&
+		item.audioLoudness.measuredKey !== key &&
+		voiceStageSettings(item) &&
+		currentKey(item.id) === key
+			? [
+					{
+						id: item.id,
+						patch: {
+							audioLoudness: { ...item.audioLoudness, measuredLufs: lufs, measuredKey: key }
+						}
+					}
+				]
+			: []
+	);
+	if (updates.length > 0) timelineStore._updateItems(updates);
 }
 
 let levels: { items: readonly TimelineItem[]; byId: Map<string, number> } | null = null;
@@ -67,6 +120,17 @@ export const loudnessAnalysis = {
 		return measuring > 0;
 	},
 
+	/** What Enhance voice does to the recordings of these clips, once it is measured. */
+	async enhancedVoices(itemIds: readonly string[]): Promise<EnhancedVoiceMeasure[]> {
+		const byKey = new Map<string, string>();
+		for (const id of itemIds) {
+			const key = currentKey(id);
+			if (key && !byKey.has(key)) byKey.set(key, id);
+		}
+		const measured = await Promise.all([...byKey].map(([key, id]) => measureVoice(id, key)));
+		return measured.filter((voice) => voice !== null);
+	},
+
 	/**
 	 * Measures the clip again when its stored measurement belongs to another
 	 * chain. Calls for the same clip and key coalesce; a newer key cancels an
@@ -76,6 +140,17 @@ export const loudnessAnalysis = {
 		const key = currentKey(itemId);
 		const item = timelineStore.itemById.get(itemId);
 		const existing = pending.get(itemId);
+		if (key && item && voiceStageSettings(item) && item.audioLoudness?.measuredKey !== key) {
+			existing?.controller.abort();
+			if (existing?.timer) clearTimeout(existing.timer);
+			pending.delete(itemId);
+			void measureVoice(itemId, key).then((voice) => {
+				if (!voice) return;
+				storeVoiceLevel(key, voice.lufs);
+				onmeasured?.();
+			});
+			return;
+		}
 		if (!key || !item || item.audioLoudness?.measuredKey === key) {
 			if (existing && existing.key !== key) {
 				existing.controller.abort();

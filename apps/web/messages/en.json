@@ -5812,6 +5812,7 @@
 	"video_editor_mixer_issue_silent_right": "Right channel is silent",
 	"video_editor_mixer_issue_both_silent": "Both stereo channels are silent",
 	"video_editor_mixer_issue_sudden_jumps": "{count} sudden loudness jumps",
+	"video_editor_mixer_issue_room_noise": "Room noise is {diff} dB below the voice (aim for {margin} dB)",
 	"video_editor_mixer_issue_music_too_loud": "Music is {diff} dB below speech (aim for {margin} dB)",
 	"video_editor_beats_snap_cuts": "Snap cuts to beats",
 	"video_editor_good_moments": "Find good moments",

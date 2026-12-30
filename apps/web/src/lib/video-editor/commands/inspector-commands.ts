@@ -14,6 +14,7 @@ import {
 	setItemsEnabled,
 	type ItemAttributesResult
 } from '../timeline/actions/item-attributes';
+import { loudnessAnalysis } from '../audio/loudness-analysis.svelte';
 import { setEnhanceVoice } from '../timeline/actions/voice-enhance';
 import { loadNumberedWords, voiceClipIds } from '../transcript/speech-workflow.svelte';
 import { commandFailure, defineEditorCommand } from './types';
@@ -108,13 +109,29 @@ const setEnabledCommand = defineEditorCommand({
 		attributesResult(setItemsEnabled(targets(args.itemIds), args.enabled, args.includeLinked))
 });
 
+/** The recording with the most room noise left, for an agent that cannot hear it. */
+async function roomNoise(itemIds: readonly string[]) {
+	const voices = await loudnessAnalysis.enhancedVoices(itemIds);
+	const [worst] = voices
+		.filter((voice) => voice.roomBefore !== null && voice.roomAfter !== null)
+		.toSorted((left, right) => left.roomAfter! - right.roomAfter!);
+	return (
+		worst && {
+			roomNoiseDbBelowVoice: {
+				before: Math.round(worst.roomBefore!),
+				after: Math.round(worst.roomAfter!)
+			}
+		}
+	);
+}
+
 /** Enhance voice on the audio of the given clips (pass the audio targets the inspector shows). */
 const enhanceVoiceCommand = defineEditorCommand({
 	id: 'audio.enhanceVoice',
 	label: m.video_editor_enhance_voice,
 	scope: 'timeline',
 	description:
-		'Turn Enhance voice on or off: scope timeline for every clip with transcribed speech, or itemIds (the linked audio clips when audio is separate).',
+		'Clean and level a voice in one step: lowers room noise but keeps the room, evens out sentences, softens sharp s sounds and clicks, brings it to -14 LUFS. scope timeline takes every clip with transcribed speech. Replies with the room noise measured before and after.',
 	keywords: [
 		'speech',
 		'vocal',
@@ -136,7 +153,7 @@ const enhanceVoiceCommand = defineEditorCommand({
 	prepare: async ({ scope }) => {
 		if (scope) await loadNumberedWords();
 	},
-	run: (_ctx, args) => {
+	run: async (_ctx, args) => {
 		const ids = args.scope && !args.itemIds ? voiceClipIds() : targets(args.itemIds);
 		if (args.scope && ids.length === 0)
 			return commandFailure('no-speech', m.video_editor_speech_reason_no_transcript());
@@ -145,9 +162,21 @@ const enhanceVoiceCommand = defineEditorCommand({
 			strength: args.strength
 		});
 		if (result.status === 'applied' || result.status === 'removed') {
-			return { ok: true as const, ...result, changed: true };
+			return {
+				ok: true as const,
+				status: result.status,
+				clips: result.itemIds.length,
+				changed: true,
+				...(args.enabled && (await roomNoise(result.itemIds)))
+			};
 		}
-		if (result.status === 'unchanged') return { ok: true as const, ...result, changed: false };
+		if (result.status === 'unchanged')
+			return {
+				ok: true as const,
+				status: result.status,
+				changed: false,
+				...(args.enabled && (await roomNoise(ids)))
+			};
 		if (result.status === 'locked')
 			return commandFailure('locked', m.video_editor_inspector_locked());
 		return commandFailure(result.status, result.status, { silent: true });

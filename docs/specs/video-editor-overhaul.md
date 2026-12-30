@@ -55,7 +55,7 @@ All editor surfaces use these. Build them in `apps/web/src/lib/components/editor
 - Two tabs: **Edit** (default) and **Animate**. Effects is a section inside Edit. Speech work happens in the Speech panel, not the inspector.
 - One `inspectorSections(item, selection)` manifest returns ordered sections with tier `essential | more | advanced`. Essentials are open, More collapsed with a summary, Advanced is one drawer. The agent `item_inspect` operation reads the same manifest.
 - Multi-selection writes every compatible item and shows "Showing settings shared by N clips". Values that differ show "Mixed".
-- **Enhance voice:** one switch plus Strength on speech audio. It applies the voice EQ preset, compressor, noise reduction and loudness normalization (-14 LUFS integrated, -1 dBTP limiter). The detailed EQ and effects stay under More.
+- **Enhance voice:** one switch plus Strength on speech audio. It lowers room noise without gating it, repairs mouth clicks, evens out sentences, sets a voice EQ and normalizes loudness (-14 LUFS integrated, -1 dBTP limiter). The detailed EQ and effects stay under More.
 - Every video track that carries audio gets a mixer strip.
 
 ## Timeline

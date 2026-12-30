@@ -14,10 +14,24 @@ import { getAudioEffectTailSeconds, StreamingAudioEffectChain } from './audio-ef
 import { isNoiseReductionActive, StreamingNoiseReduction } from './audio-noise-reduction';
 import { isMicroSpeed, MicroSpeed, needsTimeStretch } from './micro-speed';
 import { StreamingTimeStretch } from './process-audio';
-import { LoudnessMeter, LoudnessNormalizer, loudnessNormalizationGainDb } from './loudness';
+import {
+	LOUDNESS_TARGET_LUFS,
+	LoudnessMeter,
+	LoudnessNormalizer,
+	loudnessNormalizationGainDb
+} from './loudness';
 import { combinedLoudness, type LoudnessPiece } from './recording-loudness';
+import { RoomMeter } from './room-meter';
 import { AbsolutePhaseResampler, downmixToOutputChannels } from './sample-rate-converter';
 import { transitionGainAtProgress } from './transition-crossfade';
+import { joinVoiceCuts } from './voice-cuts';
+import { listeningMoments, voiceProfileOf } from './voice-profile';
+import {
+	VOICE_LOOKAHEAD_SECONDS,
+	VoiceStage,
+	voiceStageStart,
+	type VoiceProfile
+} from './voice-stage';
 
 export const MIX_SAMPLE_RATE = 48_000;
 export const MIX_CHANNELS = 2;
@@ -293,10 +307,55 @@ async function* streamEntryAudio(
 		loudnessNormalizationGainDb(measured, loudness.targetLufs),
 		loudness.ceilingDb
 	);
-	for await (const chunk of streamEntryChain(entry, sources, signal, diagnostics)) {
-		yield normalizer.process(chunk);
+	const runUp = voiceRunUp(entry);
+	if (!runUp) {
+		for await (const chunk of streamEntryChain(entry, sources, signal, diagnostics)) {
+			yield normalizer.process(chunk);
+		}
+		yield normalizer.process([], true);
+		return;
 	}
-	yield normalizer.process([], true);
+	let skip = Math.round(runUp.before * MIX_SAMPLE_RATE);
+	let left = Math.ceil(samplePosition(entry.durationSeconds, MIX_SAMPLE_RATE));
+	const clipOnly = (channels: Float32Array[]) => {
+		const from = Math.min(skip, channels[0]!.length);
+		const to = Math.min(from + left, channels[0]!.length);
+		skip -= from;
+		left -= to - from;
+		return channels.map((channel) => channel.subarray(from, to));
+	};
+	const reaching: MixEntry = {
+		...entry,
+		sourceOffsetSeconds: entry.sourceOffsetSeconds - runUp.before,
+		durationSeconds: entry.durationSeconds + runUp.before + runUp.after
+	};
+	for await (const chunk of streamEntryChain(reaching, sources, signal, diagnostics)) {
+		yield clipOnly(normalizer.process(chunk));
+	}
+	yield clipOnly(normalizer.process([], true));
+}
+
+const VOICE_RUN_UP_SECONDS = 0.15;
+const VOICE_RUN_OUT_SECONDS = 0.01;
+
+/**
+ * Seconds of the recording an enhanced clip's EQ and limiter hear around it, so they do not start
+ * over at every cut. Null where a clip's source does not run evenly, or an effect rings on.
+ */
+function voiceRunUp(entry: MixEntry): { before: number; after: number } | null {
+	if (
+		!entry.voice ||
+		entry.reversed ||
+		entry.playbackRate !== 1 ||
+		entry.playbackRateCurve?.length ||
+		Math.abs(entry.pitchShiftSemitones) > ACTIVE_EPSILON ||
+		getAudioEffectTailSeconds(entry.audioEffects) > 0
+	)
+		return null;
+	return {
+		before: entry.sourceOffsetSeconds >= VOICE_RUN_UP_SECONDS ? VOICE_RUN_UP_SECONDS : 0,
+		after: VOICE_RUN_OUT_SECONDS
+	};
 }
 
 /** Measures what is still unmeasured of a recording, once, when its first piece plays. */
@@ -324,6 +383,8 @@ class RecordingLevels {
 			if (entry.loudness?.recording !== recording) continue;
 			const lufs =
 				entry.loudness.measuredLufs ?? (await integratedLoudness(entry, this.sources, this.signal));
+			// Every clip of an enhanced voice has the same one.
+			if (entry.voice) return lufs;
 			pieces.push({ lufs, seconds: entry.durationSeconds });
 		}
 		return combinedLoudness(pieces);
@@ -346,16 +407,103 @@ export async function measureMixEntryLoudness(
 	}
 }
 
+export interface EnhancedVoiceMeasure {
+	/** Level the voice is brought up from, with what the limiter takes counted in. */
+	lufs: number;
+	/** Decibels the room lies under the voice, in the recording and after the clip chain. */
+	roomBefore: number | null;
+	roomAfter: number | null;
+}
+
+/** Measures an enhanced recording once for all its clips. */
+export async function measureEnhancedVoice(
+	entry: MixEntry,
+	signal?: AbortSignal
+): Promise<EnhancedVoiceMeasure> {
+	const sources = new MixSources();
+	try {
+		return await enhancedVoice(entry, sources, signal);
+	} finally {
+		await sources.dispose();
+	}
+}
+
 async function integratedLoudness(
 	entry: MixEntry,
 	sources: MixSources,
 	signal?: AbortSignal
 ): Promise<number> {
+	if (entry.voice) return (await enhancedVoice(entry, sources, signal)).lufs;
 	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS);
 	for await (const chunk of streamEntryChain({ ...entry, loudness: undefined }, sources, signal)) {
 		meter.push(chunk);
 	}
 	return meter.integratedLoudness();
+}
+
+function voiceProfile(
+	entry: MixEntry,
+	sources: MixSources,
+	signal?: AbortSignal
+): Promise<VoiceProfile | undefined> {
+	return voiceProfileOf(entry.mediaId, entry.audioStreamIndex, () =>
+		sources.open(entry.mediaId, entry.audioStreamIndex, signal)
+	);
+}
+
+/**
+ * The level an enhanced recording is brought up from, measured on the same moments for every
+ * clip of it. The limiter takes a little loudness away, which this counts in, so the result
+ * lands on the target.
+ */
+async function enhancedVoice(
+	entry: MixEntry,
+	sources: MixSources,
+	signal?: AbortSignal
+): Promise<EnhancedVoiceMeasure> {
+	const profile = await voiceProfile(entry, sources, signal);
+	const room = new RoomMeter(MIX_SAMPLE_RATE);
+	const reader = await sources.open(entry.mediaId, entry.audioStreamIndex, signal);
+	const chunks: Float32Array[][] = [];
+	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS, { truePeak: false });
+	try {
+		for (const { start, end } of listeningMoments(await reader.duration())) {
+			const moment: MixEntry = {
+				...entry,
+				loudness: undefined,
+				whenSeconds: 0,
+				sourceOffsetSeconds: start,
+				durationSeconds: end - start,
+				playbackRate: 1,
+				playbackRateCurve: undefined,
+				reversed: false
+			};
+			for await (const chunk of streamEntryChain(moment, sources, signal)) {
+				chunks.push(chunk);
+				meter.push(chunk);
+				room.push(chunk);
+			}
+		}
+	} finally {
+		await reader.close();
+	}
+	const lufs = meter.integratedLoudness();
+	const target = entry.loudness?.targetLufs ?? LOUDNESS_TARGET_LUFS;
+	const gainDb = loudnessNormalizationGainDb(lufs, target);
+	const limited = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS, { truePeak: false });
+	const normalizer = new LoudnessNormalizer(
+		MIX_SAMPLE_RATE,
+		MIX_CHANNELS,
+		gainDb,
+		entry.loudness?.ceilingDb
+	);
+	for (const chunk of chunks) limited.push(normalizer.process(chunk));
+	const lost = lufs + gainDb - limited.integratedLoudness();
+	return {
+		lufs: Number.isFinite(lost) ? lufs - lost : lufs,
+		roomBefore: profile?.roomBelowVoiceDb ?? null,
+		roomAfter: room.belowVoiceDb()
+	};
 }
 
 async function* streamEntryChain(
@@ -368,7 +516,8 @@ async function* streamEntryChain(
 		? null
 		: await sources.open(entry.mediaId, entry.audioStreamIndex, signal);
 	try {
-		yield* processEntrySource(entry, reader, signal, diagnostics);
+		const profile = entry.voice && reader ? await voiceProfile(entry, sources, signal) : undefined;
+		yield* processEntrySource(entry, reader, profile, signal, diagnostics);
 	} finally {
 		await reader?.close();
 	}
@@ -377,6 +526,7 @@ async function* streamEntryChain(
 async function* processEntrySource(
 	entry: MixEntry,
 	reader: MixSourceReader | null,
+	profile: VoiceProfile | undefined,
 	signal?: AbortSignal,
 	diagnostics?: AudioMixDiagnostics
 ): AsyncGenerator<Float32Array[]> {
@@ -402,7 +552,16 @@ async function* processEntrySource(
 		: entry.reversed
 			? Math.max(0, entry.sourceOffsetSeconds)
 			: sourceStart + sourceDuration;
-	let cursor = entry.reversed ? sourceEnd : sourceStart;
+	const sourceRate = reader?.sampleRate ?? MIX_SAMPLE_RATE;
+	const voiceRange =
+		profile && !entry.reversed
+			? voiceSourceRange(sourceStart, sourceEnd, sourceRate)
+			: { inputStart: 0, outputStart: 0, outputEnd: Number.POSITIVE_INFINITY };
+	const listens = profile !== undefined && !entry.reversed;
+	const readStart = listens ? voiceRange.inputStart / sourceRate : sourceStart;
+	const readEnd = listens ? sourceEnd + VOICE_LOOKAHEAD_SECONDS : sourceEnd;
+	let voice: VoiceStage | null = null;
+	let cursor = entry.reversed ? readEnd : readStart;
 	let sampleRate = 0;
 	let channelCount = 0;
 	let timeStretch: StreamingTimeStretch | null = null;
@@ -421,10 +580,8 @@ async function* processEntrySource(
 		);
 		const sourceWindowSeconds =
 			(hasVariableSpeed ? 0.12 : SOURCE_WINDOW_SECONDS) * Math.min(1, currentRate);
-		const chunkStart = entry.reversed
-			? Math.max(sourceStart, cursor - sourceWindowSeconds)
-			: cursor;
-		const chunkEnd = entry.reversed ? cursor : Math.min(sourceEnd, cursor + sourceWindowSeconds);
+		const chunkStart = entry.reversed ? Math.max(readStart, cursor - sourceWindowSeconds) : cursor;
+		const chunkEnd = entry.reversed ? cursor : Math.min(readEnd, cursor + sourceWindowSeconds);
 		if (chunkEnd <= chunkStart) break;
 		let decoded: DecodedAudioChunk;
 		try {
@@ -433,8 +590,7 @@ async function* processEntrySource(
 				for (let i = 0; i < samples.length; i++)
 					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.tone!);
 				decoded = { channels: [samples], sampleRate: MIX_SAMPLE_RATE };
-			} else
-				decoded = await reader.read(chunkStart, chunkEnd, entry.reversed ? chunkEnd : sourceEnd);
+			} else decoded = await reader.read(chunkStart, chunkEnd, entry.reversed ? chunkEnd : readEnd);
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			throw new Error('A timeline clip could not be decoded.', {
@@ -442,15 +598,26 @@ async function* processEntrySource(
 			});
 		}
 		cursor = entry.reversed ? chunkStart : chunkEnd;
-		const sourceFinished = entry.reversed ? cursor <= sourceStart : cursor >= sourceEnd;
+		const sourceFinished = entry.reversed ? cursor <= readStart : cursor >= readEnd;
 		if (decoded.channels.length === 0 || decoded.channels[0]!.length === 0) {
 			if (sourceFinished) break;
 			continue;
 		}
 		diagnostics?.onSourceWindow?.(decoded.channels[0]!.length);
+		// The voice stage hears one or two channels.
+		if (profile && decoded.channels.length > 2)
+			decoded = { ...decoded, channels: downmixToOutputChannels(decoded.channels, 2) };
 		if (sampleRate === 0) {
 			sampleRate = decoded.sampleRate;
 			channelCount = decoded.channels.length;
+			if (profile)
+				voice = new VoiceStage(
+					channelCount,
+					sampleRate,
+					profile,
+					entry.voice!.strength,
+					voiceRange
+				);
 			const needsStretch =
 				hasVariableSpeed ||
 				needsTimeStretch(entry.playbackRate) ||
@@ -487,6 +654,8 @@ async function* processEntrySource(
 		}
 
 		let channels = entry.reversed ? reverseChannels(decoded.channels) : decoded.channels;
+		if (voice) channels = voice.process(channels, sourceFinished);
+		if (channels[0]?.length === 0) continue;
 		if (noiseReduction) channels = noiseReduction.process(channels, sourceFinished, signal);
 		if (channels[0]?.length === 0) continue;
 		if (microSpeeds)
@@ -546,6 +715,15 @@ async function* processEntrySource(
 			if (mapped[0]!.length === 0) break;
 		}
 	}
+}
+
+function voiceSourceRange(startSeconds: number, endSeconds: number, sampleRate: number) {
+	const outputStart = Math.ceil(samplePosition(startSeconds, sampleRate));
+	return {
+		inputStart: voiceStageStart(outputStart, sampleRate),
+		outputStart,
+		outputEnd: Math.ceil(samplePosition(endSeconds, sampleRate))
+	};
 }
 
 class EntryAudioReader {
@@ -618,7 +796,7 @@ interface PreparedEntry {
 }
 
 export async function* mixAudioWindows(
-	entries: MixEntry[],
+	plannedEntries: MixEntry[],
 	durationSeconds: number,
 	signal?: AbortSignal,
 	diagnostics?: AudioMixDiagnostics
@@ -628,9 +806,16 @@ export async function* mixAudioWindows(
 	channels: number;
 }> {
 	throwIfAborted(signal, 'Export cancelled.');
-	if (entries.length === 0 || durationSeconds <= 0) return;
+	if (plannedEntries.length === 0 || durationSeconds <= 0) return;
+	const sources = new MixSources();
 	const totalSamples = Math.ceil(samplePosition(durationSeconds, MIX_SAMPLE_RATE));
-	const duckSources = collectMixEntryDuckWindows(entries);
+	const duckSources = collectMixEntryDuckWindows(plannedEntries);
+	const entries = await joinVoiceCuts(plannedEntries, (entry) =>
+		voiceProfile(entry, sources, signal)
+	).catch(async (error: unknown) => {
+		await sources.dispose();
+		throw error;
+	});
 	const prepared: PreparedEntry[] = entries.map((entry) => {
 		const startSample = Math.floor(samplePosition(entry.whenSeconds, MIX_SAMPLE_RATE));
 		const tailSamples = Math.ceil(
@@ -657,7 +842,6 @@ export async function* mixAudioWindows(
 				trackAliases: p.entry.duckTrackAliases ?? (p.entry.trackId ? [p.entry.trackId] : undefined)
 			})
 	);
-	const sources = new MixSources();
 	const recordings = new RecordingLevels(entries, sources, signal);
 	try {
 		for (let windowStart = 0; windowStart < totalSamples; windowStart += MIX_WINDOW_SAMPLES) {

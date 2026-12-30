@@ -95,6 +95,14 @@ export class MixSourceReader {
 		private readonly signal?: AbortSignal
 	) {}
 
+	get sampleRate(): number {
+		return this.track.sampleRate || DEFAULT_SAMPLE_RATE;
+	}
+
+	duration(): Promise<number> {
+		return this.track.computeDuration();
+	}
+
 	async read(
 		startSeconds: number,
 		endSeconds: number,

@@ -8,58 +8,117 @@
  */
 import { MIX_SAMPLE_RATE, mixAudioWindows } from '../audio/bounded-audio-mixer';
 import { activeExportableSequence } from '../export/active-sequence.svelte';
+import { mediaPool } from '../media/pool.svelte';
 import { planNestedMixdown, sliceMixEntries, type MixEntry } from '../media/render-plan';
+import { resolveMediaBlob } from '../media/resolve-media-blob';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
-import { cutDifferences, cutPlaces, type CutClip, type CutDifference } from './cut-differences';
+import type { PCMChunk } from '@openpost/editor-shared/transcript';
+import {
+	cutDifferences,
+	cutPlaces,
+	type CutClip,
+	type CutDifference,
+	type SpokenWord
+} from './cut-differences';
+import { CUT_SPEECH_SAMPLE_RATE, planCutWindowExtraction } from './engine/lib/cut-audio-mix';
+import {
+	buildCutCacheKey,
+	CutCheckWordCache,
+	mergeHeardWords,
+	planCheckAudioWindows,
+	wordsAroundCut,
+	type MediaFingerprint,
+	type TimelineAudioWindow
+} from './engine/lib/cut-check-planner';
+import { transcribeCutWindows, transcribePcmChunks } from './engine/transcriber';
 import { speechScopeClipIds } from './speech-workflow.svelte';
 import { loadTimelineTranscripts, timelineTranscript } from './timeline-transcript.svelte';
-import { transcribeSource } from './transcribe-action';
 import {
 	defaultTranscriptionSelection,
 	transcriptionService
 } from './transcription-service.svelte';
 
-const SPEECH_SAMPLE_RATE = 16_000;
-const SAMPLES_PER_OUTPUT = MIX_SAMPLE_RATE / SPEECH_SAMPLE_RATE;
+const SAMPLES_PER_OUTPUT = MIX_SAMPLE_RATE / CUT_SPEECH_SAMPLE_RATE;
+const FALLBACK_CHUNK_SAMPLES = CUT_SPEECH_SAMPLE_RATE * 32;
+const FALLBACK_OVERLAP_SAMPLES = Math.round(CUT_SPEECH_SAMPLE_RATE * 2.5);
+const FALLBACK_ADVANCE_SAMPLES = FALLBACK_CHUNK_SAMPLES - FALLBACK_OVERLAP_SAMPLES;
+
+/** Per-cut heard-word cache keyed relative to each cut's start, surviving timeline ripples. */
+const cutCheckCache = new CutCheckWordCache();
+
+export function clearCutCheckCache(): void {
+	cutCheckCache.clear();
+}
 
 export type CheckCutsResult =
 	| { ok: true; cuts: number; words: number; differences: CutDifference[] }
 	| { ok: false; code: 'no-transcript' };
 
-/** The mix as a mono recording for the transcriber. Blob parts keep hours of sound off the heap. */
-async function speechFile(entries: MixEntry[], seconds: number, signal?: AbortSignal) {
-	const parts: Int16Array<ArrayBuffer>[] = [];
-	let bytes = 0;
-	for await (const { samples } of mixAudioWindows(entries, seconds, signal)) {
-		const [left, right] = samples as [Float32Array, Float32Array];
-		const part = new Int16Array(Math.floor(left.length / SAMPLES_PER_OUTPUT));
-		for (let index = 0; index < part.length; index += 1) {
-			let sum = 0;
-			const from = index * SAMPLES_PER_OUTPUT;
-			for (let sample = from; sample < from + SAMPLES_PER_OUTPUT; sample += 1)
-				sum += left[sample]! + right[sample]!;
-			part[index] = Math.max(-1, Math.min(1, sum / (2 * SAMPLES_PER_OUTPUT))) * 0x7fff;
+/** Mix fallback windows (reversed, sped-up, pitched, ducked, tone) straight into 16 kHz PCM chunks. */
+async function mixFallbackWindowChunks(
+	entries: MixEntry[],
+	windows: readonly TimelineAudioWindow[],
+	totalDuration: number,
+	signal?: AbortSignal
+): Promise<PCMChunk[]> {
+	const chunks: PCMChunk[] = [];
+	for (let w = 0; w < windows.length; w += 1) {
+		const win = windows[w]!;
+		const isLastWindow = w === windows.length - 1;
+		const spanSeconds = win.end - win.start;
+		if (!(spanSeconds > 0)) continue;
+		const parts: Float32Array[] = [];
+		let total16k = 0;
+		for await (const { samples } of mixAudioWindows(
+			sliceMixEntries(entries, win.start, win.end),
+			spanSeconds,
+			signal
+		)) {
+			const [left, right] = samples as [Float32Array, Float32Array];
+			const len = Math.floor(left.length / SAMPLES_PER_OUTPUT);
+			const part = new Float32Array(len);
+			const inv = 1 / (2 * SAMPLES_PER_OUTPUT);
+			for (let i = 0; i < len; i += 1) {
+				let sum = 0;
+				const from = i * SAMPLES_PER_OUTPUT;
+				for (let s = from; s < from + SAMPLES_PER_OUTPUT; s += 1) {
+					sum += left[s]! + right[s]!;
+				}
+				part[i] = Math.max(-1, Math.min(1, sum * inv));
+			}
+			parts.push(part);
+			total16k += len;
 		}
-		parts.push(part);
-		bytes += part.byteLength;
+		const mono = new Float32Array(total16k);
+		let pos = 0;
+		for (const part of parts) {
+			mono.set(part, pos);
+			pos += part.length;
+		}
+		let offset = 0;
+		while (offset < mono.length) {
+			const endOffset = Math.min(mono.length, offset + FALLBACK_CHUNK_SAMPLES);
+			const isLastChunk = endOffset >= mono.length;
+			chunks.push({
+				samples: offset === 0 && isLastChunk ? mono : mono.slice(offset, endOffset),
+				timestamp: win.start + offset / CUT_SPEECH_SAMPLE_RATE,
+				final: isLastWindow && isLastChunk,
+				totalDuration
+			});
+			if (isLastChunk) break;
+			offset += FALLBACK_ADVANCE_SAMPLES;
+		}
 	}
-	const header = new DataView(new ArrayBuffer(44));
-	const text = (at: number, value: string) =>
-		[...value].forEach((letter, index) => header.setUint8(at + index, letter.charCodeAt(0)));
-	text(0, 'RIFF');
-	header.setUint32(4, 36 + bytes, true);
-	text(8, 'WAVEfmt ');
-	header.setUint32(16, 16, true);
-	header.setUint16(20, 1, true);
-	header.setUint16(22, 1, true);
-	header.setUint32(24, SPEECH_SAMPLE_RATE, true);
-	header.setUint32(28, SPEECH_SAMPLE_RATE * 2, true);
-	header.setUint16(32, 2, true);
-	header.setUint16(34, 16, true);
-	text(36, 'data');
-	header.setUint32(40, bytes, true);
-	return new File([header, ...parts], 'cut.wav', { type: 'audio/wav' });
+	if (chunks.length > 0 && !chunks.at(-1)!.final) {
+		chunks.push({
+			samples: new Float32Array(0),
+			timestamp: totalDuration,
+			final: true,
+			totalDuration
+		});
+	}
+	return chunks;
 }
 
 export async function checkCuts(
@@ -98,6 +157,11 @@ export async function checkCuts(
 		.filter((word) => inRange(word.start) && inRange(word.end));
 	if (!timeline || expected.length === 0) return { ok: false, code: 'no-transcript' };
 
+	const cuts = cutPlaces(clips, expected).filter((cut) => cut.end >= start && cut.start <= end);
+	if (cuts.length === 0) {
+		return { ok: true, cuts: 0, words: expected.length, differences: [] };
+	}
+
 	const ids = new Set(clips.map((clip) => clip.id));
 	const entries = planNestedMixdown(
 		timeline.items ?? [],
@@ -114,27 +178,111 @@ export async function checkCuts(
 			noiseReduction: undefined,
 			loudness: undefined
 		}));
-	const file = await speechFile(sliceMixEntries(entries, start, end), end - start, signal);
+
 	const main = transcriptionService.storedTranscript(transcript[0]!.mediaId);
-	const heard = await transcribeSource(file, {
-		...(main
-			? { model: main.resolvedModel, language: main.language, quantization: main.quantization }
-			: defaultTranscriptionSelection()),
-		signal
-	});
-	const cuts = cutPlaces(clips, expected).filter((cut) => cut.end >= start && cut.start <= end);
+	const selection = main
+		? { model: main.resolvedModel, language: main.language, quantization: main.quantization }
+		: defaultTranscriptionSelection();
+
+	const mediaById = new Map<string, MediaFingerprint>();
+	for (const entry of entries) {
+		if (mediaById.has(entry.mediaId)) continue;
+		const media = mediaPool.get(entry.mediaId);
+		if (media) {
+			mediaById.set(entry.mediaId, {
+				mediaId: media.id,
+				fileSize: media.fileSize,
+				fileLastModified: media.fileLastModified,
+				contentHash: media.contentHash
+			});
+		}
+	}
+
+	const cutKeys: string[] = [];
+	const wordGroups: (readonly SpokenWord[])[] = [];
+	const uncachedIndices: number[] = [];
+
+	for (let i = 0; i < cuts.length; i += 1) {
+		const cut = cuts[i]!;
+		const key = buildCutCacheKey({
+			cut,
+			entries,
+			selection,
+			mediaById,
+			rangeStart: start,
+			rangeEnd: end
+		});
+		cutKeys.push(key);
+		const cached = cutCheckCache.get(key, cut.start);
+		if (cached) wordGroups.push(cached);
+		else uncachedIndices.push(i);
+	}
+
+	if (uncachedIndices.length > 0) {
+		const windows = planCheckAudioWindows(cuts, uncachedIndices, start, end);
+		const { fast, fallback } = planCutWindowExtraction(windows, entries);
+		const freshWords: SpokenWord[] = [];
+		const totalDuration = Math.max(0.01, end);
+
+		if (fast.length > 0) {
+			const neededMediaIds = new Set<string>();
+			for (const plan of fast) {
+				for (const slice of plan.slices) neededMediaIds.add(slice.mediaId);
+			}
+			const files: Record<string, File> = {};
+			await Promise.all(
+				[...neededMediaIds].map(async (mediaId) => {
+					const media = mediaPool.get(mediaId);
+					if (!media) throw new Error("A timeline clip's media is unavailable.");
+					const blob = await resolveMediaBlob(media);
+					files[mediaId] =
+						blob instanceof File
+							? blob
+							: new File([blob], media.fileName, { type: blob.type || media.mimeType });
+				})
+			);
+			const heardFast = await transcribeCutWindows(files, fast, totalDuration, {
+				...selection,
+				signal
+			});
+			for (const word of heardFast) {
+				freshWords.push({ text: word.text, start: word.start, end: word.end });
+			}
+		}
+
+		if (fallback.length > 0) {
+			const fallbackChunks = await mixFallbackWindowChunks(
+				entries,
+				fallback,
+				totalDuration,
+				signal
+			);
+			if (fallbackChunks.length > 0) {
+				const heardFallback = await transcribePcmChunks(fallbackChunks, {
+					...selection,
+					signal
+				});
+				for (const word of heardFallback) {
+					freshWords.push({ text: word.text, start: word.start, end: word.end });
+				}
+			}
+		}
+
+		freshWords.sort((a, b) => a.start - b.start || a.end - b.end);
+		for (const idx of uncachedIndices) {
+			const cut = cuts[idx]!;
+			cutCheckCache.set(cutKeys[idx]!, cut.start, wordsAroundCut(freshWords, cut));
+		}
+		wordGroups.push(freshWords);
+	}
+
+	const heard = mergeHeardWords(wordGroups);
+	const differences = cutDifferences({ expected, heard, cuts });
+
 	return {
 		ok: true,
 		cuts: cuts.length,
 		words: expected.length,
-		differences: cutDifferences({
-			expected,
-			heard: heard.map((word) => ({
-				text: word.text,
-				start: word.startSeconds + start,
-				end: word.endSeconds + start
-			})),
-			cuts
-		})
+		differences
 	};
 }

@@ -1,5 +1,19 @@
-import { ALL_FORMATS, AudioSampleSink, BlobSource, EncodedPacketSink, Input } from 'mediabunny';
+import {
+	ALL_FORMATS,
+	AudioSampleSink,
+	BlobSource,
+	EncodedPacketSink,
+	Input,
+	type AudioSample,
+	type InputAudioTrack
+} from 'mediabunny';
 import { Chunker } from '../lib/chunker';
+import {
+	CUT_SPEECH_SAMPLE_RATE,
+	mixSliceIntoWindow,
+	softClipMix,
+	type FastCutWindowPlan
+} from '../lib/cut-audio-mix';
 import { RmsEnvelopeCollector } from '../lib/rms-envelope';
 import { SpeechAudio } from '../lib/speech-audio';
 import { SpeechChunker } from '../lib/speech-chunker';
@@ -9,6 +23,12 @@ import { ensureAc3DecoderForCodec, isAc3AudioCodec } from '@openpost/editor-shar
 
 const HOLE_SECONDS = 0.05;
 const BACKPRESSURE_LIMIT = 8;
+const CUT_CHUNK_SAMPLES = CUT_SPEECH_SAMPLE_RATE * 32;
+const CUT_OVERLAP_SAMPLES = Math.round(CUT_SPEECH_SAMPLE_RATE * 2.5);
+const CUT_ADVANCE_SAMPLES = CUT_CHUNK_SAMPLES - CUT_OVERLAP_SAMPLES;
+/** Forward jump threshold below which streaming forward beats seeking + reopening AudioDecoder. */
+const STREAM_FORWARD_MAX_GAP_SECONDS = 12.0;
+const SEEK_PREROLL_SECONDS = 0.25;
 
 let port: MessagePort | null = null;
 let transcriptionQueueSize = 0;
@@ -30,6 +50,12 @@ type DecoderWorkerMessage =
 			audioTrackIndex?: number;
 			sourceStartSeconds?: number;
 			sourceEndSeconds?: number;
+	  }
+	| {
+			type: 'init-cut-windows';
+			files: Record<string, File>;
+			windows: FastCutWindowPlan[];
+			totalDuration: number;
 	  };
 
 self.onmessage = async (event: MessageEvent<DecoderWorkerMessage>) => {
@@ -78,6 +104,18 @@ self.onmessage = async (event: MessageEvent<DecoderWorkerMessage>) => {
 				message.engine ?? 'whisper',
 				message.collectQuietRanges === true
 			);
+		} catch (error) {
+			postMain({
+				type: 'error',
+				message: error instanceof Error ? error.message : String(error)
+			});
+		}
+		return;
+	}
+
+	if (message.type === 'init-cut-windows') {
+		try {
+			await runCutWindows(message.files, message.windows, message.totalDuration);
 		} catch (error) {
 			postMain({
 				type: 'error',
@@ -434,5 +472,235 @@ async function run(
 		postMain({ type: 'progress', event: { stage: 'decoding', progress: 1 } });
 	} finally {
 		input.dispose();
+	}
+}
+
+/**
+ * Persistent audio reader for cut-window extraction: keeps one AudioSampleSink iterator open
+ * per `(mediaId, audioStreamIndex)` and streams forward across small pauses (<= 2.5 s) instead
+ * of closing and recreating WebCodecs AudioDecoder on every cut.
+ */
+class PersistentCutTrackReader {
+	private samples: AsyncGenerator<AudioSample, void, unknown> | null = null;
+	private pending: AudioSample | null = null;
+	private cursorSeconds = Number.NEGATIVE_INFINITY;
+	private readonly downmixer = new ChannelDownmixer();
+
+	constructor(private readonly track: InputAudioTrack) {}
+
+	async readMono16k(
+		sourceStart: number,
+		sourceEnd: number,
+		targetSampleCount: number
+	): Promise<Float32Array> {
+		const out = new Float32Array(targetSampleCount);
+		if (targetSampleCount <= 0 || sourceEnd <= sourceStart) return out;
+
+		const start = Math.max(0, sourceStart);
+		const end = Math.max(start, sourceEnd);
+		const canStreamForward =
+			this.samples !== null &&
+			start >= this.cursorSeconds - 0.005 &&
+			start <= this.cursorSeconds + STREAM_FORWARD_MAX_GAP_SECONDS;
+
+		if (!canStreamForward) {
+			await this.closeIterator();
+			this.samples = new AudioSampleSink(this.track).samples(
+				Math.max(0, start - SEEK_PREROLL_SECONDS)
+			);
+		}
+
+		let writeOffset = 0;
+		const speech = new SpeechAudio(start, (resampled) => {
+			const take = Math.min(resampled.length, targetSampleCount - writeOffset);
+			if (take > 0) {
+				out.set(resampled.subarray(0, take), writeOffset);
+				writeOffset += take;
+			}
+		});
+
+		for (;;) {
+			const sample = this.pending ?? (await this.samples!.next()).value;
+			if (!sample) break;
+			this.pending = sample;
+			const sampleStart = sample.timestamp;
+			const sampleEnd = sampleStart + sample.duration;
+			if (sampleStart >= end) break;
+
+			if (sampleEnd > start) {
+				const numFrames = sample.numberOfFrames;
+				const numChannels = Math.max(1, sample.numberOfChannels);
+				const channels: Float32Array[] = [];
+				for (let ch = 0; ch < numChannels; ch += 1) {
+					const plane = this.downmixer.getPlane(ch, numFrames);
+					sample.copyTo(plane, { format: 'f32-planar', planeIndex: ch });
+					channels.push(plane);
+				}
+				speech.push(this.downmixer.downmix(channels, numFrames), sample.sampleRate, sampleStart);
+			}
+
+			if (sampleEnd > end) break;
+			this.cursorSeconds = sampleEnd;
+			sample.close();
+			this.pending = null;
+		}
+		this.cursorSeconds = Math.max(this.cursorSeconds, end);
+		speech.flush();
+		return out;
+	}
+
+	async closeIterator(): Promise<void> {
+		this.pending?.close();
+		this.pending = null;
+		this.cursorSeconds = Number.NEGATIVE_INFINITY;
+		const iter = this.samples;
+		this.samples = null;
+		await iter?.return();
+	}
+}
+
+async function runCutWindows(
+	files: Record<string, File>,
+	windows: readonly FastCutWindowPlan[],
+	totalDuration: number
+): Promise<void> {
+	await new Promise<void>((resolve) => {
+		startDecoding = resolve;
+		postMain({ type: 'audio-ready' });
+	});
+
+	const emitChunk = (chunk: PCMChunk) => {
+		if (!port) return;
+		port.postMessage(chunk, [chunk.samples.buffer]);
+	};
+
+	if (windows.length === 0) {
+		emitChunk({
+			samples: new Float32Array(0),
+			timestamp: totalDuration,
+			final: true,
+			totalDuration
+		});
+		return;
+	}
+
+	const inputs = new Map<string, Input>();
+	const readers = new Map<string, PersistentCutTrackReader>();
+
+	const getReader = async (
+		mediaId: string,
+		audioStreamIndex?: number
+	): Promise<PersistentCutTrackReader | null> => {
+		const key = `${mediaId}:${audioStreamIndex ?? 'primary'}`;
+		const existing = readers.get(key);
+		if (existing) return existing;
+		let input = inputs.get(mediaId);
+		if (!input) {
+			const file = files[mediaId];
+			if (!file) return null;
+			input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+			inputs.set(mediaId, input);
+		}
+		const track =
+			audioStreamIndex === undefined
+				? await input.getPrimaryAudioTrack()
+				: ((await input.getAudioTracks())[audioStreamIndex] ?? null);
+		if (!track) return null;
+		await ensureAc3DecoderForCodec(track.codec);
+		const reader = new PersistentCutTrackReader(track);
+		readers.set(key, reader);
+		return reader;
+	};
+
+	try {
+		for (let w = 0; w < windows.length; w += 1) {
+			const plan = windows[w]!;
+			const isLastWindow = w === windows.length - 1;
+			const mix = new Float32Array(plan.totalSamples);
+
+			// Decode slices in ascending timeline order so we can stream completed 32 s chunks
+			// to the ASR worker while later slices are still decoding (overlaps decode with GPU/CPU).
+			const orderedSlices = [...plan.slices].sort(
+				(a, b) => a.targetSampleOffset - b.targetSampleOffset || a.sourceStart - b.sourceStart
+			);
+			let emittedOffset = 0;
+			let clippedUpTo = 0;
+
+			const flushReadyChunks = async (readyUpTo: number, flushTail: boolean) => {
+				if (readyUpTo > clippedUpTo) {
+					softClipMix(mix.subarray(clippedUpTo, readyUpTo));
+					clippedUpTo = readyUpTo;
+				}
+				while (
+					emittedOffset < mix.length &&
+					(flushTail || emittedOffset + CUT_CHUNK_SAMPLES <= readyUpTo)
+				) {
+					if (paused) await awaitResume();
+					while (transcriptionQueueSize >= BACKPRESSURE_LIMIT) {
+						await new Promise<void>((resolve) => (transcriptionQueueWaiter = resolve));
+					}
+					const endOffset = Math.min(mix.length, emittedOffset + CUT_CHUNK_SAMPLES);
+					const isLastChunkOfWindow = endOffset >= mix.length;
+					if (!flushTail && !isLastChunkOfWindow && endOffset > readyUpTo) break;
+					const isFinal = isLastWindow && isLastChunkOfWindow;
+					const chunkSamples =
+						emittedOffset === 0 && endOffset === mix.length
+							? mix
+							: mix.slice(emittedOffset, endOffset);
+					emitChunk({
+						samples: chunkSamples,
+						timestamp: plan.window.start + emittedOffset / CUT_SPEECH_SAMPLE_RATE,
+						final: isFinal,
+						totalDuration
+					});
+					if (isLastChunkOfWindow) {
+						emittedOffset = mix.length;
+						break;
+					}
+					emittedOffset += CUT_ADVANCE_SAMPLES;
+				}
+			};
+
+			for (let s = 0; s < orderedSlices.length; s += 1) {
+				const slice = orderedSlices[s]!;
+				if (paused) await awaitResume();
+				const reader = await getReader(slice.mediaId, slice.audioStreamIndex);
+				if (reader) {
+					const mono16k = await reader.readMono16k(
+						slice.sourceStart,
+						slice.sourceEnd,
+						slice.targetSampleCount
+					);
+					mixSliceIntoWindow(mix, mono16k, slice);
+				}
+				// Every slice with index > s starts at or after nextStart, so mix[0..nextStart) is final.
+				const nextStart =
+					s + 1 < orderedSlices.length ? orderedSlices[s + 1]!.targetSampleOffset : mix.length;
+				if (nextStart >= emittedOffset + CUT_CHUNK_SAMPLES) {
+					await flushReadyChunks(nextStart, false);
+				}
+			}
+
+			if (mix.length === 0) {
+				if (isLastWindow) {
+					emitChunk({
+						samples: new Float32Array(0),
+						timestamp: plan.window.end,
+						final: true,
+						totalDuration
+					});
+				}
+			} else {
+				await flushReadyChunks(mix.length, true);
+			}
+
+			postMain({
+				type: 'progress',
+				event: { stage: 'decoding', progress: (w + 1) / windows.length }
+			});
+		}
+	} finally {
+		for (const reader of readers.values()) await reader.closeIterator();
+		for (const input of inputs.values()) input.dispose();
 	}
 }

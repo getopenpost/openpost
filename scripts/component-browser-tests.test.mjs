@@ -30,7 +30,7 @@ test("every browser test file runs in exactly one shard with zero drops or dupli
       const selected = selectShard(allFiles, shardSpec);
       assert.deepEqual(selected, shards[index - 1].files);
 
-      const runs = planRuns(allFiles, { shard: shardSpec, batchSize: 50 });
+      const runs = planRuns(allFiles, { shard: shardSpec, batchSize: 60 });
       const plannedForShard = runs.flatMap((run) => run.files).sort();
       assert.deepEqual(
         plannedForShard,
@@ -46,7 +46,7 @@ test("every browser test file runs in exactly one shard with zero drops or dupli
         } else {
           assert.equal(run.suite, "components");
           assert.ok(
-            run.files.length <= 50,
+            run.files.length <= 60,
             `component batch exceeded size cap: ${run.files.length}`,
           );
           for (const file of run.files) {

@@ -43,7 +43,7 @@ export {
 	type TimelineCheckMeasurements
 };
 
-/** How long one check reads frames; the next check goes on where this one stopped. */
+/** How long the editor's own check reads frames; the next one goes on where this one stopped. */
 const EDGE_READ_BUDGET_MS = 1000;
 /** A cloud file is downloaded whole before a frame can be read; a local one is not. */
 const MAX_CLOUD_FILE_BYTES = 250 * 1024 * 1024;
@@ -83,28 +83,39 @@ async function* readBlackness(
 		if (!context) return;
 		const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
 		const packets = new EncodedPacketSink(track);
-		const isBlackAt = async (time: number): Promise<boolean | null> => {
-			const decoded = await sink.getCanvas(time);
-			if (!decoded) return null;
-			context.drawImage(decoded.canvas, 0, 0, width, height);
+		const isBlack = (canvas: HTMLCanvasElement | OffscreenCanvas, time: number): boolean => {
+			context.drawImage(canvas, 0, 0, width, height);
 			const { data } = context.getImageData(0, 0, width, height);
 			const grey = greyLevels(data, new Uint8Array(width * height));
 			return measureGreyFrameMetrics(grey, width, height, time).isBlack;
 		};
-		const keyFrames = new Map<number, boolean | null>();
-		for (const time of new Set(times)) {
-			if (performance.now() > deadline) return;
+		const keyOf = new Map<number, number>();
+		for (const time of [...new Set(times)].toSorted((left, right) => left - right)) {
 			// The picture can start a moment into the file.
 			const key =
 				(await packets.getKeyPacket(time, { metadataOnly: true })) ??
 				(await packets.getFirstPacket({ metadataOnly: true }));
 			if (!key) return;
-			if (!keyFrames.has(key.timestamp))
-				keyFrames.set(key.timestamp, await isBlackAt(key.timestamp));
-			const black = keyFrames.get(key.timestamp)
-				? await isBlackAt(Math.max(time, key.timestamp))
-				: false;
-			if (black !== null) yield { time, black };
+			keyOf.set(time, key.timestamp);
+		}
+		// Asked for together, key frames decode one after the other without a new decoder for each.
+		const keys = [...new Set(keyOf.values())];
+		const blackKeys = new Map<number, boolean>();
+		for await (const decoded of sink.canvasesAtTimestamps(keys)) {
+			const key = keys[blackKeys.size]!;
+			blackKeys.set(key, decoded ? isBlack(decoded.canvas, key) : true);
+			if (performance.now() > deadline) break;
+		}
+		for (const [time, key] of keyOf) {
+			const black = blackKeys.get(key);
+			if (black === undefined) continue;
+			if (!black) {
+				yield { time, black };
+				continue;
+			}
+			if (performance.now() > deadline) return;
+			const decoded = await sink.getCanvas(Math.max(time, key));
+			if (decoded) yield { time, black: isBlack(decoded.canvas, time) };
 		}
 	} finally {
 		input.dispose();
@@ -123,6 +134,7 @@ export async function loadTimelineCheckMeasurements(options?: {
 	mediaEntries?: ReadonlyMap<string, MediaPoolEntry>;
 	offlineMediaIds?: ReadonlySet<string>;
 	includeBlackEdges?: boolean;
+	edgeReadMs?: number;
 }): Promise<TimelineCheckMeasurements> {
 	const items = options?.items ?? timelineStore.items;
 	const tracks = options?.tracks ?? timelineStore.tracks;
@@ -240,7 +252,7 @@ export async function loadTimelineCheckMeasurements(options?: {
 			unread.set(media.id, wanted);
 		}
 
-		const deadline = performance.now() + EDGE_READ_BUDGET_MS;
+		const deadline = performance.now() + (options?.edgeReadMs ?? EDGE_READ_BUDGET_MS);
 		for (const { media, clips } of unread.values()) {
 			if (performance.now() > deadline) break;
 			const blackAt = new Map<number, boolean>();

@@ -494,7 +494,7 @@ function replaceAt(effects: ItemEffect[], index: number, next: ItemEffect): Item
 	return [...effects.slice(0, index), next, ...effects.slice(index + 1)];
 }
 
-function createEffectFromTemplate(template: EffectTemplate): ItemEffect | null {
+export function createEffectFromTemplate(template: EffectTemplate): ItemEffect | null {
 	const definition = getGpuEffect(template.effectId);
 	if (!definition) return null;
 	const params = {

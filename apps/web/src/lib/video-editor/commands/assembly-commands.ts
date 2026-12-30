@@ -27,6 +27,7 @@ import {
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { DISC_COLORS, TIMER_STYLES } from '../timers/timer';
 import { transitionCatalog } from '../transitions/catalog';
+import { summarizeRecords } from './reply-summary';
 import { commandFailure, defineEditorCommand } from './types';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a #rrggbb colour');
@@ -120,7 +121,7 @@ const music = z.strictObject({
 });
 
 const assembleArgs = z.strictObject({
-	segments: z.array(segment).min(1).max(400),
+	segments: z.array(segment).min(1).max(5000),
 	music: z.array(music).max(20).optional(),
 	defaults: z
 		.strictObject({
@@ -136,7 +137,9 @@ const assembleArgs = z.strictObject({
 	mode: z
 		.enum(['new', 'replace', 'append'])
 		.optional()
-		.describe('new (default) needs an empty sequence')
+		.describe(
+			'new (default) needs an empty sequence; replace keeps unchanged clips and graphics timing'
+		)
 });
 type AssembleArgs = z.infer<typeof assembleArgs>;
 type TimerInput = z.infer<typeof timer>;
@@ -472,8 +475,8 @@ export const assembleCommand = defineEditorCommand({
 	label: m.video_editor_command_assemble,
 	scope: 'timeline',
 	description:
-		'Build an edit from ordered clips (in/out or seconds) or slates, with optional previews, timers, text, transitions and music. mode defaults to new (empty sequence); use replace or append otherwise. Returns segment starts; use timeline.place for exact tracks.',
-	keywords: ['build', 'montage', 'rough cut', 'sequence', 'playlist', 'chapters'],
+		'Build or update an edit from up to 5000 ordered clips or slates, with optional previews, timers, text, transitions and music. mode: new (empty), append, or replace (keeps unchanged clips and re-anchors upper-track graphics to their source moments).',
+	keywords: ['build', 'montage', 'rough cut', 'sequence', 'playlist', 'chapters', 'cut list'],
 	args: assembleArgs,
 	enabled: (_ctx, args) =>
 		args.mode === 'replace' ||
@@ -509,10 +512,23 @@ export const assembleCommand = defineEditorCommand({
 			startFrame: args.mode === 'append' ? timelineStore.maxItemEndFrame : 0,
 			replace: args.mode === 'replace'
 		});
+		const { segments: receiptSegments, replaceSummary, ...restReceipt } = receipt;
+		const segmentSummary = summarizeRecords(receiptSegments, {
+			listKey: 'segments',
+			countKey: 'segmentCount',
+			headKey: 'firstSegments',
+			tailKey: 'lastSegments',
+			maxFull: 15,
+			head: 3,
+			tail: 2
+		});
 		return {
 			ok: true as const,
 			changed: true,
-			...receipt,
+			...restReceipt,
+			segmentCount: receiptSegments.length,
+			...segmentSummary,
+			...(replaceSummary && { ...replaceSummary }),
 			warnings: [
 				...receipt.warnings,
 				...stillFootageWarnings(segments, studied),

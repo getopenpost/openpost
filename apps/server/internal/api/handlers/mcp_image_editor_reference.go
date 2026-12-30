@@ -9,6 +9,24 @@ func imageEditorPresetKeys() []string {
 	return keys
 }
 
+// imageEditorStart is all an agent needs to begin with an image: how commands work, the steps for
+// common jobs, and the names of the commands. Schemas are long, so they are read one by one.
+func imageEditorStart() map[string]any {
+	guides := map[string]any{}
+	for _, guide := range imageEditorReferenceGuides() {
+		guides[guide["name"].(string)] = guide["rules"]
+	}
+	recipes := map[string]any{}
+	for _, recipe := range imageEditorReferenceRecipes() {
+		recipes[recipe["name"].(string)] = recipe["steps"]
+	}
+	return editorAgentToolResult(map[string]any{
+		"editor_kind": "image", "guides": guides, "recipes": recipes,
+		"commands": "design.compose, design.fill, design.copies, design.check; page.add, page.background; text.add, text.set, text.style, text.fit, text.emphasis; image.add, image.replace, image.crop, image.fit; shape.add, gradient.add; layer.transform, layer.align, layer.distribute, layer.order, layer.effects, layer.set, layer.delete; background.remove; grade.set",
+		"more":     "Read the arguments of commands by name, several at once: {editor_kind: \"image\", kind: \"command\", query: \"design.compose text.style\"}. Other words search all commands. kind \"operation\" or \"guide\" lists the rest",
+	})
+}
+
 func imageEditorReferenceGuides() []map[string]any {
 	return []map[string]any{
 		{"name": "batches", "rules": []string{
@@ -22,7 +40,7 @@ func imageEditorReferenceGuides() []map[string]any {
 			"Positions are page pixels from the top left. Lengths also take percentages such as \"50%\"",
 			"at places a layer by a corner, edge or the center inside the margins (8% unless margin is given); grid places it in a cell; below, above, right_of and left_of place it next to another layer",
 			"In design.compose, layers without a position are stacked in order at the top, middle or bottom, so a page usually needs no coordinates",
-			"Text has a role: title, subtitle, body or small. It takes the brand font when there is one, a color that reads on the background, and shrinks to its box. fits:false means it is still too long: shorten it",
+			"Text has a role: title, subtitle, body or small. It takes the brand font when there is one, a color that reads on the background, and shrinks to its box; fit \"fill\" also makes it larger. letters in a result is the box of the letters themselves, for exact spacing. border draws a line around the letters, which keeps large words readable on a picture. fits:false means it is still too long: shorten it",
 			"Pictures: media takes an id or a file name of the media library. fit fill crops to the box around focus, such as \"top\" or {x, y} from 0 to 1",
 			"Name the layers you will fill later, for example Title and Photo: design.fill finds them by name",
 		}},
@@ -36,9 +54,15 @@ func imageEditorReferenceGuides() []map[string]any {
 
 func imageEditorReferenceRecipes() []map[string]any {
 	return []map[string]any{
+		{"name": "Make a video thumbnail", "steps": []string{
+			"Bring in the pictures: a media id or file name of the media library, upload_media_from_url for a public link, or \"openpost media upload <file>\" in a shell for files on this computer",
+			"image_edit {preview: true, actions: [design.compose {format: \"youtube-thumbnail\", pages: [...]}]}: three to five words with role title and fit \"fill\", one clear picture, nothing in the lower right corner",
+			"Send back the fix of each finding in checks you agree with. Then look at the small views in the picture: can you read the words, and are faces and objects whole?",
+			"export_start {format: \"png\"}. Save download_url to a file, or put media_id in the YouTube settings of a post as thumbnail_media_id. YouTube takes up to 2 MB: use jpeg when the PNG is larger",
+		}},
 		{"name": "Make a carousel", "steps": []string{
 			"image_edit with one design.compose: format, a shared background or one per page, and pages with their layers",
-			"image_edit design.check, and send back the fix of each finding you agree with",
+			"Send back the fix of each finding in checks you agree with",
 			"preview_render {all_pages: true} and look at every page",
 			"export_start {format: \"png\", all_pages: true}, then export_status until it completes; files has the media_id of each page",
 		}},
@@ -58,8 +82,8 @@ func imageEditorReferenceRecipes() []map[string]any {
 		}},
 		{"name": "Correct a design", "steps": []string{
 			"image_inspect {view: \"compact\"}",
-			"One image_edit with every change, then preview_render",
-			"editor_history_undo if the result is wrong",
+			"One image_edit with every change and preview true",
+			"editor_history_undo if the result is wrong; repeat it to go further back",
 		}},
 	}
 }

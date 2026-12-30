@@ -1456,7 +1456,7 @@ Access: Read.
 
 ### export_start
 
-**Export editor result.** Export the exact authored revision and return the saved file, or its export_id while it is still running. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. The finished result carries saved_path and file_name, and media_id for Workspace Media exports. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.
+**Export editor result.** Export the exact authored revision and return the saved file, or its export_id while it is still running. Fails at once when export_preflight finds a blocker. Image output is uploaded to Workspace Media. The finished result carries saved_path and file_name, and for Workspace Media exports media_id and download_url, an open link for one hour. Video results also report render_path (instant when source packets were copied without re-encoding, instant-video when only the audio was re-encoded, render otherwise), reencoded_seconds, fallback_reason when a planned instant export rendered instead, and warnings. Requires the browser editor to remain open.
 
 Access: Full.
 
@@ -1598,7 +1598,7 @@ Access: Read.
 
 ### image_edit
 
-**Edit image in the open browser.** Apply up to 50 edits to the open Image Editor as one undo step. Each action is \{kind, args\}. Nothing changes unless every action is valid; the error lists all problems at once. Main commands: design.compose builds whole pages in one call, \{"kind":"design.compose","args":\{"format":"instagram-portrait","pages":[\{"background":\{"image":"beach.jpg"\},"stack":"bottom","layers":[\{"text":"Three slow mornings","role":"title","name":"Title"\}]\}]\}\}; design.fill replaces texts and pictures by layer name, one card per row; design.copies makes other network sizes; design.check finds problems and returns fixes; background.remove cuts out a subject. Others: text.\*, image.\*, shape.\*, gradient.add, layer.\*, page.\*, grade.set, paint.\*, template.\*, brand.\*, effects.\*, design.checkpoint and design.versions. Read the argument schemas with editor_reference \{editor_kind: "image", kind: "command", query: "design.compose"\}. Layers are named by id or by name, pictures by media id or file name, and "$1.id" is the result of action 1. Look at the outcome with preview_render \{all_pages: true\}.
+**Edit image in the open browser.** Apply up to 50 edits to the open Image Editor as one undo step. Each action is \{kind, args\}. Nothing changes unless every action is valid; the error lists all problems at once. Main commands: design.compose builds whole pages in one call, \{"kind":"design.compose","args":\{"format":"instagram-portrait","pages":[\{"background":\{"image":"beach.jpg"\},"stack":"bottom","layers":[\{"text":"Three slow mornings","role":"title","name":"Title"\}]\}]\}\}; design.fill replaces texts and pictures by layer name, one card per row; design.copies makes other network sizes; background.remove cuts out a subject. Others: text.\*, image.\*, shape.\*, gradient.add, layer.\*, page.\*, grade.set, paint.\*, template.\*, brand.\*, effects.\*, design.checkpoint and design.versions. Read the argument schemas with editor_reference \{editor_kind: "image", kind: "command", query: "design.compose"\}. Layers are named by id or by name, pictures by media id or file name, and "$1.id" is the result of action 1. checks in the reply lists problems on the changed pages, with fixes to send back as actions. preview: true also shows the page. Returns structured operation data in the structured result.
 
 Access: Full.
 
@@ -1607,6 +1607,7 @@ Access: Full.
 | `actions` (required) | object[] |                                                                                         |
 | `dry_run`            | boolean  | Check the whole list and return what each action would do, without changing the design. |
 | `expected_revision`  | string   | Optional with one open editor.                                                          |
+| `preview`            | boolean  | Also return a small picture of the changed page.                                        |
 | `project_id`         | string   | Optional with one open editor.                                                          |
 | `request_id`         | string   | Stable idempotency key. Retry the exact same call with this key after a lost reply.     |
 | `session_id`         | string   | Optional with one open editor.                                                          |

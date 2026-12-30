@@ -342,6 +342,9 @@ func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragen
 		}
 		return callConnectedEditorTool(ctx, relay, workspaceID, userID, "editor_commands", request)
 	}
+	if editorKind == "image" && entryKind == "" && query == "" && offset == 0 && !fromOpenPostCLI(ctx) {
+		return imageEditorStart(), nil
+	}
 	matches := editorReferenceMatches(editorKind, entryKind, query)
 	counts := map[string]int{}
 	for _, entry := range matches {

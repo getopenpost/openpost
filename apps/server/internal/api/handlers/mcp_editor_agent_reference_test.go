@@ -229,3 +229,220 @@ func TestImageReferenceStartsSmallAndNamesTheNextStep(t *testing.T) {
 		t.Fatal("export_start is not in the image reference")
 	}
 }
+
+func TestEditorReferenceDetectsOpenEditorKind(t *testing.T) {
+	t.Parallel()
+	db := workflowHandlerDB(t)
+	relay := editoragent.NewRelay(db)
+	handler := &MCPHandler{db: db}
+
+	call := func(args map[string]any) (map[string]any, int) {
+		t.Helper()
+		res, rpcErr := handler.editorAgentReference(t.Context(), relay, "ws", "user", args)
+		require.Nil(t, rpcErr)
+		wire, err := json.Marshal(res)
+		require.NoError(t, err)
+		return res.(map[string]any)["structuredContent"].(map[string]any), len(wire)
+	}
+
+	// No open editor: tells the agent which kinds exist, under 12 KB.
+	none, noneBytes := call(map[string]any{})
+	require.Less(t, noneBytes, 12*1024)
+	require.Equal(t, []string{"video", "image"}, none["editor_kinds"])
+	require.Empty(t, none["open_editor_kinds"])
+
+	// Only an Image Editor open: answers for image, under 12 KB.
+	openEditor(t, relay, "user", "poster", "image")
+	onlyImage, imgBytes := call(map[string]any{})
+	require.Less(t, imgBytes, 12*1024)
+	require.Equal(t, "image", onlyImage["editor_kind"])
+	require.Contains(t, onlyImage["recipes"], "Make a video thumbnail")
+
+	// Both editors open: tells the agent which kinds exist and which are open, under 12 KB.
+	openEditor(t, relay, "user", "film", "video")
+	both, bothBytes := call(map[string]any{})
+	require.Less(t, bothBytes, 12*1024)
+	require.Equal(t, []string{"video", "image"}, both["editor_kinds"])
+	require.Equal(t, []string{"image", "video"}, both["open_editor_kinds"])
+
+	// Only a Video Editor open (fresh workspace): answers for video.
+	videoDB := workflowHandlerDB(t)
+	videoRelay := editoragent.NewRelay(videoDB)
+	openEditor(t, videoRelay, "user", "film", "video")
+	res, rpcErr := (&MCPHandler{db: videoDB}).editorAgentReference(t.Context(), videoRelay, "ws", "user", map[string]any{})
+	require.Nil(t, rpcErr)
+	onlyVideo := res.(map[string]any)["structuredContent"].(map[string]any)
+	require.Equal(t, "video", onlyVideo["editor_kind"])
+}
+
+func TestEditorReferenceFullSchemaDeduplicatesWithDefs(t *testing.T) {
+	t.Parallel()
+	color := func() map[string]any {
+		return map[string]any{
+			"type":        "string",
+			"minLength":   1,
+			"maxLength":   80,
+			"description": `Hex colour such as "#1d4ed8" (or "#1d4ed880" with opacity), "white", "black", "transparent", or the name of a brand kit colour.`,
+		}
+	}
+	length := func(desc string) map[string]any {
+		m := map[string]any{
+			"anyOf": []any{
+				map[string]any{"type": "number"},
+				map[string]any{"type": "string", "pattern": `^-?\d+(\.\d+)?%$`},
+			},
+		}
+		if desc != "" {
+			m["description"] = desc
+		}
+		return m
+	}
+	dropShadow := func(desc string) map[string]any {
+		return map[string]any{
+			"description": desc,
+			"anyOf": []any{
+				map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"color":    color(),
+						"opacity":  map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+						"blur":     map[string]any{"type": "number", "minimum": 0, "maximum": 100},
+						"angle":    map[string]any{"type": "number", "minimum": -360, "maximum": 360},
+						"distance": map[string]any{"type": "number", "minimum": 0, "maximum": 500},
+					},
+				},
+				map[string]any{"type": "null"},
+			},
+		}
+	}
+	border := func() map[string]any {
+		return map[string]any{
+			"description": "Line that follows the shape of the layer; null removes it.",
+			"anyOf": []any{
+				map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"color":    color(),
+						"width":    map[string]any{"type": "number", "minimum": 0, "maximum": 500},
+						"opacity":  map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+						"position": map[string]any{"type": "string", "enum": []any{"inside", "center", "outside"}},
+					},
+				},
+				map[string]any{"type": "null"},
+			},
+		}
+	}
+	gradient := func() map[string]any {
+		return map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"type":  map[string]any{"type": "string", "enum": []any{"linear", "radial", "angle", "reflected", "diamond"}, "default": "linear"},
+				"angle": map[string]any{"type": "number", "minimum": -360, "maximum": 360, "default": 90},
+				"colors": map[string]any{
+					"type": "array", "minItems": 2, "maxItems": 32,
+					"items": map[string]any{
+						"anyOf": []any{
+							color(),
+							map[string]any{"type": "object", "required": []any{"color", "at"}, "properties": map[string]any{"color": color(), "at": map[string]any{"type": "number", "minimum": 0, "maximum": 1}}},
+						},
+					},
+				},
+			},
+			"required": []any{"colors"},
+		}
+	}
+	background := func() map[string]any {
+		return map[string]any{
+			"description": `A colour, {"gradient":{...}} or {"image":"photo.jpg"}.`,
+			"anyOf": []any{
+				color(),
+				map[string]any{"type": "object", "required": []any{"color"}, "properties": map[string]any{"color": color()}},
+				map[string]any{"type": "object", "required": []any{"gradient"}, "properties": map[string]any{"gradient": gradient()}},
+			},
+		}
+	}
+	addPlaceLook := func(props map[string]any) {
+		props["at"] = map[string]any{"type": "string", "enum": []any{"top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"}, "description": "Place inside the page margins."}
+		props["margin"] = length("Page margins.")
+		props["x"] = length("Left edge.")
+		props["y"] = length("Top edge.")
+		props["width"] = length("")
+		props["height"] = length("")
+		props["below"] = map[string]any{"type": "string", "minLength": 1, "description": "Put the top edge under this layer."}
+		props["above"] = map[string]any{"type": "string", "minLength": 1, "description": "Put the bottom edge over this layer."}
+		props["right_of"] = map[string]any{"type": "string", "minLength": 1}
+		props["left_of"] = map[string]any{"type": "string", "minLength": 1}
+		props["gap"] = length("Distance to that layer.")
+		props["fill_page"] = map[string]any{"type": "boolean", "description": "Cover the whole page."}
+		props["rotation"] = map[string]any{"type": "number", "minimum": -360, "maximum": 360}
+		props["opacity"] = map[string]any{"type": "number", "minimum": 0, "maximum": 1}
+		props["blend_mode"] = map[string]any{"type": "string", "enum": []any{"normal", "multiply", "screen", "overlay", "darken", "lighten", "soft_light"}}
+		props["drop_shadow"] = dropShadow("Shadow of the whole layer; null removes it.")
+		props["inner_shadow"] = dropShadow("Inner shadow; null removes it.")
+		props["border"] = border()
+	}
+	layerObj := func(extra map[string]any, req []any) map[string]any {
+		addPlaceLook(extra)
+		return map[string]any{"type": "object", "required": req, "additionalProperties": false, "properties": extra}
+	}
+	composeSchema := map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []any{"pages"},
+		"properties": map[string]any{
+			"format":     map[string]any{"type": "string", "minLength": 1},
+			"background": background(),
+			"align":      map[string]any{"type": "string", "enum": []any{"left", "center", "right"}},
+			"margin":     length("Page margins."),
+			"gap":        length("Space between stacked layers."),
+			"pages": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"name":       map[string]any{"type": "string"},
+						"background": background(),
+						"align":      map[string]any{"type": "string", "enum": []any{"left", "center", "right"}},
+						"margin":     length("Page margins."),
+						"gap":        length("Space between stacked layers."),
+						"layers": map[string]any{
+							"type": "array",
+							"items": map[string]any{
+								"anyOf": []any{
+									layerObj(map[string]any{"text": map[string]any{"type": "string"}, "color": color(), "size": map[string]any{"type": "number"}}, []any{"text"}),
+									layerObj(map[string]any{"media": map[string]any{"type": "string"}, "fit": map[string]any{"type": "string", "enum": []any{"fill", "fit", "stretch"}}}, []any{"media"}),
+									layerObj(map[string]any{"gradient": gradient()}, []any{"gradient"}),
+									layerObj(map[string]any{"kind": map[string]any{"type": "string", "enum": []any{"rectangle", "ellipse"}}, "fill": color()}, []any{}),
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	rawResult, err := json.Marshal(map[string]any{
+		"command_count": 1,
+		"offset":        0,
+		"has_more":      false,
+		"commands": []any{
+			map[string]any{"id": "design.compose", "description": "Build pages.", "args_schema": composeSchema},
+		},
+	})
+	require.NoError(t, err)
+	rawWrapped := editorAgentRequestResult(&editoragent.Request{ID: "req-1", Status: "completed", Result: rawResult})
+	rawWire, _ := json.Marshal(rawWrapped)
+
+	compacted := compactEditorCommandsReply(rawWrapped)
+	compactWire, err := json.Marshal(compacted)
+	require.NoError(t, err)
+	require.Less(t, len(compactWire), len(rawWire)/2)
+	require.Less(t, len(compactWire), 15*1024)
+	require.Contains(t, string(compactWire), `"$defs"`)
+	require.Contains(t, string(compactWire), `"$ref"`)
+	require.NotContains(t, string(compactWire), `"properties":{"$ref"`)
+	// All semantic details remain present in the compacted output.
+	for _, mustKeep := range []string{"Hex colour", "drop_shadow", "blend_mode", "gradient", "fill_page", "margin"} {
+		require.Contains(t, string(compactWire), mustKeep)
+	}
+}

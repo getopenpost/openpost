@@ -19,14 +19,14 @@ var editorReferenceKinds = []string{"guide", "operation", "action", "command", "
 
 func mcpEditorReferenceTool() mcpOperationDefinition {
 	return editorAgentTool("editor_reference", "Editor operation reference",
-		"Search and page the editor reference instead of reading it whole. kind narrows to guide (units, batches, queue rules), operation (MCP tools), action (the original video_edit and image_edit action kinds), command (editor commands with their arguments for video_edit or image_edit, read live from the connected editor) or recipe (worked workflows). query matches names and descriptions. Start with kind guide, then command with a query such as \"caption\" or, with editor_kind image, \"design.compose\".",
+		"Search and page the editor reference instead of reading it whole. kind narrows to guide (units, batches, queue rules), operation (MCP tools), action (the original video_edit and image_edit action kinds), command (editor commands with their arguments for video_edit or image_edit, read live from the connected editor) or recipe (worked workflows). query matches names and descriptions. Omit editor_kind to use the open editor when one kind is open.",
 		mcpOperationQuery, map[string]any{
-			"editor_kind": map[string]any{"type": "string", "enum": []string{"video", "image"}, "default": "video"},
+			"editor_kind": map[string]any{"type": "string", "enum": []string{"video", "image"}, "description": "video or image. Defaults to the open editor when one kind is open."},
 			"kind":        map[string]any{"type": "string", "enum": editorReferenceKinds},
 			"query":       map[string]any{"type": "string", "maxLength": 200},
 			"offset":      map[string]any{"type": "integer", "minimum": 0},
 			"limit":       map[string]any{"type": "integer", "minimum": 1, "maximum": editorReferenceMaxLimit},
-			"detail":      map[string]any{"type": "string", "enum": []string{"lines", "full"}, "default": "lines", "description": "Kind command: lines is one line per command; full is its JSON Schema with every argument explained."},
+			"detail":      map[string]any{"type": "string", "enum": []string{"lines", "full"}, "default": "lines", "description": "Kind command: lines is one line per command; full is its JSON Schema with shared $defs."},
 			"session_id":  map[string]any{"type": "string", "minLength": 1, "description": "Optional with one open editor. Kind command reads from it."},
 		})
 }
@@ -318,12 +318,44 @@ func editorReferenceMatches(editorKind, entryKind, query string) []map[string]an
 	})
 }
 
+func (h *MCPHandler) openEditorReferenceKinds(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) []string {
+	if relay == nil {
+		return nil
+	}
+	sessionID, _ := args["session_id"].(string)
+	sessions, err := h.openEditorsForFiltered(ctx, relay, userID, "editor_reference", workspaceID, sessionID, "", "")
+	if err != nil {
+		return nil
+	}
+	kinds := make([]string, 0, 2)
+	for _, session := range sessions {
+		if (session.EditorKind == "video" || session.EditorKind == "image") && !slices.Contains(kinds, session.EditorKind) {
+			kinds = append(kinds, session.EditorKind)
+		}
+	}
+	slices.Sort(kinds)
+	return kinds
+}
+
+func editorReferenceMatchesAnyKind(entryKind, query string) []map[string]any {
+	seen := map[string]bool{}
+	combined := make([]map[string]any, 0)
+	for _, kind := range []string{"video", "image"} {
+		for _, entry := range editorReferenceMatches(kind, entryKind, query) {
+			key := entry["kind"].(string) + ":" + entry["name"].(string)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			combined = append(combined, entry)
+		}
+	}
+	return combined
+}
+
 func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragent.Relay, workspaceID, userID string, args map[string]any) (any, *mcpError) {
 	editorKind, _ := args["editor_kind"].(string)
-	if editorKind == "" {
-		editorKind = "video"
-	}
-	if editorKind != "video" && editorKind != "image" {
+	if editorKind != "" && editorKind != "video" && editorKind != "image" {
 		return nil, &mcpError{Code: -32602, Message: "editor_kind must be video or image"}
 	}
 	entryKind, _ := args["kind"].(string)
@@ -341,12 +373,42 @@ func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragen
 			// It turns the schemas into flags.
 			request["detail"] = "full"
 		}
-		return callConnectedEditorTool(ctx, relay, workspaceID, userID, "editor_commands", request)
+		reply, rpcErr := callConnectedEditorTool(ctx, relay, workspaceID, userID, "editor_commands", request)
+		if rpcErr != nil || fromOpenPostCLI(ctx) {
+			return reply, rpcErr
+		}
+		if detail, _ := request["detail"].(string); detail == "full" {
+			return compactEditorCommandsReply(reply), nil
+		}
+		return reply, nil
+	}
+	var openKinds []string
+	if editorKind == "" {
+		openKinds = h.openEditorReferenceKinds(ctx, relay, workspaceID, userID, args)
+		if len(openKinds) == 1 {
+			editorKind = openKinds[0]
+		}
+	}
+	if editorKind == "" && entryKind == "" && query == "" && offset == 0 {
+		if openKinds == nil {
+			openKinds = []string{}
+		}
+		return editorAgentToolResult(map[string]any{
+			"editor_kinds":      []string{"video", "image"},
+			"open_editor_kinds": openKinds,
+			"message":           "Pass editor_kind \"video\" or \"image\" to read that editor's reference.",
+			"commands":          "Editor commands (the main editing surface) are listed with kind command.",
+		}), nil
 	}
 	if editorKind == "image" && entryKind == "" && query == "" && offset == 0 && !fromOpenPostCLI(ctx) {
 		return imageEditorStart(), nil
 	}
-	matches := editorReferenceMatches(editorKind, entryKind, query)
+	var matches []map[string]any
+	if editorKind == "" {
+		matches = editorReferenceMatchesAnyKind(entryKind, query)
+	} else {
+		matches = editorReferenceMatches(editorKind, entryKind, query)
+	}
 	counts := map[string]int{}
 	for _, entry := range matches {
 		counts[entry["kind"].(string)]++
@@ -368,6 +430,10 @@ func (h *MCPHandler) editorAgentReference(ctx context.Context, relay *editoragen
 		"editor_kind": editorKind, "kind": entryKind, "query": query,
 		"total": len(matches), "counts": counts, "offset": offset, "has_more": end < len(matches),
 		"entries": page,
+	}
+	if editorKind == "" {
+		result["editor_kinds"] = []string{"video", "image"}
+		result["open_editor_kinds"] = openKinds
 	}
 	result["commands"] = "Editor commands (the main editing surface) are listed with kind command."
 	return editorAgentToolResult(result), nil

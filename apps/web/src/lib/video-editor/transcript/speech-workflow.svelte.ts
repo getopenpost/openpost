@@ -800,6 +800,27 @@ export function numberedWords(choice: string, clipIds?: readonly string[]): Numb
 	return wordsByNumber(timelineTranscript(clipIds), choice, recordingName, corrections);
 }
 
+/** The frames from the first to the last of some numbered words, where the cuts moved them. */
+export function spokenFrames(
+	choice: string
+): { ok: true; start: number; end: number } | { ok: false; message: string } {
+	const named = numberedWords(choice);
+	if (!named.ok) return named;
+	return {
+		ok: true,
+		start: Math.min(...named.words.map((word) => word.timelineStartFrame)),
+		end: Math.max(...named.words.map((word) => word.timelineEndFrame))
+	};
+}
+
+/** Clips on the timeline that are heard and whose recording has words, so never the music. */
+export function voiceClipIds(): string[] {
+	return speechScopeClipIds('timeline').filter((id) => {
+		const mediaId = timelineStore.itemById.get(id)?.mediaId;
+		return Boolean(mediaId && transcriptionService.storedTranscript(mediaId)?.words.length);
+	});
+}
+
 /** How many numbers the words take up, with any between them. */
 function numberSpan(words: readonly TranscriptSourceWord[]): number {
 	const numbers = words.map((word) => word.number);

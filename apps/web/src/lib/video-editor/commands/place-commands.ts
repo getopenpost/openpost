@@ -12,7 +12,7 @@ import {
 	type PlaceProblem
 } from '../timeline/actions/place-timeline';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { loadNumberedWords, numberedWords } from '../transcript/speech-workflow.svelte';
+import { loadNumberedWords, spokenFrames } from '../transcript/speech-workflow.svelte';
 import { commandFailure, defineEditorCommand } from './types';
 
 const mediaRef = z
@@ -123,14 +123,16 @@ function placeOnWords(entries: PlaceArgs['entries']) {
 			problems.push({ index, message: 'words already says when; leave out at and out' });
 			return entry;
 		}
-		const named = numberedWords(choice);
-		if (!named.ok) {
-			problems.push({ index, message: named.message });
+		const spoken = spokenFrames(choice);
+		if (!spoken.ok) {
+			problems.push({ index, message: spoken.message });
 			return entry;
 		}
-		const start = Math.min(...named.words.map((word) => word.timelineStartFrame));
-		const end = Math.max(...named.words.map((word) => word.timelineEndFrame));
-		return { ...entry, at: { frames: start }, seconds: entry.seconds ?? (end - start) / fps };
+		return {
+			...entry,
+			at: { frames: spoken.start },
+			seconds: entry.seconds ?? (spoken.end - spoken.start) / fps
+		};
 	});
 	return { entries: placed, problems };
 }

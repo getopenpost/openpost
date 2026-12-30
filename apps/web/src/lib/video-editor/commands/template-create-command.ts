@@ -8,16 +8,22 @@ import { nestSequence } from '../sequences/sequence-actions';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { loadNumberedWords, spokenFrames } from '../transcript/speech-workflow.svelte';
 import { controlOverrides } from './project-commands';
 import { commandFailure, defineEditorCommand } from './types';
 
 const share = z.number().min(-5).max(6);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i, 'expected a #rrggbb color');
 const seconds = z.number().min(0).max(600);
+/** A word by number, with seconds before or after it. */
+const WORD_TIME = /^w(\d+)([+-]\d+(?:\.\d+)?)?$/;
+const time = z
+	.union([seconds, z.string().regex(WORD_TIME, 'expected seconds or a word such as w45')])
+	.describe('Seconds from the start of the block, or when a word is spoken: "w45", "w45+0.4"');
 const degrees = z.number().min(-7200).max(7200);
 
 const keyframe = z.object({
-	at: seconds.describe('Seconds from the start of the block'),
+	at: time,
 	x: share.optional(),
 	y: share.optional(),
 	scale: z.number().min(0).max(100).optional(),
@@ -36,8 +42,8 @@ const keyframe = z.object({
 });
 const timed = {
 	name: z.string().trim().min(1).max(120).describe('Unique; fields and lines refer to it'),
-	start: seconds.optional(),
-	end: seconds.optional(),
+	start: time.optional(),
+	end: time.optional(),
 	rotation: degrees.optional(),
 	opacity: z.number().min(0).max(1).optional(),
 	keyframes: z.array(keyframe).max(200).optional()
@@ -50,7 +56,7 @@ const base = {
 	height: z.number().positive().max(10).optional().describe('Share of the block height'),
 	cornerRadius: z.number().min(0).max(10_000).optional().describe('Pixels')
 };
-const words = {
+const lettering = {
 	fontFamily: z.string().max(200).optional(),
 	fontSize: z.number().positive().max(2).optional().describe('Share of the block height'),
 	fontWeight: z.number().int().min(100).max(900).optional(),
@@ -63,7 +69,7 @@ const layer = z.discriminatedUnion('type', [
 		type: z.literal('text'),
 		...base,
 		text: z.string().min(1).max(5000),
-		...words,
+		...lettering,
 		align: z.enum(['left', 'center', 'right']).optional()
 	}),
 	z.object({
@@ -80,7 +86,7 @@ const layer = z.discriminatedUnion('type', [
 			'arrow'
 		]),
 		text: z.string().min(1).max(5000).optional().describe('Written in its middle, moves with it'),
-		...words,
+		...lettering,
 		fill: color.nullable().optional().describe('null for an outline only'),
 		stroke: color.optional(),
 		strokeWidth: z.number().positive().max(1000).optional().describe('Pixels')
@@ -105,12 +111,48 @@ const layer = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('image'), ...base, mediaId: z.string().min(1) })
 ]);
 
+/** Refuses a template with a reason; the step it is in rolls back. */
+class Refused extends Error {
+	constructor(
+		readonly code: string,
+		message: string
+	) {
+		super(message);
+	}
+}
+
+type Time = z.infer<typeof time>;
+
+/** Turns word times into seconds of a block that starts at `start`, where the cuts moved them. */
+function secondsInBlock(start: number | undefined) {
+	return (at: Time): number => {
+		if (typeof at === 'number') return at;
+		if (start === undefined)
+			throw new Refused('invalid-words', `${at} needs words, which say when the block starts`);
+		const [, number, offset] = WORD_TIME.exec(at)!;
+		const spoken = spokenFrames(number!);
+		if (!spoken.ok) throw new Refused('invalid-words', spoken.message);
+		const from = (spoken.start - start) / timelineStore.fps + Number(offset ?? 0);
+		if (from < 0) throw new Refused('invalid-words', `${at} is spoken before the block starts`);
+		return from;
+	};
+}
+
+function timedLayers(layers: readonly z.infer<typeof layer>[], inBlock: (at: Time) => number) {
+	return layers.map(({ start, end, keyframes, ...rest }) => ({
+		...rest,
+		...(start !== undefined && { start: inBlock(start) }),
+		...(end !== undefined && { end: inBlock(end) }),
+		...(keyframes && { keyframes: keyframes.map((key) => ({ ...key, at: inBlock(key.at) })) })
+	}));
+}
+
 export const createTemplateCommand = defineEditorCommand({
 	id: 'template.create',
 	label: m.video_editor_command_template_create,
 	scope: 'global',
 	description:
-		'Create an animated diagram, title or other reusable block from text, shape, line and image layers (back to front, positions as shares of the block, times in seconds), with optional fields and placed copies, in one undo step. Lines connect layers by name and draw on with drawn keyframes; replaces rebuilds a block and its placed copies. Returns compositionId, fields and itemIds; place more copies with template.place.',
+		'Create an animated diagram, title or other block from layers, back to front. Places are shares of the block (x, y: centre), times are seconds or a spoken word ("w45+0.4"). words places it while they are spoken; drawn draws lines on; replaces rebuilds a block and its copies.',
 	keywords: [
 		'motion graphic',
 		'diagram',
@@ -125,7 +167,19 @@ export const createTemplateCommand = defineEditorCommand({
 	],
 	args: z.object({
 		name: z.string().trim().min(1).max(120),
-		durationSeconds: z.number().min(0.1).max(600),
+		durationSeconds: z
+			.number()
+			.min(0.1)
+			.max(600)
+			.optional()
+			.describe('As long as words are spoken when left out'),
+		words: z
+			.string()
+			.min(1)
+			.optional()
+			.describe(
+				'Place it when these numbered words start, such as "40-52", and let times name words'
+			),
 		width: z
 			.number()
 			.int()
@@ -153,7 +207,12 @@ export const createTemplateCommand = defineEditorCommand({
 		place: z
 			.array(
 				z.object({
-					frame: z.number().int().nonnegative(),
+					frame: z
+						.number()
+						.int()
+						.nonnegative()
+						.optional()
+						.describe('The start of words when left out'),
 					trackId: z.string().min(1).optional(),
 					fields: z.record(z.string(), z.string().max(2000)).optional()
 				})
@@ -161,33 +220,41 @@ export const createTemplateCommand = defineEditorCommand({
 			.max(200)
 			.optional()
 	}),
-	run: (_ctx, { place = [], fields = [], width, height, replaces, ...args }) => {
-		// A thrown failure rolls the whole step back.
-		class Refused extends Error {
-			constructor(readonly code: string) {
-				super(code);
-			}
-		}
+	prepare: async ({ words }) => {
+		if (words) await loadNumberedWords();
+	},
+	run: (_ctx, { place, fields = [], width, height, replaces, words, ...args }) => {
 		const before = replaces ? sequenceStore.compositionById.get(replaces) : undefined;
 		if (replaces && (!before || replaces === sequenceStore.activeSequenceId))
 			return commandFailure(
 				'missing-template',
 				before ? 'open another sequence before rebuilding this one' : `no block ${replaces}`
 			);
+		const spoken = words ? spokenFrames(words) : undefined;
+		if (spoken && !spoken.ok) return commandFailure('invalid-words', spoken.message);
+		const durationSeconds =
+			args.durationSeconds ?? (spoken && (spoken.end - spoken.start) / timelineStore.fps);
+		if (durationSeconds === undefined)
+			return commandFailure('missing-duration', 'durationSeconds or words is needed');
 		const size = {
 			width: width ?? before?.width ?? sequenceStore.activeWidth,
 			height: height ?? before?.height ?? sequenceStore.activeHeight
 		};
-		let detail = '';
-		const refuse = (code: string, message: string): never => {
-			detail = message;
-			throw new Refused(code);
-		};
+		const copies = place ?? (spoken && !before ? [{}] : []);
 		try {
 			return execute('CREATE_TEMPLATE', () => {
-				const created = createTemplate({ ...args, ...size, fields }, before);
+				const created = createTemplate(
+					{
+						...args,
+						...size,
+						durationSeconds,
+						fields,
+						layers: timedLayers(args.layers, secondsInBlock(spoken?.start))
+					},
+					before
+				);
 				if (!created.ok)
-					return refuse(
+					throw new Refused(
 						'invalid-template',
 						{
 							'layer-names': 'two layers have the same name',
@@ -197,10 +264,12 @@ export const createTemplateCommand = defineEditorCommand({
 						}[created.reason]
 					);
 				const { compositionId } = created;
-				const itemIds = place.map((copy) => {
+				const itemIds = copies.map((copy) => {
+					const frame = copy.frame ?? spoken?.start;
+					if (frame === undefined) throw new Refused('missing-frame', 'place needs frame or words');
 					const resolved = controlOverrides(compositionId, copy.fields ?? {}, undefined);
-					if ('error' in resolved) return refuse('invalid-field', resolved.error);
-					const [visual] = nestSequence(compositionId, copy.frame, copy.trackId);
+					if ('error' in resolved) throw new Refused('invalid-field', resolved.error);
+					const [visual] = nestSequence(compositionId, frame, copy.trackId);
 					if (Object.keys(resolved.overrides).length > 0)
 						updateItemProperties(visual!, {
 							compositionControlOverrides: resolved.overrides
@@ -213,11 +282,11 @@ export const createTemplateCommand = defineEditorCommand({
 					compositionId,
 					fields: created.fields,
 					itemIds,
-					durationInFrames: Math.max(1, Math.round(args.durationSeconds * timelineStore.fps))
+					durationInFrames: Math.max(1, Math.round(durationSeconds * timelineStore.fps))
 				};
 			});
 		} catch (error) {
-			if (error instanceof Refused) return commandFailure(error.code, detail);
+			if (error instanceof Refused) return commandFailure(error.code, error.message);
 			throw error;
 		}
 	}

@@ -97,7 +97,11 @@ function plan(
 		updatedAt: 0,
 		duration: 0,
 		metadata: { width: 1920, height: 1080, fps: FPS },
-		timeline: { tracks: [track('top', 0), track('video', 1)], items, ...timeline }
+		timeline: {
+			tracks: [track('top', 0), track('video', 1)],
+			items,
+			...timeline
+		}
 	};
 	const pieces = planSplices({
 		project,
@@ -133,7 +137,9 @@ const RENDERED = 'render 0-299';
 
 describe('planSplices', () => {
 	it('copies an untouched clip from its first key frame to any end', () => {
-		const pieces = plan([clip({ durationInFrames: 290 })], { totalFrames: 290 });
+		const pieces = plan([clip({ durationInFrames: 290 })], {
+			totalFrames: 290
+		});
 		expect(summary(pieces)).toBe('splice 0-289');
 		const { groups } = pieces[0]!.splice!;
 		expect(groups.map((group) => group.start)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -170,7 +176,13 @@ describe('planSplices', () => {
 	it('renders fades and crossfades, then resumes via smart head on editable sources or next keyframe otherwise', () => {
 		const items = [
 			clip({ durationInFrames: 150, fadeIn: 0.5 }),
-			clip({ id: 'next', from: 150, durationInFrames: 150, sourceStart: 300, fadeOut: 1 })
+			clip({
+				id: 'next',
+				from: 150,
+				durationInFrames: 150,
+				sourceStart: 300,
+				fadeOut: 1
+			})
 		];
 		const timeline = {
 			transitions: [
@@ -213,7 +225,13 @@ describe('planSplices', () => {
 
 	it('copies black and white clips through their tone curve', () => {
 		const effects: TimelineItem['effects'] = [
-			{ id: 'e', type: 'gpu', effectId: 'gpu-grayscale', params: { amount: 1 }, enabled: true }
+			{
+				id: 'e',
+				type: 'gpu',
+				effectId: 'gpu-grayscale',
+				params: { amount: 1 },
+				enabled: true
+			}
 		];
 		const items = [
 			clip({ durationInFrames: 150, effects }),
@@ -311,10 +329,22 @@ describe('planSplices', () => {
 				params: { contrast: 1.12, saturation: 14, temperature: 6 },
 				enabled: true
 			},
-			{ id: 'g2', type: 'gpu', effectId: 'gpu-exposure', params: { exposure: 0.12 }, enabled: true }
+			{
+				id: 'g2',
+				type: 'gpu',
+				effectId: 'gpu-exposure',
+				params: { exposure: 0.12 },
+				enabled: true
+			}
 		];
 		const sepia: TimelineItem['effects'] = [
-			{ id: 's1', type: 'gpu', effectId: 'gpu-sepia', params: { amount: 1 }, enabled: true }
+			{
+				id: 's1',
+				type: 'gpu',
+				effectId: 'gpu-sepia',
+				params: { amount: 1 },
+				enabled: true
+			}
 		];
 
 		expect(summary(plan([clip({ effects: graded })]))).toBe(RENDERED);
@@ -333,8 +363,9 @@ describe('planSplices', () => {
 		// Two pictures are due at frame 4 and none at frame 5, then none at 7 and two at 8.
 		times[5] = 4 / FPS;
 		times[7] = 7.5 / FPS;
-		const { groups } = plan([clip()], { sources: new Map([['cam', source({ times })]]) })[0]!
-			.splice!;
+		const { groups } = plan([clip()], {
+			sources: new Map([['cam', source({ times })]])
+		})[0]!.splice!;
 		// Picture 5 waits for frame 5. From frame 8 one always waits, and the last is left out.
 		expect(groups[0]!.advances).toEqual(Array.from({ length: 30 }, (_, frame) => frame !== 7));
 		expect(groups[1]!.start).toBe(1);
@@ -346,7 +377,9 @@ describe('planSplices', () => {
 			...Array.from({ length: 31 }, (_, index) => index / 31),
 			...Array.from({ length: (SECONDS - 1) * FPS }, (_, index) => 1 + index / FPS)
 		];
-		const pieces = plan([clip()], { sources: new Map([['cam', source({ times })]]) });
+		const pieces = plan([clip()], {
+			sources: new Map([['cam', source({ times })]])
+		});
 		expect(summary(pieces)).toBe('splice 0-299');
 		const [first, second] = pieces[0]!.splice!.groups;
 		expect(first!.advances).toEqual(Array(30).fill(true));
@@ -511,7 +544,14 @@ describe('planSplices', () => {
 			durationInFrames: 75,
 			label: 'Title',
 			text: 'Morning',
-			transform: { x: 0, y: 0, width: 320, height: 80, rotation: 0, opacity: 1 }
+			transform: {
+				x: 0,
+				y: 0,
+				width: 320,
+				height: 80,
+				rotation: 0,
+				opacity: 1
+			}
 		});
 		// Covered B-frame clips render rather than editing B-slices in place.
 		const covered = plan([clip({ sourceStart: 6, durationInFrames: 75 }), title], {
@@ -527,6 +567,24 @@ describe('planSplices', () => {
 		});
 		expect(summary(uncovered)).toBe('splice 0-72, render 73-74');
 		expect(uncovered[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
+
+		// With WebCodecs any-frame smart head + smart tail enabled, cuts starting on a B-frame
+		// (frame 7) and ending on trailing B-frames (frame 80) splice end-to-end with zero slivers.
+		const anyFrameSource: SpliceSource = {
+			...bSource,
+			smartHeadAnyFrame: true,
+			maxSmartHeadDistance: 300
+		};
+		const bCut = plan([clip({ sourceStart: 7, durationInFrames: 74 })], {
+			sources: new Map([['cam', anyFrameSource]]),
+			totalFrames: 74
+		});
+		expect(summary(bCut)).toBe('splice 0-73');
+		expect(bCut[0]!.splice!.groups[0]!.smartHead).toEqual({ keyStart: 0 });
+		expect(bCut[0]!.splice!.groups.at(-1)!.smartTail).toEqual({
+			endTime: 80 / FPS,
+			trailingCount: 2
+		});
 	});
 
 	it('drops disposable non-reference packets for a 60 fps source on a 30 fps timeline', () => {

@@ -52,6 +52,13 @@ export interface SpliceSource {
 	 * dropping excess frames on 60->30fps or VFR sources when `pocType == 0`.
 	 */
 	nonRef?: Uint8Array | null;
+	/** Max source pictures from the preceding IDR to open a smart head (defaults to 180). */
+	maxSmartHeadDistance?: number;
+	/**
+	 * When true, smart head can start on any mid-GOP picture (including B-frames) and close
+	 * trailing B-frames past the last closed cut as intra slices (requires WebCodecs decode).
+	 */
+	smartHeadAnyFrame?: boolean;
 }
 
 /** One closed group of pictures, from a key frame (or smart-head cut) to the next one or clean cut. */
@@ -63,6 +70,11 @@ export interface SpliceGroup {
 	 * key frame decoded to reconstruct the cut picture at `start` into a fresh IDR.
 	 */
 	smartHead?: { keyStart: number };
+	/**
+	 * Present when a B-frame group ends with trailing B-frame(s) past the last closed cut:
+	 * `endTime` is the presentation timestamp of the last shown picture in this group.
+	 */
+	smartTail?: { endTime: number; trailingCount: number };
 	/**
 	 * Source timestamps of disposable non-reference (`nal_ref_idc == 0`) packets to skip before
 	 * splicing (e.g. 60fps or VFR bursts on a 30fps timeline).
@@ -114,6 +126,8 @@ const MAX_WAITING_PICTURES = 2;
 const MIN_SPLICE_FRAMES = 30;
 /** Max source pictures from the preceding IDR to decode for a smart head. */
 const MAX_SMART_HEAD_DISTANCE = 180;
+/** Max trailing B-frames past the last closed cut to close via smart tail intra slices. */
+const MAX_SMART_TAIL_FRAMES = 4;
 
 /** A clip that shows its whole source at output size, as recorded, apart from its fades. */
 export function isFullFrameClip(
@@ -367,16 +381,36 @@ function placeGroups(
 ): PlacedGroup[] {
 	const { displayTimes, closedCut, closedKeys, anchorStarts, displayNonRef } = order;
 	const canSmartHead = source.canSmartHead ?? source.editable;
+	const maxSmartHeadDist = source.maxSmartHeadDistance ?? MAX_SMART_HEAD_DISTANCE;
+	const anyFrameSmartHead = Boolean(canSmartHead && source.smartHeadAnyFrame);
 	const groups: PlacedGroup[] = [];
 	let group: PlacedGroup | null = null;
 	let fits = true;
 	let lastClosedLength = 0;
+	let lastClosedNext = 0;
 	let picture = -1; // the display-order picture this frame should show
 	let key = -1;
 	let next = 0; // the next display-order picture of the group to show
 	const finish = (): void => {
 		if (!group || !fits) return;
 		if (closedCut) {
+			if (group.advances.length > lastClosedLength) {
+				const trailingPics = next - lastClosedNext;
+				if (
+					anyFrameSmartHead &&
+					next > 0 &&
+					next <= displayTimes.length &&
+					trailingPics > 0 &&
+					trailingPics <= MAX_SMART_TAIL_FRAMES
+				) {
+					group.smartTail = {
+						endTime: displayTimes[next - 1]!,
+						trailingCount: trailingPics
+					};
+					groups.push(group);
+					return;
+				}
+			}
 			if (lastClosedLength === 0) return;
 			group.advances.length = lastClosedLength;
 			groups.push(group);
@@ -401,13 +435,14 @@ function placeGroups(
 			group = { firstFrame: frame, start: chosen.time, advances: [] };
 			fits = true;
 			lastClosedLength = 0;
+			lastClosedNext = next;
 		} else if (
 			!group &&
 			canSmartHead &&
 			key >= 0 &&
 			picture > closedKeys[key]!.index &&
-			picture - closedKeys[key]!.index <= MAX_SMART_HEAD_DISTANCE &&
-			(!anchorStarts || anchorStarts[picture] === 1)
+			picture - closedKeys[key]!.index <= maxSmartHeadDist &&
+			(anyFrameSmartHead || !anchorStarts || anchorStarts[picture] === 1)
 		) {
 			const prevKey = closedKeys[key]!;
 			next = picture;
@@ -419,6 +454,7 @@ function placeGroups(
 			};
 			fits = true;
 			lastClosedLength = 0;
+			lastClosedNext = next;
 		}
 		if (!group) continue;
 		// When excess source frames fall before `picture` (e.g. 60fps on 30fps or VFR bursts),
@@ -435,6 +471,7 @@ function placeGroups(
 		if (picture - next + 1 > MAX_WAITING_PICTURES) fits = false;
 		if (fits && (!closedCut || closedCut[next] === 1)) {
 			lastClosedLength = group.advances.length;
+			lastClosedNext = next;
 		}
 	}
 	finish();
@@ -489,9 +526,10 @@ export function planSplices(input: SplicePlanInput): ExportPiece[] {
 		const source = sources.get(mediaId)!;
 		for (const run of consecutiveRuns(placeGroups(item, source, orderFor(source), from, to, fps))) {
 			const firstFrame = run[0]!.firstFrame - startFrame;
-			const groups = run.map(({ start, smartHead, dropTimes, advances }) => {
+			const groups = run.map(({ start, smartHead, smartTail, dropTimes, advances }) => {
 				const group: SpliceGroup = { start, advances };
 				if (smartHead) group.smartHead = smartHead;
+				if (smartTail) group.smartTail = smartTail;
 				if (dropTimes) group.dropTimes = dropTimes;
 				return group;
 			});

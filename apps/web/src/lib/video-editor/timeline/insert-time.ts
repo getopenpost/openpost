@@ -322,32 +322,64 @@ function addPause(
 	pause: Pause,
 	input: InsertTimeInput,
 	context: Context,
-	used: Map<string, SourceRange[]>
+	used: Map<string, SourceRange[]>,
+	tracks: readonly TimelineTrack[],
+	locked: ReadonlySet<string>,
+	syncLockedTracks: ReadonlySet<string>
 ): Omit<InsertedTime, 'compositions' | 'pauses'> & { pause: AddedPause } {
 	const { frame: at, frames } = pause;
 	const { fps } = input;
-	const tracks = effectiveMediaTracks(input.tracks);
-	const locked = new Set(tracks.filter((track) => track.locked).map((track) => track.id));
 	const heard = (item: TimelineItem) =>
 		isMedia(item) && !item.disabled && !(item.type === 'video' && item.audioDetached);
-	const touches = (item: TimelineItem) => item.from < at && end(item) >= at;
-	const speaking = state.items.filter(
-		(item) =>
-			touches(item) &&
-			heard(item) &&
-			!locked.has(item.trackId) &&
-			item.mediaId !== undefined &&
-			input.quiet(item.mediaId) !== undefined
-	);
-	const startsAt = (left: TimelineItem) =>
-		state.items.find(
-			(item) =>
-				item.from === at &&
-				item.trackId === left.trackId &&
+
+	// Single O(N) pass to find items touching `at`, items starting at `at`, and captions.
+	const touching: TimelineItem[] = [];
+	const speaking: TimelineItem[] = [];
+	const speakingIds = new Set<string>();
+	const startingAtByTrack = new Map<string, TimelineItem[]>();
+	const tracksStartingAt = new Set<string>();
+	let captions: TimelineItem[] = [];
+	for (let i = 0; i < state.items.length; i++) {
+		const item = state.items[i]!;
+		if (item.from === at) tracksStartingAt.add(item.trackId);
+		if (item.captionSource?.type === 'transcript') {
+			captions.push(item);
+			continue;
+		}
+		if (item.from === at) {
+			const list = startingAtByTrack.get(item.trackId);
+			if (list) list.push(item);
+			else startingAtByTrack.set(item.trackId, [item]);
+		}
+		if (item.from < at && end(item) >= at) {
+			touching.push(item);
+			if (
+				heard(item) &&
+				!locked.has(item.trackId) &&
+				item.mediaId !== undefined &&
+				input.quiet(item.mediaId) !== undefined
+			) {
+				speaking.push(item);
+				speakingIds.add(item.id);
+			}
+		}
+	}
+
+	const startsAt = (left: TimelineItem) => {
+		const list = startingAtByTrack.get(left.trackId);
+		if (!list) return undefined;
+		for (let i = 0; i < list.length; i++) {
+			const item = list[i]!;
+			if (
 				item.mediaId === left.mediaId &&
 				(item.speed ?? 1) === (left.speed ?? 1) &&
 				playsForward(item)
-		);
+			) {
+				return item;
+			}
+		}
+		return undefined;
+	};
 
 	const plans: RecordingPlan[] = speaking.filter(playsForward).map((clip) => {
 		const mediaId = clip.mediaId!;
@@ -371,23 +403,28 @@ function addPause(
 			})
 		};
 	});
-	/** Pictures and sound recorded together follow the clip whose words stop. */
-	const planFor = (item: TimelineItem) =>
-		touches(item) && playsForward(item) && !locked.has(item.trackId)
-			? plans.find(
-					({ clip }) =>
-						clip.id === item.id ||
-						((clip.speed ?? 1) === (item.speed ?? 1) &&
-							((clip.linkedGroupId !== undefined && clip.linkedGroupId === item.linkedGroupId) ||
-								(clip.multicam !== undefined && clip.multicam.groupId === item.multicam?.groupId) ||
-								(clip.mediaId === item.mediaId && end(clip) === end(item))))
-				)
-			: undefined;
 
-	const rippling = new Set(
-		tracks.filter((track) => isTrackSyncLockEnabled(track)).map((track) => track.id)
-	);
-	for (const item of state.items) if (planFor(item)) rippling.add(item.trackId);
+	/** Pictures and sound recorded together follow the clip whose words stop (only among touching items). */
+	const planByItemId = new Map<string, RecordingPlan>();
+	const rippling = new Set<string>(syncLockedTracks);
+	if (plans.length > 0) {
+		for (let i = 0; i < touching.length; i++) {
+			const item = touching[i]!;
+			if (!playsForward(item) || locked.has(item.trackId)) continue;
+			const matched = plans.find(
+				({ clip }) =>
+					clip.id === item.id ||
+					((clip.speed ?? 1) === (item.speed ?? 1) &&
+						((clip.linkedGroupId !== undefined && clip.linkedGroupId === item.linkedGroupId) ||
+							(clip.multicam !== undefined && clip.multicam.groupId === item.multicam?.groupId) ||
+							(clip.mediaId === item.mediaId && end(clip) === end(item))))
+			);
+			if (matched) {
+				planByItemId.set(item.id, matched);
+				rippling.add(item.trackId);
+			}
+		}
+	}
 
 	const shared = new Map<string, SubComposition>();
 	const carried: string[] = [];
@@ -395,12 +432,9 @@ function addPause(
 	const lastPiece = new Map<string, string>();
 	const heads = new Map<string, number>();
 	let items: TimelineItem[] = [];
-	let captions = state.items.filter((item) => item.captionSource?.type === 'transcript');
-	const backToBack = (item: TimelineItem) =>
-		state.items.some((other) => other.from === at && other.trackId === item.trackId);
 
 	const splitCaptions = (halves: SplitHalves | null) => {
-		if (halves)
+		if (halves && captions.length > 0)
 			captions = synchronizeTranscriptCaptionsAfterSplit(
 				captions,
 				halves.left,
@@ -411,16 +445,27 @@ function addPause(
 			);
 	};
 
-	for (const item of state.items) {
+	for (let i = 0; i < state.items.length; i++) {
+		const item = state.items[i]!;
 		if (item.captionSource?.type === 'transcript') continue;
 		if (!rippling.has(item.trackId) || locked.has(item.trackId) || item.sequenceColorGrade) {
 			items.push(item);
 			continue;
 		}
-		const plan = planFor(item);
+		// Fast path: clips strictly before or strictly at/after `at` never touch the pause boundary.
+		if (item.from >= at) {
+			items.push({ ...item, from: item.from + frames, ...laterCues(item, at, frames) });
+			continue;
+		}
+		if (end(item) < at) {
+			items.push(item);
+			continue;
+		}
+
+		const plan = planByItemId.get(item.id);
 		const local = at - item.from;
 		if (!plan || plan.footage.missing > 0) {
-			if (speaking.includes(item)) {
+			if (speakingIds.has(item.id)) {
 				// No quiet moment to show: the picture creeps on without sound and no word is lost.
 				const halves = splitTimelineItem(item, local, fps);
 				splitCaptions(halves);
@@ -436,7 +481,7 @@ function addPause(
 				continue;
 			}
 			// A graphic that hands over to the next one right here waits with it; others are over.
-			const over = end(item) === at && (isMedia(item) || !backToBack(item));
+			const over = end(item) === at && (isMedia(item) || !tracksStartingAt.has(item.trackId));
 			const result = over
 				? { items: [item], change: 'kept' as const }
 				: carryThrough(item, at, frames, context, shared);
@@ -503,27 +548,31 @@ function addPause(
 	}
 
 	// The clip after a pause starts earlier in its source by the quiet that leads into it.
-	items = items.map((item) => {
-		const head = heads.get(item.id);
-		if (!head) return item;
-		const perFrame = ((item.speed ?? 1) * getMediaSourceFps(item, fps)) / fps;
-		return {
-			...item,
-			from: item.from - head,
-			durationInFrames: item.durationInFrames + head,
-			sourceStart: Math.max(0, Math.round((item.sourceStart ?? 0) - head * perFrame)),
-			...shiftAnimation(item, -head)
-		};
-	});
+	if (heads.size > 0) {
+		items = items.map((item) => {
+			const head = heads.get(item.id);
+			if (!head) return item;
+			const perFrame = ((item.speed ?? 1) * getMediaSourceFps(item, fps)) / fps;
+			return {
+				...item,
+				from: item.from - head,
+				durationInFrames: item.durationInFrames + head,
+				sourceStart: Math.max(0, Math.round((item.sourceStart ?? 0) - head * perFrame)),
+				...shiftAnimation(item, -head)
+			};
+		});
+	}
 
-	const owners = new Map(items.map((item) => [item.id, item]));
-	for (const caption of captions) {
-		const owner = owners.get(caption.captionSource!.clipId);
-		const follows =
-			caption.from >= at &&
-			!locked.has(caption.trackId) &&
-			(owner ? rippling.has(owner.trackId) : rippling.has(caption.trackId));
-		items.push(follows ? { ...caption, from: caption.from + frames } : caption);
+	if (captions.length > 0) {
+		const owners = new Map(items.map((item) => [item.id, item]));
+		for (const caption of captions) {
+			const owner = owners.get(caption.captionSource!.clipId);
+			const follows =
+				caption.from >= at &&
+				!locked.has(caption.trackId) &&
+				(owner ? rippling.has(owner.trackId) : rippling.has(caption.trackId));
+			items.push(follows ? { ...caption, from: caption.from + frames } : caption);
+		}
 	}
 
 	const recording = plans.some((plan) => plan.footage.missing === 0)
@@ -537,13 +586,19 @@ function addPause(
 				: 'nothing';
 	return {
 		items,
-		transitions: state.transitions.map((transition) => {
-			const last = lastPiece.get(transition.fromItemId);
-			return last ? { ...transition, fromItemId: last } : transition;
-		}),
-		markers: state.markers.map((marker) =>
-			marker.frame >= at ? { ...marker, frame: marker.frame + frames } : marker
-		),
+		transitions:
+			lastPiece.size > 0 && state.transitions.length > 0
+				? state.transitions.map((transition) => {
+						const last = lastPiece.get(transition.fromItemId);
+						return last ? { ...transition, fromItemId: last } : transition;
+					})
+				: state.transitions,
+		markers:
+			state.markers.length > 0
+				? state.markers.map((marker) =>
+						marker.frame >= at ? { ...marker, frame: marker.frame + frames } : marker
+					)
+				: state.markers,
 		pause: { frame: at, frames, ...(recording && { recording }), carried, slowed }
 	};
 }
@@ -555,6 +610,11 @@ export function insertTime(input: InsertTimeInput): InsertedTime {
 		copies: new Map()
 	};
 	const used = new Map<string, SourceRange[]>();
+	const tracks = effectiveMediaTracks(input.tracks);
+	const locked = new Set(tracks.filter((track) => track.locked).map((track) => track.id));
+	const syncLockedTracks = new Set(
+		tracks.filter((track) => isTrackSyncLockEnabled(track)).map((track) => track.id)
+	);
 	const pauses = input.pauses
 		.filter((pause) => pause.frames > 0)
 		.toSorted((left, right) => right.frame - left.frame);
@@ -565,7 +625,16 @@ export function insertTime(input: InsertTimeInput): InsertedTime {
 	};
 	const added: AddedPause[] = [];
 	for (const pause of pauses) {
-		const { pause: result, ...next } = addPause(state, pause, input, context, used);
+		const { pause: result, ...next } = addPause(
+			state,
+			pause,
+			input,
+			context,
+			used,
+			tracks,
+			locked,
+			syncLockedTracks
+		);
 		state = next;
 		for (const later of added) later.frame += pause.frames;
 		added.unshift(result);

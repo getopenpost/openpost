@@ -69,12 +69,69 @@ export const defaultRenderExecutionDependencies: RenderExecutionDependencies = {
 	}
 };
 
-function cloneMedia(media: MediaMetadata): MediaMetadata {
-	const { fileHandle, ...serializable } = media;
+function cloneMedia(media: MediaMetadata, stripKeyframes = false): MediaMetadata {
+	const { fileHandle, keyframeTimestamps, ...serializable } = media;
+	const payload = stripKeyframes ? serializable : { ...serializable, keyframeTimestamps };
 	return {
 		// SAFETY: every metadata field except the separately restored file handle is JSON data.
-		...(JSON.parse(JSON.stringify(serializable)) as Omit<MediaMetadata, 'fileHandle'>),
+		...(JSON.parse(JSON.stringify(payload)) as Omit<MediaMetadata, 'fileHandle'>),
 		fileHandle
+	};
+}
+
+function collectProjectMediaIds(project: Project): Set<string> {
+	const ids = new Set<string>();
+	const scanItems = (items: readonly import('../project/types').TimelineItem[] | undefined) => {
+		if (!items) return;
+		for (const item of items) {
+			if (item.disabled) continue;
+			if (item.mediaId) ids.add(item.mediaId);
+			if (item.fontAssetId) ids.add(item.fontAssetId);
+			if (item.textSpans) {
+				for (const span of item.textSpans) {
+					if (span.fontAssetId) ids.add(span.fontAssetId);
+				}
+			}
+		}
+	};
+	scanItems(project.timeline?.items);
+	for (const comp of project.timeline?.compositions ?? []) {
+		scanItems(comp.items);
+	}
+	return ids;
+}
+
+/** Strip editor-only metadata and non-visual items before structured-cloning into video workers. */
+function trimProjectForVideoWorker(project: Project): Project {
+	const {
+		review: _review,
+		animationPresets: _presets,
+		quickTrim: _quickTrim,
+		rootFolderHandle: _rootHandle,
+		rootFolderName: _rootName,
+		timeline,
+		...rest
+	} = project;
+	if (!timeline) return rest;
+	const { markers: _markers, items, ...timelineRest } = timeline;
+	return {
+		...rest,
+		timeline: {
+			...timelineRest,
+			items: items.filter((item) => !item.disabled && item.type !== 'audio')
+		}
+	};
+}
+
+function audioProjectStub(project: Project): Project {
+	return {
+		id: project.id,
+		name: '',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration: project.duration,
+		metadata: project.metadata
 	};
 }
 
@@ -88,16 +145,22 @@ export function startRenderWorkerMessage(
 		type: 'start',
 		requestId,
 		project,
-		media: dependencies.media().map(cloneMedia),
+		media: dependencies.media().map((entry) => cloneMedia(entry, false)),
 		fonts: pageFontFaces(),
 		workspaceRoot,
 		profiling: isProfilingEnabled()
 	};
 }
 
-export function createRenderWorker(dependencies: RenderExecutionDependencies): RenderWorkerPort {
+export function createRenderWorker(
+	dependencies: RenderExecutionDependencies,
+	useWarmPool = true
+): RenderWorkerPort {
 	try {
-		if (dependencies.createWorker === defaultRenderExecutionDependencies.createWorker) {
+		if (
+			useWarmPool &&
+			dependencies.createWorker === defaultRenderExecutionDependencies.createWorker
+		) {
 			const warm = acquireWarmRenderWorker();
 			if (warm) return warm;
 		}
@@ -111,9 +174,10 @@ export function createRenderWorker(dependencies: RenderExecutionDependencies): R
 export function openRenderWorker(
 	dependencies: RenderExecutionDependencies,
 	request: Extract<RenderExportWorkerRequest, { type: 'start' }>,
-	onResponse: (response: RenderExportWorkerResponse) => void
+	onResponse: (response: RenderExportWorkerResponse) => void,
+	useWarmPool = true
 ): RenderWorkerPort {
-	const worker = createRenderWorker(dependencies);
+	const worker = createRenderWorker(dependencies, useWarmPool);
 	const { requestId } = request;
 	const fail = (error: string): void => onResponse({ type: 'error', requestId, error });
 	worker.addEventListener('message', (event) => {
@@ -142,12 +206,34 @@ export function segmentWorkerOpener(
 	workspaceRoot: FileSystemDirectoryHandle,
 	dependencies: RenderExecutionDependencies
 ): OpenSegmentWorker {
+	let cachedSource: Project | null = null;
+	let cachedTrimmedProject: Project | null = null;
+	let cachedMedia: MediaMetadata[] | null = null;
+	let cachedFonts: ReturnType<typeof pageFontFaces> | null = null;
 	return (job, onEvent) => {
+		if (cachedSource !== job.project || !cachedTrimmedProject || !cachedMedia || !cachedFonts) {
+			cachedSource = job.project;
+			cachedTrimmedProject = trimProjectForVideoWorker(job.project);
+			const wantedMedia = collectProjectMediaIds(job.project);
+			const sourceMedia = job.media ?? dependencies.media();
+			const filtered =
+				wantedMedia.size > 0
+					? sourceMedia.filter((entry) => wantedMedia.has(entry.id))
+					: sourceMedia;
+			cachedMedia = filtered.map((entry) => cloneMedia(entry, true));
+			cachedFonts = pageFontFaces();
+		}
 		const requestId = crypto.randomUUID();
 		const worker = openRenderWorker(
 			dependencies,
 			{
-				...startRenderWorkerMessage(requestId, job.project, workspaceRoot, dependencies),
+				type: 'start',
+				requestId,
+				project: cachedTrimmedProject,
+				media: cachedMedia,
+				fonts: cachedFonts,
+				workspaceRoot,
+				profiling: isProfilingEnabled(),
 				mode: 'video-segments',
 				settings: job.settings
 			},
@@ -156,6 +242,7 @@ export function segmentWorkerOpener(
 					case 'segment-ready':
 					case 'segment-frame':
 					case 'segment-encoded':
+					case 'segment-splice-fallback':
 					case 'error':
 						onEvent(response);
 				}
@@ -177,16 +264,31 @@ export function oneWorkerAudioEncoder(
 	return async function* (job, signal) {
 		throwIfAborted(signal, 'Render cancelled');
 		const requestId = crypto.randomUUID();
+		// Audio workers never read timeline visuals, fonts, or pre-warmed video modules.
+		const audioMediaIds = new Set(
+			job.entries.map((entry) => entry.mediaId).filter((id): id is string => Boolean(id))
+		);
+		const audioMedia = dependencies
+			.media()
+			.filter((entry) => audioMediaIds.size === 0 || audioMediaIds.has(entry.id))
+			.map((entry) => cloneMedia(entry, true));
 		// The worker waits for an answer to each part, so one response is under way at most.
 		let arrival = Promise.withResolvers<RenderExportWorkerResponse>();
 		const worker = openRenderWorker(
 			dependencies,
 			{
-				...startRenderWorkerMessage(requestId, project, workspaceRoot, dependencies),
+				type: 'start',
+				requestId,
+				project: audioProjectStub(project),
+				media: audioMedia,
+				fonts: [],
+				workspaceRoot,
+				profiling: isProfilingEnabled(),
 				mode: 'audio',
 				job
 			},
-			(response) => arrival.resolve(response)
+			(response) => arrival.resolve(response),
+			false
 		);
 		const onAbort = (): void => arrival.resolve({ type: 'cancelled', requestId });
 		signal?.addEventListener('abort', onAbort, { once: true });
@@ -232,7 +334,7 @@ export function workerAudioEncoder(
 		const cores = navigator.hardwareConcurrency;
 		const splits =
 			cores >= MIN_CORES_FOR_TWO_SOUND_WORKERS && (await ensureAudioEncoder(job.codec));
-		const workerCount = job.durationSeconds >= 240 && cores >= 12 ? 4 : 2;
+		const workerCount = 2;
 		const ranges = splits ? audioPacketRanges(job.entries, job.durationSeconds, workerCount) : [];
 		if (ranges.length < 2) {
 			yield* encode(job, signal);
@@ -429,6 +531,7 @@ export async function resolveExportWorkerPlan(
 			composition: 'memory',
 			decoderHardwareAcceleration: 'no-preference',
 			maxInFlight: 4,
+			copyOnly: true,
 			encoderConfig: resolvedSwConfig ?? baseSettings.encoderConfig
 		};
 	};

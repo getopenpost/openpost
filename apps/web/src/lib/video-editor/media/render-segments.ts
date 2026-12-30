@@ -55,13 +55,17 @@ const MAX_SPLICE_SEGMENT_FRAMES = 120;
 /** Static-hold segments render almost nothing, so fewer longer segments avoid worker startup overhead. */
 const STATIC_SEGMENT_SECONDS = 30;
 /** Extra lookahead ceiling for wide worker pools; MAX_FINISHED_BYTES still bounds memory. */
-const MAX_EXTRA_LOOKAHEAD = 24;
+const MAX_EXTRA_LOOKAHEAD = 8;
 /** Hard byte ceiling on compressed packets waiting in memory for earlier segments. */
-const MAX_FINISHED_BYTES = 192 * 1024 * 1024;
+const MAX_FINISHED_BYTES = 48 * 1024 * 1024;
+/** Max workers opened for splice-dominated exports so tab memory stays bounded while copying stays fast. */
+const MAX_SPLICE_DOMINATED_WORKERS = 4;
 /** A shorter rest joins the segment before it. */
 const MIN_REST_SECONDS = 1;
 /** The streams could not be joined after all. The export starts again without copied pictures. */
 export const SPLICE_FAILED = 'SPLICE_FAILED:';
+/** Copy-only worker signal asking the scheduler to re-dispatch a segment to an encoding worker. */
+export const SPLICE_FALLBACK_TO_ENCODER = 'SPLICE_FALLBACK_TO_ENCODER:';
 
 export type { SegmentPlanContext };
 
@@ -115,6 +119,8 @@ export interface VideoSegmentSettings {
 	decoderHardwareAcceleration?: HardwareAcceleration;
 	/** In-flight frame queue depth for pipelined direct WebCodecs encoding. */
 	maxInFlight?: number;
+	/** True for copy-only workers that must hand failed splices back to encoding workers. */
+	copyOnly?: boolean;
 }
 
 export interface EncodedVideoSegment {
@@ -188,6 +194,7 @@ export type SegmentWorkerEvent =
 	| { type: 'segment-ready' }
 	| { type: 'segment-frame' }
 	| { type: 'segment-encoded'; segment: EncodedVideoSegment }
+	| { type: 'segment-splice-fallback'; segmentIndex: number }
 	| { type: 'error'; error: string };
 
 export interface SegmentWorker {
@@ -451,6 +458,12 @@ export async function* encodeSegmentsInWorkers(
 					flushCostFrames: job.hardwareFlushCostFrames ?? 0
 				})
 			: rawPlan;
+	// Static holds use PartialAvcEncoder via partialInput (no WebCodecs session), so copy-only
+	// workers can process both splices and static holds without touching hardware encoder sessions.
+	const isNonEncoding = (segment: VideoSegment): boolean =>
+		segment.splice !== undefined ||
+		(segment.damage === 'static' && job.settings.partialInput !== undefined);
+
 	let workerCount = Math.min(limits.total, segments.length);
 	if (
 		segments.some((segment) => segment.damage === 'static') &&
@@ -464,6 +477,18 @@ export async function* encodeSegmentsInWorkers(
 		// Avoid spawning many workers (each decoding large photos or opening decoders) for static-hold exports.
 		const neededByWork = Math.max(1, Math.ceil(totalWork / (4 * fps)));
 		workerCount = Math.min(workerCount, neededByWork);
+	} else if (workerCount > MAX_SPLICE_DOMINATED_WORKERS) {
+		let spliceFrames = 0;
+		let totalSegFrames = 0;
+		for (const segment of segments) {
+			totalSegFrames += segment.frameCount;
+			if (segment.splice !== undefined) spliceFrames += segment.frameCount;
+		}
+		if (totalSegFrames > 0 && spliceFrames >= totalSegFrames * 0.75) {
+			// Splice-dominated exports run at 10-30x realtime per worker; capping the pool keeps
+			// worker V8 isolates and decoder buffers far under the tab memory budget.
+			workerCount = Math.min(workerCount, MAX_SPLICE_DOMINATED_WORKERS);
+		}
 	}
 	const waiting = [...segments];
 	const dispatched = new Set<number>();
@@ -481,7 +506,7 @@ export async function* encodeSegmentsInWorkers(
 	// more lookahead cushion so one slow head-of-line segment does not stall all other workers,
 	// while MAX_FINISHED_BYTES keeps compressed packet memory strictly bounded.
 	const extraLookahead =
-		workerCount <= 2 ? workerCount : Math.min(workerCount * 2, MAX_EXTRA_LOOKAHEAD);
+		workerCount <= 2 ? workerCount : Math.min(workerCount, MAX_EXTRA_LOOKAHEAD);
 	const lookahead = workerCount + extraLookahead;
 	let written = 0;
 	let finishedBytes = 0;
@@ -494,11 +519,6 @@ export async function* encodeSegmentsInWorkers(
 		failure ??= error;
 		wake();
 	};
-	// Static holds use PartialAvcEncoder via partialInput (no WebCodecs session), so copy-only
-	// workers can process both splices and static holds without touching hardware encoder sessions.
-	const isNonEncoding = (segment: VideoSegment): boolean =>
-		segment.splice !== undefined ||
-		(segment.damage === 'static' && job.settings.partialInput !== undefined);
 	/**
 	 * Next segment this worker has room for. Keeps the head-of-line segment moving so memory
 	 * drains steadily and keeps copy-only workers strictly on spliced or static-hold segments.
@@ -513,16 +533,18 @@ export async function* encodeSegmentsInWorkers(
 		};
 		const bytePressure = finishedBytes >= MAX_FINISHED_BYTES;
 		const queuePressure = finished.size >= Math.max(1, lookahead - workerCount);
+		let head = written;
+		while (finished.has(head)) head++;
 
 		let bestPos = -1;
 		let bestCost = -1;
 		for (let i = 0; i < waiting.length; i++) {
 			const segment = waiting[i]!;
 			if (segment.index >= written + lookahead) continue;
-			if (bytePressure && segment.index !== written) continue;
+			if (bytePressure && segment.index !== head) continue;
 			if (!fits(segment)) continue;
 			// Head-of-line always goes first so finished segments can yield promptly.
-			if (segment.index === written) {
+			if (segment.index === head) {
 				bestPos = i;
 				break;
 			}
@@ -551,6 +573,24 @@ export async function* encodeSegmentsInWorkers(
 			worker.terminate();
 		}
 	};
+	/** Release workers that have no remaining eligible segments so tab memory drops as work drains. */
+	const pruneFinishedWorkers = (): void => {
+		if (waiting.length === 0) {
+			terminateIdleWorkers();
+			return;
+		}
+		const hasNonEncodingWork =
+			waiting.some(isNonEncoding) ||
+			[...workers.values()].some((entry) => entry.segment !== null && isNonEncoding(entry.segment));
+		if (!hasNonEncodingWork) {
+			for (const [worker, state] of [...workers.entries()]) {
+				if (!state.isCopyOnly || state.segment !== null) continue;
+				workers.delete(worker);
+				ready.delete(worker);
+				worker.terminate();
+			}
+		}
+	};
 	const assign = (): void => {
 		if (job.stopDispatchSignal?.aborted) {
 			waiting.length = 0;
@@ -563,7 +603,7 @@ export async function* encodeSegmentsInWorkers(
 			const segment = takeNext(state.isCopyOnly);
 			if (!segment) {
 				if (state.isCopyOnly) continue;
-				return;
+				break;
 			}
 			ready.delete(worker);
 			dispatched.add(segment.index);
@@ -571,6 +611,7 @@ export async function* encodeSegmentsInWorkers(
 			job.onSegmentDispatched?.(segment);
 			worker.encode(segment);
 		}
+		pruneFinishedWorkers();
 	};
 	const retire = (worker: SegmentWorker, message: string): void => {
 		const state = workers.get(worker);
@@ -612,6 +653,29 @@ export async function* encodeSegmentsInWorkers(
 			retire(worker, event.error);
 			return;
 		}
+		if (event.type === 'segment-splice-fallback') {
+			framesDone -= state.frames;
+			const failedSeg = state.segment;
+			workers.set(worker, { ...state, segment: null, frames: 0 });
+			if (failedSeg && !job.stopDispatchSignal?.aborted) {
+				const { splice: _ignored, ...rendered } = failedSeg;
+				workCosts[failedSeg.index] = Math.max(
+					workCosts[failedSeg.index] ?? 0,
+					failedSeg.frameCount
+				);
+				waiting.push(rendered);
+				waiting.sort((left, right) => left.index - right.index);
+			}
+			const hasEncoderLeft = [...workers.values()].some((entry) => !entry.isCopyOnly);
+			if (!hasEncoderLeft) {
+				fail(new Error(`${SPLICE_FAILED}no-encoding-worker-for-fallback`));
+				return;
+			}
+			ready.add(worker);
+			assign();
+			wake();
+			return;
+		}
 		if (event.type === 'segment-frame') {
 			state.frames++;
 			framesDone++;
@@ -646,7 +710,9 @@ export async function* encodeSegmentsInWorkers(
 
 	if (job.signal?.aborted) throw abortError('Render cancelled');
 	job.signal?.addEventListener('abort', onAbort, { once: true });
-	job.stopDispatchSignal?.addEventListener('abort', onStopDispatch, { once: true });
+	job.stopDispatchSignal?.addEventListener('abort', onStopDispatch, {
+		once: true
+	});
 	try {
 		for (let index = 0; index < workerCount; index++) {
 			const isCopyOnly =

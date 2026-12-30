@@ -47,6 +47,8 @@ interface DecoderOptions {
 	sourceColorSpace?: HdrColorSpaceInit | null;
 	/** Probed codec string (for Dolby Vision detection). */
 	sourceCodec?: string | null;
+	/** Max forward source-time gap (seconds) to read through instead of seeking to the prior IDR. */
+	maxSequentialGapSeconds?: number;
 }
 
 function isWebCodecsDecodingError(error: unknown): boolean {
@@ -212,9 +214,13 @@ export class ResilientVideoFrameDecoder {
 	}
 
 	private async advance(timestamp: number, upcoming: UpcomingTimes): Promise<void> {
+		const maxGap = Math.max(
+			MAX_SEQUENTIAL_DECODE_SECONDS,
+			this.options.maxSequentialGapSeconds ?? MAX_SEQUENTIAL_DECODE_SECONDS
+		);
 		if (
 			timestamp < this.lastTimestamp ||
-			timestamp - this.lastTimestamp > MAX_SEQUENTIAL_DECODE_SECONDS ||
+			timestamp - this.lastTimestamp > maxGap ||
 			timestamp > this.streamEnd + SAME_TIME
 		)
 			await this.reset();
@@ -301,7 +307,10 @@ export class ResilientVideoFrameDecoder {
 		return {
 			width,
 			height,
-			referenceSize: { width: sample.displayWidth, height: sample.displayHeight },
+			referenceSize: {
+				width: sample.displayWidth,
+				height: sample.displayHeight
+			},
 			timestamp: sample.timestamp,
 			opaque: OPAQUE_FORMATS.has(sample.format)
 		};
@@ -330,7 +339,10 @@ export class ResilientVideoFrameDecoder {
 			return {
 				width: sample.displayWidth,
 				height: sample.displayHeight,
-				referenceSize: { width: sample.displayWidth, height: sample.displayHeight },
+				referenceSize: {
+					width: sample.displayWidth,
+					height: sample.displayHeight
+				},
 				timestamp: sample.timestamp,
 				opaque: OPAQUE_FORMATS.has(sample.format),
 				source: sample.toVideoFrame()

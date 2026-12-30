@@ -9,7 +9,7 @@
         "$TURBO_ROOT$/assets/**",
         "!$TURBO_ROOT$/assets/social/**",
         "$TURBO_ROOT$/apps/web/openapi.json",
-        "$TURBO_ROOT$/apps/docs/.generated/**",
+        "$TURBO_ROOT$/apps/docs/.generated/openapi.json",
         "$TURBO_ROOT$/apps/docs/public/openapi.json",
         "$TURBO_ROOT$/packages/social-images/src/**",
         "$TURBO_ROOT$/scripts/asset-surfaces.mjs",

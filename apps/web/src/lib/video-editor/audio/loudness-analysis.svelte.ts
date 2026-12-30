@@ -9,7 +9,9 @@
  */
 import { planMixdown } from '../media/render-plan';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import type { TimelineItem } from '../project/types';
 import { itemLoudnessKey } from './loudness-key';
+import { recordingLoudness } from './recording-loudness';
 import { isAbortError } from '#lib/errors.ts';
 
 const DEBOUNCE_MS = 600;
@@ -47,7 +49,19 @@ async function measure(itemId: string, key: string, signal: AbortSignal): Promis
 	return measureMixEntryLoudness(entry, signal);
 }
 
+let levels: { items: readonly TimelineItem[]; byId: Map<string, number> } | null = null;
+
 export const loudnessAnalysis = {
+	/**
+	 * Loudness preview brings a clip up or down from. The last measurements keep preview close
+	 * while a changed chain is measured again.
+	 */
+	levelOf(item: TimelineItem): number {
+		const items = timelineStore.items;
+		if (levels?.items !== items) levels = { items, byId: recordingLoudness(items) };
+		return levels.byId.get(item.id) ?? item.audioLoudness?.measuredLufs ?? Number.NaN;
+	},
+
 	/** True while any clip is being measured. */
 	get busy(): boolean {
 		return measuring > 0;

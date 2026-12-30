@@ -19,10 +19,16 @@ afterEach(() => {
 
 /** A quiet voice-level 1 kHz tone at -30 dBFS peak: -30 LUFS once it plays on both channels. */
 function registerQuietTone(): void {
-	const amplitude = Math.pow(10, -30 / 20);
+	registerVoice([-30, -30, -30, -30]);
+}
+
+/** A 1 kHz tone with one peak level in dBFS per second. */
+function registerVoice(peaks: readonly number[]): void {
 	const samples = Float32Array.from(
 		{ length: RATE * SECONDS },
-		(_, index) => amplitude * Math.sin((2 * Math.PI * 1000 * index) / RATE)
+		(_, index) =>
+			Math.pow(10, peaks[Math.floor(index / RATE)]! / 20) *
+			Math.sin((2 * Math.PI * 1000 * index) / RATE)
 	);
 	const blob = createFloat32WavBlob([samples], RATE);
 	const url = URL.createObjectURL(blob);
@@ -112,4 +118,29 @@ it('uses a stored measurement only while it belongs to the same chain', async ()
 		clip({ targetLufs: -14, ceilingDb: -1, measuredLufs: -24, measuredKey: key })
 	);
 	expect(trusted.lufs).toBeCloseTo(-20, 0);
+});
+
+it('gives every piece of a cut recording the same gain, so the voice keeps its own dynamics', async () => {
+	registerVoice([-30, -30, -42, -42]);
+	const piece = (id: string, startSeconds: number, seconds: number): TimelineItem => ({
+		...clip({ targetLufs: -14, ceilingDb: -1 }),
+		id,
+		from: startSeconds * FPS,
+		durationInFrames: seconds * FPS,
+		sourceStart: startSeconds * FPS,
+		sourceEnd: (startSeconds + seconds) * FPS
+	});
+	const levels: number[] = [];
+	const entries = planMixdown([piece('loud', 0, 2), piece('quiet', 2, 2)], [track], FPS);
+	for await (const window of mixAudioWindows(entries, SECONDS)) {
+		const samples = window.samples[0]!;
+		for (let at = 0; at + RATE <= samples.length; at += RATE) {
+			const second = samples.subarray(at + RATE / 4, at + (RATE * 3) / 4);
+			levels.push(20 * Math.log10(Math.max(...second)));
+		}
+	}
+	expect(levels).toHaveLength(4);
+	// Together they are at -14: halves 12 dB apart average 10 log10((1 + 10^-1.2) / 2) = -2.74 dB.
+	expect(levels[0]).toBeCloseTo(-14 + 2.74, 0);
+	expect(levels[3]).toBeCloseTo(-14 + 2.74 - 12, 0);
 });

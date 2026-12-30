@@ -397,7 +397,7 @@ export const speechCommands = [
 		label: m.video_editor_speech_add_pause,
 		scope: 'global',
 		description:
-			'Add pauses after a word (its number) or near atSeconds, never inside a word; times are from before the edit. The recording shows its own quiet moments with room sound, music and graphics go on, the rest moves later. Add them after your cuts: shortenPauses removes them.',
+			'Make the pause after a word (its number) or near atSeconds sound seconds long, counting quiet already there. Times are from before the edit. Shows quiet moments of the recording with room sound; music and graphics go on, the rest moves later. Add after your cuts: shortenPauses removes them.',
 		keywords: [
 			'pause',
 			'breathing room',
@@ -419,7 +419,7 @@ export const speechCommands = [
 							.optional()
 							.describe('Number of the word before the pause'),
 						atSeconds: z.number().nonnegative().optional().describe('Timeline seconds'),
-						seconds: z.number().min(0.1).max(30).describe('Length of the pause')
+						seconds: z.number().min(0.1).max(30).describe('Length people hear, in total')
 					})
 				)
 				.min(1)
@@ -431,7 +431,7 @@ export const speechCommands = [
 				args.pauses?.map(({ afterWord, ...pause }) => ({
 					...pause,
 					...(afterWord !== undefined && { afterWord: String(afterWord) })
-				})) ?? [{ atSeconds: timelineStore.currentFrame / timelineStore.fps, seconds: 1 }]
+				})) ?? [{ atSeconds: timelineStore.currentFrame / timelineStore.fps, longerBySeconds: 1 }]
 			);
 			if (!result.ok)
 				return commandFailure(
@@ -442,18 +442,19 @@ export const speechCommands = [
 			const added = result.pauses.reduce((sum, pause) => sum + pause.frames, 0) / fps;
 			return {
 				ok: true,
-				changed: true,
-				undoable: true,
+				changed: added > 0,
+				undoable: added > 0,
 				tone: 'success',
 				notice: m.video_editor_speech_added({ duration: formatSpeechSeconds(added) }),
 				addedSeconds: added,
 				seconds: sequenceSeconds(),
-				pauses: result.pauses.map(({ frame, frames, carried, slowed, ...pause }) => ({
+				pauses: result.pauses.map(({ frame, frames, heard, carried, slowed, ...pause }) => ({
 					atSeconds: Math.round((frame / fps) * 100) / 100,
-					seconds: frames / fps,
+					seconds: Math.round((heard / fps) * 100) / 100,
+					...(frames === 0 && { unchanged: 'already this long' }),
 					...pause,
-					...(carried.length > 0 && { stayed_up: carried }),
-					...(slowed.length > 0 && { slowed })
+					...(carried?.length && { stayed_up: carried }),
+					...(slowed?.length && { slowed })
 				}))
 			};
 		}

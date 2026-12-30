@@ -251,6 +251,33 @@ it('places a title when words are spoken', async () => {
 	);
 });
 
+it('makes a pause as long as asked, with the quiet the recording already has', async () => {
+	// Word 10 sounds until 4.7 s although its time says 4.9 s, and word 11 starts at 5.1 s.
+	vi.mocked(transcriptionService.storedTranscript).mockReturnValue({
+		...transcript,
+		speechRanges: [
+			{ start: 0, end: 4.7 },
+			{ start: 5.1, end: 7.4 }
+		]
+	});
+	const pause = (seconds: number) =>
+		edit({ kind: 'speech.addPauses', args: { pauses: [{ afterWord: 10, seconds }] } });
+	const length = () =>
+		Math.max(...timelineStore.items.map((item) => item.from + item.durationInFrames));
+	const before = length();
+
+	expect(await pause(1)).toMatchObject({
+		results: [{ addedSeconds: 0.6, pauses: [{ seconds: 1, between: expect.any(String) }] }]
+	});
+	expect(length() - before).toBe(18);
+
+	// Asking for less than people already hear changes nothing and says so.
+	expect(await pause(0.5)).toMatchObject({
+		results: [{ addedSeconds: 0, pauses: [{ unchanged: 'already this long' }] }]
+	});
+	expect(length() - before).toBe(18);
+});
+
 it.each([
 	['pt', true, 'parakeet-tdt-v3'],
 	['ja', true, 'whisper-base'],

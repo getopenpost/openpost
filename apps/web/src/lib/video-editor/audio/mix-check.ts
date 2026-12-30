@@ -23,9 +23,26 @@ import {
 	sourceTranscriptMatchesMedia,
 	type SourceTranscriptStorage
 } from '../workspace-fs/source-transcripts';
-import { MIX_CHANNELS, MIX_SAMPLE_RATE, mixAudioWindows } from './bounded-audio-mixer';
-import { LoudnessMeter } from './loudness';
-import { RoomMeter } from './room-meter';
+import {
+	applyResolvedRecordingLevels,
+	MIX_CHANNELS,
+	MIX_SAMPLE_RATE,
+	mixAudioWindows,
+	prepareVoiceMix
+} from './bounded-audio-mixer';
+import { integratedLoudnessFromSteps, levelsFromSteps, LoudnessMeter } from './loudness';
+import {
+	buildStretchCachePlans,
+	getCachedStretchMetrics,
+	scaleStretchMetrics,
+	setCachedStretchMetrics,
+	unscaleStretchMetrics,
+	type MixStretchMetrics,
+	type StretchBounds
+} from './mix-check-cache';
+import { measureStretchesParallel, resolveEntriesRecordingLevelsParallel } from './mix-check-pool';
+import { samplePosition } from './mix-sources';
+import { roomBelowVoiceDbFromBlocks } from './room-meter';
 import { MIXER_MAX_DB, MIXER_MIN_DB, mixerDbToGain, mixerGainToDb } from './mixer-utils';
 import {
 	ENHANCE_VOICE_DEFAULT_STRENGTH,
@@ -555,15 +572,12 @@ async function measureProjectRange(
 		new Set(),
 		timeline?.busAudioEq
 	);
-	const entries = entriesWithAudioSources(
-		sliceMixEntries(
-			applyMixEntryGain(rawEntries, masterBusGain(timeline)),
-			startSeconds,
-			endSeconds
-		)
+	const masterGain = masterBusGain(timeline);
+	const slicedPreMaster = entriesWithAudioSources(
+		sliceMixEntries(rawEntries, startSeconds, endSeconds)
 	);
 
-	if (entries.length === 0) {
+	if (slicedPreMaster.length === 0) {
 		return {
 			entries: [],
 			integratedLufs: null,
@@ -577,46 +591,135 @@ async function measureProjectRange(
 		};
 	}
 
-	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS, { truePeak: true });
-	const room = new RoomMeter(MIX_SAMPLE_RATE);
+	const { entries: joinedPreMaster, voiceProfiles } = await prepareVoiceMix(
+		slicedPreMaster,
+		signal
+	);
+	const resolvedJoinedPreMaster = await resolveEntriesRecordingLevelsParallel(
+		joinedPreMaster,
+		signal,
+		voiceProfiles
+	);
+	const resolvedOriginalPreMaster = applyResolvedRecordingLevels(slicedPreMaster);
+	const entries = applyMixEntryGain(resolvedOriginalPreMaster, masterGain);
+	const joinedEntries = applyMixEntryGain(resolvedJoinedPreMaster, masterGain);
+	const totalSamples = Math.ceil(samplePosition(durationSeconds, MIX_SAMPLE_RATE));
+
+	if (masterGain <= 0 || totalSamples <= 0) {
+		return {
+			entries,
+			integratedLufs: null,
+			truePeakDb: null,
+			clippingCount: 0,
+			maxOverPeak: 0,
+			clippingEvents: [],
+			suddenJumps: [],
+			silentChannels: ['left', 'right'],
+			roomBelowVoiceDb: null
+		};
+	}
+
+	const plans = buildStretchCachePlans(
+		resolvedJoinedPreMaster,
+		totalSamples,
+		masterGain,
+		voiceProfiles
+	);
+	const stretchResults = new Array<MixStretchMetrics | undefined>(plans.length);
+	const missed: StretchBounds[] = [];
+
+	for (let i = 0; i < plans.length; i++) {
+		const plan = plans[i]!;
+		if (plan.preMasterKey !== null) {
+			const cachedPre = getCachedStretchMetrics(plan.preMasterKey);
+			if (cachedPre && cachedPre.maxRawPeak * masterGain <= 1 - 1e-6) {
+				stretchResults[i] = scaleStretchMetrics(cachedPre, masterGain);
+				continue;
+			}
+		}
+		const cachedPost = getCachedStretchMetrics(plan.postMasterKey);
+		if (cachedPost) {
+			stretchResults[i] = cachedPost;
+			continue;
+		}
+		missed.push({ index: plan.index, startSample: plan.startSample, endSample: plan.endSample });
+	}
+
+	if (missed.length > 0) {
+		const measured = await measureStretchesParallel(
+			joinedEntries,
+			totalSamples,
+			missed,
+			signal,
+			voiceProfiles
+		);
+		for (const [index, metrics] of measured) {
+			stretchResults[index] = metrics;
+			const plan = plans[index]!;
+			const preMaster =
+				plan.preMasterKey !== null ? unscaleStretchMetrics(metrics, masterGain) : null;
+			if (preMaster && plan.preMasterKey !== null) {
+				setCachedStretchMetrics(plan.preMasterKey, preMaster);
+			} else {
+				setCachedStretchMetrics(plan.postMasterKey, metrics);
+			}
+		}
+	}
+
+	let totalSteps = 0;
+	let totalRoomBlocks = 0;
+	let stepSamples = Math.round(MIX_SAMPLE_RATE * 0.1);
+	for (const metrics of stretchResults) {
+		if (!metrics) continue;
+		totalSteps += metrics.stepEnergy.length;
+		totalRoomBlocks += metrics.roomBlocks.length;
+		stepSamples = metrics.stepSamples;
+	}
+	const allStepEnergy = new Float64Array(totalSteps);
+	const allRoomBlocks = new Float64Array(totalRoomBlocks);
+	let stepOffset = 0;
+	let roomOffset = 0;
+	let truePeakLinear = 0;
+	let leftPeak = 0;
+	let rightPeak = 0;
 	let clippingCount = 0;
 	let maxOverPeak = 0;
 	const clippingEvents: MixClippingEvent[] = [];
 	let lastClipSecond = -1;
-	let leftPeak = 0;
-	let rightPeak = 0;
 
-	for await (const { samples } of mixAudioWindows(entries, durationSeconds, signal, {
-		onClip: (sampleOffset, _channel, peakValue) => {
-			clippingCount++;
-			if (peakValue > maxOverPeak) maxOverPeak = peakValue;
-			const sec = startSeconds + sampleOffset / MIX_SAMPLE_RATE;
+	for (let i = 0; i < plans.length; i++) {
+		const metrics = stretchResults[i];
+		if (!metrics) continue;
+		allStepEnergy.set(metrics.stepEnergy, stepOffset);
+		stepOffset += metrics.stepEnergy.length;
+		allRoomBlocks.set(metrics.roomBlocks, roomOffset);
+		roomOffset += metrics.roomBlocks.length;
+		if (metrics.truePeak > truePeakLinear) truePeakLinear = metrics.truePeak;
+		if (metrics.leftPeak > leftPeak) leftPeak = metrics.leftPeak;
+		if (metrics.rightPeak > rightPeak) rightPeak = metrics.rightPeak;
+		clippingCount += metrics.clippingCount;
+		if (metrics.maxOverPeak > maxOverPeak) maxOverPeak = metrics.maxOverPeak;
+		const stretchStartSec = startSeconds + plans[i]!.startSample / MIX_SAMPLE_RATE;
+		for (const ev of metrics.clippingEvents) {
+			const sec = stretchStartSec + ev.offsetSeconds;
 			if (sec - lastClipSecond >= 0.25 && clippingEvents.length < MAX_EVENTS) {
 				clippingEvents.push({
 					time_seconds: round(sec, 2),
-					peak_db: round(gainToDb(peakValue), 1)
+					peak_db: round(gainToDb(ev.peakValue), 1)
 				});
 				lastClipSecond = sec;
 			}
 		}
-	})) {
-		meter.push(samples);
-		room.push(samples);
-		const left = samples[0]!;
-		const right = samples[1] ?? left;
-		for (let i = 0; i < left.length; i++) {
-			const lv = Math.abs(left[i]!);
-			const rv = Math.abs(right[i]!);
-			if (lv > leftPeak) leftPeak = lv;
-			if (rv > rightPeak) rightPeak = rv;
-		}
 	}
 
-	const integratedRaw = meter.integratedLoudness();
-	const truePeakRaw = meter.truePeakDb();
+	const integratedRaw = integratedLoudnessFromSteps(allStepEnergy, stepSamples);
+	const truePeakRaw = gainToDb(truePeakLinear);
 	const integratedLufs = Number.isFinite(integratedRaw) ? round(integratedRaw, 1) : null;
 	const truePeakDb = Number.isFinite(truePeakRaw) ? round(truePeakRaw, 1) : null;
-	const suddenJumps = findSuddenLoudnessJumps(meter.levels(JUMP_STEPS), startSeconds);
+	const suddenJumps = findSuddenLoudnessJumps(
+		levelsFromSteps(allStepEnergy, stepSamples, JUMP_STEPS),
+		startSeconds
+	);
 
 	const silentChannels: Array<'left' | 'right'> = [];
 	if (leftPeak < SILENT_CHANNEL_PEAK && rightPeak < SILENT_CHANNEL_PEAK) {
@@ -641,7 +744,7 @@ async function measureProjectRange(
 		clippingEvents,
 		suddenJumps,
 		silentChannels,
-		roomBelowVoiceDb: room.belowVoiceDb()
+		roomBelowVoiceDb: roomBelowVoiceDbFromBlocks(allRoomBlocks)
 	};
 }
 

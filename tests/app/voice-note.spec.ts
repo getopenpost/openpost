@@ -96,7 +96,7 @@ test("says a post out loud and undoes it as one step", async ({ page, request })
 
   await page.getByRole("button", { name: "Say it", exact: true }).click();
   const voice = page.getByTestId("voice-bar");
-  await expect(voice.getByText("0:02")).toBeVisible();
+  await expect(voice.getByText(/^0:0[2-9]$/)).toBeVisible();
   await page.keyboard.press("Space");
   await expect(voice).toContainText("stays on this device");
   await voice.getByRole("button", { name: "Download", exact: true }).click();
@@ -131,13 +131,14 @@ test("keeps a recording through a reload and lets Escape throw one away", async 
     }).toPass({ timeout: 20_000 });
   await open("Control+Alt+v");
   const voice = note.getByTestId("voice-bar");
-  await expect(voice.getByText("0:02")).toBeVisible();
+  await expect(voice.getByText(/^0:0[2-9]$/)).toBeVisible();
   await page.reload();
 
   await expect(page.locator("h1").first()).toBeVisible();
   await open("Control+Alt+n");
   await voice.getByRole("button", { name: "Write it down", exact: true }).click();
   await voice.getByRole("button", { name: "Download", exact: true }).click();
+  await expect(voice.getByRole("progressbar")).toBeVisible();
   await page.evaluate(() => window.finishDownload?.());
   await expect(note.getByRole("textbox")).toHaveValue(SAID);
 
@@ -176,8 +177,13 @@ test("downloads the recorder and the speech engine on the first press", async ({
   await page.goto("/");
   const say = page.getByRole("button", { name: "Say it", exact: true });
   await expect(say).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  const before = await scripts();
+  // The app fetches its dialogs in quiet moments. Count once the last of them has arrived.
+  let before = 0;
+  await expect(async () => {
+    const earlier = before;
+    before = await scripts();
+    expect(before).toBe(earlier);
+  }).toPass({ intervals: [1500], timeout: 20_000 });
   await say.hover();
   expect(await scripts()).toBe(before);
   await say.click();

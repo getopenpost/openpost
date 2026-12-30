@@ -1,13 +1,13 @@
 /**
- * Feeds `timeline.check` with cached per-file audio measurements (silences and
- * integrated loudness from OPFS `agent-analysis`) and cheap black start/end
- * frame checks using the existing Mediabunny CanvasSink frame reader.
+ * Feeds `timeline.check` with what is known about each file's sound (silences and integrated
+ * loudness from OPFS `agent-analysis`, or the quiet its transcription found) and with black
+ * start and end frames, read within a time budget.
  *
  * Results are stored keyed by media identity (id, size, content hash / mtime)
  * and clip source range so a trim, slip, replace or project switch never reuses
  * stale black-edge readings.
  */
-import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, CanvasSink, EncodedPacketSink, Input } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { readCachedAudioAnalysis } from '#lib/editor-agent/audio-analysis-jobs.ts';
 import { measureGreyFrameMetrics, readCachedMediaQuickProbe } from '../media/media-quick-probe';
@@ -19,6 +19,8 @@ import { greyLevels } from '../media/source-motion/source-motion';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import { timelineStore } from './stores/timeline-store.svelte';
 import type { SourceRange } from './source-range';
+import { quietRangesFor } from '../transcript/speech-workflow.svelte';
+import { transcriptionService } from '../transcript/transcription-service.svelte';
 import { getItemSourceSpanSeconds } from './utils/media-item-frames';
 import { effectiveMediaTracks } from './utils/track-groups';
 import {
@@ -27,6 +29,7 @@ import {
 	mediaMeasurementFingerprint,
 	resolveLoadedTimelineCheckMeasurements,
 	setStoredTimelineCheckMeasurements,
+	storedClipBlackEdges,
 	type ClipBlackEdges,
 	type TimelineCheckMeasurements
 } from './check-measurements-state';
@@ -40,26 +43,32 @@ export {
 	type TimelineCheckMeasurements
 };
 
-/** Keep black-frame inspection cheap inside `timeline.check`. */
-const MAX_CHEAP_BLACK_EDGE_CLIPS = 12;
-const MAX_CHEAP_FILE_BYTES = 250 * 1024 * 1024;
+/** How long one check reads frames; the next check goes on where this one stopped. */
+const EDGE_READ_BUDGET_MS = 4000;
+/** A cloud file is downloaded whole before a frame can be read; a local one is not. */
+const MAX_CLOUD_FILE_BYTES = 250 * 1024 * 1024;
 const EDGE_FRAME_MAX_EDGE = 48;
 const SOURCE_EDGE_TOLERANCE_SECONDS = 0.15;
 
-/** Cheaply inspect the first and last frame of one video clip using the existing frame reader. */
-async function readClipEdgeBlackness(
+/**
+ * Whether the picture is black at each source time, until `deadline`. The key frame before a
+ * time decodes by itself, so it is looked at first; only near a black one is the exact frame
+ * worth decoding everything in between.
+ */
+async function* readBlackness(
 	media: MediaMetadata,
-	startSeconds: number,
-	endSeconds: number
-): Promise<ClipBlackEdges | null> {
-	if (typeof OffscreenCanvas !== 'function') return null;
-	if (media.fileSize > MAX_CHEAP_FILE_BYTES) return null;
-	let input: Input | null = null;
+	times: readonly number[],
+	deadline: number
+): AsyncGenerator<{ time: number; black: boolean }> {
+	if (typeof OffscreenCanvas !== 'function') return;
+	if (media.storageType === 'cloud' && media.fileSize > MAX_CLOUD_FILE_BYTES) return;
+	const input = new Input({
+		formats: ALL_FORMATS,
+		source: new BlobSource(await resolveMediaBlob(media))
+	});
 	try {
-		const blob = await resolveMediaBlob(media);
-		input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
 		const track = await input.getPrimaryVideoTrack();
-		if (!track) return null;
+		if (!track) return;
 		await ensureProResDecoderForCodec(track.codec);
 		const scale = Math.min(
 			1,
@@ -67,42 +76,44 @@ async function readClipEdgeBlackness(
 		);
 		const width = Math.max(4, Math.round(track.displayWidth * scale));
 		const height = Math.max(4, Math.round(track.displayHeight * scale));
+		const context = new OffscreenCanvas(width, height).getContext('2d', {
+			alpha: false,
+			willReadFrequently: true
+		});
+		if (!context) return;
 		const sink = new CanvasSink(track, { width, height, fit: 'fill', poolSize: 1 });
-		const scratch = new OffscreenCanvas(width, height);
-		const context = scratch.getContext('2d', { alpha: false, willReadFrequently: true });
-		if (!context) {
-			// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
-			(sink as CanvasSink & { dispose?: () => void }).dispose?.();
-			return null;
-		}
-		const checkAt = async (time: number): Promise<boolean | null> => {
-			const decoded = await sink.getCanvas(Math.max(0, time));
+		const packets = new EncodedPacketSink(track);
+		const isBlackAt = async (time: number): Promise<boolean | null> => {
+			const decoded = await sink.getCanvas(time);
 			if (!decoded) return null;
 			context.drawImage(decoded.canvas, 0, 0, width, height);
 			const { data } = context.getImageData(0, 0, width, height);
 			const grey = greyLevels(data, new Uint8Array(width * height));
-			return measureGreyFrameMetrics(grey, width, height, decoded.timestamp).isBlack;
+			return measureGreyFrameMetrics(grey, width, height, time).isBlack;
 		};
-		try {
-			const startBlack = await checkAt(startSeconds);
-			const endBlack =
-				Math.abs(endSeconds - startSeconds) < 0.05 ? startBlack : await checkAt(endSeconds);
-			if (startBlack === null || endBlack === null) return null;
-			return { start: startBlack, end: endBlack };
-		} finally {
-			// SAFETY: mediabunny CanvasSink exposes an optional dispose() in newer builds.
-			(sink as CanvasSink & { dispose?: () => void }).dispose?.();
+		const keyFrames = new Map<number, boolean | null>();
+		for (const time of new Set(times)) {
+			if (performance.now() > deadline) return;
+			// The picture can start a moment into the file.
+			const key =
+				(await packets.getKeyPacket(time, { metadataOnly: true })) ??
+				(await packets.getFirstPacket({ metadataOnly: true }));
+			if (!key) return;
+			if (!keyFrames.has(key.timestamp))
+				keyFrames.set(key.timestamp, await isBlackAt(key.timestamp));
+			const black = keyFrames.get(key.timestamp)
+				? await isBlackAt(Math.max(time, key.timestamp))
+				: false;
+			if (black !== null) yield { time, black };
 		}
-	} catch {
-		return null;
 	} finally {
-		input?.dispose?.();
+		input.dispose();
 	}
 }
 
 /**
- * Load cached audio measurements (silences and loudness) and cheap clip-edge
- * black-frame checks for the current timeline, storing them keyed by media
+ * Load what is known about the sound of each file (silences and loudness) and read clip-edge
+ * pictures for black frames on the current timeline, storing them keyed by media
  * identity and source range for `runLiveTimelineCheck`.
  */
 export async function loadTimelineCheckMeasurements(options?: {
@@ -128,7 +139,8 @@ export async function loadTimelineCheckMeasurements(options?: {
 
 	const sourceSilencesByFingerprint = new Map<string, SourceRange[]>();
 	const sourceLoudnessByFingerprint = new Map<string, number>();
-	const clipBlackEdgesByKey = new Map<string, ClipBlackEdges>();
+	// Edges an earlier check read stay valid: their key names the file and the source range.
+	const clipBlackEdgesByKey = new Map(storedClipBlackEdges());
 
 	// 1. Gather cached silences and loudness for every referenced media asset (zero audio decoding).
 	const mediaIds = new Set<string>();
@@ -166,16 +178,25 @@ export async function loadTimelineCheckMeasurements(options?: {
 					sourceLoudnessByFingerprint.set(fp, cachedProbe.loudnessLufs);
 				}
 			}
+			if (!sourceSilencesByFingerprint.has(fp)) {
+				// Transcribing listened to the whole recording already.
+				await transcriptionService.hydrateSourceTranscript(mediaId).catch(() => null);
+				const quiet = quietRangesFor(mediaId, 'signal');
+				if (quiet) sourceSilencesByFingerprint.set(fp, quiet);
+			}
 		})
 	);
 
-	// 2. Check visible video clips for black start/end frames from cache first, then cheap frame reads.
+	// 2. Check visible video clips for black start/end frames from cache first, then frame reads.
 	const visibleTrackIds = new Set(
 		effectiveMediaTracks(tracks)
 			.filter((track) => track.visible !== false)
 			.map((track) => track.id)
 	);
-	let decodedCount = 0;
+	const unread = new Map<
+		string,
+		{ media: MediaMetadata; clips: Array<{ key: string; first: number; last: number }> }
+	>();
 
 	for (const item of items) {
 		if (item.disabled || item.type !== 'video' || !item.mediaId) continue;
@@ -201,15 +222,32 @@ export async function loadTimelineCheckMeasurements(options?: {
 			continue;
 		}
 
-		// Fall back to the existing frame reader only when cheap.
-		if (decodedCount >= MAX_CHEAP_BLACK_EDGE_CLIPS) continue;
-		if (media.fileSize > MAX_CHEAP_FILE_BYTES) continue;
-		decodedCount++;
-		const firstTime = item.isReversed ? Math.max(span.start, span.end - 1 / fps) : span.start;
-		const lastTime = item.isReversed ? span.start : Math.max(span.start, span.end - 1 / fps);
-		const edgeResult = await readClipEdgeBlackness(media, firstTime, lastTime);
-		if (edgeResult) {
-			clipBlackEdgesByKey.set(edgeKey, edgeResult);
+		const last = Math.max(span.start, span.end - 1 / fps);
+		const wanted = unread.get(media.id) ?? { media, clips: [] };
+		wanted.clips.push({
+			key: edgeKey,
+			first: item.isReversed ? last : span.start,
+			last: item.isReversed ? span.start : last
+		});
+		unread.set(media.id, wanted);
+	}
+
+	const deadline = performance.now() + EDGE_READ_BUDGET_MS;
+	for (const { media, clips } of unread.values()) {
+		if (performance.now() > deadline) break;
+		const blackAt = new Map<number, boolean>();
+		try {
+			const times = clips.flatMap((clip) => [clip.first, clip.last]);
+			for await (const { time, black } of readBlackness(media, times, deadline))
+				blackAt.set(time, black);
+		} catch {
+			// A file that cannot be read is reported as not checked.
+		}
+		for (const clip of clips) {
+			const start = blackAt.get(clip.first);
+			const end = blackAt.get(clip.last);
+			if (start !== undefined && end !== undefined)
+				clipBlackEdgesByKey.set(clip.key, { start, end });
 		}
 	}
 

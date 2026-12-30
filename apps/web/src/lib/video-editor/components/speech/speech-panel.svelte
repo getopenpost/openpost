@@ -47,6 +47,7 @@
 	import {
 		cleanupCuts,
 		cleanupCutSeconds,
+		isSureCut,
 		SPEECH_CUT_KINDS,
 		type SpeechCutKind
 	} from '../../transcript/speech-cleanup-candidates';
@@ -143,11 +144,15 @@
 	const counts = $derived({
 		filler: cleanup?.filler.length ?? 0,
 		pause: cleanup?.pause.length ?? 0,
-		repeat: cleanup?.repeat.length ?? 0
+		repeat: cleanup?.repeat.filter(isSureCut).length ?? 0
 	} satisfies Record<SpeechCutKind, number>);
 	const highlightSeconds = $derived(
 		highlight && cleanup
-			? cleanupCutSeconds(timelineStore.items, timelineStore.fps, cleanupCuts(cleanup[highlight]))
+			? cleanupCutSeconds(
+					timelineStore.items,
+					timelineStore.fps,
+					cleanupCuts(cleanup[highlight].filter(isSureCut))
+				)
 			: 0
 	);
 
@@ -504,7 +509,7 @@
 					{/snippet}
 				</Tip>
 			{/each}
-			{#if counts.filler + counts.pause + counts.repeat > 0}
+			{#if counts.filler + counts.pause + (cleanup?.repeat.length ?? 0) > 0}
 				<div class="flex w-full items-center gap-1 pt-0.5">
 					{#if highlight && counts[highlight] > 0}
 						<Tip

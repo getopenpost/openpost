@@ -103,6 +103,85 @@ function inRange(
 	return word.number >= from && word.number <= to;
 }
 
+/** Words of one take that a reply shows. The numbers name the rest. */
+const TAKE_START_WORDS = 20;
+const TAKE_END_WORDS = 12;
+
+/** A repeat as `speech-cleanup-candidates` finds it. */
+interface Repeat {
+	wordIds: readonly string[];
+	keepWordIds?: readonly string[];
+	sure?: boolean;
+	why?: string;
+}
+
+export interface TakeGroup {
+	/** Timeline seconds of the first take. */
+	at: number;
+	/** `20-24 the words (why)` of each take that goes. */
+	goes: string[];
+	/** The take that stays, written the same way. */
+	stays?: string;
+	/** Whether someone should choose. */
+	doubtful: boolean;
+}
+
+/** Word numbers as an agent writes them back, such as `20-24, 31`. */
+function numberRanges(words: readonly TranscriptSourceWord[]): string {
+	const ranges: Array<[number, number]> = [];
+	for (const { number } of words) {
+		const last = ranges.at(-1);
+		if (last && number === last[1] + 1) last[1] = number;
+		else ranges.push([number, number]);
+	}
+	return ranges.map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`)).join(', ');
+}
+
+function takeText(words: readonly TranscriptSourceWord[], file: string): string {
+	const text = (part: readonly TranscriptSourceWord[]) => part.map((word) => word.text).join(' ');
+	const said =
+		words.length <= TAKE_START_WORDS + TAKE_END_WORDS
+			? text(words)
+			: `${text(words.slice(0, TAKE_START_WORDS))} … ${text(words.slice(-TAKE_END_WORDS))}`;
+	return `${file}${numberRanges(words)} ${said}`;
+}
+
+/** All takes of one sentence side by side, for repeats in the order they are spoken. */
+export function takeGroups(
+	repeats: readonly Repeat[],
+	words: readonly TranscriptSourceWord[],
+	fps: number,
+	nameOf: RecordingName
+): TakeGroup[] {
+	const byId = new Map(words.map((word) => [word.id, word]));
+	const named = severalRecordings(words);
+	const wordsOf = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
+	const groups: Array<{ repeats: Repeat[]; keep: Set<string> }> = [];
+	for (const repeat of repeats) {
+		const keep = repeat.keepWordIds ?? [];
+		const last = groups.at(-1);
+		if (last && keep.some((id) => last.keep.has(id))) {
+			last.repeats.push(repeat);
+			for (const id of keep) last.keep.add(id);
+		} else groups.push({ repeats: [repeat], keep: new Set(keep) });
+	}
+	return groups.flatMap((group) => {
+		const first = wordsOf(group.repeats[0]!.wordIds)[0];
+		if (!first) return [];
+		const file = named ? `${nameOf(first.mediaId)}: ` : '';
+		const stays = words.filter((word) => group.keep.has(word.id));
+		return {
+			at: Math.round((first.timelineStartFrame / fps) * 10) / 10,
+			goes: group.repeats.map(
+				({ wordIds, sure, why }) =>
+					`${takeText(wordsOf(wordIds), file)} (${sure === false ? '' : 'sure, '}${why})`
+			),
+			...(stays.length > 0 && { stays: takeText(stays, file) }),
+			doubtful: group.repeats.some((repeat) => repeat.sure === false)
+		};
+	});
+}
+
 export type NumberedWords =
 	| { ok: true; words: TranscriptSourceWord[] }
 	| { ok: false; message: string };

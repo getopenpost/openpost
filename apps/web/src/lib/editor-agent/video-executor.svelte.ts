@@ -80,6 +80,7 @@ import {
 } from './command-catalog';
 import {
 	startNumberedRequest,
+	MAX_TRANSCRIPT_PAGE_WORDS,
 	TRANSCRIPT_PAGE_WORDS
 } from '#lib/video-editor/transcript/speech-workflow.svelte.ts';
 import { describeReview, reviewSummary } from './review-inspect';
@@ -2055,9 +2056,9 @@ export async function handleVideoAgentRequest(
 			const args = request.arguments;
 			const offset = args.offset === undefined ? 0 : exactInteger(args.offset, 'offset');
 			const full = wantsEverything(args.detail);
-			const most = full ? 500 : TRANSCRIPT_PAGE_WORDS;
-			const limit =
-				args.limit === undefined ? (full ? 200 : most) : exactInteger(args.limit, 'limit');
+			const most = full ? 500 : MAX_TRANSCRIPT_PAGE_WORDS;
+			const usual = full ? 200 : TRANSCRIPT_PAGE_WORDS;
+			const limit = args.limit === undefined ? usual : exactInteger(args.limit, 'limit');
 			if (limit < 1 || limit > most) invalid(`limit must be from 1 to ${most}`);
 			return inspectVideoTranscript({
 				itemId: args.item_id === undefined ? undefined : exactString(args.item_id, 'item_id'),

@@ -15,7 +15,7 @@ import {
 } from '../timeline/utils/media-item-frames';
 import { protectRecordingRanges, selectedRecordingDuration } from './recording-review';
 import { subtractSourceRanges } from './source-transcript-model';
-import { suggestRetakes } from './retake-suggestions';
+import { suggestRetakes, type RetakeSuggestion } from './retake-suggestions';
 import {
 	detectFillerRanges,
 	FILLER_REMOVAL_PRESETS,
@@ -75,6 +75,12 @@ export interface SpeechCleanupCandidate {
 	 * recording that an earlier cut split; `sourceItemId`, `start` and `end` are the first piece.
 	 */
 	parts: readonly CleanupPart[];
+	/** A repeat that needs no second look. The others wait for someone to choose. */
+	sure?: boolean;
+	/** Why a repeat goes. */
+	why?: string;
+	/** Words of the take that stays instead of a repeat. */
+	keepWordIds?: string[];
 	/** How a pause shares out the quiet it keeps, when it reaches an end of its clip. */
 	keptQuiet?: KeptQuiet;
 }
@@ -128,6 +134,7 @@ interface RawRange {
 	text: string;
 	/** Ranges with the same group form one candidate. */
 	group: string;
+	retake?: RetakeSuggestion;
 }
 
 const EPSILON = 1e-3;
@@ -180,6 +187,11 @@ function wordsBySource(
 
 function candidateKind(kind: ReviewKind): SpeechCleanupKind {
 	return kind === 'retake' ? 'repeat' : kind;
+}
+
+/** Whether a candidate can go without a second look: a doubtful repeat and a sound cannot. */
+export function isSureCut(candidate: SpeechCleanupCandidate): boolean {
+	return candidate.kind !== 'sound' && candidate.sure !== false;
 }
 
 /** Every cleanup suggestion for the words in scope, grouped by kind and in timeline order. */
@@ -274,7 +286,8 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 						end,
 						kind: 'retake',
 						text: retake.repeatedText,
-						group: retake.id
+						group: retake.id,
+						retake
 					});
 			}
 	}
@@ -335,9 +348,11 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 		const wordIds =
 			kind === 'pause' || kind === 'sound'
 				? []
-				: ranges.flatMap((range) =>
-						wordsInRange(grouped.get(range.sourceItemId) ?? [], range.start, range.end)
-					);
+				: head.retake
+					? head.retake.wordIds
+					: ranges.flatMap((range) =>
+							wordsInRange(grouped.get(range.sourceItemId) ?? [], range.start, range.end)
+						);
 		const frames = ranges.flatMap((range) => {
 			const item = byId.get(range.sourceItemId)!;
 			return [
@@ -358,6 +373,11 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 			wordIds,
 			timelineFrame: Math.min(...frames),
 			parts: ranges.map(({ sourceItemId, start, end }) => ({ sourceItemId, start, end })),
+			...(head.retake && {
+				sure: head.retake.sure,
+				why: head.retake.why,
+				keepWordIds: head.retake.keepWordIds
+			}),
 			...(span && { keptQuiet: keptQuiet(head, span, byId.get(head.sourceItemId)!, items) })
 		});
 	}

@@ -47,6 +47,7 @@ import {
 	keepCaptionWordsAsTranscript,
 	loadTimelineTranscripts,
 	timelineTranscript,
+	transcriptCuts,
 	transcriptWordsByMedia,
 	type TranscriptSourceWord
 } from './timeline-transcript.svelte';
@@ -63,6 +64,7 @@ import {
 import {
 	transcriptJoins,
 	transcriptLines,
+	takeGroups,
 	wordsByNumber,
 	type NumberedWords,
 	type Renumbering
@@ -464,14 +466,18 @@ export interface SpeechCutResult {
 }
 
 /**
- * Cut every candidate as one undoable edit. Pauses keep `pauseKeepSeconds` of quiet; fillers
- * and repeated starts go entirely.
+ * Cut every candidate, and any words named beside them, as one undoable edit. Pauses keep
+ * `pauseKeepSeconds` of quiet; fillers, repeats and named words go entirely.
  */
 export function applySpeechCleanup(
 	candidates: readonly SpeechCleanupCandidate[],
-	pauseKeepSeconds?: number
+	pauseKeepSeconds?: number,
+	words: readonly TranscriptSourceWord[] = []
 ): SpeechCutResult {
 	const cuts = cleanupCuts(candidates, pauseKeepSeconds);
+	if (words.length > 0)
+		for (const [sourceItemId, ranges] of Object.entries(transcriptCuts(words)))
+			cuts.push(...ranges.map((range) => ({ ...range, sourceItemId, kind: 'retake' as const })));
 	if (cuts.length === 0) return { removedSeconds: 0, removedCount: 0 };
 	const removedSeconds = cleanupCutSeconds(timelineStore.items, timelineStore.fps, cuts);
 	const ranges: Record<string, SourceRange[]> = {};
@@ -731,8 +737,9 @@ export function speechCaptionFile(
 
 // Words by number ----------------------------------------------------------------------------
 
-/** Most words one reply lists. Agents page through longer recordings. */
-export const TRANSCRIPT_PAGE_WORDS = 2_000;
+/** Words one reply lists when nobody says how many, and the most it can. */
+export const TRANSCRIPT_PAGE_WORDS = 1_000;
+export const MAX_TRANSCRIPT_PAGE_WORDS = 2_000;
 
 function recordingName(mediaId: string): string {
 	const media = mediaPool.get(mediaId);
@@ -785,6 +792,20 @@ export function numberedTranscript({
 		),
 		...(offset + limit < words.length && { next_offset: offset + limit })
 	};
+}
+
+/**
+ * Repeats for an agent to choose from: every take of a sentence with its word numbers and the one
+ * that stays. `all` also lists those that need no choice.
+ */
+export function numberedTakes(
+	repeats: readonly SpeechCleanupCandidate[],
+	words: readonly TranscriptSourceWord[],
+	all: boolean
+) {
+	return takeGroups(repeats, words, timelineStore.fps, recordingName).filter(
+		(group) => all || group.doubtful
+	);
 }
 
 /** Corrections of the agent request that is running, which was written before any of them. */

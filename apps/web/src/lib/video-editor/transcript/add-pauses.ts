@@ -1,4 +1,4 @@
-/** Adds pauses to the sequence: finds the gaps between words and commits one undoable edit. */
+/** Makes pauses as long as asked: finds the gaps between words and commits one undoable edit. */
 import { mediaPool } from '../media/pool.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
@@ -8,6 +8,7 @@ import { execute } from '../timeline/commands/command-store.svelte';
 import { insertTime, type AddedPause } from '../timeline/insert-time';
 import type { SourceRange } from '../timeline/source-range';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { heardPause } from './heard-pause';
 import { pausePoint, type PausePoint } from './pause-point';
 import { subtractSourceRanges, type TranscriptSourceWord } from './source-transcript-model';
 import {
@@ -19,13 +20,22 @@ import {
 import { timelineTranscript, transcriptWordsByMedia } from './timeline-transcript.svelte';
 
 export interface PauseChoice {
-	seconds: number;
+	/** How long the pause sounds in the end, with the quiet that is already there. */
+	seconds?: number;
+	/** Or how much longer it gets. */
+	longerBySeconds?: number;
 	/** Number of the word the pause follows. */
 	afterWord?: string;
 	atSeconds?: number;
 }
 
-export interface PlacedPause extends AddedPause {
+export interface PlacedPause extends Partial<AddedPause> {
+	/** Timeline frame of the pause once all of them are added. */
+	frame: number;
+	/** Frames added; 0 where the pause was long enough. */
+	frames: number;
+	/** Frames of quiet people hear in the end. */
+	heard: number;
 	/** The words around it, `… on this | Now the next`. */
 	between?: string;
 }
@@ -57,7 +67,7 @@ export async function addPauses(choices: readonly PauseChoice[]): Promise<AddPau
 				.flatMap((item) => [item.from, item.from + item.durationInFrames])
 		)
 	];
-	const placed = new Map<number, { frames: number; point: PausePoint }>();
+	const places = new Map<number, { point: PausePoint; choices: PauseChoice[] }>();
 	for (const choice of choices) {
 		let at: number | TranscriptSourceWord = (choice.atSeconds ?? 0) * fps;
 		if (choice.afterWord !== undefined) {
@@ -66,10 +76,8 @@ export async function addPauses(choices: readonly PauseChoice[]): Promise<AddPau
 			at = named.words.at(-1)!;
 		}
 		const point = pausePoint({ words, cuts, at, fps });
-		const frames = Math.round(choice.seconds * fps);
-		// Two pauses in one gap are one longer pause.
-		const same = placed.get(point.frame);
-		placed.set(point.frame, { point, frames: frames + (same?.frames ?? 0) });
+		const same = places.get(point.frame);
+		places.set(point.frame, { point, choices: [...(same?.choices ?? []), choice] });
 	}
 
 	const mediaWords = transcriptWordsByMedia();
@@ -86,32 +94,77 @@ export async function addPauses(choices: readonly PauseChoice[]): Promise<AddPau
 		])
 	);
 
-	const added = execute('ADD_PAUSES', () => {
-		const result = insertTime({
-			items: timelineStore.items,
-			tracks: timelineStore.tracks,
-			transitions: transitionsStore.list,
-			markers: timelineStore.markers,
-			compositions: sequenceStore.compositions,
-			fps,
-			pauses: [...placed].map(([frame, { frames }]) => ({ frame, frames })),
-			quiet: (mediaId) => quiet.get(mediaId)
+	const spoken = timelineStore.items.filter((item) => speaking.has(item.id));
+	const wanted = [...places]
+		.toSorted(([left], [right]) => left - right)
+		.map(([frame, { point, choices }]) => {
+			const measured = heardPause({
+				clips: spoken,
+				quiet: (mediaId) => quietRangesFor(mediaId, method),
+				frame,
+				fps
+			});
+			const gap =
+				point.after && point.before
+					? point.before.timelineStartFrame - point.after.timelineEndFrame
+					: 0;
+			// A gap too short to measure is known only from the words.
+			const now = Math.round(measured || Math.max(0, gap));
+			// Two pauses in one gap are one, the longest.
+			const frames = Math.max(
+				0,
+				...choices.map((choice) =>
+					Math.round(
+						choice.longerBySeconds === undefined
+							? (choice.seconds ?? 0) * fps - now
+							: choice.longerBySeconds * fps
+					)
+				)
+			);
+			return { frame, point, frames, heard: now + frames };
 		});
-		if (result.items.every((item) => timelineStore.itemById.get(item.id) === item)) return null;
-		for (const composition of result.compositions) sequenceStore.addComposition(composition);
-		timelineStore._setItems(result.items);
-		timelineStore._setMarkers(result.markers);
-		transitionsStore.setAll(result.transitions);
-		pruneInvalidTransitions();
-		return result.pauses;
-	});
+	const longer = wanted.filter((pause) => pause.frames > 0);
+
+	const added =
+		longer.length === 0
+			? []
+			: execute('ADD_PAUSES', () => {
+					const result = insertTime({
+						items: timelineStore.items,
+						tracks: timelineStore.tracks,
+						transitions: transitionsStore.list,
+						markers: timelineStore.markers,
+						compositions: sequenceStore.compositions,
+						fps,
+						pauses: longer.map(({ frame, frames }) => ({ frame, frames })),
+						quiet: (mediaId) => quiet.get(mediaId)
+					});
+					if (result.items.every((item) => timelineStore.itemById.get(item.id) === item))
+						return null;
+					for (const composition of result.compositions) sequenceStore.addComposition(composition);
+					timelineStore._setItems(result.items);
+					timelineStore._setMarkers(result.markers);
+					transitionsStore.setAll(result.transitions);
+					pruneInvalidTransitions();
+					return result.pauses;
+				});
 	if (!added) return { ok: false, code: 'nothing-changed' };
-	const points = [...placed].toSorted(([left], [right]) => left - right);
+	const done = [...added];
+	let later = 0;
 	return {
 		ok: true,
-		pauses: added.map((pause, index) => {
-			const text = between(words, points[index]![1].point);
-			return { ...pause, ...(text && { between: text }) };
+		pauses: wanted.map(({ frame, point, frames, heard }) => {
+			const text = between(words, point);
+			const pause = frames > 0 ? done.shift() : undefined;
+			const placed = {
+				frame: frame + later,
+				frames,
+				heard,
+				...pause,
+				...(text && { between: text })
+			};
+			later += frames;
+			return placed;
 		})
 	};
 }

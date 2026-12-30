@@ -100,7 +100,12 @@ const segment = z.strictObject({
 	timer: timer.optional(),
 	text: text.optional(),
 	transition: transition.optional().describe('Into this segment'),
-	sound: z.number().min(0).max(1).optional().describe('Own sound of the clip'),
+	sound: z
+		.number()
+		.min(0)
+		.max(1)
+		.optional()
+		.describe('Own sound of the clip; default 1, or 0 when music is given'),
 	fadeIn: z.number().min(0).max(30).optional(),
 	fadeOut: z.number().min(0).max(30).optional()
 });
@@ -342,7 +347,8 @@ function buildSegments(
 			source: { media, inSeconds },
 			seconds: length,
 			look: lookOf(entry),
-			sound: entry.sound ?? defaults.sound ?? 0,
+			// A cut of someone talking is useless without the talking.
+			sound: entry.sound ?? defaults.sound ?? (args.music?.length ? 0 : 1),
 			timer: timerPlan(entry.timer ?? (teaser ? true : defaults.timer), WORK_RING),
 			text: textPlan(entry.text, false),
 			transition: joined,

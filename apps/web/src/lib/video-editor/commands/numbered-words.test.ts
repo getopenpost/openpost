@@ -308,6 +308,23 @@ it('says what is wrong with a diagram on words', async () => {
 	expect(timelineStore.items).toHaveLength(1);
 });
 
+it.each([
+	['pt', true, 'parakeet-tdt-v3'],
+	['ja', true, 'whisper-base'],
+	['pt', false, 'whisper-base']
+])('picks the best speech model for %s, with WebGPU %s', async (language, webgpu, model) => {
+	vi.stubGlobal('navigator', { ...globalThis.navigator, gpu: webgpu ? {} : undefined });
+	const enqueue = vi.spyOn(transcriptionService, 'enqueue').mockResolvedValue({
+		transcript,
+		coverage: null
+	} as never);
+	await edit({ kind: 'speech.transcribe', args: { language } });
+	expect(enqueue.mock.calls.map(([, selection]) => selection.model)).toEqual([model]);
+	await edit({ kind: 'speech.transcribe', args: { language, model: 'whisper-small' } });
+	expect(enqueue.mock.lastCall![1].model).toBe('whisper-small');
+	vi.unstubAllGlobals();
+});
+
 it('reports a leftover of a cut in which nothing is said, but not a short word', () => {
 	const piece = (id: string, from: number, sourceStart: number, frames: number) => ({
 		...timelineStore.items[0]!,

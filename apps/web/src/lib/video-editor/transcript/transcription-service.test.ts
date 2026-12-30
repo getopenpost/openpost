@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { canTranscribeMedia, sourceTranscriptionBlocker } from './transcription-service.svelte';
+import { describe, expect, it, vi } from 'vitest';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import { mediaPool } from '../media/pool.svelte';
+import { createDefaultTracks } from '../project/defaults';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import type { SourceTranscript, SourceTranscriptStorage } from '../workspace-fs/source-transcripts';
+import {
+	canTranscribeMedia,
+	recordingsWorthOnePass,
+	sourceTranscriptionBlocker,
+	TranscriptionService
+} from './transcription-service.svelte';
 
 describe('source transcription eligibility', () => {
 	it('accepts audio and video whose audio facts are unknown or supported', () => {
@@ -29,5 +39,95 @@ describe('source transcription eligibility', () => {
 		expect(sourceTranscriptionBlocker({ mimeType: 'video/webm', audioCodecSupported: false })).toBe(
 			'unsupported_audio'
 		);
+	});
+});
+
+describe('a recording cut into many pieces', () => {
+	const media = {
+		id: 'talk',
+		fileName: 'talk.mp4',
+		mimeType: 'video/mp4',
+		fileSize: 1,
+		duration: 600,
+		tags: []
+	} as unknown as MediaMetadata;
+	const pieces = Array.from({ length: 30 }, (_, index) => ({
+		id: `piece-${index}`,
+		type: 'video' as const,
+		trackId: 'track-video-main',
+		mediaId: 'talk',
+		label: 'Talk',
+		from: index * 300,
+		durationInFrames: 300,
+		sourceFps: 30,
+		sourceStart: index * 600,
+		sourceEnd: index * 600 + 300,
+		sourceDuration: 18_000
+	}));
+
+	it('is worth one pass, unless the pieces are a small part of it', () => {
+		const seconds = (count: number) => Array.from({ length: count }, () => 10);
+		const worth = (count: number, duration: number) =>
+			recordingsWorthOnePass(
+				seconds(count).map((length) => ({ mediaId: 'talk', seconds: length })),
+				() => duration
+			).has('talk');
+		expect(worth(30, 600)).toBe(true);
+		expect(worth(1, 600)).toBe(false);
+		expect(worth(3, 5 * 3600)).toBe(false);
+	});
+
+	it('is read once, and every piece gets its own words', async () => {
+		let stored: SourceTranscript | null = null;
+		const storage: SourceTranscriptStorage = { kind: 'local', root: null };
+		const transcribe = vi.fn(async () =>
+			pieces.map((_, index) => ({
+				text: `word${index}`,
+				startSeconds: index * 20 + 1,
+				endSeconds: index * 20 + 2
+			}))
+		);
+		const service = new TranscriptionService({
+			resolveSource: async () => new Blob(['sound']),
+			transcribe,
+			getSourceTranscript: async () => stored,
+			saveSourceTranscript: async (input) =>
+				(stored = { ...input, mediaId: 'talk' } as unknown as SourceTranscript),
+			deleteSourceTranscript: async () => {},
+			getStorage: () => storage,
+			getCanvas: () => ({ width: 1920, height: 1080 }),
+			// Every word is spoken for a second, and the rest is quiet.
+			detectQuietRanges: async () =>
+				pieces.flatMap((_, index) => [
+					{ start: index * 20, end: index * 20 + 1 },
+					{ start: index * 20 + 2, end: index * 20 + 20 }
+				])
+		});
+		mediaPool.upsert(media, 'ready');
+		timelineStore.setAll({ fps: 30, tracks: createDefaultTracks(), items: pieces });
+		try {
+			const results = await Promise.all(
+				pieces.map((piece) =>
+					service.enqueue(
+						piece.id,
+						{ model: 'parakeet-tdt-v3', quantization: 'hybrid' },
+						{ captions: true, force: true, wholeRecording: true }
+					)
+				)
+			);
+			expect(transcribe).toHaveBeenCalledOnce();
+			expect(results.every((result) => result.coverage?.complete)).toBe(true);
+			expect(transcribe.mock.calls[0]).toMatchObject([
+				{},
+				{ sourceStartSeconds: 0, sourceEndSeconds: 600 }
+			]);
+			expect(
+				results.map((result) => timelineStore.itemById.get(result.subtitleItemId!)?.cues?.[0]?.text)
+			).toEqual(pieces.map((_, index) => `word${index}`));
+		} finally {
+			service.reset();
+			mediaPool.remove('talk');
+			timelineStore.__resetForTesting();
+		}
 	});
 });

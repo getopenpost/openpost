@@ -294,6 +294,8 @@ async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]>
 	const { idToToken, vocabSize, blankIdx } = vocab;
 	const tokens: number[] = [];
 	const timestamps: number[] = [];
+	/** Frames each token lasts, as the model predicts; its end is what a cut after a word relies on. */
+	const durations: number[] = [];
 	let state = zeroState(ort);
 	const frameBuf = new Float32Array(D);
 
@@ -321,6 +323,7 @@ async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]>
 			state = [out.output_states_1!, out.output_states_2!];
 			tokens.push(token);
 			timestamps.push(t);
+			durations.push(Math.max(1, step));
 			emitted++;
 		}
 
@@ -339,7 +342,7 @@ async function transcribeChunk(chunk: PCMChunk): Promise<EngineTranscriptWord[]>
 	for (let i = 0; i < tokens.length; i++) {
 		const piece = idToToken.get(tokens[i]!) ?? '';
 		const start = chunk.timestamp + timestamps[i]! * SEC_PER_FRAME;
-		const end = chunk.timestamp + (timestamps[i]! + 1) * SEC_PER_FRAME;
+		const end = chunk.timestamp + (timestamps[i]! + durations[i]!) * SEC_PER_FRAME;
 		if (piece.startsWith(' ') || current === null) {
 			if (current) words.push(current);
 			current = { text: piece.trim(), start, end };

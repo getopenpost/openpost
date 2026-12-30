@@ -42,7 +42,10 @@ export const SHORTENED_PAUSE_SECONDS = 0.3;
 /** A wordless rest beside a cut goes with its pause up to this length. A syllable is longer. */
 const CLIP_EDGE_SCRAP_SECONDS = 0.1;
 
-/** Word timings drift by less than this, so a longer sound without a word is not a word's tail. */
+/** A transcript can end a word this much too early, so the sound right after one is its own. */
+const WORD_TAIL_SECONDS = 0.35;
+
+/** Word timings drift by less than this, so a longer sound without a word is one of its own. */
 const MIN_SOUND_SECONDS = 0.35;
 
 /** Shortest pause worth suggesting at each sensitivity. */
@@ -375,7 +378,8 @@ function soundsWithoutWords(
 	const heard = subtractSourceRanges([span], quiet);
 	const isLong = (range: SourceRange) => range.end - range.start >= MIN_SOUND_SECONDS;
 	if (words.length === 0) return heard.some(isLong) ? [{ ...span, text: '' }] : [];
-	return subtractSourceRanges(heard, words)
+	const spoken = words.map(({ start, end }) => ({ start, end: end + WORD_TAIL_SECONDS }));
+	return subtractSourceRanges(heard, spoken)
 		.filter(isLong)
 		.map((range) => {
 			const before = words.findLast((word) => word.end <= range.start + EPSILON);

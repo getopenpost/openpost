@@ -549,6 +549,22 @@ it('lists a sound between words that the transcript has no word for, and leaves 
 	]);
 });
 
+it('leaves the end of a word alone when the transcript ends the word too early', () => {
+	// Measured in a Portuguese lecture: "importante" sounds until the next word 0.4 s later, and
+	// "também" for 0.35 s more before a false start that lasts until 3.43 s.
+	talk([
+		['importante', 0.2, 0.52],
+		['também', 0.92, 1.36],
+		['ou', 1.36, 1.6],
+		['também', 1.6, 2.36],
+		['pode', 4, 12]
+	]);
+	const { sound } = cleanupOf([{ start: 3.43, end: 4 }]);
+	expect(sound.map(({ start, end, text }) => [start, end, text])).toEqual([
+		[expect.closeTo(2.71, 1), expect.closeTo(3.43, 1), 'também … pode']
+	]);
+});
+
 it('offers to cut clips that earlier cuts left without any words', async () => {
 	talk([
 		['Olá', 4, 4.5],

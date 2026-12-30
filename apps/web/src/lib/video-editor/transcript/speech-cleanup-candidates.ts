@@ -1,6 +1,6 @@
 /**
- * Cleanup suggestions for the Speech panel, its Review sheet and agents: filler words, pauses
- * and repeated starts. Pure: words come from the timeline transcript and quiet audio from the
+ * Cleanup suggestions for the Speech panel, its Review sheet and agents: filler words, pauses,
+ * repeated starts and sounds the transcript has no words for. Pure: words come from the timeline transcript and quiet audio from the
  * caller, so the chips, the review and `speech.*` commands always agree on what would be cut.
  *
  * Pauses are quiet audio intersected with transcript gaps, never transcript gaps alone, and
@@ -14,24 +14,36 @@ import {
 	sourceSecondsToTimelineFrame
 } from '../timeline/utils/media-item-frames';
 import { protectRecordingRanges, selectedRecordingDuration } from './recording-review';
+import { subtractSourceRanges } from './source-transcript-model';
 import { suggestRetakes } from './retake-suggestions';
 import {
 	detectFillerRanges,
 	FILLER_REMOVAL_PRESETS,
+	fillerSettingsFor,
 	type CleanupSensitivity
 } from './speech-cleanup';
 import { detectPauseCandidates } from './speech-coverage';
 import type { TranscriptSourceWord } from './source-transcript-model';
 
-export type SpeechCleanupKind = 'filler' | 'pause' | 'repeat';
+/** Kinds safe to cut in one step. */
+export type SpeechCutKind = 'filler' | 'pause' | 'repeat';
+/** A `sound` may be a hesitation, a breath or a missed word, so someone always picks it. */
+export type SpeechCleanupKind = SpeechCutKind | 'sound';
 export type { CleanupPauseMethod, CleanupSensitivity } from './speech-cleanup';
-export const SPEECH_CLEANUP_KINDS: readonly SpeechCleanupKind[] = ['filler', 'pause', 'repeat'];
+export const SPEECH_CUT_KINDS = ['filler', 'pause', 'repeat'] as const satisfies SpeechCutKind[];
+export const SPEECH_CLEANUP_KINDS = [
+	...SPEECH_CUT_KINDS,
+	'sound'
+] as const satisfies SpeechCleanupKind[];
 
 /** What "Shorten pauses" leaves between words, in seconds. */
 export const SHORTENED_PAUSE_SECONDS = 0.3;
 
 /** A wordless rest beside a cut goes with its pause up to this length. A syllable is longer. */
 const CLIP_EDGE_SCRAP_SECONDS = 0.1;
+
+/** Word timings drift by less than this, so a longer sound without a word is not a word's tail. */
+const MIN_SOUND_SECONDS = 0.35;
 
 /** Shortest pause worth suggesting at each sensitivity. */
 const MIN_PAUSE_MS = {
@@ -49,7 +61,7 @@ export interface SpeechCleanupCandidate {
 	/** Source-media seconds. */
 	start: number;
 	end: number;
-	/** The filler or repeated words; empty for pauses. */
+	/** The filler or repeated words, or the words around a sound; empty for pauses. */
 	text: string;
 	/** Timeline words the candidate covers, for inline highlighting. */
 	wordIds: string[];
@@ -81,6 +93,7 @@ export interface SpeechCleanupCandidates {
 	filler: SpeechCleanupCandidate[];
 	pause: SpeechCleanupCandidate[];
 	repeat: SpeechCleanupCandidate[];
+	sound: SpeechCleanupCandidate[];
 	/** Clips whose quiet audio is not known yet, so their pauses are still missing. */
 	pausesPending: boolean;
 }
@@ -92,12 +105,16 @@ export interface SpeechCleanupInput {
 	fps: number;
 	/** Timeline transcript words of the clips in scope. */
 	words: readonly TranscriptSourceWord[];
+	/** Clips in scope. Those an earlier cut left without words are only found through this. */
+	clipIds?: readonly string[];
 	/** Quiet source ranges of a media file, or undefined while unknown. */
 	quietRanges: (mediaId: string) => readonly SourceRange[] | undefined;
+	/** Language a media file was transcribed in, or undefined when it was detected. */
+	language?: (mediaId: string) => string | undefined;
 	sensitivity: CleanupSensitivity;
 }
 
-type ReviewKind = 'pause' | 'filler' | 'retake';
+type ReviewKind = 'pause' | 'filler' | 'retake' | 'sound';
 
 interface RawRange {
 	sourceItemId: string;
@@ -167,6 +184,12 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 	const { items, tracks, fps } = input;
 	const byId = new Map(items.map((item) => [item.id, item]));
 	const grouped = wordsBySource(input.words);
+	const transcribed = new Set(input.words.map((word) => word.mediaId));
+	for (const id of input.clipIds ?? []) {
+		const mediaId = byId.get(id)?.mediaId;
+		if (mediaId && transcribed.has(mediaId) && !grouped.has(id)) grouped.set(id, []);
+	}
+	const mediaWords = Map.groupBy(input.words, (word) => word.mediaId);
 	const fillerSettings = FILLER_REMOVAL_PRESETS.find(
 		(preset) => preset.id === input.sensitivity
 	)!.settings;
@@ -175,9 +198,13 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 	let pausesPending = false;
 	for (const [sourceItemId, clipWords] of grouped) {
 		const item = byId.get(sourceItemId);
-		const mediaId = clipWords[0]?.mediaId;
+		const mediaId = clipWords[0]?.mediaId ?? item?.mediaId;
 		if (!item || !mediaId) continue;
-		for (const filler of Object.values(detectFillerRanges(clipWords, fillerSettings)).flat())
+		const fillers = detectFillerRanges(
+			clipWords,
+			fillerSettingsFor(fillerSettings, input.language?.(mediaId), mediaWords.get(mediaId) ?? [])
+		);
+		for (const filler of Object.values(fillers).flat())
 			raw.push({
 				sourceItemId,
 				mediaId,
@@ -193,6 +220,17 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 			pausesPending = true;
 			continue;
 		}
+		const sounds = span ? soundsWithoutWords(span, quiet, clipWords) : [];
+		for (const sound of sounds)
+			raw.push({
+				sourceItemId,
+				mediaId,
+				...sound,
+				kind: 'sound',
+				group: `${sourceItemId}:${sound.start}`
+			});
+		// Without words the sound takes its whole clip with it, quiet edges included.
+		if (clipWords.length === 0 && sounds.length > 0) continue;
 		const { pauses } = detectPauseCandidates({
 			quietRanges: quiet,
 			wordRanges: clipWords,
@@ -238,7 +276,13 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 			}
 	}
 	const protectedRanges = protectRecordingRanges(items, tracks, [...grouped.keys()], fps, raw);
-	const result: SpeechCleanupCandidates = { filler: [], pause: [], repeat: [], pausesPending };
+	const result: SpeechCleanupCandidates = {
+		filler: [],
+		pause: [],
+		repeat: [],
+		sound: [],
+		pausesPending
+	};
 	const groups = new Map<string, RawRange[]>();
 	for (const range of protectedRanges) {
 		if (!byId.has(range.sourceItemId)) continue;
@@ -286,7 +330,7 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 		if (head.kind === 'retake' && ranges.length !== retakeParts.get(head.group)) continue;
 		const kind = candidateKind(head.kind);
 		const wordIds =
-			kind === 'pause'
+			kind === 'pause' || kind === 'sound'
 				? []
 				: ranges.flatMap((range) =>
 						wordsInRange(grouped.get(range.sourceItemId) ?? [], range.start, range.end)
@@ -317,6 +361,27 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 	for (const kind of SPEECH_CLEANUP_KINDS)
 		result[kind].sort((left, right) => left.timelineFrame - right.timelineFrame);
 	return result;
+}
+
+/**
+ * Sound a clip plays that its transcript has no words for: a hesitation, a breath, a noise or a
+ * word the model missed. `text` holds the words on both sides, for whoever decides.
+ */
+function soundsWithoutWords(
+	span: SourceRange,
+	quiet: readonly SourceRange[],
+	words: readonly TranscriptSourceWord[]
+): Array<SourceRange & { text: string }> {
+	const heard = subtractSourceRanges([span], quiet);
+	const isLong = (range: SourceRange) => range.end - range.start >= MIN_SOUND_SECONDS;
+	if (words.length === 0) return heard.some(isLong) ? [{ ...span, text: '' }] : [];
+	return subtractSourceRanges(heard, words)
+		.filter(isLong)
+		.map((range) => {
+			const before = words.findLast((word) => word.end <= range.start + EPSILON);
+			const after = words.find((word) => word.start >= range.end - EPSILON);
+			return { ...range, text: `${before?.text ?? ''} … ${after?.text ?? ''}`.trim() };
+		});
 }
 
 /**
@@ -390,12 +455,7 @@ export function cleanupCuts(
 	pauseKeepSeconds = SHORTENED_PAUSE_SECONDS
 ): CleanupCut[] {
 	return candidates.flatMap((candidate) => {
-		const kind =
-			candidate.kind === 'repeat'
-				? ('retake' as const)
-				: candidate.kind === 'filler'
-					? ('filler' as const)
-					: ('pause' as const);
+		const kind = candidate.kind === 'repeat' ? ('retake' as const) : candidate.kind;
 		if (candidate.kind !== 'pause') return candidate.parts.map((part) => ({ ...part, kind }));
 		const range = cleanupCutRange(candidate, pauseKeepSeconds);
 		return range ? [{ ...range, sourceItemId: candidate.sourceItemId, kind }] : [];

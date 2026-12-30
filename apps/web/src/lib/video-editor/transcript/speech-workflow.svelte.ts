@@ -380,6 +380,7 @@ let speechCleanupCache: {
 	tracks: readonly import('../project/types').TimelineTrack[];
 	fps: number;
 	words: readonly TranscriptSourceWord[];
+	clipIds: readonly string[];
 	sensitivity: CleanupSensitivity;
 	method: CleanupPauseMethod;
 	quietSnapshot: ReadonlyArray<readonly [string, readonly SourceRange[] | undefined]>;
@@ -389,6 +390,7 @@ let speechCleanupCache: {
 /** Cleanup suggestions for timeline words. Reactive over the timeline and quiet audio. */
 export function speechCleanup(
 	words: readonly TranscriptSourceWord[],
+	clipIds: readonly string[],
 	sensitivity: CleanupSensitivity,
 	method: CleanupPauseMethod
 ): SpeechCleanupCandidates {
@@ -404,6 +406,8 @@ export function speechCleanup(
 	if (
 		speechCleanupCache &&
 		speechCleanupCache.words === words &&
+		speechCleanupCache.clipIds.length === clipIds.length &&
+		speechCleanupCache.clipIds.every((id, index) => id === clipIds[index]) &&
 		speechCleanupCache.tracks === tracks &&
 		speechCleanupCache.fps === fps &&
 		speechCleanupCache.sensitivity === sensitivity &&
@@ -422,7 +426,9 @@ export function speechCleanup(
 		tracks,
 		fps,
 		words,
+		clipIds,
 		quietRanges: (mediaId) => quietRangesFor(mediaId, method),
+		language: (mediaId) => transcriptionService.storedTranscript(mediaId)?.language,
 		sensitivity
 	});
 	speechCleanupCache = {
@@ -430,6 +436,7 @@ export function speechCleanup(
 		tracks,
 		fps,
 		words,
+		clipIds: [...clipIds],
 		sensitivity,
 		method,
 		quietSnapshot,

@@ -14,6 +14,8 @@ import { toUserMessage } from '#lib/errors.ts';
 import { editorSettings } from '../settings/editor-settings.svelte';
 import { editorSession } from '../editor.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { transitionsStore } from '../timeline/actions/transitions-store.svelte';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { CAPTION_STYLE_PRESETS } from '../typography/caption-style-presets';
 import { agentTranscriptionModel, TRANSCRIPTION_MODEL_OPTIONS } from '../transcript/engine/models';
 import { CLEANUP_SENSITIVITIES, type CleanupSensitivity } from '../transcript/speech-cleanup';
@@ -60,11 +62,12 @@ import {
 	type SpeechCutResult
 } from '../transcript/speech-workflow.svelte';
 import { PAUSE_PACE } from '../transcript/speech-pauses';
-import type { CutDifference } from '../transcript/cut-differences';
+import type { CheckCutsResult } from '../transcript/check-cuts';
 import { cutFix } from '../transcript/cut-fixes';
 import { loadRecordingLevels, recordingLevels } from '../transcript/recording-levels.svelte';
 import { addPauses } from '../transcript/add-pauses';
 import { formatMediaDuration } from '../media/library-view';
+import { summarizeIds, summarizeRecords } from './reply-summary';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
 
 const scopeShape = {
@@ -192,15 +195,17 @@ function sureTotals(found: SpeechCleanupCandidates, kind: SpeechCutKind) {
 	};
 }
 
+type HeardCuts = Omit<Extract<CheckCutsResult, { ok: true }>, 'ok'>;
+
 /** Differences where the sound is damaged get their repair; the others are set apart. */
-async function withCutFixes<T extends { differences: readonly CutDifference[] }>(checked: T) {
+async function withCutFixes({ differences, ...checked }: HeardCuts) {
 	const { fps } = timelineStore;
 	const clipIds = speechScopeClipIds('timeline');
 	const transcript = timelineTranscript(clipIds);
 	await loadRecordingLevels(transcript.map((word) => word.mediaId));
 	const words = Map.groupBy(transcript, (word) => word.sourceItemId);
 	const clips = clipIds.flatMap((id) => timelineStore.itemById.get(id) ?? []);
-	const judged = checked.differences.map((difference) => ({
+	const judged = differences.map((difference) => ({
 		...difference,
 		fix: cutFix({
 			atSeconds: difference.atSeconds,
@@ -219,8 +224,38 @@ async function withCutFixes<T extends { differences: readonly CutDifference[] }>
 		differences: judged
 			.filter(({ fix }) => fix || !measured)
 			.map(({ fix, ...rest }) => (fix ? { ...rest, fix } : rest)),
-		...(misheard.length > 0 && { likely_misheard: misheard })
+		misheard
 	};
+}
+type CutCheck = Awaited<ReturnType<typeof withCutFixes>>;
+
+let lastCutCheck: { of: readonly unknown[]; found: CutCheck } | null = null;
+
+/** Listening takes about a minute on a long edit, so the next page reuses it until an edit. */
+async function checkedCuts(range: { startSeconds?: number; endSeconds?: number }) {
+	await loadTimelineTranscripts();
+	const of = [
+		editorSession.project?.id,
+		timelineStore.items,
+		timelineStore.tracks,
+		transitionsStore.list,
+		sequenceStore.compositions,
+		timelineTranscript()
+			.map((word) => word.text)
+			.join(' '),
+		range.startSeconds,
+		range.endSeconds
+	];
+	if (lastCutCheck && of.every((value, index) => value === lastCutCheck!.of[index]))
+		return { ok: true as const, found: lastCutCheck.found };
+	// Mixing sound is heavy code that opening the editor should not wait for.
+	const { checkCuts } = await import('../transcript/check-cuts');
+	const result = await checkCuts(range);
+	if (!result.ok) return result;
+	const { cuts, words, differences } = result;
+	const found = await withCutFixes({ cuts, words, differences });
+	lastCutCheck = { of, found };
+	return { ok: true as const, found };
 }
 
 /** `12.3-14.5 | words | id`, one line per filler, pause or sound. */
@@ -272,6 +307,8 @@ const CLEANUP_PAGE = 25;
 
 /** Times named in the notice; agents get the whole list. */
 const CUTS_IN_NOTICE = 5;
+/** Pauses added in one edit that are listed one by one. */
+const MAX_LISTED_PAUSES = 10;
 
 export const speechCommands = [
 	defineEditorCommand({
@@ -375,7 +412,16 @@ export const speechCommands = [
 			if (result.removedCount === 0)
 				return commandFailure('locked', m.video_editor_transcript_cut_unavailable());
 			const cut = cutResult(result);
-			return cut.ok ? { ...cut, joins } : cut;
+			if (!cut.ok) return cut;
+			return {
+				...cut,
+				...summarizeIds(joins, {
+					listKey: 'joins',
+					countKey: 'join_count',
+					sampleKey: 'joins_sample',
+					inspectHint: 'transcript_inspect shows the words around the other cuts.'
+				})
+			};
 		}
 	}),
 	defineEditorCommand({
@@ -499,6 +545,15 @@ export const speechCommands = [
 				);
 			const { fps } = timelineStore;
 			const added = result.pauses.reduce((sum, pause) => sum + pause.frames, 0) / fps;
+			const pauses = result.pauses.map(({ frame, frames, heard, carried, slowed, ...pause }) => ({
+				atSeconds: Math.round((frame / fps) * 100) / 100,
+				seconds: Math.round((heard / fps) * 100) / 100,
+				...(frames === 0 && { unchanged: 'already this long' }),
+				...pause,
+				...(carried?.length && { stayed_up: carried }),
+				...(slowed?.length && { slowed })
+			}));
+			const unchanged = pauses.filter((pause) => pause.unchanged).length;
 			return {
 				ok: true,
 				changed: added > 0,
@@ -507,14 +562,15 @@ export const speechCommands = [
 				notice: m.video_editor_speech_added({ duration: formatSpeechSeconds(added) }),
 				addedSeconds: added,
 				seconds: sequenceSeconds(),
-				pauses: result.pauses.map(({ frame, frames, heard, carried, slowed, ...pause }) => ({
-					atSeconds: Math.round((frame / fps) * 100) / 100,
-					seconds: Math.round((heard / fps) * 100) / 100,
-					...(frames === 0 && { unchanged: 'already this long' }),
-					...pause,
-					...(carried?.length && { stayed_up: carried }),
-					...(slowed?.length && { slowed })
-				}))
+				...summarizeRecords(pauses, {
+					listKey: 'pauses',
+					countKey: 'pause_count',
+					headKey: 'first_pauses',
+					tailKey: 'last_pauses',
+					maxFull: MAX_LISTED_PAUSES,
+					inspectHint: 'transcript_inspect shows the words around the other pauses.'
+				}),
+				...(pauses.length > MAX_LISTED_PAUSES && unchanged > 0 && { unchanged_count: unchanged })
 			};
 		}
 	}),
@@ -655,29 +711,39 @@ export const speechCommands = [
 		label: m.video_editor_speech_check_cuts,
 		scope: 'global',
 		description:
-			'Read-only: listen again to the recording as cut now. differences are words damaged at a cut, in [brackets], each with a ready fix; in likely_misheard the sound is whole.',
+			'Read-only: listen again to the cut. differences are words damaged at a cut, in [brackets], each with a ready fix; in likely_misheard the sound is whole. offset gets the next page.',
 		keywords: ['verify', 'listen', 'clipped words', 'review cuts', 'compare', 'proof'],
 		args: z.object({
 			startSeconds: z.number().nonnegative().optional(),
-			endSeconds: z.number().positive().optional()
+			endSeconds: z.number().positive().optional(),
+			offset: z.number().int().nonnegative().optional(),
+			limit: z.number().int().min(1).max(50).optional()
 		}),
 		enabled: () => needsWords({}),
-		run: async (_ctx, args) => {
-			// Mixing sound is heavy code that opening the editor should not wait for.
-			const { checkCuts } = await import('../transcript/check-cuts');
-			const result = await checkCuts(args);
-			if (!result.ok)
-				return commandFailure(result.code, m.video_editor_speech_reason_no_transcript());
-			const { ok: _ok, ...checked } = result;
-			const found = await withCutFixes(checked);
+		run: async (_ctx, { offset = 0, limit = 10, ...range }) => {
+			const checked = await checkedCuts(range);
+			if (!checked.ok)
+				return commandFailure(checked.code, m.video_editor_speech_reason_no_transcript());
+			const { cuts, words, differences, misheard } = checked.found;
+			const next = offset + limit;
+			const more = Math.max(differences.length, misheard.length) > next;
+			const misheardPage = misheard.slice(offset, next);
 			return {
 				ok: true,
-				...found,
-				tone: found.differences.length > 0 ? ('info' as const) : ('success' as const),
+				cuts,
+				words,
+				...((more || offset > 0) && {
+					difference_count: differences.length,
+					likely_misheard_count: misheard.length
+				}),
+				...(more && { next_offset: next }),
+				differences: differences.slice(offset, next),
+				...(misheardPage.length > 0 && { likely_misheard: misheardPage }),
+				tone: differences.length > 0 ? ('info' as const) : ('success' as const),
 				notice:
-					found.differences.length > 0
+					differences.length > 0
 						? m.video_editor_speech_cuts_differ({
-								times: found.differences
+								times: differences
 									.slice(0, CUTS_IN_NOTICE)
 									.map((difference) => formatMediaDuration(difference.atSeconds))
 									.join(', ')
@@ -690,8 +756,7 @@ export const speechCommands = [
 		id: 'speech.copyText',
 		label: m.video_editor_speech_copy_text,
 		scope: 'global',
-		description:
-			'Read the plain-text transcript for itemIds or scope (default timeline) and return it in text (also copies to clipboard in the UI). Read only; requires transcripts.',
+		description: 'Read-only: the plain transcript of itemIds or scope (default timeline), in text.',
 		keywords: ['get transcript', 'extract text', 'script', 'words', 'export text'],
 		args: z.object(scopeShape),
 		enabled: (_ctx, args) => needsWords(args),

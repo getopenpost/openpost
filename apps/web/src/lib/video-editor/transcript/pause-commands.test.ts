@@ -10,6 +10,10 @@ import { soundLevels } from './sound-levels';
 import { transcriptionService } from './transcription-service.svelte';
 import type { SourceTranscript } from '../workspace-fs/source-transcripts';
 
+const { checkCuts } = vi.hoisted(() => ({ checkCuts: vi.fn() }));
+// Listening needs a speech model; what the command makes of the answer is tested here.
+vi.mock('./check-cuts', () => ({ checkCuts }));
+
 const FPS = 30;
 const ROOM = 0.0006;
 const VOICE = 0.1;
@@ -193,4 +197,68 @@ it.each([5.5, 5.74])('cuts at the dip when the kept word is written until %s s',
 	expect(left!.sourceEnd! / FPS).toBeGreaterThanOrEqual(5.56);
 	expect(left!.sourceEnd! / FPS).toBeLessThan(5.67);
 	expect(right!.sourceStart! / FPS).toBeGreaterThan(6.39);
+});
+
+const longTalk = () =>
+	talk(
+		40,
+		Array.from({ length: 60 }, (_, index) => ({
+			text: `palavra${index + 1}`,
+			at: [0.5 + index * 0.6, 0.9 + index * 0.6] as [number, number]
+		}))
+	);
+
+it('sums up the joins and the pauses of a long edit', async () => {
+	longTalk();
+	const every = (step: number) => Array.from({ length: 15 }, (_, index) => (index + 1) * step - 1);
+	expect(await run('speech.removeWords', { words: every(4).slice(0, 2).join(', ') })).toMatchObject(
+		{
+			joins: [expect.any(String), expect.any(String)]
+		}
+	);
+	const cut = await run('speech.removeWords', { words: every(4).slice(2).join(', ') });
+	expect(cut).toMatchObject({ join_count: 13, inspect: expect.any(String) });
+	expect(cut).toHaveProperty('joins_sample.length', 5);
+	expect(cut).not.toHaveProperty('joins');
+
+	const pauses = every(4).map((word) => ({ afterWord: word - 1, seconds: 1 }));
+	const added = await run('speech.addPauses', { pauses });
+	expect(added).toMatchObject({ changed: true, pause_count: 15, inspect: expect.any(String) });
+	expect(added).not.toHaveProperty('pauses');
+	expect(added).not.toHaveProperty('unchanged_count');
+	expect(JSON.stringify(added).length).toBeLessThan(1_500);
+	expect(await run('speech.addPauses', { pauses })).toMatchObject({
+		changed: false,
+		pause_count: 15,
+		unchanged_count: 15
+	});
+});
+
+it('pages what differs at the cuts, and listens again only after an edit', async () => {
+	longTalk();
+	const heard = Array.from({ length: 23 }, (_, index) => ({
+		atSeconds: index,
+		expected: `[palavra${index}]`,
+		heard: 'palavras'
+	}));
+	checkCuts.mockReset().mockResolvedValue({ ok: true, cuts: 30, words: 60, differences: heard });
+	const seen: unknown[] = [];
+	let offset: number | undefined = 0;
+	while (offset !== undefined) {
+		const page = (await run('speech.checkCuts', { offset })) as unknown as {
+			next_offset?: number;
+			likely_misheard: unknown[];
+			likely_misheard_count: number;
+		};
+		expect(page.likely_misheard_count).toBe(23);
+		expect(page.likely_misheard.length).toBeLessThanOrEqual(10);
+		seen.push(...page.likely_misheard);
+		offset = page.next_offset;
+	}
+	expect(seen).toEqual(heard);
+	expect(checkCuts).toHaveBeenCalledTimes(1);
+
+	await run('speech.removeWords', { words: '5' });
+	await run('speech.checkCuts');
+	expect(checkCuts).toHaveBeenCalledTimes(2);
 });

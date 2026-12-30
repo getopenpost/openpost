@@ -2,14 +2,21 @@ import { isAbortError, throwIfAborted } from '@openpost/editor-shared/abort';
 import { timerToneSample } from '../timers/audio';
 /* oxlint-disable anti-slop/no-conditional-empty-object-spread, anti-slop/require-safety-comment-for-type-assertion */
 import { mixEntryPlaybackRateAtTime, type MixEntry } from '../media/render-plan';
+import { mediaPool } from '../media/pool.svelte';
 import { collectMixEntryDuckWindows, type MixEntryDuckWindow } from './audio-ducking';
+import {
+	AUDIO_KERNEL_BLOCK_FRAMES,
+	AUDIO_KERNEL_LAYOUT,
+	getAudioKernel
+} from './audio-kernel/kernel';
 import {
 	MixSources,
 	samplePosition,
 	type DecodedAudioChunk,
-	type MixSourceReader
+	type MixSourceReader,
+	type SharedInputCache
 } from './mix-sources';
-import { StreamingAudioEq } from './audio-eq';
+import { isAudioEqStageActive, StreamingAudioEq } from './audio-eq';
 import { getAudioEffectTailSeconds, StreamingAudioEffectChain } from './audio-effects';
 import { isNoiseReductionActive, StreamingNoiseReduction } from './audio-noise-reduction';
 import { isMicroSpeed, MicroSpeed, needsTimeStretch } from './micro-speed';
@@ -25,9 +32,10 @@ import { RoomMeter } from './room-meter';
 import { AbsolutePhaseResampler, downmixToOutputChannels } from './sample-rate-converter';
 import { transitionGainAtProgress } from './transition-crossfade';
 import { joinVoiceCuts } from './voice-cuts';
-import { listeningMoments, voiceProfileOf } from './voice-profile';
+import { listeningMoments, seedVoiceProfile, voiceProfileOf } from './voice-profile';
 import {
 	VOICE_LOOKAHEAD_SECONDS,
+	VOICE_WARMUP_SECONDS,
 	VoiceStage,
 	voiceStageStart,
 	type VoiceProfile
@@ -41,6 +49,137 @@ const MIX_WINDOW_SAMPLES = MIX_WINDOW_SECONDS * MIX_SAMPLE_RATE;
 const SOURCE_WINDOW_SECONDS = 5;
 const SOURCE_GUARD_SECONDS = 0;
 const ACTIVE_EPSILON = 0.0001;
+
+/** Exact integer sample alignment (40 ms) across all standard rates (8 kHz .. 96 kHz). */
+const RESAMPLE_ALIGN_SAMPLES = 1920;
+/** Stateful clips starting within this many seconds of a range border run from their true start. */
+const MAX_EXACT_PREROLL_SAMPLES = 20 * MIX_SAMPLE_RATE;
+/** Bounded warmup for uncut stateful clips longer than 20 s crossing a range border. */
+const STATEFUL_WARMUP_SAMPLES = 4 * MIX_SAMPLE_RATE;
+const VOICE_STAGE_WARMUP_SAMPLES = 2 * MIX_SAMPLE_RATE;
+const NR_WARMUP_SAMPLES = 10 * MIX_SAMPLE_RATE;
+
+const MAX_CLIP_LOUDNESS_CACHE = 10_000;
+const clipLoudnessCache = new Map<string, number>();
+const enhancedVoiceCache = new Map<string, EnhancedVoiceMeasure>();
+const handleIdentity = new WeakMap<object, number>();
+let nextHandleId = 1;
+
+function fileHandleToken(handle?: FileSystemFileHandle): string {
+	if (!handle) return '';
+	let id = handleIdentity.get(handle);
+	if (id === undefined) {
+		id = nextHandleId++;
+		handleIdentity.set(handle, id);
+	}
+	return String(id);
+}
+
+/** Stable fingerprint of a media item's audio source content for cache invalidation. */
+export function mediaFingerprint(mediaId: string): string {
+	const media = mediaPool.get(mediaId);
+	if (!media) return `missing:${mediaId}`;
+	return `${media.id}|${media.storageType}|${media.fileName}|${media.fileSize}|${media.duration}|${media.mimeType}|${media.audioCodec ?? ''}|${media.contentHash ?? ''}|${media.fileLastModified ?? ''}|${media.fileRefreshedAt ?? ''}|${media.remoteUrl ?? ''}|${media.offlineUrl ?? ''}|${fileHandleToken(media.fileHandle)}`;
+}
+
+/** Content key for a clip's pre-normalization loudness measurement. */
+export function clipLoudnessCacheKey(entry: MixEntry): string {
+	if (entry.voice) {
+		// Enhanced voice v2 measures the recording once on fixed listening moments for all its clips.
+		return JSON.stringify({
+			k: 'voice-v2',
+			m: entry.tone ? null : mediaFingerprint(entry.mediaId),
+			s: entry.audioStreamIndex ?? null,
+			v: entry.voice,
+			eq: entry.audioEqStages,
+			fx: entry.audioEffects,
+			nr: entry.noiseReduction ?? null,
+			lt: entry.loudness?.targetLufs ?? LOUDNESS_TARGET_LUFS,
+			lc: entry.loudness?.ceilingDb ?? null
+		});
+	}
+	return JSON.stringify({
+		m: entry.tone ? null : mediaFingerprint(entry.mediaId),
+		s: entry.audioStreamIndex ?? null,
+		t: entry.tone ?? null,
+		o: entry.sourceOffsetSeconds,
+		d: entry.durationSeconds,
+		r: entry.playbackRate,
+		rc: entry.playbackRateCurve ?? null,
+		ws: entry.sourceWindowStartSeconds ?? null,
+		we: entry.sourceWindowEndSeconds ?? null,
+		p: entry.pitchShiftSemitones,
+		rev: entry.reversed,
+		eq: entry.audioEqStages,
+		fx: entry.audioEffects,
+		nr: entry.noiseReduction ?? null
+	});
+}
+
+export function getCachedClipLoudness(key: string): number | undefined {
+	const value = clipLoudnessCache.get(key);
+	if (value === undefined) return undefined;
+	clipLoudnessCache.delete(key);
+	clipLoudnessCache.set(key, value);
+	return value;
+}
+
+export function setCachedClipLoudness(key: string, lufs: number): void {
+	if (clipLoudnessCache.has(key)) clipLoudnessCache.delete(key);
+	else if (clipLoudnessCache.size >= MAX_CLIP_LOUDNESS_CACHE) {
+		const oldest = clipLoudnessCache.keys().next().value;
+		if (oldest !== undefined) clipLoudnessCache.delete(oldest);
+	}
+	clipLoudnessCache.set(key, lufs);
+}
+
+export function clearClipLoudnessCache(): void {
+	clipLoudnessCache.clear();
+	enhancedVoiceCache.clear();
+}
+
+/** Scan stereo peak magnitudes with WASM SIMD when available. */
+export function scanStereoPeaks(
+	left: Float32Array,
+	right: Float32Array
+): { leftPeak: number; rightPeak: number } {
+	const frames = Math.min(left.length, right.length);
+	if (frames === 0) return { leftPeak: 0, rightPeak: 0 };
+	const rt = getAudioKernel();
+	if (rt) {
+		const inLIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L >> 2;
+		const inRIdx = AUDIO_KERNEL_LAYOUT.SCRATCH_IN_R >> 2;
+		const outPtr = AUDIO_KERNEL_LAYOUT.SCRATCH_STATE;
+		const outIdx = outPtr >> 3;
+		let leftPeak = 0;
+		let rightPeak = 0;
+		for (let offset = 0; offset < frames; offset += AUDIO_KERNEL_BLOCK_FRAMES) {
+			const count = Math.min(AUDIO_KERNEL_BLOCK_FRAMES, frames - offset);
+			rt.f32.set(left.subarray(offset, offset + count), inLIdx);
+			rt.f32.set(right.subarray(offset, offset + count), inRIdx);
+			rt.exports.scanMixStereo(
+				AUDIO_KERNEL_LAYOUT.SCRATCH_IN_L,
+				AUDIO_KERNEL_LAYOUT.SCRATCH_IN_R,
+				count,
+				outPtr
+			);
+			const lp = rt.f64[outIdx]!;
+			const rp = rt.f64[outIdx + 1]!;
+			if (lp > leftPeak) leftPeak = lp;
+			if (rp > rightPeak) rightPeak = rp;
+		}
+		return { leftPeak, rightPeak };
+	}
+	let leftPeak = 0;
+	let rightPeak = 0;
+	for (let i = 0; i < frames; i++) {
+		const lv = Math.abs(left[i]!);
+		const rv = Math.abs(right[i]!);
+		if (lv > leftPeak) leftPeak = lv;
+		if (rv > rightPeak) rightPeak = rv;
+	}
+	return { leftPeak, rightPeak };
+}
 
 class CompiledTargetDuck {
 	private readonly sorted: MixEntryDuckWindow[];
@@ -378,16 +517,265 @@ class RecordingLevels {
 	}
 
 	private async measure(recording: string): Promise<number> {
-		const pieces: LoudnessPiece[] = [];
+		const matching: MixEntry[] = [];
 		for (const entry of this.entries) {
+			if (entry.loudness?.recording === recording) matching.push(entry);
+		}
+		// Enhanced voice v2 shares one recording measurement across all its clips.
+		const firstVoice = matching.find((entry) => entry.voice !== undefined);
+		if (firstVoice) {
+			if (firstVoice.loudness?.measuredLufs !== undefined) {
+				return firstVoice.loudness.measuredLufs;
+			}
+			const key = clipLoudnessCacheKey(firstVoice);
+			const cached = getCachedClipLoudness(key);
+			if (cached !== undefined) return cached;
+			const lufs = await integratedLoudness(firstVoice, this.sources, this.signal);
+			setCachedClipLoudness(key, lufs);
+			return lufs;
+		}
+		const values = new Array<number>(matching.length);
+		const uncached: Array<{ index: number; entry: MixEntry; key: string }> = [];
+		for (let i = 0; i < matching.length; i++) {
+			const entry = matching[i]!;
+			if (entry.loudness?.measuredLufs !== undefined) {
+				values[i] = entry.loudness.measuredLufs;
+				continue;
+			}
+			const key = clipLoudnessCacheKey(entry);
+			const cached = getCachedClipLoudness(key);
+			if (cached !== undefined) {
+				values[i] = cached;
+				continue;
+			}
+			uncached.push({ index: i, entry, key });
+		}
+		uncached.sort(compareEntriesBySourceOrder);
+		const measuredByKey = new Map<string, number>();
+		for (const item of uncached) {
+			const existing = measuredByKey.get(item.key);
+			if (existing !== undefined) {
+				values[item.index] = existing;
+				continue;
+			}
+			const lufs = await integratedLoudness(item.entry, this.sources, this.signal);
+			setCachedClipLoudness(item.key, lufs);
+			measuredByKey.set(item.key, lufs);
+			values[item.index] = lufs;
+		}
+		const pieces: LoudnessPiece[] = matching.map((entry, index) => ({
+			lufs: values[index]!,
+			seconds: entry.durationSeconds
+		}));
+		return combinedLoudness(pieces);
+	}
+}
+
+function compareEntriesBySourceOrder(a: { entry: MixEntry }, b: { entry: MixEntry }): number {
+	if (a.entry.mediaId !== b.entry.mediaId) return a.entry.mediaId < b.entry.mediaId ? -1 : 1;
+	const sa = a.entry.audioStreamIndex ?? -1;
+	const sb = b.entry.audioStreamIndex ?? -1;
+	if (sa !== sb) return sa - sb;
+	return entrySourceStartHint(a.entry) - entrySourceStartHint(b.entry);
+}
+
+function entrySourceStartHint(entry: MixEntry): number {
+	let start: number;
+	if ((entry.playbackRateCurve?.length ?? 0) > 0) {
+		start = Math.max(
+			0,
+			(entry.sourceWindowStartSeconds ?? 0) - (entry.reversed ? SOURCE_GUARD_SECONDS : 0)
+		);
+	} else if (entry.reversed) {
+		start = Math.max(
+			0,
+			entry.sourceOffsetSeconds -
+				(entry.durationSeconds * entry.playbackRate + SOURCE_GUARD_SECONDS)
+		);
+	} else {
+		start = Math.max(0, entry.sourceOffsetSeconds);
+	}
+	return entry.voice && !entry.reversed ? Math.max(0, start - VOICE_WARMUP_SECONDS) : start;
+}
+
+export interface SerializedVoiceProfile {
+	mediaId: string;
+	audioStreamIndex?: number;
+	profile: VoiceProfile | null;
+}
+
+/** Seed pre-computed voice profiles into this thread (e.g. inside a worker). */
+export function seedSerializedVoiceProfiles(
+	profiles: readonly SerializedVoiceProfile[] | undefined
+): void {
+	if (!profiles) return;
+	for (const item of profiles) {
+		seedVoiceProfile(item.mediaId, item.audioStreamIndex, item.profile);
+	}
+}
+
+/**
+ * Resolve every enhanced-voice recording profile once and apply `joinVoiceCuts` (cut crossfades
+ * and room fill in short gaps) before splitting a timeline across stretches or export ranges.
+ */
+export async function prepareVoiceMix(
+	plannedEntries: readonly MixEntry[],
+	signal?: AbortSignal,
+	sharedInputs?: SharedInputCache
+): Promise<{ entries: MixEntry[]; voiceProfiles: SerializedVoiceProfile[] }> {
+	throwIfAborted(signal, 'Export cancelled.');
+	const uniqueVoiceSources = new Map<string, { mediaId: string; audioStreamIndex?: number }>();
+	for (const entry of plannedEntries) {
+		if (!entry.voice || entry.tone) continue;
+		const key = `${entry.mediaId}\u0000${entry.audioStreamIndex ?? ''}`;
+		if (!uniqueVoiceSources.has(key)) {
+			uniqueVoiceSources.set(key, {
+				mediaId: entry.mediaId,
+				audioStreamIndex: entry.audioStreamIndex
+			});
+		}
+	}
+	if (uniqueVoiceSources.size === 0) {
+		return { entries: [...plannedEntries], voiceProfiles: [] };
+	}
+
+	const sources = new MixSources(
+		sharedInputs ? { sharedInputs, fingerprintOf: mediaFingerprint } : undefined
+	);
+	const profileByKey = new Map<string, VoiceProfile | null>();
+	try {
+		for (const [key, src] of uniqueVoiceSources) {
+			throwIfAborted(signal, 'Export cancelled.');
+			const profile = await voiceProfileOf(src.mediaId, src.audioStreamIndex, () =>
+				sources.open(src.mediaId, src.audioStreamIndex, signal)
+			);
+			profileByKey.set(key, profile ?? null);
+		}
+		const joined = await joinVoiceCuts(plannedEntries, async (entry) => {
+			const key = `${entry.mediaId}\u0000${entry.audioStreamIndex ?? ''}`;
+			return profileByKey.get(key) ?? undefined;
+		});
+		const voiceProfiles: SerializedVoiceProfile[] = [];
+		for (const [key, src] of uniqueVoiceSources) {
+			voiceProfiles.push({
+				mediaId: src.mediaId,
+				audioStreamIndex: src.audioStreamIndex,
+				profile: profileByKey.get(key) ?? null
+			});
+		}
+		return { entries: joined, voiceProfiles };
+	} finally {
+		await sources.dispose();
+	}
+}
+
+/**
+ * Collect unique entries whose pre-normalization loudness is still unknown (no `recordingLufs`,
+ * no `measuredLufs`, and not in the in-memory LRU cache), sorted in source order for sequential decoding.
+ */
+export function collectUnmeasuredLoudnessEntries(
+	entries: readonly MixEntry[]
+): Array<{ key: string; entry: MixEntry }> {
+	const seen = new Set<string>();
+	const unmeasured: Array<{ key: string; entry: MixEntry }> = [];
+	for (const entry of entries) {
+		const loudness = entry.loudness;
+		if (!loudness || loudness.recordingLufs !== undefined || loudness.measuredLufs !== undefined) {
+			continue;
+		}
+		const key = clipLoudnessCacheKey(entry);
+		if (getCachedClipLoudness(key) !== undefined || seen.has(key)) continue;
+		seen.add(key);
+		unmeasured.push({ key, entry });
+	}
+	unmeasured.sort(compareEntriesBySourceOrder);
+	return unmeasured;
+}
+
+/**
+ * Stamp `recordingLufs` onto every entry whose loudness recording now has all pieces known
+ * (from stored `measuredLufs`, `clipLoudnessCache`, or `measuredByKey`).
+ */
+export function applyResolvedRecordingLevels(
+	entries: readonly MixEntry[],
+	measuredByKey?: ReadonlyMap<string, number>
+): MixEntry[] {
+	if (measuredByKey) {
+		for (const [key, lufs] of measuredByKey) setCachedClipLoudness(key, lufs);
+	}
+	const unresolvedRecordings = new Set<string>();
+	for (const entry of entries) {
+		if (entry.loudness && entry.loudness.recordingLufs === undefined) {
+			unresolvedRecordings.add(entry.loudness.recording);
+		}
+	}
+	if (unresolvedRecordings.size === 0) return [...entries];
+
+	const recordingLevels = new Map<string, number>();
+	for (const recording of unresolvedRecordings) {
+		const pieces: LoudnessPiece[] = [];
+		let complete = true;
+		let voiceLevel: number | undefined;
+		for (const entry of entries) {
 			if (entry.loudness?.recording !== recording) continue;
-			const lufs =
-				entry.loudness.measuredLufs ?? (await integratedLoudness(entry, this.sources, this.signal));
-			// Every clip of an enhanced voice has the same one.
-			if (entry.voice) return lufs;
+			let lufs = entry.loudness.measuredLufs;
+			if (lufs === undefined) {
+				const key = clipLoudnessCacheKey(entry);
+				lufs = measuredByKey?.get(key) ?? getCachedClipLoudness(key);
+			}
+			if (lufs === undefined) {
+				complete = false;
+				break;
+			}
+			if (entry.voice) {
+				voiceLevel = lufs;
+				break;
+			}
 			pieces.push({ lufs, seconds: entry.durationSeconds });
 		}
-		return combinedLoudness(pieces);
+		if (voiceLevel !== undefined) recordingLevels.set(recording, voiceLevel);
+		else if (complete) recordingLevels.set(recording, combinedLoudness(pieces));
+	}
+	if (recordingLevels.size === 0) return [...entries];
+
+	return entries.map((entry) => {
+		if (!entry.loudness || entry.loudness.recordingLufs !== undefined) return entry;
+		const recordingLufs = recordingLevels.get(entry.loudness.recording);
+		if (recordingLufs === undefined) return entry;
+		return {
+			...entry,
+			loudness: {
+				...entry.loudness,
+				recordingLufs
+			}
+		};
+	});
+}
+
+/**
+ * Measure a batch of entries in one shared `MixSources` pool (sorted in source order so
+ * consecutive cuts from the same file reuse one open decoder).
+ */
+export async function measureMixEntriesLoudnessBatch(
+	items: ReadonlyArray<{ key: string; entry: MixEntry }>,
+	signal?: AbortSignal,
+	sharedInputs?: SharedInputCache
+): Promise<Array<{ key: string; lufs: number }>> {
+	if (items.length === 0) return [];
+	const ordered = [...items].sort(compareEntriesBySourceOrder);
+	const sources = new MixSources(
+		sharedInputs ? { sharedInputs, fingerprintOf: mediaFingerprint } : undefined
+	);
+	try {
+		const results: Array<{ key: string; lufs: number }> = [];
+		for (const item of ordered) {
+			throwIfAborted(signal, 'Export cancelled.');
+			const lufs = await integratedLoudness(item.entry, sources, signal);
+			results.push({ key: item.key, lufs });
+		}
+		return results;
+	} finally {
+		await sources.dispose();
 	}
 }
 
@@ -399,9 +787,14 @@ export async function measureMixEntryLoudness(
 	entry: MixEntry,
 	signal?: AbortSignal
 ): Promise<number> {
+	const key = clipLoudnessCacheKey(entry);
+	const cached = getCachedClipLoudness(key);
+	if (cached !== undefined) return cached;
 	const sources = new MixSources();
 	try {
-		return await integratedLoudness(entry, sources, signal);
+		const lufs = await integratedLoudness(entry, sources, signal);
+		setCachedClipLoudness(key, lufs);
+		return lufs;
 	} finally {
 		await sources.dispose();
 	}
@@ -420,9 +813,15 @@ export async function measureEnhancedVoice(
 	entry: MixEntry,
 	signal?: AbortSignal
 ): Promise<EnhancedVoiceMeasure> {
+	const key = clipLoudnessCacheKey(entry);
+	const cached = enhancedVoiceCache.get(key);
+	if (cached) return cached;
 	const sources = new MixSources();
 	try {
-		return await enhancedVoice(entry, sources, signal);
+		const measured = await enhancedVoice(entry, sources, signal);
+		enhancedVoiceCache.set(key, measured);
+		setCachedClipLoudness(key, measured.lufs);
+		return measured;
 	} finally {
 		await sources.dispose();
 	}
@@ -433,8 +832,15 @@ async function integratedLoudness(
 	sources: MixSources,
 	signal?: AbortSignal
 ): Promise<number> {
-	if (entry.voice) return (await enhancedVoice(entry, sources, signal)).lufs;
-	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS);
+	if (entry.voice) {
+		const key = clipLoudnessCacheKey(entry);
+		const cached = enhancedVoiceCache.get(key);
+		if (cached) return cached.lufs;
+		const measured = await enhancedVoice(entry, sources, signal);
+		enhancedVoiceCache.set(key, measured);
+		return measured.lufs;
+	}
+	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS, { truePeak: false });
 	for await (const chunk of streamEntryChain({ ...entry, loudness: undefined }, sources, signal)) {
 		meter.push(chunk);
 	}
@@ -464,28 +870,30 @@ async function enhancedVoice(
 	const profile = await voiceProfile(entry, sources, signal);
 	const room = new RoomMeter(MIX_SAMPLE_RATE);
 	const reader = await sources.open(entry.mediaId, entry.audioStreamIndex, signal);
+	let duration: number;
+	try {
+		duration = await reader.duration();
+	} finally {
+		await sources.release(reader);
+	}
 	const chunks: Float32Array[][] = [];
 	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS, { truePeak: false });
-	try {
-		for (const { start, end } of listeningMoments(await reader.duration())) {
-			const moment: MixEntry = {
-				...entry,
-				loudness: undefined,
-				whenSeconds: 0,
-				sourceOffsetSeconds: start,
-				durationSeconds: end - start,
-				playbackRate: 1,
-				playbackRateCurve: undefined,
-				reversed: false
-			};
-			for await (const chunk of streamEntryChain(moment, sources, signal)) {
-				chunks.push(chunk);
-				meter.push(chunk);
-				room.push(chunk);
-			}
+	for (const { start, end } of listeningMoments(duration)) {
+		const moment: MixEntry = {
+			...entry,
+			loudness: undefined,
+			whenSeconds: 0,
+			sourceOffsetSeconds: start,
+			durationSeconds: end - start,
+			playbackRate: 1,
+			playbackRateCurve: undefined,
+			reversed: false
+		};
+		for await (const chunk of streamEntryChain(moment, sources, signal)) {
+			chunks.push(chunk);
+			meter.push(chunk);
+			room.push(chunk);
 		}
-	} finally {
-		await reader.close();
 	}
 	const lufs = meter.integratedLoudness();
 	const target = entry.loudness?.targetLufs ?? LOUDNESS_TARGET_LUFS;
@@ -514,12 +922,24 @@ async function* streamEntryChain(
 ): AsyncGenerator<Float32Array[]> {
 	const reader = entry.tone
 		? null
-		: await sources.open(entry.mediaId, entry.audioStreamIndex, signal);
+		: await sources.open(
+				entry.mediaId,
+				entry.audioStreamIndex,
+				signal,
+				entry.reversed ? undefined : entrySourceStartHint(entry)
+			);
+	let failed = false;
 	try {
 		const profile = entry.voice && reader ? await voiceProfile(entry, sources, signal) : undefined;
 		yield* processEntrySource(entry, reader, profile, signal, diagnostics);
+	} catch (error) {
+		failed = true;
+		throw error;
 	} finally {
-		await reader?.close();
+		if (reader) {
+			if (failed) await reader.close();
+			else await sources.release(reader);
+		}
 	}
 }
 
@@ -590,7 +1010,8 @@ async function* processEntrySource(
 				for (let i = 0; i < samples.length; i++)
 					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.tone!);
 				decoded = { channels: [samples], sampleRate: MIX_SAMPLE_RATE };
-			} else decoded = await reader.read(chunkStart, chunkEnd, entry.reversed ? chunkEnd : readEnd);
+			} else
+				decoded = await reader.read(chunkStart, chunkEnd, entry.reversed ? chunkEnd : undefined);
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			throw new Error('A timeline clip could not be decoded.', {
@@ -788,11 +1209,282 @@ class EntryAudioReader {
 }
 
 interface PreparedEntry {
+	originalIndex: number;
 	entry: MixEntry;
+	streamEntry: MixEntry;
+	sourceKey: string;
 	startSample: number;
+	streamStartSample: number;
 	endSample: number;
 	automation: EntryAutomation;
+	duck: CompiledTargetDuck;
 	reader: EntryAudioReader | null;
+}
+
+export interface MixRangeOptions {
+	/** Shared source pool (caller owns disposal when provided). */
+	sources?: MixSources;
+	/** Total timeline samples to clamp entry end bounds against (defaults to `rangeEndSample`). */
+	totalSamples?: number;
+	/** Output window size in samples (defaults to 5 s = 240,000 samples). */
+	windowSamples?: number;
+	/** True when `joinVoiceCuts` has already been applied to `plannedEntries`. */
+	cutsAlreadyJoined?: boolean;
+}
+
+export interface MixAudioWindow {
+	samples: Float32Array[];
+	sampleRate: number;
+	channels: number;
+	leftPeak: number;
+	rightPeak: number;
+	maxRawPeak: number;
+}
+
+function isEntryStateless(entry: MixEntry): boolean {
+	return (
+		!entry.voice &&
+		!entry.loudness &&
+		!isNoiseReductionActive(entry.noiseReduction) &&
+		!entry.audioEqStages.some(isAudioEqStageActive) &&
+		entry.audioEffects.length === 0
+	);
+}
+
+function canFastStartEntry(entry: MixEntry): boolean {
+	return (
+		!entry.reversed &&
+		!(entry.playbackRateCurve?.length ?? 0) &&
+		!needsTimeStretch(entry.playbackRate) &&
+		!isMicroSpeed(entry.playbackRate) &&
+		Math.abs(entry.pitchShiftSemitones) <= ACTIVE_EPSILON &&
+		Math.abs(entry.playbackRate - 1) <= ACTIVE_EPSILON
+	);
+}
+
+function buildStreamEntryForRange(
+	entry: MixEntry,
+	entryStartSample: number,
+	origTargetFrames: number,
+	rangeStartSample: number
+): { streamEntry: MixEntry; streamStartSample: number } {
+	const skipSamples = rangeStartSample - entryStartSample;
+	if (skipSamples <= 0 || !canFastStartEntry(entry)) {
+		return { streamEntry: entry, streamStartSample: entryStartSample };
+	}
+	let alignedSkip = 0;
+	if (isEntryStateless(entry)) {
+		if (skipSamples > RESAMPLE_ALIGN_SAMPLES * 2) {
+			alignedSkip =
+				Math.floor(
+					Math.max(0, Math.min(skipSamples, origTargetFrames) - RESAMPLE_ALIGN_SAMPLES) /
+						RESAMPLE_ALIGN_SAMPLES
+				) * RESAMPLE_ALIGN_SAMPLES;
+		}
+	} else if (skipSamples > MAX_EXACT_PREROLL_SAMPLES) {
+		const warmup = isNoiseReductionActive(entry.noiseReduction)
+			? NR_WARMUP_SAMPLES
+			: entry.voice
+				? VOICE_STAGE_WARMUP_SAMPLES
+				: STATEFUL_WARMUP_SAMPLES;
+		alignedSkip =
+			Math.floor(
+				Math.max(0, Math.min(skipSamples, origTargetFrames) - warmup) / RESAMPLE_ALIGN_SAMPLES
+			) * RESAMPLE_ALIGN_SAMPLES;
+	}
+	if (alignedSkip <= 0) {
+		return { streamEntry: entry, streamStartSample: entryStartSample };
+	}
+	const shiftedEntry: MixEntry = {
+		...entry,
+		sourceOffsetSeconds: entry.sourceOffsetSeconds + alignedSkip / MIX_SAMPLE_RATE,
+		durationSeconds: Math.max(0, origTargetFrames - alignedSkip) / MIX_SAMPLE_RATE
+	};
+	return {
+		streamEntry: shiftedEntry,
+		streamStartSample: entryStartSample + alignedSkip
+	};
+}
+
+/**
+ * Mixes `[rangeStartSample, rangeEndSample)` of the timeline into bounded windows with exact
+ * sample alignment and stateful continuity for clips crossing `rangeStartSample`.
+ */
+export async function* mixAudioSampleRange(
+	plannedEntries: MixEntry[],
+	rangeStartSample: number,
+	rangeEndSample: number,
+	signal?: AbortSignal,
+	diagnostics?: AudioMixDiagnostics,
+	options?: MixRangeOptions
+): AsyncGenerator<MixAudioWindow> {
+	throwIfAborted(signal, 'Export cancelled.');
+	const startBound = Math.max(0, Math.floor(rangeStartSample));
+	const endBound = Math.max(startBound, Math.floor(rangeEndSample));
+	if (endBound <= startBound) return;
+	const clampTotal = Math.max(endBound, options?.totalSamples ?? endBound);
+	const windowStep = Math.max(1, Math.floor(options?.windowSamples ?? MIX_WINDOW_SAMPLES));
+
+	const ownsSources = !options?.sources;
+	const sources = options?.sources ?? new MixSources();
+	let entries: MixEntry[];
+	try {
+		entries = options?.cutsAlreadyJoined
+			? plannedEntries
+			: await joinVoiceCuts(plannedEntries, (entry) => voiceProfile(entry, sources, signal));
+	} catch (error) {
+		if (ownsSources) await sources.dispose();
+		throw error;
+	}
+
+	const duckSources = collectMixEntryDuckWindows(plannedEntries);
+	const prepared: PreparedEntry[] = [];
+	for (let originalIndex = 0; originalIndex < entries.length; originalIndex++) {
+		const entry = entries[originalIndex]!;
+		const startSample = Math.floor(samplePosition(entry.whenSeconds, MIX_SAMPLE_RATE));
+		const origTargetFrames = Math.ceil(samplePosition(entry.durationSeconds, MIX_SAMPLE_RATE));
+		const tailSamples = Math.ceil(
+			samplePosition(getAudioEffectTailSeconds(entry.audioEffects), MIX_SAMPLE_RATE)
+		);
+		const endSample = Math.min(clampTotal, startSample + origTargetFrames + tailSamples);
+		if (endSample <= startBound || startSample >= endBound) continue;
+		const { streamEntry, streamStartSample } = buildStreamEntryForRange(
+			entry,
+			startSample,
+			origTargetFrames,
+			startBound
+		);
+		prepared.push({
+			originalIndex,
+			entry,
+			streamEntry,
+			sourceKey: entry.tone
+				? `tone:${originalIndex}`
+				: `${entry.mediaId}:${entry.audioStreamIndex ?? ''}`,
+			startSample,
+			streamStartSample,
+			endSample,
+			automation: new EntryAutomation(entry, diagnostics),
+			duck: new CompiledTargetDuck(duckSources, {
+				itemId: entry.itemId,
+				trackId: entry.trackId,
+				trackAliases: entry.duckTrackAliases ?? (entry.trackId ? [entry.trackId] : undefined)
+			}),
+			reader: null
+		});
+	}
+
+	prepared.sort((a, b) => a.startSample - b.startSample || a.originalIndex - b.originalIndex);
+
+	const recordings = new RecordingLevels(entries, sources, signal);
+	let activeHead = 0;
+	try {
+		for (let windowStart = startBound; windowStart < endBound; windowStart += windowStep) {
+			throwIfAborted(signal, 'Export cancelled.');
+			const windowEnd = Math.min(endBound, windowStart + windowStep);
+			const windowLength = windowEnd - windowStart;
+			diagnostics?.onOutputWindow?.(windowLength);
+			const mix = [new Float32Array(windowLength), new Float32Array(windowLength)];
+
+			while (activeHead < prepared.length && prepared[activeHead]!.endSample <= windowStart) {
+				activeHead++;
+			}
+
+			const bySource = new Map<string, PreparedEntry[]>();
+			for (let i = activeHead; i < prepared.length; i++) {
+				const current = prepared[i]!;
+				if (current.startSample >= windowEnd) break;
+				if (current.endSample <= windowStart) continue;
+				let group = bySource.get(current.sourceKey);
+				if (!group) {
+					group = [];
+					bySource.set(current.sourceKey, group);
+				}
+				group.push(current);
+			}
+
+			const rendered: Array<{
+				current: PreparedEntry;
+				channels: Float32Array[];
+				startSample: number;
+			}> = [];
+			await Promise.all(
+				Array.from(bySource.values(), async (group) => {
+					for (const current of group) {
+						const startSample = Math.max(windowStart, current.startSample);
+						const endSample = Math.min(windowEnd, current.endSample);
+						if (endSample <= startSample) continue;
+						current.reader ??= new EntryAudioReader(
+							streamEntryAudio(current.streamEntry, sources, recordings, signal, diagnostics)
+						);
+						const entryOffset = startSample - current.streamStartSample;
+						if (current.reader.position < entryOffset) {
+							await current.reader.discard(entryOffset - current.reader.position);
+						}
+						if (current.reader.position !== entryOffset) {
+							throw new Error('Audio mix state advanced past its timeline position.');
+						}
+						const channels = await current.reader.take(endSample - startSample);
+						if (endSample === current.endSample) {
+							await current.reader.close();
+							current.reader = null;
+						}
+						rendered.push({ current, channels, startSample });
+					}
+				})
+			);
+
+			rendered.sort((a, b) => a.current.originalIndex - b.current.originalIndex);
+			for (const overlap of rendered) {
+				addToMix(
+					mix,
+					overlap.startSample - windowStart,
+					overlap.channels,
+					overlap.current.automation,
+					overlap.current.duck,
+					overlap.startSample
+				);
+			}
+
+			const rawPeaks = scanStereoPeaks(mix[0]!, mix[1]!);
+			const maxRawPeak = Math.max(rawPeaks.leftPeak, rawPeaks.rightPeak);
+			let leftPeak = rawPeaks.leftPeak;
+			let rightPeak = rawPeaks.rightPeak;
+			if (maxRawPeak > 1) {
+				leftPeak = 0;
+				rightPeak = 0;
+				for (let channelIndex = 0; channelIndex < mix.length; channelIndex++) {
+					const channel = mix[channelIndex]!;
+					let chPeak = 0;
+					for (let sample = 0; sample < channel.length; sample++) {
+						const raw = channel[sample]!;
+						let out = raw;
+						if (Math.abs(raw) > 1) {
+							diagnostics?.onClip?.(windowStart + sample, channelIndex, Math.abs(raw));
+							out = Math.tanh(raw);
+							channel[sample] = out;
+						}
+						const a = out < 0 ? -out : out;
+						if (a > chPeak) chPeak = a;
+					}
+					if (channelIndex === 0) leftPeak = chPeak;
+					else rightPeak = chPeak;
+				}
+			}
+
+			yield {
+				samples: mix,
+				sampleRate: MIX_SAMPLE_RATE,
+				channels: MIX_CHANNELS,
+				leftPeak,
+				rightPeak,
+				maxRawPeak
+			};
+		}
+	} finally {
+		await Promise.all(prepared.map((entry) => entry.reader?.close()));
+		if (ownsSources) await sources.dispose();
+	}
 }
 
 export async function* mixAudioWindows(
@@ -800,111 +1492,13 @@ export async function* mixAudioWindows(
 	durationSeconds: number,
 	signal?: AbortSignal,
 	diagnostics?: AudioMixDiagnostics
-): AsyncGenerator<{
-	samples: Float32Array[];
-	sampleRate: number;
-	channels: number;
-}> {
+): AsyncGenerator<MixAudioWindow> {
 	throwIfAborted(signal, 'Export cancelled.');
 	if (plannedEntries.length === 0 || durationSeconds <= 0) return;
-	const sources = new MixSources();
 	const totalSamples = Math.ceil(samplePosition(durationSeconds, MIX_SAMPLE_RATE));
-	const duckSources = collectMixEntryDuckWindows(plannedEntries);
-	const entries = await joinVoiceCuts(plannedEntries, (entry) =>
-		voiceProfile(entry, sources, signal)
-	).catch(async (error: unknown) => {
-		await sources.dispose();
-		throw error;
+	yield* mixAudioSampleRange(plannedEntries, 0, totalSamples, signal, diagnostics, {
+		totalSamples
 	});
-	const prepared: PreparedEntry[] = entries.map((entry) => {
-		const startSample = Math.floor(samplePosition(entry.whenSeconds, MIX_SAMPLE_RATE));
-		const tailSamples = Math.ceil(
-			samplePosition(getAudioEffectTailSeconds(entry.audioEffects), MIX_SAMPLE_RATE)
-		);
-		return {
-			entry,
-			startSample,
-			endSample: Math.min(
-				totalSamples,
-				startSample +
-					Math.ceil(samplePosition(entry.durationSeconds, MIX_SAMPLE_RATE)) +
-					tailSamples
-			),
-			automation: new EntryAutomation(entry, diagnostics),
-			reader: null
-		};
-	});
-	const compiledDucks = prepared.map(
-		(p) =>
-			new CompiledTargetDuck(duckSources, {
-				itemId: p.entry.itemId,
-				trackId: p.entry.trackId,
-				trackAliases: p.entry.duckTrackAliases ?? (p.entry.trackId ? [p.entry.trackId] : undefined)
-			})
-	);
-	const recordings = new RecordingLevels(entries, sources, signal);
-	try {
-		for (let windowStart = 0; windowStart < totalSamples; windowStart += MIX_WINDOW_SAMPLES) {
-			throwIfAborted(signal, 'Export cancelled.');
-			const windowEnd = Math.min(totalSamples, windowStart + MIX_WINDOW_SAMPLES);
-			const windowLength = windowEnd - windowStart;
-			diagnostics?.onOutputWindow?.(windowLength);
-			const mix = [new Float32Array(windowLength), new Float32Array(windowLength)];
-			// Clips that sound at the same time decode at the same time.
-			const overlaps = await Promise.all(
-				prepared.map(async (current) => {
-					const startSample = Math.max(windowStart, current.startSample);
-					const endSample = Math.min(windowEnd, current.endSample);
-					if (endSample <= startSample) return null;
-					current.reader ??= new EntryAudioReader(
-						streamEntryAudio(current.entry, sources, recordings, signal, diagnostics)
-					);
-					const entryOffset = startSample - current.startSample;
-					if (current.reader.position < entryOffset) {
-						await current.reader.discard(entryOffset - current.reader.position);
-					}
-					if (current.reader.position !== entryOffset) {
-						throw new Error('Audio mix state advanced past its timeline position.');
-					}
-					const channels = await current.reader.take(endSample - startSample);
-					if (endSample === current.endSample) {
-						await current.reader.close();
-						current.reader = null;
-					}
-					return { channels, startSample };
-				})
-			);
-			overlaps.forEach((overlap, index) => {
-				if (!overlap) return;
-				addToMix(
-					mix,
-					overlap.startSample - windowStart,
-					overlap.channels,
-					prepared[index]!.automation,
-					compiledDucks[index]!,
-					overlap.startSample
-				);
-			});
-			for (let channelIndex = 0; channelIndex < mix.length; channelIndex++) {
-				const channel = mix[channelIndex]!;
-				for (let sample = 0; sample < channel.length; sample++) {
-					const raw = channel[sample]!;
-					if (Math.abs(raw) > 1) {
-						diagnostics?.onClip?.(windowStart + sample, channelIndex, Math.abs(raw));
-						channel[sample] = Math.tanh(raw);
-					}
-				}
-			}
-			yield {
-				samples: mix,
-				sampleRate: MIX_SAMPLE_RATE,
-				channels: MIX_CHANNELS
-			};
-		}
-	} finally {
-		await Promise.all(prepared.map((entry) => entry.reader?.close()));
-		await sources.dispose();
-	}
 }
 
 export function mixDurationSeconds(entries: MixEntry[]): number {

@@ -22,7 +22,7 @@ export function expectedOutputFrames(
 export class AbsolutePhaseResampler {
 	private totalInputFed = 0;
 	private totalOutputEmitted = 0;
-	private pending = new Float32Array(0);
+	private pending: Float32Array = new Float32Array(0);
 	private pendingStartInputIndex = 0;
 
 	constructor(

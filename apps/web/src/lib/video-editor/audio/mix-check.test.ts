@@ -101,6 +101,27 @@ describe('analyzeMixBuffer (mix check metrics)', () => {
 		const jumps = findSuddenLoudnessJumps([-80, -80, -14, -14, -80], 0);
 		expect(jumps).toEqual([]);
 	});
+
+	it('hears speech with pauses and room sound as steady', () => {
+		// Half-second levels of a real talk: words near -15, pauses down to the room at -40.
+		const talk = [
+			-34.9, -24.8, -40.5, -12.7, -18.3, -35.3, -21.9, -20.5, -40.8, -19.6, -29.4, -16.9, -26.1,
+			-14.9, -13.6, -39.1, -39.5, -12.1, -18.9, -36.5, -23, -18.9, -36.6, -41.4, -20.8, -14, -23.8,
+			-36.7, -15.1, -14.7, -33, -26.2, -14.7, -16, -30.4, -30.7, -16.5
+		];
+		expect(findSuddenLoudnessJumps(talk, 0)).toEqual([]);
+	});
+
+	it('reports a clip that is much louder than the talk around it, once where it starts and ends', () => {
+		const talk = (level: number) => [level, level - 18, level - 1, level - 20, level, level - 3];
+		const levels = [...talk(-26), ...talk(-26), ...talk(-13), ...talk(-26), ...talk(-26)];
+		expect(
+			findSuddenLoudnessJumps(levels, 10).map((jump) => [jump.time_seconds, jump.delta_lu])
+		).toEqual([
+			[16, 13],
+			[19, -13]
+		]);
+	});
 });
 
 describe('VoiceActivityDetector (voiced pitch + syllable-rate modulation)', () => {

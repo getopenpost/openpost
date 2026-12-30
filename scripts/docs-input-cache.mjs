@@ -250,7 +250,7 @@ export async function docsInputKey(root, env = process.env, options = {}) {
         (go.GOWORK && go.GOWORK !== "off") ||
         go.GOFLAGS ||
         hasVendorTree ||
-        /=>\s*(?:\.|\/)/u.test(goMod)
+        /=>\s*["'`]?(?:\.|\/)/u.test(goMod)
       ) {
         throw new Error(
           "External workspace, vendor tree, or local module replacement has unknown inputs",

@@ -235,7 +235,7 @@ const fillArgs = z.strictObject({
 		.string()
 		.min(1)
 		.optional()
-		.describe('Template id or name (see library_search). Default: the pages of this design.'),
+		.describe('Template id or name (see library_read). Default: the pages of this design.'),
 	page_ids: pageIDsArg.optional().describe('Pages to fill. Default: every page.'),
 	values: fillValues.optional(),
 	rows: z
@@ -434,7 +434,7 @@ export const designActions = [
 	imageAction({
 		id: 'template.apply',
 		description:
-			'Add the pages of a template to this design, filled with values if given. A blank design is replaced. library_search lists templates, and library_inspect their slots and layers.',
+			'Add the pages of a template to this design, filled with values if given. A blank design is replaced. library_read lists templates and inspects their slots and layers.',
 		keywords: ['use template', 'load template', 'apply layout'],
 		args: fillArgs.pick({ page_ids: true, values: true }).extend({ template: z.string().min(1) }),
 		load: loadFillResources,

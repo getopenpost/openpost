@@ -80,7 +80,7 @@ func mcpProjectCreateTool() mcpOperationDefinition {
 	fields["height"] = map[string]any{"type": "integer", "minimum": 64, "maximum": 4320, "description": "Video: 240 to 4320, default 1080; use 1080x1920 for vertical video. Image: 64 to 4096."}
 	fields["fps"] = map[string]any{"type": "integer", "enum": []int{24, 25, 30, 50, 60}, "description": "Video only. Default 30."}
 	fields["format"] = map[string]any{"type": "string", "enum": imageEditorPresetKeys(), "description": "Image only: a network format, instead of width and height. Default instagram-square."}
-	fields["template"] = map[string]any{"type": "string", "minLength": 1, "description": "Image only: start from a template, by id or name from library_search."}
+	fields["template"] = map[string]any{"type": "string", "minLength": 1, "description": "Image only: start from a template, by id or name from library_read."}
 	fields["storage"] = map[string]any{"type": "string", "enum": []string{"cloud", "local"}, "description": "Video only. Defaults to the storage of the open project."}
 	fields["open"] = map[string]any{"type": "boolean", "default": true, "description": "Open the new project in the connected tab after creating it."}
 	return editorAgentTool("project_create", "Create a project or design",
@@ -175,7 +175,7 @@ func editorReferenceGuides(kind string) []map[string]any {
 func editorReferenceRecipes(kind string) []map[string]any {
 	recipes := []map[string]any{
 		{"name": "Verify an edit", "steps": []string{"Read editor_context for the current revision", "Inspect the exact item or layer ID", "Apply one coherent batch", "Render the resulting frame or page with preview_render", "Inspect the receipt before another edit"}},
-		{"name": "Undo an agent edit", "steps": []string{"Read editor_history_inspect", "Use editor_history_undo only if can_undo_agent_change is true", "Render the result and inspect the new revision"}},
+		{"name": "Undo an agent edit", "steps": []string{"Read editor_history_inspect", "Use editor_history with action undo only if can_undo_agent_change is true", "Render the result and inspect the new revision"}},
 	}
 	if kind != "video" {
 		return append(recipes, imageEditorReferenceRecipes()...)

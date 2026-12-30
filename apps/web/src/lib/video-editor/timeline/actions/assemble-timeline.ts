@@ -35,7 +35,7 @@ import {
 	stackedMediaTracks
 } from '../utils/track-groups';
 import { getMediaSourceFps, sourceSecondsToTimelineFrame } from '../utils/media-item-frames';
-import { timelineOffsetToSourceFrame } from '../source-time-map';
+import { hasVariableSpeed, timelineOffsetToSourceFrame } from '../source-time-map';
 import { transitionsStore } from './transitions-store.svelte';
 import { createEffectFromTemplate } from './effects';
 import { mediaClipItem } from './insert-media';
@@ -583,6 +583,17 @@ function shortenOverlayDuration(
 	return patch;
 }
 
+/** A segment is a stretch at normal speed with its own sound; any other clip is made again. */
+function canKeepClip(item: TimelineItem): boolean {
+	return (
+		(item.speed ?? 1) === 1 &&
+		!hasVariableSpeed(item) &&
+		!item.isReversed &&
+		!item.audioDetached &&
+		!item.multicam
+	);
+}
+
 function cropsMatch(a: CropSettings | undefined, b: CropSettings | undefined): boolean {
 	if (!a && !b) return true;
 	if (!a || !b) return false;
@@ -728,18 +739,14 @@ export function assembleTimeline(plan: AssemblyPlan): AssemblyReceipt {
 		let movedCount = 0;
 		let addedCount = 0;
 
-		if (isIncrementalReplace && oldMainMediaSorted.length > 0) {
+		const keepable = oldMainMediaSorted.filter(canKeepClip);
+		if (keepable.length > 0) {
 			const exactQueues = new Map<string, TimelineItem[]>();
-			const oldByMedia = new Map<string, TimelineItem[]>();
-			for (let i = 0; i < oldMainMediaSorted.length; i++) {
-				const old = oldMainMediaSorted[i]!;
+			for (const old of keepable) {
 				const key = `${old.mediaId}|${old.sourceStart ?? 0}|${old.durationInFrames}`;
 				const q = exactQueues.get(key);
 				if (q) q.push(old);
 				else exactQueues.set(key, [old]);
-				const byM = oldByMedia.get(old.mediaId!);
-				if (byM) byM.push(old);
-				else oldByMedia.set(old.mediaId!, [old]);
 			}
 
 			// Pass 1: exact (mediaId, sourceStart, durationInFrames) matches first.
@@ -761,7 +768,7 @@ export function assembleTimeline(plan: AssemblyPlan): AssemblyReceipt {
 
 			// Pass 2: trimmed-clip overlap match (>50% source overlap on same media).
 			const indexedOldByMedia = indexMainClipsByMedia(
-				oldMainMediaSorted.filter((item) => !usedOldIds.has(item.id)),
+				keepable.filter((item) => !usedOldIds.has(item.id)),
 				fps
 			);
 			for (let i = 0; i < plan.segments.length; i++) {

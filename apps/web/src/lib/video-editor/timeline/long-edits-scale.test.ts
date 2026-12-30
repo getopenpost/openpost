@@ -222,6 +222,34 @@ describe('long-edits timeline scale invariants', () => {
 		expect(timelineStore.itemById.get(g2Before.id)?.from).toBe(g2Before.from);
 	});
 
+	it('replace gives a clip played at another speed or without its own sound a fresh start', () => {
+		assembleTimeline({ segments: makeSegments(3), music: [], startFrame: 0, replace: false });
+		const [fast, silent, plain] = timelineStore.items.toSorted((a, b) => a.from - b.from);
+		timelineStore._updateItems([
+			// Twice the speed over the same length, so it uses twice the footage.
+			{ id: fast!.id, patch: { speed: 2, sourceEnd: (fast!.sourceStart ?? 0) + 150 } },
+			{ id: silent!.id, patch: { audioDetached: true, linkedGroupId: 'pair' } }
+		]);
+		timelineStore._addItem({
+			...silent!,
+			id: 'detached-sound',
+			type: 'audio',
+			trackId: timelineStore.tracks.find((track) => track.kind === 'audio')!.id,
+			linkedGroupId: 'pair'
+		});
+
+		assembleTimeline({ segments: makeSegments(3), music: [], startFrame: 0, replace: true });
+
+		const after = timelineStore.items.toSorted((a, b) => a.from - b.from);
+		expect(after).toHaveLength(3);
+		for (const clip of after) {
+			expect(clip.speed ?? 1).toBe(1);
+			expect(clip.audioDetached ?? false).toBe(false);
+			expect(clip.sourceEnd! - clip.sourceStart!).toBe(clip.durationInFrames);
+		}
+		expect(after[2]!.id).toBe(plain!.id);
+	});
+
 	it('removes 500 transcript ranges across 2,500 clips and 350 sync-locked overlays with bounded publishes', () => {
 		assembleTimeline({
 			segments: makeSegments(2500),

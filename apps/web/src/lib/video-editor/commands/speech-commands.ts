@@ -53,6 +53,8 @@ import {
 	type SpeechCutResult
 } from '../transcript/speech-workflow.svelte';
 import { addPauses } from '../transcript/add-pauses';
+import { checkCuts } from '../transcript/check-cuts';
+import { formatMediaDuration } from '../media/library-view';
 import { commandFailure, defineEditorCommand, type EditorCommandResult } from './types';
 
 const scopeShape = {
@@ -154,6 +156,9 @@ function cleanupKindCommand(
 		}
 	});
 }
+
+/** Times named in the notice; agents get the whole list. */
+const CUTS_IN_NOTICE = 5;
 
 export const speechCommands = [
 	defineEditorCommand({
@@ -474,6 +479,39 @@ export const speechCommands = [
 				ids.has(candidate.id)
 			);
 			return cutResult(applySpeechCleanup(chosen, args.pauseKeepSeconds));
+		}
+	}),
+	defineEditorCommand({
+		id: 'speech.checkCuts',
+		label: m.video_editor_speech_check_cuts,
+		scope: 'global',
+		description:
+			'Read-only: listen again to the recording as cut now and list words beside a cut that are not heard as transcribed; differences are in [brackets].',
+		keywords: ['verify', 'listen', 'clipped words', 'review cuts', 'compare', 'proof'],
+		args: z.object({
+			startSeconds: z.number().nonnegative().optional(),
+			endSeconds: z.number().positive().optional()
+		}),
+		enabled: () => needsWords({}),
+		run: async (_ctx, args) => {
+			const result = await checkCuts(args);
+			if (!result.ok)
+				return commandFailure(result.code, m.video_editor_speech_reason_no_transcript());
+			const { ok: _ok, ...found } = result;
+			return {
+				ok: true,
+				...found,
+				tone: found.differences.length > 0 ? ('info' as const) : ('success' as const),
+				notice:
+					found.differences.length > 0
+						? m.video_editor_speech_cuts_differ({
+								times: found.differences
+									.slice(0, CUTS_IN_NOTICE)
+									.map((difference) => formatMediaDuration(difference.atSeconds))
+									.join(', ')
+							})
+						: m.video_editor_speech_cuts_match()
+			};
 		}
 	}),
 	defineEditorCommand({

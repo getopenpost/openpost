@@ -78,7 +78,7 @@ export interface VideoSegment {
 	splice?: SpliceStretch;
 	/** Damage-tracking strategy for rendered segments. */
 	damage?: DamageMode;
-	/** Original stream segment index used for StreamJoiner idr_pic_id parity when re-indexed. */
+	/** Number for `createJoinState` when it is not the index: neighbours need different ones. */
 	joinIndex?: number;
 	/** Frames to encode before the first one and drop. */
 	warmUpFrames?: number;

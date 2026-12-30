@@ -457,7 +457,7 @@ export async function runRenderAheadPass(
 					missingSegments.push({
 						...piecePlan.segments[i]!,
 						index: missingSegments.length,
-						joinIndex: i
+						joinIndex: piecePlan.joinNumbers[i]!
 					});
 					missingCosts.push(piecePlan.workCosts[i]!);
 				}
@@ -614,7 +614,7 @@ export async function runRenderAheadPass(
 									fps,
 									raw: isRaw,
 									kind: segment.splice && encoded.encodedFrames === 0 ? 'splice' : 'encode',
-									joinedIndex: isRaw ? undefined : origIndex,
+									joinedIndex: isRaw ? undefined : piecePlan.joinNumbers[origIndex]!,
 									encoderConfigKey: isRaw ? decoderConfigKey(encoded.decoderConfig) : undefined,
 									hardware: piecePlan.hardware,
 									runId

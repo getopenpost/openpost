@@ -135,9 +135,13 @@ export interface JoinState {
 	nextRefId: number;
 }
 
+/** Segment numbers this far apart give their IDR pictures the same ids. */
+export const JOIN_NUMBERS = 128;
+
 /**
  * Start an output stream, or one segment of it. Segments that are rewritten apart from each other
- * are numbered in output order, because two IDR pictures in a row must not have the same id.
+ * need different numbers when they follow each other, because two IDR pictures in a row must not
+ * have the same id.
  */
 export function createJoinState(segment = 0): JoinState {
 	return {
@@ -869,7 +873,7 @@ function sameLists(a: [number[], number[]], b: [number[], number[]]): boolean {
  */
 function nextIdrPicId(state: JoinState, sourceId: number): number {
 	const lengthClass = (ueLength(sourceId) & 7) >> 1;
-	const id = (256 << lengthClass) - 1 + ((state.segment * 2) & 255);
+	const id = (256 << lengthClass) - 1 + (state.segment % JOIN_NUMBERS) * 2;
 	return id === state.idrPicId ? id + 1 : id;
 }
 

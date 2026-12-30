@@ -50,6 +50,12 @@ export function releaseTranscriptionWorker(engine: TranscriptionEngine): void {
 	idleTimers[engine] = setTimeout(() => disposeTranscriptionWorker(engine), IDLE_EVICT_MS);
 }
 
+/** Evict models that only wait for more work, for a task that needs the memory: Parakeet holds 2.7 GB. */
+export function freeIdleTranscriptionWorkers(): void {
+	if (idleTimers.whisper !== undefined) disposeTranscriptionWorker('whisper');
+	if (idleTimers.parakeet !== undefined) disposeTranscriptionWorker('parakeet');
+}
+
 /** Notify an active bridge when model memory is explicitly unloaded. */
 export function onTranscriptionWorkerUnload(
 	engine: TranscriptionEngine,

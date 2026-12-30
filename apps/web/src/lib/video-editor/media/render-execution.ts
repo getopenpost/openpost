@@ -34,6 +34,7 @@ import type {
 	RenderExportWorkerResponse,
 	WorkerImageSequenceExportOptions
 } from './render-export-worker.types';
+import { freeIdleTranscriptionWorkers } from '../transcript/engine/lib/transcription-worker-pool';
 import type { AudioEncoder } from './export-audio';
 import type { ImageSequenceResult } from './image-sequence-export';
 import {
@@ -87,6 +88,7 @@ export async function renderVideoExport(
 		workspaceId
 	});
 	const resumeProxies = pauseProxies();
+	freeIdleTranscriptionWorkers();
 	try {
 		return await runVideoExport(project, options, workspaceId, renderAheadSession);
 	} finally {

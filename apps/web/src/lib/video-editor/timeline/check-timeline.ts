@@ -486,6 +486,23 @@ function mergeFrameRanges(ranges: Array<[number, number]>): Array<[number, numbe
 	return merged;
 }
 
+/** A piece of a cut recording between two cuts, or a cut and an end, without a word in it. */
+function isWordlessLeftover(item: TimelineItem, input: TimelineCheckInput): boolean {
+	const words = item.mediaId && input.transcriptWordsByMedia?.get(item.mediaId);
+	const span = getItemSourceSpanSeconds(item, input.fps);
+	if (!words || words.length === 0 || !span) return false;
+	if (words.some((word) => word.endSeconds > span.start && word.startSeconds < span.end))
+		return false;
+	return input.items.some(
+		(other) =>
+			other.id !== item.id &&
+			other.trackId === item.trackId &&
+			other.mediaId === item.mediaId &&
+			(other.from === item.from + item.durationInFrames ||
+				other.from + other.durationInFrames === item.from)
+	);
+}
+
 /** Run the selected quality checks over a sequence snapshot without mutating state. */
 export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 	const fps = Math.max(1, input.fps);
@@ -561,11 +578,14 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 		}
 	}
 
-	// 2. Clips shorter than N frames
+	// 2. Clips shorter than N frames, and leftovers of a cut recording in which nothing is said
 	if (enabledChecks.has('short_clips')) {
 		for (const item of input.items) {
 			if (item.disabled || item.type === 'adjustment' || item.type === 'controller') continue;
-			if (item.durationInFrames < limits.min_clip_frames) {
+			const minFrames = isWordlessLeftover(item, input)
+				? Math.max(limits.min_clip_frames, Math.round(fps / 2))
+				: limits.min_clip_frames;
+			if (item.durationInFrames < minFrames) {
 				const locked = isTrackEffectivelyLocked(item.trackId, input.tracks);
 				const onMainTrack = Boolean(mainVideoTrack && item.trackId === mainVideoTrack.id);
 				findings.push(
@@ -578,7 +598,7 @@ export function checkTimeline(input: TimelineCheckInput): TimelineCheckReport {
 							kind: 'short_clips',
 							label: item.label,
 							frames: item.durationInFrames,
-							minFrames: limits.min_clip_frames
+							minFrames
 						},
 						locked
 							? undefined

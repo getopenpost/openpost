@@ -296,9 +296,12 @@
 		return () => observer.disconnect();
 	};
 
+	// Documents are replaced when they save, often with the same workspace. Only another one
+	// starts the picker over; otherwise a save would drop what was just picked.
+	const pickerWorkspace = $derived(workspaceId);
 	$effect(() => {
 		if (!open) return;
-		const workspace = workspaceId;
+		const workspace = pickerWorkspace;
 		untrack(() => {
 			actionLoading = false;
 			selectedIDs = [...currentSelection];

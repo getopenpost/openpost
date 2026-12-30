@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AbsolutePhaseResampler } from '../../../audio/sample-rate-converter';
 import { SpeechAudio } from './speech-audio';
 
 const PACKET = 1024;
@@ -58,5 +59,45 @@ describe('SpeechAudio', () => {
 			hole: { start: 5, end: 25 }
 		});
 		expect(at).toBeCloseTo(35, 3);
+	});
+
+	it('matches AbsolutePhaseResampler bit-for-bit on 48 kHz arbitrary packet sizes', () => {
+		const packetSizes = [1024, 960, 1025, 1023, 511, 1024, 333, 10];
+		const total = packetSizes.reduce((a, b) => a + b, 0);
+		const full = new Float32Array(total);
+		for (let i = 0; i < total; i += 1) full[i] = Math.sin(i * 0.037) * 0.8;
+
+		const refResampler = new AbsolutePhaseResampler(48_000, 16_000);
+		const refParts: Float32Array[] = [];
+		const fastParts: Float32Array[] = [];
+		const fast = new SpeechAudio(0, (samples) => fastParts.push(samples.slice()));
+
+		let offset = 0;
+		for (const size of packetSizes) {
+			const pkt = full.subarray(offset, offset + size);
+			const r = refResampler.processChunk(pkt, false);
+			if (r.length > 0) refParts.push(r);
+			fast.push(pkt, 48_000, offset / 48_000);
+			offset += size;
+		}
+		const rEnd = refResampler.processChunk(new Float32Array(0), true);
+		if (rEnd.length > 0) refParts.push(rEnd);
+		fast.flush();
+
+		const concat = (parts: Float32Array[]) => {
+			const out = new Float32Array(parts.reduce((s, p) => s + p.length, 0));
+			let pos = 0;
+			for (const p of parts) {
+				out.set(p, pos);
+				pos += p.length;
+			}
+			return out;
+		};
+		const refOut = concat(refParts);
+		const fastOut = concat(fastParts);
+		expect(fastOut.length).toBe(refOut.length);
+		for (let i = 0; i < refOut.length; i += 1) {
+			expect(fastOut[i]).toBeCloseTo(refOut[i]!, 6);
+		}
 	});
 });

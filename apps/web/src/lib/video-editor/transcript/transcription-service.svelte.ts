@@ -830,8 +830,14 @@ export class TranscriptionService {
 					: new File([blob], job.media.fileName, {
 							type: blob.type || job.media.mimeType
 						});
-			const run = (model = job.selection.model): Promise<TranscriptWord[]> =>
-				this.dependencies.transcribe(file, {
+			const useDefaultQuiet =
+				!this.dependencies.detectQuietRanges ||
+				this.dependencies.detectQuietRanges === DEFAULT_DEPENDENCIES.detectQuietRanges;
+			let streamedQuietRanges: SourceRange[] | null = null;
+			const run = (model = job.selection.model): Promise<TranscriptWord[]> => {
+				const opts: TranscribeOptions & {
+					onQuietRanges?: (ranges: SourceRange[]) => void;
+				} = {
 					...job.selection,
 					model,
 					sourceStartSeconds: job.sourceStartSeconds,
@@ -846,8 +852,16 @@ export class TranscriptionService {
 							this.updateTargetView(target, { backend: runtime.backend });
 						}
 					},
-					onFallback: (fallback) => this.publishFallback(job, fallback)
-				});
+					onFallback: (fallback) => this.publishFallback(job, fallback),
+					...(useDefaultQuiet && {
+						onQuietRanges: (ranges: SourceRange[]) => {
+							streamedQuietRanges = ranges;
+						}
+					})
+				};
+				// SAFETY: transcribeSource forwards optional engine callbacks directly to BrowserTranscriber.
+				return this.dependencies.transcribe(file, opts as TranscribeOptions);
+			};
 			let words: TranscriptWord[];
 			try {
 				words = await run();
@@ -874,15 +888,19 @@ export class TranscriptionService {
 			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
 			const window = { start: job.sourceStartSeconds, end: job.sourceEndSeconds };
 			let speech: SourceRange[] | null = null;
-			try {
-				const quiet = await (this.dependencies.detectQuietRanges ?? detectQuietRanges)(
-					file,
-					job.controller.signal
-				);
-				speech = speechInWindow(window, quiet);
-			} catch (error) {
-				// Coverage is a check, not a step the transcript depends on.
-				if (isAbortError(error)) throw error;
+			if (streamedQuietRanges !== null) {
+				speech = speechInWindow(window, streamedQuietRanges);
+			} else {
+				try {
+					const quiet = await (this.dependencies.detectQuietRanges ?? detectQuietRanges)(
+						file,
+						job.controller.signal
+					);
+					speech = speechInWindow(window, quiet);
+				} catch (error) {
+					// Coverage is a check, not a step the transcript depends on.
+					if (isAbortError(error)) throw error;
+				}
 			}
 			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
 			await this.finishJob(job, undefined, normalizeTranscriptWords(words), speech);

@@ -1,6 +1,6 @@
 # Make a video together
 
-The video is open in the person's editor. The editor does the basic work: transcribing, cutting, pauses, voice, checking and export. Do not use other programs or your own scripts for those. Graphics come from any tool the person likes, as files. They look, leave notes and approve there. What they ask for wins over this page: skip the steps they do not need.
+The video is open in the person's editor. The editor does the basic work: transcribing, cutting, pauses, voice, checking and export. Do not use other programs or scripts for those. Graphics come from any tool the person likes, as files. They look, leave notes and approve there. What they ask for wins over this page: skip steps they do not need.
 
 Names with a dot are `video_edit` commands, written out below. Send everything a step needs in one call: the actions run in order, slow ones included. Names with an underscore are tools; one that is not in your list runs through `query_operation` or `execute_operation`.
 
@@ -36,7 +36,7 @@ review.request {stage: "cut", message: "<what to look at>"}
 review.reply {noteId: "<note>", text: "<what you changed>"}
 ```
 
-Word numbers stay the same after a cut. `at` takes seconds instead of `words`. For any other command, `search_operations` gives this same line.
+Word numbers stay the same after a cut. `at` takes seconds instead of `words`. For any other command, `search_operations` gives this line.
 
 ## Graphics
 

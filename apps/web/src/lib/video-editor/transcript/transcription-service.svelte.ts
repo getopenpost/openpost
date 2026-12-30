@@ -109,6 +109,29 @@ export interface ClipTranscriptionOptions {
 	captions?: boolean;
 	/** Transcribe again even when the stored transcript already covers the clip. */
 	force?: boolean;
+	/** Transcribe the whole recording, shared by every clip that asks for the same. */
+	wholeRecording?: boolean;
+}
+
+/** Starting the model again for another clip takes about as long as this much sound. */
+const START_COST_SECONDS = 45;
+
+/**
+ * Recordings whose clips are quicker to transcribe in one pass over the whole file than one by
+ * one. An edited lecture has hundreds of pieces of the same recording.
+ */
+export function recordingsWorthOnePass(
+	clips: readonly { mediaId: string; seconds: number }[],
+	duration: (mediaId: string) => number
+): Set<string> {
+	const cost = new Map<string, number>();
+	for (const clip of clips)
+		cost.set(clip.mediaId, (cost.get(clip.mediaId) ?? 0) + START_COST_SECONDS + clip.seconds);
+	return new Set(
+		[...cost]
+			.filter(([mediaId, seconds]) => seconds > START_COST_SECONDS + duration(mediaId))
+			.map(([mediaId]) => mediaId)
+	);
 }
 
 interface TranscriptionTarget {
@@ -369,10 +392,13 @@ export class TranscriptionService {
 		}
 		this.captureStorage();
 		const source = captureTranscriptionSource(item);
+		const window = options.wholeRecording
+			? { start: 0, end: Math.max(0, media.duration) }
+			: { start: source.sourceStartSeconds, end: source.sourceEndSeconds };
 		const key = requestKey(
 			source.mediaId,
-			source.sourceStartSeconds,
-			source.sourceEndSeconds,
+			window.start,
+			window.end,
 			selection,
 			item.audioStreamIndex
 		);
@@ -396,6 +422,7 @@ export class TranscriptionService {
 			item,
 			media,
 			source,
+			window,
 			selection,
 			key,
 			generation,
@@ -527,6 +554,7 @@ export class TranscriptionService {
 		item: TimelineItem,
 		media: MediaMetadata,
 		source: TranscriptionSourceSnapshot,
+		jobWindow: SourceRange,
 		selection: TranscriptionSelection,
 		key: string,
 		generation: number,
@@ -557,7 +585,7 @@ export class TranscriptionService {
 			this.recordCoverage(item.id, coverage);
 			return { sourceItemId: item.id, subtitleItemId, coverage };
 		}
-		return this.enqueueUncached(item, media, source, selection, key, captions);
+		return this.enqueueUncached(item, media, source, jobWindow, selection, key, captions);
 	}
 
 	private clearPendingClipEnqueue(itemId: string, promise: Promise<TranscriptionResult>): void {
@@ -570,6 +598,7 @@ export class TranscriptionService {
 		item: TimelineItem,
 		media: MediaMetadata,
 		source: TranscriptionSourceSnapshot,
+		jobWindow: SourceRange,
 		selection: TranscriptionSelection,
 		key: string,
 		captions: boolean
@@ -586,8 +615,8 @@ export class TranscriptionService {
 			job = this.createJob(
 				media,
 				selection,
-				source.sourceStartSeconds,
-				source.sourceEndSeconds,
+				jobWindow.start,
+				jobWindow.end,
 				key,
 				item.audioStreamIndex
 			);
@@ -967,10 +996,12 @@ export class TranscriptionService {
 				const coverage = speech
 					? transcriptCoverage({
 							speechRanges: intersectSourceRanges(speech, [targetWindow]),
-							wordRanges: words.map((word) => ({
-								start: word.startSeconds,
-								end: word.endSeconds
-							}))
+							wordRanges: wordsInSourceWindow(words, targetWindow.start, targetWindow.end).map(
+								(word) => ({
+									start: word.startSeconds + targetWindow.start,
+									end: word.endSeconds + targetWindow.start
+								})
+							)
 						})
 					: null;
 				this.recordCoverage(target.item.id, coverage);

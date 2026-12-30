@@ -1,6 +1,7 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, EncodedPacketSink, Input } from 'mediabunny';
 import { Chunker } from '../lib/chunker';
-import { downmixToMono, resampleTo16kHz } from '@openpost/editor-shared/transcript';
+import { SpeechAudio } from '../lib/speech-audio';
+import { downmixToMono } from '@openpost/editor-shared/transcript';
 import { postMain } from './transcription-worker';
 import type { PCMChunk } from '@openpost/editor-shared/transcript';
 import { ensureAc3DecoderForCodec, isAc3AudioCodec } from '@openpost/editor-shared/media';
@@ -119,6 +120,7 @@ async function run(
 		if (!port) return;
 		port.postMessage(chunk, [chunk.samples.buffer]);
 	}, duration);
+	const speech = new SpeechAudio(sourceStart, (samples) => chunker.push(samples));
 
 	// MediaBunny reads PCM by itself, so a WAV file works in browsers without WebCodecs.
 	const plainPcm = !globalThis.AudioDecoder && audioTrack.codec?.startsWith('pcm-');
@@ -138,7 +140,7 @@ async function run(
 						sample.copyTo(plane, { format: 'f32-planar', planeIndex: channel });
 						channels.push(plane);
 					}
-					chunker.push(resampleTo16kHz(downmixToMono(channels), sample.sampleRate));
+					speech.push(downmixToMono(channels), sample.sampleRate, sample.timestamp);
 					if (duration > 0) {
 						const progress = Math.min(Math.max(0, sample.timestamp - sourceStart) / duration, 1);
 						const pct = Math.floor(progress * 100);
@@ -151,6 +153,7 @@ async function run(
 					sample.close();
 				}
 			}
+			speech.flush();
 			chunker.flush();
 			postMain({ type: 'progress', event: { stage: 'decoding', progress: 1 } });
 			return;
@@ -180,6 +183,8 @@ async function run(
 			try {
 				const numChannels = audioData.numberOfChannels;
 				const numFrames = audioData.numberOfFrames;
+				const { sampleRate } = audioData;
+				const timestamp = audioData.timestamp / 1_000_000;
 				const planeSize = audioData.allocationSize({
 					format: 'f32-planar',
 					planeIndex: 0
@@ -224,8 +229,7 @@ async function run(
 					mono = downmixToMono(deinterleaved);
 				}
 
-				const resampled = resampleTo16kHz(mono, audioTrack.sampleRate);
-				chunker.push(resampled);
+				speech.push(mono, sampleRate, timestamp);
 			} catch (error) {
 				postMain({
 					type: 'error',
@@ -281,6 +285,7 @@ async function run(
 
 		await decoder.flush();
 		decoder.close();
+		speech.flush();
 		chunker.flush();
 		postMain({ type: 'progress', event: { stage: 'decoding', progress: 1 } });
 	} finally {

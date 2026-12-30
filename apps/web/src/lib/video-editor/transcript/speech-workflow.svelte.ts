@@ -55,7 +55,11 @@ import {
 	resyncTranscriptCaptions,
 	transcriptionSourceWindow
 } from './transcribe-action';
-import { transcriptionService, type TranscriptionJobView } from './transcription-service.svelte';
+import {
+	recordingsWorthOnePass,
+	transcriptionService,
+	type TranscriptionJobView
+} from './transcription-service.svelte';
 import {
 	transcriptJoins,
 	transcriptLines,
@@ -217,11 +221,20 @@ export async function transcribeSpeech(options: {
 	const ids = transcribableClipIds(options.clipIds);
 	if (ids.length === 0)
 		return { ok: false, code: 'no-speech', message: m.video_editor_speech_no_clips() };
+	const mediaIdOf = (id: string) => timelineStore.itemById.get(id)!.mediaId!;
+	const onePass = recordingsWorthOnePass(
+		ids.map((id) => ({
+			mediaId: mediaIdOf(id),
+			seconds: timelineStore.itemById.get(id)!.durationInFrames / timelineStore.fps
+		})),
+		(mediaId) => mediaPool.get(mediaId)!.duration
+	);
 	const results = await Promise.allSettled(
 		ids.map((id) =>
 			transcriptionService.enqueue(id, options.selection, {
 				captions: options.captions === true,
-				force: options.force === true
+				force: options.force === true,
+				wholeRecording: onePass.has(mediaIdOf(id))
 			})
 		)
 	);
